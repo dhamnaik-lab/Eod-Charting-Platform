@@ -3,7 +3,7 @@
   "checkpoint_id": "01M6X73XK2246PZ2QE1PM317GT",
   "strategy": "manual-commit",
   "branch": "feat/ca-nse-final-20261108",
-  "checkpoints_count": 26,
+  "checkpoints_count": 27,
   "files_touched": [
     "HANDOFF.md",
     "src/types/desktop.ts",
@@ -23,14 +23,21 @@
       "compact_transcript": "/1/transcript.jsonl",
       "content_hash": "/1/content_hash.txt",
       "prompt": "/1/prompt.txt"
+    },
+    {
+      "metadata": "/2/metadata.json",
+      "transcript": "/2/full.jsonl",
+      "compact_transcript": "/2/transcript.jsonl",
+      "content_hash": "/2/content_hash.txt",
+      "prompt": "/2/prompt.txt"
     }
   ],
   "token_usage": {
-    "input_tokens": 263884,
+    "input_tokens": 1165570,
     "cache_creation_tokens": 0,
-    "cache_read_tokens": 28544384,
-    "output_tokens": 104660,
-    "api_call_count": 132,
+    "cache_read_tokens": 106281216,
+    "output_tokens": 435959,
+    "api_call_count": 140,
     "subagent_tokens_complete": true
   },
   "redaction": {
