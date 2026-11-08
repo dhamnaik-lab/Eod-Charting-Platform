@@ -3,9 +3,43 @@
   "checkpoint_id": "01M6WZ4WVMSPYX49GZXJVCC9AB",
   "strategy": "manual-commit",
   "branch": "feat/ca-nse-final-20261108",
-  "checkpoints_count": 16,
+  "checkpoints_count": 19,
   "files_touched": [
-    "src/components/ScannerWindow.tsx"
+    "HANDOFF.md",
+    "index.html",
+    "src/components/AboutDialog.tsx",
+    "src/components/AlertManagerWindow.tsx",
+    "src/components/BhavcopyDownloadWindow.styles.ts",
+    "src/components/BhavcopyDownloadWindow.tsx",
+    "src/components/BhavcopySourceSettingsDialog.tsx",
+    "src/components/BinaryEodParityDialog.tsx",
+    "src/components/ChartDrawingContextMenu.tsx",
+    "src/components/ChartPaneControlsOverlay.tsx",
+    "src/components/ChartPriceLegendOverlay.tsx",
+    "src/components/ChartSettingsDialog.tsx",
+    "src/components/CustomFormulaDialog.tsx",
+    "src/components/DatabaseToolsDialogs.tsx",
+    "src/components/DeleteDatabaseDialog.tsx",
+    "src/components/ErrorBoundary.tsx",
+    "src/components/FAQDialog.tsx",
+    "src/components/FloatingWindow.tsx",
+    "src/components/ImportCsvDialog.tsx",
+    "src/components/IndicatorPickerDialog.tsx",
+    "src/components/IndicatorSettingsDialog.tsx",
+    "src/components/KeyboardShortcutsDialog.tsx",
+    "src/components/LayoutManagerDialog.tsx",
+    "src/components/OfficialWatchlistImportDialog.tsx",
+    "src/components/RecentDatabasesDialog.tsx",
+    "src/components/ScannerWindow.tsx",
+    "src/components/SettingsDialog.tsx",
+    "src/components/SheetTabs.tsx",
+    "src/components/Sidebar.tsx",
+    "src/components/SignalSettingsDialog.tsx",
+    "src/components/StatusBar.tsx",
+    "src/components/WatchlistDialogs.tsx",
+    "src/features/app/themeService.ts",
+    "src/features/marketMovers/marketMoversStyles.ts",
+    "src/styles/global.css"
   ],
   "sessions": [
     {
@@ -14,17 +48,32 @@
       "compact_transcript": "/0/transcript.jsonl",
       "content_hash": "/0/content_hash.txt",
       "prompt": "/0/prompt.txt"
+    },
+    {
+      "metadata": "/1/metadata.json",
+      "transcript": "/1/full.jsonl",
+      "compact_transcript": "/1/transcript.jsonl",
+      "content_hash": "/1/content_hash.txt",
+      "prompt": "/1/prompt.txt"
     }
   ],
+  "token_usage": {
+    "input_tokens": 8598,
+    "cache_creation_tokens": 0,
+    "cache_read_tokens": 3287296,
+    "output_tokens": 10611,
+    "api_call_count": 8,
+    "subagent_tokens_complete": true
+  },
   "redaction": {
-    "replacements": 56541,
+    "replacements": 78230,
     "layers": {
       "betterleaks": 0,
       "connection_string": 0,
       "credential_key": 0,
       "credential_value": 0,
       "credentialed_uri": 0,
-      "entropy": 56541,
+      "entropy": 78230,
       "key_context": 0,
       "provider_token": 0,
       "shell_stdin": 0
