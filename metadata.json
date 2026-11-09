@@ -1,0 +1,51 @@
+{
+  "cli_version": "0.12.2",
+  "checkpoint_id": "01M6ZQEFS0RJ6YCWS78YQG6JSS",
+  "strategy": "manual-commit",
+  "branch": "codex/local-wip-reconciliation-20261109",
+  "checkpoints_count": 10,
+  "files_touched": [
+    "src/components/ChartCanvas.tsx",
+    "src/components/ChartPriceLegendOverlay.tsx",
+    "src/components/CommandPalette.tsx",
+    "src/components/ScannerWindow.tsx",
+    "src/components/StatusBar.tsx",
+    "src/components/Toolbar.tsx",
+    "src/components/__tests__/StatusBarIstClock.test.ts",
+    "src/engine/ChartEngine.ts",
+    "src/engine/Renderer.ts",
+    "src/engine/ScaleManager.ts",
+    "src/engine/types.ts",
+    "src/plugins/scanner/__tests__/chartPatternPrimitives.test.ts",
+    "src/plugins/scanner/__tests__/chartPatternScanners.test.ts",
+    "src/plugins/scanner/chartPatternPrimitives.ts",
+    "src/plugins/scanner/chartPatternScanService.ts",
+    "src/plugins/scanner/chartPatternScanners.ts",
+    "src/plugins/scanner/chartPatternTypes.ts",
+    "src/plugins/scanner/scannerPatternMap.ts",
+    "src/store/uiStore.ts"
+  ],
+  "sessions": [
+    {
+      "metadata": "/0/metadata.json",
+      "transcript": "/0/full.jsonl",
+      "compact_transcript": "/0/transcript.jsonl",
+      "content_hash": "/0/content_hash.txt",
+      "prompt": "/0/prompt.txt"
+    }
+  ],
+  "redaction": {
+    "replacements": 67165,
+    "layers": {
+      "betterleaks": 0,
+      "connection_string": 0,
+      "credential_key": 0,
+      "credential_value": 0,
+      "credentialed_uri": 0,
+      "entropy": 67167,
+      "key_context": 0,
+      "provider_token": 0,
+      "shell_stdin": 0
+    }
+  }
+}
