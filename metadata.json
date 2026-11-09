@@ -1,0 +1,46 @@
+{
+  "cli_version": "0.12.2",
+  "checkpoint_id": "01M6ZRJCC3E4GRGEWKRJB3PM0D",
+  "strategy": "manual-commit",
+  "branch": "codex/local-wip-reconciliation-20261109",
+  "checkpoints_count": 2,
+  "files_touched": [
+    "src-tauri-shell/src/bhavcopy/ingestion.rs",
+    "src-tauri-shell/src/bhavcopy/tests.rs",
+    "src/components/CommandPalette.tsx",
+    "src/components/ImportCsvDialog.tsx",
+    "src/components/__tests__/CommandPaletteKeyboardNavigation.test.ts",
+    "src/components/__tests__/NiftyHistoryReview.test.ts",
+    "src/features/app/__tests__/reducedMotionB26.test.ts"
+  ],
+  "sessions": [
+    {
+      "metadata": "/0/metadata.json",
+      "transcript": "/0/full.jsonl",
+      "compact_transcript": "/0/transcript.jsonl",
+      "content_hash": "/0/content_hash.txt",
+      "prompt": ""
+    }
+  ],
+  "token_usage": {
+    "input_tokens": 30015,
+    "cache_creation_tokens": 0,
+    "cache_read_tokens": 8232320,
+    "output_tokens": 25595,
+    "api_call_count": 36
+  },
+  "redaction": {
+    "replacements": 22,
+    "layers": {
+      "betterleaks": 0,
+      "connection_string": 0,
+      "credential_key": 0,
+      "credential_value": 0,
+      "credentialed_uri": 0,
+      "entropy": 22,
+      "key_context": 0,
+      "provider_token": 0,
+      "shell_stdin": 0
+    }
+  }
+}
