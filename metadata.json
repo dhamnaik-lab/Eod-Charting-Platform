@@ -1,0 +1,50 @@
+{
+  "cli_version": "0.12.2",
+  "checkpoint_id": "01M6ZQGZAMTQD96RDM6X1J7NN9",
+  "strategy": "manual-commit",
+  "branch": "codex/local-wip-reconciliation-20261109",
+  "checkpoints_count": 10,
+  "files_touched": [
+    "src-tauri-shell/src/bhavcopy/calendar.rs",
+    "src-tauri-shell/src/bhavcopy/index_fallback/tests.rs",
+    "src-tauri-shell/src/bhavcopy/ingestion.rs",
+    "src-tauri-shell/src/bhavcopy/mod.rs",
+    "src-tauri-shell/src/bhavcopy/security_admission.rs",
+    "src-tauri-shell/src/bhavcopy/security_admission/fixtures/20101112.csv",
+    "src-tauri-shell/src/bhavcopy/security_admission/fixtures/20141119.csv",
+    "src-tauri-shell/src/bhavcopy/security_admission/fixtures/20141120.csv",
+    "src-tauri-shell/src/bhavcopy/security_admission/fixtures/20170920.csv",
+    "src-tauri-shell/src/bhavcopy/security_admission/fixtures/native-201411-held-rows.csv",
+    "src-tauri-shell/src/bhavcopy/security_admission/fixtures/native-market-source.json",
+    "src-tauri-shell/src/bhavcopy/security_admission/fixtures/sources.json",
+    "src-tauri-shell/src/bhavcopy/security_admission/tests.rs",
+    "src-tauri-shell/src/bhavcopy/types.rs",
+    "src/components/BhavcopyDownloadWindow.tsx",
+    "src/components/__tests__/BhavcopyDownloadRerun.test.ts",
+    "src/features/bhavcopy/__tests__/fallbackProgress.test.ts",
+    "src/store/bhavcopyStore.ts"
+  ],
+  "sessions": [
+    {
+      "metadata": "/0/metadata.json",
+      "transcript": "/0/full.jsonl",
+      "compact_transcript": "/0/transcript.jsonl",
+      "content_hash": "/0/content_hash.txt",
+      "prompt": "/0/prompt.txt"
+    }
+  ],
+  "redaction": {
+    "replacements": 67165,
+    "layers": {
+      "betterleaks": 0,
+      "connection_string": 0,
+      "credential_key": 0,
+      "credential_value": 0,
+      "credentialed_uri": 0,
+      "entropy": 67167,
+      "key_context": 0,
+      "provider_token": 0,
+      "shell_stdin": 0
+    }
+  }
+}
