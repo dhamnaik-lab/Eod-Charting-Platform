@@ -1,0 +1,42 @@
+{
+  "cli_version": "0.12.2",
+  "checkpoint_id": "01M6ZQG3DJG53J2PP91F6QRK6T",
+  "session_id": "01a1b7f7-4acc-7193-9d5e-24055fafabeb",
+  "strategy": "manual-commit",
+  "created_at": "2026-11-09T08:41:43.9742504Z",
+  "branch": "codex/local-wip-reconciliation-20261109",
+  "checkpoints_count": 10,
+  "save_step_count": 1,
+  "files_touched": [
+    "src-tauri-shell/src/database/eod_data/index_alias_history/tests.rs",
+    "src-tauri-shell/src/database/nse_identity_imports.rs",
+    "src-tauri-shell/src/database/price_store_operation_lock.rs",
+    "src-tauri-shell/src/imports.rs",
+    "src-tauri-shell/src/main.rs",
+    "src/platform/__tests__/chartDataIntegrity.test.ts",
+    "src/platform/tauriDesktop.ts",
+    "src/platform/types.ts",
+    "src/types/desktop.ts"
+  ],
+  "agent": "Codex",
+  "model": "gpt-6.1-sol",
+  "turn_id": "cbf083b42dba",
+  "compact_transcript_start": 0,
+  "redaction": {
+    "replacements": 67165,
+    "layers": {
+      "betterleaks": 0,
+      "connection_string": 0,
+      "credential_key": 0,
+      "credential_value": 0,
+      "credentialed_uri": 0,
+      "entropy": 67167,
+      "key_context": 0,
+      "provider_token": 0,
+      "shell_stdin": 0
+    }
+  },
+  "session_metrics": {
+    "turn_count": 17
+  }
+}

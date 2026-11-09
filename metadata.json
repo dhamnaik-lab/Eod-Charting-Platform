@@ -1,0 +1,41 @@
+{
+  "cli_version": "0.12.2",
+  "checkpoint_id": "01M6ZQG3DJG53J2PP91F6QRK6T",
+  "strategy": "manual-commit",
+  "branch": "codex/local-wip-reconciliation-20261109",
+  "checkpoints_count": 10,
+  "files_touched": [
+    "src-tauri-shell/src/database/eod_data/index_alias_history/tests.rs",
+    "src-tauri-shell/src/database/nse_identity_imports.rs",
+    "src-tauri-shell/src/database/price_store_operation_lock.rs",
+    "src-tauri-shell/src/imports.rs",
+    "src-tauri-shell/src/main.rs",
+    "src/platform/__tests__/chartDataIntegrity.test.ts",
+    "src/platform/tauriDesktop.ts",
+    "src/platform/types.ts",
+    "src/types/desktop.ts"
+  ],
+  "sessions": [
+    {
+      "metadata": "/0/metadata.json",
+      "transcript": "/0/full.jsonl",
+      "compact_transcript": "/0/transcript.jsonl",
+      "content_hash": "/0/content_hash.txt",
+      "prompt": "/0/prompt.txt"
+    }
+  ],
+  "redaction": {
+    "replacements": 67165,
+    "layers": {
+      "betterleaks": 0,
+      "connection_string": 0,
+      "credential_key": 0,
+      "credential_value": 0,
+      "credentialed_uri": 0,
+      "entropy": 67167,
+      "key_context": 0,
+      "provider_token": 0,
+      "shell_stdin": 0
+    }
+  }
+}
