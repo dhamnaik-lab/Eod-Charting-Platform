@@ -3,7 +3,7 @@
   "checkpoint_id": "01M6ZQG3DJG53J2PP91F6QRK6T",
   "strategy": "manual-commit",
   "branch": "codex/local-wip-reconciliation-20261109",
-  "checkpoints_count": 10,
+  "checkpoints_count": 11,
   "files_touched": [
     "src-tauri-shell/src/database/eod_data/index_alias_history/tests.rs",
     "src-tauri-shell/src/database/nse_identity_imports.rs",
@@ -22,6 +22,13 @@
       "compact_transcript": "/0/transcript.jsonl",
       "content_hash": "/0/content_hash.txt",
       "prompt": "/0/prompt.txt"
+    },
+    {
+      "metadata": "/1/metadata.json",
+      "transcript": "/1/full.jsonl",
+      "compact_transcript": "/1/transcript.jsonl",
+      "content_hash": "/1/content_hash.txt",
+      "prompt": "/1/prompt.txt"
     }
   ],
   "redaction": {
