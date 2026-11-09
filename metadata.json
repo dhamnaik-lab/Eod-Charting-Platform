@@ -3,7 +3,7 @@
   "checkpoint_id": "01M6ZQG3DJG53J2PP91F6QRK6T",
   "strategy": "manual-commit",
   "branch": "codex/local-wip-reconciliation-20261109",
-  "checkpoints_count": 11,
+  "checkpoints_count": 13,
   "files_touched": [
     "src-tauri-shell/src/database/eod_data/index_alias_history/tests.rs",
     "src-tauri-shell/src/database/nse_identity_imports.rs",
@@ -29,17 +29,31 @@
       "compact_transcript": "/1/transcript.jsonl",
       "content_hash": "/1/content_hash.txt",
       "prompt": "/1/prompt.txt"
+    },
+    {
+      "metadata": "/2/metadata.json",
+      "transcript": "/2/full.jsonl",
+      "compact_transcript": "/2/transcript.jsonl",
+      "content_hash": "/2/content_hash.txt",
+      "prompt": "/2/prompt.txt"
     }
   ],
+  "token_usage": {
+    "input_tokens": 3122,
+    "cache_creation_tokens": 0,
+    "cache_read_tokens": 378496,
+    "output_tokens": 826,
+    "api_call_count": 2
+  },
   "redaction": {
-    "replacements": 67165,
+    "replacements": 67187,
     "layers": {
       "betterleaks": 0,
       "connection_string": 0,
       "credential_key": 0,
       "credential_value": 0,
       "credentialed_uri": 0,
-      "entropy": 67167,
+      "entropy": 67189,
       "key_context": 0,
       "provider_token": 0,
       "shell_stdin": 0
