@@ -3,7 +3,7 @@
   "checkpoint_id": "01M6ZQGZAMTQD96RDM6X1J7NN9",
   "strategy": "manual-commit",
   "branch": "codex/local-wip-reconciliation-20261109",
-  "checkpoints_count": 11,
+  "checkpoints_count": 13,
   "files_touched": [
     "src-tauri-shell/src/bhavcopy/calendar.rs",
     "src-tauri-shell/src/bhavcopy/index_fallback/tests.rs",
@@ -18,6 +18,7 @@
     "src-tauri-shell/src/bhavcopy/security_admission/fixtures/native-market-source.json",
     "src-tauri-shell/src/bhavcopy/security_admission/fixtures/sources.json",
     "src-tauri-shell/src/bhavcopy/security_admission/tests.rs",
+    "src-tauri-shell/src/bhavcopy/tests.rs",
     "src-tauri-shell/src/bhavcopy/types.rs",
     "src/components/BhavcopyDownloadWindow.tsx",
     "src/components/__tests__/BhavcopyDownloadRerun.test.ts",
@@ -38,17 +39,31 @@
       "compact_transcript": "/1/transcript.jsonl",
       "content_hash": "/1/content_hash.txt",
       "prompt": "/1/prompt.txt"
+    },
+    {
+      "metadata": "/2/metadata.json",
+      "transcript": "/2/full.jsonl",
+      "compact_transcript": "/2/transcript.jsonl",
+      "content_hash": "/2/content_hash.txt",
+      "prompt": "/2/prompt.txt"
     }
   ],
+  "token_usage": {
+    "input_tokens": 1204,
+    "cache_creation_tokens": 0,
+    "cache_read_tokens": 388352,
+    "output_tokens": 527,
+    "api_call_count": 2
+  },
   "redaction": {
-    "replacements": 67165,
+    "replacements": 67187,
     "layers": {
       "betterleaks": 0,
       "connection_string": 0,
       "credential_key": 0,
       "credential_value": 0,
       "credentialed_uri": 0,
-      "entropy": 67167,
+      "entropy": 67189,
       "key_context": 0,
       "provider_token": 0,
       "shell_stdin": 0
