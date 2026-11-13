@@ -1,0 +1,100 @@
+# Files pasted by the user:
+
+## "# DB-SAFE-03 (F-02) — Read-Only Audit **Verdict: CONFIRMED defect — real erasur…": C:\Users\dharm\.codex/attachments/c8361da9-0312-4da8-8d90-bcd3f9aca091/Pasted text.txt
+
+## My request:
+Do Not Update. Read Only Review.
+
+---
+
+Is there anything to Implement?
+
+---
+
+## CODEX — DB-SAFE-03 Implementation
+
+**Project:** `E:\TA Projects\EOD Charting Platform`
+
+**Goal:** Prevent Bhavcopy re-import and Manual Import overwrite from erasing existing SQLite delivery data.
+
+**Scope:** Two affected SQL UPSERT statements and focused regression tests only.
+
+**Inspect first:**
+
+- `src-tauri-shell/src/bhavcopy/ingestion.rs`
+- `src-tauri-shell/src/imports.rs`
+- `src-tauri-shell/src/database/bootstrap.rs`
+- Relevant existing Rust tests
+
+### Instructions
+
+1. Verify current source authority and local changes. Inspect accepted behavior and create the approved project backup before editing.
+2. Replace the two `INSERT OR REPLACE` statements with explicit `ON CONFLICT DO UPDATE` statements.
+3. Preserve existing `delivery_qty` and `delivery_pct`. For Manual Import overwrite, also preserve omitted `prev_close` and `trades`.
+4. Preserve incoming OHLCV updates, instrument identity, transactions, counters, recovery, and Binary storage behavior.
+5. Preserve **Manual Import's default Skip mode**. Overwrite is optional, not the default.
+6. Add isolated regression tests covering Bhavcopy re-import, Manual Import Overwrite/Skip/Error, NULL delivery, price replacement, and relevant recovery behavior. Check stale `prev_close` risks.
+7. Execute focused Rust tests, relevant regression suites, shared-target Cargo check, and Windows build validation.
+8. Create `docs\changes\YYYY-MM-DD_HHMM_IST_DB_SAFE_03_DELIVERY_PRESERVATION.md`, documenting actual commands/results, preserved behavior, risks, rollback, and evidence.
+
+### Constraints
+
+- Follow **Inspect → Implement → Test → Validate → Build → Document → Close**.
+- Preserve DB-SAFE-01 and all existing local changes.
+- No production database access or modifications.
+- No unrelated fixes, schema changes, parser changes, or new dependencies.
+- No Git mutations, commits, pushes, or merges.
+- Keep temporary evidence under `tmp`; source directories must remain source-only.
+- Do not claim validation passed without actual command output.
+
+**Final report:** Confirmed source authority, files inspected, created and modified, exact behavior changed/preserved, validation commands/results, risks, rollback, and next steps.
+
+Complete DB-SAFE-03 only. Do not begin DB-SAFE-02 or another issue.
+
+---
+
+## CODEX — DB-SAFE-03 Final Verification
+
+**Project:** `E:\TA Projects\EOD Charting Platform`
+
+**Goal:** Independently verify and validate the completed DB-SAFE-03 implementation.
+
+**Scope:** Bhavcopy delivery preservation, Manual Import overwrite, regressions, and portable Windows acceptance.
+
+**Inspect first:**
+
+- `src-tauri-shell/src/bhavcopy/ingestion.rs`
+- `src-tauri-shell/src/bhavcopy/tests.rs`
+- `src-tauri-shell/src/imports.rs`
+- `src-tauri-shell/src/database/bootstrap.rs`
+- `docs/changes/2026-11-12_2341_IST_DB_SAFE_03_DELIVERY_PRESERVATION.md`
+
+**Instructions:**
+
+1. Verify current source authority, HEAD, local modifications, and DB-SAFE-03 changes.
+2. Independently review both UPSERT statements and regression coverage.
+3. Verify existing Skip, Overwrite, Error, Hybrid, Binary, and recovery behavior remains correct.
+4. Run focused and relevant regression tests, Cargo check, and appropriate build checks.
+5. Rebuild using `npm run tauri:portable:win`.
+6. Perform native acceptance using **only a disposable Hybrid database**. Verify delivery preservation, updated prices, and unaffected existing behavior. If GUI testing cannot be performed, report it as pending manual acceptance.
+7. Verify executable SHA-256 and preserve validation evidence under `tmp`.
+8. Update the IST change record with actual validation evidence and remaining limitations.
+
+**Constraints:**
+
+- No production database access.
+- No Git mutations.
+- No new dependencies.
+- No unrelated implementation changes.
+- Preserve DB-SAFE-01 and all existing local modifications.
+- Do not modify source code merely to make tests pass.
+
+**Final report:** PASS/FAIL/HOLD for each checkpoint, actual commands and results, files inspected/changed, executable hash, behavior preserved, risks, and next steps.
+
+Stop after DB-SAFE-03 validation. Do not start DB-SAFE-02.
+
+---
+
+Update the all Docs and Check for GIt status.
+Commit and Update Remote Git.
+Male Repo to clean worktree.
