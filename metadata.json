@@ -1,0 +1,71 @@
+{
+  "cli_version": "0.12.2",
+  "checkpoint_id": "01M7ABPNMPKZ14SNSN201R50YZ",
+  "strategy": "manual-commit",
+  "branch": "main",
+  "checkpoints_count": 3,
+  "files_touched": [
+    "ARCHITECTURE_CURRENT_EOD_CHARTING_PLATFORM.md",
+    "HANDOFF.md",
+    "NEXT_THREAD_PROMPT_EOD_CHARTING_PLATFORM.md",
+    "docs/changes/2026-11-12_0030_IST_CORPORATE_ACTIONS_UNIFIED_UI.md",
+    "docs/changes/2026-11-12_0057_IST_CORPORATE_ACTIONS_OPERATOR_ACCEPTANCE.md",
+    "docs/changes/CORPORATE_ACTIONS_UNIFIED_UI_PARITY.md",
+    "src/components/DatabaseToolsDialogs.tsx",
+    "src/components/Sidebar.tsx",
+    "src/features/corporateActions/__tests__/corporateActionApprovalReports.test.ts",
+    "src/features/corporateActions/__tests__/corporateActionExistingWorkflowRecovery.test.ts",
+    "src/features/corporateActions/__tests__/corporateActionIdentityImportCharacterization.test.ts",
+    "src/features/corporateActions/__tests__/corporateActionIdentityReviewedApplyAuthority.test.ts",
+    "src/features/corporateActions/__tests__/corporateActionMaintenanceNavigation.test.ts",
+    "src/features/corporateActions/__tests__/corporateActionMaintenanceWorkspace.test.tsx",
+    "src/features/corporateActions/__tests__/corporateActionManualCheckpointCorrection.test.tsx",
+    "src/features/corporateActions/__tests__/corporateActionOfficialApprovalUx.test.ts",
+    "src/features/corporateActions/__tests__/corporateActionOfficialImportsFix2Wiring.test.ts",
+    "src/features/corporateActions/__tests__/corporateActionPostR1BIndependentWindowsFetch.test.ts",
+    "src/features/corporateActions/__tests__/corporateActionQuickSearch.test.ts",
+    "src/features/corporateActions/__tests__/corporateActionSafeV2OutcomeObservability.test.ts",
+    "src/features/corporateActions/__tests__/corporateActionSafeV2SkippedFocusFilter.test.ts",
+    "src/features/corporateActions/__tests__/corporateActionThreeActionCompletionR1.test.ts",
+    "src/features/corporateActions/__tests__/corporateActionWorkspace.test.tsx",
+    "src/features/corporateActions/maintenance/CorporateActionMaintenanceWorkspace.tsx",
+    "src/features/corporateActions/workspace/CorporateActionClassicWorkspace.tsx",
+    "src/features/corporateActions/workspace/CorporateActionManagedWindow.tsx",
+    "src/features/corporateActions/workspace/CorporateActionWorkspace.tsx",
+    "src/features/corporateActions/workspace/corporateActionClassicWorkspace.css",
+    "src/features/corporateActions/workspace/corporateActionManagedWindow.css",
+    "src/features/corporateActions/workspace/corporateActionWorkspace.css",
+    "src/store/uiStore.ts"
+  ],
+  "sessions": [
+    {
+      "metadata": "/0/metadata.json",
+      "transcript": "/0/full.jsonl",
+      "compact_transcript": "/0/transcript.jsonl",
+      "content_hash": "/0/content_hash.txt",
+      "prompt": "/0/prompt.txt"
+    }
+  ],
+  "token_usage": {
+    "input_tokens": 638037,
+    "cache_creation_tokens": 0,
+    "cache_read_tokens": 43299712,
+    "output_tokens": 86346,
+    "api_call_count": 224,
+    "subagent_tokens_complete": true
+  },
+  "redaction": {
+    "replacements": 2980,
+    "layers": {
+      "betterleaks": 0,
+      "connection_string": 0,
+      "credential_key": 0,
+      "credential_value": 0,
+      "credentialed_uri": 0,
+      "entropy": 2980,
+      "key_context": 0,
+      "provider_token": 0,
+      "shell_stdin": 0
+    }
+  }
+}
