@@ -3,7 +3,7 @@
   "checkpoint_id": "01M7GBSXS44G247HE4APA5SXHW",
   "strategy": "manual-commit",
   "branch": "main",
-  "checkpoints_count": 64,
+  "checkpoints_count": 66,
   "files_touched": [
     "ARCHITECTURE_CURRENT_EOD_CHARTING_PLATFORM.md",
     "HANDOFF.md",
@@ -122,14 +122,21 @@
       "compact_transcript": "/7/transcript.jsonl",
       "content_hash": "/7/content_hash.txt",
       "prompt": "/7/prompt.txt"
+    },
+    {
+      "metadata": "/8/metadata.json",
+      "transcript": "/8/full.jsonl",
+      "compact_transcript": "/8/transcript.jsonl",
+      "content_hash": "/8/content_hash.txt",
+      "prompt": "/8/prompt.txt"
     }
   ],
   "token_usage": {
-    "input_tokens": 1422181,
+    "input_tokens": 2021321,
     "cache_creation_tokens": 0,
-    "cache_read_tokens": 88722560,
-    "output_tokens": 203392,
-    "api_call_count": 562,
+    "cache_read_tokens": 101273472,
+    "output_tokens": 255751,
+    "api_call_count": 564,
     "subagent_tokens": {
       "input_tokens": 107286,
       "cache_creation_tokens": 0,

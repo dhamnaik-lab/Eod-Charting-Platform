@@ -1,0 +1,5 @@
+Did you update the docs?
+
+---
+
+Give me prompt for new chat so we can continue in New chat
