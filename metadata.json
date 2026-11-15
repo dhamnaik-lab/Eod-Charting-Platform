@@ -3,7 +3,7 @@
   "checkpoint_id": "01M7GBSXS44G247HE4APA5SXHW",
   "strategy": "manual-commit",
   "branch": "main",
-  "checkpoints_count": 2,
+  "checkpoints_count": 6,
   "files_touched": [
     "src-tauri-shell/gen/build-info.json"
   ],
@@ -14,25 +14,32 @@
       "compact_transcript": "/0/transcript.jsonl",
       "content_hash": "/0/content_hash.txt",
       "prompt": "/0/prompt.txt"
+    },
+    {
+      "metadata": "/1/metadata.json",
+      "transcript": "/1/full.jsonl",
+      "compact_transcript": "/1/transcript.jsonl",
+      "content_hash": "/1/content_hash.txt",
+      "prompt": "/1/prompt.txt"
     }
   ],
   "token_usage": {
-    "input_tokens": 9935,
+    "input_tokens": 96390,
     "cache_creation_tokens": 0,
-    "cache_read_tokens": 7049728,
-    "output_tokens": 13636,
-    "api_call_count": 27,
+    "cache_read_tokens": 10998400,
+    "output_tokens": 23993,
+    "api_call_count": 84,
     "subagent_tokens_complete": true
   },
   "redaction": {
-    "replacements": 30,
+    "replacements": 7595,
     "layers": {
       "betterleaks": 0,
       "connection_string": 0,
       "credential_key": 0,
       "credential_value": 0,
       "credentialed_uri": 0,
-      "entropy": 32,
+      "entropy": 7597,
       "key_context": 0,
       "provider_token": 0,
       "shell_stdin": 0
