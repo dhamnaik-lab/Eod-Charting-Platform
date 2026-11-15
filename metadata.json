@@ -3,14 +3,45 @@
   "checkpoint_id": "01M7GBSXS44G247HE4APA5SXHW",
   "strategy": "manual-commit",
   "branch": "main",
-  "checkpoints_count": 40,
+  "checkpoints_count": 53,
   "files_touched": [
     "ARCHITECTURE_CURRENT_EOD_CHARTING_PLATFORM.md",
     "HANDOFF.md",
     "NEXT_THREAD_PROMPT_EOD_CHARTING_PLATFORM.md",
+    "docs/audits/2026-11-14-audit-architecture-decisions.md",
     "docs/audits/2026-11-14_0129_IST_PR102_NATIVE_WINDOWS_ACCEPTANCE.md",
     "docs/changes/2026-11-13_1820_IST_NATIVE_CHART_PATTERNS_MODULARIZATION.md",
-    "src-tauri-shell/gen/build-info.json"
+    "scripts/Invoke-EOD-SharedCargo.ps1",
+    "src-tauri-shell/gen/build-info.json",
+    "src-tauri-shell/src/database.rs",
+    "src-tauri-shell/src/database/binary_eod.rs",
+    "src-tauri-shell/src/database/eod_data.rs",
+    "src-tauri-shell/src/database/instrument_mutations.rs",
+    "src-tauri-shell/src/database/quotes.rs",
+    "src-tauri-shell/src/database/storage_paths.rs",
+    "src-tauri-shell/src/imports.rs",
+    "src-tauri-shell/src/manual_import_recovery.rs",
+    "src-tauri-shell/src/plugin_data.rs",
+    "src/RootApp.tsx",
+    "src/components/ChartCanvas.tsx",
+    "src/components/ChartPaneControlsOverlay.tsx",
+    "src/components/FavoriteToolsToolbar.tsx",
+    "src/components/KeyboardShortcutsDialog.tsx",
+    "src/components/Sidebar.tsx",
+    "src/engine/ChartEngine.ts",
+    "src/engine/Renderer.ts",
+    "src/engine/__tests__/axisTagContrast.test.ts",
+    "src/features/alerts/__tests__/indicatorAlertSourceParity.test.tsx",
+    "src/features/charts/__tests__/chartActiveTabUpdateB20.test.ts",
+    "src/features/charts/chartActiveTabUpdateService.ts",
+    "src/features/corporateActions/maintenance/corporateActionMaintenanceWorkspace.css",
+    "src/indicators/__tests__/studyAsSourceUiB13.test.tsx",
+    "src/plugins/__tests__/pluginLoader.test.ts",
+    "src/plugins/pluginLoader.ts",
+    "src/store/__tests__/windowStoreViewport.test.ts",
+    "src/store/chartStore.ts",
+    "src/store/chartStoreTypes.ts",
+    "src/store/windowStore.ts"
   ],
   "sessions": [
     {
@@ -54,25 +85,39 @@
       "compact_transcript": "/5/transcript.jsonl",
       "content_hash": "/5/content_hash.txt",
       "prompt": "/5/prompt.txt"
+    },
+    {
+      "metadata": "/6/metadata.json",
+      "transcript": "/6/full.jsonl",
+      "compact_transcript": "/6/transcript.jsonl",
+      "content_hash": "/6/content_hash.txt",
+      "prompt": "/6/prompt.txt"
     }
   ],
   "token_usage": {
-    "input_tokens": 508577,
+    "input_tokens": 1051661,
     "cache_creation_tokens": 0,
-    "cache_read_tokens": 38109824,
-    "output_tokens": 81238,
-    "api_call_count": 261,
+    "cache_read_tokens": 76426496,
+    "output_tokens": 151770,
+    "api_call_count": 473,
+    "subagent_tokens": {
+      "input_tokens": 107286,
+      "cache_creation_tokens": 0,
+      "cache_read_tokens": 1464064,
+      "output_tokens": 6838,
+      "api_call_count": 29
+    },
     "subagent_tokens_complete": true
   },
   "redaction": {
-    "replacements": 50058,
+    "replacements": 50092,
     "layers": {
       "betterleaks": 0,
       "connection_string": 0,
       "credential_key": 0,
       "credential_value": 0,
       "credentialed_uri": 0,
-      "entropy": 50063,
+      "entropy": 50103,
       "key_context": 0,
       "provider_token": 0,
       "shell_stdin": 0
