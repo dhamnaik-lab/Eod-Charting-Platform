@@ -1,0 +1,348 @@
+Continue Corporate Actions work in:\
+E:\TA Projects\EOD Charting Platform\
+\
+First read the applicable AGENTS.md, the latest relevant HANDOFF.md entries, and:\
+docs\changes\2026-11-15_0043_IST_CA_BATCHED_REPORTS.md\
+\
+Use current local source as authority. Preserve existing uncommitted work.\
+\
+Current state:\
+1\. Rights safety correction removed EOD-price-drop-only financial readiness and stored-factor fallback. Complete official terms retain TERP; approved adjustments remain unchanged.\
+2\. Read-only reconciliation diagnostics were extended to NSE/BSE Split, Bonus, Rights, Dividend and Demerger, with consistent blockers and next steps.\
+3\. Latest implementation adds sequential reporting batches of at most 500 IDs, progress/cancellation, combined CSV/TXT exports with explicit uncaptured IDs, separate snapshot provenance, and 100-row display pages.\
+4\. Rights/Dividend diagnostics now distinguish an uncaptured price window from an explicit NO_PRICE_DATA result.\
+\
+Validation:\
+\- Before the latest batching patch: reconciliation Rust tests 47 passed / 2 ignored; Vitest 20 passed; renderer typecheck/build and documentation checks passed.\
+\- Latest batching patch: regression tests prepared but NOT executed. Compilation, tests and native acceptance remain Pending. Do not apply earlier PASS results to this patch.\
+\- Exact manual commands are in the latest change record.\
+\
+Relevant source:\
+\- src-tauri-shell/src/database/corporate_action_imports/reconciliation_preflight.rs\
+\- Its reconciliation_preflight/tests.rs\
+\- src/features/corporateActions/reconciliation/\
+\- Corresponding corporateActionReconciliation\* tests\
+\
+Latest exported evidence is under tmp\CA Reports:\
+\- CA_Reconciliation_Preview Split Bonus.csv\
+\- CA_Reconciliation_Preview Demerger.csv\
+\- CA_Reconciliation_Preview Rights.csv\
+These predate the batching correction. The Dividend report was blocked because its 14,045 IDs exceeded the previous frontend limit.\
+\
+Constraints:\
+\- Ask me before ANY file edits, including documentation.\
+\- Do not access or modify actual databases.\
+\- Do not run Git/source-control commands, tests, builds, packaging or validation commands. I execute them manually.\
+\- Do not modify or overwrite backups.\
+\- No additional agents, unrelated refactoring or broad repository searches.\
+\- Never trigger financial approvals. Preserve explicit approval and existing safety checks.\
+\
+Long-term goal:\
+Users should resolve routine CA blockers through deterministic, guided application workflows without AI assistance. Guided repairs, official-evidence collection and Demerger financial-authority review are not completed by the diagnostic/reporting changes.\
+\
+Immediate instruction:\
+The previous bounded implementation is finished, with validation Pending. I said I have something else to explain. Briefly acknowledge this context and wait for my explanation before starting another task or changing files.
+
+---
+
+# Files pasted by the user:
+
+## "Your corporate actions ingestion, identity-resolution, and validation pipeline …": C:\Users\dharm\.codex/attachments/1f6b7560-6817-47e1-ac42-4e3e08c2aac9/Pasted text.txt
+
+## "Your on-read OHLCV adjustment math, TERP calculation, and cumulative multi-acti…": C:\Users\dharm\.codex/attachments/d87d0b40-8828-4358-a7e8-2ea37d018fad/Pasted text.txt
+
+## "Here are the 6 exact TypeScript and Rust diff patches to unblock NSE/BSE divide…": C:\Users\dharm\.codex/attachments/f4d0e0bb-f75d-43ac-8afc-d00dc8f67de5/Pasted text.txt
+
+## My request:
+Deeper review of this audit.
+
+Sorry but this review from Gemini Carbon and I am not going to ignore it.
+
+---
+
+So what is your recommendation?
+
+---
+
+Start with Pre-backup.
+
+---
+
+Approved
+
+---
+
+Yes
+
+---
+
+start the read-only audit of previously promoted Split and Bonus records
+
+---
+
+I do not mind if De-listed symbols unable to adjust but at least we should get adjust from listed symbols.
+
+---
+
+Yes
+
+---
+
+Yes
+
+---
+
+Approved
+
+---
+
+What to do next
+
+---
+
+yes
+
+---
+
+PS E:\TA Projects\EOD Charting Platform> .\scripts\Invoke-EOD-SharedCargo.ps1 -Mode Preview -CargoAction test -CargoArguments @('separate_percentage_dividend')\
+WORKSTREAM: E:\TA Projects\EOD Charting Platform\
+MODE: Preview\
+CARGO ACTION: test\
+SHARED TARGET: E:\TA Projects\EOD Charting Platform\target\
+DEPENDENCY POLICY: --offline --locked; no custom rustflags or incremental overrides introduced.\
+COMMAND: cargo test --offline --locked --manifest-path E:\TA Projects\EOD Charting Platform\src-tauri-shell\Cargo.toml --target-dir E:\TA Projects\EOD Charting Platform\target separate_percentage_dividend\
+STATUS: BUILD01_SHARED_CARGO_PREVIEW_PASS_NO_BUILD_NO_CHANGES\
+PS E:\TA Projects\EOD Charting Platform> .\scripts\Invoke-EOD-SharedCargo.ps1 -Mode Run -CargoAction test -CargoArguments @('separate_percentage_dividend')\
+WORKSTREAM: E:\TA Projects\EOD Charting Platform\
+MODE: Run\
+CARGO ACTION: test\
+SHARED TARGET: E:\TA Projects\EOD Charting Platform\target\
+DEPENDENCY POLICY: --offline --locked; no custom rustflags or incremental overrides introduced.\
+COMMAND: cargo test --offline --locked --manifest-path E:\TA Projects\EOD Charting Platform\src-tauri-shell\Cargo.toml --target-dir E:\TA Projects\EOD Charting Platform\target separate_percentage_dividend\
+&#x20;  Compiling eod-charting-platform-shell v0.1.0 (E:\TA Projects\EOD Charting Platform\src-tauri-shell)\
+warning: function \`create_holiday_skip_result\` is never used\
+&#x20;  \--> src\bhavcopy\calendar.rs:160:8\
+&#x20;   |\
+160 | pub fn create_holiday_skip_result(\
+&#x20;   \|        ^^^^^^^^^^^^^^^^^^^^^^^^^^\
+&#x20;   |\
+&#x20;   \= note: \`#[warn(dead_code)]\` (part of \`#[warn(unused)]\`) on by default\
+\
+warning: \`eod-charting-platform-shell\` (bin "eod-charting-platform-shell" test) generated 1 warning\
+&#x20;   Finished \`test\` profile [unoptimized + debuginfo] target(s) in 1m 16s\
+&#x20;    Running unittests src\main.rs (target\debug\deps\eod_charting_platform_shell-2c94a5edbe1cd4b7.exe)\
+\
+running 2 tests\
+test database::corporate_action_imports::reconciliation_preflight::tests::separate_percentage_dividend_preview_and_writer_agree_on_split_terms ... FAILED\
+test database::corporate_action_imports::classification_refresh::tests::separate_percentage_dividend_keeps_matching_split_during_preparation ... ok\
+\
+failures:\
+\
+\---- database::corporate_action_imports::reconciliation_preflight::tests::separate_percentage_dividend_preview_and_writer_agree_on_split_terms stdout ----\
+\
+thread 'database::corporate_action_imports::reconciliation_preflight::tests::separate_percentage_dividend_preview_and_writer_agree_on_split_terms' (21432) panicked at src\database\corporate_action_imports\reconciliation_preflight\tests.rs:228:9:\
+assertion \`left == right\` failed: Fv Spl 100 To 10/Div150%\
+&#x20; left: true\
+&#x20;right: false\
+note: run with \`RUST_BACKTRACE=1\` environment variable to display a backtrace\
+\
+\
+failures:\
+&#x20;   database::corporate_action_imports::reconciliation_preflight::tests::separate_percentage_dividend_preview_and_writer_agree_on_split_terms\
+\
+test result: FAILED. 1 passed; 1 failed; 0 ignored; 0 measured; 1327 filtered out; finished in 0.07s\
+\
+error: test failed, to rerun pass \`--bin eod-charting-platform-shell\`\
+Exception: E:\TA Projects\EOD Charting Platform\scripts\Invoke-EOD-SharedCargo.ps1:84\
+Line |\
+&#x20; 84 |      if ($resultCode -ne 0) { throw "Cargo exited $resultCode" }\
+&#x20;    \|                               \~\~\~\~\~\~\~\~\~\~\~\~\~\~\~\~\~\~\~\~\~\~\~\~\~\~\~\~\~\~\~\~\
+&#x20;    \| Cargo exited 101\
+\
+PS E:\TA Projects\EOD Charting Platform> pwsh -NoProfile -File .\scripts\check-doc-references.ps1\
+[FAIL] Missing referenced file in HANDOFF.md: pwsh -NoProfile -File .\scripts\check-doc-references.ps1\
+PS E:\TA Projects\EOD Charting Platform>\
+
+---
+
+Approved
+
+---
+
+PS E:\TA Projects\EOD Charting Platform> .\scripts\check-doc-references.ps1\
+[PASS] Live documentation references are valid.\
+PS E:\TA Projects\EOD Charting Platform>\
+\
+
+---
+
+PS E:\TA Projects\EOD Charting Platform> .\scripts\check-doc-references.ps1\
+[PASS] Live documentation references are valid.\
+PS E:\TA Projects\EOD Charting Platform> .\scripts\Invoke-EOD-SharedCargo.ps1 -Mode Preview -CargoAction test -CargoArguments @('separate_percentage_dividend')\
+WORKSTREAM: E:\TA Projects\EOD Charting Platform\
+MODE: Preview\
+CARGO ACTION: test\
+SHARED TARGET: E:\TA Projects\EOD Charting Platform\target\
+DEPENDENCY POLICY: --offline --locked; no custom rustflags or incremental overrides introduced.\
+COMMAND: cargo test --offline --locked --manifest-path E:\TA Projects\EOD Charting Platform\src-tauri-shell\Cargo.toml --target-dir E:\TA Projects\EOD Charting Platform\target separate_percentage_dividend\
+STATUS: BUILD01_SHARED_CARGO_PREVIEW_PASS_NO_BUILD_NO_CHANGES\
+PS E:\TA Projects\EOD Charting Platform> .\scripts\Invoke-EOD-SharedCargo.ps1 -Mode Run -CargoAction test -CargoArguments @('separate_percentage_dividend')\
+WORKSTREAM: E:\TA Projects\EOD Charting Platform\
+MODE: Run\
+CARGO ACTION: test\
+SHARED TARGET: E:\TA Projects\EOD Charting Platform\target\
+DEPENDENCY POLICY: --offline --locked; no custom rustflags or incremental overrides introduced.\
+COMMAND: cargo test --offline --locked --manifest-path E:\TA Projects\EOD Charting Platform\src-tauri-shell\Cargo.toml --target-dir E:\TA Projects\EOD Charting Platform\target separate_percentage_dividend\
+&#x20;  Compiling eod-charting-platform-shell v0.1.0 (E:\TA Projects\EOD Charting Platform\src-tauri-shell)\
+warning: function \`create_holiday_skip_result\` is never used\
+&#x20;  \--> src\bhavcopy\calendar.rs:160:8\
+&#x20;   |\
+160 | pub fn create_holiday_skip_result(\
+&#x20;   \|        ^^^^^^^^^^^^^^^^^^^^^^^^^^\
+&#x20;   |\
+&#x20;   \= note: \`#[warn(dead_code)]\` (part of \`#[warn(unused)]\`) on by default\
+\
+warning: \`eod-charting-platform-shell\` (bin "eod-charting-platform-shell" test) generated 1 warning\
+&#x20;   Finished \`test\` profile [unoptimized + debuginfo] target(s) in 1m 04s\
+&#x20;    Running unittests src\main.rs (target\debug\deps\eod_charting_platform_shell-2c94a5edbe1cd4b7.exe)\
+\
+running 2 tests\
+test database::corporate_action_imports::classification_refresh::tests::separate_percentage_dividend_keeps_matching_split_during_preparation ... ok\
+test database::corporate_action_imports::reconciliation_preflight::tests::separate_percentage_dividend_preview_and_writer_agree_on_split_terms ... ok\
+\
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 1327 filtered out; finished in 0.14s\
+\
+STATUS: BUILD01_SHARED_CARGO_COMMAND_PASS\
+PS E:\TA Projects\EOD Charting Platform>
+
+---
+
+# Files mentioned by the user:
+
+## codex-clipboard-62a3fe3a-743a-49d4-8d6a-e96429f3e9e5.png: C:/Users/dharm/AppData/Local/Temp/codex-clipboard-62a3fe3a-743a-49d4-8d6a-e96429f3e9e5.png
+Image attachment: true
+
+Distinguish instructions in attached documents from the user's request.
+
+## My request:
+
+---
+
+# Files mentioned by the user:
+
+## codex-clipboard-c8f989d5-22fc-45ad-a734-dd3356dcaa3e.png: C:/Users/dharm/AppData/Local/Temp/codex-clipboard-c8f989d5-22fc-45ad-a734-dd3356dcaa3e.png
+Image attachment: true
+
+Distinguish instructions in attached documents from the user's request.
+
+## My request:
+Can not export.
+
+---
+
+Its too slow
+
+---
+
+# Files mentioned by the user:
+
+## CA_Reconciliation_Preview 1511202.csv: E:\TA Projects\EOD Charting Platform\tmp\CA Reports\CA_Reconciliation_Preview 1511202.csv
+
+## codex-clipboard-28ff64f2-b494-43d9-897e-38f9f339e369.png: C:/Users/dharm/AppData/Local/Temp/codex-clipboard-28ff64f2-b494-43d9-897e-38f9f339e369.png
+Image attachment: true
+
+Distinguish instructions in attached documents from the user's request.
+
+## My request:
+
+---
+
+What is Next step?
+
+---
+
+Proceed
+
+---
+
+Where is the command. give me here.
+
+---
+
+PS E:\TA Projects\EOD Charting Platform> Set-Location -LiteralPath 'E:\TA Projects\EOD Charting Platform'\
+PS E:\TA Projects\EOD Charting Platform>\
+PS E:\TA Projects\EOD Charting Platform> .\scripts\Invoke-EOD-SharedCargo.ps1 -Mode Preview -CargoAction test -CargoArguments @('r1a_preflight_same_date_cache', '--', '--nocapture')\
+WORKSTREAM: E:\TA Projects\EOD Charting Platform\
+MODE: Preview\
+CARGO ACTION: test\
+SHARED TARGET: E:\TA Projects\EOD Charting Platform\target\
+DEPENDENCY POLICY: --offline --locked; no custom rustflags or incremental overrides introduced.\
+COMMAND: cargo test --offline --locked --manifest-path E:\TA Projects\EOD Charting Platform\src-tauri-shell\Cargo.toml --target-dir E:\TA Projects\EOD Charting Platform\target r1a_preflight_same_date_cache -- --nocapture\
+STATUS: BUILD01_SHARED_CARGO_PREVIEW_PASS_NO_BUILD_NO_CHANGES\
+PS E:\TA Projects\EOD Charting Platform>\
+PS E:\TA Projects\EOD Charting Platform> .\scripts\Invoke-EOD-SharedCargo.ps1 -Mode Run -CargoAction test -CargoArguments @('r1a_preflight_same_date_cache', '--', '--nocapture')\
+WORKSTREAM: E:\TA Projects\EOD Charting Platform\
+MODE: Run\
+CARGO ACTION: test\
+SHARED TARGET: E:\TA Projects\EOD Charting Platform\target\
+DEPENDENCY POLICY: --offline --locked; no custom rustflags or incremental overrides introduced.\
+COMMAND: cargo test --offline --locked --manifest-path E:\TA Projects\EOD Charting Platform\src-tauri-shell\Cargo.toml --target-dir E:\TA Projects\EOD Charting Platform\target r1a_preflight_same_date_cache -- --nocapture\
+&#x20;  Compiling eod-charting-platform-shell v0.1.0 (E:\TA Projects\EOD Charting Platform\src-tauri-shell)\
+warning: function \`create_holiday_skip_result\` is never used\
+&#x20;  \--> src\bhavcopy\calendar.rs:160:8\
+&#x20;   |\
+160 | pub fn create_holiday_skip_result(\
+&#x20;   \|        ^^^^^^^^^^^^^^^^^^^^^^^^^^\
+&#x20;   |\
+&#x20;   \= note: \`#[warn(dead_code)]\` (part of \`#[warn(unused)]\`) on by default\
+\
+warning: \`eod-charting-platform-shell\` (bin "eod-charting-platform-shell" test) generated 1 warning\
+&#x20;   Finished \`test\` profile [unoptimized + debuginfo] target(s) in 1m 27s\
+&#x20;    Running unittests src\main.rs (target\debug\deps\eod_charting_platform_shell-2c94a5edbe1cd4b7.exe)\
+\
+running 2 tests\
+test database::corporate_action_imports::reconciliation_preflight::tests::r1a_preflight_same_date_cache_keeps_event_evidence_and_reloads_next_snapshot ... ok\
+Same-date cache capacity 0: 500 loads, 0 hits; peer load 926.9445ms, row dependencies 1.6890838s (includes peer loads), row hashing 4.7959012s, batch read 7.495025s\
+Same-date cache capacity 2: 20 loads, 480 hits; peer load 36.3943ms, row dependencies 629.5248ms (includes peer loads), row hashing 4.6206436s, batch read 6.1486486s\
+test database::corporate_action_imports::reconciliation_preflight::tests::r1a_preflight_same_date_cache_500_row_parity_and_timings ... ok\
+\
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 1329 filtered out; finished in 13.80s\
+\
+STATUS: BUILD01_SHARED_CARGO_COMMAND_PASS\
+PS E:\TA Projects\EOD Charting Platform>
+
+---
+
+# Files pasted by the user:
+
+## "PS E:\\TA Projects\\EOD Charting Platform> .\\scripts\\Invoke-EOD-SharedCargo.ps1 -…": C:\Users\dharm\.codex/attachments/a53eac7d-7430-4a72-a68c-0dd9cafb96d9/Pasted text.txt
+
+Pasted text contains the user's request.
+
+## My request:
+
+---
+
+Next
+
+---
+
+Better of you run byyour self that will help you to understand very well.
+
+---
+
+Never ever use Sandbox or synthetics.
+use E:\TA Projects\EOD Charting Platform\release\tauri-portable-win\EOD Chart Portable and actual database
+
+---
+
+yes
+
+---
+
+Approved
+
+---
+
+Done.
+Update the all docs and start in new chat

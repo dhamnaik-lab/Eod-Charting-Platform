@@ -3,9 +3,10 @@
   "checkpoint_id": "01M7GBSXS44G247HE4APA5SXHW",
   "strategy": "manual-commit",
   "branch": "main",
-  "checkpoints_count": 66,
+  "checkpoints_count": 98,
   "files_touched": [
     "ARCHITECTURE_CURRENT_EOD_CHARTING_PLATFORM.md",
+    "FILE_INVENTORY.md",
     "HANDOFF.md",
     "NEXT_THREAD_PROMPT_EOD_CHARTING_PLATFORM.md",
     "docs/audits/2026-11-14-audit-architecture-decisions.md",
@@ -14,10 +15,12 @@
     "docs/changes/2026-11-14_1738_IST_RIGHTS_ADJUSTMENT_SAFETY.md",
     "docs/changes/2026-11-14_1901_IST_CA_DIAGNOSTIC_COVERAGE.md",
     "docs/changes/2026-11-15_0043_IST_CA_BATCHED_REPORTS.md",
+    "docs/changes/2026-11-15_1836_IST_CA_RECONCILIATION_SCAN_INDEX.md",
     "scripts/Invoke-EOD-SharedCargo.ps1",
     "src-tauri-shell/gen/build-info.json",
     "src-tauri-shell/src/database.rs",
     "src-tauri-shell/src/database/binary_eod.rs",
+    "src-tauri-shell/src/database/bootstrap.rs",
     "src-tauri-shell/src/database/corporate_action_imports.rs",
     "src-tauri-shell/src/database/corporate_action_imports/classification_refresh.rs",
     "src-tauri-shell/src/database/corporate_action_imports/informational_closure.rs",
@@ -34,6 +37,9 @@
     "src/RootApp.tsx",
     "src/components/ChartCanvas.tsx",
     "src/components/ChartPaneControlsOverlay.tsx",
+    "src/components/ChartPriceLegendOverlay.tsx",
+    "src/components/CustomFormulaDialog.tsx",
+    "src/components/DatabaseToolsDialogs.tsx",
     "src/components/FavoriteToolsToolbar.tsx",
     "src/components/KeyboardShortcutsDialog.tsx",
     "src/components/Sidebar.tsx",
@@ -64,7 +70,8 @@
     "src/store/__tests__/windowStoreViewport.test.ts",
     "src/store/chartStore.ts",
     "src/store/chartStoreTypes.ts",
-    "src/store/windowStore.ts"
+    "src/store/windowStore.ts",
+    "src/styles/global.css"
   ],
   "sessions": [
     {
@@ -129,14 +136,21 @@
       "compact_transcript": "/8/transcript.jsonl",
       "content_hash": "/8/content_hash.txt",
       "prompt": "/8/prompt.txt"
+    },
+    {
+      "metadata": "/9/metadata.json",
+      "transcript": "/9/full.jsonl",
+      "compact_transcript": "/9/transcript.jsonl",
+      "content_hash": "/9/content_hash.txt",
+      "prompt": "/9/prompt.txt"
     }
   ],
   "token_usage": {
-    "input_tokens": 2021321,
+    "input_tokens": 2465084,
     "cache_creation_tokens": 0,
-    "cache_read_tokens": 101273472,
-    "output_tokens": 255751,
-    "api_call_count": 564,
+    "cache_read_tokens": 141622400,
+    "output_tokens": 331213,
+    "api_call_count": 744,
     "subagent_tokens": {
       "input_tokens": 107286,
       "cache_creation_tokens": 0,
@@ -147,14 +161,14 @@
     "subagent_tokens_complete": true
   },
   "redaction": {
-    "replacements": 61833,
+    "replacements": 76627,
     "layers": {
       "betterleaks": 0,
       "connection_string": 0,
       "credential_key": 0,
-      "credential_value": 5,
+      "credential_value": 9,
       "credentialed_uri": 0,
-      "entropy": 61839,
+      "entropy": 76629,
       "key_context": 0,
       "provider_token": 0,
       "shell_stdin": 0
