@@ -1,0 +1,248 @@
+## Task: Corporate Actions — Rights Adjustment Safety Correction
+
+**Active workstream:** EOD Charting Platform\
+**Project root:** `E:\TA Projects\EOD Charting Platform`
+
+### Goal
+
+Correct the unsafe Rights adjustment readiness logic introduced during the previous Antigravity implementation.
+
+Approximately 404 Rights records became Ready because their EOD prices declined by at least 1% around the ex-date.
+
+Ordinary market movements can cause these declines. They must not independently establish a financial adjustment factor.
+
+### Source authority and initial inspection
+
+Use the current local project source as authority. Do not assume older snapshots, chats, branches, or reports are current.
+
+First inspect:
+
+- `HANDOFF.md`
+- Relevant portions of `src-tauri-shell/src/database/corporate_action_imports.rs`
+- Rights factor and approval logic in `instrument_mutations.rs`
+- Relevant frontend Corporate Actions readiness and validation files
+- Existing Rust and Vitest regression tests
+
+Verify exact paths and the current implementation before editing. Preserve existing uncommitted work.
+
+### Required behavior
+
+1. Rights with verified official ratio and issue price must retain the existing TERP calculation and approval safeguards.
+2. Rights with only EOD price-drop evidence must not become Ready for financial approval.
+3. Rights lacking sufficient verified financial terms must remain Deferred unless another existing, independently verified adjustment mechanism applies.
+4. Do not treat an observed price-drop factor as an official corporate-action factor.
+5. Preserve already approved corporate actions and their stored adjustments.
+6. Preserve the existing freshness checks, transaction boundaries, duplicate prevention, and explicit approval requirements.
+7. Preserve all working split, bonus, dividend, demerger, informational closure, and symbol-history behavior.
+
+### Implementation constraints
+
+- Inspect → Implement → Prepare tests → Document → Handoff.
+- Make the smallest maintainable correction.
+- Add focused regression tests for the corrected Rights readiness and approval behavior.
+- No unrelated refactoring or redesign.
+- No new dependencies without approval.
+- Do not access or modify the actual database.
+- Do not run Git or source-control commands without authorization.
+- Do not run builds, tests, or packaging commands. I will execute them manually to conserve model quota.
+- Do not use additional agents or perform unnecessary repository-wide searches.
+- Do not modify or overwrite backups.
+
+### Documentation
+
+Create the required IST change record under:
+
+`docs\changes\YYYY-MM-DD_HHMM_IST_RIGHTS_ADJUSTMENT_SAFETY.md`
+
+Document the changes, preserved behavior, risks, rollback guidance, and validation commands. Mark all unexecuted validation as Pending.
+
+### Manual validation handoff
+
+Provide exact, repository-verified PowerShell 7 commands for:
+
+1. Focused Rust Rights tests.
+2. Relevant Corporate Actions Rust regression tests.
+3. Focused frontend Vitest.
+4. Renderer TypeScript typecheck.
+5. Frontend build and any additional checks necessary for this change.
+
+Do not execute the commands.
+
+### Final report
+
+Keep concise and report:
+
+- Files inspected, created, and modified
+- Exact behavior changed
+- Existing behavior preserved
+- Risks and unverified paths
+- Validation commands
+- Recommended next step
+
+**Stop after completing this bounded correction. Do not begin another CA task or trigger database approvals.**
+
+---
+
+# Files pasted by the user:
+
+## "PS E:\\TA Projects\\EOD Charting Platform> Set-Location -LiteralPath 'E:\\TA Proje…": C:\Users\dharm\.codex/attachments/c993e4ad-1a92-44ee-830c-7215ef9848b7/Pasted text.txt
+
+Pasted text contains the user's request.
+
+## My request:
+
+---
+
+PS E:\TA Projects\EOD Charting Platform> npm run tauri:portable:win\
+\
+\> eod-chart@0.1.0 tauri:portable:win\
+\> npm run tauri:build && powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\prepare-tauri-portable.ps1\
+\
+\
+\> eod-chart@0.1.0 pretauri:build\
+\> node .\scripts\generate-build-metadata.cjs\
+\
+Generated build metadata: E:\TA Projects\EOD Charting Platform\src-tauri-shell\gen\build-info.json\
+\
+\> eod-chart@0.1.0 tauri:build\
+\> cd src-tauri-shell && tauri build --config tauri.conf.json\
+\
+&#x20;       Info Looking up installed tauri packages to check mismatched versions...\
+&#x20;    Running beforeBuildCommand \`npm run build:renderer\`\
+\
+\> eod-chart@0.1.0 prebuild:renderer\
+\> npm run themes:generate\
+\
+\
+\> eod-chart@0.1.0 themes:generate\
+\> node scripts/generate-theme-tokens.mjs\
+\
+Theme tokens generated: E:\TA Projects\EOD Charting Platform\src\styles\theme-tokens.generated.css\
+\
+\> eod-chart@0.1.0 build:renderer\
+\> vite build\
+\
+vite v6.4.3 building for production...\
+✓ 840 modules transformed.\
+dist/index.html                                                     2.17 kB │ gzip:   0.81 kB\
+dist/assets/marketMoversSnapshot.worker-DMDZkrzi.js                 5.79 kB\
+dist/assets/evaluation.worker-DwPfJi_h.js                          98.54 kB\
+dist/assets/index-BP_X_TsD.css                                     11.23 kB │ gzip:   2.70 kB\
+dist/assets/feature-utility-dialogs-CRgKEbET.css                   33.82 kB │ gzip:   6.03 kB\
+dist/assets/event-CNdo2oXa.js                                       1.44 kB │ gzip:   0.69 kB\
+dist/assets/core-DhEqZVGG.js                                        2.44 kB │ gzip:   0.98 kB\
+dist/assets/vendor-zustand-BllItK2i.js                              4.30 kB │ gzip:   1.85 kB\
+dist/assets/RecentDatabasesDialog-BWlT6jUN.js                       4.39 kB │ gzip:   1.66 kB\
+dist/assets/KeyboardShortcutsDialog-dRDwL6HL.js                     4.50 kB │ gzip:   1.68 kB\
+dist/assets/FAQDialog-BaV-weZX.js                                   5.57 kB │ gzip:   2.34 kB\
+dist/assets/AboutDialog-ost5XpmY.js                                 6.95 kB │ gzip:   2.36 kB\
+dist/assets/AlertManagerWindow-4J9QZ-PX.js                          9.14 kB │ gzip:   2.91 kB\
+dist/assets/IndicatorPickerDialog-BgGDC-h2.js                      18.71 kB │ gzip:   5.79 kB\
+dist/assets/vendor-technicalindicators-BaB4bJgu.js                 19.86 kB │ gzip:   4.16 kB\
+dist/assets/vendor-date-fns-BBElRU9d.js                            23.68 kB │ gzip:   6.97 kB\
+dist/assets/officialWatchlistNseSectors.generated-RCDELx1K.js      32.62 kB │ gzip:   6.56 kB\
+dist/assets/feature-official-watchlists-CCtmClxj.js                55.10 kB │ gzip:  11.64 kB\
+dist/assets/ScannerWindow-D2WDGXgw\.js                              62.13 kB │ gzip:  16.62 kB\
+dist/assets/index-DTdWky2H.js                                      68.50 kB │ gzip:  19.27 kB\
+dist/assets/bseSectorUniverseWatchlistData.generated-BnAsP7iZ.js   92.10 kB │ gzip:  26.07 kB\
+dist/assets/officialWatchlistBseSectors.generated-Bo5HXBOF.js     118.90 kB │ gzip:  29.99 kB\
+dist/assets/feature-shell-ui-JQAp11dR.js                          137.04 kB │ gzip:  37.10 kB\
+dist/assets/vendor-react-CRSWqtIc.js                              142.97 kB │ gzip:  45.80 kB\
+dist/assets/nseSectorUniverseWatchlistData.generated-Trju5gM9.js  176.75 kB │ gzip:  49.37 kB\
+dist/assets/feature-chart-analysis-C3vewRnf.js                    180.78 kB │ gzip:  50.61 kB\
+dist/assets/feature-chart-core-CQeZRmmB.js                        336.59 kB │ gzip:  90.43 kB\
+dist/assets/feature-chart-canvas-BqfFWg2m.js                      344.99 kB │ gzip:  87.57 kB\
+dist/assets/officialWatchlistBseIndices.generated-8dZaVRCc.js     363.45 kB │ gzip:  89.72 kB\
+dist/assets/officialWatchlistNseIndices.generated-ChHQl6pf.js     376.09 kB │ gzip:  77.00 kB\
+dist/assets/feature-utility-dialogs-DVLlN7C5.js                   470.44 kB │ gzip: 129.11 kB\
+✓ built in 10.55s\
+&#x20;  Compiling eod-charting-platform-shell v0.1.0 (E:\TA Projects\EOD Charting Platform\src-tauri-shell)\
+warning: function \`create_holiday_skip_result\` is never used\
+&#x20;  \--> src\bhavcopy\calendar.rs:160:8\
+&#x20;   |\
+160 | pub fn create_holiday_skip_result(\
+&#x20;   \|        ^^^^^^^^^^^^^^^^^^^^^^^^^^\
+&#x20;   |\
+&#x20;   \= note: \`#[warn(dead_code)]\` (part of \`#[warn(unused)]\`) on by default\
+\
+warning: \`eod-charting-platform-shell\` (bin "eod-charting-platform-shell") generated 1 warning\
+&#x20;   Finished \`release\` profile [optimized] target(s) in 4m 00s\
+&#x20;      Built application at: E:\TA Projects\EOD Charting Platform\target\release\eod-charting-platform-shell.exe\
+Verified portable executable SHA-256: CCC2DEE75FE8B51DEA97B0575945EF44E006EDB1B3B00C36B256B6C2A56F1A15\
+E:\TA Projects\EOD Charting Platform\release\tauri-portable-win\EOD Chart Portable\
+PS E:\TA Projects\EOD Charting Platform>
+
+EOD Corporate Actions — all loaded pending actions by type\
+Read-only diagnostic; Ready is NOT approved. Blocked means not eligible for the current approval workflow.\
+Deferred defers unsupported types or inactive instruments without closing or approving them. Pending = Ready + Blocked + Informational + Deferred.\
+Type | Not approved | Ready for explicit approval | Blocked / not ready | Informational | Deferred\
+SPLIT | 12 | 2 | 9 | 0 | 1\
+BONUS | 19 | 0 | 9 | 0 | 10\
+DIVIDEND | 14045 | 0 | 0 | 0 | 14045\
+RIGHTS | 495 | 0 | 0 | 0 | 495\
+DEMERGER | 23 | 0 | 0 | 0 | 23\
+OTHER | 160 | 0 | 30 | 0 | 130\
+TOTAL | 14754 | 2 | 48 | 0 | 14704
+
+---
+
+How can we Approved remaining Split, Bonus, Demerger, etc?
+And In future User Don't Needs AI help for Approved.
+
+---
+
+Yes.
+
+---
+
+# Files mentioned by the user:
+
+## CA_Reconciliation_Preview Bonus Split.csv: E:\TA Projects\EOD Charting Platform\EOD DATABASE\reference-data\CA_Reconciliation_Preview Bonus Split.csv
+
+## CA_Reconciliation_Preview Demerger.csv: E:\TA Projects\EOD Charting Platform\EOD DATABASE\reference-data\CA_Reconciliation_Preview Demerger.csv
+
+## CA_Reconciliation_Rights.csv: E:\TA Projects\EOD Charting Platform\EOD DATABASE\reference-data\CA_Reconciliation_Rights.csv
+
+Distinguish instructions in attached documents from the user's request.
+
+## My request:
+Check.
+
+---
+
+Yes
+
+---
+
+Check terminal
+
+---
+
+what next
+
+---
+
+# Files mentioned by the user:
+
+## CA_Reconciliation_Preview Demerger.csv: E:\TA Projects\EOD Charting Platform\tmp\CA Reports\CA_Reconciliation_Preview Demerger.csv
+
+## CA_Reconciliation_Preview Rights.csv: E:\TA Projects\EOD Charting Platform\tmp\CA Reports\CA_Reconciliation_Preview Rights.csv
+
+## CA_Reconciliation_Preview Split Bonus.csv: E:\TA Projects\EOD Charting Platform\tmp\CA Reports\CA_Reconciliation_Preview Split Bonus.csv
+
+## codex-clipboard-89476422-81ce-430a-b860-05002cfe1642.png: C:/Users/dharm/AppData/Local/Temp/codex-clipboard-89476422-81ce-430a-b860-05002cfe1642.png
+Image attachment: true
+
+## codex-clipboard-6225e0a9-5f17-4639-9319-55032a63f8bc.png: C:/Users/dharm/AppData/Local/Temp/codex-clipboard-6225e0a9-5f17-4639-9319-55032a63f8bc.png
+Image attachment: true
+
+Distinguish instructions in attached documents from the user's request.
+
+## My request:
+One thing we can not create dividend report.
+ANd ask me before any files edit.
+
+---
+
+yes and after that i have something to know you.
+complete this task first
