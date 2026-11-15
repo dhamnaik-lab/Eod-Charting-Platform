@@ -1,0 +1,44 @@
+{
+  "cli_version": "0.12.2",
+  "checkpoint_id": "01M7GBSXS44G247HE4APA5SXHW",
+  "session_id": "01a1bf5f-cbe4-7343-9231-e81f651ac139",
+  "strategy": "manual-commit",
+  "created_at": "2026-11-15T19:44:14.1069927Z",
+  "branch": "main",
+  "checkpoints_count": 2,
+  "save_step_count": 1,
+  "files_touched": [
+    "src-tauri-shell/gen/build-info.json"
+  ],
+  "agent": "Codex",
+  "model": "gpt-6.1-sol",
+  "turn_id": "f30ae7f1ef10",
+  "checkpoint_transcript_start": 961,
+  "transcript_lines_at_start": 961,
+  "compact_transcript_start": 122,
+  "token_usage": {
+    "input_tokens": 9935,
+    "cache_creation_tokens": 0,
+    "cache_read_tokens": 7049728,
+    "output_tokens": 13636,
+    "api_call_count": 27,
+    "subagent_tokens_complete": true
+  },
+  "redaction": {
+    "replacements": 30,
+    "layers": {
+      "betterleaks": 0,
+      "connection_string": 0,
+      "credential_key": 0,
+      "credential_value": 0,
+      "credentialed_uri": 0,
+      "entropy": 32,
+      "key_context": 0,
+      "provider_token": 0,
+      "shell_stdin": 0
+    }
+  },
+  "session_metrics": {
+    "turn_count": 4
+  }
+}
