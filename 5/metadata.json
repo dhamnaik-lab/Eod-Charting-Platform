@@ -1,0 +1,47 @@
+{
+  "cli_version": "0.12.2",
+  "checkpoint_id": "01M7GBSXS44G247HE4APA5SXHW",
+  "session_id": "01a1d526-c0f5-7173-bb69-7e177488028e",
+  "strategy": "manual-commit",
+  "created_at": "2026-11-15T19:44:28.7188675Z",
+  "branch": "main",
+  "checkpoints_count": 17,
+  "save_step_count": 16,
+  "files_touched": [
+    "ARCHITECTURE_CURRENT_EOD_CHARTING_PLATFORM.md",
+    "HANDOFF.md",
+    "NEXT_THREAD_PROMPT_EOD_CHARTING_PLATFORM.md",
+    "docs/audits/2026-11-14_0129_IST_PR102_NATIVE_WINDOWS_ACCEPTANCE.md",
+    "docs/changes/2026-11-13_1820_IST_NATIVE_CHART_PATTERNS_MODULARIZATION.md",
+    "src-tauri-shell/gen/build-info.json"
+  ],
+  "agent": "Codex",
+  "model": "gpt-6.1-sol",
+  "turn_id": "c79bcee9a7c9",
+  "compact_transcript_start": 0,
+  "token_usage": {
+    "input_tokens": 405501,
+    "cache_creation_tokens": 0,
+    "cache_read_tokens": 25856768,
+    "output_tokens": 56150,
+    "api_call_count": 170,
+    "subagent_tokens_complete": true
+  },
+  "redaction": {
+    "replacements": 25858,
+    "layers": {
+      "betterleaks": 0,
+      "connection_string": 0,
+      "credential_key": 0,
+      "credential_value": 0,
+      "credentialed_uri": 0,
+      "entropy": 25858,
+      "key_context": 0,
+      "provider_token": 0,
+      "shell_stdin": 0
+    }
+  },
+  "session_metrics": {
+    "turn_count": 17
+  }
+}

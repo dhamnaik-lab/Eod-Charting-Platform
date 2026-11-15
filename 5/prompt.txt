@@ -1,0 +1,357 @@
+\
+Goal: Independently validate and, only where necessary, correct EOD Charting Platform PR #102, which migrates 54 chart-pattern scanners into native application modules.\
+\
+Workstream: EOD Charting Platform\
+Local root: E:\TA Projects\EOD Charting Platform\
+GitHub: dhamnaik-lab/Eod-Charting-Platform\
+PR: #102\
+Branch: refactor/native-chart-patterns-20261113\
+Base main: b830573a8a491c207e9e853bc422ca62f8ebe45f\
+\
+First verify the current PR head, local source authority and worktree state. Do not overwrite unrelated local changes. Avoid Git writes without separate approval.\
+\
+Read first:\
+\- src/features/chartPatterns/\
+\- src/features/scanner/catalog.ts\
+\- src/plugins/scanner/scannerPlugin.ts\
+\- src/plugins/scanner/scannerRunner.ts\
+\- src/components/ScannerWindow\.tsx\
+\- src/components/Toolbar.tsx\
+\- Existing scanner and chart-pattern tests\
+\- PR #102 changes and CI logs\
+\
+Scope:\
+1\. Verify all 54 original pattern IDs, definitions and handlers.\
+2\. Compare original and migrated algorithm behavior.\
+3\. Verify scores, thresholds, metadata, geometry, dates and output fields.\
+4\. Verify native scanning works without plugin enablement.\
+5\. Verify unrelated plugin functionality remains intact.\
+6\. Verify worker execution, historical scans, cancellation, overlays and chart price basis.\
+7\. Check import resolution, duplicate registrations, circular dependencies and public API compatibility.\
+8\. Fix only confirmed PR-related defects.\
+\
+Constraints:\
+\- No algorithm redesign or speculative refactoring.\
+\- No unrelated changes or new dependencies.\
+\- Preserve accepted functionality.\
+\- Do not access production databases.\
+\- Do not merge PR #102.\
+\- Keep build output outside source directories.\
+\
+Validation:\
+\- Focused Vitest suites\
+\- Relevant scanner and UI regression suites\
+\- Complete renderer Vitest suite\
+\- TypeScript typecheck\
+\- Renderer production build\
+\- Relevant Windows/Tauri checks where feasible\
+\- Verify exact command output and record failures\
+\
+For every meaningful correction, create:\
+docs\changes\YYYY-MM-DD_HHMM_IST_DESCRIPTIVE_TOPIC.md\
+\
+Report:\
+\- Files inspected, created and modified\
+\- Exact behavior changed and preserved\
+\- Commands and actual results\
+\- Automated versus manual verification\
+\- Regressions and remaining risks\
+\- Commit/hash evidence when available\
+\
+End the report with:\
+Risks\
+Files changed\
+Next steps\
+\
+Do not claim completion if any required validation remains unperformed or failing.\
+
+---
+
+\
+GOAL\
+Perform final native Windows/Tauri/WebView2 acceptance of EOD Charting Platform PR #102 before merge.\
+\
+ACTIVE WORKSTREAM\
+EOD Charting Platform\
+Local project root:\
+E:\TA Projects\EOD Charting Platform\
+\
+GitHub repository:\
+dhamnaik-lab/Eod-Charting-Platform\
+\
+PR: #102\
+PR branch: refactor/native-chart-patterns-20261113\
+Current handoff commit:\
+6ce03be793d85ed86d57b6be3eae4f1c40e77194\
+\
+Previously validated application source:\
+0e5872474d677ac0abe6c53feb3071c3a54408e6\
+\
+BASELINE\
+Renderer tests, TypeScript, renderer build, synthetic detector parity and browser integration were already validated. Do not repeat all prior work unnecessarily.\
+\
+FIRST INSPECT\
+1\. Current PR head and its source tree.\
+2\. docs/audits/2026-11-13_1926_IST_PR102_NATIVE_CHART_PATTERNS_VALIDATION.md\
+3\. docs/changes/2026-11-13_1820_IST_NATIVE_CHART_PATTERNS_MODULARIZATION.md\
+4\. src/features/chartPatterns/\
+5\. src/features/scanner/catalog.ts\
+6\. src/components/ScannerWindow\.tsx\
+7\. src/components/Toolbar.tsx\
+8\. Existing portable-build and Cargo runner scripts.\
+\
+VERIFY SOURCE AUTHORITY\
+Confirm the latest commit differs from the previously validated source only by the added validation report. If application source changed, stop and reassess the validation baseline.\
+\
+Do not modify the active local worktree, Git refs, production databases or source-control state without separate authorization.\
+\
+Use an isolated source copy and disposable test database.\
+\
+NATIVE ACCEPTANCE TESTS\
+\
+1\. Build the exact PR source for Windows using the existing verified build workflow. Keep build artifacts out of source-only directories unless required by the verified build system.\
+\
+2\. Launch the actual Tauri/WebView2 desktop application.\
+\
+3\. Disable Core EOD Scanner in the plugin manager. Verify the native Chart Pattern Scanner remains available and runs successfully.\
+\
+4\. Verify scanner selections that require the existing plugin are still blocked while that plugin is disabled. Re-enable it and verify the original functionality.\
+\
+5\. Execute a historical chart-pattern scan using safe fixture data. Verify progress updates, cancellation, restart and results.\
+\
+6\. Test Chart Pattern overlays using raw-price data. Verify geometry, drawing and removal.\
+\
+7\. Repeat with adjusted-price data, including dividend and rights adjustment flags where supported.\
+\
+8\. Verify a mismatched chart price basis is rejected without creating an incorrect overlay.\
+\
+9\. Build and launch the Windows portable application. Verify startup, scanner availability, worker loading, cancellation and clean shutdown.\
+\
+10\. Confirm no unrelated scanner or plugin behavior regressed.\
+\
+CONSTRAINTS\
+\- No redesign or algorithm changes.\
+\- Preserve all 54 patterns, IDs, scores, thresholds and geometry.\
+\- Do not access production databases.\
+\- No new dependencies without approval.\
+\- No unrelated modifications.\
+\- Do not merge PR #102.\
+\- Do not claim tests passed without actual output.\
+\- If a defect appears, document the reproduction and smallest proposed fix before changing application source.\
+\
+VALIDATION REPORT\
+Create:\
+docs/audits/YYYY-MM-DD_HHMM_IST_PR102_NATIVE_WINDOWS_ACCEPTANCE.md\
+\
+Include:\
+\- Exact source commit and tree hashes\
+\- Windows/Tauri/WebView2 versions\
+\- Commands and actual build results\
+\- Test scenarios and observed results\
+\- Screenshots or logs where useful\
+\- Automated versus manual results\
+\- Files inspected and changed\
+\- Remaining risks and rollback guidance\
+\- Explicit PASS, FAIL or BLOCKED decision\
+\
+Finish with:\
+Risks\
+Files changed\
+Next steps\
+Merge recommendation\
+\
+Do not merge or mark the work complete if required native acceptance is missing.\
+
+---
+
+<send_user_message_question_reply>
+[{"questionItemId":"[\"request_user_input_async\",\"call_b21cfa00bc1b4357ac9534f9d5c27d84\",0]","question":"May I use a separate Cargo target at E:\\TA Projects\\EOD Charting Platform\\tmp\\fixtures\\pr102-native-windows-6ce03be\\source\\target for this build? The repository’s BUILD-01 policy requires explicit approval for that exact path. The portable workflow writes to target\\release, so using the shared target would replace the active checkout’s release EXE. I’ll retain the isolated target and evidence for review. Any cleanup would require separate authorization for that exact path.","answer":"Keep the build on hold"}]
+</send_user_message_question_reply>
+
+---
+
+What is next step?
+I dont want to use windows sand box,
+PS E:\TA Projects\EOD Charting Platform> npm run tauri:portable:win\
+\
+\> eod-chart@0.1.0 tauri:portable:win\
+\> npm run tauri:build && powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\prepare-tauri-portable.ps1\
+\
+\
+\> eod-chart@0.1.0 pretauri:build\
+\> node .\scripts\generate-build-metadata.cjs\
+\
+Generated build metadata: E:\TA Projects\EOD Charting Platform\src-tauri-shell\gen\build-info.json\
+\
+\> eod-chart@0.1.0 tauri:build\
+\> cd src-tauri-shell && tauri build --config tauri.conf.json\
+\
+&#x20;       Info Looking up installed tauri packages to check mismatched versions...\
+&#x20;    Running beforeBuildCommand \`npm run build:renderer\`\
+\
+\> eod-chart@0.1.0 prebuild:renderer\
+\> npm run themes:generate\
+\
+\
+\> eod-chart@0.1.0 themes:generate\
+\> node scripts/generate-theme-tokens.mjs\
+\
+Theme tokens generated: E:\TA Projects\EOD Charting Platform\src\styles\theme-tokens.generated.css\
+\
+\> eod-chart@0.1.0 build:renderer\
+\> vite build\
+\
+vite v6.4.3 building for production...\
+✓ 829 modules transformed.\
+dist/index.html                                                     2.17 kB │ gzip:   0.81 kB\
+dist/assets/marketMoversSnapshot.worker-DMDZkrzi.js                 5.79 kB\
+dist/assets/chartPatternEvaluation.worker-CN6UGh5h.js              98.48 kB\
+dist/assets/index-BP_X_TsD.css                                     11.23 kB │ gzip:   2.70 kB\
+dist/assets/feature-utility-dialogs-CRgKEbET.css                   33.82 kB │ gzip:   6.03 kB\
+dist/assets/event-CNdo2oXa.js                                       1.44 kB │ gzip:   0.69 kB\
+dist/assets/core-DhEqZVGG.js                                        2.44 kB │ gzip:   0.98 kB\
+dist/assets/vendor-zustand-BllItK2i.js                              4.30 kB │ gzip:   1.85 kB\
+dist/assets/RecentDatabasesDialog-DDz0g5yg.js                       4.39 kB │ gzip:   1.66 kB\
+dist/assets/REDACTED.js                     4.49 kB │ gzip:   1.67 kB\
+dist/assets/FAQDialog-B8WUq9qT.js                                   5.57 kB │ gzip:   2.34 kB\
+dist/assets/AboutDialog-CP9h3cad.js                                 6.95 kB │ gzip:   2.36 kB\
+dist/assets/AlertManagerWindow-DVSu9NVW\.js                          9.14 kB │ gzip:   2.91 kB\
+dist/assets/IndicatorPickerDialog-BJMfYWII.js                      18.71 kB │ gzip:   5.78 kB\
+dist/assets/vendor-technicalindicators-BaB4bJgu.js                 19.86 kB │ gzip:   4.16 kB\
+dist/assets/vendor-date-fns-BBElRU9d.js                            23.68 kB │ gzip:   6.97 kB\
+dist/assets/officialWatchlistNseSectors.generated-RCDELx1K.js      32.62 kB │ gzip:   6.56 kB\
+dist/assets/feature-official-watchlists-Cnv2mw34.js                55.10 kB │ gzip:  11.63 kB\
+dist/assets/ScannerWindow-BfWJycsO.js                              62.00 kB │ gzip:  16.56 kB\
+dist/assets/index-BFHO1DP2.js                                      66.78 kB │ gzip:  18.66 kB\
+dist/assets/bseSectorUniverseWatchlistData.generated-BnAsP7iZ.js   92.10 kB │ gzip:  26.07 kB\
+dist/assets/officialWatchlistBseSectors.generated-Bo5HXBOF.js     118.90 kB │ gzip:  29.99 kB\
+dist/assets/feature-shell-ui-gmIdST9I.js                          137.10 kB │ gzip:  37.14 kB\
+dist/assets/vendor-react-CRSWqtIc.js                              142.97 kB │ gzip:  45.80 kB\
+dist/assets/nseSectorUniverseWatchlistData.generated-Trju5gM9.js  176.75 kB │ gzip:  49.37 kB\
+dist/assets/feature-chart-analysis-C3vewRnf.js                    180.78 kB │ gzip:  50.61 kB\
+dist/assets/feature-chart-core-DkZJiDbM.js                        333.95 kB │ gzip:  89.34 kB\
+dist/assets/feature-chart-canvas-CN60CAtK.js                      348.45 kB │ gzip:  89.12 kB\
+dist/assets/officialWatchlistBseIndices.generated-8dZaVRCc.js     363.45 kB │ gzip:  89.72 kB\
+dist/assets/officialWatchlistNseIndices.generated-ChHQl6pf.js     376.09 kB │ gzip:  77.00 kB\
+dist/assets/feature-utility-dialogs-C8SH0zGY.js                   468.95 kB │ gzip: 128.72 kB\
+✓ built in 7.89s\
+&#x20;  Compiling eod-charting-platform-shell v0.1.0 (E:\TA Projects\EOD Charting Platform\src-tauri-shell)\
+warning: function \`create_holiday_skip_result\` is never used\
+&#x20;  \--> src\bhavcopy\calendar.rs:160:8\
+&#x20;   |\
+160 | pub fn create_holiday_skip_result(\
+&#x20;   \|        ^^^^^^^^^^^^^^^^^^^^^^^^^^\
+&#x20;   |\
+&#x20;   \= note: \`#[warn(dead_code)]\` (part of \`#[warn(unused)]\`) on by default\
+\
+warning: \`eod-charting-platform-shell\` (bin "eod-charting-platform-shell") generated 1 warning\
+&#x20;   Finished \`release\` profile [optimized] target(s) in 2m 53s\
+&#x20;      Built application at: E:\TA Projects\EOD Charting Platform\target\release\eod-charting-platform-shell.exe\
+Verified portable executable SHA-256: CB9079549B5CF64529739D953DEEBA03B216F65E7D2B6380DB5E3761BBA5B507\
+E:\TA Projects\EOD Charting Platform\release\tauri-portable-win\EOD Chart Portable\
+PS E:\TA Projects\EOD Charting Platform>
+
+---
+
+# Files pasted by the user:
+
+## "PS E:\\TA Projects\\EOD Charting Platform> Set-Location -LiteralPath 'E:\\TA Proje…": C:\Users\dharm\.codex/attachments/3a3ad0b9-291e-4e7a-80fb-fb5af4b2f09f/Pasted text.txt
+
+Pasted text contains the user's request.
+
+## My request:
+
+---
+
+I don't know why you are asking for sandbox, another windows login instead of actual build and test.
+Tell me is there anywhere it is written in skills or agent md about for testing use windows sandbox or another account user login?
+I hope you understand what I meant to say.
+
+---
+
+I opened app from  E:\TA Projects\EOD Charting Platform\tmp\fixtures\pr102-native-windows-6ce03be\source\target\release\eod-charting-platform-shell.exe
+Tell me what to check
+
+---
+
+# Files mentioned by the user:
+
+## codex-clipboard-60e8949a-45ae-4538-844f-ee5d22bfd53a.png: C:/Users/dharm/AppData/Local/Temp/codex-clipboard-60e8949a-45ae-4538-844f-ee5d22bfd53a.png
+Image attachment: true
+
+## codex-clipboard-28340e66-b6bb-4e4b-9c46-6a056346d05a.png: C:/Users/dharm/AppData/Local/Temp/codex-clipboard-28340e66-b6bb-4e4b-9c46-6a056346d05a.png
+Image attachment: true
+
+## codex-clipboard-1b54f805-2012-40a9-971e-780333f8a211.png: C:/Users/dharm/AppData/Local/Temp/codex-clipboard-1b54f805-2012-40a9-971e-780333f8a211.png
+Image attachment: true
+
+## codex-clipboard-e5dd6a07-6730-497d-823e-470c64208cd7.png: C:/Users/dharm/AppData/Local/Temp/codex-clipboard-e5dd6a07-6730-497d-823e-470c64208cd7.png
+Image attachment: true
+
+## codex-clipboard-658bca07-b794-481e-bf49-87b0066c6a00.png: C:/Users/dharm/AppData/Local/Temp/codex-clipboard-658bca07-b794-481e-bf49-87b0066c6a00.png
+Image attachment: true
+
+Distinguish instructions in attached documents from the user's request.
+
+## My request:
+By the way Can you check and test by your self?
+
+---
+
+Please reopen i did closed bymistake.
+
+---
+
+So what is next?
+
+---
+
+Did we implemented in actual code base?
+
+---
+
+Can we fix?
+
+---
+
+# Files mentioned by the user:
+
+## codex-clipboard-312786d9-2fe3-4341-8e37-0b0df8bcd7ee.png: C:/Users/dharm/AppData/Local/Temp/codex-clipboard-312786d9-2fe3-4341-8e37-0b0df8bcd7ee.png
+Image attachment: true
+
+Distinguish instructions in attached documents from the user's request.
+
+## My request:
+Check
+
+---
+
+I hope you your self that would be better confirmation.
+
+---
+
+Yes
+
+---
+
+# Files mentioned by the user:
+
+## codex-clipboard-1866e023-e512-4b47-b824-a8339d5883ea.png: C:/Users/dharm/AppData/Local/Temp/codex-clipboard-1866e023-e512-4b47-b824-a8339d5883ea.png
+Image attachment: true
+
+Distinguish instructions in attached documents from the user's request.
+
+## My request:
+Merge pull request?
+
+---
+
+Done
+
+---
+
+Proceed
+
+---
+
+Update the docs if remaining
