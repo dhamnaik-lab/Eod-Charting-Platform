@@ -3,7 +3,7 @@
   "checkpoint_id": "01M7MX7NJV402QTS4M4C78VCZP",
   "strategy": "manual-commit",
   "branch": "preserve/f58-local-edits-20261117_191435_895-IST",
-  "checkpoints_count": 22,
+  "checkpoints_count": 25,
   "files_touched": [
     "HANDOFF.md",
     "NEXT_THREAD_PROMPT_EOD_CHARTING_PLATFORM.md",
@@ -25,25 +25,32 @@
       "compact_transcript": "/1/transcript.jsonl",
       "content_hash": "/1/content_hash.txt",
       "prompt": "/1/prompt.txt"
+    },
+    {
+      "metadata": "/2/metadata.json",
+      "transcript": "/2/full.jsonl",
+      "compact_transcript": "/2/transcript.jsonl",
+      "content_hash": "/2/content_hash.txt",
+      "prompt": "/2/prompt.txt"
     }
   ],
   "token_usage": {
-    "input_tokens": 914628,
+    "input_tokens": 991009,
     "cache_creation_tokens": 0,
-    "cache_read_tokens": 57036672,
-    "output_tokens": 141040,
-    "api_call_count": 386,
+    "cache_read_tokens": 58173824,
+    "output_tokens": 165725,
+    "api_call_count": 407,
     "subagent_tokens_complete": true
   },
   "redaction": {
-    "replacements": 13694,
+    "replacements": 18777,
     "layers": {
       "betterleaks": 0,
       "connection_string": 0,
       "credential_key": 0,
       "credential_value": 0,
       "credentialed_uri": 0,
-      "entropy": 13694,
+      "entropy": 18777,
       "key_context": 0,
       "provider_token": 0,
       "shell_stdin": 0
