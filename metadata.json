@@ -1,0 +1,52 @@
+{
+  "cli_version": "0.12.2",
+  "checkpoint_id": "01M7M84X1HN6T149MZR3DHY6CB",
+  "strategy": "manual-commit",
+  "branch": "codex/ux-audit-completion-20261117",
+  "checkpoints_count": 1,
+  "files_touched": [
+    "HANDOFF.md",
+    "NEXT_THREAD_PROMPT_EOD_CHARTING_PLATFORM.md",
+    "docs/audits/2026-11-17-ux-audit-completion/FINAL_REPORT.md",
+    "docs/audits/2026-11-17-ux-audit-completion/FINDINGS_TRACKER.csv",
+    "docs/audits/2026-11-17-ux-audit-completion/PORTABLE_IA_SHA256.csv",
+    "docs/audits/2026-11-17-ux-audit-completion/SOURCE_SHA256.csv",
+    "docs/changes/2026-11-17_1323_IST_PR116_INDEPENDENT_AUDIT.md",
+    "scripts/test-market-movers-sidebar.mjs",
+    "src/components/ChartPriceLegendOverlay.tsx",
+    "src/components/__tests__/ChartPriceLegendOverlay.test.tsx",
+    "src/features/marketMovers/__tests__/marketMoversSidebar.browser.html",
+    "src/features/marketMovers/__tests__/marketMoversSidebar.browser.tsx"
+  ],
+  "sessions": [
+    {
+      "metadata": "/0/metadata.json",
+      "transcript": "/0/full.jsonl",
+      "compact_transcript": "/0/transcript.jsonl",
+      "content_hash": "/0/content_hash.txt",
+      "prompt": "/0/prompt.txt"
+    }
+  ],
+  "token_usage": {
+    "input_tokens": 62543,
+    "cache_creation_tokens": 0,
+    "cache_read_tokens": 14112000,
+    "output_tokens": 24529,
+    "api_call_count": 48,
+    "subagent_tokens_complete": true
+  },
+  "redaction": {
+    "replacements": 64,
+    "layers": {
+      "betterleaks": 0,
+      "connection_string": 0,
+      "credential_key": 0,
+      "credential_value": 0,
+      "credentialed_uri": 0,
+      "entropy": 64,
+      "key_context": 0,
+      "provider_token": 0,
+      "shell_stdin": 0
+    }
+  }
+}
