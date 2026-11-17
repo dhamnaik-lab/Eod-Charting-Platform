@@ -3,11 +3,12 @@
   "checkpoint_id": "01M7MX7NJV402QTS4M4C78VCZP",
   "strategy": "manual-commit",
   "branch": "preserve/f58-local-edits-20261117_191435_895-IST",
-  "checkpoints_count": 16,
+  "checkpoints_count": 22,
   "files_touched": [
     "HANDOFF.md",
     "NEXT_THREAD_PROMPT_EOD_CHARTING_PLATFORM.md",
     "docs/changes/2026-11-16_1617_IST_ISSUE113_PLUGIN_LOADER_TEST_IMPORT_TIMING.md",
+    "docs/changes/2026-11-17_0136_IST_F58_CHARCOAL_PRO_TEXT_HIERARCHY.md",
     "src-tauri-shell/gen/build-info.json"
   ],
   "sessions": [
@@ -17,25 +18,32 @@
       "compact_transcript": "/0/transcript.jsonl",
       "content_hash": "/0/content_hash.txt",
       "prompt": "/0/prompt.txt"
+    },
+    {
+      "metadata": "/1/metadata.json",
+      "transcript": "/1/full.jsonl",
+      "compact_transcript": "/1/transcript.jsonl",
+      "content_hash": "/1/content_hash.txt",
+      "prompt": "/1/prompt.txt"
     }
   ],
   "token_usage": {
-    "input_tokens": 571444,
+    "input_tokens": 914628,
     "cache_creation_tokens": 0,
-    "cache_read_tokens": 47738624,
-    "output_tokens": 105312,
-    "api_call_count": 288,
+    "cache_read_tokens": 57036672,
+    "output_tokens": 141040,
+    "api_call_count": 386,
     "subagent_tokens_complete": true
   },
   "redaction": {
-    "replacements": 13678,
+    "replacements": 13694,
     "layers": {
       "betterleaks": 0,
       "connection_string": 0,
       "credential_key": 0,
       "credential_value": 0,
       "credentialed_uri": 0,
-      "entropy": 13678,
+      "entropy": 13694,
       "key_context": 0,
       "provider_token": 0,
       "shell_stdin": 0
