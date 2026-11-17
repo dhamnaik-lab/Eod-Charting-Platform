@@ -1,0 +1,44 @@
+{
+  "cli_version": "0.12.2",
+  "checkpoint_id": "01M7MX7NJV402QTS4M4C78VCZP",
+  "strategy": "manual-commit",
+  "branch": "preserve/f58-local-edits-20261117_191435_895-IST",
+  "checkpoints_count": 16,
+  "files_touched": [
+    "HANDOFF.md",
+    "NEXT_THREAD_PROMPT_EOD_CHARTING_PLATFORM.md",
+    "docs/changes/2026-11-16_1617_IST_ISSUE113_PLUGIN_LOADER_TEST_IMPORT_TIMING.md",
+    "src-tauri-shell/gen/build-info.json"
+  ],
+  "sessions": [
+    {
+      "metadata": "/0/metadata.json",
+      "transcript": "/0/full.jsonl",
+      "compact_transcript": "/0/transcript.jsonl",
+      "content_hash": "/0/content_hash.txt",
+      "prompt": "/0/prompt.txt"
+    }
+  ],
+  "token_usage": {
+    "input_tokens": 571444,
+    "cache_creation_tokens": 0,
+    "cache_read_tokens": 47738624,
+    "output_tokens": 105312,
+    "api_call_count": 288,
+    "subagent_tokens_complete": true
+  },
+  "redaction": {
+    "replacements": 13678,
+    "layers": {
+      "betterleaks": 0,
+      "connection_string": 0,
+      "credential_key": 0,
+      "credential_value": 0,
+      "credentialed_uri": 0,
+      "entropy": 13678,
+      "key_context": 0,
+      "provider_token": 0,
+      "shell_stdin": 0
+    }
+  }
+}
