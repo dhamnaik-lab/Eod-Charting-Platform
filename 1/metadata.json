@@ -1,0 +1,35 @@
+{
+  "cli_version": "0.12.2",
+  "checkpoint_id": "01M86C39JX1VTWAJ1Y6NECCP09",
+  "session_id": "01a20a17-4344-7da0-892c-64e9d2984caa",
+  "strategy": "manual-commit",
+  "created_at": "2026-11-24T08:52:34.1165333Z",
+  "branch": "main",
+  "checkpoints_count": 12,
+  "save_step_count": 1,
+  "files_touched": [
+    "src/plugins/scanner/__tests__/signalScanners.test.ts",
+    "src/plugins/scanner/signalScanners.ts"
+  ],
+  "agent": "Codex",
+  "model": "gpt-6.2-sol",
+  "turn_id": "3a7a4cb6c309",
+  "compact_transcript_start": 0,
+  "redaction": {
+    "replacements": 0,
+    "layers": {
+      "betterleaks": 0,
+      "connection_string": 0,
+      "credential_key": 0,
+      "credential_value": 0,
+      "credentialed_uri": 0,
+      "entropy": 0,
+      "key_context": 0,
+      "provider_token": 0,
+      "shell_stdin": 0
+    }
+  },
+  "session_metrics": {
+    "turn_count": 12
+  }
+}
