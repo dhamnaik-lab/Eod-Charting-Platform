@@ -3,7 +3,7 @@
   "checkpoint_id": "01M86G3AJ88EFNVZY9WBQTGSYF",
   "strategy": "manual-commit",
   "branch": "main",
-  "checkpoints_count": 24,
+  "checkpoints_count": 44,
   "files_touched": [
     "ARCHITECTURE_CURRENT_EOD_CHARTING_PLATFORM.md",
     "FEATURE_STATUS_MATRIX_EOD_CHARTING_PLATFORM.md",
@@ -31,25 +31,32 @@
       "compact_transcript": "/1/transcript.jsonl",
       "content_hash": "/1/content_hash.txt",
       "prompt": "/1/prompt.txt"
+    },
+    {
+      "metadata": "/2/metadata.json",
+      "transcript": "/2/full.jsonl",
+      "compact_transcript": "/2/transcript.jsonl",
+      "content_hash": "/2/content_hash.txt",
+      "prompt": "/2/prompt.txt"
     }
   ],
   "token_usage": {
-    "input_tokens": 1324310,
+    "input_tokens": 1970740,
     "cache_creation_tokens": 0,
-    "cache_read_tokens": 127234688,
-    "output_tokens": 333090,
-    "api_call_count": 579,
+    "cache_read_tokens": 182919040,
+    "output_tokens": 488094,
+    "api_call_count": 837,
     "subagent_tokens_complete": true
   },
   "redaction": {
-    "replacements": 49,
+    "replacements": 3256,
     "layers": {
       "betterleaks": 0,
       "connection_string": 0,
       "credential_key": 0,
       "credential_value": 0,
       "credentialed_uri": 0,
-      "entropy": 49,
+      "entropy": 3261,
       "key_context": 0,
       "provider_token": 0,
       "shell_stdin": 0
