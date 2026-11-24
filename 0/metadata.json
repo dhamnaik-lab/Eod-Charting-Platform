@@ -1,0 +1,38 @@
+{
+  "cli_version": "0.12.2",
+  "checkpoint_id": "01M870RB4ZA3HGZZW83AEM0VRM",
+  "session_id": "01a204ea-997f-7c00-af60-ba2a61207530",
+  "strategy": "manual-commit",
+  "created_at": "2026-11-24T14:53:47.503618Z",
+  "branch": "fix/bhav-01-download-integrity-20261124",
+  "checkpoints_count": 17,
+  "save_step_count": 1,
+  "files_touched": [
+    "src-tauri-shell/src/bhavcopy/index_fallback/tests.rs",
+    "src-tauri-shell/src/bhavcopy/ingestion.rs",
+    "src-tauri-shell/src/bhavcopy/mod.rs",
+    "src-tauri-shell/src/bhavcopy/tests.rs",
+    "src-tauri-shell/src/database/bootstrap.rs"
+  ],
+  "agent": "Codex",
+  "model": "gpt-6.2-sol",
+  "turn_id": "b76d51e9fea0",
+  "compact_transcript_start": 0,
+  "redaction": {
+    "replacements": 20,
+    "layers": {
+      "betterleaks": 0,
+      "connection_string": 0,
+      "credential_key": 0,
+      "credential_value": 0,
+      "credentialed_uri": 0,
+      "entropy": 20,
+      "key_context": 0,
+      "provider_token": 0,
+      "shell_stdin": 0
+    }
+  },
+  "session_metrics": {
+    "turn_count": 17
+  }
+}
