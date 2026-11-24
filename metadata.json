@@ -3,7 +3,7 @@
   "checkpoint_id": "01M86C02VRJVX1R6BETRRDDN6Y",
   "strategy": "manual-commit",
   "branch": "main",
-  "checkpoints_count": 14,
+  "checkpoints_count": 26,
   "files_touched": [
     "docs/changes/2026-11-23_WP03_DAILY_MARKET_RULES.md",
     "src-tauri-shell/src/native_scanner/core_results.rs",
@@ -20,14 +20,21 @@
       "compact_transcript": "/0/transcript.jsonl",
       "content_hash": "/0/content_hash.txt",
       "prompt": "/0/prompt.txt"
+    },
+    {
+      "metadata": "/1/metadata.json",
+      "transcript": "/1/full.jsonl",
+      "compact_transcript": "/1/transcript.jsonl",
+      "content_hash": "/1/content_hash.txt",
+      "prompt": "/1/prompt.txt"
     }
   ],
   "token_usage": {
-    "input_tokens": 542051,
+    "input_tokens": 1140823,
     "cache_creation_tokens": 0,
-    "cache_read_tokens": 43372416,
-    "output_tokens": 145497,
-    "api_call_count": 216,
+    "cache_read_tokens": 81019776,
+    "output_tokens": 289335,
+    "api_call_count": 221,
     "subagent_tokens_complete": true
   },
   "redaction": {
