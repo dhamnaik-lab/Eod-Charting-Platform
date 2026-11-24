@@ -3,7 +3,7 @@
   "checkpoint_id": "01M87HEQVY80MD89CRCK2H7C94",
   "strategy": "manual-commit",
   "branch": "fix/bhav-recovery-01-journal-integrity-20261125",
-  "checkpoints_count": 41,
+  "checkpoints_count": 53,
   "files_touched": [
     "src-tauri-shell/src/bhavcopy_recovery.rs"
   ],
@@ -28,6 +28,13 @@
       "compact_transcript": "/2/transcript.jsonl",
       "content_hash": "/2/content_hash.txt",
       "prompt": "/2/prompt.txt"
+    },
+    {
+      "metadata": "/3/metadata.json",
+      "transcript": "/3/full.jsonl",
+      "compact_transcript": "/3/transcript.jsonl",
+      "content_hash": "/3/content_hash.txt",
+      "prompt": "/3/prompt.txt"
     }
   ],
   "redaction": {
