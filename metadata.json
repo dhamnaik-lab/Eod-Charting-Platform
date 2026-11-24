@@ -1,0 +1,47 @@
+{
+  "cli_version": "0.12.2",
+  "checkpoint_id": "01M86C02VRJVX1R6BETRRDDN6Y",
+  "strategy": "manual-commit",
+  "branch": "main",
+  "checkpoints_count": 14,
+  "files_touched": [
+    "docs/changes/2026-11-23_WP03_DAILY_MARKET_RULES.md",
+    "src-tauri-shell/src/native_scanner/core_results.rs",
+    "src/features/scanner/__tests__/nativeDailyMarketFixtureGenerator.ts",
+    "src/features/scanner/__tests__/nativeDailyMarketParityNSR2.test.ts",
+    "src/features/scanner/fixtures/nativeDailyMarketParityFixtures.v1.json",
+    "src/features/scanner/nativeCoreResultMetadataGate.ts",
+    "src/plugins/scanner/dailyMarketScanners.ts"
+  ],
+  "sessions": [
+    {
+      "metadata": "/0/metadata.json",
+      "transcript": "/0/full.jsonl",
+      "compact_transcript": "/0/transcript.jsonl",
+      "content_hash": "/0/content_hash.txt",
+      "prompt": "/0/prompt.txt"
+    }
+  ],
+  "token_usage": {
+    "input_tokens": 542051,
+    "cache_creation_tokens": 0,
+    "cache_read_tokens": 43372416,
+    "output_tokens": 145497,
+    "api_call_count": 216,
+    "subagent_tokens_complete": true
+  },
+  "redaction": {
+    "replacements": 49,
+    "layers": {
+      "betterleaks": 0,
+      "connection_string": 0,
+      "credential_key": 0,
+      "credential_value": 0,
+      "credentialed_uri": 0,
+      "entropy": 49,
+      "key_context": 0,
+      "provider_token": 0,
+      "shell_stdin": 0
+    }
+  }
+}

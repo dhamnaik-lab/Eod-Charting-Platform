@@ -1,0 +1,48 @@
+{
+  "cli_version": "0.12.2",
+  "checkpoint_id": "01M86C02VRJVX1R6BETRRDDN6Y",
+  "session_id": "01a2098e-37a7-7371-8f4f-88ab7b31ea6c",
+  "strategy": "manual-commit",
+  "created_at": "2026-11-24T08:50:48.3002116Z",
+  "branch": "main",
+  "checkpoints_count": 14,
+  "save_step_count": 14,
+  "files_touched": [
+    "docs/changes/2026-11-23_WP03_DAILY_MARKET_RULES.md",
+    "src-tauri-shell/src/native_scanner/core_results.rs",
+    "src/features/scanner/__tests__/nativeDailyMarketFixtureGenerator.ts",
+    "src/features/scanner/__tests__/nativeDailyMarketParityNSR2.test.ts",
+    "src/features/scanner/fixtures/nativeDailyMarketParityFixtures.v1.json",
+    "src/features/scanner/nativeCoreResultMetadataGate.ts",
+    "src/plugins/scanner/dailyMarketScanners.ts"
+  ],
+  "agent": "Codex",
+  "model": "gpt-6.2-sol",
+  "turn_id": "3cd60e322499",
+  "compact_transcript_start": 0,
+  "token_usage": {
+    "input_tokens": 542051,
+    "cache_creation_tokens": 0,
+    "cache_read_tokens": 43372416,
+    "output_tokens": 145497,
+    "api_call_count": 216,
+    "subagent_tokens_complete": true
+  },
+  "redaction": {
+    "replacements": 49,
+    "layers": {
+      "betterleaks": 0,
+      "connection_string": 0,
+      "credential_key": 0,
+      "credential_value": 0,
+      "credentialed_uri": 0,
+      "entropy": 49,
+      "key_context": 0,
+      "provider_token": 0,
+      "shell_stdin": 0
+    }
+  },
+  "session_metrics": {
+    "turn_count": 14
+  }
+}
