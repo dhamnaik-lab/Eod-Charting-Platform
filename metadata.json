@@ -3,7 +3,7 @@
   "checkpoint_id": "01M86C39JX1VTWAJ1Y6NECCP09",
   "strategy": "manual-commit",
   "branch": "main",
-  "checkpoints_count": 26,
+  "checkpoints_count": 29,
   "files_touched": [
     "src/plugins/scanner/__tests__/signalScanners.test.ts",
     "src/plugins/scanner/signalScanners.ts"
@@ -22,17 +22,31 @@
       "compact_transcript": "/1/transcript.jsonl",
       "content_hash": "/1/content_hash.txt",
       "prompt": "/1/prompt.txt"
+    },
+    {
+      "metadata": "/2/metadata.json",
+      "transcript": "/2/full.jsonl",
+      "compact_transcript": "/2/transcript.jsonl",
+      "content_hash": "/2/content_hash.txt",
+      "prompt": "/2/prompt.txt"
     }
   ],
+  "token_usage": {
+    "input_tokens": 8972,
+    "cache_creation_tokens": 0,
+    "cache_read_tokens": 909056,
+    "output_tokens": 2585,
+    "api_call_count": 5
+  },
   "redaction": {
-    "replacements": 49,
+    "replacements": 165,
     "layers": {
       "betterleaks": 0,
       "connection_string": 0,
       "credential_key": 0,
-      "credential_value": 0,
+      "credential_value": 2,
       "credentialed_uri": 0,
-      "entropy": 49,
+      "entropy": 163,
       "key_context": 0,
       "provider_token": 0,
       "shell_stdin": 0
