@@ -1,0 +1,46 @@
+{
+  "cli_version": "0.12.2",
+  "checkpoint_id": "01M86G3AJ88EFNVZY9WBQTGSYF",
+  "session_id": "01a20a17-4344-7da0-892c-64e9d2984caa",
+  "strategy": "manual-commit",
+  "created_at": "2026-11-24T10:02:31.0181017Z",
+  "branch": "main",
+  "checkpoints_count": 12,
+  "save_step_count": 1,
+  "files_touched": [
+    "ARCHITECTURE_CURRENT_EOD_CHARTING_PLATFORM.md",
+    "FEATURE_STATUS_MATRIX_EOD_CHARTING_PLATFORM.md",
+    "FILE_INVENTORY.md",
+    "HANDOFF.md",
+    "NEXT_THREAD_PROMPT_EOD_CHARTING_PLATFORM.md",
+    "PROJECT_STATE_EOD_CHARTING_PLATFORM.md",
+    "README.md",
+    "docs/changes/2026-11-21_1915_IST_CHART_WHEEL_ZOOM_AND_SCROLLBAR_SYNC.md",
+    "docs/changes/2026-11-23_0003_IST_SCAN_PERF_01_SCANNER_RESULTS_RESPONSIVENESS.md",
+    "docs/changes/2026-11-23_0046_IST_DOCSYNC02_NATIVE_SCANNER_AND_SCAN_PERF_ACCEPTANCE.md",
+    "docs/changes/2026-11-23_0100_IST_WP01_NATIVE_SCANNER_RUNTIME_PARITY_AND_PATTERN_WARNINGS.md",
+    "docs/plans/2026-11-21_NATIVE_SCANNER_RETIREMENT_READINESS.md",
+    "docs/plans/2026-11-24_WP04_SIGNAL_AND_FORMULA_PARITY.md"
+  ],
+  "agent": "Codex",
+  "model": "gpt-6.2-sol",
+  "turn_id": "3a7a4cb6c309",
+  "compact_transcript_start": 0,
+  "redaction": {
+    "replacements": 0,
+    "layers": {
+      "betterleaks": 0,
+      "connection_string": 0,
+      "credential_key": 0,
+      "credential_value": 0,
+      "credentialed_uri": 0,
+      "entropy": 0,
+      "key_context": 0,
+      "provider_token": 0,
+      "shell_stdin": 0
+    }
+  },
+  "session_metrics": {
+    "turn_count": 12
+  }
+}
