@@ -3,7 +3,7 @@
   "checkpoint_id": "01M870RB4ZA3HGZZW83AEM0VRM",
   "strategy": "manual-commit",
   "branch": "fix/bhav-01-download-integrity-20261124",
-  "checkpoints_count": 58,
+  "checkpoints_count": 70,
   "files_touched": [
     "src-tauri-shell/src/bhavcopy/index_fallback/tests.rs",
     "src-tauri-shell/src/bhavcopy/ingestion.rs",
@@ -39,6 +39,13 @@
       "compact_transcript": "/3/transcript.jsonl",
       "content_hash": "/3/content_hash.txt",
       "prompt": "/3/prompt.txt"
+    },
+    {
+      "metadata": "/4/metadata.json",
+      "transcript": "/4/full.jsonl",
+      "compact_transcript": "/4/transcript.jsonl",
+      "content_hash": "/4/content_hash.txt",
+      "prompt": "/4/prompt.txt"
     }
   ],
   "redaction": {
