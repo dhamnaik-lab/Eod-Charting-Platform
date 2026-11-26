@@ -1,0 +1,34 @@
+{
+  "cli_version": "0.12.2",
+  "checkpoint_id": "01M8B606K3VAFMYA448XHBG0F4",
+  "session_id": "01a20c8c-f508-7ae0-a90f-6be67416edc1",
+  "strategy": "manual-commit",
+  "created_at": "2026-11-26T05:42:31.5956776Z",
+  "branch": "fix/bhav-03bcd-coverage-retry-recovery-20261126",
+  "checkpoints_count": 1,
+  "save_step_count": 1,
+  "files_touched": [
+    "src-tauri-shell/src/database/binary_eod.rs"
+  ],
+  "agent": "Codex",
+  "model": "gpt-6.2-sol",
+  "turn_id": "9e3cbd00ab79",
+  "compact_transcript_start": 0,
+  "redaction": {
+    "replacements": 6215,
+    "layers": {
+      "betterleaks": 0,
+      "connection_string": 0,
+      "credential_key": 0,
+      "credential_value": 2,
+      "credentialed_uri": 0,
+      "entropy": 6213,
+      "key_context": 0,
+      "provider_token": 0,
+      "shell_stdin": 0
+    }
+  },
+  "session_metrics": {
+    "turn_count": 20
+  }
+}
