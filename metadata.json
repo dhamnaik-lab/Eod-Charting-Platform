@@ -3,8 +3,13 @@
   "checkpoint_id": "01M8HV8RKFGF75V4V5WMH8XWGH",
   "strategy": "manual-commit",
   "branch": "fix/bhav-recovery-01b-production-20261127",
-  "checkpoints_count": 54,
+  "checkpoints_count": 85,
   "files_touched": [
+    "ARCHITECTURE_CURRENT_EOD_CHARTING_PLATFORM.md",
+    "HANDOFF.md",
+    "NEXT_THREAD_PROMPT_EOD_CHARTING_PLATFORM.md",
+    "scripts/prepare-tauri-portable.ps1",
+    "src-tauri-shell/build.rs",
     "src-tauri-shell/src/main.rs"
   ],
   "sessions": [
@@ -42,6 +47,13 @@
       "compact_transcript": "/4/transcript.jsonl",
       "content_hash": "/4/content_hash.txt",
       "prompt": "/4/prompt.txt"
+    },
+    {
+      "metadata": "/5/metadata.json",
+      "transcript": "/5/full.jsonl",
+      "compact_transcript": "/5/transcript.jsonl",
+      "content_hash": "/5/content_hash.txt",
+      "prompt": "/5/prompt.txt"
     }
   ],
   "redaction": {
