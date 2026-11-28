@@ -3,7 +3,7 @@
   "checkpoint_id": "01M8HV8RKFGF75V4V5WMH8XWGH",
   "strategy": "manual-commit",
   "branch": "fix/bhav-recovery-01b-production-20261127",
-  "checkpoints_count": 85,
+  "checkpoints_count": 90,
   "files_touched": [
     "ARCHITECTURE_CURRENT_EOD_CHARTING_PLATFORM.md",
     "HANDOFF.md",
@@ -54,17 +54,24 @@
       "compact_transcript": "/5/transcript.jsonl",
       "content_hash": "/5/content_hash.txt",
       "prompt": "/5/prompt.txt"
+    },
+    {
+      "metadata": "/6/metadata.json",
+      "transcript": "/6/full.jsonl",
+      "compact_transcript": "/6/transcript.jsonl",
+      "content_hash": "/6/content_hash.txt",
+      "prompt": "/6/prompt.txt"
     }
   ],
   "redaction": {
-    "replacements": 9500,
+    "replacements": 15614,
     "layers": {
       "betterleaks": 0,
       "connection_string": 0,
       "credential_key": 0,
       "credential_value": 2,
       "credentialed_uri": 0,
-      "entropy": 9503,
+      "entropy": 15618,
       "key_context": 0,
       "provider_token": 0,
       "shell_stdin": 0
