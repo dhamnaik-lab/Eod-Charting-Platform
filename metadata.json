@@ -3,11 +3,12 @@
   "checkpoint_id": "01M8HV8RKFGF75V4V5WMH8XWGH",
   "strategy": "manual-commit",
   "branch": "fix/bhav-recovery-01b-production-20261127",
-  "checkpoints_count": 90,
+  "checkpoints_count": 105,
   "files_touched": [
     "ARCHITECTURE_CURRENT_EOD_CHARTING_PLATFORM.md",
     "HANDOFF.md",
     "NEXT_THREAD_PROMPT_EOD_CHARTING_PLATFORM.md",
+    "docs/changes/2026-11-28_1559_IST_PORTABLE_BUILD_METADATA_FALLBACK.md",
     "scripts/prepare-tauri-portable.ps1",
     "src-tauri-shell/build.rs",
     "src-tauri-shell/src/main.rs"
@@ -61,17 +62,24 @@
       "compact_transcript": "/6/transcript.jsonl",
       "content_hash": "/6/content_hash.txt",
       "prompt": "/6/prompt.txt"
+    },
+    {
+      "metadata": "/7/metadata.json",
+      "transcript": "/7/full.jsonl",
+      "compact_transcript": "/7/transcript.jsonl",
+      "content_hash": "/7/content_hash.txt",
+      "prompt": "/7/prompt.txt"
     }
   ],
   "redaction": {
-    "replacements": 15614,
+    "replacements": 65617,
     "layers": {
       "betterleaks": 0,
       "connection_string": 0,
       "credential_key": 0,
       "credential_value": 2,
       "credentialed_uri": 0,
-      "entropy": 15618,
+      "entropy": 65621,
       "key_context": 0,
       "provider_token": 0,
       "shell_stdin": 0

@@ -1,0 +1,39 @@
+{
+  "cli_version": "0.12.2",
+  "checkpoint_id": "01M8HV8RKFGF75V4V5WMH8XWGH",
+  "session_id": "01a21eb4-0c57-7bd2-82c7-d203ca9a6599",
+  "strategy": "manual-commit",
+  "created_at": "2026-11-28T19:49:33.273086Z",
+  "branch": "fix/bhav-recovery-01b-production-20261127",
+  "checkpoints_count": 15,
+  "save_step_count": 1,
+  "files_touched": [
+    "ARCHITECTURE_CURRENT_EOD_CHARTING_PLATFORM.md",
+    "HANDOFF.md",
+    "NEXT_THREAD_PROMPT_EOD_CHARTING_PLATFORM.md",
+    "docs/changes/2026-11-28_1559_IST_PORTABLE_BUILD_METADATA_FALLBACK.md",
+    "src-tauri-shell/build.rs",
+    "src-tauri-shell/src/main.rs"
+  ],
+  "agent": "Codex",
+  "model": "gpt-6.2-sol",
+  "turn_id": "09d6868c0cc9",
+  "compact_transcript_start": 0,
+  "redaction": {
+    "replacements": 50003,
+    "layers": {
+      "betterleaks": 0,
+      "connection_string": 0,
+      "credential_key": 0,
+      "credential_value": 0,
+      "credentialed_uri": 0,
+      "entropy": 50003,
+      "key_context": 0,
+      "provider_token": 0,
+      "shell_stdin": 0
+    }
+  },
+  "session_metrics": {
+    "turn_count": 15
+  }
+}
