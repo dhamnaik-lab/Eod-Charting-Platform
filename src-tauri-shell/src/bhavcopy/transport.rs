@@ -1,5 +1,5 @@
 use super::types::*;
-use reqwest::blocking::Client;
+use reqwest::blocking::{Client, ClientBuilder, RequestBuilder};
 use reqwest::header::{HeaderMap, HeaderValue, ACCEPT, ACCEPT_LANGUAGE, REFERER, USER_AGENT};
 use std::thread;
 use std::time::Duration as StdDuration;
@@ -16,6 +16,24 @@ pub const BSE_INDEX_ARCHIVE_PAGE_URL: &str =
     "https://www.bseindia.com/indices/IndexArchiveData.html";
 
 pub fn create_http_client() -> Result<Client, String> {
+    http_client_builder()
+        .build()
+        .map_err(|error| error.to_string())
+}
+
+pub(super) fn create_bse_http_client() -> Result<Client, String> {
+    bse_http_client_builder()
+        .build()
+        .map_err(|error| error.to_string())
+}
+
+pub(super) fn bse_http_client_builder() -> ClientBuilder {
+    http_client_builder()
+        .redirect(reqwest::redirect::Policy::none())
+        .retry(reqwest::retry::never())
+}
+
+fn http_client_builder() -> ClientBuilder {
     let mut headers = HeaderMap::new();
     headers.insert(
         USER_AGENT,
@@ -37,8 +55,6 @@ pub fn create_http_client() -> Result<Client, String> {
         .pool_max_idle_per_host(4)
         .cookie_store(true)
         .timeout(StdDuration::from_secs(30))
-        .build()
-        .map_err(|error| error.to_string())
 }
 
 pub fn warm_session(client: &Client, base_url: &str) {
@@ -82,6 +98,21 @@ pub fn normalize_bse_api_filename(response_key: &str, filename: &str) -> String 
     filename.to_string()
 }
 
+pub(super) fn candidate_request(client: &Client, url: &str, referer: &str) -> RequestBuilder {
+    let request = client.get(url);
+    if url
+        .strip_prefix(BSE_INDEX_ARCHIVE_API_URL)
+        .is_some_and(|suffix| suffix.is_empty() || suffix.starts_with('?'))
+    {
+        request
+            .header(REFERER, BSE_INDEX_ARCHIVE_PAGE_URL)
+            .header(ACCEPT, "application/json, text/plain, */*")
+            .header("Origin", BSE_BASE_URL)
+    } else {
+        request.header(REFERER, referer)
+    }
+}
+
 pub fn fetch_candidate_bytes(
     client: &Client,
     url: &str,
@@ -92,13 +123,7 @@ pub fn fetch_candidate_bytes(
     let mut last_error: Option<String> = None;
 
     for attempt in 1..=retries {
-        let mut request = client.get(url).header(REFERER, referer);
-        if url.starts_with(BSE_INDEX_ARCHIVE_API_URL) {
-            request = request
-                .header(REFERER, BSE_INDEX_ARCHIVE_PAGE_URL)
-                .header(ACCEPT, "application/json, text/plain, */*")
-                .header("Origin", BSE_BASE_URL);
-        }
+        let request = candidate_request(client, url, referer);
         match request.send() {
             Ok(response) => {
                 let status = response.status();
@@ -160,6 +185,67 @@ pub fn fetch_candidate_bytes(
     Err(last_error.unwrap_or_else(|| format!("Request failed for {url}")))
 }
 
+#[cfg(test)]
+mod bse_transport_tests {
+    use super::*;
+    use std::{
+        io::{BufRead, BufReader, Write},
+        net::TcpListener,
+    };
+
+    #[test]
+    fn bse_archive_referer_on_wire() {
+        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        let target = format!("http://{}/archive", listener.local_addr().unwrap());
+        let server = thread::spawn(move || {
+            let (mut stream, _) = listener.accept().unwrap();
+            stream
+                .set_read_timeout(Some(StdDuration::from_secs(3)))
+                .unwrap();
+            let headers: Vec<_> = BufReader::new(&mut stream)
+                .lines()
+                .map(Result::unwrap)
+                .take_while(|line| !line.is_empty())
+                .collect();
+            stream
+                .write_all(b"HTTP/1.1 200 OK\r\nContent-Length: 0\r\nConnection: close\r\n\r\n")
+                .unwrap();
+            headers
+        });
+        let client = bse_http_client_builder().no_proxy().build().unwrap();
+        let url = super::super::sources::build_bse_index_archive_url(
+            chrono::NaiveDate::from_ymd_opt(1991, 1, 2).unwrap(),
+        );
+        let mut request =
+            candidate_request(&client, &url, bhavcopy_referer_for_exchange("BSE_INDEX"))
+                .build()
+                .unwrap();
+        let mut local_url: reqwest::Url = target.parse().unwrap();
+        local_url.set_query(request.url().query());
+        *request.url_mut() = local_url;
+        assert_eq!(client.execute(request).unwrap().status(), 200);
+        let headers = server.join().unwrap();
+        let referers: Vec<_> = headers
+            .iter()
+            .filter(|line| line.starts_with("referer: "))
+            .collect();
+        println!("Loopback capture: {headers:?}");
+        assert_eq!(
+            referers,
+            &[&format!("referer: {BSE_INDEX_ARCHIVE_PAGE_URL}")]
+        );
+        assert_eq!(
+            headers[0],
+            "GET /archive?fmdt=02/01/1991&index=All&period=D&todt=02/01/1991 HTTP/1.1"
+        );
+        assert!(headers.contains(&format!("origin: {BSE_BASE_URL}")));
+        assert!(headers.contains(&"accept: application/json, text/plain, */*".to_string()));
+        assert!(headers
+            .iter()
+            .any(|header| header.starts_with("user-agent: ")));
+    }
+}
+
 pub fn fetch_candidate_content_bytes(
     client: &Client,
     candidate: &Candidate,
@@ -167,13 +253,24 @@ pub fn fetch_candidate_content_bytes(
     retries: usize,
     trade_date: &str,
 ) -> Result<Option<Vec<u8>>, String> {
+    fetch_candidate_content(candidate, trade_date, |url| {
+        fetch_candidate_bytes(client, url, referer, retries)
+    })
+}
+
+pub(super) fn fetch_candidate_content(
+    candidate: &Candidate,
+    trade_date: &str,
+    mut fetch: impl FnMut(&str) -> Result<Option<Vec<u8>>, String>,
+) -> Result<Option<Vec<u8>>, String> {
+    let bytes = fetch(&candidate.url)?;
     let Some(download_base) = candidate.bse_download_base else {
-        return fetch_candidate_bytes(client, &candidate.url, referer, retries);
+        return Ok(bytes);
     };
     let response_key = candidate
         .bse_response_key
         .ok_or_else(|| "BSE candidate missing response key".to_string())?;
-    let Some(api_bytes) = fetch_candidate_bytes(client, &candidate.url, referer, retries)? else {
+    let Some(api_bytes) = bytes else {
         return Err("BSE filename discovery endpoint returned HTTP 404.".into());
     };
     let Some(filename) = parse_bse_api_filename(&api_bytes, response_key)? else {
@@ -181,7 +278,7 @@ pub fn fetch_candidate_content_bytes(
     };
     let (download_url, _) =
         validated_bse_filename_url(download_base, response_key, &filename, trade_date)?;
-    fetch_candidate_bytes(client, &download_url, referer, retries)?
+    fetch(&download_url)?
         .map(Some)
         .ok_or_else(|| "BSE API referenced a file that returned HTTP 404.".to_string())
 }

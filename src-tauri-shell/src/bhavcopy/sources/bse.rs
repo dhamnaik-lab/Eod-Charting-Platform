@@ -4,6 +4,10 @@ use super::{apply_template, EXCHANGE_UDIFF_START};
 use crate::bhavcopy::transport::BSE_INDEX_ARCHIVE_API_URL;
 use crate::bhavcopy::types::Candidate;
 
+// Retain the existing default workload for BSE Equity. The earlier
+// date-addressed routes are available for explicit investigation.
+pub(crate) const BSE_EQUITY_AUTOMATIC_ARCHIVE_START: &str = "1990-01-01";
+
 pub fn generate_bse_candidates(date: NaiveDate, url_override: Option<&String>) -> Vec<Candidate> {
     let mut candidates = Vec::new();
 
@@ -52,7 +56,12 @@ pub fn generate_bse_candidates(date: NaiveDate, url_override: Option<&String>) -
         false,
     );
 
-    if date >= udiff_start {
+    let automatic_start =
+        NaiveDate::parse_from_str(BSE_EQUITY_AUTOMATIC_ARCHIVE_START, "%Y-%m-%d").unwrap();
+    if date < automatic_start {
+        // Use only year-qualified legacy endpoints for exploratory ranges.
+        candidates.extend([legacy_api, legacy_direct]);
+    } else if date >= udiff_start {
         candidates.extend([
             modern_direct,
             legacy_archive,

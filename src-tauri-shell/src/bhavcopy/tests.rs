@@ -2244,8 +2244,8 @@ fn nifty_range_update_full_history_keep_daily_planning_semantics() {
     for (exchange, baseline) in [
         ("NSE", "1994-11-03"),
         ("NSE_INDEX", "1990-07-03"),
-        ("BSE", "1990-01-01"),
-        ("BSE_INDEX", "1990-01-01"),
+        ("BSE", "1875-07-09"),
+        ("BSE_INDEX", "1986-01-02"),
     ] {
         let window = resolve_exchange_date_window(
             &conn,
@@ -2274,6 +2274,105 @@ fn nifty_range_update_full_history_keep_daily_planning_semantics() {
     assert_eq!(update.0, "2024-01-03");
     // Exchange-level Update is intentionally NOT proof of NIFTY coverage.
     assert_eq!(update.1, update_end_trade_date());
+}
+
+#[test]
+fn bhav_boundary_manual_dates_and_unverified_sources() {
+    for (exchange, earlier) in [
+        ("NSE", "1994-11-01"),
+        ("NSE_INDEX", "1990-07-02"),
+        ("BSE", "1875-07-08"),
+        ("BSE_INDEX", "1985-12-31"),
+    ] {
+        let conn = setup_test_db();
+        let window = resolve_exchange_date_window(
+            &conn,
+            &DownloadMode::Range,
+            exchange,
+            earlier,
+            earlier,
+            &mut vec![],
+        )
+        .unwrap();
+        assert_eq!(window, Some((earlier.into(), earlier.into())));
+    }
+    let conn = setup_test_db();
+    let mut config = BatchDownloadConfig {
+        mode: DownloadMode::Range,
+        exchanges: ExchangeSelection {
+            nse: false,
+            bse: true,
+            nse_index: false,
+            bse_index: false,
+        },
+        start_date: "1875-07-09".into(),
+        end_date: "1875-07-09".into(),
+        workers: 1,
+        excluded_series: Vec::new(),
+        nse_equity_url_override: None,
+        nse_index_url_override: None,
+        bse_equity_url_override: None,
+        bse_index_url_override: None,
+        force_redownload: false,
+    };
+    let plan = build_batch_plan(&conn, &config).unwrap();
+    assert_eq!(plan.tasks.len(), 1);
+    assert!(plan.calendar_skip_results.is_empty());
+    assert_eq!(plan.tasks[0].candidates.len(), 2);
+    assert!(plan.tasks[0]
+        .candidates
+        .iter()
+        .all(|candidate| candidate.url.contains("09071875")));
+    assert!(normalize_batch_config(config.clone()).is_ok());
+    assert!(plan
+        .info_messages
+        .iter()
+        .any(|line| line.contains("coverage is unverified for 1875-07-09 to 1875-07-09")));
+    config.bse_equity_url_override = Some("https://example.invalid/equity/{date_key}.csv".into());
+    let plan = build_batch_plan(&conn, &config).unwrap();
+    assert_eq!(plan.tasks.len(), 1);
+    assert_eq!(plan.tasks[0].candidates.len(), 3);
+    assert!(plan.tasks[0].candidates[0].url.contains("18750709"));
+    config.bse_equity_url_override = None;
+    config.start_date = "1989-12-29".into();
+    config.end_date = config.start_date.clone();
+    let plan = build_batch_plan(&conn, &config).unwrap();
+    assert_eq!(plan.tasks.len(), 1);
+    assert_eq!(plan.tasks[0].candidates.len(), 2);
+    assert!(plan.tasks[0]
+        .candidates
+        .iter()
+        .all(|candidate| candidate.url.contains("29121989")));
+    config.exchanges.bse = false;
+    config.exchanges.bse_index = true;
+    config.start_date = "1985-12-31".into();
+    config.end_date = config.start_date.clone();
+    let plan = build_batch_plan(&conn, &config).unwrap();
+    assert_eq!(plan.tasks.len(), 1);
+    assert!(plan.tasks[0]
+        .candidates
+        .iter()
+        .any(|candidate| candidate.url.contains("fmdt=31/12/1985")));
+    config.end_date = (Local::now().date_naive() + chrono::Days::new(1)).to_string();
+    assert!(normalize_batch_config(config)
+        .unwrap_err()
+        .contains("future"));
+}
+
+#[test]
+fn bhav_boundary_automatic_bse_equity_window_reports_gap() {
+    for mode in [DownloadMode::FullHistory, DownloadMode::Update] {
+        let mut messages = Vec::new();
+        let window = bse_equity_archive_window(
+            &mode,
+            Some(("1875-07-09".into(), "1990-01-02".into())),
+            &mut messages,
+        )
+        .unwrap();
+        assert_eq!(window, Some(("1990-01-01".into(), "1990-01-02".into())));
+        assert_eq!(messages.len(), 1);
+        assert!(messages[0].contains("1875-07-09 to 1989-12-31"));
+    }
 }
 
 #[test]

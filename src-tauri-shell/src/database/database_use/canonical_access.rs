@@ -175,6 +175,11 @@ pub(crate) struct CanonicalAccess {
 }
 
 impl CanonicalAccess {
+    #[cfg(windows)]
+    pub(crate) fn single_link(path: &Path) -> AppResult<bool> {
+        Ok(sqlite_scope::sqlite_link_count(path)? == 1)
+    }
+
     pub(crate) fn sqlite_key_for_file(sqlite_file: &Path) -> AppResult<String> {
         Ok(format!(
             "{:x}",
@@ -264,6 +269,45 @@ impl CanonicalAccess {
         let lock = access.acquire(true)?;
         access.require_other_migrations_complete(&lock)?;
         access.load_pending()?.require_completed_migration()?;
+        Ok(lock)
+    }
+
+    #[cfg(windows)]
+    pub(crate) fn lock_forward_recovery(sqlite_file: &Path) -> AppResult<CanonicalLease> {
+        let folder = sqlite_file
+            .parent()
+            .ok_or("Missing recovery database folder")?;
+        // Deliberately use the production namespace, including for native fixture processes.
+        let access = Self::in_namespace_for_file(folder, sqlite_file.to_owned(), &state_dir()?)?;
+        let folder_lock = acquire_lock(&access.namespace, &access.lock_name, true)?;
+        let sqlite = SqliteLease::acquire_with_policy(
+            &access.sqlite_file,
+            &access.folder,
+            &access.namespace,
+            true,
+            true,
+        )?
+        .ok_or("Recovery database must already exist")?;
+        let lock = CanonicalLease {
+            sqlite: Some(sqlite),
+            _folder: folder_lock,
+        };
+        let sqlite_key = &lock
+            .sqlite
+            .as_ref()
+            .ok_or("Missing physical recovery lease")?
+            .key;
+        if access.load_pending()?.interrupted() {
+            return Err("Unrelated canonical price-store operation is pending".into());
+        }
+        access.require_no_unbound_interruption(sqlite_key)?;
+        for participant in access.other_participants(&lock) {
+            if Self::load_marker(&access.namespace.join(&participant.marker))?.interrupted()
+                || crate::bhavcopy_recovery::has_pending_sessions(&participant.folder)?
+            {
+                return Err("Unrelated SQLite participant has pending work".into());
+            }
+        }
         Ok(lock)
     }
 

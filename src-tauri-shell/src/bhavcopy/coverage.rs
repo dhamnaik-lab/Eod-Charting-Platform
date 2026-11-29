@@ -1,8 +1,7 @@
 //! BHAV-03BCD: source-scope receipts, physical verification and missing-only admission.
 //! A receipt is not an exchange-wide universe certificate. Legacy log counts are hints only.
 use super::calendar::{
-    full_history_start_for_exchange, generate_calendar_days, get_exchange_holiday_name,
-    is_special_trading_day, parse_trade_date,
+    generate_calendar_days, get_exchange_holiday_name, is_special_trading_day, parse_trade_date,
 };
 use super::ingestion::{connection_database_folder, storage_mode_get_latest_imported_trade_date};
 use super::parsers::{ParsedBhavcopyFile, ParsedBhavcopyRow};
@@ -893,8 +892,7 @@ pub(super) fn update_retries(
         return Ok(RetryPlan::default());
     };
     let upper = parse_trade_date(&latest)?.min(parse_trade_date(end)?);
-    let floor = (parse_trade_date(end)? - Duration::days(RETRY_LOOKBACK_DAYS - 1))
-        .max(parse_trade_date(full_history_start_for_exchange(exchange))?);
+    let floor = parse_trade_date(end)? - Duration::days(RETRY_LOOKBACK_DAYS - 1);
     let floor_str = floor.format("%Y-%m-%d").to_string();
     let upper_str = upper.format("%Y-%m-%d").to_string();
     let attempts_available = table_exists(connection, "bhavcopy_download_attempts")?;

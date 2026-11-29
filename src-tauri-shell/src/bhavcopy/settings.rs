@@ -147,10 +147,13 @@ pub fn normalize_settings(settings: BhavcopySettings) -> BhavcopySettings {
 
 pub fn normalize_batch_config(config: BatchDownloadConfig) -> AppResult<BatchDownloadConfig> {
     if matches!(config.mode, DownloadMode::Range) {
-        parse_trade_date(&config.start_date)?;
-        parse_trade_date(&config.end_date)?;
-        if config.start_date > config.end_date {
+        let start = parse_trade_date(&config.start_date)?;
+        let end = parse_trade_date(&config.end_date)?;
+        if start > end {
             return Err("Start date must be on or before end date.".to_string());
+        }
+        if end > chrono::Local::now().date_naive() {
+            return Err("End date cannot be in the future.".into());
         }
     }
     // Repair re-download only has meaning in Range mode: every other mode

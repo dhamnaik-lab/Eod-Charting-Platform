@@ -28,6 +28,16 @@ impl SqliteLease {
         namespace: &Path,
         exclusive: bool,
     ) -> AppResult<Option<Self>> {
+        Self::acquire_with_policy(sqlite_file, folder, namespace, exclusive, false)
+    }
+
+    pub(super) fn acquire_with_policy(
+        sqlite_file: &Path,
+        folder: &Path,
+        namespace: &Path,
+        exclusive: bool,
+        inspect_only: bool,
+    ) -> AppResult<Option<Self>> {
         let physical = match fs::canonicalize(sqlite_file) {
             Ok(path) => path,
             Err(error) if error.kind() == ErrorKind::NotFound => return Ok(None),
@@ -36,7 +46,7 @@ impl SqliteLease {
         if !physical.is_file() {
             return Err("The canonical SQLite path must be a file.".into());
         }
-        if !exclusive && sqlite_link_count(&physical)? != 1 {
+        if (!exclusive || inspect_only) && sqlite_link_count(&physical)? != 1 {
             return Err(
                 "Canonical history requires a single SQLite filename for its WAL family.".into(),
             );
@@ -50,7 +60,7 @@ impl SqliteLease {
         check_wal_alias(
             &namespace.join(format!("sqlite-{key}.wal-review-required")),
             has_file_reparse_point(sqlite_file)?,
-            exclusive,
+            exclusive && !inspect_only,
         )?;
 
         let registry = namespace.join(format!("sqlite-{key}.participants"));
@@ -68,7 +78,7 @@ impl SqliteLease {
                 });
             }
         }
-        if exclusive && participants.len() != previous_count {
+        if exclusive && !inspect_only && participants.len() != previous_count {
             // Publish membership before any owner can leave a durable mutation intent.
             let bytes = serde_json::to_vec(&participants).map_err(|error| error.to_string())?;
             if bytes.len() as u64 > MAX_STATE_BYTES {
@@ -146,7 +156,7 @@ pub(super) fn is_folder_marker(name: &str) -> bool {
 }
 
 #[cfg(windows)]
-fn sqlite_link_count(path: &Path) -> AppResult<u64> {
+pub(super) fn sqlite_link_count(path: &Path) -> AppResult<u64> {
     use std::os::windows::io::AsRawHandle;
     use windows::Win32::Foundation::HANDLE;
     use windows::Win32::Storage::FileSystem::{
@@ -162,7 +172,7 @@ fn sqlite_link_count(path: &Path) -> AppResult<u64> {
 }
 
 #[cfg(unix)]
-fn sqlite_link_count(path: &Path) -> AppResult<u64> {
+pub(super) fn sqlite_link_count(path: &Path) -> AppResult<u64> {
     use std::os::unix::fs::MetadataExt;
 
     fs::metadata(path)
@@ -171,7 +181,7 @@ fn sqlite_link_count(path: &Path) -> AppResult<u64> {
 }
 
 #[cfg(not(any(windows, unix)))]
-fn sqlite_link_count(_path: &Path) -> AppResult<u64> {
+pub(super) fn sqlite_link_count(_path: &Path) -> AppResult<u64> {
     Err("Canonical SQLite link verification is unavailable.".into())
 }
 

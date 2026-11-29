@@ -116,6 +116,10 @@ pub(crate) fn acquire_use() -> AppResult<File> {
     acquire_in(&state_dir()?, false)
 }
 
+pub(crate) fn acquire_forward_recovery_use() -> AppResult<File> {
+    acquire_in(&state_dir()?, true)
+}
+
 pub(super) fn acquire_deletion(dir: &Path) -> AppResult<File> {
     acquire_in(dir, true)
 }
@@ -142,7 +146,7 @@ pub(crate) fn lock_registry() -> AppResult<File> {
     Ok(file)
 }
 
-pub(super) fn atomic_write(path: &Path, content: &[u8]) -> AppResult<()> {
+pub(crate) fn atomic_write(path: &Path, content: &[u8]) -> AppResult<()> {
     static NEXT: AtomicU64 = AtomicU64::new(0);
     let (temporary, mut file) = loop {
         let suffix = NEXT.fetch_add(1, Ordering::Relaxed);
@@ -169,7 +173,7 @@ pub(super) fn atomic_write(path: &Path, content: &[u8]) -> AppResult<()> {
 }
 
 #[cfg(windows)]
-fn replace(from: &Path, to: &Path) -> AppResult<()> {
+pub(crate) fn replace(from: &Path, to: &Path) -> AppResult<()> {
     use std::os::windows::ffi::OsStrExt;
     use windows::core::PCWSTR;
     use windows::Win32::Storage::FileSystem::{

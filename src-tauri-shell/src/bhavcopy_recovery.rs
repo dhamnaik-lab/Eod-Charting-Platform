@@ -15,6 +15,9 @@ use std::time::Instant;
 
 pub type AppResult<T> = Result<T, String>;
 
+#[cfg(windows)]
+pub(crate) mod forward_recovery;
+
 pub const RECOVERY_SCHEMA_VERSION: &str = "eod-bhavcopy-recovery-v1";
 const RECOVERY_ROOT: &str = "bhavcopy_recovery";
 const RECOVERY_SESSIONS: &str = "sessions";

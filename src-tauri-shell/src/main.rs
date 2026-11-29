@@ -820,6 +820,13 @@ fn settings_section_payload(section: &'static str) -> Option<Value> {
 fn main() {
     // Maintenance paths are resolved before Tauri startup.
     let args: Vec<_> = std::env::args_os().collect();
+    #[cfg(windows)]
+    if args
+        .get(1)
+        .is_some_and(|flag| flag == "--maintenance-bhavcopy-forward")
+    {
+        std::process::exit(bhavcopy_recovery::forward_recovery::launch(&args[2..]));
+    }
     #[cfg(all(windows, feature = "wp02-acceptance"))]
     wp02_acceptance::launch(&args[1..]);
     #[cfg(not(all(windows, feature = "wp02-acceptance")))]

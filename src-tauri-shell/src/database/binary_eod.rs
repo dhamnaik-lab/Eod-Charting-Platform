@@ -1969,7 +1969,7 @@ fn binary_file_modified_time_ns(metadata: &fs::Metadata) -> Result<i64, String> 
         .map_err(|_| "EOD file modified timestamp exceeds i64 range".to_string())
 }
 
-fn encode_record(r: &EodRecord) -> [u8; RECORD_SIZE] {
+pub(crate) fn encode_record(r: &EodRecord) -> [u8; RECORD_SIZE] {
     let mut buf = [0u8; RECORD_SIZE];
     buf[0..4].copy_from_slice(&r.date.to_le_bytes());
     buf[4..8].copy_from_slice(&r.flags.to_le_bytes());

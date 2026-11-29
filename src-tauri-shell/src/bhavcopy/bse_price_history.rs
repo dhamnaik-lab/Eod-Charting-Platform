@@ -36,6 +36,12 @@ pub(crate) trait BrowserRequest: Clone + Send + Sync + 'static {
     fn request_url(&self) -> &str;
     fn matches(&self, raw: &str) -> bool;
     fn permits_resource(&self, raw: &str) -> bool;
+    fn observes_response(&self, _url: &str) -> bool {
+        false
+    }
+    fn observe_response(&self, _url: &str, _status: u16, _retry_after: Option<&str>) -> bool {
+        false
+    }
     fn validate(&self, status: i32, bytes: &[u8]) -> Result<usize, String>;
 }
 
@@ -1022,12 +1028,35 @@ mod native {
                 }
                 let result = (|| -> windows::core::Result<()> {
                     let Some(args) = args else { return Ok(()) };
-                    if !scope.matches(&request_uri(&args.Request()?)?) {
+                    let url = request_uri(&args.Request()?)?;
+                    let matches = scope.matches(&url);
+                    let observed = scope.observes_response(&url);
+                    if !matches && !observed {
                         return Ok(());
                     }
                     let response = args.Response()?;
                     let mut status = 0;
                     response.StatusCode(&mut status)?;
+                    let is_refusal = matches!(status, 401 | 403 | 429 | 503);
+                    if observed && (matches || is_refusal) {
+                        let retry_after = if is_refusal {
+                            let mut value = PWSTR::null();
+                            response.Headers().ok().and_then(|headers| {
+                                headers.GetHeader(w!("Retry-After"), &mut value).ok()?;
+                                (!value.is_null()).then(|| CoTaskMemPWSTR::from(value).to_string())
+                            })
+                        } else {
+                            None
+                        };
+                        if scope.observe_response(&url, status as u16, retry_after.as_deref()) {
+                            completion
+                                .finish(Err(format!("BSE browser API returned HTTP {status}.")));
+                            return Ok(());
+                        }
+                    }
+                    if !matches {
+                        return Ok(());
+                    }
                     if status != 200 {
                         completion.finish(Err(format!("BSE browser API returned HTTP {status}.")));
                         return Ok(());

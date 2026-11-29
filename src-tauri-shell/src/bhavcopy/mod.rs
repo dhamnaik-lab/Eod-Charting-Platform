@@ -50,6 +50,7 @@ pub use bse_price_history::{cancel_bse_price_history_download, download_bse_pric
 mod activity_report;
 mod batch_runtime;
 mod bse_browser_fallback;
+mod bse_transport;
 mod coverage;
 mod index_fallback;
 
@@ -352,7 +353,11 @@ fn run_bhavcopy_batch(
     if tasks.iter().any(|task| task.nse_index_history.is_some()) {
         stop.run_if_active(|| warm_session(&client, NSE_INDEX_HISTORY_PAGE_URL));
     }
-    stop.run_if_active(|| warm_session(&client, BSE_BASE_URL));
+    let bse = tasks
+        .iter()
+        .any(|task| is_bse_exchange(&task.exchange))
+        .then(bse_transport::BseTransport::new)
+        .transpose()?;
     emit_progress(
         &app_handle,
         0,
@@ -396,6 +401,7 @@ fn run_bhavcopy_batch(
         let app = app_handle.clone();
         let browser_fallback = browser_fallback.clone();
         let client = client.clone();
+        let bse = bse.clone();
         let database_file_path = database_file_path.clone();
         let task_queue = Arc::clone(&task_queue);
         let result_tx = result_tx.clone();
@@ -413,6 +419,7 @@ fn run_bhavcopy_batch(
                 stage_download_task(
                     &app,
                     &client,
+                    bse.as_ref(),
                     &database_file_path,
                     &task,
                     &browser_fallback,
@@ -999,7 +1006,7 @@ fn build_batch_plan(connection: &Connection, config: &BatchDownloadConfig) -> Ap
                 .join(", ");
             info_messages.push(format!("[NSE Index] Daily archives first; missing supported indices use historical fallback in chunks up to 366 days. Supported subset: {supported}. Other indices and unavailable dates remain unresolved; no full-history certification. Existing prices are preserved."));
         }
-        let regular_window = resolve_exchange_date_window(
+        let mut regular_window = resolve_exchange_date_window(
             connection,
             &config.mode,
             &exchange,
@@ -1007,6 +1014,10 @@ fn build_batch_plan(connection: &Connection, config: &BatchDownloadConfig) -> Ap
             &config.end_date,
             &mut info_messages,
         )?;
+        if exchange == "BSE" {
+            regular_window =
+                bse_equity_archive_window(&config.mode, regular_window, &mut info_messages)?;
+        }
         let end_date = regular_window
             .as_ref()
             .map(|(_, end)| end.clone())
@@ -1240,9 +1251,38 @@ fn build_batch_plan(connection: &Connection, config: &BatchDownloadConfig) -> Ap
     })
 }
 
+fn bse_equity_archive_window(
+    mode: &DownloadMode,
+    window: Option<(String, String)>,
+    messages: &mut Vec<String>,
+) -> AppResult<Option<(String, String)>> {
+    let Some((start, end)) = window else {
+        return Ok(None);
+    };
+    let first_route = BSE_EQUITY_AUTOMATIC_ARCHIVE_START;
+    let start_date = parse_trade_date(&start)?;
+    let end_date = parse_trade_date(&end)?;
+    let first_route_date = parse_trade_date(first_route)?;
+    if start_date >= first_route_date {
+        return Ok(Some((start, end)));
+    }
+    let unattempted_end = end_date.min(first_route_date - chrono::Days::new(1));
+    if *mode == DownloadMode::Range {
+        messages.push(format!(
+            "[BSE Equity] Electronic archive coverage is unverified for {start} to {unattempted_end}; checking the explicitly selected dates using year-qualified legacy routes."
+        ));
+        return Ok(Some((start, end)));
+    }
+    messages.push(format!(
+        "[BSE Equity] Unattempted source period {start} to {unattempted_end}: the automatic archive plan starts at {first_route}. Coverage remains unresolved. Use Date Range to check earlier dates, with a date-specific source override if available."
+    ));
+    Ok((end_date >= first_route_date).then(|| (first_route.into(), end)))
+}
+
 fn stage_download_task(
     app: &AppHandle,
     client: &Client,
+    bse: Option<&bse_transport::BseTransport<'_>>,
     database_file_path: &Path,
     task: &DownloadTask,
     browser: &bse_browser_fallback::BrowserFallback,
@@ -1255,7 +1295,14 @@ fn stage_download_task(
     // The planner's evidence decision is authoritative. Physical presence of
     // one bar must never cancel a scheduled gap/retry/forced repair.
     if task.exchange == "NSE_INDEX" && task.nse_index_history.is_none() {
-        return stage_single_download_with_evidence(client, task, stop, Some(database_file_path));
+        return stage_single_download_with_evidence(
+            client,
+            task,
+            stop,
+            Some(database_file_path),
+            None,
+            |_| {},
+        );
     }
 
     if stop.is_requested() {
@@ -1265,7 +1312,14 @@ fn stage_download_task(
         return stage_nse_index_history_task(client, task, history_task);
     }
 
-    let normal = stage_single_download_with_evidence(client, task, stop, Some(database_file_path));
+    let normal = stage_single_download_with_evidence(
+        client,
+        task,
+        stop,
+        Some(database_file_path),
+        bse.filter(|_| is_bse_exchange(&task.exchange)),
+        |detail| log_bse_candidate(app, task, "http", detail),
+    );
     if bse_browser_fallback::should_recover(task, &normal) {
         if stop.is_requested() {
             return Ok(StagedDownloadOutcome::Cancelled);
@@ -1295,6 +1349,18 @@ fn stage_download_task(
         }
     }
     normal
+}
+
+fn log_bse_candidate(app: &AppHandle, task: &DownloadTask, transport: &str, detail: &str) {
+    log_runtime_event(
+        app,
+        "INFO",
+        "bhavcopy-bse-candidate",
+        Some(&format!(
+            "exchange={} date={} transport={transport} {detail}",
+            task.exchange, task.trade_date,
+        )),
+    );
 }
 
 fn stage_nse_index_history_task(
@@ -1412,7 +1478,7 @@ fn stage_single_download(
     task: &DownloadTask,
     stop: &BatchStop,
 ) -> AppResult<StagedDownloadOutcome> {
-    stage_single_download_with_evidence(client, task, stop, None)
+    stage_single_download_with_evidence(client, task, stop, None, None, |_| {})
 }
 
 fn stage_single_download_with_evidence(
@@ -1420,18 +1486,49 @@ fn stage_single_download_with_evidence(
     task: &DownloadTask,
     stop: &BatchStop,
     evidence_database: Option<&Path>,
+    bse: Option<&bse_transport::BseTransport<'_>>,
+    mut diagnose: impl FnMut(&str),
 ) -> AppResult<StagedDownloadOutcome> {
     let mut last_hard_error: Option<String> = None;
     let mut primary_hard_error: Option<String> = None;
     let mut last_rejection: Option<String> = None;
     let mut not_found_count = 0_usize;
     let referer = bhavcopy_referer_for_exchange(&task.exchange);
+    if bse.is_none() && is_bse_exchange(&task.exchange) {
+        return Err("BSE source transport unavailable".into());
+    }
 
     for (candidate_idx, candidate) in task.candidates.iter().enumerate() {
         if stop.is_requested() {
             return Ok(StagedDownloadOutcome::Cancelled);
         }
-        match fetch_candidate_content_bytes(client, candidate, referer, 3, &task.trade_date) {
+        let started = Instant::now();
+        let mut trace = Vec::new();
+        let fetched = match bse {
+            Some(bse) => bse.fetch(
+                candidate,
+                referer,
+                &task.trade_date,
+                || stop.is_requested(),
+                &mut trace,
+            ),
+            None => fetch_candidate_content_bytes(client, candidate, referer, 3, &task.trade_date),
+        };
+        let mut record = |outcome: &str, reason: &str| {
+            if bse.is_some() {
+                diagnose(&format!(
+                    "candidate={} outcome={outcome} reason={reason:?} elapsedMs={} requests=[{}]",
+                    bse_transport::endpoint(&candidate.url),
+                    started.elapsed().as_millis(),
+                    trace.join("; ")
+                ));
+            }
+        };
+        if bse.is_some() && stop.is_requested() {
+            record("cancelled", "Stop requested");
+            return Ok(StagedDownloadOutcome::Cancelled);
+        }
+        match fetched {
             Ok(Some(bytes)) => {
                 let csv_content = match decode_candidate_csv_with_evidence(
                     candidate,
@@ -1442,23 +1539,28 @@ fn stage_single_download_with_evidence(
                 ) {
                     Ok(Some(csv)) => csv,
                     Ok(None) => {
+                        record("absent", "Empty archive table");
                         not_found_count += 1;
                         continue;
                     }
                     Err(error) => {
+                        record("rejected", &error);
                         last_rejection = Some(format!("Candidate rejected: {error}"));
                         continue;
                     }
                 };
+                record("accepted", "Usable source rows");
                 return Ok(StagedDownloadOutcome::Ready(StagedDownload {
                     task: task.clone(),
                     content: StagedDownloadContent::Csv(csv_content),
                 }));
             }
             Ok(None) => {
+                record("absent", "HTTP 404 or empty filename list");
                 not_found_count += 1;
             }
             Err(error) => {
+                record("source-error", &error);
                 if candidate_idx == 0 {
                     primary_hard_error = Some(error.clone());
                 }

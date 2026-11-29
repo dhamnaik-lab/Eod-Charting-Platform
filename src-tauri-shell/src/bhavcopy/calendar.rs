@@ -13,8 +13,8 @@ use crate::bhavcopy::types::{
 
 pub const NSE_FULL_HISTORY_START: &str = "1994-11-03";
 pub const NSE_INDEX_FULL_HISTORY_START: &str = "1990-07-03";
-pub const BSE_FULL_HISTORY_START: &str = "1990-01-01";
-pub const BSE_INDEX_FULL_HISTORY_START: &str = "1990-01-01";
+pub const BSE_FULL_HISTORY_START: &str = "1875-07-09";
+pub const BSE_INDEX_FULL_HISTORY_START: &str = "1986-01-02";
 
 pub const NSE_SPECIAL_TRADING_DAYS: &[(&str, &str)] = &[
     ("2019-10-27", "Muhurat Trading"),
@@ -552,7 +552,7 @@ pub fn resolve_exchange_date_window(
             ));
             if exchange == "BSE_INDEX" {
                 info_messages.push(
-                    "[BSE Index] Older index coverage varies by archive availability; missing dates will be skipped."
+                    "[BSE Index] The historical reference is not an archive coverage guarantee."
                         .to_string(),
                 );
             }
@@ -588,7 +588,7 @@ pub fn resolve_exchange_date_window(
                     ));
                     if exchange == "BSE_INDEX" {
                         info_messages.push(
-                            "[BSE Index] Older index coverage varies by archive availability; missing dates will be skipped."
+                            "[BSE Index] The historical reference is not an archive coverage guarantee."
                                 .to_string(),
                         );
                     }

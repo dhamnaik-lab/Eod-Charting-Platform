@@ -145,6 +145,14 @@ pub(crate) struct Admission {
 }
 
 pub(crate) fn admit(database_path: &Path, files: &[ParsedBhavcopyFile]) -> AppResult<Admission> {
+    admit_with_evidence(database_path, files, true)
+}
+
+fn admit_with_evidence(
+    database_path: &Path,
+    files: &[ParsedBhavcopyFile],
+    persist_evidence: bool,
+) -> AppResult<Admission> {
     let mut masks: Vec<Vec<bool>> = files.iter().map(|f| vec![true; f.rows.len()]).collect();
     let mut reports = vec![AdmissionReport::default(); files.len()];
     let mut keys = BTreeMap::<(String, String), Vec<(usize, usize)>>::new();
@@ -330,7 +338,7 @@ pub(crate) fn admit(database_path: &Path, files: &[ParsedBhavcopyFile]) -> AppRe
             }
         }
     }
-    if !reasons.is_empty() {
+    if persist_evidence && !reasons.is_empty() {
         // Keep ALL input rows for affected files (including admitted equity), exact
         // binary fields, and positional references; never overwrite prior evidence.
         // Evidence persistence failure aborts before any metadata or price mutation.
@@ -434,6 +442,18 @@ pub(crate) fn require_replay_safe(
                 .collect::<Vec<_>>()
                 .join("; ")
         ));
+    }
+    Ok(())
+}
+
+#[cfg(windows)]
+pub(crate) fn require_forward_admission(
+    database_path: &Path,
+    files: &[ParsedBhavcopyFile],
+) -> AppResult<()> {
+    let admission = admit_with_evidence(database_path, files, false)?;
+    if admission.masks.iter().flatten().any(|eligible| !eligible) {
+        return Err("Current security admission rejects a pinned recovery record".into());
     }
     Ok(())
 }

@@ -2,6 +2,7 @@
 //! converts security-wise history into Bhavcopy or guesses an instrument name.
 use super::{
     bse_price_history::{collect_official, BrowserRequest},
+    bse_transport::{endpoint, host_key, BSE_GATE},
     calendar::parse_trade_date,
     parsers::{extract_first_csv_from_zip, normalize_bse_index_archive_json},
     sources::{generate_bse_candidates, generate_bse_index_candidates},
@@ -11,17 +12,29 @@ use super::{
 use serde_json::Value;
 use std::{
     collections::BTreeMap,
-    sync::{atomic::AtomicBool, Arc, Mutex},
+    sync::{
+        atomic::{AtomicBool, Ordering},
+        Arc, Mutex,
+    },
+    time::Instant,
 };
 use tauri::AppHandle;
 
 const PAGE: &str = "https://www.bseindia.com/markets/equity/eqreports/stockprchistori?flag=0";
 const MAX_BYTES: usize = 8 * 1024 * 1024;
+const BROWSER_HOSTS: &[&str] = &["www.bseindia.com", "api.bseindia.com"];
+
+struct ObservedResponse {
+    endpoint: String,
+    status: u16,
+    retry_after: Option<String>,
+}
 
 #[derive(Clone)]
 struct RequestScope {
     url: String,
     kind: Payload,
+    response: Arc<Mutex<Option<ObservedResponse>>>,
 }
 #[derive(Clone)]
 enum Payload {
@@ -78,6 +91,26 @@ impl BrowserRequest for RequestScope {
             && url.password().is_none()
             && (raw == PAGE || url.path().starts_with("/assets/") || url.path() == "/env.js")
     }
+    fn observes_response(&self, raw: &str) -> bool {
+        self.permits_resource(raw)
+    }
+    fn observe_response(&self, raw: &str, status: u16, retry_after: Option<&str>) -> bool {
+        let refused = reqwest::Url::parse(raw)
+            .ok()
+            .and_then(|url| host_key(&url).map(|host| BSE_GATE.refuse(host, status, retry_after)))
+            .unwrap_or(false);
+        if refused || self.matches(raw) {
+            *self
+                .response
+                .lock()
+                .expect("BSE browser observation poisoned") = Some(ObservedResponse {
+                endpoint: endpoint(raw),
+                status,
+                retry_after: retry_after.map(str::to_owned),
+            });
+        }
+        refused
+    }
     fn validate(&self, status: i32, bytes: &[u8]) -> Result<usize, String> {
         if status != 200 || bytes.len() > MAX_BYTES {
             return Err(format!(
@@ -95,6 +128,14 @@ impl BrowserRequest for RequestScope {
 }
 
 impl RequestScope {
+    fn new(url: String, kind: Payload) -> Self {
+        Self {
+            url,
+            kind,
+            response: Arc::default(),
+        }
+    }
+
     fn validate_payload(&self, bytes: &[u8]) -> Result<usize, String> {
         if bytes.len() > MAX_BYTES {
             return Err("BSE browser source exceeded the byte limit.".into());
@@ -183,11 +224,7 @@ fn fetch_candidate(
     trade_date: &str,
     mut fetch: impl FnMut(RequestScope) -> Result<Option<Vec<u8>>, String>,
 ) -> Result<Option<Vec<u8>>, String> {
-    let Some(bytes) = fetch(RequestScope {
-        url: candidate.url.clone(),
-        kind: payload(candidate),
-    })?
-    else {
+    let Some(bytes) = fetch(RequestScope::new(candidate.url.clone(), payload(candidate)))? else {
         if candidate.bse_download_base.is_some() {
             return Err("BSE browser filename discovery endpoint returned HTTP 404.".into());
         }
@@ -203,7 +240,7 @@ fn fetch_candidate(
         return Ok(None);
     };
     let (url, kind) = filename_url(base, key, &name, trade_date)?;
-    fetch(RequestScope { url, kind })?
+    fetch(RequestScope::new(url, kind))?
         .map(Some)
         .ok_or_else(|| "BSE browser API referenced a file that returned HTTP 404.".to_string())
 }
@@ -225,11 +262,7 @@ fn decode(
     } else {
         bytes.to_vec()
     };
-    RequestScope {
-        url: candidate.url.clone(),
-        kind: Payload::Csv,
-    }
-    .validate(200, &content)?;
+    RequestScope::new(candidate.url.clone(), Payload::Csv).validate(200, &content)?;
     String::from_utf8(content)
         .map(Some)
         .map_err(|e| e.to_string())
@@ -257,8 +290,10 @@ struct Circuit {
 impl Circuit {
     fn failed(&mut self, error: &str) {
         self.failures += 1;
-        self.disabled =
-            self.failures >= 3 || error.contains("HTTP 403") || error.contains("HTTP 429");
+        self.disabled = self.failures >= 3
+            || ["HTTP 401", "HTTP 403", "HTTP 429"]
+                .iter()
+                .any(|status| error.contains(status));
     }
 }
 fn browser_response(result: Result<Vec<u8>, String>) -> Result<Option<Vec<u8>>, String> {
@@ -286,12 +321,38 @@ impl BrowserFallback {
         user_stop: &super::BatchStop,
     ) -> Result<Option<StagedDownload>, String> {
         self.recover_with(app, task, worker_stop.clone(), |scope| {
-            // Let a browser request already in flight finish normally.
-            user_stop
-                .run_if_active(|| {
-                    browser_response(collect_official(app.clone(), scope, worker_stop.clone()))
-                })
-                .unwrap_or(Ok(None))
+            let started = Instant::now();
+            let url = endpoint(&scope.url);
+            let observation = scope.response.clone();
+            let admission = BSE_GATE.reserve(BROWSER_HOSTS, || {
+                user_stop.is_requested() || worker_stop.load(Ordering::SeqCst)
+            });
+            let attempted = admission.is_ok();
+            let result = admission.and_then(|_permit| {
+                // Let an admitted browser request finish normally.
+                browser_response(collect_official(app.clone(), scope, worker_stop.clone()))
+            });
+            let observed = observation.lock().expect("BSE browser observation poisoned");
+            let (url, status, retry_after) = match observed.as_ref() {
+                Some(response) => (
+                    response.endpoint.as_str(),
+                    response.status.to_string(),
+                    response.retry_after.as_deref(),
+                ),
+                None if attempted => (url.as_str(), "unavailable".into(), None),
+                None => (url.as_str(), "not-attempted".into(), None),
+            };
+            super::log_bse_candidate(
+                app,
+                task,
+                "browser",
+                &format!(
+                    "endpoint={url} status={status} elapsedMs={} retryAfter={retry_after:?} error={:?}",
+                    started.elapsed().as_millis(),
+                    result.as_ref().err()
+                ),
+            );
+            result
         })
     }
 
@@ -319,6 +380,7 @@ impl BrowserFallback {
             if stop.load(std::sync::atomic::Ordering::SeqCst) {
                 return Err("Bhavcopy fallback stopped.".into());
             }
+            let started = Instant::now();
             let result =
                 fetch_candidate(&candidate, &task.trade_date, &mut fetch).and_then(|bytes| {
                     match bytes {
@@ -345,6 +407,21 @@ impl BrowserFallback {
                         None => Ok(None),
                     }
                 });
+            let (outcome, reason) = match &result {
+                Ok(Some(_)) => ("accepted", "Usable source rows"),
+                Ok(None) => ("absent", "HTTP 404 or explicitly empty response"),
+                Err(error) => ("rejected", error.as_str()),
+            };
+            super::log_bse_candidate(
+                app,
+                task,
+                "browser",
+                &format!(
+                    "candidate={} outcome={outcome} reason={reason:?} elapsedMs={}",
+                    endpoint(&candidate.url),
+                    started.elapsed().as_millis()
+                ),
+            );
             match result {
                 Ok(Some(csv)) => {
                     state.failures = 0;
@@ -567,10 +644,7 @@ mod tests {
     fn browser_payload_stays_bounded_and_wrong_date_is_held_by_the_normal_parser() {
         let task = task("BSE");
         let candidate = builtins(&task).unwrap().remove(0);
-        let scope = RequestScope {
-            url: candidate.url.clone(),
-            kind: Payload::Csv,
-        };
+        let scope = RequestScope::new(candidate.url.clone(), Payload::Csv);
         assert!(scope.validate_download(&vec![b'x'; MAX_BYTES + 1]).is_err());
         assert!(scope.validate_download(b"<html>denied</html>").is_err());
         let wrong = b"SC_CODE,OPEN,HIGH,LOW,CLOSE,NO_OF_SHRS,DATE\n500325,1,2,1,2,10,2026-10-22\n";
@@ -608,10 +682,7 @@ mod tests {
     fn source_scope_rejects_html_duplicate_query_and_other_hosts() {
         let candidate =
             generate_bse_candidates(parse_trade_date("2026-10-23").unwrap(), None).remove(0);
-        let scope = RequestScope {
-            url: candidate.url.clone(),
-            kind: Payload::Csv,
-        };
+        let scope = RequestScope::new(candidate.url.clone(), Payload::Csv);
         assert!(scope.matches(&candidate.url));
         assert!(!scope.matches(&(candidate.url + "?x=1&x=2")));
         assert!(!scope.permits_resource("https://example.com/anything"));

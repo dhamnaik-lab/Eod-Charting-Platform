@@ -159,7 +159,7 @@ function getDownloadModeHint(mode: DownloadMode): string {
     case 'update':
       return 'Starts after the latest imported date in the active database for each selected exchange.';
     case 'fullHistory':
-      return 'Uses built-in exchange baseline dates. Older BSE Index dates may be skipped if archives are unavailable.';
+      return 'Uses exchange history references and reports periods outside the automatic source plan.';
     default:
       return 'Downloads only the selected manual date range.';
   }
@@ -1391,7 +1391,7 @@ export function BhavcopyDownloadWindow({ onClose }: BhavcopyDownloadWindowProps)
               <div style={modeRangeInfoStyle}>
                 {config.mode === 'update'
                   ? 'Resolved automatically from the active database up to today.'
-                  : 'Resolved automatically from exchange baseline dates up to today.'}
+                  : 'Resolved from exchange history references and applicable sources up to today.'}
               </div>
             )}
           </div>

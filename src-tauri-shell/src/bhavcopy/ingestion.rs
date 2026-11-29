@@ -1369,6 +1369,25 @@ pub(crate) fn parsed_files_from_recovery_session(
     Ok(parsed_files)
 }
 
+#[cfg(windows)]
+pub(crate) fn preflight_forward_admission(
+    database: &Path,
+    session: &LoadedRecoverySession,
+) -> AppResult<()> {
+    let mut files = parsed_files_from_recovery_session(session)?;
+    super::security_admission::require_forward_admission(database, &files)?;
+    let outcomes = super::index_fallback::guard_additive(database, &mut files)?;
+    if outcomes
+        .values()
+        .any(|outcome| outcome.invalid != 0 || outcome.conflicts != 0)
+    {
+        return Err(
+            "Current additive index admission conflicts with the pinned recovery journal".into(),
+        );
+    }
+    Ok(())
+}
+
 pub(crate) fn lock_bhavcopy_checkpoint_lifecycle() -> AppResult<MutexGuard<'static, ()>> {
     BHAVCOPY_CHECKPOINT_LIFECYCLE_LOCK
         .get_or_init(|| Mutex::new(()))
