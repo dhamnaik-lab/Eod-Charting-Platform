@@ -1,0 +1,91 @@
+name: CROSS-03 macOS read-only fixture
+
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - '.github/workflows/cross03-macos-fixture.yml'
+      - 'tmp/fixtures/cross03-hosted/windows-readonly-fixture.zip'
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    name: Read-only fixture (${{ matrix.arch }})
+    runs-on: ${{ matrix.image }}
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - image: macos-15-intel
+            arch: x86_64
+          - image: macos-15
+            arch: arm64
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - name: Verify and return the Windows fixture
+        env:
+          EOD_EXPECTED_ARCH: ${{ matrix.arch }}
+        run: |
+          python3 - <<'PY'
+          import base64
+          from hashlib import sha256
+          import json
+          import os
+          from pathlib import Path
+          import platform
+          import subprocess
+          import sys
+          import zipfile
+
+          expected_arch = os.environ["EOD_EXPECTED_ARCH"]
+          if platform.system() != "Darwin" or platform.machine() != expected_arch:
+              raise SystemExit(f"Unexpected host: {platform.system()} {platform.machine()}")
+
+          source = Path("tmp/fixtures/cross03-hosted/windows-readonly-fixture.zip")
+          input_hash = sha256(source.read_bytes()).hexdigest()
+          if input_hash != "1208711d10b5cdfbfd868a4814782485312caf23ce15a87c5cc79b36f96e46f9":
+              raise SystemExit("Unexpected Windows input archive hash")
+          files = {
+              "README.md", "golden.json", "verify-cross03.py",
+              "Portable Fixture/database.json",
+              "Portable Fixture/market-data.sqlite3",
+              "Portable Fixture/eod_binary_state.sqlite",
+              "Portable Fixture/eod_data/BSE/AAA.eod",
+              "Portable Fixture/eod_data/BSE/BBB.eod",
+          }
+          work = Path(os.environ["RUNNER_TEMP"]) / "Windows Fixture Check"
+          work.mkdir()
+          with zipfile.ZipFile(source) as archive:
+              names = [item.filename for item in archive.infolist() if not item.is_dir()]
+              if set(names) != files or len(names) != len(files) or archive.testzip() is not None:
+                  raise SystemExit("Unexpected Windows input archive inventory or CRC")
+              for name in sorted(files):
+                  destination = work / name
+                  destination.parent.mkdir(parents=True, exist_ok=True)
+                  destination.write_bytes(archive.read(name))
+
+          run = subprocess.run([sys.executable, str(work / "verify-cross03.py")], check=True, capture_output=True, text=True)
+          result = json.loads(run.stdout)
+          if not result["read_only"] or result["eod_files"] != 2 or result["quotations"] != 8:
+              raise SystemExit("Unexpected verifier result")
+          result["source_archive_sha256"] = input_hash
+          result["macos_version"] = platform.mac_ver()[0]
+
+          # Return the post-read fixture bytes in chunks. The input is a small synthetic archive.
+          returned = Path(os.environ["RUNNER_TEMP"]) / "returned-fixture.zip"
+          with zipfile.ZipFile(returned, "w", zipfile.ZIP_DEFLATED) as archive:
+              for name in sorted(files):
+                  archive.write(work / name, name)
+          returned_bytes = returned.read_bytes()
+          result["returned_archive_sha256"] = sha256(returned_bytes).hexdigest()
+          print("CROSS03_RESULT " + json.dumps(result, sort_keys=True))
+          encoded = base64.b64encode(returned_bytes).decode("ascii")
+          for offset in range(0, len(encoded), 180):
+              print("CROSS03_RETURN " + encoded[offset:offset + 180])
+          PY
