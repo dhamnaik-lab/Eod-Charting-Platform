@@ -1,0 +1,90 @@
+Project: E:\TA Projects\EOD Charting Platform
+
+
+
+Read AGENTS.md, relevant HANDOFF.md sections, and:\
+docs/EOD_CROSS_PLATFORM_DEPENDENCY_RENDERING_IMPLEMENTATION_PLAN.html
+
+
+
+Follow this roadmap as the implementation authority.
+
+
+
+Primary goals:
+
+- Reduce dependencies, build size and resource usage.
+- Support Windows, macOS and Linux.
+- Implement efficient hybrid rendering for EOD, intraday, tick and one-second data.
+
+Resume from DEP-02A/B. Verify current Git state, PR #148 and dependency baseline.
+
+
+
+Preserve existing working behavior, database compatibility, recovery safety and accepted portable builds. No new dependencies, separate Cargo targets, destructive database operations or release builds without approval.
+
+
+
+Implement in scoped phases, following the document's acceptance gates. Update progress and handoff documentation after each phase.
+
+
+
+Report results, dependency changes, tests, risks, changed files and next steps. Avoid repeating the roadmap in responses.
+
+---
+
+What is Next step Recomended?
+
+---
+
+Yes
+
+---
+
+Approved
+
+---
+
+Next Step
+
+---
+
+Proceed
+
+---
+
+Currently I dont have Mac or linux.
+My first target is Windows and 2nd Mac.
+
+---
+
+yes
+
+---
+
+What should be Next step?
+
+---
+
+Proceed.
+And explain me what to check in MacOS, Direct eod app file?
+
+---
+
+did we build app for mac?
+
+---
+
+what I need for test on mac?
+
+---
+
+Yes
+
+---
+
+we hold other os for now and start implement next
+
+---
+
+Update the docs and Proceed next in new chat

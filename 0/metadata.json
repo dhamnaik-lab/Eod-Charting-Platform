@@ -1,0 +1,50 @@
+{
+  "cli_version": "0.12.2",
+  "checkpoint_id": "01M8KHFWZY1QGMW63TH96XRFT9",
+  "session_id": "01a223da-6b9d-72a1-9b49-9f5b830a804f",
+  "strategy": "manual-commit",
+  "created_at": "2026-11-29T11:36:55.3575181Z",
+  "branch": "codex/windows-perf01-20261129",
+  "checkpoints_count": 15,
+  "save_step_count": 15,
+  "files_touched": [
+    "HANDOFF.md",
+    "NEXT_THREAD_PROMPT_EOD_CHARTING_PLATFORM.md",
+    "docs/EOD_CROSS_PLATFORM_DEPENDENCY_RENDERING_IMPLEMENTATION_PLAN.html",
+    "docs/changes/2026-11-29_CROSS01_PLATFORM_INVENTORY.md",
+    "docs/changes/2026-11-29_CROSS02_NATIVE_CI.md",
+    "docs/changes/2026-11-29_CROSS03_READ_ONLY_PORTABILITY.md",
+    "docs/changes/2026-11-29_CROSS_PLATFORM_PERF01_WINDOWS_BASELINE.md",
+    "docs/changes/2026-11-29_DEP02AB_DEPENDENCY_BASELINE.md",
+    "scripts/Measure-EOD-WindowsRenderer.mjs"
+  ],
+  "agent": "Codex",
+  "model": "gpt-6.2-sol",
+  "turn_id": "d86b07601109",
+  "compact_transcript_start": 0,
+  "token_usage": {
+    "input_tokens": 941327,
+    "cache_creation_tokens": 0,
+    "cache_read_tokens": 64712320,
+    "output_tokens": 164137,
+    "api_call_count": 286,
+    "subagent_tokens_complete": true
+  },
+  "redaction": {
+    "replacements": 265,
+    "layers": {
+      "betterleaks": 0,
+      "connection_string": 0,
+      "credential_key": 0,
+      "credential_value": 0,
+      "credentialed_uri": 0,
+      "entropy": 615,
+      "key_context": 0,
+      "provider_token": 0,
+      "shell_stdin": 0
+    }
+  },
+  "session_metrics": {
+    "turn_count": 15
+  }
+}
