@@ -1,0 +1,69 @@
+{
+  "cli_version": "0.12.2",
+  "checkpoint_id": "01M8KHWAKJTWAW5Z9T0J5RBTSH",
+  "session_id": "01a226db-2242-7033-aa04-97e1a0dd8509",
+  "strategy": "manual-commit",
+  "created_at": "2026-11-29T11:44:03.8780816Z",
+  "branch": "codex/bhavcopy-wip-20261129",
+  "checkpoints_count": 2,
+  "save_step_count": 3,
+  "files_touched": [
+    "ARCHITECTURE_CURRENT_EOD_CHARTING_PLATFORM.md",
+    "HANDOFF.md",
+    "NEXT_THREAD_PROMPT_EOD_CHARTING_PLATFORM.md",
+    "docs/changes/2026-11-27_1202_IST_BHAV_RECOVERY_01B_PRODUCTION_FORWARD_RECOVERY.md",
+    "docs/changes/2026-11-28_0215_IST_BHAV_SOURCE_02_BSE_INDEX_TRANSPORT.md",
+    "docs/changes/2026-11-28_1113_IST_BHAV_BOUNDARY_01_HISTORICAL_DATES.md",
+    "src-tauri-shell/src/bhavcopy/bse_browser_fallback.rs",
+    "src-tauri-shell/src/bhavcopy/bse_price_history.rs",
+    "src-tauri-shell/src/bhavcopy/bse_transport.rs",
+    "src-tauri-shell/src/bhavcopy/bse_transport/tests.rs",
+    "src-tauri-shell/src/bhavcopy/calendar.rs",
+    "src-tauri-shell/src/bhavcopy/coverage.rs",
+    "src-tauri-shell/src/bhavcopy/ingestion.rs",
+    "src-tauri-shell/src/bhavcopy/mod.rs",
+    "src-tauri-shell/src/bhavcopy/security_admission.rs",
+    "src-tauri-shell/src/bhavcopy/settings.rs",
+    "src-tauri-shell/src/bhavcopy/sources/bse.rs",
+    "src-tauri-shell/src/bhavcopy/tests.rs",
+    "src-tauri-shell/src/bhavcopy/transport.rs",
+    "src-tauri-shell/src/bhavcopy_recovery.rs",
+    "src-tauri-shell/src/bhavcopy_recovery/forward_recovery.rs",
+    "src-tauri-shell/src/bhavcopy_recovery/forward_recovery/tests.rs",
+    "src-tauri-shell/src/database/binary_eod.rs",
+    "src-tauri-shell/src/database/database_use.rs",
+    "src-tauri-shell/src/database/database_use/canonical_access.rs",
+    "src-tauri-shell/src/database/database_use/canonical_access/sqlite_scope.rs",
+    "src-tauri-shell/src/main.rs",
+    "src/components/BhavcopyDownloadWindow.tsx"
+  ],
+  "agent": "Codex",
+  "model": "gpt-6.2-sol",
+  "turn_id": "7af6a6119224",
+  "compact_transcript_start": 0,
+  "token_usage": {
+    "input_tokens": 27541,
+    "cache_creation_tokens": 0,
+    "cache_read_tokens": 2770048,
+    "output_tokens": 8487,
+    "api_call_count": 17,
+    "subagent_tokens_complete": true
+  },
+  "redaction": {
+    "replacements": 5500,
+    "layers": {
+      "betterleaks": 0,
+      "connection_string": 0,
+      "credential_key": 0,
+      "credential_value": 0,
+      "credentialed_uri": 0,
+      "entropy": 5504,
+      "key_context": 0,
+      "provider_token": 0,
+      "shell_stdin": 0
+    }
+  },
+  "session_metrics": {
+    "turn_count": 4
+  }
+}
