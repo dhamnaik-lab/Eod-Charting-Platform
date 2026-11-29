@@ -3,7 +3,7 @@
   "checkpoint_id": "01M8KHWAKJTWAW5Z9T0J5RBTSH",
   "strategy": "manual-commit",
   "branch": "codex/bhavcopy-wip-20261129",
-  "checkpoints_count": 58,
+  "checkpoints_count": 70,
   "files_touched": [
     "src-tauri-shell/src/database/database_use.rs",
     "src-tauri-shell/src/database/database_use/canonical_access.rs",
@@ -38,6 +38,13 @@
       "compact_transcript": "/3/transcript.jsonl",
       "content_hash": "/3/content_hash.txt",
       "prompt": "/3/prompt.txt"
+    },
+    {
+      "metadata": "/4/metadata.json",
+      "transcript": "/4/full.jsonl",
+      "compact_transcript": "/4/transcript.jsonl",
+      "content_hash": "/4/content_hash.txt",
+      "prompt": "/4/prompt.txt"
     }
   ],
   "redaction": {
