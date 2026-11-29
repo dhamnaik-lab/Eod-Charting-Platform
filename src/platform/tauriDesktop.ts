@@ -1,4 +1,4 @@
-import { decodeBinaryEodBars } from './binaryEodDecoder';
+import { decodeBinaryEodBars, decodeRawEodData } from './binaryEodDecoder';
 import { ChartDataRequestSupersededError } from './chartRequestErrors';
 import { WORKSPACE_SETTING_KEY } from './workspaceSettingKey';
 import type {
@@ -53,6 +53,8 @@ function buildEodCacheKey(input: EodDataInput): string {
     input.includeDividendAdjustments === true ? '1' : '0',
     input.includeRightsAdjustments === true ? '1' : '0',
     input.resolveIdentity !== false ? '1' : '0',
+    input.binaryTransport ?? '',
+    input.historyPage ? JSON.stringify([input.historyPage.version, input.historyPage.limit, input.historyPage.before]) : '',
   ].join('|');
 }
 
@@ -99,6 +101,44 @@ async function tauriInvoke<T>(command: string, payload?: Record<string, unknown>
     && NON_PRICE_MUTATING_SETTING_KEYS.has(settingKey);
   if (MUTATING_EOD_COMMANDS.has(command) && !savesNonPriceSetting) {
     invalidateTauriEodDataCache();
+  }
+  return result;
+}
+
+async function requestEodData(input: Omit<EodDataInput, 'databasePath' | 'forceReload'>): Promise<EodDataResult> {
+  const { binaryTransport, ...backendInput } = input;
+  const result = binaryTransport === 'raw'
+    ? decodeRawEodData(await tauriInvoke<ArrayBuffer>('get_eod_data_raw', { input: backendInput }))
+    : await tauriInvoke<EodDataResult & { barCount?: number; barsB64?: string }>(
+      'get_eod_data_binary', { input: backendInput },
+    ).then((raw) => {
+      if (typeof raw.barsB64 !== 'string' && !Array.isArray(raw.bars)) {
+        throw new Error('Missing chart data payload.');
+      }
+      return {
+        requestedSymbol: raw.requestedSymbol,
+        requestedExchange: raw.requestedExchange,
+        adjusted: raw.adjusted,
+        includeDividendAdjustments: raw.includeDividendAdjustments,
+        includeRightsAdjustments: raw.includeRightsAdjustments,
+        instrument: raw.instrument,
+        bars: typeof raw.barsB64 === 'string'
+          ? decodeBinaryEodBars(raw.barsB64, raw.barCount ?? 0, input.historyPage !== undefined)
+          : raw.bars,
+        events: raw.events ?? [],
+        ...(raw.historyPage !== undefined ? { historyPage: raw.historyPage } : {}),
+      };
+    });
+  const page = input.historyPage;
+  if (page) {
+    const first = result.bars[0]?.date;
+    const last = result.bars.at(-1)?.date;
+    const next = result.historyPage?.nextBefore;
+    if (result.historyPage?.version !== page.version || result.bars.length > page.limit
+      || (last !== undefined && page.before !== undefined && last >= page.before)
+      || (next !== null && (first === undefined || next !== first || result.bars.length !== page.limit))) {
+      throw new Error('Missing or invalid chart history page.');
+    }
   }
   return result;
 }
@@ -213,22 +253,7 @@ export function getTauriDesktopApi(): DesktopApi | null {
       if (inFlight) {
         return inFlight;
       }
-      const requestPromise = tauriInvoke<EodDataResult & { barCount?: number; barsB64?: string }>('get_eod_data_binary', { input: backendInput })
-        .then((raw) => {
-          if (typeof raw.barsB64 !== 'string' && !Array.isArray(raw.bars)) {
-            throw new Error('Missing chart data payload.');
-          }
-          return {
-            requestedSymbol: raw.requestedSymbol,
-            requestedExchange: raw.requestedExchange,
-            adjusted: raw.adjusted,
-            includeDividendAdjustments: raw.includeDividendAdjustments,
-            includeRightsAdjustments: raw.includeRightsAdjustments,
-            instrument: raw.instrument,
-            bars: typeof raw.barsB64 === 'string' ? decodeBinaryEodBars(raw.barsB64, raw.barCount ?? 0) : (raw.bars ?? []),
-            events: raw.events ?? [],
-          };
-        })
+      const requestPromise = requestEodData(backendInput)
         .then((result) => {
           if (generation !== eodCacheGeneration || revision !== (eodRequestRevisions.get(key) ?? 0)) {
             throw new ChartDataRequestSupersededError();

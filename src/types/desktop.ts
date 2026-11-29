@@ -97,6 +97,7 @@ export interface EodRow {
   close: number;
   prevClose?: number | null;
   volume: number;
+  openInterest?: number;
 }
 
 export interface ChartEventMarker {
@@ -119,6 +120,10 @@ export interface EodDataInput {
   /** Client-side cache context; never forwarded as a database selection command. */
   databasePath?: string | null;
   forceReload?: boolean;
+  /** Explicit bounded read. The cursor excludes the named trading date. */
+  historyPage?: { version: 1; limit: number; before?: string };
+  /** Opt-in Tauri transport. Omit to use the existing Base64 response. */
+  binaryTransport?: 'raw';
 }
 
 export interface EodDataResult {
@@ -130,6 +135,7 @@ export interface EodDataResult {
   instrument: InstrumentSummary | null;
   bars: EodRow[];
   events: ChartEventMarker[];
+  historyPage?: { version: 1; nextBefore: string | null };
 }
 
 export interface DailyMarketSnapshotInput {

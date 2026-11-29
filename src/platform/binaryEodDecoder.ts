@@ -1,4 +1,4 @@
-import type { EodRow } from './types';
+import type { EodDataResult, EodRow } from './types';
 
 export const BINARY_EOD_ROW_BYTES = 64;
 const B64_CHARS = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/';
@@ -56,7 +56,7 @@ export function encodeBinaryEodBars(rows: EodRow[]): string {
   return out;
 }
 
-export function decodeBinaryEodBars(barsB64: string, barCount: number): EodRow[] {
+export function decodeBinaryEodBars(barsB64: string, barCount: number, includeOpenInterest = false): EodRow[] {
   const paddingStart = barsB64.indexOf('=');
   if (!Number.isSafeInteger(barCount) || barCount < 0
     || barsB64.length % 4 !== 0
@@ -69,14 +69,27 @@ export function decodeBinaryEodBars(barsB64: string, barCount: number): EodRow[]
   if (bytes.byteLength !== barCount * BINARY_EOD_ROW_BYTES) {
     throw new Error(`Incomplete binary chart data: expected ${barCount} bars (${barCount * BINARY_EOD_ROW_BYTES} bytes), received ${bytes.byteLength} bytes.`);
   }
-  const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
-  const count = barCount;
+  return decodeRows(new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength), barCount, false, includeOpenInterest);
+}
+
+function readSafeInt64(view: DataView, offset: number, field: string): number {
+  const value = Number(view.getBigInt64(offset, true));
+  if (!Number.isSafeInteger(value)) {
+    throw new Error(`Raw chart ${field} exceeds the safe integer range.`);
+  }
+  return value;
+}
+
+function decodeRows(view: DataView, count: number, raw: boolean, includeOpenInterest: boolean): EodRow[] {
   const rows: EodRow[] = new Array(count);
 
   for (let i = 0; i < count; i += 1) {
     const off = i * BINARY_EOD_ROW_BYTES;
     const ymd = view.getUint32(off, true);
     const flags = view.getUint32(off + 4, true);
+    if (raw && flags > 1) {
+      throw new Error(`Invalid raw chart flags at bar ${i + 1}.`);
+    }
     const y = Math.floor(ymd / 10000);
     const m = Math.floor((ymd % 10000) / 100);
     const d = ymd % 100;
@@ -94,15 +107,62 @@ export function decodeBinaryEodBars(barsB64: string, barCount: number): EodRow[]
       high: view.getFloat64(off + 16, true),
       low: view.getFloat64(off + 24, true),
       close: view.getFloat64(off + 32, true),
-      volume: view.getFloat64(off + 48, true),
+      volume: raw ? readSafeInt64(view, off + 48, 'volume') : view.getFloat64(off + 48, true),
     };
+    if (includeOpenInterest) {
+      row.openInterest = raw ? readSafeInt64(view, off + 56, 'open interest') : view.getFloat64(off + 56, true);
+    }
     if ((flags & 1) !== 0) {
       row.prevClose = view.getFloat64(off + 40, true);
     }
-    if (![row.open, row.high, row.low, row.close, row.volume, ...(row.prevClose == null ? [] : [row.prevClose])].every(Number.isFinite)) {
+    if (![row.open, row.high, row.low, row.close, row.volume].every(Number.isFinite)
+      || (row.prevClose !== undefined && !Number.isFinite(row.prevClose))
+      || (row.openInterest !== undefined && !Number.isFinite(row.openInterest))) {
       throw new Error(`Non-finite binary chart value at bar ${i + 1}.`);
     }
     rows[i] = row;
   }
   return rows;
+}
+
+const RAW_HEADER_BYTES = 24;
+
+export function decodeRawEodData(buffer: ArrayBuffer): EodDataResult {
+  if (!(buffer instanceof ArrayBuffer) || buffer.byteLength < RAW_HEADER_BYTES) {
+    throw new Error('Missing or truncated raw chart data header.');
+  }
+  const view = new DataView(buffer);
+  if (view.getUint32(0) !== 0x454f4449 || view.getUint16(4, true) !== 1
+    || view.getUint16(6, true) !== BINARY_EOD_ROW_BYTES) {
+    throw new Error('Unsupported raw chart data signature, version or record size.');
+  }
+  const count = view.getUint32(8, true);
+  const metadataOffset = view.getUint32(12, true);
+  const metadataLength = view.getUint32(16, true);
+  const barsOffset = view.getUint32(20, true);
+  if (metadataOffset !== RAW_HEADER_BYTES || metadataLength === 0
+    || metadataOffset + metadataLength !== barsOffset
+    || barsOffset + count * BINARY_EOD_ROW_BYTES !== buffer.byteLength) {
+    throw new Error('Invalid raw chart data offsets or record count.');
+  }
+  const metadata = JSON.parse(new TextDecoder('utf-8', { fatal: true })
+    .decode(new Uint8Array(buffer, metadataOffset, metadataLength))) as Omit<EodDataResult, 'bars'> & { barCount: number };
+  if (metadata?.barCount !== count || typeof metadata.requestedSymbol !== 'string'
+    || typeof metadata.requestedExchange !== 'string' || typeof metadata.adjusted !== 'boolean'
+    || typeof metadata.includeDividendAdjustments !== 'boolean'
+    || typeof metadata.includeRightsAdjustments !== 'boolean' || !Array.isArray(metadata.events)
+    || (metadata.instrument !== null && (typeof metadata.instrument !== 'object' || Array.isArray(metadata.instrument)))) {
+    throw new Error('Invalid raw chart data metadata.');
+  }
+  return {
+    requestedSymbol: metadata.requestedSymbol,
+    requestedExchange: metadata.requestedExchange,
+    adjusted: metadata.adjusted,
+    includeDividendAdjustments: metadata.includeDividendAdjustments,
+    includeRightsAdjustments: metadata.includeRightsAdjustments,
+    instrument: metadata.instrument,
+    events: metadata.events,
+    ...(metadata.historyPage !== undefined ? { historyPage: metadata.historyPage } : {}),
+    bars: decodeRows(new DataView(buffer, barsOffset), count, true, true),
+  };
 }

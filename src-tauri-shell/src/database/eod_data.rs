@@ -1,3 +1,4 @@
+use chrono::NaiveDate;
 use rusqlite::{params, params_from_iter, types::Value, Connection, OptionalExtension};
 use std::collections::{HashMap, HashSet};
 use std::path::Path;
@@ -13,8 +14,8 @@ use super::{
     get_price_storage_mode, map_identity_history_row, normalize_exchange,
     normalize_optional_trade_date, normalize_symbol, question_marks, round_price,
     trim_numeric_string, AppResult, ChartEventRecord, CorporateActionRow, EodDataInputPayload,
-    EodDataResult, EodRow, InstrumentRecord, InstrumentSummary, PriceRow, PriceStorageMode,
-    ResolvedInstrumentContext, SymbolTransition,
+    EodDataResult, EodHistoryPage, EodHistoryPageInput, EodRow, InstrumentRecord,
+    InstrumentSummary, PriceRow, PriceStorageMode, ResolvedInstrumentContext, SymbolTransition,
 };
 use index_alias_history::{
     augment_index_alias_context, guard_index_previous_close, resolve_index_alias_context,
@@ -31,9 +32,17 @@ pub struct EodDataBinaryResult {
     pub include_rights_adjustments: bool,
     pub instrument: Option<InstrumentSummary>,
     pub bar_count: usize,
-    pub bars_b64: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub bars_b64: Option<String>,
     pub events: Vec<ChartEventRecord>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub history_page: Option<EodHistoryPage>,
 }
+
+const CHART_HISTORY_VERSION: u16 = 1;
+const MAX_CHART_PAGE_BARS: usize = 4096;
+const RAW_HEADER_BYTES: u32 = 24;
+const CHART_ROW_BYTES: u16 = 64;
 
 fn encode_b64_bytes(input: &[u8]) -> String {
     const TABLE: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
@@ -60,7 +69,12 @@ fn encode_b64_bytes(input: &[u8]) -> String {
 }
 
 pub fn encode_eod_rows_binary_b64(rows: &[EodRow]) -> String {
-    let mut buf = Vec::with_capacity(rows.len() * 64);
+    let mut buf = Vec::with_capacity(rows.len() * usize::from(CHART_ROW_BYTES));
+    append_chart_rows(&mut buf, rows, false);
+    encode_b64_bytes(&buf)
+}
+
+fn append_chart_rows(buf: &mut Vec<u8>, rows: &[EodRow], raw: bool) {
     for row in rows {
         let ymd = date_to_u32(&row.date);
         let flags: u32 = if row.prev_close.is_some() { 1 } else { 0 };
@@ -71,10 +85,33 @@ pub fn encode_eod_rows_binary_b64(rows: &[EodRow]) -> String {
         buf.extend_from_slice(&row.low.to_le_bytes());
         buf.extend_from_slice(&row.close.to_le_bytes());
         buf.extend_from_slice(&row.prev_close.unwrap_or(0.0).to_le_bytes());
-        buf.extend_from_slice(&(row.volume as f64).to_le_bytes());
-        buf.extend_from_slice(&(row.open_interest as f64).to_le_bytes());
+        if raw {
+            buf.extend_from_slice(&row.volume.to_le_bytes());
+            buf.extend_from_slice(&row.open_interest.to_le_bytes());
+        } else {
+            buf.extend_from_slice(&(row.volume as f64).to_le_bytes());
+            buf.extend_from_slice(&(row.open_interest as f64).to_le_bytes());
+        }
     }
-    encode_b64_bytes(&buf)
+}
+
+fn split_binary_result(
+    res: EodDataResult,
+    bars_b64: Option<String>,
+) -> (EodDataBinaryResult, Vec<EodRow>) {
+    let metadata = EodDataBinaryResult {
+        requested_symbol: res.requested_symbol,
+        requested_exchange: res.requested_exchange,
+        adjusted: res.adjusted,
+        include_dividend_adjustments: res.include_dividend_adjustments,
+        include_rights_adjustments: res.include_rights_adjustments,
+        instrument: res.instrument,
+        bar_count: res.bars.len(),
+        bars_b64,
+        events: res.events,
+        history_page: res.history_page,
+    };
+    (metadata, res.bars)
 }
 
 #[tauri::command]
@@ -83,19 +120,71 @@ pub async fn get_eod_data_binary(
     input: EodDataInputPayload,
 ) -> AppResult<EodDataBinaryResult> {
     let res = get_eod_data(app, input).await?;
-    let bar_count = res.bars.len();
     let bars_b64 = encode_eod_rows_binary_b64(&res.bars);
-    Ok(EodDataBinaryResult {
-        requested_symbol: res.requested_symbol,
-        requested_exchange: res.requested_exchange,
-        adjusted: res.adjusted,
-        include_dividend_adjustments: res.include_dividend_adjustments,
-        include_rights_adjustments: res.include_rights_adjustments,
-        instrument: res.instrument,
-        bar_count,
-        bars_b64,
-        events: res.events,
-    })
+    Ok(split_binary_result(res, Some(bars_b64)).0)
+}
+
+#[tauri::command]
+pub async fn get_eod_data_raw(
+    app: AppHandle,
+    input: EodDataInputPayload,
+) -> AppResult<tauri::ipc::Response> {
+    let res = get_eod_data(app, input).await?;
+    encode_raw_eod_result(res).map(tauri::ipc::Response::new)
+}
+
+fn encode_raw_eod_result(res: EodDataResult) -> AppResult<Vec<u8>> {
+    let (metadata, rows) = split_binary_result(res, None);
+    let metadata = serde_json::to_vec(&metadata).map_err(|error| error.to_string())?;
+    let size_error = || "Raw chart response exceeds its wire size limit.".to_string();
+    let count = u32::try_from(rows.len()).map_err(|_| size_error())?;
+    let metadata_len = u32::try_from(metadata.len()).map_err(|_| size_error())?;
+    let bars_offset = RAW_HEADER_BYTES
+        .checked_add(metadata_len)
+        .ok_or_else(size_error)?;
+    let end = count
+        .checked_mul(u32::from(CHART_ROW_BYTES))
+        .and_then(|length| bars_offset.checked_add(length))
+        .ok_or_else(size_error)?;
+
+    // EODI v1 is an IPC envelope. It is independent of the EOD1 disk layout.
+    let mut buf = Vec::with_capacity(end as usize);
+    buf.extend_from_slice(b"EODI");
+    buf.extend_from_slice(&CHART_HISTORY_VERSION.to_le_bytes());
+    buf.extend_from_slice(&CHART_ROW_BYTES.to_le_bytes());
+    buf.extend_from_slice(&count.to_le_bytes());
+    buf.extend_from_slice(&RAW_HEADER_BYTES.to_le_bytes());
+    buf.extend_from_slice(&metadata_len.to_le_bytes());
+    buf.extend_from_slice(&bars_offset.to_le_bytes());
+    buf.extend_from_slice(&metadata);
+    append_chart_rows(&mut buf, &rows, true);
+    Ok(buf)
+}
+
+fn chart_page_end(page: &EodHistoryPageInput, from: &str, to: &str) -> AppResult<Option<String>> {
+    if page.version != CHART_HISTORY_VERSION || !(1..=MAX_CHART_PAGE_BARS).contains(&page.limit) {
+        return Err("Unsupported chart history page version or size.".to_string());
+    }
+    let parse = |value: &str| {
+        NaiveDate::parse_from_str(value, "%Y-%m-%d")
+            .ok()
+            .filter(|date| {
+                value.len() == 10
+                    && !value.starts_with("0000")
+                    && date.format("%Y-%m-%d").to_string() == value
+            })
+            .ok_or_else(|| format!("Invalid chart history date: {value}"))
+    };
+    let start = parse(from)?;
+    let mut end = parse(to)?;
+    if let Some(before) = page.before.as_deref() {
+        let before = parse(before)?;
+        if before <= start {
+            return Ok(None);
+        }
+        end = end.min(before.pred_opt().ok_or("Chart history cursor underflow.")?);
+    }
+    Ok((end >= start).then(|| end.format("%Y-%m-%d").to_string()))
 }
 
 #[tauri::command]
@@ -103,116 +192,156 @@ pub async fn get_eod_data(app: AppHandle, input: EodDataInputPayload) -> AppResu
     tauri::async_runtime::spawn_blocking(move || {
         let requested_symbol = normalize_symbol(&input.symbol)?;
         let requested_exchange = normalize_exchange(&input.exchange)?;
-        let adjusted = input.adjusted.unwrap_or(false);
-        let include_dividend_adjustments = input.include_dividend_adjustments.unwrap_or(false);
-        let include_rights_adjustments = input.include_rights_adjustments.unwrap_or(false);
-
-        let empty = || EodDataResult {
-            requested_symbol: requested_symbol.clone(),
-            requested_exchange: requested_exchange.clone(),
-            adjusted,
-            include_dividend_adjustments,
-            include_rights_adjustments,
-            instrument: None,
-            bars: Vec::new(),
-            events: Vec::new(),
-        };
-
         let folder_path = resolve_active_database_folder(&app)?
             .ok_or_else(|| "No active database".to_string())?;
 
         with_connection_for_folder(&app, &folder_path, false, |connection| {
-            let from = normalize_optional_trade_date(input.from.as_deref())?
-                .unwrap_or_else(|| "1900-01-01".to_string());
-            let to = normalize_optional_trade_date(input.to.as_deref())?
-                .unwrap_or_else(|| "2100-12-31".to_string());
-
-            let resolve_identity = input.resolve_identity.unwrap_or(true);
-            let context = if resolve_identity {
-                resolve_instrument_context(connection, &requested_symbol, &requested_exchange)?
-            } else {
-                resolve_exact_instrument_context(
-                    connection,
-                    &requested_symbol,
-                    &requested_exchange,
-                )?
-            };
-            let Some(context) = context else {
-                return Ok(empty());
-            };
-
-            let price_rows =
-                load_unified_price_rows(&folder_path, connection, &context, &from, &to)?;
-            let price_rows = if adjusted {
-                apply_corporate_adjustments(
-                    price_rows,
-                    &context.corporate_actions,
-                    include_dividend_adjustments,
-                    include_rights_adjustments,
-                )?
-            } else {
-                price_rows
-            };
-            let price_rows = if requested_exchange == "NSE_INDEX" {
-                guard_index_previous_close(price_rows)
-            } else {
-                price_rows
-            };
-
-            Ok(EodDataResult {
-                requested_symbol: requested_symbol.clone(),
-                requested_exchange: requested_exchange.clone(),
-                adjusted,
-                include_dividend_adjustments,
-                include_rights_adjustments,
-                instrument: Some(InstrumentSummary {
-                    symbol: context.current_symbol.clone(),
-                    exchange: context.exchange.clone(),
-                    name: context.current_name.clone(),
-                    series: context
-                        .current_instrument
-                        .as_ref()
-                        .and_then(|instrument| instrument.series.clone()),
-                    isin: context.isin.clone(),
-                    is_active: context
-                        .current_instrument
-                        .as_ref()
-                        .map(|instrument| instrument.is_active)
-                        .unwrap_or(true),
-                    lifecycle_status: context
-                        .current_instrument
-                        .as_ref()
-                        .and_then(|instrument| instrument.lifecycle_status.clone())
-                        .or_else(|| Some("CURRENT".to_string())),
-                    last_price_date: price_rows.last().map(|row| row.date.clone()),
-                    exchange_latest_price_date: price_rows.last().map(|row| row.date.clone()),
-                    resolved_from_alias: Some(context.resolved_from_alias),
-                    matched_symbol: if context.resolved_from_alias {
-                        Some(context.requested_symbol.clone())
-                    } else {
-                        None
-                    },
-                    matched_name: None,
-                }),
-                bars: price_rows
-                    .into_iter()
-                    .map(|row| EodRow {
-                        date: row.date,
-                        open: row.open,
-                        high: row.high,
-                        low: row.low,
-                        close: row.close,
-                        prev_close: row.prev_close,
-                        volume: row.volume,
-                        open_interest: row.open_interest,
-                    })
-                    .collect(),
-                events: build_chart_events(&context, &from, &to),
-            })
+            read_chart_data(
+                &folder_path,
+                connection,
+                &input,
+                &requested_symbol,
+                &requested_exchange,
+            )
         })
     })
     .await
     .map_err(|error| error.to_string())?
+}
+
+fn read_chart_data(
+    folder_path: &Path,
+    connection: &Connection,
+    input: &EodDataInputPayload,
+    requested_symbol: &str,
+    requested_exchange: &str,
+) -> AppResult<EodDataResult> {
+    let adjusted = input.adjusted.unwrap_or(false);
+    let include_dividend_adjustments = input.include_dividend_adjustments.unwrap_or(false);
+    let include_rights_adjustments = input.include_rights_adjustments.unwrap_or(false);
+    let page = input.history_page.as_ref();
+    let page_result = |next_before| {
+        page.map(|_| EodHistoryPage {
+            version: CHART_HISTORY_VERSION,
+            next_before,
+        })
+    };
+
+    let empty = || EodDataResult {
+        requested_symbol: requested_symbol.to_string(),
+        requested_exchange: requested_exchange.to_string(),
+        adjusted,
+        include_dividend_adjustments,
+        include_rights_adjustments,
+        instrument: None,
+        bars: Vec::new(),
+        events: Vec::new(),
+        history_page: page_result(None),
+    };
+
+    let from = normalize_optional_trade_date(input.from.as_deref())?
+        .unwrap_or_else(|| "1900-01-01".to_string());
+    let to = normalize_optional_trade_date(input.to.as_deref())?
+        .unwrap_or_else(|| "2100-12-31".to_string());
+    let page_end = match page {
+        Some(page) => chart_page_end(page, &from, &to)?,
+        None => None,
+    };
+
+    let resolve_identity = input.resolve_identity.unwrap_or(true);
+    let context = if resolve_identity {
+        resolve_instrument_context(connection, requested_symbol, requested_exchange)?
+    } else {
+        resolve_exact_instrument_context(connection, requested_symbol, requested_exchange)?
+    };
+    let Some(context) = context else {
+        return Ok(empty());
+    };
+
+    let price_rows = match (page, page_end.as_deref()) {
+        (Some(page), Some(end)) => load_unified_price_rows_bounded(
+            folder_path,
+            connection,
+            &context,
+            &from,
+            end,
+            page.limit + 1,
+        )?,
+        (Some(_), None) => Vec::new(),
+        (None, _) => load_unified_price_rows(folder_path, connection, &context, &from, &to)?,
+    };
+    let price_rows = if adjusted {
+        apply_corporate_adjustments(
+            price_rows,
+            &context.corporate_actions,
+            include_dividend_adjustments,
+            include_rights_adjustments,
+        )?
+    } else {
+        price_rows
+    };
+    let price_rows = if requested_exchange == "NSE_INDEX" {
+        guard_index_previous_close(price_rows)
+    } else {
+        price_rows
+    };
+    // The extra merged bar supplies the first returned bar's previous close
+    // and proves an older page exists. Apply all adjustments before trimming.
+    let start = page.map_or(0, |page| price_rows.len().saturating_sub(page.limit));
+    let next_before = (start > 0).then(|| price_rows[start].date.clone());
+
+    Ok(EodDataResult {
+        requested_symbol: requested_symbol.to_string(),
+        requested_exchange: requested_exchange.to_string(),
+        adjusted,
+        include_dividend_adjustments,
+        include_rights_adjustments,
+        instrument: Some(InstrumentSummary {
+            symbol: context.current_symbol.clone(),
+            exchange: context.exchange.clone(),
+            name: context.current_name.clone(),
+            series: context
+                .current_instrument
+                .as_ref()
+                .and_then(|instrument| instrument.series.clone()),
+            isin: context.isin.clone(),
+            is_active: context
+                .current_instrument
+                .as_ref()
+                .map(|instrument| instrument.is_active)
+                .unwrap_or(true),
+            lifecycle_status: context
+                .current_instrument
+                .as_ref()
+                .and_then(|instrument| instrument.lifecycle_status.clone())
+                .or_else(|| Some("CURRENT".to_string())),
+            last_price_date: price_rows.last().map(|row| row.date.clone()),
+            exchange_latest_price_date: price_rows.last().map(|row| row.date.clone()),
+            resolved_from_alias: Some(context.resolved_from_alias),
+            matched_symbol: if context.resolved_from_alias {
+                Some(context.requested_symbol.to_string())
+            } else {
+                None
+            },
+            matched_name: None,
+        }),
+        bars: price_rows
+            .into_iter()
+            .skip(start)
+            .map(|row| EodRow {
+                date: row.date,
+                open: row.open,
+                high: row.high,
+                low: row.low,
+                close: row.close,
+                prev_close: row.prev_close,
+                volume: row.volume,
+                open_interest: row.open_interest,
+            })
+            .collect(),
+        events: build_chart_events(&context, &from, &to),
+        history_page: page_result(next_before),
+    })
 }
 
 /// One completed bar returned by the native-scanner read gateway, in real price units.
@@ -1527,6 +1656,140 @@ mod tests {
             )
             .unwrap();
         connection
+    }
+
+    #[test]
+    fn ipc01_pages_reassemble_canonical_history_across_alias_and_storage() {
+        let connection = chart_rename_chain_db();
+        set_price_storage_mode(&connection, PriceStorageMode::Hybrid).unwrap();
+        connection
+            .execute_batch(
+                "INSERT INTO eod_prices(symbol,exchange,date,open,high,low,close,volume,open_interest) VALUES
+                  ('EBIXFOREX','NSE','2020-03-20',52,54,48,50,222,8),
+                  ('DELPHIFX','NSE','2021-09-01',54,56,50,52,333,10);
+                 INSERT INTO corporate_actions(id,symbol,exchange,isin,effective_date,
+                  action_type,factor,adjust_volume,cash_amount,source) VALUES
+                  (1,'DELPHIFX','NSE','NEWISIN','2020-03-20','SPLIT',2,1,NULL,'NSE_API'),
+                  (2,'DELPHIFX','NSE','NEWISIN','2021-09-01','DIVIDEND',1.25,0,10,'NSE_API');",
+            )
+            .unwrap();
+        let dir = tempdir().unwrap();
+        let binary_dir = dir.path().join("eod_data").join("NSE");
+        fs::create_dir_all(&binary_dir).unwrap();
+        let mut records = [20200317, 20200318, 20200319].map(|date| EodRecord {
+            date,
+            flags: 0,
+            open: 9900,
+            high: 10200,
+            low: 9800,
+            close: 10000,
+            prev_close: 0,
+            volume: 111,
+            oi: 7,
+        });
+        BinaryEodFile::write_all(
+            binary_dir.join("WEIZFOREX.eod"),
+            "WEIZFOREX",
+            "NSE",
+            100,
+            &mut records,
+        )
+        .unwrap();
+
+        let read = |request: &EodDataInputPayload| {
+            read_chart_data(
+                dir.path(),
+                &connection,
+                request,
+                &request.symbol,
+                &request.exchange,
+            )
+        };
+        for adjusted in [false, true] {
+            let mut request: EodDataInputPayload = serde_json::from_value(serde_json::json!({
+                "symbol": "DELPHIFX",
+                "exchange": "NSE",
+                "adjusted": adjusted,
+                "includeDividendAdjustments": true,
+                "includeRightsAdjustments": true
+            }))
+            .unwrap();
+            let full = read(&request).unwrap();
+            assert_eq!(full.bars.len(), 5);
+            assert!(!full.events.is_empty());
+            assert!(full.history_page.is_none());
+            let mut stitched = Vec::new();
+            let mut before = None;
+            for expected_count in [2, 2, 1] {
+                request.history_page = Some(EodHistoryPageInput {
+                    version: 1,
+                    limit: 2,
+                    before,
+                });
+                let page = read(&request).unwrap();
+                assert_eq!(page.bars.len(), expected_count);
+                assert_eq!(
+                    serde_json::to_value(page.events).unwrap(),
+                    serde_json::to_value(&full.events).unwrap()
+                );
+                before = page.history_page.unwrap().next_before;
+                stitched.splice(..0, page.bars);
+            }
+            assert!(before.is_none());
+            assert_eq!(
+                serde_json::to_value(stitched).unwrap(),
+                serde_json::to_value(full.bars).unwrap()
+            );
+            request.history_page.as_mut().unwrap().before = Some("2020-03-17".to_string());
+            let empty = read(&request).unwrap();
+            assert!(empty.bars.is_empty());
+            assert!(empty.history_page.unwrap().next_before.is_none());
+            request.history_page.as_mut().unwrap().before = Some("2020-02-30".to_string());
+            assert!(read(&request).is_err());
+        }
+    }
+
+    #[test]
+    fn ipc01_raw_wire_preserves_signed_64_bit_fields_and_empty_envelopes() {
+        for count in [0, 1] {
+            let result = EodDataResult {
+                requested_symbol: "TEST".to_string(),
+                requested_exchange: "NSE".to_string(),
+                adjusted: false,
+                include_dividend_adjustments: false,
+                include_rights_adjustments: false,
+                instrument: None,
+                bars: (0..count)
+                    .map(|_| EodRow {
+                        date: "2025-01-01".to_string(),
+                        open: 1.0,
+                        high: 2.0,
+                        low: 0.5,
+                        close: 1.25,
+                        prev_close: Some(1.5),
+                        volume: i64::MAX,
+                        open_interest: i64::MIN,
+                    })
+                    .collect(),
+                events: Vec::new(),
+                history_page: None,
+            };
+            let bytes = encode_raw_eod_result(result).unwrap();
+            let u32_at = |offset| u32::from_le_bytes(bytes[offset..offset + 4].try_into().unwrap());
+            assert_eq!(&bytes[..8], b"EODI\x01\x00\x40\x00");
+            assert_eq!(u32_at(8), count);
+            assert_eq!(u32_at(12), RAW_HEADER_BYTES);
+            let offset = u32_at(20) as usize;
+            assert_eq!(offset, (RAW_HEADER_BYTES + u32_at(16)) as usize);
+            assert_eq!(bytes.len(), offset + count as usize * 64);
+            let metadata: serde_json::Value = serde_json::from_slice(&bytes[24..offset]).unwrap();
+            assert_eq!(metadata["barCount"], count);
+            assert!(metadata.get("barsB64").is_none());
+            if count > 0 {
+                assert_eq!(&bytes[offset + 48..offset + 56], &i64::MAX.to_le_bytes());
+                assert_eq!(&bytes[offset + 56..offset + 64], &i64::MIN.to_le_bytes());
+            }
+        }
     }
 
     fn bse_settlement_db() -> Connection {
