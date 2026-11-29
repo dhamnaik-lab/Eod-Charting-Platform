@@ -3,8 +3,18 @@
   "checkpoint_id": "01M8KHWAKJTWAW5Z9T0J5RBTSH",
   "strategy": "manual-commit",
   "branch": "codex/bhavcopy-wip-20261129",
-  "checkpoints_count": 71,
+  "checkpoints_count": 102,
   "files_touched": [
+    "ARCHITECTURE_CURRENT_EOD_CHARTING_PLATFORM.md",
+    "HANDOFF.md",
+    "NEXT_THREAD_PROMPT_EOD_CHARTING_PLATFORM.md",
+    "docs/changes/2026-11-27_1202_IST_BHAV_RECOVERY_01B_PRODUCTION_FORWARD_RECOVERY.md",
+    "src-tauri-shell/src/bhavcopy/ingestion.rs",
+    "src-tauri-shell/src/bhavcopy/security_admission.rs",
+    "src-tauri-shell/src/bhavcopy_recovery.rs",
+    "src-tauri-shell/src/bhavcopy_recovery/forward_recovery.rs",
+    "src-tauri-shell/src/bhavcopy_recovery/forward_recovery/tests.rs",
+    "src-tauri-shell/src/database/binary_eod.rs",
     "src-tauri-shell/src/database/database_use.rs",
     "src-tauri-shell/src/database/database_use/canonical_access.rs",
     "src-tauri-shell/src/database/database_use/canonical_access/sqlite_scope.rs",
@@ -52,6 +62,13 @@
       "compact_transcript": "/5/transcript.jsonl",
       "content_hash": "/5/content_hash.txt",
       "prompt": "/5/prompt.txt"
+    },
+    {
+      "metadata": "/6/metadata.json",
+      "transcript": "/6/full.jsonl",
+      "compact_transcript": "/6/transcript.jsonl",
+      "content_hash": "/6/content_hash.txt",
+      "prompt": "/6/prompt.txt"
     }
   ],
   "redaction": {
