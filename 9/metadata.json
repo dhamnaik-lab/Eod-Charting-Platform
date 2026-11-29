@@ -1,0 +1,51 @@
+{
+  "cli_version": "0.12.2",
+  "checkpoint_id": "01M8KHWAKJTWAW5Z9T0J5RBTSH",
+  "session_id": "01a21eb4-0c57-7bd2-82c7-d203ca9a6599",
+  "strategy": "manual-commit",
+  "created_at": "2026-11-29T11:44:18.8071755Z",
+  "branch": "codex/bhavcopy-wip-20261129",
+  "checkpoints_count": 15,
+  "save_step_count": 1,
+  "files_touched": [
+    "ARCHITECTURE_CURRENT_EOD_CHARTING_PLATFORM.md",
+    "HANDOFF.md",
+    "NEXT_THREAD_PROMPT_EOD_CHARTING_PLATFORM.md",
+    "docs/changes/2026-11-28_0215_IST_BHAV_SOURCE_02_BSE_INDEX_TRANSPORT.md",
+    "docs/changes/2026-11-28_1113_IST_BHAV_BOUNDARY_01_HISTORICAL_DATES.md",
+    "src-tauri-shell/src/bhavcopy/bse_browser_fallback.rs",
+    "src-tauri-shell/src/bhavcopy/bse_price_history.rs",
+    "src-tauri-shell/src/bhavcopy/bse_transport.rs",
+    "src-tauri-shell/src/bhavcopy/bse_transport/tests.rs",
+    "src-tauri-shell/src/bhavcopy/calendar.rs",
+    "src-tauri-shell/src/bhavcopy/coverage.rs",
+    "src-tauri-shell/src/bhavcopy/mod.rs",
+    "src-tauri-shell/src/bhavcopy/settings.rs",
+    "src-tauri-shell/src/bhavcopy/sources/bse.rs",
+    "src-tauri-shell/src/bhavcopy/tests.rs",
+    "src-tauri-shell/src/bhavcopy/transport.rs",
+    "src-tauri-shell/src/main.rs",
+    "src/components/BhavcopyDownloadWindow.tsx"
+  ],
+  "agent": "Codex",
+  "model": "gpt-6.2-sol",
+  "turn_id": "09d6868c0cc9",
+  "compact_transcript_start": 0,
+  "redaction": {
+    "replacements": 50003,
+    "layers": {
+      "betterleaks": 0,
+      "connection_string": 0,
+      "credential_key": 0,
+      "credential_value": 0,
+      "credentialed_uri": 0,
+      "entropy": 50003,
+      "key_context": 0,
+      "provider_token": 0,
+      "shell_stdin": 0
+    }
+  },
+  "session_metrics": {
+    "turn_count": 15
+  }
+}

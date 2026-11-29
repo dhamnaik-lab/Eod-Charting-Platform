@@ -3,7 +3,7 @@
   "checkpoint_id": "01M8KHWAKJTWAW5Z9T0J5RBTSH",
   "strategy": "manual-commit",
   "branch": "codex/bhavcopy-wip-20261129",
-  "checkpoints_count": 109,
+  "checkpoints_count": 124,
   "files_touched": [
     "ARCHITECTURE_CURRENT_EOD_CHARTING_PLATFORM.md",
     "HANDOFF.md",
@@ -97,6 +97,13 @@
       "compact_transcript": "/8/transcript.jsonl",
       "content_hash": "/8/content_hash.txt",
       "prompt": "/8/prompt.txt"
+    },
+    {
+      "metadata": "/9/metadata.json",
+      "transcript": "/9/full.jsonl",
+      "compact_transcript": "/9/transcript.jsonl",
+      "content_hash": "/9/content_hash.txt",
+      "prompt": "/9/prompt.txt"
     }
   ],
   "token_usage": {
@@ -108,14 +115,14 @@
     "subagent_tokens_complete": true
   },
   "redaction": {
-    "replacements": 21134,
+    "replacements": 71137,
     "layers": {
       "betterleaks": 0,
       "connection_string": 0,
       "credential_key": 0,
       "credential_value": 2,
       "credentialed_uri": 0,
-      "entropy": 21142,
+      "entropy": 71145,
       "key_context": 0,
       "provider_token": 0,
       "shell_stdin": 0
