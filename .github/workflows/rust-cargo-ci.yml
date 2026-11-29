@@ -25,6 +25,9 @@ on:
     paths:
       - 'src-tauri-shell/**'
       - '.github/workflows/rust-cargo-ci.yml'
+      - 'package.json'
+      - 'package-lock.json'
+      - 'scripts/generate-build-metadata.cjs'
   workflow_dispatch:
 
 permissions:
@@ -57,6 +60,7 @@ jobs:
         run: |
           set -euo pipefail
           npm ci
+          npm run pretauri:build
           npm run build:renderer
 
       - name: Install Tauri Linux build dependencies
@@ -70,8 +74,13 @@ jobs:
       - name: Report toolchain versions
         run: |
           set -euo pipefail
-          rustc --version
+          node --version
+          npm --version
+          rustc -Vv
+          rustc -Vv | grep -Fx 'host: x86_64-unknown-linux-gnu'
           cargo --version
+          cat /etc/os-release
+          pkg-config --modversion gtk+-3.0 webkit2gtk-4.1 libsoup-3.0
 
       - name: Cargo check (all targets, locked)
         working-directory: src-tauri-shell
@@ -99,3 +108,104 @@ jobs:
           set -euo pipefail
           cargo test --locked -- \
             --skip database::nse_identity_imports::tests::resolves_standard_archive_paths
+
+  native-smoke:
+    name: Native check and scanner smoke (${{ matrix.target }})
+    runs-on: ${{ matrix.image }}
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - image: windows-2025
+            target: x86_64-pc-windows-msvc
+          - image: windows-11-arm
+            target: aarch64-pc-windows-msvc
+          - image: macos-15-intel
+            target: x86_64-apple-darwin
+          - image: macos-15
+            target: aarch64-apple-darwin
+          - image: ubuntu-24.04-arm
+            target: aarch64-unknown-linux-gnu
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - name: Set up Node.js 24
+        uses: actions/setup-node@v7
+        with:
+          node-version: '24'
+          package-manager-cache: false
+
+      - name: Verify native Rust host
+        env:
+          EOD_EXPECTED_RUST_HOST: ${{ matrix.target }}
+        run: >-
+          node -e "const info = require('node:child_process').execFileSync('rustc', ['-Vv'], { encoding: 'utf8' });
+          process.stdout.write(info);
+          const host = info.match(/^host:\s+(\S+)/m)?.[1];
+          if (host !== process.env.EOD_EXPECTED_RUST_HOST) throw new Error('Unexpected Rust host: ' + host)"
+
+      - name: Report Node and Cargo versions
+        run: |
+          node --version
+          npm --version
+          cargo --version
+
+      - name: Install and report Linux Tauri build dependencies
+        if: runner.os == 'Linux'
+        run: |
+          set -euo pipefail
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            pkg-config libgtk-3-dev libwebkit2gtk-4.1-dev libsoup-3.0-dev \
+            libjavascriptcoregtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev
+          cat /etc/os-release
+          pkg-config --modversion gtk+-3.0 webkit2gtk-4.1 libsoup-3.0
+
+      - name: Report macOS SDK and WebKit
+        if: runner.os == 'macOS'
+        run: |
+          set -euo pipefail
+          sw_vers
+          xcodebuild -version
+          xcrun --sdk macosx --show-sdk-version
+          webkit=/System/Library/Frameworks/WebKit.framework/Resources/Info.plist
+          if ! /usr/libexec/PlistBuddy -c 'Print CFBundleVersion' "$webkit"; then
+            echo 'System WebKit bundle version unavailable'
+          fi
+
+      - name: Report Windows and WebView2
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          [System.Environment]::OSVersion.VersionString
+          $clientPaths = @(
+            'HKLM:\SOFTWARE\Microsoft\EdgeUpdate\Clients\*'
+            'HKLM:\SOFTWARE\WOW6432Node\Microsoft\EdgeUpdate\Clients\*'
+            'HKCU:\SOFTWARE\Microsoft\EdgeUpdate\Clients\*'
+          )
+          $versions = Get-ItemProperty -Path $clientPaths -ErrorAction SilentlyContinue |
+            Where-Object { $_.name -like '*WebView2*' -and $_.pv } |
+            Select-Object -ExpandProperty pv -Unique
+          if ($versions) { "WebView2 Runtime: $($versions -join ', ')" }
+          else { 'WebView2 Runtime version unavailable' }
+
+      - name: Install locked renderer dependencies
+        run: npm ci
+
+      - name: Run portable build metadata hook
+        run: npm run pretauri:build
+
+      - name: Build renderer assets required by Tauri
+        run: npm run build:renderer
+
+      - name: Cargo check (locked)
+        working-directory: src-tauri-shell
+        run: cargo check --tests --locked
+
+      - name: Run existing scanner validation tests
+        working-directory: src-tauri-shell
+        run: cargo test --locked native_scanner::ast::tests::ns01_validator_ -- --nocapture
