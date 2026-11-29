@@ -3,8 +3,9 @@
   "checkpoint_id": "01M8KHFWZY1QGMW63TH96XRFT9",
   "strategy": "manual-commit",
   "branch": "codex/windows-perf01-20261129",
-  "checkpoints_count": 15,
+  "checkpoints_count": 17,
   "files_touched": [
+    "ARCHITECTURE_CURRENT_EOD_CHARTING_PLATFORM.md",
     "HANDOFF.md",
     "NEXT_THREAD_PROMPT_EOD_CHARTING_PLATFORM.md",
     "docs/EOD_CROSS_PLATFORM_DEPENDENCY_RENDERING_IMPLEMENTATION_PLAN.html",
@@ -13,7 +14,15 @@
     "docs/changes/2026-11-29_CROSS03_READ_ONLY_PORTABILITY.md",
     "docs/changes/2026-11-29_CROSS_PLATFORM_PERF01_WINDOWS_BASELINE.md",
     "docs/changes/2026-11-29_DEP02AB_DEPENDENCY_BASELINE.md",
-    "scripts/Measure-EOD-WindowsRenderer.mjs"
+    "docs/changes/2026-11-29_IPC01_WINDOWS_CHART_HISTORY_CANDIDATE.md",
+    "scripts/Measure-EOD-WindowsRenderer.mjs",
+    "src-tauri-shell/src/database.rs",
+    "src-tauri-shell/src/database/eod_data.rs",
+    "src-tauri-shell/src/main.rs",
+    "src/platform/__tests__/chartDataIntegrity.test.ts",
+    "src/platform/binaryEodDecoder.ts",
+    "src/platform/tauriDesktop.ts",
+    "src/types/desktop.ts"
   ],
   "sessions": [
     {
@@ -22,25 +31,32 @@
       "compact_transcript": "/0/transcript.jsonl",
       "content_hash": "/0/content_hash.txt",
       "prompt": "/0/prompt.txt"
+    },
+    {
+      "metadata": "/1/metadata.json",
+      "transcript": "/1/full.jsonl",
+      "compact_transcript": "/1/transcript.jsonl",
+      "content_hash": "/1/content_hash.txt",
+      "prompt": "/1/prompt.txt"
     }
   ],
   "token_usage": {
-    "input_tokens": 941327,
+    "input_tokens": 1083844,
     "cache_creation_tokens": 0,
-    "cache_read_tokens": 64712320,
-    "output_tokens": 164137,
-    "api_call_count": 286,
+    "cache_read_tokens": 71563264,
+    "output_tokens": 207181,
+    "api_call_count": 351,
     "subagent_tokens_complete": true
   },
   "redaction": {
-    "replacements": 265,
+    "replacements": 283,
     "layers": {
       "betterleaks": 0,
       "connection_string": 0,
       "credential_key": 0,
       "credential_value": 0,
       "credentialed_uri": 0,
-      "entropy": 615,
+      "entropy": 637,
       "key_context": 0,
       "provider_token": 0,
       "shell_stdin": 0

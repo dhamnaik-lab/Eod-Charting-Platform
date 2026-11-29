@@ -1,0 +1,55 @@
+{
+  "cli_version": "0.12.2",
+  "checkpoint_id": "01M8KHFWZY1QGMW63TH96XRFT9",
+  "session_id": "01a226db-2242-7033-aa04-97e1a0dd8509",
+  "strategy": "manual-commit",
+  "created_at": "2026-11-29T11:36:57.2224214Z",
+  "branch": "codex/windows-perf01-20261129",
+  "checkpoints_count": 2,
+  "save_step_count": 2,
+  "files_touched": [
+    "ARCHITECTURE_CURRENT_EOD_CHARTING_PLATFORM.md",
+    "HANDOFF.md",
+    "NEXT_THREAD_PROMPT_EOD_CHARTING_PLATFORM.md",
+    "docs/EOD_CROSS_PLATFORM_DEPENDENCY_RENDERING_IMPLEMENTATION_PLAN.html",
+    "docs/changes/2026-11-29_CROSS_PLATFORM_PERF01_WINDOWS_BASELINE.md",
+    "docs/changes/2026-11-29_IPC01_WINDOWS_CHART_HISTORY_CANDIDATE.md",
+    "scripts/Measure-EOD-WindowsRenderer.mjs",
+    "src-tauri-shell/src/database.rs",
+    "src-tauri-shell/src/database/eod_data.rs",
+    "src-tauri-shell/src/main.rs",
+    "src/platform/__tests__/chartDataIntegrity.test.ts",
+    "src/platform/binaryEodDecoder.ts",
+    "src/platform/tauriDesktop.ts",
+    "src/types/desktop.ts"
+  ],
+  "agent": "Codex",
+  "model": "gpt-6.2-sol",
+  "turn_id": "daebfd978521",
+  "compact_transcript_start": 0,
+  "token_usage": {
+    "input_tokens": 142517,
+    "cache_creation_tokens": 0,
+    "cache_read_tokens": 6850944,
+    "output_tokens": 43044,
+    "api_call_count": 65,
+    "subagent_tokens_complete": true
+  },
+  "redaction": {
+    "replacements": 18,
+    "layers": {
+      "betterleaks": 0,
+      "connection_string": 0,
+      "credential_key": 0,
+      "credential_value": 0,
+      "credentialed_uri": 0,
+      "entropy": 22,
+      "key_context": 0,
+      "provider_token": 0,
+      "shell_stdin": 0
+    }
+  },
+  "session_metrics": {
+    "turn_count": 2
+  }
+}
