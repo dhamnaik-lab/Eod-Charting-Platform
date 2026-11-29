@@ -1,0 +1,37 @@
+{
+  "cli_version": "0.12.2",
+  "checkpoint_id": "01M8KHWAKJTWAW5Z9T0J5RBTSH",
+  "session_id": "01a2098e-37a7-7371-8f4f-88ab7b31ea6c",
+  "strategy": "manual-commit",
+  "created_at": "2026-11-29T11:43:54.1749617Z",
+  "branch": "codex/bhavcopy-wip-20261129",
+  "checkpoints_count": 14,
+  "save_step_count": 1,
+  "files_touched": [
+    "src-tauri-shell/src/database/database_use.rs",
+    "src-tauri-shell/src/database/database_use/canonical_access.rs",
+    "src-tauri-shell/src/database/database_use/canonical_access/sqlite_scope.rs",
+    "src-tauri-shell/src/main.rs"
+  ],
+  "agent": "Codex",
+  "model": "gpt-6.2-sol",
+  "turn_id": "3cd60e322499",
+  "compact_transcript_start": 0,
+  "redaction": {
+    "replacements": 49,
+    "layers": {
+      "betterleaks": 0,
+      "connection_string": 0,
+      "credential_key": 0,
+      "credential_value": 0,
+      "credentialed_uri": 0,
+      "entropy": 49,
+      "key_context": 0,
+      "provider_token": 0,
+      "shell_stdin": 0
+    }
+  },
+  "session_metrics": {
+    "turn_count": 14
+  }
+}
