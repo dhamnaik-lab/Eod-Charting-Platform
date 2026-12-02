@@ -184,6 +184,8 @@ Final NSE Tasks 1–2 are implemented on `feat/ca-nse-final-20261108` from updat
 
 ## Completed phases
 
+- **DEP-02A, CROSS-02 and cross-platform roadmap merged (3 December 2026, 00:59 IST).** PRs #148, #150 and #149 merged to `main` at `37396df` after their pull request checks passed. Lockfile cleanup, the portable `pretauri:build` path and native CI jobs only; no app source, Cargo, database or portable change. See [HANDOFF.md](HANDOFF.md).
+
 - **Application design audit ISSUE-02 and ISSUE-06 (14 November 2026).** Contrast and bounded plugin ZIP reads implemented locally. Native desktop acceptance remains pending.
 
 - **Application design audit ISSUE-01 (14 November 2026).** Local implementation and focused Windows Rust checks passed, including the junction fixture. Native desktop acceptance is pending after a manual portable rebuild. See [HANDOFF.md](HANDOFF.md) for backups and scope.
@@ -195,6 +197,8 @@ Final NSE Tasks 1–2 are implemented on `feat/ca-nse-final-20261108` from updat
 **Task A diagnosis complete:** 131 pending Split/Bonus rows grouped on the supplied read-only copy; evidence is in `tmp/fixtures/ca-diagnosis-20261107/`. Task B implementation/check results are recorded in the top Corporate Actions section of [HANDOFF.md](HANDOFF.md); native acceptance is separate. Other phase sign-off awaits user confirmation.
 
 ## Next phases
+
+**Next for the cross-platform roadmap (3 December 2026):** macOS and Linux implementation are on hold; keep draft PR #151 open. Resume Windows IPC-01 on `codex/windows-perf01-20261129` with an authorized exact-checkout shared Cargo route, native parity and three timing trials each for full Base64, bounded Base64 and bounded raw transport. Then collect PERF-01 multi-chart, cold-cache and GPU evidence. Merge and chart activation need owner approval. DEP-02C/D/E, RENDER, IEOD and DIST phases have not started. [Roadmap](docs/EOD_CROSS_PLATFORM_DEPENDENCY_RENDERING_IMPLEMENTATION_PLAN.html).
 
 **Next for final NSE Tasks 1–2:** automated checks passed; user portable rebuild and copy-only native acceptance for the added wording and Deferred reason. Any further identity/activity correction needs supporting source evidence; missing EOD copies are named in the local diagnosis report. Keep tmp untracked and explicit approval/rechecks in place.
 
