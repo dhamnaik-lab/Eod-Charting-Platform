@@ -436,7 +436,6 @@ fn query_json_rows(
     let mut statement = connection.prepare(sql).map_err(|error| error.to_string())?;
     let column_names = statement
         .column_names()
-        .iter()
         .map(|name| name.to_string())
         .collect::<Vec<_>>();
     let mut cursor = statement

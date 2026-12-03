@@ -68,7 +68,7 @@ This plan is the owner-approved order of work. Each wave is one pull request unl
 - Source: the Wave 1 `cargo audit` report: 23 advisories. Active paths first: `rustls` 0.23.37 (RUSTSEC-2026-0285, -0346, -0348, -0349), `rustls-webpki` 0.103.13 (-0382), `webpki-roots` 1.0.6 (-0381), `libsqlite3-sys` 0.28.0 (-0459, bundled SQLite), `url` 2.5.8 (-0592). `npm audit`: 0.
 - Change: lock-file updates within compatible versions; `rusqlite` upgrade for the new SQLite. Then decide on `zip` (unused extract paths) and the QUIC crates.
 - You will notice: nothing. Check: open charts and run a download on `EOD DATABASE` after the rebuild.
-- Split (owner decision, 3 December 2026): Wave 3a updates only `Cargo.lock` (16 advisories). Wave 3b upgrades `rusqlite` to 0.43 (`libsqlite3-sys` 0.40) after 3a merges. `zip` 0.6.6 stays: its six advisories cover extract, stream-reader and AES paths the app does not use. [Wave 3a change record](../changes/2026-12-03_2250_IST_WAVE3A_LOCKFILE_SECURITY_UPDATES.md).
+- Split (owner decision, 3 December 2026): Wave 3a updates only `Cargo.lock` (16 advisories). Wave 3b upgrades `rusqlite` to 0.43 (`libsqlite3-sys` 0.40) after 3a merges. `zip` 0.6.6 stays: its six advisories cover extract, stream-reader and AES paths the app does not use. [Wave 3a change record](../changes/2026-12-03_2250_IST_WAVE3A_LOCKFILE_SECURITY_UPDATES.md) (merged, PR #162). [Wave 3b change record](../changes/2026-12-03_2345_IST_WAVE3B_RUSQLITE_SQLITE_UPDATE.md).
 
 ### Wave 4: price-data checks
 

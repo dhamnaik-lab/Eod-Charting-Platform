@@ -40,6 +40,10 @@ Line endings stay CRLF.
 
 No Rust source changed, so rustfmt and Vitest are not needed. The CI advisory job on the PR re-reads `cargo audit`.
 
-Remaining acceptance: the owner rebuilds the portable, opens charts on `EOD DATABASE` and runs one Bhavcopy download (this downloads from the official sites over the updated TLS libraries).
+## Acceptance PASS (3 December 2026, 23:07 to 23:25 IST)
+
+- Owner rebuild of `fb2ad36`: portable SHA-256 `7DB5E17FC38DD017FAE5CCC42A37D2DE0932B11FED71233F815422706BB57D88` (rechecked independently). The app opened normally; a 1 to 2 second blank window on the first start after the rebuild is the normal first load.
+- Bhavcopy Date Range 2026-11-14..2026-12-18 on `EOD DATABASE` over the updated TLS libraries: 116,712 rows imported for 16 November to 3 December; background checkpoint finished (no pending session afterwards). 24 November failed at the sources like 10 November (probably exchange holidays not in the saved calendar); 4 to 18 December are future dates.
+- PR #162 CI 8/8 PASS. The CI `cargo audit` report fell from 23 to 7 vulnerabilities (`libsqlite3-sys` 1, `zip` 6). Merged at `346d44d`.
 
 Backup: `backups/pre_opencode_changes_20261203_225113_wave3a-lockfile-security` (4 files, SHA-256 verified).
