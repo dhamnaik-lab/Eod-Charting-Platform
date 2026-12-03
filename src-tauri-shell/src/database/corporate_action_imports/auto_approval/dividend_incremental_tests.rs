@@ -65,24 +65,32 @@ fn dividend_incremental_overlapping_groups_benchmark() {
     for id in 2..=100 {
         let symbol = format!("SYM{id}");
         let isin = format!("INE{id:09}");
-        let raw = super::super::build_import_evidence_raw_reference(Some(&symbol),Some(&isin),None,
-            Some("Test Limited"),"Interim Dividend - Rs. 5 per share",Some("2026-08-14"),None).unwrap();
+        let raw = super::super::build_import_evidence_raw_reference(
+            Some(&symbol),
+            Some(&isin),
+            None,
+            Some("Test Limited"),
+            "Interim Dividend - Rs. 5 per share",
+            Some("2026-08-14"),
+            None,
+        )
+        .unwrap();
         c.execute("INSERT INTO corporate_action_import_evidence(import_id,source_code,source_locator,captured_at,symbol_seen,isin_seen,company_name_seen,action_type_seen,event_date_seen,raw_reference,note)
           VALUES (?,'NSE_API','fixture://nse-api','2026-08-10T10:00:00Z',?,?,'Test Limited','DIVIDEND','2026-08-14',?,'fixture')",
           params![id,symbol,isin,raw]).unwrap();
     }
     let ids: Vec<i64> = (1..=100).collect();
     let start = std::time::Instant::now();
-    let cold = incremental_run(&mut c,folder.path(),ids.clone());
+    let cold = incremental_run(&mut c, folder.path(), ids.clone());
     let cold_ms = start.elapsed().as_millis();
     drop(c);
     let mut c = Connection::open(folder.path().join("incremental.sqlite")).unwrap();
     let start = std::time::Instant::now();
-    let warm = incremental_run(&mut c,folder.path(),ids);
+    let warm = incremental_run(&mut c, folder.path(), ids);
     println!("DIVIDEND_OVERLAP imports=33971 canonical=33871 symbols=100 cold_ms={cold_ms} warm_ms={} eligible={} reused={} policy_evaluated={}",start.elapsed().as_millis(),cold.eligible,warm.reused_count,100-warm.reused_count);
-    assert_eq!(cold.eligible,100);
-    assert_eq!(warm.reused_count,100);
-    assert_eq!(cold.dispositions,warm.dispositions);
+    assert_eq!(cold.eligible, 100);
+    assert_eq!(warm.reused_count, 100);
+    assert_eq!(cold.dispositions, warm.dispositions);
 }
 
 fn incremental_fixture() -> (tempfile::TempDir, Connection) {
@@ -114,21 +122,39 @@ fn incremental_fixture() -> (tempfile::TempDir, Connection) {
 #[test]
 fn dividend_incremental_peer_cache_matches_fresh_checks_and_never_includes_self() {
     let c = eligible_dividend_fixture();
-    insert_simple_cash_dividend_import(&c,2,"NSE_API","PENDING","Dividend Rs 1 per share","2026-08-14",1.0);
+    insert_simple_cash_dividend_import(
+        &c,
+        2,
+        "NSE_API",
+        "PENDING",
+        "Dividend Rs 1 per share",
+        "2026-08-14",
+        1.0,
+    );
     let mut cache = super::DividendPeerCache::default();
-    for id in [1,2,1,2] {
-        let row = get_import_row(&c,id).unwrap();
-        let fresh = super::same_date_automatic_exclusion_peer(&c,&row).unwrap();
-        let cached = super::same_date_automatic_exclusion_peer_with_cache(&c,&row,Some(&mut cache)).unwrap();
-        assert_eq!(cached,fresh);
-        assert_eq!(cached,Some("DIVIDEND".to_string()));
+    for id in [1, 2, 1, 2] {
+        let row = get_import_row(&c, id).unwrap();
+        let fresh = super::same_date_automatic_exclusion_peer(&c, &row).unwrap();
+        let cached =
+            super::same_date_automatic_exclusion_peer_with_cache(&c, &row, Some(&mut cache))
+                .unwrap();
+        assert_eq!(cached, fresh);
+        assert_eq!(cached, Some("DIVIDEND".to_string()));
     }
-    assert_eq!(cache.identities.len(),2);
-    assert_eq!(cache.peers.len(),1);
-    c.execute("UPDATE corporate_action_imports SET review_status='REJECTED' WHERE id=2",[]).unwrap();
+    assert_eq!(cache.identities.len(), 2);
+    assert_eq!(cache.peers.len(), 1);
+    c.execute(
+        "UPDATE corporate_action_imports SET review_status='REJECTED' WHERE id=2",
+        [],
+    )
+    .unwrap();
     let mut fresh_batch = super::DividendPeerCache::default();
-    let row = get_import_row(&c,1).unwrap();
-    assert_eq!(super::same_date_automatic_exclusion_peer_with_cache(&c,&row,Some(&mut fresh_batch)).unwrap(),None);
+    let row = get_import_row(&c, 1).unwrap();
+    assert_eq!(
+        super::same_date_automatic_exclusion_peer_with_cache(&c, &row, Some(&mut fresh_batch))
+            .unwrap(),
+        None
+    );
 }
 
 fn incremental_run(
