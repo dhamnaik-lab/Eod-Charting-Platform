@@ -1377,6 +1377,16 @@ pub(crate) fn lock_bhavcopy_checkpoint_lifecycle() -> AppResult<MutexGuard<'stat
         .map_err(|_| "Bhavcopy checkpoint lifecycle lock was poisoned.".to_string())
 }
 
+/// AUD-H-03: true while recovery or a (background) checkpoint is running.
+pub(crate) fn bhavcopy_checkpoint_in_progress() -> bool {
+    matches!(
+        BHAVCOPY_CHECKPOINT_LIFECYCLE_LOCK
+            .get_or_init(|| Mutex::new(()))
+            .try_lock(),
+        Err(std::sync::TryLockError::WouldBlock)
+    )
+}
+
 fn activate_coverage_after_checkpoint(app: &AppHandle, database: &Path, session: &str) {
     if let Err(error) = super::coverage::checkpoint_receipts(database, session) {
         log_runtime_event(

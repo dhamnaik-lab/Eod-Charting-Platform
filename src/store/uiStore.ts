@@ -172,6 +172,7 @@ interface UiStoreState {
   deleteDatabaseDialogOpen: boolean;
   recentDatabasesDialogOpen: boolean;
   recentDatabasesOpenRequestCount: number;
+  closeBlockedBySaveDialogOpen: boolean;
   layoutManagerDialogOpen: boolean;
   watchlistManagerDialogOpen: boolean;
   watchlistManagerOpenRequestCount: number;
@@ -244,6 +245,8 @@ interface UiStoreState {
   closeDeleteDatabaseDialog: () => void;
   openRecentDatabasesDialog: () => void;
   closeRecentDatabasesDialog: () => void;
+  openCloseBlockedBySaveDialog: () => void;
+  closeCloseBlockedBySaveDialog: () => void;
   openLayoutManagerDialog: () => void;
   closeLayoutManagerDialog: () => void;
   openWatchlistManagerDialog: () => void;
@@ -326,6 +329,7 @@ export const useUiStore = create<UiStoreState>((set, get) => ({
   scannerPatternMap: null,
   deleteDatabaseDialogOpen: false,
   recentDatabasesDialogOpen: false,
+  closeBlockedBySaveDialogOpen: false,
   recentDatabasesOpenRequestCount: 0,
   layoutManagerDialogOpen: false,
   watchlistManagerDialogOpen: false,
@@ -450,6 +454,8 @@ export const useUiStore = create<UiStoreState>((set, get) => ({
       recentDatabasesOpenRequestCount: state.recentDatabasesOpenRequestCount + 1,
     })),
   closeRecentDatabasesDialog: () => set({ recentDatabasesDialogOpen: false }),
+  openCloseBlockedBySaveDialog: () => set({ closeBlockedBySaveDialogOpen: true }),
+  closeCloseBlockedBySaveDialog: () => set({ closeBlockedBySaveDialogOpen: false }),
   openLayoutManagerDialog: () => set({ layoutManagerDialogOpen: true }),
   closeLayoutManagerDialog: () => set({ layoutManagerDialogOpen: false }),
   openWatchlistManagerDialog: () =>

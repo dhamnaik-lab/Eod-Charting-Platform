@@ -254,6 +254,8 @@ export interface DesktopShellApi {
   openExternal(url: string): Promise<{ success: boolean }>;
   syncMenuState(state: NativeMenuState): Promise<{ success: boolean }>;
   onMenuCommand(callback: (command: string, payload?: unknown) => void): () => void;
+  /** AUD-H-03: close the main window after the owner chose how to handle a running save. */
+  confirmAppClose?(mode: 'now' | 'whenDone'): Promise<{ success: boolean }>;
 }
 
 export type DesktopApi = Pick<

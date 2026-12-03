@@ -85,7 +85,7 @@ This plan is the owner-approved order of work. Each wave is one pull request unl
 | 2 Bhavcopy recovery | merged; stuck session recovered | #161 |
 | 3 Library security updates | merged (3a, 3b); `cargo audit` 23 to 6 (all `zip`, unused paths) | #162, #163 |
 | 4 Price-data checks | 4a merged; 4b accepted, waiting for merge | #164, #165 |
-| 5 Crash-safe saving | 5a (whole-file replacement, owner option A) checks PASS; 5b (safe window close) in progress | |
+| 5 Crash-safe saving | 5a (whole-file replacement, owner option A) and 5b (safe window close) checks PASS; owner rebuild and desktop checks next | |
 | 6 to 8 | not started | |
 
 ### Wave 5: crash-safe saving (alone)
