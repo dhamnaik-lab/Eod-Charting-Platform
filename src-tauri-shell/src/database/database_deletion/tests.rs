@@ -9,7 +9,11 @@ fn fixture() -> tempfile::TempDir {
     let parent = Path::new(env!("CARGO_MANIFEST_DIR"))
         .parent()
         .unwrap()
-        .join("tmp/fixtures/db-safe-01");
+        // Join each component: a "tmp/fixtures" segment reaches `cmd /C mklink` with a
+        // forward slash, which cmd reads as a switch when the path has no spaces.
+        .join("tmp")
+        .join("fixtures")
+        .join("db-safe-01");
     fs::create_dir_all(&parent).unwrap();
     tempfile::tempdir_in(parent).unwrap()
 }
