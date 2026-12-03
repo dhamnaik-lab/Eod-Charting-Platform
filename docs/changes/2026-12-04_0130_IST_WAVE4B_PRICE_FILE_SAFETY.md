@@ -39,6 +39,18 @@ Unchanged: worker cap 2, deferred `sync_data()` only on the recovery-journal APP
 
 New tests: `wave4b_a08_duplicate_dates_keep_the_last_row_on_every_write_path`, `wave4b_a03_append_uses_the_header_end_and_refuses_a_short_file`, `wave4b_a04_truncating_delete_writes_the_header_first_and_syncs`, `wave4b_a09_price_scale_zero_is_refused`, `wave4b_a08_binary_batches_keep_the_last_row_per_date_before_the_fill`.
 
-Remaining acceptance: owner rebuild; charts, one Bhavcopy download, and one quote delete on `EOD DATABASE` (a named write step that needs the owner's yes).
+## Acceptance PASS (4 December 2026, 01:48 to 02:00 IST)
+
+- Owner rebuild of `9cacfe7`: portable SHA-256 `A444C76EC80DFB3999A3B693713850F3AC03C39A111BECBE509F1094D5FC5FF0` (rechecked independently).
+- Write step on `EOD DATABASE`, done by the owner in this order: delete the NSE SBIN 2026-12-03 quote (the truncating delete path), restart the app, then a repair Date Range re-download of 2026-12-01..2026-12-03. The re-download found exactly 1 missing row (`missing rows=1`), inserted 1 date through the tail-rewrite path with 1 `sync_data`, and left the other 26,393 rows and 9,553 symbols unchanged; no new rows were held.
+- Read-only check afterwards: `eod_data/NSE/SBIN.eod` has 7,923 records, a length equal to its header count, strictly increasing dates ending on 2026-12-03 (close 1,116.00, volume 9,190,334), and a matching VERIFIED sidecar entry. The SBIN fingerprint before the delete was not captured; the restart between delete and repair shows the delete was persisted.
+- PR #165 CI 9/9 PASS at `9cacfe7` (the macOS x64 runner queued for about 22 minutes).
+
+## Follow-ups found during Wave 4 (not in this PR)
+
+- The 89 legacy NSE files with duplicate dates need a separate, owner-approved repair plan.
+- Every portable build rewrites `src-tauri-shell/Cargo.toml` with LF line endings (content unchanged); a small tooling fix or `.gitattributes` rule can stop it.
+- 2026-11-10 and 2026-11-24 (and 2026-09-14, 2026-10-02, 2026-10-20) fail at the sources the way exchange holidays do; the saved holiday calendar should be checked.
+- Two quote tests (`nsr7_quote_recovery_requires_exact_values_and_preserves_legacy_block`, `nsr7_single_delete_proves_last_quote_absent_and_keeps_the_instrument`) can fail at random in CI with `CANONICAL_PRICE_STORE_BUSY`.
 
 Backups: `backups/pre_opencode_changes_20261204_010959_wave4b-price-file-safety` (7 files), `backups/pre_opencode_changes_20261204_011339_wave4b-bhavcopy-tests`, `backups/pre_opencode_changes_20261204_013152_wave4b-reader-tests` (all SHA-256 verified). Scan evidence: ignored `tmp/wave4-price-checks/`.
