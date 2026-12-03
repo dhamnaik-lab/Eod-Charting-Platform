@@ -452,14 +452,15 @@ fn nsr7_forward_cursor_refuses_duplicate_binary_dates_and_cancellation() {
         volume: 1,
         oi: 0,
     };
-    BinaryEodFile::write_all(
-        folder.join("eod_data/NSE/TEST.eod"),
-        "TEST",
-        "NSE",
-        DEFAULT_SCALE,
-        &mut [record; 2],
-    )
-    .unwrap();
+    let path = folder.join("eod_data/NSE/TEST.eod");
+    BinaryEodFile::write_all(&path, "TEST", "NSE", DEFAULT_SCALE, &mut [record]).unwrap();
+    // The writer keeps one record per date (AUD-A-08), so build the legacy
+    // duplicate-date file the reader must still refuse byte by byte.
+    let mut bytes = std::fs::read(&path).unwrap();
+    let duplicate = bytes[bytes.len() - 64..].to_vec();
+    bytes.extend_from_slice(&duplicate);
+    bytes[8..12].copy_from_slice(&2_u32.to_le_bytes());
+    std::fs::write(&path, bytes).unwrap();
     let source = ForwardSource::in_namespace(folder, folder).unwrap();
     let mut cursor = source
         .cursor(source.resolve("TEST", "NSE").unwrap(), None)

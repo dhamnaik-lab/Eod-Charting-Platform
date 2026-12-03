@@ -3101,6 +3101,18 @@ pub(crate) fn sort_bhavcopy_binary_records(
     for symbol_records in binary_records.values_mut() {
         for records in symbol_records.values_mut() {
             records.sort_by_key(|record| record.record.date);
+            // AUD-A-08: one record per date before the previous-close fill, so
+            // the journal, the fill and the binary writer see the same rows.
+            // The last row of a date wins, as in the SQLite upsert and in
+            // `binary_eod::keep_last_record_per_date`.
+            let mut unique = Vec::<BhavcopyBinaryRecord>::with_capacity(records.len());
+            for record in records.drain(..) {
+                match unique.last_mut() {
+                    Some(last) if last.record.date == record.record.date => *last = record,
+                    _ => unique.push(record),
+                }
+            }
+            *records = unique;
             fill_missing_prev_close(records);
         }
     }

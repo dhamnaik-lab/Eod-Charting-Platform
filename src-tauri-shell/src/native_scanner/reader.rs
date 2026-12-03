@@ -509,8 +509,15 @@ mod tests {
     #[test]
     fn ns01_reader_rejects_duplicate_and_out_of_order_dates() {
         let temp = TempEod::new("duplicate");
-        let records = vec![record(20240101, 1000), record(20240101, 1000)];
+        let records = vec![record(20240101, 1000)];
         write_file(&temp, "INFY", "NSE", &records, 10000);
+        // The writer keeps one record per date (AUD-A-08), so build the legacy
+        // duplicate-date file the reader must still refuse byte by byte.
+        let mut bytes = fs::read(&temp.path).expect("read fixture");
+        let duplicate = bytes[bytes.len() - 64..].to_vec();
+        bytes.extend_from_slice(&duplicate);
+        bytes[8..12].copy_from_slice(&2_u32.to_le_bytes());
+        fs::write(&temp.path, bytes).expect("write duplicate fixture");
         let error = read_trailing_bars(&temp.path, 10, None).expect_err("must reject duplicates");
         assert!(
             error.contains("strictly date-ascending"),

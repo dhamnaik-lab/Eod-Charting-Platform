@@ -636,6 +636,8 @@ impl BinaryEodFile {
         records: &mut [EodRecord],
     ) -> Result<(Self, u128), String> {
         records.sort_by_key(|r| r.date);
+        // AUD-A-08: one record per date; the last input row wins, as in SQLite.
+        let records = keep_last_record_per_date(records.to_vec());
 
         if let Some(parent) = path.as_ref().parent() {
             fs::create_dir_all(parent).map_err(|e| e.to_string())?;
@@ -780,6 +782,11 @@ impl BinaryEodFile {
             }
         }
 
+        // AUD-A-08: collapse duplicate dates before any path writes them.
+        let mut new_records = new_records;
+        new_records.sort_by_key(|r| r.date);
+        let new_records = keep_last_record_per_date(new_records);
+
         let exists_started = Instant::now();
         let exists = path_ref.exists();
         diagnostics.exists_us += exists_started.elapsed().as_micros();
@@ -885,6 +892,17 @@ impl BinaryEodFile {
         let header = Self::read_header(&mut file)?;
         diagnostics.header_read_us += header_started.elapsed().as_micros();
         diagnostics.header_classification_reads += 1;
+        // AUD-A-03: never merge into a file shorter than its header count.
+        let data_end = HEADER_SIZE as u64 + header.record_count as u64 * RECORD_SIZE as u64;
+        let physical_length = file.metadata().map_err(|e| e.to_string())?.len();
+        if physical_length < data_end {
+            return Err(format!(
+                "EOD file {} is shorter than its header record count ({} < {} bytes); refusing to append",
+                path_ref.display(),
+                physical_length,
+                data_end
+            ));
+        }
         let existing = Self {
             path: path_ref.to_path_buf(),
             header,
@@ -932,8 +950,29 @@ impl BinaryEodFile {
     ) -> Result<BinaryAppendMergeResult, String> {
         // Write data bytes first, then update the header count, and commit both
         // mutations with one final flush + optional sync_data().
+        // AUD-A-03: append at the header-derived end, never at physical EOF.
+        // Bytes beyond the header count are not part of the file's data (an
+        // interrupted append or truncation can leave them) and are dropped; a
+        // file shorter than its header count is corrupt and is refused.
         let seek_started = Instant::now();
-        file.seek(SeekFrom::End(0)).map_err(|e| e.to_string())?;
+        let data_end = (existing.header.record_count as u64)
+            .checked_mul(RECORD_SIZE as u64)
+            .and_then(|payload| (HEADER_SIZE as u64).checked_add(payload))
+            .ok_or("EOD file header record count overflows")?;
+        let physical_length = file.metadata().map_err(|e| e.to_string())?.len();
+        if physical_length < data_end {
+            return Err(format!(
+                "EOD file {} is shorter than its header record count ({} < {} bytes); refusing to append",
+                existing.path.display(),
+                physical_length,
+                data_end
+            ));
+        }
+        if physical_length > data_end {
+            file.set_len(data_end).map_err(|e| e.to_string())?;
+        }
+        file.seek(SeekFrom::Start(data_end))
+            .map_err(|e| e.to_string())?;
         diagnostics.seek_us += seek_started.elapsed().as_micros();
 
         let data_write_started = Instant::now();
@@ -1012,6 +1051,10 @@ impl BinaryEodFile {
 
         let record_count = u32::from_le_bytes(buffer[8..12].try_into().unwrap());
         let price_scale = u32::from_le_bytes(buffer[12..16].try_into().unwrap());
+        // AUD-A-09: a zero scale would turn every stored price into inf/NaN.
+        if price_scale == 0 {
+            return Err("Invalid EOD file price scale 0".to_string());
+        }
 
         let symbol = String::from_utf8_lossy(&buffer[16..48])
             .trim_matches('\0')
@@ -1369,18 +1412,23 @@ impl BinaryEodFile {
         Ok(dates)
     }
 
+    /// AUD-A-04: write the smaller header count first, then shorten the file,
+    /// then sync. An interruption between the steps leaves only unreferenced
+    /// bytes past the header count, which readers ignore and the next append
+    /// drops; the header can never claim records the file does not hold.
     fn truncate_file_to_record_count(path: &Path, new_count: usize) -> AppResult<()> {
         let mut file = fs::OpenOptions::new()
             .read(true)
             .write(true)
             .open(path)
             .map_err(|e| e.to_string())?;
-        file.set_len((HEADER_SIZE + new_count * RECORD_SIZE) as u64)
-            .map_err(|e| e.to_string())?;
         file.seek(SeekFrom::Start(8)).map_err(|e| e.to_string())?;
         file.write_all(&(new_count as u32).to_le_bytes())
             .map_err(|e| e.to_string())?;
-        file.flush().map_err(|e| e.to_string())
+        file.flush().map_err(|e| e.to_string())?;
+        file.set_len((HEADER_SIZE + new_count * RECORD_SIZE) as u64)
+            .map_err(|e| e.to_string())?;
+        sync_data_with_v17a_test_probe(&file).map_err(|e| e.to_string())
     }
 
     pub fn get_status<P: AsRef<Path>>(path: P, symbol: &str, exchange: &str) -> BinaryEodStatus {
@@ -1967,6 +2015,19 @@ fn binary_file_modified_time_ns(metadata: &fs::Metadata) -> Result<i64, String> 
         .map_err(|error| format!("EOD file modified time predates Unix epoch: {error}"))?;
     i64::try_from(duration.as_nanos())
         .map_err(|_| "EOD file modified timestamp exceeds i64 range".to_string())
+}
+
+/// AUD-A-08: collapse records already sorted by date (stable) to one per date.
+/// The last input record of each date wins, matching the SQLite upsert.
+pub(crate) fn keep_last_record_per_date(records: Vec<EodRecord>) -> Vec<EodRecord> {
+    let mut unique: Vec<EodRecord> = Vec::with_capacity(records.len());
+    for record in records {
+        match unique.last_mut() {
+            Some(last) if last.date == record.date => *last = record,
+            _ => unique.push(record),
+        }
+    }
+    unique
 }
 
 fn encode_record(r: &EodRecord) -> [u8; RECORD_SIZE] {
@@ -2940,6 +3001,157 @@ mod tests {
             v17a_test_sync_data_calls() >= 1,
             "a newly-created .eod file must cross an explicit sync_data durability barrier before the write returns"
         );
+    }
+
+    fn wave4b_record(date: u32, close: i64) -> EodRecord {
+        EodRecord {
+            date,
+            flags: 0,
+            open: close,
+            high: close,
+            low: close,
+            close,
+            prev_close: 0,
+            volume: 1,
+            oi: 0,
+        }
+    }
+
+    fn wave4b_dates(path: &Path) -> Vec<(u32, i64)> {
+        BinaryEodFile::open(path)
+            .unwrap()
+            .read_all()
+            .unwrap()
+            .into_iter()
+            .map(|record| (record.date, record.close))
+            .collect()
+    }
+
+    #[test]
+    fn wave4b_a08_duplicate_dates_keep_the_last_row_on_every_write_path() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("DUP.eod");
+        // New file.
+        let created = BinaryEodFile::append_or_merge_records_with_stats(
+            &path,
+            "DUP",
+            "NSE",
+            DEFAULT_SCALE,
+            vec![
+                wave4b_record(20260102, 20),
+                wave4b_record(20260101, 10),
+                wave4b_record(20260102, 21),
+            ],
+        )
+        .unwrap();
+        assert_eq!(created.stats.inserted_dates, vec![20260101, 20260102]);
+        assert_eq!(wave4b_dates(&path), vec![(20260101, 10), (20260102, 21)]);
+        // Append newest.
+        BinaryEodFile::append_or_merge_records_with_stats(
+            &path,
+            "DUP",
+            "NSE",
+            DEFAULT_SCALE,
+            vec![wave4b_record(20260103, 30), wave4b_record(20260103, 31)],
+        )
+        .unwrap();
+        assert_eq!(
+            wave4b_dates(&path),
+            vec![(20260101, 10), (20260102, 21), (20260103, 31)]
+        );
+        // Full write.
+        let mut records = vec![wave4b_record(20260105, 50), wave4b_record(20260105, 51)];
+        BinaryEodFile::write_all(&path, "DUP", "NSE", DEFAULT_SCALE, &mut records).unwrap();
+        assert_eq!(BinaryEodFile::open(&path).unwrap().header.record_count, 1);
+        assert_eq!(wave4b_dates(&path), vec![(20260105, 51)]);
+        assert!(BinaryEodFile::open(&path)
+            .unwrap()
+            .forward_records()
+            .is_ok());
+    }
+
+    #[test]
+    fn wave4b_a03_append_uses_the_header_end_and_refuses_a_short_file() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("TAIL.eod");
+        let mut records = vec![wave4b_record(20260101, 10)];
+        BinaryEodFile::write_all(&path, "TAIL", "NSE", DEFAULT_SCALE, &mut records).unwrap();
+        // Unreferenced bytes past the header count (an interrupted write).
+        let mut file = fs::OpenOptions::new().append(true).open(&path).unwrap();
+        file.write_all(&[0x7f_u8; RECORD_SIZE + 5]).unwrap();
+        drop(file);
+        BinaryEodFile::append_or_merge_records_with_stats(
+            &path,
+            "TAIL",
+            "NSE",
+            DEFAULT_SCALE,
+            vec![wave4b_record(20260102, 20)],
+        )
+        .unwrap();
+        assert_eq!(
+            fs::metadata(&path).unwrap().len(),
+            (HEADER_SIZE + 2 * RECORD_SIZE) as u64
+        );
+        assert_eq!(wave4b_dates(&path), vec![(20260101, 10), (20260102, 20)]);
+
+        // A header that lists more records than the file holds is refused.
+        let mut file = fs::OpenOptions::new().write(true).open(&path).unwrap();
+        file.seek(SeekFrom::Start(8)).unwrap();
+        file.write_all(&5_u32.to_le_bytes()).unwrap();
+        drop(file);
+        let before = fs::read(&path).unwrap();
+        let error = BinaryEodFile::append_or_merge_records_with_stats(
+            &path,
+            "TAIL",
+            "NSE",
+            DEFAULT_SCALE,
+            vec![wave4b_record(20260103, 30)],
+        )
+        .unwrap_err();
+        assert!(
+            error.contains("shorter than its header record count"),
+            "{error}"
+        );
+        assert_eq!(fs::read(&path).unwrap(), before);
+    }
+
+    #[test]
+    fn wave4b_a04_truncating_delete_writes_the_header_first_and_syncs() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("DEL.eod");
+        let mut records = vec![
+            wave4b_record(20260101, 10),
+            wave4b_record(20260102, 20),
+            wave4b_record(20260103, 30),
+        ];
+        BinaryEodFile::write_all(&path, "DEL", "NSE", DEFAULT_SCALE, &mut records).unwrap();
+        v17a_test_reset_sync_data_calls();
+        assert_eq!(
+            BinaryEodFile::delete_records_in_range(&path, 20260102, 20260103).unwrap(),
+            2
+        );
+        assert_eq!(v17a_test_sync_data_calls(), 1);
+        assert_eq!(BinaryEodFile::open(&path).unwrap().header.record_count, 1);
+        assert_eq!(
+            fs::metadata(&path).unwrap().len(),
+            (HEADER_SIZE + RECORD_SIZE) as u64
+        );
+        assert_eq!(wave4b_dates(&path), vec![(20260101, 10)]);
+    }
+
+    #[test]
+    fn wave4b_a09_price_scale_zero_is_refused() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("SCALE.eod");
+        let mut records = vec![wave4b_record(20260101, 10)];
+        BinaryEodFile::write_all(&path, "SCALE", "NSE", DEFAULT_SCALE, &mut records).unwrap();
+        let mut file = fs::OpenOptions::new().write(true).open(&path).unwrap();
+        file.seek(SeekFrom::Start(12)).unwrap();
+        file.write_all(&0_u32.to_le_bytes()).unwrap();
+        drop(file);
+        assert!(BinaryEodFile::open(&path)
+            .unwrap_err()
+            .contains("price scale 0"));
     }
 
     #[test]
