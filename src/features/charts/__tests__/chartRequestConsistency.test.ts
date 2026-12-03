@@ -383,6 +383,80 @@ describe('chart request ownership', () => {
     expect(h.getState().chartTabs[0].paneScaleOverrides.price).toEqual(matchingRange);
   });
 
+  describe('Auto-Tile startup restore', () => {
+    const snapshot = (path: string) => ({ activeDatabasePath: path, watchlists: [] } as unknown as NonNullable<ChartStoreState['snapshot']>);
+    const bank = { symbol: 'BANKNIFTY', exchange: 'NSE_INDEX' };
+    const withBank = (h: ReturnType<typeof harness>) => h.getState().chartTabs.map((tab) => tab.id === 'two'
+      ? { ...tab, instrument: bank, requestedInstrument: bank }
+      : tab);
+
+    it('loads the other visible tiles after the active chart', async () => {
+      vi.useFakeTimers(); vi.stubGlobal('window', { setTimeout });
+      const h = harness();
+      startup.workspace.mockResolvedValue({ chartTabs: withBank(h), activeChartTabId: 'one', layoutMode: 'tile' });
+      h.read.mockImplementation(async (input) => result(input.symbol, input.symbol === 'BANKNIFTY' ? 500 : 100));
+      await h.hydration.applySnapshot(snapshot('db-A'));
+      await vi.advanceTimersByTimeAsync(45);
+      await vi.waitFor(() => expect(h.read).toHaveBeenCalledTimes(2));
+      expect(h.read.mock.calls.map(([input]) => input.symbol)).toEqual(['NIFTY', 'BANKNIFTY']);
+      expect(h.read.mock.calls[0][0]).toEqual(expect.objectContaining({ forceReload: true }));
+      await vi.waitFor(() => expect(h.getState().chartTabs[1].rawBars[0]?.close).toBe(500));
+      expect(h.getState().chartTabs[0].rawBars[0].close).toBe(100);
+      expect(h.toast).not.toHaveBeenCalled();
+      vi.clearAllTimers();
+    });
+
+    it('keeps a Single layout restore to the active chart', async () => {
+      vi.useFakeTimers(); vi.stubGlobal('window', { setTimeout });
+      const h = harness();
+      startup.workspace.mockResolvedValue({ chartTabs: withBank(h), activeChartTabId: 'one', layoutMode: 'single' });
+      h.read.mockResolvedValue(result());
+      await h.hydration.applySnapshot(snapshot('db-A'));
+      await vi.advanceTimersByTimeAsync(45);
+      await vi.advanceTimersByTimeAsync(45);
+      expect(h.read.mock.calls.map(([input]) => input.symbol)).toEqual(['NIFTY']);
+      expect(h.getState().chartTabs[1].rawBars).toHaveLength(0);
+      vi.clearAllTimers();
+    });
+
+    it('loads only the six visible tiles', async () => {
+      vi.useFakeTimers(); vi.stubGlobal('window', { setTimeout });
+      const h = harness();
+      const tabs = Array.from({ length: 7 }, (_, index) => {
+        const instrument = { symbol: 'S' + index, exchange: 'NSE_INDEX' };
+        return { ...createBlankChartTab(index + 1), id: 't' + index, instrument, requestedInstrument: instrument };
+      });
+      startup.workspace.mockResolvedValue({ chartTabs: tabs, activeChartTabId: 't0', layoutMode: 'tile' });
+      h.read.mockImplementation(async (input) => result(input.symbol));
+      await h.hydration.applySnapshot(snapshot('db-A'));
+      await vi.advanceTimersByTimeAsync(45);
+      await vi.waitFor(() => expect(h.read).toHaveBeenCalledTimes(6));
+      await vi.advanceTimersByTimeAsync(45);
+      expect(h.read.mock.calls.map(([input]) => input.symbol)).toEqual(['S0', 'S1', 'S2', 'S3', 'S4', 'S5']);
+      vi.clearAllTimers();
+    });
+
+    it('stops loading background tiles when a newer snapshot replaces the workspace', async () => {
+      vi.useFakeTimers(); vi.stubGlobal('window', { setTimeout });
+      const h = harness(); const active = deferred<EodDataResult>();
+      const first = withBank(h); const second = h.getState().chartTabs;
+      startup.workspace
+        .mockResolvedValueOnce({ chartTabs: first, activeChartTabId: 'one', layoutMode: 'tile' })
+        .mockResolvedValueOnce({ chartTabs: second, activeChartTabId: 'one', layoutMode: 'single' });
+      h.read.mockReturnValueOnce(active.promise).mockResolvedValue(result());
+      await h.hydration.applySnapshot(snapshot('db-A'));
+      await vi.advanceTimersByTimeAsync(45);
+      expect(h.read).toHaveBeenCalledTimes(1);
+      await h.hydration.applySnapshot(snapshot('db-B'));
+      active.resolve(result());
+      await vi.advanceTimersByTimeAsync(45);
+      await vi.advanceTimersByTimeAsync(45);
+      expect(h.read.mock.calls.map(([input]) => input.symbol)).not.toContain('BANKNIFTY');
+      expect(h.read).toHaveBeenLastCalledWith(expect.objectContaining({ databasePath: 'db-B' }));
+      vi.clearAllTimers();
+    });
+  });
+
   it('does not reset saved manual price axes during an ordinary same-symbol hydration', async () => {
     const h = harness();
     const manualRange = { min: 72000, max: 88000 };

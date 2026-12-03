@@ -1,6 +1,8 @@
 import {
   createChartWorkspace,
+  shouldHydrateChartTab,
 } from '@/features/charts/chartTabWorkspaceService';
+import { getVisibleTileTabs } from '@/features/charts/chartAutoTileLayout';
 import { beginChartRequest, invalidateChartRequests } from '@/features/charts/chartLoadGuard';
 import { readLatestChartData } from '@/platform/chartRequestErrors';
 import {
@@ -300,16 +302,38 @@ export function createChartSnapshotHydrationController(
         deps.setAutosaveSignature(stringifyWorkspaceState({ ...workspace, workspaceLayoutMode: resolveWorkspaceLayoutMode(persistedWorkspace) }));
 
         const activeTab = getActiveChartTab(workspace.chartTabs, workspace.activeChartTabId);
-        if (activeTab?.instrument) {
+        // Auto-Tile shows up to six tiles at once. Load the other visible tiles after
+        // the active chart, one at a time; hidden tabs still load when selected.
+        const backgroundTileIds = resolveWorkspaceLayoutMode(persistedWorkspace) === 'single'
+          ? []
+          : getVisibleTileTabs(workspace.chartTabs, workspace.activeChartTabId)
+            .filter((tab) => tab.id !== workspace.activeChartTabId && (tab.requestedInstrument ?? tab.instrument))
+            .map((tab) => tab.id);
+        if (activeTab?.instrument || backgroundTileIds.length > 0) {
           window.setTimeout(() => {
             if (hydrationToken !== snapshotHydrationToken) return;
-            void hydrateChartTabData(workspace.activeChartTabId, {
-              adjusted: startupAdjustedMode,
-              includeDividendAdjustments: startupDividendAdjustments,
-              includeRightsAdjustments: startupRightsAdjustments,
-              forceReload: true,
-              validateRestoredPriceScale: true,
-            });
+            void (async () => {
+              if (activeTab?.instrument) {
+                await hydrateChartTabData(workspace.activeChartTabId, {
+                  adjusted: startupAdjustedMode,
+                  includeDividendAdjustments: startupDividendAdjustments,
+                  includeRightsAdjustments: startupRightsAdjustments,
+                  forceReload: true,
+                  validateRestoredPriceScale: true,
+                });
+              }
+              for (const tabId of backgroundTileIds) {
+                if (hydrationToken !== snapshotHydrationToken) return;
+                const state = deps.getState();
+                const tab = state.chartTabs.find((candidate) => candidate.id === tabId);
+                if (state.workspaceLayoutMode === 'single' || !shouldHydrateChartTab(
+                  tab, state.adjustedMode, state.includeDividendAdjustments, state.includeRightsAdjustments,
+                )) {
+                  continue;
+                }
+                await hydrateChartTabData(tabId, { validateRestoredPriceScale: true });
+              }
+            })();
           }, 40);
         }
 
