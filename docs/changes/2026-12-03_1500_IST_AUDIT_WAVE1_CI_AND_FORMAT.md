@@ -66,4 +66,4 @@ Backup for these files: `backups/pre_opencode_changes_20261203_151355_audit-wave
 
 ## Next
 
-After the owner merges PR #159: Wave 2 (price-file checks AUD-A-03, A-04, A-09, A-08, A-05 and Bhavcopy row checks AUD-C-02, C-11, C-14). A separate dependency-update PR for the active-path advisories above is proposed and awaits the owner's decision.
+After the owner merges PR #159, follow the [waves plan](../plans/2026-12-03_IST_AUDIT_FIX_WAVES_PLAN.md): Wave 2 Bhavcopy recovery, then Wave 3 library security updates for the active-path advisories above, then the price-data checks and later waves.
