@@ -83,9 +83,7 @@ pub fn list_market_holidays(app: AppHandle) -> AppResult<Vec<MarketHoliday>> {
 
 #[tauri::command]
 pub fn add_market_holiday(app: AppHandle, date: String, name: String) -> AppResult<MarketHoliday> {
-    if date.len() != 10 || date.as_bytes()[4] != b'-' || date.as_bytes()[7] != b'-' {
-        return Err("Holiday date must be in YYYY-MM-DD format.".to_string());
-    }
+    validate_holiday_date(&date)?;
     let name = name.trim().to_string();
     if name.is_empty() {
         return Err("Holiday name must not be empty.".to_string());
@@ -431,6 +429,18 @@ pub fn weekday_name(weekday: Weekday) -> &'static str {
     }
 }
 
+/// AUD-C-14: a user holiday must be a real calendar date in YYYY-MM-DD form.
+fn validate_holiday_date(date: &str) -> AppResult<()> {
+    if date.len() != 10
+        || date.as_bytes()[4] != b'-'
+        || date.as_bytes()[7] != b'-'
+        || parse_trade_date(date).is_err()
+    {
+        return Err("Holiday date must be a real date in YYYY-MM-DD format.".to_string());
+    }
+    Ok(())
+}
+
 pub fn parse_trade_date(value: &str) -> AppResult<NaiveDate> {
     NaiveDate::parse_from_str(value, "%Y-%m-%d").map_err(|_| format!("Invalid trade date: {value}"))
 }
@@ -595,6 +605,27 @@ pub fn resolve_exchange_date_window(
                     Ok(Some((start_date, end_date)))
                 }
             }
+        }
+    }
+}
+
+#[cfg(test)]
+mod wave4a_holiday_date_tests {
+    use super::validate_holiday_date;
+
+    #[test]
+    fn wave4a_user_holiday_must_be_a_real_date() {
+        validate_holiday_date("2026-11-24").unwrap();
+        validate_holiday_date("2028-02-29").unwrap();
+        for bad in [
+            "2026-13-45",
+            "abcd-ef-gh",
+            "2026-02-30",
+            "2027-02-29",
+            "2026-1-05",
+            "",
+        ] {
+            assert!(validate_holiday_date(bad).is_err(), "{bad}");
         }
     }
 }

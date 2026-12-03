@@ -108,16 +108,11 @@ fn parse_csv_impl(
             .find_map(|name| normalized_headers.iter().position(|header| header == name))
     };
 
-    let symbol_idx = get_column_index(&[
-        "SYMBOL",
-        "TCKRSYMB",
-        "SC_CODE",
-        "SC_NAME",
-        "SCGROUP",
-        "CODE",
-        "INDEX_NAME",
-        "INDEXNAME",
-    ]);
+    // AUD-C-11: only official identifiers. Company-name and group columns
+    // (SC_NAME, SCGROUP, CODE) must never become a symbol; a file without an
+    // identifier column fails with "columns not found" instead.
+    let symbol_idx =
+        get_column_index(&["SYMBOL", "TCKRSYMB", "SC_CODE", "INDEX_NAME", "INDEXNAME"]);
     let series_idx = get_column_index(&[
         "SERIES",
         "SCTY_SRS",
@@ -448,8 +443,17 @@ fn parse_csv_impl(
             symbol.clone()
         };
         let prev_close_value = prev_close_idx.map(|idx| parse_decimal(&get_csv_value(row, idx)));
+        // A non-finite volume becomes -1 so security admission holds the row
+        // (AUD-C-02) instead of a NaN cast silently storing 0 or i64::MAX.
         let volume_value = volume_idx
-            .map(|idx| parse_decimal(&get_csv_value(row, idx)).round() as i64)
+            .map(|idx| {
+                let volume = parse_decimal(&get_csv_value(row, idx));
+                if volume.is_finite() {
+                    volume.round() as i64
+                } else {
+                    -1
+                }
+            })
             .unwrap_or(0_i64);
         let oi_value = oi_idx
             .map(|idx| parse_decimal(&get_csv_value(row, idx)).round() as i64)

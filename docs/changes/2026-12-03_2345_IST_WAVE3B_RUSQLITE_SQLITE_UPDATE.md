@@ -27,6 +27,12 @@ rusqlite 0.43 `prepare` and `execute` now return `MultipleStatement` for SQL tex
 | Shared Cargo full `test` | PASS, 1,529 passed, 0 failed, 34 ignored |
 | `npx.cmd vitest run --dir src src/features/corporateActions` | PASS, 74 files, 592 tests |
 
-Remaining acceptance: owner portable rebuild; open charts and run one Bhavcopy download on `EOD DATABASE`; open Corporate Actions and run Load & Validate once (no Approve).
+## Acceptance PASS (3 December 2026, 23:51 to 4 December 2026, 00:11 IST)
+
+- Owner rebuild of `e329677`: portable SHA-256 `EA7E9681D493DBEE7B8AD4400C03AE0A2F9552AD02A97F0CDAF5C55C8461D4AA` (rechecked independently).
+- Charts opened. Bhavcopy Update on `EOD DATABASE` imported 15,891 rows (September and October retry dates, 27 to 30 October) and its background checkpoint completed (84 files); no pending session afterwards.
+- Corporate Actions Load & Validate completed in 5 minutes 58 seconds: 14,754 loaded, 2 Ready, 48 Blocked, 14,704 Deferred, no approvals. The exported reconciliation preview has 14,754 rows.
+- PR #163 CI 9/9 PASS; `cargo audit` 6 vulnerabilities (all `zip`). Merged at `2cf887b`.
+- The Tauri build rewrote `src-tauri-shell/Cargo.toml` with LF line endings (content unchanged); CRLF was restored in the working copy.
 
 Backups: `backups/pre_opencode_changes_20261203_233022_wave3b-rusqlite-sqlite` (Cargo files and docs) and `backups/pre_opencode_changes_20261203_233614_wave3b-rusqlite-source-from-git` (the three source files, copied from git `HEAD` because they were edited before their backup was taken).

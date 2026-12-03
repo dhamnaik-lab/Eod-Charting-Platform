@@ -822,3 +822,116 @@ fn bhav03a_matched_block_does_not_hide_real_cross_date_class_conflict() {
         3
     );
 }
+
+#[test]
+fn wave4a_invalid_equity_rows_are_held_with_evidence_in_both_stores() {
+    for binary in [false, true] {
+        let path = db();
+        let connection = open_prepared_fixture_connection(&path).unwrap();
+        if binary {
+            set_price_storage_mode(&connection, PriceStorageMode::Binary).unwrap();
+        }
+        let file = parse(
+            "GOOD,EQ,100,110,90,105,99,200,20-NOV-2014,
+             CLOSEOUT,EQ,11.27,11.27,11.27,10.98,11.3,500,20-NOV-2014,
+             ZEROOPEN,EQ,0,110,90,105,99,200,20-NOV-2014,
+             HIGHLOW,EQ,100,90,110,100,99,200,20-NOV-2014,
+             OPENOUT,EQ,120,110,90,105,99,200,20-NOV-2014,
+             NANCLOSE,EQ,100,110,90,NaN,99,200,20-NOV-2014,
+             NEGVOL,EQ,100,110,90,105,99,-5,20-NOV-2014,
+             INFVOL,EQ,100,110,90,105,99,inf,20-NOV-2014,
+",
+        );
+        let (result, _) = insert_parsed_bhavcopy_files(&path, &[file]).unwrap();
+        // The official close may sit outside the high-low range; that row is kept.
+        assert_eq!(result[0].rows_inserted, 2, "binary={binary}");
+        assert_eq!(result[0].admission.conflicted, 6);
+        assert_eq!(result[0].admission.invalid, 6);
+        let message = result[0].admission.message().unwrap();
+        assert!(message.contains("blocked 6 rows (6 with invalid prices, volume or symbol)"));
+        let evidence: serde_json::Value = serde_json::from_slice(
+            &fs::read(result[0].admission.evidence.as_ref().unwrap()).unwrap(),
+        )
+        .unwrap();
+        let reason = |symbol: &str| {
+            evidence["rows"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .find(|row| row["symbol"] == symbol)
+                .map(|row| row["reason"].as_str().unwrap().to_string())
+                .unwrap()
+        };
+        assert_eq!(reason("GOOD"), "ADMITTED");
+        assert_eq!(reason("CLOSEOUT"), "ADMITTED");
+        assert_eq!(reason("ZEROOPEN"), "INVALID_PRICE_VALUE");
+        assert_eq!(reason("HIGHLOW"), "INVALID_OHLC_RANGE");
+        assert_eq!(reason("OPENOUT"), "INVALID_OHLC_RANGE");
+        assert_eq!(reason("NANCLOSE"), "INVALID_PRICE_VALUE");
+        assert_eq!(reason("NEGVOL"), "INVALID_VOLUME");
+        assert_eq!(reason("INFVOL"), "INVALID_VOLUME");
+        let stored: i64 = connection
+            .query_row("SELECT count(*) FROM instruments", [], |r| r.get(0))
+            .unwrap();
+        assert_eq!(stored, 2);
+    }
+}
+
+#[test]
+fn wave4a_bse_equity_rows_get_the_same_price_checks() {
+    let path = db();
+    let mut file = parse(
+        "500325,A,100,110,90,105,99,200,20-NOV-2014,
+         500180,A,100,90,110,100,99,200,20-NOV-2014,
+",
+    );
+    file.exchange = "BSE".into();
+    let admission = admit(&path, &[file]).unwrap();
+    assert_eq!(admission.masks, vec![vec![true, false]]);
+    assert_eq!(admission.reports[0].invalid, 1);
+    assert_eq!(admission.reports[0].conflicted, 1);
+}
+
+#[test]
+fn wave4a_unsafe_symbols_are_held_before_any_file_is_written() {
+    let path = db();
+    let connection = open_prepared_fixture_connection(&path).unwrap();
+    set_price_storage_mode(&connection, PriceStorageMode::Binary).unwrap();
+    let mut file = parse(
+        "SAFE,EQ,100,110,90,105,99,200,20-NOV-2014,
+         CON,EQ,100,110,90,105,99,200,20-NOV-2014,
+         TRAIL.,EQ,100,110,90,105,99,200,20-NOV-2014,
+",
+    );
+    let mut escape = file.rows[0].clone();
+    escape.symbol = "..\\ESCAPE".into();
+    file.rows.push(escape);
+    let (result, _) = insert_parsed_bhavcopy_files(&path, &[file]).unwrap();
+    assert_eq!(result[0].rows_inserted, 1);
+    assert_eq!(result[0].admission.invalid, 3);
+    let folder = path.parent().unwrap();
+    assert!(folder.join("eod_data/NSE/SAFE.eod").exists());
+    assert!(!folder.join("eod_data/ESCAPE.eod").exists());
+    let names: Vec<_> = fs::read_dir(folder.join("eod_data/NSE"))
+        .unwrap()
+        .map(|entry| entry.unwrap().file_name().to_string_lossy().into_owned())
+        .collect();
+    assert_eq!(names, vec!["SAFE.eod".to_string()]);
+}
+
+#[test]
+fn wave4a_company_name_and_group_columns_are_never_symbols() {
+    for header in ["SC_NAME", "SCGROUP", "CODE"] {
+        let text =
+            format!("{header},OPEN,HIGH,LOW,CLOSE,NO_OF_SHRS\nRELIANCE INDUSTRIES,1,2,1,2,10\n");
+        let file = parse_bhavcopy_csv(&text, "BSE", "2014-11-20", &[]).unwrap();
+        assert!(file.rows.is_empty(), "{header}");
+        assert!(
+            file.debug
+                .as_deref()
+                .unwrap_or_default()
+                .starts_with("Columns not found"),
+            "{header}"
+        );
+    }
+}
