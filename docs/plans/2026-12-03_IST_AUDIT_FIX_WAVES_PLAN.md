@@ -75,7 +75,17 @@ This plan is the owner-approved order of work. Each wave is one pull request unl
 - Findings: AUD-A-03, A-04, A-09, A-08, A-05, C-02, C-11, C-14.
 - Change: reject impossible equity rows (zero or non-finite prices, high below low, negative volume) and keep them as held evidence; check file length and header before appending; delete quotes header-first with a disk sync; one record per date; safe file names from downloaded symbols; no company-name or group columns as symbols; real date check for manual holidays.
 - You will notice: rejected rows in the download log instead of on charts.
-- Split (owner decision, 4 December 2026): Wave 4a covers C-02, A-05, C-11 and C-14 ([Wave 4a change record](../changes/2026-12-04_0040_IST_WAVE4A_PRICE_ROW_CHECKS.md)); Wave 4b covers A-03, A-04, A-08 and A-09. A read-only scan showed official rows whose close lies outside high-low, so 4a does not require `low <= close <= high`.
+- Split (owner decision, 4 December 2026): Wave 4a covers C-02, A-05, C-11 and C-14 ([Wave 4a change record](../changes/2026-12-04_0040_IST_WAVE4A_PRICE_ROW_CHECKS.md)); Wave 4b covers A-03, A-04, A-08 and A-09. A read-only scan showed official rows whose close lies outside high-low, so 4a does not require `low <= close <= high`. 4a merged (PR #164). 4b (PR #165) passed rebuild and delete-and-restore acceptance on 4 December 2026. [Wave 4b change record](../changes/2026-12-04_0130_IST_WAVE4B_PRICE_FILE_SAFETY.md); the 89 legacy NSE files with duplicate dates need a separate repair plan.
+
+### Status (4 December 2026, 02:15 IST)
+
+| Wave | State | PR |
+|---|---|---|
+| 1 Safe base | merged | #159 |
+| 2 Bhavcopy recovery | merged; stuck session recovered | #161 |
+| 3 Library security updates | merged (3a, 3b); `cargo audit` 23 to 6 (all `zip`, unused paths) | #162, #163 |
+| 4 Price-data checks | 4a merged; 4b accepted, waiting for merge | #164, #165 |
+| 5 to 8 | not started | |
 
 ### Wave 5: crash-safe saving (alone)
 

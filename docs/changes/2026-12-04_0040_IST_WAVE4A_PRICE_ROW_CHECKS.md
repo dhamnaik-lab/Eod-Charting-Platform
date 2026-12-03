@@ -33,6 +33,10 @@ Not changed: index-row checks (already present), the existing silent skip of equ
 
 New tests: `wave4a_invalid_equity_rows_are_held_with_evidence_in_both_stores`, `wave4a_bse_equity_rows_get_the_same_price_checks`, `wave4a_unsafe_symbols_are_held_before_any_file_is_written`, `wave4a_company_name_and_group_columns_are_never_symbols`, `wave4a_user_holiday_must_be_a_real_date`.
 
-Remaining acceptance: owner rebuild and one Bhavcopy download on `EOD DATABASE`.
+## Acceptance PASS (4 December 2026, 00:48 to 00:59 IST)
+
+- Owner rebuild of `8d5bc79`: portable SHA-256 `8501E50C737FA4F9877BF475BEC6148D9E4D3DCA5D2EBB2CC87D9380D5FCA4CB` (rechecked independently).
+- Bhavcopy Date Range 2026-12-01..2026-12-03 on `EOD DATABASE`, then a repair re-download of the same range: 26,394 parsed rows through admission, 9,554 symbols unchanged, 0 rows held by the new checks. The one held NSE row per day is the existing `SYMBOL_SECURITY_CLASS_CONFLICT` hold for IRBIT (series IV).
+- PR #164 CI 9/9 PASS. Merged at `9fa47d8`. The build again rewrote `src-tauri-shell/Cargo.toml` with LF line endings; CRLF was restored.
 
 Backup: `backups/pre_opencode_changes_20261204_002930_wave4a-price-row-checks` (10 files, SHA-256 verified). Scan evidence: ignored `tmp/wave4-price-checks/`.

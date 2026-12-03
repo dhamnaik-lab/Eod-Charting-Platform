@@ -2822,6 +2822,48 @@ fn fill_missing_prev_close_uses_the_previous_batch_close() {
 }
 
 #[test]
+fn wave4b_a08_binary_batches_keep_the_last_row_per_date_before_the_fill() {
+    fn rec(file_index: usize, date: u32, close: i64, prev_close: i64) -> BhavcopyBinaryRecord {
+        BhavcopyBinaryRecord {
+            file_index,
+            record: EodRecord {
+                date,
+                flags: 0,
+                open: close,
+                high: close,
+                low: close,
+                close,
+                prev_close,
+                volume: 1,
+                oi: 0,
+            },
+        }
+    }
+    use std::collections::HashMap;
+    let mut batch = HashMap::new();
+    batch
+        .entry("NSE".to_string())
+        .or_insert_with(HashMap::new)
+        .insert(
+            "DUP".to_string(),
+            vec![
+                rec(0, 20240102, 200, 0),
+                rec(1, 20240101, 100, 0),
+                rec(2, 20240102, 210, 0),
+            ],
+        );
+    let sorted = super::ingestion::sort_bhavcopy_binary_records(batch);
+    let records = &sorted["NSE"]["DUP"];
+    assert_eq!(records.len(), 2);
+    assert_eq!(records[1].file_index, 2, "the last row of a date wins");
+    assert_eq!(records[1].record.close, 210);
+    assert_eq!(
+        records[1].record.prev_close, 100,
+        "filled from the kept rows"
+    );
+}
+
+#[test]
 fn bhav01_bse_filename_absence_requires_expected_empty_array() {
     assert_eq!(
         transport::parse_bse_api_filename(br#"{"ds":[]}"#, "ds").unwrap(),

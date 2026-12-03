@@ -781,6 +781,16 @@ fn journal_rows_by_symbol<'a>(
     }
     for symbol_rows in grouped.values_mut() {
         symbol_rows.sort_by_key(|row| row.binary_date);
+        // AUD-A-08: the binary writer keeps the last row of each date, so the
+        // expected tail does too (journal order breaks ties, as in the writer).
+        let mut unique = Vec::<&RecoveryJournalRow>::with_capacity(symbol_rows.len());
+        for row in symbol_rows.drain(..) {
+            match unique.last_mut() {
+                Some(last) if last.binary_date == row.binary_date => *last = row,
+                _ => unique.push(row),
+            }
+        }
+        *symbol_rows = unique;
     }
     grouped
 }
