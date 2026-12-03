@@ -336,11 +336,7 @@ impl BatchInputs {
             format!("SELECT * FROM {table} WHERE {owner} IN (SELECT value FROM json_each(?))");
         if columns.is_empty() || !missing.is_empty() {
             let mut s = c.prepare(&sql).map_err(|e| e.to_string())?;
-            let names: Vec<String> = s
-                .column_names()
-                .iter()
-                .map(|name| name.to_string())
-                .collect();
+            let names: Vec<String> = s.column_names().map(|name| name.to_string()).collect();
             let owner_index = s.column_index(owner).map_err(|e| e.to_string())?;
             let id_index = s.column_index("id").unwrap_or(owner_index);
             let json = serde_json::to_string(&missing).map_err(|e| e.to_string())?;

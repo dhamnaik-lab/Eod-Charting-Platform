@@ -523,7 +523,6 @@ fn tagged_rows(c: &Connection, sql: &str, parameters: &[SqlValue]) -> AppResult<
     let mut statement = c.prepare(sql).map_err(|e| e.to_string())?;
     let columns = statement
         .column_names()
-        .iter()
         .map(|s| s.to_string())
         .collect::<Vec<_>>();
     let mut query = statement
