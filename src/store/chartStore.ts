@@ -12,6 +12,7 @@ import {
   applyCompareOverlaysTimeframe,
 } from '@/features/charts/compareOverlayService';
 import {
+  CHART_HISTORY_PREVIEW_PAGE_SIZE,
   createInstrumentDataCache,
 } from '@/features/charts/chartInstrumentHydrationService';
 import {
@@ -283,6 +284,7 @@ export const useChartStore = create<ChartStoreState>((set, get, store) => {
     addToast: (message, type, title) => {
       get().addToast(message, type, title);
     },
+    historyPreviewPageSize: CHART_HISTORY_PREVIEW_PAGE_SIZE,
   });
 
   const chartSearch = createChartSearchController({

@@ -267,6 +267,81 @@ export function applyEodResultToTab(
   };
 }
 
+/** IPC-01 chart activation: newest bars shown while complete history loads. */
+export const CHART_HISTORY_PREVIEW_PAGE_SIZE = 512;
+
+/**
+ * IPC-01: true when a tab that is starting a fresh instrument load can safely show a
+ * bounded newest page first. Only daily time-based charts with no drawings or
+ * compare overlays qualify, so nothing that depends on earlier history is rebound
+ * or recalculated against the short page. A requested span that the page cannot
+ * hold keeps the existing complete-history load.
+ */
+export function canShowHistoryPreview(
+  tab: ChartTabState,
+  sourceViewport: Viewport | undefined,
+  pageSize: number,
+): boolean {
+  if (tab.timeframe !== 'D' || tab.chartType === 'heikinAshi' || tab.chartType === 'renko') {
+    return false;
+  }
+  if (tab.rawBars.length > 0 || tab.drawings.length > 0 || tab.compareOverlays.length > 0) {
+    return false;
+  }
+  const span = sourceViewport && isViewportMeaningful(sourceViewport)
+    ? sourceViewport.endIndex - sourceViewport.startIndex
+    : 0;
+  return span < pageSize;
+}
+
+/**
+ * IPC-01: show a bounded newest page. Drawings, drawing scopes, compare overlays,
+ * price ranges and loaded-mode claims stay untouched, and the page never enters the
+ * shared instrument cache. The complete result replaces it through applyEodResultToTab.
+ */
+export function applyHistoryPreviewToTab(
+  tab: ChartTabState,
+  page: EodDataResult,
+  preserveViewport: boolean,
+  previousViewport?: Viewport,
+): ChartTabState {
+  const rawBars = page.bars.map(toBar);
+  const displayBars = buildChartDisplayBars(
+    rawBars,
+    tab.timeframe,
+    tab.chartType,
+    tab.renkoBrickSize,
+    tab.renkoSettings,
+  );
+  const sourceViewport = previousViewport ?? tab.viewport;
+  const viewport =
+    preserveViewport && isViewportMeaningful(sourceViewport)
+      ? normalizePersistedViewport(sourceViewport, displayBars.length, tab.futureMarginMode, tab.displayBars.length)
+      : createDefaultViewport(displayBars.length, tab.futureMarginMode);
+  return {
+    ...tab,
+    rawBars,
+    displayBars,
+    events: page.events.map(toChartEvent),
+    viewport,
+    visibleBarCount: Math.max(0, Math.round(viewport.endIndex - viewport.startIndex)),
+    hoverBar: null,
+  };
+}
+
+/** IPC-01: drop a shown preview so a failed complete load never leaves a short chart. */
+export function clearHistoryPreviewFromTab(tab: ChartTabState): ChartTabState {
+  return {
+    ...tab,
+    rawBars: [],
+    displayBars: [],
+    events: [],
+    viewport: { startIndex: 0, endIndex: 0 },
+    visibleBarCount: 0,
+    hoverBar: null,
+  };
+}
+
 export function buildInstrumentLoadStartTab(
   tab: ChartTabState,
   instrument: InstrumentKey,

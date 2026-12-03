@@ -9,21 +9,24 @@ import {
 } from '@/features/charts/compareOverlayService';
 import {
   applyEodResultToTab,
+  applyHistoryPreviewToTab,
   buildInstrumentLoadFailureTab,
   buildInstrumentLoadStartTab,
+  canShowHistoryPreview,
+  clearHistoryPreviewFromTab,
   loadInstrumentResult,
   type InstrumentDataCache,
 } from '@/features/charts/chartInstrumentHydrationService';
 import {
   resolveWatchlistNavigationTarget,
 } from '@/features/watchlists/watchlistNavigationService';
-import type { DesktopApi, InstrumentKey, InstrumentSummary } from '@/platform';
+import type { DesktopApi, EodDataResult, InstrumentKey, InstrumentSummary } from '@/platform';
 import type {
   ChartStoreState,
   ChartTabState,
   ToastMessage,
 } from '@/store/chartStoreTypes';
-import type { ChartCompareOverlay } from '@/engine/types';
+import type { ChartCompareOverlay, Viewport } from '@/engine/types';
 import { useUiStore } from '@/store/uiStore';
 import { beginChartRequest } from '@/features/charts/chartLoadGuard';
 
@@ -52,6 +55,11 @@ interface ChartInstrumentCompareControllerDeps {
     type?: ToastMessage['type'],
     title?: ToastMessage['title'],
   ) => void;
+  /**
+   * IPC-01: when set, a fresh instrument load first shows this many newest daily
+   * bars and then the complete history. Omit to keep the single complete load.
+   */
+  historyPreviewPageSize?: number;
 }
 
 function shouldWarnOnMissingActiveChartTab(): boolean {
@@ -102,6 +110,96 @@ function updateChartTabById(
 export function createChartInstrumentCompareController(
   deps: ChartInstrumentCompareControllerDeps,
 ): ChartInstrumentCompareController {
+  /**
+   * IPC-01: show the newest bounded page on qualifying tabs before the complete
+   * history arrives. Returns null, with no await, when no page is requested, so
+   * the complete load starts in the same turn as before. Otherwise resolves to the
+   * tabs that received the page. Never writes the shared cache and never decides
+   * the load outcome: any page error is ignored and the complete-history load that
+   * follows reports success or failure as before.
+   */
+  const showHistoryPreview = (
+    api: DesktopApi,
+    key: InstrumentKey,
+    databasePath: string | null,
+    adjusted: boolean,
+    includeDividendAdjustments: boolean,
+    includeRightsAdjustments: boolean,
+    resolveIdentity: boolean | undefined,
+    targetIds: string[],
+    viewportSnapshot: Map<string, Viewport>,
+    canApply: (state: ChartStoreState, tab: ChartTabState) => boolean,
+    options?: { forceReload?: boolean; preserveViewport?: boolean },
+  ): Promise<Set<string>> | null => {
+    const pageSize = deps.historyPreviewPageSize;
+    if (!pageSize || options?.forceReload) return null;
+    if (deps.instrumentDataCache.read(
+      databasePath, key, adjusted, includeDividendAdjustments, includeRightsAdjustments, resolveIdentity,
+    )) {
+      return null;
+    }
+    const qualifies = (state: ChartStoreState, tab: ChartTabState) => targetIds.includes(tab.id)
+      && canApply(state, tab)
+      && canShowHistoryPreview(tab, viewportSnapshot.get(tab.id), pageSize);
+    const startState = deps.getState();
+    if (!startState.chartTabs.some((tab) => qualifies(startState, tab))) return null;
+    return requestHistoryPreview(
+      api, key, databasePath, adjusted, includeDividendAdjustments, includeRightsAdjustments,
+      resolveIdentity, pageSize, qualifies, viewportSnapshot, options,
+    );
+  };
+
+  const requestHistoryPreview = async (
+    api: DesktopApi,
+    key: InstrumentKey,
+    databasePath: string | null,
+    adjusted: boolean,
+    includeDividendAdjustments: boolean,
+    includeRightsAdjustments: boolean,
+    resolveIdentity: boolean | undefined,
+    pageSize: number,
+    qualifies: (state: ChartStoreState, tab: ChartTabState) => boolean,
+    viewportSnapshot: Map<string, Viewport>,
+    options?: { forceReload?: boolean; preserveViewport?: boolean },
+  ): Promise<Set<string>> => {
+    const shown = new Set<string>();
+    const generation = deps.instrumentDataCache.getGeneration?.();
+    let page: EodDataResult;
+    try {
+      page = await api.getEodData({
+        symbol: key.symbol,
+        exchange: key.exchange,
+        adjusted,
+        includeDividendAdjustments,
+        includeRightsAdjustments,
+        resolveIdentity,
+        databasePath,
+        historyPage: { version: 1, limit: pageSize },
+      });
+    } catch {
+      return shown;
+    }
+    // An API without paging returns no page metadata; let the complete load show it.
+    if (page.historyPage?.version !== 1 || page.bars.length === 0
+      || generation !== deps.instrumentDataCache.getGeneration?.()) {
+      return shown;
+    }
+
+    const state = deps.getState();
+    const chartTabs = state.chartTabs.map((tab) => {
+      if (!qualifies(state, tab)) return tab;
+      shown.add(tab.id);
+      return applyHistoryPreviewToTab(tab, page, options?.preserveViewport ?? true, viewportSnapshot.get(tab.id));
+    });
+    if (shown.size > 0) {
+      deps.setState({
+        chartTabs,
+        isLoadingBars: shown.has(state.activeChartTabId) ? false : state.isLoadingBars,
+      });
+    }
+    return shown;
+  };
+
   const loadInstrument = async (
     key: InstrumentKey,
     meta?: InstrumentSummary | null,
@@ -147,6 +245,20 @@ export function createChartInstrumentCompareController(
       ),
     }));
 
+    const resolveIdentity = meta?.isActive === false ? false : undefined;
+    const preview = showHistoryPreview(
+      api, key, databasePath, adjusted, includeDividendAdjustments, includeRightsAdjustments,
+      resolveIdentity, targetIds, viewportSnapshot, canApply, options,
+    );
+    let previewedTabIds = new Set<string>();
+    if (preview) {
+      previewedTabIds = await preview;
+      // A newer instrument, database or price mode took over while the page loaded.
+      // Starting the complete read now could cache another database's bars under
+      // this request's database key, so leave the outcome to the newer request.
+      if (!deps.getState().chartTabs.some((tab) => canApply(deps.getState(), tab))) return;
+    }
+
     try {
       const result = await readLatestChartData((retry) => loadInstrumentResult({
         api,
@@ -157,7 +269,7 @@ export function createChartInstrumentCompareController(
         includeRightsAdjustments,
         instrumentDataCache: deps.instrumentDataCache,
         forceReload: retry ? false : options?.forceReload,
-        resolveIdentity: meta?.isActive === false ? false : undefined,
+        resolveIdentity,
       }), () => deps.getState().chartTabs.some((tab) => canApply(deps.getState(), tab)));
       deps.setState((state) => ({
         isLoadingBars: state.chartTabs.some((tab) => tab.id === state.activeChartTabId && canApply(state, tab))
@@ -172,7 +284,8 @@ export function createChartInstrumentCompareController(
                 key,
                 result,
                 options?.preserveViewport ?? true,
-                viewportSnapshot.get(tab.id),
+                // A shown preview keeps its right edge and any scroll made meanwhile.
+                previewedTabIds.has(tab.id) ? tab.viewport : viewportSnapshot.get(tab.id),
               )
             : tab,
         ),
@@ -183,7 +296,10 @@ export function createChartInstrumentCompareController(
         isLoadingBars: state.chartTabs.some((tab) => tab.id === state.activeChartTabId && canApply(state, tab))
           ? false : state.isLoadingBars,
         chartTabs: state.chartTabs.map((tab) => canApply(state, tab)
-          ? buildInstrumentLoadFailureTab(tab, key, meta, adjusted, includeDividendAdjustments, includeRightsAdjustments)
+          ? buildInstrumentLoadFailureTab(
+              previewedTabIds.has(tab.id) ? clearHistoryPreviewFromTab(tab) : tab,
+              key, meta, adjusted, includeDividendAdjustments, includeRightsAdjustments,
+            )
           : tab),
       }));
       deps.addToast(
