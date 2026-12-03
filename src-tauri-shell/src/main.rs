@@ -1233,6 +1233,7 @@ fn main() {
             list_symbols,
             get_eod_data,
             get_eod_data_binary,
+            get_eod_data_raw,
             get_daily_market_snapshot,
             cancel_daily_market_snapshot,
             export_dnn_research_dataset,

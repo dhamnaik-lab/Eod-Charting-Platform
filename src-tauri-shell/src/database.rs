@@ -108,7 +108,7 @@ pub use self::eod_data::read_scan_bars_for_folder;
 #[allow(unused_imports)]
 pub use self::eod_data::ScanPriceBar;
 use self::eod_data::{find_instrument_record, resolve_instrument_context};
-pub use self::eod_data::{get_eod_data, get_eod_data_binary};
+pub use self::eod_data::{get_eod_data, get_eod_data_binary, get_eod_data_raw};
 pub use self::instrument_mutations::{apply_corporate_action, merge_symbols};
 pub use self::nse_identity_imports::{
     apply_nse_current_universe_sync, apply_nse_historical_identity_archive,
@@ -440,6 +440,15 @@ pub struct EodDataResult {
     pub instrument: Option<InstrumentSummary>,
     pub bars: Vec<EodRow>,
     pub events: Vec<ChartEventRecord>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub history_page: Option<EodHistoryPage>,
+}
+
+#[derive(Clone, Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct EodHistoryPage {
+    pub version: u16,
+    pub next_before: Option<String>,
 }
 
 #[derive(Clone, Debug, Serialize)]
@@ -1782,6 +1791,15 @@ pub struct EodDataInputPayload {
     pub include_dividend_adjustments: Option<bool>,
     pub include_rights_adjustments: Option<bool>,
     pub resolve_identity: Option<bool>,
+    pub history_page: Option<EodHistoryPageInput>,
+}
+
+#[derive(Clone, Debug, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct EodHistoryPageInput {
+    pub version: u16,
+    pub limit: usize,
+    pub before: Option<String>,
 }
 
 #[derive(Clone, Debug, Deserialize)]

@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { decodeBinaryEodBars, encodeBinaryEodBars } from '../binaryEodDecoder';
+import { decodeBinaryEodBars, decodeRawEodData, encodeBinaryEodBars } from '../binaryEodDecoder';
 import type { DesktopApi, EodRow } from '../types';
 
 const mock = vi.hoisted(() => ({ invoke: vi.fn() }));
@@ -14,6 +14,27 @@ function payload(selected = bars) {
   return { requestedSymbol: 'NIFTY', requestedExchange: 'NSE_INDEX', adjusted: false,
     includeDividendAdjustments: false, includeRightsAdjustments: false,
     instrument: null, events: [], barCount: selected.length, barsB64: encodeBinaryEodBars(selected) };
+}
+function rawPayload(selected = bars, historyPage?: { version: 1; nextBefore: string | null }) {
+  const { barsB64, ...metadata } = payload(selected);
+  const encodedMetadata = new TextEncoder().encode(JSON.stringify({ ...metadata, historyPage }));
+  const offset = 24 + encodedMetadata.length;
+  const buffer = new ArrayBuffer(offset + selected.length * 64);
+  const view = new DataView(buffer);
+  view.setUint32(0, 0x454f4449);
+  view.setUint16(4, 1, true);
+  view.setUint16(6, 64, true);
+  view.setUint32(8, selected.length, true);
+  view.setUint32(12, 24, true);
+  view.setUint32(16, encodedMetadata.length, true);
+  view.setUint32(20, offset, true);
+  new Uint8Array(buffer, 24, encodedMetadata.length).set(encodedMetadata);
+  new Uint8Array(buffer, offset).set(Buffer.from(barsB64, 'base64'));
+  selected.forEach((row, index) => {
+    view.setBigInt64(offset + index * 64 + 48, BigInt(row.volume), true);
+    view.setBigInt64(offset + index * 64 + 56, BigInt(row.openInterest ?? 0), true);
+  });
+  return { buffer, view, offset };
 }
 async function api() {
   vi.stubGlobal('window', { __TAURI_INTERNALS__: {} });
@@ -38,6 +59,82 @@ describe('binary chart integrity', () => {
     expect(() => decodeBinaryEodBars('!!!!', 0)).toThrow();
     expect(() => decodeBinaryEodBars(encodeBinaryEodBars([{ ...bars[0], date: '2015-02-30' }]), 1)).toThrow(/date/);
     expect(() => decodeBinaryEodBars(encodeBinaryEodBars([...bars].reverse()), 2)).toThrow(/date/);
+  });
+});
+
+describe('IPC-01 raw chart data', () => {
+  it('preserves all fields, signed safe integer boundaries and empty payloads', () => {
+    const input = [
+      { ...bars[0], volume: Number.MAX_SAFE_INTEGER, openInterest: Number.MIN_SAFE_INTEGER },
+      { ...bars[1], openInterest: 10 },
+    ];
+    expect(decodeRawEodData(rawPayload(input).buffer).bars).toEqual(input);
+    expect(decodeRawEodData(rawPayload([]).buffer).bars).toEqual([]);
+  });
+
+  it('rejects malformed version, count, offsets, flags and integer overflow', () => {
+    for (const [offset, value] of [[4, 2], [6, 63]]) {
+      const sample = rawPayload();
+      sample.view.setUint16(offset, value, true);
+      expect(() => decodeRawEodData(sample.buffer)).toThrow(/version or record size/);
+    }
+    for (const field of [8, 12, 16, 20]) {
+      const sample = rawPayload();
+      sample.view.setUint32(field, sample.view.getUint32(field, true) + 1, true);
+      expect(() => decodeRawEodData(sample.buffer)).toThrow(/offsets or record count/);
+    }
+    const sample = rawPayload();
+    expect(() => decodeRawEodData(sample.buffer.slice(0, 23))).toThrow(/header/);
+    expect(() => decodeRawEodData(sample.buffer.slice(0, -1))).toThrow(/record count/);
+    sample.view.setBigInt64(sample.offset + 48, 1n << 53n, true);
+    expect(() => decodeRawEodData(sample.buffer)).toThrow(/volume.*safe integer/);
+    sample.view.setBigInt64(sample.offset + 48, 100n, true);
+    sample.view.setBigInt64(sample.offset + 56, -(1n << 63n), true);
+    expect(() => decodeRawEodData(sample.buffer)).toThrow(/open interest.*safe integer/);
+    sample.view.setUint32(sample.offset + 4, 2, true);
+    expect(() => decodeRawEodData(sample.buffer)).toThrow(/flags/);
+  });
+
+  it('isolates full, bounded and raw reads, including older-page cursors', async () => {
+    const latest = { version: 1, limit: 1 } as const;
+    const firstPage = { version: 1, nextBefore: bars[1].date } as const;
+    const lastPage = { version: 1, nextBefore: null } as const;
+    mock.invoke.mockImplementation(async (command, { input: request }) => {
+      if (!request.historyPage) return payload();
+      if (command === 'get_eod_data_raw') return rawPayload([bars[1]], firstPage).buffer;
+      return request.historyPage.before
+        ? { ...payload([bars[0]]), historyPage: lastPage }
+        : { ...payload([bars[1]]), historyPage: firstPage };
+    });
+    const desktop = await api();
+    const read = { ...input, historyPage: latest };
+    expect((await desktop.getEodData(input)).bars).toEqual(bars);
+    const page = await desktop.getEodData(read);
+    expect(await desktop.getEodData(read)).toBe(page);
+    expect(await desktop.getEodData({ ...read, binaryTransport: 'raw' })).toEqual(page);
+    expect((await desktop.getEodData({ ...read, historyPage: { ...latest, before: page.historyPage!.nextBefore! } })).bars[0].date).toBe(bars[0].date);
+    expect(mock.invoke).toHaveBeenCalledTimes(4);
+    expect(mock.invoke).toHaveBeenCalledWith('get_eod_data_raw', {
+      input: { symbol: input.symbol, exchange: input.exchange, historyPage: latest },
+    });
+  });
+
+  it('rejects missing page support and stale raw responses without caching them', async () => {
+    const desktop = await api();
+    const request = { ...input, historyPage: { version: 1, limit: 1 } } as const;
+    mock.invoke.mockResolvedValueOnce(payload());
+    await expect(desktop.getEodData(request)).rejects.toThrow(/invalid chart history page/);
+    const raw = deferred<ArrayBuffer>();
+    mock.invoke.mockImplementationOnce(() => raw.promise).mockResolvedValueOnce({ success: true });
+    const reading = desktop.getEodData({ ...request, binaryTransport: 'raw' });
+    await vi.waitFor(() => expect(mock.invoke).toHaveBeenCalledTimes(2));
+    const rejection = expect(reading).rejects.toThrow(/superseded/);
+    await desktop.applyNiftyHistory({ token: 'approved-fixture', approved: true });
+    raw.resolve(rawPayload([bars[1]], { version: 1, nextBefore: bars[1].date }).buffer);
+    await rejection;
+    mock.invoke.mockResolvedValueOnce(rawPayload([bars[0]], { version: 1, nextBefore: null }).buffer);
+    expect((await desktop.getEodData({ ...request, binaryTransport: 'raw' })).bars[0].date).toBe(bars[0].date);
+    expect(mock.invoke).toHaveBeenCalledTimes(4);
   });
 });
 
