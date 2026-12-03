@@ -18,8 +18,11 @@ static AUDIT_ID: AtomicU64 = AtomicU64::new(0);
 pub struct AdmissionReport {
     pub separated: usize,
     pub market_rows: usize,
+    /// Rows held out of storage. Includes `invalid`.
     pub conflicted: usize,
     pub duplicates: usize,
+    /// Held equity rows with impossible prices or an unsafe symbol (AUD-C-02, AUD-A-05).
+    pub invalid: usize,
     pub evidence: Option<String>,
 }
 
@@ -28,8 +31,13 @@ impl AdmissionReport {
         if self.separated + self.market_rows + self.conflicted + self.duplicates == 0 {
             return None;
         }
+        let invalid = if self.invalid > 0 {
+            format!(" ({} with invalid prices, volume or symbol)", self.invalid)
+        } else {
+            String::new()
+        };
         Some(format!(
-            "Security admission: separated {} non-equity rows, kept {} auxiliary-market rows out of daily prices, blocked {} rows, identical duplicates {}; evidence {}",
+            "Security admission: separated {} non-equity rows, kept {} auxiliary-market rows out of daily prices, blocked {} rows{invalid}, identical duplicates {}; evidence {}",
             self.separated, self.market_rows, self.conflicted, self.duplicates,
             self.evidence.as_deref().unwrap_or("none")
         ))
@@ -144,6 +152,31 @@ pub(crate) struct Admission {
     pub reports: Vec<AdmissionReport>,
 }
 
+const MAX_EQUITY_PRICE: f64 = 1_000_000_000.0;
+
+/// AUD-C-02 and AUD-A-05: an NSE or BSE equity row that must not be stored.
+/// The official close is not always inside the day's high-low range (the NSE
+/// close is a late-session average, and single-trade BSE rows show the same in
+/// stored official data), so only the open is bound to that range.
+fn invalid_equity_row(row: &ParsedBhavcopyRow) -> Option<&'static str> {
+    if crate::database::storage_paths::validate_component(&row.symbol).is_err() {
+        return Some("UNSAFE_SYMBOL_FILE_NAME");
+    }
+    if [row.open, row.high, row.low, row.close]
+        .iter()
+        .any(|price| !price.is_finite() || *price <= 0.0 || *price > MAX_EQUITY_PRICE)
+    {
+        return Some("INVALID_PRICE_VALUE");
+    }
+    if row.high < row.low || row.open > row.high || row.open < row.low {
+        return Some("INVALID_OHLC_RANGE");
+    }
+    if row.volume < 0 {
+        return Some("INVALID_VOLUME");
+    }
+    None
+}
+
 pub(crate) fn admit(database_path: &Path, files: &[ParsedBhavcopyFile]) -> AppResult<Admission> {
     let mut masks: Vec<Vec<bool>> = files.iter().map(|f| vec![true; f.rows.len()]).collect();
     let mut reports = vec![AdmissionReport::default(); files.len()];
@@ -152,9 +185,26 @@ pub(crate) fn admit(database_path: &Path, files: &[ParsedBhavcopyFile]) -> AppRe
     for (fi, file) in files
         .iter()
         .enumerate()
+        .filter(|(_, f)| f.exchange == "NSE" || f.exchange == "BSE")
+    {
+        for (ri, row) in file.rows.iter().enumerate() {
+            if let Some(reason) = invalid_equity_row(row) {
+                masks[fi][ri] = false;
+                reports[fi].conflicted += 1;
+                reports[fi].invalid += 1;
+                reasons.insert((fi, ri), reason);
+            }
+        }
+    }
+    for (fi, file) in files
+        .iter()
+        .enumerate()
         .filter(|(_, f)| f.exchange == "NSE")
     {
         for (ri, row) in file.rows.iter().enumerate() {
+            if !masks[fi][ri] {
+                continue;
+            }
             match classify(&row.series) {
                 SecurityClass::Separate => {
                     masks[fi][ri] = false;

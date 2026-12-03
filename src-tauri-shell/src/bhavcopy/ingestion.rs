@@ -1973,6 +1973,7 @@ pub(super) fn import_staged_csv_downloads(
         combined.market_rows += report.market_rows;
         combined.conflicted += report.conflicted;
         combined.duplicates += report.duplicates;
+        combined.invalid += report.invalid;
         if report.evidence.is_some() {
             combined.evidence = report.evidence.clone();
         }
@@ -3264,15 +3265,21 @@ pub(crate) fn write_bhavcopy_binary_records_for_symbol(
         .join(format!("{}.eod", symbol));
 
     let write_started = Instant::now();
-    let write_result = BinaryEodFile::append_or_merge_records_with_stats_durability_hint(
-        &bin_path,
-        &symbol,
-        &exchange,
-        DEFAULT_SCALE,
-        eod_records,
-        append_durability,
-        append_newest_hint,
-    );
+    // AUD-A-05: security admission already holds unsafe symbols; refuse here too
+    // so no caller can create or truncate a file outside eod_data.
+    let write_result = crate::database::storage_paths::validate_component(&exchange)
+        .and_then(|()| crate::database::storage_paths::validate_component(&symbol))
+        .and_then(|()| {
+            BinaryEodFile::append_or_merge_records_with_stats_durability_hint(
+                &bin_path,
+                &symbol,
+                &exchange,
+                DEFAULT_SCALE,
+                eod_records,
+                append_durability,
+                append_newest_hint,
+            )
+        });
 
     match write_result {
         Ok(result) => BhavcopyBinaryWriteResult {
