@@ -15,7 +15,8 @@ name: Rust Compile and Test CI
 #   Tauri shell must build on Linux. That needs the WebKitGTK/GTK/soup development
 #   packages installed below; the Tauri crate itself is cross-platform.
 # - The Windows-only dependency table (`webview2-com`, `windows`) is not selected on
-#   Linux, so the guarded code paths are compiled only on the Windows acceptance run.
+#   Linux, so the guarded code paths compile only on the Windows native jobs below. The
+#   windows-2025 job also runs the whole crate suite (audit AUD-I-01).
 # - Runner minutes are bounded by `timeout-minutes` and the job runs only for changes to
 #   the paths listed in `on.pull_request.paths` plus manual dispatch.
 
@@ -109,10 +110,17 @@ jobs:
           cargo test --locked -- \
             --skip database::nse_identity_imports::tests::resolves_standard_archive_paths
 
+      # Report only (audit AUD-I-03): lint findings are listed in the log but do not
+      # block the gate until the existing findings have been reviewed.
+      - name: Clippy report (non-blocking)
+        working-directory: src-tauri-shell
+        continue-on-error: true
+        run: cargo clippy --locked --all-targets
+
   native-smoke:
     name: Native check and scanner smoke (${{ matrix.target }})
     runs-on: ${{ matrix.image }}
-    timeout-minutes: 45
+    timeout-minutes: 75
     strategy:
       fail-fast: false
       matrix:
@@ -209,3 +217,40 @@ jobs:
       - name: Run existing scanner validation tests
         working-directory: src-tauri-shell
         run: cargo test --locked native_scanner::ast::tests::ns01_validator_ -- --nocapture
+
+      # Audit AUD-I-01: Windows x64 is the shipping platform. Run the whole crate suite
+      # here, including the Windows-only tests that the Linux job skips or cannot build.
+      - name: Full Rust regression suite (Windows x64)
+        if: matrix.target == 'x86_64-pc-windows-msvc'
+        working-directory: src-tauri-shell
+        run: cargo test --locked
+
+  advisories:
+    name: Dependency advisory report (non-blocking)
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - name: Set up Node.js 24
+        uses: actions/setup-node@v7
+        with:
+          node-version: '24'
+          package-manager-cache: false
+
+      # Report only (audit AUD-F-05): advisories are listed in the log and do not block
+      # the gate. Project manifests and lock files are not modified.
+      - name: Install cargo-audit
+        run: cargo install cargo-audit --locked
+
+      - name: Cargo advisory report
+        working-directory: src-tauri-shell
+        continue-on-error: true
+        run: cargo audit
+
+      - name: npm advisory report (runtime dependencies)
+        continue-on-error: true
+        run: npm audit --omit=dev

@@ -1,4 +1,4 @@
-import { readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -29,7 +29,12 @@ export function renderThemeTokensCss(palettes) {
 export function generateThemeTokens() {
   const palettes = JSON.parse(readFileSync(PALETTE_PATH, 'utf8'));
   const css = renderThemeTokensCss(palettes);
-  writeFileSync(OUTPUT_PATH, css, 'utf8');
+  // Vitest setup calls this before every run. Rewrite the tracked file only when its
+  // content changes (line endings ignored), so a test run leaves the worktree alone.
+  const current = existsSync(OUTPUT_PATH) ? readFileSync(OUTPUT_PATH, 'utf8').replace(/\r\n/g, '\n') : null;
+  if (current !== css) {
+    writeFileSync(OUTPUT_PATH, css, 'utf8');
+  }
   return css;
 }
 

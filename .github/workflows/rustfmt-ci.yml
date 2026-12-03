@@ -1,19 +1,18 @@
-name: Rust Scanner Rustfmt CI
+name: Rust Rustfmt CI
 
 on:
   pull_request:
     branches: [main]
     paths:
-      - 'src-tauri-shell/src/scanner_*.rs'
-      - 'src-tauri-shell/src/native_scanner/**/*.rs'
+      - 'src-tauri-shell/**/*.rs'
       - '.github/workflows/rustfmt-ci.yml'
 
 permissions:
   contents: read
 
 jobs:
-  scanner-rustfmt:
-    name: Rustfmt (scanner and native scanner modules)
+  rustfmt:
+    name: Rustfmt (all Rust sources)
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
@@ -25,33 +24,26 @@ jobs:
       - name: Ensure stable Rustfmt is available
         run: rustup component add rustfmt --toolchain stable
 
-      - name: Check every scanner Rust module without modifying sources
+      - name: Check every Rust source without modifying it
         shell: bash
         run: |
           set -euo pipefail
           shopt -s nullglob globstar
-          # NS-01..NS-04 live under src-tauri-shell/src/native_scanner/; the accepted
-          # scanner_*.rs modules stay covered exactly as before. globstar is required:
-          # without it `**/*.rs` needs an extra directory level and would silently
-          # expand to nothing, turning this gate into a false pass.
+          # Audit AUD-I-02: every Rust source was formatted on 3 December 2026, so the
+          # gate covers the whole crate, not only the scanner modules. globstar is
+          # required: without it `**/*.rs` needs an extra directory level and would
+          # silently expand to nothing, turning this gate into a false pass.
+          rust_files=(src-tauri-shell/build.rs src-tauri-shell/src/**/*.rs)
+          scanner_files=(src-tauri-shell/src/scanner_*.rs)
           native_files=(src-tauri-shell/src/native_scanner/**/*.rs)
-          # NOTE: src/database/eod_data.rs and src/database/binary_eod.rs are deliberately
-          # NOT enrolled. Both were already rustfmt-dirty in the accepted base (480 and 51
-          # differing lines respectively), so enrolling them would force a whole-file
-          # reformat of accepted database modules inside a scanner correction. The new code
-          # in those files is format-clean and was verified as such; the pre-existing
-          # dirtiness is recorded as a separate remediation item.
-          scanner_files=(src-tauri-shell/src/scanner_*.rs "${native_files[@]}")
-          if (( ${#scanner_files[@]} == 0 )); then
-            echo 'No scanner Rust modules found; expected scanner sources are missing.' >&2
+          # The accepted scanner and nested native_scanner modules must stay enrolled.
+          if (( ${#scanner_files[@]} == 0 || ${#native_files[@]} == 0 )); then
+            echo 'Scanner or native_scanner Rust modules not found; a module glob did not match.' >&2
             exit 1
           fi
-          # The nested native module must always be enrolled, not just the
-          # root-level scanner_*.rs files.
-          if (( ${#native_files[@]} == 0 )); then
-            echo 'No native_scanner Rust modules found; the nested module glob did not match.' >&2
+          if (( ${#rust_files[@]} < 100 )); then
+            echo "Only ${#rust_files[@]} Rust files matched; expected the whole crate." >&2
             exit 1
           fi
-          printf 'Checking %d scanner Rust module(s):\n' "${#scanner_files[@]}"
-          printf '  %s\n' "${scanner_files[@]}"
-          rustup run stable rustfmt --edition 2021 --check "${scanner_files[@]}"
+          printf 'Checking %d Rust file(s).\n' "${#rust_files[@]}"
+          rustup run stable rustfmt --edition 2021 --check "${rust_files[@]}"
