@@ -1,6 +1,6 @@
 # IPC-01 Windows chart history candidate
 
-29 November 2026 IST · Branch handoff · Windows native acceptance incomplete
+29 November 2026 IST · Branch handoff · Updated 3 December 2026: Windows Rust checks, candidate build and timing trials PASS; chart activation pending
 
 ## Chart read and older history
 
@@ -22,8 +22,11 @@ The extended `scripts/Measure-EOD-WindowsRenderer.mjs` ran three direct full-Bas
 | Direct IPC workload | NIFTY bars | Request bytes | Response bytes | Median invoke | Median post-invoke working set / private bytes |
 | --- | ---: | ---: | ---: | ---: | ---: |
 | Full Base64, accepted portable | 7,580 | 136 | 647,290 | 141.10 ms | 389.03 / 287.53 MiB |
-| Bounded Base64, candidate | 512 requested | Pending | 44,207 modeled | Pending | Pending |
-| Bounded raw, candidate | 512 requested | Pending | 33,294 modeled | Pending | Pending |
+| Full Base64, candidate (3 Dec) | 7,580 | 136 | 647,290 | 92.70 ms | 390.71 / 288.24 MiB |
+| Bounded Base64, candidate (3 Dec) | 512 | 176 | 44,207 | 14.10 ms | 388.91 / 286.69 MiB |
+| Bounded raw, candidate (3 Dec) | 512 | 176 | 33,294 | 15.80 ms | 388.59 / 276.70 MiB |
+
+The 3 December rows used isolated candidate build `B723AE258F8FF736E5A7D9F5EABE5FE1F1EBD861F5447B9A89AFC71F70831B5D` from `b9c6bc2`, a SHA-256-verified copy of the benchmark database above, `--page-size 512` and three fresh-process trials per mode. Median network durations were 86.94, 12.11 and 13.96 ms. Both bounded modes matched full history for the newest and the older page, and the measured response bytes equal the model below. Bounded paging cut response bytes by 93.2% and median invoke by about 85% against the candidate full-Base64 run. Raw transport cut a further 24.7% of bytes, but its median invoke was 1.7 ms slower than bounded Base64, within the 13.7 to 16.0 ms trial spread. The candidate full-Base64 run is not directly comparable with the 29 November accepted-portable control run. Results are in `tmp/fixtures/WINDOWS_IPC01_TIMING_20261203_IST/results_20261203_022955/` in the primary checkout, summary SHA-256 `77A0490F56627B6A2FCB0FE29F52C1151B0CC1D36015B4B74987404F482E6EAC`. All 14,091 EOD1 files in the copy were unchanged afterwards. A first build passed an absolute `frontendDist` path, which Tauri read as a URL, so that EXE embedded no assets and is invalid.
 
 Direct full-Base64 median network duration was 132.90 ms. Direct process-tree medians changed by +6.87 MiB working set and −6.64 MiB private bytes across the invoke. These are snapshots of a new process and its children. The modeled sizes use the NIFTY control envelope, the V1 cursor, the 64-byte records and Base64 padding or the 24-byte raw header. They estimate 93.2% fewer response bytes from the range limit, then 24.7% fewer bytes from raw transport at the same 512-bar range.
 
@@ -35,9 +38,10 @@ Evidence is under `tmp/fixtures/WINDOWS_IPC01_20261129_160408_IST/`. The three n
 - **PASS** `node --check scripts/Measure-EOD-WindowsRenderer.mjs` and three direct full-Base64 control trials on the accepted portable. The default one-chart baseline remains the separately preserved control.
 - **PASS** `rustfmt --edition 2021 --check --config skip_children=true src-tauri-shell/src/database/eod_data.rs src-tauri-shell/src/database.rs src-tauri-shell/src/main.rs`. **FAIL** for the recursive canonical command without `skip_children`, which reported 39 untouched files.
 - **PASS** The docs validation profile, `git diff --check` and the whitespace check on the edited untracked files.
-- **INCOMPLETE** The shared Cargo wrapper in Preview rejected the exact linked checkout because its authorized root is `E:\TA Projects\EOD Charting Platform`. Native compilation, Rust tests and candidate WebView2 parity and measurements remain pending. The added Rust tests cover canonical page stitching across an alias and Hybrid binary/SQLite boundary with raw and adjusted quotations, and raw wire encoding of signed 64-bit extremes.
-- **INCOMPLETE** Chart rollout and Windows desktop parity for paging navigation, indicator warm-up and multiwindow cancellation. Before a chart rollout, use an authorized exact-checkout build path. Run the same candidate executable, fixture, settings and three fresh-process trials for each `--ipc-mode full-base64`, `--ipc-mode bounded-base64` and `--ipc-mode bounded-raw`. The runner accepts `--page-size 512` and `--ipc-adjusted`. The direct modes compare newest and older pages to full history. The default benchmark mode retains the one-chart UI workload for a later chart-enabled candidate. Physical cold-cache, GPU presentation, VRAM and multi-chart performance remain open. macOS and Linux remain on hold.
+- **PASS (3 December 2026)** Exact-source Rust checks in the authorized primary checkout, detached at `b9c6bc2`: the three-file `rustfmt --edition 2021 --check --config skip_children=true`, shared Cargo `database::eod_data::` 33 passed, 0 failed, 3 ignored with both IPC-01 tests ok, `database::binary_eod::` 29 passed, and default `cargo check` with zero warnings. This resolves the 29 November wrapper refusal of the linked checkout. The added Rust tests cover canonical page stitching across an alias and Hybrid binary/SQLite boundary with raw and adjusted quotations, and raw wire encoding of signed 64-bit extremes.
+- **PASS (3 December 2026)** Isolated candidate release build with zero Rust warnings and three fresh-process trials each for `--ipc-mode full-base64`, `--ipc-mode bounded-base64` and `--ipc-mode bounded-raw`; see the measurement table.
+- **INCOMPLETE** Chart rollout and Windows desktop parity for paging navigation, indicator warm-up and multiwindow cancellation. The default benchmark mode retains the one-chart UI workload for a later chart-enabled candidate. Physical cold-cache, GPU presentation, VRAM and multi-chart performance remain open. macOS and Linux remain on hold.
 
 Work is in `C:\Users\dharm\.codex\worktrees\858b\EOD Charting Platform` on `codex/windows-perf01-20261129`. The primary checkout's Bhavcopy work, dependencies, accepted portable and production database were preserved. Pre-edit backup in the linked checkout is `backups/pre_opencode_changes_20261129_160408_ipc01-windows-chart-history`.
 
-Resume from the branch for exact-source Windows validation before merge or chart rollout. The repository contains the source, benchmark runner and evidence summary. The trial JSON, database fixture and backups stay local. The handoff documentation backup is `backups/pre_opencode_changes_20261129_170510_ipc01-branch-handoff`.
+Exact-source Windows validation is complete. Resume with owner merge review of the branch pull request, then a separate chart-activation change. The repository contains the source, benchmark runner and evidence summary. The trial JSON, database fixture and backups stay local. The handoff documentation backup is `backups/pre_opencode_changes_20261129_170510_ipc01-branch-handoff`.
