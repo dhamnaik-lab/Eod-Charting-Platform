@@ -23,6 +23,7 @@ const MANIFEST_BACKUP_FILE: &str = "manifest.json.bak";
 const MANIFEST_TEMP_FILE: &str = "manifest.json.tmp";
 const JOURNAL_FILE: &str = "records.ndjson";
 const JOURNAL_TEMP_FILE: &str = "records.ndjson.tmp";
+const REFUSED_ROLLBACK_PREFIX: &str = "Refusing APPEND_NEWEST recovery rollback for ";
 static SESSION_COUNTER: AtomicU64 = AtomicU64::new(0);
 pub const MAX_BUFFERED_CHECKPOINT_WORKERS: usize = 2;
 
@@ -524,11 +525,12 @@ pub fn checkpoint_buffered_append_newest_files(
         let mut file = File::open(&path).map_err(|error| error.to_string())?;
         file.seek(SeekFrom::Start(baseline.file_length))
             .map_err(|error| error.to_string())?;
-        for row in expected_rows {
+        for (index, row) in expected_rows.iter().enumerate() {
             let mut record_bytes = [0_u8; RECORD_SIZE];
             file.read_exact(&mut record_bytes)
                 .map_err(|error| error.to_string())?;
-            if !record_bytes_match_journal_row(&record_bytes, row) {
+            let previous_close = preceding_journal_close(expected_rows, index);
+            if classify_tail_record(&record_bytes, row, previous_close) != TailRecordMatch::Exact {
                 return Err(format!(
                     "Buffered APPEND_NEWEST verification failed for {}:{}@{} because the current tail record does not match the recovery journal.",
                     baseline.exchange, baseline.symbol, row.binary_date
@@ -861,12 +863,18 @@ fn restore_append_newest_baseline(
         }
         file.seek(SeekFrom::Start(baseline.file_length))
             .map_err(|error| error.to_string())?;
-        for journal_row in expected_rows.iter().take(tail_count) {
+        // AUD-A-01: a deferred append interrupted by power loss can leave a
+        // zero or partly written record. Its bytes still agree with the
+        // journal, which is the replay source, so it may be rolled back.
+        for (index, journal_row) in expected_rows.iter().take(tail_count).enumerate() {
             let mut record_bytes = [0_u8; RECORD_SIZE];
             file.read_exact(&mut record_bytes)
                 .map_err(|error| error.to_string())?;
             let date = u32::from_le_bytes(record_bytes[0..4].try_into().unwrap());
-            if !record_bytes_match_journal_row(&record_bytes, journal_row) {
+            let previous_close = preceding_journal_close(expected_rows, index);
+            if classify_tail_record(&record_bytes, journal_row, previous_close)
+                == TailRecordMatch::Mismatch
+            {
                 return Err(format!(
                     "Refusing APPEND_NEWEST recovery rollback for {}:{}@{} because the current tail record no longer matches the recovery journal.",
                     baseline.exchange, baseline.symbol, date
@@ -894,16 +902,87 @@ fn restore_append_newest_baseline(
     Ok(())
 }
 
-fn record_bytes_match_journal_row(bytes: &[u8; RECORD_SIZE], row: &RecoveryJournalRow) -> bool {
-    u32::from_le_bytes(bytes[0..4].try_into().unwrap()) == row.binary_date
-        && u32::from_le_bytes(bytes[4..8].try_into().unwrap()) == row.binary_flags
-        && i64::from_le_bytes(bytes[8..16].try_into().unwrap()) == row.binary_open
-        && i64::from_le_bytes(bytes[16..24].try_into().unwrap()) == row.binary_high
-        && i64::from_le_bytes(bytes[24..32].try_into().unwrap()) == row.binary_low
-        && i64::from_le_bytes(bytes[32..40].try_into().unwrap()) == row.binary_close
-        && i64::from_le_bytes(bytes[40..48].try_into().unwrap()) == row.binary_prev_close
-        && u64::from_le_bytes(bytes[48..56].try_into().unwrap()) == row.binary_volume
-        && u64::from_le_bytes(bytes[56..64].try_into().unwrap()) == row.binary_oi
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum TailRecordMatch {
+    /// The record equals the journal row as the binary writer stores it.
+    Exact,
+    /// Every byte is zero or agrees with the journal row (an interrupted write).
+    Torn,
+    /// At least one byte disagrees with the journal row.
+    Mismatch,
+}
+
+fn journal_row_record_bytes(row: &RecoveryJournalRow, prev_close: i64) -> [u8; RECORD_SIZE] {
+    let mut bytes = [0_u8; RECORD_SIZE];
+    bytes[0..4].copy_from_slice(&row.binary_date.to_le_bytes());
+    bytes[4..8].copy_from_slice(&row.binary_flags.to_le_bytes());
+    bytes[8..16].copy_from_slice(&row.binary_open.to_le_bytes());
+    bytes[16..24].copy_from_slice(&row.binary_high.to_le_bytes());
+    bytes[24..32].copy_from_slice(&row.binary_low.to_le_bytes());
+    bytes[32..40].copy_from_slice(&row.binary_close.to_le_bytes());
+    bytes[40..48].copy_from_slice(&prev_close.to_le_bytes());
+    bytes[48..56].copy_from_slice(&row.binary_volume.to_le_bytes());
+    bytes[56..64].copy_from_slice(&row.binary_oi.to_le_bytes());
+    bytes
+}
+
+/// Close of the journal row before `index` in the same symbol batch.
+fn preceding_journal_close(rows: &[&RecoveryJournalRow], index: usize) -> Option<i64> {
+    index
+        .checked_sub(1)
+        .and_then(|previous| rows.get(previous))
+        .map(|row| row.binary_close)
+}
+
+/// The journal keeps the source previous close. When it is zero, the binary
+/// writer stores the preceding batch record's close instead
+/// (`fill_missing_prev_close`), so that exact value also matches.
+fn classify_tail_record(
+    bytes: &[u8; RECORD_SIZE],
+    row: &RecoveryJournalRow,
+    previous_close: Option<i64>,
+) -> TailRecordMatch {
+    let journal = journal_row_record_bytes(row, row.binary_prev_close);
+    let filled = previous_close
+        .filter(|close| row.binary_prev_close == 0 && *close != 0)
+        .map(|close| journal_row_record_bytes(row, close));
+    if *bytes == journal || filled.as_ref() == Some(bytes) {
+        return TailRecordMatch::Exact;
+    }
+    let torn = bytes.iter().enumerate().all(|(offset, byte)| {
+        *byte == 0
+            || *byte == journal[offset]
+            || filled.is_some_and(|filled| *byte == filled[offset])
+    });
+    if torn {
+        TailRecordMatch::Torn
+    } else {
+        TailRecordMatch::Mismatch
+    }
+}
+
+/// A RECOVERY_ERROR session parked by a refused APPEND_NEWEST rollback may be
+/// replayed again only when every baseline now passes the read-only rollback
+/// check. Any other recorded error still requires operator review.
+pub fn refused_rollback_retry_check(
+    database_folder: &Path,
+    session: &LoadedRecoverySession,
+) -> AppResult<()> {
+    let refused_rollback = session
+        .manifest
+        .error_summary
+        .as_deref()
+        .is_some_and(|summary| summary.starts_with(REFUSED_ROLLBACK_PREFIX));
+    if session.manifest.state != RecoverySessionState::RecoveryError || !refused_rollback {
+        return Err("The recorded recovery error is not a refused rollback.".into());
+    }
+    let journal_targets = journal_rows_by_symbol(&session.rows);
+    for baseline in &session.manifest.binary_baselines {
+        if baseline.kind == RecoveryBinaryBaselineKind::AppendNewest {
+            restore_append_newest_baseline(database_folder, baseline, &journal_targets, false)?;
+        }
+    }
+    Ok(())
 }
 
 fn recovery_sessions_root(database_folder: &Path) -> PathBuf {
@@ -1440,6 +1519,266 @@ mod tests {
             restore_buffered_binary_baselines(dir.path(), &[baseline], &[sample_row(20260807)])
                 .unwrap_err();
         assert!(error.contains("no longer matches the recovery journal"));
+    }
+
+    fn wave2_append_fixture(
+        dir: &Path,
+    ) -> (
+        PathBuf,
+        Vec<crate::database::binary_eod::EodRecord>,
+        RecoveryBinaryBaseline,
+    ) {
+        use crate::database::binary_eod::{EodRecord, DEFAULT_SCALE};
+        let eod_dir = dir.join("eod_data").join("NSE");
+        fs::create_dir_all(&eod_dir).unwrap();
+        let path = eod_dir.join("TEST.eod");
+        let mut original = vec![EodRecord {
+            date: 20260806,
+            flags: 0,
+            open: 100,
+            high: 110,
+            low: 90,
+            close: 105,
+            prev_close: 99,
+            volume: 1_000,
+            oi: 0,
+        }];
+        BinaryEodFile::write_all(&path, "TEST", "NSE", DEFAULT_SCALE, &mut original).unwrap();
+        let before = BinaryEodFile::open(&path).unwrap();
+        let baseline = RecoveryBinaryBaseline {
+            exchange: "NSE".to_string(),
+            symbol: "TEST".to_string(),
+            kind: RecoveryBinaryBaselineKind::AppendNewest,
+            existed_before: true,
+            record_count: before.header.record_count,
+            price_scale: before.header.price_scale,
+            file_length: fs::metadata(&path).unwrap().len(),
+            target_dates: vec![20260807, 20260810],
+        };
+        (path, original, baseline)
+    }
+
+    /// Two journal rows; the second has no source previous close, as NSE
+    /// index rows do in a multi-day range.
+    fn wave2_journal_rows() -> Vec<RecoveryJournalRow> {
+        let first = sample_row(20260807);
+        let mut second = sample_row(20260810);
+        second.trade_date = "2026-08-10".to_string();
+        second.close = 104.0;
+        second.binary_close = 10_400;
+        second.prev_close = None;
+        second.binary_prev_close = 0;
+        vec![first, second]
+    }
+
+    fn wave2_record(
+        row: &RecoveryJournalRow,
+        prev_close: i64,
+    ) -> crate::database::binary_eod::EodRecord {
+        crate::database::binary_eod::EodRecord {
+            date: row.binary_date,
+            flags: row.binary_flags,
+            open: row.binary_open,
+            high: row.binary_high,
+            low: row.binary_low,
+            close: row.binary_close,
+            prev_close,
+            volume: row.binary_volume,
+            oi: row.binary_oi,
+        }
+    }
+
+    /// Writes raw tail records at EOF and raises the header count, as an
+    /// interrupted deferred append can leave them.
+    fn wave2_append_raw_tail(path: &Path, records: &[[u8; RECORD_SIZE]]) {
+        let mut file = OpenOptions::new()
+            .read(true)
+            .write(true)
+            .open(path)
+            .unwrap();
+        let mut count = [0_u8; 4];
+        file.seek(SeekFrom::Start(8)).unwrap();
+        file.read_exact(&mut count).unwrap();
+        let count = u32::from_le_bytes(count) + records.len() as u32;
+        file.seek(SeekFrom::End(0)).unwrap();
+        for record in records {
+            file.write_all(record).unwrap();
+        }
+        file.seek(SeekFrom::Start(8)).unwrap();
+        file.write_all(&count.to_le_bytes()).unwrap();
+    }
+
+    #[test]
+    fn wave2_checkpoint_and_rollback_accept_writer_filled_previous_close() {
+        use crate::database::binary_eod::{BinaryWriteDurability, DEFAULT_SCALE};
+        let dir = tempdir().unwrap();
+        let (path, original, baseline) = wave2_append_fixture(dir.path());
+        let rows = wave2_journal_rows();
+        // The writer fills the zero previous close from the preceding close.
+        BinaryEodFile::append_or_merge_records_with_stats_durability(
+            &path,
+            "TEST",
+            "NSE",
+            DEFAULT_SCALE,
+            vec![
+                wave2_record(&rows[0], rows[0].binary_prev_close),
+                wave2_record(&rows[1], rows[0].binary_close),
+            ],
+            BinaryWriteDurability::RecoveryJournalBuffered,
+        )
+        .unwrap();
+
+        let checkpointed =
+            checkpoint_buffered_append_newest_files(dir.path(), &[baseline.clone()], &rows)
+                .unwrap();
+        assert_eq!(checkpointed.files, 1);
+
+        restore_buffered_binary_baselines(dir.path(), &[baseline], &rows).unwrap();
+        let restored = BinaryEodFile::open(&path).unwrap();
+        assert_eq!(restored.header.record_count, 1);
+        assert_eq!(restored.read_all().unwrap(), original);
+    }
+
+    #[test]
+    fn wave2_previous_close_match_is_exact_to_the_fill_rule() {
+        let rows = wave2_journal_rows();
+        let refs: Vec<&RecoveryJournalRow> = rows.iter().collect();
+        let previous = preceding_journal_close(&refs, 1);
+        assert_eq!(previous, Some(10_300));
+        let filled = journal_row_record_bytes(&rows[1], 10_300);
+        assert_eq!(
+            classify_tail_record(&filled, &rows[1], previous),
+            TailRecordMatch::Exact
+        );
+        // The first batch record keeps its own value: nothing precedes it.
+        assert_eq!(preceding_journal_close(&refs, 0), None);
+        assert_eq!(
+            classify_tail_record(&filled, &rows[1], None),
+            TailRecordMatch::Mismatch
+        );
+        // Any other previous close is still a mismatch.
+        let wrong = journal_row_record_bytes(&rows[1], 10_301);
+        assert_eq!(
+            classify_tail_record(&wrong, &rows[1], previous),
+            TailRecordMatch::Mismatch
+        );
+        // A supplied source value is never replaced by the preceding close.
+        let mut supplied = rows[1].clone();
+        supplied.binary_prev_close = 10_200;
+        assert_eq!(
+            classify_tail_record(&filled, &supplied, previous),
+            TailRecordMatch::Mismatch
+        );
+    }
+
+    #[test]
+    fn wave2_aud_a01_rollback_accepts_zero_and_partly_written_tail_records() {
+        let dir = tempdir().unwrap();
+        let (path, original, baseline) = wave2_append_fixture(dir.path());
+        let rows = wave2_journal_rows();
+        let first = journal_row_record_bytes(&rows[0], rows[0].binary_prev_close);
+        let mut partly_written = [0_u8; RECORD_SIZE];
+        partly_written[..24]
+            .copy_from_slice(&journal_row_record_bytes(&rows[1], rows[0].binary_close)[..24]);
+        assert_eq!(
+            classify_tail_record(&partly_written, &rows[1], Some(rows[0].binary_close)),
+            TailRecordMatch::Torn
+        );
+        wave2_append_raw_tail(&path, &[first, partly_written]);
+        // Checkpoint requires complete records, so it falls back to replay.
+        assert!(
+            checkpoint_buffered_append_newest_files(dir.path(), &[baseline.clone()], &rows)
+                .unwrap_err()
+                .contains("does not match the recovery journal")
+        );
+        restore_buffered_binary_baselines(dir.path(), &[baseline.clone()], &rows).unwrap();
+        assert_eq!(
+            BinaryEodFile::open(&path).unwrap().read_all().unwrap(),
+            original
+        );
+
+        // A zero-filled record whose length and header count were persisted.
+        wave2_append_raw_tail(&path, &[[0_u8; RECORD_SIZE]]);
+        restore_buffered_binary_baselines(dir.path(), &[baseline], &rows).unwrap();
+        let restored = BinaryEodFile::open(&path).unwrap();
+        assert_eq!(restored.header.record_count, 1);
+        assert_eq!(restored.read_all().unwrap(), original);
+    }
+
+    #[test]
+    fn wave2_aud_a01_rollback_still_refuses_foreign_tail_bytes() {
+        let dir = tempdir().unwrap();
+        let (path, _, baseline) = wave2_append_fixture(dir.path());
+        let rows = wave2_journal_rows();
+        let before = fs::read(&path).unwrap();
+        let mut foreign = [0_u8; RECORD_SIZE];
+        foreign[..24]
+            .copy_from_slice(&journal_row_record_bytes(&rows[0], rows[0].binary_prev_close)[..24]);
+        foreign[40] = 0x7f;
+        wave2_append_raw_tail(&path, &[foreign]);
+        let tailed = fs::read(&path).unwrap();
+        let error = restore_buffered_binary_baselines(dir.path(), &[baseline], &rows).unwrap_err();
+        assert!(error.starts_with(REFUSED_ROLLBACK_PREFIX));
+        assert!(error.contains("no longer matches the recovery journal"));
+        assert_eq!(fs::read(&path).unwrap(), tailed);
+        assert_ne!(tailed, before);
+    }
+
+    #[test]
+    fn wave2_refused_rollback_retry_needs_that_error_and_a_clean_check() {
+        use crate::database::binary_eod::{BinaryWriteDurability, DEFAULT_SCALE};
+        let dir = tempdir().unwrap();
+        let (path, _, baseline) = wave2_append_fixture(dir.path());
+        let rows = wave2_journal_rows();
+        let mut spec = sample_spec(rows.clone());
+        spec.binary_baselines = vec![baseline];
+        create_prepared_session(dir.path(), spec).unwrap();
+        BinaryEodFile::append_or_merge_records_with_stats_durability(
+            &path,
+            "TEST",
+            "NSE",
+            DEFAULT_SCALE,
+            vec![
+                wave2_record(&rows[0], rows[0].binary_prev_close),
+                wave2_record(&rows[1], rows[0].binary_close),
+            ],
+            BinaryWriteDurability::RecoveryJournalBuffered,
+        )
+        .unwrap();
+        let mut session = load_pending_sessions(dir.path()).unwrap().remove(0);
+        let refused = format!(
+            "{REFUSED_ROLLBACK_PREFIX}NSE:TEST@20260810 because the current tail record no longer matches the recovery journal."
+        );
+
+        // Only a RECOVERY_ERROR session can be retried.
+        session.manifest.error_summary = Some(refused.clone());
+        assert!(refused_rollback_retry_check(dir.path(), &session).is_err());
+
+        // Any other recovery error still requires operator review.
+        session.manifest.state = RecoverySessionState::RecoveryError;
+        session.manifest.error_summary =
+            Some("Recovery session X reported 1 binary symbol errors.".to_string());
+        assert!(refused_rollback_retry_check(dir.path(), &session).is_err());
+        session.manifest.error_summary = None;
+        assert!(refused_rollback_retry_check(dir.path(), &session).is_err());
+
+        // The refused rollback passes now, and the read-only check writes nothing.
+        session.manifest.error_summary = Some(refused);
+        let before = fs::read(&path).unwrap();
+        refused_rollback_retry_check(dir.path(), &session).unwrap();
+        assert_eq!(fs::read(&path).unwrap(), before);
+
+        // A tail that still disagrees with the journal keeps the session blocked.
+        let mut foreign = [0_u8; RECORD_SIZE];
+        foreign[0] = 0x01;
+        foreign[8] = 0x7f;
+        wave2_append_raw_tail(&path, &[foreign]);
+        session.rows.push({
+            let mut third = sample_row(20260811);
+            third.trade_date = "2026-08-11".to_string();
+            third
+        });
+        assert!(refused_rollback_retry_check(dir.path(), &session).is_err());
     }
 
     #[test]
