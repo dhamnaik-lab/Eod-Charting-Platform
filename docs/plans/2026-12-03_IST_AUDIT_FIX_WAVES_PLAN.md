@@ -60,6 +60,7 @@ This plan is the owner-approved order of work. Each wave is one pull request unl
   4. Owner rebuilds the portable. The recovery apply on `EOD DATABASE` is a write step: app closed, ZIP copy confirmed, owner's yes.
   5. Afterwards a normal Bhavcopy Update on `EOD DATABASE` must run.
 - The other WIP parts (BSE transport, historical dates, date pickers, build tooling) follow as their own small PRs, or are kept on the branch, as the owner chooses.
+- Outcome (3 December 2026): the diagnosis found no torn tail. The rollback check refused 276 previous-close values that the writer had filled. The owner chose Plan B: a small fix to the normal recovery path on `fix/bhav-recovery-01b-20261203`, with the AUD-A-01 torn-tail case and a guarded retry of a refused rollback. The 01B maintenance command stays on `codex/bhavcopy-wip-20261129`. Rust and CI checks passed; on the owner's rebuild the stuck session recovered (26,850 rows) on `EOD DATABASE`, a normal Date Range download ran and the chart check passed (3 December 2026, 20:13 IST). [Wave 2 change record](../changes/2026-12-03_1940_IST_WAVE2_BHAV_RECOVERY_ROLLBACK_MATCH.md).
 - Why first: the database is needed for daily work and for data checks in later waves, and Waves 4 and 5 change the same Bhavcopy and recovery files.
 
 ### Wave 3: library security updates

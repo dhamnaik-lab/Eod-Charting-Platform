@@ -1,10 +1,11 @@
 use crate::bhavcopy_recovery::{
     check_recovery_sqlite_binding, checkpoint_buffered_append_newest_files,
     create_prepared_session, handle_from_loaded, load_pending_sessions,
-    publish_recovery_binary_state, remove_checkpointed_session, restore_buffered_binary_baselines,
-    update_session_state, LoadedRecoverySession, RecoveryBinaryBaseline,
-    RecoveryBinaryBaselineKind, RecoveryJobSummary, RecoveryJournalRow, RecoverySessionHandle,
-    RecoverySessionSpec, RecoverySessionState, MAX_BUFFERED_CHECKPOINT_WORKERS,
+    publish_recovery_binary_state, refused_rollback_retry_check, remove_checkpointed_session,
+    restore_buffered_binary_baselines, update_session_state, LoadedRecoverySession,
+    RecoveryBinaryBaseline, RecoveryBinaryBaselineKind, RecoveryJobSummary, RecoveryJournalRow,
+    RecoverySessionHandle, RecoverySessionSpec, RecoverySessionState,
+    MAX_BUFFERED_CHECKPOINT_WORKERS,
 };
 use crate::database::binary_eod::{
     date_to_u32, BinaryAppendMergeStats, BinaryAppendNewestHint, BinaryEodFile,
@@ -1586,10 +1587,38 @@ pub(crate) fn recover_pending_bhavcopy_sessions(
     for session in sessions {
         check_recovery_sqlite_binding(&session, database_file_path)?;
         if session.manifest.state == RecoverySessionState::RecoveryError {
-            return Err(format!(
-                "Bhavcopy recovery session {} requires operator review.",
-                session.manifest.session_id
-            ));
+            if let Err(reason) = refused_rollback_retry_check(database_folder, &session) {
+                log_runtime_event(
+                    app_handle,
+                    "WARN",
+                    "bhavcopy-recovery-review-required",
+                    Some(&format!(
+                        "sessionId={} reason={}",
+                        session.manifest.session_id, reason
+                    )),
+                );
+                return Err(format!(
+                    "Bhavcopy recovery session {} requires operator review.",
+                    session.manifest.session_id
+                ));
+            }
+            log_runtime_event(
+                app_handle,
+                "INFO",
+                "bhavcopy-recovery-error-retry",
+                Some(&format!(
+                    "sessionId={} rows={}",
+                    session.manifest.session_id, session.manifest.journal_row_count
+                )),
+            );
+            emit_progress(
+                app_handle,
+                0,
+                format!(
+                    "Retrying Bhavcopy recovery session {}: its rollback now passes the read-only check.",
+                    session.manifest.session_id
+                ),
+            );
         }
 
         super::security_admission::require_replay_safe(
