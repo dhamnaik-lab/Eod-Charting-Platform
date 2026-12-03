@@ -40,7 +40,7 @@ This plan is the owner-approved order of work. Each wave is one pull request unl
 | 7 | Workspace and chart fixes | small | yes | yes |
 | 8 | Clean-up, limits and labels | small | yes | yes |
 
-### Wave 1: safe base (done, PR #159)
+### Wave 1: safe base (done, PR #159 merged at `2ca31da`)
 
 - Findings: AUD-I-01, I-02, I-03, I-04, F-05.
 - Formatted 40 Rust files (format only). The Windows x64 CI job runs the full Rust suite. The rustfmt gate covers every Rust file. Clippy, `cargo audit` and `npm audit` run as reports.
@@ -48,6 +48,8 @@ This plan is the owner-approved order of work. Each wave is one pull request unl
 - Record: [Wave 1 change record](../changes/2026-12-03_1500_IST_AUDIT_WAVE1_CI_AND_FORMAT.md).
 
 ### Wave 2: Bhavcopy recovery first
+
+- New-chat prompt: [Wave 2 prompt](2026-12-03_IST_WAVE2_BHAVCOPY_RECOVERY_PROMPT.md).
 
 - Problem: on `EOD DATABASE`, every Bhavcopy download stops at "Recovering 1 pending Bhavcopy import session(s)" with "Bhavcopy recovery session 20261124T170855.204722Z-p43160-0 requires operator review". `New Database` has no pending session, so it works. This is the RECOVERY_ERROR from 24 November (26,347 missing append records; HANDOFF BHAV-RECOVERY-01A entry). AUD-A-01 describes the same failure class.
 - Existing work: branch `codex/bhavcopy-wip-20261129` at `d4e9766` holds the 01B forward recovery (`bhavcopy_recovery/forward_recovery.rs`), BSE transport (SOURCE-02), historical dates (BOUNDARY-01), the date-range pickers and the 28-29 November build tooling. Its 01B record stopped on a restart defect on 27 November; final formatter scope, scale measurements and packaging checks were pending.
