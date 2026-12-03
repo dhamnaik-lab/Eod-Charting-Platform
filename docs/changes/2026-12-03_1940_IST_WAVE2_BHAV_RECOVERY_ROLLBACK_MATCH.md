@@ -43,10 +43,15 @@ New tests: `wave2_checkpoint_and_rollback_accept_writer_filled_previous_close`, 
 
 Backup: `backups/pre_opencode_changes_20261203_192252_wave2-bhav-recovery-rollback-match` (6 files, SHA-256 verified).
 
-## Remaining acceptance
+## Database acceptance PASS (3 December 2026, 20:03 to 20:13 IST)
 
-1. Owner rebuilds the portable.
-2. Write step on `EOD DATABASE` (app restarted with the new build, owner's yes, ZIP copy confirmed): start a Bhavcopy Date Range download. Recovery runs first: it rolls 138 index files back to their baselines, replays the 26,850 journal rows and removes the session. Record the before and after state.
-3. The download log must show no recovery error, and a chart must open with bars for 11, 12 and 13 November 2026 (the session's three trade dates).
+1. **Owner rebuild PASS.** `npm.cmd run tauri:portable:win` from `61a8e30`; portable `release/tauri-portable-win/EOD Chart Portable/EOD Chart.exe` SHA-256 `D0A92F5965D44FCB98AAA952ADFBBB4CA4B7703D3B35F7505D5568BF0A4A9554`, rechecked independently. Before the write step the session manifest, journal and sidecar hashes were unchanged.
+2. **Recovery write step PASS** (owner's yes, ZIP copy kept). A Bhavcopy Date Range download 2026-11-10..2026-11-15 on `EOD DATABASE` logged `Retrying Bhavcopy recovery session 20261124T170855.204722Z-p43160-0: its rollback now passes the read-only check.` at 20:07:44 and `Recovered Bhavcopy session 20261124T170855.204722Z-p43160-0 (26850 rows)` at 20:08:59. The download then found every re-fetched NSE, BSE and NSE index row for 11 to 13 November identical to the stored rows, imported 158 new BSE index rows for 11 and 13 November (session `20261203T143930.690462Z-p4076-0`) and completed its background checkpoint (12 APPEND_NEWEST files, 120 ms, 2 workers).
+3. **Read-only verification PASS** (20:11 IST). The old session folder is gone and no session is pending. All 9,751 baseline files have valid magic, whole records, a header count equal to their length, baseline rows before 2026-11-11 and strictly increasing tail dates within 2026-11-11..2026-11-13; all 9,751 sidecar entries match record count, file length and last date. 79 BSE index files hold the newly imported dates beyond the journal rows.
+4. **Chart check PASS.** The owner opened NSE_INDEX BANKNIFTY (12 November close 61,518.50; 13 November 61,034.10), BSE_INDEX SENSEX and NSE TCS; all show bars through 13 November 2026.
+
+Separate and not caused by recovery: 2026-11-10 was not imported. The NSE archive returned a 2026-11-09 file, the BSE sources refused or blocked the request, and the NSE index historical source returned HTTP 403 and opened its circuit. Coverage for that date remains unresolved.
+
+The working evidence (`verify-after.json`, the scripts and logs) is in the ignored `tmp/wave2-bhav-recovery/` folder. Documentation backup: `backups/pre_opencode_changes_20261203_201423_wave2-bhav-recovery-acceptance-docs`.
 
 Not covered here: physical power loss, the BHAV-RECOVERY-01B maintenance command (kept on `codex/bhavcopy-wip-20261129`), and that branch's BSE transport, historical dates, date pickers and build tooling.
