@@ -86,8 +86,9 @@ This plan is the owner-approved order of work. Each wave is one pull request unl
 | 3 Library security updates | merged (3a, 3b); `cargo audit` 23 to 6 (all `zip`, unused paths) | #162, #163 |
 | 4 Price-data checks | merged (4a, 4b) | #164, #165 |
 | 5 Crash-safe saving | merged (5a whole-file replacement, owner option A; 5b safe window close) | #166 |
-| 6 Stricter approvals | 6a (B-01 to B-03) merged; 6b (B-04, B-05) checks PASS, PR open, owner rebuild next | #168 ([6a](../changes/2026-12-04_1300_IST_WAVE6A_APPROVAL_GATES.md)); [6b](../changes/2026-12-04_1415_IST_WAVE6B_SCAN_LINK_DIVIDEND_BASIS.md) |
-| 7 to 8 | not started | |
+| 6 Stricter approvals | merged (6a auto-approve removed, setting protected, approvals take the price-store permit; 6b scan never approves, Dividends only via their own path, 7-day previous-close limit); accepted on `New Database` | #168, #169 ([6a](../changes/2026-12-04_1300_IST_WAVE6A_APPROVAL_GATES.md), [6b](../changes/2026-12-04_1415_IST_WAVE6B_SCAN_LINK_DIVIDEND_BASIS.md)) |
+| 7 Workspace and chart fixes | next; [Wave 7 prompt](2026-12-04_IST_WAVE7_WORKSPACE_CHART_PROMPT.md) | |
+| 8 | not started | |
 
 ### Wave 5: crash-safe saving (alone)
 
@@ -106,6 +107,8 @@ This plan is the owner-approved order of work. Each wave is one pull request unl
 
 ### Wave 7: workspace and chart fixes
 
+- New-chat prompt: [Wave 7 prompt](2026-12-04_IST_WAVE7_WORKSPACE_CHART_PROMPT.md).
+
 - Findings: AUD-E-01, E-06, E-02, E-03, E-04.
 - Change: a bad saved layout keeps the good tabs, keeps a backup and warns; a finished scan merges its settings instead of overwriting; workspace saves name their database; log scale pads in log space; tick spacing follows the data.
 - You will notice: log scale works on long charts; low-priced stocks get more price labels.
@@ -123,6 +126,10 @@ This plan is the owner-approved order of work. Each wave is one pull request unl
 - Each portable build rewrites `src-tauri-shell/Cargo.toml` with LF line endings (content unchanged).
 - Closing only the Download Bhavcopy window does not stop a running download.
 - `zip` 0.6.6 keeps six advisories for unused extract, stream-reader and AES paths.
+- Wave 6: the "busy during a download" message was not seen on the desktop (each download finished before Approve could be pressed); Rust tests cover it.
+- Wave 6: NSE official corporate-action fetch returned `HTTP 403` on 4 December 2026; BSE worked.
+- Wave 6: a repair re-download of 2026-11-07..2026-12-03 reported "68 existing, 0 imported", and BSE failed with "Invalid HTTP header" on 16 and 18 November; worth a look in Wave 8.
+- Wave 6b: the number of the 409 pending Rights on `EOD DATABASE` that the 7-day previous-close limit will block is not measured.
 
 ## Later (each needs a short plan before code)
 
