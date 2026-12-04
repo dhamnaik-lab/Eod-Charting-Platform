@@ -133,7 +133,7 @@ This plan is the owner-approved order of work. Each wave is one pull request unl
 - Wave 6: a repair re-download of 2026-11-07..2026-12-03 reported "68 existing, 0 imported", and BSE failed with "Invalid HTTP header" on 16 and 18 November; worth a look in Wave 8.
 - Wave 6b: the number of the 409 pending Rights on `EOD DATABASE` that the 7-day previous-close limit will block is not measured.
 - Wave 7 gaps: the scanner settings re-read (E-06) has no automated or desktop test; the "Saved layout" warning toast was not seen on screen; a view whose high is more than 21x its low was not shown on Log in the app (unit test covers it).
-- Order and model for all remaining work: [remaining-work plan](2026-12-04_IST_REMAINING_WORK_AND_MODEL_PLAN.md) (Runs 1 to 4 plus non-audit work, including DIST-01).
+- Final order, batching and cut list: [remaining implementation plan](2026-12-05_IST_REMAINING_IMPLEMENTATION_PLAN.md). Earlier order and model for all remaining work: [remaining-work plan](2026-12-04_IST_REMAINING_WORK_AND_MODEL_PLAN.md) (Runs 1 to 4 plus non-audit work, including DIST-01).
 
 ## Later (each needs a short plan before code)
 
