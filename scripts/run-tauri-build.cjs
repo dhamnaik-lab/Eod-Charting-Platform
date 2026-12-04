@@ -23,13 +23,21 @@ function resolveTauriCommand() {
   return fs.existsSync(bin) ? bin : 'tauri';
 }
 
+// On Windows the .cmd launcher needs a shell, and the shell splits unquoted
+// paths at spaces (this project's path has one), so quote each part there.
+function shellQuote(value) {
+  return /[\s"&|<>^()]/.test(value) ? `"${value.replace(/"/g, '\\"')}"` : value;
+}
+
 function run(args) {
   const before = fs.readFileSync(cargoTomlPath);
-  const result = spawnSync(resolveTauriCommand(), ['build', ...args], {
-    cwd: shellRoot,
-    stdio: 'inherit',
-    shell: process.platform === 'win32',
-  });
+  const useShell = process.platform === 'win32';
+  const quote = (value) => (useShell ? shellQuote(value) : value);
+  const parts = [resolveTauriCommand(), 'build', ...args].map(quote);
+  // One command string with the shell, so Node does not warn about shell arguments.
+  const result = useShell
+    ? spawnSync(parts.join(' '), { cwd: shellRoot, stdio: 'inherit', shell: true })
+    : spawnSync(parts[0], parts.slice(1), { cwd: shellRoot, stdio: 'inherit' });
   const restore = bytesToRestore(before, fs.readFileSync(cargoTomlPath));
   if (restore) {
     fs.writeFileSync(cargoTomlPath, restore);
@@ -41,7 +49,7 @@ function run(args) {
   return result.status === null ? 1 : result.status;
 }
 
-module.exports = { bytesToRestore };
+module.exports = { bytesToRestore, shellQuote };
 
 if (require.main === module) {
   process.exit(run(process.argv.slice(2)));

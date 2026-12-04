@@ -12,6 +12,7 @@ Branch `fix/bound-a-small-fixes-20261205` from `main` `034b0c7`. Plan: [remainin
 - `package.json`: `tauri:build` now runs `node scripts/run-tauri-build.cjs --config tauri.conf.json`.
 - `scripts/run-tauri-build.cjs` (new): runs `tauri build`, then puts the original `src-tauri-shell/Cargo.toml` bytes back only when the build changed nothing but line endings. A real content change is left alone.
 - Test: `src/features/app/__tests__/runTauriBuild.test.ts` (5 tests).
+- Slip found at the first rebuild try: the wrapper started the Tauri launcher through the Windows shell without quoting its path, and this project's path has a space, so the build stopped at once (nothing built, nothing changed). Fixed in a second commit: the launcher and arguments are quoted (`shellQuote`), with a test; the real wrapper then ran `tauri build --help` from the project and left `Cargo.toml` unchanged. Backup: `backups/pre_opencode_changes_20261205_015036_boundA_a3_quote_fix`.
 - Not proven: that the Tauri tool is what rewrites the file. A8 compares the `Cargo.toml` SHA-256 before and after the rebuild.
 
 ## A4: flaky `CANONICAL_PRICE_STORE_BUSY` quote tests

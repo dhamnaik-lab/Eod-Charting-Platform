@@ -7,8 +7,9 @@ import { describe, expect, it } from 'vitest';
 // endings. The build wrapper puts the original bytes back when only the line
 // endings changed, and never hides a real content change.
 const load = createRequire(resolve(process.cwd(), 'package.json'));
-const { bytesToRestore } = load('./scripts/run-tauri-build.cjs') as {
+const { bytesToRestore, shellQuote } = load('./scripts/run-tauri-build.cjs') as {
   bytesToRestore: (before: Buffer, after: Buffer) => Buffer | null;
+  shellQuote: (value: string) => string;
 };
 
 describe('Tauri build wrapper', () => {
@@ -34,6 +35,14 @@ describe('Tauri build wrapper', () => {
     const lf = Buffer.from('[package]\nname = "eod"\n');
     const rewritten = Buffer.from('[package]\r\nname = "eod"\r\n');
     expect(bytesToRestore(lf, rewritten)?.equals(lf)).toBe(true);
+  });
+
+  it('quotes a launcher path that contains a space for the Windows shell', () => {
+    expect(shellQuote('E:\\TA Projects\\EOD Charting Platform\\node_modules\\.bin\\tauri.cmd')).toBe(
+      '"E:\\TA Projects\\EOD Charting Platform\\node_modules\\.bin\\tauri.cmd"',
+    );
+    expect(shellQuote('--config')).toBe('--config');
+    expect(shellQuote('tauri.conf.json')).toBe('tauri.conf.json');
   });
 
   it('is wired into the npm build script', () => {
