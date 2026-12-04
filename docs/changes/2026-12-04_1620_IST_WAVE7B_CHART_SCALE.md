@@ -22,3 +22,15 @@ New tests (`ScaleManager.test.ts`): Log stays on for a 10 to 400 range with the 
 Gaps: desktop check on a real chart (a stock over 21x range with Log on; a stock under Rs 5) is still to do. Log: `tmp/fixtures/wave7a/vitest-full-7b.log`.
 
 Backup: `backups/pre_opencode_changes_20261204_161110_wave7b-chart-scale` (2 files).
+
+## Acceptance (4 December 2026, 16:30-16:55 IST, rebuild of `94215f9`, EXE SHA-256 `C9C9A3E5...941BF`)
+
+Kiro ran the checks through the desktop tools. First on `New Database`, then on `EOD DATABASE` (view settings only; no price or database writes). The saved layout of each database was restored afterwards; the `EOD DATABASE` copy is byte-identical to the one saved before the test.
+
+| Check | Result |
+|---|---|
+| AUD-E-03 NIFTY, Yearly, Log on (`New Database` 1998-2026; `EOD DATABASE` 2000-2026) | PASS: Log stayed on; axis spaced as a log scale; "L" badge lit |
+| AUD-E-03 BANKNIFTY, Yearly, Log on (`EOD DATABASE`) | PASS: Log stayed on |
+| AUD-E-04 NSE:INVENTURE (about Rs 0.70 to 1.72, `EOD DATABASE`) | PASS: labels every 0.10 from 0.70 to 1.70 |
+
+Gap: a view whose high is more than 21 times its low was not reached in the app (NIFTY yearly is about 18x, BANKNIFTY lower), so the exact threshold case rests on the new unit test. A stock such as AAKASH (5.7 to 301 over five years) was not loaded because the symbol search closed between tool steps. The old code was not run side by side.
