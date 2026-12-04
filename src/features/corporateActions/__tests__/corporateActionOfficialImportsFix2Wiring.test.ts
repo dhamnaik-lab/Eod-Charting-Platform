@@ -13,16 +13,13 @@ describe('Official Imports FIX2 active wiring', () => {
     assert.match(read('src-tauri-shell/src/main.rs'),/get_corporate_action_imports_by_ids,/);
   });
 
-  it('exposes backend-owned Auto-Approval Safe V2 through the real bridge and Tauri handler', () => {
-    assert.match(read('src/types/desktop.ts'),/autoApproveCorporateActionImports\(input: CorporateActionAutoApprovalInput\)/);
-    assert.match(read('src/platform/types.ts'),/\| 'autoApproveCorporateActionImports'/);
+  it('Wave 6a retires backend Auto-Approval Safe V2: no Tauri handler or command remains', () => {
+    // The legacy bridge entry stays typed for the unmounted donor code; the
+    // backend no longer registers the command, so any call fails closed.
     assert.match(read('src/platform/tauriDesktop.ts'),/tauriInvoke\('auto_approve_corporate_action_imports', \{ input \}\)/);
-    assert.match(read('src-tauri-shell/src/main.rs'),/auto_approve_corporate_action_imports,/);
+    assert.doesNotMatch(read('src-tauri-shell/src/main.rs'),/auto_approve_corporate_action_imports/);
     const source=read('src-tauri-shell/src/database/corporate_action_imports.rs');
-    const start=source.indexOf('pub async fn auto_approve_corporate_action_imports(');
-    const body=source.slice(start,source.indexOf('#[tauri::command]',start+1));
-    assert.match(body,/verify_import_lookup_database/);
-    assert.match(body,/auto_approval::auto_approve_corporate_action_imports_in_connection/);
+    assert.equal(source.indexOf('pub async fn auto_approve_corporate_action_imports('),-1);
   });
   it('uses the existing read-only connection owner for lookup without schema or notification writes', () => {
     const source=read('src-tauri-shell/src/database/corporate_action_imports.rs');

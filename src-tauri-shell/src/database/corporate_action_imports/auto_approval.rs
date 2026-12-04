@@ -1925,6 +1925,9 @@ fn audit_reason(
     }
 }
 
+// AUD-B-01 (Wave 6a): no command reaches this writer any more; it stays only
+// for the existing Safe V2 characterization tests.
+#[cfg_attr(not(test), allow(dead_code))]
 pub(super) fn auto_approve_corporate_action_imports_in_connection(
     connection: &Connection,
     folder_path: &Path,

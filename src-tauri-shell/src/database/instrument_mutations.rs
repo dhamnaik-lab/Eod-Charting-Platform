@@ -8,8 +8,9 @@ use super::{
     emit_database_changed, find_instrument_record, get_app_snapshot_internal, normalize_exchange,
     normalize_optional_text, normalize_optional_trade_date, normalize_symbol, question_marks,
     recompute_prev_close_for_symbol, resolve_active_database_folder, resolve_instrument_context,
-    run_connection_transaction, trim_numeric_string, AppResult, CorporateActionInputPayload,
-    CorporateActionResult, MergeSymbolsInput, MergeSymbolsResult, SnapshotOptions,
+    run_connection_transaction, trim_numeric_string, try_acquire_corporate_action_manual_operation,
+    AppResult, CorporateActionInputPayload, CorporateActionResult, MergeSymbolsInput,
+    MergeSymbolsResult, SnapshotOptions,
 };
 use std::path::Path;
 
@@ -56,6 +57,8 @@ pub async fn apply_corporate_action(
 ) -> AppResult<CorporateActionResult> {
     let app_handle = app.clone();
     tauri::async_runtime::spawn_blocking(move || {
+        // AUD-B-03 (Wave 6a): a manual save derives factors from local closes.
+        let _price_store_operation_permit = try_acquire_corporate_action_manual_operation()?;
         let folder_path = resolve_active_database_folder(&app_handle)?.ok_or_else(|| {
             "Open a database before saving corporate actions or identity history.".to_string()
         })?;

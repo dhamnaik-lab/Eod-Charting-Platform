@@ -5,6 +5,7 @@ pub(crate) const PRICE_STORE_OPERATION_BUSY_REASON: &str = "PRICE_STORE_OPERATIO
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum PriceStoreOperationKind {
     CorporateActionAutomatic,
+    CorporateActionManual,
     BhavcopyWrite,
     ManualImport,
     QuoteMutation,
@@ -34,6 +35,20 @@ pub(crate) fn try_acquire_price_store_operation(
             Err(PRICE_STORE_OPERATION_BUSY_REASON.to_string())
         }
     }
+}
+
+/// AUD-B-03 (Wave 6a): every explicit Corporate Actions approval and manual
+/// corporate-action save holds the shared permit, so a factor is never derived
+/// from local closes that a running download or import is rewriting.
+pub(crate) fn try_acquire_corporate_action_manual_operation(
+) -> Result<PriceStoreOperationPermit, String> {
+    try_acquire_price_store_operation(PriceStoreOperationKind::CorporateActionManual).map_err(
+        |reason| {
+            format!(
+                "{reason}: prices are being saved by a download or import. Try again when it finishes."
+            )
+        },
+    )
 }
 
 /// AUD-H-03: true while a Bhavcopy, Manual Import, quote change, database
@@ -170,26 +185,58 @@ mod tests {
         }
 
         let corporate_actions = include_str!("corporate_action_imports.rs");
-        assert_lock_before(
-            corporate_actions,
-            "pub async fn auto_approve_corporate_action_imports(",
-            "PriceStoreOperationKind::CorporateActionAutomatic",
-            "open_connection_for_folder",
+        assert!(
+            !corporate_actions.contains("pub async fn auto_approve_corporate_action_imports("),
+            "Wave 6a retired the automatic approval command"
         );
     }
 
     #[test]
-    fn phase5a_price_store_operation_lock_preserves_manual_ca_and_internal_recovery_ownership() {
+    fn wave6a_explicit_approval_and_manual_save_take_the_permit_before_any_write() {
         let corporate_actions = include_str!("corporate_action_imports.rs");
-        let manual_bulk = command_slice(
-            corporate_actions,
+        for signature in [
+            "pub async fn approve_corporate_action_import(",
+            "pub async fn approve_corporate_action_import_with_isin_mismatch(",
+            "pub async fn approve_corporate_action_import_with_price_validation_exception(",
             "pub async fn approve_corporate_action_imports(",
-        );
-        assert!(
-            !manual_bulk.contains("try_acquire_price_store_operation"),
-            "ordinary/manual CA approval must remain outside the Phase 5A automatic lock"
-        );
+            "pub async fn approve_recommended_corporate_action_isin_mismatches(",
+        ] {
+            let body = command_slice(corporate_actions, signature);
+            let acquire = body
+                .find("try_acquire_corporate_action_manual_operation()")
+                .unwrap_or_else(|| panic!("missing manual permit in {signature}"));
+            let open = body
+                .find("open_connection_for_folder")
+                .unwrap_or_else(|| panic!("missing writable open in {signature}"));
+            assert!(
+                acquire < open,
+                "permit must precede the open in {signature}"
+            );
+        }
+        let mutations = include_str!("instrument_mutations.rs");
+        let apply = command_slice(mutations, "pub async fn apply_corporate_action(");
+        let acquire = apply
+            .find("try_acquire_corporate_action_manual_operation()")
+            .expect("manual save permit");
+        assert!(acquire < apply.find("open_connection_for_folder").expect("open"));
+    }
 
+    #[test]
+    fn wave6a_manual_permit_reports_busy_while_a_download_holds_the_store() {
+        let _test_scope = test_price_store_scope();
+        let download = try_acquire_price_store_operation(PriceStoreOperationKind::BhavcopyWrite)
+            .expect("download permit");
+        let busy = try_acquire_corporate_action_manual_operation()
+            .err()
+            .expect("approval must refuse while prices are being saved");
+        assert!(busy.starts_with(PRICE_STORE_OPERATION_BUSY_REASON));
+        drop(download);
+        let permit = try_acquire_corporate_action_manual_operation().expect("free store");
+        drop(permit);
+    }
+
+    #[test]
+    fn phase5a_price_store_operation_lock_preserves_internal_recovery_ownership() {
         let recovery = include_str!("../bhavcopy_recovery.rs");
         assert!(
             !recovery.contains("try_acquire_price_store_operation"),

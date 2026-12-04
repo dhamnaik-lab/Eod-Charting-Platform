@@ -81,12 +81,11 @@ pub use self::corporate_action_imports::{
     approve_corporate_action_import, approve_corporate_action_import_with_isin_mismatch,
     approve_corporate_action_import_with_price_validation_exception,
     approve_corporate_action_imports, approve_recommended_corporate_action_isin_mismatches,
-    auto_approve_corporate_action_imports, backfill_historical_capital_actions_batch,
-    backfill_historical_capital_actions_for_symbol, cancel_official_corporate_action_fetch,
-    evaluate_simple_cash_dividend_prepared_scope, execute_simple_cash_dividend_write_stage,
-    fetch_official_corporate_actions, get_corporate_action_imports_by_ids,
-    import_corporate_actions_csv, list_corporate_action_event_identities,
-    list_corporate_action_import_resolution_hints,
+    backfill_historical_capital_actions_batch, backfill_historical_capital_actions_for_symbol,
+    cancel_official_corporate_action_fetch, evaluate_simple_cash_dividend_prepared_scope,
+    execute_simple_cash_dividend_write_stage, fetch_official_corporate_actions,
+    get_corporate_action_imports_by_ids, import_corporate_actions_csv,
+    list_corporate_action_event_identities, list_corporate_action_import_resolution_hints,
     list_corporate_action_import_resolution_suggestions, list_corporate_action_imports,
     list_corporate_action_scan_results, list_historical_capital_action_alias_candidates,
     list_historical_capital_action_backfill_runs,
@@ -143,7 +142,8 @@ pub use self::official_source_version_history::{
     SaveOfficialSourceUrlsReviewedInput, SaveOfficialSourceUrlsReviewedResult,
 };
 pub(crate) use self::price_store_operation_lock::{
-    price_store_operation_in_progress, try_acquire_price_store_operation, PriceStoreOperationKind,
+    price_store_operation_in_progress, try_acquire_corporate_action_manual_operation,
+    try_acquire_price_store_operation, PriceStoreOperationKind,
 };
 use self::quotes::{
     delete_quote_coordinated, delete_quote_date_scope_coordinated, delete_quote_range_coordinated,

@@ -133,7 +133,11 @@ export interface PrepareCorporateActionPendingImportsInput {
   onProgress?: (progress: CorporateActionPendingPreparationProgress) => void;
   pageSize?: number;
   expectedDatabasePath: string;
-  /** The normal three-step UI never grants auto-approval during Load. */
+  /**
+   * The normal three-step UI never grants auto-approval during Load. Legacy
+   * Split/Bonus auto-approval is attempted only when a caller passes `false`
+   * explicitly; omitting the flag fails closed (AUD-B-02, Wave 6a).
+   */
   explicitApprovalOnly?: boolean;
 }
 
@@ -415,8 +419,10 @@ export async function prepareCorporateActionPendingImports({
   onProgress,
   pageSize,
   expectedDatabasePath,
-  explicitApprovalOnly = false,
+  explicitApprovalOnly: explicitApprovalOnlyInput,
 }: PrepareCorporateActionPendingImportsInput): Promise<CorporateActionPendingPreparationResult> {
+  const explicitApprovalOnly = explicitApprovalOnlyInput ?? false;
+  const legacyAutoApprovalRequested = explicitApprovalOnlyInput === false;
   // Phase 3: close informational notices once, so they leave the pending queue.
   // Status-only and logged; no price, factor or approval change.
   let closureSummary = '';
@@ -591,7 +597,7 @@ export async function prepareCorporateActionPendingImports({
   );
   const autoApprovalScopeIds = validationIds.filter((id) => validatedIds.has(id) && !rowErrorIds.has(id));
   const splitBonusAutoApprovalEnabled =
-    !explicitApprovalOnly && autoApprovalScopeIds.length > 0
+    legacyAutoApprovalRequested && autoApprovalScopeIds.length > 0
       ? await readLegacySplitBonusAutoApprovalEnabled(api, shouldContinue)
       : false;
   let autoApproval: CorporateActionAutoApprovalResult | null = null;

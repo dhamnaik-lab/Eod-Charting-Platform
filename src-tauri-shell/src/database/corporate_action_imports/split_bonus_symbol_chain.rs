@@ -488,6 +488,9 @@ pub(super) fn has_decision(c: &Connection, id: i64) -> AppResult<bool> {
         params![id,DECISION],|r|r.get(0)).map_err(|e|e.to_string())
 }
 
+/// Since Wave 6a the approval commands hold the shared permit for every row;
+/// only the test entry points still take it per verified route.
+#[cfg(test)]
 pub(super) fn approval_permit(
     c: &Connection,
     ids: &[i64],
