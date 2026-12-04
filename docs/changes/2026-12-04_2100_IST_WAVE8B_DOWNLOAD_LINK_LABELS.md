@@ -60,6 +60,6 @@ Stored URL overrides were read from copies of `EOD DATABASE` and `New Database`:
 | `rustfmt --edition 2021 --check` on all Rust files changed since `32be814` | PASS (30 files) |
 | Shared Cargo full `test`, run 3 | PASS, 1563 passed, 0 failed, 35 ignored |
 | `npm.cmd run typecheck:renderer` | PASS |
-| `npx.cmd vitest run --dir src` (full) | PASS, 302 files passed, 1 skipped;  |
+| `npx.cmd vitest run --dir src` (full) | PASS, 302 files passed, 1 skipped; 2,306 tests passed, 1 skipped; no `tmp/` paths |
 
 New tests: `wave8b_bse_action_twice_interrupted_body_keeps_transport_failure_wording` (Rust), `BhavcopySettingsSaveError.test.ts`. Backup: `backups/pre_opencode_changes_20261204_213421_wave8b_recheck` (7 files verified).
