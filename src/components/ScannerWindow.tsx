@@ -907,13 +907,15 @@ export function ScannerWindow() {
       setActiveAlertReviewTab('latest');
       setErrors(output.errors);
       if (output.alertTriggers.length > 0) {
-        const nextAlertRules = applyEodAlertTriggersToRules(settings.eodAlertRules, output.alertTriggers);
+        // Read settings again so changes made during the scan are not overwritten.
+        const latestSettings = await readAppSettings();
+        const nextAlertRules = applyEodAlertTriggersToRules(latestSettings.eodAlertRules, output.alertTriggers);
         const nextAlertHistory = appendEodAlertHistoryEvents(
-          settings.eodAlertHistory,
+          latestSettings.eodAlertHistory,
           createEodAlertHistoryEvents(output.alertTriggers, scannedAt),
         );
         await writeAppSettings({
-          ...settings,
+          ...latestSettings,
           eodAlertRules: nextAlertRules,
           eodAlertHistory: nextAlertHistory,
         });
@@ -996,13 +998,15 @@ export function ScannerWindow() {
       setActiveAlertReviewTab('latest');
       setErrors(output.errors);
       if (output.alertTriggers.length > 0) {
-        const nextAlertRules = applyEodAlertTriggersToRules(settings.eodAlertRules, output.alertTriggers);
+        // Read settings again so changes made during the scan are not overwritten.
+        const latestSettings = await readAppSettings();
+        const nextAlertRules = applyEodAlertTriggersToRules(latestSettings.eodAlertRules, output.alertTriggers);
         const nextAlertHistory = appendEodAlertHistoryEvents(
-          settings.eodAlertHistory,
+          latestSettings.eodAlertHistory,
           createEodAlertHistoryEvents(output.alertTriggers, scannedAt),
         );
         await writeAppSettings({
-          ...settings,
+          ...latestSettings,
           eodAlertRules: nextAlertRules,
           eodAlertHistory: nextAlertHistory,
         });

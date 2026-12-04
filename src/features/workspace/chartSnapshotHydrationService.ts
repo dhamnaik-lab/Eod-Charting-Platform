@@ -22,6 +22,7 @@ import {
   readDatabaseDefaultPriceMode,
 } from '@/features/workspace/databaseSettingsService';
 import {
+  consumeWorkspaceRecoveryNotice,
   readPersistedWorkspace,
   resolveWorkspaceLayoutMode,
   stringifyWorkspaceState,
@@ -285,6 +286,10 @@ export function createChartSnapshotHydrationController(
           return;
         }
 
+        const recoveryNotice = consumeWorkspaceRecoveryNotice();
+        if (recoveryNotice) {
+          deps.getState().addToast(recoveryNotice, 'warning', 'Saved layout');
+        }
         const workspace = restoreWorkspaceState(persistedWorkspace);
         const startupAdjustedMode = defaultPriceMode === 'adjusted';
         const startupDividendAdjustments = deps.getState().includeDividendAdjustments;

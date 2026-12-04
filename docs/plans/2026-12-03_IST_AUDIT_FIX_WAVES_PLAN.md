@@ -87,7 +87,7 @@ This plan is the owner-approved order of work. Each wave is one pull request unl
 | 4 Price-data checks | merged (4a, 4b) | #164, #165 |
 | 5 Crash-safe saving | merged (5a whole-file replacement, owner option A; 5b safe window close) | #166 |
 | 6 Stricter approvals | merged (6a auto-approve removed, setting protected, approvals take the price-store permit; 6b scan never approves, Dividends only via their own path, 7-day previous-close limit); accepted on `New Database` | #168, #169 ([6a](../changes/2026-12-04_1300_IST_WAVE6A_APPROVAL_GATES.md), [6b](../changes/2026-12-04_1415_IST_WAVE6B_SCAN_LINK_DIVIDEND_BASIS.md)) |
-| 7 Workspace and chart fixes | next; [Wave 7 prompt](2026-12-04_IST_WAVE7_WORKSPACE_CHART_PROMPT.md) | |
+| 7 Workspace and chart fixes | 7a (E-01, E-06) in review; 7b (E-03, E-04) next; E-02 left for later; [Wave 7 prompt](2026-12-04_IST_WAVE7_WORKSPACE_CHART_PROMPT.md) | [7a](../changes/2026-12-04_1540_IST_WAVE7A_WORKSPACE_SETTINGS_SAFETY.md) |
 | 8 | not started | |
 
 ### Wave 5: crash-safe saving (alone)

@@ -29,7 +29,10 @@ import {
   normalizeRenkoBrickSize,
   normalizeRenkoSettings,
 } from '@/features/charts/chartTypeTransformService';
-import { readWorkspaceLayoutSetting } from '@/features/workspace/workspaceService';
+import {
+  backupWorkspaceLayoutSetting,
+  readWorkspaceLayoutSetting,
+} from '@/features/workspace/workspaceService';
 import { normalizeChartValueLabelSettings } from '@/engine/valueLabelSettings';
 import { getDrawingScopeKey, setScopedDrawings } from '@/features/charts/drawingScopeService';
 
@@ -132,6 +135,25 @@ export interface WorkspaceStateLike {
   chartTabs: WorkspaceChartTabLike[];
   activeChartTabId: string;
   workspaceLayoutMode?: WorkspaceLayoutMode;
+}
+
+let droppedWorkspaceItemCount = 0;
+let workspaceRecoveryNotice: string | null = null;
+
+/** Keeps drawings and indicators that have a text id and kind; counts the rest as dropped. */
+function keepValidWorkspaceItems(items: unknown[]): unknown[] {
+  const kept = items.filter(
+    (item) => isRecord(item) && typeof item.id === 'string' && typeof item.kind === 'string',
+  );
+  droppedWorkspaceItemCount += items.length - kept.length;
+  return kept;
+}
+
+/** Returns the one-time warning left by the last saved-layout read, then clears it. */
+export function consumeWorkspaceRecoveryNotice(): string | null {
+  const notice = workspaceRecoveryNotice;
+  workspaceRecoveryNotice = null;
+  return notice;
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -291,7 +313,9 @@ function sanitizePersistedChartContent(value: unknown, index: number): Persisted
         }
       : { startIndex: 0, endIndex: 0 };
 
-  const indicators = Array.isArray(value.indicators) ? (value.indicators as OverlayIndicator[]) : [];
+  const indicators = Array.isArray(value.indicators)
+    ? keepValidWorkspaceItems(value.indicators) as OverlayIndicator[]
+    : [];
   const compareOverlays = sanitizeCompareOverlays(value.compareOverlays);
   const indicatorPaneHeight =
     typeof value.indicatorPaneHeight === 'number'
@@ -308,13 +332,13 @@ function sanitizePersistedChartContent(value: unknown, index: number): Persisted
   );
   const paneScaleOverrides = sanitizePaneScaleOverrides(value.paneScaleOverrides, indicators);
   const drawings = Array.isArray(value.drawings)
-    ? (value.drawings as ChartDrawing[]).map(normalizeFibonacciDrawing)
+    ? (keepValidWorkspaceItems(value.drawings) as ChartDrawing[]).map(normalizeFibonacciDrawing)
     : [];
   const drawingScopes: ChartDrawingScopes = {};
   if (isRecord(value.drawingScopes)) {
     Object.entries(value.drawingScopes).forEach(([key, scopedDrawings]) => {
       if (Array.isArray(scopedDrawings)) {
-        drawingScopes[key] = (scopedDrawings as ChartDrawing[]).map(normalizeFibonacciDrawing);
+        drawingScopes[key] = (keepValidWorkspaceItems(scopedDrawings) as ChartDrawing[]).map(normalizeFibonacciDrawing);
       }
     });
   }
@@ -602,7 +626,30 @@ export function resolveWorkspaceLayoutMode(persisted: PersistedChartWorkspace | 
 }
 
 export async function readPersistedWorkspace(): Promise<PersistedChartWorkspace | null> {
-  return parsePersistedWorkspace(await readWorkspaceLayoutSetting());
+  const rawValue = await readWorkspaceLayoutSetting();
+  droppedWorkspaceItemCount = 0;
+  workspaceRecoveryNotice = null;
+  const workspace = parsePersistedWorkspace(rawValue);
+  if (rawValue && !workspace) {
+    // Unreadable or newer-version layout: keep the raw text before any autosave replaces it.
+    let kept = true;
+    try {
+      await backupWorkspaceLayoutSetting(rawValue);
+    } catch {
+      kept = false;
+    }
+    workspaceRecoveryNotice = kept
+      ? 'The saved chart layout could not be read. A copy was kept in the database settings, and a new layout was started.'
+      : 'The saved chart layout could not be read, and a copy could not be kept. A new layout was started.';
+  } else if (workspace && droppedWorkspaceItemCount > 0) {
+    try {
+      await backupWorkspaceLayoutSetting(rawValue as string);
+    } catch {
+      // The layout still opens; the warning below stays accurate.
+    }
+    workspaceRecoveryNotice = `${droppedWorkspaceItemCount} damaged drawing or indicator entries were skipped. Other tabs and items were kept.`;
+  }
+  return workspace;
 }
 
 export function buildWorkspaceFromPersisted<T extends { id: string }>(
