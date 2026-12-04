@@ -173,11 +173,11 @@ describe('chart IPC cache freshness', () => {
 
     const { writeWorkspaceLayoutSetting, WORKSPACE_SETTING_KEY } =
       await import('@/features/workspace/workspaceService');
-    await writeWorkspaceLayoutSetting('layout-first');
-    await writeWorkspaceLayoutSetting('layout-second');
+    await writeWorkspaceLayoutSetting('layout-first', 'E:/DB');
+    await writeWorkspaceLayoutSetting('layout-second', 'E:/DB');
     expect(mock.invoke.mock.calls.filter(([command]) => command === 'set_setting')).toEqual([
-      ['set_setting', { input: { key: WORKSPACE_SETTING_KEY, value: 'layout-first' } }],
-      ['set_setting', { input: { key: WORKSPACE_SETTING_KEY, value: 'layout-second' } }],
+      ['set_setting', { input: { key: WORKSPACE_SETTING_KEY, value: 'layout-first', expectedDatabasePath: 'E:/DB' } }],
+      ['set_setting', { input: { key: WORKSPACE_SETTING_KEY, value: 'layout-second', expectedDatabasePath: 'E:/DB' } }],
     ]);
 
     const joined = desktop.getEodData(input);
