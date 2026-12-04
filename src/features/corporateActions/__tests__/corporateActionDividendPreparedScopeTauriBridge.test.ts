@@ -74,7 +74,8 @@ describe('Dividend prepared-scope P3A read-only Tauri bridge', () => {
   it('registers the dedicated command without routing through Safe V2 approval', () => {
     const main = read('src-tauri-shell/src/main.rs');
     assert.match(main, /evaluate_simple_cash_dividend_prepared_scope,/);
-    assert.match(main, /auto_approve_corporate_action_imports,/);
+    // Wave 6a (AUD-B-01) retired the Safe V2 auto-approval command.
+    assert.doesNotMatch(main, /auto_approve_corporate_action_imports/);
   });
 
   it('uses exact-ID and database binding plus the shared automatic price-store fence', () => {

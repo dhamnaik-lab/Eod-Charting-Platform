@@ -82,9 +82,17 @@ pub fn get_setting(app: AppHandle, input: SettingKeyInput) -> AppResult<Option<S
     .map(|value| value.unwrap_or(None))
 }
 
+/// AUD-B-02 (Wave 6a): the retired legacy Split/Bonus auto-approval switch.
+/// A stored value is ignored; the generic writer can no longer change it.
+const RETIRED_SPLIT_BONUS_AUTO_APPROVAL_SETTING_KEY: &str =
+    "corporate_actions.auto_approval.split_bonus.enabled";
+
 fn validate_setting_write_key(key: &str) -> AppResult<()> {
     if key == super::official_source_urls::OFFICIAL_SOURCE_URLS_SETTING_KEY {
         return Err("OFFICIAL_SOURCE_URLS_REQUIRES_REVIEWED_SAVE".to_string());
+    }
+    if key == RETIRED_SPLIT_BONUS_AUTO_APPROVAL_SETTING_KEY {
+        return Err("CORPORATE_ACTION_AUTO_APPROVAL_RETIRED".to_string());
     }
     Ok(())
 }
@@ -168,5 +176,14 @@ mod er4b_settings_tests {
             "OFFICIAL_SOURCE_URLS_REQUIRES_REVIEWED_SAVE"
         );
         assert!(validate_setting_write_key("unrelated.setting").is_ok());
+    }
+
+    #[test]
+    fn wave6a_retired_auto_approval_setting_write_is_rejected_before_write() {
+        assert_eq!(
+            validate_setting_write_key("corporate_actions.auto_approval.split_bonus.enabled")
+                .unwrap_err(),
+            "CORPORATE_ACTION_AUTO_APPROVAL_RETIRED"
+        );
     }
 }

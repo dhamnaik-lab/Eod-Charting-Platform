@@ -86,7 +86,8 @@ This plan is the owner-approved order of work. Each wave is one pull request unl
 | 3 Library security updates | merged (3a, 3b); `cargo audit` 23 to 6 (all `zip`, unused paths) | #162, #163 |
 | 4 Price-data checks | merged (4a, 4b) | #164, #165 |
 | 5 Crash-safe saving | merged (5a whole-file replacement, owner option A; 5b safe window close) | #166 |
-| 6 to 8 | not started | |
+| 6 Stricter approvals | 6a (B-01 to B-03) checks PASS, PR open, owner rebuild next; 6b (B-04, B-05) next | 6a: see [record](../changes/2026-12-04_1300_IST_WAVE6A_APPROVAL_GATES.md) |
+| 7 to 8 | not started | |
 
 ### Wave 5: crash-safe saving (alone)
 
@@ -101,6 +102,7 @@ This plan is the owner-approved order of work. Each wave is one pull request unl
 - Findings: AUD-B-01, B-02, B-03, B-04, B-05.
 - Change: the backend checks the auto-approval setting itself (or the command is removed); `explicitApprovalOnly` defaults to true and the setting key is protected; manual approve takes the price-store lock ("busy" during a download); Load & Validate reports a link candidate instead of marking APPROVED; Dividend and Rights approvals need a recent previous close.
 - You will notice: a few items wait in Ready for your Approve.
+- Split (owner, 4 December 2026): 6a locks and gates (B-01 command removed, because `EOD DATABASE` stores the old auto-approval setting as `true`; B-02; B-03), then 6b scan link candidate and Dividend/Rights previous-close limit (B-04, B-05).
 
 ### Wave 7: workspace and chart fixes
 

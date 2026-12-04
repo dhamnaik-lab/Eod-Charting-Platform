@@ -73,8 +73,8 @@ use super::{
     emit_database_changed, find_instrument_record, get_app_snapshot_internal,
     invalidate_cached_db_stats, normalize_exchange, normalize_optional_text, normalize_symbol,
     now_iso, open_connection_for_folder, open_read_only_connection_for_folder,
-    resolve_active_database_folder, run_connection_transaction, try_acquire_price_store_operation,
-    AppResult, CorporateActionAutoApprovalInput, CorporateActionAutoApprovalResult,
+    resolve_active_database_folder, run_connection_transaction,
+    try_acquire_corporate_action_manual_operation, try_acquire_price_store_operation, AppResult,
     CorporateActionCsvImportInput, CorporateActionCsvImportResult,
     CorporateActionDividendPreparedScopeEvaluationDisposition,
     CorporateActionDividendPreparedScopeEvaluationEvidence,
@@ -767,11 +767,17 @@ pub async fn approve_corporate_action_import(
 ) -> AppResult<CorporateActionImportApprovalResult> {
     let app_handle = app.clone();
     tauri::async_runtime::spawn_blocking(move || {
+        let _price_store_operation_permit = try_acquire_corporate_action_manual_operation()?;
         let folder_path =
             resolve_reviewed_corporate_action_database(&app_handle, &input.expected_database_path)?;
         let connection = open_connection_for_folder(&folder_path, false)?;
 
-        let result = approve_corporate_action_import_internal(&connection, &folder_path, &input)?;
+        let result = approve_corporate_action_import_holding_permit(
+            &connection,
+            &folder_path,
+            &input,
+            true,
+        )?;
         invalidate_cached_db_stats(&app_handle, &folder_path)?;
         let snapshot = get_app_snapshot_internal(
             &app_handle,
@@ -794,6 +800,7 @@ pub async fn approve_corporate_action_import_with_isin_mismatch(
 ) -> AppResult<CorporateActionImportApprovalResult> {
     let app_handle = app.clone();
     tauri::async_runtime::spawn_blocking(move || {
+        let _price_store_operation_permit = try_acquire_corporate_action_manual_operation()?;
         let folder_path =
             resolve_reviewed_corporate_action_database(&app_handle, &input.expected_database_path)?;
         let connection = open_connection_for_folder(&folder_path, false)?;
@@ -826,6 +833,7 @@ pub async fn approve_corporate_action_import_with_price_validation_exception(
 ) -> AppResult<CorporateActionImportApprovalResult> {
     let app_handle = app.clone();
     tauri::async_runtime::spawn_blocking(move || {
+        let _price_store_operation_permit = try_acquire_corporate_action_manual_operation()?;
         let folder_path =
             resolve_reviewed_corporate_action_database(&app_handle, &input.expected_database_path)?;
         let connection = open_connection_for_folder(&folder_path, false)?;
@@ -858,11 +866,17 @@ pub async fn approve_corporate_action_imports(
 ) -> AppResult<CorporateActionImportBulkApprovalResult> {
     let app_handle = app.clone();
     tauri::async_runtime::spawn_blocking(move || {
+        let _price_store_operation_permit = try_acquire_corporate_action_manual_operation()?;
         let folder_path =
             resolve_reviewed_corporate_action_database(&app_handle, &input.expected_database_path)?;
         let connection = open_connection_for_folder(&folder_path, false)?;
 
-        let result = approve_corporate_action_imports_internal(&connection, &folder_path, &input)?;
+        let result = approve_corporate_action_imports_holding_permit(
+            &connection,
+            &folder_path,
+            &input,
+            true,
+        )?;
         invalidate_cached_db_stats(&app_handle, &folder_path)?;
         let snapshot = get_app_snapshot_internal(
             &app_handle,
@@ -1115,44 +1129,9 @@ fn map_simple_cash_dividend_write_stage_result(
     }
 }
 
-#[tauri::command]
-pub async fn auto_approve_corporate_action_imports(
-    app: AppHandle,
-    input: CorporateActionAutoApprovalInput,
-) -> AppResult<CorporateActionAutoApprovalResult> {
-    validate_exact_import_lookup_ids(&input.import_ids)?;
-    let folder_path = resolve_active_database_folder(&app)?.ok_or_else(|| {
-        "Open a database before auto-approving corporate action imports.".to_string()
-    })?;
-    verify_import_lookup_database(&folder_path, &input.expected_database_path)?;
-    let app_handle = app.clone();
-    tauri::async_runtime::spawn_blocking(move || {
-        let _price_store_operation_permit =
-            try_acquire_price_store_operation(PriceStoreOperationKind::CorporateActionAutomatic)?;
-        let connection = open_connection_for_folder(&folder_path, false)?;
-        let result = run_connection_transaction(&connection, |connection| {
-            auto_approval::auto_approve_corporate_action_imports_in_connection(
-                connection,
-                &folder_path,
-                &input,
-            )
-        })?;
-        if result.auto_approved + result.linked_existing > 0 {
-            invalidate_cached_db_stats(&app_handle, &folder_path)?;
-            let snapshot = get_app_snapshot_internal(
-                &app_handle,
-                Some(&SnapshotOptions {
-                    include_stats: Some(false),
-                    include_watchlists: Some(false),
-                }),
-            )?;
-            emit_database_changed(&app_handle, &snapshot)?;
-        }
-        Ok::<CorporateActionAutoApprovalResult, String>(result)
-    })
-    .await
-    .map_err(|error| error.to_string())?
-}
+// AUD-B-01 (Wave 6a): the automatic Split/Bonus approval command was retired.
+// Approval writes happen only through an explicit Approve command below or the
+// confirmed Dividend write stage.
 
 #[tauri::command]
 pub async fn approve_recommended_corporate_action_isin_mismatches(
@@ -1161,6 +1140,7 @@ pub async fn approve_recommended_corporate_action_isin_mismatches(
 ) -> AppResult<CorporateActionImportBulkApprovalResult> {
     let app_handle = app.clone();
     tauri::async_runtime::spawn_blocking(move || {
+        let _price_store_operation_permit = try_acquire_corporate_action_manual_operation()?;
         let folder_path =
             resolve_reviewed_corporate_action_database(&app_handle, &input.expected_database_path)?;
         let connection = open_connection_for_folder(&folder_path, false)?;
@@ -5487,18 +5467,36 @@ fn insert_import_candidate_without_transaction(
     Ok(import_row)
 }
 
+/// Test entry: takes the route permit itself, as before Wave 6a. The Tauri
+/// command already holds the shared price-store permit for every approval.
+#[cfg(test)]
 fn approve_corporate_action_import_internal(
     connection: &Connection,
     folder_path: &Path,
     input: &CorporateActionImportApprovalInput,
 ) -> AppResult<CorporateActionImportApprovalResult> {
     verify_import_lookup_database(folder_path, &input.expected_database_path)?;
-    let _route_permit = split_bonus_symbol_chain::approval_permit(connection, &[input.import_id])?;
+    let route_permit = split_bonus_symbol_chain::approval_permit(connection, &[input.import_id])?;
+    approve_corporate_action_import_holding_permit(
+        connection,
+        folder_path,
+        input,
+        route_permit.is_some(),
+    )
+}
+
+fn approve_corporate_action_import_holding_permit(
+    connection: &Connection,
+    folder_path: &Path,
+    input: &CorporateActionImportApprovalInput,
+    price_store_permit_held: bool,
+) -> AppResult<CorporateActionImportApprovalResult> {
+    verify_import_lookup_database(folder_path, &input.expected_database_path)?;
     run_connection_transaction(connection, |connection| {
         split_bonus_symbol_chain::ensure_permit(
             connection,
             &[input.import_id],
-            _route_permit.is_some(),
+            price_store_permit_held,
         )?;
         approve_corporate_action_import_without_transaction(
             connection,
@@ -5586,13 +5584,31 @@ fn approve_corporate_action_import_with_price_validation_exception_internal(
     Ok(result)
 }
 
+/// Test entry: takes the route permit itself, as before Wave 6a. The Tauri
+/// command already holds the shared price-store permit for every approval.
+#[cfg(test)]
 fn approve_corporate_action_imports_internal(
     connection: &Connection,
     folder_path: &Path,
     input: &CorporateActionImportBulkApprovalInput,
 ) -> AppResult<CorporateActionImportBulkApprovalResult> {
     verify_import_lookup_database(folder_path, &input.expected_database_path)?;
-    let _route_permit = split_bonus_symbol_chain::approval_permit(connection, &input.import_ids)?;
+    let route_permit = split_bonus_symbol_chain::approval_permit(connection, &input.import_ids)?;
+    approve_corporate_action_imports_holding_permit(
+        connection,
+        folder_path,
+        input,
+        route_permit.is_some(),
+    )
+}
+
+fn approve_corporate_action_imports_holding_permit(
+    connection: &Connection,
+    folder_path: &Path,
+    input: &CorporateActionImportBulkApprovalInput,
+    price_store_permit_held: bool,
+) -> AppResult<CorporateActionImportBulkApprovalResult> {
+    verify_import_lookup_database(folder_path, &input.expected_database_path)?;
     let mut seen = HashSet::new();
     let import_ids: Vec<i64> = input
         .import_ids
@@ -5616,7 +5632,7 @@ fn approve_corporate_action_imports_internal(
     }
 
     run_connection_transaction(connection, |connection| {
-        split_bonus_symbol_chain::ensure_permit(connection, &import_ids, _route_permit.is_some())?;
+        split_bonus_symbol_chain::ensure_permit(connection, &import_ids, price_store_permit_held)?;
         let mut results = Vec::new();
         let mut errors = Vec::new();
         let mut approved = 0_u32;

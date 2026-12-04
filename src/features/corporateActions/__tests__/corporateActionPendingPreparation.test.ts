@@ -326,7 +326,8 @@ describe('Corporate Action pending preparation', () => {
       getSetting: vi.fn(async () => 'true'),
     } as unknown as PendingPreparationApi;
 
-    const result = await prepareCorporateActionPendingImports({ api, pageSize: 3, expectedDatabasePath: 'E:\\TA Projects\\EOD Charting Platform\\EOD DATABASE\\Nse' });
+    // Wave 6a: legacy auto-approval needs an explicit opt-out of explicit approval.
+    const result = await prepareCorporateActionPendingImports({ api, pageSize: 3, expectedDatabasePath: 'E:\\TA Projects\\EOD Charting Platform\\EOD DATABASE\\Nse', explicitApprovalOnly: false });
 
     expect(result.complete).toBe(true);
     expect(result.rows.map((row) => row.id)).toEqual([1, 2, 3, 4, 5, 6]);
@@ -343,6 +344,31 @@ describe('Corporate Action pending preparation', () => {
     expect(result.autoApproval?.dispositions.find((item) => item.importId === 2)?.reason).toBe('manual review');
     expect(result.identityHints[4]?.recommendedIsinException).toBe(true);
     expect(result.errors).toEqual([]);
+  });
+
+  it('wave6a never auto-approves when a caller omits the explicit-approval flag, even with the setting on', async () => {
+    const pages = [[importRow(2, { actionType: 'SPLIT', factor: 2 })]];
+    const autoApproveCorporateActionImports = vi.fn();
+    const getSetting = vi.fn(async () => 'true');
+    const api = {
+      listCorporateActionImports: vi.fn(async () => pages.shift() ?? []),
+      listCorporateActionImportResolutionHints: vi.fn(async ({ importIds }: { importIds: number[] }) => ({
+        requested: importIds.length, hints: importIds.map((id) => hint(id)), message: '',
+      })),
+      quickResolveCorporateActionImport: vi.fn(),
+      runCorporateActionScan: vi.fn(async ({ importIds }: { importIds?: number[] | null }) => ({
+        scanRun: null, results: (importIds ?? []).map(scanRow),
+      })),
+      autoApproveCorporateActionImports,
+      getSetting,
+    } as unknown as PendingPreparationApi;
+
+    const result = await prepareCorporateActionPendingImports({ api, expectedDatabasePath: 'E:/TEST-ONLY' });
+
+    expect(result.validationImportIds).toEqual([2]);
+    expect(getSetting).not.toHaveBeenCalled();
+    expect(autoApproveCorporateActionImports).not.toHaveBeenCalled();
+    expect(result.autoApproval ?? null).toBeNull();
   });
 
   it('resolves only backend-proof-backed historical ISIN mismatches during explicit-only Load', async () => {
@@ -598,6 +624,7 @@ describe('Corporate Action pending preparation', () => {
         api,
         shouldContinue: () => current,
         expectedDatabasePath: 'E:\\TA Projects\\EOD Charting Platform\\EOD DATABASE\\Nse',
+        explicitApprovalOnly: false,
       }),
     ).rejects.toBeInstanceOf(CorporateActionPendingPreparationStaleError);
 

@@ -412,7 +412,7 @@ fn p4b_17_source_owner_validates_path_before_blocking_write_dispatch() {
     let body = p4b_source_between(
         source,
         "async fn execute_simple_cash_dividend_write_stage_transaction_owner(",
-        "#[tauri::command]\npub async fn auto_approve_corporate_action_imports(",
+        "#[tauri::command]\npub async fn approve_recommended_corporate_action_isin_mismatches(",
     );
     assert!(
         body.find("resolve_active_database_folder").unwrap()
@@ -433,7 +433,7 @@ fn p4b_18_source_p4b_has_no_direct_canonical_writer_or_sql() {
     let body = p4b_source_between(
         source,
         "fn validate_simple_cash_dividend_write_stage_transaction_owner(",
-        "#[tauri::command]\npub async fn auto_approve_corporate_action_imports(",
+        "#[tauri::command]\npub async fn approve_recommended_corporate_action_isin_mismatches(",
     );
     for forbidden in [
         "INSERT INTO corporate_actions",
@@ -463,7 +463,7 @@ fn p4b_20_private_owner_is_not_a_tauri_command() {
     let body = p4b_source_between(
         source,
         "async fn execute_simple_cash_dividend_write_stage_transaction_owner(",
-        "#[tauri::command]\npub async fn auto_approve_corporate_action_imports(",
+        "#[tauri::command]\npub async fn approve_recommended_corporate_action_isin_mismatches(",
     );
     assert!(!body.contains("#[tauri::command]"));
 }
@@ -475,16 +475,12 @@ fn p4b_21_private_owner_is_not_registered_in_main() {
 }
 
 #[test]
-fn p4b_22_existing_safe_v2_command_owner_remains_on_existing_path() {
+fn p4b_22_wave6a_retired_safe_v2_command_is_neither_defined_nor_registered() {
     let source = p4b_owner_source();
-    let body = p4b_source_between(
-        source,
-        "pub async fn auto_approve_corporate_action_imports(",
-        "#[tauri::command]\npub async fn approve_recommended_corporate_action_isin_mismatches(",
-    );
-    assert!(body.contains("PriceStoreOperationKind::CorporateActionAutomatic"));
-    assert!(body.contains("auto_approval::auto_approve_corporate_action_imports_in_connection("));
-    assert!(!body.contains("execute_simple_cash_dividend_write_stage_transaction_owner"));
+    assert!(!source.contains("pub async fn auto_approve_corporate_action_imports("));
+    assert!(!source.contains("auto_approval::auto_approve_corporate_action_imports_in_connection("));
+    let main = include_str!("../../main.rs");
+    assert!(!main.contains("auto_approve_corporate_action_imports"));
 }
 
 #[test]
@@ -505,7 +501,7 @@ fn p4b_24_source_owner_preserves_lock_connection_and_executor_seams() {
     let body = p4b_source_between(
         source,
         "fn validate_simple_cash_dividend_write_stage_transaction_owner(",
-        "#[tauri::command]\npub async fn auto_approve_corporate_action_imports(",
+        "#[tauri::command]\npub async fn approve_recommended_corporate_action_isin_mismatches(",
     );
     for required in [
         "try_acquire_price_store_operation",
