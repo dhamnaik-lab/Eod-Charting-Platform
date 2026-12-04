@@ -238,9 +238,21 @@ function getChartEventLabel(eventType: ChartMarkerEventType): string {
 
 export const useChartStore = create<ChartStoreState>((set, get, store) => {
   const instrumentDataCache = createInstrumentDataCache();
+  // AUD-E-02: every workspace write names the database whose layout was last
+  // restored, so a late autosave cannot overwrite another database's layout.
+  let workspaceDatabasePath: string | null = null;
   const saveQueue = createWorkspaceAutosaveQueue({
-    write: writeWorkspaceLayoutSetting,
+    write: (signature) => {
+      if (!workspaceDatabasePath) {
+        return Promise.reject(new WorkspaceSaveContextChangedError());
+      }
+      return writeWorkspaceLayoutSetting(signature, workspaceDatabasePath);
+    },
     onFailure: (error) => {
+      // A refused write during a database switch is expected; the next restore resets the queue.
+      if (error instanceof WorkspaceSaveContextChangedError || String(error).includes('WORKSPACE_DATABASE_CHANGED')) {
+        return;
+      }
       const message = toChartMutationErrorMessage(error, 'Workspace save failed.');
       set({ workspaceAutosaveError: message });
       get().addToast(`Workspace autosave failed; retrying automatically. ${message}`, 'error', 'Workspace');
@@ -259,6 +271,7 @@ export const useChartStore = create<ChartStoreState>((set, get, store) => {
     resetChartInteractionUi,
     resolveSelectedWatchlistId,
     setAutosaveSignature: (signature) => {
+      workspaceDatabasePath = get().snapshot?.activeDatabasePath ?? null;
       saveQueue.markRestored(signature);
     },
   });

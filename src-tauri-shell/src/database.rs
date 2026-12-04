@@ -1959,6 +1959,10 @@ pub struct SettingKeyInput {
 pub struct SettingValueInput {
     pub key: String,
     pub value: String,
+    /// AUD-E-02 (Wave 7c): the database the caller means to write to.
+    /// Required for the workspace layout key; optional for other keys.
+    #[serde(default)]
+    pub expected_database_path: Option<String>,
 }
 
 #[derive(Clone, Debug, Deserialize)]

@@ -23,9 +23,11 @@ export async function backupWorkspaceLayoutSetting(rawValue: string): Promise<vo
   });
 }
 
-export async function writeWorkspaceLayoutSetting(value: string): Promise<void> {
+/** The backend refuses the write when the open database is not `expectedDatabasePath` (AUD-E-02). */
+export async function writeWorkspaceLayoutSetting(value: string, expectedDatabasePath: string): Promise<void> {
   await requireDesktopApi().setSetting({
     key: WORKSPACE_SETTING_KEY,
     value,
+    expectedDatabasePath,
   });
 }

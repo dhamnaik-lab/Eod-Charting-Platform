@@ -2425,7 +2425,7 @@ export interface DesktopBridgeApi {
   loadLayout(name: string): Promise<string | null>;
   deleteLayout(name: string): Promise<{ success: boolean }>;
   getSetting(key: string): Promise<string | null>;
-  setSetting(input: { key: string; value: string }): Promise<{ success: boolean }>;
+  setSetting(input: { key: string; value: string; expectedDatabasePath?: string }): Promise<{ success: boolean }>;
   validateBinaryParity(input: ValidateBinaryParityInput): Promise<ValidationReport>;
   onMenuCommand(callback: (command: string, payload?: unknown) => void): () => void;
   onImportProgress(callback: (pct: number, message: string) => void): () => void;
