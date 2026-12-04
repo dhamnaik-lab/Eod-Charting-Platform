@@ -28,3 +28,11 @@ New tests: `wave7c_workspace_write_must_name_the_active_database` (Rust); `works
 Gaps: the full Rust suite was not run locally (CI runs it); desktop check of a database switch right after a chart change is still to do. Logs: `tmp/fixtures/wave7a/cargo-7c.log`, `tmp/fixtures/wave7a/vitest-full-7c.log`.
 
 Backup: `backups/pre_opencode_changes_20261204_170948_wave7c-autosave-db-binding` (5 verified files plus a Git `HEAD` copy of `chartDataIntegrity.test.ts`).
+
+## Acceptance (4 December 2026, 17:35 IST, rebuild of `ca4b9b1`, EXE SHA-256 `95835B1C...D1D1A`)
+
+| Check | Result |
+|---|---|
+| Owner desktop check: chart change, then an immediate database switch | PASS (owner: "checked no issues") |
+| Read-only layout check afterwards | PASS: `New Database` keeps its own 2 tabs (NIFTY, RCOM); `EOD DATABASE` keeps its own 9 tabs (SENSEX, NIFTY, BANKNIFTY, SBIN, ...) |
+| PR #173 CI | PASS, 9/9 checks (including full Cargo tests and Rustfmt) |
