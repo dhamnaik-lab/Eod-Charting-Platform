@@ -1307,3 +1307,26 @@ fn p4a_38_private_write_input_accepts_scope_protocol_only_not_frontend_p3c_evide
         assert!(!input_source.contains(forbidden), "{forbidden}");
     }
 }
+
+#[test]
+fn wave6b_ordinary_approve_refuses_an_eligible_dividend_without_writing() {
+    let (connection, folder) = success_fixture();
+    let before: i64 = connection
+        .query_row("SELECT COUNT(*) FROM corporate_actions", [], |row| {
+            row.get(0)
+        })
+        .unwrap();
+    let error = super::super::approve_ordinary_import_without_transaction(&connection, &folder, 1)
+        .unwrap_err();
+    assert!(error.starts_with("DIVIDEND_REQUIRES_WRITE_STAGE"));
+    let after: i64 = connection
+        .query_row("SELECT COUNT(*) FROM corporate_actions", [], |row| {
+            row.get(0)
+        })
+        .unwrap();
+    assert_eq!(before, after);
+    assert!(get_import_row(&connection, 1)
+        .unwrap()
+        .approved_corporate_action_id
+        .is_none());
+}

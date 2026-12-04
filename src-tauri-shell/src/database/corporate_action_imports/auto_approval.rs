@@ -687,6 +687,10 @@ fn dividend_basis_policy_ineligibility(error: &str) -> Option<String> {
         | "Dividend adjustment produced a non-positive ex-basis price." => Some(format!(
             "Dividend R1 requires a usable local previous-close basis: {error}"
         )),
+        // AUD-B-05 (Wave 6b): the shared basis loader refuses a stale close.
+        stale if stale.starts_with("PREVIOUS_CLOSE_TOO_OLD:") => Some(format!(
+            "Dividend R1 requires a usable local previous-close basis: {stale}"
+        )),
         _ => None,
     }
 }
