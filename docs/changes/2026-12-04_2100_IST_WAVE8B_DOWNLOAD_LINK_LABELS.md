@@ -40,3 +40,26 @@ Gaps: no desktop check yet (needs the owner rebuild of this branch); the corpora
 Logs: `tmp/fixtures/wave8b/rust_full_wave8b.log`, `rust_full_wave8b_run2.log`, `renderer_checks.log`, `vitest_full.log`.
 
 Backup: `backups/pre_opencode_changes_20261204_202049_wave8b` (11 files verified by hash, plus Git copies of `transport.rs` and `corporate_action_imports.rs`, which were edited before the backup).
+
+## Re-check fixes (4 December 2026, 21:45 IST)
+
+Owner re-check of 8b found these items; the owner asked for all of them to be fixed.
+
+| # | Item | Change |
+|---|---|---|
+| 1 | A refused settings save (bad URL override) was silent, so other setting changes were lost without a message | `BhavcopyDownloadWindow.tsx` shows the refusal as an error toast ("Bhavcopy settings were not saved: ...") |
+| 2 | `official_fetch_client` had no connect timeout (C-05 evidence) | 15 s connect timeout, as in the BSE client |
+| 3 | A BSE corporate-action body that broke twice lost the "transport failure ... Completed windows are retained." wording | Wording restored |
+| 4 | "Raw prices" label is only true while every scan path asks for raw prices | `ScannerRawPricesLabel.test.ts` now fails if `nativeScannerRun.ts` or `scannerRunner.ts` asks for adjusted prices |
+| 5 | Saved-holiday "Archive date mismatch" now shows Failed | No change: matches the owner decision (source failures on saved holidays show Failed) |
+
+Stored URL overrides were read from copies of `EOD DATABASE` and `New Database`: none set in either, so no existing settings are refused.
+
+| Check | Result |
+|---|---|
+| `rustfmt --edition 2021 --check` on all Rust files changed since `32be814` | PASS (30 files) |
+| Shared Cargo full `test`, run 3 | PASS, 1563 passed, 0 failed, 35 ignored |
+| `npm.cmd run typecheck:renderer` | PASS |
+| `npx.cmd vitest run --dir src` (full) | PASS, 302 files passed, 1 skipped;  |
+
+New tests: `wave8b_bse_action_twice_interrupted_body_keeps_transport_failure_wording` (Rust), `BhavcopySettingsSaveError.test.ts`. Backup: `backups/pre_opencode_changes_20261204_213421_wave8b_recheck` (7 files verified).

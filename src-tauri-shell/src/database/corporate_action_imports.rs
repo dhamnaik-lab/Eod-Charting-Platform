@@ -4033,9 +4033,15 @@ fn fetch_bse_action_bytes_with_cancel(
         }
         match result {
             // An interrupted body read gets the same single retry as before the size limit.
-            Ok(Err(message)) if attempt == 0 && message.starts_with(BODY_READ_FAILED_PREFIX) => {
-                std::thread::sleep(Duration::from_millis(500));
-                continue;
+            Ok(Err(message)) if message.starts_with(BODY_READ_FAILED_PREFIX) => {
+                if attempt == 0 {
+                    std::thread::sleep(Duration::from_millis(500));
+                    continue;
+                }
+                // Same wording as a transport failure before the size limit.
+                return Err(format!(
+                    "BSE {stage} transport failure: {message}. Completed windows are retained."
+                ));
             }
             Ok(text) => return text,
             Err(error) => {
@@ -4068,6 +4074,8 @@ fn official_fetch_client() -> AppResult<Client> {
     Client::builder()
         .cookie_store(true)
         .redirect(official_redirect_policy())
+        // AUD-C-05: same connect bound as the BSE client.
+        .connect_timeout(Duration::from_secs(15))
         .timeout(Duration::from_secs(45))
         .user_agent(OFFICIAL_FETCH_USER_AGENT)
         .build()
@@ -11586,6 +11594,25 @@ mod tests {
         assert_eq!(
             fetch_bse_action_text(&bse_action_fetch_client().unwrap(), &url, true).unwrap(),
             "[]"
+        );
+        assert_eq!(worker.join().unwrap(), 2);
+    }
+
+    #[test]
+    fn wave8b_bse_action_twice_interrupted_body_keeps_transport_failure_wording() {
+        let (url, worker) = bse_test_server(vec![
+            "HTTP/1.1 200 OK\r\nContent-Length: 100\r\nConnection: close\r\n\r\n[",
+            "HTTP/1.1 200 OK\r\nContent-Length: 100\r\nConnection: close\r\n\r\n[",
+        ]);
+        let error =
+            fetch_bse_action_text(&bse_action_fetch_client().unwrap(), &url, true).unwrap_err();
+        assert!(
+            error.starts_with("BSE API request transport failure:"),
+            "{error}"
+        );
+        assert!(
+            error.ends_with("Completed windows are retained."),
+            "{error}"
         );
         assert_eq!(worker.join().unwrap(), 2);
     }

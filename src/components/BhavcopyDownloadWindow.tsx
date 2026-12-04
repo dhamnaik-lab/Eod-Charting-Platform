@@ -364,7 +364,16 @@ export function BhavcopyDownloadWindow({ onClose }: BhavcopyDownloadWindowProps)
 
   const saveSettings = (settings: BhavcopySettings) => {
     if (!api) return;
-    void api.saveBhavcopySettings(settings);
+    // AUD-C-06: the backend refuses the whole save when a URL override is not an
+    // official https address; say so instead of losing the change silently.
+    void api.saveBhavcopySettings(settings).catch((error: unknown) => {
+      const reason = error instanceof Error ? error.message : String(error);
+      useChartStore.getState().addToast(
+        `Bhavcopy settings were not saved: ${reason}`,
+        'error',
+        'Settings not saved',
+      );
+    });
   };
 
   const savePersistedSettings = (nextConfig: DownloadConfig) => {
