@@ -96,6 +96,8 @@ This plan is the owner-approved order of work. Each wave is one pull request unl
 
 ### Wave 6: stricter approvals
 
+- New-chat prompt: [Wave 6 prompt](2026-12-04_IST_WAVE6_STRICTER_APPROVALS_PROMPT.md).
+
 - Findings: AUD-B-01, B-02, B-03, B-04, B-05.
 - Change: the backend checks the auto-approval setting itself (or the command is removed); `explicitApprovalOnly` defaults to true and the setting key is protected; manual approve takes the price-store lock ("busy" during a download); Load & Validate reports a link candidate instead of marking APPROVED; Dividend and Rights approvals need a recent previous close.
 - You will notice: a few items wait in Ready for your Approve.
