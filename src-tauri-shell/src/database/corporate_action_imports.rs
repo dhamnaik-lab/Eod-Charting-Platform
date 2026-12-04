@@ -42,6 +42,10 @@ pub use reconciliation_preflight::{
     CorporateActionReconciliationPreflightResult, CorporateActionReconciliationPreflightRow,
 };
 
+use crate::bhavcopy::transport::{
+    official_redirect_policy, read_limited_body, read_limited_text, BODY_READ_FAILED_PREFIX,
+    MAX_CORPORATE_ACTION_BODY_BYTES,
+};
 use chrono::{Duration as ChronoDuration, NaiveDate};
 use reqwest::blocking::Client;
 use reqwest::header::{ACCEPT, ACCEPT_LANGUAGE, ORIGIN, REFERER};
@@ -3730,7 +3734,7 @@ fn fetch_nse_action_candidates(
             response.status().as_u16()
         ));
     }
-    let response_text = response.text().map_err(|error| error.to_string())?;
+    let response_text = read_limited_text(response, MAX_CORPORATE_ACTION_BODY_BYTES)?;
     emit_corporate_action_progress(
         app,
         FETCH_PROGRESS_PARSE_START,
@@ -3809,7 +3813,7 @@ fn fetch_nse_symbol_action_candidates(
             response.status().as_u16()
         ));
     }
-    let response_text = response.text().map_err(|error| error.to_string())?;
+    let response_text = read_limited_text(response, MAX_CORPORATE_ACTION_BODY_BYTES)?;
     let rows = serde_json::from_str::<Value>(&response_text)
         .map_err(|error| format!("NSE symbol-scoped response was not valid JSON: {error}"))?;
     let Some(rows) = rows.as_array() else {
@@ -3955,6 +3959,7 @@ fn bse_action_fetch_client() -> AppResult<Client> {
     Client::builder()
         .cookie_store(true)
         .http1_only()
+        .redirect(official_redirect_policy())
         .pool_idle_timeout(Duration::from_secs(10))
         .pool_max_idle_per_host(1)
         .connect_timeout(Duration::from_secs(15))
@@ -4021,12 +4026,23 @@ fn fetch_bse_action_bytes_with_cancel(
                     format!("BSE {stage} failed: HTTP {} ({url})", status.as_u16())
                 }));
             }
-            response.bytes().map(|bytes| Ok(bytes.to_vec()))
+            Ok(read_limited_body(response, MAX_CORPORATE_ACTION_BODY_BYTES))
         });
         if let Some(flag) = cancelled {
             bse_fetch::check_cancel(flag)?;
         }
         match result {
+            // An interrupted body read gets the same single retry as before the size limit.
+            Ok(Err(message)) if message.starts_with(BODY_READ_FAILED_PREFIX) => {
+                if attempt == 0 {
+                    std::thread::sleep(Duration::from_millis(500));
+                    continue;
+                }
+                // Same wording as a transport failure before the size limit.
+                return Err(format!(
+                    "BSE {stage} transport failure: {message}. Completed windows are retained."
+                ));
+            }
             Ok(text) => return text,
             Err(error) => {
                 if attempt == 0
@@ -4057,6 +4073,9 @@ fn fetch_bse_action_bytes_with_cancel(
 fn official_fetch_client() -> AppResult<Client> {
     Client::builder()
         .cookie_store(true)
+        .redirect(official_redirect_policy())
+        // AUD-C-05: same connect bound as the BSE client.
+        .connect_timeout(Duration::from_secs(15))
         .timeout(Duration::from_secs(45))
         .user_agent(OFFICIAL_FETCH_USER_AGENT)
         .build()
@@ -11575,6 +11594,25 @@ mod tests {
         assert_eq!(
             fetch_bse_action_text(&bse_action_fetch_client().unwrap(), &url, true).unwrap(),
             "[]"
+        );
+        assert_eq!(worker.join().unwrap(), 2);
+    }
+
+    #[test]
+    fn wave8b_bse_action_twice_interrupted_body_keeps_transport_failure_wording() {
+        let (url, worker) = bse_test_server(vec![
+            "HTTP/1.1 200 OK\r\nContent-Length: 100\r\nConnection: close\r\n\r\n[",
+            "HTTP/1.1 200 OK\r\nContent-Length: 100\r\nConnection: close\r\n\r\n[",
+        ]);
+        let error =
+            fetch_bse_action_text(&bse_action_fetch_client().unwrap(), &url, true).unwrap_err();
+        assert!(
+            error.starts_with("BSE API request transport failure:"),
+            "{error}"
+        );
+        assert!(
+            error.ends_with("Completed windows are retained."),
+            "{error}"
         );
         assert_eq!(worker.join().unwrap(), 2);
     }

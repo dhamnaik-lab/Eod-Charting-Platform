@@ -1,16 +1,14 @@
 use chrono::NaiveDate;
 
-use super::{apply_template, EXCHANGE_UDIFF_START};
+use super::{apply_template, override_candidate, EXCHANGE_UDIFF_START};
 use crate::bhavcopy::transport::BSE_INDEX_ARCHIVE_API_URL;
 use crate::bhavcopy::types::Candidate;
 
 pub fn generate_bse_candidates(date: NaiveDate, url_override: Option<&String>) -> Vec<Candidate> {
     let mut candidates = Vec::new();
 
-    if let Some(template) = url_override {
-        let url = apply_template(template, date);
-        let zipped = url.to_lowercase().ends_with(".zip");
-        candidates.push(Candidate::direct(url, zipped));
+    if let Some(candidate) = url_override.and_then(|template| override_candidate(template, date)) {
+        candidates.push(candidate);
     }
 
     let udiff_start = NaiveDate::parse_from_str(EXCHANGE_UDIFF_START, "%Y-%m-%d")
@@ -79,10 +77,8 @@ pub fn generate_bse_index_candidates(
 ) -> Vec<Candidate> {
     let mut candidates = Vec::new();
 
-    if let Some(template) = url_override {
-        let url = apply_template(template, date);
-        let zipped = url.to_lowercase().ends_with(".zip");
-        candidates.push(Candidate::direct(url, zipped));
+    if let Some(candidate) = url_override.and_then(|template| override_candidate(template, date)) {
+        candidates.push(candidate);
     }
 
     candidates.extend(vec![

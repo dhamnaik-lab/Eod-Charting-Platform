@@ -1,5 +1,8 @@
 use chrono::{Datelike, NaiveDate};
 
+use crate::bhavcopy::transport::is_approved_official_url_text;
+use crate::bhavcopy::types::Candidate;
+
 pub mod bse;
 pub mod nse;
 
@@ -7,6 +10,17 @@ pub use bse::*;
 pub use nse::*;
 
 pub const EXCHANGE_UDIFF_START: &str = "2024-07-08";
+
+/// AUD-C-06: a URL override becomes a candidate only when the expanded URL is
+/// https on an official nseindia.com or bseindia.com host.
+pub fn override_candidate(template: &str, date: NaiveDate) -> Option<Candidate> {
+    let url = apply_template(template, date);
+    if !is_approved_official_url_text(&url) {
+        return None;
+    }
+    let zipped = url.to_lowercase().ends_with(".zip");
+    Some(Candidate::direct(url, zipped))
+}
 
 pub fn apply_template(template: &str, date: NaiveDate) -> String {
     let short_month = short_month_name(date.month());

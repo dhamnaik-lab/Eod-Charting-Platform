@@ -1,7 +1,7 @@
 use chrono::{Duration, NaiveDate};
 use reqwest::Url;
 
-use super::{apply_template, EXCHANGE_UDIFF_START};
+use super::{apply_template, override_candidate, EXCHANGE_UDIFF_START};
 use crate::bhavcopy::calendar::parse_trade_date;
 use crate::bhavcopy::transport::NSE_INDEX_HISTORY_API_URL;
 use crate::bhavcopy::types::{AppResult, Candidate, DownloadTask, NseIndexHistoryTask};
@@ -9,10 +9,8 @@ use crate::bhavcopy::types::{AppResult, Candidate, DownloadTask, NseIndexHistory
 pub fn generate_nse_candidates(date: NaiveDate, url_override: Option<&String>) -> Vec<Candidate> {
     let mut candidates = Vec::new();
 
-    if let Some(template) = url_override {
-        let url = apply_template(template, date);
-        let zipped = url.to_lowercase().ends_with(".zip");
-        candidates.push(Candidate::direct(url, zipped));
+    if let Some(candidate) = url_override.and_then(|template| override_candidate(template, date)) {
+        candidates.push(candidate);
     }
 
     let udiff_start = NaiveDate::parse_from_str(EXCHANGE_UDIFF_START, "%Y-%m-%d")
@@ -61,10 +59,8 @@ pub fn generate_nse_index_candidates(
 ) -> Vec<Candidate> {
     let mut candidates = Vec::new();
 
-    if let Some(template) = url_override {
-        let url = apply_template(template, date);
-        let zipped = url.to_lowercase().ends_with(".zip");
-        candidates.push(Candidate::direct(url, zipped));
+    if let Some(candidate) = url_override.and_then(|template| override_candidate(template, date)) {
+        candidates.push(candidate);
     }
 
     candidates.extend(vec![

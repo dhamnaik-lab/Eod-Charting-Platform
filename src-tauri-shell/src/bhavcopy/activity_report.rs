@@ -134,7 +134,13 @@ fn classify(
             };
             if let Some(name) = holiday.filter(|_| special.is_none()) {
                 context = Some(format!("Saved holiday: {name}"));
-                (Status::Holiday, reason.into())
+                // AUD-C-03: a source error or rejection is never relabelled as a
+                // holiday; only a confirmed absence on a saved holiday is Holiday.
+                if absent {
+                    (Status::Holiday, reason.into())
+                } else {
+                    (Status::Failed, reason.into())
+                }
             } else if not_due {
                 let due_context = if result.trade_date > clock.today {
                     "Future date".to_owned()
@@ -269,7 +275,7 @@ mod tests {
             "HTTP 403: source request blocked",
         );
         let entry = classify(&result, &clock(true), Some("Fixture holiday"), None, false);
-        assert_eq!(entry.status, ActivityStatus::Holiday);
+        assert_eq!(entry.status, ActivityStatus::Failed);
         assert_eq!(entry.message, "HTTP 403");
         assert_eq!(
             entry.context.as_deref(),
@@ -337,6 +343,25 @@ mod tests {
         assert_eq!(entry.context.as_deref(), Some("Muhurat Trading"));
     }
     #[test]
+    fn wave8b_confirmed_absence_on_a_saved_holiday_is_holiday_but_source_errors_are_failed() {
+        let absent = skipped_download_result("NSE", "2026-11-24", "No data available")
+            .with_outcome(DownloadOutcome::ConfirmedAbsent);
+        assert_eq!(
+            classify(&absent, &clock(true), Some("Fixture holiday"), None, false).status,
+            ActivityStatus::Holiday
+        );
+        for outcome in [
+            DownloadOutcome::SourceError,
+            DownloadOutcome::SourceRejected,
+        ] {
+            let result = failure("NSE", "2026-11-24", outcome, "source request failed");
+            assert_eq!(
+                classify(&result, &clock(true), Some("Fixture holiday"), None, false).status,
+                ActivityStatus::Failed
+            );
+        }
+    }
+    #[test]
     fn bhav02_index_absence_requires_archive_evidence() {
         let result = failure("NSE_INDEX", "2026-11-24", DownloadOutcome::PartialCoverage, "No data available for this date (all candidates reported absence); no final NSE index import reported; coverage unresolved");
         assert_eq!(
@@ -367,7 +392,11 @@ mod tests {
         assert!(report.calendar_warning.is_none());
         assert_eq!(report.entries.len(), 2);
         assert_eq!(report.entries[0].status, ActivityStatus::Existing);
-        assert_eq!(report.entries[1].status, ActivityStatus::Holiday);
+        assert_eq!(report.entries[1].status, ActivityStatus::Failed);
+        assert_eq!(
+            report.entries[1].context.as_deref(),
+            Some("Saved holiday: Fixture holiday")
+        );
         let unavailable_result = failure(
             "BSE",
             "2026-11-24",
