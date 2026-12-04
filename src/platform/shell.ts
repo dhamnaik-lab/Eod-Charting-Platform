@@ -44,6 +44,10 @@ function getTauriShellApi(): DesktopShellApi | null {
       const { invoke } = await import('@tauri-apps/api/core');
       return invoke<{ success: boolean }>('sync_menu_state', { state });
     },
+    confirmAppClose: async (mode: 'now' | 'whenDone') => {
+      const { invoke } = await import('@tauri-apps/api/core');
+      return invoke<{ success: boolean }>('confirm_app_close', { mode });
+    },
     onMenuCommand: (callback) => {
       let unlisten: (() => void) | null = null;
       let disposed = false;

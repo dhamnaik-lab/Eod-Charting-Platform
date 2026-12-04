@@ -665,13 +665,14 @@ impl BinaryEodFile {
             let ex_len = ex_bytes.len().min(16);
             header_buf[48..48 + ex_len].copy_from_slice(&ex_bytes[..ex_len]);
 
-            file.write_all(&header_buf).map_err(|e| e.to_string())?;
-
-            // Write Records
+            // Wave 5a: one buffered write per file instead of one system call
+            // per 64-byte record (whole-file replacement made this the hot path).
+            let mut bytes = Vec::with_capacity(HEADER_SIZE + records.len() * RECORD_SIZE);
+            bytes.extend_from_slice(&header_buf);
             for record in records.iter() {
-                file.write_all(&encode_record(record))
-                    .map_err(|e| e.to_string())?;
+                bytes.extend_from_slice(&encode_record(record));
             }
+            file.write_all(&bytes).map_err(|e| e.to_string())?;
 
             file.flush().map_err(|e| e.to_string())?;
             // V1.7A: a newly materialized/full-rewrite temp file must cross an
@@ -1146,47 +1147,13 @@ impl BinaryEodFile {
             });
         }
 
-        let seek_started = Instant::now();
-        file.seek(SeekFrom::Start(
-            (HEADER_SIZE + start_index * RECORD_SIZE) as u64,
-        ))
-        .map_err(|e| e.to_string())?;
-        diagnostics.seek_us += seek_started.elapsed().as_micros();
-
-        let data_write_started = Instant::now();
-        for record in tail.values() {
-            file.write_all(&encode_record(record))
-                .map_err(|e| e.to_string())?;
-        }
-        diagnostics.data_write_us += data_write_started.elapsed().as_micros();
-
-        let set_len_started = Instant::now();
-        file.set_len((HEADER_SIZE + new_count * RECORD_SIZE) as u64)
-            .map_err(|e| e.to_string())?;
-        diagnostics.set_len_us += set_len_started.elapsed().as_micros();
-
-        let header_write_started = Instant::now();
-        file.seek(SeekFrom::Start(8)).map_err(|e| e.to_string())?;
-        file.write_all(&(new_count as u32).to_le_bytes())
-            .map_err(|e| e.to_string())?;
-        file.seek(SeekFrom::Start(12)).map_err(|e| e.to_string())?;
-        file.write_all(&price_scale.to_le_bytes())
-            .map_err(|e| e.to_string())?;
-        diagnostics.header_write_us += header_write_started.elapsed().as_micros();
-
-        let flush_started = Instant::now();
-        file.flush().map_err(|e| e.to_string())?;
-        diagnostics.flush_us += flush_started.elapsed().as_micros();
-        diagnostics.flush_calls += 1;
-
-        // Ensure tail-rewrite bytes and updated header count reach physical storage.
-        let sync_started = Instant::now();
-        sync_data_with_v17a_test_probe(&file).map_err(|e| e.to_string())?;
-        diagnostics.sync_data_us += sync_started.elapsed().as_micros();
-        diagnostics.sync_data_calls += 1;
-
-        existing.header.record_count = new_count as u32;
-        existing.header.price_scale = price_scale;
+        let prefix_started = Instant::now();
+        let mut records = existing.read_leading_records(&mut file, start_index)?;
+        diagnostics.tail_read_us += prefix_started.elapsed().as_micros();
+        records.extend(tail.values().copied());
+        drop(file);
+        Self::replace_with_complete_file(&mut existing, price_scale, records, &mut diagnostics)?;
+        debug_assert_eq!(existing.header.record_count as usize, new_count);
         diagnostics.path = BinaryWritePath::RewriteTail;
         diagnostics.total_us = total_started.elapsed().as_micros();
         Ok(BinaryAppendMergeResult {
@@ -1228,34 +1195,17 @@ impl BinaryEodFile {
                 }
 
                 stats.changed_existing_dates.push(incoming.date);
-                let data_write_started = Instant::now();
-                file.seek(SeekFrom::Start(
-                    (HEADER_SIZE + target_index * RECORD_SIZE) as u64,
-                ))
-                .map_err(|e| e.to_string())?;
-                file.write_all(&encode_record(&incoming))
-                    .map_err(|e| e.to_string())?;
-                diagnostics.data_write_us += data_write_started.elapsed().as_micros();
-
-                if price_scale != existing.header.price_scale {
-                    let header_write_started = Instant::now();
-                    file.seek(SeekFrom::Start(12)).map_err(|e| e.to_string())?;
-                    file.write_all(&price_scale.to_le_bytes())
-                        .map_err(|e| e.to_string())?;
-                    diagnostics.header_write_us += header_write_started.elapsed().as_micros();
-                    existing.header.price_scale = price_scale;
-                }
-
-                let flush_started = Instant::now();
-                file.flush().map_err(|e| e.to_string())?;
-                diagnostics.flush_us += flush_started.elapsed().as_micros();
-                diagnostics.flush_calls += 1;
-
-                // Flush in-place record update to physical storage.
-                let sync_started = Instant::now();
-                sync_data_with_v17a_test_probe(&file).map_err(|e| e.to_string())?;
-                diagnostics.sync_data_us += sync_started.elapsed().as_micros();
-                diagnostics.sync_data_calls += 1;
+                let read_started = Instant::now();
+                let mut records = existing.read_leading_records(&mut file, total_records)?;
+                diagnostics.tail_read_us += read_started.elapsed().as_micros();
+                records[target_index] = incoming;
+                drop(file);
+                Self::replace_with_complete_file(
+                    &mut existing,
+                    price_scale,
+                    records,
+                    &mut diagnostics,
+                )?;
                 diagnostics.path = BinaryWritePath::UpdateExisting;
                 diagnostics.total_us = total_started.elapsed().as_micros();
                 return Ok(BinaryAppendMergeResult {
@@ -1267,64 +1217,12 @@ impl BinaryEodFile {
         }
 
         stats.inserted_dates.push(incoming.date);
-        let old_len = HEADER_SIZE + total_records * RECORD_SIZE;
-        let insert_offset = HEADER_SIZE + target_index * RECORD_SIZE;
-        let new_count = total_records + 1;
-
-        let set_len_started = Instant::now();
-        file.set_len((old_len + RECORD_SIZE) as u64)
-            .map_err(|e| e.to_string())?;
-        diagnostics.set_len_us += set_len_started.elapsed().as_micros();
-
-        let byte_shift_started = Instant::now();
-        let mut remaining = old_len.saturating_sub(insert_offset);
-        let mut buffer = vec![0_u8; 64 * 1024];
-        while remaining > 0 {
-            let chunk_size = remaining.min(buffer.len());
-            let read_offset = insert_offset + remaining - chunk_size;
-            file.seek(SeekFrom::Start(read_offset as u64))
-                .map_err(|e| e.to_string())?;
-            file.read_exact(&mut buffer[..chunk_size])
-                .map_err(|e| e.to_string())?;
-            file.seek(SeekFrom::Start((read_offset + RECORD_SIZE) as u64))
-                .map_err(|e| e.to_string())?;
-            file.write_all(&buffer[..chunk_size])
-                .map_err(|e| e.to_string())?;
-            remaining -= chunk_size;
-        }
-        diagnostics.byte_shift_us += byte_shift_started.elapsed().as_micros();
-
-        let data_write_started = Instant::now();
-        file.seek(SeekFrom::Start(insert_offset as u64))
-            .map_err(|e| e.to_string())?;
-        file.write_all(&encode_record(&incoming))
-            .map_err(|e| e.to_string())?;
-        diagnostics.data_write_us += data_write_started.elapsed().as_micros();
-
-        let header_write_started = Instant::now();
-        file.seek(SeekFrom::Start(8)).map_err(|e| e.to_string())?;
-        file.write_all(&(new_count as u32).to_le_bytes())
-            .map_err(|e| e.to_string())?;
-        if price_scale != existing.header.price_scale {
-            file.seek(SeekFrom::Start(12)).map_err(|e| e.to_string())?;
-            file.write_all(&price_scale.to_le_bytes())
-                .map_err(|e| e.to_string())?;
-            existing.header.price_scale = price_scale;
-        }
-        diagnostics.header_write_us += header_write_started.elapsed().as_micros();
-
-        let flush_started = Instant::now();
-        file.flush().map_err(|e| e.to_string())?;
-        diagnostics.flush_us += flush_started.elapsed().as_micros();
-        diagnostics.flush_calls += 1;
-
-        // Flush in-place byte-shift insert and updated header count to physical storage.
-        let sync_started = Instant::now();
-        sync_data_with_v17a_test_probe(&file).map_err(|e| e.to_string())?;
-        diagnostics.sync_data_us += sync_started.elapsed().as_micros();
-        diagnostics.sync_data_calls += 1;
-
-        existing.header.record_count = new_count as u32;
+        let read_started = Instant::now();
+        let mut records = existing.read_leading_records(&mut file, total_records)?;
+        diagnostics.tail_read_us += read_started.elapsed().as_micros();
+        records.insert(target_index, incoming);
+        drop(file);
+        Self::replace_with_complete_file(&mut existing, price_scale, records, &mut diagnostics)?;
         diagnostics.path = BinaryWritePath::InsertHistorical;
         diagnostics.total_us = total_started.elapsed().as_micros();
         Ok(BinaryAppendMergeResult {
@@ -1332,6 +1230,53 @@ impl BinaryEodFile {
             stats,
             diagnostics,
         })
+    }
+
+    /// Reads the first `count` records in one pass.
+    fn read_leading_records(
+        &self,
+        file: &mut File,
+        count: usize,
+    ) -> Result<Vec<EodRecord>, String> {
+        file.seek(SeekFrom::Start(HEADER_SIZE as u64))
+            .map_err(|e| e.to_string())?;
+        let mut bytes = vec![0_u8; count * RECORD_SIZE];
+        file.read_exact(&mut bytes).map_err(|e| e.to_string())?;
+        Ok(bytes
+            .chunks_exact(RECORD_SIZE)
+            .map(|chunk| decode_record(chunk.try_into().unwrap()))
+            .collect())
+    }
+
+    /// AUD-A-02 (Wave 5a, owner option A, 4 December 2026): every change that
+    /// is not an append writes a complete, synced temporary file and renames
+    /// it over the original, so an interruption leaves either the old file or
+    /// the new one and never a half-shifted or half-rewritten file. The write
+    /// stays immediately durable: the temporary file is synced before the swap.
+    fn replace_with_complete_file(
+        existing: &mut Self,
+        price_scale: u32,
+        mut records: Vec<EodRecord>,
+        diagnostics: &mut BinaryWriteDiagnostics,
+    ) -> Result<(), String> {
+        let write_started = Instant::now();
+        let (written, sync_data_us) = Self::write_all_with_sync_timing(
+            &existing.path,
+            &existing.header.symbol,
+            &existing.header.exchange,
+            price_scale,
+            &mut records,
+        )?;
+        diagnostics.data_write_us += write_started
+            .elapsed()
+            .as_micros()
+            .saturating_sub(sync_data_us);
+        diagnostics.sync_data_us += sync_data_us;
+        diagnostics.sync_data_calls += 1;
+        diagnostics.flush_calls += 1;
+        existing.header.record_count = written.header.record_count;
+        existing.header.price_scale = price_scale;
+        Ok(())
     }
 
     fn read_date_at(&self, file: &mut File, index: usize) -> Result<u32, String> {
@@ -3001,6 +2946,187 @@ mod tests {
             v17a_test_sync_data_calls() >= 1,
             "a newly-created .eod file must cross an explicit sync_data durability barrier before the write returns"
         );
+    }
+
+    /// Wave 5a timing: run with `--ignored --nocapture`. Set
+    /// `EOD_WAVE5_BENCH_DIR` to measure on a chosen drive.
+    #[test]
+    #[ignore]
+    fn wave5_bench_non_append_write_paths() {
+        const FILES: usize = 1_000;
+        const RECORDS: u32 = 1_500;
+        let fixture = tempfile::tempdir().unwrap();
+        let root = env::var_os("EOD_WAVE5_BENCH_DIR")
+            .map(PathBuf::from)
+            .unwrap_or_else(|| fixture.path().to_path_buf());
+        let root = root.join(format!("bench-{}", std::process::id()));
+        fs::create_dir_all(&root).unwrap();
+        let date = |i: u32| 19_000_000 + i * 2;
+        let paths: Vec<_> = (0..FILES)
+            .map(|i| {
+                let path = root.join(format!("S{i}.eod"));
+                let mut records: Vec<_> = (0..RECORDS).map(|r| mock_record(date(r), 100)).collect();
+                BinaryEodFile::write_all(&path, "S", "NSE", DEFAULT_SCALE, &mut records).unwrap();
+                path
+            })
+            .collect();
+        let run = |name: &str, records: &dyn Fn() -> Vec<EodRecord>, expected: BinaryWritePath| {
+            let started = Instant::now();
+            for path in &paths {
+                let result = BinaryEodFile::append_or_merge_records_with_stats(
+                    path,
+                    "S",
+                    "NSE",
+                    DEFAULT_SCALE,
+                    records(),
+                )
+                .unwrap();
+                assert_eq!(result.diagnostics.path, expected, "{name}");
+            }
+            let ms = started.elapsed().as_secs_f64() * 1000.0;
+            println!(
+                "WAVE5_BENCH {name}: files={FILES} records={RECORDS} total_ms={ms:.1} per_file_ms={:.3}",
+                ms / FILES as f64
+            );
+        };
+        run(
+            "insert_historical",
+            &|| vec![mock_record(date(RECORDS / 2) + 1, 101)],
+            BinaryWritePath::InsertHistorical,
+        );
+        run(
+            "rewrite_tail",
+            &|| {
+                vec![
+                    mock_record(date(RECORDS - 3) + 1, 102),
+                    mock_record(date(RECORDS - 2), 103),
+                    mock_record(date(RECORDS - 2) + 1, 104),
+                ]
+            },
+            BinaryWritePath::RewriteTail,
+        );
+        run(
+            "update_existing",
+            &|| vec![mock_record(date(RECORDS / 3), 105)],
+            BinaryWritePath::UpdateExisting,
+        );
+        fs::remove_dir_all(&root).unwrap();
+    }
+
+    fn wave5_file(dir: &Path) -> PathBuf {
+        let path = dir.join("SAFE.eod");
+        let mut records: Vec<_> = (0..10)
+            .map(|i| mock_record(20260101 + i * 2, 100))
+            .collect();
+        BinaryEodFile::write_all(&path, "SAFE", "NSE", DEFAULT_SCALE, &mut records).unwrap();
+        path
+    }
+
+    #[test]
+    fn wave5a_non_append_paths_swap_in_a_complete_synced_file() {
+        let cases: [(&str, Vec<EodRecord>, BinaryWritePath, usize); 3] = [
+            (
+                "insert_historical",
+                vec![mock_record(20260106, 101)],
+                BinaryWritePath::InsertHistorical,
+                11,
+            ),
+            (
+                "update_existing",
+                vec![mock_record(20260105, 102)],
+                BinaryWritePath::UpdateExisting,
+                10,
+            ),
+            (
+                "rewrite_tail",
+                vec![mock_record(20260116, 103), mock_record(20260117, 104)],
+                BinaryWritePath::RewriteTail,
+                11,
+            ),
+        ];
+        for (name, incoming, expected_path, expected_count) in cases {
+            let dir = tempfile::tempdir().unwrap();
+            let path = wave5_file(dir.path());
+            v17a_test_reset_sync_data_calls();
+            let result = BinaryEodFile::append_or_merge_records_with_stats(
+                &path,
+                "SAFE",
+                "NSE",
+                DEFAULT_SCALE,
+                incoming.clone(),
+            )
+            .unwrap();
+            assert_eq!(result.diagnostics.path, expected_path, "{name}");
+            assert_eq!(result.diagnostics.sync_data_calls, 1, "{name}");
+            assert_eq!(v17a_test_sync_data_calls(), 1, "{name}");
+            assert_eq!(
+                result.file.header.record_count as usize, expected_count,
+                "{name}"
+            );
+            let stored = BinaryEodFile::open(&path).unwrap();
+            assert_eq!(
+                stored.header.record_count as usize, expected_count,
+                "{name}"
+            );
+            assert_eq!(stored.header.symbol, "SAFE", "{name}");
+            assert_eq!(
+                fs::metadata(&path).unwrap().len(),
+                (HEADER_SIZE + expected_count * RECORD_SIZE) as u64,
+                "{name}"
+            );
+            let records = stored.read_all().unwrap();
+            assert!(
+                records.windows(2).all(|pair| pair[0].date < pair[1].date),
+                "{name}"
+            );
+            for record in &incoming {
+                assert!(records.contains(record), "{name}");
+            }
+            assert!(stored.forward_records().is_ok(), "{name}");
+            assert!(!path.with_extension("tmp").exists(), "{name}");
+        }
+    }
+
+    #[test]
+    fn wave5a_interrupted_swap_keeps_the_original_and_the_retry_completes() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = wave5_file(dir.path());
+        let original = fs::read(&path).unwrap();
+        // A process stopped while writing the temporary file leaves it partial;
+        // the live file is untouched until the final rename.
+        fs::write(path.with_extension("tmp"), &original[..original.len() / 2]).unwrap();
+        assert_eq!(fs::read(&path).unwrap(), original);
+        assert_eq!(
+            BinaryEodFile::open(&path)
+                .unwrap()
+                .read_all()
+                .unwrap()
+                .len(),
+            10
+        );
+        // Running the same write again (the journal replay) finishes cleanly.
+        BinaryEodFile::append_or_merge_records_with_stats(
+            &path,
+            "SAFE",
+            "NSE",
+            DEFAULT_SCALE,
+            vec![mock_record(20260106, 101)],
+        )
+        .unwrap();
+        let records = BinaryEodFile::open(&path).unwrap().read_all().unwrap();
+        assert_eq!(records.len(), 11);
+        assert_eq!(records[3], mock_record(20260106, 101));
+        assert!(!path.with_extension("tmp").exists());
+        // A second identical replay is a no-op.
+        let replay = BinaryEodFile::append_or_merge_records_with_stats(
+            &path,
+            "SAFE",
+            "NSE",
+            DEFAULT_SCALE,
+            vec![mock_record(20260106, 101)],
+        )
+        .unwrap();
+        assert_eq!(replay.diagnostics.path, BinaryWritePath::NoOp);
     }
 
     fn wave4b_record(date: u32, close: i64) -> EodRecord {

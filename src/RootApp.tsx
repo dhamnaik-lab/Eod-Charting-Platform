@@ -89,6 +89,7 @@ const LazyIndicatorPickerDialog = lazy(async () => ({
 }));
 
 import { SettingsDialog } from '@/components/SettingsDialog';
+import { CloseBlockedBySaveDialog } from '@/components/CloseBlockedBySaveDialog';
 import { ErrorBoundary } from '@/components/ErrorBoundary';
 import { LazyToolBoundary } from '@/components/LazyToolBoundary';
 
@@ -110,6 +111,8 @@ export default function RootApp() {
   const closeDeleteDatabaseDialog = useUiStore((state) => state.closeDeleteDatabaseDialog);
   const recentDatabasesDialogOpen = useUiStore((state) => state.recentDatabasesDialogOpen);
   const closeRecentDatabasesDialog = useUiStore((state) => state.closeRecentDatabasesDialog);
+  const closeBlockedBySaveDialogOpen = useUiStore((state) => state.closeBlockedBySaveDialogOpen);
+  const closeCloseBlockedBySaveDialog = useUiStore((state) => state.closeCloseBlockedBySaveDialog);
   const layoutManagerDialogOpen = useUiStore((state) => state.layoutManagerDialogOpen);
   const closeLayoutManagerDialog = useUiStore((state) => state.closeLayoutManagerDialog);
   const watchlistManagerDialogOpen = useUiStore((state) => state.watchlistManagerDialogOpen);
@@ -467,6 +470,9 @@ export default function RootApp() {
         <LazyToolBoundary name="Recent databases">
           <LazyRecentDatabasesDialog onClose={closeRecentDatabasesDialog} />
         </LazyToolBoundary>
+      ) : null}
+      {closeBlockedBySaveDialogOpen ? (
+        <CloseBlockedBySaveDialog onClose={closeCloseBlockedBySaveDialog} />
       ) : null}
       {layoutManagerDialogOpen ? (
         <LazyToolBoundary name="Layout manager">

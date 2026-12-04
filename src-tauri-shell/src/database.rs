@@ -143,7 +143,7 @@ pub use self::official_source_version_history::{
     SaveOfficialSourceUrlsReviewedInput, SaveOfficialSourceUrlsReviewedResult,
 };
 pub(crate) use self::price_store_operation_lock::{
-    try_acquire_price_store_operation, PriceStoreOperationKind,
+    price_store_operation_in_progress, try_acquire_price_store_operation, PriceStoreOperationKind,
 };
 use self::quotes::{
     delete_quote_coordinated, delete_quote_date_scope_coordinated, delete_quote_range_coordinated,

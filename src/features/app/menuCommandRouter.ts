@@ -65,6 +65,7 @@ export function registerMenuCommandRouter(
     if (command === 'menu:closeDatabase') void cs.closeDatabase();
     if (command === 'menu:saveDatabase') void cs.saveCurrentActiveDatabase();
     if (command === 'menu:openRecentDatabases') ui.openRecentDatabasesDialog();
+    if (command === 'menu:closeBlockedBySave') ui.openCloseBlockedBySaveDialog();
     if (command === 'menu:newChart') cs.createChartTab();
     if (command === 'menu:toggleSidebar') ui.toggleSidebar();
     if (command === 'menu:toggleOhlcvBar') ui.toggleOhlcvBar();

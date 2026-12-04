@@ -284,6 +284,62 @@ fn validate_safe_external_url(raw_url: &str) -> Result<reqwest::Url, String> {
     Ok(parsed)
 }
 
+// AUD-H-03: closing the main window while prices are being saved first asks the
+// owner. `APP_CLOSE_CONFIRMED` lets the next close request exit as before.
+static APP_CLOSE_CONFIRMED: std::sync::atomic::AtomicBool =
+    std::sync::atomic::AtomicBool::new(false);
+static APP_CLOSE_WAIT_STARTED: std::sync::atomic::AtomicBool =
+    std::sync::atomic::AtomicBool::new(false);
+
+fn price_save_in_progress() -> bool {
+    database::price_store_operation_in_progress()
+        || bhavcopy::ingestion::bhavcopy_checkpoint_in_progress()
+}
+
+fn close_main_window_confirmed<R: Runtime>(app: &AppHandle<R>) {
+    APP_CLOSE_CONFIRMED.store(true, std::sync::atomic::Ordering::SeqCst);
+    if let Some(window) = app.get_webview_window("main") {
+        let _ = window.close();
+    } else {
+        app.exit(0);
+    }
+}
+
+/// `mode` is `now` (close even though a save is running) or `whenDone`
+/// (close as soon as no price save or checkpoint is running).
+#[tauri::command]
+fn confirm_app_close(app: AppHandle, mode: String) -> Result<OperationResult, String> {
+    match mode.as_str() {
+        "now" => {
+            log_runtime_event(
+                &app,
+                "WARN",
+                "shutdown",
+                Some("owner chose to close while a price save was running"),
+            );
+            close_main_window_confirmed(&app);
+        }
+        "whenDone" => {
+            if !APP_CLOSE_WAIT_STARTED.swap(true, std::sync::atomic::Ordering::SeqCst) {
+                log_runtime_event(
+                    &app,
+                    "INFO",
+                    "shutdown",
+                    Some("closing after the running price save finishes"),
+                );
+                std::thread::spawn(move || {
+                    while price_save_in_progress() {
+                        std::thread::sleep(std::time::Duration::from_millis(500));
+                    }
+                    close_main_window_confirmed(&app);
+                });
+            }
+        }
+        _ => return Err(format!("Unknown close mode: {mode}")),
+    }
+    Ok(OperationResult { success: true })
+}
+
 #[tauri::command]
 fn open_external(url: String) -> Result<OperationResult, String> {
     let validated = validate_safe_external_url(&url)?;
@@ -917,7 +973,20 @@ fn main() {
                 return;
             }
 
-            if let WindowEvent::CloseRequested { .. } = event {
+            if let WindowEvent::CloseRequested { api, .. } = event {
+                if !APP_CLOSE_CONFIRMED.load(std::sync::atomic::Ordering::SeqCst)
+                    && price_save_in_progress()
+                {
+                    api.prevent_close();
+                    log_runtime_event(
+                        &window.app_handle(),
+                        "INFO",
+                        "shutdown",
+                        Some("close deferred: a price save or checkpoint is running"),
+                    );
+                    emit_menu_command(window.app_handle(), "menu:closeBlockedBySave", None);
+                    return;
+                }
                 // Finalize native scan jobs before the process exits so no run can emit a
                 // late event and the database-use permit is released deterministically.
                 let native_state = window
@@ -1218,6 +1287,7 @@ fn main() {
             install_external_plugin_package,
             uninstall_external_plugin,
             open_external,
+            confirm_app_close,
             get_binary_eod_status,
             validate_binary_parity,
             migrate_to_binary_eod,

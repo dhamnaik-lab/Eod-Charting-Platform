@@ -36,6 +36,12 @@ pub(crate) fn try_acquire_price_store_operation(
     }
 }
 
+/// AUD-H-03: true while a Bhavcopy, Manual Import, quote change, database
+/// deletion or Corporate Actions write holds the price-store permit.
+pub(crate) fn price_store_operation_in_progress() -> bool {
+    matches!(operation_lock().try_lock(), Err(TryLockError::WouldBlock))
+}
+
 #[cfg(test)]
 pub(crate) fn test_price_store_scope() -> MutexGuard<'static, ()> {
     static TEST_SCOPE: Mutex<()> = Mutex::new(());
@@ -91,6 +97,31 @@ mod tests {
         let second = try_acquire_price_store_operation(PriceStoreOperationKind::ManualImport)
             .expect("permit drop must release the shared lock");
         drop(second);
+    }
+
+    #[test]
+    fn wave5b_close_guard_sees_a_held_price_store_permit() {
+        let _test_scope = test_price_store_scope();
+        let permit = try_acquire_price_store_operation(PriceStoreOperationKind::BhavcopyWrite)
+            .expect("price-store permit");
+        assert!(price_store_operation_in_progress());
+        drop(permit);
+        assert!(!price_store_operation_in_progress());
+    }
+
+    #[test]
+    fn wave5b_main_window_close_waits_for_price_saves() {
+        let main = include_str!("../main.rs");
+        let close = &main[main
+            .find("if let WindowEvent::CloseRequested { api, .. } = event {")
+            .expect("close handler")..];
+        let guard = close.find("price_save_in_progress()").expect("save guard");
+        let prevent = close.find("api.prevent_close()").expect("prevent close");
+        let exit = close.find("window.app_handle().exit(0)").expect("exit");
+        assert!(guard < prevent && prevent < exit);
+        assert!(main.contains("fn price_save_in_progress() -> bool"));
+        assert!(main.contains("bhavcopy::ingestion::bhavcopy_checkpoint_in_progress()"));
+        assert!(main.contains("confirm_app_close,"));
     }
 
     #[test]
