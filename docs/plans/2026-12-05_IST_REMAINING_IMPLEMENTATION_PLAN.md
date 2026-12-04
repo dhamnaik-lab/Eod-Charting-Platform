@@ -26,6 +26,8 @@ Kiro cannot measure credit use. Picker multipliers: `claude-sonnet-5.5` 1.3x, `c
 | A7 | Tests, rustfmt, full Vitest, PR, CI | `claude-sonnet-5.5` | Medium |
 | A8 | Kiro rebuild and desktop checks: close-window cancel, a normal download, the Wave 7 gaps (scanner settings re-read, "Saved layout" warning, high over 21x low on Log); merge | `claude-sonnet-5.5` | Medium |
 
+**Status (5 December 2026, 01:50 IST):** A1 to A7 done on `fix/bound-a-small-fixes-20261205`; A5 needed no write (both databases already hold the five holidays); A6 findings are in the [Bound A record](../changes/2026-12-05_0150_IST_BOUND_A_SMALL_FIXES.md). A8 (rebuild, desktop checks, merge) is pending.
+
 The `zip` 0.6.6 advisories stay as they are (unused paths); recorded, no work.
 
 ## Bound B: `EOD DATABASE` duplicate-date repair (owner decision first)

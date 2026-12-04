@@ -98,6 +98,37 @@ fn windows_local_app_data() -> AppResult<PathBuf> {
     Ok(PathBuf::from(result))
 }
 
+/// Test-only fence between coordination-lock attempts and child-process spawns.
+///
+/// On Linux and macOS `File::try_lock` is `flock`, which belongs to the open file
+/// description. While `Command::spawn` runs, the new child holds a copy of every
+/// open descriptor of this test process until it calls `exec`. A test thread that
+/// drops a lock in that window and takes it again sees a false
+/// `CANONICAL_PRICE_STORE_BUSY` (Bound A / A4). Spawns therefore take this fence
+/// exclusively, and every lock attempt takes it shared; `spawn` returns only after
+/// the child has called `exec`, so no copied descriptor outlives the exclusive hold.
+#[cfg(test)]
+static TEST_SPAWN_FENCE: std::sync::RwLock<()> = std::sync::RwLock::new(());
+
+#[cfg(test)]
+fn lock_attempt_fence() -> std::sync::RwLockReadGuard<'static, ()> {
+    TEST_SPAWN_FENCE
+        .read()
+        .unwrap_or_else(std::sync::PoisonError::into_inner)
+}
+
+/// Spawns a child process for a test without leaking this process's lock
+/// descriptors into a concurrent lock attempt. Use this for every test child.
+#[cfg(test)]
+pub(crate) fn spawn_test_child(
+    command: &mut std::process::Command,
+) -> std::io::Result<std::process::Child> {
+    let _exclusive = TEST_SPAWN_FENCE
+        .write()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
+    command.spawn()
+}
+
 fn open_lock(dir: &Path, name: &str) -> AppResult<File> {
     let mut options = OpenOptions::new();
     options.read(true).write(true).create(true).truncate(false);
@@ -122,6 +153,8 @@ pub(super) fn acquire_deletion(dir: &Path) -> AppResult<File> {
 
 pub(super) fn acquire_in(dir: &Path, exclusive: bool) -> AppResult<File> {
     let lock = open_lock(dir, "database-use.lock")?;
+    #[cfg(test)]
+    let _fence = lock_attempt_fence();
     let result = if exclusive {
         lock.try_lock()
     } else {
