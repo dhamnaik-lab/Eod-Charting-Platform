@@ -85,7 +85,7 @@ This plan is the owner-approved order of work. Each wave is one pull request unl
 | 2 Bhavcopy recovery | merged; stuck session recovered | #161 |
 | 3 Library security updates | merged (3a, 3b); `cargo audit` 23 to 6 (all `zip`, unused paths) | #162, #163 |
 | 4 Price-data checks | merged (4a, 4b) | #164, #165 |
-| 5 Crash-safe saving | 5a (whole-file replacement, owner option A) and 5b (safe window close) accepted on `New Database`; waiting for merge | #166 |
+| 5 Crash-safe saving | merged (5a whole-file replacement, owner option A; 5b safe window close) | #166 |
 | 6 to 8 | not started | |
 
 ### Wave 5: crash-safe saving (alone)
@@ -110,6 +110,15 @@ This plan is the owner-approved order of work. Each wave is one pull request unl
 
 - Findings: AUD-H-01, A-06, L-02, A-16, C-05, C-06, F-02, C-03, D-04 (label), C-10 (message), K-01, K-03, K-04.
 - Change: poisoned locks recover; a failed price save is reported and logged; Bhavcopy downloads get size limits and a redirect policy; URL overrides accept only official https hosts; external links https only; activity report shows Failed on saved-holiday source errors; scanner results show "Raw prices"; a clear message for held NSE series; documentation updates.
+
+## Follow-ups found during Waves 2 to 5 (not audit IDs)
+
+- 89 legacy NSE `.eod` files with 6,107 duplicate dates in `EOD DATABASE` need a separate, owner-approved repair plan; readers refuse them until then.
+- Likely exchange holidays missing from the saved calendar: 2026-09-14, 2026-10-02, 2026-10-20, 2026-11-10 and 2026-11-24 fail at the sources the way holidays do.
+- Two quote tests can fail at random in CI with `CANONICAL_PRICE_STORE_BUSY` (`nsr7_quote_recovery_requires_exact_values_and_preserves_legacy_block`, `nsr7_single_delete_proves_last_quote_absent_and_keeps_the_instrument`); re-run the job until fixed.
+- Each portable build rewrites `src-tauri-shell/Cargo.toml` with LF line endings (content unchanged).
+- Closing only the Download Bhavcopy window does not stop a running download.
+- `zip` 0.6.6 keeps six advisories for unused extract, stream-reader and AES paths.
 
 ## Later (each needs a short plan before code)
 
