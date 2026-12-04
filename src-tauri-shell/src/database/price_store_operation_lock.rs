@@ -31,10 +31,41 @@ pub(crate) fn try_acquire_price_store_operation(
             _kind: kind,
             _guard: guard,
         }),
-        Err(TryLockError::WouldBlock | TryLockError::Poisoned(_)) => {
-            Err(PRICE_STORE_OPERATION_BUSY_REASON.to_string())
+        Err(TryLockError::WouldBlock) => Err(PRICE_STORE_OPERATION_BUSY_REASON.to_string()),
+        // AUD-H-01: the lock guards `()`, so a panic in an earlier holder leaves
+        // no torn data here. Each write path keeps its own recovery journal or
+        // intent, so recover the permit instead of reporting BUSY until restart.
+        Err(TryLockError::Poisoned(poisoned)) => {
+            let guard = poisoned.into_inner();
+            operation_lock().clear_poison();
+            crate::runtime::log_data_path_event(
+                "WARN",
+                &format!(
+                    "price-store-operation-lock-recovered: an earlier price-store operation panicked; {kind:?} continues"
+                ),
+            );
+            Ok(PriceStoreOperationPermit {
+                _kind: kind,
+                _guard: guard,
+            })
         }
     }
+}
+
+/// AUD-H-01: the Manual Import mutation lock also guards `()`; recover it after
+/// a panic instead of failing every later import until restart.
+pub(crate) fn lock_recovering_poison(
+    lock: &'static Mutex<()>,
+    name: &str,
+) -> MutexGuard<'static, ()> {
+    lock.lock().unwrap_or_else(|poisoned| {
+        lock.clear_poison();
+        crate::runtime::log_data_path_event(
+            "WARN",
+            &format!("{name}-recovered: an earlier holder panicked; continuing"),
+        );
+        poisoned.into_inner()
+    })
 }
 
 /// AUD-B-03 (Wave 6a): every explicit Corporate Actions approval and manual
@@ -112,6 +143,44 @@ mod tests {
         let second = try_acquire_price_store_operation(PriceStoreOperationKind::ManualImport)
             .expect("permit drop must release the shared lock");
         drop(second);
+    }
+
+    #[test]
+    fn wave8a_poisoned_price_store_lock_is_recovered_not_busy() {
+        let _test_scope = test_price_store_scope();
+        let poisoner = std::thread::spawn(|| {
+            let _permit =
+                try_acquire_price_store_operation(PriceStoreOperationKind::QuoteMutation).unwrap();
+            panic!("simulated panic while holding the price-store permit");
+        });
+        assert!(poisoner.join().is_err());
+        assert!(operation_lock().is_poisoned());
+
+        let permit = try_acquire_price_store_operation(PriceStoreOperationKind::BhavcopyWrite)
+            .expect("a poisoned permit must be recovered");
+        assert!(!operation_lock().is_poisoned());
+        assert!(price_store_operation_in_progress());
+        assert_eq!(
+            try_acquire_price_store_operation(PriceStoreOperationKind::ManualImport)
+                .err()
+                .as_deref(),
+            Some(PRICE_STORE_OPERATION_BUSY_REASON)
+        );
+        drop(permit);
+        assert!(!price_store_operation_in_progress());
+    }
+
+    #[test]
+    fn wave8a_poisoned_manual_import_lock_is_recovered() {
+        static LOCK: Mutex<()> = Mutex::new(());
+        let poisoner = std::thread::spawn(|| {
+            let _guard = LOCK.lock().unwrap();
+            panic!("simulated panic while holding the manual import lock");
+        });
+        assert!(poisoner.join().is_err());
+        assert!(LOCK.is_poisoned());
+        drop(lock_recovering_poison(&LOCK, "test-lock"));
+        assert!(!LOCK.is_poisoned());
     }
 
     #[test]

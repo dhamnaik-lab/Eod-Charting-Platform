@@ -29,7 +29,7 @@ pub async fn merge_symbols(
             super::connection_registry::open_connection_for_folder(&folder_path, false)?;
 
         // 2. Perform the heavy merge (SQLite + Binary EOD)
-        let result = merge_symbols_internal(&connection, &input, &folder_path)?;
+        let (result, binary_failure) = merge_symbols_reporting(&connection, &input, &folder_path)?;
 
         // 3. Invalidate the stats cache since we just modified data
         super::connection_registry::invalidate_cached_db_stats(&app_handle, &folder_path)?;
@@ -44,7 +44,11 @@ pub async fn merge_symbols(
         )?;
         emit_database_changed(&app_handle, &snapshot)?;
 
-        Ok::<MergeSymbolsResult, String>(result)
+        // AUD-A-06: report a failed price-file merge after the refresh.
+        match binary_failure {
+            Some(message) => Err(message),
+            None => Ok::<MergeSymbolsResult, String>(result),
+        }
     })
     .await
     .map_err(|error| error.to_string())?
@@ -99,11 +103,23 @@ pub async fn apply_corporate_action(
     .map_err(|error| error.to_string())?
 }
 
+#[cfg(test)]
 fn merge_symbols_internal(
     connection: &Connection,
     input: &MergeSymbolsInput,
     folder: &Path,
 ) -> AppResult<MergeSymbolsResult> {
+    merge_symbols_reporting(connection, input, folder).map(|(result, _)| result)
+}
+
+/// AUD-A-06: the SQLite merge commits first. A failed `.eod` merge keeps the
+/// retained writer intent for recovery and is returned as the second value so
+/// the command reports it after its normal refresh.
+fn merge_symbols_reporting(
+    connection: &Connection,
+    input: &MergeSymbolsInput,
+    folder: &Path,
+) -> AppResult<(MergeSymbolsResult, Option<String>)> {
     let source_symbol = normalize_symbol(&input.source_symbol)?;
     let source_exchange = normalize_exchange(&input.source_exchange)?;
     let target_symbol = normalize_symbol(&input.target_symbol)?;
@@ -394,19 +410,33 @@ fn merge_symbols_internal(
     } else {
         Ok(())
     };
-    match binary_result {
-        Ok(()) => apply.finish_known_consistent()?,
-        Err(error) => eprintln!(
-            "Binary EOD merge failed from {source_exchange}:{source_symbol} to {target_exchange}:{target_symbol}: {error}"
-        ),
-    }
+    let binary_failure = match binary_result {
+        Ok(()) => {
+            apply.finish_known_consistent()?;
+            None
+        }
+        Err(error) => {
+            crate::runtime::log_data_path_event(
+                "ERROR",
+                &format!(
+                    "Binary EOD merge failed from {source_exchange}:{source_symbol} to {target_exchange}:{target_symbol}: {error}"
+                ),
+            );
+            Some(format!(
+                "{source_exchange}:{source_symbol} was merged into {target_exchange}:{target_symbol} in the database, but the price files could not be merged: {error}. Charts for this database stay blocked until recovery repairs the price files."
+            ))
+        }
+    };
 
-    Ok(MergeSymbolsResult {
-        merged_rows,
-        merged_watchlist_items,
-        target_symbol,
-        target_exchange,
-    })
+    Ok((
+        MergeSymbolsResult {
+            merged_rows,
+            merged_watchlist_items,
+            target_symbol,
+            target_exchange,
+        },
+        binary_failure,
+    ))
 }
 
 fn merge_symbol_binary_files(

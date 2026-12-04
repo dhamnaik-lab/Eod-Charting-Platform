@@ -1326,7 +1326,10 @@ mod tests {
 
         seed_defaults(&conn).unwrap();
 
-        assert_eq!(get_price_storage_mode(&conn), PriceStorageMode::Hybrid);
+        assert_eq!(
+            get_price_storage_mode(&conn).unwrap(),
+            PriceStorageMode::Hybrid
+        );
     }
 
     #[test]
@@ -1343,7 +1346,10 @@ mod tests {
         seed_defaults(&conn).unwrap();
 
         // Should still be binary
-        assert_eq!(get_price_storage_mode(&conn), PriceStorageMode::Binary);
+        assert_eq!(
+            get_price_storage_mode(&conn).unwrap(),
+            PriceStorageMode::Binary
+        );
     }
 
     #[test]

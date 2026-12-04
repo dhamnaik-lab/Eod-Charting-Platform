@@ -93,7 +93,7 @@ impl ForwardSource {
         let context = target.0;
         let exchange = &context.exchange;
         let cutoff = normalize_optional_trade_date(as_of)?.unwrap_or_else(|| DEFAULT_CUTOFF.into());
-        let storage_mode = get_price_storage_mode(&self.connection);
+        let storage_mode = get_price_storage_mode(&self.connection)?;
         let mut sources = Vec::new();
         for related in &context.related_symbols {
             if !same_chart_settlement(&exchange, &context.current_symbol, related) {

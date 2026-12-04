@@ -557,7 +557,10 @@ where
 
     if conflicts == 0 {
         if let Err(error) = apply.finish_known_consistent() {
-            eprintln!("Manual Import Undo coordination remains pending: {error}");
+            crate::runtime::log_data_path_event(
+                "WARN",
+                &format!("Manual Import Undo coordination remains pending: {error}"),
+            );
         }
     }
 

@@ -821,7 +821,7 @@ fn prepare_recovery_session(
         .parent()
         .ok_or_else(|| "Active database file has no parent folder.".to_string())?;
     let connection = open_database_connection(database_file_path)?;
-    let storage_mode = get_price_storage_mode(&connection);
+    let storage_mode = get_price_storage_mode(&connection)?;
     drop(connection);
 
     let mut symbols = HashSet::<(String, String)>::new();
@@ -2877,7 +2877,7 @@ fn insert_admitted_bhavcopy_files(
     admission: super::security_admission::Admission,
 ) -> AppResult<(Vec<ParseInsertResult>, BhavcopyInsertTiming)> {
     let mut connection = open_database_connection(database_file_path)?;
-    let storage_mode = get_price_storage_mode(&connection);
+    let storage_mode = get_price_storage_mode(&connection)?;
     let binary_only = storage_mode == PriceStorageMode::Binary;
     let parsed_jobs = parsed_files.len();
     let parsed_rows = parsed_files
@@ -3064,7 +3064,7 @@ fn insert_admitted_bhavcopy_files(
         )? {
             binary_write_stats.record(&result);
             if let Some(error) = result.error.as_ref() {
-                eprintln!("{}", error);
+                crate::runtime::log_data_path_event("WARN", error);
             }
             if binary_only {
                 for (file_index, rows_inserted) in result.inserted_rows_by_file {
@@ -3398,7 +3398,7 @@ pub(crate) fn storage_mode_has_imported_rows_for_date(
     trade_date: &str,
     exchange: &str,
 ) -> AppResult<bool> {
-    match get_price_storage_mode(connection) {
+    match get_price_storage_mode(connection)? {
         PriceStorageMode::Binary => {
             binary_store_has_imported_rows_for_date(connection, trade_date, exchange)
         }
@@ -3625,7 +3625,7 @@ pub(super) fn calendar_contradiction_dates(
     }
     if dates.len() == 1
         || dates.len() > 31
-        || get_price_storage_mode(connection) != PriceStorageMode::Binary
+        || get_price_storage_mode(connection)? != PriceStorageMode::Binary
     {
         for date in dates {
             if storage_mode_has_imported_rows_for_date(connection, date, exchange)? {
@@ -3642,7 +3642,7 @@ pub(super) fn calendar_contradiction_dates(
         return Ok(covered);
     };
     covered = calendar_contradiction_dates_in_index(&folder, &index, exchange, dates, true);
-    if get_price_storage_mode(connection) != PriceStorageMode::Binary {
+    if get_price_storage_mode(connection)? != PriceStorageMode::Binary {
         return Err("Storage mode changed during calendar presence planning".into());
     }
     Ok(covered)
@@ -3697,7 +3697,7 @@ pub(crate) fn storage_mode_get_latest_imported_trade_date(
     connection: &Connection,
     exchange: &str,
 ) -> AppResult<Option<String>> {
-    match get_price_storage_mode(connection) {
+    match get_price_storage_mode(connection)? {
         PriceStorageMode::Binary => metadata_get_latest_imported_trade_date(connection, exchange),
         PriceStorageMode::Hybrid => get_latest_imported_trade_date(connection, exchange),
     }
@@ -3729,7 +3729,7 @@ pub(crate) fn storage_mode_has_stale_zero_volume_rows_for_date(
     trade_date: &str,
     exchange: &str,
 ) -> AppResult<bool> {
-    match get_price_storage_mode(connection) {
+    match get_price_storage_mode(connection)? {
         PriceStorageMode::Binary => {
             metadata_has_stale_zero_volume_rows_for_date(connection, trade_date, exchange)
         }

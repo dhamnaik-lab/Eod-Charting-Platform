@@ -368,7 +368,7 @@ pub(super) fn guard_missing_only(
         Connection::open_with_flags(database, rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY)
             .map_err(|e| e.to_string())?;
     let root = database.parent().ok_or("Missing database folder")?;
-    let mode = get_price_storage_mode(&connection);
+    let mode = get_price_storage_mode(&connection)?;
     let hybrid = mode == PriceStorageMode::Hybrid;
     let mut reader = BinaryReader::default();
     let mut groups = BTreeMap::<(String, String), Vec<(usize, usize)>>::new();
@@ -444,7 +444,7 @@ pub(super) fn guard_missing_only(
             }
         }
     }
-    if get_price_storage_mode(&connection) != mode {
+    if get_price_storage_mode(&connection)? != mode {
         return Err("Storage mode changed during missing-only verification".into());
     }
     for (file, mask) in files.iter_mut().zip(masks) {
@@ -551,7 +551,7 @@ pub(super) fn prepare_receipts(
         Connection::open_with_flags(database, rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY)
             .map_err(|e| e.to_string())?;
     let key = CanonicalAccess::sqlite_key_for_file(database)?;
-    let mode = get_price_storage_mode(&connection).as_str().to_string();
+    let mode = get_price_storage_mode(&connection)?.as_str().to_string();
     let mut receipts = BTreeMap::new();
     for (job, evidence) in source {
         receipts.insert(
@@ -605,7 +605,18 @@ pub(super) fn check_receipts(
     root: &Path,
     receipts: &mut BTreeMap<Job, Receipt>,
 ) {
-    let mode = get_price_storage_mode(connection);
+    // AUD-A-16: an unreadable storage mode verifies nothing (fail closed).
+    let mode = match get_price_storage_mode(connection) {
+        Ok(mode) => mode,
+        Err(error) => {
+            for receipt in receipts.values_mut() {
+                receipt.verified_members = 0;
+                receipt.store_unresolved = receipt.members.len();
+                receipt.details.push(error.clone());
+            }
+            return;
+        }
+    };
     let hybrid = mode == PriceStorageMode::Hybrid;
     let mut reader = BinaryReader::default();
     let mut by_exchange = BTreeMap::<String, Vec<String>>::new();
@@ -684,7 +695,7 @@ pub(super) fn check_receipts(
         }
     }
     // Never reuse proof obtained while the storage representation changed.
-    if get_price_storage_mode(connection) != mode {
+    if get_price_storage_mode(connection).ok() != Some(mode) {
         for receipt in receipts.values_mut() {
             receipt.verified_members = 0;
             receipt.store_unresolved = receipt.members.len();
@@ -768,7 +779,7 @@ pub(super) fn verified_dates(
         return Ok(result);
     }
     let key = CanonicalAccess::sqlite_key_for_file(&database)?;
-    let storage_mode = get_price_storage_mode(connection);
+    let storage_mode = get_price_storage_mode(connection)?;
     let mode = storage_mode.as_str();
     let hybrid = storage_mode == PriceStorageMode::Hybrid;
     let mut start = parse_trade_date(from)?;
@@ -864,7 +875,7 @@ pub(super) fn verified_dates(
         }
         start = stop + Duration::days(1);
     }
-    if get_price_storage_mode(connection) != storage_mode {
+    if get_price_storage_mode(connection)? != storage_mode {
         return Err("Storage mode changed during coverage planning".into());
     }
     result.binary_reconcile_files_scanned = reader.opens;

@@ -209,10 +209,13 @@ fn read_build_metadata() -> Option<BuildMetadata> {
 
 #[tauri::command]
 fn get_price_storage_mode(app: AppHandle) -> String {
+    // Display-only command: keeps its string contract, but a read failure is
+    // logged (AUD-A-16). Data paths propagate the error instead.
     with_active_connection(&app, |connection| {
-        Ok(database::get_price_storage_mode(connection)
-            .as_str()
-            .to_string())
+        database::get_price_storage_mode(connection).map(|mode| mode.as_str().to_string())
+    })
+    .map_err(|error| {
+        runtime::log_runtime_event(&app, "WARN", "price-storage-mode-read-failed", Some(&error))
     })
     .ok()
     .flatten()

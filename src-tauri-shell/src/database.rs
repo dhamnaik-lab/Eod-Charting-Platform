@@ -142,13 +142,14 @@ pub use self::official_source_version_history::{
     SaveOfficialSourceUrlsReviewedInput, SaveOfficialSourceUrlsReviewedResult,
 };
 pub(crate) use self::price_store_operation_lock::{
-    price_store_operation_in_progress, try_acquire_corporate_action_manual_operation,
-    try_acquire_price_store_operation, PriceStoreOperationKind,
+    lock_recovering_poison, price_store_operation_in_progress,
+    try_acquire_corporate_action_manual_operation, try_acquire_price_store_operation,
+    PriceStoreOperationKind,
 };
 use self::quotes::{
     delete_quote_coordinated, delete_quote_date_scope_coordinated, delete_quote_range_coordinated,
     list_quotes_by_date_scope_internal, list_quotes_internal, recompute_prev_close_for_symbol,
-    upsert_quote_internal, QuoteDeleteProgress,
+    upsert_quote_reporting, QuoteDeleteProgress,
 };
 pub use self::settings::{
     delete_layout, get_saved_layouts, get_setting, load_layout, save_layout, set_setting,
@@ -2116,7 +2117,7 @@ pub async fn upsert_quote(app: AppHandle, input: QuoteInputPayload) -> AppResult
         let operation = (|| -> AppResult<QuoteRow> {
             // Coordinate both stores before opening the writable connection.
             let access = database_use::CanonicalAccess::for_database(&folder_path)?;
-            let result = upsert_quote_internal(&folder_path, &input, &access, || {
+            let outcome = upsert_quote_reporting(&folder_path, &input, &access, || {
                 open_connection_for_folder(&folder_path, false)
             })?;
 
@@ -2133,7 +2134,12 @@ pub async fn upsert_quote(app: AppHandle, input: QuoteInputPayload) -> AppResult
             )?;
             emit_database_changed(&app_handle, &snapshot)?;
 
-            Ok(result)
+            // AUD-A-06: the database row is saved and the screens refreshed, but
+            // a failed price-file write must reach the owner, not only stderr.
+            match outcome.binary_failure {
+                Some(message) => Err(message),
+                None => Ok(outcome.row),
+            }
         })();
 
         let elapsed_ms = started_at.elapsed().as_millis();

@@ -6,7 +6,8 @@ use crate::database::database_use::{CanonicalAccess, CanonicalWriterIntent};
 use crate::database::{
     configure_database_connection, emit_database_changed, get_active_database_file_path,
     get_app_snapshot_internal, get_price_storage_mode, invalidate_cached_db_stats,
-    try_acquire_price_store_operation, PriceStorageMode, PriceStoreOperationKind, SnapshotOptions,
+    lock_recovering_poison, try_acquire_price_store_operation, PriceStorageMode,
+    PriceStoreOperationKind, SnapshotOptions,
 };
 use crate::manual_import_recovery::{
     latest_session_summary, list_session_summaries, prepare_binary_import_session,
@@ -551,9 +552,8 @@ pub async fn import_csv(app: AppHandle, input: ImportOptionsInput) -> AppResult<
     tauri::async_runtime::spawn_blocking(move || {
         let _price_store_operation_permit =
             try_acquire_price_store_operation(PriceStoreOperationKind::ManualImport)?;
-        let _manual_import_guard = MANUAL_IMPORT_MUTATION_LOCK
-            .lock()
-            .map_err(|_| "Manual Import mutation lock was poisoned.".to_string())?;
+        let _manual_import_guard =
+            lock_recovering_poison(&MANUAL_IMPORT_MUTATION_LOCK, "manual-import-mutation-lock");
         let result = import_csv_internal(&database_file_path, &input, |progress, message| {
             let _ = app_handle.emit("import:progress", ProgressPayload { progress, message });
         })?;
@@ -631,9 +631,8 @@ pub async fn undo_manual_import_recovery(
     tauri::async_runtime::spawn_blocking(move || {
         let _price_store_operation_permit =
             try_acquire_price_store_operation(PriceStoreOperationKind::ManualImport)?;
-        let _manual_import_guard = MANUAL_IMPORT_MUTATION_LOCK
-            .lock()
-            .map_err(|_| "Manual Import mutation lock was poisoned.".to_string())?;
+        let _manual_import_guard =
+            lock_recovering_poison(&MANUAL_IMPORT_MUTATION_LOCK, "manual-import-mutation-lock");
         let connection =
             Connection::open(&database_file_path).map_err(|error| error.to_string())?;
         configure_database_connection(&connection)?;
@@ -822,7 +821,7 @@ where
     )
     .map_err(|error| error.to_string())?;
     configure_database_connection(&connection)?;
-    let storage_mode = get_price_storage_mode(&connection);
+    let storage_mode = get_price_storage_mode(&connection)?;
     let binary_only = storage_mode == PriceStorageMode::Binary;
     let duplicate_mode = parse_duplicate_mode(options.on_duplicate.as_deref());
 
@@ -1090,8 +1089,8 @@ where
                 binary_stats.record(&result);
                 if let Some(err_msg) = result.error {
                     aggregate_rows_error += 1;
-                    eprintln!("{}", err_msg);
                     if aggregate_errors.len() < 50 {
+                        crate::runtime::log_data_path_event("WARN", &err_msg);
                         aggregate_errors.push(err_msg);
                     }
                 }
@@ -1130,7 +1129,10 @@ where
     let recovery_session = recovery_handle.as_ref().map(summary_from_handle);
     if aggregate_rows_error == 0 {
         if let Err(error) = apply.finish_known_consistent() {
-            eprintln!("Manual Import coordination remains pending: {error}");
+            crate::runtime::log_data_path_event(
+                "WARN",
+                &format!("Manual Import coordination remains pending: {error}"),
+            );
         }
     }
 
@@ -1189,7 +1191,7 @@ where
         .len()
         .max(1);
 
-    let storage_mode = get_price_storage_mode(&connection);
+    let storage_mode = get_price_storage_mode(&connection)?;
     let binary_only = storage_mode == PriceStorageMode::Binary;
 
     let transaction = connection

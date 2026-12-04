@@ -4,6 +4,7 @@ use std::env;
 use std::fs::{self, OpenOptions};
 use std::io::Write;
 use std::path::{Path, PathBuf};
+use std::sync::OnceLock;
 use tauri::{AppHandle, Manager};
 
 type AppResult<T> = Result<T, String>;
@@ -14,6 +15,11 @@ const APP_PROFILE_DIRECTORY_NAME: &str = "EOD Chart Profile";
 const STATE_DIR_NAME: &str = "state";
 const LOG_DIR_NAME: &str = "logs";
 const RUNTIME_LOG_FILE_NAME: &str = "app-runtime.log";
+
+// AUD-L-02: data paths run without an `AppHandle`. The first resolved runtime
+// context records the log file so their warnings reach the runtime log instead
+// of only stderr, which the release (windows-subsystem) build discards.
+static RUNTIME_LOG_FILE: OnceLock<PathBuf> = OnceLock::new();
 
 #[derive(Clone, Debug)]
 pub(crate) struct RuntimeContext {
@@ -53,6 +59,12 @@ impl RuntimeContext {
 }
 
 pub(crate) fn resolve_runtime_context(app: &AppHandle) -> AppResult<RuntimeContext> {
+    let context = build_runtime_context(app)?;
+    let _ = RUNTIME_LOG_FILE.set(context.log_file.clone());
+    Ok(context)
+}
+
+fn build_runtime_context(app: &AppHandle) -> AppResult<RuntimeContext> {
     let executable_path = env::current_exe()
         .map_err(|error| format!("Unable to resolve the executable path: {error}"))?;
     let executable_dir = executable_path
@@ -118,7 +130,20 @@ pub(crate) fn log_runtime_event(
     let Ok(context) = resolve_runtime_context(app) else {
         return;
     };
+    append_runtime_log_line(&context.log_file, level, message, details);
+}
 
+/// AUD-L-02: runtime-log entry for data paths that have no `AppHandle`. It
+/// still prints to stderr for debug runs and tests, and appends to the runtime
+/// log once the app has resolved its runtime context.
+pub(crate) fn log_data_path_event(level: &str, message: &str) {
+    eprintln!("[{level}] {message}");
+    if let Some(log_file) = RUNTIME_LOG_FILE.get() {
+        append_runtime_log_line(log_file, level, message, None);
+    }
+}
+
+fn append_runtime_log_line(log_file: &Path, level: &str, message: &str, details: Option<&str>) {
     let timestamp = Local::now().format("%Y-%m-%dT%H:%M:%S%.3f%:z");
     let mut line = format!("[{timestamp}] [{level}] {message}");
     if let Some(details) = details.filter(|value| !value.trim().is_empty()) {
@@ -127,11 +152,7 @@ pub(crate) fn log_runtime_event(
     }
     line.push('\n');
 
-    if let Ok(mut file) = OpenOptions::new()
-        .create(true)
-        .append(true)
-        .open(&context.log_file)
-    {
+    if let Ok(mut file) = OpenOptions::new().create(true).append(true).open(log_file) {
         let _ = file.write_all(line.as_bytes());
     }
 }

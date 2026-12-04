@@ -551,7 +551,7 @@ fn global_hash(c: &Connection) -> AppResult<String> {
     )?;
     field(
         &mut h,
-        super::super::get_price_storage_mode(c).as_str().as_bytes(),
+        super::super::get_price_storage_mode(c)?.as_str().as_bytes(),
     );
     Ok(format!("{:x}", h.finalize()))
 }
