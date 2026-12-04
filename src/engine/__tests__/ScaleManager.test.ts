@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { buildScaleX, clampViewport, niceXTicks, zoomViewport } from '@/engine/ScaleManager';
+import { buildScaleX, buildScaleY, clampViewport, niceXTicks, niceYTicks, zoomViewport } from '@/engine/ScaleManager';
 import type { OHLCBar } from '@/engine/types';
 
 function createBar(date: string): OHLCBar {
@@ -165,5 +165,38 @@ describe('ScaleManager viewport scaling', () => {
     const nextYearIndex = bars.findIndex((bar) => bar.date === '2021-01-01');
 
     expect(ticks.find((tick) => tick.index === nextYearIndex)?.isMajor).toBe(true);
+  });
+});
+
+describe('ScaleManager wave 7b scale fixes', () => {
+  const wideBars = [
+    { ...createBar('2026-01-01'), low: 10, high: 12, open: 10, close: 12 },
+    { ...createBar('2026-01-02'), low: 200, high: 400, open: 200, close: 400 },
+  ];
+
+  it('keeps log scale on when the visible high is more than 21 times the low', () => {
+    const scale = buildScaleY(wideBars, 0, 1, 500, 0.05, 0.05, [], undefined, true);
+
+    expect(scale.min).toBeGreaterThan(0);
+    expect(scale.min).toBeLessThan(10);
+    // Log scale: the geometric middle (about 63) sits near the vertical middle, not near the bottom.
+    const middle = scale.toPixel(Math.sqrt(10 * 400));
+    expect(middle).toBeGreaterThan(200);
+    expect(middle).toBeLessThan(300);
+  });
+
+  it('gives a low-priced symbol several price labels', () => {
+    const { ticks, step } = niceYTicks(3.0, 3.3, 300);
+
+    expect(ticks.length).toBeGreaterThanOrEqual(5);
+    expect(step).toBeLessThanOrEqual(0.1);
+  });
+
+  it('still gives sensible labels for an ordinary price range', () => {
+    const { ticks } = niceYTicks(100, 200, 300);
+
+    expect(ticks[0]).toBeLessThanOrEqual(100);
+    expect(ticks[ticks.length - 1]).toBeGreaterThanOrEqual(200);
+    expect(ticks.length).toBeLessThan(20);
   });
 });
