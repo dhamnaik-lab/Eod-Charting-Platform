@@ -55,6 +55,10 @@ describe('AUD-H-03 close while prices are being saved', () => {
     const main = readFileSync(resolve(root, 'src-tauri-shell/src/main.rs'), 'utf8');
     expect(shell).toContain("invoke<{ success: boolean }>('confirm_app_close', { mode })");
     expect(app).toContain('<CloseBlockedBySaveDialog onClose={closeCloseBlockedBySaveDialog} />');
+    const dialog = readFileSync(resolve(root, 'src/components/CloseBlockedBySaveDialog.tsx'), 'utf8');
+    // Every choice is a framed button (owner report, 4 December 2026).
+    expect(dialog.match(/<button type="button" style=\{/g)).toHaveLength(3);
+    expect(dialog).toContain("border: '1px solid var(--border)'");
     expect(main).toContain('emit_menu_command(window.app_handle(), "menu:closeBlockedBySave", None);');
     expect(main).toContain('"now" =>');
     expect(main).toContain('"whenDone" =>');

@@ -1,9 +1,32 @@
-import { useId, useRef, useState } from 'react';
+import { useId, useRef, useState, type CSSProperties } from 'react';
 import { createPortal } from 'react-dom';
 import { useDialogFocus } from '@/features/app/useDialogFocus';
 import { getDesktopShellApi } from '@/platform/shell';
 
 export type AppCloseMode = 'now' | 'whenDone';
+
+// Same framed dialog buttons as the sheet dialogs in SheetTabs.tsx.
+const buttonStyle: CSSProperties = {
+  minWidth: 88,
+  height: 34,
+  padding: '0 14px',
+  border: '1px solid var(--border)',
+  borderRadius: 'var(--control-radius)',
+  background: 'var(--bg3)',
+  color: 'var(--text)',
+  cursor: 'pointer',
+};
+const primaryButtonStyle: CSSProperties = {
+  ...buttonStyle,
+  borderColor: 'var(--accent)',
+  background: 'var(--accent-soft)',
+};
+const dangerButtonStyle: CSSProperties = {
+  ...buttonStyle,
+  borderColor: 'var(--red)',
+  color: 'var(--red-text)',
+  background: 'transparent',
+};
 
 export const CLOSE_BLOCKED_BY_SAVE_MESSAGE =
   'EOD Chart is still saving prices (a download, import, quote change or approval). ' +
@@ -51,10 +74,10 @@ export function CloseBlockedBySaveDialog({ onClose }: { onClose: () => void }) {
           {waiting ? 'EOD Chart will close as soon as the save finishes.' : CLOSE_BLOCKED_BY_SAVE_MESSAGE}
         </p>
         {error ? <p role="alert">{error}</p> : null}
-        <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 12, flexWrap: 'wrap' }}>
-          <button type="button" onClick={onClose} disabled={waiting}>Keep EOD Chart open</button>
-          <button type="button" onClick={() => choose('whenDone')} disabled={waiting}>Close when the save finishes</button>
-          <button type="button" onClick={() => choose('now')}>Close now</button>
+        <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 10, flexWrap: 'wrap' }}>
+          <button type="button" style={buttonStyle} onClick={onClose} disabled={waiting}>Keep EOD Chart open</button>
+          <button type="button" style={primaryButtonStyle} onClick={() => choose('whenDone')} disabled={waiting}>Close when the save finishes</button>
+          <button type="button" style={dangerButtonStyle} onClick={() => choose('now')}>Close now</button>
         </div>
       </div>
     </div>,
