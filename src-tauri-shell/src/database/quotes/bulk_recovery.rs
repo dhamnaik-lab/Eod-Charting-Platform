@@ -11,6 +11,7 @@ use super::{
 };
 use crate::database::binary_eod::date_to_u32;
 use crate::database::database_use::BulkQuoteDeletion;
+use crate::runtime::log_data_path_event;
 
 struct Scope {
     exchanges: Vec<String>,
@@ -147,9 +148,10 @@ fn run<T>(
     let connection = connect()?;
     match scope.expected_after(&connection, folder) {
         Ok((digest, _)) => lease.prepare(digest)?,
-        Err(error) => {
-            eprintln!("Bulk quote deletion could not prepare canonical recovery proof: {error}")
-        }
+        Err(error) => log_data_path_event(
+            "WARN",
+            &format!("Bulk quote deletion could not prepare canonical recovery proof: {error}"),
+        ),
     }
     let result = delete(&connection)?;
     match lease.verify(|intent| {
@@ -163,10 +165,14 @@ fn run<T>(
         Ok(!binary_contains_target && digest == *expected)
     }) {
         Ok(true) => {}
-        Ok(false) => eprintln!("Bulk quote deletion awaits canonical recovery verification."),
-        Err(error) => {
-            eprintln!("Canonical price store remains blocked after bulk quote deletion: {error}")
-        }
+        Ok(false) => log_data_path_event(
+            "WARN",
+            "Bulk quote deletion awaits canonical recovery verification.",
+        ),
+        Err(error) => log_data_path_event(
+            "WARN",
+            &format!("Canonical price store remains blocked after bulk quote deletion: {error}"),
+        ),
     }
     Ok(result)
 }

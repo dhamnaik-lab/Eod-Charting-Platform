@@ -17,6 +17,7 @@ use super::{
     DeleteQuoteRangeInput, DeleteQuoteResult, PriceStorageMode, QuoteDateListInput,
     QuoteInputPayload, QuoteListInput, QuoteRow,
 };
+use crate::runtime::log_data_path_event;
 
 mod bulk_recovery;
 pub(super) use bulk_recovery::{
@@ -229,11 +230,14 @@ fn invalidate_binary_state_rows_after_mutation(
     if let Err(error) = result {
         // The sidecar is derived acceleration metadata. Quote mutation remains
         // authoritative; stale state will fail closed on physical identity checks.
-        eprintln!(
-            "Quote Editor localized EOD binary state invalidation failed for {} ({} symbol(s)): {}",
-            exchange,
-            symbols.len(),
-            error
+        log_data_path_event(
+            "WARN",
+            &format!(
+                "Quote Editor localized EOD binary state invalidation failed for {} ({} symbol(s)): {}",
+                exchange,
+                symbols.len(),
+                error
+            ),
         );
     }
 }
@@ -247,7 +251,7 @@ pub(super) fn list_quotes_internal(
     let exchange = normalize_exchange(&input.exchange)?;
     let limit = input.limit.unwrap_or(500).clamp(25, 2_000) as usize;
 
-    let storage_mode = get_price_storage_mode(connection);
+    let storage_mode = get_price_storage_mode(connection)?;
 
     // 1. Load from Binary if exists
     let mut merged: HashMap<String, QuoteRow> = HashMap::new();
@@ -397,7 +401,7 @@ pub(super) fn list_quotes_by_date_internal(
     let exchange = normalize_exchange(&input.exchange)?;
     let date = normalize_trade_date(&input.date)?;
     let limit = input.limit.unwrap_or(10_000).clamp(100, 20_000) as usize;
-    let storage_mode = get_price_storage_mode(connection);
+    let storage_mode = get_price_storage_mode(connection)?;
     let mut merged = HashMap::<String, QuoteRow>::new();
 
     if let Some(folder_path) = base_path {
@@ -594,12 +598,37 @@ fn verify_quote_intent(
     Ok(observed.as_slice() == [expected])
 }
 
+#[cfg(test)]
 pub(super) fn upsert_quote_internal(
     folder: &Path,
     input: &QuoteInputPayload,
     access: &CanonicalAccess,
     connect: impl FnOnce() -> AppResult<Connection>,
 ) -> AppResult<QuoteRow> {
+    upsert_quote_reporting(folder, input, access, connect).map(|outcome| outcome.row)
+}
+
+/// AUD-A-06: the SQLite row commits before the `.eod` write. When the binary
+/// write then fails, the row stays committed and the retained intent keeps
+/// canonical reads blocked for recovery; `binary_failure` carries the message
+/// the command returns to the renderer after its normal refresh.
+pub(super) struct QuoteUpsertOutcome {
+    pub row: QuoteRow,
+    pub binary_failure: Option<String>,
+}
+
+pub(super) fn quote_binary_failure_message(exchange: &str, symbol: &str, error: &str) -> String {
+    format!(
+        "The quote for {exchange}:{symbol} was saved in the database, but its price file could not be updated: {error}. Charts for this database stay blocked until recovery repairs the price file."
+    )
+}
+
+pub(super) fn upsert_quote_reporting(
+    folder: &Path,
+    input: &QuoteInputPayload,
+    access: &CanonicalAccess,
+    connect: impl FnOnce() -> AppResult<Connection>,
+) -> AppResult<QuoteUpsertOutcome> {
     let quote = normalize_quote_input(input)?;
     let bin_path = eod_write_path(folder, &quote.exchange, &quote.symbol)?;
     let intent = quote_intent(&quote);
@@ -618,6 +647,7 @@ pub(super) fn upsert_quote_internal(
     }
     let final_row = upsert_sqlite_quote(&connection, &quote)?;
     let record = quote_binary_record(&final_row);
+    let mut binary_failure = None;
 
     match BinaryEodFile::append_or_merge_records(
         &bin_path,
@@ -634,23 +664,36 @@ pub(super) fn upsert_quote_internal(
             );
             match lease.verify_quote(|intent| verify_quote_intent(&connection, folder, intent)) {
                 Ok(true) => {}
-                Ok(false) => {
-                    eprintln!("Quote upsert awaits exact canonical recovery verification.")
-                }
-                Err(error) => {
-                    eprintln!("Canonical price store remains blocked after quote upsert: {error}");
-                }
+                Ok(false) => log_data_path_event(
+                    "WARN",
+                    "Quote upsert awaits exact canonical recovery verification.",
+                ),
+                Err(error) => log_data_path_event(
+                    "WARN",
+                    &format!("Canonical price store remains blocked after quote upsert: {error}"),
+                ),
             }
         }
         Err(error) => {
-            // Keep the legacy SQL result. The unresolved intent denies canonical reads.
-            eprintln!(
-                "Binary EOD manual upsert failure for {}:{}: {}",
-                final_row.exchange, final_row.symbol, error
+            // Keep the committed SQL row. The unresolved intent denies canonical reads.
+            log_data_path_event(
+                "ERROR",
+                &format!(
+                    "Binary EOD manual upsert failure for {}:{}: {}",
+                    final_row.exchange, final_row.symbol, error
+                ),
             );
+            binary_failure = Some(quote_binary_failure_message(
+                &final_row.exchange,
+                &final_row.symbol,
+                &error,
+            ));
         }
     }
-    Ok(final_row)
+    Ok(QuoteUpsertOutcome {
+        row: final_row,
+        binary_failure,
+    })
 }
 
 fn upsert_sqlite_quote(
@@ -971,17 +1014,22 @@ pub(super) fn delete_quote_coordinated(
     let connection = connect()?;
     match deletion_context(&connection, &bin_path, &deletion) {
         Ok(context) => lease.prepare(context)?,
-        Err(error) => {
-            eprintln!("Quote deletion could not prepare canonical recovery proof: {error}")
-        }
+        Err(error) => log_data_path_event(
+            "WARN",
+            &format!("Quote deletion could not prepare canonical recovery proof: {error}"),
+        ),
     }
     let result = delete_quote_stores(&connection, &deletion, Some((folder, &bin_path)))?;
     match lease.verify(|intent| verify_quote_deletion(&connection, &bin_path, intent)) {
         Ok(true) => {}
-        Ok(false) => eprintln!("Quote deletion awaits exact canonical recovery verification."),
-        Err(error) => {
-            eprintln!("Canonical price store remains blocked after quote deletion: {error}")
-        }
+        Ok(false) => log_data_path_event(
+            "WARN",
+            "Quote deletion awaits exact canonical recovery verification.",
+        ),
+        Err(error) => log_data_path_event(
+            "WARN",
+            &format!("Canonical price store remains blocked after quote deletion: {error}"),
+        ),
     }
     Ok(result)
 }
@@ -3245,6 +3293,51 @@ mod v16_localized_state_invalidation_tests {
             access.begin_read().unwrap_err(),
             "CANONICAL_PRICE_STORE_INTERRUPTED"
         );
+    }
+
+    #[test]
+    fn wave8a_quote_upsert_reports_a_binary_write_failure() {
+        let dir = tempdir().unwrap();
+        let connection = setup_test_db();
+        write_symbol(dir.path(), "TEST", &[20240515]);
+        fs::write(
+            eod_path(dir.path(), "NSE", "TEST").unwrap(),
+            b"invalid EOD file",
+        )
+        .unwrap();
+        let access = CanonicalAccess::in_namespace(dir.path(), dir.path()).unwrap();
+        let outcome = upsert_quote_reporting(
+            dir.path(),
+            &coordinated_quote("2024-05-16"),
+            &access,
+            || Ok(connection),
+        )
+        .unwrap();
+        assert_eq!(outcome.row.close, 103.0);
+        let message = outcome
+            .binary_failure
+            .expect("binary failure must be reported");
+        assert!(
+            message.starts_with(
+                "The quote for NSE:TEST was saved in the database, but its price file could not be updated:"
+            ),
+            "{message}"
+        );
+        assert_eq!(
+            access.begin_read().unwrap_err(),
+            "CANONICAL_PRICE_STORE_INTERRUPTED"
+        );
+
+        let healthy = tempdir().unwrap();
+        let access = CanonicalAccess::in_namespace(healthy.path(), healthy.path()).unwrap();
+        let outcome = upsert_quote_reporting(
+            healthy.path(),
+            &coordinated_quote("2024-05-16"),
+            &access,
+            || Ok(setup_test_db()),
+        )
+        .unwrap();
+        assert!(outcome.binary_failure.is_none());
     }
 
     #[test]

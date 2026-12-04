@@ -9742,7 +9742,7 @@ fn load_trade_window(
     exchange: &str,
     ex_date: &str,
 ) -> AppResult<Option<(ScannedBar, ScannedBar)>> {
-    let mode = get_price_storage_mode(connection);
+    let mode = get_price_storage_mode(connection)?;
     let binary_path = |target: &str| {
         folder_path
             .join("eod_data")

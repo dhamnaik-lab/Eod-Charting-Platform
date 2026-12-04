@@ -6,8 +6,8 @@ use crate::bhavcopy::{
 };
 use crate::database::binary_eod::{date_to_u32, BinaryEodFile, EodRecord, DEFAULT_SCALE};
 use crate::database::{
-    get_active_database_file_path, get_price_storage_mode, try_acquire_price_store_operation,
-    PriceStorageMode, PriceStoreOperationKind,
+    get_active_database_file_path, get_price_storage_mode, lock_recovering_poison,
+    try_acquire_price_store_operation, PriceStorageMode, PriceStoreOperationKind,
 };
 use crate::imports::{
     import_csv_internal_reviewed_nifty, notify_import_result, ImportOptionsInput, ImportResult,
@@ -396,7 +396,7 @@ fn verify_rows(rows: &mut [HistoryRow], official: &[HistoryRow]) -> Vec<HistoryR
 fn check_existing(database: &Path, rows: &mut [HistoryRow]) -> Result<()> {
     let connection = Connection::open_with_flags(database, OpenFlags::SQLITE_OPEN_READ_ONLY)
         .map_err(|e| e.to_string())?;
-    if get_price_storage_mode(&connection) != PriceStorageMode::Binary {
+    if get_price_storage_mode(&connection)? != PriceStorageMode::Binary {
         return Err(
             "Historical backfill requires binary storage so Manual Import recovery is available"
                 .into(),
@@ -746,9 +746,8 @@ pub async fn apply_nifty_history(
     tauri::async_runtime::spawn_blocking(move || {
         let _active = active;
         let _permit = try_acquire_price_store_operation(PriceStoreOperationKind::ManualImport)?;
-        let _lock = MANUAL_IMPORT_MUTATION_LOCK
-            .lock()
-            .map_err(|_| "Manual Import lock poisoned")?;
+        let _lock =
+            lock_recovering_poison(&MANUAL_IMPORT_MUTATION_LOCK, "manual-import-mutation-lock");
         if get_active_database_file_path(&app)?.as_deref() != Some(review.database.as_path()) {
             return Err("Database changed; review again".into());
         }

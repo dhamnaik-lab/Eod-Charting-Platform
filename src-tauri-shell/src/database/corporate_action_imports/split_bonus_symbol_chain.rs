@@ -300,7 +300,7 @@ pub(super) fn trade_window(
             return Ok(None);
         }
         load_binary_trade_window(folder, raw, "NSE", date)?
-    } else if get_price_storage_mode(c) == PriceStorageMode::Hybrid {
+    } else if get_price_storage_mode(c)? == PriceStorageMode::Hybrid {
         load_sqlite_trade_window(c, raw, "NSE", date)?
     } else {
         None
@@ -359,7 +359,7 @@ fn selected_price_evidence(
             serde_json::json!({"storage":"EOD1","symbol":symbol,"scale":file.header.price_scale,"records":values}),
         ));
     }
-    if get_price_storage_mode(c) != PriceStorageMode::Hybrid {
+    if get_price_storage_mode(c)? != PriceStorageMode::Hybrid {
         return Ok(None);
     }
     let mut stmt = c

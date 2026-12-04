@@ -956,7 +956,7 @@ pub(super) fn load_unified_price_rows(
     from: &str,
     to: &str,
 ) -> AppResult<Vec<PriceRow>> {
-    let storage_mode = get_price_storage_mode(connection);
+    let storage_mode = get_price_storage_mode(connection)?;
     load_unified_price_rows_with_mode(folder_path, connection, context, from, to, storage_mode)
 }
 
@@ -975,7 +975,7 @@ pub(super) fn load_unified_price_rows_bounded(
     to: &str,
     limit: usize,
 ) -> AppResult<Vec<PriceRow>> {
-    let storage_mode = get_price_storage_mode(connection);
+    let storage_mode = get_price_storage_mode(connection)?;
     let mut raw_rows = Vec::new();
     let from_u32 = date_to_u32(from);
     let to_u32 = date_to_u32(to);

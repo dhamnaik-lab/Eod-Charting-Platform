@@ -172,7 +172,7 @@ fn build_daily_market_snapshot(
     // Market scans use their own read-only SQLite connection. This avoids holding the
     // shared chart/database connection mutex for the duration of a full-universe scan.
     let connection = open_read_only_connection_for_folder(&folder_path)?;
-    let storage_mode = get_price_storage_mode(&connection);
+    let storage_mode = get_price_storage_mode(&connection)?;
     let db_stats = load_db_stats(&folder_path, &connection)?;
     let mut instruments = Vec::new();
     match exchange.as_str() {

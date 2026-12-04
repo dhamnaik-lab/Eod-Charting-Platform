@@ -511,7 +511,7 @@ where
             identity: database_identity.to_string(),
             revision: database_revision.to_string(),
             name: db_stats.db_name.clone(),
-            storage_mode: get_price_storage_mode(connection).as_str().to_string(),
+            storage_mode: get_price_storage_mode(connection)?.as_str().to_string(),
             latest_date: db_stats.date_to.clone(),
             source_symbol_count: db_stats.symbol_count,
             source_bar_count: db_stats.bar_count,

@@ -2059,7 +2059,7 @@ mod tests {
             .unwrap();
         assert_eq!(bbb[0].close, 20 * i64::from(DEFAULT_SCALE));
         assert_eq!(
-            super::super::get_price_storage_mode(&connection),
+            super::super::get_price_storage_mode(&connection).unwrap(),
             super::super::PriceStorageMode::Hybrid
         );
     }

@@ -248,7 +248,7 @@ fn existing_rows(
     let connection =
         Connection::open_with_flags(database, rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY)
             .map_err(|e| e.to_string())?;
-    let binary = get_price_storage_mode(&connection) == PriceStorageMode::Binary;
+    let binary = get_price_storage_mode(&connection)? == PriceStorageMode::Binary;
     let root = database.parent().ok_or("Missing database folder")?;
     let mut existing = Existing::new();
     for symbol in symbols {
