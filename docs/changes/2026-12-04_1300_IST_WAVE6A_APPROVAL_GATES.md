@@ -29,8 +29,18 @@ Unchanged: Fetch and Load & Validate grant no approval; Approve still needs the 
 
 New or changed tests: `wave6a_explicit_approval_and_manual_save_take_the_permit_before_any_write`, `wave6a_manual_permit_reports_busy_while_a_download_holds_the_store`, `wave6a_retired_auto_approval_setting_write_is_rejected_before_write`, `p4b_22_wave6a_retired_safe_v2_command_is_neither_defined_nor_registered`, and a renderer test that an omitted flag never auto-approves even with the setting on. The Phase 5A assertion that manual approval stays outside the permit was replaced, by design. Logs: `tmp/wave6a-20261204/`.
 
-## Acceptance (pending)
+## Acceptance (4 December 2026, 13:15-13:40 IST, test `New Database`, rebuild of `6d0a456`, EXE SHA-256 `FDF22215…E42F`)
 
-Owner rebuild, then on the test `New Database`: Approve during a running download says busy; one explicit Approve still works and refreshes the chart.
+Kiro ran the checks through the desktop accessibility tools; counts are read-only reads of a scratch copy of the database (deleted afterwards).
+
+| Check | Result |
+|---|---|
+| Fetch Data (BSE; NSE refused with `HTTP 403`) saved 846 actions | PASS: 0 approvals, 0 adjustment records |
+| Load & Validate (twice) | PASS: 32 Ready, 0 approvals, 0 adjustment records |
+| Explicit Approve of BSE:TECHM 1:1 Bonus (ex 2026-11-30) | PASS: 1 APPROVED import, 1 adjustment record; app message "Reviewed corporate action approval completed" |
+| Chart refresh | PASS: BSE:TECHM with Adj shows no break at 30 Nov and a bonus marker |
+| Approve during a running download says busy | INCOMPLETE: the two repair downloads (2026-11-07..2026-12-03) finished in about 75 s while the accessibility tree was still shifting, so the confirmation was not pressed while the download ran. Covered by `wave6a_manual_permit_reports_busy_while_a_download_holds_the_store` and the command-order test. |
+
+Side observations, not Wave 6a regressions: the repair download reported "68 existing, 0 imported" and two BSE dates failed with "Invalid HTTP header"; NSE official fetch returned `HTTP 403`.
 
 Backups: `backups/pre_opencode_changes_20261204_123117_wave6a-approval-gates` (17 files) and `backups/pre_opencode_changes_20261204_123252_wave6a-approval-gates-chain` (`split_bonus_symbol_chain.rs`).
