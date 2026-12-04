@@ -22,6 +22,10 @@ Closing with "Close now" is still recoverable: appends are journal-governed and,
 
 New tests: `wave5b_close_guard_sees_a_held_price_store_permit`, `wave5b_main_window_close_waits_for_price_saves`, and `src/components/__tests__/CloseBlockedBySaveWAVE5B.test.ts` (4 tests).
 
-Remaining acceptance (with Wave 5a): owner rebuild; close the app during a Bhavcopy download on `EOD DATABASE` (a named write step) and use each button once.
+## Acceptance PASS (4 December 2026, about 11:21 IST, on the test `New Database`)
+
+- With the rebuild of `e824469` (SHA-256 `6C24F198…2D46`), the owner clicked the main window's X during a repair re-download. The owner confirmed that the "Prices are being saved" window appeared. The app then closed while the session was still APPLYING, which matches "Close now" ("Close when the save finishes" would have let the session finish). The next download recovered the session (39,447 rows) and all files were whole (see the Wave 5a record).
+- Not separately exercised on the desktop: "Keep EOD Chart open" and "Close when the save finishes"; both are covered by `CloseBlockedBySaveWAVE5B.test.ts` and the backend wait loop.
+- Separate follow-up from the owner: closing only the Download Bhavcopy window does not stop a running download (a stop control or a close prompt there is later work).
 
 Backups: `backups/pre_opencode_changes_20261204_024831_wave5b-safe-window-close` (12 files) and `backups/pre_opencode_changes_20261204_024935_wave5b-database-rs-from-git` (`database.rs`, copied from git `HEAD` because it was edited before its backup).

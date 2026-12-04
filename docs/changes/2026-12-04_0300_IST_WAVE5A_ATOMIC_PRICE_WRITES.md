@@ -36,6 +36,14 @@ New tests: `wave5a_non_append_paths_swap_in_a_complete_synced_file` (all three p
 | Shared Cargo `test bhavcopy::` | PASS, 213 passed, 5 ignored |
 | Shared Cargo full `test` | PASS, 1,541 passed, 0 failed, 35 ignored |
 
-Remaining acceptance (with Wave 5b): owner rebuild, charts, a repair re-download of an older date range on `EOD DATABASE`.
+## Acceptance PASS (4 December 2026, 10:09 to 11:29 IST, on the test `New Database`)
+
+The owner chose the test database `New Database` (prices 2025-11-03 to 2026-12-03 before the test) instead of a quote delete on `EOD DATABASE`.
+
+- Owner rebuild of `e824469` (5a and 5b): portable SHA-256 `6C24F198579295D7A6960B935B1839040BA90789FDDF8654D8541D46152F2D46` (rechecked independently).
+- A read-only scan before the test found all 14,157 `.eod` files whole (length equals header count, scale nonzero, no duplicate dates).
+- Date Range 2025-10-27..2025-10-31: 39,097 rows inserted before the first stored date of every existing file (whole-file replacement path). Date Range 2025-10-24: 7,811 rows (single-record insert path).
+- A repair re-download of 2025-10-27..2025-10-31 was closed during its apply step (see Wave 5b). Afterwards all 14,215 `.eod` files were whole, with no duplicate dates and no leftover `.tmp` file; SBIN starts at 2025-10-24 with ordered dates. The interrupted session `20261204T055128.378760Z-p17000-2` (state APPLYING, 8,863 CONSERVATIVE baselines, 39,447 rows) was replayed by the next download: "Recovered Bhavcopy session … (39447 rows)"; no session is pending.
+- PR #166 CI 9/9 PASS at `e824469`.
 
 Backup: `backups/pre_opencode_changes_20261204_022619_wave5a-atomic-price-writes` (6 files, SHA-256 verified). Timing logs: ignored `tmp/wave5-crash-safe/`.
