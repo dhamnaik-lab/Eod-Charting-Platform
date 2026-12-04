@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { DEFAULT_CHART_VISUAL_SETTINGS } from '@/engine/types';
 import { DEFAULT_RENKO_SETTINGS } from '@/features/charts/chartTypeTransformService';
 import { parsePersistedWorkspace, resolveWorkspaceLayoutMode, stringifyWorkspaceState } from '@/features/workspace/workspacePersistence';
@@ -214,5 +214,35 @@ describe('workspace-level Auto-Tile migration', () => {
     expect(persisted.version).toBe(1);
     expect(persisted.layoutMode).toBe('tile');
     expect(resolveWorkspaceLayoutMode(parsePersistedWorkspace(JSON.stringify(persisted)))).toBe('tile');
+  });
+});
+
+describe('workspacePersistence damaged layout handling (AUD-E-01)', () => {
+  it('drops only the damaged drawings and indicators and keeps the tab', () => {
+    const raw = JSON.parse(createPersistedWorkspace('candles'));
+    raw.chartTabs[0].drawings = [null, { id: 'd1', kind: 'hline', color: '#fff', price: 10 }, { kind: 'hline' }];
+    raw.chartTabs[0].indicators = ['bad', { id: 'i1', kind: 'SMA' }];
+
+    const workspace = parsePersistedWorkspace(JSON.stringify(raw));
+
+    expect(workspace?.chartTabs).toHaveLength(1);
+    expect(workspace?.chartTabs[0].drawings.map((drawing) => drawing.id)).toEqual(['d1']);
+    expect(workspace?.chartTabs[0].indicators.map((indicator) => indicator.id)).toEqual(['i1']);
+  });
+
+  it('backs up an unreadable layout and leaves a warning', async () => {
+    const setSetting = vi.fn(async () => ({ success: true }));
+    vi.resetModules();
+    vi.doMock('@/platform', () => ({
+      getDesktopApi: () => ({ getSetting: async () => '{"version":2}' }),
+      requireDesktopApi: () => ({ setSetting }),
+    }));
+    const module = await import('@/features/workspace/workspacePersistence');
+
+    expect(await module.readPersistedWorkspace()).toBeNull();
+    expect(setSetting).toHaveBeenCalledWith({ key: 'workspace.chartLayout.v1.backup', value: '{"version":2}' });
+    expect(module.consumeWorkspaceRecoveryNotice()).toContain('could not be read');
+    expect(module.consumeWorkspaceRecoveryNotice()).toBeNull();
+    vi.doUnmock('@/platform');
   });
 });

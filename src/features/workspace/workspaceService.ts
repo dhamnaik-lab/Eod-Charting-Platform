@@ -13,6 +13,16 @@ export async function readWorkspaceLayoutSetting(): Promise<string | null> {
   return api.getSetting(WORKSPACE_SETTING_KEY);
 }
 
+export const WORKSPACE_BACKUP_SETTING_KEY = `${WORKSPACE_SETTING_KEY}.backup`;
+
+/** Keeps the raw text of a layout that could not be fully read. */
+export async function backupWorkspaceLayoutSetting(rawValue: string): Promise<void> {
+  await requireDesktopApi().setSetting({
+    key: WORKSPACE_BACKUP_SETTING_KEY,
+    value: rawValue,
+  });
+}
+
 export async function writeWorkspaceLayoutSetting(value: string): Promise<void> {
   await requireDesktopApi().setSetting({
     key: WORKSPACE_SETTING_KEY,
