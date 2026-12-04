@@ -63,3 +63,18 @@ Stored URL overrides were read from copies of `EOD DATABASE` and `New Database`:
 | `npx.cmd vitest run --dir src` (full) | PASS, 302 files passed, 1 skipped; 2,306 tests passed, 1 skipped; no `tmp/` paths |
 
 New tests: `wave8b_bse_action_twice_interrupted_body_keeps_transport_failure_wording` (Rust), `BhavcopySettingsSaveError.test.ts`. Backup: `backups/pre_opencode_changes_20261204_213421_wave8b_recheck` (7 files verified).
+
+## Acceptance (4 December 2026, 22:05 IST, Kiro rebuild of `62e767d`, EXE SHA-256 `D345B55D0FD47B417C4B9B7087635C2ADCC1C8D208B26AAF1B56DDD32AEC9610`)
+
+Kiro rebuilt the portable app (owner instruction) and ran the desktop checks on `New Database`.
+
+| Check | Result |
+|---|---|
+| Bhavcopy download 2026-12-04 (NSE, BSE, NSE Index, BSE Index; repair off) | PASS: 8,906 rows imported (3,600 / 5,025 / 137 / 144), 0 failed; background checkpoint completed; 8,906 `.eod` files written (105 new, 8,801 append) |
+| Scanner results show "Raw prices" | PASS: shown next to "Showing 0 of 0 matches" (`tmp/fixtures/wave8b/scanner_raw_prices_label.png`) |
+| Bad URL override (`http://example.com/...`) is refused and shown | PASS: toast "Settings not saved — Bhavcopy settings were not saved: The NSE equity URL override must be an https address on nseindia.com or bseindia.com."; stored settings unchanged (read from a copy, `updated_at` 2026-11-28) |
+| `http` external link refused | Not run in the app: no screen sends an `http` link (the only caller opens an https BSE page); covered by `allows_valid_https_urls_and_refuses_http` |
+| Saved-holiday source error shows Failed | Not run in the app: no source error on a saved holiday occurred; covered by Rust tests |
+| Held unknown-series message | Not run in the app: the 2026-12-04 download had no held rows; covered by `wave8b_unrecognized_series_message_is_clear_and_absent_otherwise` |
+
+The standard scanner did not produce matches because the Core EOD Scanner plugin is disabled in this profile's settings; the label check needs no matches. `EOD DATABASE` was opened at start-up only and not written.
