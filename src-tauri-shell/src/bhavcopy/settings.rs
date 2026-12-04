@@ -4,6 +4,7 @@ use tauri::AppHandle;
 
 use crate::bhavcopy::calendar::parse_trade_date;
 use crate::bhavcopy::ingestion::open_database_connection;
+use crate::bhavcopy::sources::override_candidate;
 use crate::bhavcopy::types::*;
 use crate::database::get_active_database_file_path;
 
@@ -70,6 +71,7 @@ pub fn save_bhavcopy_settings(
     };
     let connection = open_database_connection(&database_file_path)?;
     let normalized = normalize_settings(settings);
+    validate_url_overrides(&normalized)?;
     let raw = serde_json::to_string(&normalized).map_err(|error| error.to_string())?;
     connection
         .execute(
@@ -85,6 +87,27 @@ pub fn save_bhavcopy_settings(
         .map_err(|error| error.to_string())?;
 
     Ok(OperationResult { success: true })
+}
+
+/// AUD-C-06: saved URL overrides must expand to https URLs on nseindia.com or
+/// bseindia.com. The same rule is applied again when candidates are built.
+pub fn validate_url_overrides(settings: &BhavcopySettings) -> AppResult<()> {
+    let sample_date = chrono::NaiveDate::from_ymd_opt(2024, 1, 2).expect("valid sample date");
+    for (label, value) in [
+        ("NSE equity", &settings.nse_equity_url_override),
+        ("NSE index", &settings.nse_index_url_override),
+        ("BSE equity", &settings.bse_equity_url_override),
+        ("BSE index", &settings.bse_index_url_override),
+    ] {
+        if let Some(template) = value {
+            if override_candidate(template, sample_date).is_none() {
+                return Err(format!(
+                    "The {label} URL override must be an https address on nseindia.com or bseindia.com."
+                ));
+            }
+        }
+    }
+    Ok(())
 }
 
 pub fn default_settings() -> BhavcopySettings {

@@ -1633,6 +1633,13 @@ export function ScannerWindow() {
                 <span style={filterSummaryStyle}>
                   Showing {displayedResults.length} of {results.length} matches
                 </span>
+                <span
+                  style={filterSummaryStyle}
+                  title="Scanner results are computed on raw, unadjusted prices. Splits and bonuses are not applied."
+                  data-testid="scanner-raw-prices-label"
+                >
+                  Raw prices
+                </span>
               </div> : null}
 
               {historicalPatternResultCount > 0 ? (

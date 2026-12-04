@@ -23,6 +23,8 @@ pub struct AdmissionReport {
     pub duplicates: usize,
     /// Held equity rows with impossible prices or an unsafe symbol (AUD-C-02, AUD-A-05).
     pub invalid: usize,
+    /// Held rows whose NSE series is not recognized (AUD-C-10). They stay held.
+    pub unrecognized_series: usize,
     pub evidence: Option<String>,
 }
 
@@ -36,8 +38,16 @@ impl AdmissionReport {
         } else {
             String::new()
         };
+        let unrecognized = if self.unrecognized_series > 0 {
+            format!(
+                " {} held rows have an NSE series this app does not recognize yet; they are not saved until the series is reviewed (see the evidence file).",
+                self.unrecognized_series
+            )
+        } else {
+            String::new()
+        };
         Some(format!(
-            "Security admission: separated {} non-equity rows, kept {} auxiliary-market rows out of daily prices, blocked {} rows{invalid}, identical duplicates {}; evidence {}",
+            "Security admission: separated {} non-equity rows, kept {} auxiliary-market rows out of daily prices, blocked {} rows{invalid}, identical duplicates {}; evidence {}{unrecognized}",
             self.separated, self.market_rows, self.conflicted, self.duplicates,
             self.evidence.as_deref().unwrap_or("none")
         ))
@@ -361,6 +371,9 @@ pub(crate) fn admit(database_path: &Path, files: &[ParsedBhavcopyFile]) -> AppRe
             for &(f, r) in positions {
                 masks[f][r] = false;
                 reports[f].conflicted += 1;
+                if unknown {
+                    reports[f].unrecognized_series += 1;
+                }
                 reasons.insert(
                     (f, r),
                     if unknown {
@@ -490,3 +503,27 @@ pub(crate) fn require_replay_safe(
 
 #[cfg(test)]
 mod tests;
+
+#[cfg(test)]
+mod wave8b_tests {
+    use super::*;
+
+    #[test]
+    fn wave8b_unrecognized_series_message_is_clear_and_absent_otherwise() {
+        assert_eq!(classify("HH"), SecurityClass::Unknown);
+        let mut report = AdmissionReport {
+            conflicted: 3,
+            unrecognized_series: 3,
+            evidence: Some("evidence.json".into()),
+            ..Default::default()
+        };
+        let message = report.message().unwrap();
+        assert!(
+            message.contains("3 held rows have an NSE series this app does not recognize yet"),
+            "{message}"
+        );
+        assert!(message.contains("not saved until the series is reviewed"));
+        report.unrecognized_series = 0;
+        assert!(!report.message().unwrap().contains("does not recognize"));
+    }
+}

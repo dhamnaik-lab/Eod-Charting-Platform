@@ -270,9 +270,10 @@ fn get_app_info(app: AppHandle) -> RuntimeAppInfo {
 fn validate_safe_external_url(raw_url: &str) -> Result<reqwest::Url, String> {
     let parsed = reqwest::Url::parse(raw_url.trim())
         .map_err(|error| format!("Invalid external URL: {error}"))?;
-    if !matches!(parsed.scheme(), "https" | "http") {
+    // AUD-F-02: only https links open outside the app.
+    if parsed.scheme() != "https" {
         return Err(format!(
-            "Refusing to open non-HTTP/HTTPS external URL scheme: {}",
+            "Refusing to open a non-HTTPS external URL (scheme: {})",
             parsed.scheme()
         ));
     }
@@ -355,9 +356,10 @@ mod external_url_security_tests {
     use super::validate_safe_external_url;
 
     #[test]
-    fn allows_valid_https_and_http_urls() {
+    fn allows_valid_https_urls_and_refuses_http() {
         assert!(validate_safe_external_url("https://www.nseindia.com/market-data").is_ok());
-        assert!(validate_safe_external_url("http://localhost:5173").is_ok());
+        assert!(validate_safe_external_url("http://www.nseindia.com/market-data").is_err());
+        assert!(validate_safe_external_url("http://localhost:5173").is_err());
     }
 
     #[test]
