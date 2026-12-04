@@ -87,8 +87,8 @@ This plan is the owner-approved order of work. Each wave is one pull request unl
 | 4 Price-data checks | merged (4a, 4b) | #164, #165 |
 | 5 Crash-safe saving | merged (5a whole-file replacement, owner option A; 5b safe window close) | #166 |
 | 6 Stricter approvals | merged (6a auto-approve removed, setting protected, approvals take the price-store permit; 6b scan never approves, Dividends only via their own path, 7-day previous-close limit); accepted on `New Database` | #168, #169 ([6a](../changes/2026-12-04_1300_IST_WAVE6A_APPROVAL_GATES.md), [6b](../changes/2026-12-04_1415_IST_WAVE6B_SCAN_LINK_DIVIDEND_BASIS.md)) |
-| 7 Workspace and chart fixes | 7a (E-01, E-06) merged (#171); 7b (E-03, E-04) accepted (#172); 7c (E-02) accepted (#173); [Wave 7 prompt](2026-12-04_IST_WAVE7_WORKSPACE_CHART_PROMPT.md) | [7a](../changes/2026-12-04_1540_IST_WAVE7A_WORKSPACE_SETTINGS_SAFETY.md), [7b](../changes/2026-12-04_1620_IST_WAVE7B_CHART_SCALE.md), [7c](../changes/2026-12-04_1720_IST_WAVE7C_AUTOSAVE_DATABASE_BINDING.md) |
-| 8 | not started | |
+| 7 Workspace and chart fixes | merged: 7a (E-01, E-06) #171; 7b (E-03, E-04) #172; 7c (E-02) #173; [Wave 7 prompt](2026-12-04_IST_WAVE7_WORKSPACE_CHART_PROMPT.md) | [7a](../changes/2026-12-04_1540_IST_WAVE7A_WORKSPACE_SETTINGS_SAFETY.md), [7b](../changes/2026-12-04_1620_IST_WAVE7B_CHART_SCALE.md), [7c](../changes/2026-12-04_1720_IST_WAVE7C_AUTOSAVE_DATABASE_BINDING.md) |
+| 8 | next; [Wave 8 prompt](2026-12-04_IST_WAVE8_CLEANUP_LIMITS_LABELS_PROMPT.md); models per step in the [remaining-work plan](2026-12-04_IST_REMAINING_WORK_AND_MODEL_PLAN.md) | |
 
 ### Wave 5: crash-safe saving (alone)
 
@@ -117,6 +117,8 @@ This plan is the owner-approved order of work. Each wave is one pull request unl
 
 - Findings: AUD-H-01, A-06, L-02, A-16, C-05, C-06, F-02, C-03, D-04 (label), C-10 (message), K-01, K-03, K-04.
 - Change: poisoned locks recover; a failed price save is reported and logged; Bhavcopy downloads get size limits and a redirect policy; URL overrides accept only official https hosts; external links https only; activity report shows Failed on saved-holiday source errors; scanner results show "Raw prices"; a clear message for held NSE series; documentation updates.
+- Split: 8a backend data safety (H-01, A-06, A-16, L-02); 8b download and link safety plus labels (C-05, C-06, F-02, C-03, D-04 label, C-10 message), stacked on 8a so one rebuild covers both; 8c docs (K-01, K-03, K-04).
+- New-chat prompt: [Wave 8 prompt](2026-12-04_IST_WAVE8_CLEANUP_LIMITS_LABELS_PROMPT.md). Model per step: [remaining-work plan](2026-12-04_IST_REMAINING_WORK_AND_MODEL_PLAN.md).
 
 ## Follow-ups found during Waves 2 to 5 (not audit IDs)
 
@@ -130,6 +132,8 @@ This plan is the owner-approved order of work. Each wave is one pull request unl
 - Wave 6: NSE official corporate-action fetch returned `HTTP 403` on 4 December 2026; BSE worked.
 - Wave 6: a repair re-download of 2026-11-07..2026-12-03 reported "68 existing, 0 imported", and BSE failed with "Invalid HTTP header" on 16 and 18 November; worth a look in Wave 8.
 - Wave 6b: the number of the 409 pending Rights on `EOD DATABASE` that the 7-day previous-close limit will block is not measured.
+- Wave 7 gaps: the scanner settings re-read (E-06) has no automated or desktop test; the "Saved layout" warning toast was not seen on screen; a view whose high is more than 21x its low was not shown on Log in the app (unit test covers it).
+- Order and model for all remaining work: [remaining-work plan](2026-12-04_IST_REMAINING_WORK_AND_MODEL_PLAN.md) (Runs 1 to 4 plus non-audit work, including DIST-01).
 
 ## Later (each needs a short plan before code)
 
