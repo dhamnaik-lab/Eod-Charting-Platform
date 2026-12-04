@@ -1860,7 +1860,8 @@ fn load_previous_trade_close_basis(
         "1900-01-01",
         effective_date,
     )?;
-    rows.into_iter()
+    let basis = rows
+        .into_iter()
         .rev()
         .find(|row| row.date.as_str() < effective_date)
         .map(|row| PreviousTradeCloseBasis {
@@ -1869,7 +1870,33 @@ fn load_previous_trade_close_basis(
         })
         .ok_or_else(|| {
             "No local previous trading-day close was found before the effective date.".to_string()
-        })
+        })?;
+    ensure_recent_previous_trade_date(&basis.previous_trade_date, effective_date)?;
+    Ok(basis)
+}
+
+/// AUD-B-05 (Wave 6b): Dividend and Rights factors use the last local close before
+/// the ex-date. A close older than the Dividend R1 limit (7 calendar days) means the
+/// local history has a hole, so the factor would come from a stale price.
+const PREVIOUS_CLOSE_MAX_GAP_DAYS: i64 = 7;
+
+fn ensure_recent_previous_trade_date(
+    previous_trade_date: &str,
+    effective_date: &str,
+) -> AppResult<()> {
+    let parse = |value: &str| {
+        chrono::NaiveDate::parse_from_str(value, "%Y-%m-%d")
+            .map_err(|_| format!("Invalid trade date: {value}"))
+    };
+    let gap_days = parse(effective_date)?
+        .signed_duration_since(parse(previous_trade_date)?)
+        .num_days();
+    if !(1..=PREVIOUS_CLOSE_MAX_GAP_DAYS).contains(&gap_days) {
+        return Err(format!(
+            "PREVIOUS_CLOSE_TOO_OLD: the previous trade date must be within {PREVIOUS_CLOSE_MAX_GAP_DAYS} calendar days before {effective_date}; found {gap_days} day(s) since the last local close on {previous_trade_date}. Download the missing prices first."
+        ));
+    }
+    Ok(())
 }
 
 fn load_previous_trade_close(
@@ -2742,6 +2769,18 @@ mod tests {
             |row| row.get(0),
         ).unwrap();
         assert_eq!(status, "UNRESOLVED");
+    }
+
+    #[test]
+    fn wave6b_previous_close_basis_must_be_at_most_seven_days_old() {
+        // Friday close before a Monday ex-date, and a long holiday gap, are accepted.
+        assert!(ensure_recent_previous_trade_date("2026-11-27", "2026-11-30").is_ok());
+        assert!(ensure_recent_previous_trade_date("2026-11-23", "2026-11-30").is_ok());
+        // A hole in local history (8+ days) or a non-earlier date is refused.
+        let stale = ensure_recent_previous_trade_date("2026-11-20", "2026-11-30").unwrap_err();
+        assert!(stale.starts_with("PREVIOUS_CLOSE_TOO_OLD:"), "{stale}");
+        assert!(ensure_recent_previous_trade_date("2026-11-30", "2026-11-30").is_err());
+        assert!(ensure_recent_previous_trade_date("bad", "2026-11-30").is_err());
     }
 
     #[test]

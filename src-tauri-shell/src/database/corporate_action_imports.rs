@@ -35,6 +35,8 @@ mod matching_performance_tests;
 mod real_data_performance_tests;
 mod reconciliation_preflight;
 mod repair_preview;
+#[cfg(test)]
+mod wave6b_tests;
 pub use reconciliation_preflight::{
     CorporateActionReconciliationBlocker, CorporateActionReconciliationPreflightInput,
     CorporateActionReconciliationPreflightResult, CorporateActionReconciliationPreflightRow,
@@ -5485,6 +5487,34 @@ fn approve_corporate_action_import_internal(
     )
 }
 
+/// AUD-B-05 (Wave 6b): ordinary Approve never writes a Dividend. Dividends go
+/// through the confirmed Dividend write stage, which applies the Dividend R1
+/// policy. The deliberate ISIN and price-exception approvals keep their own path.
+const DIVIDEND_REQUIRES_WRITE_STAGE: &str =
+    "DIVIDEND_REQUIRES_WRITE_STAGE: approve Dividends through Approve Ready, which runs the Dividend checks.";
+
+fn ordinary_approval_refusal(import_row: &CorporateActionImportRow) -> Option<&'static str> {
+    (import_row.action_type == "DIVIDEND" && import_row.approved_corporate_action_id.is_none())
+        .then_some(DIVIDEND_REQUIRES_WRITE_STAGE)
+}
+
+fn approve_ordinary_import_without_transaction(
+    connection: &Connection,
+    folder_path: &Path,
+    import_id: i64,
+) -> AppResult<CorporateActionImportApprovalResult> {
+    if let Some(reason) = ordinary_approval_refusal(&get_import_row(connection, import_id)?) {
+        return Err(reason.to_string());
+    }
+    approve_corporate_action_import_without_transaction(
+        connection,
+        folder_path,
+        import_id,
+        false,
+        false,
+    )
+}
+
 fn approve_corporate_action_import_holding_permit(
     connection: &Connection,
     folder_path: &Path,
@@ -5498,13 +5528,7 @@ fn approve_corporate_action_import_holding_permit(
             &[input.import_id],
             price_store_permit_held,
         )?;
-        approve_corporate_action_import_without_transaction(
-            connection,
-            folder_path,
-            input.import_id,
-            false,
-            false,
-        )
+        approve_ordinary_import_without_transaction(connection, folder_path, input.import_id)
     })
 }
 
@@ -5644,13 +5668,7 @@ fn approve_corporate_action_imports_holding_permit(
                 .execute_batch("SAVEPOINT corporate_action_import_bulk_item")
                 .map_err(|error| error.to_string())?;
 
-            match approve_corporate_action_import_without_transaction(
-                connection,
-                folder_path,
-                *import_id,
-                false,
-                false,
-            ) {
+            match approve_ordinary_import_without_transaction(connection, folder_path, *import_id) {
                 Ok(result) => {
                     connection
                         .execute_batch("RELEASE SAVEPOINT corporate_action_import_bulk_item")
@@ -7057,7 +7075,10 @@ fn approve_corporate_action_import_without_transaction(
 
     let existing = match &verified_target {
         Some(proof) => split_bonus_symbol_chain::existing(connection, &import_row, proof)?,
-        None => find_existing_corporate_action(connection, &import_row)?,
+        None => match find_existing_corporate_action(connection, &import_row)? {
+            Some(existing_id) => Some(existing_id),
+            None => find_renamed_successor_corporate_action(connection, &import_row)?,
+        },
     };
     if let Some(existing_id) = existing {
         mark_import_approved(connection, import_row.id, existing_id)?;
@@ -7162,6 +7183,73 @@ fn approve_corporate_action_import_without_transaction(
         approved_record: Some(approved),
         message: "Official import approved. Raw EOD prices were not changed.".to_string(),
     })
+}
+
+/// AUD-B-04 (Wave 6b): an official Split/Bonus listed under a predecessor symbol
+/// links, at explicit Approve only, to the same-date, same-factor action already
+/// approved under the renamed symbol. The rename must be dated on or before the
+/// ex-date, and both ISINs must be present and equal; otherwise nothing links.
+fn find_renamed_successor_corporate_action(
+    connection: &Connection,
+    import_row: &CorporateActionImportRow,
+) -> AppResult<Option<i64>> {
+    let (Some(symbol), Some(ex_date), Some(isin), Some(factor)) = (
+        import_row.symbol.as_deref(),
+        import_row.ex_date.as_deref(),
+        import_row.isin.as_deref(),
+        import_row.factor,
+    ) else {
+        return Ok(None);
+    };
+    find_renamed_successor_corporate_action_id(
+        connection,
+        &import_row.exchange,
+        symbol,
+        ex_date,
+        &import_row.action_type,
+        factor,
+        isin,
+    )
+}
+
+fn find_renamed_successor_corporate_action_id(
+    connection: &Connection,
+    exchange: &str,
+    symbol: &str,
+    ex_date: &str,
+    action_type: &str,
+    factor: f64,
+    isin: &str,
+) -> AppResult<Option<i64>> {
+    if !matches!(action_type, "SPLIT" | "BONUS")
+        || !factor.is_finite()
+        || factor <= 0.0
+        || isin.trim().is_empty()
+    {
+        return Ok(None);
+    }
+    connection
+        .query_row(
+            "SELECT ca.id
+             FROM instrument_identity_history h
+             JOIN corporate_actions ca
+               ON ca.exchange = h.exchange
+              AND ca.symbol = h.new_symbol
+              AND ca.effective_date = ?3
+              AND ca.action_type = ?4
+             WHERE h.exchange = ?1
+               AND h.old_symbol = ?2
+               AND h.effective_date IS NOT NULL
+               AND h.effective_date <= ?3
+               AND ca.isin = ?6
+               AND ABS(COALESCE(ca.factor, 0.0) - ?5) <= 1e-6
+             ORDER BY ca.id DESC
+             LIMIT 1",
+            params![exchange, symbol, ex_date, action_type, factor, isin.trim()],
+            |row| row.get::<_, i64>(0),
+        )
+        .optional()
+        .map_err(|error| error.to_string())
 }
 
 fn find_existing_corporate_action(
@@ -9032,68 +9120,9 @@ fn scan_candidate(
             ));
         }
     }
-    if let (Some(row), Some(expected)) = (&import_row_opt, candidate.factor) {
-        if row.approved_corporate_action_id.is_none()
-            && matches!(row.action_type.as_str(), "SPLIT" | "BONUS")
-            && !matches!(
-                row.review_status.as_str(),
-                "UNRESOLVED" | REVIEW_STATUS_PENDING_ISIN_MISMATCH
-            )
-            && expected.is_finite()
-            && expected > 0.0
-        {
-            if let Ok(Some(existing_ca_id)) = connection
-                .query_row(
-                    "SELECT ca.id
-                     FROM instrument_identity_history h
-                     JOIN corporate_actions ca
-                       ON ca.exchange = h.exchange
-                      AND ca.symbol = h.new_symbol
-                      AND ca.effective_date = ?3
-                      AND ca.action_type = ?4
-                     WHERE h.exchange = ?1
-                       AND h.old_symbol = ?2
-                       AND ABS(COALESCE(ca.factor, 0.0) - ?5) <= 1e-6
-                     ORDER BY ca.id DESC
-                     LIMIT 1",
-                    params![
-                        candidate.exchange,
-                        symbol,
-                        ex_date,
-                        row.action_type,
-                        expected
-                    ],
-                    |r| r.get::<_, i64>(0),
-                )
-                .optional()
-            {
-                mark_import_approved(connection, candidate.import_id, existing_ca_id)?;
-                return Ok(CorporateActionScanResultRow {
-                    id: 0,
-                    scan_run_id,
-                    corporate_action_import_id: Some(candidate.import_id),
-                    corporate_action_id: Some(existing_ca_id),
-                    symbol: Some(symbol.to_string()),
-                    exchange: candidate.exchange.clone(),
-                    scan_status: "MATCHED".to_string(),
-                    prev_trade_date: None,
-                    ex_trade_date: Some(ex_date.to_string()),
-                    prev_close: None,
-                    ex_open: None,
-                    ex_close: None,
-                    expected_factor: Some(expected),
-                    actual_open_factor: Some(expected),
-                    actual_close_factor: Some(expected),
-                    confidence: Some(1.0),
-                    message: Some(format!(
-                        "Linked duplicate predecessor-symbol import to existing approved canonical corporate action #{}.",
-                        existing_ca_id
-                    )),
-                    scanned_at,
-                });
-            }
-        }
-    }
+    // AUD-B-04 (Wave 6b): the scan never approves or links an import. A duplicate
+    // predecessor-symbol Split/Bonus is validated like any other row; explicit
+    // Approve links it (find_renamed_successor_corporate_action) without a new write.
     let is_demerger = import_row_opt
         .as_ref()
         .is_some_and(|row| row.action_type == "DEMERGER");

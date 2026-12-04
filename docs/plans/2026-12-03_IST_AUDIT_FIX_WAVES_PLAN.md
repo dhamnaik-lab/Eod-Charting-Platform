@@ -86,7 +86,7 @@ This plan is the owner-approved order of work. Each wave is one pull request unl
 | 3 Library security updates | merged (3a, 3b); `cargo audit` 23 to 6 (all `zip`, unused paths) | #162, #163 |
 | 4 Price-data checks | merged (4a, 4b) | #164, #165 |
 | 5 Crash-safe saving | merged (5a whole-file replacement, owner option A; 5b safe window close) | #166 |
-| 6 Stricter approvals | 6a (B-01 to B-03) checks PASS, PR open, owner rebuild next; 6b (B-04, B-05) next | 6a: see [record](../changes/2026-12-04_1300_IST_WAVE6A_APPROVAL_GATES.md) |
+| 6 Stricter approvals | 6a (B-01 to B-03) merged; 6b (B-04, B-05) checks PASS, PR open, owner rebuild next | #168 ([6a](../changes/2026-12-04_1300_IST_WAVE6A_APPROVAL_GATES.md)); [6b](../changes/2026-12-04_1415_IST_WAVE6B_SCAN_LINK_DIVIDEND_BASIS.md) |
 | 7 to 8 | not started | |
 
 ### Wave 5: crash-safe saving (alone)
