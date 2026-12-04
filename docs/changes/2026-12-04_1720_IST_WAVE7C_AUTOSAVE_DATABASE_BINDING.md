@@ -29,7 +29,7 @@ Gaps: the full Rust suite was not run locally (CI runs it); desktop check of a d
 
 Backup: `backups/pre_opencode_changes_20261204_170948_wave7c-autosave-db-binding` (5 verified files plus a Git `HEAD` copy of `chartDataIntegrity.test.ts`).
 
-## Acceptance (4 December 2026, 17:35 IST, rebuild of `ca4b9b1`, EXE SHA-256 `95835B1C...D1D1A`)
+## Acceptance (4 December 2026, 17:35 IST, rebuild of `ca4b9b1`, EXE SHA-256 `95835B1C...B81D1A`)
 
 | Check | Result |
 |---|---|
