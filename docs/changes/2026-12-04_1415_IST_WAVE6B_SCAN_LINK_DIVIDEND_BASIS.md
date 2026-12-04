@@ -24,8 +24,16 @@ New tests: `wave6b_renamed_successor_links_only_with_equal_isin_and_dated_rename
 
 Gap: the count of pending Rights blocked by the 7-day limit was not measured (it needs the price files).
 
-## Acceptance (pending)
+## Acceptance PASS (4 December 2026, 14:24-14:30 IST, test `New Database`, rebuild of `3d8e346`, EXE SHA-256 `8D50220C…2D72`)
 
-Owner rebuild, then on `New Database`: Load & Validate creates no approvals; one explicit Approve still works and refreshes the chart.
+Kiro ran the checks through the desktop accessibility tools; counts are read-only reads of a scratch copy of the database (deleted afterwards).
+
+| Check | Result |
+|---|---|
+| Load & Validate | PASS: approvals stayed at 1 (TECHM from Wave 6a), adjustment records stayed at 1 |
+| Explicit Approve of BSE:INTERARCH Split (ex 2026-11-30) | PASS: 2 APPROVED imports, 2 adjustment records; app message "Reviewed corporate action approval completed" |
+| Chart refresh | PASS: BSE:INTERARCH with Adj shows no break at 30 Nov and a split marker |
+
+Not exercised on the desktop: the renamed-symbol link (no such row on `New Database`), the Dividend refusal (the normal UI never sends a Dividend to ordinary Approve) and the 7-day limit; all three are covered by the new Rust tests.
 
 Backups: `backups/pre_opencode_changes_20261204_135727_wave6b-scan-link-dividend` (7 files), `backups/pre_opencode_changes_20261204_135856_wave6b-auto-approval`, `backups/pre_opencode_changes_20261204_135949_wave6b-write-stage-tests`.
