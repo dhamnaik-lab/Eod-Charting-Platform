@@ -153,8 +153,16 @@ export function buildScaleY(
   }
 
   const range = Math.max(max - min, 0.0001);
-  const paddedMin = lockVisibleRange ? min : min - range * bottomPad;
-  const paddedMax = lockVisibleRange ? max : max + range * topPad;
+  let paddedMin = lockVisibleRange ? min : min - range * bottomPad;
+  let paddedMax = lockVisibleRange ? max : max + range * topPad;
+  if (logScale && paddedMin <= 0 && min > 0) {
+    // Linear padding pushed the bottom to zero or below (high is about 21x the low).
+    // Pad in log space instead so Log stays on whenever the real prices are positive.
+    const logHigh = Math.log(Math.max(max, min * 1.0001));
+    const logSpan = Math.max(logHigh - Math.log(min), 0.0001);
+    paddedMin = Math.exp(Math.log(min) - logSpan * bottomPad);
+    paddedMax = Math.exp(logHigh + logSpan * topPad);
+  }
   const paddedRange = Math.max(paddedMax - paddedMin, 0.0001);
 
   if (logScale && paddedMin > 0) {
@@ -279,7 +287,8 @@ export interface NiceTicks {
 
 export function niceYTicks(min: number, max: number, paneHeight = 300): NiceTicks {
   const targetCount = Math.max(5, Math.floor(paneHeight / 50));
-  const range = Math.max(max - min, 1);
+  // The floor follows the data so low-priced symbols and small oscillator ranges still get several labels.
+  const range = Math.max(max - min, Math.abs((min + max) / 2) * 1e-4, 1e-6);
   const roughStep = range / Math.max(targetCount, 1);
   const magnitude = 10 ** Math.floor(Math.log10(roughStep));
   const steps = [1, 2, 2.5, 5, 10];
