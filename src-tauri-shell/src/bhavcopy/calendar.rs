@@ -61,7 +61,11 @@ pub const BSE_SPECIAL_TRADING_DAYS: &[(&str, &str)] = &[
 pub const UPDATE_SAME_DAY_PROBE_AFTER_LOCAL_HOUR: u32 = 18;
 
 #[tauri::command]
-pub fn list_market_holidays(app: AppHandle) -> AppResult<Vec<MarketHoliday>> {
+pub async fn list_market_holidays(app: AppHandle) -> AppResult<Vec<MarketHoliday>> {
+    crate::ui_thread::run_off_main_thread(move || list_market_holidays_blocking(app)).await
+}
+
+pub(crate) fn list_market_holidays_blocking(app: AppHandle) -> AppResult<Vec<MarketHoliday>> {
     let folder_path = crate::database::resolve_active_database_folder(&app)?
         .ok_or_else(|| "Open a database before managing market holidays.".to_string())?;
     let connection = crate::database::open_connection_for_folder(&folder_path, false)?;
@@ -82,7 +86,22 @@ pub fn list_market_holidays(app: AppHandle) -> AppResult<Vec<MarketHoliday>> {
 }
 
 #[tauri::command]
-pub fn add_market_holiday(app: AppHandle, date: String, name: String) -> AppResult<MarketHoliday> {
+pub async fn add_market_holiday(
+    app: AppHandle,
+    date: String,
+    name: String,
+) -> AppResult<MarketHoliday> {
+    crate::ui_thread::run_off_main_thread_write(move || {
+        add_market_holiday_blocking(app, date, name)
+    })
+    .await
+}
+
+pub(crate) fn add_market_holiday_blocking(
+    app: AppHandle,
+    date: String,
+    name: String,
+) -> AppResult<MarketHoliday> {
     validate_holiday_date(&date)?;
     let name = name.trim().to_string();
     if name.is_empty() {
@@ -113,7 +132,12 @@ pub fn add_market_holiday(app: AppHandle, date: String, name: String) -> AppResu
 }
 
 #[tauri::command]
-pub fn delete_market_holiday(app: AppHandle, id: i64) -> AppResult<()> {
+pub async fn delete_market_holiday(app: AppHandle, id: i64) -> AppResult<()> {
+    crate::ui_thread::run_off_main_thread_write(move || delete_market_holiday_blocking(app, id))
+        .await
+}
+
+pub(crate) fn delete_market_holiday_blocking(app: AppHandle, id: i64) -> AppResult<()> {
     let folder_path = crate::database::resolve_active_database_folder(&app)?
         .ok_or_else(|| "Open a database before managing market holidays.".to_string())?;
     let connection = crate::database::open_connection_for_folder(&folder_path, false)?;

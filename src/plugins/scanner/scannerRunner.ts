@@ -57,6 +57,7 @@ export async function runCoreEodScannerBatch(
           symbol: target.symbol,
           exchange: target.exchange,
           to: request.toDate || undefined,
+          databasePath: request.databasePath ?? undefined,
         });
         const bars = mapResultToContextBars(data, request.lookbackBars);
         if (bars.length < 2) {

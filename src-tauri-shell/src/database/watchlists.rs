@@ -20,12 +20,23 @@ type WatchlistSourceRow = (
 );
 
 #[tauri::command]
-pub fn get_watchlists(app: AppHandle) -> AppResult<Vec<Watchlist>> {
+pub async fn get_watchlists(app: AppHandle) -> AppResult<Vec<Watchlist>> {
+    crate::ui_thread::run_off_main_thread(move || get_watchlists_blocking(app)).await
+}
+
+pub(crate) fn get_watchlists_blocking(app: AppHandle) -> AppResult<Vec<Watchlist>> {
     with_active_connection(&app, load_watchlists).map(|value| value.unwrap_or_default())
 }
 
 #[tauri::command]
-pub fn create_watchlist(app: AppHandle, input: WatchlistCreateInput) -> AppResult<Watchlist> {
+pub async fn create_watchlist(app: AppHandle, input: WatchlistCreateInput) -> AppResult<Watchlist> {
+    crate::ui_thread::run_off_main_thread_write(move || create_watchlist_blocking(app, input)).await
+}
+
+pub(crate) fn create_watchlist_blocking(
+    app: AppHandle,
+    input: WatchlistCreateInput,
+) -> AppResult<Watchlist> {
     with_active_connection(&app, |connection| {
         let trimmed = input.name.trim();
         if trimmed.is_empty() {
@@ -81,7 +92,14 @@ pub fn create_watchlist(app: AppHandle, input: WatchlistCreateInput) -> AppResul
 }
 
 #[tauri::command]
-pub fn rename_watchlist(app: AppHandle, input: WatchlistRenameInput) -> AppResult<Watchlist> {
+pub async fn rename_watchlist(app: AppHandle, input: WatchlistRenameInput) -> AppResult<Watchlist> {
+    crate::ui_thread::run_off_main_thread_write(move || rename_watchlist_blocking(app, input)).await
+}
+
+pub(crate) fn rename_watchlist_blocking(
+    app: AppHandle,
+    input: WatchlistRenameInput,
+) -> AppResult<Watchlist> {
     with_active_connection(&app, |connection| {
         let trimmed = input.name.trim();
         if trimmed.is_empty() {
@@ -136,7 +154,17 @@ pub fn rename_watchlist(app: AppHandle, input: WatchlistRenameInput) -> AppResul
 }
 
 #[tauri::command]
-pub fn delete_watchlist(app: AppHandle, input: WatchlistDeleteInput) -> AppResult<OperationResult> {
+pub async fn delete_watchlist(
+    app: AppHandle,
+    input: WatchlistDeleteInput,
+) -> AppResult<OperationResult> {
+    crate::ui_thread::run_off_main_thread_write(move || delete_watchlist_blocking(app, input)).await
+}
+
+pub(crate) fn delete_watchlist_blocking(
+    app: AppHandle,
+    input: WatchlistDeleteInput,
+) -> AppResult<OperationResult> {
     with_active_connection(&app, |connection| {
         let deleted = connection
             .execute(
@@ -158,7 +186,17 @@ pub fn delete_watchlist(app: AppHandle, input: WatchlistDeleteInput) -> AppResul
 }
 
 #[tauri::command]
-pub fn add_to_watchlist(app: AppHandle, input: WatchlistSymbolInput) -> AppResult<OperationResult> {
+pub async fn add_to_watchlist(
+    app: AppHandle,
+    input: WatchlistSymbolInput,
+) -> AppResult<OperationResult> {
+    crate::ui_thread::run_off_main_thread_write(move || add_to_watchlist_blocking(app, input)).await
+}
+
+pub(crate) fn add_to_watchlist_blocking(
+    app: AppHandle,
+    input: WatchlistSymbolInput,
+) -> AppResult<OperationResult> {
     with_active_connection(&app, |connection| {
         let symbol = normalize_symbol(&input.symbol)?;
         let exchange = normalize_exchange(&input.exchange)?;
@@ -190,7 +228,15 @@ pub fn add_to_watchlist(app: AppHandle, input: WatchlistSymbolInput) -> AppResul
 }
 
 #[tauri::command]
-pub fn remove_from_watchlist(
+pub async fn remove_from_watchlist(
+    app: AppHandle,
+    input: WatchlistSymbolInput,
+) -> AppResult<OperationResult> {
+    crate::ui_thread::run_off_main_thread_write(move || remove_from_watchlist_blocking(app, input))
+        .await
+}
+
+pub(crate) fn remove_from_watchlist_blocking(
     app: AppHandle,
     input: WatchlistSymbolInput,
 ) -> AppResult<OperationResult> {

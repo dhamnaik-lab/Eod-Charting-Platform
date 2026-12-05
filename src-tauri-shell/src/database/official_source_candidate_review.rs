@@ -1282,7 +1282,17 @@ pub struct ListOfficialSourceHistoryInput {
 }
 
 #[tauri::command]
-pub fn record_official_source_candidate_decision(
+pub async fn record_official_source_candidate_decision(
+    app: AppHandle,
+    input: RecordOfficialSourceCandidateDecisionInput,
+) -> AppResult<OfficialSourceCandidateDecisionResult> {
+    crate::ui_thread::run_off_main_thread_write(move || {
+        record_official_source_candidate_decision_blocking(app, input)
+    })
+    .await
+}
+
+pub(crate) fn record_official_source_candidate_decision_blocking(
     app: AppHandle,
     input: RecordOfficialSourceCandidateDecisionInput,
 ) -> AppResult<OfficialSourceCandidateDecisionResult> {
@@ -1296,7 +1306,15 @@ pub fn record_official_source_candidate_decision(
 }
 
 #[tauri::command]
-pub fn list_official_source_history(
+pub async fn list_official_source_history(
+    app: AppHandle,
+    input: ListOfficialSourceHistoryInput,
+) -> AppResult<Vec<OfficialSourceHistoryEntry>> {
+    crate::ui_thread::run_off_main_thread(move || list_official_source_history_blocking(app, input))
+        .await
+}
+
+pub(crate) fn list_official_source_history_blocking(
     app: AppHandle,
     input: ListOfficialSourceHistoryInput,
 ) -> AppResult<Vec<OfficialSourceHistoryEntry>> {

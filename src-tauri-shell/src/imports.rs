@@ -491,7 +491,11 @@ pub fn save_chart_image(input: SaveChartImageInput) -> AppResult<SaveChartImageR
 }
 
 #[tauri::command]
-pub fn preview_csv(file_path: String) -> AppResult<CsvPreview> {
+pub async fn preview_csv(file_path: String) -> AppResult<CsvPreview> {
+    crate::ui_thread::run_off_main_thread(move || preview_csv_blocking(file_path)).await
+}
+
+pub(crate) fn preview_csv_blocking(file_path: String) -> AppResult<CsvPreview> {
     let normalized_path = PathBuf::from(file_path);
     let first_lines = read_first_non_empty_lines(&normalized_path, 100)?;
     let first_line = first_lines.first().cloned().unwrap_or_default();
@@ -595,7 +599,14 @@ pub(crate) fn notify_import_result(
 }
 
 #[tauri::command]
-pub fn list_manual_import_recovery_history(
+pub async fn list_manual_import_recovery_history(
+    app: AppHandle,
+) -> AppResult<Vec<ManualImportRecoverySummary>> {
+    crate::ui_thread::run_off_main_thread(move || list_manual_import_recovery_history_blocking(app))
+        .await
+}
+
+pub(crate) fn list_manual_import_recovery_history_blocking(
     app: AppHandle,
 ) -> AppResult<Vec<ManualImportRecoverySummary>> {
     let database_file_path = get_active_database_file_path(&app)?.ok_or_else(|| {
@@ -608,7 +619,14 @@ pub fn list_manual_import_recovery_history(
 }
 
 #[tauri::command]
-pub fn get_latest_manual_import_recovery(
+pub async fn get_latest_manual_import_recovery(
+    app: AppHandle,
+) -> AppResult<Option<ManualImportRecoverySummary>> {
+    crate::ui_thread::run_off_main_thread(move || get_latest_manual_import_recovery_blocking(app))
+        .await
+}
+
+pub(crate) fn get_latest_manual_import_recovery_blocking(
     app: AppHandle,
 ) -> AppResult<Option<ManualImportRecoverySummary>> {
     let database_file_path = get_active_database_file_path(&app)?.ok_or_else(|| {
