@@ -1658,6 +1658,51 @@ export interface ValidateBinaryParityInput {
   quickCheck: boolean;
 }
 
+/** Bound B: legacy `.eod` files that store a date more than once. */
+export type DuplicateDateKeepReason = 'prevCloseChain' | 'nearestClose' | 'highestVolume';
+
+export interface DuplicateDateRemovedRow {
+  date: number;
+  open: number;
+  high: number;
+  low: number;
+  close: number;
+  prevClose: number;
+  volume: number;
+  openInterest: number;
+  keptClose: number;
+  reason: DuplicateDateKeepReason;
+}
+
+export interface DuplicateDateFile {
+  exchange: string;
+  symbol: string;
+  priceScale: number;
+  recordsBefore: number;
+  recordsAfter: number;
+  duplicateDates: number;
+  removedRows: number;
+  reasons: { prevCloseChain: number; nearestClose: number; highestVolume: number };
+  removed: DuplicateDateRemovedRow[];
+}
+
+export interface DuplicateDateRepairReport {
+  applied: boolean;
+  filesScanned: number;
+  files: DuplicateDateFile[];
+  skipped: Array<{ exchange: string; symbol: string; reason: string }>;
+  totalDuplicateDates: number;
+  totalRemovedRows: number;
+  filesWritten: number;
+  sidecarRowsPublished: number;
+  warnings: string[];
+}
+
+export interface ApplyDuplicateDateRepairInput {
+  expectedFiles: number;
+  expectedRemovedRows: number;
+}
+
 export interface CsvPreview {
   headers: string[];
   rows: string[][];
@@ -2427,6 +2472,8 @@ export interface DesktopBridgeApi {
   getSetting(key: string): Promise<string | null>;
   setSetting(input: { key: string; value: string; expectedDatabasePath?: string }): Promise<{ success: boolean }>;
   validateBinaryParity(input: ValidateBinaryParityInput): Promise<ValidationReport>;
+  previewLegacyDuplicateDateRepair(): Promise<DuplicateDateRepairReport>;
+  applyLegacyDuplicateDateRepair(input: ApplyDuplicateDateRepairInput): Promise<DuplicateDateRepairReport>;
   onMenuCommand(callback: (command: string, payload?: unknown) => void): () => void;
   onImportProgress(callback: (pct: number, message: string) => void): () => void;
   onQuoteDeleteProgress(callback: (event: QuoteDeleteProgressEvent) => void): () => void;

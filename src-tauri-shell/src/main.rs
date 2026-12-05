@@ -1296,6 +1296,8 @@ fn main() {
             get_binary_eod_status,
             validate_binary_parity,
             migrate_to_binary_eod,
+            preview_legacy_duplicate_date_repair,
+            apply_legacy_duplicate_date_repair,
             get_app_snapshot,
             get_db_stats,
             create_database_interactive,

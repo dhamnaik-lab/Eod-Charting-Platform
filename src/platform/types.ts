@@ -197,6 +197,8 @@ export type {
   SourceLinkedWatchlistReplaceInput,
   ValidateBinaryParityInput,
   ValidationReport,
+  DuplicateDateRepairReport,
+  ApplyDuplicateDateRepairInput,
   Watchlist,
   WatchlistItem,
   WatchlistCreateInput,
@@ -403,6 +405,8 @@ export type DesktopApi = Pick<
   | 'getSetting'
   | 'setSetting'
   | 'validateBinaryParity'
+  | 'previewLegacyDuplicateDateRepair'
+  | 'applyLegacyDuplicateDateRepair'
   | 'onImportProgress'
   | 'onQuoteDeleteProgress'
   | 'onCorporateActionProgress'

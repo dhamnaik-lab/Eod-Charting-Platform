@@ -1,5 +1,14 @@
 import { useState, useMemo, useEffect } from 'react';
-import { getDesktopApi, type ParityIssue, type ParityIssueType, type ValidationReport } from '@/platform';
+import {
+  getDesktopApi,
+  type DuplicateDateRepairReport,
+  type ParityIssue,
+  type ParityIssueType,
+  type ValidationReport,
+} from '@/platform';
+
+/** Typed by the user before Apply rewrites any price file. */
+export const DUPLICATE_REPAIR_CONFIRM_TEXT = 'REPAIR';
 import { useChartStore } from '@/store/chartStore';
 import { useUiStore } from '@/store/uiStore';
 import { useWindowStore } from '@/store/windowStore';
@@ -25,6 +34,9 @@ export function BinaryEodParityDialog() {
   const [report, setReport] = useState<ValidationReport | null>(null);
   const [busy, setBusy] = useState(false);
   const [status, setStatus] = useState('');
+  const [repairReport, setRepairReport] = useState<DuplicateDateRepairReport | null>(null);
+  const [repairConfirm, setRepairConfirm] = useState('');
+  const [repairStatus, setRepairStatus] = useState('');
 
   useEffect(() => {
     registerWindow({
@@ -88,6 +100,69 @@ export function BinaryEodParityDialog() {
       setBusy(false);
     }
   };
+
+  const previewDuplicateRepair = async () => {
+    if (!api) {
+      return;
+    }
+    setBusy(true);
+    setRepairConfirm('');
+    setRepairStatus('Checking price files for dates stored more than once...');
+    try {
+      const result = await api.previewLegacyDuplicateDateRepair();
+      setRepairReport(result);
+      setRepairStatus(
+        result.files.length === 0
+          ? `Checked ${result.filesScanned} files. No dates are stored twice.`
+          : `Preview: ${result.files.length} files, ${result.totalDuplicateDates} dates, ${result.totalRemovedRows} rows to remove. Nothing changed yet.`,
+      );
+    } catch (error) {
+      setRepairStatus(error instanceof Error ? error.message : String(error));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const applyDuplicateRepair = async () => {
+    if (!api || !repairReport || repairReport.applied || repairReport.files.length === 0) {
+      return;
+    }
+    if (repairConfirm.trim() !== DUPLICATE_REPAIR_CONFIRM_TEXT) {
+      return;
+    }
+    setBusy(true);
+    setRepairStatus('Repairing price files...');
+    try {
+      const result = await api.applyLegacyDuplicateDateRepair({
+        expectedFiles: repairReport.files.length,
+        expectedRemovedRows: repairReport.totalRemovedRows,
+      });
+      setRepairReport(result);
+      setRepairConfirm('');
+      setRepairStatus(
+        `Repaired ${result.filesWritten} files; removed ${result.totalRemovedRows} rows; sidecar rows ${result.sidecarRowsPublished}.` +
+          (result.warnings.length > 0 ? ` ${result.warnings.join(' ')}` : ''),
+      );
+    } catch (error) {
+      setRepairStatus(error instanceof Error ? error.message : String(error));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const copyRepairReportToClipboard = () => {
+    if (!repairReport) {
+      return;
+    }
+    void navigator.clipboard.writeText(JSON.stringify(repairReport, null, 2));
+    setRepairStatus('Repair report JSON (with every removed row) copied to clipboard.');
+  };
+
+  const canApplyRepair =
+    Boolean(repairReport) &&
+    !repairReport?.applied &&
+    (repairReport?.files.length ?? 0) > 0 &&
+    repairConfirm.trim() === DUPLICATE_REPAIR_CONFIRM_TEXT;
 
   const copyReportToClipboard = () => {
     if (!report) {
@@ -183,6 +258,61 @@ export function BinaryEodParityDialog() {
           </div>
 
           <div style={utilityStatusStyle}>{status || 'Select scope and run validation to check SQLite vs Binary parity.'}</div>
+
+          <div style={repairPanelStyle} aria-label="Legacy duplicate dates">
+            <div style={repairTitleStyle}>Legacy duplicate dates</div>
+            <div style={repairHelpStyle}>
+              Preview lists price files that store a date more than once. Apply keeps one row per date
+              (the row that continues the previous close) and rewrites each file whole. Back up the
+              database first.
+            </div>
+            <div style={actionRowStyle}>
+              <button
+                type="button"
+                style={modalButtonStyle}
+                onClick={() => void previewDuplicateRepair()}
+                disabled={busy || !hasDatabase}
+              >
+                Preview repair
+              </button>
+              <input
+                value={repairConfirm}
+                onChange={(e) => setRepairConfirm(e.target.value)}
+                style={{ ...utilityInputStyle, width: 160 }}
+                placeholder={`Type ${DUPLICATE_REPAIR_CONFIRM_TEXT}`}
+                aria-label="Type REPAIR to confirm"
+                disabled={busy || !repairReport || repairReport.applied || repairReport.files.length === 0}
+              />
+              <button
+                type="button"
+                style={primaryButtonStyle}
+                onClick={() => void applyDuplicateRepair()}
+                disabled={busy || !canApplyRepair}
+              >
+                Apply repair
+              </button>
+              {repairReport ? (
+                <button type="button" style={modalButtonStyle} onClick={copyRepairReportToClipboard}>
+                  Copy repair JSON
+                </button>
+              ) : null}
+            </div>
+            {repairStatus ? <div style={utilityStatusStyle}>{repairStatus}</div> : null}
+            {repairReport && repairReport.files.length > 0 ? (
+              <div style={repairListStyle}>
+                {repairReport.files.slice(0, 200).map((file) => (
+                  <div key={`${file.exchange}:${file.symbol}`} style={repairRowStyle}>
+                    <span style={{ fontWeight: 600 }}>{file.exchange}:{file.symbol}</span>
+                    <span>{file.duplicateDates} dates</span>
+                    <span>-{file.removedRows} rows</span>
+                    <span>
+                      {file.recordsBefore} → {file.recordsAfter}
+                    </span>
+                  </div>
+                ))}
+              </div>
+            ) : null}
+          </div>
 
           {report ? (
             <div style={reportContainerStyle}>
@@ -432,6 +562,46 @@ const dateRangeStyle: React.CSSProperties = {
   fontSize: 11,
   color: 'var(--text-dim)',
   fontFamily: 'monospace',
+};
+
+const repairPanelStyle: React.CSSProperties = {
+  display: 'flex',
+  flexDirection: 'column',
+  gap: 8,
+  padding: '10px 12px',
+  border: '1px solid var(--border)',
+  borderRadius: 6,
+  background: 'var(--bg3)',
+  color: 'var(--text)',
+};
+
+const repairTitleStyle: React.CSSProperties = {
+  fontSize: 13,
+  fontWeight: 700,
+  color: 'var(--text)',
+};
+
+const repairHelpStyle: React.CSSProperties = {
+  fontSize: 12,
+  color: 'var(--text-dim)',
+};
+
+const repairListStyle: React.CSSProperties = {
+  maxHeight: 160,
+  overflowY: 'auto',
+  border: '1px solid var(--border)',
+  borderRadius: 4,
+  background: 'var(--bg)',
+};
+
+const repairRowStyle: React.CSSProperties = {
+  display: 'grid',
+  gridTemplateColumns: '200px 100px 100px 1fr',
+  gap: 8,
+  padding: '4px 10px',
+  fontSize: 12,
+  color: 'var(--text)',
+  borderBottom: '1px solid var(--border)',
 };
 
 const truncatedMessageStyle: React.CSSProperties = {
