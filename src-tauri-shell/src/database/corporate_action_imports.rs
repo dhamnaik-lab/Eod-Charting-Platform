@@ -1,3 +1,8 @@
+// AUD-B-07: explicit, transactional revoke of an approved corporate action.
+mod approval_revocation;
+pub use approval_revocation::{
+    preview_corporate_action_revocation, revoke_corporate_action_approval,
+};
 // Pure evidence classifier only; no autonomous Dividend activation.
 mod auto_approval;
 mod bse_browser;
