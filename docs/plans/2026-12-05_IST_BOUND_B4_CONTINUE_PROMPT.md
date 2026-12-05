@@ -1,5 +1,7 @@
 # Bound B step B4: continue in a new chat (5 December 2026, 13:20 IST)
 
+**Finished at 13:50 IST on 5 December 2026:** steps 1 to 7 are done and verified; see the [B4 results](../changes/2026-12-05_1320_IST_BOUND_B_DUPLICATE_DATE_REPAIR.md). Only the PR and merge (step 8) remain. Do not run Apply again.
+
 Model: `claude-sonnet-5.5`, Medium effort (plan step B4). Project root: `E:\TA Projects\EOD Charting Platform`. Read `AGENTS.md` first. The owner prefers plain, short replies; each sentence at most 12 words.
 
 ## Authority and setup
