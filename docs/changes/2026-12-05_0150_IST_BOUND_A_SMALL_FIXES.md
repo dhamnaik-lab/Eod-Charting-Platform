@@ -34,6 +34,16 @@ No write needed. `EOD DATABASE` and `New Database` both hold accepted official 2
 - BSE `invalid HTTP header parsed`: the Rust HTTP client rejects a malformed BSE response header. `bse_browser_fallback.rs` already recovers this case for Bhavcopy.
 - "68 existing, 0 imported": `DownloadOutcome::AlreadyPresent` is returned when nothing was written because every row was already stored. Probably normal for a repair that finds nothing missing; not proven.
 
+## A8: rebuild and desktop checks (5 December 2026, 09:30 to 09:45 IST)
+
+- Rebuild of `1c0ad82` through `npm run tauri:portable:win` (the wrapper): PASS. EXE SHA-256 `4A88F147F18E4367F66D65524073CFB7344C0D61EB4B27E1E3C324296DDA7463`. The build rewrote `src-tauri-shell/Cargo.toml`; the wrapper restored it ("Restored src-tauri-shell/Cargo.toml line endings"); SHA-256 before and after both `819C2130...DBE7`. A3 confirmed.
+- Desktop checks on `New Database` (Kiro drove the app; the keyboard focus and, for two clicks, the real mouse pointer were used):
+  - Close-window cancel: PASS. A Date Range download of 2026-10-01 to 2026-11-30 (all four exchanges, repair off) was started and showed 18% and 20 jobs. Closing the window with its X stopped it: the progress bar disappeared within seconds, and the reopened window showed status Cancelled, "CANCELLED: 01-10-2026 ... BSE: Cancelled - not completed", Imported 0, Skipped 68, Existing 156, Fail 6. The 6 failures are the known BSE `Invalid HTTP header` source error. `New Database` price files were unchanged (14,384 files, 164,242,944 bytes, newest 2026-12-04 21:56:51 before and after); no recovery files.
+  - Limit of that proof: every date in the range was already imported, so the stop is shown by the Cancelled status and log, not by half-written rows.
+  - Window state after a stop: PASS. A second run (2026-12-05, a Saturday) finished as Completed ("Weekend", 0 imported, "No new quotation writes").
+  - Not run: a normal download that imports new rows (no market day was missing from `New Database`; today is a Saturday). Wave 7 gaps (scanner settings re-read, "Saved layout" warning toast, high over 21x low on Log) were not run; they need settings edits with the app closed and stay open.
+- Slip: the PC screen locked during the first attempt at 01:58 and the app had closed by 09:36; the app was relaunched from the same EXE (hash re-checked).
+
 ## Checks
 
 - `rustfmt --edition 2021 --check` on the three Rust files: PASS.
