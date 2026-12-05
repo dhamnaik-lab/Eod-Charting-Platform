@@ -15,6 +15,7 @@ import { IdentitySourceHealth } from '@/features/corporateActions/identity/Ident
 import { IdentityPreviewTable } from '@/features/corporateActions/identity/IdentityPreviewTable';
 import { identityHasActionableChanges, identityHealthSummary, identityPreviewState } from '@/features/corporateActions/identity/identityImportModel';
 import { CorporateActionReconciliationPanel } from '@/features/corporateActions/reconciliation/CorporateActionReconciliationPanel';
+import { CorporateActionRevokePanel } from '@/features/corporateActions/workspace/CorporateActionRevokePanel';
 import { CorporateActionClassicWorkspace, CorporateActionClassicDialog } from '@/features/corporateActions/workspace/CorporateActionClassicWorkspace';
 import { CorporateActionWorkspace, type CorporateActionSection } from '@/features/corporateActions/workspace/CorporateActionWorkspace';
 import { CorporateActionManagedWindow, CORPORATE_ACTION_WINDOW_ID } from '@/features/corporateActions/workspace/CorporateActionManagedWindow';
@@ -1498,6 +1499,8 @@ function UnifiedCorporateActions({
   const [recentApprovals, setRecentApprovals] = useState<{databasePath: string; rows: CorporateActionImportRow[]; offset: number; hasMore: boolean; error?: string} | null>(null);
   const [recentApprovalsLoading, setRecentApprovalsLoading] = useState(false);
   const recentApprovalRequestRef = useRef(false);
+  // AUD-B-07: the approved row chosen for Revoke, bound to the database it was listed from.
+  const [revokeTarget, setRevokeTarget] = useState<{ databasePath: string; importId: number; corporateActionId: number } | null>(null);
   const [savedValidationHistory, setSavedValidationHistory] = useState<{
     databasePath: string;
     run: CorporateActionActivityRun | null;
@@ -7965,9 +7968,17 @@ function UnifiedCorporateActions({
             </div>
             {recentApprovalsLoading ? <p role="status">Loading saved approvals…</p> : null}
             {recentApprovalReport?.error ? <p role="alert">{recentApprovalReport.error} Previously loaded rows are retained; retry Load more or Refresh.</p> : null}
+            {api && revokeTarget && revokeTarget.databasePath === activeDatabasePath ?
+              <CorporateActionRevokePanel key={`${revokeTarget.databasePath}:${revokeTarget.corporateActionId}`} api={api}
+                databasePath={revokeTarget.databasePath} corporateActionId={revokeTarget.corporateActionId} importId={revokeTarget.importId}
+                onCancel={()=>setRevokeTarget(null)}
+                onDone={(message)=>{setRevokeTarget(null);setStatus(message);void openRecentApprovals();}} /> : null}
             {recentApprovalReport?.rows.length ?
-              <table><thead><tr><th>Approved at</th><th>Exchange</th><th>Symbol</th><th>Action</th><th>Ex-date</th><th>Import ID</th></tr></thead>
-                <tbody>{recentApprovalReport.rows.map(row=><tr key={row.id}><td>{formatApprovalTime(row.approvedAt)}</td><td>{row.exchange}</td><td>{row.symbol ?? 'Unmatched'}</td><td>{row.actionType}</td><td>{row.exDate ?? '—'}</td><td>{row.id}</td></tr>)}</tbody></table>
+              <table><thead><tr><th>Approved at</th><th>Exchange</th><th>Symbol</th><th>Action</th><th>Ex-date</th><th>Import ID</th><th>Revoke</th></tr></thead>
+                <tbody>{recentApprovalReport.rows.map(row=><tr key={row.id}><td>{formatApprovalTime(row.approvedAt)}</td><td>{row.exchange}</td><td>{row.symbol ?? 'Unmatched'}</td><td>{row.actionType}</td><td>{row.exDate ?? '—'}</td><td>{row.id}</td>
+                  <td>{row.approvedCorporateActionId !== null && activeDatabasePath ? <button type="button" disabled={busy||recentApprovalsLoading||revokeTarget!==null}
+                    aria-label={`Revoke approval of import ${row.id}`}
+                    onClick={()=>setRevokeTarget({databasePath:activeDatabasePath,importId:row.id,corporateActionId:row.approvedCorporateActionId as number})}>Revoke…</button> : '—'}</td></tr>)}</tbody></table>
               : !recentApprovalsLoading && !recentApprovalReport?.error ? <p>No saved approved actions loaded for this database.</p> : null}
             {recentApprovalReport && !recentApprovalReport.hasMore && !recentApprovalReport.error && !recentApprovalsLoading ? <p>End of saved approval history.</p> : null}
           </>:null}
