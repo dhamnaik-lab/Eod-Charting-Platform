@@ -35,5 +35,5 @@ Branch `fix/boundb-duplicate-date-repair-20261205` from `main` `c2d784e`; code c
 ## Open
 
 - Apply on the copy, recount, then W1 to W4 on `EOD DATABASE`, PR and merge (B4).
-- A Bitdefender "Threat detected" popup appeared at 13:02 IST after a PowerShell step that failed to compile a mouse helper; the owner was asked what it names. Not resolved.
+- A Bitdefender "Infected item detected" popup appeared at 13:02 IST. The owner's screenshot (13:18) shows it named `C:\Users\dharm\.kiro\crew\scratch\bdf48b84\424ezfso.dll`, the temporary helper from an agent `Add-Type` step that failed to build. Not the EOD app or a database file; not quarantined. Resolved: no action needed; do not use `Add-Type` or `mouse_event` again.
 - Cosmetic: "Run Validation" shows "Running..." while the repair preview runs.
