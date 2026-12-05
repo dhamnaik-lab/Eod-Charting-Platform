@@ -83,6 +83,8 @@ export interface ScannerRunRequest {
   evaluateHistory?: boolean;
   executionMode?: 'responsive' | 'fast';
   toDate?: string | null;
+  /** The database the scan started on. Renderer cache key only (AUD-E-05). */
+  databasePath?: string | null;
   alertRules?: EodAlertRule[];
   signalRules?: import('@/engine/types').ChartSignalRule[];
   shouldCancel?: () => boolean;
