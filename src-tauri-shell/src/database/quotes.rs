@@ -3189,12 +3189,21 @@ mod v16_localized_state_invalidation_tests {
         let child_test = format!("{module}::nsr7_quote_lease_crash_child");
 
         let run_child = |action: &str, exit_code: i32| {
-            let output = std::process::Command::new(std::env::current_exe().unwrap())
-                .args(["--exact", &child_test, "--nocapture"])
-                .env("EOD_NSR7_QUOTE_LEASE_CHILD_FIXTURE", root)
-                .env("EOD_NSR7_QUOTE_LEASE_CHILD_ACTION", action)
-                .output()
-                .unwrap();
+            use std::process::{Command, Stdio};
+            // Spawned through the test fence so sibling tests never see a false
+            // CANONICAL_PRICE_STORE_BUSY from descriptors copied into this child.
+            let output = crate::database::database_use::spawn_test_child(
+                Command::new(std::env::current_exe().unwrap())
+                    .args(["--exact", &child_test, "--nocapture"])
+                    .env("EOD_NSR7_QUOTE_LEASE_CHILD_FIXTURE", root)
+                    .env("EOD_NSR7_QUOTE_LEASE_CHILD_ACTION", action)
+                    .stdin(Stdio::null())
+                    .stdout(Stdio::piped())
+                    .stderr(Stdio::piped()),
+            )
+            .unwrap()
+            .wait_with_output()
+            .unwrap();
             assert_eq!(
                 output.status.code(),
                 Some(exit_code),

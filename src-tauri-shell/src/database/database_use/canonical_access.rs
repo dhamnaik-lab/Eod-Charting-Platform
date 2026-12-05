@@ -507,6 +507,8 @@ pub(crate) struct CanonicalLease {
 
 fn acquire_lock(namespace: &Path, name: &str, exclusive: bool) -> AppResult<File> {
     let lock = open_lock(namespace, name)?;
+    #[cfg(test)]
+    let _fence = super::lock_attempt_fence();
     let result = if exclusive {
         lock.try_lock()
     } else {
@@ -722,5 +724,31 @@ mod tests {
             access.begin_read().unwrap_err(),
             "CANONICAL_PRICE_STORE_INTERRUPTED"
         );
+    }
+
+    #[test]
+    fn bound_a4_lock_attempt_waits_until_a_test_spawn_drops_copied_descriptors() {
+        let dir = tempfile::tempdir().unwrap();
+        let namespace = dir.path().to_owned();
+        let held = acquire_lock(&namespace, "fence.lock", true).unwrap();
+        // A child being spawned holds a copy of every open descriptor until exec.
+        // A cloned handle models that copy: with flock the lock stays taken.
+        let spawning = super::super::TEST_SPAWN_FENCE.write().unwrap();
+        let copied = held.try_clone().unwrap();
+        drop(held);
+        let (started, ready) = std::sync::mpsc::channel();
+        let attempt = std::thread::spawn(move || {
+            started.send(()).unwrap();
+            acquire_lock(&namespace, "fence.lock", true).map(drop)
+        });
+        ready.recv().unwrap();
+        std::thread::sleep(std::time::Duration::from_millis(50));
+        assert!(
+            !attempt.is_finished(),
+            "a lock attempt must wait while a test spawn is in flight"
+        );
+        drop(copied);
+        drop(spawning);
+        assert_eq!(attempt.join().unwrap(), Ok(()));
     }
 }

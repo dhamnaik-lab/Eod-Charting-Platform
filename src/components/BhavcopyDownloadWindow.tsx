@@ -1267,6 +1267,11 @@ export function BhavcopyDownloadWindow({ onClose }: BhavcopyDownloadWindowProps)
   };
 
   const handleClose = () => {
+    // Closing the window stops a running download, the same as Request Stop.
+    // The store ignores the call when no batch is active or a stop is already asked.
+    if (api && useBhavcopyStore.getState().activeBatch) {
+      void useBhavcopyStore.getState().requestBatchStop(api.cancelBhavcopyBatch);
+    }
     const chart = useChartStore.getState();
     chart.setDownloadProgress(dismissDownloadRun(chart.downloadProgress));
     closeWindowStore(BHAVCOPY_WINDOW_ID);

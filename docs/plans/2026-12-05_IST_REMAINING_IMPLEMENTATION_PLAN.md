@@ -26,6 +26,8 @@ Kiro cannot measure credit use. Picker multipliers: `claude-sonnet-5.5` 1.3x, `c
 | A7 | Tests, rustfmt, full Vitest, PR, CI | `claude-sonnet-5.5` | Medium |
 | A8 | Kiro rebuild and desktop checks: close-window cancel, a normal download, the Wave 7 gaps (scanner settings re-read, "Saved layout" warning, high over 21x low on Log); merge | `claude-sonnet-5.5` | Medium |
 
+**Status (5 December 2026, 09:45 IST):** A1 to A8 done in [PR #179](https://github.com/dhamnaik-lab/Eod-Charting-Platform/pull/179); A5 needed no write (both databases already hold the five holidays); A6 findings are in the [Bound A record](../changes/2026-12-05_0150_IST_BOUND_A_SMALL_FIXES.md). A8: close-window cancel and the `Cargo.toml` fix are confirmed on the rebuild. Not run in A8: a download that imports new rows, and the three Wave 7 gaps (left open).
+
 The `zip` 0.6.6 advisories stay as they are (unused paths); recorded, no work.
 
 ## Bound B: `EOD DATABASE` duplicate-date repair (owner decision first)
