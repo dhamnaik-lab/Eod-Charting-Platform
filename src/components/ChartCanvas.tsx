@@ -139,6 +139,9 @@ export function ChartCanvas({
 }: ChartCanvasProps) {
   const containerRef = useRef<HTMLDivElement | null>(null);
   const engineRef = useRef<ChartEngine | null>(null);
+  // The display sync hook needs a value that re-renders when the engine is
+  // replaced; a ref alone left a new engine without the saved Log setting.
+  const [displayEngine, setDisplayEngine] = useState<ChartEngine | null>(null);
   const chartViewportRef = useRef<HTMLDivElement | null>(null);
   const nativeScrollbarRef = useRef<HTMLDivElement | null>(null);
   const syncingNativeScrollbarRef = useRef(false);
@@ -903,11 +906,13 @@ export function ChartCanvas({
       }
     });
     engine.mount();
+    setDisplayEngine(engine);
 
     return () => {
       offEvents();
       engine.unmount();
       engineRef.current = null;
+      setDisplayEngine(null);
     };
   }, [addDrawing, scrollToViewportStart, selectDrawing, selectScannerPatternMapEntry, setDrawingTool, setHoverBar, setPaneScaleOverride, showScannerChartOverlay, syncViewport, tabId, updateDrawing]);
 
@@ -1079,7 +1084,7 @@ export function ChartCanvas({
     engineRef.current?.setPaneScaleOverrides(paneScaleOverrides);
   }, [paneScaleOverrides]);
 
-  useChartDisplaySync(engineRef.current, {
+  useChartDisplaySync(displayEngine, {
     theme: chartTheme,
     visualSettings,
     timeframe,
