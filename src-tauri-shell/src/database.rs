@@ -14,6 +14,7 @@ mod bootstrap;
 mod bse_history_repair_acceptance;
 mod bse_identity_imports;
 mod connection_registry;
+mod duplicate_date_repair;
 pub(crate) mod storage_paths;
 #[cfg(all(windows, feature = "wp02-acceptance"))]
 pub(crate) use self::connection_registry::wp02_acceptance::{AcceptanceRegistry, AcceptanceSlot};
@@ -103,6 +104,9 @@ pub(crate) use self::corporate_action_imports::{
 };
 pub use self::daily_market_snapshot::{cancel_daily_market_snapshot, get_daily_market_snapshot};
 pub use self::dnn_research_export::export_dnn_research_dataset;
+pub use self::duplicate_date_repair::{
+    apply_legacy_duplicate_date_repair, preview_legacy_duplicate_date_repair,
+};
 pub use self::eod_data::read_scan_bars_for_folder;
 #[allow(unused_imports)]
 pub use self::eod_data::ScanPriceBar;

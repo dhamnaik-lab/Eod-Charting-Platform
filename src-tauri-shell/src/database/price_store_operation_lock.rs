@@ -10,6 +10,7 @@ pub(crate) enum PriceStoreOperationKind {
     ManualImport,
     QuoteMutation,
     DatabaseDeletion,
+    LegacyDuplicateRepair,
 }
 
 pub(crate) struct PriceStoreOperationPermit {

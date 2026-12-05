@@ -660,6 +660,12 @@ export function getTauriDesktopApi(): DesktopApi | null {
     validateBinaryParity: async (input) => {
       return tauriInvoke('validate_binary_parity', input as unknown as Record<string, unknown>);
     },
+    previewLegacyDuplicateDateRepair: async () => {
+      return tauriInvoke('preview_legacy_duplicate_date_repair');
+    },
+    applyLegacyDuplicateDateRepair: async (input) => {
+      return tauriInvoke('apply_legacy_duplicate_date_repair', { input });
+    },
     onImportProgress: (callback) => {
       let unlisten: (() => void) | null = null;
       let disposed = false;
