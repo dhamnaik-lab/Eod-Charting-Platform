@@ -32,6 +32,8 @@ The `zip` 0.6.6 advisories stay as they are (unused paths); recorded, no work.
 
 ## Bound B: `EOD DATABASE` duplicate-date repair (owner decision first)
 
+**Status (5 December 2026, 13:20 IST):** owner kept `EOD DATABASE` and approved W1 to W4. B1 plan ([plan file](2026-12-05_IST_BOUND_B_DUPLICATE_DATE_REPAIR_PLAN.md)) and B3 code (`63ed83e`, tests PASS, rebuilt) are done; B4 is half done (copy made, Preview matched). Next: [B4 prompt](2026-12-05_IST_BOUND_B4_CONTINUE_PROMPT.md). [Record](../changes/2026-12-05_1320_IST_BOUND_B_DUPLICATE_DATE_REPAIR.md).
+
 The owner plans a fresh database after all fixes. If `EOD DATABASE` will be replaced, **skip Bound B** and save the most Opus credits. If it will be kept:
 
 | Step | Work | Model | Effort |
