@@ -21,6 +21,7 @@ mod scanner_contract;
 mod scanner_exhaustion_gap;
 #[allow(dead_code)]
 mod scanner_runaway_gap;
+mod ui_thread;
 #[cfg(all(windows, feature = "wp02-acceptance"))]
 mod wp02_acceptance;
 

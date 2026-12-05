@@ -1622,7 +1622,18 @@ pub fn get_all_binary_stats(base_path: &Path) -> Vec<BinarySymbolStats> {
 
 /// Inspects the binary EOD cache status for a specific symbol.
 #[tauri::command]
-pub fn get_binary_eod_status(
+pub async fn get_binary_eod_status(
+    app: AppHandle,
+    symbol: String,
+    exchange: String,
+) -> AppResult<BinaryEodStatus> {
+    crate::ui_thread::run_off_main_thread(move || {
+        get_binary_eod_status_blocking(app, symbol, exchange)
+    })
+    .await
+}
+
+pub(crate) fn get_binary_eod_status_blocking(
     app: AppHandle,
     symbol: String,
     exchange: String,

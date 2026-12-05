@@ -36,7 +36,11 @@ pub fn get_bhavcopy_default_templates() -> BhavcopyDefaultTemplates {
 }
 
 #[tauri::command]
-pub fn get_bhavcopy_settings(app: AppHandle) -> AppResult<BhavcopySettings> {
+pub async fn get_bhavcopy_settings(app: AppHandle) -> AppResult<BhavcopySettings> {
+    crate::ui_thread::run_off_main_thread(move || get_bhavcopy_settings_blocking(app)).await
+}
+
+pub(crate) fn get_bhavcopy_settings_blocking(app: AppHandle) -> AppResult<BhavcopySettings> {
     let Some(database_file_path) = get_active_database_file_path(&app)? else {
         return Ok(default_settings());
     };
@@ -62,7 +66,17 @@ pub fn get_bhavcopy_settings(app: AppHandle) -> AppResult<BhavcopySettings> {
 }
 
 #[tauri::command]
-pub fn save_bhavcopy_settings(
+pub async fn save_bhavcopy_settings(
+    app: AppHandle,
+    settings: BhavcopySettings,
+) -> AppResult<OperationResult> {
+    crate::ui_thread::run_off_main_thread_write(move || {
+        save_bhavcopy_settings_blocking(app, settings)
+    })
+    .await
+}
+
+pub(crate) fn save_bhavcopy_settings_blocking(
     app: AppHandle,
     settings: BhavcopySettings,
 ) -> AppResult<OperationResult> {

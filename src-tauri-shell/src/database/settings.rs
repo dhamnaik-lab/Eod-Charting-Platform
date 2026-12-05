@@ -9,7 +9,11 @@ use super::{
 };
 
 #[tauri::command]
-pub fn get_saved_layouts(app: AppHandle) -> AppResult<Vec<SavedLayoutSummary>> {
+pub async fn get_saved_layouts(app: AppHandle) -> AppResult<Vec<SavedLayoutSummary>> {
+    crate::ui_thread::run_off_main_thread(move || get_saved_layouts_blocking(app)).await
+}
+
+pub(crate) fn get_saved_layouts_blocking(app: AppHandle) -> AppResult<Vec<SavedLayoutSummary>> {
     with_active_connection(&app, |connection| {
         Ok(read_saved_layouts(connection)?
             .into_iter()
@@ -23,7 +27,14 @@ pub fn get_saved_layouts(app: AppHandle) -> AppResult<Vec<SavedLayoutSummary>> {
 }
 
 #[tauri::command]
-pub fn save_layout(app: AppHandle, input: SaveLayoutInput) -> AppResult<OperationResult> {
+pub async fn save_layout(app: AppHandle, input: SaveLayoutInput) -> AppResult<OperationResult> {
+    crate::ui_thread::run_off_main_thread_write(move || save_layout_blocking(app, input)).await
+}
+
+pub(crate) fn save_layout_blocking(
+    app: AppHandle,
+    input: SaveLayoutInput,
+) -> AppResult<OperationResult> {
     with_active_connection(&app, |connection| {
         let trimmed_name = input.name.trim();
         if trimmed_name.is_empty() {
@@ -53,7 +64,14 @@ pub fn save_layout(app: AppHandle, input: SaveLayoutInput) -> AppResult<Operatio
 }
 
 #[tauri::command]
-pub fn load_layout(app: AppHandle, input: LayoutNameInput) -> AppResult<Option<String>> {
+pub async fn load_layout(app: AppHandle, input: LayoutNameInput) -> AppResult<Option<String>> {
+    crate::ui_thread::run_off_main_thread(move || load_layout_blocking(app, input)).await
+}
+
+pub(crate) fn load_layout_blocking(
+    app: AppHandle,
+    input: LayoutNameInput,
+) -> AppResult<Option<String>> {
     with_active_connection(&app, |connection| {
         Ok(read_saved_layouts(connection)?
             .into_iter()
@@ -64,7 +82,14 @@ pub fn load_layout(app: AppHandle, input: LayoutNameInput) -> AppResult<Option<S
 }
 
 #[tauri::command]
-pub fn delete_layout(app: AppHandle, input: LayoutNameInput) -> AppResult<OperationResult> {
+pub async fn delete_layout(app: AppHandle, input: LayoutNameInput) -> AppResult<OperationResult> {
+    crate::ui_thread::run_off_main_thread_write(move || delete_layout_blocking(app, input)).await
+}
+
+pub(crate) fn delete_layout_blocking(
+    app: AppHandle,
+    input: LayoutNameInput,
+) -> AppResult<OperationResult> {
     with_active_connection(&app, |connection| {
         let layouts = read_saved_layouts(connection)?
             .into_iter()
@@ -77,7 +102,14 @@ pub fn delete_layout(app: AppHandle, input: LayoutNameInput) -> AppResult<Operat
 }
 
 #[tauri::command]
-pub fn get_setting(app: AppHandle, input: SettingKeyInput) -> AppResult<Option<String>> {
+pub async fn get_setting(app: AppHandle, input: SettingKeyInput) -> AppResult<Option<String>> {
+    crate::ui_thread::run_off_main_thread(move || get_setting_blocking(app, input)).await
+}
+
+pub(crate) fn get_setting_blocking(
+    app: AppHandle,
+    input: SettingKeyInput,
+) -> AppResult<Option<String>> {
     with_active_connection(&app, |connection| {
         read_setting_value(connection, &input.key)
     })
@@ -129,7 +161,14 @@ fn check_setting_write_database(
 }
 
 #[tauri::command]
-pub fn set_setting(app: AppHandle, input: SettingValueInput) -> AppResult<OperationResult> {
+pub async fn set_setting(app: AppHandle, input: SettingValueInput) -> AppResult<OperationResult> {
+    crate::ui_thread::run_off_main_thread_write(move || set_setting_blocking(app, input)).await
+}
+
+pub(crate) fn set_setting_blocking(
+    app: AppHandle,
+    input: SettingValueInput,
+) -> AppResult<OperationResult> {
     validate_setting_write_key(&input.key)?;
     if input.key == WORKSPACE_LAYOUT_SETTING_KEY || input.expected_database_path.is_some() {
         // Hold the resolved folder (and its use permit) across check and write.

@@ -96,8 +96,8 @@ pub async fn download_bhavcopy(app: AppHandle, date: Option<String>) -> AppResul
         let client = create_http_client()?;
         warm_session(&client, NSE_BASE_URL);
 
-        let settings =
-            get_bhavcopy_settings(app_handle.clone()).unwrap_or_else(|_| default_settings());
+        let settings = get_bhavcopy_settings_blocking(app_handle.clone())
+            .unwrap_or_else(|_| default_settings());
 
         let task = DownloadTask {
             exchange: "NSE".to_string(),
