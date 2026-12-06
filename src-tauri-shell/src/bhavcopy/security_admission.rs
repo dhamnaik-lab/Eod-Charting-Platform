@@ -282,7 +282,7 @@ pub(crate) fn admit(database_path: &Path, files: &[ParsedBhavcopyFile]) -> AppRe
             .any(|&(f, r)| classify(&files[f].rows[r].series) == SecurityClass::Unknown);
         let class_conflict = symbol_classes
             .get(&first.symbol)
-            .map_or(false, |classes| classes.len() > 1);
+            .is_some_and(|classes| classes.len() > 1);
         // A key resolves to its canonical regular row when every other row is a
         // market-segment quote: auxiliary markets (IL/IQ/BL/SL/SI/SQ) always, and
         // the legacy `E1`/`E2` bucket only when a non-legacy regular row shares
@@ -314,7 +314,7 @@ pub(crate) fn admit(database_path: &Path, files: &[ParsedBhavcopyFile]) -> AppRe
         let primary = regular.first().map(|&(f, r)| &files[f].rows[r]);
         let qualified = !unknown
             && !class_conflict
-            && primary.map_or(false, |primary| {
+            && primary.is_some_and(|primary| {
                 let invit_block_pair = matches!(primary.series.as_str(), "IV" | "ID")
                     && !paired_segments.is_empty()
                     && paired_segments.iter().all(|&(f, r)| {

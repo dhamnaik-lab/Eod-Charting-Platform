@@ -46,7 +46,7 @@ const CHART_ROW_BYTES: u16 = 64;
 
 fn encode_b64_bytes(input: &[u8]) -> String {
     const TABLE: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
-    let mut out = String::with_capacity(((input.len() + 2) / 3) * 4);
+    let mut out = String::with_capacity(input.len().div_ceil(3) * 4);
     for chunk in input.chunks(3) {
         let b0 = chunk[0] as u32;
         let b1 = if chunk.len() > 1 { chunk[1] as u32 } else { 0 };
@@ -736,10 +736,11 @@ pub(super) fn resolve_instrument_context(
         related_symbols.insert(instrument.symbol.clone());
     }
     for row in &identity_history {
-        for value in [&row.current_symbol, &row.old_symbol, &row.new_symbol] {
-            if let Some(symbol) = value {
-                related_symbols.insert(symbol.clone());
-            }
+        for symbol in [&row.current_symbol, &row.old_symbol, &row.new_symbol]
+            .into_iter()
+            .flatten()
+        {
+            related_symbols.insert(symbol.clone());
         }
     }
 

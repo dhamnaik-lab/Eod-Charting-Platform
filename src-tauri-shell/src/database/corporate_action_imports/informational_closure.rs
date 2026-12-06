@@ -157,7 +157,7 @@ fn is_revised_note(rest: &str) -> bool {
 
 fn matches_bodies(text: &str, bodies: &[&str], allow_revised: bool) -> bool {
     bodies.iter().any(|body| {
-        text.strip_prefix(body).map_or(false, |rest| {
+        text.strip_prefix(body).is_some_and(|rest| {
             let rest = rest.strip_prefix('.').unwrap_or(rest);
             rest.is_empty() || (allow_revised && is_revised_note(rest))
         })
@@ -181,7 +181,7 @@ fn is_single_informational_notice(text: &str) -> bool {
     let meeting =
         |value: &str| is_meeting_purpose(value) || matches_bodies(value, &MEETING_BODIES, true);
     meeting(text)
-        || strip_ordinal(text).map_or(false, meeting)
+        || strip_ordinal(text).is_some_and(meeting)
         || matches_bodies(text, &CLOSURE_BODIES, true)
         || matches_bodies(text, &NOTICE_BODIES, true)
         || is_bond_notice(text)

@@ -2377,7 +2377,7 @@ pub(super) fn import_staged_csv_downloads(
                 };
                 let security_report =
                     security_reports.get(&(parsed.exchange.clone(), parsed.trade_date.clone()));
-                let mut success = security_report.map_or(true, |report| report.conflicted == 0);
+                let mut success = security_report.is_none_or(|report| report.conflicted == 0);
                 if let Some(report) = security_report {
                     message = report.describe_result(message);
                 }
@@ -3215,7 +3215,6 @@ pub(crate) fn write_bhavcopy_binary_records_parallel(
         let result_tx = result_tx.clone();
         let folder_path = folder_path.clone();
         let append_newest_hints = Arc::clone(&append_newest_hints);
-        let append_durability = append_durability;
         let worker = thread::Builder::new().spawn(move || loop {
             let next_item = {
                 let mut queue = queue.lock().expect("bhavcopy binary write queue poisoned");
@@ -3312,8 +3311,10 @@ pub(crate) fn write_bhavcopy_binary_records_for_symbol(
             diagnostics: result.diagnostics,
         },
         Err(error) => {
-            let mut diagnostics = BinaryWriteDiagnostics::default();
-            diagnostics.total_us = write_started.elapsed().as_micros();
+            let diagnostics = BinaryWriteDiagnostics {
+                total_us: write_started.elapsed().as_micros(),
+                ..Default::default()
+            };
             BhavcopyBinaryWriteResult {
                 error: Some(format!(
                     "Binary write failure for {}:{}: {}: {}",
@@ -3912,7 +3913,7 @@ fn binary_file_contained_dates_from<R: Read + Seek>(
         .map_err(|error| error.to_string())?;
 
     let mut found = Vec::<u32>::new();
-    for record in buffer.chunks_exact(RECORD_SIZE) {
+    for record in buffer.as_chunks::<RECORD_SIZE>().0 {
         let date = u32::from_le_bytes(record[0..4].try_into().unwrap());
         if target_dates.binary_search(&date).is_ok() && found.last().copied() != Some(date) {
             found.push(date);

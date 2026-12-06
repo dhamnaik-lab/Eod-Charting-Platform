@@ -3112,7 +3112,7 @@ fn count_candidate_status(
 }
 
 fn should_emit_fetch_progress(index: usize, total: usize) -> bool {
-    total <= 50 || index == 0 || index + 1 == total || (index + 1) % 10 == 0
+    total <= 50 || index == 0 || index + 1 == total || (index + 1).is_multiple_of(10)
 }
 
 fn compute_fetch_progress(processed: usize, total: usize) -> u32 {
@@ -4020,18 +4020,18 @@ fn fetch_bse_action_bytes_with_cancel(
         if json {
             request = request.header(ORIGIN, BSE_ORIGIN_URL);
         }
-        let result = request.send().and_then(|response| {
+        let result = request.send().map(|response| {
             let status = response.status();
             if !status.is_success() {
-                return Ok(Err(if status.as_u16() == 403 {
+                return Err(if status.as_u16() == 403 {
                     format!(
                         "BSE_DIRECT_ACCESS_BLOCKED: BSE {stage} returned HTTP 403 (access denied)."
                     )
                 } else {
                     format!("BSE {stage} failed: HTTP {} ({url})", status.as_u16())
-                }));
+                });
             }
-            Ok(read_limited_body(response, MAX_CORPORATE_ACTION_BODY_BYTES))
+            read_limited_body(response, MAX_CORPORATE_ACTION_BODY_BYTES)
         });
         if let Some(flag) = cancelled {
             bse_fetch::check_cancel(flag)?;
@@ -8405,8 +8405,7 @@ fn prepare_bse_scrip_code_scan_symbols(
         return Ok(());
     }
     let ids: Vec<i64> = if let Some(import_ids) = import_ids {
-        let placeholders = std::iter::repeat("?")
-            .take(import_ids.len())
+        let placeholders = std::iter::repeat_n("?", import_ids.len())
             .collect::<Vec<_>>()
             .join(", ");
         let sql = format!(
@@ -8720,8 +8719,7 @@ fn load_scan_candidates(
     };
 
     if let Some(import_ids) = import_ids {
-        let placeholders = std::iter::repeat("?")
-            .take(import_ids.len())
+        let placeholders = std::iter::repeat_n("?", import_ids.len())
             .collect::<Vec<_>>()
             .join(", ");
         let sql =
@@ -9389,10 +9387,8 @@ fn scan_candidate(
                     .flatten()
                     .map(|actual| 1.0 - ((actual - std_f).abs() / std_f).min(1.0))
                     .fold(0.0_f64, f64::max);
-                if conf >= 0.90 {
-                    if best_match.map_or(true, |(_, best_conf)| conf > best_conf) {
-                        best_match = Some((std_f, conf));
-                    }
+                if conf >= 0.90 && best_match.is_none_or(|(_, best_conf)| conf > best_conf) {
+                    best_match = Some((std_f, conf));
                 }
             }
             if let Some((inferred_factor, conf)) = best_match {
@@ -10029,8 +10025,7 @@ fn list_latest_completed_official_scan_results(
     connection: &Connection,
     import_ids: &[i64],
 ) -> AppResult<CorporateActionScanResult> {
-    let placeholders = std::iter::repeat("?")
-        .take(import_ids.len())
+    let placeholders = std::iter::repeat_n("?", import_ids.len())
         .collect::<Vec<_>>()
         .join(", ");
     let sql = format!(
@@ -11292,7 +11287,7 @@ fn split_dividend_segments(value: &str) -> Vec<&str> {
             .find(|token| ascii_token_at(value, index, token))
             .map(str::len);
         let character_delimiter = matches!(ch, '&' | ',' | ';' | '+')
-            || (ch == '/' && value[index + ch.len_utf8()..].chars().next() != Some('-'));
+            || (ch == '/' && !value[index + ch.len_utf8()..].starts_with('-'));
         if character_delimiter || word_delimiter_len.is_some() {
             let segment = value[start..index].trim();
             if !segment.is_empty() {
@@ -11359,7 +11354,7 @@ fn split_unit_distribution_segments(value: &str) -> Vec<&str> {
     let mut start = 0usize;
     for (index, ch) in value.char_indices() {
         let delimiter = matches!(ch, '&' | ';' | '+')
-            || (ch == '/' && value[index + ch.len_utf8()..].chars().next() != Some('-'));
+            || (ch == '/' && !value[index + ch.len_utf8()..].starts_with('-'));
         if delimiter {
             let segment = value[start..index].trim();
             if !segment.is_empty() {

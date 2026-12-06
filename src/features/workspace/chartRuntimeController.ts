@@ -15,6 +15,7 @@ import {
   resolveSelectedWatchlistId,
 } from '@/features/watchlists/watchlistOrchestrationService';
 import { getUiStoreState, useUiStore } from '@/store/uiStore';
+import { getVisibleTileTabs } from '@/features/charts/chartAutoTileLayout';
 import { applyDownloadProgress } from '@/features/bhavcopy/downloadRunState';
 
 type StoreStateUpdate =
@@ -50,11 +51,22 @@ function emptySnapshot(): AppSnapshot {
   };
 }
 
-function getHydratableChartTabIds(state: ChartStoreState): string[] {
+export function getVisibleHydratableChartTabIds(state: ChartStoreState): string[] {
+  let visibleTabs: ChartStoreState['chartTabs'];
+  if (state.maximizedChartTabId) {
+    const maximizedTab = state.chartTabs.find((tab) => tab.id === state.maximizedChartTabId);
+    visibleTabs = maximizedTab ? [maximizedTab] : [];
+  } else if (state.workspaceLayoutMode === 'single') {
+    const activeTab = getMenuActiveChartTab(state);
+    visibleTabs = activeTab ? [activeTab] : [];
+  } else {
+    visibleTabs = getVisibleTileTabs(state.chartTabs, state.activeChartTabId);
+  }
+
   const seen = new Set<string>();
   const tabIds: string[] = [];
 
-  for (const tab of state.chartTabs) {
+  for (const tab of visibleTabs) {
     if (!tab.instrument && !tab.requestedInstrument) {
       continue;
     }
@@ -304,7 +316,32 @@ export function createChartRuntimeController(
 
           void refreshSnapshot({ refreshDbStats: true });
 
-          const tabIds = getHydratableChartTabIds(deps.getState());
+          // AUD-E-08: reload only visible chart tabs after a same-database change
+          // and mark hidden loaded tabs stale so they refresh on activation/tile reveal.
+          const tabIds = getVisibleHydratableChartTabIds(deps.getState());
+          const visibleTabSet = new Set(tabIds);
+          deps.setState((state) => {
+            let markedAnyStale = false;
+            const nextTabs = state.chartTabs.map((tab) => {
+              if (
+                visibleTabSet.has(tab.id) ||
+                (!tab.instrument && !tab.requestedInstrument) ||
+                (tab.loadedAdjusted === null &&
+                  tab.loadedDividendAdjusted === null &&
+                  tab.loadedRightsAdjusted === null)
+              ) {
+                return tab;
+              }
+              markedAnyStale = true;
+              return {
+                ...tab,
+                loadedAdjusted: null,
+                loadedDividendAdjusted: null,
+                loadedRightsAdjusted: null,
+              };
+            });
+            return markedAnyStale ? { chartTabs: nextTabs } : {};
+          });
           for (const tabId of tabIds) {
             void deps.hydrateChartTabData(tabId);
           }

@@ -622,7 +622,7 @@ fn append_bse_lifecycle_csv(
         let mut values = record
             .iter()
             .take(headers.len())
-            .map(|value| csv_escape(value))
+            .map(csv_escape)
             .collect::<Vec<_>>();
         values.push(lifecycle_status.to_string());
         combined_csv.push_str(&values.join(","));

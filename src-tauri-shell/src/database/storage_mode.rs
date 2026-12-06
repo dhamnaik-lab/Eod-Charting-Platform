@@ -5,15 +5,11 @@ use serde::{Deserialize, Serialize};
 
 #[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq)]
 #[serde(rename_all = "lowercase")]
+#[derive(Default)]
 pub enum PriceStorageMode {
+    #[default]
     Hybrid,
     Binary,
-}
-
-impl Default for PriceStorageMode {
-    fn default() -> Self {
-        Self::Hybrid
-    }
 }
 
 impl From<&str> for PriceStorageMode {

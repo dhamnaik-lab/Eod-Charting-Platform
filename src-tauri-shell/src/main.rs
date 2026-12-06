@@ -956,12 +956,12 @@ fn main() {
         .manage(native_scanner::ipc::NativeScanState::default())
         .manage(native_scanner::numeric_history::NumericHistoryState::default())
         .setup(|app| {
-            let runtime_context = resolve_runtime_context(&app.handle())?;
-            ensure_registry_initialized(&app.handle())?;
-            let menu = build_menu(&app.handle())?;
+            let runtime_context = resolve_runtime_context(app.handle())?;
+            ensure_registry_initialized(app.handle())?;
+            let menu = build_menu(app.handle())?;
             app.set_menu(menu)?;
             log_runtime_event(
-                &app.handle(),
+                app.handle(),
                 "INFO",
                 "startup",
                 Some(&format!(
@@ -985,7 +985,7 @@ fn main() {
                 {
                     api.prevent_close();
                     log_runtime_event(
-                        &window.app_handle(),
+                        window.app_handle(),
                         "INFO",
                         "shutdown",
                         Some("close deferred: a price save or checkpoint is running"),
@@ -1006,14 +1006,14 @@ fn main() {
                 );
                 if cancelled > 0 {
                     log_runtime_event(
-                        &window.app_handle(),
+                        window.app_handle(),
                         "INFO",
                         "shutdown",
                         Some(&format!("cancelled {cancelled} native scan run(s)")),
                     );
                 }
                 log_runtime_event(
-                    &window.app_handle(),
+                    window.app_handle(),
                     "INFO",
                     "shutdown",
                     Some("main window close requested; exiting app process"),
@@ -1418,6 +1418,9 @@ fn main() {
             list_market_holidays,
             add_market_holiday,
             delete_market_holiday,
+            list_special_trading_sessions,
+            add_special_trading_session,
+            delete_special_trading_session,
             list_official_exchange_holiday_snapshots,
             preview_official_exchange_holidays,
             apply_official_exchange_holidays,

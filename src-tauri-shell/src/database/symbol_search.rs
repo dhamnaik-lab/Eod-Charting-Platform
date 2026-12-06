@@ -545,19 +545,18 @@ fn build_instrument_search_entries(
             names: Vec::new(),
         });
 
-        for symbol in [row.old_symbol, row.new_symbol] {
-            if let Some(symbol) = symbol {
-                if !entry.symbols.contains(&symbol) {
-                    entry.symbols.push(symbol);
-                }
+        for symbol in [row.old_symbol, row.new_symbol].into_iter().flatten() {
+            if !entry.symbols.contains(&symbol) {
+                entry.symbols.push(symbol);
             }
         }
 
-        for name in [row.old_name, row.new_name, row.current_name] {
-            if let Some(name) = name {
-                if !entry.names.contains(&name) {
-                    entry.names.push(name);
-                }
+        for name in [row.old_name, row.new_name, row.current_name]
+            .into_iter()
+            .flatten()
+        {
+            if !entry.names.contains(&name) {
+                entry.names.push(name);
             }
         }
     }

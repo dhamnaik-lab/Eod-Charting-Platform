@@ -670,7 +670,7 @@ fn execute_nse_historical_identity_plan_with_progress(
     let total = snapshot.symbol_change_rows.len() + snapshot.name_change_rows.len();
     let mut advance = |count: usize| {
         processed += count;
-        if processed % 25 == 0 || processed >= total {
+        if processed.is_multiple_of(25) || processed >= total {
             report(processed, total);
         }
     };
@@ -2917,7 +2917,7 @@ fn build_nse_i3_er2_shadow_indexes_from_rows(
             left.row
                 .symbol
                 .cmp(&right.row.symbol)
-                .then_with(|| left.source_id.cmp(&right.source_id))
+                .then_with(|| left.source_id.cmp(right.source_id))
         });
     }
 
@@ -4819,11 +4819,11 @@ fn is_actual_nse_delisted_workbook_semantics(candidate: &str, context: &str) -> 
         .collect::<String>();
 
     let terms = semantic_text.split_whitespace().collect::<Vec<_>>();
-    let has_delisted = terms.iter().any(|term| *term == "delisted");
+    let has_delisted = terms.contains(&"delisted");
     let has_company = terms
         .iter()
         .any(|term| *term == "company" || *term == "companies");
-    let has_proposed = terms.iter().any(|term| *term == "proposed");
+    let has_proposed = terms.contains(&"proposed");
 
     has_delisted && has_company && !has_proposed
 }

@@ -153,6 +153,16 @@ pub struct MarketHoliday {
     pub source: String,
 }
 
+#[derive(Clone, Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SpecialTradingSession {
+    pub id: i64,
+    pub exchange: String,
+    pub date: String,
+    pub name: String,
+    pub source: String,
+}
+
 #[derive(Clone, Debug)]
 pub struct Candidate {
     pub url: String,

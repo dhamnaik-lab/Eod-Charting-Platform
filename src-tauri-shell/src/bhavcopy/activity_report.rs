@@ -1,5 +1,8 @@
 //! User-facing presentation only. Raw outcomes and coverage remain authoritative.
-use super::{get_exchange_holiday_name, special_trading_day_name, DownloadOutcome, DownloadResult};
+use super::{
+    get_exchange_holiday_name, get_special_trading_day_name, special_trading_day_name,
+    DownloadOutcome, DownloadResult,
+};
 use chrono::{FixedOffset, NaiveDate, Timelike, Utc};
 use rusqlite::{Connection, OpenFlags};
 use serde::Serialize;
@@ -209,7 +212,6 @@ pub(super) fn build_report(
     }
     let mut entries = Vec::with_capacity(terminal.len());
     for (_, result) in terminal {
-        let special = special_trading_day_name(&result.exchange, &result.trade_date);
         let archive_absent =
             archive_absences.contains(&(result.exchange.as_str(), result.trade_date.as_str()));
         let needs_context = absence(result, archive_absent)
@@ -217,14 +219,31 @@ pub(super) fn build_report(
                 result.outcome,
                 DownloadOutcome::SourceError | DownloadOutcome::SourceRejected
             );
+        let opened = connection.get_or_insert_with(|| {
+            Connection::open_with_flags(database_file_path, OpenFlags::SQLITE_OPEN_READ_ONLY)
+        });
+        let special = match &*opened {
+            Ok(conn) => {
+                match get_special_trading_day_name(conn, &result.exchange, &result.trade_date) {
+                    Ok(name) => name,
+                    Err(error) => {
+                        if needs_context {
+                            calendar_warning.get_or_insert(error);
+                        }
+                        special_trading_day_name(&result.exchange, &result.trade_date)
+                            .map(str::to_owned)
+                    }
+                }
+            }
+            Err(error) => {
+                if needs_context {
+                    calendar_warning.get_or_insert_with(|| error.to_string());
+                }
+                special_trading_day_name(&result.exchange, &result.trade_date).map(str::to_owned)
+            }
+        };
         let mut holiday = None;
         if needs_context && special.is_none() {
-            let opened = connection.get_or_insert_with(|| {
-                Connection::open_with_flags(database_file_path, OpenFlags::SQLITE_OPEN_READ_ONLY)
-            });
-            if let Err(error) = &*opened {
-                calendar_warning.get_or_insert_with(|| error.to_string());
-            }
             if let Ok(conn) = &*opened {
                 match get_exchange_holiday_name(conn, &result.exchange, &result.trade_date) {
                     Ok(name) => holiday = name,
@@ -238,7 +257,7 @@ pub(super) fn build_report(
             result,
             clock,
             holiday.as_deref(),
-            special,
+            special.as_deref(),
             archive_absent,
         ));
     }

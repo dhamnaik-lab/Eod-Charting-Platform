@@ -67,28 +67,28 @@ fn v17a_test_sync_data_calls() -> usize {
     V17A_TEST_SYNC_DATA_CALLS.with(|calls| calls.get())
 }
 
-/// Version 1 of the Binary EOD File Format.
-///
-/// Header (128 bytes):
-/// - 0..4: Magic "EOD1"
-/// - 4..6: Version (u16)
-/// - 6..8: Record size (u16, always 64)
-/// - 8..12: Record count (u32)
-/// - 12..16: Price scale (u32)
-/// - 16..48: Symbol (32 bytes, null-padded)
-/// - 48..64: Exchange (16 bytes, null-padded)
-/// - 64..128: Reserved (64 bytes)
-///
-/// Record (64 bytes):
-/// - 0..4: Date (u32, YYYYMMDD)
-/// - 4..8: Flags (u32)
-/// - 8..16: Open (i64, scaled)
-/// - 16..24: High (i64, scaled)
-/// - 24..32: Low (i64, scaled)
-/// - 32..40: Close (i64, scaled)
-/// - 40..48: Prev Close (i64, scaled)
-/// - 48..56: Volume (u64)
-/// - 56..64: Open Interest (u64)
+// Version 1 of the Binary EOD File Format.
+//
+// Header (128 bytes):
+// - 0..4: Magic "EOD1"
+// - 4..6: Version (u16)
+// - 6..8: Record size (u16, always 64)
+// - 8..12: Record count (u32)
+// - 12..16: Price scale (u32)
+// - 16..48: Symbol (32 bytes, null-padded)
+// - 48..64: Exchange (16 bytes, null-padded)
+// - 64..128: Reserved (64 bytes)
+//
+// Record (64 bytes):
+// - 0..4: Date (u32, YYYYMMDD)
+// - 4..8: Flags (u32)
+// - 8..16: Open (i64, scaled)
+// - 16..24: High (i64, scaled)
+// - 24..32: Low (i64, scaled)
+// - 32..40: Close (i64, scaled)
+// - 40..48: Prev Close (i64, scaled)
+// - 48..56: Volume (u64)
+// - 56..64: Open Interest (u64)
 
 pub const HEADER_SIZE: usize = 128;
 pub const RECORD_SIZE: usize = 64;
@@ -1243,8 +1243,10 @@ impl BinaryEodFile {
         let mut bytes = vec![0_u8; count * RECORD_SIZE];
         file.read_exact(&mut bytes).map_err(|e| e.to_string())?;
         Ok(bytes
-            .chunks_exact(RECORD_SIZE)
-            .map(|chunk| decode_record(chunk.try_into().unwrap()))
+            .as_chunks::<RECORD_SIZE>()
+            .0
+            .iter()
+            .map(decode_record)
             .collect())
     }
 

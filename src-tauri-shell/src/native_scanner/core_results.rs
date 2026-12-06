@@ -522,7 +522,7 @@ fn calculate_daily_market_metrics(bars: &[NativeBar]) -> Option<DailyMarketMetri
 
     let mut average_volume_20 = None;
     let mut volume_ratio_20 = None;
-    if bars.len() >= VOLUME_SURGE_LOOKBACK_BARS + 1 {
+    if bars.len() > VOLUME_SURGE_LOOKBACK_BARS {
         let prior20 = &bars[bars.len() - (VOLUME_SURGE_LOOKBACK_BARS + 1)..bars.len() - 1];
         if prior20.len() == VOLUME_SURGE_LOOKBACK_BARS
             && prior20

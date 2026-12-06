@@ -2,7 +2,7 @@
 //! A receipt is not an exchange-wide universe certificate. Legacy log counts are hints only.
 use super::calendar::{
     full_history_start_for_exchange, generate_calendar_days, get_exchange_holiday_name,
-    is_special_trading_day, parse_trade_date,
+    get_special_trading_day_name, parse_trade_date,
 };
 use super::ingestion::{connection_database_folder, storage_mode_get_latest_imported_trade_date};
 use super::parsers::{ParsedBhavcopyFile, ParsedBhavcopyRow};
@@ -966,7 +966,7 @@ pub(super) fn update_retries(
         if verified.contains(&date) {
             continue;
         }
-        let special = is_special_trading_day(exchange, &date);
+        let special = get_special_trading_day_name(connection, exchange, &date)?.is_some();
         if !special
             && matches!(
                 parse_trade_date(&date)?.weekday(),
