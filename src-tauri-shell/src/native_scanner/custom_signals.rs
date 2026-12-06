@@ -1,7 +1,7 @@
 //! Bounded latest-bar evaluator for the Scanner's configured signal rules.
 
 use super::{
-    ast::{ema, rsi, NativeScanRequestV1, PriceBasisV1, UniverseSourceV1, MAX_RULES},
+    ast::{ema, rsi, NativeScanRequestV1, PriceBasisV1, UniverseSourceV1},
     preset_signals::{chart_sma_pair, MIN_LOOKBACK_BARS},
     reader::NativeBar,
     scan::{ScanMatchRecord, ScanTarget},
@@ -15,6 +15,7 @@ use std::collections::{BTreeMap, HashSet};
 
 pub(super) const SCANNER_ID: &str = "signal_active_custom_rules";
 pub(super) const EVALUATOR_VERSION: u32 = 1;
+pub(super) const MAX_CUSTOM_SIGNAL_RULES: usize = 32;
 pub(super) const MAX_POSSIBLE_RESULTS: usize = 4096;
 pub(super) const MAX_RULE_ID_BYTES: usize = 128;
 pub(super) const MAX_LABEL_BYTES: usize = 256;
@@ -53,7 +54,7 @@ impl CustomSignalBatch {
             );
         }
         if self.rules.is_empty()
-            || self.rules.len() > MAX_RULES
+            || self.rules.len() > MAX_CUSTOM_SIGNAL_RULES
             || requested_targets.saturating_mul(self.rules.len()) > MAX_POSSIBLE_RESULTS
         {
             return Err("The custom signal selection exceeds the native rule or result limit.");

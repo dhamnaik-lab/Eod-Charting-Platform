@@ -3,6 +3,7 @@ import { resolve } from 'node:path';
 import { describe, expect, it, vi } from 'vitest';
 import { chartPatternScannerDefinitions } from '@/features/chartPatterns';
 import {
+  createNativeScannerCapabilitiesV1,
   NATIVE_SCAN_LIMITS,
   NATIVE_SUPPORTED_PATTERN_IDS,
   type NativeScanMatchV1,
@@ -123,7 +124,7 @@ describe('NS-R3 all 50 remaining chart patterns parity & routing', () => {
     }
   }, 60_000);
 
-  it('compiles AST expressions and enforces maxRules = 32 with whole-run TS fallback', async () => {
+  it('compiles AST expressions, supports all 54 patterns under maxRules = 72, and falls back on older shells or > 72 rules', async () => {
     const all54 = [...NATIVE_SUPPORTED_PATTERN_IDS];
     for (const id of all54) {
       const compiledExpr = compileNativeScannerExpression(`pattern('${id}')`, {
@@ -133,20 +134,15 @@ describe('NS-R3 all 50 remaining chart patterns parity & routing', () => {
       expect(compiledExpr.expression).toEqual({ kind: 'pattern', id });
     }
 
-    const batch1 = all54.slice(0, NATIVE_SCAN_LIMITS.maxRules);
-    const batch2 = all54.slice(NATIVE_SCAN_LIMITS.maxRules);
-    expect(batch1).toHaveLength(32);
-    expect(batch2).toHaveLength(22);
+    expect(NATIVE_SCAN_LIMITS.maxRules).toBe(72);
+    expect(canRunNatively(all54, undefined, false)).toBe(true);
+    expect(canRunNatively(all54, undefined, true)).toBe(true);
 
-    expect(canRunNatively(batch1, undefined, false)).toBe(true);
-    expect(canRunNatively(batch1, undefined, true)).toBe(true);
-    expect(canRunNatively(batch2, undefined, false)).toBe(true);
-    expect(canRunNatively(batch2, undefined, true)).toBe(true);
-
-    // Oversized (> 32 rules) selections must cleanly fall back to TypeScript without truncating.
-    expect(canRunNatively(all54, undefined, false)).toBe(false);
-    expect(canRunNatively(all54, undefined, true)).toBe(false);
-    expect(describeNativeUnsupportedScanners(all54, false)).toContain('32');
+    // Oversized (> 72 rules) selections must cleanly fall back to TypeScript without truncating.
+    const overLimit73 = Array.from({ length: NATIVE_SCAN_LIMITS.maxRules + 1 }, (_, i) => all54[i % all54.length]!);
+    expect(canRunNatively(overLimit73, undefined, false)).toBe(false);
+    expect(canRunNatively(overLimit73, undefined, true)).toBe(false);
+    expect(describeNativeUnsupportedScanners(overLimit73, false)).toContain('72');
     expect(describeNativeCapability()).toContain('54 built-in chart patterns');
     expect(describeNativeCapability()).toContain('daily market scanners');
     expect(describeNativeCapability()).toContain('off by default');
@@ -164,6 +160,7 @@ describe('NS-R3 all 50 remaining chart patterns parity & routing', () => {
     };
     const runTypeScript = vi.fn(async () => tsResult);
     const start = vi.fn();
+    // Older shell advertising maxRules = 32 must fall back cleanly to TypeScript for 54 rules.
     const outcome = await runNativeOrTypeScriptScannerBatch(
       {
         targets: [{ exchange: 'NSE', symbol: 'TCS' }],
@@ -172,7 +169,14 @@ describe('NS-R3 all 50 remaining chart patterns parity & routing', () => {
         evaluateHistory: false,
         alertRules: [],
       },
-      { runTypeScript, start },
+      {
+        runTypeScript,
+        start,
+        readCapabilities: async () => ({
+          ...createNativeScannerCapabilitiesV1(2),
+          maxLimits: { ...createNativeScannerCapabilitiesV1(2).maxLimits, maxRules: 32 },
+        }),
+      },
     );
     expect(outcome.backend).toBe('typescript-fallback');
     expect(outcome.fallbackReason).toContain('32');

@@ -109,7 +109,9 @@ export async function readNativeScannerCapabilities(includeSelection = false): P
     const args: [string, { includeSelection: boolean }?] = includeSelection
       ? ['native_scanner_capabilities', { includeSelection: true }]
       : ['native_scanner_capabilities'];
-    const raw = await invoke<Partial<NativeScannerCapabilitiesV1>>(...args);
+    const raw = await invoke<
+      Partial<NativeScannerCapabilitiesV1> & { maxRules?: unknown; maxLookbackBars?: unknown }
+    >(...args);
     const customSignals = raw.contractVersion === NATIVE_SCAN_CONTRACT_VERSION &&
       raw.schemaVersion === NATIVE_SCAN_SCHEMA_VERSION &&
       Number.isInteger(raw.workerCount) && (raw.workerCount ?? 0) > 0 &&
@@ -154,7 +156,20 @@ export async function readNativeScannerCapabilities(includeSelection = false): P
         'activeNseEq',
         'activeBse',
       ],
-      maxLimits: raw.maxLimits ?? createNativeScannerCapabilitiesV1(0).maxLimits,
+      maxLimits: {
+        ...createNativeScannerCapabilitiesV1(0).maxLimits,
+        ...(raw.maxLimits ?? {}),
+        maxRules:
+          typeof raw.maxRules === 'number' && Number.isInteger(raw.maxRules) && raw.maxRules > 0
+            ? raw.maxRules
+            : raw.maxLimits?.maxRules ?? 32,
+        maxLookbackBars:
+          typeof raw.maxLookbackBars === 'number' &&
+          Number.isInteger(raw.maxLookbackBars) &&
+          raw.maxLookbackBars > 0
+            ? raw.maxLookbackBars
+            : raw.maxLimits?.maxLookbackBars ?? createNativeScannerCapabilitiesV1(0).maxLimits.maxLookbackBars,
+      },
     };
   } catch {
     return { ...createNativeScannerCapabilitiesV1(0), supportedPatternIds: [] };

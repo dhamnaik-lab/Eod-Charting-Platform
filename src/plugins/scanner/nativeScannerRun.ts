@@ -171,6 +171,11 @@ export function compileNativeScannerRules(
   };
 }
 
+function isWithinNativeLookbackLimit(lookbackBars?: number | null): boolean {
+  if (lookbackBars === undefined || lookbackBars === null) return true;
+  return Number.isInteger(lookbackBars) && lookbackBars >= 1 && lookbackBars <= NATIVE_SCAN_LIMITS.maxLookbackBars;
+}
+
 /** True only when every selected scanner is natively supported, fits `maxRules`, and compiled cleanly. */
 export function canRunNatively(
   scannerIds: readonly string[],
@@ -184,6 +189,7 @@ export function canRunNatively(
   }
   if (scannerIds.some(isNativeSignalPresetId) &&
       (evaluateHistory || !isNativeSignalPresetWindow(lookbackBars))) return false;
+  if (!isWithinNativeLookbackLimit(lookbackBars)) return false;
   // Core and Daily Market handlers return one latest result even when the TypeScript runner
   // scans full history. Never claim a native history run would be equivalent.
   if (evaluateHistory && scannerIds.some(isNativeBuiltInResultId)) return false;
@@ -211,6 +217,9 @@ export function describeNativeUnsupportedScanners(
   }
   if (evaluateHistory && scannerIds.some(isNativeBuiltInResultId)) {
     return 'Core OHLCV and Daily Market native scanning support bounded/latest-bar runs only. Full-history core and daily market scans use the TypeScript backend.';
+  }
+  if (!isWithinNativeLookbackLimit(lookbackBars)) {
+    return `Native scanning supports a bounded lookback of 1 to ${NATIVE_SCAN_LIMITS.maxLookbackBars.toLocaleString('en-US')} bars. The run uses the TypeScript backend.`;
   }
   const split = splitNativeRunnableScannerIds(scannerIds);
   if (split.remaining.length === 0) {
@@ -514,7 +523,7 @@ export function canRunAlertScanNatively(
   lookbackBars: number | null,
   definitions: readonly ScannerDefinition[] = listApplicationScannerDefinitions(),
 ): boolean {
-  if (lookbackBars === null) return false;
+  if (lookbackBars === null || !isWithinNativeLookbackLimit(lookbackBars)) return false;
   if (alertScannerIds.includes(ACTIVE_CUSTOM_SIGNAL_SCANNER_ID)) return false;
   if (alertScannerIds.length > 0 && !canRunNatively(alertScannerIds, definitions, false, lookbackBars)) {
     return false;
@@ -748,6 +757,11 @@ export async function runNativeOrTypeScriptScannerBatch(
     if (options.evaluateHistory || options.lookbackBars === null) {
       return fallback('Alert-only native scans require a bounded latest-only lookback.');
     }
+    if (!isWithinNativeLookbackLimit(options.lookbackBars)) {
+      return fallback(
+        `Native scanning supports a bounded lookback of 1 to ${NATIVE_SCAN_LIMITS.maxLookbackBars.toLocaleString('en-US')} bars. The run uses the TypeScript backend.`,
+      );
+    }
   } else if (!canRunNatively(options.scannerIds, undefined, options.evaluateHistory, options.lookbackBars)) {
     return fallback(describeNativeUnsupportedScanners(options.scannerIds, options.evaluateHistory, options.lookbackBars) || undefined);
   }
@@ -769,6 +783,8 @@ export async function runNativeOrTypeScriptScannerBatch(
     return fallback('No native bar-alert rules apply to the selected universe.');
   }
 
+  let negotiatedCapabilities: NativeScannerCapabilitiesV1 | undefined =
+    customPilot ? options.customSignalCapabilities : undefined;
   let barAlertBatch: NativeBarAlertBatchV1 | undefined;
   const barAlertRulesById = new Map<string, EodAlertRule>();
   if (alertClassification.barAlertRules.length > 0) {
@@ -777,9 +793,10 @@ export async function runNativeOrTypeScriptScannerBatch(
       return fallback('Alert rules are evaluated by the TypeScript scanner backend.');
     }
     if (options.shouldCancel?.()) return cancelledWithoutResults();
-    const capability = customPilot && options.customSignalCapabilities
-      ? options.customSignalCapabilities
-      : await readCapabilities().catch(() => undefined);
+    if (!negotiatedCapabilities) {
+      negotiatedCapabilities = await readCapabilities().catch(() => undefined);
+    }
+    const capability = negotiatedCapabilities;
     if (databaseSelectionChanged()) return cancelledForDatabaseChange();
     if (options.shouldCancel?.()) return cancelledWithoutResults();
     if (
@@ -799,6 +816,20 @@ export async function runNativeOrTypeScriptScannerBatch(
 
   const runId = (deps.newRunId ?? createRunId)();
   const compiled = customPilot ? null : compileNativeScannerRules(options.scannerIds);
+  if (!customPilot && !alertOnlyRun && compiled && compiled.rules.length > 32) {
+    if (options.shouldCancel?.()) return cancelledWithoutResults();
+    if (!negotiatedCapabilities) {
+      negotiatedCapabilities = await readCapabilities().catch(() => undefined);
+    }
+    if (databaseSelectionChanged()) return cancelledForDatabaseChange();
+    if (options.shouldCancel?.()) return cancelledWithoutResults();
+    const supportedMaxRules = negotiatedCapabilities?.maxLimits?.maxRules ?? 32;
+    if (compiled.rules.length > supportedMaxRules) {
+      return fallback(
+        `This executable supports at most ${supportedMaxRules} native rules per run (${compiled.rules.length} selected); using the TypeScript backend.`,
+      );
+    }
+  }
   const request: NativeScanRequestV1 = {
     schemaVersion: 1,
     requestedRunId: runId,
