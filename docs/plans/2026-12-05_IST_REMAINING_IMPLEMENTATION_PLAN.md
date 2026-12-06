@@ -32,7 +32,7 @@ The `zip` 0.6.6 advisories stay as they are (unused paths); recorded, no work.
 
 ## Bound B: `EOD DATABASE` duplicate-date repair (owner decision first)
 
-**Status (5 December 2026, 13:50 IST): done.** Owner kept `EOD DATABASE` and approved W1 to W4. B1 plan ([plan file](2026-12-05_IST_BOUND_B_DUPLICATE_DATE_REPAIR_PLAN.md)) and B3 code (`63ed83e`, tests PASS, rebuilt) are done. B4 ran: Apply on a copy, then on `EOD DATABASE` (89 files, 6,107 rows removed, repeated dates 0, backup `backups/pre_boundB_eod_dedupe_20261205_133331_IST`). Only the merge of the code PR remains. [Record](../changes/2026-12-05_1320_IST_BOUND_B_DUPLICATE_DATE_REPAIR.md). Next: Bound C.
+**Status (5 December 2026, 18:40 IST): done.** Owner kept `EOD DATABASE` and approved W1 to W4. B1 plan ([plan file](2026-12-05_IST_BOUND_B_DUPLICATE_DATE_REPAIR_PLAN.md)) and B3 code (`63ed83e`, tests PASS, rebuilt) are done. B4 ran: Apply on a copy, then on `EOD DATABASE` (89 files, 6,107 rows removed, repeated dates 0, backup `backups/pre_boundB_eod_dedupe_20261205_133331_IST`); Manual Import check PASS; [PR #181](https://github.com/dhamnaik-lab/Eod-Charting-Platform/pull/181) merged at `2599f7a`. [Record](../changes/2026-12-05_1320_IST_BOUND_B_DUPLICATE_DATE_REPAIR.md). Next: Bound C.
 
 The owner plans a fresh database after all fixes. If `EOD DATABASE` will be replaced, **skip Bound B** and save the most Opus credits. If it will be kept:
 
@@ -53,6 +53,8 @@ The owner plans a fresh database after all fixes. If `EOD DATABASE` will be repl
 | C4 | H-02: move the slow synchronous commands named in the audit off the main thread | `claude-opus-5.5` | High |
 | C5 | Fixes found by A6, if small | `claude-sonnet-5.5` | High |
 | C6 | Tests, PRs (C3 alone; C2+C4+C5 together), Kiro rebuild, desktop checks (revoke on `New Database`), merge | `claude-sonnet-5.5` | Medium |
+
+**Status (6 December 2026, 11:50 IST): done.** C1 design note ([Bound C design note](2026-12-05_IST_BOUND_C_DESIGN_NOTE.md)), C2+C4 ([PR #182](https://github.com/dhamnaik-lab/Eod-Charting-Platform/pull/182), merged at `3599f8f`, CI 9/9 PASS), and C3 ([PR #183](https://github.com/dhamnaik-lab/Eod-Charting-Platform/pull/183), merged at `c824880`, CI 9/9 PASS) are merged on `main` after owner-confirmed desktop acceptance on combined build `20261205.161358`. Next: optional Bound D (or stop here — all data-safety work is complete).
 
 ## Bound D: lighter "Later" items (one chat, one PR, one rebuild)
 
@@ -85,4 +87,4 @@ If credits run short, stop after Bound A and Bound C: together they close the re
 
 ## Start prompt for a new chat
 
-Project root: `E:\TA Projects\EOD Charting Platform`. Read `AGENTS.md`. Run `git fetch origin` and update local `main`. Open `docs/plans/2026-12-05_IST_REMAINING_IMPLEMENTATION_PLAN.md` and run Bound A from step A1. Follow "Rules for every bound". After A1, give one scope message and wait for my yes.
+Project root: `E:\TA Projects\EOD Charting Platform`. Read `AGENTS.md`. Run `git fetch origin` and update local `main`. Open `docs/plans/2026-12-05_IST_REMAINING_IMPLEMENTATION_PLAN.md` and run Bound D from step D1. Follow "Rules for every bound". After a read-only map of D1 to D5, give one scope message and wait for my yes.
