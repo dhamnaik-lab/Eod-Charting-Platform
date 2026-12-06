@@ -244,7 +244,9 @@ fn resolve_canonical_profile_directory(
 
     let documents_pointer_path = default_directory.join(APP_PROFILE_POINTER_FILE_NAME);
     if let Some(custom_path) = read_profile_pointer_file(&documents_pointer_path)? {
-        return Ok(custom_path);
+        if custom_path.is_dir() {
+            return Ok(custom_path);
+        }
     }
 
     Ok(default_directory)
@@ -548,5 +550,22 @@ mod tests {
         let resolved =
             resolve_canonical_profile_directory(default_dir, Some(&isolated_str)).unwrap();
         assert_eq!(resolved, isolated);
+    }
+
+    #[test]
+    fn missing_custom_profile_folder_falls_back_to_default_documents_folder() {
+        let temp = tempfile::tempdir().unwrap();
+        let default_dir = temp.path().join(APP_PROFILE_DIRECTORY_NAME);
+        let custom_dir = temp.path().join("deleted-custom-profile");
+        fs::create_dir_all(&custom_dir).unwrap();
+        persist_documents_profile_pointer(&default_dir, &custom_dir).unwrap();
+        fs::remove_dir_all(&custom_dir).unwrap();
+
+        assert!(default_dir.join(APP_PROFILE_POINTER_FILE_NAME).is_file());
+        assert!(!custom_dir.exists());
+
+        let resolved = resolve_canonical_profile_directory(default_dir.clone(), None).unwrap();
+        assert_eq!(resolved, default_dir);
+        assert!(!custom_dir.exists());
     }
 }
