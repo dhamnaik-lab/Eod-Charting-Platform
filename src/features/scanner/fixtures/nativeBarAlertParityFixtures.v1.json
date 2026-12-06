@@ -1,0 +1,2076 @@
+{
+  "version": 1,
+  "cases": [
+    {
+      "id": "price_fields_operators_and_change_percent_cross_quirk",
+      "exchange": "NSE",
+      "symbol": "INFY",
+      "lookbackBars": 20,
+      "bars": [
+        {
+          "date": "2025-01-02",
+          "open": 98,
+          "high": 101,
+          "low": 97,
+          "close": 100,
+          "volume": 10000
+        },
+        {
+          "date": "2025-01-03",
+          "open": 100,
+          "high": 106,
+          "low": 99,
+          "close": 105,
+          "volume": 25000
+        }
+      ],
+      "rules": [
+        {
+          "id": "p-close-above",
+          "scope": "current-chart",
+          "exchange": "nse",
+          "symbol": "infy",
+          "condition": {
+            "kind": "price",
+            "field": "close",
+            "operator": "above",
+            "value": 102
+          }
+        },
+        {
+          "id": "p-close-cross-above",
+          "scope": "any-scanned-symbol",
+          "exchange": null,
+          "symbol": null,
+          "condition": {
+            "kind": "price",
+            "field": "close",
+            "operator": "crosses_above",
+            "value": 100
+          }
+        },
+        {
+          "id": "p-close-below-miss",
+          "scope": "any-scanned-symbol",
+          "exchange": null,
+          "symbol": null,
+          "condition": {
+            "kind": "price",
+            "field": "close",
+            "operator": "below",
+            "value": 104
+          }
+        },
+        {
+          "id": "p-vol-above",
+          "scope": "any-scanned-symbol",
+          "exchange": null,
+          "symbol": null,
+          "condition": {
+            "kind": "price",
+            "field": "volume",
+            "operator": "above",
+            "value": 20000
+          }
+        },
+        {
+          "id": "p-high-cross-above",
+          "scope": "any-scanned-symbol",
+          "exchange": null,
+          "symbol": null,
+          "condition": {
+            "kind": "price",
+            "field": "high",
+            "operator": "crosses_above",
+            "value": 101
+          }
+        },
+        {
+          "id": "p-chg-above",
+          "scope": "any-scanned-symbol",
+          "exchange": null,
+          "symbol": null,
+          "condition": {
+            "kind": "price",
+            "field": "changePercent",
+            "operator": "above",
+            "value": 4.5
+          }
+        },
+        {
+          "id": "p-chg-cross-above-never",
+          "scope": "any-scanned-symbol",
+          "exchange": null,
+          "symbol": null,
+          "condition": {
+            "kind": "price",
+            "field": "changePercent",
+            "operator": "crosses_above",
+            "value": 4.5
+          }
+        },
+        {
+          "id": "p-other-symbol",
+          "scope": "current-chart",
+          "exchange": "NSE",
+          "symbol": "TCS",
+          "condition": {
+            "kind": "price",
+            "field": "close",
+            "operator": "above",
+            "value": 1
+          }
+        }
+      ],
+      "expectedHits": [
+        {
+          "ruleId": "p-close-above",
+          "exchange": "NSE",
+          "symbol": "INFY",
+          "date": "2025-01-03",
+          "triggerValue": 105
+        },
+        {
+          "ruleId": "p-close-cross-above",
+          "exchange": "NSE",
+          "symbol": "INFY",
+          "date": "2025-01-03",
+          "triggerValue": 105
+        },
+        {
+          "ruleId": "p-vol-above",
+          "exchange": "NSE",
+          "symbol": "INFY",
+          "date": "2025-01-03",
+          "triggerValue": 25000
+        },
+        {
+          "ruleId": "p-high-cross-above",
+          "exchange": "NSE",
+          "symbol": "INFY",
+          "date": "2025-01-03",
+          "triggerValue": 106
+        },
+        {
+          "ruleId": "p-chg-above",
+          "exchange": "NSE",
+          "symbol": "INFY",
+          "date": "2025-01-03",
+          "triggerValue": 5
+        }
+      ]
+    },
+    {
+      "id": "short_1_bar_skips_all_alerts",
+      "exchange": "NSE",
+      "symbol": "NEWIPO",
+      "lookbackBars": 20,
+      "bars": [
+        {
+          "date": "2025-01-02",
+          "open": 100,
+          "high": 102,
+          "low": 99,
+          "close": 101,
+          "volume": 5000
+        }
+      ],
+      "rules": [
+        {
+          "id": "p-1bar",
+          "scope": "any-scanned-symbol",
+          "exchange": null,
+          "symbol": null,
+          "condition": {
+            "kind": "price",
+            "field": "close",
+            "operator": "above",
+            "value": 1
+          }
+        }
+      ],
+      "expectedHits": []
+    },
+    {
+      "id": "indicator_ema_cross_and_close_cross",
+      "exchange": "NSE",
+      "symbol": "EMAX",
+      "lookbackBars": 100,
+      "bars": [
+        {
+          "date": "2025-01-02",
+          "open": 99.5,
+          "high": 101.2,
+          "low": 98.306,
+          "close": 100,
+          "volume": 100000
+        },
+        {
+          "date": "2025-01-03",
+          "open": 100.1,
+          "high": 101.3012,
+          "low": 97.812,
+          "close": 99,
+          "volume": 102500
+        },
+        {
+          "date": "2025-01-06",
+          "open": 99.099,
+          "high": 100.2882,
+          "low": 96.824,
+          "close": 98,
+          "volume": 105000
+        },
+        {
+          "date": "2025-01-07",
+          "open": 98.098,
+          "high": 99.2752,
+          "low": 95.836,
+          "close": 97,
+          "volume": 107500
+        },
+        {
+          "date": "2025-01-08",
+          "open": 97.097,
+          "high": 98.2622,
+          "low": 94.848,
+          "close": 96,
+          "volume": 110000
+        },
+        {
+          "date": "2025-01-09",
+          "open": 96.096,
+          "high": 97.2492,
+          "low": 93.86,
+          "close": 95,
+          "volume": 112500
+        },
+        {
+          "date": "2025-01-10",
+          "open": 95.095,
+          "high": 96.2361,
+          "low": 92.872,
+          "close": 94,
+          "volume": 115000
+        },
+        {
+          "date": "2025-01-13",
+          "open": 94.094,
+          "high": 95.2231,
+          "low": 91.884,
+          "close": 93,
+          "volume": 117500
+        },
+        {
+          "date": "2025-01-14",
+          "open": 93.093,
+          "high": 94.2101,
+          "low": 90.896,
+          "close": 92,
+          "volume": 120000
+        },
+        {
+          "date": "2025-01-15",
+          "open": 92.092,
+          "high": 93.1971,
+          "low": 89.908,
+          "close": 91,
+          "volume": 122500
+        },
+        {
+          "date": "2025-01-16",
+          "open": 91.091,
+          "high": 92.1841,
+          "low": 88.92,
+          "close": 90,
+          "volume": 125000
+        },
+        {
+          "date": "2025-01-17",
+          "open": 90.09,
+          "high": 91.1711,
+          "low": 87.932,
+          "close": 89,
+          "volume": 127500
+        },
+        {
+          "date": "2025-01-20",
+          "open": 89.089,
+          "high": 90.1581,
+          "low": 86.944,
+          "close": 88,
+          "volume": 130000
+        },
+        {
+          "date": "2025-01-21",
+          "open": 88.088,
+          "high": 89.1451,
+          "low": 85.956,
+          "close": 87,
+          "volume": 132500
+        },
+        {
+          "date": "2025-01-22",
+          "open": 87.087,
+          "high": 88.132,
+          "low": 84.968,
+          "close": 86,
+          "volume": 135000
+        },
+        {
+          "date": "2025-01-23",
+          "open": 86.086,
+          "high": 87.119,
+          "low": 83.98,
+          "close": 85,
+          "volume": 137500
+        },
+        {
+          "date": "2025-01-24",
+          "open": 85.085,
+          "high": 86.106,
+          "low": 82.992,
+          "close": 84,
+          "volume": 140000
+        },
+        {
+          "date": "2025-01-27",
+          "open": 84.084,
+          "high": 85.093,
+          "low": 82.004,
+          "close": 83,
+          "volume": 142500
+        },
+        {
+          "date": "2025-01-28",
+          "open": 83.083,
+          "high": 84.08,
+          "low": 81.016,
+          "close": 82,
+          "volume": 145000
+        },
+        {
+          "date": "2025-01-29",
+          "open": 82.082,
+          "high": 83.067,
+          "low": 80.028,
+          "close": 81,
+          "volume": 147500
+        },
+        {
+          "date": "2025-01-30",
+          "open": 81.081,
+          "high": 82.054,
+          "low": 79.04,
+          "close": 80,
+          "volume": 150000
+        },
+        {
+          "date": "2025-01-31",
+          "open": 80.08,
+          "high": 81.041,
+          "low": 78.052,
+          "close": 79,
+          "volume": 152500
+        },
+        {
+          "date": "2025-02-03",
+          "open": 79.079,
+          "high": 80.0279,
+          "low": 77.064,
+          "close": 78,
+          "volume": 155000
+        },
+        {
+          "date": "2025-02-04",
+          "open": 78.078,
+          "high": 79.0149,
+          "low": 76.076,
+          "close": 77,
+          "volume": 157500
+        },
+        {
+          "date": "2025-02-05",
+          "open": 77.077,
+          "high": 78.0019,
+          "low": 75.088,
+          "close": 76,
+          "volume": 160000
+        },
+        {
+          "date": "2025-02-06",
+          "open": 76.076,
+          "high": 76.9889,
+          "low": 74.1,
+          "close": 75,
+          "volume": 162500
+        },
+        {
+          "date": "2025-02-07",
+          "open": 75.075,
+          "high": 75.9759,
+          "low": 73.112,
+          "close": 74,
+          "volume": 165000
+        },
+        {
+          "date": "2025-02-10",
+          "open": 74.074,
+          "high": 74.9629,
+          "low": 72.124,
+          "close": 73,
+          "volume": 167500
+        },
+        {
+          "date": "2025-02-11",
+          "open": 73.073,
+          "high": 73.9499,
+          "low": 71.136,
+          "close": 72,
+          "volume": 170000
+        },
+        {
+          "date": "2025-02-12",
+          "open": 72.072,
+          "high": 72.9369,
+          "low": 70.148,
+          "close": 71,
+          "volume": 172500
+        },
+        {
+          "date": "2025-02-13",
+          "open": 71.071,
+          "high": 71.9239,
+          "low": 69.16,
+          "close": 70,
+          "volume": 175000
+        },
+        {
+          "date": "2025-02-14",
+          "open": 70.07,
+          "high": 70.9108,
+          "low": 68.172,
+          "close": 69,
+          "volume": 177500
+        },
+        {
+          "date": "2025-02-17",
+          "open": 69.069,
+          "high": 69.8978,
+          "low": 67.184,
+          "close": 68,
+          "volume": 180000
+        },
+        {
+          "date": "2025-02-18",
+          "open": 68.068,
+          "high": 68.8848,
+          "low": 66.196,
+          "close": 67,
+          "volume": 182500
+        },
+        {
+          "date": "2025-02-19",
+          "open": 67.067,
+          "high": 68.816,
+          "low": 66.2622,
+          "close": 68,
+          "volume": 185000
+        },
+        {
+          "date": "2025-02-20",
+          "open": 68.068,
+          "high": 69.828,
+          "low": 67.2512,
+          "close": 69,
+          "volume": 187500
+        },
+        {
+          "date": "2025-02-21",
+          "open": 69.069,
+          "high": 70.84,
+          "low": 68.2402,
+          "close": 70,
+          "volume": 190000
+        },
+        {
+          "date": "2025-02-24",
+          "open": 70.07,
+          "high": 72.864,
+          "low": 69.2292,
+          "close": 72,
+          "volume": 192500
+        },
+        {
+          "date": "2025-02-25",
+          "open": 72.072,
+          "high": 74.888,
+          "low": 71.2071,
+          "close": 74,
+          "volume": 195000
+        },
+        {
+          "date": "2025-02-26",
+          "open": 74.074,
+          "high": 76.912,
+          "low": 73.1851,
+          "close": 76,
+          "volume": 197500
+        },
+        {
+          "date": "2025-02-27",
+          "open": 76.076,
+          "high": 79.948,
+          "low": 75.1631,
+          "close": 79,
+          "volume": 200000
+        },
+        {
+          "date": "2025-02-28",
+          "open": 79.079,
+          "high": 83.996,
+          "low": 78.1301,
+          "close": 83,
+          "volume": 202500
+        },
+        {
+          "date": "2025-03-03",
+          "open": 83.083,
+          "high": 89.056,
+          "low": 82.086,
+          "close": 88,
+          "volume": 205000
+        }
+      ],
+      "rules": [
+        {
+          "id": "ind-ema9-x-ema21",
+          "scope": "any-scanned-symbol",
+          "exchange": null,
+          "symbol": null,
+          "condition": {
+            "kind": "indicator",
+            "left": "ema.9",
+            "right": "ema.21",
+            "operator": "crosses_above",
+            "value": null
+          }
+        },
+        {
+          "id": "ind-close-above-ema21",
+          "scope": "any-scanned-symbol",
+          "exchange": null,
+          "symbol": null,
+          "condition": {
+            "kind": "indicator",
+            "left": "price.close",
+            "right": "ema.21",
+            "operator": "above",
+            "value": null
+          }
+        },
+        {
+          "id": "ind-ema9-above-70",
+          "scope": "any-scanned-symbol",
+          "exchange": null,
+          "symbol": null,
+          "condition": {
+            "kind": "indicator",
+            "left": "ema.9",
+            "right": null,
+            "operator": "above",
+            "value": 70
+          }
+        }
+      ],
+      "expectedHits": [
+        {
+          "ruleId": "ind-ema9-x-ema21",
+          "exchange": "NSE",
+          "symbol": "EMAX",
+          "date": "2025-03-03",
+          "triggerValue": 77.930317824
+        },
+        {
+          "ruleId": "ind-close-above-ema21",
+          "exchange": "NSE",
+          "symbol": "EMAX",
+          "date": "2025-03-03",
+          "triggerValue": 88
+        },
+        {
+          "ruleId": "ind-ema9-above-70",
+          "exchange": "NSE",
+          "symbol": "EMAX",
+          "date": "2025-03-03",
+          "triggerValue": 77.930317824
+        }
+      ]
+    },
+    {
+      "id": "indicator_rsi_rounding_and_short_prev_guard",
+      "exchange": "NSE",
+      "symbol": "RSITEST",
+      "lookbackBars": 100,
+      "bars": [
+        {
+          "date": "2025-01-02",
+          "open": 99.5,
+          "high": 101.2,
+          "low": 98.306,
+          "close": 100,
+          "volume": 100000
+        },
+        {
+          "date": "2025-01-03",
+          "open": 100.1,
+          "high": 101.3012,
+          "low": 97.812,
+          "close": 99,
+          "volume": 102500
+        },
+        {
+          "date": "2025-01-06",
+          "open": 99.099,
+          "high": 100.2882,
+          "low": 96.824,
+          "close": 98,
+          "volume": 105000
+        },
+        {
+          "date": "2025-01-07",
+          "open": 98.098,
+          "high": 99.2752,
+          "low": 95.836,
+          "close": 97,
+          "volume": 107500
+        },
+        {
+          "date": "2025-01-08",
+          "open": 97.097,
+          "high": 98.2622,
+          "low": 94.848,
+          "close": 96,
+          "volume": 110000
+        },
+        {
+          "date": "2025-01-09",
+          "open": 96.096,
+          "high": 97.2492,
+          "low": 93.86,
+          "close": 95,
+          "volume": 112500
+        },
+        {
+          "date": "2025-01-10",
+          "open": 95.095,
+          "high": 96.2361,
+          "low": 92.872,
+          "close": 94,
+          "volume": 115000
+        },
+        {
+          "date": "2025-01-13",
+          "open": 94.094,
+          "high": 95.2231,
+          "low": 91.884,
+          "close": 93,
+          "volume": 117500
+        },
+        {
+          "date": "2025-01-14",
+          "open": 93.093,
+          "high": 94.2101,
+          "low": 90.896,
+          "close": 92,
+          "volume": 120000
+        },
+        {
+          "date": "2025-01-15",
+          "open": 92.092,
+          "high": 93.1971,
+          "low": 89.908,
+          "close": 91,
+          "volume": 122500
+        },
+        {
+          "date": "2025-01-16",
+          "open": 91.091,
+          "high": 92.1841,
+          "low": 88.92,
+          "close": 90,
+          "volume": 125000
+        },
+        {
+          "date": "2025-01-17",
+          "open": 90.09,
+          "high": 91.1711,
+          "low": 87.932,
+          "close": 89,
+          "volume": 127500
+        },
+        {
+          "date": "2025-01-20",
+          "open": 89.089,
+          "high": 90.1581,
+          "low": 86.944,
+          "close": 88,
+          "volume": 130000
+        },
+        {
+          "date": "2025-01-21",
+          "open": 88.088,
+          "high": 89.1451,
+          "low": 85.956,
+          "close": 87,
+          "volume": 132500
+        },
+        {
+          "date": "2025-01-22",
+          "open": 87.087,
+          "high": 88.132,
+          "low": 84.968,
+          "close": 86,
+          "volume": 135000
+        },
+        {
+          "date": "2025-01-23",
+          "open": 86.086,
+          "high": 87.119,
+          "low": 83.98,
+          "close": 85,
+          "volume": 137500
+        },
+        {
+          "date": "2025-01-24",
+          "open": 85.085,
+          "high": 86.106,
+          "low": 82.992,
+          "close": 84,
+          "volume": 140000
+        },
+        {
+          "date": "2025-01-27",
+          "open": 84.084,
+          "high": 85.093,
+          "low": 82.004,
+          "close": 83,
+          "volume": 142500
+        },
+        {
+          "date": "2025-01-28",
+          "open": 83.083,
+          "high": 84.08,
+          "low": 81.016,
+          "close": 82,
+          "volume": 145000
+        },
+        {
+          "date": "2025-01-29",
+          "open": 82.082,
+          "high": 83.067,
+          "low": 80.028,
+          "close": 81,
+          "volume": 147500
+        },
+        {
+          "date": "2025-01-30",
+          "open": 81.081,
+          "high": 82.054,
+          "low": 79.04,
+          "close": 80,
+          "volume": 150000
+        },
+        {
+          "date": "2025-01-31",
+          "open": 80.08,
+          "high": 81.041,
+          "low": 78.052,
+          "close": 79,
+          "volume": 152500
+        },
+        {
+          "date": "2025-02-03",
+          "open": 79.079,
+          "high": 80.0279,
+          "low": 77.064,
+          "close": 78,
+          "volume": 155000
+        },
+        {
+          "date": "2025-02-04",
+          "open": 78.078,
+          "high": 79.0149,
+          "low": 76.076,
+          "close": 77,
+          "volume": 157500
+        },
+        {
+          "date": "2025-02-05",
+          "open": 77.077,
+          "high": 78.0019,
+          "low": 75.088,
+          "close": 76,
+          "volume": 160000
+        },
+        {
+          "date": "2025-02-06",
+          "open": 76.076,
+          "high": 76.9889,
+          "low": 74.1,
+          "close": 75,
+          "volume": 162500
+        },
+        {
+          "date": "2025-02-07",
+          "open": 75.075,
+          "high": 75.9759,
+          "low": 73.112,
+          "close": 74,
+          "volume": 165000
+        },
+        {
+          "date": "2025-02-10",
+          "open": 74.074,
+          "high": 74.9629,
+          "low": 72.124,
+          "close": 73,
+          "volume": 167500
+        },
+        {
+          "date": "2025-02-11",
+          "open": 73.073,
+          "high": 73.9499,
+          "low": 71.136,
+          "close": 72,
+          "volume": 170000
+        },
+        {
+          "date": "2025-02-12",
+          "open": 72.072,
+          "high": 72.9369,
+          "low": 70.148,
+          "close": 71,
+          "volume": 172500
+        },
+        {
+          "date": "2025-02-13",
+          "open": 71.071,
+          "high": 71.9239,
+          "low": 69.16,
+          "close": 70,
+          "volume": 175000
+        },
+        {
+          "date": "2025-02-14",
+          "open": 70.07,
+          "high": 70.9108,
+          "low": 68.172,
+          "close": 69,
+          "volume": 177500
+        },
+        {
+          "date": "2025-02-17",
+          "open": 69.069,
+          "high": 69.8978,
+          "low": 67.184,
+          "close": 68,
+          "volume": 180000
+        },
+        {
+          "date": "2025-02-18",
+          "open": 68.068,
+          "high": 68.8848,
+          "low": 66.196,
+          "close": 67,
+          "volume": 182500
+        },
+        {
+          "date": "2025-02-19",
+          "open": 67.067,
+          "high": 68.816,
+          "low": 66.2622,
+          "close": 68,
+          "volume": 185000
+        },
+        {
+          "date": "2025-02-20",
+          "open": 68.068,
+          "high": 69.828,
+          "low": 67.2512,
+          "close": 69,
+          "volume": 187500
+        },
+        {
+          "date": "2025-02-21",
+          "open": 69.069,
+          "high": 70.84,
+          "low": 68.2402,
+          "close": 70,
+          "volume": 190000
+        },
+        {
+          "date": "2025-02-24",
+          "open": 70.07,
+          "high": 72.864,
+          "low": 69.2292,
+          "close": 72,
+          "volume": 192500
+        },
+        {
+          "date": "2025-02-25",
+          "open": 72.072,
+          "high": 74.888,
+          "low": 71.2071,
+          "close": 74,
+          "volume": 195000
+        },
+        {
+          "date": "2025-02-26",
+          "open": 74.074,
+          "high": 76.912,
+          "low": 73.1851,
+          "close": 76,
+          "volume": 197500
+        },
+        {
+          "date": "2025-02-27",
+          "open": 76.076,
+          "high": 79.948,
+          "low": 75.1631,
+          "close": 79,
+          "volume": 200000
+        },
+        {
+          "date": "2025-02-28",
+          "open": 79.079,
+          "high": 83.996,
+          "low": 78.1301,
+          "close": 83,
+          "volume": 202500
+        },
+        {
+          "date": "2025-03-03",
+          "open": 83.083,
+          "high": 89.056,
+          "low": 82.086,
+          "close": 88,
+          "volume": 205000
+        },
+        {
+          "date": "2025-03-04",
+          "open": 88.088,
+          "high": 95.128,
+          "low": 87.0309,
+          "close": 94,
+          "volume": 207500
+        },
+        {
+          "date": "2025-03-05",
+          "open": 94.094,
+          "high": 103.224,
+          "low": 92.9649,
+          "close": 102,
+          "volume": 210000
+        }
+      ],
+      "rules": [
+        {
+          "id": "ind-rsi-cross-80",
+          "scope": "any-scanned-symbol",
+          "exchange": null,
+          "symbol": null,
+          "condition": {
+            "kind": "indicator",
+            "left": "rsi.14",
+            "right": null,
+            "operator": "crosses_above",
+            "value": 80
+          }
+        },
+        {
+          "id": "ind-rsi-exact-eq-miss",
+          "scope": "any-scanned-symbol",
+          "exchange": null,
+          "symbol": null,
+          "condition": {
+            "kind": "indicator",
+            "left": "rsi.14",
+            "right": null,
+            "operator": "above",
+            "value": 82.25
+          }
+        },
+        {
+          "id": "ind-rsi-just-below-hit",
+          "scope": "any-scanned-symbol",
+          "exchange": null,
+          "symbol": null,
+          "condition": {
+            "kind": "indicator",
+            "left": "rsi.14",
+            "right": null,
+            "operator": "above",
+            "value": 82.24
+          }
+        }
+      ],
+      "expectedHits": [
+        {
+          "ruleId": "ind-rsi-cross-80",
+          "exchange": "NSE",
+          "symbol": "RSITEST",
+          "date": "2025-03-05",
+          "triggerValue": 82.25
+        },
+        {
+          "ruleId": "ind-rsi-just-below-hit",
+          "exchange": "NSE",
+          "symbol": "RSITEST",
+          "date": "2025-03-05",
+          "triggerValue": 82.25
+        }
+      ]
+    },
+    {
+      "id": "indicator_rsi_requires_finite_previous_even_for_above",
+      "exchange": "NSE",
+      "symbol": "RSISHORT",
+      "lookbackBars": 100,
+      "bars": [
+        {
+          "date": "2025-01-02",
+          "open": 99.5,
+          "high": 101.2,
+          "low": 98.306,
+          "close": 100,
+          "volume": 100000
+        },
+        {
+          "date": "2025-01-03",
+          "open": 100.1,
+          "high": 102.212,
+          "low": 98.8988,
+          "close": 101,
+          "volume": 102500
+        },
+        {
+          "date": "2025-01-06",
+          "open": 101.101,
+          "high": 103.224,
+          "low": 99.8878,
+          "close": 102,
+          "volume": 105000
+        },
+        {
+          "date": "2025-01-07",
+          "open": 102.102,
+          "high": 104.236,
+          "low": 100.8768,
+          "close": 103,
+          "volume": 107500
+        },
+        {
+          "date": "2025-01-08",
+          "open": 103.103,
+          "high": 105.248,
+          "low": 101.8658,
+          "close": 104,
+          "volume": 110000
+        },
+        {
+          "date": "2025-01-09",
+          "open": 104.104,
+          "high": 106.26,
+          "low": 102.8548,
+          "close": 105,
+          "volume": 112500
+        },
+        {
+          "date": "2025-01-10",
+          "open": 105.105,
+          "high": 107.272,
+          "low": 103.8437,
+          "close": 106,
+          "volume": 115000
+        },
+        {
+          "date": "2025-01-13",
+          "open": 106.106,
+          "high": 108.284,
+          "low": 104.8327,
+          "close": 107,
+          "volume": 117500
+        },
+        {
+          "date": "2025-01-14",
+          "open": 107.107,
+          "high": 109.296,
+          "low": 105.8217,
+          "close": 108,
+          "volume": 120000
+        },
+        {
+          "date": "2025-01-15",
+          "open": 108.108,
+          "high": 110.308,
+          "low": 106.8107,
+          "close": 109,
+          "volume": 122500
+        },
+        {
+          "date": "2025-01-16",
+          "open": 109.109,
+          "high": 111.32,
+          "low": 107.7997,
+          "close": 110,
+          "volume": 125000
+        },
+        {
+          "date": "2025-01-17",
+          "open": 110.11,
+          "high": 112.332,
+          "low": 108.7887,
+          "close": 111,
+          "volume": 127500
+        },
+        {
+          "date": "2025-01-20",
+          "open": 111.111,
+          "high": 113.344,
+          "low": 109.7777,
+          "close": 112,
+          "volume": 130000
+        },
+        {
+          "date": "2025-01-21",
+          "open": 112.112,
+          "high": 114.356,
+          "low": 110.7667,
+          "close": 113,
+          "volume": 132500
+        },
+        {
+          "date": "2025-01-22",
+          "open": 113.113,
+          "high": 115.368,
+          "low": 111.7556,
+          "close": 114,
+          "volume": 135000
+        }
+      ],
+      "rules": [
+        {
+          "id": "ind-rsi-short-above-must-skip",
+          "scope": "any-scanned-symbol",
+          "exchange": null,
+          "symbol": null,
+          "condition": {
+            "kind": "indicator",
+            "left": "rsi.14",
+            "right": null,
+            "operator": "above",
+            "value": 50
+          }
+        }
+      ],
+      "expectedHits": []
+    },
+    {
+      "id": "indicator_macd_cross_up_and_down",
+      "exchange": "NSE",
+      "symbol": "MACDUP",
+      "lookbackBars": 100,
+      "bars": [
+        {
+          "date": "2025-01-02",
+          "open": 99.5,
+          "high": 101.2,
+          "low": 98.306,
+          "close": 100,
+          "volume": 100000
+        },
+        {
+          "date": "2025-01-03",
+          "open": 100.1,
+          "high": 101.3012,
+          "low": 97.812,
+          "close": 99,
+          "volume": 102500
+        },
+        {
+          "date": "2025-01-06",
+          "open": 99.099,
+          "high": 100.2882,
+          "low": 96.824,
+          "close": 98,
+          "volume": 105000
+        },
+        {
+          "date": "2025-01-07",
+          "open": 98.098,
+          "high": 99.2752,
+          "low": 95.836,
+          "close": 97,
+          "volume": 107500
+        },
+        {
+          "date": "2025-01-08",
+          "open": 97.097,
+          "high": 98.2622,
+          "low": 94.848,
+          "close": 96,
+          "volume": 110000
+        },
+        {
+          "date": "2025-01-09",
+          "open": 96.096,
+          "high": 97.2492,
+          "low": 93.86,
+          "close": 95,
+          "volume": 112500
+        },
+        {
+          "date": "2025-01-10",
+          "open": 95.095,
+          "high": 96.2361,
+          "low": 92.872,
+          "close": 94,
+          "volume": 115000
+        },
+        {
+          "date": "2025-01-13",
+          "open": 94.094,
+          "high": 95.2231,
+          "low": 91.884,
+          "close": 93,
+          "volume": 117500
+        },
+        {
+          "date": "2025-01-14",
+          "open": 93.093,
+          "high": 94.2101,
+          "low": 90.896,
+          "close": 92,
+          "volume": 120000
+        },
+        {
+          "date": "2025-01-15",
+          "open": 92.092,
+          "high": 93.1971,
+          "low": 89.908,
+          "close": 91,
+          "volume": 122500
+        },
+        {
+          "date": "2025-01-16",
+          "open": 91.091,
+          "high": 92.1841,
+          "low": 88.92,
+          "close": 90,
+          "volume": 125000
+        },
+        {
+          "date": "2025-01-17",
+          "open": 90.09,
+          "high": 91.1711,
+          "low": 87.932,
+          "close": 89,
+          "volume": 127500
+        },
+        {
+          "date": "2025-01-20",
+          "open": 89.089,
+          "high": 90.1581,
+          "low": 86.944,
+          "close": 88,
+          "volume": 130000
+        },
+        {
+          "date": "2025-01-21",
+          "open": 88.088,
+          "high": 89.1451,
+          "low": 85.956,
+          "close": 87,
+          "volume": 132500
+        },
+        {
+          "date": "2025-01-22",
+          "open": 87.087,
+          "high": 88.132,
+          "low": 84.968,
+          "close": 86,
+          "volume": 135000
+        },
+        {
+          "date": "2025-01-23",
+          "open": 86.086,
+          "high": 87.119,
+          "low": 83.98,
+          "close": 85,
+          "volume": 137500
+        },
+        {
+          "date": "2025-01-24",
+          "open": 85.085,
+          "high": 86.106,
+          "low": 82.992,
+          "close": 84,
+          "volume": 140000
+        },
+        {
+          "date": "2025-01-27",
+          "open": 84.084,
+          "high": 85.093,
+          "low": 82.004,
+          "close": 83,
+          "volume": 142500
+        },
+        {
+          "date": "2025-01-28",
+          "open": 83.083,
+          "high": 84.08,
+          "low": 81.016,
+          "close": 82,
+          "volume": 145000
+        },
+        {
+          "date": "2025-01-29",
+          "open": 82.082,
+          "high": 83.067,
+          "low": 80.028,
+          "close": 81,
+          "volume": 147500
+        },
+        {
+          "date": "2025-01-30",
+          "open": 81.081,
+          "high": 82.054,
+          "low": 79.04,
+          "close": 80,
+          "volume": 150000
+        },
+        {
+          "date": "2025-01-31",
+          "open": 80.08,
+          "high": 81.041,
+          "low": 78.052,
+          "close": 79,
+          "volume": 152500
+        },
+        {
+          "date": "2025-02-03",
+          "open": 79.079,
+          "high": 80.0279,
+          "low": 77.064,
+          "close": 78,
+          "volume": 155000
+        },
+        {
+          "date": "2025-02-04",
+          "open": 78.078,
+          "high": 79.0149,
+          "low": 76.076,
+          "close": 77,
+          "volume": 157500
+        },
+        {
+          "date": "2025-02-05",
+          "open": 77.077,
+          "high": 78.0019,
+          "low": 75.088,
+          "close": 76,
+          "volume": 160000
+        },
+        {
+          "date": "2025-02-06",
+          "open": 76.076,
+          "high": 76.9889,
+          "low": 74.1,
+          "close": 75,
+          "volume": 162500
+        },
+        {
+          "date": "2025-02-07",
+          "open": 75.075,
+          "high": 75.9759,
+          "low": 73.112,
+          "close": 74,
+          "volume": 165000
+        },
+        {
+          "date": "2025-02-10",
+          "open": 74.074,
+          "high": 74.9629,
+          "low": 72.124,
+          "close": 73,
+          "volume": 167500
+        },
+        {
+          "date": "2025-02-11",
+          "open": 73.073,
+          "high": 73.9499,
+          "low": 71.136,
+          "close": 72,
+          "volume": 170000
+        },
+        {
+          "date": "2025-02-12",
+          "open": 72.072,
+          "high": 72.9369,
+          "low": 70.148,
+          "close": 71,
+          "volume": 172500
+        },
+        {
+          "date": "2025-02-13",
+          "open": 71.071,
+          "high": 71.9239,
+          "low": 69.16,
+          "close": 70,
+          "volume": 175000
+        },
+        {
+          "date": "2025-02-14",
+          "open": 70.07,
+          "high": 70.9108,
+          "low": 68.172,
+          "close": 69,
+          "volume": 177500
+        },
+        {
+          "date": "2025-02-17",
+          "open": 69.069,
+          "high": 69.8978,
+          "low": 67.184,
+          "close": 68,
+          "volume": 180000
+        },
+        {
+          "date": "2025-02-18",
+          "open": 68.068,
+          "high": 68.8848,
+          "low": 66.196,
+          "close": 67,
+          "volume": 182500
+        },
+        {
+          "date": "2025-02-19",
+          "open": 67.067,
+          "high": 68.816,
+          "low": 66.2622,
+          "close": 68,
+          "volume": 185000
+        }
+      ],
+      "rules": [
+        {
+          "id": "ind-macd-x-up",
+          "scope": "any-scanned-symbol",
+          "exchange": null,
+          "symbol": null,
+          "condition": {
+            "kind": "indicator",
+            "left": "macd.12.26.9",
+            "right": "macdSignal.12.26.9",
+            "operator": "crosses_above",
+            "value": null
+          }
+        },
+        {
+          "id": "ind-macd-x-down-miss",
+          "scope": "any-scanned-symbol",
+          "exchange": null,
+          "symbol": null,
+          "condition": {
+            "kind": "indicator",
+            "left": "macd.12.26.9",
+            "right": "macdSignal.12.26.9",
+            "operator": "crosses_below",
+            "value": null
+          }
+        }
+      ],
+      "expectedHits": [
+        {
+          "ruleId": "ind-macd-x-up",
+          "exchange": "NSE",
+          "symbol": "MACDUP",
+          "date": "2025-02-19",
+          "triggerValue": -6.840455840455846
+        }
+      ]
+    },
+    {
+      "id": "indicator_macd_cross_down",
+      "exchange": "NSE",
+      "symbol": "MACDDN",
+      "lookbackBars": 100,
+      "bars": [
+        {
+          "date": "2025-01-02",
+          "open": 49.75,
+          "high": 50.6,
+          "low": 49.153,
+          "close": 50,
+          "volume": 100000
+        },
+        {
+          "date": "2025-01-03",
+          "open": 50.05,
+          "high": 51.612,
+          "low": 49.4494,
+          "close": 51,
+          "volume": 102500
+        },
+        {
+          "date": "2025-01-06",
+          "open": 51.051,
+          "high": 52.624,
+          "low": 50.4384,
+          "close": 52,
+          "volume": 105000
+        },
+        {
+          "date": "2025-01-07",
+          "open": 52.052,
+          "high": 53.636,
+          "low": 51.4274,
+          "close": 53,
+          "volume": 107500
+        },
+        {
+          "date": "2025-01-08",
+          "open": 53.053,
+          "high": 54.648,
+          "low": 52.4164,
+          "close": 54,
+          "volume": 110000
+        },
+        {
+          "date": "2025-01-09",
+          "open": 54.054,
+          "high": 55.66,
+          "low": 53.4054,
+          "close": 55,
+          "volume": 112500
+        },
+        {
+          "date": "2025-01-10",
+          "open": 55.055,
+          "high": 56.672,
+          "low": 54.3943,
+          "close": 56,
+          "volume": 115000
+        },
+        {
+          "date": "2025-01-13",
+          "open": 56.056,
+          "high": 57.684,
+          "low": 55.3833,
+          "close": 57,
+          "volume": 117500
+        },
+        {
+          "date": "2025-01-14",
+          "open": 57.057,
+          "high": 58.696,
+          "low": 56.3723,
+          "close": 58,
+          "volume": 120000
+        },
+        {
+          "date": "2025-01-15",
+          "open": 58.058,
+          "high": 59.708,
+          "low": 57.3613,
+          "close": 59,
+          "volume": 122500
+        },
+        {
+          "date": "2025-01-16",
+          "open": 59.059,
+          "high": 60.72,
+          "low": 58.3503,
+          "close": 60,
+          "volume": 125000
+        },
+        {
+          "date": "2025-01-17",
+          "open": 60.06,
+          "high": 61.732,
+          "low": 59.3393,
+          "close": 61,
+          "volume": 127500
+        },
+        {
+          "date": "2025-01-20",
+          "open": 61.061,
+          "high": 62.744,
+          "low": 60.3283,
+          "close": 62,
+          "volume": 130000
+        },
+        {
+          "date": "2025-01-21",
+          "open": 62.062,
+          "high": 63.756,
+          "low": 61.3173,
+          "close": 63,
+          "volume": 132500
+        },
+        {
+          "date": "2025-01-22",
+          "open": 63.063,
+          "high": 64.768,
+          "low": 62.3062,
+          "close": 64,
+          "volume": 135000
+        },
+        {
+          "date": "2025-01-23",
+          "open": 64.064,
+          "high": 65.78,
+          "low": 63.2952,
+          "close": 65,
+          "volume": 137500
+        },
+        {
+          "date": "2025-01-24",
+          "open": 65.065,
+          "high": 66.792,
+          "low": 64.2842,
+          "close": 66,
+          "volume": 140000
+        },
+        {
+          "date": "2025-01-27",
+          "open": 66.066,
+          "high": 67.804,
+          "low": 65.2732,
+          "close": 67,
+          "volume": 142500
+        },
+        {
+          "date": "2025-01-28",
+          "open": 67.067,
+          "high": 68.816,
+          "low": 66.2622,
+          "close": 68,
+          "volume": 145000
+        },
+        {
+          "date": "2025-01-29",
+          "open": 68.068,
+          "high": 69.828,
+          "low": 67.2512,
+          "close": 69,
+          "volume": 147500
+        },
+        {
+          "date": "2025-01-30",
+          "open": 69.069,
+          "high": 70.84,
+          "low": 68.2402,
+          "close": 70,
+          "volume": 150000
+        },
+        {
+          "date": "2025-01-31",
+          "open": 70.07,
+          "high": 71.852,
+          "low": 69.2292,
+          "close": 71,
+          "volume": 152500
+        },
+        {
+          "date": "2025-02-03",
+          "open": 71.071,
+          "high": 72.864,
+          "low": 70.2181,
+          "close": 72,
+          "volume": 155000
+        },
+        {
+          "date": "2025-02-04",
+          "open": 72.072,
+          "high": 73.876,
+          "low": 71.2071,
+          "close": 73,
+          "volume": 157500
+        },
+        {
+          "date": "2025-02-05",
+          "open": 73.073,
+          "high": 74.888,
+          "low": 72.1961,
+          "close": 74,
+          "volume": 160000
+        },
+        {
+          "date": "2025-02-06",
+          "open": 74.074,
+          "high": 75.9,
+          "low": 73.1851,
+          "close": 75,
+          "volume": 162500
+        },
+        {
+          "date": "2025-02-07",
+          "open": 75.075,
+          "high": 76.912,
+          "low": 74.1741,
+          "close": 76,
+          "volume": 165000
+        },
+        {
+          "date": "2025-02-10",
+          "open": 76.076,
+          "high": 77.924,
+          "low": 75.1631,
+          "close": 77,
+          "volume": 167500
+        },
+        {
+          "date": "2025-02-11",
+          "open": 77.077,
+          "high": 78.936,
+          "low": 76.1521,
+          "close": 78,
+          "volume": 170000
+        },
+        {
+          "date": "2025-02-12",
+          "open": 78.078,
+          "high": 79.948,
+          "low": 77.1411,
+          "close": 79,
+          "volume": 172500
+        },
+        {
+          "date": "2025-02-13",
+          "open": 79.079,
+          "high": 80.96,
+          "low": 78.1301,
+          "close": 80,
+          "volume": 175000
+        },
+        {
+          "date": "2025-02-14",
+          "open": 80.08,
+          "high": 81.972,
+          "low": 79.119,
+          "close": 81,
+          "volume": 177500
+        },
+        {
+          "date": "2025-02-17",
+          "open": 81.081,
+          "high": 82.984,
+          "low": 80.108,
+          "close": 82,
+          "volume": 180000
+        },
+        {
+          "date": "2025-02-18",
+          "open": 82.082,
+          "high": 83.996,
+          "low": 81.097,
+          "close": 83,
+          "volume": 182500
+        },
+        {
+          "date": "2025-02-19",
+          "open": 83.083,
+          "high": 85.008,
+          "low": 82.086,
+          "close": 84,
+          "volume": 185000
+        },
+        {
+          "date": "2025-02-20",
+          "open": 84.084,
+          "high": 86.02,
+          "low": 83.075,
+          "close": 85,
+          "volume": 187500
+        },
+        {
+          "date": "2025-02-21",
+          "open": 85.085,
+          "high": 87.032,
+          "low": 84.064,
+          "close": 86,
+          "volume": 190000
+        },
+        {
+          "date": "2025-02-24",
+          "open": 86.086,
+          "high": 88.044,
+          "low": 85.053,
+          "close": 87,
+          "volume": 192500
+        },
+        {
+          "date": "2025-02-25",
+          "open": 87.087,
+          "high": 89.056,
+          "low": 86.042,
+          "close": 88,
+          "volume": 195000
+        },
+        {
+          "date": "2025-02-26",
+          "open": 88.088,
+          "high": 90.068,
+          "low": 87.0309,
+          "close": 89,
+          "volume": 197500
+        },
+        {
+          "date": "2025-02-27",
+          "open": 89.089,
+          "high": 91.08,
+          "low": 88.0199,
+          "close": 90,
+          "volume": 200000
+        },
+        {
+          "date": "2025-02-28",
+          "open": 90.09,
+          "high": 91.1711,
+          "low": 87.932,
+          "close": 89,
+          "volume": 202500
+        }
+      ],
+      "rules": [
+        {
+          "id": "ind-macd-x-down",
+          "scope": "any-scanned-symbol",
+          "exchange": null,
+          "symbol": null,
+          "condition": {
+            "kind": "indicator",
+            "left": "macd.12.26.9",
+            "right": "macdSignal.12.26.9",
+            "operator": "crosses_below",
+            "value": null
+          }
+        }
+      ],
+      "expectedHits": [
+        {
+          "ruleId": "ind-macd-x-down",
+          "exchange": "NSE",
+          "symbol": "MACDDN",
+          "date": "2025-02-28",
+          "triggerValue": 6.840455840455846
+        }
+      ]
+    },
+    {
+      "id": "drawing_hline_trendline_ray_and_lookback_slice",
+      "exchange": "NSE",
+      "symbol": "DRAWTEST",
+      "lookbackBars": 8,
+      "bars": [
+        {
+          "date": "2025-01-02",
+          "open": 99.5,
+          "high": 101.2,
+          "low": 98.306,
+          "close": 100,
+          "volume": 100000
+        },
+        {
+          "date": "2025-01-03",
+          "open": 100.1,
+          "high": 103.224,
+          "low": 98.8988,
+          "close": 102,
+          "volume": 102500
+        },
+        {
+          "date": "2025-01-06",
+          "open": 102.102,
+          "high": 105.248,
+          "low": 100.8768,
+          "close": 104,
+          "volume": 105000
+        },
+        {
+          "date": "2025-01-07",
+          "open": 104.104,
+          "high": 107.272,
+          "low": 102.8548,
+          "close": 106,
+          "volume": 107500
+        },
+        {
+          "date": "2025-01-08",
+          "open": 106.106,
+          "high": 109.296,
+          "low": 104.8327,
+          "close": 108,
+          "volume": 110000
+        },
+        {
+          "date": "2025-01-09",
+          "open": 108.108,
+          "high": 111.32,
+          "low": 106.8107,
+          "close": 110,
+          "volume": 112500
+        },
+        {
+          "date": "2025-01-10",
+          "open": 110.11,
+          "high": 113.344,
+          "low": 108.7887,
+          "close": 112,
+          "volume": 115000
+        },
+        {
+          "date": "2025-01-13",
+          "open": 112.112,
+          "high": 115.368,
+          "low": 110.7667,
+          "close": 114,
+          "volume": 117500
+        },
+        {
+          "date": "2025-01-14",
+          "open": 114.114,
+          "high": 116.38,
+          "low": 112.7446,
+          "close": 115,
+          "volume": 120000
+        },
+        {
+          "date": "2025-01-15",
+          "open": 115.115,
+          "high": 122.452,
+          "low": 113.7336,
+          "close": 121,
+          "volume": 122500
+        }
+      ],
+      "rules": [
+        {
+          "id": "d-hline-cross-above",
+          "scope": "current-chart",
+          "exchange": "NSE",
+          "symbol": "DRAWTEST",
+          "condition": {
+            "kind": "drawing",
+            "drawingKind": "hline",
+            "operator": "crosses_above",
+            "price": 118,
+            "startIndex": null,
+            "startDate": null,
+            "startPrice": null,
+            "endIndex": null,
+            "endDate": null,
+            "endPrice": null
+          }
+        },
+        {
+          "id": "d-hline-cross-below-miss",
+          "scope": "current-chart",
+          "exchange": "NSE",
+          "symbol": "DRAWTEST",
+          "condition": {
+            "kind": "drawing",
+            "drawingKind": "hline",
+            "operator": "crosses_below",
+            "price": 118,
+            "startIndex": null,
+            "startDate": null,
+            "startPrice": null,
+            "endIndex": null,
+            "endDate": null,
+            "endPrice": null
+          }
+        },
+        {
+          "id": "d-trendline-date-inside-slice",
+          "scope": "current-chart",
+          "exchange": "NSE",
+          "symbol": "DRAWTEST",
+          "condition": {
+            "kind": "drawing",
+            "drawingKind": "trendline",
+            "operator": "crosses",
+            "price": null,
+            "startIndex": 0,
+            "startDate": "2025-01-06",
+            "startPrice": 104,
+            "endIndex": 5,
+            "endDate": "2025-01-10",
+            "endPrice": 112
+          }
+        },
+        {
+          "id": "d-ray-fallback-index-when-date-outside-slice",
+          "scope": "current-chart",
+          "exchange": "NSE",
+          "symbol": "DRAWTEST",
+          "condition": {
+            "kind": "drawing",
+            "drawingKind": "ray",
+            "operator": "crosses_above",
+            "price": null,
+            "startIndex": 0,
+            "startDate": "2025-01-02",
+            "startPrice": 104,
+            "endIndex": 4,
+            "endDate": "2025-01-10",
+            "endPrice": 112
+          }
+        },
+        {
+          "id": "d-degenerate-same-index",
+          "scope": "current-chart",
+          "exchange": "NSE",
+          "symbol": "DRAWTEST",
+          "condition": {
+            "kind": "drawing",
+            "drawingKind": "trendline",
+            "operator": "crosses",
+            "price": null,
+            "startIndex": 2,
+            "startDate": "2025-01-08",
+            "startPrice": 108,
+            "endIndex": 2,
+            "endDate": "2025-01-08",
+            "endPrice": 112
+          }
+        }
+      ],
+      "expectedHits": [
+        {
+          "ruleId": "d-hline-cross-above",
+          "exchange": "NSE",
+          "symbol": "DRAWTEST",
+          "date": "2025-01-15",
+          "triggerValue": 121
+        },
+        {
+          "ruleId": "d-trendline-date-inside-slice",
+          "exchange": "NSE",
+          "symbol": "DRAWTEST",
+          "date": "2025-01-15",
+          "triggerValue": 121
+        },
+        {
+          "ruleId": "d-ray-fallback-index-when-date-outside-slice",
+          "exchange": "NSE",
+          "symbol": "DRAWTEST",
+          "date": "2025-01-15",
+          "triggerValue": 121
+        }
+      ]
+    }
+  ]
+}

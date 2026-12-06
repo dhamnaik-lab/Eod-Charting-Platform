@@ -1,6 +1,6 @@
 # Native Rust scanner — current coverage, remaining work, and TypeScript retirement gates
 
-**Status updated.** 24 November 2026 IST.
+**Status updated.** 6 December 2026 IST (WP-05 Phase 5A + 5B + 5C implemented, portable `D5961BB6...6A6F` built, isolated WebView2 CDP desktop acceptance PASS; commit/PR next).
 
 **Workstream:** EOD Charting Platform — E:\TA Projects\EOD Charting Platform  
 **Published source.** Main includes NS-R2 and NS-R3, gated WP-02 numeric history V2, WP-03 Daily Market corrections, bounded native preset and custom-signal routes, and the standalone TypeScript Custom Formula workflow. SCAN-PERF-01 pagination remains in preserved local work.
@@ -21,7 +21,7 @@ This is the **living** native-scanner roadmap. Earlier candidate-only statements
 | Four built-in visual signal presets | Explicit opt-in V1 pilot for raw preset-only latest scans with a 20–5,000 bar window | Focused checks and normal Windows portable parity and fallback passed. [WP-04 evidence](2026-11-24_WP04_SIGNAL_AND_FORMULA_PARITY.md#windows-portable-acceptance--24-november-2026-ist). |
 | Bounded custom signals | Explicit opt-in V1 for eligible standalone raw latest scans | Windows portable acceptance passed, with whole-selection TypeScript fallback for unsupported runs. [WP-04 evidence](2026-11-24_WP04_SIGNAL_AND_FORMULA_PARITY.md#windows-portable-acceptance-for-custom-signals--24-november-2026-ist) |
 | Custom Formula Scanner | Standalone TypeScript workflow on main | Actual-data Windows portable acceptance passed on NSE:NTPC for true, false, crossover and warm-up cases. [Desktop evidence](2026-11-24_WP04_SIGNAL_AND_FORMULA_PARITY.md#windows-portable-acceptance-for-custom-formula--24-november-2026-ist) |
-| Price, indicator, drawing and scanner-match alerts | TypeScript-owned | Native adapter refuses alert-bearing runs to avoid duplicate triggers and changed persistence. |
+| Price, indicator, drawing and scanner-match alerts | Opt-in WP-05 Phase 5A/5B/5C locally (bounded latest-only native `bar_alerts.rs` + alert-only `rules: []` path + TS `scanner_match`/hydration + dedicated `handleRunAlertScan` opt-in routing); historical (`lookbackBars === null`), `scannerId: null`, and custom-signal alert scans remain TypeScript-owned | TypeScript retains sole ownership of suppression, `en-IN` formatting, persistence, cancellation atomicity (0 partial triggers on native cancel), and whole-run fallback; isolated desktop acceptance PASS on portable `D5961BB6...6A6F`; commit/PR pending. |
 | External plugin scanners | Existing restricted plugin boundary | External packages remain metadata-only where applicable; no privileged untrusted execution. |
 | Adjusted-price / CA-dependent native requests | **HOLD / fail-closed** | CA-01 issuer-event/adjustment ownership must be settled separately; do not mutate raw .eod data. |
 
@@ -50,7 +50,7 @@ The **gate IDs** below are the original migration roadmap; they must not be conf
 | NS-R2: daily market scanners | **Implemented for latest-only**; bounded WP-01 Windows sample passed. C-1 formatting and the C-2/C-3 WP-03 changes are implemented. [WP-03 record](../changes/2026-11-23_WP03_DAILY_MARKET_RULES.md) | Compare complete eligible Windows runtime records before retiring TypeScript |
 | NS-R3: remaining chart patterns | **Merged in #137 (50 migrated + 4 gaps = 54 total)**; fixture parity and Windows automated gates passed | Two gap-pattern paths passed in WP-01. Broader eligible runtime coverage remains open. |
 | NS-R4: visual signals, custom signals, formulas | **Partial**. Four built-in presets have a bounded opt-in V1 pilot. | Built-in presets passed Windows portable acceptance. The bounded native custom-signal route passed focused checks and normal Windows portable acceptance. The standalone TypeScript formula workflow passed actual-data Windows portable acceptance and is on main. |
-| NS-R5: alert-equivalent execution | **Not migrated**; TypeScript-owned | Exactly-once triggers, persisted alert history, cancellation and fallback safeguards |
+| NS-R5: alert-equivalent execution | **Accepted locally (WP-05 Phase 5A + 5B + 5C; portable `D5961BB6...6A6F` CDP desktop acceptance PASS)** | Commit, PR, CI, and merge |
 | NS-R6: external plugin compatibility | **Boundary unresolved for retirement** | Explicit safe execution owner without auto-running untrusted plugin code |
 | NS-R7: historical and operational parity | **Partial**: paged pattern-only history and bounded numeric IPC coverage reporting are implemented. The numeric 1,000-endpoint cap persists | No silent truncation; correct lookback/UI (including reported fixed 20-bar input), cancellation/partial/error counts, DB switch/ABA, NSE/BSE and performance |
 | NS-R8: native-default migration | **Blocked / native OFF** | All intended supported paths plus one bundled Windows portable acceptance; explicit user approval |
@@ -69,13 +69,13 @@ The **gate IDs** below are the original migration roadmap; they must not be conf
 
 | Phase | Status | Scope and acceptance decision |
 | --- | --- | --- |
-| WP-05 · Alert parity | Next for scoping | Trace the current TypeScript alert paths and persisted history. Cover exactly-once behavior, retries, cancellation, database switching and whole-run fallback before proposing an opt-in route. |
+| WP-05 · Alert parity | Phase 5A + 5B + 5C implemented + isolated desktop acceptance PASS (`rustfmt`, Rust 152/152, typecheck, Vitest 490/490, portable `D5961BB6...6A6F` CDP 5/5 PASS); commit/PR next | Phase 5A (disabled/out-of-scope filtering + latest-only `scanner_match`), Phase 5B (Rust read-only `bar_alerts.rs` + 8-case/15-hit shared parity fixture + TS hydration/suppression/persistence), and Phase 5C (Rust alert-only `rules: []` + `barAlerts.alertOnly` + dedicated `handleRunAlertScan` opt-in native routing) passed automated checks and isolated WebView2 CDP desktop acceptance (`tmp/disposable/wp05-desktop-acceptance_214fc845a41d4971820347dc007672ea/wp05-acceptance-result.json`). Remaining: commit/open PR and merge after CI. |
 | WP-06 · External plugins | Open | Identify the supported execution owner, metadata boundary and compatibility checks for restricted external scanners. |
 | WP-07 · History and batching | Open | Decide whether to extend beyond 32 rules. Broader NSE/BSE, lookback, database-switch and performance checks remain. Production V2 enablement is a separate decision. |
 | WP-08 · Native default | On hold | Requires the remaining parity gates, bundled Windows portable acceptance and explicit approval. |
 | WP-09 · TypeScript retirement | On hold | Identify every remaining TypeScript owner and define supported replacements for alerts, formulas, plugins, chart consumers and fallback before removing a path. |
 
-For WP-05, start with the [alert evaluator and history](../../src/features/alerts/eodAlerts.ts), [Scanner batch runner](../../src/plugins/scanner/scannerRunner.ts), and [Scanner run and persistence flow](../../src/components/ScannerWindow.tsx). The first deliverable is a parity contract and a focused verification matrix for approval. The TypeScript alert path remains the current execution owner.
+For WP-05 acceptance, rebuild the Windows portable (`npm.cmd run tauri:portable:win`) and verify both **Run Scan** and **Run Alert Scan** (native alert-only `price`/`indicator`/`drawing`, mixed `scanner_match` + bar alerts, `once_per_symbol_date` re-run suppression, and All History / `scannerId: null` TypeScript fallback).
 
 ## Source map / inspection and validation boundaries
 

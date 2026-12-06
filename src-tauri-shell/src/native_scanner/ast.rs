@@ -716,25 +716,32 @@ fn parse_expr(
 pub fn parse_native_scan_request_v1(
     value: &Value,
 ) -> Result<NativeScanRequestV1, Vec<ValidationIssue>> {
-    parse_native_scan_request(value, false, false)
+    parse_native_scan_request(value, false, false, false)
 }
 
 pub(super) fn parse_native_numeric_history_request(
     value: &Value,
 ) -> Result<NativeScanRequestV1, Vec<ValidationIssue>> {
-    parse_native_scan_request(value, true, false)
+    parse_native_scan_request(value, true, false, false)
 }
 
 pub(super) fn parse_native_custom_signal_envelope(
     value: &Value,
 ) -> Result<NativeScanRequestV1, Vec<ValidationIssue>> {
-    parse_native_scan_request(value, false, true)
+    parse_native_scan_request(value, false, true, true)
+}
+
+pub(super) fn parse_native_bar_alert_request(
+    value: &Value,
+) -> Result<NativeScanRequestV1, Vec<ValidationIssue>> {
+    parse_native_scan_request(value, false, false, true)
 }
 
 fn parse_native_scan_request(
     value: &Value,
     allow_bse_settlement_suffix: bool,
     custom_signals: bool,
+    allow_empty_rules: bool,
 ) -> Result<NativeScanRequestV1, Vec<ValidationIssue>> {
     let mut issues: Vec<ValidationIssue> = Vec::new();
     let Some(root) = as_object(value, "request", &mut issues) else {
@@ -975,7 +982,7 @@ fn parse_native_scan_request(
             }
         })
         .and_then(|rules| {
-            if (!custom_signals && rules.is_empty()) || rules.len() > MAX_RULES {
+            if (!allow_empty_rules && rules.is_empty()) || rules.len() > MAX_RULES {
                 issues.push(ValidationIssue::new(
                     "request.rules",
                     "missing-rules",

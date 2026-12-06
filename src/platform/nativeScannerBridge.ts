@@ -15,6 +15,7 @@
 import { getTauriCore, getNativeTauriEvent } from './tauriDesktop';
 import { isNativeCustomSignalCapability, type NativeCustomSignalRequestV1 } from '@/features/scanner/nativeCustomSignals';
 import type {
+  NativeBarAlertBatchV1,
   NativeScanCancelAckV1,
   NativeScanCompleteEventV1,
   NativeScanErrorEventV1,
@@ -29,6 +30,7 @@ import {
   NATIVE_SCAN_SCHEMA_VERSION,
   NATIVE_SIGNAL_PRESET_EVALUATOR_VERSION,
   createNativeScannerCapabilitiesV1,
+  isNativeBarAlertCapability,
   isNativeSignalPresetId,
 } from '@/features/scanner/nativeScanContract';
 
@@ -58,6 +60,7 @@ export interface NativeScanStartOptions {
   workerCount?: number;
   eventBatchSize?: number;
   progressIntervalMs?: number;
+  barAlerts?: NativeBarAlertBatchV1;
 }
 
 export type NativeScanEvent =
@@ -122,11 +125,18 @@ export async function readNativeScannerCapabilities(includeSelection = false): P
       new Set(presetIds).size === presetIds.length
       ? present
       : undefined;
+    const barAlerts = raw.contractVersion === NATIVE_SCAN_CONTRACT_VERSION &&
+      raw.schemaVersion === NATIVE_SCAN_SCHEMA_VERSION &&
+      Number.isInteger(raw.workerCount) && (raw.workerCount ?? 0) > 0 &&
+      isNativeBarAlertCapability(raw.barAlerts)
+      ? raw.barAlerts
+      : undefined;
     return {
       contractVersion: NATIVE_SCAN_CONTRACT_VERSION,
       schemaVersion: NATIVE_SCAN_SCHEMA_VERSION,
       ...(signalPresets ? { signalPresets } : {}),
       ...(customSignals ? { customSignals } : {}),
+      ...(barAlerts ? { barAlerts } : {}),
       ...(customSignals && typeof raw.customSignalSelection === 'string' && raw.customSignalSelection.length > 0
         ? { customSignalSelection: raw.customSignalSelection } : {}),
       defaultEnabled: false,
@@ -247,6 +257,7 @@ export async function startNativeEodScan(
         ...(options.progressIntervalMs !== undefined
           ? { progressIntervalMs: options.progressIntervalMs }
           : {}),
+        ...(options.barAlerts !== undefined ? { barAlerts: options.barAlerts } : {}),
       },
     });
   } catch (error) {

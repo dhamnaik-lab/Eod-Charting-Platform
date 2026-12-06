@@ -213,7 +213,7 @@ pub struct ScanMatchBatchEventV1 {
     pub matches: Vec<ScanMatchV1>,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 #[serde(rename_all = "camelCase")]
 pub struct ScanCompleteEventV1 {
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -231,6 +231,9 @@ pub struct ScanCompleteEventV1 {
     /// Optional bounded coverage for completed numeric history evaluations.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub numeric_history_coverage: Vec<NumericHistoryCoverage>,
+    /// Optional bar-level alert hits emitted on an uncancelled completion.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub bar_alert_hits: Vec<super::bar_alerts::BarAlertHitV1>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
@@ -693,6 +696,11 @@ impl<'a, S: EventSink + ?Sized> EventEmitter<'a, S> {
                 rule_id: diagnostic.rule_id,
             })
             .collect();
+        let bar_alert_hits = if report.cancelled {
+            Vec::new()
+        } else {
+            report.bar_alert_hits
+        };
         let event = ScanCompleteEventV1 {
             custom_signal_result_count: report.custom_signal_result_count,
             event_version: NATIVE_SCAN_EVENT_VERSION,
@@ -705,6 +713,7 @@ impl<'a, S: EventSink + ?Sized> EventEmitter<'a, S> {
             workers_used: report.workers_used,
             diagnostics,
             numeric_history_coverage,
+            bar_alert_hits,
         };
         self.sink.emit_complete(&event);
     }
