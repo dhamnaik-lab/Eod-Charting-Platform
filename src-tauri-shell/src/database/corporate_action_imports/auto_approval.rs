@@ -37,10 +37,12 @@ const MACHINE_DECISION_TYPES: [&str; 4] = [
     "VERIFIED_HISTORICAL_ISIN_TRANSITION",
 ];
 #[cfg(test)]
-const FORBIDDEN_DECISION_TYPES: [&str; 3] = [
+const FORBIDDEN_DECISION_TYPES: [&str; 4] = [
     "MANUAL_RESOLUTION",
     "ISIN_MISMATCH_APPROVAL",
     "PRICE_VALIDATION_EXCEPTION",
+    // AUD-B-07: a revoked approval returns only through an explicit Approve.
+    "APPROVAL_REVOKED",
 ];
 
 #[derive(Clone, Debug, PartialEq)]
@@ -247,7 +249,8 @@ fn has_forbidden_decision(connection: &Connection, import_id: i64) -> AppResult<
                 AND decision_type IN (
                   'MANUAL_RESOLUTION',
                   'ISIN_MISMATCH_APPROVAL',
-                  'PRICE_VALIDATION_EXCEPTION'
+                  'PRICE_VALIDATION_EXCEPTION',
+                  'APPROVAL_REVOKED'
                 )
             ",
             params![import_id],

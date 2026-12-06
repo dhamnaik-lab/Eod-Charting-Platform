@@ -348,6 +348,44 @@ export interface CorporateActionInformationalClosureResult {
   totalClosed: number;
 }
 
+/** AUD-B-07: read-only preview of revoking one approved corporate action. */
+export interface CorporateActionRevocationPreviewInput {
+  corporateActionId: number;
+  expectedDatabasePath: string;
+}
+
+export interface CorporateActionRevocationPreview {
+  corporateActionId: number;
+  symbol: string;
+  exchange: string;
+  actionType: string;
+  effectiveDate: string;
+  factor: number;
+  source: string | null;
+  linkedImportIds: number[];
+  scanResultLinks: number;
+  /** Every stored column; the revoke refuses if the row changed after this preview. */
+  rowJson: string;
+}
+
+export interface CorporateActionRevocationInput {
+  corporateActionId: number;
+  expectedDatabasePath: string;
+  expectedRowJson: string;
+  expectedLinkedImportIds: number[];
+  reason: string;
+  /** Must be the typed word REVOKE. */
+  confirmation: string;
+}
+
+export interface CorporateActionRevocationResult {
+  revocationId: number;
+  corporateActionId: number;
+  revokedImportIds: number[];
+  scanResultsUnlinked: number;
+  message: string;
+}
+
 export interface CorporateActionImportApprovalInput {
   importId: number;
   expectedDatabasePath: string;
@@ -2385,6 +2423,8 @@ export interface DesktopBridgeApi {
     input: CorporateActionImportExceptionalApprovalInput,
   ): Promise<CorporateActionImportApprovalResult>;
   approveCorporateActionImports(input: CorporateActionImportBulkApprovalInput): Promise<CorporateActionImportBulkApprovalResult>;
+  previewCorporateActionRevocation(input: CorporateActionRevocationPreviewInput): Promise<CorporateActionRevocationPreview>;
+  revokeCorporateActionApproval(input: CorporateActionRevocationInput): Promise<CorporateActionRevocationResult>;
   autoApproveCorporateActionImports(input: CorporateActionAutoApprovalInput): Promise<CorporateActionAutoApprovalResult>;
   evaluateSimpleCashDividendPreparedScope(
     input: CorporateActionDividendPreparedScopeEvaluationInput,

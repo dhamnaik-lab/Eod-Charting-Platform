@@ -210,6 +210,21 @@ fn run_migrations(connection: &Connection) -> AppResult<()> {
               decided_at TEXT NOT NULL DEFAULT (datetime('now'))
             );
 
+            -- AUD-B-07: a full copy of every revoked corporate_actions row.
+            CREATE TABLE IF NOT EXISTS corporate_action_revocations (
+              id INTEGER PRIMARY KEY AUTOINCREMENT,
+              corporate_action_id INTEGER NOT NULL,
+              symbol TEXT NOT NULL,
+              exchange TEXT NOT NULL,
+              action_type TEXT NOT NULL,
+              effective_date TEXT NOT NULL,
+              factor REAL NOT NULL,
+              row_json TEXT NOT NULL,
+              linked_import_ids TEXT NOT NULL,
+              reason TEXT NOT NULL,
+              revoked_at TEXT NOT NULL DEFAULT (datetime('now'))
+            );
+
             CREATE TABLE IF NOT EXISTS corporate_action_fetch_coverage (
               id INTEGER PRIMARY KEY AUTOINCREMENT,
               exchange TEXT NOT NULL DEFAULT 'NSE',

@@ -1372,6 +1372,8 @@ fn main() {
             approve_corporate_action_import_with_isin_mismatch,
             approve_corporate_action_import_with_price_validation_exception,
             approve_corporate_action_imports,
+            preview_corporate_action_revocation,
+            revoke_corporate_action_approval,
             evaluate_simple_cash_dividend_prepared_scope,
             execute_simple_cash_dividend_write_stage,
             save_corporate_action_validation_report,

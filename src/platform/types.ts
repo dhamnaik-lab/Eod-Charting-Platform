@@ -4,6 +4,8 @@ export type {
   IdentityApplyProgress,
   CorporateActionReconciliationPreflightInput, CorporateActionReconciliationPreflightResult,
   CorporateActionReconciliationPreflightRow, CorporateActionReconciliationBlocker,
+  CorporateActionRevocationPreview, CorporateActionRevocationPreviewInput,
+  CorporateActionRevocationInput, CorporateActionRevocationResult,
   R1ACheckState, R1AOutcome, R1AEvidenceReference, R1ACandidate, R1ARepairPlanItem,
   AppInfo,
   AppProfileSettingsPayload,
@@ -346,6 +348,8 @@ export type DesktopApi = Pick<
   | 'approveCorporateActionImportWithIsinMismatch'
   | 'approveCorporateActionImportWithPriceValidationException'
   | 'approveCorporateActionImports'
+  | 'previewCorporateActionRevocation'
+  | 'revokeCorporateActionApproval'
   | 'autoApproveCorporateActionImports'
   | 'evaluateSimpleCashDividendPreparedScope'
   | 'executeSimpleCashDividendWriteStage'
