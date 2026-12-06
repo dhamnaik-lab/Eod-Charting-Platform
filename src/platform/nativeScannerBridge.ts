@@ -5,7 +5,8 @@
  * boundary (`src/platform/*`). Components never touch Tauri directly.
  *
  * Guarantees this module provides:
- * - Capability discovery is explicit; `defaultEnabled` is always `false`.
+ * - Capability discovery is explicit; `defaultEnabled` is read from validated Rust
+ *   capabilities and fails closed to `false` on older shells or unavailable runtimes.
  * - Nothing is invoked unless the caller opts in.
  * - Every event is filtered by `runId`, and stale/out-of-order `sequence` values are
  *   dropped, so a finished run can never publish into a newer UI session.
@@ -112,25 +113,24 @@ export async function readNativeScannerCapabilities(includeSelection = false): P
     const raw = await invoke<
       Partial<NativeScannerCapabilitiesV1> & { maxRules?: unknown; maxLookbackBars?: unknown }
     >(...args);
-    const customSignals = raw.contractVersion === NATIVE_SCAN_CONTRACT_VERSION &&
+    const validContract =
+      raw.contractVersion === NATIVE_SCAN_CONTRACT_VERSION &&
       raw.schemaVersion === NATIVE_SCAN_SCHEMA_VERSION &&
-      Number.isInteger(raw.workerCount) && (raw.workerCount ?? 0) > 0 &&
-      isNativeCustomSignalCapability(raw.customSignals) ? raw.customSignals : undefined;
+      Number.isInteger(raw.workerCount) &&
+      (raw.workerCount ?? 0) > 0;
+    const customSignals = validContract && isNativeCustomSignalCapability(raw.customSignals)
+      ? raw.customSignals
+      : undefined;
     const present = raw.signalPresets;
     const presetIds = present?.supportedIds;
-    const signalPresets = raw.contractVersion === NATIVE_SCAN_CONTRACT_VERSION &&
-      raw.schemaVersion === NATIVE_SCAN_SCHEMA_VERSION &&
-      Number.isInteger(raw.workerCount) && (raw.workerCount ?? 0) > 0 &&
+    const signalPresets = validContract &&
       present?.evaluatorVersion === NATIVE_SIGNAL_PRESET_EVALUATOR_VERSION &&
       Array.isArray(presetIds) && presetIds.length > 0 &&
       presetIds.every((id: unknown) => typeof id === 'string' && isNativeSignalPresetId(id)) &&
       new Set(presetIds).size === presetIds.length
       ? present
       : undefined;
-    const barAlerts = raw.contractVersion === NATIVE_SCAN_CONTRACT_VERSION &&
-      raw.schemaVersion === NATIVE_SCAN_SCHEMA_VERSION &&
-      Number.isInteger(raw.workerCount) && (raw.workerCount ?? 0) > 0 &&
-      isNativeBarAlertCapability(raw.barAlerts)
+    const barAlerts = validContract && isNativeBarAlertCapability(raw.barAlerts)
       ? raw.barAlerts
       : undefined;
     return {
@@ -141,7 +141,7 @@ export async function readNativeScannerCapabilities(includeSelection = false): P
       ...(barAlerts ? { barAlerts } : {}),
       ...(customSignals && typeof raw.customSignalSelection === 'string' && raw.customSignalSelection.length > 0
         ? { customSignalSelection: raw.customSignalSelection } : {}),
-      defaultEnabled: false,
+      defaultEnabled: validContract && raw.defaultEnabled === true,
       workerCount: typeof raw.workerCount === 'number' ? raw.workerCount : 0,
       supportedPatternIds: Array.isArray(raw.supportedPatternIds) ? raw.supportedPatternIds : [],
       supportedIndicatorNames: raw.supportedIndicatorNames ?? [

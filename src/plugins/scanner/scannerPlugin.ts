@@ -28,19 +28,22 @@ export const coreEodScannerPlugin: RegisteredPlugin = {
 };
 
 export function listExternalScannerDefinitions(): ScannerDefinition[] {
-  return pluginHost.listRegisteredScanners().map((s) => ({
-    id: s.id,
-    name: s.name,
-    categoryId: 'external_plugins',
-    categoryName: s.categoryName || 'External Plugins',
-    priority: s.priority ?? 2,
-    scannerType: 'pattern',
-    description: s.description || 'External plugin scanner.',
-    logicText: s.description || 'External plugin evaluation.',
-    requiredData: ['ohlcv'],
-    suggestedOutputColumns: [],
-    implementationStatus: 'ready_for_engine',
-  }));
+  return pluginHost
+    .listRegisteredScanners()
+    .filter((s) => !pluginHost.isReservedScannerId(s.id))
+    .map((s) => ({
+      id: s.id,
+      name: s.name,
+      categoryId: 'external_plugins',
+      categoryName: s.categoryName || 'External Plugins',
+      priority: s.priority ?? 2,
+      scannerType: 'pattern',
+      description: s.description || 'External plugin scanner.',
+      logicText: s.description || 'External plugin evaluation.',
+      requiredData: ['ohlcv'],
+      suggestedOutputColumns: [],
+      implementationStatus: 'ready_for_engine',
+    }));
 }
 
 export function listCoreScannerDefinitions(): ScannerDefinition[] {

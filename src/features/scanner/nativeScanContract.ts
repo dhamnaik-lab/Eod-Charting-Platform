@@ -516,7 +516,7 @@ export interface NativeBarAlertHitV1 {
 export interface NativeScannerCapabilitiesV1 {
   contractVersion: typeof NATIVE_SCAN_CONTRACT_VERSION;
   schemaVersion: typeof NATIVE_SCAN_SCHEMA_VERSION;
-  defaultEnabled: false;
+  defaultEnabled: boolean;
   workerCount: number;
   supportedPatternIds: readonly string[];
   supportedIndicatorNames: readonly NativeIndicatorName[];

@@ -144,6 +144,22 @@ fn validate_request_with_options(
             }],
         });
     }
+    for (index, rule) in request.rules.iter().enumerate() {
+        if super::core_results::is_reserved_external_plugin_rule_id(&rule.id) {
+            return Err(NativeScanCommandError {
+                code: codes::INVALID_REQUEST.to_string(),
+                message: format!(
+                    "WP-06 boundary: external plugin scanner rule '{}' is not supported by the native Rust scanner.",
+                    rule.id
+                ),
+                issues: vec![NativeScanIssueV1 {
+                    path: format!("request.rules[{index}].id"),
+                    code: "wp06-external-plugin-rule-blocked".to_string(),
+                    message: "External plugin scanners stay on the TypeScript boundary and never execute in the native Rust scanner.".to_string(),
+                }],
+            });
+        }
+    }
     super::preset_signals::validate_request(&request).map_err(|(path, message)| {
         NativeScanCommandError {
             code: codes::INVALID_REQUEST.to_string(),
@@ -646,30 +662,16 @@ pub struct NativeBarAlertCapabilities {
     pub alert_only: bool,
 }
 
-#[tauri::command]
-pub async fn native_scanner_capabilities(
-    app: AppHandle,
-    include_selection: Option<bool>,
+fn build_capabilities_payload(
+    active: bool,
+    custom_signal_selection: Option<String>,
 ) -> NativeScannerCapabilitiesPayload {
-    let active = app.state::<NativeScanState>().registry.active_run_count() > 0;
-    let custom_signal_selection = if include_selection == Some(true) {
-        tauri::async_runtime::spawn_blocking(move || {
-            read_native_scan_selection(&app)
-                .ok()
-                .flatten()
-                .map(|selection| selection.database_identity)
-        })
-        .await
-        .ok()
-        .flatten()
-    } else {
-        None
-    };
     NativeScannerCapabilitiesPayload {
         contract_version: super::CONTRACT_VERSION,
         schema_version: 1,
-        // Never true: native scanning is opt-in for the lifetime of this architecture.
-        default_enabled: false,
+        // WP-08 (NS-R8): native backend is enabled by default for eligible raw bounded runs;
+        // TypeScript remains the automatic whole-run fallback and manual opt-out backend.
+        default_enabled: true,
         worker_count: super::job::DEFAULT_WORKER_COUNT,
         supported_pattern_ids: super::ast::SUPPORTED_PATTERN_IDS.to_vec(),
         signal_presets: NativeSignalPresetCapabilities {
@@ -703,6 +705,28 @@ pub async fn native_scanner_capabilities(
         custom_signal_selection,
         active,
     }
+}
+
+#[tauri::command]
+pub async fn native_scanner_capabilities(
+    app: AppHandle,
+    include_selection: Option<bool>,
+) -> NativeScannerCapabilitiesPayload {
+    let active = app.state::<NativeScanState>().registry.active_run_count() > 0;
+    let custom_signal_selection = if include_selection == Some(true) {
+        tauri::async_runtime::spawn_blocking(move || {
+            read_native_scan_selection(&app)
+                .ok()
+                .flatten()
+                .map(|selection| selection.database_identity)
+        })
+        .await
+        .ok()
+        .flatten()
+    } else {
+        None
+    };
+    build_capabilities_payload(active, custom_signal_selection)
 }
 
 /// Converts executor counts for transport (kept for tests/diagnostics symmetry).
@@ -977,5 +1001,54 @@ mod tests {
         let err = validate_start_payload(&adjusted, Some(&valid_bar_alerts))
             .expect_err("CA-01 adjusted alert-only request must remain rejected");
         assert!(err.message.contains("CA-01 HOLD"));
+    }
+
+    #[test]
+    fn wp06_native_ipc_rejects_external_plugin_rule_ids_before_db_access() {
+        for external_id in [
+            "external:custom_scan",
+            "external.vendor_rule",
+            "ext:alpha",
+            "ext_test_scanner",
+            "plugin:third_party",
+        ] {
+            let payload = serde_json::json!({
+                "schemaVersion": 1,
+                "requestedRunId": "wp06-ext-guard",
+                "universe": {
+                    "source": "explicitTargets",
+                    "targets": [{ "exchange": "NSE", "symbol": "TCS" }]
+                },
+                "evaluation": {
+                    "evaluateHistory": false,
+                    "lookbackBars": 60,
+                    "priceBasis": "raw"
+                },
+                "rules": [{
+                    "id": external_id,
+                    "expression": { "kind": "number", "value": 1 }
+                }]
+            });
+            let err = validate_request(&payload)
+                .expect_err("external plugin rule IDs must be rejected at the native IPC boundary");
+            assert_eq!(err.code, codes::INVALID_REQUEST);
+            assert_eq!(err.issues.len(), 1);
+            assert_eq!(err.issues[0].path, "request.rules[0].id");
+            assert_eq!(err.issues[0].code, "wp06-external-plugin-rule-blocked");
+        }
+    }
+
+    #[test]
+    fn wp08_capabilities_report_native_default_enabled_with_all_limits() {
+        let capabilities = build_capabilities_payload(false, None);
+        assert!(capabilities.default_enabled);
+        assert_eq!(capabilities.schema_version, 1);
+        assert_eq!(capabilities.max_rules, 72);
+        assert_eq!(capabilities.max_lookback_bars, 5000);
+        assert_eq!(capabilities.supported_pattern_ids.len(), 54);
+        assert_eq!(capabilities.custom_signals.max_rules, 32);
+        assert_eq!(capabilities.bar_alerts.max_rules, 128);
+        assert!(capabilities.bar_alerts.alert_only);
+        assert!(!capabilities.active);
     }
 }

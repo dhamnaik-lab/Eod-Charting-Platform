@@ -200,7 +200,24 @@ pub fn minimum_bars_for_daily_market_id(id: &str) -> Option<usize> {
     }
 }
 
+pub fn is_reserved_external_plugin_rule_id(id: &str) -> bool {
+    let lower = id.trim().to_ascii_lowercase();
+    lower.starts_with("external:")
+        || lower.starts_with("external.")
+        || lower.starts_with("ext:")
+        || lower.starts_with("ext_")
+        || lower.starts_with("ext.")
+        || lower.starts_with("plugin:")
+        || lower.starts_with("plugin.")
+}
+
 pub fn validate_core_rule(rule: &RuleV1, evaluate_history: bool) -> Result<(), String> {
+    if is_reserved_external_plugin_rule_id(&rule.id) {
+        return Err(format!(
+            "External plugin scanner rule '{}' is not supported by the native Rust scanner.",
+            rule.id
+        ));
+    }
     let expected =
         expected_expression(&rule.id).or_else(|| expected_daily_market_expression(&rule.id));
     let Some(expected) = expected else {

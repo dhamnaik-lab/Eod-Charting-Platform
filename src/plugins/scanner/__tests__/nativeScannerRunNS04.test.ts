@@ -80,7 +80,7 @@ describe('NS-04 native opt-in gating', () => {
     ]);
     expect(message).toContain('core_volume_spike');
     expect(message).toContain('TypeScript backend');
-    expect(describeNativeCapability()).toContain('off by default');
+    expect(describeNativeCapability()).toContain('on by default; automatic TypeScript fallback');
   });
 
   it('builds one native rule per supported scanner and flags absent ids', () => {

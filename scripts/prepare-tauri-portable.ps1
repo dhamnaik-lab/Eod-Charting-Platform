@@ -111,15 +111,14 @@ Portable mode:
 
 Runtime state paths:
   Runtime state root: portable-data\state
-  Profile bootstrap pointer: portable-data\state\app-profile-location.json
-  Runtime log file: portable-data\logs\app-runtime.log
   Frontend assets: index.html and assets\ staged directly beside EOD Chart.exe
 
 Application profile:
-  Default profile root: Documents\EOD Chart Profile
+  Default profile root: Documents\EOD Chart Profile (auto-created if missing)
   App settings file: <profile>\app-settings.json
   Recent database file: <profile>\database-registry.json
-  The Settings dialog can browse to a different profile folder when you want app-level state to live outside the default Documents path.
+  Runtime log file: Documents\EOD Chart Profile\logs\app-runtime.log
+  Optional custom profile pointer: Documents\EOD Chart Profile\app-profile-location.json (stored outside the portable folder so rebuilds never reset your profile).
 
 Database note:
   Your actual chart database folders stay wherever you create or open them.

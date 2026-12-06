@@ -145,7 +145,7 @@ describe('NS-R3 all 50 remaining chart patterns parity & routing', () => {
     expect(describeNativeUnsupportedScanners(overLimit73, false)).toContain('72');
     expect(describeNativeCapability()).toContain('54 built-in chart patterns');
     expect(describeNativeCapability()).toContain('daily market scanners');
-    expect(describeNativeCapability()).toContain('off by default');
+    expect(describeNativeCapability()).toContain('on by default; automatic TypeScript fallback');
 
     const compiledAll = compileNativeScannerRules(all54);
     expect(compiledAll.rules).toHaveLength(54);

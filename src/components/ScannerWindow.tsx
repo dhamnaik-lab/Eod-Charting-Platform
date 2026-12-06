@@ -19,9 +19,7 @@ import { useUiStore } from '@/store/uiStore';
 import { useWindowStore } from '@/store/windowStore';
 import { getDesktopApi, type InstrumentKey, type Watchlist } from '@/platform';
 import { prepareScannerFormula } from '@/modules/formulaEngine/customFormulaEngine';
-import { isPluginEnabled } from '@/plugins/registry';
-import { CORE_EOD_SCANNER_PLUGIN_ID } from '@/plugins/scanner/scannerPlugin';
-import { listApplicationScannerDefinitions, requiresCoreScannerPlugin } from '@/features/scanner/catalog';
+import { listApplicationScannerDefinitions } from '@/features/scanner/catalog';
 import {
   DEFAULT_LOOKBACK_BARS,
   DEFAULT_MAX_SYMBOLS,
@@ -148,9 +146,9 @@ export function ScannerWindow() {
   const [lookbackBars, setLookbackBars] = useState<ScannerLookbackBars>(DEFAULT_LOOKBACK_BARS);
   const [lookbackInput, setLookbackInput] = useState(String(DEFAULT_LOOKBACK_BARS));
   const [executionMode, setExecutionMode] = useState<ScannerExecutionMode>('responsive');
-  // NS-04: native (Rust) scanning is explicitly opt-in and off by default. A production
-  // user who never toggles this keeps the accepted TypeScript scanner path unchanged.
-  const [nativeScannerEnabled, setNativeScannerEnabled] = useState(false);
+  // WP-08 (NS-R8): native (Rust) scanning is enabled by default for eligible raw bounded runs.
+  // Users can still uncheck this to force TypeScript, and ineligible runs fall back whole-run.
+  const [nativeScannerEnabled, setNativeScannerEnabled] = useState(true);
   const [maxSymbols, setMaxSymbols] = useState(DEFAULT_MAX_SYMBOLS);
   const [toDate, setToDate] = useState('');
   const [results, setResults] = useState<ScannerResult[]>([]);
@@ -791,10 +789,6 @@ export function ScannerWindow() {
       const settings = await readAppSettings();
       setConfiguredAlertRules(settings.eodAlertRules);
       setAlertHistory(settings.eodAlertHistory);
-      if (requiresCoreScannerPlugin(selectedScannerIds) && !isPluginEnabled(CORE_EOD_SCANNER_PLUGIN_ID, settings.pluginEnabled)) {
-        setStatus('Core EOD Scanner plugin is disabled in Settings.');
-        return;
-      }
 
       const nativeEligibleSelection = nativeScannerEnabled && canRunNatively(selectedScannerIds, undefined, effectiveLookbackBars === null, effectiveLookbackBars);
       const customSignalCapabilities = nativeCustomSelection && nativeEligibleSelection &&
@@ -999,10 +993,6 @@ export function ScannerWindow() {
       }
 
       const alertScannerIds = getScannerIdsForAlertRules(enabledAlertRules, allScannerIds);
-      if (requiresCoreScannerPlugin(alertScannerIds) && !isPluginEnabled(CORE_EOD_SCANNER_PLUGIN_ID, settings.pluginEnabled)) {
-        setStatus('Core EOD Scanner plugin is disabled in Settings.');
-        return;
-      }
 
       const targets = await resolveScannerTargets(api, {
         exchange,
