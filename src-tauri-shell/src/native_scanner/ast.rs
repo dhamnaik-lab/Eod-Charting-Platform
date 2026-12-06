@@ -21,7 +21,7 @@ pub(super) use forward::{ForwardRuleEvaluator, ForwardRuleSet};
 
 pub const MAX_AST_DEPTH: usize = 24;
 pub const MAX_AST_NODES: usize = 512;
-pub const MAX_RULES: usize = 32;
+pub const MAX_RULES: usize = 72;
 pub const MAX_INDICATOR_PERIOD: usize = 400;
 pub const MAX_LOOKBACK: usize = 2000;
 pub const MAX_LOOKBACK_BARS: usize = 5000;

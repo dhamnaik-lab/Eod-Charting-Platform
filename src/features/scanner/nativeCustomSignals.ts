@@ -4,7 +4,7 @@ import { NATIVE_SCAN_LIMITS, type NativeScanMatchV1, type NativeScanRequestV1 } 
 
 const CUSTOM_SIGNAL_VERSION = 1;
 export const NATIVE_CUSTOM_SIGNAL_LIMITS = {
-  maxRules: NATIVE_SCAN_LIMITS.maxRules,
+  maxRules: 32,
   maxPossibleResults: 4096,
   maxEventBatchSize: 100,
   maxRuleIdBytes: 128,

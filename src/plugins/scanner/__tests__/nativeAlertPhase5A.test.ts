@@ -8,7 +8,9 @@ import {
 import {
   canPrecheckNativeAlertRules,
   canRunAlertScanNatively,
+  canRunNatively,
   classifyNativeAlertRules,
+  describeNativeUnsupportedScanners,
   formatAlertScanCompletionStatus,
   formatNativeScannerStatus,
   formatScannerCompletionStatus,
@@ -674,5 +676,45 @@ describe('WP-05 Phase 5A native run alert execution', () => {
         2,
       ),
     ).toBe('Native alert scan (incomplete): 2 symbols; 0 alerts triggered; 1 skipped; 1 diagnostic.');
+  });
+
+  it('WP-07A1: pre-gates lookbackBars > 5000 cleanly to TypeScript for normal and alert-only scans', async () => {
+    const priceRule = makeRule({
+      id: 'price-infy',
+      conditionType: 'price',
+      scope: 'current-chart',
+      exchange: 'NSE',
+      symbol: 'INFY',
+      priceField: 'close',
+      operator: 'above',
+      value: 1500,
+    });
+
+    expect(canRunNatively(['gap_up'], undefined, false, 5000)).toBe(true);
+    expect(canRunNatively(['gap_up'], undefined, false, 5001)).toBe(false);
+    expect(canRunNatively(['chart_common_gap'], undefined, false, 5001)).toBe(false);
+    expect(canRunNatively(['chart_common_gap'], undefined, true, null)).toBe(true);
+    expect(describeNativeUnsupportedScanners(['gap_up'], false, 5001)).toContain('5,000 bars');
+
+    expect(canRunAlertScanNatively([], [priceRule], 5000)).toBe(true);
+    expect(canRunAlertScanNatively([], [priceRule], 5001)).toBe(false);
+
+    const harnessScan = createNativeHarness();
+    const scanOutcome = await runNativeOrTypeScriptScannerBatch(
+      baseOptions({ scannerIds: ['gap_up'], lookbackBars: 5001, alertRules: [] }),
+      harnessScan,
+    );
+    expect(scanOutcome.backend).toBe('typescript-fallback');
+    expect(scanOutcome.fallbackReason).toContain('5,000 bars');
+    expect(harnessScan.start).not.toHaveBeenCalled();
+
+    const harnessAlertOnly = createNativeHarness();
+    const alertOnlyOutcome = await runNativeOrTypeScriptScannerBatch(
+      baseOptions({ scannerIds: [], lookbackBars: 5001, alertRules: [priceRule] }),
+      harnessAlertOnly,
+    );
+    expect(alertOnlyOutcome.backend).toBe('typescript-fallback');
+    expect(alertOnlyOutcome.fallbackReason).toContain('5,000 bars');
+    expect(harnessAlertOnly.start).not.toHaveBeenCalled();
   });
 });

@@ -4,6 +4,7 @@ import { loadCompleteChartHistory } from '@/plugins/scanner/chartPatternScanServ
 import {
   DEFAULT_LOOKBACK_BARS,
   parseLookbackBars,
+  parseLookbackDraft,
   parseLookbackSelection,
   resolveScannerTargets,
 } from '@/plugins/scanner/scannerRunConfig';
@@ -43,6 +44,18 @@ describe('scanner history and scope', () => {
     expect(parseLookbackBars('800')).toBe(800);
     expect(parseLookbackBars('2400')).toBe(2400);
     expect(parseLookbackBars('not-a-number')).toBe(800);
+    expect(parseLookbackBars('')).toBe(800);
+    expect(parseLookbackBars('   ', 250)).toBe(250);
+    expect(parseLookbackBars('10')).toBe(20);
+  });
+
+  it('allows partial lookback edits without snapping to 20 until committed', () => {
+    expect(parseLookbackDraft('')).toBeNull();
+    expect(parseLookbackDraft('1')).toBeNull();
+    expect(parseLookbackDraft('19')).toBeNull();
+    expect(parseLookbackDraft('20')).toBe(20);
+    expect(parseLookbackDraft('100')).toBe(100);
+    expect(parseLookbackDraft('5001')).toBe(5001);
   });
 
   it('represents All history explicitly and does not truncate it', () => {

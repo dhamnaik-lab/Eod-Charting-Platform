@@ -1335,41 +1335,61 @@ fn nsr3_chart_patterns_operational_workers_cancellation_limits_and_ca01_hold() {
 
     assert_eq!(SUPPORTED_PATTERN_IDS.len(), 54);
     assert_eq!(NATIVE_PATTERN_IDS.len(), 54);
-    assert_eq!(MAX_RULES, 32);
+    assert_eq!(MAX_RULES, 72);
+    assert_eq!(super::custom_signals::MAX_CUSTOM_SIGNAL_RULES, 32);
 
-    // 32 pattern rules succeed validation; 33 pattern rules reject cleanly with too-many-rules.
-    let valid_rules_32: Vec<serde_json::Value> = SUPPORTED_PATTERN_IDS
+    // All 54 pattern rules and up to 72 total rules validate cleanly; 73 rules reject cleanly.
+    let valid_rules_54: Vec<serde_json::Value> = SUPPORTED_PATTERN_IDS
         .iter()
-        .take(32)
         .map(|id| serde_json::json!({ "id": id, "expression": { "kind": "pattern", "id": id } }))
         .collect();
-    let req_32 = parse_native_scan_request_v1(&serde_json::json!({
+    let req_54 = parse_native_scan_request_v1(&serde_json::json!({
         "schemaVersion": 1,
-        "requestedRunId": "nsr3-limit-32",
+        "requestedRunId": "nsr3-limit-54",
         "universe": { "source": "activeNseEq" },
         "evaluation": { "evaluateHistory": false, "priceBasis": "raw" },
-        "rules": valid_rules_32
+        "rules": valid_rules_54
     }));
-    assert!(req_32.is_ok(), "32 pattern rules must validate cleanly");
+    assert!(req_54.is_ok(), "all 54 pattern rules must validate cleanly");
 
-    let over_limit_rules_33: Vec<serde_json::Value> = SUPPORTED_PATTERN_IDS
-        .iter()
-        .take(33)
-        .map(|id| serde_json::json!({ "id": id, "expression": { "kind": "pattern", "id": id } }))
+    let valid_rules_72: Vec<serde_json::Value> = (0..MAX_RULES)
+        .map(|index| {
+            serde_json::json!({
+                "id": format!("rule_{index}"),
+                "expression": { "kind": "number", "value": 1 }
+            })
+        })
         .collect();
-    let issues_33 = parse_native_scan_request_v1(&serde_json::json!({
+    let req_72 = parse_native_scan_request_v1(&serde_json::json!({
         "schemaVersion": 1,
-        "requestedRunId": "nsr3-limit-33",
+        "requestedRunId": "wp07a2-limit-72",
         "universe": { "source": "activeNseEq" },
         "evaluation": { "evaluateHistory": false, "priceBasis": "raw" },
-        "rules": over_limit_rules_33
+        "rules": valid_rules_72
+    }));
+    assert!(req_72.is_ok(), "72 rules must validate cleanly");
+
+    let over_limit_rules_73: Vec<serde_json::Value> = (0..=MAX_RULES)
+        .map(|index| {
+            serde_json::json!({
+                "id": format!("rule_{index}"),
+                "expression": { "kind": "number", "value": 1 }
+            })
+        })
+        .collect();
+    let issues_73 = parse_native_scan_request_v1(&serde_json::json!({
+        "schemaVersion": 1,
+        "requestedRunId": "wp07a2-limit-73",
+        "universe": { "source": "activeNseEq" },
+        "evaluation": { "evaluateHistory": false, "priceBasis": "raw" },
+        "rules": over_limit_rules_73
     }))
-    .expect_err("33 pattern rules must exceed maxRules=32");
+    .expect_err("73 rules must exceed maxRules=72");
     assert!(
-        issues_33
+        issues_73
             .iter()
-            .any(|issue| issue.code == "missing-rules" && issue.message.contains("1 to 32 entries")),
-        "expected missing-rules (1 to 32 entries) issue, got {issues_33:?}"
+            .any(|issue| issue.code == "missing-rules" && issue.message.contains("1 to 72 entries")),
+        "expected missing-rules (1 to 72 entries) issue, got {issues_73:?}"
     );
 
     // Seed read-only hybrid SQLite database with 5 targets across NSE & BSE + corporate action

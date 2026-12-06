@@ -27,6 +27,7 @@ import {
   DEFAULT_MAX_SYMBOLS,
   MIN_LOOKBACK_BARS,
   parseLookbackBars,
+  parseLookbackDraft,
   parseLookbackSelection,
   parsePositiveInteger,
   resolveScannerTargets,
@@ -145,6 +146,7 @@ export function ScannerWindow() {
   const [selectedScannerIds, setSelectedScannerIds] = useState<string[]>([]);
   const [selectedWatchlistIds, setSelectedWatchlistIds] = useState<number[]>([]);
   const [lookbackBars, setLookbackBars] = useState<ScannerLookbackBars>(DEFAULT_LOOKBACK_BARS);
+  const [lookbackInput, setLookbackInput] = useState(String(DEFAULT_LOOKBACK_BARS));
   const [executionMode, setExecutionMode] = useState<ScannerExecutionMode>('responsive');
   // NS-04: native (Rust) scanning is explicitly opt-in and off by default. A production
   // user who never toggles this keeps the accepted TypeScript scanner path unchanged.
@@ -321,6 +323,7 @@ export function ScannerWindow() {
     setSelectedWatchlistIds(config.selectedWatchlistIds);
     setSelectedScannerIds(config.selectedScannerIds);
     setLookbackBars(config.lookbackBars);
+    setLookbackInput(config.lookbackBars === null ? '' : String(config.lookbackBars));
     setMaxSymbols(config.maxSymbols);
     setExecutionMode(config.executionMode);
     setFamilyFilter(config.familyFilter);
@@ -761,6 +764,13 @@ export function ScannerWindow() {
       return;
     }
 
+    const effectiveLookbackBars: ScannerLookbackBars =
+      lookbackBars === null ? null : parseLookbackBars(lookbackInput, lookbackBars);
+    if (effectiveLookbackBars !== null) {
+      setLookbackBars(effectiveLookbackBars);
+      setLookbackInput(String(effectiveLookbackBars));
+    }
+
     cancelRequestedRef.current = false;
     const scanDatabasePath = snapshot.activeDatabasePath;
     // AUD-E-05: every scan path stops and discards its output if the database changes.
@@ -768,12 +778,12 @@ export function ScannerWindow() {
     const nativeCustomSelection = nativeScannerEnabled && selectedScannerIds.includes(ACTIVE_CUSTOM_SIGNAL_SCANNER_ID);
     const scanSignalRules = nativeCustomSelection ? structuredClone(signalRules) : signalRules;
     setRunning(true);
-    setStatus(lookbackBars === null ? 'Preparing complete historical scanner inputs...' : 'Preparing scanner inputs...');
+    setStatus(effectiveLookbackBars === null ? 'Preparing complete historical scanner inputs...' : 'Preparing scanner inputs...');
     setErrors([]);
     setResults([]);
     setFormulaResults(false);
     setAlertTriggers([]);
-    if (lookbackBars === null) {
+    if (effectiveLookbackBars === null) {
       setRecentOnly(false);
     }
 
@@ -786,10 +796,10 @@ export function ScannerWindow() {
         return;
       }
 
-      const nativeEligibleSelection = nativeScannerEnabled && canRunNatively(selectedScannerIds, undefined, lookbackBars === null, lookbackBars);
+      const nativeEligibleSelection = nativeScannerEnabled && canRunNatively(selectedScannerIds, undefined, effectiveLookbackBars === null, effectiveLookbackBars);
       const customSignalCapabilities = nativeCustomSelection && nativeEligibleSelection &&
         isNativeCustomSignalSelection(selectedScannerIds) &&
-        canPrecheckNativeAlertRules(settings.eodAlertRules, lookbackBars === null)
+        canPrecheckNativeAlertRules(settings.eodAlertRules, effectiveLookbackBars === null)
         ? await readNativeScannerCapabilities(true)
         : undefined;
 
@@ -806,7 +816,7 @@ export function ScannerWindow() {
       }
 
       setStatus(
-        lookbackBars === null
+        effectiveLookbackBars === null
           ? `Scanning ${targets.length} symbol${targets.length === 1 ? '' : 's'} across complete history...`
           : `Scanning ${targets.length} symbol${targets.length === 1 ? '' : 's'}...`,
       );
@@ -817,8 +827,8 @@ export function ScannerWindow() {
       const scannerRequest = {
         targets,
         scannerIds: selectedScannerIds,
-        lookbackBars,
-        evaluateHistory: lookbackBars === null,
+        lookbackBars: effectiveLookbackBars,
+        evaluateHistory: effectiveLookbackBars === null,
         executionMode,
         toDate: toDate || null,
         databasePath: scanDatabasePath,
@@ -832,7 +842,7 @@ export function ScannerWindow() {
         // Visible, unobtrusive fallback notice: unsupported/mixed rules stay TypeScript.
         setErrors((current) => [
           ...current,
-          describeNativeUnsupportedScanners(selectedScannerIds, lookbackBars === null, lookbackBars) ||
+          describeNativeUnsupportedScanners(selectedScannerIds, effectiveLookbackBars === null, effectiveLookbackBars) ||
             'The native backend cannot evaluate the selected scanners; using TypeScript.',
         ]);
       }
@@ -870,8 +880,8 @@ export function ScannerWindow() {
         : await runCoreEodScannerBatch(api, {
         targets,
         scannerIds: selectedScannerIds,
-        lookbackBars,
-        evaluateHistory: lookbackBars === null,
+        lookbackBars: effectiveLookbackBars,
+        evaluateHistory: effectiveLookbackBars === null,
         executionMode,
         toDate: toDate || null,
         databasePath: scanDatabasePath,
@@ -1020,10 +1030,16 @@ export function ScannerWindow() {
         symbol: string;
         exchange: string;
       }) => setStatus(`Scanning alerts ${completed}/${total}: ${targetExchange}:${symbol}...`);
+      const effectiveAlertLookbackBars: ScannerLookbackBars =
+        lookbackBars === null ? null : parseLookbackBars(lookbackInput, lookbackBars);
+      if (effectiveAlertLookbackBars !== null) {
+        setLookbackBars(effectiveAlertLookbackBars);
+        setLookbackInput(String(effectiveAlertLookbackBars));
+      }
       const alertRequest = {
         targets,
         scannerIds: alertScannerIds,
-        lookbackBars,
+        lookbackBars: effectiveAlertLookbackBars,
         toDate: toDate || null,
         databasePath: scanDatabasePath,
         alertRules: enabledAlertRules,
@@ -1031,7 +1047,7 @@ export function ScannerWindow() {
         onProgress: onAlertProgress,
       };
       const useNativeAlertBackend =
-        nativeScannerEnabled && canRunAlertScanNatively(alertScannerIds, enabledAlertRules, lookbackBars);
+        nativeScannerEnabled && canRunAlertScanNatively(alertScannerIds, enabledAlertRules, effectiveAlertLookbackBars);
       if (useNativeAlertBackend) activeNativeRunDatabaseRef.current = scanDatabasePath;
       const output = useNativeAlertBackend
         ? await runNativeOrTypeScriptScannerBatch(
@@ -1525,14 +1541,14 @@ export function ScannerWindow() {
                   <select
                     style={inputStyle}
                     value={lookbackBars === null ? 'all' : 'custom'}
-                    onChange={(event) =>
-                      setLookbackBars(
-                        parseLookbackSelection(
-                          event.target.value === 'all' ? 'all' : 'custom',
-                          String(lookbackBars ?? DEFAULT_LOOKBACK_BARS),
-                        ),
-                      )
-                    }
+                    onChange={(event) => {
+                      const next = parseLookbackSelection(
+                        event.target.value === 'all' ? 'all' : 'custom',
+                        lookbackInput || String(lookbackBars ?? DEFAULT_LOOKBACK_BARS),
+                      );
+                      setLookbackBars(next);
+                      setLookbackInput(next === null ? '' : String(next));
+                    }}
                   >
                     <option value="custom">Specified bars</option>
                     <option value="all">All history (historical matches)</option>
@@ -1541,9 +1557,22 @@ export function ScannerWindow() {
                     type="number"
                     min={MIN_LOOKBACK_BARS}
                     style={inputStyle}
-                      value={lookbackBars ?? ''}
-                      disabled={lookbackBars === null}
-                    onChange={(event) => setLookbackBars(parseLookbackBars(event.target.value))}
+                    value={lookbackBars === null ? '' : lookbackInput}
+                    disabled={lookbackBars === null}
+                    onChange={(event) => {
+                      const raw = event.target.value;
+                      setLookbackInput(raw);
+                      const parsed = parseLookbackDraft(raw);
+                      if (parsed !== null) {
+                        setLookbackBars(parsed);
+                      }
+                    }}
+                    onBlur={() => {
+                      if (lookbackBars === null) return;
+                      const committed = parseLookbackBars(lookbackInput, lookbackBars);
+                      setLookbackBars(committed);
+                      setLookbackInput(String(committed));
+                    }}
                   />
                 </label>
                 <label style={fieldStyle}>
@@ -1952,14 +1981,14 @@ export function ScannerWindow() {
                     <select
                       style={inputStyle}
                       value={lookbackBars === null ? 'all' : 'custom'}
-                      onChange={(event) =>
-                        setLookbackBars(
-                          parseLookbackSelection(
-                            event.target.value === 'all' ? 'all' : 'custom',
-                            String(lookbackBars ?? DEFAULT_LOOKBACK_BARS),
-                          ),
-                        )
-                      }
+                      onChange={(event) => {
+                        const next = parseLookbackSelection(
+                          event.target.value === 'all' ? 'all' : 'custom',
+                          lookbackInput || String(lookbackBars ?? DEFAULT_LOOKBACK_BARS),
+                        );
+                        setLookbackBars(next);
+                        setLookbackInput(next === null ? '' : String(next));
+                      }}
                     >
                       <option value="custom">Specified bars</option>
                       <option value="all">All history</option>
@@ -1968,9 +1997,22 @@ export function ScannerWindow() {
                       type="number"
                       min={MIN_LOOKBACK_BARS}
                       style={inputStyle}
-                      value={lookbackBars ?? ''}
+                      value={lookbackBars === null ? '' : lookbackInput}
                       disabled={lookbackBars === null}
-                      onChange={(event) => setLookbackBars(parseLookbackBars(event.target.value))}
+                      onChange={(event) => {
+                        const raw = event.target.value;
+                        setLookbackInput(raw);
+                        const parsed = parseLookbackDraft(raw);
+                        if (parsed !== null) {
+                          setLookbackBars(parsed);
+                        }
+                      }}
+                      onBlur={() => {
+                        if (lookbackBars === null) return;
+                        const committed = parseLookbackBars(lookbackInput, lookbackBars);
+                        setLookbackBars(committed);
+                        setLookbackInput(String(committed));
+                      }}
                     />
                   </label>
                   <label style={fieldStyle}>

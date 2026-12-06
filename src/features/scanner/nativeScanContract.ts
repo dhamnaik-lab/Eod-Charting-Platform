@@ -24,7 +24,7 @@ export const NATIVE_SCAN_EVENT_VERSION = 1 as const;
 export const NATIVE_SCAN_LIMITS = {
   maxAstDepth: 24,
   maxAstNodes: 512,
-  maxRules: 32,
+  maxRules: 72,
   maxIndicatorPeriod: 400,
   maxLookback: 2000,
   maxLookbackBars: 5000,
@@ -525,7 +525,7 @@ export interface NativeScannerCapabilitiesV1 {
   barAlerts?: NativeBarAlertCapabilitiesV1;
   customSignalSelection?: string;
   supportedUniverseSources: readonly NativeScanUniverseV1['source'][];
-  maxLimits: typeof NATIVE_SCAN_LIMITS;
+  maxLimits: { readonly [K in keyof typeof NATIVE_SCAN_LIMITS]: number };
 }
 
 export interface NativeScanValidationIssue {

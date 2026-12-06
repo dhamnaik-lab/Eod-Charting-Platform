@@ -688,7 +688,7 @@ pub async fn native_scanner_capabilities(
         max_lookback_bars: super::ast::MAX_LOOKBACK_BARS,
         custom_signals: NativeCustomSignalCapabilities {
             evaluator_version: custom_signals::EVALUATOR_VERSION,
-            max_rules: super::ast::MAX_RULES,
+            max_rules: custom_signals::MAX_CUSTOM_SIGNAL_RULES,
             max_possible_results: custom_signals::MAX_POSSIBLE_RESULTS,
             max_event_batch_size: DEFAULT_EVENT_BATCH_SIZE,
             max_rule_id_bytes: custom_signals::MAX_RULE_ID_BYTES,

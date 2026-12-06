@@ -11,6 +11,15 @@ export function parseLookbackBars(value: string, fallback = DEFAULT_LOOKBACK_BAR
   return parsePositiveInteger(value, fallback, MIN_LOOKBACK_BARS);
 }
 
+export function parseLookbackDraft(value: string): number | null {
+  const trimmed = value.trim();
+  if (!trimmed) return null;
+  const parsed = Number(trimmed);
+  if (!Number.isFinite(parsed)) return null;
+  const rounded = Math.round(parsed);
+  return rounded >= MIN_LOOKBACK_BARS ? rounded : null;
+}
+
 export function parseLookbackSelection(
   mode: 'all' | 'custom',
   value: string,
@@ -20,6 +29,7 @@ export function parseLookbackSelection(
 }
 
 export function parsePositiveInteger(value: string, fallback: number, minimum = 1): number {
+  if (value.trim() === '') return fallback;
   const parsed = Number(value);
   if (!Number.isFinite(parsed)) return fallback;
   return Math.max(minimum, Math.round(parsed));
