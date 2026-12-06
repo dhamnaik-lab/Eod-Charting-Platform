@@ -1,6 +1,6 @@
 # Native Rust scanner — current coverage, remaining work, and TypeScript retirement gates
 
-**Status updated.** 6 December 2026 IST (WP-05 merged via PR #185 at `ac71921`; WP-07A1 lookback UX + `> 5,000`-bar pre-gate and WP-07A2 `MAX_RULES = 72` implemented, portable `BDD595A7...678D` built, isolated WebView2 CDP desktop acceptance PASS).
+**Status updated.** 6 December 2026 IST (WP-07A merged via PR #186 at `d0f79f5`, portable `BDD595A7...678D` accepted; WP-07B DB-switch ABA start fix, `> 5,000`-target pre-gate, and 69-rule NSE+BSE single-pass test implemented and verified locally).
 
 **Workstream:** EOD Charting Platform — E:\TA Projects\EOD Charting Platform  
 **Published source.** Main includes NS-R2 and NS-R3, gated WP-02 numeric history V2, WP-03 Daily Market corrections, bounded native preset and custom-signal routes, and the standalone TypeScript Custom Formula workflow. SCAN-PERF-01 pagination remains in preserved local work.
@@ -52,7 +52,7 @@ The **gate IDs** below are the original migration roadmap; they must not be conf
 | NS-R4: visual signals, custom signals, formulas | **Partial**. Four built-in presets have a bounded opt-in V1 pilot. | Built-in presets passed Windows portable acceptance. The bounded native custom-signal route passed focused checks and normal Windows portable acceptance. The standalone TypeScript formula workflow passed actual-data Windows portable acceptance and is on main. |
 | NS-R5: alert-equivalent execution | **Merged via PR #185 (`ac71921`)** (WP-05 Phase 5A + 5B + 5C; portable `D5961BB6...6A6F` CDP desktop acceptance PASS) | Closed for bounded latest-only native alert parity; historical/`scannerId: null`/custom-signal alerts stay TypeScript-owned |
 | NS-R6: external plugin compatibility | **Boundary unresolved for retirement** | Explicit safe execution owner without auto-running untrusted plugin code |
-| NS-R7: historical and operational parity | **Partial**: WP-07A fixed the `20`-bar lookback input snap, added `> 5,000`-bar pre-gate, and raised `MAX_RULES` `32 -> 72` (capability-gated). Paged pattern-only history and bounded numeric IPC coverage reporting are implemented; the numeric 1,000-endpoint cap persists and V2 numeric history stays OFF (`AVAILABLE = false`) | No silent truncation; broader NSE/BSE, DB switch/ABA, `MAX_EXPLICIT_TARGETS` scale, and performance checks |
+| NS-R7: historical and operational parity | **Implemented (WP-07A merged at `d0f79f5`; WP-07B verified locally)**: lookback `20`-bar input snap fixed, `> 5,000` bar & `> 5,000` target pre-gates added, `MAX_RULES` raised `32 -> 72` (capability-gated), start/mid-run DB-switch ABA cancellation enforced, and 69-rule NSE+BSE single-pass test passing; V2 numeric history intentionally stays OFF (`AVAILABLE = false`) | Merge WP-07B PR; final bundled Windows portable acceptance before WP-08 |
 | NS-R8: native-default migration | **Blocked / native OFF** | All intended supported paths plus one bundled Windows portable acceptance; explicit user approval |
 | NS-R9: remove obsolete TypeScript execution | **Blocked** | Prove no worker, alerts, formula, signal, plugin or chart consumer still needs each removed path; preserve public contracts |
 
@@ -71,7 +71,7 @@ The **gate IDs** below are the original migration roadmap; they must not be conf
 | --- | --- | --- |
 | WP-05 · Alert parity | Merged (`ac71921`, PR #185) | Phase 5A + 5B + 5C merged and accepted on portable `D5961BB6...6A6F`. |
 | WP-06 · External plugins | Open | Identify the supported execution owner, metadata boundary and compatibility checks for restricted external scanners. |
-| WP-07 · History and batching | WP-07A1 + WP-07A2 implemented + isolated desktop acceptance PASS (portable `BDD595A7...678D`); WP-07B open | WP-07A1 fixed the `20`-bar lookback input snap + added `> 5,000`-bar native pre-gate; WP-07A2 raised `MAX_RULES` `32 -> 72` (capability-gated, custom signals kept at `32`). Remaining (WP-07B): broader NSE/BSE, DB-switch ABA, and scale checks. Production V2 numeric history remains OFF (`AVAILABLE = false`). |
+| WP-07 · History and batching | WP-07A merged (`d0f79f5`, PR #186, portable `BDD595A7...678D`); WP-07B verified locally (Rust 153/153, Vitest 456/456); PR next | WP-07A1/7A2 merged (`20`-bar snap fix, `> 5,000`-bar pre-gate, `MAX_RULES = 72` capability-gated, portable clean default). WP-07B adds `> 5,000`-target pre-gate, start-time DB-switch ABA cancellation for all native scans, and 69-rule NSE (`EQ`/`BE`/`SM`) + BSE numeric-code single-pass Rust verification. Production V2 numeric history intentionally remains OFF (`AVAILABLE = false`). |
 | WP-08 · Native default | On hold | Requires the remaining parity gates, bundled Windows portable acceptance and explicit approval. |
 | WP-09 · TypeScript retirement | On hold | Identify every remaining TypeScript owner and define supported replacements for alerts, formulas, plugins, chart consumers and fallback before removing a path. |
 

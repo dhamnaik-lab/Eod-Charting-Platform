@@ -768,6 +768,11 @@ export async function runNativeOrTypeScriptScannerBatch(
   if (options.targets.length === 0) {
     return fallback('No targets were resolved for the selected universe.');
   }
+  if (options.targets.length > NATIVE_SCAN_LIMITS.maxExplicitTargets) {
+    return fallback(
+      `Selected ${options.targets.length.toLocaleString('en-US')} targets exceeds the native single-run limit of ${NATIVE_SCAN_LIMITS.maxExplicitTargets.toLocaleString('en-US')} targets. The run uses the TypeScript backend.`,
+    );
+  }
   const alertClassification = classifyNativeAlertRules(
     options.alertRules,
     options.targets,
@@ -1098,7 +1103,9 @@ export async function runNativeOrTypeScriptScannerBatch(
     const commandError = error as NativeScanCommandErrorV1;
     if (customPilot) {
       await cancel(runId).catch(() => undefined);
-      if (commandError?.code === 'native-scan-database-changed') return cancelledForDatabaseChange();
+    }
+    if (commandError?.code === 'native-scan-database-changed') {
+      return cancelledForDatabaseChange();
     }
     return fallback(`Native scan could not start: ${commandError?.message ?? String(error)}`);
   }
