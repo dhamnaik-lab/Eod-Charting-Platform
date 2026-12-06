@@ -1694,3 +1694,203 @@ fn nsr3_native_chart_patterns_multi_symbol_benchmark() {
     assert_eq!(hist_report.counts.failed, 0);
     assert!(!hist_report.matches.is_empty());
 }
+
+#[test]
+fn wp07b_full_69_builtin_rules_single_pass_across_nse_series_and_bse_codes() {
+    use super::ast::{parse_native_scan_request_v1, SUPPORTED_PATTERN_IDS};
+    use super::database_source::ReadOnlyDatabaseSource;
+    use serde_json::{json, Value};
+
+    let field = |name: &str, lookback: usize| json!({ "kind": "field", "field": name, "lookback": lookback });
+    let num = |value: f64| json!({ "kind": "number", "value": value });
+    let bin = |op: &str, left: Value, right: Value| json!({ "kind": "binary", "op": op, "left": left, "right": right });
+    let range = |lb: usize| bin("sub", field("high", lb), field("low", lb));
+    let mut nr7 = bin("lt", range(0), range(1));
+    for lb in 2..=6 {
+        nr7 = bin("and", nr7, bin("lt", range(0), range(lb)));
+    }
+    let valid_daily = || {
+        bin(
+            "and",
+            bin("gt", field("close", 0), num(0.0)),
+            bin("gt", field("close", 1), num(0.0)),
+        )
+    };
+    let pct_change = || {
+        bin(
+            "mul",
+            bin(
+                "div",
+                bin("sub", field("close", 0), field("close", 1)),
+                field("close", 1),
+            ),
+            num(100.0),
+        )
+    };
+    let vol_sma_20 =
+        || json!({ "kind": "indicator", "name": "sma", "period": 20, "input": field("volume", 1) });
+
+    let mut rules_json: Vec<Value> = SUPPORTED_PATTERN_IDS
+        .iter()
+        .map(|id| json!({ "id": id, "expression": { "kind": "pattern", "id": id } }))
+        .collect();
+    rules_json.extend([
+        json!({ "id": "prev_day_high_break", "expression": bin("gt", field("close", 0), field("high", 1)) }),
+        json!({ "id": "prev_day_low_break", "expression": bin("lt", field("close", 0), field("low", 1)) }),
+        json!({ "id": "inside_bar", "expression": bin("and", bin("lt", field("high", 0), field("high", 1)), bin("gt", field("low", 0), field("low", 1))) }),
+        json!({ "id": "outside_bar", "expression": bin("and", bin("gt", field("high", 0), field("high", 1)), bin("lt", field("low", 0), field("low", 1))) }),
+        json!({ "id": "close_near_high", "expression": bin("and", bin("gt", range(0), num(0.0)), bin("gte", field("close", 0), bin("sub", field("high", 0), bin("mul", range(0), num(0.1))))) }),
+        json!({ "id": "close_near_low", "expression": bin("and", bin("gt", range(0), num(0.0)), bin("lte", field("close", 0), bin("add", field("low", 0), bin("mul", range(0), num(0.1))))) }),
+        json!({ "id": "gap_up", "expression": bin("gt", field("open", 0), field("high", 1)) }),
+        json!({ "id": "gap_down", "expression": bin("lt", field("open", 0), field("low", 1)) }),
+        json!({ "id": "nr7", "expression": nr7 }),
+        json!({ "id": "wide_range_candle", "expression": bin("gt", range(0), bin("mul", num(1.5), json!({ "kind": "indicator", "name": "sma", "period": 14, "input": range(1) }))) }),
+        json!({ "id": "top_gainers", "expression": bin("and", valid_daily(), bin("and", bin("gte", field("volume", 0), num(0.0)), bin("gt", pct_change(), num(0.0)))) }),
+        json!({ "id": "top_losers", "expression": bin("and", valid_daily(), bin("and", bin("gte", field("volume", 0), num(0.0)), bin("lt", pct_change(), num(0.0)))) }),
+        json!({ "id": "volume_surge", "expression": bin("and", valid_daily(), bin("and", bin("gt", vol_sma_20(), num(0.0)), bin("gte", bin("div", field("volume", 0), vol_sma_20()), num(1.5)))) }),
+        json!({ "id": "high_52w", "expression": bin("and", bin("gte", field("high", 0), field("high", 19)), bin("gte", field("close", 0), num(1.0))) }),
+        json!({ "id": "low_52w", "expression": bin("and", bin("lte", field("low", 0), field("low", 19)), bin("gte", field("close", 0), num(1.0))) }),
+    ]);
+    assert_eq!(
+        rules_json.len(),
+        69,
+        "54 patterns + 10 core + 5 daily market"
+    );
+
+    let temp = TempDir::new("wp07b_69_rules");
+    let conn = seed_database(temp.path(), "hybrid");
+    let instruments: [(&str, &str, Option<&str>, Option<&str>); 5] = [
+        ("NSE", "RELIANCE", Some("EQ"), None),
+        ("NSE", "TRADEBE", Some("BE"), None),
+        ("NSE", "SMECORP", Some("SM"), None),
+        ("BSE", "500325", None, Some("500325")),
+        ("BSE", "500209", None, Some("500209")),
+    ];
+    for (exchange, symbol, series, bse_code) in instruments {
+        conn.execute(
+            "INSERT INTO instruments (symbol, exchange, series, bse_security_code, name, is_active, lifecycle_status)
+             VALUES (?1, ?2, ?3, ?4, ?5, 1, 'CURRENT')",
+            rusqlite::params![symbol, exchange, series, bse_code, format!("{symbol} Ltd")],
+        )
+        .expect("insert instrument");
+        for i in 0..40usize {
+            let day_idx = i as u32;
+            let month = 1 + (day_idx / 28);
+            let day = 1 + (day_idx % 28);
+            let iso = format!("2025-{month:02}-{day:02}");
+            let base = 100.0 + (i as f64) * 1.5;
+            let (open, high, low, close, volume) = if i == 39 {
+                if exchange == "BSE" && symbol == "500209" {
+                    // Gap-down loser on BSE numeric code
+                    (
+                        base - 12.0,
+                        base - 10.0,
+                        base - 20.0,
+                        base - 19.5,
+                        450_000i64,
+                    )
+                } else {
+                    // Gap-up + volume surge + close near high + new 52w high
+                    (
+                        base + 12.0,
+                        base + 22.0,
+                        base + 11.0,
+                        base + 21.5,
+                        500_000i64,
+                    )
+                }
+            } else {
+                (base, base + 2.0, base - 2.0, base + 0.5, 100_000i64)
+            };
+            conn.execute(
+                "INSERT INTO eod_prices (symbol, exchange, date, open, high, low, close, volume)
+                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)",
+                rusqlite::params![symbol, exchange, iso, open, high, low, close, volume],
+            )
+            .expect("insert eod bar");
+        }
+    }
+
+    let targets: Vec<ScanTarget> = instruments
+        .iter()
+        .map(|(exchange, symbol, _, _)| ScanTarget {
+            exchange: (*exchange).to_string(),
+            symbol: (*symbol).to_string(),
+        })
+        .collect();
+    let targets_json: Vec<Value> = targets
+        .iter()
+        .map(|t| json!({ "exchange": t.exchange, "symbol": t.symbol }))
+        .collect();
+    let req = parse_native_scan_request_v1(&json!({
+        "schemaVersion": 1,
+        "requestedRunId": "wp07b-69-rules-nse-bse",
+        "universe": { "source": "explicitTargets", "targets": targets_json },
+        "evaluation": { "evaluateHistory": false, "lookbackBars": 250, "priceBasis": "raw" },
+        "rules": rules_json
+    }))
+    .expect("all 69 built-in rules must validate cleanly");
+
+    let source = ReadOnlyDatabaseSource::open(temp.path().to_path_buf()).expect("open source");
+    let single = execute_scan(
+        &source,
+        &req,
+        &targets,
+        &AtomicBool::new(false),
+        ScanExecutionOptions::default().with_worker_count(1),
+        |_| {},
+    );
+    let parallel = execute_scan(
+        &source,
+        &req,
+        &targets,
+        &AtomicBool::new(false),
+        ScanExecutionOptions::default().with_worker_count(4),
+        |_| {},
+    );
+
+    assert_eq!(single.counts.targets, 5);
+    assert_eq!(single.counts.failed, 0);
+    assert_eq!(single.counts.skipped, 0);
+    assert_eq!(
+        single.matches, parallel.matches,
+        "1-worker and 4-worker results must match"
+    );
+
+    // Verify NSE EQ/BE/SM and BSE numeric codes all preserved verbatim with core + daily-market matches.
+    for (exchange, symbol, _, _) in instruments {
+        let hit_rules: std::collections::BTreeSet<&str> = single
+            .matches
+            .iter()
+            .filter(|m| m.exchange == exchange && m.symbol == symbol)
+            .map(|m| m.rule_id.as_str())
+            .collect();
+        assert!(
+            hit_rules.contains("volume_surge"),
+            "{exchange}:{symbol} should match volume_surge"
+        );
+        if exchange == "BSE" && symbol == "500209" {
+            assert!(
+                hit_rules.contains("gap_down"),
+                "BSE:500209 should match gap_down"
+            );
+            assert!(
+                hit_rules.contains("top_losers"),
+                "BSE:500209 should match top_losers"
+            );
+        } else {
+            assert!(
+                hit_rules.contains("gap_up"),
+                "{exchange}:{symbol} should match gap_up"
+            );
+            assert!(
+                hit_rules.contains("top_gainers"),
+                "{exchange}:{symbol} should match top_gainers"
+            );
+            assert!(
+                hit_rules.contains("high_52w"),
+                "{exchange}:{symbol} should match high_52w"
+            );
+        }
+    }
+}
