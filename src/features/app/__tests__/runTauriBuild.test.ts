@@ -50,6 +50,12 @@ describe('Tauri build wrapper', () => {
       scripts: Record<string, string>;
     };
     expect(pkg.scripts['tauri:build']).toBe('node scripts/run-tauri-build.cjs --config tauri.conf.json');
-    expect(pkg.scripts['tauri:portable:win']).toContain('npm run tauri:build');
+    expect(pkg.scripts['tauri:portable:win']).toContain('Invoke-EOD-PortableBuildAndClean.ps1');
+    const cleanScript = readFileSync(
+      resolve(process.cwd(), 'scripts', 'Invoke-EOD-PortableBuildAndClean.ps1'),
+      'utf8',
+    );
+    expect(cleanScript).toContain('npm.cmd run tauri:build');
+    expect(pkg.scripts['tauri:portable:win:keep']).toContain('npm run tauri:build');
   });
 });
