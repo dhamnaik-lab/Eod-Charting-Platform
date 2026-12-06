@@ -532,7 +532,7 @@ pub(crate) fn preview_csv_blocking(file_path: String) -> AppResult<CsvPreview> {
     } else {
         first_lines
             .iter()
-            .map(|line| (line.as_bytes().len() + 1) as f64)
+            .map(|line| (line.len() + 1) as f64)
             .sum::<f64>()
             / first_lines.len() as f64
     };
@@ -583,16 +583,16 @@ pub(crate) fn notify_import_result(
             .unwrap_or(false);
     if changed_state {
         if let Some(folder_path) = database_file_path.parent() {
-            invalidate_cached_db_stats(&app_handle, folder_path)?;
+            invalidate_cached_db_stats(app_handle, folder_path)?;
         }
         let snapshot = get_app_snapshot_internal(
-            &app_handle,
+            app_handle,
             Some(&SnapshotOptions {
                 include_stats: Some(false),
                 include_watchlists: Some(false),
             }),
         )?;
-        emit_database_changed(&app_handle, &snapshot)?;
+        emit_database_changed(app_handle, &snapshot)?;
     }
 
     Ok(())
@@ -1209,7 +1209,7 @@ where
         .len()
         .max(1);
 
-    let storage_mode = get_price_storage_mode(&connection)?;
+    let storage_mode = get_price_storage_mode(connection)?;
     let binary_only = storage_mode == PriceStorageMode::Binary;
 
     let transaction = connection
@@ -1271,7 +1271,7 @@ where
 
     for line_result in reader.lines() {
         let raw_line = line_result.map_err(|error| error.to_string())?;
-        bytes_read += raw_line.as_bytes().len() as u64 + 1;
+        bytes_read += raw_line.len() as u64 + 1;
         if raw_line.trim().is_empty() {
             continue;
         }
@@ -1418,7 +1418,7 @@ where
             }
         }
 
-        if rows_read % ROW_PROGRESS_INTERVAL == 0 {
+        if rows_read.is_multiple_of(ROW_PROGRESS_INTERVAL) {
             on_progress(
                 bytes_read,
                 format!(

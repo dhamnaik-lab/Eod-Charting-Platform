@@ -1068,16 +1068,16 @@ fn record_identity_change(
         normalize_optional_text(input.source.as_deref()).unwrap_or_else(|| "MANUAL".to_string());
     let source_ref = normalize_optional_text(input.source_ref.as_deref());
 
-    if action_type == "SYMBOL_CHANGE" || action_type == "BOTH" {
-        if old_symbol.is_none() || new_symbol.is_none() || old_symbol == new_symbol {
-            return Err("Symbol changes require different old and new symbols.".to_string());
-        }
+    if (action_type == "SYMBOL_CHANGE" || action_type == "BOTH")
+        && (old_symbol.is_none() || new_symbol.is_none() || old_symbol == new_symbol)
+    {
+        return Err("Symbol changes require different old and new symbols.".to_string());
     }
 
-    if action_type == "NAME_CHANGE" || action_type == "BOTH" {
-        if old_name.is_none() || new_name.is_none() || old_name == new_name {
-            return Err("Name changes require different old and new names.".to_string());
-        }
+    if (action_type == "NAME_CHANGE" || action_type == "BOTH")
+        && (old_name.is_none() || new_name.is_none() || old_name == new_name)
+    {
+        return Err("Name changes require different old and new names.".to_string());
     }
 
     let duplicate = connection

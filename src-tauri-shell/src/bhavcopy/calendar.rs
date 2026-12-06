@@ -8,7 +8,7 @@ use super::storage_mode_get_latest_imported_trade_date;
 use crate::bhavcopy::transport::normalize_exchange_key;
 use crate::bhavcopy::types::{
     AppResult, DownloadMode, DownloadOutcome, DownloadResult, DownloadTask, ExchangeSelection,
-    MarketHoliday,
+    MarketHoliday, SpecialTradingSession,
 };
 
 pub const NSE_FULL_HISTORY_START: &str = "1994-11-03";
@@ -150,6 +150,152 @@ pub(crate) fn delete_market_holiday_blocking(app: AppHandle, id: i64) -> AppResu
     Ok(())
 }
 
+fn normalize_special_session_exchange(exchange: &str) -> AppResult<&'static str> {
+    match normalize_exchange_key(exchange).as_str() {
+        "NSE" | "NSEINDEX" => Ok("NSE"),
+        "BSE" | "BSEINDEX" => Ok("BSE"),
+        _ => Err("Special trading session exchange must be NSE or BSE.".to_string()),
+    }
+}
+
+#[tauri::command]
+pub async fn list_special_trading_sessions(
+    app: AppHandle,
+) -> AppResult<Vec<SpecialTradingSession>> {
+    crate::ui_thread::run_off_main_thread(move || list_special_trading_sessions_blocking(app)).await
+}
+
+pub(crate) fn list_special_trading_sessions_blocking(
+    app: AppHandle,
+) -> AppResult<Vec<SpecialTradingSession>> {
+    let folder_path = crate::database::resolve_active_database_folder(&app)?
+        .ok_or_else(|| "Open a database before managing special trading sessions.".to_string())?;
+    let connection = crate::database::open_connection_for_folder(&folder_path, false)?;
+    list_special_trading_sessions_from_connection(&connection)
+}
+
+pub fn list_special_trading_sessions_from_connection(
+    connection: &Connection,
+) -> AppResult<Vec<SpecialTradingSession>> {
+    let has_table: bool = connection
+        .query_row(
+            "SELECT EXISTS(SELECT 1 FROM sqlite_master WHERE type='table' AND name='special_trading_sessions')",
+            [],
+            |row| row.get(0),
+        )
+        .map_err(|e| e.to_string())?;
+    if !has_table {
+        return Ok(Vec::new());
+    }
+    let mut stmt = connection
+        .prepare(
+            "SELECT id, exchange, date, name, source FROM special_trading_sessions ORDER BY date ASC, exchange ASC",
+        )
+        .map_err(|e| e.to_string())?;
+    let rows = stmt
+        .query_map([], |row| {
+            Ok(SpecialTradingSession {
+                id: row.get(0)?,
+                exchange: row.get(1)?,
+                date: row.get(2)?,
+                name: row.get(3)?,
+                source: row.get(4)?,
+            })
+        })
+        .map_err(|e| e.to_string())?;
+    rows.map(|r| r.map_err(|e| e.to_string())).collect()
+}
+
+#[tauri::command]
+pub async fn add_special_trading_session(
+    app: AppHandle,
+    exchange: String,
+    date: String,
+    name: String,
+) -> AppResult<SpecialTradingSession> {
+    crate::ui_thread::run_off_main_thread_write(move || {
+        add_special_trading_session_blocking(app, exchange, date, name)
+    })
+    .await
+}
+
+pub(crate) fn add_special_trading_session_blocking(
+    app: AppHandle,
+    exchange: String,
+    date: String,
+    name: String,
+) -> AppResult<SpecialTradingSession> {
+    let folder_path = crate::database::resolve_active_database_folder(&app)?
+        .ok_or_else(|| "Open a database before managing special trading sessions.".to_string())?;
+    let connection = crate::database::open_connection_for_folder(&folder_path, false)?;
+    add_special_trading_session_to_connection(&connection, &exchange, &date, &name)
+}
+
+pub fn add_special_trading_session_to_connection(
+    connection: &Connection,
+    exchange: &str,
+    date: &str,
+    name: &str,
+) -> AppResult<SpecialTradingSession> {
+    let canonical_exchange = normalize_special_session_exchange(exchange)?;
+    validate_holiday_date(date)?;
+    let name = name.trim().to_string();
+    if name.is_empty() {
+        return Err("Special trading session name must not be empty.".to_string());
+    }
+    connection
+        .execute(
+            "INSERT INTO special_trading_sessions (exchange, date, name, source) VALUES (?1, ?2, ?3, 'USER')",
+            params![canonical_exchange, date, name],
+        )
+        .map_err(|e| {
+            if e.to_string().contains("UNIQUE") {
+                format!("A special trading session already exists for {canonical_exchange} on {date}.")
+            } else {
+                e.to_string()
+            }
+        })?;
+    let id = connection.last_insert_rowid();
+    Ok(SpecialTradingSession {
+        id,
+        exchange: canonical_exchange.to_string(),
+        date: date.to_string(),
+        name,
+        source: "USER".to_string(),
+    })
+}
+
+#[tauri::command]
+pub async fn delete_special_trading_session(app: AppHandle, id: i64) -> AppResult<()> {
+    crate::ui_thread::run_off_main_thread_write(move || {
+        delete_special_trading_session_blocking(app, id)
+    })
+    .await
+}
+
+pub(crate) fn delete_special_trading_session_blocking(app: AppHandle, id: i64) -> AppResult<()> {
+    let folder_path = crate::database::resolve_active_database_folder(&app)?
+        .ok_or_else(|| "Open a database before managing special trading sessions.".to_string())?;
+    let connection = crate::database::open_connection_for_folder(&folder_path, false)?;
+    delete_special_trading_session_from_connection(&connection, id)
+}
+
+pub fn delete_special_trading_session_from_connection(
+    connection: &Connection,
+    id: i64,
+) -> AppResult<()> {
+    let deleted = connection
+        .execute(
+            "DELETE FROM special_trading_sessions WHERE id = ?1",
+            params![id],
+        )
+        .map_err(|e| e.to_string())?;
+    if deleted == 0 {
+        return Err(format!("Special trading session #{id} not found."));
+    }
+    Ok(())
+}
+
 pub fn skipped_download_result(
     exchange: &str,
     trade_date: &str,
@@ -211,7 +357,10 @@ pub fn create_calendar_skip_result(
 ) -> Option<DownloadResult> {
     // A special session wins over everything: the exchange really traded, even on
     // a weekend or a date the calendar calls a holiday.
-    if is_special_trading_day(exchange, trade_date) {
+    if get_special_trading_day_name(connection, exchange, trade_date)
+        .unwrap_or(None)
+        .is_some()
+    {
         return None;
     }
 
@@ -259,7 +408,7 @@ pub fn get_exchange_holiday_name(
 ) -> AppResult<Option<String>> {
     let normalized_exchange = normalize_exchange_key(exchange);
     if is_shared_cash_market_holiday_exchange(&normalized_exchange)
-        && !is_special_trading_day_for_normalized_exchange(&normalized_exchange, trade_date)
+        && get_special_trading_day_name(connection, exchange, trade_date)?.is_none()
     {
         // BSE notice 20101122-22 (22 Nov 2010), Trading Holidays for 2011.
         // An evidenced calendar omission, independent of download/HTML failures.
@@ -332,6 +481,46 @@ pub fn get_exchange_holiday_name(
     Ok(None)
 }
 
+/// AUD-C-04: look up a special trading session in the database first so future
+/// Muhurat, Union Budget, or disaster-recovery sessions can be saved without a
+/// code release; fall back to the verified built-in list when absent.
+pub fn get_special_trading_day_name(
+    connection: &Connection,
+    exchange: &str,
+    trade_date: &str,
+) -> AppResult<Option<String>> {
+    let normalized_exchange = normalize_exchange_key(exchange);
+    let canonical_exchange = match normalized_exchange.as_str() {
+        "NSE" | "NSEINDEX" => "NSE",
+        "BSE" | "BSEINDEX" => "BSE",
+        _ => return Ok(None),
+    };
+    let has_table: bool = connection
+        .query_row(
+            "SELECT EXISTS(SELECT 1 FROM sqlite_master WHERE type='table' AND name='special_trading_sessions')",
+            [],
+            |row| row.get(0),
+        )
+        .map_err(|e| e.to_string())?;
+    if has_table {
+        if let Some(saved) = connection
+            .query_row(
+                "SELECT name FROM special_trading_sessions WHERE exchange = ?1 AND date = ?2 LIMIT 1",
+                params![canonical_exchange, trade_date],
+                |row| row.get::<_, String>(0),
+            )
+            .optional()
+            .map_err(|e| e.to_string())?
+        {
+            return Ok(Some(saved));
+        }
+    }
+    Ok(
+        special_trading_day_name_for_normalized_exchange(&normalized_exchange, trade_date)
+            .map(str::to_owned),
+    )
+}
+
 pub fn special_trading_day_name(exchange: &str, trade_date: &str) -> Option<&'static str> {
     let normalized_exchange = normalize_exchange_key(exchange);
     special_trading_day_name_for_normalized_exchange(&normalized_exchange, trade_date)
@@ -350,17 +539,6 @@ pub fn special_trading_day_name_for_normalized_exchange(
     calendar
         .iter()
         .find_map(|(date, name)| (*date == trade_date).then_some(*name))
-}
-
-pub fn is_special_trading_day(exchange: &str, trade_date: &str) -> bool {
-    special_trading_day_name(exchange, trade_date).is_some()
-}
-
-pub fn is_special_trading_day_for_normalized_exchange(
-    normalized_exchange: &str,
-    trade_date: &str,
-) -> bool {
-    special_trading_day_name_for_normalized_exchange(normalized_exchange, trade_date).is_some()
 }
 
 pub fn is_shared_cash_market_holiday_exchange(normalized_exchange: &str) -> bool {
@@ -838,5 +1016,55 @@ mod hol04_tests {
         );
         assert!(create_calendar_skip_result(&db, "BSE", "2026-11-08", Weekday::Sun).is_none());
         assert!(create_calendar_skip_result(&db, "NSE", "2026-11-08", Weekday::Sun).is_none());
+    }
+
+    #[test]
+    fn boundd_c04_saved_special_session_overrides_weekend_and_holiday_without_code_change() {
+        let db = test_calendar();
+        db.execute_batch(
+            "CREATE TABLE IF NOT EXISTS special_trading_sessions (
+               id INTEGER PRIMARY KEY AUTOINCREMENT,
+               exchange TEXT NOT NULL CHECK(exchange IN ('NSE','BSE')),
+               date TEXT NOT NULL,
+               name TEXT NOT NULL,
+               source TEXT NOT NULL DEFAULT 'USER',
+               created_at TEXT NOT NULL DEFAULT (datetime('now')),
+               UNIQUE(exchange, date)
+             );",
+        )
+        .unwrap();
+        // 2027-02-01 is a future date not in the static list; 2027-10-30 is a Saturday.
+        assert!(create_calendar_skip_result(&db, "NSE", "2027-10-30", Weekday::Sat).is_some());
+        let saved = add_special_trading_session_to_connection(
+            &db,
+            "NSE",
+            "2027-10-30",
+            "Muhurat Trading 2027",
+        )
+        .unwrap();
+        assert_eq!(saved.exchange, "NSE");
+        assert_eq!(saved.source, "USER");
+        assert_eq!(
+            get_special_trading_day_name(&db, "NSE_INDEX", "2027-10-30")
+                .unwrap()
+                .as_deref(),
+            Some("Muhurat Trading 2027")
+        );
+        // Overrides weekend skip and holiday lookup for NSE / NSE_INDEX, but not BSE.
+        assert!(create_calendar_skip_result(&db, "NSE", "2027-10-30", Weekday::Sat).is_none());
+        assert!(create_calendar_skip_result(&db, "BSE", "2027-10-30", Weekday::Sat).is_some());
+        accept(&db, "NSE", "2027-10-30", "Diwali Holiday");
+        assert_eq!(
+            get_exchange_holiday_name(&db, "NSE", "2027-10-30").unwrap(),
+            None
+        );
+
+        let listed = list_special_trading_sessions_from_connection(&db).unwrap();
+        assert_eq!(listed.len(), 1);
+        delete_special_trading_session_from_connection(&db, saved.id).unwrap();
+        assert!(list_special_trading_sessions_from_connection(&db)
+            .unwrap()
+            .is_empty());
+        assert!(create_calendar_skip_result(&db, "NSE", "2027-10-30", Weekday::Sat).is_some());
     }
 }

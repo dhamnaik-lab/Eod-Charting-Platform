@@ -834,10 +834,10 @@ fn evidence_semantic_key(evidence: &IdentityResolverEvidence) -> String {
     .join("\u{1f}")
 }
 
-fn canonicalize_matching_evidence<'a>(
-    input: &'a IdentityResolverInput,
+fn canonicalize_matching_evidence(
+    input: &IdentityResolverInput,
     predicate: impl Fn(&IdentityResolverEvidence) -> bool,
-) -> Vec<&'a IdentityResolverEvidence> {
+) -> Vec<&IdentityResolverEvidence> {
     let mut matches = input
         .evidence
         .iter()
@@ -1305,7 +1305,7 @@ fn evaluate_rule_d(
         IdentityResolverStatus::Conflict,
         IdentityResolverConclusion::ConflictingIdentity,
         IdentityResolverPrecedenceClass::HardConflict,
-        ordered_evidence_ids(current, new_partial.into_iter(), old_partial.into_iter()),
+        ordered_evidence_ids(current, new_partial, old_partial),
         "Local and official ISINs differ and explicit authoritative continuity evidence is absent.",
     ))
 }

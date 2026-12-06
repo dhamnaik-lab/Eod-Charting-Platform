@@ -765,13 +765,13 @@ fn nearest_rank_percentile(sorted_samples: &[u128], percentile: usize) -> u128 {
     if sorted_samples.is_empty() {
         return 0;
     }
-    let rank = ((percentile * sorted_samples.len()) + 99) / 100;
+    let rank = (percentile * sorted_samples.len()).div_ceil(100);
     sorted_samples[rank.saturating_sub(1).min(sorted_samples.len() - 1)]
 }
 
-fn journal_rows_by_symbol<'a>(
-    rows: &'a [RecoveryJournalRow],
-) -> HashMap<(String, String), Vec<&'a RecoveryJournalRow>> {
+fn journal_rows_by_symbol(
+    rows: &[RecoveryJournalRow],
+) -> HashMap<(String, String), Vec<&RecoveryJournalRow>> {
     let mut grouped = HashMap::<(String, String), Vec<&RecoveryJournalRow>>::new();
     for row in rows {
         grouped

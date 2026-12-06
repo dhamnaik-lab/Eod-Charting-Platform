@@ -109,13 +109,12 @@ fn apply_plan_checked(
         report(progress("committing", total, total));
         Ok(())
     })
-    .map_err(|error| {
+    .inspect_err(|_error| {
         // COMMIT can fail (for example, deferred constraints). Leave no open
         // transaction or apparent receipt for callers that retain the connection.
         if !connection.is_autocommit() {
             let _ = connection.execute_batch("ROLLBACK");
         }
-        error
     })?;
     report(progress("committed", total, total));
     Ok(result)

@@ -88,9 +88,29 @@ function buildInstrumentDataCacheKey(
   return chartReadKey(databasePath, instrument, adjusted, includeDividendAdjustments, includeRightsAdjustments, resolveIdentity);
 }
 
-export function createInstrumentDataCache(): InstrumentDataCache {
+export const MAX_INSTRUMENT_DATA_CACHE_ENTRIES = 48;
+
+export function createInstrumentDataCache(
+  maxEntries = MAX_INSTRUMENT_DATA_CACHE_ENTRIES,
+): InstrumentDataCache {
+  const limit = Math.max(1, Math.floor(maxEntries));
   const instrumentDataCache = new Map<string, EodDataResult>();
   let generation = 0;
+
+  const setBounded = (key: string, value: EodDataResult) => {
+    if (instrumentDataCache.has(key)) {
+      instrumentDataCache.delete(key);
+    } else {
+      while (instrumentDataCache.size >= limit) {
+        const oldestKey = instrumentDataCache.keys().next().value;
+        if (oldestKey === undefined) {
+          break;
+        }
+        instrumentDataCache.delete(oldestKey);
+      }
+    }
+    instrumentDataCache.set(key, value);
+  };
 
   const cache: InstrumentDataCache = {
     read: (databasePath, instrument, adjusted, includeDividendAdjustments, includeRightsAdjustments, resolveIdentity) => {
@@ -98,23 +118,30 @@ export function createInstrumentDataCache(): InstrumentDataCache {
         return null;
       }
 
-      return instrumentDataCache.get(
-        buildInstrumentDataCacheKey(
-          databasePath,
-          instrument,
-          adjusted,
-          includeDividendAdjustments,
-          includeRightsAdjustments,
-          resolveIdentity,
-        ),
-      ) ?? null;
+      const key = buildInstrumentDataCacheKey(
+        databasePath,
+        instrument,
+        adjusted,
+        includeDividendAdjustments,
+        includeRightsAdjustments,
+        resolveIdentity,
+      );
+      const cached = instrumentDataCache.get(key);
+      if (!cached) {
+        return null;
+      }
+
+      // AUD-D-01: refresh LRU recency on hit.
+      instrumentDataCache.delete(key);
+      instrumentDataCache.set(key, cached);
+      return cached;
     },
     write: (databasePath, requestedInstrument, result, resolveIdentity) => {
       if (!databasePath) {
         return;
       }
 
-      instrumentDataCache.set(
+      setBounded(
         buildInstrumentDataCacheKey(
           databasePath,
           requestedInstrument,
@@ -129,7 +156,7 @@ export function createInstrumentDataCache(): InstrumentDataCache {
       if (result.instrument && resolveIdentity !== false) {
         // Cache by the resolved instrument as well so future loads hit even when the
         // requested symbol was an alias or otherwise canonicalized by the backend.
-        instrumentDataCache.set(
+        setBounded(
           buildInstrumentDataCacheKey(
             databasePath,
             { symbol: result.instrument.symbol, exchange: result.instrument.exchange },

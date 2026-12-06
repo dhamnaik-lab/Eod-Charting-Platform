@@ -13,7 +13,6 @@ use crate::database::{
 };
 use crate::runtime::log_runtime_event;
 use batch_runtime::{BatchCancellation, BatchStop};
-#[cfg(test)]
 use chrono::NaiveDate;
 pub use chrono::{Datelike, Local};
 use reqwest::blocking::Client;
@@ -221,6 +220,45 @@ pub async fn download_bhavcopy_batch(
     .map_err(|error| error.to_string())?
 }
 
+pub const BHAVCOPY_BATCH_WINDOW_DAYS: i64 = 90;
+
+/// AUD-C-07: split long multi-month or full-history Bhavcopy task lists into
+/// bounded chronological windows so each window stages, commits, and checkpoints
+/// without holding years of raw downloads in memory at once.
+pub(crate) fn partition_tasks_into_date_windows(
+    mut tasks: Vec<DownloadTask>,
+    window_days: i64,
+) -> Vec<Vec<DownloadTask>> {
+    if tasks.is_empty() {
+        return Vec::new();
+    }
+    let span_days = window_days.max(1);
+    tasks.sort_by(compare_download_task);
+    let mut windows: Vec<Vec<DownloadTask>> = Vec::new();
+    let mut current_window: Vec<DownloadTask> = Vec::new();
+    let mut window_start: Option<NaiveDate> = None;
+
+    for task in tasks {
+        let task_date = parse_trade_date(&task.trade_date).ok();
+        let starts_new_window = match (window_start, task_date) {
+            (Some(start), Some(date)) => (date - start).num_days() >= span_days,
+            _ => false,
+        };
+        if starts_new_window && !current_window.is_empty() {
+            windows.push(current_window);
+            current_window = Vec::new();
+            window_start = task_date;
+        } else if window_start.is_none() {
+            window_start = task_date;
+        }
+        current_window.push(task);
+    }
+    if !current_window.is_empty() {
+        windows.push(current_window);
+    }
+    windows
+}
+
 fn run_bhavcopy_batch(
     app_handle: AppHandle,
     database_file_path: crate::database::database_use::DatabasePath,
@@ -369,7 +407,6 @@ fn run_bhavcopy_batch(
 
     let workers = normalized_config.workers.clamp(1, 10) as usize;
     let mut results = Vec::<DownloadResult>::new();
-    let mut staged_downloads = Vec::<StagedDownload>::new();
     let mut completed = 0_usize;
     let total_tasks = tasks.len();
     let planned_jobs = tasks
@@ -377,271 +414,329 @@ fn run_bhavcopy_batch(
         .map(|task| (task.exchange.clone(), task.trade_date.clone()))
         .collect::<HashSet<_>>();
     let mut staged_jobs = HashSet::new();
-    let index_dates = tasks
-        .iter()
-        .filter(|task| task.exchange == "NSE_INDEX")
-        .map(|task| task.trade_date.clone())
-        .collect();
-    let task_queue = Arc::new(Mutex::new(VecDeque::from(tasks)));
     let write_lock = Arc::new(Mutex::new(()));
-    let (result_tx, result_rx) = mpsc::channel::<StagedDownloadOutcome>();
-    let mut download_workers = batch_runtime::DownloadWorkers::default();
     let browser_fallback = Arc::new(bse_browser_fallback::BrowserFallback::default());
+    let task_windows = partition_tasks_into_date_windows(tasks, BHAVCOPY_BATCH_WINDOW_DAYS);
+    let window_count = task_windows.len();
+    let mut all_csv_no_write = true;
+    let mut other_total = 0_usize;
 
-    for _ in 0..workers {
+    for (window_index, window_tasks) in task_windows.into_iter().enumerate() {
         if stop.is_requested() {
             break;
         }
-        let user_stop = stop.clone();
-        let app = app_handle.clone();
-        let browser_fallback = browser_fallback.clone();
-        let client = client.clone();
-        let database_file_path = database_file_path.clone();
-        let task_queue = Arc::clone(&task_queue);
-        let result_tx = result_tx.clone();
-        download_workers.spawn(move |stop| loop {
-            if stop.load(std::sync::atomic::Ordering::SeqCst) {
-                return;
+        if window_count > 1 {
+            let first_date = window_tasks
+                .first()
+                .map(|task| task.trade_date.as_str())
+                .unwrap_or("");
+            let last_date = window_tasks
+                .last()
+                .map(|task| task.trade_date.as_str())
+                .unwrap_or("");
+            emit_progress(
+                &app_handle,
+                ((completed as f64 / total_tasks.max(1) as f64) * 95.0)
+                    .round()
+                    .clamp(0.0, 95.0) as u32,
+                format!(
+                    "Window {}/{window_count}: {first_date} to {last_date} ({} jobs)...",
+                    window_index + 1,
+                    window_tasks.len()
+                ),
+            );
+        }
+
+        let window_total = window_tasks.len();
+        let mut window_completed = 0_usize;
+        let mut staged_downloads = Vec::<StagedDownload>::new();
+        let index_dates = window_tasks
+            .iter()
+            .filter(|task| task.exchange == "NSE_INDEX")
+            .map(|task| task.trade_date.clone())
+            .collect();
+        let task_queue = Arc::new(Mutex::new(VecDeque::from(window_tasks)));
+        let (result_tx, result_rx) = mpsc::channel::<StagedDownloadOutcome>();
+        let mut download_workers = batch_runtime::DownloadWorkers::default();
+
+        for _ in 0..workers {
+            if stop.is_requested() {
+                break;
             }
-            let Some(task) = user_stop.next_task(&task_queue) else {
-                return;
-            };
-            if stop.load(std::sync::atomic::Ordering::SeqCst) {
-                return;
+            let user_stop = stop.clone();
+            let app = app_handle.clone();
+            let browser_fallback = browser_fallback.clone();
+            let client = client.clone();
+            let database_file_path = database_file_path.clone();
+            let task_queue = Arc::clone(&task_queue);
+            let result_tx = result_tx.clone();
+            download_workers.spawn(move |stop| loop {
+                if stop.load(std::sync::atomic::Ordering::SeqCst) {
+                    return;
+                }
+                let Some(task) = user_stop.next_task(&task_queue) else {
+                    return;
+                };
+                if stop.load(std::sync::atomic::Ordering::SeqCst) {
+                    return;
+                }
+                let result = match std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+                    stage_download_task(
+                        &app,
+                        &client,
+                        &database_file_path,
+                        &task,
+                        &browser_fallback,
+                        stop.clone(),
+                        &user_stop,
+                    )
+                })) {
+                    Ok(Ok(result)) => result,
+                    Ok(Err(error)) => StagedDownloadOutcome::Result(failed_download_result(
+                        &task.exchange,
+                        &task.trade_date,
+                        error,
+                    )),
+                    Err(_) => StagedDownloadOutcome::Result(failed_download_result(
+                        &task.exchange,
+                        &task.trade_date,
+                        "Bhavcopy download worker thread panicked.",
+                    )),
+                };
+                if stop.load(std::sync::atomic::Ordering::SeqCst) || result_tx.send(result).is_err()
+                {
+                    return;
+                }
+            });
+        }
+        drop(result_tx);
+
+        for outcome in result_rx {
+            if matches!(outcome, StagedDownloadOutcome::Cancelled) {
+                continue;
             }
-            let result = match std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
-                stage_download_task(
-                    &app,
-                    &client,
+            completed += 1;
+            window_completed += 1;
+            let progress = ((completed as f64 / total_tasks as f64) * 60.0)
+                .round()
+                .clamp(0.0, 60.0) as u32;
+            browser_fallback.set_progress(progress);
+            match outcome {
+                StagedDownloadOutcome::Cancelled => unreachable!("cancelled staging was skipped"),
+                StagedDownloadOutcome::Ready(staged) => {
+                    emit_progress(
+                        &app_handle,
+                        progress,
+                        format!(
+                            "Staged {completed}/{total_tasks}: [{}] {}",
+                            staged.task.exchange, staged.task.trade_date
+                        ),
+                    );
+                    staged_jobs
+                        .insert((staged.task.exchange.clone(), staged.task.trade_date.clone()));
+                    staged_downloads.push(staged);
+                }
+                StagedDownloadOutcome::Result(mut result) => {
+                    if result.exchange == "NSE_INDEX" {
+                        // Keep archive diagnostics distinct from the date's import result.
+                        result.trade_date = format!("{} archive", result.trade_date);
+                        result.diagnostic = true;
+                    }
+                    if should_write_download_log(&result) {
+                        let _write_guard = lock_bhavcopy_write(&write_lock)?;
+                        upsert_batch_download_log_entry(&connection, &result)?;
+                    }
+                    emit_progress(
+                        &app_handle,
+                        progress,
+                        format!(
+                            "{completed}/{total_tasks}: [{}] {}",
+                            result.exchange, result.trade_date
+                        ),
+                    );
+                    emit_download_result(&app_handle, &result);
+                    results.push(result);
+                }
+            }
+        }
+        download_workers.finish()?;
+        if window_completed != window_total && !stop.is_requested() {
+            return Err(format!(
+                "Bhavcopy staging stopped early: {completed}/{total_tasks} jobs returned; all workers stopped."
+            ));
+        }
+
+        if get_active_database_file_path(&app_handle)?.as_ref() != Some(&database_file_path) {
+            return Err(
+                "Active database changed during download; staged prices were not imported.".into(),
+            );
+        }
+        if !stop.is_requested() {
+            let prior_result_count = results.len();
+            let fallback = index_fallback::stage_fallback(
+                &app_handle,
+                &client,
+                &database_file_path,
+                &index_dates,
+                &mut staged_downloads,
+                &mut results,
+                stop.flag(),
+            );
+            match fallback {
+                Err(error) if stop.is_requested() && error == "Index fallback cancelled" => {}
+                outcome => outcome?,
+            }
+            if stop.is_requested()
+                && results.len() > prior_result_count
+                && results.last().is_some_and(|result| {
+                    result.message == "Historical source failure: Index fallback cancelled"
+                })
+            {
+                results.pop();
+            }
+        }
+        if get_active_database_file_path(&app_handle)?.as_ref() != Some(&database_file_path) {
+            return Err(
+                "Active database changed during download; staged prices were not imported.".into(),
+            );
+        }
+
+        staged_jobs.extend(
+            staged_downloads
+                .iter()
+                .map(|staged| (staged.task.exchange.clone(), staged.task.trade_date.clone())),
+        );
+        staged_downloads.sort_by(|left, right| compare_download_task(&left.task, &right.task));
+        let staged_total = staged_downloads.len();
+        if staged_total > 0 && !stop.is_requested() {
+            emit_progress(
+                &app_handle,
+                60,
+                format!("Importing staged download jobs: {staged_total}"),
+            );
+        }
+
+        let mut staged_csv_downloads = Vec::new();
+        let mut staged_other_downloads = Vec::new();
+        for staged in staged_downloads {
+            if matches!(&staged.content, StagedDownloadContent::Csv(_)) {
+                staged_csv_downloads.push(staged);
+            } else {
+                staged_other_downloads.push(staged);
+            }
+        }
+
+        let mut window_imported_rows = 0_usize;
+        let mut window_csv_no_write = staged_csv_downloads.is_empty();
+        if !staged_csv_downloads.is_empty() && !stop.is_requested() {
+            emit_progress(
+                &app_handle,
+                70,
+                format!(
+                    "Importing staged CSV jobs by symbol: {}",
+                    staged_csv_downloads.len()
+                ),
+            );
+            let csv_results = match std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+                import_staged_csv_downloads(
+                    &app_handle,
                     &database_file_path,
-                    &task,
-                    &browser_fallback,
-                    stop.clone(),
-                    &user_stop,
+                    staged_csv_downloads,
+                    &normalized_config,
+                    &write_lock,
+                    stop,
                 )
             })) {
-                Ok(Ok(result)) => result,
-                Ok(Err(error)) => StagedDownloadOutcome::Result(failed_download_result(
-                    &task.exchange,
-                    &task.trade_date,
-                    error,
-                )),
-                Err(_) => StagedDownloadOutcome::Result(failed_download_result(
-                    &task.exchange,
-                    &task.trade_date,
-                    "Bhavcopy download worker thread panicked.",
-                )),
+                Ok(Ok((results, no_write))) => {
+                    window_csv_no_write = no_write;
+                    results
+                }
+                Ok(Err(error)) => vec![failed_download_result("BHAVCOPY", "staged-csv", error)
+                    .with_outcome(DownloadOutcome::ImportError)],
+                Err(_) => vec![failed_download_result(
+                    "BHAVCOPY",
+                    "staged-csv",
+                    "Bhavcopy staged CSV import worker thread panicked.",
+                )
+                .with_outcome(DownloadOutcome::ImportError)],
             };
-            if stop.load(std::sync::atomic::Ordering::SeqCst) || result_tx.send(result).is_err() {
-                return;
-            }
-        });
-    }
-    drop(result_tx);
-
-    for outcome in result_rx {
-        if matches!(outcome, StagedDownloadOutcome::Cancelled) {
-            continue;
-        }
-        completed += 1;
-        let progress = ((completed as f64 / total_tasks as f64) * 60.0)
-            .round()
-            .clamp(0.0, 60.0) as u32;
-        browser_fallback.set_progress(progress);
-        match outcome {
-            StagedDownloadOutcome::Cancelled => unreachable!("cancelled staging was skipped"),
-            StagedDownloadOutcome::Ready(staged) => {
-                emit_progress(
-                    &app_handle,
-                    progress,
-                    format!(
-                        "Staged {completed}/{total_tasks}: [{}] {}",
-                        staged.task.exchange, staged.task.trade_date
-                    ),
-                );
-                staged_jobs.insert((staged.task.exchange.clone(), staged.task.trade_date.clone()));
-                staged_downloads.push(staged);
-            }
-            StagedDownloadOutcome::Result(mut result) => {
-                if result.exchange == "NSE_INDEX" {
-                    // Keep archive diagnostics distinct from the date's import result.
-                    result.trade_date = format!("{} archive", result.trade_date);
+            for mut result in csv_results {
+                if result.exchange == "BHAVCOPY" {
                     result.diagnostic = true;
                 }
-                if should_write_download_log(&result) {
-                    let _write_guard = lock_bhavcopy_write(&write_lock)?;
-                    upsert_batch_download_log_entry(&connection, &result)?;
-                }
-                emit_progress(
-                    &app_handle,
-                    progress,
-                    format!(
-                        "{completed}/{total_tasks}: [{}] {}",
-                        result.exchange, result.trade_date
-                    ),
-                );
+                window_imported_rows += result.rows_inserted;
                 emit_download_result(&app_handle, &result);
                 results.push(result);
             }
         }
-    }
-    download_workers.finish()?;
-    if completed != total_tasks && !stop.is_requested() {
-        return Err(format!("Bhavcopy staging stopped early: {completed}/{total_tasks} jobs returned; all workers stopped."));
-    }
+        all_csv_no_write &= window_csv_no_write;
 
-    if get_active_database_file_path(&app_handle)?.as_ref() != Some(&database_file_path) {
-        return Err(
-            "Active database changed during download; staged prices were not imported.".into(),
-        );
-    }
-    if !stop.is_requested() {
-        let prior_result_count = results.len();
-        let fallback = index_fallback::stage_fallback(
-            &app_handle,
-            &client,
-            &database_file_path,
-            &index_dates,
-            &mut staged_downloads,
-            &mut results,
-            stop.flag(),
-        );
-        match fallback {
-            Err(error) if stop.is_requested() && error == "Index fallback cancelled" => {}
-            outcome => outcome?,
-        }
-        if stop.is_requested()
-            && results.len() > prior_result_count
-            && results.last().is_some_and(|result| {
-                result.message == "Historical source failure: Index fallback cancelled"
-            })
-        {
-            results.pop();
-        }
-    }
-    if get_active_database_file_path(&app_handle)?.as_ref() != Some(&database_file_path) {
-        return Err(
-            "Active database changed during download; staged prices were not imported.".into(),
-        );
-    }
-
-    staged_jobs.extend(
-        staged_downloads
-            .iter()
-            .map(|staged| (staged.task.exchange.clone(), staged.task.trade_date.clone())),
-    );
-    staged_downloads.sort_by(|left, right| compare_download_task(&left.task, &right.task));
-    let staged_total = staged_downloads.len();
-    if staged_total > 0 && !stop.is_requested() {
-        emit_progress(
-            &app_handle,
-            60,
-            format!("Importing staged download jobs: {staged_total}"),
-        );
-    }
-
-    let mut staged_csv_downloads = Vec::new();
-    let mut staged_other_downloads = Vec::new();
-    for staged in staged_downloads {
-        if matches!(&staged.content, StagedDownloadContent::Csv(_)) {
-            staged_csv_downloads.push(staged);
-        } else {
-            staged_other_downloads.push(staged);
-        }
-    }
-
-    let mut csv_no_write = staged_csv_downloads.is_empty();
-    if !staged_csv_downloads.is_empty() && !stop.is_requested() {
-        emit_progress(
-            &app_handle,
-            70,
-            format!(
-                "Importing staged CSV jobs by symbol: {}",
-                staged_csv_downloads.len()
-            ),
-        );
-        let csv_results = match std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
-            import_staged_csv_downloads(
+        let window_other_total = staged_other_downloads.len();
+        other_total += window_other_total;
+        for (index, staged) in staged_other_downloads.into_iter().enumerate() {
+            if stop.is_requested() {
+                break;
+            }
+            let import_number = index + 1;
+            let progress = 80
+                + ((import_number as f64 / window_other_total.max(1) as f64) * 19.0)
+                    .round()
+                    .clamp(0.0, 19.0) as u32;
+            emit_progress(
                 &app_handle,
-                &database_file_path,
-                staged_csv_downloads,
-                &normalized_config,
-                &write_lock,
-                stop,
-            )
-        })) {
-            Ok(Ok((results, no_write))) => {
-                csv_no_write = no_write;
-                results
+                progress.min(99),
+                format!(
+                    "Importing staged fallback job {import_number}/{window_other_total}: [{}] {}",
+                    staged.task.exchange, staged.task.trade_date
+                ),
+            );
+            let exchange = staged.task.exchange.clone();
+            let trade_date = staged.task.trade_date.clone();
+            let Some(import) = stop.run_if_active(|| {
+                std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+                    import_staged_download(
+                        &database_file_path,
+                        staged,
+                        &normalized_config.excluded_series,
+                        &write_lock,
+                    )
+                }))
+            }) else {
+                break;
+            };
+            let result = match import {
+                Ok(Ok(result)) => result,
+                Ok(Err(error)) => failed_download_result(&exchange, &trade_date, error)
+                    .with_outcome(DownloadOutcome::ImportError),
+                Err(_) => failed_download_result(
+                    &exchange,
+                    &trade_date,
+                    "Bhavcopy import worker thread panicked.",
+                )
+                .with_outcome(DownloadOutcome::ImportError),
+            };
+            if !result.success && should_write_download_log(&result) {
+                let _write_guard = lock_bhavcopy_write(&write_lock)?;
+                upsert_batch_download_log_entry(&connection, &result)?;
             }
-            Ok(Err(error)) => vec![failed_download_result("BHAVCOPY", "staged-csv", error)
-                .with_outcome(DownloadOutcome::ImportError)],
-            Err(_) => vec![failed_download_result(
-                "BHAVCOPY",
-                "staged-csv",
-                "Bhavcopy staged CSV import worker thread panicked.",
-            )
-            .with_outcome(DownloadOutcome::ImportError)],
-        };
-        for mut result in csv_results {
-            if result.exchange == "BHAVCOPY" {
-                result.diagnostic = true;
-            }
+            window_imported_rows += result.rows_inserted;
             emit_download_result(&app_handle, &result);
             results.push(result);
         }
-    }
 
-    let other_total = staged_other_downloads.len();
-    for (index, staged) in staged_other_downloads.into_iter().enumerate() {
-        if stop.is_requested() {
-            break;
+        // Between consecutive windows of a multi-window run, checkpoint the
+        // completed window before the next window touches any `.eod` file so
+        // every baseline matches verified disk state and completed windows are
+        // durable even if a later window stops.
+        if window_count > 1
+            && window_index + 1 < window_count
+            && window_imported_rows > 0
+            && !stop.is_requested()
+        {
+            checkpoint_pending_buffered_sessions_background(&app_handle, &database_file_path)?;
         }
-        let import_number = index + 1;
-        let progress = 80
-            + ((import_number as f64 / other_total.max(1) as f64) * 19.0)
-                .round()
-                .clamp(0.0, 19.0) as u32;
-        emit_progress(
-            &app_handle,
-            progress.min(99),
-            format!(
-                "Importing staged fallback job {import_number}/{other_total}: [{}] {}",
-                staged.task.exchange, staged.task.trade_date
-            ),
-        );
-        let exchange = staged.task.exchange.clone();
-        let trade_date = staged.task.trade_date.clone();
-        let Some(import) = stop.run_if_active(|| {
-            std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
-                import_staged_download(
-                    &database_file_path,
-                    staged,
-                    &normalized_config.excluded_series,
-                    &write_lock,
-                )
-            }))
-        }) else {
-            break;
-        };
-        let result = match import {
-            Ok(Ok(result)) => result,
-            Ok(Err(error)) => failed_download_result(&exchange, &trade_date, error)
-                .with_outcome(DownloadOutcome::ImportError),
-            Err(_) => failed_download_result(
-                &exchange,
-                &trade_date,
-                "Bhavcopy import worker thread panicked.",
-            )
-            .with_outcome(DownloadOutcome::ImportError),
-        };
-        if !result.success && should_write_download_log(&result) {
-            let _write_guard = lock_bhavcopy_write(&write_lock)?;
-            upsert_batch_download_log_entry(&connection, &result)?;
-        }
-        emit_download_result(&app_handle, &result);
-        results.push(result);
     }
+    let csv_no_write = all_csv_no_write;
 
     finalize_planned_jobs(
         &planned_jobs,
@@ -1784,3 +1879,56 @@ fn compare_download_task(left: &DownloadTask, right: &DownloadTask) -> std::cmp:
 
 #[cfg(test)]
 mod tests;
+
+#[cfg(test)]
+mod boundd_window_tests {
+    use super::*;
+
+    fn sample_task(exchange: &str, trade_date: &str) -> DownloadTask {
+        DownloadTask {
+            exchange: exchange.to_string(),
+            trade_date: trade_date.to_string(),
+            candidates: Vec::new(),
+            nse_index_history: None,
+        }
+    }
+
+    #[test]
+    fn boundd_c07_short_range_stays_single_window() {
+        let tasks = vec![
+            sample_task("BSE", "2026-01-10"),
+            sample_task("NSE", "2026-01-01"),
+            sample_task("NSE", "2026-03-31"),
+        ];
+        let windows = partition_tasks_into_date_windows(tasks, BHAVCOPY_BATCH_WINDOW_DAYS);
+        assert_eq!(windows.len(), 1);
+        assert_eq!(windows[0].len(), 3);
+        assert_eq!(windows[0][0].trade_date, "2026-01-01");
+        assert_eq!(windows[0][2].trade_date, "2026-03-31");
+    }
+
+    #[test]
+    fn boundd_c07_long_range_splits_chronologically_and_keeps_same_date_exchanges_together() {
+        let tasks = vec![
+            sample_task("NSE", "2025-01-01"),
+            sample_task("BSE", "2025-01-01"),
+            sample_task("NSE", "2025-03-31"),
+            sample_task("NSE", "2025-04-01"),
+            sample_task("BSE", "2025-04-01"),
+            sample_task("NSE", "2025-07-01"),
+            sample_task("NSE", "2025-12-31"),
+        ];
+        let windows = partition_tasks_into_date_windows(tasks, 90);
+        assert_eq!(windows.len(), 4);
+        // Window 1: 2025-01-01..2025-03-31 (89 days span)
+        assert_eq!(windows[0].len(), 3);
+        assert_eq!(windows[0][0].trade_date, "2025-01-01");
+        assert_eq!(windows[0][1].trade_date, "2025-01-01");
+        assert_eq!(windows[0][2].trade_date, "2025-03-31");
+        // Window 2: starts 2025-04-01 and keeps both exchanges together
+        assert_eq!(windows[1].len(), 2);
+        assert!(windows[1].iter().all(|t| t.trade_date == "2025-04-01"));
+        assert_eq!(windows[2][0].trade_date, "2025-07-01");
+        assert_eq!(windows[3][0].trade_date, "2025-12-31");
+    }
+}

@@ -499,7 +499,7 @@ fn recompute_authorization_tranche_fingerprint() -> AppResult<String> {
         "nonSafeExcludedCount": 97,
         "parentCandidateSetFingerprint": V113B1_PARENT_CANDIDATE_SET_FINGERPRINT,
         "parentMutationSetFingerprint": V113B1_PARENT_MUTATION_SET_FINGERPRINT,
-        "protectedBlockedImportIds": PROTECTED_IMPORT_IDS.iter().copied().collect::<Vec<_>>(),
+        "protectedBlockedImportIds": PROTECTED_IMPORT_IDS.to_vec(),
         "version": "V1.13B-1-AUTHORIZATION-V1"
     }))
 }
@@ -997,7 +997,7 @@ fn build_preflight_manifest(
             .iter()
             .map(|spec| spec.import_id)
             .collect(),
-        protected_import_ids: PROTECTED_IMPORT_IDS.iter().copied().collect(),
+        protected_import_ids: PROTECTED_IMPORT_IDS.to_vec(),
         ready_insert_count,
         already_satisfied_count,
         blocked_count,

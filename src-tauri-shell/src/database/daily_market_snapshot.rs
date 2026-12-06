@@ -339,7 +339,7 @@ fn build_daily_market_snapshot(
         }
 
         processed_symbol_count += 1;
-        if processed_symbol_count % PROGRESS_EMIT_INTERVAL == 0
+        if processed_symbol_count.is_multiple_of(PROGRESS_EMIT_INTERVAL)
             || processed_symbol_count == target_symbol_count
         {
             emit_progress(

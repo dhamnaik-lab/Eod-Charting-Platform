@@ -66,6 +66,8 @@ The owner plans a fresh database after all fixes. If `EOD DATABASE` will be repl
 | D4 | Replace unmaintained or unsound crates from the advisory report where a drop-in exists | `claude-sonnet-5.5` | High |
 | D5 | Tests, PR, Kiro rebuild, desktop checks, merge | `claude-sonnet-5.5` | Medium |
 
+**Status (6 December 2026, 13:50 IST): D1, D2, D3 implemented, rebuilt (`20261206.131105`, SHA-256 `20E915D4...840F4`), and desktop-verified on `fix/boundd-cache-tabs-calendar-cleanup-20261206` (uncommitted); D4 blocked on local crates.io TLS (`SEC_E_UNTRUSTED_ROOT`).** Checks PASS: `typecheck:renderer`, focused Vitest 30 files / 217 tests (1 skipped), `rustfmt --edition 2021 --check` (34 files), shared Cargo `check` (0 warnings), focused Rust tests 119 passed / 0 failed (1 ignored) + 16/16 zero-warning rerun, release portable build (0 warnings), and isolated WebView2 CDP desktop smoke (`C-04` CRUD/validation + `E-08` visible-tab reload and lazy hidden-tab refresh, 0 errors). Remaining: optional D4 `Cargo.lock` update, commit, PR, CI, and merge.
+
 ## Cut list (not in this plan; decide later)
 
 | Item | Why it is cut |

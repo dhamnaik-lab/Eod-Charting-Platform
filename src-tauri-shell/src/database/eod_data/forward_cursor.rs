@@ -96,7 +96,7 @@ impl ForwardSource {
         let storage_mode = get_price_storage_mode(&self.connection)?;
         let mut sources = Vec::new();
         for related in &context.related_symbols {
-            if !same_chart_settlement(&exchange, &context.current_symbol, related) {
+            if !same_chart_settlement(exchange, &context.current_symbol, related) {
                 continue;
             }
             let path = storage_paths::eod_path(&self.folder, exchange, related)?;

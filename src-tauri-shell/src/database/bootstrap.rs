@@ -506,6 +506,20 @@ fn run_migrations(connection: &Connection) -> AppResult<()> {
                '[\"Notice No. 20260112-8\",\"Trading Holiday on account of Municipal Corporation Elections in Maharashtra 2026\",\"January 15, 2026\",\"Equity Segment\"]',1,
                'BSE amendment adding the 15 January 2026 Municipal Corporation election holiday.');
 
+            -- AUD-C-04: saved special trading sessions (Muhurat, Union Budget,
+            -- disaster-recovery sessions) so future sessions need no code change.
+            CREATE TABLE IF NOT EXISTS special_trading_sessions (
+              id         INTEGER PRIMARY KEY AUTOINCREMENT,
+              exchange   TEXT NOT NULL CHECK(exchange IN ('NSE','BSE')),
+              date       TEXT NOT NULL,
+              name       TEXT NOT NULL,
+              source     TEXT NOT NULL DEFAULT 'USER',
+              created_at TEXT NOT NULL DEFAULT (datetime('now')),
+              UNIQUE(exchange, date)
+            );
+            CREATE INDEX IF NOT EXISTS idx_special_trading_sessions_date
+              ON special_trading_sessions(date);
+
             ",
         )
         .map_err(|error| error.to_string())?;
@@ -1190,10 +1204,10 @@ pub(crate) fn load_db_stats(folder_path: &Path, connection: &Connection) -> AppR
                           current_max: &mut Option<String>,
                           new_min: String,
                           new_max: String| {
-        if current_min.as_ref().map_or(true, |v| &new_min < v) {
+        if current_min.as_ref().is_none_or(|v| &new_min < v) {
             *current_min = Some(new_min);
         }
-        if current_max.as_ref().map_or(true, |v| &new_max > v) {
+        if current_max.as_ref().is_none_or(|v| &new_max > v) {
             *current_max = Some(new_max);
         }
     };

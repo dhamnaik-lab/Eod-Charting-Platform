@@ -362,11 +362,7 @@ fn read_row_json(connection: &Connection, corporate_action_id: i64) -> AppResult
     let mut statement = connection
         .prepare("SELECT * FROM corporate_actions WHERE id = ?")
         .map_err(|error| error.to_string())?;
-    let names: Vec<String> = statement
-        .column_names()
-        .into_iter()
-        .map(str::to_string)
-        .collect();
+    let names: Vec<String> = statement.column_names().map(str::to_string).collect();
     let object = statement
         .query_row(params![corporate_action_id], |row| {
             let mut object = Map::new();

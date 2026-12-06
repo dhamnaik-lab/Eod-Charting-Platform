@@ -268,9 +268,7 @@ fn validate_request(input: &CorporateActionReconciliationPreflightInput) -> AppR
     {
         return Err("Expected database folder is required.".into());
     }
-    Ok(repair_preview::validate_repair_preview_import_ids(
-        &input.import_ids,
-    )?)
+    repair_preview::validate_repair_preview_import_ids(&input.import_ids)
 }
 fn safe_message(text: &str) -> String {
     text.split_whitespace()
@@ -1673,7 +1671,7 @@ fn path_key(path: &str) -> String {
     let s = path.replace('\\', "/").trim_end_matches('/').to_string();
     #[cfg(windows)]
     {
-        return s.to_lowercase();
+        s.to_lowercase()
     }
     #[cfg(not(windows))]
     {

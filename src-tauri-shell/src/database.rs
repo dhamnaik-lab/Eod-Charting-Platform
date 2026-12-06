@@ -2511,8 +2511,7 @@ fn map_identity_history_row(row: &rusqlite::Row<'_>) -> rusqlite::Result<Identit
 }
 
 fn question_marks(count: usize) -> String {
-    std::iter::repeat("?")
-        .take(count.max(1))
+    std::iter::repeat_n("?", count.max(1))
         .collect::<Vec<_>>()
         .join(", ")
 }

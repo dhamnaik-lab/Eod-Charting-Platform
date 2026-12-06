@@ -12,6 +12,7 @@ import {
   duplicateChartTabWorkspaceState,
   shouldHydrateChartTab,
 } from '@/features/charts/chartTabWorkspaceService';
+import { getVisibleTileTabs } from '@/features/charts/chartAutoTileLayout';
 import {
   parsePersistedWorkspace,
   resolveWorkspaceLayoutMode,
@@ -130,7 +131,7 @@ export function createChartTabSessionController(
       }));
       if (normalizedMode !== 'single') {
         const state = deps.getState();
-        const unhydratedTabIds = state.chartTabs
+        const unhydratedTabIds = getVisibleTileTabs(state.chartTabs, state.activeChartTabId)
           .filter(
             (tab) =>
               (tab.requestedInstrument ?? tab.instrument) &&
@@ -256,6 +257,27 @@ export function createChartTabSessionController(
       if (!state.chartTabs.some((tab) => tab.id === tabId)) return;
       if (state.maximizedChartTabId === tabId) {
         deps.setState({ maximizedChartTabId: null });
+        const unmaximizedState = deps.getState();
+        if (unmaximizedState.workspaceLayoutMode !== 'single') {
+          const staleVisibleTabIds = getVisibleTileTabs(
+            unmaximizedState.chartTabs,
+            unmaximizedState.activeChartTabId,
+          )
+            .filter(
+              (candidate) =>
+                (candidate.requestedInstrument ?? candidate.instrument) &&
+                shouldHydrateChartTab(
+                  candidate,
+                  unmaximizedState.adjustedMode,
+                  unmaximizedState.includeDividendAdjustments,
+                  unmaximizedState.includeRightsAdjustments,
+                ),
+            )
+            .map((candidate) => candidate.id);
+          if (staleVisibleTabIds.length > 0) {
+            queueSequentialTabHydration(staleVisibleTabIds);
+          }
+        }
         return;
       }
       deps.setState({ activeChartTabId: tabId, maximizedChartTabId: tabId });

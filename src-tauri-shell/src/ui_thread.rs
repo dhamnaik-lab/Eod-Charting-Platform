@@ -84,7 +84,7 @@ mod tests {
         assert_eq!(with_ui_write_lock(|| Ok::<_, String>(7)).unwrap(), 7);
     }
 
-    const WRITES: [&str; 16] = [
+    const WRITES: [&str; 18] = [
         "set_setting",
         "save_layout",
         "delete_layout",
@@ -95,6 +95,8 @@ mod tests {
         "remove_from_watchlist",
         "add_market_holiday",
         "delete_market_holiday",
+        "add_special_trading_session",
+        "delete_special_trading_session",
         "upsert_holiday_source_url",
         "apply_official_exchange_holidays",
         "apply_official_holiday_csv",
@@ -102,13 +104,14 @@ mod tests {
         "record_official_source_candidate_decision",
         "save_official_source_urls_reviewed",
     ];
-    const READS: [&str; 18] = [
+    const READS: [&str; 19] = [
         "get_setting",
         "get_saved_layouts",
         "load_layout",
         "get_watchlists",
         "list_quotes",
         "list_market_holidays",
+        "list_special_trading_sessions",
         "list_official_exchange_holiday_snapshots",
         "list_official_exchange_holidays",
         "list_holiday_source_registry",

@@ -248,7 +248,9 @@ pub fn evaluate_chart_runaway_gap_request_v1(
             }
         }
         let history_completed = end_index - HISTORY_ENDPOINT_START + 1;
-        if history_completed % HISTORY_PROGRESS_STEP == 0 || history_completed == history_total {
+        if history_completed.is_multiple_of(HISTORY_PROGRESS_STEP)
+            || history_completed == history_total
+        {
             progress_events.push(RustScannerProgressEventV1 {
                 contract_version: RUST_SCANNER_CONTRACT_VERSION.to_string(),
                 request_id: request.request_id.clone(),
