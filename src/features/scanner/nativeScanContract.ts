@@ -385,6 +385,8 @@ export interface NativeScanCompleteEventV1 {
   customSignalResultCount?: number;
   /** Present only for targets with completed numeric history in an uncancelled run. */
   numericHistoryCoverage?: NativeNumericHistoryCoverageV1[];
+  /** Present only when bar-level alert rules triggered in an uncancelled run. */
+  barAlertHits?: NativeBarAlertHitV1[];
 }
 
 export interface NativeScanErrorEventV1 {
@@ -433,6 +435,84 @@ export interface NativeSignalPresetCapabilitiesV1 {
   supportedIds: readonly string[];
 }
 
+export const NATIVE_BAR_ALERT_EVALUATOR_VERSION = 1 as const;
+export const NATIVE_BAR_ALERT_LIMITS = {
+  maxRules: 128,
+  maxHits: 4096,
+  maxRuleIdBytes: 128,
+  maxSymbolBytes: 64,
+  maxIndicatorPeriod: 500,
+} as const;
+
+export interface NativeBarAlertCapabilitiesV1 {
+  evaluatorVersion: 1;
+  maxRules: number;
+  maxHits: number;
+  alertOnly?: boolean;
+}
+
+export function isNativeBarAlertCapability(value: unknown): value is NativeBarAlertCapabilitiesV1 {
+  if (!value || typeof value !== 'object') return false;
+  const candidate = value as Partial<NativeBarAlertCapabilitiesV1>;
+  return (
+    candidate.evaluatorVersion === NATIVE_BAR_ALERT_EVALUATOR_VERSION &&
+    typeof candidate.maxRules === 'number' &&
+    Number.isInteger(candidate.maxRules) &&
+    candidate.maxRules > 0 &&
+    typeof candidate.maxHits === 'number' &&
+    Number.isInteger(candidate.maxHits) &&
+    candidate.maxHits > 0
+  );
+}
+
+export type NativeBarAlertConditionV1 =
+  | {
+      kind: 'price';
+      field: 'open' | 'high' | 'low' | 'close' | 'volume' | 'changePercent';
+      operator: 'above' | 'below' | 'crosses_above' | 'crosses_below';
+      value: number;
+    }
+  | {
+      kind: 'indicator';
+      left: string;
+      right: string | null;
+      operator: 'above' | 'below' | 'crosses_above' | 'crosses_below';
+      value: number | null;
+    }
+  | {
+      kind: 'drawing';
+      drawingKind: 'hline' | 'trendline' | 'ray';
+      operator: 'crosses' | 'crosses_above' | 'crosses_below';
+      price: number | null;
+      startIndex: number | null;
+      startDate: string | null;
+      startPrice: number | null;
+      endIndex: number | null;
+      endDate: string | null;
+      endPrice: number | null;
+    };
+
+export interface NativeBarAlertRuleV1 {
+  id: string;
+  scope: 'current-chart' | 'any-scanned-symbol';
+  exchange: string | null;
+  symbol: string | null;
+  condition: NativeBarAlertConditionV1;
+}
+
+export interface NativeBarAlertBatchV1 {
+  evaluatorVersion: typeof NATIVE_BAR_ALERT_EVALUATOR_VERSION;
+  rules: NativeBarAlertRuleV1[];
+}
+
+export interface NativeBarAlertHitV1 {
+  ruleId: string;
+  exchange: string;
+  symbol: string;
+  date: string;
+  triggerValue: number;
+}
+
 export interface NativeScannerCapabilitiesV1 {
   contractVersion: typeof NATIVE_SCAN_CONTRACT_VERSION;
   schemaVersion: typeof NATIVE_SCAN_SCHEMA_VERSION;
@@ -442,6 +522,7 @@ export interface NativeScannerCapabilitiesV1 {
   supportedIndicatorNames: readonly NativeIndicatorName[];
   signalPresets?: NativeSignalPresetCapabilitiesV1;
   customSignals?: NativeCustomSignalCapabilitiesV1;
+  barAlerts?: NativeBarAlertCapabilitiesV1;
   customSignalSelection?: string;
   supportedUniverseSources: readonly NativeScanUniverseV1['source'][];
   maxLimits: typeof NATIVE_SCAN_LIMITS;

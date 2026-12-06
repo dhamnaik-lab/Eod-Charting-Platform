@@ -66,7 +66,7 @@ The owner plans a fresh database after all fixes. If `EOD DATABASE` will be repl
 | D4 | Replace unmaintained or unsound crates from the advisory report where a drop-in exists | `claude-sonnet-5.5` | High |
 | D5 | Tests, PR, Kiro rebuild, desktop checks, merge | `claude-sonnet-5.5` | Medium |
 
-**Status (6 December 2026, 13:50 IST): D1, D2, D3 implemented, rebuilt (`20261206.131105`, SHA-256 `20E915D4...840F4`), and desktop-verified on `fix/boundd-cache-tabs-calendar-cleanup-20261206` (uncommitted); D4 blocked on local crates.io TLS (`SEC_E_UNTRUSTED_ROOT`).** Checks PASS: `typecheck:renderer`, focused Vitest 30 files / 217 tests (1 skipped), `rustfmt --edition 2021 --check` (34 files), shared Cargo `check` (0 warnings), focused Rust tests 119 passed / 0 failed (1 ignored) + 16/16 zero-warning rerun, release portable build (0 warnings), and isolated WebView2 CDP desktop smoke (`C-04` CRUD/validation + `E-08` visible-tab reload and lazy hidden-tab refresh, 0 errors). Remaining: optional D4 `Cargo.lock` update, commit, PR, CI, and merge.
+**Status (6 December 2026, 14:10 IST): done for D1, D2, D3 (merged in [PR #184](https://github.com/dhamnaik-lab/Eod-Charting-Platform/pull/184) at `f99a5c3`, GitHub CI 9/9 PASS; rebuilt `20261206.131105`, EXE SHA-256 `20E915D4...840F4`, isolated WebView2 CDP desktop smoke PASS).** D4 (`Cargo.lock` patch updates for 6 transitive advisory crates: `anyhow`, `async-executor`, `event-listener`, `rand`, `rustix`, `tokio`) remains optional once crates.io TLS (`SEC_E_UNTRUSTED_ROOT` locally) is available. All planned audit waves (Waves 1–8) and Bounds A, B, C, and D1–D3 are merged on `main`.
 
 ## Cut list (not in this plan; decide later)
 
@@ -89,4 +89,4 @@ If credits run short, stop after Bound A and Bound C: together they close the re
 
 ## Start prompt for a new chat
 
-Project root: `E:\TA Projects\EOD Charting Platform`. Read `AGENTS.md`. Run `git fetch origin` and update local `main`. Open `docs/plans/2026-12-05_IST_REMAINING_IMPLEMENTATION_PLAN.md` and run Bound D from step D1. Follow "Rules for every bound". After a read-only map of D1 to D5, give one scope message and wait for my yes.
+Project root: `E:\TA Projects\EOD Charting Platform`. Read `AGENTS.md` and the top of `HANDOFF.md`. Run `git fetch origin main` and confirm local `main` is synced (`f99a5c3` or newer). Waves 1–8 and Bounds A, B, C, and D1–D3 are complete on `main`; confirm whether to run optional D4 (`Cargo.lock` advisory updates) or start one chosen project from the cut list in `docs/plans/2026-12-05_IST_REMAINING_IMPLEMENTATION_PLAN.md`, and wait for my yes before editing.

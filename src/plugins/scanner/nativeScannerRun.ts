@@ -9,12 +9,22 @@
  * - If native cannot start, fails mid-run, or would have to mix with unsupported rules,
  *   the *whole* run falls back to TypeScript before any results/alerts are published. A
  *   partial native result set is never merged and alerts are never emitted twice.
- * - Native runs never emit alert triggers: alert evaluation stays on the preserved
- *   TypeScript path so the existing alert history semantics are untouched.
+ * - WP-05 Phase 5A/5B/5C: disabled, missing-drawing, and out-of-scope `current-chart` alert
+ *   rules do not force a fallback; latest-only `scanner_match` rules run in TypeScript over
+ *   accepted native results; latest-only bounded `price`, `indicator`, and `drawing` rules
+ *   run read-only in Rust when the executable advertises `barAlerts` V1 (including dedicated
+ *   alert-only `handleRunAlertScan` runs when `alertOnly: true` is advertised), with
+ *   suppression, formatting, and persistence owned solely by TypeScript. Historical,
+ *   unsupported, or malformed alert rules remain fail-closed on TypeScript.
  */
 
 import type { ChartSignalRule } from '@/engine/types';
-import type { EodAlertRule, EodAlertTrigger } from '@/features/alerts/eodAlerts';
+import {
+  evaluateScannerMatchEodAlertRules,
+  hydrateNativeBarAlertHit,
+  type EodAlertRule,
+  type EodAlertTrigger,
+} from '@/features/alerts/eodAlerts';
 import {
   compileNativeCustomSignalRules,
   isNativeCustomSignalCapability,
@@ -33,11 +43,18 @@ import {
   nativeSignalPresetMatchIssue,
 } from '@/features/scanner/nativeSignalPresets';
 import {
+  NATIVE_BAR_ALERT_EVALUATOR_VERSION,
+  NATIVE_BAR_ALERT_LIMITS,
   NATIVE_SCAN_LIMITS,
   NATIVE_SUPPORTED_PATTERN_IDS,
   NATIVE_SUPPORTED_PATTERN_NAMES,
   NATIVE_SIGNAL_PRESET_EVALUATOR_VERSION,
+  isNativeBarAlertCapability,
   isNativeSignalPresetId,
+  type NativeBarAlertBatchV1,
+  type NativeBarAlertConditionV1,
+  type NativeBarAlertHitV1,
+  type NativeBarAlertRuleV1,
   type NativeNumericHistoryCoverageV1,
   type NativeScanCountsV1,
   type NativeScanDiagnosticV1,
@@ -65,6 +82,7 @@ import {
   subscribeToNativeScanEvents,
   type NativeScanCommandErrorV1,
   type NativeScanStartAckV1,
+  type NativeScanStartOptions,
 } from '@/platform/nativeScannerBridge';
 
 export type NativeScannerBackendMode = 'typescript' | 'native';
@@ -224,8 +242,8 @@ export interface NativeScannerRunOutcome extends ScannerRunOutput {
 export interface NativeScannerRunDeps {
   /** The preserved TypeScript runner; always available as the fallback. */
   runTypeScript: () => Promise<ScannerRunOutput>;
-  start?: (request: NativeScanRequestV1) => Promise<NativeScanStartAckV1>;
-  startCustom?: (request: NativeCustomSignalRequestV1) => Promise<NativeScanStartAckV1>;
+  start?: (request: NativeScanRequestV1, options?: NativeScanStartOptions) => Promise<NativeScanStartAckV1>;
+  startCustom?: (request: NativeCustomSignalRequestV1, options?: NativeScanStartOptions) => Promise<NativeScanStartAckV1>;
   cancel?: typeof cancelNativeEodScan;
   subscribe?: typeof subscribeToNativeScanEvents;
   readCapabilities?: typeof readNativeScannerCapabilities;
@@ -240,6 +258,268 @@ function createRunId(): string {
 function parseIsoDate(value: string | null | undefined): string | null {
   if (!value) return null;
   return /^\d{4}-\d{2}-\d{2}$/.test(value) ? value : null;
+}
+
+function normalizeAlertCompareText(value: unknown): string {
+  return typeof value === 'string' ? value.trim().toUpperCase() : '';
+}
+
+export interface NativeAlertClassification {
+  /** Enabled `scanner_match` rules eligible to run on accepted latest-only native results. */
+  scannerMatchRules: EodAlertRule[];
+  /** Enabled `price`/`indicator`/`drawing` rules eligible for read-only native bar evaluation. */
+  barAlertRules: EodAlertRule[];
+  /** Rules that require TypeScript fallback evaluation (fail-closed). */
+  unsupportedRules: EodAlertRule[];
+}
+
+const VALID_PRICE_FIELDS = new Set(['open', 'high', 'low', 'close', 'volume', 'changePercent']);
+const VALID_ALERT_OPERATORS = new Set(['above', 'below', 'crosses_above', 'crosses_below']);
+const VALID_DRAWING_KINDS = new Set(['hline', 'trendline', 'ray']);
+const VALID_DRAWING_OPERATORS = new Set(['crosses', 'crosses_above', 'crosses_below']);
+
+function isValidNativeIndicatorSeriesKey(value: unknown): value is string {
+  if (typeof value !== 'string') return false;
+  if (value === 'price.close') return true;
+  const parts = value.split('.');
+  const isPeriod = (part: string | undefined) => {
+    if (!part || !/^\d+$/.test(part)) return false;
+    const parsed = Number(part);
+    return Number.isInteger(parsed) && parsed >= 1 && parsed <= NATIVE_BAR_ALERT_LIMITS.maxIndicatorPeriod;
+  };
+  if ((parts[0] === 'ema' || parts[0] === 'rsi') && parts.length === 2) {
+    return isPeriod(parts[1]);
+  }
+  if ((parts[0] === 'macd' || parts[0] === 'macdSignal') && parts.length === 4) {
+    return isPeriod(parts[1]) && isPeriod(parts[2]) && isPeriod(parts[3]);
+  }
+  return false;
+}
+
+/** Compiles one validated EOD bar-level alert rule for Rust evaluation, or returns null. */
+export function compileNativeBarAlertRule(rule: EodAlertRule): NativeBarAlertRuleV1 | null {
+  if (
+    !rule ||
+    typeof rule !== 'object' ||
+    rule.enabled !== true ||
+    typeof rule.id !== 'string' ||
+    rule.id.trim().length === 0 ||
+    new TextEncoder().encode(rule.id).length > NATIVE_BAR_ALERT_LIMITS.maxRuleIdBytes ||
+    (rule.scope !== 'current-chart' && rule.scope !== 'any-scanned-symbol')
+  ) {
+    return null;
+  }
+  const exchange = typeof rule.exchange === 'string' && rule.exchange.trim() ? rule.exchange.trim() : null;
+  const symbol = typeof rule.symbol === 'string' && rule.symbol.trim() ? rule.symbol.trim() : null;
+  if (
+    (exchange && new TextEncoder().encode(exchange).length > NATIVE_BAR_ALERT_LIMITS.maxSymbolBytes) ||
+    (symbol && new TextEncoder().encode(symbol).length > NATIVE_BAR_ALERT_LIMITS.maxSymbolBytes)
+  ) {
+    return null;
+  }
+
+  let condition: NativeBarAlertConditionV1 | null = null;
+  if (rule.conditionType === 'price') {
+    const field = rule.priceField ?? 'close';
+    const operator = rule.operator ?? 'above';
+    if (
+      VALID_PRICE_FIELDS.has(field) &&
+      VALID_ALERT_OPERATORS.has(operator) &&
+      typeof rule.value === 'number' &&
+      Number.isFinite(rule.value)
+    ) {
+      condition = { kind: 'price', field, operator, value: rule.value };
+    }
+  } else if (rule.conditionType === 'indicator') {
+    const operator = rule.indicatorOperator ?? 'crosses_above';
+    const left = rule.indicatorLeft;
+    const right = rule.indicatorRight ?? null;
+    if (
+      isValidNativeIndicatorSeriesKey(left) &&
+      VALID_ALERT_OPERATORS.has(operator) &&
+      (right !== null
+        ? isValidNativeIndicatorSeriesKey(right)
+        : typeof rule.indicatorValue === 'number' && Number.isFinite(rule.indicatorValue))
+    ) {
+      condition = {
+        kind: 'indicator',
+        left,
+        right,
+        operator,
+        value: right !== null ? null : (rule.indicatorValue ?? null),
+      };
+    }
+  } else if (rule.conditionType === 'drawing') {
+    const drawingKind = rule.drawingKind;
+    const operator = rule.drawingOperator ?? 'crosses';
+    if (drawingKind && VALID_DRAWING_KINDS.has(drawingKind) && VALID_DRAWING_OPERATORS.has(operator)) {
+      if (drawingKind === 'hline') {
+        if (typeof rule.drawingPrice === 'number' && Number.isFinite(rule.drawingPrice)) {
+          condition = {
+            kind: 'drawing',
+            drawingKind,
+            operator,
+            price: rule.drawingPrice,
+            startIndex: null,
+            startDate: null,
+            startPrice: null,
+            endIndex: null,
+            endDate: null,
+            endPrice: null,
+          };
+        }
+      } else if (
+        typeof rule.drawingStartPrice === 'number' &&
+        Number.isFinite(rule.drawingStartPrice) &&
+        typeof rule.drawingEndPrice === 'number' &&
+        Number.isFinite(rule.drawingEndPrice)
+      ) {
+        const startIndex =
+          typeof rule.drawingStartIndex === 'number' && Number.isInteger(rule.drawingStartIndex)
+            ? rule.drawingStartIndex
+            : null;
+        const endIndex =
+          typeof rule.drawingEndIndex === 'number' && Number.isInteger(rule.drawingEndIndex)
+            ? rule.drawingEndIndex
+            : null;
+        const startDate = typeof rule.drawingStartDate === 'string' && rule.drawingStartDate.trim()
+          ? rule.drawingStartDate.trim()
+          : null;
+        const endDate = typeof rule.drawingEndDate === 'string' && rule.drawingEndDate.trim()
+          ? rule.drawingEndDate.trim()
+          : null;
+        condition = {
+          kind: 'drawing',
+          drawingKind,
+          operator,
+          price: null,
+          startIndex,
+          startDate,
+          startPrice: rule.drawingStartPrice,
+          endIndex,
+          endDate,
+          endPrice: rule.drawingEndPrice,
+        };
+      }
+    }
+  }
+
+  if (!condition) return null;
+  return { id: rule.id, scope: rule.scope, exchange, symbol, condition };
+}
+
+export function compileNativeBarAlertBatch(rules: readonly EodAlertRule[]): NativeBarAlertBatchV1 | null {
+  if (rules.length === 0 || rules.length > NATIVE_BAR_ALERT_LIMITS.maxRules) return null;
+  const compiled: NativeBarAlertRuleV1[] = [];
+  const seen = new Set<string>();
+  for (const rule of rules) {
+    const entry = compileNativeBarAlertRule(rule);
+    if (!entry || seen.has(entry.id)) return null;
+    seen.add(entry.id);
+    compiled.push(entry);
+  }
+  return {
+    evaluatorVersion: NATIVE_BAR_ALERT_EVALUATOR_VERSION,
+    rules: compiled,
+  };
+}
+
+/**
+ * WP-05 Phase 5A/5B fail-closed alert classification for native scanner runs.
+ * Disabled rules, missing drawings, and `current-chart` rules outside `targets`
+ * cannot fire and are ignored. Well-formed latest-only `scanner_match` rules run
+ * post-acceptance in TypeScript; well-formed bounded latest-only `price`/`indicator`/
+ * `drawing` rules compile for read-only Rust evaluation; every other rule forces
+ * a whole-run TS fallback.
+ */
+export function classifyNativeAlertRules(
+  alertRules: readonly EodAlertRule[],
+  targets: readonly ScannerRunTarget[],
+  evaluateHistory: boolean,
+  lookbackBars: number | null = 800,
+): NativeAlertClassification {
+  const targetKeys = new Set(
+    targets.map((target) => `${normalizeAlertCompareText(target.exchange)}:${normalizeAlertCompareText(target.symbol)}`),
+  );
+  const scannerMatchRules: EodAlertRule[] = [];
+  const barAlertRules: EodAlertRule[] = [];
+  const unsupportedRules: EodAlertRule[] = [];
+
+  for (const rule of alertRules) {
+    if (!rule || typeof rule !== 'object') {
+      unsupportedRules.push(rule);
+      continue;
+    }
+    if (rule.enabled === false) {
+      continue;
+    }
+    if (rule.conditionType === 'drawing' && rule.drawingStatus === 'missing') {
+      continue;
+    }
+    if (rule.scope === 'current-chart') {
+      const exchange = normalizeAlertCompareText(rule.exchange);
+      const symbol = normalizeAlertCompareText(rule.symbol);
+      if (exchange && symbol && !targetKeys.has(`${exchange}:${symbol}`)) {
+        continue;
+      }
+    }
+    if (
+      rule.enabled === true &&
+      rule.conditionType === 'scanner_match' &&
+      (rule.scope === 'any-scanned-symbol' || rule.scope === 'current-chart') &&
+      !evaluateHistory
+    ) {
+      scannerMatchRules.push(rule);
+      continue;
+    }
+    if (!evaluateHistory && lookbackBars !== null && compileNativeBarAlertRule(rule) !== null) {
+      barAlertRules.push(rule);
+      continue;
+    }
+    unsupportedRules.push(rule);
+  }
+
+  return { scannerMatchRules, barAlertRules, unsupportedRules };
+}
+
+/** Pre-target-resolution gate for reading custom-signal capabilities before resolving targets. */
+export function canPrecheckNativeAlertRules(
+  alertRules: readonly EodAlertRule[],
+  evaluateHistory: boolean,
+): boolean {
+  for (const rule of alertRules) {
+    if (!rule || typeof rule !== 'object') return false;
+    if (rule.enabled === false) continue;
+    if (rule.conditionType === 'drawing' && rule.drawingStatus === 'missing') continue;
+    if (
+      rule.enabled === true &&
+      rule.conditionType === 'scanner_match' &&
+      (rule.scope === 'any-scanned-symbol' || rule.scope === 'current-chart') &&
+      !evaluateHistory
+    ) {
+      continue;
+    }
+    if (!evaluateHistory && compileNativeBarAlertRule(rule) !== null) {
+      continue;
+    }
+    return false;
+  }
+  return true;
+}
+
+/** Pre-target-resolution gate for routing dedicated `handleRunAlertScan` runs natively. */
+export function canRunAlertScanNatively(
+  alertScannerIds: readonly string[],
+  alertRules: readonly EodAlertRule[],
+  lookbackBars: number | null,
+  definitions: readonly ScannerDefinition[] = listApplicationScannerDefinitions(),
+): boolean {
+  if (lookbackBars === null) return false;
+  if (alertScannerIds.includes(ACTIVE_CUSTOM_SIGNAL_SCANNER_ID)) return false;
+  if (alertScannerIds.length > 0 && !canRunNatively(alertScannerIds, definitions, false, lookbackBars)) {
+    return false;
+  }
+  return canPrecheckNativeAlertRules(alertRules, false);
 }
 
 /** The registry supplies a Windows folder; folder mtime is not a revision authority. */
@@ -459,19 +739,62 @@ export async function runNativeOrTypeScriptScannerBatch(
     };
   };
 
+  const alertOnlyRun = options.scannerIds.length === 0;
+
   if (databaseSelectionChanged()) return cancelledForDatabaseChange();
 
   // Hard preconditions: an unsupported or mixed rule set never starts natively.
-  if (!canRunNatively(options.scannerIds, undefined, options.evaluateHistory, options.lookbackBars)) {
+  if (alertOnlyRun) {
+    if (options.evaluateHistory || options.lookbackBars === null) {
+      return fallback('Alert-only native scans require a bounded latest-only lookback.');
+    }
+  } else if (!canRunNatively(options.scannerIds, undefined, options.evaluateHistory, options.lookbackBars)) {
     return fallback(describeNativeUnsupportedScanners(options.scannerIds, options.evaluateHistory, options.lookbackBars) || undefined);
   }
   if (options.targets.length === 0) {
     return fallback('No targets were resolved for the selected universe.');
   }
-  if (options.alertRules.length > 0) {
-    // Alerts stay on the TypeScript path by design, so a native-only run would silently
-    // stop evaluating them. Fall back instead of changing alert behaviour.
+  const alertClassification = classifyNativeAlertRules(
+    options.alertRules,
+    options.targets,
+    options.evaluateHistory,
+    options.lookbackBars,
+  );
+  if (alertClassification.unsupportedRules.length > 0) {
+    // Unsupported, historical, or malformed alert rules stay on the TypeScript path so
+    // native runs never silently skip alerts or double-count them on fallback.
     return fallback('Alert rules are evaluated by the TypeScript scanner backend.');
+  }
+  if (alertOnlyRun && alertClassification.barAlertRules.length === 0) {
+    return fallback('No native bar-alert rules apply to the selected universe.');
+  }
+
+  let barAlertBatch: NativeBarAlertBatchV1 | undefined;
+  const barAlertRulesById = new Map<string, EodAlertRule>();
+  if (alertClassification.barAlertRules.length > 0) {
+    const compiledAlerts = compileNativeBarAlertBatch(alertClassification.barAlertRules);
+    if (!compiledAlerts) {
+      return fallback('Alert rules are evaluated by the TypeScript scanner backend.');
+    }
+    if (options.shouldCancel?.()) return cancelledWithoutResults();
+    const capability = customPilot && options.customSignalCapabilities
+      ? options.customSignalCapabilities
+      : await readCapabilities().catch(() => undefined);
+    if (databaseSelectionChanged()) return cancelledForDatabaseChange();
+    if (options.shouldCancel?.()) return cancelledWithoutResults();
+    if (
+      !isNativeBarAlertCapability(capability?.barAlerts) ||
+      compiledAlerts.rules.length > capability.barAlerts.maxRules
+    ) {
+      return fallback('This executable does not advertise the required native bar-alert capability.');
+    }
+    if (alertOnlyRun && capability.barAlerts.alertOnly !== true) {
+      return fallback('This executable does not advertise native alert-only scanning.');
+    }
+    barAlertBatch = compiledAlerts;
+    for (const rule of alertClassification.barAlertRules) {
+      barAlertRulesById.set(rule.id, rule);
+    }
   }
 
   const runId = (deps.newRunId ?? createRunId)();
@@ -584,6 +907,7 @@ export async function runNativeOrTypeScriptScannerBatch(
     diagnostics: NativeScanDiagnosticV1[];
     numericHistoryCoverage?: readonly NativeNumericHistoryCoverageV1[];
     customSignalResultCount?: number;
+    barAlertHits?: readonly NativeBarAlertHitV1[];
   } = {
     kind: null,
     cancelled: false,
@@ -690,6 +1014,7 @@ export async function runNativeOrTypeScriptScannerBatch(
       terminalState.diagnostics = event.diagnostics;
       terminalState.numericHistoryCoverage = event.numericHistoryCoverage;
       terminalState.customSignalResultCount = event.customSignalResultCount;
+      terminalState.barAlertHits = event.barAlertHits;
       resolveTerminal?.();
     },
     onError: (event) => {
@@ -730,8 +1055,12 @@ export async function runNativeOrTypeScriptScannerBatch(
   let acknowledgement: Awaited<ReturnType<typeof start>>;
   try {
     acknowledgement = customRequest
-      ? await (deps.startCustom ?? startNativeEodScan)(customRequest)
-      : await start(request);
+      ? barAlertBatch
+        ? await (deps.startCustom ?? startNativeEodScan)(customRequest, { barAlerts: barAlertBatch })
+        : await (deps.startCustom ?? startNativeEodScan)(customRequest)
+      : barAlertBatch
+        ? await start(request, { barAlerts: barAlertBatch })
+        : await start(request);
   } catch (error) {
     clearInterval(cancellationTimer);
     unsubscribe();
@@ -846,18 +1175,51 @@ export async function runNativeOrTypeScriptScannerBatch(
       (customPilot ? targetOrder(first) - targetOrder(second) || ruleOrder(first) - ruleOrder(second) : 0),
   );
 
-  // P0-02/P1-05: a cancelled run publishes nothing partial, and the reported counts come
-  // from the backend's own terminal event rather than zero-filled placeholders.
+  // P0-02/P1-05/P1-09: validate bar-alert hits BEFORE publishing any matches so a
+  // rejected hit falls back wholly to TypeScript without publishing provisional rows.
   const counts = terminalState.counts;
-  const published = terminalState.cancelled || databaseSelectionChanged() ? [] : results;
+  const cancelled = terminalState.cancelled || databaseSelectionChanged();
+  const hydratedBarAlerts: EodAlertTrigger[] = [];
+  if (!cancelled && terminalState.barAlertHits && terminalState.barAlertHits.length > 0) {
+    if (!barAlertBatch) {
+      return fallback('Native scan emitted unexpected bar-alert hits.');
+    }
+    const requestedTargets = new Set(
+      options.targets.map((target) => `${normalizeAlertCompareText(target.exchange)}:${normalizeAlertCompareText(target.symbol)}`),
+    );
+    for (const hit of terminalState.barAlertHits) {
+      const rule = hit && typeof hit === 'object' ? barAlertRulesById.get(hit.ruleId) : undefined;
+      const hitTargetKey = hit && typeof hit === 'object'
+        ? `${normalizeAlertCompareText(hit.exchange)}:${normalizeAlertCompareText(hit.symbol)}`
+        : '';
+      if (
+        !rule ||
+        !requestedTargets.has(hitTargetKey) ||
+        typeof hit.date !== 'string' ||
+        !/^\d{4}-\d{2}-\d{2}$/.test(hit.date) ||
+        typeof hit.triggerValue !== 'number' ||
+        !Number.isFinite(hit.triggerValue)
+      ) {
+        return fallback('Native scan returned a malformed or unrequested bar-alert hit.');
+      }
+      const trigger = hydrateNativeBarAlertHit(rule, hit, generatedAt);
+      if (trigger) {
+        hydratedBarAlerts.push(trigger);
+      }
+    }
+  }
+  const published = cancelled ? [] : results;
   if (published.length > 0) {
     options.onResultChunk?.(published);
   }
-
-  const cancelled = terminalState.cancelled || databaseSelectionChanged();
+  const scannerMatchAlerts =
+    !cancelled && alertClassification.scannerMatchRules.length > 0 && published.length > 0
+      ? evaluateScannerMatchEodAlertRules(alertClassification.scannerMatchRules, published)
+      : ([] as EodAlertTrigger[]);
+  const alertTriggers = [...hydratedBarAlerts, ...scannerMatchAlerts];
   return {
     results: published,
-    alertTriggers: [] as EodAlertTrigger[],
+    alertTriggers,
     // Skipped/failed targets are surfaced to the user, not hidden behind a success line.
     errors: terminalState.diagnostics
       .filter((diagnostic) => diagnostic.code !== 'target-notice')
@@ -959,6 +1321,9 @@ export function formatNativeScannerStatus(
   const counts = outcome.nativeCounts;
   const parts = [`${symbolCount} symbol${symbolCount === 1 ? '' : 's'}`];
   parts.push(`${outcome.results.length} match${outcome.results.length === 1 ? '' : 'es'}`);
+  if (outcome.alertTriggers.length > 0) {
+    parts.push(`${outcome.alertTriggers.length} alert${outcome.alertTriggers.length === 1 ? '' : 's'}`);
+  }
   if (counts) {
     if (counts.noMatch > 0) parts.push(`${counts.noMatch} no match`);
     if (counts.skipped > 0) parts.push(`${counts.skipped} skipped`);
@@ -969,6 +1334,47 @@ export function formatNativeScannerStatus(
   }
   const prefix = counts && (counts.skipped > 0 || counts.failed > 0) ? 'Native scan (incomplete)' : 'Native scan';
   return `${prefix}: ${parts.join('; ')}.`;
+}
+
+/** Completion summary shared by the dedicated Alert Scan native and TypeScript paths. */
+export function formatAlertScanCompletionStatus(
+  outcome: ScannerRunOutput | NativeScannerRunOutcome,
+  symbolCount: number,
+): string {
+  const tsSummary = outcome.cancelled
+    ? `Alert scan cancelled after ${outcome.scannedSymbols} symbol${outcome.scannedSymbols === 1 ? '' : 's'}.`
+    : `Alert scan checked ${outcome.scannedSymbols} symbol${outcome.scannedSymbols === 1 ? '' : 's'}; ${outcome.alertTriggers.length} alert${outcome.alertTriggers.length === 1 ? '' : 's'} triggered.`;
+
+  if ('backend' in outcome && outcome.backend === 'typescript-fallback') {
+    return `${formatNativeScannerStatus(outcome, symbolCount)} ${tsSummary}`;
+  }
+
+  if ('backend' in outcome && outcome.backend === 'native') {
+    const counts = outcome.nativeCounts;
+    if (outcome.cancelled) {
+      if (counts) {
+        return `Native alert scan cancelled. ${counts.targets} target symbol${counts.targets === 1 ? '' : 's'} (${counts.skipped} skipped, ${counts.failed} failed).`;
+      }
+      return `Native alert scan cancelled after ${outcome.scannedSymbols} symbol${outcome.scannedSymbols === 1 ? '' : 's'}.`;
+    }
+    const parts = [
+      `${symbolCount} symbol${symbolCount === 1 ? '' : 's'}`,
+      `${outcome.alertTriggers.length} alert${outcome.alertTriggers.length === 1 ? '' : 's'} triggered`,
+    ];
+    if (counts) {
+      if (counts.skipped > 0) parts.push(`${counts.skipped} skipped`);
+      if (counts.failed > 0) parts.push(`${counts.failed} failed`);
+    }
+    if (outcome.errors.length > 0) {
+      parts.push(`${outcome.errors.length} diagnostic${outcome.errors.length === 1 ? '' : 's'}`);
+    }
+    const prefix = counts && (counts.skipped > 0 || counts.failed > 0)
+      ? 'Native alert scan (incomplete)'
+      : 'Native alert scan';
+    return `${prefix}: ${parts.join('; ')}.`;
+  }
+
+  return tsSummary;
 }
 
 /** Exposed for the UI to render an accurate, non-flattering capability note. */

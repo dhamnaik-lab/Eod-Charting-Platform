@@ -43,9 +43,12 @@ import {
 } from '@/plugins/scanner/scannerRunner';
 import { createScanDatabaseGuard } from '@/plugins/scanner/scanDatabaseGuard';
 import {
+  canPrecheckNativeAlertRules,
+  canRunAlertScanNatively,
   canRunNatively,
   describeNativeCapability,
   describeNativeUnsupportedScanners,
+  formatAlertScanCompletionStatus,
   formatScannerCompletionStatus,
   runNativeOrTypeScriptScannerBatch,
 } from '@/plugins/scanner/nativeScannerRun';
@@ -785,7 +788,8 @@ export function ScannerWindow() {
 
       const nativeEligibleSelection = nativeScannerEnabled && canRunNatively(selectedScannerIds, undefined, lookbackBars === null, lookbackBars);
       const customSignalCapabilities = nativeCustomSelection && nativeEligibleSelection &&
-        isNativeCustomSignalSelection(selectedScannerIds) && settings.eodAlertRules.length === 0
+        isNativeCustomSignalSelection(selectedScannerIds) &&
+        canPrecheckNativeAlertRules(settings.eodAlertRules, lookbackBars === null)
         ? await readNativeScannerCapabilities(true)
         : undefined;
 
@@ -1004,18 +1008,54 @@ export function ScannerWindow() {
 
       setStatus(`Running alert scan on ${targets.length} symbol${targets.length === 1 ? '' : 's'}...`);
       const scannedAt = new Date().toISOString();
-      const output = await runCoreEodScannerBatch(api, {
+      const shouldCancel = () => cancelRequestedRef.current || databaseGuard.changed;
+      const onAlertProgress = ({
+        completed,
+        total,
+        symbol,
+        exchange: targetExchange,
+      }: {
+        completed: number;
+        total: number;
+        symbol: string;
+        exchange: string;
+      }) => setStatus(`Scanning alerts ${completed}/${total}: ${targetExchange}:${symbol}...`);
+      const alertRequest = {
         targets,
         scannerIds: alertScannerIds,
         lookbackBars,
         toDate: toDate || null,
         databasePath: scanDatabasePath,
         alertRules: enabledAlertRules,
-        shouldCancel: () => cancelRequestedRef.current || databaseGuard.changed,
-        onProgress: ({ completed, total, symbol, exchange: targetExchange }) =>
-          setStatus(`Scanning alerts ${completed}/${total}: ${targetExchange}:${symbol}...`),
-      });
+        shouldCancel,
+        onProgress: onAlertProgress,
+      };
+      const useNativeAlertBackend =
+        nativeScannerEnabled && canRunAlertScanNatively(alertScannerIds, enabledAlertRules, lookbackBars);
+      if (useNativeAlertBackend) activeNativeRunDatabaseRef.current = scanDatabasePath;
+      const output = useNativeAlertBackend
+        ? await runNativeOrTypeScriptScannerBatch(
+            {
+              ...alertRequest,
+              evaluateHistory: false,
+              expectedDatabasePath: scanDatabasePath,
+              getActiveDatabasePath: () =>
+                useChartStore.getState().snapshot?.activeDatabasePath ?? null,
+            },
+            {
+              runTypeScript: () => runCoreEodScannerBatch(api, alertRequest),
+            },
+          )
+        : await runCoreEodScannerBatch(api, alertRequest);
 
+      if (
+        useNativeAlertBackend &&
+        useChartStore.getState().snapshot?.activeDatabasePath !== scanDatabasePath
+      ) {
+        cancelRequestedRef.current = true;
+        setStatus('Native alert scan cancelled because the active database changed.');
+        return;
+      }
       if (databaseGuard.changed) {
         setStatus('Alert scan cancelled because the active database changed. Results were discarded.');
         return;
@@ -1046,15 +1086,12 @@ export function ScannerWindow() {
         setAlertHistory(nextAlertHistory);
       }
       setActiveSection('alerts');
-      setStatus(
-        output.cancelled
-          ? `Alert scan cancelled after ${output.scannedSymbols} symbol${output.scannedSymbols === 1 ? '' : 's'}.`
-          : `Alert scan checked ${output.scannedSymbols} symbol${output.scannedSymbols === 1 ? '' : 's'}; ${output.alertTriggers.length} alert${output.alertTriggers.length === 1 ? '' : 's'} triggered.`,
-      );
+      setStatus(formatAlertScanCompletionStatus(output, targets.length));
     } catch (error) {
       setStatus(error instanceof Error ? error.message : 'Alert scan failed.');
     } finally {
       databaseGuard.dispose();
+      activeNativeRunDatabaseRef.current = null;
       setRunning(false);
     }
   };

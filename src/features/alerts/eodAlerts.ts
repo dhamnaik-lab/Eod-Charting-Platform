@@ -381,6 +381,36 @@ export function evaluateDrawingEodAlertRules(
     .filter((trigger): trigger is EodAlertTrigger => Boolean(trigger));
 }
 
+/**
+ * WP-05 Phase 5B: hydrates a verified read-only native bar-alert hit using the
+ * authoritative TypeScript suppression, trigger key, and `en-IN` formatting rules.
+ */
+export function hydrateNativeBarAlertHit(
+  rule: EodAlertRule,
+  hit: { exchange: string; symbol: string; date: string; triggerValue: number },
+  generatedAt = new Date().toISOString(),
+): EodAlertTrigger | null {
+  if (!rule.enabled || (rule.conditionType === 'drawing' && rule.drawingStatus === 'missing')) {
+    return null;
+  }
+  const key = buildAlertTriggerKey(rule.id, hit.exchange, hit.symbol, hit.date);
+  if (shouldSuppressTrigger(rule, key)) {
+    return null;
+  }
+  return {
+    id: key,
+    ruleId: rule.id,
+    ruleName: formatAlertRuleName(rule),
+    exchange: hit.exchange,
+    symbol: hit.symbol,
+    date: hit.date,
+    condition: formatAlertCondition(rule),
+    triggerValue: hit.triggerValue,
+    message: formatAlertMessage(rule, `${rule.name} triggered on ${hit.exchange}:${hit.symbol}`),
+    generatedAt,
+  };
+}
+
 export function evaluateScannerMatchEodAlertRules(
   rules: EodAlertRule[],
   results: ScannerResult[],

@@ -17,7 +17,11 @@
 //! - Native scanning stays opt-in. NS-04 is the only caller; there is no default
 //!   activation, no automatic switching and no removal of the TypeScript path.
 
-use super::ast::{parse_native_custom_signal_envelope, parse_native_scan_request_v1};
+use super::ast::{
+    parse_native_bar_alert_request, parse_native_custom_signal_envelope,
+    parse_native_scan_request_v1,
+};
+use super::bar_alerts::{self, BarAlertBatch};
 use super::custom_signals::{self, CustomSignalBatch};
 use super::database_source::ReadOnlyDatabaseSource;
 use super::job::{
@@ -47,6 +51,8 @@ pub struct NativeScanStartPayload {
     pub event_batch_size: Option<usize>,
     #[serde(default)]
     pub progress_interval_ms: Option<u64>,
+    #[serde(default)]
+    pub bar_alerts: Option<Value>,
 }
 
 #[derive(Debug, Clone, Deserialize)]
@@ -110,7 +116,18 @@ fn request_validation_error(issues: Vec<super::ast::ValidationIssue>) -> NativeS
 fn validate_request(
     value: &Value,
 ) -> Result<super::ast::NativeScanRequestV1, NativeScanCommandError> {
-    let request = parse_native_scan_request_v1(value).map_err(request_validation_error)?;
+    validate_request_with_options(value, false)
+}
+
+fn validate_request_with_options(
+    value: &Value,
+    allow_empty_rules: bool,
+) -> Result<super::ast::NativeScanRequestV1, NativeScanCommandError> {
+    let request = if allow_empty_rules {
+        parse_native_bar_alert_request(value).map_err(request_validation_error)?
+    } else {
+        parse_native_scan_request_v1(value).map_err(request_validation_error)?
+    };
     // CA-01 HOLD: a complete adjusted projection cannot be verified while two
     // Split/Bonus rows can claim one issuer event across normal/T+0 identities.
     // Reject at the untrusted IPC boundary before opening a database or starting
@@ -155,6 +172,27 @@ pub(super) fn validate_start_request(
     let targets = value["universe"]["targets"].as_array().map_or(0, Vec::len);
     batch.validate(&request, targets).map_err(invalid)?;
     Ok((request, Some(batch)))
+}
+
+pub(super) fn validate_start_payload(
+    request_value: &Value,
+    bar_alerts_value: Option<&Value>,
+) -> Result<
+    (
+        super::ast::NativeScanRequestV1,
+        Option<CustomSignalBatch>,
+        Option<BarAlertBatch>,
+    ),
+    NativeScanCommandError,
+> {
+    let (request, custom_signals) =
+        if request_value.get("customSignals").is_none() && bar_alerts_value.is_some() {
+            (validate_request_with_options(request_value, true)?, None)
+        } else {
+            validate_start_request(request_value)?
+        };
+    let bar_alerts = validate_bar_alerts(bar_alerts_value, &request)?;
+    Ok((request, custom_signals, bar_alerts))
 }
 
 /// Tauri-backed event sink. Events are app-wide and carry `runId`, so a listener for a
@@ -220,6 +258,21 @@ impl NativeScanState {
     }
 }
 
+fn validate_bar_alerts(
+    wire: Option<&Value>,
+    request: &super::ast::NativeScanRequestV1,
+) -> Result<Option<BarAlertBatch>, NativeScanCommandError> {
+    let Some(value) = wire else {
+        return Ok(None);
+    };
+    let invalid =
+        |message: &str| NativeScanCommandError::new(codes::INVALID_REQUEST, message.to_owned());
+    let batch = BarAlertBatch::deserialize(value)
+        .map_err(|error| invalid(&format!("Invalid bar alert request: {error}")))?;
+    batch.validate(request).map_err(invalid)?;
+    Ok(Some(batch))
+}
+
 /// Everything the job thread needs, captured before the blocking section starts.
 struct PreparedJob {
     run_id: String,
@@ -227,6 +280,7 @@ struct PreparedJob {
     selection: NativeScanSelection,
     request: super::ast::NativeScanRequestV1,
     custom_signals: Option<CustomSignalBatch>,
+    bar_alerts: Option<BarAlertBatch>,
     targets: Vec<super::scan::ScanTarget>,
     source: ReadOnlyDatabaseSource,
     worker_count: usize,
@@ -234,11 +288,13 @@ struct PreparedJob {
     progress_interval_ms: u64,
 }
 
+#[allow(clippy::too_many_arguments)]
 fn prepare_job(
     app: &AppHandle,
     state: &NativeScanState,
     request: super::ast::NativeScanRequestV1,
     custom_signals: Option<CustomSignalBatch>,
+    bar_alerts: Option<BarAlertBatch>,
     worker_count: usize,
     batch_size: usize,
     progress_interval_ms: u64,
@@ -340,6 +396,7 @@ fn prepare_job(
         selection,
         request,
         custom_signals,
+        bar_alerts,
         targets,
         source,
         worker_count,
@@ -359,6 +416,7 @@ fn run_prepared_job(app: AppHandle, job: PreparedJob) {
         selection,
         request,
         custom_signals,
+        bar_alerts,
         targets,
         source,
         worker_count,
@@ -390,13 +448,14 @@ fn run_prepared_job(app: AppHandle, job: PreparedJob) {
     // P0-03: finalize on *every* exit path, including a panic inside the scan, so the
     // permit cannot outlive the worker. A panic still propagates after finalizing.
     let outcome = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
-        super::scan::execute_scan_with_signals(
+        super::scan::execute_scan_with_signals_and_alerts(
             &source,
             &request,
             &targets,
             cancel.flag(),
             ScanExecutionOptions::default().with_worker_count(worker_count),
             custom_signals.as_ref(),
+            bar_alerts.as_ref(),
             |progress| {
                 if !selection_still_current(&app, &selection) {
                     selection_invalidated = true;
@@ -422,6 +481,14 @@ fn run_prepared_job(app: AppHandle, job: PreparedJob) {
     }
 
     match outcome {
+        Ok(report) if report.bar_alert_hits_overflow => {
+            emitter.finalize_error(
+                codes::RUN_FAILED,
+                "Native bar alert hits exceeded the bounded transport limit.",
+                report.counts.into(),
+                Vec::new(),
+            );
+        }
         Ok(report) => {
             let duration_ms = report.duration_ms;
             emitter.finalize_complete(report, duration_ms);
@@ -449,7 +516,8 @@ pub async fn start_native_eod_scan(
     app: AppHandle,
     payload: NativeScanStartPayload,
 ) -> Result<ScanStartAckV1, NativeScanCommandError> {
-    let (request, custom_signals) = validate_start_request(&payload.request)?;
+    let (request, custom_signals, bar_alerts) =
+        validate_start_payload(&payload.request, payload.bar_alerts.as_ref())?;
     let worker_count = clamp_worker_count(payload.worker_count);
     let mut batch_size = payload
         .event_batch_size
@@ -471,6 +539,7 @@ pub async fn start_native_eod_scan(
             &state,
             request,
             custom_signals,
+            bar_alerts,
             worker_count,
             batch_size,
             progress_interval_ms,
@@ -540,6 +609,7 @@ pub struct NativeScannerCapabilitiesPayload {
     pub supported_pattern_ids: Vec<&'static str>,
     pub signal_presets: NativeSignalPresetCapabilities,
     pub custom_signals: NativeCustomSignalCapabilities,
+    pub bar_alerts: NativeBarAlertCapabilities,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub custom_signal_selection: Option<String>,
     pub event_names: Vec<&'static str>,
@@ -564,6 +634,16 @@ pub struct NativeCustomSignalCapabilities {
     pub max_event_batch_size: usize,
     pub max_rule_id_bytes: usize,
     pub max_label_bytes: usize,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct NativeBarAlertCapabilities {
+    pub evaluator_version: u32,
+    pub max_rules: usize,
+    pub max_hits: usize,
+    #[serde(default)]
+    pub alert_only: bool,
 }
 
 #[tauri::command]
@@ -613,6 +693,12 @@ pub async fn native_scanner_capabilities(
             max_event_batch_size: DEFAULT_EVENT_BATCH_SIZE,
             max_rule_id_bytes: custom_signals::MAX_RULE_ID_BYTES,
             max_label_bytes: custom_signals::MAX_LABEL_BYTES,
+        },
+        bar_alerts: NativeBarAlertCapabilities {
+            evaluator_version: bar_alerts::EVALUATOR_VERSION,
+            max_rules: bar_alerts::MAX_ALERT_RULES,
+            max_hits: bar_alerts::MAX_ALERT_HITS,
+            alert_only: true,
         },
         custom_signal_selection,
         active,
@@ -834,5 +920,62 @@ mod tests {
         assert!(!state.has_permit());
         assert_eq!(state.registry().active_run_count(), 0);
         assert_eq!(finalize_all_runs(&state), 0);
+    }
+
+    #[test]
+    fn wp05_phase5c_admits_empty_rules_only_with_valid_bar_alerts() {
+        let empty_rules_request = serde_json::json!({
+            "schemaVersion": 1,
+            "requestedRunId": "wp05-alert-only",
+            "universe": {
+                "source": "explicitTargets",
+                "targets": [{ "exchange": "NSE", "symbol": "INFY" }]
+            },
+            "evaluation": {
+                "lookbackBars": 250,
+                "evaluateHistory": false,
+                "priceBasis": "raw"
+            },
+            "rules": []
+        });
+        let valid_bar_alerts = serde_json::json!({
+            "evaluatorVersion": 1,
+            "rules": [{
+                "id": "price-1",
+                "scope": "any-scanned-symbol",
+                "exchange": null,
+                "symbol": null,
+                "condition": {
+                    "kind": "price",
+                    "field": "close",
+                    "operator": "above",
+                    "value": 100.0
+                }
+            }]
+        });
+
+        assert!(
+            validate_start_payload(&empty_rules_request, None).is_err(),
+            "empty rules without barAlerts must remain rejected"
+        );
+        let (request, custom, alerts) =
+            validate_start_payload(&empty_rules_request, Some(&valid_bar_alerts))
+                .expect("empty rules with valid barAlerts must be accepted");
+        assert!(request.rules.is_empty());
+        assert!(custom.is_none());
+        assert_eq!(alerts.expect("bar alerts").rules.len(), 1);
+
+        let empty_bar_alerts = serde_json::json!({ "evaluatorVersion": 1, "rules": [] });
+        assert!(validate_start_payload(&empty_rules_request, Some(&empty_bar_alerts)).is_err());
+
+        let mut historical = empty_rules_request.clone();
+        historical["evaluation"]["evaluateHistory"] = serde_json::json!(true);
+        assert!(validate_start_payload(&historical, Some(&valid_bar_alerts)).is_err());
+
+        let mut adjusted = empty_rules_request;
+        adjusted["evaluation"]["priceBasis"] = serde_json::json!("adjusted");
+        let err = validate_start_payload(&adjusted, Some(&valid_bar_alerts))
+            .expect_err("CA-01 adjusted alert-only request must remain rejected");
+        assert!(err.message.contains("CA-01 HOLD"));
     }
 }

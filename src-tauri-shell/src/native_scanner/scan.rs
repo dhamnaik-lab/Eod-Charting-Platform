@@ -324,6 +324,7 @@ pub struct TargetOutcome {
     pub status: TargetStatus,
     pub matches: Vec<ScanMatchRecord>,
     pub matched_rule_ids: Vec<String>,
+    pub bar_alert_hits: Vec<super::bar_alerts::BarAlertHitV1>,
     pub bars: usize,
     pub evaluated_history_endpoints: usize,
     pub numeric_history_coverage: Option<NumericHistoryCoverage>,
@@ -340,6 +341,8 @@ pub struct ScanReport {
     pub counts: ScanCounts,
     pub outcomes: Vec<TargetOutcome>,
     pub matches: Vec<ScanMatchRecord>,
+    pub bar_alert_hits: Vec<super::bar_alerts::BarAlertHitV1>,
+    pub bar_alert_hits_overflow: bool,
     pub diagnostics: Vec<ScanDiagnostic>,
     pub duration_ms: u128,
     /// P1-08: workers actually used (never merely requested).
@@ -493,6 +496,29 @@ pub(super) fn execute_scan_with_signals<D: ScanDataSource>(
     cancel: &AtomicBool,
     options: ScanExecutionOptions,
     custom_signals: Option<&super::custom_signals::CustomSignalBatch>,
+    progress: impl FnMut(ScanProgress),
+) -> ScanReport {
+    execute_scan_with_signals_and_alerts(
+        source,
+        request,
+        targets,
+        cancel,
+        options,
+        custom_signals,
+        None,
+        progress,
+    )
+}
+
+#[allow(clippy::too_many_arguments)]
+pub(super) fn execute_scan_with_signals_and_alerts<D: ScanDataSource>(
+    source: &D,
+    request: &NativeScanRequestV1,
+    targets: &[ScanTarget],
+    cancel: &AtomicBool,
+    options: ScanExecutionOptions,
+    custom_signals: Option<&super::custom_signals::CustomSignalBatch>,
+    bar_alerts: Option<&super::bar_alerts::BarAlertBatch>,
     mut progress: impl FnMut(ScanProgress),
 ) -> ScanReport {
     let started = Instant::now();
@@ -535,6 +561,7 @@ pub(super) fn execute_scan_with_signals<D: ScanDataSource>(
                 &pattern_rules,
                 options,
                 custom_signals,
+                bar_alerts,
                 cancel,
             ));
             if cancel.load(Ordering::SeqCst) {
@@ -567,6 +594,7 @@ pub(super) fn execute_scan_with_signals<D: ScanDataSource>(
                         pattern_rules,
                         options,
                         custom_signals,
+                        bar_alerts,
                         cancel,
                     );
                     if let Ok(mut guard) = slots_cell.lock() {
@@ -596,6 +624,8 @@ pub(super) fn execute_scan_with_signals<D: ScanDataSource>(
 
     let mut outcomes: Vec<TargetOutcome> = Vec::with_capacity(targets.len());
     let mut matches: Vec<ScanMatchRecord> = Vec::new();
+    let mut bar_alert_hits: Vec<super::bar_alerts::BarAlertHitV1> = Vec::new();
+    let mut bar_alert_hits_overflow = false;
     let mut diagnostics: Vec<ScanDiagnostic> = Vec::new();
     for outcome in slots.into_iter().flatten() {
         match &outcome.status {
@@ -618,6 +648,18 @@ pub(super) fn execute_scan_with_signals<D: ScanDataSource>(
             ));
         }
         matches.extend(outcome.matches.iter().cloned());
+        if !bar_alert_hits_overflow {
+            if bar_alert_hits
+                .len()
+                .saturating_add(outcome.bar_alert_hits.len())
+                > super::bar_alerts::MAX_ALERT_HITS
+            {
+                bar_alert_hits_overflow = true;
+                bar_alert_hits.clear();
+            } else {
+                bar_alert_hits.extend(outcome.bar_alert_hits.iter().cloned());
+            }
+        }
         outcomes.push(outcome);
     }
 
@@ -637,6 +679,12 @@ pub(super) fn execute_scan_with_signals<D: ScanDataSource>(
         counts,
         outcomes,
         matches,
+        bar_alert_hits: if cancelled {
+            Vec::new()
+        } else {
+            bar_alert_hits
+        },
+        bar_alert_hits_overflow: !cancelled && bar_alert_hits_overflow,
         diagnostics,
         duration_ms: started.elapsed().as_millis(),
         workers_used: workers,
@@ -650,6 +698,7 @@ fn cancelled_outcome(target: &ScanTarget) -> TargetOutcome {
         status: TargetStatus::Skipped,
         matches: Vec::new(),
         matched_rule_ids: Vec::new(),
+        bar_alert_hits: Vec::new(),
         bars: 0,
         evaluated_history_endpoints: 0,
         numeric_history_coverage: None,
@@ -715,6 +764,7 @@ fn scan_full_pattern_history<D: ScanDataSource>(
         status: TargetStatus::Error,
         matches: Vec::new(),
         matched_rule_ids: Vec::new(),
+        bar_alert_hits: Vec::new(),
         bars: 0,
         evaluated_history_endpoints: 0,
         numeric_history_coverage: None,
@@ -788,6 +838,7 @@ fn scan_full_pattern_history<D: ScanDataSource>(
                 status: TargetStatus::Skipped,
                 matches: Vec::new(),
                 matched_rule_ids: Vec::new(),
+                bar_alert_hits: Vec::new(),
                 bars: 0,
                 evaluated_history_endpoints: 0,
                 numeric_history_coverage: None,
@@ -870,6 +921,7 @@ fn scan_full_pattern_history<D: ScanDataSource>(
             status: TargetStatus::Skipped,
             matches: Vec::new(),
             matched_rule_ids: Vec::new(),
+            bar_alert_hits: Vec::new(),
             bars: total_unique_bars,
             evaluated_history_endpoints,
             numeric_history_coverage: None,
@@ -896,6 +948,7 @@ fn scan_full_pattern_history<D: ScanDataSource>(
         },
         matches,
         matched_rule_ids,
+        bar_alert_hits: Vec::new(),
         bars: total_unique_bars,
         evaluated_history_endpoints,
         numeric_history_coverage: None,
@@ -913,6 +966,7 @@ fn scan_target<D: ScanDataSource>(
     pattern_rules: &[&RuleV1],
     options: ScanExecutionOptions,
     custom_signals: Option<&super::custom_signals::CustomSignalBatch>,
+    bar_alerts: Option<&super::bar_alerts::BarAlertBatch>,
     cancel: &AtomicBool,
 ) -> TargetOutcome {
     // The four native gap patterns need full history; existing capped numeric AST
@@ -958,6 +1012,7 @@ fn scan_target<D: ScanDataSource>(
                 status: TargetStatus::Error,
                 matches: Vec::new(),
                 matched_rule_ids: Vec::new(),
+                bar_alert_hits: Vec::new(),
                 bars: 0,
                 evaluated_history_endpoints: 0,
                 numeric_history_coverage: None,
@@ -972,6 +1027,7 @@ fn scan_target<D: ScanDataSource>(
             status: TargetStatus::Skipped,
             matches: Vec::new(),
             matched_rule_ids: Vec::new(),
+            bar_alert_hits: Vec::new(),
             bars: 0,
             evaluated_history_endpoints: 0,
             numeric_history_coverage: None,
@@ -981,6 +1037,10 @@ fn scan_target<D: ScanDataSource>(
             )),
         };
     }
+
+    let bar_alert_hits = bar_alerts.map_or_else(Vec::new, |batch| {
+        super::bar_alerts::evaluate_target(target, &bars, batch, request.evaluation.lookback_bars)
+    });
 
     if let Some(batch) = custom_signals {
         let outcome = if bars.len() > window {
@@ -1006,10 +1066,40 @@ fn scan_target<D: ScanDataSource>(
             status,
             matches,
             matched_rule_ids,
+            bar_alert_hits,
             bars: bars.len(),
             evaluated_history_endpoints: 0,
             numeric_history_coverage: None,
             message,
+        };
+    }
+
+    // WP-05 Phase 5C: dedicated bar-alert-only runs evaluate `bar_alerts` without scanner
+    // AST rules while matching the TypeScript 2-bar minimum check.
+    if request.rules.is_empty() && bar_alerts.is_some() {
+        if bars.len() < 2 {
+            return TargetOutcome {
+                target: target.clone(),
+                status: TargetStatus::Skipped,
+                matches: Vec::new(),
+                matched_rule_ids: Vec::new(),
+                bar_alert_hits: Vec::new(),
+                bars: bars.len(),
+                evaluated_history_endpoints: 0,
+                numeric_history_coverage: None,
+                message: Some(format!("{} has fewer than 2 completed bars.", target.key())),
+            };
+        }
+        return TargetOutcome {
+            target: target.clone(),
+            status: TargetStatus::NoMatch,
+            matches: Vec::new(),
+            matched_rule_ids: Vec::new(),
+            bar_alert_hits,
+            bars: bars.len(),
+            evaluated_history_endpoints: 0,
+            numeric_history_coverage: None,
+            message: None,
         };
     }
 
@@ -1036,6 +1126,7 @@ fn scan_target<D: ScanDataSource>(
             status: TargetStatus::Skipped,
             matches: Vec::new(),
             matched_rule_ids: Vec::new(),
+            bar_alert_hits,
             bars: bars.len(),
             evaluated_history_endpoints: 0,
             numeric_history_coverage: None,
@@ -1300,6 +1391,7 @@ fn scan_target<D: ScanDataSource>(
             status: TargetStatus::Skipped,
             matches: Vec::new(),
             matched_rule_ids: Vec::new(),
+            bar_alert_hits,
             bars: bars.len(),
             evaluated_history_endpoints,
             numeric_history_coverage: None,
@@ -1324,6 +1416,7 @@ fn scan_target<D: ScanDataSource>(
         status,
         matches,
         matched_rule_ids,
+        bar_alert_hits,
         bars: bars.len(),
         evaluated_history_endpoints,
         numeric_history_coverage: (!had_error && !numeric_rule_coverage.is_empty()).then(|| {
@@ -2746,5 +2839,57 @@ mod tests {
         let loads = source.loads.lock().unwrap();
         assert_eq!(loads[0].2.as_deref(), Some("2024-01-02"));
         assert_eq!(loads[0].3, PriceBasisV1::Raw);
+    }
+
+    #[test]
+    fn wp05_phase5c_alert_only_scan_evaluates_bar_alerts_and_skips_short_targets() {
+        let mut bars = HashMap::new();
+        bars.insert("NSE:A".to_string(), series(&[10.0, 20.0, 30.0]));
+        bars.insert("NSE:SHORT".to_string(), series(&[50.0]));
+        let source = FixtureSource::new(bars);
+        let mut req = request(vec![], false);
+        req.evaluation.lookback_bars = Some(100);
+        let batch: super::super::bar_alerts::BarAlertBatch =
+            serde_json::from_value(serde_json::json!({
+                "evaluatorVersion": 1,
+                "rules": [{
+                    "id": "price-above-25",
+                    "scope": "any-scanned-symbol",
+                    "exchange": null,
+                    "symbol": null,
+                    "condition": {
+                        "kind": "price",
+                        "field": "close",
+                        "operator": "above",
+                        "value": 25.0
+                    }
+                }]
+            }))
+            .expect("bar alert batch");
+
+        let report = execute_scan_with_signals_and_alerts(
+            &source,
+            &req,
+            &[target("A"), target("SHORT")],
+            &AtomicBool::new(false),
+            ScanExecutionOptions::default(),
+            None,
+            Some(&batch),
+            |_| {},
+        );
+        assert!(!report.cancelled);
+        assert!(report.matches.is_empty());
+        assert_eq!(report.counts.targets, 2);
+        assert_eq!(report.counts.no_match, 1);
+        assert_eq!(report.counts.skipped, 1);
+        assert_eq!(report.counts.failed, 0);
+        assert_eq!(report.bar_alert_hits.len(), 1);
+        assert_eq!(report.bar_alert_hits[0].rule_id, "price-above-25");
+        assert_eq!(report.bar_alert_hits[0].symbol, "A");
+        assert_eq!(report.diagnostics.len(), 1);
+        assert_eq!(
+            report.diagnostics[0].message,
+            "NSE:SHORT has fewer than 2 completed bars."
+        );
     }
 }

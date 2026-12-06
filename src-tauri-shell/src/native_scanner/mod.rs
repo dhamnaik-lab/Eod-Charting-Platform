@@ -16,6 +16,7 @@
 //! - `job` / `ipc`: managed runs, events, cancellation and the database-use permit.
 
 pub mod ast;
+pub mod bar_alerts;
 pub mod chart_patterns;
 pub mod core_results;
 mod custom_signals;
