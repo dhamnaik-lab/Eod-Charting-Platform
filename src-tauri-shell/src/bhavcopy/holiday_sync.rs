@@ -66,7 +66,17 @@ pub struct OfficialHolidayAcceptedSnapshot {
 }
 
 #[tauri::command]
-pub fn list_official_exchange_holiday_snapshots(
+pub async fn list_official_exchange_holiday_snapshots(
+    app: AppHandle,
+    year: i32,
+) -> AppResult<Vec<OfficialHolidayAcceptedSnapshot>> {
+    crate::ui_thread::run_off_main_thread(move || {
+        list_official_exchange_holiday_snapshots_blocking(app, year)
+    })
+    .await
+}
+
+pub(crate) fn list_official_exchange_holiday_snapshots_blocking(
     app: AppHandle,
     year: i32,
 ) -> AppResult<Vec<OfficialHolidayAcceptedSnapshot>> {
@@ -224,7 +234,17 @@ pub struct OfficialHolidayEntry {
 }
 
 #[tauri::command]
-pub fn list_official_exchange_holidays(
+pub async fn list_official_exchange_holidays(
+    app: AppHandle,
+    year: i32,
+) -> AppResult<Vec<OfficialHolidayEntry>> {
+    crate::ui_thread::run_off_main_thread(move || {
+        list_official_exchange_holidays_blocking(app, year)
+    })
+    .await
+}
+
+pub(crate) fn list_official_exchange_holidays_blocking(
     app: AppHandle,
     year: i32,
 ) -> AppResult<Vec<OfficialHolidayEntry>> {
@@ -249,7 +269,15 @@ pub fn list_official_exchange_holidays(
 }
 
 #[tauri::command]
-pub fn list_holiday_source_registry(
+pub async fn list_holiday_source_registry(
+    app: AppHandle,
+    year: Option<i32>,
+) -> AppResult<Vec<HolidaySourceRow>> {
+    crate::ui_thread::run_off_main_thread(move || list_holiday_source_registry_blocking(app, year))
+        .await
+}
+
+pub(crate) fn list_holiday_source_registry_blocking(
     app: AppHandle,
     year: Option<i32>,
 ) -> AppResult<Vec<HolidaySourceRow>> {
@@ -268,7 +296,28 @@ pub fn list_holiday_source_registry(
 }
 
 #[tauri::command]
-pub fn upsert_holiday_source_url(
+pub async fn upsert_holiday_source_url(
+    app: AppHandle,
+    exchange: String,
+    year: i32,
+    url: String,
+    required_fragments: Option<Vec<String>>,
+    operator_note: Option<String>,
+) -> AppResult<HolidaySourceRow> {
+    crate::ui_thread::run_off_main_thread_write(move || {
+        upsert_holiday_source_url_blocking(
+            app,
+            exchange,
+            year,
+            url,
+            required_fragments,
+            operator_note,
+        )
+    })
+    .await
+}
+
+pub(crate) fn upsert_holiday_source_url_blocking(
     app: AppHandle,
     exchange: String,
     year: i32,
@@ -911,7 +960,18 @@ fn write_verified_exchange_snapshot(
 }
 
 #[tauri::command]
-pub fn apply_official_exchange_holidays(
+pub async fn apply_official_exchange_holidays(
+    app: AppHandle,
+    token: String,
+    exchanges: Vec<String>,
+) -> AppResult<OfficialHolidaySyncResult> {
+    crate::ui_thread::run_off_main_thread_write(move || {
+        apply_official_exchange_holidays_blocking(app, token, exchanges)
+    })
+    .await
+}
+
+pub(crate) fn apply_official_exchange_holidays_blocking(
     app: AppHandle,
     token: String,
     exchanges: Vec<String>,
@@ -1470,7 +1530,17 @@ fn parse_official_holiday_csv(text: &str) -> AppResult<Vec<ImportedHoliday>> {
 }
 
 #[tauri::command]
-pub fn preview_official_holiday_csv(
+pub async fn preview_official_holiday_csv(
+    app: AppHandle,
+    csv_text: String,
+) -> AppResult<OfficialHolidayCsvPreview> {
+    crate::ui_thread::run_off_main_thread(move || {
+        preview_official_holiday_csv_blocking(app, csv_text)
+    })
+    .await
+}
+
+pub(crate) fn preview_official_holiday_csv_blocking(
     app: AppHandle,
     csv_text: String,
 ) -> AppResult<OfficialHolidayCsvPreview> {
@@ -1510,7 +1580,18 @@ pub fn preview_official_holiday_csv(
 }
 
 #[tauri::command]
-pub fn apply_official_holiday_csv(
+pub async fn apply_official_holiday_csv(
+    app: AppHandle,
+    csv_text: String,
+    sha256: String,
+) -> AppResult<OfficialHolidayCsvImportResult> {
+    crate::ui_thread::run_off_main_thread_write(move || {
+        apply_official_holiday_csv_blocking(app, csv_text, sha256)
+    })
+    .await
+}
+
+pub(crate) fn apply_official_holiday_csv_blocking(
     app: AppHandle,
     csv_text: String,
     sha256: String,
@@ -1702,7 +1783,18 @@ pub struct HolidayCalendarView {
 }
 
 #[tauri::command]
-pub fn get_holiday_calendar_view(app: AppHandle, year: i32) -> AppResult<HolidayCalendarView> {
+pub async fn get_holiday_calendar_view(
+    app: AppHandle,
+    year: i32,
+) -> AppResult<HolidayCalendarView> {
+    crate::ui_thread::run_off_main_thread(move || get_holiday_calendar_view_blocking(app, year))
+        .await
+}
+
+pub(crate) fn get_holiday_calendar_view_blocking(
+    app: AppHandle,
+    year: i32,
+) -> AppResult<HolidayCalendarView> {
     let folder = active_folder(&app)?;
     let db = crate::database::open_read_only_connection_for_folder(&folder)?;
 

@@ -1984,7 +1984,14 @@ pub struct LayoutNameInput {
 }
 
 #[tauri::command]
-pub fn list_quotes(app: AppHandle, input: QuoteListInput) -> AppResult<Vec<QuoteRow>> {
+pub async fn list_quotes(app: AppHandle, input: QuoteListInput) -> AppResult<Vec<QuoteRow>> {
+    crate::ui_thread::run_off_main_thread(move || list_quotes_blocking(app, input)).await
+}
+
+pub(crate) fn list_quotes_blocking(
+    app: AppHandle,
+    input: QuoteListInput,
+) -> AppResult<Vec<QuoteRow>> {
     let started_at = Instant::now();
     let log_details = format_quote_load_details(
         "single-symbol-history",

@@ -621,7 +621,16 @@ pub(crate) fn read_er4_current_source_authority(
 }
 
 #[tauri::command]
-pub fn get_official_source_configuration_authority(
+pub async fn get_official_source_configuration_authority(
+    app: AppHandle,
+) -> AppResult<OfficialSourceConfigurationAuthority> {
+    crate::ui_thread::run_off_main_thread(move || {
+        get_official_source_configuration_authority_blocking(app)
+    })
+    .await
+}
+
+pub(crate) fn get_official_source_configuration_authority_blocking(
     app: AppHandle,
 ) -> AppResult<OfficialSourceConfigurationAuthority> {
     with_active_connection(&app, read_official_source_configuration_authority)?
@@ -781,7 +790,17 @@ fn save_official_source_urls_reviewed_internal(
 }
 
 #[tauri::command]
-pub fn save_official_source_urls_reviewed(
+pub async fn save_official_source_urls_reviewed(
+    app: AppHandle,
+    input: SaveOfficialSourceUrlsReviewedInput,
+) -> AppResult<SaveOfficialSourceUrlsReviewedResult> {
+    crate::ui_thread::run_off_main_thread_write(move || {
+        save_official_source_urls_reviewed_blocking(app, input)
+    })
+    .await
+}
+
+pub(crate) fn save_official_source_urls_reviewed_blocking(
     app: AppHandle,
     input: SaveOfficialSourceUrlsReviewedInput,
 ) -> AppResult<SaveOfficialSourceUrlsReviewedResult> {

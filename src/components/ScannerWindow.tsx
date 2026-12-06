@@ -41,6 +41,7 @@ import {
   runCustomFormulaScannerBatch,
   type FormulaScannerRunRequest,
 } from '@/plugins/scanner/scannerRunner';
+import { createScanDatabaseGuard } from '@/plugins/scanner/scanDatabaseGuard';
 import {
   canRunNatively,
   describeNativeCapability,
@@ -759,6 +760,8 @@ export function ScannerWindow() {
 
     cancelRequestedRef.current = false;
     const scanDatabasePath = snapshot.activeDatabasePath;
+    // AUD-E-05: every scan path stops and discards its output if the database changes.
+    const databaseGuard = createScanDatabaseGuard(scanDatabasePath, useChartStore);
     const nativeCustomSelection = nativeScannerEnabled && selectedScannerIds.includes(ACTIVE_CUSTOM_SIGNAL_SCANNER_ID);
     const scanSignalRules = nativeCustomSelection ? structuredClone(signalRules) : signalRules;
     setRunning(true);
@@ -806,7 +809,7 @@ export function ScannerWindow() {
       const scannedAt = new Date().toISOString();
       const scanStartedAt = Date.now();
       let lastProgressStatusAt = 0;
-      const shouldCancel = () => cancelRequestedRef.current;
+      const shouldCancel = () => cancelRequestedRef.current || databaseGuard.changed;
       const scannerRequest = {
         targets,
         scannerIds: selectedScannerIds,
@@ -814,6 +817,7 @@ export function ScannerWindow() {
         evaluateHistory: lookbackBars === null,
         executionMode,
         toDate: toDate || null,
+        databasePath: scanDatabasePath,
         alertRules: settings.eodAlertRules,
         signalRules: scanSignalRules,
         shouldCancel,
@@ -866,9 +870,10 @@ export function ScannerWindow() {
         evaluateHistory: lookbackBars === null,
         executionMode,
         toDate: toDate || null,
+        databasePath: scanDatabasePath,
         alertRules: settings.eodAlertRules,
         signalRules,
-        shouldCancel: () => cancelRequestedRef.current,
+        shouldCancel: () => cancelRequestedRef.current || databaseGuard.changed,
         onProgress: ({ completed, total, symbol, exchange: targetExchange, historyCompleted, historyTotal, resultCount }) => {
           const now = Date.now();
           const endpointProgress = historyCompleted && historyTotal ? historyCompleted / historyTotal : 1;
@@ -892,7 +897,7 @@ export function ScannerWindow() {
           );
         },
         onResultChunk: (chunk) => {
-          setResults((current) => [...current, ...chunk]);
+          if (!databaseGuard.changed) setResults((current) => [...current, ...chunk]);
         },
       });
 
@@ -902,6 +907,11 @@ export function ScannerWindow() {
         setStatus('Native scan cancelled because the active database changed.');
         return;
       }
+      if (databaseGuard.changed) {
+        setResults([]);
+        setStatus('Scan cancelled because the active database changed. Results were discarded.');
+        return;
+      }
       setResults(output.results);
       setAlertTriggers(output.alertTriggers);
       setActiveAlertReviewTab('latest');
@@ -909,6 +919,13 @@ export function ScannerWindow() {
       if (output.alertTriggers.length > 0) {
         // Read settings again so changes made during the scan are not overwritten.
         const latestSettings = await readAppSettings();
+        if (databaseGuard.changed) {
+          // Alert history from this scan must not be saved after a database switch.
+          setResults([]);
+          setAlertTriggers([]);
+          setStatus('Scan cancelled because the active database changed. Results were discarded.');
+          return;
+        }
         const nextAlertRules = applyEodAlertTriggersToRules(latestSettings.eodAlertRules, output.alertTriggers);
         const nextAlertHistory = appendEodAlertHistoryEvents(
           latestSettings.eodAlertHistory,
@@ -927,6 +944,7 @@ export function ScannerWindow() {
     } catch (error) {
       setStatus(error instanceof Error ? error.message : 'Scanner run failed.');
     } finally {
+      databaseGuard.dispose();
       activeNativeRunDatabaseRef.current = null;
       setRunning(false);
     }
@@ -948,6 +966,9 @@ export function ScannerWindow() {
     }
 
     cancelRequestedRef.current = false;
+    const scanDatabasePath = snapshot.activeDatabasePath;
+    // AUD-E-05: stop and discard the alert scan if the database changes while it runs.
+    const databaseGuard = createScanDatabaseGuard(scanDatabasePath, useChartStore);
     setRunning(true);
     setStatus('Preparing alert scan...');
     setErrors([]);
@@ -988,18 +1009,29 @@ export function ScannerWindow() {
         scannerIds: alertScannerIds,
         lookbackBars,
         toDate: toDate || null,
+        databasePath: scanDatabasePath,
         alertRules: enabledAlertRules,
-        shouldCancel: () => cancelRequestedRef.current,
+        shouldCancel: () => cancelRequestedRef.current || databaseGuard.changed,
         onProgress: ({ completed, total, symbol, exchange: targetExchange }) =>
           setStatus(`Scanning alerts ${completed}/${total}: ${targetExchange}:${symbol}...`),
       });
 
+      if (databaseGuard.changed) {
+        setStatus('Alert scan cancelled because the active database changed. Results were discarded.');
+        return;
+      }
       setAlertTriggers(output.alertTriggers);
       setActiveAlertReviewTab('latest');
       setErrors(output.errors);
       if (output.alertTriggers.length > 0) {
         // Read settings again so changes made during the scan are not overwritten.
         const latestSettings = await readAppSettings();
+        if (databaseGuard.changed) {
+          // Alert history from this scan must not be saved after a database switch.
+          setAlertTriggers([]);
+          setStatus('Alert scan cancelled because the active database changed. Results were discarded.');
+          return;
+        }
         const nextAlertRules = applyEodAlertTriggersToRules(latestSettings.eodAlertRules, output.alertTriggers);
         const nextAlertHistory = appendEodAlertHistoryEvents(
           latestSettings.eodAlertHistory,
@@ -1022,6 +1054,7 @@ export function ScannerWindow() {
     } catch (error) {
       setStatus(error instanceof Error ? error.message : 'Alert scan failed.');
     } finally {
+      databaseGuard.dispose();
       setRunning(false);
     }
   };
