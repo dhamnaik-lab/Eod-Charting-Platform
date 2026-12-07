@@ -3,7 +3,7 @@
 use super::{
     ast::{
         ema, rsi, CrossKindV1, ExprV1, IndicatorNameV1, NativeScanRequestV1, OhlcvFieldV1,
-        PriceBasisV1, UniverseSourceV1,
+        UniverseSourceV1,
     },
     reader::{NativeBar, MAX_WINDOW_BARS},
     scan::{ScanMatchRecord, ScanTarget},
@@ -212,14 +212,10 @@ pub(super) fn validate_request(
         ));
     }
     let evaluation = &request.evaluation;
-    if evaluation.evaluate_history
-        || evaluation.price_basis != PriceBasisV1::Raw
-        || evaluation.include_dividend_adjustments
-        || evaluation.include_rights_adjustments
-    {
+    if evaluation.evaluate_history || !evaluation.is_supported_native_price_basis() {
         return Err((
             "request.evaluation",
-            "Native signal presets require raw latest evaluation.",
+            "Native signal presets require raw or canonical adjusted latest evaluation.",
         ));
     }
     if !evaluation

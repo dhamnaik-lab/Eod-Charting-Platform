@@ -1,33 +1,50 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
-import { RAW_SCANNER_PRICE_BASIS } from '@/plugins/scanner/scannerChartPriceBasis';
+import {
+  CANONICAL_ADJUSTED_SCANNER_PRICE_BASIS,
+  RAW_SCANNER_PRICE_BASIS,
+} from '@/plugins/scanner/scannerChartPriceBasis';
 
-// AUD-D-04: scanners run on raw prices, so the results area says so.
-describe('scanner results price-basis label', () => {
+// Phase 3: Scanner defaults to canonical Option A Adjusted prices and tracks the
+// active result price basis dynamically while keeping Custom Formula scans on Raw prices.
+describe('scanner results price-basis label and selector', () => {
   const source = readFileSync('src/components/ScannerWindow.tsx', 'utf8');
 
-  it('keeps the scanner price basis raw', () => {
-    expect(RAW_SCANNER_PRICE_BASIS.adjusted).toBe(false);
+  it('defines canonical adjusted and raw scanner chart price bases', () => {
+    expect(RAW_SCANNER_PRICE_BASIS).toEqual({
+      adjusted: false,
+      includeDividendAdjustments: false,
+      includeRightsAdjustments: false,
+    });
+    expect(CANONICAL_ADJUSTED_SCANNER_PRICE_BASIS).toEqual({
+      adjusted: true,
+      includeDividendAdjustments: false,
+      includeRightsAdjustments: true,
+    });
   });
 
-  // The label is only true while every scan path asks for raw prices. If an
-  // adjusted scan is added, this test fails and the label must change with it.
-  it('keeps every scan path on raw prices', () => {
-    const native = readFileSync('src/plugins/scanner/nativeScannerRun.ts', 'utf8');
-    expect(native).toMatch(/priceBasis:\s*'raw'/);
-    expect(native).not.toMatch(/priceBasis:\s*'adjusted'/);
+  it('defaults ScannerWindow Price Basis selector to Adjusted and keeps Formula scans Raw', () => {
+    expect(source).toContain("const [priceBasis, setPriceBasis] = useState<NativePriceBasis>('adjusted');");
+    expect(source).toContain("const [resultPriceBasis, setResultPriceBasis] = useState<NativePriceBasis>('adjusted');");
+    expect(source).toContain('data-testid="scanner-price-basis-select"');
+    expect(source).toContain('Adjusted (Split+Bonus+Demerger+Rights)');
+    expect(source).toContain('Raw (Unadjusted)');
+    expect(source).toContain("setResultPriceBasis('raw');");
+
     const runner = readFileSync('src/plugins/scanner/scannerRunner.ts', 'utf8');
-    expect(runner).toMatch(/adjusted:\s*false/);
-    expect(runner).not.toMatch(/adjusted:\s*true/);
+    const formulaSection = runner.slice(runner.indexOf('runCustomFormulaScannerBatch'));
+    expect(formulaSection).toMatch(/adjusted:\s*false/);
+    expect(formulaSection).not.toMatch(/adjusted:\s*true/);
   });
 
-  it('shows a visible "Raw prices" label next to the match count', () => {
+  it('shows a dynamic "Adjusted prices" vs "Raw prices" label next to the match count', () => {
     const summary = source.indexOf('matches\n') >= 0 ? source.indexOf('matches\n') : source.indexOf('matches\r\n');
-    const label = source.indexOf('data-testid="scanner-raw-prices-label"');
+    const label = source.indexOf('data-testid="scanner-price-basis-label"');
     expect(summary).toBeGreaterThan(-1);
     expect(label).toBeGreaterThan(summary);
-    expect(label - summary).toBeLessThan(400);
-    expect(source).toMatch(/>\s*Raw prices\s*<\/span>/);
+    expect(label - summary).toBeLessThan(600);
+    expect(source).toContain("{resultPriceBasis === 'adjusted' ? 'Adjusted prices' : 'Raw prices'}");
+    expect(source).toContain('Split + Bonus + Demerger + Rights');
     expect(source).toContain('unadjusted prices');
   });
 });

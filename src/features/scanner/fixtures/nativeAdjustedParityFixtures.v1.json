@@ -1,0 +1,368 @@
+{
+  "version": 1,
+  "basisKey": "split_bonus_demerger_rights_v1",
+  "scenarios": [
+    {
+      "id": "nse_split_eliminates_fake_gap_down",
+      "exchange": "NSE",
+      "symbol": "SPLT",
+      "lookbackBars": 250,
+      "scannerIds": [
+        "gap_up",
+        "gap_down",
+        "prev_day_high_break",
+        "prev_day_low_break",
+        "volume_surge"
+      ],
+      "corporateActions": [
+        {
+          "id": 1,
+          "symbol": "SPLT",
+          "exchange": "NSE",
+          "effectiveDate": "2025-02-25",
+          "actionType": "SPLIT",
+          "factor": 2.0,
+          "adjustVolume": 1,
+          "cashAmount": null,
+          "source": "NSE_API"
+        },
+        {
+          "id": 2,
+          "symbol": "SPLT",
+          "exchange": "NSE",
+          "effectiveDate": "2025-02-25",
+          "actionType": "DIVIDEND",
+          "factor": 1.25,
+          "adjustVolume": 0,
+          "cashAmount": 20.0,
+          "source": "NSE_API"
+        }
+      ],
+      "rawBars": [
+        { "date": "2025-02-01", "open": 200, "high": 202, "low": 198, "close": 200, "volume": 100000 },
+        { "date": "2025-02-02", "open": 200, "high": 202, "low": 198, "close": 200, "volume": 100000 },
+        { "date": "2025-02-03", "open": 200, "high": 202, "low": 198, "close": 200, "volume": 100000 },
+        { "date": "2025-02-04", "open": 200, "high": 202, "low": 198, "close": 200, "volume": 100000 },
+        { "date": "2025-02-05", "open": 200, "high": 202, "low": 198, "close": 200, "volume": 100000 },
+        { "date": "2025-02-06", "open": 200, "high": 202, "low": 198, "close": 200, "volume": 100000 },
+        { "date": "2025-02-07", "open": 200, "high": 202, "low": 198, "close": 200, "volume": 100000 },
+        { "date": "2025-02-08", "open": 200, "high": 202, "low": 198, "close": 200, "volume": 100000 },
+        { "date": "2025-02-09", "open": 200, "high": 202, "low": 198, "close": 200, "volume": 100000 },
+        { "date": "2025-02-10", "open": 200, "high": 202, "low": 198, "close": 200, "volume": 100000 },
+        { "date": "2025-02-11", "open": 200, "high": 202, "low": 198, "close": 200, "volume": 100000 },
+        { "date": "2025-02-12", "open": 200, "high": 202, "low": 198, "close": 200, "volume": 100000 },
+        { "date": "2025-02-13", "open": 200, "high": 202, "low": 198, "close": 200, "volume": 100000 },
+        { "date": "2025-02-14", "open": 200, "high": 202, "low": 198, "close": 200, "volume": 100000 },
+        { "date": "2025-02-15", "open": 200, "high": 202, "low": 198, "close": 200, "volume": 100000 },
+        { "date": "2025-02-16", "open": 200, "high": 202, "low": 198, "close": 200, "volume": 100000 },
+        { "date": "2025-02-17", "open": 200, "high": 202, "low": 198, "close": 200, "volume": 100000 },
+        { "date": "2025-02-18", "open": 200, "high": 202, "low": 198, "close": 200, "volume": 100000 },
+        { "date": "2025-02-19", "open": 200, "high": 202, "low": 198, "close": 200, "volume": 100000 },
+        { "date": "2025-02-20", "open": 200, "high": 202, "low": 198, "close": 200, "volume": 100000 },
+        { "date": "2025-02-21", "open": 200, "high": 202, "low": 198, "close": 200, "volume": 100000 },
+        { "date": "2025-02-22", "open": 200, "high": 202, "low": 198, "close": 200, "volume": 100000 },
+        { "date": "2025-02-23", "open": 200, "high": 202, "low": 198, "close": 200, "volume": 100000 },
+        { "date": "2025-02-24", "open": 200, "high": 202, "low": 198, "close": 200, "volume": 100000 },
+        { "date": "2025-02-25", "open": 104, "high": 108, "low": 104, "close": 108, "volume": 350000 }
+      ],
+      "expectedAdjustedBars": [
+        { "date": "2025-02-01", "open": 100, "high": 101, "low": 99, "close": 100, "volume": 200000 },
+        { "date": "2025-02-02", "open": 100, "high": 101, "low": 99, "close": 100, "volume": 200000 },
+        { "date": "2025-02-03", "open": 100, "high": 101, "low": 99, "close": 100, "volume": 200000 },
+        { "date": "2025-02-04", "open": 100, "high": 101, "low": 99, "close": 100, "volume": 200000 },
+        { "date": "2025-02-05", "open": 100, "high": 101, "low": 99, "close": 100, "volume": 200000 },
+        { "date": "2025-02-06", "open": 100, "high": 101, "low": 99, "close": 100, "volume": 200000 },
+        { "date": "2025-02-07", "open": 100, "high": 101, "low": 99, "close": 100, "volume": 200000 },
+        { "date": "2025-02-08", "open": 100, "high": 101, "low": 99, "close": 100, "volume": 200000 },
+        { "date": "2025-02-09", "open": 100, "high": 101, "low": 99, "close": 100, "volume": 200000 },
+        { "date": "2025-02-10", "open": 100, "high": 101, "low": 99, "close": 100, "volume": 200000 },
+        { "date": "2025-02-11", "open": 100, "high": 101, "low": 99, "close": 100, "volume": 200000 },
+        { "date": "2025-02-12", "open": 100, "high": 101, "low": 99, "close": 100, "volume": 200000 },
+        { "date": "2025-02-13", "open": 100, "high": 101, "low": 99, "close": 100, "volume": 200000 },
+        { "date": "2025-02-14", "open": 100, "high": 101, "low": 99, "close": 100, "volume": 200000 },
+        { "date": "2025-02-15", "open": 100, "high": 101, "low": 99, "close": 100, "volume": 200000 },
+        { "date": "2025-02-16", "open": 100, "high": 101, "low": 99, "close": 100, "volume": 200000 },
+        { "date": "2025-02-17", "open": 100, "high": 101, "low": 99, "close": 100, "volume": 200000 },
+        { "date": "2025-02-18", "open": 100, "high": 101, "low": 99, "close": 100, "volume": 200000 },
+        { "date": "2025-02-19", "open": 100, "high": 101, "low": 99, "close": 100, "volume": 200000 },
+        { "date": "2025-02-20", "open": 100, "high": 101, "low": 99, "close": 100, "volume": 200000 },
+        { "date": "2025-02-21", "open": 100, "high": 101, "low": 99, "close": 100, "volume": 200000 },
+        { "date": "2025-02-22", "open": 100, "high": 101, "low": 99, "close": 100, "volume": 200000 },
+        { "date": "2025-02-23", "open": 100, "high": 101, "low": 99, "close": 100, "volume": 200000 },
+        { "date": "2025-02-24", "open": 100, "high": 101, "low": 99, "close": 100, "volume": 200000 },
+        { "date": "2025-02-25", "open": 104, "high": 108, "low": 104, "close": 108, "volume": 350000 }
+      ],
+      "expectedAdjustedMatches": [
+        {
+          "scannerId": "gap_up",
+          "date": "2025-02-25",
+          "direction": "bullish",
+          "values": { "open": 104, "prev_high": 101, "gap_pct": 2.97 }
+        },
+        {
+          "scannerId": "prev_day_high_break",
+          "date": "2025-02-25",
+          "direction": "bullish",
+          "values": { "close": 108, "prev_high": 101, "high_diff": 7 }
+        },
+        {
+          "scannerId": "volume_surge",
+          "date": "2025-02-25",
+          "direction": "bullish",
+          "values": { "volume": 350000, "avg_volume_20": 200000, "vol_ratio": 1.75, "change_pct": 8 }
+        }
+      ],
+      "expectedRawMatches": [
+        {
+          "scannerId": "gap_down",
+          "date": "2025-02-25",
+          "direction": "bearish",
+          "values": { "open": 104, "prev_low": 198, "gap_pct": 47.47 }
+        },
+        {
+          "scannerId": "prev_day_low_break",
+          "date": "2025-02-25",
+          "direction": "bearish",
+          "values": { "close": 108, "prev_low": 198, "low_diff": 90 }
+        },
+        {
+          "scannerId": "volume_surge",
+          "date": "2025-02-25",
+          "direction": "bearish",
+          "values": { "volume": 350000, "avg_volume_20": 100000, "vol_ratio": 3.5, "change_pct": -46 }
+        }
+      ]
+    },
+    {
+      "id": "bse_numeric_code_bonus_and_rights",
+      "exchange": "BSE",
+      "symbol": "500325",
+      "lookbackBars": 250,
+      "scannerIds": [
+        "gap_up",
+        "gap_down",
+        "prev_day_high_break",
+        "top_gainers",
+        "top_losers"
+      ],
+      "corporateActions": [
+        {
+          "id": 1,
+          "symbol": "500325",
+          "exchange": "BSE",
+          "effectiveDate": "2025-02-20",
+          "actionType": "BONUS",
+          "factor": 2.0,
+          "adjustVolume": 1,
+          "cashAmount": null,
+          "source": "BSE_API"
+        },
+        {
+          "id": 2,
+          "symbol": "500325",
+          "exchange": "BSE",
+          "effectiveDate": "2025-02-25",
+          "actionType": "RIGHTS",
+          "factor": 1.25,
+          "adjustVolume": 0,
+          "cashAmount": null,
+          "source": "BSE_API"
+        }
+      ],
+      "rawBars": [
+        { "date": "2025-02-01", "open": 250, "high": 255, "low": 245, "close": 250, "volume": 50000 },
+        { "date": "2025-02-02", "open": 250, "high": 255, "low": 245, "close": 250, "volume": 50000 },
+        { "date": "2025-02-03", "open": 250, "high": 255, "low": 245, "close": 250, "volume": 50000 },
+        { "date": "2025-02-04", "open": 250, "high": 255, "low": 245, "close": 250, "volume": 50000 },
+        { "date": "2025-02-05", "open": 250, "high": 255, "low": 245, "close": 250, "volume": 50000 },
+        { "date": "2025-02-06", "open": 250, "high": 255, "low": 245, "close": 250, "volume": 50000 },
+        { "date": "2025-02-07", "open": 250, "high": 255, "low": 245, "close": 250, "volume": 50000 },
+        { "date": "2025-02-08", "open": 250, "high": 255, "low": 245, "close": 250, "volume": 50000 },
+        { "date": "2025-02-09", "open": 250, "high": 255, "low": 245, "close": 250, "volume": 50000 },
+        { "date": "2025-02-10", "open": 250, "high": 255, "low": 245, "close": 250, "volume": 50000 },
+        { "date": "2025-02-11", "open": 250, "high": 255, "low": 245, "close": 250, "volume": 50000 },
+        { "date": "2025-02-12", "open": 250, "high": 255, "low": 245, "close": 250, "volume": 50000 },
+        { "date": "2025-02-13", "open": 250, "high": 255, "low": 245, "close": 250, "volume": 50000 },
+        { "date": "2025-02-14", "open": 250, "high": 255, "low": 245, "close": 250, "volume": 50000 },
+        { "date": "2025-02-15", "open": 250, "high": 255, "low": 245, "close": 250, "volume": 50000 },
+        { "date": "2025-02-16", "open": 250, "high": 255, "low": 245, "close": 250, "volume": 50000 },
+        { "date": "2025-02-17", "open": 250, "high": 255, "low": 245, "close": 250, "volume": 50000 },
+        { "date": "2025-02-18", "open": 250, "high": 255, "low": 245, "close": 250, "volume": 50000 },
+        { "date": "2025-02-19", "open": 250, "high": 255, "low": 245, "close": 250, "volume": 50000 },
+        { "date": "2025-02-20", "open": 125, "high": 127.5, "low": 122.5, "close": 125, "volume": 100000 },
+        { "date": "2025-02-21", "open": 125, "high": 127.5, "low": 122.5, "close": 125, "volume": 100000 },
+        { "date": "2025-02-22", "open": 125, "high": 127.5, "low": 122.5, "close": 125, "volume": 100000 },
+        { "date": "2025-02-23", "open": 125, "high": 127.5, "low": 122.5, "close": 125, "volume": 100000 },
+        { "date": "2025-02-24", "open": 125, "high": 127.5, "low": 122.5, "close": 125, "volume": 100000 },
+        { "date": "2025-02-25", "open": 104, "high": 108, "low": 104, "close": 108, "volume": 160000 }
+      ],
+      "expectedAdjustedBars": [
+        { "date": "2025-02-01", "open": 100, "high": 102, "low": 98, "close": 100, "volume": 100000 },
+        { "date": "2025-02-02", "open": 100, "high": 102, "low": 98, "close": 100, "volume": 100000 },
+        { "date": "2025-02-03", "open": 100, "high": 102, "low": 98, "close": 100, "volume": 100000 },
+        { "date": "2025-02-04", "open": 100, "high": 102, "low": 98, "close": 100, "volume": 100000 },
+        { "date": "2025-02-05", "open": 100, "high": 102, "low": 98, "close": 100, "volume": 100000 },
+        { "date": "2025-02-06", "open": 100, "high": 102, "low": 98, "close": 100, "volume": 100000 },
+        { "date": "2025-02-07", "open": 100, "high": 102, "low": 98, "close": 100, "volume": 100000 },
+        { "date": "2025-02-08", "open": 100, "high": 102, "low": 98, "close": 100, "volume": 100000 },
+        { "date": "2025-02-09", "open": 100, "high": 102, "low": 98, "close": 100, "volume": 100000 },
+        { "date": "2025-02-10", "open": 100, "high": 102, "low": 98, "close": 100, "volume": 100000 },
+        { "date": "2025-02-11", "open": 100, "high": 102, "low": 98, "close": 100, "volume": 100000 },
+        { "date": "2025-02-12", "open": 100, "high": 102, "low": 98, "close": 100, "volume": 100000 },
+        { "date": "2025-02-13", "open": 100, "high": 102, "low": 98, "close": 100, "volume": 100000 },
+        { "date": "2025-02-14", "open": 100, "high": 102, "low": 98, "close": 100, "volume": 100000 },
+        { "date": "2025-02-15", "open": 100, "high": 102, "low": 98, "close": 100, "volume": 100000 },
+        { "date": "2025-02-16", "open": 100, "high": 102, "low": 98, "close": 100, "volume": 100000 },
+        { "date": "2025-02-17", "open": 100, "high": 102, "low": 98, "close": 100, "volume": 100000 },
+        { "date": "2025-02-18", "open": 100, "high": 102, "low": 98, "close": 100, "volume": 100000 },
+        { "date": "2025-02-19", "open": 100, "high": 102, "low": 98, "close": 100, "volume": 100000 },
+        { "date": "2025-02-20", "open": 100, "high": 102, "low": 98, "close": 100, "volume": 100000 },
+        { "date": "2025-02-21", "open": 100, "high": 102, "low": 98, "close": 100, "volume": 100000 },
+        { "date": "2025-02-22", "open": 100, "high": 102, "low": 98, "close": 100, "volume": 100000 },
+        { "date": "2025-02-23", "open": 100, "high": 102, "low": 98, "close": 100, "volume": 100000 },
+        { "date": "2025-02-24", "open": 100, "high": 102, "low": 98, "close": 100, "volume": 100000 },
+        { "date": "2025-02-25", "open": 104, "high": 108, "low": 104, "close": 108, "volume": 160000 }
+      ],
+      "expectedAdjustedMatches": [
+        {
+          "scannerId": "gap_up",
+          "date": "2025-02-25",
+          "direction": "bullish",
+          "values": { "open": 104, "prev_high": 102, "gap_pct": 1.96 }
+        },
+        {
+          "scannerId": "prev_day_high_break",
+          "date": "2025-02-25",
+          "direction": "bullish",
+          "values": { "close": 108, "prev_high": 102, "high_diff": 6 }
+        },
+        {
+          "scannerId": "top_gainers",
+          "date": "2025-02-25",
+          "direction": "bullish",
+          "values": { "close": 108, "prev_close": 100, "change_pct": 8, "change_amt": 8, "volume": 160000 }
+        }
+      ],
+      "expectedRawMatches": [
+        {
+          "scannerId": "gap_down",
+          "date": "2025-02-25",
+          "direction": "bearish",
+          "values": { "open": 104, "prev_low": 122.5, "gap_pct": 15.1 }
+        },
+        {
+          "scannerId": "top_losers",
+          "date": "2025-02-25",
+          "direction": "bearish",
+          "values": { "close": 108, "prev_close": 125, "change_pct": -13.6, "change_amt": -17, "volume": 160000 }
+        }
+      ]
+    },
+    {
+      "id": "nse_demerger_candlestick_and_core",
+      "exchange": "NSE",
+      "symbol": "DMRG",
+      "lookbackBars": 250,
+      "scannerIds": [
+        "gap_up",
+        "gap_down",
+        "candle_marubozu_white_bullish"
+      ],
+      "corporateActions": [
+        {
+          "id": 1,
+          "symbol": "DMRG",
+          "exchange": "NSE",
+          "effectiveDate": "2025-02-25",
+          "actionType": "DEMERGER",
+          "factor": 1.25,
+          "adjustVolume": 0,
+          "cashAmount": null,
+          "source": "NSE_API"
+        }
+      ],
+      "rawBars": [
+        { "date": "2025-02-01", "open": 125, "high": 126.25, "low": 123.75, "close": 126.25, "volume": 100000 },
+        { "date": "2025-02-02", "open": 125, "high": 126.25, "low": 123.75, "close": 126.25, "volume": 100000 },
+        { "date": "2025-02-03", "open": 125, "high": 126.25, "low": 123.75, "close": 126.25, "volume": 100000 },
+        { "date": "2025-02-04", "open": 125, "high": 126.25, "low": 123.75, "close": 126.25, "volume": 100000 },
+        { "date": "2025-02-05", "open": 125, "high": 126.25, "low": 123.75, "close": 126.25, "volume": 100000 },
+        { "date": "2025-02-06", "open": 125, "high": 126.25, "low": 123.75, "close": 126.25, "volume": 100000 },
+        { "date": "2025-02-07", "open": 125, "high": 126.25, "low": 123.75, "close": 126.25, "volume": 100000 },
+        { "date": "2025-02-08", "open": 125, "high": 126.25, "low": 123.75, "close": 126.25, "volume": 100000 },
+        { "date": "2025-02-09", "open": 125, "high": 126.25, "low": 123.75, "close": 126.25, "volume": 100000 },
+        { "date": "2025-02-10", "open": 125, "high": 126.25, "low": 123.75, "close": 126.25, "volume": 100000 },
+        { "date": "2025-02-11", "open": 125, "high": 126.25, "low": 123.75, "close": 126.25, "volume": 100000 },
+        { "date": "2025-02-12", "open": 125, "high": 126.25, "low": 123.75, "close": 126.25, "volume": 100000 },
+        { "date": "2025-02-13", "open": 125, "high": 126.25, "low": 123.75, "close": 126.25, "volume": 100000 },
+        { "date": "2025-02-14", "open": 125, "high": 126.25, "low": 123.75, "close": 126.25, "volume": 100000 },
+        { "date": "2025-02-15", "open": 125, "high": 126.25, "low": 123.75, "close": 126.25, "volume": 100000 },
+        { "date": "2025-02-16", "open": 125, "high": 126.25, "low": 123.75, "close": 126.25, "volume": 100000 },
+        { "date": "2025-02-17", "open": 125, "high": 126.25, "low": 123.75, "close": 126.25, "volume": 100000 },
+        { "date": "2025-02-18", "open": 125, "high": 126.25, "low": 123.75, "close": 126.25, "volume": 100000 },
+        { "date": "2025-02-19", "open": 125, "high": 126.25, "low": 123.75, "close": 126.25, "volume": 100000 },
+        { "date": "2025-02-20", "open": 125, "high": 126.25, "low": 123.75, "close": 126.25, "volume": 100000 },
+        { "date": "2025-02-21", "open": 125, "high": 126.25, "low": 123.75, "close": 126.25, "volume": 100000 },
+        { "date": "2025-02-22", "open": 125, "high": 126.25, "low": 123.75, "close": 126.25, "volume": 100000 },
+        { "date": "2025-02-23", "open": 125, "high": 126.25, "low": 123.75, "close": 126.25, "volume": 100000 },
+        { "date": "2025-02-24", "open": 125, "high": 126.25, "low": 123.75, "close": 126.25, "volume": 100000 },
+        { "date": "2025-02-25", "open": 104, "high": 110, "low": 104, "close": 110, "volume": 150000 }
+      ],
+      "expectedAdjustedBars": [
+        { "date": "2025-02-01", "open": 100, "high": 101, "low": 99, "close": 101, "volume": 100000 },
+        { "date": "2025-02-02", "open": 100, "high": 101, "low": 99, "close": 101, "volume": 100000 },
+        { "date": "2025-02-03", "open": 100, "high": 101, "low": 99, "close": 101, "volume": 100000 },
+        { "date": "2025-02-04", "open": 100, "high": 101, "low": 99, "close": 101, "volume": 100000 },
+        { "date": "2025-02-05", "open": 100, "high": 101, "low": 99, "close": 101, "volume": 100000 },
+        { "date": "2025-02-06", "open": 100, "high": 101, "low": 99, "close": 101, "volume": 100000 },
+        { "date": "2025-02-07", "open": 100, "high": 101, "low": 99, "close": 101, "volume": 100000 },
+        { "date": "2025-02-08", "open": 100, "high": 101, "low": 99, "close": 101, "volume": 100000 },
+        { "date": "2025-02-09", "open": 100, "high": 101, "low": 99, "close": 101, "volume": 100000 },
+        { "date": "2025-02-10", "open": 100, "high": 101, "low": 99, "close": 101, "volume": 100000 },
+        { "date": "2025-02-11", "open": 100, "high": 101, "low": 99, "close": 101, "volume": 100000 },
+        { "date": "2025-02-12", "open": 100, "high": 101, "low": 99, "close": 101, "volume": 100000 },
+        { "date": "2025-02-13", "open": 100, "high": 101, "low": 99, "close": 101, "volume": 100000 },
+        { "date": "2025-02-14", "open": 100, "high": 101, "low": 99, "close": 101, "volume": 100000 },
+        { "date": "2025-02-15", "open": 100, "high": 101, "low": 99, "close": 101, "volume": 100000 },
+        { "date": "2025-02-16", "open": 100, "high": 101, "low": 99, "close": 101, "volume": 100000 },
+        { "date": "2025-02-17", "open": 100, "high": 101, "low": 99, "close": 101, "volume": 100000 },
+        { "date": "2025-02-18", "open": 100, "high": 101, "low": 99, "close": 101, "volume": 100000 },
+        { "date": "2025-02-19", "open": 100, "high": 101, "low": 99, "close": 101, "volume": 100000 },
+        { "date": "2025-02-20", "open": 100, "high": 101, "low": 99, "close": 101, "volume": 100000 },
+        { "date": "2025-02-21", "open": 100, "high": 101, "low": 99, "close": 101, "volume": 100000 },
+        { "date": "2025-02-22", "open": 100, "high": 101, "low": 99, "close": 101, "volume": 100000 },
+        { "date": "2025-02-23", "open": 100, "high": 101, "low": 99, "close": 101, "volume": 100000 },
+        { "date": "2025-02-24", "open": 100, "high": 101, "low": 99, "close": 101, "volume": 100000 },
+        { "date": "2025-02-25", "open": 104, "high": 110, "low": 104, "close": 110, "volume": 150000 }
+      ],
+      "expectedAdjustedMatches": [
+        {
+          "scannerId": "candle_marubozu_white_bullish",
+          "date": "2025-02-25",
+          "direction": "bullish",
+          "values": { "close": 110, "body_pct": 100, "candles": 1, "pattern_label": "W-MARU" }
+        },
+        {
+          "scannerId": "gap_up",
+          "date": "2025-02-25",
+          "direction": "bullish",
+          "values": { "open": 104, "prev_high": 101, "gap_pct": 2.97 }
+        }
+      ],
+      "expectedRawMatches": [
+        {
+          "scannerId": "candle_marubozu_white_bullish",
+          "date": "2025-02-25",
+          "direction": "bullish",
+          "values": { "close": 110, "body_pct": 100, "candles": 1, "pattern_label": "W-MARU" }
+        },
+        {
+          "scannerId": "gap_down",
+          "date": "2025-02-25",
+          "direction": "bearish",
+          "values": { "open": 104, "prev_low": 123.75, "gap_pct": 15.96 }
+        }
+      ]
+    }
+  ]
+}

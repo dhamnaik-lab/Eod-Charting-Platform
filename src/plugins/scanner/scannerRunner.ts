@@ -28,6 +28,7 @@ import { dailyMarketScannerDefinitions, runDailyMarketScanner } from '@/plugins/
 import { evaluateSignalScannerDefinitions } from '@/plugins/scanner/signalScanners';
 import { pluginHost } from '@/plugins/hostRuntime';
 import { DEFAULT_LOOKBACK_BARS, DEFAULT_MAX_SYMBOLS, MIN_LOOKBACK_BARS } from '@/plugins/scanner/scannerRunConfig';
+import type { ScannerChartPriceBasis } from '@/plugins/scanner/scannerChartPriceBasis';
 
 export async function runCoreEodScannerBatch(
   api: Pick<DesktopApi, 'getEodData'>,
@@ -44,6 +45,12 @@ export async function runCoreEodScannerBatch(
     .filter((definition) => scannerIds.has(definition.id))
     .map((definition) => definition.id);
   const alertRules = request.alertRules ?? [];
+  const isAdjusted = request.priceBasis === 'adjusted';
+  const includeDividendAdjustments = isAdjusted ? (request.includeDividendAdjustments ?? false) : false;
+  const includeRightsAdjustments = isAdjusted ? (request.includeRightsAdjustments ?? true) : false;
+  const adjustedResultPriceBasis: ScannerChartPriceBasis | undefined = isAdjusted
+    ? { adjusted: true, includeDividendAdjustments, includeRightsAdjustments }
+    : undefined;
   const results: ScannerRunOutput['results'] = [];
   const currentEndpointResults: ScannerResult[] = [];
   const alertTriggers: ScannerRunOutput['alertTriggers'] = [];
@@ -65,6 +72,13 @@ export async function runCoreEodScannerBatch(
           exchange: target.exchange,
           to: request.toDate || undefined,
           databasePath: request.databasePath ?? undefined,
+          ...(isAdjusted
+            ? {
+                adjusted: true,
+                includeDividendAdjustments,
+                includeRightsAdjustments,
+              }
+            : {}),
         });
         const bars = mapResultToContextBars(data, request.lookbackBars);
         if (bars.length < 2) {
@@ -169,6 +183,11 @@ export async function runCoreEodScannerBatch(
         errors.push(`${target.exchange}:${target.symbol}: ${error instanceof Error ? error.message : 'Scan failed.'}`);
       } finally {
         const symbolResults = results.slice(resultStart);
+        if (adjustedResultPriceBasis) {
+          for (const result of symbolResults) {
+            result.priceBasis = adjustedResultPriceBasis;
+          }
+        }
         if (symbolResults.length > 0) {
           request.onResultChunk?.(symbolResults);
         }

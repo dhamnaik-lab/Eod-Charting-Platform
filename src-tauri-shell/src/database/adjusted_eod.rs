@@ -282,6 +282,96 @@ pub(super) fn try_read_fresh_adjusted_price_rows(
     Ok(Some(rows))
 }
 
+pub(crate) fn verify_targets_adjusted_eod_fresh(
+    folder: &Path,
+    connection: &Connection,
+    targets: &[(String, String)],
+) -> AppResult<()> {
+    if !adjusted_eod_store_initialized(folder) {
+        return Err(format!(
+            "Adjusted EOD store is not initialized ({CANONICAL_ADJUSTED_BASIS_KEY}). Sync Adjusted EOD in Database Tools or fall back to TypeScript."
+        ));
+    }
+
+    let storage_mode = get_price_storage_mode(connection)?;
+    let sqlite_stats = load_all_raw_sqlite_stats(connection)?;
+    let sync_states = load_all_sync_state_rows(connection)?;
+
+    let mut seen_inputs = HashSet::with_capacity(targets.len());
+    let mut verified_canonicals = HashSet::with_capacity(targets.len());
+
+    for (raw_exchange, raw_symbol) in targets {
+        let exchange = raw_exchange.trim().to_ascii_uppercase();
+        let symbol = raw_symbol.trim().to_ascii_uppercase();
+        if exchange.is_empty()
+            || symbol.is_empty()
+            || !seen_inputs.insert((exchange.clone(), symbol.clone()))
+        {
+            continue;
+        }
+        let Some(context) = resolve_instrument_context(connection, &symbol, &exchange)? else {
+            continue;
+        };
+        let canonical_key = (context.exchange.clone(), context.current_symbol.clone());
+        if !verified_canonicals.insert(canonical_key.clone()) {
+            continue;
+        }
+
+        let path = adjusted_eod_path(folder, &context.exchange, &context.current_symbol)?;
+        let file_len = regular_file_len(&path)?;
+        let state = sync_states.get(&canonical_key);
+
+        match (file_len, state) {
+            (Some(len), Some(row)) => {
+                let raw_fp = compute_raw_fingerprint_with_stats(
+                    folder,
+                    storage_mode,
+                    &context,
+                    sqlite_stats.get(&key_for_exchange(&context.exchange)),
+                )?;
+                let ca_fp = compute_ca_fingerprint(&context.corporate_actions);
+                if row.basis_key == CANONICAL_ADJUSTED_BASIS_KEY
+                    && row.file_size == len
+                    && row.bar_count >= 0
+                    && row.raw_fingerprint == raw_fp
+                    && row.ca_fingerprint == ca_fp
+                {
+                    continue;
+                }
+                return Err(format!(
+                    "Adjusted EOD store is stale for {}:{} ({CANONICAL_ADJUSTED_BASIS_KEY}). Sync Adjusted EOD in Database Tools or fall back to TypeScript.",
+                    context.exchange, context.current_symbol
+                ));
+            }
+            (None, None) => {
+                let raw_sample = super::eod_data::load_unified_price_rows_bounded(
+                    folder,
+                    connection,
+                    &context,
+                    "1900-01-01",
+                    "2100-12-31",
+                    1,
+                )?;
+                if raw_sample.is_empty() {
+                    continue;
+                }
+                return Err(format!(
+                    "Adjusted EOD file is missing for {}:{} ({CANONICAL_ADJUSTED_BASIS_KEY}). Sync Adjusted EOD in Database Tools or fall back to TypeScript.",
+                    context.exchange, context.current_symbol
+                ));
+            }
+            (None, Some(_)) | (Some(_), None) => {
+                return Err(format!(
+                    "Adjusted EOD store is out of sync for {}:{} ({CANONICAL_ADJUSTED_BASIS_KEY}). Sync Adjusted EOD in Database Tools or fall back to TypeScript.",
+                    context.exchange, context.current_symbol
+                ));
+            }
+        }
+    }
+
+    Ok(())
+}
+
 pub(crate) fn get_adjusted_eod_status_for_folder(
     folder: &Path,
     connection: &Connection,
@@ -1580,5 +1670,57 @@ mod tests {
         )
         .unwrap()
         .is_none());
+    }
+
+    #[test]
+    fn verify_targets_adjusted_eod_fresh_handles_empty_synced_and_stale_targets() {
+        let dir = tempfile::tempdir().unwrap();
+        let folder = dir.path();
+        let connection = setup_db(folder);
+
+        insert_instrument(&connection, "NSE", "SYNCED", 1);
+        insert_instrument(&connection, "NSE", "EMPTY0", 1);
+        write_raw_eod(
+            folder,
+            "NSE",
+            "SYNCED",
+            &[(20240101, 200.0, 100), (20240102, 210.0, 110)],
+        );
+
+        let targets = vec![
+            ("NSE".to_string(), "SYNCED".to_string()),
+            ("NSE".to_string(), "EMPTY0".to_string()),
+        ];
+
+        // Uninitialized eod_adjusted/ must fail closed.
+        let uninit = verify_targets_adjusted_eod_fresh(folder, &connection, &targets).unwrap_err();
+        assert!(uninit.contains("not initialized"));
+
+        // Syncing skips EMPTY0 cleanly; batch preflight still succeeds when SYNCED is fresh and EMPTY0 has 0 bars.
+        sync_adjusted_eod_for_folder(folder, &connection, false).unwrap();
+        verify_targets_adjusted_eod_fresh(folder, &connection, &targets).unwrap();
+
+        // Adding a corporate action without resyncing makes SYNCED stale -> fail closed.
+        insert_action(&connection, "NSE", "SYNCED", "2024-01-02", "SPLIT", 2.0, 1);
+        let stale_ca =
+            verify_targets_adjusted_eod_fresh(folder, &connection, &targets).unwrap_err();
+        assert!(stale_ca.contains("stale"));
+
+        // Re-sync, then mutate raw .eod without resyncing -> fail closed.
+        sync_adjusted_eod_for_folder(folder, &connection, false).unwrap();
+        verify_targets_adjusted_eod_fresh(folder, &connection, &targets).unwrap();
+        write_raw_eod(
+            folder,
+            "NSE",
+            "SYNCED",
+            &[
+                (20240101, 200.0, 100),
+                (20240102, 210.0, 110),
+                (20240103, 220.0, 120),
+            ],
+        );
+        let stale_raw =
+            verify_targets_adjusted_eod_fresh(folder, &connection, &targets).unwrap_err();
+        assert!(stale_raw.contains("stale"));
     }
 }

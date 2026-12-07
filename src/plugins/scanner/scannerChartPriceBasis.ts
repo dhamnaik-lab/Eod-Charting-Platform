@@ -15,6 +15,10 @@ export const RAW_SCANNER_PRICE_BASIS: ScannerChartPriceBasis = {
   adjusted: false, includeDividendAdjustments: false, includeRightsAdjustments: false,
 };
 
+export const CANONICAL_ADJUSTED_SCANNER_PRICE_BASIS: ScannerChartPriceBasis = {
+  adjusted: true, includeDividendAdjustments: false, includeRightsAdjustments: true,
+};
+
 export function sameScannerPriceBasis(a: ScannerChartPriceBasis, b: ScannerChartPriceBasis): boolean {
   return a.adjusted === b.adjusted && a.includeDividendAdjustments === b.includeDividendAdjustments &&
     a.includeRightsAdjustments === b.includeRightsAdjustments;

@@ -133,6 +133,10 @@ export async function readNativeScannerCapabilities(includeSelection = false): P
     const barAlerts = validContract && isNativeBarAlertCapability(raw.barAlerts)
       ? raw.barAlerts
       : undefined;
+    const adjustedBasisKey =
+      validContract && typeof raw.adjustedBasisKey === 'string' && raw.adjustedBasisKey.trim().length > 0
+        ? raw.adjustedBasisKey.trim()
+        : undefined;
     return {
       contractVersion: NATIVE_SCAN_CONTRACT_VERSION,
       schemaVersion: NATIVE_SCAN_SCHEMA_VERSION,
@@ -141,6 +145,7 @@ export async function readNativeScannerCapabilities(includeSelection = false): P
       ...(barAlerts ? { barAlerts } : {}),
       ...(customSignals && typeof raw.customSignalSelection === 'string' && raw.customSignalSelection.length > 0
         ? { customSignalSelection: raw.customSignalSelection } : {}),
+      ...(adjustedBasisKey ? { adjustedBasisKey } : {}),
       defaultEnabled: validContract && raw.defaultEnabled === true,
       workerCount: typeof raw.workerCount === 'number' ? raw.workerCount : 0,
       supportedPatternIds: Array.isArray(raw.supportedPatternIds) ? raw.supportedPatternIds : [],

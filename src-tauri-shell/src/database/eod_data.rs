@@ -490,6 +490,88 @@ pub fn read_scan_bars_for_folder(
     rows[start..].iter().map(scan_price_bar_from_row).collect()
 }
 
+/// Phase 3 native-scanner adjusted gateway: reads strictly from fresh canonical
+/// `<db>/eod_adjusted/` (`split_bonus_demerger_rights_v1`) and fails closed on
+/// uninitialized, missing, stale, or corrupt files rather than falling back to raw bars.
+pub fn read_adjusted_scan_bars_from_store_for_folder(
+    folder_path: &Path,
+    connection: &Connection,
+    requested_symbol: &str,
+    requested_exchange: &str,
+    as_of_date: Option<&str>,
+    window: usize,
+) -> Result<Vec<ScanPriceBar>, String> {
+    let symbol = normalize_symbol(requested_symbol)?;
+    let exchange = normalize_exchange(requested_exchange)?;
+    let Some(context) = resolve_instrument_context(connection, &symbol, &exchange)? else {
+        return Err(format!(
+            "Target {exchange}:{symbol} has no resolvable instrument identity."
+        ));
+    };
+    if !super::adjusted_eod::adjusted_eod_store_initialized(folder_path) {
+        return Err(format!(
+            "Adjusted EOD store is not initialized ({}). Sync Adjusted EOD in Database Tools or fall back to TypeScript.",
+            super::adjusted_eod::CANONICAL_ADJUSTED_BASIS_KEY
+        ));
+    }
+
+    let from = "1900-01-01";
+    let to = match as_of_date {
+        Some(value) => normalize_optional_trade_date(Some(value))?
+            .ok_or_else(|| format!("Invalid as-of date for {exchange}:{symbol}."))?,
+        None => "2100-12-31".to_string(),
+    };
+
+    let bounded = window
+        .min(crate::native_scanner::reader::MAX_WINDOW_BARS)
+        .max(1);
+    let fetch_limit = bounded.saturating_add(SCAN_PADDING_BARS);
+
+    if let Some(rows) = super::adjusted_eod::try_read_fresh_adjusted_price_rows(
+        folder_path,
+        connection,
+        &context,
+        from,
+        &to,
+        Some(fetch_limit),
+    )? {
+        let rows = recompute_prev_close(rows);
+        let rows = if exchange == "NSE_INDEX" || context.exchange == "NSE_INDEX" {
+            guard_index_previous_close(rows)
+        } else {
+            rows
+        };
+        let start = rows.len().saturating_sub(bounded);
+        return rows[start..].iter().map(scan_price_bar_from_row).collect();
+    }
+
+    let adjusted_path = super::storage_paths::adjusted_eod_path(
+        folder_path,
+        &context.exchange,
+        &context.current_symbol,
+    )?;
+    let adjusted_exists = std::fs::symlink_metadata(&adjusted_path).is_ok();
+    let has_raw_bars = !load_unified_price_rows_bounded(
+        folder_path,
+        connection,
+        &context,
+        "1900-01-01",
+        "2100-12-31",
+        1,
+    )?
+    .is_empty();
+    if !adjusted_exists && !has_raw_bars {
+        return Ok(Vec::new());
+    }
+
+    Err(format!(
+        "Adjusted EOD store is missing, stale, or corrupt for {}:{} ({}). Sync Adjusted EOD in Database Tools or fall back to TypeScript.",
+        context.exchange,
+        context.current_symbol,
+        super::adjusted_eod::CANONICAL_ADJUSTED_BASIS_KEY
+    ))
+}
+
 fn scan_price_bar_from_row(row: &PriceRow) -> AppResult<ScanPriceBar> {
     let date = date_to_u32(&row.date);
     if date == 0 {
@@ -2934,5 +3016,101 @@ mod tests {
             serde_json::to_value(&fast).unwrap(),
             serde_json::to_value(&oracle).unwrap()
         );
+    }
+
+    #[test]
+    fn phase3_read_adjusted_scan_bars_from_store_matches_oracle_and_fails_closed() {
+        let dir = tempdir().unwrap();
+        let folder = dir.path();
+        let conn = setup_phase2_db(folder);
+        conn.execute_batch(
+            "INSERT INTO instruments(symbol,exchange,name,is_active) VALUES
+               ('SCANADJ','NSE','Scan Adj',1),
+               ('EMPTY0','NSE','Empty',1);
+             INSERT INTO corporate_actions
+               (id,symbol,exchange,effective_date,action_type,factor,adjust_volume,cash_amount,source)
+             VALUES
+               (1,'SCANADJ','NSE','2024-01-03','SPLIT',2.0,1,NULL,'NSE_API'),
+               (2,'SCANADJ','NSE','2024-01-04','RIGHTS',1.25,0,NULL,'NSE_API'),
+               (3,'SCANADJ','NSE','2024-01-05','DIVIDEND',1.25,0,10.0,'NSE_API');",
+        )
+        .unwrap();
+        write_phase2_raw_eod(
+            folder,
+            "NSE",
+            "SCANADJ",
+            &[
+                (20240101, 250.0, 100),
+                (20240102, 250.0, 110),
+                (20240103, 125.0, 220),
+                (20240104, 100.0, 240),
+                (20240105, 110.0, 260),
+            ],
+        );
+
+        // Uninitialized store fails closed.
+        let uninit_err = read_adjusted_scan_bars_from_store_for_folder(
+            folder, &conn, "SCANADJ", "NSE", None, 10,
+        )
+        .unwrap_err();
+        assert!(uninit_err.contains("not initialized"));
+
+        // Sync eod_adjusted -> bar-for-bar match with canonical Option A oracle, including slicing.
+        crate::database::adjusted_eod::sync_adjusted_eod_for_folder(folder, &conn, false).unwrap();
+        let oracle = read_scan_bars_for_folder(
+            folder,
+            &conn,
+            "SCANADJ",
+            "NSE",
+            Some("2024-01-04"),
+            3,
+            true,
+            false,
+            true,
+        )
+        .unwrap();
+        let from_store = read_adjusted_scan_bars_from_store_for_folder(
+            folder,
+            &conn,
+            "SCANADJ",
+            "NSE",
+            Some("2024-01-04"),
+            3,
+        )
+        .unwrap();
+        assert_eq!(from_store, oracle);
+
+        // Empty 0-bar symbol returns Ok(Vec::new()) once eod_adjusted is initialized.
+        let empty =
+            read_adjusted_scan_bars_from_store_for_folder(folder, &conn, "EMPTY0", "NSE", None, 10)
+                .unwrap();
+        assert!(empty.is_empty());
+
+        // Same-size corrupt header must fail closed with Err (never fall back to raw).
+        let adj_path =
+            crate::database::storage_paths::adjusted_eod_path(folder, "NSE", "SCANADJ").unwrap();
+        let valid_bytes = fs::read(&adj_path).unwrap();
+        let mut corrupt_bytes = valid_bytes.clone();
+        corrupt_bytes[0..4].copy_from_slice(b"BAD!");
+        fs::write(&adj_path, &corrupt_bytes).unwrap();
+        let corrupt_err = read_adjusted_scan_bars_from_store_for_folder(
+            folder, &conn, "SCANADJ", "NSE", None, 10,
+        )
+        .unwrap_err();
+        assert!(corrupt_err.contains("missing, stale, or corrupt"));
+
+        // Restore valid file, then add new CA without resyncing -> fail closed with Err.
+        fs::write(&adj_path, &valid_bytes).unwrap();
+        conn.execute(
+            "INSERT INTO corporate_actions(id,symbol,exchange,effective_date,action_type,factor,adjust_volume,source)
+             VALUES (4,'SCANADJ','NSE','2024-01-05','BONUS',2.0,1,'NSE_API')",
+            [],
+        )
+        .unwrap();
+        let stale_err = read_adjusted_scan_bars_from_store_for_folder(
+            folder, &conn, "SCANADJ", "NSE", None, 10,
+        )
+        .unwrap_err();
+        assert!(stale_err.contains("missing, stale, or corrupt"));
     }
 }
