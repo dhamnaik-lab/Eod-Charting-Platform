@@ -18,7 +18,7 @@ use serde::Serialize;
 use sha2::{Digest, Sha256};
 use tauri::AppHandle;
 
-use super::binary_eod::{date_to_u32, BinaryEodFile, EodRecord, DEFAULT_SCALE};
+use super::binary_eod::{date_to_u32, u32_to_date, BinaryEodFile, EodRecord, DEFAULT_SCALE};
 use super::database_use::CanonicalAccess;
 use super::eod_data::{
     canonical_member_symbols, load_canonical_adjusted_price_rows, resolve_instrument_context,
@@ -88,6 +88,7 @@ struct SyncStateRow {
     basis_key: String,
     raw_fingerprint: String,
     ca_fingerprint: String,
+    bar_count: i64,
     file_size: u64,
     synced_at_utc: String,
 }
@@ -144,6 +145,32 @@ pub(crate) fn adjusted_eod_store_initialized(folder: &Path) -> bool {
         .unwrap_or(false)
 }
 
+fn verify_fresh_adjusted_context(
+    folder: &Path,
+    connection: &Connection,
+    context: &ResolvedInstrumentContext,
+    file_len: u64,
+) -> AppResult<Option<SyncStateRow>> {
+    let Some(state) = load_sync_state_row(connection, &context.exchange, &context.current_symbol)?
+    else {
+        return Ok(None);
+    };
+    if state.basis_key != CANONICAL_ADJUSTED_BASIS_KEY
+        || state.file_size != file_len
+        || state.bar_count < 0
+    {
+        return Ok(None);
+    }
+    let storage_mode = get_price_storage_mode(connection)?;
+    let raw_fp = compute_raw_fingerprint_single(folder, connection, storage_mode, context)?;
+    let ca_fp = compute_ca_fingerprint(&context.corporate_actions);
+    if state.raw_fingerprint == raw_fp && state.ca_fingerprint == ca_fp {
+        Ok(Some(state))
+    } else {
+        Ok(None)
+    }
+}
+
 #[allow(dead_code)]
 pub(crate) fn is_symbol_adjusted_eod_fresh(
     folder: &Path,
@@ -158,17 +185,101 @@ pub(crate) fn is_symbol_adjusted_eod_fresh(
     let Some(file_len) = regular_file_len(&path)? else {
         return Ok(false);
     };
-    let Some(state) = load_sync_state_row(connection, &context.exchange, &context.current_symbol)?
-    else {
-        return Ok(false);
+    Ok(verify_fresh_adjusted_context(folder, connection, &context, file_len)?.is_some())
+}
+
+pub(super) fn try_read_fresh_adjusted_price_rows(
+    folder: &Path,
+    connection: &Connection,
+    context: &ResolvedInstrumentContext,
+    from: &str,
+    to: &str,
+    limit: Option<usize>,
+) -> AppResult<Option<Vec<PriceRow>>> {
+    let path = adjusted_eod_path(folder, &context.exchange, &context.current_symbol)?;
+    let file_len = match regular_file_len(&path) {
+        Ok(Some(len)) => len,
+        Ok(None) => return Ok(None),
+        Err(error) => {
+            crate::runtime::log_data_path_event(
+                "WARN",
+                &format!(
+                    "adjusted-eod inspect failed for {}:{}: {error}",
+                    context.exchange, context.current_symbol
+                ),
+            );
+            return Ok(None);
+        }
     };
-    if state.basis_key != CANONICAL_ADJUSTED_BASIS_KEY || state.file_size != file_len {
-        return Ok(false);
+    let Some(state) = verify_fresh_adjusted_context(folder, connection, context, file_len)? else {
+        return Ok(None);
+    };
+
+    let bin_file = match BinaryEodFile::open(&path) {
+        Ok(file) => file,
+        Err(error) => {
+            crate::runtime::log_data_path_event(
+                "WARN",
+                &format!(
+                    "adjusted-eod open failed for {}:{}: {error}",
+                    context.exchange, context.current_symbol
+                ),
+            );
+            return Ok(None);
+        }
+    };
+
+    if bin_file.header.price_scale == 0
+        || bin_file.header.exchange != context.exchange
+        || bin_file.header.symbol != context.current_symbol
+        || i64::from(bin_file.header.record_count) != state.bar_count
+    {
+        crate::runtime::log_data_path_event(
+            "WARN",
+            &format!(
+                "adjusted-eod header mismatch for {}:{}",
+                context.exchange, context.current_symbol
+            ),
+        );
+        return Ok(None);
     }
-    let storage_mode = get_price_storage_mode(connection)?;
-    let raw_fp = compute_raw_fingerprint_single(folder, connection, storage_mode, &context)?;
-    let ca_fp = compute_ca_fingerprint(&context.corporate_actions);
-    Ok(state.raw_fingerprint == raw_fp && state.ca_fingerprint == ca_fp)
+
+    let from_u32 = date_to_u32(from);
+    let to_u32 = date_to_u32(to);
+    let records = match limit {
+        Some(max_rows) => bin_file.read_range_bounded(from_u32, to_u32, max_rows.max(1)),
+        None => bin_file.read_range(from_u32, to_u32),
+    };
+    let records = match records {
+        Ok(records) => records,
+        Err(error) => {
+            crate::runtime::log_data_path_event(
+                "WARN",
+                &format!(
+                    "adjusted-eod read failed for {}:{}: {error}",
+                    context.exchange, context.current_symbol
+                ),
+            );
+            return Ok(None);
+        }
+    };
+
+    let scale = bin_file.header.price_scale as f64;
+    let rows = records
+        .into_iter()
+        .map(|record| PriceRow {
+            symbol: context.current_symbol.clone(),
+            date: u32_to_date(record.date),
+            open: record.open as f64 / scale,
+            high: record.high as f64 / scale,
+            low: record.low as f64 / scale,
+            close: record.close as f64 / scale,
+            prev_close: Some(record.prev_close as f64 / scale),
+            volume: record.volume as i64,
+            open_interest: record.oi as i64,
+        })
+        .collect();
+    Ok(Some(rows))
 }
 
 pub(crate) fn get_adjusted_eod_status_for_folder(
@@ -875,7 +986,7 @@ fn load_sync_state_row(
 ) -> AppResult<Option<SyncStateRow>> {
     connection
         .query_row(
-            "SELECT basis_key, raw_fingerprint, ca_fingerprint, file_size, synced_at_utc
+            "SELECT basis_key, raw_fingerprint, ca_fingerprint, bar_count, file_size, synced_at_utc
              FROM adjusted_eod_sync_state
              WHERE exchange = ? AND symbol = ?",
             params![exchange, symbol],
@@ -884,8 +995,9 @@ fn load_sync_state_row(
                     basis_key: row.get(0)?,
                     raw_fingerprint: row.get(1)?,
                     ca_fingerprint: row.get(2)?,
-                    file_size: row.get::<_, i64>(3)?.max(0) as u64,
-                    synced_at_utc: row.get(4)?,
+                    bar_count: row.get(3)?,
+                    file_size: row.get::<_, i64>(4)?.max(0) as u64,
+                    synced_at_utc: row.get(5)?,
                 })
             },
         )
@@ -898,7 +1010,7 @@ fn load_all_sync_state_rows(
 ) -> AppResult<HashMap<(String, String), SyncStateRow>> {
     let mut stmt = connection
         .prepare(
-            "SELECT exchange, symbol, basis_key, raw_fingerprint, ca_fingerprint, file_size, synced_at_utc
+            "SELECT exchange, symbol, basis_key, raw_fingerprint, ca_fingerprint, bar_count, file_size, synced_at_utc
              FROM adjusted_eod_sync_state",
         )
         .map_err(|error| error.to_string())?;
@@ -911,8 +1023,9 @@ fn load_all_sync_state_rows(
                     basis_key: row.get(2)?,
                     raw_fingerprint: row.get(3)?,
                     ca_fingerprint: row.get(4)?,
-                    file_size: row.get::<_, i64>(5)?.max(0) as u64,
-                    synced_at_utc: row.get(6)?,
+                    bar_count: row.get(5)?,
+                    file_size: row.get::<_, i64>(6)?.max(0) as u64,
+                    synced_at_utc: row.get(7)?,
                 },
             ))
         })
@@ -1354,5 +1467,118 @@ mod tests {
 
         let ok = sync_adjusted_eod_for_folder(folder, &connection, false).unwrap();
         assert_eq!(ok.symbols_written, 1);
+    }
+
+    #[test]
+    fn fast_path_reader_returns_exact_rows_and_fails_closed_when_missing_stale_or_corrupt() {
+        let dir = tempfile::tempdir().unwrap();
+        let folder = dir.path();
+        let connection = setup_db(folder);
+
+        insert_instrument(&connection, "NSE", "FAST", 1);
+        write_raw_eod(
+            folder,
+            "NSE",
+            "FAST",
+            &[
+                (20240101, 200.0, 100),
+                (20240102, 220.0, 110),
+                (20240103, 120.0, 220),
+                (20240104, 130.0, 240),
+            ],
+        );
+        insert_action(&connection, "NSE", "FAST", "2024-01-03", "SPLIT", 2.0, 1);
+
+        let context = resolve_instrument_context(&connection, "FAST", "NSE")
+            .unwrap()
+            .unwrap();
+        assert!(try_read_fresh_adjusted_price_rows(
+            folder,
+            &connection,
+            &context,
+            "1900-01-01",
+            "2100-12-31",
+            None,
+        )
+        .unwrap()
+        .is_none());
+
+        sync_adjusted_eod_for_folder(folder, &connection, false).unwrap();
+
+        let full = try_read_fresh_adjusted_price_rows(
+            folder,
+            &connection,
+            &context,
+            "1900-01-01",
+            "2100-12-31",
+            None,
+        )
+        .unwrap()
+        .expect("fresh adjusted file should return rows");
+        let expected =
+            load_canonical_adjusted_price_rows(folder, &connection, &context, false, true).unwrap();
+        assert_eq!(full.len(), expected.len());
+        for (fast_row, expected_row) in full.iter().zip(expected.iter()) {
+            assert_eq!(fast_row.date, expected_row.date);
+            assert_eq!(fast_row.open, expected_row.open);
+            assert_eq!(fast_row.high, expected_row.high);
+            assert_eq!(fast_row.low, expected_row.low);
+            assert_eq!(fast_row.close, expected_row.close);
+            assert_eq!(fast_row.volume, expected_row.volume);
+        }
+
+        let bounded = try_read_fresh_adjusted_price_rows(
+            folder,
+            &connection,
+            &context,
+            "1900-01-01",
+            "2024-01-03",
+            Some(2),
+        )
+        .unwrap()
+        .expect("bounded read should succeed");
+        assert_eq!(
+            bounded
+                .iter()
+                .map(|row| row.date.as_str())
+                .collect::<Vec<_>>(),
+            vec!["2024-01-02", "2024-01-03"]
+        );
+        assert_eq!(bounded[0].close, 110.0);
+        assert_eq!(bounded[1].close, 120.0);
+
+        // Same-size corrupt header must fail closed without erroring.
+        let adj_path = adjusted_eod_path(folder, "NSE", "FAST").unwrap();
+        let original_bytes = fs::read(&adj_path).unwrap();
+        let mut corrupt_bytes = original_bytes.clone();
+        corrupt_bytes[0..4].copy_from_slice(b"BAD!");
+        fs::write(&adj_path, &corrupt_bytes).unwrap();
+        assert!(try_read_fresh_adjusted_price_rows(
+            folder,
+            &connection,
+            &context,
+            "1900-01-01",
+            "2100-12-31",
+            None,
+        )
+        .unwrap()
+        .is_none());
+
+        // Restore valid bytes, then invalidate via a new corporate action.
+        fs::write(&adj_path, &original_bytes).unwrap();
+        insert_action(&connection, "NSE", "FAST", "2024-01-04", "BONUS", 2.0, 1);
+        let stale_context = resolve_instrument_context(&connection, "FAST", "NSE")
+            .unwrap()
+            .unwrap();
+        assert!(try_read_fresh_adjusted_price_rows(
+            folder,
+            &connection,
+            &stale_context,
+            "1900-01-01",
+            "2100-12-31",
+            None,
+        )
+        .unwrap()
+        .is_none());
     }
 }

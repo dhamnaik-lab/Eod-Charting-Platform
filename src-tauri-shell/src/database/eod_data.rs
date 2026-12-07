@@ -258,27 +258,60 @@ fn read_chart_data(
         return Ok(empty());
     };
 
-    let price_rows = match (page, page_end.as_deref()) {
-        (Some(page), Some(end)) => load_unified_price_rows_bounded(
-            folder_path,
-            connection,
-            &context,
-            &from,
-            end,
-            page.limit + 1,
-        )?,
-        (Some(_), None) => Vec::new(),
-        (None, _) => load_unified_price_rows(folder_path, connection, &context, &from, &to)?,
-    };
-    let price_rows = if adjusted {
-        apply_corporate_adjustments(
-            price_rows,
-            &context.corporate_actions,
-            include_dividend_adjustments,
-            include_rights_adjustments,
-        )?
+    let is_canonical_adjusted = resolve_identity
+        && adjusted
+        && include_dividend_adjustments == super::adjusted_eod::CANONICAL_INCLUDE_DIVIDENDS
+        && include_rights_adjustments == super::adjusted_eod::CANONICAL_INCLUDE_RIGHTS;
+
+    let fast_path_rows = if is_canonical_adjusted {
+        match (page, page_end.as_deref()) {
+            (Some(page), Some(end)) => super::adjusted_eod::try_read_fresh_adjusted_price_rows(
+                folder_path,
+                connection,
+                &context,
+                &from,
+                end,
+                Some(page.limit + 1),
+            )?,
+            (Some(_), None) => Some(Vec::new()),
+            (None, _) => super::adjusted_eod::try_read_fresh_adjusted_price_rows(
+                folder_path,
+                connection,
+                &context,
+                &from,
+                &to,
+                None,
+            )?,
+        }
     } else {
-        price_rows
+        None
+    };
+
+    let price_rows = if let Some(rows) = fast_path_rows {
+        recompute_prev_close(rows)
+    } else {
+        let raw_rows = match (page, page_end.as_deref()) {
+            (Some(page), Some(end)) => load_unified_price_rows_bounded(
+                folder_path,
+                connection,
+                &context,
+                &from,
+                end,
+                page.limit + 1,
+            )?,
+            (Some(_), None) => Vec::new(),
+            (None, _) => load_unified_price_rows(folder_path, connection, &context, &from, &to)?,
+        };
+        if adjusted {
+            apply_corporate_adjustments(
+                raw_rows,
+                &context.corporate_actions,
+                include_dividend_adjustments,
+                include_rights_adjustments,
+            )?
+        } else {
+            raw_rows
+        }
     };
     let price_rows = if requested_exchange == "NSE_INDEX" {
         guard_index_previous_close(price_rows)
@@ -2533,5 +2566,373 @@ mod tests {
 
         // Binary mode with missing .eod file should NOT fallback to SQLite
         assert_eq!(rows.len(), 0);
+    }
+
+    fn setup_phase2_db(folder: &Path) -> Connection {
+        let db_file = folder.join(crate::database::DATABASE_FILE_NAME);
+        let conn = Connection::open(&db_file).unwrap();
+        crate::database::bootstrap::prepare_database_connection(&conn).unwrap();
+        conn
+    }
+
+    fn write_phase2_raw_eod(folder: &Path, exchange: &str, symbol: &str, bars: &[(u32, f64, u64)]) {
+        let path =
+            crate::database::storage_paths::eod_write_path(folder, exchange, symbol).unwrap();
+        let scale = crate::database::binary_eod::DEFAULT_SCALE;
+        let mut records: Vec<EodRecord> = bars
+            .iter()
+            .enumerate()
+            .map(|(idx, &(date, close, volume))| {
+                let scaled = (close * scale as f64).round() as i64;
+                let prev_close = if idx == 0 {
+                    0
+                } else {
+                    (bars[idx - 1].1 * scale as f64).round() as i64
+                };
+                EodRecord {
+                    date,
+                    flags: 0,
+                    open: scaled,
+                    high: (close * 1.05 * scale as f64).round() as i64,
+                    low: (close * 0.95 * scale as f64).round() as i64,
+                    close: scaled,
+                    prev_close,
+                    volume,
+                    oi: 0,
+                }
+            })
+            .collect();
+        BinaryEodFile::write_all(path, symbol, exchange, scale, &mut records).unwrap();
+    }
+
+    fn phase2_chart_request(
+        symbol: &str,
+        exchange: &str,
+        adjusted: bool,
+        include_dividend_adjustments: bool,
+        include_rights_adjustments: bool,
+        resolve_identity: bool,
+        history_page: Option<EodHistoryPageInput>,
+    ) -> EodDataInputPayload {
+        EodDataInputPayload {
+            symbol: symbol.to_string(),
+            exchange: exchange.to_string(),
+            from: None,
+            to: None,
+            adjusted: Some(adjusted),
+            include_dividend_adjustments: Some(include_dividend_adjustments),
+            include_rights_adjustments: Some(include_rights_adjustments),
+            resolve_identity: Some(resolve_identity),
+            history_page,
+        }
+    }
+
+    #[test]
+    fn phase2_fast_path_matches_on_the_fly_full_paginated_and_rename_alias_reads() {
+        let dir = tempdir().unwrap();
+        let folder = dir.path();
+        let conn = setup_phase2_db(folder);
+        conn.execute_batch(
+            "INSERT INTO instruments(symbol,exchange,isin,name,is_active) VALUES
+               ('OLDCO','NSE','ISIN1','Old Co',0),
+               ('NEWCO','NSE','ISIN1','New Co',1);
+             INSERT INTO instrument_identity_history
+               (exchange,isin,current_symbol,old_symbol,new_symbol,effective_date,change_type)
+             VALUES ('NSE','ISIN1','NEWCO','OLDCO','NEWCO','2024-01-03','SYMBOL_CHANGE');
+             INSERT INTO corporate_actions
+               (id,symbol,exchange,isin,effective_date,action_type,factor,adjust_volume,cash_amount,source)
+             VALUES
+               (1,'NEWCO','NSE','ISIN1','2024-01-03','SPLIT',2.0,1,NULL,'NSE_API'),
+               (2,'NEWCO','NSE','ISIN1','2024-01-04','RIGHTS',1.25,0,NULL,'NSE_API'),
+               (3,'NEWCO','NSE','ISIN1','2024-01-05','DIVIDEND',1.1,0,10.0,'NSE_API');",
+        )
+        .unwrap();
+        write_phase2_raw_eod(
+            folder,
+            "NSE",
+            "OLDCO",
+            &[(20240101, 250.0, 100), (20240102, 260.0, 110)],
+        );
+        write_phase2_raw_eod(
+            folder,
+            "NSE",
+            "NEWCO",
+            &[
+                (20240103, 125.0, 220),
+                (20240104, 100.0, 250),
+                (20240105, 102.0, 260),
+            ],
+        );
+
+        let full_req = phase2_chart_request("NEWCO", "NSE", true, false, true, true, None);
+        let alias_req = phase2_chart_request("OLDCO", "NSE", true, false, true, true, None);
+        let oracle_full = read_chart_data(folder, &conn, &full_req, "NEWCO", "NSE").unwrap();
+        let oracle_alias = read_chart_data(folder, &conn, &alias_req, "OLDCO", "NSE").unwrap();
+
+        let report =
+            crate::database::adjusted_eod::sync_adjusted_eod_for_folder(folder, &conn, false)
+                .unwrap();
+        assert_eq!(report.symbols_written, 1);
+
+        let fast_full = read_chart_data(folder, &conn, &full_req, "NEWCO", "NSE").unwrap();
+        let fast_alias = read_chart_data(folder, &conn, &alias_req, "OLDCO", "NSE").unwrap();
+        assert_eq!(
+            serde_json::to_value(&fast_full).unwrap(),
+            serde_json::to_value(&oracle_full).unwrap()
+        );
+        assert_eq!(
+            serde_json::to_value(&fast_alias).unwrap(),
+            serde_json::to_value(&oracle_alias).unwrap()
+        );
+        assert_eq!(fast_alias.bars.len(), 5);
+        assert_eq!(fast_alias.bars[0].close, 100.0);
+
+        let mut stitched = Vec::new();
+        let mut before = None;
+        for expected_count in [2, 2, 1] {
+            let page_req = phase2_chart_request(
+                "NEWCO",
+                "NSE",
+                true,
+                false,
+                true,
+                true,
+                Some(EodHistoryPageInput {
+                    version: 1,
+                    limit: 2,
+                    before,
+                }),
+            );
+            let page = read_chart_data(folder, &conn, &page_req, "NEWCO", "NSE").unwrap();
+            assert_eq!(page.bars.len(), expected_count);
+            before = page.history_page.unwrap().next_before;
+            stitched.splice(..0, page.bars);
+        }
+        assert!(before.is_none());
+        assert_eq!(
+            serde_json::to_value(&stitched).unwrap(),
+            serde_json::to_value(&oracle_full.bars).unwrap()
+        );
+    }
+
+    #[test]
+    fn phase2_non_canonical_requests_bypass_adjusted_store() {
+        let dir = tempdir().unwrap();
+        let folder = dir.path();
+        let conn = setup_phase2_db(folder);
+        conn.execute_batch(
+            "INSERT INTO instruments(symbol,exchange,isin,name,is_active) VALUES
+               ('OLDCO','NSE','ISIN1','Old Co',0),
+               ('NEWCO','NSE','ISIN1','New Co',1);
+             INSERT INTO instrument_identity_history
+               (exchange,isin,current_symbol,old_symbol,new_symbol,effective_date,change_type)
+             VALUES ('NSE','ISIN1','NEWCO','OLDCO','NEWCO','2024-01-03','SYMBOL_CHANGE');
+             INSERT INTO corporate_actions
+               (id,symbol,exchange,isin,effective_date,action_type,factor,adjust_volume,cash_amount,source)
+             VALUES
+               (1,'NEWCO','NSE','ISIN1','2024-01-03','SPLIT',2.0,1,NULL,'NSE_API'),
+               (2,'NEWCO','NSE','ISIN1','2024-01-04','RIGHTS',1.25,0,NULL,'NSE_API'),
+               (3,'NEWCO','NSE','ISIN1','2024-01-05','DIVIDEND',1.25,0,20.0,'NSE_API');",
+        )
+        .unwrap();
+        write_phase2_raw_eod(folder, "NSE", "OLDCO", &[(20240102, 250.0, 100)]);
+        write_phase2_raw_eod(
+            folder,
+            "NSE",
+            "NEWCO",
+            &[(20240103, 125.0, 200), (20240105, 100.0, 250)],
+        );
+
+        crate::database::adjusted_eod::sync_adjusted_eod_for_folder(folder, &conn, false).unwrap();
+
+        // Dividend ON -> bypasses Option A store and includes dividend factor.
+        let with_div = read_chart_data(
+            folder,
+            &conn,
+            &phase2_chart_request("NEWCO", "NSE", true, true, true, true, None),
+            "NEWCO",
+            "NSE",
+        )
+        .unwrap();
+        assert_eq!(with_div.bars[0].close, 80.0);
+
+        // Rights OFF -> bypasses Option A store and omits rights factor.
+        let no_rights = read_chart_data(
+            folder,
+            &conn,
+            &phase2_chart_request("NEWCO", "NSE", true, false, false, true, None),
+            "NEWCO",
+            "NSE",
+        )
+        .unwrap();
+        assert_eq!(no_rights.bars[0].close, 125.0);
+
+        // Raw mode -> bypasses Option A store and returns unadjusted prices.
+        let raw = read_chart_data(
+            folder,
+            &conn,
+            &phase2_chart_request("NEWCO", "NSE", false, false, true, true, None),
+            "NEWCO",
+            "NSE",
+        )
+        .unwrap();
+        assert_eq!(raw.bars[0].close, 250.0);
+
+        // Exact identity lookup -> bypasses merged eod_adjusted/<CURRENT_SYMBOL>.eod.
+        let exact_old = read_chart_data(
+            folder,
+            &conn,
+            &phase2_chart_request("OLDCO", "NSE", true, false, true, false, None),
+            "OLDCO",
+            "NSE",
+        )
+        .unwrap();
+        assert_eq!(exact_old.bars.len(), 1);
+        assert_eq!(exact_old.bars[0].date, "2024-01-02");
+        assert_eq!(exact_old.bars[0].close, 100.0);
+    }
+
+    #[test]
+    fn phase2_stale_or_corrupt_adjusted_store_fails_closed_to_on_the_fly_adjustment() {
+        let dir = tempdir().unwrap();
+        let folder = dir.path();
+        let conn = setup_phase2_db(folder);
+        conn.execute(
+            "INSERT INTO instruments(symbol,exchange,name,is_active) VALUES ('FAST','NSE','Fast',1)",
+            [],
+        )
+        .unwrap();
+        write_phase2_raw_eod(
+            folder,
+            "NSE",
+            "FAST",
+            &[(20240101, 200.0, 100), (20240102, 100.0, 200)],
+        );
+        conn.execute(
+            "INSERT INTO corporate_actions(id,symbol,exchange,effective_date,action_type,factor,adjust_volume,source)
+             VALUES (1,'FAST','NSE','2024-01-02','SPLIT',2.0,1,'NSE_API')",
+            [],
+        )
+        .unwrap();
+
+        crate::database::adjusted_eod::sync_adjusted_eod_for_folder(folder, &conn, false).unwrap();
+        let context = resolve_instrument_context(&conn, "FAST", "NSE")
+            .unwrap()
+            .unwrap();
+        let req = phase2_chart_request("FAST", "NSE", true, false, true, true, None);
+
+        // Corrupt header of identical byte length -> fast-path rejects, read_chart_data falls back safely.
+        let adj_path =
+            crate::database::storage_paths::adjusted_eod_path(folder, "NSE", "FAST").unwrap();
+        let valid_bytes = fs::read(&adj_path).unwrap();
+        let mut corrupt_bytes = valid_bytes.clone();
+        corrupt_bytes[0..4].copy_from_slice(b"BAD!");
+        fs::write(&adj_path, &corrupt_bytes).unwrap();
+        assert!(
+            crate::database::adjusted_eod::try_read_fresh_adjusted_price_rows(
+                folder,
+                &conn,
+                &context,
+                "1900-01-01",
+                "2100-12-31",
+                None,
+            )
+            .unwrap()
+            .is_none()
+        );
+        let after_corrupt = read_chart_data(folder, &conn, &req, "FAST", "NSE").unwrap();
+        assert_eq!(after_corrupt.bars.len(), 2);
+        assert_eq!(after_corrupt.bars[0].close, 100.0);
+
+        // Restore bytes, then make store stale via a new BONUS -> fallback returns newly adjusted close.
+        fs::write(&adj_path, &valid_bytes).unwrap();
+        conn.execute(
+            "INSERT INTO corporate_actions(id,symbol,exchange,effective_date,action_type,factor,adjust_volume,source)
+             VALUES (2,'FAST','NSE','2024-01-02','BONUS',2.0,1,'NSE_API')",
+            [],
+        )
+        .unwrap();
+        let stale_ca_context = resolve_instrument_context(&conn, "FAST", "NSE")
+            .unwrap()
+            .unwrap();
+        assert!(
+            crate::database::adjusted_eod::try_read_fresh_adjusted_price_rows(
+                folder,
+                &conn,
+                &stale_ca_context,
+                "1900-01-01",
+                "2100-12-31",
+                None,
+            )
+            .unwrap()
+            .is_none()
+        );
+        let after_ca_stale = read_chart_data(folder, &conn, &req, "FAST", "NSE").unwrap();
+        assert_eq!(after_ca_stale.bars[0].close, 50.0);
+
+        // Re-sync, then mutate raw .eod -> fallback exposes newest raw bar immediately.
+        crate::database::adjusted_eod::sync_adjusted_eod_for_folder(folder, &conn, false).unwrap();
+        write_phase2_raw_eod(
+            folder,
+            "NSE",
+            "FAST",
+            &[
+                (20240101, 200.0, 100),
+                (20240102, 100.0, 200),
+                (20240103, 105.0, 300),
+            ],
+        );
+        assert!(
+            crate::database::adjusted_eod::try_read_fresh_adjusted_price_rows(
+                folder,
+                &conn,
+                &stale_ca_context,
+                "1900-01-01",
+                "2100-12-31",
+                None,
+            )
+            .unwrap()
+            .is_none()
+        );
+        let after_raw_stale = read_chart_data(folder, &conn, &req, "FAST", "NSE").unwrap();
+        assert_eq!(after_raw_stale.bars.len(), 3);
+        assert_eq!(after_raw_stale.bars[2].date, "2024-01-03");
+        assert_eq!(after_raw_stale.bars[2].close, 105.0);
+    }
+
+    #[test]
+    fn phase2_nse_index_gap_preserves_prev_close_none_on_fast_path() {
+        let dir = tempdir().unwrap();
+        let folder = dir.path();
+        let conn = setup_phase2_db(folder);
+        conn.execute(
+            "INSERT INTO instruments(symbol,exchange,name,is_active) VALUES ('NIFTY 50','NSE_INDEX','Nifty 50',1)",
+            [],
+        )
+        .unwrap();
+        write_phase2_raw_eod(
+            folder,
+            "NSE_INDEX",
+            "NIFTY 50",
+            &[
+                (20240101, 21000.0, 0),
+                (20240102, 21100.0, 0),
+                (20240112, 21500.0, 0),
+            ],
+        );
+
+        let req = phase2_chart_request("NIFTY 50", "NSE_INDEX", true, false, true, true, None);
+        let oracle = read_chart_data(folder, &conn, &req, "NIFTY 50", "NSE_INDEX").unwrap();
+
+        crate::database::adjusted_eod::sync_adjusted_eod_for_folder(folder, &conn, false).unwrap();
+        let fast = read_chart_data(folder, &conn, &req, "NIFTY 50", "NSE_INDEX").unwrap();
+
+        assert_eq!(fast.bars[0].prev_close, None);
+        assert_eq!(fast.bars[1].prev_close, Some(21000.0));
+        assert_eq!(fast.bars[2].prev_close, None);
+        assert_eq!(
+            serde_json::to_value(&fast).unwrap(),
+            serde_json::to_value(&oracle).unwrap()
+        );
     }
 }
