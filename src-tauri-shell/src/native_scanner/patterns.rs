@@ -36,11 +36,16 @@ pub const PATTERN_HISTORY_ENDPOINT_START: usize = 20;
 /// (`MAX_PATTERN_WINDOW_BARS` / `MAX_HISTORY_WINDOW_BARS`).
 pub const PATTERN_MAX_WINDOW_BARS: usize = 260;
 
-/// Every pattern id the native backend can execute (all 54 built-in chart patterns).
-pub const NATIVE_PATTERN_IDS: [&str; 54] = super::ast::SUPPORTED_PATTERN_IDS;
+/// Every pattern id the native backend can execute (54 chart patterns + 44 candlestick patterns).
+pub const NATIVE_PATTERN_IDS: [&str; 98] = super::ast::SUPPORTED_PATTERN_IDS;
 
 /// Minimum bars each detector requires before it can return a match.
 fn minimum_bars(pattern_id: &str) -> Option<usize> {
+    if let Some(required) =
+        super::candlestick_patterns::minimum_bars_for_candlestick_pattern(pattern_id)
+    {
+        return Some(required);
+    }
     match pattern_id {
         // Breakaway Gap: 20-bar base + gap pair + current bar.
         CHART_BREAKAWAY_GAP_SCANNER_ID => Some(22),
@@ -92,6 +97,11 @@ pub fn pattern_rule_id(rule: &RuleV1) -> Option<&str> {
 /// Bars a rule needs before it can be evaluated at all.
 pub fn minimum_bars_for_pattern_rule(rule: &RuleV1) -> Option<usize> {
     pattern_rule_id(rule).and_then(minimum_bars)
+}
+
+/// True when the rule targets one of the 44 native candlestick patterns.
+pub fn is_candlestick_rule(rule: &RuleV1) -> bool {
+    pattern_rule_id(rule).is_some_and(super::candlestick_patterns::is_candlestick_pattern_id)
 }
 
 fn to_contract_bars(bars: &[NativeBar]) -> Vec<EodBarV1> {
@@ -316,8 +326,14 @@ mod tests {
                 Some(id),
                 "{id} must be dispatchable by the native scanner"
             );
+            let min_expected = if super::super::candlestick_patterns::is_candlestick_pattern_id(id)
+            {
+                2
+            } else {
+                5
+            };
             assert!(
-                minimum_bars_for_pattern_rule(&rule).unwrap_or(0) >= 5,
+                minimum_bars_for_pattern_rule(&rule).unwrap_or(0) >= min_expected,
                 "{id} must declare a warm-up"
             );
         }

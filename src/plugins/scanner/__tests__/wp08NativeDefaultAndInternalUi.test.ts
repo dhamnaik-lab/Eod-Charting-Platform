@@ -34,13 +34,13 @@ describe('WP-08 native default migration and internal Scanner/Gann UI decoupling
       defaultEnabled: true,
       workerCount: 4,
       supportedPatternIds: [...NATIVE_SUPPORTED_PATTERN_IDS],
-      maxRules: 72,
+      maxRules: 120,
       maxLookbackBars: 5000,
     });
     const caps = await readNativeScannerCapabilities();
     expect(caps.defaultEnabled).toBe(true);
     expect(caps.workerCount).toBe(4);
-    expect(caps.maxLimits.maxRules).toBe(72);
+    expect(caps.maxLimits.maxRules).toBe(120);
 
     // Older shell omitting defaultEnabled or reporting 0 workers must fail closed to false.
     invoke.mockResolvedValueOnce({

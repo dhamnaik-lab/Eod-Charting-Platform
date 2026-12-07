@@ -1,5 +1,6 @@
 import { chartPatternScannerDefinitions } from '@/features/chartPatterns';
 import { pluginHost } from '@/plugins/hostRuntime';
+import { candlestickScannerDefinitions } from '@/plugins/scanner/candlestickScanners';
 import { coreOhlcvScannerDefinitions } from '@/plugins/scanner/coreOhlcvScanners';
 import { dailyMarketScannerDefinitions } from '@/plugins/scanner/dailyMarketScanners';
 import { signalScannerDefinitions } from '@/plugins/scanner/signalScanners';
@@ -11,6 +12,7 @@ export function listBuiltInScannerDefinitions(): ScannerDefinition[] {
     ...dailyMarketScannerDefinitions,
     ...coreOhlcvScannerDefinitions,
     ...chartPatternScannerDefinitions,
+    ...candlestickScannerDefinitions,
     ...signalScannerDefinitions,
   ];
 }
@@ -56,7 +58,10 @@ export function listApplicationScannerDefinitions(): ScannerDefinition[] {
   ];
 }
 
-const nativeChartPatternIds = new Set(chartPatternScannerDefinitions.map((definition) => definition.id));
+const nativeChartPatternIds = new Set([
+  ...chartPatternScannerDefinitions.map((definition) => definition.id),
+  ...candlestickScannerDefinitions.map((definition) => definition.id),
+]);
 
 export function requiresCoreScannerPlugin(scannerIds: readonly string[]): boolean {
   return scannerIds.some((id) => !nativeChartPatternIds.has(id));

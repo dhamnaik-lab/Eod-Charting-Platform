@@ -1333,24 +1333,24 @@ fn nsr3_chart_patterns_operational_workers_cancellation_limits_and_ca01_hold() {
     use super::patterns::NATIVE_PATTERN_IDS;
     use super::scan::TargetStatus;
 
-    assert_eq!(SUPPORTED_PATTERN_IDS.len(), 54);
-    assert_eq!(NATIVE_PATTERN_IDS.len(), 54);
-    assert_eq!(MAX_RULES, 72);
+    assert_eq!(SUPPORTED_PATTERN_IDS.len(), 98);
+    assert_eq!(NATIVE_PATTERN_IDS.len(), 98);
+    assert_eq!(MAX_RULES, 120);
     assert_eq!(super::custom_signals::MAX_CUSTOM_SIGNAL_RULES, 32);
 
-    // All 54 pattern rules and up to 72 total rules validate cleanly; 73 rules reject cleanly.
+    // All 98 pattern rules and up to 120 total rules validate cleanly; 121 rules reject cleanly.
     let valid_rules_54: Vec<serde_json::Value> = SUPPORTED_PATTERN_IDS
         .iter()
         .map(|id| serde_json::json!({ "id": id, "expression": { "kind": "pattern", "id": id } }))
         .collect();
     let req_54 = parse_native_scan_request_v1(&serde_json::json!({
         "schemaVersion": 1,
-        "requestedRunId": "nsr3-limit-54",
+        "requestedRunId": "nsr3-limit-98",
         "universe": { "source": "activeNseEq" },
         "evaluation": { "evaluateHistory": false, "priceBasis": "raw" },
         "rules": valid_rules_54
     }));
-    assert!(req_54.is_ok(), "all 54 pattern rules must validate cleanly");
+    assert!(req_54.is_ok(), "all 98 pattern rules must validate cleanly");
 
     let valid_rules_72: Vec<serde_json::Value> = (0..MAX_RULES)
         .map(|index| {
@@ -1362,12 +1362,12 @@ fn nsr3_chart_patterns_operational_workers_cancellation_limits_and_ca01_hold() {
         .collect();
     let req_72 = parse_native_scan_request_v1(&serde_json::json!({
         "schemaVersion": 1,
-        "requestedRunId": "wp07a2-limit-72",
+        "requestedRunId": "wp07a2-limit-120",
         "universe": { "source": "activeNseEq" },
         "evaluation": { "evaluateHistory": false, "priceBasis": "raw" },
         "rules": valid_rules_72
     }));
-    assert!(req_72.is_ok(), "72 rules must validate cleanly");
+    assert!(req_72.is_ok(), "120 rules must validate cleanly");
 
     let over_limit_rules_73: Vec<serde_json::Value> = (0..=MAX_RULES)
         .map(|index| {
@@ -1379,17 +1379,17 @@ fn nsr3_chart_patterns_operational_workers_cancellation_limits_and_ca01_hold() {
         .collect();
     let issues_73 = parse_native_scan_request_v1(&serde_json::json!({
         "schemaVersion": 1,
-        "requestedRunId": "wp07a2-limit-73",
+        "requestedRunId": "wp07a2-limit-121",
         "universe": { "source": "activeNseEq" },
         "evaluation": { "evaluateHistory": false, "priceBasis": "raw" },
         "rules": over_limit_rules_73
     }))
-    .expect_err("73 rules must exceed maxRules=72");
+    .expect_err("121 rules must exceed maxRules=120");
     assert!(
-        issues_73
-            .iter()
-            .any(|issue| issue.code == "missing-rules" && issue.message.contains("1 to 72 entries")),
-        "expected missing-rules (1 to 72 entries) issue, got {issues_73:?}"
+        issues_73.iter().any(
+            |issue| issue.code == "missing-rules" && issue.message.contains("1 to 120 entries")
+        ),
+        "expected missing-rules (1 to 120 entries) issue, got {issues_73:?}"
     );
 
     // Seed read-only hybrid SQLite database with 5 targets across NSE & BSE + corporate action
@@ -1753,8 +1753,8 @@ fn wp07b_full_69_builtin_rules_single_pass_across_nse_series_and_bse_codes() {
     ]);
     assert_eq!(
         rules_json.len(),
-        69,
-        "54 patterns + 10 core + 5 daily market"
+        113,
+        "54 chart + 44 candlestick + 10 core + 5 daily market"
     );
 
     let temp = TempDir::new("wp07b_69_rules");

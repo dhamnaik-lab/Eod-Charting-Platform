@@ -15,6 +15,7 @@ use serde_json::Value;
 use std::collections::BTreeMap;
 
 mod bar_alerts;
+mod candlestick_patterns;
 mod custom_signals;
 mod preset_signals;
 
@@ -1142,8 +1143,8 @@ fn nsr3_chart_patterns_50_manifest_and_fixtures_are_complete() {
     assert_eq!(fixture.total_pattern_count, 54);
     assert_eq!(fixture.migrated_pattern_count, 50);
     assert_eq!(fixture.manifest.len(), 54);
-    assert_eq!(super::ast::SUPPORTED_PATTERN_IDS.len(), 54);
-    assert_eq!(super::patterns::NATIVE_PATTERN_IDS.len(), 54);
+    assert_eq!(super::ast::SUPPORTED_PATTERN_IDS.len(), 98);
+    assert_eq!(super::patterns::NATIVE_PATTERN_IDS.len(), 98);
 
     let scenario_ids: std::collections::BTreeSet<&str> =
         fixture.scenarios.iter().map(|s| s.id.as_str()).collect();

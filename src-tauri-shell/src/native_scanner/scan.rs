@@ -858,6 +858,14 @@ fn scan_full_pattern_history<D: ScanDataSource>(
 
         let is_oldest_page = bars.len() < window;
         let first_endpoint = if is_oldest_page { 0 } else { overlap };
+        let candle_props = if pattern_rules
+            .iter()
+            .any(|rule| super::patterns::is_candlestick_rule(rule))
+        {
+            Some(super::candlestick_patterns::CandleProps::compute(&bars))
+        } else {
+            None
+        };
 
         for index in (first_endpoint..bars.len()).rev() {
             if cancel.load(Ordering::SeqCst) {
@@ -876,6 +884,33 @@ fn scan_full_pattern_history<D: ScanDataSource>(
 
                 rules_evaluated += 1;
                 evaluated_history_endpoints += 1;
+                if let (Some(props), Some(pattern_id)) = (
+                    candle_props.as_ref(),
+                    super::patterns::pattern_rule_id(rule)
+                        .filter(|id| super::candlestick_patterns::is_candlestick_pattern_id(id)),
+                ) {
+                    match super::candlestick_patterns::evaluate_candlestick_at(
+                        pattern_id,
+                        &rule.id,
+                        &target.exchange,
+                        &target.symbol,
+                        props,
+                        &bars,
+                        index,
+                    ) {
+                        Some(Some(record)) => {
+                            groups.absorb_reverse(&mut endpoint_keys, record);
+                            if !matched_rule_ids.contains(&rule.id) {
+                                matched_rule_ids.push(rule.id.clone());
+                            }
+                        }
+                        Some(None) => {}
+                        None => {
+                            return fail(format!("Unsupported native pattern rule: {}.", rule.id));
+                        }
+                    }
+                    continue;
+                }
                 let from = (index + 1).saturating_sub(overlap);
                 match super::patterns::evaluate_pattern_rule(
                     rule,
@@ -1297,6 +1332,14 @@ fn scan_target<D: ScanDataSource>(
     // skipped. Each rule is evaluated over its own bounded window, latest-only or at every
     // historical endpoint, mirroring the detector's own endpoint ordering.
     let generated_at = format_date(bars[bars.len() - 1].date);
+    let candle_props = if pattern_rules
+        .iter()
+        .any(|rule| super::patterns::is_candlestick_rule(rule))
+    {
+        Some(super::candlestick_patterns::CandleProps::compute(&bars))
+    } else {
+        None
+    };
     for rule in pattern_rules {
         if cancel.load(Ordering::SeqCst) {
             break;
@@ -1307,6 +1350,69 @@ fn scan_target<D: ScanDataSource>(
             continue;
         }
         rules_evaluated += 1;
+        if let (Some(props), Some(pattern_id)) = (
+            candle_props.as_ref(),
+            super::patterns::pattern_rule_id(rule)
+                .filter(|id| super::candlestick_patterns::is_candlestick_pattern_id(id)),
+        ) {
+            if !request.evaluation.evaluate_history {
+                evaluated_history_endpoints += 1;
+                match super::candlestick_patterns::evaluate_candlestick_at(
+                    pattern_id,
+                    &rule.id,
+                    &target.exchange,
+                    &target.symbol,
+                    props,
+                    &bars,
+                    bars.len() - 1,
+                ) {
+                    Some(Some(record)) => {
+                        matches.push(record);
+                        matched_rule_ids.push(rule.id.clone());
+                    }
+                    Some(None) => {}
+                    None => had_error = true,
+                }
+                continue;
+            }
+            let start = super::patterns::PATTERN_HISTORY_ENDPOINT_START.max(required);
+            if bars.len() < start {
+                continue;
+            }
+            let mut index = start - 1;
+            while index < bars.len() {
+                if cancel.load(Ordering::SeqCst) {
+                    break;
+                }
+                evaluated_history_endpoints += 1;
+                let mut endpoint_keys: std::collections::BTreeSet<String> =
+                    std::collections::BTreeSet::new();
+                match super::candlestick_patterns::evaluate_candlestick_at(
+                    pattern_id,
+                    &rule.id,
+                    &target.exchange,
+                    &target.symbol,
+                    props,
+                    &bars,
+                    index,
+                ) {
+                    Some(Some(record)) => {
+                        groups.absorb(&mut endpoint_keys, record);
+                        if !matched_rule_ids.contains(&rule.id) {
+                            matched_rule_ids.push(rule.id.clone());
+                        }
+                    }
+                    Some(None) => {}
+                    None => {
+                        had_error = true;
+                        break;
+                    }
+                }
+                groups.end_endpoint(&endpoint_keys);
+                index += 1;
+            }
+            continue;
+        }
         if !request.evaluation.evaluate_history {
             let from = bars
                 .len()

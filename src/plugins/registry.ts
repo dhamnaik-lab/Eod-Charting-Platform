@@ -1,5 +1,6 @@
 import type { PluginEnabledMap, RegisteredPlugin } from '@/plugins/types';
 import { chartPatternScannerDefinitions } from '@/features/chartPatterns/definitions';
+import { candlestickScannerDefinitions } from '@/plugins/scanner/candlestickScanners';
 import { coreOhlcvScannerDefinitions } from '@/plugins/scanner/coreOhlcvScanners';
 import { dailyMarketScannerDefinitions } from '@/plugins/scanner/dailyMarketScanners';
 import { signalScannerDefinitions } from '@/plugins/scanner/signalScanners';
@@ -26,6 +27,7 @@ pluginHost.addReservedScannerIds([
   ...dailyMarketScannerDefinitions.map((definition) => definition.id),
   ...coreOhlcvScannerDefinitions.map((definition) => definition.id),
   ...chartPatternScannerDefinitions.map((definition) => definition.id),
+  ...candlestickScannerDefinitions.map((definition) => definition.id),
   ...signalScannerDefinitions.map((definition) => definition.id),
 ]);
 

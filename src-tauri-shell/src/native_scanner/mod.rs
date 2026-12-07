@@ -17,6 +17,7 @@
 
 pub mod ast;
 pub mod bar_alerts;
+pub mod candlestick_patterns;
 pub mod chart_patterns;
 pub mod core_results;
 mod custom_signals;

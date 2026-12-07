@@ -79,7 +79,7 @@ describe('NS-01 native scanner transport contract', () => {
     expect(capabilities.defaultEnabled).toBe(false);
     expect(capabilities.workerCount).toBe(3);
     expect(capabilities.supportedPatternIds).toEqual([...NATIVE_SUPPORTED_PATTERN_IDS]);
-    expect(capabilities.supportedPatternIds).toHaveLength(54);
+    expect(capabilities.supportedPatternIds).toHaveLength(98);
     expect(capabilities.supportedIndicatorNames).toEqual(['sma', 'ema', 'rsi', 'atr', 'volumeSma']);
     expect(capabilities.supportedUniverseSources).toEqual([
       'explicitTargets',
@@ -405,11 +405,13 @@ describe('NS-01 request validation boundary', () => {
 });
 
 describe('NS-01 opt-in safety properties', () => {
-  it('keeps native patterns limited to the 54 built-in chart-pattern ids', () => {
-    expect(NATIVE_SUPPORTED_PATTERN_IDS).toHaveLength(54);
-    expect(new Set(NATIVE_SUPPORTED_PATTERN_IDS).size).toBe(54);
+  it('keeps native patterns limited to the 98 built-in chart and candlestick pattern ids', () => {
+    expect(NATIVE_SUPPORTED_PATTERN_IDS).toHaveLength(98);
+    expect(new Set(NATIVE_SUPPORTED_PATTERN_IDS).size).toBe(98);
     expect(NATIVE_SUPPORTED_PATTERN_IDS).toContain('chart_exhaustion_gap');
     expect(NATIVE_SUPPORTED_PATTERN_IDS).toContain('chart_head_shoulders');
+    expect(NATIVE_SUPPORTED_PATTERN_IDS).toContain('candle_doji');
+    expect(NATIVE_SUPPORTED_PATTERN_IDS).toContain('candle_engulfing_bullish');
   });
 
   it('never reports native as enabled by default', () => {

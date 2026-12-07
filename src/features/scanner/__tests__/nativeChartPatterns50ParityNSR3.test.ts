@@ -86,8 +86,9 @@ function toNativeMatch(result: ScannerResult): NativeScanMatchV1 {
 describe('NS-R3 all 50 remaining chart patterns parity & routing', () => {
   it('registers all 54 built-in chart patterns and maintains a matching parity fixture bundle', async () => {
     const catalogPatternIds = chartPatternScannerDefinitions.map((d) => d.id);
-    expect(NATIVE_SUPPORTED_PATTERN_IDS).toHaveLength(54);
-    expect(new Set(NATIVE_SUPPORTED_PATTERN_IDS)).toEqual(new Set(catalogPatternIds));
+    const nativeChartPatternIds = NATIVE_SUPPORTED_PATTERN_IDS.filter((id) => id.startsWith('chart_'));
+    expect(nativeChartPatternIds).toHaveLength(54);
+    expect(new Set(nativeChartPatternIds)).toEqual(new Set(catalogPatternIds));
 
     if (process.env.GENERATE_NSR3_FIXTURES === '1') {
       await writeNativeChartPatterns50Fixtures();
@@ -124,9 +125,9 @@ describe('NS-R3 all 50 remaining chart patterns parity & routing', () => {
     }
   }, 60_000);
 
-  it('compiles AST expressions, supports all 54 patterns under maxRules = 72, and falls back on older shells or > 72 rules', async () => {
-    const all54 = [...NATIVE_SUPPORTED_PATTERN_IDS];
-    for (const id of all54) {
+  it('compiles AST expressions, supports all 98 patterns under maxRules = 120, and falls back on older shells or > 120 rules', async () => {
+    const allPatterns = [...NATIVE_SUPPORTED_PATTERN_IDS];
+    for (const id of allPatterns) {
       const compiledExpr = compileNativeScannerExpression(`pattern('${id}')`, {
         allowPattern: true,
       });
@@ -134,21 +135,22 @@ describe('NS-R3 all 50 remaining chart patterns parity & routing', () => {
       expect(compiledExpr.expression).toEqual({ kind: 'pattern', id });
     }
 
-    expect(NATIVE_SCAN_LIMITS.maxRules).toBe(72);
-    expect(canRunNatively(all54, undefined, false)).toBe(true);
-    expect(canRunNatively(all54, undefined, true)).toBe(true);
+    expect(NATIVE_SCAN_LIMITS.maxRules).toBe(120);
+    expect(canRunNatively(allPatterns, undefined, false)).toBe(true);
+    expect(canRunNatively(allPatterns, undefined, true)).toBe(true);
 
-    // Oversized (> 72 rules) selections must cleanly fall back to TypeScript without truncating.
-    const overLimit73 = Array.from({ length: NATIVE_SCAN_LIMITS.maxRules + 1 }, (_, i) => all54[i % all54.length]!);
-    expect(canRunNatively(overLimit73, undefined, false)).toBe(false);
-    expect(canRunNatively(overLimit73, undefined, true)).toBe(false);
-    expect(describeNativeUnsupportedScanners(overLimit73, false)).toContain('72');
+    // Oversized (> 120 rules) selections must cleanly fall back to TypeScript without truncating.
+    const overLimit = Array.from({ length: NATIVE_SCAN_LIMITS.maxRules + 1 }, (_, i) => allPatterns[i % allPatterns.length]!);
+    expect(canRunNatively(overLimit, undefined, false)).toBe(false);
+    expect(canRunNatively(overLimit, undefined, true)).toBe(false);
+    expect(describeNativeUnsupportedScanners(overLimit, false)).toContain('120');
     expect(describeNativeCapability()).toContain('54 built-in chart patterns');
+    expect(describeNativeCapability()).toContain('44 candlestick patterns');
     expect(describeNativeCapability()).toContain('daily market scanners');
     expect(describeNativeCapability()).toContain('on by default; automatic TypeScript fallback');
 
-    const compiledAll = compileNativeScannerRules(all54);
-    expect(compiledAll.rules).toHaveLength(54);
+    const compiledAll = compileNativeScannerRules(allPatterns);
+    expect(compiledAll.rules).toHaveLength(98);
     expect(compiledAll.unsupportedScannerIds).toEqual([]);
 
     const tsResult: ScannerRunOutput = {
@@ -160,11 +162,11 @@ describe('NS-R3 all 50 remaining chart patterns parity & routing', () => {
     };
     const runTypeScript = vi.fn(async () => tsResult);
     const start = vi.fn();
-    // Older shell advertising maxRules = 32 must fall back cleanly to TypeScript for 54 rules.
+    // Older shell advertising maxRules = 32 must fall back cleanly to TypeScript for 98 rules.
     const outcome = await runNativeOrTypeScriptScannerBatch(
       {
         targets: [{ exchange: 'NSE', symbol: 'TCS' }],
-        scannerIds: all54,
+        scannerIds: allPatterns,
         lookbackBars: 250,
         evaluateHistory: false,
         alertRules: [],
