@@ -201,6 +201,8 @@ export type {
   ValidationReport,
   DuplicateDateRepairReport,
   ApplyDuplicateDateRepairInput,
+  AdjustedEodStatus,
+  AdjustedEodSyncReport,
   Watchlist,
   WatchlistItem,
   WatchlistCreateInput,
@@ -411,6 +413,9 @@ export type DesktopApi = Pick<
   | 'validateBinaryParity'
   | 'previewLegacyDuplicateDateRepair'
   | 'applyLegacyDuplicateDateRepair'
+  | 'getAdjustedEodStatus'
+  | 'syncAdjustedEodStore'
+  | 'rebuildAdjustedEodStore'
   | 'onImportProgress'
   | 'onQuoteDeleteProgress'
   | 'onCorporateActionProgress'

@@ -583,6 +583,7 @@ pub(crate) fn notify_import_result(
             .unwrap_or(false);
     if changed_state {
         if let Some(folder_path) = database_file_path.parent() {
+            crate::database::adjusted_eod::try_sync_adjusted_eod_after_commit(folder_path);
             invalidate_cached_db_stats(app_handle, folder_path)?;
         }
         let snapshot = get_app_snapshot_internal(
@@ -684,6 +685,10 @@ pub async fn undo_manual_import_recovery(
         )?;
 
         if let Some(folder_path) = database_file_path.parent() {
+            crate::database::adjusted_eod::try_sync_adjusted_eod_after_commit_with_connection(
+                folder_path,
+                &connection,
+            );
             invalidate_cached_db_stats(&app_handle, folder_path)?;
         }
         let snapshot = get_app_snapshot_internal(

@@ -672,6 +672,15 @@ export function getTauriDesktopApi(): DesktopApi | null {
     applyLegacyDuplicateDateRepair: async (input) => {
       return tauriInvoke('apply_legacy_duplicate_date_repair', { input });
     },
+    getAdjustedEodStatus: async () => {
+      return tauriInvoke('get_adjusted_eod_status');
+    },
+    syncAdjustedEodStore: async () => {
+      return tauriInvoke('sync_adjusted_eod_store');
+    },
+    rebuildAdjustedEodStore: async () => {
+      return tauriInvoke('rebuild_adjusted_eod_store');
+    },
     onImportProgress: (callback) => {
       let unlisten: (() => void) | null = null;
       let disposed = false;

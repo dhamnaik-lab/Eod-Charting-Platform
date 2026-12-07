@@ -1,0 +1,1358 @@
+//! Derived per-symbol adjusted `.eod` mirror (`<db>/eod_adjusted/`).
+//!
+//! Raw `<db>/eod_data/` remains the immutable source of truth for Bhavcopy,
+//! Manual Import, Quote Editor, and recovery. Each file in `eod_adjusted/`
+//! materializes the canonical Option A adjustment basis
+//! (`Split + Bonus + Demerger + Rights`) using `eod_data` so external research
+//! tools, default-Adjusted charts, and native scanning can read pre-adjusted
+//! bars directly while preserving fail-closed staleness checks.
+
+use std::collections::{BTreeSet, HashMap, HashSet};
+use std::fs;
+use std::io::ErrorKind;
+use std::path::Path;
+use std::time::{Instant, UNIX_EPOCH};
+
+use rusqlite::{params, Connection, OptionalExtension};
+use serde::Serialize;
+use sha2::{Digest, Sha256};
+use tauri::AppHandle;
+
+use super::binary_eod::{date_to_u32, BinaryEodFile, EodRecord, DEFAULT_SCALE};
+use super::database_use::CanonicalAccess;
+use super::eod_data::{
+    canonical_member_symbols, load_canonical_adjusted_price_rows, resolve_instrument_context,
+};
+use super::storage_paths::{
+    adjusted_eod_directory, adjusted_eod_path, adjusted_eod_root, adjusted_eod_write_path, eod_path,
+};
+use super::{
+    get_price_storage_mode, open_connection_for_folder, open_read_only_connection_for_folder,
+    resolve_active_database_folder, AppResult, CorporateActionRow, PriceRow, PriceStorageMode,
+    ResolvedInstrumentContext,
+};
+
+pub const CANONICAL_ADJUSTED_BASIS_KEY: &str = "split_bonus_demerger_rights_v1";
+pub const CANONICAL_ADJUSTED_BASIS_LABEL: &str = "Split + Bonus + Demerger + Rights";
+pub const CANONICAL_INCLUDE_DIVIDENDS: bool = false;
+pub const CANONICAL_INCLUDE_RIGHTS: bool = true;
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct AdjustedEodStatus {
+    pub basis_key: String,
+    pub basis_label: String,
+    pub store_exists: bool,
+    pub output_folder: String,
+    pub total_instruments: u32,
+    pub synced_count: u32,
+    pub stale_count: u32,
+    pub missing_count: u32,
+    pub orphan_count: u32,
+    pub total_bytes: u64,
+    pub last_synced_at_utc: Option<String>,
+}
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct AdjustedEodSyncReport {
+    pub basis_key: String,
+    pub basis_label: String,
+    pub mode: String,
+    pub output_folder: String,
+    pub symbols_inspected: u32,
+    pub symbols_written: u32,
+    pub symbols_up_to_date: u32,
+    pub symbols_skipped_empty: u32,
+    pub orphans_removed: u32,
+    pub records_written: u64,
+    pub total_bytes: u64,
+    pub duration_ms: u128,
+    pub errors: Vec<String>,
+}
+
+#[derive(Debug, Clone, Default)]
+struct RawSqliteStats {
+    count: i64,
+    min_date: String,
+    max_date: String,
+    sum_open: f64,
+    sum_high: f64,
+    sum_low: f64,
+    sum_close: f64,
+    sum_volume: f64,
+}
+
+#[derive(Debug, Clone)]
+struct SyncStateRow {
+    basis_key: String,
+    raw_fingerprint: String,
+    ca_fingerprint: String,
+    file_size: u64,
+    synced_at_utc: String,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum SymbolSyncOutcome {
+    UpToDate,
+    Written { records: u64 },
+    SkippedEmpty,
+}
+
+#[tauri::command]
+pub async fn get_adjusted_eod_status(app: AppHandle) -> AppResult<AdjustedEodStatus> {
+    crate::ui_thread::run_off_main_thread(move || get_adjusted_eod_status_blocking(app)).await
+}
+
+pub(crate) fn get_adjusted_eod_status_blocking(app: AppHandle) -> AppResult<AdjustedEodStatus> {
+    let folder_path = resolve_active_database_folder(&app)?
+        .ok_or_else(|| "Open a database before inspecting Adjusted EOD storage.".to_string())?;
+    let connection = open_read_only_connection_for_folder(&folder_path)?;
+    get_adjusted_eod_status_for_folder(&folder_path, &connection)
+}
+
+#[tauri::command]
+pub async fn sync_adjusted_eod_store(app: AppHandle) -> AppResult<AdjustedEodSyncReport> {
+    crate::ui_thread::run_off_main_thread_write(move || sync_adjusted_eod_store_blocking(app)).await
+}
+
+pub(crate) fn sync_adjusted_eod_store_blocking(app: AppHandle) -> AppResult<AdjustedEodSyncReport> {
+    let folder_path = resolve_active_database_folder(&app)?
+        .ok_or_else(|| "Open a database before syncing Adjusted EOD storage.".to_string())?;
+    let connection = open_connection_for_folder(&folder_path, false)?;
+    sync_adjusted_eod_for_folder(&folder_path, &connection, false)
+}
+
+#[tauri::command]
+pub async fn rebuild_adjusted_eod_store(app: AppHandle) -> AppResult<AdjustedEodSyncReport> {
+    crate::ui_thread::run_off_main_thread_write(move || rebuild_adjusted_eod_store_blocking(app))
+        .await
+}
+
+pub(crate) fn rebuild_adjusted_eod_store_blocking(
+    app: AppHandle,
+) -> AppResult<AdjustedEodSyncReport> {
+    let folder_path = resolve_active_database_folder(&app)?
+        .ok_or_else(|| "Open a database before rebuilding Adjusted EOD storage.".to_string())?;
+    let connection = open_connection_for_folder(&folder_path, false)?;
+    sync_adjusted_eod_for_folder(&folder_path, &connection, true)
+}
+
+pub(crate) fn adjusted_eod_store_initialized(folder: &Path) -> bool {
+    adjusted_eod_root(folder)
+        .map(|root| root.is_dir())
+        .unwrap_or(false)
+}
+
+#[allow(dead_code)]
+pub(crate) fn is_symbol_adjusted_eod_fresh(
+    folder: &Path,
+    connection: &Connection,
+    exchange: &str,
+    symbol: &str,
+) -> AppResult<bool> {
+    let Some(context) = resolve_instrument_context(connection, symbol, exchange)? else {
+        return Ok(false);
+    };
+    let path = adjusted_eod_path(folder, &context.exchange, &context.current_symbol)?;
+    let Some(file_len) = regular_file_len(&path)? else {
+        return Ok(false);
+    };
+    let Some(state) = load_sync_state_row(connection, &context.exchange, &context.current_symbol)?
+    else {
+        return Ok(false);
+    };
+    if state.basis_key != CANONICAL_ADJUSTED_BASIS_KEY || state.file_size != file_len {
+        return Ok(false);
+    }
+    let storage_mode = get_price_storage_mode(connection)?;
+    let raw_fp = compute_raw_fingerprint_single(folder, connection, storage_mode, &context)?;
+    let ca_fp = compute_ca_fingerprint(&context.corporate_actions);
+    Ok(state.raw_fingerprint == raw_fp && state.ca_fingerprint == ca_fp)
+}
+
+pub(crate) fn get_adjusted_eod_status_for_folder(
+    folder: &Path,
+    connection: &Connection,
+) -> AppResult<AdjustedEodStatus> {
+    let root = adjusted_eod_root(folder)?;
+    let store_exists = root.is_dir();
+    let storage_mode = get_price_storage_mode(connection)?;
+    let contexts = load_canonical_active_contexts(connection)?;
+    let sqlite_stats = load_all_raw_sqlite_stats(connection)?;
+    let sync_states = load_all_sync_state_rows(connection)?;
+
+    let mut synced_count = 0_u32;
+    let mut stale_count = 0_u32;
+    let mut missing_count = 0_u32;
+    let mut active_keys = HashSet::with_capacity(contexts.len());
+
+    for context in &contexts {
+        let key = (context.exchange.clone(), context.current_symbol.clone());
+        active_keys.insert(key.clone());
+
+        let path = adjusted_eod_path(folder, &context.exchange, &context.current_symbol)?;
+        let file_len = regular_file_len(&path)?;
+        let state = sync_states.get(&key);
+
+        match (file_len, state) {
+            (None, _) => {
+                missing_count += 1;
+            }
+            (Some(_), None) => {
+                stale_count += 1;
+            }
+            (Some(len), Some(row)) => {
+                let raw_fp = compute_raw_fingerprint_with_stats(
+                    folder,
+                    storage_mode,
+                    context,
+                    sqlite_stats.get(&key_for_exchange(&context.exchange)),
+                )?;
+                let ca_fp = compute_ca_fingerprint(&context.corporate_actions);
+                if row.basis_key == CANONICAL_ADJUSTED_BASIS_KEY
+                    && row.file_size == len
+                    && row.raw_fingerprint == raw_fp
+                    && row.ca_fingerprint == ca_fp
+                {
+                    synced_count += 1;
+                } else {
+                    stale_count += 1;
+                }
+            }
+        }
+    }
+
+    let (disk_files, total_bytes) = scan_adjusted_eod_disk_files(&root)?;
+    let orphan_count = disk_files
+        .into_iter()
+        .filter(|(exchange, symbol, _)| !active_keys.contains(&(exchange.clone(), symbol.clone())))
+        .count() as u32;
+    let last_synced_at_utc = sync_states
+        .values()
+        .map(|row| row.synced_at_utc.as_str())
+        .max()
+        .map(|value| value.to_string());
+
+    Ok(AdjustedEodStatus {
+        basis_key: CANONICAL_ADJUSTED_BASIS_KEY.to_string(),
+        basis_label: CANONICAL_ADJUSTED_BASIS_LABEL.to_string(),
+        store_exists,
+        output_folder: root.to_string_lossy().to_string(),
+        total_instruments: contexts.len() as u32,
+        synced_count,
+        stale_count,
+        missing_count,
+        orphan_count,
+        total_bytes,
+        last_synced_at_utc,
+    })
+}
+
+pub(crate) fn sync_adjusted_eod_for_folder(
+    folder: &Path,
+    connection: &Connection,
+    full_rebuild: bool,
+) -> AppResult<AdjustedEodSyncReport> {
+    let _canonical = CanonicalAccess::lock_writer_for_database(folder)?;
+    sync_adjusted_eod_for_folder_unlocked(folder, connection, full_rebuild)
+}
+
+pub(crate) fn try_sync_adjusted_eod_after_commit(folder: &Path) {
+    if !adjusted_eod_store_initialized(folder) {
+        return;
+    }
+    let connection = match open_connection_for_folder(folder, false) {
+        Ok(connection) => connection,
+        Err(error) => {
+            crate::runtime::log_data_path_event(
+                "WARN",
+                &format!("adjusted-eod post-commit open failed: {error}"),
+            );
+            return;
+        }
+    };
+    try_sync_adjusted_eod_after_commit_with_connection(folder, &connection);
+}
+
+pub(crate) fn try_sync_adjusted_eod_after_commit_with_connection(
+    folder: &Path,
+    connection: &Connection,
+) {
+    if !adjusted_eod_store_initialized(folder) {
+        return;
+    }
+    if let Err(error) = sync_adjusted_eod_for_folder_unlocked(folder, connection, false) {
+        crate::runtime::log_data_path_event(
+            "WARN",
+            &format!("adjusted-eod post-commit incremental sync failed: {error}"),
+        );
+    }
+}
+
+pub(crate) fn try_refresh_adjusted_eod_for_symbols(
+    folder: &Path,
+    connection: &Connection,
+    targets: &[(String, String)],
+) {
+    if !adjusted_eod_store_initialized(folder) || targets.is_empty() {
+        return;
+    }
+
+    let storage_mode = match get_price_storage_mode(connection) {
+        Ok(mode) => mode,
+        Err(error) => {
+            crate::runtime::log_data_path_event(
+                "WARN",
+                &format!("adjusted-eod refresh storage-mode lookup failed: {error}"),
+            );
+            return;
+        }
+    };
+
+    let mut seen_inputs = HashSet::new();
+    let mut refreshed_canonicals = HashSet::new();
+    for (raw_exchange, raw_symbol) in targets {
+        let exchange = raw_exchange.trim().to_ascii_uppercase();
+        let symbol = raw_symbol.trim().to_ascii_uppercase();
+        if exchange.is_empty()
+            || symbol.is_empty()
+            || !seen_inputs.insert((exchange.clone(), symbol.clone()))
+        {
+            continue;
+        }
+        match resolve_instrument_context(connection, &symbol, &exchange) {
+            Ok(Some(context)) => {
+                let canonical_key = (context.exchange.clone(), context.current_symbol.clone());
+                if refreshed_canonicals.insert(canonical_key) {
+                    if let Err(error) = sync_symbol_with_context_single(
+                        folder,
+                        connection,
+                        storage_mode,
+                        &context,
+                        false,
+                    ) {
+                        crate::runtime::log_data_path_event(
+                            "WARN",
+                            &format!(
+                                "adjusted-eod refresh failed for {}:{}: {error}",
+                                context.exchange, context.current_symbol
+                            ),
+                        );
+                    }
+                }
+                for member in canonical_member_symbols(&context) {
+                    if member != context.current_symbol {
+                        if let Err(error) = remove_adjusted_symbol_and_state(
+                            folder,
+                            connection,
+                            &context.exchange,
+                            &member,
+                        ) {
+                            crate::runtime::log_data_path_event(
+                                "WARN",
+                                &format!(
+                                    "adjusted-eod predecessor cleanup failed for {}:{}: {error}",
+                                    context.exchange, member
+                                ),
+                            );
+                        }
+                    }
+                }
+            }
+            Ok(None) => {
+                if let Err(error) =
+                    remove_adjusted_symbol_and_state(folder, connection, &exchange, &symbol)
+                {
+                    crate::runtime::log_data_path_event(
+                        "WARN",
+                        &format!("adjusted-eod removal failed for {exchange}:{symbol}: {error}"),
+                    );
+                }
+            }
+            Err(error) => {
+                crate::runtime::log_data_path_event(
+                    "WARN",
+                    &format!("adjusted-eod context lookup failed for {exchange}:{symbol}: {error}"),
+                );
+            }
+        }
+    }
+}
+
+fn sync_adjusted_eod_for_folder_unlocked(
+    folder: &Path,
+    connection: &Connection,
+    full_rebuild: bool,
+) -> AppResult<AdjustedEodSyncReport> {
+    let started = Instant::now();
+    let root = adjusted_eod_root(folder)?;
+    fs::create_dir_all(&root).map_err(|error| error.to_string())?;
+
+    let storage_mode = get_price_storage_mode(connection)?;
+    let contexts = load_canonical_active_contexts(connection)?;
+    let sqlite_stats = load_all_raw_sqlite_stats(connection)?;
+    let sync_states = load_all_sync_state_rows(connection)?;
+
+    let mut symbols_written = 0_u32;
+    let mut symbols_up_to_date = 0_u32;
+    let mut symbols_skipped_empty = 0_u32;
+    let mut records_written = 0_u64;
+    let mut errors = Vec::new();
+    let mut kept_keys = HashSet::with_capacity(contexts.len());
+
+    for context in &contexts {
+        let key = (context.exchange.clone(), context.current_symbol.clone());
+        match sync_symbol_with_preloaded(
+            folder,
+            connection,
+            storage_mode,
+            context,
+            sqlite_stats.get(&key_for_exchange(&context.exchange)),
+            sync_states.get(&key),
+            full_rebuild,
+        ) {
+            Ok(SymbolSyncOutcome::UpToDate) => {
+                symbols_up_to_date += 1;
+                kept_keys.insert(key);
+            }
+            Ok(SymbolSyncOutcome::Written { records }) => {
+                symbols_written += 1;
+                records_written += records;
+                kept_keys.insert(key);
+            }
+            Ok(SymbolSyncOutcome::SkippedEmpty) => {
+                symbols_skipped_empty += 1;
+            }
+            Err(error) => {
+                errors.push(format!(
+                    "{}:{}: {error}",
+                    context.exchange, context.current_symbol
+                ));
+                if adjusted_eod_path(folder, &context.exchange, &context.current_symbol)
+                    .ok()
+                    .and_then(|path| regular_file_len(&path).ok().flatten())
+                    .is_some()
+                {
+                    kept_keys.insert(key);
+                }
+            }
+        }
+    }
+
+    let mut orphans_removed = 0_u32;
+    let (disk_files, _) = scan_adjusted_eod_disk_files(&root)?;
+    for (exchange, symbol, path) in disk_files {
+        if !kept_keys.contains(&(exchange.clone(), symbol.clone())) {
+            match fs::remove_file(&path) {
+                Ok(()) => {
+                    orphans_removed += 1;
+                }
+                Err(error) if error.kind() == ErrorKind::NotFound => {}
+                Err(error) => {
+                    errors.push(format!("remove orphan {exchange}:{symbol}: {error}"));
+                }
+            }
+        }
+    }
+
+    for (exchange, symbol) in sync_states.keys() {
+        if !kept_keys.contains(&(exchange.clone(), symbol.clone())) {
+            if let Err(error) = delete_sync_state_row(connection, exchange, symbol) {
+                errors.push(format!("prune sync row {exchange}:{symbol}: {error}"));
+            }
+        }
+    }
+
+    let (_, total_bytes) = scan_adjusted_eod_disk_files(&root)?;
+
+    Ok(AdjustedEodSyncReport {
+        basis_key: CANONICAL_ADJUSTED_BASIS_KEY.to_string(),
+        basis_label: CANONICAL_ADJUSTED_BASIS_LABEL.to_string(),
+        mode: if full_rebuild {
+            "rebuild".to_string()
+        } else {
+            "incremental".to_string()
+        },
+        output_folder: root.to_string_lossy().to_string(),
+        symbols_inspected: contexts.len() as u32,
+        symbols_written,
+        symbols_up_to_date,
+        symbols_skipped_empty,
+        orphans_removed,
+        records_written,
+        total_bytes,
+        duration_ms: started.elapsed().as_millis(),
+        errors,
+    })
+}
+
+fn sync_symbol_with_context_single(
+    folder: &Path,
+    connection: &Connection,
+    storage_mode: PriceStorageMode,
+    context: &ResolvedInstrumentContext,
+    force: bool,
+) -> AppResult<SymbolSyncOutcome> {
+    let raw_fp = compute_raw_fingerprint_single(folder, connection, storage_mode, context)?;
+    let ca_fp = compute_ca_fingerprint(&context.corporate_actions);
+    let existing = load_sync_state_row(connection, &context.exchange, &context.current_symbol)?;
+    sync_symbol_inner(
+        folder,
+        connection,
+        context,
+        raw_fp,
+        ca_fp,
+        existing.as_ref(),
+        force,
+    )
+}
+
+fn sync_symbol_with_preloaded(
+    folder: &Path,
+    connection: &Connection,
+    storage_mode: PriceStorageMode,
+    context: &ResolvedInstrumentContext,
+    exchange_stats: Option<&HashMap<String, RawSqliteStats>>,
+    existing: Option<&SyncStateRow>,
+    force: bool,
+) -> AppResult<SymbolSyncOutcome> {
+    let raw_fp = compute_raw_fingerprint_with_stats(folder, storage_mode, context, exchange_stats)?;
+    let ca_fp = compute_ca_fingerprint(&context.corporate_actions);
+    sync_symbol_inner(folder, connection, context, raw_fp, ca_fp, existing, force)
+}
+
+fn sync_symbol_inner(
+    folder: &Path,
+    connection: &Connection,
+    context: &ResolvedInstrumentContext,
+    raw_fp: String,
+    ca_fp: String,
+    existing: Option<&SyncStateRow>,
+    force: bool,
+) -> AppResult<SymbolSyncOutcome> {
+    let target_path = adjusted_eod_write_path(folder, &context.exchange, &context.current_symbol)?;
+    if !force {
+        if let (Some(state), Some(file_len)) = (existing, regular_file_len(&target_path)?) {
+            if state.basis_key == CANONICAL_ADJUSTED_BASIS_KEY
+                && state.file_size == file_len
+                && state.raw_fingerprint == raw_fp
+                && state.ca_fingerprint == ca_fp
+            {
+                return Ok(SymbolSyncOutcome::UpToDate);
+            }
+        }
+    }
+
+    let rows = load_canonical_adjusted_price_rows(
+        folder,
+        connection,
+        context,
+        CANONICAL_INCLUDE_DIVIDENDS,
+        CANONICAL_INCLUDE_RIGHTS,
+    )?;
+    if rows.is_empty() {
+        remove_adjusted_symbol_and_state(
+            folder,
+            connection,
+            &context.exchange,
+            &context.current_symbol,
+        )?;
+        return Ok(SymbolSyncOutcome::SkippedEmpty);
+    }
+
+    let exchange_dir = adjusted_eod_directory(folder, &context.exchange)?;
+    fs::create_dir_all(&exchange_dir).map_err(|error| error.to_string())?;
+
+    let last_trade_date = rows.last().map(|row| row.date.clone());
+    let mut records = price_rows_to_eod_records(&rows);
+    let written_file = BinaryEodFile::write_all(
+        &target_path,
+        &context.current_symbol,
+        &context.exchange,
+        DEFAULT_SCALE,
+        &mut records,
+    )?;
+    let written_count = written_file.header.record_count as i64;
+    let file_size = regular_file_len(&target_path)?.unwrap_or(0);
+
+    upsert_sync_state_row(
+        connection,
+        &context.exchange,
+        &context.current_symbol,
+        &raw_fp,
+        &ca_fp,
+        written_count,
+        last_trade_date.as_deref(),
+        file_size,
+    )?;
+
+    Ok(SymbolSyncOutcome::Written {
+        records: written_count as u64,
+    })
+}
+
+fn price_rows_to_eod_records(rows: &[PriceRow]) -> Vec<EodRecord> {
+    let scale = DEFAULT_SCALE as f64;
+    rows.iter()
+        .map(|row| EodRecord {
+            date: date_to_u32(&row.date),
+            flags: 0,
+            open: (row.open * scale).round() as i64,
+            high: (row.high * scale).round() as i64,
+            low: (row.low * scale).round() as i64,
+            close: (row.close * scale).round() as i64,
+            prev_close: (row.prev_close.unwrap_or(0.0) * scale).round() as i64,
+            volume: row.volume.max(0) as u64,
+            oi: row.open_interest.max(0) as u64,
+        })
+        .collect()
+}
+
+fn load_canonical_active_contexts(
+    connection: &Connection,
+) -> AppResult<Vec<ResolvedInstrumentContext>> {
+    let mut stmt = connection
+        .prepare(
+            "SELECT DISTINCT exchange, symbol
+             FROM instruments
+             WHERE COALESCE(is_active, 1) = 1
+             ORDER BY exchange ASC, symbol ASC",
+        )
+        .map_err(|error| error.to_string())?;
+    let rows = stmt
+        .query_map([], |row| {
+            Ok((row.get::<_, String>(0)?, row.get::<_, String>(1)?))
+        })
+        .map_err(|error| error.to_string())?
+        .collect::<Result<Vec<_>, _>>()
+        .map_err(|error| error.to_string())?;
+
+    let mut seen = BTreeSet::new();
+    let mut contexts = Vec::new();
+    for (exchange, symbol) in rows {
+        if let Some(context) = resolve_instrument_context(connection, &symbol, &exchange)? {
+            let key = (context.exchange.clone(), context.current_symbol.clone());
+            if seen.insert(key) {
+                contexts.push(context);
+            }
+        }
+    }
+    Ok(contexts)
+}
+
+fn key_for_exchange(exchange: &str) -> String {
+    exchange.trim().to_ascii_uppercase()
+}
+
+fn load_all_raw_sqlite_stats(
+    connection: &Connection,
+) -> AppResult<HashMap<String, HashMap<String, RawSqliteStats>>> {
+    let mut stmt = connection
+        .prepare(
+            "SELECT
+               exchange,
+               symbol,
+               COUNT(*),
+               COALESCE(MIN(date), ''),
+               COALESCE(MAX(date), ''),
+               COALESCE(TOTAL(open), 0.0),
+               COALESCE(TOTAL(high), 0.0),
+               COALESCE(TOTAL(low), 0.0),
+               COALESCE(TOTAL(close), 0.0),
+               COALESCE(TOTAL(volume), 0.0)
+             FROM eod_prices
+             GROUP BY exchange, symbol",
+        )
+        .map_err(|error| error.to_string())?;
+    let mut out: HashMap<String, HashMap<String, RawSqliteStats>> = HashMap::new();
+    let rows = stmt
+        .query_map([], |row| {
+            Ok((
+                row.get::<_, String>(0)?,
+                row.get::<_, String>(1)?,
+                RawSqliteStats {
+                    count: row.get(2)?,
+                    min_date: row.get(3)?,
+                    max_date: row.get(4)?,
+                    sum_open: row.get(5)?,
+                    sum_high: row.get(6)?,
+                    sum_low: row.get(7)?,
+                    sum_close: row.get(8)?,
+                    sum_volume: row.get(9)?,
+                },
+            ))
+        })
+        .map_err(|error| error.to_string())?;
+    for row in rows {
+        let (exchange, symbol, stats) = row.map_err(|error| error.to_string())?;
+        out.entry(key_for_exchange(&exchange))
+            .or_default()
+            .insert(symbol.trim().to_ascii_uppercase(), stats);
+    }
+    Ok(out)
+}
+
+fn load_single_raw_sqlite_stats(
+    connection: &Connection,
+    exchange: &str,
+    symbol: &str,
+) -> AppResult<RawSqliteStats> {
+    connection
+        .query_row(
+            "SELECT
+               COUNT(*),
+               COALESCE(MIN(date), ''),
+               COALESCE(MAX(date), ''),
+               COALESCE(TOTAL(open), 0.0),
+               COALESCE(TOTAL(high), 0.0),
+               COALESCE(TOTAL(low), 0.0),
+               COALESCE(TOTAL(close), 0.0),
+               COALESCE(TOTAL(volume), 0.0)
+             FROM eod_prices
+             WHERE exchange = ? AND symbol = ?",
+            params![exchange, symbol],
+            |row| {
+                Ok(RawSqliteStats {
+                    count: row.get(0)?,
+                    min_date: row.get(1)?,
+                    max_date: row.get(2)?,
+                    sum_open: row.get(3)?,
+                    sum_high: row.get(4)?,
+                    sum_low: row.get(5)?,
+                    sum_close: row.get(6)?,
+                    sum_volume: row.get(7)?,
+                })
+            },
+        )
+        .map_err(|error| error.to_string())
+}
+
+fn compute_raw_fingerprint_single(
+    folder: &Path,
+    connection: &Connection,
+    storage_mode: PriceStorageMode,
+    context: &ResolvedInstrumentContext,
+) -> AppResult<String> {
+    let members = canonical_member_symbols(context);
+    let mut member_stats = HashMap::with_capacity(members.len());
+    for member in &members {
+        let stats = load_single_raw_sqlite_stats(connection, &context.exchange, member)?;
+        member_stats.insert(member.trim().to_ascii_uppercase(), stats);
+    }
+    compute_raw_fingerprint_with_stats(folder, storage_mode, context, Some(&member_stats))
+}
+
+fn compute_raw_fingerprint_with_stats(
+    folder: &Path,
+    storage_mode: PriceStorageMode,
+    context: &ResolvedInstrumentContext,
+    exchange_stats: Option<&HashMap<String, RawSqliteStats>>,
+) -> AppResult<String> {
+    let mut hasher = Sha256::new();
+    let mode_tag = storage_mode.as_str();
+    hasher.update(mode_tag.as_bytes());
+    hasher.update([0]);
+    hasher.update(context.exchange.as_bytes());
+    hasher.update([0]);
+    hasher.update(context.current_symbol.as_bytes());
+
+    let default_stats = RawSqliteStats::default();
+    for member in canonical_member_symbols(context) {
+        hasher.update([1]);
+        hasher.update(member.as_bytes());
+        hasher.update([0]);
+
+        let raw_bin_path = eod_path(folder, &context.exchange, &member)?;
+        match regular_file_meta(&raw_bin_path)? {
+            Some((len, mtime_ns)) => {
+                hasher.update(b"file");
+                hasher.update(len.to_le_bytes());
+                hasher.update(mtime_ns.to_le_bytes());
+            }
+            None => {
+                hasher.update(b"nofile");
+            }
+        }
+
+        let stats = exchange_stats
+            .and_then(|map| map.get(&member.trim().to_ascii_uppercase()))
+            .unwrap_or(&default_stats);
+        hasher.update(stats.count.to_le_bytes());
+        hasher.update(stats.min_date.as_bytes());
+        hasher.update([0]);
+        hasher.update(stats.max_date.as_bytes());
+        hasher.update([0]);
+        hasher.update(stats.sum_open.to_bits().to_le_bytes());
+        hasher.update(stats.sum_high.to_bits().to_le_bytes());
+        hasher.update(stats.sum_low.to_bits().to_le_bytes());
+        hasher.update(stats.sum_close.to_bits().to_le_bytes());
+        hasher.update(stats.sum_volume.to_bits().to_le_bytes());
+    }
+
+    Ok(format!("{:x}", hasher.finalize()))
+}
+
+fn compute_ca_fingerprint(actions: &[CorporateActionRow]) -> String {
+    let mut canonical_actions: Vec<(&str, &str, i64, u64, i64)> = actions
+        .iter()
+        .filter(|action| {
+            action.source.as_deref() != Some("LEGACY_MUTATED")
+                && matches!(
+                    action.action_type.as_str(),
+                    "SPLIT" | "BONUS" | "DEMERGER" | "RIGHTS"
+                )
+        })
+        .map(|action| {
+            (
+                action.effective_date.as_str(),
+                action.action_type.as_str(),
+                action.id,
+                action.factor.to_bits(),
+                action.adjust_volume,
+            )
+        })
+        .collect();
+    canonical_actions.sort_unstable();
+
+    let mut hasher = Sha256::new();
+    hasher.update(CANONICAL_ADJUSTED_BASIS_KEY.as_bytes());
+    for (effective_date, action_type, id, factor_bits, adjust_volume) in canonical_actions {
+        hasher.update([1]);
+        hasher.update(effective_date.as_bytes());
+        hasher.update([0]);
+        hasher.update(action_type.as_bytes());
+        hasher.update([0]);
+        hasher.update(id.to_le_bytes());
+        hasher.update(factor_bits.to_le_bytes());
+        hasher.update(adjust_volume.to_le_bytes());
+    }
+    format!("{:x}", hasher.finalize())
+}
+
+fn regular_file_len(path: &Path) -> AppResult<Option<u64>> {
+    Ok(regular_file_meta(path)?.map(|(len, _)| len))
+}
+
+fn regular_file_meta(path: &Path) -> AppResult<Option<(u64, i128)>> {
+    let metadata = match fs::symlink_metadata(path) {
+        Ok(metadata) => metadata,
+        Err(error) if error.kind() == ErrorKind::NotFound => return Ok(None),
+        Err(error) => {
+            return Err(format!(
+                "Cannot inspect storage file {}: {error}",
+                path.display()
+            ))
+        }
+    };
+    #[cfg(windows)]
+    {
+        use std::os::windows::fs::MetadataExt;
+        const FILE_ATTRIBUTE_REPARSE_POINT: u32 = 0x400;
+        if metadata.file_attributes() & FILE_ATTRIBUTE_REPARSE_POINT != 0 {
+            return Err(format!(
+                "Storage file is a reparse point: {}",
+                path.display()
+            ));
+        }
+    }
+    if metadata.file_type().is_symlink() || !metadata.is_file() {
+        return Err(format!("Unexpected storage file type: {}", path.display()));
+    }
+    let mtime_ns = metadata
+        .modified()
+        .ok()
+        .and_then(|modified| modified.duration_since(UNIX_EPOCH).ok())
+        .map(|duration| duration.as_nanos() as i128)
+        .unwrap_or(0);
+    Ok(Some((metadata.len(), mtime_ns)))
+}
+
+fn load_sync_state_row(
+    connection: &Connection,
+    exchange: &str,
+    symbol: &str,
+) -> AppResult<Option<SyncStateRow>> {
+    connection
+        .query_row(
+            "SELECT basis_key, raw_fingerprint, ca_fingerprint, file_size, synced_at_utc
+             FROM adjusted_eod_sync_state
+             WHERE exchange = ? AND symbol = ?",
+            params![exchange, symbol],
+            |row| {
+                Ok(SyncStateRow {
+                    basis_key: row.get(0)?,
+                    raw_fingerprint: row.get(1)?,
+                    ca_fingerprint: row.get(2)?,
+                    file_size: row.get::<_, i64>(3)?.max(0) as u64,
+                    synced_at_utc: row.get(4)?,
+                })
+            },
+        )
+        .optional()
+        .map_err(|error| error.to_string())
+}
+
+fn load_all_sync_state_rows(
+    connection: &Connection,
+) -> AppResult<HashMap<(String, String), SyncStateRow>> {
+    let mut stmt = connection
+        .prepare(
+            "SELECT exchange, symbol, basis_key, raw_fingerprint, ca_fingerprint, file_size, synced_at_utc
+             FROM adjusted_eod_sync_state",
+        )
+        .map_err(|error| error.to_string())?;
+    let rows = stmt
+        .query_map([], |row| {
+            Ok((
+                row.get::<_, String>(0)?,
+                row.get::<_, String>(1)?,
+                SyncStateRow {
+                    basis_key: row.get(2)?,
+                    raw_fingerprint: row.get(3)?,
+                    ca_fingerprint: row.get(4)?,
+                    file_size: row.get::<_, i64>(5)?.max(0) as u64,
+                    synced_at_utc: row.get(6)?,
+                },
+            ))
+        })
+        .map_err(|error| error.to_string())?;
+    let mut map = HashMap::new();
+    for row in rows {
+        let (exchange, symbol, state) = row.map_err(|error| error.to_string())?;
+        map.insert((exchange, symbol), state);
+    }
+    Ok(map)
+}
+
+#[allow(clippy::too_many_arguments)]
+fn upsert_sync_state_row(
+    connection: &Connection,
+    exchange: &str,
+    symbol: &str,
+    raw_fingerprint: &str,
+    ca_fingerprint: &str,
+    bar_count: i64,
+    last_trade_date: Option<&str>,
+    file_size: u64,
+) -> AppResult<()> {
+    connection
+        .execute(
+            "INSERT INTO adjusted_eod_sync_state (
+               exchange, symbol, basis_key, raw_fingerprint, ca_fingerprint,
+               bar_count, last_trade_date, file_size, synced_at_utc
+             ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, datetime('now'))
+             ON CONFLICT(exchange, symbol) DO UPDATE SET
+               basis_key = excluded.basis_key,
+               raw_fingerprint = excluded.raw_fingerprint,
+               ca_fingerprint = excluded.ca_fingerprint,
+               bar_count = excluded.bar_count,
+               last_trade_date = excluded.last_trade_date,
+               file_size = excluded.file_size,
+               synced_at_utc = excluded.synced_at_utc",
+            params![
+                exchange,
+                symbol,
+                CANONICAL_ADJUSTED_BASIS_KEY,
+                raw_fingerprint,
+                ca_fingerprint,
+                bar_count,
+                last_trade_date,
+                file_size as i64,
+            ],
+        )
+        .map_err(|error| error.to_string())?;
+    Ok(())
+}
+
+fn delete_sync_state_row(connection: &Connection, exchange: &str, symbol: &str) -> AppResult<()> {
+    connection
+        .execute(
+            "DELETE FROM adjusted_eod_sync_state WHERE exchange = ? AND symbol = ?",
+            params![exchange, symbol],
+        )
+        .map_err(|error| error.to_string())?;
+    Ok(())
+}
+
+fn remove_adjusted_symbol_and_state(
+    folder: &Path,
+    connection: &Connection,
+    exchange: &str,
+    symbol: &str,
+) -> AppResult<()> {
+    let path = adjusted_eod_path(folder, exchange, symbol)?;
+    match fs::remove_file(&path) {
+        Ok(()) => {}
+        Err(error) if error.kind() == ErrorKind::NotFound => {}
+        Err(error) => return Err(error.to_string()),
+    }
+    delete_sync_state_row(connection, exchange, symbol)
+}
+
+fn scan_adjusted_eod_disk_files(
+    root: &Path,
+) -> AppResult<(Vec<(String, String, std::path::PathBuf)>, u64)> {
+    let mut files = Vec::new();
+    let mut total_bytes = 0_u64;
+    if !root.exists() {
+        return Ok((files, 0));
+    }
+    let exchanges = fs::read_dir(root).map_err(|error| error.to_string())?;
+    for ex_entry in exchanges {
+        let ex_entry = ex_entry.map_err(|error| error.to_string())?;
+        let ex_type = ex_entry.file_type().map_err(|error| error.to_string())?;
+        if !ex_type.is_dir() || ex_type.is_symlink() {
+            continue;
+        }
+        let exchange = ex_entry.file_name().to_string_lossy().to_string();
+        let sym_entries = fs::read_dir(ex_entry.path()).map_err(|error| error.to_string())?;
+        for sym_entry in sym_entries {
+            let sym_entry = sym_entry.map_err(|error| error.to_string())?;
+            let sym_type = sym_entry.file_type().map_err(|error| error.to_string())?;
+            if !sym_type.is_file() || sym_type.is_symlink() {
+                continue;
+            }
+            let file_name = sym_entry.file_name().to_string_lossy().to_string();
+            let Some(symbol) = file_name.strip_suffix(".eod") else {
+                continue;
+            };
+            let len = sym_entry
+                .metadata()
+                .map_err(|error| error.to_string())?
+                .len();
+            total_bytes += len;
+            files.push((exchange.clone(), symbol.to_string(), sym_entry.path()));
+        }
+    }
+    files.sort_by(|left, right| left.0.cmp(&right.0).then(left.1.cmp(&right.1)));
+    Ok((files, total_bytes))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::database::bootstrap::prepare_database_connection;
+    use crate::database::storage_paths::eod_write_path;
+
+    fn setup_db(folder: &Path) -> Connection {
+        let db_file = folder.join(crate::database::DATABASE_FILE_NAME);
+        let connection = Connection::open(&db_file).unwrap();
+        prepare_database_connection(&connection).unwrap();
+        connection
+    }
+
+    fn insert_instrument(connection: &Connection, exchange: &str, symbol: &str, is_active: i64) {
+        connection
+            .execute(
+                "INSERT INTO instruments (symbol, exchange, name, is_active) VALUES (?, ?, ?, ?)",
+                params![symbol, exchange, symbol, is_active],
+            )
+            .unwrap();
+    }
+
+    fn write_raw_eod(folder: &Path, exchange: &str, symbol: &str, bars: &[(u32, f64, u64)]) {
+        let path = eod_write_path(folder, exchange, symbol).unwrap();
+        let mut records: Vec<EodRecord> = bars
+            .iter()
+            .enumerate()
+            .map(|(idx, &(date, close, volume))| {
+                let scaled = (close * DEFAULT_SCALE as f64).round() as i64;
+                let prev_close = if idx == 0 {
+                    0
+                } else {
+                    (bars[idx - 1].1 * DEFAULT_SCALE as f64).round() as i64
+                };
+                EodRecord {
+                    date,
+                    flags: 0,
+                    open: scaled,
+                    high: (close * 1.02 * DEFAULT_SCALE as f64).round() as i64,
+                    low: (close * 0.98 * DEFAULT_SCALE as f64).round() as i64,
+                    close: scaled,
+                    prev_close,
+                    volume,
+                    oi: 0,
+                }
+            })
+            .collect();
+        BinaryEodFile::write_all(path, symbol, exchange, DEFAULT_SCALE, &mut records).unwrap();
+    }
+
+    fn insert_action(
+        connection: &Connection,
+        exchange: &str,
+        symbol: &str,
+        effective_date: &str,
+        action_type: &str,
+        factor: f64,
+        adjust_volume: i64,
+    ) -> i64 {
+        connection
+            .execute(
+                "INSERT INTO corporate_actions (symbol, exchange, effective_date, action_type, factor, adjust_volume, cash_amount, source)
+                 VALUES (?, ?, ?, ?, ?, ?, ?, 'OFFICIAL')",
+                params![
+                    symbol,
+                    exchange,
+                    effective_date,
+                    action_type,
+                    factor,
+                    adjust_volume,
+                    if action_type == "DIVIDEND" { Some(10.0) } else { None::<f64> },
+                ],
+            )
+            .unwrap();
+        connection.last_insert_rowid()
+    }
+
+    #[test]
+    fn adjusted_eod_matches_eod_data_1_to_1_across_split_bonus_demerger_rights_and_excludes_dividend(
+    ) {
+        let dir = tempfile::tempdir().unwrap();
+        let folder = dir.path();
+        let connection = setup_db(folder);
+
+        insert_instrument(&connection, "NSE", "ALPHA", 1);
+        write_raw_eod(
+            folder,
+            "NSE",
+            "ALPHA",
+            &[
+                (20240101, 1000.0, 100),
+                (20240102, 1000.0, 100),
+                (20240103, 500.0, 200),
+                (20240104, 250.0, 400),
+                (20240105, 220.0, 400),
+                (20240106, 200.0, 420),
+            ],
+        );
+
+        // Split (2:1), Bonus (2:1), Demerger (factor 1.25), Rights (1.1), plus Dividend (excluded from canonical).
+        insert_action(&connection, "NSE", "ALPHA", "2024-01-03", "SPLIT", 2.0, 1);
+        insert_action(&connection, "NSE", "ALPHA", "2024-01-04", "BONUS", 2.0, 1);
+        insert_action(
+            &connection,
+            "NSE",
+            "ALPHA",
+            "2024-01-05",
+            "DEMERGER",
+            1.25,
+            0,
+        );
+        insert_action(&connection, "NSE", "ALPHA", "2024-01-06", "RIGHTS", 1.1, 0);
+        insert_action(
+            &connection,
+            "NSE",
+            "ALPHA",
+            "2024-01-06",
+            "DIVIDEND",
+            1.05,
+            0,
+        );
+
+        let raw_path = eod_path(folder, "NSE", "ALPHA").unwrap();
+        let raw_bytes_before = fs::read(&raw_path).unwrap();
+
+        let report = sync_adjusted_eod_for_folder(folder, &connection, false).unwrap();
+        assert_eq!(report.symbols_written, 1);
+        assert_eq!(report.errors, Vec::<String>::new());
+        assert_eq!(fs::read(&raw_path).unwrap(), raw_bytes_before);
+
+        assert!(is_symbol_adjusted_eod_fresh(folder, &connection, "NSE", "ALPHA").unwrap());
+
+        let adj_path = adjusted_eod_path(folder, "NSE", "ALPHA").unwrap();
+        let adj_records = BinaryEodFile::open(&adj_path).unwrap().read_all().unwrap();
+        let context = resolve_instrument_context(&connection, "ALPHA", "NSE")
+            .unwrap()
+            .unwrap();
+        let expected_canonical =
+            load_canonical_adjusted_price_rows(folder, &connection, &context, false, true).unwrap();
+        let with_dividends =
+            load_canonical_adjusted_price_rows(folder, &connection, &context, true, true).unwrap();
+
+        assert_eq!(adj_records.len(), expected_canonical.len());
+        for (bin, row) in adj_records.iter().zip(expected_canonical.iter()) {
+            assert_eq!(bin.date, date_to_u32(&row.date));
+            assert_eq!(bin.open, (row.open * DEFAULT_SCALE as f64).round() as i64);
+            assert_eq!(bin.high, (row.high * DEFAULT_SCALE as f64).round() as i64);
+            assert_eq!(bin.low, (row.low * DEFAULT_SCALE as f64).round() as i64);
+            assert_eq!(bin.close, (row.close * DEFAULT_SCALE as f64).round() as i64);
+            assert_eq!(bin.volume, row.volume as u64);
+        }
+        assert_ne!(
+            adj_records[0].close,
+            (with_dividends[0].close * DEFAULT_SCALE as f64).round() as i64,
+            "Dividends must stay excluded from canonical Option A eod_adjusted store"
+        );
+    }
+
+    #[test]
+    fn adjusted_eod_detects_staleness_and_incremental_sync_updates_only_stale_symbol() {
+        let dir = tempfile::tempdir().unwrap();
+        let folder = dir.path();
+        let connection = setup_db(folder);
+
+        insert_instrument(&connection, "NSE", "AAA", 1);
+        insert_instrument(&connection, "NSE", "BBB", 1);
+        write_raw_eod(
+            folder,
+            "NSE",
+            "AAA",
+            &[(20240101, 100.0, 10), (20240102, 100.0, 10)],
+        );
+        write_raw_eod(
+            folder,
+            "NSE",
+            "BBB",
+            &[(20240101, 200.0, 20), (20240102, 200.0, 20)],
+        );
+
+        let first = sync_adjusted_eod_for_folder(folder, &connection, false).unwrap();
+        assert_eq!(first.symbols_written, 2);
+
+        // Mutate BBB by adding a Split, leaving AAA untouched.
+        let split_id = insert_action(&connection, "NSE", "BBB", "2024-01-02", "SPLIT", 2.0, 1);
+        assert!(is_symbol_adjusted_eod_fresh(folder, &connection, "NSE", "AAA").unwrap());
+        assert!(!is_symbol_adjusted_eod_fresh(folder, &connection, "NSE", "BBB").unwrap());
+
+        let status = get_adjusted_eod_status_for_folder(folder, &connection).unwrap();
+        assert_eq!(status.synced_count, 1);
+        assert_eq!(status.stale_count, 1);
+        assert_eq!(status.missing_count, 0);
+
+        let incremental = sync_adjusted_eod_for_folder(folder, &connection, false).unwrap();
+        assert_eq!(incremental.symbols_written, 1);
+        assert_eq!(incremental.symbols_up_to_date, 1);
+        assert!(is_symbol_adjusted_eod_fresh(folder, &connection, "NSE", "BBB").unwrap());
+
+        // Simulate revocation of Split on BBB + raw append on AAA.
+        connection
+            .execute(
+                "DELETE FROM corporate_actions WHERE id = ?",
+                params![split_id],
+            )
+            .unwrap();
+        write_raw_eod(
+            folder,
+            "NSE",
+            "AAA",
+            &[
+                (20240101, 100.0, 10),
+                (20240102, 100.0, 10),
+                (20240103, 105.0, 15),
+            ],
+        );
+        assert!(!is_symbol_adjusted_eod_fresh(folder, &connection, "NSE", "AAA").unwrap());
+        assert!(!is_symbol_adjusted_eod_fresh(folder, &connection, "NSE", "BBB").unwrap());
+
+        let after_revoke = sync_adjusted_eod_for_folder(folder, &connection, false).unwrap();
+        assert_eq!(after_revoke.symbols_written, 2);
+        let bbb_records = BinaryEodFile::open(adjusted_eod_path(folder, "NSE", "BBB").unwrap())
+            .unwrap()
+            .read_all()
+            .unwrap();
+        assert_eq!(
+            bbb_records[0].close,
+            (200.0 * DEFAULT_SCALE as f64).round() as i64
+        );
+    }
+
+    #[test]
+    fn adjusted_eod_merges_rename_lineage_and_prunes_orphans() {
+        let dir = tempfile::tempdir().unwrap();
+        let folder = dir.path();
+        let connection = setup_db(folder);
+
+        insert_instrument(&connection, "NSE", "OLDCO", 1);
+        write_raw_eod(folder, "NSE", "OLDCO", &[(20240101, 100.0, 10)]);
+        sync_adjusted_eod_for_folder(folder, &connection, false).unwrap();
+        assert!(adjusted_eod_path(folder, "NSE", "OLDCO").unwrap().is_file());
+
+        // Rename OLDCO -> NEWCO while OLDCO raw bars stay under OLDCO.eod.
+        connection
+            .execute(
+                "UPDATE instruments SET is_active = 0 WHERE exchange = 'NSE' AND symbol = 'OLDCO'",
+                [],
+            )
+            .unwrap();
+        insert_instrument(&connection, "NSE", "NEWCO", 1);
+        write_raw_eod(folder, "NSE", "NEWCO", &[(20240102, 110.0, 20)]);
+        connection
+            .execute(
+                "INSERT INTO instrument_identity_history
+                   (exchange, current_symbol, old_symbol, new_symbol, effective_date, change_type)
+                 VALUES ('NSE', 'NEWCO', 'OLDCO', 'NEWCO', '2024-01-02', 'SYMBOL_CHANGE')",
+                [],
+            )
+            .unwrap();
+
+        let status_before = get_adjusted_eod_status_for_folder(folder, &connection).unwrap();
+        assert_eq!(status_before.orphan_count, 1);
+        assert_eq!(status_before.missing_count, 1);
+
+        let report = sync_adjusted_eod_for_folder(folder, &connection, false).unwrap();
+        assert_eq!(report.orphans_removed, 1);
+        assert_eq!(report.symbols_written, 1);
+        assert!(!adjusted_eod_path(folder, "NSE", "OLDCO").unwrap().exists());
+        let merged = BinaryEodFile::open(adjusted_eod_path(folder, "NSE", "NEWCO").unwrap())
+            .unwrap()
+            .read_all()
+            .unwrap();
+        assert_eq!(merged.len(), 2);
+        assert_eq!(merged[0].date, 20240101);
+        assert_eq!(merged[1].date, 20240102);
+    }
+
+    #[test]
+    fn post_commit_refresh_is_noop_when_uninitialized_and_refreshes_when_initialized() {
+        let dir = tempfile::tempdir().unwrap();
+        let folder = dir.path();
+        let connection = setup_db(folder);
+        insert_instrument(&connection, "NSE", "SYM1", 1);
+        write_raw_eod(folder, "NSE", "SYM1", &[(20240101, 100.0, 10)]);
+
+        // Uninitialized store stays untouched.
+        try_refresh_adjusted_eod_for_symbols(
+            folder,
+            &connection,
+            &[("NSE".to_string(), "SYM1".to_string())],
+        );
+        assert!(!adjusted_eod_store_initialized(folder));
+
+        // Initialize store, then mutate via raw + split and call post-commit refresh.
+        sync_adjusted_eod_for_folder(folder, &connection, false).unwrap();
+        insert_action(&connection, "NSE", "SYM1", "2024-01-02", "SPLIT", 2.0, 1);
+        write_raw_eod(
+            folder,
+            "NSE",
+            "SYM1",
+            &[(20240101, 100.0, 10), (20240102, 55.0, 20)],
+        );
+        assert!(!is_symbol_adjusted_eod_fresh(folder, &connection, "NSE", "SYM1").unwrap());
+
+        try_refresh_adjusted_eod_for_symbols(
+            folder,
+            &connection,
+            &[("NSE".to_string(), "SYM1".to_string())],
+        );
+        assert!(is_symbol_adjusted_eod_fresh(folder, &connection, "NSE", "SYM1").unwrap());
+    }
+
+    #[test]
+    fn sync_refuses_while_another_writer_holds_canonical_lock() {
+        let dir = tempfile::tempdir().unwrap();
+        let folder = dir.path();
+        let connection = setup_db(folder);
+        insert_instrument(&connection, "NSE", "LOCKED", 1);
+        write_raw_eod(folder, "NSE", "LOCKED", &[(20240101, 100.0, 10)]);
+
+        let held = CanonicalAccess::lock_writer_for_database(folder).unwrap();
+        let err = sync_adjusted_eod_for_folder(folder, &connection, false).unwrap_err();
+        assert_eq!(err, "CANONICAL_PRICE_STORE_BUSY");
+        drop(held);
+
+        let ok = sync_adjusted_eod_for_folder(folder, &connection, false).unwrap();
+        assert_eq!(ok.symbols_written, 1);
+    }
+}

@@ -1,6 +1,8 @@
-import { useState, useMemo, useEffect } from 'react';
+import { useState, useMemo, useEffect, useCallback } from 'react';
 import {
   getDesktopApi,
+  type AdjustedEodStatus,
+  type AdjustedEodSyncReport,
   type DuplicateDateRepairReport,
   type ParityIssue,
   type ParityIssueType,
@@ -37,6 +39,9 @@ export function BinaryEodParityDialog() {
   const [repairReport, setRepairReport] = useState<DuplicateDateRepairReport | null>(null);
   const [repairConfirm, setRepairConfirm] = useState('');
   const [repairStatus, setRepairStatus] = useState('');
+  const [adjustedStatus, setAdjustedStatus] = useState<AdjustedEodStatus | null>(null);
+  const [adjustedSyncReport, setAdjustedSyncReport] = useState<AdjustedEodSyncReport | null>(null);
+  const [adjustedStatusText, setAdjustedStatusText] = useState('');
 
   useEffect(() => {
     registerWindow({
@@ -192,6 +197,55 @@ export function BinaryEodParityDialog() {
 
   const hasDatabase = Boolean(snapshot?.activeDatabasePath);
 
+  const loadAdjustedEodStatus = useCallback(async () => {
+    if (!api || !hasDatabase) {
+      return;
+    }
+    try {
+      const next = await api.getAdjustedEodStatus();
+      setAdjustedStatus(next);
+    } catch (error) {
+      setAdjustedStatusText(error instanceof Error ? error.message : String(error));
+    }
+  }, [api, hasDatabase]);
+
+  useEffect(() => {
+    if (binaryEodParityOpen && hasDatabase) {
+      void loadAdjustedEodStatus();
+    } else if (!hasDatabase) {
+      setAdjustedStatus(null);
+      setAdjustedSyncReport(null);
+      setAdjustedStatusText('');
+    }
+  }, [binaryEodParityOpen, hasDatabase, snapshot?.activeDatabasePath, loadAdjustedEodStatus]);
+
+  const runAdjustedEodSync = async (rebuild: boolean) => {
+    if (!api) {
+      return;
+    }
+    setBusy(true);
+    setAdjustedStatusText(rebuild ? 'Rebuilding Adjusted EOD store...' : 'Syncing Adjusted EOD store...');
+    try {
+      const syncResult = rebuild
+        ? await api.rebuildAdjustedEodStore()
+        : await api.syncAdjustedEodStore();
+      setAdjustedSyncReport(syncResult);
+      setAdjustedStatusText(
+        `${rebuild ? 'Rebuild' : 'Sync'} finished in ${syncResult.durationMs}ms: ` +
+          `${syncResult.symbolsWritten} written, ${syncResult.symbolsUpToDate} up to date, ` +
+          `${syncResult.symbolsSkippedEmpty} empty, ${syncResult.orphansRemoved} orphans removed` +
+          (syncResult.errors.length > 0 ? ` (${syncResult.errors.length} errors)` : '.'),
+      );
+      await loadAdjustedEodStatus();
+    } catch (error) {
+      setAdjustedStatusText(error instanceof Error ? error.message : String(error));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const formatAdjustedSizeMb = (bytes: number) => `${(bytes / (1024 * 1024)).toFixed(2)} MB`;
+
   if (!binaryEodParityOpen) {
     return null;
   }
@@ -308,6 +362,88 @@ export function BinaryEodParityDialog() {
                     <span>
                       {file.recordsBefore} → {file.recordsAfter}
                     </span>
+                  </div>
+                ))}
+              </div>
+            ) : null}
+          </div>
+
+          <div style={repairPanelStyle} aria-label="Adjusted EOD Store">
+            <div style={repairTitleStyle}>Adjusted EOD Store (eod_adjusted/)</div>
+            <div style={repairHelpStyle}>
+              Derived pre-adjusted binary mirror ({adjustedStatus?.basisLabel ?? 'Split + Bonus + Demerger + Rights'})
+              built from immutable raw eod_data/ and approved SQLite Corporate Actions for external
+              research/backtesting and fast adjusted reads.
+            </div>
+            <div style={actionRowStyle}>
+              <button
+                type="button"
+                style={modalButtonStyle}
+                onClick={() => void loadAdjustedEodStatus()}
+                disabled={busy || !hasDatabase}
+              >
+                Refresh status
+              </button>
+              <button
+                type="button"
+                style={primaryButtonStyle}
+                onClick={() => void runAdjustedEodSync(false)}
+                disabled={busy || !hasDatabase}
+              >
+                Sync Stale / Missing
+              </button>
+              <button
+                type="button"
+                style={modalButtonStyle}
+                onClick={() => void runAdjustedEodSync(true)}
+                disabled={busy || !hasDatabase}
+              >
+                Full Rebuild
+              </button>
+            </div>
+            {adjustedStatus ? (
+              <div style={summaryPanelStyle}>
+                <div style={summaryItemStyle}>
+                  <span style={summaryLabelStyle}>Instruments:</span>
+                  <span style={summaryValueStyle}>{adjustedStatus.totalInstruments}</span>
+                </div>
+                <div style={summaryItemStyle}>
+                  <span style={summaryLabelStyle}>Synced:</span>
+                  <span style={{ ...summaryValueStyle, color: 'var(--green)' }}>
+                    {adjustedStatus.syncedCount}
+                  </span>
+                </div>
+                <div style={summaryItemStyle}>
+                  <span style={summaryLabelStyle}>Stale:</span>
+                  <span
+                    style={{
+                      ...summaryValueStyle,
+                      color: adjustedStatus.staleCount > 0 ? 'var(--yellow-text, #b45309)' : 'var(--text)',
+                    }}
+                  >
+                    {adjustedStatus.staleCount}
+                  </span>
+                </div>
+                <div style={summaryItemStyle}>
+                  <span style={summaryLabelStyle}>Missing:</span>
+                  <span style={summaryValueStyle}>{adjustedStatus.missingCount}</span>
+                </div>
+                <div style={summaryItemStyle}>
+                  <span style={summaryLabelStyle}>Orphans:</span>
+                  <span style={summaryValueStyle}>{adjustedStatus.orphanCount}</span>
+                </div>
+                <div style={summaryItemStyle}>
+                  <span style={summaryLabelStyle}>Size:</span>
+                  <span style={summaryValueStyle}>{formatAdjustedSizeMb(adjustedStatus.totalBytes)}</span>
+                </div>
+              </div>
+            ) : null}
+            {adjustedStatusText ? <div style={utilityStatusStyle}>{adjustedStatusText}</div> : null}
+            {adjustedSyncReport && adjustedSyncReport.errors.length > 0 ? (
+              <div style={repairListStyle}>
+                {adjustedSyncReport.errors.slice(0, 50).map((err, index) => (
+                  <div key={`adj-err-${index}`} style={{ padding: '4px 10px', fontSize: 12, color: 'var(--red)' }}>
+                    {err}
                   </div>
                 ))}
               </div>
