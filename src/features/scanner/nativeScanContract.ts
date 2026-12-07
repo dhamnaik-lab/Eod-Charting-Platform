@@ -1,10 +1,12 @@
 /**
- * NS-01 — Versioned transport contract for the opt-in native (Rust) EOD scanner.
+ * NS-01 — Versioned transport contract for the native (Rust) EOD scanner.
  *
  * This module is pure TypeScript: it declares the wire format, validates it at the
  * boundary, and negotiates capability. It performs no I/O and is not wired to the
- * desktop bridge. The native backend is OFF by default; the accepted TypeScript
- * scanner path is unchanged.
+ * desktop bridge. Native execution is enabled by default for eligible raw bounded
+ * runs (WP-08), while `createNativeScannerCapabilitiesV1` fails closed to
+ * `defaultEnabled: false` until the desktop shell advertises support; TypeScript
+ * remains the manual opt-out and automatic whole-run fallback.
  *
  * Bar convention (documented once, used everywhere):
  * - The evaluation series is the bounded window of *completed* bars ending at the

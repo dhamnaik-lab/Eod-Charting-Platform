@@ -12,7 +12,7 @@ import {
   isRangeBound,
   linearSlope,
   retracementDepthPct,
-} from '@/plugins/scanner/chartPatternPrimitives';
+} from '@/features/chartPatterns/primitives';
 import type { EodBar } from '@/plugins/scanner/types';
 
 describe('chart pattern primitives', () => {

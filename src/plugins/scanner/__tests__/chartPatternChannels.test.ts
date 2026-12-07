@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { chartPatternScannerDefinitions, runChartPatternScanner } from '../chartPatternScanners';
+import { chartPatternScannerDefinitions, runChartPatternScanner } from '@/features/chartPatterns';
 import type { EodBar } from '../types';
 
 function scan(direction: 'rising' | 'falling', upperSlope: number, lowerSlope: number, width = 40, waveSize = 4) {
