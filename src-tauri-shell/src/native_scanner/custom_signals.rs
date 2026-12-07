@@ -1,7 +1,7 @@
 //! Bounded latest-bar evaluator for the Scanner's configured signal rules.
 
 use super::{
-    ast::{ema, rsi, NativeScanRequestV1, PriceBasisV1, UniverseSourceV1},
+    ast::{ema, rsi, NativeScanRequestV1, UniverseSourceV1},
     preset_signals::{chart_sma_pair, MIN_LOOKBACK_BARS},
     reader::NativeBar,
     scan::{ScanMatchRecord, ScanTarget},
@@ -42,15 +42,13 @@ impl CustomSignalBatch {
             || request.universe.targets.len() != requested_targets
             || requested_targets == 0
             || evaluation.evaluate_history
-            || evaluation.price_basis != PriceBasisV1::Raw
-            || evaluation.include_dividend_adjustments
-            || evaluation.include_rights_adjustments
+            || !evaluation.is_supported_native_price_basis()
             || !evaluation
                 .lookback_bars
                 .is_some_and(|bars| bars >= MIN_LOOKBACK_BARS)
         {
             return Err(
-                "Custom signals require distinct explicit targets and a bounded raw latest window.",
+                "Custom signals require distinct explicit targets and a bounded raw or canonical adjusted latest window.",
             );
         }
         if self.rules.is_empty()

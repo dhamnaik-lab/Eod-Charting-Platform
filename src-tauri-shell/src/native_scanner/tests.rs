@@ -1279,10 +1279,21 @@ fn ca01_native_source_rejects_duplicate_and_conflicting_bse_settlement_actions()
             .expect("raw native prices must remain available");
         assert_eq!(raw.len(), 2, "{case}");
 
-        let error = source
+        let non_canonical_err = source
             .load_bars(&target, None, 10, PriceBasisV1::Adjusted, false, false)
-            .expect_err("unverified native adjusted prices must fail closed");
-        assert!(error.contains("CA-01 HOLD"), "{case}: {error}");
+            .expect_err("non-canonical adjusted native prices must fail closed");
+        assert!(
+            non_canonical_err.contains("Non-canonical adjusted"),
+            "{case}: {non_canonical_err}"
+        );
+
+        let uninitialized_err = source
+            .load_bars(&target, None, 10, PriceBasisV1::Adjusted, false, true)
+            .expect_err("unsynced canonical adjusted native prices must fail closed");
+        assert!(
+            uninitialized_err.contains("Adjusted EOD store is not initialized"),
+            "{case}: {uninitialized_err}"
+        );
     }
 }
 
@@ -1535,10 +1546,10 @@ fn nsr3_chart_patterns_operational_workers_cancellation_limits_and_ca01_hold() {
     assert!(cancelled.matches.is_empty());
     assert_eq!(cancelled.counts.matched, 0);
 
-    // Adjusted pricing on a newly migrated chart pattern stays fail-closed under CA-01 HOLD.
-    let adjusted_request = parse_native_scan_request_v1(&serde_json::json!({
+    // Adjusted pricing stays fail-closed when non-canonical or when eod_adjusted/ is not initialized.
+    let non_canonical_adjusted = parse_native_scan_request_v1(&serde_json::json!({
         "schemaVersion": 1,
-        "requestedRunId": "nsr3-op-adjusted",
+        "requestedRunId": "nsr3-op-adjusted-non-canonical",
         "universe": {
             "source": "explicitTargets",
             "targets": [{ "exchange": "NSE", "symbol": "ALP" }]
@@ -1548,10 +1559,47 @@ fn nsr3_chart_patterns_operational_workers_cancellation_limits_and_ca01_hold() {
             { "id": "chart_head_shoulders", "expression": { "kind": "pattern", "id": "chart_head_shoulders" } }
         ]
     }))
-    .expect("AST parses before IPC CA-01 gate; executor source still rejects adjusted");
+    .expect("AST parses before IPC basis gate; executor source still rejects non-canonical");
+    let non_canonical_report = execute_scan(
+        &source,
+        &non_canonical_adjusted,
+        &targets[..1],
+        &AtomicBool::new(false),
+        ScanExecutionOptions::default(),
+        |_| {},
+    );
+    assert_eq!(non_canonical_report.outcomes.len(), 1);
+    assert_eq!(non_canonical_report.outcomes[0].status, TargetStatus::Error);
+    assert!(
+        non_canonical_report.outcomes[0]
+            .message
+            .as_deref()
+            .is_some_and(|msg| msg.contains("Non-canonical adjusted")),
+        "expected non-canonical adjusted error, got {:?}",
+        non_canonical_report.outcomes[0].message
+    );
+
+    let canonical_uninit_adjusted = parse_native_scan_request_v1(&serde_json::json!({
+        "schemaVersion": 1,
+        "requestedRunId": "nsr3-op-adjusted-uninit",
+        "universe": {
+            "source": "explicitTargets",
+            "targets": [{ "exchange": "NSE", "symbol": "ALP" }]
+        },
+        "evaluation": {
+            "evaluateHistory": false,
+            "priceBasis": "adjusted",
+            "includeDividendAdjustments": false,
+            "includeRightsAdjustments": true
+        },
+        "rules": [
+            { "id": "chart_head_shoulders", "expression": { "kind": "pattern", "id": "chart_head_shoulders" } }
+        ]
+    }))
+    .expect("canonical adjusted request parses cleanly");
     let adj_report = execute_scan(
         &source,
-        &adjusted_request,
+        &canonical_uninit_adjusted,
         &targets[..1],
         &AtomicBool::new(false),
         ScanExecutionOptions::default(),
@@ -1563,8 +1611,8 @@ fn nsr3_chart_patterns_operational_workers_cancellation_limits_and_ca01_hold() {
         adj_report.outcomes[0]
             .message
             .as_deref()
-            .is_some_and(|msg| msg.contains("CA-01 HOLD")),
-        "expected CA-01 HOLD message, got {:?}",
+            .is_some_and(|msg| msg.contains("Adjusted EOD store is not initialized")),
+        "expected uninitialized Adjusted EOD store error, got {:?}",
         adj_report.outcomes[0].message
     );
 }
@@ -1893,4 +1941,471 @@ fn wp07b_full_69_builtin_rules_single_pass_across_nse_series_and_bse_codes() {
             );
         }
     }
+}
+
+fn seed_phase3_full_database(folder: &Path) -> Connection {
+    let db_path = folder.join("market-data.sqlite3");
+    let conn = Connection::open(&db_path).expect("open phase3 db");
+    crate::prepare_database_connection(&conn).expect("bootstrap schema");
+    conn.execute(
+        "INSERT OR REPLACE INTO settings (key, value) VALUES ('price_storage_mode', 'hybrid')",
+        [],
+    )
+    .expect("set hybrid mode");
+    conn
+}
+
+#[test]
+fn phase3_canonical_adjusted_native_scan_runs_across_workers_and_matches_eod_adjusted() {
+    use super::ast::{parse_native_custom_signal_envelope, parse_native_scan_request_v1};
+    use super::bar_alerts::BarAlertBatch;
+    use super::custom_signals::CustomSignalBatch;
+    use super::database_source::ReadOnlyDatabaseSource;
+    use super::scan::execute_scan_with_signals_and_alerts;
+    use serde_json::{json, Value};
+
+    let temp = TempDir::new("phase3_canonical_adjusted");
+    let conn = seed_phase3_full_database(temp.path());
+
+    // Seed 55 trading days for NSE:ADJ55 (2:1 SPLIT + ignored DIVIDEND on day 54)
+    // and BSE:500325 (RIGHTS 1.25 on day 54) so adjusted closes smoothly rise while raw shows a cliff.
+    conn.execute_batch(
+        "INSERT INTO instruments (symbol, exchange, series, name, is_active, lifecycle_status)
+         VALUES ('ADJ55', 'NSE', 'EQ', 'Adjusted FiftyFive', 1, 'CURRENT'),
+                ('500325', 'BSE', NULL, 'BSE Rights Co', 1, 'CURRENT');
+         INSERT INTO corporate_actions
+           (id, symbol, exchange, effective_date, action_type, factor, adjust_volume, cash_amount, source)
+         VALUES
+           (1, 'ADJ55', 'NSE', '2025-03-20', 'SPLIT', 2.0, 1, NULL, 'NSE_API'),
+           (2, 'ADJ55', 'NSE', '2025-03-20', 'DIVIDEND', 1.25, 0, 20.0, 'NSE_API'),
+           (3, '500325', 'BSE', '2025-03-20', 'RIGHTS', 1.25, 0, NULL, 'BSE_API');",
+    )
+    .expect("insert instruments and actions");
+
+    let start = chrono::NaiveDate::from_ymd_opt(2025, 1, 25).unwrap();
+    let mut dates = Vec::with_capacity(55);
+    let mut d = start;
+    while dates.len() < 55 {
+        dates.push(d.format("%Y-%m-%d").to_string());
+        d = d.succ_opt().unwrap();
+    }
+    assert_eq!(dates[54], "2025-03-20");
+
+    for (idx, iso) in dates.iter().enumerate() {
+        // NSE:ADJ55 — pre-split bars 0..=53: steadily declining slightly so EMA20 <= SMA50 at bar 53
+        // (adjusted close ~100 -> 96), then bar 54 jumps to 112 (above adjusted EMA20 & SMA50, gap up,
+        // and clean white marubozu). Raw sees 192 -> 112 (gap down / no golden cross).
+        let (open, high, low, close, volume) = if idx < 54 {
+            let adj_c = 100.0 - (idx as f64) * 0.1;
+            (
+                adj_c * 2.0,
+                adj_c * 2.0 + 1.0,
+                adj_c * 2.0 - 1.0,
+                adj_c * 2.0,
+                100_000_i64,
+            )
+        } else {
+            (116.0, 122.0, 116.0, 122.0, 350_000_i64)
+        };
+        conn.execute(
+            "INSERT INTO eod_prices (symbol, exchange, date, open, high, low, close, volume)
+             VALUES ('ADJ55', 'NSE', ?1, ?2, ?3, ?4, ?5, ?6)",
+            rusqlite::params![iso, open, high, low, close, volume],
+        )
+        .expect("insert NSE bar");
+
+        // BSE:500325 — pre-rights bars 0..=53 at close 125.0 (adjusted 100.0), bar 54 jumps to 108.0.
+        let (b_open, b_high, b_low, b_close, b_vol) = if idx < 54 {
+            (125.0, 126.0, 124.0, 125.0, 80_000_i64)
+        } else {
+            (106.0, 108.0, 106.0, 108.0, 120_000_i64)
+        };
+        conn.execute(
+            "INSERT INTO eod_prices (symbol, exchange, date, open, high, low, close, volume)
+             VALUES ('500325', 'BSE', ?1, ?2, ?3, ?4, ?5, ?6)",
+            rusqlite::params![iso, b_open, b_high, b_low, b_close, b_vol],
+        )
+        .expect("insert BSE bar");
+    }
+
+    crate::database::adjusted_eod::sync_adjusted_eod_for_folder(temp.path(), &conn, false)
+        .expect("sync eod_adjusted");
+
+    let target_pairs = vec![
+        ("NSE".to_string(), "ADJ55".to_string()),
+        ("BSE".to_string(), "500325".to_string()),
+    ];
+    crate::database::adjusted_eod::verify_targets_adjusted_eod_fresh(
+        temp.path(),
+        &conn,
+        &target_pairs,
+    )
+    .expect("fresh preflight must succeed");
+    drop(conn);
+
+    let targets = vec![
+        ScanTarget {
+            exchange: "NSE".to_string(),
+            symbol: "ADJ55".to_string(),
+        },
+        ScanTarget {
+            exchange: "BSE".to_string(),
+            symbol: "500325".to_string(),
+        },
+    ];
+    let field = |name: &str, lookback: usize| json!({ "kind": "field", "field": name, "lookback": lookback });
+    let bin = |op: &str, left: Value, right: Value| json!({ "kind": "binary", "op": op, "left": left, "right": right });
+    let source = ReadOnlyDatabaseSource::open(temp.path().to_path_buf()).expect("open db");
+
+    // 1. Core + Candlestick pattern scan in canonical Option A adjusted mode across 1 & 4 workers.
+    let adj_req = parse_native_scan_request_v1(&json!({
+        "schemaVersion": 1,
+        "requestedRunId": "phase3-adj-core-candle",
+        "universe": {
+            "source": "explicitTargets",
+            "targets": [
+                { "exchange": "NSE", "symbol": "ADJ55" },
+                { "exchange": "BSE", "symbol": "500325" }
+            ]
+        },
+        "evaluation": {
+            "evaluateHistory": false,
+            "lookbackBars": 250,
+            "priceBasis": "adjusted",
+            "includeDividendAdjustments": false,
+            "includeRightsAdjustments": true
+        },
+        "rules": [
+            { "id": "gap_up", "expression": bin("gt", field("open", 0), field("high", 1)) },
+            { "id": "gap_down", "expression": bin("lt", field("open", 0), field("low", 1)) },
+            { "id": "candle_marubozu_white_bullish", "expression": { "kind": "pattern", "id": "candle_marubozu_white_bullish" } }
+        ]
+    }))
+    .expect("valid canonical adjusted request");
+
+    let bar_alerts: BarAlertBatch = serde_json::from_value(json!({
+        "evaluatorVersion": 1,
+        "rules": [{
+            "id": "alert-ema5-cross",
+            "scope": "any-scanned-symbol",
+            "exchange": null,
+            "symbol": null,
+            "condition": {
+                "kind": "indicator",
+                "left": "price.close",
+                "right": "ema.5",
+                "operator": "crosses_above",
+                "value": null
+            }
+        }]
+    }))
+    .expect("bar alerts");
+
+    let r_w1 = execute_scan_with_signals_and_alerts(
+        &source,
+        &adj_req,
+        &targets,
+        &AtomicBool::new(false),
+        ScanExecutionOptions::default().with_worker_count(1),
+        None,
+        Some(&bar_alerts),
+        |_| {},
+    );
+    let r_w4 = execute_scan_with_signals_and_alerts(
+        &source,
+        &adj_req,
+        &targets,
+        &AtomicBool::new(false),
+        ScanExecutionOptions::default().with_worker_count(4),
+        None,
+        Some(&bar_alerts),
+        |_| {},
+    );
+    assert_eq!(r_w1.counts.failed, 0);
+    assert_eq!(r_w1.matches, r_w4.matches);
+    assert_eq!(r_w1.bar_alert_hits, r_w4.bar_alert_hits);
+    assert!(r_w1
+        .matches
+        .iter()
+        .any(|m| m.symbol == "ADJ55" && m.rule_id == "gap_up"));
+    assert!(r_w1
+        .matches
+        .iter()
+        .any(|m| m.symbol == "500325" && m.rule_id == "gap_up"));
+    assert!(r_w1
+        .matches
+        .iter()
+        .any(|m| m.symbol == "ADJ55" && m.rule_id == "candle_marubozu_white_bullish"));
+    assert!(!r_w1.matches.iter().any(|m| m.rule_id == "gap_down"));
+    assert_eq!(r_w1.bar_alert_hits.len(), 2);
+
+    // Raw mode on the exact same bars sees gap_down (split/rights cliffs) and NO price.close crosses_above ema.5.
+    let mut raw_req = adj_req.clone();
+    raw_req.evaluation.price_basis = PriceBasisV1::Raw;
+    raw_req.evaluation.include_dividend_adjustments = false;
+    raw_req.evaluation.include_rights_adjustments = false;
+    let raw_report = execute_scan_with_signals_and_alerts(
+        &source,
+        &raw_req,
+        &targets,
+        &AtomicBool::new(false),
+        ScanExecutionOptions::default(),
+        None,
+        Some(&bar_alerts),
+        |_| {},
+    );
+    assert!(raw_report.matches.iter().any(|m| m.rule_id == "gap_down"));
+    assert!(!raw_report.matches.iter().any(|m| m.rule_id == "gap_up"));
+    assert!(raw_report.bar_alert_hits.is_empty());
+
+    // 2. Preset signal (Golden Cross) on canonical Option A adjusted mode.
+    let preset_req = parse_native_scan_request_v1(&json!({
+        "schemaVersion": 1,
+        "requestedRunId": "phase3-adj-preset",
+        "universe": {
+            "source": "explicitTargets",
+            "targets": [{ "exchange": "NSE", "symbol": "ADJ55" }]
+        },
+        "evaluation": {
+            "evaluateHistory": false,
+            "lookbackBars": 55,
+            "priceBasis": "adjusted",
+            "includeDividendAdjustments": false,
+            "includeRightsAdjustments": true
+        },
+        "rules": [{
+            "id": "signal_golden_cross",
+            "expression": {
+                "kind": "crossover",
+                "left": { "kind": "indicator", "name": "ema", "period": 20, "input": field("close", 0) },
+                "right": { "kind": "indicator", "name": "sma", "period": 50, "input": field("close", 0) }
+            }
+        }]
+    }))
+    .expect("preset adjusted req");
+    let preset_report = execute_scan(
+        &source,
+        &preset_req,
+        &targets[..1],
+        &AtomicBool::new(false),
+        ScanExecutionOptions::default(),
+        |_| {},
+    );
+    assert_eq!(preset_report.counts.failed, 0);
+    assert_eq!(preset_report.matches.len(), 1);
+    assert_eq!(preset_report.matches[0].rule_id, "signal_golden_cross");
+
+    // 3. Custom signal batch on canonical Option A adjusted mode.
+    let custom_env = parse_native_custom_signal_envelope(&json!({
+        "schemaVersion": 1,
+        "requestedRunId": "phase3-adj-custom",
+        "universe": {
+            "source": "explicitTargets",
+            "targets": [{ "exchange": "NSE", "symbol": "ADJ55" }]
+        },
+        "evaluation": {
+            "evaluateHistory": false,
+            "lookbackBars": 55,
+            "priceBasis": "adjusted",
+            "includeDividendAdjustments": false,
+            "includeRightsAdjustments": true
+        },
+        "customSignals": {
+            "evaluatorVersion": 1,
+            "databaseIdentity": "phase3#1",
+            "rules": [{
+                "id": "sig1",
+                "label": "Golden Signal",
+                "conditionType": "crosses_above",
+                "seriesA": { "kind": "indicator", "plot": "ema20" },
+                "seriesB": { "kind": "indicator", "plot": "sma50" }
+            }]
+        }
+    }))
+    .expect("custom envelope");
+    let custom_batch: CustomSignalBatch = serde_json::from_value(json!({
+        "evaluatorVersion": 1,
+        "databaseIdentity": "phase3#1",
+        "rules": [{
+            "id": "sig1",
+            "label": "Golden Signal",
+            "conditionType": "crosses_above",
+            "seriesA": { "kind": "indicator", "plot": "ema20" },
+            "seriesB": { "kind": "indicator", "plot": "sma50" }
+        }]
+    }))
+    .expect("custom batch");
+    let custom_report = execute_scan_with_signals_and_alerts(
+        &source,
+        &custom_env,
+        &targets[..1],
+        &AtomicBool::new(false),
+        ScanExecutionOptions::default(),
+        Some(&custom_batch),
+        None,
+        |_| {},
+    );
+    assert_eq!(custom_report.counts.failed, 0);
+    assert_eq!(custom_report.matches.len(), 1);
+    assert_eq!(
+        custom_report.matches[0]
+            .values
+            .as_ref()
+            .and_then(|v| v.get("rule_id")),
+        Some(&crate::scanner_contract::ScannerScalarValueV1::Text(
+            "sig1".to_string()
+        ))
+    );
+}
+
+#[test]
+fn phase3_adjusted_native_scan_fails_closed_when_stale_corrupt_or_non_canonical() {
+    use super::database_source::ReadOnlyDatabaseSource;
+    use super::scan::TargetStatus;
+
+    let temp = TempDir::new("phase3_fail_closed");
+    let conn = seed_phase3_full_database(temp.path());
+    conn.execute_batch(
+        "INSERT INTO instruments (symbol, exchange, series, is_active) VALUES ('STALE', 'NSE', 'EQ', 1);
+         INSERT INTO eod_prices (symbol, exchange, date, open, high, low, close, volume)
+         VALUES
+           ('STALE', 'NSE', '2025-01-01', 200.0, 202.0, 198.0, 200.0, 1000),
+           ('STALE', 'NSE', '2025-01-02', 200.0, 202.0, 198.0, 200.0, 1000);",
+    )
+    .expect("seed STALE");
+
+    let target = ScanTarget {
+        exchange: "NSE".to_string(),
+        symbol: "STALE".to_string(),
+    };
+    let pairs = vec![("NSE".to_string(), "STALE".to_string())];
+
+    // Uninitialized store fails both preflight and ReadOnlyDatabaseSource::load_bars.
+    assert!(
+        crate::database::adjusted_eod::verify_targets_adjusted_eod_fresh(
+            temp.path(),
+            &conn,
+            &pairs
+        )
+        .is_err()
+    );
+
+    crate::database::adjusted_eod::sync_adjusted_eod_for_folder(temp.path(), &conn, false)
+        .expect("sync");
+    crate::database::adjusted_eod::verify_targets_adjusted_eod_fresh(temp.path(), &conn, &pairs)
+        .expect("fresh");
+
+    // Same-size corrupt header -> load_bars fails closed (never falls back to raw).
+    let adj_path =
+        crate::database::storage_paths::adjusted_eod_path(temp.path(), "NSE", "STALE").unwrap();
+    let valid_bytes = std::fs::read(&adj_path).unwrap();
+    let mut corrupt_bytes = valid_bytes.clone();
+    corrupt_bytes[0..4].copy_from_slice(b"BAD!");
+    std::fs::write(&adj_path, &corrupt_bytes).unwrap();
+    drop(conn);
+
+    let source = ReadOnlyDatabaseSource::open(temp.path().to_path_buf()).expect("open");
+    let corrupt_err = source
+        .load_bars(&target, None, 10, PriceBasisV1::Adjusted, false, true)
+        .expect_err("corrupt eod_adjusted must fail closed");
+    assert!(corrupt_err.contains("missing, stale, or corrupt"));
+
+    // Restore valid bytes, insert CA without resyncing -> stale preflight & load_bars fail closed.
+    std::fs::write(&adj_path, &valid_bytes).unwrap();
+    let conn = Connection::open(temp.path().join("market-data.sqlite3")).unwrap();
+    conn.execute(
+        "INSERT INTO corporate_actions (id, symbol, exchange, effective_date, action_type, factor, adjust_volume, source)
+         VALUES (1, 'STALE', 'NSE', '2025-01-02', 'SPLIT', 2.0, 1, 'TEST')",
+        [],
+    )
+    .unwrap();
+    let stale_err = crate::database::adjusted_eod::verify_targets_adjusted_eod_fresh(
+        temp.path(),
+        &conn,
+        &pairs,
+    )
+    .unwrap_err();
+    assert!(stale_err.contains("stale"));
+    drop(conn);
+
+    let load_stale_err = source
+        .load_bars(&target, None, 10, PriceBasisV1::Adjusted, false, true)
+        .expect_err("stale eod_adjusted must fail closed");
+    assert!(load_stale_err.contains("missing, stale, or corrupt"));
+
+    // Non-canonical flags (Dividends ON or Rights OFF) must fail closed even on execute_scan.
+    for (div, rights) in [(true, true), (false, false), (true, false)] {
+        let mut req = request(PriceBasisV1::Adjusted);
+        req.evaluation.include_dividend_adjustments = div;
+        req.evaluation.include_rights_adjustments = rights;
+        let report = execute_scan(
+            &source,
+            &req,
+            std::slice::from_ref(&target),
+            &AtomicBool::new(false),
+            ScanExecutionOptions::default(),
+            |_| {},
+        );
+        assert_eq!(report.outcomes[0].status, TargetStatus::Error);
+    }
+}
+
+#[test]
+fn phase3_adjusted_preflight_and_scan_skip_empty_zero_bar_targets() {
+    use super::database_source::ReadOnlyDatabaseSource;
+    use super::scan::TargetStatus;
+
+    let temp = TempDir::new("phase3_empty_target");
+    let conn = seed_phase3_full_database(temp.path());
+    conn.execute_batch(
+        "INSERT INTO instruments (symbol, exchange, series, is_active)
+         VALUES ('HASDATA', 'NSE', 'EQ', 1),
+                ('EMPTY0', 'NSE', 'EQ', 1);
+         INSERT INTO eod_prices (symbol, exchange, date, open, high, low, close, volume)
+         VALUES
+           ('HASDATA', 'NSE', '2025-01-01', 100.0, 101.0, 99.0, 100.0, 1000),
+           ('HASDATA', 'NSE', '2025-01-02', 101.0, 102.0, 100.0, 101.0, 1000);",
+    )
+    .expect("seed HASDATA and EMPTY0");
+
+    crate::database::adjusted_eod::sync_adjusted_eod_for_folder(temp.path(), &conn, false)
+        .expect("sync");
+    let pairs = vec![
+        ("NSE".to_string(), "HASDATA".to_string()),
+        ("NSE".to_string(), "EMPTY0".to_string()),
+    ];
+    crate::database::adjusted_eod::verify_targets_adjusted_eod_fresh(temp.path(), &conn, &pairs)
+        .expect("0-bar EMPTY0 must be skippable in preflight");
+    drop(conn);
+
+    let source = ReadOnlyDatabaseSource::open(temp.path().to_path_buf()).expect("open");
+    let targets = vec![
+        ScanTarget {
+            exchange: "NSE".to_string(),
+            symbol: "HASDATA".to_string(),
+        },
+        ScanTarget {
+            exchange: "NSE".to_string(),
+            symbol: "EMPTY0".to_string(),
+        },
+    ];
+    let mut req = request(PriceBasisV1::Adjusted);
+    req.universe.targets = pairs;
+    req.evaluation.include_dividend_adjustments = false;
+    req.evaluation.include_rights_adjustments = true;
+
+    let report = execute_scan(
+        &source,
+        &req,
+        &targets,
+        &AtomicBool::new(false),
+        ScanExecutionOptions::default(),
+        |_| {},
+    );
+    assert_eq!(report.counts.targets, 2);
+    assert_eq!(report.counts.failed, 0);
+    assert_eq!(report.counts.matched, 1);
+    assert_eq!(report.counts.skipped, 1);
+    assert_eq!(report.outcomes[0].status, TargetStatus::Match);
+    assert_eq!(report.outcomes[1].status, TargetStatus::Skipped);
 }

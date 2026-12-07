@@ -1,6 +1,8 @@
 import type { EodRow, InstrumentKey } from '@/platform';
 import type { EodAlertRule, EodAlertTrigger } from '@/features/alerts/eodAlerts';
 import type { ChartPatternMetadata, ChartPatternResultDetails } from '@/features/chartPatterns/types';
+import type { NativePriceBasis } from './nativeScanContract';
+import type { ScannerChartPriceBasis } from '@/plugins/scanner/scannerChartPriceBasis';
 
 export type ScannerDirection = 'bullish' | 'bearish' | 'neutral';
 export type ScannerPriority = 1 | 2 | 3;
@@ -58,6 +60,7 @@ export interface ScannerResult {
   warnings?: string[];
   source?: string;
   history?: ScannerResultHistory;
+  priceBasis?: ScannerChartPriceBasis;
   generatedAt: string;
 }
 
@@ -83,6 +86,9 @@ export interface ScannerRunRequest {
   evaluateHistory?: boolean;
   executionMode?: 'responsive' | 'fast';
   toDate?: string | null;
+  priceBasis?: NativePriceBasis;
+  includeDividendAdjustments?: boolean;
+  includeRightsAdjustments?: boolean;
   /** The database the scan started on. Renderer cache key only (AUD-E-05). */
   databasePath?: string | null;
   alertRules?: EodAlertRule[];

@@ -251,6 +251,25 @@ pub struct EvaluationV1 {
     pub include_rights_adjustments: bool,
 }
 
+impl EvaluationV1 {
+    pub fn is_canonical_adjusted_basis(&self) -> bool {
+        self.price_basis == PriceBasisV1::Adjusted
+            && self.include_dividend_adjustments
+                == crate::database::adjusted_eod::CANONICAL_INCLUDE_DIVIDENDS
+            && self.include_rights_adjustments
+                == crate::database::adjusted_eod::CANONICAL_INCLUDE_RIGHTS
+    }
+
+    pub fn is_supported_native_price_basis(&self) -> bool {
+        match self.price_basis {
+            PriceBasisV1::Raw => {
+                !self.include_dividend_adjustments && !self.include_rights_adjustments
+            }
+            PriceBasisV1::Adjusted => self.is_canonical_adjusted_basis(),
+        }
+    }
+}
+
 #[derive(Debug, Clone, PartialEq)]
 pub struct NativeScanRequestV1 {
     pub schema_version: u32,

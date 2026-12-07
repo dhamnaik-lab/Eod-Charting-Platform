@@ -1,5 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { getLoadedScannerPriceBasis, resolveScannerOverlayPriceBasis } from '@/plugins/scanner/scannerChartPriceBasis';
+import type { NativePriceBasis } from '@/features/scanner/nativeScanContract';
 import { FloatingWindow } from '@/components/FloatingWindow';
 import { readAppSettings, writeAppSettings } from '@/features/app/appSettingsService';
 import {
@@ -146,9 +147,11 @@ export function ScannerWindow() {
   const [lookbackBars, setLookbackBars] = useState<ScannerLookbackBars>(DEFAULT_LOOKBACK_BARS);
   const [lookbackInput, setLookbackInput] = useState(String(DEFAULT_LOOKBACK_BARS));
   const [executionMode, setExecutionMode] = useState<ScannerExecutionMode>('responsive');
-  // WP-08 (NS-R8): native (Rust) scanning is enabled by default for eligible raw bounded runs.
+  // WP-08 (NS-R8): native (Rust) scanning is enabled by default for eligible bounded runs.
   // Users can still uncheck this to force TypeScript, and ineligible runs fall back whole-run.
   const [nativeScannerEnabled, setNativeScannerEnabled] = useState(true);
+  const [priceBasis, setPriceBasis] = useState<NativePriceBasis>('adjusted');
+  const [resultPriceBasis, setResultPriceBasis] = useState<NativePriceBasis>('adjusted');
   const [maxSymbols, setMaxSymbols] = useState(DEFAULT_MAX_SYMBOLS);
   const [toDate, setToDate] = useState('');
   const [results, setResults] = useState<ScannerResult[]>([]);
@@ -691,6 +694,7 @@ export function ScannerWindow() {
     cancelRequestedRef.current = false;
     setRunning(true);
     setFormulaResults(true);
+    setResultPriceBasis('raw');
     setResults([]);
     setErrors([]);
     setStatus('Preparing formula scan…');
@@ -771,6 +775,7 @@ export function ScannerWindow() {
 
     cancelRequestedRef.current = false;
     const scanDatabasePath = snapshot.activeDatabasePath;
+    const scanPriceBasis = priceBasis;
     // AUD-E-05: every scan path stops and discards its output if the database changes.
     const databaseGuard = createScanDatabaseGuard(scanDatabasePath, useChartStore);
     const nativeCustomSelection = nativeScannerEnabled && selectedScannerIds.includes(ACTIVE_CUSTOM_SIGNAL_SCANNER_ID);
@@ -780,6 +785,7 @@ export function ScannerWindow() {
     setErrors([]);
     setResults([]);
     setFormulaResults(false);
+    setResultPriceBasis(scanPriceBasis);
     setAlertTriggers([]);
     if (effectiveLookbackBars === null) {
       setRecentOnly(false);
@@ -825,6 +831,10 @@ export function ScannerWindow() {
         evaluateHistory: effectiveLookbackBars === null,
         executionMode,
         toDate: toDate || null,
+        priceBasis: scanPriceBasis,
+        ...(scanPriceBasis === 'adjusted'
+          ? { includeDividendAdjustments: false, includeRightsAdjustments: true }
+          : {}),
         databasePath: scanDatabasePath,
         alertRules: settings.eodAlertRules,
         signalRules: scanSignalRules,
@@ -878,6 +888,10 @@ export function ScannerWindow() {
         evaluateHistory: effectiveLookbackBars === null,
         executionMode,
         toDate: toDate || null,
+        priceBasis: scanPriceBasis,
+        ...(scanPriceBasis === 'adjusted'
+          ? { includeDividendAdjustments: false, includeRightsAdjustments: true }
+          : {}),
         databasePath: scanDatabasePath,
         alertRules: settings.eodAlertRules,
         signalRules,
@@ -1026,11 +1040,16 @@ export function ScannerWindow() {
         setLookbackBars(effectiveAlertLookbackBars);
         setLookbackInput(String(effectiveAlertLookbackBars));
       }
+      const alertPriceBasis = priceBasis;
       const alertRequest = {
         targets,
         scannerIds: alertScannerIds,
         lookbackBars: effectiveAlertLookbackBars,
         toDate: toDate || null,
+        priceBasis: alertPriceBasis,
+        ...(alertPriceBasis === 'adjusted'
+          ? { includeDividendAdjustments: false, includeRightsAdjustments: true }
+          : {}),
         databasePath: scanDatabasePath,
         alertRules: enabledAlertRules,
         shouldCancel,
@@ -1132,6 +1151,7 @@ export function ScannerWindow() {
         score: result.score,
         levels: getScannerChartLevels(result),
         geometry: result.chartPattern?.geometry,
+        ...(result.priceBasis ? { priceBasis: result.priceBasis } : {}),
         // Rectangle / Range is the first direct-editable pattern slice; other patterns remain transient.
         editable: result.chartPattern?.geometry?.family === 'range',
       };
@@ -1587,6 +1607,19 @@ export function ScannerWindow() {
                     <option value="fast">Fast (uses more CPU)</option>
                   </select>
                 </label>
+                <label style={fieldStyle}>
+                  <span style={labelStyle}>Price Basis</span>
+                  <select
+                    style={inputStyle}
+                    data-testid="scanner-price-basis-select"
+                    value={priceBasis}
+                    onChange={(event) => setPriceBasis(event.target.value as NativePriceBasis)}
+                    disabled={running}
+                  >
+                    <option value="adjusted">Adjusted (Split+Bonus+Demerger+Rights)</option>
+                    <option value="raw">Raw (Unadjusted)</option>
+                  </select>
+                </label>
                 <label style={{ ...fieldStyle, minWidth: '220px' }}>
                   <span style={labelStyle}>Scanner backend</span>
                   <label style={{ display: 'flex', alignItems: 'center', gap: '6px', fontSize: '12px' }}>
@@ -1724,12 +1757,29 @@ export function ScannerWindow() {
                 </span>
                 <span
                   style={filterSummaryStyle}
-                  title="Scanner results are computed on raw, unadjusted prices. Splits and bonuses are not applied."
-                  data-testid="scanner-raw-prices-label"
+                  title={
+                    resultPriceBasis === 'adjusted'
+                      ? 'Scanner results are computed on canonical adjusted prices (Split + Bonus + Demerger + Rights).'
+                      : 'Scanner results are computed on raw, unadjusted prices. Splits and bonuses are not applied.'
+                  }
+                  data-testid="scanner-price-basis-label"
                 >
-                  Raw prices
+                  {resultPriceBasis === 'adjusted' ? 'Adjusted prices' : 'Raw prices'}
                 </span>
-              </div> : null}
+              </div> : (
+                <div style={filterBarStyle}>
+                  <span style={filterSummaryStyle}>
+                    Showing {displayedResults.length} of {results.length} matches
+                  </span>
+                  <span
+                    style={filterSummaryStyle}
+                    title="Scanner results are computed on raw, unadjusted prices. Splits and bonuses are not applied."
+                    data-testid="scanner-price-basis-label"
+                  >
+                    Raw prices
+                  </span>
+                </div>
+              )}
 
               {historicalPatternResultCount > 0 ? (
                 <div style={scannerInfoStyle}>
@@ -2023,6 +2073,18 @@ export function ScannerWindow() {
                       value={toDate}
                       onChange={(event) => setToDate(event.target.value)}
                     />
+                  </label>
+                  <label style={fieldStyle}>
+                    <span style={labelStyle}>Price Basis</span>
+                    <select
+                      style={inputStyle}
+                      value={priceBasis}
+                      onChange={(event) => setPriceBasis(event.target.value as NativePriceBasis)}
+                      disabled={running}
+                    >
+                      <option value="adjusted">Adjusted (Split+Bonus+Demerger+Rights)</option>
+                      <option value="raw">Raw (Unadjusted)</option>
+                    </select>
                   </label>
                   <button type="button" style={primaryButtonStyle} onClick={() => void handleRunAlertScan()} disabled={running}>
                     {running ? 'Scanning...' : 'Run alert scan'}

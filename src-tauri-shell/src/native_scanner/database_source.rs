@@ -14,7 +14,10 @@
 use super::ast::PriceBasisV1;
 use super::reader::NativeBar;
 use super::scan::{ScanDataSource, ScanTarget};
-use crate::database::read_scan_bars_for_folder;
+use crate::database::adjusted_eod::{
+    CANONICAL_ADJUSTED_BASIS_KEY, CANONICAL_INCLUDE_DIVIDENDS, CANONICAL_INCLUDE_RIGHTS,
+};
+use crate::database::{read_adjusted_scan_bars_from_store_for_folder, read_scan_bars_for_folder};
 use rusqlite::Connection;
 use std::collections::HashMap;
 use std::path::PathBuf;
@@ -184,24 +187,47 @@ impl ScanDataSource for ReadOnlyDatabaseSource {
         include_dividend_adjustments: bool,
         include_rights_adjustments: bool,
     ) -> Result<Vec<NativeBar>, String> {
-        // Defense in depth: a direct executor caller must not bypass the IPC gate.
-        // Chart projections remain unchanged; only native adjusted scans are blocked.
-        if price_basis == PriceBasisV1::Adjusted {
-            return Err("CA-01 HOLD: adjusted native scanning is disabled until Split/Bonus event ownership and BSE T+0 applicability have an approved, verified rule. Use raw native scanning; existing chart adjustment behavior is unchanged.".to_string());
-        }
-        let bars = self.with_connection(|connection| {
-            read_scan_bars_for_folder(
-                &self.folder,
-                connection,
-                &target.symbol,
-                &target.exchange,
-                as_of_date,
-                window,
-                price_basis == PriceBasisV1::Adjusted,
-                include_dividend_adjustments,
-                include_rights_adjustments,
-            )
-        })?;
+        let bars = match price_basis {
+            PriceBasisV1::Adjusted => {
+                if include_dividend_adjustments != CANONICAL_INCLUDE_DIVIDENDS
+                    || include_rights_adjustments != CANONICAL_INCLUDE_RIGHTS
+                {
+                    return Err(format!(
+                        "Non-canonical adjusted native scan rejected; only {CANONICAL_ADJUSTED_BASIS_KEY} is supported natively."
+                    ));
+                }
+                self.with_connection(|connection| {
+                    read_adjusted_scan_bars_from_store_for_folder(
+                        &self.folder,
+                        connection,
+                        &target.symbol,
+                        &target.exchange,
+                        as_of_date,
+                        window,
+                    )
+                })?
+            }
+            PriceBasisV1::Raw => {
+                if include_dividend_adjustments || include_rights_adjustments {
+                    return Err(
+                        "Raw native scan cannot enable dividend or rights adjustments.".to_string(),
+                    );
+                }
+                self.with_connection(|connection| {
+                    read_scan_bars_for_folder(
+                        &self.folder,
+                        connection,
+                        &target.symbol,
+                        &target.exchange,
+                        as_of_date,
+                        window,
+                        false,
+                        false,
+                        false,
+                    )
+                })?
+            }
+        };
         Ok(bars
             .into_iter()
             .map(|bar| NativeBar {

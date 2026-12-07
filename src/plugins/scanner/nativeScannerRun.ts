@@ -49,6 +49,7 @@ import {
 import {
   NATIVE_BAR_ALERT_EVALUATOR_VERSION,
   NATIVE_BAR_ALERT_LIMITS,
+  NATIVE_CANONICAL_ADJUSTED_BASIS_KEY,
   NATIVE_SCAN_LIMITS,
   NATIVE_SUPPORTED_PATTERN_IDS,
   NATIVE_SUPPORTED_PATTERN_NAMES,
@@ -60,6 +61,7 @@ import {
   type NativeBarAlertHitV1,
   type NativeBarAlertRuleV1,
   type NativeNumericHistoryCoverageV1,
+  type NativePriceBasis,
   type NativeScanCountsV1,
   type NativeScanDiagnosticV1,
   type NativeScanMatchV1,
@@ -71,6 +73,10 @@ import {
   type NativeSupportedPatternId,
   validateNativeScanRequestV1,
 } from '@/features/scanner/nativeScanContract';
+import {
+  CANONICAL_ADJUSTED_SCANNER_PRICE_BASIS,
+  type ScannerChartPriceBasis,
+} from '@/plugins/scanner/scannerChartPriceBasis';
 import type {
   ChartPatternFamily,
   ChartPatternGeometry,
@@ -638,7 +644,11 @@ function toChartPatternDetails(
  * Only genuinely absent fields fall back, so the renderer can still distinguish
  * "pattern did not report a level" from "level is zero".
  */
-function toScannerResult(match: NativeScanMatchV1, generatedAt: string): ScannerResult {
+function toScannerResult(
+  match: NativeScanMatchV1,
+  generatedAt: string,
+  priceBasis?: ScannerChartPriceBasis,
+): ScannerResult {
   const scannerId = match.ruleId;
   const supported = (NATIVE_SUPPORTED_PATTERN_IDS as readonly string[]).includes(scannerId);
   const direction = match.direction ?? (match.pattern ? 'neutral' : undefined);
@@ -686,6 +696,7 @@ function toScannerResult(match: NativeScanMatchV1, generatedAt: string): Scanner
           },
         }
       : {}),
+    ...(priceBasis ? { priceBasis } : {}),
     generatedAt,
   };
 }
@@ -701,6 +712,9 @@ export async function runNativeOrTypeScriptScannerBatch(
     lookbackBars: number | null;
     toDate?: string | null;
     evaluateHistory: boolean;
+    priceBasis?: NativePriceBasis;
+    includeDividendAdjustments?: boolean;
+    includeRightsAdjustments?: boolean;
     alertRules: EodAlertRule[];
     signalRules?: readonly ChartSignalRule[];
     /** Captured before resolving the explicit target universe. */
@@ -812,6 +826,24 @@ export async function runNativeOrTypeScriptScannerBatch(
     return fallback('No native bar-alert rules apply to the selected universe.');
   }
 
+  const priceBasis: NativePriceBasis = options.priceBasis ?? 'raw';
+  const includeDividendAdjustments =
+    priceBasis === 'adjusted' ? (options.includeDividendAdjustments ?? false) : false;
+  const includeRightsAdjustments =
+    priceBasis === 'adjusted' ? (options.includeRightsAdjustments ?? true) : false;
+  const isCanonicalAdjusted =
+    priceBasis === 'adjusted' && !includeDividendAdjustments && includeRightsAdjustments;
+  const resultPriceBasis = isCanonicalAdjusted ? CANONICAL_ADJUSTED_SCANNER_PRICE_BASIS : undefined;
+  if (
+    priceBasis === 'raw' &&
+    (options.includeDividendAdjustments === true || options.includeRightsAdjustments === true)
+  ) {
+    return fallback('Raw price basis cannot enable dividend or rights adjustments.');
+  }
+  if (priceBasis === 'adjusted' && !isCanonicalAdjusted) {
+    return fallback('Non-canonical adjusted price basis uses the TypeScript scanner backend.');
+  }
+
   let negotiatedCapabilities: NativeScannerCapabilitiesV1 | undefined =
     customPilot ? options.customSignalCapabilities : undefined;
   let barAlertBatch: NativeBarAlertBatchV1 | undefined;
@@ -877,6 +909,19 @@ export async function runNativeOrTypeScriptScannerBatch(
       }
     }
   }
+  if (priceBasis === 'adjusted') {
+    if (options.shouldCancel?.()) return cancelledWithoutResults();
+    if (!negotiatedCapabilities) {
+      negotiatedCapabilities = await readCapabilities().catch(() => undefined);
+    }
+    if (databaseSelectionChanged()) return cancelledForDatabaseChange();
+    if (options.shouldCancel?.()) return cancelledWithoutResults();
+    if (negotiatedCapabilities?.adjustedBasisKey !== NATIVE_CANONICAL_ADJUSTED_BASIS_KEY) {
+      return fallback(
+        'This executable does not advertise canonical adjusted native scanning; using the TypeScript backend.',
+      );
+    }
+  }
   const request: NativeScanRequestV1 = {
     schemaVersion: 1,
     requestedRunId: runId,
@@ -891,7 +936,13 @@ export async function runNativeOrTypeScriptScannerBatch(
       asOfDate: parseIsoDate(options.toDate),
       lookbackBars: options.lookbackBars,
       evaluateHistory: options.evaluateHistory,
-      priceBasis: 'raw',
+      priceBasis,
+      ...(isCanonicalAdjusted
+        ? {
+            includeDividendAdjustments: false,
+            includeRightsAdjustments: true,
+          }
+        : {}),
     },
     rules: compiled?.rules ?? [],
   };
@@ -937,7 +988,7 @@ export async function runNativeOrTypeScriptScannerBatch(
     }
 
     if (options.shouldCancel?.()) return cancelledWithoutResults();
-    const capability = await readCapabilities().catch(() => undefined);
+    const capability = negotiatedCapabilities ?? (await readCapabilities().catch(() => undefined));
     if (databaseSelectionChanged()) return cancelledForDatabaseChange();
     if (options.shouldCancel?.()) return cancelledWithoutResults();
     const presets = capability?.signalPresets;
@@ -1073,7 +1124,7 @@ export async function runNativeOrTypeScriptScannerBatch(
           signalMatchDates.set(target, match.date);
           signalMatchKeys.add(matchKey);
         }
-        chunk.push(toScannerResult(match, generatedAt));
+        chunk.push(toScannerResult(match, generatedAt, resultPriceBasis));
       }
       if (chunk.length === 0) return;
       // Buffered only; published after the terminal event is accepted.
@@ -1460,5 +1511,5 @@ export function formatAlertScanCompletionStatus(
 /** Exposed for the UI to render an accurate, non-flattering capability note. */
 export function describeNativeCapability(): string {
   const chartPatternCount = NATIVE_SUPPORTED_PATTERN_IDS.length - candlestickScannerDefinitions.length;
-  return `Native backend (on by default; automatic TypeScript fallback) evaluates all ${chartPatternCount} built-in chart patterns, ${candlestickScannerDefinitions.length} candlestick patterns (up to ${NATIVE_SCAN_LIMITS.maxRules} rules per run), ${coreOhlcvScannerDefinitions.length} core OHLCV scanners, and ${dailyMarketScannerDefinitions.length} daily market scanners (latest-bar/bounded runs only). Built-in signal presets and Active Custom Signal Rules support their own latest-only selections with a 20–5,000 bar lookback. Oversized (> ${NATIVE_SCAN_LIMITS.maxRules} rule) selections, full-history core/daily market scans, external plugins, and other rules stay on TypeScript.`;
+  return `Native backend (on by default; automatic TypeScript fallback) evaluates all ${chartPatternCount} built-in chart patterns, ${candlestickScannerDefinitions.length} candlestick patterns (up to ${NATIVE_SCAN_LIMITS.maxRules} rules per run), ${coreOhlcvScannerDefinitions.length} core OHLCV scanners, and ${dailyMarketScannerDefinitions.length} daily market scanners (latest-bar/bounded runs only) on raw or canonical adjusted (eod_adjusted/) prices. Built-in signal presets and Active Custom Signal Rules support their own latest-only selections with a 20–5,000 bar lookback. Oversized (> ${NATIVE_SCAN_LIMITS.maxRules} rule) selections, full-history core/daily market scans, non-canonical adjustments, stale adjusted stores, external plugins, and other rules stay on TypeScript.`;
 }

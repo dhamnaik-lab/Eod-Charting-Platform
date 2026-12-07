@@ -119,6 +119,32 @@ fn validate_request(
     validate_request_with_options(value, false)
 }
 
+fn ensure_supported_native_price_basis(
+    evaluation: &super::ast::EvaluationV1,
+) -> Result<(), NativeScanCommandError> {
+    if evaluation.price_basis == super::ast::PriceBasisV1::Adjusted
+        && !evaluation.is_canonical_adjusted_basis()
+    {
+        return Err(NativeScanCommandError {
+            code: codes::INVALID_REQUEST.to_string(),
+            message: format!(
+                "Native adjusted scanning supports only the canonical {} basis ({}); non-canonical adjustment combinations use the TypeScript backend.",
+                crate::database::adjusted_eod::CANONICAL_ADJUSTED_BASIS_LABEL,
+                crate::database::adjusted_eod::CANONICAL_ADJUSTED_BASIS_KEY,
+            ),
+            issues: vec![NativeScanIssueV1 {
+                path: "request.evaluation.priceBasis".to_string(),
+                code: "adjusted-basis-non-canonical".to_string(),
+                message: format!(
+                    "Canonical native adjusted scanning requires includeDividendAdjustments: false and includeRightsAdjustments: true ({}).",
+                    crate::database::adjusted_eod::CANONICAL_ADJUSTED_BASIS_KEY,
+                ),
+            }],
+        });
+    }
+    Ok(())
+}
+
 fn validate_request_with_options(
     value: &Value,
     allow_empty_rules: bool,
@@ -128,22 +154,7 @@ fn validate_request_with_options(
     } else {
         parse_native_scan_request_v1(value).map_err(request_validation_error)?
     };
-    // CA-01 HOLD: a complete adjusted projection cannot be verified while two
-    // Split/Bonus rows can claim one issuer event across normal/T+0 identities.
-    // Reject at the untrusted IPC boundary before opening a database or starting
-    // a job. No TypeScript/chart adjustment policy is changed here.
-    if request.evaluation.price_basis == super::ast::PriceBasisV1::Adjusted {
-        return Err(NativeScanCommandError {
-            code: codes::INVALID_REQUEST.to_string(),
-            message: "CA-01 HOLD: adjusted native scanning is disabled until Split/Bonus event ownership and BSE T+0 applicability have an approved, verified rule. Use raw native scanning; existing chart adjustment behavior is unchanged.".to_string(),
-            issues: vec![NativeScanIssueV1 {
-                path: "request.evaluation.priceBasis".to_string(),
-                code: "ca01-adjusted-native-disabled".to_string(),
-                message: "Native adjusted pricing is unavailable while CA-01 is on HOLD."
-                    .to_string(),
-            }],
-        });
-    }
+    ensure_supported_native_price_basis(&request.evaluation)?;
     for (index, rule) in request.rules.iter().enumerate() {
         if super::core_results::is_reserved_external_plugin_rule_id(&rule.id) {
             return Err(NativeScanCommandError {
@@ -181,6 +192,7 @@ pub(super) fn validate_start_request(
         return validate_request(value).map(|request| (request, None));
     };
     let request = parse_native_custom_signal_envelope(value).map_err(request_validation_error)?;
+    ensure_supported_native_price_basis(&request.evaluation)?;
     let invalid =
         |message: &str| NativeScanCommandError::new(codes::INVALID_REQUEST, message.to_owned());
     let batch = CustomSignalBatch::deserialize(wire)
@@ -377,6 +389,18 @@ fn prepare_job(
             codes::INVALID_REQUEST,
             "The resolved custom signal universe differs from the requested targets.",
         ));
+    }
+    if request.evaluation.price_basis == super::ast::PriceBasisV1::Adjusted {
+        let target_pairs: Vec<(String, String)> = targets
+            .iter()
+            .map(|target| (target.exchange.clone(), target.symbol.clone()))
+            .collect();
+        crate::database::adjusted_eod::verify_targets_adjusted_eod_fresh(
+            &folder_path,
+            &connection,
+            &target_pairs,
+        )
+        .map_err(|error| NativeScanCommandError::new(codes::SOURCE_FAILED, error))?;
     }
     // Enumerating targets is the only work done on this connection. It is dropped before
     // the scan so no rusqlite handle is shared across worker boundaries.
@@ -628,6 +652,8 @@ pub struct NativeScannerCapabilitiesPayload {
     pub bar_alerts: NativeBarAlertCapabilities,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub custom_signal_selection: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub adjusted_basis_key: Option<String>,
     pub event_names: Vec<&'static str>,
     pub max_rules: usize,
     pub max_lookback_bars: usize,
@@ -703,6 +729,9 @@ fn build_capabilities_payload(
             alert_only: true,
         },
         custom_signal_selection,
+        adjusted_basis_key: Some(
+            crate::database::adjusted_eod::CANONICAL_ADJUSTED_BASIS_KEY.to_string(),
+        ),
         active,
     }
 }
@@ -815,6 +844,15 @@ mod tests {
             assert!(validate_start_request(&candidate).is_err(), "{path}");
         }
 
+        let mut canonical_adjusted = valid.clone();
+        canonical_adjusted["evaluation"]["priceBasis"] = serde_json::json!("adjusted");
+        canonical_adjusted["evaluation"]["includeDividendAdjustments"] = serde_json::json!(false);
+        canonical_adjusted["evaluation"]["includeRightsAdjustments"] = serde_json::json!(true);
+        let (parsed_adj, adj_batch) = validate_start_request(&canonical_adjusted)
+            .expect("canonical adjusted custom signal envelope must validate");
+        assert!(parsed_adj.evaluation.is_canonical_adjusted_basis());
+        assert!(adj_batch.is_some());
+
         let mut unknown = valid;
         unknown["customSignals"]["rules"][0]["seriesA"]["unexpected"] = serde_json::json!(true);
         assert!(validate_start_request(&unknown).is_err());
@@ -864,9 +902,24 @@ mod tests {
         historical["evaluation"]["evaluateHistory"] = serde_json::json!(true);
         assert!(validate_request(&historical).is_err());
 
-        let mut active = request;
+        let mut active = request.clone();
         active["universe"] = serde_json::json!({"source": "activeNseEq"});
         assert!(validate_request(&active).is_err());
+
+        let mut canonical_adjusted = request.clone();
+        canonical_adjusted["evaluation"]["priceBasis"] = serde_json::json!("adjusted");
+        canonical_adjusted["evaluation"]["includeDividendAdjustments"] = serde_json::json!(false);
+        canonical_adjusted["evaluation"]["includeRightsAdjustments"] = serde_json::json!(true);
+        assert!(validate_request(&canonical_adjusted).is_ok());
+
+        let mut non_canonical_adjusted = request;
+        non_canonical_adjusted["evaluation"]["priceBasis"] = serde_json::json!("adjusted");
+        non_canonical_adjusted["evaluation"]["includeDividendAdjustments"] =
+            serde_json::json!(true);
+        non_canonical_adjusted["evaluation"]["includeRightsAdjustments"] = serde_json::json!(true);
+        let err = validate_request(&non_canonical_adjusted)
+            .expect_err("non-canonical adjusted preset batch must reject");
+        assert_eq!(err.issues[0].code, "adjusted-basis-non-canonical");
     }
 
     #[test]
@@ -898,23 +951,34 @@ mod tests {
     }
 
     #[test]
-    fn ca01_native_ipc_rejects_adjusted_requests_before_any_database_access() {
+    fn phase3_native_ipc_accepts_canonical_adjusted_and_rejects_non_canonical_before_db() {
         let mut payload = serde_json::json!({
             "schemaVersion": 1,
-            "requestedRunId": "ca01-raw-only",
+            "requestedRunId": "phase3-adjusted-gate",
             "universe": { "source": "activeNseEq" },
             "evaluation": { "evaluateHistory": false, "priceBasis": "adjusted" },
             "rules": [{ "id": "r", "expression": { "kind": "number", "value": 1 } }]
         });
-        let error =
-            validate_request(&payload).expect_err("CA-01 adjusted request must be rejected");
-        assert_eq!(error.code, codes::INVALID_REQUEST);
-        assert!(error.message.contains("CA-01 HOLD"));
-        assert_eq!(error.issues.len(), 1);
-        assert_eq!(error.issues[0].path, "request.evaluation.priceBasis");
-        assert_eq!(error.issues[0].code, "ca01-adjusted-native-disabled");
+        for (div, rights) in [(false, false), (true, false), (true, true)] {
+            payload["evaluation"]["includeDividendAdjustments"] = serde_json::json!(div);
+            payload["evaluation"]["includeRightsAdjustments"] = serde_json::json!(rights);
+            let error = validate_request(&payload)
+                .expect_err("non-canonical adjusted request must fail closed");
+            assert_eq!(error.code, codes::INVALID_REQUEST);
+            assert_eq!(error.issues.len(), 1);
+            assert_eq!(error.issues[0].path, "request.evaluation.priceBasis");
+            assert_eq!(error.issues[0].code, "adjusted-basis-non-canonical");
+        }
+
+        payload["evaluation"]["includeDividendAdjustments"] = serde_json::json!(false);
+        payload["evaluation"]["includeRightsAdjustments"] = serde_json::json!(true);
+        let accepted =
+            validate_request(&payload).expect("canonical Option A adjusted request must pass");
+        assert!(accepted.evaluation.is_canonical_adjusted_basis());
 
         payload["evaluation"]["priceBasis"] = serde_json::json!("raw");
+        payload["evaluation"]["includeDividendAdjustments"] = serde_json::json!(false);
+        payload["evaluation"]["includeRightsAdjustments"] = serde_json::json!(false);
         assert!(
             validate_request(&payload).is_ok(),
             "raw native requests remain accepted"
@@ -999,8 +1063,15 @@ mod tests {
         let mut adjusted = empty_rules_request;
         adjusted["evaluation"]["priceBasis"] = serde_json::json!("adjusted");
         let err = validate_start_payload(&adjusted, Some(&valid_bar_alerts))
-            .expect_err("CA-01 adjusted alert-only request must remain rejected");
-        assert!(err.message.contains("CA-01 HOLD"));
+            .expect_err("non-canonical adjusted alert-only request must remain rejected");
+        assert_eq!(err.issues[0].code, "adjusted-basis-non-canonical");
+
+        adjusted["evaluation"]["includeDividendAdjustments"] = serde_json::json!(false);
+        adjusted["evaluation"]["includeRightsAdjustments"] = serde_json::json!(true);
+        let (adj_req, _, adj_alerts) = validate_start_payload(&adjusted, Some(&valid_bar_alerts))
+            .expect("canonical adjusted alert-only request must be accepted");
+        assert!(adj_req.evaluation.is_canonical_adjusted_basis());
+        assert_eq!(adj_alerts.expect("bar alerts").rules.len(), 1);
     }
 
     #[test]
@@ -1049,6 +1120,10 @@ mod tests {
         assert_eq!(capabilities.custom_signals.max_rules, 32);
         assert_eq!(capabilities.bar_alerts.max_rules, 128);
         assert!(capabilities.bar_alerts.alert_only);
+        assert_eq!(
+            capabilities.adjusted_basis_key.as_deref(),
+            Some("split_bonus_demerger_rights_v1")
+        );
         assert!(!capabilities.active);
     }
 }

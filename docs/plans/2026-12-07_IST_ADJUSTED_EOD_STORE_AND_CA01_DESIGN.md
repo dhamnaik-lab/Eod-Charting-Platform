@@ -2,7 +2,7 @@
 
 **Baseline:** `main@4cfcb48` (PR #190 merged; Windows portable `FF01F244...0DD9` built).
 **Canonical Basis (Owner Locked):** **Option A — `Split + Bonus + Demerger + Rights`** (`split_bonus_demerger_rights_v1`).
-**Status:** **Phase 1 merged at `main@3b7d4df`** ([PR #191](https://github.com/dhamnaik-lab/Eod-Charting-Platform/pull/191), 9/9 CI PASS); **Phase 2 implemented & locally verified** on `feat/adjusted-eod-store-phase2` (uncommitted, awaiting review/commit); **Phase 3** (`CA-01 HOLD` lift) remains planned next phase.
+**Status:** **Phase 1 merged at `main@3b7d4df`** ([PR #191](https://github.com/dhamnaik-lab/Eod-Charting-Platform/pull/191), 9/9 CI PASS); **Phase 2 merged at `main@db43c26`** ([PR #192](https://github.com/dhamnaik-lab/Eod-Charting-Platform/pull/192), 9/9 CI PASS); **Phase 3 (`CA-01 HOLD` lift) implemented, verified, built (`EOD Chart.exe` SHA-256 `556704FA008F6115A0C89FE3A916F04628D93343FBD0E142B26F6CA4087B2CAA`), and Phase 1+2+3 isolated desktop acceptance PASS** on `feat/adjusted-eod-store-phase3` (ready to commit/PR).
 
 ## 1. Goal & Non-Negotiables
 
@@ -86,7 +86,7 @@ Add an additive table `adjusted_eod_sync_state` (initialized idempotently in dat
 
 1. **Canonical basis (`eod_adjusted/`):** **Option A (`Split + Bonus + Demerger + Rights`)** locked by owner (7 December 2026 IST).
 2. **Phase 1 ([PR #191](https://github.com/dhamnaik-lab/Eod-Charting-Platform/pull/191)):** Merged to `main@3b7d4df` after 9/9 CI PASS (`adjusted_eod.rs`, `storage_paths.rs`, `bootstrap.rs`, `eod_data.rs`, post-commit hooks, and `BinaryEodParityDialog.tsx` UI).
-3. **Phase 2 (`feat/adjusted-eod-store-phase2`):** Implemented & locally verified (`try_read_fresh_adjusted_price_rows`, `read_chart_data` fast path with fail-closed fallback, `chartStore.ts` Option A startup defaults, and parity/fallback/default unit tests); awaiting review/commit/PR.
-4. **Phase 3 (`CA-01 HOLD` lift):** After Phase 2 merges, wire native Rust scanner reads against fresh canonical `eod_adjusted/` with fail-closed TS fallback.
+3. **Phase 2 ([PR #192](https://github.com/dhamnaik-lab/Eod-Charting-Platform/pull/192)):** Merged to `main@db43c26` after 9/9 CI PASS (`try_read_fresh_adjusted_price_rows`, `read_chart_data` fast path with fail-closed fallback, `chartStore.ts` Option A startup defaults, and parity/fallback/default unit tests).
+4. **Phase 3 (`feat/adjusted-eod-store-phase3` off `main@db43c26`):** Implemented, unit/parity verified (`rustfmt` 12/12, BUILD-01 `cargo check` 0 warnings, `native_scanner::` 160/160, `adjusted_eod::` 7/7, `eod_data::` 38/38 + 3 ignored, typecheck, focused Vitest 46/46 + 1 skipped), portable Windows bundle built (`556704FA008F6115A0C89FE3A916F04628D93343FBD0E142B26F6CA4087B2CAA`, 0 Rust warnings), and **isolated Phase 1+2+3 WebView2 CDP desktop acceptance PASS** (startup `2,147 ms`, `adjustedBasisKey: "split_bonus_demerger_rights_v1"`, Phase 2 default-Adjusted / Raw toggle / Dividends ON fallback, Phase 1 `eod_adjusted/` Sync `26ms` & Rebuild `24ms` with raw `eod_data/` SHA-256 unchanged, Phase 3 uninitialized + stale fail-closed TS fallback, synced native Adjusted & Raw scans, dynamic `"Adjusted prices"` / `"Raw prices"` badges + Custom Formula `"Raw prices"`, Show-on-Chart alignment, 0 console errors, 0 JS exceptions, clean exit); awaiting approval to commit, push, open PR, and verify 9/9 CI before merging.
 
 See also: [Native Scanner Roadmap](2026-11-21_NATIVE_SCANNER_RETIREMENT_READINESS.md) · [HANDOFF.md](../../HANDOFF.md).

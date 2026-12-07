@@ -5,11 +5,7 @@
 //! already-loaded `NativeBar` slice. TypeScript remains the sole owner of suppression,
 //! `en-IN` formatting, rule mutation, and profile settings persistence.
 
-use super::{
-    ast::{NativeScanRequestV1, PriceBasisV1},
-    reader::NativeBar,
-    scan::ScanTarget,
-};
+use super::{ast::NativeScanRequestV1, reader::NativeBar, scan::ScanTarget};
 use crate::database::binary_eod::u32_to_date;
 use serde::{Deserialize, Serialize};
 use std::collections::{HashMap, HashSet};
@@ -185,10 +181,12 @@ impl BarAlertBatch {
             return Err("Unsupported bar alert evaluator version.");
         }
         if request.evaluation.evaluate_history
-            || request.evaluation.price_basis != PriceBasisV1::Raw
+            || !request.evaluation.is_supported_native_price_basis()
             || request.evaluation.lookback_bars.is_none()
         {
-            return Err("Bar alerts require a bounded raw latest-only native scan.");
+            return Err(
+                "Bar alerts require a bounded raw or canonical adjusted latest-only native scan.",
+            );
         }
         if self.rules.is_empty() || self.rules.len() > MAX_ALERT_RULES {
             return Err("Bar alert rule count is empty or exceeds the native limit.");

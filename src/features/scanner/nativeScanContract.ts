@@ -36,6 +36,7 @@ export const NATIVE_SCAN_LIMITS = {
 } as const;
 
 export type NativePriceBasis = 'raw' | 'adjusted';
+export const NATIVE_CANONICAL_ADJUSTED_BASIS_KEY = 'split_bonus_demerger_rights_v1' as const;
 
 export type NativeOhlcvField = 'open' | 'high' | 'low' | 'close' | 'volume';
 
@@ -622,6 +623,7 @@ export interface NativeScannerCapabilitiesV1 {
   customSignals?: NativeCustomSignalCapabilitiesV1;
   barAlerts?: NativeBarAlertCapabilitiesV1;
   customSignalSelection?: string;
+  adjustedBasisKey?: string;
   supportedUniverseSources: readonly NativeScanUniverseV1['source'][];
   maxLimits: { readonly [K in keyof typeof NATIVE_SCAN_LIMITS]: number };
 }

@@ -14,6 +14,7 @@ use serde::Deserialize;
 use serde_json::Value;
 use std::collections::BTreeMap;
 
+mod adjusted;
 mod bar_alerts;
 mod candlestick_patterns;
 mod custom_signals;
