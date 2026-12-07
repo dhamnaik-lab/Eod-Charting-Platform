@@ -972,6 +972,7 @@ fn push_reporting_warning(
 fn refresh_after_import(app: &AppHandle, database_file_path: &Path) -> AppResult<()> {
     let started = Instant::now();
     if let Some(folder_path) = database_file_path.parent() {
+        crate::database::adjusted_eod::try_sync_adjusted_eod_after_commit(folder_path);
         invalidate_cached_db_stats(app, folder_path)
             .map_err(|error| format!("statistics invalidation: {error}"))?;
     }

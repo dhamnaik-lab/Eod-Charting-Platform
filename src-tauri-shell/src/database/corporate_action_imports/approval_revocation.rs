@@ -99,6 +99,17 @@ pub async fn revoke_corporate_action_approval(
         let result = run_connection_transaction(&connection, |connection| {
             revoke_approval_in_transaction(connection, &input)
         })?;
+        if let Ok((exchange, symbol)) = connection.query_row(
+            "SELECT exchange, symbol FROM corporate_action_revocations WHERE id = ?",
+            params![result.revocation_id],
+            |row| Ok((row.get::<_, String>(0)?, row.get::<_, String>(1)?)),
+        ) {
+            super::super::adjusted_eod::try_refresh_adjusted_eod_for_symbols(
+                &folder_path,
+                &connection,
+                &[(exchange, symbol)],
+            );
+        }
         invalidate_cached_db_stats(&app_handle, &folder_path)?;
         let snapshot = get_app_snapshot_internal(
             &app_handle,

@@ -84,7 +84,7 @@ mod tests {
         assert_eq!(with_ui_write_lock(|| Ok::<_, String>(7)).unwrap(), 7);
     }
 
-    const WRITES: [&str; 18] = [
+    const WRITES: [&str; 20] = [
         "set_setting",
         "save_layout",
         "delete_layout",
@@ -103,8 +103,10 @@ mod tests {
         "save_bhavcopy_settings",
         "record_official_source_candidate_decision",
         "save_official_source_urls_reviewed",
+        "sync_adjusted_eod_store",
+        "rebuild_adjusted_eod_store",
     ];
-    const READS: [&str; 19] = [
+    const READS: [&str; 20] = [
         "get_setting",
         "get_saved_layouts",
         "load_layout",
@@ -123,6 +125,7 @@ mod tests {
         "list_manual_import_recovery_history",
         "get_latest_manual_import_recovery",
         "get_binary_eod_status",
+        "get_adjusted_eod_status",
         "preview_csv",
     ];
 
@@ -138,6 +141,7 @@ mod tests {
             include_str!("imports.rs"),
             include_str!("database.rs"),
             include_str!("database/binary_eod.rs"),
+            include_str!("database/adjusted_eod.rs"),
         ]
         .join("\n")
         .replace("\r\n", "\n")

@@ -30,6 +30,14 @@ pub async fn merge_symbols(
 
         // 2. Perform the heavy merge (SQLite + Binary EOD)
         let (result, binary_failure) = merge_symbols_reporting(&connection, &input, &folder_path)?;
+        super::adjusted_eod::try_refresh_adjusted_eod_for_symbols(
+            &folder_path,
+            &connection,
+            &[
+                (input.source_exchange.clone(), input.source_symbol.clone()),
+                (result.target_exchange.clone(), result.target_symbol.clone()),
+            ],
+        );
 
         // 3. Invalidate the stats cache since we just modified data
         super::connection_registry::invalidate_cached_db_stats(&app_handle, &folder_path)?;
@@ -83,6 +91,11 @@ pub async fn apply_corporate_action(
                 apply_corporate_action_internal(connection, &input, Some(&folder_path))
             })?
         };
+        super::adjusted_eod::try_refresh_adjusted_eod_for_symbols(
+            &folder_path,
+            &connection,
+            &[(result.exchange.clone(), result.current_symbol.clone())],
+        );
 
         // 3. Invalidate the stats cache since we just modified data
         super::connection_registry::invalidate_cached_db_stats(&app_handle, &folder_path)?;

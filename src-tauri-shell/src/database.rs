@@ -8,6 +8,7 @@ pub use self::corporate_action_imports::{
     CorporateActionReconciliationPreflightInput, CorporateActionReconciliationPreflightResult,
     CorporateActionReconciliationPreflightRow,
 };
+pub mod adjusted_eod;
 pub mod binary_eod;
 mod bootstrap;
 #[cfg(test)]
@@ -54,6 +55,10 @@ use std::path::Path;
 use std::time::Instant;
 use tauri::{AppHandle, Emitter};
 
+#[allow(unused_imports)]
+pub use self::adjusted_eod::{
+    get_adjusted_eod_status, rebuild_adjusted_eod_store, sync_adjusted_eod_store,
+};
 #[allow(unused_imports)]
 pub use self::binary_eod::{get_binary_eod_status, migrate_to_binary_eod, validate_binary_parity};
 pub(crate) use self::bootstrap::{
@@ -2132,6 +2137,17 @@ pub async fn upsert_quote(app: AppHandle, input: QuoteInputPayload) -> AppResult
             let outcome = upsert_quote_reporting(&folder_path, &input, &access, || {
                 open_connection_for_folder(&folder_path, false)
             })?;
+            if outcome.binary_failure.is_none()
+                && adjusted_eod::adjusted_eod_store_initialized(&folder_path)
+            {
+                if let Ok(conn) = open_connection_for_folder(&folder_path, false) {
+                    adjusted_eod::try_refresh_adjusted_eod_for_symbols(
+                        &folder_path,
+                        &conn,
+                        &[(outcome.row.exchange.clone(), outcome.row.symbol.clone())],
+                    );
+                }
+            }
 
             // 3. Invalidate the stats cache since we just modified data
             invalidate_cached_db_stats(&app_handle, &folder_path)?;
@@ -2219,6 +2235,15 @@ pub async fn delete_quote(app: AppHandle, input: DeleteQuoteInput) -> AppResult<
             let result = delete_quote_coordinated(&folder_path, &input, &access, || {
                 open_connection_for_folder(&folder_path, false)
             })?;
+            if result.deleted > 0 && adjusted_eod::adjusted_eod_store_initialized(&folder_path) {
+                if let Ok(conn) = open_connection_for_folder(&folder_path, false) {
+                    adjusted_eod::try_refresh_adjusted_eod_for_symbols(
+                        &folder_path,
+                        &conn,
+                        &[(input.exchange.clone(), input.symbol.clone())],
+                    );
+                }
+            }
 
             invalidate_cached_db_stats(&app_handle, &folder_path)?;
 
@@ -2306,6 +2331,15 @@ pub async fn delete_quote_range(
             let result = delete_quote_range_coordinated(&folder_path, &input, &access, || {
                 open_connection_for_folder(&folder_path, false)
             })?;
+            if result.deleted > 0 && adjusted_eod::adjusted_eod_store_initialized(&folder_path) {
+                if let Ok(conn) = open_connection_for_folder(&folder_path, false) {
+                    adjusted_eod::try_refresh_adjusted_eod_for_symbols(
+                        &folder_path,
+                        &conn,
+                        &[(input.exchange.clone(), input.symbol.clone())],
+                    );
+                }
+            }
 
             invalidate_cached_db_stats(&app_handle, &folder_path)?;
 
@@ -2408,6 +2442,9 @@ pub async fn delete_quote_date(
                 || open_connection_for_folder(&folder_path, false),
                 Some(&|progress| emit_quote_delete_progress(&app_handle, progress)),
             )?;
+            if scope_result.result.deleted > 0 {
+                adjusted_eod::try_sync_adjusted_eod_after_commit(&folder_path);
+            }
 
             invalidate_cached_db_stats(&app_handle, &folder_path)?;
 

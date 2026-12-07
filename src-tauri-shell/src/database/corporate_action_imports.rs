@@ -789,6 +789,7 @@ pub async fn approve_corporate_action_import(
             &input,
             true,
         )?;
+        refresh_adjusted_eod_for_approval_result(&folder_path, &connection, &result);
         invalidate_cached_db_stats(&app_handle, &folder_path)?;
         let snapshot = get_app_snapshot_internal(
             &app_handle,
@@ -822,6 +823,7 @@ pub async fn approve_corporate_action_import_with_isin_mismatch(
                 &input,
             )
         })?;
+        refresh_adjusted_eod_for_approval_result(&folder_path, &connection, &result);
         invalidate_cached_db_stats(&app_handle, &folder_path)?;
         let snapshot = get_app_snapshot_internal(
             &app_handle,
@@ -855,6 +857,7 @@ pub async fn approve_corporate_action_import_with_price_validation_exception(
                 &input,
             )
         })?;
+        refresh_adjusted_eod_for_approval_result(&folder_path, &connection, &result);
         invalidate_cached_db_stats(&app_handle, &folder_path)?;
         let snapshot = get_app_snapshot_internal(
             &app_handle,
@@ -888,6 +891,7 @@ pub async fn approve_corporate_action_imports(
             &input,
             true,
         )?;
+        refresh_adjusted_eod_for_bulk_approval_result(&folder_path, &connection, &result);
         invalidate_cached_db_stats(&app_handle, &folder_path)?;
         let snapshot = get_app_snapshot_internal(
             &app_handle,
@@ -901,6 +905,36 @@ pub async fn approve_corporate_action_imports(
     })
     .await
     .map_err(|error| error.to_string())?
+}
+
+fn refresh_adjusted_eod_for_approval_result(
+    folder_path: &Path,
+    connection: &Connection,
+    result: &CorporateActionImportApprovalResult,
+) {
+    let mut targets = Vec::new();
+    if let Some(approved) = &result.approved_record {
+        targets.push((approved.exchange.clone(), approved.current_symbol.clone()));
+    } else if let Some(symbol) = &result.import_record.symbol {
+        targets.push((result.import_record.exchange.clone(), symbol.clone()));
+    }
+    super::adjusted_eod::try_refresh_adjusted_eod_for_symbols(folder_path, connection, &targets);
+}
+
+fn refresh_adjusted_eod_for_bulk_approval_result(
+    folder_path: &Path,
+    connection: &Connection,
+    result: &CorporateActionImportBulkApprovalResult,
+) {
+    let mut targets = Vec::new();
+    for item in &result.results {
+        if let Some(approved) = &item.approved_record {
+            targets.push((approved.exchange.clone(), approved.current_symbol.clone()));
+        } else if let Some(symbol) = &item.import_record.symbol {
+            targets.push((item.import_record.exchange.clone(), symbol.clone()));
+        }
+    }
+    super::adjusted_eod::try_refresh_adjusted_eod_for_symbols(folder_path, connection, &targets);
 }
 
 fn map_simple_cash_dividend_prepared_scope_result(
@@ -1160,6 +1194,7 @@ pub async fn approve_recommended_corporate_action_isin_mismatches(
             &folder_path,
             &input,
         )?;
+        refresh_adjusted_eod_for_bulk_approval_result(&folder_path, &connection, &result);
         invalidate_cached_db_stats(&app_handle, &folder_path)?;
         let snapshot = get_app_snapshot_internal(
             &app_handle,

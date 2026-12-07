@@ -520,6 +520,21 @@ fn run_migrations(connection: &Connection) -> AppResult<()> {
             CREATE INDEX IF NOT EXISTS idx_special_trading_sessions_date
               ON special_trading_sessions(date);
 
+            CREATE TABLE IF NOT EXISTS adjusted_eod_sync_state (
+              exchange        TEXT NOT NULL,
+              symbol          TEXT NOT NULL,
+              basis_key       TEXT NOT NULL,
+              raw_fingerprint TEXT NOT NULL,
+              ca_fingerprint  TEXT NOT NULL,
+              bar_count       INTEGER NOT NULL,
+              last_trade_date TEXT,
+              file_size       INTEGER NOT NULL DEFAULT 0,
+              synced_at_utc   TEXT NOT NULL DEFAULT (datetime('now')),
+              PRIMARY KEY (exchange, symbol)
+            );
+            CREATE INDEX IF NOT EXISTS idx_adjusted_eod_sync_state_basis
+              ON adjusted_eod_sync_state(basis_key);
+
             ",
         )
         .map_err(|error| error.to_string())?;

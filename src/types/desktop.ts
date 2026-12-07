@@ -1741,6 +1741,36 @@ export interface ApplyDuplicateDateRepairInput {
   expectedRemovedRows: number;
 }
 
+export interface AdjustedEodStatus {
+  basisKey: string;
+  basisLabel: string;
+  storeExists: boolean;
+  outputFolder: string;
+  totalInstruments: number;
+  syncedCount: number;
+  staleCount: number;
+  missingCount: number;
+  orphanCount: number;
+  totalBytes: number;
+  lastSyncedAtUtc: string | null;
+}
+
+export interface AdjustedEodSyncReport {
+  basisKey: string;
+  basisLabel: string;
+  mode: string;
+  outputFolder: string;
+  symbolsInspected: number;
+  symbolsWritten: number;
+  symbolsUpToDate: number;
+  symbolsSkippedEmpty: number;
+  orphansRemoved: number;
+  recordsWritten: number;
+  totalBytes: number;
+  durationMs: number;
+  errors: string[];
+}
+
 export interface CsvPreview {
   headers: string[];
   rows: string[][];
@@ -2514,6 +2544,9 @@ export interface DesktopBridgeApi {
   validateBinaryParity(input: ValidateBinaryParityInput): Promise<ValidationReport>;
   previewLegacyDuplicateDateRepair(): Promise<DuplicateDateRepairReport>;
   applyLegacyDuplicateDateRepair(input: ApplyDuplicateDateRepairInput): Promise<DuplicateDateRepairReport>;
+  getAdjustedEodStatus(): Promise<AdjustedEodStatus>;
+  syncAdjustedEodStore(): Promise<AdjustedEodSyncReport>;
+  rebuildAdjustedEodStore(): Promise<AdjustedEodSyncReport>;
   onMenuCommand(callback: (command: string, payload?: unknown) => void): () => void;
   onImportProgress(callback: (pct: number, message: string) => void): () => void;
   onQuoteDeleteProgress(callback: (event: QuoteDeleteProgressEvent) => void): () => void;

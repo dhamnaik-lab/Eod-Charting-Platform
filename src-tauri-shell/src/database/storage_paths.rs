@@ -101,6 +101,28 @@ pub(crate) fn eod_write_path(root: &Path, exchange: &str, symbol: &str) -> AppRe
     Ok(path)
 }
 
+pub(crate) fn adjusted_eod_root(root: &Path) -> AppResult<PathBuf> {
+    directory(root, &["eod_adjusted"])
+}
+
+pub(crate) fn adjusted_eod_directory(root: &Path, exchange: &str) -> AppResult<PathBuf> {
+    directory(root, &["eod_adjusted", exchange])
+}
+
+pub(crate) fn adjusted_eod_path(root: &Path, exchange: &str, symbol: &str) -> AppResult<PathBuf> {
+    eod_file(&adjusted_eod_directory(root, exchange)?, symbol)
+}
+
+pub(crate) fn adjusted_eod_write_path(
+    root: &Path,
+    exchange: &str,
+    symbol: &str,
+) -> AppResult<PathBuf> {
+    let path = adjusted_eod_path(root, exchange, symbol)?;
+    check_sibling(&path.with_extension("tmp"))?;
+    Ok(path)
+}
+
 pub(crate) fn check_sibling(path: &Path) -> AppResult<()> {
     let name = path
         .file_name()
@@ -178,5 +200,25 @@ mod tests {
         let link = root.path().join("eod_data");
         std::os::unix::fs::symlink(external.path(), link).unwrap();
         assert!(eod_path(root.path(), "NSE", "TEST").is_err());
+    }
+
+    #[test]
+    fn adjusted_eod_write_path_validates_and_rejects_invalid_components() {
+        let root = tempfile::tempdir().unwrap();
+        for symbol in ["M&M", "BAJAJ-AUTO", "NIFTY 50", "500325"] {
+            let path = adjusted_eod_write_path(root.path(), "NSE", symbol).unwrap();
+            assert_eq!(
+                path,
+                root.path()
+                    .join("eod_adjusted")
+                    .join("NSE")
+                    .join(format!("{symbol}.eod"))
+            );
+        }
+        assert!(adjusted_eod_write_path(root.path(), "NSE", "CON").is_err());
+        assert!(adjusted_eod_write_path(root.path(), "NSE", "BAD/SYM").is_err());
+        let exchange_dir = root.path().join("eod_adjusted").join("NSE");
+        fs::create_dir_all(exchange_dir.join("TEST.tmp")).unwrap();
+        assert!(adjusted_eod_write_path(root.path(), "NSE", "TEST").is_err());
     }
 }

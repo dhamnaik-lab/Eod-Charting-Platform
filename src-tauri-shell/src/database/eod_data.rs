@@ -534,6 +534,21 @@ fn same_chart_settlement(exchange: &str, requested: &str, candidate: &str) -> bo
     exchange != "BSE" || requested.ends_with('#') == candidate.ends_with('#')
 }
 
+pub(super) fn canonical_member_symbols(context: &ResolvedInstrumentContext) -> Vec<String> {
+    let mut members: Vec<String> = context
+        .related_symbols
+        .iter()
+        .filter(|symbol| same_chart_settlement(&context.exchange, &context.current_symbol, symbol))
+        .cloned()
+        .collect();
+    if members.is_empty() {
+        members.push(context.current_symbol.clone());
+    }
+    members.sort();
+    members.dedup();
+    members
+}
+
 fn history_matches_chart_settlement(
     exchange: &str,
     requested: &str,
@@ -1251,6 +1266,28 @@ fn get_expected_symbol_for_date(context: &ResolvedInstrumentContext, date: &str)
     }
 
     active_symbol
+}
+
+pub(super) fn load_canonical_adjusted_price_rows(
+    folder_path: &Path,
+    connection: &Connection,
+    context: &ResolvedInstrumentContext,
+    include_dividend_adjustments: bool,
+    include_rights_adjustments: bool,
+) -> AppResult<Vec<PriceRow>> {
+    let raw_rows =
+        load_unified_price_rows(folder_path, connection, context, "1900-01-01", "2100-12-31")?;
+    let adjusted_rows = apply_corporate_adjustments(
+        raw_rows,
+        &context.corporate_actions,
+        include_dividend_adjustments,
+        include_rights_adjustments,
+    )?;
+    if context.exchange == "NSE_INDEX" {
+        Ok(guard_index_previous_close(adjusted_rows))
+    } else {
+        Ok(adjusted_rows)
+    }
 }
 
 pub(super) fn apply_corporate_adjustments(
