@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
-import { loadCompleteChartHistory, scannerHistoryMatchesChart } from '../chartPatternScanService';
-import { chartPatternScannerDefinitions, runChartPatternScanner } from '../chartPatternScanners';
+import { loadCompleteChartHistory, scannerHistoryMatchesChart } from '@/features/chartPatterns/scanService';
+import { chartPatternScannerDefinitions, runChartPatternScanner } from '@/features/chartPatterns';
 import { getLoadedScannerPriceBasis, RAW_SCANNER_PRICE_BASIS, resolveScannerOverlayPriceBasis } from '../scannerChartPriceBasis';
 import type { ScannerChartOverlay } from '@/store/uiStore';
 import type { EodBar } from '../types';

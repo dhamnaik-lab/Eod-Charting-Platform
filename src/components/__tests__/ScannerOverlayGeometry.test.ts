@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { loadSourceFunctions } from './scannerDrawingTestHarness';
-import { chartPatternScannerDefinitions, runChartPatternScanner } from '@/plugins/scanner/chartPatternScanners';
+import { chartPatternScannerDefinitions, runChartPatternScanner } from '@/features/chartPatterns';
 import { buildScaleX, buildScaleY } from '@/engine/ScaleManager';
 
 const canvas = loadSourceFunctions('src/components/ChartCanvas.tsx', [

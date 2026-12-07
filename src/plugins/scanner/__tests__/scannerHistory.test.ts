@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import type { EodRow, Watchlist } from '@/platform';
-import { loadCompleteChartHistory } from '@/plugins/scanner/chartPatternScanService';
+import { loadCompleteChartHistory } from '@/features/chartPatterns/scanService';
 import {
   DEFAULT_LOOKBACK_BARS,
   parseLookbackBars,
@@ -9,7 +9,7 @@ import {
   resolveScannerTargets,
 } from '@/plugins/scanner/scannerRunConfig';
 import { runCoreEodScannerBatch } from '@/plugins/scanner/scannerRunner';
-import { evaluateChartPatterns } from '@/plugins/scanner/chartPatternEvaluation';
+import { evaluateChartPatterns } from '@/features/chartPatterns/evaluation';
 import { mapEodRowsToScannerBars } from '@/plugins/scanner/types';
 
 function makeRows(count: number): EodRow[] {

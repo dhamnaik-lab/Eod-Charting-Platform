@@ -3,7 +3,7 @@ import type { DrawingTool, ChartTheme, OHLCBar } from '@/engine/types';
 import type { AppThemeId } from '@/features/app/themeService';
 import { DEFAULT_APP_THEME_ID } from '@/features/app/themeService';
 import type { OfficialWatchlistSourceId } from '@/features/watchlists/officialWatchlistProviders';
-import type { ChartPatternGeometry } from '@/plugins/scanner/chartPatternTypes';
+import type { ChartPatternGeometry } from '@/features/chartPatterns/types';
 import type { InstrumentKey } from '@/platform';
 import type { ScannerPatternMapEntry } from '@/plugins/scanner/scannerPatternMap';
 import type { ScannerChartPriceBasis } from '@/plugins/scanner/scannerChartPriceBasis';

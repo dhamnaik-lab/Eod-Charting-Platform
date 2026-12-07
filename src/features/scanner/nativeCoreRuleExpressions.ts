@@ -6,7 +6,7 @@
  * Daily Market rules carry canonical AST signatures validated in Rust, where dedicated
  * evaluators preserve exact dailyMarketScanners.ts semantics (dynamic 252-bar window,
  * strict positive close / nonnegative volume checks, and rounding/formatting).
- * Used only for explicit opt-in latest-bar native routing. Rust independently
+ * Used for bounded latest-bar native routing. Rust independently
  * validates the exact AST for each rule ID and generates legacy result metadata.
  * Full-history core/daily-market runs and unsupported selections must retain TypeScript fallback;
  * runtime numeric/reason parity still requires Windows acceptance.

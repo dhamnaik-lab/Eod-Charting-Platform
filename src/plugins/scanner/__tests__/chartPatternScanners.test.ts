@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { chartPatternScannerDefinitions, runChartPatternScanner } from '@/plugins/scanner/chartPatternScanners';
+import { chartPatternScannerDefinitions, runChartPatternScanner } from '@/features/chartPatterns';
 import type { EodBar, ScannerContext } from '@/plugins/scanner/types';
 
 const definitions = Object.fromEntries(

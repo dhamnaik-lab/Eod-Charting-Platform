@@ -1,9 +1,8 @@
-//! Native (Rust) EOD scanner — opt-in backend, OFF by default.
+//! Native (Rust) EOD scanner — default backend for eligible raw bounded runs (WP-08).
 //!
-//! The accepted TypeScript scanner remains the default and the sole backend for every
-//! scanner this module does not implement. NS-04 reaches this module only behind an
-//! explicit user toggle, and any unsupported or alert-bearing run falls back to
-//! TypeScript for the whole run.
+//! The TypeScript scanner remains the manual opt-out toggle and automatic whole-run
+//! fallback for unsupported rules, All-History Core/Daily Market, external plugins,
+//! and CA-01 adjusted requests.
 //!
 //! Layout:
 //! - `ast`: strict versioned AST validation plus native evaluation.

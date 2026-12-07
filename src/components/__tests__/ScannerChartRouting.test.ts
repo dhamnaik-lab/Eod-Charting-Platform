@@ -5,8 +5,8 @@ import {
   resolveToolbarChartPatternSelection,
   type ToolbarChartPatternEvaluationInput,
 } from '@/features/chartPatterns/evaluation';
-import { chartPatternScannerDefinitions, runChartPatternScanner } from '@/plugins/scanner/chartPatternScanners';
-import { loadCompleteChartHistory, scannerHistoryMatchesChart } from '@/plugins/scanner/chartPatternScanService';
+import { chartPatternScannerDefinitions, runChartPatternScanner } from '@/features/chartPatterns';
+import { loadCompleteChartHistory, scannerHistoryMatchesChart } from '@/features/chartPatterns/scanService';
 import { getLoadedScannerPriceBasis, resolveScannerOverlayPriceBasis, sameScannerPriceBasis } from '@/plugins/scanner/scannerChartPriceBasis';
 import { buildScannerPatternMapEntries } from '@/plugins/scanner/scannerPatternMap';
 import { buildScannerTimeframeBars } from '@/plugins/scanner/scannerChartTimeframe';
