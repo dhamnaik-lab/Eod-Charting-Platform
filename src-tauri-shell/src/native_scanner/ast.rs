@@ -21,16 +21,17 @@ pub(super) use forward::{ForwardRuleEvaluator, ForwardRuleSet};
 
 pub const MAX_AST_DEPTH: usize = 24;
 pub const MAX_AST_NODES: usize = 512;
-pub const MAX_RULES: usize = 72;
+pub const MAX_RULES: usize = 120;
 pub const MAX_INDICATOR_PERIOD: usize = 400;
 pub const MAX_LOOKBACK: usize = 2000;
 pub const MAX_LOOKBACK_BARS: usize = 5000;
 pub const MAX_EXPLICIT_TARGETS: usize = 5000;
 pub const MAX_ID_LENGTH: usize = 128;
 
-/// All 54 built-in chart patterns with accepted, fixture-backed Rust parity.
+/// All 98 built-in pattern IDs with accepted, fixture-backed Rust parity
+/// (54 chart patterns + 44 TradingView candlestick patterns).
 /// Other scanner rules (unmigrated plugins/signals/custom formulas) stay on the preserved TypeScript path.
-pub const SUPPORTED_PATTERN_IDS: [&str; 54] = [
+pub const SUPPORTED_PATTERN_IDS: [&str; 98] = [
     "chart_common_gap",
     "chart_breakaway_gap",
     "chart_runaway_gap",
@@ -85,6 +86,51 @@ pub const SUPPORTED_PATTERN_IDS: [&str; 54] = [
     "chart_adam_eve_top",
     "chart_scallop_handle",
     "chart_rounding_top",
+    // 44 TradingView candlestick patterns
+    "candle_doji",
+    "candle_dragonfly_doji_bullish",
+    "candle_gravestone_doji_bearish",
+    "candle_doji_star_bullish",
+    "candle_doji_star_bearish",
+    "candle_hammer_bullish",
+    "candle_inverted_hammer_bullish",
+    "candle_hanging_man_bearish",
+    "candle_shooting_star_bearish",
+    "candle_marubozu_white_bullish",
+    "candle_marubozu_black_bearish",
+    "candle_spinning_top_white",
+    "candle_spinning_top_black",
+    "candle_long_lower_shadow_bullish",
+    "candle_long_upper_shadow_bearish",
+    "candle_engulfing_bullish",
+    "candle_engulfing_bearish",
+    "candle_harami_bullish",
+    "candle_harami_bearish",
+    "candle_harami_cross_bullish",
+    "candle_harami_cross_bearish",
+    "candle_piercing_bullish",
+    "candle_dark_cloud_cover_bearish",
+    "candle_tweezer_bottom_bullish",
+    "candle_tweezer_top_bearish",
+    "candle_kicking_bullish",
+    "candle_kicking_bearish",
+    "candle_rising_window_bullish",
+    "candle_falling_window_bearish",
+    "candle_on_neck_bearish",
+    "candle_morning_star_bullish",
+    "candle_evening_star_bearish",
+    "candle_morning_doji_star_bullish",
+    "candle_evening_doji_star_bearish",
+    "candle_abandoned_baby_bullish",
+    "candle_abandoned_baby_bearish",
+    "candle_three_white_soldiers_bullish",
+    "candle_three_black_crows_bearish",
+    "candle_tri_star_bullish",
+    "candle_tri_star_bearish",
+    "candle_rising_three_methods_bullish",
+    "candle_falling_three_methods_bearish",
+    "candle_upside_tasuki_gap_bullish",
+    "candle_downside_tasuki_gap_bearish",
 ];
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

@@ -19,6 +19,10 @@ import {
 import { chartPatternScannerDefinitions } from '@/features/chartPatterns';
 import type { ChartPatternEvaluationOutput } from '@/features/chartPatterns/evaluation';
 import { createChartPatternEvaluationExecutor } from '@/features/chartPatterns/workerClient';
+import {
+  candlestickScannerDefinitions,
+  evaluateCandlestickScannerDefinitions,
+} from '@/plugins/scanner/candlestickScanners';
 import { coreOhlcvScannerDefinitions, runCoreScanner } from '@/plugins/scanner/coreOhlcvScanners';
 import { dailyMarketScannerDefinitions, runDailyMarketScanner } from '@/plugins/scanner/dailyMarketScanners';
 import { evaluateSignalScannerDefinitions } from '@/plugins/scanner/signalScanners';
@@ -36,6 +40,9 @@ export async function runCoreEodScannerBatch(
     ...coreOhlcvScannerDefinitions.filter((definition) => scannerIds.has(definition.id)),
   ];
   const chartPatternDefinitions = chartPatternScannerDefinitions.filter((definition) => scannerIds.has(definition.id));
+  const selectedCandlestickIds = candlestickScannerDefinitions
+    .filter((definition) => scannerIds.has(definition.id))
+    .map((definition) => definition.id);
   const alertRules = request.alertRules ?? [];
   const results: ScannerRunOutput['results'] = [];
   const currentEndpointResults: ScannerResult[] = [];
@@ -83,6 +90,16 @@ export async function runCoreEodScannerBatch(
         const signalResults = evaluateSignalScannerDefinitions(context, request.scannerIds, request.signalRules);
         results.push(...signalResults);
         currentEndpointResults.push(...signalResults);
+
+        if (selectedCandlestickIds.length > 0) {
+          const candlestickOutput = evaluateCandlestickScannerDefinitions(context, selectedCandlestickIds, {
+            evaluateHistory: request.evaluateHistory === true,
+          });
+          currentEndpointResults.push(...candlestickOutput.latestResults);
+          results.push(
+            ...(request.evaluateHistory ? candlestickOutput.historicalResults : candlestickOutput.latestResults),
+          );
+        }
 
         const dynamicScanners = pluginHost.listRegisteredScanners().filter((s) => scannerIds.has(s.id));
         for (const dynScanner of dynamicScanners) {

@@ -1043,9 +1043,9 @@ mod tests {
         let capabilities = build_capabilities_payload(false, None);
         assert!(capabilities.default_enabled);
         assert_eq!(capabilities.schema_version, 1);
-        assert_eq!(capabilities.max_rules, 72);
+        assert_eq!(capabilities.max_rules, 120);
         assert_eq!(capabilities.max_lookback_bars, 5000);
-        assert_eq!(capabilities.supported_pattern_ids.len(), 54);
+        assert_eq!(capabilities.supported_pattern_ids.len(), 98);
         assert_eq!(capabilities.custom_signals.max_rules, 32);
         assert_eq!(capabilities.bar_alerts.max_rules, 128);
         assert!(capabilities.bar_alerts.alert_only);

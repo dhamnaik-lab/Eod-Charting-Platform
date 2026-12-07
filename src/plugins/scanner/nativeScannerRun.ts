@@ -76,6 +76,10 @@ import type {
   ChartPatternGeometry,
   ChartPatternResultDetails,
 } from '@/features/chartPatterns/types';
+import {
+  candlestickScannerDefinitions,
+  isCandlestickScannerId,
+} from '@/plugins/scanner/candlestickScanners';
 import { coreOhlcvScannerDefinitions } from '@/plugins/scanner/coreOhlcvScanners';
 import { dailyMarketScannerDefinitions } from '@/plugins/scanner/dailyMarketScanners';
 import type { ScannerDefinition, ScannerResult, ScannerRunOutput, ScannerRunTarget } from '@/plugins/scanner/types';
@@ -246,9 +250,10 @@ export function describeNativeUnsupportedScanners(
     }
     return '';
   }
+  const chartPatternCount = NATIVE_SUPPORTED_PATTERN_IDS.length - candlestickScannerDefinitions.length;
   return `${split.remaining.length} selected scanner(s) are TypeScript-only (${split.remaining
     .slice(0, 5)
-    .join(', ')}${split.remaining.length > 5 ? ', …' : ''}). The run uses the TypeScript backend; native supports ${NATIVE_SUPPORTED_PATTERN_IDS.length} chart patterns, ten core OHLCV scanners, and five daily market scanners (latest-bar only).`;
+    .join(', ')}${split.remaining.length > 5 ? ', …' : ''}). The run uses the TypeScript backend; native supports ${chartPatternCount} chart patterns, ${candlestickScannerDefinitions.length} candlestick patterns, ten core OHLCV scanners, and five daily market scanners (latest-bar only).`;
 }
 
 export interface NativeScannerRunOutcome extends ScannerRunOutput {
@@ -840,7 +845,16 @@ export async function runNativeOrTypeScriptScannerBatch(
 
   const runId = (deps.newRunId ?? createRunId)();
   const compiled = customPilot ? null : compileNativeScannerRules(options.scannerIds);
-  if (!customPilot && !alertOnlyRun && compiled && compiled.rules.length > 32) {
+  const selectedCandlestickIds =
+    !customPilot && !alertOnlyRun && compiled
+      ? compiled.nativeScannerIds.filter(isCandlestickScannerId)
+      : [];
+  if (
+    !customPilot &&
+    !alertOnlyRun &&
+    compiled &&
+    (compiled.rules.length > 32 || selectedCandlestickIds.length > 0)
+  ) {
     if (options.shouldCancel?.()) return cancelledWithoutResults();
     if (!negotiatedCapabilities) {
       negotiatedCapabilities = await readCapabilities().catch(() => undefined);
@@ -852,6 +866,15 @@ export async function runNativeOrTypeScriptScannerBatch(
       return fallback(
         `This executable supports at most ${supportedMaxRules} native rules per run (${compiled.rules.length} selected); using the TypeScript backend.`,
       );
+    }
+    if (selectedCandlestickIds.length > 0) {
+      const supportedPatterns = new Set(negotiatedCapabilities?.supportedPatternIds ?? []);
+      const missingCandlestick = selectedCandlestickIds.find((id) => !supportedPatterns.has(id));
+      if (missingCandlestick) {
+        return fallback(
+          `This executable does not advertise native candlestick pattern support (${missingCandlestick}); using the TypeScript backend.`,
+        );
+      }
     }
   }
   const request: NativeScanRequestV1 = {
@@ -1436,5 +1459,6 @@ export function formatAlertScanCompletionStatus(
 
 /** Exposed for the UI to render an accurate, non-flattering capability note. */
 export function describeNativeCapability(): string {
-  return `Native backend (on by default; automatic TypeScript fallback) evaluates all ${NATIVE_SUPPORTED_PATTERN_IDS.length} built-in chart patterns (up to ${NATIVE_SCAN_LIMITS.maxRules} rules per run), ${coreOhlcvScannerDefinitions.length} core OHLCV scanners, and ${dailyMarketScannerDefinitions.length} daily market scanners (latest-bar/bounded runs only). Built-in signal presets and Active Custom Signal Rules support their own latest-only selections with a 20–5,000 bar lookback. Oversized (> ${NATIVE_SCAN_LIMITS.maxRules} rule) selections, full-history core/daily market scans, external plugins, and other rules stay on TypeScript.`;
+  const chartPatternCount = NATIVE_SUPPORTED_PATTERN_IDS.length - candlestickScannerDefinitions.length;
+  return `Native backend (on by default; automatic TypeScript fallback) evaluates all ${chartPatternCount} built-in chart patterns, ${candlestickScannerDefinitions.length} candlestick patterns (up to ${NATIVE_SCAN_LIMITS.maxRules} rules per run), ${coreOhlcvScannerDefinitions.length} core OHLCV scanners, and ${dailyMarketScannerDefinitions.length} daily market scanners (latest-bar/bounded runs only). Built-in signal presets and Active Custom Signal Rules support their own latest-only selections with a 20–5,000 bar lookback. Oversized (> ${NATIVE_SCAN_LIMITS.maxRules} rule) selections, full-history core/daily market scans, external plugins, and other rules stay on TypeScript.`;
 }

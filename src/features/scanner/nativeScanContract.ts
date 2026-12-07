@@ -24,7 +24,7 @@ export const NATIVE_SCAN_EVENT_VERSION = 1 as const;
 export const NATIVE_SCAN_LIMITS = {
   maxAstDepth: 24,
   maxAstNodes: 512,
-  maxRules: 72,
+  maxRules: 120,
   maxIndicatorPeriod: 400,
   maxLookback: 2000,
   maxLookbackBars: 5000,
@@ -48,9 +48,60 @@ export type NativeBinaryOperator =
 export type NativeIndicatorName = 'sma' | 'ema' | 'rsi' | 'atr' | 'volumeSma';
 
 /**
- * All 54 built-in chart patterns with accepted, fixture-backed Rust parity.
- * Everything else stays on the TypeScript worker path; it is never silently dropped.
+ * All 98 built-in pattern IDs with accepted, fixture-backed Rust parity
+ * (54 chart patterns + 44 TradingView candlestick patterns).
+ * Everything else stays on the TypeScript path; it is never silently dropped.
  */
+export const NATIVE_SUPPORTED_CANDLESTICK_PATTERN_IDS = [
+  'candle_doji',
+  'candle_dragonfly_doji_bullish',
+  'candle_gravestone_doji_bearish',
+  'candle_doji_star_bullish',
+  'candle_doji_star_bearish',
+  'candle_hammer_bullish',
+  'candle_inverted_hammer_bullish',
+  'candle_hanging_man_bearish',
+  'candle_shooting_star_bearish',
+  'candle_marubozu_white_bullish',
+  'candle_marubozu_black_bearish',
+  'candle_spinning_top_white',
+  'candle_spinning_top_black',
+  'candle_long_lower_shadow_bullish',
+  'candle_long_upper_shadow_bearish',
+  'candle_engulfing_bullish',
+  'candle_engulfing_bearish',
+  'candle_harami_bullish',
+  'candle_harami_bearish',
+  'candle_harami_cross_bullish',
+  'candle_harami_cross_bearish',
+  'candle_piercing_bullish',
+  'candle_dark_cloud_cover_bearish',
+  'candle_tweezer_bottom_bullish',
+  'candle_tweezer_top_bearish',
+  'candle_kicking_bullish',
+  'candle_kicking_bearish',
+  'candle_rising_window_bullish',
+  'candle_falling_window_bearish',
+  'candle_on_neck_bearish',
+  'candle_morning_star_bullish',
+  'candle_evening_star_bearish',
+  'candle_morning_doji_star_bullish',
+  'candle_evening_doji_star_bearish',
+  'candle_abandoned_baby_bullish',
+  'candle_abandoned_baby_bearish',
+  'candle_three_white_soldiers_bullish',
+  'candle_three_black_crows_bearish',
+  'candle_tri_star_bullish',
+  'candle_tri_star_bearish',
+  'candle_rising_three_methods_bullish',
+  'candle_falling_three_methods_bearish',
+  'candle_upside_tasuki_gap_bullish',
+  'candle_downside_tasuki_gap_bearish',
+] as const;
+
+export type NativeSupportedCandlestickPatternId =
+  (typeof NATIVE_SUPPORTED_CANDLESTICK_PATTERN_IDS)[number];
+
 export const NATIVE_SUPPORTED_PATTERN_IDS = [
   'chart_common_gap',
   'chart_breakaway_gap',
@@ -106,6 +157,7 @@ export const NATIVE_SUPPORTED_PATTERN_IDS = [
   'chart_adam_eve_top',
   'chart_scallop_handle',
   'chart_rounding_top',
+  ...NATIVE_SUPPORTED_CANDLESTICK_PATTERN_IDS,
 ] as const;
 
 export type NativeSupportedPatternId = (typeof NATIVE_SUPPORTED_PATTERN_IDS)[number];
@@ -165,6 +217,50 @@ export const NATIVE_SUPPORTED_PATTERN_NAMES: Record<NativeSupportedPatternId, st
   chart_adam_eve_top: 'Adam & Eve Top',
   chart_scallop_handle: 'Scallop & Handle',
   chart_rounding_top: 'Rounding Top (Arch)',
+  candle_doji: 'Doji',
+  candle_dragonfly_doji_bullish: 'Dragonfly Doji - Bullish',
+  candle_gravestone_doji_bearish: 'Gravestone Doji - Bearish',
+  candle_doji_star_bullish: 'Doji Star - Bullish',
+  candle_doji_star_bearish: 'Doji Star - Bearish',
+  candle_hammer_bullish: 'Hammer - Bullish',
+  candle_inverted_hammer_bullish: 'Inverted Hammer - Bullish',
+  candle_hanging_man_bearish: 'Hanging Man - Bearish',
+  candle_shooting_star_bearish: 'Shooting Star - Bearish',
+  candle_marubozu_white_bullish: 'Marubozu White - Bullish',
+  candle_marubozu_black_bearish: 'Marubozu Black - Bearish',
+  candle_spinning_top_white: 'Spinning Top White',
+  candle_spinning_top_black: 'Spinning Top Black',
+  candle_long_lower_shadow_bullish: 'Long Lower Shadow - Bullish',
+  candle_long_upper_shadow_bearish: 'Long Upper Shadow - Bearish',
+  candle_engulfing_bullish: 'Engulfing - Bullish',
+  candle_engulfing_bearish: 'Engulfing - Bearish',
+  candle_harami_bullish: 'Harami - Bullish',
+  candle_harami_bearish: 'Harami - Bearish',
+  candle_harami_cross_bullish: 'Harami Cross - Bullish',
+  candle_harami_cross_bearish: 'Harami Cross - Bearish',
+  candle_piercing_bullish: 'Piercing Line - Bullish',
+  candle_dark_cloud_cover_bearish: 'Dark Cloud Cover - Bearish',
+  candle_tweezer_bottom_bullish: 'Tweezer Bottom - Bullish',
+  candle_tweezer_top_bearish: 'Tweezer Top - Bearish',
+  candle_kicking_bullish: 'Kicking - Bullish',
+  candle_kicking_bearish: 'Kicking - Bearish',
+  candle_rising_window_bullish: 'Rising Window - Bullish',
+  candle_falling_window_bearish: 'Falling Window - Bearish',
+  candle_on_neck_bearish: 'On Neck - Bearish',
+  candle_morning_star_bullish: 'Morning Star - Bullish',
+  candle_evening_star_bearish: 'Evening Star - Bearish',
+  candle_morning_doji_star_bullish: 'Morning Doji Star - Bullish',
+  candle_evening_doji_star_bearish: 'Evening Doji Star - Bearish',
+  candle_abandoned_baby_bullish: 'Abandoned Baby - Bullish',
+  candle_abandoned_baby_bearish: 'Abandoned Baby - Bearish',
+  candle_three_white_soldiers_bullish: 'Three White Soldiers - Bullish',
+  candle_three_black_crows_bearish: 'Three Black Crows - Bearish',
+  candle_tri_star_bullish: 'Tri-Star - Bullish',
+  candle_tri_star_bearish: 'Tri-Star - Bearish',
+  candle_rising_three_methods_bullish: 'Rising Three Methods - Bullish',
+  candle_falling_three_methods_bearish: 'Falling Three Methods - Bearish',
+  candle_upside_tasuki_gap_bullish: 'Upside Tasuki Gap - Bullish',
+  candle_downside_tasuki_gap_bearish: 'Downside Tasuki Gap - Bearish',
 };
 
 export interface NativeNumberExprV1 {

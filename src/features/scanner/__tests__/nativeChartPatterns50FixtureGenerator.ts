@@ -904,8 +904,9 @@ function buildScenario(
 export async function generateNativeChartPatterns50Fixtures(): Promise<ChartPattern50ParityBundleV1> {
   const defsById = new Map(chartPatternScannerDefinitions.map((d) => [d.id, d]));
   const fixturesByPattern = buildFixturesByPattern();
+  const chartPatternIds = NATIVE_SUPPORTED_PATTERN_IDS.filter((id) => id.startsWith('chart_'));
 
-  for (const id of NATIVE_SUPPORTED_PATTERN_IDS) {
+  for (const id of chartPatternIds) {
     if (!fixturesByPattern[id]) {
       throw new Error(`Missing fixture entry for pattern ${id}`);
     }
@@ -914,7 +915,7 @@ export async function generateNativeChartPatterns50Fixtures(): Promise<ChartPatt
   const manifest: PatternCoverageManifestEntryV1[] = [];
   const scenarios: ChartPattern50ParityScenarioV1[] = [];
 
-  for (const patternId of NATIVE_SUPPORTED_PATTERN_IDS) {
+  for (const patternId of chartPatternIds) {
     const def = defsById.get(patternId)!;
     const spec = fixturesByPattern[patternId]!;
     const isExistingGap = EXISTING_NATIVE_GAP_IDS.has(patternId);
