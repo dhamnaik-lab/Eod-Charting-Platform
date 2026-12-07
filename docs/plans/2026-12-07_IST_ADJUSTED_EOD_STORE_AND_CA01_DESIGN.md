@@ -2,7 +2,7 @@
 
 **Baseline:** `main@4cfcb48` (PR #190 merged; Windows portable `FF01F244...0DD9` built).
 **Canonical Basis (Owner Locked):** **Option A — `Split + Bonus + Demerger + Rights`** (`split_bonus_demerger_rights_v1`).
-**Status:** **Phase 1 implemented locally** on `feat/adjusted-eod-store-phase1` (uncommitted, awaiting review/commit); **Phase 2** (chart fast-path + default-Adjusted startup) and **Phase 3** (`CA-01 HOLD` lift) remain planned next phases.
+**Status:** **Phase 1 merged at `main@3b7d4df`** ([PR #191](https://github.com/dhamnaik-lab/Eod-Charting-Platform/pull/191), 9/9 CI PASS); **Phase 2 implemented & locally verified** on `feat/adjusted-eod-store-phase2` (uncommitted, awaiting review/commit); **Phase 3** (`CA-01 HOLD` lift) remains planned next phase.
 
 ## 1. Goal & Non-Negotiables
 
@@ -85,7 +85,8 @@ Add an additive table `adjusted_eod_sync_state` (initialized idempotently in dat
 ## 6. Decision Status & Next Milestones
 
 1. **Canonical basis (`eod_adjusted/`):** **Option A (`Split + Bonus + Demerger + Rights`)** locked by owner (7 December 2026 IST).
-2. **Phase 1 (`feat/adjusted-eod-store-phase1`):** Implemented locally (`adjusted_eod.rs`, `storage_paths.rs`, `bootstrap.rs`, `eod_data.rs`, post-commit hooks, and `BinaryEodParityDialog.tsx` UI); awaiting review/commit/PR.
-3. **Phase 2 & Phase 3:** After Phase 1 merges, implement Phase 2 (chart fast-path + default-Adjusted startup) and Phase 3 (`CA-01 HOLD` lift in native Rust scanner).
+2. **Phase 1 ([PR #191](https://github.com/dhamnaik-lab/Eod-Charting-Platform/pull/191)):** Merged to `main@3b7d4df` after 9/9 CI PASS (`adjusted_eod.rs`, `storage_paths.rs`, `bootstrap.rs`, `eod_data.rs`, post-commit hooks, and `BinaryEodParityDialog.tsx` UI).
+3. **Phase 2 (`feat/adjusted-eod-store-phase2`):** Implemented & locally verified (`try_read_fresh_adjusted_price_rows`, `read_chart_data` fast path with fail-closed fallback, `chartStore.ts` Option A startup defaults, and parity/fallback/default unit tests); awaiting review/commit/PR.
+4. **Phase 3 (`CA-01 HOLD` lift):** After Phase 2 merges, wire native Rust scanner reads against fresh canonical `eod_adjusted/` with fail-closed TS fallback.
 
 See also: [Native Scanner Roadmap](2026-11-21_NATIVE_SCANNER_RETIREMENT_READINESS.md) · [HANDOFF.md](../../HANDOFF.md).
