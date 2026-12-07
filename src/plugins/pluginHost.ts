@@ -26,6 +26,7 @@ export class PluginHost {
   private indicators = new Map<string, { pluginId: string; registration: PluginIndicatorRegistration }>();
   private scanners = new Map<string, { pluginId: string; registration: PluginScannerRegistration }>();
   private panels = new Map<string, { pluginId: string; registration: PluginPanelRegistration }>();
+  private reservedScannerIds = new Set<string>();
   private listeners = new Set<() => void>();
   private currentInstrument: PluginInstrument | null = null;
   private currentBars: readonly PluginBar[] = [];
@@ -116,6 +117,29 @@ export class PluginHost {
       }
     }
     set.clear();
+  }
+
+  addReservedScannerIds(ids: Iterable<string>): void {
+    for (const id of ids) {
+      if (typeof id === 'string' && id.trim().length > 0) {
+        this.reservedScannerIds.add(id.trim());
+      }
+    }
+  }
+
+  isReservedScannerId(scannerId: string): boolean {
+    return this.reservedScannerIds.has(scannerId.trim());
+  }
+
+  setPluginError(pluginId: string, errorMessage: string): void {
+    const info = this.runtimeInfos.get(pluginId);
+    if (!info) return;
+    info.state = 'error';
+    info.enabled = false;
+    info.lastError = errorMessage;
+    this.runtimeInfos.set(pluginId, info);
+    this.appendLog(pluginId, 'error', errorMessage);
+    this.notifyListeners();
   }
 
   getPlugin(pluginId: string): RegisteredPlugin | null {
@@ -245,8 +269,23 @@ export class PluginHost {
         });
       },
       registerScanner: (scanner) => {
-        const key = `${pluginId}:${scanner.id}`;
-        this.scanners.set(key, { pluginId, registration: scanner });
+        const scannerId = typeof scanner.id === 'string' ? scanner.id.trim() : '';
+        if (!scannerId) {
+          throw new Error(`Plugin "${pluginId}" attempted to register a scanner with an empty ID.`);
+        }
+        if (this.reservedScannerIds.has(scannerId)) {
+          throw new Error(`External scanner ID "${scannerId}" conflicts with a reserved built-in scanner.`);
+        }
+        if (
+          plugin.manifest.status !== 'bundled' &&
+          Array.isArray(plugin.manifest.permissions) &&
+          plugin.manifest.permissions.length > 0 &&
+          !plugin.manifest.permissions.includes('scanner:register')
+        ) {
+          throw new Error(`Plugin "${pluginId}" lacks the "scanner:register" permission.`);
+        }
+        const key = `${pluginId}:${scannerId}`;
+        this.scanners.set(key, { pluginId, registration: { ...scanner, id: scannerId } });
         this.notifyListeners();
         return this.addPluginDisposable(pluginId, () => {
           this.scanners.delete(key);
@@ -267,11 +306,17 @@ export class PluginHost {
   async startPlugin(pluginId: string): Promise<boolean> {
     const plugin = this.plugins.get(pluginId);
     if (!plugin) return false;
-    if (plugin.manifest.status === 'external' && !plugin.instance && !plugin.lifecycle) {
+    if (
+      (plugin.manifest.status === 'external' || plugin.manifest.status === 'error') &&
+      !plugin.instance &&
+      !plugin.lifecycle
+    ) {
       const info = this.runtimeInfos.get(pluginId);
       if (info) {
         info.enabled = false;
-        info.lastError = 'External execution is unavailable until an isolated runtime is approved.';
+        if (plugin.manifest.status === 'external' || !info.lastError) {
+          info.lastError = 'External execution is unavailable until an isolated runtime is approved.';
+        }
         this.runtimeInfos.set(pluginId, info);
       }
       this.notifyListeners();

@@ -1,9 +1,10 @@
 use crate::database::{with_active_connection, OperationResult, DATABASE_REGISTRY_FILE};
-use crate::runtime::{get_state_dir, log_runtime_event};
+use crate::runtime::log_runtime_event;
 use rusqlite::{params, Connection, OptionalExtension};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use std::collections::BTreeMap;
+use std::env;
 use std::fs;
 use std::path::{Path, PathBuf};
 use tauri::{AppHandle, Manager};
@@ -12,6 +13,7 @@ type AppResult<T> = Result<T, String>;
 
 const APP_PROFILE_DIRECTORY_NAME: &str = "EOD Chart Profile";
 const APP_PROFILE_POINTER_FILE_NAME: &str = "app-profile-location.json";
+const TEST_PROFILE_DIR_ENV_VAR: &str = "EOD_CHART_PROFILE_DIR";
 const APP_PROFILE_SETTINGS_FILE_NAME: &str = "app-settings.json";
 const DEFAULT_THEME: &str = "midnight-slate-pro";
 const DEFAULT_EXCHANGE: &str = "NSE";
@@ -125,14 +127,22 @@ pub fn save_app_profile_settings(
     let _registry = crate::database::database_use::lock_registry()?;
     let current_profile_dir = get_app_profile_directory(&app)?;
     let default_profile_dir = get_default_app_profile_directory(&app)?;
-    let requested_profile_dir = input
-        .profile_directory
-        .as_deref()
-        .map(str::trim)
-        .filter(|value| !value.is_empty())
-        .map(|value| normalize_directory_path(PathBuf::from(value)))
-        .transpose()?;
-    let target_profile_dir = requested_profile_dir.unwrap_or(default_profile_dir);
+    let env_override_active = env::var(TEST_PROFILE_DIR_ENV_VAR)
+        .ok()
+        .map(|value| !value.trim().is_empty())
+        .unwrap_or(false);
+    let target_profile_dir = if env_override_active {
+        current_profile_dir.clone()
+    } else {
+        let requested_profile_dir = input
+            .profile_directory
+            .as_deref()
+            .map(str::trim)
+            .filter(|value| !value.is_empty())
+            .map(|value| normalize_directory_path(PathBuf::from(value)))
+            .transpose()?;
+        requested_profile_dir.unwrap_or_else(|| default_profile_dir.clone())
+    };
 
     migrate_profile_state_if_needed(&current_profile_dir, &target_profile_dir)?;
 
@@ -152,7 +162,9 @@ pub fn save_app_profile_settings(
     };
 
     write_app_profile_settings_file(&target_profile_dir, &next_settings)?;
-    persist_profile_directory_pointer(&app, &target_profile_dir)?;
+    if !env_override_active {
+        persist_documents_profile_pointer(&default_profile_dir, &target_profile_dir)?;
+    }
 
     log_runtime_event(
         &app,
@@ -219,19 +231,31 @@ pub(crate) fn read_saved_app_profile_theme(app: &AppHandle) -> AppResult<String>
     Ok(settings.theme)
 }
 
-fn resolve_app_profile_directory(app: &AppHandle) -> AppResult<PathBuf> {
-    let default_directory = get_default_app_profile_directory(app)?;
-    let runtime_pointer_path = get_state_dir(app)?.join(APP_PROFILE_POINTER_FILE_NAME);
-    if let Some(path) = read_profile_pointer_file(&runtime_pointer_path)? {
-        return Ok(path);
+fn resolve_canonical_profile_directory(
+    default_directory: PathBuf,
+    env_override: Option<&str>,
+) -> AppResult<PathBuf> {
+    if let Some(raw) = env_override
+        .map(str::trim)
+        .filter(|value| !value.is_empty())
+    {
+        return normalize_directory_path(PathBuf::from(raw));
     }
 
-    let default_pointer_path = default_directory.join(APP_PROFILE_POINTER_FILE_NAME);
-    if let Some(path) = read_profile_pointer_file(&default_pointer_path)? {
-        return Ok(path);
+    let documents_pointer_path = default_directory.join(APP_PROFILE_POINTER_FILE_NAME);
+    if let Some(custom_path) = read_profile_pointer_file(&documents_pointer_path)? {
+        if custom_path.is_dir() {
+            return Ok(custom_path);
+        }
     }
 
     Ok(default_directory)
+}
+
+fn resolve_app_profile_directory(app: &AppHandle) -> AppResult<PathBuf> {
+    let default_directory = get_default_app_profile_directory(app)?;
+    let env_override = env::var(TEST_PROFILE_DIR_ENV_VAR).ok();
+    resolve_canonical_profile_directory(default_directory, env_override.as_deref())
 }
 
 fn read_profile_pointer_file(path: &Path) -> AppResult<Option<PathBuf>> {
@@ -251,41 +275,78 @@ fn read_profile_pointer_file(path: &Path) -> AppResult<Option<PathBuf>> {
             path.display()
         )
     })?;
-    Ok(Some(normalize_directory_path(PathBuf::from(
-        parsed.profile_directory,
-    ))?))
+    let trimmed = parsed.profile_directory.trim();
+    if trimmed.is_empty() {
+        return Ok(None);
+    }
+    Ok(Some(normalize_directory_path(PathBuf::from(trimmed))?))
 }
 
-fn persist_profile_directory_pointer(app: &AppHandle, profile_directory: &Path) -> AppResult<()> {
-    let runtime_pointer_path = get_state_dir(app)?.join(APP_PROFILE_POINTER_FILE_NAME);
-    write_profile_pointer_file(&runtime_pointer_path, profile_directory)?;
-
-    let default_directory = get_default_app_profile_directory(app)?;
-    let documents_pointer_path = default_directory.join(APP_PROFILE_POINTER_FILE_NAME);
-    write_profile_pointer_file(&documents_pointer_path, profile_directory)?;
-    Ok(())
-}
-
-fn write_profile_pointer_file(path: &Path, profile_directory: &Path) -> AppResult<()> {
-    if let Some(parent) = path.parent() {
-        fs::create_dir_all(parent).map_err(|error| {
-            format!(
-                "Unable to create the application profile bootstrap directory at {}: {error}",
-                parent.display()
-            )
-        })?;
+fn persist_documents_profile_pointer(
+    default_directory: &Path,
+    target_profile_dir: &Path,
+) -> AppResult<()> {
+    let pointer_path = default_directory.join(APP_PROFILE_POINTER_FILE_NAME);
+    if target_profile_dir == default_directory {
+        if pointer_path.exists() {
+            fs::remove_file(&pointer_path).map_err(|error| {
+                format!(
+                    "Unable to clear the application profile pointer at {}: {error}",
+                    pointer_path.display()
+                )
+            })?;
+        }
+        return Ok(());
     }
 
+    fs::create_dir_all(default_directory).map_err(|error| {
+        format!(
+            "Unable to create the application profile bootstrap directory at {}: {error}",
+            default_directory.display()
+        )
+    })?;
     let serialized = serde_json::to_string_pretty(&AppProfilePointerFile {
-        profile_directory: path_to_string(profile_directory),
+        profile_directory: path_to_string(target_profile_dir),
     })
     .map_err(|error| error.to_string())?;
-    fs::write(path, serialized).map_err(|error| {
+    fs::write(&pointer_path, serialized).map_err(|error| {
         format!(
             "Unable to write the application profile pointer at {}: {error}",
-            path.display()
+            pointer_path.display()
         )
     })
+}
+
+fn migrate_profile_state_if_needed(
+    current_directory: &Path,
+    target_directory: &Path,
+) -> AppResult<()> {
+    if current_directory == target_directory {
+        return Ok(());
+    }
+
+    fs::create_dir_all(target_directory).map_err(|error| {
+        format!(
+            "Unable to create the target application profile directory at {}: {error}",
+            target_directory.display()
+        )
+    })?;
+
+    for file_name in [APP_PROFILE_SETTINGS_FILE_NAME, DATABASE_REGISTRY_FILE] {
+        let source_path = current_directory.join(file_name);
+        let destination_path = target_directory.join(file_name);
+        if source_path.exists() && !destination_path.exists() {
+            fs::copy(&source_path, &destination_path).map_err(|error| {
+                format!(
+                    "Unable to migrate application profile data from {} to {}: {error}",
+                    source_path.display(),
+                    destination_path.display()
+                )
+            })?;
+        }
+    }
+
+    Ok(())
 }
 
 fn read_or_initialize_app_profile_settings(
@@ -401,38 +462,6 @@ fn read_legacy_database_setting(connection: &Connection, key: &str) -> AppResult
         .map_err(|error| error.to_string())
 }
 
-fn migrate_profile_state_if_needed(
-    current_directory: &Path,
-    target_directory: &Path,
-) -> AppResult<()> {
-    if current_directory == target_directory {
-        return Ok(());
-    }
-
-    fs::create_dir_all(target_directory).map_err(|error| {
-        format!(
-            "Unable to create the target application profile directory at {}: {error}",
-            target_directory.display()
-        )
-    })?;
-
-    for file_name in [APP_PROFILE_SETTINGS_FILE_NAME, DATABASE_REGISTRY_FILE] {
-        let source_path = current_directory.join(file_name);
-        let destination_path = target_directory.join(file_name);
-        if source_path.exists() && !destination_path.exists() {
-            fs::copy(&source_path, &destination_path).map_err(|error| {
-                format!(
-                    "Unable to migrate application profile data from {} to {}: {error}",
-                    source_path.display(),
-                    destination_path.display()
-                )
-            })?;
-        }
-    }
-
-    Ok(())
-}
-
 fn normalize_directory_path(path: PathBuf) -> AppResult<PathBuf> {
     if path.is_absolute() {
         return Ok(path);
@@ -463,5 +492,80 @@ impl Default for AppProfileSettingsFile {
             eod_alert_history: Vec::new(),
             scanner_workspace: Value::Null,
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn default_profile_uses_documents_folder_and_auto_creates_settings() {
+        let temp = tempfile::tempdir().unwrap();
+        let default_dir = temp.path().join(APP_PROFILE_DIRECTORY_NAME);
+        assert!(!default_dir.exists());
+
+        let resolved = resolve_canonical_profile_directory(default_dir.clone(), None).unwrap();
+        assert_eq!(resolved, default_dir);
+
+        write_app_profile_settings_file(&default_dir, &AppProfileSettingsFile::default()).unwrap();
+        assert!(default_dir.is_dir());
+        assert!(default_dir.join(APP_PROFILE_SETTINGS_FILE_NAME).is_file());
+        assert!(!default_dir.join(APP_PROFILE_POINTER_FILE_NAME).exists());
+    }
+
+    #[test]
+    fn custom_profile_persists_single_documents_pointer_and_use_default_removes_it() {
+        let temp = tempfile::tempdir().unwrap();
+        let default_dir = temp.path().join(APP_PROFILE_DIRECTORY_NAME);
+        let custom_dir = temp.path().join("custom-profile");
+        fs::create_dir_all(&default_dir).unwrap();
+        write_app_profile_settings_file(&default_dir, &AppProfileSettingsFile::default()).unwrap();
+
+        migrate_profile_state_if_needed(&default_dir, &custom_dir).unwrap();
+        persist_documents_profile_pointer(&default_dir, &custom_dir).unwrap();
+
+        assert!(default_dir.join(APP_PROFILE_POINTER_FILE_NAME).is_file());
+        assert!(custom_dir.join(APP_PROFILE_SETTINGS_FILE_NAME).is_file());
+        let resolved = resolve_canonical_profile_directory(default_dir.clone(), None).unwrap();
+        assert_eq!(resolved, custom_dir);
+
+        // Use Default removes the pointer file cleanly and returns to Documents\EOD Chart Profile.
+        persist_documents_profile_pointer(&default_dir, &default_dir).unwrap();
+        assert!(!default_dir.join(APP_PROFILE_POINTER_FILE_NAME).exists());
+        let back_to_default =
+            resolve_canonical_profile_directory(default_dir.clone(), None).unwrap();
+        assert_eq!(back_to_default, default_dir);
+    }
+
+    #[test]
+    fn test_env_override_takes_precedence_over_documents_pointer() {
+        let temp = tempfile::tempdir().unwrap();
+        let default_dir = temp.path().join(APP_PROFILE_DIRECTORY_NAME);
+        let custom_dir = temp.path().join("custom-profile");
+        let isolated = temp.path().join("isolated-test-profile");
+        persist_documents_profile_pointer(&default_dir, &custom_dir).unwrap();
+
+        let isolated_str = isolated.to_string_lossy().to_string();
+        let resolved =
+            resolve_canonical_profile_directory(default_dir, Some(&isolated_str)).unwrap();
+        assert_eq!(resolved, isolated);
+    }
+
+    #[test]
+    fn missing_custom_profile_folder_falls_back_to_default_documents_folder() {
+        let temp = tempfile::tempdir().unwrap();
+        let default_dir = temp.path().join(APP_PROFILE_DIRECTORY_NAME);
+        let custom_dir = temp.path().join("deleted-custom-profile");
+        fs::create_dir_all(&custom_dir).unwrap();
+        persist_documents_profile_pointer(&default_dir, &custom_dir).unwrap();
+        fs::remove_dir_all(&custom_dir).unwrap();
+
+        assert!(default_dir.join(APP_PROFILE_POINTER_FILE_NAME).is_file());
+        assert!(!custom_dir.exists());
+
+        let resolved = resolve_canonical_profile_directory(default_dir.clone(), None).unwrap();
+        assert_eq!(resolved, default_dir);
+        assert!(!custom_dir.exists());
     }
 }

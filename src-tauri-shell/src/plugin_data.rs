@@ -195,7 +195,30 @@ pub fn read_plugin_text_file(
 
 const MAX_EXTERNAL_PLUGIN_JS_BYTES: u64 = 4 * 1024 * 1024;
 const MAX_EXTERNAL_PLUGIN_MANIFEST_BYTES: u64 = 64 * 1024;
+const MAX_EXTERNAL_PLUGIN_NAME_CHARS: usize = 128;
+const MAX_EXTERNAL_PLUGIN_VERSION_CHARS: usize = 64;
 const EXTERNAL_PLUGINS_DIR_NAME: &str = "plugins";
+const RESERVED_INTERNAL_PLUGIN_IDS: &[&str] = &[
+    "core-eod-scanner",
+    "dnn-trend-prediction",
+    "gann-price-time",
+];
+const ALLOWED_EXTERNAL_PLUGIN_TYPES: &[&str] = &[
+    "indicator",
+    "scanner",
+    "forecast",
+    "data-import",
+    "ui-window",
+];
+const ALLOWED_EXTERNAL_PLUGIN_PERMISSIONS: &[&str] = &[
+    "data:read",
+    "chart:draw",
+    "ui:panel",
+    "scanner:register",
+    "indicator:register",
+];
+const EXTERNAL_PLUGIN_EXECUTION_DISABLED_ERROR: &str =
+    "External plugin module reading and execution are disabled pending an approved isolated runtime.";
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -266,6 +289,14 @@ fn validate_external_plugin_id(raw_id: &str) -> AppResult<String> {
     {
         return Err(format!("Invalid external plugin id: {trimmed}"));
     }
+    if RESERVED_INTERNAL_PLUGIN_IDS
+        .iter()
+        .any(|reserved| reserved.eq_ignore_ascii_case(trimmed))
+    {
+        return Err(format!(
+            "External plugin id '{trimmed}' conflicts with a reserved internal plugin."
+        ));
+    }
     Ok(trimmed.to_string())
 }
 
@@ -284,6 +315,113 @@ fn validate_external_entry_file(raw_entry: &str) -> AppResult<String> {
     Ok(trimmed.to_string())
 }
 
+fn validate_external_semver(raw: &str, label: &str) -> AppResult<String> {
+    let trimmed = raw.trim();
+    if trimmed.is_empty() || trimmed.len() > MAX_EXTERNAL_PLUGIN_VERSION_CHARS {
+        return Err(format!(
+            "External plugin {label} must be between 1 and {MAX_EXTERNAL_PLUGIN_VERSION_CHARS} characters."
+        ));
+    }
+    let parts: Vec<&str> = trimmed.split('.').collect();
+    if parts.len() != 3
+        || parts
+            .iter()
+            .any(|part| part.is_empty() || part.parse::<u32>().is_err())
+    {
+        return Err(format!(
+            "External plugin {label} must use MAJOR.MINOR.PATCH format: {trimmed}"
+        ));
+    }
+    Ok(trimmed.to_string())
+}
+
+struct ValidatedExternalManifest {
+    id: String,
+    name: String,
+    version: String,
+    min_host_version: Option<String>,
+    plugin_type: String,
+    description: String,
+    entry: String,
+    capabilities: Vec<String>,
+    permissions: Vec<String>,
+}
+
+fn validate_external_manifest(
+    parsed: &ExternalPluginManifestFile,
+) -> AppResult<ValidatedExternalManifest> {
+    let id = validate_external_plugin_id(&parsed.id)?;
+    let entry = validate_external_entry_file(&parsed.entry)?;
+    let name = parsed.name.trim().to_string();
+    if name.is_empty() || name.chars().count() > MAX_EXTERNAL_PLUGIN_NAME_CHARS {
+        return Err(format!(
+            "External plugin name must be between 1 and {MAX_EXTERNAL_PLUGIN_NAME_CHARS} characters."
+        ));
+    }
+    let version = parsed.version.trim().to_string();
+    if version.is_empty() || version.chars().count() > MAX_EXTERNAL_PLUGIN_VERSION_CHARS {
+        return Err(format!(
+            "External plugin version must be between 1 and {MAX_EXTERNAL_PLUGIN_VERSION_CHARS} characters."
+        ));
+    }
+    let min_host_version = match parsed.min_host_version.as_deref() {
+        Some(raw) => Some(validate_external_semver(raw, "minHostVersion")?),
+        None => None,
+    };
+    let plugin_type = parsed.plugin_type.trim().to_string();
+    if !ALLOWED_EXTERNAL_PLUGIN_TYPES.contains(&plugin_type.as_str()) {
+        return Err(format!("Unsupported external plugin type '{plugin_type}'."));
+    }
+    let mut permissions = Vec::with_capacity(parsed.permissions.len());
+    for raw_permission in &parsed.permissions {
+        let permission = raw_permission.trim();
+        if permission.is_empty() || !ALLOWED_EXTERNAL_PLUGIN_PERMISSIONS.contains(&permission) {
+            return Err(format!(
+                "Unsupported external plugin permission '{raw_permission}'."
+            ));
+        }
+        if !permissions.iter().any(|existing| existing == permission) {
+            permissions.push(permission.to_string());
+        }
+    }
+    Ok(ValidatedExternalManifest {
+        id,
+        name,
+        version,
+        min_host_version,
+        plugin_type,
+        description: parsed.description.clone(),
+        entry,
+        capabilities: parsed.capabilities.clone(),
+        permissions,
+    })
+}
+
+fn read_bounded_real_file(path: &std::path::Path, limit: u64, label: &str) -> AppResult<Vec<u8>> {
+    let metadata = fs::symlink_metadata(path)
+        .map_err(|e| format!("Unable to inspect {label} at {}: {e}", path.display()))?;
+    if !metadata.is_file() || metadata.file_type().is_symlink() {
+        return Err(format!(
+            "External plugin {label} must be a real file: {}",
+            path.display()
+        ));
+    }
+    if metadata.len() > limit {
+        return Err(format!("Plugin {label} exceeds the {limit}-byte limit."));
+    }
+    let mut file = fs::File::open(path)
+        .map_err(|e| format!("Unable to open {label} at {}: {e}", path.display()))?;
+    let mut bytes = Vec::with_capacity(metadata.len().min(limit) as usize + 1);
+    file.by_ref()
+        .take(limit + 1)
+        .read_to_end(&mut bytes)
+        .map_err(|e| format!("Unable to read {label} at {}: {e}", path.display()))?;
+    if bytes.len() as u64 > limit {
+        return Err(format!("Plugin {label} exceeds the {limit}-byte limit."));
+    }
+    Ok(bytes)
+}
+
 fn get_external_plugins_root(app: &tauri::AppHandle) -> AppResult<PathBuf> {
     let profile_dir = crate::app_profile::get_app_profile_directory(app)?;
     let plugins_dir = profile_dir.join(EXTERNAL_PLUGINS_DIR_NAME);
@@ -295,31 +433,53 @@ fn get_external_plugins_root(app: &tauri::AppHandle) -> AppResult<PathBuf> {
 fn read_external_manifest_in_folder(
     folder: &std::path::Path,
 ) -> AppResult<ExternalPluginPackageDescriptor> {
-    let manifest_path = folder.join("manifest.json");
-    let raw = fs::read_to_string(&manifest_path)
-        .map_err(|e| format!("Unable to read {}: {e}", manifest_path.display()))?;
-    let parsed: ExternalPluginManifestFile = serde_json::from_str(&raw)
-        .map_err(|e| format!("Invalid manifest.json in {}: {e}", folder.display()))?;
-    let id = validate_external_plugin_id(&parsed.id)?;
-    let entry = validate_external_entry_file(&parsed.entry)?;
-    let entry_path = folder.join(&entry);
-    if !entry_path.is_file() {
+    let folder_meta = fs::symlink_metadata(folder)
+        .map_err(|e| format!("Unable to inspect plugin folder {}: {e}", folder.display()))?;
+    if !folder_meta.is_dir() || folder_meta.file_type().is_symlink() {
         return Err(format!(
-            "Plugin entry file '{}' is missing in {}.",
-            entry,
+            "External plugin folder must be a real directory: {}",
             folder.display()
         ));
     }
+    let manifest_path = folder.join("manifest.json");
+    let raw = read_bounded_real_file(
+        &manifest_path,
+        MAX_EXTERNAL_PLUGIN_MANIFEST_BYTES,
+        "manifest",
+    )?;
+    let parsed: ExternalPluginManifestFile = serde_json::from_slice(&raw)
+        .map_err(|e| format!("Invalid manifest.json in {}: {e}", folder.display()))?;
+    let validated = validate_external_manifest(&parsed)?;
+    let entry_path = folder.join(&validated.entry);
+    let entry_meta = fs::symlink_metadata(&entry_path).map_err(|_| {
+        format!(
+            "Plugin entry file '{}' is missing in {}.",
+            validated.entry,
+            folder.display()
+        )
+    })?;
+    if !entry_meta.is_file() || entry_meta.file_type().is_symlink() {
+        return Err(format!(
+            "Plugin entry file '{}' must be a real file in {}.",
+            validated.entry,
+            folder.display()
+        ));
+    }
+    if entry_meta.len() > MAX_EXTERNAL_PLUGIN_JS_BYTES {
+        return Err(format!(
+            "Plugin JS bundle exceeds the {MAX_EXTERNAL_PLUGIN_JS_BYTES}-byte limit."
+        ));
+    }
     Ok(ExternalPluginPackageDescriptor {
-        id,
-        name: parsed.name.trim().to_string(),
-        version: parsed.version.trim().to_string(),
-        min_host_version: parsed.min_host_version,
-        plugin_type: parsed.plugin_type,
-        description: parsed.description,
-        entry,
-        capabilities: parsed.capabilities,
-        permissions: parsed.permissions,
+        id: validated.id,
+        name: validated.name,
+        version: validated.version,
+        min_host_version: validated.min_host_version,
+        plugin_type: validated.plugin_type,
+        description: validated.description,
+        entry: validated.entry,
+        capabilities: validated.capabilities,
+        permissions: validated.permissions,
         folder_path: folder.to_string_lossy().to_string(),
     })
 }
@@ -334,7 +494,13 @@ pub fn list_external_plugins(
     for entry in fs::read_dir(&root).map_err(|e| e.to_string())? {
         let entry = entry.map_err(|e| e.to_string())?;
         let path = entry.path();
-        if path.is_dir() && path.join("manifest.json").is_file() {
+        let Ok(meta) = fs::symlink_metadata(&path) else {
+            continue;
+        };
+        if !meta.is_dir() || meta.file_type().is_symlink() {
+            continue;
+        }
+        if path.join("manifest.json").is_file() {
             if let Ok(desc) = read_external_manifest_in_folder(&path) {
                 plugins.push(desc);
             }
@@ -344,28 +510,19 @@ pub fn list_external_plugins(
     Ok(plugins)
 }
 
+fn read_external_plugin_module_blocked(
+    plugin_id: &str,
+) -> AppResult<ExternalPluginModuleReadResult> {
+    let _ = validate_external_plugin_id(plugin_id)?;
+    Err(EXTERNAL_PLUGIN_EXECUTION_DISABLED_ERROR.to_string())
+}
+
 #[tauri::command]
 pub fn read_external_plugin_module(
-    app: tauri::AppHandle,
+    _app: tauri::AppHandle,
     input: ExternalPluginIdInput,
 ) -> AppResult<ExternalPluginModuleReadResult> {
-    let id = validate_external_plugin_id(&input.plugin_id)?;
-    let root = get_external_plugins_root(&app)?;
-    let _id_lock = lock_external_plugin_id(&root, &id)?;
-    let _ = recover_external_plugin_locked(&root, &id)?;
-    let folder = root.join(&id);
-    let desc = read_external_manifest_in_folder(&folder)?;
-    let entry_path = folder.join(&desc.entry);
-    let meta = fs::metadata(&entry_path).map_err(|e| e.to_string())?;
-    if meta.len() > MAX_EXTERNAL_PLUGIN_JS_BYTES {
-        return Err(format!("Plugin module {} exceeds 4 MB limit.", desc.entry));
-    }
-    let code = fs::read_to_string(&entry_path).map_err(|e| e.to_string())?;
-    Ok(ExternalPluginModuleReadResult {
-        plugin_id: desc.id,
-        entry: desc.entry,
-        code,
-    })
+    read_external_plugin_module_blocked(&input.plugin_id)
 }
 
 // P5-E: The Windows file handle is the per-id inter-process serialization fence.
@@ -702,8 +859,9 @@ fn install_external_plugin_from_path(
     let raw = manifest_raw.ok_or("Plugin archive does not contain manifest.json.")?;
     let parsed: ExternalPluginManifestFile =
         serde_json::from_slice(&raw).map_err(|error| error.to_string())?;
-    let id = validate_external_plugin_id(&parsed.id)?;
-    let entry_name = validate_external_entry_file(&parsed.entry)?;
+    let validated = validate_external_manifest(&parsed)?;
+    let id = validated.id;
+    let entry_name = validated.entry;
     install_external_plugin_staged(
         plugins_root,
         &id,
@@ -1036,6 +1194,114 @@ mod external_plugin_install_safety_tests {
             fs::read_to_string(root.join(ID).join("main.js")).unwrap(),
             "new-executable"
         );
+    }
+
+    #[test]
+    fn wp06_read_external_plugin_module_fails_closed() {
+        let err = read_external_plugin_module_blocked(ID)
+            .expect_err("external module reads must fail closed pending isolation");
+        assert!(err.contains("disabled pending an approved isolated runtime"));
+        let reserved = read_external_plugin_module_blocked("core-eod-scanner")
+            .expect_err("reserved internal plugin IDs must be rejected");
+        assert!(reserved.contains("conflicts with a reserved internal plugin"));
+    }
+
+    #[test]
+    fn wp06_rejects_reserved_internal_ids_invalid_fields_and_oversized_disk_manifest() {
+        let temp = tempfile::tempdir().unwrap();
+        let root = temp.path().join("plugins");
+
+        for reserved in [
+            "core-eod-scanner",
+            "CORE-EOD-SCANNER",
+            "dnn-trend-prediction",
+            "gann-price-time",
+        ] {
+            let source = temp.path().join(format!("reserved-{reserved}"));
+            fs::create_dir_all(&source).unwrap();
+            fs::write(
+                source.join("manifest.json"),
+                format!(
+                    "{{\"id\":\"{reserved}\",\"name\":\"Spoof\",\"version\":\"1.0.0\",\"entry\":\"main.js\"}}"
+                ),
+            )
+            .unwrap();
+            fs::write(source.join("main.js"), "export default {};").unwrap();
+            let err = install_external_plugin_from_path(&root, &source.join("manifest.json"))
+                .expect_err("reserved internal plugin ID must be rejected");
+            assert!(
+                err.contains("reserved internal plugin"),
+                "{reserved}: {err}"
+            );
+        }
+
+        let bad_type = temp.path().join("bad-type");
+        fs::create_dir_all(&bad_type).unwrap();
+        fs::write(
+            bad_type.join("manifest.json"),
+            "{\"id\":\"external.bad-type\",\"name\":\"Bad\",\"version\":\"1.0.0\",\"type\":\"shell\",\"entry\":\"main.js\"}",
+        )
+        .unwrap();
+        fs::write(bad_type.join("main.js"), "export default {};").unwrap();
+        let err = install_external_plugin_from_path(&root, &bad_type.join("manifest.json"))
+            .expect_err("unsupported plugin type must be rejected");
+        assert!(err.contains("Unsupported external plugin type"));
+
+        let bad_perm = temp.path().join("bad-perm");
+        fs::create_dir_all(&bad_perm).unwrap();
+        fs::write(
+            bad_perm.join("manifest.json"),
+            "{\"id\":\"external.bad-perm\",\"name\":\"Bad\",\"version\":\"1.0.0\",\"type\":\"scanner\",\"permissions\":[\"fs:write\"],\"entry\":\"main.js\"}",
+        )
+        .unwrap();
+        fs::write(bad_perm.join("main.js"), "export default {};").unwrap();
+        let err = install_external_plugin_from_path(&root, &bad_perm.join("manifest.json"))
+            .expect_err("unsupported permission must be rejected");
+        assert!(err.contains("Unsupported external plugin permission"));
+
+        let bad_semver = temp.path().join("bad-semver");
+        fs::create_dir_all(&bad_semver).unwrap();
+        fs::write(
+            bad_semver.join("manifest.json"),
+            "{\"id\":\"external.bad-semver\",\"name\":\"Bad\",\"version\":\"1.0.0\",\"minHostVersion\":\"vNext\",\"entry\":\"main.js\"}",
+        )
+        .unwrap();
+        fs::write(bad_semver.join("main.js"), "export default {};").unwrap();
+        let err = install_external_plugin_from_path(&root, &bad_semver.join("manifest.json"))
+            .expect_err("malformed minHostVersion must be rejected");
+        assert!(err.contains("MAJOR.MINOR.PATCH"));
+
+        let oversized = temp.path().join("oversized-disk");
+        fs::create_dir_all(&oversized).unwrap();
+        fs::write(
+            oversized.join("manifest.json"),
+            vec![b' '; MAX_EXTERNAL_PLUGIN_MANIFEST_BYTES as usize + 1],
+        )
+        .unwrap();
+        fs::write(oversized.join("main.js"), "export default {};").unwrap();
+        let err = read_external_manifest_in_folder(&oversized)
+            .expect_err("oversized disk manifest must be rejected");
+        assert!(err.contains("manifest exceeds"));
+    }
+
+    #[test]
+    fn wp06_accepts_valid_manifest_with_semver_and_permissions() {
+        let temp = tempfile::tempdir().unwrap();
+        let root = temp.path().join("plugins");
+        let source = temp.path().join("valid-scanner");
+        fs::create_dir_all(&source).unwrap();
+        fs::write(
+            source.join("manifest.json"),
+            "{\"id\":\"external.valid-scan\",\"name\":\"Valid Scan\",\"version\":\"1.2.0\",\"minHostVersion\":\"0.1.0\",\"type\":\"scanner\",\"permissions\":[\"scanner:register\",\"data:read\"],\"entry\":\"main.js\"}",
+        )
+        .unwrap();
+        fs::write(source.join("main.js"), "export default {};").unwrap();
+        let installed =
+            install_external_plugin_from_path(&root, &source.join("manifest.json")).unwrap();
+        assert_eq!(installed.id, "external.valid-scan");
+        assert_eq!(installed.plugin_type, "scanner");
+        assert_eq!(installed.min_host_version.as_deref(), Some("0.1.0"));
+        assert_eq!(installed.permissions, vec!["scanner:register", "data:read"]);
     }
 }
 

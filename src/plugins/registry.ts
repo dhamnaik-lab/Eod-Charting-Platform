@@ -1,9 +1,15 @@
 import type { PluginEnabledMap, RegisteredPlugin } from '@/plugins/types';
+import { chartPatternScannerDefinitions } from '@/features/chartPatterns/definitions';
+import { coreOhlcvScannerDefinitions } from '@/plugins/scanner/coreOhlcvScanners';
+import { dailyMarketScannerDefinitions } from '@/plugins/scanner/dailyMarketScanners';
+import { signalScannerDefinitions } from '@/plugins/scanner/signalScanners';
 import { coreEodScannerPlugin } from '@/plugins/scanner/scannerPlugin';
 import { dnnTrendPlugin } from '@/plugins/forecast/dnnTrend/dnnTrendPlugin';
 import { gannPriceTimePlugin } from '@/plugins/analysis/gannPriceTime/gannPlugin';
 import { pluginHost } from '@/plugins/hostRuntime';
 
+export const PLUGIN_HOST_VERSION = '0.1.0';
+export const EXTERNAL_PLUGIN_EXECUTION_OWNER = 'typescript-metadata-only' as const;
 export const EXTERNAL_PLUGIN_SUPPORT_LABEL = 'External packages: metadata-only import/reload. Execution disabled pending isolation.';
 
 export const BUILT_IN_PLUGINS: RegisteredPlugin[] = [
@@ -11,6 +17,17 @@ export const BUILT_IN_PLUGINS: RegisteredPlugin[] = [
   dnnTrendPlugin,
   gannPriceTimePlugin,
 ];
+
+export const RESERVED_INTERNAL_PLUGIN_IDS: ReadonlySet<string> = new Set(
+  BUILT_IN_PLUGINS.map((plugin) => plugin.manifest.id),
+);
+
+pluginHost.addReservedScannerIds([
+  ...dailyMarketScannerDefinitions.map((definition) => definition.id),
+  ...coreOhlcvScannerDefinitions.map((definition) => definition.id),
+  ...chartPatternScannerDefinitions.map((definition) => definition.id),
+  ...signalScannerDefinitions.map((definition) => definition.id),
+]);
 
 for (const plugin of BUILT_IN_PLUGINS) {
   pluginHost.register(plugin);

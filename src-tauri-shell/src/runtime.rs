@@ -117,10 +117,6 @@ fn build_runtime_context(app: &AppHandle) -> AppResult<RuntimeContext> {
     })
 }
 
-pub(crate) fn get_state_dir(app: &AppHandle) -> AppResult<PathBuf> {
-    Ok(resolve_runtime_context(app)?.state_dir)
-}
-
 pub(crate) fn log_runtime_event(
     app: &AppHandle,
     level: &str,

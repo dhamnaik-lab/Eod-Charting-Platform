@@ -34,7 +34,11 @@ import {
   type NativeCustomSignalRequestV1,
 } from '@/features/scanner/nativeCustomSignals';
 import { ACTIVE_CUSTOM_SIGNAL_SCANNER_ID } from '@/plugins/scanner/signalScanners';
-import { listApplicationScannerDefinitions } from '@/features/scanner/catalog';
+import {
+  getBuiltInScannerIdSet,
+  isExternalPluginScannerId,
+  listApplicationScannerDefinitions,
+} from '@/features/scanner/catalog';
 import { isNativeBuiltInResultId, nativeCoreResultMetadataIssue } from '@/features/scanner/nativeCoreResultMetadataGate';
 import { compileNativeBuiltInCandidate } from '@/features/scanner/nativeCoreRuleExpressions';
 import {
@@ -111,12 +115,19 @@ function splitNativeRunnableScannerIds(scannerIds: readonly string[]): {
   native: string[];
   remaining: string[];
 } {
+  const builtInIds = getBuiltInScannerIdSet();
   const patternIds = new Set<string>(NATIVE_SUPPORTED_PATTERN_IDS);
-  const presetOnly = scannerIds.length > 0 && scannerIds.every(isNativeSignalPresetId);
+  const presetOnly =
+    scannerIds.length > 0 &&
+    scannerIds.every((id) => builtInIds.has(id) && !isExternalPluginScannerId(id) && isNativeSignalPresetId(id));
   const native: string[] = [];
   const remaining: string[] = [];
   for (const id of scannerIds) {
-    if (presetOnly || patternIds.has(id) || isNativeBuiltInResultId(id)) {
+    if (
+      builtInIds.has(id) &&
+      !isExternalPluginScannerId(id) &&
+      (presetOnly || patternIds.has(id) || isNativeBuiltInResultId(id))
+    ) {
       native.push(id);
     } else {
       remaining.push(id);
@@ -184,6 +195,7 @@ export function canRunNatively(
   lookbackBars?: number | null,
 ): boolean {
   if (scannerIds.length === 0) return false;
+  if (scannerIds.some(isExternalPluginScannerId)) return false;
   if (scannerIds.includes(ACTIVE_CUSTOM_SIGNAL_SCANNER_ID)) {
     return isNativeCustomSignalSelection(scannerIds) && !evaluateHistory && isNativeSignalPresetWindow(lookbackBars);
   }
@@ -207,6 +219,12 @@ export function describeNativeUnsupportedScanners(
   evaluateHistory = false,
   lookbackBars?: number | null,
 ): string {
+  const externalIds = scannerIds.filter(isExternalPluginScannerId);
+  if (externalIds.length > 0) {
+    return `External plugin scanner(s) (${externalIds
+      .slice(0, 5)
+      .join(', ')}${externalIds.length > 5 ? ', …' : ''}) stay on the TypeScript boundary and never execute in the native Rust scanner. The complete selection uses TypeScript.`;
+  }
   if (scannerIds.includes(ACTIVE_CUSTOM_SIGNAL_SCANNER_ID) &&
       (!isNativeCustomSignalSelection(scannerIds) || evaluateHistory || !isNativeSignalPresetWindow(lookbackBars))) {
     return 'Native custom signals require Active Custom Signal Rules by itself and a latest scan with 20 to 5,000 bars. The complete selection uses TypeScript.';
@@ -524,6 +542,7 @@ export function canRunAlertScanNatively(
   definitions: readonly ScannerDefinition[] = listApplicationScannerDefinitions(),
 ): boolean {
   if (lookbackBars === null || !isWithinNativeLookbackLimit(lookbackBars)) return false;
+  if (alertScannerIds.some(isExternalPluginScannerId)) return false;
   if (alertScannerIds.includes(ACTIVE_CUSTOM_SIGNAL_SCANNER_ID)) return false;
   if (alertScannerIds.length > 0 && !canRunNatively(alertScannerIds, definitions, false, lookbackBars)) {
     return false;
@@ -1417,5 +1436,5 @@ export function formatAlertScanCompletionStatus(
 
 /** Exposed for the UI to render an accurate, non-flattering capability note. */
 export function describeNativeCapability(): string {
-  return `Native backend (experimental, off by default) evaluates all ${NATIVE_SUPPORTED_PATTERN_IDS.length} built-in chart patterns (up to ${NATIVE_SCAN_LIMITS.maxRules} rules per run), ${coreOhlcvScannerDefinitions.length} core OHLCV scanners, and ${dailyMarketScannerDefinitions.length} daily market scanners (latest-bar/bounded runs only). Built-in signal presets and Active Custom Signal Rules support their own latest-only selections with a 20–5,000 bar lookback. Oversized (> ${NATIVE_SCAN_LIMITS.maxRules} rule) selections, full-history core/daily market scans, and other rules stay on TypeScript.`;
+  return `Native backend (on by default; automatic TypeScript fallback) evaluates all ${NATIVE_SUPPORTED_PATTERN_IDS.length} built-in chart patterns (up to ${NATIVE_SCAN_LIMITS.maxRules} rules per run), ${coreOhlcvScannerDefinitions.length} core OHLCV scanners, and ${dailyMarketScannerDefinitions.length} daily market scanners (latest-bar/bounded runs only). Built-in signal presets and Active Custom Signal Rules support their own latest-only selections with a 20–5,000 bar lookback. Oversized (> ${NATIVE_SCAN_LIMITS.maxRules} rule) selections, full-history core/daily market scans, external plugins, and other rules stay on TypeScript.`;
 }

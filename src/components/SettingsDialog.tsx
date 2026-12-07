@@ -52,11 +52,18 @@ import {
   pluginHost,
   setPluginEnabled,
 } from '@/plugins/registry';
+import { GANN_PRICE_TIME_PLUGIN_ID } from '@/plugins/analysis/gannPriceTime/gannPlugin';
+import { CORE_EOD_SCANNER_PLUGIN_ID } from '@/plugins/scanner/scannerPlugin';
 import {
   discoverAndLoadExternalPlugins,
   installAndLoadExternalPlugin,
   uninstallExternalPluginById,
 } from '@/plugins/pluginLoader';
+
+const INTERNAL_NON_PLUGIN_IDS: ReadonlySet<string> = new Set([
+  CORE_EOD_SCANNER_PLUGIN_ID,
+  GANN_PRICE_TIME_PLUGIN_ID,
+]);
 
 
 type DnnSourceValidationState =
@@ -112,14 +119,14 @@ const SETTINGS_NAV_GROUPS: Array<{
     title: 'Application',
     items: [
       { id: 'profile', label: 'Profile', description: 'Folder and app profile location' },
-      { id: 'general', label: 'General', description: 'Theme and default exchange' },
+      { id: 'general', label: 'General', description: 'Theme, exchange, and built-in analysis features' },
       { id: 'database-defaults', label: 'Database Defaults', description: 'Active database defaults' },
     ],
   },
   {
     title: 'Tools',
     items: [
-      { id: 'plugins', label: 'Plugins', description: 'Bundled plugin controls' },
+      { id: 'plugins', label: 'Plugins', description: 'External packages and DNN forecast adapter' },
       { id: 'chart-colors', label: 'Chart Colors', description: 'Candle, grid, and crosshair colors' },
       { id: 'maintenance', label: 'Maintenance', description: 'Audits and maintenance tools' },
     ],
@@ -571,7 +578,12 @@ export function SettingsDialog() {
           <div style={fieldStyle}>
             <label style={labelStyle}>Profile Folder</label>
             <div style={pathRowStyle}>
-              <input type="text" style={{ ...inputStyle, ...pathInputStyle }} value={settings.profileDirectory} readOnly />
+              <input
+                type="text"
+                style={{ ...inputStyle, ...pathInputStyle }}
+                value={settings.profileDirectory || settings.defaultProfileDirectory}
+                readOnly
+              />
               <button type="button" style={secondaryButtonStyle} onClick={() => void handleBrowseProfileDirectory()}>
                 Browse...
               </button>
@@ -585,7 +597,7 @@ export function SettingsDialog() {
               </button>
             </div>
             <div style={hintStyle}>
-              App-level settings and recent databases are stored here. Runtime logs stay in the local runtime folder.
+              App settings and recent databases are stored here across every build and launch location (tracked via Documents\EOD Chart Profile so portable rebuilds never reset it).
             </div>
             <div style={hintStyle}>Default: {settings.defaultProfileDirectory || 'Unavailable'}</div>
           </div>
@@ -620,6 +632,26 @@ export function SettingsDialog() {
               <option value="NSE">NSE</option>
               <option value="BSE">BSE</option>
             </select>
+          </div>
+          <div style={fieldStyle}>
+            <div style={sectionTitleStyle}>Built-In Analysis Features</div>
+            <div style={pluginRowStyle}>
+              <input
+                type="checkbox"
+                checked={isPluginEnabled(GANN_PRICE_TIME_PLUGIN_ID, settings.pluginEnabled)}
+                aria-label="Enable Gann Price-Time Analysis"
+                onChange={(event) => handlePluginToggle(GANN_PRICE_TIME_PLUGIN_ID, event.target.checked)}
+              />
+              <div style={pluginMainStyle}>
+                <span style={pluginNameStyle}>Gann Price-Time Analysis Overlay</span>
+                <span style={hintStyle}>
+                  Internal read-only chart overlay (Gann angle rays, Square of Nine levels, and time cycles). Disabled by default; click Save Changes to apply live.
+                </span>
+              </div>
+            </div>
+            <div style={hintStyle}>
+              Core EOD Scanner is built into the application and always available from the toolbar.
+            </div>
           </div>
         </div>
         )}
@@ -690,14 +722,22 @@ export function SettingsDialog() {
             </div>
           </div>
           <div style={pluginListStyle}>
-            {listBuiltInPlugins().map((plugin) => {
-              const enabled = plugin.manifest.status === 'external'
+            {listBuiltInPlugins()
+              .filter((plugin) => !INTERNAL_NON_PLUGIN_IDS.has(plugin.manifest.id))
+              .map((plugin) => {
+              const isExternalEntry =
+                plugin.manifest.status === 'external' || plugin.manifest.status === 'error';
+              const enabled = isExternalEntry
                 ? false
                 : isPluginEnabled(plugin.manifest.id, settings.pluginEnabled);
               const isDnnTrend = plugin.manifest.id === DNN_TREND_PLUGIN_ID;
               const canEnable = !isDnnTrend || dnnSourceState.status === 'valid';
               const dnnConfiguration = getDnnTrendPluginConfiguration(settings.pluginConfigurations);
               const activeAsOfDate = activeChartTab?.rawBars[activeChartTab.rawBars.length - 1]?.date ?? null;
+              const runtimeError =
+                plugin.manifest.status === 'error'
+                  ? pluginHost.getRuntimeInfo(plugin.manifest.id)?.lastError
+                  : null;
               return (
                 <div key={plugin.manifest.id} style={pluginRowStyle}>
                   <input
@@ -715,6 +755,9 @@ export function SettingsDialog() {
                     <span style={hintStyle}>{plugin.manifest.description}</span>
                     {plugin.manifest.status === 'external' && (
                       <span style={hintStyle}>Installed but inactive. Third-party execution is blocked until isolation is approved.</span>
+                    )}
+                    {runtimeError && (
+                      <span style={hintStyle}>Incompatible external package: {runtimeError}</span>
                     )}
 
                     {isDnnTrend && (

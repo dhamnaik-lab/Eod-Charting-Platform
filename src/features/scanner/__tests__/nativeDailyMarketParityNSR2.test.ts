@@ -229,7 +229,7 @@ describe('NS-R2 Daily Market native metadata gate and routing', () => {
       'plugin_external',
     );
     expect(describeNativeCapability()).toContain('daily market scanners');
-    expect(describeNativeCapability()).toContain('off by default');
+    expect(describeNativeCapability()).toContain('on by default; automatic TypeScript fallback');
   });
 
   it('publishes complete sorted Daily Market results in native mode and preserves TS fallback', async () => {
