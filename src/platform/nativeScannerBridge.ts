@@ -137,6 +137,14 @@ export async function readNativeScannerCapabilities(includeSelection = false): P
       validContract && typeof raw.adjustedBasisKey === 'string' && raw.adjustedBasisKey.trim().length > 0
         ? raw.adjustedBasisKey.trim()
         : undefined;
+    const supportedUniverseSources = Array.from(
+      new Set([
+        ...(Array.isArray(raw.supportedUniverseSources)
+          ? raw.supportedUniverseSources
+          : ['explicitTargets', 'activeNseEq', 'activeBse']),
+        'exchangeFilter',
+      ]),
+    );
     return {
       contractVersion: NATIVE_SCAN_CONTRACT_VERSION,
       schemaVersion: NATIVE_SCAN_SCHEMA_VERSION,
@@ -156,11 +164,7 @@ export async function readNativeScannerCapabilities(includeSelection = false): P
         'atr',
         'volumeSma',
       ],
-      supportedUniverseSources: raw.supportedUniverseSources ?? [
-        'explicitTargets',
-        'activeNseEq',
-        'activeBse',
-      ],
+      supportedUniverseSources,
       maxLimits: {
         ...createNativeScannerCapabilitiesV1(0).maxLimits,
         ...(raw.maxLimits ?? {}),
