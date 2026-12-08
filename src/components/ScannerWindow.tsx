@@ -2321,6 +2321,8 @@ export function ScannerWindow() {
       </div>
     </FloatingWindow>
   );
+}
+
 function ScannerFormulaPanel({
   activeInstrument,
   watchlists,
@@ -2496,8 +2498,6 @@ function ScannerFormulaPanel({
       ) : null}
     </form>
   );
-}
-
 }
 
 function formatValues(values: ScannerResult['values']): string {

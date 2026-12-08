@@ -561,7 +561,7 @@ fn bse_maintenance_import_through_normal_batch_engine() {
             additional_official_files: Vec<AdditionalSource>,
         }
         let permit = crate::database::try_acquire_price_store_operation(
-            crate::database::PriceStoreOperationKind::BhavcopyWrite,
+            crate::database::PriceStoreOperationKind::BatchIngestionWrite,
         )
         .unwrap();
         recover_pending_bhavcopy_sessions(&handle, &database_file).unwrap();

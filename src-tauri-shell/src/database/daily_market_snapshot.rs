@@ -174,51 +174,39 @@ fn build_daily_market_snapshot(
     let connection = open_read_only_connection_for_folder(&folder_path)?;
     let storage_mode = get_price_storage_mode(&connection)?;
     let db_stats = load_db_stats(&folder_path, &connection)?;
-    let mut instruments = Vec::new();
-    match exchange.as_str() {
-        "NSE" => {
-            instruments.extend(list_instrument_summaries_internal(
-                &connection,
-                None,
-                Some("NSE"),
-                Some(MAX_UNIVERSE_SIZE),
-                Some(&SymbolSeriesFilter::NseEquity),
-                false,
-            )?);
-        }
-        "BSE" => {
-            instruments.extend(list_instrument_summaries_internal(
-                &connection,
-                None,
-                Some("BSE"),
-                Some(MAX_UNIVERSE_SIZE),
-                Some(&SymbolSeriesFilter::All),
-                false,
-            )?);
-        }
-        "ALL" => {
-            instruments.extend(list_instrument_summaries_internal(
-                &connection,
-                None,
-                Some("NSE"),
-                Some(MAX_UNIVERSE_SIZE),
-                Some(&SymbolSeriesFilter::NseEquity),
-                false,
-            )?);
-            instruments.extend(list_instrument_summaries_internal(
-                &connection,
-                None,
-                Some("BSE"),
-                Some(MAX_UNIVERSE_SIZE),
-                Some(&SymbolSeriesFilter::All),
-                false,
-            )?);
-        }
-        _ => unreachable!(),
-    }
-
+    let mut instruments = match exchange.as_str() {
+        "NSE" => list_instrument_summaries_internal(
+            &connection,
+            None,
+            Some("NSE"),
+            Some(MAX_UNIVERSE_SIZE),
+            Some(&SymbolSeriesFilter::NseEquity),
+            false,
+        )?,
+        "ALL" => list_instrument_summaries_internal(
+            &connection,
+            None,
+            None,
+            Some(MAX_UNIVERSE_SIZE),
+            Some(&SymbolSeriesFilter::NseEquity),
+            false,
+        )?,
+        specific => list_instrument_summaries_internal(
+            &connection,
+            None,
+            Some(specific),
+            Some(MAX_UNIVERSE_SIZE),
+            Some(&SymbolSeriesFilter::All),
+            false,
+        )?,
+    };
     instruments.retain(|instrument| {
-        matches!(instrument.exchange.as_str(), "NSE" | "BSE") && instrument.is_active
+        instrument.is_active
+            && if exchange == "ALL" {
+                !instrument.exchange.ends_with("_INDEX")
+            } else {
+                instrument.exchange == exchange
+            }
     });
     instruments.sort_by(|left, right| {
         left.exchange
@@ -471,11 +459,12 @@ fn normalize_request_id(value: Option<&str>) -> String {
 }
 
 fn normalize_market_exchange(value: Option<&str>) -> AppResult<String> {
-    let normalized = value.unwrap_or("NSE").trim().to_uppercase();
-    match normalized.as_str() {
-        "NSE" | "BSE" | "ALL" => Ok(normalized),
-        _ => Err("Market snapshot exchange must be NSE, BSE, or all.".to_string()),
+    let raw = value.unwrap_or("NSE").trim();
+    if raw.eq_ignore_ascii_case("all") {
+        return Ok("ALL".to_string());
     }
+    super::exchanges::validate_exchange_identifier(raw)
+        .map_err(|_| format!("Unsupported market snapshot exchange: {raw}"))
 }
 
 fn bounded_from_date(to: &str, lookback_days: i64) -> String {
@@ -494,7 +483,13 @@ mod tests {
         assert_eq!(normalize_market_exchange(Some("nse")).unwrap(), "NSE");
         assert_eq!(normalize_market_exchange(Some("BSE")).unwrap(), "BSE");
         assert_eq!(normalize_market_exchange(Some("all")).unwrap(), "ALL");
-        assert!(normalize_market_exchange(Some("NASDAQ")).is_err());
+        assert_eq!(normalize_market_exchange(Some("NASDAQ")).unwrap(), "NASDAQ");
+        assert_eq!(
+            normalize_market_exchange(Some("crypto-spot")).unwrap(),
+            "CRYPTO_SPOT"
+        );
+        assert!(normalize_market_exchange(Some("")).is_err());
+        assert!(normalize_market_exchange(Some("../BAD")).is_err());
     }
 
     #[test]

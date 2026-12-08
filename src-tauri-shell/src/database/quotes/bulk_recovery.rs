@@ -3,11 +3,11 @@
 use sha2::{Digest, Sha256};
 
 use super::{
-    binary_range_deletion_state, delete_quote_date_scope_internal, delete_quote_range_internal,
-    eod_directory, eod_file, normalize_exchange, normalize_symbol, normalize_trade_date,
-    quote_editor_exchange_targets, AppResult, BinaryAfterDelete, CanonicalAccess, Connection,
-    DeleteQuoteDateInput, DeleteQuoteDateScopeResult, DeleteQuoteRangeInput, DeleteQuoteResult,
-    Path, QuoteDeleteProgressCallback,
+    binary_range_deletion_state, delete_quote_date_scope_internal_with_targets,
+    delete_quote_range_internal, eod_directory, eod_file, normalize_exchange, normalize_symbol,
+    normalize_trade_date, quote_editor_exchange_targets, AppResult, BinaryAfterDelete,
+    CanonicalAccess, Connection, DeleteQuoteDateInput, DeleteQuoteDateScopeResult,
+    DeleteQuoteRangeInput, DeleteQuoteResult, Path, QuoteDeleteProgressCallback,
 };
 use crate::database::binary_eod::date_to_u32;
 use crate::database::database_use::BulkQuoteDeletion;
@@ -219,14 +219,18 @@ pub(in crate::database) fn delete_quote_date_scope_coordinated(
                 .collect::<AppResult<Vec<_>>>()
         })
         .transpose()?;
-    let scope = Scope::new(
-        quote_editor_exchange_targets(&input.exchange)?,
-        symbols,
-        start,
-        end,
-    );
+    let ro_conn = crate::database::open_read_only_connection_for_folder(folder).ok();
+    let targets = quote_editor_exchange_targets(&input.exchange, ro_conn.as_ref(), Some(folder))?;
+    drop(ro_conn);
+    let scope = Scope::new(targets.clone(), symbols, start, end);
     run(folder, access, scope, connect, |connection| {
-        delete_quote_date_scope_internal(connection, input, Some(folder), progress)
+        delete_quote_date_scope_internal_with_targets(
+            connection,
+            input,
+            Some(folder),
+            &targets,
+            progress,
+        )
     })
 }
 

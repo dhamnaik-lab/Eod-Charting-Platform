@@ -6,7 +6,7 @@ pub(crate) const PRICE_STORE_OPERATION_BUSY_REASON: &str = "PRICE_STORE_OPERATIO
 pub(crate) enum PriceStoreOperationKind {
     CorporateActionAutomatic,
     CorporateActionManual,
-    BhavcopyWrite,
+    BatchIngestionWrite,
     ManualImport,
     QuoteMutation,
     DatabaseDeletion,
@@ -134,7 +134,7 @@ mod tests {
     #[test]
     fn phase5a_price_store_operation_lock_is_nonblocking_nonreentrant_and_releases() {
         let _test_scope = test_price_store_scope();
-        let first = try_acquire_price_store_operation(PriceStoreOperationKind::BhavcopyWrite)
+        let first = try_acquire_price_store_operation(PriceStoreOperationKind::BatchIngestionWrite)
             .expect("first shared price-store acquisition");
         let nested = try_acquire_price_store_operation(PriceStoreOperationKind::QuoteMutation)
             .err()
@@ -157,8 +157,9 @@ mod tests {
         assert!(poisoner.join().is_err());
         assert!(operation_lock().is_poisoned());
 
-        let permit = try_acquire_price_store_operation(PriceStoreOperationKind::BhavcopyWrite)
-            .expect("a poisoned permit must be recovered");
+        let permit =
+            try_acquire_price_store_operation(PriceStoreOperationKind::BatchIngestionWrite)
+                .expect("a poisoned permit must be recovered");
         assert!(!operation_lock().is_poisoned());
         assert!(price_store_operation_in_progress());
         assert_eq!(
@@ -187,8 +188,9 @@ mod tests {
     #[test]
     fn wave5b_close_guard_sees_a_held_price_store_permit() {
         let _test_scope = test_price_store_scope();
-        let permit = try_acquire_price_store_operation(PriceStoreOperationKind::BhavcopyWrite)
-            .expect("price-store permit");
+        let permit =
+            try_acquire_price_store_operation(PriceStoreOperationKind::BatchIngestionWrite)
+                .expect("price-store permit");
         assert!(price_store_operation_in_progress());
         drop(permit);
         assert!(!price_store_operation_in_progress());
@@ -215,13 +217,13 @@ mod tests {
         assert_lock_before(
             bhavcopy,
             "pub async fn download_bhavcopy(",
-            "PriceStoreOperationKind::BhavcopyWrite",
+            "PriceStoreOperationKind::BatchIngestionWrite",
             "recover_pending_bhavcopy_sessions",
         );
         assert_lock_before(
             bhavcopy,
             "pub async fn download_bhavcopy_batch(",
-            "PriceStoreOperationKind::BhavcopyWrite",
+            "PriceStoreOperationKind::BatchIngestionWrite",
             "recover_pending_bhavcopy_sessions",
         );
 
@@ -294,8 +296,9 @@ mod tests {
     #[test]
     fn wave6a_manual_permit_reports_busy_while_a_download_holds_the_store() {
         let _test_scope = test_price_store_scope();
-        let download = try_acquire_price_store_operation(PriceStoreOperationKind::BhavcopyWrite)
-            .expect("download permit");
+        let download =
+            try_acquire_price_store_operation(PriceStoreOperationKind::BatchIngestionWrite)
+                .expect("download permit");
         let busy = try_acquire_corporate_action_manual_operation()
             .err()
             .expect("approval must refuse while prices are being saved");

@@ -11,23 +11,13 @@
 //! no command is registered by this module.
 
 use crate::database::binary_eod::{
-    date_to_u32, BinaryEodFile, EodHeader, EodRecord, CURRENT_VERSION, HEADER_SIZE, MAGIC,
-    RECORD_SIZE,
+    date_to_u32, read_exact_at, EodRecord, HEADER_SIZE, RECORD_SIZE,
 };
+pub use crate::database::binary_eod::{open_validated, MAX_WINDOW_BARS};
 use std::collections::BTreeSet;
 use std::fs::File;
 use std::io::{BufReader, Read, Seek, SeekFrom};
 use std::path::Path;
-
-/// Upper bound on records a single target may contribute to a scan window.
-pub const MAX_WINDOW_BARS: usize = 5000;
-
-/// A validated, read-only view of one instrument file.
-#[derive(Debug, Clone, PartialEq)]
-pub struct ValidatedEodFile {
-    pub header: EodHeader,
-    pub record_count: u32,
-}
 
 /// One completed bar decoded from the file, already converted to real price units.
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -40,57 +30,6 @@ pub struct NativeBar {
     pub prev_close: Option<f64>,
     pub volume: f64,
     pub open_interest: f64,
-}
-
-fn read_exact_at(file: &mut File, offset: u64, buffer: &mut [u8]) -> Result<(), String> {
-    file.seek(SeekFrom::Start(offset))
-        .map_err(|error| format!("Unable to seek EOD data: {error}"))?;
-    file.read_exact(buffer)
-        .map_err(|error| format!("Truncated EOD data at offset {offset}: {error}"))
-}
-
-/// Validates header fields that `BinaryEodFile::read_header` does not reject on its own
-/// (price scale, identity lengths) using the accepted on-disk layout:
-/// magic(4) version(2) record_size(2) record_count(4) price_scale(4) symbol(32) exchange(16).
-fn validate_header_bytes(bytes: &[u8; HEADER_SIZE]) -> Result<(), String> {
-    if &bytes[0..4] != MAGIC {
-        return Err("Invalid .eod magic: expected EOD1.".to_string());
-    }
-    let version = u16::from_le_bytes([bytes[4], bytes[5]]);
-    if version != CURRENT_VERSION {
-        return Err(format!(
-            "Unsupported .eod version {version}; expected {CURRENT_VERSION}."
-        ));
-    }
-    let record_size = u16::from_le_bytes([bytes[6], bytes[7]]);
-    if record_size as usize != RECORD_SIZE {
-        return Err(format!(
-            "Unsupported .eod record size {record_size}; expected {RECORD_SIZE}."
-        ));
-    }
-    let price_scale = u32::from_le_bytes([bytes[12], bytes[13], bytes[14], bytes[15]]);
-    if price_scale == 0 || price_scale > 1_000_000_000 {
-        return Err(format!(
-            "Invalid .eod price scale {price_scale}; expected a positive scale."
-        ));
-    }
-    let symbol = &bytes[16..48];
-    let exchange = &bytes[48..64];
-    if !symbol
-        .iter()
-        .take_while(|byte| **byte != 0)
-        .all(|byte| byte.is_ascii_graphic() || *byte == b' ')
-    {
-        return Err("Invalid .eod symbol identity encoding.".to_string());
-    }
-    if !exchange
-        .iter()
-        .take_while(|byte| **byte != 0)
-        .all(|byte| byte.is_ascii_graphic() || *byte == b' ')
-    {
-        return Err("Invalid .eod exchange identity encoding.".to_string());
-    }
-    Ok(())
 }
 
 fn decode_record_at(file: &mut File, index: usize) -> Result<EodRecord, String> {
@@ -148,59 +87,6 @@ pub fn record_to_bar(record: &EodRecord, price_scale: u32) -> Result<NativeBar, 
         volume: record.volume as f64,
         open_interest: record.oi as f64,
     })
-}
-
-/// Opens a `.eod` file, validating the header and the exact on-disk length.
-pub fn open_validated(path: &Path) -> Result<ValidatedEodFile, String> {
-    let binary = BinaryEodFile::open(path)?;
-    let header = binary.header.clone();
-    let mut header_bytes = [0u8; HEADER_SIZE];
-    read_exact_at(
-        &mut File::open(path).map_err(|error| format!("Unable to open EOD file: {error}"))?,
-        0,
-        &mut header_bytes,
-    )?;
-    validate_header_bytes(&header_bytes)?;
-    let metadata =
-        std::fs::metadata(path).map_err(|error| format!("Unable to stat EOD file: {error}"))?;
-    let expected = HEADER_SIZE as u64 + header.record_count as u64 * RECORD_SIZE as u64;
-    if metadata.len() != expected {
-        return Err(format!(
-            "EOD file length {} does not match its header ({} records, expected {} bytes).",
-            metadata.len(),
-            header.record_count,
-            expected
-        ));
-    }
-    if header.symbol.trim().is_empty() || header.exchange.trim().is_empty() {
-        return Err("EOD header is missing its stored symbol/exchange identity.".to_string());
-    }
-    let record_count = header.record_count;
-    Ok(ValidatedEodFile {
-        header,
-        record_count,
-    })
-}
-
-/// Validates the stored identity of a file against the target being scanned.
-pub fn validate_identity(
-    file: &ValidatedEodFile,
-    expected_symbol: &str,
-    expected_exchange: &str,
-) -> Result<(), String> {
-    if !file.header.symbol.eq_ignore_ascii_case(expected_symbol) {
-        return Err(format!(
-            "EOD file identity mismatch: header symbol \"{}\" does not match requested \"{expected_symbol}\".",
-            file.header.symbol
-        ));
-    }
-    if !file.header.exchange.eq_ignore_ascii_case(expected_exchange) {
-        return Err(format!(
-            "EOD file identity mismatch: header exchange \"{}\" does not match requested \"{expected_exchange}\".",
-            file.header.exchange
-        ));
-    }
-    Ok(())
 }
 
 /// Reads at most `window` trailing bars, optionally bounded by an as-of date.
@@ -340,9 +226,12 @@ pub fn count_duplicate_dates(bars: &[NativeBar]) -> usize {
 }
 
 #[cfg(test)]
+use crate::database::binary_eod::{validate_identity, BinaryEodFile, ValidatedEodFile};
+
+#[cfg(test)]
 mod tests {
     use super::*;
-    use crate::database::binary_eod::{BinaryEodFile, EodRecord};
+    use crate::database::binary_eod::EodRecord;
     use std::fs;
     use std::path::PathBuf;
 
@@ -402,7 +291,7 @@ mod tests {
             .collect();
         write_file(&temp, "INFY", "NSE", &records, 100);
 
-        let validated = open_validated(&temp.path).expect("validate");
+        let validated: ValidatedEodFile = open_validated(&temp.path).expect("validate");
         assert_eq!(validated.record_count, 10);
         validate_identity(&validated, "INFY", "NSE").expect("identity");
 

@@ -435,9 +435,7 @@ pub fn read_scan_bars_for_folder(
         None => "2100-12-31".to_string(),
     };
 
-    let bounded = window
-        .min(crate::native_scanner::reader::MAX_WINDOW_BARS)
-        .max(1);
+    let bounded = window.min(super::binary_eod::MAX_WINDOW_BARS).max(1);
 
     // Genuinely bounded read: at most `bounded + SCAN_PADDING_BARS` rows are
     // materialized, never the whole history.
@@ -522,9 +520,7 @@ pub fn read_adjusted_scan_bars_from_store_for_folder(
         None => "2100-12-31".to_string(),
     };
 
-    let bounded = window
-        .min(crate::native_scanner::reader::MAX_WINDOW_BARS)
-        .max(1);
+    let bounded = window.min(super::binary_eod::MAX_WINDOW_BARS).max(1);
     let fetch_limit = bounded.saturating_add(SCAN_PADDING_BARS);
 
     if let Some(rows) = super::adjusted_eod::try_read_fresh_adjusted_price_rows(
