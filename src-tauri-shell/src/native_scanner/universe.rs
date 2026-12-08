@@ -15,7 +15,6 @@
 //! - `explicitTargets` preserves caller order and removes case-insensitive duplicates.
 
 use super::ast::{UniverseSourceV1, UniverseV1};
-use crate::database::exchanges::validate_exchange_identifier;
 use rusqlite::Connection;
 
 /// One resolved scan target.
@@ -69,26 +68,36 @@ fn enumerate_active(
     enumerate_exchange_filter(connection, exchange, series_list.as_deref(), true)
 }
 
+fn normalize_exchange_identifier(raw: &str) -> Result<String, String> {
+    let normalized = raw.trim().to_ascii_uppercase().replace('-', "_");
+    let valid = !normalized.is_empty()
+        && normalized.len() <= 32
+        && !normalized.eq_ignore_ascii_case("ALL")
+        && normalized.bytes().next().is_some_and(|b| b.is_ascii_alphanumeric())
+        && normalized.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'_');
+    if !valid {
+        return Err(format!("Unsupported exchange identifier: {raw}"));
+    }
+    Ok(normalized)
+}
+
+fn enum_err(exchange: &str, error: rusqlite::Error) -> String {
+    format!("Unable to enumerate {exchange} instruments: {error}")
+}
+
 fn enumerate_exchange_filter(
     connection: &Connection,
     exchange: &str,
     series_in: Option<&[String]>,
     active_only: bool,
 ) -> Result<Vec<ReservedTarget>, String> {
-    let canonical_exchange = validate_exchange_identifier(exchange)?;
-
-    let normalized_series: Option<Vec<String>> = series_in.and_then(|list| {
-        let items: Vec<String> = list
-            .iter()
-            .map(|s| s.trim().to_ascii_uppercase())
-            .filter(|s| !s.is_empty())
-            .collect();
-        if items.is_empty() {
-            None
-        } else {
-            Some(items)
-        }
-    });
+    let exchange = normalize_exchange_identifier(exchange)?;
+    let normalized_series: Vec<String> = series_in
+        .unwrap_or(&[])
+        .iter()
+        .map(|s| s.trim().to_ascii_uppercase())
+        .filter(|s| !s.is_empty())
+        .collect();
 
     let active_clause = if active_only {
         " AND COALESCE(is_active, 1) = 1"
@@ -96,69 +105,47 @@ fn enumerate_exchange_filter(
         ""
     };
 
-    let mut seen = std::collections::BTreeSet::new();
-    let mut targets = Vec::new();
+    let mut params: Vec<rusqlite::types::Value> = Vec::with_capacity(1 + normalized_series.len());
+    params.push(rusqlite::types::Value::Text(exchange.clone()));
 
-    if let Some(series_vec) = normalized_series {
-        let placeholders = std::iter::repeat("?")
-            .take(series_vec.len())
-            .collect::<Vec<_>>()
-            .join(", ");
-        let sql = format!(
+    let sql = if normalized_series.is_empty() {
+        format!(
+            "SELECT symbol FROM instruments
+             WHERE UPPER(TRIM(exchange)) = ?{active_clause}
+             ORDER BY symbol ASC"
+        )
+    } else {
+        let placeholders = vec!["?"; normalized_series.len()].join(", ");
+        for code in &normalized_series {
+            params.push(rusqlite::types::Value::Text(code.clone()));
+        }
+        format!(
             "SELECT symbol FROM instruments
              WHERE UPPER(TRIM(exchange)) = ?{active_clause}
                AND UPPER(COALESCE(series, '')) IN ({placeholders})
              ORDER BY symbol ASC"
-        );
-        let mut statement = connection
-            .prepare(&sql)
-            .map_err(|error| format!("Unable to enumerate {canonical_exchange} instruments: {error}"))?;
-        let mut params: Vec<rusqlite::types::Value> = Vec::with_capacity(1 + series_vec.len());
-        params.push(rusqlite::types::Value::Text(canonical_exchange.clone()));
-        for series_code in &series_vec {
-            params.push(rusqlite::types::Value::Text(series_code.clone()));
-        }
-        let rows: Vec<Result<String, rusqlite::Error>> = statement
-            .query_map(rusqlite::params_from_iter(params), |row| row.get::<_, String>(0))
-            .map_err(|error| format!("Unable to enumerate {canonical_exchange} instruments: {error}"))?
-            .collect();
-        for row in rows {
-            let symbol = row.map_err(|error| format!("Unable to read instrument row: {error}"))?;
-            let trimmed = symbol.trim();
-            if trimmed.is_empty() || !seen.insert(trimmed.to_ascii_uppercase()) {
-                continue;
-            }
-            targets.push(ReservedTarget {
-                exchange: canonical_exchange.clone(),
-                symbol: trimmed.to_string(),
-            });
-        }
-    } else {
-        let sql = format!(
-            "SELECT symbol FROM instruments
-             WHERE UPPER(TRIM(exchange)) = ?{active_clause}
-             ORDER BY symbol ASC"
-        );
-        let mut statement = connection
-            .prepare(&sql)
-            .map_err(|error| format!("Unable to enumerate {canonical_exchange} instruments: {error}"))?;
-        let rows: Vec<Result<String, rusqlite::Error>> = statement
-            .query_map(rusqlite::params![&canonical_exchange], |row| row.get::<_, String>(0))
-            .map_err(|error| format!("Unable to enumerate {canonical_exchange} instruments: {error}"))?
-            .collect();
-        for row in rows {
-            let symbol = row.map_err(|error| format!("Unable to read instrument row: {error}"))?;
-            let trimmed = symbol.trim();
-            if trimmed.is_empty() || !seen.insert(trimmed.to_ascii_uppercase()) {
-                continue;
-            }
-            targets.push(ReservedTarget {
-                exchange: canonical_exchange.clone(),
-                symbol: trimmed.to_string(),
-            });
-        }
-    }
+        )
+    };
 
+    let mut statement = connection.prepare(&sql).map_err(|e| enum_err(&exchange, e))?;
+    let rows: Vec<Result<String, rusqlite::Error>> = statement
+        .query_map(rusqlite::params_from_iter(params), |row| row.get(0))
+        .map_err(|e| enum_err(&exchange, e))?
+        .collect();
+
+    let mut seen = std::collections::BTreeSet::new();
+    let mut targets = Vec::new();
+    for row in rows {
+        let symbol = row.map_err(|e| format!("Unable to read instrument row: {e}"))?;
+        let trimmed = symbol.trim();
+        if trimmed.is_empty() || !seen.insert(trimmed.to_ascii_uppercase()) {
+            continue;
+        }
+        targets.push(ReservedTarget {
+            exchange: exchange.clone(),
+            symbol: trimmed.to_string(),
+        });
+    }
     Ok(targets)
 }
 
