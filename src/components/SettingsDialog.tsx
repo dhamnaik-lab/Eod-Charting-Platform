@@ -1,4 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
+import { getDesktopApi } from '@/platform';
 import { useUiStore, type SettingsDialogSection } from '@/store/uiStore';
 import { getActiveChartTab, useChartStore } from '@/store/chartStore';
 import { useWindowStore } from '@/store/windowStore';
@@ -100,6 +101,7 @@ async function validateDnnSourcePath(path: string): Promise<DnnSourceValidationS
 }
 
 const SETTINGS_WINDOW_ID = 'settings-dialog';
+const DEFAULT_SETTINGS_EXCHANGES = ['NSE', 'BSE'];
 const SECTION_STATUS_CLEAR_DELAY_MS = 1800;
 
 const SETTINGS_SECTION_LABELS: Record<SettingsDialogSection, string> = {
@@ -151,6 +153,7 @@ export function SettingsDialog() {
   const focusWindow = useWindowStore((state) => state.focusWindow);
   const closeWindow = useWindowStore((state) => state.closeWindow);
 
+  const [availableExchanges, setAvailableExchanges] = useState<string[]>(DEFAULT_SETTINGS_EXCHANGES);
   const [settings, setSettings] = useState<AppSettings | null>(null);
   const [loadedTheme, setLoadedTheme] = useState<AppThemeSelectionId | null>(null);
   const [databaseDefaultPriceMode, setDatabaseDefaultPriceMode] =
@@ -218,6 +221,34 @@ export function SettingsDialog() {
   }, [openRequestCount, isOpen, openWindow, focusWindow]);
 
   useEffect(() => {
+    if (!isOpen) return;
+    let active = true;
+    const api = getDesktopApi() as { listExchanges?: () => Promise<string[]> } | null;
+    if (typeof api?.listExchanges === 'function') {
+      void api.listExchanges()
+        .then((exchanges) => {
+          if (!active) return;
+          const cleaned = Array.from(
+            new Set(
+              (exchanges ?? [])
+                .map((item) => item.trim().toUpperCase().replace(/-/g, '_'))
+                .filter(Boolean),
+            ),
+          );
+          setAvailableExchanges(cleaned.length > 0 ? cleaned : DEFAULT_SETTINGS_EXCHANGES);
+        })
+        .catch(() => {
+          if (active) setAvailableExchanges(DEFAULT_SETTINGS_EXCHANGES);
+        });
+    } else {
+      setAvailableExchanges(DEFAULT_SETTINGS_EXCHANGES);
+    }
+    return () => {
+      active = false;
+    };
+  }, [isOpen, activeDatabasePath]);
+
+  useEffect(() => {
     return () => {
       if (sectionStatusTimerRef.current !== null) {
         window.clearTimeout(sectionStatusTimerRef.current);
@@ -281,6 +312,11 @@ export function SettingsDialog() {
   if (!isOpen || !settings) {
     return null;
   }
+
+  const defaultExchangeOptions =
+    settings.defaultExchange.trim() && !availableExchanges.includes(settings.defaultExchange)
+      ? [...availableExchanges, settings.defaultExchange]
+      : availableExchanges;
 
   const handleSave = async () => {
     const dnnEnabled = isPluginEnabled(DNN_TREND_PLUGIN_ID, settings.pluginEnabled);
@@ -629,8 +665,11 @@ export function SettingsDialog() {
               value={settings.defaultExchange}
               onChange={(e) => setSettings({ ...settings, defaultExchange: e.target.value })}
             >
-              <option value="NSE">NSE</option>
-              <option value="BSE">BSE</option>
+              {defaultExchangeOptions.map((exchange) => (
+                <option key={exchange} value={exchange}>
+                  {exchange}
+                </option>
+              ))}
             </select>
           </div>
           <div style={fieldStyle}>
