@@ -1,0 +1,822 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>EOD Charting Platform — Lean Standalone Core &amp; Plugin System Implementation Plan</title>
+  <style>
+    :root {
+      --ink: #172a3a;
+      --muted: #4f6475;
+      --line: #d6e0e8;
+      --bg-page: #f3f6f9;
+      --bg-card: #ffffff;
+      --bg-code: #eef3f7;
+      --accent: #0f6b6e;
+      --accent-soft: #e6f3f3;
+      --s1: #a8201a;
+      --s1-bg: #fdecea;
+      --s2: #b45309;
+      --s2-bg: #fef3c7;
+      --s3: #1d4ed8;
+      --s3-bg: #dbeafe;
+      --s4: #475569;
+      --s4-bg: #f1f5f9;
+      --warn: #92400e;
+      --warn-bg: #fffbeb;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      background: var(--bg-page);
+      color: var(--ink);
+      font: 15px/1.62 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+    }
+    main {
+      max-width: 1180px;
+      margin: 0 auto;
+      padding: 40px 52px;
+      background: var(--bg-card);
+      box-shadow: 0 2px 18px rgba(15, 35, 55, 0.06);
+    }
+    header {
+      border-bottom: 3px solid var(--accent);
+      padding-bottom: 20px;
+    }
+    .eyebrow {
+      font-weight: 750;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+      color: var(--accent);
+      font-size: 0.78rem;
+    }
+    h1 {
+      font-size: clamp(1.75rem, 3.4vw, 2.5rem);
+      line-height: 1.15;
+      margin: 0.3em 0 0.35em;
+    }
+    h2 {
+      font-size: 1.38rem;
+      border-bottom: 1px solid var(--line);
+      padding-bottom: 8px;
+      margin-top: 2.2em;
+      color: #0e2436;
+    }
+    h3 {
+      font-size: 1.08rem;
+      margin: 0.9em 0 0.45em;
+      color: #14364d;
+    }
+    p { margin: 0.65em 0; }
+    ul, ol { margin: 0.5em 0 0.8em; padding-left: 1.4em; }
+    li { margin: 0.3em 0; }
+    small, .muted { color: var(--muted); }
+    nav.toc {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px 16px;
+      margin: 18px 0 6px;
+      padding: 12px 16px;
+      background: var(--bg-code);
+      border-radius: 6px;
+      border: 1px solid var(--line);
+    }
+    nav.toc a {
+      color: #075975;
+      text-decoration: none;
+      font-weight: 600;
+      font-size: 0.9rem;
+    }
+    nav.toc a:hover { text-decoration: underline; }
+    .metrics {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(165px, 1fr));
+      gap: 10px;
+      margin: 16px 0;
+    }
+    .metrics div {
+      border: 1px solid var(--line);
+      padding: 11px 13px;
+      border-radius: 6px;
+      background: #fbfdfe;
+    }
+    .metrics strong {
+      display: block;
+      color: var(--accent);
+      font-size: 1.55rem;
+      line-height: 1.15;
+      margin: 3px 0;
+    }
+    .note {
+      border-left: 4px solid #b45309;
+      background: var(--warn-bg);
+      padding: 10px 16px;
+      border-radius: 0 5px 5px 0;
+      margin: 14px 0;
+    }
+    .callout-teal {
+      border-left: 4px solid var(--accent);
+      background: var(--accent-soft);
+      padding: 10px 16px;
+      border-radius: 0 5px 5px 0;
+      margin: 14px 0;
+    }
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 0.89rem;
+      margin: 12px 0 20px;
+    }
+    th, td {
+      padding: 8px 10px;
+      border-bottom: 1px solid var(--line);
+      text-align: left;
+      vertical-align: top;
+    }
+    th {
+      background: #edf3f7;
+      font-weight: 700;
+      color: #102a3c;
+    }
+    td.num { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+    .badge {
+      display: inline-block;
+      font-size: 0.74rem;
+      font-weight: 750;
+      padding: 2px 7px;
+      border-radius: 4px;
+      letter-spacing: 0.04em;
+      white-space: nowrap;
+    }
+    .b-s1 { background: var(--s1-bg); color: var(--s1); border: 1px solid #f5c2c0; }
+    .b-s2 { background: var(--s2-bg); color: var(--s2); border: 1px solid #fcd34d; }
+    .b-s3 { background: var(--s3-bg); color: var(--s3); border: 1px solid #93c5fd; }
+    .b-s4 { background: var(--s4-bg); color: var(--s4); border: 1px solid #cbd5e1; }
+    article.wp {
+      margin: 16px 0;
+      padding: 15px 18px;
+      border: 1px solid var(--line);
+      border-left: 4px solid var(--accent);
+      border-radius: 6px;
+      background: #ffffff;
+    }
+    .wp-head {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: baseline;
+      gap: 8px 14px;
+      margin-bottom: 6px;
+    }
+    .wp-id {
+      font-weight: 800;
+      letter-spacing: 0.06em;
+      color: var(--accent);
+      font-size: 0.85rem;
+      background: var(--accent-soft);
+      padding: 2px 8px;
+      border-radius: 4px;
+    }
+    .wp-head h3 {
+      flex: 1;
+      min-width: 220px;
+      margin: 0;
+    }
+    .wp-meta {
+      font-size: 0.83rem;
+      color: var(--muted);
+      font-weight: 600;
+    }
+    .gate {
+      border-top: 1px dashed var(--line);
+      padding-top: 8px;
+      margin-top: 10px;
+      font-size: 0.92rem;
+    }
+    pre, code {
+      font-family: Consolas, "Cascadia Mono", ui-monospace, monospace;
+      font-size: 0.84rem;
+    }
+    code {
+      background: var(--bg-code);
+      padding: 1px 5px;
+      border-radius: 3px;
+      overflow-wrap: anywhere;
+    }
+    pre {
+      white-space: pre-wrap;
+      overflow-wrap: anywhere;
+      background: var(--bg-code);
+      padding: 14px 16px;
+      border-radius: 6px;
+      border: 1px solid var(--line);
+      line-height: 1.48;
+      margin: 10px 0 16px;
+    }
+    footer {
+      border-top: 1px solid var(--line);
+      margin-top: 36px;
+      padding-top: 14px;
+      color: var(--muted);
+      font-size: 0.86rem;
+    }
+    @media (max-width: 720px) {
+      main { padding: 20px; }
+      article.wp { padding: 12px; }
+      th, td { padding: 6px; font-size: 0.8rem; }
+    }
+    @media print {
+      body { background: #fff; }
+      main { box-shadow: none; padding: 0; max-width: 100%; }
+      nav.toc { display: none; }
+      article.wp { break-inside: avoid; }
+      h2, h3 { break-after: avoid; }
+    }
+  </style>
+</head>
+<body>
+<main>
+  <header>
+    <div class="eyebrow">ARCHITECTURE AUDIT &amp; IMPLEMENTATION PLAN &middot; 08 DECEMBER 2026 (IST) &middot; SOURCE-ONLY VERIFIED</div>
+    <h1>Lean Standalone EOD Charting Core &amp; Decoupled Plugin Architecture</h1>
+    <p>Actionable engineering blueprint for refactoring <strong>EOD Charting Platform</strong> (Tauri 2 + React + TypeScript + Rust) from an NSE/BSE-coupled desktop monolith into a market-agnostic standalone EOD charting core with first-class plugin boundaries for Indian Bhavcopy ingestion, Official Watchlists, Corporate Actions staging, and Identity Recovery.</p>
+    <p class="muted"><strong>Baseline authority:</strong> <code>E:\TA Projects\EOD Charting Platform</code> &middot; Branch <code>main</code> &middot; Verified HEAD <code>b58319b</code> (merge PR #193) &middot; Dirty worktree preserved: <code>M src-tauri-shell/gen/build-info.json</code>. All findings below were verified directly by reading 100% of production source files line-by-line (zero markdown/doc files relied on).</p>
+  </header>
+
+  <nav class="toc" aria-label="Plan Sections">
+    <a href="#coverage">1. Audit Coverage</a>
+    <a href="#invariants">2. Non-Negotiable Invariants</a>
+    <a href="#couplings">3. Coupling Map (S1&ndash;S4)</a>
+    <a href="#core-boundary">4. Lean Core Boundary &amp; Gaps</a>
+    <a href="#plugin-arch">5. Plugin System &amp; Contract</a>
+    <a href="#roadmap">6. Phased Strangler Roadmap</a>
+    <a href="#dead-weight">7. Dead Weight &amp; Latent Bugs</a>
+    <a href="#handover">8. Execution Handover</a>
+  </nav>
+
+  <section id="coverage">
+    <h2>1. Source-Verified Audit Coverage &amp; Static Cross-Reference</h2>
+    <div class="metrics">
+      <div><small>Rust Production Files</small><strong>136</strong>109,708 prod lines (152,809 total)</div>
+      <div><small>TS / TSX Production</small><strong>432</strong>121,986 lines (excl. tests)</div>
+      <div><small>Generated TS Blobs</small><strong>8</strong>151,776 lines (4.6 MB watchlists)</div>
+      <div><small>Tauri IPC Surface</small><strong>167</strong>169 defs / 155 TS invokes</div>
+      <div><small>SQLite Tables</small><strong>58</strong>CREATE TABLE defs in Rust</div>
+      <div><small>Core-to-Market Edges</small><strong>113</strong>Direct Rust cross-imports</div>
+    </div>
+
+    <table>
+      <thead>
+        <tr>
+          <th>Static Cross-Reference Check</th>
+          <th>Exact Count &amp; Observed Symbols</th>
+          <th>Architectural Implication</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr>
+          <td><strong>Orphan Frontend IPC Invokes</strong></td>
+          <td><code>1</code> &mdash; <code>auto_approve_corporate_action_imports</code> at <code>src/platform/tauriDesktop.ts:489</code> (plus dead <code>set_price_storage_mode</code> in <code>MUTATING_EOD_COMMANDS</code> at <code>L86</code>)</td>
+          <td>Frontend calls a removed Rust command; remove immediately in Phase 0.</td>
+        </tr>
+        <tr>
+          <td><strong>Unregistered <code>#[tauri::command]</code> Defs</strong></td>
+          <td><code>2</code> &mdash; test-only <code>assert_lock_before</code>, <code>select_wp02_database</code></td>
+          <td>Excluded from runtime handler; keep isolated under <code>#[cfg(test)]</code> / acceptance feature.</td>
+        </tr>
+        <tr>
+          <td><strong>Registered Rust Commands Without TS Callers</strong></td>
+          <td><code>13</code> &mdash; <code>add/delete/list_special_trading_session(s)</code>, <code>close/page/start_native_numeric_history_v2</code>, <code>native_numeric_history_capability_v2</code>, <code>native_scanner_capabilities</code>, <code>get_binary_eod_status</code>, <code>get_eod_data</code>, <code>get_eod_data_binary</code>, <code>get_saved_layouts</code>, <code>migrate_to_binary_eod</code></td>
+          <td>Includes legacy chart readers (<code>get_eod_data*</code> superseded by <code>get_eod_data_raw</code>) and disabled <code>numeric_history_v2</code> (<code>AVAILABLE = false</code>).</td>
+        </tr>
+        <tr>
+          <td><strong>Rust <code>.emit()</code> vs TS <code>listen()</code></strong></td>
+          <td>Rust emits <code>7</code> (<code>bhavcopy:progress</code>, <code>bhavcopy:result</code>, <code>db:changed</code>, <code>dnn-research-export:progress</code>, <code>import:progress</code>, <code>menu:command</code>, <code>progress</code>); TS <code>listen()</code> matches <code>3</code> directly + wrapper listeners for the rest</td>
+          <td>Replace domain-specific event names with generic <code>core:db-changed</code> + <code>plugin:event:&lt;pluginId&gt;</code>.</td>
+        </tr>
+        <tr>
+          <td><strong>Unused 2.0 MB Generated File</strong></td>
+          <td><code>src/features/watchlists/officialWatchlistData.generated.ts</code> (<code>1,993,852 B</code>) has <strong>0 importers</strong> across all TS/TSX files; 7 split files under <code>generated/</code> + <code>*SectorUniverse*</code> are imported solely by <code>officialWatchlistProviders.ts</code></td>
+          <td>Safe immediate deletion of <code>officialWatchlistData.generated.ts</code>; move remaining 2.6 MB into lazy plugin JSON assets.</td>
+        </tr>
+      </tbody>
+    </table>
+  </section>
+
+  <section id="invariants">
+    <h2>2. Non-Negotiable Safety, Durability &amp; Performance Invariants</h2>
+    <p>Every extraction and refactoring phase must prove bit-exact preservation of the following runtime invariants verified in source:</p>
+    <ul>
+      <li><strong>Local-First Desktop Bridge:</strong> All renderer-to-backend communication stays behind <code>src/platform/*</code>; no component or store may invoke Tauri internals directly.</li>
+      <li><strong>Raw <code>.eod</code> Immutability &amp; Write Durability:</strong> Raw <code>&lt;db&gt;/eod_data/&lt;exchange&gt;/&lt;symbol&gt;.eod</code> files (<code>EOD1</code> 128-byte header, 64-byte records, <code>DEFAULT_SCALE</code>) are never modified by Corporate Actions. Only recovery-journaled <code>APPEND_NEWEST</code> uses <code>BinaryWriteDurability::RecoveryJournalBuffered</code> with <code>MAX_BUFFERED_CHECKPOINT_WORKERS = 2</code> (<code>bhavcopy_recovery.rs:28,458-574</code>); <code>REWRITE_TAIL</code>, <code>UPDATE_EXISTING</code>, and <code>INSERT_HISTORICAL</code> write synced temp files and replace atomically (<code>binary_eod.rs:646-689</code>). Foreground close waits via <code>APP_CLOSE_CONFIRMED</code> / <code>confirm_app_close</code> when <code>price_save_in_progress()</code> is true (<code>main.rs:294-346</code>).</li>
+      <li><strong>Lock Hierarchy &amp; Poison Recovery:</strong> Global lock acquisition strictly follows <code>database_use::acquire_use()</code> &rarr; <code>registry.lock()</code> &rarr; <code>ActiveDatabaseConnectionState</code> (<code>connection_registry.rs:147-161</code>), and price mutations acquire <code>PriceStoreOperationPermit</code> before <code>CanonicalAccess</code> writer leases (<code>price_store_operation_lock.rs:27-84</code>; <code>canonical_access.rs:284-348</code>). <code>CanonicalAccess::begin_read()</code> refuses symlinks, hardlinks (<code>sqlite_link_count != 1</code>), reparse points, and interrupted markers.</li>
+      <li><strong>Corporate Actions 3-Step Safety Workflow:</strong> Fetch &rarr; Load &amp; Validate &rarr; Explicit User Approve. <code>ordinary_approval_refusal</code> forbids ordinary approval of Dividends (<code>DIVIDEND_REQUIRES_WRITE_STAGE</code>); Dividend R1 requires read-only prepared-scope evaluation + SHA-256 scope fingerprint + explicit second confirmation + <code>BEGIN IMMEDIATE</code> write stage with no automatic retry (<code>corporate_action_imports.rs:1028-1080,5552-5567</code>; <code>DatabaseToolsDialogs.tsx:3183-3338,4370-4563</code>). Revocation validates exact expected row JSON + linked IDs before archiving to <code>corporate_action_revocations</code> (<code>approval_revocation.rs:218-333</code>).</li>
+      <li><strong>Quote-Only Deletion &amp; Identity Fidelity:</strong> <code>quotes.rs:931-1101</code> deletes quotes without removing instrument identity rows (<code>verify_quote_deletion</code>). BSE T+0 <code>#</code> tickers never merge via ISIN with T+1 rows (<code>eod_data.rs:649</code>). Official identity applies require SHA-256 reviewed-plan binding (<code>expected_plan_sha256</code> + <code>expected_database_path</code>).</li>
+      <li><strong>Chart Performance &amp; Accepted Fibonacci Geometry:</strong> Preserve <code>ChartEngine.ts</code> base/overlay canvas separation, WeakMap indicator cache, deferred <code>setTimeout(..., 0)</code> emission of <code>axisWidthChange</code> (<code>ChartEngine.ts:1933-1938</code>), 60ms native scrollbar feedback guard (<code>ChartCanvas.tsx:1140-1189</code>), data-space-first <code>fibWedge</code> (<code>DrawingF1CGeometry.ts:323-494</code>), persisted perpendicular <code>fibSpiral</code> (<code>DrawingF1DGeometry.ts:21-40</code>), and exact projected <code>fibFan</code> rays (<code>DrawingF1EGeometry.ts:44-157</code>).</li>
+      <li><strong>Workspace &amp; Toolchain Policies:</strong> Reuse shared project-root <code>target/</code> via <code>scripts/Invoke-EOD-SharedCargo.ps1</code> (<code>BUILD-01</code>), stage fixtures/evidence under <code>tmp/</code> (<code>TMP-01</code>), back up edited files via <code>scripts/create-project-backup.ps1</code>, and run canonical <code>rustfmt --edition 2021 --check</code> on every changed Rust file before committing.</li>
+    </ul>
+  </section>
+
+  <section id="couplings">
+    <h2>3. Exhaustive Coupling Map (Core vs. NSE/BSE Market Workflows)</h2>
+    <table>
+      <thead>
+        <tr>
+          <th>Severity</th>
+          <th>Location (Verified File &amp; Lines)</th>
+          <th>Concrete Market / Domain Coupling</th>
+          <th>Extraction / Decoupling Strategy</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr>
+          <td><span class="badge b-s1">S1</span></td>
+          <td><code>src-tauri-shell/src/database/bootstrap.rs:21-728, 730-1108, 1154</code></td>
+          <td>Creates ~35 SQLite tables unconditionally on every DB open (~23 India/Bhavcopy/CA/ISIN/holiday tables); embeds <code>bse_security_code</code>, <code>isin</code>, <code>series</code>, <code>DEFAULT 'NSE'</code>, BSE partial index (<code>L646</code>), <code>CHECK(exchange IN ('NSE','BSE'))</code>, 2026 seeded NSE/BSE holiday URLs, <code>ensure_official_source_version_bootstrap</code> (<code>L30</code>), 4 backfill migrations, and <code>default_exchange = "NSE"</code>.</td>
+          <td>Split into 9-table versioned Core DDL (<code>PRAGMA user_version</code>) + <code>PluginDbMigration</code> hooks per active plugin; move legacy columns to <code>instrument_external_ids</code> while keeping read-compat for existing DBs.</td>
+        </tr>
+        <tr>
+          <td><span class="badge b-s1">S1</span></td>
+          <td><code>src-tauri-shell/src/database/database_use/canonical_access.rs:251-272, 408-420</code></td>
+          <td>Embeds <code>bhavcopy_access</code> / <code>lock_bhavcopy_*</code> and calls <code>crate::bhavcopy_recovery::has_pending_sessions</code> inside <code>require_bhavcopy_checkpoint</code> on every read and writer lease.</td>
+          <td>Generalize to Core <code>eod_write_journal::has_pending_sessions</code> + registered <code>PendingRecoveryVerifier</code> hook; remove Bhavcopy naming from <code>CanonicalAccess</code>.</td>
+        </tr>
+        <tr>
+          <td><span class="badge b-s1">S1</span></td>
+          <td><code>src-tauri-shell/src/database/database_deletion/windows.rs:443-464</code></td>
+          <td><code>managed_root_entry</code> hardcodes 5 Bhavcopy/recovery directory names and <strong>omits <code>eod_adjusted</code></strong> (created by <code>storage_paths.rs:104-106</code>), breaking Windows NTFS deletion on DBs with synced adjusted EODs.</td>
+          <td>Add <code>eod_adjusted</code> immediately in Phase 0; drive plugin subdir allowlist from active plugin manifests in Phase 1.</td>
+        </tr>
+        <tr>
+          <td><span class="badge b-s1">S1</span></td>
+          <td><code>src-tauri-shell/src/database/connection_registry.rs:746-752</code></td>
+          <td>Deletion ownership check probes <code>SELECT symbol, exchange, isin FROM instruments</code> and <code>download_log</code>.</td>
+          <td>Probe pure Core tables (<code>instruments(symbol, exchange)</code>, <code>eod_prices</code>, <code>settings</code>).</td>
+        </tr>
+        <tr>
+          <td><span class="badge b-s1">S1</span></td>
+          <td><code>src-tauri-shell/src/database/eod_data.rs:316-1318</code>; <code>eod_data/forward_cursor.rs:98-200</code>; <code>eod_data/bse_code_history.rs:5-87</code>; <code>index_aliases.rs:15-202</code>; <code>eod_data/index_alias_history.rs:4-132</code></td>
+          <td>Core bar reader hardcodes <code>NSE_INDEX</code> 7-day <code>prev_close</code> guard, 42-family NSE index alias mapping, BSE <code>#</code> T+0 ISIN boundary, and 6-digit <code>bse_security_code</code> <code>.eod</code> joining/validation.</td>
+          <td>Introduce Core <code>SymbolResolutionProvider</code> &amp; <code>BarIntegrityPolicy</code> traits keyed by exchange; move <code>index_aliases</code>, <code>index_alias_history</code>, and <code>bse_code_history</code> to India plugin.</td>
+        </tr>
+        <tr>
+          <td><span class="badge b-s1">S1</span></td>
+          <td><code>src-tauri-shell/src/database/instrument_mutations.rs:520-596, 1266-1310, 1884-1943</code></td>
+          <td>Imports <code>corporate_action_imports::{split_bonus_symbol_chain, event_price_route, DEMERGER_AUTHORITY_REQUIRED}</code>; <code>upsert_instrument_isin_history_evidence</code> mutates <code>corporate_action_imports</code> status; hardcodes IST <code>+05:30</code> and <code>' Rs '</code> notes.</td>
+          <td>Core owns only <code>corporate_actions</code>, <code>instrument_identity_history</code>, and <code>merge_symbols</code>; move <code>apply_official_import_price_adjustment</code> verification and ISIN backfill helpers into India CA plugin calling Core <code>AdjustmentLedgerHostV1</code>.</td>
+        </tr>
+        <tr>
+          <td><span class="badge b-s1">S1</span></td>
+          <td><code>src-tauri-shell/src/database/symbol_search.rs:176-584</code></td>
+          <td>Hardcodes 4 NSE <code>SymbolSeriesFilter</code> variants (<code>EQ,BE,BZ,SM,ST,SZ</code>) repeated 4 times and pairs <code>NSE-&gt;NSE+NSE_INDEX</code>, <code>BSE-&gt;BSE+BSE_INDEX</code>.</td>
+          <td>Replace enum with generic <code>series_in: Option&lt;Vec&lt;String&gt;&gt;</code> and <code>include_paired_exchanges</code> populated from exchange profile metadata.</td>
+        </tr>
+        <tr>
+          <td><span class="badge b-s1">S1</span></td>
+          <td><code>src-tauri-shell/src/database/quotes.rs:346-362, 1089-1324</code>; <code>quotes/bulk_recovery.rs:222-227</code></td>
+          <td>Hardcodes 5-element <code>QUOTE_EDITOR_EXCHANGES = [NSE, NSE_INDEX, BSE, BSE_INDEX, MCX]</code> (dropping non-Indian exchanges when <code>exchange == "ALL"</code>) and updates Bhavcopy <code>download_log</code> directly on delete.</td>
+          <td>Query distinct exchanges from <code>instruments</code>/<code>eod_data</code> dynamically; emit generic quote-range deleted notification or hook for feed coverage invalidation.</td>
+        </tr>
+        <tr>
+          <td><span class="badge b-s1">S1</span></td>
+          <td><code>src-tauri-shell/src/imports.rs:719-828, 1327-1518, 1972-1984</code>; <code>manual_import_recovery.rs:633-808</code></td>
+          <td>Calls <code>crate::bhavcopy::map_index_symbol</code>, gates <code>NSE_INDEX</code>/<code>NIFTY</code>, defaults <code>exchange="NSE"</code> and <code>series="EQ"</code>, sniffs <code>/NSE/</code> and <code>/BSE/</code> paths, rejects <code>series</code> headers citing Bhavcopy; <code>manual_import_recovery</code> inspects <code>bse_security_code</code>/<code>isin</code>/<code>*_symbol</code> dynamically.</td>
+          <td>Expose <code>PreImportHook</code> trait in Core (India plugin registers NSE series rejection &amp; NIFTY review gate); store explicit recovery provenance instead of <code>series='EQ'</code> assumptions.</td>
+        </tr>
+        <tr>
+          <td><span class="badge b-s1">S1</span></td>
+          <td><code>src-tauri-shell/src/database/adjusted_eod.rs:35-38, 997-1032</code></td>
+          <td>Hardcodes Option A India CA basis (<code>split_bonus_demerger_rights_v1</code>) and rename-lineage resolution.</td>
+          <td>Parameterize <code>AdjustedBasisPolicy</code> in Core while keeping <code>eod_adjusted</code> mirror &amp; fingerprinting in Core.</td>
+        </tr>
+        <tr>
+          <td><span class="badge b-s1">S1</span></td>
+          <td><code>src-tauri-shell/src/native_scanner/ast.rs:225-236, 370-411</code>; <code>universe.rs:6-104</code>; <code>database_source.rs:190-230</code></td>
+          <td><code>UniverseSourceV1</code> hardcodes <code>ActiveNseEq</code> (<code>exchange='NSE' AND series='EQ'</code>) and <code>ActiveBse</code>; <code>as_identifier_with_suffix</code> special-cases BSE <code>#</code>; <code>database_source</code> couples to <code>CANONICAL_ADJUSTED_BASIS_KEY</code>.</td>
+          <td>Add generic <code>UniverseSourceV1::ExchangeFilter { exchange, series_in, active_only, allow_suffix }</code> with backwards-compat alias deserialization; inject symbol suffix validator.</td>
+        </tr>
+        <tr>
+          <td><span class="badge b-s1">S1</span></td>
+          <td><code>src-tauri-shell/src/database/watchlists.rs:622-666</code>; <code>duplicate_date_repair.rs:25</code>; <code>price_store_operation_lock.rs:6-14, 310</code></td>
+          <td><code>watchlists.rs</code> enforces <code>source_exchange IN ('NSE','BSE')</code>; <code>duplicate_date_repair.rs</code> hardcodes <code>EXCHANGE_FOLDERS</code>; <code>price_store_operation_lock</code> names <code>BhavcopyWrite</code> and embeds <code>include_str!("../bhavcopy_recovery.rs")</code>.</td>
+          <td>Allow any registered <code>WatchlistSourceProvider</code> ID; move <code>duplicate_date_repair</code> out of Core; rename lock kind to <code>FeedIngestion</code> and target Core <code>eod_write_journal.rs</code>.</td>
+        </tr>
+        <tr>
+          <td><span class="badge b-s2">S2</span></td>
+          <td><code>src-tauri-shell/src/main.rs:299-302, 481-549, 880-950, 1281-1449</code>; <code>database.rs:6-175</code></td>
+          <td>Registers ~85 India-domain Tauri commands, checks <code>bhavcopy_checkpoint_in_progress()</code> on close, hardcodes NSE/BSE host allowlist in <code>fetch_official_watchlist_source</code> (30s blocking HTTP on UI thread), and compiles 5 historical CLI maintenance hooks into GUI startup.</td>
+          <td>Route plugin IPC through <code>plugin_command(plugin_id, action, payload)</code>; replace close check with plugin <code>has_active_background_work()</code>; move 5 CLI hooks to <code>src/bin/eod-maintenance.rs</code>.</td>
+        </tr>
+        <tr>
+          <td><span class="badge b-s2">S2</span></td>
+          <td><strong>Cross-layer inversions:</strong> <code>eod_data.rs:439</code> &amp; <code>quotes.rs:527</code> &rarr; <code>native_scanner::reader</code>; <code>corporate_action_imports.rs:50</code> &amp; <code>master_transport.rs:3</code> &rarr; <code>bhavcopy</code>; <code>ChartCanvas.tsx:44-77,987</code>, <code>Toolbar.tsx:7-18</code>, <code>SettingsDialog.tsx:26-66</code>, <code>eodAlerts.ts:3</code>, <code>marketMoversSnapshotService.ts:6</code>, <code>indicators/registry.ts:11</code> &rarr; <code>src/plugins/*</code>; <code>nativeScannerBridge.ts:16</code> &rarr; <code>features/scanner</code>; <code>Renderer.ts:2</code> &rarr; <code>components/common/colorUtils</code></td>
+          <td>Core storage, platform bridge, canvas renderer, alerts, and UI components reach into scanner/plugin/feature modules (and <code>ChartCanvas:987</code> excludes Gann from <code>pluginHost</code> to hard-wire it manually).</td>
+          <td>Fix dependency arrows in Phases 0&ndash;1: move shared binary readers into <code>database::binary_eod</code>, HTTP/WebView2 collector into Core, scan orchestration out of <code>src/plugins/scanner</code>, and register Gann/Scanner strictly via <code>PluginHost</code> v2.</td>
+        </tr>
+        <tr>
+          <td><span class="badge b-s2">S2</span></td>
+          <td><code>src/components/DatabaseToolsDialogs.tsx:1-10893</code>; <code>src/types/desktop.ts</code> (2,755L); <code>src/platform/types.ts</code> &amp; <code>tauriDesktop.ts:86-841</code>; <code>daily_market_snapshot.rs:178-222</code>; <code>dnn_research_export.rs:176-201</code></td>
+          <td>10,893-line dialog monolith mixes Core Quote Editor + Merge Symbols + Parity with all CA/Identity UIs; 155-method bridge + manual <code>MUTATING_EOD_COMMANDS</code> Set risks stale EOD cache if a new command is omitted; snapshot/export hardcode NSE/BSE + India columns.</td>
+          <td>Split <code>DatabaseToolsDialogs.tsx</code> into 4 standalone dialogs; introduce <code>pluginClient.ts</code> with declarative <code>mutatesPrices</code> invalidation; parameterize snapshot/export by exchange metadata.</td>
+        </tr>
+        <tr>
+          <td><span class="badge b-s3">S3</span></td>
+          <td><code>RootApp.tsx:22-522</code>; <code>uiStore.ts:5-448</code>; <code>menuCommandRouter.ts:75-141</code>; <code>chartStore.ts:95-389</code>; <code>chartRuntimeController.ts:94-250</code>; <code>app_profile.rs:19-162</code>; <code>appSettingsService.ts:7-87</code></td>
+          <td>Core shell eagerly mounts <code>useBhavcopyStore</code>, hardcodes 18 modal open flags/counters, hardcodes <code>NSE</code>/<code>nseEquity</code> defaults, couples <code>triggerDownload</code> to Bhavcopy, and persists plugin settings (<code>eodAlertRules</code>, <code>scannerWorkspace</code>) top-level.</td>
+          <td>Replace hardcoded modal booleans and menu cases with generic <code>PluginHost</code> window/menu/command registries and per-plugin <code>plugin_configurations</code> settings bags.</td>
+        </tr>
+        <tr>
+          <td><span class="badge b-s3">S3</span></td>
+          <td><code>ChartEngine.ts:2631,2712</code>; <code>ScaleManager.ts:825-863</code>; <code>native_scanner/core_results.rs:577-604</code>; <code>precomputedPredictionSource.ts:160-166</code>; <code>chartPatterns/definitions.ts:24-855</code>; <code>scannerRunner.ts:262-300</code></td>
+          <td><code>ChartEngine</code> hardcodes <code>NSE_INDEX</code> <code>prevClose</code> check; <code>ScaleManager</code> hardcodes Mon&ndash;Fri projection; Rust <code>core_results</code> formats <code>en-IN</code> commas; DNN forecast rejects exchanges != NSE/BSE; 44 chart patterns require <code>indiaContext</code>; formula scanner hardcodes <code>Asia/Kolkata</code>.</td>
+          <td>Inject <code>ExchangeProfile</code> (locale, trading calendar, prevClose policy, timezone) and make <code>indiaContext</code> optional market metadata.</td>
+        </tr>
+        <tr>
+          <td><span class="badge b-s4">S4</span></td>
+          <td><code>Crosshair.ts:176-180</code>; <code>Renderer.ts:4719-4792</code>; <code>StatusBar.tsx:100-102</code>; <code>Sidebar.tsx:37-80</code>; <code>CommandPalette.tsx:33-451</code>; <code>ImportCsvDialog.tsx:14-772</code>; <code>ScannerWindow.tsx:143-2429</code>; <code>MarketMovers*.tsx</code>; <code>ChartPriceLegendOverlay.tsx:610-643</code>; <code>TileHeader.tsx:20</code>; <code>quoteEditorExchangeScope.ts</code></td>
+          <td>Hardcoded Indian units (<code>Cr</code>/<code>L</code>), <code>en-IN</code> grouping, <code>Asia/Kolkata</code> IST clock, <code>&rupee;</code> currency, NSE/BSE dropdown pills, embedded <code>NiftyHistoryReview</code> inside CSV import, and BSE <code>#</code> / <code>NSE_INDEX</code> legend strings.</td>
+          <td>Move India labels/units/formatters into configurable Core defaults (<code>en-US</code> / generic K-M-B / local or selected timezone) overridable by active market plugin profiles.</td>
+        </tr>
+      </tbody>
+    </table>
+  </section>
+
+  <section id="core-boundary">
+    <h2>4. Lean Standalone Core Boundary &amp; Current <code>plugin_data.rs</code> Gap Analysis</h2>
+
+    <h3>4.1 Clean Market-Agnostic Core Modules (Verified Ready or Near-Ready)</h3>
+    <ul>
+      <li><strong>Already 100% market-agnostic (zero NSE/BSE/Bhavcopy/CA coupling):</strong> all 124 files in <code>src/indicators/*</code> (once <code>registry.ts</code> &rarr; <code>pluginHost</code> and <code>catalog.ts</code> &rarr; <code>alerts</code> are inverted), all 19 <code>src/engine/Drawing*.ts</code> geometry/style modules, <code>src/engine/candlestick/*</code>, <code>src/modules/formulaEngine/customFormulaEngine.ts</code>, <code>database/binary_eod.rs</code>, <code>database/eod_binary_state.rs</code>, <code>database/database_use.rs</code>, <code>database/storage_mode.rs</code>, <code>database/storage_paths.rs</code>, <code>runtime.rs</code>, <code>ui_thread.rs</code>, <code>database/identity_evidence_resolver.rs</code> (pure deterministic rules), and <code>native_scanner/{job,reader,scan,patterns,chart_patterns,candlestick_patterns,preset_signals,custom_signals,bar_alerts}.rs</code> (after decoupling <code>binary_eod::u32_to_date</code> and moving <code>reader</code> binary open helper to Core).</li>
+      <li><strong>Core-promoted durability &amp; transport infrastructure:</strong> Promote <code>bhavcopy_recovery.rs</code> (recovery-journaled <code>APPEND_NEWEST</code>, 2-worker <code>sync_data</code> checkpoint, atomic manifest rotation) &rarr; Core <code>eod_write_journal.rs</code>; promote <code>bhavcopy/batch_runtime.rs</code> &rarr; Core <code>batch_runtime.rs</code>; promote <code>bhavcopy/transport.rs</code> + shared WebView2 collector (<code>bse_price_history.rs</code> / <code>bse_browser.rs</code>) &rarr; Core <code>http_transport.rs</code> &amp; <code>browser_collector.rs</code>.</li>
+      <li><strong>Core scanner boundary correction:</strong> Move <code>src/plugins/scanner/{nativeScannerRun,scannerRunner,scanDatabaseGuard,scannerChartPriceBasis,scannerChartTimeframe,scannerPatternMap,scannerRunConfig,scannerWorkspace,scannerPriority,types}.ts</code> into Core <code>src/features/scanner/</code> so <code>src/plugins/scanner/</code> contains solely pure scanner rule packs.</li>
+    </ul>
+
+    <h3>4.2 Lean Core SQLite Schema (9 Tables vs. Current ~35 Bootstrapped Tables)</h3>
+    <pre>-- Core Tables Created by eod-core (PRAGMA user_version = 1)
+1. settings                    (key TEXT PRIMARY KEY, value TEXT NOT NULL, updated_at TEXT)
+2. instruments                 (symbol TEXT, exchange TEXT, name TEXT, segment TEXT,
+                                sector TEXT, industry TEXT, is_active INTEGER DEFAULT 1,
+                                lifecycle_status TEXT DEFAULT 'CURRENT', updated_at TEXT,
+                                PRIMARY KEY (symbol, exchange))
+3. instrument_external_ids     (exchange TEXT, symbol TEXT, id_kind TEXT, id_value TEXT,
+                                as_of_date TEXT, PRIMARY KEY (exchange, symbol, id_kind))
+                               -- Replaces hardcoded isin / bse_security_code columns on instruments
+4. instrument_identity_history (id, exchange, old_symbol, new_symbol, effective_date,
+                                change_type, source, note, created_at)
+5. eod_prices                  (symbol, exchange, date, open, high, low, close, prev_close,
+                                volume, open_interest, extra_json, PRIMARY KEY (symbol, exchange, date))
+6. corporate_actions           (id, symbol, exchange, effective_date, action_type, factor,
+                                adjust_volume, cash_amount, source, note, applied_at)
+7. corporate_action_revocations(id, corporate_action_id, symbol, exchange, action_type,
+                                effective_date, factor, row_json, reason, revoked_at)
+8. adjusted_eod_sync_state     (symbol, exchange, basis_key, raw_fingerprint, ca_fingerprint, ...)
+9. watchlists + watchlist_items(id, name, provider_id, source_meta_json, ...)
+
+-- Legacy Compatibility: Opening an existing pre-split DB reads legacy `isin` /
+-- `bse_security_code` / `series` columns without destructive migration; India plugin
+-- activates its own `p_india_*` tables lazily or migrates existing legacy tables in-place.</pre>
+
+    <h3>4.3 Audit of <code>plugin_data.rs</code> &amp; <code>src/plugins/*</code>: Today vs. Missing</h3>
+    <table>
+      <thead>
+        <tr>
+          <th>Subsystem</th>
+          <th>What Exists Today (Verified)</th>
+          <th>Missing for Production Plugin Architecture</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr>
+          <td><strong>Backend (<code>plugin_data.rs</code>, 1,322L)</strong></td>
+          <td>File/folder pickers (<code>pick_plugin_data_file</code>, <code>pick_plugin_output_directory</code>), 32 MiB TOCTOU-safe UTF-8 reader (<code>read_plugin_text_file</code>), and Phase P2 external <code>.js</code> package installer/uninstaller with symlink rejection &amp; Windows <code>share_mode(0)</code> transaction locks.</td>
+          <td>
+            1. Zero Rust backend plugin trait, registry, or lifecycle.<br>
+            2. External JS execution hard-disabled (<code>EXTERNAL_PLUGIN_EXECUTION_DISABLED_ERROR</code>).<br>
+            3. No generic <code>plugin_command</code> IPC dispatcher or event emitter.<br>
+            4. No DB migration hook, NTFS <code>managed_root_entry</code> registration, or shutdown-busy hook.<br>
+            5. No <code>DataFeedHost</code> or <code>AdjustmentLedgerHost</code> write contracts.<br>
+            6. Duplicate <code>RESERVED_INTERNAL_PLUGIN_IDS</code> / permissions mirrored manually in TS.
+          </td>
+        </tr>
+        <tr>
+          <td><strong>Frontend (<code>src/plugins/*</code>)</strong></td>
+          <td>Clean <code>PluginHost</code> (<code>pluginHost.ts:20-446</code>) with disposable tracking, bounded logs (200/plugin), and working hooks for <code>registerChartOverlay</code>, <code>registerIndicator</code>, <code>registerScanner</code>, and metadata-only <code>registerPanel('settings'|'sidebar')</code>; 3 bundled plugins (<code>core-eod-scanner</code>, <code>dnn-trend-prediction</code>, <code>gann-price-time</code>).</td>
+          <td>
+            1. No <code>registerWindow</code> / lazy-route slot (18 booleans hardcoded in <code>uiStore.ts</code> + <code>RootApp.tsx</code>).<br>
+            2. No <code>registerMenuContribution</code> (Tauri menus hardcoded in <code>main.rs</code> + <code>menuCommandRouter.ts</code>).<br>
+            3. No <code>registerSettingsTab</code>, <code>registerCommandPaletteItems</code>, or <code>registerToolbarAction</code>.<br>
+            4. No <code>registerExchangeProfile</code> (locale, currency, volume units, series filters, prevClose/settlement rules).<br>
+            5. Dual competing lifecycles (<code>EodPlugin</code> vs <code>ChartPluginLifecycle</code>) &amp; direct <code>requireDesktopApi()</code> bypasses in plugins.
+          </td>
+        </tr>
+      </tbody>
+    </table>
+  </section>
+
+  <section id="plugin-arch">
+    <h2>5. Plugin Architecture Proposal &amp; Versioned Host &harr; Plugin Contract</h2>
+
+    <h3>5.1 Recommended Two-Tier Plugin Model for Tauri 2 + Rust + React</h3>
+    <div class="callout-teal">
+      <strong>Architecture Decision:</strong> Adopt <strong>Tier 1 (Cargo Workspace Rust Plugin Crates + Typed Host Traits + Lazy Frontend Extension Bundles)</strong> immediately for Bhavcopy, Official Watchlists, Corporate Actions, Identity Recovery, and future first-party feeds (US/Crypto/Forex). Reserve <strong>Tier 2 (<code>wasmtime</code> WASM + WebWorker Sandbox)</strong> strictly for future untrusted third-party indicators/parsers. Reject <code>cdylib</code> dynamic <code>.dll</code> plugins and avoid out-of-process sidecars for Bhavcopy/CA.
+    </div>
+
+    <table>
+      <thead>
+        <tr>
+          <th>Plugin Mechanism</th>
+          <th>Complexity</th>
+          <th>Safety, Locks &amp; Durability</th>
+          <th>Windows Packaging &amp; Distribution</th>
+          <th>Decision</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr>
+          <td><strong>Tier 1: Workspace Rust Crates + Typed Traits + Feature Flags</strong></td>
+          <td>Low&ndash;Medium</td>
+          <td>Compile-time types; in-process access to SQLite WAL, <code>CanonicalAccess</code>, <code>PriceStoreOperationPermit</code>, and <code>eod_write_journal</code>.</td>
+          <td>Single signed EXE; supports both <code>--no-default-features</code> (lean standalone) and full India edition cleanly; zero AV issues.</td>
+          <td><strong>Adopt Now</strong></td>
+        </tr>
+        <tr>
+          <td>Dynamic Native DLL (<code>libloading</code>)</td>
+          <td>High</td>
+          <td>No stable Rust ABI; cross-DLL panic is UB; zero memory isolation.</td>
+          <td>High Windows SmartScreen / AV false positives on unsigned side-loaded DLLs.</td>
+          <td><strong>Reject</strong></td>
+        </tr>
+        <tr>
+          <td>Out-of-Process JSON-RPC Sidecars</td>
+          <td>Medium&ndash;High</td>
+          <td>Strong crash isolation, but collides with SQLite exclusive locks &amp; NTFS handle-pinned deletion across processes.</td>
+          <td>Extra <code>.exe</code> spawning, orphan process cleanup, firewall prompts.</td>
+          <td><strong>Future Broker Daemons Only</strong></td>
+        </tr>
+        <tr>
+          <td>WASM (<code>wasmtime</code>) + WebWorker JS</td>
+          <td>High</td>
+          <td>True memory sandbox for untrusted code without touching raw <code>.eod</code> or SQLite directly.</td>
+          <td>Portable single <code>.wasm</code> + <code>.js</code> package inside <code>plugins/</code> directory.</td>
+          <td><strong>Tier 2 (3rd-Party Studies/Parsers)</strong></td>
+        </tr>
+      </tbody>
+    </table>
+
+    <pre>EOD Charting Platform Workspace Topology (Target State)
+==========================================================================
+crates/eod-plugin-sdk          (Zero heavy deps: Traits, ManifestV1, BarBatch, AdjustmentDTO, Errors)
+       ^                    ^                         ^
+       |                    |                         |
+crates/eod-core        crates/eod-plugin-        crates/eod-plugin-
+(SQLite 9 tables,       india-bhavcopy            india-ca
+ EOD1 + write_journal,  (NSE/BSE feeds,           (NSE/BSE CA fetch/stage,
+ adjusted_eod, quotes,   holiday_sync, calendar,   Dividend R1, Split/Bonus,
+ generic CSV import,     index_fallback,           NSE/BSE identity sync,
+ watchlists, scanner)    nifty_history,            official_source_* ER1-ER4,
+       ^                 official watchlists)      bse_code_history, aliases)
+       |                    ^                         ^
+       +--------------------+-------------------------+
+                            | Cargo features (`plugin-india-bhavcopy`, `plugin-india-ca`)
+                      src-tauri-shell (Thin Tauri 2 host: dynamic menus, plugin_command IPC, window lifecycle)
+                      src/bin/eod-maintenance.rs (Standalone CLI for 5 historical repair/bootstrap tools)
+
+Frontend (React + Vite)
+src/core/* + src/engine/* + src/platform/pluginClient.ts &lt;--- lazy dynamic import() --- src/plugins/{india-bhavcopy, india-ca}/</pre>
+
+    <h3>5.2 Versioned Host &harr; Plugin Contract (<code>host_api_v1</code>)</h3>
+    <pre>// crates/eod-plugin-sdk/src/v1.rs (Rust Host &lt;-&gt; Backend Plugin Contract)
+pub const HOST_API_VERSION_V1: &amp;str = "1.0";
+
+pub struct PluginManifestV1 {
+    pub id: &amp;'static str,                  // e.g. "india-bhavcopy", "india-ca"
+    pub name: &amp;'static str,
+    pub version: &amp;'static str,
+    pub host_api: &amp;'static str,
+    pub menus: Vec&lt;MenuContributionV1&gt;,     // Dynamically inserted by Tauri build_menu()
+    pub managed_db_dirs: Vec&lt;&amp;'static str&gt;, // Auto-allowed in NTFS database_deletion::windows::managed_root_entry
+    pub protected_settings: Vec&lt;&amp;'static str&gt;,
+    pub mutating_actions: Vec&lt;&amp;'static str&gt;, // Auto-invalidates FE EOD cache; replaces MUTATING_EOD_COMMANDS Set
+}
+
+pub trait EodBackendPlugin: Send + Sync {
+    fn manifest(&amp;self) -&gt; &amp;PluginManifestV1;
+    fn migrate_database(&amp;self, tx: &amp;PluginDbTx) -&gt; PluginResult&lt;()&gt; { Ok(()) }
+    fn handle_command(&amp;self, ctx: &amp;HostContext, action: &amp;str, payload: Value) -&gt; PluginResult&lt;Value&gt;;
+    fn has_active_background_work(&amp;self) -&gt; bool { false }       // Replaces bhavcopy_checkpoint_in_progress()
+    fn has_pending_recovery(&amp;self, db_dir: &amp;Path) -&gt; PluginResult&lt;bool&gt; { Ok(false) } // Replaces canonical_access hook
+    fn on_shutdown(&amp;self) {}
+    fn symbol_resolver(&amp;self) -&gt; Option&lt;&amp;dyn SymbolResolutionProvider&gt; { None }
+    fn pre_import_hook(&amp;self) -&gt; Option&lt;&amp;dyn PreImportHook&gt; { None }
+    fn calendar_provider(&amp;self) -&gt; Option&lt;&amp;dyn ExchangeCalendarProvider&gt; { None }
+}
+
+// 1. Data Ingestion API (Core exclusively writes .eod files &amp; holds PriceStoreOperationPermit)
+pub trait DataFeedHostV1 {
+    fn ingest_bars(&amp;self, batch: NormalizedBarBatch) -&gt; PluginResult&lt;IngestReceipt&gt;;
+    fn fetch_via_browser(&amp;self, req: BrowserFetchRequest) -&gt; PluginResult&lt;Vec&lt;u8&gt;&gt;; // Shared Core WebView2 collector
+    fn emit_plugin_event(&amp;self, plugin_id: &amp;str, event_name: &amp;str, payload: Value);
+}
+
+// 2. Corporate Actions / Adjustment API (Preserves Fetch -&gt; Load &amp; Validate -&gt; Explicit Approve)
+pub struct ExplicitApprovalGrant { /* private token constructed ONLY by Core user-confirmation IPC */ }
+
+pub trait AdjustmentLedgerHostV1 {
+    fn commit_approved_adjustments(
+        &amp;self,
+        _grant: &amp;ExplicitApprovalGrant,
+        records: Vec&lt;CanonicalAdjustment&gt;,
+    ) -&gt; PluginResult&lt;Vec&lt;i64&gt;&gt;;
+    fn revoke_adjustment(&amp;self, _grant: &amp;ExplicitApprovalGrant, id: i64, reason: &amp;str) -&gt; PluginResult&lt;()&gt;;
+    fn upsert_identity_edges(&amp;self, _grant: &amp;ExplicitApprovalGrant, edges: Vec&lt;IdentityEdge&gt;) -&gt; PluginResult&lt;()&gt;;
+}
+
+// 3. Exchange &amp; Import Extension Hooks (Removes NSE/BSE branches from eod_data.rs, imports.rs, ast.rs)
+pub trait SymbolResolutionProvider: Send + Sync {
+    fn supported_exchanges(&amp;self) -&gt; &amp;[&amp;str];
+    fn expand_symbol_context(&amp;self, db: &amp;ReadOnlyDb, ctx: &amp;mut ResolvedInstrumentContext) -&gt; PluginResult&lt;()&gt;;
+    fn validate_merged_rows(&amp;self, date: &amp;str, rows: &amp;[PriceRow], ctx: &amp;ResolvedInstrumentContext) -&gt; PluginResult&lt;()&gt;;
+    fn allow_prev_close_fallback(&amp;self, exchange: &amp;str, symbol: &amp;str) -&gt; bool;
+    fn is_valid_symbol(&amp;self, exchange: &amp;str, symbol: &amp;str) -&gt; bool;
+}</pre>
+    <pre>// src/plugins/types.ts (Frontend PluginHost v2 Extension Points &amp; Platform Client)
+export interface ExchangeProfileContribution {
+  exchange: string;                         // e.g. "NSE", "BSE", "NASDAQ", "CRYPTO"
+  label: string;
+  currencySymbol?: string;                  // e.g. "₹", "$"
+  numberLocale?: string;                    // e.g. "en-IN", "en-US"
+  volumeUnitScheme?: 'metric' | 'indian';   // K/M/B vs L/Cr (replaces Crosshair.ts hardcoding)
+  timezone?: string;                        // e.g. "Asia/Kolkata", "America/New_York"
+  defaultSeriesFilters?: string[];
+  suppressPrevCloseFallback?: boolean;
+  settlementCloseNote?: (symbol: string, bar: PluginBar) =&gt; string | null;
+}
+
+export interface PluginContextV2 extends PluginContext {
+  registerWindow(win: { id: string; title: string; icon?: string; component: React.LazyExoticComponent&lt;any&gt; }): PluginDisposable;
+  registerMenuContribution(item: { parentMenu: 'File' | 'Database' | 'Watchlist' | 'Tools'; id: string; label: string; onTrigger: () =&gt; void }): PluginDisposable;
+  registerSettingsTab(tab: { id: string; label: string; component: React.ComponentType&lt;any&gt; }): PluginDisposable;
+  registerCommandPaletteItems(items: CommandPaletteContribution[]): PluginDisposable;
+  registerExchangeProfile(profile: ExchangeProfileContribution): PluginDisposable;
+  registerWatchlistProvider(provider: WatchlistSourceProvider): PluginDisposable;
+  getConfig&lt;T&gt;(scope: 'app' | 'database', key: string, fallback: T): Promise&lt;T&gt;;
+  setConfig&lt;T&gt;(scope: 'app' | 'database', key: string, value: T): Promise&lt;void&gt;;
+  invokeBackend&lt;TRes&gt;(action: string, payload?: unknown, opts?: { mutatesPrices?: boolean }): Promise&lt;TRes&gt;;
+  onBackendEvent&lt;TPayload&gt;(eventName: string, handler: (payload: TPayload) =&gt; void): PluginDisposable;
+}</pre>
+    <p><strong>Lifecycle, Isolation &amp; Config Rules:</strong> (1) Every Rust <code>handle_command</code> runs inside <code>std::panic::catch_unwind</code>; panicking marks the plugin degraded without poisoning <code>PriceStoreOperationPermit</code>. (2) Every React plugin window/tab mounts inside <code>LazyToolBoundary</code> + per-plugin <code>ErrorBoundary</code>. (3) Plugin configs isolate under <code>plugin.&lt;id&gt;.*</code> in Core <code>settings</code> (per-DB) and <code>app_profile.plugin_configurations[id]</code> (app-wide).</p>
+  </section>
+
+  <section id="roadmap">
+    <h2>6. Phased Strangler Migration Plan (Independently Verifiable Work Packages)</h2>
+    <p>Execute strictly in phase order. Each phase keeps the application compiling, passing tests, and runnable on Windows between merges.</p>
+
+    <article class="wp" id="P0">
+      <div class="wp-head">
+        <span class="wp-id">PHASE 0</span>
+        <h3>Boundary Cleanup, Latent Bug Fixes &amp; Dead-Weight Pruning</h3>
+        <span class="wp-meta">Zero behavior regressions &middot; Blast radius: Low&ndash;Medium</span>
+      </div>
+      <ul>
+        <li><strong>P0-A (Critical Safety Fix + Dead Assets):</strong> Add <code>"eod_adjusted"</code> to <code>database_deletion/windows.rs:446-455</code> so Windows NTFS DB deletion works after adjusted-EOD sync; delete 0-importer <code>src/features/watchlists/officialWatchlistData.generated.ts</code> (2.0 MB); remove orphan <code>autoApproveCorporateActionImports</code> &amp; <code>set_price_storage_mode</code> from <code>src/platform/tauriDesktop.ts</code> &amp; <code>types.ts</code>; prune dead <code>MENU_SET_LAYOUT_TILE_H/V/GRID</code> handlers in <code>main.rs</code>.</li>
+        <li><strong>P0-B (Extract Monolith Dialogs &amp; Retired Donor Code):</strong> Split <code>src/components/DatabaseToolsDialogs.tsx</code> (10,893L) into <code>QuoteEditorDialog.tsx</code>, <code>MergeSymbolsDialog.tsx</code>, <code>BinaryEodParityDialog.tsx</code>, and <code>CorporateActionHostDialog.tsx</code>; retire ~2,200L unmounted <code>@deprecated</code> CA donor workspace files after lifting <code>CorporateActionNormalFetchExchangeSelection</code>; hoist <code>ScannerFormulaPanel</code> out of <code>ScannerWindow.tsx:2324</code> render body; fix inverted clear guard in <code>corporateActionSessionCache.ts:34-39</code>.</li>
+        <li><strong>P0-C (De-bloat Historical Maintenance &amp; Compile-Time Embeddings):</strong> Move the 5 one-off CLI hooks (~4,750L: <code>historical_isin_bootstrap</code>, <code>controlled_identity_repair</code>, <code>five_pair_consolidation*</code>, <code>event_identity_maintenance</code>) + <code>event_identity_authority.rs</code> out of <code>main.rs:880-950</code> into <code>src/bin/eod-maintenance.rs</code>; relocate <code>dividend_failure_diagnostic.rs</code> out of <code>src/database/</code>; replace <code>include_bytes!(Cargo.lock, database.rs, ...)</code> in <code>dividend_validation_cache.rs:434-460</code> with an explicit algorithm version constant; retire/feature-gate discarded 1,800L <code>ER2-C1</code>/<code>ER2-C2</code> shadow runs in <code>nse_identity_imports.rs</code> and dead <code>insert_nse_index_history_rows</code> pipeline.</li>
+        <li><strong>P0-D (Invert Cross-Layer Dependencies):</strong> Move <code>native_scanner::reader::{open_validated, validate_identity}</code> into <code>database::binary_eod</code>; extract <code>bhavcopy/transport.rs</code> + WebView2 <code>BrowserCollector</code> into Core so <code>database/corporate_action_imports</code> and <code>bse_identity_imports</code> stop importing <code>crate::bhavcopy</code>; move <code>src/plugins/scanner/*</code> orchestration files into <code>src/features/scanner/</code>; move <code>nativeScannerBridge.ts</code> shared types into <code>src/platform/</code>; unify <code>colorUtils</code> so <code>Renderer.ts</code> stops importing from <code>src/components/common/</code>.</li>
+      </ul>
+      <div class="gate"><strong>Acceptance Gate:</strong> <code>scripts/validate-change.ps1 -Profile tauri -Full</code> PASS; <code>DatabaseToolsDialogs.tsx</code> retired; zero <code>database -&gt; bhavcopy</code> or <code>database -&gt; native_scanner</code> edges; Windows NTFS deletion succeeds on DB with <code>eod_adjusted/</code>.</div>
+    </article>
+
+    <article class="wp" id="P1">
+      <div class="wp-head">
+        <span class="wp-id">PHASE 1</span>
+        <h3>Host Contract, Core Write Journal, Generic Schema &amp; UI Registries</h3>
+        <span class="wp-meta">Core abstraction seam &middot; Blast radius: Medium</span>
+      </div>
+      <ul>
+        <li><strong>P1-A (Core Ingestion &amp; Recovery Engine):</strong> Promote <code>bhavcopy_recovery.rs</code> + <code>batch_runtime.rs</code> into Core <code>database/eod_write_journal.rs</code>; introduce <code>crates/eod-plugin-sdk</code> with <code>EodBackendPlugin</code>, <code>DataFeedHostV1</code>, <code>AdjustmentLedgerHostV1</code>, <code>SymbolResolutionProvider</code>, <code>PreImportHook</code>, and <code>ExchangeCalendarProvider</code>; replace hardcoded <code>bhavcopy_checkpoint_in_progress()</code> (<code>main.rs:301</code>) and <code>canonical_access.rs:408</code> with trait dispatch.</li>
+        <li><strong>P1-B (Generalize Core DB &amp; Scanner Queries):</strong> Add <code>PRAGMA user_version</code> to <code>bootstrap.rs</code> and create <code>instrument_external_ids</code> table (preserving read compatibility for existing DB columns); generalize <code>symbol_search.rs</code> (<code>series_in</code>), <code>quotes.rs</code> (dynamic exchange enumeration instead of 5-exchange array), <code>imports.rs</code> (<code>PreImportHook</code> instead of inline NIFTY/NSE checks), <code>adjusted_eod.rs</code> (policy trait), and <code>native_scanner/ast.rs</code> + <code>universe.rs</code> (generic <code>ExchangeFilter</code>).</li>
+        <li><strong>P1-C (Unified IPC Router &amp; Dynamic Menus):</strong> Add <code>plugin_command(plugin_id, action, payload)</code>, <code>get_runtime_capabilities()</code>, and manifest-driven Tauri <code>build_menu()</code> in <code>main.rs</code> while keeping legacy command aliases temporarily as thin shims; add <code>src/platform/pluginClient.ts</code> with manifest-driven EOD cache invalidation.</li>
+        <li><strong>P1-D (Frontend Host v2 &amp; Engine Decoupling):</strong> Implement <code>registerWindow</code>, <code>registerMenuContribution</code>, <code>registerSettingsTab</code>, <code>registerCommandPaletteItems</code>, <code>registerExchangeProfile</code>, and <code>registerWatchlistProvider</code> in <code>PluginHost</code>; replace hardcoded 18 window booleans in <code>uiStore.ts</code> / <code>RootApp.tsx</code> and <code>eodAlertRules</code>/<code>scannerWorkspace</code> in <code>appSettingsService.ts</code>; wire <code>gannPriceTime</code> and <code>scannerPatternMap</code> cleanly through <code>PluginHost</code> (removing <code>ChartCanvas.tsx:987</code> exclusion); inject locale/currency/volume/timezone/prevClose policies into <code>ChartEngine.ts</code>, <code>Renderer.ts</code>, <code>Crosshair.ts</code>, <code>ScaleManager.ts</code>, <code>StatusBar.tsx</code>, and <code>ChartPriceLegendOverlay.tsx</code>.</li>
+      </ul>
+      <div class="gate"><strong>Acceptance Gate:</strong> Targeted Rust tests (<code>binary_eod</code>, <code>eod_data</code>, <code>quotes</code>, <code>imports</code>, <code>native_scanner</code>, <code>bhavcopy_recovery</code>) + <code>npm run typecheck:renderer</code> + <code>npm run test</code> PASS with zero chart FPS or Fibonacci geometry regression.</div>
+    </article>
+
+    <article class="wp" id="P2">
+      <div class="wp-head">
+        <span class="wp-id">PHASE 2</span>
+        <h3>Extract India Bhavcopy, Calendar, NIFTY History &amp; Official Watchlists Plugin</h3>
+        <span class="wp-meta">First backend + frontend plugin crate &middot; Blast radius: Medium&ndash;High</span>
+      </div>
+      <ul>
+        <li><strong>P2-A (Backend Crate <code>crates/eod-plugin-india-bhavcopy</code>):</strong> Move <code>bhavcopy/*</code> (<code>sources/</code>, <code>parsers/</code>, <code>security_admission.rs</code>, <code>calendar.rs</code>, <code>holiday_sync.rs</code>, <code>coverage.rs</code>, <code>index_fallback.rs</code>, <code>bse_price_history.rs</code>, <code>bse_browser_fallback.rs</code>, <code>activity_report.rs</code>, <code>settings.rs</code>, <code>mod.rs</code>, <code>ingestion.rs</code>), <code>nifty_history.rs</code>, and official watchlist HTTP fetcher (<code>main.rs:481-549</code> + <code>watchlists.rs</code> NSE/BSE rules) into the plugin crate.</li>
+        <li><strong>P2-B (Durability &amp; Schema Handoff):</strong> Route all Bhavcopy/BSE/NIFTY bar ingestion strictly through <code>DataFeedHostV1::ingest_bars</code>; move holiday/coverage/attempt tables + 2026 seed URLs out of Core <code>bootstrap.rs</code> into plugin <code>migrate_database()</code>; register <code>bhavcopy_*</code> / <code>historical_index_review</code> dirs via manifest; move NIFTY &amp; NSE series CSV checks into registered <code>PreImportHook</code>.</li>
+        <li><strong>P2-C (Frontend Bundle <code>src/plugins/india-bhavcopy/</code>):</strong> Move <code>BhavcopyDownloadWindow.tsx</code> (split into Runner / Activity / Official Holidays / Manual Holidays), <code>BhavcopySourceSettingsDialog.tsx</code>, <code>bhavcopyStore.ts</code>, <code>features/bhavcopy/*</code>, <code>NiftyHistoryReview.tsx</code>, <code>OfficialWatchlistImportDialog.tsx</code>, and remaining <code>officialWatchlist*</code> files (+ convert 2.6 MB <code>.generated.ts</code> data into lazy JSON assets) into the plugin registered via <code>PluginHost</code> v2.</li>
+      </ul>
+      <div class="gate"><strong>Acceptance Gate:</strong> All <code>bhavcopy::tests</code>, <code>bhavcopy_recovery</code>, <code>holiday_sync</code>, <code>nifty_history</code>, and frontend Bhavcopy/Watchlist Vitest suites PASS; ~25 commands removed from <code>main.rs</code>; building without <code>plugin-india-bhavcopy</code> launches cleanly with zero Bhavcopy menus, tables, or listeners.</div>
+    </article>
+
+    <article class="wp" id="P3">
+      <div class="wp-head">
+        <span class="wp-id">PHASE 3</span>
+        <h3>Extract India Corporate Actions &amp; Identity Recovery Plugin</h3>
+        <span class="wp-meta">Highest financial-safety scope &middot; Blast radius: High</span>
+      </div>
+      <ul>
+        <li><strong>P3-A (Backend Crate <code>crates/eod-plugin-india-ca</code>):</strong> Move <code>corporate_action_imports.rs</code> (+ submodules), <code>corporate_action_history.rs</code>, <code>nse_identity_imports.rs</code> (+ submodules), <code>bse_identity_imports.rs</code> (+ submodules), <code>official_source_*.rs</code> (6 files), <code>index_aliases.rs</code>, <code>eod_data/bse_code_history.rs</code>, <code>eod_data/index_alias_history.rs</code>, and <code>duplicate_date_repair.rs</code> into <code>eod-plugin-india-ca</code>.</li>
+        <li><strong>P3-B (3-Step Ledger &amp; Schema Isolation):</strong> Keep <code>corporate_actions</code>, <code>corporate_action_revocations</code>, manual <code>apply_corporate_action</code>, and <code>adjusted_eod.rs</code> in Core. Route explicit CA Approve and Revoke exclusively through <code>AdjustmentLedgerHostV1</code> using Core-issued <code>ExplicitApprovalGrant</code>. Move all 17+ CA staging / backfill / official-source / identity receipt tables out of Core <code>bootstrap.rs</code> into plugin migrations (unifying the 4 separate identity apply-receipt tables into one plugin schema), and remove <code>ensure_official_source_version_bootstrap</code> from Core DB open.</li>
+        <li><strong>P3-C (Frontend Bundle <code>src/plugins/india-ca/</code>):</strong> Move active <code>features/corporateActions/*</code>, <code>features/identityRecovery/*</code>, and <code>CorporateActionHostDialog.tsx</code> into <code>src/plugins/india-ca/</code>; register NSE/BSE <code>ExchangeProfile</code> (series filters, <code>#</code> settlement, <code>en-IN</code>/<code>&rupee;</code>/<code>IST</code> opt-ins, <code>NSE_INDEX</code> prevClose policy, CA event taxonomy) and <code>SymbolResolutionProvider</code>.</li>
+      </ul>
+      <div class="gate"><strong>Acceptance Gate:</strong> Full <code>validate-change.ps1 -Profile corporate-actions -Full</code> PASS; 3-step Fetch &rarr; Load &amp; Validate &rarr; explicit Approve, Dividend R1 write stage, revocation optimistic concurrency, and NSE/BSE identity apply tests PASS; raw <code>.eod</code> immutability verified; ~55 commands removed from <code>main.rs</code>.</div>
+    </article>
+
+    <article class="wp" id="P4">
+      <div class="wp-head">
+        <span class="wp-id">PHASE 4</span>
+        <h3>Lean Standalone Core Build, Reference Feed Proof &amp; Packaging Verification</h3>
+        <span class="wp-meta">Final architecture lock &middot; Blast radius: Low</span>
+      </div>
+      <ul>
+        <li><strong>P4-A (Dual Build Profiles):</strong> Verify <code>standalone-core</code> (<code>--no-default-features</code>) and <code>india-edition</code> (<code>--features plugin-india-bhavcopy,plugin-india-ca</code>) both compile cleanly from one workspace with zero duplicate code.</li>
+        <li><strong>P4-B (Cold-Start Standalone Verification):</strong> Create a fresh DB in <code>standalone-core</code>: verify exact 9-table schema (zero NSE/BSE defaults or Indian URLs), import generic multi-market CSV (e.g., US equities / Crypto), test manual Split/Dividend adjustment, drawings, indicators, alerts, native scanner, and clean NTFS DB deletion.</li>
+        <li><strong>P4-C (Optional Reference Plugin Proof):</strong> Implement a tiny market-agnostic CSV/HTTP feed plugin (e.g. <code>eod-plugin-stooq</code> &lt;250 lines) exercising <code>DataFeedHostV1::ingest_bars</code> + <code>ExchangeProfile</code> to prove plug-and-play extensibility.</li>
+      </ul>
+      <div class="gate"><strong>Acceptance Gate:</strong> <code>rg -i "nse|bse|bhavcopy|nifty|bse_security_code" crates/eod-core</code> returns 0 production matches; both profiles pass <code>rustfmt --check</code>, targeted Cargo tests, <code>typecheck:renderer</code>, and <code>npm run test</code>.</div>
+    </article>
+  </section>
+
+  <section id="dead-weight">
+    <h2>7. Line-by-Line Dead Weight, Duplication &amp; Latent Defect Register</h2>
+    <table>
+      <thead>
+        <tr>
+          <th>Category</th>
+          <th>Exact Verified File(s) &amp; Line Ranges</th>
+          <th>Finding &amp; Recommended Action</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr>
+          <td><strong>Unused Generated Assets</strong></td>
+          <td><code>src/features/watchlists/officialWatchlistData.generated.ts</code> (1,993,852 B)</td>
+          <td>Zero importers anywhere in codebase; delete immediately (2.0 MB saved).</td>
+        </tr>
+        <tr>
+          <td><strong>One-Off CLIs in GUI Binary</strong></td>
+          <td><code>historical_isin_bootstrap.rs</code> (2,007L), <code>controlled_identity_repair.rs</code> (1,500L), <code>five_pair_consolidation*.rs</code> (1,943L), <code>event_identity_maintenance.rs</code> (801L), <code>event_identity_authority.rs</code> (213L), <code>dividend_failure_diagnostic.rs</code> (218L)</td>
+          <td>~4,750+ production lines of database-specific migration scripts shipped inside desktop shell; extract to <code>src/bin/eod-maintenance.rs</code> or archive.</td>
+        </tr>
+        <tr>
+          <td><strong>Compile-Time Repo Hashing</strong></td>
+          <td><code>dividend_validation_cache.rs:434-460</code>; <code>reconciliation_preflight.rs:1798-1801</code></td>
+          <td>Embeds 19 files (including <code>Cargo.lock</code> &amp; <code>database.rs</code>) via <code>include_bytes!</code> + <code>build-info.json</code>; replace with explicit algorithm version constant.</td>
+        </tr>
+        <tr>
+          <td><strong>Discarded Shadow &amp; Retired UI</strong></td>
+          <td><code>nse_identity_imports.rs:912-1868, 2587-3438</code> (~1,800L); <code>CorporateActionNormalWorkflowWorkspace.tsx</code>, <code>CorporateActionReviewWorkspace.tsx</code>, <code>CorporateActionApproveWorkspace.tsx</code>, <code>CorporateActionWorkflowHeader.tsx</code>, <code>corporateActionNormalWorkflowAdapter.ts</code> (~2,200L); <code>auto_approval.rs:1935-2104</code></td>
+          <td>ER2-C1/C2 runs full disk/hash/SQL shadows and discards results; retired <code>@deprecated</code> CA donor UI is unmounted; Safe V2 is unreachable except tests. Retire/prune cleanly.</td>
+        </tr>
+        <tr>
+          <td><strong>Dead Bhavcopy &amp; Plugin Plumbing</strong></td>
+          <td><code>bhavcopy/ingestion.rs:2636-2645</code> + <code>mod.rs:390, 621-725</code>; <code>parsers/csv.rs:22</code> (<code>_excluded_series</code>); <code>plugin_data.rs:194-1322</code> + <code>pluginLoader.ts</code>; <code>DataConflation.ts</code>; <code>rustScannerContract.ts</code></td>
+          <td><code>insert_nse_index_history_rows</code> always errors yet warms NSE page; <code>excluded_series</code> ignored in parser; external JS loader is disabled; <code>DataConflation</code> &amp; <code>rustScannerContract</code> unused.</td>
+        </tr>
+        <tr>
+          <td><strong>Latent Correctness Bugs Found</strong></td>
+          <td>
+            1. <code>database_deletion/windows.rs:446-455</code>: missing <code>eod_adjusted</code> breaks Windows DB deletion.<br>
+            2. <code>ScannerWindow.tsx:2324</code>: <code>ScannerFormulaPanel</code> defined inside render body remounts on state updates.<br>
+            3. <code>corporateActionSessionCache.ts:34-39</code>: inverted equality guard fails to clear matching DB path.<br>
+            4. <code>indicators/standard/momentum/wema.ts:21</code>: calls standard EMA instead of Wilder SMMA.<br>
+            5. <code>connors-rsi.ts:72</code>, <code>prings-special-k.ts:60</code>, <code>rank-correlation-index.ts:60</code>: ignore <code>sourceIndicatorId</code>.<br>
+            6. <code>chartSearchController.ts:70-94</code> / <code>chartSymbolSearchService.ts:56</code>: <code>symbolSeriesFilter</code> ignored.<br>
+            7. <code>quotes.rs:346, 1432</code>: <code>ALL</code> scope drops non-5 Indian exchanges; O(N) single-row <code>UPDATE</code> loop on upsert/delete.<br>
+            8. <code>bhavcopy_recovery.rs:940-958</code>: <code>index == 0</code> <code>prev_close</code> tail mismatch risk.<br>
+            9. <code>holiday_sync.rs:345</code>: <code>ON CONFLICT(exchange, year)</code> omits <code>document_index</code>.<br>
+            10. <code>ChartSettingsDialog.tsx:121, 672, 934</code>: dep-less keydown effect; unbuffered Alerts RMW; unreachable <code>DEMERGER</code> toggle.<br>
+            11. <code>Signals.ts:58-67</code> &amp; <code>custom_signals.rs:87-90</code>: <code>greater_than</code>/<code>less_than</code> execute crossover predicate.
+          </td>
+          <td>Fix item #1 (<code>eod_adjusted</code>), #2, #3 immediately in Phase 0; address items #4&ndash;#11 in targeted scoped fixes with regression tests during Phase 1 or dedicated bugfix PRs.</td>
+        </tr>
+      </tbody>
+    </table>
+  </section>
+
+  <section id="handover">
+    <h2>8. Execution Handover Prompt (Starting Phase 0)</h2>
+    <pre>Repository: E:\TA Projects\EOD Charting Platform
+Plan Authority: docs/plans/2026-12-08_IST_LEAN_CORE_AND_PLUGIN_SYSTEM_IMPLEMENTATION_PLAN.html
+Goal: Execute Phase 0 (P0-A through P0-D) in small, independently verifiable commits/PRs while keeping all existing EOD, Bhavcopy, Corporate Actions 3-step safety, Quote-only deletion, and ChartEngine/Fibonacci behaviors intact.
+
+Start with P0-A:
+1. Check `git status --short` (preserve dirty `src-tauri-shell/gen/build-info.json`).
+2. Create backups under `backups/` via `scripts/create-project-backup.ps1` before editing.
+3. Add `"eod_adjusted"` to `database_deletion/windows.rs::managed_root_entry` (with focused Windows deletion test).
+4. Delete zero-importer `src/features/watchlists/officialWatchlistData.generated.ts`, remove orphan `autoApproveCorporateActionImports` / dead `set_price_storage_mode` from `src/platform/tauriDesktop.ts` &amp; `src/platform/types.ts`, and remove unreachable `MENU_SET_LAYOUT_TILE_H/V/GRID` handlers in `main.rs`.
+5. Validate serially: canonical `rustfmt --edition 2021 --check`, focused `cargo test` via `scripts/Invoke-EOD-SharedCargo.ps1`, `npm run typecheck:renderer`, and `npm run test`.</pre>
+  </section>
+
+  <footer>
+    Prepared from 100%-source-verified line-by-line audit (568 production files, 0 docs read) on 08 December 2026 (IST). Preserve <code>AGENTS.md</code>, <code>BUILD-01</code>, <code>TMP-01</code>, and pre-edit backup rules during execution.
+  </footer>
+</main>
+</body>
+</html>
