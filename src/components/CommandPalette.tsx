@@ -1,6 +1,10 @@
 import { useEffect, useRef, useState } from 'react';
 import { useDialogFocus } from '@/features/app/useDialogFocus';
-import type { InstrumentSummary } from '@/platform';
+import {
+  useAvailableExchanges,
+  type InstrumentSummary,
+  type SymbolExchangeFilter,
+} from '@/platform';
 import { useChartStore } from '@/store/chartStore';
 import { getUiStoreState, useUiStore } from '@/store/uiStore';
 import { useDraggableFloatingWindow } from './common/useDraggableFloatingWindow';
@@ -106,6 +110,7 @@ export function CommandPalette() {
   const runSearch = useChartStore((state) => state.runSearch);
   const clearSearch = useChartStore((state) => state.clearSearch);
   const loadInstrument = useChartStore((state) => state.loadInstrument);
+  const activeDatabasePath = useChartStore((state) => state.snapshot?.activeDatabasePath ?? null);
 
   const { position, handlePointerDown, isDragging } = useDraggableFloatingWindow({
     storageKey: 'eod-chart.command-palette.position.v1',
@@ -114,13 +119,15 @@ export function CommandPalette() {
   });
 
   const [query, setQuery] = useState('');
-  const [exchangeFilter, setExchangeFilter] = useState<'all' | 'NSE' | 'BSE'>('all');
+  const [exchangeFilter, setExchangeFilter] = useState<SymbolExchangeFilter>('all');
   const [recentSymbols, setRecentSymbols] = useState<InstrumentSummary[]>([]);
   const [selectedIndex, setSelectedIndex] = useState(0);
   const inputRef = useRef<HTMLInputElement>(null);
   const dialogRef = useRef<HTMLDivElement>(null);
   useDialogFocus(dialogRef, () => setOpen(false), true, open);
   const itemRefs = useRef<Array<HTMLButtonElement | null>>([]);
+  const availableExchanges = useAvailableExchanges(activeDatabasePath, open);
+  const exchangeFilterOptions: SymbolExchangeFilter[] = ['all', ...availableExchanges];
 
   const isSymbolMode = mode === 'symbol';
 
@@ -306,7 +313,7 @@ export function CommandPalette() {
               <span style={headerTitleStyle}>{isSymbolMode ? 'Symbol Search' : 'Command Palette'}</span>
               <span style={headerSubtitleStyle}>
                 {isSymbolMode
-                  ? 'NSE & BSE ticker search'
+                  ? 'All-exchange ticker search'
                   : 'Search symbols or launch platform commands'}
               </span>
             </div>
@@ -328,7 +335,7 @@ export function CommandPalette() {
         {isSymbolMode ? (
           <div style={filterPillsContainerStyle}>
             <span style={filterPillsLabelStyle}>Filter:</span>
-            {(['all', 'NSE', 'BSE'] as const).map((ex) => (
+            {exchangeFilterOptions.map((ex) => (
               <button
                 key={ex}
                 type="button"
@@ -448,7 +455,7 @@ export function CommandPalette() {
           ) : (
             <div style={hintStyle}>
               {isSymbolMode
-                ? 'Type to search all instruments across NSE and BSE...'
+                ? 'Type to search all instruments across every exchange...'
                 : 'Start typing to search stocks, indices, or platform commands...'}
             </div>
           )}

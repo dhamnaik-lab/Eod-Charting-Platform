@@ -269,6 +269,7 @@ export type DesktopApi = Pick<
   | 'getPriceStorageMode'
   | 'getAppSnapshot'
   | 'getDbStats'
+  | 'listExchanges'
   | 'getAppProfileSettings'
   | 'saveAppProfileSettings'
   | 'pickAppProfileDirectory'

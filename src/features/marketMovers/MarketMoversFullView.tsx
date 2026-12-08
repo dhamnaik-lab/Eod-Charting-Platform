@@ -4,7 +4,7 @@ import type { MarketMoversFilterSettings, NormalizedMoverRecord } from './market
 import { MarketMoversFilterControls, normalizeMarketMoversFilterDraft } from './MarketMoversFilterControls';
 import { marketMoversStyles } from './marketMoversStyles';
 import { useChartStore } from '@/store/chartStore';
-import type { SymbolExchangeFilter } from '@/platform';
+import { useAvailableExchanges, type SymbolExchangeFilter } from '@/platform';
 
 const PAGE_SIZE = 100;
 
@@ -27,6 +27,8 @@ export function MarketMoversFullView() {
   const [draftSettings, setDraftSettings] = useState<MarketMoversFilterSettings>(settings);
   const clickTimers = useRef(new Map<string, ReturnType<typeof setTimeout>>());
   const activeChartTabId = useChartStore((state) => state.activeChartTabId);
+  const activeDatabasePath = useChartStore((state) => state.snapshot?.activeDatabasePath ?? null);
+  const availableExchanges = useAvailableExchanges(activeDatabasePath);
   const duplicateChartTab = useChartStore((state) => state.duplicateChartTab);
 
   useEffect(
@@ -76,8 +78,11 @@ export function MarketMoversFullView() {
         }
         style={marketMoversStyles.selectInput}
       >
-        <option value="NSE">NSE</option>
-        <option value="BSE">BSE</option>
+        {availableExchanges.map((availableExchange) => (
+          <option key={availableExchange} value={availableExchange}>
+            {availableExchange}
+          </option>
+        ))}
         <option value="all">NSE + BSE</option>
       </select>
     </label>

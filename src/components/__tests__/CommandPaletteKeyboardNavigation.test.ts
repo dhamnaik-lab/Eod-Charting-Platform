@@ -26,8 +26,9 @@ describe('Command Palette keyboard navigation', () => {
     expect(source).toContain("aria-label={isSymbolMode ? 'Search symbols' : 'Search symbols and commands'}");
   });
 
-  it('keeps all exchange filter buttons without misleading Tab instructions', () => {
-    expect(source).toContain("(['all', 'NSE', 'BSE'] as const).map");
+  it('keeps all exchange filter buttons dynamic without misleading Tab instructions', () => {
+    expect(source).toContain("['all', ...availableExchanges]");
+    expect(source).toContain('{exchangeFilterOptions.map');
     expect(source).toContain('onClick={() => {');
     expect(source).toContain('Exchange: choose a filter button');
     expect(source).not.toContain('>Tab</kbd> Filter Exchange');

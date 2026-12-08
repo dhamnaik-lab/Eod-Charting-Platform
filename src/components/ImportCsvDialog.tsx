@@ -6,6 +6,8 @@ import {
   type ImportResult,
   type ManualImportRecoverySummary,
 } from '@/platform';
+import { normalizeExchangeIdentifier } from '@/platform/exchanges';
+import { useAvailableExchanges } from '@/platform/useAvailableExchanges';
 import { useChartStore } from '@/store/chartStore';
 import { useUiStore } from '@/store/uiStore';
 import { useWindowStore } from '@/store/windowStore';
@@ -24,6 +26,7 @@ export function ImportCsvDialog() {
   const loadInstrument = useChartStore((state) => state.loadInstrument);
   const importProgress = useChartStore((state) => state.importProgress);
   const setImportProgress = useChartStore((state) => state.setImportProgress);
+  const activeDatabasePath = useChartStore((state) => state.snapshot?.activeDatabasePath ?? null);
 
   const registerWindow = useWindowStore((state) => state.registerWindow);
   const openWindow = useWindowStore((state) => state.openWindow);
@@ -32,6 +35,7 @@ export function ImportCsvDialog() {
 
   const [preview, setPreview] = useState<CsvPreview | null>(null);
   const [exchange, setExchange] = useState('NSE');
+  const [customExchange, setCustomExchange] = useState('');
   const [dateFormat, setDateFormat] = useState<ImportOptions['dateFormat']>('auto');
   const [onDuplicate, setOnDuplicate] = useState<ImportOptions['onDuplicate']>('skip');
   const [hasHeader, setHasHeader] = useState(true);
@@ -48,9 +52,14 @@ export function ImportCsvDialog() {
   const secondaryActionLabel = hasFinishedImport ? 'Close' : 'Cancel';
   const primaryActionLabel = hasFinishedImport ? 'Import Again' : 'Import';
   const api = getDesktopApi();
+  const availableExchanges = useAvailableExchanges(activeDatabasePath, importDialog.open);
+  const effectiveExchange =
+    exchange === 'OTHER' ? normalizeExchangeIdentifier(customExchange) ?? 'OTHER' : exchange;
   const sourceExchangeHint = detectSourceExchangeHint(importDialog.filePaths);
   const sourceExchangeMismatch =
-    sourceExchangeHint !== null && exchange !== 'OTHER' && sourceExchangeHint !== exchange;
+    sourceExchangeHint !== null &&
+    effectiveExchange !== 'OTHER' &&
+    sourceExchangeHint !== effectiveExchange;
 
   useEffect(() => {
     registerWindow({
@@ -180,8 +189,8 @@ export function ImportCsvDialog() {
             <div style={summarySectionLabelStyle}>Exchange Mismatch Warning</div>
             <div>
               {sourceExchangeHint === 'MIXED'
-                ? `Selected files appear to include both NSE and BSE source folders, while Manual Import targets ${exchange}.`
-                : `Selected files appear to come from ${sourceExchangeHint}, but Manual Import is targeting ${exchange}.`}
+                ? `Selected files appear to include both NSE and BSE source folders, while Manual Import targets ${effectiveExchange}.`
+                : `Selected files appear to come from ${sourceExchangeHint}, but Manual Import is targeting ${effectiveExchange}.`}
               {' '}Verify the Exchange and file selection before importing.
             </div>
           </div>
@@ -191,11 +200,25 @@ export function ImportCsvDialog() {
           <label style={fieldStyle}>
             <span>Exchange</span>
             <select value={exchange} onChange={(event) => setExchange(event.target.value)} style={inputStyle}>
-              <option value="NSE">NSE</option>
-              <option value="BSE">BSE</option>
+              {availableExchanges.map((availableExchange) => (
+                <option key={availableExchange} value={availableExchange}>
+                  {availableExchange}
+                </option>
+              ))}
               <option value="OTHER">Other</option>
             </select>
           </label>
+          {exchange === 'OTHER' ? (
+            <label style={fieldStyle}>
+              <span>Custom Exchange</span>
+              <input
+                value={customExchange}
+                onChange={(event) => setCustomExchange(event.target.value.toUpperCase())}
+                placeholder="e.g. NASDAQ or CRYPTO"
+                style={inputStyle}
+              />
+            </label>
+          ) : null}
           <label style={fieldStyle}>
             <span>Date Format</span>
             <select
@@ -428,7 +451,7 @@ export function ImportCsvDialog() {
 
         <div style={footerStyle}>
           <div style={{ color: 'var(--text-dim)', fontSize: 11 }}>
-            Target: {exchange} | Files {importDialog.filePaths.length} | Rows ~{preview?.totalEstimatedRows ?? 0}
+            Target: {effectiveExchange} | Files {importDialog.filePaths.length} | Rows ~{preview?.totalEstimatedRows ?? 0}
           </div>
           <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', justifyContent: 'flex-end' }}>
             {sampleImportedSymbol ? (
@@ -458,9 +481,9 @@ export function ImportCsvDialog() {
                   const confirmed = await confirmation.confirm(
                     sourceExchangeHint === 'MIXED'
                       ? `Exchange mismatch: selected files appear to include both NSE and BSE source folders, ` +
-                        `but the target Exchange is ${exchange}.\n\nContinue anyway?`
+                        `but the target Exchange is ${effectiveExchange}.\n\nContinue anyway?`
                       : `Exchange mismatch: the selected files appear to come from ${sourceExchangeHint}, ` +
-                        `but the target Exchange is ${exchange}.\n\nContinue anyway?`,
+                        `but the target Exchange is ${effectiveExchange}.\n\nContinue anyway?`,
                   );
                   if (!confirmed) {
                     return;
@@ -475,7 +498,7 @@ export function ImportCsvDialog() {
 
                   const result = await api.importCsv({
                     filePaths: importDialog.filePaths,
-                    exchange,
+                    exchange: effectiveExchange,
                     dateFormat,
                     onDuplicate,
                     hasHeader,

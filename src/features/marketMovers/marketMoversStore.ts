@@ -1,5 +1,6 @@
 import { create } from 'zustand';
 import { getDesktopApi } from '@/platform/desktop';
+import { normalizeExchangeIdentifier } from '@/platform/exchanges';
 import type { DailyMarketSnapshotProgressEvent, DailyMarketSnapshotResult } from '@/platform';
 import {
   buildMarketMoversSnapshotInWorker,
@@ -24,8 +25,12 @@ const DEFAULT_SETTINGS: MarketMoversFilterSettings = {
 
 function sanitizeSettings(raw: Partial<MarketMoversFilterSettings> | null): MarketMoversFilterSettings {
   const resultCount = raw?.resultCount;
+  const storedExchange = raw?.exchange?.trim();
   return {
-    exchange: raw?.exchange === 'BSE' || raw?.exchange === 'all' ? raw.exchange : 'NSE',
+    exchange:
+      storedExchange === 'all'
+        ? 'all'
+        : normalizeExchangeIdentifier(storedExchange) ?? 'NSE',
     universeId: 'all-equity',
     resultCount: resultCount === 5 || resultCount === 20 ? resultCount : 10,
     minPrice: Number.isFinite(raw?.minPrice) && Number(raw?.minPrice) >= 0 ? Number(raw?.minPrice) : 10,

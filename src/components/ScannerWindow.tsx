@@ -18,7 +18,12 @@ import {
 import { getActiveChartTab, useChartStore } from '@/store/chartStore';
 import { useUiStore } from '@/store/uiStore';
 import { useWindowStore } from '@/store/windowStore';
-import { getDesktopApi, type InstrumentKey, type Watchlist } from '@/platform';
+import {
+  getDesktopApi,
+  useAvailableExchanges,
+  type InstrumentKey,
+  type Watchlist,
+} from '@/platform';
 import { prepareScannerFormula } from '@/modules/formulaEngine/customFormulaEngine';
 import { listApplicationScannerDefinitions } from '@/features/scanner/catalog';
 import {
@@ -122,6 +127,7 @@ export function ScannerWindow() {
   const onClose = useUiStore((state) => state.closeScannerWindow);
   const snapshot = useChartStore((state) => state.snapshot);
   const activeDatabasePath = snapshot?.activeDatabasePath;
+  const availableExchanges = useAvailableExchanges(activeDatabasePath ?? null);
   const chartTabs = useChartStore((state) => state.chartTabs);
   const activeChartTabId = useChartStore((state) => state.activeChartTabId);
   const selectedWatchlistId = useChartStore((state) => state.selectedWatchlistId);
@@ -1299,6 +1305,7 @@ export function ScannerWindow() {
             <ScannerFormulaPanel
               activeInstrument={activeInstrument}
               watchlists={watchlists}
+              exchanges={availableExchanges}
               draft={formulaDraft}
               onDraftChange={(updates) => setFormulaDraft((current) => ({ ...current, ...updates }))}
               canRun={Boolean(activeDatabasePath)}
@@ -1418,8 +1425,11 @@ export function ScannerWindow() {
                 <label style={fieldStyle}>
                   <span style={labelStyle}>Exchange</span>
                   <select style={inputStyle} value={exchange} onChange={(event) => setExchange(event.target.value)}>
-                    <option value="NSE">NSE</option>
-                    <option value="BSE">BSE</option>
+                    {availableExchanges.map((availableExchange) => (
+                      <option key={availableExchange} value={availableExchange}>
+                        {availableExchange}
+                      </option>
+                    ))}
                   </select>
                 </label>
                 <div style={fieldStyle}>
@@ -1978,8 +1988,11 @@ export function ScannerWindow() {
                   <label style={fieldStyle}>
                     <span style={labelStyle}>Exchange</span>
                     <select style={inputStyle} value={exchange} onChange={(event) => setExchange(event.target.value)}>
-                      <option value="NSE">NSE</option>
-                      <option value="BSE">BSE</option>
+                      {availableExchanges.map((availableExchange) => (
+                        <option key={availableExchange} value={availableExchange}>
+                          {availableExchange}
+                        </option>
+                      ))}
                     </select>
                   </label>
                   <div style={fieldStyle}>
@@ -2326,6 +2339,7 @@ export function ScannerWindow() {
 function ScannerFormulaPanel({
   activeInstrument,
   watchlists,
+  exchanges,
   draft,
   onDraftChange,
   canRun,
@@ -2335,6 +2349,7 @@ function ScannerFormulaPanel({
 }: {
   activeInstrument: InstrumentKey | null;
   watchlists: Watchlist[];
+  exchanges: string[];
   draft: FormulaScannerDraft;
   onDraftChange: (updates: Partial<FormulaScannerDraft>) => void;
   canRun: boolean;
@@ -2425,8 +2440,11 @@ function ScannerFormulaPanel({
               <label style={fieldStyle}>
                 <span style={labelStyle}>Exchange</span>
                 <select style={inputStyle} value={exchange} onChange={(event) => onDraftChange({ exchange: event.target.value })}>
-                  <option value="NSE">NSE</option>
-                  <option value="BSE">BSE</option>
+                  {exchanges.map((availableExchange) => (
+                    <option key={availableExchange} value={availableExchange}>
+                      {availableExchange}
+                    </option>
+                  ))}
                 </select>
               </label>
               <div style={fieldStyle}>

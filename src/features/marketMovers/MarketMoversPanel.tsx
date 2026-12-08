@@ -11,7 +11,7 @@ import type {
 import { marketMoversStyles } from './marketMoversStyles';
 import { useChartStore } from '@/store/chartStore';
 import { useUiStore } from '@/store/uiStore';
-import type { SymbolExchangeFilter } from '@/platform';
+import { useAvailableExchanges, type SymbolExchangeFilter } from '@/platform';
 
 interface ContextMenuState {
   x: number;
@@ -47,6 +47,8 @@ export function MarketMoversPanel({ onOpenFullView }: MarketMoversPanelProps) {
   const loadInstrument = useChartStore((state) => state.loadInstrument);
   const duplicateChartTab = useChartStore((state) => state.duplicateChartTab);
   const activeChartTabId = useChartStore((state) => state.activeChartTabId);
+  const activeDatabasePath = useChartStore((state) => state.snapshot?.activeDatabasePath ?? null);
+  const availableExchanges = useAvailableExchanges(activeDatabasePath);
   const addToast = useChartStore((state) => state.addToast);
   const openScannerWindow = useUiStore((state) => state.openScannerWindow);
 
@@ -231,8 +233,11 @@ export function MarketMoversPanel({ onOpenFullView }: MarketMoversPanelProps) {
             }
             style={marketMoversStyles.selectInput}
           >
-            <option value="NSE">NSE</option>
-            <option value="BSE">BSE</option>
+            {availableExchanges.map((availableExchange) => (
+              <option key={availableExchange} value={availableExchange}>
+                {availableExchange}
+              </option>
+            ))}
             <option value="all">NSE + BSE</option>
           </select>
           <span>All Equity</span>

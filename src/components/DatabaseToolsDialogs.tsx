@@ -61,6 +61,7 @@ import {
   type QuoteInput,
   type QuoteDeleteProgressEvent,
   type QuoteRow,
+  useAvailableExchanges,
 } from '@/platform';
 import { getActiveChartTab, useChartStore } from '@/store/chartStore';
 import { useUiStore } from '@/store/uiStore';
@@ -70,10 +71,10 @@ import { BinaryEodParityDialog } from './BinaryEodParityDialog';
 import { chunkCorporateIdentityRecommendationIds } from '@/features/corporateActions/corporateActionIdentityRecommendations';
 import { addIndiaIsoDays, indiaIsoDate } from '@/features/corporateActions/corporateActionDate';
 import {
-  QUOTE_EDITOR_EXCHANGE_OPTIONS,
   QUOTE_EDITOR_TABLE_CELL_STYLE,
-  formatQuoteEditorAllLoadSummary,
   buildAllExchangeDeleteConfirmation,
+  buildQuoteEditorExchangeOptions,
+  formatQuoteEditorAllLoadSummary,
   normalizeQuoteEditorExchangeScope,
   quoteEditorExchangeLabel,
   resolveQuoteEditorWriteExchange,
@@ -510,6 +511,17 @@ function QuoteEditorDialog({
   const focusWindow = useWindowStore((state) => state.focusWindow);
   const closeWindow = useWindowStore((state) => state.closeWindow);
 
+  const activeDatabasePath = useChartStore((state) => state.snapshot?.activeDatabasePath ?? null);
+  const availableExchanges = useAvailableExchanges(activeDatabasePath);
+  const quoteEditorExchangeOptions = useMemo(
+    () => buildQuoteEditorExchangeOptions(availableExchanges),
+    [availableExchanges],
+  );
+  const quoteEditorConcreteExchanges = useMemo(
+    () => quoteEditorExchangeOptions.map((option) => option.value).filter((value) => value !== 'ALL'),
+    [quoteEditorExchangeOptions],
+  );
+
   const [symbol, setSymbol] = useState(activeInstrument?.symbol ?? '');
   const [exchange, setExchange] = useState(activeInstrument?.exchange ?? 'ALL');
   const [selectedQuoteExchange, setSelectedQuoteExchange] = useState<string | null>(null);
@@ -665,7 +677,7 @@ function QuoteEditorDialog({
               ? formatQuoteEditorAllLoadSummary(
                   form.date,
                   rows.length,
-                  summarizeQuoteEditorRowsByExchange(rows),
+                  summarizeQuoteEditorRowsByExchange(rows, quoteEditorConcreteExchanges),
                 )
               : `Loaded ${rows.length} quotes for ${form.date}.`,
         );
@@ -808,7 +820,7 @@ function QuoteEditorDialog({
 
         if (
           normalizedExchange === 'ALL' &&
-          !await confirmation.confirm(buildAllExchangeDeleteConfirmation(fromDate, toDate))
+          !await confirmation.confirm(buildAllExchangeDeleteConfirmation(fromDate, toDate, quoteEditorConcreteExchanges))
         ) {
           setStatus('Delete cancelled.');
           return;
@@ -1019,7 +1031,7 @@ function QuoteEditorDialog({
                   style={utilityExchangeInputStyle}
                   aria-label="Quote Editor exchange filter"
                 >
-                  {QUOTE_EDITOR_EXCHANGE_OPTIONS.map((option) => (
+                  {quoteEditorExchangeOptions.map((option) => (
                     <option key={option.value} value={option.value}>
                       {option.label}
                     </option>

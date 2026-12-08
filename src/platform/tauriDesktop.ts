@@ -170,6 +170,9 @@ export function getTauriDesktopApi(): DesktopApi | null {
     getDbStats: async () => {
       return tauriInvoke('get_db_stats');
     },
+    listExchanges: async () => {
+      return tauriInvoke<string[]>('list_exchanges');
+    },
     getAppProfileSettings: async () => {
       return tauriInvoke('get_app_profile_settings');
     },

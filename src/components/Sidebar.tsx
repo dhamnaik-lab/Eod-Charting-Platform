@@ -14,7 +14,14 @@ const LOCAL_TZ_LABEL = (() => {
   }
 })();
 import { shallow } from 'zustand/shallow';
-import { getDesktopApi, type InstrumentSummary, type SymbolExchangeFilter, type Watchlist } from '@/platform';
+import {
+  buildSymbolExchangeFilterOptions,
+  getDesktopApi,
+  useAvailableExchanges,
+  type InstrumentSummary,
+  type SymbolExchangeFilter,
+  type Watchlist,
+} from '@/platform';
 import { getSymbolFilterVisibility } from '@/features/watchlists/symbolFilterVisibility';
 import { getSidebarListWindow } from '@/features/watchlists/sidebarListWindow';
 import { INDICATOR_CATALOG, INDICATOR_SUBCATEGORIES, getIndicatorSubcategory } from '@/indicators/catalog';
@@ -34,12 +41,6 @@ const SIDEBAR_PANELS: Array<{ id: SidebarPanel; label: string; railLabel: string
   { id: 'watchlist', label: 'Watchlist', railLabel: 'WL' },
   { id: 'market-movers', label: 'Market Movers', railLabel: 'MOV' },
 ];
-const SYMBOL_EXCHANGE_FILTER_OPTIONS: Array<{ value: SymbolExchangeFilter; label: string }> = [
-  { value: 'NSE', label: 'NSE' },
-  { value: 'BSE', label: 'BSE' },
-  { value: 'all', label: 'All' },
-];
-
 const SCROLL_INDEX = ['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H', 'I', 'J', 'K', 'L', 'M', 'N', 'O', 'P', 'Q', 'R', 'S', 'T', 'U', 'V', 'W', 'X', 'Y', 'Z', '0-9'];
 const EMPTY_WATCHLISTS: Watchlist[] = [];
 const EMPTY_ITEMS: InstrumentSummary[] = [];
@@ -257,7 +258,9 @@ function buildDraftDefaultSeries(
   items: InstrumentSummary[],
   exchange: SymbolExchangeFilter,
 ): string[] {
-  const defaults = preferences.defaultSelectedSeriesByExchange[exchange] ?? DEFAULT_SELECTED_SERIES_FILTERS[exchange];
+  const defaults = preferences.defaultSelectedSeriesByExchange[exchange]
+    ?? DEFAULT_SELECTED_SERIES_FILTERS[exchange]
+    ?? [];
   return normalizeSeriesList(defaults);
 }
 
@@ -266,7 +269,7 @@ function collectSeriesForExchange(items: InstrumentSummary[], exchange: SymbolEx
   filterSymbolBrowserItemsByExchange(items, exchange).forEach((item) => {
     values.add(normalizeSeriesValue(item.series));
   });
-  DEFAULT_SELECTED_SERIES_FILTERS[exchange].forEach((series) => values.add(series));
+  (DEFAULT_SELECTED_SERIES_FILTERS[exchange] ?? []).forEach((series) => values.add(series));
   return Array.from(values).sort(compareSeriesValues);
 }
 
@@ -314,6 +317,11 @@ export function Sidebar({ width, collapsed, pinned, onToggleCollapse, onTogglePi
   const symbolBrowserQuery = useChartStore((state) => state.symbolBrowserQuery);
   const setSymbolBrowserQuery = useChartStore((state) => state.setSymbolBrowserQuery);
   const symbolExchangeFilter = useChartStore((state) => state.symbolExchangeFilter);
+  const availableExchanges = useAvailableExchanges(activeDatabasePath);
+  const symbolExchangeFilterOptions = useMemo(
+    () => buildSymbolExchangeFilterOptions(availableExchanges),
+    [availableExchanges],
+  );
   const setSymbolExchangeFilter = useChartStore((state) => state.setSymbolExchangeFilter);
   const symbolBrowserItems = useChartStore((state) => state.symbolBrowserItems);
   const symbolBrowserLoadedDatabasePath = useChartStore((state) => state.symbolBrowserLoadedDatabasePath);
@@ -375,7 +383,7 @@ export function Sidebar({ width, collapsed, pinned, onToggleCollapse, onTogglePi
   const [watchlistScroll, setWatchlistScroll] = useState({ top: 0, height: 500 });
   const seriesFilterRef = useRef<HTMLDivElement>(null);
   const scrollIndexResetTimerRef = useRef<number | null>(null);
-  const selectedSeriesFilters = selectedSeriesFiltersByExchange[symbolExchangeFilter];
+  const selectedSeriesFilters = selectedSeriesFiltersByExchange[symbolExchangeFilter] ?? [];
   const exchangeScopedSymbolBrowserItems = useMemo(
     () => filterSymbolBrowserItemsByExchange(symbolBrowserItems, symbolExchangeFilter),
     [symbolBrowserItems, symbolExchangeFilter],
@@ -1468,7 +1476,11 @@ export function Sidebar({ width, collapsed, pinned, onToggleCollapse, onTogglePi
         {activePanel === 'symbols' ? (
           <>
             <div style={exchangeSegmentStyle} aria-label="Symbol exchange filter">
-              {SYMBOL_EXCHANGE_FILTER_OPTIONS.map((option) => {
+              {symbolExchangeFilterOptions.map((optionValue) => {
+                const option = {
+                  value: optionValue,
+                  label: optionValue === 'all' ? 'All' : optionValue,
+                };
                 const active = symbolExchangeFilter === option.value;
                 return (
                   <button
@@ -2564,25 +2576,32 @@ interface SymbolExchangeCounts {
   total: number;
   nse: number;
   bse: number;
+  other: number;
 }
 
 function countSymbolsByExchange(items: InstrumentSummary[]): SymbolExchangeCounts {
   return items.reduce<SymbolExchangeCounts>(
     (counts, item) => {
       const exchange = item.exchange.toUpperCase();
+      const isNse = isNseFamilyExchange(exchange);
+      const isBse = isBseFamilyExchange(exchange);
       return {
         total: counts.total + 1,
-        nse: counts.nse + (isNseFamilyExchange(exchange) ? 1 : 0),
-        bse: counts.bse + (isBseFamilyExchange(exchange) ? 1 : 0),
+        nse: counts.nse + (isNse ? 1 : 0),
+        bse: counts.bse + (isBse ? 1 : 0),
+        other: counts.other + (!isNse && !isBse ? 1 : 0),
       };
     },
-    { total: 0, nse: 0, bse: 0 },
+    { total: 0, nse: 0, bse: 0, other: 0 },
   );
 }
 
 function formatSymbolBrowserCount(counts: SymbolExchangeCounts, exchangeFilter: SymbolExchangeFilter): string {
   if (exchangeFilter === 'all') {
-    return `NSE ${counts.nse.toLocaleString()} | BSE ${counts.bse.toLocaleString()}`;
+    const indianCounts = `NSE ${counts.nse.toLocaleString()} | BSE ${counts.bse.toLocaleString()}`;
+    return counts.other > 0
+      ? `${indianCounts} | Other ${counts.other.toLocaleString()}`
+      : indianCounts;
   }
   return `${counts.total.toLocaleString()} ${exchangeFilter} rows`;
 }
@@ -2618,13 +2637,16 @@ function exchangeSortRank(exchange: string): number {
 
 function exchangeMatchesFilter(exchange: string, exchangeFilter: SymbolExchangeFilter): boolean {
   const normalizedExchange = exchange.toUpperCase();
+  if (exchangeFilter === 'all') {
+    return true;
+  }
   if (exchangeFilter === 'NSE') {
     return isNseFamilyExchange(normalizedExchange);
   }
   if (exchangeFilter === 'BSE') {
     return isBseFamilyExchange(normalizedExchange);
   }
-  return true;
+  return normalizedExchange === exchangeFilter;
 }
 
 function isNseFamilyExchange(exchange: string): boolean {

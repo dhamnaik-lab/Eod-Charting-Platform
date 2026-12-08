@@ -1,7 +1,7 @@
-import { getDesktopApi, type InstrumentSummary } from '@/platform';
+import { getDesktopApi, normalizeExchangeIdentifier, type InstrumentSummary } from '@/platform';
 import type { SymbolExchangeFilter } from '@/types/desktop';
 
-const SYMBOL_EXCHANGE_PREFIX_PATTERN = /^(NSE|BSE)\s*:\s*/i;
+const SYMBOL_EXCHANGE_PREFIX_PATTERN = /^([A-Za-z][A-Za-z0-9_-]{0,15})\s*:\s*/;
 
 export interface SymbolBrowserStatePatch {
   symbolBrowserItems: InstrumentSummary[];
@@ -76,8 +76,13 @@ export function parseSymbolBrowserQuery(
     return { query, exchangeFilter };
   }
 
+  const exchange = normalizeExchangeIdentifier(match[1]);
+  if (!exchange) {
+    return { query, exchangeFilter };
+  }
+
   return {
     query: query.slice(match[0].length).trimStart(),
-    exchangeFilter: match[1].toUpperCase() as Exclude<SymbolExchangeFilter, 'all'>,
+    exchangeFilter: exchange,
   };
 }
