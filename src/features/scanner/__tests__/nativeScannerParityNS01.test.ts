@@ -85,6 +85,7 @@ describe('NS-01 native scanner transport contract', () => {
       'explicitTargets',
       'activeNseEq',
       'activeBse',
+      'exchangeFilter',
     ]);
     expect(capabilities.maxLimits).toEqual(NATIVE_SCAN_LIMITS);
   });
@@ -401,6 +402,82 @@ describe('NS-01 request validation boundary', () => {
       evaluation: { evaluateHistory: true, priceBasis: 'adjusted', autoApproveActions: true },
     });
     expect(unknown.ok).toBe(false);
+  });
+
+  it('validates dynamic exchangeFilter universe requests and rejects malformed options', () => {
+    const base = {
+      schemaVersion: 1,
+      requestedRunId: 'run-exchange-filter',
+      evaluation: { evaluateHistory: false, priceBasis: 'raw' as const },
+      rules: [{ id: 'r', expression: { kind: 'number', value: 1 } }],
+    };
+
+    const minimal = validateNativeScanRequestV1({
+      ...base,
+      universe: { source: 'exchangeFilter', exchange: 'nasdaq' },
+    });
+    expect(minimal.ok, minimal.ok ? '' : JSON.stringify(minimal.issues)).toBe(true);
+    if (minimal.ok) {
+      expect(minimal.request.universe).toEqual({
+        source: 'exchangeFilter',
+        exchange: 'NASDAQ',
+      });
+    }
+
+    const full = validateNativeScanRequestV1({
+      ...base,
+      universe: {
+        source: 'exchangeFilter',
+        exchange: 'nyse-arca',
+        seriesIn: ['etf', 'eq'],
+        activeOnly: false,
+      },
+    });
+    expect(full.ok, full.ok ? '' : JSON.stringify(full.issues)).toBe(true);
+    if (full.ok) {
+      expect(full.request.universe).toEqual({
+        source: 'exchangeFilter',
+        exchange: 'NYSE_ARCA',
+        seriesIn: ['ETF', 'EQ'],
+        activeOnly: false,
+      });
+    }
+
+    const missingExchange = validateNativeScanRequestV1({
+      ...base,
+      universe: { source: 'exchangeFilter' },
+    });
+    expect(missingExchange.ok).toBe(false);
+    if (!missingExchange.ok) {
+      expect(missingExchange.issues.map((issue) => issue.code)).toContain('missing-identifier');
+    }
+
+    const badSeries = validateNativeScanRequestV1({
+      ...base,
+      universe: { source: 'exchangeFilter', exchange: 'NASDAQ', seriesIn: 'GS' },
+    });
+    expect(badSeries.ok).toBe(false);
+    if (!badSeries.ok) {
+      expect(badSeries.issues.map((issue) => issue.code)).toContain('not-an-array');
+    }
+
+    const badActiveOnly = validateNativeScanRequestV1({
+      ...base,
+      universe: { source: 'exchangeFilter', exchange: 'NASDAQ', activeOnly: 'yes' },
+    });
+    expect(badActiveOnly.ok).toBe(false);
+    if (!badActiveOnly.ok) {
+      expect(badActiveOnly.issues.map((issue) => issue.code)).toContain('not-a-boolean');
+    }
+
+    const unknownField = validateNativeScanRequestV1({
+      ...base,
+      universe: { source: 'exchangeFilter', exchange: 'NASDAQ', extra: true },
+    });
+    expect(unknownField.ok).toBe(false);
+    if (!unknownField.ok) {
+      expect(unknownField.issues.map((issue) => issue.code)).toContain('unknown-field');
+    }
   });
 });
 
