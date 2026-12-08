@@ -27,7 +27,10 @@ describe('Command Palette keyboard navigation', () => {
   });
 
   it('keeps all exchange filter buttons without misleading Tab instructions', () => {
-    expect(source).toContain("(['all', 'NSE', 'BSE'] as const).map");
+    expect(source).toContain("(['all', ...availableExchanges] as const).map");
+    expect(source).toContain("'all'");
+    expect(source).toContain("'NSE'");
+    expect(source).toContain("'BSE'");
     expect(source).toContain('onClick={() => {');
     expect(source).toContain('Exchange: choose a filter button');
     expect(source).not.toContain('>Tab</kbd> Filter Exchange');

@@ -290,6 +290,8 @@ export type DesktopApi = Pick<
   | 'deleteDatabase'
   | 'searchSymbols'
   | 'listSymbols'
+  | 'listExchanges'
+  | 'onMenuCommand'
   | 'getEodData'
   | 'getDailyMarketSnapshot'
   | 'cancelDailyMarketSnapshot'

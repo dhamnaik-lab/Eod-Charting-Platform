@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { useDialogFocus } from '@/features/app/useDialogFocus';
-import type { InstrumentSummary } from '@/platform';
+import { getDesktopApi, type InstrumentSummary } from '@/platform';
 import { useChartStore } from '@/store/chartStore';
 import { getUiStoreState, useUiStore } from '@/store/uiStore';
 import { useDraggableFloatingWindow } from './common/useDraggableFloatingWindow';
@@ -61,6 +61,7 @@ const PALETTE_COMMANDS: PaletteCommand[] = [
 ];
 
 const RECENT_SYMBOLS_STORAGE_KEY = 'eod-chart.sidebar.recentlyViewedSymbols.v1';
+const DEFAULT_EXCHANGES = ['NSE', 'BSE'];
 
 function readStoredRecentSymbols(): InstrumentSummary[] {
   if (typeof window === 'undefined') return [];
@@ -114,7 +115,8 @@ export function CommandPalette() {
   });
 
   const [query, setQuery] = useState('');
-  const [exchangeFilter, setExchangeFilter] = useState<'all' | 'NSE' | 'BSE'>('all');
+  const [availableExchanges, setAvailableExchanges] = useState<string[]>(DEFAULT_EXCHANGES);
+  const [exchangeFilter, setExchangeFilter] = useState<string>('all');
   const [recentSymbols, setRecentSymbols] = useState<InstrumentSummary[]>([]);
   const [selectedIndex, setSelectedIndex] = useState(0);
   const inputRef = useRef<HTMLInputElement>(null);
@@ -136,6 +138,34 @@ export function CommandPalette() {
       return () => clearTimeout(timer);
     }
   }, [open, clearSearch]);
+
+  useEffect(() => {
+    if (!open) return;
+    let active = true;
+    const api = getDesktopApi() as { listExchanges?: () => Promise<string[]> } | null;
+    if (typeof api?.listExchanges === 'function') {
+      void api.listExchanges()
+        .then((exchanges) => {
+          if (!active) return;
+          const cleaned = Array.from(
+            new Set(
+              (exchanges ?? [])
+                .map((item) => item.trim().toUpperCase())
+                .filter(Boolean),
+            ),
+          );
+          setAvailableExchanges(cleaned.length > 0 ? cleaned : DEFAULT_EXCHANGES);
+        })
+        .catch(() => {
+          if (active) setAvailableExchanges(DEFAULT_EXCHANGES);
+        });
+    } else {
+      setAvailableExchanges(DEFAULT_EXCHANGES);
+    }
+    return () => {
+      active = false;
+    };
+  }, [open]);
 
   useEffect(() => {
     if (itemRefs.current[selectedIndex]) {
@@ -306,7 +336,7 @@ export function CommandPalette() {
               <span style={headerTitleStyle}>{isSymbolMode ? 'Symbol Search' : 'Command Palette'}</span>
               <span style={headerSubtitleStyle}>
                 {isSymbolMode
-                  ? 'NSE & BSE ticker search'
+                  ? `${availableExchanges.join(' & ')} ticker search`
                   : 'Search symbols or launch platform commands'}
               </span>
             </div>
@@ -328,7 +358,7 @@ export function CommandPalette() {
         {isSymbolMode ? (
           <div style={filterPillsContainerStyle}>
             <span style={filterPillsLabelStyle}>Filter:</span>
-            {(['all', 'NSE', 'BSE'] as const).map((ex) => (
+            {(['all', ...availableExchanges] as const).map((ex) => (
               <button
                 key={ex}
                 type="button"
@@ -359,7 +389,7 @@ export function CommandPalette() {
             aria-label={isSymbolMode ? 'Search symbols' : 'Search symbols and commands'}
             placeholder={
               isSymbolMode
-                ? 'Type symbol ticker or company name... (e.g. RELIANCE, TCS, INFY)'
+                ? 'Type symbol ticker or company name... (e.g. RELIANCE, AAPL, BTCUSD)'
                 : 'Type a stock symbol or command name... (e.g. TCS, Scanner, Settings)'
             }
             style={inputStyle}
@@ -448,7 +478,7 @@ export function CommandPalette() {
           ) : (
             <div style={hintStyle}>
               {isSymbolMode
-                ? 'Type to search all instruments across NSE and BSE...'
+                ? `Type to search all instruments across ${availableExchanges.join(' & ')}...`
                 : 'Start typing to search stocks, indices, or platform commands...'}
             </div>
           )}

@@ -227,6 +227,9 @@ export function getTauriDesktopApi(): DesktopApi | null {
     deleteDatabase: async (filePath: string) => {
       return tauriInvoke<AppSnapshot>('delete_database', { input: { filePath } });
     },
+    listExchanges: async () => {
+      return tauriInvoke<string[]>('list_exchanges');
+    },
     searchSymbols: async (input) => {
       return tauriInvoke<InstrumentSummary[]>('search_symbols', { input });
     },
@@ -680,6 +683,39 @@ export function getTauriDesktopApi(): DesktopApi | null {
     },
     rebuildAdjustedEodStore: async () => {
       return tauriInvoke('rebuild_adjusted_eod_store');
+    },
+    onMenuCommand: (callback) => {
+      let unlisten: (() => void) | null = null;
+      let disposed = false;
+
+      void getTauriEvent()
+        .then(({ listen }) =>
+          listen<TauriEvent<{ command: string; payload?: unknown }> | { command: string; payload?: unknown }>(
+            'menu:command',
+            (event) => {
+              const payload = parseEventPayload<{ command: string; payload?: unknown }>(event);
+              callback(payload.command, payload.payload);
+            },
+          ),
+        )
+        .then((nextUnlisten) => {
+          if (disposed) {
+            nextUnlisten();
+            return;
+          }
+          unlisten = nextUnlisten;
+        })
+        .catch(() => {
+          // Leave an inert unsubscribe when listener setup fails.
+        });
+
+      return () => {
+        disposed = true;
+        if (unlisten) {
+          unlisten();
+          unlisten = null;
+        }
+      };
     },
     onImportProgress: (callback) => {
       let unlisten: (() => void) | null = null;
