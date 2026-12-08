@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import {
   getDesktopApi,
   type CsvPreview,
+  type DesktopApi,
   type ImportOptions,
   type ImportResult,
   type ManualImportRecoverySummary,
@@ -94,12 +95,12 @@ export function ImportCsvDialog() {
     const listFn = (api as (DesktopApi & { listExchanges?: () => Promise<string[]> }) | null)?.listExchanges;
     if (typeof listFn === 'function') {
       void listFn()
-        .then((list) => {
+        .then((list: string[]) => {
           if (!active) return;
           const cleaned = Array.from(
             new Set(
               (list ?? [])
-                .map((item) => item.trim().toUpperCase().replace(/-/g, '_'))
+                .map((item: string) => item.trim().toUpperCase().replace(/-/g, '_'))
                 .filter(Boolean),
             ),
           );
