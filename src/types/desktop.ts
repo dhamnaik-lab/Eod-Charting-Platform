@@ -31,7 +31,7 @@ export interface InstrumentSummary extends InstrumentKey {
   matchedName?: string | null;
 }
 
-export type SymbolExchangeFilter = 'NSE' | 'BSE' | 'all';
+export type SymbolExchangeFilter = 'all' | (string & {});
 export type SymbolSeriesFilter = 'all' | 'nseEquity' | 'nseEq' | 'nseEqTradeForTrade' | 'nseSme';
 
 export interface WatchlistItem extends InstrumentKey {
@@ -140,7 +140,7 @@ export interface EodDataResult {
 
 export interface DailyMarketSnapshotInput {
   requestId?: string;
-  exchange?: 'NSE' | 'BSE' | 'all';
+  exchange?: SymbolExchangeFilter;
   historySessions?: number;
   adjusted?: boolean;
   includeDividendAdjustments?: boolean;
@@ -2340,17 +2340,20 @@ export interface DesktopBridgeApi {
   closeDatabase(): Promise<AppSnapshot>;
   removeRecentDatabase(filePath: string): Promise<AppSnapshot>;
   deleteDatabase(filePath: string): Promise<AppSnapshot>;
+  listExchanges(): Promise<string[]>;
   searchSymbols(input: {
     query: string;
     exchange?: string | null;
     limit?: number;
     seriesFilter?: SymbolSeriesFilter;
+    seriesValues?: string[];
   }): Promise<InstrumentSummary[]>;
   listSymbols(input?: {
     query?: string;
     exchange?: string | null;
     limit?: number;
     seriesFilter?: SymbolSeriesFilter;
+    seriesValues?: string[];
     includeInactive?: boolean;
   }): Promise<InstrumentSummary[]>;
   getEodData(input: EodDataInput): Promise<EodDataResult>;
