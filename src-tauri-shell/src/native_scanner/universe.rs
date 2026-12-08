@@ -73,8 +73,13 @@ fn normalize_exchange_identifier(raw: &str) -> Result<String, String> {
     let valid = !normalized.is_empty()
         && normalized.len() <= 32
         && !normalized.eq_ignore_ascii_case("ALL")
-        && normalized.bytes().next().is_some_and(|b| b.is_ascii_alphanumeric())
-        && normalized.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'_');
+        && normalized
+            .bytes()
+            .next()
+            .is_some_and(|b| b.is_ascii_alphanumeric())
+        && normalized
+            .bytes()
+            .all(|b| b.is_ascii_alphanumeric() || b == b'_');
     if !valid {
         return Err(format!("Unsupported exchange identifier: {raw}"));
     }
@@ -127,7 +132,9 @@ fn enumerate_exchange_filter(
         )
     };
 
-    let mut statement = connection.prepare(&sql).map_err(|e| enum_err(&exchange, e))?;
+    let mut statement = connection
+        .prepare(&sql)
+        .map_err(|e| enum_err(&exchange, e))?;
     let rows: Vec<Result<String, rusqlite::Error>> = statement
         .query_map(rusqlite::params_from_iter(params), |row| row.get(0))
         .map_err(|e| enum_err(&exchange, e))?
