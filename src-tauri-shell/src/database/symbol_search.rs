@@ -34,12 +34,13 @@ fn search_symbols_internal(
     }
 
     with_active_connection(app, |connection| {
-        list_instrument_summaries_internal(
+        list_instrument_summaries_with_series_values(
             connection,
             Some(input.query.as_str()),
             input.exchange.as_deref(),
             Some(input.limit.unwrap_or(30)),
             input.series_filter.as_ref(),
+            input.series_values.as_deref(),
             false,
         )
     })
@@ -61,7 +62,7 @@ fn list_symbols_internal(
     input: Option<ListSymbolsInput>,
 ) -> AppResult<Vec<InstrumentSummary>> {
     with_active_connection(app, |connection| {
-        list_instrument_summaries_internal(
+        list_instrument_summaries_with_series_values(
             connection,
             input.as_ref().and_then(|value| value.query.as_deref()),
             input.as_ref().and_then(|value| value.exchange.as_deref()),
@@ -69,6 +70,9 @@ fn list_symbols_internal(
             input
                 .as_ref()
                 .and_then(|value| value.series_filter.as_ref()),
+            input
+                .as_ref()
+                .and_then(|value| value.series_values.as_deref()),
             input
                 .as_ref()
                 .and_then(|value| value.include_inactive)
@@ -86,42 +90,65 @@ pub(super) fn list_instrument_summaries_internal(
     series_filter: Option<&SymbolSeriesFilter>,
     include_inactive: bool,
 ) -> AppResult<Vec<InstrumentSummary>> {
+    list_instrument_summaries_with_series_values(
+        connection,
+        query,
+        exchange,
+        limit,
+        series_filter,
+        None,
+        include_inactive,
+    )
+}
+
+pub(super) fn list_instrument_summaries_with_series_values(
+    connection: &Connection,
+    query: Option<&str>,
+    exchange: Option<&str>,
+    limit: Option<u32>,
+    series_filter: Option<&SymbolSeriesFilter>,
+    series_values: Option<&[String]>,
+    include_inactive: bool,
+) -> AppResult<Vec<InstrumentSummary>> {
     let trimmed_query = query.unwrap_or("").trim();
     let effective_limit = limit
         .map(|value| value.clamp(20, 50_000) as usize)
         .unwrap_or(250);
     let normalized_exchange = match exchange {
-        Some(value) if !value.trim().is_empty() => Some(normalize_exchange(value)?),
+        Some(value) if !value.trim().is_empty() && !value.trim().eq_ignore_ascii_case("all") => {
+            Some(normalize_exchange(value)?)
+        }
         _ => None,
     };
     let series_filter_key = symbol_series_filter_key(series_filter);
-
+    let series_values_mask = build_series_values_mask(series_values);
     if trimmed_query.is_empty() {
         return list_basic_instrument_summaries(
             connection,
             normalized_exchange.as_deref(),
             series_filter_key,
+            series_values_mask.as_deref(),
             effective_limit,
             include_inactive,
         );
     }
-
     let direct_results = search_basic_instrument_summaries(
         connection,
         trimmed_query,
         normalized_exchange.as_deref(),
         series_filter_key,
+        series_values_mask.as_deref(),
         effective_limit,
         include_inactive,
     )?;
     if direct_results.len() >= std::cmp::min(effective_limit, 20) {
         return Ok(direct_results);
     }
-
     let entries = build_instrument_search_entries(
         connection,
         normalized_exchange.as_deref(),
         series_filter_key,
+        series_values_mask.as_deref(),
         include_inactive,
     )?;
     let mut ranked = rank_instrument_entries(entries, trimmed_query);
@@ -136,14 +163,28 @@ pub(super) fn list_instrument_summaries_internal(
             }
         }
     }
-
     Ok(merged)
+}
+
+fn build_series_values_mask(values: Option<&[String]>) -> Option<String> {
+    let cleaned: Vec<String> = values
+        .unwrap_or(&[])
+        .iter()
+        .map(|v| v.trim().to_ascii_uppercase())
+        .filter(|v| !v.is_empty() && !v.contains('|'))
+        .collect();
+    if cleaned.is_empty() {
+        None
+    } else {
+        Some(format!("|{}|", cleaned.join("|")))
+    }
 }
 
 fn list_basic_instrument_summaries(
     connection: &Connection,
     exchange: Option<&str>,
     series_filter_key: &str,
+    series_values_mask: Option<&str>,
     limit: usize,
     include_inactive: bool,
 ) -> AppResult<Vec<InstrumentSummary>> {
@@ -180,6 +221,7 @@ fn list_basic_instrument_summaries(
           OR (? = 'nseEqTradeForTrade' AND UPPER(COALESCE(i.series, '')) IN ('EQ', 'BE', 'BZ'))
           OR (? = 'nseSme' AND UPPER(COALESCE(i.series, '')) IN ('SM', 'ST', 'SZ'))
         )
+        AND (? IS NULL OR INSTR(?, '|' || UPPER(COALESCE(i.series, '')) || '|') > 0)
       ORDER BY i.symbol ASC
       LIMIT ?
     ";
@@ -188,15 +230,17 @@ fn list_basic_instrument_summaries(
     let rows = statement
         .query_map(
             params![
-                exchange_primary,
-                exchange_primary,
-                exchange_secondary,
+                exchange_primary.as_deref(),
+                exchange_primary.as_deref(),
+                exchange_secondary.as_deref(),
                 include_inactive as i64,
                 series_filter_key,
                 series_filter_key,
                 series_filter_key,
                 series_filter_key,
                 series_filter_key,
+                series_values_mask,
+                series_values_mask,
                 limit as i64
             ],
             |row| {
@@ -228,6 +272,7 @@ fn search_basic_instrument_summaries(
     query: &str,
     exchange: Option<&str>,
     series_filter_key: &str,
+    series_values_mask: Option<&str>,
     limit: usize,
     include_inactive: bool,
 ) -> AppResult<Vec<InstrumentSummary>> {
@@ -267,6 +312,7 @@ fn search_basic_instrument_summaries(
           OR (? = 'nseEqTradeForTrade' AND UPPER(COALESCE(i.series, '')) IN ('EQ', 'BE', 'BZ'))
           OR (? = 'nseSme' AND UPPER(COALESCE(i.series, '')) IN ('SM', 'ST', 'SZ'))
         )
+        AND (? IS NULL OR INSTR(?, '|' || UPPER(COALESCE(i.series, '')) || '|') > 0)
         AND (
           UPPER(i.symbol) LIKE ?
           OR UPPER(COALESCE(i.name, '')) LIKE ?
@@ -287,15 +333,17 @@ fn search_basic_instrument_summaries(
     let rows = statement
         .query_map(
             params![
-                exchange_primary,
-                exchange_primary,
-                exchange_secondary,
+                exchange_primary.as_deref(),
+                exchange_primary.as_deref(),
+                exchange_secondary.as_deref(),
                 include_inactive as i64,
                 series_filter_key,
                 series_filter_key,
                 series_filter_key,
                 series_filter_key,
                 series_filter_key,
+                series_values_mask,
+                series_values_mask,
                 contains_query,
                 contains_query,
                 normalized_query,
@@ -332,6 +380,7 @@ fn build_instrument_search_entries(
     connection: &Connection,
     exchange: Option<&str>,
     series_filter_key: &str,
+    series_values_mask: Option<&str>,
     include_inactive: bool,
 ) -> AppResult<Vec<SearchEntry>> {
     let (exchange_primary, exchange_secondary) = exchange_filter_members(exchange);
@@ -368,6 +417,7 @@ fn build_instrument_search_entries(
               OR (? = 'nseEqTradeForTrade' AND UPPER(COALESCE(i.series, '')) IN ('EQ', 'BE', 'BZ'))
               OR (? = 'nseSme' AND UPPER(COALESCE(i.series, '')) IN ('SM', 'ST', 'SZ'))
             )
+            AND (? IS NULL OR INSTR(?, '|' || UPPER(COALESCE(i.series, '')) || '|') > 0)
           ORDER BY i.symbol ASC
         "
     } else {
@@ -402,6 +452,7 @@ fn build_instrument_search_entries(
               OR (? = 'nseEqTradeForTrade' AND UPPER(COALESCE(i.series, '')) IN ('EQ', 'BE', 'BZ'))
               OR (? = 'nseSme' AND UPPER(COALESCE(i.series, '')) IN ('SM', 'ST', 'SZ'))
             )
+            AND (? IS NULL OR INSTR(?, '|' || UPPER(COALESCE(i.series, '')) || '|') > 0)
           ORDER BY i.symbol ASC
         "
     };
@@ -410,14 +461,16 @@ fn build_instrument_search_entries(
         instrument_statement
             .query_map(
                 params![
-                    exchange_primary,
-                    exchange_secondary,
+                    exchange_primary.as_deref(),
+                    exchange_secondary.as_deref(),
                     include_inactive as i64,
                     series_filter_key,
                     series_filter_key,
                     series_filter_key,
                     series_filter_key,
-                    series_filter_key
+                    series_filter_key,
+                    series_values_mask,
+                    series_values_mask
                 ],
                 |row| {
                     Ok(InstrumentRecord {
@@ -447,7 +500,9 @@ fn build_instrument_search_entries(
                     series_filter_key,
                     series_filter_key,
                     series_filter_key,
-                    series_filter_key
+                    series_filter_key,
+                    series_values_mask,
+                    series_values_mask
                 ],
                 |row| {
                     Ok(InstrumentRecord {
@@ -518,7 +573,7 @@ fn build_instrument_search_entries(
             .or_else(|| row.new_name.clone())
             .or_else(|| row.old_name.clone());
         let key = format!("{}:{}", row.exchange, current_symbol);
-        if series_filter_key != "all" && !map.contains_key(&key) {
+        if (series_filter_key != "all" || series_values_mask.is_some()) && !map.contains_key(&key) {
             continue;
         }
         let entry = map.entry(key).or_insert_with(|| SearchEntry {
@@ -574,11 +629,10 @@ fn symbol_series_filter_key(filter: Option<&SymbolSeriesFilter>) -> &'static str
     }
 }
 
-fn exchange_filter_members(exchange: Option<&str>) -> (Option<&str>, Option<&str>) {
+fn exchange_filter_members(exchange: Option<&str>) -> (Option<String>, Option<String>) {
     match exchange {
-        Some("NSE") => (Some("NSE"), Some("NSE_INDEX")),
-        Some("BSE") => (Some("BSE"), Some("BSE_INDEX")),
-        Some(value) => (Some(value), None),
+        Some(value) if value.ends_with("_INDEX") => (Some(value.to_string()), None),
+        Some(value) => (Some(value.to_string()), Some(format!("{value}_INDEX"))),
         None => (None, None),
     }
 }
@@ -631,7 +685,7 @@ fn load_identity_history_rows(
     if exchange.is_some() {
         history_statement
             .query_map(
-                params![exchange_primary, exchange_secondary],
+                params![exchange_primary.as_deref(), exchange_secondary.as_deref()],
                 map_identity_history_row,
             )
             .map_err(|error| error.to_string())?

@@ -22,8 +22,6 @@ use super::{
     PriceStoreOperationKind, SnapshotOptions,
 };
 
-const EXCHANGE_FOLDERS: [&str; 4] = ["NSE", "BSE", "NSE_INDEX", "BSE_INDEX"];
-
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub enum KeepReason {
@@ -280,7 +278,8 @@ struct Planned {
 fn plan_folder(folder: &Path) -> AppResult<(DuplicateDateRepairReport, Vec<Planned>)> {
     let mut report = DuplicateDateRepairReport::default();
     let mut planned = Vec::new();
-    for exchange in EXCHANGE_FOLDERS {
+    for exchange in super::exchanges::discover_database_exchanges(None, Some(folder))? {
+        let exchange = exchange.as_str();
         let directory = storage_paths::eod_directory(folder, exchange)?;
         let entries = match fs::read_dir(&directory) {
             Ok(entries) => entries,

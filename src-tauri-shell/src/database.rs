@@ -29,6 +29,7 @@ mod dnn_research_export;
 pub mod eod_binary_state;
 mod eod_data;
 pub(crate) use eod_data::forward_cursor::ForwardSource;
+mod exchanges;
 pub(crate) mod identity_evidence_resolver;
 pub(crate) mod index_aliases;
 mod instrument_mutations;
@@ -120,6 +121,7 @@ pub use self::eod_data::{get_eod_data, get_eod_data_binary, get_eod_data_raw};
 pub use self::eod_data::{
     read_adjusted_scan_bars_from_store_for_folder, read_scan_bars_for_folder,
 };
+pub use self::exchanges::list_exchanges;
 pub use self::instrument_mutations::{apply_corporate_action, merge_symbols};
 pub use self::nse_identity_imports::{
     apply_nse_current_universe_sync, apply_nse_historical_identity_archive,
@@ -1781,6 +1783,8 @@ pub struct SearchSymbolsInput {
     pub exchange: Option<String>,
     pub limit: Option<u32>,
     pub series_filter: Option<SymbolSeriesFilter>,
+    #[serde(default)]
+    pub series_values: Option<Vec<String>>,
 }
 
 #[derive(Clone, Debug, Deserialize)]
@@ -1790,6 +1794,8 @@ pub struct ListSymbolsInput {
     pub exchange: Option<String>,
     pub limit: Option<u32>,
     pub series_filter: Option<SymbolSeriesFilter>,
+    #[serde(default)]
+    pub series_values: Option<Vec<String>>,
     pub include_inactive: Option<bool>,
 }
 

@@ -60,7 +60,7 @@ pub async fn download_bhavcopy(app: AppHandle, date: Option<String>) -> AppResul
     tauri::async_runtime::spawn_blocking(move || {
         let started_at = Instant::now();
         let _price_store_operation_permit =
-            try_acquire_price_store_operation(PriceStoreOperationKind::BhavcopyWrite)?;
+            try_acquire_price_store_operation(PriceStoreOperationKind::BatchIngestionWrite)?;
         recover_pending_bhavcopy_sessions(&app_handle, &database_file_path)?;
         let trade_date =
             date.unwrap_or_else(|| Local::now().date_naive().format("%Y-%m-%d").to_string());
@@ -277,7 +277,7 @@ fn run_bhavcopy_batch(
     }
     let normalized_config = normalize_batch_config(config)?;
     let _price_store_operation_permit =
-        try_acquire_price_store_operation(PriceStoreOperationKind::BhavcopyWrite)?;
+        try_acquire_price_store_operation(PriceStoreOperationKind::BatchIngestionWrite)?;
     if stop.is_requested() {
         return Ok(BatchRunReport {
             results: Vec::new(),

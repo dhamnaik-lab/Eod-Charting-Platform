@@ -108,6 +108,49 @@ fn database_root_rejects_admission_file_and_junction() {
 }
 
 #[test]
+fn database_root_accepts_adjusted_eod_directory() {
+    let sandbox = fixture();
+    let target = sandbox.path().join("database");
+    create_database(&target, "market-data.sqlite3");
+    let adjusted = target.join("eod_adjusted/NSE/SBIN.eod");
+    fs::create_dir_all(adjusted.parent().unwrap()).unwrap();
+    fs::write(adjusted, b"fixture").unwrap();
+    remove(PinnedTree::open(&target).unwrap(), None).unwrap();
+    assert!(!target.exists());
+    assert!(sandbox.path().is_dir());
+}
+
+#[test]
+fn database_root_rejects_adjusted_eod_file_and_junction() {
+    let sandbox = fixture();
+    let target = sandbox.path().join("database");
+    create_database(&target, "market-data.sqlite3");
+    let adjusted = target.join("eod_adjusted");
+    fs::write(&adjusted, b"must survive").unwrap();
+    let tree = PinnedTree::open(&target).unwrap();
+    let (database, _, _evidence) = verify_deletion_ownership(&tree.path, true).unwrap();
+    let msg = tree.preflight(&database).unwrap_err().to_string();
+    assert!(msg.contains("Unrecognized entry"), "{msg}");
+    assert_eq!(fs::read(&adjusted).unwrap(), b"must survive");
+    fs::remove_file(&adjusted).unwrap();
+    let outside = sandbox.path().join("outside");
+    fs::create_dir(&outside).unwrap();
+    let outside_eod = outside.join("SBIN.eod");
+    fs::write(&outside_eod, b"must survive").unwrap();
+    let output = Command::new("cmd")
+        .args(["/D", "/C", "mklink", "/J"])
+        .arg(&adjusted)
+        .arg(&outside)
+        .output()
+        .unwrap();
+    let err = String::from_utf8_lossy(&output.stderr);
+    assert!(output.status.success(), "{err}");
+    assert!(tree.preflight(&database).is_err());
+    assert_eq!(fs::read(&outside_eod).unwrap(), b"must survive");
+    fs::remove_dir(&adjusted).unwrap();
+}
+
+#[test]
 fn preflight_refuses_mixed_use_folders_and_nested_database_boundaries() {
     let sandbox = fixture();
     let target = sandbox.path().join("database");

@@ -343,22 +343,18 @@ pub(super) fn list_quotes_internal(
     Ok(final_rows)
 }
 
-const QUOTE_EDITOR_EXCHANGES: [&str; 5] = ["NSE", "NSE_INDEX", "BSE", "BSE_INDEX", "MCX"];
-
-pub(super) fn quote_editor_exchange_targets(scope: &str) -> AppResult<Vec<String>> {
-    let normalized = scope.trim().to_uppercase().replace('-', "_");
+pub(super) fn quote_editor_exchange_targets(
+    scope: &str,
+    connection: Option<&Connection>,
+    base_path: Option<&Path>,
+) -> AppResult<Vec<String>> {
+    let normalized = scope.trim().to_ascii_uppercase().replace('-', "_");
     if normalized == "ALL" {
-        return Ok(QUOTE_EDITOR_EXCHANGES
-            .iter()
-            .map(|exchange| (*exchange).to_string())
-            .collect());
+        return super::exchanges::discover_database_exchanges(connection, base_path);
     }
-
-    if QUOTE_EDITOR_EXCHANGES.contains(&normalized.as_str()) {
-        return Ok(vec![normalized]);
-    }
-
-    Err(format!("Unsupported Quote Editor exchange scope: {scope}"))
+    let validated = super::exchanges::validate_exchange_identifier(scope)
+        .map_err(|_| format!("Unsupported Quote Editor exchange scope: {scope}"))?;
+    Ok(vec![validated])
 }
 
 pub(super) fn list_quotes_by_date_scope_internal(
@@ -366,7 +362,10 @@ pub(super) fn list_quotes_by_date_scope_internal(
     input: &QuoteDateListInput,
     base_path: Option<&Path>,
 ) -> AppResult<Vec<QuoteRow>> {
-    let targets = quote_editor_exchange_targets(&input.exchange)?;
+    let targets = quote_editor_exchange_targets(&input.exchange, Some(connection), base_path)?;
+    if targets.is_empty() {
+        return Ok(Vec::new());
+    }
     if targets.len() == 1 {
         let mut concrete = input.clone();
         concrete.exchange = targets[0].clone();
@@ -524,7 +523,7 @@ fn quote_predecessor(
 }
 
 fn open_quote_binary(path: &Path, intent: &QuoteIntent) -> AppResult<BinaryEodFile> {
-    use crate::native_scanner::reader::{open_validated, validate_identity};
+    use super::binary_eod::{open_validated, validate_identity};
 
     let file = open_validated(path)?;
     validate_identity(&file, &intent.symbol, &intent.exchange)?;
@@ -883,8 +882,7 @@ fn binary_range_deletion_state(
 
     use sha2::{Digest, Sha256};
 
-    use super::binary_eod::{HEADER_SIZE, RECORD_SIZE};
-    use crate::native_scanner::reader::{open_validated, validate_identity};
+    use super::binary_eod::{open_validated, validate_identity, HEADER_SIZE, RECORD_SIZE};
 
     if !path.try_exists().map_err(|error| error.to_string())? {
         return Ok((BinaryAfterDelete::Absent, false));
@@ -1335,13 +1333,39 @@ pub(super) struct DeleteQuoteDateScopeResult {
     pub exchange_deleted: Vec<(String, i64)>,
 }
 
+#[cfg(test)]
 pub(super) fn delete_quote_date_scope_internal(
     connection: &Connection,
     input: &DeleteQuoteDateInput,
     base_path: Option<&Path>,
     progress_callback: Option<QuoteDeleteProgressCallback<'_>>,
 ) -> AppResult<DeleteQuoteDateScopeResult> {
-    let targets = quote_editor_exchange_targets(&input.exchange)?;
+    let targets = quote_editor_exchange_targets(&input.exchange, Some(connection), base_path)?;
+    delete_quote_date_scope_internal_with_targets(
+        connection,
+        input,
+        base_path,
+        &targets,
+        progress_callback,
+    )
+}
+
+pub(super) fn delete_quote_date_scope_internal_with_targets(
+    connection: &Connection,
+    input: &DeleteQuoteDateInput,
+    base_path: Option<&Path>,
+    targets: &[String],
+    progress_callback: Option<QuoteDeleteProgressCallback<'_>>,
+) -> AppResult<DeleteQuoteDateScopeResult> {
+    if targets.is_empty() {
+        return Ok(DeleteQuoteDateScopeResult {
+            result: DeleteQuoteResult {
+                success: false,
+                deleted: 0,
+            },
+            exchange_deleted: Vec::new(),
+        });
+    }
     if targets.len() == 1 {
         let mut concrete = input.clone();
         concrete.exchange = targets[0].clone();
@@ -2306,27 +2330,35 @@ mod tests {
     }
 
     #[test]
-    fn test_quote_editor_exchange_scope_all_is_bounded_and_includes_future_mcx() {
-        let exchanges = quote_editor_exchange_targets("ALL").unwrap();
+    fn test_quote_editor_exchange_scope_all_discovers_dynamic_exchanges() {
+        let conn = setup_test_db();
+        let dir = tempdir().unwrap();
+        fs::create_dir_all(dir.path().join("eod_data").join("NASDAQ")).unwrap();
+        fs::create_dir_all(dir.path().join("eod_data").join("BSE_INDEX")).unwrap();
+        conn.execute("INSERT INTO instruments (symbol, exchange, name) VALUES ('BTCUSD', 'CRYPTO', 'Bitcoin')", []).unwrap();
+        let exchanges =
+            quote_editor_exchange_targets("ALL", Some(&conn), Some(dir.path())).unwrap();
         assert_eq!(
             exchanges,
             vec![
-                "NSE".to_string(),
-                "NSE_INDEX".to_string(),
-                "BSE".to_string(),
                 "BSE_INDEX".to_string(),
-                "MCX".to_string(),
+                "CRYPTO".to_string(),
+                "NASDAQ".to_string()
             ]
         );
-
         assert_eq!(
-            quote_editor_exchange_targets("NSE-INDEX").unwrap(),
+            quote_editor_exchange_targets("NSE-INDEX", None, None).unwrap(),
             vec!["NSE_INDEX".to_string()]
         );
         assert_eq!(
-            quote_editor_exchange_targets("BSE_INDEX").unwrap(),
+            quote_editor_exchange_targets("BSE_INDEX", None, None).unwrap(),
             vec!["BSE_INDEX".to_string()]
         );
+        assert_eq!(
+            quote_editor_exchange_targets("NASDAQ", None, None).unwrap(),
+            vec!["NASDAQ".to_string()]
+        );
+        assert!(quote_editor_exchange_targets("../BAD", None, None).is_err());
     }
 
     #[test]
@@ -2408,8 +2440,10 @@ mod tests {
         let dir = tempdir().unwrap();
         let nse_dir = dir.path().join("eod_data").join("NSE");
         let bse_dir = dir.path().join("eod_data").join("BSE");
+        let nasdaq_dir = dir.path().join("eod_data").join("NASDAQ");
         fs::create_dir_all(&nse_dir).unwrap();
         fs::create_dir_all(&bse_dir).unwrap();
+        fs::create_dir_all(&nasdaq_dir).unwrap();
 
         for (directory, exchange, symbol, close) in [
             (&nse_dir, "NSE", "ALPHA", 10500_i64),
@@ -2454,11 +2488,9 @@ mod tests {
         assert_eq!(
             scope_result.exchange_deleted,
             vec![
-                ("NSE".to_string(), 1),
-                ("NSE_INDEX".to_string(), 0),
                 ("BSE".to_string(), 1),
-                ("BSE_INDEX".to_string(), 0),
-                ("MCX".to_string(), 0),
+                ("NASDAQ".to_string(), 0),
+                ("NSE".to_string(), 1),
             ]
         );
         assert!(!nse_dir.join("ALPHA.eod").exists());

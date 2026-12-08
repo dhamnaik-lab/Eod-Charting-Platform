@@ -446,6 +446,7 @@ fn managed_root_entry(name: &std::ffi::OsStr, database: &std::ffi::OsStr, direct
         return matches!(
             name.as_str(),
             "eod_data"
+                | "eod_adjusted"
                 | "reference-data"
                 | "manual_import_recovery"
                 | "bhavcopy_recovery"

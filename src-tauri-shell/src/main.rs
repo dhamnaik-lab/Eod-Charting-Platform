@@ -131,9 +131,6 @@ const MENU_TOGGLE_OHLCV: &str = "toggle_ohlcv";
 const MENU_TOGGLE_STATUS_BAR: &str = "toggle_status_bar";
 const MENU_SET_LAYOUT_SINGLE: &str = "set_layout_single";
 const MENU_SET_LAYOUT_TILE: &str = "set_layout_tile";
-const MENU_SET_LAYOUT_TILE_H: &str = "set_layout_tile_h";
-const MENU_SET_LAYOUT_TILE_V: &str = "set_layout_tile_v";
-const MENU_SET_LAYOUT_TILE_GRID: &str = "set_layout_tile_grid";
 const MENU_OPEN_FAQ: &str = "open_faq";
 const MENU_OPEN_KEYBOARD_SHORTCUTS: &str = "open_keyboard_shortcuts";
 const MENU_ABOUT: &str = "about";
@@ -1262,15 +1259,6 @@ fn main() {
             MENU_SET_LAYOUT_TILE => {
                 emit_menu_command(app, "menu:setLayoutMode", layout_mode_payload("tile"))
             }
-            MENU_SET_LAYOUT_TILE_H => {
-                emit_menu_command(app, "menu:setLayoutMode", layout_mode_payload("tile-h"))
-            }
-            MENU_SET_LAYOUT_TILE_V => {
-                emit_menu_command(app, "menu:setLayoutMode", layout_mode_payload("tile-v"))
-            }
-            MENU_SET_LAYOUT_TILE_GRID => {
-                emit_menu_command(app, "menu:setLayoutMode", layout_mode_payload("tile-grid"))
-            }
             MENU_OPEN_FAQ => emit_menu_command(app, "menu:openFaq", None),
             MENU_OPEN_KEYBOARD_SHORTCUTS => {
                 emit_menu_command(app, "menu:openKeyboardShortcuts", None)
@@ -1312,6 +1300,7 @@ fn main() {
             delete_database,
             search_symbols,
             list_symbols,
+            list_exchanges,
             get_eod_data,
             get_eod_data_binary,
             get_eod_data_raw,
