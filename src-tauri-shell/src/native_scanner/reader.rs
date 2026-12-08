@@ -13,9 +13,7 @@
 use crate::database::binary_eod::{
     date_to_u32, read_exact_at, EodRecord, HEADER_SIZE, RECORD_SIZE,
 };
-pub use crate::database::binary_eod::{
-    open_validated, validate_identity, ValidatedEodFile, MAX_WINDOW_BARS,
-};
+pub use crate::database::binary_eod::{open_validated, MAX_WINDOW_BARS};
 use std::collections::BTreeSet;
 use std::fs::File;
 use std::io::{BufReader, Read, Seek, SeekFrom};
@@ -228,12 +226,12 @@ pub fn count_duplicate_dates(bars: &[NativeBar]) -> usize {
 }
 
 #[cfg(test)]
-use crate::database::binary_eod::BinaryEodFile;
+use crate::database::binary_eod::{validate_identity, BinaryEodFile, ValidatedEodFile};
 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::database::binary_eod::{BinaryEodFile, EodRecord};
+    use crate::database::binary_eod::EodRecord;
     use std::fs;
     use std::path::PathBuf;
 
@@ -293,7 +291,7 @@ mod tests {
             .collect();
         write_file(&temp, "INFY", "NSE", &records, 100);
 
-        let validated = open_validated(&temp.path).expect("validate");
+        let validated: ValidatedEodFile = open_validated(&temp.path).expect("validate");
         assert_eq!(validated.record_count, 10);
         validate_identity(&validated, "INFY", "NSE").expect("identity");
 
