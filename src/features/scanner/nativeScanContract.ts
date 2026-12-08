@@ -332,10 +332,18 @@ export interface NativeActiveBseUniverseV1 {
   source: 'activeBse';
 }
 
+export interface NativeExchangeFilterUniverseV1 {
+  source: 'exchangeFilter';
+  exchange: string;
+  seriesIn?: string[];
+  activeOnly?: boolean;
+}
+
 export type NativeScanUniverseV1 =
   | NativeExplicitTargetsUniverseV1
   | NativeActiveNseEqUniverseV1
-  | NativeActiveBseUniverseV1;
+  | NativeActiveBseUniverseV1
+  | NativeExchangeFilterUniverseV1;
 
 export interface NativeScanEvaluationV1 {
   /** Inclusive last bar date (`YYYY-MM-DD`). Omitted means "latest available". */
@@ -982,11 +990,66 @@ function validateNativeScanEnvelope(value: unknown, allowEmptyRules: boolean): N
     } else if (source === 'activeNseEq' || source === 'activeBse') {
       rejectUnknownKeys(universeValue, ['source'], 'request.universe', issues);
       universe = { source };
+    } else if (source === 'exchangeFilter') {
+      rejectUnknownKeys(
+        universeValue,
+        ['source', 'exchange', 'seriesIn', 'activeOnly'],
+        'request.universe',
+        issues,
+      );
+      const exchange = checkIdentifier(
+        universeValue.exchange,
+        'request.universe.exchange',
+        issues,
+      );
+      let seriesIn: string[] | undefined;
+      if (universeValue.seriesIn !== undefined && universeValue.seriesIn !== null) {
+        if (!Array.isArray(universeValue.seriesIn)) {
+          issues.push({
+            path: 'request.universe.seriesIn',
+            code: 'not-an-array',
+            message: 'request.universe.seriesIn must be an array of strings.',
+          });
+        } else {
+          const parsedSeries: string[] = [];
+          universeValue.seriesIn.forEach((entry, index) => {
+            const item = checkIdentifier(
+              entry,
+              `request.universe.seriesIn[${index}]`,
+              issues,
+            );
+            if (item !== null) {
+              parsedSeries.push(item.toUpperCase());
+            }
+          });
+          seriesIn = parsedSeries;
+        }
+      }
+      let activeOnly: boolean | undefined;
+      if (universeValue.activeOnly !== undefined && universeValue.activeOnly !== null) {
+        if (typeof universeValue.activeOnly !== 'boolean') {
+          issues.push({
+            path: 'request.universe.activeOnly',
+            code: 'not-a-boolean',
+            message: 'request.universe.activeOnly must be a boolean.',
+          });
+        } else {
+          activeOnly = universeValue.activeOnly;
+        }
+      }
+      if (exchange) {
+        universe = {
+          source: 'exchangeFilter',
+          exchange: exchange.trim().toUpperCase().replace(/-/g, '_'),
+          ...(seriesIn !== undefined ? { seriesIn } : {}),
+          ...(activeOnly !== undefined ? { activeOnly } : {}),
+        };
+      }
     } else {
       issues.push({
         path: 'request.universe.source',
         code: 'unsupported-universe',
-        message: 'request.universe.source must be explicitTargets, activeNseEq or activeBse.',
+        message: 'request.universe.source must be explicitTargets, activeNseEq, activeBse or exchangeFilter.',
       });
     }
   }
@@ -1134,7 +1197,7 @@ export function createNativeScannerCapabilitiesV1(
     workerCount,
     supportedPatternIds: [...NATIVE_SUPPORTED_PATTERN_IDS],
     supportedIndicatorNames: ['sma', 'ema', 'rsi', 'atr', 'volumeSma'],
-    supportedUniverseSources: ['explicitTargets', 'activeNseEq', 'activeBse'],
+    supportedUniverseSources: ['explicitTargets', 'activeNseEq', 'activeBse', 'exchangeFilter'],
     maxLimits: NATIVE_SCAN_LIMITS,
   };
 }
