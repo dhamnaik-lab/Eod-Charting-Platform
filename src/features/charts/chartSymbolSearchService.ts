@@ -1,7 +1,7 @@
 import { getDesktopApi, type InstrumentSummary } from '@/platform';
-import type { SymbolExchangeFilter } from '@/types/desktop';
+import type { SymbolExchangeFilter, SymbolSeriesFilter } from '@/types/desktop';
 
-const SYMBOL_EXCHANGE_PREFIX_PATTERN = /^(NSE|BSE)\s*:\s*/i;
+const SYMBOL_EXCHANGE_PREFIX_PATTERN = /^([A-Za-z][A-Za-z0-9_-]{0,15})\s*:\s*/;
 
 export interface SymbolBrowserStatePatch {
   symbolBrowserItems: InstrumentSummary[];
@@ -29,19 +29,27 @@ export function buildEmptySymbolBrowserState(): SymbolBrowserStatePatch {
 export async function searchChartSymbols(
   activeDatabasePath: string | null,
   query: string,
+  exchange?: string | null,
+  seriesValues?: string[],
 ): Promise<InstrumentSummary[]> {
   const api = getDesktopApi();
   if (!api || !activeDatabasePath) {
     return [];
   }
 
-  return api.searchSymbols({ query });
+  return api.searchSymbols({
+    query,
+    exchange: exchange && exchange.trim().toLowerCase() !== 'all' ? exchange.trim() : null,
+    seriesValues: seriesValues && seriesValues.length > 0 ? seriesValues : undefined,
+  });
 }
 
 export async function loadSymbolBrowserState(
   activeDatabasePath: string | null,
   query: string,
   exchangeFilter: SymbolExchangeFilter,
+  seriesValues?: string[],
+  seriesFilter: SymbolSeriesFilter = 'all',
 ): Promise<SymbolBrowserLoadResult | null> {
   const api = getDesktopApi();
   if (!api || !activeDatabasePath) {
@@ -53,7 +61,8 @@ export async function loadSymbolBrowserState(
     query: parsedQuery.query,
     exchange: parsedQuery.exchangeFilter === 'all' ? null : parsedQuery.exchangeFilter,
     limit: 50000,
-    seriesFilter: 'all',
+    seriesFilter,
+    seriesValues: seriesValues && seriesValues.length > 0 ? seriesValues : undefined,
     includeInactive: true,
   });
 
@@ -78,6 +87,6 @@ export function parseSymbolBrowserQuery(
 
   return {
     query: query.slice(match[0].length).trimStart(),
-    exchangeFilter: match[1].toUpperCase() as Exclude<SymbolExchangeFilter, 'all'>,
+    exchangeFilter: match[1].toUpperCase().replace(/-/g, '_'),
   };
 }
