@@ -221,11 +221,16 @@ pub struct RuleV1 {
     pub expression: ExprV1,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub enum UniverseSourceV1 {
     ExplicitTargets,
     ActiveNseEq,
     ActiveBse,
+    ExchangeFilter {
+        exchange: String,
+        series_in: Option<Vec<String>>,
+        active_only: Option<bool>,
+    },
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -924,11 +929,69 @@ fn parse_native_scan_request(
                         targets: Vec::new(),
                     })
                 }
+                Some("exchangeFilter") => {
+                    reject_unknown_keys(
+                        universe,
+                        &["source", "exchange", "seriesIn", "activeOnly"],
+                        "request.universe",
+                        &mut issues,
+                    );
+                    let exchange = as_identifier(
+                        universe.get("exchange"),
+                        "request.universe.exchange",
+                        &mut issues,
+                    )?;
+                    let series_in = match universe.get("seriesIn") {
+                        None | Some(Value::Null) => None,
+                        Some(Value::Array(arr)) => {
+                            let mut parsed_series = Vec::with_capacity(arr.len());
+                            for (idx, item) in arr.iter().enumerate() {
+                                let Some(s) = as_identifier(
+                                    Some(item),
+                                    &format!("request.universe.seriesIn[{idx}]"),
+                                    &mut issues,
+                                ) else {
+                                    return None;
+                                };
+                                parsed_series.push(s.to_ascii_uppercase());
+                            }
+                            Some(parsed_series)
+                        }
+                        Some(_) => {
+                            issues.push(ValidationIssue::new(
+                                "request.universe.seriesIn",
+                                "not-an-array",
+                                "request.universe.seriesIn must be an array of strings.",
+                            ));
+                            return None;
+                        }
+                    };
+                    let active_only = match universe.get("activeOnly") {
+                        None | Some(Value::Null) => None,
+                        Some(Value::Bool(flag)) => Some(*flag),
+                        Some(_) => {
+                            issues.push(ValidationIssue::new(
+                                "request.universe.activeOnly",
+                                "not-a-boolean",
+                                "request.universe.activeOnly must be a boolean.",
+                            ));
+                            return None;
+                        }
+                    };
+                    Some(UniverseV1 {
+                        source: UniverseSourceV1::ExchangeFilter {
+                            exchange: exchange.trim().to_ascii_uppercase().replace('-', "_"),
+                            series_in,
+                            active_only,
+                        },
+                        targets: Vec::new(),
+                    })
+                }
                 _ => {
                     issues.push(ValidationIssue::new(
                         "request.universe.source",
                         "unsupported-universe",
-                        "request.universe.source must be explicitTargets, activeNseEq or activeBse.",
+                        "request.universe.source must be explicitTargets, activeNseEq, activeBse or exchangeFilter.",
                     ));
                     None
                 }

@@ -9,6 +9,9 @@
 //!   it; the narrower universe exists only because it is a distinct, explicit choice.
 //! - `activeBse` selects active BSE instruments; BSE security-code identity is preserved
 //!   by keeping the stored symbol untouched.
+//! - `exchangeFilter` selects instruments dynamically for any validated exchange
+//!   identifier (e.g. `NASDAQ`, `CRYPTO`, `NSE`, `BSE`), with optional `series_in` and
+//!   `active_only` filtering.
 //! - `explicitTargets` preserves caller order and removes case-insensitive duplicates.
 
 use super::ast::{UniverseSourceV1, UniverseV1};
@@ -32,7 +35,7 @@ pub fn enumerate_targets(
     connection: &Connection,
     universe: &UniverseV1,
 ) -> Result<Vec<ReservedTarget>, String> {
-    match universe.source {
+    match &universe.source {
         UniverseSourceV1::ExplicitTargets => Ok(universe
             .targets
             .iter()
@@ -43,6 +46,16 @@ pub fn enumerate_targets(
             .collect()),
         UniverseSourceV1::ActiveNseEq => enumerate_active(connection, "NSE", Some("EQ")),
         UniverseSourceV1::ActiveBse => enumerate_active(connection, "BSE", None),
+        UniverseSourceV1::ExchangeFilter {
+            exchange,
+            series_in,
+            active_only,
+        } => enumerate_exchange_filter(
+            connection,
+            exchange,
+            series_in.as_deref(),
+            active_only.unwrap_or(true),
+        ),
     }
 }
 
@@ -51,52 +64,92 @@ fn enumerate_active(
     exchange: &str,
     exact_series: Option<&str>,
 ) -> Result<Vec<ReservedTarget>, String> {
-    let mut statement = if exact_series.is_some() {
-        connection
-            .prepare(
-                "SELECT symbol FROM instruments
-                 WHERE exchange = ?
-                   AND COALESCE(is_active, 1) = 1
-                   AND UPPER(COALESCE(series, '')) = ?
-                 ORDER BY symbol ASC",
-            )
-            .map_err(|error| format!("Unable to enumerate {exchange} instruments: {error}"))?
+    let series_list = exact_series.map(|s| vec![s.to_string()]);
+    enumerate_exchange_filter(connection, exchange, series_list.as_deref(), true)
+}
+
+fn normalize_exchange_identifier(raw: &str) -> Result<String, String> {
+    let normalized = raw.trim().to_ascii_uppercase().replace('-', "_");
+    let valid = !normalized.is_empty()
+        && normalized.len() <= 32
+        && !normalized.eq_ignore_ascii_case("ALL")
+        && normalized
+            .bytes()
+            .next()
+            .is_some_and(|b| b.is_ascii_alphanumeric())
+        && normalized
+            .bytes()
+            .all(|b| b.is_ascii_alphanumeric() || b == b'_');
+    if !valid {
+        return Err(format!("Unsupported exchange identifier: {raw}"));
+    }
+    Ok(normalized)
+}
+
+fn enum_err(exchange: &str, error: rusqlite::Error) -> String {
+    format!("Unable to enumerate {exchange} instruments: {error}")
+}
+
+fn enumerate_exchange_filter(
+    connection: &Connection,
+    exchange: &str,
+    series_in: Option<&[String]>,
+    active_only: bool,
+) -> Result<Vec<ReservedTarget>, String> {
+    let exchange = normalize_exchange_identifier(exchange)?;
+    let normalized_series: Vec<String> = series_in
+        .unwrap_or(&[])
+        .iter()
+        .map(|s| s.trim().to_ascii_uppercase())
+        .filter(|s| !s.is_empty())
+        .collect();
+
+    let active_clause = if active_only {
+        " AND COALESCE(is_active, 1) = 1"
     } else {
-        connection
-            .prepare(
-                "SELECT symbol FROM instruments
-                 WHERE exchange = ?
-                   AND COALESCE(is_active, 1) = 1
-                 ORDER BY symbol ASC",
-            )
-            .map_err(|error| format!("Unable to enumerate {exchange} instruments: {error}"))?
+        ""
     };
+
+    let mut params: Vec<rusqlite::types::Value> = Vec::with_capacity(1 + normalized_series.len());
+    params.push(rusqlite::types::Value::Text(exchange.clone()));
+
+    let sql = if normalized_series.is_empty() {
+        format!(
+            "SELECT symbol FROM instruments
+             WHERE UPPER(TRIM(exchange)) = ?{active_clause}
+             ORDER BY symbol ASC"
+        )
+    } else {
+        let placeholders = vec!["?"; normalized_series.len()].join(", ");
+        for code in &normalized_series {
+            params.push(rusqlite::types::Value::Text(code.clone()));
+        }
+        format!(
+            "SELECT symbol FROM instruments
+             WHERE UPPER(TRIM(exchange)) = ?{active_clause}
+               AND UPPER(COALESCE(series, '')) IN ({placeholders})
+             ORDER BY symbol ASC"
+        )
+    };
+
+    let mut statement = connection
+        .prepare(&sql)
+        .map_err(|e| enum_err(&exchange, e))?;
+    let rows: Vec<Result<String, rusqlite::Error>> = statement
+        .query_map(rusqlite::params_from_iter(params), |row| row.get(0))
+        .map_err(|e| enum_err(&exchange, e))?
+        .collect();
 
     let mut seen = std::collections::BTreeSet::new();
     let mut targets = Vec::new();
-    // Two `query_map` closures are distinct types, so each branch is fully collected
-    // before the shared handling below instead of trying to unify the iterators.
-    let rows: Vec<Result<String, rusqlite::Error>> = if let Some(series) = exact_series {
-        statement
-            .query_map(rusqlite::params![exchange, series], |row| {
-                row.get::<_, String>(0)
-            })
-            .map_err(|error| format!("Unable to enumerate {exchange} instruments: {error}"))?
-            .collect()
-    } else {
-        statement
-            .query_map(rusqlite::params![exchange], |row| row.get::<_, String>(0))
-            .map_err(|error| format!("Unable to enumerate {exchange} instruments: {error}"))?
-            .collect()
-    };
     for row in rows {
-        let symbol = row.map_err(|error| format!("Unable to read instrument row: {error}"))?;
+        let symbol = row.map_err(|e| format!("Unable to read instrument row: {e}"))?;
         let trimmed = symbol.trim();
         if trimmed.is_empty() || !seen.insert(trimmed.to_ascii_uppercase()) {
             continue;
         }
         targets.push(ReservedTarget {
-            exchange: exchange.to_string(),
+            exchange: exchange.clone(),
             symbol: trimmed.to_string(),
         });
     }
@@ -140,7 +193,11 @@ mod tests {
                    ('DELISTED','NSE','EQ',0),
                    ('500180','BSE','B',1),
                    ('BSEONLY','BSE',NULL,1),
-                   ('BSEDELISTED','BSE','B',0);",
+                   ('BSEDELISTED','BSE','B',0),
+                   ('AAPL','NASDAQ','GS',1),
+                   ('MSFT','NASDAQ','GS',1),
+                   ('BTCUSD','CRYPTO','SPOT',1),
+                   ('OLDCOIN','CRYPTO','SPOT',0);",
             )
             .expect("insert fixtures");
         connection
@@ -197,6 +254,34 @@ mod tests {
             .map(|target| target.symbol.as_str())
             .collect();
         assert_eq!(symbols, vec!["500180", "BSEONLY"]);
+    }
+
+    #[test]
+    fn ns01_exchange_filter_enumerates_non_indian_venues_and_series() {
+        let connection = fixture_database();
+        let nasdaq = enumerate_targets(
+            &connection,
+            &universe(UniverseSourceV1::ExchangeFilter {
+                exchange: "NASDAQ".to_string(),
+                series_in: Some(vec!["GS".to_string()]),
+                active_only: Some(true),
+            }),
+        )
+        .expect("nasdaq");
+        let nasdaq_symbols: Vec<&str> = nasdaq.iter().map(|t| t.symbol.as_str()).collect();
+        assert_eq!(nasdaq_symbols, vec!["AAPL", "MSFT"]);
+
+        let crypto_all = enumerate_targets(
+            &connection,
+            &universe(UniverseSourceV1::ExchangeFilter {
+                exchange: "CRYPTO".to_string(),
+                series_in: None,
+                active_only: Some(false),
+            }),
+        )
+        .expect("crypto");
+        let crypto_symbols: Vec<&str> = crypto_all.iter().map(|t| t.symbol.as_str()).collect();
+        assert_eq!(crypto_symbols, vec!["BTCUSD", "OLDCOIN"]);
     }
 
     #[test]
