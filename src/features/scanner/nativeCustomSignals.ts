@@ -1,18 +1,21 @@
 import type { ChartSignalRule, IndicatorSource, SignalTarget } from '@/engine/types';
 import { ACTIVE_CUSTOM_SIGNAL_SCANNER_ID } from '@/plugins/scanner/signalScanners';
-import { NATIVE_SCAN_LIMITS, type NativeScanMatchV1, type NativeScanRequestV1 } from './nativeScanContract';
+import {
+  NATIVE_CUSTOM_SIGNAL_LIMITS,
+  isNativeCustomSignalCapability,
+  type NativeCustomSignalBindingV1,
+  type NativeCustomSignalCapabilitiesV1,
+  type NativeCustomSignalRequestV1,
+  type NativeCustomSignalRule,
+  type NativeScanMatchV1,
+} from '@/platform/nativeScanContract';
 
-const CUSTOM_SIGNAL_VERSION = 1;
-export const NATIVE_CUSTOM_SIGNAL_LIMITS = {
-  maxRules: 32,
-  maxPossibleResults: 4096,
-  maxEventBatchSize: 100,
-  maxRuleIdBytes: 128,
-  maxLabelBytes: 256,
-} as const;
-
-export type NativeCustomSignalCapabilitiesV1 = typeof NATIVE_CUSTOM_SIGNAL_LIMITS & {
-  evaluatorVersion: typeof CUSTOM_SIGNAL_VERSION;
+export {
+  NATIVE_CUSTOM_SIGNAL_LIMITS,
+  isNativeCustomSignalCapability,
+  type NativeCustomSignalCapabilitiesV1,
+  type NativeCustomSignalRequestV1,
+  type NativeCustomSignalRule,
 };
 
 const indicatorPlots = new Map<string, 'ema20' | 'sma50' | 'sma200' | 'rsi14'>([
@@ -27,40 +30,11 @@ const supportedShapes = new Set(['arrow_up', 'arrow_down', 'circle', 'square', '
 const supportedPositions = new Set(['above_bar', 'below_bar', 'on_series']);
 const utf8 = new TextEncoder();
 
-type Binding =
-  | { kind: 'constant'; value: number }
-  | { kind: 'indicator'; plot: 'ema20' | 'sma50' | 'sma200' | 'rsi14' }
-  | { kind: 'ohlc'; source: IndicatorSource };
-
-export type NativeCustomSignalRule = Pick<ChartSignalRule, 'id' | 'label' | 'conditionType' | 'shape' | 'position'> & {
-  seriesA: Binding;
-  seriesB: Binding;
-};
-
-export type NativeCustomSignalRequestV1 = Omit<NativeScanRequestV1, 'rules'> & {
-  customSignals: {
-    evaluatorVersion: typeof CUSTOM_SIGNAL_VERSION;
-    databaseIdentity: string;
-    rules: NativeCustomSignalRule[];
-  };
-};
-
 export function isNativeCustomSignalSelection(ids: readonly string[]): boolean {
   return ids.length === 1 && ids[0] === ACTIVE_CUSTOM_SIGNAL_SCANNER_ID;
 }
 
-export function isNativeCustomSignalCapability(value: unknown): value is NativeCustomSignalCapabilitiesV1 {
-  if (typeof value !== 'object' || value === null) return false;
-  const descriptor = value as Partial<NativeCustomSignalCapabilitiesV1>;
-  return descriptor.evaluatorVersion === CUSTOM_SIGNAL_VERSION &&
-    descriptor.maxRules === NATIVE_CUSTOM_SIGNAL_LIMITS.maxRules &&
-    descriptor.maxPossibleResults === NATIVE_CUSTOM_SIGNAL_LIMITS.maxPossibleResults &&
-    descriptor.maxEventBatchSize === NATIVE_CUSTOM_SIGNAL_LIMITS.maxEventBatchSize &&
-    descriptor.maxRuleIdBytes === NATIVE_CUSTOM_SIGNAL_LIMITS.maxRuleIdBytes &&
-    descriptor.maxLabelBytes === NATIVE_CUSTOM_SIGNAL_LIMITS.maxLabelBytes;
-}
-
-function resolveBinding(target: SignalTarget | undefined): Binding | null {
+function resolveBinding(target: SignalTarget | undefined): NativeCustomSignalBindingV1 | null {
   if (target == null) return { kind: 'ohlc', source: 'close' };
   if (typeof target !== 'object' || Array.isArray(target)) return null;
   if (target.staticValue != null) {

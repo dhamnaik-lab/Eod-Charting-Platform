@@ -14,9 +14,9 @@
  */
 
 import { getTauriCore, getNativeTauriEvent } from './tauriDesktop';
-import { isNativeCustomSignalCapability, type NativeCustomSignalRequestV1 } from '@/features/scanner/nativeCustomSignals';
 import type {
   NativeBarAlertBatchV1,
+  NativeCustomSignalRequestV1,
   NativeScanCancelAckV1,
   NativeScanCompleteEventV1,
   NativeScanErrorEventV1,
@@ -24,7 +24,7 @@ import type {
   NativeScanProgressEventV1,
   NativeScanRequestV1,
   NativeScannerCapabilitiesV1,
-} from '@/features/scanner/nativeScanContract';
+} from './nativeScanContract';
 import {
   NATIVE_SCAN_CONTRACT_VERSION,
   NATIVE_SCAN_EVENT_VERSION,
@@ -32,8 +32,9 @@ import {
   NATIVE_SIGNAL_PRESET_EVALUATOR_VERSION,
   createNativeScannerCapabilitiesV1,
   isNativeBarAlertCapability,
+  isNativeCustomSignalCapability,
   isNativeSignalPresetId,
-} from '@/features/scanner/nativeScanContract';
+} from './nativeScanContract';
 
 export const NATIVE_SCAN_EVENT_NAMES = {
   progress: 'scan:progress',
