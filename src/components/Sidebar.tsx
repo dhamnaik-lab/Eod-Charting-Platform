@@ -235,8 +235,12 @@ function createSeriesSettingsDraft(
   items: InstrumentSummary[],
   exchanges: readonly SymbolExchangeFilter[] = SYMBOL_SERIES_SETTING_EXCHANGES,
 ): SymbolSeriesSettingsDraft {
-  const visibleSeriesByExchange: Record<SymbolExchangeFilter, string[]> = {};
-  const defaultSelectedSeriesByExchange: Record<SymbolExchangeFilter, string[]> = {};
+  const visibleSeriesByExchange: Record<SymbolExchangeFilter, string[]> = {
+    all: buildDraftVisibleSeries(preferences, items, 'all'),
+  };
+  const defaultSelectedSeriesByExchange: Record<SymbolExchangeFilter, string[]> = {
+    all: buildDraftDefaultSeries(preferences, items, 'all'),
+  };
   exchanges.forEach((exchange) => {
     visibleSeriesByExchange[exchange] = buildDraftVisibleSeries(preferences, items, exchange);
     defaultSelectedSeriesByExchange[exchange] = buildDraftDefaultSeries(preferences, items, exchange);
