@@ -1,6 +1,12 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { renderToStaticMarkup } from 'react-dom/server';
-import { MarketMoversFilterControls, normalizeMarketMoversFilterDraft } from '../MarketMoversFilterControls';
+import {
+  MarketMoversFilterControls,
+  buildMarketMoversExchangeOptions,
+  formatMarketMoversAllExchangesLabel,
+  formatMarketMoversExchangeLabel,
+  normalizeMarketMoversFilterDraft,
+} from '../MarketMoversFilterControls';
 import { MarketMoversFullView } from '../MarketMoversFullView';
 import { useMarketMoversStore } from '../marketMoversStore';
 import type { MarketMoversFilterSettings, MarketMoversSnapshot } from '../marketMoversTypes';
@@ -92,5 +98,27 @@ describe('F-30 Market Movers controls parity', () => {
     expect(markup).toContain('TOP GAINERS');
     expect(markup).toContain('TOP LOSERS');
     expect(markup).toContain('>Filters</button>');
+  });
+
+  it('formats dynamic exchange labels and preserves custom selected exchanges in Full View', () => {
+    expect(formatMarketMoversAllExchangesLabel(['NSE', 'BSE'])).toBe('NSE + BSE');
+    expect(formatMarketMoversAllExchangesLabel(['NASDAQ', 'NYSE'])).toBe('NASDAQ + NYSE');
+    expect(formatMarketMoversAllExchangesLabel(['NSE', 'BSE', 'NASDAQ'])).toBe('All Exchanges (3)');
+    expect(formatMarketMoversAllExchangesLabel(['NASDAQ'])).toBe('All Exchanges');
+    expect(formatMarketMoversExchangeLabel('NASDAQ', ['NSE', 'BSE'])).toBe('NASDAQ');
+    expect(buildMarketMoversExchangeOptions(['NSE', 'BSE'], 'NASDAQ')).toEqual([
+      'NSE',
+      'BSE',
+      'NASDAQ',
+    ]);
+
+    useMarketMoversStore.setState({
+      settings: { ...draft, exchange: 'NASDAQ' },
+      snapshot: null,
+      status: 'idle',
+    });
+    const markup = renderToStaticMarkup(<MarketMoversFullView />);
+    expect(markup).toContain('<option value="NASDAQ" selected="">NASDAQ</option>');
+    expect(markup).toContain('NSE + BSE');
   });
 });

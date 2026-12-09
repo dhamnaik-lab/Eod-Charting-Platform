@@ -85,6 +85,7 @@ import type { ScannerDefinition, ScannerResult } from '@/plugins/scanner/types';
 import { MarketMoversFullView } from '@/features/marketMovers/MarketMoversFullView';
 
 const SCANNER_WINDOW_ID = 'scanner-window';
+const DEFAULT_SCANNER_EXCHANGES = ['NSE', 'BSE'];
 
 type UniverseSource = 'active-chart' | 'symbol-list' | 'watchlists';
 type ResultFamilyFilter = 'all' | 'core' | 'gap' | 'reversal' | 'continuation' | 'neutral-bilateral';
@@ -140,6 +141,7 @@ export function ScannerWindow() {
   const focusWindow = useWindowStore((state) => state.focusWindow);
   const closeWindow = useWindowStore((state) => state.closeWindow);
 
+  const [availableExchanges, setAvailableExchanges] = useState<string[]>(DEFAULT_SCANNER_EXCHANGES);
   const [exchange, setExchange] = useState('NSE');
   const [universeSource, setUniverseSource] = useState<UniverseSource>('active-chart');
   const [selectedScannerIds, setSelectedScannerIds] = useState<string[]>([]);
@@ -201,6 +203,10 @@ export function ScannerWindow() {
   const workspaceProfileRef = useRef<ScannerWorkspaceProfile | null>(null);
   const workspaceSaveGenerationRef = useRef(0);
 
+  const exchangeOptions = useMemo(
+    () => buildExchangeOptions(availableExchanges, exchange),
+    [availableExchanges, exchange],
+  );
   const activeTab = useMemo(
     () => getActiveChartTab(chartTabs, activeChartTabId),
     [chartTabs, activeChartTabId],
@@ -459,6 +465,34 @@ export function ScannerWindow() {
       focusWindow(SCANNER_WINDOW_ID);
     }
   }, [openRequestCount, isOpen, openWindow, focusWindow]);
+
+  useEffect(() => {
+    if (!isOpen) return;
+    let active = true;
+    const api = getDesktopApi() as { listExchanges?: () => Promise<string[]> } | null;
+    if (typeof api?.listExchanges === 'function') {
+      void api.listExchanges()
+        .then((exchanges) => {
+          if (!active) return;
+          const cleaned = Array.from(
+            new Set(
+              (exchanges ?? [])
+                .map((item) => item.trim().toUpperCase().replace(/-/g, '_'))
+                .filter(Boolean),
+            ),
+          );
+          setAvailableExchanges(cleaned.length > 0 ? cleaned : DEFAULT_SCANNER_EXCHANGES);
+        })
+        .catch(() => {
+          if (active) setAvailableExchanges(DEFAULT_SCANNER_EXCHANGES);
+        });
+    } else {
+      setAvailableExchanges(DEFAULT_SCANNER_EXCHANGES);
+    }
+    return () => {
+      active = false;
+    };
+  }, [isOpen, openRequestCount, activeDatabasePath]);
 
   useEffect(() => {
     if (!isOpen || !workspaceHydrated || !scannerRequestedSection) return;
@@ -1299,6 +1333,7 @@ export function ScannerWindow() {
             <ScannerFormulaPanel
               activeInstrument={activeInstrument}
               watchlists={watchlists}
+              availableExchanges={availableExchanges}
               draft={formulaDraft}
               onDraftChange={(updates) => setFormulaDraft((current) => ({ ...current, ...updates }))}
               canRun={Boolean(activeDatabasePath)}
@@ -1418,8 +1453,11 @@ export function ScannerWindow() {
                 <label style={fieldStyle}>
                   <span style={labelStyle}>Exchange</span>
                   <select style={inputStyle} value={exchange} onChange={(event) => setExchange(event.target.value)}>
-                    <option value="NSE">NSE</option>
-                    <option value="BSE">BSE</option>
+                    {exchangeOptions.map((item) => (
+                      <option key={item} value={item}>
+                        {item}
+                      </option>
+                    ))}
                   </select>
                 </label>
                 <div style={fieldStyle}>
@@ -1978,8 +2016,11 @@ export function ScannerWindow() {
                   <label style={fieldStyle}>
                     <span style={labelStyle}>Exchange</span>
                     <select style={inputStyle} value={exchange} onChange={(event) => setExchange(event.target.value)}>
-                      <option value="NSE">NSE</option>
-                      <option value="BSE">BSE</option>
+                      {exchangeOptions.map((item) => (
+                        <option key={item} value={item}>
+                          {item}
+                        </option>
+                      ))}
                     </select>
                   </label>
                   <div style={fieldStyle}>
@@ -2326,6 +2367,7 @@ export function ScannerWindow() {
 function ScannerFormulaPanel({
   activeInstrument,
   watchlists,
+  availableExchanges,
   draft,
   onDraftChange,
   canRun,
@@ -2335,6 +2377,7 @@ function ScannerFormulaPanel({
 }: {
   activeInstrument: InstrumentKey | null;
   watchlists: Watchlist[];
+  availableExchanges: readonly string[];
   draft: FormulaScannerDraft;
   onDraftChange: (updates: Partial<FormulaScannerDraft>) => void;
   canRun: boolean;
@@ -2345,6 +2388,7 @@ function ScannerFormulaPanel({
   const { formula, formulaName, predicates, predicate, validationError } = draft;
   const { universeSource, exchange, selectedWatchlistIds, lookbackBars, toDate } = draft;
   const selectedWatchlists = watchlists.filter(({ id }) => selectedWatchlistIds.includes(id));
+  const exchangeOptions = buildExchangeOptions(availableExchanges, exchange);
 
   const checkFormula = () => {
     try {
@@ -2425,8 +2469,11 @@ function ScannerFormulaPanel({
               <label style={fieldStyle}>
                 <span style={labelStyle}>Exchange</span>
                 <select style={inputStyle} value={exchange} onChange={(event) => onDraftChange({ exchange: event.target.value })}>
-                  <option value="NSE">NSE</option>
-                  <option value="BSE">BSE</option>
+                  {exchangeOptions.map((item) => (
+                    <option key={item} value={item}>
+                      {item}
+                    </option>
+                  ))}
                 </select>
               </label>
               <div style={fieldStyle}>
@@ -2498,6 +2545,15 @@ function ScannerFormulaPanel({
       ) : null}
     </form>
   );
+}
+
+function buildExchangeOptions(availableExchanges: readonly string[], selectedExchange: string): string[] {
+  const base = availableExchanges.length > 0 ? [...availableExchanges] : [...DEFAULT_SCANNER_EXCHANGES];
+  const trimmed = selectedExchange.trim();
+  if (trimmed && !base.includes(selectedExchange)) {
+    base.push(selectedExchange);
+  }
+  return base;
 }
 
 function formatValues(values: ScannerResult['values']): string {

@@ -647,6 +647,7 @@ pub struct NativeScannerCapabilitiesPayload {
     pub default_enabled: bool,
     pub worker_count: usize,
     pub supported_pattern_ids: Vec<&'static str>,
+    pub supported_universe_sources: Vec<&'static str>,
     pub signal_presets: NativeSignalPresetCapabilities,
     pub custom_signals: NativeCustomSignalCapabilities,
     pub bar_alerts: NativeBarAlertCapabilities,
@@ -700,6 +701,12 @@ fn build_capabilities_payload(
         default_enabled: true,
         worker_count: super::job::DEFAULT_WORKER_COUNT,
         supported_pattern_ids: super::ast::SUPPORTED_PATTERN_IDS.to_vec(),
+        supported_universe_sources: vec![
+            "explicitTargets",
+            "activeNseEq",
+            "activeBse",
+            "exchangeFilter",
+        ],
         signal_presets: NativeSignalPresetCapabilities {
             evaluator_version: super::preset_signals::EVALUATOR_VERSION,
             supported_ids: super::preset_signals::supported_ids()
@@ -1117,6 +1124,12 @@ mod tests {
         assert_eq!(capabilities.max_rules, 120);
         assert_eq!(capabilities.max_lookback_bars, 5000);
         assert_eq!(capabilities.supported_pattern_ids.len(), 98);
+        let sources = &capabilities.supported_universe_sources;
+        assert_eq!(sources.len(), 4);
+        assert_eq!(sources[0], "explicitTargets");
+        assert_eq!(sources[1], "activeNseEq");
+        assert_eq!(sources[2], "activeBse");
+        assert_eq!(sources[3], "exchangeFilter");
         assert_eq!(capabilities.custom_signals.max_rules, 32);
         assert_eq!(capabilities.bar_alerts.max_rules, 128);
         assert!(capabilities.bar_alerts.alert_only);

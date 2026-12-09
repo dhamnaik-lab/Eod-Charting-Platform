@@ -1,7 +1,14 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { useDailyMarketMovers } from './useDailyMarketMovers';
 import type { MarketMoversFilterSettings, NormalizedMoverRecord } from './marketMoversTypes';
-import { MarketMoversFilterControls, normalizeMarketMoversFilterDraft } from './MarketMoversFilterControls';
+import {
+  MarketMoversFilterControls,
+  buildMarketMoversExchangeOptions,
+  formatMarketMoversAllExchangesLabel,
+  formatMarketMoversExchangeLabel,
+  normalizeMarketMoversFilterDraft,
+  useMarketMoversExchanges,
+} from './MarketMoversFilterControls';
 import { marketMoversStyles } from './marketMoversStyles';
 import { useChartStore } from '@/store/chartStore';
 import type { SymbolExchangeFilter } from '@/platform';
@@ -26,8 +33,15 @@ export function MarketMoversFullView() {
   const [showFilters, setShowFilters] = useState(false);
   const [draftSettings, setDraftSettings] = useState<MarketMoversFilterSettings>(settings);
   const clickTimers = useRef(new Map<string, ReturnType<typeof setTimeout>>());
+  const activeDatabasePath = useChartStore((state) => state.snapshot?.activeDatabasePath ?? null);
   const activeChartTabId = useChartStore((state) => state.activeChartTabId);
   const duplicateChartTab = useChartStore((state) => state.duplicateChartTab);
+  const availableExchanges = useMarketMoversExchanges(activeDatabasePath);
+  const exchangeOptions = useMemo(
+    () => buildMarketMoversExchangeOptions(availableExchanges, settings.exchange),
+    [availableExchanges, settings.exchange],
+  );
+  const allExchangesLabel = formatMarketMoversAllExchangesLabel(availableExchanges);
 
   useEffect(
     () => () => {
@@ -76,9 +90,12 @@ export function MarketMoversFullView() {
         }
         style={marketMoversStyles.selectInput}
       >
-        <option value="NSE">NSE</option>
-        <option value="BSE">BSE</option>
-        <option value="all">NSE + BSE</option>
+        {exchangeOptions.map((exchange) => (
+          <option key={exchange} value={exchange}>
+            {exchange}
+          </option>
+        ))}
+        <option value="all">{allExchangesLabel}</option>
       </select>
     </label>
   );
@@ -203,8 +220,14 @@ export function MarketMoversFullView() {
     return renderEmptyWithFilters(null);
   }
 
-  const selectedExchangeLabel = settings.exchange === 'all' ? 'NSE + BSE' : settings.exchange;
-  const snapshotExchangeLabel = snapshot.exchange === 'all' ? 'NSE + BSE' : snapshot.exchange;
+  const selectedExchangeLabel = formatMarketMoversExchangeLabel(
+    settings.exchange,
+    availableExchanges,
+  );
+  const snapshotExchangeLabel = formatMarketMoversExchangeLabel(
+    snapshot.exchange,
+    availableExchanges,
+  );
 
   return (
     <div style={marketMoversStyles.container}>
