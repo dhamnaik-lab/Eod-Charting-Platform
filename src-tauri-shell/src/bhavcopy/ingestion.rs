@@ -1378,7 +1378,7 @@ pub(crate) fn lock_bhavcopy_checkpoint_lifecycle() -> AppResult<MutexGuard<'stat
 }
 
 /// AUD-H-03: true while recovery or a (background) checkpoint is running.
-pub(crate) fn bhavcopy_checkpoint_in_progress() -> bool {
+pub fn bhavcopy_checkpoint_in_progress() -> bool {
     matches!(
         BHAVCOPY_CHECKPOINT_LIFECYCLE_LOCK
             .get_or_init(|| Mutex::new(()))

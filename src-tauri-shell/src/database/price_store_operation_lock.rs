@@ -85,7 +85,7 @@ pub(crate) fn try_acquire_corporate_action_manual_operation(
 
 /// AUD-H-03: true while a Bhavcopy, Manual Import, quote change, database
 /// deletion or Corporate Actions write holds the price-store permit.
-pub(crate) fn price_store_operation_in_progress() -> bool {
+pub fn price_store_operation_in_progress() -> bool {
     matches!(operation_lock().try_lock(), Err(TryLockError::WouldBlock))
 }
 

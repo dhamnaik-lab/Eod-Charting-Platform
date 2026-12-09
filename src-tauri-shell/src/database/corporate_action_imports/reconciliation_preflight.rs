@@ -1795,9 +1795,11 @@ fn open_validated_read_only(db: &Path) -> AppResult<Connection> {
         .map_err(|e| e.to_string())?;
     Ok(c)
 }
+/// Explicit preflight identity version; bump when reconciliation preflight semantics change.
+const PREFLIGHT_BUILD_IDENTITY_VERSION: &str = "reconciliation-preflight/v1";
+
 fn build_identity() -> String {
-    let bytes = include_bytes!(concat!(env!("CARGO_MANIFEST_DIR"), "/gen/build-info.json"));
-    format!("{}:{:X}", env!("CARGO_PKG_VERSION"), Sha256::digest(bytes))
+    format!("{}:{}", env!("CARGO_PKG_VERSION"), PREFLIGHT_BUILD_IDENTITY_VERSION)
 }
 
 fn expected_context_path(folder: &Path, expected: &str) -> Result<String, (&'static str, String)> {

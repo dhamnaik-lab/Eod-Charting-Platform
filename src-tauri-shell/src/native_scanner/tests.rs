@@ -1946,7 +1946,7 @@ fn wp07b_full_69_builtin_rules_single_pass_across_nse_series_and_bse_codes() {
 fn seed_phase3_full_database(folder: &Path) -> Connection {
     let db_path = folder.join("market-data.sqlite3");
     let conn = Connection::open(&db_path).expect("open phase3 db");
-    crate::prepare_database_connection(&conn).expect("bootstrap schema");
+    crate::database::prepare_database_connection(&conn).expect("bootstrap schema");
     conn.execute(
         "INSERT OR REPLACE INTO settings (key, value) VALUES ('price_storage_mode', 'hybrid')",
         [],

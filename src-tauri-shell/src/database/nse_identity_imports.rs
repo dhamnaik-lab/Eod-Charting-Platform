@@ -1863,8 +1863,12 @@ fn preview_nse_historical_identity_archive_internal(
                 .execute_batch("ROLLBACK")
                 .map_err(|error| error.to_string())?;
             result.applied = false;
-            let er2c2_shadow = evaluate_nse_i4_er2_shadow(connection, &snapshot, &result);
-            let _er2c2_shadow_summary = summarize_nse_i4_er2_shadow(&er2c2_shadow);
+            // ER2-C2 shadow evidence is discarded at runtime; evaluate it only under test.
+            #[cfg(test)]
+            {
+                let er2c2_shadow = evaluate_nse_i4_er2_shadow(connection, &snapshot, &result);
+                let _er2c2_shadow_summary = summarize_nse_i4_er2_shadow(&er2c2_shadow);
+            }
             Ok(result)
         }
         Err(error) => {
@@ -3433,8 +3437,12 @@ fn preview_nse_current_universe_sync_internal(
 ) -> AppResult<NseCurrentUniverseSyncResult> {
     let plan = build_nse_current_universe_sync_plan(connection, input, default_archive_root)?;
     let plan_sha256 = nse_current_universe_plan_sha256(&plan);
-    let er2c1_shadow = evaluate_nse_i3_er2_shadow(connection, input, &plan);
-    let _er2c1_shadow_summary = summarize_nse_i3_er2_shadow(&er2c1_shadow);
+    // ER2-C1 shadow evidence is discarded at runtime; evaluate it only under test.
+    #[cfg(test)]
+    {
+        let er2c1_shadow = evaluate_nse_i3_er2_shadow(connection, input, &plan);
+        let _er2c1_shadow_summary = summarize_nse_i3_er2_shadow(&er2c1_shadow);
+    }
     Ok(plan_into_result(plan, false, plan_sha256))
 }
 

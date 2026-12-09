@@ -429,33 +429,14 @@ fn field(h: &mut Sha256, bytes: &[u8]) {
     h.update(bytes);
 }
 
-// Explicit source compatibility: rebuilding without a policy/dependency-code change is safe.
-// Include transitive policy owners, including embedded identity authority and price routing.
+/// Explicit algorithm compatibility version for prepared dividend validation scopes.
+/// Bump this whenever dividend validation policy, identity authority, price routing,
+/// or any dependency those rules read changes; it replaces compile-time source embedding.
+const DIVIDEND_VALIDATION_ALGORITHM_VERSION: &str = "dividend-validation-algorithm/v1";
+
 fn algorithm_hash() -> String {
     let mut h = Sha256::new();
-    for bytes in [
-        include_bytes!("dividend_validation_cache.rs").as_slice(),
-        include_bytes!("auto_approval.rs").as_slice(),
-        include_bytes!("../corporate_action_imports.rs").as_slice(),
-        include_bytes!("split_bonus_terms.rs").as_slice(),
-        include_bytes!("simple_cash_dividend_evidence.rs").as_slice(),
-        include_bytes!("event_identity_resolution.rs").as_slice(),
-        include_bytes!("event_identity_authority.rs").as_slice(),
-        include_bytes!("v114e_event_identity_authority.json").as_slice(),
-        include_bytes!("historical_isin_transition.rs").as_slice(),
-        include_bytes!("dated_symbol_chain.rs").as_slice(),
-        include_bytes!("event_price_route.rs").as_slice(),
-        include_bytes!("../eod_data.rs").as_slice(),
-        include_bytes!("../instrument_mutations.rs").as_slice(),
-        include_bytes!("../binary_eod.rs").as_slice(),
-        include_bytes!("../storage_mode.rs").as_slice(),
-        include_bytes!("../nse_identity_imports.rs").as_slice(),
-        include_bytes!("../official_source_urls.rs").as_slice(),
-        include_bytes!("../../database.rs").as_slice(),
-        include_bytes!("../../../Cargo.lock").as_slice(),
-    ] {
-        field(&mut h, bytes);
-    }
+    field(&mut h, DIVIDEND_VALIDATION_ALGORITHM_VERSION.as_bytes());
     format!("{:x}", h.finalize())
 }
 
@@ -811,12 +792,12 @@ mod tests {
         c.execute_batch("CREATE TABLE groups(id INTEGER PRIMARY KEY,exchange TEXT,ex_date TEXT,symbol TEXT,isin TEXT);
             INSERT INTO groups VALUES(1,'nse','2026-01-01','old','OLDISIN'),(2,'NSE','2026-01-02','NEW','NEWISIN'),
                 (3,'NSE','2026-01-01',NULL,NULL),(4,'BSE','2026-01-01','OLD','OLDISIN'),
-                (5,'NSE',NULL,'',''),(6,'NSE','2026-03-01','ä','RAW');").unwrap();
+                (5,'NSE',NULL,'',''),(6,'NSE','2026-03-01','Ã¤','RAW');").unwrap();
         let index = GroupIndex::load(&c, "groups", "ex_date").unwrap();
         for (exchange, date, names, isins) in [
             ("NSE", "2026-01-01", vec!["new"], vec!["OLDISIN"]),
             ("nse", "none", vec![""], vec![""]),
-            ("NSE", "none", vec!["Ä"], vec!["raw"]),
+            ("NSE", "none", vec!["Ã„"], vec!["raw"]),
         ] {
             let names: BTreeSet<String> = names.into_iter().map(String::from).collect();
             let isins: BTreeSet<String> = isins.into_iter().map(String::from).collect();

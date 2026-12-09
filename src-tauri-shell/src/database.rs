@@ -20,11 +20,11 @@ pub(crate) mod storage_paths;
 #[cfg(all(windows, feature = "wp02-acceptance"))]
 pub(crate) use self::connection_registry::wp02_acceptance::{AcceptanceRegistry, AcceptanceSlot};
 mod database_deletion;
-pub(crate) use self::database_deletion::require_unblocked as require_database_not_marked;
+pub use self::database_deletion::require_unblocked as require_database_not_marked;
 mod corporate_action_history;
 mod corporate_action_imports;
 mod daily_market_snapshot;
-pub(crate) mod database_use;
+pub mod database_use;
 mod dnn_research_export;
 pub mod eod_binary_state;
 mod eod_data;
@@ -75,10 +75,11 @@ pub use self::connection_registry::{
     get_app_snapshot, get_db_stats, open_database_interactive, remove_recent_database,
     ActiveDatabaseConnectionState,
 };
+pub use self::connection_registry::{ensure_registry_initialized, with_active_connection};
 pub(crate) use self::connection_registry::{
-    ensure_registry_initialized, get_active_database_file_path, get_app_snapshot_internal,
-    invalidate_cached_db_stats, open_connection_for_folder, open_read_only_connection_for_folder,
-    resolve_active_database_folder, with_active_connection,
+    get_active_database_file_path, get_app_snapshot_internal, invalidate_cached_db_stats,
+    open_connection_for_folder, open_read_only_connection_for_folder,
+    resolve_active_database_folder,
 };
 pub use self::corporate_action_history::{
     list_corporate_action_activity_runs, list_corporate_action_validation_report_items,
@@ -104,7 +105,8 @@ pub use self::corporate_action_imports::{
     revoke_corporate_action_approval, run_corporate_action_scan,
     sync_corporate_action_informational_closures,
 };
-pub(crate) use self::corporate_action_imports::{
+#[cfg(any(test, feature = "maintenance-cli"))]
+pub use self::corporate_action_imports::{
     try_run_controlled_identity_repair_maintenance, try_run_event_identity_resolution_maintenance,
     try_run_five_pair_consolidation_apply_maintenance, try_run_five_pair_consolidation_maintenance,
     try_run_historical_isin_bootstrap_maintenance,
@@ -155,10 +157,10 @@ pub use self::official_source_version_history::{
     OfficialSourceConfigurationAuthority, OfficialSourceHistoryEntry,
     SaveOfficialSourceUrlsReviewedInput, SaveOfficialSourceUrlsReviewedResult,
 };
+pub use self::price_store_operation_lock::price_store_operation_in_progress;
 pub(crate) use self::price_store_operation_lock::{
-    lock_recovering_poison, price_store_operation_in_progress,
-    try_acquire_corporate_action_manual_operation, try_acquire_price_store_operation,
-    PriceStoreOperationKind,
+    lock_recovering_poison, try_acquire_corporate_action_manual_operation,
+    try_acquire_price_store_operation, PriceStoreOperationKind,
 };
 use self::quotes::{
     delete_quote_coordinated, delete_quote_date_scope_coordinated, delete_quote_range_coordinated,

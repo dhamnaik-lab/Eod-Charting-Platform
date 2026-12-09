@@ -22,7 +22,7 @@ const RUNTIME_LOG_FILE_NAME: &str = "app-runtime.log";
 static RUNTIME_LOG_FILE: OnceLock<PathBuf> = OnceLock::new();
 
 #[derive(Clone, Debug)]
-pub(crate) struct RuntimeContext {
+pub struct RuntimeContext {
     pub data_mode: &'static str,
     pub build_profile: &'static str,
     pub data_dir: PathBuf,
@@ -34,7 +34,7 @@ pub(crate) struct RuntimeContext {
 
 #[derive(Clone, Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
-pub(crate) struct RuntimeDiagnostics {
+pub struct RuntimeDiagnostics {
     pub data_mode: &'static str,
     pub build_profile: &'static str,
     pub data_dir: String,
@@ -58,7 +58,7 @@ impl RuntimeContext {
     }
 }
 
-pub(crate) fn resolve_runtime_context(app: &AppHandle) -> AppResult<RuntimeContext> {
+pub fn resolve_runtime_context(app: &AppHandle) -> AppResult<RuntimeContext> {
     let context = build_runtime_context(app)?;
     let _ = RUNTIME_LOG_FILE.set(context.log_file.clone());
     Ok(context)
@@ -117,7 +117,7 @@ fn build_runtime_context(app: &AppHandle) -> AppResult<RuntimeContext> {
     })
 }
 
-pub(crate) fn log_runtime_event(
+pub fn log_runtime_event(
     app: &AppHandle,
     level: &str,
     message: &str,
@@ -153,7 +153,7 @@ fn append_runtime_log_line(log_file: &Path, level: &str, message: &str, details:
     }
 }
 
-pub(crate) fn format_startup_error(error: &str) -> String {
+pub fn format_startup_error(error: &str) -> String {
     [
         "EOD Chart could not start.",
         "",

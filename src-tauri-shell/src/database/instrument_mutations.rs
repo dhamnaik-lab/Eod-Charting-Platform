@@ -1313,6 +1313,7 @@ pub(super) fn upsert_instrument_isin_history_evidence(
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
+#[cfg_attr(not(any(test, feature = "maintenance-cli")), allow(dead_code))]
 pub(super) enum StrictHistoricalIsinInsertOutcome {
     Inserted(i64),
     MatchingV192Row(i64),
@@ -1323,6 +1324,7 @@ pub(super) enum StrictHistoricalIsinInsertOutcome {
     },
 }
 
+#[cfg_attr(not(any(test, feature = "maintenance-cli")), allow(dead_code))]
 pub(super) fn insert_historical_isin_evidence_strict_no_promotion(
     connection: &Connection,
     exchange: &str,
@@ -1436,6 +1438,7 @@ pub(super) fn insert_historical_isin_evidence_strict_no_promotion(
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
+#[cfg_attr(not(any(test, feature = "maintenance-cli")), allow(dead_code))]
 pub(super) enum V113B1StrictHistoricalIsinInsertOutcome {
     Inserted(i64),
     MatchingAuthorizedRow(i64),
@@ -1451,6 +1454,7 @@ pub(super) enum V113B1StrictHistoricalIsinInsertOutcome {
 /// This intentionally does not call the ordinary upsert path and therefore has
 /// no Corporate Action promotion side effect. An existing row is idempotent
 /// only when the exact authorized source/source_ref/note provenance matches.
+#[cfg_attr(not(any(test, feature = "maintenance-cli")), allow(dead_code))]
 pub(super) fn insert_historical_isin_evidence_v113b1_strict_no_promotion(
     connection: &Connection,
     exchange: &str,

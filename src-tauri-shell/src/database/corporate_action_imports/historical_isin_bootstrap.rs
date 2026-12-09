@@ -1996,7 +1996,7 @@ pub(crate) fn run_historical_isin_bootstrap_maintenance(
     }
 }
 
-pub(crate) fn try_run_historical_isin_bootstrap_maintenance(
+pub fn try_run_historical_isin_bootstrap_maintenance(
     args: impl IntoIterator<Item = String>,
 ) -> AppResult<Option<i32>> {
     let Some(input) = parse_historical_isin_bootstrap_maintenance_args(args)? else {

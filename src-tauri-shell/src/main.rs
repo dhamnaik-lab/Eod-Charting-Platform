@@ -1,32 +1,13 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
-mod app_profile;
-mod bhavcopy;
-mod bhavcopy_recovery;
-mod database;
-mod imports;
-mod manual_import_recovery;
-#[allow(dead_code)]
-mod native_scanner;
-mod nifty_history;
-mod plugin_data;
-mod runtime;
-#[allow(dead_code)]
-mod scanner_breakaway_gap;
-#[allow(dead_code)]
-mod scanner_common_gap;
-#[allow(dead_code)]
-mod scanner_contract;
-#[allow(dead_code)]
-mod scanner_exhaustion_gap;
-#[allow(dead_code)]
-mod scanner_runaway_gap;
-mod ui_thread;
+// #[tauri::command] helper macros are exported at the library crate root.
+#[allow(unused_imports)]
+use eod_charting_platform_shell::*;
+use eod_charting_platform_shell::{
+    app_profile, bhavcopy, database, imports, native_scanner, nifty_history, plugin_data, runtime,
+};
 #[cfg(all(windows, feature = "wp02-acceptance"))]
-mod wp02_acceptance;
-
-#[cfg(all(not(windows), feature = "wp02-acceptance"))]
-compile_error!("The WP-02 acceptance shell requires Windows.");
+use eod_charting_platform_shell::wp02_acceptance;
 
 use app_profile::*;
 use bhavcopy::*;
@@ -872,78 +853,6 @@ fn main() {
     if args.get(1).is_some_and(|flag| flag == "--wp02-acceptance") {
         eprintln!("WP-02 acceptance requires the acceptance-only build.");
         std::process::exit(1);
-    }
-
-    let _maintenance_database_use = if args.iter().any(|arg| {
-        arg.to_str()
-            .is_some_and(|arg| arg.starts_with("--maintenance-corporate-action-"))
-    }) {
-        match database::database_use::acquire_use() {
-            Ok(permit) => {
-                for pair in args.windows(2).filter(|pair| pair[0] == "--database-file") {
-                    let path = std::path::Path::new(&pair[1]);
-                    let folder = path
-                        .parent()
-                        .filter(|p| !p.as_os_str().is_empty())
-                        .unwrap_or_else(|| std::path::Path::new("."));
-                    if let Err(error) = database::require_database_not_marked(folder) {
-                        eprintln!("{error}");
-                        std::process::exit(1);
-                    }
-                }
-                Some(permit)
-            }
-            Err(error) => {
-                eprintln!("{error}");
-                std::process::exit(1);
-            }
-        }
-    } else {
-        None
-    };
-    match try_run_five_pair_consolidation_apply_maintenance(std::env::args()) {
-        Ok(Some(exit_code)) => std::process::exit(exit_code),
-        Ok(None) => {}
-        Err(error) => {
-            eprintln!("V1.14X five-pair live Apply maintenance failed: {error}");
-            std::process::exit(1);
-        }
-    }
-
-    match try_run_five_pair_consolidation_maintenance(std::env::args()) {
-        Ok(Some(exit_code)) => std::process::exit(exit_code),
-        Ok(None) => {}
-        Err(error) => {
-            eprintln!("V1.14W five-pair consolidation maintenance failed: {error}");
-            std::process::exit(1);
-        }
-    }
-
-    match try_run_event_identity_resolution_maintenance(std::env::args()) {
-        Ok(Some(exit_code)) => std::process::exit(exit_code),
-        Ok(None) => {}
-        Err(error) => {
-            eprintln!("V1.14E event identity resolution maintenance failed: {error}");
-            std::process::exit(1);
-        }
-    }
-
-    match try_run_controlled_identity_repair_maintenance(std::env::args()) {
-        Ok(Some(exit_code)) => std::process::exit(exit_code),
-        Ok(None) => {}
-        Err(error) => {
-            eprintln!("V1.13B-1 controlled identity repair maintenance failed: {error}");
-            std::process::exit(1);
-        }
-    }
-
-    match try_run_historical_isin_bootstrap_maintenance(std::env::args()) {
-        Ok(Some(exit_code)) => std::process::exit(exit_code),
-        Ok(None) => {}
-        Err(error) => {
-            eprintln!("V1.9.2 historical ISIN bootstrap maintenance failed: {error}");
-            std::process::exit(1);
-        }
     }
 
     let result = tauri::Builder::default()

@@ -9,7 +9,7 @@ const RESPONSE_HEADER_BYTES: usize = 4 * 1024;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize, Serialize)]
 #[serde(rename_all = "camelCase")]
-pub(crate) enum PageKind {
+pub enum PageKind {
     Matches,
     Coverage,
 }
@@ -33,7 +33,7 @@ struct Position {
 
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
-pub(crate) struct ResultPage {
+pub struct ResultPage {
     pub(super) schema_version: u32,
     run_id: String,
     kind: PageKind,

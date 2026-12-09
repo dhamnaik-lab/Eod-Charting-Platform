@@ -240,7 +240,7 @@ pub async fn get_db_stats(app: AppHandle) -> AppResult<Option<DbStats>> {
     .map_err(|error| error.to_string())?
 }
 
-pub(crate) fn ensure_registry_initialized(app: &AppHandle) -> AppResult<()> {
+pub fn ensure_registry_initialized(app: &AppHandle) -> AppResult<()> {
     let _permit = database_use::acquire_use()?;
     let (folder, revision) = {
         let _registry = database_use::lock_registry()?;
@@ -945,7 +945,7 @@ fn snapshot_locked(
     })
 }
 
-pub(crate) fn with_active_connection<T, F>(app: &AppHandle, callback: F) -> AppResult<Option<T>>
+pub fn with_active_connection<T, F>(app: &AppHandle, callback: F) -> AppResult<Option<T>>
 where
     F: FnOnce(&Connection) -> AppResult<T>,
 {
