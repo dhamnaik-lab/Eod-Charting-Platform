@@ -72,7 +72,7 @@ import {
   validateNativeCustomSignalEnvelope,
   type NativeSupportedPatternId,
   validateNativeScanRequestV1,
-} from '@/features/scanner/nativeScanContract';
+} from '@/platform/nativeScanContract';
 import {
   CANONICAL_ADJUSTED_SCANNER_PRICE_BASIS,
   type ScannerChartPriceBasis,
