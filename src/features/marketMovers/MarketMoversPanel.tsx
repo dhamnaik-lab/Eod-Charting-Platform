@@ -2,7 +2,14 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { createPortal } from 'react-dom';
 import { useDailyMarketMovers } from './useDailyMarketMovers';
 import { MarketMoverRow } from './MarketMoverRow';
-import { MarketMoversFilterControls, normalizeMarketMoversFilterDraft } from './MarketMoversFilterControls';
+import {
+  MarketMoversFilterControls,
+  buildMarketMoversExchangeOptions,
+  formatMarketMoversAllExchangesLabel,
+  formatMarketMoversExchangeLabel,
+  normalizeMarketMoversFilterDraft,
+  useMarketMoversExchanges,
+} from './MarketMoversFilterControls';
 import type {
   MarketMoversFilterSettings,
   MarketMoversTab,
@@ -44,11 +51,18 @@ export function MarketMoversPanel({ onOpenFullView }: MarketMoversPanelProps) {
   const filterButtonRef = useRef<HTMLButtonElement>(null);
   const listRef = useRef<HTMLDivElement>(null);
 
+  const activeDatabasePath = useChartStore((state) => state.snapshot?.activeDatabasePath ?? null);
   const loadInstrument = useChartStore((state) => state.loadInstrument);
   const duplicateChartTab = useChartStore((state) => state.duplicateChartTab);
   const activeChartTabId = useChartStore((state) => state.activeChartTabId);
   const addToast = useChartStore((state) => state.addToast);
   const openScannerWindow = useUiStore((state) => state.openScannerWindow);
+  const availableExchanges = useMarketMoversExchanges(activeDatabasePath);
+  const exchangeOptions = useMemo(
+    () => buildMarketMoversExchangeOptions(availableExchanges, settings.exchange),
+    [availableExchanges, settings.exchange],
+  );
+  const allExchangesLabel = formatMarketMoversAllExchangesLabel(availableExchanges);
 
   const activeRecords = useMemo(() => {
     if (!snapshot) return [];
@@ -199,9 +213,7 @@ export function MarketMoversPanel({ onOpenFullView }: MarketMoversPanelProps) {
   };
 
   const snapshotExchangeLabel = snapshot
-    ? snapshot.exchange === 'all'
-      ? 'NSE + BSE'
-      : snapshot.exchange
+    ? formatMarketMoversExchangeLabel(snapshot.exchange, availableExchanges)
     : null;
 
   return (
@@ -231,9 +243,12 @@ export function MarketMoversPanel({ onOpenFullView }: MarketMoversPanelProps) {
             }
             style={marketMoversStyles.selectInput}
           >
-            <option value="NSE">NSE</option>
-            <option value="BSE">BSE</option>
-            <option value="all">NSE + BSE</option>
+            {exchangeOptions.map((exchange) => (
+              <option key={exchange} value={exchange}>
+                {exchange}
+              </option>
+            ))}
+            <option value="all">{allExchangesLabel}</option>
           </select>
           <span>All Equity</span>
         </div>
