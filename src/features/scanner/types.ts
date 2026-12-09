@@ -2,7 +2,7 @@ import type { EodRow, InstrumentKey } from '@/platform';
 import type { EodAlertRule, EodAlertTrigger } from '@/features/alerts/eodAlerts';
 import type { ChartPatternMetadata, ChartPatternResultDetails } from '@/features/chartPatterns/types';
 import type { NativePriceBasis } from './nativeScanContract';
-import type { ScannerChartPriceBasis } from '@/plugins/scanner/scannerChartPriceBasis';
+import type { ScannerChartPriceBasis } from './scannerChartPriceBasis';
 
 export type ScannerDirection = 'bullish' | 'bearish' | 'neutral';
 export type ScannerPriority = 1 | 2 | 3;

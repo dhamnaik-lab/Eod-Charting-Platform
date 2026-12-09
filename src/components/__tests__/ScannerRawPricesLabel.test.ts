@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import {
   CANONICAL_ADJUSTED_SCANNER_PRICE_BASIS,
   RAW_SCANNER_PRICE_BASIS,
-} from '@/plugins/scanner/scannerChartPriceBasis';
+} from '@/features/scanner/scannerChartPriceBasis';
 
 // Phase 3: Scanner defaults to canonical Option A Adjusted prices and tracks the
 // active result price basis dynamically while keeping Custom Formula scans on Raw prices.
@@ -31,7 +31,7 @@ describe('scanner results price-basis label and selector', () => {
     expect(source).toContain('Raw (Unadjusted)');
     expect(source).toContain("setResultPriceBasis('raw');");
 
-    const runner = readFileSync('src/plugins/scanner/scannerRunner.ts', 'utf8');
+    const runner = readFileSync('src/features/scanner/scannerRunner.ts', 'utf8');
     const formulaSection = runner.slice(runner.indexOf('runCustomFormulaScannerBatch'));
     expect(formulaSection).toMatch(/adjusted:\s*false/);
     expect(formulaSection).not.toMatch(/adjusted:\s*true/);
