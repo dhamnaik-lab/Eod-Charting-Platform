@@ -130,6 +130,22 @@ describe('marketMoversStore', () => {
     expect(useMarketMoversStore.getState().dirty).toBe(true);
   });
 
+  it('normalizes and preserves arbitrary dynamic exchanges in setSettings', () => {
+    useMarketMoversStore.setState({ dirty: false });
+    useMarketMoversStore.getState().setSettings({ exchange: 'nasdaq' });
+    expect(useMarketMoversStore.getState().settings.exchange).toBe('NASDAQ');
+    expect(useMarketMoversStore.getState().dirty).toBe(true);
+
+    useMarketMoversStore.getState().setSettings({ exchange: 'nyse-arca' });
+    expect(useMarketMoversStore.getState().settings.exchange).toBe('NYSE_ARCA');
+
+    useMarketMoversStore.getState().setSettings({ exchange: 'ALL' });
+    expect(useMarketMoversStore.getState().settings.exchange).toBe('all');
+
+    useMarketMoversStore.getState().setSettings({ exchange: 'invalid exchange!' });
+    expect(useMarketMoversStore.getState().settings.exchange).toBe('NSE');
+  });
+
   it('does not mark result-count-only changes dirty or start a scan', () => {
     const getDailyMarketSnapshot = vi.fn();
     vi.spyOn(desktop, 'getDesktopApi').mockReturnValue({
