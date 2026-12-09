@@ -2,7 +2,9 @@
 pub mod app_profile;
 pub mod bhavcopy;
 pub mod bhavcopy_recovery;
+pub mod browser_collector;
 pub mod database;
+pub mod http_transport;
 pub mod imports;
 pub mod manual_import_recovery;
 #[allow(dead_code)]

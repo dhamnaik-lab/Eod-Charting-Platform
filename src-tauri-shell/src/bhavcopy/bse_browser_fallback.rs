@@ -1,13 +1,13 @@
 //! Internal transport fallback for the same official daily sources. Never
 //! converts security-wise history into Bhavcopy or guesses an instrument name.
 use super::{
-    bse_price_history::{collect_official, BrowserRequest},
     calendar::parse_trade_date,
     parsers::{extract_first_csv_from_zip, normalize_bse_index_archive_json},
     sources::{generate_bse_candidates, generate_bse_index_candidates},
     transport::{is_html_response, parse_bse_api_filename},
     types::*,
 };
+use crate::browser_collector::{collect_official, BrowserRequest};
 use serde_json::Value;
 use std::{
     collections::BTreeMap,
@@ -472,7 +472,7 @@ mod tests {
                     let stop = Arc::new(AtomicBool::new(false));
                     let staged = fallback
                         .recover_with(&handle, &task, stop.clone(), |scope| {
-                            let bytes = super::super::bse_price_history::collect_proof(
+                            let bytes = crate::browser_collector::collect_proof(
                                 handle.clone(),
                                 scope.clone(),
                                 data.clone(),

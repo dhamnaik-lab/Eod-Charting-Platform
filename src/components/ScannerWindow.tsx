@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { getLoadedScannerPriceBasis, resolveScannerOverlayPriceBasis } from '@/plugins/scanner/scannerChartPriceBasis';
+import { getLoadedScannerPriceBasis, resolveScannerOverlayPriceBasis } from '@/features/scanner/scannerChartPriceBasis';
 import type { NativePriceBasis } from '@/features/scanner/nativeScanContract';
 import { FloatingWindow } from '@/components/FloatingWindow';
 import { readAppSettings, writeAppSettings } from '@/features/app/appSettingsService';
@@ -31,7 +31,7 @@ import {
   parsePositiveInteger,
   resolveScannerTargets,
   type ScannerLookbackBars,
-} from '@/plugins/scanner/scannerRunConfig';
+} from '@/features/scanner/scannerRunConfig';
 import {
   CUSTOM_FORMULA_SCANNER_ID,
   FORMULA_LOOKBACK_MAX,
@@ -40,8 +40,8 @@ import {
   runCoreEodScannerBatch,
   runCustomFormulaScannerBatch,
   type FormulaScannerRunRequest,
-} from '@/plugins/scanner/scannerRunner';
-import { createScanDatabaseGuard } from '@/plugins/scanner/scanDatabaseGuard';
+} from '@/features/scanner/scannerRunner';
+import { createScanDatabaseGuard } from '@/features/scanner/scanDatabaseGuard';
 import {
   canPrecheckNativeAlertRules,
   canRunAlertScanNatively,
@@ -51,7 +51,7 @@ import {
   formatAlertScanCompletionStatus,
   formatScannerCompletionStatus,
   runNativeOrTypeScriptScannerBatch,
-} from '@/plugins/scanner/nativeScannerRun';
+} from '@/features/scanner/nativeScannerRun';
 import {
   areScannerWorkspaceConfigsEqual,
   deleteScannerWorkspace,
@@ -62,13 +62,13 @@ import {
   type ScannerWorkspaceConfig,
   type ScannerWorkspaceProfile,
   type ScannerWorkspaceSection,
-} from '@/plugins/scanner/scannerWorkspace';
+} from '@/features/scanner/scannerWorkspace';
 import {
   filterAndSortScannerDefinitions,
   getScannerPriorityDisplay,
   type ScannerPriorityFilter,
   type ScannerPrioritySort,
-} from '@/plugins/scanner/scannerPriority';
+} from '@/features/scanner/scannerPriority';
 import {
   buildScannerPatternMapEntries,
   DEFAULT_SCANNER_PATTERN_MAP_FILTERS,
@@ -77,11 +77,11 @@ import {
   type ScannerPatternMapFamilyFilter,
   type ScannerPatternMapPriorityFilter,
   type ScannerPatternMapStatusFilter,
-} from '@/plugins/scanner/scannerPatternMap';
+} from '@/features/scanner/scannerPatternMap';
 import { isNativeCustomSignalSelection } from '@/features/scanner/nativeCustomSignals';
 import { readNativeScannerCapabilities } from '@/platform/nativeScannerBridge';
 import { ACTIVE_CUSTOM_SIGNAL_SCANNER_ID } from '@/plugins/scanner/signalScanners';
-import type { ScannerDefinition, ScannerResult } from '@/plugins/scanner/types';
+import type { ScannerDefinition, ScannerResult } from '@/features/scanner/types';
 import { MarketMoversFullView } from '@/features/marketMovers/MarketMoversFullView';
 
 const SCANNER_WINDOW_ID = 'scanner-window';

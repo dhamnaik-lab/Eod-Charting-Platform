@@ -1,5 +1,5 @@
 import { buildVolumeScaleY, layoutXAxisLabels, niceYTicks, type XAxisTick } from './ScaleManager';
-import { hexToRgb, parseColor } from '@/components/common/colorUtils';
+import { hexToRgb, parseColor } from './colorUtils';
 import {
   calculateDrawingRangeMetrics,
   calculatePriceRangePercent,

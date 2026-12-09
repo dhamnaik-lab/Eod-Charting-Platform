@@ -19,11 +19,13 @@ import * as featureWorkspace from '@/features/scanner/scannerWorkspace';
 import * as pluginWorkspace from '@/plugins/scanner/scannerWorkspace';
 import * as featureRunner from '@/features/scanner/scannerRunner';
 import * as pluginRunner from '@/plugins/scanner/scannerRunner';
+import * as featureNativeScannerRun from '@/features/scanner/nativeScannerRun';
+import * as pluginNativeScannerRun from '@/plugins/scanner/nativeScannerRun';
 
 const readSource = (relativePath: string): string =>
   readFileSync(resolve(process.cwd(), relativePath), 'utf8');
 
-describe('P0-D2 frontend layer boundary inversions', () => {
+describe('P0-D2/P0-D3 frontend layer boundary inversions', () => {
   it('owns colorUtils canonically in src/engine without imports and re-exports from components/common', () => {
     expect(readSource('src/engine/colorUtils.ts')).not.toMatch(/^\s*import\s+/m);
     expect(componentColorUtils.parseColor).toBe(engineColorUtils.parseColor);
@@ -56,6 +58,56 @@ describe('P0-D2 frontend layer boundary inversions', () => {
       expect(readSource(file), `${file} must not import from @/plugins/scanner`).not.toMatch(
         /from\s+['"]@\/plugins\/scanner\//,
       );
+    }
+  });
+
+  it('re-exports the moved native scanner run adapter identically from src/plugins/scanner', () => {
+    expect(pluginNativeScannerRun.runNativeOrTypeScriptScannerBatch).toBe(
+      featureNativeScannerRun.runNativeOrTypeScriptScannerBatch,
+    );
+    expect(pluginNativeScannerRun.describeNativeCapability).toBe(
+      featureNativeScannerRun.describeNativeCapability,
+    );
+    expect(readSource('src/plugins/scanner/nativeScannerRun.ts')).toMatch(
+      /^\/\/ Compatibility re-export[\s\S]*export \* from '@\/features\/scanner\/nativeScannerRun';\s*$/,
+    );
+  });
+
+  it('keeps Chart engine modules free of @/components imports', () => {
+    const renderer = readSource('src/engine/Renderer.ts');
+    expect(renderer).not.toMatch(/from\s+['\"]@\/components\//);
+    expect(renderer).toMatch(/import \{ hexToRgb, parseColor \} from '\.\/colorUtils';/);
+  });
+
+  it('keeps cross-feature consumers off the plugin boundary for moved scanner modules', () => {
+    const guardedFiles = [
+      'src/components/Toolbar.tsx',
+      'src/components/ChartCanvas.tsx',
+      'src/components/ScannerWindow.tsx',
+      'src/features/alerts/eodAlerts.ts',
+      'src/features/alerts/indicatorAlertContracts.ts',
+      'src/features/marketMovers/marketMoversSnapshotService.ts',
+    ];
+    const movedModules = [
+      'nativeScannerRun',
+      'scanDatabaseGuard',
+      'scannerChartPriceBasis',
+      'scannerChartTimeframe',
+      'scannerPatternMap',
+      'scannerPriority',
+      'scannerRunConfig',
+      'scannerRunner',
+      'scannerWorkspace',
+      'types',
+    ];
+    for (const file of guardedFiles) {
+      const source = readSource(file);
+      for (const moduleName of movedModules) {
+        expect(
+          source,
+          file + ' must import ' + moduleName + ' from @/features/scanner',
+        ).not.toContain('@/plugins/scanner/' + moduleName + "'");
+      }
     }
   });
 });

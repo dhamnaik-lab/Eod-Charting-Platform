@@ -1,6 +1,6 @@
 //! BSE publishes dated company names by security code. This is not Security ID evidence.
 use super::*;
-use crate::bhavcopy::bse_price_history::BrowserRequest;
+use crate::browser_collector::BrowserRequest;
 use rusqlite::OptionalExtension;
 use serde::Deserialize;
 use std::io::Write;
@@ -531,7 +531,7 @@ fn fetch_source(app: &AppHandle) -> AppResult<Vec<u8>> {
         .map_err(|e| e.to_string())?;
     let status = response.status().as_u16();
     let bytes = if status == 403 {
-        crate::bhavcopy::bse_price_history::collect_official(
+        crate::browser_collector::collect_official(
             app.clone(),
             NameScope,
             Arc::new(AtomicBool::new(false)),
@@ -698,7 +698,7 @@ fn native_bse_name_source_proof() {
     let handle = app.handle().clone();
     let evidence = root.clone();
     let worker = std::thread::spawn(move || {
-        let result = crate::bhavcopy::bse_price_history::collect_proof(
+        let result = crate::browser_collector::collect_proof(
             handle.clone(),
             NameScope,
             profile,

@@ -1,6 +1,6 @@
 //! Official lifecycle CSV transport only. Never applies instrument or price changes.
 use super::*;
-use crate::bhavcopy::bse_price_history::{collect_official, BrowserRequest};
+use crate::browser_collector::{collect_official, BrowserRequest};
 use crate::database::official_source_urls::{
     bse_official_redirect_policy, validate_bse_official_source_url,
     DEFAULT_BSE_LIST_SCRIPS_URL_PREFIX,
