@@ -4,7 +4,7 @@ import type {
   DailyMarketSnapshotSymbol,
 } from '@/platform';
 import { calculateDailyMarketMetrics } from '@/plugins/scanner/dailyMarketScanners';
-import { mapEodRowsToScannerBars, type EodBar } from '@/plugins/scanner/types';
+import { mapEodRowsToScannerBars, type EodBar } from '@/features/scanner/types';
 import type {
   CorporateActionStatus,
   MarketMoversFilterSettings,

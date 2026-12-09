@@ -11,10 +11,10 @@ import {
   createChartPatternEvaluationExecutor,
   type ChartPatternEvaluationExecutor,
 } from '@/features/chartPatterns/workerClient';
-import { getLoadedScannerPriceBasis, sameScannerPriceBasis } from '@/plugins/scanner/scannerChartPriceBasis';
-import { buildScannerTimeframeBars } from '@/plugins/scanner/scannerChartTimeframe';
-import { buildScannerPatternMapEntries } from '@/plugins/scanner/scannerPatternMap';
-import type { EodBar, ScannerResult } from '@/plugins/scanner/types';
+import { getLoadedScannerPriceBasis, sameScannerPriceBasis } from '@/features/scanner/scannerChartPriceBasis';
+import { buildScannerTimeframeBars } from '@/features/scanner/scannerChartTimeframe';
+import { buildScannerPatternMapEntries } from '@/features/scanner/scannerPatternMap';
+import type { EodBar, ScannerResult } from '@/features/scanner/types';
 import { detectPatterns, SUPPORTED_PATTERNS } from '@/engine/Patterns';
 import { ChartHeader } from './ChartHeader';
 import { CustomFormulaDialog } from './CustomFormulaDialog';

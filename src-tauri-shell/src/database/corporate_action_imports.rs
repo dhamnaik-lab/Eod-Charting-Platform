@@ -52,7 +52,7 @@ pub use reconciliation_preflight::{
     CorporateActionReconciliationPreflightResult, CorporateActionReconciliationPreflightRow,
 };
 
-use crate::bhavcopy::transport::{
+use crate::http_transport::{
     official_redirect_policy, read_limited_body, read_limited_text, BODY_READ_FAILED_PREFIX,
     MAX_CORPORATE_ACTION_BODY_BYTES,
 };

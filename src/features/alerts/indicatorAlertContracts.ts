@@ -1,6 +1,6 @@
 import { EMA, MACD, RSI } from 'technicalindicators';
 import type { ChartIndicator } from '@/engine/types';
-import type { EodBar } from '@/plugins/scanner/types';
+import type { EodBar } from '@/features/scanner/types';
 
 export type IndicatorAlertSeriesKey =
   | 'price.close'

@@ -226,7 +226,7 @@ fn native_bse_identity_lifecycle_transport_proof() {
                     url,
                     &mut || direct(&client, url, &urls.bse_list_scrips_referer),
                     &mut |scope| {
-                        crate::bhavcopy::bse_price_history::collect_proof(
+                        crate::browser_collector::collect_proof(
                             handle.clone(),
                             scope,
                             profile.clone(),

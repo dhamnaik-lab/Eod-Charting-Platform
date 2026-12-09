@@ -1,6 +1,6 @@
 import type { InstrumentKey } from '@/platform';
 import type { ChartDrawing, ChartIndicator } from '@/engine/types';
-import type { EodBar, ScannerResult } from '@/plugins/scanner/types';
+import type { EodBar, ScannerResult } from '@/features/scanner/types';
 import {
   buildIndicatorAlertSeriesBundle,
   getDefaultIndicatorAlertPresetForIndicator,
