@@ -15,7 +15,7 @@ import {
   createScannerWorkspaceProfile,
   normalizeScannerWorkspaceProfile,
   type ScannerWorkspaceProfile,
-} from '@/plugins/scanner/scannerWorkspace';
+} from '@/features/scanner/scannerWorkspace';
 
 export interface AppSettings {
   theme: AppThemeSelectionId;

@@ -5,8 +5,9 @@ import { DEFAULT_APP_THEME_ID } from '@/features/app/themeService';
 import type { OfficialWatchlistSourceId } from '@/features/watchlists/officialWatchlistProviders';
 import type { ChartPatternGeometry } from '@/features/chartPatterns/types';
 import type { InstrumentKey } from '@/platform';
-import type { ScannerPatternMapEntry } from '@/plugins/scanner/scannerPatternMap';
-import type { ScannerChartPriceBasis } from '@/plugins/scanner/scannerChartPriceBasis';
+import type { ScannerPatternMapEntry } from '@/features/scanner/scannerPatternMap';
+import type { ScannerChartPriceBasis } from '@/features/scanner/scannerChartPriceBasis';
+import type { ScannerWorkspaceSection } from '@/features/scanner/scannerWorkspace';
 import type { WorkspaceTimeframe } from '@/features/workspace/workspacePersistence';
 
 const MAGNET_ENABLED_KEY = 'eod-chart.magnet.enabled.v1';
@@ -80,8 +81,6 @@ function writeStoredFavoriteToolbarOrientation(orientation: 'horizontal' | 'vert
   if (typeof window === 'undefined') return;
   window.localStorage.setItem(FAVORITE_TOOLBAR_ORIENTATION_KEY, orientation);
 }
-
-import type { ScannerWorkspaceSection } from '@/plugins/scanner/scannerWorkspace';
 
 export type SettingsDialogSection =
   | 'profile'
