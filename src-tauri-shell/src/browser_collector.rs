@@ -5,13 +5,11 @@
 //! items, while feature modules (BSE master transport, name history) import
 //! them from here so database never depends on the Bhavcopy module (P0-D3).
 //! This module imports nothing from the Bhavcopy module.
-use std::{
-    fs,
-    sync::{
-        atomic::{AtomicBool, Ordering},
-        Arc, Mutex, OnceLock,
-    },
-};
+use std::fs;
+use std::sync::atomic::AtomicBool;
+#[cfg(windows)]
+use std::sync::atomic::Ordering;
+use std::sync::{Arc, Mutex, OnceLock};
 #[cfg(windows)]
 use std::{
     path::PathBuf,

@@ -3,9 +3,9 @@ use chrono::{Datelike, Duration as Days, NaiveDate};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use std::io::Write;
-#[cfg(test)]
+#[cfg(all(test, windows))]
 use std::path::PathBuf;
-#[cfg(test)]
+#[cfg(all(test, windows))]
 use std::time::Duration;
 use std::{
     collections::{BTreeMap, BTreeSet},

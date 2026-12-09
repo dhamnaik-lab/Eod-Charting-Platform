@@ -75,7 +75,7 @@ describe('P0-D2/P0-D3 frontend layer boundary inversions', () => {
 
   it('keeps Chart engine modules free of @/components imports', () => {
     const renderer = readSource('src/engine/Renderer.ts');
-    expect(renderer).not.toMatch(/from\s+['\"]@\/components\//);
+    expect(renderer).not.toMatch(/from\s+['"]@\/components\//);
     expect(renderer).toMatch(/import \{ hexToRgb, parseColor \} from '\.\/colorUtils';/);
   });
 
@@ -105,8 +105,8 @@ describe('P0-D2/P0-D3 frontend layer boundary inversions', () => {
       for (const moduleName of movedModules) {
         expect(
           source,
-          file + ' must import ' + moduleName + ' from @/features/scanner',
-        ).not.toContain('@/plugins/scanner/' + moduleName + "'");
+          `${file} must import ${moduleName} from @/features/scanner`,
+        ).not.toMatch(new RegExp(`['"]@/plugins/scanner/${moduleName}['"]`));
       }
     }
   });
