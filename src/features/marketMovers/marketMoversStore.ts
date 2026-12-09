@@ -1,6 +1,10 @@
 import { create } from 'zustand';
 import { getDesktopApi } from '@/platform/desktop';
-import type { DailyMarketSnapshotProgressEvent, DailyMarketSnapshotResult } from '@/platform';
+import type {
+  DailyMarketSnapshotProgressEvent,
+  DailyMarketSnapshotResult,
+  SymbolExchangeFilter,
+} from '@/platform';
 import {
   buildMarketMoversSnapshotInWorker,
   cancelMarketMoversSnapshotWorker,
@@ -12,6 +16,7 @@ import type {
 } from './marketMoversTypes';
 
 const SETTINGS_KEY = 'eod-chart.market-movers.settings.v2';
+const EXCHANGE_IDENTIFIER_PATTERN = /^[A-Za-z0-9][A-Za-z0-9_-]{0,31}$/;
 
 const DEFAULT_SETTINGS: MarketMoversFilterSettings = {
   exchange: 'NSE',
@@ -22,10 +27,19 @@ const DEFAULT_SETTINGS: MarketMoversFilterSettings = {
   excludeCorporateActionWarnings: false,
 };
 
+function sanitizeExchange(raw: unknown): SymbolExchangeFilter {
+  if (typeof raw !== 'string') return 'NSE';
+  const trimmed = raw.trim();
+  if (!trimmed) return 'NSE';
+  if (trimmed.toLowerCase() === 'all') return 'all';
+  if (!EXCHANGE_IDENTIFIER_PATTERN.test(trimmed)) return 'NSE';
+  return trimmed.toUpperCase().replace(/-/g, '_');
+}
+
 function sanitizeSettings(raw: Partial<MarketMoversFilterSettings> | null): MarketMoversFilterSettings {
   const resultCount = raw?.resultCount;
   return {
-    exchange: raw?.exchange === 'BSE' || raw?.exchange === 'all' ? raw.exchange : 'NSE',
+    exchange: sanitizeExchange(raw?.exchange),
     universeId: 'all-equity',
     resultCount: resultCount === 5 || resultCount === 20 ? resultCount : 10,
     minPrice: Number.isFinite(raw?.minPrice) && Number(raw?.minPrice) >= 0 ? Number(raw?.minPrice) : 10,
