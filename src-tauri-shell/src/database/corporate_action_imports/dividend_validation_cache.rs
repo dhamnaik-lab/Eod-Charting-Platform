@@ -792,12 +792,12 @@ mod tests {
         c.execute_batch("CREATE TABLE groups(id INTEGER PRIMARY KEY,exchange TEXT,ex_date TEXT,symbol TEXT,isin TEXT);
             INSERT INTO groups VALUES(1,'nse','2026-01-01','old','OLDISIN'),(2,'NSE','2026-01-02','NEW','NEWISIN'),
                 (3,'NSE','2026-01-01',NULL,NULL),(4,'BSE','2026-01-01','OLD','OLDISIN'),
-                (5,'NSE',NULL,'',''),(6,'NSE','2026-03-01','Ã¤','RAW');").unwrap();
+                (5,'NSE',NULL,'',''),(6,'NSE','2026-03-01','ä','RAW');").unwrap();
         let index = GroupIndex::load(&c, "groups", "ex_date").unwrap();
         for (exchange, date, names, isins) in [
             ("NSE", "2026-01-01", vec!["new"], vec!["OLDISIN"]),
             ("nse", "none", vec![""], vec![""]),
-            ("NSE", "none", vec!["Ã„"], vec!["raw"]),
+            ("NSE", "none", vec!["Ä"], vec!["raw"]),
         ] {
             let names: BTreeSet<String> = names.into_iter().map(String::from).collect();
             let isins: BTreeSet<String> = isins.into_iter().map(String::from).collect();
