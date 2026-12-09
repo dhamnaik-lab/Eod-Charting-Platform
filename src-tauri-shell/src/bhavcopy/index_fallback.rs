@@ -478,7 +478,8 @@ fn unresolved_requests(
         }
     }
     for download in staged.iter().filter(|s| s.task.exchange == "NSE_INDEX") {
-        if let StagedDownloadContent::Csv(csv) = &download.content {
+        {
+            let StagedDownloadContent::Csv(csv) = &download.content;
             if let Ok((parsed, _rejected)) =
                 parse_download_csv(csv, "NSE_INDEX", &download.task.trade_date)
             {
@@ -657,7 +658,6 @@ pub(super) fn stage_fallback(
                 exchange: "NSE_INDEX".into(),
                 trade_date: date,
                 candidates: vec![],
-                nse_index_history: None,
             },
             content: StagedDownloadContent::Csv(csv),
         });

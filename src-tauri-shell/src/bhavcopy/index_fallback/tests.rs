@@ -798,7 +798,6 @@ fn archive_success_avoids_fallback_and_partial_or_missing_archives_plan_only_gap
             exchange: "NSE_INDEX".into(),
             trade_date: date.into(),
             candidates: vec![],
-            nse_index_history: None,
         },
         content: StagedDownloadContent::Csv(csv.clone()),
     }];

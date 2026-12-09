@@ -1,13 +1,13 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 // #[tauri::command] helper macros are exported at the library crate root.
+#[cfg(all(windows, feature = "wp02-acceptance"))]
+use eod_charting_platform_shell::wp02_acceptance;
 #[allow(unused_imports)]
 use eod_charting_platform_shell::*;
 use eod_charting_platform_shell::{
     app_profile, bhavcopy, database, imports, native_scanner, nifty_history, plugin_data, runtime,
 };
-#[cfg(all(windows, feature = "wp02-acceptance"))]
-use eod_charting_platform_shell::wp02_acceptance;
 
 use app_profile::*;
 use bhavcopy::*;

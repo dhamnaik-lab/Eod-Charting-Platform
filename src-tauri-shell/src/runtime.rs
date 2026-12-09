@@ -117,12 +117,7 @@ fn build_runtime_context(app: &AppHandle) -> AppResult<RuntimeContext> {
     })
 }
 
-pub fn log_runtime_event(
-    app: &AppHandle,
-    level: &str,
-    message: &str,
-    details: Option<&str>,
-) {
+pub fn log_runtime_event(app: &AppHandle, level: &str, message: &str, details: Option<&str>) {
     let Ok(context) = resolve_runtime_context(app) else {
         return;
     };

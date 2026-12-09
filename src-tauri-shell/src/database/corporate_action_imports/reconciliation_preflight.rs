@@ -1799,7 +1799,11 @@ fn open_validated_read_only(db: &Path) -> AppResult<Connection> {
 const PREFLIGHT_BUILD_IDENTITY_VERSION: &str = "reconciliation-preflight/v1";
 
 fn build_identity() -> String {
-    format!("{}:{}", env!("CARGO_PKG_VERSION"), PREFLIGHT_BUILD_IDENTITY_VERSION)
+    format!(
+        "{}:{}",
+        env!("CARGO_PKG_VERSION"),
+        PREFLIGHT_BUILD_IDENTITY_VERSION
+    )
 }
 
 fn expected_context_path(folder: &Path, expected: &str) -> Result<String, (&'static str, String)> {

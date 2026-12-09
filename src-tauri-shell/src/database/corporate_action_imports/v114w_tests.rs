@@ -39,7 +39,10 @@ fn v114w_red_rust_maintenance_path_is_registered_end_to_end() {
         missing.push("database.rs does not re-export the V1.14W maintenance runner".to_string());
     }
     if !main.contains("try_run_five_pair_consolidation_maintenance(std::env::args())") {
-        missing.push("src/bin/eod-maintenance.rs does not dispatch the V1.14W maintenance runner".to_string());
+        missing.push(
+            "src/bin/eod-maintenance.rs does not dispatch the V1.14W maintenance runner"
+                .to_string(),
+        );
     }
 
     assert!(

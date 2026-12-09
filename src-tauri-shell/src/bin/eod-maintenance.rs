@@ -3,7 +3,8 @@
 //! Built only with `--features maintenance-cli`; it is not part of the shipped desktop app.
 
 use eod_charting_platform_shell::database::{
-    self, try_run_controlled_identity_repair_maintenance, try_run_event_identity_resolution_maintenance,
+    self, try_run_controlled_identity_repair_maintenance,
+    try_run_event_identity_resolution_maintenance,
     try_run_five_pair_consolidation_apply_maintenance, try_run_five_pair_consolidation_maintenance,
     try_run_historical_isin_bootstrap_maintenance,
 };

@@ -40,7 +40,9 @@ fn v114x_red_live_apply_path_is_registered_end_to_end() {
         missing.push("database.rs does not re-export the V1.14X Apply runner".to_string());
     }
     if !main.contains("try_run_five_pair_consolidation_apply_maintenance(std::env::args())") {
-        missing.push("src/bin/eod-maintenance.rs does not dispatch the V1.14X Apply runner".to_string());
+        missing.push(
+            "src/bin/eod-maintenance.rs does not dispatch the V1.14X Apply runner".to_string(),
+        );
     }
 
     assert!(

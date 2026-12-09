@@ -607,7 +607,6 @@ fn bse_maintenance_import_through_normal_batch_engine() {
                     exchange: source.exchange,
                     trade_date: source.trade_date,
                     candidates: Vec::new(),
-                    nse_index_history: None,
                 },
                 content: StagedDownloadContent::Csv(String::from_utf8(bytes).unwrap()),
             });
@@ -671,7 +670,6 @@ fn batch_stop_lets_a_started_http_attempt_finish_without_trying_the_next_url() {
             .into_iter()
             .map(|route| Candidate::direct(format!("http://{address}/{route}"), false))
             .collect(),
-        nse_index_history: None,
     };
 
     thread::scope(|scope| {
@@ -1441,7 +1439,6 @@ fn test_default_nse_index_plan_uses_daily_full_index_list_candidates() {
     let task = &plan.tasks[0];
     assert_eq!(task.exchange, "NSE_INDEX");
     assert_eq!(task.trade_date, "2026-06-25");
-    assert!(task.nse_index_history.is_none());
     assert!(task
         .candidates
         .iter()
@@ -1543,11 +1540,10 @@ fn index_alias_prefilter_reports_exchange_completion_and_unverified_large_ranges
         expected_dates.iter().collect::<Vec<_>>(),
     );
     assert_eq!(plan.calendar_skip_results.len(), 12);
-    assert!(plan.tasks.iter().all(|task| {
-        task.exchange == "NSE_INDEX"
-            && task.nse_index_history.is_none()
-            && !task.candidates.is_empty()
-    }));
+    assert!(plan
+        .tasks
+        .iter()
+        .all(|task| { task.exchange == "NSE_INDEX" && !task.candidates.is_empty() }));
     assert!(plan.info_messages.iter().any(|message| {
         message.contains("Daily archives first")
             && message.contains("chunks up to 366 days")
@@ -2082,7 +2078,6 @@ AAA,EQ,10,11,9,{close},100,20-NOV-2014,INE000A01001"
             exchange: "NSE".to_string(),
             trade_date: "2014-11-20".to_string(),
             candidates: Vec::new(),
-            nse_index_history: None,
         },
         content: StagedDownloadContent::Csv(body),
     };
@@ -2190,17 +2185,6 @@ fn test_range_mode_refreshes_metadata_only_binary_dates() {
 }
 
 #[test]
-fn test_nse_index_history_chunks_split_selected_range() {
-    let tasks = generate_nse_index_history_tasks("1993-01-01", "1994-01-15").unwrap();
-
-    assert_eq!(tasks.len(), 4);
-    assert_eq!(tasks[0].trade_date, "1993-01-01..1993-12-31 NIFTY");
-    assert_eq!(tasks[1].trade_date, "1993-01-01..1993-12-31 BANKNIFTY");
-    assert_eq!(tasks[2].trade_date, "1994-01-01..1994-01-15 NIFTY");
-    assert_eq!(tasks[3].trade_date, "1994-01-01..1994-01-15 BANKNIFTY");
-}
-
-#[test]
 fn nifty_daily_index_rejects_mixed_dates_and_invalid_ohlc() {
     let mixed = "Index Name,Index Date,Open Index Value,High Index Value,Low Index Value,Closing Index Value\nNIFTY 50,02-01-2024,100,110,90,105\nNIFTY BANK,03-01-2024,100,110,90,105\n";
     assert!(parse_bhavcopy_csv(mixed, "NSE_INDEX", "2024-01-02", &[]).is_err());
@@ -2208,22 +2192,6 @@ fn nifty_daily_index_rejects_mixed_dates_and_invalid_ohlc() {
         .replace("03-01-2024", "02-01-2024")
         .replace("100,110,90,105", "100,99,90,105");
     assert!(parse_bhavcopy_csv(&invalid, "NSE_INDEX", "2024-01-02", &[]).is_err());
-}
-
-#[test]
-fn nifty_legacy_history_writer_is_blocked_before_any_database_write() {
-    let dir = tempfile::tempdir().unwrap();
-    let path = dir.path().join("must-not-exist.sqlite3");
-    let result = insert_nse_index_history_rows(
-        &path,
-        "NSE_INDEX",
-        &NseIndexHistoryNormalizeResult {
-            rows: vec![],
-            close_only_skipped: 0,
-        },
-    );
-    assert!(result.err().unwrap().contains("Historical Review"));
-    assert!(!path.exists());
 }
 
 #[test]
@@ -2274,38 +2242,6 @@ fn nifty_range_update_full_history_keep_daily_planning_semantics() {
     assert_eq!(update.0, "2024-01-03");
     // Exchange-level Update is intentionally NOT proof of NIFTY coverage.
     assert_eq!(update.1, update_end_trade_date());
-}
-
-#[test]
-fn test_nse_index_history_normalizes_old_nifty_and_skips_close_only_rows() {
-    let rows = vec![
-        NseIndexHistoryRow {
-            index_name: Some("S&P CNX NIFTY".to_string()),
-            open: Some(0.0),
-            high: Some(0.0),
-            low: Some(0.0),
-            close: Some(744.92),
-            traded_qty: None,
-            timestamp: Some("04-JAN-1993".to_string()),
-        },
-        NseIndexHistoryRow {
-            index_name: Some("S&P CNX NIFTY".to_string()),
-            open: Some(1000.0),
-            high: Some(1010.0),
-            low: Some(990.0),
-            close: Some(1005.0),
-            traded_qty: Some(12345.0),
-            timestamp: Some("03-NOV-1995".to_string()),
-        },
-    ];
-
-    let normalized = normalize_nse_index_history_rows(&rows, "NIFTY", "NIFTY 50");
-
-    assert_eq!(normalized.close_only_skipped, 1);
-    assert_eq!(normalized.rows.len(), 1);
-    assert_eq!(normalized.rows[0].symbol, "NIFTY");
-    assert_eq!(normalized.rows[0].trade_date, "1995-11-03");
-    assert_eq!(normalized.rows[0].volume, 12345);
 }
 
 #[test]
@@ -2984,7 +2920,6 @@ fn bhav01_malformed_candidate_does_not_prevent_later_valid_candidate() {
             Candidate::direct(format!("http://{address}/bad.zip"), true),
             Candidate::direct(format!("http://{address}/good.csv"), false),
         ],
-        nse_index_history: None,
     };
     let server = thread::spawn(move || {
         let deadline = Instant::now() + Duration::from_secs(8);

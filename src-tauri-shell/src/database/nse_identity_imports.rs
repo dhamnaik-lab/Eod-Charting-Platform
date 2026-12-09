@@ -24,12 +24,14 @@ use tauri::AppHandle;
 use tauri::Emitter;
 use zip::ZipArchive;
 
+#[cfg(test)]
 use super::identity_evidence_resolver::{
     resolve_identity, IdentityResolverAuthorityClass, IdentityResolverEvaluationError,
     IdentityResolverEvidence, IdentityResolverEvidenceKind, IdentityResolverInput,
-    IdentityResolverLocalIdentity, IdentityResolverOfficialIdentity, IdentityResolverResult,
-    IdentityResolverRuleId, IdentityResolverSourceAvailability, IdentityResolverStatus,
+    IdentityResolverLocalIdentity, IdentityResolverOfficialIdentity,
+    IdentityResolverSourceAvailability, IdentityResolverStatus,
 };
+use super::identity_evidence_resolver::{IdentityResolverResult, IdentityResolverRuleId};
 use super::instrument_mutations::apply_corporate_action_internal;
 use super::official_source_urls::{load_official_source_urls, OfficialSourceUrls};
 #[cfg(not(test))]
@@ -46,16 +48,24 @@ use super::{
 };
 
 const NSE_IDENTITY_SOURCE: &str = "NSE_IDENTITY";
+#[cfg(test)]
 const ER2C1_NSE_EQUITY_MASTER: &str = "NSE_EQUITY_MASTER";
+#[cfg(test)]
 const ER2C1_NSE_SME_MASTER: &str = "NSE_SME_MASTER";
+#[cfg(test)]
 const ER2C1_NSE_SYMBOL_CHANGE: &str = "NSE_SYMBOL_CHANGE";
+#[cfg(test)]
 const ER2C1_NSE_COMPANY_NAME_CHANGE: &str = "NSE_COMPANY_NAME_CHANGE";
+#[cfg(test)]
 const ER2C1_NSE_EQUITY_MASTER_REFERENCE: &str =
     "NSE/Identity/SecuritiesAvailable/nse_identity_securities_available_equity.csv";
+#[cfg(test)]
 const ER2C1_NSE_SME_MASTER_REFERENCE: &str =
     "NSE/Identity/SecuritiesAvailable/nse_identity_securities_available_sme.csv";
+#[cfg(test)]
 const ER2C1_NSE_SYMBOL_CHANGE_REFERENCE: &str =
     "NSE/Identity/SymbolChanges/nse_identity_symbol_changes.csv";
+#[cfg(test)]
 const ER2C1_NSE_COMPANY_NAME_CHANGE_REFERENCE: &str =
     "NSE/Identity/CompanyNameChanges/nse_identity_company_name_changes.csv";
 const NSE_EXCHANGE: &str = "NSE";
@@ -987,15 +997,19 @@ struct NseI4Er2ShadowSummary {
     resolver_errors: usize,
 }
 
+#[cfg(test)]
 type NseI4Er2SymbolChangeKey = (String, String, String);
+#[cfg(test)]
 type NseI4Er2NameChangeKey = (String, String, String, String);
 
+#[cfg(test)]
 #[derive(Clone, Debug, Default)]
 struct NseI4Er2HistoricalEvidenceMatch {
     symbol_change: Option<NseSymbolChangeRow>,
     name_change: Option<NseNameChangeRow>,
 }
 
+#[cfg(test)]
 #[derive(Clone, Debug)]
 struct NseI4Er2ShadowIndexes {
     observed_at_ist: String,
@@ -1038,10 +1052,12 @@ fn er2c2_shadow_test_history_rows_at_entry() -> i64 {
     ER2C2_SHADOW_HISTORY_ROWS_AT_ENTRY.with(|value| value.get())
 }
 
+#[cfg(test)]
 fn er2c2_normalize_code(value: &str) -> String {
     value.trim().to_ascii_uppercase()
 }
 
+#[cfg(test)]
 fn er2c2_normalize_company_name(value: &str) -> String {
     value
         .split_whitespace()
@@ -1050,12 +1066,14 @@ fn er2c2_normalize_company_name(value: &str) -> String {
         .to_ascii_uppercase()
 }
 
+#[cfg(test)]
 fn er2c2_observed_at_ist() -> Result<String, String> {
     let offset = chrono::FixedOffset::east_opt(19_800)
         .ok_or_else(|| "ER2C2_IST_OFFSET_UNAVAILABLE".to_string())?;
     Ok(chrono::Utc::now().with_timezone(&offset).to_rfc3339())
 }
 
+#[cfg(test)]
 fn er2c2_evidence_id(parts: &[&str]) -> String {
     let mut hasher = Sha256::new();
     for part in parts {
@@ -1065,6 +1083,7 @@ fn er2c2_evidence_id(parts: &[&str]) -> String {
     format!("ER2C2-{:x}", hasher.finalize())
 }
 
+#[cfg(test)]
 fn er2c2_symbol_change_key(
     old_symbol: &str,
     new_symbol: &str,
@@ -1077,6 +1096,7 @@ fn er2c2_symbol_change_key(
     )
 }
 
+#[cfg(test)]
 fn er2c2_name_change_key(
     symbol: &str,
     old_name: &str,
@@ -1091,6 +1111,7 @@ fn er2c2_name_change_key(
     )
 }
 
+#[cfg(test)]
 fn build_nse_i4_er2_shadow_indexes_from_rows(
     existing_rows: Vec<ExistingNseInstrumentRow>,
     snapshot: &NseHistoricalIdentitySourceSnapshot,
@@ -1196,6 +1217,7 @@ fn build_nse_i4_er2_shadow_indexes_from_rows(
     }
 }
 
+#[cfg(test)]
 fn build_nse_i4_er2_shadow_indexes(
     connection: &Connection,
     snapshot: &NseHistoricalIdentitySourceSnapshot,
@@ -1209,10 +1231,12 @@ fn build_nse_i4_er2_shadow_indexes(
     ))
 }
 
+#[cfg(test)]
 fn er2c2_adapter_error(code: &str) -> NseI4Er2ShadowState {
     NseI4Er2ShadowState::AdapterError(code.to_string())
 }
 
+#[cfg(test)]
 fn er2c2_required_preview_text(
     value: Option<&str>,
     code: &str,
@@ -1223,6 +1247,7 @@ fn er2c2_required_preview_text(
     }
 }
 
+#[cfg(test)]
 fn reconstruct_nse_i4_er2_historical_evidence(
     preview: &NseHistoricalIdentityPreviewRow,
     indexes: &NseI4Er2ShadowIndexes,
@@ -1336,6 +1361,7 @@ fn reconstruct_nse_i4_er2_historical_evidence(
     }
 }
 
+#[cfg(test)]
 fn build_nse_i4_er2_local_identity(
     row: &ExistingNseInstrumentRow,
 ) -> IdentityResolverLocalIdentity {
@@ -1351,6 +1377,7 @@ fn build_nse_i4_er2_local_identity(
     }
 }
 
+#[cfg(test)]
 fn er2c2_current_master_reference(row: &NseSecurityMasterRow) -> String {
     format!(
         "{ER2C1_NSE_EQUITY_MASTER_REFERENCE}#symbol={};series={};isin={}",
@@ -1360,6 +1387,7 @@ fn er2c2_current_master_reference(row: &NseSecurityMasterRow) -> String {
     )
 }
 
+#[cfg(test)]
 fn build_nse_i4_er2_current_master_evidence(
     row: &NseSecurityMasterRow,
     content_sha256: &str,
@@ -1393,6 +1421,7 @@ fn build_nse_i4_er2_current_master_evidence(
     }
 }
 
+#[cfg(test)]
 fn build_nse_i4_er2_symbol_change_evidence(
     row: &NseSymbolChangeRow,
     content_sha256: &str,
@@ -1431,6 +1460,7 @@ fn build_nse_i4_er2_symbol_change_evidence(
     }
 }
 
+#[cfg(test)]
 fn build_nse_i4_er2_name_change_evidence(
     row: &NseNameChangeRow,
     content_sha256: &str,
@@ -1468,6 +1498,7 @@ fn build_nse_i4_er2_name_change_evidence(
     }
 }
 
+#[cfg(test)]
 fn build_nse_i4_er2_official_identity(
     row: &NseSecurityMasterRow,
     evidence_id: &str,
@@ -1485,6 +1516,7 @@ fn build_nse_i4_er2_official_identity(
     }
 }
 
+#[cfg(test)]
 fn er2c2_insert_evidence(
     evidence_by_id: &mut HashMap<String, IdentityResolverEvidence>,
     evidence: IdentityResolverEvidence,
@@ -1494,6 +1526,7 @@ fn er2c2_insert_evidence(
         .or_insert(evidence);
 }
 
+#[cfg(test)]
 fn er2c2_local_symbol_for_preview(
     preview: &NseHistoricalIdentityPreviewRow,
 ) -> Result<String, NseI4Er2ShadowState> {
@@ -1516,6 +1549,7 @@ fn er2c2_local_symbol_for_preview(
     }
 }
 
+#[cfg(test)]
 fn er2c2_official_symbol_for_preview(
     preview: &NseHistoricalIdentityPreviewRow,
 ) -> Result<String, NseI4Er2ShadowState> {
@@ -1538,6 +1572,7 @@ fn er2c2_official_symbol_for_preview(
     }
 }
 
+#[cfg(test)]
 fn build_nse_i4_er2_input(
     preview: &NseHistoricalIdentityPreviewRow,
     indexes: &NseI4Er2ShadowIndexes,
@@ -1639,6 +1674,7 @@ fn build_nse_i4_er2_input(
     })
 }
 
+#[cfg(test)]
 fn classify_nse_i4_er2_resolver_outcome(
     outcome: Result<IdentityResolverResult, IdentityResolverEvaluationError>,
 ) -> NseI4Er2ShadowState {
@@ -1663,6 +1699,7 @@ fn classify_nse_i4_er2_resolver_outcome(
     }
 }
 
+#[cfg(test)]
 fn nse_i4_er2_shadow_relationship(state: &NseI4Er2ShadowState) -> NseI4Er2ShadowRelationship {
     match state {
         NseI4Er2ShadowState::Evaluated(result) => match result.status {
@@ -1687,6 +1724,7 @@ fn nse_i4_er2_shadow_relationship(state: &NseI4Er2ShadowState) -> NseI4Er2Shadow
     }
 }
 
+#[cfg(test)]
 fn nse_i4_er2_shadow_evaluation_from_state(
     preview: &NseHistoricalIdentityPreviewRow,
     local_symbol: Option<String>,
@@ -1705,6 +1743,7 @@ fn nse_i4_er2_shadow_evaluation_from_state(
     }
 }
 
+#[cfg(test)]
 fn evaluate_nse_i4_er2_shadow_row(
     preview: &NseHistoricalIdentityPreviewRow,
     indexes: &NseI4Er2ShadowIndexes,
@@ -1749,6 +1788,7 @@ fn evaluate_nse_i4_er2_shadow_row(
     nse_i4_er2_shadow_evaluation_from_state(preview, local_symbol, official_symbol, state)
 }
 
+#[cfg(test)]
 fn nse_i4_er2_uniform_shadow_evaluations(
     result: &NseHistoricalIdentityResult,
     state: NseI4Er2ShadowState,
@@ -1760,6 +1800,7 @@ fn nse_i4_er2_uniform_shadow_evaluations(
         .collect()
 }
 
+#[cfg(test)]
 fn summarize_nse_i4_er2_shadow(evaluations: &[NseI4Er2ShadowEvaluation]) -> NseI4Er2ShadowSummary {
     let mut summary = NseI4Er2ShadowSummary {
         history_rows: evaluations.len(),
@@ -1811,6 +1852,7 @@ fn summarize_nse_i4_er2_shadow(evaluations: &[NseI4Er2ShadowEvaluation]) -> NseI
     summary
 }
 
+#[cfg(test)]
 fn evaluate_nse_i4_er2_shadow(
     connection: &Connection,
     snapshot: &NseHistoricalIdentitySourceSnapshot,
@@ -2660,6 +2702,7 @@ struct NseI3Er2ShadowSummary {
     adapter_errors: usize,
 }
 
+#[cfg(test)]
 #[derive(Clone, Debug)]
 struct NseI3Er2CurrentMasterRow {
     row: NseSecurityMasterRow,
@@ -2668,6 +2711,7 @@ struct NseI3Er2CurrentMasterRow {
     content_sha256: String,
 }
 
+#[cfg(test)]
 #[derive(Clone, Debug)]
 struct NseI3Er2ShadowSourceSnapshot {
     observed_at_ist: String,
@@ -2678,6 +2722,7 @@ struct NseI3Er2ShadowSourceSnapshot {
     name_changes_sha256: Option<String>,
 }
 
+#[cfg(test)]
 #[derive(Clone, Debug)]
 struct NseI3Er2ShadowIndexes {
     observed_at_ist: String,
@@ -2705,10 +2750,12 @@ fn er2c1_shadow_test_call_count() -> u64 {
     ER2C1_SHADOW_EVALUATION_CALLS.with(|value| value.get())
 }
 
+#[cfg(test)]
 fn er2c1_normalize_code(value: &str) -> String {
     value.trim().to_ascii_uppercase()
 }
 
+#[cfg(test)]
 fn er2c1_normalize_company_name(value: &str) -> String {
     value
         .split_whitespace()
@@ -2717,6 +2764,7 @@ fn er2c1_normalize_company_name(value: &str) -> String {
         .to_ascii_uppercase()
 }
 
+#[cfg(test)]
 fn er2c1_has_manual_archive_override(input: &NseCurrentUniverseSyncInput) -> bool {
     input
         .archive_root_path
@@ -2725,12 +2773,14 @@ fn er2c1_has_manual_archive_override(input: &NseCurrentUniverseSyncInput) -> boo
         .is_some_and(|value| !value.is_empty())
 }
 
+#[cfg(test)]
 fn er2c1_observed_at_ist() -> Result<String, String> {
     let offset = chrono::FixedOffset::east_opt(19_800)
         .ok_or_else(|| "ER2C1_IST_OFFSET_UNAVAILABLE".to_string())?;
     Ok(chrono::Utc::now().with_timezone(&offset).to_rfc3339())
 }
 
+#[cfg(test)]
 fn er2c1_evidence_id(parts: &[&str]) -> String {
     let mut hasher = Sha256::new();
     for part in parts {
@@ -2740,6 +2790,7 @@ fn er2c1_evidence_id(parts: &[&str]) -> String {
     format!("ER2C1-{:x}", hasher.finalize())
 }
 
+#[cfg(test)]
 fn er2c1_current_master_reference(
     source_reference_base: &str,
     row: &NseSecurityMasterRow,
@@ -2752,6 +2803,7 @@ fn er2c1_current_master_reference(
     )
 }
 
+#[cfg(test)]
 fn er2c1_annotate_current_rows(
     rows: Vec<NseSecurityMasterRow>,
     source_id: &'static str,
@@ -2768,6 +2820,7 @@ fn er2c1_annotate_current_rows(
         .collect()
 }
 
+#[cfg(test)]
 fn capture_nse_i3_er2_shadow_source_snapshot(
     archive_root: &Path,
 ) -> Result<NseI3Er2ShadowSourceSnapshot, String> {
@@ -2866,6 +2919,7 @@ fn capture_nse_i3_er2_shadow_source_snapshot(
     })
 }
 
+#[cfg(test)]
 fn er2c1_security_master_row_matches(
     left: &NseSecurityMasterRow,
     right: &NseSecurityMasterRow,
@@ -2876,6 +2930,7 @@ fn er2c1_security_master_row_matches(
         && left.series == right.series
 }
 
+#[cfg(test)]
 fn er2c1_shadow_snapshot_matches_plan(
     snapshot: &NseI3Er2ShadowSourceSnapshot,
     plan: &NseCurrentUniverseSyncPlan,
@@ -2890,6 +2945,7 @@ fn er2c1_shadow_snapshot_matches_plan(
             })
 }
 
+#[cfg(test)]
 fn build_nse_i3_er2_shadow_indexes_from_rows(
     existing_rows: Vec<ExistingNseInstrumentRow>,
     snapshot: &NseI3Er2ShadowSourceSnapshot,
@@ -2971,6 +3027,7 @@ fn build_nse_i3_er2_shadow_indexes_from_rows(
     }
 }
 
+#[cfg(test)]
 fn build_nse_i3_er2_shadow_indexes(
     connection: &Connection,
     snapshot: &NseI3Er2ShadowSourceSnapshot,
@@ -2982,6 +3039,7 @@ fn build_nse_i3_er2_shadow_indexes(
     ))
 }
 
+#[cfg(test)]
 fn build_nse_i3_er2_local_identity(
     row: &ExistingNseInstrumentRow,
 ) -> IdentityResolverLocalIdentity {
@@ -2997,6 +3055,7 @@ fn build_nse_i3_er2_local_identity(
     }
 }
 
+#[cfg(test)]
 fn build_nse_i3_er2_current_master_evidence(
     current: &NseI3Er2CurrentMasterRow,
     observed_at_ist: &str,
@@ -3030,6 +3089,7 @@ fn build_nse_i3_er2_current_master_evidence(
     }
 }
 
+#[cfg(test)]
 fn build_nse_i3_er2_symbol_change_evidence(
     row: &NseSymbolChangeRow,
     content_sha256: &str,
@@ -3068,6 +3128,7 @@ fn build_nse_i3_er2_symbol_change_evidence(
     }
 }
 
+#[cfg(test)]
 fn build_nse_i3_er2_name_change_evidence(
     row: &NseNameChangeRow,
     content_sha256: &str,
@@ -3105,6 +3166,7 @@ fn build_nse_i3_er2_name_change_evidence(
     }
 }
 
+#[cfg(test)]
 fn build_nse_i3_er2_official_identity(
     current: &NseI3Er2CurrentMasterRow,
     evidence_id: &str,
@@ -3122,6 +3184,7 @@ fn build_nse_i3_er2_official_identity(
     }
 }
 
+#[cfg(test)]
 fn er2c1_insert_evidence(
     evidence_by_id: &mut HashMap<String, IdentityResolverEvidence>,
     evidence: IdentityResolverEvidence,
@@ -3131,6 +3194,7 @@ fn er2c1_insert_evidence(
         .or_insert(evidence);
 }
 
+#[cfg(test)]
 fn build_nse_i3_er2_input(
     preview: &NseCurrentUniverseSyncPreviewRow,
     indexes: &NseI3Er2ShadowIndexes,
@@ -3270,6 +3334,7 @@ fn build_nse_i3_er2_input(
     })
 }
 
+#[cfg(test)]
 fn classify_nse_i3_er2_resolver_outcome(
     outcome: Result<IdentityResolverResult, IdentityResolverEvaluationError>,
 ) -> NseI3Er2ShadowState {
@@ -3294,6 +3359,7 @@ fn classify_nse_i3_er2_resolver_outcome(
     }
 }
 
+#[cfg(test)]
 fn nse_i3_er2_shadow_relationship(state: &NseI3Er2ShadowState) -> NseI3Er2ShadowRelationship {
     match state {
         NseI3Er2ShadowState::Evaluated(result) => match result.status {
@@ -3318,6 +3384,7 @@ fn nse_i3_er2_shadow_relationship(state: &NseI3Er2ShadowState) -> NseI3Er2Shadow
     }
 }
 
+#[cfg(test)]
 fn nse_i3_er2_shadow_evaluation_from_state(
     preview: &NseCurrentUniverseSyncPreviewRow,
     state: NseI3Er2ShadowState,
@@ -3332,6 +3399,7 @@ fn nse_i3_er2_shadow_evaluation_from_state(
     }
 }
 
+#[cfg(test)]
 fn nse_i3_er2_uniform_shadow_evaluations(
     plan: &NseCurrentUniverseSyncPlan,
     state: NseI3Er2ShadowState,
@@ -3342,6 +3410,7 @@ fn nse_i3_er2_uniform_shadow_evaluations(
         .collect()
 }
 
+#[cfg(test)]
 fn summarize_nse_i3_er2_shadow(evaluations: &[NseI3Er2ShadowEvaluation]) -> NseI3Er2ShadowSummary {
     let mut summary = NseI3Er2ShadowSummary {
         legacy_preview_rows: evaluations.len(),
@@ -3372,6 +3441,7 @@ fn summarize_nse_i3_er2_shadow(evaluations: &[NseI3Er2ShadowEvaluation]) -> NseI
     summary
 }
 
+#[cfg(test)]
 fn evaluate_nse_i3_er2_shadow(
     connection: &Connection,
     input: &NseCurrentUniverseSyncInput,

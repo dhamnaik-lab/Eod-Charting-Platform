@@ -756,43 +756,6 @@ pub(crate) fn import_staged_download(
             }
             Ok(result)
         }
-        StagedDownloadContent::NseIndexHistory(normalized) => {
-            let result = {
-                let _write_guard = lock_bhavcopy_write(write_lock)?;
-                insert_nse_index_history_rows(
-                    database_file_path,
-                    &staged.task.exchange,
-                    &normalized,
-                )?
-            };
-            let message = if let Some(history_task) = &staged.task.nse_index_history {
-                format!(
-                    "NSE index API {} {} to {}: {} imported, {} close-only skipped",
-                    history_task.symbol,
-                    history_task.from_date,
-                    history_task.to_date,
-                    result.rows_inserted,
-                    result.close_only_skipped
-                )
-            } else {
-                format!(
-                    "NSE index API staged import: {} imported, {} close-only skipped",
-                    result.rows_inserted, result.close_only_skipped
-                )
-            };
-
-            Ok(DownloadResult {
-                outcome: DownloadOutcome::Imported,
-                diagnostic: false,
-                follow_up_warning: None,
-                success: true,
-                trade_date: staged.task.trade_date,
-                exchange: staged.task.exchange,
-                rows_inserted: result.rows_inserted,
-                max_volume: result.max_volume,
-                message,
-            })
-        }
     }
 }
 
@@ -1912,9 +1875,7 @@ pub(super) fn import_staged_csv_downloads(
         if stop.is_requested() {
             break;
         }
-        let StagedDownloadContent::Csv(csv_content) = staged.content else {
-            continue;
-        };
+        let StagedDownloadContent::Csv(csv_content) = staged.content;
         match parse_download_csv(&csv_content, &staged.task.exchange, &staged.task.trade_date) {
             Ok((parsed, rejected)) => {
                 let job = (staged.task.exchange.clone(), staged.task.trade_date.clone());
@@ -2631,17 +2592,6 @@ pub(crate) fn lock_bhavcopy_write(write_lock: &Mutex<()>) -> AppResult<MutexGuar
     write_lock
         .lock()
         .map_err(|_| "Bhavcopy import writer lock was poisoned.".to_string())
-}
-
-pub(crate) fn insert_nse_index_history_rows(
-    _database_file_path: &Path,
-    _exchange: &str,
-    _normalized: &NseIndexHistoryNormalizeResult,
-) -> AppResult<NseIndexHistoryInsertResult> {
-    // This legacy path committed metadata before binary writes and swallowed
-    // storage failures. Historical observations now require a reviewed preview
-    // and the durable Manual Import journal; never activate this as a fallback.
-    Err("Historical index auto-import is disabled. Use NIFTY Historical Review to verify and approve a recovery-backed import.".to_string())
 }
 
 pub(crate) fn parse_and_insert(

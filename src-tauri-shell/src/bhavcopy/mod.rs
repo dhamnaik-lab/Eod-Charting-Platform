@@ -105,7 +105,6 @@ pub async fn download_bhavcopy(app: AppHandle, date: Option<String>) -> AppResul
                 parsed_date,
                 settings.nse_equity_url_override.as_ref(),
             ),
-            nse_index_history: None,
         };
         let write_lock = Mutex::new(());
         let mut result = process_download_task(
@@ -387,9 +386,6 @@ fn run_bhavcopy_batch(
 
     let client = create_http_client()?;
     stop.run_if_active(|| warm_session(&client, NSE_BASE_URL));
-    if tasks.iter().any(|task| task.nse_index_history.is_some()) {
-        stop.run_if_active(|| warm_session(&client, NSE_INDEX_HISTORY_PAGE_URL));
-    }
     stop.run_if_active(|| warm_session(&client, BSE_BASE_URL));
     emit_progress(
         &app_handle,
@@ -1260,7 +1256,6 @@ fn build_batch_plan(connection: &Connection, config: &BatchDownloadConfig) -> Ap
                             parsed_date,
                             config.nse_equity_url_override.as_ref(),
                         ),
-                        nse_index_history: None,
                     });
                     continue;
                 }
@@ -1273,7 +1268,6 @@ fn build_batch_plan(connection: &Connection, config: &BatchDownloadConfig) -> Ap
                             parsed_date,
                             config.nse_index_url_override.as_ref(),
                         ),
-                        nse_index_history: None,
                     });
                     continue;
                 }
@@ -1290,7 +1284,6 @@ fn build_batch_plan(connection: &Connection, config: &BatchDownloadConfig) -> Ap
                     exchange: exchange.clone(),
                     trade_date,
                     candidates,
-                    nse_index_history: None,
                 });
             }
         }
@@ -1350,15 +1343,12 @@ fn stage_download_task(
     }
     // The planner's evidence decision is authoritative. Physical presence of
     // one bar must never cancel a scheduled gap/retry/forced repair.
-    if task.exchange == "NSE_INDEX" && task.nse_index_history.is_none() {
+    if task.exchange == "NSE_INDEX" {
         return stage_single_download_with_evidence(client, task, stop, Some(database_file_path));
     }
 
     if stop.is_requested() {
         return Ok(StagedDownloadOutcome::Cancelled);
-    }
-    if let Some(history_task) = &task.nse_index_history {
-        return stage_nse_index_history_task(client, task, history_task);
     }
 
     let normal = stage_single_download_with_evidence(client, task, stop, Some(database_file_path));
@@ -1391,56 +1381,6 @@ fn stage_download_task(
         }
     }
     normal
-}
-
-fn stage_nse_index_history_task(
-    client: &Client,
-    task: &DownloadTask,
-    history_task: &NseIndexHistoryTask,
-) -> AppResult<StagedDownloadOutcome> {
-    let url = build_nse_index_history_url(history_task)?;
-    let bytes = fetch_candidate_bytes(client, &url, NSE_INDEX_HISTORY_PAGE_URL, 3)?
-        .ok_or_else(|| "No data returned by NSE historical index API".to_string())?;
-    let content = String::from_utf8_lossy(&bytes).into_owned();
-    let parsed = serde_json::from_str::<NseIndexHistoryResponse>(&content)
-        .map_err(|error| format!("NSE historical index API JSON parse failed: {error}"))?;
-
-    if parsed.error.unwrap_or(false) {
-        return Ok(StagedDownloadOutcome::Result(
-            failed_download_result(
-                &task.exchange,
-                &task.trade_date,
-                parsed
-                    .show_message
-                    .unwrap_or_else(|| "NSE historical index API returned an error".to_string()),
-            )
-            .with_outcome(DownloadOutcome::SourceError),
-        ));
-    }
-
-    let rows = parsed
-        .data
-        .ok_or_else(|| "NSE historical index API missing data array".to_string())?;
-    if rows.is_empty() {
-        return Ok(StagedDownloadOutcome::Result(
-            skipped_download_result(
-                &task.exchange,
-                &task.trade_date,
-                format!(
-                    "No NSE historical index API rows for {} {} to {}",
-                    history_task.index_type, history_task.from_date, history_task.to_date
-                ),
-            )
-            .with_outcome(DownloadOutcome::ConfirmedAbsent),
-        ));
-    }
-
-    let normalized =
-        normalize_nse_index_history_rows(&rows, &history_task.symbol, &history_task.index_type);
-    Ok(StagedDownloadOutcome::Ready(StagedDownload {
-        task: task.clone(),
-        content: StagedDownloadContent::NseIndexHistory(normalized),
-    }))
 }
 
 fn candidate_scan_should_skip(
@@ -1609,16 +1549,6 @@ fn process_download_task(
     excluded_series: &[String],
     write_lock: &Mutex<()>,
 ) -> AppResult<DownloadResult> {
-    if let Some(history_task) = &task.nse_index_history {
-        return process_nse_index_history_task(
-            client,
-            database_file_path,
-            task,
-            history_task,
-            write_lock,
-        );
-    }
-
     let connection = open_database_connection(database_file_path)?;
     if coverage::verified_dates(
         &connection,
@@ -1679,74 +1609,6 @@ fn process_download_task(
         );
     }
     Ok(result)
-}
-
-fn process_nse_index_history_task(
-    client: &Client,
-    database_file_path: &Path,
-    task: &DownloadTask,
-    history_task: &NseIndexHistoryTask,
-    write_lock: &Mutex<()>,
-) -> AppResult<DownloadResult> {
-    let url = build_nse_index_history_url(history_task)?;
-    let bytes = fetch_candidate_bytes(client, &url, NSE_INDEX_HISTORY_PAGE_URL, 3)?
-        .ok_or_else(|| "No data returned by NSE historical index API".to_string())?;
-    let content = String::from_utf8_lossy(&bytes).into_owned();
-    let parsed = serde_json::from_str::<NseIndexHistoryResponse>(&content)
-        .map_err(|error| format!("NSE historical index API JSON parse failed: {error}"))?;
-
-    if parsed.error.unwrap_or(false) {
-        return Ok(failed_download_result(
-            &task.exchange,
-            &task.trade_date,
-            parsed
-                .show_message
-                .unwrap_or_else(|| "NSE historical index API returned an error".to_string()),
-        )
-        .with_outcome(DownloadOutcome::SourceError));
-    }
-
-    let rows = parsed
-        .data
-        .ok_or_else(|| "NSE historical index API missing data array".to_string())?;
-    if rows.is_empty() {
-        return Ok(skipped_download_result(
-            &task.exchange,
-            &task.trade_date,
-            format!(
-                "No NSE historical index API rows for {} {} to {}",
-                history_task.index_type, history_task.from_date, history_task.to_date
-            ),
-        )
-        .with_outcome(DownloadOutcome::ConfirmedAbsent));
-    }
-
-    let parsed_rows =
-        normalize_nse_index_history_rows(&rows, &history_task.symbol, &history_task.index_type);
-    let result = {
-        let _write_guard = lock_bhavcopy_write(write_lock)?;
-        insert_nse_index_history_rows(database_file_path, &task.exchange, &parsed_rows)?
-    };
-    let message = format!(
-        "NSE index API {} {} to {}: {} imported, {} close-only skipped",
-        history_task.symbol,
-        history_task.from_date,
-        history_task.to_date,
-        result.rows_inserted,
-        result.close_only_skipped
-    );
-
-    Ok(DownloadResult {
-        outcome: DownloadOutcome::Imported,
-        diagnostic: false,
-        follow_up_warning: None,
-        success: true,
-        trade_date: task.trade_date.clone(),
-        exchange: task.exchange.clone(),
-        rows_inserted: result.rows_inserted,
-        max_volume: result.max_volume,
-        message,
-    })
 }
 
 fn download_single(
@@ -1890,7 +1752,6 @@ mod boundd_window_tests {
             exchange: exchange.to_string(),
             trade_date: trade_date.to_string(),
             candidates: Vec::new(),
-            nse_index_history: None,
         }
     }
 
