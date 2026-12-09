@@ -1,13 +1,7 @@
-use chrono::NaiveDate;
 use csv::WriterBuilder;
 
-use super::csv::{
-    is_missing_index_value, map_index_symbol, normalize_index_key, normalize_trade_date_value,
-    parse_decimal,
-};
-use crate::bhavcopy::types::{
-    AppResult, NseIndexHistoryInsertRow, NseIndexHistoryNormalizeResult, NseIndexHistoryRow,
-};
+use super::csv::{is_missing_index_value, normalize_trade_date_value, parse_decimal};
+use crate::bhavcopy::types::AppResult;
 
 pub const BSE_INDEX_VOLUME_CRORE_UNITS: f64 = 10_000_000.0;
 
@@ -114,62 +108,5 @@ pub fn json_scalar_to_string(value: Option<&serde_json::Value>) -> String {
         Some(serde_json::Value::Number(value)) => value.to_string(),
         Some(serde_json::Value::Bool(value)) => value.to_string(),
         _ => String::new(),
-    }
-}
-
-pub fn normalize_nse_index_history_rows(
-    rows: &[NseIndexHistoryRow],
-    canonical_symbol: &str,
-    requested_index_type: &str,
-) -> NseIndexHistoryNormalizeResult {
-    let mut normalized_rows = Vec::new();
-    let mut close_only_skipped = 0_usize;
-
-    for row in rows {
-        let Some(timestamp) = row.timestamp.as_deref() else {
-            continue;
-        };
-        let Ok(parsed_date) = NaiveDate::parse_from_str(timestamp, "%d-%b-%Y") else {
-            continue;
-        };
-
-        let open = row.open.unwrap_or(0.0);
-        let high = row.high.unwrap_or(0.0);
-        let low = row.low.unwrap_or(0.0);
-        let close = row.close.unwrap_or(0.0);
-        if close <= 0.0 {
-            continue;
-        }
-        if open <= 0.0 || high <= 0.0 || low <= 0.0 {
-            close_only_skipped += 1;
-            continue;
-        }
-
-        let instrument_name = row
-            .index_name
-            .as_deref()
-            .filter(|value| !value.trim().is_empty())
-            .unwrap_or(requested_index_type)
-            .to_string();
-        let symbol = map_index_symbol(&instrument_name);
-        normalized_rows.push(NseIndexHistoryInsertRow {
-            symbol: if symbol == normalize_index_key(&instrument_name) {
-                canonical_symbol.to_string()
-            } else {
-                symbol
-            },
-            instrument_name,
-            trade_date: parsed_date.format("%Y-%m-%d").to_string(),
-            open,
-            high,
-            low,
-            close,
-            volume: row.traded_qty.unwrap_or(0.0).max(0.0).round() as u64,
-        });
-    }
-
-    NseIndexHistoryNormalizeResult {
-        rows: normalized_rows,
-        close_only_skipped,
     }
 }

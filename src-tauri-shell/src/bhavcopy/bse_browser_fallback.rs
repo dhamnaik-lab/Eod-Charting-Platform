@@ -488,9 +488,7 @@ mod tests {
                             browser_response(bytes)
                         })?
                         .ok_or("Expected the known available official source.")?;
-                    let StagedDownloadContent::Csv(csv) = staged.content else {
-                        return Err("Expected normal CSV staging.".into());
-                    };
+                    let StagedDownloadContent::Csv(csv) = staged.content;
                     let parsed =
                         super::super::parse_bhavcopy_csv(&csv, exchange, &task.trade_date, &[])?;
                     if parsed.rows.is_empty() || parsed.debug.is_some() {
@@ -560,7 +558,6 @@ mod tests {
             exchange: exchange.into(),
             trade_date: "2026-10-23".into(),
             candidates: Vec::new(),
-            nse_index_history: None,
         }
     }
     #[test]

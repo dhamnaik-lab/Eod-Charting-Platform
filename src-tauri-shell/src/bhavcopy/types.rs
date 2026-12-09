@@ -217,7 +217,6 @@ pub struct DownloadTask {
     pub exchange: String,
     pub trade_date: String,
     pub candidates: Vec<Candidate>,
-    pub nse_index_history: Option<NseIndexHistoryTask>,
 }
 
 pub struct StagedDownload {
@@ -227,7 +226,6 @@ pub struct StagedDownload {
 
 pub enum StagedDownloadContent {
     Csv(String),
-    NseIndexHistory(NseIndexHistoryNormalizeResult),
 }
 
 pub enum StagedDownloadOutcome {
@@ -266,32 +264,6 @@ pub struct ParseInsertResult {
     pub rows_replaced: usize,
     pub max_volume: u64,
     pub debug: Option<String>,
-}
-
-// Normalization remains covered by tests, while the legacy history writer
-// rejects the import without reading these fields.
-#[allow(dead_code)]
-pub struct NseIndexHistoryInsertRow {
-    pub symbol: String,
-    pub instrument_name: String,
-    pub trade_date: String,
-    pub open: f64,
-    pub high: f64,
-    pub low: f64,
-    pub close: f64,
-    pub volume: u64,
-}
-
-#[allow(dead_code)]
-pub struct NseIndexHistoryNormalizeResult {
-    pub rows: Vec<NseIndexHistoryInsertRow>,
-    pub close_only_skipped: usize,
-}
-
-pub struct NseIndexHistoryInsertResult {
-    pub rows_inserted: usize,
-    pub max_volume: u64,
-    pub close_only_skipped: usize,
 }
 
 #[derive(Debug, Deserialize)]

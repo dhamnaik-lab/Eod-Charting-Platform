@@ -1489,7 +1489,7 @@ fn run_maintenance(input: MaintenanceInput) -> AppResult<i32> {
     }
 }
 
-pub(crate) fn try_run_controlled_identity_repair_maintenance(
+pub fn try_run_controlled_identity_repair_maintenance(
     args: impl IntoIterator<Item = String>,
 ) -> AppResult<Option<i32>> {
     let Some(input) = parse_maintenance_args(args)? else {

@@ -85,7 +85,7 @@ fn parse_request(raw: Value) -> Result<NativeScanRequestV1, String> {
 
 #[derive(Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
-pub(crate) struct Completion {
+pub struct Completion {
     schema_version: u32,
     run_id: String,
     database_identity: String,
@@ -264,7 +264,7 @@ struct HistorySlots {
 }
 
 #[derive(Default)]
-pub(crate) struct NumericHistoryState(Arc<HistorySlots>);
+pub struct NumericHistoryState(Arc<HistorySlots>);
 
 impl NumericHistoryState {
     fn slot(&self) -> Result<std::sync::MutexGuard<'_, Option<Slot>>, String> {
@@ -470,7 +470,7 @@ fn open_source(app: &AppHandle, folder: &std::path::Path) -> Result<ForwardSourc
 }
 
 #[tauri::command]
-pub(crate) fn native_numeric_history_capability_v2(app: AppHandle) -> bool {
+pub fn native_numeric_history_capability_v2(app: AppHandle) -> bool {
     available(&app)
 }
 
@@ -479,7 +479,7 @@ fn available(app: &AppHandle) -> bool {
 }
 
 #[tauri::command]
-pub(crate) async fn start_native_numeric_history_v2(
+pub async fn start_native_numeric_history_v2(
     app: AppHandle,
     request: Value,
 ) -> Result<Completion, String> {
@@ -515,7 +515,7 @@ pub(crate) async fn start_native_numeric_history_v2(
 }
 
 #[tauri::command]
-pub(crate) fn page_native_numeric_history_v2(
+pub fn page_native_numeric_history_v2(
     app: AppHandle,
     state: State<'_, NumericHistoryState>,
     run_id: String,
@@ -531,14 +531,14 @@ pub(crate) fn page_native_numeric_history_v2(
 }
 
 #[tauri::command]
-pub(crate) fn close_native_numeric_history_v2(
+pub fn close_native_numeric_history_v2(
     state: State<'_, NumericHistoryState>,
     run_id: String,
 ) -> Result<bool, String> {
     state.close(Some(&run_id))
 }
 
-pub(crate) fn shutdown(state: &NumericHistoryState) {
+pub fn shutdown(state: &NumericHistoryState) {
     let _ = state.close(None);
 }
 

@@ -143,7 +143,7 @@ fn open_lock(dir: &Path, name: &str) -> AppResult<File> {
         .map_err(|e| format!("Unable to open database coordination lock: {e}"))
 }
 
-pub(crate) fn acquire_use() -> AppResult<File> {
+pub fn acquire_use() -> AppResult<File> {
     acquire_in(&state_dir()?, false)
 }
 

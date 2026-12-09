@@ -13,6 +13,7 @@ use super::event_identity_authority::{
 pub(super) const V114E_EVENT_IDENTITY_MAX_LIST_IDS: usize = 500;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[cfg_attr(not(any(test, feature = "maintenance-cli")), allow(dead_code))]
 pub(super) enum V114EResolutionInsertOutcome {
     Inserted,
     AlreadySatisfied,
@@ -77,6 +78,7 @@ fn corporate_action_imports_has_column(
     Ok(names.iter().any(|name| name == column_name))
 }
 
+#[cfg_attr(not(any(test, feature = "maintenance-cli")), allow(dead_code))]
 pub(super) fn create_event_identity_resolution_schema_for_controlled_apply(
     connection: &Connection,
 ) -> AppResult<()> {
@@ -365,6 +367,7 @@ pub(super) fn load_verified_v114e_event_identity_resolution(
     }))
 }
 
+#[cfg_attr(not(any(test, feature = "maintenance-cli")), allow(dead_code))]
 pub(super) fn insert_v114e_resolution_strict(
     connection: &Connection,
     candidate: &V114ECandidate,

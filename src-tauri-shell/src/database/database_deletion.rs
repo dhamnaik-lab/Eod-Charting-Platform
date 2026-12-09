@@ -163,7 +163,7 @@ pub(super) fn blocked_in(state: &Path, path: &Path) -> AppResult<bool> {
     Ok(false)
 }
 
-pub(crate) fn require_unblocked(path: &Path) -> AppResult<()> {
+pub fn require_unblocked(path: &Path) -> AppResult<()> {
     if blocked(path)? {
         return Err(format!(
             "{BLOCKED}: {} was marked during a deletion and needs review before it can be opened.",

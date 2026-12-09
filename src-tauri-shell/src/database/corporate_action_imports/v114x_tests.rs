@@ -15,7 +15,7 @@ fn read_source(relative: &str) -> String {
 fn v114x_red_live_apply_path_is_registered_end_to_end() {
     let corporate = read_source("src/database/corporate_action_imports.rs");
     let database = read_source("src/database.rs");
-    let main = read_source("src/main.rs");
+    let main = read_source("src/bin/eod-maintenance.rs");
     let module_path = manifest_dir()
         .join("src/database/corporate_action_imports/five_pair_consolidation_apply.rs");
 
@@ -40,7 +40,9 @@ fn v114x_red_live_apply_path_is_registered_end_to_end() {
         missing.push("database.rs does not re-export the V1.14X Apply runner".to_string());
     }
     if !main.contains("try_run_five_pair_consolidation_apply_maintenance(std::env::args())") {
-        missing.push("main.rs does not dispatch the V1.14X Apply runner".to_string());
+        missing.push(
+            "src/bin/eod-maintenance.rs does not dispatch the V1.14X Apply runner".to_string(),
+        );
     }
 
     assert!(

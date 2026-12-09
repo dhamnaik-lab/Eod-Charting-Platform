@@ -1,0 +1,28 @@
+//! Shared backend modules for the EOD Charting Platform shell and its maintenance binary.
+pub mod app_profile;
+pub mod bhavcopy;
+pub mod bhavcopy_recovery;
+pub mod database;
+pub mod imports;
+pub mod manual_import_recovery;
+#[allow(dead_code)]
+pub mod native_scanner;
+pub mod nifty_history;
+pub mod plugin_data;
+pub mod runtime;
+#[allow(dead_code)]
+pub mod scanner_breakaway_gap;
+#[allow(dead_code)]
+pub mod scanner_common_gap;
+#[allow(dead_code)]
+pub mod scanner_contract;
+#[allow(dead_code)]
+pub mod scanner_exhaustion_gap;
+#[allow(dead_code)]
+pub mod scanner_runaway_gap;
+pub mod ui_thread;
+#[cfg(all(windows, feature = "wp02-acceptance"))]
+pub mod wp02_acceptance;
+
+#[cfg(all(not(windows), feature = "wp02-acceptance"))]
+compile_error!("The WP-02 acceptance shell requires Windows.");

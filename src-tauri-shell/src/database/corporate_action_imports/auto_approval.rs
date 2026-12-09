@@ -10,6 +10,7 @@ use std::collections::{HashMap, HashSet};
 use std::path::Path;
 
 #[cfg(test)]
+#[path = "../../../tests/diagnostics/dividend_failure_diagnostic.rs"]
 mod dividend_failure_diagnostic;
 #[cfg(test)]
 mod dividend_performance_tests;

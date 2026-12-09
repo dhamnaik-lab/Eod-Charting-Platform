@@ -206,11 +206,11 @@ pub(crate) fn get_default_app_profile_directory(app: &AppHandle) -> AppResult<Pa
     Ok(documents_directory.join(APP_PROFILE_DIRECTORY_NAME))
 }
 
-pub(crate) fn get_app_profile_directory_string(app: &AppHandle) -> AppResult<String> {
+pub fn get_app_profile_directory_string(app: &AppHandle) -> AppResult<String> {
     Ok(path_to_string(&get_app_profile_directory(app)?))
 }
 
-pub(crate) fn get_default_app_profile_directory_string(app: &AppHandle) -> AppResult<String> {
+pub fn get_default_app_profile_directory_string(app: &AppHandle) -> AppResult<String> {
     Ok(path_to_string(&get_default_app_profile_directory(app)?))
 }
 

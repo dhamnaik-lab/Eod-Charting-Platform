@@ -713,11 +713,7 @@ pub fn summarize_source_categories(tasks: &[DownloadTask]) -> String {
     let mut seen = HashSet::<&'static str>::new();
     let mut categories = Vec::<&'static str>::new();
     for task in tasks {
-        let label = if task.nse_index_history.is_some() {
-            "Full NSE index list unavailable; using limited historical index fallback: NIFTY 50, NIFTY BANK."
-        } else {
-            format_source_category_label(&task.exchange)
-        };
+        let label = format_source_category_label(&task.exchange);
         if seen.insert(label) {
             categories.push(label);
         }

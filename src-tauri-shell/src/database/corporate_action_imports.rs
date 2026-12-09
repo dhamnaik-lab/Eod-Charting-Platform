@@ -26,12 +26,17 @@ pub(in crate::database) mod split_bonus_symbol_chain;
 mod split_bonus_terms;
 mod split_isin_price_proof;
 pub use classification_refresh::refresh_corporate_action_import_classifications;
+#[cfg(any(test, feature = "maintenance-cli"))]
 mod controlled_identity_repair;
 mod event_identity_authority;
+#[cfg(any(test, feature = "maintenance-cli"))]
 mod event_identity_maintenance;
 mod event_identity_resolution;
+#[cfg(any(test, feature = "maintenance-cli"))]
 mod five_pair_consolidation;
+#[cfg(any(test, feature = "maintenance-cli"))]
 mod five_pair_consolidation_apply;
+#[cfg(any(test, feature = "maintenance-cli"))]
 mod historical_isin_bootstrap;
 mod historical_isin_transition;
 #[cfg(test)]
@@ -62,11 +67,16 @@ use std::path::Path;
 use std::time::Duration;
 use tauri::{AppHandle, Emitter};
 
-pub(crate) use controlled_identity_repair::try_run_controlled_identity_repair_maintenance;
-pub(crate) use event_identity_maintenance::try_run_event_identity_resolution_maintenance;
-pub(crate) use five_pair_consolidation::try_run_five_pair_consolidation_maintenance;
-pub(crate) use five_pair_consolidation_apply::try_run_five_pair_consolidation_apply_maintenance;
-pub(crate) use historical_isin_bootstrap::try_run_historical_isin_bootstrap_maintenance;
+#[cfg(any(test, feature = "maintenance-cli"))]
+pub use controlled_identity_repair::try_run_controlled_identity_repair_maintenance;
+#[cfg(any(test, feature = "maintenance-cli"))]
+pub use event_identity_maintenance::try_run_event_identity_resolution_maintenance;
+#[cfg(any(test, feature = "maintenance-cli"))]
+pub use five_pair_consolidation::try_run_five_pair_consolidation_maintenance;
+#[cfg(any(test, feature = "maintenance-cli"))]
+pub use five_pair_consolidation_apply::try_run_five_pair_consolidation_apply_maintenance;
+#[cfg(any(test, feature = "maintenance-cli"))]
+pub use historical_isin_bootstrap::try_run_historical_isin_bootstrap_maintenance;
 use repair_preview::preview_corporate_action_repairs_internal;
 
 #[cfg(test)]
