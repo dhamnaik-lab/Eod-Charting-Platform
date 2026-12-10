@@ -2,24 +2,57 @@
 //!
 //! Coordinates registered `EodBackendPlugin` implementations, standalone runtime
 //! background-work probes, pending-recovery verifiers, panic-isolated command
-//! dispatch, and Core-only minting of `ExplicitApprovalGrant` tokens.
+//! dispatch, manifest-driven dynamic menu lookup, runtime capability discovery,
+//! and Core-only minting of `ExplicitApprovalGrant` tokens.
 
 use chrono::Utc;
 use eod_plugin_sdk::v1::{
-    EodBackendPlugin, ExplicitApprovalGrant, HostApprovalMint, HostContext, PluginDbTx,
-    PluginError, PluginManifestV1, PluginResult, PreImportContext, PreImportDecision,
+    EodBackendPlugin, ExplicitApprovalGrant, HostApprovalMint, HostContext, MenuContributionV1,
+    PluginDbTx, PluginError, PluginManifestV1, PluginResult, PreImportContext, PreImportDecision,
+    HOST_API_VERSION_V1,
 };
+use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use std::collections::{HashMap, HashSet};
 use std::panic::{catch_unwind, AssertUnwindSafe};
 use std::path::Path;
 use std::sync::{Arc, OnceLock, RwLock};
+use tauri::{AppHandle, Emitter, Runtime};
 
 /// Callback hook that reports whether a database folder has unresolved plugin recovery state.
 pub type PendingRecoveryVerifier = Arc<dyn Fn(&Path) -> Result<bool, String> + Send + Sync>;
 
 /// Callback hook that reports whether a background checkpoint or save operation is active.
 pub type BackgroundWorkProbe = Arc<dyn Fn() -> bool + Send + Sync>;
+
+/// Snapshot of Core host capabilities and registered backend plugins exposed over IPC.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct RuntimeCapabilitiesV1 {
+    pub host_api_version: &'static str,
+    pub build_profile: &'static str,
+    pub data_mode: &'static str,
+    pub plugins: Vec<PluginManifestV1>,
+    pub degraded_plugins: Vec<String>,
+}
+
+/// Unified IPC request payload for invoking a registered backend plugin action.
+#[derive(Clone, Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PluginCommandInput {
+    pub plugin_id: String,
+    pub action: String,
+    #[serde(default)]
+    pub payload: Value,
+}
+
+/// Envelope emitted on `plugin:event:<pluginId>` channels.
+#[derive(Clone, Debug, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PluginEventEnvelope {
+    pub event_name: String,
+    pub payload: Value,
+}
 
 struct RegistryState {
     plugins: Vec<Arc<dyn EodBackendPlugin>>,
@@ -138,6 +171,74 @@ impl BackendPluginRegistry {
             .iter()
             .map(|plugin| plugin.manifest().clone())
             .collect()
+    }
+
+    /// Return sorted IDs of plugins currently marked degraded in this session.
+    pub fn degraded_plugin_ids(&self) -> Vec<String> {
+        let mut ids: Vec<String> = self
+            .read_state()
+            .degraded_plugins
+            .iter()
+            .cloned()
+            .collect();
+        ids.sort();
+        ids
+    }
+
+    /// Build a typed runtime capabilities snapshot for frontend discovery.
+    pub fn runtime_capabilities(
+        &self,
+        build_profile: &'static str,
+        data_mode: &'static str,
+    ) -> RuntimeCapabilitiesV1 {
+        let state = self.read_state();
+        let plugins = state
+            .plugins
+            .iter()
+            .map(|plugin| plugin.manifest().clone())
+            .collect();
+        let mut degraded_plugins: Vec<String> = state.degraded_plugins.iter().cloned().collect();
+        degraded_plugins.sort();
+        RuntimeCapabilitiesV1 {
+            host_api_version: HOST_API_VERSION_V1,
+            build_profile,
+            data_mode,
+            plugins,
+            degraded_plugins,
+        }
+    }
+
+    /// Return deduplicated menu contributions across registered backend plugins in
+    /// deterministic registration order, excluding any IDs reserved by Core static menus.
+    pub fn menu_contributions(&self, reserved_ids: &HashSet<&str>) -> Vec<MenuContributionV1> {
+        let state = self.read_state();
+        let mut seen: HashSet<String> = reserved_ids.iter().map(|id| (*id).to_string()).collect();
+        let mut items = Vec::new();
+        for plugin in &state.plugins {
+            for menu in &plugin.manifest().menus {
+                if seen.insert(menu.id.clone()) {
+                    items.push(menu.clone());
+                }
+            }
+        }
+        items
+    }
+
+    /// Resolve the declared `command_event` for a dynamically registered plugin menu ID.
+    ///
+    /// Returns `None` for unknown IDs or IDs reserved by Core static menus.
+    pub fn resolve_plugin_menu_command_event(
+        &self,
+        menu_id: &str,
+        reserved_ids: &HashSet<&str>,
+    ) -> Option<String> {
+        if reserved_ids.contains(menu_id) {
+            return None;
+        }
+        self.menu_contributions(reserved_ids)
+            .into_iter()
+            .find(|item| item.id == menu_id)
+            .map(|item| item.command_event)
     }
 
     /// Return deduplicated database subdirectories declared by registered plugins.
@@ -428,6 +529,90 @@ pub fn shutdown_registered_plugins() {
     global_registry().shutdown_all();
 }
 
+/// Format the generic Tauri event channel name for a backend plugin.
+pub fn plugin_event_channel(plugin_id: &str) -> String {
+    format!("plugin:event:{plugin_id}")
+}
+
+/// Emit a structured plugin event on `plugin:event:<pluginId>`.
+pub fn emit_plugin_event<R: Runtime>(
+    app: &AppHandle<R>,
+    plugin_id: &str,
+    event_name: &str,
+    payload: Value,
+) -> Result<(), String> {
+    app.emit(
+        &plugin_event_channel(plugin_id),
+        PluginEventEnvelope {
+            event_name: event_name.to_string(),
+            payload,
+        },
+    )
+    .map_err(|error| error.to_string())
+}
+
+/// Resolve the declared `command_event` for a dynamically registered plugin menu ID.
+pub fn resolve_plugin_menu_command_event(
+    menu_id: &str,
+    reserved_ids: &HashSet<&str>,
+) -> Option<String> {
+    global_registry().resolve_plugin_menu_command_event(menu_id, reserved_ids)
+}
+
+/// Dispatch a `PluginCommandInput` against a registry with optional active database folder context.
+pub fn dispatch_plugin_command_with_registry(
+    registry: &BackendPluginRegistry,
+    active_database_folder: Option<&Path>,
+    input: PluginCommandInput,
+) -> Result<Value, String> {
+    let plugin_id = input.plugin_id.trim();
+    if plugin_id.is_empty() {
+        return Err(PluginError::invalid_input("pluginId is required.").to_string());
+    }
+    let action = input.action.trim();
+    if action.is_empty() {
+        return Err(PluginError::invalid_input("action is required.").to_string());
+    }
+    let mut ctx = HostContext::new();
+    if let Some(folder) = active_database_folder {
+        ctx = ctx.with_database_folder(folder);
+    }
+    registry
+        .dispatch_command(plugin_id, &ctx, action, input.payload)
+        .map_err(|error| error.to_string())
+}
+
+#[tauri::command]
+pub fn get_runtime_capabilities(app: AppHandle) -> Result<RuntimeCapabilitiesV1, String> {
+    let (build_profile, data_mode) = crate::runtime::resolve_runtime_context(&app)
+        .map(|context| (context.build_profile, context.data_mode))
+        .unwrap_or_else(|_| {
+            (
+                if cfg!(debug_assertions) {
+                    "debug"
+                } else {
+                    "release"
+                },
+                "system",
+            )
+        });
+    Ok(global_registry().runtime_capabilities(build_profile, data_mode))
+}
+
+#[tauri::command]
+pub async fn plugin_command(app: AppHandle, input: PluginCommandInput) -> Result<Value, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let active_database_folder = crate::database::resolve_active_database_folder(&app)?;
+        dispatch_plugin_command_with_registry(
+            global_registry(),
+            active_database_folder.as_deref(),
+            input,
+        )
+    })
+    .await
+    .map_err(|error| error.to_string())?
+}
+
 /// Mint an opaque `ExplicitApprovalGrant` via the global Core host authority.
 #[allow(dead_code)]
 pub(crate) fn issue_explicit_approval_grant(
@@ -451,8 +636,7 @@ fn panic_payload_message(payload: Box<dyn std::any::Any + Send>) -> String {
 mod tests {
     use super::*;
     use eod_plugin_sdk::v1::{
-        AdjustmentLedgerHostV1, CanonicalAdjustment, IdentityEdge, MenuContributionV1,
-        MenuParentV1, PreImportHook, HOST_API_VERSION_V1,
+        AdjustmentLedgerHostV1, CanonicalAdjustment, IdentityEdge, MenuParentV1, PreImportHook,
     };
     use serde_json::json;
     use std::sync::atomic::{AtomicBool, Ordering};
@@ -489,6 +673,12 @@ mod tests {
         ) -> PluginResult<Value> {
             match action {
                 "echo" => Ok(payload),
+                "echo_context" => Ok(json!({
+                    "databaseFolder": ctx
+                        .database_folder()
+                        .map(|path| path.to_string_lossy().to_string()),
+                    "payload": payload,
+                })),
                 "panic_now" => panic!("synthetic plugin panic"),
                 "commit_with_grant" => {
                     let grant = ctx.approval_grant().ok_or_else(|| {
@@ -900,5 +1090,278 @@ mod tests {
         let err = registry.migrate_database_plugins(&tx).unwrap_err();
         assert!(err.contains("synthetic migration panic"));
         assert!(registry.is_degraded("p-migrate-panic"));
+    }
+
+    #[test]
+    fn p1c_runtime_capabilities_serializes_manifests_and_sorted_degraded_plugins() {
+        let registry = BackendPluginRegistry::new();
+        registry.register_plugin(make_plugin("zeta-feed")).unwrap();
+        registry.register_plugin(make_plugin("alpha-feed")).unwrap();
+
+        let ctx = HostContext::new();
+        assert!(registry
+            .dispatch_command("zeta-feed", &ctx, "panic_now", Value::Null)
+            .is_err());
+        assert!(registry
+            .dispatch_command("alpha-feed", &ctx, "panic_now", Value::Null)
+            .is_err());
+
+        let caps = registry.runtime_capabilities("release", "portable");
+        let encoded = serde_json::to_value(&caps).unwrap();
+        assert_eq!(encoded["hostApiVersion"], HOST_API_VERSION_V1);
+        assert_eq!(encoded["buildProfile"], "release");
+        assert_eq!(encoded["dataMode"], "portable");
+        assert_eq!(
+            encoded["degradedPlugins"],
+            json!(["alpha-feed", "zeta-feed"])
+        );
+        assert_eq!(registry.degraded_plugin_ids(), vec!["alpha-feed", "zeta-feed"]);
+
+        let plugins = encoded["plugins"].as_array().unwrap();
+        assert_eq!(plugins.len(), 2);
+        assert_eq!(plugins[0]["id"], "zeta-feed");
+        assert_eq!(plugins[0]["name"], "Test Backend Plugin");
+        assert_eq!(plugins[0]["version"], "1.0.0");
+        assert_eq!(plugins[0]["hostApi"], HOST_API_VERSION_V1);
+        assert_eq!(plugins[0]["managedDbDirs"], json!(["plugin_recovery_dir"]));
+        assert_eq!(
+            plugins[0]["protectedSettings"],
+            json!(["plugin.test.endpoint"])
+        );
+        assert_eq!(plugins[0]["mutatingActions"], json!(["write_bars"]));
+        assert_eq!(plugins[0]["menus"][0]["parent"], "tools");
+        assert_eq!(plugins[0]["menus"][0]["id"], "menu_zeta-feed");
+        assert_eq!(plugins[0]["menus"][0]["commandEvent"], "menu:zeta-feed");
+    }
+
+    #[test]
+    fn p1c_dispatch_plugin_command_handles_success_unknown_degraded_and_db_folder() {
+        let registry = BackendPluginRegistry::new();
+        registry.register_plugin(make_plugin("healthy")).unwrap();
+        registry.register_plugin(make_plugin("unstable")).unwrap();
+
+        let db_folder = Path::new("sample-db-folder");
+        let with_db = dispatch_plugin_command_with_registry(
+            &registry,
+            Some(db_folder),
+            PluginCommandInput {
+                plugin_id: "healthy".to_string(),
+                action: "echo_context".to_string(),
+                payload: json!({ "symbol": "INFY" }),
+            },
+        )
+        .unwrap();
+        assert_eq!(
+            with_db,
+            json!({
+                "databaseFolder": "sample-db-folder",
+                "payload": { "symbol": "INFY" },
+            })
+        );
+
+        let without_db = dispatch_plugin_command_with_registry(
+            &registry,
+            None,
+            PluginCommandInput {
+                plugin_id: "healthy".to_string(),
+                action: "echo_context".to_string(),
+                payload: Value::Null,
+            },
+        )
+        .unwrap();
+        assert_eq!(
+            without_db,
+            json!({
+                "databaseFolder": null,
+                "payload": null,
+            })
+        );
+
+        let unknown = dispatch_plugin_command_with_registry(
+            &registry,
+            None,
+            PluginCommandInput {
+                plugin_id: "missing-plugin".to_string(),
+                action: "echo".to_string(),
+                payload: Value::Null,
+            },
+        )
+        .unwrap_err();
+        assert!(unknown.starts_with("PLUGIN_NOT_FOUND:"));
+
+        let empty_id = dispatch_plugin_command_with_registry(
+            &registry,
+            None,
+            PluginCommandInput {
+                plugin_id: "   ".to_string(),
+                action: "echo".to_string(),
+                payload: Value::Null,
+            },
+        )
+        .unwrap_err();
+        assert!(empty_id.starts_with("PLUGIN_INVALID_INPUT:"));
+
+        let panicked = dispatch_plugin_command_with_registry(
+            &registry,
+            Some(db_folder),
+            PluginCommandInput {
+                plugin_id: "unstable".to_string(),
+                action: "panic_now".to_string(),
+                payload: Value::Null,
+            },
+        )
+        .unwrap_err();
+        assert!(panicked.starts_with("PLUGIN_DEGRADED:"));
+        assert!(registry.is_degraded("unstable"));
+
+        let degraded_retry = dispatch_plugin_command_with_registry(
+            &registry,
+            Some(db_folder),
+            PluginCommandInput {
+                plugin_id: "unstable".to_string(),
+                action: "echo".to_string(),
+                payload: Value::Null,
+            },
+        )
+        .unwrap_err();
+        assert!(degraded_retry.starts_with("PLUGIN_DEGRADED:"));
+
+        // Unrelated plugins stay operational after another plugin panics.
+        let still_ok = dispatch_plugin_command_with_registry(
+            &registry,
+            None,
+            PluginCommandInput {
+                plugin_id: "healthy".to_string(),
+                action: "echo".to_string(),
+                payload: json!({ "ok": true }),
+            },
+        )
+        .unwrap();
+        assert_eq!(still_ok, json!({ "ok": true }));
+    }
+
+    #[test]
+    fn p1c_menu_contributions_and_resolve_plugin_menu_command_event_handle_duplicates_and_reserved()
+    {
+        let registry = BackendPluginRegistry::new();
+        let first = Arc::new(TestPlugin {
+            manifest: PluginManifestV1 {
+                id: "first-plugin",
+                name: "First Plugin",
+                version: "1.0.0",
+                host_api: HOST_API_VERSION_V1,
+                menus: vec![
+                    MenuContributionV1::new(
+                        MenuParentV1::File,
+                        "plugin_first_file",
+                        "First File Action",
+                        "plugin:first:file",
+                    ),
+                    MenuContributionV1::new(
+                        MenuParentV1::Tools,
+                        "shared_tool_id",
+                        "First Tool Action",
+                        "plugin:first:tool",
+                    ),
+                    MenuContributionV1::new(
+                        MenuParentV1::File,
+                        "import_csv",
+                        "Reserved Collision",
+                        "plugin:first:hijack",
+                    ),
+                ],
+                managed_db_dirs: Vec::new(),
+                protected_settings: Vec::new(),
+                mutating_actions: Vec::new(),
+            },
+            busy: Arc::new(AtomicBool::new(false)),
+            pending_recovery: Arc::new(AtomicBool::new(false)),
+            shutdown_called: Arc::new(AtomicBool::new(false)),
+            pre_import_decision: None,
+        });
+        let second = Arc::new(TestPlugin {
+            manifest: PluginManifestV1 {
+                id: "second-plugin",
+                name: "Second Plugin",
+                version: "1.0.0",
+                host_api: HOST_API_VERSION_V1,
+                menus: vec![
+                    MenuContributionV1::new(
+                        MenuParentV1::Tools,
+                        "shared_tool_id",
+                        "Duplicate Tool Action",
+                        "plugin:second:duplicate",
+                    ),
+                    MenuContributionV1::new(
+                        MenuParentV1::Settings,
+                        "plugin_second_settings",
+                        "Second Settings",
+                        "plugin:second:settings",
+                    ),
+                ],
+                managed_db_dirs: Vec::new(),
+                protected_settings: Vec::new(),
+                mutating_actions: Vec::new(),
+            },
+            busy: Arc::new(AtomicBool::new(false)),
+            pending_recovery: Arc::new(AtomicBool::new(false)),
+            shutdown_called: Arc::new(AtomicBool::new(false)),
+            pre_import_decision: None,
+        });
+        registry.register_plugin(first).unwrap();
+        registry.register_plugin(second).unwrap();
+
+        let reserved = HashSet::from(["import_csv"]);
+        let contributions = registry.menu_contributions(&reserved);
+        let ids: Vec<&str> = contributions.iter().map(|item| item.id.as_str()).collect();
+        assert_eq!(
+            ids,
+            vec![
+                "plugin_first_file",
+                "shared_tool_id",
+                "plugin_second_settings"
+            ]
+        );
+
+        assert_eq!(
+            registry.resolve_plugin_menu_command_event("plugin_first_file", &reserved),
+            Some("plugin:first:file".to_string())
+        );
+        assert_eq!(
+            registry.resolve_plugin_menu_command_event("shared_tool_id", &reserved),
+            Some("plugin:first:tool".to_string())
+        );
+        assert_eq!(
+            registry.resolve_plugin_menu_command_event("plugin_second_settings", &reserved),
+            Some("plugin:second:settings".to_string())
+        );
+        assert_eq!(
+            registry.resolve_plugin_menu_command_event("import_csv", &reserved),
+            None
+        );
+        assert_eq!(
+            registry.resolve_plugin_menu_command_event("unknown_menu", &reserved),
+            None
+        );
+    }
+
+    #[test]
+    fn p1c_plugin_event_channel_and_envelope_serialization() {
+        assert_eq!(
+            plugin_event_channel("nse-bhavcopy"),
+            "plugin:event:nse-bhavcopy"
+        );
+        let envelope = PluginEventEnvelope {
+            event_name: "downloadProgress".to_string(),
+            payload: json!({ "percent": 50 }),
+        };
+        let encoded = serde_json::to_value(&envelope).unwrap();
+        assert_eq!(
+            encoded,
+            json!({
+                "eventName": "downloadProgress",
+                "payload": { "percent": 50 },
+            })
+        );
     }
 }

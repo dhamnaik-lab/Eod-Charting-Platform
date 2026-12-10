@@ -13,6 +13,7 @@ use eod_charting_platform_shell::{
 use app_profile::*;
 use bhavcopy::*;
 use database::*;
+use eod_plugin_sdk::v1::{MenuContributionV1, MenuParentV1};
 use imports::*;
 use plugin_data::*;
 use reqwest::blocking::Client;
@@ -20,6 +21,7 @@ use reqwest::header::{HeaderMap, HeaderValue, ACCEPT, REFERER, USER_AGENT};
 use runtime::*;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
+use std::collections::HashSet;
 use tauri::{
     menu::{CheckMenuItemBuilder, MenuBuilder, SubmenuBuilder},
     AppHandle, Emitter, Manager, Runtime, WindowEvent,
@@ -117,6 +119,112 @@ const MENU_OPEN_FAQ: &str = "open_faq";
 const MENU_OPEN_KEYBOARD_SHORTCUTS: &str = "open_keyboard_shortcuts";
 const MENU_ABOUT: &str = "about";
 
+const STATIC_MENU_IDS: &[&str] = &[
+    MENU_IMPORT_CSV,
+    MENU_OPEN_BHAVCOPY_WINDOW,
+    MENU_NEW_CHART,
+    MENU_OPEN_LAYOUTS,
+    MENU_CREATE_DATABASE,
+    MENU_OPEN_DATABASE,
+    MENU_OPEN_RECENT_DATABASES,
+    MENU_CLOSE_DATABASE,
+    MENU_DELETE_DATABASE,
+    MENU_SAVE_ACTIVE_DATABASE,
+    MENU_OPEN_QUOTE_EDITOR,
+    MENU_OPEN_MERGE_SYMBOLS,
+    MENU_OPEN_CORPORATE_ACTION,
+    MENU_OPEN_BINARY_PARITY_AUDIT,
+    MENU_OPEN_SCANNER,
+    MENU_OPEN_ALERT_MANAGER,
+    MENU_OPEN_WATCHLIST_MANAGER,
+    MENU_OPEN_OFFICIAL_WATCHLIST_IMPORT,
+    MENU_OPEN_SETTINGS,
+    MENU_OPEN_SETTINGS_GENERAL,
+    MENU_OPEN_SETTINGS_PROFILE,
+    MENU_OPEN_SETTINGS_DATABASE_DEFAULTS,
+    MENU_OPEN_SETTINGS_CHART_COLORS,
+    MENU_OPEN_SETTINGS_PLUGINS,
+    MENU_SET_TIMEFRAME_D,
+    MENU_SET_TIMEFRAME_W,
+    MENU_SET_TIMEFRAME_M,
+    MENU_SET_TIMEFRAME_Q,
+    MENU_SET_TIMEFRAME_Y,
+    MENU_SET_CHART_TYPE_CANDLES,
+    MENU_SET_CHART_TYPE_LINE,
+    MENU_SET_CHART_TYPE_AREA,
+    MENU_SET_CHART_TYPE_BAR,
+    MENU_SET_CHART_TYPE_BASELINE,
+    MENU_SET_CHART_TYPE_HLC_AREA,
+    MENU_SET_CHART_TYPE_HEIKIN_ASHI,
+    MENU_SET_CHART_TYPE_RENKO,
+    MENU_SET_RAW_MODE,
+    MENU_SET_ADJUSTED_MODE,
+    MENU_TOGGLE_DIVIDEND_ADJUSTMENTS,
+    MENU_TOGGLE_RIGHTS_ADJUSTMENTS,
+    MENU_TOGGLE_EVENT_SPLIT,
+    MENU_TOGGLE_EVENT_BONUS,
+    MENU_TOGGLE_EVENT_DIVIDEND,
+    MENU_TOGGLE_EVENT_RIGHTS,
+    MENU_TOGGLE_EVENT_SYMBOL_CHANGE,
+    MENU_TOGGLE_EVENT_NAME_CHANGE,
+    MENU_OPEN_COMPARE,
+    MENU_DRAWING_CURSOR,
+    MENU_DRAWING_HLINE,
+    MENU_DRAWING_VLINE,
+    MENU_DRAWING_TRENDLINE,
+    MENU_DRAWING_RAY,
+    MENU_DRAWING_ARROW,
+    MENU_DRAWING_RECT,
+    MENU_DRAWING_TEXT,
+    MENU_DRAWING_CHANNEL,
+    MENU_DRAWING_FIB,
+    MENU_DRAWING_GANN,
+    MENU_TOGGLE_MAGNET,
+    MENU_DRAWING_PROPERTIES,
+    MENU_TOGGLE_DRAWING_LOCK,
+    MENU_DELETE_SELECTED_DRAWING,
+    MENU_UNDO_DRAWING,
+    MENU_CLEAR_DRAWINGS,
+    MENU_ADD_INDICATOR_SMA,
+    MENU_ADD_INDICATOR_EMA,
+    MENU_ADD_INDICATOR_WMA,
+    MENU_ADD_INDICATOR_WEMA,
+    MENU_ADD_INDICATOR_BOLL,
+    MENU_ADD_INDICATOR_PSAR,
+    MENU_ADD_INDICATOR_RSI,
+    MENU_ADD_INDICATOR_MACD,
+    MENU_ADD_INDICATOR_STOCH,
+    MENU_ADD_INDICATOR_ROC,
+    MENU_ADD_INDICATOR_CCI,
+    MENU_ADD_INDICATOR_WILLR,
+    MENU_ADD_INDICATOR_ATR,
+    MENU_ADD_INDICATOR_ADX,
+    MENU_ADD_INDICATOR_MFI,
+    MENU_ADD_INDICATOR_OBV,
+    MENU_OPEN_CUSTOM_FORMULA,
+    MENU_CLEAR_INDICATORS,
+    MENU_TOGGLE_SIDEBAR,
+    MENU_TOGGLE_OHLCV,
+    MENU_TOGGLE_STATUS_BAR,
+    MENU_SET_LAYOUT_SINGLE,
+    MENU_SET_LAYOUT_TILE,
+    MENU_OPEN_FAQ,
+    MENU_OPEN_KEYBOARD_SHORTCUTS,
+    MENU_ABOUT,
+];
+
+fn static_menu_id_set() -> HashSet<&'static str> {
+    STATIC_MENU_IDS.iter().copied().collect()
+}
+
+fn resolve_plugin_menu_command_event(
+    registry: &plugin_host::BackendPluginRegistry,
+    menu_id: &str,
+) -> Option<String> {
+    let reserved = static_menu_id_set();
+    registry.resolve_plugin_menu_command_event(menu_id, &reserved)
+}
+
 #[derive(Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
 struct RuntimeAppInfo {
@@ -138,7 +246,7 @@ struct RuntimeAppInfo {
 #[derive(Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
 struct MenuCommandEnvelope {
-    command: &'static str,
+    command: String,
     #[serde(skip_serializing_if = "Option::is_none")]
     payload: Option<Value>,
 }
@@ -451,6 +559,86 @@ mod window_close_busy_tests {
     }
 }
 
+#[cfg(test)]
+mod dynamic_plugin_menu_tests {
+    use super::{resolve_plugin_menu_command_event, MENU_IMPORT_CSV, MENU_OPEN_SETTINGS};
+    use eod_charting_platform_shell::plugin_host::BackendPluginRegistry;
+    use eod_plugin_sdk::v1::{
+        EodBackendPlugin, HostContext, MenuContributionV1, MenuParentV1, PluginError,
+        PluginManifestV1, PluginResult, HOST_API_VERSION_V1,
+    };
+    use serde_json::Value;
+    use std::sync::Arc;
+
+    struct MenuTestPlugin {
+        manifest: PluginManifestV1,
+    }
+
+    impl EodBackendPlugin for MenuTestPlugin {
+        fn manifest(&self) -> &PluginManifestV1 {
+            &self.manifest
+        }
+
+        fn handle_command(
+            &self,
+            _ctx: &HostContext<'_>,
+            action: &str,
+            _payload: Value,
+        ) -> PluginResult<Value> {
+            Err(PluginError::unsupported_action(self.manifest.id, action))
+        }
+    }
+
+    #[test]
+    fn p1c_static_menu_ids_guard_dynamic_plugin_menu_resolution() {
+        let registry = BackendPluginRegistry::new();
+        registry
+            .register_plugin(Arc::new(MenuTestPlugin {
+                manifest: PluginManifestV1 {
+                    id: "menu-test-plugin",
+                    name: "Menu Test Plugin",
+                    version: "1.0.0",
+                    host_api: HOST_API_VERSION_V1,
+                    menus: vec![
+                        MenuContributionV1::new(
+                            MenuParentV1::Tools,
+                            "plugin_run_audit",
+                            "Run Plugin Audit",
+                            "plugin:openAudit",
+                        ),
+                        MenuContributionV1::new(
+                            MenuParentV1::File,
+                            MENU_IMPORT_CSV,
+                            "Attempted Static Override",
+                            "plugin:hijackImport",
+                        ),
+                    ],
+                    managed_db_dirs: Vec::new(),
+                    protected_settings: Vec::new(),
+                    mutating_actions: Vec::new(),
+                },
+            }))
+            .unwrap();
+
+        assert_eq!(
+            resolve_plugin_menu_command_event(&registry, "plugin_run_audit"),
+            Some("plugin:openAudit".to_string())
+        );
+        assert_eq!(
+            resolve_plugin_menu_command_event(&registry, MENU_IMPORT_CSV),
+            None
+        );
+        assert_eq!(
+            resolve_plugin_menu_command_event(&registry, MENU_OPEN_SETTINGS),
+            None
+        );
+        assert_eq!(
+            resolve_plugin_menu_command_event(&registry, "unregistered_menu_id"),
+            None
+        );
+    }
+}
+
 fn set_check_menu_item_state<R: Runtime>(
     app: &AppHandle<R>,
     menu_item_id: &str,
@@ -628,13 +816,38 @@ fn fetch_official_watchlist_source(
     Ok(body)
 }
 
+fn append_plugin_menu_items<'a, R: Runtime, M: Manager<R>>(
+    mut builder: SubmenuBuilder<'a, R, M>,
+    contributions: &[MenuContributionV1],
+    parent: MenuParentV1,
+    leading_separator: bool,
+) -> SubmenuBuilder<'a, R, M> {
+    let mut added = false;
+    for item in contributions.iter().filter(|entry| entry.parent == parent) {
+        if !added && leading_separator {
+            builder = builder.separator();
+        }
+        builder = builder.text(item.id.as_str(), item.label.as_str());
+        added = true;
+    }
+    builder
+}
+
 fn build_menu<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<tauri::menu::Menu<R>> {
-    let file_menu = SubmenuBuilder::new(app, "File")
-        .text(MENU_IMPORT_CSV, "Import CSV / TXT")
-        .text(MENU_OPEN_BHAVCOPY_WINDOW, "Download Bhavcopy")
-        .separator()
-        .close_window()
-        .build()?;
+    let reserved_menu_ids = static_menu_id_set();
+    let plugin_menus = plugin_host::global_registry().menu_contributions(&reserved_menu_ids);
+
+    let file_menu = append_plugin_menu_items(
+        SubmenuBuilder::new(app, "File")
+            .text(MENU_IMPORT_CSV, "Import CSV / TXT")
+            .text(MENU_OPEN_BHAVCOPY_WINDOW, "Download Bhavcopy"),
+        &plugin_menus,
+        MenuParentV1::File,
+        true,
+    )
+    .separator()
+    .close_window()
+    .build()?;
     let data_tools_menu = SubmenuBuilder::new(app, "Data Tools")
         .text(MENU_OPEN_QUOTE_EDITOR, "Quote Editor")
         .text(MENU_OPEN_MERGE_SYMBOLS, "Merge Symbols")
@@ -642,24 +855,34 @@ fn build_menu<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<tauri::menu::Menu
         .separator()
         .text(MENU_OPEN_BINARY_PARITY_AUDIT, "Binary EOD Parity Audit")
         .build()?;
-    let database_menu = SubmenuBuilder::new(app, "Database")
-        .text(MENU_CREATE_DATABASE, "New Database")
-        .text(MENU_OPEN_DATABASE, "Open Database")
-        .text(MENU_OPEN_RECENT_DATABASES, "Recent Databases")
-        .text(MENU_SAVE_ACTIVE_DATABASE, "Save Active Database")
-        .text(MENU_CLOSE_DATABASE, "Close Database")
-        .separator()
-        .text(MENU_DELETE_DATABASE, "Delete Database")
-        .separator()
-        .item(&data_tools_menu)
-        .build()?;
-    let watchlist_menu = SubmenuBuilder::new(app, "Watchlist")
-        .text(MENU_OPEN_WATCHLIST_MANAGER, "Manage Watchlists")
-        .text(
-            MENU_OPEN_OFFICIAL_WATCHLIST_IMPORT,
-            "Import Watchlist Groups",
-        )
-        .build()?;
+    let database_menu = append_plugin_menu_items(
+        SubmenuBuilder::new(app, "Database")
+            .text(MENU_CREATE_DATABASE, "New Database")
+            .text(MENU_OPEN_DATABASE, "Open Database")
+            .text(MENU_OPEN_RECENT_DATABASES, "Recent Databases")
+            .text(MENU_SAVE_ACTIVE_DATABASE, "Save Active Database")
+            .text(MENU_CLOSE_DATABASE, "Close Database")
+            .separator()
+            .text(MENU_DELETE_DATABASE, "Delete Database")
+            .separator()
+            .item(&data_tools_menu),
+        &plugin_menus,
+        MenuParentV1::Database,
+        true,
+    )
+    .build()?;
+    let watchlist_menu = append_plugin_menu_items(
+        SubmenuBuilder::new(app, "Watchlist")
+            .text(MENU_OPEN_WATCHLIST_MANAGER, "Manage Watchlists")
+            .text(
+                MENU_OPEN_OFFICIAL_WATCHLIST_IMPORT,
+                "Import Watchlist Groups",
+            ),
+        &plugin_menus,
+        MenuParentV1::Watchlist,
+        true,
+    )
+    .build()?;
 
     let timeframe_daily_item = CheckMenuItemBuilder::with_id(MENU_SET_TIMEFRAME_D, "Daily")
         .checked(true)
@@ -831,22 +1054,27 @@ fn build_menu<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<tauri::menu::Menu
         .text(MENU_OPEN_CUSTOM_FORMULA, "Custom Formula...")
         .build()?;
 
-    let chart_menu = SubmenuBuilder::new(app, "Chart")
-        .text(MENU_NEW_CHART, "New Chart")
-        .text(MENU_OPEN_LAYOUTS, "Chart Layouts")
-        .separator()
-        .item(&timeframe_menu)
-        .item(&chart_type_menu)
-        .item(&price_mode_menu)
-        .item(&adjustments_menu)
-        .item(&event_menu)
-        .text(MENU_OPEN_COMPARE, "Compare...")
-        .text(MENU_OPEN_SCANNER, "Scanner")
-        .text(MENU_OPEN_ALERT_MANAGER, "Alert Manager")
-        .separator()
-        .item(&indicators_menu)
-        .text(MENU_CLEAR_INDICATORS, "Clear Indicators")
-        .build()?;
+    let chart_menu = append_plugin_menu_items(
+        SubmenuBuilder::new(app, "Chart")
+            .text(MENU_NEW_CHART, "New Chart")
+            .text(MENU_OPEN_LAYOUTS, "Chart Layouts")
+            .separator()
+            .item(&timeframe_menu)
+            .item(&chart_type_menu)
+            .item(&price_mode_menu)
+            .item(&adjustments_menu)
+            .item(&event_menu)
+            .text(MENU_OPEN_COMPARE, "Compare...")
+            .text(MENU_OPEN_SCANNER, "Scanner")
+            .text(MENU_OPEN_ALERT_MANAGER, "Alert Manager")
+            .separator()
+            .item(&indicators_menu)
+            .text(MENU_CLEAR_INDICATORS, "Clear Indicators"),
+        &plugin_menus,
+        MenuParentV1::Chart,
+        true,
+    )
+    .build()?;
 
     let layout_single_item = CheckMenuItemBuilder::with_id(MENU_SET_LAYOUT_SINGLE, "Single")
         .checked(true)
@@ -869,28 +1097,52 @@ fn build_menu<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<tauri::menu::Menu
         .checked(true)
         .build(app)?;
 
-    let view_menu = SubmenuBuilder::new(app, "View")
-        .item(&sidebar_item)
-        .item(&ohlcv_bar_item)
-        .item(&status_bar_item)
-        .separator()
-        .item(&layout_mode_menu)
-        .separator()
-        .fullscreen()
-        .build()?;
+    let view_menu = append_plugin_menu_items(
+        SubmenuBuilder::new(app, "View")
+            .item(&sidebar_item)
+            .item(&ohlcv_bar_item)
+            .item(&status_bar_item)
+            .separator()
+            .item(&layout_mode_menu),
+        &plugin_menus,
+        MenuParentV1::View,
+        true,
+    )
+    .separator()
+    .fullscreen()
+    .build()?;
 
-    let settings_menu = SubmenuBuilder::new(app, "Settings")
-        .text(MENU_OPEN_SETTINGS, "Application Settings...")
-        .separator()
-        .text(MENU_OPEN_SETTINGS_GENERAL, "General Preferences...")
-        .text(MENU_OPEN_SETTINGS_PROFILE, "Application Profile Folder...")
-        .text(
-            MENU_OPEN_SETTINGS_DATABASE_DEFAULTS,
-            "Active Database Defaults...",
-        )
-        .text(MENU_OPEN_SETTINGS_CHART_COLORS, "Chart Colors...")
-        .text(MENU_OPEN_SETTINGS_PLUGINS, "Plugins...")
-        .build()?;
+    let tools_contributions: Vec<&MenuContributionV1> = plugin_menus
+        .iter()
+        .filter(|entry| entry.parent == MenuParentV1::Tools)
+        .collect();
+    let tools_menu = if tools_contributions.is_empty() {
+        None
+    } else {
+        let mut tools_builder = SubmenuBuilder::new(app, "Tools");
+        for item in tools_contributions {
+            tools_builder = tools_builder.text(item.id.as_str(), item.label.as_str());
+        }
+        Some(tools_builder.build()?)
+    };
+
+    let settings_menu = append_plugin_menu_items(
+        SubmenuBuilder::new(app, "Settings")
+            .text(MENU_OPEN_SETTINGS, "Application Settings...")
+            .separator()
+            .text(MENU_OPEN_SETTINGS_GENERAL, "General Preferences...")
+            .text(MENU_OPEN_SETTINGS_PROFILE, "Application Profile Folder...")
+            .text(
+                MENU_OPEN_SETTINGS_DATABASE_DEFAULTS,
+                "Active Database Defaults...",
+            )
+            .text(MENU_OPEN_SETTINGS_CHART_COLORS, "Chart Colors...")
+            .text(MENU_OPEN_SETTINGS_PLUGINS, "Plugins..."),
+        &plugin_menus,
+        MenuParentV1::Settings,
+        true,
+    )
+    .build()?;
     let help_menu = SubmenuBuilder::new(app, "Help")
         .text(MENU_OPEN_FAQ, "FAQ")
         .text(MENU_OPEN_KEYBOARD_SHORTCUTS, "Keyboard Shortcuts")
@@ -898,24 +1150,30 @@ fn build_menu<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<tauri::menu::Menu
         .text(MENU_ABOUT, "About EOD Chart")
         .build()?;
 
-    MenuBuilder::new(app)
+    let mut menu_builder = MenuBuilder::new(app)
         .item(&file_menu)
         .item(&database_menu)
         .item(&watchlist_menu)
         .item(&chart_menu)
         .item(&draw_menu)
-        .item(&view_menu)
+        .item(&view_menu);
+    if let Some(tools_menu) = tools_menu.as_ref() {
+        menu_builder = menu_builder.item(tools_menu);
+    }
+    menu_builder
         .item(&settings_menu)
         .item(&help_menu)
         .build()
 }
 
-fn emit_menu_command<R: Runtime>(
-    app: &AppHandle<R>,
-    command: &'static str,
-    payload: Option<Value>,
-) {
-    let _ = app.emit("menu:command", MenuCommandEnvelope { command, payload });
+fn emit_menu_command<R: Runtime>(app: &AppHandle<R>, command: &str, payload: Option<Value>) {
+    let _ = app.emit(
+        "menu:command",
+        MenuCommandEnvelope {
+            command: command.to_string(),
+            payload,
+        },
+    );
 }
 
 fn indicator_payload(name: &'static str) -> Option<Value> {
@@ -1277,11 +1535,19 @@ fn main() {
                 emit_menu_command(app, "menu:openKeyboardShortcuts", None)
             }
             MENU_ABOUT => emit_menu_command(app, "menu:about", None),
-            _ => {}
+            other_id => {
+                if let Some(command_event) =
+                    resolve_plugin_menu_command_event(plugin_host::global_registry(), other_id)
+                {
+                    emit_menu_command(app, &command_event, None);
+                }
+            }
         })
         .invoke_handler(tauri::generate_handler![
             get_price_storage_mode,
             get_app_info,
+            plugin_host::get_runtime_capabilities,
+            plugin_host::plugin_command,
             sync_menu_state,
             get_app_profile_settings,
             save_app_profile_settings,
