@@ -120,13 +120,14 @@ pub(super) fn list_instrument_summaries_with_series_values(
         }
         _ => None,
     };
-    let series_filter_key = symbol_series_filter_key(series_filter);
+    let (scoped_series_exchange, scoped_series_mask) = resolve_scoped_series_filter(series_filter);
     let series_values_mask = build_series_values_mask(series_values);
     if trimmed_query.is_empty() {
         return list_basic_instrument_summaries(
             connection,
             normalized_exchange.as_deref(),
-            series_filter_key,
+            scoped_series_exchange,
+            scoped_series_mask,
             series_values_mask.as_deref(),
             effective_limit,
             include_inactive,
@@ -136,7 +137,8 @@ pub(super) fn list_instrument_summaries_with_series_values(
         connection,
         trimmed_query,
         normalized_exchange.as_deref(),
-        series_filter_key,
+        scoped_series_exchange,
+        scoped_series_mask,
         series_values_mask.as_deref(),
         effective_limit,
         include_inactive,
@@ -147,7 +149,8 @@ pub(super) fn list_instrument_summaries_with_series_values(
     let entries = build_instrument_search_entries(
         connection,
         normalized_exchange.as_deref(),
-        series_filter_key,
+        scoped_series_exchange,
+        scoped_series_mask,
         series_values_mask.as_deref(),
         include_inactive,
     )?;
@@ -183,7 +186,8 @@ fn build_series_values_mask(values: Option<&[String]>) -> Option<String> {
 fn list_basic_instrument_summaries(
     connection: &Connection,
     exchange: Option<&str>,
-    series_filter_key: &str,
+    scoped_series_exchange: Option<&str>,
+    scoped_series_mask: Option<&str>,
     series_values_mask: Option<&str>,
     limit: usize,
     include_inactive: bool,
@@ -213,14 +217,7 @@ fn list_basic_instrument_summaries(
       ) latest ON latest.exchange = i.exchange
       WHERE (? IS NULL OR i.exchange = ? OR i.exchange = ?)
         AND (? = 1 OR COALESCE(i.is_active, 1) = 1)
-        AND (
-          ? = 'all'
-          OR i.exchange <> 'NSE'
-          OR (? = 'nseEquity' AND UPPER(COALESCE(i.series, '')) IN ('EQ', 'BE', 'BZ', 'SM', 'ST', 'SZ'))
-          OR (? = 'nseEq' AND UPPER(COALESCE(i.series, '')) = 'EQ')
-          OR (? = 'nseEqTradeForTrade' AND UPPER(COALESCE(i.series, '')) IN ('EQ', 'BE', 'BZ'))
-          OR (? = 'nseSme' AND UPPER(COALESCE(i.series, '')) IN ('SM', 'ST', 'SZ'))
-        )
+        AND (? IS NULL OR i.exchange <> ? OR INSTR(?, '|' || UPPER(COALESCE(i.series, '')) || '|') > 0)
         AND (? IS NULL OR INSTR(?, '|' || UPPER(COALESCE(i.series, '')) || '|') > 0)
       ORDER BY i.symbol ASC
       LIMIT ?
@@ -234,11 +231,9 @@ fn list_basic_instrument_summaries(
                 exchange_primary.as_deref(),
                 exchange_secondary.as_deref(),
                 include_inactive as i64,
-                series_filter_key,
-                series_filter_key,
-                series_filter_key,
-                series_filter_key,
-                series_filter_key,
+                scoped_series_exchange,
+                scoped_series_exchange,
+                scoped_series_mask,
                 series_values_mask,
                 series_values_mask,
                 limit as i64
@@ -267,11 +262,13 @@ fn list_basic_instrument_summaries(
     Ok(rows)
 }
 
+#[allow(clippy::too_many_arguments)]
 fn search_basic_instrument_summaries(
     connection: &Connection,
     query: &str,
     exchange: Option<&str>,
-    series_filter_key: &str,
+    scoped_series_exchange: Option<&str>,
+    scoped_series_mask: Option<&str>,
     series_values_mask: Option<&str>,
     limit: usize,
     include_inactive: bool,
@@ -304,14 +301,7 @@ fn search_basic_instrument_summaries(
       ) latest ON latest.exchange = i.exchange
       WHERE (? IS NULL OR i.exchange = ? OR i.exchange = ?)
         AND (? = 1 OR COALESCE(i.is_active, 1) = 1)
-        AND (
-          ? = 'all'
-          OR i.exchange <> 'NSE'
-          OR (? = 'nseEquity' AND UPPER(COALESCE(i.series, '')) IN ('EQ', 'BE', 'BZ', 'SM', 'ST', 'SZ'))
-          OR (? = 'nseEq' AND UPPER(COALESCE(i.series, '')) = 'EQ')
-          OR (? = 'nseEqTradeForTrade' AND UPPER(COALESCE(i.series, '')) IN ('EQ', 'BE', 'BZ'))
-          OR (? = 'nseSme' AND UPPER(COALESCE(i.series, '')) IN ('SM', 'ST', 'SZ'))
-        )
+        AND (? IS NULL OR i.exchange <> ? OR INSTR(?, '|' || UPPER(COALESCE(i.series, '')) || '|') > 0)
         AND (? IS NULL OR INSTR(?, '|' || UPPER(COALESCE(i.series, '')) || '|') > 0)
         AND (
           UPPER(i.symbol) LIKE ?
@@ -337,11 +327,9 @@ fn search_basic_instrument_summaries(
                 exchange_primary.as_deref(),
                 exchange_secondary.as_deref(),
                 include_inactive as i64,
-                series_filter_key,
-                series_filter_key,
-                series_filter_key,
-                series_filter_key,
-                series_filter_key,
+                scoped_series_exchange,
+                scoped_series_exchange,
+                scoped_series_mask,
                 series_values_mask,
                 series_values_mask,
                 contains_query,
@@ -379,7 +367,8 @@ fn search_basic_instrument_summaries(
 fn build_instrument_search_entries(
     connection: &Connection,
     exchange: Option<&str>,
-    series_filter_key: &str,
+    scoped_series_exchange: Option<&str>,
+    scoped_series_mask: Option<&str>,
     series_values_mask: Option<&str>,
     include_inactive: bool,
 ) -> AppResult<Vec<SearchEntry>> {
@@ -409,14 +398,7 @@ fn build_instrument_search_entries(
           ) latest ON latest.exchange = i.exchange
           WHERE (i.exchange = ? OR i.exchange = ?)
             AND (? = 1 OR COALESCE(i.is_active, 1) = 1)
-            AND (
-              ? = 'all'
-              OR i.exchange <> 'NSE'
-              OR (? = 'nseEquity' AND UPPER(COALESCE(i.series, '')) IN ('EQ', 'BE', 'BZ', 'SM', 'ST', 'SZ'))
-              OR (? = 'nseEq' AND UPPER(COALESCE(i.series, '')) = 'EQ')
-              OR (? = 'nseEqTradeForTrade' AND UPPER(COALESCE(i.series, '')) IN ('EQ', 'BE', 'BZ'))
-              OR (? = 'nseSme' AND UPPER(COALESCE(i.series, '')) IN ('SM', 'ST', 'SZ'))
-            )
+            AND (? IS NULL OR i.exchange <> ? OR INSTR(?, '|' || UPPER(COALESCE(i.series, '')) || '|') > 0)
             AND (? IS NULL OR INSTR(?, '|' || UPPER(COALESCE(i.series, '')) || '|') > 0)
           ORDER BY i.symbol ASC
         "
@@ -444,14 +426,7 @@ fn build_instrument_search_entries(
             GROUP BY exchange
           ) latest ON latest.exchange = i.exchange
           WHERE (? = 1 OR COALESCE(i.is_active, 1) = 1)
-            AND (
-              ? = 'all'
-              OR i.exchange <> 'NSE'
-              OR (? = 'nseEquity' AND UPPER(COALESCE(i.series, '')) IN ('EQ', 'BE', 'BZ', 'SM', 'ST', 'SZ'))
-              OR (? = 'nseEq' AND UPPER(COALESCE(i.series, '')) = 'EQ')
-              OR (? = 'nseEqTradeForTrade' AND UPPER(COALESCE(i.series, '')) IN ('EQ', 'BE', 'BZ'))
-              OR (? = 'nseSme' AND UPPER(COALESCE(i.series, '')) IN ('SM', 'ST', 'SZ'))
-            )
+            AND (? IS NULL OR i.exchange <> ? OR INSTR(?, '|' || UPPER(COALESCE(i.series, '')) || '|') > 0)
             AND (? IS NULL OR INSTR(?, '|' || UPPER(COALESCE(i.series, '')) || '|') > 0)
           ORDER BY i.symbol ASC
         "
@@ -464,11 +439,9 @@ fn build_instrument_search_entries(
                     exchange_primary.as_deref(),
                     exchange_secondary.as_deref(),
                     include_inactive as i64,
-                    series_filter_key,
-                    series_filter_key,
-                    series_filter_key,
-                    series_filter_key,
-                    series_filter_key,
+                    scoped_series_exchange,
+                    scoped_series_exchange,
+                    scoped_series_mask,
                     series_values_mask,
                     series_values_mask
                 ],
@@ -496,11 +469,9 @@ fn build_instrument_search_entries(
             .query_map(
                 params![
                     include_inactive as i64,
-                    series_filter_key,
-                    series_filter_key,
-                    series_filter_key,
-                    series_filter_key,
-                    series_filter_key,
+                    scoped_series_exchange,
+                    scoped_series_exchange,
+                    scoped_series_mask,
                     series_values_mask,
                     series_values_mask
                 ],
@@ -573,7 +544,8 @@ fn build_instrument_search_entries(
             .or_else(|| row.new_name.clone())
             .or_else(|| row.old_name.clone());
         let key = format!("{}:{}", row.exchange, current_symbol);
-        if (series_filter_key != "all" || series_values_mask.is_some()) && !map.contains_key(&key) {
+        if (scoped_series_mask.is_some() || series_values_mask.is_some()) && !map.contains_key(&key)
+        {
             continue;
         }
         let entry = map.entry(key).or_insert_with(|| SearchEntry {
@@ -619,13 +591,17 @@ fn build_instrument_search_entries(
     Ok(map.into_values().collect())
 }
 
-fn symbol_series_filter_key(filter: Option<&SymbolSeriesFilter>) -> &'static str {
+/// Maps legacy preset `SymbolSeriesFilter` variants into a generic `(exchange, mask)` scope
+/// so SQL queries remain market-agnostic while preserving backward compatibility.
+fn resolve_scoped_series_filter(
+    filter: Option<&SymbolSeriesFilter>,
+) -> (Option<&'static str>, Option<&'static str>) {
     match filter.unwrap_or(&SymbolSeriesFilter::All) {
-        SymbolSeriesFilter::All => "all",
-        SymbolSeriesFilter::NseEquity => "nseEquity",
-        SymbolSeriesFilter::NseEq => "nseEq",
-        SymbolSeriesFilter::NseEqTradeForTrade => "nseEqTradeForTrade",
-        SymbolSeriesFilter::NseSme => "nseSme",
+        SymbolSeriesFilter::All => (None, None),
+        SymbolSeriesFilter::NseEquity => (Some("NSE"), Some("|EQ|BE|BZ|SM|ST|SZ|")),
+        SymbolSeriesFilter::NseEq => (Some("NSE"), Some("|EQ|")),
+        SymbolSeriesFilter::NseEqTradeForTrade => (Some("NSE"), Some("|EQ|BE|BZ|")),
+        SymbolSeriesFilter::NseSme => (Some("NSE"), Some("|SM|ST|SZ|")),
     }
 }
 
@@ -961,6 +937,54 @@ mod tests {
         .unwrap();
 
         assert!(results.is_empty());
+    }
+
+    #[test]
+    fn p1b_generic_series_values_filters_non_indian_exchanges_and_aliases() {
+        let conn = setup_symbol_filter_db();
+        conn.execute(
+            "INSERT INTO instruments (symbol, exchange, name, series) VALUES ('META', 'NASDAQ', 'Meta Platforms', 'COMMON')",
+            [],
+        )
+        .unwrap();
+        conn.execute(
+            "INSERT INTO instruments (symbol, exchange, name, series) VALUES ('BABA', 'NASDAQ', 'Alibaba Group', 'ADR')",
+            [],
+        )
+        .unwrap();
+        conn.execute(
+            "INSERT INTO instrument_identity_history (exchange, current_symbol, old_symbol, new_symbol, effective_date, change_type) VALUES ('NASDAQ', 'META', 'FB', 'META', '2022-06-09', 'SYMBOL_CHANGE')",
+            [],
+        )
+        .unwrap();
+
+        let common = vec!["common".to_string()];
+        let alias_hits = list_instrument_summaries_with_series_values(
+            &conn,
+            Some("FB"),
+            Some("NASDAQ"),
+            Some(50),
+            None,
+            Some(&common),
+            false,
+        )
+        .unwrap();
+        assert_eq!(alias_hits.len(), 1);
+        assert_eq!(alias_hits[0].symbol, "META");
+        assert_eq!(alias_hits[0].resolved_from_alias, Some(true));
+
+        let adr = vec!["ADR".to_string()];
+        let filtered_out = list_instrument_summaries_with_series_values(
+            &conn,
+            Some("FB"),
+            Some("NASDAQ"),
+            Some(50),
+            None,
+            Some(&adr),
+            false,
+        )
+        .unwrap();
+        assert!(filtered_out.is_empty());
     }
 
     #[test]
