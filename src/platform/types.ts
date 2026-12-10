@@ -224,6 +224,65 @@ export interface DesktopCapabilities {
   hasMenuCommandBridge: boolean;
 }
 
+export type PluginMenuParentV1 =
+  | 'file'
+  | 'database'
+  | 'watchlist'
+  | 'chart'
+  | 'view'
+  | 'settings'
+  | 'tools';
+
+export interface PluginMenuContributionV1 {
+  parent: PluginMenuParentV1;
+  id: string;
+  label: string;
+  commandEvent: string;
+}
+
+export interface BackendPluginManifestV1 {
+  id: string;
+  name: string;
+  version: string;
+  hostApi: string;
+  menus: PluginMenuContributionV1[];
+  managedDbDirs: string[];
+  protectedSettings: string[];
+  mutatingActions: string[];
+}
+
+export interface RuntimeCapabilitiesV1 {
+  hostApiVersion: string;
+  buildProfile: string;
+  dataMode: string;
+  plugins: BackendPluginManifestV1[];
+  degradedPlugins: string[];
+}
+
+export interface InvokePluginCommandOptions {
+  mutatesPrices?: boolean;
+}
+
+export interface PluginEventEnvelope<TPayload = unknown> {
+  eventName: string;
+  payload: TPayload;
+}
+
+export interface DesktopPluginClientApi {
+  getRuntimeCapabilities(options?: { forceRefresh?: boolean }): Promise<RuntimeCapabilitiesV1>;
+  invokePluginCommand<TRes = unknown>(
+    pluginId: string,
+    action: string,
+    payload?: unknown,
+    opts?: InvokePluginCommandOptions,
+  ): Promise<TRes>;
+  onPluginEvent<TPayload = unknown>(
+    pluginId: string,
+    eventName: string,
+    handler: (payload: TPayload) => void,
+  ): () => void;
+}
+
 export type NativeMenuTimeframe = 'D' | 'W' | 'M' | 'Q' | 'Y';
 export type NativeMenuChartType =
   | 'candles'
@@ -426,4 +485,5 @@ export type DesktopApi = Pick<
   | 'onDailyMarketSnapshotProgress'
   | 'onDnnResearchExportProgress'
   | 'onDatabaseChanged'
->;
+> &
+  Partial<DesktopPluginClientApi>;
