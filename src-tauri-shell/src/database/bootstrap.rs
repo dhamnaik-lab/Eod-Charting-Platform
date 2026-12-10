@@ -1,4 +1,4 @@
-use rusqlite::{params, Connection};
+use rusqlite::{params, Connection, OptionalExtension};
 use std::collections::{HashMap, HashSet};
 use std::fs;
 use std::path::Path;
@@ -17,6 +17,130 @@ use super::{
     INSTRUMENT_ISIN_HISTORY_BACKFILL_SETTING_KEY, LEGACY_DATA_MIGRATIONS_SETTING_KEY,
     PENDING_ISIN_MISMATCH_RECHECK_SETTING_KEY,
 };
+
+pub(crate) const CORE_SCHEMA_USER_VERSION: u32 = 1;
+const INSTRUMENT_EXTERNAL_IDS_BACKFILL_SETTING_KEY: &str =
+    "migration.instrument_external_ids_backfill_v1";
+
+pub(crate) fn read_schema_user_version(connection: &Connection) -> AppResult<u32> {
+    let version: i64 = connection
+        .query_row("PRAGMA user_version", [], |row| row.get(0))
+        .map_err(|error| error.to_string())?;
+    Ok(version.max(0) as u32)
+}
+
+fn ensure_core_schema_user_version(connection: &Connection) -> AppResult<u32> {
+    let current = read_schema_user_version(connection)?;
+    if current < CORE_SCHEMA_USER_VERSION {
+        connection
+            .pragma_update(None, "user_version", i64::from(CORE_SCHEMA_USER_VERSION))
+            .map_err(|error| error.to_string())?;
+        return Ok(CORE_SCHEMA_USER_VERSION);
+    }
+    Ok(current)
+}
+
+#[allow(dead_code)]
+pub(crate) fn upsert_instrument_external_id(
+    connection: &Connection,
+    exchange: &str,
+    symbol: &str,
+    id_kind: &str,
+    id_value: &str,
+    as_of_date: Option<&str>,
+) -> AppResult<()> {
+    let exchange = exchange.trim().to_ascii_uppercase();
+    let symbol = symbol.trim().to_ascii_uppercase();
+    let id_kind = id_kind.trim().to_ascii_uppercase();
+    let id_value = id_value.trim();
+    if exchange.is_empty() || symbol.is_empty() || id_kind.is_empty() || id_value.is_empty() {
+        return Err("Instrument external identifier fields must be non-empty.".to_string());
+    }
+    connection
+        .execute(
+            "
+              INSERT INTO instrument_external_ids (
+                exchange, symbol, id_kind, id_value, as_of_date, updated_at
+              )
+              VALUES (?, ?, ?, ?, ?, datetime('now'))
+              ON CONFLICT(exchange, symbol, id_kind) DO UPDATE SET
+                id_value = excluded.id_value,
+                as_of_date = COALESCE(excluded.as_of_date, instrument_external_ids.as_of_date),
+                updated_at = excluded.updated_at
+            ",
+            params![exchange, symbol, id_kind, id_value, as_of_date],
+        )
+        .map_err(|error| error.to_string())?;
+    Ok(())
+}
+
+#[allow(dead_code)]
+pub(crate) fn lookup_instrument_external_id(
+    connection: &Connection,
+    exchange: &str,
+    symbol: &str,
+    id_kind: &str,
+) -> AppResult<Option<String>> {
+    let exchange = exchange.trim().to_ascii_uppercase();
+    let symbol = symbol.trim().to_ascii_uppercase();
+    let id_kind = id_kind.trim().to_ascii_uppercase();
+    if let Some(value) = connection
+        .query_row(
+            "
+              SELECT id_value
+              FROM instrument_external_ids
+              WHERE exchange = ? AND symbol = ? AND id_kind = ?
+            ",
+            params![exchange, symbol, id_kind],
+            |row| row.get::<_, String>(0),
+        )
+        .optional()
+        .map_err(|error| error.to_string())?
+    {
+        return Ok(Some(value));
+    }
+
+    // Legacy read-compatibility fallback for pre-split databases before backfill.
+    let legacy_column = match id_kind.as_str() {
+        "ISIN" => Some("isin"),
+        "BSE_SECURITY_CODE" => Some("bse_security_code"),
+        _ => None,
+    };
+    let Some(column) = legacy_column else {
+        return Ok(None);
+    };
+    let sql = format!(
+        "SELECT TRIM({column}) FROM instruments WHERE exchange = ? AND symbol = ? AND {column} IS NOT NULL AND TRIM({column}) <> ''"
+    );
+    connection
+        .query_row(&sql, params![exchange, symbol], |row| {
+            row.get::<_, String>(0)
+        })
+        .optional()
+        .map_err(|error| error.to_string())
+}
+
+struct SqlitePluginDbTx<'a>(&'a Connection);
+
+impl eod_plugin_sdk::v1::PluginDbTx for SqlitePluginDbTx<'_> {
+    fn execute_batch(&self, sql: &str) -> eod_plugin_sdk::v1::PluginResult<()> {
+        self.0
+            .execute_batch(sql)
+            .map_err(|error| eod_plugin_sdk::v1::PluginError::internal(error.to_string()))
+    }
+
+    fn current_user_version(&self) -> eod_plugin_sdk::v1::PluginResult<u32> {
+        read_schema_user_version(self.0).map_err(eod_plugin_sdk::v1::PluginError::internal)
+    }
+}
+
+fn run_plugin_migrations_with_registry(
+    connection: &Connection,
+    registry: &crate::plugin_host::BackendPluginRegistry,
+) -> AppResult<()> {
+    let tx = SqlitePluginDbTx(connection);
+    registry.migrate_database_plugins(&tx)
+}
 
 pub(crate) fn prepare_database_connection(connection: &Connection) -> AppResult<()> {
     connection
@@ -72,6 +196,16 @@ fn run_migrations(connection: &Connection) -> AppResult<()> {
               lifecycle_status TEXT NOT NULL DEFAULT 'CURRENT',
               updated_at TEXT NOT NULL DEFAULT (datetime('now')),
               PRIMARY KEY (symbol, exchange)
+            );
+
+            CREATE TABLE IF NOT EXISTS instrument_external_ids (
+              exchange TEXT NOT NULL,
+              symbol TEXT NOT NULL,
+              id_kind TEXT NOT NULL,
+              id_value TEXT NOT NULL,
+              as_of_date TEXT,
+              updated_at TEXT NOT NULL DEFAULT (datetime('now')),
+              PRIMARY KEY (exchange, symbol, id_kind)
             );
 
             CREATE TABLE IF NOT EXISTS eod_prices (
@@ -442,6 +576,9 @@ fn run_migrations(connection: &Connection) -> AppResult<()> {
             CREATE INDEX IF NOT EXISTS idx_instruments_exchange_isin
               ON instruments(exchange, isin);
 
+            CREATE INDEX IF NOT EXISTS idx_instrument_external_ids_lookup
+              ON instrument_external_ids(exchange, id_kind, id_value);
+
             CREATE INDEX IF NOT EXISTS idx_watchlist_items_watchlist
               ON watchlist_items(watchlist_id, sort_order, symbol);
 
@@ -731,7 +868,67 @@ fn run_migrations(connection: &Connection) -> AppResult<()> {
     run_corporate_action_import_evidence_backfill_once(connection)?;
     run_instrument_isin_history_backfill_once(connection)?;
     run_pending_isin_mismatch_recheck_once(connection)?;
+    run_instrument_external_ids_backfill_once(connection)?;
+    ensure_core_schema_user_version(connection)?;
+    run_plugin_migrations_with_registry(connection, crate::plugin_host::global_registry())?;
 
+    Ok(())
+}
+
+fn run_instrument_external_ids_backfill_once(connection: &Connection) -> AppResult<()> {
+    if read_setting_value(connection, INSTRUMENT_EXTERNAL_IDS_BACKFILL_SETTING_KEY)?.is_some() {
+        return Ok(());
+    }
+
+    connection
+        .execute_batch(
+            "
+            INSERT OR IGNORE INTO instrument_external_ids (
+              exchange,
+              symbol,
+              id_kind,
+              id_value,
+              as_of_date,
+              updated_at
+            )
+            SELECT
+              exchange,
+              symbol,
+              'ISIN',
+              TRIM(isin),
+              NULL,
+              COALESCE(updated_at, datetime('now'))
+            FROM instruments
+            WHERE isin IS NOT NULL
+              AND TRIM(isin) <> '';
+
+            INSERT OR IGNORE INTO instrument_external_ids (
+              exchange,
+              symbol,
+              id_kind,
+              id_value,
+              as_of_date,
+              updated_at
+            )
+            SELECT
+              exchange,
+              symbol,
+              'BSE_SECURITY_CODE',
+              TRIM(bse_security_code),
+              NULL,
+              COALESCE(updated_at, datetime('now'))
+            FROM instruments
+            WHERE bse_security_code IS NOT NULL
+              AND TRIM(bse_security_code) <> '';
+            ",
+        )
+        .map_err(|error| error.to_string())?;
+
+    write_setting_value(
+        connection,
+        INSTRUMENT_EXTERNAL_IDS_BACKFILL_SETTING_KEY,
+        &now_iso(),
+    )?;
     Ok(())
 }
 
@@ -1287,6 +1484,39 @@ mod tests {
     use super::*;
     use crate::database::storage_mode::get_price_storage_mode;
     use crate::database::PriceStorageMode;
+    use crate::plugin_host::BackendPluginRegistry;
+    use eod_plugin_sdk::v1::{
+        EodBackendPlugin, HostContext, PluginDbTx, PluginError, PluginManifestV1, PluginResult,
+        HOST_API_VERSION_V1,
+    };
+    use serde_json::Value;
+    use std::sync::Arc;
+
+    struct PluginSchemaTestPlugin {
+        manifest: PluginManifestV1,
+    }
+
+    impl EodBackendPlugin for PluginSchemaTestPlugin {
+        fn manifest(&self) -> &PluginManifestV1 {
+            &self.manifest
+        }
+
+        fn migrate_database(&self, tx: &dyn PluginDbTx) -> PluginResult<()> {
+            assert!(tx.current_user_version()? >= CORE_SCHEMA_USER_VERSION);
+            tx.execute_batch(
+                "CREATE TABLE IF NOT EXISTS p_test_plugin_state (k TEXT PRIMARY KEY, v TEXT NOT NULL);",
+            )
+        }
+
+        fn handle_command(
+            &self,
+            _ctx: &HostContext<'_>,
+            action: &str,
+            _payload: Value,
+        ) -> PluginResult<Value> {
+            Err(PluginError::unsupported_action(self.manifest.id, action))
+        }
+    }
 
     fn setup_test_db() -> Connection {
         let conn = Connection::open_in_memory().unwrap();
@@ -1314,6 +1544,109 @@ mod tests {
         )
         .unwrap();
         conn
+    }
+
+    #[test]
+    fn p1b_bootstrap_sets_core_user_version_without_downgrading_newer_schema() {
+        let conn = Connection::open_in_memory().unwrap();
+        assert_eq!(read_schema_user_version(&conn).unwrap(), 0);
+        prepare_database_connection(&conn).unwrap();
+        assert_eq!(
+            read_schema_user_version(&conn).unwrap(),
+            CORE_SCHEMA_USER_VERSION
+        );
+
+        conn.pragma_update(None, "user_version", 7_i64).unwrap();
+        prepare_database_connection(&conn).unwrap();
+        assert_eq!(read_schema_user_version(&conn).unwrap(), 7);
+    }
+
+    #[test]
+    fn p1b_bootstrap_creates_and_backfills_instrument_external_ids_preserving_legacy_columns() {
+        let conn = Connection::open_in_memory().unwrap();
+        prepare_database_connection(&conn).unwrap();
+
+        conn.execute(
+            "
+              INSERT INTO instruments (symbol, exchange, bse_security_code, isin, name)
+              VALUES
+                ('RELIANCE', 'NSE', NULL, 'INE002A01018', 'Reliance Industries'),
+                ('500325', 'BSE', '500325', 'INE002A01018', 'Reliance Industries')
+            ",
+            [],
+        )
+        .unwrap();
+
+        // Legacy fallback lookup works even before backfill runs.
+        assert_eq!(
+            lookup_instrument_external_id(&conn, "NSE", "RELIANCE", "ISIN").unwrap(),
+            Some("INE002A01018".to_string())
+        );
+        assert_eq!(
+            lookup_instrument_external_id(&conn, "BSE", "500325", "BSE_SECURITY_CODE").unwrap(),
+            Some("500325".to_string())
+        );
+
+        // Re-trigger one-time backfill against pre-populated legacy rows.
+        conn.execute(
+            "DELETE FROM settings WHERE key = ?",
+            params![INSTRUMENT_EXTERNAL_IDS_BACKFILL_SETTING_KEY],
+        )
+        .unwrap();
+        run_instrument_external_ids_backfill_once(&conn).unwrap();
+
+        let count: i64 = conn
+            .query_row("SELECT COUNT(*) FROM instrument_external_ids", [], |row| {
+                row.get(0)
+            })
+            .unwrap();
+        assert_eq!(count, 3);
+
+        // Generic market-agnostic external IDs (e.g. FIGI/CUSIP) store cleanly.
+        upsert_instrument_external_id(
+            &conn,
+            "NASDAQ",
+            "AAPL",
+            "FIGI",
+            "BBG000B9XRY4",
+            Some("2026-12-10"),
+        )
+        .unwrap();
+        assert_eq!(
+            lookup_instrument_external_id(&conn, "NASDAQ", "AAPL", "FIGI").unwrap(),
+            Some("BBG000B9XRY4".to_string())
+        );
+    }
+
+    #[test]
+    fn p1b_bootstrap_runs_registered_plugin_database_migrations() {
+        let conn = Connection::open_in_memory().unwrap();
+        prepare_database_connection(&conn).unwrap();
+        let registry = BackendPluginRegistry::new();
+        registry
+            .register_plugin(Arc::new(PluginSchemaTestPlugin {
+                manifest: PluginManifestV1 {
+                    id: "schema-test-plugin",
+                    name: "Schema Test Plugin",
+                    version: "0.1.0",
+                    host_api: HOST_API_VERSION_V1,
+                    menus: Vec::new(),
+                    managed_db_dirs: Vec::new(),
+                    protected_settings: Vec::new(),
+                    mutating_actions: Vec::new(),
+                },
+            }))
+            .unwrap();
+
+        run_plugin_migrations_with_registry(&conn, &registry).unwrap();
+        let table_exists: i64 = conn
+            .query_row(
+                "SELECT COUNT(*) FROM sqlite_master WHERE type = 'table' AND name = 'p_test_plugin_state'",
+                [],
+                |row| row.get(0),
+            )
+            .unwrap();
+        assert_eq!(table_exists, 1);
     }
 
     #[test]

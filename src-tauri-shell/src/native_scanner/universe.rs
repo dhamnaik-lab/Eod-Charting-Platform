@@ -167,8 +167,10 @@ pub fn sort_targets(targets: &mut [ReservedTarget]) {
 
 #[cfg(test)]
 mod tests {
+    use super::super::ast::parse_native_scan_request_v1;
     use super::*;
     use rusqlite::Connection;
+    use serde_json::json;
 
     fn fixture_database() -> Connection {
         let connection = Connection::open_in_memory().expect("in-memory database");
@@ -282,6 +284,39 @@ mod tests {
         .expect("crypto");
         let crypto_symbols: Vec<&str> = crypto_all.iter().map(|t| t.symbol.as_str()).collect();
         assert_eq!(crypto_symbols, vec!["BTCUSD", "OLDCOIN"]);
+    }
+
+    #[test]
+    fn p1b_exchange_filter_request_parses_and_enumerates_multi_market_targets() {
+        let connection = fixture_database();
+        let payload = json!({
+            "schemaVersion": 1,
+            "requestedRunId": "p1b-nasdaq-run",
+            "universe": {
+                "source": "exchangeFilter",
+                "exchange": "nasdaq",
+                "seriesIn": ["gs"],
+                "activeOnly": true
+            },
+            "evaluation": { "evaluateHistory": false, "priceBasis": "raw" },
+            "rules": [
+                { "id": "r1", "expression": { "kind": "field", "field": "close", "lookback": 0 } }
+            ]
+        });
+        let request = parse_native_scan_request_v1(&payload).expect("valid exchangeFilter request");
+        let targets = enumerate_targets(&connection, &request.universe).expect("enumerate");
+        let keys: Vec<String> = targets.iter().map(ReservedTarget::key).collect();
+        assert_eq!(keys, vec!["NASDAQ:AAPL", "NASDAQ:MSFT"]);
+
+        let mut bad_payload = payload;
+        bad_payload["universe"]["seriesIn"] = json!("GS");
+        let issues = parse_native_scan_request_v1(&bad_payload).expect_err("non-array seriesIn");
+        assert!(
+            issues
+                .iter()
+                .any(|issue| issue.path == "request.universe.seriesIn"
+                    && issue.code == "not-an-array")
+        );
     }
 
     #[test]

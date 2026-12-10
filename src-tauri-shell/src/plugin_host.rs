@@ -6,8 +6,8 @@
 
 use chrono::Utc;
 use eod_plugin_sdk::v1::{
-    EodBackendPlugin, ExplicitApprovalGrant, HostApprovalMint, HostContext, PluginError,
-    PluginManifestV1, PluginResult, PreImportContext, PreImportDecision,
+    EodBackendPlugin, ExplicitApprovalGrant, HostApprovalMint, HostContext, PluginDbTx,
+    PluginError, PluginManifestV1, PluginResult, PreImportContext, PreImportDecision,
 };
 use serde_json::Value;
 use std::collections::{HashMap, HashSet};
@@ -209,6 +209,37 @@ impl BackendPluginRegistry {
         }
     }
 
+    /// Run `migrate_database` for every non-degraded registered plugin.
+    ///
+    /// Any panic marks the plugin degraded and fails closed so partial schema
+    /// state is never silently ignored.
+    pub fn migrate_database_plugins(&self, tx: &dyn PluginDbTx) -> Result<(), String> {
+        let plugins = {
+            let state = self.read_state();
+            state
+                .plugins
+                .iter()
+                .filter(|plugin| !state.degraded_plugins.contains(plugin.manifest().id))
+                .cloned()
+                .collect::<Vec<_>>()
+        };
+
+        for plugin in plugins {
+            let id = plugin.manifest().id;
+            let outcome = catch_unwind(AssertUnwindSafe(|| plugin.migrate_database(tx))).map_err(
+                |payload| {
+                    self.mark_degraded(id);
+                    format!(
+                        "Database migration for plugin '{id}' panicked: {}",
+                        panic_payload_message(payload)
+                    )
+                },
+            )?;
+            outcome.map_err(|err| err.to_string())?;
+        }
+        Ok(())
+    }
+
     /// True if any non-degraded plugin or registered probe reports active background work.
     pub fn has_active_background_work(&self) -> bool {
         let (plugins, probes) = {
@@ -387,6 +418,11 @@ pub fn has_pending_recovery(database_folder: &Path) -> Result<bool, String> {
     global_registry().has_pending_recovery(database_folder)
 }
 
+/// Run `migrate_database` across all globally registered backend plugins.
+pub fn migrate_registered_plugins(tx: &dyn PluginDbTx) -> Result<(), String> {
+    global_registry().migrate_database_plugins(tx)
+}
+
 /// Notify all globally registered plugins that the host process is shutting down.
 pub fn shutdown_registered_plugins() {
     global_registry().shutdown_all();
@@ -420,6 +456,7 @@ mod tests {
     };
     use serde_json::json;
     use std::sync::atomic::{AtomicBool, Ordering};
+    use std::sync::Mutex;
 
     struct TestPlugin {
         manifest: PluginManifestV1,
@@ -555,6 +592,51 @@ mod tests {
             _edges: Vec<IdentityEdge>,
         ) -> PluginResult<()> {
             Ok(())
+        }
+    }
+
+    struct RecordingDbTx {
+        statements: Mutex<Vec<String>>,
+        version: u32,
+    }
+
+    impl PluginDbTx for RecordingDbTx {
+        fn execute_batch(&self, sql: &str) -> PluginResult<()> {
+            self.statements.lock().unwrap().push(sql.to_string());
+            Ok(())
+        }
+
+        fn current_user_version(&self) -> PluginResult<u32> {
+            Ok(self.version)
+        }
+    }
+
+    struct MigrationPlugin {
+        manifest: PluginManifestV1,
+        sql: &'static str,
+        should_panic: bool,
+    }
+
+    impl EodBackendPlugin for MigrationPlugin {
+        fn manifest(&self) -> &PluginManifestV1 {
+            &self.manifest
+        }
+
+        fn migrate_database(&self, tx: &dyn PluginDbTx) -> PluginResult<()> {
+            if self.should_panic {
+                panic!("synthetic migration panic");
+            }
+            assert_eq!(tx.current_user_version()?, 1);
+            tx.execute_batch(self.sql)
+        }
+
+        fn handle_command(
+            &self,
+            _ctx: &HostContext<'_>,
+            action: &str,
+            _payload: Value,
+        ) -> PluginResult<Value> {
+            Err(PluginError::unsupported_action(self.manifest.id, action))
         }
     }
 
@@ -785,5 +867,38 @@ mod tests {
                 reason: "Series column belongs to Bhavcopy".to_string(),
             }
         );
+    }
+
+    #[test]
+    fn p1b_migrate_database_plugins_runs_migrations_and_isolates_panics() {
+        let registry = BackendPluginRegistry::new();
+        registry
+            .register_plugin(Arc::new(MigrationPlugin {
+                manifest: make_manifest("p-migrate-ok", HOST_API_VERSION_V1),
+                sql: "CREATE TABLE p_ok (id INTEGER PRIMARY KEY);",
+                should_panic: false,
+            }))
+            .unwrap();
+
+        let tx = RecordingDbTx {
+            statements: Mutex::new(Vec::new()),
+            version: 1,
+        };
+        registry.migrate_database_plugins(&tx).unwrap();
+        assert_eq!(
+            *tx.statements.lock().unwrap(),
+            vec!["CREATE TABLE p_ok (id INTEGER PRIMARY KEY);".to_string()]
+        );
+
+        registry
+            .register_plugin(Arc::new(MigrationPlugin {
+                manifest: make_manifest("p-migrate-panic", HOST_API_VERSION_V1),
+                sql: "",
+                should_panic: true,
+            }))
+            .unwrap();
+        let err = registry.migrate_database_plugins(&tx).unwrap_err();
+        assert!(err.contains("synthetic migration panic"));
+        assert!(registry.is_degraded("p-migrate-panic"));
     }
 }
