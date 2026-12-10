@@ -325,6 +325,7 @@ export function SettingsDialog() {
   const activePluginTab = pluginSettingsTabs.find(
     (entry) => `plugin-tab:${entry.registration.id}` === activeSection,
   ) ?? null;
+  const ActivePluginTabComponent = activePluginTab?.registration.component ?? null;
 
   const activeCoreNavItem = SETTINGS_NAV_GROUPS
     .flatMap((group) => group.items)
@@ -1018,10 +1019,10 @@ export function SettingsDialog() {
         </div>
         )}
 
-        {activePluginTab ? (
+        {activePluginTab && ActivePluginTabComponent ? (
           <div style={sectionStyle}>
             <ErrorBoundary name={activePluginTab.registration.label}>
-              <activePluginTab.registration.component pluginId={activePluginTab.pluginId} />
+              <ActivePluginTabComponent pluginId={activePluginTab.pluginId} />
             </ErrorBoundary>
           </div>
         ) : null}
