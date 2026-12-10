@@ -1,0 +1,12 @@
+[package]
+name = "eod-plugin-india-bhavcopy"
+version = "0.1.0"
+description = "India Bhavcopy, NSE/BSE PreImportHook, and exchange helper plugin for the EOD Charting Platform"
+authors = ["EOD Charting Platform"]
+edition = "2021"
+
+[dependencies]
+chrono = { version = "0.4.42", default-features = false, features = ["clock", "std"] }
+eod-plugin-sdk = { path = "../eod-plugin-sdk" }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"

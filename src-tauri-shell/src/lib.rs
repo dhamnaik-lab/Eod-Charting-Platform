@@ -7,6 +7,7 @@ pub mod browser_collector;
 pub mod database;
 pub mod http_transport;
 pub mod imports;
+pub mod india_plugins;
 pub mod manual_import_recovery;
 #[allow(dead_code)]
 pub mod native_scanner;

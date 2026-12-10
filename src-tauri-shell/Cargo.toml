@@ -26,6 +26,7 @@ tauri-build = { version = "2.5.6", features = [] }
 base64 = "0.22"
 chrono = { version = "0.4.42", default-features = false, features = ["clock", "std"] }
 csv = "1.4.0"
+eod-plugin-india-bhavcopy = { path = "../crates/eod-plugin-india-bhavcopy", optional = true }
 eod-plugin-sdk = { path = "../crates/eod-plugin-sdk" }
 open = "5.3.3"
 reqwest = { version = "0.12.24", default-features = false, features = ["blocking", "cookies", "rustls-tls"] }
@@ -47,7 +48,8 @@ webview2-com = "0.38.2"
 windows = { version = "0.61.3", features = ["Wdk_Foundation", "Wdk_Storage_FileSystem", "Win32_Security", "Win32_Storage_FileSystem", "Win32_System_Com", "Win32_System_IO", "Win32_UI_Shell"] }
 
 [features]
-default = ["custom-protocol"]
+default = ["custom-protocol", "plugin-india-bhavcopy"]
 custom-protocol = ["tauri/custom-protocol"]
+plugin-india-bhavcopy = ["dep:eod-plugin-india-bhavcopy"]
 wp02-acceptance = ["custom-protocol", "dep:tempfile"]
 maintenance-cli = []
