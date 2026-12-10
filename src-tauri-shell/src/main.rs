@@ -6,8 +6,8 @@ use eod_charting_platform_shell::wp02_acceptance;
 #[allow(unused_imports)]
 use eod_charting_platform_shell::*;
 use eod_charting_platform_shell::{
-    app_profile, bhavcopy, database, imports, native_scanner, nifty_history, plugin_data,
-    plugin_host, runtime,
+    app_profile, bhavcopy, database, imports, india_plugins, native_scanner, nifty_history,
+    plugin_data, plugin_host, runtime,
 };
 
 use app_profile::*;
@@ -1219,6 +1219,7 @@ fn main() {
         .manage(native_scanner::ipc::NativeScanState::default())
         .manage(native_scanner::numeric_history::NumericHistoryState::default())
         .setup(|app| {
+            india_plugins::register_builtin_plugins();
             register_builtin_background_work_probes();
             let runtime_context = resolve_runtime_context(app.handle())?;
             ensure_registry_initialized(app.handle())?;
