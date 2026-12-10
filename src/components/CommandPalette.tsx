@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { useDialogFocus } from '@/features/app/useDialogFocus';
 import { getDesktopApi, type InstrumentSummary } from '@/platform';
+import { pluginHost } from '@/plugins/hostRuntime';
 import { useChartStore } from '@/store/chartStore';
 import { getUiStoreState, useUiStore } from '@/store/uiStore';
 import { useDraggableFloatingWindow } from './common/useDraggableFloatingWindow';
@@ -24,6 +25,7 @@ interface PaletteCommand {
   name: string;
   category: string;
   icon: string;
+  description?: string;
   action: () => void;
 }
 
@@ -119,12 +121,19 @@ export function CommandPalette() {
   const [exchangeFilter, setExchangeFilter] = useState<string>('all');
   const [recentSymbols, setRecentSymbols] = useState<InstrumentSummary[]>([]);
   const [selectedIndex, setSelectedIndex] = useState(0);
+  const [, setPluginHostRevision] = useState(0);
   const inputRef = useRef<HTMLInputElement>(null);
   const dialogRef = useRef<HTMLDivElement>(null);
   useDialogFocus(dialogRef, () => setOpen(false), true, open);
   const itemRefs = useRef<Array<HTMLButtonElement | null>>([]);
 
   const isSymbolMode = mode === 'symbol';
+
+  useEffect(() => {
+    return pluginHost.subscribe(() => {
+      setPluginHostRevision((value) => value + 1);
+    });
+  }, []);
 
   useEffect(() => {
     if (open) {
@@ -231,14 +240,27 @@ export function CommandPalette() {
 
   const normalizedQuery = query.trim().toLowerCase();
 
+  const pluginPaletteCommands: PaletteCommand[] = pluginHost
+    .listCommandPaletteItems()
+    .map((item) => ({
+      name: item.name,
+      category: item.category,
+      icon: item.icon ?? '🧩',
+      description: item.description,
+      action: item.action,
+    }));
+
+  const combinedPaletteCommands = [...PALETTE_COMMANDS, ...pluginPaletteCommands];
+
   const filteredPaletteCommands = isSymbolMode
     ? []
     : normalizedQuery.length === 0
-      ? PALETTE_COMMANDS
-      : PALETTE_COMMANDS.filter(
+      ? combinedPaletteCommands
+      : combinedPaletteCommands.filter(
           (cmd) =>
             cmd.name.toLowerCase().includes(normalizedQuery) ||
-            cmd.category.toLowerCase().includes(normalizedQuery),
+            cmd.category.toLowerCase().includes(normalizedQuery) ||
+            (cmd.description?.toLowerCase().includes(normalizedQuery) ?? false),
         );
 
   const commands: SearchResult[] = filteredPaletteCommands.map((cmd) => ({
@@ -246,6 +268,7 @@ export function CommandPalette() {
     name: cmd.name,
     category: cmd.category,
     icon: cmd.icon,
+    description: cmd.description,
     action: cmd.action,
   }));
 

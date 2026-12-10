@@ -98,6 +98,8 @@ export default function RootApp() {
   const uiFlags = useUiStore((state) => state.uiFlags);
   const setCurrentTheme = useUiStore((state) => state.setCurrentTheme);
   const setCustomChartColors = useUiStore((state) => state.setCustomChartColors);
+  const pluginWindows = useUiStore((state) => state.pluginWindows);
+  const closePluginWindow = useUiStore((state) => state.closePluginWindow);
   const importDialogOpen = useUiStore((state) => state.importDialog.open);
   const bhavcopyWindowOpen = useUiStore((state) => state.bhavcopyWindowOpen);
   const closeBhavcopyWindow = useUiStore((state) => state.closeBhavcopyWindow);
@@ -142,12 +144,19 @@ export default function RootApp() {
   const toggleSidebarPinned = useWorkspaceStore((state) => state.toggleSidebarPinned);
   const [initStatus, setInitStatus] = useState<'starting' | 'ready' | 'error'>('starting');
   const [initError, setInitError] = useState<string | null>(null);
+  const [, setPluginHostRevision] = useState(0);
   const activeTab = getActiveChartTab(chartTabs, activeChartTabId);
   const tileContainerRef = useRef<HTMLDivElement>(null);
   const [tileContainerWidth, setTileContainerWidth] = useState(1200);
   const tileTabs = getVisibleTileTabs(chartTabs, activeChartTabId);
   const tileGeometry = getAutoTileGeometry(tileTabs.length, tileContainerWidth);
   const showTiled = workspaceLayoutMode !== 'single' && maximizedChartTabId === null;
+
+  useEffect(() => {
+    return pluginHost.subscribe(() => {
+      setPluginHostRevision((value) => value + 1);
+    });
+  }, []);
 
   useEffect(() => {
     const element = tileContainerRef.current;
@@ -165,6 +174,9 @@ export default function RootApp() {
     mergeSymbolsOpen ||
     corporateActionOpen ||
     binaryEodParityOpen;
+  const openPluginWindows = pluginHost
+    .listRegisteredWindows()
+    .filter((entry) => Boolean(pluginWindows[entry.registration.id]?.open));
 
   const initBhavcopyListeners = useBhavcopyStore((state) => state.initGlobalListeners);
 
@@ -513,8 +525,6 @@ export default function RootApp() {
           <LazyOfficialWatchlistImportDialog />
         </LazyToolBoundary>
       ) : null}
-      
-      
       {databaseToolsDialogOpen ? (
         <LazyToolBoundary name="Database tools">
           <LazyDatabaseToolsDialogs />
@@ -525,6 +535,22 @@ export default function RootApp() {
           <LazyIndicatorPickerDialog onClose={closeIndicatorPicker} />
         </LazyToolBoundary>
       ) : null}
+      {openPluginWindows.map((entry) => {
+        const WindowComponent = entry.registration.component;
+        const winState = pluginWindows[entry.registration.id];
+        return (
+          <LazyToolBoundary
+            key={`${entry.pluginId}:${entry.registration.id}`}
+            name={entry.registration.title}
+          >
+            <WindowComponent
+              windowId={entry.registration.id}
+              payload={winState?.payload}
+              onClose={() => closePluginWindow(entry.registration.id)}
+            />
+          </LazyToolBoundary>
+        );
+      })}
       <FavoriteToolsToolbar />
       <WindowTray />
       <ToastContainer />

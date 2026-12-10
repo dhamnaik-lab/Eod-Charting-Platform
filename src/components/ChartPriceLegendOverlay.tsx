@@ -16,6 +16,7 @@ import type {
 import type { ChartLayout } from "@/engine/ChartEngine";
 import { getCompactIndicatorDisplayLabel } from "@/indicators/catalog";
 import { getIndicatorPaneScaleStatus } from '@/features/charts/indicatorPaneScaleStatusService';
+import { resolveExchangeProfile } from "@/plugins/exchangeProfiles";
 import { CustomFormulaDialog } from "./CustomFormulaDialog";
 import { IndicatorSettingsDialog } from "./IndicatorSettingsDialog";
 interface ChartPriceLegendOverlayProps {
@@ -607,15 +608,26 @@ function buildPriceSummary(
     return { title, segments: [] };
   }
   const bar = bars[valueIndex];
-  const separateSettlementClose = instrument?.exchange === "BSE" && instrument.symbol.endsWith("#")
-    && timeframe === "D" && chartType === "candles" && (bar.close < bar.low || bar.close > bar.high);
-  const missingIndexReference = instrument?.exchange === "NSE_INDEX"
-    && (bar.prevClose == null || !Number.isFinite(bar.prevClose) || bar.prevClose <= 0);
+  const exchangeProfile = resolveExchangeProfile(instrument?.exchange);
+  const settlementNote =
+    instrument && timeframe === "D" && chartType === "candles"
+      ? (exchangeProfile.settlementCloseNote?.(
+          instrument.symbol,
+          bar,
+          (value) => formatPrice(value, 2, 2),
+        ) ?? null)
+      : null;
+  const separateSettlementClose = settlementNote !== null;
+  const missingIndexReference =
+    Boolean(exchangeProfile.suppressPrevCloseFallback) &&
+    (bar.prevClose == null || !Number.isFinite(bar.prevClose) || bar.prevClose <= 0);
   const referenceClose = bar.prevClose ?? bar.open;
   const change = bar.close - referenceClose;
   const changePct = referenceClose !== 0 ? (change / referenceClose) * 100 : 0;
   const closeColor = missingIndexReference ? "var(--legend-text)"
     : change >= 0 ? "var(--green)" : "var(--red)";
+  const volumeScheme = exchangeProfile.volumeUnitScheme ?? "indian";
+  const numberLocale = exchangeProfile.numberLocale ?? "en-IN";
   return {
     title,
     segments: [
@@ -628,15 +640,16 @@ function buildPriceSummary(
       { text: formatPrice(bar.low, 2, 2), color: closeColor },
       { text: separateSettlementClose ? "Official close" : "C", color: "var(--legend-muted)", muted: true },
       {
-        text: formatPrice(bar.close, 2, 2), color: closeColor,
-        tooltip: separateSettlementClose ? `Trade range ${formatPrice(bar.low, 2, 2)}–${formatPrice(bar.high, 2, 2)}. BSE publishes the official close separately.` : undefined,
+        text: formatPrice(bar.close, 2, 2),
+        color: closeColor,
+        tooltip: settlementNote ?? undefined,
       },
       { text: "Vol", color: "var(--legend-muted)", muted: true },
       {
-        text: Number.isFinite(bar.volume) && bar.volume >= 0 ? formatVolume(bar.volume) : "—",
+        text: Number.isFinite(bar.volume) && bar.volume >= 0 ? formatVolume(bar.volume, volumeScheme) : "—",
         color: "var(--legend-text)",
         tooltip: Number.isFinite(bar.volume) && bar.volume >= 0
-          ? `Volume ${bar.volume.toLocaleString("en-IN")}`
+          ? `Volume ${bar.volume.toLocaleString(numberLocale)}`
           : "Volume unavailable",
       },
       {
