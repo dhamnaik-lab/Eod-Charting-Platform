@@ -311,9 +311,12 @@ mod tests {
         let mut bad_payload = payload;
         bad_payload["universe"]["seriesIn"] = json!("GS");
         let issues = parse_native_scan_request_v1(&bad_payload).expect_err("non-array seriesIn");
-        assert!(issues
-            .iter()
-            .any(|issue| issue.path == "request.universe.seriesIn" && issue.code == "not-an-array"));
+        assert!(
+            issues
+                .iter()
+                .any(|issue| issue.path == "request.universe.seriesIn"
+                    && issue.code == "not-an-array")
+        );
     }
 
     #[test]

@@ -804,7 +804,8 @@ fn build_pre_import_context(
         map.symbol = index;
     }
 
-    let scan_all_symbols = index_name.is_some() || import_exchange.eq_ignore_ascii_case("NSE_INDEX");
+    let scan_all_symbols =
+        index_name.is_some() || import_exchange.eq_ignore_ascii_case("NSE_INDEX");
     let reader = BufReader::new(File::open(path).map_err(|error| error.to_string())?);
     let mut sample_symbols = Vec::new();
     let mut seen_symbols = HashSet::new();
@@ -2580,8 +2581,8 @@ mod tests {
                 reason: "Blocked by plugin policy".to_string(),
             },
         );
-        let err =
-            import_csv_internal_with_registry(&db, &options, &registry, true, |_, _| {}).unwrap_err();
+        let err = import_csv_internal_with_registry(&db, &options, &registry, true, |_, _| {})
+            .unwrap_err();
         assert!(err.contains("Blocked by plugin policy"));
         assert_eq!(
             conn.query_row("SELECT COUNT(*) FROM instruments", [], |r| r
@@ -2620,8 +2621,8 @@ mod tests {
                 reason: "Manual review required for venue".to_string(),
             },
         );
-        let err =
-            import_csv_internal_with_registry(&db, &options, &registry, true, |_, _| {}).unwrap_err();
+        let err = import_csv_internal_with_registry(&db, &options, &registry, true, |_, _| {})
+            .unwrap_err();
         assert!(err.contains("Manual review required for venue"));
         assert!(!dir.path().join("eod_data").exists());
     }
