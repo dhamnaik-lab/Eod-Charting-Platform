@@ -1,8 +1,42 @@
-import type { DesktopApi } from './types';
+import type { DesktopApi, DesktopPluginClientApi } from './types';
 import { getTauriDesktopApi } from './tauriDesktop';
+import {
+  getRuntimeCapabilities,
+  invokePluginCommand,
+  onPluginEvent,
+} from './pluginClient';
+
+let cachedDesktopApi: DesktopApi | null = null;
+let cachedBaseTauriApi: DesktopApi | null = null;
+
+const pluginClientApi: DesktopPluginClientApi = {
+  getRuntimeCapabilities,
+  invokePluginCommand,
+  onPluginEvent,
+};
 
 export function getDesktopApi(): DesktopApi | null {
-  return getTauriDesktopApi();
+  const baseApi = getTauriDesktopApi();
+  if (!baseApi) {
+    return null;
+  }
+  if (cachedDesktopApi && cachedBaseTauriApi === baseApi) {
+    return cachedDesktopApi;
+  }
+  cachedBaseTauriApi = baseApi;
+  cachedDesktopApi = {
+    ...baseApi,
+    ...pluginClientApi,
+  };
+  return cachedDesktopApi;
+}
+
+export function getPluginClient(): DesktopPluginClientApi | null {
+  if (!getTauriDesktopApi()) {
+    return null;
+  }
+
+  return pluginClientApi;
 }
 
 export function requireDesktopApi(): DesktopApi {

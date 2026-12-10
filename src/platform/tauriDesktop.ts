@@ -70,7 +70,7 @@ export async function getTauriCore() {
   return import('@tauri-apps/api/core');
 }
 
-async function getTauriEvent() {
+export async function getTauriEvent() {
   return import('@tauri-apps/api/event');
 }
 
