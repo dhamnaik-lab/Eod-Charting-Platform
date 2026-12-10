@@ -1160,10 +1160,7 @@ fn build_menu<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<tauri::menu::Menu
     if let Some(tools_menu) = tools_menu.as_ref() {
         menu_builder = menu_builder.item(tools_menu);
     }
-    menu_builder
-        .item(&settings_menu)
-        .item(&help_menu)
-        .build()
+    menu_builder.item(&settings_menu).item(&help_menu).build()
 }
 
 fn emit_menu_command<R: Runtime>(app: &AppHandle<R>, command: &str, payload: Option<Value>) {

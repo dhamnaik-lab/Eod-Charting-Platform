@@ -25,6 +25,14 @@ import {
 } from '../pluginClient';
 import { invalidateTauriEodDataCache } from '../tauriDesktop';
 
+function createDeferred<T>() {
+  let resolve!: (value: T) => void;
+  const promise = new Promise<T>((res) => {
+    resolve = res;
+  });
+  return { promise, resolve };
+}
+
 const SAMPLE_CAPABILITIES: RuntimeCapabilitiesV1 = {
   hostApiVersion: '1.0',
   buildProfile: 'debug',
@@ -92,17 +100,15 @@ describe('pluginClient (Phase 1-C)', () => {
   });
 
   it('caches getRuntimeCapabilities(), deduplicates concurrent calls, and supports force refresh', async () => {
-    let resolveFirst!: (value: RuntimeCapabilitiesV1) => void;
-    invokeMock.mockImplementationOnce(
-      () =>
-        new Promise<RuntimeCapabilitiesV1>((resolve) => {
-          resolveFirst = resolve;
-        }),
-    );
+    const firstDeferred = createDeferred<RuntimeCapabilitiesV1>();
+    invokeMock.mockImplementationOnce(() => firstDeferred.promise);
 
     const p1 = getRuntimeCapabilities();
     const p2 = getRuntimeCapabilities();
-    resolveFirst(SAMPLE_CAPABILITIES);
+    await vi.waitFor(() => {
+      expect(invokeMock).toHaveBeenCalledTimes(1);
+    });
+    firstDeferred.resolve(SAMPLE_CAPABILITIES);
     const [r1, r2] = await Promise.all([p1, p2]);
 
     expect(r1).toEqual(SAMPLE_CAPABILITIES);
@@ -223,11 +229,13 @@ describe('pluginClient (Phase 1-C)', () => {
   it('subscribes to plugin:event:<pluginId>, filters by eventName, and cleans up listeners', async () => {
     expect(getPluginEventChannel('nse-feed')).toBe('plugin:event:nse-feed');
 
-    let capturedCallback: ((event: { payload: unknown }) => void) | null = null;
+    const listenerState: { callback: ((event: { payload: unknown }) => void) | null } = {
+      callback: null,
+    };
     const unlistenSpy = vi.fn();
     listenMock.mockImplementationOnce(
       async (_channel: string, cb: (event: { payload: unknown }) => void) => {
-        capturedCallback = cb;
+        listenerState.callback = cb;
         return unlistenSpy;
       },
     );
@@ -239,32 +247,29 @@ describe('pluginClient (Phase 1-C)', () => {
 
     await vi.waitFor(() => {
       expect(listenMock).toHaveBeenCalledWith('plugin:event:nse-feed', expect.any(Function));
+      expect(listenerState.callback).not.toBeNull();
     });
 
-    capturedCallback?.({ payload: { eventName: 'otherEvent', payload: { percent: 10 } } });
-    capturedCallback?.({ payload: { eventName: 'progress', payload: { percent: 75 } } });
+    const emit = listenerState.callback!;
+    emit({ payload: { eventName: 'otherEvent', payload: { percent: 10 } } });
+    emit({ payload: { eventName: 'progress', payload: { percent: 75 } } });
     expect(received).toEqual([{ percent: 75 }]);
 
     unsubscribe();
     expect(unlistenSpy).toHaveBeenCalledTimes(1);
 
     // Subsequent events after unsubscribe are ignored even if emitted late.
-    capturedCallback?.({ payload: { eventName: 'progress', payload: { percent: 100 } } });
+    emit({ payload: { eventName: 'progress', payload: { percent: 100 } } });
     expect(received).toEqual([{ percent: 75 }]);
 
     // Early unsubscribe before listen() resolves still calls returned unlisten().
-    let resolveLateListen!: (fn: () => void) => void;
+    const lateDeferred = createDeferred<() => void>();
     const lateUnlisten = vi.fn();
-    listenMock.mockImplementationOnce(
-      () =>
-        new Promise<() => void>((resolve) => {
-          resolveLateListen = resolve;
-        }),
-    );
+    listenMock.mockImplementationOnce(() => lateDeferred.promise);
 
     const earlyUnsubscribe = onPluginEvent('nse-feed', 'done', () => {});
     earlyUnsubscribe();
-    resolveLateListen(lateUnlisten);
+    lateDeferred.resolve(lateUnlisten);
 
     await vi.waitFor(() => {
       expect(lateUnlisten).toHaveBeenCalledTimes(1);

@@ -175,12 +175,7 @@ impl BackendPluginRegistry {
 
     /// Return sorted IDs of plugins currently marked degraded in this session.
     pub fn degraded_plugin_ids(&self) -> Vec<String> {
-        let mut ids: Vec<String> = self
-            .read_state()
-            .degraded_plugins
-            .iter()
-            .cloned()
-            .collect();
+        let mut ids: Vec<String> = self.read_state().degraded_plugins.iter().cloned().collect();
         ids.sort();
         ids
     }
@@ -1115,7 +1110,10 @@ mod tests {
             encoded["degradedPlugins"],
             json!(["alpha-feed", "zeta-feed"])
         );
-        assert_eq!(registry.degraded_plugin_ids(), vec!["alpha-feed", "zeta-feed"]);
+        assert_eq!(
+            registry.degraded_plugin_ids(),
+            vec!["alpha-feed", "zeta-feed"]
+        );
 
         let plugins = encoded["plugins"].as_array().unwrap();
         assert_eq!(plugins.len(), 2);
