@@ -128,11 +128,7 @@ impl BatchRun<'_> {
     }
 
     fn release(&self) -> bool {
-        let mut active = self
-            .controller
-            .active
-            .lock()
-            .expect("Batch owner poisoned");
+        let mut active = self.controller.active.lock().expect("Batch owner poisoned");
         if active
             .as_ref()
             .is_some_and(|(_, stop)| Arc::ptr_eq(&self.stop.0, &stop.0))
