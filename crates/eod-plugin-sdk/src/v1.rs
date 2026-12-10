@@ -146,10 +146,14 @@ impl PluginManifestV1 {
     /// Validate manifest invariants before enrolling a plugin in the host registry.
     pub fn validate(&self) -> PluginResult<()> {
         if self.id.trim().is_empty() {
-            return Err(PluginError::invalid_input("Plugin manifest id cannot be empty."));
+            return Err(PluginError::invalid_input(
+                "Plugin manifest id cannot be empty.",
+            ));
         }
         if self.name.trim().is_empty() {
-            return Err(PluginError::invalid_input("Plugin manifest name cannot be empty."));
+            return Err(PluginError::invalid_input(
+                "Plugin manifest name cannot be empty.",
+            ));
         }
         if self.version.trim().is_empty() {
             return Err(PluginError::invalid_input(
@@ -712,14 +716,18 @@ mod tests {
             .unwrap();
         assert_eq!(reply, json!({ "ok": true, "echo": { "n": 1 } }));
 
-        let err = plugin.handle_command(&ctx, "unknown", Value::Null).unwrap_err();
+        let err = plugin
+            .handle_command(&ctx, "unknown", Value::Null)
+            .unwrap_err();
         assert_eq!(err.code, "PLUGIN_UNSUPPORTED_ACTION");
     }
 
     #[test]
     fn approval_mint_validates_fields_and_produces_inspectable_grant() {
         let mint = HostApprovalMint::new_for_host_only();
-        assert!(mint.mint("", "approve split", "2026-12-10T08:00:00Z").is_err());
+        assert!(mint
+            .mint("", "approve split", "2026-12-10T08:00:00Z")
+            .is_err());
         assert!(mint.mint("scope-1", "   ", "2026-12-10T08:00:00Z").is_err());
         assert!(mint.mint("scope-1", "approve split", "").is_err());
 

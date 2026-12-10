@@ -307,11 +307,12 @@ impl BackendPluginRegistry {
                 continue;
             };
             let id = plugin.manifest().id;
-            let decision =
-                catch_unwind(AssertUnwindSafe(|| hook.evaluate_import(ctx))).map_err(|payload| {
+            let decision = catch_unwind(AssertUnwindSafe(|| hook.evaluate_import(ctx))).map_err(
+                |payload| {
                     self.mark_degraded(id);
                     PluginError::degraded(id, panic_payload_message(payload))
-                })??;
+                },
+            )??;
             match decision {
                 PreImportDecision::Allow => {}
                 PreImportDecision::RequireReview { reason } => {
