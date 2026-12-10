@@ -310,10 +310,10 @@ mod tests {
 
     #[test]
     fn phase5a_price_store_operation_lock_preserves_internal_recovery_ownership() {
-        let recovery = include_str!("../bhavcopy_recovery.rs");
+        let recovery = include_str!("eod_write_journal.rs");
         assert!(
             !recovery.contains("try_acquire_price_store_operation"),
-            "bhavcopy recovery helpers must remain covered by the outer bhavcopy permit"
+            "write-journal recovery helpers must remain covered by the outer ingestion permit"
         );
 
         let quotes = include_str!("quotes.rs");

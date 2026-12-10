@@ -28,6 +28,7 @@ pub mod database_use;
 mod dnn_research_export;
 pub mod eod_binary_state;
 mod eod_data;
+pub mod eod_write_journal;
 pub(crate) use eod_data::forward_cursor::ForwardSource;
 mod exchanges;
 pub(crate) mod identity_evidence_resolver;
