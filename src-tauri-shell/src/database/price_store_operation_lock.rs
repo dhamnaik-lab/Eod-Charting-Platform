@@ -207,8 +207,23 @@ mod tests {
         let exit = close.find("window.app_handle().exit(0)").expect("exit");
         assert!(guard < prevent && prevent < exit);
         assert!(main.contains("fn price_save_in_progress() -> bool"));
-        assert!(main.contains("bhavcopy::ingestion::bhavcopy_checkpoint_in_progress()"));
+        assert!(main.contains("database::eod_write_journal::checkpoint_in_progress()"));
+        assert!(main.contains("registry.has_active_background_work()"));
+        assert!(main.contains("register_background_work_probe"));
         assert!(main.contains("confirm_app_close,"));
+
+        let save_guard_start = main
+            .find("fn price_save_in_progress_with_registry(")
+            .expect("decoupled price_save_in_progress_with_registry");
+        let save_guard_end = main[save_guard_start..]
+            .find("fn close_main_window_confirmed")
+            .map(|offset| save_guard_start + offset)
+            .expect("close_main_window_confirmed");
+        let save_guard_body = &main[save_guard_start..save_guard_end];
+        assert!(
+            !save_guard_body.contains("bhavcopy"),
+            "price_save_in_progress must dispatch via Core write-journal and plugin_host hooks"
+        );
     }
 
     #[test]

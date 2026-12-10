@@ -1,5 +1,6 @@
 //! Shared backend modules for the EOD Charting Platform shell and its maintenance binary.
 pub mod app_profile;
+pub mod batch_runtime;
 pub mod bhavcopy;
 pub mod bhavcopy_recovery;
 pub mod browser_collector;

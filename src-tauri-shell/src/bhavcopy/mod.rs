@@ -147,13 +147,7 @@ pub async fn download_bhavcopy(app: AppHandle, date: Option<String>) -> AppResul
 static TRACKED_BATCH: std::sync::LazyLock<BatchCancellation> =
     std::sync::LazyLock::new(BatchCancellation::default);
 
-#[derive(Debug, PartialEq, Eq, serde::Serialize)]
-#[serde(rename_all = "camelCase")]
-pub enum BatchStopReply {
-    Accepted,
-    AlreadyRequested,
-    NoMatchingRun,
-}
+pub use crate::batch_runtime::BatchStopReply;
 
 #[derive(serde::Serialize)]
 #[serde(rename_all = "camelCase")]

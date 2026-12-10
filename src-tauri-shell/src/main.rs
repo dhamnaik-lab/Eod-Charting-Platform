@@ -6,7 +6,8 @@ use eod_charting_platform_shell::wp02_acceptance;
 #[allow(unused_imports)]
 use eod_charting_platform_shell::*;
 use eod_charting_platform_shell::{
-    app_profile, bhavcopy, database, imports, native_scanner, nifty_history, plugin_data, runtime,
+    app_profile, bhavcopy, database, imports, native_scanner, nifty_history, plugin_data,
+    plugin_host, runtime,
 };
 
 use app_profile::*;
@@ -273,10 +274,25 @@ static APP_CLOSE_CONFIRMED: std::sync::atomic::AtomicBool =
     std::sync::atomic::AtomicBool::new(false);
 static APP_CLOSE_WAIT_STARTED: std::sync::atomic::AtomicBool =
     std::sync::atomic::AtomicBool::new(false);
+static BUILTIN_BACKGROUND_PROBES_REGISTERED: std::sync::Once = std::sync::Once::new();
+
+fn register_builtin_background_work_probes() {
+    BUILTIN_BACKGROUND_PROBES_REGISTERED.call_once(|| {
+        let _ = plugin_host::global_registry().register_background_work_probe(
+            "bhavcopy-checkpoint",
+            std::sync::Arc::new(bhavcopy::ingestion::bhavcopy_checkpoint_in_progress),
+        );
+    });
+}
+
+fn price_save_in_progress_with_registry(registry: &plugin_host::BackendPluginRegistry) -> bool {
+    database::price_store_operation_in_progress()
+        || database::eod_write_journal::checkpoint_in_progress()
+        || registry.has_active_background_work()
+}
 
 fn price_save_in_progress() -> bool {
-    database::price_store_operation_in_progress()
-        || bhavcopy::ingestion::bhavcopy_checkpoint_in_progress()
+    price_save_in_progress_with_registry(plugin_host::global_registry())
 }
 
 fn close_main_window_confirmed<R: Runtime>(app: &AppHandle<R>) {
@@ -346,6 +362,92 @@ mod external_url_security_tests {
         assert!(validate_safe_external_url("file:///C:/Windows/System32/cmd.exe").is_err());
         assert!(validate_safe_external_url("javascript:alert(1)").is_err());
         assert!(validate_safe_external_url("C:\\Windows\\System32\\calc.exe").is_err());
+    }
+}
+
+#[cfg(test)]
+mod window_close_busy_tests {
+    use super::{price_save_in_progress_with_registry, register_builtin_background_work_probes};
+    use eod_charting_platform_shell::plugin_host::BackendPluginRegistry;
+    use eod_plugin_sdk::v1::{
+        EodBackendPlugin, HostContext, PluginError, PluginManifestV1, PluginResult,
+        HOST_API_VERSION_V1,
+    };
+    use serde_json::Value;
+    use std::sync::atomic::{AtomicBool, Ordering};
+    use std::sync::Arc;
+
+    struct BackgroundBusyPlugin {
+        manifest: PluginManifestV1,
+        busy: Arc<AtomicBool>,
+    }
+
+    impl EodBackendPlugin for BackgroundBusyPlugin {
+        fn manifest(&self) -> &PluginManifestV1 {
+            &self.manifest
+        }
+
+        fn handle_command(
+            &self,
+            _ctx: &HostContext<'_>,
+            action: &str,
+            _payload: Value,
+        ) -> PluginResult<Value> {
+            Err(PluginError::unsupported_action(self.manifest.id, action))
+        }
+
+        fn has_active_background_work(&self) -> bool {
+            self.busy.load(Ordering::SeqCst)
+        }
+    }
+
+    #[test]
+    fn p1a3_price_save_in_progress_detects_plugin_and_probe_background_work() {
+        let registry = BackendPluginRegistry::new();
+        let plugin_busy = Arc::new(AtomicBool::new(false));
+        registry
+            .register_plugin(Arc::new(BackgroundBusyPlugin {
+                manifest: PluginManifestV1 {
+                    id: "close-guard-test-plugin",
+                    name: "Close Guard Test Plugin",
+                    version: "0.1.0",
+                    host_api: HOST_API_VERSION_V1,
+                    menus: Vec::new(),
+                    managed_db_dirs: Vec::new(),
+                    protected_settings: Vec::new(),
+                    mutating_actions: Vec::new(),
+                },
+                busy: Arc::clone(&plugin_busy),
+            }))
+            .unwrap();
+
+        let probe_busy = Arc::new(AtomicBool::new(false));
+        let probe_flag = Arc::clone(&probe_busy);
+        registry
+            .register_background_work_probe(
+                "close-guard-test-probe",
+                Arc::new(move || probe_flag.load(Ordering::SeqCst)),
+            )
+            .unwrap();
+
+        assert!(!price_save_in_progress_with_registry(&registry));
+
+        plugin_busy.store(true, Ordering::SeqCst);
+        assert!(price_save_in_progress_with_registry(&registry));
+        plugin_busy.store(false, Ordering::SeqCst);
+        assert!(!price_save_in_progress_with_registry(&registry));
+
+        probe_busy.store(true, Ordering::SeqCst);
+        assert!(price_save_in_progress_with_registry(&registry));
+        probe_busy.store(false, Ordering::SeqCst);
+        assert!(!price_save_in_progress_with_registry(&registry));
+    }
+
+    #[test]
+    fn p1a3_builtin_background_work_probe_registration_is_idempotent() {
+        register_builtin_background_work_probes();
+        register_builtin_background_work_probes();
+        assert!(!eod_charting_platform_shell::plugin_host::has_active_background_work());
     }
 }
 
@@ -862,6 +964,7 @@ fn main() {
         .manage(native_scanner::ipc::NativeScanState::default())
         .manage(native_scanner::numeric_history::NumericHistoryState::default())
         .setup(|app| {
+            register_builtin_background_work_probes();
             let runtime_context = resolve_runtime_context(app.handle())?;
             ensure_registry_initialized(app.handle())?;
             let menu = build_menu(app.handle())?;
@@ -918,6 +1021,7 @@ fn main() {
                         Some(&format!("cancelled {cancelled} native scan run(s)")),
                     );
                 }
+                plugin_host::shutdown_registered_plugins();
                 log_runtime_event(
                     window.app_handle(),
                     "INFO",
