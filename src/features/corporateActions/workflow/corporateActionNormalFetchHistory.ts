@@ -1,4 +1,4 @@
-import type { CorporateActionNormalFetchExchangeSelection } from './corporateActionNormalWorkflowAdapter';
+export type CorporateActionNormalFetchExchangeSelection = 'BOTH' | 'NSE' | 'BSE';
 
 const NORMAL_FETCH_HISTORY_KEY = 'eod-chart.corporate-action.normal-last-fetch.v1';
 const IST_OFFSET_MINUTES = 330;

@@ -31,8 +31,26 @@ export function setCachedCorporateActionPendingReview<T extends CorporateActionP
   cachedCorporateActionPendingReview = snapshot;
 }
 
+/**
+ * Clears the cached Pending Review snapshot. With no database path the cache is
+ * cleared unconditionally; with a path it is cleared only when the cache belongs
+ * to that database (an entry for another database is left untouched).
+ */
 export function clearCachedCorporateActionPendingReview(databasePath?: string | null): void {
-  if (databasePath !== undefined && cachedCorporateActionPendingReview && cachedCorporateActionPendingReview.databasePath === databasePath) {
+  if (databasePath !== undefined && databasePath !== null) {
+    if (!cachedCorporateActionPendingReview || cachedCorporateActionPendingReview.databasePath !== databasePath) {
+      return;
+    }
+  }
+  cachedCorporateActionPendingReview = null;
+}
+
+/**
+ * Retains the cached Pending Review snapshot when it belongs to the active
+ * database, and clears it when the active database changed (database switch).
+ */
+export function retainCachedCorporateActionPendingReviewForDatabase(databasePath: string | null): void {
+  if (cachedCorporateActionPendingReview && cachedCorporateActionPendingReview.databasePath === databasePath) {
     return;
   }
   cachedCorporateActionPendingReview = null;

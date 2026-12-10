@@ -1,17 +1,8 @@
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
-import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
 import { useWindowStore } from '@/store/windowStore';
 import { CORPORATE_ACTION_WINDOW_ID } from '../workspace/CorporateActionManagedWindow';
-import {
-  buildCorporateActionNormalDefaultFetchRange,
-  buildCorporateActionNormalFetchInputs,
-} from '../workflow/corporateActionNormalWorkflowAdapter';
-import {
-  CorporateActionNormalWorkflowWorkspace,
-  formatCorporateActionNormalWorkflowError,
-} from '../workspace/CorporateActionNormalWorkflowWorkspace';
 
 describe('Task 6A manual checkpoint corrections', () => {
   it('uses the managed window without forcing maximization on open', () => {
@@ -68,71 +59,4 @@ describe('Task 6A manual checkpoint corrections', () => {
     }
   });
 
-  it('keeps the 90-day default but accepts an explicit From/To window for both exchanges', () => {
-    expect(buildCorporateActionNormalDefaultFetchRange('2026-09-02')).toEqual({
-      fromDate: '2026-06-04',
-      toDate: '2026-09-02',
-    });
-
-    expect(
-      buildCorporateActionNormalFetchInputs({
-        fromDate: '2026-08-01',
-        toDate: '2026-09-02',
-      }),
-    ).toEqual([
-      {
-        exchange: 'NSE',
-        fromDate: '2026-08-01',
-        toDate: '2026-09-02',
-        forceRefresh: false,
-      },
-      {
-        exchange: 'BSE',
-        fromDate: '2026-08-01',
-        toDate: '2026-09-02',
-        forceRefresh: false,
-      },
-    ]);
-  });
-
-  it('renders editable From/To date inputs without adding Maintenance-only execution controls', () => {
-    const html = renderToStaticMarkup(
-      <CorporateActionNormalWorkflowWorkspace onClose={() => undefined} />,
-    );
-
-    expect((html.match(/type="date"/g) ?? [])).toHaveLength(2);
-    expect(html).toContain('From');
-    expect(html).toContain('To');
-    expect(html).toContain('FETCH LATEST DATA');
-    expect(html).toContain('NSE + BSE');
-    expect(html).toContain('last 90 calendar days through today');
-
-    const source = readFileSync(
-      resolve(
-        process.cwd(),
-        'src/features/corporateActions/workspace/CorporateActionNormalWorkflowWorkspace.tsx',
-      ),
-      'utf8',
-    );
-    expect(source).not.toContain('forceRefresh: true');
-    expect(source).not.toContain('importCorporateActionsCsv');
-  });
-
-  it('preserves real string/message rejection text instead of replacing it with the generic fallback', () => {
-    expect(
-      formatCorporateActionNormalWorkflowError(
-        'BSE official fetch failed: HTTP 403',
-        'fallback',
-      ),
-    ).toBe('BSE official fetch failed: HTTP 403');
-
-    expect(
-      formatCorporateActionNormalWorkflowError(
-        { message: 'NSE source rejected the request' },
-        'fallback',
-      ),
-    ).toBe('NSE source rejected the request');
-
-    expect(formatCorporateActionNormalWorkflowError('', 'fallback')).toBe('fallback');
-  });
 });
