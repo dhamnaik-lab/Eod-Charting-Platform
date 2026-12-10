@@ -176,7 +176,11 @@ mod tests {
         let nifty_ctx = PreImportContext {
             exchange: " NSE_INDEX ".to_string(),
             source_file: Some("nifty.csv".to_string()),
-            headers: vec!["Symbol".to_string(), "Date".to_string(), "Close".to_string()],
+            headers: vec![
+                "Symbol".to_string(),
+                "Date".to_string(),
+                "Close".to_string(),
+            ],
             sample_symbols: vec!["CNX Nifty".to_string()],
         };
         assert_eq!(
@@ -189,7 +193,11 @@ mod tests {
         let banknifty_ctx = PreImportContext {
             exchange: "NSE_INDEX".to_string(),
             source_file: Some("banknifty.csv".to_string()),
-            headers: vec!["Symbol".to_string(), "Date".to_string(), "Close".to_string()],
+            headers: vec![
+                "Symbol".to_string(),
+                "Date".to_string(),
+                "Close".to_string(),
+            ],
             sample_symbols: vec!["NIFTY BANK".to_string()],
         };
         assert_eq!(
@@ -223,8 +231,8 @@ mod tests {
         assert_eq!(nifty.host, "www.niftyindices.com");
         assert_eq!(nifty.referer, "https://www.niftyindices.com/");
 
-        let bse = validate_official_watchlist_url("https://bseindices.com/indices/sensex.csv")
-            .unwrap();
+        let bse =
+            validate_official_watchlist_url("https://bseindices.com/indices/sensex.csv").unwrap();
         assert_eq!(bse.host, "bseindices.com");
         assert_eq!(bse.referer, "https://www.bseindices.com/");
 

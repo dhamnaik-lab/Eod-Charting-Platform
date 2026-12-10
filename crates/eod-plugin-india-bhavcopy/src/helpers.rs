@@ -74,31 +74,40 @@ pub fn map_index_symbol(raw_name: &str) -> String {
 /// Validate that an official Indian watchlist URL uses HTTPS and an allowlisted exchange host.
 ///
 /// Preserves the exact error message prefixes expected by `fetch_official_watchlist_source`.
-pub fn validate_official_watchlist_url(raw_url: &str) -> Result<ValidatedOfficialWatchlistUrl, String> {
+pub fn validate_official_watchlist_url(
+    raw_url: &str,
+) -> Result<ValidatedOfficialWatchlistUrl, String> {
     let trimmed = raw_url.trim();
     if trimmed.is_empty() || trimmed.chars().any(char::is_whitespace) {
-        return Err(format!("Unsupported official watchlist source host: {raw_url}"));
+        return Err(format!(
+            "Unsupported official watchlist source host: {raw_url}"
+        ));
     }
 
     let Some((scheme, remainder)) = trimmed.split_once("://") else {
-        return Err(format!("Official watchlist source must use HTTPS: {raw_url}"));
+        return Err(format!(
+            "Official watchlist source must use HTTPS: {raw_url}"
+        ));
     };
     if !scheme.eq_ignore_ascii_case("https") {
-        return Err(format!("Official watchlist source must use HTTPS: {raw_url}"));
+        return Err(format!(
+            "Official watchlist source must use HTTPS: {raw_url}"
+        ));
     }
 
-    let authority = remainder
-        .split(['/', '?', '#'])
-        .next()
-        .unwrap_or_default();
+    let authority = remainder.split(['/', '?', '#']).next().unwrap_or_default();
     if authority.is_empty() || authority.contains('@') {
-        return Err(format!("Unsupported official watchlist source host: {raw_url}"));
+        return Err(format!(
+            "Unsupported official watchlist source host: {raw_url}"
+        ));
     }
 
     let host_part = match authority.split_once(':') {
         Some((host, port)) => {
             if port.is_empty() || !port.chars().all(|ch| ch.is_ascii_digit()) {
-                return Err(format!("Unsupported official watchlist source host: {raw_url}"));
+                return Err(format!(
+                    "Unsupported official watchlist source host: {raw_url}"
+                ));
             }
             host
         }

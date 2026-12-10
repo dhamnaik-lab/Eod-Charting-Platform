@@ -47,7 +47,9 @@ mod tests {
     use super::*;
     use crate::plugin_host::{dispatch_plugin_command_with_registry, PluginCommandInput};
     use eod_plugin_sdk::v1::{PreImportContext, PreImportDecision};
-    use serde_json::{json, Value};
+    #[cfg(feature = "plugin-india-bhavcopy")]
+    use serde_json::json;
+    use serde_json::Value;
 
     #[cfg(feature = "plugin-india-bhavcopy")]
     #[test]

@@ -1014,6 +1014,7 @@ dependencies = [
  "base64 0.22.1",
  "chrono",
  "csv",
+ "eod-plugin-india-bhavcopy",
  "eod-plugin-sdk",
  "open",
  "reqwest 0.12.28",
@@ -1028,6 +1029,16 @@ dependencies = [
  "webview2-com",
  "windows",
  "zip",
+]
+
+[[package]]
+name = "eod-plugin-india-bhavcopy"
+version = "0.1.0"
+dependencies = [
+ "chrono",
+ "eod-plugin-sdk",
+ "serde",
+ "serde_json",
 ]
 
 [[package]]
