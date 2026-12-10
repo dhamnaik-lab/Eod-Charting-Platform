@@ -2,10 +2,10 @@
 //!
 //! Raw `<db>/eod_data/` remains the immutable source of truth for Bhavcopy,
 //! Manual Import, Quote Editor, and recovery. Each file in `eod_adjusted/`
-//! materializes the canonical Option A adjustment basis
-//! (`Split + Bonus + Demerger + Rights`) using `eod_data` so external research
-//! tools, default-Adjusted charts, and native scanning can read pre-adjusted
-//! bars directly while preserving fail-closed staleness checks.
+//! materializes an `AdjustedBasisPolicy` (defaulting to the canonical Option A
+//! basis: `Split + Bonus + Demerger + Rights`) using `eod_data` so external
+//! research tools, default-Adjusted charts, and native scanning can read
+//! pre-adjusted bars directly while preserving fail-closed staleness checks.
 
 use std::collections::{BTreeSet, HashMap, HashSet};
 use std::fs;
@@ -36,6 +36,56 @@ pub const CANONICAL_ADJUSTED_BASIS_KEY: &str = "split_bonus_demerger_rights_v1";
 pub const CANONICAL_ADJUSTED_BASIS_LABEL: &str = "Split + Bonus + Demerger + Rights";
 pub const CANONICAL_INCLUDE_DIVIDENDS: bool = false;
 pub const CANONICAL_INCLUDE_RIGHTS: bool = true;
+
+/// Market-agnostic adjustment basis policy governing `<db>/eod_adjusted/`
+/// materialization, corporate-action fingerprinting, and staleness checks.
+pub trait AdjustedBasisPolicy: Send + Sync {
+    fn basis_key(&self) -> &str;
+    fn basis_label(&self) -> &str;
+    fn include_dividends(&self) -> bool;
+    fn include_rights(&self) -> bool;
+
+    fn includes_action_type(&self, action_type: &str) -> bool {
+        match action_type {
+            "SPLIT" | "BONUS" | "DEMERGER" => true,
+            "RIGHTS" => self.include_rights(),
+            "DIVIDEND" => self.include_dividends(),
+            _ => false,
+        }
+    }
+
+    fn includes_action_source(&self, source: Option<&str>) -> bool {
+        source != Some("LEGACY_MUTATED")
+    }
+}
+
+/// Default Core Option A basis (`Split + Bonus + Demerger + Rights`, excluding dividends).
+#[derive(Debug, Clone, Copy, Default)]
+pub struct CanonicalOptionABasisPolicy;
+
+impl AdjustedBasisPolicy for CanonicalOptionABasisPolicy {
+    fn basis_key(&self) -> &str {
+        CANONICAL_ADJUSTED_BASIS_KEY
+    }
+
+    fn basis_label(&self) -> &str {
+        CANONICAL_ADJUSTED_BASIS_LABEL
+    }
+
+    fn include_dividends(&self) -> bool {
+        CANONICAL_INCLUDE_DIVIDENDS
+    }
+
+    fn include_rights(&self) -> bool {
+        CANONICAL_INCLUDE_RIGHTS
+    }
+}
+
+static DEFAULT_ADJUSTED_BASIS_POLICY: CanonicalOptionABasisPolicy = CanonicalOptionABasisPolicy;
+
+pub fn default_adjusted_basis_policy() -> &'static dyn AdjustedBasisPolicy {
+    &DEFAULT_ADJUSTED_BASIS_POLICY
+}
 
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -145,25 +195,23 @@ pub(crate) fn adjusted_eod_store_initialized(folder: &Path) -> bool {
         .unwrap_or(false)
 }
 
-fn verify_fresh_adjusted_context(
+fn verify_fresh_adjusted_context_with_policy(
     folder: &Path,
     connection: &Connection,
     context: &ResolvedInstrumentContext,
     file_len: u64,
+    policy: &dyn AdjustedBasisPolicy,
 ) -> AppResult<Option<SyncStateRow>> {
     let Some(state) = load_sync_state_row(connection, &context.exchange, &context.current_symbol)?
     else {
         return Ok(None);
     };
-    if state.basis_key != CANONICAL_ADJUSTED_BASIS_KEY
-        || state.file_size != file_len
-        || state.bar_count < 0
-    {
+    if state.basis_key != policy.basis_key() || state.file_size != file_len || state.bar_count < 0 {
         return Ok(None);
     }
     let storage_mode = get_price_storage_mode(connection)?;
     let raw_fp = compute_raw_fingerprint_single(folder, connection, storage_mode, context)?;
-    let ca_fp = compute_ca_fingerprint(&context.corporate_actions);
+    let ca_fp = compute_ca_fingerprint_with_policy(&context.corporate_actions, policy);
     if state.raw_fingerprint == raw_fp && state.ca_fingerprint == ca_fp {
         Ok(Some(state))
     } else {
@@ -178,6 +226,23 @@ pub(crate) fn is_symbol_adjusted_eod_fresh(
     exchange: &str,
     symbol: &str,
 ) -> AppResult<bool> {
+    is_symbol_adjusted_eod_fresh_with_policy(
+        folder,
+        connection,
+        exchange,
+        symbol,
+        default_adjusted_basis_policy(),
+    )
+}
+
+#[allow(dead_code)]
+pub(crate) fn is_symbol_adjusted_eod_fresh_with_policy(
+    folder: &Path,
+    connection: &Connection,
+    exchange: &str,
+    symbol: &str,
+    policy: &dyn AdjustedBasisPolicy,
+) -> AppResult<bool> {
     let Some(context) = resolve_instrument_context(connection, symbol, exchange)? else {
         return Ok(false);
     };
@@ -185,7 +250,10 @@ pub(crate) fn is_symbol_adjusted_eod_fresh(
     let Some(file_len) = regular_file_len(&path)? else {
         return Ok(false);
     };
-    Ok(verify_fresh_adjusted_context(folder, connection, &context, file_len)?.is_some())
+    Ok(
+        verify_fresh_adjusted_context_with_policy(folder, connection, &context, file_len, policy)?
+            .is_some(),
+    )
 }
 
 pub(super) fn try_read_fresh_adjusted_price_rows(
@@ -195,6 +263,26 @@ pub(super) fn try_read_fresh_adjusted_price_rows(
     from: &str,
     to: &str,
     limit: Option<usize>,
+) -> AppResult<Option<Vec<PriceRow>>> {
+    try_read_fresh_adjusted_price_rows_with_policy(
+        folder,
+        connection,
+        context,
+        from,
+        to,
+        limit,
+        default_adjusted_basis_policy(),
+    )
+}
+
+pub(super) fn try_read_fresh_adjusted_price_rows_with_policy(
+    folder: &Path,
+    connection: &Connection,
+    context: &ResolvedInstrumentContext,
+    from: &str,
+    to: &str,
+    limit: Option<usize>,
+    policy: &dyn AdjustedBasisPolicy,
 ) -> AppResult<Option<Vec<PriceRow>>> {
     let path = adjusted_eod_path(folder, &context.exchange, &context.current_symbol)?;
     let file_len = match regular_file_len(&path) {
@@ -211,7 +299,9 @@ pub(super) fn try_read_fresh_adjusted_price_rows(
             return Ok(None);
         }
     };
-    let Some(state) = verify_fresh_adjusted_context(folder, connection, context, file_len)? else {
+    let Some(state) =
+        verify_fresh_adjusted_context_with_policy(folder, connection, context, file_len, policy)?
+    else {
         return Ok(None);
     };
 
@@ -287,9 +377,24 @@ pub(crate) fn verify_targets_adjusted_eod_fresh(
     connection: &Connection,
     targets: &[(String, String)],
 ) -> AppResult<()> {
+    verify_targets_adjusted_eod_fresh_with_policy(
+        folder,
+        connection,
+        targets,
+        default_adjusted_basis_policy(),
+    )
+}
+
+pub(crate) fn verify_targets_adjusted_eod_fresh_with_policy(
+    folder: &Path,
+    connection: &Connection,
+    targets: &[(String, String)],
+    policy: &dyn AdjustedBasisPolicy,
+) -> AppResult<()> {
+    let basis_key = policy.basis_key();
     if !adjusted_eod_store_initialized(folder) {
         return Err(format!(
-            "Adjusted EOD store is not initialized ({CANONICAL_ADJUSTED_BASIS_KEY}). Sync Adjusted EOD in Database Tools or fall back to TypeScript."
+            "Adjusted EOD store is not initialized ({basis_key}). Sync Adjusted EOD in Database Tools or fall back to TypeScript."
         ));
     }
 
@@ -329,8 +434,8 @@ pub(crate) fn verify_targets_adjusted_eod_fresh(
                     &context,
                     sqlite_stats.get(&key_for_exchange(&context.exchange)),
                 )?;
-                let ca_fp = compute_ca_fingerprint(&context.corporate_actions);
-                if row.basis_key == CANONICAL_ADJUSTED_BASIS_KEY
+                let ca_fp = compute_ca_fingerprint_with_policy(&context.corporate_actions, policy);
+                if row.basis_key == basis_key
                     && row.file_size == len
                     && row.bar_count >= 0
                     && row.raw_fingerprint == raw_fp
@@ -339,7 +444,7 @@ pub(crate) fn verify_targets_adjusted_eod_fresh(
                     continue;
                 }
                 return Err(format!(
-                    "Adjusted EOD store is stale for {}:{} ({CANONICAL_ADJUSTED_BASIS_KEY}). Sync Adjusted EOD in Database Tools or fall back to TypeScript.",
+                    "Adjusted EOD store is stale for {}:{} ({basis_key}). Sync Adjusted EOD in Database Tools or fall back to TypeScript.",
                     context.exchange, context.current_symbol
                 ));
             }
@@ -356,13 +461,13 @@ pub(crate) fn verify_targets_adjusted_eod_fresh(
                     continue;
                 }
                 return Err(format!(
-                    "Adjusted EOD file is missing for {}:{} ({CANONICAL_ADJUSTED_BASIS_KEY}). Sync Adjusted EOD in Database Tools or fall back to TypeScript.",
+                    "Adjusted EOD file is missing for {}:{} ({basis_key}). Sync Adjusted EOD in Database Tools or fall back to TypeScript.",
                     context.exchange, context.current_symbol
                 ));
             }
             (None, Some(_)) | (Some(_), None) => {
                 return Err(format!(
-                    "Adjusted EOD store is out of sync for {}:{} ({CANONICAL_ADJUSTED_BASIS_KEY}). Sync Adjusted EOD in Database Tools or fall back to TypeScript.",
+                    "Adjusted EOD store is out of sync for {}:{} ({basis_key}). Sync Adjusted EOD in Database Tools or fall back to TypeScript.",
                     context.exchange, context.current_symbol
                 ));
             }
@@ -375,6 +480,18 @@ pub(crate) fn verify_targets_adjusted_eod_fresh(
 pub(crate) fn get_adjusted_eod_status_for_folder(
     folder: &Path,
     connection: &Connection,
+) -> AppResult<AdjustedEodStatus> {
+    get_adjusted_eod_status_for_folder_with_policy(
+        folder,
+        connection,
+        default_adjusted_basis_policy(),
+    )
+}
+
+pub(crate) fn get_adjusted_eod_status_for_folder_with_policy(
+    folder: &Path,
+    connection: &Connection,
+    policy: &dyn AdjustedBasisPolicy,
 ) -> AppResult<AdjustedEodStatus> {
     let root = adjusted_eod_root(folder)?;
     let store_exists = root.is_dir();
@@ -410,8 +527,8 @@ pub(crate) fn get_adjusted_eod_status_for_folder(
                     context,
                     sqlite_stats.get(&key_for_exchange(&context.exchange)),
                 )?;
-                let ca_fp = compute_ca_fingerprint(&context.corporate_actions);
-                if row.basis_key == CANONICAL_ADJUSTED_BASIS_KEY
+                let ca_fp = compute_ca_fingerprint_with_policy(&context.corporate_actions, policy);
+                if row.basis_key == policy.basis_key()
                     && row.file_size == len
                     && row.raw_fingerprint == raw_fp
                     && row.ca_fingerprint == ca_fp
@@ -436,8 +553,8 @@ pub(crate) fn get_adjusted_eod_status_for_folder(
         .map(|value| value.to_string());
 
     Ok(AdjustedEodStatus {
-        basis_key: CANONICAL_ADJUSTED_BASIS_KEY.to_string(),
-        basis_label: CANONICAL_ADJUSTED_BASIS_LABEL.to_string(),
+        basis_key: policy.basis_key().to_string(),
+        basis_label: policy.basis_label().to_string(),
         store_exists,
         output_folder: root.to_string_lossy().to_string(),
         total_instruments: contexts.len() as u32,
@@ -455,8 +572,22 @@ pub(crate) fn sync_adjusted_eod_for_folder(
     connection: &Connection,
     full_rebuild: bool,
 ) -> AppResult<AdjustedEodSyncReport> {
+    sync_adjusted_eod_for_folder_with_policy(
+        folder,
+        connection,
+        full_rebuild,
+        default_adjusted_basis_policy(),
+    )
+}
+
+pub(crate) fn sync_adjusted_eod_for_folder_with_policy(
+    folder: &Path,
+    connection: &Connection,
+    full_rebuild: bool,
+    policy: &dyn AdjustedBasisPolicy,
+) -> AppResult<AdjustedEodSyncReport> {
     let _canonical = CanonicalAccess::lock_writer_for_database(folder)?;
-    sync_adjusted_eod_for_folder_unlocked(folder, connection, full_rebuild)
+    sync_adjusted_eod_for_folder_unlocked_with_policy(folder, connection, full_rebuild, policy)
 }
 
 pub(crate) fn try_sync_adjusted_eod_after_commit(folder: &Path) {
@@ -483,7 +614,12 @@ pub(crate) fn try_sync_adjusted_eod_after_commit_with_connection(
     if !adjusted_eod_store_initialized(folder) {
         return;
     }
-    if let Err(error) = sync_adjusted_eod_for_folder_unlocked(folder, connection, false) {
+    if let Err(error) = sync_adjusted_eod_for_folder_unlocked_with_policy(
+        folder,
+        connection,
+        false,
+        default_adjusted_basis_policy(),
+    ) {
         crate::runtime::log_data_path_event(
             "WARN",
             &format!("adjusted-eod post-commit incremental sync failed: {error}"),
@@ -500,6 +636,7 @@ pub(crate) fn try_refresh_adjusted_eod_for_symbols(
         return;
     }
 
+    let policy = default_adjusted_basis_policy();
     let storage_mode = match get_price_storage_mode(connection) {
         Ok(mode) => mode,
         Err(error) => {
@@ -526,12 +663,13 @@ pub(crate) fn try_refresh_adjusted_eod_for_symbols(
             Ok(Some(context)) => {
                 let canonical_key = (context.exchange.clone(), context.current_symbol.clone());
                 if refreshed_canonicals.insert(canonical_key) {
-                    if let Err(error) = sync_symbol_with_context_single(
+                    if let Err(error) = sync_symbol_with_context_single_with_policy(
                         folder,
                         connection,
                         storage_mode,
                         &context,
                         false,
+                        policy,
                     ) {
                         crate::runtime::log_data_path_event(
                             "WARN",
@@ -581,10 +719,11 @@ pub(crate) fn try_refresh_adjusted_eod_for_symbols(
     }
 }
 
-fn sync_adjusted_eod_for_folder_unlocked(
+fn sync_adjusted_eod_for_folder_unlocked_with_policy(
     folder: &Path,
     connection: &Connection,
     full_rebuild: bool,
+    policy: &dyn AdjustedBasisPolicy,
 ) -> AppResult<AdjustedEodSyncReport> {
     let started = Instant::now();
     let root = adjusted_eod_root(folder)?;
@@ -604,7 +743,7 @@ fn sync_adjusted_eod_for_folder_unlocked(
 
     for context in &contexts {
         let key = (context.exchange.clone(), context.current_symbol.clone());
-        match sync_symbol_with_preloaded(
+        match sync_symbol_with_preloaded_with_policy(
             folder,
             connection,
             storage_mode,
@@ -612,6 +751,7 @@ fn sync_adjusted_eod_for_folder_unlocked(
             sqlite_stats.get(&key_for_exchange(&context.exchange)),
             sync_states.get(&key),
             full_rebuild,
+            policy,
         ) {
             Ok(SymbolSyncOutcome::UpToDate) => {
                 symbols_up_to_date += 1;
@@ -668,8 +808,8 @@ fn sync_adjusted_eod_for_folder_unlocked(
     let (_, total_bytes) = scan_adjusted_eod_disk_files(&root)?;
 
     Ok(AdjustedEodSyncReport {
-        basis_key: CANONICAL_ADJUSTED_BASIS_KEY.to_string(),
-        basis_label: CANONICAL_ADJUSTED_BASIS_LABEL.to_string(),
+        basis_key: policy.basis_key().to_string(),
+        basis_label: policy.basis_label().to_string(),
         mode: if full_rebuild {
             "rebuild".to_string()
         } else {
@@ -688,17 +828,18 @@ fn sync_adjusted_eod_for_folder_unlocked(
     })
 }
 
-fn sync_symbol_with_context_single(
+fn sync_symbol_with_context_single_with_policy(
     folder: &Path,
     connection: &Connection,
     storage_mode: PriceStorageMode,
     context: &ResolvedInstrumentContext,
     force: bool,
+    policy: &dyn AdjustedBasisPolicy,
 ) -> AppResult<SymbolSyncOutcome> {
     let raw_fp = compute_raw_fingerprint_single(folder, connection, storage_mode, context)?;
-    let ca_fp = compute_ca_fingerprint(&context.corporate_actions);
+    let ca_fp = compute_ca_fingerprint_with_policy(&context.corporate_actions, policy);
     let existing = load_sync_state_row(connection, &context.exchange, &context.current_symbol)?;
-    sync_symbol_inner(
+    sync_symbol_inner_with_policy(
         folder,
         connection,
         context,
@@ -706,10 +847,12 @@ fn sync_symbol_with_context_single(
         ca_fp,
         existing.as_ref(),
         force,
+        policy,
     )
 }
 
-fn sync_symbol_with_preloaded(
+#[allow(clippy::too_many_arguments)]
+fn sync_symbol_with_preloaded_with_policy(
     folder: &Path,
     connection: &Connection,
     storage_mode: PriceStorageMode,
@@ -717,13 +860,17 @@ fn sync_symbol_with_preloaded(
     exchange_stats: Option<&HashMap<String, RawSqliteStats>>,
     existing: Option<&SyncStateRow>,
     force: bool,
+    policy: &dyn AdjustedBasisPolicy,
 ) -> AppResult<SymbolSyncOutcome> {
     let raw_fp = compute_raw_fingerprint_with_stats(folder, storage_mode, context, exchange_stats)?;
-    let ca_fp = compute_ca_fingerprint(&context.corporate_actions);
-    sync_symbol_inner(folder, connection, context, raw_fp, ca_fp, existing, force)
+    let ca_fp = compute_ca_fingerprint_with_policy(&context.corporate_actions, policy);
+    sync_symbol_inner_with_policy(
+        folder, connection, context, raw_fp, ca_fp, existing, force, policy,
+    )
 }
 
-fn sync_symbol_inner(
+#[allow(clippy::too_many_arguments)]
+fn sync_symbol_inner_with_policy(
     folder: &Path,
     connection: &Connection,
     context: &ResolvedInstrumentContext,
@@ -731,11 +878,12 @@ fn sync_symbol_inner(
     ca_fp: String,
     existing: Option<&SyncStateRow>,
     force: bool,
+    policy: &dyn AdjustedBasisPolicy,
 ) -> AppResult<SymbolSyncOutcome> {
     let target_path = adjusted_eod_write_path(folder, &context.exchange, &context.current_symbol)?;
     if !force {
         if let (Some(state), Some(file_len)) = (existing, regular_file_len(&target_path)?) {
-            if state.basis_key == CANONICAL_ADJUSTED_BASIS_KEY
+            if state.basis_key == policy.basis_key()
                 && state.file_size == file_len
                 && state.raw_fingerprint == raw_fp
                 && state.ca_fingerprint == ca_fp
@@ -749,8 +897,8 @@ fn sync_symbol_inner(
         folder,
         connection,
         context,
-        CANONICAL_INCLUDE_DIVIDENDS,
-        CANONICAL_INCLUDE_RIGHTS,
+        policy.include_dividends(),
+        policy.include_rights(),
     )?;
     if rows.is_empty() {
         remove_adjusted_symbol_and_state(
@@ -777,10 +925,11 @@ fn sync_symbol_inner(
     let written_count = written_file.header.record_count as i64;
     let file_size = regular_file_len(&target_path)?.unwrap_or(0);
 
-    upsert_sync_state_row(
+    upsert_sync_state_row_with_policy(
         connection,
         &context.exchange,
         &context.current_symbol,
+        policy.basis_key(),
         &raw_fp,
         &ca_fp,
         written_count,
@@ -994,15 +1143,15 @@ fn compute_raw_fingerprint_with_stats(
     Ok(format!("{:x}", hasher.finalize()))
 }
 
-fn compute_ca_fingerprint(actions: &[CorporateActionRow]) -> String {
+fn compute_ca_fingerprint_with_policy(
+    actions: &[CorporateActionRow],
+    policy: &dyn AdjustedBasisPolicy,
+) -> String {
     let mut canonical_actions: Vec<(&str, &str, i64, u64, i64)> = actions
         .iter()
         .filter(|action| {
-            action.source.as_deref() != Some("LEGACY_MUTATED")
-                && matches!(
-                    action.action_type.as_str(),
-                    "SPLIT" | "BONUS" | "DEMERGER" | "RIGHTS"
-                )
+            policy.includes_action_source(action.source.as_deref())
+                && policy.includes_action_type(action.action_type.as_str())
         })
         .map(|action| {
             (
@@ -1017,7 +1166,7 @@ fn compute_ca_fingerprint(actions: &[CorporateActionRow]) -> String {
     canonical_actions.sort_unstable();
 
     let mut hasher = Sha256::new();
-    hasher.update(CANONICAL_ADJUSTED_BASIS_KEY.as_bytes());
+    hasher.update(policy.basis_key().as_bytes());
     for (effective_date, action_type, id, factor_bits, adjust_volume) in canonical_actions {
         hasher.update([1]);
         hasher.update(effective_date.as_bytes());
@@ -1129,10 +1278,11 @@ fn load_all_sync_state_rows(
 }
 
 #[allow(clippy::too_many_arguments)]
-fn upsert_sync_state_row(
+fn upsert_sync_state_row_with_policy(
     connection: &Connection,
     exchange: &str,
     symbol: &str,
+    basis_key: &str,
     raw_fingerprint: &str,
     ca_fingerprint: &str,
     bar_count: i64,
@@ -1156,7 +1306,7 @@ fn upsert_sync_state_row(
             params![
                 exchange,
                 symbol,
-                CANONICAL_ADJUSTED_BASIS_KEY,
+                basis_key,
                 raw_fingerprint,
                 ca_fingerprint,
                 bar_count,
@@ -1238,6 +1388,26 @@ mod tests {
     use crate::database::bootstrap::prepare_database_connection;
     use crate::database::storage_paths::eod_write_path;
 
+    struct TotalReturnPolicy;
+
+    impl AdjustedBasisPolicy for TotalReturnPolicy {
+        fn basis_key(&self) -> &str {
+            "split_bonus_dividend_v1"
+        }
+
+        fn basis_label(&self) -> &str {
+            "Split + Bonus + Demerger + Dividend"
+        }
+
+        fn include_dividends(&self) -> bool {
+            true
+        }
+
+        fn include_rights(&self) -> bool {
+            false
+        }
+    }
+
     fn setup_db(folder: &Path) -> Connection {
         let db_file = folder.join(crate::database::DATABASE_FILE_NAME);
         let connection = Connection::open(&db_file).unwrap();
@@ -1307,6 +1477,77 @@ mod tests {
             )
             .unwrap();
         connection.last_insert_rowid()
+    }
+
+    #[test]
+    fn p1b_custom_adjusted_basis_policy_controls_fingerprints_dividends_and_staleness() {
+        let dir = tempfile::tempdir().unwrap();
+        let folder = dir.path();
+        let connection = setup_db(folder);
+
+        insert_instrument(&connection, "NASDAQ", "AAPL", 1);
+        write_raw_eod(
+            folder,
+            "NASDAQ",
+            "AAPL",
+            &[(20240101, 200.0, 100), (20240102, 190.0, 120)],
+        );
+        insert_action(
+            &connection,
+            "NASDAQ",
+            "AAPL",
+            "2024-01-02",
+            "DIVIDEND",
+            1.05,
+            0,
+        );
+
+        let policy = TotalReturnPolicy;
+        let report =
+            sync_adjusted_eod_for_folder_with_policy(folder, &connection, false, &policy).unwrap();
+        assert_eq!(report.basis_key, "split_bonus_dividend_v1");
+        assert_eq!(report.symbols_written, 1);
+
+        assert!(is_symbol_adjusted_eod_fresh_with_policy(
+            folder,
+            &connection,
+            "NASDAQ",
+            "AAPL",
+            &policy
+        )
+        .unwrap());
+        // Cross-policy inspection must fail closed as stale (basis mismatch).
+        assert!(!is_symbol_adjusted_eod_fresh(folder, &connection, "NASDAQ", "AAPL").unwrap());
+
+        let context = resolve_instrument_context(&connection, "AAPL", "NASDAQ")
+            .unwrap()
+            .unwrap();
+        let fast_rows = try_read_fresh_adjusted_price_rows_with_policy(
+            folder,
+            &connection,
+            &context,
+            "1900-01-01",
+            "2100-12-31",
+            None,
+            &policy,
+        )
+        .unwrap()
+        .expect("fresh under TotalReturnPolicy");
+        let expected =
+            load_canonical_adjusted_price_rows(folder, &connection, &context, true, false).unwrap();
+        assert_eq!(fast_rows.len(), expected.len());
+        assert_eq!(fast_rows[0].close, expected[0].close);
+
+        assert!(try_read_fresh_adjusted_price_rows(
+            folder,
+            &connection,
+            &context,
+            "1900-01-01",
+            "2100-12-31",
+            None,
+        )
+        .unwrap()
+        .is_none());
     }
 
     #[test]

@@ -14,7 +14,9 @@ use crate::manual_import_recovery::{
     summary_from_handle, undo_session, update_session_state, ManualImportRecoveryState,
     ManualImportRecoverySummary, ManualImportUndoInput, ManualImportUndoResult,
 };
+use crate::plugin_host::BackendPluginRegistry;
 use base64::{engine::general_purpose::STANDARD as BASE64, Engine as _};
+use eod_plugin_sdk::v1::{PluginResult, PreImportContext, PreImportDecision, PreImportHook};
 use rusqlite::{params, Connection};
 use serde::{Deserialize, Serialize};
 use std::collections::{HashMap, HashSet, VecDeque};
@@ -126,7 +128,56 @@ const BINARY_FILTER_PROGRESS_MAX: u32 = 84;
 const BINARY_PROGRESS_MAX: u32 = 99;
 const ROW_PROGRESS_INTERVAL: usize = 500;
 const MAX_BINARY_IMPORT_WORKERS: usize = 4;
+const DEFAULT_PRE_IMPORT_SAMPLE_ROWS: usize = 64;
 pub(crate) static MANUAL_IMPORT_MUTATION_LOCK: Mutex<()> = Mutex::new(());
+
+/// Built-in NSE series-header `PreImportHook` (migrates into India Bhavcopy plugin in Phase 2).
+struct NseSeriesPreImportHook;
+
+impl PreImportHook for NseSeriesPreImportHook {
+    fn evaluate_import(&self, ctx: &PreImportContext) -> PluginResult<PreImportDecision> {
+        if !ctx.exchange.eq_ignore_ascii_case("NSE") {
+            return Ok(PreImportDecision::Allow);
+        }
+        let has_series_header = ctx.headers.iter().any(|header| {
+            matches!(
+                normalize_header(header.trim_matches('"')).as_str(),
+                "series" | "sctysrs" | "securityseries"
+            )
+        });
+        if has_series_header {
+            return Ok(PreImportDecision::Reject {
+                reason: "NSE series-bearing files require Bhavcopy security admission. Use Bhavcopy Date Range; generic Manual Import cannot preserve the security identity.".to_string(),
+            });
+        }
+        Ok(PreImportDecision::Allow)
+    }
+}
+
+/// Built-in NIFTY index review `PreImportHook` (migrates into India Bhavcopy plugin in Phase 2).
+struct NiftyHistoryPreImportHook;
+
+impl PreImportHook for NiftyHistoryPreImportHook {
+    fn evaluate_import(&self, ctx: &PreImportContext) -> PluginResult<PreImportDecision> {
+        let has_index_name_header = ctx
+            .headers
+            .iter()
+            .any(|header| normalize_header(header) == "indexname");
+        if !(has_index_name_header || ctx.exchange.eq_ignore_ascii_case("NSE_INDEX")) {
+            return Ok(PreImportDecision::Allow);
+        }
+        if ctx
+            .sample_symbols
+            .iter()
+            .any(|symbol| crate::bhavcopy::map_index_symbol(symbol) == "NIFTY")
+        {
+            return Ok(PreImportDecision::RequireReview {
+                reason: "NIFTY CSV imports require Historical Review and official verification. Existing bars cannot be overwritten through this route.".to_string(),
+            });
+        }
+        Ok(PreImportDecision::Allow)
+    }
+}
 
 #[derive(Clone, Debug, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -713,56 +764,130 @@ fn import_csv_internal<F>(
 where
     F: Fn(u32, String),
 {
-    // NIFTY history must pass the reviewed route before it becomes scanner/chart data.
-    // Preflight every file before any file is imported, preventing partial bypasses.
-    for path in &options.file_paths {
-        reject_unreviewed_nifty(Path::new(path), options)?;
-    }
-    import_csv_internal_reviewed_nifty(database_file_path, options, on_progress)
+    import_csv_internal_with_registry(
+        database_file_path,
+        options,
+        crate::plugin_host::global_registry(),
+        true,
+        on_progress,
+    )
 }
 
-fn reject_unreviewed_nifty(path: &Path, options: &ImportOptionsInput) -> AppResult<()> {
-    let first = read_first_non_empty_lines(path, 1)?
-        .first()
-        .cloned()
+fn build_pre_import_context(
+    path: &Path,
+    options: &ImportOptionsInput,
+    import_exchange: &str,
+) -> AppResult<PreImportContext> {
+    let first_line = read_first_non_empty_lines(path, 1)?
+        .into_iter()
+        .next()
         .unwrap_or_default();
     let delimiter = options
         .delimiter
         .as_deref()
-        .and_then(|v| v.chars().next())
-        .unwrap_or_else(|| detect_delimiter(&first));
-    let headers = split_delimited_line(&first, delimiter);
+        .and_then(|value| value.chars().next())
+        .filter(|value| [',', '\t', ';'].contains(value))
+        .unwrap_or_else(|| detect_delimiter(&first_line));
+    let headers = split_delimited_line(&first_line, delimiter);
     let index_name = headers
         .iter()
-        .position(|h| normalize_header(h) == "indexname");
-    if index_name.is_some()
-        || options
-            .exchange
-            .as_deref()
-            .is_some_and(|e| e.trim().eq_ignore_ascii_case("NSE_INDEX"))
-    {
-        let mut map = if options
-            .has_header
-            .unwrap_or_else(|| detect_header(&headers))
-        {
-            build_header_map(&headers)
-        } else {
-            default_header_map()
-        };
-        if let Some(index) = index_name {
-            map.symbol = index;
+        .position(|header| normalize_header(header) == "indexname");
+    let has_header = options
+        .has_header
+        .unwrap_or_else(|| detect_header(&headers));
+    let mut map = if has_header {
+        build_header_map(&headers)
+    } else {
+        default_header_map()
+    };
+    if let Some(index) = index_name {
+        map.symbol = index;
+    }
+
+    let scan_all_symbols = index_name.is_some() || import_exchange.eq_ignore_ascii_case("NSE_INDEX");
+    let reader = BufReader::new(File::open(path).map_err(|error| error.to_string())?);
+    let mut sample_symbols = Vec::new();
+    let mut seen_symbols = HashSet::new();
+    let mut skipped_header = false;
+    let mut sampled_rows = 0_usize;
+
+    for line_result in reader.lines() {
+        let raw_line = line_result.map_err(|error| error.to_string())?;
+        if raw_line.trim().is_empty() {
+            continue;
         }
-        let reader = BufReader::new(File::open(path).map_err(|e| e.to_string())?);
-        for line in reader.lines() {
-            let fields = split_delimited_line(&line.map_err(|e| e.to_string())?, delimiter);
-            if fields
-                .get(map.symbol)
-                .is_some_and(|s| crate::bhavcopy::map_index_symbol(s) == "NIFTY")
-            {
-                return Err("NIFTY CSV imports require Historical Review and official verification. Existing bars cannot be overwritten through this route.".into());
+        if has_header && !skipped_header {
+            skipped_header = true;
+            continue;
+        }
+        let fields = split_delimited_line(&raw_line, delimiter);
+        if let Some(symbol) = fields
+            .get(map.symbol)
+            .map(|value| value.trim())
+            .filter(|value| !value.is_empty())
+        {
+            if seen_symbols.insert(symbol.to_ascii_uppercase()) {
+                sample_symbols.push(symbol.to_string());
+            }
+        }
+        sampled_rows += 1;
+        if !scan_all_symbols && sampled_rows >= DEFAULT_PRE_IMPORT_SAMPLE_ROWS {
+            break;
+        }
+    }
+
+    Ok(PreImportContext {
+        exchange: import_exchange.to_string(),
+        source_file: Some(path.to_string_lossy().to_string()),
+        headers,
+        sample_symbols,
+    })
+}
+
+fn evaluate_pre_import_guards(
+    path: &Path,
+    options: &ImportOptionsInput,
+    import_exchange: &str,
+    registry: &BackendPluginRegistry,
+    enforce_review_hooks: bool,
+) -> AppResult<()> {
+    let ctx = build_pre_import_context(path, options, import_exchange)?;
+
+    match registry
+        .evaluate_pre_import(&ctx)
+        .map_err(|error| error.to_string())?
+    {
+        PreImportDecision::Allow => {}
+        PreImportDecision::Reject { reason } => return Err(reason),
+        PreImportDecision::RequireReview { reason } => {
+            if enforce_review_hooks {
+                return Err(reason);
             }
         }
     }
+
+    match NseSeriesPreImportHook
+        .evaluate_import(&ctx)
+        .map_err(|error| error.to_string())?
+    {
+        PreImportDecision::Allow => {}
+        PreImportDecision::Reject { reason } | PreImportDecision::RequireReview { reason } => {
+            return Err(reason);
+        }
+    }
+
+    if enforce_review_hooks {
+        match NiftyHistoryPreImportHook
+            .evaluate_import(&ctx)
+            .map_err(|error| error.to_string())?
+        {
+            PreImportDecision::Allow => {}
+            PreImportDecision::Reject { reason } | PreImportDecision::RequireReview { reason } => {
+                return Err(reason);
+            }
+        }
+    }
+
     Ok(())
 }
 
@@ -776,13 +901,31 @@ pub(crate) fn import_csv_internal_reviewed_nifty<F>(
 where
     F: Fn(u32, String),
 {
+    import_csv_internal_with_registry(
+        database_file_path,
+        options,
+        crate::plugin_host::global_registry(),
+        false,
+        on_progress,
+    )
+}
+
+fn import_csv_internal_with_registry<F>(
+    database_file_path: &Path,
+    options: &ImportOptionsInput,
+    registry: &BackendPluginRegistry,
+    enforce_review_hooks: bool,
+    on_progress: F,
+) -> AppResult<ImportResult>
+where
+    F: Fn(u32, String),
+{
     let started_at = std::time::Instant::now();
-    let normalized_file_paths = options
+    let mut normalized_file_paths = options
         .file_paths
         .iter()
         .map(PathBuf::from)
         .collect::<Vec<_>>();
-    let mut normalized_file_paths = normalized_file_paths;
     normalized_file_paths.sort();
     if normalized_file_paths.is_empty() {
         return Err("Select one or more CSV / TXT files to import.".to_string());
@@ -811,20 +954,16 @@ where
         }
     }
 
-    if import_exchange == "NSE" {
-        for path in &normalized_file_paths {
-            let first = read_first_non_empty_lines(path, 1)?
-                .into_iter()
-                .next()
-                .unwrap_or_default();
-            let delimiter = options
-                .delimiter
-                .as_deref()
-                .and_then(|s| s.chars().next())
-                .filter(|c| [',', '\t', ';'].contains(c))
-                .unwrap_or_else(|| detect_delimiter(&first));
-            require_manual_security_headers_safe(&first, delimiter)?;
-        }
+    // Preflight every file through registered PreImportHooks and built-in guards
+    // before acquiring storage locks or writing any SQLite/binary state.
+    for path in &normalized_file_paths {
+        evaluate_pre_import_guards(
+            path,
+            options,
+            &import_exchange,
+            registry,
+            enforce_review_hooks,
+        )?;
     }
 
     let total_bytes = normalized_file_paths
@@ -1180,6 +1319,14 @@ where
     })
 }
 
+fn default_series_for_exchange(exchange: &str) -> Option<&'static str> {
+    if exchange.eq_ignore_ascii_case("NSE") {
+        Some("EQ")
+    } else {
+        None
+    }
+}
+
 fn import_single_file<F>(
     connection: &mut Connection,
     options: &ImportOptionsInput,
@@ -1205,6 +1352,7 @@ where
         .map(|value| value.trim().to_uppercase())
         .filter(|value| !value.is_empty())
         .unwrap_or_else(|| "NSE".to_string());
+    let default_series = default_series_for_exchange(&exchange);
     let duplicate_mode = parse_duplicate_mode(options.on_duplicate.as_deref());
     let trim_whitespace = options.trim_whitespace.unwrap_or(true);
     let file_handle = File::open(file_path).map_err(|error| error.to_string())?;
@@ -1329,7 +1477,7 @@ where
                             &parsed.symbol,
                             &parsed.exchange,
                             &parsed.symbol,
-                            "EQ"
+                            default_series
                         ])
                         .map_err(|error| error.to_string())?;
                 }
@@ -1470,6 +1618,7 @@ fn insert_binary_import_instruments<'a, I>(
 where
     I: IntoIterator<Item = &'a String>,
 {
+    let default_series = default_series_for_exchange(exchange);
     let transaction = connection
         .transaction()
         .map_err(|error| error.to_string())?;
@@ -1478,7 +1627,7 @@ where
             .prepare(
                 "
                 INSERT OR IGNORE INTO instruments (symbol, exchange, name, series)
-                VALUES (?, ?, ?, 'EQ')
+                VALUES (?, ?, ?, ?)
                 ",
             )
             .map_err(|error| error.to_string())?;
@@ -1487,7 +1636,7 @@ where
         ordered.dedup();
         for symbol in ordered {
             statement
-                .execute(params![symbol, exchange, symbol])
+                .execute(params![symbol, exchange, symbol, default_series])
                 .map_err(|error| error.to_string())?;
         }
     }
@@ -1969,18 +2118,43 @@ fn default_header_map() -> HeaderMap {
     }
 }
 
-fn require_manual_security_headers_safe(first: &str, delimiter: char) -> AppResult<()> {
-    let fields: Vec<_> = first
-        .split(delimiter)
-        .map(|s| normalize_header(s.trim_matches('"')))
-        .collect();
-    if fields
-        .iter()
-        .any(|s| matches!(s.as_str(), "series" | "sctysrs" | "securityseries"))
+#[cfg(test)]
+fn reject_unreviewed_nifty(path: &Path, options: &ImportOptionsInput) -> AppResult<()> {
+    let import_exchange = options
+        .exchange
+        .as_deref()
+        .map(|value| value.trim().to_uppercase())
+        .filter(|value| !value.is_empty())
+        .unwrap_or_else(|| "NSE".to_string());
+    let ctx = build_pre_import_context(path, options, &import_exchange)?;
+    match NiftyHistoryPreImportHook
+        .evaluate_import(&ctx)
+        .map_err(|error| error.to_string())?
     {
-        return Err("NSE series-bearing files require Bhavcopy security admission. Use Bhavcopy Date Range; generic Manual Import cannot preserve the security identity.".into());
+        PreImportDecision::Allow => Ok(()),
+        PreImportDecision::Reject { reason } | PreImportDecision::RequireReview { reason } => {
+            Err(reason)
+        }
     }
-    Ok(())
+}
+
+#[cfg(test)]
+fn require_manual_security_headers_safe(first: &str, delimiter: char) -> AppResult<()> {
+    let ctx = PreImportContext {
+        exchange: "NSE".to_string(),
+        source_file: None,
+        headers: split_delimited_line(first, delimiter),
+        sample_symbols: Vec::new(),
+    };
+    match NseSeriesPreImportHook
+        .evaluate_import(&ctx)
+        .map_err(|error| error.to_string())?
+    {
+        PreImportDecision::Allow => Ok(()),
+        PreImportDecision::Reject { reason } | PreImportDecision::RequireReview { reason } => {
+            Err(reason)
+        }
+    }
 }
 
 fn build_header_map(headers: &[String]) -> HeaderMap {
@@ -2316,9 +2490,185 @@ fn read_first_non_empty_lines(file_path: &Path, max_lines: usize) -> AppResult<V
 mod tests {
     use super::*;
     use crate::database::set_price_storage_mode;
+    use eod_plugin_sdk::v1::{
+        EodBackendPlugin, HostContext, PluginError, PluginManifestV1, HOST_API_VERSION_V1,
+    };
     use rusqlite::OptionalExtension;
+    use serde_json::Value;
     use std::io::Write;
     use tempfile::tempdir;
+
+    struct CustomPreImportHook {
+        decision: PreImportDecision,
+    }
+
+    impl PreImportHook for CustomPreImportHook {
+        fn evaluate_import(&self, _ctx: &PreImportContext) -> PluginResult<PreImportDecision> {
+            Ok(self.decision.clone())
+        }
+    }
+
+    struct CustomPreImportPlugin {
+        manifest: PluginManifestV1,
+        hook: CustomPreImportHook,
+    }
+
+    impl EodBackendPlugin for CustomPreImportPlugin {
+        fn manifest(&self) -> &PluginManifestV1 {
+            &self.manifest
+        }
+
+        fn handle_command(
+            &self,
+            _ctx: &HostContext<'_>,
+            action: &str,
+            _payload: Value,
+        ) -> PluginResult<Value> {
+            Err(PluginError::unsupported_action(self.manifest.id, action))
+        }
+
+        fn pre_import_hook(&self) -> Option<&dyn PreImportHook> {
+            Some(&self.hook)
+        }
+    }
+
+    fn make_hook_registry(id: &'static str, decision: PreImportDecision) -> BackendPluginRegistry {
+        let registry = BackendPluginRegistry::new();
+        registry
+            .register_plugin(Arc::new(CustomPreImportPlugin {
+                manifest: PluginManifestV1 {
+                    id,
+                    name: "PreImport Test Plugin",
+                    version: "0.1.0",
+                    host_api: HOST_API_VERSION_V1,
+                    menus: Vec::new(),
+                    managed_db_dirs: Vec::new(),
+                    protected_settings: Vec::new(),
+                    mutating_actions: Vec::new(),
+                },
+                hook: CustomPreImportHook { decision },
+            }))
+            .unwrap();
+        registry
+    }
+
+    #[test]
+    fn p1b_registered_pre_import_hook_reject_blocks_before_database_writes() {
+        let dir = tempdir().unwrap();
+        let db = dir.path().join("test.db");
+        let conn = setup_test_db(&db);
+        set_price_storage_mode(&conn, PriceStorageMode::Binary).unwrap();
+        let file = dir.path().join("nasdaq.csv");
+        fs::write(
+            &file,
+            "Symbol,Date,Open,High,Low,Close,Volume\nAAPL,2024-01-02,185,188,184,187,50000\n",
+        )
+        .unwrap();
+        let options = ImportOptionsInput {
+            file_paths: vec![file.to_string_lossy().into()],
+            exchange: Some("NASDAQ".into()),
+            has_header: Some(true),
+            date_format: Some("YYYY-MM-DD".into()),
+            delimiter: Some(",".into()),
+            on_duplicate: Some("skip".into()),
+            trim_whitespace: Some(true),
+            allow_exchange_mismatch: None,
+        };
+        let registry = make_hook_registry(
+            "reject-hook-plugin",
+            PreImportDecision::Reject {
+                reason: "Blocked by plugin policy".to_string(),
+            },
+        );
+        let err =
+            import_csv_internal_with_registry(&db, &options, &registry, true, |_, _| {}).unwrap_err();
+        assert!(err.contains("Blocked by plugin policy"));
+        assert_eq!(
+            conn.query_row("SELECT COUNT(*) FROM instruments", [], |r| r
+                .get::<_, i64>(0))
+                .unwrap(),
+            0
+        );
+        assert!(!dir.path().join("eod_data").exists());
+    }
+
+    #[test]
+    fn p1b_registered_pre_import_hook_require_review_blocks_before_database_writes() {
+        let dir = tempdir().unwrap();
+        let db = dir.path().join("test.db");
+        let conn = setup_test_db(&db);
+        set_price_storage_mode(&conn, PriceStorageMode::Binary).unwrap();
+        let file = dir.path().join("crypto.csv");
+        fs::write(
+            &file,
+            "Symbol,Date,Open,High,Low,Close,Volume\nBTCUSD,2024-01-02,44000,45000,43500,44800,1200\n",
+        )
+        .unwrap();
+        let options = ImportOptionsInput {
+            file_paths: vec![file.to_string_lossy().into()],
+            exchange: Some("CRYPTO".into()),
+            has_header: Some(true),
+            date_format: Some("YYYY-MM-DD".into()),
+            delimiter: Some(",".into()),
+            on_duplicate: Some("skip".into()),
+            trim_whitespace: Some(true),
+            allow_exchange_mismatch: None,
+        };
+        let registry = make_hook_registry(
+            "review-hook-plugin",
+            PreImportDecision::RequireReview {
+                reason: "Manual review required for venue".to_string(),
+            },
+        );
+        let err =
+            import_csv_internal_with_registry(&db, &options, &registry, true, |_, _| {}).unwrap_err();
+        assert!(err.contains("Manual review required for venue"));
+        assert!(!dir.path().join("eod_data").exists());
+    }
+
+    #[test]
+    fn p1b_non_indian_exchange_import_passes_pre_import_hooks_and_writes_binary() {
+        let dir = tempdir().unwrap();
+        let db = dir.path().join("test.db");
+        let conn = setup_test_db(&db);
+        set_price_storage_mode(&conn, PriceStorageMode::Binary).unwrap();
+        drop(conn);
+
+        let file = dir.path().join("nasdaq.csv");
+        fs::write(
+            &file,
+            "Symbol,Date,Open,High,Low,Close,Volume\nAAPL,2024-01-02,185,188,184,187,50000\n",
+        )
+        .unwrap();
+        let options = ImportOptionsInput {
+            file_paths: vec![file.to_string_lossy().into()],
+            exchange: Some("NASDAQ".into()),
+            has_header: Some(true),
+            date_format: Some("YYYY-MM-DD".into()),
+            delimiter: Some(",".into()),
+            on_duplicate: Some("skip".into()),
+            trim_whitespace: Some(true),
+            allow_exchange_mismatch: None,
+        };
+        let registry = make_hook_registry("allow-hook-plugin", PreImportDecision::Allow);
+        let result =
+            import_csv_internal_with_registry(&db, &options, &registry, true, |_, _| {}).unwrap();
+        assert!(result.success);
+        assert_eq!(result.rows_inserted, 1);
+
+        let conn = Connection::open(&db).unwrap();
+        let series: Option<String> = conn
+            .query_row(
+                "SELECT series FROM instruments WHERE exchange = 'NASDAQ' AND symbol = 'AAPL'",
+                [],
+                |row| row.get(0),
+            )
+            .unwrap();
+        assert_eq!(
+            series, None,
+            "Non-NSE manual imports must not be stamped with Indian 'EQ' series"
+        );
+    }
 
     #[test]
     fn unreviewed_nifty_manual_csv_is_rejected_before_metadata_changes() {
@@ -2775,6 +3125,7 @@ mod tests {
             "A full-overlap Skip import must not create an undo session because it changed no quote or instrument state"
         );
     }
+
     #[test]
     fn test_detect_source_exchange_hint_flags_bse_folder_for_nse_target_guard() {
         let files = vec![
