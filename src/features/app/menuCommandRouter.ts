@@ -1,6 +1,7 @@
 import { getUiStoreState, type SettingsDialogSection } from '@/store/uiStore';
 import type { DesktopShellApi } from '@/platform/types';
 import type { ChartIndicator, ChartMarkerEventType, ChartType, DrawingTool } from '@/engine/types';
+import { pluginHost } from '@/plugins/hostRuntime';
 
 /**
  * Minimal chart store surface required by the menu command router.
@@ -46,7 +47,7 @@ function isSettingsDialogSection(payload: unknown): payload is SettingsDialogSec
 
 /**
  * Registers the native menu command bridge listener and routes each command
- * to the appropriate store or UI action.
+ * to the appropriate store, UI action, or dynamically registered plugin menu.
  *
  * Extracted from chartStore.init() so that init() stays focused on bootstrap
  * sequencing rather than owning the full dispatch table.
@@ -59,31 +60,30 @@ export function registerMenuCommandRouter(
   shellApi.onMenuCommand((command, payload) => {
     const cs = getHandle();
     const ui = getUiStoreState();
+    let handledCoreCommand = true;
 
     if (command === 'menu:createDatabaseInteractive') void cs.createDatabaseInteractive();
-    if (command === 'menu:openDatabaseInteractive') void cs.openDatabaseInteractive();
-    if (command === 'menu:closeDatabase') void cs.closeDatabase();
-    if (command === 'menu:saveDatabase') void cs.saveCurrentActiveDatabase();
-    if (command === 'menu:openRecentDatabases') ui.openRecentDatabasesDialog();
-    if (command === 'menu:closeBlockedBySave') ui.openCloseBlockedBySaveDialog();
-    if (command === 'menu:newChart') cs.createChartTab();
-    if (command === 'menu:toggleSidebar') ui.toggleSidebar();
-    if (command === 'menu:toggleOhlcvBar') ui.toggleOhlcvBar();
-    if (command === 'menu:toggleStatusBar') ui.toggleStatusBar();
-    if (command === 'menu:openCompareDialog') ui.openCompareDialog();
-    if (command === 'menu:openCustomFormulaDialog') ui.openCustomFormulaDialog();
-    if (command === 'menu:openScannerWindow') ui.openScannerWindow();
-    if (command === 'menu:openAlertManager') ui.openAlertManager();
-    if (command === 'menu:setAdjustedMode' && payload === 'raw') cs.setAdjustedMode(false);
-    if (command === 'menu:setAdjustedMode' && payload === 'adjusted') cs.setAdjustedMode(true);
-    if (command === 'menu:toggleAdjusted') cs.toggleAdjustedMode();
-    if (command === 'menu:toggleDividendAdjustments') {
+    else if (command === 'menu:openDatabaseInteractive') void cs.openDatabaseInteractive();
+    else if (command === 'menu:closeDatabase') void cs.closeDatabase();
+    else if (command === 'menu:saveDatabase') void cs.saveCurrentActiveDatabase();
+    else if (command === 'menu:openRecentDatabases') ui.openRecentDatabasesDialog();
+    else if (command === 'menu:closeBlockedBySave') ui.openCloseBlockedBySaveDialog();
+    else if (command === 'menu:newChart') cs.createChartTab();
+    else if (command === 'menu:toggleSidebar') ui.toggleSidebar();
+    else if (command === 'menu:toggleOhlcvBar') ui.toggleOhlcvBar();
+    else if (command === 'menu:toggleStatusBar') ui.toggleStatusBar();
+    else if (command === 'menu:openCompareDialog') ui.openCompareDialog();
+    else if (command === 'menu:openCustomFormulaDialog') ui.openCustomFormulaDialog();
+    else if (command === 'menu:openScannerWindow') ui.openScannerWindow();
+    else if (command === 'menu:openAlertManager') ui.openAlertManager();
+    else if (command === 'menu:setAdjustedMode' && payload === 'raw') cs.setAdjustedMode(false);
+    else if (command === 'menu:setAdjustedMode' && payload === 'adjusted') cs.setAdjustedMode(true);
+    else if (command === 'menu:toggleAdjusted') cs.toggleAdjustedMode();
+    else if (command === 'menu:toggleDividendAdjustments') {
       cs.setIncludeDividendAdjustments(!cs.includeDividendAdjustments);
-    }
-    if (command === 'menu:toggleRightsAdjustments') {
+    } else if (command === 'menu:toggleRightsAdjustments') {
       cs.setIncludeRightsAdjustments(!cs.includeRightsAdjustments);
-    }
-    if (
+    } else if (
       command === 'menu:toggleChartEventVisibility' &&
       (
         payload === 'SPLIT' ||
@@ -95,8 +95,7 @@ export function registerMenuCommandRouter(
       )
     ) {
       cs.toggleChartEventVisibility(payload as ChartMarkerEventType);
-    }
-    if (
+    } else if (
       command === 'menu:setDrawingTool' &&
       (
         payload === 'cursor' ||
@@ -114,38 +113,34 @@ export function registerMenuCommandRouter(
     ) {
       if (payload !== 'cursor') cs.selectDrawing(null);
       ui.setDrawingTool(payload as DrawingTool);
-    }
-    if (command === 'menu:toggleMagnet') ui.toggleMagnet();
-    if (command === 'menu:openDrawingProperties') {
+    } else if (command === 'menu:toggleMagnet') ui.toggleMagnet();
+    else if (command === 'menu:openDrawingProperties') {
       ui.openDrawingProperties(cs.getActiveSelectedDrawingId());
-    }
-    if (command === 'menu:toggleDrawingLock') cs.toggleDrawingLock();
-    if (command === 'menu:deleteSelectedDrawing') cs.deleteSelectedDrawing();
-    if (command === 'menu:clearDrawings') cs.clearDrawings();
-    if (command === 'menu:undoDrawing') cs.removeLastDrawing();
-    if (command === 'menu:importCsv') ui.openImportDialog();
-    if (command === 'menu:openWatchlistManager') ui.openWatchlistManagerDialog();
-    if (command === 'menu:openOfficialWatchlistImport') ui.openOfficialWatchlistImportDialog();
-    if (command === 'menu:openSettings') {
+    } else if (command === 'menu:toggleDrawingLock') cs.toggleDrawingLock();
+    else if (command === 'menu:deleteSelectedDrawing') cs.deleteSelectedDrawing();
+    else if (command === 'menu:clearDrawings') cs.clearDrawings();
+    else if (command === 'menu:undoDrawing') cs.removeLastDrawing();
+    else if (command === 'menu:importCsv') ui.openImportDialog();
+    else if (command === 'menu:openWatchlistManager') ui.openWatchlistManagerDialog();
+    else if (command === 'menu:openOfficialWatchlistImport') ui.openOfficialWatchlistImportDialog();
+    else if (command === 'menu:openSettings') {
       ui.openSettingsDialog(isSettingsDialogSection(payload) ? payload : null);
-    }
-    if (command === 'menu:openBhavcopyWindow') ui.openBhavcopyWindow();
-    if (command === 'menu:openDeleteDatabase') ui.openDeleteDatabaseDialog();
-    if (command === 'menu:openLayoutManager') ui.openLayoutManagerDialog();
-    if (command === 'menu:openBinaryParityAudit') ui.openBinaryEodParity();
-    if (command === 'menu:openFaq') ui.openFaqDialog();
-    if (command === 'menu:openKeyboardShortcuts') ui.openKeyboardShortcutsDialog();
-    if (command === 'menu:about') ui.openAboutDialog();
-    if (command === 'menu:openQuoteEditor') ui.openQuoteEditor();
-    if (command === 'menu:openMergeSymbols') ui.openMergeSymbols();
-    if (command === 'menu:openCorporateAction') ui.openCorporateAction();
-    if (
+    } else if (command === 'menu:openBhavcopyWindow') ui.openBhavcopyWindow();
+    else if (command === 'menu:openDeleteDatabase') ui.openDeleteDatabaseDialog();
+    else if (command === 'menu:openLayoutManager') ui.openLayoutManagerDialog();
+    else if (command === 'menu:openBinaryParityAudit') ui.openBinaryEodParity();
+    else if (command === 'menu:openFaq') ui.openFaqDialog();
+    else if (command === 'menu:openKeyboardShortcuts') ui.openKeyboardShortcutsDialog();
+    else if (command === 'menu:about') ui.openAboutDialog();
+    else if (command === 'menu:openQuoteEditor') ui.openQuoteEditor();
+    else if (command === 'menu:openMergeSymbols') ui.openMergeSymbols();
+    else if (command === 'menu:openCorporateAction') ui.openCorporateAction();
+    else if (
       command === 'menu:setTimeframe' &&
       (payload === 'D' || payload === 'W' || payload === 'M' || payload === 'Q' || payload === 'Y')
     ) {
       cs.setTimeframe(payload);
-    }
-    if (
+    } else if (
       command === 'menu:setLayoutMode' &&
       (
         payload === 'single' ||
@@ -156,8 +151,7 @@ export function registerMenuCommandRouter(
       )
     ) {
       cs.setLayoutMode(payload);
-    }
-    if (
+    } else if (
       command === 'menu:addIndicator' &&
       (
         payload === 'SMA' ||
@@ -179,8 +173,7 @@ export function registerMenuCommandRouter(
       )
     ) {
       cs.addIndicator(payload);
-    }
-    if (
+    } else if (
       command === 'menu:setChartType' &&
       (
         payload === 'candles' ||
@@ -194,8 +187,15 @@ export function registerMenuCommandRouter(
       )
     ) {
       cs.setChartType(payload as ChartType);
+    } else if (command === 'menu:clearIndicators') cs.clearIndicators();
+    else {
+      handledCoreCommand = false;
     }
-    if (command === 'menu:clearIndicators') cs.clearIndicators();
+
+    if (!handledCoreCommand) {
+      pluginHost.dispatchMenuCommand(command, payload);
+    }
+
     afterDispatch?.();
   });
 }

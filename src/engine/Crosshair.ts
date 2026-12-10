@@ -173,7 +173,16 @@ export function hitTestBar(logicalIndex: number, bars: OHLCBar[]): number {
   return Math.max(0, Math.min(index, bars.length - 1));
 }
 
-export function formatVolume(volume: number): string {
+export function formatVolume(
+  volume: number,
+  scheme: 'indian' | 'metric' = 'indian',
+): string {
+  if (scheme === 'metric') {
+    if (volume >= 1000000000) return `${(volume / 1000000000).toFixed(2)}B`;
+    if (volume >= 1000000) return `${(volume / 1000000).toFixed(2)}M`;
+    if (volume >= 1000) return `${(volume / 1000).toFixed(1)}K`;
+    return `${volume}`;
+  }
   if (volume >= 10000000) return `${(volume / 10000000).toFixed(2)} Cr`;
   if (volume >= 100000) return `${(volume / 100000).toFixed(2)} L`;
   if (volume >= 1000) return `${(volume / 1000).toFixed(1)}K`;

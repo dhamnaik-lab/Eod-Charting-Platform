@@ -1,3 +1,6 @@
+import type { ComponentType, LazyExoticComponent } from 'react';
+import type { InvokePluginCommandOptions } from '@/platform/types';
+
 export type PluginType = 'indicator' | 'scanner' | 'forecast' | 'data-import' | 'ui-window';
 
 export type PluginStatus = 'bundled' | 'external' | 'planned' | 'disabled' | 'error';
@@ -97,6 +100,97 @@ export interface PluginPanelRegistration {
   description?: string;
 }
 
+export interface PluginWindowComponentProps {
+  windowId: string;
+  payload?: unknown;
+  onClose: () => void;
+}
+
+export interface PluginWindowRegistration {
+  id: string;
+  title: string;
+  icon?: string;
+  component:
+    | ComponentType<PluginWindowComponentProps>
+    | LazyExoticComponent<ComponentType<PluginWindowComponentProps>>;
+}
+
+export type PluginMenuParent = 'File' | 'Database' | 'Watchlist' | 'Tools';
+
+export interface PluginMenuContribution {
+  parentMenu: PluginMenuParent;
+  id: string;
+  label: string;
+  commandEvent?: string;
+  onTrigger: (payload?: unknown) => void;
+}
+
+export interface PluginSettingsTabComponentProps {
+  pluginId: string;
+}
+
+export interface PluginSettingsTabRegistration {
+  id: string;
+  label: string;
+  description?: string;
+  component: ComponentType<PluginSettingsTabComponentProps>;
+}
+
+export interface CommandPaletteContribution {
+  id: string;
+  name: string;
+  category: string;
+  icon?: string;
+  description?: string;
+  action: () => void;
+}
+
+export type VolumeUnitScheme = 'metric' | 'indian';
+
+export interface ExchangeProfileContribution {
+  exchange: string;
+  label: string;
+  currencySymbol?: string;
+  numberLocale?: string;
+  volumeUnitScheme?: VolumeUnitScheme;
+  timezone?: string;
+  timezoneLabel?: string;
+  defaultSeriesFilters?: string[];
+  suppressPrevCloseFallback?: boolean;
+  settlementCloseNote?: (
+    symbol: string,
+    bar: PluginBar,
+    formatPriceFn?: (value: number) => string,
+  ) => string | null;
+}
+
+export interface WatchlistSourceProviderMember {
+  symbol?: string;
+  isin?: string;
+  name?: string;
+}
+
+export interface WatchlistSourceProviderGroup {
+  id: string;
+  name: string;
+  exchange: string;
+  officialSourceUrl?: string;
+  memberCount: number;
+  members?: WatchlistSourceProviderMember[];
+}
+
+export interface WatchlistSourceProvider {
+  id: string;
+  label: string;
+  watchlistPrefix: string;
+  exchange: string;
+  refreshMode?: 'live' | 'snapshot';
+  groups: WatchlistSourceProviderGroup[];
+  loadGroups?: (groupIds?: string[]) => Promise<WatchlistSourceProviderGroup[]>;
+}
+
+export type PluginConfigScope = 'app' | 'database';
+
 export interface PluginContext {
   pluginId: string;
   manifest: PluginManifest;
@@ -112,13 +206,33 @@ export interface PluginContext {
   registerCleanup: (cleanup: () => void) => PluginDisposable;
 }
 
+export interface PluginContextV2 extends PluginContext {
+  registerWindow: (win: PluginWindowRegistration) => PluginDisposable;
+  registerMenuContribution: (item: PluginMenuContribution) => PluginDisposable;
+  registerSettingsTab: (tab: PluginSettingsTabRegistration) => PluginDisposable;
+  registerCommandPaletteItems: (items: CommandPaletteContribution[]) => PluginDisposable;
+  registerExchangeProfile: (profile: ExchangeProfileContribution) => PluginDisposable;
+  registerWatchlistProvider: (provider: WatchlistSourceProvider) => PluginDisposable;
+  getConfig: <T>(scope: PluginConfigScope, key: string, fallback: T) => Promise<T>;
+  setConfig: <T>(scope: PluginConfigScope, key: string, value: T) => Promise<void>;
+  invokeBackend: <TRes = unknown>(
+    action: string,
+    payload?: unknown,
+    opts?: InvokePluginCommandOptions,
+  ) => Promise<TRes>;
+  onBackendEvent: <TPayload = unknown>(
+    eventName: string,
+    handler: (payload: TPayload) => void,
+  ) => PluginDisposable;
+}
+
 export interface EodPlugin {
-  onload(ctx: PluginContext): Promise<void> | void;
+  onload(ctx: PluginContextV2): Promise<void> | void;
   onunload?(): Promise<void> | void;
 }
 
 export interface ChartPluginLifecycle {
-  init?(context: PluginContext): Promise<void> | void;
+  init?(context: PluginContextV2): Promise<void> | void;
   destroy?(): Promise<void> | void;
   onBarsUpdated?(bars: readonly PluginBar[]): Promise<void> | void;
   onInstrumentChanged?(instrument: PluginInstrument | null): Promise<void> | void;

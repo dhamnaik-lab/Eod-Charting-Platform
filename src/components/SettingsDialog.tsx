@@ -22,6 +22,7 @@ import {
   writeDatabaseDefaultPriceMode,
   type DatabaseDefaultPriceMode,
 } from '@/features/workspace/databaseSettingsService';
+import { ErrorBoundary } from '@/components/ErrorBoundary';
 import { FloatingWindow } from '@/components/FloatingWindow';
 import { ColorToolboxRow } from '@/components/common/ColorToolbox';
 import {
@@ -162,7 +163,8 @@ export function SettingsDialog() {
     useState<DatabaseDefaultPriceMode>('adjusted');
   const [busy, setBusy] = useState(false);
   const [status, setStatus] = useState('');
-  const [activeSection, setActiveSection] = useState<SettingsDialogSection>('profile');
+  const [activeSection, setActiveSection] = useState<SettingsDialogSection | string>('profile');
+  const [, setPluginHostRevision] = useState(0);
   const sectionStatusTimerRef = useRef<number | null>(null);
   const dnnValidationRequestRef = useRef(0);
   const [dnnSourceState, setDnnSourceState] = useState<DnnSourceValidationState>(
@@ -170,6 +172,12 @@ export function SettingsDialog() {
   );
   const [dnnExportBusy, setDnnExportBusy] = useState(false);
   const [dnnExportStatus, setDnnExportStatus] = useState('');
+
+  useEffect(() => {
+    return pluginHost.subscribe(() => {
+      setPluginHostRevision((value) => value + 1);
+    });
+  }, []);
 
   useEffect(() => {
     registerWindow({
@@ -312,6 +320,22 @@ export function SettingsDialog() {
   if (!isOpen || !settings) {
     return null;
   }
+
+  const pluginSettingsTabs = pluginHost.listSettingsTabs();
+  const activePluginTab = pluginSettingsTabs.find(
+    (entry) => `plugin-tab:${entry.registration.id}` === activeSection,
+  ) ?? null;
+  const ActivePluginTabComponent = activePluginTab?.registration.component ?? null;
+
+  const activeCoreNavItem = SETTINGS_NAV_GROUPS
+    .flatMap((group) => group.items)
+    .find((item) => item.id === activeSection);
+  const activeHeaderLabel =
+    activeCoreNavItem?.label ?? activePluginTab?.registration.label ?? 'Settings';
+  const activeHeaderDescription =
+    activeCoreNavItem?.description ??
+    activePluginTab?.registration.description ??
+    'Plugin-contributed configuration tab';
 
   const defaultExchangeOptions =
     settings.defaultExchange.trim() && !availableExchanges.includes(settings.defaultExchange)
@@ -531,7 +555,7 @@ export function SettingsDialog() {
     }
   };
 
-  const handleSectionSelect = (section: SettingsDialogSection) => {
+  const handleSectionSelect = (section: SettingsDialogSection | string) => {
     setActiveSection(section);
     setStatus('');
   };
@@ -596,16 +620,35 @@ export function SettingsDialog() {
               })}
             </div>
           ))}
+          {pluginSettingsTabs.length > 0 ? (
+            <div style={navGroupStyle}>
+              <div style={navGroupTitleStyle}>Plugin Settings</div>
+              {pluginSettingsTabs.map((entry) => {
+                const tabSectionId = `plugin-tab:${entry.registration.id}`;
+                const isActive = activeSection === tabSectionId;
+                return (
+                  <button
+                    key={tabSectionId}
+                    type="button"
+                    style={navButtonStyle(isActive)}
+                    onClick={() => handleSectionSelect(tabSectionId)}
+                    aria-current={isActive ? 'page' : undefined}
+                  >
+                    <span style={navButtonLabelStyle}>{entry.registration.label}</span>
+                    {entry.registration.description ? (
+                      <span style={navButtonDescriptionStyle}>{entry.registration.description}</span>
+                    ) : null}
+                  </button>
+                );
+              })}
+            </div>
+          ) : null}
         </nav>
 
         <div style={optionsPaneStyle}>
           <div style={optionsHeaderStyle}>
-            <div style={optionsTitleStyle}>
-              {SETTINGS_NAV_GROUPS.flatMap((group) => group.items).find((item) => item.id === activeSection)?.label}
-            </div>
-            <div style={hintStyle}>
-              {SETTINGS_NAV_GROUPS.flatMap((group) => group.items).find((item) => item.id === activeSection)?.description}
-            </div>
+            <div style={optionsTitleStyle}>{activeHeaderLabel}</div>
+            <div style={hintStyle}>{activeHeaderDescription}</div>
           </div>
 
         {activeSection === 'profile' && (
@@ -975,6 +1018,14 @@ export function SettingsDialog() {
           </div>
         </div>
         )}
+
+        {activePluginTab && ActivePluginTabComponent ? (
+          <div style={sectionStyle}>
+            <ErrorBoundary name={activePluginTab.registration.label}>
+              <ActivePluginTabComponent pluginId={activePluginTab.pluginId} />
+            </ErrorBoundary>
+          </div>
+        ) : null}
 
         {status && <div style={statusStyle(status.includes('Failed'))}>{status}</div>}
         </div>

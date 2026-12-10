@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { getActiveChartTab, useChartStore } from '@/store/chartStore';
 import { countVisibleBars } from '@/engine/ScaleManager';
+import { formatTimeForExchange } from '@/plugins/exchangeProfiles';
 
 export function StatusBar() {
   const snapshot = useChartStore((state) => state.snapshot);
@@ -81,25 +82,29 @@ export function StatusBar() {
           <span style={{ color: 'var(--text-dim)', fontSize: 10 }}>{visibleBarCount === 1 ? 'bar' : 'bars'}</span>
         </span>
 
-        <IstClock />
+        <ExchangeClock exchange={activeTab?.instrument?.exchange} />
       </div>
     </div>
   );
 }
 
-function IstClock() {
+function ExchangeClock({ exchange }: { exchange: string | null | undefined }) {
   const [clock, setClock] = useState(() => new Date());
   useEffect(() => {
     const timer = window.setInterval(() => setClock(new Date()), 1000);
     return () => window.clearInterval(timer);
   }, []);
 
+  const { timeText, timezoneLabel } = formatTimeForExchange(clock, exchange ?? 'NSE');
+
   return (
     <span style={badgeStyle}>
       <span style={{ fontFamily: 'var(--font-mono)', color: 'var(--text)' }}>
-        {clock.toLocaleTimeString('en-IN', { hour12: false, timeZone: 'Asia/Kolkata' })}
+        {timeText}
       </span>
-      <span style={{ fontSize: 9.5, color: 'var(--text-mute)', fontWeight: 600 }}>IST</span>
+      <span style={{ fontSize: 9.5, color: 'var(--text-mute)', fontWeight: 600 }}>
+        {timezoneLabel}
+      </span>
     </span>
   );
 }

@@ -89,13 +89,81 @@ const DEFAULT_SETTINGS: AppSettings = {
   defaultProfileDirectory: '',
 };
 
-
 function normalizePluginConfigurations(value: unknown): Record<string, unknown> {
   if (!value || typeof value !== 'object' || Array.isArray(value)) {
     return {};
   }
 
   return { ...(value as Record<string, unknown>) };
+}
+
+export function getPluginScopedConfiguration(
+  pluginConfigurations: Record<string, unknown> | null | undefined,
+  pluginId: string,
+): Record<string, unknown> {
+  const normalizedId = pluginId.trim();
+  if (!normalizedId || !pluginConfigurations) {
+    return {};
+  }
+  const bag = pluginConfigurations[normalizedId];
+  if (!bag || typeof bag !== 'object' || Array.isArray(bag)) {
+    return {};
+  }
+  return { ...(bag as Record<string, unknown>) };
+}
+
+export function setPluginScopedConfiguration(
+  pluginConfigurations: Record<string, unknown> | null | undefined,
+  pluginId: string,
+  patch: Record<string, unknown>,
+): Record<string, unknown> {
+  const normalizedId = pluginId.trim();
+  if (!normalizedId) {
+    return normalizePluginConfigurations(pluginConfigurations);
+  }
+  const base = normalizePluginConfigurations(pluginConfigurations);
+  const currentBag = getPluginScopedConfiguration(base, normalizedId);
+  return {
+    ...base,
+    [normalizedId]: {
+      ...currentBag,
+      ...patch,
+    },
+  };
+}
+
+export async function readPluginAppConfig<T>(
+  pluginId: string,
+  key: string,
+  fallback: T,
+): Promise<T> {
+  const settings = await readAppSettings();
+  const bag = getPluginScopedConfiguration(settings.pluginConfigurations, pluginId);
+  const normalizedKey = key.trim();
+  if (!normalizedKey || !(normalizedKey in bag)) {
+    return fallback;
+  }
+  return bag[normalizedKey] as T;
+}
+
+export async function writePluginAppConfig<T>(
+  pluginId: string,
+  key: string,
+  value: T,
+): Promise<void> {
+  const normalizedKey = key.trim();
+  if (!normalizedKey) {
+    throw new Error('Plugin configuration key cannot be empty.');
+  }
+  const settings = await readAppSettings();
+  await writeAppSettings({
+    ...settings,
+    pluginConfigurations: setPluginScopedConfiguration(
+      settings.pluginConfigurations,
+      pluginId,
+      { [normalizedKey]: value },
+    ),
+  });
 }
 
 export async function readAppSettings(): Promise<AppSettings> {
