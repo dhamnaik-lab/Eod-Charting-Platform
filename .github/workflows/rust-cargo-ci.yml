@@ -24,6 +24,7 @@ on:
   pull_request:
     branches: [main]
     paths:
+      - 'crates/**'
       - 'src-tauri-shell/**'
       - '.github/workflows/rust-cargo-ci.yml'
       - 'package.json'
@@ -86,6 +87,12 @@ jobs:
       - name: Cargo check (all targets, locked)
         working-directory: src-tauri-shell
         run: cargo check --tests --locked
+
+      - name: Plugin SDK and host registry tests (P1-A)
+        run: |
+          set -euo pipefail
+          cargo test --manifest-path crates/eod-plugin-sdk/Cargo.toml -- --nocapture
+          cargo test --manifest-path src-tauri-shell/Cargo.toml --locked plugin_host -- --nocapture
 
       - name: Native scanner tests
         working-directory: src-tauri-shell
