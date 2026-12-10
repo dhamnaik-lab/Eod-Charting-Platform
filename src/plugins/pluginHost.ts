@@ -1,7 +1,12 @@
+import { getDesktopApi, requireDesktopApi } from '@/platform/desktop';
+import { invokePluginCommand, onPluginEvent } from '@/platform/pluginClient';
 import type {
+  CommandPaletteContribution,
+  ExchangeProfileContribution,
   PluginBar,
   PluginChartOverlayRegistration,
-  PluginContext,
+  PluginConfigScope,
+  PluginContextV2,
   PluginCoordinateMapper,
   PluginDisposable,
   PluginEnabledMap,
@@ -9,13 +14,44 @@ import type {
   PluginInstrument,
   PluginLogEntry,
   PluginLogLevel,
+  PluginMenuContribution,
+  PluginMenuParent,
   PluginPanelRegistration,
   PluginRuntimeInfo,
   PluginScannerRegistration,
+  PluginSettingsTabRegistration,
+  PluginWindowRegistration,
   RegisteredPlugin,
+  WatchlistSourceProvider,
 } from './types';
 
 const MAX_LOG_ENTRIES_PER_PLUGIN = 200;
+
+export interface RegisteredPluginWindowEntry {
+  pluginId: string;
+  registration: PluginWindowRegistration;
+}
+
+export interface RegisteredPluginSettingsTabEntry {
+  pluginId: string;
+  registration: PluginSettingsTabRegistration;
+}
+
+function normalizeExchangeKey(exchange: string): string {
+  return exchange.trim().toUpperCase().replace(/-/g, '_');
+}
+
+function buildDatabasePluginSettingKey(pluginId: string, key: string): string {
+  const normalizedKey = key.trim();
+  if (!normalizedKey) {
+    throw new Error(`Plugin "${pluginId}" attempted to access an empty config key.`);
+  }
+  return `plugin.${pluginId}.${normalizedKey}`;
+}
+
+function isPlainRecord(value: unknown): value is Record<string, unknown> {
+  return Boolean(value && typeof value === 'object' && !Array.isArray(value));
+}
 
 export class PluginHost {
   private plugins = new Map<string, RegisteredPlugin>();
@@ -26,6 +62,15 @@ export class PluginHost {
   private indicators = new Map<string, { pluginId: string; registration: PluginIndicatorRegistration }>();
   private scanners = new Map<string, { pluginId: string; registration: PluginScannerRegistration }>();
   private panels = new Map<string, { pluginId: string; registration: PluginPanelRegistration }>();
+  private windows = new Map<string, RegisteredPluginWindowEntry>();
+  private menuContributions = new Map<string, { pluginId: string; registration: PluginMenuContribution }>();
+  private settingsTabs = new Map<string, RegisteredPluginSettingsTabEntry>();
+  private commandPaletteItems = new Map<string, { pluginId: string; registration: CommandPaletteContribution }>();
+  private exchangeProfiles = new Map<
+    string,
+    { pluginId: string; exchangeKey: string; registration: ExchangeProfileContribution }
+  >();
+  private watchlistProviders = new Map<string, { pluginId: string; registration: WatchlistSourceProvider }>();
   private reservedScannerIds = new Set<string>();
   private listeners = new Set<() => void>();
   private currentInstrument: PluginInstrument | null = null;
@@ -174,6 +219,115 @@ export class PluginHost {
       .map((entry) => entry.registration);
   }
 
+  listRegisteredWindows(): RegisteredPluginWindowEntry[] {
+    return Array.from(this.windows.values()).filter((entry) =>
+      this.isPluginActive(entry.pluginId),
+    );
+  }
+
+  getRegisteredWindow(windowId: string): RegisteredPluginWindowEntry | null {
+    const targetId = windowId.trim();
+    if (!targetId) return null;
+    for (const entry of this.windows.values()) {
+      if (this.isPluginActive(entry.pluginId) && entry.registration.id === targetId) {
+        return entry;
+      }
+    }
+    return null;
+  }
+
+  listMenuContributions(parentMenu?: PluginMenuParent): PluginMenuContribution[] {
+    return Array.from(this.menuContributions.values())
+      .filter(
+        (entry) =>
+          this.isPluginActive(entry.pluginId) &&
+          (!parentMenu || entry.registration.parentMenu === parentMenu),
+      )
+      .map((entry) => entry.registration);
+  }
+
+  dispatchMenuCommand(commandOrId: string, payload?: unknown): boolean {
+    const target = commandOrId.trim();
+    if (!target) return false;
+    for (const entry of this.menuContributions.values()) {
+      if (!this.isPluginActive(entry.pluginId)) continue;
+      const matchesEvent =
+        typeof entry.registration.commandEvent === 'string' &&
+        entry.registration.commandEvent === target;
+      const matchesId = entry.registration.id === target;
+      if (!matchesEvent && !matchesId) continue;
+      try {
+        entry.registration.onTrigger(payload);
+      } catch (error) {
+        const msg = error instanceof Error ? error.message : String(error);
+        this.appendLog(entry.pluginId, 'error', `Menu contribution "${target}" failed: ${msg}`);
+      }
+      return true;
+    }
+    return false;
+  }
+
+  listSettingsTabs(): RegisteredPluginSettingsTabEntry[] {
+    return Array.from(this.settingsTabs.values()).filter((entry) =>
+      this.isPluginActive(entry.pluginId),
+    );
+  }
+
+  getSettingsTab(tabId: string): RegisteredPluginSettingsTabEntry | null {
+    const targetId = tabId.trim();
+    if (!targetId) return null;
+    for (const entry of this.settingsTabs.values()) {
+      if (this.isPluginActive(entry.pluginId) && entry.registration.id === targetId) {
+        return entry;
+      }
+    }
+    return null;
+  }
+
+  listCommandPaletteItems(): CommandPaletteContribution[] {
+    return Array.from(this.commandPaletteItems.values())
+      .filter((entry) => this.isPluginActive(entry.pluginId))
+      .map((entry) => entry.registration);
+  }
+
+  listExchangeProfiles(): ExchangeProfileContribution[] {
+    const deduped = new Map<string, ExchangeProfileContribution>();
+    for (const entry of this.exchangeProfiles.values()) {
+      if (!this.isPluginActive(entry.pluginId)) continue;
+      deduped.set(entry.exchangeKey, entry.registration);
+    }
+    return Array.from(deduped.values());
+  }
+
+  getExchangeProfile(exchange: string): ExchangeProfileContribution | null {
+    const key = normalizeExchangeKey(exchange);
+    if (!key) return null;
+    let matched: ExchangeProfileContribution | null = null;
+    for (const entry of this.exchangeProfiles.values()) {
+      if (this.isPluginActive(entry.pluginId) && entry.exchangeKey === key) {
+        matched = entry.registration;
+      }
+    }
+    return matched;
+  }
+
+  listWatchlistProviders(): WatchlistSourceProvider[] {
+    return Array.from(this.watchlistProviders.values())
+      .filter((entry) => this.isPluginActive(entry.pluginId))
+      .map((entry) => entry.registration);
+  }
+
+  getWatchlistProvider(providerId: string): WatchlistSourceProvider | null {
+    const targetId = providerId.trim();
+    if (!targetId) return null;
+    for (const entry of this.watchlistProviders.values()) {
+      if (this.isPluginActive(entry.pluginId) && entry.registration.id === targetId) {
+        return entry.registration;
+      }
+    }
+    return null;
+  }
+
   renderChartOverlays(
     ctx: CanvasRenderingContext2D,
     bars: readonly PluginBar[],
@@ -238,7 +392,95 @@ export class PluginHost {
     this.logs.set(pluginId, entries);
   }
 
-  createContext(pluginId: string): PluginContext {
+  private async readPluginConfigValue<T>(
+    pluginId: string,
+    scope: PluginConfigScope,
+    key: string,
+    fallback: T,
+  ): Promise<T> {
+    const normalizedKey = key.trim();
+    if (!normalizedKey) {
+      throw new Error(`Plugin "${pluginId}" attempted to read an empty config key.`);
+    }
+    const api = getDesktopApi();
+    if (!api) {
+      return fallback;
+    }
+
+    if (scope === 'database') {
+      const raw = await api.getSetting(buildDatabasePluginSettingKey(pluginId, normalizedKey));
+      if (raw === null || raw === undefined) {
+        return fallback;
+      }
+      try {
+        return JSON.parse(raw) as T;
+      } catch {
+        return raw as unknown as T;
+      }
+    }
+
+    const payload = await api.getAppProfileSettings();
+    const configs = isPlainRecord(payload.pluginConfigurations)
+      ? payload.pluginConfigurations
+      : {};
+    const scopedBag = isPlainRecord(configs[pluginId]) ? configs[pluginId] : null;
+    if (!scopedBag || !(normalizedKey in scopedBag)) {
+      return fallback;
+    }
+    return scopedBag[normalizedKey] as T;
+  }
+
+  private async writePluginConfigValue<T>(
+    pluginId: string,
+    scope: PluginConfigScope,
+    key: string,
+    value: T,
+  ): Promise<void> {
+    const normalizedKey = key.trim();
+    if (!normalizedKey) {
+      throw new Error(`Plugin "${pluginId}" attempted to write an empty config key.`);
+    }
+    const api = requireDesktopApi();
+
+    if (scope === 'database') {
+      await api.setSetting({
+        key: buildDatabasePluginSettingKey(pluginId, normalizedKey),
+        value: JSON.stringify(value),
+      });
+      return;
+    }
+
+    const payload = await api.getAppProfileSettings();
+    const existingConfigs = isPlainRecord(payload.pluginConfigurations)
+      ? payload.pluginConfigurations
+      : {};
+    const existingBag = isPlainRecord(existingConfigs[pluginId])
+      ? existingConfigs[pluginId]
+      : {};
+    await api.saveAppProfileSettings({
+      theme: payload.theme,
+      defaultExchange: payload.defaultExchange,
+      candleUpColor: payload.candleUpColor,
+      candleDownColor: payload.candleDownColor,
+      gridColor: payload.gridColor,
+      crosshairColor: payload.crosshairColor,
+      chartColorsCustomized: payload.chartColorsCustomized,
+      pluginEnabled: payload.pluginEnabled,
+      pluginConfigurations: {
+        ...existingConfigs,
+        [pluginId]: {
+          ...existingBag,
+          [normalizedKey]: value,
+        },
+      },
+      eodAlertRules: payload.eodAlertRules,
+      eodAlertHistory: payload.eodAlertHistory,
+      scannerWorkspace: payload.scannerWorkspace,
+      profileDirectory: payload.profileDirectory || payload.defaultProfileDirectory,
+    });
+  }
+
+  createContext(pluginId: string): PluginContextV2 {
     const plugin = this.plugins.get(pluginId);
     if (!plugin) {
       throw new Error(`Plugin not registered: ${pluginId}`);
@@ -298,6 +540,114 @@ export class PluginHost {
         return this.addPluginDisposable(pluginId, () => {
           this.panels.delete(key);
         });
+      },
+      registerWindow: (win) => {
+        const windowId = typeof win.id === 'string' ? win.id.trim() : '';
+        if (!windowId) {
+          throw new Error(`Plugin "${pluginId}" attempted to register a window with an empty ID.`);
+        }
+        const key = `${pluginId}:${windowId}`;
+        this.windows.set(key, { pluginId, registration: { ...win, id: windowId } });
+        this.notifyListeners();
+        return this.addPluginDisposable(pluginId, () => {
+          this.windows.delete(key);
+        });
+      },
+      registerMenuContribution: (item) => {
+        const menuId = typeof item.id === 'string' ? item.id.trim() : '';
+        if (!menuId) {
+          throw new Error(`Plugin "${pluginId}" attempted to register a menu contribution with an empty ID.`);
+        }
+        const key = `${pluginId}:${menuId}`;
+        this.menuContributions.set(key, {
+          pluginId,
+          registration: {
+            ...item,
+            id: menuId,
+            commandEvent: item.commandEvent?.trim() || undefined,
+          },
+        });
+        this.notifyListeners();
+        return this.addPluginDisposable(pluginId, () => {
+          this.menuContributions.delete(key);
+        });
+      },
+      registerSettingsTab: (tab) => {
+        const tabId = typeof tab.id === 'string' ? tab.id.trim() : '';
+        if (!tabId) {
+          throw new Error(`Plugin "${pluginId}" attempted to register a settings tab with an empty ID.`);
+        }
+        const key = `${pluginId}:${tabId}`;
+        this.settingsTabs.set(key, { pluginId, registration: { ...tab, id: tabId } });
+        this.notifyListeners();
+        return this.addPluginDisposable(pluginId, () => {
+          this.settingsTabs.delete(key);
+        });
+      },
+      registerCommandPaletteItems: (items) => {
+        const keys: string[] = [];
+        for (const item of items) {
+          const itemId = typeof item.id === 'string' ? item.id.trim() : '';
+          if (!itemId) {
+            throw new Error(`Plugin "${pluginId}" attempted to register a command palette item with an empty ID.`);
+          }
+          const key = `${pluginId}:${itemId}`;
+          this.commandPaletteItems.set(key, {
+            pluginId,
+            registration: { ...item, id: itemId },
+          });
+          keys.push(key);
+        }
+        this.notifyListeners();
+        return this.addPluginDisposable(pluginId, () => {
+          for (const key of keys) {
+            this.commandPaletteItems.delete(key);
+          }
+        });
+      },
+      registerExchangeProfile: (profile) => {
+        const exchangeKey = normalizeExchangeKey(profile.exchange);
+        if (!exchangeKey) {
+          throw new Error(`Plugin "${pluginId}" attempted to register an exchange profile with an empty exchange.`);
+        }
+        const key = `${pluginId}:${exchangeKey}`;
+        this.exchangeProfiles.set(key, {
+          pluginId,
+          exchangeKey,
+          registration: {
+            ...profile,
+            exchange: exchangeKey,
+          },
+        });
+        this.notifyListeners();
+        return this.addPluginDisposable(pluginId, () => {
+          this.exchangeProfiles.delete(key);
+        });
+      },
+      registerWatchlistProvider: (provider) => {
+        const providerId = typeof provider.id === 'string' ? provider.id.trim() : '';
+        if (!providerId) {
+          throw new Error(`Plugin "${pluginId}" attempted to register a watchlist provider with an empty ID.`);
+        }
+        const key = `${pluginId}:${providerId}`;
+        this.watchlistProviders.set(key, {
+          pluginId,
+          registration: { ...provider, id: providerId },
+        });
+        this.notifyListeners();
+        return this.addPluginDisposable(pluginId, () => {
+          this.watchlistProviders.delete(key);
+        });
+      },
+      getConfig: (scope, key, fallback) =>
+        this.readPluginConfigValue(pluginId, scope, key, fallback),
+      setConfig: (scope, key, value) =>
+        this.writePluginConfigValue(pluginId, scope, key, value),
+      invokeBackend: (action, payload, opts) =>
+        invokePluginCommand(pluginId, action, payload, opts),
+      onBackendEvent: (eventName, handler) => {
+        const unsubscribe = onPluginEvent(pluginId, eventName, handler);
+        return this.addPluginDisposable(pluginId, unsubscribe);
       },
       registerCleanup: (cleanup) => this.addPluginDisposable(pluginId, cleanup),
     };

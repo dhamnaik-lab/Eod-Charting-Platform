@@ -108,6 +108,12 @@ export interface OfficialWatchlistImportDialogState {
   openRequestCount: number;
 }
 
+export interface PluginWindowState {
+  open: boolean;
+  openRequestCount: number;
+  payload?: unknown;
+}
+
 export interface ScannerChartLevel {
   label: string;
   value: number;
@@ -148,6 +154,7 @@ interface UiStoreState {
   uiFlags: UiFlagsState;
   importDialog: ImportDialogState;
   officialWatchlistImportDialog: OfficialWatchlistImportDialogState;
+  pluginWindows: Record<string, PluginWindowState>;
   currentTheme: AppThemeId;
   customChartColors: Partial<ChartTheme> | null;
   compareDialogOpen: boolean;
@@ -216,6 +223,9 @@ interface UiStoreState {
   toggleStatusBar: () => void;
   setCurrentTheme: (theme: AppThemeId) => void;
   setCustomChartColors: (colors: Partial<ChartTheme> | null) => void;
+  openPluginWindow: (windowId: string, payload?: unknown) => void;
+  closePluginWindow: (windowId: string) => void;
+  isPluginWindowOpen: (windowId: string) => boolean;
   openImportDialog: (filePaths?: string[] | null) => void;
   closeImportDialog: () => void;
   openOfficialWatchlistImportDialog: (sourceId?: OfficialWatchlistSourceId | null) => void;
@@ -305,6 +315,7 @@ export const useUiStore = create<UiStoreState>((set, get) => ({
   uiFlags: createInitialUiFlags(),
   importDialog: createInitialImportDialog(),
   officialWatchlistImportDialog: createInitialOfficialWatchlistImportDialog(),
+  pluginWindows: {},
   currentTheme: DEFAULT_APP_THEME_ID,
   customChartColors: null,
   compareDialogOpen: false,
@@ -369,6 +380,41 @@ export const useUiStore = create<UiStoreState>((set, get) => ({
     set((state) => ({ uiFlags: { ...state.uiFlags, statusBarVisible: !state.uiFlags.statusBarVisible } })),
   setCurrentTheme: (theme) => set({ currentTheme: theme }),
   setCustomChartColors: (colors) => set({ customChartColors: colors }),
+  openPluginWindow: (windowId, payload) => {
+    const normalizedId = windowId.trim();
+    if (!normalizedId) return;
+    set((state) => {
+      const existing = state.pluginWindows[normalizedId];
+      return {
+        pluginWindows: {
+          ...state.pluginWindows,
+          [normalizedId]: {
+            open: true,
+            openRequestCount: (existing?.openRequestCount ?? 0) + 1,
+            payload: payload !== undefined ? payload : existing?.payload,
+          },
+        },
+      };
+    });
+  },
+  closePluginWindow: (windowId) => {
+    const normalizedId = windowId.trim();
+    if (!normalizedId) return;
+    set((state) => {
+      const existing = state.pluginWindows[normalizedId];
+      if (!existing || !existing.open) return state;
+      return {
+        pluginWindows: {
+          ...state.pluginWindows,
+          [normalizedId]: {
+            ...existing,
+            open: false,
+          },
+        },
+      };
+    });
+  },
+  isPluginWindowOpen: (windowId) => Boolean(get().pluginWindows[windowId.trim()]?.open),
   openImportDialog: (filePaths) =>
     set((state) => ({
       importDialog: {

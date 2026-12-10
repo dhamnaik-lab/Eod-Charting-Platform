@@ -9,6 +9,16 @@ import { dnnTrendPlugin } from '@/plugins/forecast/dnnTrend/dnnTrendPlugin';
 import { gannPriceTimePlugin } from '@/plugins/analysis/gannPriceTime/gannPlugin';
 import { pluginHost } from '@/plugins/hostRuntime';
 
+export {
+  BUILT_IN_INDIA_EXCHANGE_PROFILES,
+  DEFAULT_GENERIC_EXCHANGE_PROFILE,
+  formatNumberForExchange,
+  formatTimeForExchange,
+  formatVolumeWithScheme,
+  normalizeExchangeCode,
+  resolveExchangeProfile,
+} from '@/plugins/exchangeProfiles';
+
 export const PLUGIN_HOST_VERSION = '0.1.0';
 export const EXTERNAL_PLUGIN_EXECUTION_OWNER = 'typescript-metadata-only' as const;
 export const EXTERNAL_PLUGIN_SUPPORT_LABEL = 'External packages: metadata-only import/reload. Execution disabled pending isolation.';

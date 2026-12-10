@@ -1,4 +1,6 @@
 import { getDesktopApi } from '@/platform';
+import { pluginHost } from '@/plugins/hostRuntime';
+import type { WatchlistSourceProvider } from '@/plugins/types';
 import { officialWatchlistCatalogSnapshot } from './generated/officialWatchlistCatalog.generated';
 import { createOfficialWatchlistSourceLoaderCache } from './officialWatchlistLazyLoader';
 
@@ -207,6 +209,27 @@ const sourceLoaderCache = createOfficialWatchlistSourceLoaderCache(sourceLoaders
 
 export function listOfficialWatchlistSources(): OfficialWatchlistSourceMeta[] {
   return officialWatchlistSources;
+}
+
+export function listPluginWatchlistProviders(): WatchlistSourceProvider[] {
+  return pluginHost.listWatchlistProviders();
+}
+
+export function listAllWatchlistProviders(): WatchlistSourceProvider[] {
+  const builtInProviders: WatchlistSourceProvider[] = officialWatchlistSources.map((source) => ({
+    id: source.id,
+    label: source.label,
+    watchlistPrefix: source.watchlistPrefix,
+    exchange: source.exchange,
+    refreshMode: source.refreshMode,
+    groups: source.groups,
+    loadGroups: (groupIds) => loadOfficialWatchlistGroups(source.id, groupIds),
+  }));
+  const seen = new Set(builtInProviders.map((provider) => provider.id));
+  const pluginProviders = pluginHost
+    .listWatchlistProviders()
+    .filter((provider) => !seen.has(provider.id));
+  return [...builtInProviders, ...pluginProviders];
 }
 
 export function getOfficialWatchlistSource(
