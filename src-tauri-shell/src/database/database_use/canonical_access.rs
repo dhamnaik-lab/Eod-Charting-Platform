@@ -248,10 +248,10 @@ impl CanonicalAccess {
         Self::for_database(folder)
     }
 
-    fn bhavcopy_access(sqlite_file: &Path) -> AppResult<Self> {
+    fn journal_access(sqlite_file: &Path) -> AppResult<Self> {
         let folder = sqlite_file
             .parent()
-            .ok_or("Bhavcopy database file has no parent folder.")?;
+            .ok_or("Database file has no parent folder.")?;
         #[cfg(test)]
         let namespace = folder.to_owned();
         #[cfg(not(test))]
@@ -259,16 +259,24 @@ impl CanonicalAccess {
         Self::in_namespace_for_file(folder, sqlite_file.to_owned(), &namespace)
     }
 
-    pub(crate) fn lock_bhavcopy_recovery(sqlite_file: &Path) -> AppResult<CanonicalLease> {
-        let access = Self::bhavcopy_access(sqlite_file)?;
+    pub(crate) fn lock_journal_recovery(sqlite_file: &Path) -> AppResult<CanonicalLease> {
+        let access = Self::journal_access(sqlite_file)?;
         let lock = access.acquire(true)?;
         access.require_other_migrations_complete(&lock)?;
         access.load_pending()?.require_completed_migration()?;
         Ok(lock)
     }
 
+    pub(crate) fn lock_journal_apply(sqlite_file: &Path) -> AppResult<CanonicalWriterLease> {
+        Self::journal_access(sqlite_file)?.lock_writer(false)
+    }
+
+    pub(crate) fn lock_bhavcopy_recovery(sqlite_file: &Path) -> AppResult<CanonicalLease> {
+        Self::lock_journal_recovery(sqlite_file)
+    }
+
     pub(crate) fn lock_bhavcopy_apply(sqlite_file: &Path) -> AppResult<CanonicalWriterLease> {
-        Self::bhavcopy_access(sqlite_file)?.lock_writer(false)
+        Self::lock_journal_apply(sqlite_file)
     }
 
     pub(crate) fn lock_writer_for_database(folder: &Path) -> AppResult<CanonicalWriterLease> {
@@ -282,8 +290,19 @@ impl CanonicalAccess {
     }
 
     fn lock_writer(self, resume_binary_migration: bool) -> AppResult<CanonicalWriterLease> {
+        self.lock_writer_with_registry(
+            resume_binary_migration,
+            crate::plugin_host::global_registry(),
+        )
+    }
+
+    fn lock_writer_with_registry(
+        self,
+        resume_binary_migration: bool,
+        registry: &crate::plugin_host::BackendPluginRegistry,
+    ) -> AppResult<CanonicalWriterLease> {
         let lock = self.acquire(true)?;
-        self.require_bhavcopy_checkpoint(&lock)?;
+        self.require_pending_recovery_clear_with_registry(&lock, registry)?;
         self.require_other_migrations_complete(&lock)?;
         let mut pending = self.load_pending()?;
         pending.bind_to_sqlite(&lock)?;
@@ -327,7 +346,7 @@ impl CanonicalAccess {
         append: impl FnOnce(&mut PendingMutations),
     ) -> AppResult<MutationLease> {
         let lock = self.acquire(true)?;
-        self.require_bhavcopy_checkpoint(&lock)?;
+        self.require_pending_recovery_clear(&lock)?;
         self.require_other_migrations_complete(&lock)?;
         let mut pending = self.load_pending()?;
         pending.bind_to_sqlite(&lock)?;
@@ -348,6 +367,13 @@ impl CanonicalAccess {
     }
 
     pub(in crate::database) fn begin_read(&self) -> AppResult<CanonicalLease> {
+        self.begin_read_with_registry(crate::plugin_host::global_registry())
+    }
+
+    fn begin_read_with_registry(
+        &self,
+        registry: &crate::plugin_host::BackendPluginRegistry,
+    ) -> AppResult<CanonicalLease> {
         let lock = self.acquire(false)?;
         if self.load_pending()?.interrupted() {
             return Err("CANONICAL_PRICE_STORE_INTERRUPTED".into());
@@ -360,7 +386,7 @@ impl CanonicalAccess {
         if let Some(sqlite) = &lock.sqlite {
             self.require_no_unbound_interruption(&sqlite.key)?;
         }
-        self.require_bhavcopy_checkpoint(&lock)?;
+        self.require_pending_recovery_clear_with_registry(&lock, registry)?;
         Ok(lock)
     }
 
@@ -405,16 +431,29 @@ impl CanonicalAccess {
         Ok(())
     }
 
-    fn require_bhavcopy_checkpoint(&self, lock: &CanonicalLease) -> AppResult<()> {
+    fn require_pending_recovery_clear(&self, lock: &CanonicalLease) -> AppResult<()> {
+        self.require_pending_recovery_clear_with_registry(
+            lock,
+            crate::plugin_host::global_registry(),
+        )
+    }
+
+    fn require_pending_recovery_clear_with_registry(
+        &self,
+        lock: &CanonicalLease,
+        registry: &crate::plugin_host::BackendPluginRegistry,
+    ) -> AppResult<()> {
         let folders = std::iter::once(self.folder.as_path()).chain(
             self.other_participants(lock)
                 .map(|participant| participant.folder.as_path()),
         );
         for folder in folders {
-            if !crate::bhavcopy_recovery::has_pending_sessions(folder)? {
-                continue;
+            if crate::database::eod_write_journal::has_pending_sessions(folder)? {
+                return Err("CANONICAL_PRICE_STORE_INTERRUPTED: Pending write-journal recovery. Run the ingestion workflow to resume recovery.".into());
             }
-            return Err("CANONICAL_PRICE_STORE_INTERRUPTED: Pending Bhavcopy recovery. Run a Bhavcopy update to resume recovery.".into());
+            if registry.has_pending_recovery(folder)? {
+                return Err("CANONICAL_PRICE_STORE_INTERRUPTED: Pending plugin recovery. Complete pending recovery before accessing prices.".into());
+            }
         }
         Ok(())
     }
@@ -687,6 +726,88 @@ fn folder_identity(_folder: &Path) -> AppResult<Vec<u8>> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::database::eod_write_journal::{
+        create_prepared_session, update_session_state, RecoveryJobSummary, RecoveryJournalRow,
+        RecoverySessionSpec, RecoverySessionState,
+    };
+    use crate::plugin_host::BackendPluginRegistry;
+    use eod_plugin_sdk::v1::{
+        EodBackendPlugin, HostContext, PluginError, PluginManifestV1, PluginResult,
+        HOST_API_VERSION_V1,
+    };
+    use serde_json::Value;
+    use std::sync::atomic::{AtomicBool, Ordering};
+    use std::sync::Arc;
+
+    struct PendingRecoveryTestPlugin {
+        manifest: PluginManifestV1,
+        pending: Arc<AtomicBool>,
+    }
+
+    impl EodBackendPlugin for PendingRecoveryTestPlugin {
+        fn manifest(&self) -> &PluginManifestV1 {
+            &self.manifest
+        }
+
+        fn handle_command(
+            &self,
+            _ctx: &HostContext<'_>,
+            action: &str,
+            _payload: Value,
+        ) -> PluginResult<Value> {
+            Err(PluginError::unsupported_action(self.manifest.id, action))
+        }
+
+        fn has_pending_recovery(&self, _db_dir: &Path) -> PluginResult<bool> {
+            Ok(self.pending.load(Ordering::SeqCst))
+        }
+    }
+
+    fn sample_journal_spec() -> RecoverySessionSpec {
+        RecoverySessionSpec {
+            sqlite_key: None,
+            mode: "Range".to_string(),
+            requested_start_date: "2026-12-10".to_string(),
+            requested_end_date: "2026-12-10".to_string(),
+            selected_exchanges: vec!["NSE".to_string()],
+            excluded_series: Vec::new(),
+            download_workers: 1,
+            binary_workers: 2,
+            price_storage_mode: "Binary".to_string(),
+            jobs: vec![RecoveryJobSummary {
+                exchange: "NSE".to_string(),
+                trade_date: "2026-12-10".to_string(),
+                row_count: 1,
+                max_volume: 1_000,
+            }],
+            binary_baselines: Vec::new(),
+            rows: vec![RecoveryJournalRow {
+                exchange: "NSE".to_string(),
+                trade_date: "2026-12-10".to_string(),
+                symbol: "TEST".to_string(),
+                instrument_name: "Test Instrument".to_string(),
+                series: "EQ".to_string(),
+                isin: "INE000TEST00".to_string(),
+                open: 100.0,
+                high: 105.0,
+                low: 99.0,
+                close: 103.0,
+                prev_close: Some(101.0),
+                volume: 1_000,
+                oi: 0,
+                trades: Some(10),
+                binary_date: 20261210,
+                binary_flags: 0,
+                binary_open: 10_000,
+                binary_high: 10_500,
+                binary_low: 9_900,
+                binary_close: 10_300,
+                binary_prev_close: 10_100,
+                binary_volume: 1_000,
+                binary_oi: 0,
+            }],
+        }
+    }
 
     #[test]
     fn nsr7_writer_lease_preserves_unresolved_operation_after_another_success() {
@@ -724,6 +845,86 @@ mod tests {
             access.begin_read().unwrap_err(),
             "CANONICAL_PRICE_STORE_INTERRUPTED"
         );
+    }
+
+    #[test]
+    fn p1a2_canonical_access_blocks_read_and_write_on_core_write_journal_session() {
+        let root = tempfile::tempdir().unwrap();
+        let folder = root.path();
+        let access = CanonicalAccess::in_namespace(folder, folder).unwrap();
+        assert!(access.begin_read().is_ok());
+
+        let mut handle = create_prepared_session(folder, sample_journal_spec()).unwrap();
+        let read_err = access.begin_read().unwrap_err();
+        assert!(read_err.starts_with("CANONICAL_PRICE_STORE_INTERRUPTED"));
+        let write_err = CanonicalAccess::lock_writer_for_database(folder)
+            .err()
+            .unwrap();
+        assert!(write_err.starts_with("CANONICAL_PRICE_STORE_INTERRUPTED"));
+
+        update_session_state(&mut handle, RecoverySessionState::Checkpointed, None).unwrap();
+        assert!(access.begin_read().is_ok());
+        assert!(CanonicalAccess::lock_writer_for_database(folder).is_ok());
+    }
+
+    #[test]
+    fn p1a2_canonical_access_blocks_read_and_write_on_registered_plugin_pending_recovery() {
+        let root = tempfile::tempdir().unwrap();
+        let folder = root.path();
+        let access = CanonicalAccess::in_namespace(folder, folder).unwrap();
+        let registry = BackendPluginRegistry::new();
+        let plugin_pending = Arc::new(AtomicBool::new(false));
+        registry
+            .register_plugin(Arc::new(PendingRecoveryTestPlugin {
+                manifest: PluginManifestV1 {
+                    id: "recovery-test-plugin",
+                    name: "Recovery Test Plugin",
+                    version: "0.1.0",
+                    host_api: HOST_API_VERSION_V1,
+                    menus: Vec::new(),
+                    managed_db_dirs: Vec::new(),
+                    protected_settings: Vec::new(),
+                    mutating_actions: Vec::new(),
+                },
+                pending: Arc::clone(&plugin_pending),
+            }))
+            .unwrap();
+
+        assert!(access.begin_read_with_registry(&registry).is_ok());
+
+        plugin_pending.store(true, Ordering::SeqCst);
+        let read_err = access.begin_read_with_registry(&registry).unwrap_err();
+        assert!(read_err.starts_with("CANONICAL_PRICE_STORE_INTERRUPTED"));
+        let write_err = CanonicalAccess::in_namespace(folder, folder)
+            .unwrap()
+            .lock_writer_with_registry(false, &registry)
+            .err()
+            .unwrap();
+        assert!(write_err.starts_with("CANONICAL_PRICE_STORE_INTERRUPTED"));
+
+        plugin_pending.store(false, Ordering::SeqCst);
+        assert!(access.begin_read_with_registry(&registry).is_ok());
+        assert!(CanonicalAccess::in_namespace(folder, folder)
+            .unwrap()
+            .lock_writer_with_registry(false, &registry)
+            .is_ok());
+    }
+
+    #[test]
+    fn p1a2_canonical_access_fails_closed_when_pending_recovery_verifier_errors() {
+        let root = tempfile::tempdir().unwrap();
+        let folder = root.path();
+        let access = CanonicalAccess::in_namespace(folder, folder).unwrap();
+        let registry = BackendPluginRegistry::new();
+        registry
+            .register_pending_recovery_verifier(
+                "broken-verifier",
+                Arc::new(|_dir| Err("corrupt recovery metadata".to_string())),
+            )
+            .unwrap();
+
+        let err = access.begin_read_with_registry(&registry).unwrap_err();
+        assert!(err.contains("corrupt recovery metadata"));
     }
 
     #[test]
