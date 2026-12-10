@@ -49,7 +49,7 @@ const SAMPLE_RENKO_SETTINGS: RenkoSettings = {
   priceSource: 'close',
   anchorPolicy: 'first_close',
   showWicks: false,
-  wickMode: 'reversal_attempt',
+  wickMode: 'source_range',
   includeIncompleteBrick: false,
 };
 
@@ -330,7 +330,7 @@ describe('Phase 1-D PluginHost v2 extension points', () => {
       bars: [
         {
           date: '2026-12-10',
-          timestamp: 1796860800,
+          timestamp: 1765324800000,
           open: 240,
           high: 245,
           low: 239,
@@ -355,7 +355,7 @@ describe('Phase 1-D PluginHost v2 extension points', () => {
       bars: [
         {
           date: '2026-12-10',
-          timestamp: 1796860800,
+          timestamp: 1765324800000,
           open: 4000,
           high: 4020,
           low: 3990,
