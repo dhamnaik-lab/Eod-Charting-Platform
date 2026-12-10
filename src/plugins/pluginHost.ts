@@ -1,5 +1,9 @@
 import { getDesktopApi, requireDesktopApi } from '@/platform/desktop';
 import { invokePluginCommand, onPluginEvent } from '@/platform/pluginClient';
+import {
+  readPluginAppConfig,
+  writePluginAppConfig,
+} from '@/features/app/appSettingsService';
 import type {
   CommandPaletteContribution,
   ExchangeProfileContribution,
@@ -47,10 +51,6 @@ function buildDatabasePluginSettingKey(pluginId: string, key: string): string {
     throw new Error(`Plugin "${pluginId}" attempted to access an empty config key.`);
   }
   return `plugin.${pluginId}.${normalizedKey}`;
-}
-
-function isPlainRecord(value: unknown): value is Record<string, unknown> {
-  return Boolean(value && typeof value === 'object' && !Array.isArray(value));
 }
 
 export class PluginHost {
@@ -402,12 +402,12 @@ export class PluginHost {
     if (!normalizedKey) {
       throw new Error(`Plugin "${pluginId}" attempted to read an empty config key.`);
     }
-    const api = getDesktopApi();
-    if (!api) {
-      return fallback;
-    }
 
     if (scope === 'database') {
+      const api = getDesktopApi();
+      if (!api) {
+        return fallback;
+      }
       const raw = await api.getSetting(buildDatabasePluginSettingKey(pluginId, normalizedKey));
       if (raw === null || raw === undefined) {
         return fallback;
@@ -419,15 +419,7 @@ export class PluginHost {
       }
     }
 
-    const payload = await api.getAppProfileSettings();
-    const configs = isPlainRecord(payload.pluginConfigurations)
-      ? payload.pluginConfigurations
-      : {};
-    const scopedBag = isPlainRecord(configs[pluginId]) ? configs[pluginId] : null;
-    if (!scopedBag || !(normalizedKey in scopedBag)) {
-      return fallback;
-    }
-    return scopedBag[normalizedKey] as T;
+    return readPluginAppConfig(pluginId, normalizedKey, fallback);
   }
 
   private async writePluginConfigValue<T>(
@@ -440,44 +432,16 @@ export class PluginHost {
     if (!normalizedKey) {
       throw new Error(`Plugin "${pluginId}" attempted to write an empty config key.`);
     }
-    const api = requireDesktopApi();
 
     if (scope === 'database') {
-      await api.setSetting({
+      await requireDesktopApi().setSetting({
         key: buildDatabasePluginSettingKey(pluginId, normalizedKey),
         value: JSON.stringify(value),
       });
       return;
     }
 
-    const payload = await api.getAppProfileSettings();
-    const existingConfigs = isPlainRecord(payload.pluginConfigurations)
-      ? payload.pluginConfigurations
-      : {};
-    const existingBag = isPlainRecord(existingConfigs[pluginId])
-      ? existingConfigs[pluginId]
-      : {};
-    await api.saveAppProfileSettings({
-      theme: payload.theme,
-      defaultExchange: payload.defaultExchange,
-      candleUpColor: payload.candleUpColor,
-      candleDownColor: payload.candleDownColor,
-      gridColor: payload.gridColor,
-      crosshairColor: payload.crosshairColor,
-      chartColorsCustomized: payload.chartColorsCustomized,
-      pluginEnabled: payload.pluginEnabled,
-      pluginConfigurations: {
-        ...existingConfigs,
-        [pluginId]: {
-          ...existingBag,
-          [normalizedKey]: value,
-        },
-      },
-      eodAlertRules: payload.eodAlertRules,
-      eodAlertHistory: payload.eodAlertHistory,
-      scannerWorkspace: payload.scannerWorkspace,
-      profileDirectory: payload.profileDirectory || payload.defaultProfileDirectory,
-    });
+    await writePluginAppConfig(pluginId, normalizedKey, value);
   }
 
   createContext(pluginId: string): PluginContextV2 {

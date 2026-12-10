@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { DesktopApi, DesktopShellApi } from '@/platform/types';
+import type { RenkoSettings } from '@/engine/types';
 
 const { invokePluginCommandMock, onPluginEventMock, getDesktopApiMock, requireDesktopApiMock } =
   vi.hoisted(() => ({
@@ -39,6 +40,18 @@ import type { RegisteredPlugin } from '@/plugins/types';
 
 const DummyWindow = () => null;
 const DummySettingsTab = () => null;
+
+const SAMPLE_RENKO_SETTINGS: RenkoSettings = {
+  boxSizeMode: 'traditional',
+  boxSize: 1,
+  percent: 1,
+  atrPeriod: 14,
+  priceSource: 'close',
+  anchorPolicy: 'first_close',
+  showWicks: false,
+  wickMode: 'reversal_attempt',
+  includeIncompleteBrick: false,
+};
 
 function createPluginFixture(
   id: string,
@@ -313,9 +326,18 @@ describe('Phase 1-D PluginHost v2 extension points', () => {
       instrumentName: 'Apple Inc.',
       timeframe: 'D',
       chartType: 'candles',
-      renkoSettings: { boxSizeMode: 'traditional', boxSize: 1, percent: 1, atrPeriod: 14 },
+      renkoSettings: SAMPLE_RENKO_SETTINGS,
       bars: [
-        { date: '2026-12-10', open: 240, high: 245, low: 239, close: 244, prevClose: 240, volume: 12_500_000 },
+        {
+          date: '2026-12-10',
+          timestamp: 1796860800,
+          open: 240,
+          high: 245,
+          low: 239,
+          close: 244,
+          prevClose: 240,
+          volume: 12_500_000,
+        },
       ],
       viewport: { startIndex: 0, endIndex: 1 },
       compareOverlays: [],
@@ -329,9 +351,18 @@ describe('Phase 1-D PluginHost v2 extension points', () => {
       instrumentName: 'TCS',
       timeframe: 'D',
       chartType: 'candles',
-      renkoSettings: { boxSizeMode: 'traditional', boxSize: 1, percent: 1, atrPeriod: 14 },
+      renkoSettings: SAMPLE_RENKO_SETTINGS,
       bars: [
-        { date: '2026-12-10', open: 4000, high: 4020, low: 3990, close: 4050, prevClose: 4000, volume: 250_000 },
+        {
+          date: '2026-12-10',
+          timestamp: 1796860800,
+          open: 4000,
+          high: 4020,
+          low: 3990,
+          close: 4050,
+          prevClose: 4000,
+          volume: 250_000,
+        },
       ],
       viewport: { startIndex: 0, endIndex: 1 },
       compareOverlays: [],
