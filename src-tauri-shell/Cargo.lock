@@ -1014,6 +1014,7 @@ dependencies = [
  "base64 0.22.1",
  "chrono",
  "csv",
+ "eod-plugin-sdk",
  "open",
  "reqwest 0.12.28",
  "rfd",
@@ -1027,6 +1028,14 @@ dependencies = [
  "webview2-com",
  "windows",
  "zip",
+]
+
+[[package]]
+name = "eod-plugin-sdk"
+version = "0.1.0"
+dependencies = [
+ "serde",
+ "serde_json",
 ]
 
 [[package]]
