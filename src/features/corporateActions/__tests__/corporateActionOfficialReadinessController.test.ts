@@ -14,6 +14,7 @@ import {
 import {
   clearCachedCorporateActionPendingReview,
   getCachedCorporateActionPendingReview,
+  retainCachedCorporateActionPendingReviewForDatabase,
   setCachedCorporateActionPendingReview,
 } from '../legacy/corporateActionSessionCache';
 import { refreshCorporateActionQueueAfterApproval } from '../legacy/corporateActionPostApprovalRefresh';
@@ -297,8 +298,19 @@ describe('Corporate Actions official readiness & queue-refresh behavioral contro
     expect(getCachedCorporateActionPendingReview<typeof snapshot>('E:\\EOD DATABASE')).toEqual(snapshot);
     expect(getCachedCorporateActionPendingReview<typeof snapshot>('E:\\OTHER DATABASE')).toBeNull();
 
+    // Reopening on the same database retains the prepared review
+    retainCachedCorporateActionPendingReviewForDatabase('E:\\EOD DATABASE');
+    expect(getCachedCorporateActionPendingReview<typeof snapshot>('E:\\EOD DATABASE')).toEqual(snapshot);
+
     // Switching databases invalidates the previous database cache
+    retainCachedCorporateActionPendingReviewForDatabase('E:\\OTHER DATABASE');
+    expect(getCachedCorporateActionPendingReview<typeof snapshot>('E:\\EOD DATABASE')).toBeNull();
+
+    // A scoped clear only clears the cache owned by that database
+    setCachedCorporateActionPendingReview(snapshot);
     clearCachedCorporateActionPendingReview('E:\\OTHER DATABASE');
+    expect(getCachedCorporateActionPendingReview<typeof snapshot>('E:\\EOD DATABASE')).toEqual(snapshot);
+    clearCachedCorporateActionPendingReview('E:\\EOD DATABASE');
     expect(getCachedCorporateActionPendingReview<typeof snapshot>('E:\\EOD DATABASE')).toBeNull();
 
     // Re-saving and then explicitly clearing on a new Load & Validate / Fetch run

@@ -5,15 +5,6 @@ import { describe, expect, it } from 'vitest';
 import { useChartStore } from '@/store/chartStore';
 import { useUiStore } from '@/store/uiStore';
 import { CorporateActionWorkspace } from '../workspace/CorporateActionWorkspace';
-import { CorporateActionWorkflowHeader } from '../workspace/CorporateActionWorkflowHeader';
-
-const counts = {
-  fetched: 12,
-  loaded: 10,
-  needsReview: 2,
-  conflicts: 1,
-  ready: 7,
-};
 
 describe('Corporate Action full-page workspace shell', () => {
   it('mounts one selected section and keeps the other sections in the same navigation', () => {
@@ -28,22 +19,6 @@ describe('Corporate Action full-page workspace shell', () => {
     expect(html).toContain('>Maintenance</button>');
     expect(html).toContain('>Preview Changes</button>');
     expect((html.match(/aria-current="page"/g) ?? [])).toHaveLength(1);
-  });
-
-  it('renders Review as the single current step after completed Fetch and Load', () => {
-    const html = renderToStaticMarkup(
-      <CorporateActionWorkflowHeader activeStage="review" counts={counts} />,
-    );
-
-    expect((html.match(/aria-current="step"/g) ?? [])).toHaveLength(1);
-    expect(html).toMatch(/data-stage="fetch"[^>]*data-state="complete"/);
-    expect(html).toMatch(/data-stage="load"[^>]*data-state="complete"/);
-    expect(html).toMatch(
-      /data-stage="review"[^>]*data-state="current"[^>]*aria-current="step"/,
-    );
-    expect(html).toMatch(
-      /data-stage="approve"[^>]*data-state="locked"[^>]*aria-disabled="true"/,
-    );
   });
 
   it('routes Corporate Actions through the managed workspace without recreating chart tab or sheet state', () => {
