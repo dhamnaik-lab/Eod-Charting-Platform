@@ -11,6 +11,7 @@ pub mod manual_import_recovery;
 pub mod native_scanner;
 pub mod nifty_history;
 pub mod plugin_data;
+pub mod plugin_host;
 pub mod runtime;
 #[allow(dead_code)]
 pub mod scanner_breakaway_gap;

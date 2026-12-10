@@ -4,6 +4,7 @@ on:
   pull_request:
     branches: [main]
     paths:
+      - 'crates/**/*.rs'
       - 'src-tauri-shell/**/*.rs'
       - '.github/workflows/rustfmt-ci.yml'
 
@@ -33,12 +34,13 @@ jobs:
           # gate covers the whole crate, not only the scanner modules. globstar is
           # required: without it `**/*.rs` needs an extra directory level and would
           # silently expand to nothing, turning this gate into a false pass.
-          rust_files=(src-tauri-shell/build.rs src-tauri-shell/src/**/*.rs)
+          rust_files=(src-tauri-shell/build.rs src-tauri-shell/src/**/*.rs crates/**/*.rs)
           scanner_files=(src-tauri-shell/src/scanner_*.rs)
           native_files=(src-tauri-shell/src/native_scanner/**/*.rs)
-          # The accepted scanner and nested native_scanner modules must stay enrolled.
-          if (( ${#scanner_files[@]} == 0 || ${#native_files[@]} == 0 )); then
-            echo 'Scanner or native_scanner Rust modules not found; a module glob did not match.' >&2
+          sdk_files=(crates/eod-plugin-sdk/src/**/*.rs)
+          # The accepted scanner, nested native_scanner, and plugin SDK modules must stay enrolled.
+          if (( ${#scanner_files[@]} == 0 || ${#native_files[@]} == 0 || ${#sdk_files[@]} == 0 )); then
+            echo 'Scanner, native_scanner, or plugin SDK Rust modules not found; a module glob did not match.' >&2
             exit 1
           fi
           if (( ${#rust_files[@]} < 100 )); then
