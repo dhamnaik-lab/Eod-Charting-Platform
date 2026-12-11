@@ -1,9 +1,9 @@
 import { getDesktopApi, type AppSnapshot, type InstrumentKey, type Watchlist, type WatchlistCreateInput } from '@/platform';
-import { type OfficialWatchlistSourceId } from '@/features/watchlists/officialWatchlistProviders';
+import { type OfficialWatchlistSourceId } from '@/plugins/india-bhavcopy/watchlists/officialWatchlistProviders';
 import {
   type OfficialImportResult,
   type OfficialUpdateResult,
-} from '@/features/watchlists/officialWatchlistImportService';
+} from '@/plugins/india-bhavcopy/watchlists/officialWatchlistImportService';
 import {
   addInstrumentToWatchlist,
   createWatchlist as createWatchlistCommand,
@@ -49,7 +49,7 @@ interface UpdateAllOfficialWatchlistsSummary {
 }
 
 async function loadOfficialWatchlistImportService() {
-  return import('@/features/watchlists/officialWatchlistImportService');
+  return import('@/plugins/india-bhavcopy/watchlists/officialWatchlistImportService');
 }
 
 function requireActiveDatabasePath(snapshot: AppSnapshot | null, errorMessage: string): string {

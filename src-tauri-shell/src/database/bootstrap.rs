@@ -132,14 +132,27 @@ impl eod_plugin_sdk::v1::PluginDbTx for SqlitePluginDbTx<'_> {
     fn current_user_version(&self) -> eod_plugin_sdk::v1::PluginResult<u32> {
         read_schema_user_version(self.0).map_err(eod_plugin_sdk::v1::PluginError::internal)
     }
+
+    fn ensure_column(
+        &self,
+        table: &str,
+        column: &str,
+        definition: &str,
+    ) -> eod_plugin_sdk::v1::PluginResult<()> {
+        ensure_column(self.0, table, column, definition)
+            .map_err(eod_plugin_sdk::v1::PluginError::internal)
+    }
 }
 
 fn run_plugin_migrations_with_registry(
     connection: &Connection,
     registry: &crate::plugin_host::BackendPluginRegistry,
 ) -> AppResult<()> {
-    let tx = SqlitePluginDbTx(connection);
-    registry.migrate_database_plugins(&tx)
+    let transaction = connection
+        .unchecked_transaction()
+        .map_err(|error| error.to_string())?;
+    registry.migrate_database_plugins(&SqlitePluginDbTx(&transaction))?;
+    transaction.commit().map_err(|error| error.to_string())
 }
 
 pub(crate) fn prepare_database_connection(connection: &Connection) -> AppResult<()> {
@@ -223,26 +236,6 @@ fn run_migrations(connection: &Connection) -> AppResult<()> {
               delivery_qty INTEGER,
               delivery_pct REAL,
               PRIMARY KEY (symbol, exchange, date)
-            );
-
-            CREATE TABLE IF NOT EXISTS download_log (
-              id INTEGER PRIMARY KEY AUTOINCREMENT,
-              trade_date TEXT NOT NULL,
-              exchange TEXT NOT NULL DEFAULT 'NSE',
-              rows_inserted INTEGER NOT NULL DEFAULT 0,
-              downloaded_at TEXT NOT NULL DEFAULT (datetime('now')),
-              status TEXT NOT NULL DEFAULT 'ok',
-              UNIQUE (trade_date, exchange)
-            );
-
-            CREATE TABLE IF NOT EXISTS bhavcopy_download_attempts (
-              trade_date TEXT NOT NULL,
-              exchange TEXT NOT NULL,
-              outcome TEXT NOT NULL,
-              rows_written INTEGER NOT NULL DEFAULT 0,
-              message TEXT NOT NULL,
-              attempted_at TEXT NOT NULL DEFAULT (datetime('now')),
-              PRIMARY KEY (trade_date, exchange)
             );
 
             CREATE TABLE IF NOT EXISTS watchlists (
@@ -582,81 +575,6 @@ fn run_migrations(connection: &Connection) -> AppResult<()> {
             CREATE INDEX IF NOT EXISTS idx_watchlist_items_watchlist
               ON watchlist_items(watchlist_id, sort_order, symbol);
 
-            CREATE TABLE IF NOT EXISTS market_holidays (
-              id         INTEGER PRIMARY KEY AUTOINCREMENT,
-              date       TEXT NOT NULL UNIQUE,
-              name       TEXT NOT NULL,
-              source     TEXT NOT NULL DEFAULT 'BUILTIN',
-              created_at TEXT NOT NULL DEFAULT (datetime('now'))
-            );
-
-            CREATE INDEX IF NOT EXISTS idx_market_holidays_date
-              ON market_holidays(date);
-
-            -- HOL03 official calendars are additive; legacy/user rows stay intact.
-            CREATE TABLE IF NOT EXISTS official_exchange_holiday_snapshots (
-              exchange TEXT NOT NULL CHECK(exchange IN ('NSE','BSE')),
-              year INTEGER NOT NULL CHECK(year BETWEEN 1990 AND 2100),
-              source_urls TEXT NOT NULL,
-              source_sha256 TEXT NOT NULL,
-              accepted_at TEXT NOT NULL,
-              record_count INTEGER NOT NULL,
-              PRIMARY KEY (exchange, year)
-            );
-            CREATE TABLE IF NOT EXISTS official_exchange_holidays (
-              exchange TEXT NOT NULL CHECK(exchange IN ('NSE','BSE')),
-              year INTEGER NOT NULL,
-              date TEXT NOT NULL,
-              name TEXT NOT NULL,
-              PRIMARY KEY (exchange, year, date),
-              FOREIGN KEY(exchange,year)
-                REFERENCES official_exchange_holiday_snapshots(exchange,year)
-            );
-            CREATE INDEX IF NOT EXISTS idx_official_exchange_holiday_date
-              ON official_exchange_holidays(exchange,date);
-
-            -- HOL-06 source registry: the per-exchange/per-year official holiday
-            -- source. Editable from the UI so a changed exchange URL needs no code
-            -- change; `required_fragments` keeps BSE parsing fail-closed by
-            -- pinning the notice identity that must appear in the response.
-            CREATE TABLE IF NOT EXISTS holiday_source_registry (
-              exchange TEXT NOT NULL CHECK(exchange IN ('NSE','BSE')),
-              year INTEGER NOT NULL CHECK(year BETWEEN 1990 AND 2100),
-              document_index INTEGER NOT NULL DEFAULT 0 CHECK(document_index BETWEEN 0 AND 9),
-              url TEXT NOT NULL,
-              parser TEXT NOT NULL CHECK(parser IN ('NSE_JSON','BSE_NOTICE_HTML','BSE_AMENDMENT_2026')),
-              required_fragments TEXT NOT NULL DEFAULT '[]',
-              expected_rows INTEGER,
-              operator_note TEXT,
-              updated_at TEXT NOT NULL DEFAULT (datetime('now')),
-              PRIMARY KEY (exchange, year, document_index)
-            );
-            INSERT OR IGNORE INTO holiday_source_registry
-              (exchange,year,document_index,url,parser,required_fragments,expected_rows,operator_note)
-            VALUES
-              ('NSE',2026,0,'https://www.nseindia.com/api/holiday-master?type=trading','NSE_JSON','[]',20,
-               'NSE holiday-master; always returns the current year, so this row can be copied to a new year once NSE publishes it.'),
-              ('BSE',2026,0,'https://www.bseindia.com/markets/MarketInfo/DispNewNoticesCirculars.aspx?page=20251212-8','BSE_NOTICE_HTML',
-               '[\"Notice No. 20251212-8\",\"Trading Holidays for the Calendar Year 2026\",\"Equity and Equity Derivatives Segments\",\"Following Holidays are Falling on Saturday / Sunday\",\"Muhurat Trading\"]',19,
-               'BSE annual trading-holiday notice for the equity and equity derivatives segments.'),
-              ('BSE',2026,1,'https://www.bseindia.com/markets/MarketInfo/DispNewNoticesCirculars.aspx?page=20260112-8','BSE_AMENDMENT_2026',
-               '[\"Notice No. 20260112-8\",\"Trading Holiday on account of Municipal Corporation Elections in Maharashtra 2026\",\"January 15, 2026\",\"Equity Segment\"]',1,
-               'BSE amendment adding the 15 January 2026 Municipal Corporation election holiday.');
-
-            -- AUD-C-04: saved special trading sessions (Muhurat, Union Budget,
-            -- disaster-recovery sessions) so future sessions need no code change.
-            CREATE TABLE IF NOT EXISTS special_trading_sessions (
-              id         INTEGER PRIMARY KEY AUTOINCREMENT,
-              exchange   TEXT NOT NULL CHECK(exchange IN ('NSE','BSE')),
-              date       TEXT NOT NULL,
-              name       TEXT NOT NULL,
-              source     TEXT NOT NULL DEFAULT 'USER',
-              created_at TEXT NOT NULL DEFAULT (datetime('now')),
-              UNIQUE(exchange, date)
-            );
-            CREATE INDEX IF NOT EXISTS idx_special_trading_sessions_date
-              ON special_trading_sessions(date);
-
             CREATE TABLE IF NOT EXISTS adjusted_eod_sync_state (
               exchange        TEXT NOT NULL,
               symbol          TEXT NOT NULL,
@@ -716,7 +634,6 @@ fn run_migrations(connection: &Connection) -> AppResult<()> {
         "updated_at",
         "TEXT DEFAULT (datetime('now'))",
     )?;
-    ensure_column(connection, "download_log", "note", "TEXT")?;
     ensure_column(connection, "instruments", "isin", "TEXT")?;
     ensure_column(connection, "instruments", "series", "TEXT")?;
     ensure_column(connection, "instruments", "series_as_of_date", "TEXT")?;
@@ -728,12 +645,6 @@ fn run_migrations(connection: &Connection) -> AppResult<()> {
         "TEXT NOT NULL DEFAULT 'CURRENT'",
     )?;
     normalize_instrument_lifecycle_status(connection)?;
-    ensure_column(
-        connection,
-        "download_log",
-        "max_volume",
-        "INTEGER NOT NULL DEFAULT 0",
-    )?;
     ensure_column(
         connection,
         "eod_prices",
@@ -870,6 +781,7 @@ fn run_migrations(connection: &Connection) -> AppResult<()> {
     run_pending_isin_mismatch_recheck_once(connection)?;
     run_instrument_external_ids_backfill_once(connection)?;
     ensure_core_schema_user_version(connection)?;
+    crate::india_plugins::register_builtin_plugins();
     run_plugin_migrations_with_registry(connection, crate::plugin_host::global_registry())?;
 
     Ok(())
@@ -1647,6 +1559,96 @@ mod tests {
             )
             .unwrap();
         assert_eq!(table_exists, 1);
+    }
+
+    #[test]
+    fn p2b_fresh_schema_contains_only_compiled_plugin_tables_and_indexes() {
+        let conn = Connection::open_in_memory().unwrap();
+        for _ in 0..2 {
+            prepare_database_connection(&conn).unwrap();
+            for (kind, name) in [
+                ("table", "download_log"),
+                ("table", "bhavcopy_download_attempts"),
+                ("table", "bhavcopy_coverage_v1"),
+                ("table", "market_holidays"),
+                ("table", "official_exchange_holiday_snapshots"),
+                ("table", "official_exchange_holidays"),
+                ("table", "holiday_source_registry"),
+                ("table", "special_trading_sessions"),
+                ("index", "idx_market_holidays_date"),
+                ("index", "idx_official_exchange_holiday_date"),
+                ("index", "idx_special_trading_sessions_date"),
+            ] {
+                let present: bool = conn
+                    .query_row(
+                        "SELECT EXISTS(SELECT 1 FROM sqlite_master WHERE type = ? AND name = ?)",
+                        params![kind, name],
+                        |row| row.get(0),
+                    )
+                    .unwrap();
+                assert_eq!(present, cfg!(feature = "plugin-india-bhavcopy"), "{name}");
+            }
+        }
+        assert_eq!(
+            read_schema_user_version(&conn).unwrap(),
+            CORE_SCHEMA_USER_VERSION
+        );
+    }
+
+    #[cfg(feature = "plugin-india-bhavcopy")]
+    #[test]
+    fn p2b_plugin_migrates_legacy_download_log_and_preserves_edited_2026_seed() {
+        let conn = Connection::open_in_memory().unwrap();
+        conn.execute_batch(
+            "CREATE TABLE download_log (
+                trade_date TEXT NOT NULL, exchange TEXT NOT NULL, status TEXT NOT NULL,
+                rows_inserted INTEGER NOT NULL DEFAULT 0, downloaded_at TEXT,
+                PRIMARY KEY (trade_date, exchange)
+            );
+            INSERT INTO download_log (trade_date, exchange, status, rows_inserted)
+            VALUES ('2026-01-02', 'NSE', 'OK', 7);",
+        )
+        .unwrap();
+        let registry = BackendPluginRegistry::new();
+        crate::india_plugins::register_builtin_plugins_into(&registry).unwrap();
+        run_plugin_migrations_with_registry(&conn, &registry).unwrap();
+        let seeds = || {
+            conn.prepare("SELECT exchange, document_index, parser, expected_rows FROM holiday_source_registry WHERE year=2026 ORDER BY exchange, document_index")
+                .unwrap()
+                .query_map([], |row| Ok((row.get::<_, String>(0)?, row.get::<_, i64>(1)?, row.get::<_, String>(2)?, row.get::<_, i64>(3)?)))
+                .unwrap().collect::<Result<Vec<_>, _>>().unwrap()
+        };
+        let expected = vec![
+            ("BSE".into(), 0, "BSE_NOTICE_HTML".into(), 19),
+            ("BSE".into(), 1, "BSE_AMENDMENT_2026".into(), 1),
+            ("NSE".into(), 0, "NSE_JSON".into(), 20),
+        ];
+        assert_eq!(seeds(), expected);
+        conn.execute(
+            "UPDATE holiday_source_registry SET operator_note='Edited' WHERE exchange='NSE'",
+            [],
+        )
+        .unwrap();
+        conn.execute("UPDATE download_log SET note='Legacy', max_volume=9", [])
+            .unwrap();
+        run_plugin_migrations_with_registry(&conn, &registry).unwrap();
+        assert_eq!(seeds(), expected);
+        let operator_note: String = conn
+            .query_row(
+                "SELECT operator_note FROM holiday_source_registry WHERE exchange='NSE'",
+                [],
+                |row| row.get(0),
+            )
+            .unwrap();
+        assert_eq!(operator_note, "Edited");
+        let legacy: (i64, Option<String>, i64) = conn
+            .query_row(
+                "SELECT rows_inserted, note, max_volume FROM download_log",
+                [],
+                |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?)),
+            )
+            .unwrap();
+        assert_eq!(legacy, (7, Some("Legacy".into()), 9));
     }
 
     #[test]

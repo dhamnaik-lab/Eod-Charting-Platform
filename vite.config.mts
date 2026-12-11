@@ -49,8 +49,7 @@ export function classifyManualChunk(id: string): string | undefined {
   }
 
   if (
-    normalizedId.includes('/src/features/watchlists/officialWatchlist') ||
-    normalizedId.includes('/src/components/OfficialWatchlistImportDialog.tsx')
+    normalizedId.includes('/src/plugins/india-bhavcopy/watchlists/officialWatchlist') && normalizedId.endsWith('.ts')
   ) {
     return 'feature-official-watchlists';
   }
@@ -58,7 +57,6 @@ export function classifyManualChunk(id: string): string | undefined {
   if (
     normalizedId.includes('/src/components/DatabaseToolsDialogs.tsx') ||
     normalizedId.includes('/src/components/ImportCsvDialog.tsx') ||
-    normalizedId.includes('/src/components/BhavcopyDownloadWindow.tsx') ||
     normalizedId.includes('/src/components/LayoutManagerDialog.tsx') ||
     normalizedId.includes('/src/components/DeleteDatabaseDialog.tsx') ||
     normalizedId.includes('/src/components/WatchlistManagerDialog.tsx')

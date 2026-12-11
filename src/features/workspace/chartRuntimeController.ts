@@ -16,7 +16,6 @@ import {
 } from '@/features/watchlists/watchlistOrchestrationService';
 import { getUiStoreState, useUiStore } from '@/store/uiStore';
 import { getVisibleTileTabs } from '@/features/charts/chartAutoTileLayout';
-import { applyDownloadProgress } from '@/features/bhavcopy/downloadRunState';
 
 type StoreStateUpdate =
   | Partial<ChartStoreState>
@@ -25,7 +24,6 @@ type StoreStateUpdate =
 export interface ChartRuntimeController {
   init: () => Promise<void>;
   refreshSnapshot: (options?: RefreshSnapshotOptions) => Promise<void>;
-  triggerDownload: () => Promise<void>;
 }
 
 interface ChartRuntimeControllerDeps {
@@ -201,54 +199,6 @@ export function createChartRuntimeController(
     });
   };
 
-  const triggerDownload = async () => {
-    const api = deps.getApi();
-    if (!api) {
-      return;
-    }
-
-    deps.setState((state) => ({
-      downloadProgress: {
-        ...state.downloadProgress,
-        running: true,
-        progress: 0,
-        message: 'Starting bhavcopy download',
-        error: null,
-      },
-    }));
-
-    try {
-      const result = await api.downloadBhavcopy();
-      let message = result.message;
-      if (result.followUpWarning) message += `; ${result.followUpWarning}`;
-      if (result.rowsInserted > 0) {
-        try {
-          await refreshSnapshot({ refreshSymbolBrowser: true, refreshDbStats: true });
-        } catch (error) {
-          deps.setState({ isSymbolBrowserLoading: false });
-          message += `; Prices retained; chart refresh failed: ${error instanceof Error ? error.message : String(error)}`;
-        }
-      }
-      deps.setState((state) => ({
-        downloadProgress: {
-          ...state.downloadProgress,
-          running: false,
-          progress: 100,
-          message,
-          error: !result.success && result.outcome !== 'partialCoverage' ? result.message : null,
-        },
-      }));
-    } catch (error) {
-      deps.setState((state) => ({
-        downloadProgress: {
-          ...state.downloadProgress,
-          running: false,
-          error: error instanceof Error ? error.message : String(error),
-        },
-      }));
-    }
-  };
-
   const init = async () => {
     const api = deps.getApi();
     const shellApi = deps.getShellApi();
@@ -356,11 +306,6 @@ export function createChartRuntimeController(
             },
           }));
         });
-        api.onDownloadProgress((progress, message) => {
-          deps.setState((state) => ({
-            downloadProgress: applyDownloadProgress(state.downloadProgress, progress, message),
-          }));
-        });
       }
 
       listenersRegistered = Boolean(shellApi || api);
@@ -384,6 +329,5 @@ export function createChartRuntimeController(
   return {
     init,
     refreshSnapshot,
-    triggerDownload,
   };
 }

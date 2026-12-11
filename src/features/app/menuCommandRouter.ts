@@ -122,10 +122,9 @@ export function registerMenuCommandRouter(
     else if (command === 'menu:undoDrawing') cs.removeLastDrawing();
     else if (command === 'menu:importCsv') ui.openImportDialog();
     else if (command === 'menu:openWatchlistManager') ui.openWatchlistManagerDialog();
-    else if (command === 'menu:openOfficialWatchlistImport') ui.openOfficialWatchlistImportDialog();
     else if (command === 'menu:openSettings') {
       ui.openSettingsDialog(isSettingsDialogSection(payload) ? payload : null);
-    } else if (command === 'menu:openBhavcopyWindow') ui.openBhavcopyWindow();
+    }
     else if (command === 'menu:openDeleteDatabase') ui.openDeleteDatabaseDialog();
     else if (command === 'menu:openLayoutManager') ui.openLayoutManagerDialog();
     else if (command === 'menu:openBinaryParityAudit') ui.openBinaryEodParity();

@@ -1,0 +1,79 @@
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { PluginHost } from '@/plugins/pluginHost';
+import { useUiStore } from '@/store/uiStore';
+import { indiaBhavcopyPlugin } from './plugin';
+
+const desktop = vi.hoisted(() => ({
+  getRuntimeCapabilities: vi.fn(),
+  onDownloadProgress: vi.fn(),
+  onDownloadResult: vi.fn(),
+}));
+
+vi.mock('@/platform', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/platform')>()),
+  getDesktopApi: () => desktop,
+}));
+
+afterEach(() => {
+  useUiStore.setState(useUiStore.getInitialState());
+  vi.resetAllMocks();
+});
+
+describe('India Bhavcopy frontend lifecycle', () => {
+  it.each([
+    { plugins: [], degradedPlugins: [] },
+    { plugins: [{ id: 'india-bhavcopy' }], degradedPlugins: ['india-bhavcopy'] },
+  ])('leaves windows, commands, providers and listeners absent without an available backend', async (capabilities) => {
+    desktop.getRuntimeCapabilities.mockResolvedValue(capabilities);
+    const host = new PluginHost([indiaBhavcopyPlugin]);
+
+    await host.startPlugin('india-bhavcopy');
+
+    expect(host.listRegisteredWindows()).toEqual([]);
+    expect(host.listRegisteredPanels()).toEqual([]);
+    expect(host.listCommandPaletteItems()).toEqual([]);
+    expect(host.listWatchlistProviders()).toEqual([]);
+    expect(host.dispatchMenuCommand('menu:openBhavcopyWindow')).toBe(false);
+    expect(desktop.onDownloadProgress).not.toHaveBeenCalled();
+    expect(desktop.onDownloadResult).not.toHaveBeenCalled();
+  });
+
+  it('routes menu events and disposes the bundle registrations and listeners on stop', async () => {
+    desktop.getRuntimeCapabilities.mockResolvedValue({
+      plugins: [{ id: 'india-bhavcopy' }], degradedPlugins: [],
+    });
+    const disconnectProgress = vi.fn();
+    const disconnectResult = vi.fn();
+    desktop.onDownloadProgress.mockReturnValue(disconnectProgress);
+    desktop.onDownloadResult.mockReturnValue(disconnectResult);
+    const host = new PluginHost([indiaBhavcopyPlugin]);
+
+    expect(await host.startPlugin('india-bhavcopy')).toBe(true);
+    expect(host.listRegisteredWindows()).toHaveLength(2);
+    expect(host.listRegisteredPanels()).toEqual([
+      expect.objectContaining({ id: 'reviewed-nifty-history', location: 'import-review' }),
+    ]);
+    expect(host.listCommandPaletteItems()).toHaveLength(2);
+    expect(host.listWatchlistProviders()).toHaveLength(6);
+    expect(host.dispatchMenuCommand('menu:openBhavcopyWindow')).toBe(true);
+    expect(host.dispatchMenuCommand('menu:openBhavcopyWindow')).toBe(true);
+    expect(host.dispatchMenuCommand('menu:openOfficialWatchlistImport')).toBe(true);
+    expect(useUiStore.getState().pluginWindows).toMatchObject({
+      'bhavcopy-download': { open: true, openRequestCount: 2 },
+      'official-watchlist-import': { open: true, payload: 'nse-sectors' },
+    });
+
+    await host.stopPlugin('india-bhavcopy');
+
+    expect(disconnectProgress).toHaveBeenCalledOnce();
+    expect(disconnectResult).toHaveBeenCalledOnce();
+    expect(host.listRegisteredWindows()).toEqual([]);
+    expect(host.listRegisteredPanels()).toEqual([]);
+    expect(host.listWatchlistProviders()).toEqual([]);
+    expect(host.dispatchMenuCommand('menu:openBhavcopyWindow')).toBe(false);
+    expect(useUiStore.getState().pluginWindows).toMatchObject({
+      'bhavcopy-download': { open: false },
+      'official-watchlist-import': { open: false },
+    });
+  });
+});

@@ -16,6 +16,7 @@ pub mod helpers;
 pub mod holiday_parsers;
 pub mod json_archive;
 pub mod manifest;
+mod migration;
 pub mod nifty_history_pure;
 pub mod pre_import;
 pub mod url_templates;
@@ -28,8 +29,9 @@ use config::{
     BhavcopySettings,
 };
 use eod_plugin_sdk::v1::{
-    EodBackendPlugin, ExchangeCalendarProvider, HostContext, PluginError, PluginManifestV1,
-    PluginResult, PreImportContext, PreImportHook, HOST_API_VERSION_V1,
+    EodBackendPlugin, ExchangeCalendarProvider, HostContext, NormalizedBarBatch, PluginDbTx,
+    PluginError, PluginManifestV1, PluginResult, PreImportContext, PreImportHook,
+    HOST_API_VERSION_V1,
 };
 use helpers::{validate_official_watchlist_url, IndiaExchangeCalendarProvider};
 use holiday_parsers::{parse_official_holiday_csv, validate_holiday_source_url};
@@ -95,6 +97,10 @@ impl EodBackendPlugin for IndiaBhavcopyPlugin {
         &self.manifest
     }
 
+    fn migrate_database(&self, tx: &dyn PluginDbTx) -> PluginResult<()> {
+        migration::migrate_database(tx)
+    }
+
     fn handle_command(
         &self,
         ctx: &HostContext<'_>,
@@ -102,6 +108,39 @@ impl EodBackendPlugin for IndiaBhavcopyPlugin {
         payload: Value,
     ) -> PluginResult<Value> {
         match action {
+            "ingest_normalized_bars" => {
+                let host = ctx.data_feed().ok_or_else(|| {
+                    PluginError::new(
+                        "PLUGIN_DATABASE_REQUIRED",
+                        "Open a database to ingest bars.",
+                    )
+                })?;
+                let batch: NormalizedBarBatch = serde_json::from_value(payload)
+                    .map_err(|error| PluginError::invalid_input(error.to_string()))?;
+                for bar in &batch.bars {
+                    let exchange = bar.exchange.trim().to_ascii_uppercase();
+                    if !SUPPORTED_EXCHANGES.contains(&exchange.as_str()) {
+                        return Err(PluginError::invalid_input(format!(
+                            "Unsupported India Bhavcopy exchange: {}",
+                            bar.exchange
+                        )));
+                    }
+                }
+                if batch.bars.iter().any(|bar| {
+                    bar.exchange.trim().eq_ignore_ascii_case("NSE_INDEX")
+                        && helpers::map_index_symbol(&bar.symbol) == "NIFTY"
+                }) {
+                    return Err(PluginError::new(
+                        "PLUGIN_REVIEW_REQUIRED",
+                        pre_import::NIFTY_REVIEW_REQUIRED_REASON,
+                    ));
+                }
+                let receipt = host.ingest_bars(batch)?;
+                let payload = serde_json::to_value(receipt)
+                    .map_err(|error| PluginError::internal(error.to_string()))?;
+                host.emit_plugin_event(PLUGIN_ID, "bars_ingested", payload.clone());
+                Ok(payload)
+            }
             "status" | "health" => Ok(json!({
                 "pluginId": PLUGIN_ID,
                 "version": PLUGIN_VERSION,

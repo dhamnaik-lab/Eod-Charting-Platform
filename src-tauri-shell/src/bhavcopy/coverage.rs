@@ -719,7 +719,6 @@ pub(super) fn save_receipts(
     if receipts.is_empty() {
         return Ok(());
     }
-    connection.execute_batch("CREATE TABLE IF NOT EXISTS bhavcopy_coverage_v1(exchange TEXT NOT NULL, trade_date TEXT NOT NULL, receipt_json TEXT NOT NULL, receipt_sha256 TEXT NOT NULL, pending_session TEXT, PRIMARY KEY(exchange,trade_date));").map_err(|e|e.to_string())?;
     let transaction = connection
         .unchecked_transaction()
         .map_err(|e| e.to_string())?;

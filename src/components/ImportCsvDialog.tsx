@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { Suspense, useEffect, useState } from 'react';
 import {
   getDesktopApi,
   type CsvPreview,
@@ -12,7 +12,7 @@ import { useUiStore } from '@/store/uiStore';
 import { useWindowStore } from '@/store/windowStore';
 import { FloatingWindow } from '@/components/FloatingWindow';
 import { useActionConfirmation } from '@/components/common/useActionConfirmation';
-import { NiftyHistoryReview } from '@/components/NiftyHistoryReview';
+import { pluginHost } from '@/plugins/hostRuntime';
 
 const DEFAULT_IMPORT_EXCHANGES = ['NSE', 'BSE'];
 
@@ -45,6 +45,14 @@ export function ImportCsvDialog() {
   const [undoBusySessionId, setUndoBusySessionId] = useState<string | null>(null);
   const [recoveryMessage, setRecoveryMessage] = useState<string | null>(null);
   const [historicalBusy, setHistoricalBusy] = useState(false);
+  const [reviewPanels, setReviewPanels] = useState(() => pluginHost.listRegisteredPanels());
+
+  useEffect(() => {
+    const refresh = () => setReviewPanels(pluginHost.listRegisteredPanels());
+    const unsubscribe = pluginHost.subscribe(refresh);
+    refresh();
+    return unsubscribe;
+  }, []);
 
   const effectiveExchange = exchange === 'CUSTOM'
     ? (customExchange.trim().toUpperCase().replace(/-/g, '_') || 'OTHER')
@@ -466,13 +474,21 @@ export function ImportCsvDialog() {
           </div>
         ) : null}
 
-        <details>
-          <summary>Reviewed NIFTY history</summary>
-          <NiftyHistoryReview
-            disabled={importProgress.running || Boolean(undoBusySessionId)}
-            onBusyChange={setHistoricalBusy}
-          />
-        </details>
+        {reviewPanels.map((panel) => {
+          if (panel.location !== 'import-review') return null;
+          const Review = panel.component;
+          return (
+            <details key={panel.id}>
+              <summary>{panel.title}</summary>
+              <Suspense fallback={<p>Loading review…</p>}>
+                <Review
+                  disabled={importProgress.running || Boolean(undoBusySessionId)}
+                  onBusyChange={setHistoricalBusy}
+                />
+              </Suspense>
+            </details>
+          );
+        })}
 
         <div style={footerStyle}>
           <div style={{ color: 'var(--text-dim)', fontSize: 11 }}>

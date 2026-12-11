@@ -37,6 +37,8 @@ use crate::bhavcopy::parsers::{
 use crate::bhavcopy::transport::normalize_exchange_key;
 use crate::bhavcopy::types::*;
 
+const NORMALIZED_FEED_MODE: &str = "NormalizedFeed";
+
 pub fn emit_progress(app: &AppHandle, progress: u32, message: String) {
     let _ = app.emit("bhavcopy:progress", ProgressPayload { progress, message });
 }
@@ -768,13 +770,14 @@ pub(crate) fn prepare_bhavcopy_recovery_session(
     BhavcopyStateShadowStats,
     BhavcopyBaselineFastPathStats,
 )> {
-    prepare_recovery_session(database_file_path, Some(config), parsed_files)
+    prepare_recovery_session(database_file_path, Some(config), parsed_files, "Single")
 }
 
 fn prepare_recovery_session(
     database_file_path: &Path,
     batch_config: Option<&BatchDownloadConfig>,
     parsed_files: &[ParsedBhavcopyFile],
+    unconfigured_mode: &str,
 ) -> AppResult<(
     RecoverySessionHandle,
     BhavcopyStateShadowStats,
@@ -863,14 +866,21 @@ fn prepare_recovery_session(
             )
         }
         None => {
-            let parsed = parsed_files
-                .first()
-                .ok_or_else(|| "Cannot prepare an empty Bhavcopy recovery journal.".to_string())?;
+            let dates = parsed_files.iter().map(|file| &file.trade_date);
+            let start = dates
+                .clone()
+                .min()
+                .ok_or("Cannot prepare an empty recovery journal.")?;
+            let end = dates.max().unwrap_or(start);
+            let exchanges = parsed_files
+                .iter()
+                .map(|file| file.exchange.clone())
+                .collect::<std::collections::BTreeSet<_>>();
             (
-                "Single".into(),
-                parsed.trade_date.clone(),
-                parsed.trade_date.clone(),
-                vec![parsed.exchange.clone()],
+                unconfigured_mode.to_owned(),
+                start.clone(),
+                end.clone(),
+                exchanges.into_iter().collect(),
                 Vec::new(),
                 1,
             )
@@ -1779,33 +1789,35 @@ pub(crate) fn recover_pending_bhavcopy_sessions(
                 ));
             }
 
-            let connection = open_database_connection(database_file_path)?;
-            for (parsed, parsed_result) in parsed_files.iter().zip(parsed_results) {
-                let journal_row_count = session
-                    .manifest
-                    .jobs
-                    .iter()
-                    .find(|job| {
-                        job.exchange == parsed.exchange && job.trade_date == parsed.trade_date
-                    })
-                    .map(|job| job.row_count)
-                    .unwrap_or(parsed.rows.len());
-                let log_result = DownloadResult {
-                    outcome: DownloadOutcome::Imported,
-                    diagnostic: false,
-                    follow_up_warning: None,
-                    success: true,
-                    trade_date: parsed.trade_date.clone(),
-                    exchange: parsed.exchange.clone(),
-                    rows_inserted: journal_row_count,
-                    max_volume: parsed_result.max_volume,
-                    message: format!(
-                        "Recovered Bhavcopy session {}; canonical rows {}",
-                        handle.manifest.session_id,
-                        parsed.rows.len()
-                    ),
-                };
-                upsert_download_log_entry(&connection, &log_result)?;
+            if session.manifest.mode != NORMALIZED_FEED_MODE {
+                let connection = open_database_connection(database_file_path)?;
+                for (parsed, parsed_result) in parsed_files.iter().zip(parsed_results) {
+                    let journal_row_count = session
+                        .manifest
+                        .jobs
+                        .iter()
+                        .find(|job| {
+                            job.exchange == parsed.exchange && job.trade_date == parsed.trade_date
+                        })
+                        .map(|job| job.row_count)
+                        .unwrap_or(parsed.rows.len());
+                    let log_result = DownloadResult {
+                        outcome: DownloadOutcome::Imported,
+                        diagnostic: false,
+                        follow_up_warning: None,
+                        success: true,
+                        trade_date: parsed.trade_date.clone(),
+                        exchange: parsed.exchange.clone(),
+                        rows_inserted: journal_row_count,
+                        max_volume: parsed_result.max_volume,
+                        message: format!(
+                            "Recovered Bhavcopy session {}; canonical rows {}",
+                            handle.manifest.session_id,
+                            parsed.rows.len()
+                        ),
+                    };
+                    upsert_download_log_entry(&connection, &log_result)?;
+                }
             }
 
             // Immediate recovery writes are already durable. Publish their exact
@@ -2594,6 +2606,100 @@ pub(crate) fn lock_bhavcopy_write(write_lock: &Mutex<()>) -> AppResult<MutexGuar
         .map_err(|_| "Bhavcopy import writer lock was poisoned.".to_string())
 }
 
+/// Persist normalized feed rows under the caller's price-store and canonical writer leases.
+/// A feed batch carries no archive coverage evidence and does not set download status.
+pub(crate) fn ingest_normalized_bhavcopy_files(
+    database: &Path,
+    files: &mut [ParsedBhavcopyFile],
+    replace_existing: bool,
+) -> AppResult<Option<(String, usize, usize)>> {
+    use crate::database::binary_eod::{open_validated, validate_identity};
+    use crate::database::storage_paths::eod_write_path;
+
+    let folder = database.parent().ok_or("Missing database folder")?;
+    let mut validated = HashSet::new();
+    for file in files.iter() {
+        for row in &file.rows {
+            if validated.insert((&file.exchange, &row.symbol)) {
+                let path = eod_write_path(folder, &file.exchange, &row.symbol)?;
+                if path.try_exists().map_err(|error| error.to_string())? {
+                    validate_identity(&open_validated(&path)?, &row.symbol, &file.exchange)?;
+                }
+            }
+        }
+    }
+    // NSE index aliases always retain their established additive policy.
+    super::index_fallback::guard_additive(database, files)?;
+    if !replace_existing {
+        super::coverage::guard_missing_only(database, files)?;
+    }
+    let admission = super::security_admission::admit(database, files)?;
+    if replace_existing {
+        let connection = open_database_connection(database)?;
+        let mut trades = connection
+            .prepare("SELECT trades FROM eod_prices WHERE exchange = ? AND symbol = ? AND date = ?")
+            .map_err(|error| error.to_string())?;
+        // The normalized contract has no trade count. Carry forward any
+        // existing Hybrid value through both the write and journal replay.
+        for (file, mask) in files.iter_mut().zip(&admission.masks) {
+            for (row, keep) in file.rows.iter_mut().zip(mask) {
+                if *keep {
+                    row.trades = trades
+                        .query_row(params![file.exchange, row.symbol, row.trade_date], |row| {
+                            row.get(0)
+                        })
+                        .optional()
+                        .map_err(|error| error.to_string())?
+                        .flatten();
+                }
+            }
+        }
+    }
+    let journal = super::security_admission::filter_files(files, &admission)
+        .into_iter()
+        .filter(|file| !file.rows.is_empty())
+        .collect::<Vec<_>>();
+    if journal.is_empty() {
+        return Ok(None);
+    }
+
+    let (mut recovery, _, _) =
+        prepare_recovery_session(database, None, &journal, NORMALIZED_FEED_MODE)?;
+    let loaded = load_pending_sessions(folder)?
+        .into_iter()
+        .find(|session| session.manifest.session_id == recovery.manifest.session_id)
+        .ok_or("The prepared normalized feed recovery session could not be read.")?;
+    update_session_state(&mut recovery, RecoverySessionState::Applying, None)?;
+    let (_, timing) = insert_admitted_bhavcopy_files(
+        database,
+        files,
+        BinaryWriteDurability::RecoveryJournalBuffered,
+        Some(&recovery.manifest.binary_baselines),
+        admission,
+    )?;
+    if timing.binary_errors > 0 {
+        return Err(format!(
+            "Binary store write failed for {} symbol file(s); recovery session {} was retained.",
+            timing.binary_errors, recovery.manifest.session_id
+        ));
+    }
+
+    update_session_state(&mut recovery, RecoverySessionState::Applied, None)?;
+    update_session_state(&mut recovery, RecoverySessionState::Checkpointing, None)?;
+    checkpoint_buffered_append_newest_files(
+        folder,
+        &recovery.manifest.binary_baselines,
+        &loaded.rows,
+    )?;
+    update_session_state(&mut recovery, RecoverySessionState::Checkpointed, None)?;
+    remove_checkpointed_session(&recovery)?;
+    Ok(Some((
+        recovery.manifest.session_id,
+        timing.binary_inserted_dates,
+        timing.binary_changed_dates,
+    )))
+}
+
 pub(crate) fn parse_and_insert(
     database_file_path: &Path,
     csv_content: &str,
@@ -2624,7 +2730,7 @@ pub(crate) fn parse_and_insert(
         None
     } else {
         let (mut recovery, _, _) =
-            prepare_recovery_session(database_file_path, None, &journal_files)?;
+            prepare_recovery_session(database_file_path, None, &journal_files, "Single")?;
         update_session_state(&mut recovery, RecoverySessionState::Applying, None)?;
         Some(recovery)
     };
@@ -2719,7 +2825,7 @@ pub(super) fn parse_and_insert_normal_download(
     if !files[0].rows.is_empty() {
         let write_admission = super::security_admission::admit(database, &files)?;
         let journal = super::security_admission::filter_files(&files, &write_admission);
-        let (mut recovery, _, _) = prepare_recovery_session(database, None, &journal)?;
+        let (mut recovery, _, _) = prepare_recovery_session(database, None, &journal, "Single")?;
         update_session_state(&mut recovery, RecoverySessionState::Applying, None)?;
         let (mut results, timing) = insert_admitted_bhavcopy_files(
             database,
@@ -3238,19 +3344,15 @@ pub(crate) fn write_bhavcopy_binary_records_for_symbol(
     let write_started = Instant::now();
     // AUD-A-05: security admission already holds unsafe symbols; refuse here too
     // so no caller can create or truncate a file outside eod_data.
-    let write_result = crate::database::storage_paths::validate_component(&exchange)
-        .and_then(|()| crate::database::storage_paths::validate_component(&symbol))
-        .and_then(|()| {
-            BinaryEodFile::append_or_merge_records_with_stats_durability_hint(
-                &bin_path,
-                &symbol,
-                &exchange,
-                DEFAULT_SCALE,
-                eod_records,
-                append_durability,
-                append_newest_hint,
-            )
-        });
+    let write_result = crate::database::data_feed_host::ingest_prepared_binary_bars(
+        folder_path,
+        "india-bhavcopy",
+        &exchange,
+        &symbol,
+        eod_records,
+        append_durability,
+        append_newest_hint,
+    );
 
     match write_result {
         Ok(result) => BhavcopyBinaryWriteResult {
@@ -3341,6 +3443,12 @@ pub(crate) fn open_database_connection(database_file_path: &Path) -> AppResult<C
 pub(crate) fn open_prepared_fixture_connection(database_file_path: &Path) -> AppResult<Connection> {
     let connection = Connection::open(database_file_path).map_err(|error| error.to_string())?;
     crate::database::prepare_database_connection(&connection)?;
+    #[cfg(not(feature = "plugin-india-bhavcopy"))]
+    connection
+        .execute_batch(include_str!(
+            "../../../crates/eod-plugin-india-bhavcopy/src/coverage_schema.sql"
+        ))
+        .map_err(|error| error.to_string())?;
     Ok(connection)
 }
 

@@ -41,13 +41,13 @@ describe('W1.4 Vite chart runtime partition', () => {
 
   it('does not absorb W1.3 generated watchlist payloads into chart chunks', () => {
     expect(
-      classifyManualChunk('C:/repo/src/features/watchlists/generated/officialWatchlistNseIndices.generated.ts'),
+      classifyManualChunk('C:/repo/src/plugins/india-bhavcopy/watchlists/generated/officialWatchlistNseIndices.generated.json'),
     ).toBeUndefined();
   });
 
   it('preserves the existing static Official Watchlist feature classification', () => {
     expect(
-      classifyManualChunk('C:/repo/src/features/watchlists/officialWatchlistProviders.ts'),
+      classifyManualChunk('C:/repo/src/plugins/india-bhavcopy/watchlists/officialWatchlistProviders.ts'),
     ).toBe('feature-official-watchlists');
   });
 });

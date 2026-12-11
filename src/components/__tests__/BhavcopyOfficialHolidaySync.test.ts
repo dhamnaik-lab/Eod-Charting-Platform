@@ -3,12 +3,12 @@ import { resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
 
 const root = process.cwd();
-const component = readFileSync(resolve(root, 'src/components/BhavcopyDownloadWindow.tsx'), 'utf8');
+const component = readFileSync(resolve(root, 'src/plugins/india-bhavcopy/components/OfficialHolidays.tsx'), 'utf8');
 const types = readFileSync(resolve(root, 'src/types/desktop.ts'), 'utf8');
 const api = readFileSync(resolve(root, 'src/platform/tauriDesktop.ts'), 'utf8');
 const backend = readFileSync(resolve(root, 'src-tauri-shell/src/bhavcopy/holiday_sync.rs'), 'utf8');
 const calendar = readFileSync(resolve(root, 'src-tauri-shell/src/bhavcopy/calendar.rs'), 'utf8');
-const bootstrap = readFileSync(resolve(root, 'src-tauri-shell/src/database/bootstrap.rs'), 'utf8');
+const migration = readFileSync(resolve(root, 'crates/eod-plugin-india-bhavcopy/src/migration.rs'), 'utf8');
 
 describe('HOL-03 official equity holiday sync contract', () => {
   it('keeps the local Refresh and Add/Remove methods intact', () => {
@@ -47,8 +47,8 @@ describe('HOL-03 official equity holiday sync contract', () => {
     expect(api).toContain("tauriInvoke('apply_official_exchange_holidays'");
   });
   it('uses exchange/year-scoped tables and never rewrites shared USER rows', () => {
-    expect(bootstrap).toContain('official_exchange_holiday_snapshots');
-    expect(bootstrap).toContain('official_exchange_holidays');
+    expect(migration).toContain('official_exchange_holiday_snapshots');
+    expect(migration).toContain('official_exchange_holidays');
     expect(calendar).toContain("source='USER'");
     expect(backend).not.toContain('DELETE FROM market_holidays');
     expect(backend).not.toContain('UPDATE market_holidays');

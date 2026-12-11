@@ -15,6 +15,7 @@ mod bootstrap;
 mod bse_history_repair_acceptance;
 mod bse_identity_imports;
 mod connection_registry;
+pub(crate) mod data_feed_host;
 mod duplicate_date_repair;
 pub(crate) mod storage_paths;
 #[cfg(all(windows, feature = "wp02-acceptance"))]

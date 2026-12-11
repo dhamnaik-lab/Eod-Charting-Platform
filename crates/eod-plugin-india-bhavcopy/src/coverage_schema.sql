@@ -1,0 +1,1 @@
+CREATE TABLE IF NOT EXISTS bhavcopy_coverage_v1(exchange TEXT NOT NULL, trade_date TEXT NOT NULL, receipt_json TEXT NOT NULL, receipt_sha256 TEXT NOT NULL, pending_session TEXT, PRIMARY KEY(exchange,trade_date));
