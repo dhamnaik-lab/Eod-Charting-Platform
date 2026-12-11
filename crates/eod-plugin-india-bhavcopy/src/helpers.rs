@@ -18,7 +18,7 @@ pub struct ValidatedOfficialWatchlistUrl {
 
 /// Pure weekend/weekday and special-session calendar provider for Indian exchanges.
 ///
-/// Database-backed exchange holiday snapshots migrate in subsequent Phase 2-A slices.
+/// Database-backed exchange holiday snapshots migrate in Phase 2-B.
 #[derive(Clone, Copy, Debug, Default)]
 pub struct IndiaExchangeCalendarProvider;
 
@@ -55,6 +55,11 @@ impl ExchangeCalendarProvider for IndiaExchangeCalendarProvider {
             _ => Ok(TradingDayStatus::TradingDay),
         }
     }
+}
+
+/// Official Indian watchlist constituent feeds are scoped to NSE and BSE cash equities.
+pub fn is_supported_official_watchlist_exchange(exchange: &str) -> bool {
+    matches!(exchange, "NSE" | "BSE")
 }
 
 /// Validate that an official Indian watchlist URL uses HTTPS and an allowlisted exchange host.

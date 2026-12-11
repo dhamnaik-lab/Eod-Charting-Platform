@@ -7,24 +7,46 @@ use std::path::PathBuf;
 use std::sync::{Mutex, OnceLock};
 use std::time::{Duration as StdDuration, Instant, SystemTime, UNIX_EPOCH};
 
+#[cfg(any(test, not(feature = "plugin-india-bhavcopy")))]
 use chrono::{Datelike, NaiveDate};
 use reqwest::blocking::Client;
 use reqwest::header::{ACCEPT, ACCEPT_LANGUAGE};
 use rusqlite::{params, Connection};
+#[cfg(not(feature = "plugin-india-bhavcopy"))]
 use serde::Serialize;
 use sha2::{Digest, Sha256};
 use tauri::AppHandle;
 
 use crate::bhavcopy::types::AppResult;
 
+#[cfg(all(test, feature = "plugin-india-bhavcopy"))]
+use eod_plugin_india_bhavcopy::holiday_parsers::parse_bse_notice;
+#[cfg(feature = "plugin-india-bhavcopy")]
+use eod_plugin_india_bhavcopy::holiday_parsers::{
+    parse_bse_base, parse_nse_cash_market, parse_official_holiday_csv, parse_registered_document,
+    parser_for_exchange, validate_bse_2026_amendment, validate_holiday_source_url, validate_rows,
+    ImportedHoliday, BSE_2026_AMEND, BSE_2026_BASE, NSE_URL,
+};
+#[cfg(feature = "plugin-india-bhavcopy")]
+pub use eod_plugin_india_bhavcopy::holiday_parsers::{
+    HolidayCalendarView, HolidaySourceRow, OfficialHolidayAcceptedSnapshot,
+    OfficialHolidayCsvGroup, OfficialHolidayCsvImportResult, OfficialHolidayCsvPreview,
+    OfficialHolidayEntry, OfficialHolidayExchangePreview, OfficialHolidayRow,
+    OfficialHolidaySyncPreview, OfficialHolidaySyncResult,
+};
+
+#[cfg(not(feature = "plugin-india-bhavcopy"))]
 const NSE_URL: &str = "https://www.nseindia.com/api/holiday-master?type=trading";
+#[cfg(not(feature = "plugin-india-bhavcopy"))]
 const BSE_2026_BASE: &str =
     "https://www.bseindia.com/markets/MarketInfo/DispNewNoticesCirculars.aspx?page=20251212-8";
+#[cfg(not(feature = "plugin-india-bhavcopy"))]
 const BSE_2026_AMEND: &str =
     "https://www.bseindia.com/markets/MarketInfo/DispNewNoticesCirculars.aspx?page=20260112-8";
 const MAX_SOURCE_BYTES: usize = 512 * 1024;
 const PREVIEW_TTL: StdDuration = StdDuration::from_secs(600);
 
+#[cfg(not(feature = "plugin-india-bhavcopy"))]
 #[derive(Clone, Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct OfficialHolidayRow {
@@ -32,6 +54,7 @@ pub struct OfficialHolidayRow {
     pub name: String,
 }
 
+#[cfg(not(feature = "plugin-india-bhavcopy"))]
 #[derive(Clone, Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct OfficialHolidayExchangePreview {
@@ -46,6 +69,7 @@ pub struct OfficialHolidayExchangePreview {
     pub changed_names: Vec<String>,
 }
 
+#[cfg(not(feature = "plugin-india-bhavcopy"))]
 #[derive(Clone, Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct OfficialHolidaySyncPreview {
@@ -54,6 +78,7 @@ pub struct OfficialHolidaySyncPreview {
     pub exchanges: Vec<OfficialHolidayExchangePreview>,
 }
 
+#[cfg(not(feature = "plugin-india-bhavcopy"))]
 #[derive(Clone, Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct OfficialHolidayAcceptedSnapshot {
@@ -120,6 +145,7 @@ pub(crate) fn list_official_exchange_holiday_snapshots_blocking(
     Ok(snapshots)
 }
 
+#[cfg(not(feature = "plugin-india-bhavcopy"))]
 #[derive(Clone, Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct OfficialHolidaySyncResult {
@@ -156,8 +182,7 @@ fn source_client() -> AppResult<Client> {
         .build().map_err(|e| e.to_string())
 }
 
-/// HOL-06: where an exchange's official holiday calendar for one year is fetched
-/// from. Editable from the UI so a changed exchange URL needs no code change.
+#[cfg(not(feature = "plugin-india-bhavcopy"))]
 #[derive(Clone, Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct HolidaySourceRow {
@@ -172,14 +197,14 @@ pub struct HolidaySourceRow {
     pub updated_at: String,
 }
 
-/// Hosts permitted as a holiday source. HTTPS is required and the URL may not
-/// carry a redirect parameter, so an edited URL cannot become an open fetch.
+#[cfg(not(feature = "plugin-india-bhavcopy"))]
 const ALLOWED_HOLIDAY_SOURCE_HOSTS: &[&str] = &[
     "www.nseindia.com",
     "www.bseindia.com",
     "nsearchives.nseindia.com",
 ];
 
+#[cfg(not(feature = "plugin-india-bhavcopy"))]
 fn validate_holiday_source_url(url: &str) -> AppResult<()> {
     let parsed = reqwest::Url::parse(url)
         .map_err(|_| "Holiday source URL is not a valid URL.".to_string())?;
@@ -196,6 +221,7 @@ fn validate_holiday_source_url(url: &str) -> AppResult<()> {
     Ok(())
 }
 
+#[cfg(not(feature = "plugin-india-bhavcopy"))]
 fn parser_for_exchange(exchange: &str) -> AppResult<&'static str> {
     match exchange {
         "NSE" => Ok("NSE_JSON"),
@@ -222,9 +248,7 @@ fn read_source_row(row: &rusqlite::Row<'_>) -> rusqlite::Result<HolidaySourceRow
 const SOURCE_COLUMNS: &str =
     "exchange,year,document_index,url,parser,required_fragments,expected_rows,operator_note,updated_at";
 
-/// HOL-06: accepted official holidays for one year, per exchange. The Market
-/// Holiday tab renders this instead of `market_holidays`, whose `date` column is
-/// globally unique and therefore cannot show two exchanges on the same date.
+#[cfg(not(feature = "plugin-india-bhavcopy"))]
 #[derive(Clone, Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct OfficialHolidayEntry {
@@ -379,6 +403,7 @@ fn registry_documents(
         .map_err(|e| e.to_string())
 }
 
+#[cfg(not(feature = "plugin-india-bhavcopy"))]
 fn bse_month_number(month: &str) -> Option<u32> {
     Some(match month {
         "January" => 1,
@@ -397,7 +422,7 @@ fn bse_month_number(month: &str) -> Option<u32> {
     })
 }
 
-/// "January 26,2023" — the 2019–2021 and 2023–2025 BSE annual notices.
+#[cfg(not(feature = "plugin-india-bhavcopy"))]
 fn parse_bse_long_date(month: &str, day_year: &str) -> Option<NaiveDate> {
     let (day, year) = day_year.split_once(',')?;
     NaiveDate::from_ymd_opt(
@@ -407,7 +432,7 @@ fn parse_bse_long_date(month: &str, day_year: &str) -> Option<NaiveDate> {
     )
 }
 
-/// "26 January 2024" — the 2024 BSE annual notice layout (three tokens).
+#[cfg(not(feature = "plugin-india-bhavcopy"))]
 fn parse_bse_day_month_year(day: &str, month: &str, year: &str) -> Option<NaiveDate> {
     NaiveDate::from_ymd_opt(
         year.parse().ok()?,
@@ -416,8 +441,7 @@ fn parse_bse_day_month_year(day: &str, month: &str, year: &str) -> Option<NaiveD
     )
 }
 
-/// Generic BSE annual-notice parser: the notice identity and the expected row
-/// count come from the registry row, so a new year needs data, not code.
+#[cfg(not(feature = "plugin-india-bhavcopy"))]
 fn parse_bse_notice(
     html: &[u8],
     year: i32,
@@ -442,9 +466,6 @@ fn parse_bse_notice(
     let mut rows = Vec::new();
     let mut i = 1_usize;
     while i + 1 < tokens.len() {
-        // Two date layouts exist in the BSE annual notices:
-        //   2026-style  "26-Jan-26"          (one token)
-        //   older       "January 26,2023"     (two tokens)
         let parsed = match NaiveDate::parse_from_str(tokens[i], "%d-%b-%y") {
             Ok(date) => Some((date, i + 1)),
             Err(_) => {
@@ -508,6 +529,7 @@ fn parse_bse_notice(
     validate_rows(rows, year)
 }
 
+#[cfg(not(feature = "plugin-india-bhavcopy"))]
 fn parse_registered_document(
     bytes: &[u8],
     document: &HolidaySourceRow,
@@ -534,7 +556,6 @@ fn parse_registered_document(
                     "BSE amendment for {year} could not be authenticated from its official text."
                 ));
             }
-            // The amendment notice asserts one dated holiday; keep it as one row.
             validate_bse_2026_amendment(bytes).map(|row| vec![row])
         }
         other => Err(format!("Unsupported holiday source parser: {other}")),
@@ -596,6 +617,8 @@ fn fetch_official(client: &Client, url: &str) -> AppResult<Vec<u8>> {
     }
     Ok(bytes)
 }
+
+#[cfg(not(feature = "plugin-india-bhavcopy"))]
 fn validate_rows(rows: Vec<OfficialHolidayRow>, year: i32) -> AppResult<Vec<OfficialHolidayRow>> {
     if rows.len() < 12 || rows.len() > 35 {
         return Err(format!("Unexpected official holiday count: {}", rows.len()));
@@ -615,6 +638,8 @@ fn validate_rows(rows: Vec<OfficialHolidayRow>, year: i32) -> AppResult<Vec<Offi
     rows.sort_by(|a, b| a.date.cmp(&b.date));
     Ok(rows)
 }
+
+#[cfg(not(feature = "plugin-india-bhavcopy"))]
 fn parse_nse_cash_market(bytes: &[u8], year: i32) -> AppResult<Vec<OfficialHolidayRow>> {
     let json: serde_json::Value = serde_json::from_slice(bytes)
         .map_err(|_| "NSE holiday response is not valid JSON.".to_string())?;
@@ -652,9 +677,7 @@ fn parse_nse_cash_market(bytes: &[u8], year: i32) -> AppResult<Vec<OfficialHolid
     validate_rows(rows, year)
 }
 
-// Convert the first-party BSE notice's visible text to tokens without treating
-// scripts, attributes or hidden state as holiday data. The table parser below
-// requires the exact notice/year/equity header and a consistent dated row set.
+#[cfg(not(feature = "plugin-india-bhavcopy"))]
 fn html_visible_text(html: &str) -> String {
     let mut text = String::with_capacity(html.len().min(100_000));
     let mut in_tag = false;
@@ -697,6 +720,8 @@ fn html_visible_text(html: &str) -> String {
         .collect::<Vec<_>>()
         .join(" ")
 }
+
+#[cfg(not(feature = "plugin-india-bhavcopy"))]
 fn parse_bse_base(html: &[u8], year: i32) -> AppResult<Vec<OfficialHolidayRow>> {
     if year != 2026 {
         return Err("BSE official circular source for this year has not been verified.".into());
@@ -756,6 +781,8 @@ fn parse_bse_base(html: &[u8], year: i32) -> AppResult<Vec<OfficialHolidayRow>> 
     }
     validate_rows(rows, year)
 }
+
+#[cfg(not(feature = "plugin-india-bhavcopy"))]
 fn validate_bse_2026_amendment(html: &[u8]) -> AppResult<OfficialHolidayRow> {
     let raw = std::str::from_utf8(html).map_err(|_| "BSE amendment is not UTF-8.".to_string())?;
     let text = html_visible_text(raw);
@@ -1398,7 +1425,7 @@ mod hol06_bse_date_formats {
     }
 }
 
-/// One (exchange, year) block inside an imported CSV.
+#[cfg(not(feature = "plugin-india-bhavcopy"))]
 #[derive(Clone, Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct OfficialHolidayCsvGroup {
@@ -1408,8 +1435,7 @@ pub struct OfficialHolidayCsvGroup {
     pub replaces_existing: usize,
 }
 
-/// Dry-run result of an official-holiday CSV import. `sha256` binds the later
-/// apply to the exact text that was previewed.
+#[cfg(not(feature = "plugin-india-bhavcopy"))]
 #[derive(Clone, Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct OfficialHolidayCsvPreview {
@@ -1418,6 +1444,7 @@ pub struct OfficialHolidayCsvPreview {
     pub groups: Vec<OfficialHolidayCsvGroup>,
 }
 
+#[cfg(not(feature = "plugin-india-bhavcopy"))]
 #[derive(Clone, Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct OfficialHolidayCsvImportResult {
@@ -1426,6 +1453,7 @@ pub struct OfficialHolidayCsvImportResult {
     pub years: Vec<i32>,
 }
 
+#[cfg(not(feature = "plugin-india-bhavcopy"))]
 struct ImportedHoliday {
     exchange: String,
     year: i32,
@@ -1435,11 +1463,7 @@ struct ImportedHoliday {
     source_sha256: Option<String>,
 }
 
-/// Parse and validate an official-holiday CSV. Rows land in
-/// `official_exchange_holidays`, so every rule that protects the accepted
-/// snapshots applies here too: known exchange, date/year agreement, non-empty
-/// name, no duplicate (exchange, year, date), and a plausible 12-35 rows per
-/// (exchange, year) block so a truncated file cannot silently wipe a calendar.
+#[cfg(not(feature = "plugin-india-bhavcopy"))]
 fn parse_official_holiday_csv(text: &str) -> AppResult<Vec<ImportedHoliday>> {
     let mut reader = csv::ReaderBuilder::new()
         .flexible(true)
@@ -1766,16 +1790,11 @@ mod hol06_csv_import {
     }
 }
 
-/// Everything the Market Holiday tab needs for one year, in a single read-only
-/// connection and a single IPC round-trip. The tab used to issue three separate
-/// commands (entries, sources, snapshots), each opening its own SQLite handle,
-/// which is what made opening the tab feel slow.
+#[cfg(not(feature = "plugin-india-bhavcopy"))]
 #[derive(Clone, Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct HolidayCalendarView {
     pub year: i32,
-    /// Every year that has an accepted snapshot, newest first. The tab builds its
-    /// year selector from this, so a year with data can never be unreachable.
     pub available_years: Vec<i32>,
     pub official_entries: Vec<OfficialHolidayEntry>,
     pub sources: Vec<HolidaySourceRow>,

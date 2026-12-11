@@ -143,6 +143,55 @@ mod tests {
         );
     }
 
+    #[cfg(feature = "plugin-india-bhavcopy")]
+    #[test]
+    fn p2a3_plugin_ipc_dispatches_templates_candidates_and_holiday_validation() {
+        let registry = BackendPluginRegistry::new();
+        register_builtin_plugins_into(&registry).unwrap();
+
+        let templates = dispatch_plugin_command_with_registry(
+            &registry,
+            None,
+            PluginCommandInput {
+                plugin_id: "india-bhavcopy".to_string(),
+                action: "get_default_templates".to_string(),
+                payload: Value::Null,
+            },
+        )
+        .unwrap();
+        assert_eq!(templates["nseEquity"].as_array().unwrap().len(), 4);
+
+        let candidates = dispatch_plugin_command_with_registry(
+            &registry,
+            None,
+            PluginCommandInput {
+                plugin_id: "india-bhavcopy".to_string(),
+                action: "generate_candidates".to_string(),
+                payload: json!({
+                    "exchange": "BSE",
+                    "tradeDate": "2026-07-08"
+                }),
+            },
+        )
+        .unwrap();
+        assert_eq!(candidates["exchange"], "BSE");
+        assert_eq!(candidates["candidates"].as_array().unwrap().len(), 5);
+
+        let holiday_url = dispatch_plugin_command_with_registry(
+            &registry,
+            None,
+            PluginCommandInput {
+                plugin_id: "india-bhavcopy".to_string(),
+                action: "validate_holiday_source_url".to_string(),
+                payload: json!({
+                    "url": "https://www.nseindia.com/api/holiday-master?type=trading"
+                }),
+            },
+        )
+        .unwrap();
+        assert_eq!(holiday_url["valid"], true);
+    }
+
     #[cfg(not(feature = "plugin-india-bhavcopy"))]
     #[test]
     fn p2a1_without_india_feature_registry_stays_lean_and_excludes_india_bhavcopy() {
@@ -174,5 +223,23 @@ mod tests {
             })
             .unwrap();
         assert_eq!(decision, PreImportDecision::Allow);
+    }
+
+    #[cfg(not(feature = "plugin-india-bhavcopy"))]
+    #[test]
+    fn p2a3_without_india_feature_pure_bhavcopy_commands_return_plugin_not_found() {
+        let registry = BackendPluginRegistry::new();
+        register_builtin_plugins_into(&registry).unwrap();
+        let err = dispatch_plugin_command_with_registry(
+            &registry,
+            None,
+            PluginCommandInput {
+                plugin_id: "india-bhavcopy".to_string(),
+                action: "get_default_templates".to_string(),
+                payload: Value::Null,
+            },
+        )
+        .unwrap_err();
+        assert!(err.starts_with("PLUGIN_NOT_FOUND:"));
     }
 }

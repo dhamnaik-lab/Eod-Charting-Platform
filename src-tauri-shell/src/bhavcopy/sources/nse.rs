@@ -1,11 +1,23 @@
+#[cfg(not(feature = "plugin-india-bhavcopy"))]
 use chrono::NaiveDate;
+#[cfg(not(feature = "plugin-india-bhavcopy"))]
 use reqwest::Url;
 
+#[cfg(not(feature = "plugin-india-bhavcopy"))]
 use super::{apply_template, override_candidate, EXCHANGE_UDIFF_START};
+#[cfg(not(feature = "plugin-india-bhavcopy"))]
 use crate::bhavcopy::calendar::parse_trade_date;
+#[cfg(not(feature = "plugin-india-bhavcopy"))]
 use crate::bhavcopy::transport::NSE_INDEX_HISTORY_API_URL;
+#[cfg(not(feature = "plugin-india-bhavcopy"))]
 use crate::bhavcopy::types::{AppResult, Candidate, NseIndexHistoryTask};
 
+#[cfg(feature = "plugin-india-bhavcopy")]
+pub use eod_plugin_india_bhavcopy::config::{
+    build_nse_index_history_url, generate_nse_candidates, generate_nse_index_candidates,
+};
+
+#[cfg(not(feature = "plugin-india-bhavcopy"))]
 pub fn generate_nse_candidates(date: NaiveDate, url_override: Option<&String>) -> Vec<Candidate> {
     let mut candidates = Vec::new();
 
@@ -53,6 +65,7 @@ pub fn generate_nse_candidates(date: NaiveDate, url_override: Option<&String>) -
     candidates
 }
 
+#[cfg(not(feature = "plugin-india-bhavcopy"))]
 pub fn generate_nse_index_candidates(
     date: NaiveDate,
     url_override: Option<&String>,
@@ -80,6 +93,7 @@ pub fn generate_nse_index_candidates(
     candidates
 }
 
+#[cfg(not(feature = "plugin-india-bhavcopy"))]
 pub fn build_nse_index_history_url(history_task: &NseIndexHistoryTask) -> AppResult<String> {
     let from_date = parse_trade_date(&history_task.from_date)?
         .format("%d-%m-%Y")

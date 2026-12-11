@@ -3,17 +3,28 @@ use super::{
     get_exchange_holiday_name, get_special_trading_day_name, special_trading_day_name,
     DownloadOutcome, DownloadResult,
 };
+#[cfg(not(feature = "plugin-india-bhavcopy"))]
 use chrono::{FixedOffset, NaiveDate, Timelike, Utc};
 use rusqlite::{Connection, OpenFlags};
+#[cfg(not(feature = "plugin-india-bhavcopy"))]
 use serde::Serialize;
 use std::collections::{BTreeMap, HashSet};
 use std::path::Path;
 
+#[cfg(all(test, feature = "plugin-india-bhavcopy"))]
+use eod_plugin_india_bhavcopy::activity_pure::ActivityStatus;
+#[cfg(feature = "plugin-india-bhavcopy")]
+use eod_plugin_india_bhavcopy::activity_pure::{absence, classify, is_date_result};
+#[cfg(feature = "plugin-india-bhavcopy")]
+pub(super) use eod_plugin_india_bhavcopy::activity_pure::{ActivityClock, ActivityReport};
+
+#[cfg(not(feature = "plugin-india-bhavcopy"))]
 pub(super) struct ActivityClock {
     today: String,
     before_cutoff: bool,
 }
 
+#[cfg(not(feature = "plugin-india-bhavcopy"))]
 impl ActivityClock {
     pub(super) fn now() -> Self {
         let ist =
@@ -25,6 +36,7 @@ impl ActivityClock {
     }
 }
 
+#[cfg(not(feature = "plugin-india-bhavcopy"))]
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub(super) enum ActivityStatus {
@@ -39,6 +51,7 @@ pub(super) enum ActivityStatus {
     Cancelled,
 }
 
+#[cfg(not(feature = "plugin-india-bhavcopy"))]
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
 pub(super) struct ActivityEntry {
@@ -50,6 +63,7 @@ pub(super) struct ActivityEntry {
     context: Option<String>,
 }
 
+#[cfg(not(feature = "plugin-india-bhavcopy"))]
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
 pub(super) struct ActivityReport {
@@ -57,6 +71,7 @@ pub(super) struct ActivityReport {
     calendar_warning: Option<String>,
 }
 
+#[cfg(not(feature = "plugin-india-bhavcopy"))]
 fn is_date_result(result: &DownloadResult) -> bool {
     !result.diagnostic
         && matches!(
@@ -67,6 +82,7 @@ fn is_date_result(result: &DownloadResult) -> bool {
         && NaiveDate::parse_from_str(&result.trade_date, "%Y-%m-%d").is_ok()
 }
 
+#[cfg(not(feature = "plugin-india-bhavcopy"))]
 fn absence(result: &DownloadResult, archive_absent: bool) -> bool {
     result.outcome == DownloadOutcome::ConfirmedAbsent
         || (result.outcome == DownloadOutcome::PartialCoverage
@@ -78,6 +94,7 @@ fn absence(result: &DownloadResult, archive_absent: bool) -> bool {
                 .starts_with("No data available for this date"))
 }
 
+#[cfg(not(feature = "plugin-india-bhavcopy"))]
 fn source_reason(result: &DownloadResult) -> &'static str {
     let message = &result.message;
     match result.outcome {
@@ -99,6 +116,7 @@ fn source_reason(result: &DownloadResult) -> &'static str {
     }
 }
 
+#[cfg(not(feature = "plugin-india-bhavcopy"))]
 fn classify(
     result: &DownloadResult,
     clock: &ActivityClock,
@@ -137,8 +155,6 @@ fn classify(
             };
             if let Some(name) = holiday.filter(|_| special.is_none()) {
                 context = Some(format!("Saved holiday: {name}"));
-                // AUD-C-03: a source error or rejection is never relabelled as a
-                // holiday; only a confirmed absence on a saved holiday is Holiday.
                 if absent {
                     (Status::Holiday, reason.into())
                 } else {

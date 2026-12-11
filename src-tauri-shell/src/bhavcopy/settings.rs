@@ -1,37 +1,63 @@
 use rusqlite::{params, OptionalExtension};
+#[cfg(not(feature = "plugin-india-bhavcopy"))]
 use std::collections::HashSet;
 use tauri::AppHandle;
 
+#[cfg(not(feature = "plugin-india-bhavcopy"))]
 use crate::bhavcopy::calendar::parse_trade_date;
 use crate::bhavcopy::ingestion::open_database_connection;
+#[cfg(not(feature = "plugin-india-bhavcopy"))]
 use crate::bhavcopy::sources::override_candidate;
 use crate::bhavcopy::types::*;
 use crate::database::get_active_database_file_path;
 
+#[cfg(feature = "plugin-india-bhavcopy")]
+pub use eod_plugin_india_bhavcopy::config::{
+    default_settings, merge_settings_with_defaults, normalize_batch_config,
+    normalize_excluded_series, normalize_settings, validate_url_overrides, SETTINGS_KEY,
+};
+
+#[cfg(not(feature = "plugin-india-bhavcopy"))]
 pub const SETTINGS_KEY: &str = "bhavcopy_settings";
 
 #[tauri::command]
 pub fn get_bhavcopy_default_templates() -> BhavcopyDefaultTemplates {
-    BhavcopyDefaultTemplates {
-        nse_equity: vec![
-            "https://nsearchives.nseindia.com/products/content/sec_bhavdata_full_{ddmmyyyy}.csv".to_string(),
-            "https://nsearchives.nseindia.com/content/cm/BhavCopy_NSE_CM_0_0_0_{date_key}_F_0000.csv.zip".to_string(),
-            "https://archives.nseindia.com/content/historical/EQUITIES/{year}/{MMM}/cm{day}{MMM}{year}bhav.csv.zip".to_string(),
-            "https://nsearchives.nseindia.com/content/historical/EQUITIES/{year}/{MMM}/cm{day}{MMM}{year}bhav.csv.zip".to_string(),
-        ],
-        nse_index: vec![
-            "https://nsearchives.nseindia.com/content/indices/ind_close_all_{ddmmyyyy}.csv".to_string(),
-            "https://www.nseindia.com/archives/nseidx/bhav.csv".to_string(),
-        ],
-        bse_equity: vec![
-            "https://www.bseindia.com/download/BhavCopy/Equity/BhavCopy_BSE_CM_0_0_0_{date_key}_F_0000.CSV".to_string(),
-            "https://api.bseindia.com/BseIndiaAPI/api/GetBhavcopydata/w?flag=1&segment=equity&date={date_key}".to_string(),
-            "https://www.bseindia.com/download/BhavCopy/Equity/EQ{ddmmyy}_CSV.ZIP".to_string(),
-        ],
-        bse_index: vec![
-            "https://www.bseindia.com/bsedata/Index_Bhavcopy/IndexSummary_{ddmmyyyy}.csv".to_string(),
-            "https://api.bseindia.com/BseIndiaAPI/api/GetBhavcopydata/w?flag=1&segment=IndexSum&date={date_key}".to_string(),
-        ],
+    #[cfg(feature = "plugin-india-bhavcopy")]
+    {
+        eod_plugin_india_bhavcopy::config::default_templates()
+    }
+    #[cfg(not(feature = "plugin-india-bhavcopy"))]
+    {
+        BhavcopyDefaultTemplates {
+            nse_equity: vec![
+                "https://nsearchives.nseindia.com/products/content/sec_bhavdata_full_{ddmmyyyy}.csv"
+                    .to_string(),
+                "https://nsearchives.nseindia.com/content/cm/BhavCopy_NSE_CM_0_0_0_{date_key}_F_0000.csv.zip"
+                    .to_string(),
+                "https://archives.nseindia.com/content/historical/EQUITIES/{year}/{MMM}/cm{day}{MMM}{year}bhav.csv.zip"
+                    .to_string(),
+                "https://nsearchives.nseindia.com/content/historical/EQUITIES/{year}/{MMM}/cm{day}{MMM}{year}bhav.csv.zip"
+                    .to_string(),
+            ],
+            nse_index: vec![
+                "https://nsearchives.nseindia.com/content/indices/ind_close_all_{ddmmyyyy}.csv"
+                    .to_string(),
+                "https://www.nseindia.com/archives/nseidx/bhav.csv".to_string(),
+            ],
+            bse_equity: vec![
+                "https://www.bseindia.com/download/BhavCopy/Equity/BhavCopy_BSE_CM_0_0_0_{date_key}_F_0000.CSV"
+                    .to_string(),
+                "https://api.bseindia.com/BseIndiaAPI/api/GetBhavcopydata/w?flag=1&segment=equity&date={date_key}"
+                    .to_string(),
+                "https://www.bseindia.com/download/BhavCopy/Equity/EQ{ddmmyy}_CSV.ZIP".to_string(),
+            ],
+            bse_index: vec![
+                "https://www.bseindia.com/bsedata/Index_Bhavcopy/IndexSummary_{ddmmyyyy}.csv"
+                    .to_string(),
+                "https://api.bseindia.com/BseIndiaAPI/api/GetBhavcopydata/w?flag=1&segment=IndexSum&date={date_key}"
+                    .to_string(),
+            ],
+        }
     }
 }
 
@@ -103,8 +129,7 @@ pub(crate) fn save_bhavcopy_settings_blocking(
     Ok(OperationResult { success: true })
 }
 
-/// AUD-C-06: saved URL overrides must expand to https URLs on nseindia.com or
-/// bseindia.com. The same rule is applied again when candidates are built.
+#[cfg(not(feature = "plugin-india-bhavcopy"))]
 pub fn validate_url_overrides(settings: &BhavcopySettings) -> AppResult<()> {
     let sample_date = chrono::NaiveDate::from_ymd_opt(2024, 1, 2).expect("valid sample date");
     for (label, value) in [
@@ -124,6 +149,7 @@ pub fn validate_url_overrides(settings: &BhavcopySettings) -> AppResult<()> {
     Ok(())
 }
 
+#[cfg(not(feature = "plugin-india-bhavcopy"))]
 pub fn default_settings() -> BhavcopySettings {
     BhavcopySettings {
         exchanges: ExchangeSelection {
@@ -133,8 +159,6 @@ pub fn default_settings() -> BhavcopySettings {
             bse_index: false,
         },
         workers: 2,
-        // Legacy excluded_series is retained for persisted/API/recovery compatibility,
-        // but new downloads do not exclude any series during ingestion.
         excluded_series: Vec::new(),
         nse_equity_url_override: None,
         nse_index_url_override: None,
@@ -143,6 +167,7 @@ pub fn default_settings() -> BhavcopySettings {
     }
 }
 
+#[cfg(not(feature = "plugin-india-bhavcopy"))]
 pub fn merge_settings_with_defaults(stored: StoredBhavcopySettings) -> BhavcopySettings {
     let defaults = default_settings();
     BhavcopySettings {
@@ -158,6 +183,7 @@ pub fn merge_settings_with_defaults(stored: StoredBhavcopySettings) -> BhavcopyS
     }
 }
 
+#[cfg(not(feature = "plugin-india-bhavcopy"))]
 pub fn normalize_settings(settings: BhavcopySettings) -> BhavcopySettings {
     BhavcopySettings {
         exchanges: settings.exchanges,
@@ -182,6 +208,7 @@ pub fn normalize_settings(settings: BhavcopySettings) -> BhavcopySettings {
     }
 }
 
+#[cfg(not(feature = "plugin-india-bhavcopy"))]
 pub fn normalize_batch_config(config: BatchDownloadConfig) -> AppResult<BatchDownloadConfig> {
     if matches!(config.mode, DownloadMode::Range) {
         parse_trade_date(&config.start_date)?;
@@ -190,10 +217,6 @@ pub fn normalize_batch_config(config: BatchDownloadConfig) -> AppResult<BatchDow
             return Err("Start date must be on or before end date.".to_string());
         }
     }
-    // Repair re-download only has meaning in Range mode: every other mode
-    // intentionally skips dates the store already covers (see the per-task
-    // guards in mod.rs), so accepting the flag elsewhere would silently
-    // promise a replacement that never happens.
     if config.force_redownload && !matches!(config.mode, DownloadMode::Range) {
         return Err(
             "Repair re-download is only available in Date Range mode: other modes skip dates that are already imported."
@@ -227,6 +250,7 @@ pub fn normalize_batch_config(config: BatchDownloadConfig) -> AppResult<BatchDow
     })
 }
 
+#[cfg(not(feature = "plugin-india-bhavcopy"))]
 pub fn normalize_excluded_series(values: Vec<String>) -> Vec<String> {
     let mut seen = HashSet::<String>::new();
     values
