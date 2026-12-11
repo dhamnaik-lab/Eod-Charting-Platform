@@ -1,12 +1,18 @@
 //! Tier 1 India Bhavcopy backend plugin crate (`host_api_v1`).
 //!
-//! Phase 2-A1 scaffolds the plugin crate, manifest, `PreImportHook`, pure exchange
-//! calendar helper, and official watchlist URL allowlist validation without moving
-//! legacy Tauri Bhavcopy modules yet.
+//! Phase 2-A1 scaffolded the plugin crate, manifest, `PreImportHook`, pure exchange
+//! calendar provider, and official watchlist URL allowlist validation.
+//! Phase 2-A2 extracts pure, Tauri-free Bhavcopy ZIP, BSE JSON archive, CSV/index alias,
+//! URL template, and pure calendar helpers into this crate for Core delegation.
 
+pub mod calendar_pure;
+pub mod csv_helpers;
 pub mod helpers;
+pub mod json_archive;
 pub mod manifest;
 pub mod pre_import;
+pub mod url_templates;
+pub mod zip_extract;
 
 use eod_plugin_sdk::v1::{
     EodBackendPlugin, ExchangeCalendarProvider, HostContext, PluginError, PluginManifestV1,
@@ -130,10 +136,28 @@ impl EodBackendPlugin for IndiaBhavcopyPlugin {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::calendar_pure::{
+        calendar_date_key, format_exchange_log_label, format_source_category_label,
+        full_history_start_for_exchange, generate_calendar_days, parse_trade_date,
+        special_trading_day_name, update_end_trade_date_for, validate_holiday_date,
+        NSE_FULL_HISTORY_START,
+    };
+    use crate::csv_helpers::{
+        build_csv_header_index, is_missing_index_value, normalize_index_key,
+        normalize_trade_date_value, parse_decimal, validate_index_ohlc,
+    };
     use crate::helpers::map_index_symbol;
+    use crate::json_archive::normalize_bse_index_archive_json;
     use crate::manifest::{MANAGED_DB_DIRS, MUTATING_ACTIONS, PROTECTED_SETTINGS};
     use crate::pre_import::{NIFTY_REVIEW_REQUIRED_REASON, NSE_SERIES_REJECTION_REASON};
+    use crate::url_templates::{
+        apply_template, bhavcopy_referer_for_exchange, build_bse_index_archive_url,
+        normalize_bse_api_filename, parse_bse_api_filename, validated_bse_filename_url,
+    };
+    use crate::zip_extract::extract_first_csv_from_zip;
+    use chrono::NaiveDate;
     use eod_plugin_sdk::v1::{PreImportDecision, TradingDayStatus};
+    use std::io::{Cursor, Write};
     use std::path::Path;
 
     #[test]
@@ -302,5 +326,141 @@ mod tests {
             .handle_command(&ctx, "unknown_action", Value::Null)
             .unwrap_err();
         assert_eq!(err.code, "PLUGIN_UNSUPPORTED_ACTION");
+    }
+
+    #[test]
+    fn p2a2_extracted_zip_and_bse_json_archive_helpers_work_offline() {
+        let mut cursor = Cursor::new(Vec::new());
+        {
+            let mut writer = zip::ZipWriter::new(&mut cursor);
+            let options = zip::write::FileOptions::default()
+                .compression_method(zip::CompressionMethod::Stored);
+            writer.start_file("readme.md", options).unwrap();
+            writer.write_all(b"ignore").unwrap();
+            writer.start_file("cm2026.csv", options).unwrap();
+            writer.write_all(b"SYMBOL,CLOSE\nSBIN,820\n").unwrap();
+            writer.finish().unwrap();
+        }
+        let extracted = extract_first_csv_from_zip(cursor.get_ref())
+            .unwrap()
+            .expect("should extract first csv");
+        assert_eq!(extracted, b"SYMBOL,CLOSE\nSBIN,820\n");
+        assert!(extract_first_csv_from_zip(b"not-a-zip").unwrap().is_none());
+
+        let bse_json = br#"{"Table":[{"I_name":"S&P BSE SENSEX","date":"2026-12-11T00:00:00","I_open":81000,"I_high":81500,"I_low":80900,"I_close":81400,"Prev_Close":80950,"Volume":"1.25"}]}"#;
+        let normalized_csv = normalize_bse_index_archive_json(bse_json, "2026-12-11")
+            .unwrap()
+            .expect("should emit normalized CSV");
+        assert!(normalized_csv.contains("INDEX_NAME,INDEX_DATE"));
+        assert!(normalized_csv.contains("S&P BSE SENSEX,2026-12-11,81000,81500,80900,81400,80950,12500000"));
+        assert!(
+            normalize_bse_index_archive_json(br#"{"Table":[]}"#, "2026-12-11")
+                .unwrap()
+                .is_none()
+        );
+        assert!(
+            normalize_bse_index_archive_json(bse_json, "2026-12-10").is_err(),
+            "date mismatch must fail closed"
+        );
+    }
+
+    #[test]
+    fn p2a2_extracted_url_templates_csv_and_calendar_helpers_preserve_contracts() {
+        let date = NaiveDate::from_ymd_opt(2026, 7, 8).unwrap();
+        assert_eq!(
+            apply_template(
+                "https://archives.nseindia.com/{year}/{MMM}/cm{day}{MMM}{year}_{date_key}_{ddmmyyyy}_{ddmmyy}_{yyyymmdd}.csv",
+                date
+            ),
+            "https://archives.nseindia.com/2026/JUL/cm08JUL2026_20260708_08072026_080726_2026-07-08.csv"
+        );
+        assert_eq!(
+            build_bse_index_archive_url(date),
+            "https://api.bseindia.com/BseIndiaAPI/api/IndexArchDailyAllPar/w?fmdt=08/07/2026&index=All&period=D&todt=08/07/2026"
+        );
+        assert_eq!(
+            bhavcopy_referer_for_exchange("BSE_INDEX"),
+            "https://www.bseindia.com/bsedata/Index_Bhavcopy/"
+        );
+        assert_eq!(
+            normalize_bse_api_filename("dsIndexSum", "foo_08072026.csv"),
+            "IndexSummary_08072026.csv"
+        );
+
+        let parsed_name = parse_bse_api_filename(
+            br#"{"dsedcudiff":[{"filename":"BhavCopy_BSE_CM_0_0_0_20260708_F_0000.CSV"}]}"#,
+            "dsedcudiff",
+        )
+        .unwrap();
+        assert_eq!(
+            parsed_name.as_deref(),
+            Some("BhavCopy_BSE_CM_0_0_0_20260708_F_0000.CSV")
+        );
+        let (download_url, zipped) = validated_bse_filename_url(
+            "https://www.bseindia.com/download/BhavCopy/Equity/",
+            "dsedcudiff",
+            "BhavCopy_BSE_CM_0_0_0_20260708_F_0000.CSV",
+            "2026-07-08",
+        )
+        .unwrap();
+        assert!(!zipped);
+        assert!(download_url.ends_with("BhavCopy_BSE_CM_0_0_0_20260708_F_0000.CSV"));
+        assert!(validated_bse_filename_url(
+            "https://www.bseindia.com/download/BhavCopy/Equity/",
+            "dsedcudiff",
+            "../evil_20260708.csv",
+            "2026-07-08",
+        )
+        .is_err());
+
+        assert_eq!(
+            build_csv_header_index(&["\u{FEFF}Open Index Value".to_string()]),
+            vec!["OPEN_INDEX_VALUE".to_string()]
+        );
+        assert_eq!(
+            normalize_trade_date_value("13-Jul-20").as_deref(),
+            Some("2020-07-13")
+        );
+        assert_eq!(normalize_index_key("S&P CNX 500"), "SPCNX500");
+        assert_eq!(map_index_symbol("S&P CNX 500"), "NIFTY500");
+        assert_eq!(map_index_symbol("LIX 15"), "NIFTY100LIQUID15");
+        assert_eq!(map_index_symbol("NIFTY SMLCAP 100"), "SMALLCAP100");
+        assert!(is_missing_index_value("N/A"));
+        assert_eq!(parse_decimal("1,234.50"), 1234.5);
+        assert!(validate_index_ohlc([100.0, 110.0, 95.0, 105.0]).is_ok());
+        assert!(validate_index_ohlc([100.0, 90.0, 95.0, 105.0]).is_err());
+
+        assert_eq!(calendar_date_key("2026-11-08 archive"), "2026-11-08");
+        assert_eq!(
+            special_trading_day_name("NSE", "2026-11-08"),
+            Some("Muhurat Trading")
+        );
+        let plugin = IndiaBhavcopyPlugin::new();
+        assert_eq!(
+            plugin
+                .calendar_provider()
+                .unwrap()
+                .classify_date("NSE", "2026-11-08")
+                .unwrap(),
+            TradingDayStatus::TradingDay
+        );
+        assert!(validate_holiday_date("2026-11-24").is_ok());
+        assert!(validate_holiday_date("2026-02-30").is_err());
+        assert_eq!(
+            parse_trade_date("2026-07-08").unwrap(),
+            NaiveDate::from_ymd_opt(2026, 7, 8).unwrap()
+        );
+        assert_eq!(
+            generate_calendar_days("2026-07-08", "2026-07-10").unwrap(),
+            vec!["2026-07-08", "2026-07-09", "2026-07-10"]
+        );
+        assert_eq!(update_end_trade_date_for(date, 17), "2026-07-07");
+        assert_eq!(update_end_trade_date_for(date, 18), "2026-07-08");
+        assert_eq!(
+            full_history_start_for_exchange("NSE"),
+            NSE_FULL_HISTORY_START
+        );
+        assert_eq!(format_exchange_log_label("NSE_INDEX"), "NSE Index");
+        assert_eq!(format_source_category_label("NSE_INDEX"), "NSE Indices");
     }
 }

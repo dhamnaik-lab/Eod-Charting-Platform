@@ -1,5 +1,7 @@
 //! Pure India exchange calendar, index-symbol normalization, and official watchlist URL helpers.
 
+use crate::calendar_pure::special_trading_day_name;
+pub use crate::csv_helpers::map_index_symbol;
 use crate::manifest::SUPPORTED_EXCHANGES;
 use chrono::{Datelike, NaiveDate, Weekday};
 use eod_plugin_sdk::v1::{ExchangeCalendarProvider, PluginError, PluginResult, TradingDayStatus};
@@ -14,10 +16,9 @@ pub struct ValidatedOfficialWatchlistUrl {
     pub referer: &'static str,
 }
 
-/// Pure weekend/weekday calendar provider for Indian exchanges.
+/// Pure weekend/weekday and special-session calendar provider for Indian exchanges.
 ///
-/// Database-backed exchange holiday snapshots and special trading sessions migrate
-/// in subsequent Phase 2-A slices.
+/// Database-backed exchange holiday snapshots migrate in subsequent Phase 2-A slices.
 #[derive(Clone, Copy, Debug, Default)]
 pub struct IndiaExchangeCalendarProvider;
 
@@ -38,36 +39,21 @@ impl ExchangeCalendarProvider for IndiaExchangeCalendarProvider {
             )));
         }
 
-        let date = NaiveDate::parse_from_str(trade_date.trim(), "%Y-%m-%d").map_err(|_| {
+        let trimmed_date = trade_date.trim();
+        let date = NaiveDate::parse_from_str(trimmed_date, "%Y-%m-%d").map_err(|_| {
             PluginError::invalid_input(format!(
-                "Invalid trade_date '{}' (expected YYYY-MM-DD).",
-                trade_date.trim()
+                "Invalid trade_date '{trimmed_date}' (expected YYYY-MM-DD)."
             ))
         })?;
+
+        if special_trading_day_name(&normalized_exchange, trimmed_date).is_some() {
+            return Ok(TradingDayStatus::TradingDay);
+        }
 
         match date.weekday() {
             Weekday::Sat | Weekday::Sun => Ok(TradingDayStatus::Weekend),
             _ => Ok(TradingDayStatus::TradingDay),
         }
-    }
-}
-
-/// Normalize Indian index name aliases to canonical chart symbols.
-pub fn map_index_symbol(raw_name: &str) -> String {
-    let cleaned = raw_name
-        .trim()
-        .to_ascii_uppercase()
-        .replace(['-', '_'], " ");
-    let collapsed = cleaned.split_whitespace().collect::<Vec<_>>().join(" ");
-    match collapsed.as_str() {
-        "NIFTY" | "NIFTY 50" | "NIFTY50" | "CNX NIFTY" | "S&P CNX NIFTY" | "NSE NIFTY" => {
-            "NIFTY".to_string()
-        }
-        "NIFTY BANK" | "BANK NIFTY" | "CNX BANK" | "BANKNIFTY" => "BANKNIFTY".to_string(),
-        "NIFTY FIN SERVICE" | "NIFTY FINANCIAL SERVICES" | "FINNIFTY" => "FINNIFTY".to_string(),
-        "NIFTY MIDCAP SELECT" | "MIDCPNIFTY" => "MIDCPNIFTY".to_string(),
-        "SENSEX" | "BSE SENSEX" | "S&P BSE SENSEX" => "SENSEX".to_string(),
-        _ => collapsed,
     }
 }
 
