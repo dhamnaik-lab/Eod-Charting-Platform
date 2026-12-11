@@ -8,11 +8,11 @@ use tauri::AppHandle;
 
 use super::storage_mode_get_latest_imported_trade_date;
 use crate::bhavcopy::transport::normalize_exchange_key;
-#[cfg(not(feature = "plugin-india-bhavcopy"))]
-use crate::bhavcopy::types::{DownloadOutcome, ExchangeSelection};
 use crate::bhavcopy::types::{
     AppResult, DownloadMode, DownloadResult, DownloadTask, MarketHoliday, SpecialTradingSession,
 };
+#[cfg(not(feature = "plugin-india-bhavcopy"))]
+use crate::bhavcopy::types::{DownloadOutcome, ExchangeSelection};
 
 #[cfg(feature = "plugin-india-bhavcopy")]
 pub use eod_plugin_india_bhavcopy::calendar_pure::{

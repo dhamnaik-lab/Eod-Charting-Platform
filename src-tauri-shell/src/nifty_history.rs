@@ -33,8 +33,10 @@ use std::path::{Path, PathBuf};
 use std::sync::{Mutex, OnceLock};
 use tauri::AppHandle;
 
+#[cfg(all(test, feature = "plugin-india-bhavcopy"))]
+pub(crate) use eod_plugin_india_bhavcopy::nifty_history_pure::historical_date;
 #[cfg(feature = "plugin-india-bhavcopy")]
-pub(crate) use eod_plugin_india_bhavcopy::nifty_history_pure::{historical_date, validate_ohlc};
+pub(crate) use eod_plugin_india_bhavcopy::nifty_history_pure::validate_ohlc;
 #[cfg(feature = "plugin-india-bhavcopy")]
 use eod_plugin_india_bhavcopy::nifty_history_pure::{
     parse_local, parse_official, validate_window, verify_rows, NIFTY_ALIASES as ALIASES,

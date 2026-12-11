@@ -730,9 +730,11 @@ mod p2a3_tests {
     fn p2a3_watchlists_delegate_official_exchange_check_to_india_plugin() {
         assert!(normalize_watchlist_source_meta(Some(&sample_meta("NSE"))).is_ok());
         assert!(normalize_watchlist_source_meta(Some(&sample_meta("BSE"))).is_ok());
-        assert!(normalize_watchlist_source_meta(Some(&sample_meta("NASDAQ")))
-            .unwrap_err()
-            .contains("Unsupported watchlist source exchange"));
+        assert!(
+            normalize_watchlist_source_meta(Some(&sample_meta("NASDAQ")))
+                .unwrap_err()
+                .contains("Unsupported watchlist source exchange")
+        );
     }
 
     #[cfg(not(feature = "plugin-india-bhavcopy"))]

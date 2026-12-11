@@ -22,17 +22,17 @@ use crate::bhavcopy::types::AppResult;
 #[cfg(all(test, feature = "plugin-india-bhavcopy"))]
 use eod_plugin_india_bhavcopy::holiday_parsers::parse_bse_notice;
 #[cfg(feature = "plugin-india-bhavcopy")]
+use eod_plugin_india_bhavcopy::holiday_parsers::{
+    parse_bse_base, parse_nse_cash_market, parse_official_holiday_csv, parse_registered_document,
+    parser_for_exchange, validate_bse_2026_amendment, validate_holiday_source_url, validate_rows,
+    ImportedHoliday, BSE_2026_AMEND, BSE_2026_BASE, NSE_URL,
+};
+#[cfg(feature = "plugin-india-bhavcopy")]
 pub use eod_plugin_india_bhavcopy::holiday_parsers::{
     HolidayCalendarView, HolidaySourceRow, OfficialHolidayAcceptedSnapshot,
     OfficialHolidayCsvGroup, OfficialHolidayCsvImportResult, OfficialHolidayCsvPreview,
     OfficialHolidayEntry, OfficialHolidayExchangePreview, OfficialHolidayRow,
     OfficialHolidaySyncPreview, OfficialHolidaySyncResult,
-};
-#[cfg(feature = "plugin-india-bhavcopy")]
-use eod_plugin_india_bhavcopy::holiday_parsers::{
-    parse_bse_base, parse_nse_cash_market, parse_official_holiday_csv, parse_registered_document,
-    parser_for_exchange, validate_bse_2026_amendment, validate_holiday_source_url, validate_rows,
-    ImportedHoliday, BSE_2026_AMEND, BSE_2026_BASE, NSE_URL,
 };
 
 #[cfg(not(feature = "plugin-india-bhavcopy"))]
