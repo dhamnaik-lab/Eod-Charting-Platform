@@ -1,8 +1,9 @@
 #[cfg(not(feature = "plugin-india-bhavcopy"))]
-use chrono::Datelike;
-use chrono::NaiveDate;
+use chrono::{Datelike, NaiveDate};
 
+#[cfg(not(feature = "plugin-india-bhavcopy"))]
 use crate::bhavcopy::transport::is_approved_official_url_text;
+#[cfg(not(feature = "plugin-india-bhavcopy"))]
 use crate::bhavcopy::types::Candidate;
 
 pub mod bse;
@@ -11,6 +12,8 @@ pub mod nse;
 pub use bse::*;
 pub use nse::*;
 
+#[cfg(feature = "plugin-india-bhavcopy")]
+pub use eod_plugin_india_bhavcopy::config::override_candidate;
 #[cfg(feature = "plugin-india-bhavcopy")]
 pub use eod_plugin_india_bhavcopy::url_templates::{
     apply_template, short_month_name, EXCHANGE_UDIFF_START,
@@ -21,6 +24,7 @@ pub const EXCHANGE_UDIFF_START: &str = "2024-07-08";
 
 /// AUD-C-06: a URL override becomes a candidate only when the expanded URL is
 /// https on an official nseindia.com or bseindia.com host.
+#[cfg(not(feature = "plugin-india-bhavcopy"))]
 pub fn override_candidate(template: &str, date: NaiveDate) -> Option<Candidate> {
     let url = apply_template(template, date);
     if !is_approved_official_url_text(&url) {

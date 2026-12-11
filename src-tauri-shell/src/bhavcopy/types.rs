@@ -1,8 +1,18 @@
-use serde::{Deserialize, Serialize};
+#[cfg(not(feature = "plugin-india-bhavcopy"))]
+use serde::Deserialize;
+use serde::Serialize;
 use std::collections::HashSet;
 
 pub type AppResult<T> = Result<T, String>;
 
+#[cfg(feature = "plugin-india-bhavcopy")]
+pub use eod_plugin_india_bhavcopy::config::{
+    BatchDownloadConfig, BhavcopyDefaultTemplates, BhavcopySettings, Candidate, DownloadMode,
+    DownloadOutcome, DownloadResult, ExchangeSelection, MarketHoliday, NseIndexHistoryResponse,
+    NseIndexHistoryRow, NseIndexHistoryTask, SpecialTradingSession, StoredBhavcopySettings,
+};
+
+#[cfg(not(feature = "plugin-india-bhavcopy"))]
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub enum DownloadOutcome {
@@ -20,6 +30,7 @@ pub enum DownloadOutcome {
     ReportingWarning,
 }
 
+#[cfg(not(feature = "plugin-india-bhavcopy"))]
 impl DownloadOutcome {
     pub(crate) fn as_str(self) -> &'static str {
         match self {
@@ -39,6 +50,7 @@ impl DownloadOutcome {
     }
 }
 
+#[cfg(not(feature = "plugin-india-bhavcopy"))]
 #[derive(Clone, Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct DownloadResult {
@@ -54,6 +66,7 @@ pub struct DownloadResult {
     pub message: String,
 }
 
+#[cfg(not(feature = "plugin-india-bhavcopy"))]
 impl DownloadResult {
     pub(crate) fn with_outcome(mut self, outcome: DownloadOutcome) -> Self {
         self.outcome = outcome;
@@ -61,6 +74,7 @@ impl DownloadResult {
     }
 }
 
+#[cfg(not(feature = "plugin-india-bhavcopy"))]
 #[derive(Clone, Debug, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct ExchangeSelection {
@@ -70,6 +84,7 @@ pub struct ExchangeSelection {
     pub bse_index: bool,
 }
 
+#[cfg(not(feature = "plugin-india-bhavcopy"))]
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(rename_all = "camelCase")]
 pub enum DownloadMode {
@@ -78,6 +93,7 @@ pub enum DownloadMode {
     FullHistory,
 }
 
+#[cfg(not(feature = "plugin-india-bhavcopy"))]
 #[derive(Clone, Debug, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct BhavcopySettings {
@@ -90,6 +106,7 @@ pub struct BhavcopySettings {
     pub bse_index_url_override: Option<String>,
 }
 
+#[cfg(not(feature = "plugin-india-bhavcopy"))]
 #[derive(Clone, Debug, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct StoredBhavcopySettings {
@@ -102,6 +119,7 @@ pub struct StoredBhavcopySettings {
     pub bse_index_url_override: Option<String>,
 }
 
+#[cfg(not(feature = "plugin-india-bhavcopy"))]
 #[derive(Clone, Debug, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct BatchDownloadConfig {
@@ -115,10 +133,6 @@ pub struct BatchDownloadConfig {
     pub nse_index_url_override: Option<String>,
     pub bse_equity_url_override: Option<String>,
     pub bse_index_url_override: Option<String>,
-    /// Repair switch: plan every session in the range even when the store
-    /// already covers it. Deliberately explicit (default false) because normal
-    /// Range behaviour is gap-filling, not rewriting
-    /// (see tests::test_range_mode_prefilters_already_imported_trading_days).
     #[serde(default)]
     pub force_redownload: bool,
 }
@@ -135,6 +149,7 @@ pub struct ProgressPayload {
     pub message: String,
 }
 
+#[cfg(not(feature = "plugin-india-bhavcopy"))]
 #[derive(Clone, Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct BhavcopyDefaultTemplates {
@@ -144,6 +159,7 @@ pub struct BhavcopyDefaultTemplates {
     pub bse_index: Vec<String>,
 }
 
+#[cfg(not(feature = "plugin-india-bhavcopy"))]
 #[derive(Clone, Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct MarketHoliday {
@@ -153,6 +169,7 @@ pub struct MarketHoliday {
     pub source: String,
 }
 
+#[cfg(not(feature = "plugin-india-bhavcopy"))]
 #[derive(Clone, Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct SpecialTradingSession {
@@ -163,6 +180,7 @@ pub struct SpecialTradingSession {
     pub source: String,
 }
 
+#[cfg(not(feature = "plugin-india-bhavcopy"))]
 #[derive(Clone, Debug)]
 pub struct Candidate {
     pub url: String,
@@ -172,6 +190,7 @@ pub struct Candidate {
     pub bse_index_archive_json: bool,
 }
 
+#[cfg(not(feature = "plugin-india-bhavcopy"))]
 impl Candidate {
     pub fn direct(url: String, zipped: bool) -> Self {
         Self {
@@ -204,6 +223,7 @@ impl Candidate {
     }
 }
 
+#[cfg(not(feature = "plugin-india-bhavcopy"))]
 #[derive(Clone, Debug)]
 pub struct NseIndexHistoryTask {
     pub index_type: String,
@@ -266,6 +286,7 @@ pub struct ParseInsertResult {
     pub debug: Option<String>,
 }
 
+#[cfg(not(feature = "plugin-india-bhavcopy"))]
 #[derive(Debug, Deserialize)]
 pub struct NseIndexHistoryResponse {
     pub data: Option<Vec<NseIndexHistoryRow>>,
@@ -274,6 +295,7 @@ pub struct NseIndexHistoryResponse {
     pub show_message: Option<String>,
 }
 
+#[cfg(not(feature = "plugin-india-bhavcopy"))]
 #[derive(Clone, Debug, Deserialize)]
 pub struct NseIndexHistoryRow {
     #[serde(rename = "EOD_INDEX_NAME")]
