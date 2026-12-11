@@ -21,7 +21,8 @@ import { CorporateActionClassicWorkspace, CorporateActionClassicDialog } from '@
 import { CorporateActionWorkspace, type CorporateActionSection } from '@/plugins/india-ca/corporateActions/workspace/CorporateActionWorkspace';
 import { CorporateActionManagedWindow, CORPORATE_ACTION_WINDOW_ID } from '@/plugins/india-ca/corporateActions/workspace/CorporateActionManagedWindow';
 import { CorporateActionMaintenanceWorkspace, type CorporateActionMaintenanceSection } from '@/plugins/india-ca/corporateActions/maintenance/CorporateActionMaintenanceWorkspace';
-import { CLASSIC_ACTION_TYPES, type ClassicActionRow, type ClassicStatus } from '@/plugins/india-ca/corporateActions/workspace/corporateActionClassicModel';
+import { describeCollection, reviewedEvents } from '@/plugins/india-ca/corporateActions/workspace/caGuidance';
+import { classicIdentityLabel, CLASSIC_ACTION_TYPES, type ClassicActionRow, type ClassicStatus } from '@/plugins/india-ca/corporateActions/workspace/corporateActionClassicModel';
 import { isInformationalCorporateAnnouncement } from '@/plugins/india-ca/corporateActions/legacy/corporateActionAnnouncementClassification';
 import { APPROVAL_HISTORY_PAGE_SIZE, appendApprovalHistoryPage, describeDividendDispatchFailure, formatApprovalTime } from '@/plugins/india-ca/corporateActions/legacy/corporateActionApprovalReports';
 import { useEffect, useMemo, useRef, useState } from 'react';
@@ -532,6 +533,7 @@ function UnifiedCorporateActions({
   const [importExchange, setImportExchange] = useState(activeInstrument?.exchange ?? 'NSE');
   const [officialFetchExchangeSelection, setOfficialFetchExchangeSelection] =
     useState<OfficialFetchExchangeSelection>('BOTH');
+  const [collection, setCollection] = useState<Record<string, string>>({});
   const [officialFetchLog, setOfficialFetchLog] = useState<string[]>([]);
   const [bseFetchFailed, setBseFetchFailed] = useState(false);
   const [officialFetchRunning, setOfficialFetchRunning] = useState(false);
@@ -636,6 +638,7 @@ function UnifiedCorporateActions({
     mode: 'selected' | 'all-ready';
     importIds: number[];
     fingerprints: Record<number, string>;
+    events: ReturnType<typeof reviewedEvents>;
     scopeLabel: string;
     databasePath: string;
     generation: number;
@@ -733,6 +736,7 @@ function UnifiedCorporateActions({
   }, [hasDatabase, openRequestCount]);
 
   useEffect(() => {
+    setCollection({});
     setLastSuccessfulOfficialFetch(readCorporateActionNormalLastFetch(activeDatabasePath));
     setBseFetchFailed(false);
   }, [activeDatabasePath]);
@@ -2475,6 +2479,11 @@ function UnifiedCorporateActions({
     setOfficialFetchRunning(true);
     setBusy(true);
     setOfficialFetchLog([]);
+    const range = `${fetchFromDate} – ${fetchToDate}`;
+    setCollection(Object.fromEntries(selectedExchanges.map(name => [name, `${range} · Not attempted`])));
+    const recordCollection = (name: string, message: string) => {
+      setCollection(previous => ({ ...previous, [name]: `${range} · ${message}` }));
+    };
     setBseFetchFailed(false);
     setCorporateProgress({
       progress: 0,
@@ -2502,6 +2511,7 @@ function UnifiedCorporateActions({
       for (const selectedExchange of selectedExchanges) {
         if (!isCurrent()) return;
         if (officialFetchCancelRequested.current) throw new Error('Official fetch cancelled. Completed windows are saved; use Fetch Official to resume.');
+        recordCollection(selectedExchange, 'Fetching…');
         setOfficialFetchLog((current) => [
           ...current,
           `${selectedExchange} - Fetch started: ${fetchFromDate} to ${fetchToDate}${forceRefresh ? ' (forced)' : ''}`,
@@ -2528,6 +2538,7 @@ function UnifiedCorporateActions({
           });
           if (!isCurrent()) return;
           setLoadedImportRows(rows);
+          recordCollection(selectedExchange, describeCollection(result));
           totalRequestedDays += result.requestedDays;
           totalCachedDays += result.cachedDays;
           totalFetchedDays += result.fetchedDays;
@@ -2543,6 +2554,9 @@ function UnifiedCorporateActions({
           ]);
         } catch (error) {
           if (!isCurrent()) return;
+          recordCollection(selectedExchange, officialFetchCancelRequested.current
+            ? 'Stopped — check saved coverage before resuming'
+            : `Failed — check coverage and retry this exchange. ${getErrorMessage(error, 'Source unavailable.')}`);
           if (selectedExchange === 'BSE') {
             setBseFetchFailed(true);
             setImportExchange('BSE');
@@ -3250,9 +3264,10 @@ function UnifiedCorporateActions({
       activeInstrument,activeRequestedInstrument,adjustedMode,includeDividendAdjustments,includeRightsAdjustments,
     })).find((note): note is string => Boolean(note));
     const summary = `${receipt.stopped ? 'Apply stopped' : 'Apply finished'}: ${receipt.processed}/${receipt.requested} confirmed responses; ${receipt.approved} approved, ${receipt.linkedExisting} linked existing, ${receipt.alreadyApproved} already approved, ${receipt.failed} failed. Raw EOD prices were not changed.`;
-    const message = [summary,refreshNote,receipt.warnings.length ? `${receipt.warnings.length} warning(s): ${receipt.warnings.slice(0,3).join('; ')}` : null].filter(Boolean).join(' ');
+    const message = [receipt.stopped || receipt.failed ? 'Check Approved source records before retrying.' : null,summary,refreshNote,receipt.warnings.length ? `${receipt.warnings.length} warning(s): ${receipt.warnings.slice(0,3).join('; ')}` : null].filter(Boolean).join(' ');
     setStatus(message);
     setOfficialTaskProgress((current) => current ? {...current,message,endedAt:Date.now()} : null);
+    return message;
   };
 
   const approveRecommendedIdentityRows = async (rowsToApprove: CorporateActionImportRow[]) => {
@@ -3352,6 +3367,7 @@ function UnifiedCorporateActions({
       setOfficialApprovalConfirmation({
         mode, importIds: rows.map((row) => row.id), dividendImportIds, dividendDrafts,
         fingerprints: Object.fromEntries(rows.map((row) => [row.id, corporateActionApprovalFingerprint(row, latestScanByImportId.get(row.id))])),
+        events: reviewedEvents(classicRows, rows.map(row => row.id)),
         scopeLabel, databasePath, generation,
       });
       setOfficialTaskProgress(null);
@@ -3425,7 +3441,7 @@ function UnifiedCorporateActions({
         });
         if (!shouldContinue()) return;
         mergeOfficialValidationRows(checked.validationRows, checked.validationImportIds);
-        await approveOfficialImportRows(checked.rows, confirmation.databasePath, shouldContinue, report);
+        completedApprovalSummary = await approveOfficialImportRows(checked.rows, confirmation.databasePath, shouldContinue, report) ?? null;
       }
       if (!shouldContinue()) return;
       // Keep the full prepared queue while refreshing charts. A list read using
@@ -3452,7 +3468,7 @@ function UnifiedCorporateActions({
               ? ' (Dividend chart adjustments are currently off; enable Dividend adjustments in chart settings to view dividend-adjusted history.)'
               : ''
           : '';
-        completedApprovalSummary = `Explicit Dividend approval: ${dividendTotals.approved}/${dividendTotals.requested} committed; ${dividendTotals.blocked} blocked or already approved. Rust revalidated every item. No raw EOD prices changed.${dividendChartHint}`;
+        completedApprovalSummary = [completedApprovalSummary, `Explicit Dividend approval: ${dividendTotals.approved}/${dividendTotals.requested} committed; ${dividendTotals.blocked} blocked or already approved. Rust revalidated every item. No raw EOD prices changed.${dividendChartHint}`].filter(Boolean).join(' ');
       }
       if (!shouldContinue()) return;
       completedApprovalSummary ??= 'Reviewed corporate action approval completed.';
@@ -3475,7 +3491,7 @@ function UnifiedCorporateActions({
         message,startedAt,endedAt:Date.now()});
     } catch(error) {
       if (!shouldContinue()) return;
-      const failure = [completedApprovalSummary, getErrorMessage(error, 'Approval did not complete. Check Approved before retrying.')].filter(Boolean).join(' ');
+      const failure = ['Check History & Reports → Approved source records before retrying. Some changes may already be saved.', completedApprovalSummary, getErrorMessage(error, 'Approval did not complete.')].filter(Boolean).join(' ');
       setStatus(failure);
       setLastApprovalFailure({databasePath:confirmation.databasePath,at:new Date().toISOString(),message:failure});
       setOfficialTaskProgress((current) => current ? {...current,stage:'stopped',message:failure,endedAt:Date.now()} : null);
@@ -5139,6 +5155,7 @@ function UnifiedCorporateActions({
     updateOfficialImportSearchQuery('');
   };
   const renderClassicImports = () => <CorporateActionClassicWorkspace
+    validated={officialPreparationComplete} collection={collection}
     rows={classicRows} loadedCount={importRows.length} selectedIds={selectedImportIds}
     busy={busy} hasDatabase={hasDatabase} approved={showingApprovedImports} readOnly={section === 'reports'}
     exchange={officialFetchExchangeSelection} fromDate={fetchFromDate} toDate={fetchToDate}
@@ -6853,6 +6870,20 @@ function UnifiedCorporateActions({
         {section === 'actions' && officialApprovalConfirmation ?
           <CorporateActionClassicDialog title="Confirm Corporate Action approval" onClose={()=>{if(!busy)setOfficialApprovalConfirmation(null);}}>
             <p>Approve {officialApprovalConfirmation.importIds.length} Ready action(s) from {officialApprovalConfirmation.scopeLabel}.</p>
+            <p className="ca-review-database">Database: {officialApprovalConfirmation.databasePath}</p>
+            <strong>{officialApprovalConfirmation.events.length} events · {officialApprovalConfirmation.importIds.length} actions</strong>
+            <p>Fetch dates and source exchange do not limit approval. Check each entry below.</p>
+            <ol className="ca-review-events">
+              {officialApprovalConfirmation.events.map(event => {
+                const first = event.rows[0].record;
+                return <li key={event.key}>
+                  <strong>{first.exchange} · {classicIdentityLabel(first)} · {first.exDate || 'No ex-date'}</strong>
+                  {event.rows.map(({record, terms}) => <div key={record.id}>
+                    #{record.id} · {record.actionType} · {terms || record.purposeRaw}
+                  </div>)}
+                </li>;
+              })}
+            </ol>
             <p>Only these reviewed actions will be submitted. The app rechecks the active database, source evidence and prices before writing.</p>
             <p>Ready does not mean approved. Charts refresh after a successful approval.</p>
             <div style={buttonRowStyle}><button type="button" disabled={busy} onClick={()=>setOfficialApprovalConfirmation(null)}>Cancel</button>

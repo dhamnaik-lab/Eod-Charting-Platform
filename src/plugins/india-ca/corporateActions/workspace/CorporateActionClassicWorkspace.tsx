@@ -3,6 +3,7 @@ import { topModal } from '@/features/app/useDialogFocus';
 import { createPortal } from 'react-dom';
 import type { CorporateActionImportRow } from '@/platform';
 import { CLASSIC_ACTION_TYPES, CLASSIC_DEFAULT_SORT, classicIdentityLabel, classicVisibleEvents, classicVisibleReadyIds, groupClassicActionRows, type ClassicActionRow, type ClassicStatusFilter, isClassicIssue } from './corporateActionClassicModel';
+import { queueHint } from './caGuidance';
 import './corporateActionClassicWorkspace.css';
 
 export interface ClassicMenuItem { label: string; onClick: () => void; disabled?: boolean }
@@ -57,6 +58,8 @@ export function CorporateActionClassicDialog({ title, onClose, children, classNa
 export interface CorporateActionClassicWorkspaceProps {
   rows: readonly ClassicActionRow[];
   loadedCount: number;
+  validated?: boolean;
+  collection?: Record<string, string>;
   selectedIds: ReadonlySet<number>;
   busy: boolean;
   hasDatabase: boolean;
@@ -150,10 +153,12 @@ export function CorporateActionClassicWorkspace(p: CorporateActionClassicWorkspa
   const rootRef = useRef<HTMLDivElement>(null);
   const searchRef = useRef<HTMLInputElement>(null);
   const events = useMemo(() => groupClassicActionRows(p.rows), [p.rows]);
-  const visible = useMemo(() => classicVisibleEvents(events,statusFilter,sort,p.search,tableExchange),[events,statusFilter,sort,p.search,tableExchange]);
+  const scoped = useMemo(() => classicVisibleEvents(events,'all',sort,p.search,tableExchange),[events,sort,p.search,tableExchange]);
+  const visible = useMemo(() => scoped.filter(event => statusFilter === 'all' ||
+    (statusFilter === 'issues' ? isClassicIssue(event) : event.category === statusFilter)), [scoped,statusFilter]);
   const readyIds = useMemo(() => classicVisibleReadyIds(visible),[visible]);
-  const laterCount = useMemo(() => events.filter(event => event.category === 'later').length, [events]);
-  const issueCount = useMemo(() => events.filter(isClassicIssue).length, [events]);
+  const laterCount = useMemo(() => scoped.filter(event => event.category === 'later').length, [scoped]);
+  const issueCount = useMemo(() => scoped.filter(isClassicIssue).length, [scoped]);
   const selected = readyIds.filter(id => p.selectedIds.has(id));
   const focused = visible.find(event => event.key === focusedId) ?? visible[0];
   const start = Math.max(0, Math.min(visible.length - 1, Math.floor(scrollTop / rowHeight) - 8));
@@ -182,6 +187,18 @@ export function CorporateActionClassicWorkspace(p: CorporateActionClassicWorkspa
   return <div className="ca-classic-workspace" ref={rootRef} onKeyDown={event => {
     if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'f') { event.preventDefault(); searchRef.current?.focus(); }
   }}>
+    {!reviewOnly && <div className="ca-setup" aria-label="Action guidance">
+      <div>{p.busy ? p.message : queueHint(p.hasDatabase, !!p.validated, p.loadedCount, laterCount)}</div>
+      {Object.entries(p.collection ?? {}).map(([name, outcome]) => <div key={name}><b>{name}</b> · {outcome}</div>)}
+      {p.hasDatabase && !p.busy && p.loadedCount > 0 && <div>
+        Events before status filter:
+        {([['ready','Ready',scoped.filter(event => event.category === 'ready').length],
+          ['issues','Issues',issueCount], ['later','Deferred',laterCount], ['all','All',scoped.length]] as const)
+          .map(([value,label,count]) => <button key={value} type="button" aria-pressed={statusFilter === value}
+            onClick={() => { if (statusFilter !== value) { p.onFilterChange(); setStatusFilter(value); } }}>
+            {label} ({count})</button>)}
+      </div>}
+    </div>}
     {!reviewOnly && <div className="ca-classic-toolbar" aria-label="Corporate Action commands">
       <button type="button" disabled={p.busy || !p.hasDatabase || !p.fromDate || !p.toDate || p.fromDate > p.toDate} onClick={p.onFetch}>Fetch Data</button>
       <button type="button" title="Check all outstanding pending dates. Table exchange, Type, Status and Find only filter the table." disabled={p.busy || !p.hasDatabase} onClick={p.onValidate}>Load &amp; Validate</button>
@@ -260,7 +277,7 @@ export function CorporateActionClassicWorkspace(p: CorporateActionClassicWorkspa
             {end<visible.length?<tr aria-hidden="true"><td colSpan={columns.length+1} style={{height:(visible.length-end)*rowHeight,padding:0,border:0}} /></tr>:null}
           </tbody>
         </table>
-        {!visible.length?<p className="ca-classic-empty" role="status">{p.search.trim()?'No matching events. Clear search or adjust the filters.':p.busy?'Checking corporate actions…':p.loadedCount?(statusFilter === 'ready' ? 'No Ready actions. Open Issues to see what is still blocked.' : 'No actions match these filters.'):'Fetch official actions, then choose Load & Validate.'}</p>:null}
+        {!visible.length?<p className="ca-classic-empty" role="status">{!p.hasDatabase?'Open a database to continue.':p.search.trim()?'No matching events. Clear search or adjust the filters.':p.busy?'Checking corporate actions…':p.loadedCount?(statusFilter === 'ready' ? 'No Ready actions in this view. Check Issues, Deferred or All.' : 'No actions match these filters.'):p.validated?'No pending records loaded.':'Fetch official actions, then choose Load & Validate.'}</p>:null}
       </div>
       {detailsOpen && viewport.width>=1100?<aside className="ca-classic-inspector"><header><strong>Action details</strong><button type="button" onClick={()=>setDetailsOpen(false)}>Close</button></header>{details}</aside>:null}
     </div>

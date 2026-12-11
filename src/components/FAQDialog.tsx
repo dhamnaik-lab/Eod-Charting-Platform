@@ -126,7 +126,7 @@ export function FAQDialog() {
         <Section title="Corporate Actions">
           <Item
             question="Splits & Bonuses"
-            answer="Tools are available to adjust historical data for splits, bonuses, or name changes to maintain chart continuity."
+            answer="Open a database and choose Corporate Actions / Identity. Fetch Data collects the chosen exchanges and dates. Load & Validate checks the outstanding queue across dates. Inspect Details and Deferred types, then explicitly approve only reviewed Ready actions. Check History & Reports before retrying an interrupted approval."
           />
         </Section>
 
