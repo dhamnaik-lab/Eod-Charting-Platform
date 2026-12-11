@@ -8,9 +8,10 @@ use tauri::AppHandle;
 
 use super::storage_mode_get_latest_imported_trade_date;
 use crate::bhavcopy::transport::normalize_exchange_key;
+#[cfg(not(feature = "plugin-india-bhavcopy"))]
+use crate::bhavcopy::types::{DownloadOutcome, ExchangeSelection};
 use crate::bhavcopy::types::{
-    AppResult, DownloadMode, DownloadOutcome, DownloadResult, DownloadTask, ExchangeSelection,
-    MarketHoliday, SpecialTradingSession,
+    AppResult, DownloadMode, DownloadResult, DownloadTask, MarketHoliday, SpecialTradingSession,
 };
 
 #[cfg(feature = "plugin-india-bhavcopy")]
@@ -22,6 +23,11 @@ pub use eod_plugin_india_bhavcopy::calendar_pure::{
     update_end_trade_date_for, validate_holiday_date, weekday_name, BSE_FULL_HISTORY_START,
     BSE_INDEX_FULL_HISTORY_START, BSE_SPECIAL_TRADING_DAYS, NSE_FULL_HISTORY_START,
     NSE_INDEX_FULL_HISTORY_START, NSE_SPECIAL_TRADING_DAYS, UPDATE_SAME_DAY_PROBE_AFTER_LOCAL_HOUR,
+};
+#[cfg(feature = "plugin-india-bhavcopy")]
+pub use eod_plugin_india_bhavcopy::config::{
+    create_weekend_skip_result, failed_download_result, is_calendar_skip_contradicted,
+    is_calendar_skip_result, selected_exchanges, skipped_download_result,
 };
 
 #[cfg(not(feature = "plugin-india-bhavcopy"))]
@@ -316,6 +322,7 @@ pub fn delete_special_trading_session_from_connection(
     Ok(())
 }
 
+#[cfg(not(feature = "plugin-india-bhavcopy"))]
 pub fn skipped_download_result(
     exchange: &str,
     trade_date: &str,
@@ -334,6 +341,7 @@ pub fn skipped_download_result(
     }
 }
 
+#[cfg(not(feature = "plugin-india-bhavcopy"))]
 pub fn failed_download_result(
     exchange: &str,
     trade_date: &str,
@@ -352,6 +360,7 @@ pub fn failed_download_result(
     }
 }
 
+#[cfg(not(feature = "plugin-india-bhavcopy"))]
 pub fn create_weekend_skip_result(
     exchange: &str,
     trade_date: &str,
@@ -410,6 +419,7 @@ pub fn create_calendar_skip_result(
     None
 }
 
+#[cfg(not(feature = "plugin-india-bhavcopy"))]
 pub fn is_calendar_skip_result(result: &DownloadResult) -> bool {
     result.outcome == DownloadOutcome::CalendarSkip
 }
@@ -418,6 +428,7 @@ pub fn is_calendar_skip_result(result: &DownloadResult) -> bool {
 /// skipped as a holiday or weekend must not already hold bars, because a
 /// calendar row can be wrong (the `2023-09-28` Id-E-Milad row suppressed a real
 /// NSE and BSE session) while stored bars are observed market data.
+#[cfg(not(feature = "plugin-india-bhavcopy"))]
 pub fn is_calendar_skip_contradicted(skip_result: &DownloadResult, has_stored_bars: bool) -> bool {
     has_stored_bars && is_calendar_skip_result(skip_result)
 }
@@ -755,6 +766,7 @@ pub fn summarize_source_categories(tasks: &[DownloadTask]) -> String {
     categories.join(", ")
 }
 
+#[cfg(not(feature = "plugin-india-bhavcopy"))]
 pub fn selected_exchanges(exchanges: &ExchangeSelection) -> Vec<String> {
     let mut selected = Vec::<String>::new();
     if exchanges.nse {
