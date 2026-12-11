@@ -376,6 +376,21 @@ fn validate_safe_external_url(raw_url: &str) -> Result<reqwest::Url, String> {
     Ok(parsed)
 }
 
+fn validate_watchlist_fetch_target(raw_url: &str) -> Result<(reqwest::Url, &'static str), String> {
+    #[cfg(feature = "plugin-india-bhavcopy")]
+    {
+        let validated =
+            eod_plugin_india_bhavcopy::helpers::validate_official_watchlist_url(raw_url)?;
+        let parsed_url = reqwest::Url::parse(&validated.url).map_err(|error| error.to_string())?;
+        Ok((parsed_url, validated.referer))
+    }
+    #[cfg(not(feature = "plugin-india-bhavcopy"))]
+    {
+        let _ = raw_url;
+        Err("Official India watchlist source requires plugin-india-bhavcopy.".to_string())
+    }
+}
+
 // AUD-H-03: closing the main window while prices are being saved first asks the
 // owner. `APP_CLOSE_CONFIRMED` lets the next close request exit as before.
 static APP_CLOSE_CONFIRMED: std::sync::atomic::AtomicBool =
@@ -470,6 +485,45 @@ mod external_url_security_tests {
         assert!(validate_safe_external_url("file:///C:/Windows/System32/cmd.exe").is_err());
         assert!(validate_safe_external_url("javascript:alert(1)").is_err());
         assert!(validate_safe_external_url("C:\\Windows\\System32\\calc.exe").is_err());
+    }
+}
+
+#[cfg(test)]
+mod p2a2_watchlist_validation_tests {
+    use super::validate_watchlist_fetch_target;
+
+    #[cfg(feature = "plugin-india-bhavcopy")]
+    #[test]
+    fn p2a2_watchlist_validation_delegates_to_india_bhavcopy_plugin() {
+        let (nifty_url, nifty_ref) = validate_watchlist_fetch_target(
+            "https://www.niftyindices.com/IndexConstituent/ind_nifty50list.csv",
+        )
+        .unwrap();
+        assert_eq!(nifty_url.host_str(), Some("www.niftyindices.com"));
+        assert_eq!(nifty_ref, "https://www.niftyindices.com/");
+
+        let (bse_url, bse_ref) =
+            validate_watchlist_fetch_target("https://bseindices.com/indices/sensex.csv").unwrap();
+        assert_eq!(bse_url.host_str(), Some("bseindices.com"));
+        assert_eq!(bse_ref, "https://www.bseindices.com/");
+
+        let http_err =
+            validate_watchlist_fetch_target("http://www.niftyindices.com/list.csv").unwrap_err();
+        assert!(http_err.starts_with("Official watchlist source must use HTTPS:"));
+
+        let host_err =
+            validate_watchlist_fetch_target("https://evil.example.com/list.csv").unwrap_err();
+        assert!(host_err.starts_with("Unsupported official watchlist source host:"));
+    }
+
+    #[cfg(not(feature = "plugin-india-bhavcopy"))]
+    #[test]
+    fn p2a2_watchlist_validation_errors_cleanly_when_india_plugin_disabled() {
+        let err = validate_watchlist_fetch_target(
+            "https://www.niftyindices.com/IndexConstituent/ind_nifty50list.csv",
+        )
+        .unwrap_err();
+        assert!(err.contains("plugin-india-bhavcopy"));
     }
 }
 
@@ -749,29 +803,7 @@ fn sync_menu_state(app: AppHandle, state: MenuStateSyncInput) -> Result<Operatio
 fn fetch_official_watchlist_source(
     input: OfficialWatchlistSourceFetchInput,
 ) -> Result<String, String> {
-    let parsed_url = reqwest::Url::parse(input.url.trim()).map_err(|error| error.to_string())?;
-    if parsed_url.scheme() != "https" {
-        return Err(format!(
-            "Official watchlist source must use HTTPS: {}",
-            input.url
-        ));
-    }
-    let hostname = parsed_url
-        .host_str()
-        .map(str::to_lowercase)
-        .ok_or_else(|| format!("Unsupported official watchlist source host: {}", input.url))?;
-
-    let referer = match hostname.as_str() {
-        "www.niftyindices.com" | "niftyindices.com" => "https://www.niftyindices.com/",
-        "www.bseindia.com" | "bseindia.com" => "https://www.bseindia.com/",
-        "www.bseindices.com" | "bseindices.com" => "https://www.bseindices.com/",
-        _ => {
-            return Err(format!(
-                "Unsupported official watchlist source host: {}",
-                input.url
-            ))
-        }
-    };
+    let (parsed_url, referer) = validate_watchlist_fetch_target(&input.url)?;
 
     let mut headers = HeaderMap::new();
     headers.insert(

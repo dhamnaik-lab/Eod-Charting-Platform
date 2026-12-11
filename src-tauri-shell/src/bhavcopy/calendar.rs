@@ -1,6 +1,8 @@
 use std::collections::HashSet;
 
-use chrono::{Duration, Local, NaiveDate, Timelike, Weekday};
+use chrono::{Duration, Weekday};
+#[cfg(not(feature = "plugin-india-bhavcopy"))]
+use chrono::{Local, NaiveDate, Timelike};
 use rusqlite::{params, Connection, OptionalExtension};
 use tauri::AppHandle;
 
@@ -11,11 +13,27 @@ use crate::bhavcopy::types::{
     MarketHoliday, SpecialTradingSession,
 };
 
+#[cfg(feature = "plugin-india-bhavcopy")]
+pub use eod_plugin_india_bhavcopy::calendar_pure::{
+    calendar_date_key, format_exchange_log_label, format_source_category_label,
+    full_history_start_for_exchange, generate_calendar_days,
+    is_shared_cash_market_holiday_exchange, parse_trade_date, special_trading_day_name,
+    special_trading_day_name_for_normalized_exchange, today_trade_date, update_end_trade_date,
+    update_end_trade_date_for, validate_holiday_date, weekday_name, BSE_FULL_HISTORY_START,
+    BSE_INDEX_FULL_HISTORY_START, BSE_SPECIAL_TRADING_DAYS, NSE_FULL_HISTORY_START,
+    NSE_INDEX_FULL_HISTORY_START, NSE_SPECIAL_TRADING_DAYS, UPDATE_SAME_DAY_PROBE_AFTER_LOCAL_HOUR,
+};
+
+#[cfg(not(feature = "plugin-india-bhavcopy"))]
 pub const NSE_FULL_HISTORY_START: &str = "1994-11-03";
+#[cfg(not(feature = "plugin-india-bhavcopy"))]
 pub const NSE_INDEX_FULL_HISTORY_START: &str = "1990-07-03";
+#[cfg(not(feature = "plugin-india-bhavcopy"))]
 pub const BSE_FULL_HISTORY_START: &str = "1990-01-01";
+#[cfg(not(feature = "plugin-india-bhavcopy"))]
 pub const BSE_INDEX_FULL_HISTORY_START: &str = "1990-01-01";
 
+#[cfg(not(feature = "plugin-india-bhavcopy"))]
 pub const NSE_SPECIAL_TRADING_DAYS: &[(&str, &str)] = &[
     ("2019-10-27", "Muhurat Trading"),
     ("2020-02-01", "Union Budget live trading session"),
@@ -37,6 +55,7 @@ pub const NSE_SPECIAL_TRADING_DAYS: &[(&str, &str)] = &[
     ("2026-11-08", "Muhurat Trading"),
 ];
 
+#[cfg(not(feature = "plugin-india-bhavcopy"))]
 pub const BSE_SPECIAL_TRADING_DAYS: &[(&str, &str)] = &[
     ("2019-10-27", "Muhurat Trading"),
     ("2020-02-01", "Union Budget live trading session"),
@@ -58,6 +77,7 @@ pub const BSE_SPECIAL_TRADING_DAYS: &[(&str, &str)] = &[
     ("2026-11-08", "Muhurat Trading"),
 ];
 
+#[cfg(not(feature = "plugin-india-bhavcopy"))]
 pub const UPDATE_SAME_DAY_PROBE_AFTER_LOCAL_HOUR: u32 = 18;
 
 #[tauri::command]
@@ -345,6 +365,7 @@ pub fn create_weekend_skip_result(
 }
 
 /// Index diagnostics can carry a suffix; calendar lookup uses the bare date.
+#[cfg(not(feature = "plugin-india-bhavcopy"))]
 pub fn calendar_date_key(trade_date: &str) -> &str {
     trade_date.split_whitespace().next().unwrap_or(trade_date)
 }
@@ -521,11 +542,13 @@ pub fn get_special_trading_day_name(
     )
 }
 
+#[cfg(not(feature = "plugin-india-bhavcopy"))]
 pub fn special_trading_day_name(exchange: &str, trade_date: &str) -> Option<&'static str> {
     let normalized_exchange = normalize_exchange_key(exchange);
     special_trading_day_name_for_normalized_exchange(&normalized_exchange, trade_date)
 }
 
+#[cfg(not(feature = "plugin-india-bhavcopy"))]
 pub fn special_trading_day_name_for_normalized_exchange(
     normalized_exchange: &str,
     trade_date: &str,
@@ -541,6 +564,7 @@ pub fn special_trading_day_name_for_normalized_exchange(
         .find_map(|(date, name)| (*date == trade_date).then_some(*name))
 }
 
+#[cfg(not(feature = "plugin-india-bhavcopy"))]
 pub fn is_shared_cash_market_holiday_exchange(normalized_exchange: &str) -> bool {
     matches!(normalized_exchange, "NSE" | "NSEINDEX" | "BSE" | "BSEINDEX")
 }
@@ -619,6 +643,7 @@ pub fn has_official_holiday_snapshot(
         .map_err(|e| e.to_string())
 }
 
+#[cfg(not(feature = "plugin-india-bhavcopy"))]
 pub fn weekday_name(weekday: Weekday) -> &'static str {
     match weekday {
         Weekday::Mon => "Monday",
@@ -632,7 +657,8 @@ pub fn weekday_name(weekday: Weekday) -> &'static str {
 }
 
 /// AUD-C-14: a user holiday must be a real calendar date in YYYY-MM-DD form.
-fn validate_holiday_date(date: &str) -> AppResult<()> {
+#[cfg(not(feature = "plugin-india-bhavcopy"))]
+pub fn validate_holiday_date(date: &str) -> AppResult<()> {
     if date.len() != 10
         || date.as_bytes()[4] != b'-'
         || date.as_bytes()[7] != b'-'
@@ -643,10 +669,12 @@ fn validate_holiday_date(date: &str) -> AppResult<()> {
     Ok(())
 }
 
+#[cfg(not(feature = "plugin-india-bhavcopy"))]
 pub fn parse_trade_date(value: &str) -> AppResult<NaiveDate> {
     NaiveDate::parse_from_str(value, "%Y-%m-%d").map_err(|_| format!("Invalid trade date: {value}"))
 }
 
+#[cfg(not(feature = "plugin-india-bhavcopy"))]
 pub fn generate_calendar_days(start_date: &str, end_date: &str) -> AppResult<Vec<String>> {
     let start = parse_trade_date(start_date)?;
     let end = parse_trade_date(end_date)?;
@@ -661,15 +689,18 @@ pub fn generate_calendar_days(start_date: &str, end_date: &str) -> AppResult<Vec
     Ok(days)
 }
 
+#[cfg(not(feature = "plugin-india-bhavcopy"))]
 pub fn today_trade_date() -> String {
     Local::now().date_naive().format("%Y-%m-%d").to_string()
 }
 
+#[cfg(not(feature = "plugin-india-bhavcopy"))]
 pub fn update_end_trade_date() -> String {
     let now = Local::now();
     update_end_trade_date_for(now.date_naive(), now.hour())
 }
 
+#[cfg(not(feature = "plugin-india-bhavcopy"))]
 pub fn update_end_trade_date_for(local_date: NaiveDate, local_hour: u32) -> String {
     let end_date = if local_hour >= UPDATE_SAME_DAY_PROBE_AFTER_LOCAL_HOUR {
         local_date
@@ -679,6 +710,7 @@ pub fn update_end_trade_date_for(local_date: NaiveDate, local_hour: u32) -> Stri
     end_date.format("%Y-%m-%d").to_string()
 }
 
+#[cfg(not(feature = "plugin-india-bhavcopy"))]
 pub fn full_history_start_for_exchange(exchange: &str) -> &'static str {
     match normalize_exchange_key(exchange).as_str() {
         "NSE" => NSE_FULL_HISTORY_START,
@@ -689,6 +721,7 @@ pub fn full_history_start_for_exchange(exchange: &str) -> &'static str {
     }
 }
 
+#[cfg(not(feature = "plugin-india-bhavcopy"))]
 pub fn format_exchange_log_label(exchange: &str) -> &'static str {
     match normalize_exchange_key(exchange).as_str() {
         "NSE" => "NSE",
@@ -699,6 +732,7 @@ pub fn format_exchange_log_label(exchange: &str) -> &'static str {
     }
 }
 
+#[cfg(not(feature = "plugin-india-bhavcopy"))]
 pub fn format_source_category_label(exchange: &str) -> &'static str {
     match normalize_exchange_key(exchange).as_str() {
         "NSE" => "NSE Equity",

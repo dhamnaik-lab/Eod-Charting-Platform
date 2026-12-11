@@ -1,4 +1,6 @@
-use chrono::{Datelike, NaiveDate};
+#[cfg(not(feature = "plugin-india-bhavcopy"))]
+use chrono::Datelike;
+use chrono::NaiveDate;
 
 use crate::bhavcopy::transport::is_approved_official_url_text;
 use crate::bhavcopy::types::Candidate;
@@ -9,6 +11,12 @@ pub mod nse;
 pub use bse::*;
 pub use nse::*;
 
+#[cfg(feature = "plugin-india-bhavcopy")]
+pub use eod_plugin_india_bhavcopy::url_templates::{
+    apply_template, short_month_name, EXCHANGE_UDIFF_START,
+};
+
+#[cfg(not(feature = "plugin-india-bhavcopy"))]
 pub const EXCHANGE_UDIFF_START: &str = "2024-07-08";
 
 /// AUD-C-06: a URL override becomes a candidate only when the expanded URL is
@@ -22,6 +30,7 @@ pub fn override_candidate(template: &str, date: NaiveDate) -> Option<Candidate> 
     Some(Candidate::direct(url, zipped))
 }
 
+#[cfg(not(feature = "plugin-india-bhavcopy"))]
 pub fn apply_template(template: &str, date: NaiveDate) -> String {
     let short_month = short_month_name(date.month());
     let date_key = date.format("%Y%m%d").to_string();
@@ -43,6 +52,7 @@ pub fn apply_template(template: &str, date: NaiveDate) -> String {
         .replace("{MMM}", short_month)
 }
 
+#[cfg(not(feature = "plugin-india-bhavcopy"))]
 pub fn short_month_name(month: u32) -> &'static str {
     match month {
         1 => "JAN",

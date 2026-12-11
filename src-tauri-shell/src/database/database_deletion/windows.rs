@@ -16,6 +16,12 @@ use windows::Win32::Storage::FileSystem::{
 use super::{Identity, RemovalFailure};
 
 const REPARSE_POINT: u32 = 0x400;
+const CORE_MANAGED_DB_DIRS: &[&str] = &[
+    "eod_data",
+    "eod_adjusted",
+    "reference-data",
+    "manual_import_recovery",
+];
 
 fn handle(file: &File) -> HANDLE {
     HANDLE(file.as_raw_handle())
@@ -441,19 +447,30 @@ fn inspect_tree(
 }
 
 fn managed_root_entry(name: &std::ffi::OsStr, database: &std::ffi::OsStr, directory: bool) -> bool {
+    crate::india_plugins::register_builtin_plugins();
+    managed_root_entry_with_registry(
+        name,
+        database,
+        directory,
+        crate::plugin_host::global_registry(),
+    )
+}
+
+fn managed_root_entry_with_registry(
+    name: &std::ffi::OsStr,
+    database: &std::ffi::OsStr,
+    directory: bool,
+    registry: &crate::plugin_host::BackendPluginRegistry,
+) -> bool {
     let name = name.to_string_lossy().to_ascii_lowercase();
     if directory {
-        return matches!(
-            name.as_str(),
-            "eod_data"
-                | "eod_adjusted"
-                | "reference-data"
-                | "manual_import_recovery"
-                | "bhavcopy_recovery"
-                | "bhavcopy_admission"
-                | "bhavcopy_index_evidence"
-                | "historical_index_review"
-        );
+        if CORE_MANAGED_DB_DIRS.contains(&name.as_str()) {
+            return true;
+        }
+        return registry
+            .managed_db_dirs()
+            .into_iter()
+            .any(|dir| dir.eq_ignore_ascii_case(&name));
     }
     let database = database.to_string_lossy().to_ascii_lowercase();
     let index = "eod_binary_state.sqlite";
@@ -482,4 +499,172 @@ fn dispose(file: File) -> io::Result<()> {
     .map_err(io::Error::other)?;
     drop(file);
     Ok(())
+}
+
+#[cfg(test)]
+mod p2a2_tests {
+    use super::{managed_root_entry, managed_root_entry_with_registry};
+    use crate::plugin_host::BackendPluginRegistry;
+    use eod_plugin_sdk::v1::{
+        EodBackendPlugin, HostContext, PluginError, PluginManifestV1, PluginResult,
+        HOST_API_VERSION_V1,
+    };
+    use serde_json::Value;
+    use std::ffi::OsStr;
+    use std::sync::Arc;
+
+    struct DirDeclaringPlugin {
+        manifest: PluginManifestV1,
+    }
+
+    impl EodBackendPlugin for DirDeclaringPlugin {
+        fn manifest(&self) -> &PluginManifestV1 {
+            &self.manifest
+        }
+
+        fn handle_command(
+            &self,
+            _ctx: &HostContext<'_>,
+            action: &str,
+            _payload: Value,
+        ) -> PluginResult<Value> {
+            Err(PluginError::unsupported_action(self.manifest.id, action))
+        }
+    }
+
+    #[test]
+    fn p2a2_managed_root_entry_authorizes_core_dirs_and_rejects_undeclared_dirs() {
+        let registry = BackendPluginRegistry::new();
+        let db = OsStr::new("market-data.sqlite3");
+
+        for core_dir in [
+            "eod_data",
+            "EOD_ADJUSTED",
+            "reference-data",
+            "manual_import_recovery",
+        ] {
+            assert!(
+                managed_root_entry_with_registry(OsStr::new(core_dir), db, true, &registry),
+                "core dir {core_dir} must be authorized"
+            );
+            assert!(
+                !managed_root_entry_with_registry(OsStr::new(core_dir), db, false, &registry),
+                "file named like core dir {core_dir} must be rejected"
+            );
+        }
+
+        for undeclared in [
+            "bhavcopy_recovery",
+            "bhavcopy_admission",
+            "bhavcopy_index_evidence",
+            "historical_index_review",
+            "arbitrary_user_folder",
+        ] {
+            assert!(
+                !managed_root_entry_with_registry(OsStr::new(undeclared), db, true, &registry),
+                "undeclared dir {undeclared} must be rejected when no plugin declares it"
+            );
+        }
+
+        assert!(managed_root_entry_with_registry(
+            OsStr::new("database.json"),
+            db,
+            false,
+            &registry
+        ));
+        assert!(managed_root_entry_with_registry(
+            OsStr::new("market-data.sqlite3-wal"),
+            db,
+            false,
+            &registry
+        ));
+        assert!(managed_root_entry_with_registry(
+            OsStr::new("eod_binary_state.sqlite"),
+            db,
+            false,
+            &registry
+        ));
+    }
+
+    #[test]
+    fn p2a2_managed_root_entry_authorizes_plugin_declared_dirs_case_insensitively() {
+        let registry = BackendPluginRegistry::new();
+        registry
+            .register_plugin(Arc::new(DirDeclaringPlugin {
+                manifest: PluginManifestV1 {
+                    id: "dir-test-plugin",
+                    name: "Dir Test Plugin",
+                    version: "0.1.0",
+                    host_api: HOST_API_VERSION_V1,
+                    menus: Vec::new(),
+                    managed_db_dirs: vec!["custom_plugin_cache"],
+                    protected_settings: Vec::new(),
+                    mutating_actions: Vec::new(),
+                },
+            }))
+            .unwrap();
+
+        let db = OsStr::new("market-data.sqlite3");
+        assert!(managed_root_entry_with_registry(
+            OsStr::new("custom_plugin_cache"),
+            db,
+            true,
+            &registry
+        ));
+        assert!(managed_root_entry_with_registry(
+            OsStr::new("CUSTOM_PLUGIN_CACHE"),
+            db,
+            true,
+            &registry
+        ));
+        assert!(!managed_root_entry_with_registry(
+            OsStr::new("custom_plugin_cache"),
+            db,
+            false,
+            &registry
+        ));
+        assert!(!managed_root_entry_with_registry(
+            OsStr::new("undeclared_plugin_dir"),
+            db,
+            true,
+            &registry
+        ));
+    }
+
+    #[test]
+    fn p2a2_global_registry_managed_db_dirs_tracks_india_bhavcopy_feature() {
+        let db = OsStr::new("market-data.sqlite3");
+        let plugin_dirs = [
+            "bhavcopy_recovery",
+            "BHAVCOPY_ADMISSION",
+            "bhavcopy_index_evidence",
+            "historical_index_review",
+        ];
+
+        #[cfg(feature = "plugin-india-bhavcopy")]
+        {
+            for dir in plugin_dirs {
+                assert!(
+                    managed_root_entry(OsStr::new(dir), db, true),
+                    "india-bhavcopy manifest dir {dir} must be authorized"
+                );
+                assert!(
+                    !managed_root_entry(OsStr::new(dir), db, false),
+                    "file named {dir} must still be rejected"
+                );
+            }
+            assert!(!managed_root_entry(OsStr::new("undeclared_dir"), db, true));
+        }
+
+        #[cfg(not(feature = "plugin-india-bhavcopy"))]
+        {
+            assert!(managed_root_entry(OsStr::new("eod_data"), db, true));
+            for dir in plugin_dirs {
+                assert!(
+                    !managed_root_entry(OsStr::new(dir), db, true),
+                    "without plugin-india-bhavcopy, {dir} must not be authorized"
+                );
+            }
+        }
+    }
 }
