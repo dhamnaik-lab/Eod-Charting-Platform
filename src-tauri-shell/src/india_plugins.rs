@@ -23,7 +23,23 @@ pub fn register_builtin_plugins_into(registry: &BackendPluginRegistry) -> Result
                 .map_err(|error| error.to_string())?;
         }
     }
-    #[cfg(not(feature = "plugin-india-bhavcopy"))]
+    #[cfg(feature = "plugin-india-ca")]
+    {
+        use eod_plugin_india_ca::manifest::PLUGIN_ID;
+        use eod_plugin_india_ca::IndiaCaPlugin;
+        use std::sync::Arc;
+
+        let already_registered = registry
+            .manifests()
+            .iter()
+            .any(|manifest| manifest.id == PLUGIN_ID);
+        if !already_registered {
+            registry
+                .register_plugin(Arc::new(IndiaCaPlugin::new()))
+                .map_err(|error| error.to_string())?;
+        }
+    }
+    #[cfg(not(any(feature = "plugin-india-bhavcopy", feature = "plugin-india-ca")))]
     {
         let _ = registry;
     }
@@ -64,7 +80,7 @@ mod tests {
     use super::*;
     use crate::plugin_host::{dispatch_plugin_command_with_registry, PluginCommandInput};
     use eod_plugin_sdk::v1::{PreImportContext, PreImportDecision};
-    #[cfg(feature = "plugin-india-bhavcopy")]
+    #[cfg(any(feature = "plugin-india-bhavcopy", feature = "plugin-india-ca"))]
     use serde_json::json;
     use serde_json::Value;
 
@@ -77,7 +93,8 @@ mod tests {
         register_builtin_plugins_into(&registry).unwrap();
 
         let caps = registry.runtime_capabilities("debug", "system");
-        assert_eq!(caps.plugins.len(), 1);
+        let expected_plugins = 1 + usize::from(cfg!(feature = "plugin-india-ca"));
+        assert_eq!(caps.plugins.len(), expected_plugins);
         assert_eq!(caps.plugins[0].id, "india-bhavcopy");
         assert!(caps.degraded_plugins.is_empty());
 
@@ -216,8 +233,11 @@ mod tests {
         register_builtin_plugins_into(&registry).unwrap();
 
         let caps = registry.runtime_capabilities("debug", "system");
-        assert!(caps.plugins.is_empty());
-        assert!(registry.managed_db_dirs().is_empty());
+        assert!(!caps.plugins.iter().any(|manifest| manifest.id == "india-bhavcopy"));
+        if !cfg!(feature = "plugin-india-ca") {
+            assert!(caps.plugins.is_empty());
+            assert!(registry.managed_db_dirs().is_empty());
+        }
 
         let err = dispatch_plugin_command_with_registry(
             &registry,
@@ -253,6 +273,120 @@ mod tests {
             PluginCommandInput {
                 plugin_id: "india-bhavcopy".to_string(),
                 action: "get_default_templates".to_string(),
+                payload: Value::Null,
+            },
+        )
+        .unwrap_err();
+        assert!(err.starts_with("PLUGIN_NOT_FOUND:"));
+    }
+
+    #[cfg(feature = "plugin-india-ca")]
+    #[test]
+    fn p3a1_default_feature_registers_india_ca_idempotently_and_dispatches_status() {
+        let registry = BackendPluginRegistry::new();
+        register_builtin_plugins_into(&registry).unwrap();
+        // Second call must remain idempotent.
+        register_builtin_plugins_into(&registry).unwrap();
+
+        let caps = registry.runtime_capabilities("debug", "system");
+        let expected_plugins = 1 + usize::from(cfg!(feature = "plugin-india-bhavcopy"));
+        assert_eq!(caps.plugins.len(), expected_plugins);
+        assert!(caps.plugins.iter().any(|manifest| manifest.id == "india-ca"));
+        assert!(caps.degraded_plugins.is_empty());
+
+        let status = dispatch_plugin_command_with_registry(
+            &registry,
+            None,
+            PluginCommandInput {
+                plugin_id: "india-ca".to_string(),
+                action: "status".to_string(),
+                payload: Value::Null,
+            },
+        )
+        .unwrap();
+        assert_eq!(status["pluginId"], "india-ca");
+        assert_eq!(status["version"], "0.1.0");
+        assert_eq!(status["hostApi"], "1.0");
+        assert_eq!(status["ready"], true);
+        assert_eq!(
+            status["supportedExchanges"],
+            json!(["NSE", "BSE", "NSE_INDEX", "BSE_INDEX"])
+        );
+
+        let health = dispatch_plugin_command_with_registry(
+            &registry,
+            None,
+            PluginCommandInput {
+                plugin_id: "india-ca".to_string(),
+                action: "health".to_string(),
+                payload: Value::Null,
+            },
+        )
+        .unwrap();
+        assert_eq!(health["pluginId"], "india-ca");
+        assert_eq!(health["ready"], true);
+
+        let err = dispatch_plugin_command_with_registry(
+            &registry,
+            None,
+            PluginCommandInput {
+                plugin_id: "india-ca".to_string(),
+                action: "unknown_action".to_string(),
+                payload: Value::Null,
+            },
+        )
+        .unwrap_err();
+        assert!(err.starts_with("PLUGIN_UNSUPPORTED_ACTION:"));
+
+        #[cfg(feature = "plugin-india-bhavcopy")]
+        {
+            assert!(caps.plugins.iter().any(|manifest| manifest.id == "india-bhavcopy"));
+            let bhavcopy_status = dispatch_plugin_command_with_registry(
+                &registry,
+                None,
+                PluginCommandInput {
+                    plugin_id: "india-bhavcopy".to_string(),
+                    action: "status".to_string(),
+                    payload: Value::Null,
+                },
+            )
+            .unwrap();
+            assert_eq!(bhavcopy_status["pluginId"], "india-bhavcopy");
+            assert_eq!(bhavcopy_status["ready"], true);
+        }
+    }
+
+    #[cfg(feature = "plugin-india-ca")]
+    #[test]
+    fn p3a1_global_registration_is_idempotent_and_reports_india_ca() {
+        register_builtin_plugins();
+        register_builtin_plugins();
+
+        let caps = global_registry().runtime_capabilities("debug", "system");
+        assert!(
+            caps.plugins.iter().any(|manifest| manifest.id == "india-ca"),
+            "global registry must expose india-ca when plugin-india-ca feature is enabled"
+        );
+    }
+
+    #[cfg(not(feature = "plugin-india-ca"))]
+    #[test]
+    fn p3a1_without_india_ca_feature_registry_stays_lean_and_excludes_india_ca() {
+        let registry = BackendPluginRegistry::new();
+        register_builtin_plugins_into(&registry).unwrap();
+
+        let caps = registry.runtime_capabilities("debug", "system");
+        assert!(!caps.plugins.iter().any(|manifest| manifest.id == "india-ca"));
+        if !cfg!(feature = "plugin-india-bhavcopy") {
+            assert!(caps.plugins.is_empty());
+        }
+
+        let err = dispatch_plugin_command_with_registry(
+            &registry,
+            None,
+            PluginCommandInput {
+                plugin_id: "india-ca".to_string(),
+                action: "status".to_string(),
                 payload: Value::Null,
             },
         )
