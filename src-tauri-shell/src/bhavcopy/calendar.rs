@@ -1,8 +1,8 @@
 use std::collections::HashSet;
 
+use chrono::{Duration, Weekday};
 #[cfg(not(feature = "plugin-india-bhavcopy"))]
 use chrono::{Local, NaiveDate, Timelike};
-use chrono::{Duration, Weekday};
 use rusqlite::{params, Connection, OptionalExtension};
 use tauri::AppHandle;
 

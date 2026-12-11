@@ -1036,9 +1036,11 @@ name = "eod-plugin-india-bhavcopy"
 version = "0.1.0"
 dependencies = [
  "chrono",
+ "csv",
  "eod-plugin-sdk",
  "serde",
  "serde_json",
+ "zip",
 ]
 
 [[package]]

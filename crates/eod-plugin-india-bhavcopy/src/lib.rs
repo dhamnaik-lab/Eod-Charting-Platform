@@ -363,8 +363,7 @@ mod tests {
         let normalized_csv = normalize_bse_index_archive_json(bse_json.as_bytes(), "2026-12-11")
             .unwrap()
             .expect("should emit normalized CSV");
-        let expected_row =
-            "S&P BSE SENSEX,2026-12-11,81000,81500,80900,81400,80950,12500000";
+        let expected_row = "S&P BSE SENSEX,2026-12-11,81000,81500,80900,81400,80950,12500000";
         assert!(normalized_csv.contains("INDEX_NAME,INDEX_DATE"));
         assert!(normalized_csv.contains(expected_row));
         let empty = normalize_bse_index_archive_json(br#"{"Table":[]}"#, "2026-12-11").unwrap();
