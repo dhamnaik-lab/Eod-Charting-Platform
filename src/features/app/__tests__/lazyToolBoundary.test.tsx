@@ -37,10 +37,9 @@ describe('lazy tool loading and error visibility', () => {
     expect(html).not.toContain('Scanner unavailable');
   });
 
-  it('wires all fourteen existing lazy tools through the visible boundary', () => {
+  it('wires built-in and contributed lazy tools through the visible boundary', () => {
     const source = readFileSync(resolve(process.cwd(), 'src/RootApp.tsx'), 'utf8');
     const tools: Array<[string, string]> = [
-      ['Bhavcopy downloads', 'LazyBhavcopyDownloadWindow'],
       ['Scanner', 'LazyScannerWindow'],
       ['Alert manager', 'LazyAlertManagerWindow'],
       ['Delete database', 'LazyDeleteDatabaseDialog'],
@@ -51,7 +50,6 @@ describe('lazy tool loading and error visibility', () => {
       ['Keyboard shortcuts', 'LazyKeyboardShortcutsDialog'],
       ['About', 'LazyAboutDialog'],
       ['Import CSV', 'LazyImportCsvDialog'],
-      ['Official watchlist import', 'LazyOfficialWatchlistImportDialog'],
       ['Database tools', 'LazyDatabaseToolsDialogs'],
       ['Indicator picker', 'LazyIndicatorPickerDialog'],
     ];
@@ -61,7 +59,9 @@ describe('lazy tool loading and error visibility', () => {
       expect(source).toContain(`<${component}`);
     }
 
-    expect(source.match(/<LazyToolBoundary name=/g)).toHaveLength(14);
+    expect(source.match(/<LazyToolBoundary name=/g)).toHaveLength(12);
+    expect(source).toContain('openPluginWindows.map');
+    expect(source).toContain('name={entry.registration.title}');
     expect(source).not.toContain('fallback={null}');
     expect(source).toContain('<ErrorBoundary name="CommandPalette">');
   });

@@ -560,6 +560,18 @@ pub fn dispatch_plugin_command_with_registry(
     active_database_folder: Option<&Path>,
     input: PluginCommandInput,
 ) -> Result<Value, String> {
+    let mut ctx = HostContext::new();
+    if let Some(folder) = active_database_folder {
+        ctx = ctx.with_database_folder(folder);
+    }
+    dispatch_plugin_command_with_context(registry, &ctx, input)
+}
+
+pub(crate) fn dispatch_plugin_command_with_context(
+    registry: &BackendPluginRegistry,
+    ctx: &HostContext<'_>,
+    input: PluginCommandInput,
+) -> Result<Value, String> {
     let plugin_id = input.plugin_id.trim();
     if plugin_id.is_empty() {
         return Err(PluginError::invalid_input("pluginId is required.").to_string());
@@ -568,12 +580,8 @@ pub fn dispatch_plugin_command_with_registry(
     if action.is_empty() {
         return Err(PluginError::invalid_input("action is required.").to_string());
     }
-    let mut ctx = HostContext::new();
-    if let Some(folder) = active_database_folder {
-        ctx = ctx.with_database_folder(folder);
-    }
     registry
-        .dispatch_command(plugin_id, &ctx, action, input.payload)
+        .dispatch_command(plugin_id, ctx, action, input.payload)
         .map_err(|error| error.to_string())
 }
 
@@ -597,12 +605,22 @@ pub fn get_runtime_capabilities(app: AppHandle) -> Result<RuntimeCapabilitiesV1,
 #[tauri::command]
 pub async fn plugin_command(app: AppHandle, input: PluginCommandInput) -> Result<Value, String> {
     tauri::async_runtime::spawn_blocking(move || {
+        crate::india_plugins::register_builtin_plugins();
         let active_database_folder = crate::database::resolve_active_database_folder(&app)?;
-        dispatch_plugin_command_with_registry(
-            global_registry(),
-            active_database_folder.as_deref(),
-            input,
-        )
+        if let Some(folder) = active_database_folder.as_deref() {
+            let plugin_id = input.plugin_id.trim().to_owned();
+            let host = crate::database::data_feed_host::CoreDataFeedHost::new(
+                Some(&app),
+                folder,
+                &plugin_id,
+            );
+            let ctx = HostContext::new()
+                .with_database_folder(folder)
+                .with_data_feed(&host);
+            dispatch_plugin_command_with_context(global_registry(), &ctx, input)
+        } else {
+            dispatch_plugin_command_with_registry(global_registry(), None, input)
+        }
     })
     .await
     .map_err(|error| error.to_string())?

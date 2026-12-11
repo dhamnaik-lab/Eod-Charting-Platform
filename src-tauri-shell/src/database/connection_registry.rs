@@ -734,11 +734,11 @@ pub(super) fn verify_deletion_ownership(
         OpenFlags::SQLITE_OPEN_READ_ONLY | OpenFlags::SQLITE_OPEN_NO_MUTEX,
     )
     .map_err(refuse)?;
-    let trusted_tables: i64 = connection.query_row(
-        "SELECT count(*) FROM sqlite_master WHERE type = 'table' AND name IN ('instruments', 'eod_prices', 'download_log')",
+    let core_tables: i64 = connection.query_row(
+        "SELECT count(*) FROM sqlite_master WHERE type = 'table' AND name IN ('instruments', 'eod_prices')",
         [], |row| row.get(0),
     ).map_err(refuse)?;
-    if trusted_tables != 3 {
+    if core_tables != 2 {
         return Err(refuse(
             "The SQLite file does not have the EOD Chart database schema.",
         ));
@@ -746,9 +746,38 @@ pub(super) fn verify_deletion_ownership(
     for sql in [
         "SELECT symbol, exchange, isin FROM instruments LIMIT 0",
         "SELECT symbol, exchange, date, open, high, low, close FROM eod_prices LIMIT 0",
-        "SELECT trade_date, exchange, rows_inserted FROM download_log LIMIT 0",
     ] {
         connection.prepare(sql).map_err(refuse)?;
+    }
+    let has_download_log: bool = connection
+        .query_row(
+            "SELECT EXISTS(SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'download_log')",
+            [],
+            |row| row.get(0),
+        )
+        .map_err(refuse)?;
+    if has_download_log {
+        connection
+            .prepare("SELECT trade_date, exchange, rows_inserted FROM download_log LIMIT 0")
+            .map_err(refuse)?;
+    } else {
+        use super::bootstrap::{read_schema_user_version, CORE_SCHEMA_USER_VERSION};
+        let core_version = read_schema_user_version(&connection).map_err(refuse)?;
+        let has_settings: bool = connection
+            .query_row(
+                "SELECT EXISTS(SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'settings')",
+                [],
+                |row| row.get(0),
+            )
+            .map_err(refuse)?;
+        if core_version < CORE_SCHEMA_USER_VERSION || !has_settings {
+            return Err(refuse(
+                "The SQLite file does not have the EOD Chart database schema.",
+            ));
+        }
+        connection
+            .prepare("SELECT key, value, updated_at FROM settings LIMIT 0")
+            .map_err(refuse)?;
     }
     Ok((database, id, evidence))
 }
@@ -1785,6 +1814,70 @@ mod deletion_registry_tests {
                 active_matches,
             }
         }
+    }
+
+    #[test]
+    #[cfg(not(feature = "plugin-india-bhavcopy"))]
+    fn p2b_lean_database_opens_mutates_quotes_and_deletes_without_download_log() {
+        let fixture = Fixture::new();
+        let connection = open_connection_for_folder(&fixture.folder, false).unwrap();
+        connection
+            .execute(
+                "INSERT INTO instruments (symbol, exchange) VALUES ('P2B', 'NSE')",
+                [],
+            )
+            .unwrap();
+        connection
+            .execute(
+                "INSERT INTO eod_prices (symbol, exchange, date, open, high, low, close)
+             VALUES ('P2B', 'NSE', '2026-01-05', 10, 11, 9, 10)",
+                [],
+            )
+            .unwrap();
+        drop(connection);
+        let access =
+            database_use::CanonicalAccess::in_namespace(&fixture.folder, &fixture.state).unwrap();
+        let deleted = super::super::quotes::delete_quote_range_coordinated(
+            &fixture.folder,
+            &super::super::DeleteQuoteRangeInput {
+                symbol: "P2B".into(),
+                exchange: "NSE".into(),
+                from_date: "2026-01-05".into(),
+                to_date: "2026-01-05".into(),
+            },
+            &access,
+            || open_connection_for_folder(&fixture.folder, false),
+        )
+        .unwrap();
+        assert_eq!(deleted.deleted, 1);
+        let connection = open_connection_for_folder(&fixture.folder, false).unwrap();
+        let identity_exists: bool = connection
+            .query_row(
+                "SELECT EXISTS(SELECT 1 FROM instruments WHERE symbol='P2B' AND exchange='NSE')",
+                [],
+                |row| row.get(0),
+            )
+            .unwrap();
+        assert!(identity_exists);
+        assert!(connection.prepare("SELECT * FROM download_log").is_err());
+        drop(connection);
+        drop(access);
+
+        let mut registry = fixture.registry(true);
+        let deletion = fixture.preflight(&registry);
+        complete_verified_deletion(
+            &fixture.state,
+            &fixture.registry_path,
+            &mut registry,
+            deletion,
+            |_| Ok(()),
+        )
+        .unwrap();
+        assert!(!fixture.folder.exists());
+        assert!(read_existing_registry(&fixture.registry_path)
+            .unwrap()
+            .last_active_path
+            .is_none());
     }
 
     #[test]

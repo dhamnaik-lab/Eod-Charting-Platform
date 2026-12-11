@@ -3,7 +3,7 @@ import { resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
 
 describe('OfficialWatchlistImportDialog W1.3 source contract', () => {
-  const source = readFileSync(resolve(process.cwd(), 'src/components/OfficialWatchlistImportDialog.tsx'), 'utf8');
+  const source = readFileSync(resolve(process.cwd(), 'src/plugins/india-bhavcopy/components/OfficialWatchlistImportDialog.tsx'), 'utf8');
 
   it('shows loading/retry states and clears selections when source payload changes', () => {
     expect(source).toContain('Loading constituents…');

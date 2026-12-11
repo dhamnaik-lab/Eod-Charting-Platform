@@ -252,7 +252,7 @@ pub struct NormalizedBarBatch {
     pub replace_existing: bool,
 }
 
-/// Durability and write-count receipt returned by Core after bar ingestion.
+/// Durability and canonical binary bar counts returned by Core after ingestion.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct IngestReceipt {
@@ -462,6 +462,13 @@ impl HostApprovalMint {
 pub trait PluginDbTx {
     fn execute_batch(&self, sql: &str) -> PluginResult<()>;
     fn current_user_version(&self) -> PluginResult<u32>;
+
+    /// Add a plugin-owned column when opening an older database.
+    fn ensure_column(&self, _table: &str, _column: &str, _definition: &str) -> PluginResult<()> {
+        Err(PluginError::internal(
+            "This migration host cannot add columns.",
+        ))
+    }
 }
 
 /// Abstract read-only Core metadata handle exposed to `SymbolResolutionProvider`.

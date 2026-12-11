@@ -2,7 +2,6 @@ import { create } from 'zustand';
 import type { DrawingTool, ChartTheme, OHLCBar } from '@/engine/types';
 import type { AppThemeId } from '@/features/app/themeService';
 import { DEFAULT_APP_THEME_ID } from '@/features/app/themeService';
-import type { OfficialWatchlistSourceId } from '@/features/watchlists/officialWatchlistProviders';
 import type { ChartPatternGeometry } from '@/features/chartPatterns/types';
 import type { InstrumentKey } from '@/platform';
 import type { ScannerPatternMapEntry } from '@/features/scanner/scannerPatternMap';
@@ -102,12 +101,6 @@ export interface ImportDialogState {
   openRequestCount: number;
 }
 
-export interface OfficialWatchlistImportDialogState {
-  open: boolean;
-  sourceId: OfficialWatchlistSourceId | null;
-  openRequestCount: number;
-}
-
 export interface PluginWindowState {
   open: boolean;
   openRequestCount: number;
@@ -153,7 +146,6 @@ export interface ChartScreenshotRequest {
 interface UiStoreState {
   uiFlags: UiFlagsState;
   importDialog: ImportDialogState;
-  officialWatchlistImportDialog: OfficialWatchlistImportDialogState;
   pluginWindows: Record<string, PluginWindowState>;
   currentTheme: AppThemeId;
   customChartColors: Partial<ChartTheme> | null;
@@ -167,8 +159,6 @@ interface UiStoreState {
   mergeSymbolsOpenRequestCount: number;
   corporateActionOpen: boolean;
   corporateActionOpenRequestCount: number;
-  bhavcopyWindowOpen: boolean;
-  bhavcopyOpenRequestCount: number;
   scannerWindowOpen: boolean;
   scannerOpenRequestCount: number;
   alertManagerOpen: boolean;
@@ -228,16 +218,12 @@ interface UiStoreState {
   isPluginWindowOpen: (windowId: string) => boolean;
   openImportDialog: (filePaths?: string[] | null) => void;
   closeImportDialog: () => void;
-  openOfficialWatchlistImportDialog: (sourceId?: OfficialWatchlistSourceId | null) => void;
-  closeOfficialWatchlistImportDialog: () => void;
   openQuoteEditor: () => void;
   closeQuoteEditor: () => void;
   openMergeSymbols: () => void;
   closeMergeSymbols: () => void;
   openCorporateAction: () => void;
   closeCorporateAction: () => void;
-  openBhavcopyWindow: () => void;
-  closeBhavcopyWindow: () => void;
   scannerRequestedSection: ScannerWorkspaceSection | null;
   openScannerWindow: (section?: ScannerWorkspaceSection) => void;
   consumeScannerRequestedSection: () => void;
@@ -303,18 +289,9 @@ function createInitialImportDialog(): ImportDialogState {
   };
 }
 
-function createInitialOfficialWatchlistImportDialog(): OfficialWatchlistImportDialogState {
-  return {
-    open: false,
-    sourceId: null,
-    openRequestCount: 0,
-  };
-}
-
 export const useUiStore = create<UiStoreState>((set, get) => ({
   uiFlags: createInitialUiFlags(),
   importDialog: createInitialImportDialog(),
-  officialWatchlistImportDialog: createInitialOfficialWatchlistImportDialog(),
   pluginWindows: {},
   currentTheme: DEFAULT_APP_THEME_ID,
   customChartColors: null,
@@ -328,8 +305,6 @@ export const useUiStore = create<UiStoreState>((set, get) => ({
   mergeSymbolsOpenRequestCount: 0,
   corporateActionOpen: false,
   corporateActionOpenRequestCount: 0,
-  bhavcopyWindowOpen: false,
-  bhavcopyOpenRequestCount: 0,
   scannerWindowOpen: false,
   scannerOpenRequestCount: 0,
   scannerRequestedSection: null,
@@ -429,21 +404,6 @@ export const useUiStore = create<UiStoreState>((set, get) => ({
       open: false,
     }
   })),
-  openOfficialWatchlistImportDialog: (sourceId = 'nse-sectors') =>
-    set((state) => ({
-      officialWatchlistImportDialog: {
-        open: true,
-        sourceId: sourceId ?? state.officialWatchlistImportDialog.sourceId,
-        openRequestCount: state.officialWatchlistImportDialog.openRequestCount + 1,
-      },
-    })),
-  closeOfficialWatchlistImportDialog: () =>
-    set((state) => ({
-      officialWatchlistImportDialog: {
-        ...state.officialWatchlistImportDialog,
-        open: false,
-      }
-    })),
   openQuoteEditor: () => set((state) => ({ quoteEditorOpen: true, quoteEditorOpenRequestCount: state.quoteEditorOpenRequestCount + 1 })),
   closeQuoteEditor: () => set({ quoteEditorOpen: false }),
   openMergeSymbols: () => set((state) => ({ mergeSymbolsOpen: true, mergeSymbolsOpenRequestCount: state.mergeSymbolsOpenRequestCount + 1 })),
@@ -454,8 +414,6 @@ export const useUiStore = create<UiStoreState>((set, get) => ({
       corporateActionOpenRequestCount: state.corporateActionOpenRequestCount + 1,
     })),
   closeCorporateAction: () => set({ corporateActionOpen: false }),
-  openBhavcopyWindow: () => set((state) => ({ bhavcopyWindowOpen: true, bhavcopyOpenRequestCount: state.bhavcopyOpenRequestCount + 1 })),
-  closeBhavcopyWindow: () => set({ bhavcopyWindowOpen: false }),
   openScannerWindow: (section) =>
     set((state) => ({
       scannerWindowOpen: true,

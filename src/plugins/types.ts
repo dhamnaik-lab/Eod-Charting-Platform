@@ -93,12 +93,24 @@ export interface PluginScannerRegistration {
   } | null;
 }
 
-export interface PluginPanelRegistration {
+export interface PluginImportReviewProps {
+  disabled: boolean;
+  onBusyChange: (busy: boolean) => void;
+}
+
+interface PluginPanelBase {
   id: string;
   title: string;
-  location: 'settings' | 'sidebar';
   description?: string;
 }
+
+export type PluginPanelRegistration = PluginPanelBase & (
+  | { location: 'settings' | 'sidebar' }
+  | {
+      location: 'import-review';
+      component: ComponentType<PluginImportReviewProps> | LazyExoticComponent<ComponentType<PluginImportReviewProps>>;
+    }
+);
 
 export interface PluginWindowComponentProps {
   windowId: string;

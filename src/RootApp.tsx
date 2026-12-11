@@ -19,7 +19,6 @@ import { FavoriteToolsToolbar } from '@/components/FavoriteToolsToolbar';
 import { getActiveChartTab, useChartStore } from '@/store/chartStore';
 import { useUiStore } from '@/store/uiStore';
 import { useWorkspaceStore } from '@/store/workspaceStore';
-import { useBhavcopyStore } from '@/store/bhavcopyStore';
 import {
   readAppSettings,
   subscribeAppSettingsChanges,
@@ -38,14 +37,6 @@ const LazyDatabaseToolsDialogs = lazy(async () => ({
 
 const LazyImportCsvDialog = lazy(async () => ({
   default: (await import('@/components/ImportCsvDialog')).ImportCsvDialog,
-}));
-
-const LazyOfficialWatchlistImportDialog = lazy(async () => ({
-  default: (await import('@/components/OfficialWatchlistImportDialog')).OfficialWatchlistImportDialog,
-}));
-
-const LazyBhavcopyDownloadWindow = lazy(async () => ({
-  default: (await import('@/components/BhavcopyDownloadWindow')).BhavcopyDownloadWindow,
 }));
 
 const LazyScannerWindow = lazy(async () => ({
@@ -101,8 +92,6 @@ export default function RootApp() {
   const pluginWindows = useUiStore((state) => state.pluginWindows);
   const closePluginWindow = useUiStore((state) => state.closePluginWindow);
   const importDialogOpen = useUiStore((state) => state.importDialog.open);
-  const bhavcopyWindowOpen = useUiStore((state) => state.bhavcopyWindowOpen);
-  const closeBhavcopyWindow = useUiStore((state) => state.closeBhavcopyWindow);
   const scannerWindowOpen = useUiStore((state) => state.scannerWindowOpen);
   const alertManagerOpen = useUiStore((state) => state.alertManagerOpen);
   const scannerChartOverlay = useUiStore((state) => state.scannerChartOverlay);
@@ -126,9 +115,6 @@ export default function RootApp() {
   const closeIndicatorPicker = useUiStore((state) => state.closeIndicatorPicker);
   const settingsDialogOpen = useUiStore((state) => state.settingsDialogOpen);
   const binaryEodParityOpen = useUiStore((state) => state.binaryEodParityOpen);
-  const officialWatchlistImportDialogOpen = useUiStore(
-    (state) => state.officialWatchlistImportDialog.open,
-  );
   const chartTabs = useChartStore((state) => state.chartTabs);
   const activeChartTabId = useChartStore((state) => state.activeChartTabId);
   const activateChartTab = useChartStore((state) => state.activateChartTab);
@@ -177,12 +163,6 @@ export default function RootApp() {
   const openPluginWindows = pluginHost
     .listRegisteredWindows()
     .filter((entry) => Boolean(pluginWindows[entry.registration.id]?.open));
-
-  const initBhavcopyListeners = useBhavcopyStore((state) => state.initGlobalListeners);
-
-  useEffect(() => {
-    return initBhavcopyListeners();
-  }, [initBhavcopyListeners]);
 
   useEffect(() => {
     let cancelled = false;
@@ -458,11 +438,6 @@ export default function RootApp() {
         </main>
       </div>
       {uiFlags.statusBarVisible ? <StatusBar /> : null}
-      {bhavcopyWindowOpen ? (
-        <LazyToolBoundary name="Bhavcopy downloads">
-          <LazyBhavcopyDownloadWindow onClose={closeBhavcopyWindow} />
-        </LazyToolBoundary>
-      ) : null}
       {scannerWindowOpen ? (
         <LazyToolBoundary name="Scanner">
           <LazyScannerWindow />
@@ -518,11 +493,6 @@ export default function RootApp() {
       {importDialogOpen ? (
         <LazyToolBoundary name="Import CSV">
           <LazyImportCsvDialog />
-        </LazyToolBoundary>
-      ) : null}
-      {officialWatchlistImportDialogOpen ? (
-        <LazyToolBoundary name="Official watchlist import">
-          <LazyOfficialWatchlistImportDialog />
         </LazyToolBoundary>
       ) : null}
       {databaseToolsDialogOpen ? (

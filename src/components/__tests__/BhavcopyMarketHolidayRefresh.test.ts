@@ -5,16 +5,17 @@ import { runInNewContext } from 'node:vm';
 import ts from 'typescript';
 import { describe, it, expect } from 'vitest';
 
-const source = readFileSync(resolve(process.cwd(), 'src/components/BhavcopyDownloadWindow.tsx'), 'utf8');
-const ast = ts.createSourceFile('BhavcopyDownloadWindow.tsx', source, ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX);
+const source = readFileSync(resolve(process.cwd(), 'src/plugins/india-bhavcopy/components/OfficialHolidays.tsx'), 'utf8');
+const manual = readFileSync(resolve(process.cwd(), 'src/plugins/india-bhavcopy/components/ManualHolidays.tsx'), 'utf8');
+const ast = ts.createSourceFile('OfficialHolidays.tsx', source, ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX);
 
 type Holiday = { id: number; date: string; name: string; source: string };
 type Request = { resolve: (rows: Holiday[]) => void; reject: (error: Error) => void };
 
 function componentVariable(name: string): ts.VariableDeclaration {
   const component = ast.statements.find((node): node is ts.FunctionDeclaration =>
-    ts.isFunctionDeclaration(node) && node.name?.text === 'BhavcopyDownloadWindow');
-  assert.ok(component, 'Missing BhavcopyDownloadWindow');
+    ts.isFunctionDeclaration(node) && node.name?.text === 'OfficialHolidays');
+  assert.ok(component, 'Missing OfficialHolidays');
   let match: ts.VariableDeclaration | undefined;
   const visit = (node: ts.Node): void => {
     if (!match && ts.isVariableDeclaration(node) && node.name.getText(ast) === name) match = node;
@@ -132,7 +133,7 @@ describe('HOL-01 Market Holiday tab refresh and database scope', () => {
     // HOL-06: rows render through the year-scoped list, and that list must derive
     // from the database-scoped `visibleHolidays` rather than a fresh fetch.
     assert.match(source, /manualHolidaysForYear\s*=\s*manualShowAllYears\s*\?\s*visibleHolidays/);
-    assert.match(source, /manualHolidaysForYear\.(map|filter)\(/);
+    assert.match(manual, /manualHolidaysForYear\.(map|filter)\(/);
   });
 
   it('retains add/delete API commands and guards late mutation results after database switches', () => {

@@ -42,6 +42,23 @@ pub fn register_builtin_plugins() {
     });
 }
 
+#[cfg(feature = "plugin-india-bhavcopy")]
+mod legacy_feed_commands;
+
+/// Keep the existing invocation names for the bundled frontend. Lean builds
+/// dispatch only the Core command handler.
+pub fn with_legacy_feed_commands(
+    core: impl Fn(tauri::ipc::Invoke<tauri::Wry>) -> bool + Send + Sync + 'static,
+) -> impl Fn(tauri::ipc::Invoke<tauri::Wry>) -> bool + Send + Sync + 'static {
+    move |request| {
+        #[cfg(feature = "plugin-india-bhavcopy")]
+        if legacy_feed_commands::owns(request.message.command()) {
+            return legacy_feed_commands::invoke(request);
+        }
+        core(request)
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

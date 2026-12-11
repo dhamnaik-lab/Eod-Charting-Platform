@@ -33,7 +33,7 @@ import {
   setPluginScopedConfiguration,
 } from '@/features/app/appSettingsService';
 import { registerMenuCommandRouter, type MenuRouterChartHandle } from '@/features/app/menuCommandRouter';
-import { listAllWatchlistProviders } from '@/features/watchlists/officialWatchlistProviders';
+import { listAllWatchlistProviders } from '@/plugins/india-bhavcopy/watchlists/officialWatchlistProviders';
 import { useUiStore } from '@/store/uiStore';
 import { buildChartPriceLegendSnapshot } from '@/components/ChartPriceLegendOverlay';
 import type { RegisteredPlugin } from '@/plugins/types';

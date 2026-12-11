@@ -12,7 +12,7 @@ import {
 } from '@/features/watchlists/watchlistOrchestrationService';
 import type {
   OfficialWatchlistSourceId,
-} from '@/features/watchlists/officialWatchlistProviders';
+} from '@/plugins/india-bhavcopy/watchlists/officialWatchlistProviders';
 import type { InstrumentKey, Watchlist } from '@/platform';
 import type { ChartStoreState, ToastMessage } from '@/store/chartStoreTypes';
 

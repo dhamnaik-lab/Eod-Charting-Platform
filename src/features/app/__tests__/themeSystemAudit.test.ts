@@ -206,7 +206,7 @@ describe('Eikon Dark Pro text hierarchy (F-60)', () => {
 describe('accent-filled controls (F-61/F-62)', () => {
   it.each([
     'AboutDialog.tsx',
-    'BhavcopyDownloadWindow.styles.ts',
+    '../plugins/india-bhavcopy/components/BhavcopyDownloadWindow.styles.ts',
     'FavoriteToolsToolbar.tsx',
     'FAQDialog.tsx',
     'IndicatorPickerDialog.tsx',

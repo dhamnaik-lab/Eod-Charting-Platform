@@ -1,6 +1,6 @@
 import type {
   OfficialWatchlistSourceId,
-} from '@/features/watchlists/officialWatchlistProviders';
+} from '@/plugins/india-bhavcopy/watchlists/officialWatchlistProviders';
 import type {
   IndicatorCatalogId,
 } from '@/indicators/catalog';
@@ -208,7 +208,6 @@ export interface ChartStoreState {
   setVisibleBarCount: (count: number) => void;
   setImportProgress: (patch: Partial<ProgressState>) => void;
   setDownloadProgress: (patch: Partial<DownloadProgressState>) => void;
-  triggerDownload: () => Promise<void>;
   loadWorkspaceFromLayout: (layoutData: string) => void;
   addIndicator: (kind: ChartIndicator['kind']) => void;
   addIndicatorCatalog: (catalogId: IndicatorCatalogId) => void;

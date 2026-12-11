@@ -93,7 +93,7 @@ import { DEFAULT_CHART_EVENT_VISIBILITY } from '@/engine/types';
 import { type IndicatorCatalogId } from '@/indicators/catalog';
 import {
   type OfficialWatchlistSourceId,
-} from '@/features/watchlists/officialWatchlistProviders';
+} from '@/plugins/india-bhavcopy/watchlists/officialWatchlistProviders';
 import {
   writeWorkspaceLayoutSetting,
 } from '@/features/workspace/workspaceService';
@@ -664,7 +664,6 @@ export const useChartStore = create<ChartStoreState>((set, get, store) => {
     })),
   setImportProgress: (patch) => set((state) => ({ importProgress: { ...state.importProgress, ...patch } })),
   setDownloadProgress: (patch) => set((state) => ({ downloadProgress: { ...state.downloadProgress, ...patch } })),
-  triggerDownload: runtime.triggerDownload,
   loadWorkspaceFromLayout: chartTabSession.loadWorkspaceFromLayout,
   addIndicator: (kind) =>
     set((state) => ({

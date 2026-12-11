@@ -1918,26 +1918,19 @@ fn write_binary_records_for_symbol(
     symbol: String,
     records: Vec<EodRecord>,
 ) -> BinaryWriteResult {
-    let bin_path =
-        match crate::database::storage_paths::eod_write_path(folder_path, exchange, &symbol) {
-            Ok(path) => path,
-            Err(error) => {
-                return BinaryWriteResult {
-                    symbol,
-                    error: Some(error),
-                    stats: BinaryAppendMergeStats::default(),
-                    diagnostics: BinaryWriteDiagnostics::default(),
-                }
-            }
-        };
+    let bin_path = folder_path
+        .join("eod_data")
+        .join(exchange)
+        .join(format!("{symbol}.eod"));
     let write_started = std::time::Instant::now();
-
-    match BinaryEodFile::append_or_merge_records_with_stats(
-        &bin_path,
-        &symbol,
+    match crate::database::data_feed_host::ingest_prepared_binary_bars(
+        folder_path,
+        "core-manual-import",
         exchange,
-        DEFAULT_SCALE,
+        &symbol,
         records,
+        crate::database::binary_eod::BinaryWriteDurability::Immediate,
+        None,
     ) {
         Ok(result) => BinaryWriteResult {
             symbol,

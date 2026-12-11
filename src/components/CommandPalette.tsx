@@ -32,12 +32,10 @@ interface PaletteCommand {
 const PALETTE_COMMANDS: PaletteCommand[] = [
   { name: 'Scanner Window',               category: 'Tools',       icon: '🔍', action: () => getUiStoreState().openScannerWindow() },
   { name: 'Alert Manager',                category: 'Tools',       icon: '🔔', action: () => getUiStoreState().openAlertManager() },
-  { name: 'Download Bhavcopy...',         category: 'Data',        icon: '📥', action: () => getUiStoreState().openBhavcopyWindow() },
   { name: 'Quote Editor',                 category: 'Data',        icon: '📝', action: () => getUiStoreState().openQuoteEditor() },
   { name: 'Corporate Actions / Identity', category: 'Data',        icon: '🏢', action: () => getUiStoreState().openCorporateAction() },
   { name: 'Merge Symbols',                category: 'Data',        icon: '🔀', action: () => getUiStoreState().openMergeSymbols() },
   { name: 'Import Data (CSV)...',         category: 'Data',        icon: '📂', action: () => getUiStoreState().openImportDialog() },
-  { name: 'Official Watchlist Import...', category: 'Watchlist',   icon: '📋', action: () => getUiStoreState().openOfficialWatchlistImportDialog() },
   { name: 'Watchlist Manager...',         category: 'Watchlist',   icon: '⭐', action: () => getUiStoreState().openWatchlistManagerDialog() },
   { name: 'Layout Manager...',            category: 'Workspace',   icon: '📐', action: () => getUiStoreState().openLayoutManagerDialog() },
   { name: 'New Chart Tab',                category: 'Workspace',   icon: '➕', action: () => useChartStore.getState().createChartTab() },

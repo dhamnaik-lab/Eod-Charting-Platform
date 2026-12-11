@@ -4,15 +4,15 @@ import { resolve } from 'node:path';
 import { runInNewContext } from 'node:vm';
 import ts from 'typescript';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { isPartialCoverageResult, isSkippedResult, useBhavcopyStore } from '@/store/bhavcopyStore';
+import { isPartialCoverageResult, isSkippedResult, useBhavcopyStore } from '@/plugins/india-bhavcopy/bhavcopyStore';
 import type { DownloadResult, DesktopApi } from '@/platform';
 import type { BhavcopyActivityReport } from '@/types/desktop';
-import { activitySummaryText } from '@/features/bhavcopy/activityLog';
-import { beginDownloadRun, finishDownloadRun } from '@/features/bhavcopy/downloadRunState';
+import { activitySummaryText } from '@/plugins/india-bhavcopy/bhavcopy/activityLog';
+import { beginDownloadRun, finishDownloadRun } from '@/plugins/india-bhavcopy/bhavcopy/downloadRunState';
 
 vi.mock('@/platform', () => ({ getDesktopApi: () => null }));
 
-const source = readFileSync(resolve(process.cwd(), 'src/components/BhavcopyDownloadWindow.tsx'), 'utf8');
+const source = readFileSync(resolve(process.cwd(), 'src/plugins/india-bhavcopy/components/BhavcopyDownloadWindow.tsx'), 'utf8');
 const ast = ts.createSourceFile('BhavcopyDownloadWindow.tsx', source, ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX);
 
 function downloadHandler(results: DownloadResult[], stops: Array<string | null>, activity?: BhavcopyActivityReport, noNewQuotationWrites?: boolean) {
@@ -52,9 +52,9 @@ function downloadHandler(results: DownloadResult[], stops: Array<string | null>,
     config: { mode: 'range', exchanges: { nseIndex: true }, startDate: '2011-01-03', endDate: '2011-01-07', workers: 2 },
     crypto: globalThis.crypto,
     useChartStore: { getState: () => chart },
-    useUiStore: { getState: () => ({ bhavcopyWindowOpen: true }) },
-    useWindowStore: { getState: () => ({ windows: { bhavcopy: { isOpen: true } } }) },
-    BHAVCOPY_WINDOW_ID: 'bhavcopy',
+    BHAVCOPY_WINDOW_ID: 'bhavcopy-download',
+    useUiStore: { getState: () => ({ pluginWindows: { 'bhavcopy-download': { open: true } } }) },
+    useWindowStore: { getState: () => ({ windows: { 'bhavcopy-download': { isOpen: true } } }) },
     beginDownloadRun,
     finishDownloadRun,
     addLog: useBhavcopyStore.getState().addLog,

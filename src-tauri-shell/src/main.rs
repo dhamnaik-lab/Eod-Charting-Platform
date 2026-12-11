@@ -6,12 +6,11 @@ use eod_charting_platform_shell::wp02_acceptance;
 #[allow(unused_imports)]
 use eod_charting_platform_shell::*;
 use eod_charting_platform_shell::{
-    app_profile, bhavcopy, database, imports, india_plugins, native_scanner, nifty_history,
-    plugin_data, plugin_host, runtime,
+    app_profile, bhavcopy, database, imports, india_plugins, native_scanner, plugin_data,
+    plugin_host, runtime,
 };
 
 use app_profile::*;
-use bhavcopy::*;
 use database::*;
 use eod_plugin_sdk::v1::{MenuContributionV1, MenuParentV1};
 use imports::*;
@@ -28,7 +27,6 @@ use tauri::{
 };
 
 const MENU_IMPORT_CSV: &str = "import_csv";
-const MENU_OPEN_BHAVCOPY_WINDOW: &str = "open_bhavcopy_window";
 const MENU_NEW_CHART: &str = "new_chart";
 const MENU_OPEN_LAYOUTS: &str = "open_layouts";
 const MENU_CREATE_DATABASE: &str = "create_database";
@@ -44,7 +42,6 @@ const MENU_OPEN_BINARY_PARITY_AUDIT: &str = "open_binary_parity_audit";
 const MENU_OPEN_SCANNER: &str = "open_scanner";
 const MENU_OPEN_ALERT_MANAGER: &str = "open_alert_manager";
 const MENU_OPEN_WATCHLIST_MANAGER: &str = "open_watchlist_manager";
-const MENU_OPEN_OFFICIAL_WATCHLIST_IMPORT: &str = "open_official_watchlist_import";
 const MENU_OPEN_SETTINGS: &str = "open_settings";
 const MENU_OPEN_SETTINGS_GENERAL: &str = "open_settings_general";
 const MENU_OPEN_SETTINGS_PROFILE: &str = "open_settings_profile";
@@ -121,7 +118,6 @@ const MENU_ABOUT: &str = "about";
 
 const STATIC_MENU_IDS: &[&str] = &[
     MENU_IMPORT_CSV,
-    MENU_OPEN_BHAVCOPY_WINDOW,
     MENU_NEW_CHART,
     MENU_OPEN_LAYOUTS,
     MENU_CREATE_DATABASE,
@@ -137,7 +133,6 @@ const STATIC_MENU_IDS: &[&str] = &[
     MENU_OPEN_SCANNER,
     MENU_OPEN_ALERT_MANAGER,
     MENU_OPEN_WATCHLIST_MANAGER,
-    MENU_OPEN_OFFICIAL_WATCHLIST_IMPORT,
     MENU_OPEN_SETTINGS,
     MENU_OPEN_SETTINGS_GENERAL,
     MENU_OPEN_SETTINGS_PROFILE,
@@ -870,9 +865,7 @@ fn build_menu<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<tauri::menu::Menu
     let plugin_menus = plugin_host::global_registry().menu_contributions(&reserved_menu_ids);
 
     let file_menu = append_plugin_menu_items(
-        SubmenuBuilder::new(app, "File")
-            .text(MENU_IMPORT_CSV, "Import CSV / TXT")
-            .text(MENU_OPEN_BHAVCOPY_WINDOW, "Download Bhavcopy"),
+        SubmenuBuilder::new(app, "File").text(MENU_IMPORT_CSV, "Import CSV / TXT"),
         &plugin_menus,
         MenuParentV1::File,
         true,
@@ -905,11 +898,7 @@ fn build_menu<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<tauri::menu::Menu
     .build()?;
     let watchlist_menu = append_plugin_menu_items(
         SubmenuBuilder::new(app, "Watchlist")
-            .text(MENU_OPEN_WATCHLIST_MANAGER, "Manage Watchlists")
-            .text(
-                MENU_OPEN_OFFICIAL_WATCHLIST_IMPORT,
-                "Import Watchlist Groups",
-            ),
+            .text(MENU_OPEN_WATCHLIST_MANAGER, "Manage Watchlists"),
         &plugin_menus,
         MenuParentV1::Watchlist,
         true,
@@ -1233,6 +1222,12 @@ fn settings_section_payload(section: &'static str) -> Option<Value> {
     Some(Value::String(section.to_string()))
 }
 
+macro_rules! app_invoke_handler {
+    ($($command:path),+ $(,)?) => {
+        india_plugins::with_legacy_feed_commands(tauri::generate_handler![$($command),+])
+    };
+}
+
 fn main() {
     // Maintenance paths are resolved before Tauri startup.
     let args: Vec<_> = std::env::args_os().collect();
@@ -1321,7 +1316,6 @@ fn main() {
         })
         .on_menu_event(|app, event| match event.id().as_ref() {
             MENU_IMPORT_CSV => emit_menu_command(app, "menu:importCsv", None),
-            MENU_OPEN_BHAVCOPY_WINDOW => emit_menu_command(app, "menu:openBhavcopyWindow", None),
             MENU_CREATE_DATABASE => emit_menu_command(app, "menu:createDatabaseInteractive", None),
             MENU_OPEN_DATABASE => emit_menu_command(app, "menu:openDatabaseInteractive", None),
             MENU_OPEN_RECENT_DATABASES => emit_menu_command(app, "menu:openRecentDatabases", None),
@@ -1336,9 +1330,6 @@ fn main() {
             }
             MENU_OPEN_WATCHLIST_MANAGER => {
                 emit_menu_command(app, "menu:openWatchlistManager", None)
-            }
-            MENU_OPEN_OFFICIAL_WATCHLIST_IMPORT => {
-                emit_menu_command(app, "menu:openOfficialWatchlistImport", None)
             }
             MENU_OPEN_SETTINGS => emit_menu_command(app, "menu:openSettings", None),
             MENU_OPEN_SETTINGS_GENERAL => emit_menu_command(
@@ -1573,7 +1564,7 @@ fn main() {
                 }
             }
         })
-        .invoke_handler(tauri::generate_handler![
+        .invoke_handler(app_invoke_handler![
             get_price_storage_mode,
             get_app_info,
             plugin_host::get_runtime_capabilities,
@@ -1702,35 +1693,9 @@ fn main() {
             save_chart_image,
             preview_csv,
             import_csv,
-            nifty_history::preview_nifty_history,
-            nifty_history::apply_nifty_history,
             get_latest_manual_import_recovery,
             list_manual_import_recovery_history,
             undo_manual_import_recovery,
-            download_bhavcopy,
-            download_bhavcopy_batch,
-            run_tracked_bhavcopy_batch,
-            cancel_bhavcopy_batch,
-            download_bse_price_history,
-            cancel_bse_price_history_download,
-            get_bhavcopy_settings,
-            save_bhavcopy_settings,
-            get_bhavcopy_default_templates,
-            list_market_holidays,
-            add_market_holiday,
-            delete_market_holiday,
-            list_special_trading_sessions,
-            add_special_trading_session,
-            delete_special_trading_session,
-            list_official_exchange_holiday_snapshots,
-            preview_official_exchange_holidays,
-            apply_official_exchange_holidays,
-            list_official_exchange_holidays,
-            get_holiday_calendar_view,
-            preview_official_holiday_csv,
-            apply_official_holiday_csv,
-            list_holiday_source_registry,
-            upsert_holiday_source_url,
             get_saved_layouts,
             save_layout,
             load_layout,

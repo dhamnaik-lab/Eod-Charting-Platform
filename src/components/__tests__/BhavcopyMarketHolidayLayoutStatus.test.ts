@@ -5,9 +5,10 @@ import { runInNewContext } from 'node:vm';
 import ts from 'typescript';
 import { describe, it, expect } from 'vitest';
 
-const source = readFileSync(resolve(process.cwd(), 'src/components/BhavcopyDownloadWindow.tsx'), 'utf8');
-const styles = readFileSync(resolve(process.cwd(), 'src/components/BhavcopyDownloadWindow.styles.ts'), 'utf8');
-const ast = ts.createSourceFile('BhavcopyDownloadWindow.tsx', source, ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX);
+const source = readFileSync(resolve(process.cwd(), 'src/plugins/india-bhavcopy/components/OfficialHolidays.tsx'), 'utf8');
+const styles = readFileSync(resolve(process.cwd(), 'src/plugins/india-bhavcopy/components/BhavcopyDownloadWindow.styles.ts'), 'utf8');
+const manual = readFileSync(resolve(process.cwd(), 'src/plugins/india-bhavcopy/components/ManualHolidays.tsx'), 'utf8');
+const ast = ts.createSourceFile('OfficialHolidays.tsx', source, ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX);
 type Holiday = { id: number; date: string; name: string; source: string };
 type Deferred<T> = { resolve: (v: T) => void; reject: (reason: Error) => void };
 function deferred<T>(): { promise: Promise<T> } & Deferred<T> {
@@ -18,7 +19,7 @@ function deferred<T>(): { promise: Promise<T> } & Deferred<T> {
 }
 function componentVariable(name: string): ts.VariableDeclaration {
   const component = ast.statements.find((node): node is ts.FunctionDeclaration =>
-    ts.isFunctionDeclaration(node) && node.name?.text === 'BhavcopyDownloadWindow');
+    ts.isFunctionDeclaration(node) && node.name?.text === 'OfficialHolidays');
   assert.ok(component);
   let match: ts.VariableDeclaration | undefined;
   const visit = (node: ts.Node): void => {
@@ -96,8 +97,8 @@ describe('HOL-02 holiday layout and status regression', () => {
     assert.match(styles, /marketHolidayTableHeaderStyle:[\s\S]*?position: 'sticky'[\s\S]*?top: 0/);
     assert.match(styles, /marketHolidayAddStyle:[\s\S]*?flexShrink: 0/);
     assert.match(styles, /marketHolidayStatusStyle:[\s\S]*?flexShrink: 0/);
-    assert.match(source, /role="columnheader">Date/);
-    assert.match(source, /role="columnheader">Name/);
+    assert.match(manual, /role="columnheader">Date/);
+    assert.match(manual, /role="columnheader">Name/);
     assert.match(source, /aria-live=\{holidayStatus\.kind/);
   });
 
@@ -192,6 +193,6 @@ describe('HOL-02 holiday layout and status regression', () => {
     assert.match(source, /api\.addMarketHoliday\(newHolidayDate, newHolidayName\)/);
     assert.match(source, /api\.deleteMarketHoliday\(id\)/);
     assert.match(source, /disabled=\{holidaysLoading \|\| holidayMutationPending !== null\}/);
-    assert.match(source, /disabled=\{!newHolidayDate \|\| !newHolidayName\.trim\(\) \|\| holidayMutationPending !== null\}/);
+    assert.match(manual, /disabled=\{!newHolidayDate \|\| !newHolidayName\.trim\(\) \|\| holidayMutationPending !== null\}/);
   });
 });
