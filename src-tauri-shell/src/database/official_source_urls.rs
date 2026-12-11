@@ -1,56 +1,86 @@
-use reqwest::{redirect::Policy, Url};
+use reqwest::redirect::Policy;
+#[cfg(not(feature = "plugin-india-ca"))]
+use reqwest::Url;
 use rusqlite::Connection;
+#[cfg(not(feature = "plugin-india-ca"))]
 use serde::{Deserialize, Serialize};
 
 use super::settings::read_setting_value;
 
+#[cfg(feature = "plugin-india-ca")]
+#[allow(unused_imports)]
+pub use eod_plugin_india_ca::official_source_urls::{
+    validate_bse_official_source_url, validate_nse_official_source_url, OfficialSourceUrls,
+    DEFAULT_BSE_LIST_SCRIPS_REFERER, DEFAULT_BSE_LIST_SCRIPS_URL_PREFIX,
+    DEFAULT_NSE_COMPANY_NAME_CHANGE_URL, DEFAULT_NSE_DELISTED_PAGE_URL,
+    DEFAULT_NSE_DELISTED_WORKBOOK_URL, DEFAULT_NSE_EQUITY_MASTER_URL,
+    DEFAULT_NSE_SECURITIES_AVAILABLE_PAGE_URL, DEFAULT_NSE_SME_MASTER_URL,
+    DEFAULT_NSE_SYMBOL_CHANGE_URL, OFFICIAL_SOURCE_URLS_SETTING_KEY,
+};
+
+#[cfg(not(feature = "plugin-india-ca"))]
 pub const OFFICIAL_SOURCE_URLS_SETTING_KEY: &str = "officialSourceUrls.v1";
 
+#[cfg(not(feature = "plugin-india-ca"))]
 pub const DEFAULT_NSE_SECURITIES_AVAILABLE_PAGE_URL: &str =
     "https://www.nseindia.com/static/market-data/securities-available-for-trading";
+#[cfg(not(feature = "plugin-india-ca"))]
 pub const DEFAULT_NSE_EQUITY_MASTER_URL: &str =
     "https://nsearchives.nseindia.com/content/equities/EQUITY_L.csv";
+#[cfg(not(feature = "plugin-india-ca"))]
 pub const DEFAULT_NSE_SME_MASTER_URL: &str =
     "https://nsearchives.nseindia.com/emerge/corporates/content/SME_EQUITY_L.csv";
+#[cfg(not(feature = "plugin-india-ca"))]
 pub const DEFAULT_NSE_SYMBOL_CHANGE_URL: &str =
     "https://nsearchives.nseindia.com/content/equities/symbolchange.csv";
+#[cfg(not(feature = "plugin-india-ca"))]
 pub const DEFAULT_NSE_COMPANY_NAME_CHANGE_URL: &str =
     "https://nsearchives.nseindia.com/content/equities/namechange.csv";
+#[cfg(not(feature = "plugin-india-ca"))]
 pub const DEFAULT_NSE_DELISTED_PAGE_URL: &str =
     "https://www.nseindia.com/static/list/list-of-companies-proposed-to-be-delisted";
+#[cfg(not(feature = "plugin-india-ca"))]
 pub const DEFAULT_NSE_DELISTED_WORKBOOK_URL: &str =
     "https://nsearchives.nseindia.com/web/sites/default/files/inline-files/List%20of%20delisted%20Companies.xlsx";
+#[cfg(not(feature = "plugin-india-ca"))]
 pub const DEFAULT_BSE_LIST_SCRIPS_URL_PREFIX: &str =
     "https://api.bseindia.com/BseIndiaAPI/api/LitsOfScripCSVDownload/w?Group=&Scripcode=&segment=Equity&status=";
+#[cfg(not(feature = "plugin-india-ca"))]
 pub const DEFAULT_BSE_LIST_SCRIPS_REFERER: &str =
     "https://www.bseindia.com/corporates/List_Scrips.html";
 
+#[cfg(not(feature = "plugin-india-ca"))]
 const NSE_OFFICIAL_SOURCE_HOSTS: &[&str] = &[
     "nseindia.com",
     "www.nseindia.com",
     "nsearchives.nseindia.com",
     "archives.nseindia.com",
 ];
+#[cfg(not(feature = "plugin-india-ca"))]
 const BSE_OFFICIAL_SOURCE_HOSTS: &[&str] =
     &["bseindia.com", "www.bseindia.com", "api.bseindia.com"];
+#[cfg(not(feature = "plugin-india-ca"))]
 const OFFICIAL_SOURCE_PROVENANCE_REJECTED: &str = "OFFICIAL_SOURCE_PROVENANCE_REJECTED";
 
+#[cfg(not(feature = "plugin-india-ca"))]
 pub fn validate_nse_official_source_url(value: &str) -> Result<(), String> {
     validate_official_source_url("NSE", value, NSE_OFFICIAL_SOURCE_HOSTS)
 }
 
+#[cfg(not(feature = "plugin-india-ca"))]
 pub fn validate_bse_official_source_url(value: &str) -> Result<(), String> {
     validate_official_source_url("BSE", value, BSE_OFFICIAL_SOURCE_HOSTS)
 }
 
 pub fn nse_official_redirect_policy() -> Policy {
-    official_source_redirect_policy("NSE", NSE_OFFICIAL_SOURCE_HOSTS)
+    official_source_redirect_policy(validate_nse_official_source_url)
 }
 
 pub fn bse_official_redirect_policy() -> Policy {
-    official_source_redirect_policy("BSE", BSE_OFFICIAL_SOURCE_HOSTS)
+    official_source_redirect_policy(validate_bse_official_source_url)
 }
 
+#[cfg(not(feature = "plugin-india-ca"))]
 fn validate_official_source_url(
     exchange: &str,
     value: &str,
@@ -86,10 +116,7 @@ fn validate_official_source_url(
     Ok(())
 }
 
-fn official_source_redirect_policy(
-    exchange: &'static str,
-    allowed_hosts: &'static [&'static str],
-) -> Policy {
+fn official_source_redirect_policy(validator: fn(&str) -> Result<(), String>) -> Policy {
     Policy::custom(move |attempt| {
         if attempt.previous().len() > 10 {
             return attempt.error(
@@ -97,7 +124,7 @@ fn official_source_redirect_policy(
             );
         }
 
-        match validate_official_source_url(exchange, attempt.url().as_str(), allowed_hosts) {
+        match validator(attempt.url().as_str()) {
             Ok(()) => attempt.follow(),
             Err(error) => attempt.error(std::io::Error::new(
                 std::io::ErrorKind::PermissionDenied,
@@ -107,6 +134,7 @@ fn official_source_redirect_policy(
     })
 }
 
+#[cfg(not(feature = "plugin-india-ca"))]
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(rename_all = "camelCase")]
 pub struct OfficialSourceUrls {
@@ -121,6 +149,7 @@ pub struct OfficialSourceUrls {
     pub bse_list_scrips_referer: String,
 }
 
+#[cfg(not(feature = "plugin-india-ca"))]
 #[derive(Default, Deserialize)]
 #[serde(rename_all = "camelCase")]
 struct OfficialSourceUrlOverrides {
@@ -135,6 +164,7 @@ struct OfficialSourceUrlOverrides {
     bse_list_scrips_referer: Option<String>,
 }
 
+#[cfg(not(feature = "plugin-india-ca"))]
 impl OfficialSourceUrls {
     pub(crate) fn defaults() -> Self {
         Self {
@@ -149,6 +179,12 @@ impl OfficialSourceUrls {
             bse_list_scrips_url_prefix: DEFAULT_BSE_LIST_SCRIPS_URL_PREFIX.to_string(),
             bse_list_scrips_referer: DEFAULT_BSE_LIST_SCRIPS_REFERER.to_string(),
         }
+    }
+
+    pub(crate) fn apply_overrides_json(&mut self, raw: &str) -> Result<(), serde_json::Error> {
+        let overrides = serde_json::from_str::<OfficialSourceUrlOverrides>(raw)?;
+        self.apply(overrides);
+        Ok(())
     }
 
     fn apply(&mut self, overrides: OfficialSourceUrlOverrides) {
@@ -198,9 +234,7 @@ pub(crate) fn load_legacy_official_source_urls(
     let Ok(Some(raw)) = read_setting_value(connection, OFFICIAL_SOURCE_URLS_SETTING_KEY) else {
         return urls;
     };
-    if let Ok(overrides) = serde_json::from_str::<OfficialSourceUrlOverrides>(&raw) {
-        urls.apply(overrides);
-    }
+    let _ = urls.apply_overrides_json(&raw);
     urls
 }
 
@@ -222,6 +256,7 @@ pub fn load_official_source_urls(
     Ok(load_legacy_official_source_urls(Some(connection)))
 }
 
+#[cfg(not(feature = "plugin-india-ca"))]
 fn apply_url(target: &mut String, override_value: Option<String>) {
     let Some(value) = override_value else {
         return;
@@ -303,13 +338,15 @@ mod runtime_provenance_tests {
 
     #[test]
     fn official_source_runtime_provenance_does_not_rewrite_saved_override() {
-        let mut target = DEFAULT_NSE_EQUITY_MASTER_URL.to_string();
+        let mut urls = OfficialSourceUrls::defaults();
         let configured = "https://example.invalid/custom.csv".to_string();
+        let raw = serde_json::json!({ "nseEquityMasterUrl": configured }).to_string();
 
-        apply_url(&mut target, Some(configured.clone()));
+        urls.apply_overrides_json(&raw)
+            .expect("override payload should deserialize");
 
         assert_eq!(
-            target, configured,
+            urls.nse_equity_master_url, configured,
             "F5 runtime enforcement must not redesign or rewrite saved override settings"
         );
     }
@@ -338,13 +375,13 @@ mod f2_official_namechange_acquisition_tests {
         let mut urls = OfficialSourceUrls::defaults();
         let configured =
             "https://nsearchives.nseindia.com/content/equities/namechange-custom.csv".to_string();
-
-        let overrides: OfficialSourceUrlOverrides = serde_json::from_value(serde_json::json!({
+        let raw = serde_json::json!({
             "nseCompanyNameChangeUrl": configured.clone()
-        }))
-        .expect("F2 namechange override should deserialize");
+        })
+        .to_string();
 
-        urls.apply(overrides);
+        urls.apply_overrides_json(&raw)
+            .expect("F2 namechange override should deserialize");
 
         assert_eq!(urls.nse_company_name_change_url, configured);
     }
