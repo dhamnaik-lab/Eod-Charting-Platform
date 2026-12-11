@@ -517,6 +517,7 @@ fn record_price_adjustment_action(
 
 // Called only from the ordinary guarded official-import writer, never from IPC
 // or manual numeric overrides. Independently rebuild the route inside its txn.
+#[cfg(feature = "plugin-india-ca")]
 pub(super) fn apply_official_import_price_adjustment(
     connection: &Connection,
     input: &CorporateActionInputPayload,
@@ -1263,6 +1264,7 @@ pub(super) fn upsert_instrument_isin_history_evidence(
                 ],
             )
             .map_err(|error| error.to_string())?;
+        #[cfg(feature = "plugin-india-ca")]
         promote_matching_pending_isin_mismatch_imports(
             connection,
             &normalized_exchange,
@@ -1301,6 +1303,7 @@ pub(super) fn upsert_instrument_isin_history_evidence(
         )
         .map_err(|error| error.to_string())?;
 
+    #[cfg(feature = "plugin-india-ca")]
     promote_matching_pending_isin_mismatch_imports(
         connection,
         &normalized_exchange,
@@ -1314,6 +1317,7 @@ pub(super) fn upsert_instrument_isin_history_evidence(
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 #[cfg_attr(not(any(test, feature = "maintenance-cli")), allow(dead_code))]
+#[cfg(feature = "plugin-india-ca")]
 pub(super) enum StrictHistoricalIsinInsertOutcome {
     Inserted(i64),
     MatchingV192Row(i64),
@@ -1325,6 +1329,7 @@ pub(super) enum StrictHistoricalIsinInsertOutcome {
 }
 
 #[cfg_attr(not(any(test, feature = "maintenance-cli")), allow(dead_code))]
+#[cfg(feature = "plugin-india-ca")]
 pub(super) fn insert_historical_isin_evidence_strict_no_promotion(
     connection: &Connection,
     exchange: &str,
@@ -1439,6 +1444,7 @@ pub(super) fn insert_historical_isin_evidence_strict_no_promotion(
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 #[cfg_attr(not(any(test, feature = "maintenance-cli")), allow(dead_code))]
+#[cfg(feature = "plugin-india-ca")]
 pub(super) enum V113B1StrictHistoricalIsinInsertOutcome {
     Inserted(i64),
     MatchingAuthorizedRow(i64),
@@ -1455,6 +1461,7 @@ pub(super) enum V113B1StrictHistoricalIsinInsertOutcome {
 /// no Corporate Action promotion side effect. An existing row is idempotent
 /// only when the exact authorized source/source_ref/note provenance matches.
 #[cfg_attr(not(any(test, feature = "maintenance-cli")), allow(dead_code))]
+#[cfg(feature = "plugin-india-ca")]
 pub(super) fn insert_historical_isin_evidence_v113b1_strict_no_promotion(
     connection: &Connection,
     exchange: &str,
@@ -1572,6 +1579,7 @@ pub(super) fn insert_historical_isin_evidence_v113b1_strict_no_promotion(
     ))
 }
 
+#[cfg(feature = "plugin-india-ca")]
 fn promote_matching_pending_isin_mismatch_imports(
     connection: &Connection,
     exchange: &str,
@@ -1653,6 +1661,9 @@ fn normalize_corporate_action_type(value: &str) -> AppResult<String> {
     }
 }
 
+pub(super) const DEMERGER_AUTHORITY_REQUIRED: &str =
+    "Demerger requires a verified event-specific adjustment basis. EOD price movement and entitlement ratios alone are insufficient.";
+
 fn compute_adjustment_factor(
     connection: &Connection,
     base_path: Option<&Path>,
@@ -1662,7 +1673,7 @@ fn compute_adjustment_factor(
     input: &CorporateActionInputPayload,
 ) -> AppResult<f64> {
     if action_type == "DEMERGER" {
-        return Err(super::corporate_action_imports::DEMERGER_AUTHORITY_REQUIRED.to_string());
+        return Err(DEMERGER_AUTHORITY_REQUIRED.to_string());
     }
 
     if action_type == "DIVIDEND" {
@@ -2054,10 +2065,7 @@ mod tests {
         assert!(error.contains("Split ratio and face values imply different"));
         input.action_type = "DEMERGER".to_string();
         let error = apply_corporate_action_internal(&connection, &input, None).unwrap_err();
-        assert_eq!(
-            error,
-            super::super::corporate_action_imports::DEMERGER_AUTHORITY_REQUIRED
-        );
+        assert_eq!(error, DEMERGER_AUTHORITY_REQUIRED);
         input.action_type = "SPLIT".to_string();
         input.new_face_value = Some(5.0);
         apply_corporate_action_internal(&connection, &input, None).unwrap();
@@ -2457,6 +2465,7 @@ mod tests {
         assert_ne!(result.stored_record_id, evidence_id);
     }
 
+    #[cfg(feature = "plugin-india-ca")]
     #[test]
     fn upsert_instrument_isin_history_evidence_promotes_matching_pending_mismatch_rows() {
         let connection = Connection::open_in_memory().unwrap();
@@ -2531,6 +2540,7 @@ mod tests {
         );
     }
 
+    #[cfg(feature = "plugin-india-ca")]
     #[test]
     fn upsert_instrument_isin_history_evidence_leaves_other_mismatch_rows_unchanged() {
         let connection = Connection::open_in_memory().unwrap();
@@ -2597,6 +2607,7 @@ mod tests {
         assert_eq!(review_status, "PENDING_ISIN_MISMATCH");
     }
 
+    #[cfg(feature = "plugin-india-ca")]
     #[test]
     fn phase1_v192_strict_insert_adds_exact_history_without_promoting_imports() {
         let connection = Connection::open_in_memory().unwrap();
@@ -2628,6 +2639,7 @@ mod tests {
         assert_eq!(status, "PENDING_ISIN_MISMATCH");
     }
 
+    #[cfg(feature = "plugin-india-ca")]
     #[test]
     fn phase1_v192_strict_insert_rejects_conflicting_exact_date_isin() {
         let connection = Connection::open_in_memory().unwrap();
@@ -2649,6 +2661,7 @@ mod tests {
         );
     }
 
+    #[cfg(feature = "plugin-india-ca")]
     #[test]
     fn phase1_v192_strict_insert_does_not_modify_unrelated_pending_isin_mismatch() {
         let connection = Connection::open_in_memory().unwrap();
@@ -2671,6 +2684,7 @@ mod tests {
         assert_eq!(status, "PENDING_ISIN_MISMATCH");
     }
 
+    #[cfg(feature = "plugin-india-ca")]
     #[test]
     fn phase1_v192_strict_insert_recognizes_matching_v192_provenance() {
         let connection = Connection::open_in_memory().unwrap();
@@ -2689,6 +2703,7 @@ mod tests {
         );
     }
 
+    #[cfg(feature = "plugin-india-ca")]
     #[test]
     fn v113b1_strict_insert_recognizes_matching_authorized_provenance() {
         let connection = Connection::open_in_memory().unwrap();
@@ -2724,6 +2739,7 @@ mod tests {
         assert_eq!(count, 1);
     }
 
+    #[cfg(feature = "plugin-india-ca")]
     #[test]
     fn v113b1_strict_insert_does_not_adopt_unbound_matching_row() {
         let connection = Connection::open_in_memory().unwrap();
@@ -2752,6 +2768,7 @@ mod tests {
         );
     }
 
+    #[cfg(feature = "plugin-india-ca")]
     #[test]
     fn v113b1_strict_insert_rejects_conflicting_exact_date_isin() {
         let connection = Connection::open_in_memory().unwrap();
@@ -2783,6 +2800,7 @@ mod tests {
         );
     }
 
+    #[cfg(feature = "plugin-india-ca")]
     #[test]
     fn v113b1_strict_insert_adds_exact_history_without_promoting_imports() {
         let connection = Connection::open_in_memory().unwrap();

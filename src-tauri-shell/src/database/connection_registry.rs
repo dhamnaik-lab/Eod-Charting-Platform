@@ -1544,6 +1544,7 @@ fn get_or_load_cached_db_stats(app: &AppHandle, folder_path: &Path) -> AppResult
 }
 
 // R1-A: no registry read/repair, connection initialization or cache mutation.
+#[cfg(feature = "plugin-india-ca")]
 pub(crate) fn peek_active_database_folder_read_only(
     app: &AppHandle,
 ) -> AppResult<Option<DatabasePath>> {
@@ -1560,6 +1561,7 @@ pub(crate) fn peek_active_database_folder_read_only(
     Ok(Some(DatabasePath::new(path, permit)))
 }
 
+#[cfg(any(test, feature = "plugin-india-ca"))]
 fn peek_cached_folder_only(state: &ActiveDatabaseConnectionState) -> AppResult<Option<PathBuf>> {
     let cached = state
         .cached

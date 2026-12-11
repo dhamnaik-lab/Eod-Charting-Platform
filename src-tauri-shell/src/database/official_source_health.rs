@@ -1,7 +1,9 @@
 use chrono::Utc;
+pub use eod_plugin_india_ca::official_source_health::{
+    er1_health_result_is_healthy, OfficialSourceHealthReport, OfficialSourceHealthResult,
+};
 use reqwest::blocking::Client;
 use reqwest::header::{ACCEPT, REFERER, USER_AGENT};
-use serde::Serialize;
 use sha2::{Digest, Sha256};
 use std::time::Duration;
 use tauri::AppHandle;
@@ -28,45 +30,6 @@ const NOT_APPLICABLE: &str = "NOT_APPLICABLE";
 const NOT_EVALUATED: &str = "NOT_EVALUATED";
 const COMPATIBLE: &str = "COMPATIBLE";
 const OFFICIAL_SOURCE_PROVENANCE_REJECTED: &str = "OFFICIAL_SOURCE_PROVENANCE_REJECTED";
-
-#[derive(Clone, Debug, Serialize)]
-#[serde(rename_all = "camelCase")]
-pub struct OfficialSourceHealthReport {
-    pub assessed_at_utc: String,
-    pub results: Vec<OfficialSourceHealthResult>,
-}
-
-#[derive(Clone, Debug, Serialize)]
-#[serde(rename_all = "camelCase")]
-pub struct OfficialSourceHealthResult {
-    pub source_id: String,
-    pub exchange: String,
-    pub role: String,
-    pub request_url: String,
-    pub final_url: Option<String>,
-    pub provenance_status: String,
-    pub transport_status: String,
-    pub http_status: Option<u16>,
-    pub content_bytes: Option<u64>,
-    pub content_sha256: Option<String>,
-    pub format_status: String,
-    pub population_status: String,
-    pub population_count: Option<u32>,
-    pub freshness_status: String,
-    pub drift_class: Option<String>,
-    pub reason: String,
-    pub diagnostic: Option<String>,
-}
-
-pub(crate) fn er1_health_result_is_healthy(result: &OfficialSourceHealthResult) -> bool {
-    result.provenance_status == PASS
-        && result.transport_status == PASS
-        && result.format_status == PASS
-        && result.population_status != FAIL
-        && result.population_status != NOT_EVALUATED
-        && result.freshness_status != FAIL
-        && result.freshness_status != NOT_EVALUATED
-}
 
 #[derive(Clone, Debug)]
 struct FetchEvidence {

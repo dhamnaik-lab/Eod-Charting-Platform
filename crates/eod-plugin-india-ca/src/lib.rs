@@ -7,9 +7,25 @@
 //! IPC actions.
 
 pub mod bse_code;
+pub mod bse_identity_parsing;
+pub mod corporate_action_history;
+pub mod corporate_action_parsing;
+pub mod corporate_action_proof;
+pub mod duplicate_date_repair;
+pub mod identity_evidence_resolver;
 pub mod index_aliases;
+pub mod informational_closure;
 pub mod manifest;
+pub mod migration;
+pub mod nse_identity_parsing;
+pub mod official_source_candidate_review;
+pub mod official_source_candidate_validation;
+pub mod official_source_discovery;
+pub mod official_source_health;
 pub mod official_source_urls;
+pub mod official_source_version_history;
+pub mod split_bonus_terms;
+mod symbol_resolution;
 
 use eod_plugin_sdk::v1::{
     EodBackendPlugin, HostContext, PluginError, PluginManifestV1, PluginResult, HOST_API_VERSION_V1,
@@ -39,6 +55,14 @@ impl IndiaCaPlugin {
 impl EodBackendPlugin for IndiaCaPlugin {
     fn manifest(&self) -> &PluginManifestV1 {
         &self.manifest
+    }
+
+    fn migrate_database(&self, tx: &dyn eod_plugin_sdk::v1::PluginDbTx) -> PluginResult<()> {
+        migration::migrate_database(tx)
+    }
+
+    fn symbol_resolver(&self) -> Option<&dyn eod_plugin_sdk::v1::SymbolResolutionProvider> {
+        Some(self)
     }
 
     fn handle_command(
@@ -156,7 +180,8 @@ mod tests {
         assert_eq!(manifest.name, PLUGIN_NAME);
         assert_eq!(manifest.version, PLUGIN_VERSION);
         assert_eq!(manifest.host_api, HOST_API_VERSION_V1);
-        assert!(manifest.menus.is_empty());
+        assert_eq!(manifest.menus.len(), 1);
+        assert_eq!(manifest.menus[0].command_event, "menu:openCorporateAction");
         assert_eq!(manifest.managed_db_dirs, MANAGED_DB_DIRS);
         assert_eq!(manifest.protected_settings, PROTECTED_SETTINGS);
         assert_eq!(manifest.mutating_actions, MUTATING_ACTIONS);
@@ -167,7 +192,10 @@ mod tests {
         let plugin = IndiaCaPlugin::new();
         assert!(!plugin.has_active_background_work());
         assert!(!plugin.has_pending_recovery(Path::new(".")).unwrap());
-        assert!(plugin.symbol_resolver().is_none());
+        assert_eq!(
+            plugin.symbol_resolver().unwrap().supported_exchanges(),
+            SUPPORTED_EXCHANGES
+        );
         assert!(plugin.pre_import_hook().is_none());
         assert!(plugin.calendar_provider().is_none());
 

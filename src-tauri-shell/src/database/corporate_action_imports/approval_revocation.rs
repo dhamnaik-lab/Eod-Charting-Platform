@@ -16,8 +16,8 @@ use tauri::AppHandle;
 use super::{
     emit_database_changed, get_app_snapshot_internal, invalidate_cached_db_stats, now_iso,
     open_connection_for_folder, open_read_only_connection_for_folder,
-    resolve_reviewed_corporate_action_database, run_connection_transaction,
-    try_acquire_corporate_action_manual_operation, AppResult, SnapshotOptions,
+    resolve_reviewed_corporate_action_database, try_acquire_corporate_action_manual_operation,
+    AppResult, SnapshotOptions,
 };
 
 pub(super) const APPROVAL_REVOKED_DECISION: &str = "APPROVAL_REVOKED";
@@ -96,9 +96,19 @@ pub async fn revoke_corporate_action_approval(
         let folder_path =
             resolve_reviewed_corporate_action_database(&app_handle, &input.expected_database_path)?;
         let connection = open_connection_for_folder(&folder_path, false)?;
-        let result = run_connection_transaction(&connection, |connection| {
-            revoke_approval_in_transaction(connection, &input)
-        })?;
+        let scope = input.corporate_action_id.to_string();
+        let action = "revoke reviewed adjustment";
+        let grant = crate::plugin_host::issue_explicit_approval_grant(&scope, action)
+            .map_err(|error| error.to_string())?;
+        let ledger = super::super::adjustment_ledger_host::AdjustmentLedgerHost::new(
+            &folder_path,
+            &connection,
+            &_price_store_operation_permit,
+            &scope,
+            action,
+        )
+        .with_revocation(&input);
+        let result = ledger.revoke_reviewed(&grant)?;
         if let Ok((exchange, symbol)) = connection.query_row(
             "SELECT exchange, symbol FROM corporate_action_revocations WHERE id = ?",
             params![result.revocation_id],
@@ -197,7 +207,7 @@ pub(super) fn read_revocation_preview(
 }
 
 /// The caller owns the transaction. Any error leaves the database unchanged.
-pub(super) fn revoke_approval_in_transaction(
+pub(in crate::database) fn revoke_approval_in_transaction(
     connection: &Connection,
     input: &CorporateActionRevocationInput,
 ) -> AppResult<CorporateActionRevocationResult> {
@@ -400,6 +410,7 @@ fn read_row_json(connection: &Connection, corporate_action_id: i64) -> AppResult
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::database::run_connection_transaction;
 
     fn fixture() -> Connection {
         let connection = Connection::open_in_memory().unwrap();

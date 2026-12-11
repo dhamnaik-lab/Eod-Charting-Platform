@@ -13,11 +13,12 @@ describe('Identity apply progress bridge', () => {
     const progress={stage:'applying',processed:20,total:100,percent:19};
     mock.invoke.mockImplementation(async (name,args)=>{
       expect(name).toBe('apply_nse_historical_identity_archive'); expect(mock.listen).toHaveBeenCalledBefore(mock.invoke);
+      expect(args.expectedDatabasePath).toBe('DB');
       emit({payload:{operationId:'unrelated',progress}}); emit({payload:{operationId:args.operationId,progress}});
       return {applied:true,runId:'receipt'};
     });
     const {getTauriDesktopApi}=await import('../tauriDesktop'); const callback=vi.fn();
-    await expect(getTauriDesktopApi()!.applyNseHistoricalIdentityArchive({expectedPlanSha256:'reviewed'},callback)).resolves.toEqual({applied:true,runId:'receipt'});
+    await expect(getTauriDesktopApi()!.applyNseHistoricalIdentityArchive({expectedPlanSha256:'reviewed',expectedDatabasePath:'DB'},callback)).resolves.toEqual({applied:true,runId:'receipt'});
     expect(callback).toHaveBeenCalledExactlyOnceWith(progress); expect(mock.unlisten).toHaveBeenCalledOnce();
   });
   it.each(['applyNseCurrentUniverseSync', 'applyBseCurrentUniverseSync'] as const)('%s subscribes before invoke, isolates operation events and removes the listener', async method => {

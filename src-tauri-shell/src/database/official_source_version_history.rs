@@ -1,3 +1,6 @@
+use eod_plugin_india_ca::official_source_version_history::{
+    normalize_manual_urls, set_url_for_config_field, url_for_config_field, ER4_LEDGER_CORRUPT,
+};
 use rusqlite::{params, Connection, OptionalExtension};
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet};
@@ -9,16 +12,12 @@ use super::official_source_candidate_review::{
     OfficialSourceCandidateReviewPlan, OfficialSourceRollbackReview, ER4_REVIEW_SCHEMA_VERSION,
     ER4_SOURCE_REGISTRY,
 };
-use super::official_source_urls::{
-    load_legacy_official_source_urls, OfficialSourceUrls, OFFICIAL_SOURCE_URLS_SETTING_KEY,
-};
+use super::official_source_urls::{OfficialSourceUrls, OFFICIAL_SOURCE_URLS_SETTING_KEY};
 use super::settings::write_setting_value;
 use super::{now_iso, with_active_connection, AppResult};
 
-pub(crate) const ER4_LEDGER_CORRUPT: &str = "ER4_LEDGER_CORRUPT";
 pub(crate) const ER4_STALE_REJECTED: &str = "ER4_STALE_REJECTED";
 
-const CHANGE_BASELINE: &str = "BASELINE_IMPORT";
 const CHANGE_MANUAL: &str = "MANUAL_OVERRIDE";
 const CHANGE_PROMOTION: &str = "CANDIDATE_PROMOTION";
 const CHANGE_ROLLBACK: &str = "ROLLBACK";
@@ -136,171 +135,10 @@ pub struct OfficialSourceHistoryEntry {
     pub post_health_status: Option<String>,
 }
 
-pub(crate) fn ensure_official_source_version_schema(connection: &Connection) -> Result<(), String> {
+fn ensure_official_source_version_schema(connection: &Connection) -> AppResult<()> {
     connection
-        .execute_batch(
-            "
-            CREATE TABLE IF NOT EXISTS official_source_url_versions (
-              id INTEGER PRIMARY KEY AUTOINCREMENT,
-              schema_version INTEGER NOT NULL CHECK (schema_version = 1),
-              source_key TEXT NOT NULL,
-              exchange TEXT NOT NULL,
-              source_id TEXT,
-              source_role TEXT,
-              source_revision INTEGER NOT NULL CHECK (source_revision >= 1),
-              url TEXT NOT NULL,
-              parent_version_id INTEGER REFERENCES official_source_url_versions(id),
-              batch_id TEXT NOT NULL,
-              change_kind TEXT NOT NULL CHECK (
-                change_kind IN ('BASELINE_IMPORT','MANUAL_OVERRIDE','CANDIDATE_PROMOTION','ROLLBACK')
-              ),
-              candidate_content_sha256 TEXT,
-              validation_report_sha256 TEXT,
-              operator_note TEXT,
-              created_at TEXT NOT NULL DEFAULT (datetime('now')),
-              UNIQUE (source_key, source_revision)
-            );
-
-            CREATE INDEX IF NOT EXISTS idx_official_source_url_versions_source_revision
-              ON official_source_url_versions (source_key, source_revision DESC);
-            CREATE INDEX IF NOT EXISTS idx_official_source_url_versions_batch_id
-              ON official_source_url_versions (batch_id);
-            CREATE INDEX IF NOT EXISTS idx_official_source_url_versions_parent_version_id
-              ON official_source_url_versions (parent_version_id);
-
-            CREATE TABLE IF NOT EXISTS official_source_url_current (
-              source_key TEXT PRIMARY KEY,
-              current_version_id INTEGER NOT NULL REFERENCES official_source_url_versions(id),
-              revision INTEGER NOT NULL CHECK (revision >= 1),
-              updated_at TEXT NOT NULL DEFAULT (datetime('now'))
-            );
-
-            CREATE TABLE IF NOT EXISTS official_source_review_events (
-              id INTEGER PRIMARY KEY AUTOINCREMENT,
-              schema_version INTEGER NOT NULL CHECK (schema_version = 1),
-              source_key TEXT NOT NULL,
-              source_id TEXT NOT NULL,
-              source_role TEXT NOT NULL,
-              base_version_id INTEGER NOT NULL REFERENCES official_source_url_versions(id),
-              base_revision INTEGER NOT NULL,
-              current_url TEXT NOT NULL,
-              candidate_url TEXT,
-              candidate_final_url TEXT,
-              candidate_content_sha256 TEXT,
-              validation_report_json TEXT,
-              validation_report_sha256 TEXT,
-              review_fingerprint TEXT NOT NULL,
-              decision TEXT NOT NULL CHECK (
-                decision IN ('KEEP_CURRENT','REJECT_CANDIDATE','APPROVE_PROMOTION','ROLLBACK_APPROVED')
-              ),
-              result_version_id INTEGER REFERENCES official_source_url_versions(id),
-              result_status TEXT NOT NULL CHECK (
-                result_status IN (
-                  'RECORDED',
-                  'PROMOTED',
-                  'PROMOTED_HEALTHY',
-                  'PROMOTED_HEALTH_CHECK_FAILED',
-                  'ROLLBACK_COMPLETED',
-                  'ROLLBACK_HEALTHY',
-                  'ROLLBACK_HEALTH_CHECK_FAILED'
-                )
-              ),
-              operator_note TEXT,
-              post_health_configuration_fingerprint TEXT,
-              post_health_report_json TEXT,
-              created_at TEXT NOT NULL DEFAULT (datetime('now')),
-              completed_at TEXT
-            );
-            ",
-        )
+        .execute_batch(eod_plugin_india_ca::migration::OFFICIAL_SOURCE_SCHEMA)
         .map_err(|error| error.to_string())
-}
-
-fn url_for_config_field<'a>(urls: &'a OfficialSourceUrls, field: &str) -> Result<&'a str, String> {
-    match field {
-        "nseSecuritiesAvailablePageUrl" => Ok(&urls.nse_securities_available_page_url),
-        "nseEquityMasterUrl" => Ok(&urls.nse_equity_master_url),
-        "nseSmeMasterUrl" => Ok(&urls.nse_sme_master_url),
-        "nseSymbolChangeUrl" => Ok(&urls.nse_symbol_change_url),
-        "nseCompanyNameChangeUrl" => Ok(&urls.nse_company_name_change_url),
-        "nseDelistedPageUrl" => Ok(&urls.nse_delisted_page_url),
-        "nseDelistedWorkbookUrl" => Ok(&urls.nse_delisted_workbook_url),
-        "bseListScripsUrlPrefix" => Ok(&urls.bse_list_scrips_url_prefix),
-        "bseListScripsReferer" => Ok(&urls.bse_list_scrips_referer),
-        _ => Err(format!(
-            "{ER4_LEDGER_CORRUPT}: unknown config field '{field}'."
-        )),
-    }
-}
-
-fn set_url_for_config_field(
-    urls: &mut OfficialSourceUrls,
-    field: &str,
-    value: String,
-) -> Result<(), String> {
-    match field {
-        "nseSecuritiesAvailablePageUrl" => urls.nse_securities_available_page_url = value,
-        "nseEquityMasterUrl" => urls.nse_equity_master_url = value,
-        "nseSmeMasterUrl" => urls.nse_sme_master_url = value,
-        "nseSymbolChangeUrl" => urls.nse_symbol_change_url = value,
-        "nseCompanyNameChangeUrl" => urls.nse_company_name_change_url = value,
-        "nseDelistedPageUrl" => urls.nse_delisted_page_url = value,
-        "nseDelistedWorkbookUrl" => urls.nse_delisted_workbook_url = value,
-        "bseListScripsUrlPrefix" => urls.bse_list_scrips_url_prefix = value,
-        "bseListScripsReferer" => urls.bse_list_scrips_referer = value,
-        _ => {
-            return Err(format!(
-                "{ER4_LEDGER_CORRUPT}: unknown config field '{field}'."
-            ))
-        }
-    }
-    Ok(())
-}
-
-fn normalize_manual_urls(mut urls: OfficialSourceUrls) -> OfficialSourceUrls {
-    let defaults = OfficialSourceUrls::defaults();
-    let normalize = |value: &mut String, fallback: &str| {
-        let trimmed = value.trim();
-        if trimmed.is_empty() {
-            *value = fallback.to_string();
-        } else if trimmed.len() != value.len() {
-            *value = trimmed.to_string();
-        }
-    };
-    normalize(
-        &mut urls.nse_securities_available_page_url,
-        &defaults.nse_securities_available_page_url,
-    );
-    normalize(
-        &mut urls.nse_equity_master_url,
-        &defaults.nse_equity_master_url,
-    );
-    normalize(&mut urls.nse_sme_master_url, &defaults.nse_sme_master_url);
-    normalize(
-        &mut urls.nse_symbol_change_url,
-        &defaults.nse_symbol_change_url,
-    );
-    normalize(
-        &mut urls.nse_company_name_change_url,
-        &defaults.nse_company_name_change_url,
-    );
-    normalize(
-        &mut urls.nse_delisted_page_url,
-        &defaults.nse_delisted_page_url,
-    );
-    normalize(
-        &mut urls.nse_delisted_workbook_url,
-        &defaults.nse_delisted_workbook_url,
-    );
-    normalize(
-        &mut urls.bse_list_scrips_url_prefix,
-        &defaults.bse_list_scrips_url_prefix,
-    );
-    normalize(
-        &mut urls.bse_list_scrips_referer,
-        &defaults.bse_list_scrips_referer,
-    );
-    urls
 }
 
 pub(crate) fn validate_official_source_ledger_integrity(
@@ -374,118 +212,16 @@ pub(crate) fn validate_official_source_ledger_integrity(
     Ok(())
 }
 
-pub(crate) fn ensure_official_source_baseline(connection: &Connection) -> Result<(), String> {
-    ensure_official_source_version_schema(connection)?;
-
-    let current_count: i64 = connection
-        .query_row(
-            "SELECT COUNT(*) FROM official_source_url_current",
-            [],
-            |row| row.get(0),
-        )
+#[cfg(test)]
+pub(crate) fn ensure_official_source_baseline(connection: &Connection) -> AppResult<()> {
+    let tx = connection
+        .unchecked_transaction()
         .map_err(|error| error.to_string())?;
-
-    if current_count == ER4_SOURCE_REGISTRY.len() as i64 {
-        return validate_official_source_ledger_integrity(connection);
-    }
-    if current_count != 0 {
-        return Err(format!(
-            "{ER4_LEDGER_CORRUPT}: partial current ledger has {current_count} rows."
-        ));
-    }
-
-    let legacy_urls = load_legacy_official_source_urls(Some(connection));
-    let mirror_json = serde_json::to_string(&legacy_urls).map_err(|error| error.to_string())?;
-    let batch_id = format!("ER4-BASELINE-{}", now_iso());
-
-    connection
-        .execute_batch("BEGIN IMMEDIATE TRANSACTION")
-        .map_err(|error| error.to_string())?;
-
-    let result = (|| -> Result<(), String> {
-        let versions_count: i64 = connection
-            .query_row(
-                "SELECT COUNT(*) FROM official_source_url_versions",
-                [],
-                |row| row.get(0),
-            )
-            .map_err(|error| error.to_string())?;
-        if versions_count != 0 {
-            return Err(format!(
-                "{ER4_LEDGER_CORRUPT}: baseline requested with {versions_count} existing version rows."
-            ));
-        }
-
-        for entry in ER4_SOURCE_REGISTRY {
-            let url = url_for_config_field(&legacy_urls, entry.config_field)?;
-            connection
-                .execute(
-                    "
-                    INSERT INTO official_source_url_versions (
-                      schema_version,
-                      source_key,
-                      exchange,
-                      source_id,
-                      source_role,
-                      source_revision,
-                      url,
-                      parent_version_id,
-                      batch_id,
-                      change_kind
-                    )
-                    VALUES (1, ?, ?, ?, ?, 1, ?, NULL, ?, ?)
-                    ",
-                    params![
-                        entry.source_key,
-                        entry.exchange,
-                        entry.source_id,
-                        entry.source_role,
-                        url,
-                        batch_id,
-                        CHANGE_BASELINE
-                    ],
-                )
-                .map_err(|error| error.to_string())?;
-            let version_id = connection.last_insert_rowid();
-
-            connection
-                .execute(
-                    "
-                    INSERT INTO official_source_url_current (
-                      source_key,
-                      current_version_id,
-                      revision,
-                      updated_at
-                    )
-                    VALUES (?, ?, 1, datetime('now'))
-                    ",
-                    params![entry.source_key, version_id],
-                )
-                .map_err(|error| error.to_string())?;
-        }
-
-        write_setting_value(connection, OFFICIAL_SOURCE_URLS_SETTING_KEY, &mirror_json)?;
-        validate_official_source_ledger_integrity(connection)?;
-        Ok(())
-    })();
-
-    match result {
-        Ok(()) => connection
-            .execute_batch("COMMIT")
-            .map_err(|error| error.to_string()),
-        Err(error) => {
-            let _ = connection.execute_batch("ROLLBACK");
-            Err(error)
-        }
-    }
-}
-
-pub(crate) fn ensure_official_source_version_bootstrap(
-    connection: &Connection,
-) -> Result<(), String> {
-    ensure_official_source_version_schema(connection)?;
-    ensure_official_source_baseline(connection)?;
-    validate_official_source_ledger_integrity(connection)
+    eod_plugin_india_ca::migration::migrate_official_sources(&super::bootstrap::SqlitePluginDbTx(
+        &tx,
+    ))
+    .map_err(|error| error.to_string())?;
+    tx.commit().map_err(|error| error.to_string())
 }
 
 fn read_internal_authority_sources(

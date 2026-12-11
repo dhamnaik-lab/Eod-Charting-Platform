@@ -33,7 +33,6 @@ const PALETTE_COMMANDS: PaletteCommand[] = [
   { name: 'Scanner Window',               category: 'Tools',       icon: '🔍', action: () => getUiStoreState().openScannerWindow() },
   { name: 'Alert Manager',                category: 'Tools',       icon: '🔔', action: () => getUiStoreState().openAlertManager() },
   { name: 'Quote Editor',                 category: 'Data',        icon: '📝', action: () => getUiStoreState().openQuoteEditor() },
-  { name: 'Corporate Actions / Identity', category: 'Data',        icon: '🏢', action: () => getUiStoreState().openCorporateAction() },
   { name: 'Merge Symbols',                category: 'Data',        icon: '🔀', action: () => getUiStoreState().openMergeSymbols() },
   { name: 'Import Data (CSV)...',         category: 'Data',        icon: '📂', action: () => getUiStoreState().openImportDialog() },
   { name: 'Watchlist Manager...',         category: 'Watchlist',   icon: '⭐', action: () => getUiStoreState().openWatchlistManagerDialog() },

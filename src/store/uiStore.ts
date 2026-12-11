@@ -157,8 +157,6 @@ interface UiStoreState {
   quoteEditorOpenRequestCount: number;
   mergeSymbolsOpen: boolean;
   mergeSymbolsOpenRequestCount: number;
-  corporateActionOpen: boolean;
-  corporateActionOpenRequestCount: number;
   scannerWindowOpen: boolean;
   scannerOpenRequestCount: number;
   alertManagerOpen: boolean;
@@ -222,8 +220,6 @@ interface UiStoreState {
   closeQuoteEditor: () => void;
   openMergeSymbols: () => void;
   closeMergeSymbols: () => void;
-  openCorporateAction: () => void;
-  closeCorporateAction: () => void;
   scannerRequestedSection: ScannerWorkspaceSection | null;
   openScannerWindow: (section?: ScannerWorkspaceSection) => void;
   consumeScannerRequestedSection: () => void;
@@ -303,8 +299,6 @@ export const useUiStore = create<UiStoreState>((set, get) => ({
   quoteEditorOpenRequestCount: 0,
   mergeSymbolsOpen: false,
   mergeSymbolsOpenRequestCount: 0,
-  corporateActionOpen: false,
-  corporateActionOpenRequestCount: 0,
   scannerWindowOpen: false,
   scannerOpenRequestCount: 0,
   scannerRequestedSection: null,
@@ -408,12 +402,6 @@ export const useUiStore = create<UiStoreState>((set, get) => ({
   closeQuoteEditor: () => set({ quoteEditorOpen: false }),
   openMergeSymbols: () => set((state) => ({ mergeSymbolsOpen: true, mergeSymbolsOpenRequestCount: state.mergeSymbolsOpenRequestCount + 1 })),
   closeMergeSymbols: () => set({ mergeSymbolsOpen: false }),
-  openCorporateAction: () =>
-    set((state) => ({
-      corporateActionOpen: true,
-      corporateActionOpenRequestCount: state.corporateActionOpenRequestCount + 1,
-    })),
-  closeCorporateAction: () => set({ corporateActionOpen: false }),
   openScannerWindow: (section) =>
     set((state) => ({
       scannerWindowOpen: true,

@@ -328,11 +328,13 @@ fn source_tampering_and_nonbinary_storage_block_apply() {
 }
 
 // Used by the chart-query integration test in the owning database module.
+#[cfg(feature = "plugin-india-ca")]
 pub(crate) fn import_synthetic_verified_fixture(db: &Path) {
     setup_db(db);
     assert!(apply_internal(&review(db, None)).unwrap().success);
 }
 
+#[cfg(feature = "plugin-india-ca")]
 pub(crate) fn import_captured_verified_fixture() -> (PathBuf, usize) {
     let root = PathBuf::from(
         std::env::var("EOD_NIFTY_CERT_FIXTURE_ROOT").expect("Explicit new fixture root required"),

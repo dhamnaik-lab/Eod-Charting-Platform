@@ -68,11 +68,8 @@ pub(super) fn retain_source(c: &Connection, url: &str, bytes: &[u8]) -> AppResul
         return Err("Historical identity source exceeds size limit.".to_string());
     }
     super::super::nse_identity_imports::parse_ca_symbol_change_source(bytes)?;
-    c.execute_batch("CREATE TABLE IF NOT EXISTS corporate_action_symbol_chain_sources(
-        id INTEGER PRIMARY KEY,source_url TEXT NOT NULL,source_hash TEXT NOT NULL,raw_csv BLOB NOT NULL,
-        captured_at TEXT NOT NULL);
-        CREATE TABLE IF NOT EXISTS corporate_action_symbol_chain_proofs(
-        import_id INTEGER PRIMARY KEY,proof_json TEXT NOT NULL,fingerprint TEXT NOT NULL);").map_err(|e|e.to_string())?;
+    c.execute_batch(eod_plugin_india_ca::migration::CA_CHAIN_PROOF_SCHEMA)
+        .map_err(|e| e.to_string())?;
     c.execute("INSERT INTO corporate_action_symbol_chain_sources(source_url,source_hash,raw_csv,captured_at)
         VALUES(?,?,?,datetime('now'))",params![url,hash(bytes),bytes]).map_err(|e|e.to_string())?;
     Ok(())

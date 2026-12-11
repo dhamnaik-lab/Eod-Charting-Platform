@@ -269,6 +269,24 @@ impl BackendPluginRegistry {
         self.read_state().degraded_plugins.contains(plugin_id)
     }
 
+    /// Resolve the first loaded provider for an exchange in registration order.
+    pub(crate) fn symbol_resolution_plugin(
+        &self,
+        exchange: &str,
+    ) -> Option<Arc<dyn EodBackendPlugin>> {
+        let state = self.read_state();
+        state
+            .plugins
+            .iter()
+            .find(|plugin| {
+                !state.degraded_plugins.contains(plugin.manifest().id)
+                    && plugin
+                        .symbol_resolver()
+                        .is_some_and(|resolver| resolver.supported_exchanges().contains(&exchange))
+            })
+            .cloned()
+    }
+
     /// Dispatch a command to a registered plugin inside `catch_unwind`.
     ///
     /// A panic marks the target plugin degraded without poisoning host locks.
@@ -476,6 +494,11 @@ impl BackendPluginRegistry {
     ) -> PluginResult<ExplicitApprovalGrant> {
         self.approval_mint
             .mint(scope_id, action_summary, Utc::now().to_rfc3339())
+    }
+
+    #[cfg(feature = "plugin-india-ca")]
+    pub(crate) fn issued_approval_grant(&self, grant: &ExplicitApprovalGrant) -> bool {
+        self.approval_mint.issued(grant)
     }
 
     fn mark_degraded(&self, plugin_id: &str) {

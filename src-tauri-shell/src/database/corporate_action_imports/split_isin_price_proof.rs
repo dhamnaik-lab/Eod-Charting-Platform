@@ -4,6 +4,7 @@
 //! terms, the same issuer and equity security type, only dated linked inactive
 //! predecessors as other ISIN owners, and a current MATCHED local price validation.
 use super::*;
+pub(super) use eod_plugin_india_ca::corporate_action_proof::same_equity_issuer;
 
 pub(super) const DECISION: &str = "VERIFIED_SPLIT_ISIN_PRICE_PROOF";
 
@@ -43,19 +44,6 @@ pub(super) fn event_includes_equity_split(row: &CorporateActionImportRow) -> boo
             .any(|marker| normalized.contains(marker)),
         _ => false,
     }
-}
-
-/// Indian equity ISIN: `IN` + issuer type + 4-character company + `01` + serial + check.
-/// Both ISINs must share the first 9 characters and carry the equity code `01`.
-pub(super) fn same_equity_issuer(raw: &str, current: &str) -> bool {
-    raw.len() == 12
-        && current.len() == 12
-        && raw.is_ascii()
-        && current.is_ascii()
-        && raw.starts_with("IN")
-        && raw != current
-        && raw[..9] == current[..9]
-        && &raw[7..9] == "01"
 }
 
 pub(super) fn evaluate(

@@ -83,39 +83,7 @@ pub(super) fn create_event_identity_resolution_schema_for_controlled_apply(
     connection: &Connection,
 ) -> AppResult<()> {
     connection
-        .execute_batch(
-            "
-              CREATE TABLE IF NOT EXISTS corporate_action_event_identity_resolutions (
-                id INTEGER PRIMARY KEY AUTOINCREMENT,
-                import_id INTEGER NOT NULL UNIQUE
-                  REFERENCES corporate_action_imports(id) ON DELETE CASCADE,
-                exchange TEXT NOT NULL,
-                raw_symbol TEXT NOT NULL,
-                raw_isin TEXT,
-                event_symbol TEXT NOT NULL,
-                event_isin TEXT,
-                resolution_type TEXT NOT NULL,
-                resolution_authority TEXT NOT NULL,
-                chain_id TEXT NOT NULL,
-                transition_old_symbol TEXT NOT NULL,
-                transition_new_symbol TEXT NOT NULL,
-                transition_effective_date TEXT NOT NULL,
-                raw_identity_source_ref TEXT NOT NULL,
-                raw_identity_source_sha256 TEXT NOT NULL,
-                raw_identity_source_line_number INTEGER NOT NULL,
-                v114d1_evidence_sha256 TEXT NOT NULL,
-                resolution_fingerprint TEXT NOT NULL UNIQUE,
-                created_at TEXT NOT NULL DEFAULT (datetime('now'))
-              );
-
-              CREATE INDEX IF NOT EXISTS idx_ca_event_identity_event_symbol
-              ON corporate_action_event_identity_resolutions(
-                exchange,
-                event_symbol,
-                transition_effective_date
-              );
-            ",
-        )
+        .execute_batch(eod_plugin_india_ca::migration::CA_EVENT_IDENTITY_SCHEMA)
         .map_err(|error| error.to_string())
 }
 

@@ -1,29 +1,38 @@
+#[cfg(feature = "plugin-india-ca")]
+pub(crate) use self::connection_registry::peek_active_database_folder_read_only;
 pub(crate) use self::connection_registry::{
-    peek_active_database_folder_read_only, read_native_scan_selection,
-    require_native_history_wal_family, with_native_scan_selection, NativeScanSelection,
+    read_native_scan_selection, require_native_history_wal_family, with_native_scan_selection,
+    NativeScanSelection,
 };
 #[allow(unused_imports)]
+#[cfg(feature = "plugin-india-ca")]
 pub use self::corporate_action_imports::{
     preview_split_bonus_reconciliation, CorporateActionReconciliationBlocker,
     CorporateActionReconciliationPreflightInput, CorporateActionReconciliationPreflightResult,
     CorporateActionReconciliationPreflightRow,
 };
 pub mod adjusted_eod;
+#[cfg(feature = "plugin-india-ca")]
+mod adjustment_ledger_host;
 pub mod binary_eod;
 mod bootstrap;
-#[cfg(test)]
+#[cfg(all(test, feature = "plugin-india-ca"))]
 mod bse_history_repair_acceptance;
-mod bse_identity_imports;
+#[cfg(feature = "plugin-india-ca")]
+pub(crate) mod bse_identity_imports;
 mod connection_registry;
 pub(crate) mod data_feed_host;
-mod duplicate_date_repair;
+#[cfg(feature = "plugin-india-ca")]
+pub(crate) mod duplicate_date_repair;
 pub(crate) mod storage_paths;
 #[cfg(all(windows, feature = "wp02-acceptance"))]
 pub(crate) use self::connection_registry::wp02_acceptance::{AcceptanceRegistry, AcceptanceSlot};
 mod database_deletion;
 pub use self::database_deletion::require_unblocked as require_database_not_marked;
-mod corporate_action_history;
-mod corporate_action_imports;
+#[cfg(feature = "plugin-india-ca")]
+pub(crate) mod corporate_action_history;
+#[cfg(feature = "plugin-india-ca")]
+pub(crate) mod corporate_action_imports;
 mod daily_market_snapshot;
 pub mod database_use;
 mod dnn_research_export;
@@ -32,16 +41,24 @@ mod eod_data;
 pub mod eod_write_journal;
 pub(crate) use eod_data::forward_cursor::ForwardSource;
 mod exchanges;
+#[cfg(feature = "plugin-india-ca")]
 pub(crate) mod identity_evidence_resolver;
 pub(crate) mod index_aliases;
 mod instrument_mutations;
-mod nse_identity_imports;
-mod official_source_candidate_review;
+#[cfg(feature = "plugin-india-ca")]
+pub(crate) mod nse_identity_imports;
+#[cfg(feature = "plugin-india-ca")]
+pub(crate) mod official_source_candidate_review;
+#[cfg(feature = "plugin-india-ca")]
 mod official_source_candidate_validation;
+#[cfg(feature = "plugin-india-ca")]
 mod official_source_discovery;
-mod official_source_health;
+#[cfg(feature = "plugin-india-ca")]
+pub(crate) mod official_source_health;
+#[cfg(feature = "plugin-india-ca")]
 mod official_source_urls;
-mod official_source_version_history;
+#[cfg(feature = "plugin-india-ca")]
+pub(crate) mod official_source_version_history;
 mod price_store_operation_lock;
 mod quotes;
 mod settings;
@@ -67,6 +84,7 @@ pub use self::binary_eod::{get_binary_eod_status, migrate_to_binary_eod, validat
 pub(crate) use self::bootstrap::{
     configure_database_connection, load_db_stats, prepare_database_connection,
 };
+#[cfg(feature = "plugin-india-ca")]
 pub use self::bse_identity_imports::{
     apply_bse_current_universe_sync, apply_bse_name_history, download_bse_current_universe_master,
     get_bse_name_history_report, list_bse_identity_apply_history, list_bse_name_history_runs,
@@ -83,10 +101,12 @@ pub(crate) use self::connection_registry::{
     open_connection_for_folder, open_read_only_connection_for_folder,
     resolve_active_database_folder,
 };
+#[cfg(feature = "plugin-india-ca")]
 pub use self::corporate_action_history::{
     list_corporate_action_activity_runs, list_corporate_action_validation_report_items,
     save_corporate_action_validation_report,
 };
+#[cfg(feature = "plugin-india-ca")]
 pub use self::corporate_action_imports::{
     approve_corporate_action_import, approve_corporate_action_import_with_isin_mismatch,
     approve_corporate_action_import_with_price_validation_exception,
@@ -108,6 +128,7 @@ pub use self::corporate_action_imports::{
     sync_corporate_action_informational_closures,
 };
 #[cfg(any(test, feature = "maintenance-cli"))]
+#[cfg(feature = "plugin-india-ca")]
 pub use self::corporate_action_imports::{
     try_run_controlled_identity_repair_maintenance, try_run_event_identity_resolution_maintenance,
     try_run_five_pair_consolidation_apply_maintenance, try_run_five_pair_consolidation_maintenance,
@@ -115,6 +136,7 @@ pub use self::corporate_action_imports::{
 };
 pub use self::daily_market_snapshot::{cancel_daily_market_snapshot, get_daily_market_snapshot};
 pub use self::dnn_research_export::export_dnn_research_dataset;
+#[cfg(feature = "plugin-india-ca")]
 pub use self::duplicate_date_repair::{
     apply_legacy_duplicate_date_repair, preview_legacy_duplicate_date_repair,
 };
@@ -127,6 +149,7 @@ pub use self::eod_data::{
 };
 pub use self::exchanges::list_exchanges;
 pub use self::instrument_mutations::{apply_corporate_action, merge_symbols};
+#[cfg(feature = "plugin-india-ca")]
 pub use self::nse_identity_imports::{
     apply_nse_current_universe_sync, apply_nse_historical_identity_archive,
     download_nse_current_universe_master, download_nse_delisted_workbook,
@@ -135,6 +158,7 @@ pub use self::nse_identity_imports::{
     preview_nse_historical_identity_archive,
 };
 #[allow(unused_imports)]
+#[cfg(feature = "plugin-india-ca")]
 pub use self::official_source_candidate_review::{
     apply_official_source_rollback_reviewed, create_official_source_rollback_review,
     find_official_source_replacement_candidates, list_official_source_history,
@@ -149,10 +173,12 @@ pub use self::official_source_candidate_review::{
     RecordOfficialSourceCandidateDecisionInput, RetryOfficialSourcePostHealthInput,
 };
 #[allow(unused_imports)]
+#[cfg(feature = "plugin-india-ca")]
 pub use self::official_source_health::{
     assess_identity_official_source_health, OfficialSourceHealthReport, OfficialSourceHealthResult,
 };
 #[allow(unused_imports)]
+#[cfg(feature = "plugin-india-ca")]
 pub use self::official_source_version_history::{
     get_official_source_configuration_authority, save_official_source_urls_reviewed,
     ExpectedOfficialSourceRevision, OfficialSourceAuthorityEntry,
@@ -184,10 +210,13 @@ const DATABASE_MANIFEST_FILE: &str = "database.json";
 pub(crate) const DATABASE_REGISTRY_FILE: &str = "database-registry.json";
 const LAYOUTS_SETTING_KEY: &str = "chart_layouts";
 const LEGACY_DATA_MIGRATIONS_SETTING_KEY: &str = "migration.legacy_data_v1";
+#[cfg(feature = "plugin-india-ca")]
 pub(crate) const INSTRUMENT_ISIN_HISTORY_BACKFILL_SETTING_KEY: &str =
     "migration.instrument_isin_history_backfill_v1";
+#[cfg(feature = "plugin-india-ca")]
 pub(crate) const PENDING_ISIN_MISMATCH_RECHECK_SETTING_KEY: &str =
     "migration.pending_isin_mismatch_recheck_v1";
+#[cfg(feature = "plugin-india-ca")]
 pub(crate) const CORPORATE_ACTION_IMPORT_EVIDENCE_BACKFILL_SETTING_KEY: &str =
     "migration.corporate_action_import_evidence_backfill_v1";
 
@@ -1023,6 +1052,7 @@ pub struct IdentityApplyProgress {
     pub percent: Option<u32>,
 }
 
+#[cfg(feature = "plugin-india-ca")]
 fn check_identity_reviewed_database_path(folder: &Path, expected: &str) -> AppResult<()> {
     let expected = std::fs::canonicalize(expected).map_err(|_| {
         "IDENTITY_REVIEWED_DATABASE_STALE: Preview the active database again.".to_string()
@@ -1036,6 +1066,7 @@ fn check_identity_reviewed_database_path(folder: &Path, expected: &str) -> AppRe
     Ok(())
 }
 
+#[cfg(feature = "plugin-india-ca")]
 #[derive(Clone, Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct NseHistoricalIdentityResult {
@@ -1751,18 +1782,7 @@ struct ResolvedInstrumentContext {
     resolved_from_alias: bool,
 }
 
-#[derive(Clone, Debug)]
-struct PriceRow {
-    symbol: String,
-    date: String,
-    open: f64,
-    high: f64,
-    low: f64,
-    close: f64,
-    prev_close: Option<f64>,
-    volume: i64,
-    open_interest: i64,
-}
+use eod_plugin_sdk::v1::PriceRow;
 
 #[derive(Clone, Debug, Deserialize)]
 #[serde(rename_all = "camelCase")]

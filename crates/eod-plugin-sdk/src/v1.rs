@@ -9,6 +9,7 @@ use serde_json::Value;
 use std::collections::{BTreeMap, HashSet};
 use std::fmt;
 use std::path::Path;
+use std::sync::Arc;
 
 /// Current host-plugin ABI/contract version string.
 pub const HOST_API_VERSION_V1: &str = "1.0";
@@ -394,6 +395,7 @@ pub struct ExplicitApprovalGrant {
     scope_id: String,
     action_summary: String,
     issued_at_rfc3339: String,
+    authority: Arc<()>,
 }
 
 impl ExplicitApprovalGrant {
@@ -416,14 +418,20 @@ impl ExplicitApprovalGrant {
 /// into `HostContext` or plugin trait methods.
 #[derive(Debug)]
 pub struct HostApprovalMint {
-    _sealed: (),
+    authority: Arc<()>,
 }
 
 impl HostApprovalMint {
     /// Construct the host-owned minting authority (Core host use only).
     #[doc(hidden)]
     pub fn new_for_host_only() -> Self {
-        Self { _sealed: () }
+        Self {
+            authority: Arc::new(()),
+        }
+    }
+
+    pub fn issued(&self, grant: &ExplicitApprovalGrant) -> bool {
+        Arc::ptr_eq(&self.authority, &grant.authority)
     }
 
     pub fn mint(
@@ -454,6 +462,7 @@ impl HostApprovalMint {
             scope_id,
             action_summary,
             issued_at_rfc3339,
+            authority: Arc::clone(&self.authority),
         })
     }
 }
@@ -462,6 +471,18 @@ impl HostApprovalMint {
 pub trait PluginDbTx {
     fn execute_batch(&self, sql: &str) -> PluginResult<()>;
     fn current_user_version(&self) -> PluginResult<u32>;
+
+    fn execute(&self, _sql: &str, _values: &[Option<&str>]) -> PluginResult<()> {
+        Err(PluginError::internal(
+            "This migration host cannot bind statements.",
+        ))
+    }
+
+    fn query_text(&self, _sql: &str, _values: &[Option<&str>]) -> PluginResult<Option<String>> {
+        Err(PluginError::internal(
+            "This migration host cannot query values.",
+        ))
+    }
 
     /// Add a plugin-owned column when opening an older database.
     fn ensure_column(&self, _table: &str, _column: &str, _definition: &str) -> PluginResult<()> {
@@ -481,6 +502,17 @@ pub trait ReadOnlyDb {
     ) -> PluginResult<Option<String>>;
 
     fn list_related_symbols(&self, exchange: &str, symbol: &str) -> PluginResult<Vec<String>>;
+
+    fn list_external_id_owners(
+        &self,
+        _exchange: &str,
+        _id_kind: &str,
+        _value: &str,
+    ) -> PluginResult<Vec<String>> {
+        Err(PluginError::internal(
+            "This host cannot list external ID owners.",
+        ))
+    }
 }
 
 /// Core ingestion host API: Core exclusively owns `.eod` writes and `PriceStoreOperationPermit`.
@@ -492,6 +524,18 @@ pub trait DataFeedHostV1 {
 
 /// Core corporate-action and identity ledger API requiring an explicit approval grant.
 pub trait AdjustmentLedgerHostV1 {
+    /// Run an already-reviewed legacy workflow under the host's write authority.
+    /// The workflow retains its transaction and receipt boundaries.
+    fn run_reviewed_write(
+        &self,
+        _grant: &ExplicitApprovalGrant,
+        _write: &mut dyn FnMut() -> PluginResult<()>,
+    ) -> PluginResult<()> {
+        Err(PluginError::approval_required(
+            "This host does not expose a reviewed write workflow.",
+        ))
+    }
+
     fn commit_approved_adjustments(
         &self,
         grant: &ExplicitApprovalGrant,
@@ -532,6 +576,23 @@ pub trait SymbolResolutionProvider: Send + Sync {
     fn allow_prev_close_fallback(&self, exchange: &str, symbol: &str) -> bool;
 
     fn is_valid_symbol(&self, exchange: &str, symbol: &str) -> bool;
+
+    fn allow_prev_close_between(
+        &self,
+        exchange: &str,
+        symbol: &str,
+        _calendar_days: Option<i64>,
+    ) -> bool {
+        self.allow_prev_close_fallback(exchange, symbol)
+    }
+
+    fn same_history_partition(&self, _exchange: &str, _symbol: &str, _candidate: &str) -> bool {
+        true
+    }
+
+    fn requires_verified_bar_file_identity(&self, _exchange: &str, _symbol: &str) -> bool {
+        false
+    }
 }
 
 /// Hook allowing plugins to inspect or gate manual CSV imports before Core writes.

@@ -17,6 +17,7 @@ vi.mock('@/platform/pluginClient', () => ({
 
 vi.mock('@/platform/desktop', () => ({
   getDesktopApi: getDesktopApiMock,
+  hasDesktopApi: () => Boolean(getDesktopApiMock()),
   requireDesktopApi: requireDesktopApiMock,
 }));
 
@@ -271,6 +272,17 @@ describe('Phase 1-D PluginHost v2 extension points', () => {
 
     expect(onPluginMenu).toHaveBeenCalledWith({ tab: 'daily' });
     expect(afterDispatch).toHaveBeenCalledTimes(1);
+  });
+
+  it('falls back to generic exchange formatting on desktop without an active India profile', () => {
+    getDesktopApiMock.mockReturnValue({});
+
+    expect(resolveExchangeProfile('NSE_INDEX')).toMatchObject({
+      numberLocale: 'en-US',
+      volumeUnitScheme: 'metric',
+      timezoneLabel: 'UTC',
+      suppressPrevCloseFallback: false,
+    });
   });
 
   it('resolves ExchangeProfiles with plugin override > built-in India > generic fallback and formats legend/volume cleanly', async () => {

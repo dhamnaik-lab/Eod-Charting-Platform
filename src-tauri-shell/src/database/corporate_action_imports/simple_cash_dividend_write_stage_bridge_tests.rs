@@ -178,12 +178,16 @@ fn write_stage_bridge_05_owner_remains_private_non_command() {
 }
 
 #[test]
-fn write_stage_bridge_06_main_registers_public_command_once() {
+fn write_stage_bridge_06_india_dispatcher_registers_public_command_once() {
     let main = include_str!("../../main.rs");
+    let dispatcher = include_str!("../../india_plugins/legacy_ca_commands.rs");
     assert_eq!(
-        main.matches("execute_simple_cash_dividend_write_stage,")
+        dispatcher
+            .matches("execute_simple_cash_dividend_write_stage,")
             .count(),
         1
     );
+    assert!(!main.contains("execute_simple_cash_dividend_write_stage,"));
+    assert!(!dispatcher.contains("execute_simple_cash_dividend_write_stage_transaction_owner"));
     assert!(!main.contains("execute_simple_cash_dividend_write_stage_transaction_owner"));
 }

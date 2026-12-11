@@ -94,6 +94,10 @@ impl ForwardSource {
         let exchange = &context.exchange;
         let cutoff = normalize_optional_trade_date(as_of)?.unwrap_or_else(|| DEFAULT_CUTOFF.into());
         let storage_mode = get_price_storage_mode(&self.connection)?;
+        let plugin = provider_plugin(exchange);
+        let resolver = plugin
+            .as_deref()
+            .and_then(|plugin| plugin.symbol_resolver());
         let mut sources = Vec::new();
         for related in &context.related_symbols {
             if !same_chart_settlement(exchange, &context.current_symbol, related) {
@@ -102,16 +106,7 @@ impl ForwardSource {
             let path = storage_paths::eod_path(&self.folder, exchange, related)?;
             let stream = if path.try_exists().map_err(|error| error.to_string())? {
                 let binary = BinaryEodFile::open(path)?;
-                if exchange == "BSE"
-                    && bse_code_history::is_security_code(related)
-                    && (binary.header.symbol != *related
-                        || binary.header.exchange != *exchange
-                        || binary.header.price_scale == 0)
-                {
-                    return Err(format!(
-                        "BSE security-code file identity/scale mismatch: {related}"
-                    ));
-                }
+                validate_provider_file_identity(resolver, exchange, related, &binary)?;
                 Stream::Binary {
                     records: binary.forward_records()?,
                     scale: binary.header.price_scale,
@@ -153,6 +148,11 @@ impl ForwardCursor<'_> {
         if cancelled() {
             return Err("Canonical history read cancelled.".into());
         }
+        let plugin = provider_plugin(&self.context.exchange);
+        let resolver = plugin
+            .as_deref()
+            .and_then(|plugin| plugin.symbol_resolver());
+        let resolved = resolver.map(|_| plugin_context(&self.context));
         let mut page = Vec::with_capacity(limit);
         while page.len() < limit {
             for source in &mut self.sources {
@@ -188,15 +188,24 @@ impl ForwardCursor<'_> {
                     }
                 })
                 .collect::<Vec<_>>();
-            validate_index_alias_rows(&date, &rows, &self.context)?;
-            bse_code_history::validate_bse_code_rows(&date, &rows, &self.context)?;
+            if let Some(resolved) = &resolved {
+                validate_merged_rows(resolver, &date, &rows, resolved)?;
+            }
             let mut row = select_preferred_price_row(&date, &rows, &self.context)
                 .expect("the minimum date came from a source row");
             let parsed_date = NaiveDate::parse_from_str(&date, "%Y-%m-%d")
                 .map_err(|error| format!("Invalid canonical price row date {date}: {error}"))?;
             row.prev_close = self.previous.and_then(|(prior_date, close)| {
-                let adjacent = (1..=7).contains(&(parsed_date - prior_date).num_days());
-                (self.context.exchange != "NSE_INDEX" || adjacent).then_some(close)
+                let days = (parsed_date - prior_date).num_days();
+                resolver
+                    .map_or(true, |resolver| {
+                        resolver.allow_prev_close_between(
+                            &self.context.exchange,
+                            &self.context.current_symbol,
+                            Some(days),
+                        )
+                    })
+                    .then_some(close)
             });
             page.push(scan_price_bar_from_row(&row)?);
             self.previous = Some((parsed_date, row.close));
@@ -320,6 +329,7 @@ fn read_sqlite_batch(
         .map_err(|error| error.to_string())
 }
 
+#[cfg(feature = "plugin-india-ca")]
 #[test]
 fn nsr7_forward_cursor_matches_all_canonical_bars_across_alias_and_storage_seams() {
     use crate::database::binary_eod::DEFAULT_SCALE;
@@ -480,6 +490,7 @@ fn nsr7_forward_cursor_refuses_duplicate_binary_dates_and_cancellation() {
         .contains("duplicate"));
 }
 
+#[cfg(feature = "plugin-india-ca")]
 #[test]
 fn nsr7_forward_cursor_keeps_bse_settlement_bars_separate() {
     let fixture = tempfile::tempdir().unwrap();
