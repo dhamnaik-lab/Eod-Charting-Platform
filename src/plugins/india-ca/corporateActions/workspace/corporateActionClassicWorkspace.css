@@ -71,3 +71,10 @@
 .ca-classic-dialog-body th:first-child { text-align:left; }
 @container (max-width:1100px) { .ca-classic-inline-dates { display:none; } .ca-classic-fetch-options { display:block; } .ca-classic-filters { gap:5px; padding-inline:8px; } .ca-classic-filters label { gap:4px; } .ca-classic-filters select { max-width:124px; } .ca-classic-toolbar { font-size:12px; } .ca-classic-statusbar { gap:8px; } }
 @container (max-width:760px) { .ca-classic-filters { overflow-x:auto; flex:none; } .ca-classic-filters label { flex:none; } .ca-classic-search { flex:0 0 160px; } .ca-classic-exchange { padding-left:4px; } .ca-classic-statusbar > span:first-child { max-width:52%; overflow:hidden; text-overflow:ellipsis; } }
+
+.ca-setup { flex:none; max-height:25%; overflow:auto; padding:6px 10px; line-height:1.5; background:var(--bg2,#edf3fa); border-bottom:1px solid var(--border,#ccd7e4); overflow-wrap:anywhere; }
+.ca-setup button { margin:3px 0 0 6px; padding:3px 8px; cursor:pointer; font:inherit; color:inherit; background:var(--bg,#fff); border:1px solid var(--border,#ccd7e4); border-radius:4px; }
+.ca-setup button[aria-pressed=true] { border-color:var(--accent,#0067c0); font-weight:600; }
+.ca-review-events, .ca-review-database { overflow-wrap:anywhere; }
+.ca-review-events { max-height:28vh; overflow:auto; }
+.ca-review-events li { margin-bottom:8px; }

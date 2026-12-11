@@ -1,3 +1,7 @@
+## Parallel CA setup draft · 12 December 2026 IST
+
+Renderer work and focused checks complete on `feat/ca-guided-setup`. Draft review and Windows acceptance pending (see HANDOFF.md). This does not change the Phase 4 plugin sequence below.
+
 ## Phase 3 implementation complete (12 December 2026 IST)
 
 Phase 2 merged in PR #215 (`2cbcb87`). Phase 3-A1 and Phase 3-A2a merged in PRs #216 (`210405d`) and #217 (`48ff95b`). The `feat/phase3-india-ca-complete` branch contains the remaining Phase 3 integration and its [validation record](HANDOFF.md).

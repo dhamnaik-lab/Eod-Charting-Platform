@@ -1,3 +1,7 @@
+## Corporate Actions guided setup — draft only (12 December 2026 IST)
+
+`feat/ca-guided-setup` starts at Phase 3 `29189aa`. The India CA host and classic workspace now show scoped collection results, queue guidance and exact approval components. The FAQ and `caGuidance` helper/tests accompany the renderer change. No backend or eligibility changes. Backup: `backups/pre_opencode_changes_20261212_014853_CAGuided` in the draft worktree. PASS: Corporate Actions Vitest (544 tests / 68 files), renderer validation (typecheck and whitespace). Next: review the isolated draft; verify partial fetch, deferred-only, cancel, compound selection and interrupted approval on Windows before acceptance. No portable build was produced.
+
 ## Phase 3 implementation closeout (12 December 2026 IST)
 
 Branch `feat/phase3-india-ca-complete` starts at `main @ 48ff95b`. PR #215 (`2cbcb87`) merged Phase 2, PR #216 (`210405d`) merged the India CA crate scaffold, and PR #217 (`48ff95b`) merged initial index alias, BSE security-code, and source URL extraction. The remaining Phase 3 runtime work is in `52442e1` (`Complete Phase 3 India Corporate Actions plugin integration`). The following `Synchronize Phase 3 control docs and Phase 4 handoff` commit records the closeout across seven root documents.
