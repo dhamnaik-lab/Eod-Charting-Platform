@@ -19,6 +19,21 @@ type WatchlistSourceRow = (
     Option<String>,
 );
 
+fn is_supported_watchlist_source_exchange(exchange: &str) -> bool {
+    #[cfg(feature = "plugin-india-bhavcopy")]
+    {
+        eod_plugin_india_bhavcopy::helpers::is_supported_official_watchlist_exchange(exchange)
+    }
+    #[cfg(not(feature = "plugin-india-bhavcopy"))]
+    {
+        let trimmed = exchange.trim();
+        !trimmed.is_empty()
+            && trimmed
+                .bytes()
+                .all(|byte| byte.is_ascii_uppercase() || byte.is_ascii_digit() || byte == b'_')
+    }
+}
+
 #[tauri::command]
 pub async fn get_watchlists(app: AppHandle) -> AppResult<Vec<Watchlist>> {
     crate::ui_thread::run_off_main_thread(move || get_watchlists_blocking(app)).await
@@ -619,7 +634,7 @@ fn map_watchlist_source_meta(
         return None;
     }
 
-    if source_exchange != "NSE" && source_exchange != "BSE" {
+    if !is_supported_watchlist_source_exchange(&source_exchange) {
         return None;
     }
 
@@ -651,7 +666,7 @@ fn normalize_watchlist_source_meta(
         ));
     }
 
-    if meta.source_exchange != "NSE" && meta.source_exchange != "BSE" {
+    if !is_supported_watchlist_source_exchange(&meta.source_exchange) {
         return Err(format!(
             "Unsupported watchlist source exchange: {}",
             meta.source_exchange
@@ -693,4 +708,38 @@ fn dedupe_instrument_keys(input: &[InstrumentKeyInput]) -> AppResult<Vec<Instrum
     }
 
     Ok(deduped)
+}
+
+#[cfg(test)]
+mod p2a3_tests {
+    use super::*;
+
+    fn sample_meta(exchange: &str) -> WatchlistSourceMeta {
+        WatchlistSourceMeta {
+            source_type: "official".to_string(),
+            source_exchange: exchange.to_string(),
+            source_group_type: "index".to_string(),
+            source_key: "NIFTY_50".to_string(),
+            source_display_name: "NIFTY 50".to_string(),
+            last_synced_at: None,
+        }
+    }
+
+    #[cfg(feature = "plugin-india-bhavcopy")]
+    #[test]
+    fn p2a3_watchlists_delegate_official_exchange_check_to_india_plugin() {
+        assert!(normalize_watchlist_source_meta(Some(&sample_meta("NSE"))).is_ok());
+        assert!(normalize_watchlist_source_meta(Some(&sample_meta("BSE"))).is_ok());
+        assert!(normalize_watchlist_source_meta(Some(&sample_meta("NASDAQ")))
+            .unwrap_err()
+            .contains("Unsupported watchlist source exchange"));
+    }
+
+    #[cfg(not(feature = "plugin-india-bhavcopy"))]
+    #[test]
+    fn p2a3_watchlists_allow_generic_exchanges_when_india_plugin_disabled() {
+        assert!(normalize_watchlist_source_meta(Some(&sample_meta("NSE"))).is_ok());
+        assert!(normalize_watchlist_source_meta(Some(&sample_meta("NASDAQ"))).is_ok());
+        assert!(normalize_watchlist_source_meta(Some(&sample_meta("bad exchange"))).is_err());
+    }
 }

@@ -1,8 +1,12 @@
 //! Reviewed NIFTY backfill. Evidence is separate from prices; only post-launch
 //! OHLC corroborated by the fixed official endpoint can reach Manual Import.
+#[cfg(any(test, not(feature = "plugin-india-bhavcopy")))]
+use crate::bhavcopy::map_index_symbol;
+#[cfg(not(feature = "plugin-india-bhavcopy"))]
+use crate::bhavcopy::NseIndexHistoryResponse;
 use crate::bhavcopy::{
-    build_nse_index_history_url, create_http_client, map_index_symbol, NseIndexHistoryResponse,
-    NseIndexHistoryTask, NSE_INDEX_HISTORY_PAGE_URL,
+    build_nse_index_history_url, create_http_client, NseIndexHistoryTask,
+    NSE_INDEX_HISTORY_PAGE_URL,
 };
 use crate::database::binary_eod::{date_to_u32, BinaryEodFile, EodRecord, DEFAULT_SCALE};
 use crate::database::{
@@ -13,22 +17,41 @@ use crate::imports::{
     import_csv_internal_reviewed_nifty, notify_import_result, ImportOptionsInput, ImportResult,
     MANUAL_IMPORT_MUTATION_LOCK,
 };
-use chrono::{Local, NaiveDate};
+use chrono::Local;
+#[cfg(not(feature = "plugin-india-bhavcopy"))]
+use chrono::NaiveDate;
 use rusqlite::{Connection, OpenFlags};
+#[cfg(not(feature = "plugin-india-bhavcopy"))]
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
-use std::collections::{BTreeMap, HashMap};
+#[cfg(not(feature = "plugin-india-bhavcopy"))]
+use std::collections::BTreeMap;
+use std::collections::HashMap;
 use std::fs::{self, OpenOptions};
 use std::io::{Read, Write};
 use std::path::{Path, PathBuf};
 use std::sync::{Mutex, OnceLock};
 use tauri::AppHandle;
 
+#[cfg(feature = "plugin-india-bhavcopy")]
+pub(crate) use eod_plugin_india_bhavcopy::nifty_history_pure::{historical_date, validate_ohlc};
+#[cfg(feature = "plugin-india-bhavcopy")]
+use eod_plugin_india_bhavcopy::nifty_history_pure::{
+    parse_local, parse_official, validate_window, verify_rows, NIFTY_ALIASES as ALIASES,
+};
+#[cfg(feature = "plugin-india-bhavcopy")]
+pub use eod_plugin_india_bhavcopy::nifty_history_pure::{
+    HistoryRow, NiftyHistoryApplyInput, NiftyHistoryInput, NiftyHistoryPreview,
+};
+
 type Result<T> = std::result::Result<T, String>;
 const MAX_BYTES: u64 = 8_000_000;
+#[cfg(not(feature = "plugin-india-bhavcopy"))]
 const LAUNCH: &str = "1996-04-22";
+#[cfg(not(feature = "plugin-india-bhavcopy"))]
 const ALIASES: [&str; 4] = ["NIFTY", "NIFTY50", "CNXNIFTY", "SPCNXNIFTY"];
 
+#[cfg(not(feature = "plugin-india-bhavcopy"))]
 #[derive(Clone, Debug, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct NiftyHistoryInput {
@@ -39,6 +62,7 @@ pub struct NiftyHistoryInput {
     pub verify_official: bool,
 }
 
+#[cfg(not(feature = "plugin-india-bhavcopy"))]
 #[derive(Clone, Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct HistoryRow {
@@ -53,10 +77,18 @@ pub struct HistoryRow {
     pub reason: String,
 }
 
+#[cfg(not(feature = "plugin-india-bhavcopy"))]
 impl HistoryRow {
     fn prices(&self) -> Option<[f64; 4]> {
         Some([self.open?, self.high?, self.low?, self.close?])
     }
+}
+
+trait HistoryRowBinaryExt {
+    fn record(&self) -> Result<EodRecord>;
+}
+
+impl HistoryRowBinaryExt for HistoryRow {
     fn record(&self) -> Result<EodRecord> {
         let [o, h, l, c] = self
             .prices()
@@ -76,6 +108,7 @@ impl HistoryRow {
     }
 }
 
+#[cfg(not(feature = "plugin-india-bhavcopy"))]
 #[derive(Clone, Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct NiftyHistoryPreview {
@@ -115,6 +148,7 @@ fn scaled(value: f64) -> i64 {
     (value * DEFAULT_SCALE as f64).round() as i64
 }
 
+#[cfg(not(feature = "plugin-india-bhavcopy"))]
 pub(crate) fn validate_ohlc(p: [f64; 4]) -> Result<()> {
     if p.iter()
         .any(|v| !v.is_finite() || *v <= 0.0 || *v > 1_000_000_000.0)
@@ -128,6 +162,7 @@ pub(crate) fn validate_ohlc(p: [f64; 4]) -> Result<()> {
     Ok(())
 }
 
+#[cfg(not(feature = "plugin-india-bhavcopy"))]
 pub(crate) fn historical_date(value: &str) -> Result<String> {
     for format in ["%Y-%m-%d", "%d %b %Y", "%d-%b-%Y", "%d-%m-%Y", "%Y%m%d"] {
         if let Ok(date) = NaiveDate::parse_from_str(value.trim(), format) {
@@ -137,6 +172,7 @@ pub(crate) fn historical_date(value: &str) -> Result<String> {
     Err(format!("Invalid historical date: {value}"))
 }
 
+#[cfg(not(feature = "plugin-india-bhavcopy"))]
 fn optional_number(value: &str) -> Result<Option<f64>> {
     let v = value.trim();
     if ["", "-", "NA", "N/A", "NULL"].contains(&v.to_ascii_uppercase().as_str()) {
@@ -164,6 +200,7 @@ fn bounded_read(path: &Path) -> Result<Vec<u8>> {
     Ok(bytes)
 }
 
+#[cfg(not(feature = "plugin-india-bhavcopy"))]
 fn parse_local(bytes: &[u8], today: &str) -> Result<Vec<HistoryRow>> {
     let text = std::str::from_utf8(bytes)
         .map_err(|_| "Historical CSV must be UTF-8")?
@@ -228,7 +265,6 @@ fn parse_local(bytes: &[u8], today: &str) -> Result<Vec<HistoryRow>> {
                     if parsed > i64::MAX as u64 {
                         return Err("Volume exceeds storage limit".into());
                     }
-                    // Source zero means unknown for an index; never invent volume.
                     row.volume = (parsed > 0).then_some(parsed);
                 }
             }
@@ -247,6 +283,7 @@ fn parse_local(bytes: &[u8], today: &str) -> Result<Vec<HistoryRow>> {
     Ok(rows)
 }
 
+#[cfg(not(feature = "plugin-india-bhavcopy"))]
 fn mark_duplicates(rows: &mut [HistoryRow]) {
     let mut counts = HashMap::new();
     for row in rows.iter() {
@@ -260,6 +297,7 @@ fn mark_duplicates(rows: &mut [HistoryRow]) {
     }
 }
 
+#[cfg(not(feature = "plugin-india-bhavcopy"))]
 fn parse_official(bytes: &[u8], from: &str, to: &str, today: &str) -> Result<Vec<HistoryRow>> {
     let response: NseIndexHistoryResponse =
         serde_json::from_slice(bytes).map_err(|e| format!("NSE response schema error: {e}"))?;
@@ -294,8 +332,6 @@ fn parse_official(bytes: &[u8], from: &str, to: &str, today: &str) -> Result<Vec
             status: "HOLD".into(),
             reason: String::new(),
         };
-        // Observed in pre-base history and 1996-10-30: zero marks an
-        // unavailable O/H/L field. Retain other observed fields without filling it.
         row.open = row.open.filter(|v| *v != 0.0);
         row.high = row.high.filter(|v| *v != 0.0);
         row.low = row.low.filter(|v| *v != 0.0);
@@ -333,6 +369,7 @@ fn parse_official(bytes: &[u8], from: &str, to: &str, today: &str) -> Result<Vec
     Ok(rows)
 }
 
+#[cfg(not(feature = "plugin-india-bhavcopy"))]
 fn verify_rows(rows: &mut [HistoryRow], official: &[HistoryRow]) -> Vec<HistoryRow> {
     let by_date: BTreeMap<_, _> = official.iter().map(|r| (r.date.as_str(), r)).collect();
     let mut verified = Vec::new();
@@ -340,7 +377,6 @@ fn verify_rows(rows: &mut [HistoryRow], official: &[HistoryRow]) -> Vec<HistoryR
         if row.status == "REJECTED" {
             continue;
         }
-        // Close-only conflicts still matter even though candle admission is held.
         if let Some(reference) = by_date.get(row.date.as_str()) {
             let local = [row.open, row.high, row.low, row.close];
             let remote = [
@@ -387,7 +423,6 @@ fn verify_rows(rows: &mut [HistoryRow], official: &[HistoryRow]) -> Vec<HistoryR
         row.reason =
             "Officially corroborated OHLC for this date; coverage completeness is not certified"
                 .into();
-        // Missing local volume stays unknown; it is never filled from price fields.
         verified.push(row.clone());
     }
     verified
@@ -448,6 +483,7 @@ fn check_existing(database: &Path, rows: &mut [HistoryRow]) -> Result<()> {
     Ok(())
 }
 
+#[cfg(not(feature = "plugin-india-bhavcopy"))]
 fn validate_window(input: &NiftyHistoryInput, today: &str) -> Result<()> {
     let from =
         NaiveDate::parse_from_str(&input.from_date, "%Y-%m-%d").map_err(|e| e.to_string())?;
@@ -619,6 +655,7 @@ pub async fn preview_nifty_history(
     .map_err(|e| e.to_string())?
 }
 
+#[cfg(not(feature = "plugin-india-bhavcopy"))]
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct NiftyHistoryApplyInput {
