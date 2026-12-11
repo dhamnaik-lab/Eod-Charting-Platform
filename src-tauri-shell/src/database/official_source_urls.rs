@@ -1,13 +1,8 @@
 use reqwest::redirect::Policy;
-#[cfg(not(feature = "plugin-india-ca"))]
-use reqwest::Url;
 use rusqlite::Connection;
-#[cfg(not(feature = "plugin-india-ca"))]
-use serde::{Deserialize, Serialize};
 
 use super::settings::read_setting_value;
 
-#[cfg(feature = "plugin-india-ca")]
 #[allow(unused_imports)]
 pub use eod_plugin_india_ca::official_source_urls::{
     validate_bse_official_source_url, validate_nse_official_source_url, OfficialSourceUrls,
@@ -18,102 +13,12 @@ pub use eod_plugin_india_ca::official_source_urls::{
     DEFAULT_NSE_SYMBOL_CHANGE_URL, OFFICIAL_SOURCE_URLS_SETTING_KEY,
 };
 
-#[cfg(not(feature = "plugin-india-ca"))]
-pub const OFFICIAL_SOURCE_URLS_SETTING_KEY: &str = "officialSourceUrls.v1";
-
-#[cfg(not(feature = "plugin-india-ca"))]
-pub const DEFAULT_NSE_SECURITIES_AVAILABLE_PAGE_URL: &str =
-    "https://www.nseindia.com/static/market-data/securities-available-for-trading";
-#[cfg(not(feature = "plugin-india-ca"))]
-pub const DEFAULT_NSE_EQUITY_MASTER_URL: &str =
-    "https://nsearchives.nseindia.com/content/equities/EQUITY_L.csv";
-#[cfg(not(feature = "plugin-india-ca"))]
-pub const DEFAULT_NSE_SME_MASTER_URL: &str =
-    "https://nsearchives.nseindia.com/emerge/corporates/content/SME_EQUITY_L.csv";
-#[cfg(not(feature = "plugin-india-ca"))]
-pub const DEFAULT_NSE_SYMBOL_CHANGE_URL: &str =
-    "https://nsearchives.nseindia.com/content/equities/symbolchange.csv";
-#[cfg(not(feature = "plugin-india-ca"))]
-pub const DEFAULT_NSE_COMPANY_NAME_CHANGE_URL: &str =
-    "https://nsearchives.nseindia.com/content/equities/namechange.csv";
-#[cfg(not(feature = "plugin-india-ca"))]
-pub const DEFAULT_NSE_DELISTED_PAGE_URL: &str =
-    "https://www.nseindia.com/static/list/list-of-companies-proposed-to-be-delisted";
-#[cfg(not(feature = "plugin-india-ca"))]
-pub const DEFAULT_NSE_DELISTED_WORKBOOK_URL: &str =
-    "https://nsearchives.nseindia.com/web/sites/default/files/inline-files/List%20of%20delisted%20Companies.xlsx";
-#[cfg(not(feature = "plugin-india-ca"))]
-pub const DEFAULT_BSE_LIST_SCRIPS_URL_PREFIX: &str =
-    "https://api.bseindia.com/BseIndiaAPI/api/LitsOfScripCSVDownload/w?Group=&Scripcode=&segment=Equity&status=";
-#[cfg(not(feature = "plugin-india-ca"))]
-pub const DEFAULT_BSE_LIST_SCRIPS_REFERER: &str =
-    "https://www.bseindia.com/corporates/List_Scrips.html";
-
-#[cfg(not(feature = "plugin-india-ca"))]
-const NSE_OFFICIAL_SOURCE_HOSTS: &[&str] = &[
-    "nseindia.com",
-    "www.nseindia.com",
-    "nsearchives.nseindia.com",
-    "archives.nseindia.com",
-];
-#[cfg(not(feature = "plugin-india-ca"))]
-const BSE_OFFICIAL_SOURCE_HOSTS: &[&str] =
-    &["bseindia.com", "www.bseindia.com", "api.bseindia.com"];
-#[cfg(not(feature = "plugin-india-ca"))]
-const OFFICIAL_SOURCE_PROVENANCE_REJECTED: &str = "OFFICIAL_SOURCE_PROVENANCE_REJECTED";
-
-#[cfg(not(feature = "plugin-india-ca"))]
-pub fn validate_nse_official_source_url(value: &str) -> Result<(), String> {
-    validate_official_source_url("NSE", value, NSE_OFFICIAL_SOURCE_HOSTS)
-}
-
-#[cfg(not(feature = "plugin-india-ca"))]
-pub fn validate_bse_official_source_url(value: &str) -> Result<(), String> {
-    validate_official_source_url("BSE", value, BSE_OFFICIAL_SOURCE_HOSTS)
-}
-
 pub fn nse_official_redirect_policy() -> Policy {
     official_source_redirect_policy(validate_nse_official_source_url)
 }
 
 pub fn bse_official_redirect_policy() -> Policy {
     official_source_redirect_policy(validate_bse_official_source_url)
-}
-
-#[cfg(not(feature = "plugin-india-ca"))]
-fn validate_official_source_url(
-    exchange: &str,
-    value: &str,
-    allowed_hosts: &[&str],
-) -> Result<(), String> {
-    let parsed = Url::parse(value).map_err(|error| {
-        format!(
-            "{OFFICIAL_SOURCE_PROVENANCE_REJECTED}: {exchange} official source URL is invalid: {error}"
-        )
-    })?;
-
-    if parsed.scheme() != "https" {
-        return Err(format!(
-            "{OFFICIAL_SOURCE_PROVENANCE_REJECTED}: {exchange} official source URL must use HTTPS."
-        ));
-    }
-
-    let Some(host) = parsed.host_str() else {
-        return Err(format!(
-            "{OFFICIAL_SOURCE_PROVENANCE_REJECTED}: {exchange} official source URL has no host."
-        ));
-    };
-
-    if !allowed_hosts
-        .iter()
-        .any(|allowed| host.eq_ignore_ascii_case(allowed))
-    {
-        return Err(format!(
-            "{OFFICIAL_SOURCE_PROVENANCE_REJECTED}: {exchange} host '{host}' is outside the approved official host boundary."
-        ));
-    }
-
-    Ok(())
 }
 
 fn official_source_redirect_policy(validator: fn(&str) -> Result<(), String>) -> Policy {
@@ -132,96 +37,6 @@ fn official_source_redirect_policy(validator: fn(&str) -> Result<(), String>) ->
             )),
         }
     })
-}
-
-#[cfg(not(feature = "plugin-india-ca"))]
-#[derive(Clone, Debug, Serialize, Deserialize, PartialEq, Eq)]
-#[serde(rename_all = "camelCase")]
-pub struct OfficialSourceUrls {
-    pub nse_securities_available_page_url: String,
-    pub nse_equity_master_url: String,
-    pub nse_sme_master_url: String,
-    pub nse_symbol_change_url: String,
-    pub nse_company_name_change_url: String,
-    pub nse_delisted_page_url: String,
-    pub nse_delisted_workbook_url: String,
-    pub bse_list_scrips_url_prefix: String,
-    pub bse_list_scrips_referer: String,
-}
-
-#[cfg(not(feature = "plugin-india-ca"))]
-#[derive(Default, Deserialize)]
-#[serde(rename_all = "camelCase")]
-struct OfficialSourceUrlOverrides {
-    nse_securities_available_page_url: Option<String>,
-    nse_equity_master_url: Option<String>,
-    nse_sme_master_url: Option<String>,
-    nse_symbol_change_url: Option<String>,
-    nse_company_name_change_url: Option<String>,
-    nse_delisted_page_url: Option<String>,
-    nse_delisted_workbook_url: Option<String>,
-    bse_list_scrips_url_prefix: Option<String>,
-    bse_list_scrips_referer: Option<String>,
-}
-
-#[cfg(not(feature = "plugin-india-ca"))]
-impl OfficialSourceUrls {
-    pub(crate) fn defaults() -> Self {
-        Self {
-            nse_securities_available_page_url: DEFAULT_NSE_SECURITIES_AVAILABLE_PAGE_URL
-                .to_string(),
-            nse_equity_master_url: DEFAULT_NSE_EQUITY_MASTER_URL.to_string(),
-            nse_sme_master_url: DEFAULT_NSE_SME_MASTER_URL.to_string(),
-            nse_symbol_change_url: DEFAULT_NSE_SYMBOL_CHANGE_URL.to_string(),
-            nse_company_name_change_url: DEFAULT_NSE_COMPANY_NAME_CHANGE_URL.to_string(),
-            nse_delisted_page_url: DEFAULT_NSE_DELISTED_PAGE_URL.to_string(),
-            nse_delisted_workbook_url: DEFAULT_NSE_DELISTED_WORKBOOK_URL.to_string(),
-            bse_list_scrips_url_prefix: DEFAULT_BSE_LIST_SCRIPS_URL_PREFIX.to_string(),
-            bse_list_scrips_referer: DEFAULT_BSE_LIST_SCRIPS_REFERER.to_string(),
-        }
-    }
-
-    pub(crate) fn apply_overrides_json(&mut self, raw: &str) -> Result<(), serde_json::Error> {
-        let overrides = serde_json::from_str::<OfficialSourceUrlOverrides>(raw)?;
-        self.apply(overrides);
-        Ok(())
-    }
-
-    fn apply(&mut self, overrides: OfficialSourceUrlOverrides) {
-        apply_url(
-            &mut self.nse_securities_available_page_url,
-            overrides.nse_securities_available_page_url,
-        );
-        apply_url(
-            &mut self.nse_equity_master_url,
-            overrides.nse_equity_master_url,
-        );
-        apply_url(&mut self.nse_sme_master_url, overrides.nse_sme_master_url);
-        apply_url(
-            &mut self.nse_symbol_change_url,
-            overrides.nse_symbol_change_url,
-        );
-        apply_url(
-            &mut self.nse_company_name_change_url,
-            overrides.nse_company_name_change_url,
-        );
-        apply_url(
-            &mut self.nse_delisted_page_url,
-            overrides.nse_delisted_page_url,
-        );
-        apply_url(
-            &mut self.nse_delisted_workbook_url,
-            overrides.nse_delisted_workbook_url,
-        );
-        apply_url(
-            &mut self.bse_list_scrips_url_prefix,
-            overrides.bse_list_scrips_url_prefix,
-        );
-        apply_url(
-            &mut self.bse_list_scrips_referer,
-            overrides.bse_list_scrips_referer,
-        );
-    }
 }
 
 pub(crate) fn load_legacy_official_source_urls(
@@ -254,17 +69,6 @@ pub fn load_official_source_urls(
     }
 
     Ok(load_legacy_official_source_urls(Some(connection)))
-}
-
-#[cfg(not(feature = "plugin-india-ca"))]
-fn apply_url(target: &mut String, override_value: Option<String>) {
-    let Some(value) = override_value else {
-        return;
-    };
-    let trimmed = value.trim();
-    if !trimmed.is_empty() {
-        *target = trimmed.to_string();
-    }
 }
 
 #[cfg(test)]

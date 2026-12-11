@@ -454,6 +454,7 @@ export interface NseHistoricalIdentityPreviewInput {
 
 export interface NseHistoricalIdentityApplyInput extends NseHistoricalIdentityPreviewInput {
   expectedPlanSha256: string;
+  expectedDatabasePath: string;
 }
 
 export type NseHistoricalIdentityPreviewDisposition =

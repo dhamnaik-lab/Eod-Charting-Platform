@@ -104,7 +104,10 @@ fn incremental_fixture() -> (tempfile::TempDir, Connection) {
     c.execute_batch("CREATE TABLE corporate_action_history_metadata(singleton_id INTEGER PRIMARY KEY,database_instance_id TEXT,schema_version INTEGER);
         INSERT INTO corporate_action_history_metadata VALUES(1,'disposable-lineage',1);
         CREATE TABLE corporate_action_symbol_chain_proofs(import_id INTEGER PRIMARY KEY,proof_json TEXT NOT NULL,fingerprint TEXT NOT NULL);").unwrap();
-    let schema = include_str!("../../bootstrap.rs");
+    let schema = include_str!(concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../crates/eod-plugin-india-ca/src/ca_schema.sql"
+    ));
     let schema = schema
         .split("CREATE TABLE IF NOT EXISTS corporate_action_dividend_validation_checkpoints")
         .nth(1)

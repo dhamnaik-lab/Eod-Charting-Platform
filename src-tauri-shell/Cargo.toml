@@ -54,7 +54,7 @@ custom-protocol = ["tauri/custom-protocol"]
 plugin-india-bhavcopy = ["dep:eod-plugin-india-bhavcopy"]
 plugin-india-ca = ["dep:eod-plugin-india-ca"]
 wp02-acceptance = ["custom-protocol", "dep:tempfile"]
-maintenance-cli = []
+maintenance-cli = ["plugin-india-ca"]
 
 # Owner-approved dev-profile debug-info policy (BUILD-01):
 # Keep file/line tables for local crate backtraces while omitting heavy full PDB

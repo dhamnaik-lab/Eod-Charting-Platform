@@ -7,6 +7,7 @@ import { signalScannerDefinitions } from '@/plugins/scanner/signalScanners';
 import { coreEodScannerPlugin } from '@/plugins/scanner/scannerPlugin';
 import { dnnTrendPlugin } from '@/plugins/forecast/dnnTrend/dnnTrendPlugin';
 import { gannPriceTimePlugin } from '@/plugins/analysis/gannPriceTime/gannPlugin';
+import { indiaCaPlugin } from '@/plugins/india-ca/plugin';
 import { indiaBhavcopyPlugin } from '@/plugins/india-bhavcopy/plugin';
 import { pluginHost } from '@/plugins/hostRuntime';
 
@@ -29,6 +30,7 @@ export const BUILT_IN_PLUGINS: RegisteredPlugin[] = [
   dnnTrendPlugin,
   gannPriceTimePlugin,
   indiaBhavcopyPlugin,
+  indiaCaPlugin,
 ];
 
 export const RESERVED_INTERNAL_PLUGIN_IDS: ReadonlySet<string> = new Set(

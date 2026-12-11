@@ -1,6 +1,6 @@
 //! Static `host_api_v1` manifest declarations for the India Corporate Actions & Identity plugin.
 
-use eod_plugin_sdk::v1::{PluginManifestV1, HOST_API_VERSION_V1};
+use eod_plugin_sdk::v1::{MenuContributionV1, MenuParentV1, PluginManifestV1, HOST_API_VERSION_V1};
 
 pub const PLUGIN_ID: &str = "india-ca";
 pub const PLUGIN_NAME: &str = "India Corporate Actions & Identity";
@@ -21,16 +21,18 @@ pub const MUTATING_ACTIONS: &[&str] = &[
 ];
 
 /// Build the canonical `PluginManifestV1` for `india-ca`.
-///
-/// `menus` stays empty in Phase 3-A1 so static Database menus in
-/// `src-tauri-shell/src/main.rs` are not duplicated until P3-B/P3-C.
 pub fn build_manifest() -> PluginManifestV1 {
     PluginManifestV1 {
         id: PLUGIN_ID,
         name: PLUGIN_NAME,
         version: PLUGIN_VERSION,
         host_api: HOST_API_VERSION_V1,
-        menus: Vec::new(),
+        menus: vec![MenuContributionV1::new(
+            MenuParentV1::Database,
+            "open_corporate_action",
+            "Corporate Actions / Identity",
+            "menu:openCorporateAction",
+        )],
         managed_db_dirs: MANAGED_DB_DIRS.to_vec(),
         protected_settings: PROTECTED_SETTINGS.to_vec(),
         mutating_actions: MUTATING_ACTIONS.to_vec(),

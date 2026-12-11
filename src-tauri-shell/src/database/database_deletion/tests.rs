@@ -50,7 +50,7 @@ fn legacy_fixture_deletes_with_handle_bound_walk() {
 }
 
 #[test]
-fn database_root_accepts_managed_evidence_directories() {
+fn database_root_requires_plugin_ownership_for_managed_evidence_directories() {
     let sandbox = fixture();
     let target = sandbox.path().join("database");
     create_database(&target, "market-data.sqlite3");
@@ -64,9 +64,19 @@ fn database_root_accepts_managed_evidence_directories() {
         fs::write(evidence, b"{}").unwrap();
     }
 
-    remove(PinnedTree::open(&target).unwrap(), None).unwrap();
-    assert!(!target.exists());
-    assert!(sandbox.path().is_dir());
+    let tree = PinnedTree::open(&target).unwrap();
+    if cfg!(feature = "plugin-india-bhavcopy") {
+        remove(tree, None).unwrap();
+        assert!(!target.exists());
+        assert!(sandbox.path().is_dir());
+    } else {
+        let (database, _, _evidence) = verify_deletion_ownership(&tree.path, true).unwrap();
+        let refusal = tree.preflight(&database).unwrap_err();
+        assert!(refusal.to_string().contains("Unrecognized entry"));
+        assert!(target
+            .join("bhavcopy_admission/security-fixture.json")
+            .is_file());
+    }
 }
 
 #[test]

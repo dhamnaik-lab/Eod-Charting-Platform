@@ -4,12 +4,14 @@ pub(crate) const PRICE_STORE_OPERATION_BUSY_REASON: &str = "PRICE_STORE_OPERATIO
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum PriceStoreOperationKind {
+    #[cfg(feature = "plugin-india-ca")]
     CorporateActionAutomatic,
     CorporateActionManual,
     BatchIngestionWrite,
     ManualImport,
     QuoteMutation,
     DatabaseDeletion,
+    #[cfg(feature = "plugin-india-ca")]
     LegacyDuplicateRepair,
 }
 

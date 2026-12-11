@@ -40,7 +40,7 @@ fn v114y_red_targeted_latest_official_scan_list_contract_is_declared() {
 #[test]
 fn v114y_red_approved_view_hydrates_and_replaces_validation_cache() {
     let desktop = read_project_file("src/types/desktop.ts");
-    let ui = read_project_file("src/components/DatabaseToolsDialogs.tsx");
+    let ui = read_project_file("src/plugins/india-ca/components/CorporateActionHostDialog.tsx");
 
     assert!(
         desktop.contains("importIds?: number[] | null;"),
@@ -48,7 +48,7 @@ fn v114y_red_approved_view_hydrates_and_replaces_validation_cache() {
     );
     // The batched hydration loop now lives in the shared import-operations module.
     let operations = read_project_file(
-        "src/features/corporateActions/legacy/corporateActionImportOperations.ts",
+        "src/plugins/india-ca/corporateActions/legacy/corporateActionImportOperations.ts",
     );
     assert!(
         ui.contains("loadCorporateActionImportRows(")

@@ -588,6 +588,7 @@ pub async fn apply_bse_name_history(
             &folder,
             &input.expected_database_path,
         )?;
+        let permit = super::super::try_acquire_corporate_action_manual_operation()?;
         let connection = open_connection_for_folder(&folder, false)?;
         let report = |progress| {
             if let Some(id) = &operation_id {
@@ -597,11 +598,18 @@ pub async fn apply_bse_name_history(
                 );
             }
         };
-        let mut result = {
-            let _canonical =
-                super::super::database_use::CanonicalAccess::lock_writer_for_database(&folder)?;
-            apply(&connection, &folder, &input, &report)?
-        };
+        let action = "apply reviewed identity";
+        let scope = &input.expected_plan_sha256;
+        let grant = crate::plugin_host::issue_explicit_approval_grant(scope, action)
+            .map_err(|error| error.to_string())?;
+        let ledger = super::super::adjustment_ledger_host::AdjustmentLedgerHost::new(
+            &folder,
+            &connection,
+            &permit,
+            scope,
+            action,
+        );
+        let mut result = ledger.execute(&grant, || apply(&connection, &folder, &input, &report))?;
         // History search metadata changed; instrument identity and price files did not.
         let refresh = (|| -> AppResult<()> {
             invalidate_cached_db_stats(&app, &folder)?;

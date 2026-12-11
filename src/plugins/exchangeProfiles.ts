@@ -3,12 +3,16 @@
  *
  * Resolution priority:
  *   1. Active plugin-registered `ExchangeProfileContribution` in `pluginHost`
- *   2. Built-in compatibility profiles for NSE/BSE/MCX (until Phase 3-C moves them into `india-ca`)
+ *   2. Browser-only compatibility profiles for NSE/BSE/MCX
  *   3. Market-agnostic generic defaults (`en-US`, metric `K/M/B`, `UTC`)
  */
 
 import { pluginHost } from './hostRuntime';
-import type { ExchangeProfileContribution, PluginBar, VolumeUnitScheme } from './types';
+import { hasDesktopApi } from '@/platform';
+import { BUILT_IN_INDIA_EXCHANGE_PROFILES } from './india-ca/exchangeProfiles';
+
+export { BUILT_IN_INDIA_EXCHANGE_PROFILES };
+import type { ExchangeProfileContribution, VolumeUnitScheme } from './types';
 
 export const DEFAULT_GENERIC_EXCHANGE_PROFILE: Readonly<ExchangeProfileContribution> = {
   exchange: '*',
@@ -20,81 +24,6 @@ export const DEFAULT_GENERIC_EXCHANGE_PROFILE: Readonly<ExchangeProfileContribut
   timezoneLabel: 'UTC',
   defaultSeriesFilters: [],
   suppressPrevCloseFallback: false,
-};
-
-function bseSettlementCloseNote(
-  symbol: string,
-  bar: PluginBar,
-  formatPriceFn?: (value: number) => string,
-): string | null {
-  if (!symbol.endsWith('#')) {
-    return null;
-  }
-  if (bar.close >= bar.low && bar.close <= bar.high) {
-    return null;
-  }
-  const lowText = formatPriceFn ? formatPriceFn(bar.low) : bar.low.toFixed(2);
-  const highText = formatPriceFn ? formatPriceFn(bar.high) : bar.high.toFixed(2);
-  return `Trade range ${lowText}–${highText}. BSE publishes the official close separately.`;
-}
-
-export const BUILT_IN_INDIA_EXCHANGE_PROFILES: Readonly<Record<string, ExchangeProfileContribution>> = {
-  NSE: {
-    exchange: 'NSE',
-    label: 'National Stock Exchange of India',
-    currencySymbol: '₹',
-    numberLocale: 'en-IN',
-    volumeUnitScheme: 'indian',
-    timezone: 'Asia/Kolkata',
-    timezoneLabel: 'IST',
-    defaultSeriesFilters: ['EQ', 'BE', 'BZ', 'SM', 'ST', 'SZ'],
-    suppressPrevCloseFallback: false,
-  },
-  NSE_INDEX: {
-    exchange: 'NSE_INDEX',
-    label: 'NSE Indices',
-    currencySymbol: '₹',
-    numberLocale: 'en-IN',
-    volumeUnitScheme: 'indian',
-    timezone: 'Asia/Kolkata',
-    timezoneLabel: 'IST',
-    defaultSeriesFilters: [],
-    suppressPrevCloseFallback: true,
-  },
-  BSE: {
-    exchange: 'BSE',
-    label: 'BSE India',
-    currencySymbol: '₹',
-    numberLocale: 'en-IN',
-    volumeUnitScheme: 'indian',
-    timezone: 'Asia/Kolkata',
-    timezoneLabel: 'IST',
-    defaultSeriesFilters: [],
-    suppressPrevCloseFallback: false,
-    settlementCloseNote: bseSettlementCloseNote,
-  },
-  BSE_INDEX: {
-    exchange: 'BSE_INDEX',
-    label: 'BSE Indices',
-    currencySymbol: '₹',
-    numberLocale: 'en-IN',
-    volumeUnitScheme: 'indian',
-    timezone: 'Asia/Kolkata',
-    timezoneLabel: 'IST',
-    defaultSeriesFilters: [],
-    suppressPrevCloseFallback: false,
-  },
-  MCX: {
-    exchange: 'MCX',
-    label: 'Multi Commodity Exchange of India',
-    currencySymbol: '₹',
-    numberLocale: 'en-IN',
-    volumeUnitScheme: 'indian',
-    timezone: 'Asia/Kolkata',
-    timezoneLabel: 'IST',
-    defaultSeriesFilters: [],
-    suppressPrevCloseFallback: false,
-  },
 };
 
 export function normalizeExchangeCode(exchange: string | null | undefined): string {
@@ -120,7 +49,7 @@ export function resolveExchangeProfile(
     };
   }
 
-  const builtIn = BUILT_IN_INDIA_EXCHANGE_PROFILES[normalized];
+  const builtIn = hasDesktopApi() ? undefined : BUILT_IN_INDIA_EXCHANGE_PROFILES[normalized];
   if (builtIn) {
     return builtIn;
   }

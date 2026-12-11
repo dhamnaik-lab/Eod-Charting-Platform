@@ -115,15 +115,21 @@ pub async fn list_exchanges(app: AppHandle) -> AppResult<Vec<String>> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[cfg(feature = "plugin-india-ca")]
+    use crate::database::binary_eod::BinaryEodFile;
+    #[cfg(feature = "plugin-india-ca")]
     use crate::database::binary_eod::{
-        BinaryEodFile, CURRENT_VERSION, DEFAULT_SCALE, HEADER_SIZE, MAGIC, RECORD_SIZE,
+        CURRENT_VERSION, DEFAULT_SCALE, HEADER_SIZE, MAGIC, RECORD_SIZE,
     };
     use crate::database::bootstrap::prepare_database_connection;
+    #[cfg(feature = "plugin-india-ca")]
     use crate::database::duplicate_date_repair::{
         apply_in_folder, preview_in_folder, ApplyDuplicateDateRepairInput,
     };
+    #[cfg(feature = "plugin-india-ca")]
     use crate::database::symbol_search::list_instrument_summaries_with_series_values;
 
+    #[cfg(feature = "plugin-india-ca")]
     fn write_dup_eod(path: &Path, exchange: &str, symbol: &str) {
         fs::create_dir_all(path.parent().unwrap()).unwrap();
         let mut buf = vec![0u8; HEADER_SIZE + 3 * RECORD_SIZE];
@@ -176,6 +182,7 @@ mod tests {
         assert_eq!(found, vec!["CRYPTO".to_string(), "NASDAQ".to_string()]);
     }
 
+    #[cfg(feature = "plugin-india-ca")]
     #[test]
     fn multi_market_search_and_duplicate_repair_work_on_nasdaq() {
         let conn = Connection::open_in_memory().unwrap();

@@ -97,7 +97,6 @@ export default function RootApp() {
   const scannerChartOverlay = useUiStore((state) => state.scannerChartOverlay);
   const quoteEditorOpen = useUiStore((state) => state.quoteEditorOpen);
   const mergeSymbolsOpen = useUiStore((state) => state.mergeSymbolsOpen);
-  const corporateActionOpen = useUiStore((state) => state.corporateActionOpen);
   const deleteDatabaseDialogOpen = useUiStore((state) => state.deleteDatabaseDialogOpen);
   const closeDeleteDatabaseDialog = useUiStore((state) => state.closeDeleteDatabaseDialog);
   const recentDatabasesDialogOpen = useUiStore((state) => state.recentDatabasesDialogOpen);
@@ -158,7 +157,6 @@ export default function RootApp() {
   const databaseToolsDialogOpen =
     quoteEditorOpen ||
     mergeSymbolsOpen ||
-    corporateActionOpen ||
     binaryEodParityOpen;
   const openPluginWindows = pluginHost
     .listRegisteredWindows()

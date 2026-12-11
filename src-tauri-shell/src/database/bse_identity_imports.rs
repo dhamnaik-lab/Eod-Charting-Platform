@@ -1,4 +1,6 @@
-use csv::StringRecord;
+#[cfg(test)]
+use eod_plugin_india_ca::bse_identity_parsing::classify_bse_lifecycle_status;
+use eod_plugin_india_ca::bse_identity_parsing::{load_bse_master_rows_from_reader, BseMasterRow};
 use rusqlite::{params, Connection};
 use serde::Serialize;
 use sha2::{Digest, Sha256};
@@ -8,9 +10,9 @@ use std::io::Read;
 use std::path::{Path, PathBuf};
 use tauri::{AppHandle, Emitter};
 
-mod apply_reporting;
+pub(crate) mod apply_reporting;
 mod master_transport;
-mod name_history;
+pub(crate) mod name_history;
 pub use apply_reporting::list_bse_identity_apply_history;
 pub use name_history::{
     apply_bse_name_history, get_bse_name_history_report, list_bse_name_history_runs,
@@ -19,33 +21,22 @@ pub use name_history::{
 
 use super::official_source_urls::{load_official_source_urls, OfficialSourceUrls};
 use super::{
-    emit_database_changed, get_app_snapshot_internal, invalidate_cached_db_stats,
-    normalize_optional_text, normalize_symbol, open_connection_for_folder,
-    resolve_active_database_folder, AppResult, BseCurrentUniverseApplyInput,
-    BseCurrentUniverseMasterDownloadResult, BseCurrentUniverseSyncInput,
-    BseCurrentUniverseSyncPreviewRow, BseCurrentUniverseSyncResult, SnapshotOptions,
+    emit_database_changed, get_app_snapshot_internal, invalidate_cached_db_stats, normalize_symbol,
+    open_connection_for_folder, resolve_active_database_folder, AppResult,
+    BseCurrentUniverseApplyInput, BseCurrentUniverseMasterDownloadResult,
+    BseCurrentUniverseSyncInput, BseCurrentUniverseSyncPreviewRow, BseCurrentUniverseSyncResult,
+    SnapshotOptions,
 };
 
 const BSE_EXCHANGE: &str = "BSE";
 pub(super) const BSE_USER_AGENT: &str = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126 Safari/537.36";
 const BSE_CURRENT_POPULATION_SANITY_MINIMUM: usize = 1000;
 const SOURCE_POPULATION_SANITY_REJECTED: &str = "SOURCE_POPULATION_SANITY_REJECTED";
-const BSE_SOURCE_CONTRACT_REJECTED: &str = "BSE_SOURCE_CONTRACT_REJECTED";
 const BSE_LIFECYCLE_STATUSES: &[(&str, &str)] = &[
     ("Active", "CURRENT"),
     ("Delisted", "DELISTED"),
     ("Suspended", "SUSPENDED"),
 ];
-
-#[derive(Clone, Debug, Serialize)]
-struct BseMasterRow {
-    symbol: String,
-    security_code: Option<String>,
-    name: Option<String>,
-    series: Option<String>,
-    isin: Option<String>,
-    lifecycle_status: String,
-}
 
 #[derive(Clone, Debug, Serialize)]
 struct ExistingBseInstrumentRow {
@@ -119,6 +110,7 @@ pub async fn apply_bse_current_universe_sync(
         let folder = resolve_active_database_folder(&app)?
             .ok_or("Open a database before applying BSE changes.")?;
         apply_reporting::check_database_path(&folder, &input.expected_database_path)?;
+        let permit = super::try_acquire_corporate_action_manual_operation()?;
         let connection = open_connection_for_folder(&folder, false)?;
         let report = |progress: super::IdentityApplyProgress| {
             if let Some(id) = &operation_id {
@@ -130,11 +122,20 @@ pub async fn apply_bse_current_universe_sync(
                 );
             }
         };
-        let mut result = {
-            let _canonical =
-                super::database_use::CanonicalAccess::lock_writer_for_database(&folder)?;
-            apply_reporting::apply_reviewed(&connection, &input, &report)?
-        };
+        let action = "apply reviewed identity";
+        let scope = &input.expected_plan_sha256;
+        let grant = crate::plugin_host::issue_explicit_approval_grant(scope, action)
+            .map_err(|error| error.to_string())?;
+        let ledger = super::adjustment_ledger_host::AdjustmentLedgerHost::new(
+            &folder,
+            &connection,
+            &permit,
+            scope,
+            action,
+        );
+        let mut result = ledger.execute(&grant, || {
+            apply_reporting::apply_reviewed(&connection, &input, &report)
+        })?;
         report(apply_reporting::progress("refreshing", 0, 0));
         let refresh = (|| -> AppResult<()> {
             invalidate_cached_db_stats(&app, &folder)?;
@@ -638,7 +639,7 @@ fn load_bse_master_rows(path: &Path) -> AppResult<Vec<BseMasterRow>> {
         .trim(csv::Trim::All)
         .from_path(path)
         .map_err(|error| error.to_string())?;
-    load_bse_master_rows_from_reader(&mut reader, &path.display().to_string())
+    load_bse_master_rows_from_reader(&mut reader, &path.display().to_string(), normalize_symbol)
 }
 
 fn load_bse_master_rows_from_bytes(
@@ -649,77 +650,7 @@ fn load_bse_master_rows_from_bytes(
         .flexible(true)
         .trim(csv::Trim::All)
         .from_reader(bytes);
-    load_bse_master_rows_from_reader(&mut reader, source_label)
-}
-
-fn load_bse_master_rows_from_reader<R: Read>(
-    reader: &mut csv::Reader<R>,
-    source_label: &str,
-) -> AppResult<Vec<BseMasterRow>> {
-    let headers = reader.headers().map_err(|error| error.to_string())?.clone();
-    let header_map = build_header_map(&headers);
-    validate_bse_source_contract_headers(&header_map, source_label)?;
-    let mut rows_by_symbol = HashMap::<String, BseMasterRow>::new();
-
-    for record in reader.records() {
-        let record = record.map_err(|error| error.to_string())?;
-        let status = pick_field(
-            &header_map,
-            &record,
-            &["lifecyclestatus", "status", "listingstatus", "scripstatus"],
-        );
-        let lifecycle_status = classify_bse_lifecycle_status(status.as_deref());
-        let symbol = normalize_symbol(
-            &pick_field(
-                &header_map,
-                &record,
-                &[
-                    "securityid",
-                    "scripid",
-                    "securitysymbol",
-                    "symbol",
-                    "scripname",
-                ],
-            )
-            .ok_or_else(|| format!("Missing BSE Security Id/Scrip Id in {source_label}"))?,
-        )?;
-        let row = BseMasterRow {
-            symbol: symbol.clone(),
-            security_code: pick_field(&header_map, &record, &["securitycode", "scripcode", "code"]),
-            name: pick_field(
-                &header_map,
-                &record,
-                &[
-                    "securityname",
-                    "issuername",
-                    "nameofcompany",
-                    "companyname",
-                    "name",
-                ],
-            ),
-            series: pick_field(
-                &header_map,
-                &record,
-                &["group", "groupname", "groupcode", "series"],
-            )
-            .map(|value| value.to_ascii_uppercase()),
-            isin: pick_field(&header_map, &record, &["isin", "isinno", "isinnumber"]),
-            lifecycle_status,
-        };
-        let should_replace = rows_by_symbol
-            .get(&symbol)
-            .map(|existing| {
-                lifecycle_rank(&row.lifecycle_status) < lifecycle_rank(&existing.lifecycle_status)
-            })
-            .unwrap_or(true);
-        if should_replace {
-            rows_by_symbol.insert(symbol, row);
-        }
-    }
-
-    let mut rows = rows_by_symbol.into_values().collect::<Vec<_>>();
-    rows.sort_by(|left, right| left.symbol.cmp(&right.symbol));
-    Ok(rows)
+    load_bse_master_rows_from_reader(&mut reader, source_label, normalize_symbol)
 }
 
 fn csv_escape(value: &str) -> String {
@@ -767,113 +698,9 @@ fn load_existing_bse_instrument_rows(
     Ok(rows)
 }
 
-fn validate_bse_source_contract_headers(
-    header_map: &HashMap<String, usize>,
-    source_label: &str,
-) -> AppResult<()> {
-    let required_groups: [(&str, &[&str]); 5] = [
-        (
-            "Security Id/Scrip Id",
-            &[
-                "securityid",
-                "scripid",
-                "securitysymbol",
-                "symbol",
-                "scripname",
-            ],
-        ),
-        ("Security Code", &["securitycode", "scripcode", "code"]),
-        (
-            "Security Name",
-            &[
-                "securityname",
-                "issuername",
-                "nameofcompany",
-                "companyname",
-                "name",
-            ],
-        ),
-        ("Group", &["group", "groupname", "groupcode", "series"]),
-        ("ISIN", &["isin", "isinno", "isinnumber"]),
-    ];
-
-    for (semantic_field, aliases) in required_groups {
-        let present = aliases
-            .iter()
-            .any(|alias| header_map.contains_key(&normalize_header(alias)));
-
-        if !present {
-            return Err(format!(
-                "{BSE_SOURCE_CONTRACT_REJECTED}: BSE source '{source_label}' is missing required {semantic_field} header."
-            ));
-        }
-    }
-
-    Ok(())
-}
-
-fn build_header_map(headers: &StringRecord) -> HashMap<String, usize> {
-    headers
-        .iter()
-        .enumerate()
-        .map(|(index, value)| (normalize_header(value), index))
-        .collect()
-}
-
-fn pick_field(
-    header_map: &HashMap<String, usize>,
-    record: &StringRecord,
-    aliases: &[&str],
-) -> Option<String> {
-    aliases.iter().find_map(|alias| {
-        let index = header_map.get(&normalize_header(alias))?;
-        normalize_optional_text(record.get(*index))
-    })
-}
-
-fn normalize_header(value: &str) -> String {
-    value
-        .to_ascii_lowercase()
-        .chars()
-        .filter(|ch| ch.is_ascii_alphanumeric())
-        .collect()
-}
-
-fn classify_bse_lifecycle_status(value: Option<&str>) -> String {
-    let Some(value) = value else {
-        return "CURRENT".to_string();
-    };
-    let normalized = value.trim().to_ascii_uppercase();
-    if normalized == "DELISTED" || normalized == "DE-LISTED" {
-        return "DELISTED".to_string();
-    }
-    if normalized == "SUSPENDED" {
-        return "SUSPENDED".to_string();
-    }
-    if normalized.is_empty()
-        || normalized == "A"
-        || normalized == "ACTIVE"
-        || normalized == "CURRENT"
-        || normalized == "LISTED"
-        || normalized == "EQUITY"
-    {
-        return "CURRENT".to_string();
-    }
-    "UNKNOWN_INACTIVE".to_string()
-}
-
 #[cfg(test)]
 fn is_active_status(value: Option<&str>) -> bool {
     classify_bse_lifecycle_status(value) == "CURRENT"
-}
-
-fn lifecycle_rank(status: &str) -> u8 {
-    match status {
-        "CURRENT" => 0,
-        "DELISTED" => 1,
-        "SUSPENDED" => 2,
-        _ => 3,
-    }
 }
 
 fn sync_action_rank(action: &str) -> u8 {

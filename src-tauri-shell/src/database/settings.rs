@@ -122,6 +122,7 @@ const RETIRED_SPLIT_BONUS_AUTO_APPROVAL_SETTING_KEY: &str =
     "corporate_actions.auto_approval.split_bonus.enabled";
 
 fn validate_setting_write_key(key: &str) -> AppResult<()> {
+    #[cfg(feature = "plugin-india-ca")]
     if key == super::official_source_urls::OFFICIAL_SOURCE_URLS_SETTING_KEY {
         return Err("OFFICIAL_SOURCE_URLS_REQUIRES_REVIEWED_SAVE".to_string());
     }
@@ -253,6 +254,7 @@ fn write_saved_layouts(connection: &Connection, layouts: &[SavedLayoutRecord]) -
 mod er4b_settings_tests {
     use super::*;
 
+    #[cfg(feature = "plugin-india-ca")]
     #[test]
     fn er4b_generic_official_source_setting_write_is_rejected_before_write() {
         assert_eq!(

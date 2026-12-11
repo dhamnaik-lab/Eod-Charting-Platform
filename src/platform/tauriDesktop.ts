@@ -321,7 +321,7 @@ export function getTauriDesktopApi(): DesktopApi | null {
             if (event.payload.operationId === operationId) onProgress(event.payload.progress);
           });
         }
-        return await tauriInvoke('apply_nse_historical_identity_archive', { input, operationId });
+        return await tauriInvoke('apply_nse_historical_identity_archive', { input, operationId, expectedDatabasePath: input.expectedDatabasePath });
       } finally { try { unlisten?.(); } catch { /* Do not mask a committed Apply. */ } }
     },
     listNseHistoricalIdentityApplyHistory: async () => tauriInvoke('list_nse_historical_identity_apply_history'),

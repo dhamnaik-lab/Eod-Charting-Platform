@@ -169,6 +169,7 @@ export interface ExchangeProfileContribution {
   timezoneLabel?: string;
   defaultSeriesFilters?: string[];
   suppressPrevCloseFallback?: boolean;
+  corporateActionEventTypes?: readonly string[];
   settlementCloseNote?: (
     symbol: string,
     bar: PluginBar,

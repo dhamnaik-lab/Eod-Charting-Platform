@@ -39,9 +39,23 @@ export function BinaryEodParityDialog() {
   const [repairReport, setRepairReport] = useState<DuplicateDateRepairReport | null>(null);
   const [repairConfirm, setRepairConfirm] = useState('');
   const [repairStatus, setRepairStatus] = useState('');
+  const [canPreviewDuplicateRepair, setCanPreviewDuplicateRepair] = useState(false);
   const [adjustedStatus, setAdjustedStatus] = useState<AdjustedEodStatus | null>(null);
   const [adjustedSyncReport, setAdjustedSyncReport] = useState<AdjustedEodSyncReport | null>(null);
   const [adjustedStatusText, setAdjustedStatusText] = useState('');
+
+  useEffect(() => {
+    let active = true;
+    void api?.getRuntimeCapabilities?.().then((capabilities) => {
+      if (active) {
+        setCanPreviewDuplicateRepair(capabilities.plugins.some((plugin) => plugin.id === 'india-ca')
+          && !capabilities.degradedPlugins.includes('india-ca'));
+      }
+    }).catch(() => {
+      if (active) setCanPreviewDuplicateRepair(false);
+    });
+    return () => { active = false; };
+  }, [api]);
 
   useEffect(() => {
     registerWindow({
@@ -313,7 +327,7 @@ export function BinaryEodParityDialog() {
 
           <div style={utilityStatusStyle}>{status || 'Select scope and run validation to check SQLite vs Binary parity.'}</div>
 
-          <div style={repairPanelStyle} aria-label="Legacy duplicate dates">
+          {canPreviewDuplicateRepair ? <div style={repairPanelStyle} aria-label="Legacy duplicate dates">
             <div style={repairTitleStyle}>Legacy duplicate dates</div>
             <div style={repairHelpStyle}>
               Preview lists price files that store a date more than once. Apply keeps one row per date
@@ -366,7 +380,7 @@ export function BinaryEodParityDialog() {
                 ))}
               </div>
             ) : null}
-          </div>
+          </div> : null}
 
           <div style={repairPanelStyle} aria-label="Adjusted EOD Store">
             <div style={repairTitleStyle}>Adjusted EOD Store (eod_adjusted/)</div>

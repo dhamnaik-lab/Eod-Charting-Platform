@@ -37,7 +37,6 @@ const MENU_DELETE_DATABASE: &str = "delete_database";
 const MENU_SAVE_ACTIVE_DATABASE: &str = "save_active_database";
 const MENU_OPEN_QUOTE_EDITOR: &str = "open_quote_editor";
 const MENU_OPEN_MERGE_SYMBOLS: &str = "open_merge_symbols";
-const MENU_OPEN_CORPORATE_ACTION: &str = "open_corporate_action";
 const MENU_OPEN_BINARY_PARITY_AUDIT: &str = "open_binary_parity_audit";
 const MENU_OPEN_SCANNER: &str = "open_scanner";
 const MENU_OPEN_ALERT_MANAGER: &str = "open_alert_manager";
@@ -128,7 +127,6 @@ const STATIC_MENU_IDS: &[&str] = &[
     MENU_SAVE_ACTIVE_DATABASE,
     MENU_OPEN_QUOTE_EDITOR,
     MENU_OPEN_MERGE_SYMBOLS,
-    MENU_OPEN_CORPORATE_ACTION,
     MENU_OPEN_BINARY_PARITY_AUDIT,
     MENU_OPEN_SCANNER,
     MENU_OPEN_ALERT_MANAGER,
@@ -876,7 +874,6 @@ fn build_menu<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<tauri::menu::Menu
     let data_tools_menu = SubmenuBuilder::new(app, "Data Tools")
         .text(MENU_OPEN_QUOTE_EDITOR, "Quote Editor")
         .text(MENU_OPEN_MERGE_SYMBOLS, "Merge Symbols")
-        .text(MENU_OPEN_CORPORATE_ACTION, "Corporate Actions / Identity")
         .separator()
         .text(MENU_OPEN_BINARY_PARITY_AUDIT, "Binary EOD Parity Audit")
         .build()?;
@@ -1224,7 +1221,7 @@ fn settings_section_payload(section: &'static str) -> Option<Value> {
 
 macro_rules! app_invoke_handler {
     ($($command:path),+ $(,)?) => {
-        india_plugins::with_legacy_feed_commands(tauri::generate_handler![$($command),+])
+        india_plugins::with_legacy_plugin_commands(tauri::generate_handler![$($command),+])
     };
 }
 
@@ -1324,7 +1321,6 @@ fn main() {
             MENU_SAVE_ACTIVE_DATABASE => emit_menu_command(app, "menu:saveDatabase", None),
             MENU_OPEN_QUOTE_EDITOR => emit_menu_command(app, "menu:openQuoteEditor", None),
             MENU_OPEN_MERGE_SYMBOLS => emit_menu_command(app, "menu:openMergeSymbols", None),
-            MENU_OPEN_CORPORATE_ACTION => emit_menu_command(app, "menu:openCorporateAction", None),
             MENU_OPEN_BINARY_PARITY_AUDIT => {
                 emit_menu_command(app, "menu:openBinaryParityAudit", None)
             }
@@ -1588,8 +1584,6 @@ fn main() {
             rebuild_adjusted_eod_store,
             validate_binary_parity,
             migrate_to_binary_eod,
-            preview_legacy_duplicate_date_repair,
-            apply_legacy_duplicate_date_repair,
             get_app_snapshot,
             get_db_stats,
             create_database_interactive,
@@ -1615,70 +1609,6 @@ fn main() {
             delete_quote_date,
             merge_symbols,
             apply_corporate_action,
-            preview_nse_historical_identity_archive,
-            apply_nse_historical_identity_archive,
-            download_nse_delisted_workbook,
-            download_nse_current_universe_master,
-            preview_nse_current_universe_sync,
-            apply_nse_current_universe_sync,
-            list_nse_identity_apply_history,
-            list_nse_historical_identity_apply_history,
-            get_nse_historical_identity_apply_report,
-            download_bse_current_universe_master,
-            preview_bse_current_universe_sync,
-            apply_bse_current_universe_sync,
-            list_bse_identity_apply_history,
-            refresh_bse_name_history,
-            preview_bse_name_history,
-            apply_bse_name_history,
-            list_bse_name_history_runs,
-            get_bse_name_history_report,
-            assess_identity_official_source_health,
-            get_official_source_configuration_authority,
-            save_official_source_urls_reviewed,
-            find_official_source_replacement_candidates,
-            record_official_source_candidate_decision,
-            promote_official_source_candidate_reviewed,
-            create_official_source_rollback_review,
-            apply_official_source_rollback_reviewed,
-            retry_official_source_post_health,
-            list_official_source_history,
-            import_corporate_actions_csv,
-            fetch_official_corporate_actions,
-            cancel_official_corporate_action_fetch,
-            backfill_historical_capital_actions_for_symbol,
-            backfill_historical_capital_actions_batch,
-            list_historical_capital_action_backfill_runs,
-            list_historical_capital_action_alias_candidates,
-            list_historical_capital_action_major_liquid_candidates,
-            list_historical_capital_action_sparse_candidates,
-            list_corporate_action_imports,
-            get_corporate_action_imports_by_ids,
-            refresh_corporate_action_import_classifications,
-            sync_corporate_action_informational_closures,
-            reopen_corporate_action_informational_closure,
-            list_corporate_action_event_identities,
-            preview_corporate_action_repairs,
-            preview_split_bonus_reconciliation,
-            approve_corporate_action_import,
-            approve_corporate_action_import_with_isin_mismatch,
-            approve_corporate_action_import_with_price_validation_exception,
-            approve_corporate_action_imports,
-            preview_corporate_action_revocation,
-            revoke_corporate_action_approval,
-            evaluate_simple_cash_dividend_prepared_scope,
-            execute_simple_cash_dividend_write_stage,
-            save_corporate_action_validation_report,
-            list_corporate_action_activity_runs,
-            list_corporate_action_validation_report_items,
-            approve_recommended_corporate_action_isin_mismatches,
-            recheck_corporate_action_imports,
-            list_corporate_action_import_resolution_hints,
-            list_corporate_action_import_resolution_suggestions,
-            quick_resolve_corporate_action_import,
-            resolve_corporate_action_import,
-            run_corporate_action_scan,
-            list_corporate_action_scan_results,
             get_watchlists,
             create_watchlist,
             rename_watchlist,

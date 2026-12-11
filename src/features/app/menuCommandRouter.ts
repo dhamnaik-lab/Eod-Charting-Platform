@@ -133,7 +133,6 @@ export function registerMenuCommandRouter(
     else if (command === 'menu:about') ui.openAboutDialog();
     else if (command === 'menu:openQuoteEditor') ui.openQuoteEditor();
     else if (command === 'menu:openMergeSymbols') ui.openMergeSymbols();
-    else if (command === 'menu:openCorporateAction') ui.openCorporateAction();
     else if (
       command === 'menu:setTimeframe' &&
       (payload === 'D' || payload === 'W' || payload === 'M' || payload === 'Q' || payload === 'Y')

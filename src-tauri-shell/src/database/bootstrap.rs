@@ -6,16 +6,18 @@ use std::time::Duration;
 
 use super::binary_eod::{get_all_binary_stats, u32_to_date};
 use super::connection_registry::load_database_file_info;
+#[cfg(feature = "plugin-india-ca")]
 use super::corporate_action_imports::{
     build_import_evidence_raw_reference, ensure_import_evidence,
 };
+#[cfg(feature = "plugin-india-ca")]
 use super::instrument_mutations::upsert_instrument_isin_history_evidence;
-use super::official_source_version_history::ensure_official_source_version_bootstrap;
 use super::settings::{read_setting_value, write_setting_value};
+use super::{now_iso, AppResult, DbStats, LEGACY_DATA_MIGRATIONS_SETTING_KEY};
+#[cfg(feature = "plugin-india-ca")]
 use super::{
-    now_iso, AppResult, DbStats, CORPORATE_ACTION_IMPORT_EVIDENCE_BACKFILL_SETTING_KEY,
-    INSTRUMENT_ISIN_HISTORY_BACKFILL_SETTING_KEY, LEGACY_DATA_MIGRATIONS_SETTING_KEY,
-    PENDING_ISIN_MISMATCH_RECHECK_SETTING_KEY,
+    CORPORATE_ACTION_IMPORT_EVIDENCE_BACKFILL_SETTING_KEY,
+    INSTRUMENT_ISIN_HISTORY_BACKFILL_SETTING_KEY, PENDING_ISIN_MISMATCH_RECHECK_SETTING_KEY,
 };
 
 pub(crate) const CORE_SCHEMA_USER_VERSION: u32 = 1;
@@ -120,12 +122,32 @@ pub(crate) fn lookup_instrument_external_id(
         .map_err(|error| error.to_string())
 }
 
-struct SqlitePluginDbTx<'a>(&'a Connection);
+pub(super) struct SqlitePluginDbTx<'a>(pub(super) &'a Connection);
 
 impl eod_plugin_sdk::v1::PluginDbTx for SqlitePluginDbTx<'_> {
     fn execute_batch(&self, sql: &str) -> eod_plugin_sdk::v1::PluginResult<()> {
         self.0
             .execute_batch(sql)
+            .map_err(|error| eod_plugin_sdk::v1::PluginError::internal(error.to_string()))
+    }
+
+    fn execute(&self, sql: &str, values: &[Option<&str>]) -> eod_plugin_sdk::v1::PluginResult<()> {
+        self.0
+            .execute(sql, rusqlite::params_from_iter(values.iter()))
+            .map(|_| ())
+            .map_err(|error| eod_plugin_sdk::v1::PluginError::internal(error.to_string()))
+    }
+
+    fn query_text(
+        &self,
+        sql: &str,
+        values: &[Option<&str>],
+    ) -> eod_plugin_sdk::v1::PluginResult<Option<String>> {
+        self.0
+            .query_row(sql, rusqlite::params_from_iter(values.iter()), |row| {
+                row.get(0)
+            })
+            .optional()
             .map_err(|error| eod_plugin_sdk::v1::PluginError::internal(error.to_string()))
     }
 
@@ -164,7 +186,6 @@ pub(crate) fn prepare_database_connection(connection: &Connection) -> AppResult<
         .map_err(|error| error.to_string())?;
     configure_database_connection(connection)?;
     run_migrations(connection)?;
-    ensure_official_source_version_bootstrap(connection)?;
     seed_defaults(connection)?;
     Ok(())
 }
@@ -272,71 +293,6 @@ fn run_migrations(connection: &Connection) -> AppResult<()> {
               UNIQUE (symbol, exchange, effective_date, action_type, factor)
             );
 
-            CREATE TABLE IF NOT EXISTS corporate_action_imports (
-              id INTEGER PRIMARY KEY AUTOINCREMENT,
-              dedupe_key TEXT NOT NULL UNIQUE,
-              exchange TEXT NOT NULL DEFAULT 'NSE',
-              source TEXT NOT NULL,
-              source_file TEXT,
-              symbol TEXT,
-              isin TEXT,
-              bse_scrip_code TEXT,
-              company_name TEXT,
-              purpose_raw TEXT NOT NULL,
-              ex_date TEXT,
-              record_date TEXT,
-              action_type TEXT NOT NULL DEFAULT 'OTHER',
-              ratio_num REAL,
-              ratio_den REAL,
-              old_face_value REAL,
-              new_face_value REAL,
-              cash_amount REAL,
-              factor REAL,
-              price_factor REAL,
-              parse_status TEXT NOT NULL DEFAULT 'NEEDS_REVIEW',
-              review_status TEXT NOT NULL DEFAULT 'PENDING',
-              message TEXT,
-              approved_corporate_action_id INTEGER REFERENCES corporate_actions(id),
-              imported_at TEXT NOT NULL DEFAULT (datetime('now')),
-              approved_at TEXT
-            );
-
-            CREATE TABLE IF NOT EXISTS corporate_action_import_evidence (
-              id INTEGER PRIMARY KEY AUTOINCREMENT,
-              import_id INTEGER NOT NULL REFERENCES corporate_action_imports(id) ON DELETE CASCADE,
-              source_code TEXT NOT NULL,
-              source_locator TEXT,
-              captured_at TEXT NOT NULL DEFAULT (datetime('now')),
-              symbol_seen TEXT,
-              isin_seen TEXT,
-              company_name_seen TEXT,
-              action_type_seen TEXT,
-              event_date_seen TEXT,
-              factor_seen REAL,
-              raw_reference TEXT,
-              note TEXT
-            );
-
-            CREATE TABLE IF NOT EXISTS corporate_action_split_bonus_chain_proofs (
-              import_id INTEGER PRIMARY KEY REFERENCES corporate_action_imports(id) ON DELETE CASCADE,
-              proof_json TEXT NOT NULL,
-              fingerprint TEXT NOT NULL
-            );
-
-            CREATE TABLE IF NOT EXISTS corporate_action_import_decisions (
-              id INTEGER PRIMARY KEY AUTOINCREMENT,
-              import_id INTEGER NOT NULL REFERENCES corporate_action_imports(id) ON DELETE CASCADE,
-              decision_type TEXT NOT NULL,
-              previous_symbol TEXT,
-              previous_exchange TEXT,
-              previous_isin TEXT,
-              resolved_symbol TEXT,
-              resolved_exchange TEXT,
-              resolved_isin TEXT,
-              reason TEXT NOT NULL,
-              decided_at TEXT NOT NULL DEFAULT (datetime('now'))
-            );
-
             -- AUD-B-07: a full copy of every revoked corporate_actions row.
             CREATE TABLE IF NOT EXISTS corporate_action_revocations (
               id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -350,180 +306,6 @@ fn run_migrations(connection: &Connection) -> AppResult<()> {
               linked_import_ids TEXT NOT NULL,
               reason TEXT NOT NULL,
               revoked_at TEXT NOT NULL DEFAULT (datetime('now'))
-            );
-
-            CREATE TABLE IF NOT EXISTS corporate_action_fetch_coverage (
-              id INTEGER PRIMARY KEY AUTOINCREMENT,
-              exchange TEXT NOT NULL DEFAULT 'NSE',
-              source TEXT NOT NULL,
-              from_date TEXT NOT NULL,
-              to_date TEXT NOT NULL,
-              fetched_at TEXT NOT NULL DEFAULT (datetime('now')),
-              UNIQUE (exchange, source, from_date, to_date)
-            );
-
-            CREATE TABLE IF NOT EXISTS historical_capital_action_backfill_runs (
-              id INTEGER PRIMARY KEY AUTOINCREMENT,
-              exchange TEXT NOT NULL DEFAULT 'NSE',
-              from_date TEXT NOT NULL,
-              to_date TEXT NOT NULL,
-              requested_symbols TEXT NOT NULL,
-              stop_on_error INTEGER NOT NULL DEFAULT 0,
-              status TEXT NOT NULL DEFAULT 'RUNNING',
-              total_symbols INTEGER NOT NULL DEFAULT 0,
-              completed_symbols INTEGER NOT NULL DEFAULT 0,
-              failed_symbols INTEGER NOT NULL DEFAULT 0,
-              rows_read INTEGER NOT NULL DEFAULT 0,
-              rows_inserted INTEGER NOT NULL DEFAULT 0,
-              rows_duplicate INTEGER NOT NULL DEFAULT 0,
-              rows_evidence_attached INTEGER NOT NULL DEFAULT 0,
-              rows_error INTEGER NOT NULL DEFAULT 0,
-              rows_unresolved INTEGER NOT NULL DEFAULT 0,
-              rows_parsed INTEGER NOT NULL DEFAULT 0,
-              rows_unsupported INTEGER NOT NULL DEFAULT 0,
-              parse_status_counts TEXT NOT NULL DEFAULT '{}',
-              review_status_counts TEXT NOT NULL DEFAULT '{}',
-              started_at TEXT NOT NULL DEFAULT (datetime('now')),
-              completed_at TEXT,
-              message TEXT
-            );
-
-            CREATE TABLE IF NOT EXISTS historical_capital_action_backfill_run_symbols (
-              id INTEGER PRIMARY KEY AUTOINCREMENT,
-              run_id INTEGER NOT NULL REFERENCES historical_capital_action_backfill_runs(id) ON DELETE CASCADE,
-              symbol TEXT NOT NULL,
-              canonical_symbol TEXT,
-              bse_scrip_code TEXT,
-              status TEXT NOT NULL DEFAULT 'RUNNING',
-              rows_read INTEGER NOT NULL DEFAULT 0,
-              rows_inserted INTEGER NOT NULL DEFAULT 0,
-              rows_duplicate INTEGER NOT NULL DEFAULT 0,
-              rows_evidence_attached INTEGER NOT NULL DEFAULT 0,
-              rows_error INTEGER NOT NULL DEFAULT 0,
-              rows_unresolved INTEGER NOT NULL DEFAULT 0,
-              rows_parsed INTEGER NOT NULL DEFAULT 0,
-              rows_unsupported INTEGER NOT NULL DEFAULT 0,
-              parse_status_counts TEXT NOT NULL DEFAULT '{}',
-              review_status_counts TEXT NOT NULL DEFAULT '{}',
-              warning_count INTEGER NOT NULL DEFAULT 0,
-              error_message TEXT,
-              started_at TEXT NOT NULL DEFAULT (datetime('now')),
-              completed_at TEXT,
-              message TEXT,
-              UNIQUE (run_id, symbol)
-            );
-
-            CREATE TABLE IF NOT EXISTS historical_capital_action_backfill_run_outcomes (
-              id INTEGER PRIMARY KEY AUTOINCREMENT,
-              run_symbol_id INTEGER NOT NULL REFERENCES historical_capital_action_backfill_run_symbols(id) ON DELETE CASCADE,
-              source TEXT NOT NULL,
-              requested_symbol TEXT,
-              source_locator TEXT,
-              outcome TEXT NOT NULL,
-              import_id INTEGER REFERENCES corporate_action_imports(id) ON DELETE SET NULL,
-              evidence_id INTEGER REFERENCES corporate_action_import_evidence(id) ON DELETE SET NULL,
-              action_type TEXT,
-              parse_status TEXT,
-              review_status TEXT,
-              message TEXT,
-              created_at TEXT NOT NULL DEFAULT (datetime('now'))
-            );
-
-            CREATE TABLE IF NOT EXISTS scan_runs (
-              id INTEGER PRIMARY KEY AUTOINCREMENT,
-              scope TEXT NOT NULL,
-              action_types TEXT NOT NULL,
-              started_at TEXT NOT NULL DEFAULT (datetime('now')),
-              completed_at TEXT,
-              status TEXT NOT NULL DEFAULT 'RUNNING',
-              message TEXT,
-              total_results INTEGER NOT NULL DEFAULT 0
-            );
-
-            CREATE TABLE IF NOT EXISTS corporate_action_scan_results (
-              id INTEGER PRIMARY KEY AUTOINCREMENT,
-              scan_run_id INTEGER NOT NULL REFERENCES scan_runs(id) ON DELETE CASCADE,
-              corporate_action_import_id INTEGER REFERENCES corporate_action_imports(id),
-              corporate_action_id INTEGER REFERENCES corporate_actions(id),
-              symbol TEXT,
-              exchange TEXT NOT NULL DEFAULT 'NSE',
-              scan_status TEXT NOT NULL,
-              prev_trade_date TEXT,
-              ex_trade_date TEXT,
-              prev_close REAL,
-              ex_open REAL,
-              ex_close REAL,
-              expected_factor REAL,
-              actual_open_factor REAL,
-              actual_close_factor REAL,
-              confidence REAL,
-              message TEXT,
-              scanned_at TEXT NOT NULL DEFAULT (datetime('now'))
-            );
-
-            CREATE TABLE IF NOT EXISTS corporate_action_history_metadata (
-              singleton_id INTEGER PRIMARY KEY CHECK (singleton_id = 1),
-              database_instance_id TEXT NOT NULL UNIQUE DEFAULT (lower(hex(randomblob(16)))),
-              schema_version INTEGER NOT NULL DEFAULT 1,
-              created_at_utc TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))
-            );
-
-            INSERT OR IGNORE INTO corporate_action_history_metadata (singleton_id)
-            VALUES (1);
-
-            CREATE TABLE IF NOT EXISTS corporate_action_dividend_validation_checkpoints (
-              id INTEGER PRIMARY KEY AUTOINCREMENT,
-              import_id INTEGER NOT NULL,
-              dependency_hash TEXT NOT NULL,
-              result_json TEXT NOT NULL,
-              result_hash TEXT NOT NULL,
-              checked_at_utc TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))
-            );
-            CREATE TABLE IF NOT EXISTS corporate_action_dividend_validation_current (
-              import_id INTEGER PRIMARY KEY,
-              checkpoint_id INTEGER NOT NULL REFERENCES corporate_action_dividend_validation_checkpoints(id)
-            );
-
-            CREATE TABLE IF NOT EXISTS corporate_action_activity_runs (
-              id INTEGER PRIMARY KEY AUTOINCREMENT,
-              database_instance_id TEXT NOT NULL,
-              operation_kind TEXT NOT NULL,
-              requested_scope_json TEXT NOT NULL DEFAULT '{}',
-              started_at_utc TEXT NOT NULL,
-              completed_at_utc TEXT,
-              outcome TEXT NOT NULL,
-              requested_count INTEGER NOT NULL DEFAULT 0,
-              checked_count INTEGER NOT NULL DEFAULT 0,
-              eligible_count INTEGER NOT NULL DEFAULT 0,
-              ineligible_count INTEGER NOT NULL DEFAULT 0,
-              already_approved_count INTEGER NOT NULL DEFAULT 0,
-              stale_count INTEGER NOT NULL DEFAULT 0,
-              missing_count INTEGER NOT NULL DEFAULT 0,
-              failed_count INTEGER NOT NULL DEFAULT 0,
-              reused_count INTEGER NOT NULL DEFAULT 0,
-              error_message TEXT,
-              app_version TEXT NOT NULL,
-              policy_version TEXT,
-              scope_version TEXT,
-              scope_fingerprint TEXT,
-              created_at_utc TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))
-            );
-
-            CREATE TABLE IF NOT EXISTS corporate_action_validation_report_items (
-              id INTEGER PRIMARY KEY AUTOINCREMENT,
-              run_id INTEGER NOT NULL REFERENCES corporate_action_activity_runs(id) ON DELETE CASCADE,
-              import_id INTEGER NOT NULL,
-              result_code TEXT NOT NULL,
-              reason_snapshot TEXT NOT NULL,
-              current_action_type TEXT,
-              current_parse_status TEXT,
-              current_review_status TEXT,
-              stored_approval_state TEXT,
-              evidence_json TEXT,
-              dependency_json TEXT,
-              checked_at_utc TEXT NOT NULL,
-              policy_version TEXT NOT NULL,
-              UNIQUE (run_id, import_id)
             );
 
             CREATE TABLE IF NOT EXISTS instrument_identity_history (
@@ -608,18 +390,6 @@ fn run_migrations(connection: &Connection) -> AppResult<()> {
         "REAL",
     )?;
     ensure_column(connection, "corporate_actions", "spunoff_symbol", "TEXT")?;
-    ensure_column(
-        connection,
-        "corporate_action_imports",
-        "cost_allocation_pct",
-        "REAL",
-    )?;
-    ensure_column(
-        connection,
-        "corporate_action_imports",
-        "spunoff_symbol",
-        "TEXT",
-    )?;
     ensure_column(connection, "corporate_actions", "source", "TEXT")?;
     ensure_column(connection, "corporate_actions", "source_ref", "TEXT")?;
     ensure_column(
@@ -657,30 +427,6 @@ fn run_migrations(connection: &Connection) -> AppResult<()> {
     ensure_column(connection, "watchlists", "source_key", "TEXT")?;
     ensure_column(connection, "watchlists", "source_display_name", "TEXT")?;
     ensure_column(connection, "watchlists", "last_synced_at", "TEXT")?;
-    ensure_column(
-        connection,
-        "historical_capital_action_backfill_runs",
-        "parse_status_counts",
-        "TEXT NOT NULL DEFAULT '{}'",
-    )?;
-    ensure_column(
-        connection,
-        "historical_capital_action_backfill_runs",
-        "review_status_counts",
-        "TEXT NOT NULL DEFAULT '{}'",
-    )?;
-    ensure_column(
-        connection,
-        "historical_capital_action_backfill_run_symbols",
-        "parse_status_counts",
-        "TEXT NOT NULL DEFAULT '{}'",
-    )?;
-    ensure_column(
-        connection,
-        "historical_capital_action_backfill_run_symbols",
-        "review_status_counts",
-        "TEXT NOT NULL DEFAULT '{}'",
-    )?;
 
     connection
         .execute_batch(
@@ -699,60 +445,6 @@ fn run_migrations(connection: &Connection) -> AppResult<()> {
 
             CREATE INDEX IF NOT EXISTS idx_corporate_actions_isin
               ON corporate_actions(isin, effective_date);
-
-            CREATE INDEX IF NOT EXISTS idx_corporate_action_imports_status
-              ON corporate_action_imports(review_status, parse_status, action_type, ex_date);
-
-            CREATE INDEX IF NOT EXISTS idx_corporate_action_imports_symbol
-              ON corporate_action_imports(exchange, symbol, ex_date);
-
-            CREATE INDEX IF NOT EXISTS idx_corporate_action_imports_isin
-              ON corporate_action_imports(isin, ex_date);
-
-            CREATE INDEX IF NOT EXISTS idx_corporate_action_import_evidence_import
-              ON corporate_action_import_evidence(import_id, captured_at DESC);
-
-            CREATE INDEX IF NOT EXISTS idx_corporate_action_import_decisions_import
-              ON corporate_action_import_decisions(import_id, decided_at DESC, id DESC);
-
-            CREATE INDEX IF NOT EXISTS idx_corporate_action_import_evidence_source
-              ON corporate_action_import_evidence(source_code, event_date_seen);
-
-            CREATE INDEX IF NOT EXISTS idx_corporate_action_fetch_coverage_range
-              ON corporate_action_fetch_coverage(exchange, source, from_date, to_date);
-
-            CREATE INDEX IF NOT EXISTS idx_historical_backfill_runs_started_at
-              ON historical_capital_action_backfill_runs(started_at DESC);
-
-            CREATE INDEX IF NOT EXISTS idx_historical_backfill_run_symbols_run
-              ON historical_capital_action_backfill_run_symbols(run_id, status);
-
-            CREATE INDEX IF NOT EXISTS idx_historical_backfill_run_symbols_symbol
-              ON historical_capital_action_backfill_run_symbols(symbol, status);
-
-            CREATE INDEX IF NOT EXISTS idx_historical_backfill_run_outcomes_symbol
-              ON historical_capital_action_backfill_run_outcomes(run_symbol_id, outcome, id);
-
-            CREATE INDEX IF NOT EXISTS idx_historical_backfill_run_outcomes_import
-              ON historical_capital_action_backfill_run_outcomes(import_id, evidence_id);
-
-            CREATE INDEX IF NOT EXISTS idx_scan_runs_started_at
-              ON scan_runs(started_at DESC);
-
-            CREATE INDEX IF NOT EXISTS idx_corporate_action_scan_results_run
-              ON corporate_action_scan_results(scan_run_id, scan_status);
-
-            CREATE INDEX IF NOT EXISTS idx_corporate_action_scan_results_import_latest
-              ON corporate_action_scan_results(corporate_action_import_id, scanned_at DESC, id DESC);
-
-            CREATE INDEX IF NOT EXISTS idx_corporate_action_activity_runs_started
-              ON corporate_action_activity_runs(started_at_utc DESC, id DESC);
-
-            CREATE INDEX IF NOT EXISTS idx_corporate_action_validation_items_run
-              ON corporate_action_validation_report_items(run_id, id);
-
-            CREATE INDEX IF NOT EXISTS idx_corporate_action_validation_items_import
-              ON corporate_action_validation_report_items(import_id, run_id DESC);
 
             CREATE INDEX IF NOT EXISTS idx_identity_history_old_symbol
               ON instrument_identity_history(exchange, old_symbol);
@@ -776,13 +468,16 @@ fn run_migrations(connection: &Connection) -> AppResult<()> {
         .map_err(|error| error.to_string())?;
 
     run_legacy_data_migrations_once(connection)?;
-    run_corporate_action_import_evidence_backfill_once(connection)?;
-    run_instrument_isin_history_backfill_once(connection)?;
-    run_pending_isin_mismatch_recheck_once(connection)?;
     run_instrument_external_ids_backfill_once(connection)?;
     ensure_core_schema_user_version(connection)?;
     crate::india_plugins::register_builtin_plugins();
     run_plugin_migrations_with_registry(connection, crate::plugin_host::global_registry())?;
+    #[cfg(feature = "plugin-india-ca")]
+    {
+        run_corporate_action_import_evidence_backfill_once(connection)?;
+        run_instrument_isin_history_backfill_once(connection)?;
+        run_pending_isin_mismatch_recheck_once(connection)?;
+    }
 
     Ok(())
 }
@@ -921,6 +616,7 @@ fn run_legacy_data_migrations_once(connection: &Connection) -> AppResult<()> {
     Ok(())
 }
 
+#[cfg(feature = "plugin-india-ca")]
 fn run_corporate_action_import_evidence_backfill_once(connection: &Connection) -> AppResult<()> {
     if read_setting_value(
         connection,
@@ -1028,6 +724,7 @@ fn run_corporate_action_import_evidence_backfill_once(connection: &Connection) -
     Ok(())
 }
 
+#[cfg(feature = "plugin-india-ca")]
 fn run_instrument_isin_history_backfill_once(connection: &Connection) -> AppResult<()> {
     if read_setting_value(connection, INSTRUMENT_ISIN_HISTORY_BACKFILL_SETTING_KEY)?.is_some() {
         return Ok(());
@@ -1130,6 +827,7 @@ fn run_instrument_isin_history_backfill_once(connection: &Connection) -> AppResu
     Ok(())
 }
 
+#[cfg(feature = "plugin-india-ca")]
 fn run_pending_isin_mismatch_recheck_once(connection: &Connection) -> AppResult<()> {
     if read_setting_value(connection, PENDING_ISIN_MISMATCH_RECHECK_SETTING_KEY)?.is_some() {
         return Ok(());
@@ -1595,6 +1293,98 @@ mod tests {
         );
     }
 
+    #[test]
+    fn p3b_fresh_schema_contains_india_ca_tables_only_when_compiled() {
+        let conn = Connection::open_in_memory().unwrap();
+        for _ in 0..2 {
+            prepare_database_connection(&conn).unwrap();
+            for name in [
+                "corporate_actions",
+                "corporate_action_revocations",
+                "instrument_identity_history",
+                "adjusted_eod_sync_state",
+            ] {
+                assert!(
+                    schema_table_exists(&conn, name),
+                    "missing Core table {name}"
+                );
+            }
+            for name in [
+                "corporate_action_imports",
+                "corporate_action_import_evidence",
+                "corporate_action_split_bonus_chain_proofs",
+                "corporate_action_import_decisions",
+                "corporate_action_import_closures",
+                "corporate_action_symbol_chain_sources",
+                "corporate_action_symbol_chain_proofs",
+                "corporate_action_event_identity_resolutions",
+                "corporate_action_fetch_coverage",
+                "historical_capital_action_backfill_runs",
+                "historical_capital_action_backfill_run_symbols",
+                "historical_capital_action_backfill_run_outcomes",
+                "scan_runs",
+                "corporate_action_scan_results",
+                "corporate_action_history_metadata",
+                "corporate_action_dividend_validation_checkpoints",
+                "corporate_action_dividend_validation_current",
+                "corporate_action_activity_runs",
+                "corporate_action_validation_report_items",
+                "official_source_url_versions",
+                "official_source_url_current",
+                "official_source_review_events",
+                "identity_apply_runs",
+                "historical_identity_apply_runs",
+                "historical_identity_apply_run_rows",
+                "bse_identity_apply_runs",
+                "bse_name_history_keys",
+                "bse_name_history_apply_runs",
+            ] {
+                assert_eq!(
+                    schema_table_exists(&conn, name),
+                    cfg!(feature = "plugin-india-ca"),
+                    "{name}"
+                );
+            }
+            assert_eq!(
+                read_setting_value(&conn, "officialSourceUrls.v1")
+                    .unwrap()
+                    .is_some(),
+                cfg!(feature = "plugin-india-ca")
+            );
+        }
+    }
+
+    fn schema_table_exists(conn: &Connection, name: &str) -> bool {
+        conn.query_row(
+            "SELECT EXISTS(SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = ?)",
+            [name],
+            |row| row.get(0),
+        )
+        .unwrap()
+    }
+
+    #[cfg(feature = "plugin-india-ca")]
+    #[test]
+    fn p3b_reopening_preserves_review_receipts_and_official_source_versions() {
+        let conn = Connection::open_in_memory().unwrap();
+        prepare_database_connection(&conn).unwrap();
+        conn.execute_batch(
+            "INSERT INTO bse_name_history_apply_runs VALUES ('kept', '2026-12-11', 1, '{}');",
+        )
+        .unwrap();
+        let count = |table| {
+            conn.query_row(&format!("SELECT COUNT(*) FROM {table}"), [], |row| {
+                row.get::<_, usize>(0)
+            })
+            .unwrap()
+        };
+        let versions_before = count("official_source_url_versions");
+        assert!(versions_before > 0);
+        prepare_database_connection(&conn).unwrap();
+        assert_eq!(count("bse_name_history_apply_runs"), 1);
+        assert_eq!(count("official_source_url_versions"), versions_before);
+    }
+
     #[cfg(feature = "plugin-india-bhavcopy")]
     #[test]
     fn p2b_plugin_migrates_legacy_download_log_and_preserves_edited_2026_seed() {
@@ -1610,7 +1400,11 @@ mod tests {
         )
         .unwrap();
         let registry = BackendPluginRegistry::new();
-        crate::india_plugins::register_builtin_plugins_into(&registry).unwrap();
+        registry
+            .register_plugin(Arc::new(
+                eod_plugin_india_bhavcopy::IndiaBhavcopyPlugin::new(),
+            ))
+            .unwrap();
         run_plugin_migrations_with_registry(&conn, &registry).unwrap();
         let seeds = || {
             conn.prepare("SELECT exchange, document_index, parser, expected_rows FROM holiday_source_registry WHERE year=2026 ORDER BY exchange, document_index")
@@ -1748,8 +1542,15 @@ mod tests {
                 .unwrap()
                 .collect::<Result<Vec<_>, _>>()
                 .unwrap();
-            assert!(columns.contains(&"parse_status_counts".to_string()));
-            assert!(columns.contains(&"review_status_counts".to_string()));
+            let compiled = cfg!(feature = "plugin-india-ca");
+            assert_eq!(
+                columns.contains(&"parse_status_counts".to_string()),
+                compiled
+            );
+            assert_eq!(
+                columns.contains(&"review_status_counts".to_string()),
+                compiled
+            );
         }
 
         let outcome_table_exists: i64 = conn
@@ -1764,9 +1565,13 @@ mod tests {
                 |row| row.get(0),
             )
             .unwrap();
-        assert_eq!(outcome_table_exists, 1);
+        assert_eq!(
+            outcome_table_exists,
+            i64::from(cfg!(feature = "plugin-india-ca"))
+        );
     }
 
+    #[cfg(feature = "plugin-india-ca")]
     #[test]
     fn corporate_action_import_evidence_backfill_seeds_existing_import_rows() {
         let conn = Connection::open_in_memory().unwrap();
@@ -1873,6 +1678,7 @@ mod tests {
         assert_eq!(count, 1);
     }
 
+    #[cfg(feature = "plugin-india-ca")]
     #[test]
     fn instrument_isin_history_backfill_seeds_approved_import_and_canonical_action_evidence() {
         let conn = Connection::open_in_memory().unwrap();
@@ -1985,6 +1791,7 @@ mod tests {
         assert_eq!(count, 2);
     }
 
+    #[cfg(feature = "plugin-india-ca")]
     #[test]
     fn instrument_isin_history_backfill_skips_unapproved_or_isinless_rows() {
         let conn = Connection::open_in_memory().unwrap();
@@ -2081,6 +1888,7 @@ mod tests {
         assert_eq!(count, 0);
     }
 
+    #[cfg(feature = "plugin-india-ca")]
     #[test]
     fn pending_isin_mismatch_recheck_promotes_rows_with_matching_evidence() {
         let conn = Connection::open_in_memory().unwrap();
@@ -2171,6 +1979,7 @@ mod tests {
         assert!(!marker.trim().is_empty());
     }
 
+    #[cfg(feature = "plugin-india-ca")]
     #[test]
     fn pending_isin_mismatch_recheck_skips_rows_without_matching_evidence() {
         let conn = Connection::open_in_memory().unwrap();

@@ -1,9 +1,13 @@
+use eod_plugin_india_ca::nse_identity_parsing::{
+    build_header_map, load_security_master_rows_from_reader, normalize_header, parse_identity_date,
+    pick_field, NseSecurityMasterRow,
+};
 pub(crate) mod historical_categories;
-mod historical_reporting;
+pub(crate) mod historical_reporting;
 pub use historical_reporting::{
     get_nse_historical_identity_apply_report, list_nse_historical_identity_apply_history,
 };
-mod apply_reporting;
+pub(crate) mod apply_reporting;
 mod historical_reconciliation;
 #[cfg(test)]
 mod historical_repair_tests;
@@ -116,14 +120,6 @@ enum HistoricalIdentityPayloadOutcome {
 }
 
 #[derive(Clone, Debug)]
-struct NseSecurityMasterRow {
-    symbol: String,
-    company_name: Option<String>,
-    isin: Option<String>,
-    series: Option<String>,
-}
-
-#[derive(Clone, Debug)]
 struct NseSymbolChangeRow {
     company_name: Option<String>,
     old_symbol: String,
@@ -205,12 +201,18 @@ pub async fn apply_nse_historical_identity_archive(
     app: AppHandle,
     input: NseHistoricalIdentityApplyInput,
     operation_id: Option<String>,
+    expected_database_path: Option<String>,
 ) -> AppResult<NseHistoricalIdentityResult> {
     let app_handle = app.clone();
     tauri::async_runtime::spawn_blocking(move || {
         let folder_path = resolve_active_database_folder(&app_handle)?.ok_or_else(|| {
             "Open a database before applying NSE historical identity.".to_string()
         })?;
+        super::check_identity_reviewed_database_path(
+            &folder_path,
+            expected_database_path.as_deref().unwrap_or(""),
+        )?;
+        let permit = super::try_acquire_corporate_action_manual_operation()?;
         let connection = open_connection_for_folder(&folder_path, false)?;
         let managed_root = resolve_managed_nse_identity_root(&folder_path);
         let archive_root = resolve_nse_historical_identity_archive_root(
@@ -226,10 +228,16 @@ pub async fn apply_nse_historical_identity_archive(
         let report = |progress: apply_reporting::IdentityApplyProgress| {
             if let Some(id) = &operation_id { let _ = app_handle.emit("identity:historical-progress", serde_json::json!({"operationId":id,"databasePath":folder_path,"progress":progress})); }
         };
-        let mut result = {
-            let _canonical = super::database_use::CanonicalAccess::lock_writer_for_database(&folder_path)?;
-            apply_nse_historical_identity_archive_with_progress(&connection, &resolved_input, &report)?
-        };
+        let action = "apply reviewed identity";
+        let scope = &input.expected_plan_sha256;
+        let grant = crate::plugin_host::issue_explicit_approval_grant(scope, action)
+            .map_err(|error| error.to_string())?;
+        let ledger = super::adjustment_ledger_host::AdjustmentLedgerHost::new(
+            &folder_path, &connection, &permit, scope, action,
+        );
+        let mut result = ledger.execute(&grant, || {
+            apply_nse_historical_identity_archive_with_progress(&connection, &resolved_input, &report)
+        })?;
         report(historical_reporting::progress("refreshing",0,0));
         let refresh = (|| -> AppResult<()> {
         invalidate_cached_db_stats(&app_handle, &folder_path)?;
@@ -284,6 +292,7 @@ pub async fn apply_nse_current_universe_sync(
             &folder_path,
             expected_database_path.as_deref().unwrap_or(""),
         )?;
+        let permit = super::try_acquire_corporate_action_manual_operation()?;
         let connection = open_connection_for_folder(&folder_path, false)?;
 
         let managed_root = resolve_managed_nse_identity_root(&folder_path);
@@ -297,11 +306,20 @@ pub async fn apply_nse_current_universe_sync(
                 );
             }
         };
-        let mut result = {
-            let _canonical =
-                super::database_use::CanonicalAccess::lock_writer_for_database(&folder_path)?;
-            apply_reporting::apply_reviewed(&connection, &input, Some(&managed_root), &report)?
-        };
+        let action = "apply reviewed identity";
+        let scope = &input.expected_plan_sha256;
+        let grant = crate::plugin_host::issue_explicit_approval_grant(scope, action)
+            .map_err(|error| error.to_string())?;
+        let ledger = super::adjustment_ledger_host::AdjustmentLedgerHost::new(
+            &folder_path,
+            &connection,
+            &permit,
+            scope,
+            action,
+        );
+        let mut result = ledger.execute(&grant, || {
+            apply_reporting::apply_reviewed(&connection, &input, Some(&managed_root), &report)
+        })?;
         report(apply_reporting::IdentityApplyProgress {
             stage: "refreshing",
             processed: 0,
@@ -3759,7 +3777,12 @@ fn load_security_master_rows_with_filter(
         .trim(csv::Trim::All)
         .from_path(path)
         .map_err(|error| error.to_string())?;
-    load_security_master_rows_from_reader(&mut reader, &path.display().to_string(), allowed_series)
+    load_security_master_rows_from_reader(
+        &mut reader,
+        &path.display().to_string(),
+        allowed_series,
+        normalize_symbol,
+    )
 }
 
 fn load_security_master_rows_from_bytes(
@@ -3771,42 +3794,12 @@ fn load_security_master_rows_from_bytes(
         .flexible(true)
         .trim(csv::Trim::All)
         .from_reader(Cursor::new(bytes));
-    load_security_master_rows_from_reader(&mut reader, source_label, allowed_series)
-}
-
-fn load_security_master_rows_from_reader<R: Read>(
-    reader: &mut csv::Reader<R>,
-    source_label: &str,
-    allowed_series: Option<&HashSet<String>>,
-) -> AppResult<Vec<NseSecurityMasterRow>> {
-    let headers = reader.headers().map_err(|error| error.to_string())?.clone();
-    let header_map = build_header_map(&headers);
-    let mut rows = Vec::new();
-
-    for record in reader.records() {
-        let record = record.map_err(|error| error.to_string())?;
-        let raw_symbol = pick_field(&header_map, &record, &["symbol"])
-            .ok_or_else(|| format!("Missing security master symbol in {}", source_label))?;
-        let symbol = normalize_symbol(&raw_symbol)?;
-        let series =
-            pick_field(&header_map, &record, &["series"]).map(|value| value.to_ascii_uppercase());
-        if let Some(allowed) = allowed_series {
-            let Some(series_value) = series.as_ref() else {
-                continue;
-            };
-            if !allowed.contains(series_value) {
-                continue;
-            }
-        }
-        rows.push(NseSecurityMasterRow {
-            symbol,
-            company_name: pick_field(&header_map, &record, &["nameofcompany"]),
-            isin: pick_field(&header_map, &record, &["isinnumber"]),
-            series,
-        });
-    }
-
-    Ok(rows)
+    load_security_master_rows_from_reader(
+        &mut reader,
+        source_label,
+        allowed_series,
+        normalize_symbol,
+    )
 }
 
 fn load_symbol_change_rows(path: &Path) -> AppResult<Vec<NseSymbolChangeRow>> {
@@ -5378,35 +5371,6 @@ fn current_sync_action_rank(action: &str) -> u8 {
     }
 }
 
-fn build_header_map(headers: &StringRecord) -> HashMap<String, usize> {
-    headers
-        .iter()
-        .enumerate()
-        .map(|(index, header)| (normalize_header(header), index))
-        .collect()
-}
-
-fn pick_field(
-    header_map: &HashMap<String, usize>,
-    record: &StringRecord,
-    candidates: &[&str],
-) -> Option<String> {
-    candidates.iter().find_map(|candidate| {
-        header_map
-            .get(*candidate)
-            .and_then(|index| record.get(*index))
-            .and_then(|value| normalize_optional_text(Some(value)))
-    })
-}
-
-fn normalize_header(value: &str) -> String {
-    value
-        .chars()
-        .filter(|ch| ch.is_ascii_alphanumeric())
-        .flat_map(|ch| ch.to_lowercase())
-        .collect()
-}
-
 fn looks_like_symbol_change_header(record: &StringRecord) -> bool {
     let normalized = record.iter().map(normalize_header).collect::<Vec<_>>();
     normalized
@@ -5602,41 +5566,6 @@ mod identity_change_csv_compatibility_tests {
             .unwrap_err()
             .contains("Missing old company name"));
     }
-}
-
-fn parse_identity_date(value: &str) -> AppResult<String> {
-    let trimmed = value.trim();
-    if trimmed.is_empty() {
-        return Err("Identity date is empty.".to_string());
-    }
-    let title_case = title_case_month_date(trimmed);
-    for candidate in [trimmed.to_string(), title_case] {
-        for format in ["%Y-%m-%d", "%d-%b-%Y", "%d-%B-%Y", "%d/%m/%Y"] {
-            if let Ok(date) = NaiveDate::parse_from_str(&candidate, format) {
-                return Ok(date.format("%Y-%m-%d").to_string());
-            }
-        }
-    }
-    Err(format!("Invalid NSE identity date: {value}"))
-}
-
-fn title_case_month_date(value: &str) -> String {
-    value
-        .split('-')
-        .map(|part| {
-            if part.chars().any(|ch| ch.is_ascii_alphabetic()) {
-                let lower = part.to_ascii_lowercase();
-                let mut chars = lower.chars();
-                match chars.next() {
-                    Some(first) => format!("{}{}", first.to_ascii_uppercase(), chars.as_str()),
-                    None => part.to_string(),
-                }
-            } else {
-                part.to_string()
-            }
-        })
-        .collect::<Vec<_>>()
-        .join("-")
 }
 
 fn name_change_key(symbol: &str, effective_date: &str) -> String {

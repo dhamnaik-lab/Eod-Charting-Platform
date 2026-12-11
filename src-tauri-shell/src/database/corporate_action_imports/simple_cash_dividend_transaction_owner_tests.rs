@@ -268,9 +268,15 @@ fn p4b_10_lock_contention_fails_before_writable_open() {
         try_acquire_price_store_operation(PriceStoreOperationKind::CorporateActionAutomatic)
             .unwrap();
     let input = p4b_input("Z:\\p4b-must-not-open");
+    let grant = crate::plugin_host::issue_explicit_approval_grant(
+        &input.expected_scope_fingerprint,
+        "execute confirmed dividend write stage",
+    )
+    .unwrap();
     let error = execute_simple_cash_dividend_write_stage_transaction_owner_for_folder(
         Path::new("Z:\\p4b-must-not-open"),
         &input,
+        &grant,
     )
     .unwrap_err();
     assert!(error.contains("PRICE_STORE_OPERATION_BUSY"));

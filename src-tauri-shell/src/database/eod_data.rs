@@ -6,10 +6,12 @@ use tauri::AppHandle;
 
 use super::binary_eod::{date_to_u32, u32_to_date, BinaryEodFile, EodRecord};
 use super::connection_registry::{resolve_active_database_folder, with_connection_for_folder};
-use super::index_aliases::nse_index_alias_family;
+#[cfg(all(test, feature = "plugin-india-ca"))]
 mod bse_code_history;
 pub(super) mod forward_cursor;
+#[cfg(all(test, feature = "plugin-india-ca"))]
 mod index_alias_history;
+mod symbol_resolution;
 use super::{
     get_price_storage_mode, map_identity_history_row, normalize_exchange,
     normalize_optional_trade_date, normalize_symbol, question_marks, round_price,
@@ -17,9 +19,9 @@ use super::{
     EodDataResult, EodHistoryPage, EodHistoryPageInput, EodRow, InstrumentRecord,
     InstrumentSummary, PriceRow, PriceStorageMode, ResolvedInstrumentContext, SymbolTransition,
 };
-use index_alias_history::{
-    augment_index_alias_context, guard_index_previous_close, resolve_index_alias_context,
-    validate_index_alias_rows,
+use symbol_resolution::{
+    augment_context, guard_previous_close, plugin_context, provider_plugin, resolve_provider_alias,
+    validate_merged_rows,
 };
 
 #[derive(Clone, Debug, serde::Serialize)]
@@ -313,11 +315,7 @@ fn read_chart_data(
             raw_rows
         }
     };
-    let price_rows = if requested_exchange == "NSE_INDEX" {
-        guard_index_previous_close(price_rows)
-    } else {
-        price_rows
-    };
+    let price_rows = guard_previous_close(requested_exchange, requested_symbol, price_rows);
     // The extra merged bar supplies the first returned bar's previous close
     // and proves an older page exists. Apply all adjustments before trimming.
     let start = page.map_or(0, |page| price_rows.len().saturating_sub(page.limit));
@@ -393,8 +391,8 @@ pub struct ScanPriceBar {
 /// How many extra rows are loaded *before* the requested window so that the
 /// previous-close and index-adjacency semantics stay identical to a full read.
 ///
-/// Eight calendar days covers a weekend plus the longest ordinary Indian trading
-/// holiday run, which is the window `guard_index_previous_close` treats as "adjacent".
+/// Keep the existing padding bound for predecessor reads. Registered exchange
+/// providers decide whether a previous close may be displayed across a gap.
 const SCAN_PADDING_BARS: usize = 8;
 
 /// Native-scanner read gateway (NS-01/NS-02).
@@ -451,7 +449,7 @@ pub fn read_scan_bars_for_folder(
     // - The dividend presence gate asks only whether *some* loaded row precedes the
     //   effective date. A dividend older than the slice is therefore skipped, which is
     //   equivalent: it would have had no in-window row to rescale either way.
-    // - `recompute_prev_close` and `guard_index_previous_close` look back exactly one
+    // - `recompute_prev_close` and `guard_previous_close` look back exactly one
     //   bar, which `SCAN_PADDING_BARS` supplies. The first window row still sees its real
     //   predecessor, so `prev_close` and the >7-day index break behave identically.
     // - Per-date identity/alias selection (`select_preferred_price_row`,
@@ -478,11 +476,7 @@ pub fn read_scan_bars_for_folder(
     } else {
         rows
     };
-    let rows = if exchange == "NSE_INDEX" {
-        guard_index_previous_close(rows)
-    } else {
-        rows
-    };
+    let rows = guard_previous_close(&exchange, &context.current_symbol, rows);
 
     let start = rows.len().saturating_sub(bounded);
     rows[start..].iter().map(scan_price_bar_from_row).collect()
@@ -532,11 +526,7 @@ pub fn read_adjusted_scan_bars_from_store_for_folder(
         Some(fetch_limit),
     )? {
         let rows = recompute_prev_close(rows);
-        let rows = if exchange == "NSE_INDEX" || context.exchange == "NSE_INDEX" {
-            guard_index_previous_close(rows)
-        } else {
-            rows
-        };
+        let rows = guard_previous_close(&context.exchange, &context.current_symbol, rows);
         let start = rows.len().saturating_sub(bounded);
         return rows[start..].iter().map(scan_price_bar_from_row).collect();
     }
@@ -639,10 +629,33 @@ fn resolve_exact_instrument_context(
     }))
 }
 
+fn validate_provider_file_identity(
+    resolver: Option<&dyn eod_plugin_sdk::v1::SymbolResolutionProvider>,
+    exchange: &str,
+    symbol: &str,
+    file: &BinaryEodFile,
+) -> AppResult<()> {
+    if resolver
+        .is_some_and(|resolver| resolver.requires_verified_bar_file_identity(exchange, symbol))
+        && (file.header.symbol != symbol
+            || file.header.exchange != exchange
+            || file.header.price_scale == 0)
+    {
+        return Err(format!(
+            "{exchange} security-code file identity/scale mismatch: {symbol}"
+        ));
+    }
+    Ok(())
+}
+
 fn same_chart_settlement(exchange: &str, requested: &str, candidate: &str) -> bool {
-    // BSE publishes T+0 as a separate '#' ticker with the T+1 security's ISIN.
-    // Equal ISINs must not make those two trading histories interchangeable.
-    exchange != "BSE" || requested.ends_with('#') == candidate.ends_with('#')
+    provider_plugin(exchange)
+        .and_then(|plugin| {
+            plugin
+                .symbol_resolver()
+                .map(|resolver| resolver.same_history_partition(exchange, requested, candidate))
+        })
+        .unwrap_or(true)
 }
 
 pub(super) fn canonical_member_symbols(context: &ResolvedInstrumentContext) -> Vec<String> {
@@ -745,10 +758,7 @@ pub(super) fn resolve_instrument_context(
         });
 
     if current_instrument.is_none() && alias_row.is_none() {
-        if exchange == "NSE_INDEX" && nse_index_alias_family(requested_symbol).is_some() {
-            return resolve_index_alias_context(connection, requested_symbol, exchange);
-        }
-        return Ok(None);
+        return resolve_provider_alias(connection, requested_symbol, exchange);
     }
 
     let history_sql = if isin.is_some() {
@@ -929,8 +939,7 @@ pub(super) fn resolve_instrument_context(
                 .as_deref()
                 == Some(requested_symbol),
     };
-    let context = bse_code_history::augment_bse_code_context(connection, context)?;
-    Ok(Some(augment_index_alias_context(connection, context)?))
+    Ok(Some(augment_context(connection, context)?))
 }
 
 fn load_chart_predecessor_history(
@@ -1108,6 +1117,11 @@ pub(super) fn load_unified_price_rows_bounded(
     let to_u32 = date_to_u32(to);
     let limit = limit.max(1);
 
+    let plugin = provider_plugin(&context.exchange);
+    let resolver = plugin
+        .as_deref()
+        .and_then(|plugin| plugin.symbol_resolver());
+    let resolved = resolver.map(|_| plugin_context(context));
     for symbol in &context.related_symbols {
         if !same_chart_settlement(&context.exchange, &context.current_symbol, symbol) {
             continue;
@@ -1115,16 +1129,7 @@ pub(super) fn load_unified_price_rows_bounded(
         let bin_path = super::storage_paths::eod_path(folder_path, &context.exchange, symbol)?;
         if bin_path.exists() {
             let bin_file = BinaryEodFile::open(&bin_path)?;
-            if context.exchange == "BSE"
-                && bse_code_history::is_security_code(symbol)
-                && (bin_file.header.symbol != *symbol
-                    || bin_file.header.exchange != "BSE"
-                    || bin_file.header.price_scale == 0)
-            {
-                return Err(format!(
-                    "BSE security-code file identity/scale mismatch: {symbol}"
-                ));
-            }
+            validate_provider_file_identity(resolver, &context.exchange, symbol, &bin_file)?;
             // Seeks to the newest `limit` records instead of decoding the whole file.
             let records = bin_file.read_range_bounded(from_u32, to_u32, limit)?;
             for r in records {
@@ -1191,8 +1196,9 @@ pub(super) fn load_unified_price_rows_bounded(
     let merged = rows
         .into_iter()
         .map(|(date, rows)| {
-            validate_index_alias_rows(&date, &rows, context)?;
-            bse_code_history::validate_bse_code_rows(&date, &rows, context)?;
+            if let Some(resolved) = &resolved {
+                validate_merged_rows(resolver, &date, &rows, resolved)?;
+            }
             Ok(select_preferred_price_row(&date, &rows, context))
         })
         .collect::<AppResult<Vec<_>>>()?
@@ -1200,11 +1206,11 @@ pub(super) fn load_unified_price_rows_bounded(
         .flatten()
         .collect::<Vec<_>>();
     let merged = recompute_prev_close(merged);
-    Ok(if context.exchange == "NSE_INDEX" {
-        guard_index_previous_close(merged)
-    } else {
-        merged
-    })
+    Ok(guard_previous_close(
+        &context.exchange,
+        &context.current_symbol,
+        merged,
+    ))
 }
 
 pub(super) fn load_unified_price_rows_with_mode(
@@ -1219,6 +1225,11 @@ pub(super) fn load_unified_price_rows_with_mode(
     let from_u32 = date_to_u32(from);
     let to_u32 = date_to_u32(to);
 
+    let plugin = provider_plugin(&context.exchange);
+    let resolver = plugin
+        .as_deref()
+        .and_then(|plugin| plugin.symbol_resolver());
+    let resolved = resolver.map(|_| plugin_context(context));
     for symbol in &context.related_symbols {
         if !same_chart_settlement(&context.exchange, &context.current_symbol, symbol) {
             continue;
@@ -1226,16 +1237,7 @@ pub(super) fn load_unified_price_rows_with_mode(
         let bin_path = super::storage_paths::eod_path(folder_path, &context.exchange, symbol)?;
         if bin_path.exists() {
             let bin_file = BinaryEodFile::open(&bin_path)?;
-            if context.exchange == "BSE"
-                && bse_code_history::is_security_code(symbol)
-                && (bin_file.header.symbol != *symbol
-                    || bin_file.header.exchange != "BSE"
-                    || bin_file.header.price_scale == 0)
-            {
-                return Err(format!(
-                    "BSE security-code file identity/scale mismatch: {symbol}"
-                ));
-            }
+            validate_provider_file_identity(resolver, &context.exchange, symbol, &bin_file)?;
             let records = bin_file.read_range(from_u32, to_u32)?;
             for r in records {
                 raw_rows.push(eod_record_to_price_row(
@@ -1298,8 +1300,9 @@ pub(super) fn load_unified_price_rows_with_mode(
     let merged = rows
         .into_iter()
         .map(|(date, rows)| {
-            validate_index_alias_rows(&date, &rows, context)?;
-            bse_code_history::validate_bse_code_rows(&date, &rows, context)?;
+            if let Some(resolved) = &resolved {
+                validate_merged_rows(resolver, &date, &rows, resolved)?;
+            }
             Ok(select_preferred_price_row(&date, &rows, context))
         })
         .collect::<AppResult<Vec<_>>>()?
@@ -1307,11 +1310,11 @@ pub(super) fn load_unified_price_rows_with_mode(
         .flatten()
         .collect::<Vec<_>>();
     let merged = recompute_prev_close(merged);
-    Ok(if context.exchange == "NSE_INDEX" {
-        guard_index_previous_close(merged)
-    } else {
-        merged
-    })
+    Ok(guard_previous_close(
+        &context.exchange,
+        &context.current_symbol,
+        merged,
+    ))
 }
 
 fn eod_record_to_price_row(r: &EodRecord, symbol: &str, scale: u32) -> PriceRow {
@@ -1394,11 +1397,11 @@ pub(super) fn load_canonical_adjusted_price_rows(
         include_dividend_adjustments,
         include_rights_adjustments,
     )?;
-    if context.exchange == "NSE_INDEX" {
-        Ok(guard_index_previous_close(adjusted_rows))
-    } else {
-        Ok(adjusted_rows)
-    }
+    Ok(guard_previous_close(
+        &context.exchange,
+        &context.current_symbol,
+        adjusted_rows,
+    ))
 }
 
 pub(super) fn apply_corporate_adjustments(
@@ -1941,6 +1944,7 @@ mod tests {
         }
     }
 
+    #[cfg(feature = "plugin-india-ca")]
     fn bse_settlement_db() -> Connection {
         let connection = chart_rename_chain_db();
         connection
@@ -1958,6 +1962,7 @@ mod tests {
     }
 
     #[test]
+    #[cfg(feature = "plugin-india-ca")]
     fn bse_settlement_binary_charts_preserve_same_cycle_renames_without_cross_fill() {
         let connection = bse_settlement_db();
         let dir = tempdir().unwrap();
@@ -2043,6 +2048,7 @@ mod tests {
     }
 
     #[test]
+    #[cfg(feature = "plugin-india-ca")]
     fn bse_settlement_hybrid_loader_filters_opposite_cycle_in_supplied_context() {
         let connection = bse_settlement_db();
         set_price_storage_mode(&connection, PriceStorageMode::Hybrid).unwrap();
@@ -2077,6 +2083,7 @@ mod tests {
     }
 
     #[test]
+    #[cfg(feature = "plugin-india-ca")]
     fn bse_settlement_cross_cycle_history_is_not_a_ticker_rename() {
         let connection = bse_settlement_db();
         connection
@@ -2979,7 +2986,7 @@ mod tests {
     }
 
     #[test]
-    fn phase2_nse_index_gap_preserves_prev_close_none_on_fast_path() {
+    fn phase2_nse_index_gap_applies_compiled_provider_policy_on_fast_path() {
         let dir = tempdir().unwrap();
         let folder = dir.path();
         let conn = setup_phase2_db(folder);
@@ -3007,7 +3014,8 @@ mod tests {
 
         assert_eq!(fast.bars[0].prev_close, None);
         assert_eq!(fast.bars[1].prev_close, Some(21000.0));
-        assert_eq!(fast.bars[2].prev_close, None);
+        let expected = (!cfg!(feature = "plugin-india-ca")).then_some(21100.0);
+        assert_eq!(fast.bars[2].prev_close, expected);
         assert_eq!(
             serde_json::to_value(&fast).unwrap(),
             serde_json::to_value(&oracle).unwrap()

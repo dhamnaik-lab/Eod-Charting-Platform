@@ -22,17 +22,9 @@ use super::{
     PriceStoreOperationKind, SnapshotOptions,
 };
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
-#[serde(rename_all = "camelCase")]
-pub enum KeepReason {
-    /// The copy whose previous close equals the close of the last kept row.
-    PrevCloseChain,
-    /// Several or no copies continue the chain: the close nearest the last
-    /// kept close wins, then the higher volume.
-    NearestClose,
-    /// The file starts with a duplicate date: the higher volume wins.
-    HighestVolume,
-}
+use eod_plugin_india_ca::duplicate_date_repair::{
+    select_duplicate_row, DuplicateDateCandidate, KeepReason,
+};
 
 #[derive(Clone, Debug, PartialEq, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -136,39 +128,15 @@ fn choose_rows(records: &[EodRecord]) -> Choice {
         }
         duplicate_dates += 1;
         let previous = kept.last().copied();
-        let (pick, reason) = match previous {
-            Some(previous) => {
-                let chain: Vec<usize> = (0..group.len())
-                    .filter(|&i| group[i].prev_close == previous.close)
-                    .collect();
-                if chain.len() == 1 {
-                    (chain[0], KeepReason::PrevCloseChain)
-                } else {
-                    let pool: Vec<usize> = if chain.is_empty() {
-                        (0..group.len()).collect()
-                    } else {
-                        chain
-                    };
-                    let pick = pool
-                        .into_iter()
-                        .min_by_key(|&i| {
-                            (
-                                group[i].close.abs_diff(previous.close),
-                                std::cmp::Reverse(group[i].volume),
-                                i,
-                            )
-                        })
-                        .expect("non-empty duplicate group");
-                    (pick, KeepReason::NearestClose)
-                }
-            }
-            None => {
-                let pick = (0..group.len())
-                    .min_by_key(|&i| (std::cmp::Reverse(group[i].volume), i))
-                    .expect("non-empty duplicate group");
-                (pick, KeepReason::HighestVolume)
-            }
-        };
+        let candidates = group
+            .iter()
+            .map(|row| DuplicateDateCandidate {
+                prev_close: row.prev_close,
+                close: row.close,
+                volume: row.volume,
+            })
+            .collect::<Vec<_>>();
+        let (pick, reason) = select_duplicate_row(&candidates, previous.map(|row| row.close));
         match reason {
             KeepReason::PrevCloseChain => reasons.prev_close_chain += 1,
             KeepReason::NearestClose => reasons.nearest_close += 1,
