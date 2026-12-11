@@ -5,6 +5,13 @@
 //! SPCNX500 is the exact historical name in the retained official NIFTY 500
 //! response for 3-7 January 2011. See docs/changes/2026-11-04_NIFTY500_ALIAS_RERUN_LOG.md.
 
+#[cfg(feature = "plugin-india-ca")]
+#[allow(unused_imports)]
+pub(crate) use eod_plugin_india_ca::index_aliases::{nse_index_alias_family, IndexAliasFamily};
+#[cfg(all(test, feature = "plugin-india-ca"))]
+use eod_plugin_india_ca::index_aliases::NSE_INDEX_FAMILIES;
+
+#[cfg(not(feature = "plugin-india-ca"))]
 pub(crate) struct IndexAliasFamily {
     pub canonical: &'static str,
     pub symbols: &'static [&'static str],
@@ -12,6 +19,7 @@ pub(crate) struct IndexAliasFamily {
 
 // Preserve the importer's established canonical storage keys (NIFTY,
 // BANKNIFTY and SMALLCAP100). Names here use normalize_index_key's spelling.
+#[cfg(not(feature = "plugin-india-ca"))]
 const NSE_INDEX_FAMILIES: &[IndexAliasFamily] = &[
     IndexAliasFamily {
         canonical: "NIFTY",
@@ -195,6 +203,7 @@ const NSE_INDEX_FAMILIES: &[IndexAliasFamily] = &[
     },
 ];
 
+#[cfg(not(feature = "plugin-india-ca"))]
 pub(crate) fn nse_index_alias_family(symbol: &str) -> Option<&'static IndexAliasFamily> {
     NSE_INDEX_FAMILIES
         .iter()

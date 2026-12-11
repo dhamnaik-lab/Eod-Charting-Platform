@@ -407,4 +407,140 @@ mod tests {
         .unwrap_err();
         assert!(err.starts_with("PLUGIN_NOT_FOUND:"));
     }
+
+    #[cfg(feature = "plugin-india-ca")]
+    #[test]
+    fn p3a2a_plugin_ipc_dispatches_index_alias_and_official_source_url_actions() {
+        let registry = BackendPluginRegistry::new();
+        register_builtin_plugins_into(&registry).unwrap();
+
+        let alias = dispatch_plugin_command_with_registry(
+            &registry,
+            None,
+            PluginCommandInput {
+                plugin_id: "india-ca".to_string(),
+                action: "resolve_nse_index_alias".to_string(),
+                payload: json!({ "symbol": "CNXNIFTY" }),
+            },
+        )
+        .unwrap();
+        assert_eq!(alias["matched"], true);
+        assert_eq!(alias["canonical"], "NIFTY");
+        assert_eq!(
+            alias["symbols"],
+            json!(["NIFTY", "NIFTY50", "CNXNIFTY", "SPCNXNIFTY"])
+        );
+
+        let unmatched = dispatch_plugin_command_with_registry(
+            &registry,
+            None,
+            PluginCommandInput {
+                plugin_id: "india-ca".to_string(),
+                action: "resolve_nse_index_alias".to_string(),
+                payload: json!({ "symbol": "SENSEX" }),
+            },
+        )
+        .unwrap();
+        assert_eq!(unmatched["matched"], false);
+        assert!(unmatched["canonical"].is_null());
+        assert_eq!(unmatched["symbols"], json!([]));
+
+        let defaults = dispatch_plugin_command_with_registry(
+            &registry,
+            None,
+            PluginCommandInput {
+                plugin_id: "india-ca".to_string(),
+                action: "get_default_official_source_urls".to_string(),
+                payload: Value::Null,
+            },
+        )
+        .unwrap();
+        assert_eq!(
+            defaults["nseEquityMasterUrl"],
+            "https://nsearchives.nseindia.com/content/equities/EQUITY_L.csv"
+        );
+        assert_eq!(
+            defaults["nseCompanyNameChangeUrl"],
+            "https://nsearchives.nseindia.com/content/equities/namechange.csv"
+        );
+        assert_eq!(
+            defaults["bseListScripsReferer"],
+            "https://www.bseindia.com/corporates/List_Scrips.html"
+        );
+
+        let valid_nse = dispatch_plugin_command_with_registry(
+            &registry,
+            None,
+            PluginCommandInput {
+                plugin_id: "india-ca".to_string(),
+                action: "validate_official_source_url".to_string(),
+                payload: json!({
+                    "exchange": "NSE",
+                    "url": "https://nsearchives.nseindia.com/content/equities/EQUITY_L.csv",
+                }),
+            },
+        )
+        .unwrap();
+        assert_eq!(valid_nse["valid"], true);
+        assert_eq!(valid_nse["exchange"], "NSE");
+
+        let valid_bse = dispatch_plugin_command_with_registry(
+            &registry,
+            None,
+            PluginCommandInput {
+                plugin_id: "india-ca".to_string(),
+                action: "validate_official_source_url".to_string(),
+                payload: json!({
+                    "exchange": "BSE",
+                    "url": "https://api.bseindia.com/BseIndiaAPI/api/LitsOfScripCSVDownload/w?status=Active",
+                }),
+            },
+        )
+        .unwrap();
+        assert_eq!(valid_bse["valid"], true);
+        assert_eq!(valid_bse["exchange"], "BSE");
+
+        let rejected = dispatch_plugin_command_with_registry(
+            &registry,
+            None,
+            PluginCommandInput {
+                plugin_id: "india-ca".to_string(),
+                action: "validate_official_source_url".to_string(),
+                payload: json!({
+                    "exchange": "NSE",
+                    "url": "https://nseindia.com.evil.example/EQUITY_L.csv",
+                }),
+            },
+        )
+        .unwrap_err();
+        assert!(rejected.contains("OFFICIAL_SOURCE_PROVENANCE_REJECTED"));
+    }
+
+    #[cfg(not(feature = "plugin-india-ca"))]
+    #[test]
+    fn p3a2a_without_india_ca_feature_pure_ca_commands_return_plugin_not_found() {
+        let registry = BackendPluginRegistry::new();
+        register_builtin_plugins_into(&registry).unwrap();
+
+        for action in [
+            "resolve_nse_index_alias",
+            "get_default_official_source_urls",
+            "validate_official_source_url",
+        ] {
+            let err = dispatch_plugin_command_with_registry(
+                &registry,
+                None,
+                PluginCommandInput {
+                    plugin_id: "india-ca".to_string(),
+                    action: action.to_string(),
+                    payload: Value::Null,
+                },
+            )
+            .unwrap_err();
+            assert!(
+                err.starts_with("PLUGIN_NOT_FOUND:"),
+                "expected PLUGIN_NOT_FOUND for {action}, got: {err}"
+            );
+        }
+    }
 }

@@ -2,6 +2,12 @@
 //! No company-name matching, inferred tickers, identity writes or file rewrites.
 use super::*;
 
+#[cfg(feature = "plugin-india-ca")]
+pub(super) fn is_security_code(symbol: &str) -> bool {
+    eod_plugin_india_ca::bse_code::is_security_code(symbol)
+}
+
+#[cfg(not(feature = "plugin-india-ca"))]
 pub(super) fn is_security_code(symbol: &str) -> bool {
     symbol.len() == 6 && symbol.bytes().all(|b| b.is_ascii_digit())
 }
@@ -62,6 +68,33 @@ pub(super) fn augment_bse_code_context(
     Ok(context)
 }
 
+#[cfg(feature = "plugin-india-ca")]
+pub(super) fn validate_bse_code_rows(
+    date: &str,
+    rows: &[PriceRow],
+    context: &ResolvedInstrumentContext,
+) -> AppResult<()> {
+    let snapshots: Vec<eod_plugin_india_ca::bse_code::BseCodeBarSnapshot<'_>> = rows
+        .iter()
+        .map(|r| eod_plugin_india_ca::bse_code::BseCodeBarSnapshot {
+            symbol: &r.symbol,
+            open: r.open,
+            high: r.high,
+            low: r.low,
+            close: r.close,
+            volume: i128::from(r.volume),
+            open_interest: i128::from(r.open_interest),
+        })
+        .collect();
+    eod_plugin_india_ca::bse_code::validate_bse_code_bar_conflicts(
+        &context.exchange,
+        &context.current_symbol,
+        date,
+        &snapshots,
+    )
+}
+
+#[cfg(not(feature = "plugin-india-ca"))]
 pub(super) fn validate_bse_code_rows(
     date: &str,
     rows: &[PriceRow],
