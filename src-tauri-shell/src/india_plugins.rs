@@ -233,7 +233,10 @@ mod tests {
         register_builtin_plugins_into(&registry).unwrap();
 
         let caps = registry.runtime_capabilities("debug", "system");
-        assert!(!caps.plugins.iter().any(|manifest| manifest.id == "india-bhavcopy"));
+        assert!(!caps
+            .plugins
+            .iter()
+            .any(|manifest| manifest.id == "india-bhavcopy"));
         if !cfg!(feature = "plugin-india-ca") {
             assert!(caps.plugins.is_empty());
             assert!(registry.managed_db_dirs().is_empty());
@@ -291,7 +294,10 @@ mod tests {
         let caps = registry.runtime_capabilities("debug", "system");
         let expected_plugins = 1 + usize::from(cfg!(feature = "plugin-india-bhavcopy"));
         assert_eq!(caps.plugins.len(), expected_plugins);
-        assert!(caps.plugins.iter().any(|manifest| manifest.id == "india-ca"));
+        assert!(caps
+            .plugins
+            .iter()
+            .any(|manifest| manifest.id == "india-ca"));
         assert!(caps.degraded_plugins.is_empty());
 
         let status = dispatch_plugin_command_with_registry(
@@ -340,7 +346,10 @@ mod tests {
 
         #[cfg(feature = "plugin-india-bhavcopy")]
         {
-            assert!(caps.plugins.iter().any(|manifest| manifest.id == "india-bhavcopy"));
+            assert!(caps
+                .plugins
+                .iter()
+                .any(|manifest| manifest.id == "india-bhavcopy"));
             let bhavcopy_status = dispatch_plugin_command_with_registry(
                 &registry,
                 None,
@@ -364,7 +373,9 @@ mod tests {
 
         let caps = global_registry().runtime_capabilities("debug", "system");
         assert!(
-            caps.plugins.iter().any(|manifest| manifest.id == "india-ca"),
+            caps.plugins
+                .iter()
+                .any(|manifest| manifest.id == "india-ca"),
             "global registry must expose india-ca when plugin-india-ca feature is enabled"
         );
     }
@@ -376,7 +387,10 @@ mod tests {
         register_builtin_plugins_into(&registry).unwrap();
 
         let caps = registry.runtime_capabilities("debug", "system");
-        assert!(!caps.plugins.iter().any(|manifest| manifest.id == "india-ca"));
+        assert!(!caps
+            .plugins
+            .iter()
+            .any(|manifest| manifest.id == "india-ca"));
         if !cfg!(feature = "plugin-india-bhavcopy") {
             assert!(caps.plugins.is_empty());
         }
