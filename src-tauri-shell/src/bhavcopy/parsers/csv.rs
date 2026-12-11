@@ -1,11 +1,20 @@
+#[cfg(not(feature = "plugin-india-bhavcopy"))]
 use chrono::{Datelike, NaiveDate};
 use csv::ReaderBuilder;
 
 use super::{ParsedBhavcopyFile, ParsedBhavcopyRow};
+#[cfg(not(feature = "plugin-india-bhavcopy"))]
 use crate::bhavcopy::calendar::parse_trade_date;
 use crate::bhavcopy::transport::is_html_response;
 use crate::bhavcopy::types::AppResult;
 use crate::database::binary_eod::{date_to_u32, EodRecord, DEFAULT_SCALE};
+
+#[cfg(feature = "plugin-india-bhavcopy")]
+pub use eod_plugin_india_bhavcopy::csv_helpers::{
+    build_csv_header_index, get_csv_value, is_missing_index_value, map_index_symbol,
+    normalize_csv_header, normalize_index_key, normalize_trade_date_value, parse_decimal,
+    validate_index_ohlc,
+};
 
 #[derive(Clone, Debug, serde::Serialize)]
 pub(crate) struct IndexRejectedRow {
@@ -503,6 +512,7 @@ fn parse_csv_impl(
     })
 }
 
+#[cfg(not(feature = "plugin-india-bhavcopy"))]
 pub fn build_csv_header_index(headers: &[String]) -> Vec<String> {
     headers
         .iter()
@@ -510,6 +520,7 @@ pub fn build_csv_header_index(headers: &[String]) -> Vec<String> {
         .collect()
 }
 
+#[cfg(not(feature = "plugin-india-bhavcopy"))]
 pub fn normalize_csv_header(value: &str) -> String {
     value
         .trim()
@@ -530,14 +541,17 @@ pub fn normalize_csv_header(value: &str) -> String {
         .join("_")
 }
 
+#[cfg(not(feature = "plugin-india-bhavcopy"))]
 pub fn get_csv_value(row: &[String], index: usize) -> String {
     row.get(index).cloned().unwrap_or_default()
 }
 
+#[cfg(not(feature = "plugin-india-bhavcopy"))]
 pub fn parse_decimal(value: &str) -> f64 {
     value.replace(',', "").parse::<f64>().unwrap_or(0.0)
 }
 
+#[cfg(not(feature = "plugin-india-bhavcopy"))]
 fn validate_index_ohlc(p: [f64; 4]) -> Result<(), String> {
     if p.iter()
         .any(|v| !v.is_finite() || *v <= 0.0 || *v > 1_000_000_000.0)
@@ -551,6 +565,7 @@ fn validate_index_ohlc(p: [f64; 4]) -> Result<(), String> {
     Ok(())
 }
 
+#[cfg(not(feature = "plugin-india-bhavcopy"))]
 pub fn normalize_trade_date_value(value: &str) -> Option<String> {
     let trimmed = value.trim();
     if trimmed.is_empty() {
@@ -587,6 +602,7 @@ pub fn normalize_trade_date_value(value: &str) -> Option<String> {
     None
 }
 
+#[cfg(not(feature = "plugin-india-bhavcopy"))]
 pub fn normalize_index_key(name: &str) -> String {
     name.trim()
         .to_uppercase()
@@ -595,6 +611,7 @@ pub fn normalize_index_key(name: &str) -> String {
         .collect()
 }
 
+#[cfg(not(feature = "plugin-india-bhavcopy"))]
 pub fn map_index_symbol(name: &str) -> String {
     let normalized = normalize_index_key(name);
     if let Some(family) = crate::database::index_aliases::nse_index_alias_family(&normalized) {
@@ -621,6 +638,7 @@ pub fn map_index_symbol(name: &str) -> String {
     }
 }
 
+#[cfg(not(feature = "plugin-india-bhavcopy"))]
 pub fn is_missing_index_value(value: &str) -> bool {
     matches!(
         value.trim().to_uppercase().as_str(),
