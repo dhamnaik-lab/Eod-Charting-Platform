@@ -5,11 +5,11 @@
 //! SPCNX500 is the exact historical name in the retained official NIFTY 500
 //! response for 3-7 January 2011. See docs/changes/2026-11-04_NIFTY500_ALIAS_RERUN_LOG.md.
 
+#[cfg(all(test, feature = "plugin-india-ca"))]
+use eod_plugin_india_ca::index_aliases::NSE_INDEX_FAMILIES;
 #[cfg(feature = "plugin-india-ca")]
 #[allow(unused_imports)]
 pub(crate) use eod_plugin_india_ca::index_aliases::{nse_index_alias_family, IndexAliasFamily};
-#[cfg(all(test, feature = "plugin-india-ca"))]
-use eod_plugin_india_ca::index_aliases::NSE_INDEX_FAMILIES;
 
 #[cfg(not(feature = "plugin-india-ca"))]
 pub(crate) struct IndexAliasFamily {

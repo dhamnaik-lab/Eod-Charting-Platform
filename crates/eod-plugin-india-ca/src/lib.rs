@@ -318,14 +318,23 @@ mod tests {
             defaults.nse_securities_available_page_url,
             DEFAULT_NSE_SECURITIES_AVAILABLE_PAGE_URL
         );
-        assert_eq!(defaults.nse_equity_master_url, DEFAULT_NSE_EQUITY_MASTER_URL);
+        assert_eq!(
+            defaults.nse_equity_master_url,
+            DEFAULT_NSE_EQUITY_MASTER_URL
+        );
         assert_eq!(defaults.nse_sme_master_url, DEFAULT_NSE_SME_MASTER_URL);
-        assert_eq!(defaults.nse_symbol_change_url, DEFAULT_NSE_SYMBOL_CHANGE_URL);
+        assert_eq!(
+            defaults.nse_symbol_change_url,
+            DEFAULT_NSE_SYMBOL_CHANGE_URL
+        );
         assert_eq!(
             defaults.nse_company_name_change_url,
             DEFAULT_NSE_COMPANY_NAME_CHANGE_URL
         );
-        assert_eq!(defaults.nse_delisted_page_url, DEFAULT_NSE_DELISTED_PAGE_URL);
+        assert_eq!(
+            defaults.nse_delisted_page_url,
+            DEFAULT_NSE_DELISTED_PAGE_URL
+        );
         assert_eq!(
             defaults.nse_delisted_workbook_url,
             DEFAULT_NSE_DELISTED_WORKBOOK_URL
@@ -471,7 +480,10 @@ mod tests {
             urls["nseCompanyNameChangeUrl"],
             DEFAULT_NSE_COMPANY_NAME_CHANGE_URL
         );
-        assert_eq!(urls["bseListScripsReferer"], DEFAULT_BSE_LIST_SCRIPS_REFERER);
+        assert_eq!(
+            urls["bseListScripsReferer"],
+            DEFAULT_BSE_LIST_SCRIPS_REFERER
+        );
 
         let valid_nse = plugin
             .handle_command(
