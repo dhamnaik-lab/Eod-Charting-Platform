@@ -2,27 +2,42 @@
 //!
 //! Phase 2-A1 scaffolded the plugin crate, manifest, `PreImportHook`, pure exchange
 //! calendar provider, and official watchlist URL allowlist validation.
-//! Phase 2-A2 extracts pure, Tauri-free Bhavcopy ZIP, BSE JSON archive, CSV/index alias,
+//! Phase 2-A2 extracted pure, Tauri-free Bhavcopy ZIP, BSE JSON archive, CSV/index alias,
 //! URL template, and pure calendar helpers into this crate for Core delegation.
+//! Phase 2-A3 completes Phase 2-A extraction with pure Bhavcopy DTOs/templates/settings,
+//! candidate builders, official holiday parsers, activity-report classification, NIFTY
+//! history validation/parsing, official watchlist exchange rules, and plugin IPC actions.
 
+pub mod activity_pure;
 pub mod calendar_pure;
+pub mod config;
 pub mod csv_helpers;
 pub mod helpers;
+pub mod holiday_parsers;
 pub mod json_archive;
 pub mod manifest;
+pub mod nifty_history_pure;
 pub mod pre_import;
 pub mod url_templates;
 pub mod zip_extract;
 
+use calendar_pure::parse_trade_date;
+use config::{
+    default_settings, default_templates, generate_bse_candidates, generate_bse_index_candidates,
+    generate_nse_candidates, generate_nse_index_candidates, validate_url_overrides,
+    BhavcopySettings,
+};
 use eod_plugin_sdk::v1::{
     EodBackendPlugin, ExchangeCalendarProvider, HostContext, PluginError, PluginManifestV1,
     PluginResult, PreImportContext, PreImportHook, HOST_API_VERSION_V1,
 };
 use helpers::{validate_official_watchlist_url, IndiaExchangeCalendarProvider};
+use holiday_parsers::{parse_official_holiday_csv, validate_holiday_source_url};
 use manifest::{build_manifest, PLUGIN_ID, PLUGIN_VERSION, SUPPORTED_EXCHANGES};
 use pre_import::IndiaPreImportHook;
 use serde::Deserialize;
 use serde_json::{json, Value};
+use std::collections::BTreeMap;
 
 /// Backend plugin implementation for India Bhavcopy and NSE/BSE feed guards.
 pub struct IndiaBhavcopyPlugin {
@@ -49,7 +64,7 @@ impl IndiaBhavcopyPlugin {
 
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
-struct ValidateWatchlistUrlPayload {
+struct ValidateUrlPayload {
     url: String,
 }
 
@@ -58,6 +73,21 @@ struct ValidateWatchlistUrlPayload {
 struct ClassifyTradingDatePayload {
     exchange: String,
     trade_date: String,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct GenerateCandidatesPayload {
+    exchange: String,
+    trade_date: String,
+    #[serde(default)]
+    url_override: Option<String>,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct ParseOfficialHolidayCsvPayload {
+    csv_text: String,
 }
 
 impl EodBackendPlugin for IndiaBhavcopyPlugin {
@@ -81,8 +111,22 @@ impl EodBackendPlugin for IndiaBhavcopyPlugin {
                 "managedDbDirs": self.manifest.managed_db_dirs,
                 "hasActiveDatabase": ctx.database_folder().is_some(),
             })),
+            "get_default_templates" => serde_json::to_value(default_templates())
+                .map_err(|error| PluginError::internal(error.to_string())),
+            "get_default_settings" => serde_json::to_value(default_settings())
+                .map_err(|error| PluginError::internal(error.to_string())),
+            "validate_url_overrides" => {
+                let settings: BhavcopySettings =
+                    serde_json::from_value(payload).map_err(|error| {
+                        PluginError::invalid_input(format!(
+                            "Invalid validate_url_overrides payload: {error}"
+                        ))
+                    })?;
+                validate_url_overrides(&settings).map_err(PluginError::invalid_input)?;
+                Ok(json!({ "valid": true }))
+            }
             "validate_official_watchlist_url" => {
-                let input: ValidateWatchlistUrlPayload =
+                let input: ValidateUrlPayload =
                     serde_json::from_value(payload).map_err(|error| {
                         PluginError::invalid_input(format!(
                             "Invalid validate_official_watchlist_url payload: {error}"
@@ -92,6 +136,73 @@ impl EodBackendPlugin for IndiaBhavcopyPlugin {
                     .map_err(PluginError::invalid_input)?;
                 serde_json::to_value(validated)
                     .map_err(|error| PluginError::internal(error.to_string()))
+            }
+            "validate_holiday_source_url" => {
+                let input: ValidateUrlPayload =
+                    serde_json::from_value(payload).map_err(|error| {
+                        PluginError::invalid_input(format!(
+                            "Invalid validate_holiday_source_url payload: {error}"
+                        ))
+                    })?;
+                let trimmed = input.url.trim();
+                validate_holiday_source_url(trimmed).map_err(PluginError::invalid_input)?;
+                Ok(json!({ "valid": true, "url": trimmed }))
+            }
+            "generate_candidates" => {
+                let input: GenerateCandidatesPayload =
+                    serde_json::from_value(payload).map_err(|error| {
+                        PluginError::invalid_input(format!(
+                            "Invalid generate_candidates payload: {error}"
+                        ))
+                    })?;
+                let exchange = input.exchange.trim().to_ascii_uppercase();
+                let trade_date = input.trade_date.trim();
+                let date = parse_trade_date(trade_date).map_err(PluginError::invalid_input)?;
+                let url_override = input.url_override.as_ref();
+                let candidates = match exchange.as_str() {
+                    "NSE" => generate_nse_candidates(date, url_override),
+                    "NSE_INDEX" => generate_nse_index_candidates(date, url_override),
+                    "BSE" => generate_bse_candidates(date, url_override),
+                    "BSE_INDEX" => generate_bse_index_candidates(date, url_override),
+                    _ => {
+                        return Err(PluginError::invalid_input(format!(
+                            "Unsupported exchange '{exchange}' for candidate generation."
+                        )))
+                    }
+                };
+                Ok(json!({
+                    "exchange": exchange,
+                    "tradeDate": trade_date,
+                    "candidates": candidates,
+                }))
+            }
+            "parse_official_holiday_csv" => {
+                let input: ParseOfficialHolidayCsvPayload = serde_json::from_value(payload)
+                    .map_err(|error| {
+                        PluginError::invalid_input(format!(
+                            "Invalid parse_official_holiday_csv payload: {error}"
+                        ))
+                    })?;
+                let rows = parse_official_holiday_csv(&input.csv_text)
+                    .map_err(PluginError::invalid_input)?;
+                let mut counts: BTreeMap<(String, i32), usize> = BTreeMap::new();
+                for row in &rows {
+                    *counts.entry((row.exchange.clone(), row.year)).or_insert(0) += 1;
+                }
+                let groups: Vec<Value> = counts
+                    .into_iter()
+                    .map(|((exchange, year), count)| {
+                        json!({
+                            "exchange": exchange,
+                            "year": year,
+                            "rows": count,
+                        })
+                    })
+                    .collect();
+                Ok(json!({
+                    "totalRows": rows.len(),
+                    "groups": groups,
+                }))
             }
             "classify_trading_date" => {
                 let input: ClassifyTradingDatePayload =
@@ -136,26 +247,39 @@ impl EodBackendPlugin for IndiaBhavcopyPlugin {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::activity_pure::{classify, ActivityClock, ActivityStatus};
     use crate::calendar_pure::{
         calendar_date_key, format_exchange_log_label, format_source_category_label,
         full_history_start_for_exchange, generate_calendar_days, parse_trade_date,
         special_trading_day_name, update_end_trade_date_for, validate_holiday_date,
         NSE_FULL_HISTORY_START,
     };
+    use crate::config::{
+        build_nse_index_history_url, failed_download_result, is_approved_official_india_url_text,
+        normalize_batch_config, normalize_settings, skipped_download_result, BatchDownloadConfig,
+        DownloadMode, DownloadOutcome, ExchangeSelection, NseIndexHistoryTask,
+    };
     use crate::csv_helpers::{
         build_csv_header_index, is_missing_index_value, normalize_index_key,
         normalize_trade_date_value, parse_decimal, validate_index_ohlc,
     };
-    use crate::helpers::map_index_symbol;
+    use crate::helpers::{is_supported_official_watchlist_exchange, map_index_symbol};
+    use crate::holiday_parsers::{
+        parse_nse_cash_market, parser_for_exchange, validate_bse_2026_amendment,
+    };
     use crate::json_archive::normalize_bse_index_archive_json;
     use crate::manifest::{MANAGED_DB_DIRS, MUTATING_ACTIONS, PROTECTED_SETTINGS};
+    use crate::nifty_history_pure::{
+        historical_date, parse_local, parse_official, validate_window, verify_rows,
+        NiftyHistoryInput,
+    };
     use crate::pre_import::{NIFTY_REVIEW_REQUIRED_REASON, NSE_SERIES_REJECTION_REASON};
     use crate::url_templates::{
         apply_template, bhavcopy_referer_for_exchange, build_bse_index_archive_url,
         normalize_bse_api_filename, parse_bse_api_filename, validated_bse_filename_url,
     };
     use crate::zip_extract::extract_first_csv_from_zip;
-    use chrono::NaiveDate;
+    use chrono::{Datelike, NaiveDate};
     use eod_plugin_sdk::v1::{PreImportDecision, TradingDayStatus};
     use std::io::{Cursor, Write};
     use std::path::Path;
@@ -466,5 +590,209 @@ mod tests {
         );
         assert_eq!(format_exchange_log_label("NSE_INDEX"), "NSE Index");
         assert_eq!(format_source_category_label("NSE_INDEX"), "NSE Indices");
+    }
+
+    #[test]
+    fn p2a3_config_candidates_and_watchlist_exchange_rules_work_offline() {
+        assert!(is_supported_official_watchlist_exchange("NSE"));
+        assert!(is_supported_official_watchlist_exchange("BSE"));
+        assert!(!is_supported_official_watchlist_exchange("NASDAQ"));
+
+        assert!(is_approved_official_india_url_text(
+            "https://nsearchives.nseindia.com/content/a.csv"
+        ));
+        assert!(!is_approved_official_india_url_text(
+            "http://nsearchives.nseindia.com/content/a.csv"
+        ));
+        assert!(!is_approved_official_india_url_text(
+            "https://nseindia.com.evil.example/a.csv"
+        ));
+
+        let mut settings = default_settings();
+        settings.workers = 99;
+        settings.excluded_series = vec![" eq ".into(), "EQ".into(), "".into(), "be".into()];
+        let normalized = normalize_settings(settings);
+        assert_eq!(normalized.workers, 10);
+        assert_eq!(normalized.excluded_series, vec!["EQ", "BE"]);
+        assert!(validate_url_overrides(&normalized).is_ok());
+
+        let invalid_batch = BatchDownloadConfig {
+            mode: DownloadMode::Update,
+            exchanges: ExchangeSelection {
+                nse: true,
+                bse: false,
+                nse_index: false,
+                bse_index: false,
+            },
+            start_date: "2026-01-01".into(),
+            end_date: "2026-01-02".into(),
+            workers: 2,
+            excluded_series: Vec::new(),
+            nse_equity_url_override: None,
+            nse_index_url_override: None,
+            bse_equity_url_override: None,
+            bse_index_url_override: None,
+            force_redownload: true,
+        };
+        assert!(normalize_batch_config(invalid_batch).is_err());
+
+        let pre_udiff = NaiveDate::from_ymd_opt(2024, 7, 5).unwrap();
+        let post_udiff = NaiveDate::from_ymd_opt(2024, 7, 8).unwrap();
+        assert!(generate_nse_candidates(pre_udiff, None)[0]
+            .url
+            .contains("archives.nseindia.com/content/historical/EQUITIES"));
+        assert!(generate_nse_candidates(post_udiff, None)[0]
+            .url
+            .contains("BhavCopy_NSE_CM_0_0_0_20240708"));
+        assert!(generate_bse_candidates(pre_udiff, None)[0]
+            .url
+            .contains("EQ050724_CSV.ZIP"));
+        assert!(generate_bse_candidates(post_udiff, None)[0]
+            .url
+            .contains("BhavCopy_BSE_CM_0_0_0_20240708"));
+
+        let hist_url = build_nse_index_history_url(&NseIndexHistoryTask {
+            index_type: "NIFTY 50".into(),
+            symbol: "NIFTY".into(),
+            from_date: "2024-01-01".into(),
+            to_date: "2024-12-31".into(),
+        })
+        .unwrap();
+        assert_eq!(
+            hist_url,
+            "https://www.nseindia.com/api/historicalOR/indicesHistory?indexType=NIFTY+50&from=01-01-2024&to=31-12-2024&csv=true"
+        );
+    }
+
+    #[test]
+    fn p2a3_holiday_activity_and_nifty_history_pure_modules_and_commands_work() {
+        assert_eq!(parser_for_exchange("NSE").unwrap(), "NSE_JSON");
+        assert_eq!(parser_for_exchange("BSE").unwrap(), "BSE_NOTICE_HTML");
+        assert!(validate_holiday_source_url(
+            "https://www.nseindia.com/api/holiday-master?type=trading"
+        )
+        .is_ok());
+        assert!(validate_holiday_source_url("https://evil.example.com/h").is_err());
+
+        let nse_rows: Vec<_> = (1..=14)
+            .map(|day| {
+                let d = NaiveDate::from_ymd_opt(2026, 6, day).unwrap();
+                json!({
+                    "tradingDate": d.format("%d-%b-%Y").to_string(),
+                    "weekDay": crate::calendar_pure::weekday_name(d.weekday()),
+                    "description": format!("Fixture {day}")
+                })
+            })
+            .collect();
+        let nse_bytes = serde_json::to_vec(&json!({ "CM": nse_rows })).unwrap();
+        assert_eq!(parse_nse_cash_market(&nse_bytes, 2026).unwrap().len(), 14);
+        assert_eq!(
+            validate_bse_2026_amendment(
+                b"Notice No. 20260112-8 Trading Holiday on account of Municipal Corporation Elections in Maharashtra 2026 January 15, 2026 Equity Segment"
+            )
+            .unwrap()
+            .date,
+            "2026-01-15"
+        );
+
+        let clock = ActivityClock {
+            today: "2026-11-25".into(),
+            before_cutoff: true,
+        };
+        let absent = skipped_download_result("NSE", "2026-11-24", "No data available")
+            .with_outcome(DownloadOutcome::ConfirmedAbsent);
+        assert_eq!(
+            classify(&absent, &clock, Some("Holiday"), None, false).status,
+            ActivityStatus::Holiday
+        );
+        let source_err = failed_download_result("NSE", "2026-11-24", "HTTP 403")
+            .with_outcome(DownloadOutcome::SourceError);
+        assert_eq!(
+            classify(&source_err, &clock, Some("Holiday"), None, false).status,
+            ActivityStatus::Failed
+        );
+
+        assert_eq!(historical_date("03 Jul 1990").unwrap(), "1990-07-03");
+        let mut local_rows = parse_local(
+            b"Index Name,Date,Open,High,Low,Close\nCNX Nifty,02 Jan 2024,100,110,90,105\n",
+            "2026-11-02",
+        )
+        .unwrap();
+        let official_bytes = serde_json::to_vec(&json!({
+            "data": [{
+                "EOD_INDEX_NAME": "NIFTY 50",
+                "EOD_TIMESTAMP": "02-JAN-2024",
+                "EOD_OPEN_INDEX_VAL": 100.0,
+                "EOD_HIGH_INDEX_VAL": 110.0,
+                "EOD_LOW_INDEX_VAL": 90.0,
+                "EOD_CLOSE_INDEX_VAL": 105.0,
+                "HIT_TRADED_QTY": 1000
+            }]
+        }))
+        .unwrap();
+        let official_rows =
+            parse_official(&official_bytes, "2024-01-01", "2024-12-31", "2026-11-02").unwrap();
+        let verified = verify_rows(&mut local_rows, &official_rows);
+        assert_eq!(verified.len(), 1);
+        assert_eq!(local_rows[0].status, "READY");
+        assert!(validate_window(
+            &NiftyHistoryInput {
+                file_path: None,
+                from_date: "2024-01-01".into(),
+                to_date: "2024-12-31".into(),
+                verify_official: true,
+            },
+            "2026-11-02",
+        )
+        .is_ok());
+
+        let plugin = IndiaBhavcopyPlugin::new();
+        let ctx = HostContext::new();
+        let templates = plugin
+            .handle_command(&ctx, "get_default_templates", Value::Null)
+            .unwrap();
+        assert_eq!(templates["nseEquity"].as_array().unwrap().len(), 4);
+
+        let defaults = plugin
+            .handle_command(&ctx, "get_default_settings", Value::Null)
+            .unwrap();
+        assert_eq!(defaults["workers"], 2);
+
+        let valid_overrides = plugin
+            .handle_command(&ctx, "validate_url_overrides", defaults)
+            .unwrap();
+        assert_eq!(valid_overrides["valid"], true);
+
+        let holiday_ok = plugin
+            .handle_command(
+                &ctx,
+                "validate_holiday_source_url",
+                json!({ "url": "https://www.nseindia.com/api/holiday-master?type=trading" }),
+            )
+            .unwrap();
+        assert_eq!(holiday_ok["valid"], true);
+
+        let generated = plugin
+            .handle_command(
+                &ctx,
+                "generate_candidates",
+                json!({ "exchange": "NSE", "tradeDate": "2026-07-08" }),
+            )
+            .unwrap();
+        assert_eq!(generated["candidates"].as_array().unwrap().len(), 4);
+
+        let mut csv_text = String::from("exchange,year,date,name\n");
+        for day in 1..=12 {
+            csv_text.push_str(&format!("NSE,2027,2027-01-{day:02},Holiday {day}\n"));
+        }
+        let parsed_csv = plugin
+            .handle_command(
+                &ctx,
+                "parse_official_holiday_csv",
+                json!({ "csvText": csv_text }),
+            )
+            .unwrap();
+        assert_eq!(parsed_csv["totalRows"], 12);
+        assert_eq!(parsed_csv["groups"][0]["exchange"], "NSE");
     }
 }
