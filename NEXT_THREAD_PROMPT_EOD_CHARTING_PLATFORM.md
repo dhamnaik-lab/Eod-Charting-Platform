@@ -1,3 +1,9 @@
+## Phase 3 implementation complete (12 December 2026 IST)
+
+Phase 2 merged in PR #215 (`2cbcb87`). Phase 3-A1 and Phase 3-A2a merged in PRs #216 (`210405d`) and #217 (`48ff95b`). The `feat/phase3-india-ca-complete` branch contains the remaining Phase 3 integration and its [validation record](HANDOFF.md).
+
+**Next is Phase 4 — Lean Standalone Core Build, Reference Feed Proof & Packaging Verification.** Start with the dual build profiles (P4-A), then the standalone cold-start checks (P4-B). The Phase 4 plan also defines the optional reference feed proof (P4-C). Phase 2 and Phase 3 Windows portable acceptance on the actual EOD database remains deferred at the owner's direction. [Phase 4 plan](docs/plans/2026-12-08_IST_LEAN_CORE_AND_PLUGIN_SYSTEM_IMPLEMENTATION_PLAN.html#P4)
+
 ## Phase 2 implementation complete
 
 P2-A is merged through PRs #210–#212. P2-B and P2-C are integrated on `feat/phase2b-india-bhavcopy-durability-and-schema`, based on `main @ 9665edb` after PR #214. Retain this branch and `codex/phase2c-india-bhavcopy-frontend`.
