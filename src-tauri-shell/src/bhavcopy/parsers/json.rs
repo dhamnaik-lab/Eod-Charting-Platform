@@ -1,107 +1,23 @@
-use csv::WriterBuilder;
-
-use super::csv::{is_missing_index_value, normalize_trade_date_value, parse_decimal};
+#[cfg(not(feature = "plugin-india-bhavcopy"))]
 use crate::bhavcopy::types::AppResult;
 
+#[cfg(feature = "plugin-india-bhavcopy")]
+pub use eod_plugin_india_bhavcopy::json_archive::{
+    json_scalar_to_string, normalize_bse_index_archive_json, BSE_INDEX_VOLUME_CRORE_UNITS,
+};
+
+#[cfg(not(feature = "plugin-india-bhavcopy"))]
 pub const BSE_INDEX_VOLUME_CRORE_UNITS: f64 = 10_000_000.0;
 
+#[cfg(not(feature = "plugin-india-bhavcopy"))]
 pub fn normalize_bse_index_archive_json(
-    buffer: &[u8],
-    trade_date: &str,
+    _buffer: &[u8],
+    _trade_date: &str,
 ) -> AppResult<Option<String>> {
-    let value = serde_json::from_slice::<serde_json::Value>(buffer)
-        .map_err(|error| format!("BSE Index archive API JSON parse failed: {error}"))?;
-    if value.get("error").and_then(|flag| flag.as_bool()) == Some(true) {
-        return Err("BSE Index archive API reported an error.".into());
-    }
-    let Some(rows) = value.get("Table").and_then(|value| value.as_array()) else {
-        return Err("BSE Index archive API missing expected Table array.".into());
-    };
-    if rows.is_empty() {
-        return Ok(None);
-    }
-
-    let mut writer = WriterBuilder::new()
-        .has_headers(false)
-        .from_writer(Vec::<u8>::new());
-    writer
-        .write_record([
-            "INDEX_NAME",
-            "INDEX_DATE",
-            "OPEN_INDEX_VALUE",
-            "HIGH_INDEX_VALUE",
-            "LOW_INDEX_VALUE",
-            "CLOSING_INDEX_VALUE",
-            "PREV_CLOSE",
-            "VOLUME",
-        ])
-        .map_err(|error| error.to_string())?;
-
-    let mut usable_rows = 0_usize;
-    for row in rows {
-        let name = json_scalar_to_string(row.get("I_name"));
-        if name.is_empty() {
-            continue;
-        }
-
-        let raw_date = json_scalar_to_string(row.get("date"));
-        let Some(normalized_date) = normalize_trade_date_value(&raw_date) else {
-            return Err(format!(
-                "BSE Index archive returned unrecognized date: {raw_date}"
-            ));
-        };
-        if normalized_date != trade_date {
-            return Err(format!(
-                "BSE Index archive date mismatch: requested {trade_date}, response contains {normalized_date}"
-            ));
-        }
-
-        let open = json_scalar_to_string(row.get("I_open"));
-        let high = json_scalar_to_string(row.get("I_high"));
-        let low = json_scalar_to_string(row.get("I_low"));
-        let close = json_scalar_to_string(row.get("I_close"));
-        if [open.as_str(), high.as_str(), low.as_str(), close.as_str()]
-            .iter()
-            .any(|value| is_missing_index_value(value))
-        {
-            continue;
-        }
-
-        let prev_close = json_scalar_to_string(row.get("Prev_Close"));
-        let raw_volume = json_scalar_to_string(row.get("Volume"));
-        let volume = if raw_volume.is_empty() {
-            0_i64
-        } else {
-            (parse_decimal(&raw_volume) * BSE_INDEX_VOLUME_CRORE_UNITS)
-                .round()
-                .max(0.0) as i64
-        };
-
-        writer
-            .write_record([
-                name,
-                normalized_date,
-                open,
-                high,
-                low,
-                close,
-                prev_close,
-                volume.to_string(),
-            ])
-            .map_err(|error| error.to_string())?;
-        usable_rows += 1;
-    }
-
-    if usable_rows == 0 {
-        return Err("BSE Index archive contained no usable rows.".into());
-    }
-
-    let bytes = writer.into_inner().map_err(|error| error.to_string())?;
-    String::from_utf8(bytes)
-        .map(Some)
-        .map_err(|error| format!("BSE Index normalized CSV was not UTF-8: {error}"))
+    Err("India Bhavcopy plugin is disabled in this build.".to_string())
 }
 
+#[cfg(not(feature = "plugin-india-bhavcopy"))]
 pub fn json_scalar_to_string(value: Option<&serde_json::Value>) -> String {
     match value {
         Some(serde_json::Value::String(value)) => value.trim().to_string(),

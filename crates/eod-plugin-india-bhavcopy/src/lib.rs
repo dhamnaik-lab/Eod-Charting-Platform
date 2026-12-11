@@ -347,19 +347,30 @@ mod tests {
         assert_eq!(extracted, b"SYMBOL,CLOSE\nSBIN,820\n");
         assert!(extract_first_csv_from_zip(b"not-a-zip").unwrap().is_none());
 
-        let bse_json = br#"{"Table":[{"I_name":"S&P BSE SENSEX","date":"2026-12-11T00:00:00","I_open":81000,"I_high":81500,"I_low":80900,"I_close":81400,"Prev_Close":80950,"Volume":"1.25"}]}"#;
-        let normalized_csv = normalize_bse_index_archive_json(bse_json, "2026-12-11")
+        let bse_json = json!({
+            "Table": [{
+                "I_name": "S&P BSE SENSEX",
+                "date": "2026-12-11T00:00:00",
+                "I_open": 81000,
+                "I_high": 81500,
+                "I_low": 80900,
+                "I_close": 81400,
+                "Prev_Close": 80950,
+                "Volume": "1.25"
+            }]
+        })
+        .to_string();
+        let normalized_csv = normalize_bse_index_archive_json(bse_json.as_bytes(), "2026-12-11")
             .unwrap()
             .expect("should emit normalized CSV");
+        let expected_row =
+            "S&P BSE SENSEX,2026-12-11,81000,81500,80900,81400,80950,12500000";
         assert!(normalized_csv.contains("INDEX_NAME,INDEX_DATE"));
-        assert!(normalized_csv.contains("S&P BSE SENSEX,2026-12-11,81000,81500,80900,81400,80950,12500000"));
+        assert!(normalized_csv.contains(expected_row));
+        let empty = normalize_bse_index_archive_json(br#"{"Table":[]}"#, "2026-12-11").unwrap();
+        assert!(empty.is_none());
         assert!(
-            normalize_bse_index_archive_json(br#"{"Table":[]}"#, "2026-12-11")
-                .unwrap()
-                .is_none()
-        );
-        assert!(
-            normalize_bse_index_archive_json(bse_json, "2026-12-10").is_err(),
+            normalize_bse_index_archive_json(bse_json.as_bytes(), "2026-12-10").is_err(),
             "date mismatch must fail closed"
         );
     }
@@ -367,17 +378,11 @@ mod tests {
     #[test]
     fn p2a2_extracted_url_templates_csv_and_calendar_helpers_preserve_contracts() {
         let date = NaiveDate::from_ymd_opt(2026, 7, 8).unwrap();
-        assert_eq!(
-            apply_template(
-                "https://archives.nseindia.com/{year}/{MMM}/cm{day}{MMM}{year}_{date_key}_{ddmmyyyy}_{ddmmyy}_{yyyymmdd}.csv",
-                date
-            ),
-            "https://archives.nseindia.com/2026/JUL/cm08JUL2026_20260708_08072026_080726_2026-07-08.csv"
-        );
-        assert_eq!(
-            build_bse_index_archive_url(date),
-            "https://api.bseindia.com/BseIndiaAPI/api/IndexArchDailyAllPar/w?fmdt=08/07/2026&index=All&period=D&todt=08/07/2026"
-        );
+        let template = "https://archives.nseindia.com/{year}/{MMM}/cm{day}{MMM}{year}_{date_key}_{ddmmyyyy}_{ddmmyy}_{yyyymmdd}.csv";
+        let expected_url = "https://archives.nseindia.com/2026/JUL/cm08JUL2026_20260708_08072026_080726_2026-07-08.csv";
+        assert_eq!(apply_template(template, date), expected_url);
+        let expected_bse_archive = "https://api.bseindia.com/BseIndiaAPI/api/IndexArchDailyAllPar/w?fmdt=08/07/2026&index=All&period=D&todt=08/07/2026";
+        assert_eq!(build_bse_index_archive_url(date), expected_bse_archive);
         assert_eq!(
             bhavcopy_referer_for_exchange("BSE_INDEX"),
             "https://www.bseindia.com/bsedata/Index_Bhavcopy/"

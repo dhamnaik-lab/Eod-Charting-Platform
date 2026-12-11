@@ -1,8 +1,12 @@
 use chrono::NaiveDate;
 
 use super::{apply_template, override_candidate, EXCHANGE_UDIFF_START};
+#[cfg(not(feature = "plugin-india-bhavcopy"))]
 use crate::bhavcopy::transport::BSE_INDEX_ARCHIVE_API_URL;
 use crate::bhavcopy::types::Candidate;
+
+#[cfg(feature = "plugin-india-bhavcopy")]
+pub use eod_plugin_india_bhavcopy::url_templates::build_bse_index_archive_url;
 
 pub fn generate_bse_candidates(date: NaiveDate, url_override: Option<&String>) -> Vec<Candidate> {
     let mut candidates = Vec::new();
@@ -110,6 +114,7 @@ pub fn generate_bse_index_candidates(
     candidates
 }
 
+#[cfg(not(feature = "plugin-india-bhavcopy"))]
 pub fn build_bse_index_archive_url(date: NaiveDate) -> String {
     // BSE's historical IndexArchDailyAllPar endpoint is sensitive to the
     // literal DD/MM/YYYY query representation. URL-encoding the slashes as

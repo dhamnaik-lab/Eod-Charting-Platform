@@ -1,4 +1,6 @@
-use super::types::*;
+#[cfg(not(feature = "plugin-india-bhavcopy"))]
+use super::types::AppResult;
+use super::types::Candidate;
 use reqwest::blocking::Client;
 use reqwest::header::{ACCEPT, REFERER};
 use std::thread;
@@ -8,17 +10,35 @@ use std::time::Duration as StdDuration;
 /// (P0-D3); re-exported here so existing Bhavcopy callers keep compiling.
 pub use crate::http_transport::*;
 
+#[cfg(feature = "plugin-india-bhavcopy")]
+pub use eod_plugin_india_bhavcopy::url_templates::{
+    bhavcopy_referer_for_exchange, is_bse_exchange, normalize_bse_api_filename,
+    normalize_exchange_key, BSE_BASE_URL, BSE_INDEX_ARCHIVE_API_URL, BSE_INDEX_ARCHIVE_PAGE_URL,
+    NSE_BASE_URL, NSE_INDEX_HISTORY_API_URL, NSE_INDEX_HISTORY_PAGE_URL,
+};
+#[cfg(feature = "plugin-india-bhavcopy")]
+pub(super) use eod_plugin_india_bhavcopy::url_templates::{
+    parse_bse_api_filename, validated_bse_filename_url,
+};
+
+#[cfg(not(feature = "plugin-india-bhavcopy"))]
 pub const NSE_BASE_URL: &str = "https://www.nseindia.com";
+#[cfg(not(feature = "plugin-india-bhavcopy"))]
 pub const NSE_INDEX_HISTORY_PAGE_URL: &str =
     "https://www.nseindia.com/reports-indices-historical-index-data";
+#[cfg(not(feature = "plugin-india-bhavcopy"))]
 pub const NSE_INDEX_HISTORY_API_URL: &str =
     "https://www.nseindia.com/api/historicalOR/indicesHistory";
+#[cfg(not(feature = "plugin-india-bhavcopy"))]
 pub const BSE_BASE_URL: &str = "https://www.bseindia.com";
+#[cfg(not(feature = "plugin-india-bhavcopy"))]
 pub const BSE_INDEX_ARCHIVE_API_URL: &str =
     "https://api.bseindia.com/BseIndiaAPI/api/IndexArchDailyAllPar/w";
+#[cfg(not(feature = "plugin-india-bhavcopy"))]
 pub const BSE_INDEX_ARCHIVE_PAGE_URL: &str =
     "https://www.bseindia.com/indices/IndexArchiveData.html";
 
+#[cfg(not(feature = "plugin-india-bhavcopy"))]
 pub fn normalize_exchange_key(exchange: &str) -> String {
     exchange
         .to_uppercase()
@@ -27,10 +47,12 @@ pub fn normalize_exchange_key(exchange: &str) -> String {
         .collect()
 }
 
+#[cfg(not(feature = "plugin-india-bhavcopy"))]
 pub fn is_bse_exchange(exchange: &str) -> bool {
     normalize_exchange_key(exchange).starts_with("BSE")
 }
 
+#[cfg(not(feature = "plugin-india-bhavcopy"))]
 pub fn bhavcopy_referer_for_exchange(exchange: &str) -> &'static str {
     match normalize_exchange_key(exchange).as_str() {
         "BSEINDEX" => "https://www.bseindia.com/bsedata/Index_Bhavcopy/",
@@ -39,6 +61,7 @@ pub fn bhavcopy_referer_for_exchange(exchange: &str) -> &'static str {
     }
 }
 
+#[cfg(not(feature = "plugin-india-bhavcopy"))]
 pub fn normalize_bse_api_filename(response_key: &str, filename: &str) -> String {
     if response_key == "dsIndexSum" {
         if let Some((_, suffix)) = filename.split_once('_') {
@@ -152,77 +175,22 @@ pub fn fetch_candidate_content_bytes(
 }
 
 /// Only an explicitly empty array under the expected key establishes absence.
+#[cfg(not(feature = "plugin-india-bhavcopy"))]
 pub(super) fn parse_bse_api_filename(
-    bytes: &[u8],
-    response_key: &str,
+    _bytes: &[u8],
+    _response_key: &str,
 ) -> AppResult<Option<String>> {
-    let content = String::from_utf8_lossy(bytes);
-    if is_html_response(&content) {
-        return Err("BSE bhavcopy API returned HTML instead of JSON.".into());
-    }
-    let value: serde_json::Value = serde_json::from_str(&content)
-        .map_err(|error| format!("BSE bhavcopy API JSON parse failed: {error}"))?;
-    if value.get("error").and_then(|flag| flag.as_bool()) == Some(true) {
-        return Err("BSE bhavcopy API reported an error.".into());
-    }
-    let items = value
-        .get(response_key)
-        .and_then(|value| value.as_array())
-        .ok_or_else(|| format!("BSE bhavcopy API missing expected array: {response_key}"))?;
-    if items.is_empty() {
-        return Ok(None);
-    }
-    let filename = items[0]
-        .get("filename")
-        .and_then(|value| value.as_str())
-        .map(str::trim)
-        .filter(|value| !value.is_empty())
-        .ok_or_else(|| "BSE bhavcopy API returned a row without a filename.".to_string())?;
-    Ok(Some(filename.to_string()))
+    Err("India Bhavcopy plugin is disabled in this build.".to_string())
 }
 
+#[cfg(not(feature = "plugin-india-bhavcopy"))]
 pub(super) fn validated_bse_filename_url(
-    base: &str,
-    key: &str,
-    name: &str,
-    trade_date: &str,
+    _base: &str,
+    _key: &str,
+    _name: &str,
+    _trade_date: &str,
 ) -> Result<(String, bool), String> {
-    let filename = normalize_bse_api_filename(key, name.trim());
-    if filename.is_empty()
-        || !filename
-            .bytes()
-            .all(|c| c.is_ascii_alphanumeric() || matches!(c, b'_' | b'-' | b'.'))
-        || filename.contains("..")
-    {
-        return Err("BSE API returned an unsafe filename.".into());
-    }
-    let lower = filename.to_ascii_lowercase();
-    let date = super::calendar::parse_trade_date(trade_date)?;
-    if ![
-        date.format("%Y%m%d").to_string(),
-        date.format("%d%m%Y").to_string(),
-        date.format("%d%m%y").to_string(),
-    ]
-    .iter()
-    .any(|token| filename.contains(token))
-    {
-        return Err("BSE API filename does not match the requested trading date.".into());
-    }
-    let zipped = if lower.ends_with(".zip") {
-        true
-    } else if lower.ends_with(".csv") {
-        false
-    } else {
-        return Err("BSE API filename is not a CSV/ZIP source.".into());
-    };
-    if !matches!(
-        base,
-        "https://www.bseindia.com/download/BhavCopy/Equity/"
-            | "https://www.bseindia.com/bsedata/Index_Bhavcopy/"
-    ) {
-        return Err("Unapproved BSE download base.".into());
-    }
-    Ok((format!("{base}{filename}"), zipped))
+    Err("India Bhavcopy plugin is disabled in this build.".to_string())
 }
 
 #[cfg(test)]
