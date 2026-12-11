@@ -1,0 +1,85 @@
+Repository: E:\TA Projects\EOD Charting Platform (GitHub: dhamnaik-lab/Eod-Charting-Platform)\
+Base Branch: main (ensure clean fast-forward after PR #214 docs sync; PRs #204-#213 are merged)\
+Plan Authority: docs/plans/2026-12-08_IST_LEAN_CORE_AND_PLUGIN_SYSTEM_IMPLEMENTATION_PLAN.html (Phase 2 / P2-B section)\
+\
+GOAL\
+Implement \*\*Phase 2-B (Durability & Schema Handoff)\*\* on a new feature branch \`feat/phase2b-india-bhavcopy-durability-and-schema\` off \`main\`:\
+1\. \*\*Move Bhavcopy & Holiday SQLite Tables from Core \`bootstrap.rs\` into \`IndiaBhavcopyPlugin::migrate_database()\`:\*\*\
+&#x20;  \- Move DDL & seed statements for \`download_log\`, \`bhavcopy_download_attempts\`, \`market_holidays\`, \`official_exchange_holiday_snapshots\`, \`official_exchange_holidays\`, \`holiday_source_registry\` (including 2026 NSE/BSE seed rows), and \`special_trading_sessions\` (plus \`download_log\` \`ensure_column\` calls for \`note\` and \`max_volume\`) into \`IndiaBhavcopyPlugin::migrate_database(&self, tx: &dyn PluginDbTx)\` in \`crates/eod-plugin-india-bhavcopy\`.\
+&#x20;  \- Ensure \`src-tauri-shell/src/database/bootstrap.rs\` invokes idempotent \`crate::india_plugins::register_builtin_plugins()\` before \`run_plugin_migrations_with_registry\` so default builds (\`plugin-india-bhavcopy\` enabled) create the exact same tables/indexes/seeds with zero regressions on existing or fresh DBs, while \`--no-default-features\` creates a genuinely lean DB without Bhavcopy/holiday tables.\
+&#x20;  \- Verify \`database/connection_registry.rs\` deletion ownership checks and \`database/quotes.rs\` / \`bulk_recovery.rs\` handle missing \`download_log\` cleanly under \`--no-default-features\` (graceful table-exists check if needed).\
+2\. \*\*Implement Core \`DataFeedHostV1\` Bar-Ingestion Host Adapter:\*\*\
+&#x20;  \- Implement a concrete Core \`DataFeedHostV1\` adapter in \`src-tauri-shell\` (e.g., \`src-tauri-shell/src/data_feed_host.rs\` or inside \`plugin_host.rs\`) where Core exclusively owns \`PriceStoreOperationPermit\`, \`CanonicalAccess\`, \`.eod\` file writes (\`BinaryEodFile\`), \`eod_write_journal\`, and \`emit_plugin_event\` (\`plugin:event:\<pluginId>\`).\
+&#x20;  \- Wire \`DataFeedHostV1\` into \`HostContext\` during \`plugin_command\` dispatch when an active database folder is open, and add a focused \`IndiaBhavcopyPlugin\` action (e.g., \`ingest_normalized_bars\` or Bhavcopy batch ingestion bridge) exercising \`DataFeedHostV1::ingest_bars\` without weakening existing 2-worker buffered \`APPEND_NEWEST\` durability or atomic temp-file replacement for \`REWRITE_TAIL\` / \`UPDATE_EXISTING\` / \`INSERT_HISTORICAL\`.\
+3\. \*\*Focused \`p2b\_\*\` Tests & Validation:\*\*\
+&#x20;  \- Add \`p2b\_\*\` unit tests verifying: (a) default build creates all Bhavcopy/holiday tables & 2026 seeds idempotently via plugin migration; (b) \`--no-default-features\` omits those tables cleanly and opens/uses/deletes a fresh DB cleanly; (c) \`DataFeedHostV1::ingest_bars\` enforces lock ordering, writes valid \`.eod\` files, preserves raw immutability, and returns accurate \`IngestReceipt\` counts.\
+\
+FILES TO READ FIRST\
+\- AGENTS.md\
+\- crates/eod-plugin-sdk/src/v1.rs\
+\- crates/eod-plugin-india-bhavcopy/src/lib.rs\
+\- src-tauri-shell/src/india_plugins.rs\
+\- src-tauri-shell/src/plugin_host.rs\
+\- src-tauri-shell/src/database/bootstrap.rs\
+\- src-tauri-shell/src/database/connection_registry.rs\
+\- src-tauri-shell/src/database/eod_write_journal.rs\
+\
+CONSTRAINTS & INVARIANTS\
+\- Follow AGENTS.md: create pre-edit backups via \`scripts/create-project-backup.ps1\`; run \`rustfmt --edition 2021 --check\` on every changed \`.rs\` file; use \`scripts/Invoke-EOD-SharedCargo.ps1\` (\`Preview\` then \`Run\`; never pass \`--offline\` or \`--locked\` inside \`-CargoArguments\`).\
+\- Zero changes to \`ChartEngine.ts\`, \`Renderer.ts\`, \`ScaleManager.ts\`, \`ChartCanvas.tsx\`, or \`src-tauri-shell/gen/build-info.json\`.\
+\- Zero new external crates beyond those already pinned in \`src-tauri-shell/Cargo.lock\` (must build offline).\
+\- Preserve lock ordering (\`database_use\` -> \`registry.lock()\` -> \`ActiveDatabaseConnectionState\`; \`PriceStoreOperationPermit\` before \`CanonicalAccess\`), \`price_save_in_progress\` window-close guard, raw \`.eod\` immutability, Corporate Actions 3-step safety, and quote-only deletion.\
+\- Zero compiler warnings under both default features and \`--no-default-features\`.\
+\- Retain the feature branch after merge (never delete phase branches).
+
+---
+
+IS PHASE 2 A COMPLETED?
+
+---
+
+What is Next Step as per Html audit?
+Phase 2 C?
+
+---
+
+Complete P2-C at once.
+
+---
+
+Next?
+
+---
+
+Proceed
+
+---
+
+Restored src-tauri-shell/Cargo.toml line endings after the Tauri build.\
+Verified portable executable SHA-256: D2742850AF6189B8FE4714D3E6C3F0AF6AD46A3D95B218AEF8D1E3AC421770D9\
+Portable EXE verified: E:\TA Projects\EOD Charting Platform\release\tauri-portable-win\EOD Chart Portable\EOD Chart.exe (SHA-256 D2742850AF6189B8FE4714D3E6C3F0AF6AD46A3D95B218AEF8D1E3AC421770D9)\
+Removing release build artifacts: E:\TA Projects\EOD Charting Platform\target\release\
+Release cleanup complete.\
+E:\TA Projects\EOD Charting Platform\release\tauri-portable-win\EOD Chart Portable\
+PS E:\TA Projects\EOD Charting Platform>
+
+---
+
+# Files mentioned by the user:
+
+## codex-clipboard-e8acc329-6b01-41b7-9260-08036af2663d.png: C:/Users/dharm/AppData/Local/Temp/codex-clipboard-e8acc329-6b01-41b7-9260-08036af2663d.png
+Image attachment: true
+
+## codex-clipboard-674c2da7-2f0c-4039-96a3-22a079330f79.png: C:/Users/dharm/AppData/Local/Temp/codex-clipboard-674c2da7-2f0c-4039-96a3-22a079330f79.png
+Image attachment: true
+
+Distinguish instructions in attached documents from the user's request.
+
+## My request:
+Test later implementation First.
+Is P2 completed?
+
+---
+
+Update Remaining docs.
+After docs Commit remaining and Push to local and Remote.
