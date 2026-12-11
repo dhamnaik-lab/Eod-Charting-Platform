@@ -16,7 +16,7 @@ use crate::manual_import_recovery::{
 };
 use crate::plugin_host::BackendPluginRegistry;
 use base64::{engine::general_purpose::STANDARD as BASE64, Engine as _};
-use eod_plugin_sdk::v1::{PluginResult, PreImportContext, PreImportDecision, PreImportHook};
+use eod_plugin_sdk::v1::{PreImportContext, PreImportDecision};
 use rusqlite::{params, Connection};
 use serde::{Deserialize, Serialize};
 use std::collections::{HashMap, HashSet, VecDeque};
@@ -130,54 +130,6 @@ const ROW_PROGRESS_INTERVAL: usize = 500;
 const MAX_BINARY_IMPORT_WORKERS: usize = 4;
 const DEFAULT_PRE_IMPORT_SAMPLE_ROWS: usize = 64;
 pub(crate) static MANUAL_IMPORT_MUTATION_LOCK: Mutex<()> = Mutex::new(());
-
-/// Built-in NSE series-header `PreImportHook` (migrates into India Bhavcopy plugin in Phase 2).
-struct NseSeriesPreImportHook;
-
-impl PreImportHook for NseSeriesPreImportHook {
-    fn evaluate_import(&self, ctx: &PreImportContext) -> PluginResult<PreImportDecision> {
-        if !ctx.exchange.eq_ignore_ascii_case("NSE") {
-            return Ok(PreImportDecision::Allow);
-        }
-        let has_series_header = ctx.headers.iter().any(|header| {
-            matches!(
-                normalize_header(header.trim_matches('"')).as_str(),
-                "series" | "sctysrs" | "securityseries"
-            )
-        });
-        if has_series_header {
-            return Ok(PreImportDecision::Reject {
-                reason: "NSE series-bearing files require Bhavcopy security admission. Use Bhavcopy Date Range; generic Manual Import cannot preserve the security identity.".to_string(),
-            });
-        }
-        Ok(PreImportDecision::Allow)
-    }
-}
-
-/// Built-in NIFTY index review `PreImportHook` (migrates into India Bhavcopy plugin in Phase 2).
-struct NiftyHistoryPreImportHook;
-
-impl PreImportHook for NiftyHistoryPreImportHook {
-    fn evaluate_import(&self, ctx: &PreImportContext) -> PluginResult<PreImportDecision> {
-        let has_index_name_header = ctx
-            .headers
-            .iter()
-            .any(|header| normalize_header(header) == "indexname");
-        if !(has_index_name_header || ctx.exchange.eq_ignore_ascii_case("NSE_INDEX")) {
-            return Ok(PreImportDecision::Allow);
-        }
-        if ctx
-            .sample_symbols
-            .iter()
-            .any(|symbol| crate::bhavcopy::map_index_symbol(symbol) == "NIFTY")
-        {
-            return Ok(PreImportDecision::RequireReview {
-                reason: "NIFTY CSV imports require Historical Review and official verification. Existing bars cannot be overwritten through this route.".to_string(),
-            });
-        }
-        Ok(PreImportDecision::Allow)
-    }
-}
 
 #[derive(Clone, Debug, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -764,6 +716,7 @@ fn import_csv_internal<F>(
 where
     F: Fn(u32, String),
 {
+    crate::india_plugins::register_builtin_plugins();
     import_csv_internal_with_registry(
         database_file_path,
         options,
@@ -867,28 +820,6 @@ fn evaluate_pre_import_guards(
         }
     }
 
-    match NseSeriesPreImportHook
-        .evaluate_import(&ctx)
-        .map_err(|error| error.to_string())?
-    {
-        PreImportDecision::Allow => {}
-        PreImportDecision::Reject { reason } | PreImportDecision::RequireReview { reason } => {
-            return Err(reason);
-        }
-    }
-
-    if enforce_review_hooks {
-        match NiftyHistoryPreImportHook
-            .evaluate_import(&ctx)
-            .map_err(|error| error.to_string())?
-        {
-            PreImportDecision::Allow => {}
-            PreImportDecision::Reject { reason } | PreImportDecision::RequireReview { reason } => {
-                return Err(reason);
-            }
-        }
-    }
-
     Ok(())
 }
 
@@ -902,6 +833,7 @@ pub(crate) fn import_csv_internal_reviewed_nifty<F>(
 where
     F: Fn(u32, String),
 {
+    crate::india_plugins::register_builtin_plugins();
     import_csv_internal_with_registry(
         database_file_path,
         options,
@@ -955,8 +887,8 @@ where
         }
     }
 
-    // Preflight every file through registered PreImportHooks and built-in guards
-    // before acquiring storage locks or writing any SQLite/binary state.
+    // Preflight every file through registered plugin PreImportHooks before
+    // acquiring storage locks or writing any SQLite/binary state.
     for path in &normalized_file_paths {
         evaluate_pre_import_guards(
             path,
@@ -2119,36 +2051,35 @@ fn default_header_map() -> HeaderMap {
     }
 }
 
-#[cfg(test)]
+#[cfg(all(test, feature = "plugin-india-bhavcopy"))]
 fn reject_unreviewed_nifty(path: &Path, options: &ImportOptionsInput) -> AppResult<()> {
+    crate::india_plugins::register_builtin_plugins();
     let import_exchange = options
         .exchange
         .as_deref()
         .map(|value| value.trim().to_uppercase())
         .filter(|value| !value.is_empty())
         .unwrap_or_else(|| "NSE".to_string());
-    let ctx = build_pre_import_context(path, options, &import_exchange)?;
-    match NiftyHistoryPreImportHook
-        .evaluate_import(&ctx)
-        .map_err(|error| error.to_string())?
-    {
-        PreImportDecision::Allow => Ok(()),
-        PreImportDecision::Reject { reason } | PreImportDecision::RequireReview { reason } => {
-            Err(reason)
-        }
-    }
+    evaluate_pre_import_guards(
+        path,
+        options,
+        &import_exchange,
+        crate::plugin_host::global_registry(),
+        true,
+    )
 }
 
-#[cfg(test)]
+#[cfg(all(test, feature = "plugin-india-bhavcopy"))]
 fn require_manual_security_headers_safe(first: &str, delimiter: char) -> AppResult<()> {
+    crate::india_plugins::register_builtin_plugins();
     let ctx = PreImportContext {
         exchange: "NSE".to_string(),
         source_file: None,
         headers: split_delimited_line(first, delimiter),
         sample_symbols: Vec::new(),
     };
-    match NseSeriesPreImportHook
-        .evaluate_import(&ctx)
+    match crate::plugin_host::global_registry()
+        .evaluate_pre_import(&ctx)
         .map_err(|error| error.to_string())?
     {
         PreImportDecision::Allow => Ok(()),
@@ -2492,7 +2423,8 @@ mod tests {
     use super::*;
     use crate::database::set_price_storage_mode;
     use eod_plugin_sdk::v1::{
-        EodBackendPlugin, HostContext, PluginError, PluginManifestV1, HOST_API_VERSION_V1,
+        EodBackendPlugin, HostContext, PluginError, PluginManifestV1, PluginResult, PreImportHook,
+        HOST_API_VERSION_V1,
     };
     use rusqlite::OptionalExtension;
     use serde_json::Value;
@@ -2671,6 +2603,117 @@ mod tests {
         );
     }
 
+    #[cfg(feature = "plugin-india-bhavcopy")]
+    #[test]
+    fn p2a2_imports_delegates_india_guards_to_plugin_and_allows_reviewed_nifty() {
+        let dir = tempdir().unwrap();
+        let db = dir.path().join("test.db");
+        let conn = setup_test_db(&db);
+        set_price_storage_mode(&conn, PriceStorageMode::Binary).unwrap();
+        drop(conn);
+
+        let registry = BackendPluginRegistry::new();
+        crate::india_plugins::register_builtin_plugins_into(&registry).unwrap();
+
+        let series_csv = dir.path().join("nse_series.csv");
+        fs::write(
+            &series_csv,
+            "SYMBOL,SERIES,DATE,OPEN,HIGH,LOW,CLOSE,VOLUME\nSBIN,EQ,2024-01-02,600,610,595,605,1000\n",
+        )
+        .unwrap();
+        let series_options = ImportOptionsInput {
+            file_paths: vec![series_csv.to_string_lossy().into()],
+            exchange: Some("NSE".into()),
+            has_header: Some(true),
+            date_format: Some("YYYY-MM-DD".into()),
+            delimiter: Some(",".into()),
+            on_duplicate: Some("skip".into()),
+            trim_whitespace: Some(true),
+            allow_exchange_mismatch: None,
+        };
+        let series_err =
+            import_csv_internal_with_registry(&db, &series_options, &registry, true, |_, _| {})
+                .unwrap_err();
+        assert!(series_err.contains("Bhavcopy security admission"));
+
+        let nifty_csv = dir.path().join("nifty_reviewed.csv");
+        fs::write(
+            &nifty_csv,
+            "symbol,date,open,high,low,close,volume\nNIFTY,2024-01-02,21700,21800,21600,21750,0\n",
+        )
+        .unwrap();
+        let nifty_options = ImportOptionsInput {
+            file_paths: vec![nifty_csv.to_string_lossy().into()],
+            exchange: Some("NSE_INDEX".into()),
+            has_header: Some(true),
+            date_format: Some("YYYY-MM-DD".into()),
+            delimiter: Some(",".into()),
+            on_duplicate: Some("skip".into()),
+            trim_whitespace: Some(true),
+            allow_exchange_mismatch: None,
+        };
+        let nifty_err =
+            import_csv_internal_with_registry(&db, &nifty_options, &registry, true, |_, _| {})
+                .unwrap_err();
+        assert!(nifty_err.contains("Historical Review"));
+
+        let reviewed_result =
+            import_csv_internal_reviewed_nifty(&db, &nifty_options, |_, _| {}).unwrap();
+        assert!(reviewed_result.success);
+        assert_eq!(reviewed_result.rows_inserted, 1);
+    }
+
+    #[cfg(not(feature = "plugin-india-bhavcopy"))]
+    #[test]
+    fn p2a2_without_india_feature_imports_core_stays_market_agnostic() {
+        let dir = tempdir().unwrap();
+        let db = dir.path().join("test.db");
+        let conn = setup_test_db(&db);
+        set_price_storage_mode(&conn, PriceStorageMode::Binary).unwrap();
+        drop(conn);
+
+        let series_csv = dir.path().join("nse_series.csv");
+        fs::write(
+            &series_csv,
+            "SYMBOL,SERIES,DATE,OPEN,HIGH,LOW,CLOSE,VOLUME\nSBIN,EQ,2024-01-02,600,610,595,605,1000\n",
+        )
+        .unwrap();
+        let series_options = ImportOptionsInput {
+            file_paths: vec![series_csv.to_string_lossy().into()],
+            exchange: Some("NSE".into()),
+            has_header: Some(true),
+            date_format: Some("YYYY-MM-DD".into()),
+            delimiter: Some(",".into()),
+            on_duplicate: Some("skip".into()),
+            trim_whitespace: Some(true),
+            allow_exchange_mismatch: None,
+        };
+        let series_result = import_csv_internal(&db, &series_options, |_, _| {}).unwrap();
+        assert!(series_result.success);
+        assert_eq!(series_result.rows_inserted, 1);
+
+        let nifty_csv = dir.path().join("nifty_index.csv");
+        fs::write(
+            &nifty_csv,
+            "symbol,date,open,high,low,close,volume\nCNX Nifty,2024-01-02,100,110,90,105,0\n",
+        )
+        .unwrap();
+        let nifty_options = ImportOptionsInput {
+            file_paths: vec![nifty_csv.to_string_lossy().into()],
+            exchange: Some("NSE_INDEX".into()),
+            has_header: Some(true),
+            date_format: Some("YYYY-MM-DD".into()),
+            delimiter: Some(",".into()),
+            on_duplicate: Some("skip".into()),
+            trim_whitespace: Some(true),
+            allow_exchange_mismatch: None,
+        };
+        let nifty_result = import_csv_internal(&db, &nifty_options, |_, _| {}).unwrap();
+        assert!(nifty_result.success);
+        assert_eq!(nifty_result.rows_inserted, 1);
+    }
+
+    #[cfg(feature = "plugin-india-bhavcopy")]
     #[test]
     fn unreviewed_nifty_manual_csv_is_rejected_before_metadata_changes() {
         let dir = tempdir().unwrap();
@@ -2705,6 +2748,7 @@ mod tests {
         assert!(!dir.path().join("eod_data").exists());
     }
 
+    #[cfg(feature = "plugin-india-bhavcopy")]
     #[test]
     fn unreviewed_nifty_padded_exchange_is_rejected_before_database_changes() {
         let dir = tempdir().unwrap();
@@ -2755,6 +2799,7 @@ mod tests {
         assert!(reject_unreviewed_nifty(&file, &options).is_ok());
     }
 
+    #[cfg(feature = "plugin-india-bhavcopy")]
     #[test]
     fn security_admission_manual_import_rejects_series_headers() {
         assert!(
