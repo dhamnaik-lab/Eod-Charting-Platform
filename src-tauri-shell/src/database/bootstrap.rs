@@ -1400,7 +1400,11 @@ mod tests {
         )
         .unwrap();
         let registry = BackendPluginRegistry::new();
-        crate::india_plugins::register_builtin_plugins_into(&registry).unwrap();
+        registry
+            .register_plugin(Arc::new(
+                eod_plugin_india_bhavcopy::IndiaBhavcopyPlugin::new(),
+            ))
+            .unwrap();
         run_plugin_migrations_with_registry(&conn, &registry).unwrap();
         let seeds = || {
             conn.prepare("SELECT exchange, document_index, parser, expected_rows FROM holiday_source_registry WHERE year=2026 ORDER BY exchange, document_index")
