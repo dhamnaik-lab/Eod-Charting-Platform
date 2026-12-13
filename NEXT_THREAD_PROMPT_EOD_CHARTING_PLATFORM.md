@@ -1,3 +1,8 @@
+## Auto Chart Patterns (ACP-01 through ACP-05B2) staged — awaiting post-CA merge & desktop acceptance (13 December 2026 IST)
+
+- **Merged on `main @ 5543315a`:** **ACP-01** (`PR #220`, full historical chart-pattern drawing).
+- **CI-green held Draft PR stack (`#221`–`#228`, zero Rust / zero Corporate Actions overlap):** **ACP-02** (`#221`), **ACP-03** (`#222`), **ACP-02C** (`#223`), **ACP-04A/B** (`#224`), **ACP-05A** (`#225`), **ACP-05B1** (`#226`), **ACP-05B2** (`#227`), and **Control Docs Sync** (`#228`). See [Handoff](HANDOFF.md) and [Feature status](FEATURE_STATUS_MATRIX_EOD_CHARTING_PLATFORM.md).
+- **Immediate next steps after local Corporate Actions work completes:** (1) merge `#221`→`#228` into `main` (retaining feature branches per branch retention policy); (2) rebuild the portable Windows EXE and verify Auto Chart Patterns (`ACP-01`–`ACP-05`) on live charts; (3) optionally schedule **ACP-04C** (`520`-bar Rust + TS window & multi-scale ZigZag parity) or **ACP-06** (Pattern Scanner UI & Scanner Window Pattern Detail lifecycle readout).
 ## Phase 3 implementation complete (12 December 2026 IST)
 
 Phase 2 merged in PR #215 (`2cbcb87`). Phase 3-A1 and Phase 3-A2a merged in PRs #216 (`210405d`) and #217 (`48ff95b`). The `feat/phase3-india-ca-complete` branch contains the remaining Phase 3 integration and its [validation record](HANDOFF.md).
