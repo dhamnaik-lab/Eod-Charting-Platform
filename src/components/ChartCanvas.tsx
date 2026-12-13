@@ -904,6 +904,8 @@ export function ChartCanvas({
               ...(entry.timeframe !== undefined ? { timeframe: entry.timeframe } : {}),
               direction: entry.direction,
               score: entry.score,
+              ...(entry.lifecycleStage ? { lifecycleStage: entry.lifecycleStage } : {}),
+              ...(typeof entry.breakoutDistancePct === 'number' ? { breakoutDistancePct: entry.breakoutDistancePct } : {}),
               levels: entry.levels,
               geometry: entry.geometry,
               editable: entry.editable,
@@ -2283,6 +2285,8 @@ function geometryToMultiAnchorDrawing(
   bars: OHLCBar[],
   color: string,
   locked: boolean,
+  lineStyle: 'solid' | 'dashed' | 'dotted' = 'solid',
+  lineWidth = 1.5,
 ): ChartDrawing | null {
   const geometry = overlay.geometry;
   if (!geometry) return null;
@@ -2331,7 +2335,8 @@ function geometryToMultiAnchorDrawing(
         kind: 'headAndShouldersPattern',
         anchors,
         color,
-        lineWidth: 1.5,
+        lineWidth,
+        lineStyle,
         locked,
       };
     }
@@ -2370,7 +2375,38 @@ function buildScannerOverlayDrawings(
 
   const bar = bars[barIndex];
   const editable = Boolean(options.editable);
-  const color = editable ? '#3b82f6' : getScannerOverlayColor(overlay.direction);
+  const stage = editable ? undefined : overlay.lifecycleStage;
+  const isDeveloping = stage === 'developing' || stage === 'near-breakout';
+  const isTerminal = stage === 'target-reached' || stage === 'failed' || stage === 'expired';
+  const primaryLineStyle: 'solid' | 'dashed' | 'dotted' = isDeveloping
+    ? 'dashed'
+    : stage === 'failed' || stage === 'expired'
+      ? 'dotted'
+      : 'solid';
+  const primaryLineWidth = isTerminal ? 1.2 : isDeveloping ? 1.4 : 1.5;
+  const zoneOpacityScale = isTerminal ? 0.55 : isDeveloping ? 0.7 : 1;
+  const distanceLabel =
+    typeof overlay.breakoutDistancePct === 'number' && Number.isFinite(overlay.breakoutDistancePct)
+      ? ` · ${overlay.breakoutDistancePct.toFixed(1)}%`
+      : '';
+  const stageBadge =
+    stage === 'near-breakout'
+      ? `Near Breakout${distanceLabel}`
+      : stage === 'developing'
+        ? `Developing${distanceLabel}`
+        : stage === 'breakout'
+          ? 'Breakout'
+          : stage === 'retest'
+            ? 'Retest'
+            : stage === 'target-reached'
+              ? 'Target Reached'
+              : stage === 'failed'
+                ? 'Failed'
+                : stage === 'expired'
+                  ? 'Expired'
+                  : '';
+  const stageTag = stageBadge ? ` [${stageBadge}]` : '';
+  const color = editable ? '#3b82f6' : getScannerOverlayColor(overlay.direction, stage);
   const locked = !editable;
   const drawingIdPrefix = editable ? `scanner-drawing:${overlay.id}` : `scanner-overlay:${overlay.id}`;
   const markerPrice = Math.max(bar.high, bar.close, bar.open);
@@ -2385,13 +2421,15 @@ function buildScannerOverlayDrawings(
           kind: 'text',
           barIndex,
           price: markerPrice,
-          text: `${overlay.scannerName}${scoreLabel}`,
+          text: `${overlay.scannerName}${stageTag}${scoreLabel}`,
           color,
           fontSize: 12,
           locked,
         },
       ];
-  const multiDrawing = !editable ? geometryToMultiAnchorDrawing(overlay, bars, color, locked) : null;
+  const multiDrawing = !editable
+    ? geometryToMultiAnchorDrawing(overlay, bars, color, locked, primaryLineStyle, primaryLineWidth)
+    : null;
   const hasGeometry = Boolean(
     multiDrawing ||
       (geometry?.trendLines && geometry.trendLines.length > 0) ||
@@ -2404,7 +2442,7 @@ function buildScannerOverlayDrawings(
     ),
   );
 
-  if (!editable && !multiDrawing && !hasConfirmationLine && Array.isArray(overlay.levels) && overlay.levels.length > 0) {
+  if (!editable && !isDeveloping && !multiDrawing && !hasConfirmationLine && Array.isArray(overlay.levels) && overlay.levels.length > 0) {
     const hasBreakoutLevel = overlay.levels.some((l) => l.label === 'Breakout' && isFinitePrice(l.value));
     if (hasBreakoutLevel) {
       drawings.push({
@@ -2462,6 +2500,11 @@ function buildScannerOverlayDrawings(
     }
     const low = Math.min(zone.low, zone.high);
     const high = Math.max(zone.low, zone.high);
+    const baseOpacity = typeof zone.fillOpacity === 'number'
+      ? zone.fillOpacity
+      : zone.role === 'base'
+        ? 0.12
+        : 0.1;
     drawings.push({
       id: `${drawingIdPrefix}:zone:${zone.id}`,
       presentation: {
@@ -2469,11 +2512,7 @@ function buildScannerOverlayDrawings(
           body: {
             visible: true,
             color,
-            opacity: typeof zone.fillOpacity === 'number'
-              ? zone.fillOpacity
-              : zone.role === 'base'
-                ? 0.12
-                : 0.1,
+            opacity: Number((baseOpacity * zoneOpacityScale).toFixed(4)),
           },
         },
       },
@@ -2483,8 +2522,8 @@ function buildScannerOverlayDrawings(
       endIndex: Math.max(startIndex, endIndex),
       endPrice: low,
       color,
-      lineWidth: 1.1,
-      lineStyle: 'dotted',
+      lineWidth: isTerminal ? 0.9 : 1.1,
+      lineStyle: isDeveloping ? 'dashed' : 'dotted',
       locked,
     });
     if (!editable && zone.label) {
@@ -2513,6 +2552,13 @@ function buildScannerOverlayDrawings(
       if (startIndex < 0 || endIndex < 0 || startIndex === endIndex) {
         return;
       }
+      const resolvedLineStyle: 'solid' | 'dashed' | 'dotted' = isDeveloping
+        ? 'dashed'
+        : stage === 'failed' || stage === 'expired'
+          ? 'dotted'
+          : line.role === 'neckline' || line.role === 'midline'
+            ? 'dashed'
+            : 'solid';
       drawings.push({
         id: `${drawingIdPrefix}:trend:${line.id}`,
         kind: line.extendRight ? 'ray' : 'trendline',
@@ -2521,8 +2567,8 @@ function buildScannerOverlayDrawings(
         endIndex,
         endPrice: line.end.price,
         color,
-        lineWidth: 1.5,
-        lineStyle: line.role === 'neckline' || line.role === 'midline' ? 'dashed' : 'solid',
+        lineWidth: primaryLineWidth,
+        lineStyle: resolvedLineStyle,
         locked,
       });
       if (!editable && line.label) {
@@ -2542,7 +2588,7 @@ function buildScannerOverlayDrawings(
     if (!editable) {
       geometry?.pivotMarkers?.forEach((pivot) => {
         const breakoutPivotIndex = isFinitePrice(pivot.price) ? findScannerGeometryPointIndex(bars, pivot) : -1;
-        if (breakoutPivotIndex >= 0 && pivot.role === 'breakout') {
+        if (!isDeveloping && breakoutPivotIndex >= 0 && pivot.role === 'breakout') {
           drawings.push({
             id: `${drawingIdPrefix}:pivot-marker:${pivot.id}`,
             kind: pivot.kind === 'low' || overlay.direction === 'bearish' ? 'arrowDown' : 'arrowUp',
@@ -2582,12 +2628,13 @@ function buildScannerOverlayDrawings(
       if (labelIndex < 0) {
         return;
       }
+      const labelText = label.id === 'pattern' && stageTag ? `${label.text}${stageTag}` : label.text;
       drawings.push({
         id: `${drawingIdPrefix}:geometry-label:${label.id}`,
         kind: 'text',
         barIndex: labelIndex,
         price: label.point.price,
-        text: label.text,
+        text: labelText,
         color,
         fontSize: 12,
         locked,
@@ -2719,7 +2766,7 @@ function buildScannerPatternMapMarkerDrawings(
       barIndex,
       price: Math.max(bar.high, bar.close, bar.open),
       text: cluster.count > 1 ? `+${cluster.count}` : '◆',
-      color: getScannerOverlayColor(representative.direction),
+      color: getScannerOverlayColor(representative.direction, representative.lifecycleStage),
       fontSize: 12,
       locked: true,
     }];
@@ -2752,6 +2799,8 @@ function buildScannerPatternMapGeometryDrawings(
         scannerName: entry.scannerName,
         direction: entry.direction,
         score: entry.score,
+        ...(entry.lifecycleStage ? { lifecycleStage: entry.lifecycleStage } : {}),
+        ...(typeof entry.breakoutDistancePct === 'number' ? { breakoutDistancePct: entry.breakoutDistancePct } : {}),
         levels: entry.levels,
         geometry: entry.geometry,
         editable: false,
@@ -2766,7 +2815,13 @@ function isFinitePrice(value: number): boolean {
   return Number.isFinite(value);
 }
 
-function getScannerOverlayColor(direction: ScannerChartOverlay['direction']): string {
+function getScannerOverlayColor(
+  direction: ScannerChartOverlay['direction'],
+  lifecycleStage?: ScannerChartOverlay['lifecycleStage'],
+): string {
+  if (lifecycleStage === 'target-reached') return '#5a9e82';
+  if (lifecycleStage === 'failed') return '#a8646a';
+  if (lifecycleStage === 'expired') return '#7f8a99';
   if (direction === 'bearish') return '#ff5757';
   if (direction === 'neutral') return '#f0c34e';
   return '#20d18b';

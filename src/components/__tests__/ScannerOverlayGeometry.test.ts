@@ -222,4 +222,92 @@ describe('scanner geometry conversion', () => {
     // Completely off-screen to the left
     expect(canvas.buildScannerPatternMapGeometryDrawings([entry], instrument, bars, { startIndex: 12, endIndex: 24 })).toEqual([]);
   });
+
+  it('styles developing patterns dashed, active breakouts solid, and terminal historical outcomes muted (ACP-05B2)', () => {
+    const baseGeometry = {
+      family: 'triangle',
+      trendLines: [
+        { id: 'upper', role: 'resistance', start: point(2, 118), end: point(18, 118), extendRight: false },
+        { id: 'lower', role: 'lower', start: point(2, 95), end: point(18, 114), extendRight: false },
+      ],
+      labels: [{ id: 'pattern', text: 'Ascending Triangle', point: point(18, 118) }],
+    };
+
+    // 1. Near-Breakout / Developing -> dashed boundaries, stage+distance badge, no premature breakout arrow
+    const nearDrawings = canvas.buildScannerOverlayDrawings(
+      {
+        ...overlay(baseGeometry),
+        lifecycleStage: 'near-breakout',
+        breakoutDistancePct: 1.4,
+        levels: [{ label: 'Breakout', value: 118 }],
+      },
+      instrument,
+      bars,
+    );
+    const nearLines = nearDrawings.filter((d: { kind: string }) => d.kind === 'trendline');
+    expect(nearLines.every((l: { lineStyle: string; lineWidth: number; color: string }) =>
+      l.lineStyle === 'dashed' && l.lineWidth === 1.4 && l.color === '#20d18b',
+    )).toBe(true);
+    expect(nearDrawings.find((d: { id: string }) => d.id.includes(':geometry-label:pattern'))?.text)
+      .toBe('Ascending Triangle [Near Breakout · 1.4%]');
+    expect(nearDrawings.some((d: { id: string }) => d.id.includes(':breakout-marker'))).toBe(false);
+
+    // 2. Active Retest -> solid crisp direction stroke with [Retest] badge
+    const retestDrawings = canvas.buildScannerOverlayDrawings(
+      { ...overlay(baseGeometry), lifecycleStage: 'retest' },
+      instrument,
+      bars,
+    );
+    expect(retestDrawings.filter((d: { kind: string }) => d.kind === 'trendline').every(
+      (l: { lineStyle: string; lineWidth: number; color: string }) =>
+        l.lineStyle === 'solid' && l.lineWidth === 1.5 && l.color === '#20d18b',
+    )).toBe(true);
+    expect(retestDrawings.find((d: { id: string }) => d.id.includes(':geometry-label:pattern'))?.text)
+      .toBe('Ascending Triangle [Retest]');
+
+    // 3. Target Reached -> muted emerald color & thinner 1.2 stroke
+    const targetDrawings = canvas.buildScannerOverlayDrawings(
+      { ...overlay(baseGeometry), lifecycleStage: 'target-reached' },
+      instrument,
+      bars,
+    );
+    expect(targetDrawings.filter((d: { kind: string }) => d.kind === 'trendline').every(
+      (l: { lineStyle: string; lineWidth: number; color: string }) =>
+        l.lineStyle === 'solid' && l.lineWidth === 1.2 && l.color === '#5a9e82',
+    )).toBe(true);
+    expect(targetDrawings.find((d: { id: string }) => d.id.includes(':geometry-label:pattern'))?.text)
+      .toBe('Ascending Triangle [Target Reached]');
+
+    // 4. Failed -> muted rose color & dotted 1.2 stroke, forwarded through Pattern Map entries too
+    const failedEntry = {
+      id: 'scanner-map:NSE:ABC:chart_ascending_triangle:2028-06-19:2028-06-03',
+      resultKey: 'NSE:ABC:chart_ascending_triangle:2028-06-19:2028-06-03',
+      instrument,
+      date: bars[18].date,
+      patternStartDate: bars[2].date,
+      scannerName: 'Ascending Triangle',
+      scannerId: 'chart_ascending_triangle',
+      direction: 'bullish',
+      score: 76,
+      lifecycleStage: 'failed',
+      levels: [],
+      geometry: baseGeometry,
+      editable: false,
+      family: 'continuation',
+      priority: 1,
+      status: 'confirmed',
+    };
+    const failedMapDrawings = canvas.buildScannerPatternMapGeometryDrawings(
+      [failedEntry],
+      instrument,
+      bars,
+      { startIndex: 0, endIndex: 24 },
+    );
+    expect(failedMapDrawings.filter((d: { kind: string }) => d.kind === 'trendline').every(
+      (l: { lineStyle: string; lineWidth: number; color: string }) =>
+        l.lineStyle === 'dotted' && l.lineWidth === 1.2 && l.color === '#a8646a',
+    )).toBe(true);
+    expect(failedMapDrawings.find((d: { id: string }) => d.id.includes(':geometry-label:pattern'))?.text)
+      .toBe('Ascending Triangle [Failed]');
+  });
 });
