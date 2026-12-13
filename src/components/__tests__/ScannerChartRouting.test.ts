@@ -7,6 +7,10 @@ import {
 } from '@/features/chartPatterns/evaluation';
 import { chartPatternScannerDefinitions, runChartPatternScanner } from '@/features/chartPatterns';
 import { loadCompleteChartHistory, scannerHistoryMatchesChart } from '@/features/chartPatterns/scanService';
+import {
+  buildToolbarChartPatternCacheKey,
+  createToolbarChartPatternCache,
+} from '@/features/chartPatterns/toolbarChartPatternCache';
 import { runToolbarChartPatternEvaluation } from '@/features/chartPatterns/toolbarChartPatternService';
 import { getLoadedScannerPriceBasis, resolveScannerOverlayPriceBasis, sameScannerPriceBasis } from '@/plugins/scanner/scannerChartPriceBasis';
 import { buildScannerPatternMapEntries } from '@/plugins/scanner/scannerPatternMap';
@@ -47,11 +51,15 @@ function setup(afterRead?: (state: any) => void, timeframe: WorkspaceTimeframe =
   };
   const chartPatternScanRequestIdRef = { current: 0 };
   const handler = loadNestedSourceFunction('src/components/Toolbar.tsx', 'handleRunChartPatternScan', {
-    activeTab, isChartPatternActive:false, scannerPatternMap:null, getDesktopApi:() => ({ getEodData }),
+    activeTab, isChartPatternActive:false, autoChartPatternsEnabled:false, setAutoChartPatternsEnabled:vi.fn(),
+    scannerPatternMap:null, getDesktopApi:() => ({ getEodData }),
     useChartStore:{ getState:() => state }, getActiveChartTab:store.getActiveChartTab,
     loadCompleteChartHistory, scannerHistoryMatchesChart, getLoadedScannerPriceBasis, sameScannerPriceBasis, buildScannerTimeframeBars,
     resolveToolbarChartPatternSelection, runToolbarChartPatternEvaluation, chartPatternExecutorRef,
     createChartPatternEvaluationExecutor: () => chartPatternExecutorRef.current,
+    toolbarPatternCacheRef: { current: createToolbarChartPatternCache() },
+    createToolbarChartPatternCache, buildToolbarChartPatternCacheKey,
+    lastAutoScanRef: { current: null }, autoScanTimerRef: { current: null },
     chartPatternScanRequestIdRef, selectBestChartPatternResult:toolbar.selectBestChartPatternResult,
     chartPatternScannerDefinitions, buildScannerPatternMapEntries, getScannerChartLevels:toolbar.getScannerChartLevels,
     ACTIVE_CHART_PATTERN_CONTEXT_BARS:260, showScannerChartOverlay, addToast,

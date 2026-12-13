@@ -24,6 +24,28 @@ describe('uiStore magnet preference', () => {
     expect(useUiStore.getState().magnetEnabled).toBe(false);
     expect(values.get('eod-chart.magnet.enabled.v1')).toBe('0');
   });
+
+  it('restores and persists autoChartPatternsEnabled preference (ACP-03)', async () => {
+    const values = new Map([['eod-chart.auto-chart-patterns.enabled.v1', '1']]);
+    vi.stubGlobal('window', {
+      localStorage: {
+        getItem: (key: string) => values.get(key) ?? null,
+        setItem: (key: string, value: string) => values.set(key, value),
+      },
+    });
+
+    const { useUiStore } = await import('@/store/uiStore');
+
+    expect(useUiStore.getState().autoChartPatternsEnabled).toBe(true);
+
+    useUiStore.getState().toggleAutoChartPatterns();
+    expect(useUiStore.getState().autoChartPatternsEnabled).toBe(false);
+    expect(values.get('eod-chart.auto-chart-patterns.enabled.v1')).toBe('0');
+
+    useUiStore.getState().setAutoChartPatternsEnabled(true);
+    expect(useUiStore.getState().autoChartPatternsEnabled).toBe(true);
+    expect(values.get('eod-chart.auto-chart-patterns.enabled.v1')).toBe('1');
+  });
 });
 
 describe('uiStore chart toolbar actions', () => {

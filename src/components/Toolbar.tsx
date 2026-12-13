@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import type { ChartType } from '@/engine/types';
+import type { ChartType, OHLCBar } from '@/engine/types';
 import type { LayoutMode } from '@/store/chartStoreTypes';
 import { getDesktopApi } from '@/platform';
 import { getActiveChartTab, useChartStore } from '@/store/chartStore';
@@ -10,6 +10,11 @@ import {
   resolveToolbarChartPatternSelection,
 } from '@/features/chartPatterns/evaluation';
 import { loadCompleteChartHistory, scannerHistoryMatchesChart } from '@/features/chartPatterns/scanService';
+import {
+  buildToolbarChartPatternCacheKey,
+  createToolbarChartPatternCache,
+  type ToolbarChartPatternCache,
+} from '@/features/chartPatterns/toolbarChartPatternCache';
 import { runToolbarChartPatternEvaluation } from '@/features/chartPatterns/toolbarChartPatternService';
 import {
   createChartPatternEvaluationExecutor,
@@ -25,6 +30,7 @@ import { CustomFormulaDialog } from './CustomFormulaDialog';
 import { CompareOverlayDialog } from './CompareOverlayDialog';
 
 export { DEFAULT_TOOLBAR_CHART_PATTERN_IDS };
+export const AUTO_CHART_PATTERN_DEBOUNCE_MS = 150;
 
 export function Toolbar() {
   const chartTabs = useChartStore((state) => state.chartTabs);
@@ -51,6 +57,8 @@ export function Toolbar() {
   const showScannerPatternMap = useUiStore((state) => state.showScannerPatternMap);
   const clearScannerPatternMap = useUiStore((state) => state.clearScannerPatternMap);
   const setScannerPatternMapVisibleGeometry = useUiStore((state) => state.setScannerPatternMapVisibleGeometry);
+  const autoChartPatternsEnabled = useUiStore((state) => Boolean(state.autoChartPatternsEnabled));
+  const setAutoChartPatternsEnabled = useUiStore((state) => state.setAutoChartPatternsEnabled);
   const openAlertManager = useUiStore((state) => state.openAlertManager);
   const openSignalSettingsDialog = useUiStore((state) => state.openSignalSettingsDialog);
   const openIndicatorPicker = useUiStore((state) => state.openIndicatorPicker);
@@ -75,11 +83,17 @@ export function Toolbar() {
   const candlestickPatternIndicator = activeTab?.indicators.find((indicator) => indicator.kind === 'PATTERN') ?? null;
   const chartPatternExecutorRef = useRef<ChartPatternEvaluationExecutor | null>(null);
   const chartPatternScanRequestIdRef = useRef(0);
+  const toolbarPatternCacheRef = useRef<ToolbarChartPatternCache | null>(null);
+  const lastAutoScanRef = useRef<{ key: string; rawBars: readonly OHLCBar[] } | null>(null);
+  const autoScanTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const handleRunChartPatternScanRef = useRef<
+    ((options?: { forceRescan?: boolean; silent?: boolean; fromAutoEffect?: boolean }) => Promise<void>) | null
+  >(null);
 
   const scannerChartOverlay = useUiStore((state) => state.scannerChartOverlay);
   const scannerPatternMap = useUiStore((state) => state.scannerPatternMap);
   const activeInstrument = activeTab?.instrument;
-  const isChartPatternActive = Boolean(
+  const hasChartPatternDrawings = Boolean(
     activeInstrument &&
       ((scannerChartOverlay &&
         (!scannerChartOverlay.timeframe || scannerChartOverlay.timeframe === activeTab?.timeframe) &&
@@ -94,6 +108,7 @@ export function Toolbar() {
               e.instrument.symbol === activeInstrument.symbol,
           )))
   );
+  const isChartPatternActive = autoChartPatternsEnabled || hasChartPatternDrawings;
 
   const activeTabId = activeTab?.id ?? null;
   const activeInstrumentExchange = activeTab?.instrument?.exchange ?? null;
@@ -105,11 +120,17 @@ export function Toolbar() {
   const activeLoadedAdjusted = activeTab?.loadedAdjusted ?? null;
   const activeLoadedDividendAdjusted = activeTab?.loadedDividendAdjusted ?? null;
   const activeLoadedRightsAdjusted = activeTab?.loadedRightsAdjusted ?? null;
+  const enabledChartPatternIdsKey = enabledChartPatternIds.join(',');
 
   useEffect(() => {
     closeCustomFormulaDialog();
     setScreenshotMenuOpen(false);
   }, [activeChartTabId, closeCustomFormulaDialog]);
+
+  useEffect(() => {
+    toolbarPatternCacheRef.current?.clear();
+    lastAutoScanRef.current = null;
+  }, [activeDatabasePath]);
 
   useEffect(() => {
     chartPatternScanRequestIdRef.current += 1;
@@ -131,10 +152,105 @@ export function Toolbar() {
   ]);
 
   useEffect(() => {
+    if (autoScanTimerRef.current !== null) {
+      clearTimeout(autoScanTimerRef.current);
+      autoScanTimerRef.current = null;
+    }
+
+    if (!autoChartPatternsEnabled) {
+      lastAutoScanRef.current = null;
+      return;
+    }
+
+    if (
+      chartPatternSettingsOpen ||
+      isDatabaseTransitioning ||
+      !activeTabId ||
+      !activeInstrumentExchange ||
+      !activeInstrumentSymbol ||
+      !activeTimeframe ||
+      !activeRawBars ||
+      activeRawBars.length === 0 ||
+      activeLoadedAdjusted === null ||
+      activeLoadedDividendAdjusted === null ||
+      activeLoadedRightsAdjusted === null
+    ) {
+      return;
+    }
+
+    // Wait while the active tab is mid-transition to a newly requested instrument.
+    if (
+      (activeRequestedExchange && activeRequestedExchange !== activeInstrumentExchange) ||
+      (activeRequestedSymbol && activeRequestedSymbol !== activeInstrumentSymbol)
+    ) {
+      return;
+    }
+
+    const { scannerIds, minScore } = resolveToolbarChartPatternSelection();
+    const contextKey = buildToolbarChartPatternCacheKey({
+      databasePath: activeDatabasePath,
+      exchange: activeInstrumentExchange,
+      symbol: activeInstrumentSymbol,
+      timeframe: activeTimeframe,
+      priceBasis: {
+        adjusted: activeLoadedAdjusted,
+        includeDividendAdjustments: activeLoadedDividendAdjusted,
+        includeRightsAdjustments: activeLoadedRightsAdjusted,
+      },
+      scannerIds,
+      minScore,
+    });
+
+    if (
+      lastAutoScanRef.current?.key === contextKey &&
+      lastAutoScanRef.current.rawBars === activeRawBars
+    ) {
+      return;
+    }
+
+    autoScanTimerRef.current = setTimeout(() => {
+      autoScanTimerRef.current = null;
+      void handleRunChartPatternScanRef.current?.({
+        forceRescan: false,
+        silent: true,
+        fromAutoEffect: true,
+      });
+    }, AUTO_CHART_PATTERN_DEBOUNCE_MS);
+
     return () => {
+      if (autoScanTimerRef.current !== null) {
+        clearTimeout(autoScanTimerRef.current);
+        autoScanTimerRef.current = null;
+      }
+    };
+  }, [
+    autoChartPatternsEnabled,
+    chartPatternSettingsOpen,
+    activeTabId,
+    activeInstrumentExchange,
+    activeInstrumentSymbol,
+    activeRequestedExchange,
+    activeRequestedSymbol,
+    activeTimeframe,
+    activeRawBars,
+    activeLoadedAdjusted,
+    activeLoadedDividendAdjusted,
+    activeLoadedRightsAdjusted,
+    activeDatabasePath,
+    isDatabaseTransitioning,
+    enabledChartPatternIdsKey,
+  ]);
+
+  useEffect(() => {
+    return () => {
+      if (autoScanTimerRef.current !== null) {
+        clearTimeout(autoScanTimerRef.current);
+        autoScanTimerRef.current = null;
+      }
       chartPatternScanRequestIdRef.current += 1;
       chartPatternExecutorRef.current?.dispose();
       chartPatternExecutorRef.current = null;
+      toolbarPatternCacheRef.current?.clear();
     };
   }, []);
 
@@ -152,28 +268,46 @@ export function Toolbar() {
     };
   }, [screenshotMenuOpen]);
 
-  const handleRunChartPatternScan = async (options?: { forceRescan?: boolean }) => {
+  const handleRunChartPatternScan = async (options?: {
+    forceRescan?: boolean;
+    silent?: boolean;
+    fromAutoEffect?: boolean;
+  }) => {
     const forceRescan = options?.forceRescan === true;
+    const silent = options?.silent === true;
+    const fromAutoEffect = options?.fromAutoEffect === true;
     const instrument = activeTab?.instrument ?? activeTab?.requestedInstrument ?? null;
     if (!activeTab || !instrument) {
-      addToast('Open a chart before running chart-pattern scan.', 'warning', 'Scanner');
+      if (!silent) {
+        addToast('Open a chart before running chart-pattern scan.', 'warning', 'Scanner');
+      }
       return;
     }
 
-    // Toggle OFF if already active on this instrument (unless explicitly rescanning from settings)
-    if (!forceRescan && isChartPatternActive) {
+    // Toggle OFF if already active on this instrument or Auto mode is ON (unless explicitly rescanning or triggered by Auto mode)
+    if (!forceRescan && !fromAutoEffect && isChartPatternActive) {
+      if (autoScanTimerRef.current !== null) {
+        clearTimeout(autoScanTimerRef.current);
+        autoScanTimerRef.current = null;
+      }
       chartPatternScanRequestIdRef.current += 1;
       chartPatternExecutorRef.current?.cancel();
+      lastAutoScanRef.current = null;
+      setAutoChartPatternsEnabled?.(false);
       setChartPatternScanRunning(false);
       clearScannerChartOverlay();
       clearScannerPatternMap();
-      addToast('Chart patterns removed from chart.', 'info', 'Scanner');
+      if (!silent) {
+        addToast('Chart patterns removed from chart.', 'info', 'Scanner');
+      }
       return;
     }
 
     const api = getDesktopApi();
     if (!api) {
-      addToast('Desktop API bridge is unavailable.', 'error', 'Scanner');
+      if (!silent) {
+        addToast('Desktop API bridge is unavailable.', 'error', 'Scanner');
+      }
       return;
     }
 
@@ -182,82 +316,30 @@ export function Toolbar() {
       chartPatternScanRequestIdRef.current += 1;
       chartPatternExecutorRef.current?.cancel();
       setChartPatternScanRunning(false);
-      addToast('Wait for the chart data to finish loading before scanning.', 'warning', 'Scanner');
+      if (!silent) {
+        addToast('Wait for the chart data to finish loading before scanning.', 'warning', 'Scanner');
+      }
       return;
     }
 
-    const scanRequestId = ++chartPatternScanRequestIdRef.current;
-    chartPatternExecutorRef.current?.cancel();
-    if (forceRescan) {
-      clearScannerChartOverlay();
-      clearScannerPatternMap();
+    const databasePath = useChartStore.getState().snapshot?.activeDatabasePath ?? null;
+    const { scannerIds, minScore } = resolveToolbarChartPatternSelection();
+    const cacheKey = buildToolbarChartPatternCacheKey({
+      databasePath,
+      exchange: instrument.exchange,
+      symbol: instrument.symbol,
+      timeframe: activeTab.timeframe,
+      priceBasis,
+      scannerIds,
+      minScore,
+    });
+
+    if (!fromAutoEffect) {
+      setAutoChartPatternsEnabled?.(true);
     }
-    setChartPatternScanRunning(true);
-    try {
-      const databasePath = useChartStore.getState().snapshot?.activeDatabasePath ?? null;
-      const historyBars = await loadCompleteChartHistory(api, instrument, { ...priceBasis, databasePath });
-      if (scanRequestId !== chartPatternScanRequestIdRef.current) {
-        return;
-      }
-      const currentState = useChartStore.getState();
-      const currentTab = getActiveChartTab(currentState.chartTabs, currentState.activeChartTabId);
-      const currentPriceBasis = currentTab ? getLoadedScannerPriceBasis(currentTab) : null;
-      if (currentState.isDatabaseTransitioning || currentState.activeChartTabId !== activeTab.id ||
-        currentTab?.id !== activeTab.id || !currentPriceBasis || !sameScannerPriceBasis(priceBasis, currentPriceBasis) ||
-        (currentTab.instrument?.exchange ?? null) !== (activeTab.instrument?.exchange ?? null) ||
-        (currentTab.instrument?.symbol ?? null) !== (activeTab.instrument?.symbol ?? null) ||
-        (currentTab.requestedInstrument?.exchange ?? null) !== (activeTab.requestedInstrument?.exchange ?? null) ||
-        (currentTab.requestedInstrument?.symbol ?? null) !== (activeTab.requestedInstrument?.symbol ?? null) ||
-        currentTab.rawBars !== activeTab.rawBars || currentTab.timeframe !== activeTab.timeframe ||
-        (currentState.snapshot?.activeDatabasePath ?? null) !== databasePath) {
-        addToast('The chart changed while loading scan data. Run Chart Patterns again.', 'warning', 'Scanner');
-        return;
-      }
-      if (!scannerHistoryMatchesChart(historyBars, activeTab.rawBars)) {
-        addToast('Chart data differs from scan history. Reload the chart before scanning.', 'warning', 'Scanner');
-        return;
-      }
-      const bars = buildScannerTimeframeBars(instrument.symbol, activeTab.rawBars, activeTab.timeframe);
-      if (bars.length < 20) {
-        addToast(`Chart-pattern scan needs at least 20 ${activeTab.timeframe} bars.`, 'warning', 'Scanner');
-        return;
-      }
+    lastAutoScanRef.current = { key: cacheKey, rawBars: activeTab.rawBars };
 
-      const { scannerIds, minScore } = resolveToolbarChartPatternSelection();
-      const evaluation = await runToolbarChartPatternEvaluation({
-        target: { exchange: instrument.exchange, symbol: instrument.symbol },
-        bars,
-        scannerIds,
-        minScore,
-        timeframe: activeTab.timeframe,
-        priceBasis,
-        databasePath,
-        getActiveDatabasePath: () => useChartStore.getState().snapshot?.activeDatabasePath ?? null,
-        executionMode: typeof Worker === 'undefined' ? 'responsive' : 'fast',
-        getWorkerExecutor: () =>
-          chartPatternExecutorRef.current ??
-          (chartPatternExecutorRef.current = createChartPatternEvaluationExecutor()),
-        shouldCancel: () => scanRequestId !== chartPatternScanRequestIdRef.current,
-      });
-      if (evaluation.cancelled || scanRequestId !== chartPatternScanRequestIdRef.current) {
-        return;
-      }
-      const postEvalState = useChartStore.getState();
-      const postEvalTab = getActiveChartTab(postEvalState.chartTabs, postEvalState.activeChartTabId);
-      const postEvalPriceBasis = postEvalTab ? getLoadedScannerPriceBasis(postEvalTab) : null;
-      if (postEvalState.isDatabaseTransitioning || postEvalState.activeChartTabId !== activeTab.id ||
-        postEvalTab?.id !== activeTab.id || !postEvalPriceBasis || !sameScannerPriceBasis(priceBasis, postEvalPriceBasis) ||
-        (postEvalTab.instrument?.exchange ?? null) !== (activeTab.instrument?.exchange ?? null) ||
-        (postEvalTab.instrument?.symbol ?? null) !== (activeTab.instrument?.symbol ?? null) ||
-        (postEvalTab.requestedInstrument?.exchange ?? null) !== (activeTab.requestedInstrument?.exchange ?? null) ||
-        (postEvalTab.requestedInstrument?.symbol ?? null) !== (activeTab.requestedInstrument?.symbol ?? null) ||
-        postEvalTab.rawBars !== activeTab.rawBars || postEvalTab.timeframe !== activeTab.timeframe ||
-        (postEvalState.snapshot?.activeDatabasePath ?? null) !== databasePath) {
-        addToast('The chart changed while scanning. Run Chart Patterns again.', 'warning', 'Scanner');
-        return;
-      }
-      const results = evaluation.results;
-
+    const applyResults = (results: ScannerResult[], bars: EodBar[]) => {
       const definitionsMap = new Map(chartPatternScannerDefinitions.map((def) => [def.id, def]));
       const instrumentEntries = buildScannerPatternMapEntries(
         results.filter((r) => r.exchange === instrument.exchange && r.symbol === instrument.symbol),
@@ -277,11 +359,13 @@ export function Toolbar() {
       if (!bestResult && instrumentEntries.length === 0) {
         clearScannerPatternMap();
         clearScannerChartOverlay();
-        addToast(
-          `No chart patterns matched ${instrument.exchange}:${instrument.symbol}.`,
-          'info',
-          'Scanner',
-        );
+        if (!silent) {
+          addToast(
+            `No chart patterns matched ${instrument.exchange}:${instrument.symbol}.`,
+            'info',
+            'Scanner',
+          );
+        }
         return;
       }
 
@@ -318,33 +402,137 @@ export function Toolbar() {
           editable: bestResult.chartPattern?.geometry?.family === 'range',
         });
 
-        addToast(
-          `${bestResult.scannerName}${mapEntries.length > 0 ? ` (+${mapEntries.length} historical)` : ''} recognized on ${activeTab.timeframe} chart. Click again to remove.`,
-          'success',
-          'Scanner',
-        );
-      } else {
+        if (!silent) {
+          addToast(
+            `${bestResult.scannerName}${mapEntries.length > 0 ? ` (+${mapEntries.length} historical)` : ''} recognized on ${activeTab.timeframe} chart. Click again to remove.`,
+            'success',
+            'Scanner',
+          );
+        }
+      } else if (!silent) {
         addToast(
           `Found ${instrumentEntries.length} historical pattern milestone${instrumentEntries.length === 1 ? '' : 's'} across chart. Click again to remove.`,
           'success',
           'Scanner',
         );
       }
+    };
+
+    // ACP-03: serve automatic navigation hits instantaneously from the bounded
+    // session cache when the exact rawBars reference and scan context match.
+    // Manual clicks and forceRescan always perform a fresh scan.
+    if (fromAutoEffect && !forceRescan) {
+      const cachedResults = toolbarPatternCacheRef.current?.get(cacheKey, activeTab.rawBars) ?? null;
+      if (cachedResults !== null) {
+        const bars = buildScannerTimeframeBars(instrument.symbol, activeTab.rawBars, activeTab.timeframe);
+        applyResults(cachedResults, bars);
+        return;
+      }
+    }
+
+    const scanRequestId = ++chartPatternScanRequestIdRef.current;
+    chartPatternExecutorRef.current?.cancel();
+    if (forceRescan) {
+      clearScannerChartOverlay();
+      clearScannerPatternMap();
+    }
+    setChartPatternScanRunning(true);
+    try {
+      const historyBars = await loadCompleteChartHistory(api, instrument, { ...priceBasis, databasePath });
+      if (scanRequestId !== chartPatternScanRequestIdRef.current) {
+        return;
+      }
+      const currentState = useChartStore.getState();
+      const currentTab = getActiveChartTab(currentState.chartTabs, currentState.activeChartTabId);
+      const currentPriceBasis = currentTab ? getLoadedScannerPriceBasis(currentTab) : null;
+      if (currentState.isDatabaseTransitioning || currentState.activeChartTabId !== activeTab.id ||
+        currentTab?.id !== activeTab.id || !currentPriceBasis || !sameScannerPriceBasis(priceBasis, currentPriceBasis) ||
+        (currentTab.instrument?.exchange ?? null) !== (activeTab.instrument?.exchange ?? null) ||
+        (currentTab.instrument?.symbol ?? null) !== (activeTab.instrument?.symbol ?? null) ||
+        (currentTab.requestedInstrument?.exchange ?? null) !== (activeTab.requestedInstrument?.exchange ?? null) ||
+        (currentTab.requestedInstrument?.symbol ?? null) !== (activeTab.requestedInstrument?.symbol ?? null) ||
+        currentTab.rawBars !== activeTab.rawBars || currentTab.timeframe !== activeTab.timeframe ||
+        (currentState.snapshot?.activeDatabasePath ?? null) !== databasePath) {
+        if (!silent) {
+          addToast('The chart changed while loading scan data. Run Chart Patterns again.', 'warning', 'Scanner');
+        }
+        return;
+      }
+      if (!scannerHistoryMatchesChart(historyBars, activeTab.rawBars)) {
+        if (!silent) {
+          addToast('Chart data differs from scan history. Reload the chart before scanning.', 'warning', 'Scanner');
+        }
+        return;
+      }
+      const bars = buildScannerTimeframeBars(instrument.symbol, activeTab.rawBars, activeTab.timeframe);
+      if (bars.length < 20) {
+        clearScannerPatternMap();
+        clearScannerChartOverlay();
+        if (!silent) {
+          addToast(`Chart-pattern scan needs at least 20 ${activeTab.timeframe} bars.`, 'warning', 'Scanner');
+        }
+        return;
+      }
+
+      const evaluation = await runToolbarChartPatternEvaluation({
+        target: { exchange: instrument.exchange, symbol: instrument.symbol },
+        bars,
+        scannerIds,
+        minScore,
+        timeframe: activeTab.timeframe,
+        priceBasis,
+        databasePath,
+        getActiveDatabasePath: () => useChartStore.getState().snapshot?.activeDatabasePath ?? null,
+        executionMode: typeof Worker === 'undefined' ? 'responsive' : 'fast',
+        getWorkerExecutor: () =>
+          chartPatternExecutorRef.current ??
+          (chartPatternExecutorRef.current = createChartPatternEvaluationExecutor()),
+        shouldCancel: () => scanRequestId !== chartPatternScanRequestIdRef.current,
+      });
+      if (evaluation.cancelled || scanRequestId !== chartPatternScanRequestIdRef.current) {
+        return;
+      }
+      const postEvalState = useChartStore.getState();
+      const postEvalTab = getActiveChartTab(postEvalState.chartTabs, postEvalState.activeChartTabId);
+      const postEvalPriceBasis = postEvalTab ? getLoadedScannerPriceBasis(postEvalTab) : null;
+      if (postEvalState.isDatabaseTransitioning || postEvalState.activeChartTabId !== activeTab.id ||
+        postEvalTab?.id !== activeTab.id || !postEvalPriceBasis || !sameScannerPriceBasis(priceBasis, postEvalPriceBasis) ||
+        (postEvalTab.instrument?.exchange ?? null) !== (activeTab.instrument?.exchange ?? null) ||
+        (postEvalTab.instrument?.symbol ?? null) !== (activeTab.instrument?.symbol ?? null) ||
+        (postEvalTab.requestedInstrument?.exchange ?? null) !== (activeTab.requestedInstrument?.exchange ?? null) ||
+        (postEvalTab.requestedInstrument?.symbol ?? null) !== (activeTab.requestedInstrument?.symbol ?? null) ||
+        postEvalTab.rawBars !== activeTab.rawBars || postEvalTab.timeframe !== activeTab.timeframe ||
+        (postEvalState.snapshot?.activeDatabasePath ?? null) !== databasePath) {
+        if (!silent) {
+          addToast('The chart changed while scanning. Run Chart Patterns again.', 'warning', 'Scanner');
+        }
+        return;
+      }
+
+      const results = evaluation.results;
+      const cache =
+        toolbarPatternCacheRef.current ??
+        (toolbarPatternCacheRef.current = createToolbarChartPatternCache());
+      cache.set(cacheKey, activeTab.rawBars, results);
+      applyResults(results, bars);
     } catch (error) {
       if (scanRequestId !== chartPatternScanRequestIdRef.current) {
         return;
       }
-      addToast(
-        `Failed to run chart-pattern scan: ${error instanceof Error ? error.message : String(error)}`,
-        'error',
-        'Scanner',
-      );
+      if (!silent) {
+        addToast(
+          `Failed to run chart-pattern scan: ${error instanceof Error ? error.message : String(error)}`,
+          'error',
+          'Scanner',
+        );
+      }
     } finally {
       if (scanRequestId === chartPatternScanRequestIdRef.current) {
         setChartPatternScanRunning(false);
       }
     }
   };
+  handleRunChartPatternScanRef.current = handleRunChartPatternScan;
 
   const handleToggleCandlestickPatterns = () => {
     if (!activeTab) {
@@ -468,7 +656,13 @@ export function Toolbar() {
             aria-pressed={isChartPatternActive}
             disabled={chartPatternScanRunning}
             style={{ ...(isChartPatternActive ? activeActionButtonStyle : actionButtonStyle), minWidth: 104, opacity: chartPatternScanRunning ? 0.65 : 1 }}
-            title={isChartPatternActive ? 'Remove chart patterns from chart' : `Scan ${activeTab?.timeframe ?? 'D'} bars for chart patterns`}
+            title={
+              autoChartPatternsEnabled
+                ? 'Auto Chart Patterns ON (updates on symbol/timeframe change). Click to turn off.'
+                : isChartPatternActive
+                  ? 'Remove chart patterns from chart'
+                  : `Enable Auto Chart Patterns on ${activeTab?.timeframe ?? 'D'} chart`
+            }
           >
             {chartPatternScanRunning ? 'Scanning...' : 'Chart Patterns'}
           </button>
@@ -495,6 +689,25 @@ export function Toolbar() {
       {chartPatternSettingsOpen ? (
         <ToolbarChartPatternSettingsModal
           enabledIds={enabledChartPatternIds}
+          autoEnabled={autoChartPatternsEnabled}
+          onToggleAuto={(nextEnabled) => {
+            if (!nextEnabled) {
+              if (autoScanTimerRef.current !== null) {
+                clearTimeout(autoScanTimerRef.current);
+                autoScanTimerRef.current = null;
+              }
+              chartPatternScanRequestIdRef.current += 1;
+              chartPatternExecutorRef.current?.cancel();
+              lastAutoScanRef.current = null;
+              setAutoChartPatternsEnabled?.(false);
+              setChartPatternScanRunning(false);
+              clearScannerChartOverlay();
+              clearScannerPatternMap();
+            } else {
+              lastAutoScanRef.current = null;
+              setAutoChartPatternsEnabled?.(true);
+            }
+          }}
           search={chartPatternSearch}
           onSearchChange={setChartPatternSearch}
           onChangeIds={updateEnabledChartPatternIds}
@@ -727,6 +940,8 @@ export function writeStoredToolbarChartPatternIds(ids: string[] | null): void {
 
 interface ToolbarChartPatternSettingsModalProps {
   enabledIds: string[];
+  autoEnabled: boolean;
+  onToggleAuto: (enabled: boolean) => void;
   search: string;
   onSearchChange: (value: string) => void;
   onChangeIds: (nextIds: string[], isDefault?: boolean) => void;
@@ -736,6 +951,8 @@ interface ToolbarChartPatternSettingsModalProps {
 
 function ToolbarChartPatternSettingsModal({
   enabledIds,
+  autoEnabled,
+  onToggleAuto,
   search,
   onSearchChange,
   onChangeIds,
@@ -827,6 +1044,39 @@ function ToolbarChartPatternSettingsModal({
           <button type="button" onClick={onClose} style={{ ...actionButtonStyle, minWidth: 24, padding: '0 6px' }}>
             ✕
           </button>
+        </div>
+
+        <div
+          style={{
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'space-between',
+            gap: 8,
+            padding: '8px 14px',
+            borderBottom: '1px solid var(--border)',
+            background: 'var(--bg2)',
+          }}
+        >
+          <label
+            style={{
+              display: 'inline-flex',
+              alignItems: 'center',
+              gap: 6,
+              fontSize: 12,
+              fontWeight: 600,
+              cursor: 'pointer',
+            }}
+          >
+            <input
+              type="checkbox"
+              checked={autoEnabled}
+              onChange={(event) => onToggleAuto(event.target.checked)}
+            />
+            Auto-recognize on symbol &amp; timeframe changes
+          </label>
+          <span style={{ fontSize: 11, color: 'var(--text-dim)' }}>
+            {autoEnabled ? 'Active' : 'Off'}
+          </span>
         </div>
 
         <div
