@@ -1,3 +1,7 @@
+import {
+  isActiveLifecycleStage,
+  isDevelopingLifecycleStage,
+} from '@/features/chartPatterns/lifecycle';
 import { resolveOverlappingChartPatterns } from '@/features/chartPatterns/overlapResolution';
 import type { ChartPatternScale } from '@/features/chartPatterns/types';
 import type { EodBar, ScannerResult } from '@/features/scanner/types';
@@ -6,12 +10,19 @@ export const TOOLBAR_CHART_PATTERN_PREFS_STORAGE_KEY = 'eod-chart.toolbar-chart-
 
 export type ToolbarChartPatternDisplayMode = 'all-visible' | 'latest-only';
 export type ToolbarChartPatternSensitivity = 'conservative' | 'balanced' | 'aggressive';
+export type ToolbarChartPatternLifecycleFilter =
+  | 'all'
+  | 'active-and-developing'
+  | 'developing-only'
+  | 'confirmed-only';
 
 export interface ToolbarChartPatternPreferences {
   displayMode: ToolbarChartPatternDisplayMode;
   enabledScales: ChartPatternScale[];
   sensitivity: ToolbarChartPatternSensitivity;
   avoidOverlaps: boolean;
+  showDeveloping: boolean;
+  lifecycleFilter: ToolbarChartPatternLifecycleFilter;
 }
 
 export const ALL_CHART_PATTERN_SCALES: readonly ChartPatternScale[] = [
@@ -41,6 +52,8 @@ export const DEFAULT_TOOLBAR_CHART_PATTERN_PREFERENCES: ToolbarChartPatternPrefe
   enabledScales: [...ALL_CHART_PATTERN_SCALES],
   sensitivity: 'aggressive',
   avoidOverlaps: true,
+  showDeveloping: true,
+  lifecycleFilter: 'all',
 };
 
 export function normalizeToolbarChartPatternPreferences(
@@ -73,12 +86,25 @@ export function normalizeToolbarChartPatternPreferences(
     typeof raw.avoidOverlaps === 'boolean'
       ? raw.avoidOverlaps
       : DEFAULT_TOOLBAR_CHART_PATTERN_PREFERENCES.avoidOverlaps;
+  const showDeveloping =
+    typeof raw.showDeveloping === 'boolean'
+      ? raw.showDeveloping
+      : DEFAULT_TOOLBAR_CHART_PATTERN_PREFERENCES.showDeveloping;
+  const lifecycleFilter: ToolbarChartPatternLifecycleFilter =
+    raw.lifecycleFilter === 'all' ||
+    raw.lifecycleFilter === 'active-and-developing' ||
+    raw.lifecycleFilter === 'developing-only' ||
+    raw.lifecycleFilter === 'confirmed-only'
+      ? raw.lifecycleFilter
+      : DEFAULT_TOOLBAR_CHART_PATTERN_PREFERENCES.lifecycleFilter;
 
   return {
     displayMode,
     enabledScales,
     sensitivity,
     avoidOverlaps,
+    showDeveloping,
+    lifecycleFilter,
   };
 }
 
@@ -126,6 +152,15 @@ export function applyToolbarChartPatternPreferences(
     if (quality < minQuality) return false;
     const scale = result.chartPattern?.patternScale;
     if (scale && !enabledScaleSet.has(scale)) return false;
+
+    const stage = result.chartPattern?.lifecycle?.stage;
+    const isDeveloping = isDevelopingLifecycleStage(stage);
+    if (!prefs.showDeveloping && isDeveloping) return false;
+    if (prefs.lifecycleFilter === 'developing-only' && !isDeveloping) return false;
+    if (prefs.lifecycleFilter === 'confirmed-only' && isDeveloping) return false;
+    if (prefs.lifecycleFilter === 'active-and-developing' && stage && !isActiveLifecycleStage(stage)) {
+      return false;
+    }
     return true;
   });
 

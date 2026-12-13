@@ -5,10 +5,16 @@ import { getDesktopApi } from '@/platform';
 import { getActiveChartTab, useChartStore } from '@/store/chartStore';
 import { useUiStore } from '@/store/uiStore';
 import { chartPatternScannerDefinitions, runChartPatternScanner } from '@/features/chartPatterns';
+import { detectDevelopingChartPatterns } from '@/features/chartPatterns/developingPatterns';
 import {
   DEFAULT_TOOLBAR_CHART_PATTERN_IDS,
   resolveToolbarChartPatternSelection,
 } from '@/features/chartPatterns/evaluation';
+import {
+  enrichPatternLifecycles,
+  formatLifecycleStageLabel,
+  isDevelopingLifecycleStage,
+} from '@/features/chartPatterns/lifecycle';
 import { enrichChartPatternResults } from '@/features/chartPatterns/qualityScoring';
 import { loadCompleteChartHistory, scannerHistoryMatchesChart } from '@/features/chartPatterns/scanService';
 import {
@@ -25,6 +31,7 @@ import {
   readStoredToolbarChartPatternPreferences,
   writeStoredToolbarChartPatternPreferences,
   type ToolbarChartPatternDisplayMode,
+  type ToolbarChartPatternLifecycleFilter,
   type ToolbarChartPatternPreferences,
   type ToolbarChartPatternSensitivity,
 } from '@/features/chartPatterns/toolbarPreferences';
@@ -411,6 +418,8 @@ export function Toolbar() {
 
       // Display the single best, most prominent pattern cleanly as active overlay
       if (bestResult) {
+        const bestStage = bestResult.chartPattern?.lifecycle?.stage;
+        const bestDistancePct = bestResult.chartPattern?.lifecycle?.breakoutDistancePct;
         showScannerChartOverlay({
           id: `${bestResult.exchange}:${bestResult.symbol}:${bestResult.scannerId}:${bestResult.date}:${Date.now()}`,
           instrument,
@@ -424,14 +433,20 @@ export function Toolbar() {
           timeframe: activeTab.timeframe,
           direction: bestResult.direction,
           score: bestResult.score,
+          ...(bestStage ? { lifecycleStage: bestStage } : {}),
+          ...(typeof bestDistancePct === 'number' ? { breakoutDistancePct: bestDistancePct } : {}),
           levels: getScannerChartLevels(bestResult),
           geometry: bestResult.chartPattern?.geometry,
           editable: bestResult.chartPattern?.geometry?.family === 'range',
         });
 
         if (!silent) {
+          const stageSuffix =
+            bestStage && isDevelopingLifecycleStage(bestStage)
+              ? ` [${formatLifecycleStageLabel(bestStage)}]`
+              : '';
           addToast(
-            `${bestResult.scannerName}${mapEntries.length > 0 ? ` (+${mapEntries.length} historical)` : ''} recognized on ${activeTab.timeframe} chart. Click again to remove.`,
+            `${bestResult.scannerName}${stageSuffix}${mapEntries.length > 0 ? ` (+${mapEntries.length} historical)` : ''} recognized on ${activeTab.timeframe} chart. Click again to remove.`,
             'success',
             'Scanner',
           );
@@ -536,10 +551,19 @@ export function Toolbar() {
         return;
       }
 
-      // ACP-04A: enrich matched episodes with strictly causal dynamic quality scores and
-      // 5-tier scale tags before caching, so Display/Sensitivity/Scale/Overlap toggles
-      // re-filter cached results instantaneously.
-      const enrichedResults = enrichChartPatternResults(evaluation.results, bars);
+      // ACP-04A + ACP-05A/B1: attach latest-bar developing/near-breakout candidates,
+      // score all episodes causally, and compute post-breakout lifecycle states before
+      // caching so preference/lifecycle filter toggles re-apply instantaneously.
+      const developingResults = detectDevelopingChartPatterns({
+        target: { exchange: instrument.exchange, symbol: instrument.symbol },
+        bars,
+        scannerIds,
+        existingConfirmed: evaluation.results,
+      });
+      const enrichedResults = enrichPatternLifecycles(
+        enrichChartPatternResults([...evaluation.results, ...developingResults], bars),
+        bars,
+      );
       const cache =
         toolbarPatternCacheRef.current ??
         (toolbarPatternCacheRef.current = createToolbarChartPatternCache());
@@ -1124,6 +1148,36 @@ function ToolbarChartPatternSettingsModal({
                 }
               />
               Avoid overlapping drawings (keep nested)
+            </label>
+          </div>
+          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8, flexWrap: 'wrap' }}>
+            <label style={{ display: 'inline-flex', alignItems: 'center', gap: 6, cursor: 'pointer' }}>
+              <input
+                type="checkbox"
+                checked={preferences.showDeveloping}
+                onChange={(event) =>
+                  onChangePreferences({ ...preferences, showDeveloping: event.target.checked })
+                }
+              />
+              Show developing / near-breakout patterns
+            </label>
+            <label style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
+              <span style={{ color: 'var(--text-dim)', fontWeight: 600 }}>Lifecycle</span>
+              <select
+                value={preferences.lifecycleFilter}
+                onChange={(event) =>
+                  onChangePreferences({
+                    ...preferences,
+                    lifecycleFilter: event.target.value as ToolbarChartPatternLifecycleFilter,
+                  })
+                }
+                style={toolbarSelectStyle}
+              >
+                <option value="all">All stages</option>
+                <option value="active-and-developing">Active &amp; Developing</option>
+                <option value="developing-only">Developing only</option>
+                <option value="confirmed-only">Confirmed only</option>
+              </select>
             </label>
           </div>
           <div style={{ display: 'flex', alignItems: 'center', gap: 12, flexWrap: 'wrap' }}>

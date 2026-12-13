@@ -9,7 +9,14 @@ import {
   isActiveLifecycleStage,
   isDevelopingLifecycleStage,
 } from '@/features/chartPatterns/lifecycle';
-import { buildScannerPatternMapEntries } from '@/features/scanner/scannerPatternMap';
+import {
+  applyToolbarChartPatternPreferences,
+  DEFAULT_TOOLBAR_CHART_PATTERN_PREFERENCES,
+} from '@/features/chartPatterns/toolbarPreferences';
+import {
+  buildScannerPatternDrawingOverlay,
+  buildScannerPatternMapEntries,
+} from '@/features/scanner/scannerPatternMap';
 import type { EodBar, ScannerResult } from '@/features/scanner/types';
 
 function makeDatedBars(
@@ -134,7 +141,7 @@ describe('ACP-05A: Developing & Near-Breakout pattern detection', () => {
     ).toEqual([]);
   });
 
-  it('wires Developing vs Confirmed status into ScannerPatternMap filters cleanly', () => {
+  it('wires Developing vs Confirmed status into ScannerPatternMap and drawing overlays cleanly', () => {
     const nearBars = makeAscendingTriangleDevelopingBars(108.5);
     const developing = detectDevelopingChartPatterns({
       target: { exchange: 'NSE', symbol: 'ACP05' },
@@ -153,6 +160,10 @@ describe('ACP-05A: Developing & Near-Breakout pattern detection', () => {
     expect(onlyDeveloping).toHaveLength(1);
     expect(onlyDeveloping[0]!.status).toBe('developing');
     expect(onlyDeveloping[0]!.lifecycleStage).toBe('near-breakout');
+
+    const overlay = buildScannerPatternDrawingOverlay(onlyDeveloping[0]!);
+    expect(overlay?.lifecycleStage).toBe('near-breakout');
+    expect(overlay?.breakoutDistancePct).toBeLessThanOrEqual(2.5);
 
     const onlyConfirmed = buildScannerPatternMapEntries([developing, confirmed], defs, {
       family: 'all',
@@ -232,5 +243,84 @@ describe('ACP-05A: Strictly causal post-breakout lifecycle state machine', () =>
     expect(classifyPreBreakoutProximity(108, 110, 2.5).stage).toBe('near-breakout');
     expect(formatLifecycleStageLabel('near-breakout')).toBe('Near Breakout');
     expect(formatLifecycleStageLabel('target-reached')).toBe('Target Reached');
+  });
+});
+
+describe('ACP-05B1: Toolbar showDeveloping and lifecycleFilter preferences', () => {
+  it('filters developing, active, and terminal patterns according to Toolbar preferences', () => {
+    const bars = makeAscendingTriangleDevelopingBars(108.5);
+    const developing = detectDevelopingChartPatterns({
+      target: { exchange: 'NSE', symbol: 'ACP05' },
+      bars,
+      scannerIds: ['chart_ascending_triangle'],
+    })[0]!;
+    const activeBreakout = makeConfirmedBreakout(bars, 18, {
+      scannerId: 'chart_bull_flag',
+      scannerName: 'Bull Flag',
+      chartPattern: {
+        family: 'continuation',
+        confidence: 74,
+        qualityScore: 80,
+        patternScale: 'micro',
+        patternSpanBars: 10,
+        patternStartDate: bars[9]!.date,
+        patternEndDate: bars[18]!.date,
+        lifecycle: { stage: 'confirmed', asOfDate: bars[19]!.date },
+      },
+    });
+    const terminalTarget = makeConfirmedBreakout(bars, 8, {
+      scannerId: 'chart_double_bottom',
+      scannerName: 'Double Bottom',
+      chartPattern: {
+        family: 'reversal',
+        confidence: 76,
+        qualityScore: 85,
+        patternScale: 'micro',
+        patternSpanBars: 8,
+        patternStartDate: bars[1]!.date,
+        patternEndDate: bars[8]!.date,
+        lifecycle: { stage: 'target-reached', asOfDate: bars[19]!.date, outcomeDate: bars[12]!.date },
+      },
+    });
+    const allThree = [developing, activeBreakout, terminalTarget];
+
+    expect(
+      applyToolbarChartPatternPreferences(allThree, bars, {
+        ...DEFAULT_TOOLBAR_CHART_PATTERN_PREFERENCES,
+        avoidOverlaps: false,
+      }),
+    ).toHaveLength(3);
+
+    expect(
+      applyToolbarChartPatternPreferences(allThree, bars, {
+        ...DEFAULT_TOOLBAR_CHART_PATTERN_PREFERENCES,
+        showDeveloping: false,
+        avoidOverlaps: false,
+      }).map((r) => r.scannerId).sort(),
+    ).toEqual(['chart_bull_flag', 'chart_double_bottom']);
+
+    expect(
+      applyToolbarChartPatternPreferences(allThree, bars, {
+        ...DEFAULT_TOOLBAR_CHART_PATTERN_PREFERENCES,
+        lifecycleFilter: 'developing-only',
+        avoidOverlaps: false,
+      }).map((r) => r.scannerId),
+    ).toEqual(['chart_ascending_triangle']);
+
+    expect(
+      applyToolbarChartPatternPreferences(allThree, bars, {
+        ...DEFAULT_TOOLBAR_CHART_PATTERN_PREFERENCES,
+        lifecycleFilter: 'active-and-developing',
+        avoidOverlaps: false,
+      }).map((r) => r.scannerId).sort(),
+    ).toEqual(['chart_ascending_triangle', 'chart_bull_flag']);
+
+    expect(
+      applyToolbarChartPatternPreferences(allThree, bars, {
+        ...DEFAULT_TOOLBAR_CHART_PATTERN_PREFERENCES,
+        lifecycleFilter: 'confirmed-only',
+        avoidOverlaps: false,
+      }).map((r) => r.scannerId).sort(),
+    ).toEqual(['chart_bull_flag', 'chart_double_bottom']);
   });
 });

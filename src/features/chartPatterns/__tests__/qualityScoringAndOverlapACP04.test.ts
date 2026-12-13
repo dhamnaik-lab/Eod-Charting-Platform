@@ -315,6 +315,8 @@ describe('ACP-04B: Nest-aware overlap resolution and Toolbar preferences', () =>
       enabledScales: ['small', 'medium', 'large', 'major'] as const,
       sensitivity: 'conservative' as const,
       avoidOverlaps: true,
+      showDeveloping: true,
+      lifecycleFilter: 'all' as const,
     };
     writeStoredToolbarChartPatternPreferences(
       { ...customPrefs, enabledScales: [...customPrefs.enabledScales] },

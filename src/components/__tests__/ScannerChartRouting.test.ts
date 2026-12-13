@@ -6,6 +6,12 @@ import {
   type ToolbarChartPatternEvaluationInput,
 } from '@/features/chartPatterns/evaluation';
 import { chartPatternScannerDefinitions, runChartPatternScanner } from '@/features/chartPatterns';
+import { detectDevelopingChartPatterns } from '@/features/chartPatterns/developingPatterns';
+import {
+  enrichPatternLifecycles,
+  formatLifecycleStageLabel,
+  isDevelopingLifecycleStage,
+} from '@/features/chartPatterns/lifecycle';
 import { enrichChartPatternResults } from '@/features/chartPatterns/qualityScoring';
 import { loadCompleteChartHistory, scannerHistoryMatchesChart } from '@/features/chartPatterns/scanService';
 import {
@@ -65,6 +71,7 @@ function setup(afterRead?: (state: any) => void, timeframe: WorkspaceTimeframe =
     createChartPatternEvaluationExecutor: () => chartPatternExecutorRef.current,
     toolbarPatternCacheRef: { current: createToolbarChartPatternCache() },
     createToolbarChartPatternCache, buildToolbarChartPatternCacheKey,
+    detectDevelopingChartPatterns, enrichPatternLifecycles, formatLifecycleStageLabel, isDevelopingLifecycleStage,
     enrichChartPatternResults, applyToolbarChartPatternPreferences,
     chartPatternPrefs, chartPatternPrefsKey: JSON.stringify(chartPatternPrefs),
     lastAutoScanRef: { current: null }, autoScanTimerRef: { current: null },

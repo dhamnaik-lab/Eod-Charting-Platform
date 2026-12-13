@@ -55,6 +55,7 @@ export interface ScannerPatternMapEntry {
   priority: ScannerPriority;
   status: ScannerPatternMapStatus;
   lifecycleStage?: ChartPatternLifecycleStage;
+  breakoutDistancePct?: number;
 }
 
 export interface ScannerPatternMapCluster {
@@ -82,6 +83,7 @@ export function buildScannerPatternMapEntries(
     if (!result.history || !pattern) return [];
     const priority = definitions.get(result.scannerId)?.priority ?? 3;
     const lifecycleStage = pattern.lifecycle?.stage;
+    const breakoutDistancePct = pattern.lifecycle?.breakoutDistancePct;
     const status: ScannerPatternMapStatus = isDevelopingLifecycleStage(lifecycleStage)
       ? 'developing'
       : 'confirmed';
@@ -109,6 +111,7 @@ export function buildScannerPatternMapEntries(
       priority,
       status,
       ...(lifecycleStage ? { lifecycleStage } : {}),
+      ...(typeof breakoutDistancePct === 'number' ? { breakoutDistancePct } : {}),
     }];
   });
 }
@@ -186,6 +189,8 @@ export function buildScannerPatternDrawingOverlay(entry: ScannerPatternMapEntry)
     ...(entry.timeframe !== undefined ? { timeframe: entry.timeframe } : {}),
     direction: entry.direction,
     score: entry.score,
+    ...(entry.lifecycleStage ? { lifecycleStage: entry.lifecycleStage } : {}),
+    ...(typeof entry.breakoutDistancePct === 'number' ? { breakoutDistancePct: entry.breakoutDistancePct } : {}),
     levels: entry.levels,
     geometry: entry.geometry,
     editable: entry.editable,

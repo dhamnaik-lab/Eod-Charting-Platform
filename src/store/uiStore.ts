@@ -2,7 +2,7 @@ import { create } from 'zustand';
 import type { DrawingTool, ChartTheme, OHLCBar } from '@/engine/types';
 import type { AppThemeId } from '@/features/app/themeService';
 import { DEFAULT_APP_THEME_ID } from '@/features/app/themeService';
-import type { ChartPatternGeometry } from '@/features/chartPatterns/types';
+import type { ChartPatternGeometry, ChartPatternLifecycleStage } from '@/features/chartPatterns/types';
 import type { InstrumentKey } from '@/platform';
 import type { ScannerPatternMapEntry } from '@/features/scanner/scannerPatternMap';
 import type { ScannerChartPriceBasis } from '@/features/scanner/scannerChartPriceBasis';
@@ -146,6 +146,8 @@ export interface ScannerChartOverlay {
   timeframe?: WorkspaceTimeframe;
   direction?: 'bullish' | 'bearish' | 'neutral';
   score?: number;
+  lifecycleStage?: ChartPatternLifecycleStage;
+  breakoutDistancePct?: number;
   levels: ScannerChartLevel[];
   geometry?: ChartPatternGeometry;
   editable?: boolean;
