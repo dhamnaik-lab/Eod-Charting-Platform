@@ -116,13 +116,12 @@ mod native {
     }
 
     fn lock_tokens(tokens: &Mutex<Tokens>) -> std::sync::MutexGuard<'_, Tokens> {
-        tokens.lock().unwrap_or_else(|poisoned| poisoned.into_inner())
+        tokens
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner())
     }
 
-    fn read_bounded_download_file(
-        path: &std::path::Path,
-        limit: usize,
-    ) -> Result<Vec<u8>, String> {
+    fn read_bounded_download_file(path: &std::path::Path, limit: usize) -> Result<Vec<u8>, String> {
         use std::io::Read;
         let file = fs::File::open(path).map_err(|e| e.to_string())?;
         let mut bytes = Vec::new();
