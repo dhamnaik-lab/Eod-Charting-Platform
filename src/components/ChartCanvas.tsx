@@ -2725,7 +2725,10 @@ function buildScannerPatternMapGeometryDrawings(
   return entries.flatMap((entry) => {
     if (entry.instrument.exchange !== instrument.exchange || entry.instrument.symbol !== instrument.symbol) return [];
     const entryIndex = findBarIndexOnOrAfter(bars, entry.date);
-    if (entryIndex < visibleStart || entryIndex > visibleEnd) return [];
+    // ACP-01: scroll back into the structure, not only its final bar. A historical
+    // episode stays drawable while any part of its span intersects the viewport.
+    const startIndex = entry.patternStartDate ? findBarIndexOnOrAfter(bars, entry.patternStartDate) : entryIndex;
+    if (entryIndex < visibleStart || startIndex > visibleEnd) return [];
     return buildScannerOverlayDrawings(
       {
         id: `scanner-map-visible:${entry.id}`,

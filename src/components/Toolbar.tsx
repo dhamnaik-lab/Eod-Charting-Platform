@@ -6,6 +6,7 @@ import { getActiveChartTab, useChartStore } from '@/store/chartStore';
 import { useUiStore } from '@/store/uiStore';
 import { chartPatternScannerDefinitions, runChartPatternScanner } from '@/features/chartPatterns';
 import { resolveToolbarChartPatternSelection } from '@/features/chartPatterns/evaluation';
+import { runHistoricalChartPatternScan } from '@/features/chartPatterns/historicalChartScan';
 import { loadCompleteChartHistory, scannerHistoryMatchesChart } from '@/features/chartPatterns/scanService';
 import {
   createChartPatternEvaluationExecutor,
@@ -215,16 +216,32 @@ export function Toolbar() {
       }
 
       const { scannerIds, minScore } = resolveToolbarChartPatternSelection();
-      const executor =
-        chartPatternExecutorRef.current ??
-        (chartPatternExecutorRef.current = createChartPatternEvaluationExecutor());
-      const evaluation = await executor.evaluateToolbar({
+      const historicalScan = await runHistoricalChartPatternScan({
         target: { exchange: instrument.exchange, symbol: instrument.symbol },
         bars,
         scannerIds,
         minScore,
-        executionMode: typeof Worker === 'undefined' ? 'responsive' : 'fast',
+        priceBasis,
+        shouldCancel: () => scanRequestId !== chartPatternScanRequestIdRef.current,
       });
+      if (historicalScan.cancelled || scanRequestId !== chartPatternScanRequestIdRef.current) {
+        return;
+      }
+      let evaluation: { results: ScannerResult[]; cancelled: boolean };
+      if (historicalScan.backend === 'native') {
+        evaluation = { results: historicalScan.results, cancelled: false };
+      } else {
+        const executor =
+          chartPatternExecutorRef.current ??
+          (chartPatternExecutorRef.current = createChartPatternEvaluationExecutor());
+        evaluation = await executor.evaluateToolbar({
+          target: { exchange: instrument.exchange, symbol: instrument.symbol },
+          bars,
+          scannerIds,
+          minScore,
+          executionMode: typeof Worker === 'undefined' ? 'responsive' : 'fast',
+        });
+      }
       if (evaluation.cancelled || scanRequestId !== chartPatternScanRequestIdRef.current) {
         return;
       }
@@ -252,6 +269,19 @@ export function Toolbar() {
       );
 
       const bestResult = selectBestChartPatternResult(results, bars);
+
+      // ACP-01: draw every recognised historical episode, not only the best one.
+      // The selected overlay below stays the focus; the map carries the rest of the
+      // chart's history with its geometry already visible.
+      const mapEntries = instrumentEntries.filter(
+        (entry) => !bestResult || entry.date !== bestResult.date || entry.scannerId !== bestResult.scannerId,
+      );
+      if (mapEntries.length > 0) {
+        showScannerPatternMap(mapEntries);
+        setScannerPatternMapVisibleGeometry(true);
+      } else if (!bestResult) {
+        clearScannerPatternMap();
+      }
 
       if (!bestResult && instrumentEntries.length === 0) {
         clearScannerPatternMap();

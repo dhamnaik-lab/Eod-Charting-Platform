@@ -21,6 +21,8 @@ export interface ScannerPatternMapEntry {
   resultKey: string;
   instrument: InstrumentKey;
   date: string;
+  /** First bar of the recognised structure; drawing spans it even when the episode ends off-screen. */
+  patternStartDate?: string;
   scannerName: string;
   scannerId?: string;
   direction?: ScannerDirection;
@@ -64,6 +66,7 @@ export function buildScannerPatternMapEntries(
       resultKey,
       instrument: { exchange: result.exchange, symbol: result.symbol },
       date: result.date,
+      ...(pattern.patternStartDate ? { patternStartDate: pattern.patternStartDate } : {}),
       scannerName: result.scannerName,
       scannerId: result.scannerId,
       direction: result.direction,
