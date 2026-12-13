@@ -85,6 +85,15 @@ import {
   type ScannerPatternMapPriorityFilter,
   type ScannerPatternMapStatusFilter,
 } from '@/features/scanner/scannerPatternMap';
+import {
+  enrichScannerChartPatternResults,
+  formatBreakoutDistance,
+  formatLifecycleStageBadgeText,
+  formatPatternScaleLabel,
+  matchesLifecycleStageFilter,
+  type ResultLifecycleStageFilter,
+} from '@/features/scanner/scannerChartPatternEnrichment';
+import type { ChartPatternLifecycleStage } from '@/features/chartPatterns/types';
 import { isNativeCustomSignalSelection } from '@/features/scanner/nativeCustomSignals';
 import { readNativeScannerCapabilities } from '@/platform/nativeScannerBridge';
 import { ACTIVE_CUSTOM_SIGNAL_SCANNER_ID } from '@/plugins/scanner/signalScanners';
@@ -175,6 +184,8 @@ export function ScannerWindow() {
   const [running, setRunning] = useState(false);
   const [familyFilter, setFamilyFilter] = useState<ResultFamilyFilter>('all');
   const [directionFilter, setDirectionFilter] = useState<ResultDirectionFilter>('all');
+  const [lifecycleStageFilter, setLifecycleStageFilter] = useState<ResultLifecycleStageFilter>('all');
+  const [includeDevelopingPatterns, setIncludeDevelopingPatterns] = useState(true);
   const [minScore, setMinScore] = useState(0);
   const [recentOnly, setRecentOnly] = useState(true);
   const [warningsExpanded, setWarningsExpanded] = useState(false);
@@ -253,10 +264,14 @@ export function ScannerWindow() {
     () => scannerDefinitions.filter((definition) => selectedScannerIdSet.has(definition.id)),
     [scannerDefinitions, selectedScannerIdSet],
   );
-  const selectedChartPatternCount = useMemo(
-    () => scannerDefinitions.filter((definition) => definition.chartPattern && selectedScannerIdSet.has(definition.id)).length,
+  const selectedChartPatternIds = useMemo(
+    () =>
+      scannerDefinitions
+        .filter((definition) => definition.chartPattern && selectedScannerIdSet.has(definition.id))
+        .map((definition) => definition.id),
     [scannerDefinitions, selectedScannerIdSet],
   );
+  const selectedChartPatternCount = selectedChartPatternIds.length;
   const scannerDefinitionById = useMemo(
     () => new Map(scannerDefinitions.map((definition) => [definition.id, definition])),
     [scannerDefinitions],
@@ -265,10 +280,11 @@ export function ScannerWindow() {
     () => formulaResults ? results : filterScannerResults(results, scannerDefinitionById, {
       familyFilter,
       directionFilter,
+      lifecycleStageFilter,
       minScore,
       recentOnly,
     }),
-    [results, scannerDefinitionById, familyFilter, directionFilter, minScore, recentOnly, formulaResults],
+    [results, scannerDefinitionById, familyFilter, directionFilter, lifecycleStageFilter, minScore, recentOnly, formulaResults],
   );
   const patternMapEntries = useMemo(
     () =>
@@ -999,10 +1015,49 @@ export function ScannerWindow() {
         setStatus('Scan cancelled because the active database changed. Results were discarded.');
         return;
       }
-      setResults(output.results);
+
+      let finalResults = output.results;
+      let finalErrors = output.errors;
+      const needsChartPatternEnrichment =
+        !output.cancelled &&
+        (selectedChartPatternIds.length > 0 || output.results.some((result) => Boolean(result.chartPattern)));
+      if (needsChartPatternEnrichment) {
+        setStatus(
+          includeDevelopingPatterns && selectedChartPatternIds.length > 0
+            ? 'Scoring chart patterns, tracking lifecycles, and checking developing setups...'
+            : 'Scoring chart patterns and tracking lifecycles...',
+        );
+        const enrichment = await enrichScannerChartPatternResults(api, {
+          results: output.results,
+          targets,
+          selectedChartPatternIds,
+          includeDeveloping: includeDevelopingPatterns,
+          lookbackBars: effectiveLookbackBars,
+          toDate: toDate || null,
+          priceBasis: scanPriceBasis,
+          ...(scanPriceBasis === 'adjusted'
+            ? { includeDividendAdjustments: false, includeRightsAdjustments: true }
+            : {}),
+          databasePath: scanDatabasePath,
+          shouldCancel,
+        });
+        if (databaseGuard.changed) {
+          setResults([]);
+          setStatus('Scan cancelled because the active database changed. Results were discarded.');
+          return;
+        }
+        if (!enrichment.cancelled) {
+          finalResults = enrichment.results;
+          if (enrichment.errors.length > 0) {
+            finalErrors = [...output.errors, ...enrichment.errors];
+          }
+        }
+      }
+
+      setResults(finalResults);
       setAlertTriggers(output.alertTriggers);
       setActiveAlertReviewTab('latest');
-      setErrors(output.errors);
+      setErrors(finalErrors);
       if (output.alertTriggers.length > 0) {
         // Read settings again so changes made during the scan are not overwritten.
         const latestSettings = await readAppSettings();
@@ -1027,7 +1082,7 @@ export function ScannerWindow() {
         setAlertHistory(nextAlertHistory);
       }
       setActiveSection(output.alertTriggers.length > 0 ? 'alerts' : 'results');
-      setStatus(formatScannerCompletionStatus(output, targets.length));
+      setStatus(formatScannerCompletionStatus({ ...output, results: finalResults, errors: finalErrors }, targets.length));
     } catch (error) {
       setStatus(error instanceof Error ? error.message : 'Scanner run failed.');
     } finally {
@@ -1207,6 +1262,8 @@ export function ScannerWindow() {
         }
       }
 
+      const lifecycleStage = result.chartPattern?.lifecycle?.stage;
+      const breakoutDistancePct = result.chartPattern?.lifecycle?.breakoutDistancePct;
       const candidate = {
         id: `${result.exchange}:${result.symbol}:${result.scannerId}:${result.date}:${Date.now()}`,
         instrument,
@@ -1219,6 +1276,8 @@ export function ScannerWindow() {
         levels: getScannerChartLevels(result),
         geometry: result.chartPattern?.geometry,
         ...(result.priceBasis ? { priceBasis: result.priceBasis } : {}),
+        ...(lifecycleStage ? { lifecycleStage } : {}),
+        ...(typeof breakoutDistancePct === 'number' ? { breakoutDistancePct } : {}),
         // Rectangle / Range is the first direct-editable pattern slice; other patterns remain transient.
         editable: result.chartPattern?.geometry?.family === 'range',
       };
@@ -1245,8 +1304,8 @@ export function ScannerWindow() {
     showScannerPatternMap(patternMapEntries);
     setStatus(
       patternMapEntries.length > 0
-        ? `Pattern Map showing ${patternMapEntries.length} confirmed historical episode${patternMapEntries.length === 1 ? '' : 's'}.`
-        : 'No historical episodes match the current Pattern Map filters.',
+        ? `Pattern Map showing ${patternMapEntries.length} pattern episode${patternMapEntries.length === 1 ? '' : 's'}.`
+        : 'No pattern episodes match the current Pattern Map filters.',
     );
   };
 
@@ -1729,6 +1788,18 @@ export function ScannerWindow() {
                   <span style={labelStyle}>To Date</span>
                   <input type="date" style={inputStyle} value={toDate} onChange={(event) => setToDate(event.target.value)} />
                 </label>
+                {selectedChartPatternCount > 0 ? (
+                  <label style={checkboxFieldStyle} title="Include latest-bar Developing and Near-Breakout chart-pattern candidates alongside confirmed matches.">
+                    <input
+                      type="checkbox"
+                      data-testid="scanner-include-developing-checkbox"
+                      checked={includeDevelopingPatterns}
+                      onChange={(event) => setIncludeDevelopingPatterns(event.target.checked)}
+                      disabled={running}
+                    />
+                    <span>Include developing patterns</span>
+                  </label>
+                ) : null}
                 <button type="button" style={primaryButtonStyle} onClick={() => void handleRun()} disabled={running || !canRunUniverse}>
                   {running
                     ? 'Scanning...'
@@ -1818,6 +1889,21 @@ export function ScannerWindow() {
                     <option value="bullish">Bullish</option>
                     <option value="bearish">Bearish</option>
                     <option value="neutral">Neutral</option>
+                  </select>
+                </label>
+                <label style={filterFieldStyle}>
+                  <span style={labelStyle}>Lifecycle</span>
+                  <select
+                    style={filterInputStyle}
+                    data-testid="scanner-lifecycle-stage-filter"
+                    value={lifecycleStageFilter}
+                    onChange={(event) => setLifecycleStageFilter(event.target.value as ResultLifecycleStageFilter)}
+                  >
+                    <option value="all">All</option>
+                    <option value="developing">Developing / Near Breakout</option>
+                    <option value="active">Active Breakout / Retest</option>
+                    <option value="target-reached">Target Reached</option>
+                    <option value="failed-expired">Failed / Expired</option>
                   </select>
                 </label>
                 <label style={filterFieldStyle}>
@@ -1952,9 +2038,8 @@ export function ScannerWindow() {
                     ) : null}
                   </div>
                   <span>
-                    {patternMapEntries.length} of {historicalPatternResultCount} grouped historical episodes match these filters. Markers stay light and cluster same-date episodes as `+n`; click a marker to inspect one result.
+                    {patternMapEntries.length} of {historicalPatternResultCount} grouped pattern episodes match these filters. Markers stay light and cluster same-date episodes as `+n`; click a marker to inspect one result.
                   </span>
-                  <span>Current scanner output supplies Confirmed episodes only; Developing is reserved for a later candidate-output phase.</span>
                 </div>
               ) : null}
 
@@ -2028,7 +2113,43 @@ export function ScannerWindow() {
                           </td>
                           {resultsTableView === 'compact' ? null : <td style={tdStyle}>{result.reasons?.join('; ') ?? ''}</td>}
                           {resultsTableView === 'pattern-detail' ? (
-                            <td style={tdStyle}>{formatPatternDetails(result)}</td>
+                            <td style={tdStyle}>
+                              {result.chartPattern ? (
+                                <div style={patternDetailCellStyle}>
+                                  <div style={patternDetailHeaderStyle}>
+                                    {result.chartPattern.lifecycle ? (
+                                      <span
+                                        style={lifecycleStageBadgeStyle(result.chartPattern.lifecycle.stage)}
+                                        data-testid="pattern-lifecycle-badge"
+                                      >
+                                        {formatLifecycleStageBadgeText(result.chartPattern.lifecycle.stage)}
+                                      </span>
+                                    ) : null}
+                                    {formatBreakoutDistance(result.chartPattern.lifecycle) ? (
+                                      <span style={patternDetailMetaChipStyle} data-testid="pattern-breakout-distance">
+                                        Dist: {formatBreakoutDistance(result.chartPattern.lifecycle)}
+                                      </span>
+                                    ) : null}
+                                    {result.chartPattern.patternScale ? (
+                                      <span style={patternDetailMetaChipStyle} data-testid="pattern-scale-chip">
+                                        {formatPatternScaleLabel(result.chartPattern.patternScale)}
+                                        {typeof result.chartPattern.patternSpanBars === 'number'
+                                          ? ` (${result.chartPattern.patternSpanBars}b)`
+                                          : ''}
+                                      </span>
+                                    ) : null}
+                                    {typeof result.chartPattern.qualityScore === 'number' ? (
+                                      <span style={patternDetailMetaChipStyle} data-testid="pattern-quality-score">
+                                        Quality: {result.chartPattern.qualityScore}/100
+                                      </span>
+                                    ) : null}
+                                  </div>
+                                  <div style={cellMetaStyle}>{formatPatternDetails(result)}</div>
+                                </div>
+                              ) : (
+                                formatPatternDetails(result)
+                              )}
+                            </td>
                           ) : null}
                           {resultsTableView === 'values' || resultsTableView === 'debug' ? (
                             <td style={tdStyle}>{formatValues(result.values)}</td>
@@ -2668,7 +2789,14 @@ function formatPatternDetails(result: ScannerResult): string {
     return formatValues(result.values) || '-';
   }
 
+  const breakoutDistance = formatBreakoutDistance(pattern.lifecycle);
   return [
+    pattern.lifecycle ? `stage: ${formatLifecycleStageBadgeText(pattern.lifecycle.stage)}` : null,
+    breakoutDistance ? `distance: ${breakoutDistance}` : null,
+    pattern.patternScale
+      ? `scale: ${formatPatternScaleLabel(pattern.patternScale)}${typeof pattern.patternSpanBars === 'number' ? ` (${pattern.patternSpanBars}b)` : ''}`
+      : null,
+    typeof pattern.qualityScore === 'number' ? `quality: ${pattern.qualityScore}/100` : null,
     `family: ${pattern.family}`,
     `confidence: ${pattern.confidence}`,
     pattern.patternStartDate ? `start: ${pattern.patternStartDate}` : null,
@@ -2725,6 +2853,7 @@ function filterScannerResults(
   options: {
     familyFilter: ResultFamilyFilter;
     directionFilter: ResultDirectionFilter;
+    lifecycleStageFilter?: ResultLifecycleStageFilter;
     minScore: number;
     recentOnly: boolean;
   },
@@ -2735,6 +2864,7 @@ function filterScannerResults(
     const family = definition?.chartPattern?.family ?? 'core';
     if (options.familyFilter !== 'all' && options.familyFilter !== family) return false;
     if (options.directionFilter !== 'all' && result.direction !== options.directionFilter) return false;
+    if (options.lifecycleStageFilter && !matchesLifecycleStageFilter(result, options.lifecycleStageFilter)) return false;
     if ((result.score ?? 0) < options.minScore) return false;
     if (recentCutoff && result.date < recentCutoff) return false;
     return true;
@@ -3373,4 +3503,55 @@ function dailyPresetButtonStyle(active: boolean): React.CSSProperties {
     cursor: 'pointer',
     transition: 'all 0.15s ease-in-out',
   };
+}
+
+const patternDetailCellStyle: React.CSSProperties = {
+  display: 'flex',
+  flexDirection: 'column',
+  gap: 4,
+};
+
+const patternDetailHeaderStyle: React.CSSProperties = {
+  display: 'flex',
+  flexWrap: 'wrap',
+  alignItems: 'center',
+  gap: 4,
+};
+
+const patternDetailMetaChipStyle: React.CSSProperties = {
+  display: 'inline-block',
+  padding: '1px 6px',
+  borderRadius: 3,
+  fontSize: 11,
+  background: 'var(--bg2)',
+  border: '1px solid var(--border)',
+  color: 'var(--text)',
+  whiteSpace: 'nowrap',
+};
+
+function lifecycleStageBadgeStyle(stage: ChartPatternLifecycleStage): React.CSSProperties {
+  const base: React.CSSProperties = {
+    display: 'inline-block',
+    padding: '1px 6px',
+    borderRadius: 3,
+    fontSize: 11,
+    fontWeight: 600,
+    whiteSpace: 'nowrap',
+  };
+  switch (stage) {
+    case 'near-breakout':
+      return { ...base, background: 'rgba(245, 158, 11, 0.18)', color: '#f59e0b', border: '1px solid rgba(245, 158, 11, 0.45)' };
+    case 'developing':
+      return { ...base, background: 'rgba(59, 130, 246, 0.16)', color: '#60a5fa', border: '1px solid rgba(59, 130, 246, 0.4)' };
+    case 'breakout':
+    case 'confirmed':
+    case 'retest':
+      return { ...base, background: 'rgba(16, 185, 129, 0.16)', color: '#34d399', border: '1px solid rgba(16, 185, 129, 0.4)' };
+    case 'target-reached':
+      return { ...base, background: 'rgba(34, 197, 94, 0.22)', color: '#4ade80', border: '1px solid rgba(34, 197, 94, 0.5)' };
+    case 'failed':
+      return { ...base, background: 'rgba(239, 68, 68, 0.16)', color: '#f87171', border: '1px solid rgba(239, 68, 68, 0.4)' };
+    case 'expired':
+      return { ...base, background: 'rgba(148, 163, 184, 0.16)', color: '#94a3b8', border: '1px solid rgba(148, 163, 184, 0.35)' };
+  }
 }

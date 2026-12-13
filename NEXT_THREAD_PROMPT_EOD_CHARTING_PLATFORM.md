@@ -1,3 +1,8 @@
+## Auto Chart Patterns ACP-06 complete locally on `feat/acp06-pattern-scanner-lifecycle-ui` (14 December 2026 IST)
+
+- **Completed (Phase 1 — ACP-06):** Pattern Scanner UI & Lifecycle Readout implemented and verified on `feat/acp06-pattern-scanner-lifecycle-ui` off `main @ 93dcba6` (TypeScript-only: `scannerChartPatternEnrichment.ts`, `scannerChartPriceBasis.ts`, `ScannerWindow.tsx`, `ScannerWindowLifecycleACP06.test.ts`, `scanDatabaseBinding.test.ts`). `typecheck:renderer`, focused Vitest (35/35), full Vitest (2,425 passed | 1 skipped), `build:renderer`, and `git diff --check` PASS (0 ACP-06 doc link errors). [ACP-06 record](docs/changes/2026-12-14_ACP06_PATTERN_SCANNER_LIFECYCLE_UI.md) · [Handoff](HANDOFF.md)
+- **Next in queue:** Review/PR/merge `feat/acp06-pattern-scanner-lifecycle-ui` (portable Windows rebuild needed for desktop runtime testing of Scanner Window lifecycle UI), then start **Phase 2 — ACP-04C** (`feat/acp04c-520bar-multiscale-parity`: `520`-bar Rust + TS window & multi-scale ZigZag `NS-R3` parity), followed by **ACP-07**, **ACP-08**, and **ACP-09**.
+
 ## Auto Chart Patterns (ACP-01 through ACP-05B2) merged on `main @ 6a47d67d` — awaiting portable rebuild & desktop acceptance (13 December 2026 IST)
 
 - **Merged on `main @ 6a47d67d`:** **ACP-01** (`#220`), **ACP-02** (`#221`), **ACP-03** (`#222`), **ACP-02C** (`#223`), **ACP-04A/B** (`#224`), **ACP-05A** (`#225`), **ACP-05B1** (`#226`), and **ACP-05B2** (`#227`), all `Renderer CI` PASS alongside Phase 4 (`#229`). Feature branches retained. See [Handoff](HANDOFF.md) and [Feature status](FEATURE_STATUS_MATRIX_EOD_CHARTING_PLATFORM.md).
