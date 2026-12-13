@@ -3,7 +3,7 @@
   "checkpoint_id": "01M9R7A7JZ31SPEMRQRMN4HZ4G",
   "strategy": "manual-commit",
   "branch": "codex/phase3-post-merge-docs",
-  "checkpoints_count": 33,
+  "checkpoints_count": 41,
   "files_touched": [
     "AGENTS.md",
     "ARCHITECTURE_CURRENT_EOD_CHARTING_PLATFORM.md",
@@ -24,8 +24,15 @@
     "src-tauri-shell/src/bhavcopy/tests.rs",
     "src-tauri-shell/src/database.rs",
     "src-tauri-shell/src/database/bootstrap.rs",
+    "src-tauri-shell/src/database/bse_identity_imports.rs",
+    "src-tauri-shell/src/database/bse_identity_imports/master_transport.rs",
+    "src-tauri-shell/src/database/bse_identity_imports/master_transport/tests.rs",
     "src-tauri-shell/src/database/connection_registry.rs",
     "src-tauri-shell/src/database/corporate_action_imports.rs",
+    "src-tauri-shell/src/database/corporate_action_imports/bse_fetch.rs",
+    "src-tauri-shell/src/database/corporate_action_imports/bse_identity_mapping.rs",
+    "src-tauri-shell/src/database/corporate_action_imports/reconciliation_preflight.rs",
+    "src-tauri-shell/src/database/corporate_action_imports/reconciliation_preflight/tests.rs",
     "src-tauri-shell/src/database/database_use.rs",
     "src-tauri-shell/src/database/eod_data.rs",
     "src-tauri-shell/src/database/instrument_mutations.rs",
@@ -125,25 +132,32 @@
       "compact_transcript": "/5/transcript.jsonl",
       "content_hash": "/5/content_hash.txt",
       "prompt": "/5/prompt.txt"
+    },
+    {
+      "metadata": "/6/metadata.json",
+      "transcript": "/6/full.jsonl",
+      "compact_transcript": "/6/transcript.jsonl",
+      "content_hash": "/6/content_hash.txt",
+      "prompt": "/6/prompt.txt"
     }
   ],
   "token_usage": {
-    "input_tokens": 1243048,
+    "input_tokens": 1869244,
     "cache_creation_tokens": 0,
-    "cache_read_tokens": 83309184,
-    "output_tokens": 191426,
-    "api_call_count": 646,
+    "cache_read_tokens": 110112128,
+    "output_tokens": 240637,
+    "api_call_count": 863,
     "subagent_tokens_complete": true
   },
   "redaction": {
-    "replacements": 38873,
+    "replacements": 50165,
     "layers": {
       "betterleaks": 0,
       "connection_string": 0,
       "credential_key": 0,
       "credential_value": 0,
       "credentialed_uri": 0,
-      "entropy": 38873,
+      "entropy": 50165,
       "key_context": 0,
       "provider_token": 0,
       "shell_stdin": 0
