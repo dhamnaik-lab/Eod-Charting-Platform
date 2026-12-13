@@ -10,6 +10,7 @@ const DEFAULT_CONFIG: ScannerWorkspaceConfig = {
   selectedWatchlistIds: [],
   selectedScannerIds: [],
   lookbackBars: 800,
+  searchMode: 'latest',
   maxSymbols: 100,
   executionMode: 'responsive',
   familyFilter: 'all',
@@ -40,5 +41,32 @@ describe('scannerWorkspace normalization', () => {
 
     const normalized = normalizeScannerWorkspaceConfig(raw, DEFAULT_CONFIG);
     expect(normalized.activeSection).toBe('run');
+  });
+
+  it('decouples searchMode from lookbackBars while migrating legacy All-history workspaces (ACP-02C)', () => {
+    // Bounded lookback + Historical search mode persists cleanly
+    expect(
+      normalizeScannerWorkspaceConfig({ lookbackBars: 800, searchMode: 'historical' }, DEFAULT_CONFIG),
+    ).toMatchObject({ lookbackBars: 800, searchMode: 'historical' });
+
+    // All history + Latest-only search mode persists cleanly
+    expect(
+      normalizeScannerWorkspaceConfig({ lookbackBars: null, searchMode: 'latest' }, DEFAULT_CONFIG),
+    ).toMatchObject({ lookbackBars: null, searchMode: 'latest' });
+
+    // Legacy workspace without searchMode and lookbackBars === null migrates to historical
+    expect(
+      normalizeScannerWorkspaceConfig({ lookbackBars: null }, DEFAULT_CONFIG),
+    ).toMatchObject({ lookbackBars: null, searchMode: 'historical' });
+
+    // Legacy workspace without searchMode and bounded lookbackBars defaults to latest
+    expect(
+      normalizeScannerWorkspaceConfig({ lookbackBars: 250 }, DEFAULT_CONFIG),
+    ).toMatchObject({ lookbackBars: 250, searchMode: 'latest' });
+
+    // Invalid searchMode falls back to default
+    expect(
+      normalizeScannerWorkspaceConfig({ lookbackBars: 250, searchMode: 'invalid' }, DEFAULT_CONFIG),
+    ).toMatchObject({ lookbackBars: 250, searchMode: 'latest' });
   });
 });

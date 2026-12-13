@@ -1,11 +1,17 @@
 import { describe, expect, it, vi } from 'vitest';
 import type { EodRow, Watchlist } from '@/platform';
 import { loadCompleteChartHistory } from '@/features/chartPatterns/scanService';
+import { canRunNatively } from '@/features/scanner/nativeScannerRun';
 import {
   DEFAULT_LOOKBACK_BARS,
+  estimateHistoricalEndpointsForLookback,
+  getLookbackPresetValue,
+  isHistoricalSearchMode,
   parseLookbackBars,
   parseLookbackDraft,
+  parseLookbackPresetSelection,
   parseLookbackSelection,
+  resolveScannerSearchMode,
   resolveScannerTargets,
 } from '@/plugins/scanner/scannerRunConfig';
 import { runCoreEodScannerBatch } from '@/plugins/scanner/scannerRunner';
@@ -63,6 +69,80 @@ describe('scanner history and scope', () => {
     const rows = makeRows(1200);
     expect(mapEodRowsToScannerBars('NIFTY500', rows, 800)).toHaveLength(800);
     expect(mapEodRowsToScannerBars('NIFTY500', rows, null)).toHaveLength(1200);
+  });
+
+  it('maps lookback presets, decoupled search modes, and bounded historical endpoint estimates (ACP-02C)', () => {
+    expect(getLookbackPresetValue(250)).toBe('250');
+    expect(getLookbackPresetValue(800)).toBe('800');
+    expect(getLookbackPresetValue(2000)).toBe('2000');
+    expect(getLookbackPresetValue(500)).toBe('custom');
+    expect(getLookbackPresetValue(null)).toBe('all');
+
+    expect(parseLookbackPresetSelection('250', '800')).toBe(250);
+    expect(parseLookbackPresetSelection('2000', '800')).toBe(2000);
+    expect(parseLookbackPresetSelection('custom', '600')).toBe(600);
+    expect(parseLookbackPresetSelection('all', '800')).toBeNull();
+
+    expect(isHistoricalSearchMode('latest')).toBe(false);
+    expect(isHistoricalSearchMode('historical')).toBe(true);
+    expect(resolveScannerSearchMode('historical', 250)).toBe('historical');
+    expect(resolveScannerSearchMode('latest', null)).toBe('latest');
+    expect(resolveScannerSearchMode(undefined, null)).toBe('historical');
+    expect(resolveScannerSearchMode(undefined, 800)).toBe('latest');
+
+    // Bounded historical estimate caps sample bars by lookbackBars
+    expect(estimateHistoricalEndpointsForLookback(5000, 250, 10)).toBe((250 - 19) * 10);
+    expect(estimateHistoricalEndpointsForLookback(5000, null, 2)).toBe((5000 - 19) * 2);
+    expect(estimateHistoricalEndpointsForLookback(100, 800, 3)).toBe((100 - 19) * 3);
+
+    // Native Rust scanner supports bounded historical chart-pattern scans directly
+    expect(canRunNatively(['chart_rectangle_range'], undefined, true, 250)).toBe(true);
+    expect(canRunNatively(['chart_rectangle_range'], undefined, true, 800)).toBe(true);
+    expect(canRunNatively(['chart_rectangle_range'], undefined, false, null)).toBe(true);
+  });
+
+  it('supports bounded historical pattern scans and latest-only full-history scans independently (ACP-02C)', async () => {
+    const rows = makeRangeRows(60);
+    const getEodData = vi.fn().mockResolvedValue({
+      requestedSymbol: 'RANGE',
+      requestedExchange: 'NSE',
+      adjusted: false,
+      includeDividendAdjustments: false,
+      includeRightsAdjustments: false,
+      instrument: null,
+      bars: rows,
+      events: [],
+    });
+
+    // Bounded 30-bar lookback + Historical search mode returns grouped historical episodes only within the last 30 bars
+    const boundedHistorical = await runCoreEodScannerBatch(
+      { getEodData },
+      {
+        targets: [{ symbol: 'RANGE', exchange: 'NSE' }],
+        scannerIds: ['chart_rectangle_range'],
+        lookbackBars: 30,
+        evaluateHistory: true,
+      },
+    );
+    const earliestAllowedDate = rows[rows.length - 30]!.date;
+    expect(boundedHistorical.results.length).toBeGreaterThan(0);
+    expect(boundedHistorical.results.every((result) => Boolean(result.history))).toBe(true);
+    expect(boundedHistorical.results.every((result) => result.date >= earliestAllowedDate)).toBe(true);
+
+    // All history (lookbackBars: null) + Latest-only search mode evaluates only the latest bar without history grouping
+    const fullHistoryLatestOnly = await runCoreEodScannerBatch(
+      { getEodData },
+      {
+        targets: [{ symbol: 'RANGE', exchange: 'NSE' }],
+        scannerIds: ['chart_rectangle_range'],
+        lookbackBars: null,
+        evaluateHistory: false,
+      },
+    );
+    expect(fullHistoryLatestOnly.results.every((result) => result.history === undefined)).toBe(true);
+    expect(
+      fullHistoryLatestOnly.results.every((result) => result.date === rows[rows.length - 1]!.date),
+    ).toBe(true);
   });
 
   it.each([0, 1, 2])(
