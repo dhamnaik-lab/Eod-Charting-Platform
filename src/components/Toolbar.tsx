@@ -5,8 +5,12 @@ import { getDesktopApi } from '@/platform';
 import { getActiveChartTab, useChartStore } from '@/store/chartStore';
 import { useUiStore } from '@/store/uiStore';
 import { chartPatternScannerDefinitions, runChartPatternScanner } from '@/features/chartPatterns';
-import { resolveToolbarChartPatternSelection } from '@/features/chartPatterns/evaluation';
+import {
+  DEFAULT_TOOLBAR_CHART_PATTERN_IDS,
+  resolveToolbarChartPatternSelection,
+} from '@/features/chartPatterns/evaluation';
 import { loadCompleteChartHistory, scannerHistoryMatchesChart } from '@/features/chartPatterns/scanService';
+import { runToolbarChartPatternEvaluation } from '@/features/chartPatterns/toolbarChartPatternService';
 import {
   createChartPatternEvaluationExecutor,
   type ChartPatternEvaluationExecutor,
@@ -19,6 +23,8 @@ import { detectPatterns, SUPPORTED_PATTERNS } from '@/engine/Patterns';
 import { ChartHeader } from './ChartHeader';
 import { CustomFormulaDialog } from './CustomFormulaDialog';
 import { CompareOverlayDialog } from './CompareOverlayDialog';
+
+export { DEFAULT_TOOLBAR_CHART_PATTERN_IDS };
 
 export function Toolbar() {
   const chartTabs = useChartStore((state) => state.chartTabs);
@@ -218,15 +224,20 @@ export function Toolbar() {
       }
 
       const { scannerIds, minScore } = resolveToolbarChartPatternSelection();
-      const executor =
-        chartPatternExecutorRef.current ??
-        (chartPatternExecutorRef.current = createChartPatternEvaluationExecutor());
-      const evaluation = await executor.evaluateToolbar({
+      const evaluation = await runToolbarChartPatternEvaluation({
         target: { exchange: instrument.exchange, symbol: instrument.symbol },
         bars,
         scannerIds,
         minScore,
+        timeframe: activeTab.timeframe,
+        priceBasis,
+        databasePath,
+        getActiveDatabasePath: () => useChartStore.getState().snapshot?.activeDatabasePath ?? null,
         executionMode: typeof Worker === 'undefined' ? 'responsive' : 'fast',
+        getWorkerExecutor: () =>
+          chartPatternExecutorRef.current ??
+          (chartPatternExecutorRef.current = createChartPatternEvaluationExecutor()),
+        shouldCancel: () => scanRequestId !== chartPatternScanRequestIdRef.current,
       });
       if (evaluation.cancelled || scanRequestId !== chartPatternScanRequestIdRef.current) {
         return;
@@ -565,10 +576,7 @@ export function runActiveChartPatternScan(
   instrument: { exchange: string; symbol: string },
   bars: EodBar[],
 ): ScannerResult[] {
-  const results: ScannerResult[] = [];
-  const seen = new Set<string>();
-
-  // Evaluate user-selected chart patterns (or default macro patterns when no custom selection is stored)
+  // Evaluate user-selected chart patterns (or default 40 confirmed macro patterns when no custom selection is stored)
   let selectedIds: Set<string> | null = null;
   if (typeof window !== 'undefined' && window.localStorage) {
     try {
@@ -581,16 +589,34 @@ export function runActiveChartPatternScan(
       }
     } catch {}
   }
-  const minScore = selectedIds ? 40 : 65;
+  const unconfirmedNeutralIds = new Set([
+    'chart_rectangle_range',
+    'chart_diamond_pattern',
+    'chart_broadening_formation',
+    'chart_coil_volatility_squeeze',
+  ]);
   const macroDefinitions = chartPatternScannerDefinitions.filter((definition) => {
     const family = definition.chartPattern?.family;
     if (selectedIds) return selectedIds.has(definition.id);
     const isCandleMicro = definition.id.includes('mat_hold') || definition.id.includes('three_methods');
-    return family !== 'gap' && definition.scannerType !== 'gap' && !isCandleMicro;
+    return (
+      family !== 'gap' &&
+      definition.scannerType !== 'gap' &&
+      !isCandleMicro &&
+      !unconfirmedNeutralIds.has(definition.id)
+    );
   });
+
+  if (macroDefinitions.length === 0 || bars.length < ACTIVE_CHART_PATTERN_MIN_BARS) {
+    return [];
+  }
+
+  const completedGroups: ScannerResult[] = [];
+  const activeGroups = new Map<string, ScannerResult>();
 
   for (let endIndex = ACTIVE_CHART_PATTERN_MIN_BARS; endIndex <= bars.length; endIndex += 1) {
     const contextBars = bars.slice(Math.max(0, endIndex - ACTIVE_CHART_PATTERN_CONTEXT_BARS), endIndex);
+    const activeKeys = new Set<string>();
     macroDefinitions.forEach((definition) => {
       const result = runChartPatternScanner(
         {
@@ -601,25 +627,42 @@ export function runActiveChartPatternScan(
         },
         definition,
       );
-      if (!result?.matched || (result.score ?? 0) < minScore) {
+      if (!result?.matched || !result.chartPattern) {
         return;
       }
-      const key = `${result.scannerId}:${result.date}:${result.direction ?? ''}`;
-      if (seen.has(key)) {
+      const key = `${result.scannerId}:${result.direction ?? ''}`;
+      activeKeys.add(key);
+      const active = activeGroups.get(key);
+      if (active?.history) {
+        active.history.lastMatchedDate = result.date;
+        active.history.matchCount += 1;
         return;
       }
-      seen.add(key);
-      results.push({
+      activeGroups.set(key, {
         ...result,
         history: {
-          firstMatchedDate: result.chartPattern?.patternStartDate ?? result.date,
+          firstMatchedDate: result.date,
           lastMatchedDate: result.date,
           matchCount: 1,
         },
       });
     });
+
+    activeGroups.forEach((group, key) => {
+      if (!activeKeys.has(key)) {
+        completedGroups.push(group);
+        activeGroups.delete(key);
+      }
+    });
   }
-  return clusterNearbyMacroResults(results, bars);
+
+  completedGroups.push(...activeGroups.values());
+  return completedGroups.sort(
+    (first, second) =>
+      second.date.localeCompare(first.date) ||
+      first.scannerId.localeCompare(second.scannerId) ||
+      (first.direction ?? '').localeCompare(second.direction ?? ''),
+  );
 }
 
 function clusterNearbyMacroResults(results: ScannerResult[], bars: EodBar[]): ScannerResult[] {
@@ -652,27 +695,8 @@ function getAllCandlestickPatternIds(): string[] {
 }
 
 const ACTIVE_CHART_PATTERN_MIN_BARS = 20;
-const ACTIVE_CHART_PATTERN_CONTEXT_BARS = 220;
+const ACTIVE_CHART_PATTERN_CONTEXT_BARS = 260;
 const TOOLBAR_CHART_PATTERN_STORAGE_KEY = 'eod-chart.toolbar-chart-patterns.ids.v1';
-const UNCONFIRMED_NEUTRAL_PATTERN_IDS = new Set([
-  'chart_rectangle_range',
-  'chart_diamond_pattern',
-  'chart_broadening_formation',
-  'chart_coil_volatility_squeeze',
-]);
-
-export const DEFAULT_TOOLBAR_CHART_PATTERN_IDS: string[] = chartPatternScannerDefinitions
-  .filter((definition) => {
-    const family = definition.chartPattern?.family;
-    const isCandleMicro = definition.id.includes('mat_hold') || definition.id.includes('three_methods');
-    return (
-      family !== 'gap' &&
-      definition.scannerType !== 'gap' &&
-      !isCandleMicro &&
-      !UNCONFIRMED_NEUTRAL_PATTERN_IDS.has(definition.id)
-    );
-  })
-  .map((definition) => definition.id);
 
 export function readStoredToolbarChartPatternIds(): string[] {
   if (typeof window === 'undefined' || !window.localStorage) {

@@ -7,6 +7,7 @@ import {
 } from '@/features/chartPatterns/evaluation';
 import { chartPatternScannerDefinitions, runChartPatternScanner } from '@/features/chartPatterns';
 import { loadCompleteChartHistory, scannerHistoryMatchesChart } from '@/features/chartPatterns/scanService';
+import { runToolbarChartPatternEvaluation } from '@/features/chartPatterns/toolbarChartPatternService';
 import { getLoadedScannerPriceBasis, resolveScannerOverlayPriceBasis, sameScannerPriceBasis } from '@/plugins/scanner/scannerChartPriceBasis';
 import { buildScannerPatternMapEntries } from '@/plugins/scanner/scannerPatternMap';
 import { buildScannerTimeframeBars } from '@/plugins/scanner/scannerChartTimeframe';
@@ -49,10 +50,11 @@ function setup(afterRead?: (state: any) => void, timeframe: WorkspaceTimeframe =
     activeTab, isChartPatternActive:false, scannerPatternMap:null, getDesktopApi:() => ({ getEodData }),
     useChartStore:{ getState:() => state }, getActiveChartTab:store.getActiveChartTab,
     loadCompleteChartHistory, scannerHistoryMatchesChart, getLoadedScannerPriceBasis, sameScannerPriceBasis, buildScannerTimeframeBars,
-    resolveToolbarChartPatternSelection, chartPatternExecutorRef, createChartPatternEvaluationExecutor: () => chartPatternExecutorRef.current,
+    resolveToolbarChartPatternSelection, runToolbarChartPatternEvaluation, chartPatternExecutorRef,
+    createChartPatternEvaluationExecutor: () => chartPatternExecutorRef.current,
     chartPatternScanRequestIdRef, selectBestChartPatternResult:toolbar.selectBestChartPatternResult,
     chartPatternScannerDefinitions, buildScannerPatternMapEntries, getScannerChartLevels:toolbar.getScannerChartLevels,
-    ACTIVE_CHART_PATTERN_CONTEXT_BARS:220, showScannerChartOverlay, addToast,
+    ACTIVE_CHART_PATTERN_CONTEXT_BARS:260, showScannerChartOverlay, addToast,
     clearScannerChartOverlay:vi.fn(), clearScannerPatternMap, setChartPatternScanRunning:vi.fn(),
     showScannerPatternMap, setScannerPatternMapVisibleGeometry,
   });

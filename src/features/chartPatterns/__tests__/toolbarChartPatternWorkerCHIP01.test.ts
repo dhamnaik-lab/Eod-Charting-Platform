@@ -118,7 +118,7 @@ describe('CHIP-01: toolbar chart-pattern worker evaluation and clustering', () =
 
   it('produces exact result parity with runActiveChartPatternScan across 260/520/1000-bar histories', async () => {
     const { scannerIds, minScore } = resolveToolbarChartPatternSelection(null);
-    expect(minScore).toBe(65);
+    expect(minScore).toBe(0);
     expect(scannerIds.length).toBeGreaterThan(0);
 
     for (const length of [19, 260, 520, 1000]) {
@@ -136,7 +136,7 @@ describe('CHIP-01: toolbar chart-pattern worker evaluation and clustering', () =
     }
   }, 60_000);
 
-  it('preserves custom localStorage pattern selection, minScore=40, empty selection, and malformed fallback', async () => {
+  it('preserves custom localStorage pattern selection, unified minScore=0, empty selection, and malformed fallback', async () => {
     const bars = makeHeadAndShouldersHistory();
     const storageMap = new Map<string, string>();
     const customToolbar = loadSourceFunctions(
@@ -158,7 +158,7 @@ describe('CHIP-01: toolbar chart-pattern worker evaluation and clustering', () =
     // Custom subset
     storageMap.set(TOOLBAR_CHART_PATTERN_STORAGE_KEY, JSON.stringify(['chart_head_shoulders', 'nonexistent_id']));
     const customSelection = resolveToolbarChartPatternSelection(mockStorage);
-    expect(customSelection).toEqual({ scannerIds: ['chart_head_shoulders'], minScore: 40 });
+    expect(customSelection).toEqual({ scannerIds: ['chart_head_shoulders'], minScore: 0 });
     const customEval = await evaluateToolbarChartPatterns({
       target: INSTRUMENT,
       bars,
@@ -171,7 +171,7 @@ describe('CHIP-01: toolbar chart-pattern worker evaluation and clustering', () =
     // Empty array selection
     storageMap.set(TOOLBAR_CHART_PATTERN_STORAGE_KEY, JSON.stringify([]));
     const emptySelection = resolveToolbarChartPatternSelection(mockStorage);
-    expect(emptySelection).toEqual({ scannerIds: [], minScore: 40 });
+    expect(emptySelection).toEqual({ scannerIds: [], minScore: 0 });
     const emptyEval = await evaluateToolbarChartPatterns({
       target: INSTRUMENT,
       bars,
@@ -181,10 +181,10 @@ describe('CHIP-01: toolbar chart-pattern worker evaluation and clustering', () =
     expect(emptyEval.results).toEqual([]);
     expect(customToolbar.runActiveChartPatternScan(INSTRUMENT, bars)).toEqual([]);
 
-    // Malformed JSON falls back to default macro minScore=65
+    // Malformed JSON falls back to default macro selection with unified minScore=0
     storageMap.set(TOOLBAR_CHART_PATTERN_STORAGE_KEY, '{bad-json');
     const fallbackSelection = resolveToolbarChartPatternSelection(mockStorage);
-    expect(fallbackSelection.minScore).toBe(65);
+    expect(fallbackSelection.minScore).toBe(0);
     const fallbackEval = await evaluateToolbarChartPatterns({
       target: INSTRUMENT,
       bars,
@@ -246,7 +246,7 @@ describe('CHIP-01: toolbar chart-pattern worker evaluation and clustering', () =
       target: INSTRUMENT,
       bars,
       scannerIds: ['chart_head_shoulders'],
-      minScore: 40,
+      minScore: 0,
       executionMode: 'fast',
     });
     expect(MockWorker.instances).toHaveLength(1);
@@ -257,7 +257,7 @@ describe('CHIP-01: toolbar chart-pattern worker evaluation and clustering', () =
       input: {
         target: INSTRUMENT,
         scannerIds: ['chart_head_shoulders'],
-        minScore: 40,
+        minScore: 0,
         executionMode: 'fast',
       },
     });
@@ -275,7 +275,7 @@ describe('CHIP-01: toolbar chart-pattern worker evaluation and clustering', () =
       target: INSTRUMENT,
       bars,
       scannerIds: ['chart_head_shoulders'],
-      minScore: 40,
+      minScore: 0,
       executionMode: 'fast',
     });
     expect(MockWorker.instances).toHaveLength(2);
@@ -324,7 +324,7 @@ describe('CHIP-01: toolbar chart-pattern worker evaluation and clustering', () =
       target: INSTRUMENT,
       bars,
       scannerIds: ['chart_head_shoulders'],
-      minScore: 40,
+      minScore: 0,
       executionMode: 'fast',
     });
     worker2.emitError('Worker crashed');
@@ -336,7 +336,7 @@ describe('CHIP-01: toolbar chart-pattern worker evaluation and clustering', () =
       target: INSTRUMENT,
       bars,
       scannerIds: ['chart_head_shoulders'],
-      minScore: 40,
+      minScore: 0,
       executionMode: 'fast',
     });
     expect(MockWorker.instances).toHaveLength(3);
@@ -349,7 +349,7 @@ describe('CHIP-01: toolbar chart-pattern worker evaluation and clustering', () =
         target: INSTRUMENT,
         bars,
         scannerIds: ['chart_head_shoulders'],
-        minScore: 40,
+        minScore: 0,
         executionMode: 'fast',
       }),
     ).resolves.toEqual({ results: [], cancelled: true });
@@ -365,7 +365,7 @@ describe('CHIP-01: toolbar chart-pattern worker evaluation and clustering', () =
       target: INSTRUMENT,
       bars,
       scannerIds: ['chart_head_shoulders', 'chart_double_bottom'],
-      minScore: 40,
+      minScore: 0,
       executionMode: 'responsive',
     });
     executor.cancel();
@@ -373,7 +373,7 @@ describe('CHIP-01: toolbar chart-pattern worker evaluation and clustering', () =
       target: INSTRUMENT,
       bars: makeHeadAndShouldersHistory(),
       scannerIds: ['chart_head_shoulders'],
-      minScore: 40,
+      minScore: 0,
       executionMode: 'responsive',
     });
 
@@ -410,7 +410,7 @@ describe('CHIP-01: toolbar chart-pattern worker evaluation and clustering', () =
           target: INSTRUMENT,
           bars,
           scannerIds: ['chart_head_shoulders'],
-          minScore: 40,
+          minScore: 0,
           executionMode: 'fast',
         },
       },
@@ -442,7 +442,7 @@ describe('CHIP-01: toolbar chart-pattern worker evaluation and clustering', () =
     });
   });
 
-  it('produces exact parity with runActiveChartPatternScan when all 54 patterns (minScore=40) are enabled via localStorage', async () => {
+  it('produces exact parity with runActiveChartPatternScan when all 54 patterns are enabled via localStorage', async () => {
     const allIds = chartPatternScannerDefinitions.map((definition) => definition.id);
     expect(allIds).toHaveLength(54);
     const storageMap = new Map<string, string>([
@@ -464,7 +464,7 @@ describe('CHIP-01: toolbar chart-pattern worker evaluation and clustering', () =
 
     const bars = makeSyntheticHistory(420);
     const selection = resolveToolbarChartPatternSelection({ getItem: (key) => storageMap.get(key) ?? null });
-    expect(selection).toEqual({ scannerIds: allIds, minScore: 40 });
+    expect(selection).toEqual({ scannerIds: allIds, minScore: 0 });
 
     const expected = customToolbar.runActiveChartPatternScan(INSTRUMENT, bars);
     const actual = await evaluateToolbarChartPatterns({
@@ -497,7 +497,7 @@ describe('CHIP-01: toolbar chart-pattern worker evaluation and clustering', () =
         target: INSTRUMENT,
         bars,
         scannerIds: ['chart_head_shoulders'],
-        minScore: 40,
+        minScore: 0,
         executionMode: 'fast',
       }),
     ).rejects.toThrow('CSP blocked worker creation');
@@ -509,7 +509,7 @@ describe('CHIP-01: toolbar chart-pattern worker evaluation and clustering', () =
       target: INSTRUMENT,
       bars,
       scannerIds: ['chart_head_shoulders'],
-      minScore: 40,
+      minScore: 0,
       executionMode: 'fast',
     });
     expect(MockWorker.instances).toHaveLength(1);
@@ -523,7 +523,7 @@ describe('CHIP-01: toolbar chart-pattern worker evaluation and clustering', () =
       target: INSTRUMENT,
       bars,
       scannerIds: ['chart_head_shoulders'],
-      minScore: 40,
+      minScore: 0,
       executionMode: 'fast',
     });
     expect(MockWorker.instances).toHaveLength(2);
@@ -550,7 +550,7 @@ describe('CHIP-01: toolbar chart-pattern worker evaluation and clustering', () =
         target: INSTRUMENT,
         bars,
         scannerIds: ['chart_head_shoulders'],
-        minScore: 40,
+        minScore: 0,
         executionMode: 'fast',
       }),
     ).rejects.toThrow('DataCloneError');
@@ -561,7 +561,7 @@ describe('CHIP-01: toolbar chart-pattern worker evaluation and clustering', () =
       target: INSTRUMENT,
       bars,
       scannerIds: ['chart_head_shoulders'],
-      minScore: 40,
+      minScore: 0,
       executionMode: 'fast',
     });
     worker2.emitMessage({
@@ -582,7 +582,7 @@ describe('CHIP-01: toolbar chart-pattern worker evaluation and clustering', () =
       target: INSTRUMENT,
       bars: makeSyntheticHistory(200),
       scannerIds: ['chart_head_shoulders'],
-      minScore: 40,
+      minScore: 0,
       executionMode: 'responsive',
     });
     const scannerPromise = executor.evaluate({

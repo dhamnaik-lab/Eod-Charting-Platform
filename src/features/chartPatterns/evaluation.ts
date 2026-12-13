@@ -8,10 +8,31 @@ import type {
 
 const MIN_HISTORICAL_ENDPOINT_BARS = 20;
 const MAX_PATTERN_WINDOW_BARS = 260;
-const HISTORY_PROGRESS_INTERVAL = 25;
-export const TOOLBAR_CHART_PATTERN_MIN_BARS = 20;
-export const TOOLBAR_CHART_PATTERN_CONTEXT_BARS = 220;
+export const CHART_PATTERN_HISTORY_WINDOW_BARS = MAX_PATTERN_WINDOW_BARS;
+export const TOOLBAR_CHART_PATTERN_MIN_BARS = MIN_HISTORICAL_ENDPOINT_BARS;
+export const TOOLBAR_CHART_PATTERN_CONTEXT_BARS = MAX_PATTERN_WINDOW_BARS;
 export const TOOLBAR_CHART_PATTERN_STORAGE_KEY = 'eod-chart.toolbar-chart-patterns.ids.v1';
+export const TOOLBAR_CHART_PATTERN_DEFAULT_MIN_SCORE = 0;
+
+const UNCONFIRMED_NEUTRAL_PATTERN_IDS = new Set([
+  'chart_rectangle_range',
+  'chart_diamond_pattern',
+  'chart_broadening_formation',
+  'chart_coil_volatility_squeeze',
+]);
+
+export const DEFAULT_TOOLBAR_CHART_PATTERN_IDS: string[] = chartPatternScannerDefinitions
+  .filter((definition) => {
+    const family = definition.chartPattern?.family;
+    const isCandleMicro = definition.id.includes('mat_hold') || definition.id.includes('three_methods');
+    return (
+      family !== 'gap' &&
+      definition.scannerType !== 'gap' &&
+      !isCandleMicro &&
+      !UNCONFIRMED_NEUTRAL_PATTERN_IDS.has(definition.id)
+    );
+  })
+  .map((definition) => definition.id);
 
 export type ScannerExecutionMode = 'responsive' | 'fast';
 
@@ -71,26 +92,34 @@ export function evaluateChartPatternDefinitions(
   });
 }
 
-export async function evaluateChartPatterns({
+export function sortToolbarChartPatternResults(results: ScannerResult[]): ScannerResult[] {
+  return [...results].sort(
+    (first, second) =>
+      second.date.localeCompare(first.date) ||
+      first.scannerId.localeCompare(second.scannerId) ||
+      (first.direction ?? '').localeCompare(second.direction ?? ''),
+  );
+}
+
+async function evaluateChartPatternHistory({
   target,
   bars,
-  scannerIds,
-  evaluateHistory,
+  definitions,
   executionMode,
   shouldCancel,
   onProgress,
-}: ChartPatternEvaluationInput): Promise<ChartPatternEvaluationOutput> {
-  const definitions = getChartPatternDefinitions(scannerIds);
-  const context: ScannerContext = {
-    symbol: target.symbol,
-    exchange: target.exchange,
-    instrument: target,
-    bars,
-  };
-  const latestResults = evaluateChartPatternDefinitions(context, definitions);
-
-  if (!evaluateHistory || definitions.length === 0) {
-    return { latestResults, historicalResults: [], cancelled: false };
+  responsiveYieldInterval,
+}: {
+  target: ScannerRunTarget;
+  bars: ScannerContext['bars'];
+  definitions: ScannerDefinition[];
+  executionMode: ScannerExecutionMode;
+  shouldCancel?: () => boolean;
+  onProgress?: (progress: ChartPatternEvaluationProgress) => void;
+  responsiveYieldInterval: number;
+}): Promise<{ historicalResults: ScannerResult[]; cancelled: boolean }> {
+  if (definitions.length === 0 || bars.length < MIN_HISTORICAL_ENDPOINT_BARS) {
+    return { historicalResults: [], cancelled: false };
   }
 
   const completedGroups: ScannerResult[] = [];
@@ -100,7 +129,7 @@ export async function evaluateChartPatterns({
   for (let endIndex = MIN_HISTORICAL_ENDPOINT_BARS; endIndex <= bars.length; endIndex += 1) {
     if (shouldCancel?.()) {
       completedGroups.push(...activeGroups.values());
-      return { latestResults, historicalResults: completedGroups, cancelled: true };
+      return { historicalResults: completedGroups, cancelled: true };
     }
 
     const windowStart = Math.max(0, endIndex - MAX_PATTERN_WINDOW_BARS);
@@ -146,14 +175,48 @@ export async function evaluateChartPatterns({
         total: historyTotal,
         resultCount: completedGroups.length + activeGroups.size,
       });
-      if (historyCompleted % 150 === 0 && executionMode === 'responsive') {
-        await yieldToEventLoop();
-      }
+    }
+    if (executionMode === 'responsive' && historyCompleted % responsiveYieldInterval === 0) {
+      await yieldToEventLoop();
     }
   }
 
   completedGroups.push(...activeGroups.values());
-  return { latestResults, historicalResults: completedGroups, cancelled: false };
+  return { historicalResults: completedGroups, cancelled: false };
+}
+
+export async function evaluateChartPatterns({
+  target,
+  bars,
+  scannerIds,
+  evaluateHistory,
+  executionMode,
+  shouldCancel,
+  onProgress,
+}: ChartPatternEvaluationInput): Promise<ChartPatternEvaluationOutput> {
+  const definitions = getChartPatternDefinitions(scannerIds);
+  const context: ScannerContext = {
+    symbol: target.symbol,
+    exchange: target.exchange,
+    instrument: target,
+    bars,
+  };
+  const latestResults = evaluateChartPatternDefinitions(context, definitions);
+
+  if (!evaluateHistory || definitions.length === 0) {
+    return { latestResults, historicalResults: [], cancelled: false };
+  }
+
+  const { historicalResults, cancelled } = await evaluateChartPatternHistory({
+    target,
+    bars,
+    definitions,
+    executionMode,
+    shouldCancel,
+    onProgress,
+    responsiveYieldInterval: 150,
+  });
+  return { latestResults, historicalResults, cancelled };
 }
 
 export function resolveToolbarChartPatternSelection(
@@ -174,16 +237,12 @@ export function resolveToolbarChartPatternSelection(
       // Ignore unavailable or malformed localStorage values and fall back to default macro patterns.
     }
   }
-  const minScore = selectedIds ? 40 : 65;
-  const scannerIds = chartPatternScannerDefinitions
-    .filter((definition) => {
-      if (selectedIds) return selectedIds.has(definition.id);
-      const family = definition.chartPattern?.family;
-      const isCandleMicro = definition.id.includes('mat_hold') || definition.id.includes('three_methods');
-      return family !== 'gap' && definition.scannerType !== 'gap' && !isCandleMicro;
-    })
-    .map((definition) => definition.id);
-  return { scannerIds, minScore };
+  const scannerIds = selectedIds
+    ? chartPatternScannerDefinitions
+        .filter((definition) => selectedIds.has(definition.id))
+        .map((definition) => definition.id)
+    : [...DEFAULT_TOOLBAR_CHART_PATTERN_IDS];
+  return { scannerIds, minScore: TOOLBAR_CHART_PATTERN_DEFAULT_MIN_SCORE };
 }
 
 export function clusterToolbarChartPatternResults(
@@ -250,55 +309,26 @@ export async function evaluateToolbarChartPatterns({
     return { results: [], cancelled: false };
   }
 
-  const results: ScannerResult[] = [];
-  const seen = new Set<string>();
+  // ACP-02: evaluate the Toolbar using the exact same 260-bar rolling window and
+  // consecutive-run HistoricalGroups semantics as Scanner Window and Native Rust.
+  const { historicalResults, cancelled } = await evaluateChartPatternHistory({
+    target,
+    bars,
+    definitions,
+    executionMode,
+    shouldCancel,
+    responsiveYieldInterval: 50,
+  });
 
-  for (let endIndex = TOOLBAR_CHART_PATTERN_MIN_BARS; endIndex <= bars.length; endIndex += 1) {
-    if (shouldCancel?.()) {
-      return { results: [], cancelled: true };
-    }
-
-    const windowStart = Math.max(0, endIndex - TOOLBAR_CHART_PATTERN_CONTEXT_BARS);
-    const endpointContext: ScannerContext = {
-      symbol: target.symbol,
-      exchange: target.exchange,
-      instrument: target,
-      bars: bars.slice(windowStart, endIndex),
-    };
-    for (const definition of definitions) {
-      const result = runChartPatternScanner(endpointContext, definition);
-      if (!result?.matched || (result.score ?? 0) < minScore) {
-        continue;
-      }
-      const key = `${result.scannerId}:${result.date}:${result.direction ?? ''}`;
-      if (seen.has(key)) {
-        continue;
-      }
-      seen.add(key);
-      results.push({
-        ...result,
-        history: {
-          firstMatchedDate: result.chartPattern?.patternStartDate ?? result.date,
-          lastMatchedDate: result.date,
-          matchCount: 1,
-        },
-      });
-    }
-
-    if (executionMode === 'responsive') {
-      const completed = endIndex - TOOLBAR_CHART_PATTERN_MIN_BARS + 1;
-      if (completed % 50 === 0) {
-        await yieldToEventLoop();
-      }
-    }
-  }
-
-  if (shouldCancel?.()) {
+  if (cancelled || shouldCancel?.()) {
     return { results: [], cancelled: true };
   }
 
+  const filtered = historicalResults.filter(
+    (result) => result.matched && Boolean(result.chartPattern) && (result.score ?? 0) >= minScore,
+  );
   return {
-    results: clusterToolbarChartPatternResults(results, bars),
+    results: sortToolbarChartPatternResults(filtered),
     cancelled: false,
   };
 }
