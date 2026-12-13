@@ -97,6 +97,14 @@ vi.mock('@/platform', () => ({
   getDesktopApi: () => harness.desktopApi,
 }));
 
+vi.mock('@/platform/nativeScannerBridge', () => ({
+  readNativeScannerCapabilities: vi.fn(async () => ({
+    defaultEnabled: false,
+    workerCount: 0,
+    supportedPatternIds: [],
+  })),
+}));
+
 vi.mock('@/store/chartStore', () => {
   const hook = (selector: (state: typeof harness.chart) => unknown) => selector(harness.chart);
   hook.getState = () => harness.chart;
