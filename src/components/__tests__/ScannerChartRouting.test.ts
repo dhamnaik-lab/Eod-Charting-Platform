@@ -52,6 +52,7 @@ function setup(afterRead?: (state: any) => void, timeframe: WorkspaceTimeframe =
     chartPatternScannerDefinitions, buildScannerPatternMapEntries, getScannerChartLevels:toolbar.getScannerChartLevels,
     ACTIVE_CHART_PATTERN_CONTEXT_BARS:220, showScannerChartOverlay, addToast,
     clearScannerChartOverlay:vi.fn(), clearScannerPatternMap:vi.fn(), setChartPatternScanRunning:vi.fn(),
+    showScannerPatternMap:vi.fn(), setScannerPatternMapVisibleGeometry:vi.fn(),
   });
   return { handler, getEodData, showScannerChartOverlay, addToast, state, evaluateToolbar };
 }

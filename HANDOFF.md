@@ -348,11 +348,11 @@ Publication checks passed with `rustfmt --edition 2021 --check --config skip_chi
 - **Then:** `prev_close` for `2023-09-28` is still 0 on 2,326 NSE bars (the source carries values) — needs a single-date re-run; then the residual review items (pre-listing bonds P2, structural zero-`prev_close` P3, historical duplicates P4, identity conflicts P5).
 - **Open decisions:** which pre-2026 years to register and Sync first (BSE notice IDs are known for 2019–2021 and 2023–2025, but every URL needs a fetch test — BSE 403s many archives); identity separation for the duplicate-date files, the five class-blocked old symbols, and pre-listing bond bars (`IRFC`, `IREDA`, `TATACAP`).
 
-## ACP-01 native historical chart-pattern drawings — implemented on GitHub-only branch (12 December 2026 IST)
+## ACP-01 all historical chart patterns drawn — GitHub-only branch (12 December 2026 IST)
 
-- **Scope.** Branch `feature/auto-chart-patterns-rust` (base `main` `ac4028a2d1c630a0b0583c784c8982b7289d189f`) adds `src/features/chartPatterns/historicalChartScan.ts`, wires the Chart Patterns toolbar chip to the existing Rust scan executor with `evaluateHistory: true`, draws every recognised episode into the Historical Pattern Map with geometry visible, and keeps a historical drawing on screen while any part of its span intersects the viewport (`patternStartDate` on `ScannerPatternMapEntry`). No Rust source, contract, database or recognition rule changed.
-- **Fallback.** Non-native shells keep the accepted TypeScript worker path; a native attempt that falls back is never drawn.
-- **Validated:** renderer `tsc --noEmit` PASS; focused Vitest 4 files / 29 tests PASS. Record: [ACP-01](docs/changes/2026-12-12_ACP01_NATIVE_HISTORICAL_CHART_PATTERNS.md).
+- **Scope.** Branch `feature/auto-chart-patterns-rust` (base `main` `ac4028a`) changes `src/components/Toolbar.tsx` so the Chart Patterns chip draws every recognised historical episode into the Historical Pattern Map with geometry visible (the selected episode stays the single overlay), adds `patternStartDate` to `ScannerPatternMapEntry`, and lets `ChartCanvas` keep a drawing while any part of its span intersects the viewport. No Rust source, native contract, database or recognition rule changed.
+- **Why.** The chip already evaluated the whole series and grouped episodes; only `selectBestChartPatternResult()` was drawn, so historical findings were discarded.
+- **Validated:** renderer `tsc --noEmit` PASS; full renderer suite 317 files / 2363 tests PASS. Record: [ACP-01](docs/changes/2026-12-12_ACP01_NATIVE_HISTORICAL_CHART_PATTERNS.md).
 - **Remaining acceptance:** user portable rebuild, then open a long-history symbol, press Chart Patterns and scroll back several years. ACP-04 onward (multi-scale recognition, developing stages, VCP/base/retest setups, visual Pattern Scanner, historical statistics) is not implemented.
 
 ## Bhavcopy: NSE archive date gate — two-digit years + candidate fallback (10 November 2026, IST)

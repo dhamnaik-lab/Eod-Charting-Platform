@@ -21,7 +21,7 @@ export interface ScannerPatternMapEntry {
   resultKey: string;
   instrument: InstrumentKey;
   date: string;
-  /** First bar of the recognised structure; drawing spans it even when the episode ends off-screen. */
+  /** First bar of the recognised structure; the drawing spans it even when the episode ends off-screen. */
   patternStartDate?: string;
   scannerName: string;
   scannerId?: string;

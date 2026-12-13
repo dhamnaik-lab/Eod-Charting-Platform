@@ -6,7 +6,6 @@ import { getActiveChartTab, useChartStore } from '@/store/chartStore';
 import { useUiStore } from '@/store/uiStore';
 import { chartPatternScannerDefinitions, runChartPatternScanner } from '@/features/chartPatterns';
 import { resolveToolbarChartPatternSelection } from '@/features/chartPatterns/evaluation';
-import { runHistoricalChartPatternScan } from '@/features/chartPatterns/historicalChartScan';
 import { loadCompleteChartHistory, scannerHistoryMatchesChart } from '@/features/chartPatterns/scanService';
 import {
   createChartPatternEvaluationExecutor,
@@ -216,32 +215,16 @@ export function Toolbar() {
       }
 
       const { scannerIds, minScore } = resolveToolbarChartPatternSelection();
-      const historicalScan = await runHistoricalChartPatternScan({
+      const executor =
+        chartPatternExecutorRef.current ??
+        (chartPatternExecutorRef.current = createChartPatternEvaluationExecutor());
+      const evaluation = await executor.evaluateToolbar({
         target: { exchange: instrument.exchange, symbol: instrument.symbol },
         bars,
         scannerIds,
         minScore,
-        priceBasis,
-        shouldCancel: () => scanRequestId !== chartPatternScanRequestIdRef.current,
+        executionMode: typeof Worker === 'undefined' ? 'responsive' : 'fast',
       });
-      if (historicalScan.cancelled || scanRequestId !== chartPatternScanRequestIdRef.current) {
-        return;
-      }
-      let evaluation: { results: ScannerResult[]; cancelled: boolean };
-      if (historicalScan.backend === 'native') {
-        evaluation = { results: historicalScan.results, cancelled: false };
-      } else {
-        const executor =
-          chartPatternExecutorRef.current ??
-          (chartPatternExecutorRef.current = createChartPatternEvaluationExecutor());
-        evaluation = await executor.evaluateToolbar({
-          target: { exchange: instrument.exchange, symbol: instrument.symbol },
-          bars,
-          scannerIds,
-          minScore,
-          executionMode: typeof Worker === 'undefined' ? 'responsive' : 'fast',
-        });
-      }
       if (evaluation.cancelled || scanRequestId !== chartPatternScanRequestIdRef.current) {
         return;
       }
@@ -279,8 +262,6 @@ export function Toolbar() {
       if (mapEntries.length > 0) {
         showScannerPatternMap(mapEntries);
         setScannerPatternMapVisibleGeometry(true);
-      } else if (!bestResult) {
-        clearScannerPatternMap();
       }
 
       if (!bestResult && instrumentEntries.length === 0) {
