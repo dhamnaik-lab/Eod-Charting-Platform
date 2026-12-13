@@ -6,7 +6,23 @@ import {
   type ToolbarChartPatternEvaluationInput,
 } from '@/features/chartPatterns/evaluation';
 import { chartPatternScannerDefinitions, runChartPatternScanner } from '@/features/chartPatterns';
+import { detectDevelopingChartPatterns } from '@/features/chartPatterns/developingPatterns';
+import {
+  enrichPatternLifecycles,
+  formatLifecycleStageLabel,
+  isDevelopingLifecycleStage,
+} from '@/features/chartPatterns/lifecycle';
+import { enrichChartPatternResults } from '@/features/chartPatterns/qualityScoring';
 import { loadCompleteChartHistory, scannerHistoryMatchesChart } from '@/features/chartPatterns/scanService';
+import {
+  buildToolbarChartPatternCacheKey,
+  createToolbarChartPatternCache,
+} from '@/features/chartPatterns/toolbarChartPatternCache';
+import { runToolbarChartPatternEvaluation } from '@/features/chartPatterns/toolbarChartPatternService';
+import {
+  applyToolbarChartPatternPreferences,
+  DEFAULT_TOOLBAR_CHART_PATTERN_PREFERENCES,
+} from '@/features/chartPatterns/toolbarPreferences';
 import { getLoadedScannerPriceBasis, resolveScannerOverlayPriceBasis, sameScannerPriceBasis } from '@/plugins/scanner/scannerChartPriceBasis';
 import { buildScannerPatternMapEntries } from '@/plugins/scanner/scannerPatternMap';
 import { buildScannerTimeframeBars } from '@/plugins/scanner/scannerChartTimeframe';
@@ -45,14 +61,23 @@ function setup(afterRead?: (state: any) => void, timeframe: WorkspaceTimeframe =
     current: { evaluate: vi.fn(), evaluateToolbar, cancel: vi.fn(), dispose: vi.fn() },
   };
   const chartPatternScanRequestIdRef = { current: 0 };
+  const chartPatternPrefs = DEFAULT_TOOLBAR_CHART_PATTERN_PREFERENCES;
   const handler = loadNestedSourceFunction('src/components/Toolbar.tsx', 'handleRunChartPatternScan', {
-    activeTab, isChartPatternActive:false, scannerPatternMap:null, getDesktopApi:() => ({ getEodData }),
+    activeTab, isChartPatternActive:false, autoChartPatternsEnabled:false, setAutoChartPatternsEnabled:vi.fn(),
+    scannerPatternMap:null, getDesktopApi:() => ({ getEodData }),
     useChartStore:{ getState:() => state }, getActiveChartTab:store.getActiveChartTab,
     loadCompleteChartHistory, scannerHistoryMatchesChart, getLoadedScannerPriceBasis, sameScannerPriceBasis, buildScannerTimeframeBars,
-    resolveToolbarChartPatternSelection, chartPatternExecutorRef, createChartPatternEvaluationExecutor: () => chartPatternExecutorRef.current,
+    resolveToolbarChartPatternSelection, runToolbarChartPatternEvaluation, chartPatternExecutorRef,
+    createChartPatternEvaluationExecutor: () => chartPatternExecutorRef.current,
+    toolbarPatternCacheRef: { current: createToolbarChartPatternCache() },
+    createToolbarChartPatternCache, buildToolbarChartPatternCacheKey,
+    detectDevelopingChartPatterns, enrichPatternLifecycles, formatLifecycleStageLabel, isDevelopingLifecycleStage,
+    enrichChartPatternResults, applyToolbarChartPatternPreferences,
+    chartPatternPrefs, chartPatternPrefsKey: JSON.stringify(chartPatternPrefs),
+    lastAutoScanRef: { current: null }, autoScanTimerRef: { current: null },
     chartPatternScanRequestIdRef, selectBestChartPatternResult:toolbar.selectBestChartPatternResult,
     chartPatternScannerDefinitions, buildScannerPatternMapEntries, getScannerChartLevels:toolbar.getScannerChartLevels,
-    ACTIVE_CHART_PATTERN_CONTEXT_BARS:220, showScannerChartOverlay, addToast,
+    ACTIVE_CHART_PATTERN_CONTEXT_BARS:260, showScannerChartOverlay, addToast,
     clearScannerChartOverlay:vi.fn(), clearScannerPatternMap, setChartPatternScanRunning:vi.fn(),
     showScannerPatternMap, setScannerPatternMapVisibleGeometry,
   });

@@ -53,8 +53,9 @@ describe('B21: current synchronous toolbar macro-pattern benchmark (no migration
       expect(stable(samples[1])).toEqual(stable(samples[0]));
       expect(bars).toEqual(originalBars);
       for (const result of samples[0]) {
-        expect(result.history?.matchCount).toBe(1);
-        expect(result.history?.lastMatchedDate).toBe(result.date);
+        expect(result.history?.matchCount).toBeGreaterThanOrEqual(1);
+        expect(result.history?.firstMatchedDate).toBe(result.date);
+        expect((result.history?.lastMatchedDate ?? '') >= result.date).toBe(true);
         expect(result.matched).toBe(true);
       }
       expect(new Set(samples[0].map(r => `${r.scannerId}|${r.date}|${r.direction ?? ''}`)).size)

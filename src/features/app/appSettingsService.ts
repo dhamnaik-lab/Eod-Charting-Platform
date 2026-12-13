@@ -74,6 +74,7 @@ const DEFAULT_SETTINGS: AppSettings = {
     selectedWatchlistIds: [],
     selectedScannerIds: [],
     lookbackBars: 800,
+    searchMode: 'latest',
     maxSymbols: 500,
     executionMode: 'responsive',
     familyFilter: 'all',

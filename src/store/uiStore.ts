@@ -2,7 +2,7 @@ import { create } from 'zustand';
 import type { DrawingTool, ChartTheme, OHLCBar } from '@/engine/types';
 import type { AppThemeId } from '@/features/app/themeService';
 import { DEFAULT_APP_THEME_ID } from '@/features/app/themeService';
-import type { ChartPatternGeometry } from '@/features/chartPatterns/types';
+import type { ChartPatternGeometry, ChartPatternLifecycleStage } from '@/features/chartPatterns/types';
 import type { InstrumentKey } from '@/platform';
 import type { ScannerPatternMapEntry } from '@/features/scanner/scannerPatternMap';
 import type { ScannerChartPriceBasis } from '@/features/scanner/scannerChartPriceBasis';
@@ -10,6 +10,7 @@ import type { ScannerWorkspaceSection } from '@/features/scanner/scannerWorkspac
 import type { WorkspaceTimeframe } from '@/features/workspace/workspacePersistence';
 
 const MAGNET_ENABLED_KEY = 'eod-chart.magnet.enabled.v1';
+const AUTO_CHART_PATTERNS_ENABLED_KEY = 'eod-chart.auto-chart-patterns.enabled.v1';
 const FAVORITE_TOOLS_KEY = 'eod-chart.favorite-tools.v1';
 const FAVORITE_TOOLBAR_VISIBLE_KEY = 'eod-chart.favorite-toolbar.visible.v1';
 const FAVORITE_TOOLBAR_ORIENTATION_KEY = 'eod-chart.favorite-toolbar.orientation.v1';
@@ -38,6 +39,26 @@ function writeStoredMagnetEnabled(enabled: boolean): void {
   }
 
   window.localStorage.setItem(MAGNET_ENABLED_KEY, enabled ? '1' : '0');
+}
+
+function readStoredAutoChartPatternsEnabled(): boolean {
+  if (typeof window === 'undefined' || !window.localStorage) {
+    return false;
+  }
+  try {
+    return window.localStorage.getItem(AUTO_CHART_PATTERNS_ENABLED_KEY) === '1';
+  } catch {
+    return false;
+  }
+}
+
+function writeStoredAutoChartPatternsEnabled(enabled: boolean): void {
+  if (typeof window === 'undefined' || !window.localStorage) {
+    return;
+  }
+  try {
+    window.localStorage.setItem(AUTO_CHART_PATTERNS_ENABLED_KEY, enabled ? '1' : '0');
+  } catch {}
 }
 
 function readStoredFavoriteTools(): DrawingTool[] {
@@ -125,6 +146,8 @@ export interface ScannerChartOverlay {
   timeframe?: WorkspaceTimeframe;
   direction?: 'bullish' | 'bearish' | 'neutral';
   score?: number;
+  lifecycleStage?: ChartPatternLifecycleStage;
+  breakoutDistancePct?: number;
   levels: ScannerChartLevel[];
   geometry?: ChartPatternGeometry;
   editable?: boolean;
@@ -163,6 +186,7 @@ interface UiStoreState {
   alertManagerOpenRequestCount: number;
   scannerChartOverlay: ScannerChartOverlay | null;
   scannerPatternMap: ScannerPatternMapState | null;
+  autoChartPatternsEnabled: boolean;
   deleteDatabaseDialogOpen: boolean;
   recentDatabasesDialogOpen: boolean;
   recentDatabasesOpenRequestCount: number;
@@ -232,6 +256,8 @@ interface UiStoreState {
   clearScannerPatternMap: () => void;
   selectScannerPatternMapEntry: (entryId: string | null) => void;
   setScannerPatternMapVisibleGeometry: (visible: boolean) => void;
+  setAutoChartPatternsEnabled: (enabled: boolean) => void;
+  toggleAutoChartPatterns: () => void;
   openDeleteDatabaseDialog: () => void;
   closeDeleteDatabaseDialog: () => void;
   openRecentDatabasesDialog: () => void;
@@ -306,6 +332,7 @@ export const useUiStore = create<UiStoreState>((set, get) => ({
   alertManagerOpenRequestCount: 0,
   scannerChartOverlay: null,
   scannerPatternMap: null,
+  autoChartPatternsEnabled: readStoredAutoChartPatternsEnabled(),
   deleteDatabaseDialogOpen: false,
   recentDatabasesDialogOpen: false,
   closeBlockedBySaveDialogOpen: false,
@@ -437,6 +464,15 @@ export const useUiStore = create<UiStoreState>((set, get) => ({
     set((state) => ({
       scannerPatternMap: state.scannerPatternMap ? { ...state.scannerPatternMap, showVisibleGeometry: visible } : null,
     })),
+  setAutoChartPatternsEnabled: (enabled) => {
+    writeStoredAutoChartPatternsEnabled(enabled);
+    set({ autoChartPatternsEnabled: enabled });
+  },
+  toggleAutoChartPatterns: () => {
+    const nextEnabled = !get().autoChartPatternsEnabled;
+    writeStoredAutoChartPatternsEnabled(nextEnabled);
+    set({ autoChartPatternsEnabled: nextEnabled });
+  },
   openDeleteDatabaseDialog: () => set({ deleteDatabaseDialogOpen: true }),
   closeDeleteDatabaseDialog: () => set({ deleteDatabaseDialogOpen: false }),
   openRecentDatabasesDialog: () =>

@@ -4,6 +4,7 @@ export type ScannerWorkspaceUniverse = 'active-chart' | 'symbol-list' | 'watchli
 export type ScannerWorkspaceSection = 'run' | 'results' | 'alerts' | 'library' | 'market-movers';
 export type ScannerWorkspaceResultView = 'compact' | 'pattern-detail' | 'values' | 'debug';
 export type ScannerWorkspaceExecutionMode = 'responsive' | 'fast';
+export type ScannerWorkspaceSearchMode = 'latest' | 'historical';
 export type ScannerWorkspaceFamilyFilter = 'all' | 'core' | 'gap' | 'reversal' | 'continuation' | 'neutral-bilateral';
 export type ScannerWorkspaceDirectionFilter = 'all' | 'bullish' | 'bearish' | 'neutral';
 export type ScannerWorkspacePriorityFilter = 'all' | 'high' | 'medium' | 'low';
@@ -15,6 +16,7 @@ export interface ScannerWorkspaceConfig {
   selectedWatchlistIds: number[];
   selectedScannerIds: string[];
   lookbackBars: number | null;
+  searchMode?: ScannerWorkspaceSearchMode;
   maxSymbols: number;
   executionMode: ScannerWorkspaceExecutionMode;
   familyFilter: ScannerWorkspaceFamilyFilter;
@@ -179,17 +181,24 @@ function normalizeSavedWorkspace(value: unknown, defaultConfig: ScannerWorkspace
 
 export function normalizeScannerWorkspaceConfig(value: unknown, defaults: ScannerWorkspaceConfig): ScannerWorkspaceConfig {
   if (!isRecord(value)) return cloneScannerWorkspaceConfig(defaults);
+  const lookbackBars =
+    value.lookbackBars === null
+      ? null
+      : typeof value.lookbackBars === 'number'
+        ? normalizePositiveInteger(value.lookbackBars, defaults.lookbackBars ?? 800, 2)
+        : defaults.lookbackBars;
+  const searchMode: ScannerWorkspaceSearchMode = isOneOf(value.searchMode, ['latest', 'historical'])
+    ? value.searchMode
+    : value.searchMode === undefined && lookbackBars === null
+      ? 'historical'
+      : (defaults.searchMode ?? 'latest');
   return {
     exchange: typeof value.exchange === 'string' && value.exchange ? value.exchange : defaults.exchange,
     universeSource: isOneOf(value.universeSource, ['active-chart', 'symbol-list', 'watchlists']) ? value.universeSource : defaults.universeSource,
     selectedWatchlistIds: normalizeNumberList(value.selectedWatchlistIds),
     selectedScannerIds: normalizeStringList(value.selectedScannerIds),
-    lookbackBars:
-      value.lookbackBars === null
-        ? null
-        : typeof value.lookbackBars === 'number'
-          ? normalizePositiveInteger(value.lookbackBars, defaults.lookbackBars ?? 800, 2)
-          : defaults.lookbackBars,
+    lookbackBars,
+    searchMode,
     maxSymbols: normalizePositiveInteger(value.maxSymbols, defaults.maxSymbols, 1),
     executionMode: isOneOf(value.executionMode, ['responsive', 'fast']) ? value.executionMode : defaults.executionMode,
     familyFilter: isOneOf(value.familyFilter, ['all', 'core', 'gap', 'reversal', 'continuation', 'neutral-bilateral'])

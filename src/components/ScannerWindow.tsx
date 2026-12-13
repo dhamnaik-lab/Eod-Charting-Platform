@@ -24,13 +24,20 @@ import { listApplicationScannerDefinitions } from '@/features/scanner/catalog';
 import {
   DEFAULT_LOOKBACK_BARS,
   DEFAULT_MAX_SYMBOLS,
+  DEFAULT_SCANNER_SEARCH_MODE,
   MIN_LOOKBACK_BARS,
+  estimateHistoricalEndpointsForLookback,
+  getLookbackPresetValue,
+  isHistoricalSearchMode,
   parseLookbackBars,
   parseLookbackDraft,
-  parseLookbackSelection,
+  parseLookbackPresetSelection,
   parsePositiveInteger,
+  resolveScannerSearchMode,
   resolveScannerTargets,
   type ScannerLookbackBars,
+  type ScannerLookbackPresetValue,
+  type ScannerSearchMode,
 } from '@/features/scanner/scannerRunConfig';
 import {
   CUSTOM_FORMULA_SCANNER_ID,
@@ -147,6 +154,10 @@ export function ScannerWindow() {
   const [selectedWatchlistIds, setSelectedWatchlistIds] = useState<number[]>([]);
   const [lookbackBars, setLookbackBars] = useState<ScannerLookbackBars>(DEFAULT_LOOKBACK_BARS);
   const [lookbackInput, setLookbackInput] = useState(String(DEFAULT_LOOKBACK_BARS));
+  const [lookbackPreset, setLookbackPreset] = useState<ScannerLookbackPresetValue>(
+    getLookbackPresetValue(DEFAULT_LOOKBACK_BARS),
+  );
+  const [searchMode, setSearchMode] = useState<ScannerSearchMode>(DEFAULT_SCANNER_SEARCH_MODE);
   const [executionMode, setExecutionMode] = useState<ScannerExecutionMode>('responsive');
   // WP-08 (NS-R8): native (Rust) scanning is enabled by default for eligible bounded runs.
   // Users can still uncheck this to force TypeScript, and ineligible runs fall back whole-run.
@@ -201,6 +212,7 @@ export function ScannerWindow() {
   const defaultVenue = useRef('');
   const [workspaceName, setWorkspaceName] = useState('');
   const showStandardUniverse = !(activeSection === 'run' && formulaMode) && !(activeSection === 'results' && formulaResults);
+  const evaluateHistory = isHistoricalSearchMode(searchMode);
   const cancelRequestedRef = useRef(false);
   const activeNativeRunDatabaseRef = useRef<string | null>(null);
   const workspaceProfileRef = useRef<ScannerWorkspaceProfile | null>(null);
@@ -290,6 +302,7 @@ export function ScannerWindow() {
       selectedWatchlistIds,
       selectedScannerIds,
       lookbackBars,
+      searchMode,
       maxSymbols,
       executionMode,
       familyFilter,
@@ -308,6 +321,7 @@ export function ScannerWindow() {
       executionMode,
       familyFilter,
       lookbackBars,
+      searchMode,
       maxSymbols,
       minScore,
       recentOnly,
@@ -334,6 +348,8 @@ export function ScannerWindow() {
     setSelectedScannerIds(config.selectedScannerIds);
     setLookbackBars(config.lookbackBars);
     setLookbackInput(config.lookbackBars === null ? '' : String(config.lookbackBars));
+    setLookbackPreset(getLookbackPresetValue(config.lookbackBars));
+    setSearchMode(resolveScannerSearchMode(config.searchMode, config.lookbackBars));
     setMaxSymbols(config.maxSymbols);
     setExecutionMode(config.executionMode);
     setFamilyFilter(config.familyFilter);
@@ -345,6 +361,17 @@ export function ScannerWindow() {
     setPriorityFilter(config.priorityFilter);
     setPrioritySort(config.prioritySort);
     setToDate('');
+  };
+
+  const handleLookbackPresetChange = (rawPreset: string) => {
+    const preset = rawPreset as ScannerLookbackPresetValue;
+    const next = parseLookbackPresetSelection(
+      preset,
+      lookbackInput || String(lookbackBars ?? DEFAULT_LOOKBACK_BARS),
+    );
+    setLookbackPreset(preset);
+    setLookbackBars(next);
+    setLookbackInput(next === null ? '' : String(next));
   };
 
   const persistWorkspaceProfile = (profile: ScannerWorkspaceProfile) => {
@@ -573,7 +600,7 @@ export function ScannerWindow() {
   }, [currentWorkspaceConfig, currentWorkspaceConfigKey, isOpen, workspaceHydrated, workspaceProfile?.activeWorkspaceId]);
 
   useEffect(() => {
-    if (!canRunUniverse || !snapshot?.activeDatabasePath || lookbackBars !== null) {
+    if (!canRunUniverse || !snapshot?.activeDatabasePath || !evaluateHistory) {
       setWorkloadEstimate(null);
       setWorkloadEstimateLoading(false);
       return;
@@ -608,11 +635,16 @@ export function ScannerWindow() {
         });
         if (!disposed) {
           const sampleBarCount = sampleHistory.bars.length;
+          const boundedSampleBars = lookbackBars === null ? sampleBarCount : Math.min(sampleBarCount, lookbackBars);
           setWorkloadEstimate({
             targetCount: targets.length,
             sampleSymbol: `${sample.exchange}:${sample.symbol}`,
-            sampleBarCount,
-            estimatedHistoricalEndpoints: Math.max(0, sampleBarCount - 19) * targets.length,
+            sampleBarCount: boundedSampleBars,
+            estimatedHistoricalEndpoints: estimateHistoricalEndpointsForLookback(
+              sampleBarCount,
+              lookbackBars,
+              targets.length,
+            ),
           });
         }
       } catch {
@@ -627,6 +659,7 @@ export function ScannerWindow() {
     };
   }, [
     activeInstrument,
+    evaluateHistory,
     exchange,
     canRunUniverse,
     lookbackBars,
@@ -791,7 +824,9 @@ export function ScannerWindow() {
     if (effectiveLookbackBars !== null) {
       setLookbackBars(effectiveLookbackBars);
       setLookbackInput(String(effectiveLookbackBars));
+      setLookbackPreset(getLookbackPresetValue(effectiveLookbackBars));
     }
+    const effectiveEvaluateHistory = isHistoricalSearchMode(searchMode);
 
     cancelRequestedRef.current = false;
     const scanDatabasePath = snapshot.activeDatabasePath;
@@ -801,13 +836,19 @@ export function ScannerWindow() {
     const nativeCustomSelection = nativeScannerEnabled && selectedScannerIds.includes(ACTIVE_CUSTOM_SIGNAL_SCANNER_ID);
     const scanSignalRules = nativeCustomSelection ? structuredClone(signalRules) : signalRules;
     setRunning(true);
-    setStatus(effectiveLookbackBars === null ? 'Preparing complete historical scanner inputs...' : 'Preparing scanner inputs...');
+    setStatus(
+      effectiveEvaluateHistory
+        ? effectiveLookbackBars === null
+          ? 'Preparing complete historical scanner inputs...'
+          : `Preparing historical scanner inputs (${effectiveLookbackBars} bars)...`
+        : 'Preparing scanner inputs...',
+    );
     setErrors([]);
     setResults([]);
     setFormulaResults(false);
     setResultPriceBasis(scanPriceBasis);
     setAlertTriggers([]);
-    if (effectiveLookbackBars === null) {
+    if (effectiveEvaluateHistory) {
       setRecentOnly(false);
     }
 
@@ -816,10 +857,12 @@ export function ScannerWindow() {
       setConfiguredAlertRules(settings.eodAlertRules);
       setAlertHistory(settings.eodAlertHistory);
 
-      const nativeEligibleSelection = nativeScannerEnabled && canRunNatively(selectedScannerIds, undefined, effectiveLookbackBars === null, effectiveLookbackBars);
+      const nativeEligibleSelection =
+        nativeScannerEnabled &&
+        canRunNatively(selectedScannerIds, undefined, effectiveEvaluateHistory, effectiveLookbackBars);
       const customSignalCapabilities = nativeCustomSelection && nativeEligibleSelection &&
         isNativeCustomSignalSelection(selectedScannerIds) &&
-        canPrecheckNativeAlertRules(settings.eodAlertRules, effectiveLookbackBars === null)
+        canPrecheckNativeAlertRules(settings.eodAlertRules, effectiveEvaluateHistory)
         ? await readNativeScannerCapabilities(true)
         : undefined;
 
@@ -836,9 +879,11 @@ export function ScannerWindow() {
       }
 
       setStatus(
-        effectiveLookbackBars === null
-          ? `Scanning ${targets.length} symbol${targets.length === 1 ? '' : 's'} across complete history...`
-          : `Scanning ${targets.length} symbol${targets.length === 1 ? '' : 's'}...`,
+        effectiveEvaluateHistory
+          ? effectiveLookbackBars === null
+            ? `Scanning ${targets.length} symbol${targets.length === 1 ? '' : 's'} across all history (historical matches)...`
+            : `Scanning ${targets.length} symbol${targets.length === 1 ? '' : 's'} across ${effectiveLookbackBars} bars (historical matches)...`
+          : `Scanning ${targets.length} symbol${targets.length === 1 ? '' : 's'} (latest bar)...`,
       );
       const scannedAt = new Date().toISOString();
       const scanStartedAt = Date.now();
@@ -848,7 +893,7 @@ export function ScannerWindow() {
         targets,
         scannerIds: selectedScannerIds,
         lookbackBars: effectiveLookbackBars,
-        evaluateHistory: effectiveLookbackBars === null,
+        evaluateHistory: effectiveEvaluateHistory,
         executionMode,
         toDate: toDate || null,
         priceBasis: scanPriceBasis,
@@ -866,7 +911,7 @@ export function ScannerWindow() {
         // Visible, unobtrusive fallback notice: unsupported/mixed rules stay TypeScript.
         setErrors((current) => [
           ...current,
-          describeNativeUnsupportedScanners(selectedScannerIds, effectiveLookbackBars === null, effectiveLookbackBars) ||
+          describeNativeUnsupportedScanners(selectedScannerIds, effectiveEvaluateHistory, effectiveLookbackBars) ||
             'The native backend cannot evaluate the selected scanners; using TypeScript.',
         ]);
       }
@@ -905,7 +950,7 @@ export function ScannerWindow() {
         targets,
         scannerIds: selectedScannerIds,
         lookbackBars: effectiveLookbackBars,
-        evaluateHistory: effectiveLookbackBars === null,
+        evaluateHistory: effectiveEvaluateHistory,
         executionMode,
         toDate: toDate || null,
         priceBasis: scanPriceBasis,
@@ -1060,6 +1105,7 @@ export function ScannerWindow() {
       if (effectiveAlertLookbackBars !== null) {
         setLookbackBars(effectiveAlertLookbackBars);
         setLookbackInput(String(effectiveAlertLookbackBars));
+        setLookbackPreset(getLookbackPresetValue(effectiveAlertLookbackBars));
       }
       const alertPriceBasis = priceBasis;
       const alertRequest = {
@@ -1573,34 +1619,34 @@ export function ScannerWindow() {
                   </select>
                 </label>
                 <label style={fieldStyle}>
-                  <span style={labelStyle}>Load Bars</span>
+                  <span style={labelStyle}>Data Lookback</span>
                   <select
                     style={inputStyle}
-                    value={lookbackBars === null ? 'all' : 'custom'}
-                    onChange={(event) => {
-                      const next = parseLookbackSelection(
-                        event.target.value === 'all' ? 'all' : 'custom',
-                        lookbackInput || String(lookbackBars ?? DEFAULT_LOOKBACK_BARS),
-                      );
-                      setLookbackBars(next);
-                      setLookbackInput(next === null ? '' : String(next));
-                    }}
+                    data-testid="scanner-lookback-select"
+                    value={lookbackPreset}
+                    disabled={running}
+                    onChange={(event) => handleLookbackPresetChange(event.target.value)}
                   >
-                    <option value="custom">Specified bars</option>
-                    <option value="all">All history (historical matches)</option>
+                    <option value="250">250 bars (~1 yr)</option>
+                    <option value="800">800 bars (~3 yrs)</option>
+                    <option value="2000">2,000 bars (~8 yrs)</option>
+                    <option value="custom">Custom bars</option>
+                    <option value="all">All history</option>
                   </select>
                   <input
                     type="number"
+                    data-testid="scanner-lookback-input"
                     min={MIN_LOOKBACK_BARS}
                     style={inputStyle}
                     value={lookbackBars === null ? '' : lookbackInput}
-                    disabled={lookbackBars === null}
+                    disabled={lookbackBars === null || running}
                     onChange={(event) => {
                       const raw = event.target.value;
                       setLookbackInput(raw);
                       const parsed = parseLookbackDraft(raw);
                       if (parsed !== null) {
                         setLookbackBars(parsed);
+                        setLookbackPreset(getLookbackPresetValue(parsed));
                       }
                     }}
                     onBlur={() => {
@@ -1608,8 +1654,24 @@ export function ScannerWindow() {
                       const committed = parseLookbackBars(lookbackInput, lookbackBars);
                       setLookbackBars(committed);
                       setLookbackInput(String(committed));
+                      setLookbackPreset(getLookbackPresetValue(committed));
                     }}
                   />
+                </label>
+                <label style={fieldStyle}>
+                  <span style={labelStyle}>Search Mode</span>
+                  <select
+                    style={inputStyle}
+                    data-testid="scanner-search-mode-select"
+                    value={searchMode}
+                    disabled={running}
+                    onChange={(event) =>
+                      setSearchMode(event.target.value === 'historical' ? 'historical' : 'latest')
+                    }
+                  >
+                    <option value="latest">Latest bar only</option>
+                    <option value="historical">Historical matches (grouped)</option>
+                  </select>
                 </label>
                 <label style={fieldStyle}>
                   <span style={labelStyle}>Max Symbols (symbol list only)</span>
@@ -1658,8 +1720,8 @@ export function ScannerWindow() {
                     Use native (Rust) backend
                   </label>
                   <span style={{ fontSize: '11px', color: 'var(--text-muted, #8a8a8a)' }}>
-                    {nativeScannerEnabled && !canRunNatively(selectedScannerIds, undefined, lookbackBars === null, lookbackBars)
-                      ? describeNativeUnsupportedScanners(selectedScannerIds, lookbackBars === null, lookbackBars)
+                    {nativeScannerEnabled && !canRunNatively(selectedScannerIds, undefined, evaluateHistory, lookbackBars)
+                      ? describeNativeUnsupportedScanners(selectedScannerIds, evaluateHistory, lookbackBars)
                       : describeNativeCapability()}
                   </span>
                 </label>
@@ -1668,7 +1730,13 @@ export function ScannerWindow() {
                   <input type="date" style={inputStyle} value={toDate} onChange={(event) => setToDate(event.target.value)} />
                 </label>
                 <button type="button" style={primaryButtonStyle} onClick={() => void handleRun()} disabled={running || !canRunUniverse}>
-                  {running ? 'Scanning...' : lookbackBars === null ? 'Run full scan' : 'Scan'}
+                  {running
+                    ? 'Scanning...'
+                    : evaluateHistory
+                      ? lookbackBars === null
+                        ? 'Run full history scan'
+                        : 'Run historical scan'
+                      : 'Scan'}
                 </button>
                 {running ? (
                   <button type="button" style={secondaryButtonStyle} onClick={requestScannerCancellation}>
@@ -1676,15 +1744,17 @@ export function ScannerWindow() {
                   </button>
                 ) : null}
               </div>
-              {lookbackBars === null ? (
+              {evaluateHistory ? (
                 <div style={scannerInfoStyle}>
-                  <strong>Historical evaluation</strong>
-                  <span>Chart patterns are evaluated at each completed historical endpoint and repeated daily matches are grouped into one result.</span>
-                  <span>Core OHLCV scanners remain latest-bar checks.</span>
-                  {workloadEstimateLoading ? <span>Calculating full-history workload…</span> : null}
+                  <strong>
+                    Historical evaluation ({lookbackBars === null ? 'All history' : `Last ${lookbackBars.toLocaleString()} bars`})
+                  </strong>
+                  <span>Chart and candlestick patterns are evaluated at each completed historical endpoint in the selected lookback window, grouping repeated daily matches into one episode.</span>
+                  <span>Core OHLCV and Daily Market scanners remain latest-bar checks.</span>
+                  {workloadEstimateLoading ? <span>Calculating historical workload…</span> : null}
                   {workloadEstimate ? (
                     <span>
-                      Full scan: {workloadEstimate.targetCount} symbols × {selectedChartPatternCount} chart-pattern scanners; about{' '}
+                      Historical scan: {workloadEstimate.targetCount} symbols × {selectedChartPatternCount} chart-pattern scanners; about{' '}
                       {workloadEstimate.estimatedHistoricalEndpoints.toLocaleString()} endpoints (sample: {workloadEstimate.sampleSymbol},{' '}
                       {workloadEstimate.sampleBarCount.toLocaleString()} bars).
                     </span>
@@ -2047,20 +2117,17 @@ export function ScannerWindow() {
                     ) : null}
                   </div>
                   <label style={fieldStyle}>
-                    <span style={labelStyle}>Load bars</span>
+                    <span style={labelStyle}>Data Lookback</span>
                     <select
                       style={inputStyle}
-                      value={lookbackBars === null ? 'all' : 'custom'}
-                      onChange={(event) => {
-                        const next = parseLookbackSelection(
-                          event.target.value === 'all' ? 'all' : 'custom',
-                          lookbackInput || String(lookbackBars ?? DEFAULT_LOOKBACK_BARS),
-                        );
-                        setLookbackBars(next);
-                        setLookbackInput(next === null ? '' : String(next));
-                      }}
+                      value={lookbackPreset}
+                      disabled={running}
+                      onChange={(event) => handleLookbackPresetChange(event.target.value)}
                     >
-                      <option value="custom">Specified bars</option>
+                      <option value="250">250 bars (~1 yr)</option>
+                      <option value="800">800 bars (~3 yrs)</option>
+                      <option value="2000">2,000 bars (~8 yrs)</option>
+                      <option value="custom">Custom bars</option>
                       <option value="all">All history</option>
                     </select>
                     <input
@@ -2068,13 +2135,14 @@ export function ScannerWindow() {
                       min={MIN_LOOKBACK_BARS}
                       style={inputStyle}
                       value={lookbackBars === null ? '' : lookbackInput}
-                      disabled={lookbackBars === null}
+                      disabled={lookbackBars === null || running}
                       onChange={(event) => {
                         const raw = event.target.value;
                         setLookbackInput(raw);
                         const parsed = parseLookbackDraft(raw);
                         if (parsed !== null) {
                           setLookbackBars(parsed);
+                          setLookbackPreset(getLookbackPresetValue(parsed));
                         }
                       }}
                       onBlur={() => {
@@ -2082,6 +2150,7 @@ export function ScannerWindow() {
                         const committed = parseLookbackBars(lookbackInput, lookbackBars);
                         setLookbackBars(committed);
                         setLookbackInput(String(committed));
+                        setLookbackPreset(getLookbackPresetValue(committed));
                       }}
                     />
                   </label>

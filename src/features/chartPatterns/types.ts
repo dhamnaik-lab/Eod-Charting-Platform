@@ -8,6 +8,57 @@ export type ChartPatternFamily =
 
 export type ChartPatternReliability = 'low' | 'medium' | 'high';
 
+export type ChartPatternScale = 'micro' | 'small' | 'medium' | 'large' | 'major';
+
+export type ChartPatternLifecycleStage =
+  | 'developing'
+  | 'near-breakout'
+  | 'breakout'
+  | 'confirmed'
+  | 'retest'
+  | 'target-reached'
+  | 'failed'
+  | 'expired';
+
+export interface ChartPatternLifecycle {
+  stage: ChartPatternLifecycleStage;
+  /** Causal evaluation date (`<=` last bar inspected). */
+  asOfDate: string;
+  /** Unsigned percentage distance from current close to breakout trigger (pre-breakout stages). */
+  breakoutDistancePct?: number;
+  /** Distance to breakout trigger in ATR(14) multiples (pre-breakout stages). */
+  breakoutDistanceAtr?: number;
+  /** Date a post-breakout pullback retested and held the breakout level. */
+  retestDate?: string;
+  /** Date a terminal outcome (`target-reached`, `failed`, or `expired`) occurred. */
+  outcomeDate?: string;
+  /** Number of bars elapsed from breakout to terminal outcome. */
+  barsToOutcome?: number;
+  /** Bars elapsed since breakout bar (post-breakout stages). */
+  barsSinceBreakout?: number;
+  /** Resolved measured-move target price used for lifecycle tracking. */
+  trackedTargetPrice?: number;
+  /** Resolved invalidation / stop price used for lifecycle tracking. */
+  trackedStopPrice?: number;
+}
+
+export interface ChartPatternQualityBreakdown {
+  /** Pattern structural completeness & interior candle containment (25%). */
+  geometry: number;
+  /** Pivot quality and boundary touches (15%). */
+  pivotTouches: number;
+  /** Trendline / boundary fit precision (15%). */
+  trendlineFit: number;
+  /** Consolidation volume dry-up vs breakout volume expansion (15%). */
+  volumeBehavior: number;
+  /** Pre-pattern trend alignment for reversals/continuations (10%). */
+  priorTrend: number;
+  /** Duration and ATR-normalized height proportions (10%). */
+  proportions: number;
+  /** Breakout clearance and directional candle strength (10%). */
+  breakoutStrength: number;
+}
+
 export interface ChartPatternTimeframeReliability {
   intraday: 0 | 1 | 2 | 3;
   daily: 0 | 1 | 2 | 3;
@@ -122,6 +173,11 @@ export interface ChartPatternGeometry {
 export interface ChartPatternResultDetails {
   family: ChartPatternFamily;
   confidence: number;
+  qualityScore?: number;
+  qualityBreakdown?: ChartPatternQualityBreakdown;
+  patternScale?: ChartPatternScale;
+  patternSpanBars?: number;
+  lifecycle?: ChartPatternLifecycle;
   patternStartDate?: string;
   patternEndDate: string;
   breakoutLevel?: number;

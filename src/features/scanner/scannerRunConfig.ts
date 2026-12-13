@@ -6,6 +6,10 @@ export const MIN_LOOKBACK_BARS = 20;
 export const DEFAULT_MAX_SYMBOLS = 50;
 
 export type ScannerLookbackBars = number | null;
+export type ScannerSearchMode = 'latest' | 'historical';
+export const DEFAULT_SCANNER_SEARCH_MODE: ScannerSearchMode = 'latest';
+export const SCANNER_LOOKBACK_PRESETS = [250, 800, 2000] as const;
+export type ScannerLookbackPresetValue = '250' | '800' | '2000' | 'custom' | 'all';
 
 export function parseLookbackBars(value: string, fallback = DEFAULT_LOOKBACK_BARS): number {
   return parsePositiveInteger(value, fallback, MIN_LOOKBACK_BARS);
@@ -26,6 +30,56 @@ export function parseLookbackSelection(
   fallback = DEFAULT_LOOKBACK_BARS,
 ): ScannerLookbackBars {
   return mode === 'all' ? null : parseLookbackBars(value, fallback);
+}
+
+export function getLookbackPresetValue(lookbackBars: ScannerLookbackBars): ScannerLookbackPresetValue {
+  if (lookbackBars === null) return 'all';
+  if (lookbackBars === 250) return '250';
+  if (lookbackBars === 800) return '800';
+  if (lookbackBars === 2000) return '2000';
+  return 'custom';
+}
+
+export function parseLookbackPresetSelection(
+  preset: string,
+  currentInput: string,
+  fallback = DEFAULT_LOOKBACK_BARS,
+): ScannerLookbackBars {
+  if (preset === 'all') return null;
+  if (preset === '250' || preset === '800' || preset === '2000') {
+    return Number(preset);
+  }
+  return parseLookbackBars(currentInput, fallback);
+}
+
+export function isHistoricalSearchMode(mode: ScannerSearchMode): boolean {
+  return mode === 'historical';
+}
+
+export function resolveScannerSearchMode(
+  value: unknown,
+  lookbackBars: ScannerLookbackBars,
+  fallback: ScannerSearchMode = DEFAULT_SCANNER_SEARCH_MODE,
+): ScannerSearchMode {
+  if (value === 'latest' || value === 'historical') {
+    return value;
+  }
+  // Legacy workspaces saved before ACP-02C coupled All history (lookbackBars === null)
+  // directly to historical evaluation; preserve that intent when migrating.
+  if (value === undefined && lookbackBars === null) {
+    return 'historical';
+  }
+  return fallback;
+}
+
+export function estimateHistoricalEndpointsForLookback(
+  sampleBarCount: number,
+  lookbackBars: ScannerLookbackBars,
+  targetCount: number,
+): number {
+  if (sampleBarCount <= 0 || targetCount <= 0) return 0;
+  const boundedBars = lookbackBars === null ? sampleBarCount : Math.min(sampleBarCount, lookbackBars);
+  return Math.max(0, boundedBars - (MIN_LOOKBACK_BARS - 1)) * targetCount;
 }
 
 export function parsePositiveInteger(value: string, fallback: number, minimum = 1): number {
