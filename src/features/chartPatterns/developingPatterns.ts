@@ -640,13 +640,16 @@ function latestDevelopingCupHandleSetup(bars: EodBar[], kind: 'bullish' | 'beari
   const left = cupBars[0]!;
   const right = cupBars[cupBars.length - 1]!;
   const rimLevel = round((left.close + right.close) / 2, 4);
+  if (rimLevel <= 0) return null;
 
   if (kind === 'bullish') {
     const cupLow = lowestLow(cupBars);
     const handleLow = lowestLow(handleBars);
     if (cupLow === null || handleLow === null) return null;
     const cupDepth = rimLevel - cupLow;
-    if (cupDepth <= 0 || Math.abs(left.close - right.close) / rimLevel > 0.08) return null;
+    if (cupDepth <= 0 || cupDepth / rimLevel < 0.08 || Math.abs(left.close - right.close) / rimLevel > 0.08) {
+      return null;
+    }
     if (handleLow < right.close - cupDepth * 0.45) return null;
     return {
       patternBars,
@@ -660,7 +663,9 @@ function latestDevelopingCupHandleSetup(bars: EodBar[], kind: 'bullish' | 'beari
   const handleHigh = highestHigh(handleBars);
   if (cupHigh === null || handleHigh === null) return null;
   const cupHeight = cupHigh - rimLevel;
-  if (cupHeight <= 0 || Math.abs(left.close - right.close) / rimLevel > 0.08) return null;
+  if (cupHeight <= 0 || cupHeight / rimLevel < 0.08 || Math.abs(left.close - right.close) / rimLevel > 0.08) {
+    return null;
+  }
   if (handleHigh > right.close + cupHeight * 0.45) return null;
   return {
     patternBars,
