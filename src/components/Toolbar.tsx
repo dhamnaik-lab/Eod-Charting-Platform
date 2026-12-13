@@ -82,7 +82,10 @@ export function Toolbar() {
         (scannerPatternMap?.entries &&
           scannerPatternMap.entries.length > 0 &&
           scannerPatternMap.entries.some(
-            (e) => e.instrument.exchange === activeInstrument.exchange && e.instrument.symbol === activeInstrument.symbol,
+            (e) =>
+              (!e.timeframe || e.timeframe === activeTab?.timeframe) &&
+              e.instrument.exchange === activeInstrument.exchange &&
+              e.instrument.symbol === activeInstrument.symbol,
           )))
   );
 
@@ -249,20 +252,16 @@ export function Toolbar() {
         results.filter((r) => r.exchange === instrument.exchange && r.symbol === instrument.symbol),
         definitionsMap,
         { family: 'all', direction: 'all', priority: 'all', status: 'all' },
+        {
+          priceBasis,
+          databasePath,
+          contextBars: ACTIVE_CHART_PATTERN_CONTEXT_BARS,
+          sourceBars: activeTab.rawBars,
+          timeframe: activeTab.timeframe,
+        },
       );
 
       const bestResult = selectBestChartPatternResult(results, bars);
-
-      // ACP-01: draw every recognised historical episode, not only the best one.
-      // The selected overlay below stays the focus; the map carries the rest of the
-      // chart's history with its geometry already visible.
-      const mapEntries = instrumentEntries.filter(
-        (entry) => !bestResult || entry.date !== bestResult.date || entry.scannerId !== bestResult.scannerId,
-      );
-      if (mapEntries.length > 0) {
-        showScannerPatternMap(mapEntries);
-        setScannerPatternMapVisibleGeometry(true);
-      }
 
       if (!bestResult && instrumentEntries.length === 0) {
         clearScannerPatternMap();
@@ -273,6 +272,19 @@ export function Toolbar() {
           'Scanner',
         );
         return;
+      }
+
+      // ACP-01: draw every recognised historical episode, not only the best one.
+      // The selected overlay below stays the focus; the map carries the rest of the
+      // chart's history with its geometry already visible.
+      const mapEntries = instrumentEntries.filter(
+        (entry) => !bestResult || entry.date !== bestResult.date || entry.scannerId !== bestResult.scannerId,
+      );
+      if (mapEntries.length > 0) {
+        showScannerPatternMap(mapEntries);
+        setScannerPatternMapVisibleGeometry(true);
+      } else if (!forceRescan && scannerPatternMap) {
+        clearScannerPatternMap();
       }
 
       // Display the single best, most prominent pattern cleanly as active overlay
@@ -296,7 +308,7 @@ export function Toolbar() {
         });
 
         addToast(
-          `${bestResult.scannerName} recognized on ${activeTab.timeframe} chart. Click again to remove.`,
+          `${bestResult.scannerName}${mapEntries.length > 0 ? ` (+${mapEntries.length} historical)` : ''} recognized on ${activeTab.timeframe} chart. Click again to remove.`,
           'success',
           'Scanner',
         );
