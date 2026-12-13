@@ -152,7 +152,12 @@ function makeHeadAndShouldersBars(symbol = 'ABC'): OHLCBar[] {
   }));
 }
 
-function makeMatchedResult(symbol = 'ABC', scannerName = 'Head and Shoulders'): ScannerResult {
+function makeMatchedResult(
+  symbol = 'ABC',
+  scannerName = 'Head and Shoulders',
+  overrides: Partial<ScannerResult> = {},
+): ScannerResult {
+  const baseDate = overrides.date ?? '2028-06-20';
   return {
     symbol,
     exchange: 'NSE',
@@ -160,25 +165,27 @@ function makeMatchedResult(symbol = 'ABC', scannerName = 'Head and Shoulders'): 
     scannerName,
     categoryId: 'chart_reversal',
     categoryName: 'Reversal Chart Patterns',
-    date: '2028-06-20',
+    date: baseDate,
     matched: true,
     direction: 'bearish',
     score: 85,
     generatedAt: '2028-06-20T00:00:00.000Z',
     history: {
       firstMatchedDate: '2028-06-05',
-      lastMatchedDate: '2028-06-20',
+      lastMatchedDate: baseDate,
       matchCount: 1,
     },
     chartPattern: {
       family: 'reversal',
       confidence: 85,
-      patternEndDate: '2028-06-20',
+      patternStartDate: '2028-06-05',
+      patternEndDate: baseDate,
       geometry: {
         family: 'head-and-shoulders',
         pivotMarkers: [{ id: 'head', kind: 'high', label: 'H', date: '2028-06-12', price: 124 }],
       },
     },
+    ...overrides,
   };
 }
 
@@ -396,6 +403,91 @@ describe('CHIP-01: Toolbar chart-pattern chip, Scan Now, cancellation, and clean
     expect(harness.ui.clearScannerPatternMap).toHaveBeenCalledOnce();
     expect(harness.executors[0]!.evaluateToolbar).toHaveBeenCalledOnce();
     expect(findElement(tree, (el) => el.type === 'button' && flattenText(el) === 'Chart Patterns')!.props['aria-pressed']).toBe(false);
+  });
+
+  it('draws remaining historical episodes into the Pattern Map with geometry visible and scan context attached (ACP-01)', async () => {
+    const olderEpisode = makeMatchedResult('ABC', 'Double Bottom', {
+      scannerId: 'chart_double_bottom',
+      date: '2028-06-10',
+      direction: 'bullish',
+      score: 78,
+      history: { firstMatchedDate: '2028-06-02', lastMatchedDate: '2028-06-10', matchCount: 1 },
+      chartPattern: {
+        family: 'reversal',
+        confidence: 78,
+        patternStartDate: '2028-06-02',
+        patternEndDate: '2028-06-10',
+        geometry: {
+          family: 'double-top-bottom',
+          trendLines: [
+            {
+              id: 'neck',
+              role: 'neckline',
+              start: { date: '2028-06-02', price: 100 },
+              end: { date: '2028-06-10', price: 100 },
+            },
+          ],
+        },
+      },
+    });
+    const recentEpisode = makeMatchedResult('ABC', 'Head and Shoulders', { date: '2028-06-20' });
+    harness.evaluateToolbarImpl = async () => ({ results: [olderEpisode, recentEpisode], cancelled: false });
+
+    const tree = renderToolbar();
+    findElement(tree, (el) => el.type === 'button' && flattenText(el) === 'Chart Patterns')!.props.onClick();
+    await flushMicrotasks();
+
+    expect(harness.ui.showScannerChartOverlay).toHaveBeenCalledOnce();
+    expect(harness.ui.showScannerChartOverlay.mock.calls[0][0]).toMatchObject({
+      scannerId: 'chart_head_shoulders',
+      date: '2028-06-20',
+    });
+
+    expect(harness.ui.showScannerPatternMap).toHaveBeenCalledOnce();
+    expect(harness.ui.setScannerPatternMapVisibleGeometry).toHaveBeenCalledWith(true);
+    const mapEntries = harness.ui.showScannerPatternMap.mock.calls[0][0];
+    expect(mapEntries).toHaveLength(1);
+    expect(mapEntries[0]).toMatchObject({
+      scannerId: 'chart_double_bottom',
+      date: '2028-06-10',
+      patternStartDate: '2028-06-02',
+      databasePath: 'DB_A',
+      timeframe: 'D',
+      contextBars: 220,
+      sourceBars: harness.chart.chartTabs[0].rawBars,
+      priceBasis: { adjusted: true, includeDividendAdjustments: true, includeRightsAdjustments: true },
+    });
+  });
+
+  it('clears stale Pattern Map entries from another symbol when a new scan finds only one pattern (ACP-01)', async () => {
+    harness.ui.scannerPatternMap = {
+      entries: [
+        {
+          id: 'scanner-map:NSE:OLD:chart_double_bottom:2028-06-10:2028-06-02',
+          resultKey: 'NSE:OLD:chart_double_bottom:2028-06-10:2028-06-02',
+          instrument: { exchange: 'NSE', symbol: 'OLD' },
+          date: '2028-06-10',
+          scannerName: 'Double Bottom',
+          scannerId: 'chart_double_bottom',
+          levels: [],
+          editable: false,
+          family: 'reversal',
+          priority: 2,
+          status: 'confirmed',
+        },
+      ],
+      selectedEntryId: null,
+      showVisibleGeometry: true,
+    };
+    harness.evaluateToolbarImpl = async () => ({ results: [makeMatchedResult('ABC')], cancelled: false });
+
+    const tree = renderToolbar();
+    findElement(tree, (el) => el.type === 'button' && flattenText(el) === 'Chart Patterns')!.props.onClick();
+    await flushMicrotasks();
+
+    expect(harness.ui.showScannerChartOverlay).toHaveBeenCalledOnce();
+    expect(harness.ui.showScannerPatternMap).not.toHaveBeenCalled();
+    expect(harness.ui.clearScannerPatternMap).toHaveBeenCalledOnce();
   });
 
   it('fixes the Scan Now stale-closure defect when chart patterns are already active', async () => {
