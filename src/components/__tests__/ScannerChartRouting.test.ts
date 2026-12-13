@@ -34,6 +34,8 @@ function setup(afterRead?: (state: any) => void, timeframe: WorkspaceTimeframe =
     loadedDividendAdjusted:true, loadedRightsAdjusted:true };
   const state = { activeChartTabId:activeTab.id, chartTabs:[activeTab], snapshot:{ activeDatabasePath:'A' }, isDatabaseTransitioning:false };
   const showScannerChartOverlay = vi.fn(); const addToast = vi.fn();
+  const showScannerPatternMap = vi.fn(); const setScannerPatternMapVisibleGeometry = vi.fn();
+  const clearScannerPatternMap = vi.fn();
   const getEodData = vi.fn(async () => {
     afterRead?.(state);
     return { instrument, bars:sourceBars, adjusted:true, includeDividendAdjustments:true, includeRightsAdjustments:true, events:[] };
@@ -44,17 +46,17 @@ function setup(afterRead?: (state: any) => void, timeframe: WorkspaceTimeframe =
   };
   const chartPatternScanRequestIdRef = { current: 0 };
   const handler = loadNestedSourceFunction('src/components/Toolbar.tsx', 'handleRunChartPatternScan', {
-    activeTab, isChartPatternActive:false, getDesktopApi:() => ({ getEodData }),
+    activeTab, isChartPatternActive:false, scannerPatternMap:null, getDesktopApi:() => ({ getEodData }),
     useChartStore:{ getState:() => state }, getActiveChartTab:store.getActiveChartTab,
     loadCompleteChartHistory, scannerHistoryMatchesChart, getLoadedScannerPriceBasis, sameScannerPriceBasis, buildScannerTimeframeBars,
     resolveToolbarChartPatternSelection, chartPatternExecutorRef, createChartPatternEvaluationExecutor: () => chartPatternExecutorRef.current,
     chartPatternScanRequestIdRef, selectBestChartPatternResult:toolbar.selectBestChartPatternResult,
     chartPatternScannerDefinitions, buildScannerPatternMapEntries, getScannerChartLevels:toolbar.getScannerChartLevels,
     ACTIVE_CHART_PATTERN_CONTEXT_BARS:220, showScannerChartOverlay, addToast,
-    clearScannerChartOverlay:vi.fn(), clearScannerPatternMap:vi.fn(), setChartPatternScanRunning:vi.fn(),
-    showScannerPatternMap:vi.fn(), setScannerPatternMapVisibleGeometry:vi.fn(),
+    clearScannerChartOverlay:vi.fn(), clearScannerPatternMap, setChartPatternScanRunning:vi.fn(),
+    showScannerPatternMap, setScannerPatternMapVisibleGeometry,
   });
-  return { handler, getEodData, showScannerChartOverlay, addToast, state, evaluateToolbar };
+  return { handler, getEodData, showScannerChartOverlay, showScannerPatternMap, setScannerPatternMapVisibleGeometry, clearScannerPatternMap, addToast, state, evaluateToolbar };
 }
 
 describe('one-click chart-pattern source routing', () => {

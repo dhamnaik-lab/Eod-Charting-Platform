@@ -1,6 +1,9 @@
+import type { OHLCBar } from '@/engine/types';
 import type { InstrumentKey } from '@/platform';
 import type { ChartPatternFamily, ChartPatternGeometry } from '@/features/chartPatterns/types';
+import type { WorkspaceTimeframe } from '@/features/workspace/workspacePersistence';
 import type { ScannerChartOverlay } from '@/store/uiStore';
+import type { ScannerChartPriceBasis } from './scannerChartPriceBasis';
 import type { ScannerDefinition, ScannerDirection, ScannerPriority, ScannerResult } from './types';
 
 export type ScannerPatternMapStatus = 'confirmed' | 'developing';
@@ -16,6 +19,14 @@ export interface ScannerPatternMapFilters {
   status: ScannerPatternMapStatusFilter;
 }
 
+export interface ScannerPatternMapEntryContext {
+  priceBasis?: ScannerChartPriceBasis;
+  databasePath?: string | null;
+  contextBars?: number;
+  sourceBars?: readonly OHLCBar[];
+  timeframe?: WorkspaceTimeframe;
+}
+
 export interface ScannerPatternMapEntry {
   id: string;
   resultKey: string;
@@ -25,6 +36,11 @@ export interface ScannerPatternMapEntry {
   patternStartDate?: string;
   scannerName: string;
   scannerId?: string;
+  priceBasis?: ScannerChartPriceBasis;
+  databasePath?: string | null;
+  contextBars?: number;
+  sourceBars?: readonly OHLCBar[];
+  timeframe?: WorkspaceTimeframe;
   direction?: ScannerDirection;
   score?: number;
   levels: Array<{ label: string; value: number }>;
@@ -53,6 +69,7 @@ export function buildScannerPatternMapEntries(
   results: ScannerResult[],
   definitions: Map<string, ScannerDefinition>,
   filters: ScannerPatternMapFilters,
+  context?: ScannerPatternMapEntryContext,
 ): ScannerPatternMapEntry[] {
   return results.flatMap((result) => {
     const pattern = result.chartPattern;
@@ -69,6 +86,11 @@ export function buildScannerPatternMapEntries(
       ...(pattern.patternStartDate ? { patternStartDate: pattern.patternStartDate } : {}),
       scannerName: result.scannerName,
       scannerId: result.scannerId,
+      ...(context?.priceBasis !== undefined ? { priceBasis: context.priceBasis } : {}),
+      ...(context?.databasePath !== undefined ? { databasePath: context.databasePath } : {}),
+      ...(context?.contextBars !== undefined ? { contextBars: context.contextBars } : {}),
+      ...(context?.sourceBars !== undefined ? { sourceBars: context.sourceBars } : {}),
+      ...(context?.timeframe !== undefined ? { timeframe: context.timeframe } : {}),
       direction: result.direction,
       score: result.score,
       levels: getScannerPatternMapLevels(result),
@@ -147,7 +169,11 @@ export function buildScannerPatternDrawingOverlay(entry: ScannerPatternMapEntry)
     date: entry.date,
     scannerName: entry.scannerName,
     scannerId: entry.scannerId,
-    contextBars: 260,
+    ...(entry.priceBasis !== undefined ? { priceBasis: entry.priceBasis } : {}),
+    ...(entry.databasePath !== undefined ? { databasePath: entry.databasePath } : {}),
+    contextBars: entry.contextBars ?? 260,
+    ...(entry.sourceBars !== undefined ? { sourceBars: entry.sourceBars } : {}),
+    ...(entry.timeframe !== undefined ? { timeframe: entry.timeframe } : {}),
     direction: entry.direction,
     score: entry.score,
     levels: entry.levels,
