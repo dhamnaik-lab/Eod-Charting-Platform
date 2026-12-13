@@ -1,3 +1,4 @@
+import { approvedInHistory, type RecordOutcome } from './corporateActionApprovalReports';
 import type {
   CorporateActionImportListInput,
   CorporateActionImportRow,
@@ -60,6 +61,7 @@ export async function loadCorporateActionImportRows({
 export interface FetchOfficialCorporateActionsAndReloadInput {
   api: CorporateActionImportOperationsApi;
   fetchInput: CorporateActionOfficialFetchInput;
+  onFetched?: (receipt: CorporateActionOfficialFetchResult) => void;
   listInput: CorporateActionImportListInput;
 }
 
@@ -72,8 +74,10 @@ export async function fetchOfficialCorporateActionsAndReload({
   api,
   fetchInput,
   listInput,
+  onFetched,
 }: FetchOfficialCorporateActionsAndReloadInput): Promise<FetchOfficialCorporateActionsAndReloadResult> {
   const fetchResult = await api.fetchOfficialCorporateActions(fetchInput);
+  onFetched?.(fetchResult);
   const rows = await api.listCorporateActionImports(listInput);
   return { fetchResult, rows };
 }
@@ -802,6 +806,8 @@ export async function applyReviewedCorporateActionBatches(input: {
   expectedDatabasePath: string;
   shouldContinue?: () => boolean;
   onProgress?: (progress: OfficialImportOperationProgress) => void;
+  recordOutcome?: RecordOutcome;
+  reloadRecovered?: (row: CorporateActionImportRow) => Promise<void>;
   onReconcile: (rows: CorporateActionImportRow[]) => void;
   refresh: () => Promise<void>;
   reload: (record: CorporateActionResult) => Promise<void>;
@@ -811,6 +817,7 @@ export async function applyReviewedCorporateActionBatches(input: {
   const ids = checkedExactIds(rows.map((row)=>row.id));
   const batches = chunkCorporateActionApprovalIds(ids);
   const attempted: number[] = [];
+  let recovered: CorporateActionImportRow[] = [];
   const confirmedRows: CorporateActionImportRow[] = [];
   const blocked = new Set<number>();
   const receipt: OfficialImportApplyReceipt = { requested:ids.length,processed:0,approved:0,linkedExisting:0,
@@ -821,17 +828,21 @@ export async function applyReviewedCorporateActionBatches(input: {
     const batch=batches[index];
     onProgress?.({stage:'applying',completed:receipt.processed,total:ids.length,message:`Applying batch ${index+1}/${batches.length}. ${detail()}`});
     attempted.push(...batch);
+    input.recordOutcome?.(batch,'Unknown');
     try {
       const result: CorporateActionImportBulkApprovalResult = await api.approveCorporateActionImports({importIds:batch, expectedDatabasePath});
       assertPreparationCurrent(shouldContinue);
       const resultIds=[...result.results.map((r)=>r.importRecord.id),...result.errors.map((e)=>e.importId)];
       const wanted = new Set(batch);
       if (result.requested!==batch.length || resultIds.length!==batch.length || new Set(resultIds).size!==batch.length ||
-          resultIds.some((id)=>!wanted.has(id)) ||
+          resultIds.some((id)=>!wanted.has(id)) || result.failed !== result.errors.length ||
+          result.results.some(item => !approvedInHistory(item.importRecord)) ||
           [result.approved,result.linkedExisting,result.alreadyApproved,result.failed].some((n)=>!Number.isSafeInteger(n)||n<0) ||
           result.approved+result.linkedExisting+result.alreadyApproved+result.failed!==batch.length) {
         throw new Error('Approval response did not account for every reviewed ID.');
       }
+      input.recordOutcome?.(result.results.map(item=>item.importRecord.id),'Confirmed');
+      input.recordOutcome?.(result.errors.map(item=>item.importId),'Failed');
       receipt.processed+=batch.length; receipt.approved+=result.approved; receipt.linkedExisting+=result.linkedExisting;
       receipt.alreadyApproved+=result.alreadyApproved; receipt.failed+=result.failed;
       receipt.approvedRecords.push(...result.results.flatMap((r)=>r.approvedRecord ? [r.approvedRecord] : []));
@@ -854,6 +865,11 @@ export async function applyReviewedCorporateActionBatches(input: {
     const snapshots=await readExactCorporateActionImports(api,attempted,expectedDatabasePath,shouldContinue,(completed,total)=>
       onProgress?.({stage:'reconciling',completed,total,message:`Refreshed ${completed}/${total} affected records. ${detail()}`}));
     assertPreparationCurrent(shouldContinue);
+    if (receipt.stopped) {
+      const uncertain = new Set(attempted.slice(receipt.processed));
+      recovered = snapshots.filter(row=>uncertain.has(row.id) && approvedInHistory(row));
+      input.recordOutcome?.(recovered.map(row=>row.id),'Approved in history');
+    }
     input.onReconcile(snapshots);
   } catch(error) {
     if (error instanceof CorporateActionPendingPreparationStaleError) throw error;
@@ -883,6 +899,18 @@ export async function applyReviewedCorporateActionBatches(input: {
     }
     refreshed+=1;
     onProgress?.({stage:'reloading',completed:refreshed,total:instruments.length,message:`Instrument refresh attempts finished: ${refreshed}/${instruments.length}. ${detail()}`});
+  }
+  if (input.reloadRecovered) {
+    const seen = new Set(instruments.map(r=>JSON.stringify([r.exchange,r.currentSymbol])));
+    for (const row of recovered) {
+      assertPreparationCurrent(shouldContinue);
+      const key = JSON.stringify([row.exchange,row.verifiedAdjustmentTarget || row.symbol]);
+      if (seen.has(key)) continue;
+      seen.add(key);
+      try { await input.reloadRecovered(row); }
+      catch { receipt.warnings.push(`Chart refresh failed for recovered import #${row.id}. Reopen the chart.`); }
+      assertPreparationCurrent(shouldContinue);
+    }
   }
   receipt.blockedImportIds=[...blocked];
   onProgress?.({stage:receipt.stopped ? 'stopped' : 'complete',completed:receipt.processed,total:ids.length,

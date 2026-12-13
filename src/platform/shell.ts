@@ -86,6 +86,12 @@ function getTauriShellApi(): DesktopShellApi | null {
   return tauriShellApi;
 }
 
+export async function syncPluginMenus(active: string[]): Promise<void> {
+  if (!hasTauriInternals()) return;
+  const { invoke } = await import('@tauri-apps/api/core');
+  await invoke('sync_plugin_menus', { active });
+}
+
 export function getDesktopRuntime(): DesktopRuntime | null {
   if (getTauriShellApi()) {
     return 'tauri';

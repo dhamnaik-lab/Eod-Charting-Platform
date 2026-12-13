@@ -196,6 +196,39 @@ function approvalResult(ids:number[]) {
 }
 
 describe('Official Imports FIX2 apply receipts and reconciliation', () => {
+  it('keeps per-ID outcomes across a mixed receipt, lost reply and unattempted tail', async () => {
+    const rows = Array.from({length:201},(_,i)=>row(i+1));
+    const history = rows.map(r => r.id < 100 || r.id === 101 ? approved(r.id) : r);
+    let writes = 0;
+    const api = {...lookupApi(history,[]), approveCorporateActionImports:async ({importIds}:CorporateActionImportBulkApprovalInput) => {
+      if (++writes === 2) throw new Error('notification lost');
+      return {...approvalResult(importIds.slice(0,99)),requested:100,failed:1,errors:[{importId:100,message:'blocked'}]};
+    }};
+    const reloaded:number[] = [];
+    const states = new Map(rows.map(r=>[r.id,'Not attempted']));
+    const result = await operations.applyReviewedCorporateActionBatches({
+      api,rows,expectedDatabasePath:db,refresh:async()=>{},reload:async()=>{},onReconcile:()=>{},
+      reloadRecovered:async row=>{reloaded.push(row.id);},
+      recordOutcome:(ids,state)=>ids.forEach(id=>states.set(id,state)),
+    });
+    assert.equal(writes,2);
+    assert.deepEqual(reloaded,[101]);
+    assert.equal(result.stopped,true);
+    assert.deepEqual([1,100,101,102,201].map(id=>states.get(id)),
+      ['Confirmed','Failed','Approved in history','Unknown','Not attempted']);
+  });
+
+  it('treats a contradictory receipt and unavailable readback as unknown', async () => {
+    const api = {...lookupApi([],[]), approveCorporateActionImports:async()=>({...approvalResult([1]),approved:0,failed:1})};
+    const states:string[] = [];
+    const result = await operations.applyReviewedCorporateActionBatches({
+      api,rows:[row(1)],expectedDatabasePath:db,refresh:async()=>{},reload:async()=>{},onReconcile:()=>{},
+      recordOutcome:(_,state)=>states.push(state),
+    });
+    assert.deepEqual(states,['Unknown']);
+    assert.equal(result.stopped,true);
+    assert.equal(result.processed,0);
+  });
   it('pins the reviewed database and automatically reloads each affected instrument after commit', async () => {
     const trace: string[] = [];
     const api = {

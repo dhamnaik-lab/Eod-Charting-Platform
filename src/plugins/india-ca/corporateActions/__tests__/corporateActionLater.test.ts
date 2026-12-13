@@ -45,8 +45,8 @@ describe('Later is display/readiness only', () => {
   });
 
   it('shows factual reasons and preserves recorded evidence blockers', () => {
-    expect(deferredCorporateActionReason(row('DIVIDEND'))).toContain('verification deferred');
-    expect(deferredCorporateActionReason(row('DIVIDEND'), 'Awaiting official source evidence')).toBe('Awaiting official source evidence');
+    expect(deferredCorporateActionReason(row('DIVIDEND'))).toContain('Deferred by policy — not checked in this run');
+    expect(deferredCorporateActionReason(row('DIVIDEND'), 'Awaiting official source evidence')).toContain('Deferred by policy');
     expect(deferredCorporateActionReason(row('RIGHTS'))).toContain('verified official ratio and issue price');
     expect(deferredCorporateActionReason(row('DEMERGER'))).toContain('verified event-specific adjustment basis');
     expect(deferredCorporateActionReason(row('BONUS', '', {instrumentIsActive:false}))).toBe('Delisted or inactive symbol');

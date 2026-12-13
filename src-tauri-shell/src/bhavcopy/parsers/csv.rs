@@ -252,11 +252,12 @@ fn parse_csv_impl(
         });
     };
 
-    // NSE equity archives carry a per-row trade date. The block below only
+    // NSE and BSE equity archives carry a per-row trade date. The block below only
     // resolves the file date from the first populated row; a mixed-date archive
     // would otherwise be stored entirely under the requested date.
-    let validate_row_dates =
-        date_idx.is_some() && !is_index_data && exchange.eq_ignore_ascii_case("NSE");
+    let validate_row_dates = date_idx.is_some()
+        && !is_index_data
+        && (exchange.eq_ignore_ascii_case("NSE") || exchange.eq_ignore_ascii_case("BSE"));
 
     let mut resolved_trade_date = trade_date.to_string();
     if let Some(date_idx) = date_idx {
@@ -303,14 +304,7 @@ fn parse_csv_impl(
             .unwrap_or_default();
 
         let raw_symbol = get_csv_value(row, symbol_idx).trim().to_string();
-        if raw_symbol.is_empty() {
-            if isolate {
-                return Err("NSE index archive has a row without an identity".into());
-            }
-            continue;
-        }
-
-        // NSE equity: every non-empty row date must be the requested session.
+        // Equities: every non-empty row date must be the requested session.
         // A blank date cell stays tolerated (historical shapes exist) but a
         // different date fails closed before anything reaches storage.
         if validate_row_dates {
@@ -324,11 +318,18 @@ fn parse_csv_impl(
                     };
                     if normalized != trade_date {
                         return Err(format!(
-                            "Mixed-date NSE archive: requested {trade_date}, row for {raw_symbol} contains {normalized}"
+                            "Mixed-date {exchange} archive: requested {trade_date}, row for {raw_symbol} contains {normalized}"
                         ));
                     }
                 }
             }
+        }
+
+        if raw_symbol.is_empty() {
+            if isolate {
+                return Err("NSE index archive has a row without an identity".into());
+            }
+            continue;
         }
 
         // Daily index archives must match on every row, not just the first row.
@@ -644,4 +645,28 @@ pub fn is_missing_index_value(value: &str) -> bool {
         value.trim().to_uppercase().as_str(),
         "" | "-" | "NA" | "N/A" | "NULL"
     )
+}
+
+#[test]
+fn p4b5_mixed_date_bse_equities_fail_before_storage() {
+    for header in [
+        "SC_CODE,OPEN,HIGH,LOW,CLOSE,NO_OF_SHRS,DATE",
+        "TckrSymb,OpnPric,HghPric,LwPric,ClsPric,TtlTradgVol,TradDt",
+    ] {
+        let text =
+            format!("{header}\n500001,10,12,9,11,42,2026-02-02\n500002,10,12,9,11,42,2026-02-03");
+        let parsed = parse_bhavcopy_csv(&text, "BSE", "2026-02-02", &[]);
+        assert!(
+            matches!(parsed,Err(ref e) if e.contains("Mixed-date BSE")),
+            "{header}"
+        );
+        let good = text.replace("2026-02-03", "2026-02-02");
+        assert_eq!(
+            parse_bhavcopy_csv(&good, "BSE", "2026-02-02", &[])
+                .unwrap()
+                .rows
+                .len(),
+            2
+        );
+    }
 }

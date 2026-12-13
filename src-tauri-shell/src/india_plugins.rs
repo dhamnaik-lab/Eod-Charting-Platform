@@ -3,6 +3,30 @@
 use crate::plugin_host::{global_registry, BackendPluginRegistry};
 use std::sync::Once;
 
+pub(crate) const DEFAULT_EXCHANGE: Option<&str> = if cfg!(any(
+    feature = "plugin-india-bhavcopy",
+    feature = "plugin-india-ca"
+)) {
+    Some("NSE")
+} else {
+    None
+};
+
+pub fn require_bhavcopy_provider() -> Result<(), String> {
+    let registry = global_registry();
+    if cfg!(feature = "plugin-india-bhavcopy")
+        && registry
+            .manifests()
+            .iter()
+            .any(|m| m.id == "india-bhavcopy")
+        && !registry.is_degraded("india-bhavcopy")
+    {
+        Ok(())
+    } else {
+        Err("India Bhavcopy provider unavailable. Watchlists were not synced.".into())
+    }
+}
+
 static BUILTIN_PLUGINS_REGISTERED: Once = Once::new();
 
 /// Register all compiled-in backend plugins into `registry` (idempotent).

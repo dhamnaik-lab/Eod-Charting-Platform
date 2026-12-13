@@ -173,6 +173,54 @@ fn fetch(
     Ok((bytes, recovered))
 }
 
+// Corporate Actions needs only the Active CSV. Keep this operation separate
+// from lifecycle bundle persistence and the dated actions HTTP session.
+pub(in crate::database) fn fetch_active_mapping(
+    app: &AppHandle,
+    url: &str,
+    cancelled: Arc<AtomicBool>,
+) -> AppResult<(Vec<u8>, &'static str)> {
+    let client = client()?;
+    active_mapping_with(
+        url,
+        |url| {
+            direct(
+                &client,
+                url,
+                crate::database::official_source_urls::DEFAULT_BSE_LIST_SCRIPS_REFERER,
+            )
+        },
+        |scope| {
+            if cancelled.load(std::sync::atomic::Ordering::SeqCst) {
+                return Err("BSE identity collection cancelled.".into());
+            }
+            collect_official(app.clone(), scope, cancelled)
+        },
+    )
+}
+
+fn active_mapping_with(
+    url: &str,
+    request: impl FnOnce(&str) -> AppResult<(u16, Vec<u8>)>,
+    recover: impl FnOnce(MasterScope) -> AppResult<Vec<u8>>,
+) -> AppResult<(Vec<u8>, &'static str)> {
+    let scope = MasterScope::new("Active", url)?;
+    let failure = match request(scope.request_url()) {
+        Ok((200, bytes)) => {
+            scope.validate(200, &bytes)?;
+            return Ok((bytes, "http"));
+        }
+        Ok((403, _)) => "HTTP 403".to_string(),
+        Ok((http, _)) => return Err(format!("BSE Active master returned HTTP {http}.")),
+        Err(error) => error,
+    };
+    let bytes = recover(scope.clone()).map_err(|error| {
+        format!("BSE Active master direct request failed ({failure}). Browser download failed ({error}).")
+    })?;
+    scope.validate_download(&bytes)?;
+    Ok((bytes, "webview2"))
+}
+
 fn save_bundle(
     folder: &Path,
     urls: &OfficialSourceUrls,

@@ -1,6 +1,24 @@
 # File inventory — current source navigation
 
-The merged Phase 2 implementation adds the [Core feed adapter](src-tauri-shell/src/database/data_feed_host.rs), [coverage schema](crates/eod-plugin-india-bhavcopy/src/coverage_schema.sql), and [feature-gated feed IPC](src-tauri-shell/src/india_plugins/legacy_feed_commands.rs). See the [phase tracker](NEXT_THREAD_PROMPT_EOD_CHARTING_PLATFORM.md) for readiness.
+## EOD readiness navigation
+
+- **Corporate Actions checklist** — [host, Actions siblings and section switching](src/plugins/india-ca/components/CorporateActionHostDialog.tsx), [Show all and table filters](src/plugins/india-ca/corporateActions/workspace/CorporateActionClassicWorkspace.tsx), [workspace layout](src/plugins/india-ca/corporateActions/workspace/corporateActionClassicWorkspace.css), [key regression](src/plugins/india-ca/corporateActions/__tests__/corporateActionChecklist.test.tsx) and [native reproduction and offline checks](HANDOFF.md).
+
+- **Approval recovery** — [report and refresh helpers](src/plugins/india-ca/corporateActions/legacy/corporateActionApprovalReports.ts), [batch and exact reads](src/plugins/india-ca/corporateActions/legacy/corporateActionImportOperations.ts), [warm and reopened dividend chart fixture](src-tauri-shell/src/database/eod_data.rs).
+
+- **India CA review** — [classic table and confirmation](src/plugins/india-ca/corporateActions/workspace/CorporateActionClassicWorkspace.tsx), [grouping and selection](src/plugins/india-ca/corporateActions/workspace/corporateActionClassicModel.ts), [fetch history](src/plugins/india-ca/corporateActions/workflow/corporateActionNormalFetchHistory.ts), [pending operations](src/plugins/india-ca/corporateActions/legacy/corporateActionImportOperations.ts), [deferral rules](src/plugins/india-ca/corporateActions/legacy/corporateActionLater.ts) and [tests](src/plugins/india-ca/corporateActions/__tests__).
+
+- **Edition selection:** [backend registration](src-tauri-shell/src/india_plugins.rs), [renderer registry](src/plugins/registry.ts), [exchange choices](src/features/app/appSettingsService.ts), [sidebar](src/components/Sidebar.tsx).
+- **Storage and import:** [bootstrap](src-tauri-shell/src/database/bootstrap.rs), [manual CSV](src-tauri-shell/src/imports.rs), [ingestion](src-tauri-shell/src/bhavcopy/ingestion.rs), [coverage](src-tauri-shell/src/bhavcopy/coverage.rs).
+- **Analysis and providers:** [adjusted store](src-tauri-shell/src/database/adjusted_eod.rs), [scanner runner](src/features/scanner/scannerRunner.ts), [watchlist orchestration](src/features/watchlists/watchlistOrchestrationService.ts). See [audit instructions](NEXT_THREAD_PROMPT_EOD_CHARTING_PLATFORM.md).
+
+- **Official watchlists** — [import and update](src/plugins/india-bhavcopy/watchlists/officialWatchlistImportService.ts), [source resolution](src/plugins/india-bhavcopy/watchlists/officialWatchlistResolver.ts), [refresh](src/features/watchlists/watchlistOrchestrationService.ts), [selection](src-tauri-shell/src/database/connection_registry.rs) and [transactions](src-tauri-shell/src/database/watchlists.rs).
+- **Runtime safeguards** — [plugin lifecycle](src/plugins/pluginHost.ts), [native menus](src-tauri-shell/src/main.rs), [profile persistence](src-tauri-shell/src/app_profile.rs) and [scanner targets](src/features/scanner/scannerRunConfig.ts).
+- **BSE action attribution** — [lookup and characterization](src-tauri-shell/src/database/eod_data.rs), [mutation checks](src-tauri-shell/src/database/instrument_mutations.rs) and [settlement policy for bars](crates/eod-plugin-india-ca/src/symbol_resolution.rs).
+
+## Merged plugin ownership
+
+The merged Phase 2 implementation adds the [Core feed adapter](src-tauri-shell/src/database/data_feed_host.rs), [coverage schema](crates/eod-plugin-india-bhavcopy/src/coverage_schema.sql), and [feature-gated feed IPC](src-tauri-shell/src/india_plugins/legacy_feed_commands.rs). The table below shows Phase 3 ownership on `main` at `ac4028a` after PR #218. [Phase tracker](NEXT_THREAD_PROMPT_EOD_CHARTING_PLATFORM.md)
 
 | India Corporate Actions and Identity | Current owner |
 | --- | --- |

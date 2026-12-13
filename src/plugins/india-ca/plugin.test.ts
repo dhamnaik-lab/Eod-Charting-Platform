@@ -24,7 +24,8 @@ describe('India Corporate Actions frontend lifecycle', () => {
     getRuntimeCapabilities.mockResolvedValue(capabilities);
     const host = new PluginHost([indiaCaPlugin]);
 
-    await host.startPlugin('india-ca');
+    expect(await host.startPlugin('india-ca')).toBe(false);
+    expect(host.isPluginActive('india-ca')).toBe(false);
 
     expect(host.listRegisteredWindows()).toEqual([]);
     expect(host.listCommandPaletteItems()).toEqual([]);

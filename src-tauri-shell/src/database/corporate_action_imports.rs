@@ -3993,7 +3993,7 @@ fn fetch_bse_action_candidates(
                 "BSE_API",
                 Some(url.to_string()),
                 scrip_code.clone(),
-                None,
+                json_text(row, &["ISIN", "isin", "Isin", "ISIN_NO", "isin_no"]),
                 scrip_code,
                 json_text(row, &["long_name", "short_name"]),
                 purpose,
@@ -4180,10 +4180,35 @@ fn fetch_bse_action_bytes_with_cancel(
     unreachable!("bounded BSE request loop returns on its final attempt")
 }
 
+// NSE moved these two endpoints to www.nseindia.in. Keep the original request
+// locator for evidence and allow only a first-hop host change with identical scope.
+fn is_nse_actions_migration(previous: &[reqwest::Url], target: &reqwest::Url) -> bool {
+    let [source] = previous else {
+        return false;
+    };
+    let mut expected = source.clone();
+    expected.set_query(None);
+    if !matches!(
+        expected.as_str(),
+        NSE_ACTIONS_PAGE_URL | NSE_ACTIONS_API_URL
+    ) {
+        return false;
+    }
+    expected.set_query(source.query());
+    expected.set_host(Some("www.nseindia.in")).is_ok() && &expected == target
+}
+
 fn official_fetch_client() -> AppResult<Client> {
+    let standard = official_redirect_policy();
     Client::builder()
         .cookie_store(true)
-        .redirect(official_redirect_policy())
+        .redirect(reqwest::redirect::Policy::custom(move |attempt| {
+            if is_nse_actions_migration(attempt.previous(), attempt.url()) {
+                attempt.follow()
+            } else {
+                standard.redirect(attempt)
+            }
+        }))
         // AUD-C-05: same connect bound as the BSE client.
         .connect_timeout(Duration::from_secs(15))
         .timeout(Duration::from_secs(45))
@@ -5156,6 +5181,13 @@ fn store_import_candidate_evidence_aware(
         return retain_exact_duplicate_candidate_evidence(connection, import_id, candidate);
     }
     if let Some(existing_import_id) = find_equivalent_import_row_id(connection, candidate)? {
+        if is_dated_bse_without_isin(candidate) {
+            return retain_exact_duplicate_candidate_evidence(
+                connection,
+                existing_import_id,
+                candidate,
+            );
+        }
         let evidence_id = ensure_candidate_import_evidence(
             connection,
             existing_import_id,
@@ -5340,10 +5372,10 @@ fn find_equivalent_import_row_id(
         .collect::<Result<Vec<_>, _>>()
         .map_err(|error| error.to_string())?;
 
-    for (import_id, symbol, isin) in matching_actions {
+    for (import_id, symbol, isin) in &matching_actions {
         let existing_identities = load_event_date_import_identities(
             connection,
-            import_id,
+            *import_id,
             symbol.as_deref(),
             isin.as_deref(),
             event_date,
@@ -5356,12 +5388,94 @@ fn find_equivalent_import_row_id(
                 &candidate_identity,
                 &existing_identity,
             )? {
-                return Ok(Some(import_id));
+                return Ok(Some(*import_id));
             }
         }
     }
 
-    Ok(None)
+    find_bse_catalog_isin_repeat(connection, candidate, matching_actions)
+}
+
+fn is_dated_bse_without_isin(candidate: &NewImportCandidate) -> bool {
+    candidate.exchange == "BSE"
+        && candidate.source == "BSE_API"
+        && candidate.evidence.isin_seen.is_none()
+        && candidate.bse_scrip_code.is_some()
+        && candidate.evidence.symbol_seen == candidate.bse_scrip_code
+        && candidate.ex_date.is_some()
+        && candidate.evidence.event_date_seen == candidate.ex_date
+}
+
+// A dated BSE announcement can omit the ISIN. A refreshed catalog can then
+// change just that part of the key. Never use this exception for source ISINs.
+fn find_bse_catalog_isin_repeat(
+    connection: &Connection,
+    candidate: &NewImportCandidate,
+    matching_actions: Vec<(i64, Option<String>, Option<String>)>,
+) -> AppResult<Option<i64>> {
+    let (Some(code), Some(symbol), Some(isin), Some(date)) = (
+        candidate.bse_scrip_code.as_deref(),
+        candidate.symbol.as_deref(),
+        candidate.isin.as_deref(),
+        candidate.ex_date.as_deref(),
+    ) else {
+        return Ok(None);
+    };
+    if !is_dated_bse_without_isin(candidate)
+        || candidate.review_status != "PENDING"
+        || code.len() != 6
+        || !code.bytes().all(|b| b.is_ascii_digit())
+        || symbol.ends_with('#')
+        || matching_actions.is_empty()
+    {
+        return Ok(None);
+    }
+    let unique_owner: bool = connection
+        .query_row(
+            "SELECT COUNT(*) = 1 AND COUNT(CASE WHEN symbol = ? AND isin = ? THEN 1 END) = 1
+         FROM instruments WHERE exchange = 'BSE' AND bse_security_code = ?
+           AND COALESCE(is_active, 1) = 1",
+            params![symbol, isin, code],
+            |row| row.get(0),
+        )
+        .map_err(|error| error.to_string())?;
+    if !unique_owner {
+        return Ok(None);
+    }
+
+    // The caller already matched both dates, type and structured terms.
+    let mut matched = None;
+    for (id, prior_symbol, prior_isin) in matching_actions {
+        let Some(old) = prior_isin else { continue };
+        if prior_symbol.as_deref() != Some(symbol) || old == isin || old.is_empty() {
+            continue;
+        }
+        let purpose: Option<String> = connection
+            .query_row(
+                "SELECT purpose_raw FROM corporate_action_imports
+             WHERE id = ?1 AND source = 'BSE_API' AND bse_scrip_code = ?2
+               AND factor IS ?3 AND price_factor IS ?4
+               AND EXISTS (SELECT 1 FROM corporate_action_import_evidence
+                 WHERE import_id = ?1 AND source_code = 'BSE_API'
+                   AND event_date_seen = ?5 AND symbol_seen = ?2 AND isin_seen IS NULL)
+               AND NOT EXISTS (SELECT 1 FROM corporate_action_import_evidence
+                 WHERE import_id = ?1 AND (isin_seen IS NOT NULL OR
+                   (source_code = 'BSE_API' AND symbol_seen IS NOT ?2)))",
+                params![id, code, candidate.factor, candidate.price_factor, date],
+                |row| row.get(0),
+            )
+            .optional()
+            .map_err(|error| error.to_string())?;
+        if purpose
+            .is_some_and(|value| normalize_text(&value) == normalize_text(&candidate.purpose_raw))
+        {
+            if matched.is_some() {
+                return Ok(None);
+            }
+            matched = Some(id);
+        }
+    }
+    Ok(matched)
 }
 
 fn event_date_import_identity(symbol: Option<&str>, isin: Option<&str>) -> EventDateImportIdentity {
@@ -7543,6 +7657,7 @@ fn hydrate_import_instrument_activity(
                 && row.review_status == "PENDING"
                 && row.parse_status == "PARSED"
                 && row.approved_corporate_action_id.is_none()
+                && split_bonus_preparation::ensure_components_prepared(connection, row).is_ok()
             {
                 if let Some(symbol) = row.symbol.as_deref() {
                     let has_outgoing_rename: bool = connection
@@ -8943,6 +9058,11 @@ struct CompoundEconomicScanMember {
     old_face_value: Option<f64>,
     new_face_value: Option<f64>,
     cash_amount: Option<f64>,
+    source: String,
+    bse_scrip_code: Option<String>,
+    purpose_raw: String,
+    price_factor: Option<f64>,
+    approved_corporate_action_id: Option<i64>,
 }
 
 fn compound_scan_economic_terms_match(
@@ -8999,7 +9119,202 @@ fn compound_scan_members_are_equivalent(
         }
     }
 
-    Ok(false)
+    bse_catalog_isin_duplicate_pair_matches(connection, exchange, ex_date, left, right)
+}
+
+fn bse_catalog_isin_duplicate_pair_matches(
+    connection: &Connection,
+    exchange: &str,
+    ex_date: &str,
+    left: &CompoundEconomicScanMember,
+    right: &CompoundEconomicScanMember,
+) -> AppResult<bool> {
+    if exchange != "BSE" || left.source != "BSE_API" || right.source != "BSE_API" {
+        return Ok(false);
+    }
+    let (Some(left_code), Some(right_code)) = (
+        left.bse_scrip_code.as_deref(),
+        right.bse_scrip_code.as_deref(),
+    ) else {
+        return Ok(false);
+    };
+    if left_code != right_code
+        || left_code.len() != 6
+        || !left_code.bytes().all(|b| b.is_ascii_digit())
+    {
+        return Ok(false);
+    }
+    let (Some(left_symbol), Some(right_symbol)) = (left.symbol.as_deref(), right.symbol.as_deref())
+    else {
+        return Ok(false);
+    };
+    if left_symbol != right_symbol || left_symbol.ends_with('#') {
+        return Ok(false);
+    }
+    let (Some(left_isin), Some(right_isin)) = (
+        normalize_isin(left.isin.as_deref()),
+        normalize_isin(right.isin.as_deref()),
+    ) else {
+        return Ok(false);
+    };
+    if left_isin == right_isin
+        || left.price_factor != right.price_factor
+        || normalize_text(&left.purpose_raw) != normalize_text(&right.purpose_raw)
+    {
+        return Ok(false);
+    }
+
+    let canonical_id = match (
+        left.approved_corporate_action_id,
+        right.approved_corporate_action_id,
+    ) {
+        (Some(id), None) | (None, Some(id)) => id,
+        (Some(a), Some(b)) if a == b => a,
+        _ => return Ok(false),
+    };
+
+    let unique_owner: bool = connection
+        .query_row(
+            "
+              SELECT COUNT(*) = 1 AND COUNT(CASE WHEN symbol = ?1 AND isin IN (?2, ?3) THEN 1 END) = 1
+              FROM instruments
+              WHERE exchange = 'BSE'
+                AND bse_security_code = ?4
+                AND COALESCE(is_active, 1) = 1
+            ",
+            params![left_symbol, left_isin, right_isin, left_code],
+            |row| row.get(0),
+        )
+        .map_err(|error| error.to_string())?;
+    if !unique_owner {
+        return Ok(false);
+    }
+
+    for import_id in [left.scan_member.import_id, right.scan_member.import_id] {
+        let clean_evidence: bool = connection
+            .query_row(
+                "
+                  SELECT
+                    EXISTS (
+                      SELECT 1
+                      FROM corporate_action_import_evidence
+                      WHERE import_id = ?1
+                        AND source_code = 'BSE_API'
+                        AND event_date_seen = ?2
+                        AND symbol_seen = ?3
+                        AND isin_seen IS NULL
+                    )
+                    AND NOT EXISTS (
+                      SELECT 1
+                      FROM corporate_action_import_evidence
+                      WHERE import_id = ?1
+                        AND (
+                          isin_seen IS NOT NULL
+                          OR (source_code = 'BSE_API' AND symbol_seen IS NOT ?3)
+                        )
+                    )
+                ",
+                params![import_id, ex_date, left_code],
+                |row| row.get(0),
+            )
+            .map_err(|error| error.to_string())?;
+        if !clean_evidence {
+            return Ok(false);
+        }
+    }
+
+    let corporate_actions_exists: bool = connection
+        .query_row(
+            "SELECT EXISTS(SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'corporate_actions')",
+            [],
+            |row| row.get(0),
+        )
+        .map_err(|error| error.to_string())?;
+    if !corporate_actions_exists {
+        return Ok(false);
+    }
+
+    let mut statement = connection
+        .prepare(
+            "
+              SELECT
+                id,
+                symbol,
+                isin,
+                record_date,
+                ratio_num,
+                ratio_den,
+                old_face_value,
+                new_face_value,
+                cash_amount,
+                factor
+              FROM corporate_actions
+              WHERE exchange = 'BSE'
+                AND effective_date = ?1
+                AND action_type = ?2
+                AND (symbol = ?3 OR isin IN (?4, ?5))
+              ORDER BY id
+            ",
+        )
+        .map_err(|error| error.to_string())?;
+
+    let canonical_rows = statement
+        .query_map(
+            params![
+                ex_date,
+                left.action_type,
+                left_symbol,
+                left_isin,
+                right_isin
+            ],
+            |row| {
+                Ok((
+                    row.get::<_, i64>(0)?,
+                    row.get::<_, String>(1)?,
+                    row.get::<_, Option<String>>(2)?,
+                    row.get::<_, Option<String>>(3)?,
+                    row.get::<_, Option<f64>>(4)?,
+                    row.get::<_, Option<f64>>(5)?,
+                    row.get::<_, Option<f64>>(6)?,
+                    row.get::<_, Option<f64>>(7)?,
+                    row.get::<_, Option<f64>>(8)?,
+                    row.get::<_, Option<f64>>(9)?,
+                ))
+            },
+        )
+        .map_err(|error| error.to_string())?
+        .collect::<Result<Vec<_>, _>>()
+        .map_err(|error| error.to_string())?;
+
+    if canonical_rows.len() != 1 {
+        return Ok(false);
+    }
+    let (
+        action_id,
+        action_symbol,
+        action_isin,
+        record_date,
+        ratio_num,
+        ratio_den,
+        old_face_value,
+        new_face_value,
+        cash_amount,
+        factor,
+    ) = &canonical_rows[0];
+    let tolerance = 1e-9_f64 * left.scan_member.factor.abs().max(1.0);
+    Ok(*action_id == canonical_id
+        && action_symbol == left_symbol
+        && normalize_isin(action_isin.as_deref())
+            .is_none_or(|isin| isin == left_isin || isin == right_isin)
+        && *record_date == left.record_date
+        && *ratio_num == left.ratio_num
+        && *ratio_den == left.ratio_den
+        && *old_face_value == left.old_face_value
+        && *new_face_value == left.new_face_value
+        && *cash_amount == left.cash_amount
+        && factor.is_some_and(|value| {
+            value.is_finite() && (value - left.scan_member.factor).abs() <= tolerance
+        }))
 }
 
 fn load_same_date_split_bonus_compound_context(
@@ -9049,7 +9364,12 @@ fn load_same_date_split_bonus_compound_context(
                 old_face_value,
                 new_face_value,
                 cash_amount,
-                factor
+                factor,
+                source,
+                bse_scrip_code,
+                purpose_raw,
+                price_factor,
+                approved_corporate_action_id
               FROM corporate_action_imports
               WHERE exchange = ?
                 AND ex_date = ?
@@ -9079,6 +9399,11 @@ fn load_same_date_split_bonus_compound_context(
                 old_face_value: row.get(7)?,
                 new_face_value: row.get(8)?,
                 cash_amount: row.get(9)?,
+                source: row.get(11)?,
+                bse_scrip_code: row.get(12)?,
+                purpose_raw: row.get(13)?,
+                price_factor: row.get(14)?,
+                approved_corporate_action_id: row.get(15)?,
             })
         })
         .map_err(|error| error.to_string())?
@@ -9172,9 +9497,7 @@ fn ensure_compound_scan_fingerprint_current(
     let Some(message) = latest_message else {
         return Ok(());
     };
-    let Some(stored_fingerprint) = parse_compound_scan_fingerprint(&message) else {
-        return Ok(());
-    };
+    let stored_fingerprint = parse_compound_scan_fingerprint(&message);
     let effective_identity =
         event_identity_resolution::load_effective_event_identity(connection, import_row.id)?;
     let candidate = ScanCandidate {
@@ -9184,12 +9507,23 @@ fn ensure_compound_scan_fingerprint_current(
         ex_date: import_row.ex_date.clone(),
         factor: import_row.factor,
     };
-    let current = load_same_date_split_bonus_compound_context(connection, &candidate)?
-        .ok_or_else(|| "The latest compound Split/Bonus validation is stale. Re-run validation before approval.".to_string())?;
-    if current.fingerprint != stored_fingerprint {
-        return Err("The latest compound Split/Bonus validation is stale because the same-date component set or factor changed. Re-run validation before approval.".to_string());
+    let current = load_same_date_split_bonus_compound_context(connection, &candidate)?;
+    match (stored_fingerprint, current) {
+        (None, None) => Ok(()),
+        (Some(stored), Some(current)) if current.fingerprint == stored => Ok(()),
+        (None, Some(_)) => Err(
+            "The latest Split/Bonus validation is stale because the same-date component set changed. Re-run validation before approval."
+                .to_string(),
+        ),
+        (Some(_), None) => Err(
+            "The latest compound Split/Bonus validation is stale. Re-run validation before approval."
+                .to_string(),
+        ),
+        (Some(_), Some(_)) => Err(
+            "The latest compound Split/Bonus validation is stale because the same-date component set or factor changed. Re-run validation before approval."
+                .to_string(),
+        ),
     }
-    Ok(())
 }
 
 fn ensure_rights_financial_terms(row: &CorporateActionImportRow) -> AppResult<()> {
@@ -9237,7 +9571,13 @@ fn scan_candidate(
     // scan establishes only local EOD bar availability, not a price-drop match.
     let import_row_opt = get_import_row(connection, candidate.import_id).ok();
     if let Some(row) = &import_row_opt {
-        if let Err(reason) = ensure_rights_financial_terms(row) {
+        let terms = ensure_rights_financial_terms(row).and_then(|_| {
+            if row.parse_status == "PARSED" {
+                split_bonus_preparation::ensure_components_prepared(connection, row)?;
+            }
+            Ok(())
+        });
+        if let Err(reason) = terms {
             // Do not rewrite historical factors or approved adjustments. Even a
             // previously MATCHED price-drop scan cannot supply missing terms.
             return Ok(scan_result_row(
@@ -9512,6 +9852,29 @@ fn scan_candidate(
                     }
                     None => (Some(inferred_factor - 1.0), Some(1.0), None, None),
                 };
+                // Check the proposed terms before changing any stored classification.
+                // A price match cannot separate a mixed announcement.
+                let mut proposed = row.clone();
+                proposed.parse_status = "PARSED".into();
+                proposed.factor = Some(inferred_factor);
+                proposed.price_factor = Some(price_factor);
+                proposed.ratio_num = ratio_num;
+                proposed.ratio_den = ratio_den;
+                proposed.old_face_value = old_fv;
+                proposed.new_face_value = new_fv;
+                if let Err(reason) =
+                    split_bonus_preparation::ensure_components_prepared(connection, &proposed)
+                {
+                    return Ok(scan_result_row(
+                        scan_run_id,
+                        candidate,
+                        "REVIEW",
+                        Some(previous.date),
+                        Some(ex_bar.date),
+                        &reason,
+                        scanned_at,
+                    ));
+                }
                 connection
                     .execute(
                         "UPDATE corporate_action_imports
@@ -10499,6 +10862,69 @@ mod tests {
     }
 
     #[test]
+    fn nse_actions_migration_preserves_scope_and_rejects_other_targets() {
+        let page = reqwest::Url::parse(NSE_ACTIONS_PAGE_URL).unwrap();
+        let mut target = page.clone();
+        target.set_host(Some("www.nseindia.in")).unwrap();
+        assert!(is_nse_actions_migration(
+            std::slice::from_ref(&page),
+            &target
+        ));
+        assert!(!crate::http_transport::is_approved_official_url(&target));
+        assert!(!is_nse_actions_migration(&[page.clone(), page], &target));
+
+        let url = build_nse_symbol_history_url("M&M", "2026-11-22", "2026-12-12").unwrap();
+        let source = reqwest::Url::parse(&url).unwrap();
+        let previous = std::slice::from_ref(&source);
+        let migrated = url.replace("www.nseindia.com", "www.nseindia.in");
+        assert!(is_nse_actions_migration(
+            previous,
+            &reqwest::Url::parse(&migrated).unwrap()
+        ));
+        for invalid in [
+            migrated.replace("https:", "http:"),
+            migrated.replace(".in/", ".in.example/"),
+            migrated.replace(".in/", ".in:444/"),
+            migrated.replace("www.", "user@www."),
+            migrated.replace("corporates-corporateActions", "other"),
+            migrated.replace("22-11-2026", "01-11-2026"),
+            migrated.replace("M%26M", "OTHER"),
+        ] {
+            assert!(!is_nse_actions_migration(
+                previous,
+                &reqwest::Url::parse(&invalid).unwrap()
+            ));
+        }
+        let other = reqwest::Url::parse("https://www.nseindia.com/other").unwrap();
+        let target = reqwest::Url::parse("https://www.nseindia.in/other").unwrap();
+        assert!(!is_nse_actions_migration(&[other], &target));
+    }
+
+    #[test]
+    #[ignore = "Explicit live NSE diagnostic; no database or price writes"]
+    fn nse_actions_transport_live_probe() {
+        let client = official_fetch_client().unwrap();
+        warm_official_session(&client, NSE_ACTIONS_PAGE_URL, NSE_ACTIONS_PAGE_URL).unwrap();
+        let url =
+            format!("{NSE_ACTIONS_API_URL}?index=equities&from_date=22-11-2026&to_date=12-12-2026");
+        let response = client
+            .get(url)
+            .header(REFERER, NSE_ACTIONS_PAGE_URL)
+            .header(ACCEPT, "application/json,text/plain,*/*")
+            .send()
+            .unwrap()
+            .error_for_status()
+            .unwrap();
+        let text = read_limited_text(response, MAX_CORPORATE_ACTION_BODY_BYTES).unwrap();
+        let rows: Vec<Value> = serde_json::from_str(&text).unwrap();
+        assert!(!rows.is_empty());
+        assert!(rows
+            .iter()
+            .all(|row| row["subject"].is_string() && row["exDate"].is_string()));
+        println!("Live NSE official JSON rows: {}", rows.len());
+    }
+
+    #[test]
     #[ignore = "Explicit live BSE diagnostic; no database or price writes"]
     fn bse_action_transport_live_probe() {
         let client = bse_action_fetch_client().unwrap();
@@ -11088,6 +11514,496 @@ mod tests {
         let inferred = infer_bse_scrip_code_for_backfill(&connection, "INFY", "NSE").unwrap();
 
         assert_eq!(inferred, None);
+    }
+
+    fn bse_catalog_isin_candidate(db: &Connection, locator: &str) -> NewImportCandidate {
+        build_import_candidate_from_fields(
+            db,
+            "BSE",
+            "BSE_API",
+            Some(locator.into()),
+            Some("531910".into()),
+            None,
+            Some("531910".into()),
+            Some("JOJO".into()),
+            "Stock  Split From Rs.5/- to Rs.1/-".into(),
+            Some("2026-12-11".into()),
+            Some("2026-12-11".into()),
+        )
+        .unwrap()
+    }
+
+    fn bse_catalog_isin_fixture() -> (Connection, i64, NewImportCandidate) {
+        let db = Connection::open_in_memory().unwrap();
+        crate::database::prepare_database_connection(&db).unwrap();
+        db.execute_batch(
+            "INSERT INTO instruments(symbol,exchange,bse_security_code,isin,is_active,series)
+            VALUES ('JOJO','BSE','531910','INE312M01024',1,'A')",
+        )
+        .unwrap();
+        let first = bse_catalog_isin_candidate(&db, "weekly");
+        let prior = insert_import_candidate(&db, &first).unwrap();
+        db.execute(
+            "UPDATE instruments SET isin='INE312M01032' WHERE symbol='JOJO'",
+            [],
+        )
+        .unwrap();
+        let repeat = bse_catalog_isin_candidate(&db, "daily");
+        assert_ne!(first.dedupe_key, repeat.dedupe_key);
+        assert_eq!(repeat.factor, Some(5.0));
+        (db, prior.id, repeat)
+    }
+
+    #[test]
+    fn bse_catalog_isin_repeat_retains_evidence_and_original_identity() {
+        let (db, id, repeat) = bse_catalog_isin_fixture();
+        assert!(
+            matches!(store_import_candidate_evidence_aware(&db, &repeat).unwrap(),
+            HistoricalCandidateStoreOutcome::EvidenceAttached { import_id, .. } if import_id == id)
+        );
+        assert!(
+            matches!(store_import_candidate_evidence_aware(&db, &repeat).unwrap(),
+            HistoricalCandidateStoreOutcome::Duplicate { import_id } if import_id == id)
+        );
+        let counts: (i64,i64,i64) = db.query_row(
+            "SELECT (SELECT COUNT(*) FROM corporate_action_imports),
+             (SELECT COUNT(*) FROM corporate_action_import_evidence WHERE import_id=?1 AND isin_seen IS NULL),
+             (SELECT COUNT(*) FROM corporate_action_imports WHERE id=?1 AND isin='INE312M01024'
+                AND review_status='PENDING' AND approved_corporate_action_id IS NULL)",
+            [id], |r| Ok((r.get(0)?,r.get(1)?,r.get(2)?))).unwrap();
+        assert_eq!(counts, (1, 2, 1));
+    }
+
+    #[test]
+    fn bse_catalog_isin_preserves_approved_fixture_and_prior_note() {
+        let (db, id, mut repeat) = bse_catalog_isin_fixture();
+        db.execute_batch(
+            "UPDATE corporate_action_imports SET review_status='APPROVED';
+            UPDATE corporate_action_import_evidence SET note='original';
+            CREATE TEMP TRIGGER no_import_update BEFORE UPDATE ON corporate_action_imports
+            BEGIN SELECT RAISE(ABORT,'import must stay unchanged'); END;
+            CREATE TEMP TRIGGER no_note_update BEFORE UPDATE ON corporate_action_import_evidence
+            WHEN OLD.note='original' BEGIN SELECT RAISE(ABORT,'note must stay unchanged'); END;",
+        )
+        .unwrap();
+        repeat.evidence.source_locator = Some("weekly".into());
+        assert!(
+            matches!(store_import_candidate_evidence_aware(&db, &repeat).unwrap(),
+            HistoricalCandidateStoreOutcome::Duplicate { import_id } if import_id == id)
+        );
+        repeat.evidence.source_locator = Some("daily".into());
+        assert!(
+            matches!(store_import_candidate_evidence_aware(&db, &repeat).unwrap(),
+            HistoricalCandidateStoreOutcome::EvidenceAttached { import_id, .. } if import_id == id)
+        );
+    }
+
+    #[test]
+    fn bse_catalog_isin_requires_matching_terms_and_absent_source_isins() {
+        let (db, id, repeat) = bse_catalog_isin_fixture();
+        let misses = |c: &NewImportCandidate| {
+            assert_eq!(find_equivalent_import_row_id(&db, c).unwrap(), None)
+        };
+        let mut changed = repeat.clone();
+        changed.evidence.isin_seen = repeat.isin.clone();
+        misses(&changed);
+        let mut changed = repeat.clone();
+        changed.record_date = None;
+        misses(&changed);
+        let mut changed = repeat.clone();
+        changed.purpose_raw.push_str(" and Dividend");
+        misses(&changed);
+        let mut changed = repeat.clone();
+        changed.new_face_value = Some(2.0);
+        misses(&changed);
+        db.execute("UPDATE corporate_action_import_evidence SET isin_seen='INE312M01024' WHERE import_id=?", [id]).unwrap();
+        misses(&repeat);
+        db.execute("UPDATE corporate_action_import_evidence SET isin_seen=NULL,symbol_seen='531911' WHERE import_id=?", [id]).unwrap();
+        misses(&repeat);
+    }
+
+    #[test]
+    fn bse_catalog_isin_requires_unique_active_ordinary_owner() {
+        let (db, _, repeat) = bse_catalog_isin_fixture();
+        // Simulate an ambiguous legacy catalog only in this in-memory fixture.
+        db.execute_batch(
+            "DROP INDEX idx_instruments_bse_security_code;
+             INSERT INTO instruments(symbol,exchange,bse_security_code,isin,is_active,series)
+            VALUES ('OTHER','BSE','531910','INE312M01032',1,'A')",
+        )
+        .unwrap();
+        assert_eq!(find_equivalent_import_row_id(&db, &repeat).unwrap(), None);
+        db.execute_batch("UPDATE instruments SET is_active=0")
+            .unwrap();
+        assert_eq!(find_equivalent_import_row_id(&db, &repeat).unwrap(), None);
+        db.execute_batch(
+            "UPDATE instruments SET symbol='JOJO#', is_active=1 WHERE symbol='JOJO';
+            UPDATE corporate_action_imports SET symbol='JOJO#'",
+        )
+        .unwrap();
+        let t0 = bse_catalog_isin_candidate(&db, "daily");
+        assert_eq!(t0.symbol.as_deref(), Some("JOJO#"));
+        assert_eq!(find_equivalent_import_row_id(&db, &t0).unwrap(), None);
+    }
+
+    #[test]
+    fn bse_catalog_isin_does_not_choose_between_prior_imports() {
+        let (db, _, repeat) = bse_catalog_isin_fixture();
+        db.execute_batch("UPDATE instruments SET isin='INE312M01016'")
+            .unwrap();
+        let other = bse_catalog_isin_candidate(&db, "older");
+        insert_import_candidate(&db, &other).unwrap();
+        db.execute_batch("UPDATE instruments SET isin='INE312M01032'")
+            .unwrap();
+        assert_eq!(find_equivalent_import_row_id(&db, &repeat).unwrap(), None);
+    }
+
+    fn jojo_duplicate_scan_fixture() -> (tempfile::TempDir, Connection) {
+        let folder = tempfile::tempdir().unwrap();
+        let db = Connection::open(folder.path().join("market-data.sqlite3")).unwrap();
+        crate::database::prepare_database_connection(&db).unwrap();
+        db.execute_batch(
+            "
+            INSERT INTO instruments (symbol, exchange, bse_security_code, isin, name, is_active, series)
+            VALUES ('JOJO', 'BSE', '531910', 'INE312M01032', 'Jojo Industries Ltd', 1, 'A');
+            INSERT INTO eod_prices (symbol, exchange, date, open, high, low, close) VALUES
+              ('JOJO', 'BSE', '2026-12-10', 145.0, 146.0, 143.0, 143.95),
+              ('JOJO', 'BSE', '2026-12-11', 30.45, 31.0, 28.5, 28.80);
+            INSERT INTO corporate_actions (
+              id, symbol, exchange, isin, effective_date, record_date, action_type, factor,
+              old_face_value, new_face_value, adjust_volume, note, source, source_ref,
+              applied_at, created_at, updated_at
+            ) VALUES (
+              16427, 'JOJO', 'BSE', 'INE312M01024', '2026-12-11', '2026-12-11', 'SPLIT', 5.0,
+              5.0, 1.0, 1, 'Stock  Split From Rs.5/- to Rs.1/-', 'BSE_API', 'BSE_API import #46946',
+              '2026-12-12T20:03:00Z', '2026-12-12T20:03:00Z', '2026-12-12T20:03:00Z'
+            );
+            INSERT INTO corporate_action_imports (
+              id, dedupe_key, exchange, source, symbol, isin, bse_scrip_code, company_name,
+              purpose_raw, ex_date, record_date, action_type, old_face_value, new_face_value,
+              factor, price_factor, parse_status, review_status, approved_corporate_action_id,
+              approved_at
+            ) VALUES
+              (46946, 'jojo-46946', 'BSE', 'BSE_API', 'JOJO', 'INE312M01024', '531910', 'Jojo Industries Ltd',
+               'Stock  Split From Rs.5/- to Rs.1/-', '2026-12-11', '2026-12-11', 'SPLIT', 5.0, 1.0,
+               5.0, 0.2, 'PARSED', 'APPROVED', 16427, '2026-12-12T20:03:00Z'),
+              (46968, 'jojo-46968', 'BSE', 'BSE_API', 'JOJO', 'INE312M01032', '531910', 'Jojo Industries Ltd',
+               'Stock  Split From Rs.5/- to Rs.1/-', '2026-12-11', '2026-12-11', 'SPLIT', 5.0, 1.0,
+               5.0, 0.2, 'PARSED', 'PENDING', NULL, NULL);
+            INSERT INTO corporate_action_import_evidence (
+              id, import_id, source_code, source_locator, symbol_seen, isin_seen,
+              action_type_seen, event_date_seen, factor_seen, note
+            ) VALUES
+              (90680, 46946, 'BSE_API', 'prior-fetch', '531910', NULL, 'SPLIT', '2026-12-11', 5.0, 'prior-note'),
+              (90705, 46968, 'BSE_API', 'daily-fetch', '531910', NULL, 'SPLIT', '2026-12-11', 5.0, 'pending-note');
+            INSERT INTO scan_runs (
+              id, scope, action_types, started_at, completed_at, status, message, total_results
+            ) VALUES (
+              1221, 'official_imports', 'SPLIT,BONUS', '2026-12-13T10:37:17Z', '2026-12-13T10:37:17Z',
+              'COMPLETED', 'Scanned 1 official split/bonus candidate(s).', 1
+            );
+            INSERT INTO corporate_action_scan_results (
+              id, scan_run_id, corporate_action_import_id, symbol, exchange, scan_status,
+              prev_trade_date, ex_trade_date, prev_close, ex_open, ex_close,
+              expected_factor, actual_open_factor, actual_close_factor, confidence, message, scanned_at
+            ) VALUES (
+              412011, 1221, 46968, 'JOJO', 'BSE', 'REVIEW',
+              '2026-12-10', '2026-12-11', 143.95, 30.45, 28.8,
+              5.0, 143.95 / 30.45, 143.95 / 28.8, 0.1999305555555556,
+              'Observed local bars do not closely match the combined same-date Split/Bonus factor ×25.000000 across 2 official actions. [CA_COMPOUND_V1 factor=25.000000000000 count=2 fingerprint=46946:5.000000000000,46968:5.000000000000]',
+              '2026-12-13T10:37:17Z'
+            );
+            ",
+        )
+        .unwrap();
+        (folder, db)
+    }
+
+    fn jojo_scan_candidate(import_id: i64) -> ScanCandidate {
+        ScanCandidate {
+            import_id,
+            symbol: Some("JOJO".to_string()),
+            exchange: "BSE".to_string(),
+            ex_date: Some("2026-12-11".to_string()),
+            factor: Some(5.0),
+        }
+    }
+
+    #[test]
+    fn jojo_duplicate_scan_replays_single_5x_component_and_safe_existing_link() {
+        let (folder, db) = jojo_duplicate_scan_fixture();
+        let expected_database_path = folder.path().to_string_lossy().to_string();
+        let pending_before = get_import_row(&db, 46968).unwrap();
+
+        assert!(
+            ensure_compound_scan_fingerprint_current(&db, &pending_before)
+                .unwrap_err()
+                .contains("stale")
+        );
+        let stale_err = approve_corporate_action_import_internal(
+            &db,
+            folder.path(),
+            &CorporateActionImportApprovalInput {
+                import_id: 46968,
+                expected_database_path: expected_database_path.clone(),
+            },
+        )
+        .unwrap_err();
+        assert!(stale_err.contains("stale"), "{stale_err}");
+
+        assert!(
+            load_same_date_split_bonus_compound_context(&db, &jojo_scan_candidate(46968))
+                .unwrap()
+                .is_none()
+        );
+
+        db.execute(
+            "INSERT INTO scan_runs (id, scope, action_types, started_at, completed_at, status, total_results)
+             VALUES (1222, 'official_imports', 'SPLIT,BONUS', '2026-12-13T11:00:00Z', '2026-12-13T11:00:01Z', 'COMPLETED', 1)",
+            [],
+        )
+        .unwrap();
+        let count = run_official_candidate_scan(&db, folder.path(), 1222, Some(&[46968])).unwrap();
+        assert_eq!(count, 1);
+
+        let validation = load_latest_official_split_bonus_validation(&db, 46968)
+            .unwrap()
+            .unwrap();
+        assert_eq!(validation.scan_status, "MATCHED");
+        assert_eq!(validation.expected_factor, Some(5.0));
+        assert!((validation.actual_close_factor.unwrap() - (143.95 / 28.8)).abs() < 1e-6);
+        assert!(validation.confidence.unwrap() > 0.99);
+        assert!(!validation
+            .message
+            .as_deref()
+            .unwrap_or_default()
+            .contains(COMPOUND_SCAN_METADATA_TAG));
+
+        let linked = approve_corporate_action_import_internal(
+            &db,
+            folder.path(),
+            &CorporateActionImportApprovalInput {
+                import_id: 46968,
+                expected_database_path,
+            },
+        )
+        .unwrap();
+        assert!(linked.approved_record.is_none());
+        assert_eq!(linked.import_record.review_status, "APPROVED");
+        assert_eq!(
+            linked.import_record.approved_corporate_action_id,
+            Some(16427)
+        );
+
+        let ca_count: i64 = db
+            .query_row("SELECT COUNT(*) FROM corporate_actions", [], |r| r.get(0))
+            .unwrap();
+        assert_eq!(ca_count, 1);
+        let ca_isin: Option<String> = db
+            .query_row(
+                "SELECT isin FROM corporate_actions WHERE id=16427",
+                [],
+                |r| r.get(0),
+            )
+            .unwrap();
+        assert_eq!(ca_isin.as_deref(), Some("INE312M01024"));
+
+        let prior = get_import_row(&db, 46946).unwrap();
+        assert_eq!(prior.isin.as_deref(), Some("INE312M01024"));
+        assert_eq!(prior.approved_corporate_action_id, Some(16427));
+
+        let evidence: Vec<(i64, i64, Option<String>, Option<String>, Option<String>)> = db
+            .prepare(
+                "SELECT id, import_id, symbol_seen, isin_seen, note
+                 FROM corporate_action_import_evidence
+                 ORDER BY id",
+            )
+            .unwrap()
+            .query_map([], |r| {
+                Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?, r.get(4)?))
+            })
+            .unwrap()
+            .collect::<Result<Vec<_>, _>>()
+            .unwrap();
+        assert_eq!(
+            evidence,
+            vec![
+                (
+                    90680,
+                    46946,
+                    Some("531910".to_string()),
+                    None,
+                    Some("prior-note".to_string()),
+                ),
+                (
+                    90705,
+                    46968,
+                    Some("531910".to_string()),
+                    None,
+                    Some("pending-note".to_string()),
+                ),
+            ]
+        );
+    }
+
+    #[test]
+    fn jojo_duplicate_scan_preserves_genuine_same_date_compound_event() {
+        let (_folder, db) = jojo_duplicate_scan_fixture();
+        db.execute(
+            "INSERT INTO corporate_action_imports (
+               id, dedupe_key, exchange, source, symbol, isin, bse_scrip_code, company_name,
+               purpose_raw, ex_date, record_date, action_type, ratio_num, ratio_den,
+               factor, price_factor, parse_status, review_status
+             ) VALUES (
+               46999, 'jojo-bonus-1-1', 'BSE', 'BSE_API', 'JOJO', 'INE312M01032', '531910', 'Jojo Industries Ltd',
+               'Bonus issue 1:1', '2026-12-11', '2026-12-11', 'BONUS', 1.0, 1.0,
+               2.0, 0.5, 'PARSED', 'PENDING'
+             )",
+            [],
+        )
+        .unwrap();
+
+        let context = load_same_date_split_bonus_compound_context(&db, &jojo_scan_candidate(46968))
+            .unwrap()
+            .unwrap();
+        assert_eq!(context.component_count, 2);
+        assert!((context.combined_factor - 10.0).abs() < 1e-9);
+    }
+
+    #[test]
+    fn jojo_duplicate_scan_blocks_conflicting_or_ambiguous_evidence() {
+        let assert_blocked = |mutate: &dyn Fn(&Connection)| {
+            let (folder, db) = jojo_duplicate_scan_fixture();
+            mutate(&db);
+            let candidate = load_scan_candidates(&db, Some(&[46968])).unwrap().remove(0);
+            let context = load_same_date_split_bonus_compound_context(&db, &candidate)
+                .unwrap()
+                .unwrap();
+            assert_eq!(context.component_count, 2);
+            assert!((context.combined_factor - 25.0).abs() < 1e-9);
+            db.execute(
+                "INSERT INTO scan_runs (id, scope, action_types, started_at, completed_at, status, total_results)
+                 VALUES (1222, 'official_imports', 'SPLIT,BONUS', '2026-12-13T11:00:00Z', '2026-12-13T11:00:01Z', 'COMPLETED', 1)",
+                [],
+            )
+            .unwrap();
+            run_official_candidate_scan(&db, folder.path(), 1222, Some(&[46968])).unwrap();
+            let validation = load_latest_official_split_bonus_validation(&db, 46968)
+                .unwrap()
+                .unwrap();
+            assert_eq!(validation.scan_status, "REVIEW");
+        };
+
+        // Conflicting explicit source ISIN on pending or prior evidence.
+        assert_blocked(&|db| {
+            db.execute(
+                "UPDATE corporate_action_import_evidence SET isin_seen='INE312M01032' WHERE id=90705",
+                [],
+            )
+            .unwrap();
+        });
+        assert_blocked(&|db| {
+            db.execute(
+                "UPDATE corporate_action_import_evidence SET isin_seen='INE312M01024' WHERE id=90680",
+                [],
+            )
+            .unwrap();
+        });
+        // Different record date or normalized terms.
+        assert_blocked(&|db| {
+            db.execute(
+                "UPDATE corporate_action_imports SET record_date='2026-12-12' WHERE id=46968",
+                [],
+            )
+            .unwrap();
+        });
+        assert_blocked(&|db| {
+            db.execute(
+                "UPDATE corporate_action_imports SET purpose_raw='Stock Split From Rs.5/- to Rs.1/- revised' WHERE id=46968",
+                [],
+            )
+            .unwrap();
+        });
+        // Neither import linked to canonical corporate_actions.
+        assert_blocked(&|db| {
+            db.execute(
+                "UPDATE corporate_action_imports SET approved_corporate_action_id=NULL WHERE id=46946",
+                [],
+            )
+            .unwrap();
+        });
+        // Competing second canonical corporate action on the same date.
+        assert_blocked(&|db| {
+            db.execute(
+                "INSERT INTO corporate_actions (
+                   id, symbol, exchange, isin, effective_date, record_date, action_type, factor,
+                   old_face_value, new_face_value, adjust_volume, note, source
+                 ) VALUES (
+                   16428, 'JOJO', 'BSE', 'INE312M01032', '2026-12-11', '2026-12-11', 'SPLIT', 2.0,
+                   5.0, 2.5, 1, 'Competing canonical', 'BSE_API'
+                 )",
+                [],
+            )
+            .unwrap();
+        });
+        // Inactive or ambiguous BSE 531910 owner, or T+0 suffix.
+        assert_blocked(&|db| {
+            db.execute("UPDATE instruments SET is_active=0 WHERE symbol='JOJO'", [])
+                .unwrap();
+        });
+        assert_blocked(&|db| {
+            db.execute_batch(
+                "DROP INDEX idx_instruments_bse_security_code;
+                 INSERT INTO instruments (symbol, exchange, bse_security_code, isin, is_active, series)
+                 VALUES ('OTHER', 'BSE', '531910', 'INE312M01032', 1, 'A');",
+            )
+            .unwrap();
+        });
+        assert_blocked(&|db| {
+            db.execute_batch(
+                "UPDATE instruments SET symbol='JOJO#' WHERE symbol='JOJO';
+                 UPDATE corporate_action_imports SET symbol='JOJO#' WHERE exchange='BSE';
+                 UPDATE corporate_actions SET symbol='JOJO#' WHERE id=16427;
+                 UPDATE eod_prices SET symbol='JOJO#' WHERE symbol='JOJO';",
+            )
+            .unwrap();
+        });
+    }
+
+    #[test]
+    fn jojo_duplicate_scan_rejects_stale_single_scan_when_canonical_link_changes() {
+        let (folder, db) = jojo_duplicate_scan_fixture();
+        let expected_database_path = folder.path().to_string_lossy().to_string();
+        db.execute(
+            "INSERT INTO scan_runs (id, scope, action_types, started_at, completed_at, status, total_results)
+             VALUES (1222, 'official_imports', 'SPLIT,BONUS', '2026-12-13T11:00:00Z', '2026-12-13T11:00:01Z', 'COMPLETED', 1)",
+            [],
+        )
+        .unwrap();
+        run_official_candidate_scan(&db, folder.path(), 1222, Some(&[46968])).unwrap();
+
+        let pending = get_import_row(&db, 46968).unwrap();
+        ensure_compound_scan_fingerprint_current(&db, &pending).unwrap();
+
+        db.execute(
+            "UPDATE corporate_action_imports SET approved_corporate_action_id=NULL WHERE id=46946",
+            [],
+        )
+        .unwrap();
+
+        assert!(ensure_compound_scan_fingerprint_current(&db, &pending)
+            .unwrap_err()
+            .contains("stale"));
+        let err = approve_corporate_action_import_internal(
+            &db,
+            folder.path(),
+            &CorporateActionImportApprovalInput {
+                import_id: 46968,
+                expected_database_path,
+            },
+        )
+        .unwrap_err();
+        assert!(err.contains("stale"), "{err}");
     }
 
     #[test]
@@ -15848,6 +16764,43 @@ mod tests {
         let untargeted = load_scan_candidates(&connection, None).unwrap();
         assert_eq!(untargeted.len(), 1);
         assert_eq!(untargeted[0].import_id, 1);
+    }
+
+    #[test]
+    fn p4b8a_price_match_cannot_promote_mixed_split_or_reuse_inferred_terms() {
+        let connection = Connection::open_in_memory().unwrap();
+        create_nse_resolution_tables(&connection);
+        connection.execute_batch(
+            "INSERT INTO instruments(symbol,exchange,isin) VALUES ('TEST','NSE','INE000A00011');
+             CREATE TABLE eod_prices (symbol TEXT, exchange TEXT, date TEXT, open REAL, close REAL);
+             INSERT INTO eod_prices VALUES ('TEST','NSE','2022-07-13',100,100), ('TEST','NSE','2022-07-14',50,50);
+             INSERT INTO corporate_action_imports
+             (id,dedupe_key,source,symbol,purpose_raw,ex_date,action_type,parse_status,review_status)
+             VALUES (1,'mixed','NSE_API','TEST','Sch-Fv Spl-Int Div-80%   Purpose Revised','2022-07-14','SPLIT','NEEDS_REVIEW','NEEDS_REVIEW');"
+        ).unwrap();
+        let folder = tempfile::tempdir().unwrap();
+        for factor in [None, Some(2.0)] {
+            if factor.is_some() {
+                connection
+                    .execute_batch(
+                        "UPDATE corporate_action_imports SET factor=2,price_factor=0.5,
+                    ratio_num=2,ratio_den=1,parse_status='PARSED',review_status='PENDING'",
+                    )
+                    .unwrap();
+            }
+            let candidate = ScanCandidate {
+                import_id: 1,
+                symbol: Some("TEST".into()),
+                exchange: "NSE".into(),
+                ex_date: Some("2022-07-14".into()),
+                factor,
+            };
+            let before = phase6e_total_changes(&connection);
+            let scan = scan_candidate(&connection, folder.path(), 1, &candidate).unwrap();
+            assert_eq!(scan.scan_status, "REVIEW");
+            assert!(scan.message.unwrap().contains("component preparation"));
+            assert_eq!(phase6e_total_changes(&connection), before);
+        }
     }
 
     #[test]

@@ -49,6 +49,8 @@ export async function resolveScannerTargets(
     return options.activeInstrument ? [options.activeInstrument] : [];
   }
 
+  if (!options.exchange.trim()) throw new Error('Select an exchange before running this scan.');
+
   if (options.universeSource === 'watchlists') {
     const mergedTargets = new Map<string, ScannerRunTarget>();
     options.selectedWatchlists.forEach((watchlist) => {

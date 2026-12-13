@@ -1258,7 +1258,14 @@ mod tests {
         crate::database::prepare_database_connection(&db).unwrap();
         crate::database::prepare_database_connection(&db).unwrap();
         let count: i64 = db.query_row("SELECT COUNT(*) FROM sqlite_master WHERE type='table' AND name IN ('market_holidays','official_exchange_holiday_snapshots','official_exchange_holidays')",[],|r|r.get(0)).unwrap();
-        assert_eq!(count, 3);
+        assert_eq!(
+            count,
+            if cfg!(feature = "plugin-india-bhavcopy") {
+                3
+            } else {
+                0
+            }
+        );
     }
 }
 
@@ -1292,6 +1299,7 @@ mod hol06_tests {
     }
 
     #[test]
+    #[cfg(feature = "plugin-india-bhavcopy")]
     fn hol06_registry_schema_and_defaults_are_additive() {
         let db = Connection::open_in_memory().unwrap();
         crate::database::prepare_database_connection(&db).unwrap();
@@ -1323,6 +1331,7 @@ mod hol06_tests {
     }
 
     #[test]
+    #[cfg(feature = "plugin-india-bhavcopy")]
     fn hol06_registry_presence_is_the_year_gate() {
         // A year without a registered document fails closed before any network
         // call, so an unsupported year can never silently return an empty calendar.

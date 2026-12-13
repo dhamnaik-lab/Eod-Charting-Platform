@@ -249,6 +249,9 @@ export async function loadOfficialWatchlistGroups(
   const snapshotGroups = snapshotSource.groups.filter(
     (group) => !requestedIds || requestedIds.has(group.id),
   );
+  if (requestedIds && requestedIds.size !== snapshotGroups.length) {
+    throw new Error('Incomplete source selection. Reload the watchlist catalog.');
+  }
   return Promise.all(
     snapshotGroups.map((group) => loadOfficialWatchlistGroup(sourceId, sourceMeta, group)),
   );
@@ -345,32 +348,21 @@ async function loadOfficialWatchlistGroup(
     return normalizeOfficialWatchlistGroup(sourceId, snapshotGroup);
   }
 
-  try {
-    const sourceText = await fetchOfficialWatchlistSourceText(snapshotGroup.officialSourceUrl);
-    const members = parseOfficialWatchlistMembers(sourceId, source, snapshotGroup, sourceText);
-    if (!members.length) throw new Error('Parsed zero constituents from live source.');
+  const sourceText = await fetchOfficialWatchlistSourceText(snapshotGroup.officialSourceUrl);
+  const members = parseOfficialWatchlistMembers(sourceId, source, snapshotGroup, sourceText);
+  if (!members.length) throw new Error('Parsed zero constituents from live source.');
 
-    console.info(`${OFFICIAL_WATCHLIST_PROVIDER_LOG_PREFIX} live-fetch-success`, {
-      sourceId,
-      groupId: snapshotGroup.id,
-      url: snapshotGroup.officialSourceUrl,
-      memberCount: members.length,
-    });
-    return {
-      ...snapshotGroup,
-      memberCount: members.length,
-      members: sortOfficialWatchlistMembers(sourceId, members),
-    };
-  } catch (error) {
-    console.warn(`${OFFICIAL_WATCHLIST_PROVIDER_LOG_PREFIX} fallback-snapshot`, {
-      sourceId,
-      groupId: snapshotGroup.id,
-      url: snapshotGroup.officialSourceUrl,
-      snapshotMemberCount: snapshotGroup.members.length,
-      error: error instanceof Error ? error.message : String(error),
-    });
-    return normalizeOfficialWatchlistGroup(sourceId, snapshotGroup);
-  }
+  console.info(`${OFFICIAL_WATCHLIST_PROVIDER_LOG_PREFIX} live-fetch-success`, {
+    sourceId,
+    groupId: snapshotGroup.id,
+    url: snapshotGroup.officialSourceUrl,
+    memberCount: members.length,
+  });
+  return {
+    ...snapshotGroup,
+    memberCount: members.length,
+    members: sortOfficialWatchlistMembers(sourceId, members),
+  };
 }
 
 function normalizeOfficialWatchlistGroup(
@@ -448,6 +440,9 @@ function parseCsvMembers(
     throw new Error('Live source headers did not include Symbol, ISIN, or Company Name.');
   }
 
+  if (rows.slice(1).some(row => row.length < headers.length)) {
+    throw new Error('Incomplete constituent CSV row.');
+  }
   const parsedMembers = rows.slice(1).map((row) => ({
     symbol: symbolIndex >= 0 ? normalizeProviderToken(row[symbolIndex]) : undefined,
     isin: isinIndex >= 0 ? normalizeProviderToken(row[isinIndex]) : undefined,
@@ -463,7 +458,7 @@ function parseBseHtmlMembers(
   htmlText: string,
 ): OfficialWatchlistMember[] {
   if (/Page\$\d+/i.test(htmlText)) {
-    throw new Error('Live BSE source is paginated; using packaged snapshot fallback.');
+    throw new Error('Live BSE source is paginated; cannot verify complete membership.');
   }
 
   if (typeof DOMParser === 'undefined') {
@@ -484,7 +479,10 @@ function parseBseHtmlMembers(
   const parsedMembers = rows
     .slice(1)
     .map((row) => Array.from(row.querySelectorAll('td')).map((cell) => cell.textContent ?? ''))
-    .filter((cells) => cells.length >= 3)
+    .map((cells) => {
+      if (cells.length < 3) throw new Error('Incomplete BSE constituent table row.');
+      return cells;
+    })
     .map((cells) => ({
       name: normalizeProviderName(cells[1]),
       isin: normalizeProviderToken(cells[2]),
@@ -499,6 +497,7 @@ function finalizeParsedMembers(
   parsedMembers: OfficialWatchlistMember[],
 ): OfficialWatchlistMember[] {
   const filteredMembers = parsedMembers.filter((member) => Boolean(member.symbol || member.isin || member.name));
+  if (filteredMembers.length !== parsedMembers.length) throw new Error('Incomplete official constituent row.');
   const dedupedMembers: OfficialWatchlistMember[] = [];
   const seen = new Set<string>();
 
@@ -567,6 +566,7 @@ function parseCsvRows(csvText: string): string[][] {
     currentField += char;
   }
 
+  if (inQuotes) throw new Error('Incomplete quoted field in constituent CSV.');
   if (currentField.length > 0 || currentRow.length > 0) {
     currentRow.push(currentField);
     if (currentRow.some((field) => field.trim().length > 0)) {

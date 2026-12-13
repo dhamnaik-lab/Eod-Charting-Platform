@@ -1,8 +1,80 @@
-## Phase 3 implementation complete (12 December 2026 IST)
+## Phase 4 checkpoint — 13 December 2026 IST
 
-Phase 2 merged in PR #215 (`2cbcb87`). Phase 3-A1 and Phase 3-A2a merged in PRs #216 (`210405d`) and #217 (`48ff95b`). The `feat/phase3-india-ca-complete` branch contains the remaining Phase 3 integration and its [validation record](HANDOFF.md).
+**Phase 4 isolated-fixture Windows acceptance Tracks A, B, C, and D ALL PASS (8/8 HTML audit native acceptance checks closed); production & live `EOD DATABASE` remain on hold pending owner sign-off.** **Track A (A1–A4)** (`tmp/fixtures/Phase4-Windows-Acceptance-20261213/`), **Track B (lean standalone core `--no-default-features --features custom-protocol --offline --locked`, `B9548E08...712BED`, `availableBackends: []`, `PLUGIN_NOT_FOUND`, 11 Core tables, `NASDAQ:ACME` CSV + chart)** (`tmp/fixtures/Phase4-TrackB-Lean-20261213/`), **Track C (automated CDP first-use walkthrough: FAQ, no-DB CA, `db_walkthrough` checklist, `Load & Validate`, explicit confirmation modal, `Confirmed 1` + chart rescale, raw `REPTEST.eod` unchanged)** (`tmp/fixtures/Phase4-TrackC-Walkthrough-20261213/`), and **Track D (HTML audit gap closure: D1 Old BSE + new NSE selected-only approval, D2 Combined split/bonus + blocked companion exclusion + zero hidden companion, D3 Cancel-before-confirm + mid-session stale-evidence backend rejection, `verify_all: PASS`)** (`tmp/fixtures/Phase4-TrackD-AuditGap-20261213/`) all passed on verified portable `16FDEAFF8BE3EF940510C033CD268F23338DA5F6FF96F786D65228E8F8ACB9AE` (doc backups `backups/pre_opencode_changes_20261213_212809_Phase4TrackBLean`, `backups/pre_opencode_changes_20261213_220012_Phase4TrackCAuto`, `backups/pre_opencode_changes_20261213_221320_Phase4TrackDAuditGap`). Owner approved policy decisions **`A1`** (BSE shared-ISIN union-by-ISIN hold) and **`B1`** (pending dividends deferred under `Later`). Prior JOJO duplicate-scan fix, offline unit suite, isolated acceptance, and live disposition (`#46968 -> #16427`) also passed on `16FDEAFF...8ACB9AE`. Remaining before production sign-off: optional human first-time usability walkthrough, optional direct BSE CSV transport verification (WebView2 recovery verified), and explicit owner release/commit decision. See [Track D, C, B, A & JOJO records](HANDOFF.md).
 
-**Next is Phase 4 — Lean Standalone Core Build, Reference Feed Proof & Packaging Verification.** Start with the dual build profiles (P4-A), then the standalone cold-start checks (P4-B). The Phase 4 plan also defines the optional reference feed proof (P4-C). Phase 2 and Phase 3 Windows portable acceptance on the actual EOD database remains deferred at the owner's direction. [Phase 4 plan](docs/plans/2026-12-08_IST_LEAN_CORE_AND_PLUGIN_SYSTEM_IMPLEMENTATION_PLAN.html#P4)
+**JOJO #46968 remains Pending.** Targeted scan #412011 returned REVIEW after combining its ×5 factor with the linked import #46946 to expect ×25. The observed close-to-close factor was ×4.9983. Existing adjustment #16427 remains the sole reconciliation candidate. See [targeted scan evidence and resume point](HANDOFF.md).
+
+**BSE repeat prevention passed native verification and 29 focused offline tests.** A one-day BSE fetch into the isolated fixture preserved the single JOJO import and added a second evidence row. Leave #46968 Pending and #46946 unchanged. See [implementation and evidence](HANDOFF.md).
+
+**P4-B8B native PASS for the tested scope** — Portable `20261213.140515` cleared the mapping warning with eight exact code fills and reused 91/91 cached BSE days. A separate one-day force run fetched seven BSE rows for 11 December via WebView2 and recorded exact coverage with matching financial digests. Direct CSV success remains unverified. Rustfmt and 24 offline tests also passed.
+
+**P4-B8A complete locally** — Dated identity diagnostics, mixed-term readiness and ISIN provenance changes passed 63 focused offline tests. Two guarded query-copy audits were ignored. See [implementation, backups and checks](HANDOFF.md). No actual database access during this correction.
+
+**P4-B8A native PASS for the available queue** — Owner portable `20261213.125058` completed all-date NSE and BSE Load & Validate on the actual EOD DATABASE. All 14,895 imports were accounted for with zero Ready. NIRMA was Deferred and its preview classified it for review. DHARTI remained in Review for the price mismatch. Protected financial counts and hashes matched the baseline. The earlier seven Pending identity discrepancies remain covered offline since those imports were already approved. BSE mapping transport, settlement entitlement and dividend eligibility remain open. See [native evidence and limits](HANDOFF.md).
+
+**P4-B8 populated Corporate Actions complete** — Native Windows build `20261213.005947` passed the requested display and coverage checks on the actual EOD DATABASE. One all-date NSE + BSE Load & Validate yielded 15 Ready, 53 Waiting, 1 Review and 14,840 Deferred. The type report reconciled. Read-only preview captured all 14,909 IDs in 30 snapshots. IDs and outcomes matched the prior CSV. Protected financial counts and hashes were unchanged during that run. See [evidence and resume point](HANDOFF.md).
+
+**Earlier observations** — Seven of the 15 Ready actions reached stored-evidence writer recheck. P4-B8A addresses the discrepancy. The default-width grid scrollbar and truncated timing detail remain layout observations.
+
+**P4-B8 native fetch PASS for the tested window.** Build `20261212.233518` filled the 21-day NSE gap with 18 source records. NSE repeat and combined NSE + BSE reused 21/21 and 42/42 exchange-days respectively. Financial hashes matched the baseline. See [native evidence and outstanding identity issues](HANDOFF.md).
+
+**P4-B8 first-use guidance — partial native PASS.** Verified the unvalidated queue, prior fetch warning, FAQ and enabled plugin on Windows build `20261212.185929`. Still pending are no-database, unavailable provider, lean build, dividend-only and supervised first-use checks. See [native observations](HANDOFF.md).
+
+**Completed — P4-B8 native checklist retest PASS.** Windows portable `20261212.185929` passed 12 checkpoints on the actual EOD database. Actions kept one checklist and one Fetch Data button. Reports had zero checklists. See [native evidence and executable hash](HANDOFF.md).
+
+**Completed locally — checklist fix.** [CorporateActionHostDialog.tsx](src/plugins/india-ca/components/CorporateActionHostDialog.tsx) now uses distinct database-scoped keys for the checklist and table. The [regression test](src/plugins/india-ca/corporateActions/__tests__/corporateActionChecklist.test.tsx), offline browser checks, focused renderer suite and typecheck passed.
+
+**Open decisions** — BSE entitlement and dividend eligibility remain open. Native checklist acceptance covers navigation and display.
+
+**P4-B10 complete locally** — The India CA renderer addresses F1–F6. See [current evidence](HANDOFF.md) for the 584 focused tests, typecheck, backups and pending Windows checks. Production remains on hold.
+
+**P4-B11 complete locally** — Reviewed approval recovery and dividend chart verification passed focused offline checks. See [B11 evidence and remaining gates](HANDOFF.md). No live or native acceptance. Confirm the owner's pending dividend eligibility decision before any change to the Later policy.
+
+**Completed locally** — P4-A dual compilation, B1–B4 baseline and audit, B5A–F corrections and B6 financial integrity review. B7 offline results and B9 gate reconciliation are in [HANDOFF.md](HANDOFF.md). Work remains unstaged on `codex/phase3-post-merge-docs` at `ac4028a`.
+
+**Open** — No production sign-off. Resolve BSE action attribution separately from bar identity. The 11-table schema is retained. An absent `crates/eod-core` cannot certify the isolation gate. The [plan](docs/plans/2026-12-08_IST_LEAN_CORE_AND_PLUGIN_SYSTEM_IMPLEMENTATION_PLAN.html#P4) retains the original targets.
+
+**Separate financial decision** — In `E:\TA Projects\EOD Charting Platform`, inspect Git status, [the current handoff](HANDOFF.md) and `src-tauri-shell/src/database/{eod_data,instrument_mutations}.rs` with `crates/eod-plugin-india-ca/src/symbol_resolution.rs`. Obtain the owner's rule for one issuer event across ordinary and T+0 rows, including duplicate, conflicting and historical evidence. Preserve raw histories, explicit approval, transactional rechecks and revocation. Deliver a reviewed decision and fixture expectations before changing financial behavior.
+
+B8 remains partial beyond the tested scopes. Keep further live collection, financial writes, further packaging, P4-C, international feeds, broker integration, intraday and trading deferred.
+
+## Historical P4-B4 audit brief — completed
+
+**Completed locally:** P4-A dual checks, P4-B1/B2 schema review and neutral defaults, P4-B3 read-only isolation audit. **Subsequently completed:** India Edition readiness audit. **Deferred:** international feed proof, broker intraday implementation, live DB and portable acceptance. [Evidence and open questions](HANDOFF.md)
+
+### Codex prompt
+
+```text
+Work in E:\TA Projects\EOD Charting Platform. Perform P4-B4, a read-only India Edition NSE/BSE end-of-day readiness and regression audit. The owner's priority is reliable NSE/BSE EOD now, intraday data via a broker plugin later. No order execution, reference feed or intraday implementation.
+
+Run git status first; confirm git rev-parse --show-toplevel and HEAD. Expected starting point: codex/phase3-post-merge-docs, ac4028a (PR #218), with uncommitted source, tests and documentation. Report drift; preserve all local and untracked work. Do not switch, stash, reset, stage, commit or push.
+
+Read AGENTS.md and .entire/agent-guide.md, then only the current P4-B4 and P4-B1/B2 sections of HANDOFF.md and Phase 4 in docs/plans/2026-12-08_IST_LEAN_CORE_AND_PLUGIN_SYSTEM_IMPLEMENTATION_PLAN.html. Use FILE_INVENTORY.md for navigation. Active code and local diff are authoritative. Begin with git diff --stat and scoped diffs of src-tauri-shell/src/{india_plugins.rs,app_profile.rs,database/bootstrap.rs,imports.rs} and the changed renderer settings/import/scanner files. Inspect in small batches. Do not scan backups, generated outputs, linked worktrees or raw data.
+
+Audit the active Tauri 2 + React/TypeScript + Rust application. Follow UI -> src/platform -> registration/IPC -> backend -> persistence/readback. Check plugin-india-bhavcopy and plugin-india-ca together; distinguish missing/degraded providers from working India defaults. Review:
+1. NSE/BSE equities and indices: Bhavcopy update vs date range, calendar exceptions, coverage, duplicates, journal recovery, durability and historical imports. Preserve the two-worker cap, APPEND_NEWEST-only journal deferral and synced temporary replacement for other writes.
+2. Symbol identity, ISIN and official BSE codes, broad NSE series including EQ/BE/BZ/SM/ST/SZ, manual CSV, quote-only deletion and provider-linked watchlist updates. Never synthesize BSE symbols from names.
+3. Corporate Actions: Fetch from Officials -> Load & Validate -> explicit Approve Ready. Check Split, Bonus, Dividend and Rights, backend rechecks, transactional ledger, revocation, raw .eod immutability, adjusted-store sync, cache and chart refresh. Never execute approvals or enable automatic writes.
+4. Sidebar/search, India exchange defaults and persisted preferences, charts, indicators, drawings, native scanner, alerts, startup, plugin availability, performance evidence and portable compatibility. Treat intentional India behavior as valid in India Edition. Keep standalone regressions separate. The 11-table fixture and missing crates/eod-core path are documented; do not drop tables or claim the original gate passed. Manual CSV success is not proof of generic plugin ingestion.
+
+Read-only source review: no edits, new dependencies, redesign, refactoring, app launch, network feeds, database access, builds, test execution, packaging or releases. Preserve working behavior. Verify each claim against reachable callers, feature gates and existing tests; cite exact file:line and distinguish current observations from prior local runs, CI and unverified runtime behavior. Check git diff --check and final git status. Mark commands PASS, FAIL or incomplete. For runtime gaps propose minimal offline fixture checks under tmp/fixtures/ using the shared Cargo wrapper Preview then Run serially, plus renderer checks; do not run them in this audit.
+
+Return an India Edition readiness verdict, prioritized findings with trigger, impact, evidence and smallest correction, a separate deferred standalone list and an acceptance checklist. Report missing evidence rather than assuming a pass. End with Risks, Files changed, and Next steps. Stop after reporting.
+```
+
+## Historical Phase 4-B — local changes, 12 December 2026 IST
+
+**Done:** dual checks, 11-table reconciliation, neutral fresh lean defaults, explicit standalone CSV venue, capability-aware renderer choices, linked-worktree test exclusion and fresh fixture rerun. **Open:** confirm 11 physical tables vs the plan's nine entries, then address the missing Core crate scan boundary and remaining legacy compatibility references. See [commands and evidence](HANDOFF.md). Keep P4-C, packaging and live database acceptance deferred. Runtime changes require the owner's eventual portable rebuild.
+
+## Historical Phase 4 verification (12 December 2026 IST)
+
+**P4-A compilation passed; P4-B remains open.** Resume from [the verification record](HANDOFF.md). Resolve 11 vs 9 Core tables and NSE defaults before changing schema. Identify the Core scan boundary (no `crates/eod-core`) and isolate linked-worktree Vitest discovery. Active renderer tests and fixture-level import, adjustment, drawing scope, EMA alerts, native scan after sync and NTFS deletion passed. No packaged UI acceptance. Keep P4-C and packaging deferred for separate decisions; do not use the live DB.
+
+## Historical Phase 3 implementation closeout (12 December 2026 IST)
+
+Phase 2 merged in PR #215 (`2cbcb87`). Phase 3-A1 and Phase 3-A2a merged in PRs #216 (`210405d`) and #217 (`48ff95b`). PR #218 merged P3-A2b, P3-B, and P3-C into `main` at `ac4028a` after all nine CI checks passed on `ef507a0`. [Validation record](HANDOFF.md) · [PR #218](https://github.com/dhamnaik-lab/Eod-Charting-Platform/pull/218)
+
+**Next is Phase 4 — Lean Standalone Core Build, Reference Feed Proof & Packaging Verification.** Phase 4 awaits discussion with the owner. The plan starts with dual build profiles (P4-A), then standalone cold-start checks (P4-B). The reference feed proof (P4-C) is optional. Phase 2 and Phase 3 native Windows portable acceptance on the actual EOD database remains deferred at the owner's direction. [Phase 4 plan](docs/plans/2026-12-08_IST_LEAN_CORE_AND_PLUGIN_SYSTEM_IMPLEMENTATION_PLAN.html#P4)
 
 ## Phase 2 implementation complete
 

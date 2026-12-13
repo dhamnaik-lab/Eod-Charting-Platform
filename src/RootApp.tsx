@@ -2,6 +2,7 @@ import { lazy, useEffect, useRef, useState } from 'react';
 import { ChartCanvas } from '@/components/ChartCanvas';
 import { discoverAndLoadExternalPlugins } from '@/plugins/pluginLoader';
 import { pluginHost } from '@/plugins/registry';
+import { onPluginEvent, syncPluginMenus } from '@/platform';
 import type { PluginEnabledMap } from '@/plugins/types';
 import { TileHeader } from '@/components/TileHeader';
 import { getAutoTileGeometry, getVisibleTileTabs } from '@/features/charts/chartAutoTileLayout';
@@ -138,9 +139,26 @@ export default function RootApp() {
   const showTiled = workspaceLayoutMode !== 'single' && maximizedChartTabId === null;
 
   useEffect(() => {
-    return pluginHost.subscribe(() => {
-      setPluginHostRevision((value) => value + 1);
+    const unsubscribe = onPluginEvent<string>('core', 'provider-degraded', id => {
+      pluginHost.markBackendUnavailable(id);
     });
+    let previous = '';
+    const sync = () => {
+      const active = pluginHost.listRuntimeInfos().filter(info => info.state === 'active').map(info => info.pluginId);
+      const signature = JSON.stringify(active);
+      if (previous === signature) return;
+      previous = signature;
+      void syncPluginMenus(active).catch(error => {
+        previous = '';
+        console.error('Unable to sync native plugin menus', error);
+      });
+    };
+    sync();
+    const stop = pluginHost.subscribe(() => {
+      setPluginHostRevision((value) => value + 1);
+      sync();
+    });
+    return () => { stop(); unsubscribe(); };
   }, []);
 
   useEffect(() => {

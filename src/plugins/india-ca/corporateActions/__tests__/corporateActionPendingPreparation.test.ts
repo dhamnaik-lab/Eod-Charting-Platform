@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import { getCorporateActionNormalApprovalState } from '../corporateActionValidation';
-import { isLaterCorporateAction } from '../legacy/corporateActionLater';
+import { immediateCorporateActionValidationRows, isLaterCorporateAction } from '../legacy/corporateActionLater';
+import { buildCorporateActionDividendPreparedScope } from '../legacy/corporateActionDividendPreparedScope';
 import type {
   CorporateActionImportResolutionHint,
   CorporateActionImportRow,
@@ -236,6 +237,14 @@ describe('Corporate Action pending preparation', () => {
     });
     expect(result.validationRows.map((row) => row.corporateActionImportId).sort()).toEqual([1, 2]);
     expect(result.validationRows.find((row) => row.corporateActionImportId === 2)?.scanStatus).toBe('REVIEW');
+    // ID 2 was scanned for EOD availability, but cannot enter the normal eligibility request.
+    const prepared = await buildCorporateActionDividendPreparedScope({
+      rows: immediateCorporateActionValidationRows(result.rows),
+      cycle: { generation:1, expectedDatabasePath:'E:/TEST-ONLY' },
+      currentGeneration:1, currentDatabasePath:'E:/TEST-ONLY', complete:result.complete,
+    });
+    expect(result.rows.find(row => row.id === 2)?.reviewStatus).toBe('PENDING');
+    expect(prepared.status === 'READY' && prepared.scope.importIds).toEqual([]);
     expect(result.autoApproval).toBeNull();
     expect(api.autoApproveCorporateActionImports).not.toHaveBeenCalled();
     expect(api.getSetting).not.toHaveBeenCalled();
