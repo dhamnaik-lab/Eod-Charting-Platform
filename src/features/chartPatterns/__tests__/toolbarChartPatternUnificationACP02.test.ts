@@ -13,7 +13,10 @@ import {
   type ToolbarNativeCapabilities,
 } from '@/features/chartPatterns/toolbarChartPatternService';
 import type { ChartPatternEvaluationExecutor } from '@/features/chartPatterns/workerClient';
-import type { NativeScannerRunOutcome } from '@/features/scanner/nativeScannerRun';
+import type {
+  NativeScannerRunOutcome,
+  runNativeOrTypeScriptScannerBatch,
+} from '@/features/scanner/nativeScannerRun';
 import {
   CANONICAL_ADJUSTED_SCANNER_PRICE_BASIS,
   RAW_SCANNER_PRICE_BASIS,
@@ -172,7 +175,7 @@ describe('ACP-02: Toolbar & Scanner chart-pattern unification and native fast pa
     const bars = makeRectangleBars(30);
     const nativeMatch = makeNativeMatch();
     const getWorkerExecutor = vi.fn(() => makeMockExecutor());
-    const runNativeBatch = vi.fn(async (): Promise<NativeScannerRunOutcome> => ({
+    const runNativeBatch = vi.fn<typeof runNativeOrTypeScriptScannerBatch>(async (): Promise<NativeScannerRunOutcome> => ({
       backend: 'native',
       results: [nativeMatch],
       alertTriggers: [],
@@ -224,7 +227,7 @@ describe('ACP-02: Toolbar & Scanner chart-pattern unification and native fast pa
 
     // 1. Weekly timeframe skips native completely
     const weeklyWorker = makeMockExecutor([workerMatch]);
-    const runNativeBatch = vi.fn();
+    const runNativeBatch = vi.fn<typeof runNativeOrTypeScriptScannerBatch>();
     const weeklyOut = await runToolbarChartPatternEvaluation(
       {
         target: TARGET,
@@ -286,7 +289,7 @@ describe('ACP-02: Toolbar & Scanner chart-pattern unification and native fast pa
 
     // 4. Native RUN_ALREADY_ACTIVE / typescript-fallback falls back cleanly to TS worker
     const busyWorker = makeMockExecutor([workerMatch]);
-    const busyNative = vi.fn(async (): Promise<NativeScannerRunOutcome> => ({
+    const busyNative = vi.fn<typeof runNativeOrTypeScriptScannerBatch>(async (): Promise<NativeScannerRunOutcome> => ({
       backend: 'typescript-fallback',
       fallbackReason: 'Another native scan run is already active.',
       results: [],
@@ -317,7 +320,7 @@ describe('ACP-02: Toolbar & Scanner chart-pattern unification and native fast pa
   it('never falls back to TypeScript when native cancels on DATABASE_CHANGED or user cancellation', async () => {
     const bars = makeRectangleBars(30);
     const getWorkerExecutor = vi.fn(() => makeMockExecutor([makeNativeMatch()]));
-    const dbChangedNative = vi.fn(async (): Promise<NativeScannerRunOutcome> => ({
+    const dbChangedNative = vi.fn<typeof runNativeOrTypeScriptScannerBatch>(async (): Promise<NativeScannerRunOutcome> => ({
       backend: 'native',
       results: [],
       alertTriggers: [],

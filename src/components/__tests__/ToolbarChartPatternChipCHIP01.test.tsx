@@ -266,9 +266,9 @@ function unmountToolbar() {
 }
 
 async function flushMicrotasks() {
-  await Promise.resolve();
-  await Promise.resolve();
-  await Promise.resolve();
+  for (let i = 0; i < 10; i += 1) {
+    await Promise.resolve();
+  }
 }
 
 describe('CHIP-01: Toolbar chart-pattern chip, Scan Now, cancellation, and cleanup', () => {
