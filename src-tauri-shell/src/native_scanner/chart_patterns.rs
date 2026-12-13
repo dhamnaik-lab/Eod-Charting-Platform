@@ -31,6 +31,11 @@ const MIN_GAP_PCT: f64 = 0.25;
 const REVERSAL_LOOKBACK_BARS: usize = 180;
 const STRUCTURE_LOOKBACK_BARS: usize = 120;
 const CUP_HANDLE_LOOKBACK_BARS: usize = 160;
+const MAJOR_BASE_MIN_BARS: usize = 260;
+const MAJOR_BASE_LOOKBACK_BARS: usize = 500;
+const MAJOR_BASE_MIN_SPAN_BARS: usize = 120;
+const MAJOR_BASE_MAX_SPAN_BARS: usize = 460;
+const MAJOR_PIVOT_SCALES: [usize; 3] = [5, 10, 20];
 
 // ---------------------------------------------------------------------------
 // Primitives & shared helpers (`primitives.ts` & `shared.ts`)
@@ -265,6 +270,100 @@ fn find_local_pivots(bars: &[EodBarV1], strength: usize) -> Vec<Pivot> {
     pivots
 }
 
+fn compute_atr_at(bars: &[EodBarV1], index: usize, period: usize) -> Option<f64> {
+    if index < period || period == 0 || bars.len() <= index {
+        return None;
+    }
+    let slice = &bars[index - period..=index];
+    if slice.len() < 2 {
+        return None;
+    }
+    let mut tr_sum = 0.0;
+    for i in 1..slice.len() {
+        let current = &slice[i];
+        let prev = &slice[i - 1];
+        let tr = (current.high - current.low)
+            .max((current.high - prev.close).abs())
+            .max((current.low - prev.close).abs());
+        tr_sum += tr;
+    }
+    let avg = tr_sum / (period as f64);
+    avg.is_finite().then_some(avg)
+}
+
+fn find_multi_scale_pivots(bars: &[EodBarV1], scales: &[usize]) -> Vec<Pivot> {
+    let mut pivot_map: BTreeMap<usize, Pivot> = BTreeMap::new();
+    for &strength in scales {
+        for p in find_local_pivots(bars, strength) {
+            pivot_map.entry(p.index).or_insert(p);
+        }
+    }
+    pivot_map.into_values().collect()
+}
+
+fn find_swing_pivots(
+    bars: &[EodBarV1],
+    scales: &[usize],
+    min_move_pct: f64,
+    atr_period: usize,
+    atr_multiplier: f64,
+) -> Vec<Pivot> {
+    let candidates = find_multi_scale_pivots(bars, scales);
+    if candidates.is_empty() {
+        return Vec::new();
+    }
+    let mut confirmed: Vec<Pivot> = Vec::new();
+    let mut last_confirmed: Option<Pivot> = None;
+
+    for candidate in candidates {
+        let atr = if atr_period > 0 {
+            compute_atr_at(bars, candidate.index, atr_period)
+        } else {
+            None
+        };
+        let threshold = match atr {
+            Some(v) if v > 0.0 => v * atr_multiplier,
+            _ => {
+                let base_price = last_confirmed
+                    .as_ref()
+                    .map(|p| p.price)
+                    .unwrap_or(candidate.price);
+                base_price * (min_move_pct / 100.0)
+            }
+        };
+
+        let Some(ref last) = last_confirmed else {
+            confirmed.push(candidate.clone());
+            last_confirmed = Some(candidate);
+            continue;
+        };
+
+        let mv = (candidate.price - last.price).abs();
+        if mv < threshold {
+            continue;
+        }
+
+        if candidate.kind == last.kind {
+            let is_more_extreme = match candidate.kind {
+                PivotKind::High => candidate.price > last.price,
+                PivotKind::Low => candidate.price < last.price,
+            };
+            if is_more_extreme {
+                if let Some(slot) = confirmed.last_mut() {
+                    *slot = candidate.clone();
+                }
+                last_confirmed = Some(candidate);
+            }
+            continue;
+        }
+
+        confirmed.push(candidate.clone());
+        last_confirmed = Some(candidate);
+    }
+
+    confirmed
+}
+
 fn linear_slope_values(values: &[f64]) -> Option<f64> {
     if values.len() < 2 {
         return None;
@@ -441,33 +540,78 @@ fn latest_comparable_pivot_setup(
     kind: PivotKind,
     count: usize,
 ) -> Option<ComparablePivotSetup<'_>> {
-    if bars.len() < 12 {
+    if let Some(short_match) = eval_comparable_pivot_setup(bars, kind, count, false) {
+        return Some(short_match);
+    }
+    if bars.len() >= MAJOR_BASE_MIN_BARS {
+        return eval_comparable_pivot_setup(bars, kind, count, true);
+    }
+    None
+}
+
+fn eval_comparable_pivot_setup(
+    bars: &[EodBarV1],
+    kind: PivotKind,
+    count: usize,
+    major_scale: bool,
+) -> Option<ComparablePivotSetup<'_>> {
+    if bars.len() < if major_scale { MAJOR_BASE_MIN_BARS } else { 12 } {
         return None;
     }
-    let pattern_bars = tail_slice(bars, REVERSAL_LOOKBACK_BARS);
+    let pattern_bars = tail_slice(
+        bars,
+        if major_scale {
+            MAJOR_BASE_LOOKBACK_BARS
+        } else {
+            REVERSAL_LOOKBACK_BARS
+        },
+    );
     let latest = &pattern_bars[pattern_bars.len() - 1];
     let pivot_source = &pattern_bars[..pattern_bars.len() - 1];
-    let mut pivots: Vec<Pivot> = find_local_pivots(pivot_source, 2)
-        .into_iter()
-        .filter(|p| p.kind == kind)
-        .collect();
+    let raw_pivots = if major_scale {
+        find_swing_pivots(pivot_source, &MAJOR_PIVOT_SCALES, 4.0, 14, 2.0)
+    } else {
+        find_local_pivots(pivot_source, 2)
+    };
+    let mut pivots: Vec<Pivot> = raw_pivots.into_iter().filter(|p| p.kind == kind).collect();
     if pivots.len() < count {
         return None;
     }
     pivots = pivots.split_off(pivots.len() - count);
-    let tolerance = if count == 3 { 2.5 } else { 3.0 };
+    let tolerance = if major_scale {
+        if count == 3 {
+            3.0
+        } else {
+            3.5
+        }
+    } else if count == 3 {
+        2.5
+    } else {
+        3.0
+    };
     if !pivots_comparable(&pivots, tolerance) {
         return None;
     }
-    if !pivots_have_spacing(&pivots, 3) {
+    if !pivots_have_spacing(&pivots, if major_scale { 15 } else { 3 }) {
         return None;
     }
-    if pivots[pivots.len() - 1].index - pivots[0].index > 140 {
-        return None;
+    let span = pivots[pivots.len() - 1].index - pivots[0].index;
+    if major_scale {
+        if !(MAJOR_BASE_MIN_SPAN_BARS..=MAJOR_BASE_MAX_SPAN_BARS).contains(&span) {
+            return None;
+        }
+        if pattern_bars.len() - 1 - pivots[pivots.len() - 1].index > 25 {
+            return None;
+        }
+    } else {
+        if span > 140 {
+            return None;
+        }
+        if pattern_bars.len() - 1 - pivots[pivots.len() - 1].index > 8 {
+            return None;
+        }
     }
-    if pattern_bars.len() - 1 - pivots[pivots.len() - 1].index > 8 {
-        return None;
-    }
+    let min_retracement = if major_scale { 4.0 } else { 2.5 };
     let mut reactions = Vec::new();
     for i in 0..pivots.len() - 1 {
         let seg = &pattern_bars[pivots[i].index + 1..pivots[i + 1].index];
@@ -481,7 +625,7 @@ fn latest_comparable_pivot_setup(
         if kind == PivotKind::Low && reaction <= pivots[i].price.max(pivots[i + 1].price) {
             return None;
         }
-        if retracement_depth_pct(pivots[i].price, pivots[i + 1].price, reaction) < 2.5 {
+        if retracement_depth_pct(pivots[i].price, pivots[i + 1].price, reaction) < min_retracement {
             return None;
         }
         let seg_height = ((pivots[i].price + pivots[i + 1].price) / 2.0 - reaction).abs();
@@ -676,18 +820,41 @@ struct TriangleSetup<'a> {
 }
 
 fn latest_triangle_setup(bars: &[EodBarV1], ascending: bool) -> Option<TriangleSetup<'_>> {
-    if bars.len() < 12 {
+    if let Some(short_match) = eval_triangle_setup(bars, ascending, false) {
+        return Some(short_match);
+    }
+    if bars.len() >= MAJOR_BASE_MIN_BARS {
+        return eval_triangle_setup(bars, ascending, true);
+    }
+    None
+}
+
+fn eval_triangle_setup(
+    bars: &[EodBarV1],
+    ascending: bool,
+    major_scale: bool,
+) -> Option<TriangleSetup<'_>> {
+    if bars.len() < if major_scale { MAJOR_BASE_MIN_BARS } else { 12 } {
         return None;
     }
     let latest = &bars[bars.len() - 1];
-    let start = bars.len().saturating_sub(STRUCTURE_LOOKBACK_BARS + 1);
+    let lookback = if major_scale {
+        MAJOR_BASE_LOOKBACK_BARS
+    } else {
+        STRUCTURE_LOOKBACK_BARS
+    };
+    let start = bars.len().saturating_sub(lookback + 1);
     let base_bars = &bars[start..bars.len() - 1];
     if base_bars.len() < 12 {
         return None;
     }
     let resistance = highest_high(base_bars)?;
     let support = lowest_low(base_bars)?;
-    let pivots = find_local_pivots(base_bars, 1);
+    let pivots = if major_scale {
+        find_swing_pivots(base_bars, &MAJOR_PIVOT_SCALES, 3.0, 14, 1.5)
+    } else {
+        find_local_pivots(base_bars, 1)
+    };
     let mut high_pivots: Vec<Pivot> = pivots
         .iter()
         .filter(|p| p.kind == PivotKind::High)
@@ -729,6 +896,12 @@ fn latest_triangle_setup(bars: &[EodBarV1], ascending: bool) -> Option<TriangleS
         if low_pivots.len() < 2 || resistance_touches < 2 || low_slope <= 0.0 {
             return None;
         }
+        if major_scale
+            && low_pivots[low_pivots.len() - 1].index - low_pivots[0].index
+                < MAJOR_BASE_MIN_SPAN_BARS
+        {
+            return None;
+        }
         let init_width = resistance - low_pivots[0].price;
         let final_width = resistance - low_pivots[low_pivots.len() - 1].price;
         if init_width <= 0.0 || (init_width - final_width) / init_width < 0.2 {
@@ -736,6 +909,12 @@ fn latest_triangle_setup(bars: &[EodBarV1], ascending: bool) -> Option<TriangleS
         }
     } else {
         if high_pivots.len() < 2 || support_touches < 2 || high_slope >= 0.0 {
+            return None;
+        }
+        if major_scale
+            && high_pivots[high_pivots.len() - 1].index - high_pivots[0].index
+                < MAJOR_BASE_MIN_SPAN_BARS
+        {
             return None;
         }
         let init_width = high_pivots[0].price - support;
@@ -771,13 +950,35 @@ struct SymmetricalTriangleSetup<'a> {
 }
 
 fn latest_symmetrical_triangle_setup(bars: &[EodBarV1]) -> Option<SymmetricalTriangleSetup<'_>> {
-    if bars.len() < 12 {
+    if let Some(short_match) = eval_symmetrical_triangle_setup(bars, false) {
+        return Some(short_match);
+    }
+    if bars.len() >= MAJOR_BASE_MIN_BARS {
+        return eval_symmetrical_triangle_setup(bars, true);
+    }
+    None
+}
+
+fn eval_symmetrical_triangle_setup(
+    bars: &[EodBarV1],
+    major_scale: bool,
+) -> Option<SymmetricalTriangleSetup<'_>> {
+    if bars.len() < if major_scale { MAJOR_BASE_MIN_BARS } else { 12 } {
         return None;
     }
     let latest = &bars[bars.len() - 1];
-    let start = bars.len().saturating_sub(STRUCTURE_LOOKBACK_BARS + 1);
+    let lookback = if major_scale {
+        MAJOR_BASE_LOOKBACK_BARS
+    } else {
+        STRUCTURE_LOOKBACK_BARS
+    };
+    let start = bars.len().saturating_sub(lookback + 1);
     let base_bars = &bars[start..bars.len() - 1];
-    let pivots = find_local_pivots(base_bars, 1);
+    let pivots = if major_scale {
+        find_swing_pivots(base_bars, &MAJOR_PIVOT_SCALES, 3.0, 14, 1.5)
+    } else {
+        find_local_pivots(base_bars, 1)
+    };
     let mut high_pivots: Vec<Pivot> = pivots
         .iter()
         .filter(|p| p.kind == PivotKind::High)
@@ -796,6 +997,15 @@ fn latest_symmetrical_triangle_setup(bars: &[EodBarV1]) -> Option<SymmetricalTri
     }
     if high_pivots.len() < 2 || low_pivots.len() < 2 {
         return None;
+    }
+    if major_scale {
+        let start_idx = high_pivots[0].index.min(low_pivots[0].index);
+        let end_idx = high_pivots[high_pivots.len() - 1]
+            .index
+            .max(low_pivots[low_pivots.len() - 1].index);
+        if end_idx - start_idx < MAJOR_BASE_MIN_SPAN_BARS {
+            return None;
+        }
     }
     let high_pts: Vec<(f64, f64)> = high_pivots
         .iter()
@@ -1733,14 +1943,40 @@ struct HeadShouldersSetup {
 }
 
 fn latest_head_shoulders_setup(bars: &[EodBarV1], top: bool) -> Option<HeadShouldersSetup> {
-    if bars.len() < 16 {
+    if let Some(short_match) = eval_head_shoulders_setup(bars, top, false) {
+        return Some(short_match);
+    }
+    if bars.len() >= MAJOR_BASE_MIN_BARS {
+        return eval_head_shoulders_setup(bars, top, true);
+    }
+    None
+}
+
+fn eval_head_shoulders_setup(
+    bars: &[EodBarV1],
+    top: bool,
+    major_scale: bool,
+) -> Option<HeadShouldersSetup> {
+    if bars.len() < if major_scale { MAJOR_BASE_MIN_BARS } else { 16 } {
         return None;
     }
-    let pattern_bars = tail_slice(bars, REVERSAL_LOOKBACK_BARS);
+    let pattern_bars = tail_slice(
+        bars,
+        if major_scale {
+            MAJOR_BASE_LOOKBACK_BARS
+        } else {
+            REVERSAL_LOOKBACK_BARS
+        },
+    );
     let latest = &pattern_bars[pattern_bars.len() - 1];
     let pivot_source = &pattern_bars[..pattern_bars.len() - 1];
     let pivot_kind = if top { PivotKind::High } else { PivotKind::Low };
-    let mut candidates: Vec<Pivot> = find_local_pivots(pivot_source, 2)
+    let raw_pivots = if major_scale {
+        find_swing_pivots(pivot_source, &MAJOR_PIVOT_SCALES, 4.0, 14, 2.0)
+    } else {
+        find_local_pivots(pivot_source, 2)
+    };
+    let mut candidates: Vec<Pivot> = raw_pivots
         .into_iter()
         .filter(|p| p.kind == pivot_kind)
         .collect();
@@ -1748,12 +1984,18 @@ fn latest_head_shoulders_setup(bars: &[EodBarV1], top: bool) -> Option<HeadShoul
         return None;
     }
     candidates = candidates.split_off(candidates.len() - 3);
-    if !pivots_have_spacing(&candidates, 3) {
+    if !pivots_have_spacing(&candidates, if major_scale { 15 } else { 3 }) {
         return None;
     }
     let left_shoulder = candidates[0].clone();
     let head = candidates[1].clone();
     let right_shoulder = candidates[2].clone();
+    if major_scale {
+        let span = right_shoulder.index - left_shoulder.index;
+        if !(MAJOR_BASE_MIN_SPAN_BARS..=MAJOR_BASE_MAX_SPAN_BARS).contains(&span) {
+            return None;
+        }
+    }
     if !prices_comparable(&[left_shoulder.price, right_shoulder.price], 6.0) {
         return None;
     }
@@ -1904,14 +2146,48 @@ struct CupHandleSetup<'a> {
 }
 
 fn latest_cup_handle_setup(bars: &[EodBarV1], bullish: bool) -> Option<CupHandleSetup<'_>> {
-    if bars.len() < 18 {
+    if let Some(short_match) = eval_cup_handle_setup(bars, bullish, false) {
+        return Some(short_match);
+    }
+    if bars.len() >= MAJOR_BASE_MIN_BARS {
+        return eval_cup_handle_setup(bars, bullish, true);
+    }
+    None
+}
+
+fn eval_cup_handle_setup(
+    bars: &[EodBarV1],
+    bullish: bool,
+    major_scale: bool,
+) -> Option<CupHandleSetup<'_>> {
+    if bars.len() < if major_scale { MAJOR_BASE_MIN_BARS } else { 18 } {
         return None;
     }
-    let pattern_bars = tail_slice(bars, CUP_HANDLE_LOOKBACK_BARS);
+    let pattern_bars = tail_slice(
+        bars,
+        if major_scale {
+            MAJOR_BASE_LOOKBACK_BARS
+        } else {
+            CUP_HANDLE_LOOKBACK_BARS
+        },
+    );
     let latest = &pattern_bars[pattern_bars.len() - 1];
-    let cup_bars = &pattern_bars[..pattern_bars.len() - 5];
-    let handle_bars = &pattern_bars[pattern_bars.len() - 5..pattern_bars.len() - 1];
-    if cup_bars.len() < 12 || handle_bars.len() < 3 {
+    let handle_len = if major_scale {
+        (((pattern_bars.len() as f64) * 0.08).floor() as usize).clamp(10, 30)
+    } else {
+        4
+    };
+    if pattern_bars.len() <= handle_len + 1 {
+        return None;
+    }
+    let cup_bars = &pattern_bars[..pattern_bars.len() - handle_len - 1];
+    let handle_bars = &pattern_bars[pattern_bars.len() - handle_len - 1..pattern_bars.len() - 1];
+    let min_cup_bars = if major_scale {
+        MAJOR_BASE_MIN_SPAN_BARS
+    } else {
+        12
+    };
+    if cup_bars.len() < min_cup_bars || handle_bars.len() < 3 {
         return None;
     }
     let left = &cup_bars[0];
@@ -1926,6 +2202,9 @@ fn latest_cup_handle_setup(bars: &[EodBarV1], bullish: bool) -> Option<CupHandle
         let handle_high = highest_high(handle_bars)?;
         let cup_depth = rim_level - cup_low;
         if cup_depth <= 0.0 || (left.close - right.close).abs() / rim_level > 0.08 {
+            return None;
+        }
+        if major_scale && (cup_depth / rim_level) * 100.0 < 10.0 {
             return None;
         }
         if handle_low < right.close - cup_depth * 0.45 {
@@ -1946,6 +2225,9 @@ fn latest_cup_handle_setup(bars: &[EodBarV1], bullish: bool) -> Option<CupHandle
     let handle_low = lowest_low(handle_bars)?;
     let cup_height = cup_high - rim_level;
     if cup_height <= 0.0 || (left.close - right.close).abs() / rim_level > 0.08 {
+        return None;
+    }
+    if major_scale && (cup_height / rim_level) * 100.0 < 10.0 {
         return None;
     }
     if handle_high > right.close + cup_height * 0.45 {

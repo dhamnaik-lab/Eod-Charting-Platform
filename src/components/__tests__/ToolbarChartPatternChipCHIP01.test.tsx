@@ -453,7 +453,7 @@ describe('CHIP-01: Toolbar chart-pattern chip, Scan Now, cancellation, and clean
       patternStartDate: '2028-06-02',
       databasePath: 'DB_A',
       timeframe: 'D',
-      contextBars: 260,
+      contextBars: 520,
       sourceBars: harness.chart.chartTabs[0].rawBars,
       priceBasis: { adjusted: true, includeDividendAdjustments: true, includeRightsAdjustments: true },
     });

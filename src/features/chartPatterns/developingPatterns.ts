@@ -63,7 +63,7 @@ import type {
  */
 
 export const MAX_DEVELOPING_BREAKOUT_DISTANCE_PCT = 15;
-const DEVELOPING_WINDOW_BARS = 260;
+const DEVELOPING_WINDOW_BARS = 520;
 
 export interface DetectDevelopingPatternsInput {
   target: ScannerRunTarget;

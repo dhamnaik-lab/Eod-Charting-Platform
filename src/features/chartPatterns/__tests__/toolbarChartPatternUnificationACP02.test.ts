@@ -107,8 +107,8 @@ function makeMockExecutor(results: ScannerResult[] = [], cancelled = false) {
 }
 
 describe('ACP-02: Toolbar & Scanner chart-pattern unification and native fast path', () => {
-  it('aligns Toolbar default selection, 260-bar window, and zero hidden score cutoff with Scanner Window', async () => {
-    expect(TOOLBAR_CHART_PATTERN_CONTEXT_BARS).toBe(260);
+  it('aligns Toolbar default selection, 520-bar window, and zero hidden score cutoff with Scanner Window', async () => {
+    expect(TOOLBAR_CHART_PATTERN_CONTEXT_BARS).toBe(520);
     const defaultSelection = resolveToolbarChartPatternSelection(null);
     expect(defaultSelection.scannerIds).toEqual(DEFAULT_TOOLBAR_CHART_PATTERN_IDS);
     expect(defaultSelection.minScore).toBe(0);

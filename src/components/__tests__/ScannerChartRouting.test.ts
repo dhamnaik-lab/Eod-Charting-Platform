@@ -77,7 +77,7 @@ function setup(afterRead?: (state: any) => void, timeframe: WorkspaceTimeframe =
     lastAutoScanRef: { current: null }, autoScanTimerRef: { current: null },
     chartPatternScanRequestIdRef, selectBestChartPatternResult:toolbar.selectBestChartPatternResult,
     chartPatternScannerDefinitions, buildScannerPatternMapEntries, getScannerChartLevels:toolbar.getScannerChartLevels,
-    ACTIVE_CHART_PATTERN_CONTEXT_BARS:260, showScannerChartOverlay, addToast,
+    ACTIVE_CHART_PATTERN_CONTEXT_BARS:520, showScannerChartOverlay, addToast,
     clearScannerChartOverlay:vi.fn(), clearScannerPatternMap, setChartPatternScanRunning:vi.fn(),
     showScannerPatternMap, setScannerPatternMapVisibleGeometry,
   });

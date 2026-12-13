@@ -1213,7 +1213,7 @@ export function ScannerWindow() {
         date: result.date,
         scannerName: result.scannerName,
         scannerId: result.scannerId,
-        contextBars: result.history ? 260 : undefined,
+        contextBars: result.history ? 520 : undefined,
         direction: result.direction,
         score: result.score,
         levels: getScannerChartLevels(result),

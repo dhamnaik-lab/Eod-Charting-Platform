@@ -1504,3 +1504,114 @@ fn nsr3_all_156_chart_pattern_scenarios_match_typescript_parity_including_geomet
     assert_eq!(extra_checked, 2);
     assert_eq!(historical_checked, 4);
 }
+
+#[test]
+fn acp04c_520bar_major_bases_match_typescript_parity() {
+    use crate::scanner_contract::{EodBarV1, ScannerRunTargetV1};
+
+    assert_eq!(super::patterns::PATTERN_MAX_WINDOW_BARS, 520);
+
+    let target = ScannerRunTargetV1 {
+        exchange: "NSE".to_string(),
+        symbol: "MAJOR".to_string(),
+        name: None,
+    };
+    let generated_at = "2026-12-14T00:00:00.000Z";
+
+    // Mirror of `makeMajorCupHandleBars()` in multiScaleMajorBasesACP04C.test.ts (340 bars)
+    let mut cup_bars = Vec::with_capacity(340);
+    for i in 0..340usize {
+        let close = if i < 312 {
+            let t = (i as f64) / 311.0;
+            100.0 - 28.0 * (std::f64::consts::PI * t).sin()
+        } else if i < 339 {
+            let h = ((i - 312) as f64) / 26.0;
+            100.0 - 6.0 * (std::f64::consts::PI * h).sin()
+        } else {
+            104.0
+        };
+        let open = if i == 339 { 99.5 } else { close - 0.3 };
+        let high = if i == 339 { 105.0 } else { close + 0.8 };
+        let low = if i == 339 { 99.0 } else { close - 0.8 };
+        let round4 = |v: f64| (v * 10_000.0).round() / 10_000.0;
+        let date = format!("2024-{:02}-{:02}", 1 + (i / 28) % 12, 1 + (i % 28));
+        cup_bars.push(EodBarV1 {
+            symbol: "MAJOR".to_string(),
+            date,
+            open: round4(open),
+            high: round4(high),
+            low: round4(low),
+            close: round4(close),
+            volume: if i == 339 { 260_000.0 } else { 100_000.0 },
+        });
+    }
+    let cup_res = super::chart_patterns::detect_chart_pattern(
+        "chart_cup_handle",
+        &target,
+        &cup_bars,
+        generated_at,
+    )
+    .expect("340-bar Major Cup & Handle must match in Rust");
+    let cup_details = cup_res
+        .chart_pattern
+        .as_ref()
+        .expect("chart_pattern details");
+    assert_eq!(
+        cup_details.pattern_start_date.as_deref(),
+        Some(cup_bars[0].date.as_str())
+    );
+    assert_eq!(cup_details.pattern_end_date, cup_bars[339].date);
+    assert!(
+        (cup_details.breakout_level.unwrap_or(0.0) - 100.0).abs() < 0.2,
+        "expected rim breakout near 100.0, got {:?}",
+        cup_details.breakout_level
+    );
+
+    // Mirror of `makeMajorDoubleBottomBars()` in multiScaleMajorBasesACP04C.test.ts (320 bars)
+    let mut db_bars = Vec::with_capacity(320);
+    for i in 0..320usize {
+        let close = if i <= 50 {
+            120.0 - (40.0 * (i as f64)) / 50.0
+        } else if i <= 170 {
+            80.0 + (32.0 * ((i - 50) as f64)) / 120.0
+        } else if i <= 305 {
+            112.0 - (31.5 * ((i - 170) as f64)) / 135.0
+        } else if i < 319 {
+            80.5 + (30.0 * ((i - 305) as f64)) / 13.0
+        } else {
+            115.0
+        };
+        let open = if i == 319 { 111.5 } else { close - 0.25 };
+        let high = if i == 319 { 116.0 } else { close + 0.6 };
+        let low = if i == 319 { 111.0 } else { close - 0.6 };
+        let round4 = |v: f64| (v * 10_000.0).round() / 10_000.0;
+        let date = format!("2024-{:02}-{:02}", 1 + (i / 28) % 12, 1 + (i % 28));
+        db_bars.push(EodBarV1 {
+            symbol: "MAJOR".to_string(),
+            date,
+            open: round4(open),
+            high: round4(high),
+            low: round4(low),
+            close: round4(close),
+            volume: if i == 319 { 250_000.0 } else { 100_000.0 },
+        });
+    }
+    let db_res = super::chart_patterns::detect_chart_pattern(
+        "chart_double_bottom",
+        &target,
+        &db_bars,
+        generated_at,
+    )
+    .expect("320-bar Major Double Bottom must match in Rust");
+    let db_details = db_res
+        .chart_pattern
+        .as_ref()
+        .expect("chart_pattern details");
+    let pivots = db_details.pivots.as_ref().expect("two bottom pivots");
+    assert_eq!(pivots.len(), 2);
+    assert!(
+        pivots[1].index - pivots[0].index >= 250,
+        "expected Major pivot span >= 250 bars, got {}",
+        pivots[1].index - pivots[0].index
+    );
+}
