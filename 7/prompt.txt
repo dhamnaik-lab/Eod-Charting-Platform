@@ -1,0 +1,52 @@
+Restored src-tauri-shell/Cargo.toml line endings after the Tauri build.\
+Verified portable executable SHA-256: F208E63C4AD3834E69127229939CB18C01C1362573FEDC467C2B6F5A551D703A\
+Portable EXE verified: E:\TA Projects\EOD Charting Platform\release\tauri-portable-win\EOD Chart Portable\EOD Chart.exe (SHA-256 F208E63C4AD3834E69127229939CB18C01C1362573FEDC467C2B6F5A551D703A)\
+Removing release build artifacts: E:\TA Projects\EOD Charting Platform\target\release\
+Release cleanup complete.\
+E:\TA Projects\EOD Charting Platform\release\tauri-portable-win\EOD Chart Portable\
+PS E:\TA Projects\EOD Charting Platform>
+
+---
+
+Approved. Proceed with P4-B8B native acceptance on the actual EOD DATABASE using Retry BSE. Verify the mapping result and dated action coverage. No approval, revocation, repair or policy changes.
+
+---
+
+Proceed with a one-day BSE Force Re-fetch on the actual EOD DATABASE. Verify the transport used, source receipt, dated coverage, and financial hashes. No approval, revocation, repair, or policy changes.
+
+---
+
+Proceed with a read-only review of JOJO imports #46968 and #46946. Verify the ISIN change against the saved source evidence and determine why the split was imported again. Report the fix scope. No database changes or approval.
+
+---
+
+Approved. Implement the narrow BSE deduplication fix for announcements without an ISIN and verify it with focused offline tests. Leave JOJO #46968 pending. No changes to the actual EOD DATABASE or approvals.
+
+---
+
+Approved. Proceed with native verification of the BSE deduplication fix using an isolated fixture after my portable rebuild. Leave JOJO #46968 pending. No changes to the actual EOD DATABASE or approvals.
+
+---
+
+What is Next Step
+
+---
+
+Approved. Run a read-only reconciliation preview on the actual EOD DATABASE for JOJO #46968 and #46946. Verify the link to #16427 and report how to close the duplicate while preserving its evidence. Keep #46968 Pending. No database changes.
+
+---
+
+Approved
+
+---
+
+Proceed as per your recommendation.
+
+---
+
+Show Me Remaining. Because we are doing small steps and taken limit burning so much
+
+---
+
+Update remaining docs and
+Provide me prompt for Antigravity 4 Neon,
