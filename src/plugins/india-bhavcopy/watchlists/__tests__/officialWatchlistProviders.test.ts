@@ -7,10 +7,18 @@ import {
   getOfficialWatchlistSource,
   listOfficialWatchlistSources,
   loadOfficialWatchlistSource,
+  loadOfficialWatchlistGroups,
   toOfficialWatchlistSourceKey,
 } from '@/plugins/india-bhavcopy/watchlists/officialWatchlistProviders';
 
 describe('officialWatchlistProviders catalog integrity', () => {
+  it('refuses unavailable live transport while allowing explicit snapshots', async () => {
+    const live = getOfficialWatchlistGroups('nse-indices')[0];
+    await expect(loadOfficialWatchlistGroups('nse-indices', [live.id])).rejects.toThrow();
+    const snapshot = getOfficialWatchlistGroups('bse-all-stocks-sectors')[0];
+    expect((await loadOfficialWatchlistGroups('bse-all-stocks-sectors', [snapshot.id]))[0].members.length).toBeGreaterThan(0);
+  });
+
   it('lists all six expected official sources in the existing tab order', () => {
     expect(listOfficialWatchlistSources().map((source) => source.id)).toEqual([
       'nse-sectors',

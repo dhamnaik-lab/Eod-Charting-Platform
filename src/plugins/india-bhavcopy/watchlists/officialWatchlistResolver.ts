@@ -68,33 +68,35 @@ export function officialWatchlistSourceSignature(
   return `${meta.sourceType}:${meta.sourceExchange}:${meta.sourceGroupType}:${meta.sourceKey}`.toUpperCase();
 }
 
+function sameSettlement(exchange: string, requested: string | null, candidate: string): boolean {
+  return exchange !== 'BSE' || !requested || requested.endsWith('#') === candidate.trim().endsWith('#');
+}
+
 export function resolveOfficialWatchlistMember(
   exchange: 'NSE' | 'BSE',
   member: OfficialWatchlistMember,
   bySymbol: Map<string, InstrumentSummary>,
-  byIsin: Map<string, InstrumentSummary>,
+  byIsin: Map<string, InstrumentSummary | null>,
   byName?: Map<string, InstrumentSummary | null>,
 ): InstrumentSummary | null {
-  const normalizedIsin = normalizeLookupToken(member.isin);
-  if (normalizedIsin) {
-    const exactByIsin = byIsin.get(instrumentIsinKey(exchange, normalizedIsin));
-    if (exactByIsin) {
-      return exactByIsin;
-    }
+  const isin = normalizeLookupToken(member.isin);
+  const symbol = normalizeLookupToken(member.symbol);
+  const exact = symbol ? bySymbol.get(instrumentSymbolKey(exchange, symbol)) : undefined;
+  if (isin) {
+    const linked = byIsin.get(instrumentIsinKey(exchange, isin));
+    if (exact && exact.isin && normalizeLookupToken(exact.isin) !== isin) return null;
+    if (linked === null) return exact && normalizeLookupToken(exact.isin) === isin ? exact : null;
+    if (linked && !sameSettlement(exchange, symbol, linked.symbol)) return null;
+    if (linked && exact && linked.symbol !== exact.symbol) return null;
+    if (linked || exact) return linked ?? exact ?? null;
+    return null;
   }
-
-  const normalizedSymbol = normalizeLookupToken(member.symbol);
-  if (normalizedSymbol) {
-    const exactBySymbol = bySymbol.get(instrumentSymbolKey(exchange, normalizedSymbol));
-    if (exactBySymbol) {
-      return exactBySymbol;
-    }
-  }
+  if (exact) return exact;
 
   const normalizedName = normalizeLookupName(member.name);
   if (normalizedName && byName) {
     const exactByName = byName.get(instrumentNameKey(exchange, normalizedName));
-    if (exactByName) {
+    if (exactByName && sameSettlement(exchange, symbol, exactByName.symbol)) {
       return exactByName;
     }
   }
@@ -104,11 +106,11 @@ export function resolveOfficialWatchlistMember(
 
 export function buildOfficialWatchlistLookupMaps(instrumentCatalog: InstrumentSummary[]): {
   bySymbol: Map<string, InstrumentSummary>;
-  byIsin: Map<string, InstrumentSummary>;
+  byIsin: Map<string, InstrumentSummary | null>;
   byName: Map<string, InstrumentSummary | null>;
 } {
   const bySymbol = new Map<string, InstrumentSummary>();
-  const byIsin = new Map<string, InstrumentSummary>();
+  const byIsin = new Map<string, InstrumentSummary | null>();
   const byName = new Map<string, InstrumentSummary | null>();
 
   instrumentCatalog.forEach((instrument) => {
@@ -120,7 +122,10 @@ export function buildOfficialWatchlistLookupMaps(instrumentCatalog: InstrumentSu
 
     const normalizedIsin = normalizeLookupToken(instrument.isin);
     if (normalizedExchange && normalizedIsin) {
-      byIsin.set(instrumentIsinKey(normalizedExchange, normalizedIsin), instrument);
+      const key = instrumentIsinKey(normalizedExchange, normalizedIsin);
+      const previous = byIsin.get(key);
+      if (previous === undefined) byIsin.set(key, instrument);
+      else if (previous && normalizeLookupToken(previous.symbol) !== normalizedSymbol) byIsin.set(key, null);
     }
 
     const normalizedName = normalizeLookupName(instrument.name);
@@ -151,12 +156,14 @@ function scoreOfficialWatchlistSearchCandidate(
     return null;
   }
 
+  if (!sameSettlement(exchange, normalizeLookupToken(member.symbol), candidate.symbol)) return null;
   const normalizedMemberIsin = normalizeLookupToken(member.isin);
+  if (normalizedMemberIsin && candidate.isin && normalizeLookupToken(candidate.isin) !== normalizedMemberIsin) return null;
   if (
     normalizedMemberIsin &&
     normalizeLookupToken(candidate.isin) === normalizedMemberIsin
   ) {
-    return 0;
+    return member.symbol && normalizeLookupToken(candidate.symbol) === normalizeLookupToken(member.symbol) ? -1 : 0;
   }
 
   const normalizedMemberSymbol = normalizeLookupToken(member.symbol);

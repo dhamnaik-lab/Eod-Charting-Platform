@@ -824,6 +824,10 @@ fn publish_deletion_snapshot(app: &AppHandle, registry: &DatabaseRegistryFile) -
         "dark".to_string()
     };
     let snapshot = AppSnapshot {
+        database_identity: registry
+            .last_active_path
+            .as_ref()
+            .map(|path| format!("{}#{}", path, registry.active_selection_revision)),
         active_database_path,
         known_databases: registry.recent.clone(),
         db_stats: None,
@@ -957,6 +961,10 @@ fn snapshot_locked(
         })?;
         let theme = read_app_profile_theme(app).unwrap_or_else(|_| "dark".to_string());
         return Ok(AppSnapshot {
+            database_identity: registry
+                .last_active_path
+                .as_ref()
+                .map(|path| format!("{}#{}", path, registry.active_selection_revision)),
             active_database_path,
             known_databases: registry.recent,
             db_stats,
@@ -966,6 +974,10 @@ fn snapshot_locked(
     }
 
     Ok(AppSnapshot {
+        database_identity: registry
+            .last_active_path
+            .as_ref()
+            .map(|path| format!("{}#{}", path, registry.active_selection_revision)),
         active_database_path: None,
         known_databases: registry.recent,
         db_stats: None,

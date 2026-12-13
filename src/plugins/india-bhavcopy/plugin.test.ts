@@ -27,7 +27,8 @@ describe('India Bhavcopy frontend lifecycle', () => {
     desktop.getRuntimeCapabilities.mockResolvedValue(capabilities);
     const host = new PluginHost([indiaBhavcopyPlugin]);
 
-    await host.startPlugin('india-bhavcopy');
+    expect(await host.startPlugin('india-bhavcopy')).toBe(false);
+    expect(host.isPluginActive('india-bhavcopy')).toBe(false);
 
     expect(host.listRegisteredWindows()).toEqual([]);
     expect(host.listRegisteredPanels()).toEqual([]);
@@ -36,6 +37,21 @@ describe('India Bhavcopy frontend lifecycle', () => {
     expect(host.dispatchMenuCommand('menu:openBhavcopyWindow')).toBe(false);
     expect(desktop.onDownloadProgress).not.toHaveBeenCalled();
     expect(desktop.onDownloadResult).not.toHaveBeenCalled();
+  });
+
+  it('withdraws contributions when a running backend degrades', async () => {
+    desktop.getRuntimeCapabilities.mockResolvedValue({
+      plugins: [{ id: 'india-bhavcopy' }], degradedPlugins: [],
+    });
+    desktop.onDownloadProgress.mockReturnValue(vi.fn());
+    desktop.onDownloadResult.mockReturnValue(vi.fn());
+    const host = new PluginHost([indiaBhavcopyPlugin]);
+    expect(await host.startPlugin('india-bhavcopy')).toBe(true);
+    host.markBackendUnavailable('india-bhavcopy');
+    expect(host.getRuntimeInfo('india-bhavcopy')?.state).toBe('error');
+    expect(host.listWatchlistProviders()).toEqual([]);
+    expect(host.dispatchMenuCommand('menu:openBhavcopyWindow')).toBe(false);
+    expect(await host.startPlugin('india-bhavcopy')).toBe(false);
   });
 
   it('routes menu events and disposes the bundle registrations and listeners on stop', async () => {

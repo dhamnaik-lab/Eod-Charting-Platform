@@ -655,7 +655,11 @@ fn same_chart_settlement(exchange: &str, requested: &str, candidate: &str) -> bo
                 .symbol_resolver()
                 .map(|resolver| resolver.same_history_partition(exchange, requested, candidate))
         })
-        .unwrap_or(true)
+        // Existing India databases remain readable without the resolver.
+        // Keep their distinct bar histories apart even if an ISIN is shared.
+        .unwrap_or_else(|| {
+            exchange != "BSE" || requested.ends_with('#') == candidate.ends_with('#')
+        })
 }
 
 pub(super) fn canonical_member_symbols(context: &ResolvedInstrumentContext) -> Vec<String> {
@@ -1779,6 +1783,35 @@ mod tests {
         assert_eq!(ids(&[], Some(""), "NSE"), vec![8]);
     }
 
+    // Characterization only. This documents the open ownership decision,
+    // not a rule that either settlement is entitled to the other's action.
+    #[test]
+    fn p4b6_shared_settlement_isin_exposes_both_action_ids() {
+        let db = Connection::open_in_memory().unwrap();
+        db.execute_batch(
+            "CREATE TABLE corporate_actions (
+            id INTEGER PRIMARY KEY, symbol TEXT, exchange TEXT, isin TEXT,
+            effective_date TEXT, action_type TEXT, factor REAL DEFAULT 2,
+            adjust_volume INTEGER DEFAULT 1, ratio_num REAL, ratio_den REAL,
+            old_face_value REAL, new_face_value REAL, cash_amount REAL, source TEXT);
+            INSERT INTO corporate_actions(id,symbol,exchange,isin,effective_date,action_type) VALUES
+              (1,'ABC','BSE','SHARED','2026-02-02','SPLIT'),
+              (2,'ABC#','BSE','SHARED','2026-02-02','SPLIT');",
+        )
+        .unwrap();
+        for symbol in ["ABC", "ABC#"] {
+            let rows =
+                load_corporate_actions(&db, "BSE", &[symbol.into()], Some("SHARED")).unwrap();
+            assert_eq!(rows.iter().map(|row| row.id).collect::<Vec<_>>(), [1, 2]);
+            assert_eq!(
+                load_corporate_actions(&db, "BSE", &[symbol.into()], None)
+                    .unwrap()
+                    .len(),
+                1
+            );
+        }
+    }
+
     fn chart_rename_chain_db() -> Connection {
         let connection = setup_test_db();
         connection
@@ -1944,7 +1977,6 @@ mod tests {
         }
     }
 
-    #[cfg(feature = "plugin-india-ca")]
     fn bse_settlement_db() -> Connection {
         let connection = chart_rename_chain_db();
         connection
@@ -1962,7 +1994,6 @@ mod tests {
     }
 
     #[test]
-    #[cfg(feature = "plugin-india-ca")]
     fn bse_settlement_binary_charts_preserve_same_cycle_renames_without_cross_fill() {
         let connection = bse_settlement_db();
         let dir = tempdir().unwrap();
@@ -2048,7 +2079,6 @@ mod tests {
     }
 
     #[test]
-    #[cfg(feature = "plugin-india-ca")]
     fn bse_settlement_hybrid_loader_filters_opposite_cycle_in_supplied_context() {
         let connection = bse_settlement_db();
         set_price_storage_mode(&connection, PriceStorageMode::Hybrid).unwrap();
@@ -2083,7 +2113,6 @@ mod tests {
     }
 
     #[test]
-    #[cfg(feature = "plugin-india-ca")]
     fn bse_settlement_cross_cycle_history_is_not_a_ticker_rename() {
         let connection = bse_settlement_db();
         connection
@@ -2710,6 +2739,55 @@ mod tests {
             resolve_identity: Some(resolve_identity),
             history_page,
         }
+    }
+
+    #[test]
+    fn p4b11_warm_and_reopened_chart_reads_dividend_without_rewriting_raw() {
+        let dir = tempdir().unwrap();
+        let folder = dir.path();
+        let conn = setup_phase2_db(folder);
+        conn.execute_batch(
+            "INSERT INTO instruments(symbol,exchange,name,is_active) VALUES ('DIVTEST','NSE','Test',1);",
+        )
+        .unwrap();
+        write_phase2_raw_eod(
+            folder,
+            "NSE",
+            "DIVTEST",
+            &[(20240101, 100.0, 100), (20240102, 95.0, 110)],
+        );
+        let path =
+            crate::database::storage_paths::eod_write_path(folder, "NSE", "DIVTEST").unwrap();
+        let raw = std::fs::read(&path).unwrap();
+        let report =
+            crate::database::adjusted_eod::sync_adjusted_eod_for_folder(folder, &conn, false)
+                .unwrap();
+        assert_eq!(report.symbols_written, 1);
+        let read = |db: &Connection, adjusted, dividends| {
+            let input =
+                phase2_chart_request("DIVTEST", "NSE", adjusted, dividends, true, true, None);
+            read_chart_data(folder, db, &input, "DIVTEST", "NSE").unwrap()
+        };
+        assert_eq!(read(&conn, true, false).bars[0].close, 100.0);
+        assert_eq!(read(&conn, true, true).bars[0].close, 100.0);
+        // Simulate the committed ledger state without invoking financial approval.
+        conn.execute_batch(
+            "INSERT INTO corporate_actions
+             (symbol,exchange,effective_date,action_type,factor,adjust_volume,cash_amount,source)
+             VALUES ('DIVTEST','NSE','2024-01-02','DIVIDEND',100.0/95.0,0,5.0,'NSE_API');",
+        )
+        .unwrap();
+        let verify = |db: &Connection| {
+            let chart = read(db, true, true);
+            assert_eq!(chart.bars[0].close, 95.0);
+            assert_eq!(chart.bars[1].close, 95.0);
+            assert_eq!(read(db, true, false).bars[0].close, 100.0);
+            assert_eq!(read(db, false, true).bars[0].close, 100.0);
+            assert_eq!(std::fs::read(&path).unwrap(), raw);
+        };
+        verify(&conn);
+        drop(conn);
+        verify(&setup_phase2_db(folder));
     }
 
     #[test]

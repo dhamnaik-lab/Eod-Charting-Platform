@@ -52,6 +52,8 @@ export interface WatchlistSourceMeta {
 }
 
 export interface WatchlistCreateInput {
+  databaseIdentity?: string;
+  members?: InstrumentKey[];
   name: string;
   sourceMeta?: WatchlistSourceMeta | null;
 }
@@ -66,6 +68,9 @@ export interface WatchlistDeleteInput {
 }
 
 export interface OfficialWatchlistUpdateInput {
+  expectedMembers: InstrumentKey[];
+  databaseIdentity: string;
+  sourceMeta: WatchlistSourceMeta;
   watchlistId: number;
   symbolsToAdd: InstrumentKey[];
   symbolsToRemove: InstrumentKey[];
@@ -73,6 +78,7 @@ export interface OfficialWatchlistUpdateInput {
 }
 
 export interface SourceLinkedWatchlistReplaceInput {
+  databaseIdentity: string;
   watchlistId: number;
   members: InstrumentKey[];
   sourceMeta: WatchlistSourceMeta;
@@ -2125,6 +2131,7 @@ export interface BhavcopyDefaultTemplates {
 }
 
 export interface AppSnapshot {
+  databaseIdentity?: string;
   activeDatabasePath: string | null;
   knownDatabases: KnownDatabase[];
   dbStats: DbStats | null;

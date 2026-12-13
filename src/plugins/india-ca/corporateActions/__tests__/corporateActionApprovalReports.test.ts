@@ -2,7 +2,44 @@ import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { APPROVAL_HISTORY_PAGE_SIZE, appendApprovalHistoryPage, describeDividendDispatchFailure, formatApprovalTime } from '../legacy/corporateActionApprovalReports';
 
+import { beginApprovalReport, outcomeIds, readApprovalReport, reconcileUnknown, refreshDividendCharts, saveApprovalReport, type ApprovalReport } from '../legacy/corporateActionApprovalReports';
+import type { CorporateActionImportRow } from '@/platform';
+
 describe('approval reports and rollback wording', () => {
+  it('recovers an interrupted dispatch by database and exact approved link only', () => {
+    let saved = '';
+    const store = {getItem:()=>saved,setItem:(_:string,v:string)=>{saved=v;}};
+    const report: ApprovalReport = {databasePath:'fixture',at:new Date().toISOString(),message:'',
+      outcomes:{1:'Confirmed',2:'Unknown',3:'Unknown',4:'Not attempted',5:'Unknown'}};
+    expect(saveApprovalReport(report,store)).toBe(true);
+    expect(readApprovalReport('other',store)).toBeNull();
+    const recovered = reconcileUnknown(readApprovalReport('fixture',store)!,[
+      {id:2,reviewStatus:'APPROVED',approvedCorporateActionId:21},
+      {id:3,reviewStatus:'PENDING',approvedCorporateActionId:null},
+      {id:4,reviewStatus:'APPROVED',approvedCorporateActionId:42},
+      {id:5,reviewStatus:'APPROVED',approvedCorporateActionId:null},
+    ] as CorporateActionImportRow[]);
+    expect(outcomeIds(recovered,'Approved in history')).toEqual([2]);
+    expect(outcomeIds(recovered,'Pending in history')).toEqual([3]);
+    expect(outcomeIds(recovered,'Unknown')).toEqual([5]);
+    expect(outcomeIds(recovered,'Not attempted')).toEqual([4]);
+    expect(report.outcomes[2]).toBe('Unknown');
+    expect(()=>beginApprovalReport('fixture',[5],recovered)).toThrow(/unresolved/);
+    expect(beginApprovalReport('fixture',[6],recovered).outcomes).toEqual({5:'Unknown',6:'Not attempted'});
+    expect(beginApprovalReport('other',[5],recovered).outcomes).toEqual({5:'Not attempted'});
+  });
+
+  it('refreshes a verified dividend target once even if snapshot notification fails, and stops on switch', async () => {
+    const rows = [{symbol:'OLD',verifiedAdjustmentTarget:'NEW',exchange:'NSE'},
+      {symbol:'NEW',exchange:'NSE'},{symbol:'NEW',exchange:'BSE'}] as CorporateActionImportRow[];
+    const calls:string[] = [];
+    await expect(refreshDividendCharts(rows,()=>true,async()=>{throw Error();},async(s,e)=>{calls.push(e+s);}))
+      .rejects.toThrow(/Do not repeat approval/);
+    expect(calls).toEqual(['NSENEW','BSENEW']);
+    let current = true;
+    await refreshDividendCharts(rows,()=>current,async()=>{current=false;},async()=>{calls.push('stale');});
+    expect(calls).toHaveLength(2);
+  });
   it('pages beyond 200 without a display retention cap', () => {
     const first = appendApprovalHistoryPage(null,Array.from({length:200},(_,id)=>({id})));
     expect(APPROVAL_HISTORY_PAGE_SIZE).toBe(200);

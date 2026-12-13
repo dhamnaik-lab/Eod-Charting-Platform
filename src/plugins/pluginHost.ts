@@ -459,7 +459,7 @@ export class PluginHost {
       : {};
     await api.saveAppProfileSettings({
       theme: payload.theme ?? 'dark',
-      defaultExchange: payload.defaultExchange ?? 'NSE',
+      defaultExchange: payload.defaultExchange ?? '',
       candleUpColor: payload.candleUpColor ?? '#26a69a',
       candleDownColor: payload.candleDownColor ?? '#ef5350',
       gridColor: payload.gridColor ?? '#1e2a3a',
@@ -656,7 +656,20 @@ export class PluginHost {
     };
   }
 
+  private readonly unavailableBackends = new Set<string>();
+
+  markBackendUnavailable(pluginId: string): void {
+    const info = this.runtimeInfos.get(pluginId);
+    if (!info) return;
+    this.unavailableBackends.add(pluginId);
+    info.state = 'error';
+    info.lastError = 'Backend provider degraded. Restart after recovery.';
+    this.runPluginDisposables(pluginId);
+    this.notifyListeners();
+  }
+
   async startPlugin(pluginId: string): Promise<boolean> {
+    if (this.unavailableBackends.has(pluginId)) return false;
     const plugin = this.plugins.get(pluginId);
     if (!plugin) return false;
     if (
@@ -696,6 +709,10 @@ export class PluginHost {
       }
       if (plugin.lifecycle?.init) {
         await plugin.lifecycle.init(context);
+      }
+      if (this.unavailableBackends.has(pluginId)) {
+        this.markBackendUnavailable(pluginId);
+        return false;
       }
       info.state = 'active';
       info.initializedAt = Date.now();

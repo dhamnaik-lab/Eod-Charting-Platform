@@ -242,6 +242,28 @@ describe('resolveOfficialWatchlistMember', () => {
     return buildOfficialWatchlistLookupMaps(instruments);
   }
 
+  it('never substitutes the opposite BSE settlement when only one is loaded', () => {
+    const regular = makeInstrument('BSE', 'ABC', 'SHARED');
+    const member = { symbol: 'ABC#', isin: 'SHARED' };
+    const { bySymbol, byIsin } = buildMaps([regular]);
+    expect(resolveOfficialWatchlistMember('BSE', member, bySymbol, byIsin)).toBeNull();
+    expect(pickOfficialWatchlistSearchCandidate('BSE', member, [regular])).toBeNull();
+  });
+
+  it('requires exact identity for shared settlement ISIN in either order', () => {
+    const ordinary = makeInstrument('BSE', 'ABC', 'SHARED');
+    const settlement = makeInstrument('BSE', 'ABC#', 'SHARED');
+    for (const catalog of [[ordinary, settlement], [settlement, ordinary]]) {
+      const { bySymbol, byIsin } = buildMaps(catalog);
+      for (const row of catalog) {
+        const member = { symbol: row.symbol, isin: 'SHARED' };
+        expect(resolveOfficialWatchlistMember('BSE', member, bySymbol, byIsin)).toBe(row);
+        expect(pickOfficialWatchlistSearchCandidate('BSE', member, catalog)).toBe(row);
+      }
+      expect(resolveOfficialWatchlistMember('BSE', { isin: 'SHARED' }, bySymbol, byIsin)).toBeNull();
+    }
+  });
+
   it('resolves by ISIN when ISIN matches', () => {
     const { bySymbol, byIsin } = buildMaps([reliance, infy]);
     const member: OfficialWatchlistMember = { isin: 'INE002A01018', symbol: 'RELIANCE' };
@@ -254,11 +276,10 @@ describe('resolveOfficialWatchlistMember', () => {
     expect(resolveOfficialWatchlistMember('NSE', member, bySymbol, byIsin)).toBe(reliance);
   });
 
-  it('falls back to symbol when ISIN does not match any instrument', () => {
+  it('rejects conflicting populated ISIN', () => {
     const { bySymbol, byIsin } = buildMaps([reliance]);
-    // Provide wrong ISIN but correct symbol — symbol fallback must fire
     const member: OfficialWatchlistMember = { isin: 'INE000XXXXXX', symbol: 'RELIANCE' };
-    expect(resolveOfficialWatchlistMember('NSE', member, bySymbol, byIsin)).toBe(reliance);
+    expect(resolveOfficialWatchlistMember('NSE', member, bySymbol, byIsin)).toBeNull();
   });
 
   it('returns null when neither ISIN nor symbol matches', () => {

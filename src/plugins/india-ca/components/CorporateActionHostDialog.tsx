@@ -17,13 +17,17 @@ import { IdentityPreviewTable } from '@/plugins/india-ca/corporateActions/identi
 import { identityHasActionableChanges, identityHealthSummary, identityPreviewState } from '@/plugins/india-ca/corporateActions/identity/identityImportModel';
 import { CorporateActionReconciliationPanel } from '@/plugins/india-ca/corporateActions/reconciliation/CorporateActionReconciliationPanel';
 import { CorporateActionRevokePanel } from '@/plugins/india-ca/corporateActions/workspace/CorporateActionRevokePanel';
-import { CorporateActionClassicWorkspace, CorporateActionClassicDialog } from '@/plugins/india-ca/corporateActions/workspace/CorporateActionClassicWorkspace';
+import { CorporateActionClassicWorkspace, CorporateActionClassicDialog, ClassicApprovalReview } from '@/plugins/india-ca/corporateActions/workspace/CorporateActionClassicWorkspace';
 import { CorporateActionWorkspace, type CorporateActionSection } from '@/plugins/india-ca/corporateActions/workspace/CorporateActionWorkspace';
 import { CorporateActionManagedWindow, CORPORATE_ACTION_WINDOW_ID } from '@/plugins/india-ca/corporateActions/workspace/CorporateActionManagedWindow';
 import { CorporateActionMaintenanceWorkspace, type CorporateActionMaintenanceSection } from '@/plugins/india-ca/corporateActions/maintenance/CorporateActionMaintenanceWorkspace';
-import { CLASSIC_ACTION_TYPES, type ClassicActionRow, type ClassicStatus } from '@/plugins/india-ca/corporateActions/workspace/corporateActionClassicModel';
+import { pluginHost } from '@/plugins/hostRuntime';
+import { CLASSIC_ACTION_TYPES, classicSelection, groupClassicActionRows,
+  type ClassicActionRow, type ClassicStatus } from '@/plugins/india-ca/corporateActions/workspace/corporateActionClassicModel';
 import { isInformationalCorporateAnnouncement } from '@/plugins/india-ca/corporateActions/legacy/corporateActionAnnouncementClassification';
-import { APPROVAL_HISTORY_PAGE_SIZE, appendApprovalHistoryPage, describeDividendDispatchFailure, formatApprovalTime } from '@/plugins/india-ca/corporateActions/legacy/corporateActionApprovalReports';
+import { APPROVAL_HISTORY_PAGE_SIZE, appendApprovalHistoryPage, describeDividendDispatchFailure, formatApprovalTime,
+  approvalStates, beginApprovalReport, outcomeIds, readApprovalReport, saveApprovalReport, reconcileUnknown, refreshDividendCharts,
+  type ApprovalReport, type RecordOutcome } from '@/plugins/india-ca/corporateActions/legacy/corporateActionApprovalReports';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   getDesktopApi,
@@ -96,6 +100,7 @@ import {
   fetchOfficialCorporateActionsAndReload,
   recheckReviewedCorporateActionImports,
   applyReviewedCorporateActionBatches,
+  readExactCorporateActionImports,
   reconcilePreparedCorporateActionRows,
   type OfficialImportOperationProgress,
   type CorporateActionPendingPreparationProgress,
@@ -138,6 +143,7 @@ import {
 } from '@/plugins/india-ca/identityRecovery/identityRecoveryDocuments';
 import { formatOfficialSourceHealthMarkdown } from '@/plugins/india-ca/identityRecovery/officialSourceHealthExport';
 import {
+  beginFetch, fetchOutcome, readFetchAttempt, updateFetch, writeFetchAttempt,
   formatCorporateActionNormalFetchScope,
   formatCorporateActionNormalLastFetch,
   readCorporateActionNormalLastFetch,
@@ -388,7 +394,10 @@ export function CorporateActionHostDialog({ windowId, onClose }: PluginWindowCom
       onRefresh={refreshSnapshot}
       openRequestCount={openRequestCount}
       onReloadInstrument={async (symbol, exchange, options) => {
-        if (activeTabMatchesInstrument(activeTab, symbol, exchange)) {
+        const live = useChartStore.getState();
+        const currentTab = getActiveChartTab(live.chartTabs, live.activeChartTabId);
+        if (live.snapshot?.activeDatabasePath === snapshot?.activeDatabasePath &&
+            live.activeChartTabId === activeChartTabId && activeTabMatchesInstrument(currentTab, symbol, exchange)) {
           await loadInstrument({ symbol, exchange }, null, options);
         }
       }}
@@ -452,6 +461,15 @@ function UnifiedCorporateActions({
   const watchlists = useChartStore((state) => state.snapshot?.watchlists ?? []);
   const selectedWatchlistId = useChartStore((state) => state.selectedWatchlistId);
   const activeDatabasePath = useChartStore((state) => state.snapshot?.activeDatabasePath ?? null);
+  const [latestReport,setLatestReport] = useState(() => readApprovalReport(activeDatabasePath));
+  const approvalReport = latestReport?.databasePath === activeDatabasePath ? latestReport : null;
+  const unknownIds = approvalReport ? outcomeIds(approvalReport,'Unknown') : [];
+  const publishReport = (report: ApprovalReport) => {
+    const saved = saveApprovalReport(report);
+    if (useChartStore.getState().snapshot?.activeDatabasePath === report.databasePath) {
+      setLatestReport(saved ? report : {...report,message:report.message + ' Local history unavailable. Keep this window open.'});
+    }
+  };
 
   const [currentSymbol, setCurrentSymbol] = useState(activeInstrument?.symbol ?? '');
   const [exchange, setExchange] = useState(activeInstrument?.exchange ?? 'NSE');
@@ -547,6 +565,7 @@ function UnifiedCorporateActions({
   const [fetchFromDate, setFetchFromDate] = useState(() => addIndiaIsoDays(indiaIsoDate(), -90));
   // Use today's India date by default; future ranges remain explicitly selectable.
   const [fetchToDate, setFetchToDate] = useState(indiaIsoDate);
+  const [fetchAttempt, setFetchAttempt] = useState(() => readFetchAttempt(activeDatabasePath));
   const [lastSuccessfulOfficialFetch, setLastSuccessfulOfficialFetch] =
     useState<CorporateActionNormalLastFetchRecord | null>(() =>
       readCorporateActionNormalLastFetch(activeDatabasePath),
@@ -636,6 +655,7 @@ function UnifiedCorporateActions({
     mode: 'selected' | 'all-ready';
     importIds: number[];
     fingerprints: Record<number, string>;
+    review: ReturnType<typeof classicSelection>;
     scopeLabel: string;
     databasePath: string;
     generation: number;
@@ -733,6 +753,8 @@ function UnifiedCorporateActions({
   }, [hasDatabase, openRequestCount]);
 
   useEffect(() => {
+    setLatestReport(readApprovalReport(activeDatabasePath));
+    setFetchAttempt(readFetchAttempt(activeDatabasePath));
     setLastSuccessfulOfficialFetch(readCorporateActionNormalLastFetch(activeDatabasePath));
     setBseFetchFailed(false);
   }, [activeDatabasePath]);
@@ -775,10 +797,8 @@ function UnifiedCorporateActions({
   }, [activeDatabasePath]);
 
   useEffect(() => {
-    if (!hasDatabase) {
-      setStatus('Open a database first.');
-    }
-  }, [hasDatabase]);
+    setStatus(activeDatabasePath ? 'Load & Validate this database before approval.' : '');
+  }, [activeDatabasePath]);
 
   useEffect(() => {
     if (!api) {
@@ -2091,7 +2111,15 @@ function UnifiedCorporateActions({
     setStatus(saved.message);
   }
 
+  const reviewDatabase = useRef(activeDatabasePath);
   useEffect(() => {
+    // On a path change this render still holds the old rows. Never cache
+    // those rows under the new path before the reset effect takes effect.
+    if (reviewDatabase.current !== activeDatabasePath) {
+      reviewDatabase.current = activeDatabasePath;
+      clearCachedCorporateActionPendingReview();
+      return;
+    }
     if (!busy && officialPreparationComplete && activeCorporateTab === 'imports' &&
         activeOfficialImportSection === 'review' && activeOfficialImportView === 'review') {
       const captured = capturePendingReview();
@@ -2163,7 +2191,7 @@ function UnifiedCorporateActions({
       // Do not mark the overall operation complete or stop the elapsed timer yet.
       setOfficialTaskProgress(result.complete && databasePath
         ? { stage: 'dividend-verifying', completed: 0, total: null,
-          message: 'Pending queue prepared. Starting read-only Dividend R1 verification...', startedAt }
+          message: 'Pending queue prepared. Checking which records qualify for dividend verification...', startedAt }
         : { stage: result.complete ? 'complete' : 'stopped', completed: result.rows.length,
           total: result.rows.length, message: result.message, startedAt, endedAt: Date.now() });
       const finishDividendVerification = (
@@ -2188,8 +2216,10 @@ function UnifiedCorporateActions({
             finishDividendVerification('dividend-stopped',
               `Pending queue prepared, but Dividend R1 verification could not start: ${preparedScope.reason}. No dividend approval evidence was published.`);
           } else if (preparedScope.scope.importIds.length === 0) {
-            finishDividendVerification('dividend-verified',
-              'Pending queue prepared. Later dividends were deferred from automatic R1 verification; no approvals occurred.');
+            const deferred = result.rows.filter(row => row.actionType === 'DIVIDEND' && isLaterCorporateAction(row)).length;
+            finishDividendVerification('dividend-verified', deferred
+              ? `Dividend eligibility deferred by policy for ${deferred} pending action(s). Local EOD checks are separate. Nothing approved.`
+              : `Prepared ${result.rows.length} pending action(s). Review Details before approving. Nothing approved.`);
           } else {
             const dividendValidationStartedAt = Date.now();
             const evaluation = await evaluateCorporateActionDividendPreparedScopeBatches({
@@ -2443,24 +2473,29 @@ function UnifiedCorporateActions({
     }
   };
 
-  const fetchOfficialActions = async (forceRefresh = false) => {
-    if (!api || !activeDatabasePath || busy) {
-      return;
-    }
-    if (!fetchFromDate || !fetchToDate) {
+  const fetchOfficialActions = async (forceRefresh = false, retry?: 'NSE' | 'BSE') => {
+    if (!api || !activeDatabasePath || busy || useChartStore.getState().snapshot?.activeDatabasePath !== activeDatabasePath) return;
+    if (retry && !fetchAttempt?.results.some(item => item.exchange === retry && item.state !== 'Complete')) return;
+    let attempt = retry && fetchAttempt ? fetchAttempt :
+      beginFetch(officialFetchExchangeSelection, fetchFromDate, fetchToDate, forceRefresh);
+    const { fromDate, toDate } = attempt;
+    if (!fromDate || !toDate) {
       setStatus('Choose a from/to date range first.');
       return;
     }
-    if (fetchFromDate > fetchToDate) {
+    if (fromDate > toDate) {
       setStatus('From date must be on or before To date.');
       return;
     }
 
-    const selectedExchanges: Array<'NSE' | 'BSE'> =
-      officialFetchExchangeSelection === 'BOTH'
-        ? ['NSE', 'BSE']
-        : [officialFetchExchangeSelection];
-    const scopeLabel = formatCorporateActionNormalFetchScope(officialFetchExchangeSelection);
+    const selectedExchanges: Array<'NSE' | 'BSE'> = retry ? [retry] :
+      officialFetchExchangeSelection === 'BOTH' ? ['NSE', 'BSE'] : [officialFetchExchangeSelection];
+    const scopeLabel = formatCorporateActionNormalFetchScope(retry ?? attempt.scope);
+    const publish = (exchange: 'NSE' | 'BSE', outcome: ReturnType<typeof fetchOutcome>) => {
+      attempt = updateFetch(attempt, exchange, outcome);
+      setFetchAttempt(attempt);
+      writeFetchAttempt(activeDatabasePath, attempt);
+    };
     const request = ++officialFetchOrHistoryRequest.current;
     const isCurrent = () => useChartStore.getState().snapshot?.activeDatabasePath === activeDatabasePath &&
       officialFetchOrHistoryRequest.current === request;
@@ -2504,7 +2539,7 @@ function UnifiedCorporateActions({
         if (officialFetchCancelRequested.current) throw new Error('Official fetch cancelled. Completed windows are saved; use Fetch Official to resume.');
         setOfficialFetchLog((current) => [
           ...current,
-          `${selectedExchange} - Fetch started: ${fetchFromDate} to ${fetchToDate}${forceRefresh ? ' (forced)' : ''}`,
+          `${selectedExchange} - Fetch started: ${fromDate} to ${toDate}${forceRefresh ? ' (forced)' : ''}`,
         ]);
         setCorporateProgress({
           progress: 0,
@@ -2513,13 +2548,20 @@ function UnifiedCorporateActions({
             : `Fetching official ${selectedExchange} corporate actions...`,
         });
 
+        publish(selectedExchange, { state: 'Fetching', detail: '' });
+        let received = false;
         try {
           const { fetchResult: result, rows } = await fetchOfficialCorporateActionsAndReload({
             api,
+            onFetched: receipt => {
+              if (!isCurrent()) throw new Error('Database changed during fetch.');
+              received = true;
+              publish(selectedExchange, fetchOutcome(attempt, selectedExchange, receipt));
+            },
             fetchInput: {
               exchange: selectedExchange,
-              fromDate: fetchFromDate,
-              toDate: fetchToDate,
+              fromDate,
+              toDate,
               forceRefresh,
             },
             listInput: {
@@ -2537,12 +2579,21 @@ function UnifiedCorporateActions({
           totalRowsParsed += result.rowsParsed;
           totalRowsUnresolved += result.rowsUnresolved;
           totalRowsDuplicate += result.rowsDuplicate;
+          const outcome = attempt.results.find(item => item.exchange === selectedExchange)!;
           setOfficialFetchLog((current) => [
             ...current,
-            `${selectedExchange} - Complete: ${result.rowsRead} read, ${result.rowsInserted} added, ${result.rowsDuplicate} duplicate, ${result.rowsUnresolved} unresolved; reused ${result.cachedDays}/${result.requestedDays} cached day(s) and fetched ${result.fetchedDays} missing day(s) across ${result.fetchedRanges} range(s).`,
+            outcome.state === 'Complete' && !forceRefresh
+              ? `${selectedExchange} - Complete: ${result.rowsRead} read, ${result.rowsInserted} added, ${result.rowsDuplicate} duplicate, ${result.rowsUnresolved} unresolved. Reused ${result.cachedDays}/${result.requestedDays} cached day(s) and fetched ${result.fetchedDays} missing day(s) across ${result.fetchedRanges} range(s).`
+              : `${selectedExchange} - ${outcome.state}: ${outcome.detail}`,
           ]);
         } catch (error) {
           if (!isCurrent()) return;
+          const reason = getErrorMessage(error, 'Official source fetch failed.');
+          const receipt = attempt.results.find(item => item.exchange === selectedExchange)!;
+          publish(selectedExchange, received
+            ? { state: 'Warning', detail: `${receipt.detail} · List reload failed. Load & Validate saved rows. ${reason}` }
+            : { state: officialFetchCancelRequested.current ? 'Interrupted' : 'Failed',
+                detail: `Saved coverage unknown. Completed windows may remain. ${reason}` });
           if (selectedExchange === 'BSE') {
             setBseFetchFailed(true);
             setImportExchange('BSE');
@@ -2556,6 +2607,10 @@ function UnifiedCorporateActions({
       }
 
       if (officialFetchCancelRequested.current) throw new Error('Official fetch cancelled. Completed windows are saved; use Fetch Official to resume.');
+      if (attempt.results.some(item => item.state !== 'Complete')) {
+        setStatus('Check each exchange result. Retry incomplete requests or Load & Validate saved rows. Nothing was approved.');
+        return;
+      }
       const coverageSummary = forceRefresh
         ? `Forced re-fetch completed for ${scopeLabel}: fetched ${totalFetchedDays}/${totalRequestedDays} requested exchange-day(s). Saved coverage was bypassed for this request. `
         : `Official fetch completed for ${scopeLabel}: reused ${totalCachedDays}/${totalRequestedDays} cached exchange-day(s) and fetched ${totalFetchedDays} day(s) across ${totalFetchedRanges} range(s). `;
@@ -2569,7 +2624,7 @@ function UnifiedCorporateActions({
 
       if (activeDatabasePath) {
         const completedRecord: CorporateActionNormalLastFetchRecord = {
-          scope: officialFetchExchangeSelection,
+          scope: attempt.scope,
           completedAtIso: new Date().toISOString(),
         };
         writeCorporateActionNormalLastFetch(activeDatabasePath, completedRecord);
@@ -3225,10 +3280,16 @@ function UnifiedCorporateActions({
   const approveOfficialImportRows = async (
     selectedRows: CorporateActionImportRow[], databasePath: string,
     shouldContinue: () => boolean, onProgress: (progress: OfficialImportOperationProgress) => void,
+    recordOutcome: RecordOutcome,
   ) => {
     if (!api || selectedRows.length === 0 || !shouldContinue()) return;
     const receipt = await applyReviewedCorporateActionBatches({
-      api, rows: selectedRows, expectedDatabasePath: databasePath, shouldContinue, onProgress,
+      api, rows: selectedRows, expectedDatabasePath: databasePath, shouldContinue, onProgress, recordOutcome,
+      reloadRecovered: async row => {
+        const symbol = row.verifiedAdjustmentTarget || row.symbol;
+        if (!symbol) throw new Error('Missing recovered instrument.');
+        await onReloadInstrument(symbol,row.exchange,{forceReload:true,preserveViewport:true});
+      },
       onReconcile: (snapshots) => {
         if (!shouldContinue()) return;
         setImportRows((current) => reconcilePreparedCorporateActionRows(current, snapshots));
@@ -3245,7 +3306,7 @@ function UnifiedCorporateActions({
       for (const id of receipt.blockedImportIds) next[id] = 'Apply or refresh needs review. Check Approved before retrying; Load & Validate is required for this action.';
       return next;
     });
-    const refreshNote = receipt.approvedRecords.map((record) => buildCorporateActionRefreshNote({
+    const refreshNote = receipt.warnings.length ? null : receipt.approvedRecords.map((record) => buildCorporateActionRefreshNote({
       actionType:record.actionType,symbol:record.currentSymbol,exchange:record.exchange,
       activeInstrument,activeRequestedInstrument,adjustedMode,includeDividendAdjustments,includeRightsAdjustments,
     })).find((note): note is string => Boolean(note));
@@ -3253,6 +3314,8 @@ function UnifiedCorporateActions({
     const message = [summary,refreshNote,receipt.warnings.length ? `${receipt.warnings.length} warning(s): ${receipt.warnings.slice(0,3).join('; ')}` : null].filter(Boolean).join(' ');
     setStatus(message);
     setOfficialTaskProgress((current) => current ? {...current,message,endedAt:Date.now()} : null);
+    if (receipt.stopped || receipt.failed || receipt.warnings.length) throw new Error(message);
+    return message;
   };
 
   const approveRecommendedIdentityRows = async (rowsToApprove: CorporateActionImportRow[]) => {
@@ -3303,6 +3366,47 @@ function UnifiedCorporateActions({
     }
   };
 
+  const checkApprovalHistory = async () => {
+    if (!api || busy || !approvalReport || !unknownIds.length) return;
+    const { databasePath } = approvalReport;
+    officialOperationRunningRef.current = true;
+    const generation = ++officialPreparationGenerationRef.current;
+    const current = () => generation === officialPreparationGenerationRef.current &&
+      useChartStore.getState().snapshot?.activeDatabasePath === databasePath;
+    setBusy(true);
+    setOfficialPreparationComplete(false);
+    setOfficialApprovalConfirmation(null);
+    setSelectedImportIds(new Set());
+    setOfficialTaskProgress(null);
+    pendingReviewRef.current = null;
+    clearCachedCorporateActionPendingReview(databasePath);
+    try {
+      const rows = await readExactCorporateActionImports(api,unknownIds,databasePath,current);
+      if (!current()) return;
+      const checked = reconcileUnknown(approvalReport,rows);
+      const message = outcomeIds(checked,'Unknown').length
+        ? 'History still ambiguous. Do not retry. Inspect approved records.'
+        : 'History checked. Pending describes current status only. Load & Validate before a new review.';
+      publishReport({...checked,message});
+      setImportRows(previous => reconcilePreparedCorporateActionRows(previous,rows));
+      setStatus(message);
+      await onRefresh();
+      for (const row of rows) {
+        const symbol = row.verifiedAdjustmentTarget || row.symbol;
+        if (current() && symbol && checked.outcomes[row.id] === 'Approved in history') {
+          await onReloadInstrument(symbol,row.exchange,{forceReload:true,preserveViewport:true});
+        }
+      }
+    } catch (error) {
+      if (current()) setStatus('History or chart refresh incomplete. Do not repeat approval. ' + getErrorMessage(error,'Check Approved.'));
+    } finally {
+      if (current()) {
+        officialOperationRunningRef.current = false;
+        setBusy(false);
+      }
+    }
+  };
+
   const requestOfficialImportApproval = async (mode: 'selected' | 'all-ready', visibleReadyIds?: readonly number[]) => {
     if (officialOperationRunningRef.current || officialApprovalPreparingRef.current || busy) return;
     const allowedIds = visibleReadyIds ? new Set(visibleReadyIds) : null;
@@ -3311,6 +3415,17 @@ function UnifiedCorporateActions({
       selectedImportIds, mode);
     if (rows.length === 0) {
       setStatus(mode === 'selected' ? 'Select at least one ready action first.' : 'There are no ready actions in the current review scope.');
+      return;
+    }
+    const importIds = rows.map(row => row.id);
+    if (importIds.some(id => approvalReport?.outcomes[id] === 'Unknown')) {
+      setOfficialTaskProgress(null);
+      setStatus('Check unknown IDs in Actions before submitting those records again.');
+      return;
+    }
+    const review = visibleReadyIds ? classicSelection(groupClassicActionRows(classicRows), importIds, fetchAttempt) : null;
+    if (visibleReadyIds && !review) {
+      setStatus('Selection is incomplete or changed. Show all and review both components before approving.');
       return;
     }
     const scopeLabel = visibleReadyIds ? 'the current filtered table' : officialReviewSymbolFilter === 'ALL'
@@ -3350,7 +3465,7 @@ function UnifiedCorporateActions({
       }
       // No write is dispatched until the distinct confirmation action below.
       setOfficialApprovalConfirmation({
-        mode, importIds: rows.map((row) => row.id), dividendImportIds, dividendDrafts,
+        mode, importIds, review, dividendImportIds, dividendDrafts,
         fingerprints: Object.fromEntries(rows.map((row) => [row.id, corporateActionApprovalFingerprint(row, latestScanByImportId.get(row.id))])),
         scopeLabel, databasePath, generation,
       });
@@ -3384,6 +3499,14 @@ function UnifiedCorporateActions({
       setStatus('The prepared database, Dividend evidence, or review generation changed. Load & Validate again.');
       return;
     }
+    let recovery: ApprovalReport;
+    try {
+      recovery = beginApprovalReport(confirmation.databasePath,confirmation.importIds,approvalReport);
+    } catch {
+      setOfficialApprovalConfirmation(null);
+      setStatus('Duplicate or unresolved ID. Check history before approval.');
+      return;
+    }
     officialOperationRunningRef.current = true;
     const startedAt = Date.now();
     const report = (progress: OfficialImportOperationProgress) => {
@@ -3394,6 +3517,21 @@ function UnifiedCorporateActions({
     setOfficialApprovalConfirmation(null);
     let completedApprovalSummary: string | null = null;
     let queueReconciled = false;
+    const recordOutcome: RecordOutcome = (ids,state) => {
+      if (!ids.length) return;
+      const outcomes = {...recovery.outcomes};
+      for (const id of ids) outcomes[id] = state;
+      recovery = {...recovery,outcomes};
+      publishReport(recovery);
+    };
+    publishReport(recovery);
+    let dividendRefreshAttempted = false;
+    const refreshSavedDividends = async () => {
+      dividendRefreshAttempted = true;
+      const ids = new Set(confirmation.dividendImportIds.filter(id => recovery.outcomes[id] === 'Confirmed'));
+      await refreshDividendCharts(importRows.filter(row=>ids.has(row.id)),shouldContinue,onRefresh,
+        (symbol,exchange)=>onReloadInstrument(symbol,exchange,{forceReload:true,preserveViewport:true}));
+    };
     try {
       // Every write requires this explicit second user click. The Rust owner
       // independently revalidates identity, official receipt, local price basis,
@@ -3402,15 +3540,22 @@ function UnifiedCorporateActions({
       for (const draft of confirmation.dividendDrafts) {
         if (!shouldContinue()) throw new Error('Database changed. Dividend confirmation is no longer current.');
         let reply: unknown;
+        recordOutcome(draft.input.importIds,'Unknown');
         try {
           reply = await api.executeSimpleCashDividendWriteStage(draft.input);
         } catch (error) {
-          throw new Error(describeDividendDispatchFailure(getErrorMessage(error, 'No authoritative receipt.')));
+          const reason = getErrorMessage(error, 'No authoritative receipt.');
+          if (reason.startsWith('CA_DIVIDEND_ROLLBACK_CONFIRMED: ')) recordOutcome(draft.input.importIds,'Failed');
+          throw new Error(describeDividendDispatchFailure(reason));
         }
         const receipt = verifyDividendWriteStageReceipt(draft.input, reply);
         if (receipt.status !== 'COMMITTED') {
           throw new Error(`Dividend approval result uncertain: ${receipt.reason} Do not retry; check Approved and reload.`);
         }
+        const saved = receipt.result.dispositions.filter(item =>
+          item.disposition === 'AUTO_APPROVED' || item.disposition === 'ALREADY_APPROVED').map(item=>item.importId);
+        recordOutcome(saved,'Confirmed');
+        recordOutcome(draft.input.importIds.filter(id=>!saved.includes(id)),'Failed');
         dividendTotals.requested += receipt.result.requested;
         dividendTotals.approved += receipt.result.autoApproved;
         dividendTotals.blocked += receipt.result.ineligible + receipt.result.staleScope + receipt.result.missing + receipt.result.alreadyApproved;
@@ -3425,26 +3570,14 @@ function UnifiedCorporateActions({
         });
         if (!shouldContinue()) return;
         mergeOfficialValidationRows(checked.validationRows, checked.validationImportIds);
-        await approveOfficialImportRows(checked.rows, confirmation.databasePath, shouldContinue, report);
+        completedApprovalSummary = await approveOfficialImportRows(checked.rows, confirmation.databasePath, shouldContinue, report, recordOutcome) ?? null;
       }
       if (!shouldContinue()) return;
       // Keep the full prepared queue while refreshing charts. A list read using
       // the search field here would replace it with just the selected symbol.
       if (dividendTotals.requested) {
-        await onRefresh();
+        await refreshSavedDividends();
         if (!shouldContinue()) return;
-        const eligibleDividendRows = importRows.filter((row) => confirmation.dividendImportIds.includes(row.id));
-        const refreshedSymbols = new Set<string>();
-        for (const row of eligibleDividendRows) {
-          if (!row.symbol || !row.exchange || !confirmation.dividendImportIds.includes(row.id)) continue;
-          const key = `${row.exchange}:${row.symbol}`;
-          if (refreshedSymbols.has(key)) continue;
-          refreshedSymbols.add(key);
-          // Reloading is post-commit and preserves the currently viewed chart.
-          if (activeInstrument?.symbol === row.symbol && activeInstrument?.exchange === row.exchange) {
-            await onReloadInstrument(row.symbol, row.exchange, { forceReload: true, preserveViewport: true });
-          }
-        }
         const dividendChartHint = dividendTotals.approved > 0
           ? !adjustedMode
             ? ' (Chart is in Raw mode; switch Chart > Price Mode > Adjusted and enable Dividend adjustments to view dividend-adjusted history.)'
@@ -3452,7 +3585,9 @@ function UnifiedCorporateActions({
               ? ' (Dividend chart adjustments are currently off; enable Dividend adjustments in chart settings to view dividend-adjusted history.)'
               : ''
           : '';
-        completedApprovalSummary = `Explicit Dividend approval: ${dividendTotals.approved}/${dividendTotals.requested} committed; ${dividendTotals.blocked} blocked or already approved. Rust revalidated every item. No raw EOD prices changed.${dividendChartHint}`;
+        completedApprovalSummary = [completedApprovalSummary,
+          `Explicit Dividend approval: ${dividendTotals.approved}/${dividendTotals.requested} committed, ${dividendTotals.blocked} blocked or already approved. No raw EOD prices changed.${dividendChartHint}`].filter(Boolean).join(' ');
+        if (outcomeIds(recovery,'Failed').length) throw new Error('Some dividend actions were blocked. Check history before another review.');
       }
       if (!shouldContinue()) return;
       completedApprovalSummary ??= 'Reviewed corporate action approval completed.';
@@ -3471,11 +3606,21 @@ function UnifiedCorporateActions({
       queueReconciled = true;
       const message = `${completedApprovalSummary} Refreshed ${refreshed.affectedCount} related stored events; unrelated readiness retained. No full rescan.`;
       setStatus(message);
+      publishReport({...recovery,message});
       setOfficialTaskProgress({stage:'complete',completed:refreshed.affectedCount,total:refreshed.affectedCount,
         message,startedAt,endedAt:Date.now()});
     } catch(error) {
       if (!shouldContinue()) return;
-      const failure = [completedApprovalSummary, getErrorMessage(error, 'Approval did not complete. Check Approved before retrying.')].filter(Boolean).join(' ');
+      let refreshWarning = '';
+      if (!dividendRefreshAttempted) {
+        try { await refreshSavedDividends(); }
+        catch (refreshError) { refreshWarning = getErrorMessage(refreshError,'Check the dividend chart.'); }
+      }
+      if (!shouldContinue()) return;
+      setSelectedImportIds(new Set());
+      const failure = [completedApprovalSummary, getErrorMessage(error, 'Approval did not complete.'),
+        refreshWarning, 'Check history before a fresh Load & Validate. Do not repeat approval to refresh a chart.'].filter(Boolean).join(' ');
+      publishReport({...recovery,message:failure});
       setStatus(failure);
       setLastApprovalFailure({databasePath:confirmation.databasePath,at:new Date().toISOString(),message:failure});
       setOfficialTaskProgress((current) => current ? {...current,stage:'stopped',message:failure,endedAt:Date.now()} : null);
@@ -5051,8 +5196,9 @@ function UnifiedCorporateActions({
       !status || status === officialTaskProgress.message);
 
   const classicRows = useMemo<ClassicActionRow[]>(() => {
+    // Keep hidden companions for grouping only. Readiness stays with the original visible queue gate.
     const readyIds = new Set(eligibleImportRows.map(row => row.id));
-    return visibleImportRows.map(row => {
+    return importRows.map(row => {
       const existing = existingDividendByImportId[row.id]?.row === row ? existingDividendByImportId[row.id] : undefined;
       const later = isLaterCorporateAction(row);
       const ready = !later && !busy && !existing && readyIds.has(row.id);
@@ -5061,7 +5207,7 @@ function UnifiedCorporateActions({
       let category: ClassicStatus = 'review';
       if (row.reviewStatus === 'APPROVED' || row.approvedCorporateActionId != null) { label='Approved';category='approved'; }
       else if (existing) { label='Already Processed';category='processed'; }
-      else if (later) { label=disposition?.disposition === 'INELIGIBLE' ? disposition.reason : deferredCorporateActionReason(row, label);category='later'; }
+      else if (later) { label=deferredCorporateActionReason(row, label);category='later'; }
       else if (isInformationalCorporateAnnouncement(row)) { label='Informational';category='informational'; }
       else if (busy || !officialPreparationComplete) { label=busy?'Checking…':'Not validated';category='checking'; }
       else if (ready) { label='Ready';category='ready'; }
@@ -5080,7 +5226,7 @@ function UnifiedCorporateActions({
       }
       return {record:row,ready,status:label,category,terms:formatCorporateActionDescription(row)};
     });
-  },[visibleImportRows,busy,officialPreparationComplete,officialPreparationErrors,latestScanByImportId,
+  },[importRows,visibleImportRows,busy,officialPreparationComplete,officialPreparationErrors,latestScanByImportId,
     officialDividendPreparedScopeDispositionByImportId,currentOfficialDividendWriteStageScope,existingDividendByImportId]);
 
   const clearClassicSelection = () => { setSelectedImportIds(new Set());setOfficialApprovalConfirmation(null); };
@@ -5129,9 +5275,10 @@ function UnifiedCorporateActions({
     if (next === 'activity' || next === 'dividends') void openSavedValidationHistory();
     if (next === 'approved') void openRecentApprovals();
   };
-  const clearActionFilters = () => {
+  const classicVisibleIds = useMemo(() => new Set(visibleImportRows.map(row => row.id)), [visibleImportRows]);
+  const clearActionFilters = (showAll = false) => {
     clearClassicSelection();
-    setClassicFilterResetKey(key => key + 1);
+    if (!showAll) setClassicFilterResetKey(key => key + 1);
     setClassicTypeFilters([...CLASSIC_ACTION_TYPES]);
     setSelectedImportActionTypes([...CORPORATE_IMPORT_FILTER_TYPES]);
     setOfficialReviewSymbolFilter('ALL');
@@ -5139,10 +5286,15 @@ function UnifiedCorporateActions({
     updateOfficialImportSearchQuery('');
   };
   const renderClassicImports = () => <CorporateActionClassicWorkspace
-    rows={classicRows} loadedCount={importRows.length} selectedIds={selectedImportIds}
+    key={`workspace:${activeDatabasePath}`} rows={classicRows} visibleIds={classicVisibleIds} loadedCount={importRows.length} selectedIds={selectedImportIds}
+    validated={officialPreparationComplete} attempt={fetchAttempt}
+    priorSuccess={lastSuccessfulOfficialFetch ? formatCorporateActionNormalLastFetch(lastSuccessfulOfficialFetch) : undefined}
+    onRetry={venue => void fetchOfficialActions(fetchAttempt?.forceRefresh ?? false, venue)}
+    onOpenDatabase={() => void useChartStore.getState().openDatabaseInteractive()}
     busy={busy} hasDatabase={hasDatabase} approved={showingApprovedImports} readOnly={section === 'reports'}
     exchange={officialFetchExchangeSelection} fromDate={fetchFromDate} toDate={fetchToDate}
-    types={classicTypeFilters} search={importSearchQuery} filterResetKey={classicFilterResetKey} message={pendingCompactMessage}
+    types={classicTypeFilters} search={importSearchQuery} filterResetKey={classicFilterResetKey}
+    message={hasDatabase ? pendingCompactMessage : ''}
     progress={officialTaskProgress ? {startedAt:officialTaskProgress.startedAt,endedAt:officialTaskProgress.endedAt??null,
       completed:officialTaskProgress.completed??0,total:officialTaskProgress.total??null}:undefined} canCancel={officialCanCancelPreparation}
     onCancel={()=>{officialCancelPreparationRef.current=true;setOfficialCanCancelPreparation(false);}}
@@ -5159,10 +5311,21 @@ function UnifiedCorporateActions({
       <dl><dt>ISIN</dt><dd>{row.isin??'Unavailable'}</dd><dt>Official purpose</dt><dd>{row.purposeRaw}</dd>
         <dt>Source evidence</dt><dd style={{whiteSpace:'pre-wrap',overflowWrap:'anywhere'}}>{formatCorporateImportEvidenceTitle(row)}</dd></dl>
       <p>{officialPreparationErrors[row.id]??row.message}</p>
+      {row.approvedCorporateActionId != null && <p>Adjustment #{row.approvedCorporateActionId}</p>}
+      {section === 'actions' && <div className="ca-classic-recovery">
+        <button type="button" disabled={busy} onClick={()=>changeSection('identity')}>Identity &amp; History</button>
+        <button type="button" disabled={busy} onClick={showApprovedRecords}>Approved history</button>
+        <button type="button" disabled={busy} onClick={()=>{
+          if (!pluginHost.dispatchMenuCommand('menu:openBhavcopyWindow')) {
+            setOfficialTaskProgress(null);
+            setStatus('Bhavcopy unavailable. Check Settings → Plugins or supply verified EOD quotes before validating again.');
+          }
+        }}>Download Bhavcopy</button>
+      </div>}
       {existingDividendByImportId[row.id]?.row === row ? <p>Already represented by verified canonical Dividend #{existingDividendByImportId[row.id].corporateActionId}. No new adjustment required; this source row has not been marked approved.</p> : null}
       <OfficialDividendPreparedScopeDispositionDetails disposition={officialDividendPreparedScopeDispositionByImportId.get(row.id)} />
-      {latestScanByImportId.get(row.id)?<dl><dt>Previous close</dt><dd>{latestScanByImportId.get(row.id)?.prevClose??'Unavailable'}</dd>
-        <dt>Ex-date close</dt><dd>{latestScanByImportId.get(row.id)?.exClose??'Unavailable'}</dd>
+      {latestScanByImportId.get(row.id)?<dl><dt>Previous close ({latestScanByImportId.get(row.id)?.prevTradeDate ?? 'date unknown'})</dt><dd>{latestScanByImportId.get(row.id)?.prevClose??'Unavailable'}</dd>
+        <dt>Ex-date close ({latestScanByImportId.get(row.id)?.exTradeDate ?? 'date unknown'})</dt><dd>{latestScanByImportId.get(row.id)?.exClose??'Unavailable'}</dd>
         <dt>Price check</dt><dd>{latestScanByImportId.get(row.id)?.message??latestScanByImportId.get(row.id)?.scanStatus}</dd></dl>:null}
       {section === 'actions' && row.actionType!=='DIVIDEND' && ['UNRESOLVED','PENDING_ISIN_MISMATCH'].includes(row.reviewStatus)?
         <button type="button" disabled={busy} onClick={()=>{showSpecialistReview();startResolveImport(row);}}>Advanced identity maintenance</button>:null}
@@ -5486,8 +5649,8 @@ function UnifiedCorporateActions({
           ) : null}
           {bseFetchFailed ? (
             <div role="status" style={utilityHelperTextStyle}>
-              Automatic BSE collection did not finish. Completed NSE results and BSE windows are saved.
-              Select BSE and use Fetch Official to resume the remaining dates.
+              The BSE request or list reload did not finish. Check the exchange results in Actions.
+              Retry reuses saved coverage unless you choose a forced refresh.
               <div style={buttonRowStyle}>
                 <button
                   type="button"
@@ -6835,11 +6998,30 @@ function UnifiedCorporateActions({
             </button>
             <span role="status">{corporateProgress.message}</span>
           </div>}
-          <details className="corporate-action-workflow-help">
-            <summary>Workflow and keyboard shortcuts</summary>
-            <p>Fetch Data → Load &amp; Validate → Review → Approve.</p>
-            <p>Fetch dates apply to source collection. Use Type, Status and Find to filter the loaded queue. Select Ready actions, then review the confirmation before approving. Use Ctrl+F to search. In the table, use arrow keys to move, Space to select and Enter to inspect evidence.</p>
-          </details>
+          {activeDatabasePath && <details className="corporate-action-workflow-help ca-classic-help"
+            key={`checklist:${activeDatabasePath}`} open={!officialPreparationComplete && !fetchAttempt && !lastSuccessfulOfficialFetch}>
+            <summary><strong>{activeDatabasePath}</strong> · Fetch by exchange and date → Validate all pending → Approve Ready after review</summary>
+            <ol>
+              <li>Fetch from Officials with Fetch Data. Cached days may be reused. A late announcement may need a forced refresh in Maintenance.</li>
+              <li>Load &amp; Validate checks pending NSE and BSE records across all dates. Matching needs local instruments. Price checks need EOD quotes.
+                Dividend eligibility is deferred by policy, even when local prices are available.</li>
+              <li>Filter the table, inspect Details and choose selected or all filtered Ready actions. Only the separate confirmation approves.</li>
+            </ol>
+            Ctrl+F finds records. Arrow keys move, Space selects and Enter opens evidence and recovery tools.
+          </details>}
+          {approvalReport && <details className="corporate-action-workflow-help ca-classic-help"
+            key={approvalReport.at} open={!busy && Boolean(unknownIds.length || outcomeIds(approvalReport,'Failed').length)}>
+            <summary>Last approval · {formatApprovalTime(approvalReport.at)} · {approvalStates.map(state =>
+              `${state} ${outcomeIds(approvalReport,state).length}`).join(' · ')}</summary>
+            <p>{approvalReport.message}</p>
+            {approvalStates.map(state => {
+              const ids = outcomeIds(approvalReport,state);
+              return ids.length ? <div key={state}><strong>{state}</strong> · #{ids.join(', #')}</div> : null;
+            })}
+            <p>Confirmed includes existing links. Unknown IDs carry over until checked. History shows current records and cannot attribute a write to this attempt.</p>
+            {unknownIds.length > 0 && <button type="button" disabled={busy} onClick={()=>void checkApprovalHistory()}>Check unknown IDs in history</button>}
+            <button type="button" disabled={busy} onClick={showApprovedRecords}>Approved history</button>
+          </details>}
           {renderClassicImports()}
         </>}
         {section === 'identity' && renderIdentityTab()}
@@ -6850,13 +7032,15 @@ function UnifiedCorporateActions({
           {activeCorporateTab === 'scan' && renderScanTab()}
           {activeCorporateTab === 'issues' && renderIssuesTab()}
         </CorporateActionMaintenanceWorkspace>}
-        {section === 'actions' && officialApprovalConfirmation ?
+        {section === 'actions' && officialApprovalConfirmation?.review && officialApprovalConfirmation.databasePath === activeDatabasePath ?
           <CorporateActionClassicDialog title="Confirm Corporate Action approval" onClose={()=>{if(!busy)setOfficialApprovalConfirmation(null);}}>
-            <p>Approve {officialApprovalConfirmation.importIds.length} Ready action(s) from {officialApprovalConfirmation.scopeLabel}.</p>
+            <p>{officialApprovalConfirmation.mode === 'selected' ? 'Selected Ready actions' : 'All filtered Ready actions'} · review every entry below.</p>
+            <ClassicApprovalReview database={officialApprovalConfirmation.databasePath} review={officialApprovalConfirmation.review}
+              evidence={formatCorporateImportEvidenceTitle} />
             <p>Only these reviewed actions will be submitted. The app rechecks the active database, source evidence and prices before writing.</p>
             <p>Ready does not mean approved. Charts refresh after a successful approval.</p>
             <div style={buttonRowStyle}><button type="button" disabled={busy} onClick={()=>setOfficialApprovalConfirmation(null)}>Cancel</button>
-              <button type="button" disabled={busy} onClick={()=>void confirmOfficialImportApproval()}>Approve reviewed actions</button></div>
+              <button type="button" disabled={busy} onClick={()=>void confirmOfficialImportApproval()}>Approve {officialApprovalConfirmation.importIds.length} reviewed action(s)</button></div>
           </CorporateActionClassicDialog>:null}
         {section === 'reports' && <>
           <nav className="corporate-action-section-nav" aria-label="Corporate Action reports">
@@ -6874,10 +7058,23 @@ function UnifiedCorporateActions({
           {approvalFailureReport ? <p role="alert">Last approval failure ({formatApprovalTime(approvalFailureReport.at)}): {approvalFailureReport.message}</p> : null}
           {validationHistoryWarning && classicReport !== 'approved' ? <p role="alert">Validation history warning: {validationHistoryWarning}</p> : null}
           {classicReport==='types'?pendingReportSummary?<>
-            <p>All loaded pending actions. Ready requires explicit approval; informational announcements require no adjustment.</p>
-            <table><thead><tr><th>Type</th><th>Not approved</th><th>Ready</th><th>Blocked</th><th>Informational</th><th>Deferred</th></tr></thead>
-              <tbody>{[...pendingReportSummary.rows,{actionType:'TOTAL',...pendingReportSummary.totals}].map(item=><tr key={item.actionType}><th scope="row">{item.actionType}</th><td>{item.pending}</td><td>{item.ready}</td><td>{item.blocked}</td><td>{item.informational}</td><td>{item.later}</td></tr>)}</tbody></table>
-            <details><summary>Copyable type report</summary><textarea aria-label="All CA pending type report" readOnly value={formatCaPendingTypeReport(pendingReportSummary)} /></details>
+            <section className="ca-type-report">
+              <h3>Pending actions by type</h3>
+              <p>All loaded records. Ready actions require explicit approval. Informational announcements require no adjustment.</p>
+              <div className="ca-type-scroll">
+                <table aria-label="Pending actions by type">
+                  <thead><tr><th>Type</th><th>Not approved</th><th>Ready</th><th>Blocked</th><th>Informational</th><th>Deferred</th></tr></thead>
+                  <tbody>{[...pendingReportSummary.rows, {actionType:'TOTAL', ...pendingReportSummary.totals}].map(item =>
+                    <tr key={item.actionType}>
+                      <th scope="row">{item.actionType}</th>
+                      {[item.pending, item.ready, item.blocked, item.informational, item.later].map((count, index) =>
+                        <td key={index} className={count ? undefined : 'ca-zero'}>{count.toLocaleString('en-IN')}</td>)}
+                    </tr>)}
+                  </tbody>
+                </table>
+              </div>
+              <details><summary>Copyable type report</summary><textarea aria-label="All CA pending type report" readOnly value={formatCaPendingTypeReport(pendingReportSummary)} /></details>
+            </section>
           </>:<p>Load & Validate to prepare the pending summary.</p>:null}
           {classicReport==='dividends'?<>
             <OfficialDividendPreparedScopeOutcomeSummary outcome={reportDividendOutcome} />

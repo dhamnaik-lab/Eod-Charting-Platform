@@ -1,3 +1,4 @@
+import { usePluginActive } from '@/plugins/hostRuntime';
 import { useEffect, useState } from 'react';
 import { format, parseISO } from 'date-fns';
 
@@ -51,6 +52,7 @@ export function WatchlistManagerDialog({ onClose }: WatchlistManagerDialogProps)
   const addToast = useChartStore((state) => state.addToast);
   const [watchlistDialog, setWatchlistDialog] = useState<WatchlistDialogState | null>(null);
 
+  const providerActive = usePluginActive('india-bhavcopy');
   const updateAllOfficialWatchlists = useChartStore((state) => state.updateAllOfficialWatchlists);
   const [isUpdatingAll, setIsUpdatingAll] = useState(false);
 
@@ -215,7 +217,7 @@ export function WatchlistManagerDialog({ onClose }: WatchlistManagerDialogProps)
                 hasActiveDatabase && linkedWatchlistCount > 0 && !isUpdatingAll,
               )}
               onClick={() => void handleUpdateAll()}
-              disabled={!hasActiveDatabase || linkedWatchlistCount === 0 || isUpdatingAll}
+              disabled={!providerActive || !hasActiveDatabase || linkedWatchlistCount === 0 || isUpdatingAll}
               title={
                 linkedWatchlistCount > 0
                   ? `Update all ${linkedWatchlistCount} imported watchlist${linkedWatchlistCount !== 1 ? 's' : ''} from their linked sources`

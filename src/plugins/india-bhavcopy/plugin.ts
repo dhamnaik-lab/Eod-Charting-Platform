@@ -34,10 +34,12 @@ export const indiaBhavcopyPlugin: RegisteredPlugin = {
   lifecycle: {
     async init(context) {
       const api = getDesktopApi();
-      if (!api?.getRuntimeCapabilities) return;
+      if (!api?.getRuntimeCapabilities) throw new Error('Desktop capabilities unavailable.');
       const capabilities = await api.getRuntimeCapabilities();
       if (!capabilities.plugins.some((plugin) => plugin.id === PLUGIN_ID)
-        || capabilities.degradedPlugins.includes(PLUGIN_ID)) return;
+        || capabilities.degradedPlugins.includes(PLUGIN_ID)) {
+        throw new Error(`Backend provider ${PLUGIN_ID} is unavailable or degraded.`);
+      }
 
       const [{ useBhavcopyStore }, { listOfficialWatchlistSources, loadOfficialWatchlistGroups }, { useChartStore }] =
         await Promise.all([

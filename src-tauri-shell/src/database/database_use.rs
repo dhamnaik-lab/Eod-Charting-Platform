@@ -175,7 +175,7 @@ pub(crate) fn lock_registry() -> AppResult<File> {
     Ok(file)
 }
 
-pub(super) fn atomic_write(path: &Path, content: &[u8]) -> AppResult<()> {
+pub(crate) fn atomic_write(path: &Path, content: &[u8]) -> AppResult<()> {
     static NEXT: AtomicU64 = AtomicU64::new(0);
     let (temporary, mut file) = loop {
         let suffix = NEXT.fetch_add(1, Ordering::Relaxed);

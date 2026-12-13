@@ -869,12 +869,7 @@ where
             database_file_path.to_string_lossy()
         ));
     }
-    let import_exchange = options
-        .exchange
-        .as_deref()
-        .map(|value| value.trim().to_uppercase())
-        .filter(|value| !value.is_empty())
-        .unwrap_or_else(|| "NSE".to_string());
+    let import_exchange = manual_import_exchange(options.exchange.as_deref())?;
     if let Some(source_exchange) = detect_source_exchange_hint(&normalized_file_paths) {
         if import_exchange != "OTHER"
             && source_exchange != import_exchange
@@ -1252,6 +1247,15 @@ where
     })
 }
 
+fn manual_import_exchange(value: Option<&str>) -> AppResult<String> {
+    value
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .or(crate::india_plugins::DEFAULT_EXCHANGE)
+        .map(str::to_uppercase)
+        .ok_or_else(|| "Select an exchange before importing prices.".to_string())
+}
+
 fn default_series_for_exchange(exchange: &str) -> Option<&'static str> {
     if exchange.eq_ignore_ascii_case("NSE") {
         Some("EQ")
@@ -1279,12 +1283,7 @@ where
         .and_then(|value| value.chars().next())
         .filter(|value| [',', '\t', ';'].contains(value))
         .unwrap_or_else(|| detect_delimiter(&first_line));
-    let exchange = options
-        .exchange
-        .as_deref()
-        .map(|value| value.trim().to_uppercase())
-        .filter(|value| !value.is_empty())
-        .unwrap_or_else(|| "NSE".to_string());
+    let exchange = manual_import_exchange(options.exchange.as_deref())?;
     let default_series = default_series_for_exchange(&exchange);
     let duplicate_mode = parse_duplicate_mode(options.on_duplicate.as_deref());
     let trim_whitespace = options.trim_whitespace.unwrap_or(true);
@@ -2047,12 +2046,7 @@ fn default_header_map() -> HeaderMap {
 #[cfg(all(test, feature = "plugin-india-bhavcopy"))]
 fn reject_unreviewed_nifty(path: &Path, options: &ImportOptionsInput) -> AppResult<()> {
     crate::india_plugins::register_builtin_plugins();
-    let import_exchange = options
-        .exchange
-        .as_deref()
-        .map(|value| value.trim().to_uppercase())
-        .filter(|value| !value.is_empty())
-        .unwrap_or_else(|| "NSE".to_string());
+    let import_exchange = manual_import_exchange(options.exchange.as_deref())?;
     evaluate_pre_import_guards(
         path,
         options,
@@ -2846,6 +2840,22 @@ mod tests {
             .unwrap();
         assert_eq!((instruments, prices), (0, 0));
         assert!(!folder.join("eod_data").exists());
+    }
+
+    #[test]
+    fn p4b_manual_import_requires_an_explicit_venue_without_a_market_default() {
+        for missing in [None, Some("  ")] {
+            let result = manual_import_exchange(missing);
+            if cfg!(any(
+                feature = "plugin-india-bhavcopy",
+                feature = "plugin-india-ca"
+            )) {
+                assert_eq!(result.unwrap(), "NSE");
+            } else {
+                assert!(result.is_err());
+            }
+        }
+        assert_eq!(manual_import_exchange(Some(" nasdaq ")).unwrap(), "NASDAQ");
     }
 
     fn setup_test_db(db_path: &Path) -> Connection {

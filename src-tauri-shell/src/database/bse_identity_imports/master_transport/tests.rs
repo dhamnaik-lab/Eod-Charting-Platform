@@ -14,6 +14,66 @@ fn csv(status: &str) -> Vec<u8> {
 }
 
 #[test]
+fn p4b8b_active_mapping_uses_csv_and_recovers_transport_errors() {
+    let url = format!("{DEFAULT_BSE_LIST_SCRIPS_URL_PREFIX}Active");
+    let direct = active_mapping_with(
+        &url,
+        |requested| {
+            assert_eq!(requested, url);
+            Ok((200, csv("Active")))
+        },
+        |_| panic!("unexpected browser request"),
+    )
+    .unwrap();
+    assert_eq!(direct.1, "http");
+    for failure in [
+        Err("invalid HTTP header parsed".to_owned()),
+        Ok((403, vec![])),
+    ] {
+        let recovered = active_mapping_with(
+            &url,
+            |_| failure,
+            |scope| {
+                assert!(scope.download_body_capture());
+                assert_eq!(scope.request_url(), url);
+                assert_eq!(scope.page_url(), PAGE);
+                Ok(csv("Active"))
+            },
+        )
+        .unwrap();
+        assert_eq!(recovered.1, "webview2");
+        assert_eq!(recovered.0, direct.0);
+    }
+}
+
+#[test]
+fn p4b8b_active_mapping_rejects_bad_scope_and_bad_bodies() {
+    let url = format!("{DEFAULT_BSE_LIST_SCRIPS_URL_PREFIX}Active");
+    assert!(active_mapping_with(
+        &url.replace("Active", "Delisted"),
+        |_| panic!("unexpected request"),
+        |_| panic!("unexpected browser")
+    )
+    .is_err());
+    for status in [200, 429, 500] {
+        assert!(active_mapping_with(
+            &url,
+            |_| Ok((status, b"<html>".to_vec())),
+            |_| panic!("unexpected browser")
+        )
+        .is_err());
+    }
+    assert!(active_mapping_with(&url, |_| Ok((403, vec![])), |_| Ok(csv("Delisted"))).is_err());
+    let error = active_mapping_with(
+        &url,
+        |_| Err("invalid header".into()),
+        |_| Err("timeout".into()),
+    )
+    .unwrap_err();
+    assert!(error.contains("invalid header") && error.contains("timeout"));
+}
+
+#[test]
 fn exact_official_lifecycle_scope_rejects_other_statuses_origins_and_query_injection() {
     for (status, _) in BSE_LIFECYCLE_STATUSES {
         let url = format!("{DEFAULT_BSE_LIST_SCRIPS_URL_PREFIX}{status}");

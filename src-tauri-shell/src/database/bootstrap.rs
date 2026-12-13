@@ -213,12 +213,16 @@ pub(crate) fn configure_database_connection(connection: &Connection) -> AppResul
 }
 
 fn run_migrations(connection: &Connection) -> AppResult<()> {
+    // Only compiled-in constants enter DDL. Existing tables retain their original constraints.
+    let exchange_default = crate::india_plugins::DEFAULT_EXCHANGE
+        .map(|exchange| format!(" DEFAULT '{exchange}'"))
+        .unwrap_or_default();
     connection
-        .execute_batch(
+        .execute_batch(&format!(
             "
             CREATE TABLE IF NOT EXISTS instruments (
               symbol TEXT NOT NULL,
-              exchange TEXT NOT NULL DEFAULT 'NSE',
+              exchange TEXT NOT NULL{exchange_default},
               bse_security_code TEXT,
               isin TEXT,
               name TEXT,
@@ -244,7 +248,7 @@ fn run_migrations(connection: &Connection) -> AppResult<()> {
 
             CREATE TABLE IF NOT EXISTS eod_prices (
               symbol TEXT NOT NULL,
-              exchange TEXT NOT NULL DEFAULT 'NSE',
+              exchange TEXT NOT NULL{exchange_default},
               date TEXT NOT NULL,
               open REAL NOT NULL,
               high REAL NOT NULL,
@@ -268,7 +272,7 @@ fn run_migrations(connection: &Connection) -> AppResult<()> {
             CREATE TABLE IF NOT EXISTS watchlist_items (
               watchlist_id INTEGER NOT NULL REFERENCES watchlists(id) ON DELETE CASCADE,
               symbol TEXT NOT NULL,
-              exchange TEXT NOT NULL DEFAULT 'NSE',
+              exchange TEXT NOT NULL{exchange_default},
               added_at TEXT NOT NULL DEFAULT (datetime('now')),
               sort_order INTEGER NOT NULL DEFAULT 0,
               PRIMARY KEY (watchlist_id, symbol, exchange)
@@ -283,7 +287,7 @@ fn run_migrations(connection: &Connection) -> AppResult<()> {
             CREATE TABLE IF NOT EXISTS corporate_actions (
               id INTEGER PRIMARY KEY AUTOINCREMENT,
               symbol TEXT NOT NULL,
-              exchange TEXT NOT NULL DEFAULT 'NSE',
+              exchange TEXT NOT NULL{exchange_default},
               effective_date TEXT NOT NULL,
               action_type TEXT NOT NULL,
               factor REAL NOT NULL,
@@ -310,7 +314,7 @@ fn run_migrations(connection: &Connection) -> AppResult<()> {
 
             CREATE TABLE IF NOT EXISTS instrument_identity_history (
               id INTEGER PRIMARY KEY AUTOINCREMENT,
-              exchange TEXT NOT NULL DEFAULT 'NSE',
+              exchange TEXT NOT NULL{exchange_default},
               isin TEXT,
               current_symbol TEXT,
               current_name TEXT,
@@ -328,7 +332,7 @@ fn run_migrations(connection: &Connection) -> AppResult<()> {
 
             CREATE TABLE IF NOT EXISTS instrument_isin_history (
               id INTEGER PRIMARY KEY AUTOINCREMENT,
-              exchange TEXT NOT NULL DEFAULT 'NSE',
+              exchange TEXT NOT NULL{exchange_default},
               symbol TEXT NOT NULL,
               isin TEXT NOT NULL,
               effective_date TEXT,
@@ -372,8 +376,8 @@ fn run_migrations(connection: &Connection) -> AppResult<()> {
             CREATE INDEX IF NOT EXISTS idx_adjusted_eod_sync_state_basis
               ON adjusted_eod_sync_state(basis_key);
 
-            ",
-        )
+            "
+        ))
         .map_err(|error| error.to_string())?;
 
     ensure_column(connection, "corporate_actions", "isin", "TEXT")?;
@@ -958,7 +962,6 @@ fn seed_defaults(connection: &Connection) -> AppResult<()> {
 
     let defaults = [
         ("theme", "dark"),
-        ("default_exchange", "NSE"),
         ("candle_up_color", "#26a69a"),
         ("candle_down_color", "#ef5350"),
         ("grid_color", "#1e2a3a"),
@@ -970,7 +973,8 @@ fn seed_defaults(connection: &Connection) -> AppResult<()> {
     let mut statement = connection
         .prepare("INSERT OR IGNORE INTO settings (key, value) VALUES (?, ?)")
         .map_err(|error| error.to_string())?;
-    for (key, value) in defaults {
+    let exchange = crate::india_plugins::DEFAULT_EXCHANGE.map(|value| ("default_exchange", value));
+    for (key, value) in defaults.into_iter().chain(exchange) {
         statement
             .execute(params![key, value])
             .map_err(|error| error.to_string())?;
@@ -1154,6 +1158,71 @@ mod tests {
         )
         .unwrap();
         conn
+    }
+
+    #[test]
+    fn p4b_fresh_schema_and_reopen_preserve_exchange_policy() {
+        let conn = Connection::open_in_memory().unwrap();
+        prepare_database_connection(&conn).unwrap();
+        let india = cfg!(any(
+            feature = "plugin-india-bhavcopy",
+            feature = "plugin-india-ca"
+        ));
+        let default_setting = || {
+            conn.query_row(
+                "SELECT (SELECT value FROM settings WHERE key='default_exchange')",
+                [],
+                |row| row.get::<_, Option<String>>(0),
+            )
+            .unwrap()
+        };
+        assert_eq!(default_setting().as_deref(), india.then_some("NSE"));
+        for table in [
+            "instruments",
+            "eod_prices",
+            "watchlist_items",
+            "corporate_actions",
+            "instrument_identity_history",
+            "instrument_isin_history",
+        ] {
+            let default: Option<String> = conn.query_row(
+                "SELECT dflt_value FROM pragma_table_info(?1) WHERE name='exchange' AND [notnull]=1",
+                [table], |row| row.get(0),
+            ).unwrap();
+            assert_eq!(default.as_deref(), india.then_some("'NSE'"), "{table}");
+        }
+        if !india {
+            let tables = conn.prepare("SELECT name FROM sqlite_schema WHERE type='table' AND name NOT GLOB 'sqlite_*' ORDER BY name").unwrap()
+                .query_map([], |row| row.get::<_, String>(0)).unwrap().collect::<Result<Vec<_>, _>>().unwrap();
+            assert_eq!(
+                tables,
+                [
+                    "adjusted_eod_sync_state",
+                    "corporate_action_revocations",
+                    "corporate_actions",
+                    "eod_prices",
+                    "instrument_external_ids",
+                    "instrument_identity_history",
+                    "instrument_isin_history",
+                    "instruments",
+                    "settings",
+                    "watchlist_items",
+                    "watchlists"
+                ]
+            );
+            let seeded: i64 = conn.query_row("SELECT COUNT(*) FROM settings WHERE upper(value) IN ('NSE','BSE') OR lower(value) LIKE '%http%'", [], |r| r.get(0)).unwrap();
+            assert_eq!(seeded, 0);
+            assert!(conn
+                .execute("INSERT INTO instruments(symbol) VALUES('AAPL')", [])
+                .is_err());
+        }
+        conn.execute(
+            "INSERT OR REPLACE INTO settings(key,value) VALUES('default_exchange','NASDAQ')",
+            [],
+        )
+        .unwrap();
+        prepare_database_connection(&conn).unwrap();
+        assert_eq!(default_setting().as_deref(), Some("NASDAQ"));
     }
 
     #[test]

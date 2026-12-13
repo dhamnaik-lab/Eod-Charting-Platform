@@ -741,6 +741,35 @@ fn sync_check_menu_items<R: Runtime>(
 }
 
 #[tauri::command]
+fn sync_plugin_menus(app: AppHandle, active: HashSet<String>) -> Result<(), String> {
+    let registry = plugin_host::global_registry();
+    let Some(menu) = app.menu() else {
+        return Ok(());
+    };
+    let mut seen: HashSet<String> = static_menu_id_set()
+        .into_iter()
+        .map(str::to_owned)
+        .collect();
+    for manifest in registry.manifests() {
+        let enabled = active.contains(manifest.id) && !registry.is_degraded(manifest.id);
+        for contribution in manifest.menus {
+            if !seen.insert(contribution.id.clone()) {
+                continue;
+            }
+            let items = menu.items().map_err(|error| error.to_string())?;
+            if let Some(item) = find_menu_item_by_id(items, &contribution.id) {
+                if let Some(entry) = item.as_menuitem() {
+                    entry
+                        .set_enabled(enabled)
+                        .map_err(|error| error.to_string())?;
+                }
+            }
+        }
+    }
+    Ok(())
+}
+
+#[tauri::command]
 fn sync_menu_state(app: AppHandle, state: MenuStateSyncInput) -> Result<OperationResult, String> {
     sync_check_menu_items(
         &app,
@@ -793,9 +822,16 @@ fn sync_menu_state(app: AppHandle, state: MenuStateSyncInput) -> Result<Operatio
 }
 
 #[tauri::command]
-fn fetch_official_watchlist_source(
+async fn fetch_official_watchlist_source(
     input: OfficialWatchlistSourceFetchInput,
 ) -> Result<String, String> {
+    tauri::async_runtime::spawn_blocking(move || fetch_watchlist_blocking(input))
+        .await
+        .map_err(|error| error.to_string())?
+}
+
+fn fetch_watchlist_blocking(input: OfficialWatchlistSourceFetchInput) -> Result<String, String> {
+    india_plugins::require_bhavcopy_provider()?;
     let (parsed_url, referer) = validate_watchlist_fetch_target(&input.url)?;
 
     let mut headers = HeaderMap::new();
@@ -1243,6 +1279,15 @@ fn main() {
         .manage(native_scanner::ipc::NativeScanState::default())
         .manage(native_scanner::numeric_history::NumericHistoryState::default())
         .setup(|app| {
+            let handle = app.handle().clone();
+            plugin_host::global_registry().on_degradation(move |id| {
+                let _ = plugin_host::emit_plugin_event(
+                    &handle,
+                    "core",
+                    "provider-degraded",
+                    Value::String(id.into()),
+                );
+            });
             india_plugins::register_builtin_plugins();
             register_builtin_background_work_probes();
             let runtime_context = resolve_runtime_context(app.handle())?;
@@ -1566,6 +1611,7 @@ fn main() {
             plugin_host::get_runtime_capabilities,
             plugin_host::plugin_command,
             sync_menu_state,
+            sync_plugin_menus,
             get_app_profile_settings,
             save_app_profile_settings,
             pick_app_profile_directory,

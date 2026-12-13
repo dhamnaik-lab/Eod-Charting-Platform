@@ -10,8 +10,11 @@ import type {
 // Module mocks — declared before imports so vitest hoisting works correctly
 // ---------------------------------------------------------------------------
 
+vi.mock('@/plugins/hostRuntime', () => ({ pluginHost: { isPluginActive: () => true } }));
+
 vi.mock('@/platform', () => ({
   getDesktopApi: vi.fn(),
+  requireDesktopApi: () => getDesktopApi(),
 }));
 
 vi.mock('@/features/watchlists/watchlistService', () => ({
@@ -35,6 +38,8 @@ vi.mock('@/plugins/india-bhavcopy/watchlists/officialWatchlistProviders', () => 
 // Import after mocks so they resolve the mocked versions
 // ---------------------------------------------------------------------------
 
+import { createWatchlistStoreController } from '@/features/watchlists/watchlistStoreController';
+import type { ChartStoreState } from '@/store/chartStoreTypes';
 import { getDesktopApi } from '@/platform';
 import {
   addInstrumentToWatchlist,
@@ -128,6 +133,7 @@ function makeWatchlist(
 
 function makeMockApi(catalog: InstrumentSummary[]) {
   return {
+    getRuntimeCapabilities: vi.fn().mockResolvedValue({ plugins: [{ id: 'india-bhavcopy' }], degradedPlugins: [] }),
     listSymbols: vi.fn().mockResolvedValue(catalog),
     searchSymbols: vi.fn().mockResolvedValue([]),
   };
@@ -142,11 +148,19 @@ describe('runOfficialWatchlistImport', () => {
     vi.clearAllMocks();
   });
 
+  it('refuses degraded providers before loading members', async () => {
+    const api = makeMockApi([]);
+    api.getRuntimeCapabilities.mockResolvedValue({ plugins: [{ id: 'india-bhavcopy' }], degradedPlugins: ['india-bhavcopy'] });
+    mockGetDesktopApi.mockReturnValue(api as unknown as ReturnType<typeof getDesktopApi>);
+    await expect(runOfficialWatchlistImport([], 'nse-sectors', ['it'], 'A#1')).rejects.toThrow(/unavailable/);
+    expect(mockLoadOfficialWatchlistGroups).not.toHaveBeenCalled();
+  });
+
   it('throws when getDesktopApi returns null', async () => {
     mockGetDesktopApi.mockReturnValue(null as unknown as ReturnType<typeof getDesktopApi>);
 
     await expect(
-      runOfficialWatchlistImport([], 'nse-sectors', ['it']),
+      runOfficialWatchlistImport([], 'nse-sectors', ['it'], 'A#1'),
     ).rejects.toThrow('Open a database');
   });
 
@@ -155,7 +169,7 @@ describe('runOfficialWatchlistImport', () => {
     mockGetOfficialWatchlistSource.mockReturnValue(null);
 
     await expect(
-      runOfficialWatchlistImport([], 'nse-sectors', ['it']),
+      runOfficialWatchlistImport([], 'nse-sectors', ['it'], 'A#1'),
     ).rejects.toThrow('unavailable');
   });
 
@@ -166,8 +180,20 @@ describe('runOfficialWatchlistImport', () => {
     mockLoadOfficialWatchlistGroups.mockResolvedValue([]);
 
     await expect(
-      runOfficialWatchlistImport([], 'nse-sectors', ['it']),
+      runOfficialWatchlistImport([], 'nse-sectors', ['it'], 'A#1'),
     ).rejects.toThrow('No watchlist groups');
+  });
+
+  it('resolves the whole selection before writing the first group', async () => {
+    const api = makeMockApi([makeInstrument('NSE', 'ABC')]);
+    const groups = [makeGroup('it', 'IT', 'NSE', [{symbol:'ABC'}]), makeGroup('other', 'Other', 'NSE', [{symbol:'MISSING'}])];
+    mockGetDesktopApi.mockReturnValue(api as unknown as ReturnType<typeof getDesktopApi>);
+    mockGetOfficialWatchlistSource.mockReturnValue(makeSource('nse-sectors','NSE',groups));
+    mockLoadOfficialWatchlistGroups.mockResolvedValue(groups);
+    mockBuildOfficialWatchlistSourceLinkMeta.mockImplementation((_id, group) => makeSourceLinkMeta('NSE','sector',group.id));
+    await expect(runOfficialWatchlistImport([], 'nse-sectors', ['it','other'], 'A#1')).rejects.toThrow(/incomplete/i);
+    expect(mockCreateWatchlist).not.toHaveBeenCalled();
+    expect(mockReplaceSourceLinkedWatchlist).not.toHaveBeenCalled();
   });
 
   it('happy path — creates a watchlist and adds resolved instruments', async () => {
@@ -190,7 +216,7 @@ describe('runOfficialWatchlistImport', () => {
     mockCreateWatchlist.mockResolvedValue(createdWatchlist);
     mockAddInstrumentToWatchlist.mockResolvedValue(undefined as never);
 
-    const result = await runOfficialWatchlistImport([], 'nse-sectors', ['nse-it']);
+    const result = await runOfficialWatchlistImport([], 'nse-sectors', ['nse-it'], 'A#1');
 
     expect(result.createdWatchlists).toHaveLength(1);
     expect(result.replacedWatchlists).toHaveLength(0);
@@ -199,7 +225,9 @@ describe('runOfficialWatchlistImport', () => {
     expect(result.skippedExistingWatchlists).toHaveLength(0);
     expect(result.unresolvedMembers).toHaveLength(0);
     expect(result.selectWatchlistId).toBe(42);
-    expect(mockAddInstrumentToWatchlist).toHaveBeenCalledTimes(2);
+    expect(mockAddInstrumentToWatchlist).not.toHaveBeenCalled();
+    expect(mockCreateWatchlist.mock.calls[0][0]).toMatchObject({ databaseIdentity: 'A#1', members: expect.any(Array) });
+    expect(mockCreateWatchlist.mock.calls[0][0].members).toHaveLength(2);
   });
 
   it('replaces an already-linked group instead of skipping it', async () => {
@@ -227,7 +255,7 @@ describe('runOfficialWatchlistImport', () => {
     // real officialWatchlistSourceSignature call produces the matching signature
     mockBuildOfficialWatchlistSourceLinkMeta.mockReturnValue(linkMeta);
 
-    const result = await runOfficialWatchlistImport([existingWatchlist], 'nse-sectors', ['nse-it']);
+    const result = await runOfficialWatchlistImport([existingWatchlist], 'nse-sectors', ['nse-it'], 'A#1');
 
     expect(result.skippedExistingWatchlists).toHaveLength(0);
     expect(result.replacedWatchlists).toHaveLength(1);
@@ -235,6 +263,7 @@ describe('runOfficialWatchlistImport', () => {
     expect(result.createdWatchlists).toHaveLength(0);
     expect(mockCreateWatchlist).not.toHaveBeenCalled();
     expect(mockReplaceSourceLinkedWatchlist).toHaveBeenCalledWith({
+      databaseIdentity: 'A#1',
       watchlistId: 10,
       members: [{ symbol: 'RELIANCE', exchange: 'NSE' }],
       sourceMeta: expect.objectContaining({
@@ -261,15 +290,11 @@ describe('runOfficialWatchlistImport', () => {
     mockCreateWatchlist.mockResolvedValue(createdWatchlist);
     mockAddInstrumentToWatchlist.mockResolvedValue(undefined as never);
 
-    const result = await runOfficialWatchlistImport([], 'nse-sectors', ['nse-it']);
-
-    expect(result.unresolvedMembers).toHaveLength(1);
-    expect(result.replacedWatchlists).toHaveLength(0);
-    expect(result.unresolvedMembers[0].symbol).toBe('GHOST');
-    expect(result.createdWatchlists[0].importedCount).toBe(0);
+    await expect(runOfficialWatchlistImport([], 'nse-sectors', ['nse-it'], 'A#1')).rejects.toThrow(/incomplete/i);
+    expect(mockCreateWatchlist).not.toHaveBeenCalled();
   });
 
-  it('resolves by ISIN when both ISIN and symbol are present (ISIN-first)', async () => {
+  it('rejects conflicting symbol and ISIN identities', async () => {
     // Two instruments: one with RELIANCE symbol, another that shares the ISIN
     const byIsinInstrument = makeInstrument('NSE', 'ISIN_MATCH', 'INE002A01018');
     const bySymbolInstrument = makeInstrument('NSE', 'RELIANCE', 'INE999999999');
@@ -289,18 +314,11 @@ describe('runOfficialWatchlistImport', () => {
     mockCreateWatchlist.mockResolvedValue(createdWatchlist);
     mockAddInstrumentToWatchlist.mockResolvedValue(undefined as never);
 
-    const result = await runOfficialWatchlistImport([], 'nse-sectors', ['nse-it']);
-
-    expect(result.createdWatchlists[0].importedCount).toBe(1);
-    expect(result.replacedWatchlists).toHaveLength(0);
-    // Should have been called with the ISIN-matched instrument (ISIN_MATCH), not RELIANCE
-    expect(mockAddInstrumentToWatchlist).toHaveBeenCalledWith(
-      55,
-      expect.objectContaining({ symbol: 'ISIN_MATCH', exchange: 'NSE' }),
-    );
+    await expect(runOfficialWatchlistImport([], 'nse-sectors', ['nse-it'], 'A#1')).rejects.toThrow(/incomplete/i);
+    expect(mockCreateWatchlist).not.toHaveBeenCalled();
   });
 
-  it('replaces an existing same-name watchlist instead of creating a duplicate suffix', async () => {
+  it('preserves a manual same-name watchlist and creates a distinct linked list', async () => {
     const hdfc = makeInstrument('NSE', 'HDFCBANK', 'INE040A01034');
     const sbin = makeInstrument('NSE', 'SBIN', 'INE062A01020');
     const api = makeMockApi([hdfc, sbin]);
@@ -322,40 +340,19 @@ describe('runOfficialWatchlistImport', () => {
     mockBuildOfficialWatchlistSourceLinkMeta.mockReturnValue(linkMeta);
     mockReplaceSourceLinkedWatchlist.mockResolvedValue(undefined as never);
 
+    mockCreateWatchlist.mockResolvedValue(makeWatchlist(72, 'NSE Sector Universe - Banks (2)', linkMeta));
     const result = await runOfficialWatchlistImport(
       [existingWatchlist],
       'nse-all-stocks-sectors',
-      ['sector-universe-banks'],
-    );
+      ['sector-universe-banks'], 'A#1');
 
-    expect(result.createdWatchlists).toHaveLength(0);
-    expect(result.replacedWatchlists).toHaveLength(1);
-    expect(result.replacedWatchlists[0]).toEqual({
-      id: 71,
-      name: 'NSE Sector Universe - Banks',
-      groupName: 'Banks',
-      importedCount: 2,
-    });
-    expect(result.selectWatchlistId).toBe(71);
-    expect(mockCreateWatchlist).not.toHaveBeenCalled();
-    expect(mockAddInstrumentToWatchlist).not.toHaveBeenCalled();
-    expect(mockReplaceSourceLinkedWatchlist).toHaveBeenCalledWith({
-      watchlistId: 71,
-      members: [
-        { symbol: 'HDFCBANK', exchange: 'NSE' },
-        { symbol: 'SBIN', exchange: 'NSE' },
-      ],
-      sourceMeta: expect.objectContaining({
-        sourceType: 'official',
-        sourceExchange: 'NSE',
-        sourceGroupType: 'sector',
-        sourceKey: 'sector-universe-banks',
-        sourceDisplayName: 'sector-universe-banks',
-      }),
-    });
+    expect(result.createdWatchlists[0]?.name).toBe('NSE Sector Universe - Banks (2)');
+    expect(result.selectWatchlistId).toBe(72);
+    expect(mockReplaceSourceLinkedWatchlist).not.toHaveBeenCalled();
+    expect(mockDeleteWatchlist).not.toHaveBeenCalled();
   });
 
-  it('replaces one canonical linked watchlist and deletes duplicate linked rows for the same source', async () => {
+  it('replaces one canonical linked watchlist and preserves duplicate linked rows for the same source', async () => {
     const tataMotors = makeInstrument('NSE', 'TATAMOTORS', 'INE155A01022');
     const maruti = makeInstrument('NSE', 'MARUTI', 'INE585B01010');
     const api = makeMockApi([tataMotors, maruti]);
@@ -393,8 +390,7 @@ describe('runOfficialWatchlistImport', () => {
     const result = await runOfficialWatchlistImport(
       [existingPrimary, existingDuplicate],
       'nse-sectors',
-      ['nifty-auto'],
-    );
+      ['nifty-auto'], 'A#1');
 
     expect(result.createdWatchlists).toHaveLength(0);
     expect(result.replacedWatchlists).toHaveLength(1);
@@ -404,15 +400,10 @@ describe('runOfficialWatchlistImport', () => {
       groupName: 'Nifty Auto',
       importedCount: 2,
     });
-    expect(result.removedDuplicateWatchlists).toEqual([
-      {
-        id: 19,
-        name: 'NSE Sector - Nifty Auto (2)',
-        groupName: 'Nifty Auto',
-      },
-    ]);
+    expect(result.removedDuplicateWatchlists).toEqual([]);
     expect(result.selectWatchlistId).toBe(3);
     expect(mockReplaceSourceLinkedWatchlist).toHaveBeenCalledWith({
+      databaseIdentity: 'A#1',
       watchlistId: 3,
       members: [
         { symbol: 'TATAMOTORS', exchange: 'NSE' },
@@ -425,7 +416,7 @@ describe('runOfficialWatchlistImport', () => {
         sourceKey: 'NIFTY_AUTO',
       }),
     });
-    expect(mockDeleteWatchlist).toHaveBeenCalledWith(19);
+    expect(mockDeleteWatchlist).not.toHaveBeenCalled();
     expect(mockCreateWatchlist).not.toHaveBeenCalled();
   });
 
@@ -464,8 +455,7 @@ describe('runOfficialWatchlistImport', () => {
     const result = await runOfficialWatchlistImport(
       [],
       'nse-all-stocks-sectors',
-      ['sector-universe-cement'],
-    );
+      ['sector-universe-cement'], 'A#1');
 
     expect(result.unresolvedMembers).toHaveLength(0);
     expect(result.createdWatchlists[0].importedCount).toBe(1);
@@ -473,10 +463,7 @@ describe('runOfficialWatchlistImport', () => {
       query: 'ULTRATECH',
       exchange: 'NSE',
     });
-    expect(mockAddInstrumentToWatchlist).toHaveBeenCalledWith(
-      88,
-      expect.objectContaining({ symbol: 'ULTRACEMCO', exchange: 'NSE' }),
-    );
+    expect(mockCreateWatchlist.mock.calls[0][0].members).toEqual([{symbol: 'ULTRACEMCO', exchange: 'NSE'}]);
   });
 
   it('selectWatchlistId is null when no groups were created or skipped', async () => {
@@ -504,7 +491,7 @@ describe('runOfficialWatchlistImport', () => {
     mockCreateWatchlist.mockResolvedValueOnce(created1).mockResolvedValueOnce(created2);
     mockAddInstrumentToWatchlist.mockResolvedValue(undefined as never);
 
-    const result = await runOfficialWatchlistImport([], 'nse-sectors', ['nse-it', 'nse-pharma']);
+    const result = await runOfficialWatchlistImport([], 'nse-sectors', ['nse-it', 'nse-pharma'], 'A#1');
 
     // First created watchlist id is selected
     expect(result.selectWatchlistId).toBe(100);
@@ -524,7 +511,7 @@ describe('runOfficialWatchlistUpdate', () => {
     mockGetDesktopApi.mockReturnValue(null as unknown as ReturnType<typeof getDesktopApi>);
     const watchlist = makeWatchlist(1, 'Test', null);
 
-    await expect(runOfficialWatchlistUpdate(watchlist)).rejects.toThrow('Open a database');
+    await expect(runOfficialWatchlistUpdate(watchlist, 'A#1')).rejects.toThrow('Open a database');
   });
 
   it('throws when watchlist has no sourceMeta', async () => {
@@ -533,7 +520,7 @@ describe('runOfficialWatchlistUpdate', () => {
     mockLoadOfficialWatchlistGroupBySourceLinkMeta.mockResolvedValue(null);
 
     const watchlist = makeWatchlist(1, 'Test', null);
-    await expect(runOfficialWatchlistUpdate(watchlist)).rejects.toThrow('not linked');
+    await expect(runOfficialWatchlistUpdate(watchlist, 'A#1')).rejects.toThrow('not linked');
   });
 
   it('throws when loadOfficialWatchlistGroupBySourceLinkMeta returns null', async () => {
@@ -550,7 +537,7 @@ describe('runOfficialWatchlistUpdate', () => {
       lastSyncedAt: null,
     };
     const watchlist = makeWatchlist(1, 'Test', sourceMeta);
-    await expect(runOfficialWatchlistUpdate(watchlist)).rejects.toThrow('not linked');
+    await expect(runOfficialWatchlistUpdate(watchlist, 'A#1')).rejects.toThrow('not linked');
   });
 
   it('happy path — adds new symbols and removes stale symbols', async () => {
@@ -585,7 +572,7 @@ describe('runOfficialWatchlistUpdate', () => {
     mockLoadOfficialWatchlistGroupBySourceLinkMeta.mockResolvedValue({ sourceId: 'nse-sectors', source, group });
     mockApplyOfficialWatchlistUpdate.mockResolvedValue(undefined as never);
 
-    const result = await runOfficialWatchlistUpdate(watchlist);
+    const result = await runOfficialWatchlistUpdate(watchlist, 'A#1');
 
     expect(mockLoadOfficialWatchlistGroupBySourceLinkMeta).toHaveBeenCalledTimes(1);
     expect(mockLoadOfficialWatchlistGroups).not.toHaveBeenCalled();
@@ -635,7 +622,7 @@ describe('runOfficialWatchlistUpdate', () => {
     mockLoadOfficialWatchlistGroupBySourceLinkMeta.mockResolvedValue({ sourceId: 'nse-sectors', source, group });
     mockApplyOfficialWatchlistUpdate.mockResolvedValue(undefined as never);
 
-    const result = await runOfficialWatchlistUpdate(watchlist);
+    const result = await runOfficialWatchlistUpdate(watchlist, 'A#1');
 
     expect(result.added).toBe(0);
     expect(result.removed).toBe(0);
@@ -643,7 +630,7 @@ describe('runOfficialWatchlistUpdate', () => {
     expect(result.unresolvedCount).toBe(0);
   });
 
-  it('counts unresolved members when official source has symbols not in catalog', async () => {
+  it('rejects unresolved members when official source has symbols not in catalog', async () => {
     const reliance = makeInstrument('NSE', 'RELIANCE', 'INE002A01018');
     const api = makeMockApi([reliance]);
 
@@ -668,10 +655,54 @@ describe('runOfficialWatchlistUpdate', () => {
     mockLoadOfficialWatchlistGroupBySourceLinkMeta.mockResolvedValue({ sourceId: 'nse-sectors', source, group });
     mockApplyOfficialWatchlistUpdate.mockResolvedValue(undefined as never);
 
-    const result = await runOfficialWatchlistUpdate(watchlist);
+    await expect(runOfficialWatchlistUpdate(watchlist, 'A#1')).rejects.toThrow(/incomplete/i);
+    expect(mockApplyOfficialWatchlistUpdate).not.toHaveBeenCalled();
+  });
+});
 
-    expect(result.unresolvedCount).toBe(1);
-    expect(result.added).toBe(1); // RELIANCE added (not in current items)
-    expect(result.removed).toBe(0);
+describe('delayed official sync', () => {
+  it.each(['import', 'update', 'all'])('pins %s across overlapping IDs and refuses stale readback', async (operation) => {
+    vi.clearAllMocks();
+    const group = makeGroup('it', 'IT', 'NSE', [{ symbol: 'ABC' }]);
+    const source = makeSource('nse-sectors', 'NSE', [group]);
+    const meta = makeSourceLinkMeta('NSE', 'sector', 'IT');
+    const lists = [makeWatchlist(1, 'IT', meta), makeWatchlist(2, 'IT copy', meta)];
+    const a = { activeDatabasePath: 'A', databaseIdentity: 'A#1', watchlists: lists };
+    const b = { activeDatabasePath: 'B', databaseIdentity: 'B#2', watchlists: [makeWatchlist(1, 'Other', meta)] };
+    let selected = a;
+    let release!: () => void;
+    const delay = new Promise<void>(resolve => { release = resolve; });
+    let started!: () => void;
+    const fetching = new Promise<void>(resolve => { started = resolve; });
+    const api = { ...makeMockApi([makeInstrument('NSE', 'ABC')]), getAppSnapshot: async () => selected };
+    api.listSymbols.mockImplementation(async () => {
+      started();
+      await delay;
+      return [makeInstrument('NSE', 'ABC')];
+    });
+    mockGetDesktopApi.mockReturnValue(api as unknown as ReturnType<typeof getDesktopApi>);
+    mockGetOfficialWatchlistSource.mockReturnValue(source);
+    mockLoadOfficialWatchlistGroups.mockResolvedValue([group]);
+    mockBuildOfficialWatchlistSourceLinkMeta.mockReturnValue(meta);
+    mockLoadOfficialWatchlistGroupBySourceLinkMeta.mockResolvedValue({sourceId:'nse-sectors',source,group});
+    const setState = vi.fn();
+    const addToast = vi.fn();
+    const controller = createWatchlistStoreController({
+      getState: () => ({ snapshot: selected, selectedWatchlistId: 1 } as unknown as ChartStoreState),
+      setState, addToast,
+    });
+    const pending = operation === 'import' ? controller.importOfficialWatchlists('nse-sectors', ['it'])
+      : operation === 'all' ? controller.updateAllOfficialWatchlists() : controller.updateOfficialWatchlist(1);
+    await fetching;
+    selected = b;
+    release();
+    await expect(pending).rejects.toThrow(/database changed/i);
+    const calls = [...mockReplaceSourceLinkedWatchlist.mock.calls, ...mockApplyOfficialWatchlistUpdate.mock.calls];
+    expect(calls).toHaveLength(operation === 'all' ? 2 : 1);
+    for (const [input] of calls) {
+      expect(input).toMatchObject({ databaseIdentity: 'A#1', sourceMeta: { sourceKey: 'IT' } });
+    }
+    expect(setState).not.toHaveBeenCalled();
+    expect(addToast).not.toHaveBeenCalled();
   });
 });

@@ -12,6 +12,7 @@ use tauri::{AppHandle, Emitter};
 
 pub(crate) mod apply_reporting;
 mod master_transport;
+pub(super) use master_transport::fetch_active_mapping;
 pub(crate) mod name_history;
 pub use apply_reporting::list_bse_identity_apply_history;
 pub use name_history::{

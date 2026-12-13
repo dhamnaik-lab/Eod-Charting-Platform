@@ -15,14 +15,14 @@
   display: flex;
   flex-wrap: wrap;
   flex: 0 0 auto;
-  gap: 4px;
-  padding: 6px 10px;
+  gap: 3px;
+  padding: 3px 8px;
   border-bottom: 1px solid var(--border);
   background: var(--bg2);
 }
 
 .corporate-action-section-nav button {
-  padding: 6px 10px;
+  padding: 5px 10px;
   border: 1px solid transparent;
   border-radius: 4px;
   background: transparent;
@@ -35,6 +35,18 @@
 .corporate-action-section-nav button:hover:not(:disabled) {
   background: var(--bg3);
   border-color: var(--border2);
+}
+
+.corporate-action-section-nav button[aria-current="page"] {
+  color: var(--accent);
+  border-color: transparent;
+  box-shadow: inset 0 -2px var(--accent);
+  font-weight: 600;
+}
+
+.corporate-action-section-nav[aria-label="Corporate Action reports"] {
+  background: var(--bg);
+  font-size: 12px;
 }
 
 .corporate-action-section-nav button:disabled {
@@ -55,6 +67,58 @@
   padding: 12px;
   overflow: auto;
 }
+
+.ca-type-report, .ca-diagnostics {
+  background: var(--bg2);
+  border: 1px solid var(--border);
+  padding: 14px;
+  border-radius: 5px;
+  font-size: 13px;
+  line-height: 1.5;
+}
+
+.ca-type-report { max-width: 1090px; }
+.ca-type-report h3 { margin: 0; font-size: 16px; }
+.ca-type-report p, .ca-diagnostics p { margin: 4px 0 8px; }
+.ca-type-scroll, .ca-diagnostic-scroll { overflow: auto; border: 1px solid var(--border); margin-top: 10px; }
+.ca-type-report table, .ca-diagnostic-scroll table {
+  width: 100%;
+  border-spacing: 0;
+  background: var(--bg);
+  font-variant-numeric: tabular-nums;
+}
+.ca-type-report :is(th,td), .ca-diagnostic-scroll :is(th,td) {
+  padding: 8px 12px;
+  border-bottom: 1px solid var(--border);
+  text-align: right;
+}
+.ca-type-report th:first-child { text-align: left; }
+.ca-type-report th { white-space: nowrap; }
+.ca-type-report .ca-zero { color: var(--text-dim); }
+.ca-type-report td:nth-child(3):not(.ca-zero) { color: var(--green-text); font-weight: 600; }
+.ca-type-report tbody tr:last-child { font-weight: 700; background: var(--bg3); }
+.ca-type-report details { margin-top: 12px; }
+.ca-type-report textarea { display: block; box-sizing: border-box; width: 100%; height: 18em; padding: 10px; margin-top: 8px; font: 12px/1.55 Consolas, monospace; background: var(--bg); color: var(--text); border: 1px solid var(--border); }
+.ca-type-report summary, .ca-diagnostics summary { color: var(--accent); cursor: pointer; }
+.ca-diagnostic-actions, .ca-diagnostic-pages { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; margin-top: 9px; }
+.ca-diagnostic-pages { justify-content: space-between; padding-top: 8px; border-top: 1px solid var(--border); }
+.ca-diagnostics button { padding: 5px 9px; color: var(--text); background: var(--control-bg); border: 1px solid var(--border2); border-radius: 3px; cursor: pointer; font: inherit; }
+.ca-diagnostic-actions button:first-child:not(:disabled) { color: var(--accent-contrast); background: var(--accent); border-color: var(--accent); }
+.ca-diagnostics button:disabled { opacity: .55; cursor: default; }
+.ca-diagnostic-scroll { max-height: max(260px, 54vh); }
+.ca-diagnostic-scroll table { min-width: 810px; table-layout: fixed; font-size: 12px; }
+.ca-diagnostic-scroll :is(th,td) { text-align: left; vertical-align: top; overflow-wrap: anywhere; }
+.ca-diagnostic-scroll th:first-child { width: 66px; white-space: nowrap; }
+.ca-diagnostic-scroll td:first-child { text-align: center; }
+.ca-diagnostic-scroll td:first-child input { accent-color: var(--accent); }
+.ca-diagnostic-scroll td:nth-child(4) { color: var(--text-dim); }
+.ca-diagnostic-scroll td:nth-child(4) strong { color: var(--text); }
+.ca-diagnostic-scroll th:nth-child(2), .ca-diagnostic-scroll th:nth-child(3) { width: 15%; }
+.ca-diagnostic-scroll th:nth-child(4) { width: 24%; }
+.ca-type-report thead th, .ca-diagnostic-scroll thead th { position: sticky; top: 0; background: var(--bg3); z-index: 1; }
+.ca-diagnostic-scroll tr:nth-child(even) { background: var(--bg2); }
+.ca-diagnostic-scroll tbody tr:hover, .ca-diagnostic-scroll tbody tr:has(input:checked) { background: var(--control-bg-hover); }
+.ca-diagnostic-scroll details[open] summary { margin-bottom: 6px; }
 
 .corporate-action-workflow-help {
   flex: 0 0 auto;
