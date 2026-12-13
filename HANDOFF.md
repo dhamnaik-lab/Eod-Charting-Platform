@@ -649,6 +649,13 @@ Publication checks passed with `rustfmt --edition 2021 --check --config skip_chi
 - **Then:** `prev_close` for `2023-09-28` is still 0 on 2,326 NSE bars (the source carries values) — needs a single-date re-run; then the residual review items (pre-listing bonds P2, structural zero-`prev_close` P3, historical duplicates P4, identity conflicts P5).
 - **Open decisions:** which pre-2026 years to register and Sync first (BSE notice IDs are known for 2019–2021 and 2023–2025, but every URL needs a fetch test — BSE 403s many archives); identity separation for the duplicate-date files, the five class-blocked old symbols, and pre-listing bond bars (`IRFC`, `IREDA`, `TATACAP`).
 
+## ACP-01 all historical chart patterns drawn — GitHub-only branch (12 December 2026 IST)
+
+- **Scope.** Branch `feature/auto-chart-patterns-rust` (base `main` `ac4028a`) changes `src/components/Toolbar.tsx` so the Chart Patterns chip draws every recognised historical episode into the Historical Pattern Map with geometry visible (the selected episode stays the single overlay), adds `patternStartDate` to `ScannerPatternMapEntry`, and lets `ChartCanvas` keep a drawing while any part of its span intersects the viewport. No Rust source, native contract, database or recognition rule changed.
+- **Why.** The chip already evaluated the whole series and grouped episodes; only `selectBestChartPatternResult()` was drawn, so historical findings were discarded.
+- **Validated:** renderer `tsc --noEmit` PASS; full renderer suite 317 files / 2363 tests PASS. Record: [ACP-01](docs/changes/2026-12-12_ACP01_NATIVE_HISTORICAL_CHART_PATTERNS.md).
+- **Remaining acceptance:** user portable rebuild, then open a long-history symbol, press Chart Patterns and scroll back several years. ACP-04 onward (multi-scale recognition, developing stages, VCP/base/retest setups, visual Pattern Scanner, historical statistics) is not implemented.
+
 ## Bhavcopy: NSE archive date gate — two-digit years + candidate fallback (10 November 2026, IST)
 
 - **Resume:** the 18 failed 2019–2020 jobs are fully triaged. **17 are exchange holidays, not data.** `official_exchange_holidays` and `market_holidays` hold **no 2019–2020 rows**, so the planner scheduled all 523 weekdays; NSE has no archive file for those dates and `sec_bhavdata_full_DDMMYYYY.csv` answers **HTTP 200 with the previous session's rows**, which the date guard refused. A full store scan (32,898 NSE+BSE files) finds **0 records on all 17 dates** — nothing was lost, nothing needs repair. The 11 other holiday weekdays in the window 404'd on every candidate and were logged as "no data".

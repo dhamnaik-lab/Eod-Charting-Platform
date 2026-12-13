@@ -4,7 +4,7 @@ import { chartPatternScannerDefinitions, runChartPatternScanner } from '@/featur
 import { buildScaleX, buildScaleY } from '@/engine/ScaleManager';
 
 const canvas = loadSourceFunctions('src/components/ChartCanvas.tsx', [
-  'geometryToMultiAnchorDrawing', 'buildScannerOverlayDrawings',
+  'geometryToMultiAnchorDrawing', 'buildScannerOverlayDrawings', 'buildScannerPatternMapGeometryDrawings',
   'findScannerGeometryPointIndex', 'findBarIndexOnOrAfter', 'isFinitePrice', 'getScannerOverlayColor',
 ]);
 const instrument = { exchange: 'NSE', symbol: 'ABC' };
@@ -188,5 +188,38 @@ describe('scanner geometry conversion', () => {
         ]);
       });
     }
+  });
+
+  it('keeps historical Pattern Map geometry visible whenever any part of its span intersects the viewport (ACP-01)', () => {
+    const entry = {
+      id: 'scanner-map:NSE:ABC:chart_ascending_triangle:2028-06-11:2028-06-03',
+      resultKey: 'NSE:ABC:chart_ascending_triangle:2028-06-11:2028-06-03',
+      instrument,
+      date: bars[10].date,
+      patternStartDate: bars[2].date,
+      scannerName: 'Ascending Triangle',
+      scannerId: 'chart_ascending_triangle',
+      direction: 'bullish',
+      score: 76,
+      levels: [],
+      geometry: {
+        family: 'triangle',
+        trendLines: [
+          { id: 'upper', role: 'resistance', start: point(2, 118), end: point(10, 118), extendRight: false },
+          { id: 'lower', role: 'lower', start: point(2, 95), end: point(10, 112), extendRight: false },
+        ],
+      },
+      editable: false,
+      family: 'continuation',
+      priority: 1,
+      status: 'confirmed',
+    };
+
+    // Start visible while final bar (index 10) is off-screen to the right
+    expect(canvas.buildScannerPatternMapGeometryDrawings([entry], instrument, bars, { startIndex: 0, endIndex: 5 }).length).toBeGreaterThan(0);
+    // Middle of structure visible while both endpoints are outside viewport
+    expect(canvas.buildScannerPatternMapGeometryDrawings([entry], instrument, bars, { startIndex: 4, endIndex: 7 }).length).toBeGreaterThan(0);
+    // Completely off-screen to the left
+    expect(canvas.buildScannerPatternMapGeometryDrawings([entry], instrument, bars, { startIndex: 12, endIndex: 24 })).toEqual([]);
   });
 });

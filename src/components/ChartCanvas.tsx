@@ -321,8 +321,17 @@ export function ChartCanvas({
     [scannerChartOverlay, instrument?.exchange, instrument?.symbol, bars],
   );
   const scannerPatternMapMarkerDrawings = useMemo(
-    () => buildScannerPatternMapMarkerDrawings(scannerPatternMap?.entries ?? [], instrument, bars),
-    [scannerPatternMap?.entries, instrument?.exchange, instrument?.symbol, bars],
+    () =>
+      buildScannerPatternMapMarkerDrawings(
+        (scannerPatternMap?.entries ?? []).filter(
+          (entry) =>
+            (!entry.timeframe || entry.timeframe === timeframe) &&
+            (entry.databasePath === undefined || entry.databasePath === scannerDatabasePath),
+        ),
+        instrument,
+        bars,
+      ),
+    [scannerPatternMap?.entries, timeframe, scannerDatabasePath, instrument?.exchange, instrument?.symbol, bars],
   );
   const scannerPatternMapGeometryEntries = useMemo(() => {
     if (!scannerPatternMap?.showVisibleGeometry) return [];
@@ -888,7 +897,11 @@ export function ChartCanvas({
               date: entry.date,
               scannerName: entry.scannerName,
               scannerId: entry.scannerId,
-              contextBars: 260,
+              ...(entry.priceBasis !== undefined ? { priceBasis: entry.priceBasis } : {}),
+              ...(entry.databasePath !== undefined ? { databasePath: entry.databasePath } : {}),
+              contextBars: entry.contextBars ?? 260,
+              ...(entry.sourceBars !== undefined ? { sourceBars: entry.sourceBars } : {}),
+              ...(entry.timeframe !== undefined ? { timeframe: entry.timeframe } : {}),
               direction: entry.direction,
               score: entry.score,
               levels: entry.levels,
@@ -2725,7 +2738,12 @@ function buildScannerPatternMapGeometryDrawings(
   return entries.flatMap((entry) => {
     if (entry.instrument.exchange !== instrument.exchange || entry.instrument.symbol !== instrument.symbol) return [];
     const entryIndex = findBarIndexOnOrAfter(bars, entry.date);
-    if (entryIndex < visibleStart || entryIndex > visibleEnd) return [];
+    // ACP-01: keep a historical episode drawable while any part of its span
+    // intersects the viewport, not only while its final bar does.
+    const rawStartIndex = entry.patternStartDate ? findBarIndexOnOrAfter(bars, entry.patternStartDate) : entryIndex;
+    const spanStart = Math.min(rawStartIndex, entryIndex);
+    const spanEnd = Math.max(rawStartIndex, entryIndex);
+    if (spanEnd < visibleStart || spanStart > visibleEnd) return [];
     return buildScannerOverlayDrawings(
       {
         id: `scanner-map-visible:${entry.id}`,
