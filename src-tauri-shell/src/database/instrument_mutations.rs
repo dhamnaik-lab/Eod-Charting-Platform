@@ -1246,6 +1246,9 @@ pub(super) fn upsert_instrument_isin_history_evidence(
         .map_err(|error| error.to_string())?;
 
     if let Some(existing_id) = existing_id {
+        // A scan cannot replace existing provenance, and a later approval must
+        // not relabel scan-derived history as an independent official source.
+        // The approval and its source remain on the import and canonical action.
         connection
             .execute(
                 "
@@ -1255,6 +1258,8 @@ pub(super) fn upsert_instrument_isin_history_evidence(
                       note = COALESCE(?, note),
                       updated_at = datetime('now')
                   WHERE id = ?
+                    AND COALESCE(source, '') <> 'VERIFIED_PRICE_SCAN'
+                    AND COALESCE(?1, '') <> 'VERIFIED_PRICE_SCAN'
                 ",
                 params![
                     normalized_source,
@@ -2467,6 +2472,38 @@ mod tests {
 
     #[cfg(feature = "plugin-india-ca")]
     #[test]
+    fn p4b8a_scan_and_official_history_keep_original_provenance() {
+        let c = Connection::open_in_memory().unwrap();
+        prepare_database_connection(&c).unwrap();
+        for (first, second) in [
+            ("VERIFIED_PRICE_SCAN", "NSE_API"),
+            ("NSE_API", "VERIFIED_PRICE_SCAN"),
+        ] {
+            for (source, note) in [(first, "original"), (second, "later")] {
+                upsert_instrument_isin_history_evidence(
+                    &c,
+                    "NSE",
+                    first,
+                    "INE849A09999",
+                    Some("2026-06-04"),
+                    Some(source),
+                    Some(source),
+                    Some(note),
+                )
+                .unwrap();
+            }
+            let stored: (String, String, String) = c
+                .query_row(
+                    "SELECT source,source_ref,note FROM instrument_isin_history WHERE symbol=?",
+                    [first],
+                    |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)),
+                )
+                .unwrap();
+            assert_eq!(stored, (first.into(), first.into(), "original".into()));
+        }
+    }
+
+    #[test]
     fn upsert_instrument_isin_history_evidence_promotes_matching_pending_mismatch_rows() {
         let connection = Connection::open_in_memory().unwrap();
         prepare_database_connection(&connection).unwrap();
@@ -2905,6 +2942,9 @@ mod tests {
 
         // A legacy price-drop factor must never fill in missing Rights terms,
         // including on the manual adjustment path. Keep the approved TERP row.
+        // Only India Edition has the imported evidence table. Both profiles
+        // must still reject missing terms and economically equivalent factors.
+        #[cfg(feature = "plugin-india-ca")]
         connection
             .execute(
                 "INSERT INTO corporate_action_imports

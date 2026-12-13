@@ -43,13 +43,14 @@ export function deferredCorporateActionReason(row: LaterRow & { message?: string
   const purpose = (row.purposeRaw ?? '').toUpperCase().replace(/[^A-Z0-9]+/g, ' ').trim();
   if (SHARE_DISTRIBUTION.test(purpose)) return 'Share distribution (demerger-like): rules not built yet';
   const specific = [row.message, existing].find(text => text && /^(Awaiting (?:official|verified (?:identity|historical)|identity)|Waiting for (?:EOD|price)|UNSUPPORTED_|INVALID_|AMBIGUOUS_)/i.test(text));
+  if (row.actionType === 'DIVIDEND') return 'Deferred by policy — not checked in this run. Dividend eligibility is separate from local EOD checks.' +
+    (specific ? ` Recorded evidence: ${specific}` : '');
   if (specific) return specific;
   if (row.instrumentIsActive === false && !row.verifiedAdjustmentTarget) return 'Delisted or inactive symbol';
   if (isInterestDistribution(row.purposeRaw ?? '') || /\b(?:INCOME DISTRIBUTION|DISTRIBUTION OF INCOME)\b/.test(purpose)
     || (/\bPER UNIT\b/.test(purpose) && /\b(?:INTEREST|DISTRIBUTION|DISTRITBUTION)\b/.test(purpose))) return 'InvIT/REIT distribution: not an equity price adjustment yet';
   if (/\b(?:CAPITAL REDUCTION|RED(?:UCTION)? OF (?:SHARE |EQUITY )?CAP(?:ITAL)?)\b/.test(purpose)) return 'Capital reduction: rules not built yet';
   if (['SPLIT', 'BONUS'].includes(row.actionType) && NON_EQUITY_TERMS.test(purpose)) return 'Non-equity terms (debenture/preference/DVR)';
-  if (row.actionType === 'DIVIDEND') return 'Dividend: verification deferred (not run in Load & Validate)';
   if (row.actionType === 'RIGHTS') return 'Rights: awaiting verified official ratio and issue price; EOD price movement is insufficient';
   if (row.actionType === 'DEMERGER') return 'Demerger: awaiting a verified event-specific adjustment basis';
   return row.message || existing || 'Requires review';

@@ -1,3 +1,4 @@
+import { usePluginActive } from '@/plugins/hostRuntime';
 import { memo, useMemo, useState, useRef, useCallback, useEffect } from 'react';
 import { format, parseISO } from 'date-fns';
 
@@ -341,6 +342,7 @@ export function Sidebar({ width, collapsed, pinned, onToggleCollapse, onTogglePi
   const loadInstrument = useChartStore((state) => state.loadInstrument);
   const createWatchlist = useChartStore((state) => state.createWatchlist);
   const removeFromWatchlist = useChartStore((state) => state.removeFromWatchlist);
+  const providerActive = usePluginActive('india-bhavcopy');
   const updateOfficialWatchlist = useChartStore((state) => state.updateOfficialWatchlist);
   const addIndicatorCatalog = useChartStore((state) => state.addIndicatorCatalog);
   const addToast = useChartStore((state) => state.addToast);
@@ -1968,14 +1970,14 @@ export function Sidebar({ width, collapsed, pinned, onToggleCollapse, onTogglePi
                 <button
                   type="button"
                   className={isClassicLightRefined ? 'eod-refined-sidebar-control' : undefined}
-                  style={isClassicLightRefined ? refinedSidebarControlStyle(actionButtonStyle(hasActiveDatabase && selectedSourceLinkedWatchlist, true), hasActiveDatabase && selectedSourceLinkedWatchlist) : actionButtonStyle(hasActiveDatabase && selectedSourceLinkedWatchlist, true)}
+                  style={isClassicLightRefined ? refinedSidebarControlStyle(actionButtonStyle(providerActive && hasActiveDatabase && selectedSourceLinkedWatchlist, true), providerActive && hasActiveDatabase && selectedSourceLinkedWatchlist) : actionButtonStyle(providerActive && hasActiveDatabase && selectedSourceLinkedWatchlist, true)}
                   title={
-                    selectedSourceLinkedWatchlist
+                    !providerActive ? 'India Bhavcopy provider unavailable' : selectedSourceLinkedWatchlist
                       ? `Update ${selectedWatchlist?.name ?? 'watchlist'} from source${lastSyncedDisplay ? ` (Last synced: ${lastSyncedDisplay})` : ''}`
                       : 'Select an imported source-linked watchlist to update'
                   }
                   onClick={() => {
-                    if (!hasActiveDatabase || !selectedWatchlist || !selectedSourceLinkedWatchlist) {
+                    if (!providerActive || !hasActiveDatabase || !selectedWatchlist || !selectedSourceLinkedWatchlist) {
                       return;
                     }
 
@@ -1991,7 +1993,7 @@ export function Sidebar({ width, collapsed, pinned, onToggleCollapse, onTogglePi
                       addToast(message, 'warning', 'Watchlists');
                     });
                   }}
-                  disabled={!hasActiveDatabase || !selectedSourceLinkedWatchlist}
+                  disabled={!providerActive || !hasActiveDatabase || !selectedSourceLinkedWatchlist}
                 >
                   Update
                 </button>

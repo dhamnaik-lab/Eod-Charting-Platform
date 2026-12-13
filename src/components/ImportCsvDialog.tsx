@@ -2,11 +2,11 @@ import { Suspense, useEffect, useState } from 'react';
 import {
   getDesktopApi,
   type CsvPreview,
-  type DesktopApi,
   type ImportOptions,
   type ImportResult,
   type ManualImportRecoverySummary,
 } from '@/platform';
+import { readExchangeChoices } from '@/features/app/appSettingsService';
 import { useChartStore } from '@/store/chartStore';
 import { useUiStore } from '@/store/uiStore';
 import { useWindowStore } from '@/store/windowStore';
@@ -14,7 +14,6 @@ import { FloatingWindow } from '@/components/FloatingWindow';
 import { useActionConfirmation } from '@/components/common/useActionConfirmation';
 import { pluginHost } from '@/plugins/hostRuntime';
 
-const DEFAULT_IMPORT_EXCHANGES = ['NSE', 'BSE'];
 
 export function ImportCsvDialog() {
   const confirmation = useActionConfirmation();
@@ -34,8 +33,8 @@ export function ImportCsvDialog() {
   const closeWindow = useWindowStore((state) => state.closeWindow);
 
   const [preview, setPreview] = useState<CsvPreview | null>(null);
-  const [availableExchanges, setAvailableExchanges] = useState<string[]>(DEFAULT_IMPORT_EXCHANGES);
-  const [exchange, setExchange] = useState('NSE');
+  const [availableExchanges, setAvailableExchanges] = useState<string[]>([]);
+  const [exchange, setExchange] = useState('');
   const [customExchange, setCustomExchange] = useState('');
   const [dateFormat, setDateFormat] = useState<ImportOptions['dateFormat']>('auto');
   const [onDuplicate, setOnDuplicate] = useState<ImportOptions['onDuplicate']>('skip');
@@ -55,7 +54,7 @@ export function ImportCsvDialog() {
   }, []);
 
   const effectiveExchange = exchange === 'CUSTOM'
-    ? (customExchange.trim().toUpperCase().replace(/-/g, '_') || 'OTHER')
+    ? customExchange.trim().toUpperCase().replace(/-/g, '_')
     : exchange;
   const primaryFile = importDialog.filePaths[0] ?? null;
   const hasFinishedImport = !importProgress.running && (Boolean(importProgress.result) || Boolean(importProgress.error));
@@ -66,7 +65,7 @@ export function ImportCsvDialog() {
   const api = getDesktopApi();
   const sourceExchangeHint = detectSourceExchangeHint(importDialog.filePaths);
   const sourceExchangeMismatch =
-    sourceExchangeHint !== null && effectiveExchange !== 'OTHER' && sourceExchangeHint !== effectiveExchange;
+    Boolean(effectiveExchange) && sourceExchangeHint !== null && effectiveExchange !== 'OTHER' && sourceExchangeHint !== effectiveExchange;
 
   useEffect(() => {
     registerWindow({
@@ -100,26 +99,11 @@ export function ImportCsvDialog() {
   useEffect(() => {
     if (!importDialog.open) return;
     let active = true;
-    const listFn = (api as (DesktopApi & { listExchanges?: () => Promise<string[]> }) | null)?.listExchanges;
-    if (typeof listFn === 'function') {
-      void listFn()
-        .then((list: string[]) => {
-          if (!active) return;
-          const cleaned = Array.from(
-            new Set(
-              (list ?? [])
-                .map((item: string) => item.trim().toUpperCase().replace(/-/g, '_'))
-                .filter(Boolean),
-            ),
-          );
-          setAvailableExchanges(cleaned.length > 0 ? cleaned : DEFAULT_IMPORT_EXCHANGES);
-        })
-        .catch(() => {
-          if (active) setAvailableExchanges(DEFAULT_IMPORT_EXCHANGES);
-        });
-    } else {
-      setAvailableExchanges(DEFAULT_IMPORT_EXCHANGES);
-    }
+    void readExchangeChoices().then(({ exchanges, defaultExchange }) => {
+      if (!active) return;
+      setAvailableExchanges(exchanges);
+      setExchange((current) => current || defaultExchange);
+    });
     return () => {
       active = false;
     };
@@ -235,6 +219,10 @@ export function ImportCsvDialog() {
           <label style={fieldStyle}>
             <span>Exchange</span>
             <select value={exchange} onChange={(event) => setExchange(event.target.value)} style={inputStyle}>
+              <option value="" disabled>Select exchange...</option>
+              {exchange && !['CUSTOM', 'OTHER'].includes(exchange) && !availableExchanges.includes(exchange) && (
+                <option value={exchange}>{exchange}</option>
+              )}
               {availableExchanges.map((ex) => (
                 <option key={ex} value={ex}>{ex}</option>
               ))}
@@ -513,9 +501,9 @@ export function ImportCsvDialog() {
             <button
               type="button"
               style={buttonStyle}
-              disabled={!importDialog.filePaths.length || importProgress.running || Boolean(undoBusySessionId) || historicalBusy}
+              disabled={!effectiveExchange || !importDialog.filePaths.length || importProgress.running || Boolean(undoBusySessionId) || historicalBusy}
               onClick={async () => {
-                if (!importDialog.filePaths.length) {
+                if (!effectiveExchange || !importDialog.filePaths.length) {
                   return;
                 }
                 if (sourceExchangeMismatch) {

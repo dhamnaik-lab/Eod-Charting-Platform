@@ -740,6 +740,46 @@ fn r1a_outside_scope_does_not_call_safe_v1() {
 }
 
 #[test]
+fn p4b8a_pending_history_requires_unique_identity_and_keeps_price_gate() {
+    for (exchange, change, proof, ready) in [
+        ("NSE", "", true, true),
+        ("BSE", "", true, true),
+        ("BSE", "UPDATE instruments SET bse_security_code='123456'", false, false),
+        ("BSE", "INSERT INTO instruments(exchange,symbol,bse_security_code) VALUES('BSE','SECOND','531910')", false, false),
+        ("NSE", "UPDATE instrument_isin_history SET effective_date='2026-08-13'", false, false),
+        ("NSE", "INSERT INTO instrument_isin_history(exchange,symbol,isin,effective_date) VALUES('NSE','TEST','OTHER','2026-08-14')", false, false),
+        ("NSE", "UPDATE corporate_action_imports SET review_status='PENDING_ISIN_MISMATCH'", true, false),
+        ("NSE", "UPDATE instruments SET is_active=0", false, false),
+        ("NSE", "UPDATE instruments SET isin='INE123401002'", false, false),
+        ("BSE", "UPDATE corporate_action_scan_results SET scan_status='REVIEW'", true, false),
+    ] {
+        let c = fixture();
+        seed(&c, 1, "PENDING");
+        scan(&c, 1, "MATCHED", 0.99, 2.0);
+        c.execute_batch("ALTER TABLE instruments ADD COLUMN bse_security_code TEXT;
+            UPDATE instruments SET isin='INEAUTO01002',bse_security_code='531910';
+            UPDATE corporate_action_imports SET bse_scrip_code='531910';").unwrap();
+        c.execute("UPDATE instruments SET exchange=?",[exchange]).unwrap();
+        c.execute("UPDATE corporate_action_imports SET exchange=?1,source=?1||'_API'",[exchange]).unwrap();
+        c.execute("UPDATE corporate_action_scan_results SET exchange=?",[exchange]).unwrap();
+        c.execute("INSERT INTO instrument_isin_history(exchange,symbol,isin,effective_date,source)
+            VALUES(?,'TEST','INEAUTO01001','2026-08-14','VERIFIED_PRICE_SCAN')",[exchange]).unwrap();
+        c.execute_batch(change).unwrap();
+        let before = logical_database_fingerprint(&c).unwrap();
+        let result = run(&c, vec![1]);
+        let row = &result.rows[0];
+        assert_eq!(result.status, "COMPLETE", "{change} {:?}",row.blockers);
+        assert_eq!(row.identity.proof_state == "PASS",proof,"{exchange} {change} {:?}",row.blockers);
+        assert_eq!(row.ordinary_readiness.state == "READY_FOR_WRITER_RECHECK", ready,"{exchange} {change} {:?}",row.blockers);
+        if ready {
+            assert!(row.identity.proof_description.as_deref().unwrap().contains("Scan-derived"));
+        }
+        assert_eq!(logical_database_fingerprint(&c).unwrap(), before);
+        assert_eq!((result.executed_repairs,result.approval_writes),(0,0));
+    }
+}
+
+#[test]
 fn diagnostic_bse_split_bonus_are_evaluated_without_safe_v2_or_writes() {
     for action in ["SPLIT", "BONUS"] {
         let c = fixture();

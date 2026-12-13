@@ -1,4 +1,5 @@
 use crate::database::{with_active_connection, OperationResult, DATABASE_REGISTRY_FILE};
+use crate::india_plugins::DEFAULT_EXCHANGE;
 use crate::runtime::log_runtime_event;
 use rusqlite::{params, Connection, OptionalExtension};
 use serde::{Deserialize, Serialize};
@@ -16,7 +17,6 @@ const APP_PROFILE_POINTER_FILE_NAME: &str = "app-profile-location.json";
 const TEST_PROFILE_DIR_ENV_VAR: &str = "EOD_CHART_PROFILE_DIR";
 const APP_PROFILE_SETTINGS_FILE_NAME: &str = "app-settings.json";
 const DEFAULT_THEME: &str = "midnight-slate-pro";
-const DEFAULT_EXCHANGE: &str = "NSE";
 const DEFAULT_CANDLE_UP_COLOR: &str = "#26a69a";
 const DEFAULT_CANDLE_DOWN_COLOR: &str = "#ef5350";
 const DEFAULT_GRID_COLOR: &str = "#1e2a3a";
@@ -309,12 +309,14 @@ fn persist_documents_profile_pointer(
         profile_directory: path_to_string(target_profile_dir),
     })
     .map_err(|error| error.to_string())?;
-    fs::write(&pointer_path, serialized).map_err(|error| {
-        format!(
-            "Unable to write the application profile pointer at {}: {error}",
-            pointer_path.display()
-        )
-    })
+    crate::database::database_use::atomic_write(&pointer_path, serialized.as_bytes()).map_err(
+        |error| {
+            format!(
+                "Unable to write the application profile pointer at {}: {error}",
+                pointer_path.display()
+            )
+        },
+    )
 }
 
 fn migrate_profile_state_if_needed(
@@ -370,8 +372,12 @@ fn read_or_initialize_app_profile_settings(
             settings_path.display()
         )
     })?;
-    let parsed = serde_json::from_str::<AppProfileSettingsFile>(&raw).unwrap_or_default();
-    Ok(parsed)
+    serde_json::from_str(&raw).map_err(|error| {
+        format!(
+            "Invalid application settings at {}. Repair the profile before saving: {error}",
+            settings_path.display()
+        )
+    })
 }
 
 fn write_app_profile_settings_file(
@@ -385,13 +391,26 @@ fn write_app_profile_settings_file(
         )
     })?;
     let settings_path = profile_directory.join(APP_PROFILE_SETTINGS_FILE_NAME);
-    let serialized = serde_json::to_string_pretty(settings).map_err(|error| error.to_string())?;
-    fs::write(&settings_path, serialized).map_err(|error| {
-        format!(
-            "Unable to write the application settings file at {}: {error}",
-            settings_path.display()
-        )
-    })
+    let mut next = serde_json::to_value(settings).map_err(|error| error.to_string())?;
+    if settings_path
+        .try_exists()
+        .map_err(|error| error.to_string())?
+    {
+        let raw = fs::read(&settings_path).map_err(|error| error.to_string())?;
+        // Recheck at save time too. An older renderer may still hold defaults.
+        serde_json::from_slice::<AppProfileSettingsFile>(&raw).map_err(|error| {
+            format!("Refusing to overwrite invalid application settings: {error}")
+        })?;
+        let previous = serde_json::from_slice::<BTreeMap<String, Value>>(&raw)
+            .map_err(|error| error.to_string())?;
+        if let Some(fields) = next.as_object_mut() {
+            for (key, value) in previous {
+                fields.entry(key).or_insert(value);
+            }
+        }
+    }
+    let serialized = serde_json::to_vec_pretty(&next).map_err(|error| error.to_string())?;
+    crate::database::database_use::atomic_write(&settings_path, &serialized)
 }
 
 fn migrate_legacy_database_settings_if_needed(
@@ -407,7 +426,7 @@ fn migrate_legacy_database_settings_if_needed(
             theme: read_legacy_database_setting(connection, "theme")?
                 .unwrap_or_else(|| DEFAULT_THEME.to_string()),
             default_exchange: read_legacy_database_setting(connection, "default_exchange")?
-                .unwrap_or_else(|| DEFAULT_EXCHANGE.to_string()),
+                .unwrap_or_else(|| DEFAULT_EXCHANGE.unwrap_or_default().to_string()),
             candle_up_color: read_legacy_database_setting(connection, "candle_up_color")?
                 .unwrap_or_else(|| DEFAULT_CANDLE_UP_COLOR.to_string()),
             candle_down_color: read_legacy_database_setting(connection, "candle_down_color")?
@@ -435,7 +454,7 @@ fn migrate_legacy_database_settings_if_needed(
     }
 
     let serialized = serde_json::to_string_pretty(&settings).map_err(|error| error.to_string())?;
-    fs::write(settings_path, serialized).map_err(|error| error.to_string())?;
+    crate::database::database_use::atomic_write(settings_path, serialized.as_bytes())?;
 
     log_runtime_event(
         app,
@@ -480,7 +499,7 @@ impl Default for AppProfileSettingsFile {
     fn default() -> Self {
         Self {
             theme: DEFAULT_THEME.to_string(),
-            default_exchange: DEFAULT_EXCHANGE.to_string(),
+            default_exchange: DEFAULT_EXCHANGE.unwrap_or_default().to_string(),
             candle_up_color: DEFAULT_CANDLE_UP_COLOR.to_string(),
             candle_down_color: DEFAULT_CANDLE_DOWN_COLOR.to_string(),
             grid_color: DEFAULT_GRID_COLOR.to_string(),
@@ -498,6 +517,48 @@ impl Default for AppProfileSettingsFile {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn p4b5_invalid_profile_cannot_be_overwritten_by_autosave() {
+        let temp = tempfile::tempdir().unwrap();
+        let path = temp.path().join(APP_PROFILE_SETTINGS_FILE_NAME);
+        let broken = br#"{"theme":"saved","pluginEnabled":{"keep":true}"#;
+        fs::write(&path, broken).unwrap();
+        assert!(
+            write_app_profile_settings_file(temp.path(), &AppProfileSettingsFile::default())
+                .is_err()
+        );
+        assert_eq!(fs::read(path).unwrap(), broken);
+    }
+
+    #[test]
+    fn p4b5_atomic_profile_retains_preferences_and_unknown_fields() {
+        let temp = tempfile::tempdir().unwrap();
+        let path = temp.path().join(APP_PROFILE_SETTINGS_FILE_NAME);
+        let mut previous = AppProfileSettingsFile::default();
+        previous.default_exchange = "NASDAQ".into();
+        previous.plugin_enabled.insert("keep".into(), true);
+        let mut raw = serde_json::to_value(&previous).unwrap();
+        raw["futureSetting"] = Value::Bool(true);
+        fs::write(&path, raw.to_string()).unwrap();
+        previous.scanner_workspace = serde_json::json!({"activeWorkspaceId": "saved"});
+        write_app_profile_settings_file(temp.path(), &previous).unwrap();
+        let saved: Value = serde_json::from_slice(&fs::read(path).unwrap()).unwrap();
+        assert_eq!(saved["defaultExchange"], "NASDAQ");
+        assert_eq!(saved["pluginEnabled"]["keep"], true);
+        assert_eq!(saved["futureSetting"], true);
+        assert_eq!(saved["scannerWorkspace"]["activeWorkspaceId"], "saved");
+    }
+
+    #[test]
+    fn p4b_new_profile_uses_only_the_compiled_market_default() {
+        let profile = AppProfileSettingsFile::default();
+        let india = cfg!(any(
+            feature = "plugin-india-bhavcopy",
+            feature = "plugin-india-ca"
+        ));
+        assert_eq!(profile.default_exchange, if india { "NSE" } else { "" });
+    }
 
     #[test]
     fn default_profile_uses_documents_folder_and_auto_creates_settings() {

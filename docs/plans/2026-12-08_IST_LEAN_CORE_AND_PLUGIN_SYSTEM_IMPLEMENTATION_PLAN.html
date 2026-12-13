@@ -731,15 +731,25 @@ export interface PluginContextV2 extends PluginContext {
     <article class="wp" id="P4">
       <div class="wp-head">
         <span class="wp-id">PHASE 4</span>
-        <h3>Lean Standalone Core Build, Reference Feed Proof &amp; Packaging Verification</h3>
+        <h3>India Edition EOD Readiness and Standalone Core Verification</h3>
         <span class="wp-meta">Final architecture lock &middot; Blast radius: Low</span>
       </div>
       <ul>
+        <li><strong>Priority update (12 December 2026 IST):</strong> NSE/BSE EOD first. Retain standalone compilation. Intraday data through a broker plugin is a later goal. International P4-C, live database acceptance and packaging remain deferred.</li>
+
         <li><strong>P4-A (Dual Build Profiles):</strong> Verify <code>standalone-core</code> (<code>--no-default-features</code>) and <code>india-edition</code> (<code>--features plugin-india-bhavcopy,plugin-india-ca</code>) both compile cleanly from one workspace with zero duplicate code.</li>
-        <li><strong>P4-B (Cold-Start Standalone Verification):</strong> Create a fresh DB in <code>standalone-core</code>: verify exact 9-table schema (zero NSE/BSE defaults or Indian URLs), import generic multi-market CSV (e.g., US equities / Crypto), test manual Split/Dividend adjustment, drawings, indicators, alerts, native scanner, and clean NTFS DB deletion.</li>
-        <li><strong>P4-C (Optional Reference Plugin Proof):</strong> Implement a tiny market-agnostic CSV/HTTP feed plugin (e.g. <code>eod-plugin-stooq</code> &lt;250 lines) exercising <code>DataFeedHostV1::ingest_bars</code> + <code>ExchangeProfile</code> to prove plug-and-play extensibility.</li>
+        <li><strong>P4-B (Original standalone target, not fully accepted):</strong> Create a fresh DB in <code>standalone-core</code>: verify exact 9-table schema (zero NSE/BSE defaults or Indian URLs), import generic multi-market CSV (e.g., US equities / Crypto), test manual Split/Dividend adjustment, drawings, indicators, alerts, native scanner, and clean NTFS DB deletion.</li>
+        <li><strong>P4-B1/B2:</strong> Fresh fixtures have neutral defaults and 11 physical tables. Section 4.2 groups two watchlist tables and omits dated ISIN evidence. Retain all 11 pending formal target reconciliation.</li>
+        <li><strong>P4-B3:</strong> Source audit complete. Record remaining standalone assumptions separately from intentional India behavior.</li>
+        <li><strong>P4-B4 and B5</strong> India EOD audit complete. Local corrections cover official list identity and database switching, BSE dates, provider health, admission, scanner hydration, settings persistence and worker-thread fetch.</li>
+        <li><strong>P4-B6</strong> Shared BSE ISIN action ownership remains on hold. Raw history isolation does not determine entitlement.</li>
+        <li><strong>P4-B7 and B9</strong> See the <a href="../../HANDOFF.md">offline results and original gates</a>. Retain 11 tables and the actual shell boundary. The numeric schema and missing Core scan targets remain unresolved.</li>
+        <li><strong>P4-B8 native checklist PASS &amp; JOJO disposition PASS:</strong> Portable <code>20261212.185929</code> passed 12 checklist/UI checkpoints on the actual EOD database (one checklist and one Fetch Data button in Actions, zero in Reports). Portable <code>20261213.165120</code> (<code>16FDEAFF...8ACB9AE</code>) subsequently passed the JOJO duplicate-scan fix, offline suite, isolated native acceptance, and owner-authorized live <code>EOD DATABASE</code> link (<code>#46968 -&gt; #16427</code>, zero new adjustments, raw <code>.eod</code> hashes unchanged). See <a href="../../HANDOFF.md">native evidence and limits</a>.</li>
+        <li><strong>P4-B10 (Track A A1–A2 PASS):</strong> India CA F1–F6 implemented locally. On portable <code>20261213.165120</code>, Track A isolated native checks passed A1 (no-database guidance and plugin disable/re-enable) and A2 (dividend-only <code>Load &amp; Validate</code> deferral and type summary). Track B (lean <code>--no-default-features</code> build and true unavailable-provider runtime check), Track C (supervised owner first-use walkthrough), direct BSE CSV, and the dividend eligibility decision remain open.</li>
+        <li><strong>P4-B11 (Track A A3–A4 PASS):</strong> Approval recovery reopen, history reconciliation, delayed DB switches (<code>db_a &lt;-&gt; db_b</code>), active chart dividend repaint, viewport <code>8..55</code> preservation, warm/reopened Raw and Adjusted modes, and raw <code>.eod</code> immutability passed on portable <code>20261213.165120</code> (<code>tmp/fixtures/Phase4-Windows-Acceptance-20261213/</code>). Production live-database interruption/approval and the pending dividend eligibility decision remain open.</li>
+        <li><strong>P4-C (Optional Reference Plugin Proof, deferred):</strong> Implement a tiny market-agnostic CSV/HTTP feed plugin (e.g. <code>eod-plugin-stooq</code> &lt;250 lines) exercising <code>DataFeedHostV1::ingest_bars</code> + <code>ExchangeProfile</code> to prove plug-and-play extensibility.</li>
       </ul>
-      <div class="gate"><strong>Acceptance Gate:</strong> <code>rg -i "nse|bse|bhavcopy|nifty|bse_security_code" crates/eod-core</code> returns 0 production matches; both profiles pass <code>rustfmt --check</code>, targeted Cargo tests, <code>typecheck:renderer</code>, and <code>npm run test</code>.</div>
+      <div class="gate"><strong>Original isolation gate unresolved:</strong> <code>crates/eod-core</code> is absent; a zero-file search is not a pass. Review the shared shell and renderer separately from legacy compatibility and gated India code. <strong>Build and test target:</strong> both profiles pass <code>rustfmt --check</code>, targeted Cargo tests, <code>typecheck:renderer</code>, and <code>npm run test</code>.</div>
     </article>
   </section>
 

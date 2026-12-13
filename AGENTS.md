@@ -74,3 +74,8 @@ Project root: `E:\TA Projects\EOD Charting Platform`
 - The user rebuilds portable Windows manually. After routine code changes, run focused checks and leave the release Tauri shell EXE, installer, and portable builds/staging to the user. Report when their portable rebuild is needed to use runtime changes.
 - Build release executables or packages only with explicit user approval. Explain the diagnostic need before requesting a build for a build-specific failure. Focused Rust test-harness compilation remains allowed for required tests.
 - Do not regenerate build metadata or stage portable outputs as routine completion steps.
+
+<!-- entire-agent:begin -->
+Read .entire/agent-guide.md for this repository's workflow, source inspection, and verification guidance.
+@.entire/agent-guide.md
+<!-- entire-agent:end -->

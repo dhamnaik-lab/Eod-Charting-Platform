@@ -8,6 +8,7 @@ export default defineConfig({
     exclude: [
       ...configDefaults.exclude,
       '**/EOD Charting Platform Source Audit/**',
+      '**/.worktrees/**',
       '**/backups/**',
       '**/dist/**',
       '**/release/**',

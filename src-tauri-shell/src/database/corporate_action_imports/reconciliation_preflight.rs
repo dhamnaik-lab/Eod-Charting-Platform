@@ -786,6 +786,73 @@ fn diagnose_financial_terms(
     }
 }
 
+// Quick Resolve is an operation for unresolved rows. Pending imports instead
+// need a read-only check of the dated evidence retained during preparation.
+fn pending_event_history(
+    c: &Connection,
+    raw: &CorporateActionImportRow,
+    current_isin: Option<&str>,
+) -> AppResult<Option<String>> {
+    let (Some(symbol), Some(isin), Some(date), Some(current)) = (
+        raw.symbol.as_deref(),
+        raw.isin.as_deref(),
+        raw.ex_date.as_deref(),
+        current_isin,
+    ) else {
+        return Ok(None);
+    };
+    if raw.review_status != "PENDING"
+        || raw.parse_status != "PARSED"
+        || raw.approved_corporate_action_id.is_some()
+        || !matches!(raw.action_type.as_str(), "SPLIT" | "BONUS")
+        || !matches!(
+            (raw.exchange.as_str(), raw.source.as_str()),
+            ("NSE", "NSE_API") | ("BSE", "BSE_API")
+        )
+        || !super::split_isin_price_proof::same_equity_issuer(isin, current)
+        || !super::has_instrument_isin_history_evidence(c, &raw.exchange, symbol, isin, Some(date))?
+    {
+        return Ok(None);
+    }
+    if raw.exchange == "BSE" {
+        let Some(code) = raw
+            .bse_scrip_code
+            .as_deref()
+            .filter(|s| !s.trim().is_empty())
+        else {
+            return Ok(None);
+        };
+        if !matches!(
+            super::find_bse_instrument_by_security_code(c, code)?,
+            super::IsinInstrumentMatch::Unique((owner, _, _, _)) if owner == symbol
+        ) {
+            return Ok(None);
+        }
+    }
+    let source: Option<String> = c
+        .query_row(
+            "SELECT CASE WHEN COUNT(*) = 1 THEN MAX(source) END
+             FROM instrument_isin_history
+             WHERE exchange=?1 AND symbol=?2 AND isin=?3 AND effective_date=?4
+               AND NOT EXISTS (SELECT 1 FROM instruments WHERE exchange=?1
+                 AND symbol<>?2 AND COALESCE(is_active,1)=1
+                 AND UPPER(TRIM(isin)) IN (?3,?5))",
+            params![raw.exchange, symbol, isin, date, current],
+            |row| row.get(0),
+        )
+        .map_err(|e| e.to_string())?;
+    let detail = match source.as_deref() {
+        Some("VERIFIED_PRICE_SCAN") => {
+            "Scan-derived history is not independent official confirmation."
+        }
+        Some(s) if s == raw.source => "The recorded source matches the import provider.",
+        _ => return Ok(None),
+    };
+    Ok(Some(format!(
+        "Exact event-date ISIN history for {symbol} on {date}. {detail} Current ISIN differs. Writer rechecks still apply."
+    )))
+}
+
 fn diagnose_bse_identity(
     c: &Connection,
     r: &mut CorporateActionReconciliationPreflightRow,
@@ -811,6 +878,11 @@ fn diagnose_bse_identity(
                 .is_some_and(|(raw, current)| {
                     !raw.trim().is_empty() && raw.trim().eq_ignore_ascii_case(current.trim())
                 });
+            let history = if instrument.is_active && !exact {
+                pending_event_history(c, raw, instrument.isin.as_deref())?
+            } else {
+                None
+            };
             r.identity.candidates.push(R1ACandidate {
                 symbol: instrument.symbol,
                 exchange: instrument.exchange,
@@ -818,11 +890,21 @@ fn diagnose_bse_identity(
                 is_active: instrument.is_active,
                 evidence: vec![evidence(
                     "find_instrument_record",
-                    "EXACT_BSE_INSTRUMENT",
+                    if history.is_some() {
+                        "BSE_CODE_AND_EVENT_DATE_ISIN"
+                    } else {
+                        "EXACT_BSE_INSTRUMENT"
+                    },
                     None,
                     None,
                 )],
             });
+            if let Some(description) = history {
+                r.identity.proof_owner = Some("BSE security code / instrument_isin_history".into());
+                r.identity.proof_state = "PASS".into();
+                r.identity.proof_description = Some(description);
+                return Ok(true);
+            }
             if exact && instrument.is_active {
                 r.identity.proof_state = "PASS".into();
                 r.identity.proof_description=Some("Exact current BSE symbol/ISIN match; historical identity and current writer checks remain required.".into());
@@ -1082,20 +1164,39 @@ fn evaluate_row(
                             .zip(active[0].isin.as_deref())
                             .map(|(a, b)| a.trim().eq_ignore_ascii_case(b.trim()))
                             .unwrap_or(false);
+                    let history = if !exact
+                        && active.len() == 1
+                        && active[0].exchange == raw.exchange
+                        && Some(active[0].symbol.as_str()) == raw.symbol.as_deref()
+                    {
+                        pending_event_history(c, &raw, active[0].isin.as_deref())?
+                    } else {
+                        None
+                    };
                     match build_resolution_hint_for_import_row(c, &raw) {
                         Ok(h) => {
                             if r.identity.proof_state != "ERROR" {
-                                r.identity.proof_state = if exact || h.quick_resolvable {
-                                    "PASS"
-                                } else {
-                                    "BLOCKED"
-                                }
-                                .into();
+                                r.identity.proof_state =
+                                    if exact || history.is_some() || h.quick_resolvable {
+                                        "PASS"
+                                    } else {
+                                        "BLOCKED"
+                                    }
+                                    .into();
                                 r.identity.proof_owner = Some(
                                     "build_resolution_hint_for_import_row / exact active candidate"
                                         .into(),
                                 );
-                                r.identity.proof_description = Some(safe_message(&h.message));
+                                r.identity.proof_description = if let Some(description) = history {
+                                    r.identity.proof_owner = Some("instrument_isin_history".into());
+                                    Some(description)
+                                } else if exact {
+                                    Some("Exact current active symbol and ISIN.".into())
+                                } else if raw.review_status == "PENDING" {
+                                    Some("Pending identity lacks unambiguous qualifying dated evidence.".into())
+                                } else {
+                                    Some(safe_message(&h.message))
+                                };
                             }
                             if h.quick_resolvable && raw.review_status == "UNRESOLVED" {
                                 plan(

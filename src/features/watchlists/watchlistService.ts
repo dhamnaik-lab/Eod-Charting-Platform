@@ -1,6 +1,7 @@
 import {
   requireDesktopApi,
   type InstrumentKey,
+  type OfficialWatchlistUpdateInput,
   type SourceLinkedWatchlistReplaceInput,
   type Watchlist,
   type WatchlistCreateInput,
@@ -48,12 +49,7 @@ export async function removeInstrumentFromWatchlist(
   });
 }
 
-export async function applyOfficialWatchlistUpdate(input: {
-  watchlistId: number;
-  symbolsToAdd: Array<{ symbol: string; exchange: string }>;
-  symbolsToRemove: Array<{ symbol: string; exchange: string }>;
-  lastSyncedAt: string;
-}): Promise<void> {
+export async function applyOfficialWatchlistUpdate(input: OfficialWatchlistUpdateInput): Promise<void> {
   await requireDesktopApi().applyOfficialWatchlistUpdate(input);
 }
 

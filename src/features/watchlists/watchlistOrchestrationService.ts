@@ -1,4 +1,4 @@
-import { getDesktopApi, type AppSnapshot, type InstrumentKey, type Watchlist, type WatchlistCreateInput } from '@/platform';
+import { getDesktopApi, requireDesktopApi, type AppSnapshot, type InstrumentKey, type Watchlist, type WatchlistCreateInput } from '@/platform';
 import { type OfficialWatchlistSourceId } from '@/plugins/india-bhavcopy/watchlists/officialWatchlistProviders';
 import {
   type OfficialImportResult,
@@ -233,6 +233,22 @@ export async function deleteWatchlistAndRefresh(
   return refreshWatchlistsStateOrThrow(snapshot, selectedWatchlistId);
 }
 
+function officialDatabaseIdentity(snapshot: AppSnapshot | null): string {
+  if (!snapshot?.databaseIdentity) throw new Error('Reload the active database before syncing watchlists.');
+  return snapshot.databaseIdentity;
+}
+
+async function refreshOfficialWatchlists(snapshot: AppSnapshot | null, selected: number | null) {
+  const current = await requireDesktopApi().getAppSnapshot({ includeStats: false, includeWatchlists: true });
+  if (current.databaseIdentity !== officialDatabaseIdentity(snapshot)) {
+    throw new Error('Database changed during watchlist sync.');
+  }
+  return {
+    watchlists: current.watchlists,
+    selectedWatchlistId: resolveSelectedWatchlistId(current.watchlists, selected),
+  };
+}
+
 export async function importOfficialWatchlistsAndRefresh(
   snapshot: AppSnapshot | null,
   selectedWatchlistId: number | null,
@@ -246,10 +262,11 @@ export async function importOfficialWatchlistsAndRefresh(
     snapshot?.watchlists ?? [],
     sourceId,
     groupIds,
+    officialDatabaseIdentity(snapshot),
   );
 
   return {
-    refreshedState: await refreshWatchlistsStateOrThrow(
+    refreshedState: await refreshOfficialWatchlists(
       snapshot,
       result.selectWatchlistId ?? selectedWatchlistId,
     ),
@@ -270,10 +287,10 @@ export async function updateOfficialWatchlistAndRefresh(
   }
 
   const { runOfficialWatchlistUpdate } = await loadOfficialWatchlistImportService();
-  const result = await runOfficialWatchlistUpdate(watchlist);
+  const result = await runOfficialWatchlistUpdate(watchlist, officialDatabaseIdentity(snapshot));
 
   return {
-    refreshedState: await refreshWatchlistsStateOrThrow(snapshot, selectedWatchlistId),
+    refreshedState: await refreshOfficialWatchlists(snapshot, selectedWatchlistId),
     toast: buildOfficialUpdateToast(result),
   };
 }
@@ -310,7 +327,7 @@ export async function updateAllOfficialWatchlistsAndRefresh(
 
   for (const watchlist of officialWatchlists) {
     try {
-      const result = await runOfficialWatchlistUpdate(watchlist);
+      const result = await runOfficialWatchlistUpdate(watchlist, officialDatabaseIdentity(snapshot));
       updated += 1;
       summary.added += result.added;
       summary.removed += result.removed;
@@ -327,7 +344,7 @@ export async function updateAllOfficialWatchlistsAndRefresh(
   }
 
   return {
-    refreshedState: await refreshWatchlistsStateOrThrow(snapshot, selectedWatchlistId),
+    refreshedState: await refreshOfficialWatchlists(snapshot, selectedWatchlistId),
     toast: buildUpdateAllOfficialWatchlistsToast(
       updated,
       officialWatchlists.length,

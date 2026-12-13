@@ -2,7 +2,10 @@ import React, { useEffect, useId, useMemo, useRef, useState } from 'react';
 import { topModal } from '@/features/app/useDialogFocus';
 import { createPortal } from 'react-dom';
 import type { CorporateActionImportRow } from '@/platform';
-import { CLASSIC_ACTION_TYPES, CLASSIC_DEFAULT_SORT, classicIdentityLabel, classicVisibleEvents, classicVisibleReadyIds, groupClassicActionRows, type ClassicActionRow, type ClassicStatusFilter, isClassicIssue } from './corporateActionClassicModel';
+import { CLASSIC_ACTION_TYPES, CLASSIC_DEFAULT_SORT, classicIdentityLabel, classicVisibleEvents, classicVisibleReadyIds,
+  classicEmptyMessage, classicTotals, filterClassicComponents, groupClassicActionRows, type ClassicActionRow,
+  type ClassicStatusFilter, type classicSelection, isClassicIssue } from './corporateActionClassicModel';
+import type { FetchAttempt } from '../workflow/corporateActionNormalFetchHistory';
 import './corporateActionClassicWorkspace.css';
 
 export interface ClassicMenuItem { label: string; onClick: () => void; disabled?: boolean }
@@ -54,7 +57,41 @@ export function CorporateActionClassicDialog({ title, onClose, children, classNa
   </div></div>;
 }
 
+export function ClassicApprovalReview({ database, review, evidence }: {
+  database: string;
+  review: NonNullable<ReturnType<typeof classicSelection>>;
+  evidence: (row: CorporateActionImportRow) => string;
+}) {
+  const { events, attempt } = review;
+  return <div className="ca-classic-review">
+    <strong>{classicTotals(events)} · {review.exchanges} · {review.types}</strong>
+    <p>Database <b>{database}</b><br />Selected ex-dates {review.dates}</p>
+    <p>{attempt ? <>Latest request · {attempt.fromDate} to {attempt.toDate} · {attempt.results.map(item =>
+      `${item.exchange} (${item.state})`).join(', ')}. Dates alone cannot prove a source match.</> : 'Latest fetch window unknown.'}</p>
+    {events.some(event => event.outside) && <strong role="alert">Includes events outside the latest fetch request.</strong>}
+    {events.map(event => <section key={event.key}>
+      <strong>{event.rows[0].record.exchange} · {classicIdentityLabel(event.rows[0].record)} · {event.rows[0].record.exDate ?? 'Ex-date unknown'}
+        {event.outside ? ' · Outside latest fetch' : event.outside == null ? ' · Scope unknown' : ''}</strong>
+      {event.rows.map(({record:r,terms}) => <div key={r.id}>
+        <p>#{r.id} · {r.actionType} · {terms}<br />ISIN {r.isin ?? 'unknown'}{r.bseScripCode && ` · BSE code ${r.bseScripCode}`}</p>
+        {r.actionType === 'SPLIT' || r.actionType === 'BONUS'
+          ? <p>{r.factor != null && r.factor > 0 ? `Indicative earlier prices ÷ ${r.factor}, volume × ${r.factor}` : 'Price and volume factor unknown'}</p>
+          : <p>Price factor {r.priceFactor ?? 'unknown'} · volume unchanged</p>}
+        <details><summary>{r.source} · Evidence for #{r.id}</summary>
+          <p>{r.purposeRaw}</p><div style={{whiteSpace:'pre-wrap'}}>{evidence(r)}</div>
+        </details>
+      </div>)}
+    </section>)}
+  </div>;
+}
+
 export interface CorporateActionClassicWorkspaceProps {
+  visibleIds?: ReadonlySet<number>;
+  validated?: boolean;
+  attempt?: FetchAttempt | null;
+  priorSuccess?: string;
+  onRetry?: (exchange: 'NSE' | 'BSE') => void;
+  onOpenDatabase?: () => void;
   rows: readonly ClassicActionRow[];
   loadedCount: number;
   selectedIds: ReadonlySet<number>;
@@ -74,7 +111,7 @@ export interface CorporateActionClassicWorkspaceProps {
   onFetch: () => void;
   onValidate: () => void;
   readOnly?: boolean;
-  onClearFilters: () => void;
+  onClearFilters: (showAll?: boolean) => void;
   onExchangeChange: (value: string) => void;
   onDateChange: (from: string, to: string) => void;
   onTypesChange: (value: string[]) => void;
@@ -149,12 +186,35 @@ export function CorporateActionClassicWorkspace(p: CorporateActionClassicWorkspa
   const scrollRef = useRef<HTMLDivElement>(null);
   const rootRef = useRef<HTMLDivElement>(null);
   const searchRef = useRef<HTMLInputElement>(null);
-  const events = useMemo(() => groupClassicActionRows(p.rows), [p.rows]);
-  const visible = useMemo(() => classicVisibleEvents(events,statusFilter,sort,p.search,tableExchange),[events,statusFilter,sort,p.search,tableExchange]);
+  const allEvents = useMemo(() => groupClassicActionRows(p.rows), [p.rows]);
+  const events = useMemo(() => {
+    const filtered = p.visibleIds ? filterClassicComponents(allEvents, p.visibleIds) : allEvents;
+    return classicVisibleEvents(filtered, 'all', sort, p.search, tableExchange);
+  }, [allEvents,p.visibleIds,sort,p.search,tableExchange]);
+  const visible = useMemo(() => events.filter(event => statusFilter === 'all' ||
+    (statusFilter === 'issues' ? isClassicIssue(event) : statusFilter === event.category)),[events,statusFilter]);
+  const outcomes = [['ready','Ready'],['checking','Unchecked'],['waiting','Waiting'],['review','Review'],
+    ['later','Deferred'],['processed','Processed'],['informational','Info'],['approved','Approved']] as const;
+  const counts = useMemo(() => {
+    const totals = new Map<ClassicStatusFilter,number>();
+    for (const event of events) totals.set(event.category, (totals.get(event.category) ?? 0) + 1);
+    return totals;
+  },[events]);
   const readyIds = useMemo(() => classicVisibleReadyIds(visible),[visible]);
   const laterCount = useMemo(() => events.filter(event => event.category === 'later').length, [events]);
   const issueCount = useMemo(() => events.filter(isClassicIssue).length, [events]);
-  const selected = readyIds.filter(id => p.selectedIds.has(id));
+  const readyEvents = visible.filter(event => event.ready);
+  const selectedEvents = readyEvents.filter(event => event.rows.every(item => p.selectedIds.has(item.record.id)));
+  const selected = classicVisibleReadyIds(selectedEvents);
+  const showAll = () => {
+    p.onClearFilters(true);
+    setTableExchange('all');
+    setStatusFilter('all');
+    setSort(CLASSIC_DEFAULT_SORT);
+  };
+  const filtered = Boolean(p.search.trim() || statusFilter !== 'ready' || tableExchange !== 'all' ||
+    p.types.length !== CLASSIC_ACTION_TYPES.length || (p.visibleIds && p.visibleIds.size !== p.rows.length));
+  const attempt = p.attempt;
   const focused = visible.find(event => event.key === focusedId) ?? visible[0];
   const start = Math.max(0, Math.min(visible.length - 1, Math.floor(scrollTop / rowHeight) - 8));
   const end = Math.min(visible.length, start + Math.ceil(viewport.height / rowHeight) + 16);
@@ -183,17 +243,39 @@ export function CorporateActionClassicWorkspace(p: CorporateActionClassicWorkspa
     if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'f') { event.preventDefault(); searchRef.current?.focus(); }
   }}>
     {!reviewOnly && <div className="ca-classic-toolbar" aria-label="Corporate Action commands">
-      <button type="button" disabled={p.busy || !p.hasDatabase || !p.fromDate || !p.toDate || p.fromDate > p.toDate} onClick={p.onFetch}>Fetch Data</button>
+      <button type="button" title="Fetch from Officials for the selected exchange and dates" disabled={p.busy || !p.hasDatabase || !p.fromDate || !p.toDate || p.fromDate > p.toDate} onClick={p.onFetch}>Fetch Data</button>
       <button type="button" title="Check all outstanding pending dates. Table exchange, Type, Status and Find only filter the table." disabled={p.busy || !p.hasDatabase} onClick={p.onValidate}>Load &amp; Validate</button>
-      <CorporateActionClassicMenu label="Approve…" primary items={[
-        {label:`Approve selected (${selected.length})`,disabled:p.busy || !p.hasDatabase || p.approved || selected.length === 0,onClick:()=>p.onApprove('selected',readyIds)},
-        {label:`Approve all filtered Ready (${readyIds.length})`,disabled:p.busy || !p.hasDatabase || p.approved || readyIds.length === 0,onClick:()=>p.onApprove('all-ready',readyIds)},
+      <CorporateActionClassicMenu label="Approve Ready…" primary items={[
+        {label:`Approve selected (${classicTotals(selectedEvents)})`,disabled:p.busy || !p.hasDatabase || p.approved || selected.length === 0,onClick:()=>p.onApprove('selected',selected)},
+        {label:`Approve all filtered Ready (${classicTotals(readyEvents)})`,disabled:p.busy || !p.hasDatabase || p.approved || readyIds.length === 0,onClick:()=>p.onApprove('all-ready',readyIds)},
       ]} />
       <label className="ca-classic-exchange">Exchange:<select aria-label="Official fetch exchange scope" value={p.exchange} disabled={p.busy} onChange={event=>p.onExchangeChange(event.target.value)}>
         <option value="BOTH">NSE + BSE</option><option value="NSE">NSE</option><option value="BSE">BSE</option>
       </select></label>
       <div className="ca-classic-inline-dates">{dateFields}</div>
       <details className="ca-classic-menu ca-classic-fetch-options"><summary>Fetch dates only</summary><div className="ca-classic-menu-items ca-classic-date-popup">{dateFields}</div></details>
+    </div>}
+    {!reviewOnly && p.hasDatabase && (attempt || p.priorSuccess) && <div className="ca-classic-receipts" aria-label="Official collection results">
+      <div className="ca-fetch-line">
+        {attempt && <span>{attempt.fromDate} to {attempt.toDate}{attempt.forceRefresh && ' · forced'}</span>}
+        {attempt?.results.map(item => {
+          const retryable = item.state !== 'Complete' && item.state !== 'Fetching';
+          return <div key={item.exchange} className="ca-fetch-result" data-state={item.state}>
+            <strong>{item.exchange} · {item.state}</strong>
+            {item.detail && !retryable && <span>{item.detail}</span>}
+            {item.detail.includes('BSE security-code identity source unavailable') && <span>Security-code mapping unavailable</span>}
+            {p.onRetry && retryable &&
+              <button type="button" disabled={p.busy} onClick={()=>p.onRetry?.(item.exchange)}>
+                {attempt.forceRefresh ? 'Retry forced fetch' : 'Retry'} {item.exchange}
+              </button>}
+          </div>;
+        })}
+      </div>
+      {attempt ? <details className="ca-fetch-log">
+        <summary>Fetch details &amp; history</summary>
+        {attempt.results.map(item => <p key={item.exchange}><strong>{item.exchange} · {item.state}</strong> {item.detail}</p>)}
+        {p.priorSuccess && <p>Last successful fetch · {p.priorSuccess} · history only, coverage may differ</p>}
+      </details> : <span>Last successful fetch · {p.priorSuccess} · history only, coverage may differ</span>}
     </div>}
     <div className="ca-classic-toolbar ca-classic-filters" aria-label="Corporate Action filters">
       <ClassicTypeFilter types={p.types} onChange={types=>{p.onFilterChange();p.onTypesChange(types);}} />
@@ -216,8 +298,19 @@ export function CorporateActionClassicWorkspace(p: CorporateActionClassicWorkspa
       </div>
       <button type="button" disabled={!p.hasDatabase} onClick={p.onCurrentSymbol}>Current symbol</button>
       <button type="button" aria-pressed={detailsOpen} onClick={()=>setDetailsOpen(!detailsOpen)}>Details</button>
-      <button type="button" onClick={p.onClearFilters}>Clear filters</button>
+      <button type="button" onClick={()=>p.onClearFilters()}>Clear filters</button>
     </div>
+    {events.some(event => event.incomplete) && <div className="ca-classic-receipts" role="status">
+      Split/bonus companion hidden by filters. Show all to review both actions.
+    </div>}
+    {p.hasDatabase && <div className="ca-classic-toolbar ca-classic-outcomes" aria-label="Event counts before status filtering">
+      <button type="button" onClick={showAll}>Show all</button>
+      <span>Events</span>
+      {outcomes.map(([key,label]) => <button type="button" key={key} disabled={!counts.get(key)}
+        aria-pressed={statusFilter===key} onClick={()=>{p.onFilterChange();setStatusFilter(key);}}>
+        {label} {(counts.get(key) ?? 0).toLocaleString('en-IN')}
+      </button>)}
+    </div>}
     <div className="ca-classic-content">
       <div className="ca-classic-grid-scroll" ref={scrollRef} onScroll={event=>setScrollTop(event.currentTarget.scrollTop)}>
         <table className="ca-classic-table" aria-label="Corporate Actions" aria-rowcount={visible.length+1} tabIndex={0}
@@ -260,12 +353,17 @@ export function CorporateActionClassicWorkspace(p: CorporateActionClassicWorkspa
             {end<visible.length?<tr aria-hidden="true"><td colSpan={columns.length+1} style={{height:(visible.length-end)*rowHeight,padding:0,border:0}} /></tr>:null}
           </tbody>
         </table>
-        {!visible.length?<p className="ca-classic-empty" role="status">{p.search.trim()?'No matching events. Clear search or adjust the filters.':p.busy?'Checking corporate actions…':p.loadedCount?(statusFilter === 'ready' ? 'No Ready actions. Open Issues to see what is still blocked.' : 'No actions match these filters.'):'Fetch official actions, then choose Load & Validate.'}</p>:null}
+        {!visible.length && <p className="ca-classic-empty" role="status">
+          {reviewOnly && p.hasDatabase ? (p.loadedCount ? 'No matching events. Show all loaded records.' : 'No records loaded in this report.')
+            : classicEmptyMessage({hasDatabase:p.hasDatabase,busy:p.busy,validated:Boolean(p.validated),
+                attempted:Boolean(attempt || p.priorSuccess),filtered,events:allEvents})}
+          {!p.hasDatabase && p.onOpenDatabase && <button type="button" disabled={p.busy} onClick={p.onOpenDatabase}>Open database</button>}
+        </p>}
       </div>
       {detailsOpen && viewport.width>=1100?<aside className="ca-classic-inspector"><header><strong>Action details</strong><button type="button" onClick={()=>setDetailsOpen(false)}>Close</button></header>{details}</aside>:null}
     </div>
     <footer className="ca-classic-statusbar">
-      <span>Loaded {p.loadedCount.toLocaleString('en-IN')} · Shown {visible.length.toLocaleString('en-IN')} events · Ready {readyIds.length.toLocaleString('en-IN')} actions · Selected {selected.length}</span>
+      <span>Loaded {p.loadedCount.toLocaleString('en-IN')} actions · Shown {classicTotals(visible)} · Ready {readyIds.length.toLocaleString('en-IN')} actions · Selected {classicTotals(selectedEvents)}</span>
       <span role="status" aria-live="polite" title={p.message}>{p.message}</span>
       {p.progress?<ClassicProgress progress={p.progress} />:null}
       {p.canCancel?<button type="button" onClick={p.onCancel}>Cancel after current check</button>:null}

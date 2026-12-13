@@ -78,6 +78,7 @@ impl RegistryState {
 pub struct BackendPluginRegistry {
     state: RwLock<RegistryState>,
     approval_mint: HostApprovalMint,
+    degradation_listener: OnceLock<Box<dyn Fn(&str) + Send + Sync>>,
 }
 
 impl Default for BackendPluginRegistry {
@@ -91,6 +92,7 @@ impl BackendPluginRegistry {
         Self {
             state: RwLock::new(RegistryState::new()),
             approval_mint: HostApprovalMint::new_for_host_only(),
+            degradation_listener: OnceLock::new(),
         }
     }
 
@@ -210,6 +212,9 @@ impl BackendPluginRegistry {
         let mut seen: HashSet<String> = reserved_ids.iter().map(|id| (*id).to_string()).collect();
         let mut items = Vec::new();
         for plugin in &state.plugins {
+            if state.degraded_plugins.contains(plugin.manifest().id) {
+                continue;
+            }
             for menu in &plugin.manifest().menus {
                 if seen.insert(menu.id.clone()) {
                     items.push(menu.clone());
@@ -446,6 +451,22 @@ impl BackendPluginRegistry {
                 .collect::<Vec<_>>()
         };
 
+        #[cfg(feature = "plugin-india-bhavcopy")]
+        if !plugins
+            .iter()
+            .any(|plugin| plugin.manifest().id == "india-bhavcopy")
+        {
+            // A disabled hook must never turn protected data into generic CSV.
+            let guard = eod_plugin_india_bhavcopy::pre_import::IndiaPreImportHook;
+            if !matches!(guard.evaluate_nse_series(ctx), PreImportDecision::Allow)
+                || !matches!(guard.evaluate_nifty_review(ctx), PreImportDecision::Allow)
+            {
+                return Ok(PreImportDecision::Reject {
+                    reason: "India admission provider unavailable. Retry after recovery.".into(),
+                });
+            }
+        }
+
         let mut pending_review: Option<String> = None;
         for plugin in plugins {
             let Some(hook) = plugin.pre_import_hook() else {
@@ -501,10 +522,21 @@ impl BackendPluginRegistry {
         self.approval_mint.issued(grant)
     }
 
+    pub fn on_degradation(&self, listener: impl Fn(&str) + Send + Sync + 'static) {
+        let _ = self.degradation_listener.set(Box::new(listener));
+    }
+
     fn mark_degraded(&self, plugin_id: &str) {
-        self.write_state()
+        let changed = self
+            .write_state()
             .degraded_plugins
             .insert(plugin_id.to_string());
+        // Notify after releasing the lock. Dispatch already rejects degraded IDs.
+        if changed {
+            if let Some(listener) = self.degradation_listener.get() {
+                listener(plugin_id);
+            }
+        }
     }
 
     fn read_state(&self) -> std::sync::RwLockReadGuard<'_, RegistryState> {
@@ -1036,6 +1068,42 @@ mod tests {
             committed,
             json!({ "committedIds": [1], "scopeId": "ca-batch-001" })
         );
+    }
+
+    #[cfg(feature = "plugin-india-bhavcopy")]
+    #[test]
+    fn p4b5_degraded_admission_cannot_be_skipped() {
+        let registry = BackendPluginRegistry::new();
+        crate::india_plugins::register_builtin_plugins_into(&registry).unwrap();
+        let (sender, receiver) = std::sync::mpsc::channel();
+        registry.on_degradation(move |id| sender.send(id.to_owned()).unwrap());
+        registry.mark_degraded("india-bhavcopy");
+        assert_eq!(receiver.try_recv().unwrap(), "india-bhavcopy");
+        let mut ctx = PreImportContext {
+            exchange: "NSE".into(),
+            headers: vec!["SYMBOL".into(), "SctySrs".into()],
+            sample_symbols: vec!["ABC".into()],
+            source_file: None,
+        };
+        assert!(matches!(
+            registry.evaluate_pre_import(&ctx).unwrap(),
+            PreImportDecision::Reject { .. }
+        ));
+        ctx.exchange = "NSE_INDEX".into();
+        ctx.sample_symbols = vec!["NIFTY".into()];
+        assert!(matches!(
+            registry.evaluate_pre_import(&ctx).unwrap(),
+            PreImportDecision::Reject { .. }
+        ));
+        ctx.exchange = "NASDAQ".into();
+        assert_eq!(
+            registry.evaluate_pre_import(&ctx).unwrap(),
+            PreImportDecision::Allow
+        );
+        assert!(registry
+            .menu_contributions(&HashSet::new())
+            .iter()
+            .all(|item| !item.id.contains("bhavcopy")));
     }
 
     #[test]

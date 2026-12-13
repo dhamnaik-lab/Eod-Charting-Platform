@@ -144,12 +144,42 @@ impl BseSession {
 
     pub(super) fn fetch(&mut self, app: &AppHandle, scope: &Scope) -> AppResult<Vec<u8>> {
         check_cancel(&self.cancelled)?;
+        let (bytes, transport) = if scope.is_identity_master() {
+            crate::database::bse_identity_imports::fetch_active_mapping(
+                app,
+                &scope.url,
+                self.cancelled.clone(),
+            )?
+        } else {
+            self.fetch_actions(app, scope)?
+        };
+        check_cancel(&self.cancelled)?;
+        let capture_dir = app
+            .path()
+            .app_data_dir()
+            .map_err(|e| e.to_string())?
+            .join("official-source-captures/bse");
+        #[cfg(test)]
+        let capture_dir = self
+            .directories
+            .as_ref()
+            .map(|paths| paths.1.clone())
+            .unwrap_or(capture_dir);
+        retain_capture(&capture_dir, scope, &bytes, transport)?;
+        Ok(bytes)
+    }
+
+    fn fetch_actions(
+        &mut self,
+        app: &AppHandle,
+        scope: &Scope,
+    ) -> AppResult<(Vec<u8>, &'static str)> {
         #[cfg(test)]
         let directories = self.directories.clone();
         let client = &self.client;
         let warmed = &mut self.warmed;
         let cancelled = &self.cancelled;
-        let (bytes, transport) = route(
+        route(
             &mut self.browser_only,
             || {
                 if !*warmed {
@@ -199,21 +229,7 @@ impl BseSession {
                     Err("Automatic BSE browser collection is supported on Windows only.".into())
                 }
             },
-        )?;
-        check_cancel(&self.cancelled)?;
-        scope.validate(200, &bytes)?;
-        let capture_dir = app
-            .path()
-            .app_data_dir()
-            .map_err(|e| e.to_string())?
-            .join("official-source-captures/bse");
-        #[cfg(test)]
-        let capture_dir = directories
-            .as_ref()
-            .map(|paths| paths.1.clone())
-            .unwrap_or(capture_dir);
-        retain_capture(&capture_dir, scope, &bytes, transport)?;
-        Ok(bytes)
+        )
     }
 }
 
