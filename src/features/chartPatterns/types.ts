@@ -8,6 +8,25 @@ export type ChartPatternFamily =
 
 export type ChartPatternReliability = 'low' | 'medium' | 'high';
 
+export type ChartPatternScale = 'micro' | 'small' | 'medium' | 'large' | 'major';
+
+export interface ChartPatternQualityBreakdown {
+  /** Pattern structural completeness & interior candle containment (25%). */
+  geometry: number;
+  /** Pivot quality and boundary touches (15%). */
+  pivotTouches: number;
+  /** Trendline / boundary fit precision (15%). */
+  trendlineFit: number;
+  /** Consolidation volume dry-up vs breakout volume expansion (15%). */
+  volumeBehavior: number;
+  /** Pre-pattern trend alignment for reversals/continuations (10%). */
+  priorTrend: number;
+  /** Duration and ATR-normalized height proportions (10%). */
+  proportions: number;
+  /** Breakout clearance and directional candle strength (10%). */
+  breakoutStrength: number;
+}
+
 export interface ChartPatternTimeframeReliability {
   intraday: 0 | 1 | 2 | 3;
   daily: 0 | 1 | 2 | 3;
@@ -122,6 +141,10 @@ export interface ChartPatternGeometry {
 export interface ChartPatternResultDetails {
   family: ChartPatternFamily;
   confidence: number;
+  qualityScore?: number;
+  qualityBreakdown?: ChartPatternQualityBreakdown;
+  patternScale?: ChartPatternScale;
+  patternSpanBars?: number;
   patternStartDate?: string;
   patternEndDate: string;
   breakoutLevel?: number;

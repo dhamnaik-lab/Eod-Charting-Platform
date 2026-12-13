@@ -6,12 +6,17 @@ import {
   type ToolbarChartPatternEvaluationInput,
 } from '@/features/chartPatterns/evaluation';
 import { chartPatternScannerDefinitions, runChartPatternScanner } from '@/features/chartPatterns';
+import { enrichChartPatternResults } from '@/features/chartPatterns/qualityScoring';
 import { loadCompleteChartHistory, scannerHistoryMatchesChart } from '@/features/chartPatterns/scanService';
 import {
   buildToolbarChartPatternCacheKey,
   createToolbarChartPatternCache,
 } from '@/features/chartPatterns/toolbarChartPatternCache';
 import { runToolbarChartPatternEvaluation } from '@/features/chartPatterns/toolbarChartPatternService';
+import {
+  applyToolbarChartPatternPreferences,
+  DEFAULT_TOOLBAR_CHART_PATTERN_PREFERENCES,
+} from '@/features/chartPatterns/toolbarPreferences';
 import { getLoadedScannerPriceBasis, resolveScannerOverlayPriceBasis, sameScannerPriceBasis } from '@/plugins/scanner/scannerChartPriceBasis';
 import { buildScannerPatternMapEntries } from '@/plugins/scanner/scannerPatternMap';
 import { buildScannerTimeframeBars } from '@/plugins/scanner/scannerChartTimeframe';
@@ -50,6 +55,7 @@ function setup(afterRead?: (state: any) => void, timeframe: WorkspaceTimeframe =
     current: { evaluate: vi.fn(), evaluateToolbar, cancel: vi.fn(), dispose: vi.fn() },
   };
   const chartPatternScanRequestIdRef = { current: 0 };
+  const chartPatternPrefs = DEFAULT_TOOLBAR_CHART_PATTERN_PREFERENCES;
   const handler = loadNestedSourceFunction('src/components/Toolbar.tsx', 'handleRunChartPatternScan', {
     activeTab, isChartPatternActive:false, autoChartPatternsEnabled:false, setAutoChartPatternsEnabled:vi.fn(),
     scannerPatternMap:null, getDesktopApi:() => ({ getEodData }),
@@ -59,6 +65,8 @@ function setup(afterRead?: (state: any) => void, timeframe: WorkspaceTimeframe =
     createChartPatternEvaluationExecutor: () => chartPatternExecutorRef.current,
     toolbarPatternCacheRef: { current: createToolbarChartPatternCache() },
     createToolbarChartPatternCache, buildToolbarChartPatternCacheKey,
+    enrichChartPatternResults, applyToolbarChartPatternPreferences,
+    chartPatternPrefs, chartPatternPrefsKey: JSON.stringify(chartPatternPrefs),
     lastAutoScanRef: { current: null }, autoScanTimerRef: { current: null },
     chartPatternScanRequestIdRef, selectBestChartPatternResult:toolbar.selectBestChartPatternResult,
     chartPatternScannerDefinitions, buildScannerPatternMapEntries, getScannerChartLevels:toolbar.getScannerChartLevels,

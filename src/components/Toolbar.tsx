@@ -9,6 +9,7 @@ import {
   DEFAULT_TOOLBAR_CHART_PATTERN_IDS,
   resolveToolbarChartPatternSelection,
 } from '@/features/chartPatterns/evaluation';
+import { enrichChartPatternResults } from '@/features/chartPatterns/qualityScoring';
 import { loadCompleteChartHistory, scannerHistoryMatchesChart } from '@/features/chartPatterns/scanService';
 import {
   buildToolbarChartPatternCacheKey,
@@ -16,6 +17,18 @@ import {
   type ToolbarChartPatternCache,
 } from '@/features/chartPatterns/toolbarChartPatternCache';
 import { runToolbarChartPatternEvaluation } from '@/features/chartPatterns/toolbarChartPatternService';
+import {
+  ALL_CHART_PATTERN_SCALES,
+  applyToolbarChartPatternPreferences,
+  CHART_PATTERN_SCALE_LABELS,
+  DEFAULT_TOOLBAR_CHART_PATTERN_PREFERENCES,
+  readStoredToolbarChartPatternPreferences,
+  writeStoredToolbarChartPatternPreferences,
+  type ToolbarChartPatternDisplayMode,
+  type ToolbarChartPatternPreferences,
+  type ToolbarChartPatternSensitivity,
+} from '@/features/chartPatterns/toolbarPreferences';
+import type { ChartPatternScale } from '@/features/chartPatterns/types';
 import {
   createChartPatternEvaluationExecutor,
   type ChartPatternEvaluationExecutor,
@@ -70,9 +83,16 @@ export function Toolbar() {
   const [chartPatternSettingsOpen, setChartPatternSettingsOpen] = useState(false);
   const [chartPatternSearch, setChartPatternSearch] = useState('');
   const [enabledChartPatternIds, setEnabledChartPatternIds] = useState<string[]>(() => readStoredToolbarChartPatternIds());
+  const [chartPatternPrefs, setChartPatternPrefs] = useState<ToolbarChartPatternPreferences>(() =>
+    readStoredToolbarChartPatternPreferences(),
+  );
   const updateEnabledChartPatternIds = (nextIds: string[], isDefault = false) => {
     setEnabledChartPatternIds(nextIds);
     writeStoredToolbarChartPatternIds(isDefault ? null : nextIds);
+  };
+  const updateChartPatternPrefs = (nextPrefs: ToolbarChartPatternPreferences, isDefault = false) => {
+    setChartPatternPrefs(nextPrefs);
+    writeStoredToolbarChartPatternPreferences(isDefault ? null : nextPrefs);
   };
   const activeTab = getActiveChartTab(chartTabs, activeChartTabId);
   const activeDatabasePath = useChartStore((state) => state.snapshot?.activeDatabasePath ?? null);
@@ -121,6 +141,7 @@ export function Toolbar() {
   const activeLoadedDividendAdjusted = activeTab?.loadedDividendAdjusted ?? null;
   const activeLoadedRightsAdjusted = activeTab?.loadedRightsAdjusted ?? null;
   const enabledChartPatternIdsKey = enabledChartPatternIds.join(',');
+  const chartPatternPrefsKey = JSON.stringify(chartPatternPrefs);
 
   useEffect(() => {
     closeCustomFormulaDialog();
@@ -200,9 +221,10 @@ export function Toolbar() {
       scannerIds,
       minScore,
     });
+    const autoApplyKey = `${contextKey}|${chartPatternPrefsKey}`;
 
     if (
-      lastAutoScanRef.current?.key === contextKey &&
+      lastAutoScanRef.current?.key === autoApplyKey &&
       lastAutoScanRef.current.rawBars === activeRawBars
     ) {
       return;
@@ -239,6 +261,7 @@ export function Toolbar() {
     activeDatabasePath,
     isDatabaseTransitioning,
     enabledChartPatternIdsKey,
+    chartPatternPrefsKey,
   ]);
 
   useEffect(() => {
@@ -333,13 +356,15 @@ export function Toolbar() {
       scannerIds,
       minScore,
     });
+    const autoApplyKey = `${cacheKey}|${chartPatternPrefsKey}`;
 
     if (!fromAutoEffect) {
       setAutoChartPatternsEnabled?.(true);
     }
-    lastAutoScanRef.current = { key: cacheKey, rawBars: activeTab.rawBars };
+    lastAutoScanRef.current = { key: autoApplyKey, rawBars: activeTab.rawBars };
 
-    const applyResults = (results: ScannerResult[], bars: EodBar[]) => {
+    const applyResults = (enrichedResults: ScannerResult[], bars: EodBar[]) => {
+      const results = applyToolbarChartPatternPreferences(enrichedResults, bars, chartPatternPrefs);
       const definitionsMap = new Map(chartPatternScannerDefinitions.map((def) => [def.id, def]));
       const instrumentEntries = buildScannerPatternMapEntries(
         results.filter((r) => r.exchange === instrument.exchange && r.symbol === instrument.symbol),
@@ -369,12 +394,14 @@ export function Toolbar() {
         return;
       }
 
-      // ACP-01: draw every recognised historical episode, not only the best one.
-      // The selected overlay below stays the focus; the map carries the rest of the
-      // chart's history with its geometry already visible.
-      const mapEntries = instrumentEntries.filter(
-        (entry) => !bestResult || entry.date !== bestResult.date || entry.scannerId !== bestResult.scannerId,
-      );
+      // ACP-01 / ACP-04B: draw every filtered historical episode into the Pattern Map
+      // unless the user selected "Latest pattern only" display mode.
+      const mapEntries =
+        chartPatternPrefs.displayMode === 'latest-only'
+          ? []
+          : instrumentEntries.filter(
+              (entry) => !bestResult || entry.date !== bestResult.date || entry.scannerId !== bestResult.scannerId,
+            );
       if (mapEntries.length > 0) {
         showScannerPatternMap(mapEntries);
         setScannerPatternMapVisibleGeometry(true);
@@ -509,12 +536,15 @@ export function Toolbar() {
         return;
       }
 
-      const results = evaluation.results;
+      // ACP-04A: enrich matched episodes with strictly causal dynamic quality scores and
+      // 5-tier scale tags before caching, so Display/Sensitivity/Scale/Overlap toggles
+      // re-filter cached results instantaneously.
+      const enrichedResults = enrichChartPatternResults(evaluation.results, bars);
       const cache =
         toolbarPatternCacheRef.current ??
         (toolbarPatternCacheRef.current = createToolbarChartPatternCache());
-      cache.set(cacheKey, activeTab.rawBars, results);
-      applyResults(results, bars);
+      cache.set(cacheKey, activeTab.rawBars, enrichedResults);
+      applyResults(enrichedResults, bars);
     } catch (error) {
       if (scanRequestId !== chartPatternScanRequestIdRef.current) {
         return;
@@ -690,6 +720,8 @@ export function Toolbar() {
         <ToolbarChartPatternSettingsModal
           enabledIds={enabledChartPatternIds}
           autoEnabled={autoChartPatternsEnabled}
+          preferences={chartPatternPrefs}
+          onChangePreferences={updateChartPatternPrefs}
           onToggleAuto={(nextEnabled) => {
             if (!nextEnabled) {
               if (autoScanTimerRef.current !== null) {
@@ -941,6 +973,8 @@ export function writeStoredToolbarChartPatternIds(ids: string[] | null): void {
 interface ToolbarChartPatternSettingsModalProps {
   enabledIds: string[];
   autoEnabled: boolean;
+  preferences: ToolbarChartPatternPreferences;
+  onChangePreferences: (nextPrefs: ToolbarChartPatternPreferences, isDefault?: boolean) => void;
   onToggleAuto: (enabled: boolean) => void;
   search: string;
   onSearchChange: (value: string) => void;
@@ -952,6 +986,8 @@ interface ToolbarChartPatternSettingsModalProps {
 function ToolbarChartPatternSettingsModal({
   enabledIds,
   autoEnabled,
+  preferences,
+  onChangePreferences,
   onToggleAuto,
   search,
   onSearchChange,
@@ -960,6 +996,7 @@ function ToolbarChartPatternSettingsModal({
   onScanNow,
 }: ToolbarChartPatternSettingsModalProps) {
   const enabledSet = new Set(enabledIds);
+  const enabledScaleSet = new Set<ChartPatternScale>(preferences.enabledScales);
   const query = search.trim().toLowerCase();
   const categories = Array.from(
     chartPatternScannerDefinitions.reduce((map, def) => {
@@ -996,6 +1033,19 @@ function ToolbarChartPatternSettingsModal({
     onChangeIds(chartPatternScannerDefinitions.map((d) => d.id).filter((dId) => next.has(dId)));
   };
 
+  const toggleScale = (scale: ChartPatternScale) => {
+    const next = new Set(enabledScaleSet);
+    if (next.has(scale)) {
+      next.delete(scale);
+    } else {
+      next.add(scale);
+    }
+    onChangePreferences({
+      ...preferences,
+      enabledScales: ALL_CHART_PATTERN_SCALES.filter((s) => next.has(s)),
+    });
+  };
+
   return (
     <div
       role="dialog"
@@ -1014,9 +1064,9 @@ function ToolbarChartPatternSettingsModal({
     >
       <div
         style={{
-          width: 560,
+          width: 580,
           maxWidth: '94vw',
-          maxHeight: '82vh',
+          maxHeight: '84vh',
           display: 'flex',
           flexDirection: 'column',
           background: 'var(--bg2)',
@@ -1048,35 +1098,82 @@ function ToolbarChartPatternSettingsModal({
 
         <div
           style={{
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'space-between',
+            display: 'grid',
             gap: 8,
             padding: '8px 14px',
             borderBottom: '1px solid var(--border)',
             background: 'var(--bg2)',
+            fontSize: 11.5,
           }}
         >
-          <label
-            style={{
-              display: 'inline-flex',
-              alignItems: 'center',
-              gap: 6,
-              fontSize: 12,
-              fontWeight: 600,
-              cursor: 'pointer',
-            }}
-          >
-            <input
-              type="checkbox"
-              checked={autoEnabled}
-              onChange={(event) => onToggleAuto(event.target.checked)}
-            />
-            Auto-recognize on symbol &amp; timeframe changes
-          </label>
-          <span style={{ fontSize: 11, color: 'var(--text-dim)' }}>
-            {autoEnabled ? 'Active' : 'Off'}
-          </span>
+          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8, flexWrap: 'wrap' }}>
+            <label style={{ display: 'inline-flex', alignItems: 'center', gap: 6, fontSize: 12, fontWeight: 600, cursor: 'pointer' }}>
+              <input
+                type="checkbox"
+                checked={autoEnabled}
+                onChange={(event) => onToggleAuto(event.target.checked)}
+              />
+              Auto-recognize on symbol &amp; timeframe changes
+            </label>
+            <label style={{ display: 'inline-flex', alignItems: 'center', gap: 6, cursor: 'pointer' }}>
+              <input
+                type="checkbox"
+                checked={preferences.avoidOverlaps}
+                onChange={(event) =>
+                  onChangePreferences({ ...preferences, avoidOverlaps: event.target.checked })
+                }
+              />
+              Avoid overlapping drawings (keep nested)
+            </label>
+          </div>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 12, flexWrap: 'wrap' }}>
+            <label style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
+              <span style={{ color: 'var(--text-dim)', fontWeight: 600 }}>Display</span>
+              <select
+                value={preferences.displayMode}
+                onChange={(event) =>
+                  onChangePreferences({
+                    ...preferences,
+                    displayMode: event.target.value as ToolbarChartPatternDisplayMode,
+                  })
+                }
+                style={toolbarSelectStyle}
+              >
+                <option value="all-visible">All visible patterns</option>
+                <option value="latest-only">Latest pattern only</option>
+              </select>
+            </label>
+            <label style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
+              <span style={{ color: 'var(--text-dim)', fontWeight: 600 }}>Quality Sensitivity</span>
+              <select
+                value={preferences.sensitivity}
+                onChange={(event) =>
+                  onChangePreferences({
+                    ...preferences,
+                    sensitivity: event.target.value as ToolbarChartPatternSensitivity,
+                  })
+                }
+                style={toolbarSelectStyle}
+              >
+                <option value="conservative">Conservative (75+)</option>
+                <option value="balanced">Balanced (55+)</option>
+                <option value="aggressive">Aggressive (All)</option>
+              </select>
+            </label>
+          </div>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+            <span style={{ color: 'var(--text-dim)', fontWeight: 600 }}>Pattern Size:</span>
+            {ALL_CHART_PATTERN_SCALES.map((scale) => (
+              <label key={scale} style={{ display: 'inline-flex', alignItems: 'center', gap: 4, cursor: 'pointer' }}>
+                <input
+                  type="checkbox"
+                  checked={enabledScaleSet.has(scale)}
+                  onChange={() => toggleScale(scale)}
+                />
+                <span>{CHART_PATTERN_SCALE_LABELS[scale]}</span>
+              </label>
+            ))}
+          </div>
         </div>
 
         <div
@@ -1109,10 +1206,19 @@ function ToolbarChartPatternSettingsModal({
           <button
             type="button"
             style={actionButtonStyle}
-            onClick={() => onChangeIds(DEFAULT_TOOLBAR_CHART_PATTERN_IDS, true)}
-            title="Restore default 40 confirmed macro patterns"
+            onClick={() => {
+              onChangeIds(DEFAULT_TOOLBAR_CHART_PATTERN_IDS, true);
+              onChangePreferences(
+                {
+                  ...DEFAULT_TOOLBAR_CHART_PATTERN_PREFERENCES,
+                  enabledScales: [...DEFAULT_TOOLBAR_CHART_PATTERN_PREFERENCES.enabledScales],
+                },
+                true,
+              );
+            }}
+            title="Restore default 40 confirmed macro patterns and display settings"
           >
-            Default Macro ({DEFAULT_TOOLBAR_CHART_PATTERN_IDS.length})
+            Reset Defaults
           </button>
           <button
             type="button"
@@ -1263,8 +1369,8 @@ function selectBestChartPatternResult(results: ScannerResult[], bars?: EodBar[])
     const geometryDelta = getChartPatternGeometryRank(b) - getChartPatternGeometryRank(a);
     if (geometryDelta !== 0) return geometryDelta;
 
-    // 4. Score
-    return (b.score ?? 0) - (a.score ?? 0);
+    // 4. Dynamic quality score (fallback to detector score)
+    return (b.chartPattern?.qualityScore ?? b.score ?? 0) - (a.chartPattern?.qualityScore ?? a.score ?? 0);
   })[0] ?? null;
 }
 
