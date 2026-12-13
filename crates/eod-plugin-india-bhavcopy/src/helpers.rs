@@ -95,7 +95,7 @@ pub fn validate_official_watchlist_url(
 
     let host_part = match authority.split_once(':') {
         Some((host, port)) => {
-            if port.is_empty() || !port.chars().all(|ch| ch.is_ascii_digit()) {
+            if port != "443" {
                 return Err(format!(
                     "Unsupported official watchlist source host: {raw_url}"
                 ));

@@ -276,6 +276,21 @@ pub struct ExternalPluginModuleReadResult {
     pub code: String,
 }
 
+fn is_reparse_point_or_symlink(metadata: &fs::Metadata) -> bool {
+    if metadata.file_type().is_symlink() {
+        return true;
+    }
+    #[cfg(windows)]
+    {
+        use std::os::windows::fs::MetadataExt;
+        const FILE_ATTRIBUTE_REPARSE_POINT: u32 = 0x400;
+        if metadata.file_attributes() & FILE_ATTRIBUTE_REPARSE_POINT != 0 {
+            return true;
+        }
+    }
+    false
+}
+
 fn validate_external_plugin_id(raw_id: &str) -> AppResult<String> {
     let trimmed = raw_id.trim();
     if trimmed.is_empty() || trimmed.len() > 64 {
@@ -400,7 +415,7 @@ fn validate_external_manifest(
 fn read_bounded_real_file(path: &std::path::Path, limit: u64, label: &str) -> AppResult<Vec<u8>> {
     let metadata = fs::symlink_metadata(path)
         .map_err(|e| format!("Unable to inspect {label} at {}: {e}", path.display()))?;
-    if !metadata.is_file() || metadata.file_type().is_symlink() {
+    if !metadata.is_file() || is_reparse_point_or_symlink(&metadata) {
         return Err(format!(
             "External plugin {label} must be a real file: {}",
             path.display()
@@ -435,7 +450,7 @@ fn read_external_manifest_in_folder(
 ) -> AppResult<ExternalPluginPackageDescriptor> {
     let folder_meta = fs::symlink_metadata(folder)
         .map_err(|e| format!("Unable to inspect plugin folder {}: {e}", folder.display()))?;
-    if !folder_meta.is_dir() || folder_meta.file_type().is_symlink() {
+    if !folder_meta.is_dir() || is_reparse_point_or_symlink(&folder_meta) {
         return Err(format!(
             "External plugin folder must be a real directory: {}",
             folder.display()
@@ -458,7 +473,7 @@ fn read_external_manifest_in_folder(
             folder.display()
         )
     })?;
-    if !entry_meta.is_file() || entry_meta.file_type().is_symlink() {
+    if !entry_meta.is_file() || is_reparse_point_or_symlink(&entry_meta) {
         return Err(format!(
             "Plugin entry file '{}' must be a real file in {}.",
             validated.entry,
@@ -497,7 +512,7 @@ pub fn list_external_plugins(
         let Ok(meta) = fs::symlink_metadata(&path) else {
             continue;
         };
-        if !meta.is_dir() || meta.file_type().is_symlink() {
+        if !meta.is_dir() || is_reparse_point_or_symlink(&meta) {
             continue;
         }
         if path.join("manifest.json").is_file() {
@@ -545,7 +560,7 @@ impl Drop for ExternalPluginInstallLock {
 fn external_plugin_transactions_root(plugins_root: &std::path::Path) -> AppResult<PathBuf> {
     let transactions = plugins_root.join(".install-transactions");
     match fs::symlink_metadata(&transactions) {
-        Ok(metadata) if !metadata.is_dir() || metadata.file_type().is_symlink() => {
+        Ok(metadata) if !metadata.is_dir() || is_reparse_point_or_symlink(&metadata) => {
             return Err("Plugin transaction directory must be a real directory.".to_string());
         }
         Ok(_) => {}
@@ -565,7 +580,7 @@ fn lock_external_plugin_id(
     let file_path = transactions.join(format!("{id}.lock"));
     // Never follow a pre-existing symlink or accept an unexpected non-file.
     match fs::symlink_metadata(&file_path) {
-        Ok(metadata) if !metadata.is_file() || metadata.file_type().is_symlink() => {
+        Ok(metadata) if !metadata.is_file() || is_reparse_point_or_symlink(&metadata) => {
             return Err("Plugin installation lock path must be a real file.".to_string());
         }
         Ok(_) => {}
@@ -629,7 +644,7 @@ fn recover_external_plugin_locked(plugins_root: &std::path::Path, id: &str) -> A
             continue;
         }
         let metadata = fs::symlink_metadata(entry.path()).map_err(|error| error.to_string())?;
-        if !metadata.is_dir() || metadata.file_type().is_symlink() {
+        if !metadata.is_dir() || is_reparse_point_or_symlink(&metadata) {
             return Err(format!(
                 "Unsafe previous-version recovery artifact for plugin {id}."
             ));
@@ -647,7 +662,7 @@ fn recover_external_plugin_locked(plugins_root: &std::path::Path, id: &str) -> A
     }
     let destination = plugins_root.join(id);
     match fs::symlink_metadata(&destination) {
-        Ok(metadata) if metadata.is_dir() && !metadata.file_type().is_symlink() => {
+        Ok(metadata) if metadata.is_dir() && !is_reparse_point_or_symlink(&metadata) => {
             // A newer complete destination exists: never overwrite it. An old
             // recovery copy remains deliberately available for manual review.
             return Ok(false);
@@ -748,7 +763,7 @@ where
     let destination_metadata = fs::symlink_metadata(&destination);
     let was_installed = match destination_metadata {
         Ok(metadata) => {
-            if !metadata.is_dir() || metadata.file_type().is_symlink() {
+            if !metadata.is_dir() || is_reparse_point_or_symlink(&metadata) {
                 let _ = fs::remove_dir_all(&staging);
                 return Err("Installed plugin target must be a real directory.".to_string());
             }
@@ -903,6 +918,41 @@ pub fn install_external_plugin_package(
     };
     let plugins_root = get_external_plugins_root(&app)?;
     install_external_plugin_from_path(&plugins_root, &picked_path).map(Some)
+}
+
+fn uninstall_external_plugin_in_root(root: &std::path::Path, plugin_id: &str) -> AppResult<()> {
+    let id = validate_external_plugin_id(plugin_id)?;
+    let _id_lock = lock_external_plugin_id(root, &id)?;
+    let _ = recover_external_plugin_locked(root, &id)?;
+    let dst_dir = root.join(&id);
+    match fs::symlink_metadata(&dst_dir) {
+        Ok(metadata) => {
+            if !metadata.is_dir() || is_reparse_point_or_symlink(&metadata) {
+                return Err(format!(
+                    "Installed plugin target must be a real directory: {}",
+                    dst_dir.display()
+                ));
+            }
+            fs::remove_dir_all(&dst_dir).map_err(|e| e.to_string())?;
+        }
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
+        Err(error) => {
+            return Err(format!(
+                "Unable to inspect installed plugin before uninstall: {error}"
+            ));
+        }
+    }
+    Ok(())
+}
+
+#[tauri::command]
+pub fn uninstall_external_plugin(
+    app: tauri::AppHandle,
+    input: ExternalPluginIdInput,
+) -> AppResult<crate::database::OperationResult> {
+    let root = get_external_plugins_root(&app)?;
+    uninstall_external_plugin_in_root(&root, &input.plugin_id)?;
+    Ok(crate::database::OperationResult { success: true })
 }
 
 #[cfg(test)]
@@ -1303,20 +1353,69 @@ mod external_plugin_install_safety_tests {
         assert_eq!(installed.min_host_version.as_deref(), Some("0.1.0"));
         assert_eq!(installed.permissions, vec!["scanner:register", "data:read"]);
     }
-}
 
-#[tauri::command]
-pub fn uninstall_external_plugin(
-    app: tauri::AppHandle,
-    input: ExternalPluginIdInput,
-) -> AppResult<crate::database::OperationResult> {
-    let id = validate_external_plugin_id(&input.plugin_id)?;
-    let root = get_external_plugins_root(&app)?;
-    let _id_lock = lock_external_plugin_id(&root, &id)?;
-    let _ = recover_external_plugin_locked(&root, &id)?;
-    let dst_dir = root.join(&id);
-    if dst_dir.exists() {
-        fs::remove_dir_all(&dst_dir).map_err(|e| e.to_string())?;
+    #[test]
+    fn uninstall_removes_real_plugin_directory_and_ignores_missing() {
+        let temp = tempfile::tempdir().unwrap();
+        let root = temp.path().join("plugins");
+        write_plugin(&root.join(ID), "1.0.0", "export default {};");
+        uninstall_external_plugin_in_root(&root, ID).unwrap();
+        assert!(!root.join(ID).exists());
+        uninstall_external_plugin_in_root(&root, ID).unwrap();
     }
-    Ok(crate::database::OperationResult { success: true })
+
+    #[test]
+    fn uninstall_rejects_non_directory_target() {
+        let temp = tempfile::tempdir().unwrap();
+        let root = temp.path().join("plugins");
+        fs::create_dir_all(&root).unwrap();
+        let target = root.join(ID);
+        fs::write(&target, "not-a-directory").unwrap();
+        let err = uninstall_external_plugin_in_root(&root, ID).unwrap_err();
+        assert!(err.contains("real directory"), "{err}");
+        assert!(target.is_file());
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn uninstall_rejects_symlink_target_without_touching_external_dir() {
+        let temp = tempfile::tempdir().unwrap();
+        let root = temp.path().join("plugins");
+        fs::create_dir_all(&root).unwrap();
+        let external = tempfile::tempdir().unwrap();
+        let sentinel = external.path().join("keep.txt");
+        fs::write(&sentinel, "keep").unwrap();
+        let link = root.join(ID);
+        std::os::unix::fs::symlink(external.path(), &link).unwrap();
+        let err = uninstall_external_plugin_in_root(&root, ID).unwrap_err();
+        assert!(err.contains("real directory"), "{err}");
+        assert_eq!(fs::read_to_string(&sentinel).unwrap(), "keep");
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn uninstall_rejects_windows_junction_without_touching_external_dir() {
+        let temp = tempfile::tempdir().unwrap();
+        let root = temp.path().join("plugins");
+        fs::create_dir_all(&root).unwrap();
+        let external = tempfile::tempdir().unwrap();
+        let sentinel = external.path().join("keep.txt");
+        fs::write(&sentinel, "keep").unwrap();
+        let junction = root.join(ID);
+        let output = std::process::Command::new("cmd")
+            .args(["/D", "/C", "mklink", "/J"])
+            .arg(&junction)
+            .arg(external.path())
+            .output()
+            .unwrap();
+        assert!(
+            output.status.success(),
+            "{}",
+            String::from_utf8_lossy(&output.stderr)
+        );
+        let err = uninstall_external_plugin_in_root(&root, ID).unwrap_err();
+        let _ = fs::remove_dir(&junction);
+        assert!(err.contains("real directory"), "{err}");
+        assert_eq!(fs::read_to_string(&sentinel).unwrap(), "keep");
+    }
 }

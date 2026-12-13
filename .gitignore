@@ -20,6 +20,7 @@ database-registry.json
 
 backups/
 EOD DATABASE/
+EOD DATABASE*
 EOD Charting Platform/
 
 nul
@@ -46,6 +47,8 @@ TAPRO_REFERENCE_FROM_EOD/
 .antigravitycli/
 
 *.zip
+*.rar
+*.7z
 *.sqlite
 *.sqlite3
 *.db

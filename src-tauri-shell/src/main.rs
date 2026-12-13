@@ -6,8 +6,8 @@ use eod_charting_platform_shell::wp02_acceptance;
 #[allow(unused_imports)]
 use eod_charting_platform_shell::*;
 use eod_charting_platform_shell::{
-    app_profile, bhavcopy, database, imports, india_plugins, native_scanner, plugin_data,
-    plugin_host, runtime,
+    app_profile, bhavcopy, database, http_transport, imports, india_plugins, native_scanner,
+    plugin_data, plugin_host, runtime,
 };
 
 use app_profile::*;
@@ -25,6 +25,9 @@ use tauri::{
     menu::{CheckMenuItemBuilder, MenuBuilder, SubmenuBuilder},
     AppHandle, Emitter, Manager, Runtime, WindowEvent,
 };
+
+const MAX_WATCHLIST_BODY_BYTES: u64 = 16 * 1024 * 1024;
+const MAX_WATCHLIST_REDIRECTS: usize = 3;
 
 const MENU_IMPORT_CSV: &str = "import_csv";
 const MENU_NEW_CHART: &str = "new_chart";
@@ -500,6 +503,15 @@ mod p2a2_watchlist_validation_tests {
         assert_eq!(bse_url.host_str(), Some("bseindices.com"));
         assert_eq!(bse_ref, "https://www.bseindices.com/");
 
+        let (port_url, _) =
+            validate_watchlist_fetch_target("https://www.niftyindices.com:443/list.csv").unwrap();
+        assert_eq!(port_url.host_str(), Some("www.niftyindices.com"));
+
+        let bad_port_err =
+            validate_watchlist_fetch_target("https://www.niftyindices.com:8443/list.csv")
+                .unwrap_err();
+        assert!(bad_port_err.starts_with("Unsupported official watchlist source host:"));
+
         let http_err =
             validate_watchlist_fetch_target("http://www.niftyindices.com/list.csv").unwrap_err();
         assert!(http_err.starts_with("Official watchlist source must use HTTPS:"));
@@ -517,6 +529,79 @@ mod p2a2_watchlist_validation_tests {
         )
         .unwrap_err();
         assert!(err.contains("plugin-india-bhavcopy"));
+    }
+}
+
+#[cfg(test)]
+mod watchlist_fetch_security_tests {
+    use super::{read_watchlist_response_body, watchlist_redirect_policy};
+    use eod_charting_platform_shell::http_transport::BODY_TOO_LARGE_PREFIX;
+    use reqwest::blocking::Client;
+    use std::io::{Read, Write};
+    use std::net::TcpListener;
+    use std::thread;
+
+    fn serve_once(response: Vec<u8>) -> String {
+        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        let address = listener.local_addr().unwrap();
+        thread::spawn(move || {
+            if let Ok((mut stream, _)) = listener.accept() {
+                let mut request = [0_u8; 1024];
+                let _ = stream.read(&mut request);
+                let _ = stream.write_all(&response);
+            }
+        });
+        format!("http://{address}/")
+    }
+
+    fn plain_client() -> Client {
+        Client::builder().build().unwrap()
+    }
+
+    #[test]
+    fn watchlist_response_body_accepts_csv_and_rejects_oversized_or_html() {
+        let csv_url = serve_once(
+            b"HTTP/1.1 200 OK\r\nContent-Length: 10\r\nConnection: close\r\n\r\nSYM,SERIES"
+                .to_vec(),
+        );
+        let response = plain_client().get(csv_url).send().unwrap();
+        let body = read_watchlist_response_body(response, 100).unwrap();
+        assert_eq!(body, "SYM,SERIES");
+
+        let declared_large = serve_once(
+            b"HTTP/1.1 200 OK\r\nContent-Length: 1000\r\nConnection: close\r\n\r\nshort".to_vec(),
+        );
+        let response = plain_client().get(declared_large).send().unwrap();
+        let err = read_watchlist_response_body(response, 100).unwrap_err();
+        assert!(err.starts_with(BODY_TOO_LARGE_PREFIX), "{err}");
+
+        let mut streamed = b"HTTP/1.1 200 OK\r\nConnection: close\r\n\r\n".to_vec();
+        streamed.extend(vec![b'A'; 500]);
+        let undeclared_large = serve_once(streamed);
+        let response = plain_client().get(undeclared_large).send().unwrap();
+        let err = read_watchlist_response_body(response, 100).unwrap_err();
+        assert!(err.starts_with(BODY_TOO_LARGE_PREFIX), "{err}");
+
+        let html_url = serve_once(
+            b"HTTP/1.1 200 OK\r\nConnection: close\r\n\r\n<!DOCTYPE html><html></html>".to_vec(),
+        );
+        let response = plain_client().get(html_url).send().unwrap();
+        let err = read_watchlist_response_body(response, 100).unwrap_err();
+        assert!(err.contains("HTML challenge/error page"), "{err}");
+    }
+
+    #[test]
+    fn watchlist_redirect_policy_blocks_unapproved_targets() {
+        let target = serve_once(
+            b"HTTP/1.1 302 Found\r\nLocation: https://evil.example.com/list.csv\r\nContent-Length: 0\r\nConnection: close\r\n\r\n"
+                .to_vec(),
+        );
+        let client = Client::builder()
+            .redirect(watchlist_redirect_policy())
+            .build()
+            .unwrap();
+        let error = client.get(target).send().unwrap_err();
+        assert!(error.is_redirect(), "{error}");
     }
 }
 
@@ -830,6 +915,39 @@ async fn fetch_official_watchlist_source(
         .map_err(|error| error.to_string())?
 }
 
+fn watchlist_redirect_policy() -> reqwest::redirect::Policy {
+    reqwest::redirect::Policy::custom(|attempt| {
+        if attempt.previous().len() >= MAX_WATCHLIST_REDIRECTS {
+            attempt.error("too many redirects from an official watchlist source")
+        } else if validate_watchlist_fetch_target(attempt.url().as_str()).is_err() {
+            attempt.error("redirect to a host that is not an approved official watchlist source")
+        } else {
+            attempt.follow()
+        }
+    })
+}
+
+fn read_watchlist_response_body(
+    response: reqwest::blocking::Response,
+    limit: u64,
+) -> Result<String, String> {
+    if !response.status().is_success() {
+        return Err(format!(
+            "Official watchlist source fetch failed: HTTP {}",
+            response.status().as_u16()
+        ));
+    }
+
+    let body = http_transport::read_limited_text(response, limit)?;
+    if http_transport::is_html_response(&body) {
+        return Err(
+            "Official watchlist source returned an HTML challenge/error page instead of CSV."
+                .to_string(),
+        );
+    }
+    Ok(body)
+}
+
 fn fetch_watchlist_blocking(input: OfficialWatchlistSourceFetchInput) -> Result<String, String> {
     india_plugins::require_bhavcopy_provider()?;
     let (parsed_url, referer) = validate_watchlist_fetch_target(&input.url)?;
@@ -850,6 +968,7 @@ fn fetch_watchlist_blocking(input: OfficialWatchlistSourceFetchInput) -> Result<
     let client = Client::builder()
         .default_headers(headers)
         .cookie_store(true)
+        .redirect(watchlist_redirect_policy())
         .timeout(std::time::Duration::from_secs(30))
         .build()
         .map_err(|error| error.to_string())?;
@@ -859,22 +978,7 @@ fn fetch_watchlist_blocking(input: OfficialWatchlistSourceFetchInput) -> Result<
         .send()
         .map_err(|error| error.to_string())?;
 
-    if !response.status().is_success() {
-        return Err(format!(
-            "Official watchlist source fetch failed: HTTP {}",
-            response.status().as_u16()
-        ));
-    }
-
-    let body = response.text().map_err(|error| error.to_string())?;
-    let trimmed_lower = body.trim_start().to_ascii_lowercase();
-    if trimmed_lower.starts_with("<!doctype html") || trimmed_lower.starts_with("<html") {
-        return Err(
-            "Official watchlist source returned an HTML challenge/error page instead of CSV."
-                .to_string(),
-        );
-    }
-    Ok(body)
+    read_watchlist_response_body(response, MAX_WATCHLIST_BODY_BYTES)
 }
 
 fn append_plugin_menu_items<'a, R: Runtime, M: Manager<R>>(
