@@ -10,6 +10,38 @@ export type ChartPatternReliability = 'low' | 'medium' | 'high';
 
 export type ChartPatternScale = 'micro' | 'small' | 'medium' | 'large' | 'major';
 
+export type ChartPatternLifecycleStage =
+  | 'developing'
+  | 'near-breakout'
+  | 'breakout'
+  | 'confirmed'
+  | 'retest'
+  | 'target-reached'
+  | 'failed'
+  | 'expired';
+
+export interface ChartPatternLifecycle {
+  stage: ChartPatternLifecycleStage;
+  /** Causal evaluation date (`<=` last bar inspected). */
+  asOfDate: string;
+  /** Unsigned percentage distance from current close to breakout trigger (pre-breakout stages). */
+  breakoutDistancePct?: number;
+  /** Distance to breakout trigger in ATR(14) multiples (pre-breakout stages). */
+  breakoutDistanceAtr?: number;
+  /** Date a post-breakout pullback retested and held the breakout level. */
+  retestDate?: string;
+  /** Date a terminal outcome (`target-reached`, `failed`, or `expired`) occurred. */
+  outcomeDate?: string;
+  /** Number of bars elapsed from breakout to terminal outcome. */
+  barsToOutcome?: number;
+  /** Bars elapsed since breakout bar (post-breakout stages). */
+  barsSinceBreakout?: number;
+  /** Resolved measured-move target price used for lifecycle tracking. */
+  trackedTargetPrice?: number;
+  /** Resolved invalidation / stop price used for lifecycle tracking. */
+  trackedStopPrice?: number;
+}
+
 export interface ChartPatternQualityBreakdown {
   /** Pattern structural completeness & interior candle containment (25%). */
   geometry: number;
@@ -145,6 +177,7 @@ export interface ChartPatternResultDetails {
   qualityBreakdown?: ChartPatternQualityBreakdown;
   patternScale?: ChartPatternScale;
   patternSpanBars?: number;
+  lifecycle?: ChartPatternLifecycle;
   patternStartDate?: string;
   patternEndDate: string;
   breakoutLevel?: number;

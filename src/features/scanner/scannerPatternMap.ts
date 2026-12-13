@@ -1,6 +1,11 @@
 import type { OHLCBar } from '@/engine/types';
 import type { InstrumentKey } from '@/platform';
-import type { ChartPatternFamily, ChartPatternGeometry } from '@/features/chartPatterns/types';
+import type {
+  ChartPatternFamily,
+  ChartPatternGeometry,
+  ChartPatternLifecycleStage,
+} from '@/features/chartPatterns/types';
+import { isDevelopingLifecycleStage } from '@/features/chartPatterns/lifecycle';
 import type { WorkspaceTimeframe } from '@/features/workspace/workspacePersistence';
 import type { ScannerChartOverlay } from '@/store/uiStore';
 import type { ScannerChartPriceBasis } from './scannerChartPriceBasis';
@@ -49,6 +54,7 @@ export interface ScannerPatternMapEntry {
   family: ChartPatternFamily;
   priority: ScannerPriority;
   status: ScannerPatternMapStatus;
+  lifecycleStage?: ChartPatternLifecycleStage;
 }
 
 export interface ScannerPatternMapCluster {
@@ -75,7 +81,10 @@ export function buildScannerPatternMapEntries(
     const pattern = result.chartPattern;
     if (!result.history || !pattern) return [];
     const priority = definitions.get(result.scannerId)?.priority ?? 3;
-    const status: ScannerPatternMapStatus = 'confirmed';
+    const lifecycleStage = pattern.lifecycle?.stage;
+    const status: ScannerPatternMapStatus = isDevelopingLifecycleStage(lifecycleStage)
+      ? 'developing'
+      : 'confirmed';
     if (!matchesFilters({ family: pattern.family, direction: result.direction, priority, status }, filters)) return [];
     const resultKey = getScannerPatternMapResultKey(result);
     return [{
@@ -99,6 +108,7 @@ export function buildScannerPatternMapEntries(
       family: pattern.family,
       priority,
       status,
+      ...(lifecycleStage ? { lifecycleStage } : {}),
     }];
   });
 }
