@@ -2,25 +2,37 @@
 //! Never sync lifecycle flags, infer tickers from names, or create event-date proof.
 use super::*;
 
+fn needs_master(connection: &Connection) -> AppResult<bool> {
+    // Count all ordinary owners before testing for a missing code. A mapped
+    // sibling still makes the ISIN ambiguous. Lifecycle flags are independent.
+    connection
+        .query_row(
+            "SELECT EXISTS(
+                SELECT 1 FROM instruments
+                WHERE exchange='BSE' AND symbol NOT LIKE '%#'
+                  AND length(isin)=12 AND substr(isin,1,2)='IN'
+                  AND isin NOT GLOB '*[^A-Z0-9]*'
+                GROUP BY isin
+                HAVING count(*)=1 AND trim(max(symbol))<>''
+                  AND trim(coalesce(max(bse_security_code),''))=''
+            )",
+            [],
+            |row| row.get(0),
+        )
+        .map_err(|error| error.to_string())
+}
+
 pub(super) fn collect(
     app: &AppHandle,
     connection: &Connection,
     folder: &Path,
     session: &mut bse_fetch::BseSession,
 ) -> AppResult<usize> {
-    let missing: bool = connection
-        .query_row(
-            "SELECT EXISTS(SELECT 1 FROM instruments WHERE exchange='BSE'
-         AND (bse_security_code IS NULL OR trim(bse_security_code)=''))",
-            [],
-            |r| r.get(0),
-        )
-        .map_err(|e| e.to_string())?;
-    if !missing {
+    if !needs_master(connection)? {
         return Ok(0);
     }
-    // Same guarded HTTP -> isolated WebView2 route and immutable capture receipt
-    // as official CA Fetch. Current master metadata is not historical proof.
+    // Use Active CSV transport and retain the CA receipt. The current master
+    // supplies metadata only and never establishes historical identity.
     let bytes = session.fetch(app, &super::bse_browser::Scope::identity_master())?;
     let _canonical =
         crate::database::database_use::CanonicalAccess::lock_writer_for_database(folder)?;
@@ -106,6 +118,30 @@ pub(super) fn fill_missing_codes(connection: &Connection, bytes: &[u8]) -> AppRe
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn p4b8b_only_eligible_ordinary_gaps_request_the_master() {
+        let c = Connection::open_in_memory().unwrap();
+        c.execute_batch("CREATE TABLE instruments(symbol TEXT,exchange TEXT,isin TEXT,bse_security_code TEXT,is_active INTEGER);
+            INSERT INTO instruments VALUES
+                ('TCS#','BSE','INE467B01029',NULL,1),
+                ('TCS','NSE','INE467B01029',NULL,1),
+                ('UNKNOWN','BSE',NULL,NULL,1),
+                ('BAD','BSE','INE467B0102!',NULL,1),
+                ('ONE','BSE','INE486R01017','544131',1),
+                ('TWO','BSE','INE486R01017',NULL,1);").unwrap();
+        assert!(!needs_master(&c).unwrap());
+        c.execute(
+            "INSERT INTO instruments VALUES('TCS','BSE','INE467B01029',' ',0)",
+            [],
+        )
+        .unwrap();
+        assert!(needs_master(&c).unwrap());
+        let csv = b"Security Code,Security Id,ISIN\n532540,TCS,INE467B01029\n";
+        assert_eq!(fill_missing_codes(&c, csv).unwrap(), 1);
+        assert!(!needs_master(&c).unwrap());
+    }
+
     #[test]
     fn bse_mapping_is_exact_unique_idempotent_and_metadata_only() {
         let c = Connection::open_in_memory().unwrap();

@@ -422,6 +422,8 @@ pub struct Watchlist {
 #[derive(Clone, Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct AppSnapshot {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub database_identity: Option<String>,
     pub active_database_path: Option<String>,
     pub known_databases: Vec<KnownDatabase>,
     pub db_stats: Option<DbStats>,
@@ -1942,6 +1944,8 @@ pub struct CorporateActionInputPayload {
 #[derive(Clone, Debug, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct WatchlistCreateInput {
+    pub database_identity: Option<String>,
+    pub members: Option<Vec<InstrumentKeyInput>>,
     pub name: String,
     pub source_meta: Option<WatchlistSourceMeta>,
 }
@@ -1977,6 +1981,9 @@ pub struct InstrumentKeyInput {
 #[derive(Clone, Debug, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct OfficialWatchlistUpdateInput {
+    pub expected_members: Vec<InstrumentKeyInput>,
+    pub database_identity: String,
+    pub source_meta: WatchlistSourceMeta,
     pub watchlist_id: i64,
     pub symbols_to_add: Vec<InstrumentKeyInput>,
     pub symbols_to_remove: Vec<InstrumentKeyInput>,
@@ -1986,6 +1993,7 @@ pub struct OfficialWatchlistUpdateInput {
 #[derive(Clone, Debug, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct ReplaceSourceLinkedWatchlistInput {
+    pub database_identity: String,
     pub watchlist_id: i64,
     pub members: Vec<InstrumentKeyInput>,
     pub source_meta: WatchlistSourceMeta,

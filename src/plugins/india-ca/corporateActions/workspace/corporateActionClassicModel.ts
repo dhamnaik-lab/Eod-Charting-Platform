@@ -1,4 +1,5 @@
 import type { CorporateActionImportRow } from '@/platform';
+import type { FetchAttempt } from '../workflow/corporateActionNormalFetchHistory';
 import { corporateActionSearchRank, normalizeCorporateActionSearch } from './corporateActionQuickSearch';
 
 export const CLASSIC_ACTION_TYPES = ['SPLIT', 'BONUS', 'DIVIDEND', 'RIGHTS', 'DEMERGER', 'OTHER'] as const;
@@ -21,6 +22,7 @@ export interface ClassicActionRow {
 }
 export interface ClassicActionEvent {
   key: number;
+  incomplete?: boolean;
   rows: ClassicActionRow[];
   action: string;
   terms: string;
@@ -71,6 +73,58 @@ export function groupClassicActionRows(input: readonly ClassicActionRow[]): Clas
       category: partiallyApproved ? 'review' as const : group.some(item => item.category === 'later') ? 'later' as const : ready ? 'ready' as const : representative.category,
       status: partiallyApproved ? 'Partially approved' : group.some(item => item.category === 'later') ? group.find(item => item.category === 'later')!.status : ready ? 'Ready' : representative.status }];
   });
+}
+
+// Group the complete queue first. Filtering can hide a component but cannot
+// turn its companion into a standalone approval or add a hidden ID.
+export function filterClassicComponents(events: readonly ClassicActionEvent[], visible: ReadonlySet<number>): ClassicActionEvent[] {
+  return events.flatMap(event => {
+    const rows = event.rows.filter(item => visible.has(item.record.id));
+    if (!rows.length) return [];
+    if (rows.length === event.rows.length) return [event];
+    return [{ ...event, rows, incomplete: true, ready: false, category: 'review' as const, action: rows[0].record.actionType,
+      terms: rows[0].terms, status: 'Split/bonus companion hidden. Show all to review both.' }];
+  });
+}
+
+export function classicTotals(events: readonly ClassicActionEvent[]): string {
+  const count = events.reduce((sum,event) => sum + event.rows.length, 0);
+  return `${events.length} event${events.length === 1 ? '' : 's'} · ${count} action${count === 1 ? '' : 's'}`;
+}
+
+export function classicSelection(all: readonly ClassicActionEvent[], ids: readonly number[], attempt: FetchAttempt | null) {
+  const wanted = new Set(ids);
+  const selected = all.filter(event => event.rows.some(item => wanted.has(item.record.id)));
+  if (!ids.length || wanted.size !== ids.length || classicVisibleReadyIds(selected).length !== ids.length ||
+      selected.some(event => !event.ready || event.rows.some(item => !wanted.has(item.record.id)))) return null;
+  const events = selected.map(event => {
+    const { exchange, exDate } = event.rows[0].record;
+    const outside = !attempt ? null : attempt.scope !== 'BOTH' && exchange !== attempt.scope ? true
+      : exDate ? exDate < attempt.fromDate || exDate > attempt.toDate : null;
+    return { ...event, outside, rows: event.rows.map(item => ({ ...item,
+      record: { ...item.record, evidenceSources: [...(item.record.evidenceSources ?? [])] } })) };
+  });
+  const rows = events.flatMap(event => event.rows.map(item => item.record));
+  const dates = rows.flatMap(row => row.exDate ? [row.exDate] : []).sort();
+  return { events, attempt, exchanges: [...new Set(rows.map(row => row.exchange))].join(', '),
+    types: [...new Set(rows.map(row => row.actionType))].join(', '),
+    dates: dates.length ? `${dates[0]} to ${dates.at(-1)}${dates.length < rows.length ? ' + undated' : ''}` : 'Unknown' };
+}
+
+export function classicEmptyMessage(input: { hasDatabase: boolean; busy: boolean; validated: boolean;
+  attempted: boolean; filtered: boolean; events: readonly ClassicActionEvent[] }): string {
+  if (!input.hasDatabase) return 'Open a database to collect and review corporate actions.';
+  if (input.busy) return 'Checking corporate actions…';
+  if (input.events.length && input.filtered) return 'No matching events. Show all to inspect the loaded queue.';
+  if (!input.validated) return input.attempted || input.events.length
+    ? 'Pending queue not validated. Choose Load & Validate for all dates and exchanges.'
+    : 'No fetch recorded here. Fetch from Officials or Load & Validate saved pending actions.';
+  if (!input.events.length) return 'No pending records returned by Load & Validate. Check fetch results or approved history.';
+  if (input.events.every(event => event.category === 'later')) return 'All events are deferred. Open Deferred for policy and terms.';
+  if (input.events.every(event => event.category === 'processed' || event.category === 'approved'))
+    return 'Already processed. Check Details and approved history.';
+  if (input.events.every(event => event.category === 'informational')) return 'Informational only. Show all to inspect announcements.';
+  return 'No Ready events. Choose an outcome above for details and next steps.';
 }
 
 export function classicVisibleReadyIds(events: readonly ClassicActionEvent[]): number[] {

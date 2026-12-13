@@ -100,6 +100,7 @@ export function createWatchlistStoreController(
         sourceId,
         groupIds,
       );
+      if (state.snapshot?.databaseIdentity !== deps.getState().snapshot?.databaseIdentity) return;
       mergeWatchlistsIntoSnapshot(
         result.refreshedState.watchlists,
         result.refreshedState.selectedWatchlistId,
@@ -113,6 +114,7 @@ export function createWatchlistStoreController(
         state.selectedWatchlistId,
         watchlistId,
       );
+      if (state.snapshot?.databaseIdentity !== deps.getState().snapshot?.databaseIdentity) return;
       mergeWatchlistsIntoSnapshot(
         result.refreshedState.watchlists,
         result.refreshedState.selectedWatchlistId,
@@ -125,6 +127,7 @@ export function createWatchlistStoreController(
         state.snapshot,
         state.selectedWatchlistId,
       );
+      if (state.snapshot?.databaseIdentity !== deps.getState().snapshot?.databaseIdentity) return;
       if (result.refreshedState) {
         mergeWatchlistsIntoSnapshot(
           result.refreshedState.watchlists,

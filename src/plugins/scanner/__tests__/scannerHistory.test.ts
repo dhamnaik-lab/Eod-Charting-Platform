@@ -279,3 +279,13 @@ function normalizeResults(results: Array<{ scannerId: string; date: string; hist
     lastMatchedDate: result.history?.lastMatchedDate,
   }));
 }
+
+it('rejects blank exchange before either broad or empty scanner lookup', async () => {
+  const listSymbols = vi.fn().mockResolvedValue([]);
+  for (const universeSource of ['symbol-list', 'watchlists'] as const) {
+    await expect(resolveScannerTargets({ listSymbols }, {
+      exchange: '  ', universeSource, activeInstrument: null, selectedWatchlists: [], maxSymbols: 50,
+    })).rejects.toThrow(/exchange/i);
+  }
+  expect(listSymbols).not.toHaveBeenCalled();
+});

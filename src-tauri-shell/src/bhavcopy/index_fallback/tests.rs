@@ -542,6 +542,7 @@ fn journal_replay_rechecks_changed_alias_before_insertion() {
 }
 
 #[test]
+#[cfg(feature = "plugin-india-bhavcopy")]
 fn partial_log_does_not_certify_day_but_preserves_forward_update_window() {
     let temp = tempfile::tempdir().unwrap();
     let db = temp.path().join("fixture.db");
@@ -606,38 +607,41 @@ fn hybrid_checks_binary_only_alias_history_and_preserves_progress_after_conflict
     );
     assert!(candidate[0].rows.is_empty());
     assert_eq!(fs::read(&path).unwrap(), before);
-    let result = DownloadResult {
-        outcome: DownloadOutcome::PartialCoverage,
-        diagnostic: false,
-        follow_up_warning: None,
-        success: true,
-        trade_date: "2011-01-03".into(),
-        exchange: "NSE_INDEX".into(),
-        rows_inserted: 1,
-        max_volume: 0,
-        message: "subset".into(),
-    };
-    upsert_download_log_entry(&conn, &result).unwrap();
-    upsert_download_log_entry(
-        &conn,
-        &DownloadResult {
-            success: false,
-            rows_inserted: 0,
-            message: "conflict held".into(),
-            ..result
-        },
-    )
-    .unwrap();
-    assert_eq!(
-        metadata_get_latest_imported_trade_date(&conn, "NSE_INDEX")
-            .unwrap()
-            .as_deref(),
-        Some("2011-01-03")
-    );
-    let status: String = conn
-        .query_row("SELECT status FROM download_log", [], |r| r.get(0))
+    #[cfg(feature = "plugin-india-bhavcopy")]
+    {
+        let result = DownloadResult {
+            outcome: DownloadOutcome::PartialCoverage,
+            diagnostic: false,
+            follow_up_warning: None,
+            success: true,
+            trade_date: "2011-01-03".into(),
+            exchange: "NSE_INDEX".into(),
+            rows_inserted: 1,
+            max_volume: 0,
+            message: "subset".into(),
+        };
+        upsert_download_log_entry(&conn, &result).unwrap();
+        upsert_download_log_entry(
+            &conn,
+            &DownloadResult {
+                success: false,
+                rows_inserted: 0,
+                message: "conflict held".into(),
+                ..result
+            },
+        )
         .unwrap();
-    assert_eq!(status, "partial");
+        assert_eq!(
+            metadata_get_latest_imported_trade_date(&conn, "NSE_INDEX")
+                .unwrap()
+                .as_deref(),
+            Some("2011-01-03")
+        );
+        let status: String = conn
+            .query_row("SELECT status FROM download_log", [], |r| r.get(0))
+            .unwrap();
+        assert_eq!(status, "partial");
+    }
 }
 
 #[test]

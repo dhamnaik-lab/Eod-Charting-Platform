@@ -34,6 +34,80 @@ fn is_supported_watchlist_source_exchange(exchange: &str) -> bool {
     }
 }
 
+fn check_database(expected: &str, current: &str) -> AppResult<()> {
+    if expected.is_empty() || expected != current {
+        return Err("Database changed during watchlist sync.".into());
+    }
+    Ok(())
+}
+
+fn with_official_connection<T>(
+    app: &AppHandle,
+    expected: &str,
+    write: impl FnOnce(&Connection) -> AppResult<T>,
+) -> AppResult<T> {
+    crate::india_plugins::require_bhavcopy_provider()?;
+    super::connection_registry::with_native_scan_selection(app, |current| {
+        let current = current.ok_or("Open a database before syncing watchlists.")?;
+        check_database(expected, &current.database_identity)?;
+        let connection =
+            super::connection_registry::open_connection_for_folder(&current.folder, false)?;
+        run_connection_transaction(&connection, |db| {
+            crate::india_plugins::require_bhavcopy_provider()?;
+            write(db)
+        })
+    })
+}
+
+fn verify_official_members(
+    db: &Connection,
+    id: i64,
+    exchange: &str,
+    expected: &[InstrumentKeyInput],
+) -> AppResult<()> {
+    let expected: HashSet<_> = dedupe_instrument_keys(expected)?
+        .into_iter()
+        .map(|item| (item.symbol, item.exchange))
+        .collect();
+    let mut query = db
+        .prepare("SELECT symbol, exchange FROM watchlist_items WHERE watchlist_id=?")
+        .map_err(|error| error.to_string())?;
+    let actual = query
+        .query_map([id], |row| {
+            Ok((row.get::<_, String>(0)?, row.get::<_, String>(1)?))
+        })
+        .map_err(|error| error.to_string())?
+        .collect::<Result<HashSet<_>, _>>()
+        .map_err(|error| error.to_string())?;
+    if expected.is_empty()
+        || expected != actual
+        || actual.iter().any(|(_, venue)| venue != exchange)
+    {
+        return Err("Official membership changed or incomplete. Reload before syncing.".into());
+    }
+    Ok(())
+}
+
+fn require_link(db: &Connection, id: i64, meta: &WatchlistSourceMeta) -> AppResult<()> {
+    let matches: bool = db
+        .query_row(
+            "SELECT EXISTS(SELECT 1 FROM watchlists WHERE id=? AND source_type='official'
+         AND source_exchange=? AND source_group_type=? AND source_key=? COLLATE NOCASE)",
+            params![
+                id,
+                meta.source_exchange,
+                meta.source_group_type,
+                meta.source_key
+            ],
+            |row| row.get(0),
+        )
+        .map_err(|err| err.to_string())?;
+    if !matches || meta.source_type != "official" {
+        return Err("Official watchlist link changed. Reload before syncing.".into());
+    }
+    Ok(())
+}
+
 #[tauri::command]
 pub async fn get_watchlists(app: AppHandle) -> AppResult<Vec<Watchlist>> {
     crate::ui_thread::run_off_main_thread(move || get_watchlists_blocking(app)).await
@@ -52,17 +126,40 @@ pub(crate) fn create_watchlist_blocking(
     app: AppHandle,
     input: WatchlistCreateInput,
 ) -> AppResult<Watchlist> {
-    with_active_connection(&app, |connection| {
-        let trimmed = input.name.trim();
-        if trimmed.is_empty() {
-            return Err("Watchlist name is required.".to_string());
-        }
+    if let Some(meta) = &input.source_meta {
+        return with_official_connection(
+            &app,
+            input.database_identity.as_deref().unwrap_or_default(),
+            |db| {
+                let members = dedupe_instrument_keys(input.members.as_deref().unwrap_or_default())?;
+                if members.is_empty() {
+                    return Err("Empty official list.".into());
+                }
+                let list = insert_watchlist(db, &input)?;
+                for (position, item) in members.iter().enumerate() {
+                    db.execute("INSERT INTO watchlist_items (watchlist_id,symbol,exchange,sort_order) VALUES (?,?,?,?)",
+                  params![list.id,item.symbol,item.exchange,position as i64]).map_err(|error|error.to_string())?;
+                }
+                verify_official_members(db, list.id, &meta.source_exchange, &members)?;
+                Ok(list)
+            },
+        );
+    }
+    with_active_connection(&app, |db| insert_watchlist(db, &input))?
+        .ok_or_else(|| "Open a database before creating a watchlist.".to_string())
+}
 
-        let source_meta = normalize_watchlist_source_meta(input.source_meta.as_ref())?;
+fn insert_watchlist(connection: &Connection, input: &WatchlistCreateInput) -> AppResult<Watchlist> {
+    let trimmed = input.name.trim();
+    if trimmed.is_empty() {
+        return Err("Watchlist name is required.".to_string());
+    }
 
-        let id = connection
-            .prepare(
-                "
+    let source_meta = normalize_watchlist_source_meta(input.source_meta.as_ref())?;
+
+    let id = connection
+        .prepare(
+            "
                   INSERT INTO watchlists (
                     name,
                     source_type,
@@ -74,36 +171,34 @@ pub(crate) fn create_watchlist_blocking(
                   )
                   VALUES (?, ?, ?, ?, ?, ?, ?)
                 ",
-            )
-            .and_then(|mut statement| {
-                statement.insert(params![
-                    trimmed,
-                    source_meta.as_ref().map(|value| value.source_type.as_str()),
-                    source_meta
-                        .as_ref()
-                        .map(|value| value.source_exchange.as_str()),
-                    source_meta
-                        .as_ref()
-                        .map(|value| value.source_group_type.as_str()),
-                    source_meta.as_ref().map(|value| value.source_key.as_str()),
-                    source_meta
-                        .as_ref()
-                        .map(|value| value.source_display_name.as_str()),
-                    source_meta
-                        .as_ref()
-                        .and_then(|value| value.last_synced_at.as_deref()),
-                ])
-            })
-            .map_err(|error| error.to_string())?;
-
-        Ok(Watchlist {
-            id,
-            name: trimmed.to_string(),
-            source_meta,
-            items: Vec::new(),
+        )
+        .and_then(|mut statement| {
+            statement.insert(params![
+                trimmed,
+                source_meta.as_ref().map(|value| value.source_type.as_str()),
+                source_meta
+                    .as_ref()
+                    .map(|value| value.source_exchange.as_str()),
+                source_meta
+                    .as_ref()
+                    .map(|value| value.source_group_type.as_str()),
+                source_meta.as_ref().map(|value| value.source_key.as_str()),
+                source_meta
+                    .as_ref()
+                    .map(|value| value.source_display_name.as_str()),
+                source_meta
+                    .as_ref()
+                    .and_then(|value| value.last_synced_at.as_deref()),
+            ])
         })
-    })?
-    .ok_or_else(|| "Open a database before creating a watchlist.".to_string())
+        .map_err(|error| error.to_string())?;
+
+    Ok(Watchlist {
+        id,
+        name: trimmed.to_string(),
+        source_meta,
+        items: Vec::new(),
+    })
 }
 
 #[tauri::command]
@@ -278,43 +373,16 @@ pub async fn apply_official_watchlist_update(
     app: AppHandle,
     input: OfficialWatchlistUpdateInput,
 ) -> AppResult<OperationResult> {
-    let app_handle = app.clone();
-    tauri::async_runtime::spawn_blocking(move || {
-        let folder_path = super::resolve_active_database_folder(&app_handle)?
-            .ok_or_else(|| "Open a database before updating an official watchlist.".to_string())?;
+    crate::ui_thread::run_off_main_thread_write(move || {
+        with_official_connection(&app, &input.database_identity, |connection| {
+            require_link(connection, input.watchlist_id, &input.source_meta)?;
+            let last_synced_at = input.last_synced_at.trim();
+            if last_synced_at.is_empty() {
+                return Err("A sync timestamp is required.".to_string());
+            }
+            let symbols_to_add = dedupe_instrument_keys(&input.symbols_to_add)?;
+            let symbols_to_remove = dedupe_instrument_keys(&input.symbols_to_remove)?;
 
-        let connection = super::connection_registry::open_connection_for_folder(&folder_path, false)?;
-
-        let last_synced_at = input.last_synced_at.trim();
-        if last_synced_at.is_empty() {
-            return Err("A sync timestamp is required.".to_string());
-        }
-
-        let source_type = connection
-            .query_row(
-                "
-                  SELECT source_type
-                  FROM watchlists
-                  WHERE id = ?
-                ",
-                params![input.watchlist_id],
-                |row| row.get::<_, Option<String>>(0),
-            )
-            .optional()
-            .map_err(|error| error.to_string())?;
-
-        let Some(source_type) = source_type else {
-            return Err("Selected watchlist was not found.".to_string());
-        };
-
-        if source_type.as_deref() != Some("official") {
-            return Err("Only official source-linked watchlists can be updated.".to_string());
-        }
-
-        let symbols_to_add = dedupe_instrument_keys(&input.symbols_to_add)?;
-        let symbols_to_remove = dedupe_instrument_keys(&input.symbols_to_remove)?;
-
-        let result = run_connection_transaction(&connection, |connection| {
             let mut delete_statement = connection
                 .prepare(
                     "
@@ -365,6 +433,7 @@ pub async fn apply_official_watchlist_update(
                 next_sort_order += 1;
             }
 
+            verify_official_members(connection, input.watchlist_id, &input.source_meta.source_exchange, &input.expected_members)?;
             connection
                 .execute(
                     "
@@ -377,12 +446,8 @@ pub async fn apply_official_watchlist_update(
                 .map_err(|error| error.to_string())?;
 
             Ok(OperationResult { success: true })
-        })?;
-
-        Ok::<OperationResult, String>(result)
-    })
-    .await
-    .map_err(|error| error.to_string())?
+        })
+    }).await
 }
 
 #[tauri::command]
@@ -390,37 +455,15 @@ pub async fn replace_source_linked_watchlist(
     app: AppHandle,
     input: ReplaceSourceLinkedWatchlistInput,
 ) -> AppResult<OperationResult> {
-    let app_handle = app.clone();
-    tauri::async_runtime::spawn_blocking(move || {
-        let folder_path = super::resolve_active_database_folder(&app_handle)?
-            .ok_or_else(|| {
-                "Open a database before replacing a source-linked watchlist.".to_string()
-            })?;
-
-        let connection = super::connection_registry::open_connection_for_folder(&folder_path, false)?;
-
-        let source_meta = normalize_watchlist_source_meta(Some(&input.source_meta))?
-            .ok_or_else(|| "Watchlist source metadata is required.".to_string())?;
-        let members = dedupe_instrument_keys(&input.members)?;
-
-        let watchlist_exists = connection
-            .query_row(
-                "
-                  SELECT 1
-                  FROM watchlists
-                  WHERE id = ?
-                ",
-                params![input.watchlist_id],
-                |_| Ok(()),
-            )
-            .optional()
-            .map_err(|error| error.to_string())?;
-
-        if watchlist_exists.is_none() {
-            return Err("Selected watchlist was not found.".to_string());
-        }
-
-        let result = run_connection_transaction(&connection, |connection| {
+    crate::ui_thread::run_off_main_thread_write(move || {
+        with_official_connection(&app, &input.database_identity, |connection| {
+            require_link(connection, input.watchlist_id, &input.source_meta)?;
+            let source_meta = normalize_watchlist_source_meta(Some(&input.source_meta))?
+                .ok_or_else(|| "Watchlist source metadata is required.".to_string())?;
+            let members = dedupe_instrument_keys(&input.members)?;
+            if members.is_empty() {
+                return Err("Empty official list.".into());
+            }
             connection
                 .execute(
                     "
@@ -450,6 +493,7 @@ pub async fn replace_source_linked_watchlist(
                     .map_err(|error| error.to_string())?;
             }
 
+            verify_official_members(connection, input.watchlist_id, &source_meta.source_exchange, &members)?;
             connection
                 .execute(
                     "
@@ -475,12 +519,8 @@ pub async fn replace_source_linked_watchlist(
                 .map_err(|error| error.to_string())?;
 
             Ok(OperationResult { success: true })
-        })?;
-
-        Ok::<OperationResult, String>(result)
-    })
-    .await
-    .map_err(|error| error.to_string())?
+        })
+    }).await
 }
 
 pub(super) fn load_watchlists(connection: &Connection) -> AppResult<Vec<Watchlist>> {
@@ -713,6 +753,41 @@ fn dedupe_instrument_keys(input: &[InstrumentKeyInput]) -> AppResult<Vec<Instrum
 #[cfg(test)]
 mod p2a3_tests {
     use super::*;
+
+    #[test]
+    fn p4b5_incomplete_refresh_rolls_back_membership() {
+        let db = Connection::open_in_memory().unwrap();
+        db.execute_batch(
+            "CREATE TABLE watchlist_items(watchlist_id INTEGER,symbol TEXT,exchange TEXT);
+            INSERT INTO watchlist_items VALUES (1,'ABC','BSE'),(1,'ABC#','BSE');",
+        )
+        .unwrap();
+        let members = ["ABC", "ABC#"].map(|symbol| InstrumentKeyInput {
+            symbol: symbol.into(),
+            exchange: "BSE".into(),
+        });
+        let result = run_connection_transaction(&db, |db| {
+            db.execute("DELETE FROM watchlist_items WHERE symbol='ABC#'", [])
+                .unwrap();
+            verify_official_members(db, 1, "BSE", &members)
+        });
+        assert!(result.is_err());
+        verify_official_members(&db, 1, "BSE", &members).unwrap();
+    }
+
+    #[test]
+    fn p4b5_watchlist_switch_and_source_guards() {
+        let db = Connection::open_in_memory().unwrap();
+        db.execute_batch("CREATE TABLE watchlists(id INTEGER,source_type TEXT,source_exchange TEXT,source_group_type TEXT,source_key TEXT);
+          INSERT INTO watchlists VALUES (1,'official','NSE','index','NIFTY_50'),(2,NULL,NULL,NULL,NULL);").unwrap();
+        let meta = sample_meta("NSE");
+        assert!(check_database("a#1", "b#2").is_err());
+        assert!(check_database("a#1", "a#3").is_err());
+        assert!(check_database("a#1", "a#1").is_ok());
+        require_link(&db, 1, &meta).unwrap();
+        assert!(require_link(&db, 2, &meta).is_err());
+        assert!(require_link(&db, 1, &sample_meta("BSE")).is_err());
+    }
 
     fn sample_meta(exchange: &str) -> WatchlistSourceMeta {
         WatchlistSourceMeta {

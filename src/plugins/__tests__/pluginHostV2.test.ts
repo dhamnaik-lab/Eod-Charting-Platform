@@ -31,6 +31,8 @@ import {
 import { formatVolume } from '@/engine/Crosshair';
 import {
   getPluginScopedConfiguration,
+  readExchangeChoices,
+  scannerExchange,
   setPluginScopedConfiguration,
 } from '@/features/app/appSettingsService';
 import { registerMenuCommandRouter, type MenuRouterChartHandle } from '@/features/app/menuCommandRouter';
@@ -383,6 +385,23 @@ describe('Phase 1-D PluginHost v2 extension points', () => {
     });
     expect(bseSettlementSnapshot.segments.some((segment) => segment.text === 'Official close')).toBe(true);
     expect(bseSettlementSnapshot.segments.some((segment) => segment.text === '2.50 L')).toBe(true);
+  });
+
+  it('keeps lean exchange choices neutral and respects discovered venues and India defaults', async () => {
+    expect(scannerExchange('NASDAQ', 'BSE', 'NSE')).toBe('NASDAQ');
+    expect(scannerExchange('  ', 'BSE', 'NSE')).toBe('BSE');
+    expect(scannerExchange('', '', 'NSE')).toBe('NSE');
+    expect(scannerExchange('', '', '')).toBe('');
+    const listExchanges = vi.fn().mockResolvedValue([]);
+    const getRuntimeCapabilities = vi.fn().mockResolvedValue({ plugins: [] });
+    getDesktopApiMock.mockReturnValue({ listExchanges, getRuntimeCapabilities });
+    expect(await readExchangeChoices()).toEqual({ exchanges: [], defaultExchange: '' });
+    listExchanges.mockResolvedValueOnce([' nasdaq ', 'NASDAQ', 'crypto']);
+    expect(await readExchangeChoices()).toEqual({ exchanges: ['NASDAQ', 'CRYPTO'], defaultExchange: '' });
+    getRuntimeCapabilities.mockResolvedValueOnce({ plugins: [{ id: 'india-ca' }] });
+    expect(await readExchangeChoices()).toEqual({ exchanges: ['NSE', 'BSE'], defaultExchange: 'NSE' });
+    getRuntimeCapabilities.mockRejectedValueOnce(new Error('offline'));
+    expect(await readExchangeChoices()).toEqual({ exchanges: [], defaultExchange: '' });
   });
 
   it('tracks generic plugin window state in uiStore and isolated config bags in appSettingsService', () => {

@@ -2,7 +2,7 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { getLoadedScannerPriceBasis, resolveScannerOverlayPriceBasis } from '@/features/scanner/scannerChartPriceBasis';
 import type { NativePriceBasis } from '@/features/scanner/nativeScanContract';
 import { FloatingWindow } from '@/components/FloatingWindow';
-import { readAppSettings, writeAppSettings } from '@/features/app/appSettingsService';
+import { readAppSettings, readExchangeChoices, scannerExchange, writeAppSettings } from '@/features/app/appSettingsService';
 import {
   applyEodAlertTriggersToRules,
   appendEodAlertHistoryEvents,
@@ -85,7 +85,6 @@ import type { ScannerDefinition, ScannerResult } from '@/features/scanner/types'
 import { MarketMoversFullView } from '@/features/marketMovers/MarketMoversFullView';
 
 const SCANNER_WINDOW_ID = 'scanner-window';
-const DEFAULT_SCANNER_EXCHANGES = ['NSE', 'BSE'];
 
 type UniverseSource = 'active-chart' | 'symbol-list' | 'watchlists';
 type ResultFamilyFilter = 'all' | 'core' | 'gap' | 'reversal' | 'continuation' | 'neutral-bilateral';
@@ -141,8 +140,8 @@ export function ScannerWindow() {
   const focusWindow = useWindowStore((state) => state.focusWindow);
   const closeWindow = useWindowStore((state) => state.closeWindow);
 
-  const [availableExchanges, setAvailableExchanges] = useState<string[]>(DEFAULT_SCANNER_EXCHANGES);
-  const [exchange, setExchange] = useState('NSE');
+  const [availableExchanges, setAvailableExchanges] = useState<string[]>([]);
+  const [exchange, setExchange] = useState('');
   const [universeSource, setUniverseSource] = useState<UniverseSource>('active-chart');
   const [selectedScannerIds, setSelectedScannerIds] = useState<string[]>([]);
   const [selectedWatchlistIds, setSelectedWatchlistIds] = useState<number[]>([]);
@@ -177,7 +176,7 @@ export function ScannerWindow() {
     predicate: '',
     validationError: '',
     universeSource: 'active-chart',
-    exchange: 'NSE',
+    exchange: '',
     selectedWatchlistIds: [],
     lookbackBars: String(DEFAULT_LOOKBACK_BARS),
     toDate: '',
@@ -195,7 +194,11 @@ export function ScannerWindow() {
   const [workloadEstimate, setWorkloadEstimate] = useState<ScannerWorkloadEstimate | null>(null);
   const [workloadEstimateLoading, setWorkloadEstimateLoading] = useState(false);
   const [workspaceProfile, setWorkspaceProfile] = useState<ScannerWorkspaceProfile | null>(null);
-  const [workspaceHydrated, setWorkspaceHydrated] = useState(false);
+  const hydrationKey = JSON.stringify([snapshot?.databaseIdentity ?? activeDatabasePath, openRequestCount]);
+  const [hydratedKey, setHydratedKey] = useState<string | null>(null);
+  const workspaceHydrated = isOpen && hydratedKey === hydrationKey;
+  const canRunUniverse = workspaceHydrated && (universeSource === 'active-chart' || Boolean(exchange.trim()));
+  const defaultVenue = useRef('');
   const [workspaceName, setWorkspaceName] = useState('');
   const showStandardUniverse = !(activeSection === 'run' && formulaMode) && !(activeSection === 'results' && formulaResults);
   const cancelRequestedRef = useRef(false);
@@ -325,7 +328,7 @@ export function ScannerWindow() {
     : false;
 
   const applyWorkspaceConfig = (config: ScannerWorkspaceConfig) => {
-    setExchange(config.exchange);
+    setExchange(config.exchange.trim() || defaultVenue.current);
     setUniverseSource(config.universeSource);
     setSelectedWatchlistIds(config.selectedWatchlistIds);
     setSelectedScannerIds(config.selectedScannerIds);
@@ -467,34 +470,6 @@ export function ScannerWindow() {
   }, [openRequestCount, isOpen, openWindow, focusWindow]);
 
   useEffect(() => {
-    if (!isOpen) return;
-    let active = true;
-    const api = getDesktopApi() as { listExchanges?: () => Promise<string[]> } | null;
-    if (typeof api?.listExchanges === 'function') {
-      void api.listExchanges()
-        .then((exchanges) => {
-          if (!active) return;
-          const cleaned = Array.from(
-            new Set(
-              (exchanges ?? [])
-                .map((item) => item.trim().toUpperCase().replace(/-/g, '_'))
-                .filter(Boolean),
-            ),
-          );
-          setAvailableExchanges(cleaned.length > 0 ? cleaned : DEFAULT_SCANNER_EXCHANGES);
-        })
-        .catch(() => {
-          if (active) setAvailableExchanges(DEFAULT_SCANNER_EXCHANGES);
-        });
-    } else {
-      setAvailableExchanges(DEFAULT_SCANNER_EXCHANGES);
-    }
-    return () => {
-      active = false;
-    };
-  }, [isOpen, openRequestCount, activeDatabasePath]);
-
-  useEffect(() => {
     if (!isOpen || !workspaceHydrated || !scannerRequestedSection) return;
     setActiveSection(scannerRequestedSection);
     consumeScannerRequestedSection();
@@ -522,13 +497,13 @@ export function ScannerWindow() {
 
   useEffect(() => {
     if (!isOpen) {
-      setWorkspaceHydrated(false);
+      setHydratedKey(null);
       return;
     }
 
     let cancelled = false;
-    readAppSettings()
-      .then((settings) => {
+    void Promise.all([readAppSettings(), readExchangeChoices()])
+      .then(([settings, choices]) => {
         if (!cancelled) {
           setConfiguredAlertRules(settings.eodAlertRules);
           setAlertHistory(settings.eodAlertHistory);
@@ -539,22 +514,31 @@ export function ScannerWindow() {
               (workspace) => workspace.id === settings.scannerWorkspace.activeWorkspaceId,
             )?.name ?? '',
           );
-          applyWorkspaceConfig(settings.scannerWorkspace.current);
-          setWorkspaceHydrated(true);
+          defaultVenue.current = scannerExchange('', settings.defaultExchange, choices.defaultExchange);
+          const saved = settings.scannerWorkspace.current;
+          setAvailableExchanges(choices.exchanges);
+          setFormulaDraft(current => ({
+            ...current,
+            exchange: scannerExchange(current.exchange, saved.exchange, defaultVenue.current),
+          }));
+          applyWorkspaceConfig(saved);
+          setHydratedKey(hydrationKey);
         }
       })
       .catch(() => {
         if (!cancelled) {
           setConfiguredAlertRules([]);
           setAlertHistory([]);
-          setWorkspaceHydrated(true);
+          setHydratedKey(null);
+          setStatus('Scanner settings could not be loaded. Scanning and autosave are paused.');
         }
       });
 
     return () => {
       cancelled = true;
+      workspaceSaveGenerationRef.current += 1;
     };
-  }, [isOpen, openRequestCount]);
+  }, [isOpen, hydrationKey]);
 
   useEffect(() => {
     setSelectedScannerIds((current) => {
@@ -589,7 +573,7 @@ export function ScannerWindow() {
   }, [currentWorkspaceConfig, currentWorkspaceConfigKey, isOpen, workspaceHydrated, workspaceProfile?.activeWorkspaceId]);
 
   useEffect(() => {
-    if (!isOpen || !snapshot?.activeDatabasePath || lookbackBars !== null) {
+    if (!canRunUniverse || !snapshot?.activeDatabasePath || lookbackBars !== null) {
       setWorkloadEstimate(null);
       setWorkloadEstimateLoading(false);
       return;
@@ -644,7 +628,7 @@ export function ScannerWindow() {
   }, [
     activeInstrument,
     exchange,
-    isOpen,
+    canRunUniverse,
     lookbackBars,
     maxSymbols,
     selectedWatchlists,
@@ -713,6 +697,7 @@ export function ScannerWindow() {
   };
 
   const handleRunFormula = async (inputs: FormulaScannerInputs) => {
+    if (!workspaceHydrated || (inputs.universeSource !== 'active-chart' && !inputs.exchange.trim())) return;
     const api = getDesktopApi();
     if (running) return;
     if (!api || !activeDatabasePath) {
@@ -782,6 +767,7 @@ export function ScannerWindow() {
   };
 
   const handleRun = async () => {
+    if (!canRunUniverse || running) return;
     const api = getDesktopApi();
     if (!api) {
       setStatus('Desktop API bridge is unavailable.');
@@ -1007,6 +993,7 @@ export function ScannerWindow() {
   };
 
   const handleRunAlertScan = async () => {
+    if (!canRunUniverse || running) return;
     const api = getDesktopApi();
     if (!api) {
       setStatus('Desktop API bridge is unavailable.');
@@ -1336,7 +1323,7 @@ export function ScannerWindow() {
               availableExchanges={availableExchanges}
               draft={formulaDraft}
               onDraftChange={(updates) => setFormulaDraft((current) => ({ ...current, ...updates }))}
-              canRun={Boolean(activeDatabasePath)}
+              canRun={Boolean(activeDatabasePath) && workspaceHydrated}
               running={running}
               onRun={handleRunFormula}
               onCancel={() => {
@@ -1453,6 +1440,7 @@ export function ScannerWindow() {
                 <label style={fieldStyle}>
                   <span style={labelStyle}>Exchange</span>
                   <select style={inputStyle} value={exchange} onChange={(event) => setExchange(event.target.value)}>
+                    {!exchange && <option value="" disabled>Select exchange...</option>}
                     {exchangeOptions.map((item) => (
                       <option key={item} value={item}>
                         {item}
@@ -1679,7 +1667,7 @@ export function ScannerWindow() {
                   <span style={labelStyle}>To Date</span>
                   <input type="date" style={inputStyle} value={toDate} onChange={(event) => setToDate(event.target.value)} />
                 </label>
-                <button type="button" style={primaryButtonStyle} onClick={() => void handleRun()} disabled={running}>
+                <button type="button" style={primaryButtonStyle} onClick={() => void handleRun()} disabled={running || !canRunUniverse}>
                   {running ? 'Scanning...' : lookbackBars === null ? 'Run full scan' : 'Scan'}
                 </button>
                 {running ? (
@@ -2016,6 +2004,7 @@ export function ScannerWindow() {
                   <label style={fieldStyle}>
                     <span style={labelStyle}>Exchange</span>
                     <select style={inputStyle} value={exchange} onChange={(event) => setExchange(event.target.value)}>
+                      {!exchange && <option value="" disabled>Select exchange...</option>}
                       {exchangeOptions.map((item) => (
                         <option key={item} value={item}>
                           {item}
@@ -2127,7 +2116,7 @@ export function ScannerWindow() {
                       <option value="raw">Raw (Unadjusted)</option>
                     </select>
                   </label>
-                  <button type="button" style={primaryButtonStyle} onClick={() => void handleRunAlertScan()} disabled={running}>
+                  <button type="button" style={primaryButtonStyle} onClick={() => void handleRunAlertScan()} disabled={running || !canRunUniverse}>
                     {running ? 'Scanning...' : 'Run alert scan'}
                   </button>
                   {running ? (
@@ -2469,6 +2458,7 @@ function ScannerFormulaPanel({
               <label style={fieldStyle}>
                 <span style={labelStyle}>Exchange</span>
                 <select style={inputStyle} value={exchange} onChange={(event) => onDraftChange({ exchange: event.target.value })}>
+                  {!exchange && <option value="" disabled>Select exchange...</option>}
                   {exchangeOptions.map((item) => (
                     <option key={item} value={item}>
                       {item}
@@ -2526,13 +2516,13 @@ function ScannerFormulaPanel({
             />
           </label>
         </div>
-        {!canRun ? <span>Open a database to run a formula scan.</span> : null}
+        {!canRun ? <span>An open database and loaded settings are required.</span> : null}
         {canRun && universeSource === 'active-chart' && !activeInstrument ? <span>Select an active chart symbol.</span> : null}
         <div style={filterBarStyle}>
           <button
             type="submit"
             style={primaryButtonStyle}
-            disabled={!canRun || !predicate || (universeSource === 'active-chart' ? !activeInstrument : selectedWatchlists.length === 0)}
+            disabled={!canRun || !predicate || (universeSource === 'active-chart' ? !activeInstrument : !exchange.trim() || selectedWatchlists.length === 0)}
           >
             Scan Formula
           </button>
@@ -2548,7 +2538,7 @@ function ScannerFormulaPanel({
 }
 
 function buildExchangeOptions(availableExchanges: readonly string[], selectedExchange: string): string[] {
-  const base = availableExchanges.length > 0 ? [...availableExchanges] : [...DEFAULT_SCANNER_EXCHANGES];
+  const base = [...availableExchanges];
   const trimmed = selectedExchange.trim();
   if (trimmed && !base.includes(selectedExchange)) {
     base.push(selectedExchange);

@@ -1,11 +1,12 @@
-import React, { useEffect, useRef, useState } from 'react';
 import { getDesktopApi } from '@/platform';
+import React, { useEffect, useRef, useState } from 'react';
 import { useUiStore, type SettingsDialogSection } from '@/store/uiStore';
 import { getActiveChartTab, useChartStore } from '@/store/chartStore';
 import { useWindowStore } from '@/store/windowStore';
 import {
   browseAppProfileDirectory,
   readAppSettings,
+  readExchangeChoices,
   writeAppSettings,
   type AppSettings,
 } from '@/features/app/appSettingsService';
@@ -102,7 +103,6 @@ async function validateDnnSourcePath(path: string): Promise<DnnSourceValidationS
 }
 
 const SETTINGS_WINDOW_ID = 'settings-dialog';
-const DEFAULT_SETTINGS_EXCHANGES = ['NSE', 'BSE'];
 const SECTION_STATUS_CLEAR_DELAY_MS = 1800;
 
 const SETTINGS_SECTION_LABELS: Record<SettingsDialogSection, string> = {
@@ -154,7 +154,8 @@ export function SettingsDialog() {
   const focusWindow = useWindowStore((state) => state.focusWindow);
   const closeWindow = useWindowStore((state) => state.closeWindow);
 
-  const [availableExchanges, setAvailableExchanges] = useState<string[]>(DEFAULT_SETTINGS_EXCHANGES);
+  const [availableBackends, setAvailableBackends] = useState<string[]>([]);
+  const [availableExchanges, setAvailableExchanges] = useState<string[]>([]);
   const [settings, setSettings] = useState<AppSettings | null>(null);
   const [loadedTheme, setLoadedTheme] = useState<AppThemeSelectionId | null>(null);
   const [databaseDefaultPriceMode, setDatabaseDefaultPriceMode] =
@@ -231,26 +232,14 @@ export function SettingsDialog() {
   useEffect(() => {
     if (!isOpen) return;
     let active = true;
-    const api = getDesktopApi() as { listExchanges?: () => Promise<string[]> } | null;
-    if (typeof api?.listExchanges === 'function') {
-      void api.listExchanges()
-        .then((exchanges) => {
-          if (!active) return;
-          const cleaned = Array.from(
-            new Set(
-              (exchanges ?? [])
-                .map((item) => item.trim().toUpperCase().replace(/-/g, '_'))
-                .filter(Boolean),
-            ),
-          );
-          setAvailableExchanges(cleaned.length > 0 ? cleaned : DEFAULT_SETTINGS_EXCHANGES);
-        })
-        .catch(() => {
-          if (active) setAvailableExchanges(DEFAULT_SETTINGS_EXCHANGES);
-        });
-    } else {
-      setAvailableExchanges(DEFAULT_SETTINGS_EXCHANGES);
-    }
+    setAvailableBackends([]);
+    void getDesktopApi()?.getRuntimeCapabilities?.({ forceRefresh: true }).then(caps => {
+      if (active) setAvailableBackends(caps.plugins.map(plugin => plugin.id).filter(id => !caps.degradedPlugins.includes(id)));
+    }).catch(() => { /* Unverified providers stay unavailable. */ });
+    void readExchangeChoices().then(({ exchanges }) => {
+      if (!active) return;
+      setAvailableExchanges(exchanges);
+    });
     return () => {
       active = false;
     };
@@ -708,6 +697,7 @@ export function SettingsDialog() {
               value={settings.defaultExchange}
               onChange={(e) => setSettings({ ...settings, defaultExchange: e.target.value })}
             >
+              {!settings.defaultExchange && <option value="">No default exchange</option>}
               {defaultExchangeOptions.map((exchange) => (
                 <option key={exchange} value={exchange}>
                   {exchange}
@@ -816,16 +806,16 @@ export function SettingsDialog() {
               const canEnable = !isDnnTrend || dnnSourceState.status === 'valid';
               const dnnConfiguration = getDnnTrendPluginConfiguration(settings.pluginConfigurations);
               const activeAsOfDate = activeChartTab?.rawBars[activeChartTab.rawBars.length - 1]?.date ?? null;
-              const runtimeError =
-                plugin.manifest.status === 'error'
-                  ? pluginHost.getRuntimeInfo(plugin.manifest.id)?.lastError
-                  : null;
+              const runtimeInfo = pluginHost.getRuntimeInfo(plugin.manifest.id);
+              const needsBackend = plugin.manifest.id === 'india-bhavcopy' || plugin.manifest.id === 'india-ca';
+              const unavailable = needsBackend && (!availableBackends.includes(plugin.manifest.id) || runtimeInfo?.state === 'error');
+              const runtimeError = runtimeInfo?.lastError ?? (unavailable ? 'Backend provider unavailable.' : null);
               return (
                 <div key={plugin.manifest.id} style={pluginRowStyle}>
                   <input
                     type="checkbox"
-                    checked={enabled}
-                    disabled={plugin.manifest.status !== 'bundled' || !canEnable}
+                    checked={enabled && !unavailable}
+                    disabled={unavailable || plugin.manifest.status !== 'bundled' || !canEnable}
                     aria-label={`Enable ${plugin.manifest.name}`}
                     onChange={(event) => handlePluginToggle(plugin.manifest.id, event.target.checked)}
                   />
@@ -839,7 +829,14 @@ export function SettingsDialog() {
                       <span style={hintStyle}>Installed but inactive. Third-party execution is blocked until isolation is approved.</span>
                     )}
                     {runtimeError && (
-                      <span style={hintStyle}>Incompatible external package: {runtimeError}</span>
+                      <span style={hintStyle}>{isExternalEntry ? `Incompatible external package: ${runtimeError}` : `Unavailable — ${runtimeError}`}</span>
+                    )}
+
+                    {plugin.manifest.id === 'india-ca' && (unavailable || !enabled) && (
+                      <span style={hintStyle}>
+                        {unavailable ? 'Official review needs a healthy India CA desktop provider. Check the India Edition build and plugin errors.'
+                          : 'Enable to open Database → Corporate Actions / Identity.'} Optional for standalone use.
+                      </span>
                     )}
 
                     {isDnnTrend && (

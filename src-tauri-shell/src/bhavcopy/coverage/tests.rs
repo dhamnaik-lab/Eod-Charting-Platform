@@ -127,6 +127,7 @@ fn bhav03bcd_missing_only_single_download_binary_and_hybrid() {
 }
 
 #[test]
+#[cfg(feature = "plugin-india-bhavcopy")]
 fn bhav03bcd_exact_rerun_reconciles_legacy_error_without_price_write() {
     let (_dir, path) = fixture(PriceStorageMode::Binary);
     let csv = equity("AAA", DATE, 100);
@@ -200,6 +201,7 @@ fn bhav03bcd_prior_close_inference_preserved_after_filtering() {
 }
 
 #[test]
+#[cfg(feature = "plugin-india-bhavcopy")]
 fn bhav03bcd_update_missed_date_cooldown_and_fair_cap() {
     let (_dir, path) = fixture(PriceStorageMode::Binary);
     let db = open_prepared_fixture_connection(&path).unwrap();

@@ -1,4 +1,6 @@
 import { describe, expect, it } from 'vitest';
+import { classicSelection, filterClassicComponents, classicEmptyMessage, classicTotals } from '../workspace/corporateActionClassicModel';
+import { beginFetch, fetchOutcome, readFetchAttempt, writeFetchAttempt, updateFetch } from '../workflow/corporateActionNormalFetchHistory';
 import type { CorporateActionImportRow } from '@/platform';
 import { CLASSIC_DEFAULT_SORT, classicIdentityLabel, classicVisibleEvents, classicVisibleReadyIds, groupClassicActionRows, type ClassicActionRow } from '../workspace/corporateActionClassicModel';
 
@@ -10,6 +12,90 @@ const row = (id: number, actionType = 'DIVIDEND', overrides: Partial<CorporateAc
 });
 
 describe('classic CA presentation and exact approval scope', () => {
+  it.each(['SPLIT', 'BONUS'])('flags a companion hidden by %s even if blocked', type => {
+    for (const blocked of [true, false]) {
+      const pair = [row(1,'SPLIT'),row(2,'BONUS')];
+      const hidden = pair.find(item => item.record.actionType !== type)!;
+      if (blocked) Object.assign(hidden,{ ready:false, category:'waiting' });
+      const events = groupClassicActionRows(pair);
+      const ids = pair.filter(item => item !== hidden).map(item => item.record.id);
+      const filtered = filterClassicComponents(events, new Set(ids));
+      expect(filtered[0].category).toBe('review');
+      expect(filtered[0].rows.map(item => item.record.id)).toEqual(ids);
+      expect(classicVisibleReadyIds(filtered)).toEqual([]);
+      expect(classicSelection(events, ids, null)).toBeNull();
+      expect(classicVisibleReadyIds(events)).toEqual(blocked ? [] : [1,2]);
+    }
+  });
+
+  it('freezes only reviewed IDs, terms and the latest requested window', () => {
+    const split = row(1,'SPLIT');
+    const events = groupClassicActionRows([split,row(2,'BONUS'),row(3,'RIGHTS',{exchange:'BSE',exDate:'2020-03-01'}),row(4)]);
+    const attempt = beginFetch('NSE','2026-10-01','2026-10-31',false);
+    const review = classicSelection(events,[1,2,3],attempt)!;
+    split.record.symbol = 'CHANGED';
+    expect(classicTotals(review.events)).toBe('2 events · 3 actions');
+    expect(review.events.flatMap(event => event.rows.map(item => item.record.id))).toEqual([1,2,3]);
+    expect(review.events[0].rows[0].record.symbol).toBe('ABC');
+    expect(review.events[0].terms).toBe('SPLIT / BONUS');
+    expect(review.events.map(event => event.outside)).toEqual([false,true]);
+    expect(review.dates).toBe('2020-03-01 to 2026-10-01');
+    expect(classicSelection(events,[3,99],attempt)).toBeNull();
+    expect(classicSelection(events,[3,3],attempt)).toBeNull();
+    expect(classicSelection(events,[3],null)?.events[0].outside).toBeNull();
+  });
+
+  it('distinguishes prerequisites, preparation, zero results, deferrals and filters', () => {
+    const events = groupClassicActionRows([{...row(1), ready:false, category:'later'}]);
+    const base = { hasDatabase:true, busy:false, validated:false, attempted:false, filtered:false, events:[] };
+    expect(classicEmptyMessage({...base,hasDatabase:false})).toMatch(/Open a database/);
+    expect(classicEmptyMessage(base)).toMatch(/Fetch/);
+    expect(classicEmptyMessage({...base,attempted:true})).toMatch(/Load & Validate/);
+    expect(classicEmptyMessage({...base,validated:true})).toMatch(/No pending/);
+    expect(classicEmptyMessage({...base,events,validated:true})).toMatch(/deferred/i);
+    expect(classicEmptyMessage({...base,events,validated:true,filtered:true})).toMatch(/Show all/);
+  });
+
+  it.each(['NSE','BSE'] as const)('retains %s failure and untouched venues per database', exchange => {
+    const attempt = beginFetch('BOTH','2026-10-01','2026-10-02',false);
+    const success = fetchOutcome(attempt,'NSE',{ exchange:'NSE',fromDate:attempt.fromDate,toDate:attempt.toDate,
+      requestedDays:2,cachedDays:1,fetchedDays:1,rowsError:0,errors:[],rowsUnresolved:1 });
+    expect(success.state).toBe('Complete');
+    const partial = updateFetch(exchange === 'BSE' ? updateFetch(attempt,'NSE',success) : attempt,exchange,
+      {state:'Failed',detail:'Unknown coverage'});
+    const data = new Map<string,string>();
+    const storage = {getItem:(key:string)=>data.get(key) ?? null,setItem:(k:string,v:string)=>{data.set(k,v);}};
+    writeFetchAttempt('A',partial,storage);
+    expect(readFetchAttempt('B',storage)).toBeNull();
+    expect(readFetchAttempt('A',storage)?.results.map(item=>item.state)).toEqual(
+      exchange === 'NSE' ? ['Failed','Not attempted'] : ['Complete','Failed']);
+    expect(updateFetch(partial,exchange,{state:'Fetching',detail:''}).results.find(item=>item.exchange!==exchange))
+      .toEqual(partial.results.find(item=>item.exchange!==exchange));
+  });
+
+  it('restores an interrupted request without recording success or changing its dates', () => {
+    const attempt = updateFetch(beginFetch('BOTH','2026-10-01','2026-10-02',true),'NSE',{state:'Fetching',detail:''});
+    const storage = {getItem:()=>JSON.stringify(attempt),setItem:()=>{}};
+    const restored = readFetchAttempt('A',storage)!;
+    expect(restored.results.map(item => item.state)).toEqual(['Interrupted','Not attempted']);
+    expect(restored).toMatchObject({fromDate:'2026-10-01',toDate:'2026-10-02',forceRefresh:true});
+    for (const change of [{scope:'ALL'},{toDate:'2026-02-31'},{results:[]},{forceRefresh:'true'}]) {
+      expect(readFetchAttempt('A',{...storage,getItem:()=>JSON.stringify({...attempt,...change})})).toBeNull();
+    }
+  });
+
+  it('never infers coverage from row errors, incomplete days or mismatched receipts', () => {
+    const attempt = beginFetch('NSE','2026-10-01','2026-10-02',false);
+    const result = {exchange:'NSE',fromDate:attempt.fromDate,toDate:attempt.toDate,
+      requestedDays:2,cachedDays:2,fetchedDays:0,rowsError:0,errors:[],rowsUnresolved:0};
+    expect(fetchOutcome(attempt,'NSE',result).state).toBe('Complete');
+    expect(fetchOutcome(attempt,'NSE',{...result,errors:['Identity unavailable']})).toMatchObject({
+      state:'Warning',detail:expect.stringContaining('Identity unavailable'),
+    });
+    for (const change of [{rowsError:1},{cachedDays:1},{requestedDays:1,cachedDays:1},{exchange:'BSE'}]) {
+      expect(fetchOutcome(attempt,'NSE',{...result,...change}).state).toBe('Partial');
+    }
+  });
   it('shows the verified owner alongside the unchanged official symbol', () => {
     const input = row(1, 'SPLIT', { symbol: 'GUJGASLTD', verifiedAdjustmentTarget: 'GUJENERGY' }).record;
     expect(classicIdentityLabel(input)).toBe('GUJGASLTD → GUJENERGY');

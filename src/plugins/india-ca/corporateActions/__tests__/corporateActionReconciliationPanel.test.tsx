@@ -23,6 +23,8 @@ describe('R1-A panel read-only surface',()=>{
   row.ordinaryReadiness.message='Identity proof is required before readiness';
   const html=renderToStaticMarkup(<ReconciliationResultTable rows={[row]} selected={new Set([1])} onSelect={()=>{}} />);
   expect(html).toContain('Diagnostic selection for import 1');expect(html).not.toContain('disabled');expect(html).toContain('UNRESOLVED');expect(html).toContain('OLDISIN');expect(html).toContain('NEWISIN');
+  expect(html).toContain('<summary>Identity unresolved</summary>');
+  expect(html).toContain('IDENTITY_UNRESOLVED');
   expect(html).toContain('Next step: Review date-valid official identity evidence');
   expect(html).toContain('Identity proof is required before readiness');
  });

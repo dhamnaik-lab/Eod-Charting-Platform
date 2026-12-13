@@ -621,6 +621,7 @@ mod tests {
             .is_ok());
     }
     #[test]
+    #[cfg(feature = "plugin-india-bhavcopy")]
     fn filename_indirection_is_bounded_to_official_csv_or_zip() {
         let candidate = generate_bse_candidates(parse_trade_date("2026-10-23").unwrap(), None)
             .into_iter()

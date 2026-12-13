@@ -132,6 +132,18 @@ describe('Corporate Action shared import operations', () => {
     expect(result).toEqual({ fetchResult: fetched, rows });
   });
 
+  it('retains the collection receipt when the separate queue reload fails', async () => {
+    const fetched = fetchResult();
+    const onFetched = vi.fn();
+    const api = { fetchOfficialCorporateActions: async () => fetched,
+      listCorporateActionImports: async () => { throw new Error('reload failed'); } } as unknown as ImportOperationsApi;
+    await expect(fetchOfficialCorporateActionsAndReload({
+      api, onFetched, fetchInput: { exchange:'NSE',fromDate:'2026-09-01',toDate:'2026-09-02',forceRefresh:false },
+      listInput: { limit:1000,excludeApproved:true },
+    })).rejects.toThrow('reload failed');
+    expect(onFetched).toHaveBeenCalledWith(fetched);
+  });
+
   it('propagates the authoritative fetch failure without attempting the review reload', async () => {
     const failure = new Error('official fetch failed');
     const fetchOfficialCorporateActions = vi.fn(async () => {

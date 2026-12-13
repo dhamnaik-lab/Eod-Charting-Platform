@@ -58,7 +58,7 @@ function notifyAppSettingsChanges(settings: AppSettings): void {
 
 const DEFAULT_SETTINGS: AppSettings = {
   theme: DEFAULT_APP_THEME_ID,
-  defaultExchange: 'NSE',
+  defaultExchange: '',
   candleUpColor: '#26a69a',
   candleDownColor: '#ef5350',
   gridColor: '#1e2a3a',
@@ -69,7 +69,7 @@ const DEFAULT_SETTINGS: AppSettings = {
   eodAlertRules: [],
   eodAlertHistory: [],
   scannerWorkspace: createScannerWorkspaceProfile({
-    exchange: 'NSE',
+    exchange: '',
     universeSource: 'active-chart',
     selectedWatchlistIds: [],
     selectedScannerIds: [],
@@ -166,6 +166,28 @@ export async function writePluginAppConfig<T>(
   });
 }
 
+export async function readExchangeChoices() {
+  const api = getDesktopApi();
+  const [venues, capabilities] = await Promise.all([
+    api?.listExchanges?.().catch(() => []) ?? [],
+    api?.getRuntimeCapabilities?.().catch(() => null),
+  ]);
+  const india = capabilities?.plugins.some(({ id }) =>
+    (id === 'india-bhavcopy' || id === 'india-ca') && !capabilities.degradedPlugins?.includes(id),
+  );
+  const exchanges = Array.from(new Set(
+    venues.map((name) => name.trim().toUpperCase().replace(/-/g, '_')).filter(Boolean),
+  ));
+  return {
+    exchanges: exchanges.length ? exchanges : india ? ['NSE', 'BSE'] : [],
+    defaultExchange: india ? 'NSE' : '',
+  };
+}
+
+export function scannerExchange(workspace: string, preference: string, fallback: string): string {
+  return workspace.trim() || preference.trim() || fallback;
+}
+
 export async function readAppSettings(): Promise<AppSettings> {
   const api = getDesktopApi();
   if (!api) {
@@ -189,7 +211,10 @@ export async function readAppSettings(): Promise<AppSettings> {
     pluginConfigurations: normalizePluginConfigurations(payload.pluginConfigurations),
     eodAlertRules: normalizeEodAlertRules(payload.eodAlertRules),
     eodAlertHistory: normalizeEodAlertHistoryEvents(payload.eodAlertHistory),
-    scannerWorkspace: normalizeScannerWorkspaceProfile(payload.scannerWorkspace, DEFAULT_SETTINGS.scannerWorkspace.current),
+    scannerWorkspace: normalizeScannerWorkspaceProfile(payload.scannerWorkspace, {
+      ...DEFAULT_SETTINGS.scannerWorkspace.current,
+      exchange: payload.defaultExchange ?? '',
+    }),
     profileDirectory: payload.profileDirectory ?? DEFAULT_SETTINGS.profileDirectory,
     defaultProfileDirectory:
       payload.defaultProfileDirectory ?? DEFAULT_SETTINGS.defaultProfileDirectory,

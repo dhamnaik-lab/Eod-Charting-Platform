@@ -1,3 +1,4 @@
+import { pluginHost } from '@/plugins/hostRuntime';
 import {
   getDesktopApi,
   type DesktopApi,
@@ -6,10 +7,8 @@ import {
   type Watchlist,
 } from '@/platform';
 import {
-  addInstrumentToWatchlist,
   applyOfficialWatchlistUpdate,
   createWatchlist,
-  deleteWatchlist,
   replaceSourceLinkedWatchlist,
 } from '@/features/watchlists/watchlistService';
 import {
@@ -23,6 +22,8 @@ import {
   buildOfficialWatchlistLookupMaps,
   buildUniqueWatchlistName,
   instrumentSymbolKey,
+  instrumentIsinKey,
+  normalizeLookupToken,
   officialWatchlistSourceSignature,
   pickOfficialWatchlistSearchCandidate,
   resolveOfficialWatchlistMember,
@@ -98,34 +99,6 @@ function chooseCanonicalOfficialWatchlist(
   })[0];
 }
 
-function removeTrackedWatchlist(
-  watchlist: Watchlist,
-  existingWatchlistsByNormalizedName: Map<string, Watchlist[]>,
-  existingOfficialWatchlistsBySignature: Map<string, Watchlist[]>,
-): void {
-  const normalizedName = normalizeWatchlistName(watchlist.name);
-  const sameNameWatchlists = existingWatchlistsByNormalizedName.get(normalizedName) ?? [];
-  const nextSameNameWatchlists = sameNameWatchlists.filter((candidate) => candidate.id !== watchlist.id);
-  if (nextSameNameWatchlists.length) {
-    existingWatchlistsByNormalizedName.set(normalizedName, nextSameNameWatchlists);
-  } else {
-    existingWatchlistsByNormalizedName.delete(normalizedName);
-  }
-
-  const signature = officialWatchlistSourceSignature(watchlist.sourceMeta);
-  if (!signature) {
-    return;
-  }
-
-  const sameSourceWatchlists = existingOfficialWatchlistsBySignature.get(signature) ?? [];
-  const nextSameSourceWatchlists = sameSourceWatchlists.filter((candidate) => candidate.id !== watchlist.id);
-  if (nextSameSourceWatchlists.length) {
-    existingOfficialWatchlistsBySignature.set(signature, nextSameSourceWatchlists);
-  } else {
-    existingOfficialWatchlistsBySignature.delete(signature);
-  }
-}
-
 type SearchResultsCache = Map<string, Promise<InstrumentSummary[]>>;
 
 function officialWatchlistSearchCacheKey(exchange: 'NSE' | 'BSE', query: string): string {
@@ -169,6 +142,8 @@ async function resolveOfficialWatchlistMemberWithFallback(
     return directMatch;
   }
 
+  const isin = normalizeLookupToken(member.isin);
+  if (isin && lookupMaps.byIsin.has(instrumentIsinKey(exchange, isin))) return null;
   const fallbackQueries = [member.symbol, member.name]
     .map((value) => value?.trim())
     .filter((value): value is string => Boolean(value));
@@ -184,16 +159,27 @@ async function resolveOfficialWatchlistMemberWithFallback(
   return null;
 }
 
+async function requireProvider(api: DesktopApi) {
+  if (!pluginHost.isPluginActive('india-bhavcopy')) throw new Error('India Bhavcopy provider unavailable.');
+  const capabilities = await api.getRuntimeCapabilities?.({ forceRefresh: true });
+  if (!capabilities?.plugins.some(plugin => plugin.id === 'india-bhavcopy')
+    || capabilities.degradedPlugins.includes('india-bhavcopy')) {
+    throw new Error('India Bhavcopy provider unavailable.');
+  }
+}
+
 export async function runOfficialWatchlistImport(
   existingWatchlists: Watchlist[],
   sourceId: OfficialWatchlistSourceId,
   groupIds: string[],
+  databaseIdentity: string,
 ): Promise<OfficialImportResult> {
   const api = getDesktopApi();
   if (!api) {
     throw new Error('Open a database before importing watchlist groups.');
   }
 
+  await requireProvider(api);
   const source = getOfficialWatchlistSource(sourceId);
   if (!source) {
     throw new Error('The selected watchlist source is unavailable.');
@@ -204,7 +190,7 @@ export async function runOfficialWatchlistImport(
     throw new Error('No watchlist groups were selected for import.');
   }
 
-  const instrumentCatalog = await api.listSymbols({ limit: 10000 });
+  const instrumentCatalog = await api.listSymbols({ exchange: source.exchange, limit: 50000 });
   const lookupMaps = buildOfficialWatchlistLookupMaps(instrumentCatalog);
   const searchResultsCache = new Map<string, Promise<InstrumentSummary[]>>();
 
@@ -212,13 +198,7 @@ export async function runOfficialWatchlistImport(
     (existingWatchlists ?? []).map((watchlist) => normalizeWatchlistName(watchlist.name)),
   );
   const existingOfficialWatchlistsBySignature = new Map<string, Watchlist[]>();
-  const existingWatchlistsByNormalizedName = new Map<string, Watchlist[]>();
   (existingWatchlists ?? []).forEach((watchlist) => {
-    const normalizedName = normalizeWatchlistName(watchlist.name);
-    const sameNameWatchlists = existingWatchlistsByNormalizedName.get(normalizedName) ?? [];
-    sameNameWatchlists.push(watchlist);
-    existingWatchlistsByNormalizedName.set(normalizedName, sameNameWatchlists);
-
     const signature = officialWatchlistSourceSignature(watchlist.sourceMeta);
     if (signature) {
       const sameSourceWatchlists = existingOfficialWatchlistsBySignature.get(signature) ?? [];
@@ -233,9 +213,10 @@ export async function runOfficialWatchlistImport(
   const removedDuplicateWatchlists: OfficialImportRemovedDuplicateEntry[] = [];
   const unresolvedMembers: OfficialImportUnresolvedEntry[] = [];
 
+  const prepared = [];
   for (const group of groups) {
     const requestedName = `${source.watchlistPrefix} - ${group.name}`;
-    const requestedNameKey = normalizeWatchlistName(requestedName);
+    const unresolvedBefore = unresolvedMembers.length;
     const sourceMetaTemplate = buildOfficialWatchlistSourceLinkMeta(sourceId, group, null);
     const sourceSignature = officialWatchlistSourceSignature(sourceMetaTemplate);
     const syncedAt = new Date().toISOString();
@@ -273,78 +254,25 @@ export async function runOfficialWatchlistImport(
       });
     }
 
-    const importedMembers = [...resolvedMembers.values()];
+    if (!group.members.length || group.memberCount !== group.members.length || unresolvedMembers.length !== unresolvedBefore) {
+      throw new Error(`Incomplete membership for ${group.name}. Import cancelled before writing.`);
+    }
+    prepared.push({ group, requestedName, sourceMeta, sourceSignature, importedMembers: [...resolvedMembers.values()] });
+  }
+
+  for (const { group, requestedName, sourceMeta, sourceSignature, importedMembers } of prepared) {
+    if (!pluginHost.isPluginActive('india-bhavcopy')) throw new Error('India Bhavcopy provider unavailable.');
     const linkedWatchlists = sourceSignature
       ? [...(existingOfficialWatchlistsBySignature.get(sourceSignature) ?? [])]
       : [];
     if (linkedWatchlists.length) {
       const replaceTarget = chooseCanonicalOfficialWatchlist(linkedWatchlists, requestedName);
-      const duplicateLinkedWatchlists = linkedWatchlists.filter(
-        (watchlist) => watchlist.id !== replaceTarget.id,
-      );
-
       await replaceSourceLinkedWatchlist({
+        databaseIdentity,
         watchlistId: replaceTarget.id,
         members: importedMembers,
         sourceMeta,
       });
-
-      for (const duplicateWatchlist of duplicateLinkedWatchlists) {
-        await deleteWatchlist(duplicateWatchlist.id);
-        removeTrackedWatchlist(
-          duplicateWatchlist,
-          existingWatchlistsByNormalizedName,
-          existingOfficialWatchlistsBySignature,
-        );
-        removedDuplicateWatchlists.push({
-          id: duplicateWatchlist.id,
-          name: duplicateWatchlist.name,
-          groupName: group.name,
-        });
-      }
-
-      existingOfficialWatchlistsBySignature.set(sourceSignature!, [
-        {
-          ...replaceTarget,
-          name: replaceTarget.name,
-          sourceMeta,
-          items: replaceTarget.items,
-        },
-      ]);
-
-      replacedWatchlists.push({
-        id: replaceTarget.id,
-        name: replaceTarget.name,
-        groupName: group.name,
-        importedCount: importedMembers.length,
-      });
-      console.info('[official-watchlist-import] watchlist-replaced', {
-        sourceId,
-        group: group.name,
-        watchlistId: replaceTarget.id,
-        watchlistName: replaceTarget.name,
-        symbolCount: importedMembers.length,
-        removedDuplicateWatchlistIds: duplicateLinkedWatchlists.map((watchlist) => watchlist.id),
-      });
-      continue;
-    }
-
-    const exactNameMatches = existingWatchlistsByNormalizedName.get(requestedNameKey) ?? [];
-    const replaceTarget = exactNameMatches.length === 1 ? exactNameMatches[0] : null;
-
-    if (replaceTarget) {
-      await replaceSourceLinkedWatchlist({
-        watchlistId: replaceTarget.id,
-        members: importedMembers,
-        sourceMeta,
-      });
-      if (sourceSignature) {
-        existingOfficialWatchlistsBySignature.set(sourceSignature, [{
-          ...replaceTarget,
-          sourceMeta,
-          items: replaceTarget.items,
-        }]);
-      }
 
       replacedWatchlists.push({
         id: replaceTarget.id,
@@ -360,29 +288,16 @@ export async function runOfficialWatchlistImport(
         symbolCount: importedMembers.length,
       });
       continue;
-    }
-
-    if (exactNameMatches.length > 1) {
-      console.warn('[official-watchlist-import] ambiguous-name-match', {
-        sourceId,
-        group: group.name,
-        requestedName,
-        watchlistIds: exactNameMatches.map((watchlist) => watchlist.id),
-      });
     }
 
     const watchlistName = buildUniqueWatchlistName(requestedName, existingNames);
-    const watchlist = await createWatchlist({ name: watchlistName, sourceMeta: null }, sourceMeta);
+    const watchlist = await createWatchlist({ name: watchlistName, databaseIdentity, members: importedMembers }, sourceMeta);
     if (sourceSignature) {
       existingOfficialWatchlistsBySignature.set(sourceSignature, [{
         ...watchlist,
         sourceMeta,
         items: [],
       }]);
-    }
-
-    for (const instrument of importedMembers) {
-      await addInstrumentToWatchlist(watchlist.id, instrument);
     }
 
     createdWatchlists.push({
@@ -399,10 +314,6 @@ export async function runOfficialWatchlistImport(
     });
   }
 
-  if (unresolvedMembers.length) {
-    console.warn('[official-watchlist-import] unresolved-symbols', unresolvedMembers);
-  }
-
   return {
     createdWatchlists,
     replacedWatchlists,
@@ -417,12 +328,13 @@ export async function runOfficialWatchlistImport(
   };
 }
 
-export async function runOfficialWatchlistUpdate(watchlist: Watchlist): Promise<OfficialUpdateResult> {
+export async function runOfficialWatchlistUpdate(watchlist: Watchlist, databaseIdentity: string): Promise<OfficialUpdateResult> {
   const api = getDesktopApi();
   if (!api) {
     throw new Error('Open a database before updating an imported watchlist.');
   }
 
+  await requireProvider(api);
   const sourceMeta = watchlist.sourceMeta;
   const resolvedSource = sourceMeta
     ? await loadOfficialWatchlistGroupBySourceLinkMeta(sourceMeta)
@@ -431,7 +343,7 @@ export async function runOfficialWatchlistUpdate(watchlist: Watchlist): Promise<
     throw new Error('The selected watchlist is not linked to a supported source.');
   }
 
-  const instrumentCatalog = await api.listSymbols({ limit: 10000 });
+  const instrumentCatalog = await api.listSymbols({ exchange: resolvedSource.source.exchange, limit: 50000 });
   const lookupMaps = buildOfficialWatchlistLookupMaps(instrumentCatalog);
   const searchResultsCache = new Map<string, Promise<InstrumentSummary[]>>();
   const unresolvedMembers: Array<{ symbol?: string; isin?: string; name?: string }> = [];
@@ -465,6 +377,10 @@ export async function runOfficialWatchlistUpdate(watchlist: Watchlist): Promise<
     });
   }
 
+  if (!resolvedMembers.size || resolvedSource.group.memberCount !== resolvedSource.group.members.length || unresolvedMembers.length) {
+    throw new Error(`Incomplete membership for ${watchlist.name}. Existing list preserved.`);
+  }
+
   const currentMembers = new Map<string, InstrumentKey>();
   watchlist.items.forEach((item) => {
     currentMembers.set(instrumentSymbolKey(item.exchange, item.symbol), {
@@ -482,20 +398,16 @@ export async function runOfficialWatchlistUpdate(watchlist: Watchlist): Promise<
   const unchangedCount = [...resolvedMembers.keys()].filter((key) => currentMembers.has(key)).length;
   const lastSyncedAt = new Date().toISOString();
 
+  if (!pluginHost.isPluginActive('india-bhavcopy')) throw new Error('India Bhavcopy provider unavailable.');
   await applyOfficialWatchlistUpdate({
+    databaseIdentity,
+    sourceMeta,
     watchlistId: watchlist.id,
+    expectedMembers: [...resolvedMembers.values()],
     symbolsToAdd,
     symbolsToRemove,
     lastSyncedAt,
   });
-
-  if (unresolvedMembers.length) {
-    console.warn('[official-watchlist-update] unresolved-symbols', {
-      watchlistName: watchlist.name,
-      sourceKey: sourceMeta.sourceKey,
-      unresolvedMembers,
-    });
-  }
 
   console.info('[official-watchlist-update] summary', {
     watchlistName: watchlist.name,
