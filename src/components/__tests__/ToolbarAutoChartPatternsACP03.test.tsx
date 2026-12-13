@@ -134,7 +134,7 @@ vi.mock('@/features/chartPatterns/workerClient', () => ({
 
 import { AUTO_CHART_PATTERN_DEBOUNCE_MS, Toolbar } from '@/components/Toolbar';
 
-function makeBars(count = 40, base = 100): OHLCBar[] {
+function makeBars(count = 160, base = 100): OHLCBar[] {
   return Array.from({ length: count }, (_, index) => ({
     date: new Date(Date.UTC(2028, 0, index + 1)).toISOString().slice(0, 10),
     timestamp: Date.UTC(2028, 0, index + 1),
@@ -253,10 +253,11 @@ async function flushMicrotasks() {
 }
 
 describe('ACP-03: Auto Chart Patterns persistent indicator mode, debounced navigation, and LRU cache', () => {
+  // 160 daily bars produce ~23 weekly bars (>= 20-bar minimum for Weekly timeframe tests)
   const barsBySymbol: Record<string, OHLCBar[]> = {
-    RELIANCE: makeBars(45, 2500),
-    TCS: makeBars(45, 3800),
-    INFY: makeBars(45, 1600),
+    RELIANCE: makeBars(160, 2500),
+    TCS: makeBars(160, 3800),
+    INFY: makeBars(160, 1600),
   };
 
   beforeEach(() => {
