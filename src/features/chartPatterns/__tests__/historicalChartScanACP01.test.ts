@@ -1,7 +1,10 @@
 import { describe, expect, it, vi } from 'vitest';
 import type { EodBar, ScannerResult } from '@/features/scanner/types';
-import type { ScannerRunOutput } from '@/features/scanner/types';
+import type { NativeScannerRunOutcome } from '@/features/scanner/nativeScannerRun';
 import { runHistoricalChartPatternScan } from '@/features/chartPatterns/historicalChartScan';
+import type { runNativeOrTypeScriptScannerBatch } from '@/features/scanner/nativeScannerRun';
+
+type RunBatchArgs = Parameters<typeof runNativeOrTypeScriptScannerBatch>;
 
 function bars(count: number): EodBar[] {
   return Array.from({ length: count }, (_, index) => ({
@@ -40,15 +43,15 @@ function result(overrides: Partial<ScannerResult> = {}): ScannerResult {
   };
 }
 
-function nativeOutcome(results: ScannerResult[], cancelled = false): ScannerRunOutput {
-  return { results, alertTriggers: [], errors: [], scannedSymbols: 1, cancelled };
+function nativeOutcome(results: ScannerResult[], cancelled = false): NativeScannerRunOutcome {
+  return { backend: 'native', results, alertTriggers: [], errors: [], scannedSymbols: 1, cancelled };
 }
 
 const priceBasis = { adjusted: true, includeDividendAdjustments: false, includeRightsAdjustments: true };
 
 describe('ACP-01 native historical chart-pattern scan', () => {
   it('asks the native engine for one explicit target with complete grouped history', async () => {
-    const runBatch = vi.fn(async () => nativeOutcome([result()]));
+    const runBatch = vi.fn(async (..._args: RunBatchArgs) => nativeOutcome([result()]));
     const output = await runHistoricalChartPatternScan(
       { target: { exchange: 'NSE', symbol: 'ABC' }, bars: bars(300), scannerIds: ['chart_head_shoulders'], minScore: 65, priceBasis },
       { canRunNatively: () => true, runBatch },
@@ -68,7 +71,7 @@ describe('ACP-01 native historical chart-pattern scan', () => {
   });
 
   it('drops matches below the accepted score and other instruments', async () => {
-    const runBatch = vi.fn(async () =>
+    const runBatch = vi.fn(async (..._args: RunBatchArgs) =>
       nativeOutcome([
         result(),
         result({ date: '2023-05-10', score: 40, scannerId: 'chart_rectangle_range' }),
@@ -95,7 +98,7 @@ describe('ACP-01 native historical chart-pattern scan', () => {
   });
 
   it('never draws results when the native attempt silently falls back', async () => {
-    const runBatch = vi.fn(async () => ({ ...nativeOutcome([]), backend: 'typescript-fallback' as const, fallbackReason: 'older shell' }));
+    const runBatch = vi.fn(async (..._args: RunBatchArgs) => ({ ...nativeOutcome([]), backend: 'typescript-fallback' as const, fallbackReason: 'older shell' }));
     const output = await runHistoricalChartPatternScan(
       { target: { exchange: 'NSE', symbol: 'ABC' }, bars: bars(300), scannerIds: ['chart_head_shoulders'], minScore: 65, priceBasis },
       { canRunNatively: () => true, runBatch },
@@ -106,7 +109,7 @@ describe('ACP-01 native historical chart-pattern scan', () => {
   });
 
   it('reports cancellation without touching the drawing state', async () => {
-    const runBatch = vi.fn(async () => nativeOutcome([result()], true));
+    const runBatch = vi.fn(async (..._args: RunBatchArgs) => nativeOutcome([result()], true));
     const output = await runHistoricalChartPatternScan(
       { target: { exchange: 'NSE', symbol: 'ABC' }, bars: bars(300), scannerIds: ['chart_head_shoulders'], minScore: 65, priceBasis },
       { canRunNatively: () => true, runBatch },
