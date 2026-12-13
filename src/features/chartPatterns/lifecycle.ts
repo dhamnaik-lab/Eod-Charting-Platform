@@ -158,6 +158,7 @@ export function evaluatePatternLifecycle(
   const retestTol = Math.max(atr * 0.5, Math.abs(breakoutLevel) * 0.015);
 
   let retestDate: string | undefined;
+  let movedAwayFromBreakout = false;
 
   for (let i = breakoutIndex + 1; i <= asOfIndex; i += 1) {
     const bar = bars[i]!;
@@ -194,12 +195,21 @@ export function evaluatePatternLifecycle(
       });
     }
 
-    if (!retestDate) {
+    if (!retestDate && movedAwayFromBreakout) {
       const touchedRetest = isBearish
         ? bar.high >= breakoutLevel - retestTol && bar.close <= breakoutLevel
         : bar.low <= breakoutLevel + retestTol && bar.close >= breakoutLevel;
       if (touchedRetest) {
         retestDate = bar.date;
+      }
+    }
+
+    if (!movedAwayFromBreakout) {
+      const separated = isBearish
+        ? bar.high < breakoutLevel - retestTol || bar.close < breakoutLevel - retestTol * 1.25
+        : bar.low > breakoutLevel + retestTol || bar.close > breakoutLevel + retestTol * 1.25;
+      if (separated) {
+        movedAwayFromBreakout = true;
       }
     }
 
