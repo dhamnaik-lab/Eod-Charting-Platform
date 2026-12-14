@@ -1,7 +1,7 @@
 import type { EodBar, ScannerResult } from '@/features/scanner/types';
 import type { ChartPatternPivot } from '@/features/chartPatterns/types';
-import { averageRange, averageVolume, candleRange, findLocalPivots, hasDownTrend, hasUpTrend, highestHigh, isRangeBound, linearSlope, lowestLow, retracementDepthPct, round } from '@/features/chartPatterns/primitives';
-import { REVERSAL_LOOKBACK_BARS, STRUCTURE_LOOKBACK_BARS, CUP_HANDLE_LOOKBACK_BARS } from '@/features/chartPatterns/constants';
+import { averageRange, averageVolume, candleRange, findLocalPivots, findSwingPivots, hasDownTrend, hasUpTrend, highestHigh, isRangeBound, linearSlope, lowestLow, retracementDepthPct, round } from '@/features/chartPatterns/primitives';
+import { REVERSAL_LOOKBACK_BARS, STRUCTURE_LOOKBACK_BARS, CUP_HANDLE_LOOKBACK_BARS, MAJOR_BASE_MIN_BARS, MAJOR_BASE_LOOKBACK_BARS, MAJOR_BASE_MIN_SPAN_BARS, MAJOR_BASE_MAX_SPAN_BARS, MAJOR_PIVOT_SCALES } from '@/features/chartPatterns/constants';
 import { movePct, averageClose, averageSegmentRange, segmentWidth, isLongDirectionalCandle, isSharpPivot, isRoundedPivot, countTouches, pivotsComparable, pricesComparable, pivotsHaveSpacing, indexOfLowestLow, indexOfHighestHigh } from '@/features/chartPatterns/shared';
 
 export function latestPair(bars: EodBar[]): { today: EodBar; previous: EodBar } | null {
@@ -21,18 +21,48 @@ export function latestComparablePivotSetup(
   latest: EodBar;
   pivots: Array<{ index: number; date: string; price: number; kind: 'high' | 'low' }>;
 } | null {
-  if (bars.length < 12) return null;
-  const patternBars = bars.slice(-REVERSAL_LOOKBACK_BARS);
+  const shortMatch = evalComparablePivotSetup(bars, kind, count, false);
+  if (shortMatch) return shortMatch;
+  if (bars.length >= MAJOR_BASE_MIN_BARS) {
+    return evalComparablePivotSetup(bars, kind, count, true);
+  }
+  return null;
+}
+
+function evalComparablePivotSetup(
+  bars: EodBar[],
+  kind: 'high' | 'low',
+  count: 2 | 3,
+  majorScale: boolean,
+): {
+  patternBars: EodBar[];
+  latest: EodBar;
+  pivots: Array<{ index: number; date: string; price: number; kind: 'high' | 'low' }>;
+} | null {
+  if (bars.length < (majorScale ? MAJOR_BASE_MIN_BARS : 12)) return null;
+  const patternBars = bars.slice(-(majorScale ? MAJOR_BASE_LOOKBACK_BARS : REVERSAL_LOOKBACK_BARS));
   const latest = patternBars[patternBars.length - 1];
   const pivotSource = patternBars.slice(0, -1);
-  const pivots = findLocalPivots(pivotSource, 2)
+  const rawPivots = majorScale
+    ? findSwingPivots(pivotSource, { scales: MAJOR_PIVOT_SCALES, minMovePct: 4, atrPeriod: 14, atrMultiplier: 2 })
+        .map(({ index, date, price, kind: pivotKind }) => ({ index, date, price, kind: pivotKind }))
+    : findLocalPivots(pivotSource, 2);
+  const pivots = rawPivots
     .filter((pivot) => pivot.kind === kind)
     .slice(-count);
   if (pivots.length !== count) return null;
-  if (!pivotsComparable(pivots, count === 3 ? 2.5 : 3)) return null;
-  if (!pivotsHaveSpacing(pivots, 3)) return null;
-  if (pivots[pivots.length - 1].index - pivots[0].index > 140) return null;
-  if (patternBars.length - 1 - pivots[pivots.length - 1].index > 8) return null;
+  const tolerance = majorScale ? (count === 3 ? 3 : 3.5) : (count === 3 ? 2.5 : 3);
+  if (!pivotsComparable(pivots, tolerance)) return null;
+  if (!pivotsHaveSpacing(pivots, majorScale ? 15 : 3)) return null;
+  const span = pivots[pivots.length - 1].index - pivots[0].index;
+  if (majorScale) {
+    if (span < MAJOR_BASE_MIN_SPAN_BARS || span > MAJOR_BASE_MAX_SPAN_BARS) return null;
+    if (patternBars.length - 1 - pivots[pivots.length - 1].index > 25) return null;
+  } else {
+    if (span > 140) return null;
+    if (patternBars.length - 1 - pivots[pivots.length - 1].index > 8) return null;
+  }
+  const minRetracement = majorScale ? 4 : 2.5;
   const reactions: number[] = [];
   for (let i = 0; i < pivots.length - 1; i += 1) {
     const seg = patternBars.slice(pivots[i].index + 1, pivots[i + 1].index);
@@ -40,7 +70,7 @@ export function latestComparablePivotSetup(
     if (reaction === null) return null;
     if (kind === 'high' && reaction >= Math.min(pivots[i].price, pivots[i + 1].price)) return null;
     if (kind === 'low' && reaction <= Math.max(pivots[i].price, pivots[i + 1].price)) return null;
-    if (retracementDepthPct(pivots[i].price, pivots[i + 1].price, reaction) < 2.5) return null;
+    if (retracementDepthPct(pivots[i].price, pivots[i + 1].price, reaction) < minRetracement) return null;
     const segHeight = Math.abs((pivots[i].price + pivots[i + 1].price) / 2 - reaction);
     const symmetryRatio = segHeight > 0 ? Math.abs(pivots[i].price - pivots[i + 1].price) / segHeight : 1;
     if (symmetryRatio > 0.35) return null;
@@ -166,14 +196,42 @@ export function latestTriangleSetup(
   resistanceTouches: number;
   supportTouches: number;
 } | null {
-  if (bars.length < 12) return null;
+  const shortMatch = evalTriangleSetup(bars, kind, false);
+  if (shortMatch) return shortMatch;
+  if (bars.length >= MAJOR_BASE_MIN_BARS) {
+    return evalTriangleSetup(bars, kind, true);
+  }
+  return null;
+}
+
+function evalTriangleSetup(
+  bars: EodBar[],
+  kind: 'ascending' | 'descending',
+  majorScale: boolean,
+): {
+  baseBars: EodBar[];
+  latest: EodBar;
+  resistance: number;
+  support: number;
+  highPivots: Array<{ index: number; date: string; price: number; kind: 'high' | 'low' }>;
+  lowPivots: Array<{ index: number; date: string; price: number; kind: 'high' | 'low' }>;
+  highSlope: number;
+  lowSlope: number;
+  resistanceTouches: number;
+  supportTouches: number;
+} | null {
+  if (bars.length < (majorScale ? MAJOR_BASE_MIN_BARS : 12)) return null;
   const latest = bars[bars.length - 1];
-  const baseBars = bars.slice(-STRUCTURE_LOOKBACK_BARS - 1, -1);
+  const lookback = majorScale ? MAJOR_BASE_LOOKBACK_BARS : STRUCTURE_LOOKBACK_BARS;
+  const baseBars = bars.slice(-lookback - 1, -1);
   if (baseBars.length < 12) return null;
   const resistance = highestHigh(baseBars);
   const support = lowestLow(baseBars);
   if (resistance === null || support === null) return null;
-  const pivots = findLocalPivots(baseBars, 1);
+  const pivots = majorScale
+    ? findSwingPivots(baseBars, { scales: MAJOR_PIVOT_SCALES, minMovePct: 3, atrPeriod: 14, atrMultiplier: 1.5 })
+        .map(({ index, date, price, kind: pivotKind }) => ({ index, date, price, kind: pivotKind }))
+    : findLocalPivots(baseBars, 1);
   const highPivots = pivots.filter((pivot) => pivot.kind === 'high').slice(-4);
   const lowPivots = pivots.filter((pivot) => pivot.kind === 'low').slice(-4);
   const highSlope = highPivots.length >= 2 ? linearSlope(highPivots.map((pivot) => ({ x: pivot.index, y: pivot.price }))) : 0;
@@ -184,12 +242,14 @@ export function latestTriangleSetup(
 
   if (kind === 'ascending') {
     if (lowPivots.length < 2) return null;
+    if (majorScale && lowPivots[lowPivots.length - 1].index - lowPivots[0].index < MAJOR_BASE_MIN_SPAN_BARS) return null;
     if (resistanceTouches < 2 || lowSlope <= 0) return null;
     const initWidth = resistance - lowPivots[0].price;
     const finalWidth = resistance - lowPivots[lowPivots.length - 1].price;
     if (initWidth <= 0 || (initWidth - finalWidth) / initWidth < 0.2) return null;
   } else {
     if (highPivots.length < 2) return null;
+    if (majorScale && highPivots[highPivots.length - 1].index - highPivots[0].index < MAJOR_BASE_MIN_SPAN_BARS) return null;
     if (supportTouches < 2 || highSlope >= 0) return null;
     const initWidth = highPivots[0].price - support;
     const finalWidth = highPivots[highPivots.length - 1].price - support;
@@ -222,13 +282,43 @@ export function latestSymmetricalTriangleSetup(
   upperLevel: number;
   lowerLevel: number;
 } | null {
-  if (bars.length < 12) return null;
+  const shortMatch = evalSymmetricalTriangleSetup(bars, false);
+  if (shortMatch) return shortMatch;
+  if (bars.length >= MAJOR_BASE_MIN_BARS) {
+    return evalSymmetricalTriangleSetup(bars, true);
+  }
+  return null;
+}
+
+function evalSymmetricalTriangleSetup(
+  bars: EodBar[],
+  majorScale: boolean,
+): {
+  baseBars: EodBar[];
+  latest: EodBar;
+  highPivots: Array<{ index: number; date: string; price: number; kind: 'high' | 'low' }>;
+  lowPivots: Array<{ index: number; date: string; price: number; kind: 'high' | 'low' }>;
+  highSlope: number;
+  lowSlope: number;
+  upperLevel: number;
+  lowerLevel: number;
+} | null {
+  if (bars.length < (majorScale ? MAJOR_BASE_MIN_BARS : 12)) return null;
   const latest = bars[bars.length - 1];
-  const baseBars = bars.slice(-STRUCTURE_LOOKBACK_BARS - 1, -1);
-  const pivots = findLocalPivots(baseBars, 1);
+  const lookback = majorScale ? MAJOR_BASE_LOOKBACK_BARS : STRUCTURE_LOOKBACK_BARS;
+  const baseBars = bars.slice(-lookback - 1, -1);
+  const pivots = majorScale
+    ? findSwingPivots(baseBars, { scales: MAJOR_PIVOT_SCALES, minMovePct: 3, atrPeriod: 14, atrMultiplier: 1.5 })
+        .map(({ index, date, price, kind: pivotKind }) => ({ index, date, price, kind: pivotKind }))
+    : findLocalPivots(baseBars, 1);
   const highPivots = pivots.filter((pivot) => pivot.kind === 'high').slice(-4);
   const lowPivots = pivots.filter((pivot) => pivot.kind === 'low').slice(-4);
   if (highPivots.length < 2 || lowPivots.length < 2) return null;
+  if (majorScale) {
+    const startIdx = Math.min(highPivots[0].index, lowPivots[0].index);
+    const endIdx = Math.max(highPivots[highPivots.length - 1].index, lowPivots[lowPivots.length - 1].index);
+    if (endIdx - startIdx < MAJOR_BASE_MIN_SPAN_BARS) return null;
+  }
   const highSlope = linearSlope(highPivots.map((pivot) => ({ x: pivot.index, y: pivot.price })));
   const lowSlope = linearSlope(lowPivots.map((pivot) => ({ x: pivot.index, y: pivot.price })));
   if (highSlope === null || lowSlope === null || highSlope >= 0 || lowSlope <= 0) return null;
@@ -874,15 +964,42 @@ export function latestHeadShouldersSetup(
   rightShoulder: { index: number; date: string; price: number; kind: 'high' | 'low' };
   neckline: number;
 } | null {
-  if (bars.length < 16) return null;
-  const patternBars = bars.slice(-REVERSAL_LOOKBACK_BARS);
+  const shortMatch = evalHeadShouldersSetup(bars, kind, false);
+  if (shortMatch) return shortMatch;
+  if (bars.length >= MAJOR_BASE_MIN_BARS) {
+    return evalHeadShouldersSetup(bars, kind, true);
+  }
+  return null;
+}
+
+function evalHeadShouldersSetup(
+  bars: EodBar[],
+  kind: 'top' | 'bottom',
+  majorScale: boolean,
+): {
+  leftShoulder: { index: number; date: string; price: number; kind: 'high' | 'low' };
+  trough1?: { index: number; date: string; price: number; kind: 'high' | 'low' };
+  head: { index: number; date: string; price: number; kind: 'high' | 'low' };
+  trough2?: { index: number; date: string; price: number; kind: 'high' | 'low' };
+  rightShoulder: { index: number; date: string; price: number; kind: 'high' | 'low' };
+  neckline: number;
+} | null {
+  if (bars.length < (majorScale ? MAJOR_BASE_MIN_BARS : 16)) return null;
+  const patternBars = bars.slice(-(majorScale ? MAJOR_BASE_LOOKBACK_BARS : REVERSAL_LOOKBACK_BARS));
   const latest = patternBars[patternBars.length - 1];
   const pivotSource = patternBars.slice(0, -1);
-  const pivots = findLocalPivots(pivotSource, 2);
+  const pivots = majorScale
+    ? findSwingPivots(pivotSource, { scales: MAJOR_PIVOT_SCALES, minMovePct: 4, atrPeriod: 14, atrMultiplier: 2 })
+        .map(({ index, date, price, kind: pivotKind }) => ({ index, date, price, kind: pivotKind }))
+    : findLocalPivots(pivotSource, 2);
   const pivotKind = kind === 'top' ? 'high' : 'low';
   const candidates = pivots.filter((pivot) => pivot.kind === pivotKind).slice(-3);
-  if (candidates.length !== 3 || !pivotsHaveSpacing(candidates, 3)) return null;
+  if (candidates.length !== 3 || !pivotsHaveSpacing(candidates, majorScale ? 15 : 3)) return null;
   const [leftShoulder, head, rightShoulder] = candidates;
+  if (majorScale) {
+    const span = rightShoulder.index - leftShoulder.index;
+    if (span < MAJOR_BASE_MIN_SPAN_BARS || span > MAJOR_BASE_MAX_SPAN_BARS) return null;
+  }
   if (!pivotsComparable([leftShoulder, rightShoulder], 6)) return null;
 
   const time1 = head.index - leftShoulder.index;
@@ -940,12 +1057,33 @@ export function latestCupHandleSetup(
   cupExtreme: number;
   handlePullbackPct: number;
 } | null {
-  if (bars.length < 18) return null;
-  const patternBars = bars.slice(-CUP_HANDLE_LOOKBACK_BARS);
+  const shortMatch = evalCupHandleSetup(bars, kind, false);
+  if (shortMatch) return shortMatch;
+  if (bars.length >= MAJOR_BASE_MIN_BARS) {
+    return evalCupHandleSetup(bars, kind, true);
+  }
+  return null;
+}
+
+function evalCupHandleSetup(
+  bars: EodBar[],
+  kind: 'bullish' | 'bearish',
+  majorScale: boolean,
+): {
+  patternBars: EodBar[];
+  rimLevel: number;
+  cupExtreme: number;
+  handlePullbackPct: number;
+} | null {
+  if (bars.length < (majorScale ? MAJOR_BASE_MIN_BARS : 18)) return null;
+  const patternBars = bars.slice(-(majorScale ? MAJOR_BASE_LOOKBACK_BARS : CUP_HANDLE_LOOKBACK_BARS));
   const latest = patternBars[patternBars.length - 1];
-  const cupBars = patternBars.slice(0, -5);
-  const handleBars = patternBars.slice(-5, -1);
-  if (cupBars.length < 12 || handleBars.length < 3) return null;
+  const handleLen = majorScale
+    ? Math.max(10, Math.min(30, Math.floor(patternBars.length * 0.08)))
+    : 4;
+  const cupBars = patternBars.slice(0, -handleLen - 1);
+  const handleBars = patternBars.slice(-handleLen - 1, -1);
+  if (cupBars.length < (majorScale ? MAJOR_BASE_MIN_SPAN_BARS : 12) || handleBars.length < 3) return null;
 
   const left = cupBars[0];
   const right = cupBars[cupBars.length - 1];
@@ -957,6 +1095,7 @@ export function latestCupHandleSetup(
     const rimLevel = round((left.close + right.close) / 2, 4);
     const cupDepth = rimLevel - cupLow;
     if (cupDepth <= 0 || Math.abs(left.close - right.close) / rimLevel > 0.08) return null;
+    if (majorScale && (cupDepth / rimLevel) * 100 < 10) return null;
     if (handleLow < right.close - cupDepth * 0.45) return null;
     if (latest.close <= handleHigh || latest.close <= rimLevel) return null;
     return {
@@ -974,6 +1113,7 @@ export function latestCupHandleSetup(
   const rimLevel = round((left.close + right.close) / 2, 4);
   const cupHeight = cupHigh - rimLevel;
   if (cupHeight <= 0 || Math.abs(left.close - right.close) / rimLevel > 0.08) return null;
+  if (majorScale && (cupHeight / rimLevel) * 100 < 10) return null;
   if (handleHigh > right.close + cupHeight * 0.45) return null;
   if (latest.close >= handleLow || latest.close >= rimLevel) return null;
   return {
