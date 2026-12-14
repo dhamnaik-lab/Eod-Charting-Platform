@@ -115,6 +115,25 @@ mod native {
         download: Option<i64>,
     }
 
+    fn lock_tokens(tokens: &Mutex<Tokens>) -> std::sync::MutexGuard<'_, Tokens> {
+        tokens
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner())
+    }
+
+    fn read_bounded_download_file(path: &std::path::Path, limit: usize) -> Result<Vec<u8>, String> {
+        use std::io::Read;
+        let file = fs::File::open(path).map_err(|e| e.to_string())?;
+        let mut bytes = Vec::new();
+        file.take((limit + 1) as u64)
+            .read_to_end(&mut bytes)
+            .map_err(|e| e.to_string())?;
+        if bytes.len() > limit {
+            return Err("BSE download exceeded the byte limit.".into());
+        }
+        Ok(bytes)
+    }
+
     thread_local! {
         // COM download operations stay on the WebView UI thread and are
         // cancelled/unregistered before destroying this serialized window.
@@ -170,7 +189,7 @@ mod native {
             })),
             &mut token,
         )?;
-        tokens.lock().unwrap().download = Some(token);
+        lock_tokens(tokens).download = Some(token);
         Ok(())
     }
 
@@ -276,7 +295,7 @@ mod native {
             })),
             &mut token,
         )?;
-        tokens.lock().unwrap().permission = Some(token);
+        lock_tokens(&tokens).permission = Some(token);
 
         core.AddWebResourceRequestedFilter(w!("*"), COREWEBVIEW2_WEB_RESOURCE_CONTEXT_ALL)?;
         let policy = scope.clone();
@@ -308,7 +327,7 @@ mod native {
             })),
             &mut token,
         )?;
-        tokens.lock().unwrap().request = Some(token);
+        lock_tokens(&tokens).request = Some(token);
 
         let page_url = scope.page_url();
         core2.add_WebResourceResponseReceived(
@@ -363,7 +382,7 @@ mod native {
             })),
             &mut token,
         )?;
-        tokens.lock().unwrap().response = Some(token);
+        lock_tokens(&tokens).response = Some(token);
         let page = CoTaskMemPWSTR::from(page_url);
         core.Navigate(*page.as_ref().as_pcwstr())?;
         Ok(())
@@ -418,6 +437,29 @@ mod native {
                 .unwrap_err()
                 .contains("timed out")
         );
+    }
+
+    #[test]
+    fn bounded_download_file_accepts_within_limit_and_rejects_oversized() {
+        let temp = tempfile::tempdir().unwrap();
+        let path = temp.path().join("response.bin");
+        fs::write(&path, vec![b'a'; 16]).unwrap();
+        assert_eq!(read_bounded_download_file(&path, 16).unwrap().len(), 16);
+        let err = read_bounded_download_file(&path, 15).unwrap_err();
+        assert!(err.contains("exceeded the byte limit"), "{err}");
+    }
+
+    #[test]
+    fn lock_tokens_recovers_from_poisoned_mutex_without_panicking() {
+        let tokens = Arc::new(Mutex::new(Tokens::default()));
+        let poisoned = Arc::clone(&tokens);
+        let _ = std::thread::spawn(move || {
+            let mut guard = poisoned.lock().unwrap();
+            guard.request = Some(42);
+            panic!("intentional poison");
+        })
+        .join();
+        assert_eq!(lock_tokens(&tokens).request, Some(42));
     }
 
     pub(crate) fn collect<S: BrowserRequest>(
@@ -479,12 +521,11 @@ mod native {
                     DownloadEvent::Finished{url,path,success} => {
                         if download_done.finished.load(Ordering::SeqCst) {return false}
                         let result=(|| -> Result<Vec<u8>,String> {
-                            use std::io::Read;
                             let path_matches=matches!((path.as_ref().and_then(|p|p.canonicalize().ok()),download_path.canonicalize().ok()),(Some(actual),Some(expected)) if actual==expected);
                             if !success || !download_scope.matches(url.as_str()) || !path_matches {return Err(format!("BSE controlled download verification: success={success}; scopedUrl={}; destination={path_matches}",download_scope.matches(url.as_str())))}
-                            let file=fs::File::open(&download_path).map_err(|e|e.to_string())?;
-                            let mut bytes=Vec::new(); file.take((MAX_BYTES+1) as u64).read_to_end(&mut bytes).map_err(|e|e.to_string())?;
-                            download_scope.validate_download(&bytes)?; Ok(bytes)
+                            let bytes = read_bounded_download_file(&download_path, MAX_BYTES)?;
+                            download_scope.validate_download(&bytes)?;
+                            Ok(bytes)
                         })();
                         match result {Ok(bytes)=>download_done.finish(Ok(bytes)),Err(error)=>download_done.finish(Err(error))}; true
                     },
@@ -554,7 +595,7 @@ mod native {
                                 let _ = operation.remove_BytesReceivedChanged(token);
                             }
                         });
-                        let tokens = tokens.lock().unwrap();
+                        let tokens = lock_tokens(&tokens);
                         if let (Ok(core4), Some(token)) =
                             (core.cast::<ICoreWebView2_4>(), tokens.download)
                         {
