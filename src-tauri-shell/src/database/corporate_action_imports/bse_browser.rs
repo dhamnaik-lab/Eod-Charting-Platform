@@ -8,7 +8,7 @@ use std::{
     sync::{
         atomic::{AtomicBool, Ordering},
         mpsc::{self, Receiver, SyncSender},
-        Arc, Mutex,
+        Arc, Mutex, MutexGuard,
     },
     time::{Duration, Instant},
 };
@@ -204,6 +204,13 @@ mod native {
         permission: Option<i64>,
     }
 
+    fn lock_tokens(tokens: &Mutex<Tokens>) -> MutexGuard<'_, Tokens> {
+        tokens.lock().unwrap_or_else(|poisoned| {
+            tokens.clear_poison();
+            poisoned.into_inner()
+        })
+    }
+
     unsafe fn request_uri(
         request: &ICoreWebView2WebResourceRequest,
     ) -> windows::core::Result<String> {
@@ -265,7 +272,7 @@ mod native {
             })),
             &mut token,
         )?;
-        tokens.lock().unwrap().permission = Some(token);
+        lock_tokens(&tokens).permission = Some(token);
 
         core.AddWebResourceRequestedFilter(w!("*"), COREWEBVIEW2_WEB_RESOURCE_CONTEXT_ALL)?;
         let policy = scope.clone();
@@ -297,7 +304,7 @@ mod native {
             })),
             &mut token,
         )?;
-        tokens.lock().unwrap().request = Some(token);
+        lock_tokens(&tokens).request = Some(token);
 
         let page_url = scope.page_url();
         core2.add_WebResourceResponseReceived(
@@ -349,7 +356,7 @@ mod native {
             })),
             &mut token,
         )?;
-        tokens.lock().unwrap().response = Some(token);
+        lock_tokens(&tokens).response = Some(token);
         let page = CoTaskMemPWSTR::from(page_url);
         core.Navigate(*page.as_ref().as_pcwstr())?;
         Ok(())
@@ -470,7 +477,7 @@ mod native {
                     let core = platform.controller().CoreWebView2();
                     if let Ok(core) = core {
                         let _ = core.Stop();
-                        let tokens = tokens.lock().unwrap();
+                        let tokens = lock_tokens(&tokens);
                         if let Some(t) = tokens.request {
                             let _ = core.remove_WebResourceRequested(t);
                         }
@@ -499,6 +506,20 @@ mod native {
             .recv_timeout(Duration::from_secs(5))
             .map_err(|e| format!("BSE browser cleanup incomplete: {e}"))??;
         result
+    }
+
+    #[test]
+    fn bse_browser_lock_tokens_recovers_from_poison() {
+        let tokens = Arc::new(Mutex::new(Tokens::default()));
+        let poisoned = Arc::clone(&tokens);
+        let _ = std::thread::spawn(move || {
+            let mut guard = poisoned.lock().unwrap();
+            guard.request = Some(42);
+            panic!("poison tokens mutex");
+        })
+        .join();
+        let guard = lock_tokens(&tokens);
+        assert_eq!(guard.request, Some(42));
     }
 
     #[test]
