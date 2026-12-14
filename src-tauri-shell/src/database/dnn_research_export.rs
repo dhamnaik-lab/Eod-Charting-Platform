@@ -297,22 +297,7 @@ where
         Utc::now().format("%Y%m%dT%H%M%S%3fZ")
     );
     let final_directory = unique_final_directory(&output_parent, &dataset_id);
-    let staging_directory = output_parent.join(format!(".{dataset_id}.tmp"));
-
-    if staging_directory.exists() {
-        fs::remove_dir_all(&staging_directory).map_err(|error| {
-            format!(
-                "Unable to clear the previous dataset staging directory {}: {error}",
-                staging_directory.display()
-            )
-        })?;
-    }
-    fs::create_dir(&staging_directory).map_err(|error| {
-        format!(
-            "Unable to create dataset staging directory {}: {error}",
-            staging_directory.display()
-        )
-    })?;
+    let staging_directory = reserve_staging_directory(&output_parent, &dataset_id)?;
 
     let export_result = export_dataset_contents(
         folder_path,
@@ -330,13 +315,13 @@ where
     let counts = match export_result {
         Ok(value) => value,
         Err(error) => {
-            let _ = fs::remove_dir_all(&staging_directory);
+            cleanup_staging_directory(&staging_directory);
             return Err(error);
         }
     };
 
     fs::rename(&staging_directory, &final_directory).map_err(|error| {
-        let _ = fs::remove_dir_all(&staging_directory);
+        cleanup_staging_directory(&staging_directory);
         format!(
             "Unable to finalize DNN research dataset at {}: {error}",
             final_directory.display()
@@ -363,6 +348,61 @@ where
         exported_corporate_action_count: counts.exported_corporate_action_count,
         failure_count: counts.failure_count,
     })
+}
+
+fn is_reparse_point_or_symlink(metadata: &fs::Metadata) -> bool {
+    if metadata.file_type().is_symlink() {
+        return true;
+    }
+    #[cfg(windows)]
+    {
+        use std::os::windows::fs::MetadataExt;
+        const FILE_ATTRIBUTE_REPARSE_POINT: u32 = 0x400;
+        if metadata.file_attributes() & FILE_ATTRIBUTE_REPARSE_POINT != 0 {
+            return true;
+        }
+    }
+    false
+}
+
+fn reserve_staging_directory(output_parent: &Path, dataset_id: &str) -> AppResult<PathBuf> {
+    let primary = output_parent.join(format!(".{dataset_id}.tmp"));
+    match fs::create_dir(&primary) {
+        Ok(()) => return Ok(primary),
+        Err(error) if error.kind() == std::io::ErrorKind::AlreadyExists => {}
+        Err(error) => {
+            return Err(format!(
+                "Unable to create dataset staging directory {}: {error}",
+                primary.display()
+            ));
+        }
+    }
+    for attempt in 1..=64_u32 {
+        let candidate = output_parent.join(format!(
+            ".{dataset_id}-{}-{attempt}.tmp",
+            std::process::id()
+        ));
+        match fs::create_dir(&candidate) {
+            Ok(()) => return Ok(candidate),
+            Err(error) if error.kind() == std::io::ErrorKind::AlreadyExists => continue,
+            Err(error) => {
+                return Err(format!(
+                    "Unable to create dataset staging directory {}: {error}",
+                    candidate.display()
+                ));
+            }
+        }
+    }
+    Err("Unable to reserve a unique DNN dataset staging directory.".to_string())
+}
+
+fn cleanup_staging_directory(staging_directory: &Path) {
+    let Ok(metadata) = fs::symlink_metadata(staging_directory) else {
+        return;
+    };
+    if metadata.is_dir() && !is_reparse_point_or_symlink(&metadata) {
+        let _ = fs::remove_dir_all(staging_directory);
+    }
 }
 
 struct ExportCounts {
@@ -1031,6 +1071,25 @@ mod tests {
     use crate::database::open_connection_for_folder;
     use serde_json::Value;
     use tempfile::tempdir;
+
+    #[test]
+    fn reserve_staging_directory_skips_existing_path_without_deleting_it() {
+        let output_root = tempdir().unwrap();
+        let existing = output_root.path().join(".eod-dnn-research-test.tmp");
+        fs::create_dir(&existing).unwrap();
+        let sentinel = existing.join("keep.txt");
+        fs::write(&sentinel, "keep").unwrap();
+
+        let reserved =
+            reserve_staging_directory(output_root.path(), "eod-dnn-research-test").unwrap();
+        assert_ne!(reserved, existing);
+        assert!(reserved.is_dir());
+        assert_eq!(fs::read_to_string(&sentinel).unwrap(), "keep");
+
+        cleanup_staging_directory(&reserved);
+        assert!(!reserved.exists());
+        assert_eq!(fs::read_to_string(&sentinel).unwrap(), "keep");
+    }
 
     #[test]
     fn exports_manifest_instruments_bars_and_actions_from_read_only_database() {

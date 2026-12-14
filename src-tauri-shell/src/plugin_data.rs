@@ -1,11 +1,62 @@
 use serde::{Deserialize, Serialize};
+use std::collections::HashSet;
 use std::fs;
 use std::io::Read;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
+use std::sync::{Mutex, OnceLock};
 
 type AppResult<T> = Result<T, String>;
 
 const HARD_MAX_PLUGIN_TEXT_FILE_BYTES: u64 = 32 * 1024 * 1024;
+const DNN_TREND_PLUGIN_ID: &str = "dnn-trend-prediction";
+static PICKED_PLUGIN_DATA_FILES: OnceLock<Mutex<HashSet<PathBuf>>> = OnceLock::new();
+
+fn picked_plugin_data_files() -> &'static Mutex<HashSet<PathBuf>> {
+    PICKED_PLUGIN_DATA_FILES.get_or_init(|| Mutex::new(HashSet::new()))
+}
+
+fn record_picked_plugin_data_file(path: &Path) {
+    let canonical = fs::canonicalize(path).unwrap_or_else(|_| path.to_path_buf());
+    let mut guard = picked_plugin_data_files()
+        .lock()
+        .unwrap_or_else(|poisoned| {
+            picked_plugin_data_files().clear_poison();
+            poisoned.into_inner()
+        });
+    guard.insert(canonical);
+}
+
+fn configured_dnn_prediction_source_path(app: &tauri::AppHandle) -> Option<PathBuf> {
+    let profile_dir = crate::app_profile::get_app_profile_directory(app).ok()?;
+    let raw = fs::read(profile_dir.join("app-settings.json")).ok()?;
+    let parsed: serde_json::Value = serde_json::from_slice(&raw).ok()?;
+    let configured = parsed
+        .get("pluginConfigurations")?
+        .get(DNN_TREND_PLUGIN_ID)?
+        .get("predictionSourcePath")?
+        .as_str()?
+        .trim();
+    if configured.is_empty() {
+        return None;
+    }
+    fs::canonicalize(PathBuf::from(configured)).ok()
+}
+
+fn is_authorized_plugin_text_file(
+    canonical_path: &Path,
+    configured_source_path: Option<&Path>,
+) -> bool {
+    if configured_source_path.is_some_and(|allowed| allowed == canonical_path) {
+        return true;
+    }
+    let guard = picked_plugin_data_files()
+        .lock()
+        .unwrap_or_else(|poisoned| {
+            picked_plugin_data_files().clear_poison();
+            poisoned.into_inner()
+        });
+    guard.contains(canonical_path)
+}
 
 #[derive(Clone, Debug, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -83,11 +134,14 @@ pub fn pick_plugin_data_file(input: PluginDataFilePickerInput) -> AppResult<Opti
         .filter(|value| !value.is_empty())
         .unwrap_or("Plugin Data");
 
-    Ok(rfd::FileDialog::new()
+    let picked = rfd::FileDialog::new()
         .set_title(title)
         .add_filter(filter_name, &extension_refs)
-        .pick_file()
-        .map(|path| path.to_string_lossy().to_string()))
+        .pick_file();
+    if let Some(path) = &picked {
+        record_picked_plugin_data_file(path);
+    }
+    Ok(picked.map(|path| path.to_string_lossy().to_string()))
 }
 
 #[tauri::command]
@@ -107,9 +161,9 @@ pub fn pick_plugin_output_directory(
         .map(|path| path.to_string_lossy().to_string()))
 }
 
-#[tauri::command]
-pub fn read_plugin_text_file(
+fn read_plugin_text_file_with_allowlist(
     input: PluginTextFileReadInput,
+    configured_source_path: Option<&Path>,
 ) -> AppResult<PluginTextFileReadResult> {
     let allowed_extensions = normalize_extensions(&input.allowed_extensions)?;
     let requested_path = input.file_path.trim();
@@ -120,6 +174,12 @@ pub fn read_plugin_text_file(
     let canonical_path = fs::canonicalize(PathBuf::from(requested_path)).map_err(|error| {
         format!("Unable to resolve plugin data file at {requested_path}: {error}")
     })?;
+    if !is_authorized_plugin_text_file(&canonical_path, configured_source_path) {
+        return Err(
+            "Plugin data file path is not authorized. Select the file through the file picker first."
+                .to_string(),
+        );
+    }
     let metadata = fs::metadata(&canonical_path).map_err(|error| {
         format!(
             "Unable to inspect plugin data file at {}: {error}",
@@ -189,6 +249,15 @@ pub fn read_plugin_text_file(
         byte_length,
         text,
     })
+}
+
+#[tauri::command]
+pub fn read_plugin_text_file(
+    app: tauri::AppHandle,
+    input: PluginTextFileReadInput,
+) -> AppResult<PluginTextFileReadResult> {
+    let configured_source = configured_dnn_prediction_source_path(&app);
+    read_plugin_text_file_with_allowlist(input, configured_source.as_deref())
 }
 
 // --- Phase P2: External Plugin Package Discovery, Loader & Installer ---
@@ -1028,6 +1097,51 @@ mod external_plugin_install_safety_tests {
             archive.write_all(code.as_bytes()).unwrap();
         }
         archive.finish().unwrap();
+    }
+
+    #[test]
+    fn read_plugin_text_file_requires_picked_or_configured_path() {
+        let temp = tempfile::tempdir().unwrap();
+        let unpicked = temp.path().join("unpicked.json");
+        fs::write(&unpicked, "{\"ok\":true}").unwrap();
+        let err = read_plugin_text_file_with_allowlist(
+            PluginTextFileReadInput {
+                file_path: unpicked.to_string_lossy().to_string(),
+                allowed_extensions: vec!["json".to_string()],
+                max_bytes: None,
+            },
+            None,
+        )
+        .unwrap_err();
+        assert!(err.contains("not authorized"), "{err}");
+
+        // Saved profile predictionSourcePath is authorized across sessions without re-picking.
+        let canonical = fs::canonicalize(&unpicked).unwrap();
+        let saved = read_plugin_text_file_with_allowlist(
+            PluginTextFileReadInput {
+                file_path: unpicked.to_string_lossy().to_string(),
+                allowed_extensions: vec!["json".to_string()],
+                max_bytes: None,
+            },
+            Some(&canonical),
+        )
+        .unwrap();
+        assert_eq!(saved.text, "{\"ok\":true}");
+
+        // Explicitly picked file is authorized in the current session.
+        let picked = temp.path().join("picked.json");
+        fs::write(&picked, "{\"picked\":1}").unwrap();
+        record_picked_plugin_data_file(&picked);
+        let loaded = read_plugin_text_file_with_allowlist(
+            PluginTextFileReadInput {
+                file_path: picked.to_string_lossy().to_string(),
+                allowed_extensions: vec!["json".to_string()],
+                max_bytes: None,
+            },
+            None,
+        )
+        .unwrap();
+        assert_eq!(loaded.text, "{\"picked\":1}");
     }
 
     #[test]
