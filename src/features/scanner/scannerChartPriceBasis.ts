@@ -2,6 +2,7 @@ import type { OHLCBar } from '@/engine/types';
 import type { InstrumentKey } from '@/platform';
 import type { ScannerChartOverlay } from '@/store/uiStore';
 import { chartPatternScannerDefinitions, runChartPatternScanner } from '@/features/chartPatterns';
+import { isDevelopingLifecycleStage } from '@/features/chartPatterns/lifecycle';
 import { buildScannerTimeframeBars } from './scannerChartTimeframe';
 import type { WorkspaceTimeframe } from '@/features/workspace/workspacePersistence';
 
@@ -56,6 +57,11 @@ export function resolveScannerOverlayPriceBasis(
   if (!overlay.geometry && overlay.levels.length === 0) return overlay;
   const sameBasis = sameScannerPriceBasis(overlay.priceBasis ?? RAW_SCANNER_PRICE_BASIS, context.priceBasis);
   if (sameBasis && (!overlay.scannerId || overlay.sourceBars === context.bars)) return overlay;
+  if (isDevelopingLifecycleStage(overlay.lifecycleStage)) {
+    return sameBasis
+      ? { ...overlay, priceBasis: context.priceBasis, sourceBars: context.bars, databasePath: context.databasePath }
+      : null;
+  }
   const definition = chartPatternScannerDefinitions.find(d => d.id === overlay.scannerId);
   if (!definition) return sameBasis ? overlay : null;
   const sourceBars = buildScannerTimeframeBars(context.instrument.symbol, context.bars, overlay.timeframe ?? 'D');

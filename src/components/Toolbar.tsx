@@ -964,7 +964,7 @@ function getAllCandlestickPatternIds(): string[] {
 }
 
 const ACTIVE_CHART_PATTERN_MIN_BARS = 20;
-const ACTIVE_CHART_PATTERN_CONTEXT_BARS = 260;
+const ACTIVE_CHART_PATTERN_CONTEXT_BARS = 520;
 const TOOLBAR_CHART_PATTERN_STORAGE_KEY = 'eod-chart.toolbar-chart-patterns.ids.v1';
 
 export function readStoredToolbarChartPatternIds(): string[] {

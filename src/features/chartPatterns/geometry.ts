@@ -1,7 +1,7 @@
 import type { EodBar } from '@/features/scanner/types';
 import type { ChartPatternGeometry, ChartPatternPivot } from '@/features/chartPatterns/types';
 import { findLocalPivots, highestHigh, lowestLow, round } from '@/features/chartPatterns/primitives';
-import { latestComparablePivotSetup, latestVReversalSetup, latestHornSetup, latestRangeSetup, latestTriangleSetup, latestSymmetricalTriangleSetup, latestWedgeSetup, latestDiamondSetup, latestBroadeningSetup, latestBumpRunSetup, latestBlowOffTopSetup, latestThreeMethodsSetup, latestMatHoldSetup, latestContinuationSetup, latestChannelSetup, projectedPivotLinePrice, latestHighTightFlagSetup, latestCoilSetup, latestThreePivotSetup, latestMeasuredMoveSetup, latestHeadShouldersSetup, latestCupHandleSetup, latestRoundingSetup, latestAdamEveSetup, latestScallopHandleSetup, latestComplexHeadShouldersSetup } from '@/features/chartPatterns/setups';
+import { latestComparablePivotSetup, latestVReversalSetup, latestHornSetup, latestRangeSetup, latestTriangleSetup, latestSymmetricalTriangleSetup, latestWedgeSetup, latestDiamondSetup, latestBroadeningSetup, latestBumpRunSetup, latestBlowOffTopSetup, latestThreeMethodsSetup, latestMatHoldSetup, latestContinuationSetup, latestChannelSetup, projectedPivotLinePrice, latestHighTightFlagSetup, latestCoilSetup, latestThreePivotSetup, latestMeasuredMoveSetup, latestHeadShouldersSetup, latestCupHandleSetup, latestRoundingSetup, latestAdamEveSetup, latestScallopHandleSetup, latestComplexHeadShouldersSetup, type VcpSetup, type BaseOnBaseSetup, type BreakoutRetestSetup } from '@/features/chartPatterns/setups';
 import { indexOfLowestLow, indexOfHighestHigh } from '@/features/chartPatterns/shared';
 
 export function buildAscendingTriangleGeometry(
@@ -1476,5 +1476,157 @@ function pivotToGeometryPoint(pivot: ChartPatternPivot): { index: number; date: 
     index: pivot.index,
     date: pivot.date,
     price: pivot.price,
+  };
+}
+
+export function buildVcpGeometry(
+  setup: VcpSetup,
+  patternLabel: string,
+): ChartPatternGeometry {
+  const [s1, s2, s3] = setup.stages;
+  const startDate = setup.patternBars[0].date;
+  const endDate = setup.latest.date;
+  const height = Math.max(0.01, setup.pivotLevel - s1.low);
+  const stopLoss = setup.finalLow;
+  const targetPrice = round(setup.pivotLevel + height, 4);
+  const risk = Math.max(0.01, setup.pivotLevel - stopLoss);
+  const potentialGainPct = round(((targetPrice - setup.pivotLevel) / setup.pivotLevel) * 100, 2);
+  const riskRewardRatio = round((targetPrice - setup.pivotLevel) / risk, 2);
+
+  return {
+    family: 'coil',
+    trendLines: [
+      {
+        id: 'vcp-resistance',
+        label: 'Pivot resistance',
+        role: 'resistance',
+        start: { date: startDate, price: setup.pivotLevel },
+        end: { date: endDate, price: setup.pivotLevel },
+        extendRight: true,
+      },
+      {
+        id: 'vcp-contraction-lows',
+        label: 'Rising lows',
+        role: 'support',
+        start: { index: s1.lowIndex, date: s1.lowDate, price: s1.low },
+        end: { index: s3.lowIndex, date: s3.lowDate, price: s3.low },
+        extendRight: true,
+      },
+    ],
+    zones: [
+      { id: 'vcp-t1', label: `T1 (-${s1.depthPct}%)`, role: 'base', startDate: s1.startDate, endDate: s1.endDate, low: s1.low, high: s1.high, fillOpacity: 0.14 },
+      { id: 'vcp-t2', label: `T2 (-${s2.depthPct}%)`, role: 'base', startDate: s2.startDate, endDate: s2.endDate, low: s2.low, high: s2.high, fillOpacity: 0.18 },
+      { id: 'vcp-t3', label: `T3 (-${s3.depthPct}%)`, role: 'base', startDate: s3.startDate, endDate: s3.endDate, low: s3.low, high: s3.high, fillOpacity: 0.24 },
+    ],
+    pivotMarkers: [
+      { id: 'vcp-l1', label: 'T1', kind: 'low', index: s1.lowIndex, date: s1.lowDate, price: s1.low, role: 'swing' },
+      { id: 'vcp-l2', label: 'T2', kind: 'low', index: s2.lowIndex, date: s2.lowDate, price: s2.low, role: 'swing' },
+      { id: 'vcp-l3', label: 'T3', kind: 'low', index: s3.lowIndex, date: s3.lowDate, price: s3.low, role: 'swing' },
+    ],
+    labels: [
+      { id: 'pattern', text: patternLabel, point: { date: endDate, price: setup.pivotLevel } },
+    ],
+    targetProjection: {
+      breakoutPrice: setup.pivotLevel,
+      targetPrice,
+      stopLossPrice: stopLoss,
+      patternHeight: round(height, 4),
+      potentialGainPct,
+      riskRewardRatio,
+    },
+  };
+}
+
+export function buildBaseOnBaseGeometry(
+  setup: BaseOnBaseSetup,
+  patternLabel: string,
+): ChartPatternGeometry {
+  const endDate = setup.latest.date;
+  const height = Math.max(0.01, setup.base2High - setup.base1Low);
+  const targetPrice = round(setup.base2High + (setup.base2High - setup.base2Low) * 1.5, 4);
+  const risk = Math.max(0.01, setup.base2High - setup.base2Low);
+  const potentialGainPct = round(((targetPrice - setup.base2High) / setup.base2High) * 100, 2);
+  const riskRewardRatio = round((targetPrice - setup.base2High) / risk, 2);
+
+  return {
+    family: 'range',
+    trendLines: [
+      {
+        id: 'bob-resistance',
+        label: 'Upper base resistance',
+        role: 'resistance',
+        start: { date: setup.base2StartDate, price: setup.base2High },
+        end: { date: endDate, price: setup.base2High },
+        extendRight: true,
+      },
+      {
+        id: 'bob-support',
+        label: 'Upper base support',
+        role: 'support',
+        start: { date: setup.base2StartDate, price: setup.base2Low },
+        end: { date: endDate, price: setup.base2Low },
+        extendRight: true,
+      },
+    ],
+    zones: [
+      { id: 'bob-base-1', label: 'Base 1', role: 'base', startDate: setup.base1StartDate, endDate: setup.base1EndDate, low: setup.base1Low, high: setup.base1High, fillOpacity: 0.14 },
+      { id: 'bob-base-2', label: 'Base 2', role: 'base', startDate: setup.base2StartDate, endDate: setup.base2EndDate, low: setup.base2Low, high: setup.base2High, fillOpacity: 0.2 },
+    ],
+    labels: [
+      { id: 'pattern', text: patternLabel, point: { date: endDate, price: setup.base2High } },
+    ],
+    targetProjection: {
+      breakoutPrice: setup.base2High,
+      targetPrice,
+      stopLossPrice: setup.base2Low,
+      patternHeight: round(height, 4),
+      potentialGainPct,
+      riskRewardRatio,
+    },
+  };
+}
+
+export function buildBreakoutRetestGeometry(
+  setup: BreakoutRetestSetup,
+  patternLabel: string,
+): ChartPatternGeometry {
+  const endDate = setup.latest.date;
+  const height = Math.max(0.01, setup.resistance - setup.baseLow);
+  const targetPrice = round(setup.resistance + height, 4);
+  const stopLoss = round(Math.min(setup.retestLow, setup.resistance * 0.97), 4);
+  const risk = Math.max(0.01, setup.resistance - stopLoss);
+  const potentialGainPct = round(((targetPrice - setup.resistance) / setup.resistance) * 100, 2);
+  const riskRewardRatio = round((targetPrice - setup.resistance) / risk, 2);
+
+  return {
+    family: 'range',
+    trendLines: [
+      {
+        id: 'br-polarity-level',
+        label: 'Breakout / Retest level',
+        role: 'resistance',
+        start: { date: setup.baseStartDate, price: setup.resistance },
+        end: { date: endDate, price: setup.resistance },
+        extendRight: true,
+      },
+    ],
+    zones: [
+      { id: 'br-base', label: 'Prior Base', role: 'base', startDate: setup.baseStartDate, endDate: setup.baseEndDate, low: setup.baseLow, high: setup.resistance, fillOpacity: 0.14 },
+    ],
+    pivotMarkers: [
+      { id: 'br-breakout', label: 'BO', kind: 'high', index: setup.breakoutIndex, date: setup.breakoutDate, price: setup.breakoutPrice, role: 'breakout' },
+      { id: 'br-retest', label: 'RT', kind: 'low', index: setup.retestIndex, date: setup.retestDate, price: setup.retestLow, role: 'swing' },
+    ],
+    labels: [
+      { id: 'pattern', text: patternLabel, point: { date: endDate, price: setup.resistance } },
+    ],
+    targetProjection: {
+      breakoutPrice: setup.resistance,
+      targetPrice,
+      stopLossPrice: stopLoss,
+      patternHeight: round(height, 4),
+      potentialGainPct,
+      riskRewardRatio,
+    },
   };
 }

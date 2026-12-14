@@ -115,7 +115,7 @@ describe('ScannerWindow scan paths', () => {
   it('guards the default scan and keeps alert history out of a switched database', () => {
     const run = section('const handleRun = async', 'const handleRunAlertScan = async');
     expect(run).toContain('createScanDatabaseGuard(scanDatabasePath, useChartStore)');
-    expect(run.match(/databasePath: scanDatabasePath/g)?.length).toBe(2);
+    expect(run.match(/databasePath: scanDatabasePath/g)?.length).toBe(3);
     expect(run.match(/cancelRequestedRef\.current \|\| databaseGuard\.changed/g)?.length).toBe(2);
     expect(run).toContain('databaseGuard.dispose()');
     // The second check sits between the settings re-read and the settings write.

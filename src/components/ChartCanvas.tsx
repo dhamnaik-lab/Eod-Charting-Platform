@@ -42,6 +42,19 @@ import {
 import { getActiveChartTab, useChartStore } from '@/store/chartStore';
 import { useUiStore, type ScannerChartOverlay } from '@/store/uiStore';
 import { buildScannerPatternDrawingOverlay, clusterScannerPatternMapEntries, type ScannerPatternMapEntry } from '@/features/scanner/scannerPatternMap';
+import {
+  buildExplorerScannerChartOverlay,
+  buildHistoricalPatternEpisodes,
+  computeCenteredViewportStart,
+  EXPLORER_OVERLAY_ID_PREFIX,
+  isOverlayInPatternMapEntries,
+  matchesExplorerContext,
+  resolveActiveEpisodeIndex,
+  shouldShowHistoricalPatternExplorer,
+  stepHistoricalPatternIndex,
+  type HistoricalPatternExplorerContext,
+  type HistoricalPatternStepDirection,
+} from '@/features/scanner/historicalPatternExplorer';
 import { getLoadedScannerPriceBasis, resolveScannerOverlayPriceBasis, type ScannerChartContext } from '@/features/scanner/scannerChartPriceBasis';
 import { getChartTheme } from '@/features/app/themeService';
 import {
@@ -71,6 +84,7 @@ import { ChartDrawingContextMenu, type DrawingContextMenuState } from './ChartDr
 import { ChartDrawingPropertiesDialog, type DrawingPropertiesState } from './ChartDrawingPropertiesDialog';
 import { ChartPaneControlsOverlay } from './ChartPaneControlsOverlay';
 import { buildChartPriceLegendSnapshot, ChartPriceLegendOverlay } from './ChartPriceLegendOverlay';
+import { HistoricalPatternExplorer } from './HistoricalPatternExplorer';
 import { computeGannSetup, DEFAULT_GANN_OPTIONS } from '@/plugins/analysis/gannPriceTime/engine';
 import { renderGannOverlay } from '@/plugins/analysis/gannPriceTime/canvasOverlay';
 import { isPluginEnabled, pluginHost } from '@/plugins/registry';
@@ -149,6 +163,11 @@ export function ChartCanvas({
   const latestViewportRef = useRef(viewport);
   const drawingAlertSyncTimerRef = useRef<number | null>(null);
   const promotedScannerOverlayIdRef = useRef<string | null>(null);
+  const retainedExplorerOverlayRef = useRef<{
+    scopeKey: string;
+    mapEntriesRef: readonly ScannerPatternMapEntry[] | null;
+    overlay: ScannerChartOverlay;
+  } | null>(null);
   const scannerPatternMapRef = useRef(useUiStore.getState().scannerPatternMap);
   const latestInstrumentRef = useRef<InstrumentKey | null>(instrument);
   const latestBarsRef = useRef<OHLCBar[]>(bars);
@@ -185,6 +204,7 @@ export function ChartCanvas({
   const scannerPatternMap = useUiStore((state) => state.scannerPatternMap);
   const showScannerChartOverlay = useUiStore((state) => state.showScannerChartOverlay);
   const selectScannerPatternMapEntry = useUiStore((state) => state.selectScannerPatternMapEntry);
+  const autoChartPatternsEnabled = useUiStore((state) => Boolean(state.autoChartPatternsEnabled));
   const signalRules = useUiStore((state) => state.signalRules);
   const signalSettingsDialogOpen = useUiStore((state) => state.signalSettingsDialogOpen);
   const closeSignalSettingsDialog = useUiStore((state) => state.closeSignalSettingsDialog);
@@ -346,6 +366,117 @@ export function ChartCanvas({
         ? buildScannerPatternMapGeometryDrawings(scannerPatternMapGeometryEntries, instrument, bars, viewport)
         : [],
     [scannerPatternMapGeometryEntries, scannerPatternMap?.showVisibleGeometry, instrument?.exchange, instrument?.symbol, bars, viewport],
+  );
+  const explorerContext = useMemo<HistoricalPatternExplorerContext>(
+    () => ({
+      instrument,
+      timeframe,
+      databasePath: scannerDatabasePath,
+    }),
+    [instrument, timeframe, scannerDatabasePath],
+  );
+  const explorerScopeKey = `${instrument?.exchange ?? ''}:${instrument?.symbol ?? ''}|${timeframe}|${scannerDatabasePath ?? ''}`;
+  const explorerMapEntriesRef = scannerPatternMap?.entries ?? null;
+  const retainedPrimaryOverlay =
+    requestedScannerChartOverlay !== null &&
+    retainedExplorerOverlayRef.current &&
+    retainedExplorerOverlayRef.current.scopeKey === explorerScopeKey &&
+    retainedExplorerOverlayRef.current.mapEntriesRef === explorerMapEntriesRef
+      ? retainedExplorerOverlayRef.current.overlay
+      : null;
+
+  useEffect(() => {
+    if (requestedScannerChartOverlay === null) {
+      retainedExplorerOverlayRef.current = null;
+      return;
+    }
+    if (
+      retainedExplorerOverlayRef.current &&
+      (retainedExplorerOverlayRef.current.scopeKey !== explorerScopeKey ||
+        retainedExplorerOverlayRef.current.mapEntriesRef !== explorerMapEntriesRef)
+    ) {
+      retainedExplorerOverlayRef.current = null;
+    }
+    if (!scannerChartOverlay || scannerChartOverlay.id.startsWith(EXPLORER_OVERLAY_ID_PREFIX)) {
+      return;
+    }
+    if (
+      matchesExplorerContext(scannerChartOverlay, explorerContext) &&
+      !isOverlayInPatternMapEntries(scannerChartOverlay, scannerPatternMap?.entries ?? [], explorerContext)
+    ) {
+      retainedExplorerOverlayRef.current = {
+        scopeKey: explorerScopeKey,
+        mapEntriesRef: explorerMapEntriesRef,
+        overlay: scannerChartOverlay,
+      };
+    }
+  }, [
+    explorerContext,
+    explorerMapEntriesRef,
+    explorerScopeKey,
+    requestedScannerChartOverlay,
+    scannerChartOverlay,
+    scannerPatternMap?.entries,
+  ]);
+
+  const hasMatchingPatternMap = useMemo(
+    () => Boolean(scannerPatternMap?.entries.some((entry) => matchesExplorerContext(entry, explorerContext))),
+    [scannerPatternMap?.entries, explorerContext],
+  );
+  const explorerEpisodes = useMemo(
+    () =>
+      buildHistoricalPatternEpisodes({
+        mapEntries: scannerPatternMap?.entries ?? [],
+        primaryOverlay: retainedPrimaryOverlay,
+        activeOverlay: scannerChartOverlay,
+        context: explorerContext,
+      }),
+    [scannerPatternMap?.entries, retainedPrimaryOverlay, scannerChartOverlay, explorerContext],
+  );
+  const activeExplorerIndex = useMemo(
+    () => resolveActiveEpisodeIndex(explorerEpisodes, scannerPatternMap?.selectedEntryId ?? null, scannerChartOverlay),
+    [explorerEpisodes, scannerPatternMap?.selectedEntryId, scannerChartOverlay],
+  );
+  const showPatternExplorer = shouldShowHistoricalPatternExplorer({
+    autoChartPatternsEnabled,
+    hasMatchingPatternMap,
+    episodeCount: explorerEpisodes.length,
+  });
+  const handleExplorePattern = useCallback(
+    (direction: HistoricalPatternStepDirection) => {
+      const nextIndex = stepHistoricalPatternIndex(activeExplorerIndex, explorerEpisodes.length, direction);
+      const episode = nextIndex >= 0 ? explorerEpisodes[nextIndex] : undefined;
+      if (!episode) {
+        return;
+      }
+      if (tabId && tabId !== activeChartTabId) {
+        activateChartTab(tabId);
+      }
+      if (scannerPatternMap) {
+        selectScannerPatternMapEntry(episode.mapEntryId);
+      }
+      const nextStart = computeCenteredViewportStart(bars, episode, visibleSpan, maxScrollStart);
+      if (nextStart !== null) {
+        scrollToViewportStart(nextStart, tabId ?? undefined);
+      }
+      showScannerChartOverlay(buildExplorerScannerChartOverlay(episode));
+      selectDrawing(null, tabId ?? undefined);
+    },
+    [
+      activateChartTab,
+      activeChartTabId,
+      activeExplorerIndex,
+      bars,
+      explorerEpisodes,
+      maxScrollStart,
+      scannerPatternMap,
+      scrollToViewportStart,
+      selectDrawing,
+      selectScannerPatternMapEntry,
+      showScannerChartOverlay,
+      tabId,
+      visibleSpan,
+    ],
   );
   const renderDrawings = useMemo(
     () => [...drawings, ...scannerOverlayDrawings, ...scannerPatternMapGeometryDrawings, ...scannerPatternMapMarkerDrawings],
@@ -1973,6 +2104,15 @@ export function ChartCanvas({
           secondaryLegendExpanded={priceLegendExpanded}
           onSecondaryLegendExpandedChange={setPriceLegendExpanded}
         />
+        {showPatternExplorer ? (
+          <HistoricalPatternExplorer
+            episodes={explorerEpisodes}
+            activeIndex={activeExplorerIndex}
+            topOffset={8}
+            rightOffset={layout.axisWidth + 10}
+            onStep={handleExplorePattern}
+          />
+        ) : null}
         <button
           type="button"
           style={axisScaleButtonStyle(

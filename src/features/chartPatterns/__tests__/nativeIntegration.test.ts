@@ -7,8 +7,8 @@ const nativeIds = chartPatternScannerDefinitions.map((definition) => definition.
 
 describe('native chart pattern integration', () => {
   it('preserves the 54 detector IDs and registered handler coverage', () => {
-    expect(nativeIds).toHaveLength(54);
-    expect(new Set(nativeIds).size).toBe(54);
+    expect(nativeIds).toHaveLength(57);
+    expect(new Set(nativeIds).size).toBe(57);
     expect(Object.keys(chartPatternScannerHandlers).sort()).toEqual([...nativeIds].sort());
   });
 

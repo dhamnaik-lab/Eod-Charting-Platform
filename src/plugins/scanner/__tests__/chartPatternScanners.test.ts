@@ -12,10 +12,12 @@ describe('chart pattern gap scanners', () => {
       'chart_adam_eve_bottom',
       'chart_adam_eve_top',
       'chart_ascending_triangle',
+      'chart_base_on_base',
       'chart_bear_flag',
       'chart_bear_pennant',
       'chart_blow_off_top',
       'chart_breakaway_gap',
+      'chart_breakout_retest',
       'chart_broadening_bottom',
       'chart_broadening_formation',
       'chart_bull_flag',
@@ -63,6 +65,7 @@ describe('chart pattern gap scanners', () => {
       'chart_triple_bottom',
       'chart_triple_top',
       'chart_v_bottom',
+      'chart_vcp_volatility_contraction',
     ]);
   });
 

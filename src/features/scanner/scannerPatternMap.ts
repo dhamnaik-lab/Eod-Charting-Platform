@@ -103,7 +103,7 @@ export function buildScannerPatternMapEntries(
       ...(context?.sourceBars !== undefined ? { sourceBars: context.sourceBars } : {}),
       ...(context?.timeframe !== undefined ? { timeframe: context.timeframe } : {}),
       direction: result.direction,
-      score: result.score,
+      score: pattern.qualityScore ?? result.score,
       levels: getScannerPatternMapLevels(result),
       geometry: pattern.geometry,
       editable: pattern.geometry?.family === 'range',

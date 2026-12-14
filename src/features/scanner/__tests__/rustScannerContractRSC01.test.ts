@@ -128,7 +128,7 @@ describe('RSC-01 Rust scanner contract and TypeScript fixture foundation', () =>
     ]);
     const validDirections = new Set<ScannerDirection>(['bullish', 'bearish', 'neutral']);
 
-    expect(chartPatternScannerDefinitions).toHaveLength(54);
+    expect(chartPatternScannerDefinitions).toHaveLength(57);
     for (const definition of chartPatternScannerDefinitions) {
       expect(validFamilies.has(definition.chartPattern!.family)).toBe(true);
       expect(validDirections.has(definition.chartPattern!.signalDirection)).toBe(true);
