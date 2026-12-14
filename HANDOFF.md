@@ -1,3 +1,12 @@
+## Auto Chart Patterns Phase 4 (ACP-08): On-Chart Historical Pattern Explorer — Verified locally on `feat/acp08-historical-pattern-explorer` (14 December 2026 IST)
+
+**Implemented and verified locally on branch `feat/acp08-historical-pattern-explorer` (off `main @ e6a250a`, TypeScript-only; zero Rust, `ChartEngine.ts`, `Renderer.ts`, `ScaleManager.ts`, or `Toolbar.tsx` edits); stopped for owner review before Phase 5 (ACP-09).**
+
+- **Immediate resume point:** Review `feat/acp08-historical-pattern-explorer`, then start Phase 5 (**ACP-09** causal historical pattern outcome statistics on `feat/acp09-causal-outcome-statistics` off `main @ e6a250a`) or integrate/rebuild portable (`npm.cmd run tauri:portable:win`) when ready for live chart verification.
+- **Pre-edit backup:** `backups/pre_opencode_changes_20261214_201623_acp08`.
+- **Files changed/added:** [historicalPatternExplorer.ts](src/features/scanner/historicalPatternExplorer.ts), [HistoricalPatternExplorer.tsx](src/components/HistoricalPatternExplorer.tsx), [scannerPatternMap.ts](src/features/scanner/scannerPatternMap.ts), [ChartCanvas.tsx](src/components/ChartCanvas.tsx), [HistoricalPatternExplorerACP08.test.ts](src/components/__tests__/HistoricalPatternExplorerACP08.test.ts), [ACP-08 record](docs/changes/2026-12-14_ACP08_HISTORICAL_PATTERN_EXPLORER.md), plus synchronized root control docs.
+- **Verification:** `npm.cmd run typecheck:renderer` PASS; focused Vitest (`HistoricalPatternExplorerACP08`, `ScannerChartRouting`, `ScannerOverlayGeometry`) PASS (`3` files, `36` tests); full `npm.cmd run test` PASS (`323` passed / `1` pre-existing skipped (`readonlyChartParity.test.ts`), `2426` passed / `1` skipped tests); `npm.cmd run build:renderer` PASS (`879` modules).
+
 ## Auto Chart Patterns ACP-01 through ACP-05B2 — Merged on `main @ 6a47d67d` (13 December 2026 IST)
 
 **ACP-01** (`PR #220`, `5543315a`) and **ACP-02 through ACP-05B2** (`PRs #221`–`#227`, merged via `#227` at `6a47d67d` after reconciling `ScannerWindow.tsx` with `#229`) are all merged on `main` with `Renderer CI` PASS (zero Rust changes, zero `NS-R3` parity changes, zero overlap with Corporate Actions):
