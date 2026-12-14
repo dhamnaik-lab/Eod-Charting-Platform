@@ -1,9 +1,14 @@
-## Auto Chart Patterns ACP-04C, ACP-07, ACP-06 & ACP-08 Integrated (14 December 2026 IST)
+## Auto Chart Patterns Phases 1–5 (`ACP-04C`, `ACP-07`, `ACP-06`, `ACP-08`, `ACP-09`) — Integrated on `feat/acp-all-phases-integration` (14 December 2026 IST)
 
-- **ACP-04C (`feat/acp04c-520bar-multiscale-parity @ 84915ab`):** 520-bar window + causal multi-scale ZigZag parity. [ACP-04C record](docs/changes/2026-12-14_ACP04C_520BAR_MULTISCALE_PARITY.md)
-- **ACP-07 (`feat/acp07-vcp-base-retest-patterns @ b7cc3da`):** VCP, Base-on-Base & Breakout-Retest across Rust + TS + developing + parity. [ACP-07 record](docs/changes/2026-12-14_ACP07_VCP_BASE_RETEST_PATTERNS.md)
-- **ACP-06 (`feat/acp06-pattern-scanner-lifecycle-ui @ 4d8c218`):** Pattern Scanner UI, causal enrichment, 5-bucket lifecycle filter, Pattern Detail badges, `handleShowOnChart` lifecycle forwarding. [ACP-06 record](docs/changes/2026-12-14_ACP06_PATTERN_SCANNER_LIFECYCLE_UI.md)
-- **ACP-08 (`feat/acp08-historical-pattern-explorer @ ad6102a`):** On-chart Historical Pattern Explorer (`Prev`/`Next`/`Latest`, `N / Total`, viewport centering). [ACP-08 record](docs/changes/2026-12-14_ACP08_HISTORICAL_PATTERN_EXPLORER.md)
+**All 5 post-ACP-05B2 Auto Chart Patterns branches merged locally onto `feat/acp-all-phases-integration` (off `main @ e6a250a`; `main` untouched, zero `git push`).**
+
+- **Integrated commits:**
+  - **ACP-04C (`feat/acp04c-520bar-multiscale-parity @ 84915ab`):** 520-bar rolling window + causal multi-scale ZigZag parity (`chart_patterns.rs`, `patterns.rs`, `parity.rs`, `setups.ts`). [ACP-04C](docs/changes/2026-12-14_ACP04C_520BAR_MULTISCALE_PARITY.md)
+  - **ACP-07 (`feat/acp07-vcp-base-retest-patterns @ b7cc3da`):** VCP, Base-on-Base & Breakout-Retest across Rust + TS + developing + parity (`98 -> 101` native patterns; `116 <= MAX_RULES = 120`). [ACP-07](docs/changes/2026-12-14_ACP07_VCP_BASE_RETEST_PATTERNS.md)
+  - **ACP-06 (`feat/acp06-pattern-scanner-lifecycle-ui @ 4d8c218`):** Pattern Scanner UI, causal enrichment, 5-bucket lifecycle filter, Pattern Detail badges, `handleShowOnChart` lifecycle forwarding. [ACP-06](docs/changes/2026-12-14_ACP06_PATTERN_SCANNER_LIFECYCLE_UI.md)
+  - **ACP-08 (`feat/acp08-historical-pattern-explorer @ ad6102a`):** On-chart Historical Pattern Explorer (`Prev`/`Next`/`Latest`, `N / Total`, viewport centering). [ACP-08](docs/changes/2026-12-14_ACP08_HISTORICAL_PATTERN_EXPLORER.md)
+  - **ACP-09 (`feat/acp09-causal-outcome-statistics @ 7d35dec`):** Strictly causal historical outcome statistics (`outcomeStats.ts`) + collapsible Pattern Statistics table in `ScannerWindow.tsx`. [ACP-09](docs/changes/2026-12-14_ACP09_CAUSAL_OUTCOME_STATISTICS.md)
+- **Next:** Run shared-target Rust tests (`scripts/Invoke-EOD-SharedCargo.ps1`) and Windows portable build (`npm.cmd run tauri:portable:win`) from `E:\TA Projects\EOD Charting Platform` once merged/checked out there.
 
 ## Auto Chart Patterns ACP-01 through ACP-05B2 — Merged on `main @ 6a47d67d` (13 December 2026 IST)
 

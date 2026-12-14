@@ -1,6 +1,7 @@
-## Auto Chart Patterns ACP-04C, ACP-07, ACP-06 & ACP-08 integrated on `feat/acp-all-phases-integration` (14 December 2026 IST)
+## Auto Chart Patterns ACP-04C, ACP-07, ACP-06, ACP-08 & ACP-09 integrated on `feat/acp-all-phases-integration` (14 December 2026 IST)
 
-- **Integrated:** **ACP-04C** (`84915ab`), **ACP-07** (`b7cc3da`), **ACP-06** (`4d8c218`), and **ACP-08** (`ad6102a`). [ACP-04C](docs/changes/2026-12-14_ACP04C_520BAR_MULTISCALE_PARITY.md) · [ACP-07](docs/changes/2026-12-14_ACP07_VCP_BASE_RETEST_PATTERNS.md) · [ACP-06](docs/changes/2026-12-14_ACP06_PATTERN_SCANNER_LIFECYCLE_UI.md) · [ACP-08](docs/changes/2026-12-14_ACP08_HISTORICAL_PATTERN_EXPLORER.md) · [Handoff](HANDOFF.md)
+- **Integrated on `feat/acp-all-phases-integration` (off `main @ e6a250a`):** **ACP-04C** (`84915ab`), **ACP-07** (`b7cc3da`), **ACP-06** (`4d8c218`), **ACP-08** (`ad6102a`), and **ACP-09** (`7d35dec`). [ACP-04C](docs/changes/2026-12-14_ACP04C_520BAR_MULTISCALE_PARITY.md) · [ACP-07](docs/changes/2026-12-14_ACP07_VCP_BASE_RETEST_PATTERNS.md) · [ACP-06](docs/changes/2026-12-14_ACP06_PATTERN_SCANNER_LIFECYCLE_UI.md) · [ACP-08](docs/changes/2026-12-14_ACP08_HISTORICAL_PATTERN_EXPLORER.md) · [ACP-09](docs/changes/2026-12-14_ACP09_CAUSAL_OUTCOME_STATISTICS.md) · [Handoff](HANDOFF.md)
+- **Next steps:** From `E:\TA Projects\EOD Charting Platform`, merge/checkout the integrated ACP state, run shared-target Rust checks (`scripts/Invoke-EOD-SharedCargo.ps1` `test --lib native_scanner::`), and run a single Windows portable rebuild (`npm.cmd run tauri:portable:win`) for live desktop acceptance across `ACP-01`..`ACP-09`.
 
 ## Auto Chart Patterns (ACP-01 through ACP-05B2) merged on `main @ 6a47d67d` — awaiting portable rebuild & desktop acceptance (13 December 2026 IST)
 
