@@ -1,6 +1,6 @@
-## Auto Chart Patterns ACP-04C & ACP-07 integrated on `feat/acp-all-phases-integration` (14 December 2026 IST)
+## Auto Chart Patterns ACP-04C, ACP-07 & ACP-06 integrated on `feat/acp-all-phases-integration` (14 December 2026 IST)
 
-- **Integrated:** **ACP-04C** (`84915ab`: 520-bar window + causal multi-scale ZigZag parity) and **ACP-07** (`b7cc3da`: VCP, Base-on-Base & Breakout-Retest across Rust + TS + developing + parity; 101 native patterns / 116 rules `<= MAX_RULES = 120`). [ACP-04C record](docs/changes/2026-12-14_ACP04C_520BAR_MULTISCALE_PARITY.md) · [ACP-07 record](docs/changes/2026-12-14_ACP07_VCP_BASE_RETEST_PATTERNS.md) · [Handoff](HANDOFF.md)
+- **Integrated:** **ACP-04C** (`84915ab`), **ACP-07** (`b7cc3da`), and **ACP-06** (`4d8c218`). [ACP-04C record](docs/changes/2026-12-14_ACP04C_520BAR_MULTISCALE_PARITY.md) · [ACP-07 record](docs/changes/2026-12-14_ACP07_VCP_BASE_RETEST_PATTERNS.md) · [ACP-06 record](docs/changes/2026-12-14_ACP06_PATTERN_SCANNER_LIFECYCLE_UI.md) · [Handoff](HANDOFF.md)
 
 ## Auto Chart Patterns (ACP-01 through ACP-05B2) merged on `main @ 6a47d67d` — awaiting portable rebuild & desktop acceptance (13 December 2026 IST)
 
