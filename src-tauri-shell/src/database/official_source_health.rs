@@ -664,7 +664,7 @@ fn contains_non_whitespace(bytes: &[u8]) -> bool {
 mod tests {
     use super::*;
     use std::io::Write;
-    use zip::write::FileOptions;
+    use zip::write::SimpleFileOptions;
     use zip::ZipWriter;
 
     fn successful_fetch(url: &str, body: Vec<u8>) -> FetchEvidence {
@@ -702,7 +702,7 @@ mod tests {
     fn delisted_workbook_bytes() -> Vec<u8> {
         let cursor = std::io::Cursor::new(Vec::<u8>::new());
         let mut zip = ZipWriter::new(cursor);
-        zip.start_file("xl/worksheets/sheet1.xml", FileOptions::default())
+        zip.start_file("xl/worksheets/sheet1.xml", SimpleFileOptions::default())
             .unwrap();
         zip.write_all(
             br#"<worksheet><sheetData><row r="1"><c r="A1"><v>Symbol</v></c></row><row r="2"><c r="A2"><v>ER1DEL</v></c></row></sheetData></worksheet>"#,

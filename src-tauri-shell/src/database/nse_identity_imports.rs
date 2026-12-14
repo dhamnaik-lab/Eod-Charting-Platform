@@ -6736,7 +6736,10 @@ mod tests {
             use std::io::Write;
             let mut workbook = zip::ZipWriter::new(Cursor::new(Vec::new()));
             workbook
-                .start_file("xl/sharedStrings.xml", zip::write::FileOptions::default())
+                .start_file(
+                    "xl/sharedStrings.xml",
+                    zip::write::SimpleFileOptions::default(),
+                )
                 .unwrap();
             workbook
                 .write_all(b"<sst><si><t>Symbol</t></si><si><t>EXTRA</t></si></sst>")
@@ -6744,7 +6747,7 @@ mod tests {
             workbook
                 .start_file(
                     "xl/worksheets/sheet1.xml",
-                    zip::write::FileOptions::default(),
+                    zip::write::SimpleFileOptions::default(),
                 )
                 .unwrap();
             workbook.write_all(b"<worksheet><sheetData><row><c r=\"A1\" t=\"s\"><v>0</v></c></row><row><c r=\"A2\" t=\"s\"><v>1</v></c></row></sheetData></worksheet>").unwrap();
