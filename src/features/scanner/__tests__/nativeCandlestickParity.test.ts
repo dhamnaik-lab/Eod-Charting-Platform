@@ -39,7 +39,7 @@ describe('Native Candlestick Patterns (all 44 TradingView patterns)', () => {
   it('registers all 44 candlestick patterns as reserved built-ins and compiles AST rules cleanly', () => {
     expect(candlestickScannerDefinitions).toHaveLength(44);
     expect(NATIVE_SUPPORTED_CANDLESTICK_PATTERN_IDS).toHaveLength(44);
-    expect(NATIVE_SUPPORTED_PATTERN_IDS).toHaveLength(98);
+    expect(NATIVE_SUPPORTED_PATTERN_IDS).toHaveLength(101);
     expect(NATIVE_SCAN_LIMITS.maxRules).toBe(120);
 
     const builtInIds = getBuiltInScannerIdSet();

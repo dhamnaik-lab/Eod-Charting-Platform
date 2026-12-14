@@ -1144,8 +1144,8 @@ fn nsr3_chart_patterns_50_manifest_and_fixtures_are_complete() {
     assert_eq!(fixture.total_pattern_count, 54);
     assert_eq!(fixture.migrated_pattern_count, 50);
     assert_eq!(fixture.manifest.len(), 54);
-    assert_eq!(super::ast::SUPPORTED_PATTERN_IDS.len(), 98);
-    assert_eq!(super::patterns::NATIVE_PATTERN_IDS.len(), 98);
+    assert_eq!(super::ast::SUPPORTED_PATTERN_IDS.len(), 101);
+    assert_eq!(super::patterns::NATIVE_PATTERN_IDS.len(), 101);
 
     let scenario_ids: std::collections::BTreeSet<&str> =
         fixture.scenarios.iter().map(|s| s.id.as_str()).collect();
@@ -1613,5 +1613,182 @@ fn acp04c_520bar_major_bases_match_typescript_parity() {
         pivots[1].index - pivots[0].index >= 250,
         "expected Major pivot span >= 250 bars, got {}",
         pivots[1].index - pivots[0].index
+    );
+}
+
+#[test]
+fn acp07_vcp_base_on_base_and_breakout_retest_match_typescript_parity() {
+    use crate::scanner_contract::{EodBarV1, ScannerRunTargetV1};
+
+    let target = ScannerRunTargetV1 {
+        exchange: "NSE".to_string(),
+        symbol: "ACP07".to_string(),
+        name: None,
+    };
+    let generated_at = "2026-12-14T00:00:00.000Z";
+    let round4 = |v: f64| (v * 10_000.0).round() / 10_000.0;
+
+    // 1. VCP (52 bars)
+    let mut vcp_bars = Vec::with_capacity(52);
+    for i in 0..52usize {
+        let (open, high, low, close, volume) = if i < 15 {
+            let c = 70.0 + (30.0 * (i as f64)) / 14.0;
+            (c - 0.5, c + 0.6, c - 0.8, c, 150_000.0)
+        } else if i < 27 {
+            let t = ((i - 15) as f64) / 11.0;
+            let c = 99.0 - 13.0 * (std::f64::consts::PI * t).sin();
+            let h = if i == 15 || i == 26 { 100.0 } else { c + 0.5 };
+            let l = if i == 21 { 86.0 } else { c - 0.5 };
+            (c - 0.2, h, l, c, 160_000.0)
+        } else if i < 39 {
+            let t = ((i - 27) as f64) / 11.0;
+            let c = 99.0 - 7.5 * (std::f64::consts::PI * t).sin();
+            let h = if i == 27 || i == 38 { 100.0 } else { c + 0.4 };
+            let l = if i == 33 { 91.5 } else { c - 0.4 };
+            (c - 0.2, h, l, c, 120_000.0)
+        } else if i < 51 {
+            let t = ((i - 39) as f64) / 11.0;
+            let c = 99.2 - 3.5 * (std::f64::consts::PI * t).sin();
+            let h = if i == 50 { 99.6 } else { c + 0.3 };
+            let l = if i == 45 { 95.5 } else { c - 0.3 };
+            (c - 0.15, h, l, c, 75_000.0)
+        } else {
+            (99.4, 104.5, 99.2, 103.8, 280_000.0)
+        };
+        vcp_bars.push(EodBarV1 {
+            symbol: "ACP07".to_string(),
+            date: format!("2025-{:02}-{:02}", 1 + (i / 28), 1 + (i % 28)),
+            open: round4(open),
+            high: round4(high),
+            low: round4(low),
+            close: round4(close),
+            volume,
+        });
+    }
+    let vcp = super::chart_patterns::detect_chart_pattern(
+        "chart_vcp_volatility_contraction",
+        &target,
+        &vcp_bars,
+        generated_at,
+    )
+    .expect("VCP must match in Rust");
+    let vcp_d = vcp.chart_pattern.as_ref().expect("vcp details");
+    assert_eq!(vcp_d.breakout_level, Some(100.6));
+    assert_eq!(
+        vcp_d
+            .geometry
+            .as_ref()
+            .and_then(|g| g.zones.as_ref())
+            .map(Vec::len),
+        Some(3)
+    );
+
+    // 2. Base-on-Base (52 bars)
+    let mut bob_bars = Vec::with_capacity(52);
+    for i in 0..52usize {
+        let (open, high, low, close, volume) = if i < 27 {
+            let c = 100.0 + ((i as f64) * 0.7).sin() * 3.0;
+            (
+                c - 0.3,
+                (c + 0.9).min(104.0),
+                (c - 0.9).max(96.0),
+                c,
+                110_000.0,
+            )
+        } else if i < 37 {
+            let c = 104.0 + (((i - 26) as f64) * 14.0) / 10.0;
+            (c - 0.8, c + 0.7, c - 0.9, c, 170_000.0)
+        } else if i < 51 {
+            let c = 117.0 + (((i - 37) as f64) * 0.8).sin() * 2.0;
+            (
+                c - 0.25,
+                (c + 0.7).min(120.0),
+                (c - 0.7).max(114.0),
+                c,
+                85_000.0,
+            )
+        } else {
+            (119.2, 124.5, 119.0, 123.6, 260_000.0)
+        };
+        bob_bars.push(EodBarV1 {
+            symbol: "ACP07".to_string(),
+            date: format!("2025-{:02}-{:02}", 1 + (i / 28), 1 + (i % 28)),
+            open: round4(open),
+            high: round4(high),
+            low: round4(low),
+            close: round4(close),
+            volume,
+        });
+    }
+    let bob = super::chart_patterns::detect_chart_pattern(
+        "chart_base_on_base",
+        &target,
+        &bob_bars,
+        generated_at,
+    )
+    .expect("Base-on-Base must match in Rust");
+    let bob_d = bob.chart_pattern.as_ref().expect("bob details");
+    assert_eq!(
+        bob_d
+            .geometry
+            .as_ref()
+            .and_then(|g| g.zones.as_ref())
+            .map(Vec::len),
+        Some(2)
+    );
+
+    // 3. Breakout-Retest (35 bars)
+    let mut br_bars = Vec::with_capacity(35);
+    for i in 0..35usize {
+        let (open, high, low, close, volume) = if i < 30 {
+            let mut c = 96.0 + ((i as f64) * 0.6).sin() * 2.5;
+            let o = c - 0.25;
+            let mut h = if i == 8 || i == 18 || i == 26 {
+                100.0
+            } else {
+                (c + 0.7).min(99.2)
+            };
+            let l = (c - 0.7).max(92.0);
+            if i == 29 {
+                c = 99.2;
+                h = 99.8;
+            }
+            (o, h, l, c, 100_000.0)
+        } else if i == 30 {
+            (99.6, 105.0, 99.4, 104.0, 250_000.0)
+        } else if i == 31 {
+            (103.8, 104.2, 102.0, 102.5, 90_000.0)
+        } else if i == 32 {
+            (102.4, 102.8, 100.5, 101.2, 80_000.0)
+        } else if i == 33 {
+            (101.1, 102.0, 100.6, 101.6, 85_000.0)
+        } else {
+            (101.7, 106.2, 101.5, 105.5, 240_000.0)
+        };
+        br_bars.push(EodBarV1 {
+            symbol: "ACP07".to_string(),
+            date: format!("2025-{:02}-{:02}", 1 + (i / 28), 1 + (i % 28)),
+            open: round4(open),
+            high: round4(high),
+            low: round4(low),
+            close: round4(close),
+            volume,
+        });
+    }
+    let br = super::chart_patterns::detect_chart_pattern(
+        "chart_breakout_retest",
+        &target,
+        &br_bars,
+        generated_at,
+    )
+    .expect("Breakout-Retest must match in Rust");
+    let br_d = br.chart_pattern.as_ref().expect("br details");
+    assert_eq!(br_d.breakout_level, Some(100.0));
+    assert_eq!(
+        br_d.geometry
+            .as_ref()
+            .and_then(|g| g.pivot_markers.as_ref())
+            .map(Vec::len),
+        Some(2)
     );
 }

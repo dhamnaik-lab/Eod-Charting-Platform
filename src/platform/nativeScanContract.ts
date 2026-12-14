@@ -228,6 +228,9 @@ export const NATIVE_SUPPORTED_PATTERN_IDS = [
   'chart_adam_eve_top',
   'chart_scallop_handle',
   'chart_rounding_top',
+  'chart_vcp_volatility_contraction',
+  'chart_base_on_base',
+  'chart_breakout_retest',
   ...NATIVE_SUPPORTED_CANDLESTICK_PATTERN_IDS,
 ] as const;
 
@@ -288,6 +291,9 @@ export const NATIVE_SUPPORTED_PATTERN_NAMES: Record<NativeSupportedPatternId, st
   chart_adam_eve_top: 'Adam & Eve Top',
   chart_scallop_handle: 'Scallop & Handle',
   chart_rounding_top: 'Rounding Top (Arch)',
+  chart_vcp_volatility_contraction: 'VCP (Volatility Contraction)',
+  chart_base_on_base: 'Base-on-Base',
+  chart_breakout_retest: 'Breakout-Retest',
   candle_doji: 'Doji',
   candle_dragonfly_doji_bullish: 'Dragonfly Doji - Bullish',
   candle_gravestone_doji_bearish: 'Gravestone Doji - Bearish',

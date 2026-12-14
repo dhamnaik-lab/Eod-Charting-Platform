@@ -1,11 +1,7 @@
-## Auto Chart Patterns ACP-04C — 520-Bar Window & Multi-Scale ZigZag Parity (14 December 2026 IST)
+## Auto Chart Patterns ACP-04C & ACP-07 Integrated (14 December 2026 IST)
 
-**ACP-04C complete and verified locally on `feat/acp04c-520bar-multiscale-parity` (off `main @ 93dcba6`, Rust + TypeScript + `NS-R3` parity; zero engine/`Cargo.toml` edits).** [Change record](docs/changes/2026-12-14_ACP04C_520BAR_MULTISCALE_PARITY.md)
-
-- **Scope delivered:** Expanded rolling context window `260 -> 520` bars in TS (`evaluation.ts`, `developingPatterns.ts`, `Toolbar.tsx`, `ScannerWindow.tsx`) and Rust (`patterns.rs::PATTERN_MAX_WINDOW_BARS`). Mirrored strictly causal ATR-adaptive multi-scale ZigZag (`scales = [5, 10, 20]`) in Rust `chart_patterns.rs` identically to TS `primitives.ts`, and layered a `500`-bar Major-base fallback pass (`bars >= 260`) across Double/Triple Top & Bottom, H&S / Inverse H&S, Triangles, and Cup & Handle while preserving 100% parity on all 50 existing `NS-R3` fixtures. Added deterministic `340`-bar Major Cup & Handle, `320`-bar Major Double Bottom (`>= 250`-bar span), causality, and 5,000-bar historical scan benchmark coverage in both TS and Rust.
-- **Backups:** `backups/pre_opencode_changes_20261214_021948_acp04c-520bar-multiscale-parity`, `backups/pre_opencode_changes_20261214_022354_acp04c-rust-parity-test`, `backups/pre_opencode_changes_20261214_023741_acp04c-chip01-test`, `backups/pre_opencode_changes_20261214_023919_acp04c-control-docs`.
-- **Checks:** `rustfmt --edition 2021 --check` PASS; `cargo check --tests --offline --locked` (shared root `target`) PASS (`46.96s`, 0 warnings); `cargo test --lib native_scanner:: --offline --locked -- --test-threads=1` PASS (`163 passed; 0 failed`, `21.72s`); `npm.cmd run typecheck:renderer` PASS; focused Vitest PASS (5 files, 40/40; 5,000-bar benchmark `6,875.67ms` isolated); full `npm.cmd run test` PASS (323 passed | 1 skipped files, 2,422 passed | 1 skipped tests); `npm.cmd run build:renderer` PASS (`5.58s`); `git diff --check` PASS.
-- **Next:** Review/PR/merge `feat/acp04c-520bar-multiscale-parity` (portable Windows rebuild needed because Rust `native_scanner` changed), then proceed to **Phase 3 — ACP-07** (`feat/acp07-vcp-base-retest-patterns`: VCP, Base-on-Base, Breakout-Retest in Rust + TS).
+- **ACP-04C (`feat/acp04c-520bar-multiscale-parity @ 84915ab`):** 520-bar window + causal multi-scale ZigZag parity (`chart_patterns.rs`, `patterns.rs`, `parity.rs`, `setups.ts`). [ACP-04C record](docs/changes/2026-12-14_ACP04C_520BAR_MULTISCALE_PARITY.md)
+- **ACP-07 (`feat/acp07-vcp-base-retest-patterns @ b7cc3da`):** VCP, Base-on-Base & Breakout-Retest across Rust + TS + developing + parity (`98 -> 101` native patterns; `116 <= MAX_RULES = 120`). [ACP-07 record](docs/changes/2026-12-14_ACP07_VCP_BASE_RETEST_PATTERNS.md)
 
 ## Auto Chart Patterns ACP-01 through ACP-05B2 — Merged on `main @ 6a47d67d` (13 December 2026 IST)
 

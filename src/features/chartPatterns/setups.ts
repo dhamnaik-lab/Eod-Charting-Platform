@@ -1284,3 +1284,263 @@ export function latestComplexHeadShouldersSetup(
   if (neckline === null || latest.close <= neckline) return null;
   return { direction: 'bullish', pivots, head, neckline };
 }
+
+export interface VcpStage {
+  startDate: string;
+  endDate: string;
+  high: number;
+  low: number;
+  lowDate: string;
+  lowIndex: number;
+  depthPct: number;
+}
+
+export interface VcpSetup {
+  patternBars: EodBar[];
+  latest: EodBar;
+  pivotLevel: number;
+  finalLow: number;
+  stages: [VcpStage, VcpStage, VcpStage];
+  volumeContractionRatio: number;
+}
+
+export function latestVcpSetup(
+  bars: EodBar[],
+  requireBreakout = true,
+): VcpSetup | null {
+  if (bars.length < 35) return null;
+  const latest = bars[bars.length - 1];
+  const baseLen = Math.min(60, Math.max(24, bars.length - 11));
+  const baseStart = bars.length - 1 - baseLen;
+  if (baseStart < 10) return null;
+  const priorBars = bars.slice(Math.max(0, baseStart - 25), baseStart + 1);
+  if (!hasUpTrend(priorBars, 10)) return null;
+
+  const baseBars = bars.slice(baseStart, bars.length - 1);
+  const pivotLevel = highestHigh(baseBars);
+  if (pivotLevel === null || pivotLevel <= 0) return null;
+  if (countTouches(baseBars, 'high', pivotLevel, 3) < 2) return null;
+
+  const third = Math.floor(baseBars.length / 3);
+  if (third < 6) return null;
+  const seg1 = baseBars.slice(0, third);
+  const seg2 = baseBars.slice(third, third * 2);
+  const seg3 = baseBars.slice(third * 2);
+  if (seg1.length < 6 || seg2.length < 6 || seg3.length < 6) return null;
+
+  const buildStage = (seg: EodBar[], offset: number): VcpStage | null => {
+    const h = highestHigh(seg);
+    const l = lowestLow(seg);
+    if (h === null || l === null || h <= 0 || h <= l) return null;
+    const lowRel = indexOfLowestLow(seg);
+    const lowBar = seg[lowRel];
+    if (!lowBar) return null;
+    return {
+      startDate: seg[0].date,
+      endDate: seg[seg.length - 1].date,
+      high: h,
+      low: l,
+      lowDate: lowBar.date,
+      lowIndex: offset + lowRel,
+      depthPct: round(((h - l) / h) * 100, 2),
+    };
+  };
+
+  const s1 = buildStage(seg1, 0);
+  const s2 = buildStage(seg2, third);
+  const s3 = buildStage(seg3, third * 2);
+  if (!s1 || !s2 || !s3) return null;
+
+  if (s1.depthPct < 8) return null;
+  if (s2.depthPct >= s1.depthPct * 0.85) return null;
+  if (s3.depthPct >= s2.depthPct * 0.85) return null;
+  if (s3.depthPct > 8) return null;
+  if (s3.low < s1.low) return null;
+  if ((pivotLevel - s3.high) / pivotLevel > 0.04) return null;
+
+  const vol1 = averageVolume(seg1, seg1.length, false) ?? 0;
+  const vol3 = averageVolume(seg3, seg3.length, false) ?? 0;
+  let volumeContractionRatio = 1;
+  if (vol1 > 0 && vol3 > 0) {
+    volumeContractionRatio = round(vol3 / vol1, 2);
+    if (vol3 > vol1 * 0.9) return null;
+  }
+
+  if (requireBreakout) {
+    if (latest.close <= pivotLevel || latest.close <= latest.open) return null;
+  } else if (latest.close > pivotLevel || latest.close < s3.low) {
+    return null;
+  }
+
+  return {
+    patternBars: bars.slice(baseStart),
+    latest,
+    pivotLevel: round(pivotLevel, 4),
+    finalLow: round(s3.low, 4),
+    stages: [s1, s2, s3],
+    volumeContractionRatio,
+  };
+}
+
+export interface BaseOnBaseSetup {
+  patternBars: EodBar[];
+  latest: EodBar;
+  base1StartDate: string;
+  base1EndDate: string;
+  base1High: number;
+  base1Low: number;
+  base2StartDate: string;
+  base2EndDate: string;
+  base2High: number;
+  base2Low: number;
+  advancePct: number;
+}
+
+export function latestBaseOnBaseSetup(
+  bars: EodBar[],
+  requireBreakout = true,
+): BaseOnBaseSetup | null {
+  if (bars.length < 45) return null;
+  const latest = bars[bars.length - 1];
+  const windowBars = bars.slice(-Math.min(75, bars.length));
+  const preBreakout = windowBars.slice(0, -1);
+  if (preBreakout.length < 40) return null;
+
+  const base2Len = 14;
+  const advanceLen = 10;
+  const base1Len = preBreakout.length - base2Len - advanceLen;
+  if (base1Len < 14) return null;
+
+  const base1Bars = preBreakout.slice(0, base1Len);
+  const base2Bars = preBreakout.slice(preBreakout.length - base2Len);
+  const base1High = highestHigh(base1Bars);
+  const base1Low = lowestLow(base1Bars);
+  const base2High = highestHigh(base2Bars);
+  const base2Low = lowestLow(base2Bars);
+  if (
+    base1High === null ||
+    base1Low === null ||
+    base2High === null ||
+    base2Low === null ||
+    base1High <= 0 ||
+    base2High <= 0
+  ) {
+    return null;
+  }
+  if (!isRangeBound(base1Bars, 18) || !isRangeBound(base2Bars, 14)) return null;
+  if (base2Low < base1High * 0.97) return null;
+
+  const mid1 = (base1High + base1Low) / 2;
+  const mid2 = (base2High + base2Low) / 2;
+  if (mid1 <= 0) return null;
+  const advancePct = round(((mid2 / mid1) - 1) * 100, 2);
+  if (advancePct < 8) return null;
+
+  if (requireBreakout) {
+    if (latest.close <= base2High || latest.close <= latest.open) return null;
+  } else if (latest.close > base2High || latest.close < base2Low) {
+    return null;
+  }
+
+  return {
+    patternBars: windowBars,
+    latest,
+    base1StartDate: base1Bars[0].date,
+    base1EndDate: base1Bars[base1Bars.length - 1].date,
+    base1High: round(base1High, 4),
+    base1Low: round(base1Low, 4),
+    base2StartDate: base2Bars[0].date,
+    base2EndDate: base2Bars[base2Bars.length - 1].date,
+    base2High: round(base2High, 4),
+    base2Low: round(base2Low, 4),
+    advancePct,
+  };
+}
+
+export interface BreakoutRetestSetup {
+  patternBars: EodBar[];
+  latest: EodBar;
+  baseStartDate: string;
+  baseEndDate: string;
+  resistance: number;
+  baseLow: number;
+  breakoutDate: string;
+  breakoutPrice: number;
+  breakoutIndex: number;
+  retestDate: string;
+  retestLow: number;
+  retestIndex: number;
+  triggerHigh: number;
+}
+
+export function latestBreakoutRetestSetup(
+  bars: EodBar[],
+  requireBreakout = true,
+): BreakoutRetestSetup | null {
+  if (bars.length < 30) return null;
+  const windowBars = bars.slice(-Math.min(50, bars.length));
+  const n = windowBars.length;
+  const latest = windowBars[n - 1];
+  const previous = windowBars[n - 2];
+
+  for (let bIdx = n - 3; bIdx >= n - 10; bIdx -= 1) {
+    if (bIdx < 16) break;
+    const baseStart = Math.max(0, bIdx - 22);
+    const baseBars = windowBars.slice(baseStart, bIdx);
+    if (baseBars.length < 14) continue;
+    if (!isRangeBound(baseBars, 20)) continue;
+    const resistance = highestHigh(baseBars);
+    const baseLow = lowestLow(baseBars);
+    if (resistance === null || baseLow === null || resistance <= 0) continue;
+    if (countTouches(baseBars, 'high', resistance, 2.5) < 2) continue;
+
+    const breakoutBar = windowBars[bIdx];
+    const preBreakoutBar = windowBars[bIdx - 1];
+    if (preBreakoutBar.close > resistance || breakoutBar.close <= resistance * 1.005) continue;
+
+    const postBars = windowBars.slice(bIdx + 1, requireBreakout ? n - 1 : n);
+    if (postBars.length < 1) continue;
+    if (postBars.some((b) => b.close < resistance * 0.97)) continue;
+
+    let retestRel = -1;
+    let minLow = Number.POSITIVE_INFINITY;
+    for (let i = 0; i < postBars.length; i += 1) {
+      const b = postBars[i];
+      if (b.low <= resistance * 1.02 && b.low < minLow) {
+        minLow = b.low;
+        retestRel = i;
+      }
+    }
+    if (retestRel < 0) continue;
+
+    const retestBar = postBars[retestRel];
+    const triggerHigh = highestHigh(windowBars.slice(bIdx, n - 1)) ?? breakoutBar.high;
+
+    if (requireBreakout) {
+      if (latest.close <= latest.open) continue;
+      if (latest.close <= resistance * 1.005) continue;
+      if (latest.close <= previous.high) continue;
+    } else {
+      if (latest.low > resistance * 1.02 || latest.close < resistance * 0.98) continue;
+      if (latest.close > triggerHigh) continue;
+    }
+
+    return {
+      patternBars: windowBars.slice(baseStart),
+      latest,
+      baseStartDate: baseBars[0].date,
+      baseEndDate: baseBars[baseBars.length - 1].date,
+      resistance: round(resistance, 4),
+      baseLow: round(baseLow, 4),
+      breakoutDate: breakoutBar.date,
+      breakoutPrice: round(breakoutBar.close, 4),
+      breakoutIndex: bIdx - baseStart,
+      retestDate: retestBar.date,
+      retestLow: round(retestBar.low, 4),
+      retestIndex: bIdx + 1 + retestRel - baseStart,
+      triggerHigh: round(triggerHigh, 4),
+    };
+  }
+
+  return null;
+}
