@@ -654,7 +654,7 @@ mod tests {
     use super::*;
     use std::collections::HashMap;
     use std::io::{Cursor, Write};
-    use zip::write::FileOptions;
+    use zip::write::SimpleFileOptions;
     use zip::ZipWriter;
 
     const LANDING: &str = DEFAULT_NSE_SECURITIES_AVAILABLE_PAGE_URL;
@@ -764,7 +764,7 @@ mod tests {
     fn delisted_xlsx() -> Vec<u8> {
         let cursor = Cursor::new(Vec::<u8>::new());
         let mut writer = ZipWriter::new(cursor);
-        let options = FileOptions::default();
+        let options = SimpleFileOptions::default();
         writer.start_file("xl/sharedStrings.xml", options).unwrap();
         writer
             .write_all(

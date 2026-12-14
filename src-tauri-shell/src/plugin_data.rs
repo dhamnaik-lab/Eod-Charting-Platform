@@ -812,8 +812,8 @@ where
     Ok(description)
 }
 
-fn read_plugin_zip_entry(
-    entry: zip::read::ZipFile<'_>,
+fn read_plugin_zip_entry<R: Read>(
+    entry: zip::read::ZipFile<'_, R>,
     limit: u64,
     description: &str,
 ) -> AppResult<Vec<u8>> {
@@ -830,6 +830,36 @@ fn read_plugin_zip_entry(
         return Err(size_error());
     }
     Ok(bytes)
+}
+
+fn validated_plugin_zip_file_name<R: Read>(
+    entry: &zip::read::ZipFile<'_, R>,
+) -> AppResult<Option<String>> {
+    let raw_name = entry
+        .name()
+        .map_err(|error| format!("Invalid plugin archive entry name: {error}"))?;
+    if raw_name.contains('\\') {
+        return Err(format!(
+            "Plugin archive contains an unsafe entry path: {raw_name}"
+        ));
+    }
+    let Some(safe_path) = entry.enclosed_name() else {
+        return Err(format!(
+            "Plugin archive contains an unsafe entry path: {raw_name}"
+        ));
+    };
+    if entry.is_symlink() {
+        return Err(format!(
+            "Plugin archive contains a symbolic link entry: {raw_name}"
+        ));
+    }
+    if entry.is_dir() {
+        return Ok(None);
+    }
+    Ok(safe_path
+        .file_name()
+        .and_then(|name| name.to_str())
+        .map(str::to_owned))
 }
 
 fn install_external_plugin_from_path(
@@ -862,13 +892,18 @@ fn install_external_plugin_from_path(
     let mut manifest_raw = None;
     for i in 0..archive.len() {
         let entry = archive.by_index(i).map_err(|error| error.to_string())?;
-        if entry.name().rsplit('/').next() == Some("manifest.json") {
+        let Some(file_name) = validated_plugin_zip_file_name(&entry)? else {
+            continue;
+        };
+        if file_name.eq_ignore_ascii_case("manifest.json") {
+            if manifest_raw.is_some() {
+                return Err("Plugin archive contains duplicate manifest.json entries.".to_string());
+            }
             manifest_raw = Some(read_plugin_zip_entry(
                 entry,
                 MAX_EXTERNAL_PLUGIN_MANIFEST_BYTES,
                 "manifest",
             )?);
-            break;
         }
     }
     let raw = manifest_raw.ok_or("Plugin archive does not contain manifest.json.")?;
@@ -882,23 +917,31 @@ fn install_external_plugin_from_path(
         &id,
         |staging| {
             fs::write(staging.join("manifest.json"), &raw).map_err(|error| error.to_string())?;
-            let mut found_entry = false;
+            let mut entry_bytes = None;
             for i in 0..archive.len() {
                 let entry = archive.by_index(i).map_err(|error| error.to_string())?;
-                if entry.name().rsplit('/').next() == Some(entry_name.as_str()) {
-                    let buffer =
-                        read_plugin_zip_entry(entry, MAX_EXTERNAL_PLUGIN_JS_BYTES, "JS bundle")?;
-                    fs::write(staging.join(&entry_name), &buffer)
-                        .map_err(|error| error.to_string())?;
-                    found_entry = true;
-                    break;
+                let Some(file_name) = validated_plugin_zip_file_name(&entry)? else {
+                    continue;
+                };
+                if file_name.eq_ignore_ascii_case(&entry_name) {
+                    if entry_bytes.is_some() {
+                        return Err(format!(
+                            "Plugin archive contains duplicate entry file {entry_name}."
+                        ));
+                    }
+                    entry_bytes = Some(read_plugin_zip_entry(
+                        entry,
+                        MAX_EXTERNAL_PLUGIN_JS_BYTES,
+                        "JS bundle",
+                    )?);
                 }
             }
-            if !found_entry {
+            let Some(buffer) = entry_bytes else {
                 return Err(format!(
                     "Plugin archive is missing entry file {entry_name}."
                 ));
-            }
+            };
+            fs::write(staging.join(&entry_name), &buffer).map_err(|error| error.to_string())?;
             Ok(())
         },
         || Ok(()),
@@ -977,7 +1020,7 @@ mod external_plugin_install_safety_tests {
     fn make_archive(path: &std::path::Path, version: &str, entry: Option<&str>) {
         let file = fs::File::create(path).unwrap();
         let mut archive = zip::ZipWriter::new(file);
-        let options = zip::write::FileOptions::default();
+        let options = zip::write::SimpleFileOptions::default();
         archive.start_file("manifest.json", options).unwrap();
         archive.write_all(manifest(version).as_bytes()).unwrap();
         if let Some(code) = entry {
@@ -994,7 +1037,7 @@ mod external_plugin_install_safety_tests {
         let path = temp.path().join("oversized.zip");
         let mut archive = zip::ZipWriter::new(fs::File::create(&path).unwrap());
         archive
-            .start_file("manifest.json", zip::write::FileOptions::default())
+            .start_file("manifest.json", zip::write::SimpleFileOptions::default())
             .unwrap();
         archive
             .write_all(&vec![b' '; MAX_EXTERNAL_PLUGIN_MANIFEST_BYTES as usize + 1])
@@ -1007,6 +1050,65 @@ mod external_plugin_install_safety_tests {
         make_archive(&path, "1.0.0", Some(&code));
         let result = install_external_plugin_from_path(&root, &path);
         assert!(matches!(result, Err(error) if error.contains("JS bundle exceeds")));
+        assert!(!root.join(ID).exists());
+    }
+
+    #[test]
+    fn f02_rejects_traversal_and_backslash_plugin_archive_entries() {
+        let temp = tempfile::tempdir().unwrap();
+        let root = temp.path().join("plugins");
+        let options = zip::write::SimpleFileOptions::default();
+
+        let traversal = temp.path().join("traversal.zip");
+        let mut archive = zip::ZipWriter::new(fs::File::create(&traversal).unwrap());
+        archive.start_file("../manifest.json", options).unwrap();
+        archive.write_all(manifest("1.0.0").as_bytes()).unwrap();
+        archive.start_file("main.js", options).unwrap();
+        archive.write_all(b"export default {};").unwrap();
+        archive.finish().unwrap();
+        let err = install_external_plugin_from_path(&root, &traversal).unwrap_err();
+        assert!(err.contains("unsafe entry path"), "{err}");
+
+        let backslash = temp.path().join("backslash.zip");
+        let mut archive = zip::ZipWriter::new(fs::File::create(&backslash).unwrap());
+        archive.start_file("sub\\manifest.json", options).unwrap();
+        archive.write_all(manifest("1.0.0").as_bytes()).unwrap();
+        archive.start_file("main.js", options).unwrap();
+        archive.write_all(b"export default {};").unwrap();
+        archive.finish().unwrap();
+        let err = install_external_plugin_from_path(&root, &backslash).unwrap_err();
+        assert!(err.contains("unsafe entry path"), "{err}");
+    }
+
+    #[test]
+    fn f02_rejects_duplicate_manifest_or_entry_files_in_plugin_archive() {
+        let temp = tempfile::tempdir().unwrap();
+        let root = temp.path().join("plugins");
+        let options = zip::write::SimpleFileOptions::default();
+
+        let dup_manifest = temp.path().join("dup-manifest.zip");
+        let mut archive = zip::ZipWriter::new(fs::File::create(&dup_manifest).unwrap());
+        archive.start_file("manifest.json", options).unwrap();
+        archive.write_all(manifest("1.0.0").as_bytes()).unwrap();
+        archive.start_file("nested/manifest.json", options).unwrap();
+        archive.write_all(manifest("2.0.0").as_bytes()).unwrap();
+        archive.start_file("main.js", options).unwrap();
+        archive.write_all(b"export default {};").unwrap();
+        archive.finish().unwrap();
+        let err = install_external_plugin_from_path(&root, &dup_manifest).unwrap_err();
+        assert!(err.contains("duplicate manifest.json"), "{err}");
+
+        let dup_entry = temp.path().join("dup-entry.zip");
+        let mut archive = zip::ZipWriter::new(fs::File::create(&dup_entry).unwrap());
+        archive.start_file("manifest.json", options).unwrap();
+        archive.write_all(manifest("1.0.0").as_bytes()).unwrap();
+        archive.start_file("main.js", options).unwrap();
+        archive.write_all(b"export default 'a';").unwrap();
+        archive.start_file("nested/main.js", options).unwrap();
+        archive.write_all(b"export default 'b';").unwrap();
+        archive.finish().unwrap();
+        let err = install_external_plugin_from_path(&root, &dup_entry).unwrap_err();
+        assert!(err.contains("duplicate entry file main.js"), "{err}");
         assert!(!root.join(ID).exists());
     }
 

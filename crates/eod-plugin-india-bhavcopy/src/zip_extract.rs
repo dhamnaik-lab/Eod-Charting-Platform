@@ -13,14 +13,30 @@ pub fn extract_first_csv_from_zip(buffer: &[u8]) -> Result<Option<Vec<u8>>, Stri
 
     for index in 0..archive.len() {
         let file = archive.by_index(index).map_err(|error| error.to_string())?;
-        let name = file.name().to_ascii_lowercase();
-        if !(name.ends_with(".csv") || name.ends_with(".txt")) {
+        let raw_name = file
+            .name()
+            .map_err(|error| format!("Invalid ZIP entry name: {error}"))?
+            .into_owned();
+        if file.enclosed_name().is_none() {
+            return Err(format!(
+                "ZIP archive contains an unsafe entry path: {raw_name}"
+            ));
+        }
+        if file.is_symlink() {
+            return Err(format!(
+                "ZIP archive contains a symbolic link entry: {raw_name}"
+            ));
+        }
+        if file.is_dir() {
+            continue;
+        }
+        let lower_name = raw_name.to_ascii_lowercase();
+        if !(lower_name.ends_with(".csv") || lower_name.ends_with(".txt")) {
             continue;
         }
         if file.size() > MAX_BHAVCOPY_ZIP_ENTRY_BYTES {
             return Err(format!(
-                "ZIP entry {} exceeds the 128 MB safety limit ({} bytes).",
-                file.name(),
+                "ZIP entry {raw_name} exceeds the 128 MB safety limit ({} bytes).",
                 file.size()
             ));
         }

@@ -496,7 +496,7 @@ mod tests {
         let mut cursor = Cursor::new(Vec::new());
         {
             let mut writer = zip::ZipWriter::new(&mut cursor);
-            let options = zip::write::FileOptions::default()
+            let options = zip::write::SimpleFileOptions::default()
                 .compression_method(zip::CompressionMethod::Stored);
             writer.start_file("readme.md", options).unwrap();
             writer.write_all(b"ignore").unwrap();
@@ -535,6 +535,21 @@ mod tests {
             normalize_bse_index_archive_json(bse_json.as_bytes(), "2026-12-10").is_err(),
             "date mismatch must fail closed"
         );
+    }
+
+    #[test]
+    fn f02_zip_extract_rejects_unsafe_traversal_entry_paths() {
+        let mut cursor = Cursor::new(Vec::new());
+        {
+            let mut writer = zip::ZipWriter::new(&mut cursor);
+            let options = zip::write::SimpleFileOptions::default()
+                .compression_method(zip::CompressionMethod::Stored);
+            writer.start_file("../escape.csv", options).unwrap();
+            writer.write_all(b"SYMBOL,CLOSE\nSBIN,820\n").unwrap();
+            writer.finish().unwrap();
+        }
+        let err = extract_first_csv_from_zip(cursor.get_ref()).unwrap_err();
+        assert!(err.contains("unsafe entry path"), "{err}");
     }
 
     #[test]
