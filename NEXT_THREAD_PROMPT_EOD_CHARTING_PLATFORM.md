@@ -1,3 +1,8 @@
+## Auto Chart Patterns Phase 5 (ACP-09) verified on `feat/acp09-causal-outcome-statistics` — All ACP Phases 1–5 Complete Locally (14 December 2026 IST)
+
+- **Completed ACP branches:** **ACP-01..ACP-05B2** (`main @ e6a250a`), **ACP-06** (`feat/acp06-pattern-scanner-lifecycle-ui @ 4d8c218`), **ACP-04C** (`feat/acp04c-520bar-multiscale-parity @ 84915ab`), **ACP-07** (`feat/acp07-vcp-base-retest-patterns` in `acp06_pattern_scanner_lifecycle_ui` worktree), **ACP-08** (`feat/acp08-historical-pattern-explorer @ ad6102a`), and **ACP-09** (`feat/acp09-causal-outcome-statistics` off `main @ e6a250a`, verified locally: `typecheck:renderer` PASS, focused Vitest `34/34` PASS, full Vitest `323 passed | 1 skipped` / `2424 passed | 1 skipped` PASS; backup `backups/pre_opencode_changes_20261214_205604_acp09`). [ACP-09 record](docs/changes/2026-12-14_ACP09_CAUSAL_OUTCOME_STATISTICS.md) · [Handoff](HANDOFF.md)
+- **Next steps:** Owner review & sequential PR/merge integration of ACP branches (`ACP-06`, `ACP-04C`, `ACP-07`, `ACP-08`, `ACP-09`), followed by Windows portable rebuild (`npm.cmd run tauri:portable:win`) for live chart & Pattern Statistics desktop acceptance.
+
 ## Auto Chart Patterns (ACP-01 through ACP-05B2) merged on `main @ 6a47d67d` — awaiting portable rebuild & desktop acceptance (13 December 2026 IST)
 
 - **Merged on `main @ 6a47d67d`:** **ACP-01** (`#220`), **ACP-02** (`#221`), **ACP-03** (`#222`), **ACP-02C** (`#223`), **ACP-04A/B** (`#224`), **ACP-05A** (`#225`), **ACP-05B1** (`#226`), and **ACP-05B2** (`#227`), all `Renderer CI` PASS alongside Phase 4 (`#229`). Feature branches retained. See [Handoff](HANDOFF.md) and [Feature status](FEATURE_STATUS_MATRIX_EOD_CHARTING_PLATFORM.md).

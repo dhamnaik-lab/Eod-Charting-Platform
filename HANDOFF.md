@@ -1,3 +1,12 @@
+## Auto Chart Patterns Phase 5 (ACP-09): Strictly Causal Historical Pattern Outcome Statistics — Verified locally on `feat/acp09-causal-outcome-statistics` (14 December 2026 IST)
+
+**Implemented and verified locally on branch `feat/acp09-causal-outcome-statistics` (off `main @ e6a250a`, TypeScript-only; zero Rust, `ChartEngine.ts`, `Renderer.ts`, `ScaleManager.ts`, or `ChartCanvas.tsx` edits); stopped for owner review.**
+
+- **Immediate resume point:** Review and integrate retained ACP branches (`feat/acp06-pattern-scanner-lifecycle-ui @ 4d8c218`, `feat/acp04c-520bar-multiscale-parity @ 84915ab`, `feat/acp07-vcp-base-retest-patterns`, `feat/acp08-historical-pattern-explorer @ ad6102a`, `feat/acp09-causal-outcome-statistics`), then run a Windows portable rebuild (`npm.cmd run tauri:portable:win`) for desktop live-chart acceptance.
+- **Pre-edit backup:** `backups/pre_opencode_changes_20261214_205604_acp09`.
+- **Files changed/added:** [outcomeStats.ts](src/features/chartPatterns/outcomeStats.ts), [ScannerWindow.tsx](src/components/ScannerWindow.tsx), [outcomeStatsACP09.test.ts](src/features/chartPatterns/__tests__/outcomeStatsACP09.test.ts), [ACP-09 record](docs/changes/2026-12-14_ACP09_CAUSAL_OUTCOME_STATISTICS.md), plus synchronized root control docs.
+- **Verification:** `npm.cmd run typecheck:renderer` PASS; focused Vitest (`outcomeStatsACP09`, `ScannerChartRouting`, `ScannerOverlayGeometry`) PASS (`3` files, `34` tests); full `npm.cmd run test` PASS (`323` passed / `1` pre-existing skipped (`readonlyChartParity.test.ts`), `2424` passed / `1` skipped tests).
+
 ## Auto Chart Patterns ACP-01 through ACP-05B2 — Merged on `main @ 6a47d67d` (13 December 2026 IST)
 
 **ACP-01** (`PR #220`, `5543315a`) and **ACP-02 through ACP-05B2** (`PRs #221`–`#227`, merged via `#227` at `6a47d67d` after reconciling `ScannerWindow.tsx` with `#229`) are all merged on `main` with `Renderer CI` PASS (zero Rust changes, zero `NS-R3` parity changes, zero overlap with Corporate Actions):
