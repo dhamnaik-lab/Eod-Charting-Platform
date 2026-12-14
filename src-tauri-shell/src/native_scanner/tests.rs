@@ -1344,8 +1344,8 @@ fn nsr3_chart_patterns_operational_workers_cancellation_limits_and_ca01_hold() {
     use super::patterns::NATIVE_PATTERN_IDS;
     use super::scan::TargetStatus;
 
-    assert_eq!(SUPPORTED_PATTERN_IDS.len(), 98);
-    assert_eq!(NATIVE_PATTERN_IDS.len(), 98);
+    assert_eq!(SUPPORTED_PATTERN_IDS.len(), 101);
+    assert_eq!(NATIVE_PATTERN_IDS.len(), 101);
     assert_eq!(MAX_RULES, 120);
     assert_eq!(super::custom_signals::MAX_CUSTOM_SIGNAL_RULES, 32);
 
@@ -1801,8 +1801,8 @@ fn wp07b_full_69_builtin_rules_single_pass_across_nse_series_and_bse_codes() {
     ]);
     assert_eq!(
         rules_json.len(),
-        113,
-        "54 chart + 44 candlestick + 10 core + 5 daily market"
+        116,
+        "57 chart + 44 candlestick + 10 core + 5 daily market"
     );
 
     let temp = TempDir::new("wp07b_69_rules");

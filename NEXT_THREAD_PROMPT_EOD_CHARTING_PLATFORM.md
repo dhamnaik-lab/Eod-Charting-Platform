@@ -1,3 +1,8 @@
+## Auto Chart Patterns ACP-07 complete locally on `feat/acp07-vcp-base-retest-patterns` (14 December 2026 IST)
+
+- **Completed (Phase 3 — ACP-07):** Added VCP, Base-on-Base, and Breakout-Retest setup families across Rust `native_scanner` + TypeScript + `developingPatterns.ts` + parity (`feat/acp07-vcp-base-retest-patterns` off `main @ 93dcba6`). `rustfmt --check`, `cargo check --tests` (0 warnings), `native_scanner::` (163/163 PASS), `typecheck:renderer`, focused Vitest (36/36), full Vitest (2,422 passed | 1 skipped), `build:renderer`, and `git diff --check` PASS. (Prior retained branches: `feat/acp06-pattern-scanner-lifecycle-ui @ 4d8c218`, `feat/acp04c-520bar-multiscale-parity @ 84915ab`.) [ACP-07 record](docs/changes/2026-12-14_ACP07_VCP_BASE_RETEST_PATTERNS.md) · [Handoff](HANDOFF.md)
+- **Next in queue:** Review/PR/merge `feat/acp07-vcp-base-retest-patterns` (portable Windows rebuild needed for Rust + TS runtime changes), then start **Phase 4 — ACP-08** (`feat/acp08-historical-pattern-explorer`: On-Chart Historical Pattern Explorer, TypeScript-only), followed by **Phase 5 — ACP-09**.
+
 ## Auto Chart Patterns (ACP-01 through ACP-05B2) merged on `main @ 6a47d67d` — awaiting portable rebuild & desktop acceptance (13 December 2026 IST)
 
 - **Merged on `main @ 6a47d67d`:** **ACP-01** (`#220`), **ACP-02** (`#221`), **ACP-03** (`#222`), **ACP-02C** (`#223`), **ACP-04A/B** (`#224`), **ACP-05A** (`#225`), **ACP-05B1** (`#226`), and **ACP-05B2** (`#227`), all `Renderer CI` PASS alongside Phase 4 (`#229`). Feature branches retained. See [Handoff](HANDOFF.md) and [Feature status](FEATURE_STATUS_MATRIX_EOD_CHARTING_PLATFORM.md).

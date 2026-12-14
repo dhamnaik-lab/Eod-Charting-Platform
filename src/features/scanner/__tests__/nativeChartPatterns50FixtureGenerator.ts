@@ -904,7 +904,14 @@ function buildScenario(
 export async function generateNativeChartPatterns50Fixtures(): Promise<ChartPattern50ParityBundleV1> {
   const defsById = new Map(chartPatternScannerDefinitions.map((d) => [d.id, d]));
   const fixturesByPattern = buildFixturesByPattern();
-  const chartPatternIds = NATIVE_SUPPORTED_PATTERN_IDS.filter((id) => id.startsWith('chart_'));
+  const ACP07_SEPARATE_PARITY_IDS = new Set([
+    'chart_vcp_volatility_contraction',
+    'chart_base_on_base',
+    'chart_breakout_retest',
+  ]);
+  const chartPatternIds = NATIVE_SUPPORTED_PATTERN_IDS.filter(
+    (id) => id.startsWith('chart_') && !ACP07_SEPARATE_PARITY_IDS.has(id),
+  );
 
   for (const id of chartPatternIds) {
     if (!fixturesByPattern[id]) {

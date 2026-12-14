@@ -113,7 +113,7 @@ describe('CHIP-01: toolbar chart-pattern worker evaluation and clustering', () =
   });
 
   it('preserves all 54 chart pattern definitions', () => {
-    expect(chartPatternScannerDefinitions).toHaveLength(54);
+    expect(chartPatternScannerDefinitions).toHaveLength(57);
   });
 
   it('produces exact result parity with runActiveChartPatternScan across 260/520/1000-bar histories', async () => {
@@ -444,7 +444,7 @@ describe('CHIP-01: toolbar chart-pattern worker evaluation and clustering', () =
 
   it('produces exact parity with runActiveChartPatternScan when all 54 patterns are enabled via localStorage', async () => {
     const allIds = chartPatternScannerDefinitions.map((definition) => definition.id);
-    expect(allIds).toHaveLength(54);
+    expect(allIds).toHaveLength(57);
     const storageMap = new Map<string, string>([
       [TOOLBAR_CHART_PATTERN_STORAGE_KEY, JSON.stringify(allIds)],
     ]);

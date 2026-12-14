@@ -1,3 +1,12 @@
+## Auto Chart Patterns ACP-07 — VCP, Base-on-Base & Breakout-Retest (14 December 2026 IST)
+
+**ACP-07 complete and verified locally on `feat/acp07-vcp-base-retest-patterns` (off `main @ 93dcba6`, Rust + TypeScript + developing + parity; zero engine/`Cargo.toml` edits).** [Change record](docs/changes/2026-12-14_ACP07_VCP_BASE_RETEST_PATTERNS.md)
+
+- **Scope delivered:** Added non-repainting structural detectors, geometry builders, and developing/near-breakout support for `chart_vcp_volatility_contraction` (3-stage contraction VCP with `T1`/`T2`/`T3` zones + volume dry-up), `chart_base_on_base` (stacked `Base 1`/`Base 2` continuation), and `chart_breakout_retest` (base breakout + polarity-flip retest + bullish bounce) identically across TypeScript and Rust `native_scanner`. Expanded `NATIVE_SUPPORTED_PATTERN_IDS` / `SUPPORTED_PATTERN_IDS` / `NATIVE_PATTERN_IDS` `98 -> 101` (57 chart patterns; 116 total built-in rules `<= MAX_RULES = 120`).
+- **Backups:** `backups/pre_opencode_changes_20261214_024228_acp07-vcp-base-retest`, `backups/pre_opencode_changes_20261214_024236_acp07-complex-bases-handler`, `backups/pre_opencode_changes_20261214_025450_acp07-native-scan-ast`, `backups/pre_opencode_changes_20261214_025548_acp07-nsr3-fixture-gen`, `backups/pre_opencode_changes_20261214_025729_acp07-count-tests`, `backups/pre_opencode_changes_20261214_025912_acp07-control-docs`.
+- **Checks:** `rustfmt --edition 2021 --check` PASS (all 6 `.rs` files); `cargo check --tests --offline --locked` PASS (`16.66s`, 0 warnings); `cargo test --lib native_scanner:: --offline --locked -- --test-threads=1` PASS (`163 passed; 0 failed`, `21.98s`); `npm.cmd run typecheck:renderer` PASS; focused Vitest PASS (4 files, 36/36); full `npm.cmd run test` PASS (323 passed | 1 skipped files, 2,422 passed | 1 skipped tests); `npm.cmd run build:renderer` PASS (`6.20s`); `git diff --check` PASS.
+- **Next:** Review/PR/merge `feat/acp07-vcp-base-retest-patterns` (portable Windows rebuild needed for Rust + TS runtime changes), then proceed to **Phase 4 — ACP-08** (`feat/acp08-historical-pattern-explorer`, TypeScript-only).
+
 ## Auto Chart Patterns ACP-01 through ACP-05B2 — Merged on `main @ 6a47d67d` (13 December 2026 IST)
 
 **ACP-01** (`PR #220`, `5543315a`) and **ACP-02 through ACP-05B2** (`PRs #221`–`#227`, merged via `#227` at `6a47d67d` after reconciling `ScannerWindow.tsx` with `#229`) are all merged on `main` with `Renderer CI` PASS (zero Rust changes, zero `NS-R3` parity changes, zero overlap with Corporate Actions):

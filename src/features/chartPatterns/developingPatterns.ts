@@ -5,6 +5,8 @@ import {
 import { chartPatternScannerDefinitions } from '@/features/chartPatterns/definitions';
 import {
   buildAscendingTriangleGeometry,
+  buildBaseOnBaseGeometry,
+  buildBreakoutRetestGeometry,
   buildBroadeningGeometry,
   buildContinuationGeometry,
   buildCupHandleGeometry,
@@ -14,6 +16,7 @@ import {
   buildHeadShouldersGeometry,
   buildSymmetricalTriangleGeometry,
   buildTripleReversalGeometry,
+  buildVcpGeometry,
   buildWedgeGeometry,
 } from '@/features/chartPatterns/geometry';
 import {
@@ -30,11 +33,14 @@ import {
   round,
 } from '@/features/chartPatterns/primitives';
 import {
+  latestBaseOnBaseSetup,
+  latestBreakoutRetestSetup,
   latestBroadeningSetup,
   latestComparablePivotSetup,
   latestDiamondSetup,
   latestSymmetricalTriangleSetup,
   latestTriangleSetup,
+  latestVcpSetup,
   latestWedgeSetup,
 } from '@/features/chartPatterns/setups';
 import {
@@ -459,6 +465,69 @@ function evaluateDevelopingScanner(
       }, {
         support: setup.support,
         resistance: setup.resistance,
+      });
+    }
+
+    case 'chart_vcp_volatility_contraction': {
+      const setup = latestVcpSetup(bars, false);
+      if (!setup) return null;
+      const distPct = ((setup.pivotLevel - latest.close) / latest.close) * 100;
+      if (distPct < 0 || distPct > MAX_DEVELOPING_BREAKOUT_DISTANCE_PCT) return null;
+      const [s1, s2, s3] = setup.stages;
+      return buildDevelopingResult(context, definition, 'bullish', 76, setup.pivotLevel, atr, {
+        supportLevel: setup.finalLow,
+        resistanceLevel: setup.pivotLevel,
+        patternStartDate: setup.patternBars[0].date,
+        pivots: [
+          { index: s1.lowIndex, date: s1.lowDate, price: s1.low, kind: 'low' },
+          { index: s2.lowIndex, date: s2.lowDate, price: s2.low, kind: 'low' },
+          { index: s3.lowIndex, date: s3.lowDate, price: s3.low, kind: 'low' },
+        ],
+        geometry: buildVcpGeometry(setup, definition.name),
+      }, {
+        pivot_level: setup.pivotLevel,
+        stage1_depth_pct: s1.depthPct,
+        stage2_depth_pct: s2.depthPct,
+        stage3_depth_pct: s3.depthPct,
+      });
+    }
+
+    case 'chart_base_on_base': {
+      const setup = latestBaseOnBaseSetup(bars, false);
+      if (!setup) return null;
+      const distPct = ((setup.base2High - latest.close) / latest.close) * 100;
+      if (distPct < 0 || distPct > MAX_DEVELOPING_BREAKOUT_DISTANCE_PCT) return null;
+      return buildDevelopingResult(context, definition, 'bullish', 74, setup.base2High, atr, {
+        supportLevel: setup.base2Low,
+        resistanceLevel: setup.base2High,
+        patternStartDate: setup.base1StartDate,
+        geometry: buildBaseOnBaseGeometry(setup, definition.name),
+      }, {
+        base1_high: setup.base1High,
+        base2_high: setup.base2High,
+        base2_low: setup.base2Low,
+        advance_pct: setup.advancePct,
+      });
+    }
+
+    case 'chart_breakout_retest': {
+      const setup = latestBreakoutRetestSetup(bars, false);
+      if (!setup) return null;
+      const distPct = ((setup.triggerHigh - latest.close) / latest.close) * 100;
+      if (distPct < 0 || distPct > MAX_DEVELOPING_BREAKOUT_DISTANCE_PCT) return null;
+      return buildDevelopingResult(context, definition, 'bullish', 75, setup.triggerHigh, atr, {
+        supportLevel: setup.retestLow,
+        resistanceLevel: setup.resistance,
+        patternStartDate: setup.baseStartDate,
+        pivots: [
+          { index: setup.breakoutIndex, date: setup.breakoutDate, price: setup.breakoutPrice, kind: 'high' },
+          { index: setup.retestIndex, date: setup.retestDate, price: setup.retestLow, kind: 'low' },
+        ],
+        geometry: buildBreakoutRetestGeometry(setup, definition.name),
+      }, {
+        resistance: setup.resistance,
+        breakout_price: setup.breakoutPrice,
+        retest_low: setup.retestLow,
       });
     }
 

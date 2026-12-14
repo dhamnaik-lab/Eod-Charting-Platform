@@ -14,9 +14,10 @@ use crate::scanner_contract::{
     ChartPatternFamilyV1, ChartPatternGeometryFamilyV1, ChartPatternGeometryLabelV1,
     ChartPatternGeometryPivotMarkerV1, ChartPatternGeometryPointV1,
     ChartPatternGeometryTrendLineV1, ChartPatternGeometryV1, ChartPatternGeometryZoneV1,
-    ChartPatternMarkerKindV1, ChartPatternPivotKindV1, ChartPatternPivotV1,
-    ChartPatternResultDetailsV1, ChartPatternTrendLineRoleV1, ChartPatternZoneRoleV1, EodBarV1,
-    ScannerDirectionV1, ScannerResultV1, ScannerRunTargetV1, ScannerScalarValueV1,
+    ChartPatternMarkerKindV1, ChartPatternMarkerRoleV1, ChartPatternPivotKindV1,
+    ChartPatternPivotV1, ChartPatternResultDetailsV1, ChartPatternTargetProjectionV1,
+    ChartPatternTrendLineRoleV1, ChartPatternZoneRoleV1, EodBarV1, ScannerDirectionV1,
+    ScannerResultV1, ScannerRunTargetV1, ScannerScalarValueV1,
 };
 use std::collections::BTreeMap;
 
@@ -4446,6 +4447,30 @@ const PATTERN_SPECS: &[PatternSpec] = &[
         ChartPatternFamilyV1::Reversal,
         18,
     ),
+    spec(
+        "chart_vcp_volatility_contraction",
+        "VCP (Volatility Contraction)",
+        CHART_COMPLEX_CATEGORY_ID,
+        CHART_COMPLEX_CATEGORY_NAME,
+        ChartPatternFamilyV1::Continuation,
+        35,
+    ),
+    spec(
+        "chart_base_on_base",
+        "Base-on-Base",
+        CHART_COMPLEX_CATEGORY_ID,
+        CHART_COMPLEX_CATEGORY_NAME,
+        ChartPatternFamilyV1::Continuation,
+        45,
+    ),
+    spec(
+        "chart_breakout_retest",
+        "Breakout-Retest",
+        CHART_COMPLEX_CATEGORY_ID,
+        CHART_COMPLEX_CATEGORY_NAME,
+        ChartPatternFamilyV1::Continuation,
+        30,
+    ),
 ];
 
 pub fn minimum_bars_for_migrated_pattern(pattern_id: &str) -> Option<usize> {
@@ -6178,6 +6203,711 @@ pub fn detect_chart_pattern(
                 generated_at,
             ))
         }
+        "chart_vcp_volatility_contraction" => {
+            let setup = latest_vcp_setup(bars)?;
+            let [s1, s2, s3] = &setup.stages;
+            vals.insert("pivot_level".into(), num_val(setup.pivot_level));
+            vals.insert("stage1_depth_pct".into(), num_val(s1.depth_pct));
+            vals.insert("stage2_depth_pct".into(), num_val(s2.depth_pct));
+            vals.insert("stage3_depth_pct".into(), num_val(s3.depth_pct));
+            vals.insert("vol_ratio".into(), num_val(setup.volume_contraction_ratio));
+            Some(create_result(
+                target,
+                latest_date,
+                spec,
+                ScannerDirectionV1::Bullish,
+                84.0,
+                vec![format!(
+                    "VCP contracted {}% -> {}% -> {}% and broke above pivot ({})",
+                    format_js_number(s1.depth_pct),
+                    format_js_number(s2.depth_pct),
+                    format_js_number(s3.depth_pct),
+                    format_js_number(setup.pivot_level)
+                )],
+                vals,
+                PatternExtras {
+                    breakout_level: Some(setup.pivot_level),
+                    resistance_level: Some(setup.pivot_level),
+                    support_level: Some(setup.final_low),
+                    pattern_start_date: Some(setup.pattern_bars[0].date.clone()),
+                    pivots: Some(vec![
+                        ChartPatternPivotV1 {
+                            index: s1.low_index,
+                            date: s1.low_date.clone(),
+                            price: normalize_zero(s1.low),
+                            kind: ChartPatternPivotKindV1::Low,
+                        },
+                        ChartPatternPivotV1 {
+                            index: s2.low_index,
+                            date: s2.low_date.clone(),
+                            price: normalize_zero(s2.low),
+                            kind: ChartPatternPivotKindV1::Low,
+                        },
+                        ChartPatternPivotV1 {
+                            index: s3.low_index,
+                            date: s3.low_date.clone(),
+                            price: normalize_zero(s3.low),
+                            kind: ChartPatternPivotKindV1::Low,
+                        },
+                    ]),
+                    geometry: Some(build_vcp_geometry(&setup, spec.name)),
+                    ..Default::default()
+                },
+                generated_at,
+            ))
+        }
+        "chart_base_on_base" => {
+            let setup = latest_base_on_base_setup(bars)?;
+            vals.insert("base1_high".into(), num_val(setup.base1_high));
+            vals.insert("base2_high".into(), num_val(setup.base2_high));
+            vals.insert("base2_low".into(), num_val(setup.base2_low));
+            vals.insert("advance_pct".into(), num_val(setup.advance_pct));
+            Some(create_result(
+                target,
+                latest_date,
+                spec,
+                ScannerDirectionV1::Bullish,
+                80.0,
+                vec![format!(
+                    "Upper base ({}-{}) held above Base 1 ({}) and broke out",
+                    format_js_number(setup.base2_low),
+                    format_js_number(setup.base2_high),
+                    format_js_number(setup.base1_high)
+                )],
+                vals,
+                PatternExtras {
+                    breakout_level: Some(setup.base2_high),
+                    resistance_level: Some(setup.base2_high),
+                    support_level: Some(setup.base2_low),
+                    pattern_start_date: Some(setup.base1_start_date.clone()),
+                    geometry: Some(build_base_on_base_geometry(&setup, spec.name)),
+                    ..Default::default()
+                },
+                generated_at,
+            ))
+        }
+        "chart_breakout_retest" => {
+            let setup = latest_breakout_retest_setup(bars)?;
+            vals.insert("resistance".into(), num_val(setup.resistance));
+            vals.insert("breakout_price".into(), num_val(setup.breakout_price));
+            vals.insert("retest_low".into(), num_val(setup.retest_low));
+            Some(create_result(
+                target,
+                latest_date,
+                spec,
+                ScannerDirectionV1::Bullish,
+                82.0,
+                vec![format!(
+                    "Broke above resistance ({}), retested support ({}), and resumed higher",
+                    format_js_number(setup.resistance),
+                    format_js_number(setup.retest_low)
+                )],
+                vals,
+                PatternExtras {
+                    breakout_level: Some(setup.resistance),
+                    resistance_level: Some(setup.resistance),
+                    support_level: Some(setup.retest_low),
+                    pattern_start_date: Some(setup.base_start_date.clone()),
+                    pivots: Some(vec![
+                        ChartPatternPivotV1 {
+                            index: setup.breakout_index,
+                            date: setup.breakout_date.clone(),
+                            price: normalize_zero(setup.breakout_price),
+                            kind: ChartPatternPivotKindV1::High,
+                        },
+                        ChartPatternPivotV1 {
+                            index: setup.retest_index,
+                            date: setup.retest_date.clone(),
+                            price: normalize_zero(setup.retest_low),
+                            kind: ChartPatternPivotKindV1::Low,
+                        },
+                    ]),
+                    geometry: Some(build_breakout_retest_geometry(&setup, spec.name)),
+                    ..Default::default()
+                },
+                generated_at,
+            ))
+        }
         _ => None,
+    }
+}
+
+// ---------------------------------------------------------------------------
+// ACP-07: VCP, Base-on-Base & Breakout-Retest setups and geometry builders
+// ---------------------------------------------------------------------------
+
+struct VcpStage {
+    start_date: String,
+    end_date: String,
+    high: f64,
+    low: f64,
+    low_date: String,
+    low_index: usize,
+    depth_pct: f64,
+}
+
+struct VcpSetup<'a> {
+    pattern_bars: &'a [EodBarV1],
+    latest: &'a EodBarV1,
+    pivot_level: f64,
+    final_low: f64,
+    stages: [VcpStage; 3],
+    volume_contraction_ratio: f64,
+}
+
+fn latest_vcp_setup(bars: &[EodBarV1]) -> Option<VcpSetup<'_>> {
+    if bars.len() < 35 {
+        return None;
+    }
+    let latest = &bars[bars.len() - 1];
+    let base_len = (bars.len() - 11).clamp(24, 60);
+    let base_start = bars.len().checked_sub(1 + base_len)?;
+    if base_start < 10 {
+        return None;
+    }
+    let prior_start = base_start.saturating_sub(25);
+    let prior_bars = &bars[prior_start..=base_start];
+    if !has_up_trend(prior_bars, 10.0) {
+        return None;
+    }
+
+    let base_bars = &bars[base_start..bars.len() - 1];
+    let pivot_level = highest_high(base_bars)?;
+    if pivot_level <= 0.0 || count_touches(base_bars, true, pivot_level, 3.0) < 2 {
+        return None;
+    }
+
+    let third = base_bars.len() / 3;
+    if third < 6 {
+        return None;
+    }
+    let seg1 = &base_bars[..third];
+    let seg2 = &base_bars[third..third * 2];
+    let seg3 = &base_bars[third * 2..];
+    if seg1.len() < 6 || seg2.len() < 6 || seg3.len() < 6 {
+        return None;
+    }
+
+    let build_stage = |seg: &[EodBarV1], offset: usize| -> Option<VcpStage> {
+        let h = highest_high(seg)?;
+        let l = lowest_low(seg)?;
+        if h <= 0.0 || h <= l {
+            return None;
+        }
+        let low_rel = index_of_lowest_low(seg);
+        let low_bar = seg.get(low_rel)?;
+        Some(VcpStage {
+            start_date: seg[0].date.clone(),
+            end_date: seg[seg.len() - 1].date.clone(),
+            high: h,
+            low: l,
+            low_date: low_bar.date.clone(),
+            low_index: offset + low_rel,
+            depth_pct: round_js(((h - l) / h) * 100.0, 2),
+        })
+    };
+
+    let s1 = build_stage(seg1, 0)?;
+    let s2 = build_stage(seg2, third)?;
+    let s3 = build_stage(seg3, third * 2)?;
+
+    if s1.depth_pct < 8.0
+        || s2.depth_pct >= s1.depth_pct * 0.85
+        || s3.depth_pct >= s2.depth_pct * 0.85
+        || s3.depth_pct > 8.0
+        || s3.low < s1.low
+        || (pivot_level - s3.high) / pivot_level > 0.04
+    {
+        return None;
+    }
+
+    let vol1 = average_volume(seg1, seg1.len(), false).unwrap_or(0.0);
+    let vol3 = average_volume(seg3, seg3.len(), false).unwrap_or(0.0);
+    let mut volume_contraction_ratio = 1.0;
+    if vol1 > 0.0 && vol3 > 0.0 {
+        volume_contraction_ratio = round_js(vol3 / vol1, 2);
+        if vol3 > vol1 * 0.9 {
+            return None;
+        }
+    }
+
+    if latest.close <= pivot_level || latest.close <= latest.open {
+        return None;
+    }
+
+    let final_low = round_js(s3.low, 4);
+    Some(VcpSetup {
+        pattern_bars: &bars[base_start..],
+        latest,
+        pivot_level: round_js(pivot_level, 4),
+        final_low,
+        stages: [s1, s2, s3],
+        volume_contraction_ratio,
+    })
+}
+
+struct BaseOnBaseSetup<'a> {
+    latest: &'a EodBarV1,
+    base1_start_date: String,
+    base1_end_date: String,
+    base1_high: f64,
+    base1_low: f64,
+    base2_start_date: String,
+    base2_end_date: String,
+    base2_high: f64,
+    base2_low: f64,
+    advance_pct: f64,
+}
+
+fn latest_base_on_base_setup(bars: &[EodBarV1]) -> Option<BaseOnBaseSetup<'_>> {
+    if bars.len() < 45 {
+        return None;
+    }
+    let latest = &bars[bars.len() - 1];
+    let window_bars = tail_slice(bars, 75);
+    let pre_breakout = &window_bars[..window_bars.len() - 1];
+    if pre_breakout.len() < 40 {
+        return None;
+    }
+    let base2_len = 14usize;
+    let advance_len = 10usize;
+    let base1_len = pre_breakout.len().checked_sub(base2_len + advance_len)?;
+    if base1_len < 14 {
+        return None;
+    }
+    let base1_bars = &pre_breakout[..base1_len];
+    let base2_bars = &pre_breakout[pre_breakout.len() - base2_len..];
+    let base1_high = highest_high(base1_bars)?;
+    let base1_low = lowest_low(base1_bars)?;
+    let base2_high = highest_high(base2_bars)?;
+    let base2_low = lowest_low(base2_bars)?;
+    if base1_high <= 0.0 || base2_high <= 0.0 {
+        return None;
+    }
+    if !is_range_bound(base1_bars, 18.0) || !is_range_bound(base2_bars, 14.0) {
+        return None;
+    }
+    if base2_low < base1_high * 0.97 {
+        return None;
+    }
+    let mid1 = (base1_high + base1_low) / 2.0;
+    let mid2 = (base2_high + base2_low) / 2.0;
+    if mid1 <= 0.0 {
+        return None;
+    }
+    let advance_pct = round_js((mid2 / mid1 - 1.0) * 100.0, 2);
+    if advance_pct < 8.0 {
+        return None;
+    }
+    if latest.close <= base2_high || latest.close <= latest.open {
+        return None;
+    }
+    Some(BaseOnBaseSetup {
+        latest,
+        base1_start_date: base1_bars[0].date.clone(),
+        base1_end_date: base1_bars[base1_bars.len() - 1].date.clone(),
+        base1_high: round_js(base1_high, 4),
+        base1_low: round_js(base1_low, 4),
+        base2_start_date: base2_bars[0].date.clone(),
+        base2_end_date: base2_bars[base2_bars.len() - 1].date.clone(),
+        base2_high: round_js(base2_high, 4),
+        base2_low: round_js(base2_low, 4),
+        advance_pct,
+    })
+}
+
+struct BreakoutRetestSetup<'a> {
+    latest: &'a EodBarV1,
+    base_start_date: String,
+    base_end_date: String,
+    resistance: f64,
+    base_low: f64,
+    breakout_date: String,
+    breakout_price: f64,
+    breakout_index: usize,
+    retest_date: String,
+    retest_low: f64,
+    retest_index: usize,
+}
+
+fn latest_breakout_retest_setup(bars: &[EodBarV1]) -> Option<BreakoutRetestSetup<'_>> {
+    if bars.len() < 30 {
+        return None;
+    }
+    let window_bars = tail_slice(bars, 50);
+    let n = window_bars.len();
+    let latest = &window_bars[n - 1];
+    let previous = &window_bars[n - 2];
+
+    let min_b_idx = n.saturating_sub(10).max(16);
+    for b_idx in (min_b_idx..=n - 3).rev() {
+        let base_start = b_idx.saturating_sub(22);
+        let base_bars = &window_bars[base_start..b_idx];
+        if base_bars.len() < 14 || !is_range_bound(base_bars, 20.0) {
+            continue;
+        }
+        let Some(resistance) = highest_high(base_bars) else {
+            continue;
+        };
+        let Some(base_low) = lowest_low(base_bars) else {
+            continue;
+        };
+        if resistance <= 0.0 || count_touches(base_bars, true, resistance, 2.5) < 2 {
+            continue;
+        }
+        let breakout_bar = &window_bars[b_idx];
+        let pre_breakout_bar = &window_bars[b_idx - 1];
+        if pre_breakout_bar.close > resistance || breakout_bar.close <= resistance * 1.005 {
+            continue;
+        }
+        let post_bars = &window_bars[b_idx + 1..n - 1];
+        if post_bars.is_empty() || post_bars.iter().any(|b| b.close < resistance * 0.97) {
+            continue;
+        }
+        let mut retest_rel: Option<usize> = None;
+        let mut min_low = f64::INFINITY;
+        for (i, b) in post_bars.iter().enumerate() {
+            if b.low <= resistance * 1.02 && b.low < min_low {
+                min_low = b.low;
+                retest_rel = Some(i);
+            }
+        }
+        let Some(retest_rel) = retest_rel else {
+            continue;
+        };
+        if latest.close <= latest.open
+            || latest.close <= resistance * 1.005
+            || latest.close <= previous.high
+        {
+            continue;
+        }
+        let retest_bar = &post_bars[retest_rel];
+        return Some(BreakoutRetestSetup {
+            latest,
+            base_start_date: base_bars[0].date.clone(),
+            base_end_date: base_bars[base_bars.len() - 1].date.clone(),
+            resistance: round_js(resistance, 4),
+            base_low: round_js(base_low, 4),
+            breakout_date: breakout_bar.date.clone(),
+            breakout_price: round_js(breakout_bar.close, 4),
+            breakout_index: b_idx - base_start,
+            retest_date: retest_bar.date.clone(),
+            retest_low: round_js(retest_bar.low, 4),
+            retest_index: b_idx + 1 + retest_rel - base_start,
+        });
+    }
+    None
+}
+
+fn build_vcp_geometry(setup: &VcpSetup<'_>, pattern_label: &str) -> ChartPatternGeometryV1 {
+    let [s1, s2, s3] = &setup.stages;
+    let start_date = setup.pattern_bars[0].date.clone();
+    let end_date = setup.latest.date.clone();
+    let height = (setup.pivot_level - s1.low).max(0.01);
+    let stop_loss = setup.final_low;
+    let target_price = round_js(setup.pivot_level + height, 4);
+    let risk = (setup.pivot_level - stop_loss).max(0.01);
+    let potential_gain_pct = round_js(
+        ((target_price - setup.pivot_level) / setup.pivot_level) * 100.0,
+        2,
+    );
+    let risk_reward_ratio = round_js((target_price - setup.pivot_level) / risk, 2);
+
+    ChartPatternGeometryV1 {
+        family: ChartPatternGeometryFamilyV1::Coil,
+        trend_lines: Some(vec![
+            ChartPatternGeometryTrendLineV1 {
+                id: "vcp-resistance".into(),
+                label: Some("Pivot resistance".into()),
+                role: ChartPatternTrendLineRoleV1::Resistance,
+                start: ChartPatternGeometryPointV1 {
+                    index: None,
+                    date: start_date,
+                    price: normalize_zero(setup.pivot_level),
+                },
+                end: ChartPatternGeometryPointV1 {
+                    index: None,
+                    date: end_date.clone(),
+                    price: normalize_zero(setup.pivot_level),
+                },
+                extend_right: Some(true),
+            },
+            ChartPatternGeometryTrendLineV1 {
+                id: "vcp-contraction-lows".into(),
+                label: Some("Rising lows".into()),
+                role: ChartPatternTrendLineRoleV1::Support,
+                start: ChartPatternGeometryPointV1 {
+                    index: Some(s1.low_index),
+                    date: s1.low_date.clone(),
+                    price: normalize_zero(s1.low),
+                },
+                end: ChartPatternGeometryPointV1 {
+                    index: Some(s3.low_index),
+                    date: s3.low_date.clone(),
+                    price: normalize_zero(s3.low),
+                },
+                extend_right: Some(true),
+            },
+        ]),
+        zones: Some(vec![
+            ChartPatternGeometryZoneV1 {
+                id: "vcp-t1".into(),
+                label: Some(format!("T1 (-{}%)", format_js_number(s1.depth_pct))),
+                role: ChartPatternZoneRoleV1::Base,
+                start_date: s1.start_date.clone(),
+                end_date: s1.end_date.clone(),
+                low: normalize_zero(s1.low),
+                high: normalize_zero(s1.high),
+                fill_opacity: Some(0.14),
+            },
+            ChartPatternGeometryZoneV1 {
+                id: "vcp-t2".into(),
+                label: Some(format!("T2 (-{}%)", format_js_number(s2.depth_pct))),
+                role: ChartPatternZoneRoleV1::Base,
+                start_date: s2.start_date.clone(),
+                end_date: s2.end_date.clone(),
+                low: normalize_zero(s2.low),
+                high: normalize_zero(s2.high),
+                fill_opacity: Some(0.18),
+            },
+            ChartPatternGeometryZoneV1 {
+                id: "vcp-t3".into(),
+                label: Some(format!("T3 (-{}%)", format_js_number(s3.depth_pct))),
+                role: ChartPatternZoneRoleV1::Base,
+                start_date: s3.start_date.clone(),
+                end_date: s3.end_date.clone(),
+                low: normalize_zero(s3.low),
+                high: normalize_zero(s3.high),
+                fill_opacity: Some(0.24),
+            },
+        ]),
+        pivot_markers: Some(vec![
+            ChartPatternGeometryPivotMarkerV1 {
+                id: "vcp-l1".into(),
+                label: "T1".into(),
+                kind: ChartPatternMarkerKindV1::Low,
+                role: Some(ChartPatternMarkerRoleV1::Swing),
+                index: Some(s1.low_index),
+                date: s1.low_date.clone(),
+                price: normalize_zero(s1.low),
+            },
+            ChartPatternGeometryPivotMarkerV1 {
+                id: "vcp-l2".into(),
+                label: "T2".into(),
+                kind: ChartPatternMarkerKindV1::Low,
+                role: Some(ChartPatternMarkerRoleV1::Swing),
+                index: Some(s2.low_index),
+                date: s2.low_date.clone(),
+                price: normalize_zero(s2.low),
+            },
+            ChartPatternGeometryPivotMarkerV1 {
+                id: "vcp-l3".into(),
+                label: "T3".into(),
+                kind: ChartPatternMarkerKindV1::Low,
+                role: Some(ChartPatternMarkerRoleV1::Swing),
+                index: Some(s3.low_index),
+                date: s3.low_date.clone(),
+                price: normalize_zero(s3.low),
+            },
+        ]),
+        labels: Some(vec![ChartPatternGeometryLabelV1 {
+            id: "pattern".into(),
+            text: pattern_label.to_string(),
+            point: ChartPatternGeometryPointV1 {
+                index: None,
+                date: end_date,
+                price: normalize_zero(setup.pivot_level),
+            },
+        }]),
+        target_projection: Some(ChartPatternTargetProjectionV1 {
+            breakout_price: normalize_zero(setup.pivot_level),
+            target_price: normalize_zero(target_price),
+            stop_loss_price: normalize_zero(stop_loss),
+            pattern_height: normalize_zero(round_js(height, 4)),
+            potential_gain_pct: normalize_zero(potential_gain_pct),
+            risk_reward_ratio: normalize_zero(risk_reward_ratio),
+            projection_line: None,
+        }),
+    }
+}
+
+fn build_base_on_base_geometry(
+    setup: &BaseOnBaseSetup<'_>,
+    pattern_label: &str,
+) -> ChartPatternGeometryV1 {
+    let end_date = setup.latest.date.clone();
+    let height = (setup.base2_high - setup.base1_low).max(0.01);
+    let target_price = round_js(
+        setup.base2_high + (setup.base2_high - setup.base2_low) * 1.5,
+        4,
+    );
+    let risk = (setup.base2_high - setup.base2_low).max(0.01);
+    let potential_gain_pct = round_js(
+        ((target_price - setup.base2_high) / setup.base2_high) * 100.0,
+        2,
+    );
+    let risk_reward_ratio = round_js((target_price - setup.base2_high) / risk, 2);
+
+    ChartPatternGeometryV1 {
+        family: ChartPatternGeometryFamilyV1::Range,
+        trend_lines: Some(vec![
+            ChartPatternGeometryTrendLineV1 {
+                id: "bob-resistance".into(),
+                label: Some("Upper base resistance".into()),
+                role: ChartPatternTrendLineRoleV1::Resistance,
+                start: ChartPatternGeometryPointV1 {
+                    index: None,
+                    date: setup.base2_start_date.clone(),
+                    price: normalize_zero(setup.base2_high),
+                },
+                end: ChartPatternGeometryPointV1 {
+                    index: None,
+                    date: end_date.clone(),
+                    price: normalize_zero(setup.base2_high),
+                },
+                extend_right: Some(true),
+            },
+            ChartPatternGeometryTrendLineV1 {
+                id: "bob-support".into(),
+                label: Some("Upper base support".into()),
+                role: ChartPatternTrendLineRoleV1::Support,
+                start: ChartPatternGeometryPointV1 {
+                    index: None,
+                    date: setup.base2_start_date.clone(),
+                    price: normalize_zero(setup.base2_low),
+                },
+                end: ChartPatternGeometryPointV1 {
+                    index: None,
+                    date: end_date.clone(),
+                    price: normalize_zero(setup.base2_low),
+                },
+                extend_right: Some(true),
+            },
+        ]),
+        zones: Some(vec![
+            ChartPatternGeometryZoneV1 {
+                id: "bob-base-1".into(),
+                label: Some("Base 1".into()),
+                role: ChartPatternZoneRoleV1::Base,
+                start_date: setup.base1_start_date.clone(),
+                end_date: setup.base1_end_date.clone(),
+                low: normalize_zero(setup.base1_low),
+                high: normalize_zero(setup.base1_high),
+                fill_opacity: Some(0.14),
+            },
+            ChartPatternGeometryZoneV1 {
+                id: "bob-base-2".into(),
+                label: Some("Base 2".into()),
+                role: ChartPatternZoneRoleV1::Base,
+                start_date: setup.base2_start_date.clone(),
+                end_date: setup.base2_end_date.clone(),
+                low: normalize_zero(setup.base2_low),
+                high: normalize_zero(setup.base2_high),
+                fill_opacity: Some(0.2),
+            },
+        ]),
+        pivot_markers: None,
+        labels: Some(vec![ChartPatternGeometryLabelV1 {
+            id: "pattern".into(),
+            text: pattern_label.to_string(),
+            point: ChartPatternGeometryPointV1 {
+                index: None,
+                date: end_date,
+                price: normalize_zero(setup.base2_high),
+            },
+        }]),
+        target_projection: Some(ChartPatternTargetProjectionV1 {
+            breakout_price: normalize_zero(setup.base2_high),
+            target_price: normalize_zero(target_price),
+            stop_loss_price: normalize_zero(setup.base2_low),
+            pattern_height: normalize_zero(round_js(height, 4)),
+            potential_gain_pct: normalize_zero(potential_gain_pct),
+            risk_reward_ratio: normalize_zero(risk_reward_ratio),
+            projection_line: None,
+        }),
+    }
+}
+
+fn build_breakout_retest_geometry(
+    setup: &BreakoutRetestSetup<'_>,
+    pattern_label: &str,
+) -> ChartPatternGeometryV1 {
+    let end_date = setup.latest.date.clone();
+    let height = (setup.resistance - setup.base_low).max(0.01);
+    let target_price = round_js(setup.resistance + height, 4);
+    let stop_loss = round_js(setup.retest_low.min(setup.resistance * 0.97), 4);
+    let risk = (setup.resistance - stop_loss).max(0.01);
+    let potential_gain_pct = round_js(
+        ((target_price - setup.resistance) / setup.resistance) * 100.0,
+        2,
+    );
+    let risk_reward_ratio = round_js((target_price - setup.resistance) / risk, 2);
+
+    ChartPatternGeometryV1 {
+        family: ChartPatternGeometryFamilyV1::Range,
+        trend_lines: Some(vec![ChartPatternGeometryTrendLineV1 {
+            id: "br-polarity-level".into(),
+            label: Some("Breakout / Retest level".into()),
+            role: ChartPatternTrendLineRoleV1::Resistance,
+            start: ChartPatternGeometryPointV1 {
+                index: None,
+                date: setup.base_start_date.clone(),
+                price: normalize_zero(setup.resistance),
+            },
+            end: ChartPatternGeometryPointV1 {
+                index: None,
+                date: end_date.clone(),
+                price: normalize_zero(setup.resistance),
+            },
+            extend_right: Some(true),
+        }]),
+        zones: Some(vec![ChartPatternGeometryZoneV1 {
+            id: "br-base".into(),
+            label: Some("Prior Base".into()),
+            role: ChartPatternZoneRoleV1::Base,
+            start_date: setup.base_start_date.clone(),
+            end_date: setup.base_end_date.clone(),
+            low: normalize_zero(setup.base_low),
+            high: normalize_zero(setup.resistance),
+            fill_opacity: Some(0.14),
+        }]),
+        pivot_markers: Some(vec![
+            ChartPatternGeometryPivotMarkerV1 {
+                id: "br-breakout".into(),
+                label: "BO".into(),
+                kind: ChartPatternMarkerKindV1::High,
+                role: Some(ChartPatternMarkerRoleV1::Breakout),
+                index: Some(setup.breakout_index),
+                date: setup.breakout_date.clone(),
+                price: normalize_zero(setup.breakout_price),
+            },
+            ChartPatternGeometryPivotMarkerV1 {
+                id: "br-retest".into(),
+                label: "RT".into(),
+                kind: ChartPatternMarkerKindV1::Low,
+                role: Some(ChartPatternMarkerRoleV1::Swing),
+                index: Some(setup.retest_index),
+                date: setup.retest_date.clone(),
+                price: normalize_zero(setup.retest_low),
+            },
+        ]),
+        labels: Some(vec![ChartPatternGeometryLabelV1 {
+            id: "pattern".into(),
+            text: pattern_label.to_string(),
+            point: ChartPatternGeometryPointV1 {
+                index: None,
+                date: end_date,
+                price: normalize_zero(setup.resistance),
+            },
+        }]),
+        target_projection: Some(ChartPatternTargetProjectionV1 {
+            breakout_price: normalize_zero(setup.resistance),
+            target_price: normalize_zero(target_price),
+            stop_loss_price: normalize_zero(stop_loss),
+            pattern_height: normalize_zero(round_js(height, 4)),
+            potential_gain_pct: normalize_zero(potential_gain_pct),
+            risk_reward_ratio: normalize_zero(risk_reward_ratio),
+            projection_line: None,
+        }),
     }
 }

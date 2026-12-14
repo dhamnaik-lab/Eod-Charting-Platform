@@ -1,6 +1,6 @@
 import type { ScannerHandler } from '@/features/scanner/types';
-import { latestHeadShouldersSetup, latestCupHandleSetup, latestRoundingSetup, latestAdamEveSetup, latestScallopHandleSetup, latestComplexHeadShouldersSetup } from '@/features/chartPatterns/setups';
-import { buildScallopHandleGeometry, buildCupHandleGeometry, buildRoundingGeometry, buildAdamEveGeometry, buildComplexHeadShouldersGeometry, buildHeadShouldersGeometry } from '@/features/chartPatterns/geometry';
+import { latestHeadShouldersSetup, latestCupHandleSetup, latestRoundingSetup, latestAdamEveSetup, latestScallopHandleSetup, latestComplexHeadShouldersSetup, latestVcpSetup, latestBaseOnBaseSetup, latestBreakoutRetestSetup } from '@/features/chartPatterns/setups';
+import { buildScallopHandleGeometry, buildCupHandleGeometry, buildRoundingGeometry, buildAdamEveGeometry, buildComplexHeadShouldersGeometry, buildHeadShouldersGeometry, buildVcpGeometry, buildBaseOnBaseGeometry, buildBreakoutRetestGeometry } from '@/features/chartPatterns/geometry';
 import { createChartPatternResult } from '@/features/chartPatterns/shared';
 
 export const complexBasesHandlers: Record<string, ScannerHandler> = {
@@ -262,6 +262,91 @@ export const complexBasesHandlers: Record<string, ScannerHandler> = {
         resistanceLevel: setup.extreme,
         patternStartDate: setup.patternBars[0].date,
         geometry: buildRoundingGeometry(setup, 'top', definition.name),
+      },
+    );
+  },
+  chart_vcp_volatility_contraction: (context, definition) => {
+    const setup = latestVcpSetup(context.bars, true);
+    if (!setup) return null;
+    const [s1, s2, s3] = setup.stages;
+
+    return createChartPatternResult(
+      context,
+      definition,
+      'bullish',
+      84,
+      [`VCP contracted ${s1.depthPct}% -> ${s2.depthPct}% -> ${s3.depthPct}% and broke above pivot (${setup.pivotLevel})`],
+      {
+        pivot_level: setup.pivotLevel,
+        stage1_depth_pct: s1.depthPct,
+        stage2_depth_pct: s2.depthPct,
+        stage3_depth_pct: s3.depthPct,
+        vol_ratio: setup.volumeContractionRatio,
+      },
+      {
+        breakoutLevel: setup.pivotLevel,
+        resistanceLevel: setup.pivotLevel,
+        supportLevel: setup.finalLow,
+        patternStartDate: setup.patternBars[0].date,
+        pivots: [
+          { index: s1.lowIndex, date: s1.lowDate, price: s1.low, kind: 'low' },
+          { index: s2.lowIndex, date: s2.lowDate, price: s2.low, kind: 'low' },
+          { index: s3.lowIndex, date: s3.lowDate, price: s3.low, kind: 'low' },
+        ],
+        geometry: buildVcpGeometry(setup, definition.name),
+      },
+    );
+  },
+  chart_base_on_base: (context, definition) => {
+    const setup = latestBaseOnBaseSetup(context.bars, true);
+    if (!setup) return null;
+
+    return createChartPatternResult(
+      context,
+      definition,
+      'bullish',
+      80,
+      [`Upper base (${setup.base2Low}-${setup.base2High}) held above Base 1 (${setup.base1High}) and broke out`],
+      {
+        base1_high: setup.base1High,
+        base2_high: setup.base2High,
+        base2_low: setup.base2Low,
+        advance_pct: setup.advancePct,
+      },
+      {
+        breakoutLevel: setup.base2High,
+        resistanceLevel: setup.base2High,
+        supportLevel: setup.base2Low,
+        patternStartDate: setup.base1StartDate,
+        geometry: buildBaseOnBaseGeometry(setup, definition.name),
+      },
+    );
+  },
+  chart_breakout_retest: (context, definition) => {
+    const setup = latestBreakoutRetestSetup(context.bars, true);
+    if (!setup) return null;
+
+    return createChartPatternResult(
+      context,
+      definition,
+      'bullish',
+      82,
+      [`Broke above resistance (${setup.resistance}), retested support (${setup.retestLow}), and resumed higher`],
+      {
+        resistance: setup.resistance,
+        breakout_price: setup.breakoutPrice,
+        retest_low: setup.retestLow,
+      },
+      {
+        breakoutLevel: setup.resistance,
+        resistanceLevel: setup.resistance,
+        supportLevel: setup.retestLow,
+        patternStartDate: setup.baseStartDate,
+        pivots: [
+          { index: setup.breakoutIndex, date: setup.breakoutDate, price: setup.breakoutPrice, kind: 'high' },
+          { index: setup.retestIndex, date: setup.retestDate, price: setup.retestLow, kind: 'low' },
+        ],
+        geometry: buildBreakoutRetestGeometry(setup, definition.name),
       },
     );
   },

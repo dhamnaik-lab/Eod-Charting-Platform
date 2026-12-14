@@ -28,10 +28,10 @@ pub const MAX_LOOKBACK_BARS: usize = 5000;
 pub const MAX_EXPLICIT_TARGETS: usize = 5000;
 pub const MAX_ID_LENGTH: usize = 128;
 
-/// All 98 built-in pattern IDs with accepted, fixture-backed Rust parity
-/// (54 chart patterns + 44 TradingView candlestick patterns).
+/// All 101 built-in pattern IDs with accepted, fixture-backed Rust parity
+/// (57 chart patterns + 44 TradingView candlestick patterns).
 /// Other scanner rules (unmigrated plugins/signals/custom formulas) stay on the preserved TypeScript path.
-pub const SUPPORTED_PATTERN_IDS: [&str; 98] = [
+pub const SUPPORTED_PATTERN_IDS: [&str; 101] = [
     "chart_common_gap",
     "chart_breakaway_gap",
     "chart_runaway_gap",
@@ -86,6 +86,9 @@ pub const SUPPORTED_PATTERN_IDS: [&str; 98] = [
     "chart_adam_eve_top",
     "chart_scallop_handle",
     "chart_rounding_top",
+    "chart_vcp_volatility_contraction",
+    "chart_base_on_base",
+    "chart_breakout_retest",
     // 44 TradingView candlestick patterns
     "candle_doji",
     "candle_dragonfly_doji_bullish",
