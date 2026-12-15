@@ -496,23 +496,21 @@ describe('NS-01 request validation boundary', () => {
     // Run tab scrolls instead of clipping the scanner summary strip.
     expect(scannerWindow).toContain('<div style={runTabScrollStyle} data-testid="scanner-run-tab-scroll">');
     expect(scannerWindow).toMatch(/const runTabScrollStyle[^}]*minHeight: 0,[^}]*overflowY: 'auto'/);
-    // Historical Pattern Map: collapsed by default, filters only when expanded.
-    expect(scannerWindow).toContain('const [patternMapExpanded, setPatternMapExpanded] = useState(false);');
-    expect(scannerWindow).toContain("{patternMapExpanded ? 'Hide Map Filters' : 'Show Map Filters'}");
+    // Historical Pattern Map: one compact row that follows the Results filters, with no
+    // filters of its own.
     expect(scannerWindow).toContain('{patternMapEntries.length} / {historicalPatternResultCount}');
+    expect(scannerWindow).toContain(
+      'buildScannerPatternMapEntries(displayedResults, scannerDefinitionById, DEFAULT_SCANNER_PATTERN_MAP_FILTERS)',
+    );
     const mapStart = scannerWindow.indexOf('data-testid="scanner-historical-pattern-map"');
     const mapEnd = scannerWindow.indexOf('data-testid="scanner-pattern-outcome-stats"');
     expect(mapStart).toBeGreaterThan(-1);
     expect(mapEnd).toBeGreaterThan(mapStart);
     const mapBlock = scannerWindow.slice(mapStart, mapEnd);
-    const collapsedGate = mapBlock.indexOf('{patternMapExpanded ? (');
-    expect(collapsedGate).toBeGreaterThan(-1);
-    for (const label of ['Family', 'Direction', 'Priority', 'Status']) {
-      expect(mapBlock.indexOf(`<span style={labelStyle}>${label}</span>`)).toBeGreaterThan(collapsedGate);
-    }
-    const quickAction = mapBlock.indexOf("{scannerPatternMap ? 'Update Pattern Map' : 'Show Pattern Map'}");
-    expect(quickAction).toBeGreaterThan(-1);
-    expect(quickAction).toBeLessThan(collapsedGate);
+    expect(mapBlock).toContain("{scannerPatternMap ? 'Update Pattern Map' : 'Show Pattern Map'}");
+    expect(mapBlock).not.toContain('<select');
+    expect(scannerWindow).not.toContain('Show Map Filters');
+    expect(scannerWindow).not.toContain('patternMapFamilyFilter');
   });
 
   it('validates dynamic exchangeFilter universe requests and rejects malformed options', () => {

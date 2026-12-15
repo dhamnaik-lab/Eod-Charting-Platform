@@ -112,10 +112,6 @@ import {
   buildScannerPatternMapEntries,
   DEFAULT_SCANNER_PATTERN_MAP_FILTERS,
   getScannerPatternMapResultKey,
-  type ScannerPatternMapDirectionFilter,
-  type ScannerPatternMapFamilyFilter,
-  type ScannerPatternMapPriorityFilter,
-  type ScannerPatternMapStatusFilter,
 } from '@/features/scanner/scannerPatternMap';
 import {
   enrichScannerChartPatternResults,
@@ -286,12 +282,7 @@ export function ScannerWindow() {
   const [activeAlertReviewTab, setActiveAlertReviewTab] = useState<AlertReviewTab>('latest');
   const [priorityFilter, setPriorityFilter] = useState<ScannerPriorityFilter>('all');
   const [prioritySort, setPrioritySort] = useState<ScannerPrioritySort>('category');
-  const [patternMapFamilyFilter, setPatternMapFamilyFilter] = useState<ScannerPatternMapFamilyFilter>(DEFAULT_SCANNER_PATTERN_MAP_FILTERS.family);
-  const [patternMapDirectionFilter, setPatternMapDirectionFilter] = useState<ScannerPatternMapDirectionFilter>(DEFAULT_SCANNER_PATTERN_MAP_FILTERS.direction);
-  const [patternMapPriorityFilter, setPatternMapPriorityFilter] = useState<ScannerPatternMapPriorityFilter>(DEFAULT_SCANNER_PATTERN_MAP_FILTERS.priority);
-  const [patternMapStatusFilter, setPatternMapStatusFilter] = useState<ScannerPatternMapStatusFilter>(DEFAULT_SCANNER_PATTERN_MAP_FILTERS.status);
   const [patternStatsExpanded, setPatternStatsExpanded] = useState(false);
-  const [patternMapExpanded, setPatternMapExpanded] = useState(false);
   // ACP-10: reuse cached results for symbols whose data has not changed since the last scan.
   const [scanCacheEnabled, setScanCacheEnabled] = useState(true);
   // DS-1: Daily Scan pattern set (saved with the workspace) and the last run's summary.
@@ -417,22 +408,11 @@ export function ScannerWindow() {
     maxBreakoutDistanceInput.trim() !== '' ||
     minVolumeRatioInput.trim() !== '' ||
     recencyFilter !== 'all';
+  // The Pattern Map follows the Results filters and stage tiles: what is listed is what is
+  // drawn. It has no filters of its own.
   const patternMapEntries = useMemo(
-    () =>
-      buildScannerPatternMapEntries(results, scannerDefinitionById, {
-        family: patternMapFamilyFilter,
-        direction: patternMapDirectionFilter,
-        priority: patternMapPriorityFilter,
-        status: patternMapStatusFilter,
-      }),
-    [
-      patternMapDirectionFilter,
-      patternMapFamilyFilter,
-      patternMapPriorityFilter,
-      patternMapStatusFilter,
-      results,
-      scannerDefinitionById,
-    ],
+    () => buildScannerPatternMapEntries(displayedResults, scannerDefinitionById, DEFAULT_SCANNER_PATTERN_MAP_FILTERS),
+    [displayedResults, scannerDefinitionById],
   );
   const historicalPatternResultCount = useMemo(
     () => results.filter((result) => Boolean(result.history && result.chartPattern)).length,
@@ -2985,7 +2965,7 @@ export function ScannerWindow() {
                     <strong>Historical Pattern Map</strong>
                     <span
                       style={{ whiteSpace: 'nowrap' }}
-                      title="Grouped pattern episodes matching the map filters / all grouped pattern episodes"
+                      title="Pattern episodes the map will draw (they follow the Results filters above) / all pattern episodes in this scan"
                     >
                       {patternMapEntries.length} / {historicalPatternResultCount}
                     </span>
@@ -3014,76 +2994,7 @@ export function ScannerWindow() {
                         {scannerPatternMap.showVisibleGeometry ? 'Hide visible geometry' : 'Show visible geometry'}
                       </button>
                     ) : null}
-                    <button
-                      type="button"
-                      style={{ ...secondaryButtonStyle, whiteSpace: 'nowrap' }}
-                      aria-expanded={patternMapExpanded}
-                      onClick={() => setPatternMapExpanded((value) => !value)}
-                    >
-                      {patternMapExpanded ? 'Hide Map Filters' : 'Show Map Filters'}
-                    </button>
                   </div>
-                  {patternMapExpanded ? (
-                    <>
-                      <div style={patternMapFiltersStyle}>
-                        <label style={fieldStyle}>
-                          <span style={labelStyle}>Family</span>
-                          <select
-                            style={inputStyle}
-                            value={patternMapFamilyFilter}
-                            onChange={(event) => setPatternMapFamilyFilter(event.target.value as ScannerPatternMapFamilyFilter)}
-                          >
-                            <option value="all">All families</option>
-                            <option value="gap">Gaps</option>
-                            <option value="reversal">Reversals</option>
-                            <option value="continuation">Continuations</option>
-                            <option value="neutral-bilateral">Neutral/Bilateral</option>
-                          </select>
-                        </label>
-                        <label style={fieldStyle}>
-                          <span style={labelStyle}>Direction</span>
-                          <select
-                            style={inputStyle}
-                            value={patternMapDirectionFilter}
-                            onChange={(event) => setPatternMapDirectionFilter(event.target.value as ScannerPatternMapDirectionFilter)}
-                          >
-                            <option value="all">All directions</option>
-                            <option value="bullish">Bullish</option>
-                            <option value="bearish">Bearish</option>
-                            <option value="neutral">Neutral</option>
-                          </select>
-                        </label>
-                        <label style={fieldStyle}>
-                          <span style={labelStyle}>Priority</span>
-                          <select
-                            style={inputStyle}
-                            value={patternMapPriorityFilter}
-                            onChange={(event) => setPatternMapPriorityFilter(event.target.value as ScannerPatternMapPriorityFilter)}
-                          >
-                            <option value="all">All priorities</option>
-                            <option value="high">High</option>
-                            <option value="medium">Medium</option>
-                            <option value="low">Low</option>
-                          </select>
-                        </label>
-                        <label style={fieldStyle}>
-                          <span style={labelStyle}>Status</span>
-                          <select
-                            style={inputStyle}
-                            value={patternMapStatusFilter}
-                            onChange={(event) => setPatternMapStatusFilter(event.target.value as ScannerPatternMapStatusFilter)}
-                          >
-                            <option value="all">All statuses</option>
-                            <option value="confirmed">Confirmed</option>
-                            <option value="developing">Developing</option>
-                          </select>
-                        </label>
-                      </div>
-                      <span>
-                        {patternMapEntries.length} of {historicalPatternResultCount} grouped pattern episodes match these filters. Markers stay light and cluster same-date episodes as `+n`; click a marker to inspect one result.
-                      </span>
-                    </>
-                  ) : null}
                 </div>
               ) : null}
 
@@ -4496,14 +4407,6 @@ const nativeBackendHintStyle: React.CSSProperties = {
   overflow: 'hidden',
   textOverflow: 'ellipsis',
   whiteSpace: 'nowrap',
-};
-
-const patternMapFiltersStyle: React.CSSProperties = {
-  display: 'grid',
-  gridTemplateColumns: 'repeat(4, minmax(110px, 1fr))',
-  gap: 10,
-  alignItems: 'end',
-  width: '100%',
 };
 
 // The workspace row sits inside a flex container, where an auto-fit grid would shrink to one
