@@ -65,13 +65,20 @@ import {
   DAILY_SCAN_LOOKBACK_BARS,
   DAILY_SCAN_PATTERN_SET_OPTIONS,
   DAILY_SCAN_QUALITY_OPTIONS,
+  DAILY_SCAN_SYMBOL_LIST_LIMIT,
   DEFAULT_DAILY_SCAN_PATTERN_SET,
   DEFAULT_DAILY_SCAN_QUALITY,
+  DEFAULT_PATTERN_CARD_SIZE,
+  PATTERN_CARD_MIN_WIDTH,
+  capDailyScanTargets,
   filterDailyScanResults,
   formatDailyScanSummary,
+  formatDailyWholeExchangeLabel,
   normalizeDailyScanPatternSet,
   normalizeDailyScanQuality,
   resolveDailyScanSelection,
+  sortResultsForCards,
+  type PatternCardSize,
 } from '@/features/scanner/dailyScan';
 import {
   formatPatternScanCacheStatus,
@@ -276,6 +283,8 @@ export function ScannerWindow() {
   const [resultsLayout, setResultsLayout] = useState<ResultsLayoutMode>('table');
   const [cardPage, setCardPage] = useState(1);
   const [cardPageSize, setCardPageSize] = useState<PatternCardPageSize>(12);
+  // LA-1: Chart Cards size (minimum card width); not persisted.
+  const [cardSize, setCardSize] = useState<PatternCardSize>(DEFAULT_PATTERN_CARD_SIZE);
   const [cardLoadingKeys, setCardLoadingKeys] = useState<Set<string>>(() => new Set());
   const cardBarsHydrationIdRef = useRef(0);
   const resultsTableView = formulaResults ? 'values' : resultView;
@@ -288,6 +297,8 @@ export function ScannerWindow() {
   // DS-1: Daily Scan pattern set (saved with the workspace) and the last run's summary.
   const [dailyPatternSet, setDailyPatternSet] = useState<string>(DEFAULT_DAILY_SCAN_PATTERN_SET);
   const [dailyQuality, setDailyQuality] = useState<string>(DEFAULT_DAILY_SCAN_QUALITY);
+  // SL-1: how many symbols a whole-exchange Daily Scan will cover, for the Scan label.
+  const [dailyExchangeSymbolCount, setDailyExchangeSymbolCount] = useState<number | null>(null);
   const [dailyScanSummary, setDailyScanSummary] = useState<string | null>(null);
   const [patternStageAlertTransition, setPatternStageAlertTransition] =
     useState<EodAlertPatternTransition>('near_breakout_to_breakout');
@@ -408,6 +419,19 @@ export function ScannerWindow() {
     maxBreakoutDistanceInput.trim() !== '' ||
     minVolumeRatioInput.trim() !== '' ||
     recencyFilter !== 'all';
+  // LA-1: shown on the Filters dropdown ("Filters (2)").
+  const activeResultFilterCount = [
+    familyFilter !== 'all',
+    directionFilter !== 'all',
+    lifecycleStageFilter !== 'all',
+    scaleFilter !== 'all',
+    minScore > 0,
+    maxBreakoutDistanceInput.trim() !== '',
+    minVolumeRatioInput.trim() !== '',
+    recencyFilter !== 'all',
+  ].filter(Boolean).length;
+  // LA-1: cards list chart-pattern setups best quality first; other scanner results follow.
+  const cardResults = useMemo(() => sortResultsForCards(displayedResults), [displayedResults]);
   // The Pattern Map follows the Results filters and stage tiles: what is listed is what is
   // drawn. It has no filters of its own.
   const patternMapEntries = useMemo(
@@ -476,8 +500,8 @@ export function ScannerWindow() {
     return targets;
   }, [statsScopedResults, effectiveStatsBarsMap]);
   const currentCardPageItems = useMemo(
-    () => paginatePatternResults(displayedResults, cardPage, cardPageSize).items,
-    [displayedResults, cardPage, cardPageSize],
+    () => paginatePatternResults(cardResults, cardPage, cardPageSize).items,
+    [cardResults, cardPage, cardPageSize],
   );
   const missingCardPageTargets = useMemo(() => {
     if (resultsLayout !== 'cards' || formulaResults) return [];
@@ -696,6 +720,35 @@ export function ScannerWindow() {
       minHeight: 460,
     });
   }, [registerWindow]);
+
+  // SL-1: count the symbols a whole-exchange Daily Scan would cover, so the Scan option
+  // shows the real number instead of the Run tab's Max symbols setting.
+  const dailyCountDatabasePath = snapshot?.activeDatabasePath ?? null;
+  useEffect(() => {
+    if (activeSection !== 'daily' || universeSource !== 'symbol-list' || !exchange.trim()) {
+      return;
+    }
+    const api = getDesktopApi();
+    if (!api) return;
+    let cancelled = false;
+    setDailyExchangeSymbolCount(null);
+    resolveScannerTargets(api, {
+      exchange,
+      universeSource: 'symbol-list',
+      activeInstrument: null,
+      selectedWatchlists: [],
+      maxSymbols: DAILY_SCAN_SYMBOL_LIST_LIMIT,
+    })
+      .then((listed) => {
+        if (!cancelled) setDailyExchangeSymbolCount(listed.length);
+      })
+      .catch(() => {
+        if (!cancelled) setDailyExchangeSymbolCount(null);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [activeSection, universeSource, exchange, dailyCountDatabasePath]);
 
   useEffect(() => {
     if (isOpen) {
@@ -1260,13 +1313,18 @@ export function ScannerWindow() {
         ? await readNativeScannerCapabilities(true)
         : undefined;
 
-      const targets = await resolveScannerTargets(api, {
+      // SL-1: a whole-exchange Daily Scan lists every symbol (not the Run tab's Max symbols)
+      // and is capped only at the native target limit; the summary reports any cut.
+      const dailyWholeExchange = Boolean(daily) && universeSource === 'symbol-list';
+      const listedTargets = await resolveScannerTargets(api, {
         exchange,
         universeSource,
         activeInstrument,
         selectedWatchlists,
-        maxSymbols,
+        maxSymbols: dailyWholeExchange ? DAILY_SCAN_SYMBOL_LIST_LIMIT : maxSymbols,
       });
+      const dailyTargetCap = dailyWholeExchange ? capDailyScanTargets(listedTargets) : null;
+      const targets = dailyTargetCap ? dailyTargetCap.targets : listedTargets;
       if (targets.length === 0) {
         setStatus('No symbols available for the selected universe.');
         return;
@@ -1299,6 +1357,7 @@ export function ScannerWindow() {
           alertCount,
           cancelled,
           hiddenCount: shown.hiddenCount,
+          ...(dailyTargetCap ? { totalSymbols: dailyTargetCap.totalAvailable } : {}),
         });
         setDailyScanSummary(summary);
         handleResetResultFilters();
@@ -2035,7 +2094,12 @@ export function ScannerWindow() {
           {activeSection !== 'alerts' ? (
             <div style={workspaceHeaderStyle}>
               <div style={metaStyle}>
-                <span role="status">
+                {/* LA-1: one line; the full status (backend and cache notes) is in the tooltip. */}
+                <span
+                  role="status"
+                  style={statusLineStyle}
+                  title={activeSection === 'market-movers' ? undefined : status || undefined}
+                >
                   {activeSection === 'market-movers'
                     ? 'Market Movers ranks completed daily bars and does not modify the database.'
                     : status || 'Core EOD Scanner reads completed daily bars and does not modify the database.'}
@@ -2087,7 +2151,9 @@ export function ScannerWindow() {
                     disabled={running}
                   >
                     <option value="watchlists">My watchlists</option>
-                    <option value="symbol-list">Whole exchange (up to {maxSymbols} symbols)</option>
+                    <option value="symbol-list">
+                      {formatDailyWholeExchangeLabel(dailyExchangeSymbolCount)}
+                    </option>
                     <option value="active-chart">Active chart only</option>
                   </select>
                 </div>
@@ -2782,6 +2848,33 @@ export function ScannerWindow() {
                     Chart Cards
                   </button>
                 </div>
+                {resultsLayout === 'cards' ? (
+                  <div
+                    style={layoutToggleGroupStyle}
+                    role="group"
+                    aria-label="Chart card size"
+                    data-testid="scanner-card-size-toggle"
+                  >
+                    {(['small', 'medium', 'large'] as const).map((size) => (
+                      <button
+                        key={size}
+                        type="button"
+                        title={`${size[0]!.toUpperCase()}${size.slice(1)} cards`}
+                        style={dailyPresetButtonStyle(cardSize === size)}
+                        aria-pressed={cardSize === size}
+                        onClick={() => setCardSize(size)}
+                      >
+                        {size === 'small' ? 'S' : size === 'medium' ? 'M' : 'L'}
+                      </button>
+                    ))}
+                  </div>
+                ) : null}
+                {/* LA-1: the result filters live in a Filters dropdown so the cards get the space. */}
+                <details style={resultFiltersDetailsStyle} data-testid="scanner-results-filters">
+                  <summary style={resultFiltersSummaryStyle}>
+                    Filters{activeResultFilterCount > 0 ? ` (${activeResultFilterCount})` : ''}
+                  </summary>
+                  <div style={resultFiltersPanelStyle}>
                 <label style={filterFieldStyle}>
                   <span style={labelStyle}>Family</span>
                   <select
@@ -2920,6 +3013,8 @@ export function ScannerWindow() {
                     <option value="1y">Last 1 year</option>
                   </select>
                 </label>
+                  </div>
+                </details>
                 {hasActiveResultFilters ? (
                   <button
                     type="button"
@@ -2959,10 +3054,11 @@ export function ScannerWindow() {
                 </div>
               )}
 
+              <div style={resultsToolsRowStyle}>
               {historicalPatternResultCount > 0 ? (
-                <div style={scannerInfoStyle} data-testid="scanner-historical-pattern-map">
-                  <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 10, width: '100%' }}>
-                    <strong>Historical Pattern Map</strong>
+                <div style={compactToolInfoStyle} data-testid="scanner-historical-pattern-map">
+                  <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 8, width: '100%' }}>
+                    <strong>Pattern Map</strong>
                     <span
                       style={{ whiteSpace: 'nowrap' }}
                       title="Pattern episodes the map will draw (they follow the Results filters above) / all pattern episodes in this scan"
@@ -2999,9 +3095,12 @@ export function ScannerWindow() {
               ) : null}
 
               {chartPatternResults.length > 0 ? (
-                <div style={scannerInfoStyle} data-testid="scanner-pattern-outcome-stats">
-                  <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 10, width: '100%' }}>
-                    <strong>Pattern Statistics (Causal)</strong>
+                <div
+                  style={patternStatsExpanded ? { ...compactToolInfoStyle, flexBasis: '100%' } : compactToolInfoStyle}
+                  data-testid="scanner-pattern-outcome-stats"
+                >
+                  <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 8, width: '100%' }}>
+                    <strong>Statistics (causal)</strong>
                     <button
                       type="button"
                       style={secondaryButtonStyle}
@@ -3215,6 +3314,7 @@ export function ScannerWindow() {
                   ) : null}
                 </div>
               ) : null}
+              </div>
 
               {errors.length > 0 ? (
                 <div style={warningBoxStyle}>
@@ -3235,7 +3335,8 @@ export function ScannerWindow() {
               {!formulaResults && resultsLayout === 'cards' ? (
                 <div style={resultsCardsAreaStyle}>
                 <PatternChartCardGrid
-                  results={displayedResults}
+                  results={cardResults}
+                  cardMinWidth={PATTERN_CARD_MIN_WIDTH[cardSize]}
                   totalUnfilteredCount={results.length}
                   barsMap={effectiveStatsBarsMap}
                   loadingKeys={cardLoadingKeys}
@@ -4582,6 +4683,14 @@ const metaStyle: React.CSSProperties = {
   color: 'var(--text-dim)',
 };
 
+const statusLineStyle: React.CSSProperties = {
+  flex: '1 1 100%',
+  minWidth: 0,
+  overflow: 'hidden',
+  textOverflow: 'ellipsis',
+  whiteSpace: 'nowrap',
+};
+
 const scannerInfoStyle: React.CSSProperties = {
   display: 'flex',
   flexWrap: 'wrap',
@@ -4600,6 +4709,65 @@ const filterBarStyle: React.CSSProperties = {
   flexWrap: 'wrap',
   gap: 10,
   alignItems: 'end',
+};
+
+// LA-1: Filters dropdown on the Results bar.
+const resultFiltersDetailsStyle: React.CSSProperties = {
+  position: 'relative',
+};
+
+const resultFiltersSummaryStyle: React.CSSProperties = {
+  height: 30,
+  display: 'flex',
+  alignItems: 'center',
+  padding: '0 10px',
+  background: 'var(--bg3)',
+  color: 'var(--text)',
+  border: '1px solid var(--border2)',
+  borderRadius: 4,
+  fontSize: 12,
+  cursor: 'pointer',
+  whiteSpace: 'nowrap',
+};
+
+const resultFiltersPanelStyle: React.CSSProperties = {
+  position: 'absolute',
+  zIndex: 20,
+  top: 34,
+  left: 0,
+  width: 'min(680px, 80vw)',
+  display: 'flex',
+  flexWrap: 'wrap',
+  gap: 10,
+  alignItems: 'end',
+  padding: 10,
+  background: 'var(--bg2)',
+  border: '1px solid var(--border2)',
+  borderRadius: 4,
+  boxShadow: '0 10px 24px rgba(0, 0, 0, 0.35)',
+};
+
+// LA-1: Pattern Map and Statistics share one compact row above the results.
+const resultsToolsRowStyle: React.CSSProperties = {
+  display: 'flex',
+  flexWrap: 'wrap',
+  gap: 8,
+  alignItems: 'flex-start',
+};
+
+const compactToolInfoStyle: React.CSSProperties = {
+  display: 'flex',
+  flexWrap: 'wrap',
+  gap: 8,
+  alignItems: 'center',
+  padding: '4px 8px',
+  border: '1px solid var(--border)',
+  borderRadius: 4,
+  background: 'var(--bg2)',
+  fontSize: 12,
+  color: 'var(--text-dim)',
+  flex: '1 1 320px',
+  minWidth: 0,
 };
 
 const layoutToggleGroupStyle: React.CSSProperties = {
@@ -4649,13 +4817,13 @@ const stageSummaryStripStyle: React.CSSProperties = {
 };
 
 const stageSummaryTileLabelStyle: React.CSSProperties = {
-  fontSize: 10,
+  fontSize: 11,
   color: 'var(--text-dim)',
   whiteSpace: 'nowrap',
 };
 
 const stageSummaryTileCountStyle: React.CSSProperties = {
-  fontSize: 14,
+  fontSize: 12,
   fontVariantNumeric: 'tabular-nums',
   lineHeight: 1.1,
 };
@@ -4671,14 +4839,14 @@ function stageSummaryTileStyle(
   else if (stageId === 'target-reached') accentBorder = '#4ade80';
   else if (stageId === 'failed-expired' || stageId === 'failed') accentBorder = '#f87171';
 
+  // LA-1: a compact one-line chip ("Near Breakout 23") instead of a two-line tile.
   return {
     display: 'flex',
-    flexDirection: 'column',
-    alignItems: 'flex-start',
+    flexDirection: 'row',
+    alignItems: 'baseline',
     justifyContent: 'center',
-    gap: 2,
-    minWidth: 96,
-    padding: '6px 10px',
+    gap: 6,
+    padding: '3px 10px',
     borderRadius: 4,
     background: active ? 'var(--accent-soft)' : 'var(--bg2)',
     color: 'var(--text)',

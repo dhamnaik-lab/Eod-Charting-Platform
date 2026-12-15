@@ -331,6 +331,8 @@ const chartContainerStyle: React.CSSProperties = {
 const svgStyle: React.CSSProperties = {
   display: 'block',
   width: '100%',
+  // LA-1: keep the chart's aspect ratio so larger cards get a taller chart, not side bars.
+  height: 'auto',
   maxWidth: MINI_CHART_DEFAULT_WIDTH * 2,
 };
 
