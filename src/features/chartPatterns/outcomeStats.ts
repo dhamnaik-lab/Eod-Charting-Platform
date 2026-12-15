@@ -4,6 +4,9 @@ import type { ChartPatternLifecycle } from './types';
 
 export const DEFAULT_OUTCOME_FORWARD_HORIZONS = [5, 10, 20, 60] as const;
 
+export type VolumeConfirmationBucket = 'confirmed' | 'unconfirmed' | 'unavailable';
+export type MarketRegimeBucket = 'uptrend' | 'sideways' | 'downtrend' | 'unknown';
+
 export interface ForwardReturnAggregate {
   horizonBars: number;
   meanPct: number | null;
@@ -31,9 +34,21 @@ export interface PatternTypeOutcomeStats {
   excursionCount: number;
 }
 
+export interface PatternVolumeConfirmationStats extends Omit<PatternTypeOutcomeStats, 'scannerId' | 'scannerName'> {
+  bucket: VolumeConfirmationBucket;
+  label: string;
+}
+
+export interface PatternMarketRegimeStats extends Omit<PatternTypeOutcomeStats, 'scannerId' | 'scannerName'> {
+  regime: MarketRegimeBucket;
+  label: string;
+}
+
 export interface PatternOutcomeStatsSummary {
   rows: PatternTypeOutcomeStats[];
   totals: Omit<PatternTypeOutcomeStats, 'scannerId' | 'scannerName'>;
+  volumeBreakdowns: PatternVolumeConfirmationStats[];
+  regimeBreakdowns: PatternMarketRegimeStats[];
   horizons: number[];
   asOfDate: string | null;
 }
@@ -212,6 +227,94 @@ function finalizeBucket(bucket: MutableBucket, horizons: readonly number[]): Pat
   };
 }
 
+const VOLUME_BUCKET_META: Record<VolumeConfirmationBucket, { order: number; label: string }> = {
+  confirmed: { order: 0, label: 'Volume Confirmed (>= 1.5x)' },
+  unconfirmed: { order: 1, label: 'Low / Normal Volume (< 1.5x)' },
+  unavailable: { order: 2, label: 'No Volume Data' },
+};
+
+const REGIME_BUCKET_META: Record<MarketRegimeBucket, { order: number; label: string }> = {
+  uptrend: { order: 0, label: 'Bullish Regime (> 50-SMA)' },
+  sideways: { order: 1, label: 'Sideways / Range-Bound' },
+  downtrend: { order: 2, label: 'Bearish Regime (< 50-SMA)' },
+  unknown: { order: 3, label: 'Unknown Regime (< 50 bars)' },
+};
+
+export function classifyCausalVolumeConfirmation(
+  result: ScannerResult,
+  causalBars: readonly EodBar[] | undefined,
+  breakoutIndex: number,
+): VolumeConfirmationBucket {
+  const values = result.values;
+  if (values) {
+    for (const candidate of [values.volume_ratio, values.vol_ratio, values.volumeRatio]) {
+      if (typeof candidate === 'number' && Number.isFinite(candidate) && candidate > 0) {
+        return candidate >= 1.5 ? 'confirmed' : 'unconfirmed';
+      }
+    }
+  }
+
+  if (!causalBars || breakoutIndex < 20 || breakoutIndex >= causalBars.length) {
+    return 'unavailable';
+  }
+  const breakoutVol = causalBars[breakoutIndex]!.volume;
+  if (typeof breakoutVol !== 'number' || !Number.isFinite(breakoutVol) || breakoutVol <= 0) {
+    return 'unavailable';
+  }
+
+  let volSum = 0;
+  let validCount = 0;
+  for (let i = breakoutIndex - 20; i < breakoutIndex; i += 1) {
+    const vol = causalBars[i]!.volume;
+    if (typeof vol === 'number' && Number.isFinite(vol) && vol > 0) {
+      volSum += vol;
+      validCount += 1;
+    }
+  }
+  if (validCount < 10 || volSum <= 0) {
+    return 'unavailable';
+  }
+  const avgVol = volSum / validCount;
+  return breakoutVol / avgVol >= 1.5 ? 'confirmed' : 'unconfirmed';
+}
+
+export function classifyCausalMarketRegime(
+  causalBars: readonly EodBar[] | undefined,
+  breakoutIndex: number,
+): MarketRegimeBucket {
+  if (!causalBars || breakoutIndex < 49 || breakoutIndex >= causalBars.length) {
+    return 'unknown';
+  }
+  const closeNow = causalBars[breakoutIndex]!.close;
+  const close20Ago = causalBars[breakoutIndex - 20]!.close;
+  if (
+    typeof closeNow !== 'number' ||
+    !Number.isFinite(closeNow) ||
+    closeNow <= 0 ||
+    typeof close20Ago !== 'number' ||
+    !Number.isFinite(close20Ago)
+  ) {
+    return 'unknown';
+  }
+
+  let smaSum = 0;
+  for (let i = breakoutIndex - 49; i <= breakoutIndex; i += 1) {
+    const close = causalBars[i]!.close;
+    if (typeof close !== 'number' || !Number.isFinite(close)) {
+      return 'unknown';
+    }
+    smaSum += close;
+  }
+  const sma50 = smaSum / 50;
+  if (closeNow > sma50 * 1.01 && closeNow >= close20Ago) {
+    return 'uptrend';
+  }
+  if (closeNow < sma50 * 0.99 && closeNow <= close20Ago) {
+    return 'downtrend';
+  }
+  return 'sideways';
+}
+
 /**
  * Computes strictly causal per-pattern historical outcome statistics without future bar leakage
  * or imputation of incomplete forward windows or unresolved episodes.
@@ -231,7 +334,27 @@ export function computePatternOutcomeStats(
   const cutoffDate = options?.asOfDate ? options.asOfDate.trim() || null : null;
 
   const buckets = new Map<string, MutableBucket>();
+  const volumeBuckets = new Map<VolumeConfirmationBucket, MutableBucket>();
+  const regimeBuckets = new Map<MarketRegimeBucket, MutableBucket>();
   const causalCache = new Map<string, { causalBars: readonly EodBar[]; asOfIndex: number }>();
+
+  const getOrCreateVolumeBucket = (key: VolumeConfirmationBucket) => {
+    let entry = volumeBuckets.get(key);
+    if (!entry) {
+      entry = createMutableBucket(key, VOLUME_BUCKET_META[key].label, horizons);
+      volumeBuckets.set(key, entry);
+    }
+    return entry;
+  };
+
+  const getOrCreateRegimeBucket = (key: MarketRegimeBucket) => {
+    let entry = regimeBuckets.get(key);
+    if (!entry) {
+      entry = createMutableBucket(key, REGIME_BUCKET_META[key].label, horizons);
+      regimeBuckets.set(key, entry);
+    }
+    return entry;
+  };
 
   const getCausalSlice = (exchange: string, symbol: string) => {
     const key = getInstrumentBarsKey(exchange, symbol);
@@ -266,6 +389,15 @@ export function computePatternOutcomeStats(
           ? undefined
           : existingLifecycle;
       classifyLifecycleStage(bucket, safeLifecycle);
+
+      const volKey = classifyCausalVolumeConfirmation(result, undefined, -1);
+      const volBucket = getOrCreateVolumeBucket(volKey);
+      volBucket.totalEpisodes += 1;
+      classifyLifecycleStage(volBucket, safeLifecycle);
+
+      const regBucket = getOrCreateRegimeBucket('unknown');
+      regBucket.totalEpisodes += 1;
+      classifyLifecycleStage(regBucket, safeLifecycle);
       continue;
     }
 
@@ -278,14 +410,23 @@ export function computePatternOutcomeStats(
         : evaluatePatternLifecycle(result, causalBars, { asOfDate: effectiveAsOfDate }).chartPattern
             ?.lifecycle;
 
+    const breakoutIndex = findLastIndexOnOrBefore(causalBars, result.date, asOfIndex);
+    const volKey = classifyCausalVolumeConfirmation(result, causalBars, breakoutIndex);
+    const regKey = classifyCausalMarketRegime(causalBars, breakoutIndex);
+    const volBucket = getOrCreateVolumeBucket(volKey);
+    const regBucket = getOrCreateRegimeBucket(regKey);
+    volBucket.totalEpisodes += 1;
+    regBucket.totalEpisodes += 1;
+
     classifyLifecycleStage(bucket, lifecycle);
+    classifyLifecycleStage(volBucket, lifecycle);
+    classifyLifecycleStage(regBucket, lifecycle);
 
     const isDirectional = result.direction === 'bullish' || result.direction === 'bearish';
     if (!isDirectional || isDevelopingLifecycleStage(lifecycle?.stage)) {
       continue;
     }
 
-    const breakoutIndex = findLastIndexOnOrBefore(causalBars, result.date, asOfIndex);
     if (breakoutIndex < 0) continue;
 
     const entryClose = causalBars[breakoutIndex]!.close;
@@ -304,6 +445,10 @@ export function computePatternOutcomeStats(
         : ((fwdClose - entryClose) / entryClose) * 100;
       bucket.forwardSums.set(h, (bucket.forwardSums.get(h) ?? 0) + retPct);
       bucket.forwardCounts.set(h, (bucket.forwardCounts.get(h) ?? 0) + 1);
+      volBucket.forwardSums.set(h, (volBucket.forwardSums.get(h) ?? 0) + retPct);
+      volBucket.forwardCounts.set(h, (volBucket.forwardCounts.get(h) ?? 0) + 1);
+      regBucket.forwardSums.set(h, (regBucket.forwardSums.get(h) ?? 0) + retPct);
+      regBucket.forwardCounts.set(h, (regBucket.forwardCounts.get(h) ?? 0) + 1);
     }
 
     const outcomeIndex = lifecycle?.outcomeDate
@@ -327,6 +472,12 @@ export function computePatternOutcomeStats(
       bucket.mfeSum += maxFav;
       bucket.maeSum += minAdv;
       bucket.excursionCount += 1;
+      volBucket.mfeSum += maxFav;
+      volBucket.maeSum += minAdv;
+      volBucket.excursionCount += 1;
+      regBucket.mfeSum += maxFav;
+      regBucket.maeSum += minAdv;
+      regBucket.excursionCount += 1;
     }
   }
 
@@ -343,11 +494,35 @@ export function computePatternOutcomeStats(
       return a.scannerName.localeCompare(b.scannerName);
     });
 
+  const volumeBreakdowns: PatternVolumeConfirmationStats[] = [...volumeBuckets.entries()]
+    .sort(([a], [b]) => VOLUME_BUCKET_META[a].order - VOLUME_BUCKET_META[b].order)
+    .map(([key, bkt]) => {
+      const { scannerId: _id, scannerName: _name, ...rest } = finalizeBucket(bkt, horizons);
+      return {
+        bucket: key,
+        label: VOLUME_BUCKET_META[key].label,
+        ...rest,
+      };
+    });
+
+  const regimeBreakdowns: PatternMarketRegimeStats[] = [...regimeBuckets.entries()]
+    .sort(([a], [b]) => REGIME_BUCKET_META[a].order - REGIME_BUCKET_META[b].order)
+    .map(([key, bkt]) => {
+      const { scannerId: _id, scannerName: _name, ...rest } = finalizeBucket(bkt, horizons);
+      return {
+        regime: key,
+        label: REGIME_BUCKET_META[key].label,
+        ...rest,
+      };
+    });
+
   const { scannerId: _id, scannerName: _name, ...totals } = finalizeBucket(totalBucket, horizons);
 
   return {
     rows,
     totals,
+    volumeBreakdowns,
+    regimeBreakdowns,
     horizons,
     asOfDate: cutoffDate,
   };

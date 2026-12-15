@@ -2,6 +2,10 @@ import { create } from 'zustand';
 import type { DrawingTool, ChartTheme, OHLCBar } from '@/engine/types';
 import type { AppThemeId } from '@/features/app/themeService';
 import { DEFAULT_APP_THEME_ID } from '@/features/app/themeService';
+import type {
+  ToolbarChartPatternDrawingOptions,
+  ToolbarChartPatternTargetDisplay,
+} from '@/features/chartPatterns/toolbarPreferences';
 import type { ChartPatternGeometry, ChartPatternLifecycleStage } from '@/features/chartPatterns/types';
 import type { InstrumentKey } from '@/platform';
 import type { ScannerPatternMapEntry } from '@/features/scanner/scannerPatternMap';
@@ -148,6 +152,8 @@ export interface ScannerChartOverlay {
   score?: number;
   lifecycleStage?: ChartPatternLifecycleStage;
   breakoutDistancePct?: number;
+  targetDisplay?: ToolbarChartPatternTargetDisplay;
+  drawingOptions?: ToolbarChartPatternDrawingOptions;
   levels: ScannerChartLevel[];
   geometry?: ChartPatternGeometry;
   editable?: boolean;
@@ -157,6 +163,8 @@ export interface ScannerPatternMapState {
   entries: ScannerPatternMapEntry[];
   selectedEntryId: string | null;
   showVisibleGeometry: boolean;
+  targetDisplay?: ToolbarChartPatternTargetDisplay;
+  drawingOptions?: ToolbarChartPatternDrawingOptions;
 }
 
 export type ChartScreenshotAction = 'save' | 'copy';
@@ -252,7 +260,13 @@ interface UiStoreState {
   closeAlertManager: () => void;
   showScannerChartOverlay: (overlay: ScannerChartOverlay) => void;
   clearScannerChartOverlay: () => void;
-  showScannerPatternMap: (entries: ScannerPatternMapEntry[]) => void;
+  showScannerPatternMap: (
+    entries: ScannerPatternMapEntry[],
+    displayOptions?: {
+      targetDisplay?: ToolbarChartPatternTargetDisplay;
+      drawingOptions?: ToolbarChartPatternDrawingOptions;
+    },
+  ) => void;
   clearScannerPatternMap: () => void;
   selectScannerPatternMapEntry: (entryId: string | null) => void;
   setScannerPatternMapVisibleGeometry: (visible: boolean) => void;
@@ -445,7 +459,7 @@ export const useUiStore = create<UiStoreState>((set, get) => ({
   closeAlertManager: () => set({ alertManagerOpen: false }),
   showScannerChartOverlay: (overlay) => set({ scannerChartOverlay: overlay }),
   clearScannerChartOverlay: () => set({ scannerChartOverlay: null }),
-  showScannerPatternMap: (entries) =>
+  showScannerPatternMap: (entries, displayOptions) =>
     set((state) => ({
       scannerPatternMap: {
         entries,
@@ -453,6 +467,8 @@ export const useUiStore = create<UiStoreState>((set, get) => ({
           ? state.scannerPatternMap.selectedEntryId
           : null,
         showVisibleGeometry: false,
+        ...(displayOptions?.targetDisplay !== undefined ? { targetDisplay: displayOptions.targetDisplay } : {}),
+        ...(displayOptions?.drawingOptions !== undefined ? { drawingOptions: displayOptions.drawingOptions } : {}),
       },
     })),
   clearScannerPatternMap: () => set({ scannerPatternMap: null }),

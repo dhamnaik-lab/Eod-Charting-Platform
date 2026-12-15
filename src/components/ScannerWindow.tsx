@@ -2,6 +2,12 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { getLoadedScannerPriceBasis, resolveScannerOverlayPriceBasis } from '@/features/scanner/scannerChartPriceBasis';
 import type { NativePriceBasis } from '@/features/scanner/nativeScanContract';
 import { FloatingWindow } from '@/components/FloatingWindow';
+import { PatternChartCardGrid, type PatternCardPageSize } from '@/components/PatternChartCardGrid';
+import {
+  ScannerWatchlistMenu,
+  getEditableLocalWatchlists,
+  isInstrumentInWatchlist,
+} from '@/components/ScannerWatchlistMenu';
 import { readAppSettings, readExchangeChoices, scannerExchange, writeAppSettings } from '@/features/app/appSettingsService';
 import {
   applyEodAlertTriggersToRules,
@@ -91,8 +97,23 @@ import {
   formatLifecycleStageBadgeText,
   formatPatternScaleLabel,
   matchesLifecycleStageFilter,
+  summarizeLifecycleStageCounts,
   type ResultLifecycleStageFilter,
 } from '@/features/scanner/scannerChartPatternEnrichment';
+import {
+  READY_MADE_PATTERN_SCREENS,
+  filterPatternScannerExtras,
+  findActiveReadyMadeScreenId,
+  resolveReadyMadeScreenScannerIds,
+  type ReadyMadePatternScreen,
+  type ResultRecencyFilter,
+  type ResultScaleFilter,
+} from '@/features/scanner/patternScannerPresets';
+import {
+  SHARED_BAR_CACHE_MAX_ENTRIES,
+  mergeBoundedBarCache,
+  paginatePatternResults,
+} from '@/features/scanner/miniChartCardGeometry';
 import type { ChartPatternLifecycleStage } from '@/features/chartPatterns/types';
 import { isNativeCustomSignalSelection } from '@/features/scanner/nativeCustomSignals';
 import { readNativeScannerCapabilities } from '@/platform/nativeScannerBridge';
@@ -117,6 +138,7 @@ type UniverseSource = 'active-chart' | 'symbol-list' | 'watchlists';
 type ResultFamilyFilter = 'all' | 'core' | 'gap' | 'reversal' | 'continuation' | 'neutral-bilateral';
 type ResultDirectionFilter = 'all' | 'bullish' | 'bearish' | 'neutral';
 type ResultViewPreset = 'compact' | 'pattern-detail' | 'values' | 'debug';
+type ResultsLayoutMode = 'table' | 'cards';
 type AlertReviewTab = 'latest' | 'history';
 type ScannerExecutionMode = 'responsive' | 'fast';
 type FormulaScannerInputs = Pick<FormulaScannerRunRequest, 'formula' | 'formulaName' | 'predicate' | 'toDate' | 'lookbackBars'> & {
@@ -154,6 +176,7 @@ export function ScannerWindow() {
   const selectedWatchlistId = useChartStore((state) => state.selectedWatchlistId);
   const loadInstrument = useChartStore((state) => state.loadInstrument);
   const scrollToViewportStart = useChartStore((state) => state.scrollToViewportStart);
+  const addToWatchlist = useChartStore((state) => state.addToWatchlist);
   const addToast = useChartStore((state) => state.addToast);
   const showScannerChartOverlay = useUiStore((state) => state.showScannerChartOverlay);
   const scannerPatternMap = useUiStore((state) => state.scannerPatternMap);
@@ -199,6 +222,10 @@ export function ScannerWindow() {
   const [includeDevelopingPatterns, setIncludeDevelopingPatterns] = useState(true);
   const [minScore, setMinScore] = useState(0);
   const [recentOnly, setRecentOnly] = useState(true);
+  const [scaleFilter, setScaleFilter] = useState<ResultScaleFilter>('all');
+  const [maxBreakoutDistanceInput, setMaxBreakoutDistanceInput] = useState('');
+  const [minVolumeRatioInput, setMinVolumeRatioInput] = useState('');
+  const [recencyFilter, setRecencyFilter] = useState<ResultRecencyFilter>('1y');
   const [warningsExpanded, setWarningsExpanded] = useState(false);
   const [activeSection, setActiveSection] = useState<ScannerWorkspaceSection>('run');
   const [formulaMode, setFormulaMode] = useState(false);
@@ -216,6 +243,11 @@ export function ScannerWindow() {
   });
   const [formulaResults, setFormulaResults] = useState(false);
   const [resultView, setResultView] = useState<ResultViewPreset>('values');
+  const [resultsLayout, setResultsLayout] = useState<ResultsLayoutMode>('table');
+  const [cardPage, setCardPage] = useState(1);
+  const [cardPageSize, setCardPageSize] = useState<PatternCardPageSize>(12);
+  const [cardLoadingKeys, setCardLoadingKeys] = useState<Set<string>>(() => new Set());
+  const cardBarsHydrationIdRef = useRef(0);
   const resultsTableView = formulaResults ? 'values' : resultView;
   const [activeAlertReviewTab, setActiveAlertReviewTab] = useState<AlertReviewTab>('latest');
   const [priorityFilter, setPriorityFilter] = useState<ScannerPriorityFilter>('all');
@@ -256,6 +288,10 @@ export function ScannerWindow() {
   const signalRules = useUiStore((state) => state.signalRules);
   const activeInstrument = activeTab?.instrument ?? activeTab?.requestedInstrument ?? null;
   const watchlists = useMemo(() => snapshot?.watchlists ?? [], [snapshot?.watchlists]);
+  const editableLocalWatchlists = useMemo(
+    () => getEditableLocalWatchlists(watchlists),
+    [watchlists],
+  );
   const selectedWatchlist = watchlists.find((watchlist) => watchlist.id === selectedWatchlistId) ?? null;
   const selectedWatchlists = useMemo(
     () => watchlists.filter((watchlist) => selectedWatchlistIds.includes(watchlist.id)),
@@ -275,7 +311,12 @@ export function ScannerWindow() {
     [scannerDefinitions, selectedScannerIds],
   );
   const allScannerIds = useMemo(() => scannerDefinitions.map((definition) => definition.id), [scannerDefinitions]);
+  const allScannerIdSet = useMemo(() => new Set(allScannerIds), [allScannerIds]);
   const selectedScannerIdSet = useMemo(() => new Set(selectedScannerIds), [selectedScannerIds]);
+  const activeReadyMadeScreenId = useMemo(
+    () => findActiveReadyMadeScreenId(selectedScannerIds, allScannerIdSet),
+    [selectedScannerIds, allScannerIdSet],
+  );
   const selectedScannerDefinitions = useMemo(
     () => scannerDefinitions.filter((definition) => selectedScannerIdSet.has(definition.id)),
     [scannerDefinitions, selectedScannerIdSet],
@@ -292,16 +333,43 @@ export function ScannerWindow() {
     () => new Map(scannerDefinitions.map((definition) => [definition.id, definition])),
     [scannerDefinitions],
   );
-  const displayedResults = useMemo(
-    () => formulaResults ? results : filterScannerResults(results, scannerDefinitionById, {
+  const displayedResults = useMemo(() => {
+    if (formulaResults) return results;
+    const baseFiltered = filterScannerResults(results, scannerDefinitionById, {
       familyFilter,
       directionFilter,
       lifecycleStageFilter,
       minScore,
-      recentOnly,
-    }),
-    [results, scannerDefinitionById, familyFilter, directionFilter, lifecycleStageFilter, minScore, recentOnly, formulaResults],
-  );
+      recentOnly: false,
+    });
+    return filterPatternScannerExtras(baseFiltered, {
+      scaleFilter,
+      maxBreakoutDistancePct: parseOptionalPositiveFloat(maxBreakoutDistanceInput),
+      minVolumeRatio: parseOptionalPositiveFloat(minVolumeRatioInput),
+      recencyFilter,
+    });
+  }, [
+    results,
+    scannerDefinitionById,
+    familyFilter,
+    directionFilter,
+    lifecycleStageFilter,
+    minScore,
+    scaleFilter,
+    maxBreakoutDistanceInput,
+    minVolumeRatioInput,
+    recencyFilter,
+    formulaResults,
+  ]);
+  const hasActiveResultFilters =
+    familyFilter !== 'all' ||
+    directionFilter !== 'all' ||
+    lifecycleStageFilter !== 'all' ||
+    scaleFilter !== 'all' ||
+    minScore > 0 ||
+    maxBreakoutDistanceInput.trim() !== '' ||
+    minVolumeRatioInput.trim() !== '' ||
+    recencyFilter !== 'all';
   const patternMapEntries = useMemo(
     () =>
       buildScannerPatternMapEntries(results, scannerDefinitionById, {
@@ -326,6 +394,10 @@ export function ScannerWindow() {
   const chartPatternResults = useMemo(
     () => results.filter((result) => Boolean(result.chartPattern)),
     [results],
+  );
+  const stageSummaryCounts = useMemo(
+    () => summarizeLifecycleStageCounts(chartPatternResults),
+    [chartPatternResults],
   );
   const statsScopedResults = useMemo(() => {
     if (!patternStatsActiveChartOnly || !activeInstrument) {
@@ -376,6 +448,26 @@ export function ScannerWindow() {
     }
     return targets;
   }, [statsScopedResults, effectiveStatsBarsMap]);
+  const currentCardPageItems = useMemo(
+    () => paginatePatternResults(displayedResults, cardPage, cardPageSize).items,
+    [displayedResults, cardPage, cardPageSize],
+  );
+  const missingCardPageTargets = useMemo(() => {
+    if (resultsLayout !== 'cards' || formulaResults) return [];
+    const seen = new Set<string>();
+    const targets: Array<{ exchange: string; symbol: string; key: string }> = [];
+    for (const result of currentCardPageItems) {
+      const key = getInstrumentBarsKey(result.exchange, result.symbol);
+      if (seen.has(key) || effectiveStatsBarsMap.has(key)) continue;
+      seen.add(key);
+      targets.push({ exchange: result.exchange, symbol: result.symbol, key });
+    }
+    return targets;
+  }, [resultsLayout, formulaResults, currentCardPageItems, effectiveStatsBarsMap]);
+  const missingCardPageTargetsKey = useMemo(
+    () => missingCardPageTargets.map((target) => target.key).join('|'),
+    [missingCardPageTargets],
+  );
   const patternOutcomeStats = useMemo(
     () =>
       patternStatsExpanded && statsScopedResults.length > 0
@@ -450,6 +542,7 @@ export function ScannerWindow() {
     setDirectionFilter(config.directionFilter);
     setMinScore(config.minScore);
     setRecentOnly(config.recentOnly);
+    setRecencyFilter(config.recentOnly ? '1y' : 'all');
     setActiveSection(config.activeSection);
     setResultView(config.resultView);
     setPriorityFilter(config.priorityFilter);
@@ -608,9 +701,102 @@ export function ScannerWindow() {
 
   useEffect(() => {
     patternStatsHydrationIdRef.current += 1;
+    cardBarsHydrationIdRef.current += 1;
     setPatternStatsBars(new Map());
     setPatternStatsLoading(false);
-  }, [snapshot?.activeDatabasePath]);
+    setCardLoadingKeys(new Set());
+  }, [snapshot?.activeDatabasePath, resultPriceBasis]);
+
+  useEffect(() => {
+    setCardPage(1);
+  }, [
+    familyFilter,
+    directionFilter,
+    lifecycleStageFilter,
+    scaleFilter,
+    minScore,
+    maxBreakoutDistanceInput,
+    minVolumeRatioInput,
+    recencyFilter,
+    cardPageSize,
+    results,
+  ]);
+
+  useEffect(() => {
+    if (
+      !isOpen ||
+      activeSection !== 'results' ||
+      formulaResults ||
+      resultsLayout !== 'cards' ||
+      missingCardPageTargets.length === 0
+    ) {
+      return;
+    }
+    const api = getDesktopApi();
+    const scanDatabasePath = snapshot?.activeDatabasePath ?? null;
+    if (!api || !scanDatabasePath) return;
+
+    let cancelled = false;
+    const requestId = cardBarsHydrationIdRef.current + 1;
+    cardBarsHydrationIdRef.current = requestId;
+    const databaseGuard = createScanDatabaseGuard(scanDatabasePath, useChartStore);
+    const targetsToLoad = [...missingCardPageTargets];
+    setCardLoadingKeys(new Set(targetsToLoad.map((target) => target.key)));
+
+    void (async () => {
+      try {
+        const loaded = new Map<string, EodBar[]>();
+        const adjusted = resultPriceBasis === 'adjusted';
+        for (const target of targetsToLoad) {
+          if (cancelled || databaseGuard.changed || cardBarsHydrationIdRef.current !== requestId) {
+            return;
+          }
+          try {
+            const data = await api.getEodData({
+              symbol: target.symbol,
+              exchange: target.exchange,
+              to: toDate || undefined,
+              databasePath: scanDatabasePath,
+              ...(adjusted
+                ? { adjusted: true, includeDividendAdjustments: false, includeRightsAdjustments: true }
+                : { adjusted: false }),
+            });
+            if (cancelled || databaseGuard.changed || cardBarsHydrationIdRef.current !== requestId) {
+              return;
+            }
+            const bars = mapEodRowsToScannerBars(target.symbol, data.bars, null);
+            loaded.set(target.key, bars);
+          } catch {
+            loaded.set(target.key, []);
+          }
+        }
+        if (!cancelled && !databaseGuard.changed && cardBarsHydrationIdRef.current === requestId && loaded.size > 0) {
+          setPatternStatsBars((current) =>
+            mergeBoundedBarCache(current, loaded, SHARED_BAR_CACHE_MAX_ENTRIES),
+          );
+        }
+      } finally {
+        databaseGuard.dispose();
+        if (!cancelled && cardBarsHydrationIdRef.current === requestId) {
+          setCardLoadingKeys(new Set());
+        }
+      }
+    })();
+
+    return () => {
+      cancelled = true;
+      databaseGuard.dispose();
+    };
+  }, [
+    isOpen,
+    activeSection,
+    formulaResults,
+    resultsLayout,
+    missingCardPageTargetsKey,
+    snapshot?.activeDatabasePath,
+    resultPriceBasis,
+    toDate,
+  ]);
 
   // A native scan is bound to one registered database selection. The default
   // TypeScript scanner is not changed by this opt-in cancellation guard.
@@ -806,6 +992,33 @@ export function ScannerWindow() {
     }
   };
 
+  const handleSelectReadyMadeScreen = (screen: ReadyMadePatternScreen) => {
+    const ids = resolveReadyMadeScreenScannerIds(screen.id, allScannerIdSet);
+    if (ids.length === 0) return;
+    setSelectedScannerIds(ids);
+    setIncludeDevelopingPatterns(screen.includeDeveloping);
+    if (screen.defaultLifecycleFilter) {
+      setLifecycleStageFilter(screen.defaultLifecycleFilter);
+    }
+    setStatus(`Screen "${screen.label}" selected (${ids.length} scanners). Click Scan to run.`);
+  };
+
+  const handleStageTileClick = (stage: ResultLifecycleStageFilter) => {
+    setLifecycleStageFilter((current) => (stage === 'all' || current === stage ? 'all' : stage));
+  };
+
+  const handleResetResultFilters = () => {
+    setFamilyFilter('all');
+    setDirectionFilter('all');
+    setLifecycleStageFilter('all');
+    setScaleFilter('all');
+    setMinScore(0);
+    setMaxBreakoutDistanceInput('');
+    setMinVolumeRatioInput('');
+    setRecencyFilter('all');
+    setRecentOnly(false);
+  };
+
   const toggleScannerGroup = (group: ScannerGroup) => {
     const groupIds = group.definitions.map((definition) => definition.id);
     const allGroupSelected = groupIds.every((id) => selectedScannerIdSet.has(id));
@@ -849,7 +1062,9 @@ export function ScannerWindow() {
     setResultPriceBasis('raw');
     setResults([]);
     patternStatsHydrationIdRef.current += 1;
+    cardBarsHydrationIdRef.current += 1;
     setPatternStatsBars(new Map());
+    setCardLoadingKeys(new Set());
     setErrors([]);
     setStatus('Preparing formula scan…');
     const scanStartedAt = Date.now();
@@ -948,12 +1163,15 @@ export function ScannerWindow() {
     setErrors([]);
     setResults([]);
     patternStatsHydrationIdRef.current += 1;
+    cardBarsHydrationIdRef.current += 1;
     setPatternStatsBars(new Map());
+    setCardLoadingKeys(new Set());
     setFormulaResults(false);
     setResultPriceBasis(scanPriceBasis);
     setAlertTriggers([]);
     if (effectiveEvaluateHistory) {
       setRecentOnly(false);
+      setRecencyFilter('all');
     }
 
     try {
@@ -1440,11 +1658,9 @@ export function ScannerWindow() {
         }
       }
       if (!databaseGuard.changed && patternStatsHydrationIdRef.current === requestId && loaded.size > 0) {
-        setPatternStatsBars((current) => {
-          const next = new Map(current);
-          loaded.forEach((value, key) => next.set(key, value));
-          return next;
-        });
+        setPatternStatsBars((current) =>
+          mergeBoundedBarCache(current, loaded, Math.max(SHARED_BAR_CACHE_MAX_ENTRIES, current.size + loaded.size)),
+        );
       }
     } catch (error) {
       if (!databaseGuard.changed && patternStatsHydrationIdRef.current === requestId) {
@@ -1502,6 +1718,45 @@ export function ScannerWindow() {
       const message = error instanceof Error ? error.message : 'Failed to create scanner alert.';
       setStatus(message);
       addToast(message, 'error', 'Alerts');
+    }
+  };
+
+  const handleAddResultToWatchlist = async (watchlistId: number, instrument: InstrumentKey) => {
+    const expectedDatabasePath = snapshot?.activeDatabasePath ?? null;
+    if (!expectedDatabasePath) {
+      const message = 'Open a database before adding symbols to a watchlist.';
+      setStatus(message);
+      addToast(message, 'warning', 'Watchlist');
+      return;
+    }
+
+    const targetWatchlist = editableLocalWatchlists.find((candidate) => candidate.id === watchlistId);
+    if (!targetWatchlist) {
+      const message = 'Select an editable local watchlist to add this symbol.';
+      setStatus(message);
+      addToast(message, 'warning', 'Watchlist');
+      return;
+    }
+
+    if (isInstrumentInWatchlist(targetWatchlist, instrument)) {
+      const message = `${instrument.exchange}:${instrument.symbol} is already in "${targetWatchlist.name}".`;
+      setStatus(message);
+      addToast(message, 'info', 'Watchlist');
+      return;
+    }
+
+    try {
+      await addToWatchlist(watchlistId, instrument);
+      if (useChartStore.getState().snapshot?.activeDatabasePath !== expectedDatabasePath) {
+        return;
+      }
+      const message = `Added ${instrument.exchange}:${instrument.symbol} to "${targetWatchlist.name}".`;
+      setStatus(message);
+      addToast(message, 'success', 'Watchlist');
+    } catch (error) {
+      const message = error instanceof Error ? error.message : 'Failed to add symbol to watchlist.';
+      setStatus(message);
+      addToast(message, 'error', 'Watchlist');
     }
   };
 
@@ -1689,6 +1944,22 @@ export function ScannerWindow() {
                 >
                   ⚠️ 52W Low
                 </button>
+              </div>
+              <div style={dailyPresetBarContainerStyle} data-testid="scanner-ready-made-screens">
+                <span style={dailyPresetLabelStyle}>Ready-Made Screens:</span>
+                {READY_MADE_PATTERN_SCREENS.map((screen) => (
+                  <button
+                    key={screen.id}
+                    type="button"
+                    style={dailyPresetButtonStyle(activeReadyMadeScreenId === screen.id)}
+                    aria-pressed={activeReadyMadeScreenId === screen.id}
+                    disabled={running}
+                    onClick={() => handleSelectReadyMadeScreen(screen)}
+                    title={screen.description}
+                  >
+                    {screen.label}
+                  </button>
+                ))}
               </div>
               <div style={controlsStyle}>
                 <label style={fieldStyle}>
@@ -2011,7 +2282,67 @@ export function ScannerWindow() {
 
           {activeSection === 'results' ? (
             <>
+              {!formulaResults && chartPatternResults.length > 0 ? (
+                <div
+                  style={stageSummaryStripStyle}
+                  data-testid="scanner-stage-summary-strip"
+                  role="group"
+                  aria-label="Pattern lifecycle stage summary"
+                >
+                  {(
+                    [
+                      { id: 'all', label: 'All Patterns', count: stageSummaryCounts.total },
+                      { id: 'forming', label: 'Forming', count: stageSummaryCounts.forming },
+                      { id: 'near-breakout', label: 'Near Breakout', count: stageSummaryCounts.nearBreakout },
+                      { id: 'fresh-breakout', label: 'Fresh Breakout', count: stageSummaryCounts.freshBreakout },
+                      { id: 'retest', label: 'Retest', count: stageSummaryCounts.retest },
+                      { id: 'target-reached', label: 'Target Reached', count: stageSummaryCounts.targetReached },
+                      { id: 'failed-expired', label: 'Failed / Expired', count: stageSummaryCounts.failedExpired },
+                    ] as const
+                  ).map((tile) => {
+                    const active = lifecycleStageFilter === tile.id;
+                    return (
+                      <button
+                        key={tile.id}
+                        type="button"
+                        data-testid={`stage-tile-${tile.id}`}
+                        style={stageSummaryTileStyle(active, tile.id)}
+                        aria-pressed={active}
+                        onClick={() => handleStageTileClick(tile.id)}
+                      >
+                        <span style={stageSummaryTileLabelStyle}>{tile.label}</span>
+                        <strong style={stageSummaryTileCountStyle}>{tile.count}</strong>
+                      </button>
+                    );
+                  })}
+                </div>
+              ) : null}
               {!formulaResults ? <div style={filterBarStyle}>
+                <div
+                  style={layoutToggleGroupStyle}
+                  role="group"
+                  aria-label="Results display layout"
+                  data-testid="scanner-results-layout-toggle"
+                >
+                  <button
+                    type="button"
+                    data-testid="scanner-layout-table-button"
+                    style={dailyPresetButtonStyle(resultsLayout === 'table')}
+                    aria-pressed={resultsLayout === 'table'}
+                    onClick={() => setResultsLayout('table')}
+                  >
+                    Table View
+                  </button>
+                  <button
+                    type="button"
+                    data-testid="scanner-layout-cards-button"
+                    style={dailyPresetButtonStyle(resultsLayout === 'cards')}
+                    aria-pressed={resultsLayout === 'cards'}
+                    onClick={() => setResultsLayout('cards')}
+                  >
+                    Chart Cards
+                  </button>
+                </div>
                 <label style={filterFieldStyle}>
                   <span style={labelStyle}>Family</span>
                   <select
@@ -2049,26 +2380,49 @@ export function ScannerWindow() {
                     onChange={(event) => setLifecycleStageFilter(event.target.value as ResultLifecycleStageFilter)}
                   >
                     <option value="all">All</option>
-                    <option value="developing">Developing / Near Breakout</option>
+                    <option value="developing">Developing &amp; Near Breakout</option>
+                    <option value="forming">Forming (Developing)</option>
+                    <option value="near-breakout">Near Breakout</option>
                     <option value="active">Active Breakout / Retest</option>
+                    <option value="fresh-breakout">Fresh Breakout / Confirmed</option>
+                    <option value="retest">Retest</option>
                     <option value="target-reached">Target Reached</option>
                     <option value="failed-expired">Failed / Expired</option>
+                    <option value="failed">Failed only</option>
                   </select>
                 </label>
-                <label style={filterFieldStyle}>
-                  <span style={labelStyle}>View</span>
+                <label style={compactFilterFieldStyle}>
+                  <span style={labelStyle}>Scale</span>
                   <select
                     style={filterInputStyle}
-                    value={resultView}
-                    onChange={(event) => setResultView(event.target.value as ResultViewPreset)}
+                    data-testid="scanner-scale-filter"
+                    value={scaleFilter}
+                    onChange={(event) => setScaleFilter(event.target.value as ResultScaleFilter)}
                   >
-                    <option value="compact">Compact</option>
-                    <option value="pattern-detail">Pattern Detail</option>
-                    <option value="values">Values</option>
-                    <option value="debug">Debug</option>
+                    <option value="all">All scales</option>
+                    <option value="micro">Micro</option>
+                    <option value="small">Small</option>
+                    <option value="medium">Medium</option>
+                    <option value="large">Large</option>
+                    <option value="major">Major</option>
                   </select>
                 </label>
-                <label style={filterFieldStyle}>
+                {resultsLayout === 'table' ? (
+                  <label style={filterFieldStyle}>
+                    <span style={labelStyle}>View</span>
+                    <select
+                      style={filterInputStyle}
+                      value={resultView}
+                      onChange={(event) => setResultView(event.target.value as ResultViewPreset)}
+                    >
+                      <option value="compact">Compact</option>
+                      <option value="pattern-detail">Pattern Detail</option>
+                      <option value="values">Values</option>
+                      <option value="debug">Debug</option>
+                    </select>
+                  </label>
+                ) : null}
+                <label style={compactFilterFieldStyle}>
                   <span style={labelStyle}>Min Score</span>
                   <input
                     type="number"
@@ -2079,10 +2433,64 @@ export function ScannerWindow() {
                     onChange={(event) => setMinScore(Math.min(100, parsePositiveInteger(event.target.value, 0, 0)))}
                   />
                 </label>
-                <label style={checkboxFieldStyle}>
-                  <input type="checkbox" checked={recentOnly} onChange={(event) => setRecentOnly(event.target.checked)} />
-                  <span>Recent only</span>
+                <label style={compactFilterFieldStyle} title="Maximum distance (%) from breakout trigger for developing / near-breakout setups">
+                  <span style={labelStyle}>Max Dist %</span>
+                  <input
+                    type="number"
+                    min={0}
+                    max={100}
+                    step={0.5}
+                    placeholder="Any"
+                    style={filterInputStyle}
+                    data-testid="scanner-max-distance-input"
+                    value={maxBreakoutDistanceInput}
+                    onChange={(event) => setMaxBreakoutDistanceInput(event.target.value)}
+                  />
                 </label>
+                <label style={compactFilterFieldStyle} title="Minimum volume ratio (e.g. 1.5 for 1.5x average volume). Leave blank to include zero-volume indices.">
+                  <span style={labelStyle}>Min Vol ×</span>
+                  <input
+                    type="number"
+                    min={0}
+                    step={0.1}
+                    placeholder="Any"
+                    style={filterInputStyle}
+                    data-testid="scanner-min-volume-ratio-input"
+                    value={minVolumeRatioInput}
+                    onChange={(event) => setMinVolumeRatioInput(event.target.value)}
+                  />
+                </label>
+                <label style={filterFieldStyle}>
+                  <span style={labelStyle}>Period</span>
+                  <select
+                    style={filterInputStyle}
+                    data-testid="scanner-recency-filter"
+                    value={recencyFilter}
+                    onChange={(event) => {
+                      const next = event.target.value as ResultRecencyFilter;
+                      setRecencyFilter(next);
+                      setRecentOnly(next !== 'all');
+                    }}
+                  >
+                    <option value="all">All dates</option>
+                    <option value="latest">Latest bar</option>
+                    <option value="5d">Last 5 sessions</option>
+                    <option value="10d">Last 10 sessions</option>
+                    <option value="20d">Last 20 sessions</option>
+                    <option value="3m">Last 3 months</option>
+                    <option value="1y">Last 1 year</option>
+                  </select>
+                </label>
+                {hasActiveResultFilters ? (
+                  <button
+                    type="button"
+                    style={secondaryButtonStyle}
+                    data-testid="scanner-reset-filters-button"
+                    onClick={handleResetResultFilters}
+                  >
+                    Reset filters
+                  </button>
+                ) : null}
                 <span style={filterSummaryStyle}>
                   Showing {displayedResults.length} of {results.length} matches
                 </span>
@@ -2323,6 +2731,82 @@ export function ScannerWindow() {
                             </tr>
                           </tbody>
                         </table>
+                        {(patternOutcomeStats.volumeBreakdowns.length > 0 ||
+                          patternOutcomeStats.regimeBreakdowns.length > 0) ? (
+                          <div
+                            style={{
+                              display: 'grid',
+                              gridTemplateColumns: 'repeat(auto-fit, minmax(340px, 1fr))',
+                              gap: 10,
+                              marginTop: 10,
+                            }}
+                          >
+                            {patternOutcomeStats.volumeBreakdowns.length > 0 ? (
+                              <table style={statsTableStyle} data-testid="scanner-pattern-volume-breakdowns">
+                                <thead>
+                                  <tr>
+                                    <th style={statsThStyle}>Volume Confirmation</th>
+                                    <th style={statsThNumStyle}>Total</th>
+                                    <th style={statsThNumStyle}>Win</th>
+                                    <th style={statsThNumStyle}>Loss</th>
+                                    <th style={statsThNumStyle}>Win %</th>
+                                    <th style={statsThNumStyle}>5d</th>
+                                    <th style={statsThNumStyle}>20d</th>
+                                    <th style={statsThNumStyle}>MFE</th>
+                                    <th style={statsThNumStyle}>MAE</th>
+                                  </tr>
+                                </thead>
+                                <tbody>
+                                  {patternOutcomeStats.volumeBreakdowns.map((item) => (
+                                    <tr key={item.bucket}>
+                                      <td style={statsTdStyle}>{item.label}</td>
+                                      <td style={statsTdNumStyle}>{item.totalEpisodes}</td>
+                                      <td style={statsTdNumStyle}>{item.targetReachedCount}</td>
+                                      <td style={statsTdNumStyle}>{item.failedCount}</td>
+                                      <td style={statsTdNumStyle}>{formatOutcomePct(item.winRatePct, false, 1)}</td>
+                                      <td style={statsTdNumStyle}>{formatOutcomePct(item.forwardReturns[5]?.meanPct ?? null, true, 1)}</td>
+                                      <td style={statsTdNumStyle}>{formatOutcomePct(item.forwardReturns[20]?.meanPct ?? null, true, 1)}</td>
+                                      <td style={statsTdNumStyle}>{formatOutcomePct(item.avgMfePct, true, 1)}</td>
+                                      <td style={statsTdNumStyle}>{formatOutcomePct(item.avgMaePct, true, 1)}</td>
+                                    </tr>
+                                  ))}
+                                </tbody>
+                              </table>
+                            ) : null}
+                            {patternOutcomeStats.regimeBreakdowns.length > 0 ? (
+                              <table style={statsTableStyle} data-testid="scanner-pattern-regime-breakdowns">
+                                <thead>
+                                  <tr>
+                                    <th style={statsThStyle}>Market Regime (50-SMA)</th>
+                                    <th style={statsThNumStyle}>Total</th>
+                                    <th style={statsThNumStyle}>Win</th>
+                                    <th style={statsThNumStyle}>Loss</th>
+                                    <th style={statsThNumStyle}>Win %</th>
+                                    <th style={statsThNumStyle}>5d</th>
+                                    <th style={statsThNumStyle}>20d</th>
+                                    <th style={statsThNumStyle}>MFE</th>
+                                    <th style={statsThNumStyle}>MAE</th>
+                                  </tr>
+                                </thead>
+                                <tbody>
+                                  {patternOutcomeStats.regimeBreakdowns.map((item) => (
+                                    <tr key={item.regime}>
+                                      <td style={statsTdStyle}>{item.label}</td>
+                                      <td style={statsTdNumStyle}>{item.totalEpisodes}</td>
+                                      <td style={statsTdNumStyle}>{item.targetReachedCount}</td>
+                                      <td style={statsTdNumStyle}>{item.failedCount}</td>
+                                      <td style={statsTdNumStyle}>{formatOutcomePct(item.winRatePct, false, 1)}</td>
+                                      <td style={statsTdNumStyle}>{formatOutcomePct(item.forwardReturns[5]?.meanPct ?? null, true, 1)}</td>
+                                      <td style={statsTdNumStyle}>{formatOutcomePct(item.forwardReturns[20]?.meanPct ?? null, true, 1)}</td>
+                                      <td style={statsTdNumStyle}>{formatOutcomePct(item.avgMfePct, true, 1)}</td>
+                                      <td style={statsTdNumStyle}>{formatOutcomePct(item.avgMaePct, true, 1)}</td>
+                                    </tr>
+                                  ))}
+                                </tbody>
+                              </table>
+                            ) : null}
+                          </div>
+                        ) : null}
                         <div style={{ marginTop: 6, fontSize: 11, color: 'var(--text-dim)' }}>
                           Win % = Win / (Win + Loss) over resolved trades only; Expired and Open (active/developing/un-evaluated) episodes are tracked separately and incomplete forward windows are excluded.
                         </div>
@@ -2350,132 +2834,165 @@ export function ScannerWindow() {
                 </div>
               ) : null}
 
-              <div style={tableWrapStyle}>
-                <table style={tableStyle}>
-                  <thead>
-                    <tr>
-                      <th style={thStyle}>Symbol</th>
-                      <th style={thStyle}>Scanner</th>
-                      <th style={thStyle}>Direction</th>
-                      <th style={thStyle}>Score</th>
-                      <th style={thStyle}>Date</th>
-                      {resultsTableView === 'compact' ? null : <th style={thStyle}>Reasons</th>}
-                      {resultsTableView === 'pattern-detail' ? <th style={thStyle}>Pattern Detail</th> : null}
-                      {resultsTableView === 'values' || resultsTableView === 'debug' ? <th style={thStyle}>Values</th> : null}
-                      {resultsTableView === 'debug' ? (
-                        <>
-                          <th style={thStyle}>Scanner Id</th>
-                          <th style={thStyle}>Source</th>
-                          <th style={thStyle}>Generated</th>
-                        </>
-                      ) : null}
-                      <th style={thStyle}>Chart</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {displayedResults.length === 0 ? (
+              {!formulaResults && resultsLayout === 'cards' ? (
+                <PatternChartCardGrid
+                  results={displayedResults}
+                  totalUnfilteredCount={results.length}
+                  barsMap={effectiveStatsBarsMap}
+                  loadingKeys={cardLoadingKeys}
+                  page={cardPage}
+                  pageSize={cardPageSize}
+                  selectedResultKey={selectedPatternMapResultKey}
+                  editableWatchlists={editableLocalWatchlists}
+                  watchlistActionDisabled={!snapshot?.activeDatabasePath}
+                  getResultKey={scannerResultKey}
+                  onPageChange={setCardPage}
+                  onPageSizeChange={setCardPageSize}
+                  onOpenChart={(result) => void handleShowOnChart(result)}
+                  onCreateAlert={(result) => void handleCreateScannerAlert(result)}
+                  onAddToWatchlist={(watchlistId, instrument) =>
+                    void handleAddResultToWatchlist(watchlistId, instrument)
+                  }
+                />
+              ) : (
+                <div style={tableWrapStyle}>
+                  <table style={tableStyle}>
+                    <thead>
                       <tr>
-                        <td style={emptyCellStyle} colSpan={getResultViewColumnCount(resultsTableView)}>
-                          {results.length === 0 ? 'No scanner matches yet.' : 'No matches for the current filters.'}
-                        </td>
+                        <th style={thStyle}>Symbol</th>
+                        <th style={thStyle}>Scanner</th>
+                        <th style={thStyle}>Direction</th>
+                        <th style={thStyle}>Score</th>
+                        <th style={thStyle}>Date</th>
+                        {resultsTableView === 'compact' ? null : <th style={thStyle}>Reasons</th>}
+                        {resultsTableView === 'pattern-detail' ? <th style={thStyle}>Pattern Detail</th> : null}
+                        {resultsTableView === 'values' || resultsTableView === 'debug' ? <th style={thStyle}>Values</th> : null}
+                        {resultsTableView === 'debug' ? (
+                          <>
+                            <th style={thStyle}>Scanner Id</th>
+                            <th style={thStyle}>Source</th>
+                            <th style={thStyle}>Generated</th>
+                          </>
+                        ) : null}
+                        <th style={thStyle}>Chart</th>
                       </tr>
-                    ) : (
-                      displayedResults.map((result) => (
-                        <tr
-                          key={scannerResultKey(result)}
-                          style={selectedPatternMapResultKey === scannerResultKey(result) ? patternMapSelectedRowStyle : undefined}
-                        >
-                          <td style={tdStyle}>{result.exchange}:{result.symbol}</td>
-                          <td style={tdStyle}>
-                            <div>{result.scannerName}</div>
-                            <div style={cellMetaStyle}>
-                              {formatResultGroupLabel(result, scannerDefinitionById)}
-                            </div>
-                          </td>
-                          <td style={tdStyle}>{result.direction ?? '-'}</td>
-                          <td style={tdStyle}>{result.score ?? '-'}</td>
-                          <td style={tdStyle}>
-                            <div>{result.date}</div>
-                            {result.history ? (
-                              <div style={cellMetaStyle}>
-                                {result.history.matchCount} match{result.history.matchCount === 1 ? '' : 'es'} through {result.history.lastMatchedDate}
-                              </div>
-                            ) : null}
-                          </td>
-                          {resultsTableView === 'compact' ? null : <td style={tdStyle}>{result.reasons?.join('; ') ?? ''}</td>}
-                          {resultsTableView === 'pattern-detail' ? (
-                            <td style={tdStyle}>
-                              {result.chartPattern ? (
-                                <div style={patternDetailCellStyle}>
-                                  <div style={patternDetailHeaderStyle}>
-                                    {result.chartPattern.lifecycle ? (
-                                      <span
-                                        style={lifecycleStageBadgeStyle(result.chartPattern.lifecycle.stage)}
-                                        data-testid="pattern-lifecycle-badge"
-                                      >
-                                        {formatLifecycleStageBadgeText(result.chartPattern.lifecycle.stage)}
-                                      </span>
-                                    ) : null}
-                                    {formatBreakoutDistance(result.chartPattern.lifecycle) ? (
-                                      <span style={patternDetailMetaChipStyle} data-testid="pattern-breakout-distance">
-                                        Dist: {formatBreakoutDistance(result.chartPattern.lifecycle)}
-                                      </span>
-                                    ) : null}
-                                    {result.chartPattern.patternScale ? (
-                                      <span style={patternDetailMetaChipStyle} data-testid="pattern-scale-chip">
-                                        {formatPatternScaleLabel(result.chartPattern.patternScale)}
-                                        {typeof result.chartPattern.patternSpanBars === 'number'
-                                          ? ` (${result.chartPattern.patternSpanBars}b)`
-                                          : ''}
-                                      </span>
-                                    ) : null}
-                                    {typeof result.chartPattern.qualityScore === 'number' ? (
-                                      <span style={patternDetailMetaChipStyle} data-testid="pattern-quality-score">
-                                        Quality: {result.chartPattern.qualityScore}/100
-                                      </span>
-                                    ) : null}
-                                  </div>
-                                  <div style={cellMetaStyle}>{formatPatternDetails(result)}</div>
-                                </div>
-                              ) : (
-                                formatPatternDetails(result)
-                              )}
-                            </td>
-                          ) : null}
-                          {resultsTableView === 'values' || resultsTableView === 'debug' ? (
-                            <td style={tdStyle}>{formatValues(result.values)}</td>
-                          ) : null}
-                          {resultsTableView === 'debug' ? (
-                            <>
-                              <td style={tdStyle}>{result.scannerId}</td>
-                              <td style={tdStyle}>{result.source ?? '-'}</td>
-                              <td style={tdStyle}>{formatGeneratedAt(result.generatedAt)}</td>
-                            </>
-                          ) : null}
-                          <td style={tdStyle}>
-                            <button
-                              type="button"
-                              style={linkButtonStyle}
-                              onClick={() => void handleShowOnChart(result)}
-                            >
-                              Show
-                            </button>
-                            {result.scannerId !== CUSTOM_FORMULA_SCANNER_ID ? (
-                              <button
-                                type="button"
-                                style={linkButtonStyle}
-                                onClick={() => void handleCreateScannerAlert(result)}
-                              >
-                                Alert
-                              </button>
-                            ) : null}
+                    </thead>
+                    <tbody>
+                      {displayedResults.length === 0 ? (
+                        <tr>
+                          <td style={emptyCellStyle} colSpan={getResultViewColumnCount(resultsTableView)}>
+                            {results.length === 0 ? 'No scanner matches yet.' : 'No matches for the current filters.'}
                           </td>
                         </tr>
-                      ))
-                    )}
-                  </tbody>
-                </table>
-              </div>
+                      ) : (
+                        displayedResults.map((result) => (
+                          <tr
+                            key={scannerResultKey(result)}
+                            style={selectedPatternMapResultKey === scannerResultKey(result) ? patternMapSelectedRowStyle : undefined}
+                          >
+                            <td style={tdStyle}>{result.exchange}:{result.symbol}</td>
+                            <td style={tdStyle}>
+                              <div>{result.scannerName}</div>
+                              <div style={cellMetaStyle}>
+                                {formatResultGroupLabel(result, scannerDefinitionById)}
+                              </div>
+                            </td>
+                            <td style={tdStyle}>{result.direction ?? '-'}</td>
+                            <td style={tdStyle}>{result.score ?? '-'}</td>
+                            <td style={tdStyle}>
+                              <div>{result.date}</div>
+                              {result.history ? (
+                                <div style={cellMetaStyle}>
+                                  {result.history.matchCount} match{result.history.matchCount === 1 ? '' : 'es'} through {result.history.lastMatchedDate}
+                                </div>
+                              ) : null}
+                            </td>
+                            {resultsTableView === 'compact' ? null : <td style={tdStyle}>{result.reasons?.join('; ') ?? ''}</td>}
+                            {resultsTableView === 'pattern-detail' ? (
+                              <td style={tdStyle}>
+                                {result.chartPattern ? (
+                                  <div style={patternDetailCellStyle}>
+                                    <div style={patternDetailHeaderStyle}>
+                                      {result.chartPattern.lifecycle ? (
+                                        <span
+                                          style={lifecycleStageBadgeStyle(result.chartPattern.lifecycle.stage)}
+                                          data-testid="pattern-lifecycle-badge"
+                                        >
+                                          {formatLifecycleStageBadgeText(result.chartPattern.lifecycle.stage)}
+                                        </span>
+                                      ) : null}
+                                      {formatBreakoutDistance(result.chartPattern.lifecycle) ? (
+                                        <span style={patternDetailMetaChipStyle} data-testid="pattern-breakout-distance">
+                                          Dist: {formatBreakoutDistance(result.chartPattern.lifecycle)}
+                                        </span>
+                                      ) : null}
+                                      {result.chartPattern.patternScale ? (
+                                        <span style={patternDetailMetaChipStyle} data-testid="pattern-scale-chip">
+                                          {formatPatternScaleLabel(result.chartPattern.patternScale)}
+                                          {typeof result.chartPattern.patternSpanBars === 'number'
+                                            ? ` (${result.chartPattern.patternSpanBars}b)`
+                                            : ''}
+                                        </span>
+                                      ) : null}
+                                      {typeof result.chartPattern.qualityScore === 'number' ? (
+                                        <span style={patternDetailMetaChipStyle} data-testid="pattern-quality-score">
+                                          Quality: {result.chartPattern.qualityScore}/100
+                                        </span>
+                                      ) : null}
+                                    </div>
+                                    <div style={cellMetaStyle}>{formatPatternDetails(result)}</div>
+                                  </div>
+                                ) : (
+                                  formatPatternDetails(result)
+                                )}
+                              </td>
+                            ) : null}
+                            {resultsTableView === 'values' || resultsTableView === 'debug' ? (
+                              <td style={tdStyle}>{formatValues(result.values)}</td>
+                            ) : null}
+                            {resultsTableView === 'debug' ? (
+                              <>
+                                <td style={tdStyle}>{result.scannerId}</td>
+                                <td style={tdStyle}>{result.source ?? '-'}</td>
+                                <td style={tdStyle}>{formatGeneratedAt(result.generatedAt)}</td>
+                              </>
+                            ) : null}
+                            <td style={tdStyle}>
+                              <div style={rowActionsStyle}>
+                                <button
+                                  type="button"
+                                  style={linkButtonStyle}
+                                  onClick={() => void handleShowOnChart(result)}
+                                >
+                                  Show
+                                </button>
+                                <ScannerWatchlistMenu
+                                  instrument={{ exchange: result.exchange, symbol: result.symbol }}
+                                  editableWatchlists={editableLocalWatchlists}
+                                  disabled={!snapshot?.activeDatabasePath}
+                                  compact
+                                  onAddToWatchlist={(watchlistId, instrument) =>
+                                    void handleAddResultToWatchlist(watchlistId, instrument)
+                                  }
+                                />
+                                {result.scannerId !== CUSTOM_FORMULA_SCANNER_ID ? (
+                                  <button
+                                    type="button"
+                                    style={linkButtonStyle}
+                                    onClick={() => void handleCreateScannerAlert(result)}
+                                  >
+                                    Alert
+                                  </button>
+                                ) : null}
+                              </div>
+                            </td>
+                          </tr>
+                        ))
+                      )}
+                    </tbody>
+                  </table>
+                </div>
+              )}
             </>
           ) : null}
 
@@ -3027,6 +3544,14 @@ function buildExchangeOptions(availableExchanges: readonly string[], selectedExc
   return base;
 }
 
+function parseOptionalPositiveFloat(value: string): number | null {
+  const trimmed = value.trim();
+  if (!trimmed) return null;
+  const parsed = Number(trimmed);
+  if (!Number.isFinite(parsed) || parsed <= 0) return null;
+  return parsed;
+}
+
 function formatValues(values: ScannerResult['values']): string {
   if (!values) return '';
   return Object.entries(values)
@@ -3156,7 +3681,8 @@ function filterScannerResults(
     if (options.familyFilter !== 'all' && options.familyFilter !== family) return false;
     if (options.directionFilter !== 'all' && result.direction !== options.directionFilter) return false;
     if (options.lifecycleStageFilter && !matchesLifecycleStageFilter(result, options.lifecycleStageFilter)) return false;
-    if ((result.score ?? 0) < options.minScore) return false;
+    const effectiveScore = result.chartPattern?.qualityScore ?? result.score ?? 0;
+    if (effectiveScore < options.minScore) return false;
     if (recentCutoff && result.date < recentCutoff) return false;
     return true;
   });
@@ -3545,6 +4071,13 @@ const linkButtonStyle: React.CSSProperties = {
   fontWeight: 700,
 };
 
+const rowActionsStyle: React.CSSProperties = {
+  display: 'flex',
+  flexWrap: 'wrap',
+  alignItems: 'center',
+  gap: 4,
+};
+
 const metaStyle: React.CSSProperties = {
   display: 'flex',
   flexWrap: 'wrap',
@@ -3573,9 +4106,21 @@ const filterBarStyle: React.CSSProperties = {
   alignItems: 'end',
 };
 
+const layoutToggleGroupStyle: React.CSSProperties = {
+  display: 'inline-flex',
+  gap: 4,
+  alignItems: 'center',
+  height: 30,
+};
+
 const filterFieldStyle: React.CSSProperties = {
   ...fieldStyle,
-  width: 160,
+  width: 150,
+};
+
+const compactFilterFieldStyle: React.CSSProperties = {
+  ...fieldStyle,
+  width: 100,
 };
 
 const filterInputStyle: React.CSSProperties = {
@@ -3599,6 +4144,55 @@ const filterSummaryStyle: React.CSSProperties = {
   color: 'var(--text-dim)',
   fontSize: 12,
 };
+
+const stageSummaryStripStyle: React.CSSProperties = {
+  display: 'flex',
+  flexWrap: 'wrap',
+  gap: 8,
+  alignItems: 'stretch',
+};
+
+const stageSummaryTileLabelStyle: React.CSSProperties = {
+  fontSize: 10,
+  color: 'var(--text-dim)',
+  whiteSpace: 'nowrap',
+};
+
+const stageSummaryTileCountStyle: React.CSSProperties = {
+  fontSize: 14,
+  fontVariantNumeric: 'tabular-nums',
+  lineHeight: 1.1,
+};
+
+function stageSummaryTileStyle(
+  active: boolean,
+  stageId: ResultLifecycleStageFilter,
+): React.CSSProperties {
+  let accentBorder = 'var(--accent)';
+  if (stageId === 'forming') accentBorder = '#60a5fa';
+  else if (stageId === 'near-breakout') accentBorder = '#f59e0b';
+  else if (stageId === 'fresh-breakout' || stageId === 'retest') accentBorder = '#34d399';
+  else if (stageId === 'target-reached') accentBorder = '#4ade80';
+  else if (stageId === 'failed-expired' || stageId === 'failed') accentBorder = '#f87171';
+
+  return {
+    display: 'flex',
+    flexDirection: 'column',
+    alignItems: 'flex-start',
+    justifyContent: 'center',
+    gap: 2,
+    minWidth: 96,
+    padding: '6px 10px',
+    borderRadius: 4,
+    background: active ? 'var(--accent-soft)' : 'var(--bg2)',
+    color: 'var(--text)',
+    border: `1px solid ${active ? accentBorder : 'var(--border)'}`,
+    borderLeftWidth: 3,
+    borderLeftColor: accentBorder,
+    cursor: 'pointer',
+    textAlign: 'left',
+  };
+}
 
 const warningBoxStyle: React.CSSProperties = {
   border: '1px solid var(--border2)',

@@ -21,9 +21,24 @@ import type {
 export type ResultLifecycleStageFilter =
   | 'all'
   | 'developing'
+  | 'forming'
+  | 'near-breakout'
   | 'active'
+  | 'fresh-breakout'
+  | 'retest'
   | 'target-reached'
-  | 'failed-expired';
+  | 'failed-expired'
+  | 'failed';
+
+export interface LifecycleStageSummaryCounts {
+  total: number;
+  forming: number;
+  nearBreakout: number;
+  freshBreakout: number;
+  retest: number;
+  targetReached: number;
+  failedExpired: number;
+}
 
 export interface ScannerChartPatternEnrichmentInput {
   results: ScannerResult[];
@@ -61,13 +76,69 @@ export function matchesLifecycleStageFilter(
   switch (filter) {
     case 'developing':
       return stage === 'developing' || stage === 'near-breakout';
+    case 'forming':
+      return stage === 'developing';
+    case 'near-breakout':
+      return stage === 'near-breakout';
     case 'active':
       return stage === 'breakout' || stage === 'confirmed' || stage === 'retest';
+    case 'fresh-breakout':
+      return stage === 'breakout' || stage === 'confirmed';
+    case 'retest':
+      return stage === 'retest';
     case 'target-reached':
       return stage === 'target-reached';
     case 'failed-expired':
       return stage === 'failed' || stage === 'expired';
+    case 'failed':
+      return stage === 'failed';
   }
+}
+
+export function summarizeLifecycleStageCounts(
+  results: readonly ScannerResult[],
+): LifecycleStageSummaryCounts {
+  const counts: LifecycleStageSummaryCounts = {
+    total: 0,
+    forming: 0,
+    nearBreakout: 0,
+    freshBreakout: 0,
+    retest: 0,
+    targetReached: 0,
+    failedExpired: 0,
+  };
+
+  for (const result of results) {
+    if (!result.chartPattern) continue;
+    counts.total += 1;
+    const stage = result.chartPattern.lifecycle?.stage;
+    switch (stage) {
+      case 'developing':
+        counts.forming += 1;
+        break;
+      case 'near-breakout':
+        counts.nearBreakout += 1;
+        break;
+      case 'breakout':
+      case 'confirmed':
+        counts.freshBreakout += 1;
+        break;
+      case 'retest':
+        counts.retest += 1;
+        break;
+      case 'target-reached':
+        counts.targetReached += 1;
+        break;
+      case 'failed':
+      case 'expired':
+        counts.failedExpired += 1;
+        break;
+      default:
+        break;
+    }
+  }
+
+  return counts;
 }
 
 export function formatPatternScaleLabel(scale: ChartPatternScale): string {

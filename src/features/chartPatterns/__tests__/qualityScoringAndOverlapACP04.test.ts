@@ -311,6 +311,7 @@ describe('ACP-04B: Nest-aware overlap resolution and Toolbar preferences', () =>
     );
 
     const customPrefs = {
+      ...DEFAULT_TOOLBAR_CHART_PATTERN_PREFERENCES,
       displayMode: 'latest-only' as const,
       enabledScales: ['small', 'medium', 'large', 'major'] as const,
       sensitivity: 'conservative' as const,
@@ -319,7 +320,12 @@ describe('ACP-04B: Nest-aware overlap resolution and Toolbar preferences', () =>
       lifecycleFilter: 'all' as const,
     };
     writeStoredToolbarChartPatternPreferences(
-      { ...customPrefs, enabledScales: [...customPrefs.enabledScales] },
+      {
+        ...customPrefs,
+        enabledScales: [...customPrefs.enabledScales],
+        enabledStages: [...customPrefs.enabledStages],
+        drawingOptions: { ...customPrefs.drawingOptions },
+      },
       mockStorage,
     );
     expect(store.has(TOOLBAR_CHART_PATTERN_PREFS_STORAGE_KEY)).toBe(true);
@@ -371,7 +377,12 @@ describe('ACP-04B: Nest-aware overlap resolution and Toolbar preferences', () =>
     const filtered = applyToolbarChartPatternPreferences(
       [microHigh, smallLow, mediumHigh],
       bars,
-      { ...customPrefs, enabledScales: [...customPrefs.enabledScales] },
+      {
+        ...customPrefs,
+        enabledScales: [...customPrefs.enabledScales],
+        enabledStages: [...customPrefs.enabledStages],
+        drawingOptions: { ...customPrefs.drawingOptions },
+      },
     );
     expect(filtered.map((r) => r.scannerId)).toEqual(['chart_double_bottom']);
 

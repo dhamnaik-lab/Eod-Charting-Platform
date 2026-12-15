@@ -1,3 +1,12 @@
+## Visual Pattern Scanner (`ACP-06B1`–`ACP-06B3`), Recognizer Controls (`ACP-05C`) & Causal Breakdowns (`ACP-09B`) — PR #239 Ready for Merge (15 December 2026 IST)
+
+**Stacked TypeScript/React PR `#239` (`feat/acp05c-acp09b-recognizer-controls-and-breakdowns`, off `main @ e617d38a`) passed `Renderer CI` (Vitest, `tsc --noEmit`, `vite build`) with zero Rust or Canvas engine changes.**
+
+- **Included scope:** `ACP-06B1` (Stage Summary Strip, 6 Ready-Made Screens, expanded Pattern Filters), `ACP-06B2` (Paginated Miniature SVG Chart Cards + shared 64-symbol lazy bar cache), `ACP-06B3` (Direct local `+ Watchlist` action excluding read-only official lists), `ACP-05C` (`Study`/`Trading` Mode, 8 per-stage checkboxes including `Expired`, `Targets` display modes, 6 granular `Drawing Options` enforced in `ChartCanvas.tsx`), and `ACP-09B` (strictly causal `Volume Confirmation` & `Market Regime` outcome breakdown tables in `ScannerWindow.tsx`).
+- **Records:** [ACP-06B1](docs/changes/2026-12-15_ACP06B1_PATTERN_SCANNER_DASHBOARD_AND_FILTERS.md) · [ACP-06B2](docs/changes/2026-12-15_ACP06B2_PATTERN_CHART_CARDS.md) · [ACP-06B3](docs/changes/2026-12-15_ACP06B3_SCANNER_WATCHLIST_ACTION.md) · [ACP-05C & ACP-09B](docs/changes/2026-12-15_ACP05C_ACP09B_RECOGNIZER_CONTROLS_AND_BREAKDOWNS.md)
+
+---
+
 ## Whitebox Security Audit Closeout (#230–#233) & ACP Integration (#234) — Merged on `main @ e617d38a` (14 December 2026 IST)
 
 **All four whitebox security audit PRs (`#230`–`#233`) and Auto Chart Patterns integration PR `#234` are merged into `main` (`e617d38a8c7b8336b5e8410d3736545621fd2809`).**
@@ -68,11 +77,27 @@
 - **Narrow fix:** Added symmetric `bse_catalog_isin_duplicate_pair_matches` in `compound_scan_members_are_equivalent` (requiring `BSE_API`, identical 6-digit `bse_scrip_code`, identical ordinary `symbol` excluding `#`, distinct non-empty normalized catalog ISINs, matching `price_factor` and normalized `purpose_raw`, unique active ordinary BSE owner in `instruments`, clean `BSE_API` evidence with `symbol_seen = code` and `isin_seen IS NULL` on both imports, and a unique matching canonical action in `corporate_actions` linked to at least one member without contradiction). Closed the reverse `(None, Some(_))` stale-scan gap in `ensure_compound_scan_fingerprint_current`. Verified in an isolated fixture that `approve_corporate_action_import_internal` links #46968 to #16427 via `find_existing_corporate_action` with `approved_record: None`, zero new `corporate_actions` rows, unchanged #46946 and preserved #90680/#90705 evidence.
 - **Offline validation:** Pre-edit backups `backups/pre_opencode_changes_20261213_162831_JOJODuplicateScan`, `backups/pre_opencode_changes_20261213_172159_JOJONativeAcceptance`, and `backups/pre_opencode_changes_20261213_174952_JOJOLiveDisposition`. Canonical `rustfmt --edition 2021 --check src-tauri-shell/src/database/corporate_action_imports.rs` PASS. Serial `scripts/Invoke-EOD-SharedCargo.ps1` (`Preview` then `Run`, `--offline --locked --lib`, `--test-threads=1`) PASS with 0 warnings across all 5 filters: `jojo_duplicate_scan_` (4/4), `bse_catalog_isin` (5/5), `compound` (22/22), `reconciliation_preflight` (52 passed, 0 failed, 2 guarded live query-copy audits ignored), `price_validation_freshness` (1/1). Note: `jojo_duplicate_scan_preserves_genuine_same_date_compound_event` runs in both `jojo_duplicate_scan_` and `compound`.
 
-## Remaining Corporate Actions work — 13 December 2026 IST
+## Corporate Actions audit closeout — 15 December 2026 IST
+
+**Functionally complete.** The [12 December audit](docs/Corporate-Actions-Deep-Audit-2026-12-12.html) findings F1–F6 are addressed on main at `0732980`. The project records all eight Windows scenarios as passed across earlier actual-database fetch checks and isolated Tracks A–D. Track C was automated. Track A simulated an interruption with a saved recovery snapshot.
+
+**Remaining verification**
+
+- The 15 December [direct Active CSV probe and acceptance checklist](docs/changes/2026-12-15_CA_AUDIT_FOLLOWUP.md) records HTTP 403 via curl. Direct app success remains unverified. WebView2 previously succeeded. Production and live database work remain on hold.
+- Observe a first-time user identify the database, fetch dates, deferred rows and exact approval contents without Maintenance.
+
+**Coverage-aware suggestions implemented** — The Actions workspace proposes missing ranges from saved official-fetch coverage for the active database, selected exchange and dates. Selecting a suggestion fills the fetch controls. Fetch Data remains a separate action. [Implementation notes](docs/changes/2026-12-15_CA_AUDIT_FOLLOWUP.md)
+
+**Coverage suggestions desktop verification** — PASS on owner-built portable `AB39E4FA…D37A` with two isolated databases. Distinct NSE and BSE gaps matched the fixtures, selecting one filled the controls, and switching databases displayed the correct coverage. Both fixture coverage tables and approval ledgers matched their baselines. [Evidence](docs/changes/2026-12-15_CA_AUDIT_FOLLOWUP.md)
+
+**Fetch controls desktop verification** — PASS on the owner-built portable `B128394D…7F807` with two isolated fixtures, including date mode switching and per-database exchange preferences across a portable restart. [Results](docs/changes/2026-12-15_CA_AUDIT_FOLLOWUP.md)
+
+**Completed 15 December** — Per-database fetch exchange preferences and Recent / Custom History controls are implemented. The exact grouped Split/Bonus passed on the existing portable with an isolated fixture. It showed one event with two actions and both terms. Split-only and Bonus-only warned about the hidden companion and blocked selection of the incomplete pair. Cancel left the ledger empty and raw file hashes unchanged. [Follow-up and evidence](docs/changes/2026-12-15_CA_AUDIT_FOLLOWUP.md)
+
+### Related decisions and completed work
 
 1. **JOJO engineering batch, isolated acceptance & live disposition — COMPLETE.** Offline unit tests, isolated native acceptance, and owner-authorized live `EOD DATABASE` validation/link (`#46968 -> #16427`, evidence `#90705` preserved, zero new adjustments) all passed on portable `16FDEAFF...8ACB9AE`. [Antigravity 4 Neon prompt](docs/plans/2026-12-13_IST_JOJO_ANTIGRAVITY_4_NEON_PROMPT.md)
-3. **Broader Phase 4 acceptance.** **Track A (isolated fixtures: no-database, plugin toggle, dividend-only queue, recovery reopen, delayed DB switches, active chart dividend repaint, viewport preservation, and warm/reopened adjustment modes) PASS on portable `16FDEAFF...8ACB9AE`** ([evidence](tmp/fixtures/Phase4-Windows-Acceptance-20261213/README.md)). Remaining: **Track B** (lean `--no-default-features` build & true unavailable-provider runtime check, requires build approval) and **Track C** (owner supervised first-use desktop walkthrough). Direct BSE CSV success remains unverified; production and live `EOD DATABASE` remain on hold.
-4. **Policy decisions.** BSE shared-ISIN entitlement and pending dividend eligibility are separate owner decisions. Current policies stay in effect.
+2. **Policy decisions recorded on 13 December.** A1 retains existing BSE shared-ISIN entitlement behavior with separate bar histories. B1 keeps pending dividends deferred. Any eligibility change requires separate review.
 
 Documentation backup `backups/pre_opencode_changes_20261213_161815_JOJORemainingDocs`.
 
@@ -581,13 +606,12 @@ Publication checks passed with `rustfmt --edition 2021 --check --config skip_chi
 
 ## Next phases
 
-**CURRENT RESUME — Sync local `main` to `e617d38a` & run Windows portable build / live chart check (14 December 2026 IST).** All whitebox security audit PRs (`#230`–`#233`) and Auto Chart Patterns integration PR `#234` (`e617d38a8c7b8336b5e8410d3736545621fd2809`) are merged into `main`. See [Handoff](HANDOFF.md) and [Feature status](FEATURE_STATUS_MATRIX_EOD_CHARTING_PLATFORM.md).
+**CURRENT RESUME — Merge PR #239 (`ACP-06B1`–`ACP-06B3`, `ACP-05C`, `ACP-09B`) into `main` & rebuild Windows portable (15 December 2026 IST).** `FILE_INVENTORY.md`, `FEATURE_STATUS_MATRIX_EOD_CHARTING_PLATFORM.md`, `PROJECT_STATE_EOD_CHARTING_PLATFORM.md`, `HANDOFF.md`, and `NEXT_THREAD_PROMPT_EOD_CHARTING_PLATFORM.md` are synchronized on `feat/acp05c-acp09b-recognizer-controls-and-breakdowns` (PR #239). See [Handoff](HANDOFF.md) and [Feature status](FEATURE_STATUS_MATRIX_EOD_CHARTING_PLATFORM.md).
 
 - **Immediate next steps:**
-  1. Fast-forward local `main` in `E:\TA Projects\EOD Charting Platform` to `origin/main` (`e617d38a`).
-  2. Build the portable Windows executable (`npm.cmd run tauri:portable:win`) and run live chart checks (`RELIANCE` / `NIFTY`, Daily/Weekly, Adjusted/Raw, and Auto Chart Patterns `ACP-01`–`ACP-09`).
-  3. Clean temporary build/worktree artifacts once approved.
-
+  1. Mark PR `#239` ready for review, confirm green `Renderer CI`, merge into `main`, and close superseded Draft PRs `#236`–`#238` (retaining feature branches).
+  2. Fast-forward local `main` in `E:\TA Projects\EOD Charting Platform`, build the portable Windows executable (`npm.cmd run tauri:portable:win`), and verify Pattern Scanner (`Table View | Chart Cards`, local `+ Watchlist`, causal Volume/Regime stats) and Toolbar Recognizer controls (`Study`/`Trading` Mode, per-stage & drawing toggles) on live charts.
+  3. Optional next packages after merge: **ACP-10** (persistent EOD scan cache, incremental post-Bhavcopy rescan, stage-transition alerts) or **ACP-07 Batch 1** (4 remaining Very High priority setups across Rust + TS fitting `MAX_RULES = 120`).
 ---
 
 ## Context for starting a new thread
