@@ -41,3 +41,14 @@
 - `npx vitest run` (full suite) — **PASS** (336 passed | 1 skipped files; 2,564 passed | 1 skipped tests)
 - `npm.cmd run build:renderer` — **PASS**
 - `git diff --check` — **PASS**
+
+## Follow-up after the second rebuild (16 December 2026 IST)
+
+Seen on screen by the owner in build SHA-256 `A3C38B22...FFBA`, then fixed:
+
+- **Scanner Workspace row stacked vertically** (commits `1e605e1`, `1ca4cf9`). The auto-fit grid collapsed to one column inside the workspace box. The row now takes the full width; confirmed fixed on screen in build `812514AA...D086`.
+- **Pattern Map had its own Family / Direction / Priority / Status dropdowns**, separate from the Results filters with the same names (commit `1ca4cf9`). They are removed, with the "Show Map Filters" toggle. The map now draws exactly what the Results list shows after the stage tiles and Results filters. Not yet seen on screen.
+
+Confirmed working on screen in build `812514AA...D086`: Run tab without horizontal overflow, the compact Scan cache cell, the Alerts section with both rules visible, the Results section with usable chart cards, and the Daily Scan status line carrying the native-fallback notice.
+
+**Finding, not fixed:** on NIFTY 500 the Daily Scan hid only 30 setups at quality 75+ and still showed 454. The quality score does not separate setups, so the "Best setups" floor is ineffective until scoring is reworked.
