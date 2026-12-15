@@ -91,8 +91,18 @@ import {
   formatLifecycleStageBadgeText,
   formatPatternScaleLabel,
   matchesLifecycleStageFilter,
+  summarizeLifecycleStageCounts,
   type ResultLifecycleStageFilter,
 } from '@/features/scanner/scannerChartPatternEnrichment';
+import {
+  READY_MADE_PATTERN_SCREENS,
+  filterPatternScannerExtras,
+  findActiveReadyMadeScreenId,
+  resolveReadyMadeScreenScannerIds,
+  type ReadyMadePatternScreen,
+  type ResultRecencyFilter,
+  type ResultScaleFilter,
+} from '@/features/scanner/patternScannerPresets';
 import type { ChartPatternLifecycleStage } from '@/features/chartPatterns/types';
 import { isNativeCustomSignalSelection } from '@/features/scanner/nativeCustomSignals';
 import { readNativeScannerCapabilities } from '@/platform/nativeScannerBridge';
@@ -199,6 +209,10 @@ export function ScannerWindow() {
   const [includeDevelopingPatterns, setIncludeDevelopingPatterns] = useState(true);
   const [minScore, setMinScore] = useState(0);
   const [recentOnly, setRecentOnly] = useState(true);
+  const [scaleFilter, setScaleFilter] = useState<ResultScaleFilter>('all');
+  const [maxBreakoutDistanceInput, setMaxBreakoutDistanceInput] = useState('');
+  const [minVolumeRatioInput, setMinVolumeRatioInput] = useState('');
+  const [recencyFilter, setRecencyFilter] = useState<ResultRecencyFilter>('1y');
   const [warningsExpanded, setWarningsExpanded] = useState(false);
   const [activeSection, setActiveSection] = useState<ScannerWorkspaceSection>('run');
   const [formulaMode, setFormulaMode] = useState(false);
@@ -275,7 +289,12 @@ export function ScannerWindow() {
     [scannerDefinitions, selectedScannerIds],
   );
   const allScannerIds = useMemo(() => scannerDefinitions.map((definition) => definition.id), [scannerDefinitions]);
+  const allScannerIdSet = useMemo(() => new Set(allScannerIds), [allScannerIds]);
   const selectedScannerIdSet = useMemo(() => new Set(selectedScannerIds), [selectedScannerIds]);
+  const activeReadyMadeScreenId = useMemo(
+    () => findActiveReadyMadeScreenId(selectedScannerIds, allScannerIdSet),
+    [selectedScannerIds, allScannerIdSet],
+  );
   const selectedScannerDefinitions = useMemo(
     () => scannerDefinitions.filter((definition) => selectedScannerIdSet.has(definition.id)),
     [scannerDefinitions, selectedScannerIdSet],
@@ -292,16 +311,43 @@ export function ScannerWindow() {
     () => new Map(scannerDefinitions.map((definition) => [definition.id, definition])),
     [scannerDefinitions],
   );
-  const displayedResults = useMemo(
-    () => formulaResults ? results : filterScannerResults(results, scannerDefinitionById, {
+  const displayedResults = useMemo(() => {
+    if (formulaResults) return results;
+    const baseFiltered = filterScannerResults(results, scannerDefinitionById, {
       familyFilter,
       directionFilter,
       lifecycleStageFilter,
       minScore,
-      recentOnly,
-    }),
-    [results, scannerDefinitionById, familyFilter, directionFilter, lifecycleStageFilter, minScore, recentOnly, formulaResults],
-  );
+      recentOnly: false,
+    });
+    return filterPatternScannerExtras(baseFiltered, {
+      scaleFilter,
+      maxBreakoutDistancePct: parseOptionalPositiveFloat(maxBreakoutDistanceInput),
+      minVolumeRatio: parseOptionalPositiveFloat(minVolumeRatioInput),
+      recencyFilter,
+    });
+  }, [
+    results,
+    scannerDefinitionById,
+    familyFilter,
+    directionFilter,
+    lifecycleStageFilter,
+    minScore,
+    scaleFilter,
+    maxBreakoutDistanceInput,
+    minVolumeRatioInput,
+    recencyFilter,
+    formulaResults,
+  ]);
+  const hasActiveResultFilters =
+    familyFilter !== 'all' ||
+    directionFilter !== 'all' ||
+    lifecycleStageFilter !== 'all' ||
+    scaleFilter !== 'all' ||
+    minScore > 0 ||
+    maxBreakoutDistanceInput.trim() !== '' ||
+    minVolumeRatioInput.trim() !== '' ||
+    recencyFilter !== 'all';
   const patternMapEntries = useMemo(
     () =>
       buildScannerPatternMapEntries(results, scannerDefinitionById, {
@@ -326,6 +372,10 @@ export function ScannerWindow() {
   const chartPatternResults = useMemo(
     () => results.filter((result) => Boolean(result.chartPattern)),
     [results],
+  );
+  const stageSummaryCounts = useMemo(
+    () => summarizeLifecycleStageCounts(chartPatternResults),
+    [chartPatternResults],
   );
   const statsScopedResults = useMemo(() => {
     if (!patternStatsActiveChartOnly || !activeInstrument) {
@@ -450,6 +500,7 @@ export function ScannerWindow() {
     setDirectionFilter(config.directionFilter);
     setMinScore(config.minScore);
     setRecentOnly(config.recentOnly);
+    setRecencyFilter(config.recentOnly ? '1y' : 'all');
     setActiveSection(config.activeSection);
     setResultView(config.resultView);
     setPriorityFilter(config.priorityFilter);
@@ -806,6 +857,33 @@ export function ScannerWindow() {
     }
   };
 
+  const handleSelectReadyMadeScreen = (screen: ReadyMadePatternScreen) => {
+    const ids = resolveReadyMadeScreenScannerIds(screen.id, allScannerIdSet);
+    if (ids.length === 0) return;
+    setSelectedScannerIds(ids);
+    setIncludeDevelopingPatterns(screen.includeDeveloping);
+    if (screen.defaultLifecycleFilter) {
+      setLifecycleStageFilter(screen.defaultLifecycleFilter);
+    }
+    setStatus(`Screen "${screen.label}" selected (${ids.length} scanners). Click Scan to run.`);
+  };
+
+  const handleStageTileClick = (stage: ResultLifecycleStageFilter) => {
+    setLifecycleStageFilter((current) => (stage === 'all' || current === stage ? 'all' : stage));
+  };
+
+  const handleResetResultFilters = () => {
+    setFamilyFilter('all');
+    setDirectionFilter('all');
+    setLifecycleStageFilter('all');
+    setScaleFilter('all');
+    setMinScore(0);
+    setMaxBreakoutDistanceInput('');
+    setMinVolumeRatioInput('');
+    setRecencyFilter('all');
+    setRecentOnly(false);
+  };
+
   const toggleScannerGroup = (group: ScannerGroup) => {
     const groupIds = group.definitions.map((definition) => definition.id);
     const allGroupSelected = groupIds.every((id) => selectedScannerIdSet.has(id));
@@ -954,6 +1032,7 @@ export function ScannerWindow() {
     setAlertTriggers([]);
     if (effectiveEvaluateHistory) {
       setRecentOnly(false);
+      setRecencyFilter('all');
     }
 
     try {
@@ -1690,6 +1769,22 @@ export function ScannerWindow() {
                   ⚠️ 52W Low
                 </button>
               </div>
+              <div style={dailyPresetBarContainerStyle} data-testid="scanner-ready-made-screens">
+                <span style={dailyPresetLabelStyle}>Ready-Made Screens:</span>
+                {READY_MADE_PATTERN_SCREENS.map((screen) => (
+                  <button
+                    key={screen.id}
+                    type="button"
+                    style={dailyPresetButtonStyle(activeReadyMadeScreenId === screen.id)}
+                    aria-pressed={activeReadyMadeScreenId === screen.id}
+                    disabled={running}
+                    onClick={() => handleSelectReadyMadeScreen(screen)}
+                    title={screen.description}
+                  >
+                    {screen.label}
+                  </button>
+                ))}
+              </div>
               <div style={controlsStyle}>
                 <label style={fieldStyle}>
                   <span style={labelStyle}>Exchange</span>
@@ -2011,6 +2106,41 @@ export function ScannerWindow() {
 
           {activeSection === 'results' ? (
             <>
+              {!formulaResults && chartPatternResults.length > 0 ? (
+                <div
+                  style={stageSummaryStripStyle}
+                  data-testid="scanner-stage-summary-strip"
+                  role="group"
+                  aria-label="Pattern lifecycle stage summary"
+                >
+                  {(
+                    [
+                      { id: 'all', label: 'All Patterns', count: stageSummaryCounts.total },
+                      { id: 'forming', label: 'Forming', count: stageSummaryCounts.forming },
+                      { id: 'near-breakout', label: 'Near Breakout', count: stageSummaryCounts.nearBreakout },
+                      { id: 'fresh-breakout', label: 'Fresh Breakout', count: stageSummaryCounts.freshBreakout },
+                      { id: 'retest', label: 'Retest', count: stageSummaryCounts.retest },
+                      { id: 'target-reached', label: 'Target Reached', count: stageSummaryCounts.targetReached },
+                      { id: 'failed-expired', label: 'Failed / Expired', count: stageSummaryCounts.failedExpired },
+                    ] as const
+                  ).map((tile) => {
+                    const active = lifecycleStageFilter === tile.id;
+                    return (
+                      <button
+                        key={tile.id}
+                        type="button"
+                        data-testid={`stage-tile-${tile.id}`}
+                        style={stageSummaryTileStyle(active, tile.id)}
+                        aria-pressed={active}
+                        onClick={() => handleStageTileClick(tile.id)}
+                      >
+                        <span style={stageSummaryTileLabelStyle}>{tile.label}</span>
+                        <strong style={stageSummaryTileCountStyle}>{tile.count}</strong>
+                      </button>
+                    );
+                  })}
+                </div>
+              ) : null}
               {!formulaResults ? <div style={filterBarStyle}>
                 <label style={filterFieldStyle}>
                   <span style={labelStyle}>Family</span>
@@ -2049,10 +2179,31 @@ export function ScannerWindow() {
                     onChange={(event) => setLifecycleStageFilter(event.target.value as ResultLifecycleStageFilter)}
                   >
                     <option value="all">All</option>
-                    <option value="developing">Developing / Near Breakout</option>
+                    <option value="developing">Developing &amp; Near Breakout</option>
+                    <option value="forming">Forming (Developing)</option>
+                    <option value="near-breakout">Near Breakout</option>
                     <option value="active">Active Breakout / Retest</option>
+                    <option value="fresh-breakout">Fresh Breakout / Confirmed</option>
+                    <option value="retest">Retest</option>
                     <option value="target-reached">Target Reached</option>
                     <option value="failed-expired">Failed / Expired</option>
+                    <option value="failed">Failed only</option>
+                  </select>
+                </label>
+                <label style={compactFilterFieldStyle}>
+                  <span style={labelStyle}>Scale</span>
+                  <select
+                    style={filterInputStyle}
+                    data-testid="scanner-scale-filter"
+                    value={scaleFilter}
+                    onChange={(event) => setScaleFilter(event.target.value as ResultScaleFilter)}
+                  >
+                    <option value="all">All scales</option>
+                    <option value="micro">Micro</option>
+                    <option value="small">Small</option>
+                    <option value="medium">Medium</option>
+                    <option value="large">Large</option>
+                    <option value="major">Major</option>
                   </select>
                 </label>
                 <label style={filterFieldStyle}>
@@ -2068,7 +2219,7 @@ export function ScannerWindow() {
                     <option value="debug">Debug</option>
                   </select>
                 </label>
-                <label style={filterFieldStyle}>
+                <label style={compactFilterFieldStyle}>
                   <span style={labelStyle}>Min Score</span>
                   <input
                     type="number"
@@ -2079,10 +2230,64 @@ export function ScannerWindow() {
                     onChange={(event) => setMinScore(Math.min(100, parsePositiveInteger(event.target.value, 0, 0)))}
                   />
                 </label>
-                <label style={checkboxFieldStyle}>
-                  <input type="checkbox" checked={recentOnly} onChange={(event) => setRecentOnly(event.target.checked)} />
-                  <span>Recent only</span>
+                <label style={compactFilterFieldStyle} title="Maximum distance (%) from breakout trigger for developing / near-breakout setups">
+                  <span style={labelStyle}>Max Dist %</span>
+                  <input
+                    type="number"
+                    min={0}
+                    max={100}
+                    step={0.5}
+                    placeholder="Any"
+                    style={filterInputStyle}
+                    data-testid="scanner-max-distance-input"
+                    value={maxBreakoutDistanceInput}
+                    onChange={(event) => setMaxBreakoutDistanceInput(event.target.value)}
+                  />
                 </label>
+                <label style={compactFilterFieldStyle} title="Minimum volume ratio (e.g. 1.5 for 1.5x average volume). Leave blank to include zero-volume indices.">
+                  <span style={labelStyle}>Min Vol ×</span>
+                  <input
+                    type="number"
+                    min={0}
+                    step={0.1}
+                    placeholder="Any"
+                    style={filterInputStyle}
+                    data-testid="scanner-min-volume-ratio-input"
+                    value={minVolumeRatioInput}
+                    onChange={(event) => setMinVolumeRatioInput(event.target.value)}
+                  />
+                </label>
+                <label style={filterFieldStyle}>
+                  <span style={labelStyle}>Period</span>
+                  <select
+                    style={filterInputStyle}
+                    data-testid="scanner-recency-filter"
+                    value={recencyFilter}
+                    onChange={(event) => {
+                      const next = event.target.value as ResultRecencyFilter;
+                      setRecencyFilter(next);
+                      setRecentOnly(next !== 'all');
+                    }}
+                  >
+                    <option value="all">All dates</option>
+                    <option value="latest">Latest bar</option>
+                    <option value="5d">Last 5 sessions</option>
+                    <option value="10d">Last 10 sessions</option>
+                    <option value="20d">Last 20 sessions</option>
+                    <option value="3m">Last 3 months</option>
+                    <option value="1y">Last 1 year</option>
+                  </select>
+                </label>
+                {hasActiveResultFilters ? (
+                  <button
+                    type="button"
+                    style={secondaryButtonStyle}
+                    data-testid="scanner-reset-filters-button"
+                    onClick={handleResetResultFilters}
+                  >
+                    Reset filters
+                  </button>
+                ) : null}
                 <span style={filterSummaryStyle}>
                   Showing {displayedResults.length} of {results.length} matches
                 </span>
@@ -3027,6 +3232,14 @@ function buildExchangeOptions(availableExchanges: readonly string[], selectedExc
   return base;
 }
 
+function parseOptionalPositiveFloat(value: string): number | null {
+  const trimmed = value.trim();
+  if (!trimmed) return null;
+  const parsed = Number(trimmed);
+  if (!Number.isFinite(parsed) || parsed <= 0) return null;
+  return parsed;
+}
+
 function formatValues(values: ScannerResult['values']): string {
   if (!values) return '';
   return Object.entries(values)
@@ -3156,7 +3369,8 @@ function filterScannerResults(
     if (options.familyFilter !== 'all' && options.familyFilter !== family) return false;
     if (options.directionFilter !== 'all' && result.direction !== options.directionFilter) return false;
     if (options.lifecycleStageFilter && !matchesLifecycleStageFilter(result, options.lifecycleStageFilter)) return false;
-    if ((result.score ?? 0) < options.minScore) return false;
+    const effectiveScore = result.chartPattern?.qualityScore ?? result.score ?? 0;
+    if (effectiveScore < options.minScore) return false;
     if (recentCutoff && result.date < recentCutoff) return false;
     return true;
   });
@@ -3575,7 +3789,12 @@ const filterBarStyle: React.CSSProperties = {
 
 const filterFieldStyle: React.CSSProperties = {
   ...fieldStyle,
-  width: 160,
+  width: 150,
+};
+
+const compactFilterFieldStyle: React.CSSProperties = {
+  ...fieldStyle,
+  width: 100,
 };
 
 const filterInputStyle: React.CSSProperties = {
@@ -3599,6 +3818,55 @@ const filterSummaryStyle: React.CSSProperties = {
   color: 'var(--text-dim)',
   fontSize: 12,
 };
+
+const stageSummaryStripStyle: React.CSSProperties = {
+  display: 'flex',
+  flexWrap: 'wrap',
+  gap: 8,
+  alignItems: 'stretch',
+};
+
+const stageSummaryTileLabelStyle: React.CSSProperties = {
+  fontSize: 10,
+  color: 'var(--text-dim)',
+  whiteSpace: 'nowrap',
+};
+
+const stageSummaryTileCountStyle: React.CSSProperties = {
+  fontSize: 14,
+  fontVariantNumeric: 'tabular-nums',
+  lineHeight: 1.1,
+};
+
+function stageSummaryTileStyle(
+  active: boolean,
+  stageId: ResultLifecycleStageFilter,
+): React.CSSProperties {
+  let accentBorder = 'var(--accent)';
+  if (stageId === 'forming') accentBorder = '#60a5fa';
+  else if (stageId === 'near-breakout') accentBorder = '#f59e0b';
+  else if (stageId === 'fresh-breakout' || stageId === 'retest') accentBorder = '#34d399';
+  else if (stageId === 'target-reached') accentBorder = '#4ade80';
+  else if (stageId === 'failed-expired' || stageId === 'failed') accentBorder = '#f87171';
+
+  return {
+    display: 'flex',
+    flexDirection: 'column',
+    alignItems: 'flex-start',
+    justifyContent: 'center',
+    gap: 2,
+    minWidth: 96,
+    padding: '6px 10px',
+    borderRadius: 4,
+    background: active ? 'var(--accent-soft)' : 'var(--bg2)',
+    color: 'var(--text)',
+    border: `1px solid ${active ? accentBorder : 'var(--border)'}`,
+    borderLeftWidth: 3,
+    borderLeftColor: accentBorder,
+    cursor: 'pointer',
+    textAlign: 'left',
+  };
+}
 
 const warningBoxStyle: React.CSSProperties = {
   border: '1px solid var(--border2)',
