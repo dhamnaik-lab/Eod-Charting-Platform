@@ -1,7 +1,7 @@
 export const SCANNER_WORKSPACE_VERSION = 1;
 
 export type ScannerWorkspaceUniverse = 'active-chart' | 'symbol-list' | 'watchlists';
-export type ScannerWorkspaceSection = 'run' | 'results' | 'alerts' | 'library' | 'market-movers';
+export type ScannerWorkspaceSection = 'daily' | 'run' | 'results' | 'alerts' | 'library' | 'market-movers';
 export type ScannerWorkspaceResultView = 'compact' | 'pattern-detail' | 'values' | 'debug';
 export type ScannerWorkspaceExecutionMode = 'responsive' | 'fast';
 export type ScannerWorkspaceSearchMode = 'latest' | 'historical';
@@ -27,6 +27,8 @@ export interface ScannerWorkspaceConfig {
   resultView: ScannerWorkspaceResultView;
   priorityFilter: ScannerWorkspacePriorityFilter;
   prioritySort: ScannerWorkspacePrioritySort;
+  /** DS-1: pattern set used by the Daily Scan; absent in workspaces saved before it existed. */
+  dailyPatternSet?: string;
 }
 
 export interface SavedScannerWorkspace {
@@ -209,12 +211,17 @@ export function normalizeScannerWorkspaceConfig(value: unknown, defaults: Scanne
       : defaults.directionFilter,
     minScore: Math.min(100, normalizePositiveInteger(value.minScore, defaults.minScore, 0)),
     recentOnly: typeof value.recentOnly === 'boolean' ? value.recentOnly : defaults.recentOnly,
-    activeSection: isOneOf(value.activeSection, ['run', 'results', 'alerts', 'library', 'market-movers'])
+    activeSection: isOneOf(value.activeSection, ['daily', 'run', 'results', 'alerts', 'library', 'market-movers'])
       ? value.activeSection
       : defaults.activeSection,
     resultView: isOneOf(value.resultView, ['compact', 'pattern-detail', 'values', 'debug']) ? value.resultView : defaults.resultView,
     priorityFilter: isOneOf(value.priorityFilter, ['all', 'high', 'medium', 'low']) ? value.priorityFilter : defaults.priorityFilter,
     prioritySort: isOneOf(value.prioritySort, ['category', 'high-to-low', 'low-to-high']) ? value.prioritySort : defaults.prioritySort,
+    ...(typeof value.dailyPatternSet === 'string' && value.dailyPatternSet
+      ? { dailyPatternSet: value.dailyPatternSet }
+      : defaults.dailyPatternSet
+        ? { dailyPatternSet: defaults.dailyPatternSet }
+        : {}),
   };
 }
 

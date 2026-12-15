@@ -342,7 +342,7 @@ describe('ACP-10 pattern stage alert rules', () => {
 describe('ACP-10 pattern stage alerts: ScannerWindow wiring', () => {
   it('evaluates stage rules from the enriched results and saves them with the other triggers', () => {
     const source = readFileSync(resolve(process.cwd(), 'src/components/ScannerWindow.tsx'), 'utf8');
-    const run = source.slice(source.indexOf('const handleRun = async () => {'), source.indexOf('const handleRunAlertScan'));
+    const run = source.slice(source.indexOf('const handleRun = async'), source.indexOf('const handleRunAlertScan'));
     expect(run).toContain('const collectStageTransitions = hasEnabledPatternStageAlertRule(settings.eodAlertRules);');
     expect(run).toContain('collectStageTransitions,');
     const evaluate = run.indexOf('stageAlertTriggers = evaluatePatternStageEodAlertRules(');

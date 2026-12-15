@@ -386,7 +386,7 @@ describe('ACP-10 pattern scan cache: what gets stored', () => {
 describe('ACP-10 pattern scan cache: ScannerWindow wiring', () => {
   it('consults the cache before scanning and only scans the misses', () => {
     const source = readFileSync(resolve(process.cwd(), 'src/components/ScannerWindow.tsx'), 'utf8');
-    const handleRun = source.slice(source.indexOf('const handleRun = async () => {'), source.indexOf('const handleRunAlertScan'));
+    const handleRun = source.slice(source.indexOf('const handleRun = async'), source.indexOf('const handleRunAlertScan'));
     const plan = handleRun.indexOf('await planCachedPatternScan(');
     const scan = handleRun.indexOf('await runNativeOrTypeScriptScannerBatch(');
     const store = handleRun.indexOf('await storeScannedPatternResults(');
