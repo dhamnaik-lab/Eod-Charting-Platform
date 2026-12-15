@@ -8,6 +8,7 @@
  */
 
 import type { LifecycleStageSummaryCounts } from '@/features/scanner/scannerChartPatternEnrichment';
+import type { ScannerResult } from '@/features/scanner/types';
 import {
   READY_MADE_PATTERN_SCREENS,
   resolveReadyMadeScreenScannerIds,
@@ -43,6 +44,53 @@ export function normalizeDailyScanPatternSet(value: unknown): string {
   return typeof value === 'string' && DAILY_SCAN_PATTERN_SET_OPTIONS.some((option) => option.id === value)
     ? value
     : DEFAULT_DAILY_SCAN_PATTERN_SET;
+}
+
+/**
+ * Quality floor for the Daily Scan dashboard. A live run on 893 symbols returned 2,483
+ * setups with no floor, which is too many to act on, so the default is strict. The floors
+ * match the chart toolbar's Balanced and Conservative sensitivity levels.
+ */
+export interface DailyScanQualityOption {
+  id: string;
+  label: string;
+  minQuality: number;
+}
+
+export const DAILY_SCAN_QUALITY_OPTIONS: readonly DailyScanQualityOption[] = [
+  { id: 'strict', label: 'Best setups (quality 75+)', minQuality: 75 },
+  { id: 'balanced', label: 'Balanced (quality 55+)', minQuality: 55 },
+  { id: 'all', label: 'Everything', minQuality: 0 },
+];
+export const DEFAULT_DAILY_SCAN_QUALITY = 'strict';
+
+export function normalizeDailyScanQuality(value: unknown): string {
+  return typeof value === 'string' && DAILY_SCAN_QUALITY_OPTIONS.some((option) => option.id === value)
+    ? value
+    : DEFAULT_DAILY_SCAN_QUALITY;
+}
+
+export function resolveDailyScanMinQuality(quality: string): number {
+  const id = normalizeDailyScanQuality(quality);
+  return DAILY_SCAN_QUALITY_OPTIONS.find((option) => option.id === id)?.minQuality ?? 0;
+}
+
+/**
+ * Hides chart-pattern setups below the quality floor. Results that are not chart patterns
+ * (for example scanners added for alert rules) are always kept. This only affects what the
+ * dashboard shows: alerts are evaluated, and the scan cache is written, before it is applied.
+ */
+export function filterDailyScanResults(
+  results: readonly ScannerResult[],
+  quality: string,
+): { results: ScannerResult[]; hiddenCount: number } {
+  const minQuality = resolveDailyScanMinQuality(quality);
+  if (minQuality <= 0) return { results: [...results], hiddenCount: 0 };
+  const kept = results.filter((result) => {
+    if (!result.chartPattern) return true;
+    return (result.chartPattern.qualityScore ?? result.score ?? 0) >= minQuality;
+  });
+  return { results: kept, hiddenCount: results.length - kept.length };
 }
 
 export interface DailyScanSelectionInput {
@@ -105,6 +153,8 @@ export interface DailyScanSummaryInput {
   stageCounts: LifecycleStageSummaryCounts;
   alertCount: number;
   cancelled?: boolean;
+  /** Setups hidden by the quality floor. */
+  hiddenCount?: number;
 }
 
 /** One line a trader can read at a glance after the run. */
@@ -118,5 +168,8 @@ export function formatDailyScanSummary(input: DailyScanSummaryInput): string {
     plural(input.alertCount, 'alert'),
   ];
   const prefix = input.cancelled ? 'Daily Scan cancelled' : 'Daily Scan';
-  return `${prefix}: ${parts.join(', ')}.`;
+  const hidden = input.hiddenCount && input.hiddenCount > 0
+    ? ` ${plural(input.hiddenCount, 'lower-quality setup')} hidden.`
+    : '';
+  return `${prefix}: ${parts.join(', ')}.${hidden}`;
 }

@@ -199,7 +199,7 @@ export function AlertManagerWindow() {
         {status ? <div style={statusStyle}>{status}</div> : null}
         {error ? <div style={errorStyle}>{error}</div> : null}
 
-        <div style={tableWrapStyle}>
+        <div style={rulesTableWrapStyle} data-testid="alert-manager-rules">
           <table style={tableStyle}>
             <thead>
               <tr>
@@ -276,7 +276,7 @@ export function AlertManagerWindow() {
         </div>
 
         <div style={sectionHeaderStyle}>Alert history</div>
-        <div style={tableWrapStyle}>
+        <div style={historyTableWrapStyle} data-testid="alert-manager-history">
           <table style={tableStyle}>
             <thead>
               <tr>
@@ -429,6 +429,19 @@ const tableWrapStyle: React.CSSProperties = {
   overflow: 'auto',
   border: '1px solid var(--border)',
   background: 'var(--bg1)',
+};
+
+// The rules list keeps its natural height (up to 45% of the window) so a long alert
+// history can never squeeze it down to its header row; the history takes what is left.
+const rulesTableWrapStyle: React.CSSProperties = {
+  ...tableWrapStyle,
+  flex: '0 0 auto',
+  maxHeight: '45%',
+};
+
+const historyTableWrapStyle: React.CSSProperties = {
+  ...tableWrapStyle,
+  flex: '1 1 0',
 };
 
 const tableStyle: React.CSSProperties = {

@@ -6,8 +6,13 @@ import {
   DAILY_SCAN_ALL_CHART_PATTERNS,
   DAILY_SCAN_LOOKBACK_BARS,
   DAILY_SCAN_PATTERN_SET_OPTIONS,
+  DAILY_SCAN_QUALITY_OPTIONS,
   DEFAULT_DAILY_SCAN_PATTERN_SET,
+  DEFAULT_DAILY_SCAN_QUALITY,
+  filterDailyScanResults,
   formatDailyScanSummary,
+  normalizeDailyScanQuality,
+  resolveDailyScanMinQuality,
   normalizeDailyScanPatternSet,
   resolveDailyScanSelection,
 } from '@/features/scanner/dailyScan';
@@ -135,6 +140,70 @@ describe('DS-1 Daily Scan: summary line', () => {
   });
 });
 
+describe('Daily Scan: quality floor (live-test fix)', () => {
+  const pattern = (symbol: string, qualityScore: number | undefined, score = 50) =>
+    ({ symbol, exchange: 'NSE', scannerId: 'chart_flat_base', scannerName: 'Flat Base', date: '2026-12-11', score, chartPattern: { qualityScore } }) as never;
+  const plain = { symbol: 'X', exchange: 'NSE', scannerId: 'nr7', scannerName: 'NR7', date: '2026-12-11', score: 10 } as never;
+
+  it('shows only the best setups by default and always keeps non-pattern results', () => {
+    expect(DEFAULT_DAILY_SCAN_QUALITY).toBe('strict');
+    expect(resolveDailyScanMinQuality('strict')).toBe(75);
+    expect(resolveDailyScanMinQuality('balanced')).toBe(55);
+    expect(resolveDailyScanMinQuality('all')).toBe(0);
+    expect(resolveDailyScanMinQuality('made-up')).toBe(75);
+    const results = [pattern('A', 82), pattern('B', 75), pattern('C', 74), pattern('D', 40), pattern('E', undefined, 80), plain];
+    const strict = filterDailyScanResults(results, 'strict');
+    expect(strict.results.map((result) => result.symbol)).toEqual(['A', 'B', 'E', 'X']);
+    expect(strict.hiddenCount).toBe(2);
+    expect(filterDailyScanResults(results, 'balanced').hiddenCount).toBe(1);
+    expect(filterDailyScanResults(results, 'all')).toEqual({ results, hiddenCount: 0 });
+    expect(normalizeDailyScanQuality('balanced')).toBe('balanced');
+    expect(DAILY_SCAN_QUALITY_OPTIONS.map((option) => option.id)).toEqual(['strict', 'balanced', 'all']);
+  });
+
+  it('says how many setups were hidden', () => {
+    const stageCounts = { total: 3, forming: 1, nearBreakout: 1, freshBreakout: 1, retest: 0, targetReached: 0, failedExpired: 0 };
+    expect(formatDailyScanSummary({ symbolCount: 893, stageCounts, alertCount: 0, hiddenCount: 2480 })).toBe(
+      'Daily Scan: 893 symbols, 1 forming, 1 near breakout, 1 fresh breakout, 0 alerts. 2,480 lower-quality setups hidden.',
+    );
+  });
+});
+
+describe('Live-test fixes: ScannerWindow and Alert Manager', () => {
+  const source = readFileSync(resolve(process.cwd(), 'src/components/ScannerWindow.tsx'), 'utf8');
+  const run = source.slice(source.indexOf('const handleRun = async'), source.indexOf('const handleRunAlertScan = async'));
+
+  it('filters the dashboard after alerts and the cache, and keeps the native fallback notice', () => {
+    const evaluate = run.indexOf('stageAlertTriggers = evaluatePatternStageEodAlertRules(');
+    const store = run.indexOf('await storeScannedPatternResults(');
+    const outcome = run.indexOf('const summary = showDailyScanOutcome(finalResults, allAlertTriggers.length, output.cancelled);');
+    expect(evaluate).toBeGreaterThan(-1);
+    expect(store).toBeGreaterThan(evaluate);
+    expect(outcome).toBeGreaterThan(store);
+    expect(run).toContain("const shown = filterDailyScanResults(dailyResults, daily?.quality ?? 'all');");
+    expect(run).toContain("output.backend === 'typescript-fallback'");
+    expect(run).toContain("setStatus([summary, backendNote, cacheStatus].filter(Boolean).join(' '));");
+  });
+
+  it('reports progress while scoring and lets narrow windows wrap and scroll', () => {
+    expect(run).toContain('Scoring chart patterns and checking developing setups: ${completed} of ${total} symbols...');
+    expect(source).toContain("gridTemplateColumns: 'repeat(auto-fit, minmax(130px, 1fr))',");
+    expect(source).not.toContain("gridTemplateColumns: 'repeat(6, minmax(110px, 1fr)) auto',");
+    expect(source).toContain('<div style={resultsScrollStyle} data-testid="scanner-results-scroll">');
+    expect(source).toMatch(/const resultsCardsAreaStyle[^}]*minHeight: 420,/);
+    expect(source).toContain('style={scanCacheClearButtonStyle}');
+    expect(source).toContain('Checked by the Daily Scan, or by a normal scan on the Run tab');
+  });
+
+  it('keeps the Alert Manager rules list visible however long the history is', () => {
+    const manager = readFileSync(resolve(process.cwd(), 'src/components/AlertManagerWindow.tsx'), 'utf8');
+    expect(manager).toContain('<div style={rulesTableWrapStyle} data-testid="alert-manager-rules">');
+    expect(manager).toContain('<div style={historyTableWrapStyle} data-testid="alert-manager-history">');
+    expect(manager).toMatch(/const rulesTableWrapStyle[^}]*flex: '0 0 auto',[^}]*maxHeight: '45%',/);
+    expect(manager.indexOf('const rulesTableWrapStyle')).toBeGreaterThan(manager.indexOf('const tableWrapStyle'));
+  });
+});
+
 describe('DS-1 Daily Scan: saved workspace', () => {
   it('keeps the Daily section and pattern set across a save and load', () => {
     const restored = normalizeScannerWorkspaceConfig(
@@ -168,7 +237,9 @@ describe('DS-1 Daily Scan: ScannerWindow wiring', () => {
     expect(daily).toContain('settings.eodAlertRules.filter((rule) => rule.enabled)');
     expect(daily).toContain('resolveDailyScanSelection({');
     expect(daily).toContain('patternSet: dailyPatternSet,');
-    expect(daily).toContain('await handleRun({ scannerIds: selection.scannerIds, chartPatternIds: selection.chartPatternIds });');
+    expect(daily).toContain('await handleRun({');
+    expect(daily).toContain('scannerIds: selection.scannerIds,');
+    expect(daily).toContain('quality: dailyQuality,');
   });
 
   it('gives a Daily Scan fixed simple settings and leaves the Run tab settings untouched', () => {

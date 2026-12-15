@@ -29,6 +29,8 @@ export interface ScannerWorkspaceConfig {
   prioritySort: ScannerWorkspacePrioritySort;
   /** DS-1: pattern set used by the Daily Scan; absent in workspaces saved before it existed. */
   dailyPatternSet?: string;
+  /** Quality floor used by the Daily Scan dashboard. */
+  dailyQuality?: string;
 }
 
 export interface SavedScannerWorkspace {
@@ -221,6 +223,11 @@ export function normalizeScannerWorkspaceConfig(value: unknown, defaults: Scanne
       ? { dailyPatternSet: value.dailyPatternSet }
       : defaults.dailyPatternSet
         ? { dailyPatternSet: defaults.dailyPatternSet }
+        : {}),
+    ...(typeof value.dailyQuality === 'string' && value.dailyQuality
+      ? { dailyQuality: value.dailyQuality }
+      : defaults.dailyQuality
+        ? { dailyQuality: defaults.dailyQuality }
         : {}),
   };
 }
