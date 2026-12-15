@@ -1,5 +1,6 @@
 import React from 'react';
 import type { ChartPatternLifecycleStage } from '@/features/chartPatterns/types';
+import { ScannerWatchlistMenu } from '@/components/ScannerWatchlistMenu';
 import {
   MINI_CHART_DEFAULT_HEIGHT,
   MINI_CHART_DEFAULT_WIDTH,
@@ -12,14 +13,18 @@ import {
 } from '@/features/scanner/scannerChartPatternEnrichment';
 import { CUSTOM_FORMULA_SCANNER_ID } from '@/features/scanner/scannerRunner';
 import type { EodBar, ScannerResult } from '@/features/scanner/types';
+import type { InstrumentKey, Watchlist } from '@/platform';
 
 export interface PatternChartCardProps {
   result: ScannerResult;
   bars?: readonly EodBar[];
   loading?: boolean;
   selected?: boolean;
+  editableWatchlists?: readonly Watchlist[];
+  watchlistActionDisabled?: boolean;
   onOpenChart: (result: ScannerResult) => void;
   onCreateAlert?: (result: ScannerResult) => void;
+  onAddToWatchlist?: (watchlistId: number, instrument: InstrumentKey) => void;
 }
 
 export function PatternChartCard({
@@ -27,8 +32,11 @@ export function PatternChartCard({
   bars,
   loading = false,
   selected = false,
+  editableWatchlists,
+  watchlistActionDisabled = false,
   onOpenChart,
   onCreateAlert,
+  onAddToWatchlist,
 }: PatternChartCardProps) {
   const scene = bars && bars.length > 0 ? buildMiniChartCardScene(bars, result) : null;
 
@@ -213,6 +221,15 @@ export function PatternChartCard({
           >
             Open Chart
           </button>
+          {onAddToWatchlist ? (
+            <ScannerWatchlistMenu
+              instrument={{ exchange: result.exchange, symbol: result.symbol }}
+              editableWatchlists={editableWatchlists ?? []}
+              disabled={watchlistActionDisabled}
+              compact
+              onAddToWatchlist={onAddToWatchlist}
+            />
+          ) : null}
           {onCreateAlert && result.scannerId !== CUSTOM_FORMULA_SCANNER_ID ? (
             <button
               type="button"
@@ -346,7 +363,9 @@ const dateMetaStyle: React.CSSProperties = {
 
 const actionsStyle: React.CSSProperties = {
   display: 'flex',
-  gap: 6,
+  flexWrap: 'wrap',
+  alignItems: 'center',
+  gap: 5,
   flexShrink: 0,
 };
 

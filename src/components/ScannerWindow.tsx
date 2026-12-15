@@ -3,6 +3,11 @@ import { getLoadedScannerPriceBasis, resolveScannerOverlayPriceBasis } from '@/f
 import type { NativePriceBasis } from '@/features/scanner/nativeScanContract';
 import { FloatingWindow } from '@/components/FloatingWindow';
 import { PatternChartCardGrid, type PatternCardPageSize } from '@/components/PatternChartCardGrid';
+import {
+  ScannerWatchlistMenu,
+  getEditableLocalWatchlists,
+  isInstrumentInWatchlist,
+} from '@/components/ScannerWatchlistMenu';
 import { readAppSettings, readExchangeChoices, scannerExchange, writeAppSettings } from '@/features/app/appSettingsService';
 import {
   applyEodAlertTriggersToRules,
@@ -171,6 +176,7 @@ export function ScannerWindow() {
   const selectedWatchlistId = useChartStore((state) => state.selectedWatchlistId);
   const loadInstrument = useChartStore((state) => state.loadInstrument);
   const scrollToViewportStart = useChartStore((state) => state.scrollToViewportStart);
+  const addToWatchlist = useChartStore((state) => state.addToWatchlist);
   const addToast = useChartStore((state) => state.addToast);
   const showScannerChartOverlay = useUiStore((state) => state.showScannerChartOverlay);
   const scannerPatternMap = useUiStore((state) => state.scannerPatternMap);
@@ -282,6 +288,10 @@ export function ScannerWindow() {
   const signalRules = useUiStore((state) => state.signalRules);
   const activeInstrument = activeTab?.instrument ?? activeTab?.requestedInstrument ?? null;
   const watchlists = useMemo(() => snapshot?.watchlists ?? [], [snapshot?.watchlists]);
+  const editableLocalWatchlists = useMemo(
+    () => getEditableLocalWatchlists(watchlists),
+    [watchlists],
+  );
   const selectedWatchlist = watchlists.find((watchlist) => watchlist.id === selectedWatchlistId) ?? null;
   const selectedWatchlists = useMemo(
     () => watchlists.filter((watchlist) => selectedWatchlistIds.includes(watchlist.id)),
@@ -1711,6 +1721,45 @@ export function ScannerWindow() {
     }
   };
 
+  const handleAddResultToWatchlist = async (watchlistId: number, instrument: InstrumentKey) => {
+    const expectedDatabasePath = snapshot?.activeDatabasePath ?? null;
+    if (!expectedDatabasePath) {
+      const message = 'Open a database before adding symbols to a watchlist.';
+      setStatus(message);
+      addToast(message, 'warning', 'Watchlist');
+      return;
+    }
+
+    const targetWatchlist = editableLocalWatchlists.find((candidate) => candidate.id === watchlistId);
+    if (!targetWatchlist) {
+      const message = 'Select an editable local watchlist to add this symbol.';
+      setStatus(message);
+      addToast(message, 'warning', 'Watchlist');
+      return;
+    }
+
+    if (isInstrumentInWatchlist(targetWatchlist, instrument)) {
+      const message = `${instrument.exchange}:${instrument.symbol} is already in "${targetWatchlist.name}".`;
+      setStatus(message);
+      addToast(message, 'info', 'Watchlist');
+      return;
+    }
+
+    try {
+      await addToWatchlist(watchlistId, instrument);
+      if (useChartStore.getState().snapshot?.activeDatabasePath !== expectedDatabasePath) {
+        return;
+      }
+      const message = `Added ${instrument.exchange}:${instrument.symbol} to "${targetWatchlist.name}".`;
+      setStatus(message);
+      addToast(message, 'success', 'Watchlist');
+    } catch (error) {
+      const message = error instanceof Error ? error.message : 'Failed to add symbol to watchlist.';
+      setStatus(message);
+      addToast(message, 'error', 'Watchlist');
+    }
+  };
+
   return (
     <FloatingWindow id={SCANNER_WINDOW_ID} onClose={onClose}>
       <div style={bodyStyle}>
@@ -2718,11 +2767,16 @@ export function ScannerWindow() {
                   page={cardPage}
                   pageSize={cardPageSize}
                   selectedResultKey={selectedPatternMapResultKey}
+                  editableWatchlists={editableLocalWatchlists}
+                  watchlistActionDisabled={!snapshot?.activeDatabasePath}
                   getResultKey={scannerResultKey}
                   onPageChange={setCardPage}
                   onPageSizeChange={setCardPageSize}
                   onOpenChart={(result) => void handleShowOnChart(result)}
                   onCreateAlert={(result) => void handleCreateScannerAlert(result)}
+                  onAddToWatchlist={(watchlistId, instrument) =>
+                    void handleAddResultToWatchlist(watchlistId, instrument)
+                  }
                 />
               ) : (
                 <div style={tableWrapStyle}>
@@ -2828,22 +2882,33 @@ export function ScannerWindow() {
                               </>
                             ) : null}
                             <td style={tdStyle}>
-                              <button
-                                type="button"
-                                style={linkButtonStyle}
-                                onClick={() => void handleShowOnChart(result)}
-                              >
-                                Show
-                              </button>
-                              {result.scannerId !== CUSTOM_FORMULA_SCANNER_ID ? (
+                              <div style={rowActionsStyle}>
                                 <button
                                   type="button"
                                   style={linkButtonStyle}
-                                  onClick={() => void handleCreateScannerAlert(result)}
+                                  onClick={() => void handleShowOnChart(result)}
                                 >
-                                  Alert
+                                  Show
                                 </button>
-                              ) : null}
+                                <ScannerWatchlistMenu
+                                  instrument={{ exchange: result.exchange, symbol: result.symbol }}
+                                  editableWatchlists={editableLocalWatchlists}
+                                  disabled={!snapshot?.activeDatabasePath}
+                                  compact
+                                  onAddToWatchlist={(watchlistId, instrument) =>
+                                    void handleAddResultToWatchlist(watchlistId, instrument)
+                                  }
+                                />
+                                {result.scannerId !== CUSTOM_FORMULA_SCANNER_ID ? (
+                                  <button
+                                    type="button"
+                                    style={linkButtonStyle}
+                                    onClick={() => void handleCreateScannerAlert(result)}
+                                  >
+                                    Alert
+                                  </button>
+                                ) : null}
+                              </div>
                             </td>
                           </tr>
                         ))
@@ -3928,6 +3993,13 @@ const linkButtonStyle: React.CSSProperties = {
   padding: '4px 8px',
   cursor: 'pointer',
   fontWeight: 700,
+};
+
+const rowActionsStyle: React.CSSProperties = {
+  display: 'flex',
+  flexWrap: 'wrap',
+  alignItems: 'center',
+  gap: 4,
 };
 
 const metaStyle: React.CSSProperties = {

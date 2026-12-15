@@ -3,6 +3,7 @@ import { PatternChartCard } from '@/components/PatternChartCard';
 import { getInstrumentBarsKey } from '@/features/chartPatterns/outcomeStats';
 import { paginatePatternResults } from '@/features/scanner/miniChartCardGeometry';
 import type { EodBar, ScannerResult } from '@/features/scanner/types';
+import type { InstrumentKey, Watchlist } from '@/platform';
 
 export type PatternCardPageSize = 12 | 20;
 
@@ -14,11 +15,14 @@ export interface PatternChartCardGridProps {
   page: number;
   pageSize: PatternCardPageSize;
   selectedResultKey?: string | null;
+  editableWatchlists?: readonly Watchlist[];
+  watchlistActionDisabled?: boolean;
   getResultKey: (result: ScannerResult) => string;
   onPageChange: (page: number) => void;
   onPageSizeChange: (pageSize: PatternCardPageSize) => void;
   onOpenChart: (result: ScannerResult) => void;
   onCreateAlert?: (result: ScannerResult) => void;
+  onAddToWatchlist?: (watchlistId: number, instrument: InstrumentKey) => void;
 }
 
 export function PatternChartCardGrid({
@@ -29,11 +33,14 @@ export function PatternChartCardGrid({
   page,
   pageSize,
   selectedResultKey,
+  editableWatchlists,
+  watchlistActionDisabled = false,
   getResultKey,
   onPageChange,
   onPageSizeChange,
   onOpenChart,
   onCreateAlert,
+  onAddToWatchlist,
 }: PatternChartCardGridProps) {
   if (results.length === 0) {
     return (
@@ -107,8 +114,11 @@ export function PatternChartCardGrid({
               bars={barsMap.get(instrumentKey)}
               loading={loadingKeys?.has(instrumentKey) ?? false}
               selected={selectedResultKey === resultKey}
+              editableWatchlists={editableWatchlists}
+              watchlistActionDisabled={watchlistActionDisabled}
               onOpenChart={onOpenChart}
               onCreateAlert={onCreateAlert}
+              onAddToWatchlist={onAddToWatchlist}
             />
           );
         })}
