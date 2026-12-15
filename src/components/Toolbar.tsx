@@ -24,18 +24,24 @@ import {
 } from '@/features/chartPatterns/toolbarChartPatternCache';
 import { runToolbarChartPatternEvaluation } from '@/features/chartPatterns/toolbarChartPatternService';
 import {
+  ALL_CHART_PATTERN_LIFECYCLE_STAGES,
   ALL_CHART_PATTERN_SCALES,
   applyToolbarChartPatternPreferences,
   CHART_PATTERN_SCALE_LABELS,
+  CHART_PATTERN_STAGE_LABELS,
+  DEFAULT_TOOLBAR_CHART_PATTERN_DRAWING_OPTIONS,
   DEFAULT_TOOLBAR_CHART_PATTERN_PREFERENCES,
   readStoredToolbarChartPatternPreferences,
   writeStoredToolbarChartPatternPreferences,
   type ToolbarChartPatternDisplayMode,
+  type ToolbarChartPatternDrawingOptions,
   type ToolbarChartPatternLifecycleFilter,
   type ToolbarChartPatternPreferences,
+  type ToolbarChartPatternRecognizerMode,
   type ToolbarChartPatternSensitivity,
+  type ToolbarChartPatternTargetDisplay,
 } from '@/features/chartPatterns/toolbarPreferences';
-import type { ChartPatternScale } from '@/features/chartPatterns/types';
+import type { ChartPatternLifecycleStage, ChartPatternScale } from '@/features/chartPatterns/types';
 import {
   createChartPatternEvaluationExecutor,
   type ChartPatternEvaluationExecutor,
@@ -410,7 +416,10 @@ export function Toolbar() {
               (entry) => !bestResult || entry.date !== bestResult.date || entry.scannerId !== bestResult.scannerId,
             );
       if (mapEntries.length > 0) {
-        showScannerPatternMap(mapEntries);
+        showScannerPatternMap(mapEntries, {
+          targetDisplay: chartPatternPrefs.targetDisplay,
+          drawingOptions: chartPatternPrefs.drawingOptions,
+        });
         setScannerPatternMapVisibleGeometry(true);
       } else if (!forceRescan && scannerPatternMap) {
         clearScannerPatternMap();
@@ -435,6 +444,8 @@ export function Toolbar() {
           score: bestResult.score,
           ...(bestStage ? { lifecycleStage: bestStage } : {}),
           ...(typeof bestDistancePct === 'number' ? { breakoutDistancePct: bestDistancePct } : {}),
+          targetDisplay: chartPatternPrefs.targetDisplay,
+          drawingOptions: chartPatternPrefs.drawingOptions,
           levels: getScannerChartLevels(bestResult),
           geometry: bestResult.chartPattern?.geometry,
           editable: bestResult.chartPattern?.geometry?.family === 'range',
@@ -1021,6 +1032,10 @@ function ToolbarChartPatternSettingsModal({
 }: ToolbarChartPatternSettingsModalProps) {
   const enabledSet = new Set(enabledIds);
   const enabledScaleSet = new Set<ChartPatternScale>(preferences.enabledScales);
+  const enabledStageSet = new Set<ChartPatternLifecycleStage>(
+    preferences.enabledStages ?? ALL_CHART_PATTERN_LIFECYCLE_STAGES,
+  );
+  const drawingOpts = preferences.drawingOptions ?? DEFAULT_TOOLBAR_CHART_PATTERN_DRAWING_OPTIONS;
   const query = search.trim().toLowerCase();
   const categories = Array.from(
     chartPatternScannerDefinitions.reduce((map, def) => {
@@ -1070,6 +1085,29 @@ function ToolbarChartPatternSettingsModal({
     });
   };
 
+  const toggleStage = (stage: ChartPatternLifecycleStage) => {
+    const next = new Set(enabledStageSet);
+    if (next.has(stage)) {
+      next.delete(stage);
+    } else {
+      next.add(stage);
+    }
+    onChangePreferences({
+      ...preferences,
+      enabledStages: ALL_CHART_PATTERN_LIFECYCLE_STAGES.filter((s) => next.has(s)),
+    });
+  };
+
+  const toggleDrawingOption = (key: keyof ToolbarChartPatternDrawingOptions) => {
+    onChangePreferences({
+      ...preferences,
+      drawingOptions: {
+        ...drawingOpts,
+        [key]: !drawingOpts[key],
+      },
+    });
+  };
+
   return (
     <div
       role="dialog"
@@ -1088,9 +1126,9 @@ function ToolbarChartPatternSettingsModal({
     >
       <div
         style={{
-          width: 580,
+          width: 620,
           maxWidth: '94vw',
-          maxHeight: '84vh',
+          maxHeight: '86vh',
           display: 'flex',
           flexDirection: 'column',
           background: 'var(--bg2)',
@@ -1162,25 +1200,23 @@ function ToolbarChartPatternSettingsModal({
               Show developing / near-breakout patterns
             </label>
             <label style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
-              <span style={{ color: 'var(--text-dim)', fontWeight: 600 }}>Lifecycle</span>
+              <span style={{ color: 'var(--text-dim)', fontWeight: 600 }}>Mode</span>
               <select
-                value={preferences.lifecycleFilter}
+                value={preferences.recognizerMode}
                 onChange={(event) =>
                   onChangePreferences({
                     ...preferences,
-                    lifecycleFilter: event.target.value as ToolbarChartPatternLifecycleFilter,
+                    recognizerMode: event.target.value as ToolbarChartPatternRecognizerMode,
                   })
                 }
                 style={toolbarSelectStyle}
               >
-                <option value="all">All stages</option>
-                <option value="active-and-developing">Active &amp; Developing</option>
-                <option value="developing-only">Developing only</option>
-                <option value="confirmed-only">Confirmed only</option>
+                <option value="study">Study Mode (All History)</option>
+                <option value="trading">Trading Mode (Actionable Only)</option>
               </select>
             </label>
           </div>
-          <div style={{ display: 'flex', alignItems: 'center', gap: 12, flexWrap: 'wrap' }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
             <label style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
               <span style={{ color: 'var(--text-dim)', fontWeight: 600 }}>Display</span>
               <select
@@ -1198,7 +1234,43 @@ function ToolbarChartPatternSettingsModal({
               </select>
             </label>
             <label style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
-              <span style={{ color: 'var(--text-dim)', fontWeight: 600 }}>Quality Sensitivity</span>
+              <span style={{ color: 'var(--text-dim)', fontWeight: 600 }}>Lifecycle</span>
+              <select
+                value={preferences.lifecycleFilter}
+                onChange={(event) =>
+                  onChangePreferences({
+                    ...preferences,
+                    lifecycleFilter: event.target.value as ToolbarChartPatternLifecycleFilter,
+                  })
+                }
+                style={toolbarSelectStyle}
+              >
+                <option value="all">All stages</option>
+                <option value="active-and-developing">Active &amp; Developing</option>
+                <option value="developing-only">Developing only</option>
+                <option value="confirmed-only">Confirmed only</option>
+              </select>
+            </label>
+            <label style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
+              <span style={{ color: 'var(--text-dim)', fontWeight: 600 }}>Targets</span>
+              <select
+                value={preferences.targetDisplay}
+                onChange={(event) =>
+                  onChangePreferences({
+                    ...preferences,
+                    targetDisplay: event.target.value as ToolbarChartPatternTargetDisplay,
+                  })
+                }
+                style={toolbarSelectStyle}
+              >
+                <option value="all">All targets</option>
+                <option value="awaiting">Awaiting targets</option>
+                <option value="reached">Reached targets</option>
+                <option value="none">Hide targets</option>
+              </select>
+            </label>
+            <label style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
+              <span style={{ color: 'var(--text-dim)', fontWeight: 600 }}>Sensitivity</span>
               <select
                 value={preferences.sensitivity}
                 onChange={(event) =>
@@ -1216,6 +1288,19 @@ function ToolbarChartPatternSettingsModal({
             </label>
           </div>
           <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+            <span style={{ color: 'var(--text-dim)', fontWeight: 600 }}>Pattern Status:</span>
+            {ALL_CHART_PATTERN_LIFECYCLE_STAGES.map((stage) => (
+              <label key={stage} style={{ display: 'inline-flex', alignItems: 'center', gap: 4, cursor: 'pointer' }}>
+                <input
+                  type="checkbox"
+                  checked={enabledStageSet.has(stage)}
+                  onChange={() => toggleStage(stage)}
+                />
+                <span>{CHART_PATTERN_STAGE_LABELS[stage]}</span>
+              </label>
+            ))}
+          </div>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
             <span style={{ color: 'var(--text-dim)', fontWeight: 600 }}>Pattern Size:</span>
             {ALL_CHART_PATTERN_SCALES.map((scale) => (
               <label key={scale} style={{ display: 'inline-flex', alignItems: 'center', gap: 4, cursor: 'pointer' }}>
@@ -1225,6 +1310,28 @@ function ToolbarChartPatternSettingsModal({
                   onChange={() => toggleScale(scale)}
                 />
                 <span>{CHART_PATTERN_SCALE_LABELS[scale]}</span>
+              </label>
+            ))}
+          </div>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+            <span style={{ color: 'var(--text-dim)', fontWeight: 600 }}>Drawing Options:</span>
+            {(
+              [
+                ['showBoundaries', 'Boundaries'],
+                ['showLabels', 'Pattern names'],
+                ['showBreakoutLevels', 'Breakout levels'],
+                ['showNecklines', 'Necklines'],
+                ['showInvalidationLevels', 'Invalidation levels'],
+                ['showPivotPoints', 'Pivot points'],
+              ] as const
+            ).map(([key, label]) => (
+              <label key={key} style={{ display: 'inline-flex', alignItems: 'center', gap: 4, cursor: 'pointer' }}>
+                <input
+                  type="checkbox"
+                  checked={drawingOpts[key]}
+                  onChange={() => toggleDrawingOption(key)}
+                />
+                <span>{label}</span>
               </label>
             ))}
           </div>
@@ -1266,6 +1373,8 @@ function ToolbarChartPatternSettingsModal({
                 {
                   ...DEFAULT_TOOLBAR_CHART_PATTERN_PREFERENCES,
                   enabledScales: [...DEFAULT_TOOLBAR_CHART_PATTERN_PREFERENCES.enabledScales],
+                  enabledStages: [...DEFAULT_TOOLBAR_CHART_PATTERN_PREFERENCES.enabledStages],
+                  drawingOptions: { ...DEFAULT_TOOLBAR_CHART_PATTERN_DRAWING_OPTIONS },
                 },
                 true,
               );
