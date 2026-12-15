@@ -55,8 +55,10 @@ describe('ACP-06B3: Scanner direct Add to Watchlist action', () => {
       sourceMeta: {
         sourceType: 'official',
         sourceExchange: 'NSE',
-        groupType: 'index',
-        groupKey: 'NIFTY 50',
+        sourceGroupType: 'index',
+        sourceKey: 'NIFTY 50',
+        sourceDisplayName: 'NIFTY 50',
+        lastSyncedAt: null,
       },
     });
     const localB = makeWatchlist({ id: 3, name: 'Breakouts' });
@@ -83,7 +85,7 @@ describe('ACP-06B3: Scanner direct Add to Watchlist action', () => {
       makeWatchlist({
         id: 10,
         name: 'Core Focus',
-        items: [{ exchange: 'NSE', symbol: 'RELIANCE' }],
+        items: [{ exchange: 'NSE', symbol: 'RELIANCE', name: null }],
       }),
       makeWatchlist({ id: 20, name: 'VCP Watch' }),
     ];
