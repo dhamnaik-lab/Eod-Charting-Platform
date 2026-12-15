@@ -36,8 +36,11 @@ import {
  * lifecycle evaluation changes what a scan returns for the same bars. A bump makes every
  * existing cache entry unreachable. `patternScanCacheACP10.test.ts` pins this value to a
  * hash of the parity fixtures so a detection change cannot land without it.
+ *
+ * History: 1 = ACP-10 initial; 2 = QS-1 quality-scoring rewrite (scores only, detection
+ * unchanged).
  */
-export const PATTERN_SCAN_RULESET_VERSION = 1;
+export const PATTERN_SCAN_RULESET_VERSION = 2;
 
 const CACHEABLE_SCANNER_IDS: ReadonlySet<string> = new Set<string>([
   ...NATIVE_SUPPORTED_PATTERN_IDS,

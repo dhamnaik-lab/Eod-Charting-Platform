@@ -43,19 +43,19 @@ export interface ChartPatternLifecycle {
 }
 
 export interface ChartPatternQualityBreakdown {
-  /** Pattern structural completeness & interior candle containment (25%). */
+  /** Interior close containment and range contraction (25%). */
   geometry: number;
-  /** Pivot quality and boundary touches (15%). */
+  /** Distinct boundary touches on the weaker boundary (15%). */
   pivotTouches: number;
-  /** Trendline / boundary fit precision (15%). */
+  /** Pivot residuals from the boundaries and wick overshoots (15%). */
   trendlineFit: number;
-  /** Consolidation volume dry-up vs breakout volume expansion (15%). */
+  /** Volume dry-up inside the pattern and breakout-bar volume vs the 50-bar median (15%). */
   volumeBehavior: number;
-  /** Pre-pattern trend alignment for reversals/continuations (10%). */
+  /** Pre-pattern trend alignment for reversals/continuations, in ATR (10%). */
   priorTrend: number;
-  /** Duration and ATR-normalized height proportions (10%). */
+  /** Pattern scale and ATR-normalized height (10%). */
   proportions: number;
-  /** Breakout clearance and directional candle strength (10%). */
+  /** Breakout clearance and candle strength, or readiness before a breakout (10%). */
   breakoutStrength: number;
 }
 

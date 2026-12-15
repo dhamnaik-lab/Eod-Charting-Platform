@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
   classifyChartPatternScale,
   enrichChartPatternResults,
+  QUALITY_GATED_MAX_SCORE,
   scoreChartPatternResult,
 } from '@/features/chartPatterns/qualityScoring';
 import { resolveOverlappingChartPatterns } from '@/features/chartPatterns/overlapResolution';
@@ -174,6 +175,11 @@ describe('ACP-04A: Strictly causal 7-factor dynamic quality scoring & 5-tier sca
     expect(cleanScored.chartPattern!.qualityBreakdown!.priorTrend).toBeGreaterThan(
       noisyScored.chartPattern!.qualityBreakdown!.priorTrend,
     );
+    // QS-1: a clean, confirmed setup clears the 75 floor; a structure whose closes ignore
+    // its own boundaries is held under the weakest-link cap and well below the 55 floor.
+    expect(cleanScored.chartPattern!.qualityScore!).toBeGreaterThanOrEqual(75);
+    expect(noisyScored.chartPattern!.qualityScore!).toBeLessThan(55);
+    expect(noisyScored.chartPattern!.qualityScore!).toBeLessThanOrEqual(QUALITY_GATED_MAX_SCORE);
   });
 
   it('handles zero-volume indices gracefully without NaN or volume penalties', () => {
@@ -186,7 +192,92 @@ describe('ACP-04A: Strictly causal 7-factor dynamic quality scoring & 5-tier sca
     }));
     const scored = scoreChartPatternResult(makeTriangleResult(indexBars, 10, 49), indexBars);
     expect(Number.isFinite(scored.score)).toBe(true);
-    expect(scored.chartPattern?.qualityBreakdown?.volumeBehavior).toBe(60);
+    // QS-1: zero-volume series score the neutral 50 (was 60).
+    expect(scored.chartPattern?.qualityBreakdown?.volumeBehavior).toBe(50);
+  });
+});
+
+describe('QS-1: quality score discriminates between individual occurrences', () => {
+  /**
+   * An ordinary pre-breakout setup: a 12-bar rectangle only about 1.5 ATR tall, flat
+   * volume, no prior trend, closing below its trigger. Under the first scoring version a
+   * shape like this cleared 75 because the structural components saturated.
+   */
+  function makeOrdinaryMicroRectangle(): { bars: EodBar[]; result: ScannerResult } {
+    const bars = makeDatedBars(60, (i) => {
+      if (i < 48) {
+        const close = i % 2 === 0 ? 100.5 : 99.5;
+        return { open: i % 2 === 0 ? 99.5 : 100.5, high: close + 1, low: close - 1, close, volume: 100_000 };
+      }
+      if (i === 59) return { open: 99.5, high: 101, low: 99, close: 100, volume: 100_000 };
+      return i % 2 === 0
+        ? { open: 99, high: 103, low: 98.5, close: 100.5, volume: 100_000 }
+        : { open: 100.5, high: 101.5, low: 97, close: 99, volume: 100_000 };
+    });
+    const startDate = bars[48]!.date;
+    const endDate = bars[59]!.date;
+    const result: ScannerResult = {
+      symbol: 'ACP04',
+      exchange: 'NSE',
+      scannerId: 'chart_rectangle_range',
+      scannerName: 'Rectangle Range',
+      categoryId: 'chart_patterns_structure',
+      categoryName: 'Chart Patterns - Structures',
+      date: endDate,
+      matched: true,
+      direction: 'bullish',
+      score: 68,
+      generatedAt: '2025-03-01T00:00:00.000Z',
+      chartPattern: {
+        family: 'continuation',
+        confidence: 68,
+        patternStartDate: startDate,
+        patternEndDate: endDate,
+        breakoutLevel: 103,
+        resistanceLevel: 103,
+        supportLevel: 97,
+        pivots: [
+          { index: 48, date: bars[48]!.date, price: 103, kind: 'high' },
+          { index: 49, date: bars[49]!.date, price: 97, kind: 'low' },
+          { index: 56, date: bars[56]!.date, price: 103, kind: 'high' },
+          { index: 57, date: bars[57]!.date, price: 97, kind: 'low' },
+        ],
+        geometry: {
+          family: 'range',
+          trendLines: [
+            { id: 'res', role: 'resistance', start: { date: startDate, price: 103 }, end: { date: endDate, price: 103 } },
+            { id: 'sup', role: 'support', start: { date: startDate, price: 97 }, end: { date: endDate, price: 97 } },
+          ],
+        },
+      },
+    };
+    return { bars, result };
+  }
+
+  it('keeps an ordinary micro setup below the 75 floor while its clean structure is not gated', () => {
+    const { bars, result } = makeOrdinaryMicroRectangle();
+    const scored = scoreChartPatternResult(result, bars);
+    const quality = scored.chartPattern!.qualityScore!;
+    expect(quality).toBeLessThan(75);
+    expect(quality).toBeGreaterThan(40);
+    expect(scored.chartPattern?.patternScale).toBe('micro');
+    // Clean boundaries still score well; the short span and flat context pull it down.
+    expect(scored.chartPattern!.qualityBreakdown!.trendlineFit).toBeGreaterThanOrEqual(90);
+    expect(scored.chartPattern!.qualityBreakdown!.proportions).toBeLessThan(40);
+  });
+
+  it('ignores the detector fixed confidence', () => {
+    const { bars, result } = makeOrdinaryMicroRectangle();
+    const low = scoreChartPatternResult(
+      { ...result, score: 40, chartPattern: { ...result.chartPattern!, confidence: 40 } },
+      bars,
+    );
+    const high = scoreChartPatternResult(
+      { ...result, score: 95, chartPattern: { ...result.chartPattern!, confidence: 95 } },
+      bars,
+    );
+    expect(low.chartPattern?.qualityScore).toBe(high.chartPattern?.qualityScore);
+    expect(low.chartPattern?.confidence).toBe(40);
   });
 });
 

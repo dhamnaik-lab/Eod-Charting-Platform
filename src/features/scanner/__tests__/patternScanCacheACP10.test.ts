@@ -21,10 +21,11 @@ import type { PatternScanCacheScope } from '@/platform/patternScanCacheBridge';
 /**
  * Detection rules are pinned here. If this hash changes, pattern detection output changed:
  * bump `PATTERN_SCAN_RULESET_VERSION` so existing cache entries are not reused, then update
- * both values below.
+ * both values below. The version is also bumped by hand for scoring or lifecycle changes
+ * that leave the fixtures unchanged (version 2: QS-1 quality-scoring rewrite).
  */
 const PINNED_RULESET = {
-  version: 1,
+  version: 2,
   fixtureHash: 'f87b66ae54bd5526f6d20dc994a865dcc15ddf49e0765b3752eb42471ce9f53a',
 };
 
