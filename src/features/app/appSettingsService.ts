@@ -81,7 +81,8 @@ const DEFAULT_SETTINGS: AppSettings = {
     directionFilter: 'all',
     minScore: 0,
     recentOnly: true,
-    activeSection: 'run',
+    // DS-1: a new profile opens on the one-button Daily Scan.
+    activeSection: 'daily',
     resultView: 'values',
     priorityFilter: 'all',
     prioritySort: 'category',

@@ -1123,7 +1123,7 @@ mod tests {
         assert_eq!(capabilities.schema_version, 1);
         assert_eq!(capabilities.max_rules, 120);
         assert_eq!(capabilities.max_lookback_bars, 5000);
-        assert_eq!(capabilities.supported_pattern_ids.len(), 101);
+        assert_eq!(capabilities.supported_pattern_ids.len(), 105);
         let sources = &capabilities.supported_universe_sources;
         assert_eq!(sources.len(), 4);
         assert_eq!(sources[0], "explicitTargets");

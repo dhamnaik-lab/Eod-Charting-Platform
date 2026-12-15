@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { existsSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import type { OHLCBar } from '@/engine/types';
 import { coreOhlcvScannerDefinitions } from '@/plugins/scanner/coreOhlcvScanners';
@@ -79,7 +79,7 @@ describe('NS-01 native scanner transport contract', () => {
     expect(capabilities.defaultEnabled).toBe(false);
     expect(capabilities.workerCount).toBe(3);
     expect(capabilities.supportedPatternIds).toEqual([...NATIVE_SUPPORTED_PATTERN_IDS]);
-    expect(capabilities.supportedPatternIds).toHaveLength(101);
+    expect(capabilities.supportedPatternIds).toHaveLength(105);
     expect(capabilities.supportedIndicatorNames).toEqual(['sma', 'ema', 'rsi', 'atr', 'volumeSma']);
     expect(capabilities.supportedUniverseSources).toEqual([
       'explicitTargets',
@@ -404,6 +404,115 @@ describe('NS-01 request validation boundary', () => {
     expect(unknown.ok).toBe(false);
   });
 
+  const targetRequest = (symbol: unknown, ruleId = 'r'): unknown => ({
+    schemaVersion: 1,
+    requestedRunId: 'run-target-symbols',
+    universe: { source: 'explicitTargets', targets: [{ exchange: 'NSE', symbol }] },
+    evaluation: { evaluateHistory: false, priceBasis: 'raw' },
+    rules: [{ id: ruleId, expression: { kind: 'number', value: 1 } }],
+  });
+
+  it.each(['M&M', 'M&MFIN', 'J&KBANK', 'L&TFH', 'NIFTY 50', 'NIFTY BANK', 'BAJAJ-AUTO', 'CONCOR'])(
+    'accepts the real exchange symbol %j as an explicit target',
+    (symbol) => {
+      const result = validateNativeScanRequestV1(targetRequest(symbol));
+      expect(result.ok, result.ok ? '' : JSON.stringify(result.issues)).toBe(true);
+      if (result.ok && result.request.universe.source === 'explicitTargets') {
+        expect(result.request.universe.targets).toEqual([{ exchange: 'NSE', symbol }]);
+      }
+    },
+  );
+
+  it.each([
+    '../EVIL',
+    '..',
+    'A..B',
+    'BAD/SYM',
+    'BAD\\SYM',
+    ' trailing ',
+    ' LEADING',
+    'TRAILING ',
+    'TRAILING.',
+    'DOUBLE  SPACE',
+    '',
+    '   ',
+    'CON',
+    'con',
+    'NUL.TXT',
+    'COM1',
+    'LPT9',
+    'BAD?SYM',
+    'BAD*SYM',
+    'BAD\tSYM',
+    'BAD\u0000SYM',
+    'BSESYM#',
+    'A'.repeat(NATIVE_SCAN_LIMITS.maxIdLength + 1),
+  ])('rejects the unsafe explicit target symbol %j fail closed', (symbol) => {
+    const result = validateNativeScanRequestV1(targetRequest(symbol));
+    expect(result.ok).toBe(false);
+    if (!result.ok) {
+      expect(result.issues.some((issue) => issue.path === 'request.universe.targets[0].symbol')).toBe(true);
+    }
+  });
+
+  it('keeps strict identifiers for rule ids, run ids and exchanges, and still rejects duplicate targets', () => {
+    for (const ruleId of ['rule&1', 'rule 1']) {
+      const result = validateNativeScanRequestV1(targetRequest('INFY', ruleId));
+      expect(result.ok).toBe(false);
+      if (!result.ok) {
+        expect(
+          result.issues.some((issue) => issue.path === 'request.rules[0].id' && issue.code === 'invalid-identifier'),
+        ).toBe(true);
+      }
+    }
+    const badRunId = validateNativeScanRequestV1({ ...(targetRequest('INFY') as object), requestedRunId: 'run&1' });
+    expect(badRunId.ok).toBe(false);
+    const badExchange = validateNativeScanRequestV1({
+      ...(targetRequest('INFY') as object),
+      universe: { source: 'explicitTargets', targets: [{ exchange: 'N&SE', symbol: 'INFY' }] },
+    });
+    expect(badExchange.ok).toBe(false);
+    const duplicate = validateNativeScanRequestV1({
+      ...(targetRequest('INFY') as object),
+      universe: {
+        source: 'explicitTargets',
+        targets: [
+          { exchange: 'NSE', symbol: 'M&M' },
+          { exchange: 'nse', symbol: 'm&m' },
+        ],
+      },
+    });
+    expect(duplicate.ok).toBe(false);
+    if (!duplicate.ok) expect(duplicate.issues.map((issue) => issue.code)).toContain('duplicate-target');
+  });
+
+  it('keeps the Scanner backend hint compact and the Historical Pattern Map collapsed by default', () => {
+    const scannerWindow = readFileSync(resolve(process.cwd(), 'src/components/ScannerWindow.tsx'), 'utf8');
+    // Scanner backend: one-line status, full capability text only in the tooltip.
+    expect(scannerWindow).toContain('Native ready (auto TS fallback)');
+    expect(scannerWindow).toContain('title={nativeBackendHint.detail}');
+    expect(scannerWindow).toContain("textOverflow: 'ellipsis'");
+    expect(scannerWindow).not.toMatch(/<span[^>]*>\s*\{nativeScannerEnabled && !canRunNatively/);
+    // Run tab scrolls instead of clipping the scanner summary strip.
+    expect(scannerWindow).toContain('<div style={runTabScrollStyle} data-testid="scanner-run-tab-scroll">');
+    expect(scannerWindow).toMatch(/const runTabScrollStyle[^}]*minHeight: 0,[^}]*overflowY: 'auto'/);
+    // Historical Pattern Map: one compact row that follows the Results filters, with no
+    // filters of its own.
+    expect(scannerWindow).toContain('{patternMapEntries.length} / {historicalPatternResultCount}');
+    expect(scannerWindow).toContain(
+      'buildScannerPatternMapEntries(displayedResults, scannerDefinitionById, DEFAULT_SCANNER_PATTERN_MAP_FILTERS)',
+    );
+    const mapStart = scannerWindow.indexOf('data-testid="scanner-historical-pattern-map"');
+    const mapEnd = scannerWindow.indexOf('data-testid="scanner-pattern-outcome-stats"');
+    expect(mapStart).toBeGreaterThan(-1);
+    expect(mapEnd).toBeGreaterThan(mapStart);
+    const mapBlock = scannerWindow.slice(mapStart, mapEnd);
+    expect(mapBlock).toContain("{scannerPatternMap ? 'Update Pattern Map' : 'Show Pattern Map'}");
+    expect(mapBlock).not.toContain('<select');
+    expect(scannerWindow).not.toContain('Show Map Filters');
+    expect(scannerWindow).not.toContain('patternMapFamilyFilter');
+  });
+
   it('validates dynamic exchangeFilter universe requests and rejects malformed options', () => {
     const base = {
       schemaVersion: 1,
@@ -483,8 +592,8 @@ describe('NS-01 request validation boundary', () => {
 
 describe('NS-01 opt-in safety properties', () => {
   it('keeps native patterns limited to the 98 built-in chart and candlestick pattern ids', () => {
-    expect(NATIVE_SUPPORTED_PATTERN_IDS).toHaveLength(101);
-    expect(new Set(NATIVE_SUPPORTED_PATTERN_IDS).size).toBe(101);
+    expect(NATIVE_SUPPORTED_PATTERN_IDS).toHaveLength(105);
+    expect(new Set(NATIVE_SUPPORTED_PATTERN_IDS).size).toBe(105);
     expect(NATIVE_SUPPORTED_PATTERN_IDS).toContain('chart_exhaustion_gap');
     expect(NATIVE_SUPPORTED_PATTERN_IDS).toContain('chart_head_shoulders');
     expect(NATIVE_SUPPORTED_PATTERN_IDS).toContain('candle_doji');

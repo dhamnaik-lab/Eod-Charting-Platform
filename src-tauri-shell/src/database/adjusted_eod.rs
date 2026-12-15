@@ -1143,6 +1143,82 @@ fn compute_raw_fingerprint_with_stats(
     Ok(format!("{:x}", hasher.finalize()))
 }
 
+/// ACP-10: data-state fingerprint per scan target for the pattern scan cache.
+///
+/// `None` means the target does not resolve to an instrument, so it must not be cached.
+/// The raw part is the same fingerprint the adjusted mirror relies on (`.eod` size and
+/// modified time per member plus the SQLite row statistics). With
+/// `include_corporate_actions` the hash also covers every corporate-action row rather than
+/// one basis policy, so any corporate-action change invalidates adjusted-basis entries
+/// whichever dividend or rights flags the scan used.
+pub(crate) fn compute_scan_cache_fingerprints(
+    folder: &Path,
+    connection: &Connection,
+    targets: &[(String, String)],
+    include_corporate_actions: bool,
+) -> AppResult<Vec<Option<String>>> {
+    let storage_mode = get_price_storage_mode(connection)?;
+    let sqlite_stats = load_all_raw_sqlite_stats(connection)?;
+    let mut fingerprints = Vec::with_capacity(targets.len());
+    for (raw_exchange, raw_symbol) in targets {
+        let exchange = raw_exchange.trim().to_ascii_uppercase();
+        let symbol = raw_symbol.trim().to_ascii_uppercase();
+        if exchange.is_empty() || symbol.is_empty() {
+            fingerprints.push(None);
+            continue;
+        }
+        let Some(context) = resolve_instrument_context(connection, &symbol, &exchange)? else {
+            fingerprints.push(None);
+            continue;
+        };
+        let raw_fp = compute_raw_fingerprint_with_stats(
+            folder,
+            storage_mode,
+            &context,
+            sqlite_stats.get(&key_for_exchange(&context.exchange)),
+        )?;
+        let mut hasher = Sha256::new();
+        hasher.update(b"acp10-scan-cache-v1");
+        hasher.update([0]);
+        hasher.update(raw_fp.as_bytes());
+        if include_corporate_actions {
+            let mut actions: Vec<(&str, &str, i64, u64, i64, Option<u64>, Option<&str>)> = context
+                .corporate_actions
+                .iter()
+                .map(|action| {
+                    (
+                        action.effective_date.as_str(),
+                        action.action_type.as_str(),
+                        action.id,
+                        action.factor.to_bits(),
+                        action.adjust_volume,
+                        action.cash_amount.map(f64::to_bits),
+                        action.source.as_deref(),
+                    )
+                })
+                .collect();
+            actions.sort_unstable();
+            for (effective_date, action_type, id, factor_bits, adjust_volume, cash_bits, source) in
+                actions
+            {
+                hasher.update([1]);
+                hasher.update(effective_date.as_bytes());
+                hasher.update([0]);
+                hasher.update(action_type.as_bytes());
+                hasher.update([0]);
+                hasher.update(id.to_le_bytes());
+                hasher.update(factor_bits.to_le_bytes());
+                hasher.update(adjust_volume.to_le_bytes());
+                hasher.update(cash_bits.unwrap_or(u64::MAX).to_le_bytes());
+                hasher.update(source.unwrap_or("").as_bytes());
+                hasher.update([0]);
+            }
+        }
+        fingerprints.push(Some(format!("{:x}", hasher.finalize())));
+    }
+    Ok(fingerprints)
+}
+
 fn compute_ca_fingerprint_with_policy(
     actions: &[CorporateActionRow],
     policy: &dyn AdjustedBasisPolicy,
@@ -1477,6 +1553,55 @@ mod tests {
             )
             .unwrap();
         connection.last_insert_rowid()
+    }
+
+    /// ACP-10: the scan-cache fingerprint must move whenever the bars or (for adjusted
+    /// bases) the corporate actions of a symbol change, and only for that symbol.
+    #[test]
+    fn acp10_scan_cache_fingerprint_tracks_bars_and_corporate_actions_per_symbol() {
+        let dir = tempfile::tempdir().unwrap();
+        let folder = dir.path();
+        let connection = setup_db(folder);
+        insert_instrument(&connection, "NSE", "AAA", 1);
+        insert_instrument(&connection, "NSE", "BBB", 1);
+        write_raw_eod(folder, "NSE", "AAA", &[(20240101, 100.0, 1_000)]);
+        write_raw_eod(folder, "NSE", "BBB", &[(20240101, 50.0, 2_000)]);
+        let targets = vec![
+            ("nse".to_string(), " aaa ".to_string()),
+            ("NSE".to_string(), "BBB".to_string()),
+            ("NSE".to_string(), "MISSING".to_string()),
+            ("NSE".to_string(), "".to_string()),
+        ];
+        let read = |include_actions: bool| {
+            compute_scan_cache_fingerprints(folder, &connection, &targets, include_actions).unwrap()
+        };
+
+        let raw_before = read(false);
+        assert_eq!(raw_before.len(), 4);
+        assert!(raw_before[0].is_some() && raw_before[1].is_some());
+        assert_ne!(raw_before[0], raw_before[1]);
+        assert_eq!(raw_before[2], None, "an unknown symbol is never cacheable");
+        assert_eq!(raw_before[3], None, "an empty symbol is never cacheable");
+        assert_eq!(raw_before, read(false), "unchanged data is stable");
+
+        // A new bar for AAA changes only AAA.
+        write_raw_eod(
+            folder,
+            "NSE",
+            "AAA",
+            &[(20240101, 100.0, 1_000), (20240102, 101.0, 1_100)],
+        );
+        let raw_after = read(false);
+        assert_ne!(raw_after[0], raw_before[0]);
+        assert_eq!(raw_after[1], raw_before[1]);
+
+        // A corporate action changes the adjusted fingerprint but not the raw one.
+        let adjusted_before = read(true);
+        insert_action(&connection, "NSE", "BBB", "2024-01-02", "DIVIDEND", 1.0, 0);
+        let adjusted_after = read(true);
+        assert_ne!(adjusted_after[1], adjusted_before[1]);
+        assert_eq!(adjusted_after[0], adjusted_before[0]);
+        assert_eq!(read(false)[1], raw_after[1]);
     }
 
     #[test]

@@ -1,6 +1,6 @@
 import type { ScannerHandler } from '@/features/scanner/types';
-import { latestHeadShouldersSetup, latestCupHandleSetup, latestRoundingSetup, latestAdamEveSetup, latestScallopHandleSetup, latestComplexHeadShouldersSetup, latestVcpSetup, latestBaseOnBaseSetup, latestBreakoutRetestSetup } from '@/features/chartPatterns/setups';
-import { buildScallopHandleGeometry, buildCupHandleGeometry, buildRoundingGeometry, buildAdamEveGeometry, buildComplexHeadShouldersGeometry, buildHeadShouldersGeometry, buildVcpGeometry, buildBaseOnBaseGeometry, buildBreakoutRetestGeometry } from '@/features/chartPatterns/geometry';
+import { latestHeadShouldersSetup, latestCupHandleSetup, latestRoundingSetup, latestAdamEveSetup, latestScallopHandleSetup, latestComplexHeadShouldersSetup, latestVcpSetup, latestBaseOnBaseSetup, latestBreakoutRetestSetup, latestFlatBaseSetup, latestTightConsolidationSetup, latestFailedBreakSetup } from '@/features/chartPatterns/setups';
+import { buildScallopHandleGeometry, buildCupHandleGeometry, buildRoundingGeometry, buildAdamEveGeometry, buildComplexHeadShouldersGeometry, buildHeadShouldersGeometry, buildVcpGeometry, buildBaseOnBaseGeometry, buildBreakoutRetestGeometry, buildFlatBaseGeometry, buildTightConsolidationGeometry, buildFailedBreakGeometry } from '@/features/chartPatterns/geometry';
 import { createChartPatternResult } from '@/features/chartPatterns/shared';
 
 export const complexBasesHandlers: Record<string, ScannerHandler> = {
@@ -347,6 +347,116 @@ export const complexBasesHandlers: Record<string, ScannerHandler> = {
           { index: setup.retestIndex, date: setup.retestDate, price: setup.retestLow, kind: 'low' },
         ],
         geometry: buildBreakoutRetestGeometry(setup, definition.name),
+      },
+    );
+  },
+  chart_flat_base: (context, definition) => {
+    const setup = latestFlatBaseSetup(context.bars, true);
+    if (!setup) return null;
+
+    return createChartPatternResult(
+      context,
+      definition,
+      'bullish',
+      80,
+      [`Flat base (${setup.baseBarCount} bars, ${setup.depthPct}% deep) after a ${setup.priorAdvancePct}% advance broke above base high (${setup.baseHigh})`],
+      {
+        base_high: setup.baseHigh,
+        base_low: setup.baseLow,
+        depth_pct: setup.depthPct,
+        base_bars: setup.baseBarCount,
+        prior_advance_pct: setup.priorAdvancePct,
+      },
+      {
+        breakoutLevel: setup.baseHigh,
+        resistanceLevel: setup.baseHigh,
+        supportLevel: setup.baseLow,
+        patternStartDate: setup.baseStartDate,
+        geometry: buildFlatBaseGeometry(setup, definition.name),
+      },
+    );
+  },
+  chart_tight_consolidation: (context, definition) => {
+    const setup = latestTightConsolidationSetup(context.bars, true);
+    if (!setup) return null;
+
+    return createChartPatternResult(
+      context,
+      definition,
+      'bullish',
+      78,
+      [`Tight ${setup.barCount}-bar range (${setup.widthPct}% wide, true range at ${setup.contractionRatio}x of prior) broke above range high (${setup.rangeHigh})`],
+      {
+        range_high: setup.rangeHigh,
+        range_low: setup.rangeLow,
+        width_pct: setup.widthPct,
+        range_bars: setup.barCount,
+        contraction_ratio: setup.contractionRatio,
+      },
+      {
+        breakoutLevel: setup.rangeHigh,
+        resistanceLevel: setup.rangeHigh,
+        supportLevel: setup.rangeLow,
+        patternStartDate: setup.startDate,
+        geometry: buildTightConsolidationGeometry(setup, definition.name),
+      },
+    );
+  },
+  chart_failed_breakout: (context, definition) => {
+    const setup = latestFailedBreakSetup(context.bars, 'breakout', true);
+    if (!setup) return null;
+
+    return createChartPatternResult(
+      context,
+      definition,
+      'bearish',
+      80,
+      [`Breakout above resistance (${setup.level}) failed within ${setup.barsToFailure} bar(s); close fell back inside the range below trap high (${setup.trapExtreme})`],
+      {
+        resistance: setup.level,
+        breakout_price: setup.breakPrice,
+        trap_high: setup.trapExtreme,
+        bars_to_failure: setup.barsToFailure,
+      },
+      {
+        breakoutLevel: setup.level,
+        resistanceLevel: setup.trapExtreme,
+        supportLevel: setup.rangeLow,
+        patternStartDate: setup.rangeStartDate,
+        pivots: [
+          { index: setup.breakIndex, date: setup.breakDate, price: setup.breakPrice, kind: 'high' },
+          { index: setup.trapIndex, date: setup.trapDate, price: setup.trapExtreme, kind: 'high' },
+        ],
+        geometry: buildFailedBreakGeometry(setup, definition.name),
+      },
+    );
+  },
+  chart_failed_breakdown: (context, definition) => {
+    const setup = latestFailedBreakSetup(context.bars, 'breakdown', true);
+    if (!setup) return null;
+
+    return createChartPatternResult(
+      context,
+      definition,
+      'bullish',
+      80,
+      [`Breakdown below support (${setup.level}) failed within ${setup.barsToFailure} bar(s); close reclaimed the range above trap low (${setup.trapExtreme})`],
+      {
+        support: setup.level,
+        breakdown_price: setup.breakPrice,
+        trap_low: setup.trapExtreme,
+        bars_to_failure: setup.barsToFailure,
+      },
+      {
+        breakoutLevel: setup.level,
+        supportLevel: setup.trapExtreme,
+        resistanceLevel: setup.rangeHigh,
+        patternStartDate: setup.rangeStartDate,
+        pivots: [
+          { index: setup.breakIndex, date: setup.breakDate, price: setup.breakPrice, kind: 'low' },
+          { index: setup.trapIndex, date: setup.trapDate, price: setup.trapExtreme, kind: 'low' },
+        ],
+        geometry: buildFailedBreakGeometry(setup, definition.name),
       },
     );
   },

@@ -23,6 +23,8 @@ export interface PatternChartCardGridProps {
   onOpenChart: (result: ScannerResult) => void;
   onCreateAlert?: (result: ScannerResult) => void;
   onAddToWatchlist?: (watchlistId: number, instrument: InstrumentKey) => void;
+  /** LA-1: minimum card width in pixels (card size control); default 280. */
+  cardMinWidth?: number;
 }
 
 export function PatternChartCardGrid({
@@ -41,6 +43,7 @@ export function PatternChartCardGrid({
   onOpenChart,
   onCreateAlert,
   onAddToWatchlist,
+  cardMinWidth = DEFAULT_CARD_MIN_WIDTH,
 }: PatternChartCardGridProps) {
   if (results.length === 0) {
     return (
@@ -103,7 +106,10 @@ export function PatternChartCardGrid({
   return (
     <div style={wrapperStyle} data-testid="pattern-card-grid-wrapper">
       {paginationControls('top')}
-      <div style={gridStyle} data-testid="pattern-card-grid">
+      <div
+        style={{ ...gridStyle, gridTemplateColumns: `repeat(auto-fill, minmax(${Math.max(160, cardMinWidth)}px, 1fr))` }}
+        data-testid="pattern-card-grid"
+      >
         {paged.items.map((result) => {
           const resultKey = getResultKey(result);
           const instrumentKey = getInstrumentBarsKey(result.exchange, result.symbol);
@@ -139,6 +145,8 @@ const wrapperStyle: React.CSSProperties = {
   border: '1px solid var(--border)',
   background: 'var(--bg1)',
 };
+
+const DEFAULT_CARD_MIN_WIDTH = 280;
 
 const gridStyle: React.CSSProperties = {
   display: 'grid',

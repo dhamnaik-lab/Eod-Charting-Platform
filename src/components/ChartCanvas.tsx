@@ -58,6 +58,10 @@ import {
 import { getLoadedScannerPriceBasis, resolveScannerOverlayPriceBasis, type ScannerChartContext } from '@/features/scanner/scannerChartPriceBasis';
 import { getChartTheme } from '@/features/app/themeService';
 import {
+  resolvePatternOverlayPalette,
+  type PatternOverlayPalette,
+} from '@/features/chartPatterns/overlayPalette';
+import {
   readAppSettings,
   subscribeAppSettingsChanges,
   writeAppSettings,
@@ -336,9 +340,16 @@ export function ChartCanvas({
     () => resolveScannerOverlayPriceBasis(requestedScannerChartOverlay, scannerChartContext),
     [requestedScannerChartOverlay, scannerChartContext],
   );
+  // OV-2: pattern overlay colours follow the chart background (darker shades on light themes).
+  const scannerOverlayPalette = useMemo(
+    () => resolvePatternOverlayPalette(chartTheme.background),
+    [chartTheme.background],
+  );
   const scannerOverlayDrawings = useMemo(
-    () => (scannerChartOverlay?.editable ? [] : buildScannerOverlayDrawings(scannerChartOverlay, instrument, bars)),
-    [scannerChartOverlay, instrument?.exchange, instrument?.symbol, bars],
+    () => (scannerChartOverlay?.editable
+      ? []
+      : buildScannerOverlayDrawings(scannerChartOverlay, instrument, bars, { palette: scannerOverlayPalette })),
+    [scannerChartOverlay, instrument?.exchange, instrument?.symbol, bars, scannerOverlayPalette],
   );
   const scannerPatternMapMarkerDrawings = useMemo(
     () =>
@@ -350,8 +361,9 @@ export function ChartCanvas({
         ),
         instrument,
         bars,
+        scannerOverlayPalette,
       ),
-    [scannerPatternMap?.entries, timeframe, scannerDatabasePath, instrument?.exchange, instrument?.symbol, bars],
+    [scannerPatternMap?.entries, timeframe, scannerDatabasePath, instrument?.exchange, instrument?.symbol, bars, scannerOverlayPalette],
   );
   const scannerPatternMapGeometryEntries = useMemo(() => {
     if (!scannerPatternMap?.showVisibleGeometry) return [];
@@ -366,6 +378,7 @@ export function ChartCanvas({
         ? buildScannerPatternMapGeometryDrawings(scannerPatternMapGeometryEntries, instrument, bars, viewport, {
             targetDisplay: scannerPatternMap.targetDisplay,
             drawingOptions: scannerPatternMap.drawingOptions,
+            palette: scannerOverlayPalette,
           })
         : [],
     [
@@ -377,6 +390,7 @@ export function ChartCanvas({
       instrument?.symbol,
       bars,
       viewport,
+      scannerOverlayPalette,
     ],
   );
   const explorerContext = useMemo<HistoricalPatternExplorerContext>(
@@ -2518,7 +2532,7 @@ function buildScannerOverlayDrawings(
   overlay: ScannerChartOverlay | null,
   instrument: InstrumentKey | null,
   bars: OHLCBar[],
-  options: { editable?: boolean } = {},
+  options: { editable?: boolean; palette?: PatternOverlayPalette } = {},
 ): ChartDrawing[] {
   if (
     !overlay ||
@@ -2579,12 +2593,124 @@ function buildScannerOverlayDrawings(
                   ? 'Expired'
                   : '';
   const stageTag = stageBadge ? ` [${stageBadge}]` : '';
-  const color = editable ? '#3b82f6' : getScannerOverlayColor(overlay.direction, stage);
+  const palette = options.palette;
+  const color = editable ? '#3b82f6' : getScannerOverlayColor(overlay.direction, stage, palette);
+  const targetColor = palette?.target ?? '#22c55e';
+  const stopColor = palette?.stop ?? '#ef4444';
   const locked = !editable;
   const drawingIdPrefix = editable ? `scanner-drawing:${overlay.id}` : `scanner-overlay:${overlay.id}`;
   const markerPrice = Math.max(bar.high, bar.close, bar.open);
   const scoreLabel = typeof overlay.score === 'number' ? ` ${overlay.score}` : '';
   const geometry = overlay.geometry;
+
+  // OV-1: display-only trigger / measured-target rules, the same as
+  // `features/chartPatterns/overlayLevels.ts`. Kept inline so this function stays
+  // self-contained for the tests that load it on its own; ScannerOverlayGeometry.test.ts
+  // checks that the two agree. Nothing here is written back to the scan result.
+  const levelValue = (label: string): number | null => {
+    const found = overlay.levels.find(
+      (level) => level.label === label && isFinitePrice(level.value) && level.value > 0,
+    );
+    return found ? found.value : null;
+  };
+  const upperBoundaryRoles: string[] = ['upper', 'resistance'];
+  const lowerBoundaryRoles: string[] = ['lower', 'support'];
+  const upperBoundaryLine = geometry?.trendLines?.find((line) => upperBoundaryRoles.includes(line.role));
+  const lowerBoundaryLine = geometry?.trendLines?.find((line) => lowerBoundaryRoles.includes(line.role));
+  const boundaryValueAt = (
+    line: NonNullable<typeof upperBoundaryLine>,
+    index: number,
+  ): number | null => {
+    if (!(line.start.price > 0) || !(line.end.price > 0)) return null;
+    const lineStart = findBarIndexOnOrAfter(bars, line.start.date);
+    const lineEnd = findBarIndexOnOrAfter(bars, line.end.date);
+    if (lineStart < 0 || lineEnd < 0) return null;
+    if (lineEnd === lineStart) return line.end.price;
+    const value = line.start.price + ((line.end.price - line.start.price) / (lineEnd - lineStart)) * (index - lineStart);
+    return Number.isFinite(value) && value > 0 ? value : null;
+  };
+  const isSlopedBoundary = (line: NonNullable<typeof upperBoundaryLine>): boolean =>
+    Math.abs(line.end.price - line.start.price) /
+      Math.max(Math.abs(line.start.price), Math.abs(line.end.price), 1e-9) > 0.002;
+  const hasSlopedEnclosure = Boolean(
+    upperBoundaryLine &&
+      lowerBoundaryLine &&
+      (isSlopedBoundary(upperBoundaryLine) || isSlopedBoundary(lowerBoundaryLine)),
+  );
+  const firstPatternZone = geometry?.zones?.find((zone) => isFinitePrice(zone.low) && isFinitePrice(zone.high));
+  const developingTriggers: Array<{ side: 'up' | 'down'; price: number }> = [];
+  if (!editable && isDeveloping) {
+    const explicitTrigger = levelValue('Breakout') ?? levelValue('Neckline');
+    if (explicitTrigger !== null) {
+      developingTriggers.push({ side: overlay.direction === 'bearish' ? 'down' : 'up', price: explicitTrigger });
+    } else {
+      if (overlay.direction !== 'bearish') {
+        const upper =
+          (upperBoundaryLine ? boundaryValueAt(upperBoundaryLine, barIndex) : null) ??
+          (firstPatternZone ? Math.max(firstPatternZone.low, firstPatternZone.high) : null) ??
+          levelValue('Resistance');
+        if (upper !== null) developingTriggers.push({ side: 'up', price: upper });
+      }
+      if (overlay.direction !== 'bullish') {
+        const lower =
+          (lowerBoundaryLine ? boundaryValueAt(lowerBoundaryLine, barIndex) : null) ??
+          (firstPatternZone ? Math.min(firstPatternZone.low, firstPatternZone.high) : null) ??
+          levelValue('Support');
+        if (lower !== null) developingTriggers.push({ side: 'down', price: lower });
+      }
+    }
+  }
+  const resolvePatternHeight = (): number | null => {
+    if (upperBoundaryLine && lowerBoundaryLine) {
+      const starts = [
+        findBarIndexOnOrAfter(bars, upperBoundaryLine.start.date),
+        findBarIndexOnOrAfter(bars, lowerBoundaryLine.start.date),
+      ].filter((index) => index >= 0);
+      if (starts.length > 0) {
+        const startIndex = Math.min(...starts);
+        const top = boundaryValueAt(upperBoundaryLine, startIndex);
+        const bottom = boundaryValueAt(lowerBoundaryLine, startIndex);
+        if (top !== null && bottom !== null && top > bottom) return top - bottom;
+      }
+    }
+    if (firstPatternZone && Math.abs(firstPatternZone.high - firstPatternZone.low) > 0) {
+      return Math.abs(firstPatternZone.high - firstPatternZone.low);
+    }
+    const resistance = levelValue('Resistance');
+    const support = levelValue('Support');
+    return resistance !== null && support !== null && resistance > support ? resistance - support : null;
+  };
+  // The pattern's own extent: where its single label goes (above the top, at its first bar)
+  // and where the trigger line starts (its last bar).
+  const patternExtent = (() => {
+    let left = Number.POSITIVE_INFINITY;
+    let right = Number.NEGATIVE_INFINITY;
+    let top = Number.NEGATIVE_INFINITY;
+    let bottom = Number.POSITIVE_INFINITY;
+    const include = (index: number, price: number) => {
+      if (index < 0 || !isFinitePrice(price)) return;
+      left = Math.min(left, index);
+      right = Math.max(right, index);
+      top = Math.max(top, price);
+      bottom = Math.min(bottom, price);
+    };
+    geometry?.trendLines?.forEach((line) => {
+      if (line.role === 'pole') return;
+      include(findScannerGeometryPointIndex(bars, line.start), line.start.price);
+      include(findScannerGeometryPointIndex(bars, line.end), line.end.price);
+    });
+    geometry?.zones?.forEach((zone) => {
+      include(findBarIndexOnOrAfter(bars, zone.startDate), zone.high);
+      include(findBarIndexOnOrAfter(bars, zone.endDate), zone.low);
+    });
+    if (!Number.isFinite(left) || !Number.isFinite(top)) return null;
+    return { left, right: Math.min(right, barIndex), top, bottom };
+  })();
+  const triggerStartIndex = Math.max(
+    0,
+    Math.min(patternExtent ? patternExtent.right : barIndex - 3, barIndex - 1),
+  );
+
   const hasDedicatedGeometryLabel = Boolean(geometry?.labels && geometry.labels.length > 0);
   const drawings: ChartDrawing[] = editable || hasDedicatedGeometryLabel || !showLabels
     ? []
@@ -2638,6 +2764,8 @@ function buildScannerOverlayDrawings(
         return;
       }
       if (level.label === 'Breakout' && !showBreakoutLevels) return;
+      // OV-1: a developing setup's breakout is drawn once, as its BO trigger below.
+      if (level.label === 'Breakout' && developingTriggers.length > 0) return;
       if (level.label === 'Neckline' && !showNecklines) return;
       if ((level.label === 'Resistance' || level.label === 'Support') && !showBoundaries) return;
       drawings.push({
@@ -2667,9 +2795,100 @@ function buildScannerOverlayDrawings(
     });
   }
 
+  // OV-1: forming / near-breakout setups show their breakout trigger(s) and, when the
+  // pattern has no target of its own, a measured-move target (display only).
+  if (!editable && isDeveloping && developingTriggers.length > 0) {
+    const lastClose = bar.close;
+    const formatMovePct = (price: number): string => {
+      if (!(lastClose > 0)) return '';
+      const pct = ((price - lastClose) / lastClose) * 100;
+      return ` (${pct >= 0 ? '+' : ''}${pct.toFixed(1)}%)`;
+    };
+    if (showBreakoutLevels) {
+      developingTriggers.forEach((trigger) => {
+        drawings.push({
+          id: `${drawingIdPrefix}:trigger:${trigger.side}`,
+          kind: 'ray',
+          startIndex: triggerStartIndex,
+          startPrice: trigger.price,
+          endIndex: barIndex,
+          endPrice: trigger.price,
+          color,
+          lineWidth: 1.2,
+          lineStyle: 'dashed',
+          locked,
+        });
+        if (showLabels) {
+          const arrow = developingTriggers.length > 1 ? (trigger.side === 'up' ? '↑' : '↓') : '';
+          drawings.push({
+            id: `${drawingIdPrefix}:trigger-label:${trigger.side}`,
+            kind: 'text',
+            barIndex,
+            price: trigger.price,
+            text: `BO${arrow} ${trigger.price.toFixed(2)}${formatMovePct(trigger.price)}`,
+            color,
+            fontSize: 11,
+            locked,
+          });
+        }
+      });
+    }
+    const hasOwnTarget = Boolean(
+      geometry?.targetProjection && isFinitePrice(geometry.targetProjection.targetPrice),
+    );
+    if (
+      showTargetPrice &&
+      !hasOwnTarget &&
+      developingTriggers.length === 1 &&
+      (overlay.direction === 'bullish' || overlay.direction === 'bearish')
+    ) {
+      const height = resolvePatternHeight();
+      const trigger = developingTriggers[0];
+      const measuredTarget = height === null
+        ? null
+        : trigger.side === 'up'
+          ? trigger.price + height
+          : trigger.price - height;
+      if (measuredTarget !== null && measuredTarget > 0) {
+        drawings.push({
+          id: `${drawingIdPrefix}:measured-target`,
+          kind: 'ray',
+          startIndex: triggerStartIndex,
+          startPrice: measuredTarget,
+          endIndex: barIndex,
+          endPrice: measuredTarget,
+          color: targetColor,
+          lineWidth: 1.2,
+          lineStyle: 'dashed',
+          locked,
+        });
+        if (showLabels) {
+          drawings.push({
+            id: `${drawingIdPrefix}:measured-target-label`,
+            kind: 'text',
+            barIndex,
+            price: measuredTarget,
+            text: `T ${measuredTarget.toFixed(2)} (measured${
+              lastClose > 0
+                ? `, ${measuredTarget >= lastClose ? '+' : ''}${(((measuredTarget - lastClose) / lastClose) * 100).toFixed(1)}%`
+                : ''
+            })`,
+            color: targetColor,
+            fontSize: 11,
+            locked,
+          });
+        }
+      }
+    }
+  }
+
   if (showBoundaries) {
     geometry?.zones?.forEach((zone) => {
       if (!isFinitePrice(zone.low) || !isFinitePrice(zone.high)) {
+        return;
+      }
+      // OV-1: a flat base box contradicts sloped boundaries, so it is not drawn for them.
+      if (zone.role === 'base' && hasSlopedEnclosure) {
         return;
       }
       const startIndex = findBarIndexOnOrAfter(bars, zone.startDate);
@@ -2705,7 +2924,9 @@ function buildScannerOverlayDrawings(
         lineStyle: isDeveloping ? 'dashed' : 'dotted',
         locked,
       });
-      if (!editable && zone.label && showLabels) {
+      // OV-1: a single zone's descriptive label is dropped; several zones (VCP T1/T2/T3,
+      // base-on-base) keep theirs because the labels tell them apart.
+      if (!editable && zone.label && showLabels && (geometry?.zones?.length ?? 0) > 1) {
         drawings.push({
           id: `${drawingIdPrefix}:zone-label:${zone.id}`,
           kind: 'text',
@@ -2756,7 +2977,8 @@ function buildScannerOverlayDrawings(
         lineStyle: resolvedLineStyle,
         locked,
       });
-      if (!editable && line.label && showLabels) {
+      // OV-1: boundary lines carry no descriptive text; only a neckline keeps its label.
+      if (!editable && line.label && showLabels && line.role === 'neckline') {
         drawings.push({
           id: `${drawingIdPrefix}:trend-label:${line.id}`,
           kind: 'text',
@@ -2810,16 +3032,26 @@ function buildScannerOverlayDrawings(
       if (!isFinitePrice(label.point.price)) {
         return;
       }
-      const labelIndex = findScannerGeometryPointIndex(bars, label.point);
+      const isPatternLabel = label.id === 'pattern';
+      // OV-1: the one pattern label sits just above the pattern's top at its first bar,
+      // clear of the latest candles, instead of on the detection bar's close.
+      const anchor = isPatternLabel ? patternExtent : null;
+      const labelIndex = anchor ? anchor.left : findScannerGeometryPointIndex(bars, label.point);
       if (labelIndex < 0) {
         return;
       }
-      const labelText = label.id === 'pattern' && stageTag ? `${label.text}${stageTag}` : label.text;
+      const labelPrice = anchor
+        ? anchor.top + Math.max(anchor.top - anchor.bottom, 0) * 0.06
+        : label.point.price;
+      const qualityTag = isPatternLabel && typeof overlay.score === 'number' && Number.isFinite(overlay.score)
+        ? ` · Q${Math.round(overlay.score)}`
+        : '';
+      const labelText = isPatternLabel ? `${label.text}${stageTag}${qualityTag}` : label.text;
       drawings.push({
         id: `${drawingIdPrefix}:geometry-label:${label.id}`,
         kind: 'text',
         barIndex: labelIndex,
-        price: label.point.price,
+        price: labelPrice,
         text: labelText,
         color,
         fontSize: 12,
@@ -2838,7 +3070,7 @@ function buildScannerOverlayDrawings(
         startPrice: targetProj.targetPrice,
         endIndex: Math.min(bars.length - 1, barIndex + 5),
         endPrice: targetProj.targetPrice,
-        color: '#22c55e',
+        color: targetColor,
         lineWidth: 1.5,
         lineStyle: 'dashed',
         locked,
@@ -2853,7 +3085,7 @@ function buildScannerOverlayDrawings(
           barIndex,
           price: targetProj.targetPrice,
           text: `Target ${targetProj.targetPrice}${gainText}`,
-          color: '#22c55e',
+          color: targetColor,
           fontSize: 11,
           locked,
         });
@@ -2867,7 +3099,7 @@ function buildScannerOverlayDrawings(
         startPrice: targetProj.stopLossPrice,
         endIndex: Math.min(bars.length - 1, barIndex + 5),
         endPrice: targetProj.stopLossPrice,
-        color: '#ef4444',
+        color: stopColor,
         lineWidth: 1.5,
         lineStyle: 'dashed',
         locked,
@@ -2879,7 +3111,7 @@ function buildScannerOverlayDrawings(
           barIndex,
           price: targetProj.stopLossPrice,
           text: `Stop Loss ${targetProj.stopLossPrice}`,
-          color: '#ef4444',
+          color: stopColor,
           fontSize: 11,
           locked,
         });
@@ -2940,6 +3172,7 @@ function buildScannerPatternMapMarkerDrawings(
   entries: ScannerPatternMapEntry[],
   instrument: InstrumentKey | null,
   bars: OHLCBar[],
+  palette?: PatternOverlayPalette,
 ): ChartDrawing[] {
   if (!instrument || bars.length === 0) return [];
   const visibleEntries = entries.filter(
@@ -2957,7 +3190,7 @@ function buildScannerPatternMapMarkerDrawings(
       barIndex,
       price: Math.max(bar.high, bar.close, bar.open),
       text: cluster.count > 1 ? `+${cluster.count}` : '◆',
-      color: getScannerOverlayColor(representative.direction, representative.lifecycleStage),
+      color: getScannerOverlayColor(representative.direction, representative.lifecycleStage, palette),
       fontSize: 12,
       locked: true,
     }];
@@ -2972,6 +3205,7 @@ function buildScannerPatternMapGeometryDrawings(
   displayOptions?: {
     targetDisplay?: ScannerChartOverlay['targetDisplay'];
     drawingOptions?: ScannerChartOverlay['drawingOptions'];
+    palette?: PatternOverlayPalette;
   },
 ): ChartDrawing[] {
   if (!instrument || bars.length === 0) return [];
@@ -3004,6 +3238,7 @@ function buildScannerPatternMapGeometryDrawings(
       },
       instrument,
       bars,
+      displayOptions?.palette ? { palette: displayOptions.palette } : {},
     );
   });
 }
@@ -3015,13 +3250,15 @@ function isFinitePrice(value: number): boolean {
 function getScannerOverlayColor(
   direction: ScannerChartOverlay['direction'],
   lifecycleStage?: ScannerChartOverlay['lifecycleStage'],
+  // OV-2: theme-aware colours; without a palette the dark-theme values apply.
+  palette?: PatternOverlayPalette,
 ): string {
-  if (lifecycleStage === 'target-reached') return '#5a9e82';
-  if (lifecycleStage === 'failed') return '#a8646a';
-  if (lifecycleStage === 'expired') return '#7f8a99';
-  if (direction === 'bearish') return '#ff5757';
-  if (direction === 'neutral') return '#f0c34e';
-  return '#20d18b';
+  if (lifecycleStage === 'target-reached') return palette?.targetReached ?? '#5a9e82';
+  if (lifecycleStage === 'failed') return palette?.failed ?? '#a8646a';
+  if (lifecycleStage === 'expired') return palette?.expired ?? '#7f8a99';
+  if (direction === 'bearish') return palette?.bearish ?? '#ff5757';
+  if (direction === 'neutral') return palette?.neutral ?? '#f0c34e';
+  return palette?.bullish ?? '#20d18b';
 }
 
 export function isScannerOverlayDrawingId(drawingId: string | null | undefined): boolean {

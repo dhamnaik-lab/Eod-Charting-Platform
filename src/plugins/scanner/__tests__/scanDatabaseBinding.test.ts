@@ -115,7 +115,8 @@ describe('ScannerWindow scan paths', () => {
   it('guards the default scan and keeps alert history out of a switched database', () => {
     const run = section('const handleRun = async', 'const handleRunAlertScan = async');
     expect(run).toContain('createScanDatabaseGuard(scanDatabasePath, useChartStore)');
-    expect(run.match(/databasePath: scanDatabasePath/g)?.length).toBe(3);
+    // Scan request, TypeScript runner, enrichment, and the ACP-10 scan cache check.
+    expect(run.match(/databasePath: scanDatabasePath/g)?.length).toBe(4);
     expect(run.match(/cancelRequestedRef\.current \|\| databaseGuard\.changed/g)?.length).toBe(2);
     expect(run).toContain('databaseGuard.dispose()');
     // The second check sits between the settings re-read and the settings write.

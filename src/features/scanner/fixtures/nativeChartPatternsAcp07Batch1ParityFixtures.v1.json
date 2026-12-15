@@ -1,0 +1,5510 @@
+{
+  "contractVersion": "eod-scanner-contract-v1",
+  "fixedGeneratedAt": "2026-12-15T00:00:00.000Z",
+  "totalPatternCount": 4,
+  "migratedPatternCount": 4,
+  "manifest": [
+    {
+      "patternId": "chart_flat_base",
+      "scannerName": "Flat Base",
+      "categoryId": "chart_patterns_complex",
+      "family": "continuation",
+      "minBars": 46,
+      "status": "migrated_nsr3",
+      "positiveCaseId": "chart_flat_base_positive",
+      "negativeCaseId": "chart_flat_base_negative",
+      "boundaryCaseId": "chart_flat_base_boundary_below_min_45",
+      "geometryVerified": true
+    },
+    {
+      "patternId": "chart_tight_consolidation",
+      "scannerName": "Tight Consolidation",
+      "categoryId": "chart_patterns_complex",
+      "family": "continuation",
+      "minBars": 30,
+      "status": "migrated_nsr3",
+      "positiveCaseId": "chart_tight_consolidation_positive",
+      "negativeCaseId": "chart_tight_consolidation_negative",
+      "boundaryCaseId": "chart_tight_consolidation_boundary_below_min_29",
+      "geometryVerified": true
+    },
+    {
+      "patternId": "chart_failed_breakout",
+      "scannerName": "Failed Breakout (Bull Trap)",
+      "categoryId": "chart_patterns_complex",
+      "family": "reversal",
+      "minBars": 25,
+      "status": "migrated_nsr3",
+      "positiveCaseId": "chart_failed_breakout_positive",
+      "negativeCaseId": "chart_failed_breakout_negative",
+      "boundaryCaseId": "chart_failed_breakout_boundary_below_min_24",
+      "geometryVerified": true
+    },
+    {
+      "patternId": "chart_failed_breakdown",
+      "scannerName": "Failed Breakdown (Bear Trap)",
+      "categoryId": "chart_patterns_complex",
+      "family": "reversal",
+      "minBars": 25,
+      "status": "migrated_nsr3",
+      "positiveCaseId": "chart_failed_breakdown_positive",
+      "negativeCaseId": "chart_failed_breakdown_negative",
+      "boundaryCaseId": "chart_failed_breakdown_boundary_below_min_24",
+      "geometryVerified": true
+    }
+  ],
+  "scenarios": [
+    {
+      "id": "chart_flat_base_positive",
+      "patternId": "chart_flat_base",
+      "category": "positive",
+      "description": "Positive match + full metadata/geometry parity for Flat Base (chart_flat_base).",
+      "request": {
+        "contractVersion": "eod-scanner-contract-v1",
+        "requestId": "req-acp07b1-chart_flat_base_positive",
+        "target": {
+          "exchange": "NSE",
+          "symbol": "FLATB"
+        },
+        "bars": [
+          {
+            "symbol": "FLATB",
+            "date": "2026-01-01",
+            "open": 79.4,
+            "high": 80.5,
+            "low": 79.1,
+            "close": 80,
+            "volume": 100000
+          },
+          {
+            "symbol": "FLATB",
+            "date": "2026-01-02",
+            "open": 80.4,
+            "high": 81.5,
+            "low": 80.1,
+            "close": 81,
+            "volume": 100000
+          },
+          {
+            "symbol": "FLATB",
+            "date": "2026-01-03",
+            "open": 81.4,
+            "high": 82.5,
+            "low": 81.1,
+            "close": 82,
+            "volume": 100000
+          },
+          {
+            "symbol": "FLATB",
+            "date": "2026-01-04",
+            "open": 82.4,
+            "high": 83.5,
+            "low": 82.1,
+            "close": 83,
+            "volume": 100000
+          },
+          {
+            "symbol": "FLATB",
+            "date": "2026-01-05",
+            "open": 83.4,
+            "high": 84.5,
+            "low": 83.1,
+            "close": 84,
+            "volume": 100000
+          },
+          {
+            "symbol": "FLATB",
+            "date": "2026-01-06",
+            "open": 84.4,
+            "high": 85.5,
+            "low": 84.1,
+            "close": 85,
+            "volume": 100000
+          },
+          {
+            "symbol": "FLATB",
+            "date": "2026-01-07",
+            "open": 85.4,
+            "high": 86.5,
+            "low": 85.1,
+            "close": 86,
+            "volume": 100000
+          },
+          {
+            "symbol": "FLATB",
+            "date": "2026-01-08",
+            "open": 86.4,
+            "high": 87.5,
+            "low": 86.1,
+            "close": 87,
+            "volume": 100000
+          },
+          {
+            "symbol": "FLATB",
+            "date": "2026-01-09",
+            "open": 87.4,
+            "high": 88.5,
+            "low": 87.1,
+            "close": 88,
+            "volume": 100000
+          },
+          {
+            "symbol": "FLATB",
+            "date": "2026-01-10",
+            "open": 88.4,
+            "high": 89.5,
+            "low": 88.1,
+            "close": 89,
+            "volume": 100000
+          },
+          {
+            "symbol": "FLATB",
+            "date": "2026-01-11",
+            "open": 89.4,
+            "high": 90.5,
+            "low": 89.1,
+            "close": 90,
+            "volume": 100000
+          },
+          {
+            "symbol": "FLATB",
+            "date": "2026-01-12",
+            "open": 90.4,
+            "high": 91.5,
+            "low": 90.1,
+            "close": 91,
+            "volume": 100000
+          },
+          {
+            "symbol": "FLATB",
+            "date": "2026-01-13",
+            "open": 91.4,
+            "high": 92.5,
+            "low": 91.1,
+            "close": 92,
+            "volume": 100000
+          },
+          {
+            "symbol": "FLATB",
+            "date": "2026-01-14",
+            "open": 92.4,
+            "high": 93.5,
+            "low": 92.1,
+            "close": 93,
+            "volume": 100000
+          },
+          {
+            "symbol": "FLATB",
+            "date": "2026-01-15",
+            "open": 93.4,
+            "high": 94.5,
+            "low": 93.1,
+            "close": 94,
+            "volume": 100000
+          },
+          {
+            "symbol": "FLATB",
+            "date": "2026-01-16",
+            "open": 94.4,
+            "high": 95.5,
+            "low": 94.1,
+            "close": 95,
+            "volume": 100000
+          },
+          {
+            "symbol": "FLATB",
+            "date": "2026-01-17",
+            "open": 95.4,
+            "high": 96.5,
+            "low": 95.1,
+            "close": 96,
+            "volume": 100000
+          },
+          {
+            "symbol": "FLATB",
+            "date": "2026-01-18",
+            "open": 96.4,
+            "high": 97.5,
+            "low": 96.1,
+            "close": 97,
+            "volume": 100000
+          },
+          {
+            "symbol": "FLATB",
+            "date": "2026-01-19",
+            "open": 97.4,
+            "high": 98.5,
+            "low": 97.1,
+            "close": 98,
+            "volume": 100000
+          },
+          {
+            "symbol": "FLATB",
+            "date": "2026-01-20",
+            "open": 98.4,
+            "high": 99.5,
+            "low": 98.1,
+            "close": 99,
+            "volume": 100000
+          },
+          {
+            "symbol": "FLATB",
+            "date": "2026-01-21",
+            "open": 99.2,
+            "high": 100.6,
+            "low": 98.9,
+            "close": 100,
+            "volume": 100000
+          },
+          {
+            "symbol": "FLATB",
+            "date": "2026-01-22",
+            "open": 97.7,
+            "high": 98.8,
+            "low": 97.1,
+            "close": 98,
+            "volume": 100000
+          },
+          {
+            "symbol": "FLATB",
+            "date": "2026-01-23",
+            "open": 96.7,
+            "high": 97.8,
+            "low": 96.1,
+            "close": 97,
+            "volume": 100000
+          },
+          {
+            "symbol": "FLATB",
+            "date": "2026-01-24",
+            "open": 97.7,
+            "high": 98.8,
+            "low": 97.1,
+            "close": 98,
+            "volume": 100000
+          },
+          {
+            "symbol": "FLATB",
+            "date": "2026-01-25",
+            "open": 98.7,
+            "high": 99.8,
+            "low": 98.1,
+            "close": 99,
+            "volume": 100000
+          },
+          {
+            "symbol": "FLATB",
+            "date": "2026-01-26",
+            "open": 97.7,
+            "high": 98.8,
+            "low": 97.1,
+            "close": 98,
+            "volume": 100000
+          },
+          {
+            "symbol": "FLATB",
+            "date": "2026-01-27",
+            "open": 96.7,
+            "high": 97.8,
+            "low": 96.1,
+            "close": 97,
+            "volume": 100000
+          },
+          {
+            "symbol": "FLATB",
+            "date": "2026-01-28",
+            "open": 97.7,
+            "high": 98.8,
+            "low": 97.1,
+            "close": 98,
+            "volume": 100000
+          },
+          {
+            "symbol": "FLATB",
+            "date": "2026-01-29",
+            "open": 98.7,
+            "high": 99.8,
+            "low": 98.1,
+            "close": 99,
+            "volume": 100000
+          },
+          {
+            "symbol": "FLATB",
+            "date": "2026-01-30",
+            "open": 97.7,
+            "high": 98.8,
+            "low": 97.1,
+            "close": 98,
+            "volume": 100000
+          },
+          {
+            "symbol": "FLATB",
+            "date": "2026-01-31",
+            "open": 96.7,
+            "high": 97.8,
+            "low": 96.1,
+            "close": 97,
+            "volume": 100000
+          },
+          {
+            "symbol": "FLATB",
+            "date": "2026-02-01",
+            "open": 97.7,
+            "high": 98.8,
+            "low": 97.1,
+            "close": 98,
+            "volume": 100000
+          },
+          {
+            "symbol": "FLATB",
+            "date": "2026-02-02",
+            "open": 98.7,
+            "high": 99.8,
+            "low": 98.1,
+            "close": 99,
+            "volume": 100000
+          },
+          {
+            "symbol": "FLATB",
+            "date": "2026-02-03",
+            "open": 97.7,
+            "high": 98.8,
+            "low": 97.1,
+            "close": 98,
+            "volume": 100000
+          },
+          {
+            "symbol": "FLATB",
+            "date": "2026-02-04",
+            "open": 96.7,
+            "high": 97.8,
+            "low": 96.1,
+            "close": 97,
+            "volume": 100000
+          },
+          {
+            "symbol": "FLATB",
+            "date": "2026-02-05",
+            "open": 97.7,
+            "high": 100.4,
+            "low": 97.1,
+            "close": 98,
+            "volume": 100000
+          },
+          {
+            "symbol": "FLATB",
+            "date": "2026-02-06",
+            "open": 98.7,
+            "high": 99.8,
+            "low": 98.1,
+            "close": 99,
+            "volume": 100000
+          },
+          {
+            "symbol": "FLATB",
+            "date": "2026-02-07",
+            "open": 97.7,
+            "high": 98.8,
+            "low": 97.1,
+            "close": 98,
+            "volume": 100000
+          },
+          {
+            "symbol": "FLATB",
+            "date": "2026-02-08",
+            "open": 96.7,
+            "high": 97.8,
+            "low": 96.1,
+            "close": 97,
+            "volume": 100000
+          },
+          {
+            "symbol": "FLATB",
+            "date": "2026-02-09",
+            "open": 97.7,
+            "high": 98.8,
+            "low": 97.1,
+            "close": 98,
+            "volume": 100000
+          },
+          {
+            "symbol": "FLATB",
+            "date": "2026-02-10",
+            "open": 98.7,
+            "high": 99.8,
+            "low": 98.1,
+            "close": 99,
+            "volume": 100000
+          },
+          {
+            "symbol": "FLATB",
+            "date": "2026-02-11",
+            "open": 97.7,
+            "high": 98.8,
+            "low": 97.1,
+            "close": 98,
+            "volume": 100000
+          },
+          {
+            "symbol": "FLATB",
+            "date": "2026-02-12",
+            "open": 96.7,
+            "high": 97.8,
+            "low": 96.1,
+            "close": 97,
+            "volume": 100000
+          },
+          {
+            "symbol": "FLATB",
+            "date": "2026-02-13",
+            "open": 97.7,
+            "high": 98.8,
+            "low": 97.1,
+            "close": 98,
+            "volume": 100000
+          },
+          {
+            "symbol": "FLATB",
+            "date": "2026-02-14",
+            "open": 98.7,
+            "high": 99.8,
+            "low": 98.1,
+            "close": 99,
+            "volume": 100000
+          },
+          {
+            "symbol": "FLATB",
+            "date": "2026-02-15",
+            "open": 97.7,
+            "high": 98.8,
+            "low": 97.1,
+            "close": 98,
+            "volume": 100000
+          },
+          {
+            "symbol": "FLATB",
+            "date": "2026-02-16",
+            "open": 96.7,
+            "high": 97.8,
+            "low": 96.1,
+            "close": 97,
+            "volume": 100000
+          },
+          {
+            "symbol": "FLATB",
+            "date": "2026-02-17",
+            "open": 97.7,
+            "high": 98.8,
+            "low": 97.1,
+            "close": 98,
+            "volume": 100000
+          },
+          {
+            "symbol": "FLATB",
+            "date": "2026-02-18",
+            "open": 98.7,
+            "high": 99.8,
+            "low": 98.1,
+            "close": 99,
+            "volume": 100000
+          },
+          {
+            "symbol": "FLATB",
+            "date": "2026-02-19",
+            "open": 97.7,
+            "high": 98.8,
+            "low": 97.1,
+            "close": 98,
+            "volume": 100000
+          },
+          {
+            "symbol": "FLATB",
+            "date": "2026-02-20",
+            "open": 96.7,
+            "high": 100.4,
+            "low": 96.1,
+            "close": 97,
+            "volume": 100000
+          },
+          {
+            "symbol": "FLATB",
+            "date": "2026-02-21",
+            "open": 97.7,
+            "high": 98.8,
+            "low": 97.1,
+            "close": 98,
+            "volume": 100000
+          },
+          {
+            "symbol": "FLATB",
+            "date": "2026-02-22",
+            "open": 98.7,
+            "high": 99.8,
+            "low": 98.1,
+            "close": 99,
+            "volume": 100000
+          },
+          {
+            "symbol": "FLATB",
+            "date": "2026-02-23",
+            "open": 97.7,
+            "high": 98.8,
+            "low": 97.1,
+            "close": 98,
+            "volume": 100000
+          },
+          {
+            "symbol": "FLATB",
+            "date": "2026-02-24",
+            "open": 96.7,
+            "high": 97.8,
+            "low": 96.1,
+            "close": 97,
+            "volume": 100000
+          },
+          {
+            "symbol": "FLATB",
+            "date": "2026-02-25",
+            "open": 97.7,
+            "high": 98.8,
+            "low": 97.1,
+            "close": 98,
+            "volume": 100000
+          },
+          {
+            "symbol": "FLATB",
+            "date": "2026-02-26",
+            "open": 98.7,
+            "high": 99.8,
+            "low": 98.1,
+            "close": 99,
+            "volume": 100000
+          },
+          {
+            "symbol": "FLATB",
+            "date": "2026-02-27",
+            "open": 97.7,
+            "high": 98.8,
+            "low": 97.1,
+            "close": 98,
+            "volume": 100000
+          },
+          {
+            "symbol": "FLATB",
+            "date": "2026-02-28",
+            "open": 96.7,
+            "high": 97.8,
+            "low": 96.1,
+            "close": 97,
+            "volume": 100000
+          },
+          {
+            "symbol": "FLATB",
+            "date": "2026-03-01",
+            "open": 97.7,
+            "high": 98.8,
+            "low": 97.1,
+            "close": 98,
+            "volume": 100000
+          },
+          {
+            "symbol": "FLATB",
+            "date": "2026-03-02",
+            "open": 98.7,
+            "high": 99.8,
+            "low": 98.1,
+            "close": 99,
+            "volume": 100000
+          },
+          {
+            "symbol": "FLATB",
+            "date": "2026-03-03",
+            "open": 97.7,
+            "high": 98.8,
+            "low": 97.1,
+            "close": 98,
+            "volume": 100000
+          },
+          {
+            "symbol": "FLATB",
+            "date": "2026-03-04",
+            "open": 96.7,
+            "high": 97.8,
+            "low": 96.1,
+            "close": 97,
+            "volume": 100000
+          },
+          {
+            "symbol": "FLATB",
+            "date": "2026-03-05",
+            "open": 97.7,
+            "high": 98.8,
+            "low": 97.1,
+            "close": 98,
+            "volume": 100000
+          },
+          {
+            "symbol": "FLATB",
+            "date": "2026-03-06",
+            "open": 98.7,
+            "high": 99.8,
+            "low": 98.1,
+            "close": 99,
+            "volume": 100000
+          },
+          {
+            "symbol": "FLATB",
+            "date": "2026-03-07",
+            "open": 99.5,
+            "high": 103,
+            "low": 99.3,
+            "close": 102.4,
+            "volume": 100000
+          }
+        ],
+        "scannerIds": [
+          "chart_flat_base"
+        ],
+        "lookbackBars": null,
+        "evaluateHistory": false,
+        "executionMode": "fast",
+        "generatedAt": "2026-12-15T00:00:00.000Z"
+      },
+      "response": {
+        "contractVersion": "eod-scanner-contract-v1",
+        "requestId": "req-acp07b1-chart_flat_base_positive",
+        "target": {
+          "exchange": "NSE",
+          "symbol": "FLATB"
+        },
+        "latestResults": [
+          {
+            "symbol": "FLATB",
+            "exchange": "NSE",
+            "scannerId": "chart_flat_base",
+            "scannerName": "Flat Base",
+            "categoryId": "chart_patterns_complex",
+            "categoryName": "Chart Patterns - Complex Bases",
+            "date": "2026-03-07",
+            "matched": true,
+            "direction": "bullish",
+            "score": 80,
+            "reasons": [
+              "Flat base (45 bars, 4.47% deep) after a 25% advance broke above base high (100.6)"
+            ],
+            "values": {
+              "base_high": 100.6,
+              "base_low": 96.1,
+              "depth_pct": 4.47,
+              "base_bars": 45,
+              "prior_advance_pct": 25
+            },
+            "chartPattern": {
+              "family": "continuation",
+              "confidence": 80,
+              "patternEndDate": "2026-03-07",
+              "breakoutLevel": 100.6,
+              "resistanceLevel": 100.6,
+              "supportLevel": 96.1,
+              "patternStartDate": "2026-01-21",
+              "geometry": {
+                "family": "range",
+                "trendLines": [
+                  {
+                    "id": "fb-resistance",
+                    "label": "Base high",
+                    "role": "resistance",
+                    "start": {
+                      "date": "2026-01-21",
+                      "price": 100.6
+                    },
+                    "end": {
+                      "date": "2026-03-07",
+                      "price": 100.6
+                    },
+                    "extendRight": true
+                  },
+                  {
+                    "id": "fb-support",
+                    "label": "Base low",
+                    "role": "support",
+                    "start": {
+                      "date": "2026-01-21",
+                      "price": 96.1
+                    },
+                    "end": {
+                      "date": "2026-03-07",
+                      "price": 96.1
+                    },
+                    "extendRight": true
+                  }
+                ],
+                "zones": [
+                  {
+                    "id": "fb-base",
+                    "label": "Flat Base",
+                    "role": "base",
+                    "startDate": "2026-01-21",
+                    "endDate": "2026-03-06",
+                    "low": 96.1,
+                    "high": 100.6,
+                    "fillOpacity": 0.16
+                  }
+                ],
+                "labels": [
+                  {
+                    "id": "pattern",
+                    "text": "Flat Base",
+                    "point": {
+                      "date": "2026-03-07",
+                      "price": 100.6
+                    }
+                  }
+                ],
+                "targetProjection": {
+                  "breakoutPrice": 100.6,
+                  "targetPrice": 105.1,
+                  "stopLossPrice": 96.1,
+                  "patternHeight": 4.5,
+                  "potentialGainPct": 4.47,
+                  "riskRewardRatio": 1
+                }
+              }
+            },
+            "warnings": [],
+            "source": "EODChartPatternScanner_v1",
+            "generatedAt": "2026-12-15T00:00:00.000Z"
+          }
+        ],
+        "historicalResults": [],
+        "results": [
+          {
+            "symbol": "FLATB",
+            "exchange": "NSE",
+            "scannerId": "chart_flat_base",
+            "scannerName": "Flat Base",
+            "categoryId": "chart_patterns_complex",
+            "categoryName": "Chart Patterns - Complex Bases",
+            "date": "2026-03-07",
+            "matched": true,
+            "direction": "bullish",
+            "score": 80,
+            "reasons": [
+              "Flat base (45 bars, 4.47% deep) after a 25% advance broke above base high (100.6)"
+            ],
+            "values": {
+              "base_high": 100.6,
+              "base_low": 96.1,
+              "depth_pct": 4.47,
+              "base_bars": 45,
+              "prior_advance_pct": 25
+            },
+            "chartPattern": {
+              "family": "continuation",
+              "confidence": 80,
+              "patternEndDate": "2026-03-07",
+              "breakoutLevel": 100.6,
+              "resistanceLevel": 100.6,
+              "supportLevel": 96.1,
+              "patternStartDate": "2026-01-21",
+              "geometry": {
+                "family": "range",
+                "trendLines": [
+                  {
+                    "id": "fb-resistance",
+                    "label": "Base high",
+                    "role": "resistance",
+                    "start": {
+                      "date": "2026-01-21",
+                      "price": 100.6
+                    },
+                    "end": {
+                      "date": "2026-03-07",
+                      "price": 100.6
+                    },
+                    "extendRight": true
+                  },
+                  {
+                    "id": "fb-support",
+                    "label": "Base low",
+                    "role": "support",
+                    "start": {
+                      "date": "2026-01-21",
+                      "price": 96.1
+                    },
+                    "end": {
+                      "date": "2026-03-07",
+                      "price": 96.1
+                    },
+                    "extendRight": true
+                  }
+                ],
+                "zones": [
+                  {
+                    "id": "fb-base",
+                    "label": "Flat Base",
+                    "role": "base",
+                    "startDate": "2026-01-21",
+                    "endDate": "2026-03-06",
+                    "low": 96.1,
+                    "high": 100.6,
+                    "fillOpacity": 0.16
+                  }
+                ],
+                "labels": [
+                  {
+                    "id": "pattern",
+                    "text": "Flat Base",
+                    "point": {
+                      "date": "2026-03-07",
+                      "price": 100.6
+                    }
+                  }
+                ],
+                "targetProjection": {
+                  "breakoutPrice": 100.6,
+                  "targetPrice": 105.1,
+                  "stopLossPrice": 96.1,
+                  "patternHeight": 4.5,
+                  "potentialGainPct": 4.47,
+                  "riskRewardRatio": 1
+                }
+              }
+            },
+            "warnings": [],
+            "source": "EODChartPatternScanner_v1",
+            "generatedAt": "2026-12-15T00:00:00.000Z"
+          }
+        ],
+        "scannedBars": 66,
+        "cancelled": false,
+        "errors": []
+      }
+    },
+    {
+      "id": "chart_flat_base_negative",
+      "patternId": "chart_flat_base",
+      "category": "negative",
+      "description": "Near-miss negative scenario for Flat Base (chart_flat_base).",
+      "request": {
+        "contractVersion": "eod-scanner-contract-v1",
+        "requestId": "req-acp07b1-chart_flat_base_negative",
+        "target": {
+          "exchange": "NSE",
+          "symbol": "FLATB"
+        },
+        "bars": [
+          {
+            "symbol": "FLATB",
+            "date": "2026-01-01",
+            "open": 79.4,
+            "high": 80.5,
+            "low": 79.1,
+            "close": 80,
+            "volume": 100000
+          },
+          {
+            "symbol": "FLATB",
+            "date": "2026-01-02",
+            "open": 80.4,
+            "high": 81.5,
+            "low": 80.1,
+            "close": 81,
+            "volume": 100000
+          },
+          {
+            "symbol": "FLATB",
+            "date": "2026-01-03",
+            "open": 81.4,
+            "high": 82.5,
+            "low": 81.1,
+            "close": 82,
+            "volume": 100000
+          },
+          {
+            "symbol": "FLATB",
+            "date": "2026-01-04",
+            "open": 82.4,
+            "high": 83.5,
+            "low": 82.1,
+            "close": 83,
+            "volume": 100000
+          },
+          {
+            "symbol": "FLATB",
+            "date": "2026-01-05",
+            "open": 83.4,
+            "high": 84.5,
+            "low": 83.1,
+            "close": 84,
+            "volume": 100000
+          },
+          {
+            "symbol": "FLATB",
+            "date": "2026-01-06",
+            "open": 84.4,
+            "high": 85.5,
+            "low": 84.1,
+            "close": 85,
+            "volume": 100000
+          },
+          {
+            "symbol": "FLATB",
+            "date": "2026-01-07",
+            "open": 85.4,
+            "high": 86.5,
+            "low": 85.1,
+            "close": 86,
+            "volume": 100000
+          },
+          {
+            "symbol": "FLATB",
+            "date": "2026-01-08",
+            "open": 86.4,
+            "high": 87.5,
+            "low": 86.1,
+            "close": 87,
+            "volume": 100000
+          },
+          {
+            "symbol": "FLATB",
+            "date": "2026-01-09",
+            "open": 87.4,
+            "high": 88.5,
+            "low": 87.1,
+            "close": 88,
+            "volume": 100000
+          },
+          {
+            "symbol": "FLATB",
+            "date": "2026-01-10",
+            "open": 88.4,
+            "high": 89.5,
+            "low": 88.1,
+            "close": 89,
+            "volume": 100000
+          },
+          {
+            "symbol": "FLATB",
+            "date": "2026-01-11",
+            "open": 89.4,
+            "high": 90.5,
+            "low": 89.1,
+            "close": 90,
+            "volume": 100000
+          },
+          {
+            "symbol": "FLATB",
+            "date": "2026-01-12",
+            "open": 90.4,
+            "high": 91.5,
+            "low": 90.1,
+            "close": 91,
+            "volume": 100000
+          },
+          {
+            "symbol": "FLATB",
+            "date": "2026-01-13",
+            "open": 91.4,
+            "high": 92.5,
+            "low": 91.1,
+            "close": 92,
+            "volume": 100000
+          },
+          {
+            "symbol": "FLATB",
+            "date": "2026-01-14",
+            "open": 92.4,
+            "high": 93.5,
+            "low": 92.1,
+            "close": 93,
+            "volume": 100000
+          },
+          {
+            "symbol": "FLATB",
+            "date": "2026-01-15",
+            "open": 93.4,
+            "high": 94.5,
+            "low": 93.1,
+            "close": 94,
+            "volume": 100000
+          },
+          {
+            "symbol": "FLATB",
+            "date": "2026-01-16",
+            "open": 94.4,
+            "high": 95.5,
+            "low": 94.1,
+            "close": 95,
+            "volume": 100000
+          },
+          {
+            "symbol": "FLATB",
+            "date": "2026-01-17",
+            "open": 95.4,
+            "high": 96.5,
+            "low": 95.1,
+            "close": 96,
+            "volume": 100000
+          },
+          {
+            "symbol": "FLATB",
+            "date": "2026-01-18",
+            "open": 96.4,
+            "high": 97.5,
+            "low": 96.1,
+            "close": 97,
+            "volume": 100000
+          },
+          {
+            "symbol": "FLATB",
+            "date": "2026-01-19",
+            "open": 97.4,
+            "high": 98.5,
+            "low": 97.1,
+            "close": 98,
+            "volume": 100000
+          },
+          {
+            "symbol": "FLATB",
+            "date": "2026-01-20",
+            "open": 98.4,
+            "high": 99.5,
+            "low": 98.1,
+            "close": 99,
+            "volume": 100000
+          },
+          {
+            "symbol": "FLATB",
+            "date": "2026-01-21",
+            "open": 99.2,
+            "high": 100.6,
+            "low": 98.9,
+            "close": 100,
+            "volume": 100000
+          },
+          {
+            "symbol": "FLATB",
+            "date": "2026-01-22",
+            "open": 97.7,
+            "high": 98.8,
+            "low": 97.1,
+            "close": 98,
+            "volume": 100000
+          },
+          {
+            "symbol": "FLATB",
+            "date": "2026-01-23",
+            "open": 96.7,
+            "high": 97.8,
+            "low": 96.1,
+            "close": 97,
+            "volume": 100000
+          },
+          {
+            "symbol": "FLATB",
+            "date": "2026-01-24",
+            "open": 97.7,
+            "high": 98.8,
+            "low": 97.1,
+            "close": 98,
+            "volume": 100000
+          },
+          {
+            "symbol": "FLATB",
+            "date": "2026-01-25",
+            "open": 98.7,
+            "high": 99.8,
+            "low": 98.1,
+            "close": 99,
+            "volume": 100000
+          },
+          {
+            "symbol": "FLATB",
+            "date": "2026-01-26",
+            "open": 97.7,
+            "high": 98.8,
+            "low": 97.1,
+            "close": 98,
+            "volume": 100000
+          },
+          {
+            "symbol": "FLATB",
+            "date": "2026-01-27",
+            "open": 96.7,
+            "high": 97.8,
+            "low": 96.1,
+            "close": 97,
+            "volume": 100000
+          },
+          {
+            "symbol": "FLATB",
+            "date": "2026-01-28",
+            "open": 97.7,
+            "high": 98.8,
+            "low": 97.1,
+            "close": 98,
+            "volume": 100000
+          },
+          {
+            "symbol": "FLATB",
+            "date": "2026-01-29",
+            "open": 98.7,
+            "high": 99.8,
+            "low": 98.1,
+            "close": 99,
+            "volume": 100000
+          },
+          {
+            "symbol": "FLATB",
+            "date": "2026-01-30",
+            "open": 97.7,
+            "high": 98.8,
+            "low": 97.1,
+            "close": 98,
+            "volume": 100000
+          },
+          {
+            "symbol": "FLATB",
+            "date": "2026-01-31",
+            "open": 96.7,
+            "high": 97.8,
+            "low": 96.1,
+            "close": 97,
+            "volume": 100000
+          },
+          {
+            "symbol": "FLATB",
+            "date": "2026-02-01",
+            "open": 97.7,
+            "high": 98.8,
+            "low": 97.1,
+            "close": 98,
+            "volume": 100000
+          },
+          {
+            "symbol": "FLATB",
+            "date": "2026-02-02",
+            "open": 98.7,
+            "high": 99.8,
+            "low": 98.1,
+            "close": 99,
+            "volume": 100000
+          },
+          {
+            "symbol": "FLATB",
+            "date": "2026-02-03",
+            "open": 97.7,
+            "high": 98.8,
+            "low": 97.1,
+            "close": 98,
+            "volume": 100000
+          },
+          {
+            "symbol": "FLATB",
+            "date": "2026-02-04",
+            "open": 96.7,
+            "high": 97.8,
+            "low": 96.1,
+            "close": 97,
+            "volume": 100000
+          },
+          {
+            "symbol": "FLATB",
+            "date": "2026-02-05",
+            "open": 97.7,
+            "high": 100.4,
+            "low": 97.1,
+            "close": 98,
+            "volume": 100000
+          },
+          {
+            "symbol": "FLATB",
+            "date": "2026-02-06",
+            "open": 98.7,
+            "high": 99.8,
+            "low": 98.1,
+            "close": 99,
+            "volume": 100000
+          },
+          {
+            "symbol": "FLATB",
+            "date": "2026-02-07",
+            "open": 97.7,
+            "high": 98.8,
+            "low": 97.1,
+            "close": 98,
+            "volume": 100000
+          },
+          {
+            "symbol": "FLATB",
+            "date": "2026-02-08",
+            "open": 96.7,
+            "high": 97.8,
+            "low": 96.1,
+            "close": 97,
+            "volume": 100000
+          },
+          {
+            "symbol": "FLATB",
+            "date": "2026-02-09",
+            "open": 97.7,
+            "high": 98.8,
+            "low": 97.1,
+            "close": 98,
+            "volume": 100000
+          },
+          {
+            "symbol": "FLATB",
+            "date": "2026-02-10",
+            "open": 98.7,
+            "high": 99.8,
+            "low": 98.1,
+            "close": 99,
+            "volume": 100000
+          },
+          {
+            "symbol": "FLATB",
+            "date": "2026-02-11",
+            "open": 97.7,
+            "high": 98.8,
+            "low": 97.1,
+            "close": 98,
+            "volume": 100000
+          },
+          {
+            "symbol": "FLATB",
+            "date": "2026-02-12",
+            "open": 96.7,
+            "high": 97.8,
+            "low": 96.1,
+            "close": 97,
+            "volume": 100000
+          },
+          {
+            "symbol": "FLATB",
+            "date": "2026-02-13",
+            "open": 97.7,
+            "high": 98.8,
+            "low": 97.1,
+            "close": 98,
+            "volume": 100000
+          },
+          {
+            "symbol": "FLATB",
+            "date": "2026-02-14",
+            "open": 98.7,
+            "high": 99.8,
+            "low": 98.1,
+            "close": 99,
+            "volume": 100000
+          },
+          {
+            "symbol": "FLATB",
+            "date": "2026-02-15",
+            "open": 97.7,
+            "high": 98.8,
+            "low": 97.1,
+            "close": 98,
+            "volume": 100000
+          },
+          {
+            "symbol": "FLATB",
+            "date": "2026-02-16",
+            "open": 96.7,
+            "high": 97.8,
+            "low": 96.1,
+            "close": 97,
+            "volume": 100000
+          },
+          {
+            "symbol": "FLATB",
+            "date": "2026-02-17",
+            "open": 97.7,
+            "high": 98.8,
+            "low": 97.1,
+            "close": 98,
+            "volume": 100000
+          },
+          {
+            "symbol": "FLATB",
+            "date": "2026-02-18",
+            "open": 98.7,
+            "high": 99.8,
+            "low": 98.1,
+            "close": 99,
+            "volume": 100000
+          },
+          {
+            "symbol": "FLATB",
+            "date": "2026-02-19",
+            "open": 97.7,
+            "high": 98.8,
+            "low": 97.1,
+            "close": 98,
+            "volume": 100000
+          },
+          {
+            "symbol": "FLATB",
+            "date": "2026-02-20",
+            "open": 96.7,
+            "high": 100.4,
+            "low": 96.1,
+            "close": 97,
+            "volume": 100000
+          },
+          {
+            "symbol": "FLATB",
+            "date": "2026-02-21",
+            "open": 97.7,
+            "high": 98.8,
+            "low": 97.1,
+            "close": 98,
+            "volume": 100000
+          },
+          {
+            "symbol": "FLATB",
+            "date": "2026-02-22",
+            "open": 98.7,
+            "high": 99.8,
+            "low": 98.1,
+            "close": 99,
+            "volume": 100000
+          },
+          {
+            "symbol": "FLATB",
+            "date": "2026-02-23",
+            "open": 97.7,
+            "high": 98.8,
+            "low": 97.1,
+            "close": 98,
+            "volume": 100000
+          },
+          {
+            "symbol": "FLATB",
+            "date": "2026-02-24",
+            "open": 96.7,
+            "high": 97.8,
+            "low": 96.1,
+            "close": 97,
+            "volume": 100000
+          },
+          {
+            "symbol": "FLATB",
+            "date": "2026-02-25",
+            "open": 97.7,
+            "high": 98.8,
+            "low": 97.1,
+            "close": 98,
+            "volume": 100000
+          },
+          {
+            "symbol": "FLATB",
+            "date": "2026-02-26",
+            "open": 98.7,
+            "high": 99.8,
+            "low": 98.1,
+            "close": 99,
+            "volume": 100000
+          },
+          {
+            "symbol": "FLATB",
+            "date": "2026-02-27",
+            "open": 97.7,
+            "high": 98.8,
+            "low": 97.1,
+            "close": 98,
+            "volume": 100000
+          },
+          {
+            "symbol": "FLATB",
+            "date": "2026-02-28",
+            "open": 96.7,
+            "high": 97.8,
+            "low": 96.1,
+            "close": 97,
+            "volume": 100000
+          },
+          {
+            "symbol": "FLATB",
+            "date": "2026-03-01",
+            "open": 97.7,
+            "high": 98.8,
+            "low": 97.1,
+            "close": 98,
+            "volume": 100000
+          },
+          {
+            "symbol": "FLATB",
+            "date": "2026-03-02",
+            "open": 98.7,
+            "high": 99.8,
+            "low": 98.1,
+            "close": 99,
+            "volume": 100000
+          },
+          {
+            "symbol": "FLATB",
+            "date": "2026-03-03",
+            "open": 97.7,
+            "high": 98.8,
+            "low": 97.1,
+            "close": 98,
+            "volume": 100000
+          },
+          {
+            "symbol": "FLATB",
+            "date": "2026-03-04",
+            "open": 96.7,
+            "high": 97.8,
+            "low": 96.1,
+            "close": 97,
+            "volume": 100000
+          },
+          {
+            "symbol": "FLATB",
+            "date": "2026-03-05",
+            "open": 97.7,
+            "high": 98.8,
+            "low": 97.1,
+            "close": 98,
+            "volume": 100000
+          },
+          {
+            "symbol": "FLATB",
+            "date": "2026-03-06",
+            "open": 98.7,
+            "high": 99.8,
+            "low": 98.1,
+            "close": 99,
+            "volume": 100000
+          },
+          {
+            "symbol": "FLATB",
+            "date": "2026-03-07",
+            "open": 99.5,
+            "high": 100.5,
+            "low": 99.3,
+            "close": 100.2,
+            "volume": 100000
+          }
+        ],
+        "scannerIds": [
+          "chart_flat_base"
+        ],
+        "lookbackBars": null,
+        "evaluateHistory": false,
+        "executionMode": "fast",
+        "generatedAt": "2026-12-15T00:00:00.000Z"
+      },
+      "response": {
+        "contractVersion": "eod-scanner-contract-v1",
+        "requestId": "req-acp07b1-chart_flat_base_negative",
+        "target": {
+          "exchange": "NSE",
+          "symbol": "FLATB"
+        },
+        "latestResults": [],
+        "historicalResults": [],
+        "results": [],
+        "scannedBars": 66,
+        "cancelled": false,
+        "errors": []
+      }
+    },
+    {
+      "id": "chart_flat_base_boundary_below_min_45",
+      "patternId": "chart_flat_base",
+      "category": "boundary",
+      "description": "Warm-up boundary (45 bars < min 46) suppresses chart_flat_base.",
+      "request": {
+        "contractVersion": "eod-scanner-contract-v1",
+        "requestId": "req-acp07b1-chart_flat_base_boundary_below_min_45",
+        "target": {
+          "exchange": "NSE",
+          "symbol": "FLATB"
+        },
+        "bars": [
+          {
+            "symbol": "FLATB",
+            "date": "2026-01-22",
+            "open": 97.7,
+            "high": 98.8,
+            "low": 97.1,
+            "close": 98,
+            "volume": 100000
+          },
+          {
+            "symbol": "FLATB",
+            "date": "2026-01-23",
+            "open": 96.7,
+            "high": 97.8,
+            "low": 96.1,
+            "close": 97,
+            "volume": 100000
+          },
+          {
+            "symbol": "FLATB",
+            "date": "2026-01-24",
+            "open": 97.7,
+            "high": 98.8,
+            "low": 97.1,
+            "close": 98,
+            "volume": 100000
+          },
+          {
+            "symbol": "FLATB",
+            "date": "2026-01-25",
+            "open": 98.7,
+            "high": 99.8,
+            "low": 98.1,
+            "close": 99,
+            "volume": 100000
+          },
+          {
+            "symbol": "FLATB",
+            "date": "2026-01-26",
+            "open": 97.7,
+            "high": 98.8,
+            "low": 97.1,
+            "close": 98,
+            "volume": 100000
+          },
+          {
+            "symbol": "FLATB",
+            "date": "2026-01-27",
+            "open": 96.7,
+            "high": 97.8,
+            "low": 96.1,
+            "close": 97,
+            "volume": 100000
+          },
+          {
+            "symbol": "FLATB",
+            "date": "2026-01-28",
+            "open": 97.7,
+            "high": 98.8,
+            "low": 97.1,
+            "close": 98,
+            "volume": 100000
+          },
+          {
+            "symbol": "FLATB",
+            "date": "2026-01-29",
+            "open": 98.7,
+            "high": 99.8,
+            "low": 98.1,
+            "close": 99,
+            "volume": 100000
+          },
+          {
+            "symbol": "FLATB",
+            "date": "2026-01-30",
+            "open": 97.7,
+            "high": 98.8,
+            "low": 97.1,
+            "close": 98,
+            "volume": 100000
+          },
+          {
+            "symbol": "FLATB",
+            "date": "2026-01-31",
+            "open": 96.7,
+            "high": 97.8,
+            "low": 96.1,
+            "close": 97,
+            "volume": 100000
+          },
+          {
+            "symbol": "FLATB",
+            "date": "2026-02-01",
+            "open": 97.7,
+            "high": 98.8,
+            "low": 97.1,
+            "close": 98,
+            "volume": 100000
+          },
+          {
+            "symbol": "FLATB",
+            "date": "2026-02-02",
+            "open": 98.7,
+            "high": 99.8,
+            "low": 98.1,
+            "close": 99,
+            "volume": 100000
+          },
+          {
+            "symbol": "FLATB",
+            "date": "2026-02-03",
+            "open": 97.7,
+            "high": 98.8,
+            "low": 97.1,
+            "close": 98,
+            "volume": 100000
+          },
+          {
+            "symbol": "FLATB",
+            "date": "2026-02-04",
+            "open": 96.7,
+            "high": 97.8,
+            "low": 96.1,
+            "close": 97,
+            "volume": 100000
+          },
+          {
+            "symbol": "FLATB",
+            "date": "2026-02-05",
+            "open": 97.7,
+            "high": 100.4,
+            "low": 97.1,
+            "close": 98,
+            "volume": 100000
+          },
+          {
+            "symbol": "FLATB",
+            "date": "2026-02-06",
+            "open": 98.7,
+            "high": 99.8,
+            "low": 98.1,
+            "close": 99,
+            "volume": 100000
+          },
+          {
+            "symbol": "FLATB",
+            "date": "2026-02-07",
+            "open": 97.7,
+            "high": 98.8,
+            "low": 97.1,
+            "close": 98,
+            "volume": 100000
+          },
+          {
+            "symbol": "FLATB",
+            "date": "2026-02-08",
+            "open": 96.7,
+            "high": 97.8,
+            "low": 96.1,
+            "close": 97,
+            "volume": 100000
+          },
+          {
+            "symbol": "FLATB",
+            "date": "2026-02-09",
+            "open": 97.7,
+            "high": 98.8,
+            "low": 97.1,
+            "close": 98,
+            "volume": 100000
+          },
+          {
+            "symbol": "FLATB",
+            "date": "2026-02-10",
+            "open": 98.7,
+            "high": 99.8,
+            "low": 98.1,
+            "close": 99,
+            "volume": 100000
+          },
+          {
+            "symbol": "FLATB",
+            "date": "2026-02-11",
+            "open": 97.7,
+            "high": 98.8,
+            "low": 97.1,
+            "close": 98,
+            "volume": 100000
+          },
+          {
+            "symbol": "FLATB",
+            "date": "2026-02-12",
+            "open": 96.7,
+            "high": 97.8,
+            "low": 96.1,
+            "close": 97,
+            "volume": 100000
+          },
+          {
+            "symbol": "FLATB",
+            "date": "2026-02-13",
+            "open": 97.7,
+            "high": 98.8,
+            "low": 97.1,
+            "close": 98,
+            "volume": 100000
+          },
+          {
+            "symbol": "FLATB",
+            "date": "2026-02-14",
+            "open": 98.7,
+            "high": 99.8,
+            "low": 98.1,
+            "close": 99,
+            "volume": 100000
+          },
+          {
+            "symbol": "FLATB",
+            "date": "2026-02-15",
+            "open": 97.7,
+            "high": 98.8,
+            "low": 97.1,
+            "close": 98,
+            "volume": 100000
+          },
+          {
+            "symbol": "FLATB",
+            "date": "2026-02-16",
+            "open": 96.7,
+            "high": 97.8,
+            "low": 96.1,
+            "close": 97,
+            "volume": 100000
+          },
+          {
+            "symbol": "FLATB",
+            "date": "2026-02-17",
+            "open": 97.7,
+            "high": 98.8,
+            "low": 97.1,
+            "close": 98,
+            "volume": 100000
+          },
+          {
+            "symbol": "FLATB",
+            "date": "2026-02-18",
+            "open": 98.7,
+            "high": 99.8,
+            "low": 98.1,
+            "close": 99,
+            "volume": 100000
+          },
+          {
+            "symbol": "FLATB",
+            "date": "2026-02-19",
+            "open": 97.7,
+            "high": 98.8,
+            "low": 97.1,
+            "close": 98,
+            "volume": 100000
+          },
+          {
+            "symbol": "FLATB",
+            "date": "2026-02-20",
+            "open": 96.7,
+            "high": 100.4,
+            "low": 96.1,
+            "close": 97,
+            "volume": 100000
+          },
+          {
+            "symbol": "FLATB",
+            "date": "2026-02-21",
+            "open": 97.7,
+            "high": 98.8,
+            "low": 97.1,
+            "close": 98,
+            "volume": 100000
+          },
+          {
+            "symbol": "FLATB",
+            "date": "2026-02-22",
+            "open": 98.7,
+            "high": 99.8,
+            "low": 98.1,
+            "close": 99,
+            "volume": 100000
+          },
+          {
+            "symbol": "FLATB",
+            "date": "2026-02-23",
+            "open": 97.7,
+            "high": 98.8,
+            "low": 97.1,
+            "close": 98,
+            "volume": 100000
+          },
+          {
+            "symbol": "FLATB",
+            "date": "2026-02-24",
+            "open": 96.7,
+            "high": 97.8,
+            "low": 96.1,
+            "close": 97,
+            "volume": 100000
+          },
+          {
+            "symbol": "FLATB",
+            "date": "2026-02-25",
+            "open": 97.7,
+            "high": 98.8,
+            "low": 97.1,
+            "close": 98,
+            "volume": 100000
+          },
+          {
+            "symbol": "FLATB",
+            "date": "2026-02-26",
+            "open": 98.7,
+            "high": 99.8,
+            "low": 98.1,
+            "close": 99,
+            "volume": 100000
+          },
+          {
+            "symbol": "FLATB",
+            "date": "2026-02-27",
+            "open": 97.7,
+            "high": 98.8,
+            "low": 97.1,
+            "close": 98,
+            "volume": 100000
+          },
+          {
+            "symbol": "FLATB",
+            "date": "2026-02-28",
+            "open": 96.7,
+            "high": 97.8,
+            "low": 96.1,
+            "close": 97,
+            "volume": 100000
+          },
+          {
+            "symbol": "FLATB",
+            "date": "2026-03-01",
+            "open": 97.7,
+            "high": 98.8,
+            "low": 97.1,
+            "close": 98,
+            "volume": 100000
+          },
+          {
+            "symbol": "FLATB",
+            "date": "2026-03-02",
+            "open": 98.7,
+            "high": 99.8,
+            "low": 98.1,
+            "close": 99,
+            "volume": 100000
+          },
+          {
+            "symbol": "FLATB",
+            "date": "2026-03-03",
+            "open": 97.7,
+            "high": 98.8,
+            "low": 97.1,
+            "close": 98,
+            "volume": 100000
+          },
+          {
+            "symbol": "FLATB",
+            "date": "2026-03-04",
+            "open": 96.7,
+            "high": 97.8,
+            "low": 96.1,
+            "close": 97,
+            "volume": 100000
+          },
+          {
+            "symbol": "FLATB",
+            "date": "2026-03-05",
+            "open": 97.7,
+            "high": 98.8,
+            "low": 97.1,
+            "close": 98,
+            "volume": 100000
+          },
+          {
+            "symbol": "FLATB",
+            "date": "2026-03-06",
+            "open": 98.7,
+            "high": 99.8,
+            "low": 98.1,
+            "close": 99,
+            "volume": 100000
+          },
+          {
+            "symbol": "FLATB",
+            "date": "2026-03-07",
+            "open": 99.5,
+            "high": 103,
+            "low": 99.3,
+            "close": 102.4,
+            "volume": 100000
+          }
+        ],
+        "scannerIds": [
+          "chart_flat_base"
+        ],
+        "lookbackBars": null,
+        "evaluateHistory": false,
+        "executionMode": "fast",
+        "generatedAt": "2026-12-15T00:00:00.000Z"
+      },
+      "response": {
+        "contractVersion": "eod-scanner-contract-v1",
+        "requestId": "req-acp07b1-chart_flat_base_boundary_below_min_45",
+        "target": {
+          "exchange": "NSE",
+          "symbol": "FLATB"
+        },
+        "latestResults": [],
+        "historicalResults": [],
+        "results": [],
+        "scannedBars": 45,
+        "cancelled": false,
+        "errors": []
+      }
+    },
+    {
+      "id": "chart_tight_consolidation_positive",
+      "patternId": "chart_tight_consolidation",
+      "category": "positive",
+      "description": "Positive match + full metadata/geometry parity for Tight Consolidation (chart_tight_consolidation).",
+      "request": {
+        "contractVersion": "eod-scanner-contract-v1",
+        "requestId": "req-acp07b1-chart_tight_consolidation_positive",
+        "target": {
+          "exchange": "NSE",
+          "symbol": "TIGHT"
+        },
+        "bars": [
+          {
+            "symbol": "TIGHT",
+            "date": "2026-01-01",
+            "open": 48,
+            "high": 51,
+            "low": 47,
+            "close": 49,
+            "volume": 100000
+          },
+          {
+            "symbol": "TIGHT",
+            "date": "2026-01-02",
+            "open": 50,
+            "high": 53,
+            "low": 49,
+            "close": 51,
+            "volume": 100000
+          },
+          {
+            "symbol": "TIGHT",
+            "date": "2026-01-03",
+            "open": 52,
+            "high": 55,
+            "low": 51,
+            "close": 53,
+            "volume": 100000
+          },
+          {
+            "symbol": "TIGHT",
+            "date": "2026-01-04",
+            "open": 54,
+            "high": 57,
+            "low": 53,
+            "close": 55,
+            "volume": 100000
+          },
+          {
+            "symbol": "TIGHT",
+            "date": "2026-01-05",
+            "open": 56,
+            "high": 59,
+            "low": 55,
+            "close": 57,
+            "volume": 100000
+          },
+          {
+            "symbol": "TIGHT",
+            "date": "2026-01-06",
+            "open": 58,
+            "high": 61,
+            "low": 57,
+            "close": 59,
+            "volume": 100000
+          },
+          {
+            "symbol": "TIGHT",
+            "date": "2026-01-07",
+            "open": 60,
+            "high": 63,
+            "low": 59,
+            "close": 61,
+            "volume": 100000
+          },
+          {
+            "symbol": "TIGHT",
+            "date": "2026-01-08",
+            "open": 62,
+            "high": 65,
+            "low": 61,
+            "close": 63,
+            "volume": 100000
+          },
+          {
+            "symbol": "TIGHT",
+            "date": "2026-01-09",
+            "open": 64,
+            "high": 67,
+            "low": 63,
+            "close": 65,
+            "volume": 100000
+          },
+          {
+            "symbol": "TIGHT",
+            "date": "2026-01-10",
+            "open": 66,
+            "high": 69,
+            "low": 65,
+            "close": 67,
+            "volume": 100000
+          },
+          {
+            "symbol": "TIGHT",
+            "date": "2026-01-11",
+            "open": 68,
+            "high": 71,
+            "low": 67,
+            "close": 69,
+            "volume": 100000
+          },
+          {
+            "symbol": "TIGHT",
+            "date": "2026-01-12",
+            "open": 70,
+            "high": 73,
+            "low": 69,
+            "close": 71,
+            "volume": 100000
+          },
+          {
+            "symbol": "TIGHT",
+            "date": "2026-01-13",
+            "open": 72,
+            "high": 75,
+            "low": 71,
+            "close": 73,
+            "volume": 100000
+          },
+          {
+            "symbol": "TIGHT",
+            "date": "2026-01-14",
+            "open": 74,
+            "high": 77,
+            "low": 73,
+            "close": 75,
+            "volume": 100000
+          },
+          {
+            "symbol": "TIGHT",
+            "date": "2026-01-15",
+            "open": 76,
+            "high": 79,
+            "low": 75,
+            "close": 77,
+            "volume": 100000
+          },
+          {
+            "symbol": "TIGHT",
+            "date": "2026-01-16",
+            "open": 78,
+            "high": 81,
+            "low": 77,
+            "close": 79,
+            "volume": 100000
+          },
+          {
+            "symbol": "TIGHT",
+            "date": "2026-01-17",
+            "open": 80,
+            "high": 83,
+            "low": 79,
+            "close": 81,
+            "volume": 100000
+          },
+          {
+            "symbol": "TIGHT",
+            "date": "2026-01-18",
+            "open": 82,
+            "high": 85,
+            "low": 81,
+            "close": 83,
+            "volume": 100000
+          },
+          {
+            "symbol": "TIGHT",
+            "date": "2026-01-19",
+            "open": 84,
+            "high": 87,
+            "low": 83,
+            "close": 85,
+            "volume": 100000
+          },
+          {
+            "symbol": "TIGHT",
+            "date": "2026-01-20",
+            "open": 86,
+            "high": 89,
+            "low": 85,
+            "close": 87,
+            "volume": 100000
+          },
+          {
+            "symbol": "TIGHT",
+            "date": "2026-01-21",
+            "open": 88,
+            "high": 91,
+            "low": 87,
+            "close": 89,
+            "volume": 100000
+          },
+          {
+            "symbol": "TIGHT",
+            "date": "2026-01-22",
+            "open": 90,
+            "high": 93,
+            "low": 89,
+            "close": 91,
+            "volume": 100000
+          },
+          {
+            "symbol": "TIGHT",
+            "date": "2026-01-23",
+            "open": 92,
+            "high": 95,
+            "low": 91,
+            "close": 93,
+            "volume": 100000
+          },
+          {
+            "symbol": "TIGHT",
+            "date": "2026-01-24",
+            "open": 94,
+            "high": 97,
+            "low": 93,
+            "close": 95,
+            "volume": 100000
+          },
+          {
+            "symbol": "TIGHT",
+            "date": "2026-01-25",
+            "open": 96,
+            "high": 99,
+            "low": 95,
+            "close": 97,
+            "volume": 100000
+          },
+          {
+            "symbol": "TIGHT",
+            "date": "2026-01-26",
+            "open": 98,
+            "high": 101,
+            "low": 97,
+            "close": 99,
+            "volume": 100000
+          },
+          {
+            "symbol": "TIGHT",
+            "date": "2026-01-27",
+            "open": 100,
+            "high": 103,
+            "low": 99,
+            "close": 101,
+            "volume": 100000
+          },
+          {
+            "symbol": "TIGHT",
+            "date": "2026-01-28",
+            "open": 102,
+            "high": 105,
+            "low": 101,
+            "close": 103,
+            "volume": 100000
+          },
+          {
+            "symbol": "TIGHT",
+            "date": "2026-01-29",
+            "open": 104,
+            "high": 107,
+            "low": 103,
+            "close": 105,
+            "volume": 100000
+          },
+          {
+            "symbol": "TIGHT",
+            "date": "2026-01-30",
+            "open": 106,
+            "high": 109,
+            "low": 105,
+            "close": 107,
+            "volume": 100000
+          },
+          {
+            "symbol": "TIGHT",
+            "date": "2026-01-31",
+            "open": 108,
+            "high": 111,
+            "low": 107,
+            "close": 109,
+            "volume": 100000
+          },
+          {
+            "symbol": "TIGHT",
+            "date": "2026-02-01",
+            "open": 110,
+            "high": 113,
+            "low": 109,
+            "close": 111,
+            "volume": 100000
+          },
+          {
+            "symbol": "TIGHT",
+            "date": "2026-02-02",
+            "open": 111.3,
+            "high": 112.5,
+            "low": 110.5,
+            "close": 111.5,
+            "volume": 100000
+          },
+          {
+            "symbol": "TIGHT",
+            "date": "2026-02-03",
+            "open": 111.8,
+            "high": 113,
+            "low": 111,
+            "close": 112,
+            "volume": 100000
+          },
+          {
+            "symbol": "TIGHT",
+            "date": "2026-02-04",
+            "open": 111.3,
+            "high": 112.5,
+            "low": 110.5,
+            "close": 111.5,
+            "volume": 100000
+          },
+          {
+            "symbol": "TIGHT",
+            "date": "2026-02-05",
+            "open": 111.8,
+            "high": 113,
+            "low": 111,
+            "close": 112,
+            "volume": 100000
+          },
+          {
+            "symbol": "TIGHT",
+            "date": "2026-02-06",
+            "open": 111.3,
+            "high": 112.5,
+            "low": 110.5,
+            "close": 111.5,
+            "volume": 100000
+          },
+          {
+            "symbol": "TIGHT",
+            "date": "2026-02-07",
+            "open": 111.8,
+            "high": 113,
+            "low": 111,
+            "close": 112,
+            "volume": 100000
+          },
+          {
+            "symbol": "TIGHT",
+            "date": "2026-02-08",
+            "open": 111.6,
+            "high": 112.3,
+            "low": 111.3,
+            "close": 111.8,
+            "volume": 100000
+          },
+          {
+            "symbol": "TIGHT",
+            "date": "2026-02-09",
+            "open": 111.8,
+            "high": 112.5,
+            "low": 111.5,
+            "close": 112,
+            "volume": 100000
+          },
+          {
+            "symbol": "TIGHT",
+            "date": "2026-02-10",
+            "open": 111.6,
+            "high": 112.3,
+            "low": 111.3,
+            "close": 111.8,
+            "volume": 100000
+          },
+          {
+            "symbol": "TIGHT",
+            "date": "2026-02-11",
+            "open": 111.8,
+            "high": 112.5,
+            "low": 111.5,
+            "close": 112,
+            "volume": 100000
+          },
+          {
+            "symbol": "TIGHT",
+            "date": "2026-02-12",
+            "open": 111.6,
+            "high": 112.3,
+            "low": 111.3,
+            "close": 111.8,
+            "volume": 100000
+          },
+          {
+            "symbol": "TIGHT",
+            "date": "2026-02-13",
+            "open": 111.8,
+            "high": 112.5,
+            "low": 111.5,
+            "close": 112,
+            "volume": 100000
+          },
+          {
+            "symbol": "TIGHT",
+            "date": "2026-02-14",
+            "open": 112.1,
+            "high": 114.6,
+            "low": 112,
+            "close": 114.2,
+            "volume": 100000
+          }
+        ],
+        "scannerIds": [
+          "chart_tight_consolidation"
+        ],
+        "lookbackBars": null,
+        "evaluateHistory": false,
+        "executionMode": "fast",
+        "generatedAt": "2026-12-15T00:00:00.000Z"
+      },
+      "response": {
+        "contractVersion": "eod-scanner-contract-v1",
+        "requestId": "req-acp07b1-chart_tight_consolidation_positive",
+        "target": {
+          "exchange": "NSE",
+          "symbol": "TIGHT"
+        },
+        "latestResults": [
+          {
+            "symbol": "TIGHT",
+            "exchange": "NSE",
+            "scannerId": "chart_tight_consolidation",
+            "scannerName": "Tight Consolidation",
+            "categoryId": "chart_patterns_complex",
+            "categoryName": "Chart Patterns - Complex Bases",
+            "date": "2026-02-14",
+            "matched": true,
+            "direction": "bullish",
+            "score": 78,
+            "reasons": [
+              "Tight 12-bar range (2.21% wide, true range at 0.375x of prior) broke above range high (113)"
+            ],
+            "values": {
+              "range_high": 113,
+              "range_low": 110.5,
+              "width_pct": 2.21,
+              "range_bars": 12,
+              "contraction_ratio": 0.375
+            },
+            "chartPattern": {
+              "family": "continuation",
+              "confidence": 78,
+              "patternEndDate": "2026-02-14",
+              "breakoutLevel": 113,
+              "resistanceLevel": 113,
+              "supportLevel": 110.5,
+              "patternStartDate": "2026-02-02",
+              "geometry": {
+                "family": "coil",
+                "trendLines": [
+                  {
+                    "id": "tc-resistance",
+                    "label": "Tight range high",
+                    "role": "resistance",
+                    "start": {
+                      "date": "2026-02-02",
+                      "price": 113
+                    },
+                    "end": {
+                      "date": "2026-02-14",
+                      "price": 113
+                    },
+                    "extendRight": true
+                  }
+                ],
+                "zones": [
+                  {
+                    "id": "tc-range",
+                    "label": "Tight Range",
+                    "role": "base",
+                    "startDate": "2026-02-02",
+                    "endDate": "2026-02-13",
+                    "low": 110.5,
+                    "high": 113,
+                    "fillOpacity": 0.18
+                  }
+                ],
+                "labels": [
+                  {
+                    "id": "pattern",
+                    "text": "Tight Consolidation",
+                    "point": {
+                      "date": "2026-02-14",
+                      "price": 113
+                    }
+                  }
+                ],
+                "targetProjection": {
+                  "breakoutPrice": 113,
+                  "targetPrice": 121,
+                  "stopLossPrice": 110.5,
+                  "patternHeight": 2.5,
+                  "potentialGainPct": 7.08,
+                  "riskRewardRatio": 3.2
+                }
+              }
+            },
+            "warnings": [],
+            "source": "EODChartPatternScanner_v1",
+            "generatedAt": "2026-12-15T00:00:00.000Z"
+          }
+        ],
+        "historicalResults": [],
+        "results": [
+          {
+            "symbol": "TIGHT",
+            "exchange": "NSE",
+            "scannerId": "chart_tight_consolidation",
+            "scannerName": "Tight Consolidation",
+            "categoryId": "chart_patterns_complex",
+            "categoryName": "Chart Patterns - Complex Bases",
+            "date": "2026-02-14",
+            "matched": true,
+            "direction": "bullish",
+            "score": 78,
+            "reasons": [
+              "Tight 12-bar range (2.21% wide, true range at 0.375x of prior) broke above range high (113)"
+            ],
+            "values": {
+              "range_high": 113,
+              "range_low": 110.5,
+              "width_pct": 2.21,
+              "range_bars": 12,
+              "contraction_ratio": 0.375
+            },
+            "chartPattern": {
+              "family": "continuation",
+              "confidence": 78,
+              "patternEndDate": "2026-02-14",
+              "breakoutLevel": 113,
+              "resistanceLevel": 113,
+              "supportLevel": 110.5,
+              "patternStartDate": "2026-02-02",
+              "geometry": {
+                "family": "coil",
+                "trendLines": [
+                  {
+                    "id": "tc-resistance",
+                    "label": "Tight range high",
+                    "role": "resistance",
+                    "start": {
+                      "date": "2026-02-02",
+                      "price": 113
+                    },
+                    "end": {
+                      "date": "2026-02-14",
+                      "price": 113
+                    },
+                    "extendRight": true
+                  }
+                ],
+                "zones": [
+                  {
+                    "id": "tc-range",
+                    "label": "Tight Range",
+                    "role": "base",
+                    "startDate": "2026-02-02",
+                    "endDate": "2026-02-13",
+                    "low": 110.5,
+                    "high": 113,
+                    "fillOpacity": 0.18
+                  }
+                ],
+                "labels": [
+                  {
+                    "id": "pattern",
+                    "text": "Tight Consolidation",
+                    "point": {
+                      "date": "2026-02-14",
+                      "price": 113
+                    }
+                  }
+                ],
+                "targetProjection": {
+                  "breakoutPrice": 113,
+                  "targetPrice": 121,
+                  "stopLossPrice": 110.5,
+                  "patternHeight": 2.5,
+                  "potentialGainPct": 7.08,
+                  "riskRewardRatio": 3.2
+                }
+              }
+            },
+            "warnings": [],
+            "source": "EODChartPatternScanner_v1",
+            "generatedAt": "2026-12-15T00:00:00.000Z"
+          }
+        ],
+        "scannedBars": 45,
+        "cancelled": false,
+        "errors": []
+      }
+    },
+    {
+      "id": "chart_tight_consolidation_negative",
+      "patternId": "chart_tight_consolidation",
+      "category": "negative",
+      "description": "Near-miss negative scenario for Tight Consolidation (chart_tight_consolidation).",
+      "request": {
+        "contractVersion": "eod-scanner-contract-v1",
+        "requestId": "req-acp07b1-chart_tight_consolidation_negative",
+        "target": {
+          "exchange": "NSE",
+          "symbol": "TIGHT"
+        },
+        "bars": [
+          {
+            "symbol": "TIGHT",
+            "date": "2026-01-01",
+            "open": 48,
+            "high": 51,
+            "low": 47,
+            "close": 49,
+            "volume": 100000
+          },
+          {
+            "symbol": "TIGHT",
+            "date": "2026-01-02",
+            "open": 50,
+            "high": 53,
+            "low": 49,
+            "close": 51,
+            "volume": 100000
+          },
+          {
+            "symbol": "TIGHT",
+            "date": "2026-01-03",
+            "open": 52,
+            "high": 55,
+            "low": 51,
+            "close": 53,
+            "volume": 100000
+          },
+          {
+            "symbol": "TIGHT",
+            "date": "2026-01-04",
+            "open": 54,
+            "high": 57,
+            "low": 53,
+            "close": 55,
+            "volume": 100000
+          },
+          {
+            "symbol": "TIGHT",
+            "date": "2026-01-05",
+            "open": 56,
+            "high": 59,
+            "low": 55,
+            "close": 57,
+            "volume": 100000
+          },
+          {
+            "symbol": "TIGHT",
+            "date": "2026-01-06",
+            "open": 58,
+            "high": 61,
+            "low": 57,
+            "close": 59,
+            "volume": 100000
+          },
+          {
+            "symbol": "TIGHT",
+            "date": "2026-01-07",
+            "open": 60,
+            "high": 63,
+            "low": 59,
+            "close": 61,
+            "volume": 100000
+          },
+          {
+            "symbol": "TIGHT",
+            "date": "2026-01-08",
+            "open": 62,
+            "high": 65,
+            "low": 61,
+            "close": 63,
+            "volume": 100000
+          },
+          {
+            "symbol": "TIGHT",
+            "date": "2026-01-09",
+            "open": 64,
+            "high": 67,
+            "low": 63,
+            "close": 65,
+            "volume": 100000
+          },
+          {
+            "symbol": "TIGHT",
+            "date": "2026-01-10",
+            "open": 66,
+            "high": 69,
+            "low": 65,
+            "close": 67,
+            "volume": 100000
+          },
+          {
+            "symbol": "TIGHT",
+            "date": "2026-01-11",
+            "open": 68,
+            "high": 71,
+            "low": 67,
+            "close": 69,
+            "volume": 100000
+          },
+          {
+            "symbol": "TIGHT",
+            "date": "2026-01-12",
+            "open": 70,
+            "high": 73,
+            "low": 69,
+            "close": 71,
+            "volume": 100000
+          },
+          {
+            "symbol": "TIGHT",
+            "date": "2026-01-13",
+            "open": 72,
+            "high": 75,
+            "low": 71,
+            "close": 73,
+            "volume": 100000
+          },
+          {
+            "symbol": "TIGHT",
+            "date": "2026-01-14",
+            "open": 74,
+            "high": 77,
+            "low": 73,
+            "close": 75,
+            "volume": 100000
+          },
+          {
+            "symbol": "TIGHT",
+            "date": "2026-01-15",
+            "open": 76,
+            "high": 79,
+            "low": 75,
+            "close": 77,
+            "volume": 100000
+          },
+          {
+            "symbol": "TIGHT",
+            "date": "2026-01-16",
+            "open": 78,
+            "high": 81,
+            "low": 77,
+            "close": 79,
+            "volume": 100000
+          },
+          {
+            "symbol": "TIGHT",
+            "date": "2026-01-17",
+            "open": 80,
+            "high": 83,
+            "low": 79,
+            "close": 81,
+            "volume": 100000
+          },
+          {
+            "symbol": "TIGHT",
+            "date": "2026-01-18",
+            "open": 82,
+            "high": 85,
+            "low": 81,
+            "close": 83,
+            "volume": 100000
+          },
+          {
+            "symbol": "TIGHT",
+            "date": "2026-01-19",
+            "open": 84,
+            "high": 87,
+            "low": 83,
+            "close": 85,
+            "volume": 100000
+          },
+          {
+            "symbol": "TIGHT",
+            "date": "2026-01-20",
+            "open": 86,
+            "high": 89,
+            "low": 85,
+            "close": 87,
+            "volume": 100000
+          },
+          {
+            "symbol": "TIGHT",
+            "date": "2026-01-21",
+            "open": 88,
+            "high": 91,
+            "low": 87,
+            "close": 89,
+            "volume": 100000
+          },
+          {
+            "symbol": "TIGHT",
+            "date": "2026-01-22",
+            "open": 90,
+            "high": 93,
+            "low": 89,
+            "close": 91,
+            "volume": 100000
+          },
+          {
+            "symbol": "TIGHT",
+            "date": "2026-01-23",
+            "open": 92,
+            "high": 95,
+            "low": 91,
+            "close": 93,
+            "volume": 100000
+          },
+          {
+            "symbol": "TIGHT",
+            "date": "2026-01-24",
+            "open": 94,
+            "high": 97,
+            "low": 93,
+            "close": 95,
+            "volume": 100000
+          },
+          {
+            "symbol": "TIGHT",
+            "date": "2026-01-25",
+            "open": 96,
+            "high": 99,
+            "low": 95,
+            "close": 97,
+            "volume": 100000
+          },
+          {
+            "symbol": "TIGHT",
+            "date": "2026-01-26",
+            "open": 98,
+            "high": 101,
+            "low": 97,
+            "close": 99,
+            "volume": 100000
+          },
+          {
+            "symbol": "TIGHT",
+            "date": "2026-01-27",
+            "open": 100,
+            "high": 103,
+            "low": 99,
+            "close": 101,
+            "volume": 100000
+          },
+          {
+            "symbol": "TIGHT",
+            "date": "2026-01-28",
+            "open": 102,
+            "high": 105,
+            "low": 101,
+            "close": 103,
+            "volume": 100000
+          },
+          {
+            "symbol": "TIGHT",
+            "date": "2026-01-29",
+            "open": 104,
+            "high": 107,
+            "low": 103,
+            "close": 105,
+            "volume": 100000
+          },
+          {
+            "symbol": "TIGHT",
+            "date": "2026-01-30",
+            "open": 106,
+            "high": 109,
+            "low": 105,
+            "close": 107,
+            "volume": 100000
+          },
+          {
+            "symbol": "TIGHT",
+            "date": "2026-01-31",
+            "open": 108,
+            "high": 111,
+            "low": 107,
+            "close": 109,
+            "volume": 100000
+          },
+          {
+            "symbol": "TIGHT",
+            "date": "2026-02-01",
+            "open": 110,
+            "high": 113,
+            "low": 109,
+            "close": 111,
+            "volume": 100000
+          },
+          {
+            "symbol": "TIGHT",
+            "date": "2026-02-02",
+            "open": 111.3,
+            "high": 112.5,
+            "low": 110.5,
+            "close": 111.5,
+            "volume": 100000
+          },
+          {
+            "symbol": "TIGHT",
+            "date": "2026-02-03",
+            "open": 111.8,
+            "high": 113,
+            "low": 111,
+            "close": 112,
+            "volume": 100000
+          },
+          {
+            "symbol": "TIGHT",
+            "date": "2026-02-04",
+            "open": 111.3,
+            "high": 112.5,
+            "low": 110.5,
+            "close": 111.5,
+            "volume": 100000
+          },
+          {
+            "symbol": "TIGHT",
+            "date": "2026-02-05",
+            "open": 111.8,
+            "high": 113,
+            "low": 111,
+            "close": 112,
+            "volume": 100000
+          },
+          {
+            "symbol": "TIGHT",
+            "date": "2026-02-06",
+            "open": 111.3,
+            "high": 112.5,
+            "low": 110.5,
+            "close": 111.5,
+            "volume": 100000
+          },
+          {
+            "symbol": "TIGHT",
+            "date": "2026-02-07",
+            "open": 111.8,
+            "high": 113,
+            "low": 111,
+            "close": 112,
+            "volume": 100000
+          },
+          {
+            "symbol": "TIGHT",
+            "date": "2026-02-08",
+            "open": 111.6,
+            "high": 112.3,
+            "low": 111.3,
+            "close": 111.8,
+            "volume": 100000
+          },
+          {
+            "symbol": "TIGHT",
+            "date": "2026-02-09",
+            "open": 111.8,
+            "high": 112.5,
+            "low": 111.5,
+            "close": 112,
+            "volume": 100000
+          },
+          {
+            "symbol": "TIGHT",
+            "date": "2026-02-10",
+            "open": 111.6,
+            "high": 112.3,
+            "low": 111.3,
+            "close": 111.8,
+            "volume": 100000
+          },
+          {
+            "symbol": "TIGHT",
+            "date": "2026-02-11",
+            "open": 111.8,
+            "high": 112.5,
+            "low": 111.5,
+            "close": 112,
+            "volume": 100000
+          },
+          {
+            "symbol": "TIGHT",
+            "date": "2026-02-12",
+            "open": 111.6,
+            "high": 112.3,
+            "low": 111.3,
+            "close": 111.8,
+            "volume": 100000
+          },
+          {
+            "symbol": "TIGHT",
+            "date": "2026-02-13",
+            "open": 111.8,
+            "high": 112.5,
+            "low": 111.5,
+            "close": 112,
+            "volume": 100000
+          },
+          {
+            "symbol": "TIGHT",
+            "date": "2026-02-14",
+            "open": 112.1,
+            "high": 113,
+            "low": 112,
+            "close": 112.9,
+            "volume": 100000
+          }
+        ],
+        "scannerIds": [
+          "chart_tight_consolidation"
+        ],
+        "lookbackBars": null,
+        "evaluateHistory": false,
+        "executionMode": "fast",
+        "generatedAt": "2026-12-15T00:00:00.000Z"
+      },
+      "response": {
+        "contractVersion": "eod-scanner-contract-v1",
+        "requestId": "req-acp07b1-chart_tight_consolidation_negative",
+        "target": {
+          "exchange": "NSE",
+          "symbol": "TIGHT"
+        },
+        "latestResults": [],
+        "historicalResults": [],
+        "results": [],
+        "scannedBars": 45,
+        "cancelled": false,
+        "errors": []
+      }
+    },
+    {
+      "id": "chart_tight_consolidation_boundary_below_min_29",
+      "patternId": "chart_tight_consolidation",
+      "category": "boundary",
+      "description": "Warm-up boundary (29 bars < min 30) suppresses chart_tight_consolidation.",
+      "request": {
+        "contractVersion": "eod-scanner-contract-v1",
+        "requestId": "req-acp07b1-chart_tight_consolidation_boundary_below_min_29",
+        "target": {
+          "exchange": "NSE",
+          "symbol": "TIGHT"
+        },
+        "bars": [
+          {
+            "symbol": "TIGHT",
+            "date": "2026-01-17",
+            "open": 80,
+            "high": 83,
+            "low": 79,
+            "close": 81,
+            "volume": 100000
+          },
+          {
+            "symbol": "TIGHT",
+            "date": "2026-01-18",
+            "open": 82,
+            "high": 85,
+            "low": 81,
+            "close": 83,
+            "volume": 100000
+          },
+          {
+            "symbol": "TIGHT",
+            "date": "2026-01-19",
+            "open": 84,
+            "high": 87,
+            "low": 83,
+            "close": 85,
+            "volume": 100000
+          },
+          {
+            "symbol": "TIGHT",
+            "date": "2026-01-20",
+            "open": 86,
+            "high": 89,
+            "low": 85,
+            "close": 87,
+            "volume": 100000
+          },
+          {
+            "symbol": "TIGHT",
+            "date": "2026-01-21",
+            "open": 88,
+            "high": 91,
+            "low": 87,
+            "close": 89,
+            "volume": 100000
+          },
+          {
+            "symbol": "TIGHT",
+            "date": "2026-01-22",
+            "open": 90,
+            "high": 93,
+            "low": 89,
+            "close": 91,
+            "volume": 100000
+          },
+          {
+            "symbol": "TIGHT",
+            "date": "2026-01-23",
+            "open": 92,
+            "high": 95,
+            "low": 91,
+            "close": 93,
+            "volume": 100000
+          },
+          {
+            "symbol": "TIGHT",
+            "date": "2026-01-24",
+            "open": 94,
+            "high": 97,
+            "low": 93,
+            "close": 95,
+            "volume": 100000
+          },
+          {
+            "symbol": "TIGHT",
+            "date": "2026-01-25",
+            "open": 96,
+            "high": 99,
+            "low": 95,
+            "close": 97,
+            "volume": 100000
+          },
+          {
+            "symbol": "TIGHT",
+            "date": "2026-01-26",
+            "open": 98,
+            "high": 101,
+            "low": 97,
+            "close": 99,
+            "volume": 100000
+          },
+          {
+            "symbol": "TIGHT",
+            "date": "2026-01-27",
+            "open": 100,
+            "high": 103,
+            "low": 99,
+            "close": 101,
+            "volume": 100000
+          },
+          {
+            "symbol": "TIGHT",
+            "date": "2026-01-28",
+            "open": 102,
+            "high": 105,
+            "low": 101,
+            "close": 103,
+            "volume": 100000
+          },
+          {
+            "symbol": "TIGHT",
+            "date": "2026-01-29",
+            "open": 104,
+            "high": 107,
+            "low": 103,
+            "close": 105,
+            "volume": 100000
+          },
+          {
+            "symbol": "TIGHT",
+            "date": "2026-01-30",
+            "open": 106,
+            "high": 109,
+            "low": 105,
+            "close": 107,
+            "volume": 100000
+          },
+          {
+            "symbol": "TIGHT",
+            "date": "2026-01-31",
+            "open": 108,
+            "high": 111,
+            "low": 107,
+            "close": 109,
+            "volume": 100000
+          },
+          {
+            "symbol": "TIGHT",
+            "date": "2026-02-01",
+            "open": 110,
+            "high": 113,
+            "low": 109,
+            "close": 111,
+            "volume": 100000
+          },
+          {
+            "symbol": "TIGHT",
+            "date": "2026-02-02",
+            "open": 111.3,
+            "high": 112.5,
+            "low": 110.5,
+            "close": 111.5,
+            "volume": 100000
+          },
+          {
+            "symbol": "TIGHT",
+            "date": "2026-02-03",
+            "open": 111.8,
+            "high": 113,
+            "low": 111,
+            "close": 112,
+            "volume": 100000
+          },
+          {
+            "symbol": "TIGHT",
+            "date": "2026-02-04",
+            "open": 111.3,
+            "high": 112.5,
+            "low": 110.5,
+            "close": 111.5,
+            "volume": 100000
+          },
+          {
+            "symbol": "TIGHT",
+            "date": "2026-02-05",
+            "open": 111.8,
+            "high": 113,
+            "low": 111,
+            "close": 112,
+            "volume": 100000
+          },
+          {
+            "symbol": "TIGHT",
+            "date": "2026-02-06",
+            "open": 111.3,
+            "high": 112.5,
+            "low": 110.5,
+            "close": 111.5,
+            "volume": 100000
+          },
+          {
+            "symbol": "TIGHT",
+            "date": "2026-02-07",
+            "open": 111.8,
+            "high": 113,
+            "low": 111,
+            "close": 112,
+            "volume": 100000
+          },
+          {
+            "symbol": "TIGHT",
+            "date": "2026-02-08",
+            "open": 111.6,
+            "high": 112.3,
+            "low": 111.3,
+            "close": 111.8,
+            "volume": 100000
+          },
+          {
+            "symbol": "TIGHT",
+            "date": "2026-02-09",
+            "open": 111.8,
+            "high": 112.5,
+            "low": 111.5,
+            "close": 112,
+            "volume": 100000
+          },
+          {
+            "symbol": "TIGHT",
+            "date": "2026-02-10",
+            "open": 111.6,
+            "high": 112.3,
+            "low": 111.3,
+            "close": 111.8,
+            "volume": 100000
+          },
+          {
+            "symbol": "TIGHT",
+            "date": "2026-02-11",
+            "open": 111.8,
+            "high": 112.5,
+            "low": 111.5,
+            "close": 112,
+            "volume": 100000
+          },
+          {
+            "symbol": "TIGHT",
+            "date": "2026-02-12",
+            "open": 111.6,
+            "high": 112.3,
+            "low": 111.3,
+            "close": 111.8,
+            "volume": 100000
+          },
+          {
+            "symbol": "TIGHT",
+            "date": "2026-02-13",
+            "open": 111.8,
+            "high": 112.5,
+            "low": 111.5,
+            "close": 112,
+            "volume": 100000
+          },
+          {
+            "symbol": "TIGHT",
+            "date": "2026-02-14",
+            "open": 112.1,
+            "high": 114.6,
+            "low": 112,
+            "close": 114.2,
+            "volume": 100000
+          }
+        ],
+        "scannerIds": [
+          "chart_tight_consolidation"
+        ],
+        "lookbackBars": null,
+        "evaluateHistory": false,
+        "executionMode": "fast",
+        "generatedAt": "2026-12-15T00:00:00.000Z"
+      },
+      "response": {
+        "contractVersion": "eod-scanner-contract-v1",
+        "requestId": "req-acp07b1-chart_tight_consolidation_boundary_below_min_29",
+        "target": {
+          "exchange": "NSE",
+          "symbol": "TIGHT"
+        },
+        "latestResults": [],
+        "historicalResults": [],
+        "results": [],
+        "scannedBars": 29,
+        "cancelled": false,
+        "errors": []
+      }
+    },
+    {
+      "id": "chart_failed_breakout_positive",
+      "patternId": "chart_failed_breakout",
+      "category": "positive",
+      "description": "Positive match + full metadata/geometry parity for Failed Breakout (Bull Trap) (chart_failed_breakout).",
+      "request": {
+        "contractVersion": "eod-scanner-contract-v1",
+        "requestId": "req-acp07b1-chart_failed_breakout_positive",
+        "target": {
+          "exchange": "NSE",
+          "symbol": "FBOUT"
+        },
+        "bars": [
+          {
+            "symbol": "FBOUT",
+            "date": "2026-01-01",
+            "open": 98.3,
+            "high": 99.2,
+            "low": 97.8,
+            "close": 98.5,
+            "volume": 100000
+          },
+          {
+            "symbol": "FBOUT",
+            "date": "2026-01-02",
+            "open": 97.8,
+            "high": 98.7,
+            "low": 97.3,
+            "close": 98,
+            "volume": 100000
+          },
+          {
+            "symbol": "FBOUT",
+            "date": "2026-01-03",
+            "open": 96.8,
+            "high": 97.7,
+            "low": 96.3,
+            "close": 97,
+            "volume": 100000
+          },
+          {
+            "symbol": "FBOUT",
+            "date": "2026-01-04",
+            "open": 96.3,
+            "high": 97.2,
+            "low": 95.8,
+            "close": 96.5,
+            "volume": 100000
+          },
+          {
+            "symbol": "FBOUT",
+            "date": "2026-01-05",
+            "open": 96.8,
+            "high": 97.7,
+            "low": 96.3,
+            "close": 97,
+            "volume": 100000
+          },
+          {
+            "symbol": "FBOUT",
+            "date": "2026-01-06",
+            "open": 97.8,
+            "high": 98.7,
+            "low": 97.3,
+            "close": 98,
+            "volume": 100000
+          },
+          {
+            "symbol": "FBOUT",
+            "date": "2026-01-07",
+            "open": 98.3,
+            "high": 99.2,
+            "low": 97.8,
+            "close": 98.5,
+            "volume": 100000
+          },
+          {
+            "symbol": "FBOUT",
+            "date": "2026-01-08",
+            "open": 97.8,
+            "high": 98.7,
+            "low": 97.3,
+            "close": 98,
+            "volume": 100000
+          },
+          {
+            "symbol": "FBOUT",
+            "date": "2026-01-09",
+            "open": 96.8,
+            "high": 97.7,
+            "low": 96.3,
+            "close": 97,
+            "volume": 100000
+          },
+          {
+            "symbol": "FBOUT",
+            "date": "2026-01-10",
+            "open": 96.3,
+            "high": 97.2,
+            "low": 95.8,
+            "close": 96.5,
+            "volume": 100000
+          },
+          {
+            "symbol": "FBOUT",
+            "date": "2026-01-11",
+            "open": 96.8,
+            "high": 100,
+            "low": 96.3,
+            "close": 97,
+            "volume": 100000
+          },
+          {
+            "symbol": "FBOUT",
+            "date": "2026-01-12",
+            "open": 97.8,
+            "high": 98.7,
+            "low": 97.3,
+            "close": 98,
+            "volume": 100000
+          },
+          {
+            "symbol": "FBOUT",
+            "date": "2026-01-13",
+            "open": 98.3,
+            "high": 99.2,
+            "low": 97.8,
+            "close": 98.5,
+            "volume": 100000
+          },
+          {
+            "symbol": "FBOUT",
+            "date": "2026-01-14",
+            "open": 97.8,
+            "high": 98.7,
+            "low": 97.3,
+            "close": 98,
+            "volume": 100000
+          },
+          {
+            "symbol": "FBOUT",
+            "date": "2026-01-15",
+            "open": 96.8,
+            "high": 97.7,
+            "low": 96.3,
+            "close": 97,
+            "volume": 100000
+          },
+          {
+            "symbol": "FBOUT",
+            "date": "2026-01-16",
+            "open": 96.3,
+            "high": 97.2,
+            "low": 95.8,
+            "close": 96.5,
+            "volume": 100000
+          },
+          {
+            "symbol": "FBOUT",
+            "date": "2026-01-17",
+            "open": 96.8,
+            "high": 97.7,
+            "low": 96.3,
+            "close": 97,
+            "volume": 100000
+          },
+          {
+            "symbol": "FBOUT",
+            "date": "2026-01-18",
+            "open": 97.8,
+            "high": 98.7,
+            "low": 97.3,
+            "close": 98,
+            "volume": 100000
+          },
+          {
+            "symbol": "FBOUT",
+            "date": "2026-01-19",
+            "open": 98.3,
+            "high": 100,
+            "low": 97.8,
+            "close": 98.5,
+            "volume": 100000
+          },
+          {
+            "symbol": "FBOUT",
+            "date": "2026-01-20",
+            "open": 97.8,
+            "high": 98.7,
+            "low": 97.3,
+            "close": 98,
+            "volume": 100000
+          },
+          {
+            "symbol": "FBOUT",
+            "date": "2026-01-21",
+            "open": 96.8,
+            "high": 97.7,
+            "low": 96.3,
+            "close": 97,
+            "volume": 100000
+          },
+          {
+            "symbol": "FBOUT",
+            "date": "2026-01-22",
+            "open": 96.3,
+            "high": 97.2,
+            "low": 95.8,
+            "close": 96.5,
+            "volume": 100000
+          },
+          {
+            "symbol": "FBOUT",
+            "date": "2026-01-23",
+            "open": 96.8,
+            "high": 97.7,
+            "low": 96.3,
+            "close": 97,
+            "volume": 100000
+          },
+          {
+            "symbol": "FBOUT",
+            "date": "2026-01-24",
+            "open": 97.8,
+            "high": 98.7,
+            "low": 97.3,
+            "close": 98,
+            "volume": 100000
+          },
+          {
+            "symbol": "FBOUT",
+            "date": "2026-01-25",
+            "open": 98.3,
+            "high": 100,
+            "low": 97.8,
+            "close": 98.5,
+            "volume": 100000
+          },
+          {
+            "symbol": "FBOUT",
+            "date": "2026-01-26",
+            "open": 97.8,
+            "high": 98.7,
+            "low": 97.3,
+            "close": 98,
+            "volume": 100000
+          },
+          {
+            "symbol": "FBOUT",
+            "date": "2026-01-27",
+            "open": 96.8,
+            "high": 97.7,
+            "low": 96.3,
+            "close": 97,
+            "volume": 100000
+          },
+          {
+            "symbol": "FBOUT",
+            "date": "2026-01-28",
+            "open": 99.2,
+            "high": 102.2,
+            "low": 99,
+            "close": 101.6,
+            "volume": 100000
+          },
+          {
+            "symbol": "FBOUT",
+            "date": "2026-01-29",
+            "open": 101.5,
+            "high": 102.6,
+            "low": 100.4,
+            "close": 100.8,
+            "volume": 100000
+          },
+          {
+            "symbol": "FBOUT",
+            "date": "2026-01-30",
+            "open": 100.6,
+            "high": 100.9,
+            "low": 97.6,
+            "close": 98,
+            "volume": 100000
+          }
+        ],
+        "scannerIds": [
+          "chart_failed_breakout"
+        ],
+        "lookbackBars": null,
+        "evaluateHistory": false,
+        "executionMode": "fast",
+        "generatedAt": "2026-12-15T00:00:00.000Z"
+      },
+      "response": {
+        "contractVersion": "eod-scanner-contract-v1",
+        "requestId": "req-acp07b1-chart_failed_breakout_positive",
+        "target": {
+          "exchange": "NSE",
+          "symbol": "FBOUT"
+        },
+        "latestResults": [
+          {
+            "symbol": "FBOUT",
+            "exchange": "NSE",
+            "scannerId": "chart_failed_breakout",
+            "scannerName": "Failed Breakout (Bull Trap)",
+            "categoryId": "chart_patterns_complex",
+            "categoryName": "Chart Patterns - Complex Bases",
+            "date": "2026-01-30",
+            "matched": true,
+            "direction": "bearish",
+            "score": 80,
+            "reasons": [
+              "Breakout above resistance (100) failed within 2 bar(s); close fell back inside the range below trap high (102.6)"
+            ],
+            "values": {
+              "resistance": 100,
+              "breakout_price": 101.6,
+              "trap_high": 102.6,
+              "bars_to_failure": 2
+            },
+            "chartPattern": {
+              "family": "reversal",
+              "confidence": 80,
+              "patternEndDate": "2026-01-30",
+              "breakoutLevel": 100,
+              "resistanceLevel": 102.6,
+              "supportLevel": 95.8,
+              "patternStartDate": "2026-01-08",
+              "pivots": [
+                {
+                  "index": 20,
+                  "date": "2026-01-28",
+                  "price": 101.6,
+                  "kind": "high"
+                },
+                {
+                  "index": 21,
+                  "date": "2026-01-29",
+                  "price": 102.6,
+                  "kind": "high"
+                }
+              ],
+              "geometry": {
+                "family": "range",
+                "trendLines": [
+                  {
+                    "id": "ft-level",
+                    "label": "Failed resistance break",
+                    "role": "resistance",
+                    "start": {
+                      "date": "2026-01-08",
+                      "price": 100
+                    },
+                    "end": {
+                      "date": "2026-01-30",
+                      "price": 100
+                    },
+                    "extendRight": true
+                  }
+                ],
+                "zones": [
+                  {
+                    "id": "ft-range",
+                    "label": "Prior Range",
+                    "role": "base",
+                    "startDate": "2026-01-08",
+                    "endDate": "2026-01-27",
+                    "low": 95.8,
+                    "high": 100,
+                    "fillOpacity": 0.14
+                  }
+                ],
+                "pivotMarkers": [
+                  {
+                    "id": "ft-break",
+                    "label": "BO",
+                    "kind": "high",
+                    "index": 20,
+                    "date": "2026-01-28",
+                    "price": 101.6,
+                    "role": "breakout"
+                  },
+                  {
+                    "id": "ft-trap",
+                    "label": "TRAP",
+                    "kind": "high",
+                    "index": 21,
+                    "date": "2026-01-29",
+                    "price": 102.6,
+                    "role": "swing"
+                  }
+                ],
+                "labels": [
+                  {
+                    "id": "pattern",
+                    "text": "Failed Breakout (Bull Trap)",
+                    "point": {
+                      "date": "2026-01-30",
+                      "price": 100
+                    }
+                  }
+                ],
+                "targetProjection": {
+                  "breakoutPrice": 100,
+                  "targetPrice": 95.8,
+                  "stopLossPrice": 102.6,
+                  "patternHeight": 4.2,
+                  "potentialGainPct": 4.2,
+                  "riskRewardRatio": 1.62
+                }
+              }
+            },
+            "warnings": [],
+            "source": "EODChartPatternScanner_v1",
+            "generatedAt": "2026-12-15T00:00:00.000Z"
+          }
+        ],
+        "historicalResults": [],
+        "results": [
+          {
+            "symbol": "FBOUT",
+            "exchange": "NSE",
+            "scannerId": "chart_failed_breakout",
+            "scannerName": "Failed Breakout (Bull Trap)",
+            "categoryId": "chart_patterns_complex",
+            "categoryName": "Chart Patterns - Complex Bases",
+            "date": "2026-01-30",
+            "matched": true,
+            "direction": "bearish",
+            "score": 80,
+            "reasons": [
+              "Breakout above resistance (100) failed within 2 bar(s); close fell back inside the range below trap high (102.6)"
+            ],
+            "values": {
+              "resistance": 100,
+              "breakout_price": 101.6,
+              "trap_high": 102.6,
+              "bars_to_failure": 2
+            },
+            "chartPattern": {
+              "family": "reversal",
+              "confidence": 80,
+              "patternEndDate": "2026-01-30",
+              "breakoutLevel": 100,
+              "resistanceLevel": 102.6,
+              "supportLevel": 95.8,
+              "patternStartDate": "2026-01-08",
+              "pivots": [
+                {
+                  "index": 20,
+                  "date": "2026-01-28",
+                  "price": 101.6,
+                  "kind": "high"
+                },
+                {
+                  "index": 21,
+                  "date": "2026-01-29",
+                  "price": 102.6,
+                  "kind": "high"
+                }
+              ],
+              "geometry": {
+                "family": "range",
+                "trendLines": [
+                  {
+                    "id": "ft-level",
+                    "label": "Failed resistance break",
+                    "role": "resistance",
+                    "start": {
+                      "date": "2026-01-08",
+                      "price": 100
+                    },
+                    "end": {
+                      "date": "2026-01-30",
+                      "price": 100
+                    },
+                    "extendRight": true
+                  }
+                ],
+                "zones": [
+                  {
+                    "id": "ft-range",
+                    "label": "Prior Range",
+                    "role": "base",
+                    "startDate": "2026-01-08",
+                    "endDate": "2026-01-27",
+                    "low": 95.8,
+                    "high": 100,
+                    "fillOpacity": 0.14
+                  }
+                ],
+                "pivotMarkers": [
+                  {
+                    "id": "ft-break",
+                    "label": "BO",
+                    "kind": "high",
+                    "index": 20,
+                    "date": "2026-01-28",
+                    "price": 101.6,
+                    "role": "breakout"
+                  },
+                  {
+                    "id": "ft-trap",
+                    "label": "TRAP",
+                    "kind": "high",
+                    "index": 21,
+                    "date": "2026-01-29",
+                    "price": 102.6,
+                    "role": "swing"
+                  }
+                ],
+                "labels": [
+                  {
+                    "id": "pattern",
+                    "text": "Failed Breakout (Bull Trap)",
+                    "point": {
+                      "date": "2026-01-30",
+                      "price": 100
+                    }
+                  }
+                ],
+                "targetProjection": {
+                  "breakoutPrice": 100,
+                  "targetPrice": 95.8,
+                  "stopLossPrice": 102.6,
+                  "patternHeight": 4.2,
+                  "potentialGainPct": 4.2,
+                  "riskRewardRatio": 1.62
+                }
+              }
+            },
+            "warnings": [],
+            "source": "EODChartPatternScanner_v1",
+            "generatedAt": "2026-12-15T00:00:00.000Z"
+          }
+        ],
+        "scannedBars": 30,
+        "cancelled": false,
+        "errors": []
+      }
+    },
+    {
+      "id": "chart_failed_breakout_negative",
+      "patternId": "chart_failed_breakout",
+      "category": "negative",
+      "description": "Near-miss negative scenario for Failed Breakout (Bull Trap) (chart_failed_breakout).",
+      "request": {
+        "contractVersion": "eod-scanner-contract-v1",
+        "requestId": "req-acp07b1-chart_failed_breakout_negative",
+        "target": {
+          "exchange": "NSE",
+          "symbol": "FBOUT"
+        },
+        "bars": [
+          {
+            "symbol": "FBOUT",
+            "date": "2026-01-01",
+            "open": 98.3,
+            "high": 99.2,
+            "low": 97.8,
+            "close": 98.5,
+            "volume": 100000
+          },
+          {
+            "symbol": "FBOUT",
+            "date": "2026-01-02",
+            "open": 97.8,
+            "high": 98.7,
+            "low": 97.3,
+            "close": 98,
+            "volume": 100000
+          },
+          {
+            "symbol": "FBOUT",
+            "date": "2026-01-03",
+            "open": 96.8,
+            "high": 97.7,
+            "low": 96.3,
+            "close": 97,
+            "volume": 100000
+          },
+          {
+            "symbol": "FBOUT",
+            "date": "2026-01-04",
+            "open": 96.3,
+            "high": 97.2,
+            "low": 95.8,
+            "close": 96.5,
+            "volume": 100000
+          },
+          {
+            "symbol": "FBOUT",
+            "date": "2026-01-05",
+            "open": 96.8,
+            "high": 97.7,
+            "low": 96.3,
+            "close": 97,
+            "volume": 100000
+          },
+          {
+            "symbol": "FBOUT",
+            "date": "2026-01-06",
+            "open": 97.8,
+            "high": 98.7,
+            "low": 97.3,
+            "close": 98,
+            "volume": 100000
+          },
+          {
+            "symbol": "FBOUT",
+            "date": "2026-01-07",
+            "open": 98.3,
+            "high": 99.2,
+            "low": 97.8,
+            "close": 98.5,
+            "volume": 100000
+          },
+          {
+            "symbol": "FBOUT",
+            "date": "2026-01-08",
+            "open": 97.8,
+            "high": 98.7,
+            "low": 97.3,
+            "close": 98,
+            "volume": 100000
+          },
+          {
+            "symbol": "FBOUT",
+            "date": "2026-01-09",
+            "open": 96.8,
+            "high": 97.7,
+            "low": 96.3,
+            "close": 97,
+            "volume": 100000
+          },
+          {
+            "symbol": "FBOUT",
+            "date": "2026-01-10",
+            "open": 96.3,
+            "high": 97.2,
+            "low": 95.8,
+            "close": 96.5,
+            "volume": 100000
+          },
+          {
+            "symbol": "FBOUT",
+            "date": "2026-01-11",
+            "open": 96.8,
+            "high": 100,
+            "low": 96.3,
+            "close": 97,
+            "volume": 100000
+          },
+          {
+            "symbol": "FBOUT",
+            "date": "2026-01-12",
+            "open": 97.8,
+            "high": 98.7,
+            "low": 97.3,
+            "close": 98,
+            "volume": 100000
+          },
+          {
+            "symbol": "FBOUT",
+            "date": "2026-01-13",
+            "open": 98.3,
+            "high": 99.2,
+            "low": 97.8,
+            "close": 98.5,
+            "volume": 100000
+          },
+          {
+            "symbol": "FBOUT",
+            "date": "2026-01-14",
+            "open": 97.8,
+            "high": 98.7,
+            "low": 97.3,
+            "close": 98,
+            "volume": 100000
+          },
+          {
+            "symbol": "FBOUT",
+            "date": "2026-01-15",
+            "open": 96.8,
+            "high": 97.7,
+            "low": 96.3,
+            "close": 97,
+            "volume": 100000
+          },
+          {
+            "symbol": "FBOUT",
+            "date": "2026-01-16",
+            "open": 96.3,
+            "high": 97.2,
+            "low": 95.8,
+            "close": 96.5,
+            "volume": 100000
+          },
+          {
+            "symbol": "FBOUT",
+            "date": "2026-01-17",
+            "open": 96.8,
+            "high": 97.7,
+            "low": 96.3,
+            "close": 97,
+            "volume": 100000
+          },
+          {
+            "symbol": "FBOUT",
+            "date": "2026-01-18",
+            "open": 97.8,
+            "high": 98.7,
+            "low": 97.3,
+            "close": 98,
+            "volume": 100000
+          },
+          {
+            "symbol": "FBOUT",
+            "date": "2026-01-19",
+            "open": 98.3,
+            "high": 100,
+            "low": 97.8,
+            "close": 98.5,
+            "volume": 100000
+          },
+          {
+            "symbol": "FBOUT",
+            "date": "2026-01-20",
+            "open": 97.8,
+            "high": 98.7,
+            "low": 97.3,
+            "close": 98,
+            "volume": 100000
+          },
+          {
+            "symbol": "FBOUT",
+            "date": "2026-01-21",
+            "open": 96.8,
+            "high": 97.7,
+            "low": 96.3,
+            "close": 97,
+            "volume": 100000
+          },
+          {
+            "symbol": "FBOUT",
+            "date": "2026-01-22",
+            "open": 96.3,
+            "high": 97.2,
+            "low": 95.8,
+            "close": 96.5,
+            "volume": 100000
+          },
+          {
+            "symbol": "FBOUT",
+            "date": "2026-01-23",
+            "open": 96.8,
+            "high": 97.7,
+            "low": 96.3,
+            "close": 97,
+            "volume": 100000
+          },
+          {
+            "symbol": "FBOUT",
+            "date": "2026-01-24",
+            "open": 97.8,
+            "high": 98.7,
+            "low": 97.3,
+            "close": 98,
+            "volume": 100000
+          },
+          {
+            "symbol": "FBOUT",
+            "date": "2026-01-25",
+            "open": 98.3,
+            "high": 100,
+            "low": 97.8,
+            "close": 98.5,
+            "volume": 100000
+          },
+          {
+            "symbol": "FBOUT",
+            "date": "2026-01-26",
+            "open": 97.8,
+            "high": 98.7,
+            "low": 97.3,
+            "close": 98,
+            "volume": 100000
+          },
+          {
+            "symbol": "FBOUT",
+            "date": "2026-01-27",
+            "open": 96.8,
+            "high": 97.7,
+            "low": 96.3,
+            "close": 97,
+            "volume": 100000
+          },
+          {
+            "symbol": "FBOUT",
+            "date": "2026-01-28",
+            "open": 99.2,
+            "high": 102.2,
+            "low": 99,
+            "close": 101.6,
+            "volume": 100000
+          },
+          {
+            "symbol": "FBOUT",
+            "date": "2026-01-29",
+            "open": 101.5,
+            "high": 102.6,
+            "low": 100.4,
+            "close": 100.8,
+            "volume": 100000
+          },
+          {
+            "symbol": "FBOUT",
+            "date": "2026-01-30",
+            "open": 100.6,
+            "high": 100.9,
+            "low": 99.1,
+            "close": 99.4,
+            "volume": 100000
+          }
+        ],
+        "scannerIds": [
+          "chart_failed_breakout"
+        ],
+        "lookbackBars": null,
+        "evaluateHistory": false,
+        "executionMode": "fast",
+        "generatedAt": "2026-12-15T00:00:00.000Z"
+      },
+      "response": {
+        "contractVersion": "eod-scanner-contract-v1",
+        "requestId": "req-acp07b1-chart_failed_breakout_negative",
+        "target": {
+          "exchange": "NSE",
+          "symbol": "FBOUT"
+        },
+        "latestResults": [],
+        "historicalResults": [],
+        "results": [],
+        "scannedBars": 30,
+        "cancelled": false,
+        "errors": []
+      }
+    },
+    {
+      "id": "chart_failed_breakout_boundary_below_min_24",
+      "patternId": "chart_failed_breakout",
+      "category": "boundary",
+      "description": "Warm-up boundary (24 bars < min 25) suppresses chart_failed_breakout.",
+      "request": {
+        "contractVersion": "eod-scanner-contract-v1",
+        "requestId": "req-acp07b1-chart_failed_breakout_boundary_below_min_24",
+        "target": {
+          "exchange": "NSE",
+          "symbol": "FBOUT"
+        },
+        "bars": [
+          {
+            "symbol": "FBOUT",
+            "date": "2026-01-07",
+            "open": 98.3,
+            "high": 99.2,
+            "low": 97.8,
+            "close": 98.5,
+            "volume": 100000
+          },
+          {
+            "symbol": "FBOUT",
+            "date": "2026-01-08",
+            "open": 97.8,
+            "high": 98.7,
+            "low": 97.3,
+            "close": 98,
+            "volume": 100000
+          },
+          {
+            "symbol": "FBOUT",
+            "date": "2026-01-09",
+            "open": 96.8,
+            "high": 97.7,
+            "low": 96.3,
+            "close": 97,
+            "volume": 100000
+          },
+          {
+            "symbol": "FBOUT",
+            "date": "2026-01-10",
+            "open": 96.3,
+            "high": 97.2,
+            "low": 95.8,
+            "close": 96.5,
+            "volume": 100000
+          },
+          {
+            "symbol": "FBOUT",
+            "date": "2026-01-11",
+            "open": 96.8,
+            "high": 100,
+            "low": 96.3,
+            "close": 97,
+            "volume": 100000
+          },
+          {
+            "symbol": "FBOUT",
+            "date": "2026-01-12",
+            "open": 97.8,
+            "high": 98.7,
+            "low": 97.3,
+            "close": 98,
+            "volume": 100000
+          },
+          {
+            "symbol": "FBOUT",
+            "date": "2026-01-13",
+            "open": 98.3,
+            "high": 99.2,
+            "low": 97.8,
+            "close": 98.5,
+            "volume": 100000
+          },
+          {
+            "symbol": "FBOUT",
+            "date": "2026-01-14",
+            "open": 97.8,
+            "high": 98.7,
+            "low": 97.3,
+            "close": 98,
+            "volume": 100000
+          },
+          {
+            "symbol": "FBOUT",
+            "date": "2026-01-15",
+            "open": 96.8,
+            "high": 97.7,
+            "low": 96.3,
+            "close": 97,
+            "volume": 100000
+          },
+          {
+            "symbol": "FBOUT",
+            "date": "2026-01-16",
+            "open": 96.3,
+            "high": 97.2,
+            "low": 95.8,
+            "close": 96.5,
+            "volume": 100000
+          },
+          {
+            "symbol": "FBOUT",
+            "date": "2026-01-17",
+            "open": 96.8,
+            "high": 97.7,
+            "low": 96.3,
+            "close": 97,
+            "volume": 100000
+          },
+          {
+            "symbol": "FBOUT",
+            "date": "2026-01-18",
+            "open": 97.8,
+            "high": 98.7,
+            "low": 97.3,
+            "close": 98,
+            "volume": 100000
+          },
+          {
+            "symbol": "FBOUT",
+            "date": "2026-01-19",
+            "open": 98.3,
+            "high": 100,
+            "low": 97.8,
+            "close": 98.5,
+            "volume": 100000
+          },
+          {
+            "symbol": "FBOUT",
+            "date": "2026-01-20",
+            "open": 97.8,
+            "high": 98.7,
+            "low": 97.3,
+            "close": 98,
+            "volume": 100000
+          },
+          {
+            "symbol": "FBOUT",
+            "date": "2026-01-21",
+            "open": 96.8,
+            "high": 97.7,
+            "low": 96.3,
+            "close": 97,
+            "volume": 100000
+          },
+          {
+            "symbol": "FBOUT",
+            "date": "2026-01-22",
+            "open": 96.3,
+            "high": 97.2,
+            "low": 95.8,
+            "close": 96.5,
+            "volume": 100000
+          },
+          {
+            "symbol": "FBOUT",
+            "date": "2026-01-23",
+            "open": 96.8,
+            "high": 97.7,
+            "low": 96.3,
+            "close": 97,
+            "volume": 100000
+          },
+          {
+            "symbol": "FBOUT",
+            "date": "2026-01-24",
+            "open": 97.8,
+            "high": 98.7,
+            "low": 97.3,
+            "close": 98,
+            "volume": 100000
+          },
+          {
+            "symbol": "FBOUT",
+            "date": "2026-01-25",
+            "open": 98.3,
+            "high": 100,
+            "low": 97.8,
+            "close": 98.5,
+            "volume": 100000
+          },
+          {
+            "symbol": "FBOUT",
+            "date": "2026-01-26",
+            "open": 97.8,
+            "high": 98.7,
+            "low": 97.3,
+            "close": 98,
+            "volume": 100000
+          },
+          {
+            "symbol": "FBOUT",
+            "date": "2026-01-27",
+            "open": 96.8,
+            "high": 97.7,
+            "low": 96.3,
+            "close": 97,
+            "volume": 100000
+          },
+          {
+            "symbol": "FBOUT",
+            "date": "2026-01-28",
+            "open": 99.2,
+            "high": 102.2,
+            "low": 99,
+            "close": 101.6,
+            "volume": 100000
+          },
+          {
+            "symbol": "FBOUT",
+            "date": "2026-01-29",
+            "open": 101.5,
+            "high": 102.6,
+            "low": 100.4,
+            "close": 100.8,
+            "volume": 100000
+          },
+          {
+            "symbol": "FBOUT",
+            "date": "2026-01-30",
+            "open": 100.6,
+            "high": 100.9,
+            "low": 97.6,
+            "close": 98,
+            "volume": 100000
+          }
+        ],
+        "scannerIds": [
+          "chart_failed_breakout"
+        ],
+        "lookbackBars": null,
+        "evaluateHistory": false,
+        "executionMode": "fast",
+        "generatedAt": "2026-12-15T00:00:00.000Z"
+      },
+      "response": {
+        "contractVersion": "eod-scanner-contract-v1",
+        "requestId": "req-acp07b1-chart_failed_breakout_boundary_below_min_24",
+        "target": {
+          "exchange": "NSE",
+          "symbol": "FBOUT"
+        },
+        "latestResults": [],
+        "historicalResults": [],
+        "results": [],
+        "scannedBars": 24,
+        "cancelled": false,
+        "errors": []
+      }
+    },
+    {
+      "id": "chart_failed_breakdown_positive",
+      "patternId": "chart_failed_breakdown",
+      "category": "positive",
+      "description": "Positive match + full metadata/geometry parity for Failed Breakdown (Bear Trap) (chart_failed_breakdown).",
+      "request": {
+        "contractVersion": "eod-scanner-contract-v1",
+        "requestId": "req-acp07b1-chart_failed_breakdown_positive",
+        "target": {
+          "exchange": "NSE",
+          "symbol": "FBDWN"
+        },
+        "bars": [
+          {
+            "symbol": "FBDWN",
+            "date": "2026-01-01",
+            "open": 98.7,
+            "high": 99.2,
+            "low": 97.8,
+            "close": 98.5,
+            "volume": 100000
+          },
+          {
+            "symbol": "FBDWN",
+            "date": "2026-01-02",
+            "open": 98.2,
+            "high": 98.7,
+            "low": 97.3,
+            "close": 98,
+            "volume": 100000
+          },
+          {
+            "symbol": "FBDWN",
+            "date": "2026-01-03",
+            "open": 97.2,
+            "high": 97.7,
+            "low": 96.3,
+            "close": 97,
+            "volume": 100000
+          },
+          {
+            "symbol": "FBDWN",
+            "date": "2026-01-04",
+            "open": 96.7,
+            "high": 97.2,
+            "low": 95.8,
+            "close": 96.5,
+            "volume": 100000
+          },
+          {
+            "symbol": "FBDWN",
+            "date": "2026-01-05",
+            "open": 97.2,
+            "high": 97.7,
+            "low": 96.3,
+            "close": 97,
+            "volume": 100000
+          },
+          {
+            "symbol": "FBDWN",
+            "date": "2026-01-06",
+            "open": 98.2,
+            "high": 98.7,
+            "low": 97.3,
+            "close": 98,
+            "volume": 100000
+          },
+          {
+            "symbol": "FBDWN",
+            "date": "2026-01-07",
+            "open": 98.7,
+            "high": 99.2,
+            "low": 97.8,
+            "close": 98.5,
+            "volume": 100000
+          },
+          {
+            "symbol": "FBDWN",
+            "date": "2026-01-08",
+            "open": 98.2,
+            "high": 98.7,
+            "low": 97.3,
+            "close": 98,
+            "volume": 100000
+          },
+          {
+            "symbol": "FBDWN",
+            "date": "2026-01-09",
+            "open": 97.2,
+            "high": 97.7,
+            "low": 96.3,
+            "close": 97,
+            "volume": 100000
+          },
+          {
+            "symbol": "FBDWN",
+            "date": "2026-01-10",
+            "open": 96.7,
+            "high": 97.2,
+            "low": 95.8,
+            "close": 96.5,
+            "volume": 100000
+          },
+          {
+            "symbol": "FBDWN",
+            "date": "2026-01-11",
+            "open": 97.2,
+            "high": 97.7,
+            "low": 95,
+            "close": 97,
+            "volume": 100000
+          },
+          {
+            "symbol": "FBDWN",
+            "date": "2026-01-12",
+            "open": 98.2,
+            "high": 98.7,
+            "low": 97.3,
+            "close": 98,
+            "volume": 100000
+          },
+          {
+            "symbol": "FBDWN",
+            "date": "2026-01-13",
+            "open": 98.7,
+            "high": 99.2,
+            "low": 97.8,
+            "close": 98.5,
+            "volume": 100000
+          },
+          {
+            "symbol": "FBDWN",
+            "date": "2026-01-14",
+            "open": 98.2,
+            "high": 98.7,
+            "low": 97.3,
+            "close": 98,
+            "volume": 100000
+          },
+          {
+            "symbol": "FBDWN",
+            "date": "2026-01-15",
+            "open": 97.2,
+            "high": 97.7,
+            "low": 96.3,
+            "close": 97,
+            "volume": 100000
+          },
+          {
+            "symbol": "FBDWN",
+            "date": "2026-01-16",
+            "open": 96.7,
+            "high": 97.2,
+            "low": 95.8,
+            "close": 96.5,
+            "volume": 100000
+          },
+          {
+            "symbol": "FBDWN",
+            "date": "2026-01-17",
+            "open": 97.2,
+            "high": 97.7,
+            "low": 96.3,
+            "close": 97,
+            "volume": 100000
+          },
+          {
+            "symbol": "FBDWN",
+            "date": "2026-01-18",
+            "open": 98.2,
+            "high": 98.7,
+            "low": 97.3,
+            "close": 98,
+            "volume": 100000
+          },
+          {
+            "symbol": "FBDWN",
+            "date": "2026-01-19",
+            "open": 98.7,
+            "high": 99.2,
+            "low": 95,
+            "close": 98.5,
+            "volume": 100000
+          },
+          {
+            "symbol": "FBDWN",
+            "date": "2026-01-20",
+            "open": 98.2,
+            "high": 98.7,
+            "low": 97.3,
+            "close": 98,
+            "volume": 100000
+          },
+          {
+            "symbol": "FBDWN",
+            "date": "2026-01-21",
+            "open": 97.2,
+            "high": 97.7,
+            "low": 96.3,
+            "close": 97,
+            "volume": 100000
+          },
+          {
+            "symbol": "FBDWN",
+            "date": "2026-01-22",
+            "open": 96.7,
+            "high": 97.2,
+            "low": 95.8,
+            "close": 96.5,
+            "volume": 100000
+          },
+          {
+            "symbol": "FBDWN",
+            "date": "2026-01-23",
+            "open": 97.2,
+            "high": 97.7,
+            "low": 96.3,
+            "close": 97,
+            "volume": 100000
+          },
+          {
+            "symbol": "FBDWN",
+            "date": "2026-01-24",
+            "open": 98.2,
+            "high": 98.7,
+            "low": 97.3,
+            "close": 98,
+            "volume": 100000
+          },
+          {
+            "symbol": "FBDWN",
+            "date": "2026-01-25",
+            "open": 98.7,
+            "high": 99.2,
+            "low": 95,
+            "close": 98.5,
+            "volume": 100000
+          },
+          {
+            "symbol": "FBDWN",
+            "date": "2026-01-26",
+            "open": 98.2,
+            "high": 98.7,
+            "low": 97.3,
+            "close": 98,
+            "volume": 100000
+          },
+          {
+            "symbol": "FBDWN",
+            "date": "2026-01-27",
+            "open": 97.2,
+            "high": 97.7,
+            "low": 96.3,
+            "close": 97,
+            "volume": 100000
+          },
+          {
+            "symbol": "FBDWN",
+            "date": "2026-01-28",
+            "open": 95.8,
+            "high": 96,
+            "low": 92.8,
+            "close": 93.4,
+            "volume": 100000
+          },
+          {
+            "symbol": "FBDWN",
+            "date": "2026-01-29",
+            "open": 93.5,
+            "high": 94.6,
+            "low": 92.4,
+            "close": 94.2,
+            "volume": 100000
+          },
+          {
+            "symbol": "FBDWN",
+            "date": "2026-01-30",
+            "open": 94.4,
+            "high": 97.4,
+            "low": 94.1,
+            "close": 97,
+            "volume": 100000
+          }
+        ],
+        "scannerIds": [
+          "chart_failed_breakdown"
+        ],
+        "lookbackBars": null,
+        "evaluateHistory": false,
+        "executionMode": "fast",
+        "generatedAt": "2026-12-15T00:00:00.000Z"
+      },
+      "response": {
+        "contractVersion": "eod-scanner-contract-v1",
+        "requestId": "req-acp07b1-chart_failed_breakdown_positive",
+        "target": {
+          "exchange": "NSE",
+          "symbol": "FBDWN"
+        },
+        "latestResults": [
+          {
+            "symbol": "FBDWN",
+            "exchange": "NSE",
+            "scannerId": "chart_failed_breakdown",
+            "scannerName": "Failed Breakdown (Bear Trap)",
+            "categoryId": "chart_patterns_complex",
+            "categoryName": "Chart Patterns - Complex Bases",
+            "date": "2026-01-30",
+            "matched": true,
+            "direction": "bullish",
+            "score": 80,
+            "reasons": [
+              "Breakdown below support (95) failed within 2 bar(s); close reclaimed the range above trap low (92.4)"
+            ],
+            "values": {
+              "support": 95,
+              "breakdown_price": 93.4,
+              "trap_low": 92.4,
+              "bars_to_failure": 2
+            },
+            "chartPattern": {
+              "family": "reversal",
+              "confidence": 80,
+              "patternEndDate": "2026-01-30",
+              "breakoutLevel": 95,
+              "supportLevel": 92.4,
+              "resistanceLevel": 99.2,
+              "patternStartDate": "2026-01-08",
+              "pivots": [
+                {
+                  "index": 20,
+                  "date": "2026-01-28",
+                  "price": 93.4,
+                  "kind": "low"
+                },
+                {
+                  "index": 21,
+                  "date": "2026-01-29",
+                  "price": 92.4,
+                  "kind": "low"
+                }
+              ],
+              "geometry": {
+                "family": "range",
+                "trendLines": [
+                  {
+                    "id": "ft-level",
+                    "label": "Failed support break",
+                    "role": "support",
+                    "start": {
+                      "date": "2026-01-08",
+                      "price": 95
+                    },
+                    "end": {
+                      "date": "2026-01-30",
+                      "price": 95
+                    },
+                    "extendRight": true
+                  }
+                ],
+                "zones": [
+                  {
+                    "id": "ft-range",
+                    "label": "Prior Range",
+                    "role": "base",
+                    "startDate": "2026-01-08",
+                    "endDate": "2026-01-27",
+                    "low": 95,
+                    "high": 99.2,
+                    "fillOpacity": 0.14
+                  }
+                ],
+                "pivotMarkers": [
+                  {
+                    "id": "ft-break",
+                    "label": "BD",
+                    "kind": "low",
+                    "index": 20,
+                    "date": "2026-01-28",
+                    "price": 93.4,
+                    "role": "breakout"
+                  },
+                  {
+                    "id": "ft-trap",
+                    "label": "TRAP",
+                    "kind": "low",
+                    "index": 21,
+                    "date": "2026-01-29",
+                    "price": 92.4,
+                    "role": "swing"
+                  }
+                ],
+                "labels": [
+                  {
+                    "id": "pattern",
+                    "text": "Failed Breakdown (Bear Trap)",
+                    "point": {
+                      "date": "2026-01-30",
+                      "price": 95
+                    }
+                  }
+                ],
+                "targetProjection": {
+                  "breakoutPrice": 95,
+                  "targetPrice": 99.2,
+                  "stopLossPrice": 92.4,
+                  "patternHeight": 4.2,
+                  "potentialGainPct": 4.42,
+                  "riskRewardRatio": 1.62
+                }
+              }
+            },
+            "warnings": [],
+            "source": "EODChartPatternScanner_v1",
+            "generatedAt": "2026-12-15T00:00:00.000Z"
+          }
+        ],
+        "historicalResults": [],
+        "results": [
+          {
+            "symbol": "FBDWN",
+            "exchange": "NSE",
+            "scannerId": "chart_failed_breakdown",
+            "scannerName": "Failed Breakdown (Bear Trap)",
+            "categoryId": "chart_patterns_complex",
+            "categoryName": "Chart Patterns - Complex Bases",
+            "date": "2026-01-30",
+            "matched": true,
+            "direction": "bullish",
+            "score": 80,
+            "reasons": [
+              "Breakdown below support (95) failed within 2 bar(s); close reclaimed the range above trap low (92.4)"
+            ],
+            "values": {
+              "support": 95,
+              "breakdown_price": 93.4,
+              "trap_low": 92.4,
+              "bars_to_failure": 2
+            },
+            "chartPattern": {
+              "family": "reversal",
+              "confidence": 80,
+              "patternEndDate": "2026-01-30",
+              "breakoutLevel": 95,
+              "supportLevel": 92.4,
+              "resistanceLevel": 99.2,
+              "patternStartDate": "2026-01-08",
+              "pivots": [
+                {
+                  "index": 20,
+                  "date": "2026-01-28",
+                  "price": 93.4,
+                  "kind": "low"
+                },
+                {
+                  "index": 21,
+                  "date": "2026-01-29",
+                  "price": 92.4,
+                  "kind": "low"
+                }
+              ],
+              "geometry": {
+                "family": "range",
+                "trendLines": [
+                  {
+                    "id": "ft-level",
+                    "label": "Failed support break",
+                    "role": "support",
+                    "start": {
+                      "date": "2026-01-08",
+                      "price": 95
+                    },
+                    "end": {
+                      "date": "2026-01-30",
+                      "price": 95
+                    },
+                    "extendRight": true
+                  }
+                ],
+                "zones": [
+                  {
+                    "id": "ft-range",
+                    "label": "Prior Range",
+                    "role": "base",
+                    "startDate": "2026-01-08",
+                    "endDate": "2026-01-27",
+                    "low": 95,
+                    "high": 99.2,
+                    "fillOpacity": 0.14
+                  }
+                ],
+                "pivotMarkers": [
+                  {
+                    "id": "ft-break",
+                    "label": "BD",
+                    "kind": "low",
+                    "index": 20,
+                    "date": "2026-01-28",
+                    "price": 93.4,
+                    "role": "breakout"
+                  },
+                  {
+                    "id": "ft-trap",
+                    "label": "TRAP",
+                    "kind": "low",
+                    "index": 21,
+                    "date": "2026-01-29",
+                    "price": 92.4,
+                    "role": "swing"
+                  }
+                ],
+                "labels": [
+                  {
+                    "id": "pattern",
+                    "text": "Failed Breakdown (Bear Trap)",
+                    "point": {
+                      "date": "2026-01-30",
+                      "price": 95
+                    }
+                  }
+                ],
+                "targetProjection": {
+                  "breakoutPrice": 95,
+                  "targetPrice": 99.2,
+                  "stopLossPrice": 92.4,
+                  "patternHeight": 4.2,
+                  "potentialGainPct": 4.42,
+                  "riskRewardRatio": 1.62
+                }
+              }
+            },
+            "warnings": [],
+            "source": "EODChartPatternScanner_v1",
+            "generatedAt": "2026-12-15T00:00:00.000Z"
+          }
+        ],
+        "scannedBars": 30,
+        "cancelled": false,
+        "errors": []
+      }
+    },
+    {
+      "id": "chart_failed_breakdown_negative",
+      "patternId": "chart_failed_breakdown",
+      "category": "negative",
+      "description": "Near-miss negative scenario for Failed Breakdown (Bear Trap) (chart_failed_breakdown).",
+      "request": {
+        "contractVersion": "eod-scanner-contract-v1",
+        "requestId": "req-acp07b1-chart_failed_breakdown_negative",
+        "target": {
+          "exchange": "NSE",
+          "symbol": "FBDWN"
+        },
+        "bars": [
+          {
+            "symbol": "FBDWN",
+            "date": "2026-01-01",
+            "open": 98.7,
+            "high": 99.2,
+            "low": 97.8,
+            "close": 98.5,
+            "volume": 100000
+          },
+          {
+            "symbol": "FBDWN",
+            "date": "2026-01-02",
+            "open": 98.2,
+            "high": 98.7,
+            "low": 97.3,
+            "close": 98,
+            "volume": 100000
+          },
+          {
+            "symbol": "FBDWN",
+            "date": "2026-01-03",
+            "open": 97.2,
+            "high": 97.7,
+            "low": 96.3,
+            "close": 97,
+            "volume": 100000
+          },
+          {
+            "symbol": "FBDWN",
+            "date": "2026-01-04",
+            "open": 96.7,
+            "high": 97.2,
+            "low": 95.8,
+            "close": 96.5,
+            "volume": 100000
+          },
+          {
+            "symbol": "FBDWN",
+            "date": "2026-01-05",
+            "open": 97.2,
+            "high": 97.7,
+            "low": 96.3,
+            "close": 97,
+            "volume": 100000
+          },
+          {
+            "symbol": "FBDWN",
+            "date": "2026-01-06",
+            "open": 98.2,
+            "high": 98.7,
+            "low": 97.3,
+            "close": 98,
+            "volume": 100000
+          },
+          {
+            "symbol": "FBDWN",
+            "date": "2026-01-07",
+            "open": 98.7,
+            "high": 99.2,
+            "low": 97.8,
+            "close": 98.5,
+            "volume": 100000
+          },
+          {
+            "symbol": "FBDWN",
+            "date": "2026-01-08",
+            "open": 98.2,
+            "high": 98.7,
+            "low": 97.3,
+            "close": 98,
+            "volume": 100000
+          },
+          {
+            "symbol": "FBDWN",
+            "date": "2026-01-09",
+            "open": 97.2,
+            "high": 97.7,
+            "low": 96.3,
+            "close": 97,
+            "volume": 100000
+          },
+          {
+            "symbol": "FBDWN",
+            "date": "2026-01-10",
+            "open": 96.7,
+            "high": 97.2,
+            "low": 95.8,
+            "close": 96.5,
+            "volume": 100000
+          },
+          {
+            "symbol": "FBDWN",
+            "date": "2026-01-11",
+            "open": 97.2,
+            "high": 97.7,
+            "low": 95,
+            "close": 97,
+            "volume": 100000
+          },
+          {
+            "symbol": "FBDWN",
+            "date": "2026-01-12",
+            "open": 98.2,
+            "high": 98.7,
+            "low": 97.3,
+            "close": 98,
+            "volume": 100000
+          },
+          {
+            "symbol": "FBDWN",
+            "date": "2026-01-13",
+            "open": 98.7,
+            "high": 99.2,
+            "low": 97.8,
+            "close": 98.5,
+            "volume": 100000
+          },
+          {
+            "symbol": "FBDWN",
+            "date": "2026-01-14",
+            "open": 98.2,
+            "high": 98.7,
+            "low": 97.3,
+            "close": 98,
+            "volume": 100000
+          },
+          {
+            "symbol": "FBDWN",
+            "date": "2026-01-15",
+            "open": 97.2,
+            "high": 97.7,
+            "low": 96.3,
+            "close": 97,
+            "volume": 100000
+          },
+          {
+            "symbol": "FBDWN",
+            "date": "2026-01-16",
+            "open": 96.7,
+            "high": 97.2,
+            "low": 95.8,
+            "close": 96.5,
+            "volume": 100000
+          },
+          {
+            "symbol": "FBDWN",
+            "date": "2026-01-17",
+            "open": 97.2,
+            "high": 97.7,
+            "low": 96.3,
+            "close": 97,
+            "volume": 100000
+          },
+          {
+            "symbol": "FBDWN",
+            "date": "2026-01-18",
+            "open": 98.2,
+            "high": 98.7,
+            "low": 97.3,
+            "close": 98,
+            "volume": 100000
+          },
+          {
+            "symbol": "FBDWN",
+            "date": "2026-01-19",
+            "open": 98.7,
+            "high": 99.2,
+            "low": 95,
+            "close": 98.5,
+            "volume": 100000
+          },
+          {
+            "symbol": "FBDWN",
+            "date": "2026-01-20",
+            "open": 98.2,
+            "high": 98.7,
+            "low": 97.3,
+            "close": 98,
+            "volume": 100000
+          },
+          {
+            "symbol": "FBDWN",
+            "date": "2026-01-21",
+            "open": 97.2,
+            "high": 97.7,
+            "low": 96.3,
+            "close": 97,
+            "volume": 100000
+          },
+          {
+            "symbol": "FBDWN",
+            "date": "2026-01-22",
+            "open": 96.7,
+            "high": 97.2,
+            "low": 95.8,
+            "close": 96.5,
+            "volume": 100000
+          },
+          {
+            "symbol": "FBDWN",
+            "date": "2026-01-23",
+            "open": 97.2,
+            "high": 97.7,
+            "low": 96.3,
+            "close": 97,
+            "volume": 100000
+          },
+          {
+            "symbol": "FBDWN",
+            "date": "2026-01-24",
+            "open": 98.2,
+            "high": 98.7,
+            "low": 97.3,
+            "close": 98,
+            "volume": 100000
+          },
+          {
+            "symbol": "FBDWN",
+            "date": "2026-01-25",
+            "open": 98.7,
+            "high": 99.2,
+            "low": 95,
+            "close": 98.5,
+            "volume": 100000
+          },
+          {
+            "symbol": "FBDWN",
+            "date": "2026-01-26",
+            "open": 98.2,
+            "high": 98.7,
+            "low": 97.3,
+            "close": 98,
+            "volume": 100000
+          },
+          {
+            "symbol": "FBDWN",
+            "date": "2026-01-27",
+            "open": 97.2,
+            "high": 97.7,
+            "low": 96.3,
+            "close": 97,
+            "volume": 100000
+          },
+          {
+            "symbol": "FBDWN",
+            "date": "2026-01-28",
+            "open": 95.8,
+            "high": 96,
+            "low": 92.8,
+            "close": 93.4,
+            "volume": 100000
+          },
+          {
+            "symbol": "FBDWN",
+            "date": "2026-01-29",
+            "open": 93.5,
+            "high": 94.6,
+            "low": 92.4,
+            "close": 94.2,
+            "volume": 100000
+          },
+          {
+            "symbol": "FBDWN",
+            "date": "2026-01-30",
+            "open": 94.4,
+            "high": 95.9,
+            "low": 94.1,
+            "close": 95.6,
+            "volume": 100000
+          }
+        ],
+        "scannerIds": [
+          "chart_failed_breakdown"
+        ],
+        "lookbackBars": null,
+        "evaluateHistory": false,
+        "executionMode": "fast",
+        "generatedAt": "2026-12-15T00:00:00.000Z"
+      },
+      "response": {
+        "contractVersion": "eod-scanner-contract-v1",
+        "requestId": "req-acp07b1-chart_failed_breakdown_negative",
+        "target": {
+          "exchange": "NSE",
+          "symbol": "FBDWN"
+        },
+        "latestResults": [],
+        "historicalResults": [],
+        "results": [],
+        "scannedBars": 30,
+        "cancelled": false,
+        "errors": []
+      }
+    },
+    {
+      "id": "chart_failed_breakdown_boundary_below_min_24",
+      "patternId": "chart_failed_breakdown",
+      "category": "boundary",
+      "description": "Warm-up boundary (24 bars < min 25) suppresses chart_failed_breakdown.",
+      "request": {
+        "contractVersion": "eod-scanner-contract-v1",
+        "requestId": "req-acp07b1-chart_failed_breakdown_boundary_below_min_24",
+        "target": {
+          "exchange": "NSE",
+          "symbol": "FBDWN"
+        },
+        "bars": [
+          {
+            "symbol": "FBDWN",
+            "date": "2026-01-07",
+            "open": 98.7,
+            "high": 99.2,
+            "low": 97.8,
+            "close": 98.5,
+            "volume": 100000
+          },
+          {
+            "symbol": "FBDWN",
+            "date": "2026-01-08",
+            "open": 98.2,
+            "high": 98.7,
+            "low": 97.3,
+            "close": 98,
+            "volume": 100000
+          },
+          {
+            "symbol": "FBDWN",
+            "date": "2026-01-09",
+            "open": 97.2,
+            "high": 97.7,
+            "low": 96.3,
+            "close": 97,
+            "volume": 100000
+          },
+          {
+            "symbol": "FBDWN",
+            "date": "2026-01-10",
+            "open": 96.7,
+            "high": 97.2,
+            "low": 95.8,
+            "close": 96.5,
+            "volume": 100000
+          },
+          {
+            "symbol": "FBDWN",
+            "date": "2026-01-11",
+            "open": 97.2,
+            "high": 97.7,
+            "low": 95,
+            "close": 97,
+            "volume": 100000
+          },
+          {
+            "symbol": "FBDWN",
+            "date": "2026-01-12",
+            "open": 98.2,
+            "high": 98.7,
+            "low": 97.3,
+            "close": 98,
+            "volume": 100000
+          },
+          {
+            "symbol": "FBDWN",
+            "date": "2026-01-13",
+            "open": 98.7,
+            "high": 99.2,
+            "low": 97.8,
+            "close": 98.5,
+            "volume": 100000
+          },
+          {
+            "symbol": "FBDWN",
+            "date": "2026-01-14",
+            "open": 98.2,
+            "high": 98.7,
+            "low": 97.3,
+            "close": 98,
+            "volume": 100000
+          },
+          {
+            "symbol": "FBDWN",
+            "date": "2026-01-15",
+            "open": 97.2,
+            "high": 97.7,
+            "low": 96.3,
+            "close": 97,
+            "volume": 100000
+          },
+          {
+            "symbol": "FBDWN",
+            "date": "2026-01-16",
+            "open": 96.7,
+            "high": 97.2,
+            "low": 95.8,
+            "close": 96.5,
+            "volume": 100000
+          },
+          {
+            "symbol": "FBDWN",
+            "date": "2026-01-17",
+            "open": 97.2,
+            "high": 97.7,
+            "low": 96.3,
+            "close": 97,
+            "volume": 100000
+          },
+          {
+            "symbol": "FBDWN",
+            "date": "2026-01-18",
+            "open": 98.2,
+            "high": 98.7,
+            "low": 97.3,
+            "close": 98,
+            "volume": 100000
+          },
+          {
+            "symbol": "FBDWN",
+            "date": "2026-01-19",
+            "open": 98.7,
+            "high": 99.2,
+            "low": 95,
+            "close": 98.5,
+            "volume": 100000
+          },
+          {
+            "symbol": "FBDWN",
+            "date": "2026-01-20",
+            "open": 98.2,
+            "high": 98.7,
+            "low": 97.3,
+            "close": 98,
+            "volume": 100000
+          },
+          {
+            "symbol": "FBDWN",
+            "date": "2026-01-21",
+            "open": 97.2,
+            "high": 97.7,
+            "low": 96.3,
+            "close": 97,
+            "volume": 100000
+          },
+          {
+            "symbol": "FBDWN",
+            "date": "2026-01-22",
+            "open": 96.7,
+            "high": 97.2,
+            "low": 95.8,
+            "close": 96.5,
+            "volume": 100000
+          },
+          {
+            "symbol": "FBDWN",
+            "date": "2026-01-23",
+            "open": 97.2,
+            "high": 97.7,
+            "low": 96.3,
+            "close": 97,
+            "volume": 100000
+          },
+          {
+            "symbol": "FBDWN",
+            "date": "2026-01-24",
+            "open": 98.2,
+            "high": 98.7,
+            "low": 97.3,
+            "close": 98,
+            "volume": 100000
+          },
+          {
+            "symbol": "FBDWN",
+            "date": "2026-01-25",
+            "open": 98.7,
+            "high": 99.2,
+            "low": 95,
+            "close": 98.5,
+            "volume": 100000
+          },
+          {
+            "symbol": "FBDWN",
+            "date": "2026-01-26",
+            "open": 98.2,
+            "high": 98.7,
+            "low": 97.3,
+            "close": 98,
+            "volume": 100000
+          },
+          {
+            "symbol": "FBDWN",
+            "date": "2026-01-27",
+            "open": 97.2,
+            "high": 97.7,
+            "low": 96.3,
+            "close": 97,
+            "volume": 100000
+          },
+          {
+            "symbol": "FBDWN",
+            "date": "2026-01-28",
+            "open": 95.8,
+            "high": 96,
+            "low": 92.8,
+            "close": 93.4,
+            "volume": 100000
+          },
+          {
+            "symbol": "FBDWN",
+            "date": "2026-01-29",
+            "open": 93.5,
+            "high": 94.6,
+            "low": 92.4,
+            "close": 94.2,
+            "volume": 100000
+          },
+          {
+            "symbol": "FBDWN",
+            "date": "2026-01-30",
+            "open": 94.4,
+            "high": 97.4,
+            "low": 94.1,
+            "close": 97,
+            "volume": 100000
+          }
+        ],
+        "scannerIds": [
+          "chart_failed_breakdown"
+        ],
+        "lookbackBars": null,
+        "evaluateHistory": false,
+        "executionMode": "fast",
+        "generatedAt": "2026-12-15T00:00:00.000Z"
+      },
+      "response": {
+        "contractVersion": "eod-scanner-contract-v1",
+        "requestId": "req-acp07b1-chart_failed_breakdown_boundary_below_min_24",
+        "target": {
+          "exchange": "NSE",
+          "symbol": "FBDWN"
+        },
+        "latestResults": [],
+        "historicalResults": [],
+        "results": [],
+        "scannedBars": 24,
+        "cancelled": false,
+        "errors": []
+      }
+    }
+  ]
+}

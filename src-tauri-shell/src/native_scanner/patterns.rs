@@ -37,7 +37,7 @@ pub const PATTERN_HISTORY_ENDPOINT_START: usize = 20;
 pub const PATTERN_MAX_WINDOW_BARS: usize = 520;
 
 /// Every pattern id the native backend can execute (57 chart patterns + 44 candlestick patterns).
-pub const NATIVE_PATTERN_IDS: [&str; 101] = super::ast::SUPPORTED_PATTERN_IDS;
+pub const NATIVE_PATTERN_IDS: [&str; 105] = super::ast::SUPPORTED_PATTERN_IDS;
 
 /// Minimum bars each detector requires before it can return a match.
 fn minimum_bars(pattern_id: &str) -> Option<usize> {

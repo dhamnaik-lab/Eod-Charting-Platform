@@ -31,6 +31,7 @@ interface PaletteCommand {
 
 const PALETTE_COMMANDS: PaletteCommand[] = [
   { name: 'Scanner Window',               category: 'Tools',       icon: '🔍', action: () => getUiStoreState().openScannerWindow() },
+  { name: 'Daily Scan',                   category: 'Tools',       icon: '📅', action: () => getUiStoreState().openScannerWindow('daily') },
   { name: 'Alert Manager',                category: 'Tools',       icon: '🔔', action: () => getUiStoreState().openAlertManager() },
   { name: 'Quote Editor',                 category: 'Data',        icon: '📝', action: () => getUiStoreState().openQuoteEditor() },
   { name: 'Merge Symbols',                category: 'Data',        icon: '🔀', action: () => getUiStoreState().openMergeSymbols() },

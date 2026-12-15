@@ -13,11 +13,17 @@ import {
   applyEodAlertTriggersToRules,
   appendEodAlertHistoryEvents,
   createEodAlertHistoryEvents,
+  createPatternStageAlertRule,
   createScannerMatchAlertRule,
+  EOD_ALERT_PATTERN_TRANSITIONS,
+  evaluatePatternStageEodAlertRules,
   formatAlertCondition,
   formatAlertFrequency,
   formatAlertRuleName,
+  formatPatternTransitionLabel,
+  hasEnabledPatternStageAlertRule,
   type EodAlertHistoryEvent,
+  type EodAlertPatternTransition,
   type EodAlertRule,
   type EodAlertTrigger,
 } from '@/features/alerts/eodAlerts';
@@ -56,12 +62,39 @@ import {
 } from '@/features/scanner/scannerRunner';
 import { createScanDatabaseGuard } from '@/features/scanner/scanDatabaseGuard';
 import {
+  DAILY_SCAN_LOOKBACK_BARS,
+  DAILY_SCAN_PATTERN_SET_OPTIONS,
+  DAILY_SCAN_QUALITY_OPTIONS,
+  DAILY_SCAN_SYMBOL_LIST_LIMIT,
+  DEFAULT_DAILY_SCAN_PATTERN_SET,
+  DEFAULT_DAILY_SCAN_QUALITY,
+  DEFAULT_PATTERN_CARD_SIZE,
+  PATTERN_CARD_MIN_WIDTH,
+  capDailyScanTargets,
+  filterDailyScanResults,
+  formatDailyScanSummary,
+  formatDailyWholeExchangeLabel,
+  normalizeDailyScanPatternSet,
+  normalizeDailyScanQuality,
+  resolveDailyScanSelection,
+  sortResultsForCards,
+  type PatternCardSize,
+} from '@/features/scanner/dailyScan';
+import {
+  formatPatternScanCacheStatus,
+  mergeCachedAndFreshResults,
+  planCachedPatternScan,
+  storeScannedPatternResults,
+} from '@/features/scanner/patternScanCache';
+import { clearPatternScanCache } from '@/platform/patternScanCacheBridge';
+import {
   canPrecheckNativeAlertRules,
   canRunAlertScanNatively,
   canRunNatively,
   describeNativeCapability,
   describeNativeUnsupportedScanners,
   formatAlertScanCompletionStatus,
+  formatNativeScannerStatus,
   formatScannerCompletionStatus,
   runNativeOrTypeScriptScannerBatch,
 } from '@/features/scanner/nativeScannerRun';
@@ -86,10 +119,6 @@ import {
   buildScannerPatternMapEntries,
   DEFAULT_SCANNER_PATTERN_MAP_FILTERS,
   getScannerPatternMapResultKey,
-  type ScannerPatternMapDirectionFilter,
-  type ScannerPatternMapFamilyFilter,
-  type ScannerPatternMapPriorityFilter,
-  type ScannerPatternMapStatusFilter,
 } from '@/features/scanner/scannerPatternMap';
 import {
   enrichScannerChartPatternResults,
@@ -139,6 +168,14 @@ type ResultFamilyFilter = 'all' | 'core' | 'gap' | 'reversal' | 'continuation' |
 type ResultDirectionFilter = 'all' | 'bullish' | 'bearish' | 'neutral';
 type ResultViewPreset = 'compact' | 'pattern-detail' | 'values' | 'debug';
 type ResultsLayoutMode = 'table' | 'cards';
+
+/** DS-1: what a Daily Scan asks the standard scan pipeline to run. */
+interface DailyScanRunSettings {
+  scannerIds: string[];
+  chartPatternIds: string[];
+  /** Quality floor applied to what the dashboard shows. */
+  quality: string;
+}
 type AlertReviewTab = 'latest' | 'history';
 type ScannerExecutionMode = 'responsive' | 'fast';
 type FormulaScannerInputs = Pick<FormulaScannerRunRequest, 'formula' | 'formulaName' | 'predicate' | 'toDate' | 'lookbackBars'> & {
@@ -246,17 +283,25 @@ export function ScannerWindow() {
   const [resultsLayout, setResultsLayout] = useState<ResultsLayoutMode>('table');
   const [cardPage, setCardPage] = useState(1);
   const [cardPageSize, setCardPageSize] = useState<PatternCardPageSize>(12);
+  // LA-1: Chart Cards size (minimum card width); not persisted.
+  const [cardSize, setCardSize] = useState<PatternCardSize>(DEFAULT_PATTERN_CARD_SIZE);
   const [cardLoadingKeys, setCardLoadingKeys] = useState<Set<string>>(() => new Set());
   const cardBarsHydrationIdRef = useRef(0);
   const resultsTableView = formulaResults ? 'values' : resultView;
   const [activeAlertReviewTab, setActiveAlertReviewTab] = useState<AlertReviewTab>('latest');
   const [priorityFilter, setPriorityFilter] = useState<ScannerPriorityFilter>('all');
   const [prioritySort, setPrioritySort] = useState<ScannerPrioritySort>('category');
-  const [patternMapFamilyFilter, setPatternMapFamilyFilter] = useState<ScannerPatternMapFamilyFilter>(DEFAULT_SCANNER_PATTERN_MAP_FILTERS.family);
-  const [patternMapDirectionFilter, setPatternMapDirectionFilter] = useState<ScannerPatternMapDirectionFilter>(DEFAULT_SCANNER_PATTERN_MAP_FILTERS.direction);
-  const [patternMapPriorityFilter, setPatternMapPriorityFilter] = useState<ScannerPatternMapPriorityFilter>(DEFAULT_SCANNER_PATTERN_MAP_FILTERS.priority);
-  const [patternMapStatusFilter, setPatternMapStatusFilter] = useState<ScannerPatternMapStatusFilter>(DEFAULT_SCANNER_PATTERN_MAP_FILTERS.status);
   const [patternStatsExpanded, setPatternStatsExpanded] = useState(false);
+  // ACP-10: reuse cached results for symbols whose data has not changed since the last scan.
+  const [scanCacheEnabled, setScanCacheEnabled] = useState(true);
+  // DS-1: Daily Scan pattern set (saved with the workspace) and the last run's summary.
+  const [dailyPatternSet, setDailyPatternSet] = useState<string>(DEFAULT_DAILY_SCAN_PATTERN_SET);
+  const [dailyQuality, setDailyQuality] = useState<string>(DEFAULT_DAILY_SCAN_QUALITY);
+  // SL-1: how many symbols a whole-exchange Daily Scan will cover, for the Scan label.
+  const [dailyExchangeSymbolCount, setDailyExchangeSymbolCount] = useState<number | null>(null);
+  const [dailyScanSummary, setDailyScanSummary] = useState<string | null>(null);
+  const [patternStageAlertTransition, setPatternStageAlertTransition] =
+    useState<EodAlertPatternTransition>('near_breakout_to_breakout');
   const [patternStatsActiveChartOnly, setPatternStatsActiveChartOnly] = useState(false);
   const [patternStatsBars, setPatternStatsBars] = useState<Map<string, EodBar[]>>(() => new Map());
   const [patternStatsLoading, setPatternStatsLoading] = useState(false);
@@ -329,6 +374,10 @@ export function ScannerWindow() {
     [scannerDefinitions, selectedScannerIdSet],
   );
   const selectedChartPatternCount = selectedChartPatternIds.length;
+  const allChartPatternIds = useMemo(
+    () => scannerDefinitions.filter((definition) => definition.chartPattern).map((definition) => definition.id),
+    [scannerDefinitions],
+  );
   const scannerDefinitionById = useMemo(
     () => new Map(scannerDefinitions.map((definition) => [definition.id, definition])),
     [scannerDefinitions],
@@ -370,22 +419,24 @@ export function ScannerWindow() {
     maxBreakoutDistanceInput.trim() !== '' ||
     minVolumeRatioInput.trim() !== '' ||
     recencyFilter !== 'all';
+  // LA-1: shown on the Filters dropdown ("Filters (2)").
+  const activeResultFilterCount = [
+    familyFilter !== 'all',
+    directionFilter !== 'all',
+    lifecycleStageFilter !== 'all',
+    scaleFilter !== 'all',
+    minScore > 0,
+    maxBreakoutDistanceInput.trim() !== '',
+    minVolumeRatioInput.trim() !== '',
+    recencyFilter !== 'all',
+  ].filter(Boolean).length;
+  // LA-1: cards list chart-pattern setups best quality first; other scanner results follow.
+  const cardResults = useMemo(() => sortResultsForCards(displayedResults), [displayedResults]);
+  // The Pattern Map follows the Results filters and stage tiles: what is listed is what is
+  // drawn. It has no filters of its own.
   const patternMapEntries = useMemo(
-    () =>
-      buildScannerPatternMapEntries(results, scannerDefinitionById, {
-        family: patternMapFamilyFilter,
-        direction: patternMapDirectionFilter,
-        priority: patternMapPriorityFilter,
-        status: patternMapStatusFilter,
-      }),
-    [
-      patternMapDirectionFilter,
-      patternMapFamilyFilter,
-      patternMapPriorityFilter,
-      patternMapStatusFilter,
-      results,
-      scannerDefinitionById,
-    ],
+    () => buildScannerPatternMapEntries(displayedResults, scannerDefinitionById, DEFAULT_SCANNER_PATTERN_MAP_FILTERS),
+    [displayedResults, scannerDefinitionById],
   );
   const historicalPatternResultCount = useMemo(
     () => results.filter((result) => Boolean(result.history && result.chartPattern)).length,
@@ -449,8 +500,8 @@ export function ScannerWindow() {
     return targets;
   }, [statsScopedResults, effectiveStatsBarsMap]);
   const currentCardPageItems = useMemo(
-    () => paginatePatternResults(displayedResults, cardPage, cardPageSize).items,
-    [displayedResults, cardPage, cardPageSize],
+    () => paginatePatternResults(cardResults, cardPage, cardPageSize).items,
+    [cardResults, cardPage, cardPageSize],
   );
   const missingCardPageTargets = useMemo(() => {
     if (resultsLayout !== 'cards' || formulaResults) return [];
@@ -499,9 +550,13 @@ export function ScannerWindow() {
       resultView,
       priorityFilter,
       prioritySort,
+      dailyPatternSet,
+      dailyQuality,
     }),
     [
       activeSection,
+      dailyPatternSet,
+      dailyQuality,
       directionFilter,
       exchange,
       executionMode,
@@ -547,6 +602,8 @@ export function ScannerWindow() {
     setResultView(config.resultView);
     setPriorityFilter(config.priorityFilter);
     setPrioritySort(config.prioritySort);
+    setDailyPatternSet(normalizeDailyScanPatternSet(config.dailyPatternSet));
+    setDailyQuality(normalizeDailyScanQuality(config.dailyQuality));
     setToDate('');
   };
 
@@ -663,6 +720,35 @@ export function ScannerWindow() {
       minHeight: 460,
     });
   }, [registerWindow]);
+
+  // SL-1: count the symbols a whole-exchange Daily Scan would cover, so the Scan option
+  // shows the real number instead of the Run tab's Max symbols setting.
+  const dailyCountDatabasePath = snapshot?.activeDatabasePath ?? null;
+  useEffect(() => {
+    if (activeSection !== 'daily' || universeSource !== 'symbol-list' || !exchange.trim()) {
+      return;
+    }
+    const api = getDesktopApi();
+    if (!api) return;
+    let cancelled = false;
+    setDailyExchangeSymbolCount(null);
+    resolveScannerTargets(api, {
+      exchange,
+      universeSource: 'symbol-list',
+      activeInstrument: null,
+      selectedWatchlists: [],
+      maxSymbols: DAILY_SCAN_SYMBOL_LIST_LIMIT,
+    })
+      .then((listed) => {
+        if (!cancelled) setDailyExchangeSymbolCount(listed.length);
+      })
+      .catch(() => {
+        if (!cancelled) setDailyExchangeSymbolCount(null);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [activeSection, universeSource, exchange, dailyCountDatabasePath]);
 
   useEffect(() => {
     if (isOpen) {
@@ -1116,8 +1202,43 @@ export function ScannerWindow() {
     }
   };
 
-  const handleRun = async () => {
+  // DS-1: one run for chart patterns and every enabled alert rule. The scanners that the
+  // enabled alert rules need are added to the pattern set so a separate alert scan is not needed.
+  const handleDailyScan = async () => {
     if (!canRunUniverse || running) return;
+    let alertScannerIds: string[] = [];
+    try {
+      const settings = await readAppSettings();
+      alertScannerIds = getScannerIdsForAlertRules(
+        settings.eodAlertRules.filter((rule) => rule.enabled),
+        allScannerIds,
+      );
+    } catch {
+      // The run below reads settings again and reports any failure there.
+    }
+    const selection = resolveDailyScanSelection({
+      patternSet: dailyPatternSet,
+      chartPatternIds: allChartPatternIds,
+      availableScannerIds: allScannerIdSet,
+      alertScannerIds,
+    });
+    await handleRun({
+      scannerIds: selection.scannerIds,
+      chartPatternIds: selection.chartPatternIds,
+      quality: dailyQuality,
+    });
+  };
+
+  const handleRun = async (daily?: DailyScanRunSettings) => {
+    if (!canRunUniverse || running) return;
+    // DS-1: a Daily Scan runs this same pipeline with fixed, simple settings instead of the
+    // Run tab's controls: latest bar, developing setups, adjusted prices, native backend.
+    const runScannerIds = daily ? daily.scannerIds : selectedScannerIds;
+    const runChartPatternIds = daily ? daily.chartPatternIds : selectedChartPatternIds;
+    const runIncludeDeveloping = daily ? true : includeDevelopingPatterns;
+    const runToDate = daily ? '' : toDate;
+    const runNativeEnabled = daily ? true : nativeScannerEnabled;
+    const runCacheEnabled = daily ? true : scanCacheEnabled;
     const api = getDesktopApi();
     if (!api) {
       setStatus('Desktop API bridge is unavailable.');
@@ -1131,26 +1252,29 @@ export function ScannerWindow() {
       setStatus('Select at least one watchlist.');
       return;
     }
-    if (selectedScannerIds.length === 0) {
-      setStatus('Select at least one scanner.');
+    if (runScannerIds.length === 0) {
+      setStatus(daily ? 'The Daily Scan pattern set has no available scanners.' : 'Select at least one scanner.');
       return;
     }
 
-    const effectiveLookbackBars: ScannerLookbackBars =
-      lookbackBars === null ? null : parseLookbackBars(lookbackInput, lookbackBars);
-    if (effectiveLookbackBars !== null) {
+    const effectiveLookbackBars: ScannerLookbackBars = daily
+      ? DAILY_SCAN_LOOKBACK_BARS
+      : lookbackBars === null
+        ? null
+        : parseLookbackBars(lookbackInput, lookbackBars);
+    if (!daily && effectiveLookbackBars !== null) {
       setLookbackBars(effectiveLookbackBars);
       setLookbackInput(String(effectiveLookbackBars));
       setLookbackPreset(getLookbackPresetValue(effectiveLookbackBars));
     }
-    const effectiveEvaluateHistory = isHistoricalSearchMode(searchMode);
+    const effectiveEvaluateHistory = daily ? false : isHistoricalSearchMode(searchMode);
 
     cancelRequestedRef.current = false;
     const scanDatabasePath = snapshot.activeDatabasePath;
-    const scanPriceBasis = priceBasis;
+    const scanPriceBasis: NativePriceBasis = daily ? 'adjusted' : priceBasis;
     // AUD-E-05: every scan path stops and discards its output if the database changes.
     const databaseGuard = createScanDatabaseGuard(scanDatabasePath, useChartStore);
-    const nativeCustomSelection = nativeScannerEnabled && selectedScannerIds.includes(ACTIVE_CUSTOM_SIGNAL_SCANNER_ID);
+    const nativeCustomSelection = runNativeEnabled && runScannerIds.includes(ACTIVE_CUSTOM_SIGNAL_SCANNER_ID);
     const scanSignalRules = nativeCustomSelection ? structuredClone(signalRules) : signalRules;
     setRunning(true);
     setStatus(
@@ -1169,6 +1293,7 @@ export function ScannerWindow() {
     setFormulaResults(false);
     setResultPriceBasis(scanPriceBasis);
     setAlertTriggers([]);
+    if (daily) setDailyScanSummary(null);
     if (effectiveEvaluateHistory) {
       setRecentOnly(false);
       setRecencyFilter('all');
@@ -1180,21 +1305,26 @@ export function ScannerWindow() {
       setAlertHistory(settings.eodAlertHistory);
 
       const nativeEligibleSelection =
-        nativeScannerEnabled &&
-        canRunNatively(selectedScannerIds, undefined, effectiveEvaluateHistory, effectiveLookbackBars);
+        runNativeEnabled &&
+        canRunNatively(runScannerIds, undefined, effectiveEvaluateHistory, effectiveLookbackBars);
       const customSignalCapabilities = nativeCustomSelection && nativeEligibleSelection &&
-        isNativeCustomSignalSelection(selectedScannerIds) &&
+        isNativeCustomSignalSelection(runScannerIds) &&
         canPrecheckNativeAlertRules(settings.eodAlertRules, effectiveEvaluateHistory)
         ? await readNativeScannerCapabilities(true)
         : undefined;
 
-      const targets = await resolveScannerTargets(api, {
+      // SL-1: a whole-exchange Daily Scan lists every symbol (not the Run tab's Max symbols)
+      // and is capped only at the native target limit; the summary reports any cut.
+      const dailyWholeExchange = Boolean(daily) && universeSource === 'symbol-list';
+      const listedTargets = await resolveScannerTargets(api, {
         exchange,
         universeSource,
         activeInstrument,
         selectedWatchlists,
-        maxSymbols,
+        maxSymbols: dailyWholeExchange ? DAILY_SCAN_SYMBOL_LIST_LIMIT : maxSymbols,
       });
+      const dailyTargetCap = dailyWholeExchange ? capDailyScanTargets(listedTargets) : null;
+      const targets = dailyTargetCap ? dailyTargetCap.targets : listedTargets;
       if (targets.length === 0) {
         setStatus('No symbols available for the selected universe.');
         return;
@@ -1211,13 +1341,77 @@ export function ScannerWindow() {
       const scanStartedAt = Date.now();
       let lastProgressStatusAt = 0;
       const shouldCancel = () => cancelRequestedRef.current || databaseGuard.changed;
+      // DS-1: after a Daily Scan, show the stage dashboard and chart cards with no filters.
+      const showDailyScanOutcome = (
+        dailyResults: ScannerResult[],
+        alertCount: number,
+        cancelled: boolean,
+      ): string => {
+        // Alerts were evaluated and the cache written on the full result list; the quality
+        // floor only decides what the dashboard shows.
+        const shown = filterDailyScanResults(dailyResults, daily?.quality ?? 'all');
+        setResults(shown.results);
+        const summary = formatDailyScanSummary({
+          symbolCount: targets.length,
+          stageCounts: summarizeLifecycleStageCounts(shown.results.filter((result) => Boolean(result.chartPattern))),
+          alertCount,
+          cancelled,
+          hiddenCount: shown.hiddenCount,
+          ...(dailyTargetCap ? { totalSymbols: dailyTargetCap.totalAvailable } : {}),
+        });
+        setDailyScanSummary(summary);
+        handleResetResultFilters();
+        setResultsLayout('cards');
+        setActiveSection('results');
+        return summary;
+      };
+      const useNativeBackend = runNativeEnabled && (nativeEligibleSelection || nativeCustomSelection);
+
+      // ACP-10: consult the per-database scan cache before any bars are read. Unchanged
+      // symbols are served from it; only the rest are scanned below.
+      const cachePlan = runCacheEnabled
+        ? await planCachedPatternScan(
+            {
+              databasePath: scanDatabasePath,
+              scannerIds: runScannerIds,
+              selectedChartPatternIds: runChartPatternIds,
+              includeDeveloping: runIncludeDeveloping,
+              lookbackBars: effectiveLookbackBars,
+              evaluateHistory: effectiveEvaluateHistory,
+              toDate: runToDate || null,
+              priceBasis: scanPriceBasis,
+              ...(scanPriceBasis === 'adjusted'
+                ? { includeDividendAdjustments: false, includeRightsAdjustments: true }
+                : {}),
+              nativeBackend: useNativeBackend,
+              alertRules: settings.eodAlertRules,
+            },
+            targets,
+          )
+        : null;
+      if (databaseGuard.changed) {
+        setStatus('Scan cancelled because the active database changed. Results were discarded.');
+        return;
+      }
+      const scanTargets = cachePlan?.active ? cachePlan.missTargets : targets;
+      const cachedResults = cachePlan?.active ? cachePlan.cachedResults : [];
+      if (cachePlan?.active && scanTargets.length === 0) {
+        const reused = mergeCachedAndFreshResults(cachedResults, []);
+        setResults(reused);
+        setActiveAlertReviewTab('latest');
+        setActiveSection('results');
+        const unchangedStatus = `All ${targets.length} symbol${targets.length === 1 ? '' : 's'} unchanged since the last scan; ${reused.length} match${reused.length === 1 ? '' : 'es'} served from the scan cache (check ${cachePlan.lookupMs} ms).`;
+        setStatus(daily ? `${showDailyScanOutcome(reused, 0, false)} ${unchangedStatus}` : unchangedStatus);
+        return;
+      }
+      if (cachedResults.length > 0) setResults(cachedResults);
       const scannerRequest = {
-        targets,
-        scannerIds: selectedScannerIds,
+        targets: scanTargets,
+        scannerIds: runScannerIds,
         lookbackBars: effectiveLookbackBars,
         evaluateHistory: effectiveEvaluateHistory,
         executionMode,
-        toDate: toDate || null,
+        toDate: runToDate || null,
         priceBasis: scanPriceBasis,
         ...(scanPriceBasis === 'adjusted'
           ? { includeDividendAdjustments: false, includeRightsAdjustments: true }
@@ -1227,13 +1421,12 @@ export function ScannerWindow() {
         signalRules: scanSignalRules,
         shouldCancel,
       };
-      const useNativeBackend = nativeScannerEnabled && (nativeEligibleSelection || nativeCustomSelection);
       if (useNativeBackend) activeNativeRunDatabaseRef.current = scanDatabasePath;
-      if (nativeScannerEnabled && !useNativeBackend) {
+      if (runNativeEnabled && !useNativeBackend) {
         // Visible, unobtrusive fallback notice: unsupported/mixed rules stay TypeScript.
         setErrors((current) => [
           ...current,
-          describeNativeUnsupportedScanners(selectedScannerIds, effectiveEvaluateHistory, effectiveLookbackBars) ||
+          describeNativeUnsupportedScanners(runScannerIds, effectiveEvaluateHistory, effectiveLookbackBars) ||
             'The native backend cannot evaluate the selected scanners; using TypeScript.',
         ]);
       }
@@ -1269,12 +1462,12 @@ export function ScannerWindow() {
             },
           )
         : await runCoreEodScannerBatch(api, {
-        targets,
-        scannerIds: selectedScannerIds,
+        targets: scanTargets,
+        scannerIds: runScannerIds,
         lookbackBars: effectiveLookbackBars,
         evaluateHistory: effectiveEvaluateHistory,
         executionMode,
-        toDate: toDate || null,
+        toDate: runToDate || null,
         priceBasis: scanPriceBasis,
         ...(scanPriceBasis === 'adjusted'
           ? { includeDividendAdjustments: false, includeRightsAdjustments: true }
@@ -1326,28 +1519,38 @@ export function ScannerWindow() {
 
       let finalResults = output.results;
       let finalErrors = output.errors;
+      let enrichmentCancelled = false;
+      // ACP-10: pattern stage alerts are evaluated from the enriched results below.
+      const collectStageTransitions = hasEnabledPatternStageAlertRule(settings.eodAlertRules);
+      let stageAlertTriggers: EodAlertTrigger[] = [];
       const needsChartPatternEnrichment =
         !output.cancelled &&
-        (selectedChartPatternIds.length > 0 || output.results.some((result) => Boolean(result.chartPattern)));
+        (runChartPatternIds.length > 0 || output.results.some((result) => Boolean(result.chartPattern)));
       if (needsChartPatternEnrichment) {
         setStatus(
-          includeDevelopingPatterns && selectedChartPatternIds.length > 0
+          runIncludeDeveloping && runChartPatternIds.length > 0
             ? 'Scoring chart patterns, tracking lifecycles, and checking developing setups...'
             : 'Scoring chart patterns and tracking lifecycles...',
         );
         const enrichment = await enrichScannerChartPatternResults(api, {
           results: output.results,
-          targets,
-          selectedChartPatternIds,
-          includeDeveloping: includeDevelopingPatterns,
+          targets: scanTargets,
+          selectedChartPatternIds: runChartPatternIds,
+          includeDeveloping: runIncludeDeveloping,
           lookbackBars: effectiveLookbackBars,
-          toDate: toDate || null,
+          toDate: runToDate || null,
           priceBasis: scanPriceBasis,
           ...(scanPriceBasis === 'adjusted'
             ? { includeDividendAdjustments: false, includeRightsAdjustments: true }
             : {}),
           databasePath: scanDatabasePath,
+          collectStageTransitions,
           shouldCancel,
+          onProgress: ({ completed, total }) => {
+            if (completed % 10 === 0 || completed === total) {
+              setStatus(`Scoring chart patterns and checking developing setups: ${completed} of ${total} symbols...`);
+            }
+          },
         });
         if (databaseGuard.changed) {
           setResults([]);
@@ -1359,14 +1562,41 @@ export function ScannerWindow() {
           if (enrichment.errors.length > 0) {
             finalErrors = [...output.errors, ...enrichment.errors];
           }
+          stageAlertTriggers = evaluatePatternStageEodAlertRules(
+            settings.eodAlertRules,
+            enrichment.stageTransitions ?? [],
+          );
         }
+        enrichmentCancelled = enrichment.cancelled;
       }
 
+      // ACP-10: save what was just scanned, then show it together with the reused results.
+      let cacheStatus = cachePlan ? formatPatternScanCacheStatus(cachePlan) : '';
+      if (cachePlan?.active) {
+        const nativeFailures = (output as { nativeCounts?: { failed?: number } }).nativeCounts?.failed ?? 0;
+        if (!output.cancelled && !enrichmentCancelled && !cancelRequestedRef.current) {
+          const storeOutcome = await storeScannedPatternResults(
+            cachePlan,
+            finalResults,
+            nativeFailures > 0 ? [...finalErrors, 'Native backend reported failed targets.'] : finalErrors,
+          );
+          cacheStatus = formatPatternScanCacheStatus(cachePlan, storeOutcome);
+        }
+        if (databaseGuard.changed) {
+          setResults([]);
+          setStatus('Scan cancelled because the active database changed. Results were discarded.');
+          return;
+        }
+        finalResults = mergeCachedAndFreshResults(cachedResults, finalResults);
+      }
+
+      const allAlertTriggers =
+        stageAlertTriggers.length > 0 ? [...output.alertTriggers, ...stageAlertTriggers] : output.alertTriggers;
       setResults(finalResults);
-      setAlertTriggers(output.alertTriggers);
+      setAlertTriggers(allAlertTriggers);
       setActiveAlertReviewTab('latest');
       setErrors(finalErrors);
-      if (output.alertTriggers.length > 0) {
+      if (allAlertTriggers.length > 0) {
         // Read settings again so changes made during the scan are not overwritten.
         const latestSettings = await readAppSettings();
         if (databaseGuard.changed) {
@@ -1378,10 +1608,10 @@ export function ScannerWindow() {
           setStatus('Scan cancelled because the active database changed. Results were discarded.');
           return;
         }
-        const nextAlertRules = applyEodAlertTriggersToRules(latestSettings.eodAlertRules, output.alertTriggers);
+        const nextAlertRules = applyEodAlertTriggersToRules(latestSettings.eodAlertRules, allAlertTriggers);
         const nextAlertHistory = appendEodAlertHistoryEvents(
           latestSettings.eodAlertHistory,
-          createEodAlertHistoryEvents(output.alertTriggers, scannedAt),
+          createEodAlertHistoryEvents(allAlertTriggers, scannedAt),
         );
         await writeAppSettings({
           ...latestSettings,
@@ -1391,8 +1621,30 @@ export function ScannerWindow() {
         setConfiguredAlertRules(nextAlertRules);
         setAlertHistory(nextAlertHistory);
       }
-      setActiveSection(output.alertTriggers.length > 0 ? 'alerts' : 'results');
-      setStatus(formatScannerCompletionStatus({ ...output, results: finalResults, errors: finalErrors }, targets.length));
+      if (daily) {
+        // The Daily Scan always lands on the stage dashboard; alerts are announced, not opened.
+        const summary = showDailyScanOutcome(finalResults, allAlertTriggers.length, output.cancelled);
+        // Never hide that the native backend was not used: it explains a slow run.
+        const backendNote =
+          'backend' in output && output.backend === 'typescript-fallback'
+            ? formatNativeScannerStatus(output as Parameters<typeof formatNativeScannerStatus>[0], scanTargets.length)
+            : '';
+        setStatus([summary, backendNote, cacheStatus].filter(Boolean).join(' '));
+        if (allAlertTriggers.length > 0) {
+          addToast(
+            `${allAlertTriggers.length} alert${allAlertTriggers.length === 1 ? '' : 's'} triggered by the Daily Scan. Open Alerts to review.`,
+            'info',
+            'Alerts',
+          );
+        }
+      } else {
+        setActiveSection(allAlertTriggers.length > 0 ? 'alerts' : 'results');
+        const completionStatus = formatScannerCompletionStatus(
+          { ...output, results: finalResults, errors: finalErrors },
+          scanTargets.length,
+        );
+        setStatus(cacheStatus ? `${completionStatus} ${cacheStatus}` : completionStatus);
+      }
     } catch (error) {
       setStatus(error instanceof Error ? error.message : 'Scanner run failed.');
     } finally {
@@ -1696,6 +1948,35 @@ export function ScannerWindow() {
     }
   };
 
+  const handleCreatePatternStageAlert = async () => {
+    try {
+      const settings = await readAppSettings();
+      const alreadyExists = settings.eodAlertRules.some(
+        (rule) =>
+          rule.conditionType === 'pattern_stage' &&
+          rule.patternTransition === patternStageAlertTransition &&
+          !rule.scannerId,
+      );
+      const label = formatPatternTransitionLabel(patternStageAlertTransition);
+      if (alreadyExists) {
+        setStatus(`A pattern stage alert for ${label} already exists.`);
+        return;
+      }
+      const nextAlertRules = [...settings.eodAlertRules, createPatternStageAlertRule(patternStageAlertTransition)];
+      await writeAppSettings({
+        ...settings,
+        eodAlertRules: nextAlertRules,
+      });
+      setConfiguredAlertRules(nextAlertRules);
+      setStatus(`Pattern stage alert created for ${label}.`);
+      addToast(`Pattern stage alert created for ${label}.`, 'success', 'Alerts');
+    } catch (error) {
+      const message = error instanceof Error ? error.message : 'Failed to create pattern stage alert.';
+      setStatus(message);
+      addToast(message, 'error', 'Alerts');
+    }
+  };
+
   const handleCreateScannerAlert = async (result: ScannerResult) => {
     try {
       const settings = await readAppSettings();
@@ -1760,12 +2041,39 @@ export function ScannerWindow() {
     }
   };
 
+  const handleClearScanCache = async () => {
+    const databasePath = snapshot?.activeDatabasePath;
+    if (!databasePath || running) return;
+    const removed = await clearPatternScanCache(databasePath);
+    setStatus(
+      removed === null
+        ? 'The scan cache could not be cleared.'
+        : `Scan cache cleared (${removed} saved symbol result${removed === 1 ? '' : 's'} removed).`,
+    );
+  };
+
+  // Keep the Scanner backend cell to one line; the full capability or fallback text is in the tooltip.
+  const nativeBackendFallsBack =
+    nativeScannerEnabled && !canRunNatively(selectedScannerIds, undefined, evaluateHistory, lookbackBars);
+  const nativeBackendFallbackDetail = nativeBackendFallsBack
+    ? describeNativeUnsupportedScanners(selectedScannerIds, evaluateHistory, lookbackBars)
+    : '';
+  const nativeBackendHint = nativeBackendFallsBack
+    ? {
+        summary: nativeBackendFallbackDetail ? `TS fallback: ${nativeBackendFallbackDetail}` : 'TypeScript fallback for this selection',
+        detail: nativeBackendFallbackDetail || describeNativeCapability(),
+      }
+    : {
+        summary: nativeScannerEnabled ? 'Native ready (auto TS fallback)' : 'Native off (TypeScript backend)',
+        detail: describeNativeCapability(),
+      };
+
   return (
     <FloatingWindow id={SCANNER_WINDOW_ID} onClose={onClose}>
       <div style={bodyStyle}>
         <aside style={navStyle}>
           <div style={navTitleStyle}>Scanner</div>
-          {(['run', 'results', 'alerts', 'library', 'market-movers'] as const).map((section) => (
+          {(['daily', 'run', 'results', 'alerts', 'library', 'market-movers'] as const).map((section) => (
             <button
               key={section}
               type="button"
@@ -1786,7 +2094,12 @@ export function ScannerWindow() {
           {activeSection !== 'alerts' ? (
             <div style={workspaceHeaderStyle}>
               <div style={metaStyle}>
-                <span role="status">
+                {/* LA-1: one line; the full status (backend and cache notes) is in the tooltip. */}
+                <span
+                  role="status"
+                  style={statusLineStyle}
+                  title={activeSection === 'market-movers' ? undefined : status || undefined}
+                >
                   {activeSection === 'market-movers'
                     ? 'Market Movers ranks completed daily bars and does not modify the database.'
                     : status || 'Core EOD Scanner reads completed daily bars and does not modify the database.'}
@@ -1800,6 +2113,170 @@ export function ScannerWindow() {
                 ) : null}
                 {activeInstrument ? <span>Active chart: {activeInstrument.exchange}:{activeInstrument.symbol}</span> : null}
               </div>
+            </div>
+          ) : null}
+
+          {activeSection === 'daily' ? (
+            <div style={runTabScrollStyle} data-testid="scanner-daily-section">
+              <div style={scannerInfoStyle}>
+                <strong>Daily Scan</strong>
+                <span>
+                  One run for chart patterns on the latest completed bar, developing setups, and every enabled alert rule. Uses adjusted prices.
+                </span>
+              </div>
+              <div style={dailyScanControlsStyle}>
+                <label style={fieldStyle}>
+                  <span style={labelStyle}>Exchange</span>
+                  <select
+                    style={inputStyle}
+                    value={exchange}
+                    onChange={(event) => setExchange(event.target.value)}
+                    disabled={running}
+                  >
+                    {!exchange && <option value="" disabled>Select exchange...</option>}
+                    {exchangeOptions.map((item) => (
+                      <option key={item} value={item}>
+                        {item}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+                <div style={fieldStyle}>
+                  <span style={labelStyle}>Scan</span>
+                  <select
+                    style={inputStyle}
+                    data-testid="scanner-daily-universe"
+                    value={universeSource}
+                    onChange={(event) => setUniverseSource(event.target.value as UniverseSource)}
+                    disabled={running}
+                  >
+                    <option value="watchlists">My watchlists</option>
+                    <option value="symbol-list">
+                      {formatDailyWholeExchangeLabel(dailyExchangeSymbolCount)}
+                    </option>
+                    <option value="active-chart">Active chart only</option>
+                  </select>
+                </div>
+                {universeSource === 'watchlists' ? (
+                  <div style={fieldStyle}>
+                    <span style={labelStyle}>Watchlists</span>
+                    <details style={multiSelectStyle}>
+                      <summary style={multiSelectSummaryStyle}>{formatSelectedWatchlistLabel(selectedWatchlists)}</summary>
+                      <div style={multiSelectPanelStyle}>
+                        {watchlists.length === 0 ? (
+                          <div style={multiSelectEmptyStyle}>No watchlists available.</div>
+                        ) : (
+                          <>
+                            <label style={multiSelectOptionStyle}>
+                              <input
+                                type="checkbox"
+                                checked={watchlists.length > 0 && selectedWatchlistIds.length === watchlists.length}
+                                onChange={toggleAllWatchlists}
+                              />
+                              <span>All watchlists</span>
+                              <span style={multiSelectMetaStyle}>{watchlists.length}</span>
+                            </label>
+                            {watchlists.map((watchlist) => (
+                              <label key={watchlist.id} style={multiSelectOptionStyle}>
+                                <input
+                                  type="checkbox"
+                                  checked={selectedWatchlistIds.includes(watchlist.id)}
+                                  onChange={() => toggleWatchlist(watchlist.id)}
+                                />
+                                <span>{watchlist.name}</span>
+                                <span style={multiSelectMetaStyle}>{watchlist.items.length}</span>
+                              </label>
+                            ))}
+                          </>
+                        )}
+                      </div>
+                    </details>
+                  </div>
+                ) : null}
+                <label style={fieldStyle}>
+                  <span style={labelStyle}>Show</span>
+                  <select
+                    style={inputStyle}
+                    data-testid="scanner-daily-quality"
+                    value={dailyQuality}
+                    onChange={(event) => setDailyQuality(normalizeDailyScanQuality(event.target.value))}
+                    disabled={running}
+                  >
+                    {DAILY_SCAN_QUALITY_OPTIONS.map((option) => (
+                      <option key={option.id} value={option.id}>
+                        {option.label}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+                <label style={fieldStyle}>
+                  <span style={labelStyle}>Patterns</span>
+                  <select
+                    style={inputStyle}
+                    data-testid="scanner-daily-pattern-set"
+                    value={dailyPatternSet}
+                    onChange={(event) => setDailyPatternSet(normalizeDailyScanPatternSet(event.target.value))}
+                    disabled={running}
+                  >
+                    {DAILY_SCAN_PATTERN_SET_OPTIONS.map((option) => (
+                      <option key={option.id} value={option.id} title={option.description}>
+                        {option.label}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+                <button
+                  type="button"
+                  style={{ ...primaryButtonStyle, whiteSpace: 'nowrap' }}
+                  data-testid="scanner-daily-run"
+                  onClick={() => void handleDailyScan()}
+                  disabled={running || !canRunUniverse}
+                >
+                  {running ? 'Scanning...' : 'Run Daily Scan'}
+                </button>
+                {running ? (
+                  <button type="button" style={secondaryButtonStyle} onClick={requestScannerCancellation}>
+                    Cancel
+                  </button>
+                ) : null}
+              </div>
+              {universeSource === 'active-chart' ? (
+                <div style={scannerInfoStyle}>
+                  <span>Only the active chart will be scanned. Choose My watchlists or Whole exchange to scan many symbols.</span>
+                </div>
+              ) : universeSource === 'watchlists' && selectedWatchlists.length === 0 ? (
+                <div style={scannerInfoStyle}>
+                  <span>Select at least one watchlist to scan.</span>
+                </div>
+              ) : null}
+              {dailyScanSummary ? (
+                <div style={scannerInfoStyle} data-testid="scanner-daily-summary">
+                  <strong>Last Daily Scan</strong>
+                  <span>{dailyScanSummary}</span>
+                  <button
+                    type="button"
+                    style={{ ...secondaryButtonStyle, whiteSpace: 'nowrap' }}
+                    onClick={() => setActiveSection('results')}
+                  >
+                    View results
+                  </button>
+                  {alertTriggers.length > 0 ? (
+                    <button
+                      type="button"
+                      style={{ ...secondaryButtonStyle, whiteSpace: 'nowrap' }}
+                      onClick={() => setActiveSection('alerts')}
+                    >
+                      View alerts ({alertTriggers.length})
+                    </button>
+                  ) : null}
+                </div>
+              ) : (
+                <div style={scannerInfoStyle}>
+                  <span>
+                    After the run you land on the stage dashboard: Forming, Near Breakout, Fresh Breakout, Retest, Target Reached and Failed, with a chart card for each setup. The Run tab keeps every advanced option.
+                  </span>
+                </div>
+              )}
             </div>
           ) : null}
 
@@ -1843,10 +2320,10 @@ export function ScannerWindow() {
           </div>
 
           {activeSection === 'run' && !formulaMode ? (
-            <>
+            <div style={runTabScrollStyle} data-testid="scanner-run-tab-scroll">
               <div style={scannerInfoStyle}>
                 <strong>Scanner Workspace</strong>
-                <div style={controlsStyle}>
+                <div style={workspaceControlsStyle}>
                   <label style={fieldStyle}>
                     <span style={labelStyle}>Workspace</span>
                     <select
@@ -2187,7 +2664,7 @@ export function ScannerWindow() {
                     <option value="raw">Raw (Unadjusted)</option>
                   </select>
                 </label>
-                <label style={{ ...fieldStyle, minWidth: '220px' }}>
+                <label style={fieldStyle}>
                   <span style={labelStyle}>Scanner backend</span>
                   <label style={{ display: 'flex', alignItems: 'center', gap: '6px', fontSize: '12px' }}>
                     <input
@@ -2198,12 +2675,40 @@ export function ScannerWindow() {
                     />
                     Use native (Rust) backend
                   </label>
-                  <span style={{ fontSize: '11px', color: 'var(--text-muted, #8a8a8a)' }}>
-                    {nativeScannerEnabled && !canRunNatively(selectedScannerIds, undefined, evaluateHistory, lookbackBars)
-                      ? describeNativeUnsupportedScanners(selectedScannerIds, evaluateHistory, lookbackBars)
-                      : describeNativeCapability()}
+                  <span
+                    style={nativeBackendHintStyle}
+                    data-testid="scanner-native-backend-hint"
+                    title={nativeBackendHint.detail}
+                  >
+                    {nativeBackendHint.summary}
                   </span>
                 </label>
+                <div style={fieldStyle}>
+                  <span style={labelStyle}>Scan cache</span>
+                  <label
+                    style={{ display: 'flex', alignItems: 'center', gap: '6px', fontSize: '12px' }}
+                    title="Reuse saved results for symbols whose price data and corporate actions are unchanged since the last scan. Not used with a To Date, enabled alert rules, custom or plugin scanners."
+                  >
+                    <input
+                      type="checkbox"
+                      data-testid="scanner-scan-cache-checkbox"
+                      checked={scanCacheEnabled}
+                      onChange={(event) => setScanCacheEnabled(event.target.checked)}
+                      disabled={running}
+                    />
+                    <span style={{ whiteSpace: 'nowrap' }}>Reuse unchanged</span>
+                  </label>
+                  <button
+                    type="button"
+                    style={scanCacheClearButtonStyle}
+                    data-testid="scanner-scan-cache-clear"
+                    title="Delete every saved scan result for this database. The next scan rescans all symbols."
+                    disabled={running || !snapshot?.activeDatabasePath}
+                    onClick={() => void handleClearScanCache()}
+                  >
+                    Clear cache
+                  </button>
+                </div>
                 <label style={fieldStyle}>
                   <span style={labelStyle}>To Date</span>
                   <input type="date" style={inputStyle} value={toDate} onChange={(event) => setToDate(event.target.value)} />
@@ -2277,11 +2782,11 @@ export function ScannerWindow() {
                   </>
                 )}
               </div>
-            </>
+            </div>
           ) : null}
 
           {activeSection === 'results' ? (
-            <>
+            <div style={resultsScrollStyle} data-testid="scanner-results-scroll">
               {!formulaResults && chartPatternResults.length > 0 ? (
                 <div
                   style={stageSummaryStripStyle}
@@ -2343,6 +2848,33 @@ export function ScannerWindow() {
                     Chart Cards
                   </button>
                 </div>
+                {resultsLayout === 'cards' ? (
+                  <div
+                    style={layoutToggleGroupStyle}
+                    role="group"
+                    aria-label="Chart card size"
+                    data-testid="scanner-card-size-toggle"
+                  >
+                    {(['small', 'medium', 'large'] as const).map((size) => (
+                      <button
+                        key={size}
+                        type="button"
+                        title={`${size[0]!.toUpperCase()}${size.slice(1)} cards`}
+                        style={dailyPresetButtonStyle(cardSize === size)}
+                        aria-pressed={cardSize === size}
+                        onClick={() => setCardSize(size)}
+                      >
+                        {size === 'small' ? 'S' : size === 'medium' ? 'M' : 'L'}
+                      </button>
+                    ))}
+                  </div>
+                ) : null}
+                {/* LA-1: the result filters live in a Filters dropdown so the cards get the space. */}
+                <details style={resultFiltersDetailsStyle} data-testid="scanner-results-filters">
+                  <summary style={resultFiltersSummaryStyle}>
+                    Filters{activeResultFilterCount > 0 ? ` (${activeResultFilterCount})` : ''}
+                  </summary>
+                  <div style={resultFiltersPanelStyle}>
                 <label style={filterFieldStyle}>
                   <span style={labelStyle}>Family</span>
                   <select
@@ -2481,6 +3013,8 @@ export function ScannerWindow() {
                     <option value="1y">Last 1 year</option>
                   </select>
                 </label>
+                  </div>
+                </details>
                 {hasActiveResultFilters ? (
                   <button
                     type="button"
@@ -2520,90 +3054,53 @@ export function ScannerWindow() {
                 </div>
               )}
 
+              <div style={resultsToolsRowStyle}>
               {historicalPatternResultCount > 0 ? (
-                <div style={scannerInfoStyle}>
-                  <strong>Historical Pattern Map</strong>
-                  <div style={controlsStyle}>
-                    <label style={fieldStyle}>
-                      <span style={labelStyle}>Family</span>
-                      <select
-                        style={inputStyle}
-                        value={patternMapFamilyFilter}
-                        onChange={(event) => setPatternMapFamilyFilter(event.target.value as ScannerPatternMapFamilyFilter)}
-                      >
-                        <option value="all">All families</option>
-                        <option value="gap">Gaps</option>
-                        <option value="reversal">Reversals</option>
-                        <option value="continuation">Continuations</option>
-                        <option value="neutral-bilateral">Neutral/Bilateral</option>
-                      </select>
-                    </label>
-                    <label style={fieldStyle}>
-                      <span style={labelStyle}>Direction</span>
-                      <select
-                        style={inputStyle}
-                        value={patternMapDirectionFilter}
-                        onChange={(event) => setPatternMapDirectionFilter(event.target.value as ScannerPatternMapDirectionFilter)}
-                      >
-                        <option value="all">All directions</option>
-                        <option value="bullish">Bullish</option>
-                        <option value="bearish">Bearish</option>
-                        <option value="neutral">Neutral</option>
-                      </select>
-                    </label>
-                    <label style={fieldStyle}>
-                      <span style={labelStyle}>Priority</span>
-                      <select
-                        style={inputStyle}
-                        value={patternMapPriorityFilter}
-                        onChange={(event) => setPatternMapPriorityFilter(event.target.value as ScannerPatternMapPriorityFilter)}
-                      >
-                        <option value="all">All priorities</option>
-                        <option value="high">High</option>
-                        <option value="medium">Medium</option>
-                        <option value="low">Low</option>
-                      </select>
-                    </label>
-                    <label style={fieldStyle}>
-                      <span style={labelStyle}>Status</span>
-                      <select
-                        style={inputStyle}
-                        value={patternMapStatusFilter}
-                        onChange={(event) => setPatternMapStatusFilter(event.target.value as ScannerPatternMapStatusFilter)}
-                      >
-                        <option value="all">All statuses</option>
-                        <option value="confirmed">Confirmed</option>
-                        <option value="developing">Developing</option>
-                      </select>
-                    </label>
-                    <button type="button" style={primaryButtonStyle} onClick={handleShowPatternMap}>
+                <div style={compactToolInfoStyle} data-testid="scanner-historical-pattern-map">
+                  <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 8, width: '100%' }}>
+                    <strong>Pattern Map</strong>
+                    <span
+                      style={{ whiteSpace: 'nowrap' }}
+                      title="Pattern episodes the map will draw (they follow the Results filters above) / all pattern episodes in this scan"
+                    >
+                      {patternMapEntries.length} / {historicalPatternResultCount}
+                    </span>
+                    <button
+                      type="button"
+                      style={{ ...primaryButtonStyle, whiteSpace: 'nowrap' }}
+                      onClick={handleShowPatternMap}
+                    >
                       {scannerPatternMap ? 'Update Pattern Map' : 'Show Pattern Map'}
                     </button>
                     {scannerPatternMap ? (
-                      <button type="button" style={secondaryButtonStyle} onClick={clearScannerPatternMap}>
+                      <button
+                        type="button"
+                        style={{ ...secondaryButtonStyle, whiteSpace: 'nowrap' }}
+                        onClick={clearScannerPatternMap}
+                      >
                         Hide Pattern Map
                       </button>
                     ) : null}
                     {scannerPatternMap ? (
                       <button
                         type="button"
-                        style={secondaryButtonStyle}
+                        style={{ ...secondaryButtonStyle, whiteSpace: 'nowrap' }}
                         onClick={() => setScannerPatternMapVisibleGeometry(!scannerPatternMap.showVisibleGeometry)}
                       >
                         {scannerPatternMap.showVisibleGeometry ? 'Hide visible geometry' : 'Show visible geometry'}
                       </button>
                     ) : null}
                   </div>
-                  <span>
-                    {patternMapEntries.length} of {historicalPatternResultCount} grouped pattern episodes match these filters. Markers stay light and cluster same-date episodes as `+n`; click a marker to inspect one result.
-                  </span>
                 </div>
               ) : null}
 
               {chartPatternResults.length > 0 ? (
-                <div style={scannerInfoStyle} data-testid="scanner-pattern-outcome-stats">
-                  <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 10, width: '100%' }}>
-                    <strong>Pattern Statistics (Causal)</strong>
+                <div
+                  style={patternStatsExpanded ? { ...compactToolInfoStyle, flexBasis: '100%' } : compactToolInfoStyle}
+                  data-testid="scanner-pattern-outcome-stats"
+                >
+                  <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 8, width: '100%' }}>
+                    <strong>Statistics (causal)</strong>
                     <button
                       type="button"
                       style={secondaryButtonStyle}
@@ -2817,6 +3314,7 @@ export function ScannerWindow() {
                   ) : null}
                 </div>
               ) : null}
+              </div>
 
               {errors.length > 0 ? (
                 <div style={warningBoxStyle}>
@@ -2835,8 +3333,10 @@ export function ScannerWindow() {
               ) : null}
 
               {!formulaResults && resultsLayout === 'cards' ? (
+                <div style={resultsCardsAreaStyle}>
                 <PatternChartCardGrid
-                  results={displayedResults}
+                  results={cardResults}
+                  cardMinWidth={PATTERN_CARD_MIN_WIDTH[cardSize]}
                   totalUnfilteredCount={results.length}
                   barsMap={effectiveStatsBarsMap}
                   loadingKeys={cardLoadingKeys}
@@ -2854,8 +3354,9 @@ export function ScannerWindow() {
                     void handleAddResultToWatchlist(watchlistId, instrument)
                   }
                 />
+                </div>
               ) : (
-                <div style={tableWrapStyle}>
+                <div style={{ ...tableWrapStyle, minHeight: 260 }}>
                   <table style={tableStyle}>
                     <thead>
                       <tr>
@@ -2993,7 +3494,7 @@ export function ScannerWindow() {
                   </table>
                 </div>
               )}
-            </>
+            </div>
           ) : null}
 
           {activeSection === 'alerts' ? (
@@ -3123,6 +3624,33 @@ export function ScannerWindow() {
                     </button>
                   ) : null}
                 </div>
+              </div>
+
+              <div style={scannerInfoStyle} data-testid="scanner-pattern-stage-alert">
+                <strong>Pattern stage alert</strong>
+                <select
+                  style={{ ...inputStyle, width: 'auto' }}
+                  aria-label="Pattern stage transition"
+                  value={patternStageAlertTransition}
+                  onChange={(event) => setPatternStageAlertTransition(event.target.value as EodAlertPatternTransition)}
+                >
+                  {EOD_ALERT_PATTERN_TRANSITIONS.map((transition) => (
+                    <option key={transition} value={transition}>
+                      {formatPatternTransitionLabel(transition)}
+                    </option>
+                  ))}
+                </select>
+                <button
+                  type="button"
+                  style={{ ...secondaryButtonStyle, whiteSpace: 'nowrap' }}
+                  onClick={() => void handleCreatePatternStageAlert()}
+                  disabled={running}
+                >
+                  Add alert
+                </button>
+                <span>
+                  Fires when a chart pattern changes stage on the latest completed bar. Checked by the Daily Scan, or by a normal scan on the Run tab that includes chart patterns. Run alert scan does not check it.
+                </span>
               </div>
 
               <div style={scannerSectionHeaderStyle}>
@@ -3841,6 +4369,7 @@ function getScannerIdsForAlertRules(rules: EodAlertRule[], allScannerIds: string
 }
 
 function formatSectionLabel(section: ScannerWorkspaceSection): string {
+  if (section === 'daily') return 'Daily';
   if (section === 'run') return 'Run';
   if (section === 'results') return 'Results';
   if (section === 'alerts') return 'Alerts';
@@ -3915,11 +4444,79 @@ const workspaceHeaderStyle: React.CSSProperties = {
   minHeight: 20,
 };
 
+// The Results section scrolls as a whole, so the filters and pattern map rows above can
+// never leave the cards or the table with only a sliver of height in a small window.
+const resultsScrollStyle: React.CSSProperties = {
+  display: 'flex',
+  flexDirection: 'column',
+  flex: 1,
+  minHeight: 0,
+  overflowY: 'auto',
+  gap: 12,
+};
+
+const resultsCardsAreaStyle: React.CSSProperties = {
+  display: 'flex',
+  flexDirection: 'column',
+  flex: 1,
+  minHeight: 420,
+};
+
+const scanCacheClearButtonStyle: React.CSSProperties = {
+  width: '100%',
+  minWidth: 0,
+  padding: '3px 6px',
+  border: '1px solid var(--border)',
+  borderRadius: 4,
+  background: 'var(--bg2)',
+  color: 'var(--text)',
+  fontSize: 11,
+  cursor: 'pointer',
+  overflow: 'hidden',
+  textOverflow: 'ellipsis',
+  whiteSpace: 'nowrap',
+};
+
+// Cells wrap onto extra rows in a narrow floating window instead of overflowing sideways.
 const controlsStyle: React.CSSProperties = {
   display: 'grid',
-  gridTemplateColumns: 'repeat(6, minmax(110px, 1fr)) auto',
+  gridTemplateColumns: 'repeat(auto-fit, minmax(130px, 1fr))',
   gap: 10,
   alignItems: 'end',
+};
+
+const runTabScrollStyle: React.CSSProperties = {
+  display: 'flex',
+  flexDirection: 'column',
+  flex: 1,
+  minHeight: 0,
+  overflowY: 'auto',
+  gap: 12,
+};
+
+const dailyScanControlsStyle: React.CSSProperties = {
+  display: 'grid',
+  gridTemplateColumns: 'repeat(auto-fit, minmax(150px, 1fr))',
+  gap: 10,
+  alignItems: 'end',
+};
+
+const nativeBackendHintStyle: React.CSSProperties = {
+  fontSize: 11,
+  color: 'var(--text-muted, #8a8a8a)',
+  minWidth: 0,
+  overflow: 'hidden',
+  textOverflow: 'ellipsis',
+  whiteSpace: 'nowrap',
+};
+
+// The workspace row sits inside a flex container, where an auto-fit grid would shrink to one
+// column and stack its buttons. Taking the full row width lets its cells lay out side by side.
+const workspaceControlsStyle: React.CSSProperties = {
+  ...controlsStyle,
+  flex: '1 1 100%',
+  width: '100%',
+  gridTemplateColumns: 'repeat(auto-fit, minmax(120px, 1fr))',
 };
 
 const fieldStyle: React.CSSProperties = {
@@ -4086,6 +4683,14 @@ const metaStyle: React.CSSProperties = {
   color: 'var(--text-dim)',
 };
 
+const statusLineStyle: React.CSSProperties = {
+  flex: '1 1 100%',
+  minWidth: 0,
+  overflow: 'hidden',
+  textOverflow: 'ellipsis',
+  whiteSpace: 'nowrap',
+};
+
 const scannerInfoStyle: React.CSSProperties = {
   display: 'flex',
   flexWrap: 'wrap',
@@ -4104,6 +4709,65 @@ const filterBarStyle: React.CSSProperties = {
   flexWrap: 'wrap',
   gap: 10,
   alignItems: 'end',
+};
+
+// LA-1: Filters dropdown on the Results bar.
+const resultFiltersDetailsStyle: React.CSSProperties = {
+  position: 'relative',
+};
+
+const resultFiltersSummaryStyle: React.CSSProperties = {
+  height: 30,
+  display: 'flex',
+  alignItems: 'center',
+  padding: '0 10px',
+  background: 'var(--bg3)',
+  color: 'var(--text)',
+  border: '1px solid var(--border2)',
+  borderRadius: 4,
+  fontSize: 12,
+  cursor: 'pointer',
+  whiteSpace: 'nowrap',
+};
+
+const resultFiltersPanelStyle: React.CSSProperties = {
+  position: 'absolute',
+  zIndex: 20,
+  top: 34,
+  left: 0,
+  width: 'min(680px, 80vw)',
+  display: 'flex',
+  flexWrap: 'wrap',
+  gap: 10,
+  alignItems: 'end',
+  padding: 10,
+  background: 'var(--bg2)',
+  border: '1px solid var(--border2)',
+  borderRadius: 4,
+  boxShadow: '0 10px 24px rgba(0, 0, 0, 0.35)',
+};
+
+// LA-1: Pattern Map and Statistics share one compact row above the results.
+const resultsToolsRowStyle: React.CSSProperties = {
+  display: 'flex',
+  flexWrap: 'wrap',
+  gap: 8,
+  alignItems: 'flex-start',
+};
+
+const compactToolInfoStyle: React.CSSProperties = {
+  display: 'flex',
+  flexWrap: 'wrap',
+  gap: 8,
+  alignItems: 'center',
+  padding: '4px 8px',
+  border: '1px solid var(--border)',
+  borderRadius: 4,
+  background: 'var(--bg2)',
+  fontSize: 12,
+  color: 'var(--text-dim)',
+  flex: '1 1 320px',
+  minWidth: 0,
 };
 
 const layoutToggleGroupStyle: React.CSSProperties = {
@@ -4153,13 +4817,13 @@ const stageSummaryStripStyle: React.CSSProperties = {
 };
 
 const stageSummaryTileLabelStyle: React.CSSProperties = {
-  fontSize: 10,
+  fontSize: 11,
   color: 'var(--text-dim)',
   whiteSpace: 'nowrap',
 };
 
 const stageSummaryTileCountStyle: React.CSSProperties = {
-  fontSize: 14,
+  fontSize: 12,
   fontVariantNumeric: 'tabular-nums',
   lineHeight: 1.1,
 };
@@ -4175,14 +4839,14 @@ function stageSummaryTileStyle(
   else if (stageId === 'target-reached') accentBorder = '#4ade80';
   else if (stageId === 'failed-expired' || stageId === 'failed') accentBorder = '#f87171';
 
+  // LA-1: a compact one-line chip ("Near Breakout 23") instead of a two-line tile.
   return {
     display: 'flex',
-    flexDirection: 'column',
-    alignItems: 'flex-start',
+    flexDirection: 'row',
+    alignItems: 'baseline',
     justifyContent: 'center',
-    gap: 2,
-    minWidth: 96,
-    padding: '6px 10px',
+    gap: 6,
+    padding: '3px 10px',
     borderRadius: 4,
     background: active ? 'var(--accent-soft)' : 'var(--bg2)',
     color: 'var(--text)',

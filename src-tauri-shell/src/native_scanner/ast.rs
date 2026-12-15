@@ -28,10 +28,10 @@ pub const MAX_LOOKBACK_BARS: usize = 5000;
 pub const MAX_EXPLICIT_TARGETS: usize = 5000;
 pub const MAX_ID_LENGTH: usize = 128;
 
-/// All 101 built-in pattern IDs with accepted, fixture-backed Rust parity
-/// (57 chart patterns + 44 TradingView candlestick patterns).
+/// All 105 built-in pattern IDs with accepted, fixture-backed Rust parity
+/// (61 chart patterns + 44 TradingView candlestick patterns).
 /// Other scanner rules (unmigrated plugins/signals/custom formulas) stay on the preserved TypeScript path.
-pub const SUPPORTED_PATTERN_IDS: [&str; 101] = [
+pub const SUPPORTED_PATTERN_IDS: [&str; 105] = [
     "chart_common_gap",
     "chart_breakaway_gap",
     "chart_runaway_gap",
@@ -89,6 +89,10 @@ pub const SUPPORTED_PATTERN_IDS: [&str; 101] = [
     "chart_vcp_volatility_contraction",
     "chart_base_on_base",
     "chart_breakout_retest",
+    "chart_flat_base",
+    "chart_tight_consolidation",
+    "chart_failed_breakout",
+    "chart_failed_breakdown",
     // 44 TradingView candlestick patterns
     "candle_doji",
     "candle_dragonfly_doji_bullish",
@@ -372,14 +376,83 @@ fn as_identifier(
     path: &str,
     issues: &mut Vec<ValidationIssue>,
 ) -> Option<String> {
-    as_identifier_with_suffix(value, path, issues, false)
+    as_validated_text(value, path, issues, is_strict_identifier, "identifier")
 }
 
-fn as_identifier_with_suffix(
+/// Strict identifier alphabet for run ids, exchanges, series and rule ids.
+fn is_strict_identifier(text: &str) -> bool {
+    !text.is_empty()
+        && text.len() <= MAX_ID_LENGTH
+        && text
+            .bytes()
+            .all(|byte| byte.is_ascii_alphanumeric() || matches!(byte, b'_' | b'.' | b':' | b'-'))
+}
+
+/// Target-symbol validation, used only for `universe.targets[i].symbol`.
+///
+/// Real exchange symbols contain `&` (`M&M`, `J&KBANK`) and single internal spaces
+/// (`NIFTY 50`), which the strict identifier alphabet rejects. This stays inside what
+/// `storage_paths::validate_component` accepts, so nothing admitted here can name a path
+/// separator, a traversal segment, a wildcard, a control character or a Windows device.
+fn is_target_symbol(text: &str, allow_bse_settlement_suffix: bool) -> bool {
+    let base = if allow_bse_settlement_suffix {
+        text.strip_suffix('#').unwrap_or(text)
+    } else {
+        text
+    };
+    if base.is_empty() || text.len() > MAX_ID_LENGTH {
+        return false;
+    }
+    if !base.bytes().all(|byte| {
+        byte.is_ascii_alphanumeric() || matches!(byte, b'_' | b'.' | b':' | b'-' | b'&' | b' ')
+    }) {
+        return false;
+    }
+    if base.starts_with(' ')
+        || base.ends_with([' ', '.'])
+        || base.contains("  ")
+        || base.contains("..")
+    {
+        return false;
+    }
+    // Same device-name rule as `storage_paths::validate_component`: the stem before the
+    // first dot, ignoring trailing spaces, compared case-insensitively.
+    let stem = base
+        .split('.')
+        .next()
+        .unwrap_or_default()
+        .trim_end()
+        .to_ascii_uppercase();
+    let device = matches!(stem.as_str(), "CON" | "PRN" | "AUX" | "NUL")
+        || ["COM", "LPT"].iter().any(|&prefix| {
+            stem.strip_prefix(prefix).is_some_and(|suffix| {
+                matches!(suffix, "1" | "2" | "3" | "4" | "5" | "6" | "7" | "8" | "9")
+            })
+        });
+    !device
+}
+
+fn as_target_symbol(
     value: Option<&Value>,
     path: &str,
     issues: &mut Vec<ValidationIssue>,
     allow_bse_settlement_suffix: bool,
+) -> Option<String> {
+    as_validated_text(
+        value,
+        path,
+        issues,
+        |text| is_target_symbol(text, allow_bse_settlement_suffix),
+        "exchange symbol",
+    )
+}
+
+fn as_validated_text(
+    value: Option<&Value>,
+    path: &str,
+    issues: &mut Vec<ValidationIssue>,
+    is_valid: impl Fn(&str) -> bool,
+    noun: &str,
 ) -> Option<String> {
     let Some(value) = value else {
         issues.push(ValidationIssue::new(
@@ -397,21 +470,11 @@ fn as_identifier_with_suffix(
         ));
         return None;
     };
-    let base = if allow_bse_settlement_suffix {
-        text.strip_suffix('#').unwrap_or(text)
-    } else {
-        text
-    };
-    let valid = !base.trim().is_empty()
-        && text.len() <= MAX_ID_LENGTH
-        && base
-            .bytes()
-            .all(|byte| byte.is_ascii_alphanumeric() || matches!(byte, b'_' | b'.' | b':' | b'-'));
-    if !valid {
+    if !is_valid(text) {
         issues.push(ValidationIssue::new(
             path,
             "invalid-identifier",
-            format!("{path} must be a non-empty identifier of at most {MAX_ID_LENGTH} characters."),
+            format!("{path} must be a non-empty {noun} of at most {MAX_ID_LENGTH} characters."),
         ));
         return None;
     }
@@ -889,7 +952,7 @@ fn parse_native_scan_request(
                         reject_unknown_keys(target, &["exchange", "symbol"], &path, &mut issues);
                         let exchange =
                             as_identifier(target.get("exchange"), &format!("{path}.exchange"), &mut issues);
-                        let symbol = as_identifier_with_suffix(
+                        let symbol = as_target_symbol(
                             target.get("symbol"),
                             &format!("{path}.symbol"),
                             &mut issues,
@@ -1772,6 +1835,131 @@ mod tests {
             // The contract under test is "returns Err or Ok, never panics".
             let _ = parse_native_scan_request_v1(&value);
         }
+    }
+
+    fn target_request(symbol: &str) -> serde_json::Value {
+        let mut value = request_value(json!([
+            { "id": "rule-1", "expression": { "kind": "field", "field": "close", "lookback": 0 } }
+        ]));
+        value["universe"]["targets"] = json!([{ "exchange": "NSE", "symbol": symbol }]);
+        value
+    }
+
+    /// Real NSE symbols with `&` and single internal spaces must reach the native engine
+    /// instead of forcing the whole scan back to TypeScript.
+    #[test]
+    fn explicit_targets_accept_ampersand_and_internal_space_symbols() {
+        for symbol in [
+            "M&M",
+            "M&MFIN",
+            "J&KBANK",
+            "L&TFH",
+            "NIFTY 50",
+            "NIFTY BANK",
+            "BAJAJ-AUTO",
+            "CONCOR",
+        ] {
+            let request = parse_native_scan_request_v1(&target_request(symbol))
+                .unwrap_or_else(|issues| panic!("{symbol:?} must be accepted, got {issues:?}"));
+            assert_eq!(
+                request.universe.targets,
+                vec![("NSE".to_string(), symbol.to_string())]
+            );
+        }
+    }
+
+    /// The wider symbol alphabet must not admit anything that could name an unsafe path.
+    #[test]
+    fn explicit_targets_reject_unsafe_symbols_fail_closed() {
+        let too_long = "A".repeat(MAX_ID_LENGTH + 1);
+        for symbol in [
+            "../EVIL",
+            "..",
+            "A..B",
+            "BAD/SYM",
+            "BAD\\SYM",
+            " trailing ",
+            " LEADING",
+            "TRAILING ",
+            "TRAILING.",
+            "DOUBLE  SPACE",
+            "",
+            "   ",
+            "CON",
+            "con",
+            "NUL.TXT",
+            "COM1",
+            "LPT9",
+            "BAD?SYM",
+            "BAD*SYM",
+            "BAD\tSYM",
+            "BAD\u{0}SYM",
+            "BSESYM#",
+            too_long.as_str(),
+        ] {
+            let issues = parse_native_scan_request_v1(&target_request(symbol))
+                .expect_err(&format!("{symbol:?} must be rejected"));
+            assert!(
+                issues
+                    .iter()
+                    .any(|issue| issue.path == "request.universe.targets[0].symbol"),
+                "{symbol:?} must report an issue on the symbol path, got {issues:?}"
+            );
+        }
+    }
+
+    /// Duplicate detection still applies to the wider alphabet, case-insensitively.
+    #[test]
+    fn explicit_targets_still_reject_duplicate_ampersand_symbols() {
+        let mut value = target_request("M&M");
+        value["universe"]["targets"] = json!([
+            { "exchange": "NSE", "symbol": "M&M" },
+            { "exchange": "nse", "symbol": "m&m" }
+        ]);
+        let issues = parse_native_scan_request_v1(&value).expect_err("duplicate target");
+        assert!(issues.iter().any(|issue| issue.code == "duplicate-target"));
+    }
+
+    /// The BSE settlement suffix stays limited to BSE targets on the numeric-history path.
+    #[test]
+    fn target_symbol_bse_suffix_stays_scoped() {
+        assert!(is_target_symbol("ABC&D#", true));
+        assert!(!is_target_symbol("ABC&D#", false));
+        assert!(!is_target_symbol("#", true));
+        assert!(!is_target_symbol("ABC #", true));
+        assert!(!is_target_symbol("CON#", true));
+    }
+
+    /// Run ids, exchanges, series and rule ids keep the strict identifier alphabet.
+    #[test]
+    fn strict_identifiers_still_reject_ampersand_and_spaces() {
+        for bad_id in ["rule&1", "rule 1"] {
+            let issues = parse_native_scan_request_v1(&request_value(json!([
+                { "id": bad_id, "expression": { "kind": "field", "field": "close", "lookback": 0 } }
+            ])))
+            .expect_err("rule id must stay strict");
+            assert!(
+                issues
+                    .iter()
+                    .any(|issue| issue.path == "request.rules[0].id"
+                        && issue.code == "invalid-identifier"),
+                "{bad_id:?} must be rejected at request.rules[0].id, got {issues:?}"
+            );
+        }
+        for (field, bad) in [("requestedRunId", "run&1"), ("requestedRunId", "run 1")] {
+            let mut value = target_request("INFY");
+            value[field] = json!(bad);
+            let issues = parse_native_scan_request_v1(&value).expect_err("run id must stay strict");
+            assert!(issues
+                .iter()
+                .any(|issue| issue.path == "request.requestedRunId"));
+        }
+        let mut value = target_request("INFY");
+        value["universe"]["targets"][0]["exchange"] = json!("N&SE");
+        let issues = parse_native_scan_request_v1(&value).expect_err("exchange must stay strict");
+        assert!(issues
+            .iter()
+            .any(|issue| issue.path == "request.universe.targets[0].exchange"));
     }
 
     #[test]
