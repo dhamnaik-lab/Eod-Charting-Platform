@@ -1,4 +1,4 @@
-import React, { useMemo } from 'react';
+import React from 'react';
 import type { ChartPatternLifecycleStage } from '@/features/chartPatterns/types';
 import {
   MINI_CHART_DEFAULT_HEIGHT,
@@ -30,10 +30,7 @@ export function PatternChartCard({
   onOpenChart,
   onCreateAlert,
 }: PatternChartCardProps) {
-  const scene = useMemo(
-    () => (bars && bars.length > 0 ? buildMiniChartCardScene(bars, result) : null),
-    [bars, result],
-  );
+  const scene = bars && bars.length > 0 ? buildMiniChartCardScene(bars, result) : null;
 
   const pattern = result.chartPattern;
   const stage = pattern?.lifecycle?.stage;
