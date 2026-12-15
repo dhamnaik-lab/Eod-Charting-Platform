@@ -231,6 +231,10 @@ export const NATIVE_SUPPORTED_PATTERN_IDS = [
   'chart_vcp_volatility_contraction',
   'chart_base_on_base',
   'chart_breakout_retest',
+  'chart_flat_base',
+  'chart_tight_consolidation',
+  'chart_failed_breakout',
+  'chart_failed_breakdown',
   ...NATIVE_SUPPORTED_CANDLESTICK_PATTERN_IDS,
 ] as const;
 
@@ -294,6 +298,10 @@ export const NATIVE_SUPPORTED_PATTERN_NAMES: Record<NativeSupportedPatternId, st
   chart_vcp_volatility_contraction: 'VCP (Volatility Contraction)',
   chart_base_on_base: 'Base-on-Base',
   chart_breakout_retest: 'Breakout-Retest',
+  chart_flat_base: 'Flat Base',
+  chart_tight_consolidation: 'Tight Consolidation',
+  chart_failed_breakout: 'Failed Breakout (Bull Trap)',
+  chart_failed_breakdown: 'Failed Breakdown (Bear Trap)',
   candle_doji: 'Doji',
   candle_dragonfly_doji_bullish: 'Dragonfly Doji - Bullish',
   candle_gravestone_doji_bearish: 'Gravestone Doji - Bearish',
@@ -777,6 +785,42 @@ function checkIdentifier(
   return value;
 }
 
+/**
+ * Target symbols only (`universe.targets[i].symbol`). Real exchange symbols contain `&`
+ * (`M&M`, `J&KBANK`) and single internal spaces (`NIFTY 50`). The pattern forbids leading,
+ * trailing and repeated spaces; the extra checks mirror the Rust `is_target_symbol` and
+ * stay inside what the storage layer's `validate_component` accepts.
+ */
+const TARGET_SYMBOL_PATTERN = /^[A-Za-z0-9_.:&-]+(?: [A-Za-z0-9_.:&-]+)*$/;
+const RESERVED_DEVICE_STEM_PATTERN = /^(?:CON|PRN|AUX|NUL|COM[1-9]|LPT[1-9])$/;
+
+function isNativeScanTargetSymbol(value: string): boolean {
+  if (value.length > NATIVE_SCAN_LIMITS.maxIdLength || !TARGET_SYMBOL_PATTERN.test(value)) return false;
+  if (value.endsWith('.') || value.includes('..')) return false;
+  const stem = value.split('.')[0].trimEnd().toUpperCase();
+  return !RESERVED_DEVICE_STEM_PATTERN.test(stem);
+}
+
+function checkTargetSymbol(
+  value: unknown,
+  path: string,
+  issues: NativeScanValidationIssue[],
+): string | null {
+  if (typeof value !== 'string' || value.trim().length === 0) {
+    issues.push({ path, code: 'missing-identifier', message: `${path} must be a non-empty string.` });
+    return null;
+  }
+  if (!isNativeScanTargetSymbol(value)) {
+    issues.push({
+      path,
+      code: 'invalid-identifier',
+      message: `${path} must be a valid exchange symbol of at most ${NATIVE_SCAN_LIMITS.maxIdLength} characters.`,
+    });
+    return null;
+  }
+  return value;
+}
+
 function checkIsoDate(
   value: unknown,
   path: string,
@@ -1053,7 +1097,7 @@ function validateNativeScanEnvelope(value: unknown, allowEmptyRules: boolean): N
           if (!target) return;
           rejectUnknownKeys(target, ['exchange', 'symbol'], path, issues);
           const exchange = checkIdentifier(target.exchange, `${path}.exchange`, issues);
-          const symbol = checkIdentifier(target.symbol, `${path}.symbol`, issues);
+          const symbol = checkTargetSymbol(target.symbol, `${path}.symbol`, issues);
           if (!exchange || !symbol) return;
           const key = `${exchange.toUpperCase()}:${symbol.toUpperCase()}`;
           if (seen.has(key)) {

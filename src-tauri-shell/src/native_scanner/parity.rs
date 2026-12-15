@@ -1144,8 +1144,8 @@ fn nsr3_chart_patterns_50_manifest_and_fixtures_are_complete() {
     assert_eq!(fixture.total_pattern_count, 54);
     assert_eq!(fixture.migrated_pattern_count, 50);
     assert_eq!(fixture.manifest.len(), 54);
-    assert_eq!(super::ast::SUPPORTED_PATTERN_IDS.len(), 101);
-    assert_eq!(super::patterns::NATIVE_PATTERN_IDS.len(), 101);
+    assert_eq!(super::ast::SUPPORTED_PATTERN_IDS.len(), 105);
+    assert_eq!(super::patterns::NATIVE_PATTERN_IDS.len(), 105);
 
     let scenario_ids: std::collections::BTreeSet<&str> =
         fixture.scenarios.iter().map(|s| s.id.as_str()).collect();
@@ -1791,4 +1791,143 @@ fn acp07_vcp_base_on_base_and_breakout_retest_match_typescript_parity() {
             .map(Vec::len),
         Some(2)
     );
+}
+
+/// ACP-07 Batch 1: Flat Base, Tight Consolidation, Failed Breakout and Failed Breakdown.
+///
+/// Replays the shared TypeScript-generated bundle through the native scan path and compares
+/// every positive result field by field (values, reasons, levels, pivots and geometry).
+#[test]
+fn acp07_batch1_flat_base_tight_consolidation_and_failed_breaks_match_typescript_parity() {
+    use super::scan::{execute_scan, ScanExecutionOptions, ScanTarget, TargetStatus};
+    use std::sync::atomic::AtomicBool;
+
+    let fixture: ChartPattern50FixtureBundle = serde_json::from_str(include_str!(
+        "../../../src/features/scanner/fixtures/nativeChartPatternsAcp07Batch1ParityFixtures.v1.json"
+    ))
+    .expect("shared ACP-07 Batch 1 parity fixture must parse");
+    assert_eq!(
+        fixture.contract_version,
+        crate::scanner_contract::RUST_SCANNER_CONTRACT_VERSION
+    );
+    let expected_ids = [
+        "chart_flat_base",
+        "chart_tight_consolidation",
+        "chart_failed_breakout",
+        "chart_failed_breakdown",
+    ];
+    assert_eq!(fixture.manifest.len(), expected_ids.len());
+    assert_eq!(fixture.scenarios.len(), expected_ids.len() * 3);
+    for (entry, expected_id) in fixture.manifest.iter().zip(expected_ids) {
+        assert_eq!(entry.pattern_id, expected_id);
+        assert!(super::ast::SUPPORTED_PATTERN_IDS.contains(&expected_id));
+        assert_eq!(
+            super::patterns::minimum_bars_for_pattern_rule(&super::ast::RuleV1 {
+                id: entry.pattern_id.clone(),
+                expression: ExprV1::Pattern {
+                    id: entry.pattern_id.clone(),
+                },
+            }),
+            Some(entry.min_bars),
+            "{}: min_bars mismatch",
+            entry.pattern_id
+        );
+    }
+
+    let mut positive_checked = 0usize;
+    let mut negative_checked = 0usize;
+    let mut boundary_checked = 0usize;
+    for scenario in &fixture.scenarios {
+        let payload = serde_json::json!({
+            "schemaVersion": 1,
+            "requestedRunId": scenario.request.request_id,
+            "universe": {
+                "source": "explicitTargets",
+                "targets": [{
+                    "exchange": scenario.request.target.exchange,
+                    "symbol": scenario.request.target.symbol
+                }]
+            },
+            "evaluation": {
+                "evaluateHistory": scenario.request.evaluate_history,
+                "lookbackBars": scenario.request.lookback_bars,
+                "priceBasis": "raw"
+            },
+            "rules": [{
+                "id": scenario.pattern_id,
+                "expression": { "kind": "pattern", "id": scenario.pattern_id }
+            }]
+        });
+        let request = parse_native_scan_request_v1(&payload)
+            .unwrap_or_else(|issues| panic!("{} invalid native AST: {issues:?}", scenario.id));
+        let target = ScanTarget {
+            exchange: scenario.request.target.exchange.clone(),
+            symbol: scenario.request.target.symbol.clone(),
+        };
+        let mut bars_by_key = BTreeMap::new();
+        bars_by_key.insert(target.key(), to_native_bars(&scenario.request.bars));
+        let source = InlineScanSource {
+            identity: "acp07-batch1-chart-pattern-parity#1".to_string(),
+            bars_by_key,
+            errors_by_key: BTreeMap::new(),
+        };
+        let report = execute_scan(
+            &source,
+            &request,
+            std::slice::from_ref(&target),
+            &AtomicBool::new(false),
+            ScanExecutionOptions::default(),
+            |_| {},
+        );
+        assert!(!report.cancelled, "{}", scenario.id);
+        assert_eq!(report.outcomes.len(), 1, "{}", scenario.id);
+        let outcome = &report.outcomes[0];
+
+        match scenario.category.as_str() {
+            "positive" => {
+                positive_checked += 1;
+                assert_eq!(
+                    outcome.status,
+                    TargetStatus::Match,
+                    "{}: positive scenario failed to match in Rust (outcome={outcome:?})",
+                    scenario.id
+                );
+                assert_eq!(scenario.response.latest_results.len(), 1, "{}", scenario.id);
+                assert_eq!(report.matches.len(), 1, "{}", scenario.id);
+                assert_pattern_record_matches_expected(
+                    &scenario.id,
+                    &report.matches[0],
+                    &scenario.response.latest_results[0],
+                );
+            }
+            "negative" => {
+                negative_checked += 1;
+                assert!(scenario.response.results.is_empty(), "{}", scenario.id);
+                assert_eq!(
+                    outcome.status,
+                    TargetStatus::NoMatch,
+                    "{}: negative scenario must report NoMatch (matches={:?})",
+                    scenario.id,
+                    report.matches
+                );
+                assert!(report.matches.is_empty(), "{}", scenario.id);
+            }
+            "boundary" => {
+                boundary_checked += 1;
+                assert!(scenario.response.results.is_empty(), "{}", scenario.id);
+                assert_eq!(
+                    outcome.status,
+                    TargetStatus::Skipped,
+                    "{}: boundary scenario below minBars must skip (message={:?})",
+                    scenario.id,
+                    outcome.message
+                );
+                assert!(report.matches.is_empty(), "{}", scenario.id);
+            }
+            other => panic!("{}: unexpected scenario category {other}", scenario.id),
+        }
+    }
+    assert_eq!(positive_checked, 4);
+    assert_eq!(negative_checked, 4);
+    assert_eq!(boundary_checked, 4);
 }

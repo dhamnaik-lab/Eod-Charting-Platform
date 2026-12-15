@@ -87,7 +87,7 @@ describe('NS-R3 all 50 remaining chart patterns parity & routing', () => {
   it('registers all 54 built-in chart patterns and maintains a matching parity fixture bundle', async () => {
     const catalogPatternIds = chartPatternScannerDefinitions.map((d) => d.id);
     const nativeChartPatternIds = NATIVE_SUPPORTED_PATTERN_IDS.filter((id) => id.startsWith('chart_'));
-    expect(nativeChartPatternIds).toHaveLength(57);
+    expect(nativeChartPatternIds).toHaveLength(61);
     expect(new Set(nativeChartPatternIds)).toEqual(new Set(catalogPatternIds));
 
     if (process.env.GENERATE_NSR3_FIXTURES === '1') {
@@ -144,13 +144,13 @@ describe('NS-R3 all 50 remaining chart patterns parity & routing', () => {
     expect(canRunNatively(overLimit, undefined, false)).toBe(false);
     expect(canRunNatively(overLimit, undefined, true)).toBe(false);
     expect(describeNativeUnsupportedScanners(overLimit, false)).toContain('120');
-    expect(describeNativeCapability()).toContain('57 built-in chart patterns');
+    expect(describeNativeCapability()).toContain('61 built-in chart patterns');
     expect(describeNativeCapability()).toContain('44 candlestick patterns');
     expect(describeNativeCapability()).toContain('daily market scanners');
     expect(describeNativeCapability()).toContain('on by default; automatic TypeScript fallback');
 
     const compiledAll = compileNativeScannerRules(allPatterns);
-    expect(compiledAll.rules).toHaveLength(101);
+    expect(compiledAll.rules).toHaveLength(105);
     expect(compiledAll.unsupportedScannerIds).toEqual([]);
 
     const tsResult: ScannerRunOutput = {

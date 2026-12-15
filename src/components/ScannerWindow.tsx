@@ -13,11 +13,17 @@ import {
   applyEodAlertTriggersToRules,
   appendEodAlertHistoryEvents,
   createEodAlertHistoryEvents,
+  createPatternStageAlertRule,
   createScannerMatchAlertRule,
+  EOD_ALERT_PATTERN_TRANSITIONS,
+  evaluatePatternStageEodAlertRules,
   formatAlertCondition,
   formatAlertFrequency,
   formatAlertRuleName,
+  formatPatternTransitionLabel,
+  hasEnabledPatternStageAlertRule,
   type EodAlertHistoryEvent,
+  type EodAlertPatternTransition,
   type EodAlertRule,
   type EodAlertTrigger,
 } from '@/features/alerts/eodAlerts';
@@ -55,6 +61,13 @@ import {
   type FormulaScannerRunRequest,
 } from '@/features/scanner/scannerRunner';
 import { createScanDatabaseGuard } from '@/features/scanner/scanDatabaseGuard';
+import {
+  formatPatternScanCacheStatus,
+  mergeCachedAndFreshResults,
+  planCachedPatternScan,
+  storeScannedPatternResults,
+} from '@/features/scanner/patternScanCache';
+import { clearPatternScanCache } from '@/platform/patternScanCacheBridge';
 import {
   canPrecheckNativeAlertRules,
   canRunAlertScanNatively,
@@ -257,6 +270,11 @@ export function ScannerWindow() {
   const [patternMapPriorityFilter, setPatternMapPriorityFilter] = useState<ScannerPatternMapPriorityFilter>(DEFAULT_SCANNER_PATTERN_MAP_FILTERS.priority);
   const [patternMapStatusFilter, setPatternMapStatusFilter] = useState<ScannerPatternMapStatusFilter>(DEFAULT_SCANNER_PATTERN_MAP_FILTERS.status);
   const [patternStatsExpanded, setPatternStatsExpanded] = useState(false);
+  const [patternMapExpanded, setPatternMapExpanded] = useState(false);
+  // ACP-10: reuse cached results for symbols whose data has not changed since the last scan.
+  const [scanCacheEnabled, setScanCacheEnabled] = useState(true);
+  const [patternStageAlertTransition, setPatternStageAlertTransition] =
+    useState<EodAlertPatternTransition>('near_breakout_to_breakout');
   const [patternStatsActiveChartOnly, setPatternStatsActiveChartOnly] = useState(false);
   const [patternStatsBars, setPatternStatsBars] = useState<Map<string, EodBar[]>>(() => new Map());
   const [patternStatsLoading, setPatternStatsLoading] = useState(false);
@@ -1211,8 +1229,49 @@ export function ScannerWindow() {
       const scanStartedAt = Date.now();
       let lastProgressStatusAt = 0;
       const shouldCancel = () => cancelRequestedRef.current || databaseGuard.changed;
+      const useNativeBackend = nativeScannerEnabled && (nativeEligibleSelection || nativeCustomSelection);
+
+      // ACP-10: consult the per-database scan cache before any bars are read. Unchanged
+      // symbols are served from it; only the rest are scanned below.
+      const cachePlan = scanCacheEnabled
+        ? await planCachedPatternScan(
+            {
+              databasePath: scanDatabasePath,
+              scannerIds: selectedScannerIds,
+              selectedChartPatternIds,
+              includeDeveloping: includeDevelopingPatterns,
+              lookbackBars: effectiveLookbackBars,
+              evaluateHistory: effectiveEvaluateHistory,
+              toDate: toDate || null,
+              priceBasis: scanPriceBasis,
+              ...(scanPriceBasis === 'adjusted'
+                ? { includeDividendAdjustments: false, includeRightsAdjustments: true }
+                : {}),
+              nativeBackend: useNativeBackend,
+              alertRules: settings.eodAlertRules,
+            },
+            targets,
+          )
+        : null;
+      if (databaseGuard.changed) {
+        setStatus('Scan cancelled because the active database changed. Results were discarded.');
+        return;
+      }
+      const scanTargets = cachePlan?.active ? cachePlan.missTargets : targets;
+      const cachedResults = cachePlan?.active ? cachePlan.cachedResults : [];
+      if (cachePlan?.active && scanTargets.length === 0) {
+        const reused = mergeCachedAndFreshResults(cachedResults, []);
+        setResults(reused);
+        setActiveAlertReviewTab('latest');
+        setActiveSection('results');
+        setStatus(
+          `All ${targets.length} symbol${targets.length === 1 ? '' : 's'} unchanged since the last scan; ${reused.length} match${reused.length === 1 ? '' : 'es'} served from the scan cache (check ${cachePlan.lookupMs} ms).`,
+        );
+        return;
+      }
+      if (cachedResults.length > 0) setResults(cachedResults);
       const scannerRequest = {
-        targets,
+        targets: scanTargets,
         scannerIds: selectedScannerIds,
         lookbackBars: effectiveLookbackBars,
         evaluateHistory: effectiveEvaluateHistory,
@@ -1227,7 +1286,6 @@ export function ScannerWindow() {
         signalRules: scanSignalRules,
         shouldCancel,
       };
-      const useNativeBackend = nativeScannerEnabled && (nativeEligibleSelection || nativeCustomSelection);
       if (useNativeBackend) activeNativeRunDatabaseRef.current = scanDatabasePath;
       if (nativeScannerEnabled && !useNativeBackend) {
         // Visible, unobtrusive fallback notice: unsupported/mixed rules stay TypeScript.
@@ -1269,7 +1327,7 @@ export function ScannerWindow() {
             },
           )
         : await runCoreEodScannerBatch(api, {
-        targets,
+        targets: scanTargets,
         scannerIds: selectedScannerIds,
         lookbackBars: effectiveLookbackBars,
         evaluateHistory: effectiveEvaluateHistory,
@@ -1326,6 +1384,10 @@ export function ScannerWindow() {
 
       let finalResults = output.results;
       let finalErrors = output.errors;
+      let enrichmentCancelled = false;
+      // ACP-10: pattern stage alerts are evaluated from the enriched results below.
+      const collectStageTransitions = hasEnabledPatternStageAlertRule(settings.eodAlertRules);
+      let stageAlertTriggers: EodAlertTrigger[] = [];
       const needsChartPatternEnrichment =
         !output.cancelled &&
         (selectedChartPatternIds.length > 0 || output.results.some((result) => Boolean(result.chartPattern)));
@@ -1337,7 +1399,7 @@ export function ScannerWindow() {
         );
         const enrichment = await enrichScannerChartPatternResults(api, {
           results: output.results,
-          targets,
+          targets: scanTargets,
           selectedChartPatternIds,
           includeDeveloping: includeDevelopingPatterns,
           lookbackBars: effectiveLookbackBars,
@@ -1347,6 +1409,7 @@ export function ScannerWindow() {
             ? { includeDividendAdjustments: false, includeRightsAdjustments: true }
             : {}),
           databasePath: scanDatabasePath,
+          collectStageTransitions,
           shouldCancel,
         });
         if (databaseGuard.changed) {
@@ -1359,14 +1422,41 @@ export function ScannerWindow() {
           if (enrichment.errors.length > 0) {
             finalErrors = [...output.errors, ...enrichment.errors];
           }
+          stageAlertTriggers = evaluatePatternStageEodAlertRules(
+            settings.eodAlertRules,
+            enrichment.stageTransitions ?? [],
+          );
         }
+        enrichmentCancelled = enrichment.cancelled;
       }
 
+      // ACP-10: save what was just scanned, then show it together with the reused results.
+      let cacheStatus = cachePlan ? formatPatternScanCacheStatus(cachePlan) : '';
+      if (cachePlan?.active) {
+        const nativeFailures = (output as { nativeCounts?: { failed?: number } }).nativeCounts?.failed ?? 0;
+        if (!output.cancelled && !enrichmentCancelled && !cancelRequestedRef.current) {
+          const storeOutcome = await storeScannedPatternResults(
+            cachePlan,
+            finalResults,
+            nativeFailures > 0 ? [...finalErrors, 'Native backend reported failed targets.'] : finalErrors,
+          );
+          cacheStatus = formatPatternScanCacheStatus(cachePlan, storeOutcome);
+        }
+        if (databaseGuard.changed) {
+          setResults([]);
+          setStatus('Scan cancelled because the active database changed. Results were discarded.');
+          return;
+        }
+        finalResults = mergeCachedAndFreshResults(cachedResults, finalResults);
+      }
+
+      const allAlertTriggers =
+        stageAlertTriggers.length > 0 ? [...output.alertTriggers, ...stageAlertTriggers] : output.alertTriggers;
       setResults(finalResults);
-      setAlertTriggers(output.alertTriggers);
+      setAlertTriggers(allAlertTriggers);
       setActiveAlertReviewTab('latest');
       setErrors(finalErrors);
-      if (output.alertTriggers.length > 0) {
+      if (allAlertTriggers.length > 0) {
         // Read settings again so changes made during the scan are not overwritten.
         const latestSettings = await readAppSettings();
         if (databaseGuard.changed) {
@@ -1378,10 +1468,10 @@ export function ScannerWindow() {
           setStatus('Scan cancelled because the active database changed. Results were discarded.');
           return;
         }
-        const nextAlertRules = applyEodAlertTriggersToRules(latestSettings.eodAlertRules, output.alertTriggers);
+        const nextAlertRules = applyEodAlertTriggersToRules(latestSettings.eodAlertRules, allAlertTriggers);
         const nextAlertHistory = appendEodAlertHistoryEvents(
           latestSettings.eodAlertHistory,
-          createEodAlertHistoryEvents(output.alertTriggers, scannedAt),
+          createEodAlertHistoryEvents(allAlertTriggers, scannedAt),
         );
         await writeAppSettings({
           ...latestSettings,
@@ -1391,8 +1481,12 @@ export function ScannerWindow() {
         setConfiguredAlertRules(nextAlertRules);
         setAlertHistory(nextAlertHistory);
       }
-      setActiveSection(output.alertTriggers.length > 0 ? 'alerts' : 'results');
-      setStatus(formatScannerCompletionStatus({ ...output, results: finalResults, errors: finalErrors }, targets.length));
+      setActiveSection(allAlertTriggers.length > 0 ? 'alerts' : 'results');
+      const completionStatus = formatScannerCompletionStatus(
+        { ...output, results: finalResults, errors: finalErrors },
+        scanTargets.length,
+      );
+      setStatus(cacheStatus ? `${completionStatus} ${cacheStatus}` : completionStatus);
     } catch (error) {
       setStatus(error instanceof Error ? error.message : 'Scanner run failed.');
     } finally {
@@ -1696,6 +1790,35 @@ export function ScannerWindow() {
     }
   };
 
+  const handleCreatePatternStageAlert = async () => {
+    try {
+      const settings = await readAppSettings();
+      const alreadyExists = settings.eodAlertRules.some(
+        (rule) =>
+          rule.conditionType === 'pattern_stage' &&
+          rule.patternTransition === patternStageAlertTransition &&
+          !rule.scannerId,
+      );
+      const label = formatPatternTransitionLabel(patternStageAlertTransition);
+      if (alreadyExists) {
+        setStatus(`A pattern stage alert for ${label} already exists.`);
+        return;
+      }
+      const nextAlertRules = [...settings.eodAlertRules, createPatternStageAlertRule(patternStageAlertTransition)];
+      await writeAppSettings({
+        ...settings,
+        eodAlertRules: nextAlertRules,
+      });
+      setConfiguredAlertRules(nextAlertRules);
+      setStatus(`Pattern stage alert created for ${label}.`);
+      addToast(`Pattern stage alert created for ${label}.`, 'success', 'Alerts');
+    } catch (error) {
+      const message = error instanceof Error ? error.message : 'Failed to create pattern stage alert.';
+      setStatus(message);
+      addToast(message, 'error', 'Alerts');
+    }
+  };
+
   const handleCreateScannerAlert = async (result: ScannerResult) => {
     try {
       const settings = await readAppSettings();
@@ -1759,6 +1882,33 @@ export function ScannerWindow() {
       addToast(message, 'error', 'Watchlist');
     }
   };
+
+  const handleClearScanCache = async () => {
+    const databasePath = snapshot?.activeDatabasePath;
+    if (!databasePath || running) return;
+    const removed = await clearPatternScanCache(databasePath);
+    setStatus(
+      removed === null
+        ? 'The scan cache could not be cleared.'
+        : `Scan cache cleared (${removed} saved symbol result${removed === 1 ? '' : 's'} removed).`,
+    );
+  };
+
+  // Keep the Scanner backend cell to one line; the full capability or fallback text is in the tooltip.
+  const nativeBackendFallsBack =
+    nativeScannerEnabled && !canRunNatively(selectedScannerIds, undefined, evaluateHistory, lookbackBars);
+  const nativeBackendFallbackDetail = nativeBackendFallsBack
+    ? describeNativeUnsupportedScanners(selectedScannerIds, evaluateHistory, lookbackBars)
+    : '';
+  const nativeBackendHint = nativeBackendFallsBack
+    ? {
+        summary: nativeBackendFallbackDetail ? `TS fallback: ${nativeBackendFallbackDetail}` : 'TypeScript fallback for this selection',
+        detail: nativeBackendFallbackDetail || describeNativeCapability(),
+      }
+    : {
+        summary: nativeScannerEnabled ? 'Native ready (auto TS fallback)' : 'Native off (TypeScript backend)',
+        detail: describeNativeCapability(),
+      };
 
   return (
     <FloatingWindow id={SCANNER_WINDOW_ID} onClose={onClose}>
@@ -1843,7 +1993,7 @@ export function ScannerWindow() {
           </div>
 
           {activeSection === 'run' && !formulaMode ? (
-            <>
+            <div style={runTabScrollStyle} data-testid="scanner-run-tab-scroll">
               <div style={scannerInfoStyle}>
                 <strong>Scanner Workspace</strong>
                 <div style={controlsStyle}>
@@ -2187,7 +2337,7 @@ export function ScannerWindow() {
                     <option value="raw">Raw (Unadjusted)</option>
                   </select>
                 </label>
-                <label style={{ ...fieldStyle, minWidth: '220px' }}>
+                <label style={fieldStyle}>
                   <span style={labelStyle}>Scanner backend</span>
                   <label style={{ display: 'flex', alignItems: 'center', gap: '6px', fontSize: '12px' }}>
                     <input
@@ -2198,12 +2348,39 @@ export function ScannerWindow() {
                     />
                     Use native (Rust) backend
                   </label>
-                  <span style={{ fontSize: '11px', color: 'var(--text-muted, #8a8a8a)' }}>
-                    {nativeScannerEnabled && !canRunNatively(selectedScannerIds, undefined, evaluateHistory, lookbackBars)
-                      ? describeNativeUnsupportedScanners(selectedScannerIds, evaluateHistory, lookbackBars)
-                      : describeNativeCapability()}
+                  <span
+                    style={nativeBackendHintStyle}
+                    data-testid="scanner-native-backend-hint"
+                    title={nativeBackendHint.detail}
+                  >
+                    {nativeBackendHint.summary}
                   </span>
                 </label>
+                <div style={fieldStyle}>
+                  <span style={labelStyle}>Scan cache</span>
+                  <label
+                    style={{ display: 'flex', alignItems: 'center', gap: '6px', fontSize: '12px' }}
+                    title="Reuse saved results for symbols whose price data and corporate actions are unchanged since the last scan. Not used with a To Date, enabled alert rules, custom or plugin scanners."
+                  >
+                    <input
+                      type="checkbox"
+                      data-testid="scanner-scan-cache-checkbox"
+                      checked={scanCacheEnabled}
+                      onChange={(event) => setScanCacheEnabled(event.target.checked)}
+                      disabled={running}
+                    />
+                    Reuse unchanged symbols
+                  </label>
+                  <button
+                    type="button"
+                    style={{ ...secondaryButtonStyle, whiteSpace: 'nowrap', alignSelf: 'flex-start' }}
+                    data-testid="scanner-scan-cache-clear"
+                    disabled={running || !snapshot?.activeDatabasePath}
+                    onClick={() => void handleClearScanCache()}
+                  >
+                    Clear scan cache
+                  </button>
+                </div>
                 <label style={fieldStyle}>
                   <span style={labelStyle}>To Date</span>
                   <input type="date" style={inputStyle} value={toDate} onChange={(event) => setToDate(event.target.value)} />
@@ -2277,7 +2454,7 @@ export function ScannerWindow() {
                   </>
                 )}
               </div>
-            </>
+            </div>
           ) : null}
 
           {activeSection === 'results' ? (
@@ -2521,82 +2698,110 @@ export function ScannerWindow() {
               )}
 
               {historicalPatternResultCount > 0 ? (
-                <div style={scannerInfoStyle}>
-                  <strong>Historical Pattern Map</strong>
-                  <div style={controlsStyle}>
-                    <label style={fieldStyle}>
-                      <span style={labelStyle}>Family</span>
-                      <select
-                        style={inputStyle}
-                        value={patternMapFamilyFilter}
-                        onChange={(event) => setPatternMapFamilyFilter(event.target.value as ScannerPatternMapFamilyFilter)}
-                      >
-                        <option value="all">All families</option>
-                        <option value="gap">Gaps</option>
-                        <option value="reversal">Reversals</option>
-                        <option value="continuation">Continuations</option>
-                        <option value="neutral-bilateral">Neutral/Bilateral</option>
-                      </select>
-                    </label>
-                    <label style={fieldStyle}>
-                      <span style={labelStyle}>Direction</span>
-                      <select
-                        style={inputStyle}
-                        value={patternMapDirectionFilter}
-                        onChange={(event) => setPatternMapDirectionFilter(event.target.value as ScannerPatternMapDirectionFilter)}
-                      >
-                        <option value="all">All directions</option>
-                        <option value="bullish">Bullish</option>
-                        <option value="bearish">Bearish</option>
-                        <option value="neutral">Neutral</option>
-                      </select>
-                    </label>
-                    <label style={fieldStyle}>
-                      <span style={labelStyle}>Priority</span>
-                      <select
-                        style={inputStyle}
-                        value={patternMapPriorityFilter}
-                        onChange={(event) => setPatternMapPriorityFilter(event.target.value as ScannerPatternMapPriorityFilter)}
-                      >
-                        <option value="all">All priorities</option>
-                        <option value="high">High</option>
-                        <option value="medium">Medium</option>
-                        <option value="low">Low</option>
-                      </select>
-                    </label>
-                    <label style={fieldStyle}>
-                      <span style={labelStyle}>Status</span>
-                      <select
-                        style={inputStyle}
-                        value={patternMapStatusFilter}
-                        onChange={(event) => setPatternMapStatusFilter(event.target.value as ScannerPatternMapStatusFilter)}
-                      >
-                        <option value="all">All statuses</option>
-                        <option value="confirmed">Confirmed</option>
-                        <option value="developing">Developing</option>
-                      </select>
-                    </label>
-                    <button type="button" style={primaryButtonStyle} onClick={handleShowPatternMap}>
+                <div style={scannerInfoStyle} data-testid="scanner-historical-pattern-map">
+                  <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 10, width: '100%' }}>
+                    <strong>Historical Pattern Map</strong>
+                    <span
+                      style={{ whiteSpace: 'nowrap' }}
+                      title="Grouped pattern episodes matching the map filters / all grouped pattern episodes"
+                    >
+                      {patternMapEntries.length} / {historicalPatternResultCount}
+                    </span>
+                    <button
+                      type="button"
+                      style={{ ...primaryButtonStyle, whiteSpace: 'nowrap' }}
+                      onClick={handleShowPatternMap}
+                    >
                       {scannerPatternMap ? 'Update Pattern Map' : 'Show Pattern Map'}
                     </button>
                     {scannerPatternMap ? (
-                      <button type="button" style={secondaryButtonStyle} onClick={clearScannerPatternMap}>
+                      <button
+                        type="button"
+                        style={{ ...secondaryButtonStyle, whiteSpace: 'nowrap' }}
+                        onClick={clearScannerPatternMap}
+                      >
                         Hide Pattern Map
                       </button>
                     ) : null}
                     {scannerPatternMap ? (
                       <button
                         type="button"
-                        style={secondaryButtonStyle}
+                        style={{ ...secondaryButtonStyle, whiteSpace: 'nowrap' }}
                         onClick={() => setScannerPatternMapVisibleGeometry(!scannerPatternMap.showVisibleGeometry)}
                       >
                         {scannerPatternMap.showVisibleGeometry ? 'Hide visible geometry' : 'Show visible geometry'}
                       </button>
                     ) : null}
+                    <button
+                      type="button"
+                      style={{ ...secondaryButtonStyle, whiteSpace: 'nowrap' }}
+                      aria-expanded={patternMapExpanded}
+                      onClick={() => setPatternMapExpanded((value) => !value)}
+                    >
+                      {patternMapExpanded ? 'Hide Map Filters' : 'Show Map Filters'}
+                    </button>
                   </div>
-                  <span>
-                    {patternMapEntries.length} of {historicalPatternResultCount} grouped pattern episodes match these filters. Markers stay light and cluster same-date episodes as `+n`; click a marker to inspect one result.
-                  </span>
+                  {patternMapExpanded ? (
+                    <>
+                      <div style={patternMapFiltersStyle}>
+                        <label style={fieldStyle}>
+                          <span style={labelStyle}>Family</span>
+                          <select
+                            style={inputStyle}
+                            value={patternMapFamilyFilter}
+                            onChange={(event) => setPatternMapFamilyFilter(event.target.value as ScannerPatternMapFamilyFilter)}
+                          >
+                            <option value="all">All families</option>
+                            <option value="gap">Gaps</option>
+                            <option value="reversal">Reversals</option>
+                            <option value="continuation">Continuations</option>
+                            <option value="neutral-bilateral">Neutral/Bilateral</option>
+                          </select>
+                        </label>
+                        <label style={fieldStyle}>
+                          <span style={labelStyle}>Direction</span>
+                          <select
+                            style={inputStyle}
+                            value={patternMapDirectionFilter}
+                            onChange={(event) => setPatternMapDirectionFilter(event.target.value as ScannerPatternMapDirectionFilter)}
+                          >
+                            <option value="all">All directions</option>
+                            <option value="bullish">Bullish</option>
+                            <option value="bearish">Bearish</option>
+                            <option value="neutral">Neutral</option>
+                          </select>
+                        </label>
+                        <label style={fieldStyle}>
+                          <span style={labelStyle}>Priority</span>
+                          <select
+                            style={inputStyle}
+                            value={patternMapPriorityFilter}
+                            onChange={(event) => setPatternMapPriorityFilter(event.target.value as ScannerPatternMapPriorityFilter)}
+                          >
+                            <option value="all">All priorities</option>
+                            <option value="high">High</option>
+                            <option value="medium">Medium</option>
+                            <option value="low">Low</option>
+                          </select>
+                        </label>
+                        <label style={fieldStyle}>
+                          <span style={labelStyle}>Status</span>
+                          <select
+                            style={inputStyle}
+                            value={patternMapStatusFilter}
+                            onChange={(event) => setPatternMapStatusFilter(event.target.value as ScannerPatternMapStatusFilter)}
+                          >
+                            <option value="all">All statuses</option>
+                            <option value="confirmed">Confirmed</option>
+                            <option value="developing">Developing</option>
+                          </select>
+                        </label>
+                      </div>
+                      <span>
+                        {patternMapEntries.length} of {historicalPatternResultCount} grouped pattern episodes match these filters. Markers stay light and cluster same-date episodes as `+n`; click a marker to inspect one result.
+                      </span>
+                    </>
+                  ) : null}
                 </div>
               ) : null}
 
@@ -3123,6 +3328,33 @@ export function ScannerWindow() {
                     </button>
                   ) : null}
                 </div>
+              </div>
+
+              <div style={scannerInfoStyle} data-testid="scanner-pattern-stage-alert">
+                <strong>Pattern stage alert</strong>
+                <select
+                  style={{ ...inputStyle, width: 'auto' }}
+                  aria-label="Pattern stage transition"
+                  value={patternStageAlertTransition}
+                  onChange={(event) => setPatternStageAlertTransition(event.target.value as EodAlertPatternTransition)}
+                >
+                  {EOD_ALERT_PATTERN_TRANSITIONS.map((transition) => (
+                    <option key={transition} value={transition}>
+                      {formatPatternTransitionLabel(transition)}
+                    </option>
+                  ))}
+                </select>
+                <button
+                  type="button"
+                  style={{ ...secondaryButtonStyle, whiteSpace: 'nowrap' }}
+                  onClick={() => void handleCreatePatternStageAlert()}
+                  disabled={running}
+                >
+                  Add alert
+                </button>
+                <span>
+                  Fires when a chart pattern changes stage on the latest completed bar. Checked by a normal scan on the Run tab that includes chart patterns, not by Run alert scan.
+                </span>
               </div>
 
               <div style={scannerSectionHeaderStyle}>
@@ -3920,6 +4152,32 @@ const controlsStyle: React.CSSProperties = {
   gridTemplateColumns: 'repeat(6, minmax(110px, 1fr)) auto',
   gap: 10,
   alignItems: 'end',
+};
+
+const runTabScrollStyle: React.CSSProperties = {
+  display: 'flex',
+  flexDirection: 'column',
+  flex: 1,
+  minHeight: 0,
+  overflowY: 'auto',
+  gap: 12,
+};
+
+const nativeBackendHintStyle: React.CSSProperties = {
+  fontSize: 11,
+  color: 'var(--text-muted, #8a8a8a)',
+  minWidth: 0,
+  overflow: 'hidden',
+  textOverflow: 'ellipsis',
+  whiteSpace: 'nowrap',
+};
+
+const patternMapFiltersStyle: React.CSSProperties = {
+  display: 'grid',
+  gridTemplateColumns: 'repeat(4, minmax(110px, 1fr))',
+  gap: 10,
+  alignItems: 'end',
+  width: '100%',
 };
 
 const fieldStyle: React.CSSProperties = {

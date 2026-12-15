@@ -494,6 +494,11 @@ export function classifyNativeAlertRules(
     if (rule.conditionType === 'drawing' && rule.drawingStatus === 'missing') {
       continue;
     }
+    // ACP-10: pattern stage rules are evaluated after chart-pattern enrichment, not by the
+    // scan backend, so they never force a TypeScript fallback.
+    if (rule.conditionType === 'pattern_stage') {
+      continue;
+    }
     if (rule.scope === 'current-chart') {
       const exchange = normalizeAlertCompareText(rule.exchange);
       const symbol = normalizeAlertCompareText(rule.symbol);
@@ -529,6 +534,7 @@ export function canPrecheckNativeAlertRules(
     if (!rule || typeof rule !== 'object') return false;
     if (rule.enabled === false) continue;
     if (rule.conditionType === 'drawing' && rule.drawingStatus === 'missing') continue;
+    if (rule.conditionType === 'pattern_stage') continue;
     if (
       rule.enabled === true &&
       rule.conditionType === 'scanner_match' &&

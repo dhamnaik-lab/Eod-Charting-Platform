@@ -24,6 +24,8 @@ mod connection_registry;
 pub(crate) mod data_feed_host;
 #[cfg(feature = "plugin-india-ca")]
 pub(crate) mod duplicate_date_repair;
+/// ACP-10: disposable per-database EOD pattern scan cache (sidecar SQLite file).
+pub mod pattern_scan_cache;
 pub(crate) mod storage_paths;
 #[cfg(all(windows, feature = "wp02-acceptance"))]
 pub(crate) use self::connection_registry::wp02_acceptance::{AcceptanceRegistry, AcceptanceSlot};

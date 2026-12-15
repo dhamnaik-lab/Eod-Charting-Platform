@@ -1,6 +1,8 @@
 import type { InstrumentKey } from '@/platform';
 import type { ChartDrawing, ChartIndicator } from '@/engine/types';
 import type { EodBar, ScannerResult } from '@/features/scanner/types';
+import type { ChartPatternLifecycleStage } from '@/features/chartPatterns/types';
+import type { PatternStageTransition } from '@/features/chartPatterns/stageTransitions';
 import {
   buildIndicatorAlertSeriesBundle,
   getDefaultIndicatorAlertPresetForIndicator,
@@ -13,7 +15,14 @@ import {
 } from '@/features/alerts/indicatorAlertContracts';
 
 export type EodAlertScope = 'current-chart' | 'any-scanned-symbol';
-export type EodAlertConditionType = 'price' | 'scanner_match' | 'indicator' | 'drawing';
+export type EodAlertConditionType = 'price' | 'scanner_match' | 'indicator' | 'drawing' | 'pattern_stage';
+/** ACP-10: chart-pattern lifecycle transitions an alert rule can watch. */
+export type EodAlertPatternTransition =
+  | 'developing_to_near_breakout'
+  | 'near_breakout_to_breakout'
+  | 'confirmed_to_retest'
+  | 'confirmed_to_target_reached'
+  | 'confirmed_to_failed';
 export type EodAlertPriceField = 'open' | 'high' | 'low' | 'close' | 'volume' | 'changePercent';
 export type EodAlertOperator = 'above' | 'below' | 'crosses_above' | 'crosses_below';
 export type EodAlertFrequency = 'once' | 'once_per_symbol_date' | 'every_scan' | 'once_until_reset';
@@ -37,6 +46,8 @@ export interface EodAlertRule {
   value?: number | null;
   scannerId?: string | null;
   scannerName?: string | null;
+  /** Set for `pattern_stage` rules; `scannerId` then optionally limits the rule to one pattern. */
+  patternTransition?: EodAlertPatternTransition | null;
   indicatorId?: string | null;
   indicatorKind?: string | null;
   indicatorLabel?: string | null;
@@ -165,6 +176,79 @@ export function createScannerMatchAlertRule(result: ScannerResult): EodAlertRule
     frequency: 'once_per_symbol_date',
     scannerId: result.scannerId,
     scannerName: result.scannerName,
+    message: '',
+    createdAt: now,
+    updatedAt: now,
+  };
+}
+
+const POST_BREAKOUT_STAGES: readonly ChartPatternLifecycleStage[] = ['breakout', 'confirmed', 'retest'];
+
+interface PatternTransitionDefinition {
+  label: string;
+  from: readonly ChartPatternLifecycleStage[];
+  to: readonly ChartPatternLifecycleStage[];
+}
+
+const PATTERN_TRANSITIONS: Record<EodAlertPatternTransition, PatternTransitionDefinition> = {
+  developing_to_near_breakout: {
+    label: 'Developing -> Near Breakout',
+    from: ['developing'],
+    to: ['near-breakout'],
+  },
+  near_breakout_to_breakout: {
+    label: 'Near Breakout -> Breakout',
+    from: ['near-breakout'],
+    to: ['breakout', 'confirmed'],
+  },
+  confirmed_to_retest: {
+    label: 'Confirmed -> Retest',
+    from: ['breakout', 'confirmed'],
+    to: ['retest'],
+  },
+  confirmed_to_target_reached: {
+    label: 'Confirmed -> Target Reached',
+    from: POST_BREAKOUT_STAGES,
+    to: ['target-reached'],
+  },
+  confirmed_to_failed: {
+    label: 'Confirmed -> Failed',
+    from: POST_BREAKOUT_STAGES,
+    to: ['failed'],
+  },
+};
+
+export const EOD_ALERT_PATTERN_TRANSITIONS = Object.keys(PATTERN_TRANSITIONS) as EodAlertPatternTransition[];
+
+export function formatPatternTransitionLabel(transition: EodAlertPatternTransition): string {
+  return PATTERN_TRANSITIONS[transition].label;
+}
+
+export function isEodAlertPatternTransition(value: unknown): value is EodAlertPatternTransition {
+  return typeof value === 'string' && Object.prototype.hasOwnProperty.call(PATTERN_TRANSITIONS, value);
+}
+
+/**
+ * ACP-10: alert on a chart-pattern lifecycle transition for any scanned symbol. Pass a
+ * scanner to limit the rule to one pattern.
+ */
+export function createPatternStageAlertRule(
+  transition: EodAlertPatternTransition,
+  scanner?: { scannerId: string; scannerName: string } | null,
+): EodAlertRule {
+  const now = new Date().toISOString();
+  const label = formatPatternTransitionLabel(transition);
+  return {
+    id: createAlertId(),
+    enabled: true,
+    locked: true,
+    name: scanner ? `${scanner.scannerName}: ${label}` : `Pattern stage: ${label}`,
+    scope: 'any-scanned-symbol',
+    conditionType: 'pattern_stage',
+    frequency: 'once_per_symbol_date',
+    patternTransition: transition,
+    scannerId: scanner?.scannerId ?? null,
+    scannerName: scanner?.scannerName ?? null,
     message: '',
     createdAt: now,
     updatedAt: now,
@@ -443,6 +527,50 @@ export function evaluateScannerMatchEodAlertRules(
   );
 }
 
+/**
+ * ACP-10: evaluates `pattern_stage` rules against transitions detected on the latest
+ * completed bar. Suppression uses the same `ruleId:exchange:symbol:date` key as every other
+ * rule type, so `once_per_symbol_date` yields at most one trigger per rule, symbol and bar.
+ */
+export function evaluatePatternStageEodAlertRules(
+  rules: readonly EodAlertRule[],
+  transitions: readonly PatternStageTransition[],
+): EodAlertTrigger[] {
+  const triggers: EodAlertTrigger[] = [];
+  const emittedKeys = new Set<string>();
+  for (const transition of transitions) {
+    for (const rule of rules) {
+      if (!isPatternStageRuleForTransition(rule, transition)) continue;
+      const key = buildAlertTriggerKey(rule.id, transition.exchange, transition.symbol, transition.date);
+      if (emittedKeys.has(key) || shouldSuppressTrigger(rule, key)) continue;
+      emittedKeys.add(key);
+      const condition = `${transition.scannerName}: ${formatPatternStageLabel(transition.fromStage)} -> ${formatPatternStageLabel(transition.toStage)}`;
+      triggers.push({
+        id: key,
+        ruleId: rule.id,
+        ruleName: formatAlertRuleName(rule),
+        exchange: transition.exchange,
+        symbol: transition.symbol,
+        date: transition.date,
+        condition,
+        triggerValue: formatPatternStageLabel(transition.toStage),
+        message: formatAlertMessage(rule, `${condition} on ${transition.exchange}:${transition.symbol}`),
+        scannerId: transition.scannerId,
+        scannerName: transition.scannerName,
+        generatedAt: new Date().toISOString(),
+      });
+    }
+  }
+  return triggers;
+}
+
+/** True when at least one enabled rule watches pattern stage transitions. */
+export function hasEnabledPatternStageAlertRule(rules: readonly EodAlertRule[]): boolean {
+  return rules.some(
+    (rule) => rule.enabled && rule.conditionType === 'pattern_stage' && isEodAlertPatternTransition(rule.patternTransition),
+  );
+}
+
 export function applyEodAlertTriggersToRules(
   rules: EodAlertRule[],
   triggers: EodAlertTrigger[],
@@ -498,6 +626,12 @@ export function formatAlertCondition(rule: EodAlertRule): string {
   }
   if (rule.conditionType === 'drawing') {
     return formatDrawingAlertCondition(rule);
+  }
+  if (rule.conditionType === 'pattern_stage') {
+    const label = isEodAlertPatternTransition(rule.patternTransition)
+      ? formatPatternTransitionLabel(rule.patternTransition)
+      : 'transition not set';
+    return rule.scannerName ? `Pattern stage: ${rule.scannerName} ${label}` : `Pattern stage: ${label}`;
   }
 
   const field = rule.priceField ?? 'close';
@@ -646,7 +780,9 @@ function normalizeEodAlertRule(value: unknown): EodAlertRule | null {
         ? 'indicator'
         : record.conditionType === 'drawing'
           ? 'drawing'
-          : 'price';
+          : record.conditionType === 'pattern_stage'
+            ? 'pattern_stage'
+            : 'price';
   const now = new Date().toISOString();
   return {
     id: record.id,
@@ -663,6 +799,9 @@ function normalizeEodAlertRule(value: unknown): EodAlertRule | null {
     value: typeof record.value === 'number' && Number.isFinite(record.value) ? record.value : null,
     scannerId: normalizeOptionalText(record.scannerId),
     scannerName: normalizeOptionalText(record.scannerName),
+    ...(conditionType === 'pattern_stage'
+      ? { patternTransition: isEodAlertPatternTransition(record.patternTransition) ? record.patternTransition : null }
+      : {}),
     indicatorId: normalizeOptionalText(record.indicatorId),
     indicatorKind: normalizeOptionalText(record.indicatorKind),
     indicatorLabel: normalizeOptionalText(record.indicatorLabel),
@@ -927,6 +1066,33 @@ function isScannerMatchRuleForResult(rule: EodAlertRule, result: ScannerResult):
     return false;
   }
   return true;
+}
+
+function isPatternStageRuleForTransition(rule: EodAlertRule, transition: PatternStageTransition): boolean {
+  if (!rule.enabled || rule.conditionType !== 'pattern_stage') {
+    return false;
+  }
+  if (!isEodAlertPatternTransition(rule.patternTransition)) {
+    return false;
+  }
+  const definition = PATTERN_TRANSITIONS[rule.patternTransition];
+  if (!definition.from.includes(transition.fromStage) || !definition.to.includes(transition.toStage)) {
+    return false;
+  }
+  if (rule.scannerId && rule.scannerId !== transition.scannerId) {
+    return false;
+  }
+  if (rule.scope === 'current-chart' && !matchesInstrument(rule, transition.exchange, transition.symbol)) {
+    return false;
+  }
+  return true;
+}
+
+function formatPatternStageLabel(stage: ChartPatternLifecycleStage): string {
+  return stage
+    .split('-')
+    .map((part) => part.charAt(0).toUpperCase() + part.slice(1))
+    .join(' ');
 }
 
 function shouldSuppressTrigger(rule: EodAlertRule, key: string): boolean {

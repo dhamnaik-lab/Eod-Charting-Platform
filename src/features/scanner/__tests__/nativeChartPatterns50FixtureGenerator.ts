@@ -908,6 +908,10 @@ export async function generateNativeChartPatterns50Fixtures(): Promise<ChartPatt
     'chart_vcp_volatility_contraction',
     'chart_base_on_base',
     'chart_breakout_retest',
+    'chart_flat_base',
+    'chart_tight_consolidation',
+    'chart_failed_breakout',
+    'chart_failed_breakdown',
   ]);
   const chartPatternIds = NATIVE_SUPPORTED_PATTERN_IDS.filter(
     (id) => id.startsWith('chart_') && !ACP07_SEPARATE_PARITY_IDS.has(id),

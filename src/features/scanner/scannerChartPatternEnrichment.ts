@@ -12,6 +12,10 @@ import {
   formatLifecycleStageLabel,
 } from '@/features/chartPatterns/lifecycle';
 import { enrichChartPatternResults } from '@/features/chartPatterns/qualityScoring';
+import {
+  detectPatternStageTransitions,
+  type PatternStageTransition,
+} from '@/features/chartPatterns/stageTransitions';
 import type {
   ChartPatternLifecycle,
   ChartPatternLifecycleStage,
@@ -51,6 +55,8 @@ export interface ScannerChartPatternEnrichmentInput {
   includeDividendAdjustments?: boolean;
   includeRightsAdjustments?: boolean;
   databasePath?: string | null;
+  /** ACP-10: also report lifecycle stage changes that happened on each symbol's latest bar. */
+  collectStageTransitions?: boolean;
   shouldCancel?: () => boolean;
   onProgress?: (progress: {
     completed: number;
@@ -64,6 +70,8 @@ export interface ScannerChartPatternEnrichmentOutput {
   results: ScannerResult[];
   cancelled: boolean;
   errors: string[];
+  /** Present only when `collectStageTransitions` was requested. */
+  stageTransitions?: PatternStageTransition[];
 }
 
 export function matchesLifecycleStageFilter(
@@ -222,6 +230,7 @@ export async function enrichScannerChartPatternResults(
     : undefined;
 
   const enrichedChartResults: ScannerResult[] = [];
+  const stageTransitions: PatternStageTransition[] = [];
   const errors: string[] = [];
   let completed = 0;
 
@@ -273,6 +282,11 @@ export async function enrichScannerChartPatternResults(
           const scored = enrichChartPatternResults(combined, bars);
           const withLifecycle = enrichPatternLifecycles(scored, bars);
           enrichedChartResults.push(...withLifecycle);
+          if (input.collectStageTransitions) {
+            stageTransitions.push(
+              ...detectPatternStageTransitions({ target, bars, results: withLifecycle }),
+            );
+          }
         }
       }
     } catch (error) {
@@ -307,5 +321,6 @@ export async function enrichScannerChartPatternResults(
     results: mergedResults,
     cancelled: false,
     errors,
+    ...(input.collectStageTransitions ? { stageTransitions } : {}),
   };
 }

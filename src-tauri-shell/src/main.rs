@@ -1789,6 +1789,9 @@ fn main() {
             native_scanner::numeric_history::start_native_numeric_history_v2,
             native_scanner::numeric_history::page_native_numeric_history_v2,
             native_scanner::numeric_history::close_native_numeric_history_v2,
+            database::pattern_scan_cache::pattern_scan_cache_lookup,
+            database::pattern_scan_cache::pattern_scan_cache_store,
+            database::pattern_scan_cache::pattern_scan_cache_clear,
         ])
         .run(tauri::generate_context!());
 

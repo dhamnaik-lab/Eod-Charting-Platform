@@ -177,6 +177,7 @@ export function AlertManagerWindow() {
               <option value="indicator">Indicator</option>
               <option value="drawing">Drawing</option>
               <option value="scanner_match">Scanner match</option>
+              <option value="pattern_stage">Pattern stage</option>
             </select>
           </label>
           <label style={filterFieldStyle}>
@@ -331,6 +332,9 @@ function formatRuleType(conditionType: EodAlertRule['conditionType']): string {
   }
   if (conditionType === 'drawing') {
     return 'Drawing';
+  }
+  if (conditionType === 'pattern_stage') {
+    return 'Pattern stage';
   }
   return 'Price';
 }

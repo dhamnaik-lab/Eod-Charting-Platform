@@ -4753,6 +4753,38 @@ const PATTERN_SPECS: &[PatternSpec] = &[
         ChartPatternFamilyV1::Continuation,
         30,
     ),
+    spec(
+        "chart_flat_base",
+        "Flat Base",
+        CHART_COMPLEX_CATEGORY_ID,
+        CHART_COMPLEX_CATEGORY_NAME,
+        ChartPatternFamilyV1::Continuation,
+        46,
+    ),
+    spec(
+        "chart_tight_consolidation",
+        "Tight Consolidation",
+        CHART_COMPLEX_CATEGORY_ID,
+        CHART_COMPLEX_CATEGORY_NAME,
+        ChartPatternFamilyV1::Continuation,
+        30,
+    ),
+    spec(
+        "chart_failed_breakout",
+        "Failed Breakout (Bull Trap)",
+        CHART_COMPLEX_CATEGORY_ID,
+        CHART_COMPLEX_CATEGORY_NAME,
+        ChartPatternFamilyV1::Reversal,
+        25,
+    ),
+    spec(
+        "chart_failed_breakdown",
+        "Failed Breakdown (Bear Trap)",
+        CHART_COMPLEX_CATEGORY_ID,
+        CHART_COMPLEX_CATEGORY_NAME,
+        ChartPatternFamilyV1::Reversal,
+        25,
+    ),
 ];
 
 pub fn minimum_bars_for_migrated_pattern(pattern_id: &str) -> Option<usize> {
@@ -6610,6 +6642,136 @@ pub fn detect_chart_pattern(
                 generated_at,
             ))
         }
+        "chart_flat_base" => {
+            let setup = latest_flat_base_setup(bars)?;
+            let base_bars = setup.base_bar_count as f64;
+            vals.insert("base_high".into(), num_val(setup.base_high));
+            vals.insert("base_low".into(), num_val(setup.base_low));
+            vals.insert("depth_pct".into(), num_val(setup.depth_pct));
+            vals.insert("base_bars".into(), num_val(base_bars));
+            vals.insert("prior_advance_pct".into(), num_val(setup.prior_advance_pct));
+            Some(create_result(
+                target,
+                latest_date,
+                spec,
+                ScannerDirectionV1::Bullish,
+                80.0,
+                vec![format!(
+                    "Flat base ({} bars, {}% deep) after a {}% advance broke above base high ({})",
+                    format_js_number(base_bars),
+                    format_js_number(setup.depth_pct),
+                    format_js_number(setup.prior_advance_pct),
+                    format_js_number(setup.base_high)
+                )],
+                vals,
+                PatternExtras {
+                    breakout_level: Some(setup.base_high),
+                    resistance_level: Some(setup.base_high),
+                    support_level: Some(setup.base_low),
+                    pattern_start_date: Some(setup.base_start_date.clone()),
+                    geometry: Some(build_flat_base_geometry(&setup, spec.name)),
+                    ..Default::default()
+                },
+                generated_at,
+            ))
+        }
+        "chart_tight_consolidation" => {
+            let setup = latest_tight_consolidation_setup(bars)?;
+            let range_bars = setup.bar_count as f64;
+            vals.insert("range_high".into(), num_val(setup.range_high));
+            vals.insert("range_low".into(), num_val(setup.range_low));
+            vals.insert("width_pct".into(), num_val(setup.width_pct));
+            vals.insert("range_bars".into(), num_val(range_bars));
+            vals.insert("contraction_ratio".into(), num_val(setup.contraction_ratio));
+            Some(create_result(
+                target,
+                latest_date,
+                spec,
+                ScannerDirectionV1::Bullish,
+                78.0,
+                vec![format!(
+                    "Tight {}-bar range ({}% wide, true range at {}x of prior) broke above range high ({})",
+                    format_js_number(range_bars),
+                    format_js_number(setup.width_pct),
+                    format_js_number(setup.contraction_ratio),
+                    format_js_number(setup.range_high)
+                )],
+                vals,
+                PatternExtras {
+                    breakout_level: Some(setup.range_high),
+                    resistance_level: Some(setup.range_high),
+                    support_level: Some(setup.range_low),
+                    pattern_start_date: Some(setup.start_date.clone()),
+                    geometry: Some(build_tight_consolidation_geometry(&setup, spec.name)),
+                    ..Default::default()
+                },
+                generated_at,
+            ))
+        }
+        "chart_failed_breakout" => {
+            let setup = latest_failed_break_setup(bars, true)?;
+            let bars_to_failure = setup.bars_to_failure as f64;
+            vals.insert("resistance".into(), num_val(setup.level));
+            vals.insert("breakout_price".into(), num_val(setup.break_price));
+            vals.insert("trap_high".into(), num_val(setup.trap_extreme));
+            vals.insert("bars_to_failure".into(), num_val(bars_to_failure));
+            Some(create_result(
+                target,
+                latest_date,
+                spec,
+                ScannerDirectionV1::Bearish,
+                80.0,
+                vec![format!(
+                    "Breakout above resistance ({}) failed within {} bar(s); close fell back inside the range below trap high ({})",
+                    format_js_number(setup.level),
+                    format_js_number(bars_to_failure),
+                    format_js_number(setup.trap_extreme)
+                )],
+                vals,
+                PatternExtras {
+                    breakout_level: Some(setup.level),
+                    resistance_level: Some(setup.trap_extreme),
+                    support_level: Some(setup.range_low),
+                    pattern_start_date: Some(setup.range_start_date.clone()),
+                    pivots: Some(failed_break_pivots(&setup)),
+                    geometry: Some(build_failed_break_geometry(&setup, spec.name)),
+                    ..Default::default()
+                },
+                generated_at,
+            ))
+        }
+        "chart_failed_breakdown" => {
+            let setup = latest_failed_break_setup(bars, false)?;
+            let bars_to_failure = setup.bars_to_failure as f64;
+            vals.insert("support".into(), num_val(setup.level));
+            vals.insert("breakdown_price".into(), num_val(setup.break_price));
+            vals.insert("trap_low".into(), num_val(setup.trap_extreme));
+            vals.insert("bars_to_failure".into(), num_val(bars_to_failure));
+            Some(create_result(
+                target,
+                latest_date,
+                spec,
+                ScannerDirectionV1::Bullish,
+                80.0,
+                vec![format!(
+                    "Breakdown below support ({}) failed within {} bar(s); close reclaimed the range above trap low ({})",
+                    format_js_number(setup.level),
+                    format_js_number(bars_to_failure),
+                    format_js_number(setup.trap_extreme)
+                )],
+                vals,
+                PatternExtras {
+                    breakout_level: Some(setup.level),
+                    support_level: Some(setup.trap_extreme),
+                    resistance_level: Some(setup.range_high),
+                    pattern_start_date: Some(setup.range_start_date.clone()),
+                    pivots: Some(failed_break_pivots(&setup)),
+                    geometry: Some(build_failed_break_geometry(&setup, spec.name)),
+                    ..Default::default()
+                },
+                generated_at,
+            ))
+        }
         _ => None,
     }
 }
@@ -7186,6 +7348,545 @@ fn build_breakout_retest_geometry(
             breakout_price: normalize_zero(setup.resistance),
             target_price: normalize_zero(target_price),
             stop_loss_price: normalize_zero(stop_loss),
+            pattern_height: normalize_zero(round_js(height, 4)),
+            potential_gain_pct: normalize_zero(potential_gain_pct),
+            risk_reward_ratio: normalize_zero(risk_reward_ratio),
+            projection_line: None,
+        }),
+    }
+}
+
+// ---------------------------------------------------------------------------
+// ACP-07 Batch 1: Flat Base, Tight Consolidation, Failed Breakout / Breakdown
+// Mirrors `setups.ts` / `geometry.ts`. Every rule reads only bars up to the latest bar.
+// ---------------------------------------------------------------------------
+
+fn bar_true_range(bar: &EodBarV1, previous_close: f64) -> f64 {
+    (bar.high - bar.low)
+        .max((bar.high - previous_close).abs())
+        .max((bar.low - previous_close).abs())
+}
+
+/// Mean true range of `bars[start..end)`; `start` must be >= 1 so a prior close exists.
+fn mean_true_range(bars: &[EodBarV1], start: usize, end: usize) -> f64 {
+    let mut sum = 0.0;
+    for i in start..end {
+        sum += bar_true_range(&bars[i], bars[i - 1].close);
+    }
+    sum / ((end - start) as f64)
+}
+
+struct FlatBaseSetup<'a> {
+    latest: &'a EodBarV1,
+    base_start_date: String,
+    base_end_date: String,
+    base_high: f64,
+    base_low: f64,
+    depth_pct: f64,
+    base_bar_count: usize,
+    prior_advance_pct: f64,
+}
+
+fn latest_flat_base_setup(bars: &[EodBarV1]) -> Option<FlatBaseSetup<'_>> {
+    let n = bars.len();
+    if n < 46 {
+        return None;
+    }
+    let latest = &bars[n - 1];
+    let max_len = (n - 21).min(65);
+    for base_len in (25..=max_len).rev() {
+        let base_start = n - 1 - base_len;
+        let trend_start_close = bars[base_start - 20].close;
+        if trend_start_close <= 0.0 {
+            continue;
+        }
+        let prior_advance = (bars[base_start].close / trend_start_close - 1.0) * 100.0;
+        if prior_advance < 15.0 {
+            continue;
+        }
+        let base_bars = &bars[base_start..n - 1];
+        let (Some(base_high), Some(base_low)) = (highest_high(base_bars), lowest_low(base_bars))
+        else {
+            continue;
+        };
+        if base_low <= 0.0 || base_high <= base_low {
+            continue;
+        }
+        let depth = ((base_high - base_low) / base_high) * 100.0;
+        if depth > 15.0 {
+            continue;
+        }
+        let third = base_len / 3;
+        let first_mean = average_close(&base_bars[..third]);
+        let last_mean = average_close(&base_bars[base_len - third..]);
+        if first_mean <= 0.0 || (last_mean / first_mean - 1.0).abs() * 100.0 > 5.0 {
+            continue;
+        }
+        if count_touches(base_bars, true, base_high, 2.5) < 2 {
+            continue;
+        }
+        if latest.close <= base_high || latest.close <= latest.open {
+            continue;
+        }
+        return Some(FlatBaseSetup {
+            latest,
+            base_start_date: base_bars[0].date.clone(),
+            base_end_date: base_bars[base_bars.len() - 1].date.clone(),
+            base_high: round_js(base_high, 4),
+            base_low: round_js(base_low, 4),
+            depth_pct: round_js(depth, 2),
+            base_bar_count: base_len,
+            prior_advance_pct: round_js(prior_advance, 2),
+        });
+    }
+    None
+}
+
+struct TightConsolidationSetup<'a> {
+    latest: &'a EodBarV1,
+    start_date: String,
+    end_date: String,
+    range_high: f64,
+    range_low: f64,
+    width_pct: f64,
+    bar_count: usize,
+    contraction_ratio: f64,
+    prior_atr: f64,
+}
+
+fn latest_tight_consolidation_setup(bars: &[EodBarV1]) -> Option<TightConsolidationSetup<'_>> {
+    let n = bars.len();
+    if n < 30 {
+        return None;
+    }
+    let latest = &bars[n - 1];
+    let max_len = (n - 22).min(20);
+    // The tightest qualifying window wins; on equal width the longer window is kept.
+    let mut best: Option<TightConsolidationSetup<'_>> = None;
+    let mut best_width = f64::INFINITY;
+    for len in (8..=max_len).rev() {
+        let start = n - 1 - len;
+        let end = n - 1;
+        let trend_start_close = bars[start - 21].close;
+        if trend_start_close <= 0.0 {
+            continue;
+        }
+        if (bars[start - 1].close / trend_start_close - 1.0) * 100.0 < 5.0 {
+            continue;
+        }
+        let window_bars = &bars[start..end];
+        let (Some(range_high), Some(range_low)) =
+            (highest_high(window_bars), lowest_low(window_bars))
+        else {
+            continue;
+        };
+        if range_low <= 0.0 || range_high <= range_low {
+            continue;
+        }
+        let width = ((range_high - range_low) / range_high) * 100.0;
+        if width > 8.0 {
+            continue;
+        }
+        let mut max_close = window_bars[0].close;
+        let mut min_close = window_bars[0].close;
+        for bar in window_bars {
+            if bar.close > max_close {
+                max_close = bar.close;
+            }
+            if bar.close < min_close {
+                min_close = bar.close;
+            }
+        }
+        if max_close <= 0.0 || ((max_close - min_close) / max_close) * 100.0 > 5.0 {
+            continue;
+        }
+        let half = len / 2;
+        let first_half_tr = mean_true_range(bars, start, start + half);
+        let second_half_tr = mean_true_range(bars, end - half, end);
+        if first_half_tr <= 0.0 || second_half_tr > first_half_tr * 0.75 {
+            continue;
+        }
+        let window_tr = mean_true_range(bars, start, end);
+        let prior_tr = mean_true_range(bars, start - 20, start);
+        if prior_tr <= 0.0 || window_tr > prior_tr * 0.7 {
+            continue;
+        }
+        if latest.close <= range_high || latest.close <= latest.open {
+            continue;
+        }
+        if width >= best_width {
+            continue;
+        }
+        best_width = width;
+        best = Some(TightConsolidationSetup {
+            latest,
+            start_date: window_bars[0].date.clone(),
+            end_date: window_bars[window_bars.len() - 1].date.clone(),
+            range_high: round_js(range_high, 4),
+            range_low: round_js(range_low, 4),
+            width_pct: round_js(width, 2),
+            bar_count: len,
+            contraction_ratio: round_js(window_tr / prior_tr, 4),
+            prior_atr: round_js(prior_tr, 4),
+        });
+    }
+    best
+}
+
+struct FailedBreakSetup<'a> {
+    latest: &'a EodBarV1,
+    /// `true` = failed breakout (bull trap), `false` = failed breakdown (bear trap).
+    up: bool,
+    range_start_date: String,
+    range_end_date: String,
+    range_high: f64,
+    range_low: f64,
+    level: f64,
+    break_date: String,
+    break_price: f64,
+    break_index: usize,
+    trap_date: String,
+    trap_extreme: f64,
+    trap_index: usize,
+    bars_to_failure: usize,
+}
+
+fn latest_failed_break_setup(bars: &[EodBarV1], up: bool) -> Option<FailedBreakSetup<'_>> {
+    if bars.len() < 25 {
+        return None;
+    }
+    let window_bars = tail_slice(bars, 30);
+    let n = window_bars.len();
+    let latest = &window_bars[n - 1];
+    let min_b_idx = n.saturating_sub(6).max(16);
+    for b_idx in (min_b_idx..=n - 2).rev() {
+        let range_start = b_idx.saturating_sub(20);
+        let range_bars = &window_bars[range_start..b_idx];
+        if range_bars.len() < 15 || !is_range_bound(range_bars, 20.0) {
+            continue;
+        }
+        let (Some(range_high), Some(range_low)) =
+            (highest_high(range_bars), lowest_low(range_bars))
+        else {
+            continue;
+        };
+        if range_low <= 0.0 || range_high <= range_low {
+            continue;
+        }
+        let level = if up { range_high } else { range_low };
+        if count_touches(range_bars, up, level, 2.5) < 2 {
+            continue;
+        }
+        let break_bar = &window_bars[b_idx];
+        let pre_break_bar = &window_bars[b_idx - 1];
+        if up {
+            if pre_break_bar.close > level || break_bar.close <= level * 1.005 {
+                continue;
+            }
+        } else if pre_break_bar.close < level || break_bar.close >= level * 0.995 {
+            continue;
+        }
+        let between_bars = &window_bars[b_idx + 1..n - 1];
+        let already_failed = if up {
+            between_bars.iter().any(|b| b.close < level * 0.99)
+        } else {
+            between_bars.iter().any(|b| b.close > level * 1.01)
+        };
+        if already_failed {
+            continue;
+        }
+        let mid = (latest.high + latest.low) / 2.0;
+        if up {
+            if latest.close >= level * 0.99 || latest.close >= latest.open {
+                continue;
+            }
+            if latest.close > mid || latest.close <= range_low {
+                continue;
+            }
+        } else {
+            if latest.close <= level * 1.01 || latest.close <= latest.open {
+                continue;
+            }
+            if latest.close < mid || latest.close >= range_high {
+                continue;
+            }
+        }
+        let mut trap_idx = b_idx;
+        for i in b_idx + 1..n {
+            let beyond = if up {
+                window_bars[i].high > window_bars[trap_idx].high
+            } else {
+                window_bars[i].low < window_bars[trap_idx].low
+            };
+            if beyond {
+                trap_idx = i;
+            }
+        }
+        let trap_bar = &window_bars[trap_idx];
+        return Some(FailedBreakSetup {
+            latest,
+            up,
+            range_start_date: range_bars[0].date.clone(),
+            range_end_date: range_bars[range_bars.len() - 1].date.clone(),
+            range_high: round_js(range_high, 4),
+            range_low: round_js(range_low, 4),
+            level: round_js(level, 4),
+            break_date: break_bar.date.clone(),
+            break_price: round_js(break_bar.close, 4),
+            break_index: b_idx - range_start,
+            trap_date: trap_bar.date.clone(),
+            trap_extreme: round_js(if up { trap_bar.high } else { trap_bar.low }, 4),
+            trap_index: trap_idx - range_start,
+            bars_to_failure: n - 1 - b_idx,
+        });
+    }
+    None
+}
+
+fn failed_break_pivots(setup: &FailedBreakSetup<'_>) -> Vec<ChartPatternPivotV1> {
+    let kind = if setup.up {
+        ChartPatternPivotKindV1::High
+    } else {
+        ChartPatternPivotKindV1::Low
+    };
+    vec![
+        ChartPatternPivotV1 {
+            index: setup.break_index,
+            date: setup.break_date.clone(),
+            price: normalize_zero(setup.break_price),
+            kind,
+        },
+        ChartPatternPivotV1 {
+            index: setup.trap_index,
+            date: setup.trap_date.clone(),
+            price: normalize_zero(setup.trap_extreme),
+            kind,
+        },
+    ]
+}
+
+fn horizontal_line(
+    id: &str,
+    label: &str,
+    role: ChartPatternTrendLineRoleV1,
+    start_date: &str,
+    end_date: &str,
+    price: f64,
+) -> ChartPatternGeometryTrendLineV1 {
+    ChartPatternGeometryTrendLineV1 {
+        id: id.into(),
+        label: Some(label.into()),
+        role,
+        start: ChartPatternGeometryPointV1 {
+            index: None,
+            date: start_date.to_string(),
+            price: normalize_zero(price),
+        },
+        end: ChartPatternGeometryPointV1 {
+            index: None,
+            date: end_date.to_string(),
+            price: normalize_zero(price),
+        },
+        extend_right: Some(true),
+    }
+}
+
+fn pattern_label_at(
+    pattern_label: &str,
+    date: &str,
+    price: f64,
+) -> Vec<ChartPatternGeometryLabelV1> {
+    vec![ChartPatternGeometryLabelV1 {
+        id: "pattern".into(),
+        text: pattern_label.to_string(),
+        point: ChartPatternGeometryPointV1 {
+            index: None,
+            date: date.to_string(),
+            price: normalize_zero(price),
+        },
+    }]
+}
+
+fn build_flat_base_geometry(
+    setup: &FlatBaseSetup<'_>,
+    pattern_label: &str,
+) -> ChartPatternGeometryV1 {
+    let end_date = setup.latest.date.as_str();
+    let height = (setup.base_high - setup.base_low).max(0.01);
+    let target_price = round_js(setup.base_high + height, 4);
+    let potential_gain_pct = round_js(
+        ((target_price - setup.base_high) / setup.base_high) * 100.0,
+        2,
+    );
+    let risk_reward_ratio = round_js((target_price - setup.base_high) / height, 2);
+
+    ChartPatternGeometryV1 {
+        family: ChartPatternGeometryFamilyV1::Range,
+        trend_lines: Some(vec![
+            horizontal_line(
+                "fb-resistance",
+                "Base high",
+                ChartPatternTrendLineRoleV1::Resistance,
+                &setup.base_start_date,
+                end_date,
+                setup.base_high,
+            ),
+            horizontal_line(
+                "fb-support",
+                "Base low",
+                ChartPatternTrendLineRoleV1::Support,
+                &setup.base_start_date,
+                end_date,
+                setup.base_low,
+            ),
+        ]),
+        zones: Some(vec![ChartPatternGeometryZoneV1 {
+            id: "fb-base".into(),
+            label: Some("Flat Base".into()),
+            role: ChartPatternZoneRoleV1::Base,
+            start_date: setup.base_start_date.clone(),
+            end_date: setup.base_end_date.clone(),
+            low: normalize_zero(setup.base_low),
+            high: normalize_zero(setup.base_high),
+            fill_opacity: Some(0.16),
+        }]),
+        pivot_markers: None,
+        labels: Some(pattern_label_at(pattern_label, end_date, setup.base_high)),
+        target_projection: Some(ChartPatternTargetProjectionV1 {
+            breakout_price: normalize_zero(setup.base_high),
+            target_price: normalize_zero(target_price),
+            stop_loss_price: normalize_zero(setup.base_low),
+            pattern_height: normalize_zero(round_js(height, 4)),
+            potential_gain_pct: normalize_zero(potential_gain_pct),
+            risk_reward_ratio: normalize_zero(risk_reward_ratio),
+            projection_line: None,
+        }),
+    }
+}
+
+fn build_tight_consolidation_geometry(
+    setup: &TightConsolidationSetup<'_>,
+    pattern_label: &str,
+) -> ChartPatternGeometryV1 {
+    let end_date = setup.latest.date.as_str();
+    let height = (setup.range_high - setup.range_low).max(0.01);
+    let projection = height.max(setup.prior_atr * 2.0);
+    let target_price = round_js(setup.range_high + projection, 4);
+    let potential_gain_pct = round_js(
+        ((target_price - setup.range_high) / setup.range_high) * 100.0,
+        2,
+    );
+    let risk_reward_ratio = round_js((target_price - setup.range_high) / height, 2);
+
+    ChartPatternGeometryV1 {
+        family: ChartPatternGeometryFamilyV1::Coil,
+        trend_lines: Some(vec![horizontal_line(
+            "tc-resistance",
+            "Tight range high",
+            ChartPatternTrendLineRoleV1::Resistance,
+            &setup.start_date,
+            end_date,
+            setup.range_high,
+        )]),
+        zones: Some(vec![ChartPatternGeometryZoneV1 {
+            id: "tc-range".into(),
+            label: Some("Tight Range".into()),
+            role: ChartPatternZoneRoleV1::Base,
+            start_date: setup.start_date.clone(),
+            end_date: setup.end_date.clone(),
+            low: normalize_zero(setup.range_low),
+            high: normalize_zero(setup.range_high),
+            fill_opacity: Some(0.18),
+        }]),
+        pivot_markers: None,
+        labels: Some(pattern_label_at(pattern_label, end_date, setup.range_high)),
+        target_projection: Some(ChartPatternTargetProjectionV1 {
+            breakout_price: normalize_zero(setup.range_high),
+            target_price: normalize_zero(target_price),
+            stop_loss_price: normalize_zero(setup.range_low),
+            pattern_height: normalize_zero(round_js(height, 4)),
+            potential_gain_pct: normalize_zero(potential_gain_pct),
+            risk_reward_ratio: normalize_zero(risk_reward_ratio),
+            projection_line: None,
+        }),
+    }
+}
+
+fn build_failed_break_geometry(
+    setup: &FailedBreakSetup<'_>,
+    pattern_label: &str,
+) -> ChartPatternGeometryV1 {
+    let up = setup.up;
+    let end_date = setup.latest.date.as_str();
+    let height = (setup.range_high - setup.range_low).max(0.01);
+    let target_price = if up {
+        setup.range_low
+    } else {
+        setup.range_high
+    };
+    let reward = (target_price - setup.level).abs();
+    let risk = (setup.trap_extreme - setup.level).abs().max(0.01);
+    let potential_gain_pct = round_js((reward / setup.level) * 100.0, 2);
+    let risk_reward_ratio = round_js(reward / risk, 2);
+    let marker_kind = if up {
+        ChartPatternMarkerKindV1::High
+    } else {
+        ChartPatternMarkerKindV1::Low
+    };
+
+    ChartPatternGeometryV1 {
+        family: ChartPatternGeometryFamilyV1::Range,
+        trend_lines: Some(vec![horizontal_line(
+            "ft-level",
+            if up {
+                "Failed resistance break"
+            } else {
+                "Failed support break"
+            },
+            if up {
+                ChartPatternTrendLineRoleV1::Resistance
+            } else {
+                ChartPatternTrendLineRoleV1::Support
+            },
+            &setup.range_start_date,
+            end_date,
+            setup.level,
+        )]),
+        zones: Some(vec![ChartPatternGeometryZoneV1 {
+            id: "ft-range".into(),
+            label: Some("Prior Range".into()),
+            role: ChartPatternZoneRoleV1::Base,
+            start_date: setup.range_start_date.clone(),
+            end_date: setup.range_end_date.clone(),
+            low: normalize_zero(setup.range_low),
+            high: normalize_zero(setup.range_high),
+            fill_opacity: Some(0.14),
+        }]),
+        pivot_markers: Some(vec![
+            ChartPatternGeometryPivotMarkerV1 {
+                id: "ft-break".into(),
+                label: if up { "BO" } else { "BD" }.into(),
+                kind: marker_kind,
+                role: Some(ChartPatternMarkerRoleV1::Breakout),
+                index: Some(setup.break_index),
+                date: setup.break_date.clone(),
+                price: normalize_zero(setup.break_price),
+            },
+            ChartPatternGeometryPivotMarkerV1 {
+                id: "ft-trap".into(),
+                label: "TRAP".into(),
+                kind: marker_kind,
+                role: Some(ChartPatternMarkerRoleV1::Swing),
+                index: Some(setup.trap_index),
+                date: setup.trap_date.clone(),
+                price: normalize_zero(setup.trap_extreme),
+            },
+        ]),
+        labels: Some(pattern_label_at(pattern_label, end_date, setup.level)),
+        target_projection: Some(ChartPatternTargetProjectionV1 {
+            breakout_price: normalize_zero(setup.level),
+            target_price: normalize_zero(target_price),
+            stop_loss_price: normalize_zero(setup.trap_extreme),
             pattern_height: normalize_zero(round_js(height, 4)),
             potential_gain_pct: normalize_zero(potential_gain_pct),
             risk_reward_ratio: normalize_zero(risk_reward_ratio),

@@ -1544,3 +1544,273 @@ export function latestBreakoutRetestSetup(
 
   return null;
 }
+
+// ---------------------------------------------------------------------------
+// ACP-07 Batch 1: Flat Base, Tight Consolidation, Failed Breakout / Breakdown
+// Every rule reads only bars up to the latest bar; confirmation is on the latest bar.
+// ---------------------------------------------------------------------------
+
+function barTrueRange(bar: EodBar, previousClose: number): number {
+  return Math.max(
+    bar.high - bar.low,
+    Math.abs(bar.high - previousClose),
+    Math.abs(bar.low - previousClose),
+  );
+}
+
+/** Mean true range of `bars[start..end)`; `start` must be >= 1 so a prior close exists. */
+function meanTrueRange(bars: EodBar[], start: number, end: number): number {
+  let sum = 0;
+  for (let i = start; i < end; i += 1) {
+    sum += barTrueRange(bars[i], bars[i - 1].close);
+  }
+  return sum / (end - start);
+}
+
+export interface FlatBaseSetup {
+  patternBars: EodBar[];
+  latest: EodBar;
+  baseStartDate: string;
+  baseEndDate: string;
+  baseHigh: number;
+  baseLow: number;
+  depthPct: number;
+  baseBarCount: number;
+  priorAdvancePct: number;
+}
+
+export function latestFlatBaseSetup(
+  bars: EodBar[],
+  requireBreakout = true,
+): FlatBaseSetup | null {
+  if (bars.length < 46) return null;
+  const n = bars.length;
+  const latest = bars[n - 1];
+  const maxLen = Math.min(65, n - 21);
+
+  for (let baseLen = maxLen; baseLen >= 25; baseLen -= 1) {
+    const baseStart = n - 1 - baseLen;
+    const trendStartClose = bars[baseStart - 20].close;
+    if (trendStartClose <= 0) continue;
+    const priorAdvance = (bars[baseStart].close / trendStartClose - 1) * 100;
+    if (priorAdvance < 15) continue;
+
+    const baseBars = bars.slice(baseStart, n - 1);
+    const baseHigh = highestHigh(baseBars);
+    const baseLow = lowestLow(baseBars);
+    if (baseHigh === null || baseLow === null || baseLow <= 0 || baseHigh <= baseLow) continue;
+    const depth = ((baseHigh - baseLow) / baseHigh) * 100;
+    if (depth > 15) continue;
+
+    const third = Math.floor(baseLen / 3);
+    const firstMean = averageClose(baseBars.slice(0, third));
+    const lastMean = averageClose(baseBars.slice(baseLen - third));
+    if (firstMean <= 0 || Math.abs(lastMean / firstMean - 1) * 100 > 5) continue;
+    if (countTouches(baseBars, 'high', baseHigh, 2.5) < 2) continue;
+
+    if (requireBreakout) {
+      if (latest.close <= baseHigh || latest.close <= latest.open) continue;
+    } else if (latest.close > baseHigh || latest.close < baseLow) {
+      continue;
+    }
+
+    return {
+      patternBars: bars.slice(baseStart),
+      latest,
+      baseStartDate: baseBars[0].date,
+      baseEndDate: baseBars[baseBars.length - 1].date,
+      baseHigh: round(baseHigh, 4),
+      baseLow: round(baseLow, 4),
+      depthPct: round(depth, 2),
+      baseBarCount: baseLen,
+      priorAdvancePct: round(priorAdvance, 2),
+    };
+  }
+
+  return null;
+}
+
+export interface TightConsolidationSetup {
+  patternBars: EodBar[];
+  latest: EodBar;
+  startDate: string;
+  endDate: string;
+  rangeHigh: number;
+  rangeLow: number;
+  widthPct: number;
+  barCount: number;
+  contractionRatio: number;
+  priorAtr: number;
+}
+
+export function latestTightConsolidationSetup(
+  bars: EodBar[],
+  requireBreakout = true,
+): TightConsolidationSetup | null {
+  if (bars.length < 30) return null;
+  const n = bars.length;
+  const latest = bars[n - 1];
+  const maxLen = Math.min(20, n - 22);
+  // The tightest qualifying window wins; on equal width the longer window is kept.
+  let best: TightConsolidationSetup | null = null;
+  let bestWidth = Number.POSITIVE_INFINITY;
+
+  for (let len = maxLen; len >= 8; len -= 1) {
+    const start = n - 1 - len;
+    const end = n - 1;
+    const trendStartClose = bars[start - 21].close;
+    if (trendStartClose <= 0) continue;
+    if ((bars[start - 1].close / trendStartClose - 1) * 100 < 5) continue;
+
+    const windowBars = bars.slice(start, end);
+    const rangeHigh = highestHigh(windowBars);
+    const rangeLow = lowestLow(windowBars);
+    if (rangeHigh === null || rangeLow === null || rangeLow <= 0 || rangeHigh <= rangeLow) continue;
+    const width = ((rangeHigh - rangeLow) / rangeHigh) * 100;
+    if (width > 8) continue;
+
+    let maxClose = windowBars[0].close;
+    let minClose = windowBars[0].close;
+    for (const bar of windowBars) {
+      if (bar.close > maxClose) maxClose = bar.close;
+      if (bar.close < minClose) minClose = bar.close;
+    }
+    if (maxClose <= 0 || ((maxClose - minClose) / maxClose) * 100 > 5) continue;
+
+    const half = Math.floor(len / 2);
+    const firstHalfTr = meanTrueRange(bars, start, start + half);
+    const secondHalfTr = meanTrueRange(bars, end - half, end);
+    if (firstHalfTr <= 0 || secondHalfTr > firstHalfTr * 0.75) continue;
+
+    const windowTr = meanTrueRange(bars, start, end);
+    const priorTr = meanTrueRange(bars, start - 20, start);
+    if (priorTr <= 0 || windowTr > priorTr * 0.7) continue;
+
+    if (requireBreakout) {
+      if (latest.close <= rangeHigh || latest.close <= latest.open) continue;
+    } else if (latest.close > rangeHigh || latest.close < rangeLow || latest.close < rangeHigh * 0.97) {
+      continue;
+    }
+    if (width >= bestWidth) continue;
+
+    bestWidth = width;
+    best = {
+      patternBars: bars.slice(start),
+      latest,
+      startDate: windowBars[0].date,
+      endDate: windowBars[windowBars.length - 1].date,
+      rangeHigh: round(rangeHigh, 4),
+      rangeLow: round(rangeLow, 4),
+      widthPct: round(width, 2),
+      barCount: len,
+      contractionRatio: round(windowTr / priorTr, 4),
+      priorAtr: round(priorTr, 4),
+    };
+  }
+
+  return best;
+}
+
+export interface FailedBreakSetup {
+  patternBars: EodBar[];
+  latest: EodBar;
+  side: 'breakout' | 'breakdown';
+  rangeStartDate: string;
+  rangeEndDate: string;
+  rangeHigh: number;
+  rangeLow: number;
+  /** Broken level: range resistance for a failed breakout, range support for a failed breakdown. */
+  level: number;
+  breakDate: string;
+  breakPrice: number;
+  breakIndex: number;
+  trapDate: string;
+  trapExtreme: number;
+  trapIndex: number;
+  barsToFailure: number;
+}
+
+/**
+ * Failed Breakout (bull trap) / Failed Breakdown (bear trap).
+ * `requireFailure = false` returns the developing form: the break is live but stalling at the level.
+ */
+export function latestFailedBreakSetup(
+  bars: EodBar[],
+  side: 'breakout' | 'breakdown',
+  requireFailure = true,
+): FailedBreakSetup | null {
+  if (bars.length < 25) return null;
+  const windowBars = bars.slice(-Math.min(30, bars.length));
+  const n = windowBars.length;
+  const latest = windowBars[n - 1];
+  const up = side === 'breakout';
+
+  for (let bIdx = n - 2; bIdx >= n - 6; bIdx -= 1) {
+    if (bIdx < 16) break;
+    const rangeStart = Math.max(0, bIdx - 20);
+    const rangeBars = windowBars.slice(rangeStart, bIdx);
+    if (rangeBars.length < 15) continue;
+    if (!isRangeBound(rangeBars, 20)) continue;
+    const rangeHigh = highestHigh(rangeBars);
+    const rangeLow = lowestLow(rangeBars);
+    if (rangeHigh === null || rangeLow === null || rangeLow <= 0 || rangeHigh <= rangeLow) continue;
+    const level = up ? rangeHigh : rangeLow;
+    if (countTouches(rangeBars, up ? 'high' : 'low', level, 2.5) < 2) continue;
+
+    const breakBar = windowBars[bIdx];
+    const preBreakBar = windowBars[bIdx - 1];
+    if (up) {
+      if (preBreakBar.close > level || breakBar.close <= level * 1.005) continue;
+    } else if (preBreakBar.close < level || breakBar.close >= level * 0.995) {
+      continue;
+    }
+
+    const betweenBars = windowBars.slice(bIdx + 1, n - 1);
+    if (up ? betweenBars.some((b) => b.close < level * 0.99) : betweenBars.some((b) => b.close > level * 1.01)) {
+      continue;
+    }
+
+    const mid = (latest.high + latest.low) / 2;
+    if (requireFailure) {
+      if (up) {
+        if (latest.close >= level * 0.99 || latest.close >= latest.open) continue;
+        if (latest.close > mid || latest.close <= rangeLow) continue;
+      } else {
+        if (latest.close <= level * 1.01 || latest.close <= latest.open) continue;
+        if (latest.close < mid || latest.close >= rangeHigh) continue;
+      }
+    } else if (up) {
+      if (latest.close < level || latest.close > level * 1.01) continue;
+    } else if (latest.close > level || latest.close < level * 0.99) {
+      continue;
+    }
+
+    let trapIdx = bIdx;
+    for (let i = bIdx + 1; i < n; i += 1) {
+      if (up ? windowBars[i].high > windowBars[trapIdx].high : windowBars[i].low < windowBars[trapIdx].low) {
+        trapIdx = i;
+      }
+    }
+    const trapBar = windowBars[trapIdx];
+
+    return {
+      patternBars: windowBars.slice(rangeStart),
+      latest,
+      side,
+      rangeStartDate: rangeBars[0].date,
+      rangeEndDate: rangeBars[rangeBars.length - 1].date,
+      rangeHigh: round(rangeHigh, 4),
+      rangeLow: round(rangeLow, 4),
+      level: round(level, 4),
+      breakDate: breakBar.date,
+      breakPrice: round(breakBar.close, 4),
+      breakIndex: bIdx - rangeStart,
+      trapDate: trapBar.date,
+      trapExtreme: round(up ? trapBar.high : trapBar.low, 4),
+      trapIndex: trapIdx - rangeStart,
+      barsToFailure: n - 1 - bIdx,
+    };
+  }
+
+  return null;
+}
