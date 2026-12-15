@@ -2,6 +2,15 @@ import { describe, expect, it } from 'vitest';
 import { loadSourceFunctions } from './scannerDrawingTestHarness';
 import { chartPatternScannerDefinitions, runChartPatternScanner } from '@/features/chartPatterns';
 import { buildScaleX, buildScaleY } from '@/engine/ScaleManager';
+import {
+  resolveMeasuredMoveTarget,
+  resolvePatternTriggers,
+  shouldDrawPatternZone,
+} from '@/features/chartPatterns/overlayLevels';
+import {
+  DARK_PATTERN_OVERLAY_PALETTE,
+  LIGHT_PATTERN_OVERLAY_PALETTE,
+} from '@/features/chartPatterns/overlayPalette';
 
 const canvas = loadSourceFunctions('src/components/ChartCanvas.tsx', [
   'geometryToMultiAnchorDrawing', 'buildScannerOverlayDrawings', 'buildScannerPatternMapGeometryDrawings',
@@ -84,14 +93,15 @@ describe('scanner geometry conversion', () => {
   });
 
   it('emits shaded consolidation bounding zones, horizontal pivot lines, and breakout markers', () => {
+    // OV-1: the box is kept where it matches the shape (flat boundaries); the sloped-flag
+    // case that used to carry this assertion is covered in the OV-1 block below.
     const fixture = {
       ...overlay({
-        family: 'flag',
-        zones: [{ id: 'consolidation-zone', label: 'Flag consolidation', role: 'base', startDate: bars[5].date, endDate: bars[12].date, low: 98, high: 112 }],
+        family: 'range',
+        zones: [{ id: 'consolidation-zone', label: 'Range base', role: 'base', startDate: bars[5].date, endDate: bars[12].date, low: 98, high: 112 }],
         trendLines: [
-          { id: 'pole', role: 'pole', start: point(0, 90), end: point(5, 114) },
-          { id: 'upper', role: 'upper', start: point(5, 112), end: point(12, 108), extendRight: true },
-          { id: 'lower', role: 'lower', start: point(5, 102), end: point(12, 98), extendRight: true },
+          { id: 'upper', role: 'upper', start: point(5, 112), end: point(12, 112), extendRight: true },
+          { id: 'lower', role: 'lower', start: point(5, 98), end: point(12, 98), extendRight: true },
         ],
       }),
       levels: [{ label: 'Breakout', value: 112 }],
@@ -307,7 +317,147 @@ describe('scanner geometry conversion', () => {
       (l: { lineStyle: string; lineWidth: number; color: string }) =>
         l.lineStyle === 'dotted' && l.lineWidth === 1.2 && l.color === '#a8646a',
     )).toBe(true);
+    // OV-1: the pattern label ends with the entry's quality score.
     expect(failedMapDrawings.find((d: { id: string }) => d.id.includes(':geometry-label:pattern'))?.text)
-      .toBe('Ascending Triangle [Failed]');
+      .toBe('Ascending Triangle [Failed] · Q76');
+  });
+});
+
+describe('OV-1: de-cluttered labels, shape-true boxes, and developing trigger / target', () => {
+  type Drawing = { id: string; kind: string; text?: string; barIndex?: number; price?: number;
+    startIndex?: number; startPrice?: number; endIndex?: number; endPrice?: number };
+  const indexOf = (date: string) => bars.findIndex((bar) => bar.date === date);
+
+  // Converging coil: upper 118 -> 112 and lower 92 -> 98 over bars 2..14, so at the
+  // detection bar (20) the extrapolated edges are 109 and 101; the close is 105.
+  const coilGeometry = {
+    family: 'coil',
+    trendLines: [
+      { id: 'upper-boundary', label: 'Coil upper boundary', role: 'upper', start: point(2, 118), end: point(14, 112), extendRight: true },
+      { id: 'lower-boundary', label: 'Coil lower boundary', role: 'lower', start: point(2, 92), end: point(14, 98), extendRight: true },
+    ],
+    zones: [{ id: 'coil-base', label: 'Contracting range', role: 'base', startDate: bars[2].date, endDate: bars[14].date, low: 92, high: 118 }],
+    labels: [{ id: 'pattern', text: 'Coil / Volatility Squeeze', point: point(20, 105) }],
+  };
+  const coilOverlay = {
+    ...overlay(coilGeometry),
+    direction: 'neutral',
+    score: 76,
+    lifecycleStage: 'developing',
+    breakoutDistancePct: 4.2,
+  };
+
+  const triangleGeometry = {
+    family: 'triangle',
+    trendLines: [
+      { id: 'upper', label: 'Resistance', role: 'resistance', start: point(2, 118), end: point(18, 118), extendRight: false },
+      { id: 'lower', label: 'Rising support', role: 'lower', start: point(2, 95), end: point(18, 114), extendRight: false },
+    ],
+    labels: [{ id: 'pattern', text: 'Ascending Triangle', point: point(18, 118) }],
+  };
+  const triangleOverlay = {
+    ...overlay(triangleGeometry),
+    lifecycleStage: 'near-breakout',
+    breakoutDistancePct: 1.4,
+    levels: [{ label: 'Breakout', value: 118 }],
+  };
+
+  it('drops the flat base box and boundary captions for a sloped enclosure, keeping one pattern label above it', () => {
+    const drawings: Drawing[] = canvas.buildScannerOverlayDrawings(coilOverlay, instrument, bars);
+    expect(drawings.some((d) => d.kind === 'rect')).toBe(false);
+    expect(drawings.filter((d) => d.id.includes(':trend:'))).toHaveLength(2);
+    expect(drawings.some((d) => d.id.includes(':trend-label:') || d.id.includes(':zone-label:'))).toBe(false);
+    const label = drawings.find((d) => d.id.includes(':geometry-label:pattern'))!;
+    expect(label.text).toBe('Coil / Volatility Squeeze [Developing · 4.2%] · Q76');
+    expect(label.barIndex).toBe(2);
+    expect(label.price).toBeCloseTo(118 + 26 * 0.06, 6);
+  });
+
+  it('keeps neckline captions and the labels of multi-zone bases', () => {
+    const drawings: Drawing[] = canvas.buildScannerOverlayDrawings(overlay({
+      family: 'generic',
+      trendLines: [{ id: 'neck', label: 'Neckline', role: 'neckline', start: point(3, 97), end: point(15, 97) }],
+      zones: [
+        { id: 't1', label: 'T1 (-12%)', role: 'base', startDate: bars[2].date, endDate: bars[6].date, low: 90, high: 110 },
+        { id: 't2', label: 'T2 (-6%)', role: 'base', startDate: bars[8].date, endDate: bars[12].date, low: 96, high: 108 },
+      ],
+    }), instrument, bars);
+    expect(drawings.find((d) => d.id.includes(':trend-label:neck'))?.text).toBe('Neckline');
+    expect(drawings.filter((d) => d.id.includes(':zone-label:')).map((d) => d.text)).toEqual(['T1 (-12%)', 'T2 (-6%)']);
+    expect(drawings.filter((d) => d.kind === 'rect')).toHaveLength(2);
+  });
+
+  it('draws both edges of a two-sided developing setup as BO triggers, with no measured target', () => {
+    const drawings: Drawing[] = canvas.buildScannerOverlayDrawings(coilOverlay, instrument, bars);
+    expect(drawings.find((d) => d.id.endsWith(':trigger:up'))).toMatchObject({
+      kind: 'ray', startIndex: 14, endIndex: 20, startPrice: 109, endPrice: 109,
+    });
+    expect(drawings.find((d) => d.id.endsWith(':trigger:down'))).toMatchObject({
+      kind: 'ray', startIndex: 14, endIndex: 20, startPrice: 101, endPrice: 101,
+    });
+    expect(drawings.find((d) => d.id.endsWith(':trigger-label:up'))?.text).toBe('BO↑ 109.00 (+3.8%)');
+    expect(drawings.find((d) => d.id.endsWith(':trigger-label:down'))?.text).toBe('BO↓ 101.00 (-3.8%)');
+    expect(drawings.some((d) => d.id.includes(':measured-target'))).toBe(false);
+  });
+
+  it('draws one BO trigger and a measured-move target for a directional developing setup', () => {
+    const drawings: Drawing[] = canvas.buildScannerOverlayDrawings(triangleOverlay, instrument, bars);
+    expect(drawings.find((d) => d.id.endsWith(':trigger:up'))).toMatchObject({
+      kind: 'ray', startIndex: 18, endIndex: 20, startPrice: 118,
+    });
+    expect(drawings.find((d) => d.id.endsWith(':trigger-label:up'))?.text).toBe('BO 118.00 (+12.4%)');
+    // Height at the pattern start (bar 2): 118 - 95 = 23, so target 118 + 23.
+    expect(drawings.find((d) => d.id.endsWith(':measured-target'))).toMatchObject({ kind: 'ray', startPrice: 141, endPrice: 141 });
+    expect(drawings.find((d) => d.id.endsWith(':measured-target-label'))?.text).toBe('T 141.00 (measured, +34.3%)');
+    expect(drawings.some((d) => d.id.includes(':level:'))).toBe(false);
+    expect(drawings.some((d) => d.id.includes(':breakout-marker'))).toBe(false);
+  });
+
+  it('honours the breakout-level and target display switches and skips the measured target when the pattern has its own', () => {
+    const noLevels: Drawing[] = canvas.buildScannerOverlayDrawings({
+      ...triangleOverlay,
+      targetDisplay: 'none',
+      drawingOptions: { showBreakoutLevels: false },
+    }, instrument, bars);
+    expect(noLevels.some((d) => d.id.includes(':trigger'))).toBe(false);
+    expect(noLevels.some((d) => d.id.includes(':measured-target'))).toBe(false);
+
+    const ownTarget: Drawing[] = canvas.buildScannerOverlayDrawings({
+      ...triangleOverlay,
+      geometry: { ...triangleGeometry, targetProjection: { breakoutPrice: 118, targetPrice: 130, stopLossPrice: 100, patternHeight: 12 } },
+    }, instrument, bars);
+    expect(ownTarget.some((d) => d.id.includes(':measured-target'))).toBe(false);
+    expect(ownTarget.some((d) => d.id.endsWith(':target-price'))).toBe(true);
+
+    const confirmed: Drawing[] = canvas.buildScannerOverlayDrawings({ ...triangleOverlay, lifecycleStage: 'confirmed' }, instrument, bars);
+    expect(confirmed.some((d) => d.id.includes(':trigger') || d.id.includes(':measured-target'))).toBe(false);
+  });
+
+  it('agrees with the shared overlayLevels helper used by the chart cards', () => {
+    expect(resolvePatternTriggers({ direction: 'neutral', geometry: coilGeometry as never, indexOf, atIndex: 20 }))
+      .toEqual([{ side: 'up', price: 109 }, { side: 'down', price: 101 }]);
+    expect(resolveMeasuredMoveTarget({ direction: 'neutral', geometry: coilGeometry as never, indexOf, atIndex: 20 })).toBeNull();
+    const directional = { direction: 'bullish' as const, breakoutLevel: 118, geometry: triangleGeometry as never, indexOf, atIndex: 20 };
+    expect(resolvePatternTriggers(directional)).toEqual([{ side: 'up', price: 118 }]);
+    expect(resolveMeasuredMoveTarget(directional)).toBe(141);
+    expect(shouldDrawPatternZone(coilGeometry.zones[0] as never, coilGeometry as never)).toBe(false);
+  });
+
+  it('OV-2: uses the light palette when given one and the dark colours otherwise', () => {
+    const light = canvas.buildScannerOverlayDrawings(coilOverlay, instrument, bars, { palette: LIGHT_PATTERN_OVERLAY_PALETTE });
+    const lightLines = light.filter((d: Drawing & { color?: string }) => d.id.includes(':trend:'));
+    expect(lightLines.map((d: { color: string }) => d.color)).toEqual(['#b45309', '#b45309']);
+    expect(light.find((d: Drawing) => d.id.endsWith(':trigger-label:up'))?.color).toBe('#b45309');
+
+    const lightTarget = canvas.buildScannerOverlayDrawings(triangleOverlay, instrument, bars, { palette: LIGHT_PATTERN_OVERLAY_PALETTE });
+    expect(lightTarget.find((d: Drawing) => d.id.endsWith(':trigger:up'))?.color).toBe('#047857');
+    expect(lightTarget.find((d: Drawing) => d.id.endsWith(':measured-target'))?.color).toBe('#15803d');
+
+    const dark = canvas.buildScannerOverlayDrawings(coilOverlay, instrument, bars);
+    expect(dark.filter((d: Drawing) => d.id.includes(':trend:')).map((d: { color: string }) => d.color))
+      .toEqual(['#f0c34e', '#f0c34e']);
+    expect(canvas.buildScannerOverlayDrawings(triangleOverlay, instrument, bars)
+      .find((d: Drawing) => d.id.endsWith(':measured-target'))?.color).toBe('#22c55e');
+    expect(canvas.getScannerOverlayColor('neutral', undefined, DARK_PATTERN_OVERLAY_PALETTE)).toBe('#f0c34e');
   });
 });

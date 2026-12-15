@@ -1,3 +1,14 @@
+import {
+  resolveMeasuredMoveTarget,
+  resolvePatternTriggers,
+  shouldDrawPatternZone,
+  type PatternLevelInput,
+  type PatternTrigger,
+} from '@/features/chartPatterns/overlayLevels';
+import {
+  DARK_PATTERN_CARD_PALETTE,
+  type PatternOverlayPalette,
+} from '@/features/chartPatterns/overlayPalette';
 import type {
   ChartPatternLifecycleStage,
 } from '@/features/chartPatterns/types';
@@ -114,19 +125,21 @@ export interface PaginatedPatternResults<T> {
 export function resolveMiniCardLifecycleStyle(
   direction: ScannerDirection | undefined,
   stage: ChartPatternLifecycleStage | undefined,
+  // OV-2: theme-aware colours; the default is the unchanged dark-theme card palette.
+  palette: Readonly<PatternOverlayPalette> = DARK_PATTERN_CARD_PALETTE,
 ): MiniCardLifecycleStyle {
   const directionColor =
     direction === 'bullish'
-      ? '#10b981'
+      ? palette.bullish
       : direction === 'bearish'
-        ? '#ef4444'
-        : '#f59e0b';
+        ? palette.bearish
+        : palette.neutral;
 
   if (stage === 'target-reached') {
     return {
-      stroke: '#5a9e82',
+      stroke: palette.targetReached,
       strokeWidth: 1.2,
-      zoneFill: '#5a9e82',
+      zoneFill: palette.targetReached,
       zoneFillOpacity: 0.1,
       isDeveloping: false,
       isTerminal: true,
@@ -135,10 +148,10 @@ export function resolveMiniCardLifecycleStyle(
 
   if (stage === 'failed') {
     return {
-      stroke: '#a8646a',
+      stroke: palette.failed,
       strokeWidth: 1.2,
       strokeDasharray: '2,2',
-      zoneFill: '#a8646a',
+      zoneFill: palette.failed,
       zoneFillOpacity: 0.1,
       isDeveloping: false,
       isTerminal: true,
@@ -147,10 +160,10 @@ export function resolveMiniCardLifecycleStyle(
 
   if (stage === 'expired') {
     return {
-      stroke: '#7f8a99',
+      stroke: palette.expired,
       strokeWidth: 1.2,
       strokeDasharray: '2,2',
-      zoneFill: '#7f8a99',
+      zoneFill: palette.expired,
       zoneFillOpacity: 0.08,
       isDeveloping: false,
       isTerminal: true,
@@ -224,8 +237,9 @@ export function sliceMiniChartBars(
 export function buildMiniChartCardScene(
   allBars: readonly EodBar[],
   result: ScannerResult,
-  options?: { width?: number; height?: number; maxBars?: number },
+  options?: { width?: number; height?: number; maxBars?: number; palette?: Readonly<PatternOverlayPalette> },
 ): MiniChartCardScene | null {
+  const palette = options?.palette ?? DARK_PATTERN_CARD_PALETTE;
   if (allBars.length === 0) return null;
 
   const width = options?.width ?? MINI_CHART_DEFAULT_WIDTH;
@@ -263,6 +277,33 @@ export function buildMiniChartCardScene(
 
   const pattern = result.chartPattern;
   const geometry = pattern?.geometry;
+
+  // OV-1: forming / near-breakout cards show their trigger(s) and, when the pattern has no
+  // target of its own, a measured-move target. Display only; same rules as the chart.
+  const stage = pattern?.lifecycle?.stage;
+  const isDevelopingStage = stage === 'developing' || stage === 'near-breakout';
+  const ownTargetPrice = pattern?.targetPrice ?? geometry?.targetProjection?.targetPrice;
+  let developingTriggers: PatternTrigger[] = [];
+  let measuredTarget: number | null = null;
+  if (pattern && isDevelopingStage) {
+    const levelInput: PatternLevelInput = {
+      direction: result.direction,
+      breakoutLevel: pattern.breakoutLevel,
+      necklineLevel: pattern.necklineLevel,
+      resistanceLevel: pattern.resistanceLevel,
+      supportLevel: pattern.supportLevel,
+      geometry,
+      indexOf: (date) => findNearestIndexOnOrBefore(allBars, date),
+      atIndex: Math.max(0, findNearestIndexOnOrBefore(allBars, result.date)),
+    };
+    developingTriggers = resolvePatternTriggers(levelInput);
+    if (!(typeof ownTargetPrice === 'number' && Number.isFinite(ownTargetPrice))) {
+      measuredTarget = resolveMeasuredMoveTarget(levelInput);
+    }
+  }
+  developingTriggers.forEach((trigger) => expandDomain(trigger.price));
+  expandDomain(measuredTarget ?? undefined);
+
   expandDomain(pattern?.breakoutLevel);
   expandDomain(pattern?.supportLevel);
   expandDomain(pattern?.resistanceLevel);
@@ -313,12 +354,14 @@ export function buildMiniChartCardScene(
     };
   });
 
-  const style = resolveMiniCardLifecycleStyle(result.direction, pattern?.lifecycle?.stage);
+  const style = resolveMiniCardLifecycleStyle(result.direction, pattern?.lifecycle?.stage, palette);
 
   const zones: MiniChartZone[] = [];
   if (geometry?.zones) {
     for (const zone of geometry.zones) {
       if (!Number.isFinite(zone.low) || !Number.isFinite(zone.high)) continue;
+      // OV-1: a flat base box contradicts sloped boundaries, so it is not drawn for them.
+      if (!shouldDrawPatternZone(zone, geometry)) continue;
       const startIdx = findClampedDateIndex(bars, zone.startDate);
       const endIdx = findClampedDateIndex(bars, zone.endDate);
       if (startIdx < 0 || endIdx < 0) continue;
@@ -384,7 +427,20 @@ export function buildMiniChartCardScene(
     });
   };
 
-  pushLevel('breakout', 'BO', pattern?.breakoutLevel, style.stroke, style.isDeveloping ? '4,3' : '3,2');
+  if (developingTriggers.length > 0) {
+    developingTriggers.forEach((trigger) => {
+      const twoSided = developingTriggers.length > 1;
+      pushLevel(
+        twoSided ? `breakout-${trigger.side}` : 'breakout',
+        twoSided ? (trigger.side === 'up' ? 'BO↑' : 'BO↓') : 'BO',
+        trigger.price,
+        style.stroke,
+        '4,3',
+      );
+    });
+  } else {
+    pushLevel('breakout', 'BO', pattern?.breakoutLevel, style.stroke, style.isDeveloping ? '4,3' : '3,2');
+  }
   if (trendLines.length === 0) {
     pushLevel('resistance', 'R', pattern?.resistanceLevel, style.stroke, '3,2');
     pushLevel('support', 'S', pattern?.supportLevel, style.stroke, '3,2');
@@ -393,8 +449,8 @@ export function buildMiniChartCardScene(
   const targetPrice = pattern?.targetPrice ?? geometry?.targetProjection?.targetPrice;
   const stopPrice = pattern?.stopLossPrice ?? geometry?.targetProjection?.stopLossPrice;
   if (!style.isTerminal) {
-    pushLevel('target', 'T', targetPrice, '#22c55e', '2,2');
-    pushLevel('stop', 'SL', stopPrice, '#f87171', '2,2');
+    pushLevel('target', 'T', targetPrice ?? measuredTarget ?? undefined, palette.target, '2,2');
+    pushLevel('stop', 'SL', stopPrice, palette.stop, '2,2');
   }
 
   const pivotDots: MiniChartPivotDot[] = [];
@@ -410,7 +466,7 @@ export function buildMiniChartCardScene(
         cx: toX(idx),
         cy: clampCoord(toY(marker.price), plotTop, plotBottom),
         label: marker.label,
-        color: isBreakout ? '#f59e0b' : style.stroke,
+        color: isBreakout ? palette.breakoutAccent : style.stroke,
         isBreakout,
       });
     }

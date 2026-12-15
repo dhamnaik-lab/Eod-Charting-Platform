@@ -14,6 +14,13 @@ import {
 import { CUSTOM_FORMULA_SCANNER_ID } from '@/features/scanner/scannerRunner';
 import type { EodBar, ScannerResult } from '@/features/scanner/types';
 import type { InstrumentKey, Watchlist } from '@/platform';
+import { getChartTheme } from '@/features/app/themeService';
+import {
+  DARK_PATTERN_CARD_PALETTE,
+  LIGHT_PATTERN_OVERLAY_PALETTE,
+  isLightBackground,
+} from '@/features/chartPatterns/overlayPalette';
+import { useUiStore } from '@/store/uiStore';
 
 export interface PatternChartCardProps {
   result: ScannerResult;
@@ -25,6 +32,13 @@ export interface PatternChartCardProps {
   onOpenChart: (result: ScannerResult) => void;
   onCreateAlert?: (result: ScannerResult) => void;
   onAddToWatchlist?: (watchlistId: number, instrument: InstrumentKey) => void;
+  /** OV-2: force light/dark card colours; defaults to the active app theme. */
+  lightTheme?: boolean;
+}
+
+/** OV-2: read without a hook so the card stays a plain function; updates on next render. */
+function isActiveThemeLight(): boolean {
+  return isLightBackground(getChartTheme(useUiStore.getState().currentTheme).background);
 }
 
 export function PatternChartCard({
@@ -37,8 +51,11 @@ export function PatternChartCard({
   onOpenChart,
   onCreateAlert,
   onAddToWatchlist,
+  lightTheme,
 }: PatternChartCardProps) {
-  const scene = bars && bars.length > 0 ? buildMiniChartCardScene(bars, result) : null;
+  const light = lightTheme ?? isActiveThemeLight();
+  const palette = light ? LIGHT_PATTERN_OVERLAY_PALETTE : DARK_PATTERN_CARD_PALETTE;
+  const scene = bars && bars.length > 0 ? buildMiniChartCardScene(bars, result, { palette }) : null;
 
   const pattern = result.chartPattern;
   const stage = pattern?.lifecycle?.stage;
@@ -60,11 +77,11 @@ export function PatternChartCard({
           </span>
         </div>
         {stage ? (
-          <span style={stageBadgeStyle(stage)} data-testid="card-lifecycle-badge">
+          <span style={readableBadgeStyle(stageBadgeStyle(stage), light)} data-testid="card-lifecycle-badge">
             {formatLifecycleStageBadgeText(stage)}
           </span>
         ) : result.direction ? (
-          <span style={directionBadgeStyle(result.direction)}>
+          <span style={readableBadgeStyle(directionBadgeStyle(result.direction), light)}>
             {result.direction}
           </span>
         ) : null}
@@ -390,6 +407,25 @@ const secondaryActionButtonStyle: React.CSSProperties = {
   fontWeight: 700,
   cursor: 'pointer',
 };
+
+/**
+ * OV-2: on a light theme the badge text uses a darker shade of the same hue so it stays
+ * readable on white; the tinted background and border are unchanged.
+ */
+const LIGHT_BADGE_TEXT: Readonly<Record<string, string>> = {
+  '#34d399': '#047857',
+  '#f87171': '#b91c1c',
+  '#f59e0b': '#b45309',
+  '#60a5fa': '#1d4ed8',
+  '#4ade80': '#15803d',
+  '#94a3b8': '#475569',
+};
+
+function readableBadgeStyle(style: React.CSSProperties, light: boolean): React.CSSProperties {
+  if (!light || typeof style.color !== 'string') return style;
+  const darker = LIGHT_BADGE_TEXT[style.color];
+  return darker ? { ...style, color: darker } : style;
+}
 
 function directionBadgeStyle(direction: 'bullish' | 'bearish' | 'neutral'): React.CSSProperties {
   const base: React.CSSProperties = {
