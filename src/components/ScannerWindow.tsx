@@ -2,6 +2,7 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { getLoadedScannerPriceBasis, resolveScannerOverlayPriceBasis } from '@/features/scanner/scannerChartPriceBasis';
 import type { NativePriceBasis } from '@/features/scanner/nativeScanContract';
 import { FloatingWindow } from '@/components/FloatingWindow';
+import { PatternChartCardGrid, type PatternCardPageSize } from '@/components/PatternChartCardGrid';
 import { readAppSettings, readExchangeChoices, scannerExchange, writeAppSettings } from '@/features/app/appSettingsService';
 import {
   applyEodAlertTriggersToRules,
@@ -103,6 +104,11 @@ import {
   type ResultRecencyFilter,
   type ResultScaleFilter,
 } from '@/features/scanner/patternScannerPresets';
+import {
+  SHARED_BAR_CACHE_MAX_ENTRIES,
+  mergeBoundedBarCache,
+  paginatePatternResults,
+} from '@/features/scanner/miniChartCardGeometry';
 import type { ChartPatternLifecycleStage } from '@/features/chartPatterns/types';
 import { isNativeCustomSignalSelection } from '@/features/scanner/nativeCustomSignals';
 import { readNativeScannerCapabilities } from '@/platform/nativeScannerBridge';
@@ -127,6 +133,7 @@ type UniverseSource = 'active-chart' | 'symbol-list' | 'watchlists';
 type ResultFamilyFilter = 'all' | 'core' | 'gap' | 'reversal' | 'continuation' | 'neutral-bilateral';
 type ResultDirectionFilter = 'all' | 'bullish' | 'bearish' | 'neutral';
 type ResultViewPreset = 'compact' | 'pattern-detail' | 'values' | 'debug';
+type ResultsLayoutMode = 'table' | 'cards';
 type AlertReviewTab = 'latest' | 'history';
 type ScannerExecutionMode = 'responsive' | 'fast';
 type FormulaScannerInputs = Pick<FormulaScannerRunRequest, 'formula' | 'formulaName' | 'predicate' | 'toDate' | 'lookbackBars'> & {
@@ -230,6 +237,11 @@ export function ScannerWindow() {
   });
   const [formulaResults, setFormulaResults] = useState(false);
   const [resultView, setResultView] = useState<ResultViewPreset>('values');
+  const [resultsLayout, setResultsLayout] = useState<ResultsLayoutMode>('table');
+  const [cardPage, setCardPage] = useState(1);
+  const [cardPageSize, setCardPageSize] = useState<PatternCardPageSize>(12);
+  const [cardLoadingKeys, setCardLoadingKeys] = useState<Set<string>>(() => new Set());
+  const cardBarsHydrationIdRef = useRef(0);
   const resultsTableView = formulaResults ? 'values' : resultView;
   const [activeAlertReviewTab, setActiveAlertReviewTab] = useState<AlertReviewTab>('latest');
   const [priorityFilter, setPriorityFilter] = useState<ScannerPriorityFilter>('all');
@@ -426,6 +438,26 @@ export function ScannerWindow() {
     }
     return targets;
   }, [statsScopedResults, effectiveStatsBarsMap]);
+  const currentCardPageItems = useMemo(
+    () => paginatePatternResults(displayedResults, cardPage, cardPageSize).items,
+    [displayedResults, cardPage, cardPageSize],
+  );
+  const missingCardPageTargets = useMemo(() => {
+    if (resultsLayout !== 'cards' || formulaResults) return [];
+    const seen = new Set<string>();
+    const targets: Array<{ exchange: string; symbol: string; key: string }> = [];
+    for (const result of currentCardPageItems) {
+      const key = getInstrumentBarsKey(result.exchange, result.symbol);
+      if (seen.has(key) || effectiveStatsBarsMap.has(key)) continue;
+      seen.add(key);
+      targets.push({ exchange: result.exchange, symbol: result.symbol, key });
+    }
+    return targets;
+  }, [resultsLayout, formulaResults, currentCardPageItems, effectiveStatsBarsMap]);
+  const missingCardPageTargetsKey = useMemo(
+    () => missingCardPageTargets.map((target) => target.key).join('|'),
+    [missingCardPageTargets],
+  );
   const patternOutcomeStats = useMemo(
     () =>
       patternStatsExpanded && statsScopedResults.length > 0
@@ -659,9 +691,102 @@ export function ScannerWindow() {
 
   useEffect(() => {
     patternStatsHydrationIdRef.current += 1;
+    cardBarsHydrationIdRef.current += 1;
     setPatternStatsBars(new Map());
     setPatternStatsLoading(false);
-  }, [snapshot?.activeDatabasePath]);
+    setCardLoadingKeys(new Set());
+  }, [snapshot?.activeDatabasePath, resultPriceBasis]);
+
+  useEffect(() => {
+    setCardPage(1);
+  }, [
+    familyFilter,
+    directionFilter,
+    lifecycleStageFilter,
+    scaleFilter,
+    minScore,
+    maxBreakoutDistanceInput,
+    minVolumeRatioInput,
+    recencyFilter,
+    cardPageSize,
+    results,
+  ]);
+
+  useEffect(() => {
+    if (
+      !isOpen ||
+      activeSection !== 'results' ||
+      formulaResults ||
+      resultsLayout !== 'cards' ||
+      missingCardPageTargets.length === 0
+    ) {
+      return;
+    }
+    const api = getDesktopApi();
+    const scanDatabasePath = snapshot?.activeDatabasePath ?? null;
+    if (!api || !scanDatabasePath) return;
+
+    let cancelled = false;
+    const requestId = cardBarsHydrationIdRef.current + 1;
+    cardBarsHydrationIdRef.current = requestId;
+    const databaseGuard = createScanDatabaseGuard(scanDatabasePath, useChartStore);
+    const targetsToLoad = [...missingCardPageTargets];
+    setCardLoadingKeys(new Set(targetsToLoad.map((target) => target.key)));
+
+    void (async () => {
+      try {
+        const loaded = new Map<string, EodBar[]>();
+        const adjusted = resultPriceBasis === 'adjusted';
+        for (const target of targetsToLoad) {
+          if (cancelled || databaseGuard.changed || cardBarsHydrationIdRef.current !== requestId) {
+            return;
+          }
+          try {
+            const data = await api.getEodData({
+              symbol: target.symbol,
+              exchange: target.exchange,
+              to: toDate || undefined,
+              databasePath: scanDatabasePath,
+              ...(adjusted
+                ? { adjusted: true, includeDividendAdjustments: false, includeRightsAdjustments: true }
+                : { adjusted: false }),
+            });
+            if (cancelled || databaseGuard.changed || cardBarsHydrationIdRef.current !== requestId) {
+              return;
+            }
+            const bars = mapEodRowsToScannerBars(target.symbol, data.bars, null);
+            loaded.set(target.key, bars);
+          } catch {
+            loaded.set(target.key, []);
+          }
+        }
+        if (!cancelled && !databaseGuard.changed && cardBarsHydrationIdRef.current === requestId && loaded.size > 0) {
+          setPatternStatsBars((current) =>
+            mergeBoundedBarCache(current, loaded, SHARED_BAR_CACHE_MAX_ENTRIES),
+          );
+        }
+      } finally {
+        databaseGuard.dispose();
+        if (!cancelled && cardBarsHydrationIdRef.current === requestId) {
+          setCardLoadingKeys(new Set());
+        }
+      }
+    })();
+
+    return () => {
+      cancelled = true;
+      databaseGuard.dispose();
+    };
+  }, [
+    isOpen,
+    activeSection,
+    formulaResults,
+    resultsLayout,
+    missingCardPageTargetsKey,
+    snapshot?.activeDatabasePath,
+    resultPriceBasis,
+    toDate,
+  ]);
 
   // A native scan is bound to one registered database selection. The default
   // TypeScript scanner is not changed by this opt-in cancellation guard.
@@ -927,7 +1052,9 @@ export function ScannerWindow() {
     setResultPriceBasis('raw');
     setResults([]);
     patternStatsHydrationIdRef.current += 1;
+    cardBarsHydrationIdRef.current += 1;
     setPatternStatsBars(new Map());
+    setCardLoadingKeys(new Set());
     setErrors([]);
     setStatus('Preparing formula scan…');
     const scanStartedAt = Date.now();
@@ -1026,7 +1153,9 @@ export function ScannerWindow() {
     setErrors([]);
     setResults([]);
     patternStatsHydrationIdRef.current += 1;
+    cardBarsHydrationIdRef.current += 1;
     setPatternStatsBars(new Map());
+    setCardLoadingKeys(new Set());
     setFormulaResults(false);
     setResultPriceBasis(scanPriceBasis);
     setAlertTriggers([]);
@@ -1519,11 +1648,9 @@ export function ScannerWindow() {
         }
       }
       if (!databaseGuard.changed && patternStatsHydrationIdRef.current === requestId && loaded.size > 0) {
-        setPatternStatsBars((current) => {
-          const next = new Map(current);
-          loaded.forEach((value, key) => next.set(key, value));
-          return next;
-        });
+        setPatternStatsBars((current) =>
+          mergeBoundedBarCache(current, loaded, Math.max(SHARED_BAR_CACHE_MAX_ENTRIES, current.size + loaded.size)),
+        );
       }
     } catch (error) {
       if (!databaseGuard.changed && patternStatsHydrationIdRef.current === requestId) {
@@ -2142,6 +2269,31 @@ export function ScannerWindow() {
                 </div>
               ) : null}
               {!formulaResults ? <div style={filterBarStyle}>
+                <div
+                  style={layoutToggleGroupStyle}
+                  role="group"
+                  aria-label="Results display layout"
+                  data-testid="scanner-results-layout-toggle"
+                >
+                  <button
+                    type="button"
+                    data-testid="scanner-layout-table-button"
+                    style={dailyPresetButtonStyle(resultsLayout === 'table')}
+                    aria-pressed={resultsLayout === 'table'}
+                    onClick={() => setResultsLayout('table')}
+                  >
+                    Table View
+                  </button>
+                  <button
+                    type="button"
+                    data-testid="scanner-layout-cards-button"
+                    style={dailyPresetButtonStyle(resultsLayout === 'cards')}
+                    aria-pressed={resultsLayout === 'cards'}
+                    onClick={() => setResultsLayout('cards')}
+                  >
+                    Chart Cards
+                  </button>
+                </div>
                 <label style={filterFieldStyle}>
                   <span style={labelStyle}>Family</span>
                   <select
@@ -2206,19 +2358,21 @@ export function ScannerWindow() {
                     <option value="major">Major</option>
                   </select>
                 </label>
-                <label style={filterFieldStyle}>
-                  <span style={labelStyle}>View</span>
-                  <select
-                    style={filterInputStyle}
-                    value={resultView}
-                    onChange={(event) => setResultView(event.target.value as ResultViewPreset)}
-                  >
-                    <option value="compact">Compact</option>
-                    <option value="pattern-detail">Pattern Detail</option>
-                    <option value="values">Values</option>
-                    <option value="debug">Debug</option>
-                  </select>
-                </label>
+                {resultsLayout === 'table' ? (
+                  <label style={filterFieldStyle}>
+                    <span style={labelStyle}>View</span>
+                    <select
+                      style={filterInputStyle}
+                      value={resultView}
+                      onChange={(event) => setResultView(event.target.value as ResultViewPreset)}
+                    >
+                      <option value="compact">Compact</option>
+                      <option value="pattern-detail">Pattern Detail</option>
+                      <option value="values">Values</option>
+                      <option value="debug">Debug</option>
+                    </select>
+                  </label>
+                ) : null}
                 <label style={compactFilterFieldStyle}>
                   <span style={labelStyle}>Min Score</span>
                   <input
@@ -2555,132 +2709,149 @@ export function ScannerWindow() {
                 </div>
               ) : null}
 
-              <div style={tableWrapStyle}>
-                <table style={tableStyle}>
-                  <thead>
-                    <tr>
-                      <th style={thStyle}>Symbol</th>
-                      <th style={thStyle}>Scanner</th>
-                      <th style={thStyle}>Direction</th>
-                      <th style={thStyle}>Score</th>
-                      <th style={thStyle}>Date</th>
-                      {resultsTableView === 'compact' ? null : <th style={thStyle}>Reasons</th>}
-                      {resultsTableView === 'pattern-detail' ? <th style={thStyle}>Pattern Detail</th> : null}
-                      {resultsTableView === 'values' || resultsTableView === 'debug' ? <th style={thStyle}>Values</th> : null}
-                      {resultsTableView === 'debug' ? (
-                        <>
-                          <th style={thStyle}>Scanner Id</th>
-                          <th style={thStyle}>Source</th>
-                          <th style={thStyle}>Generated</th>
-                        </>
-                      ) : null}
-                      <th style={thStyle}>Chart</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {displayedResults.length === 0 ? (
+              {!formulaResults && resultsLayout === 'cards' ? (
+                <PatternChartCardGrid
+                  results={displayedResults}
+                  totalUnfilteredCount={results.length}
+                  barsMap={effectiveStatsBarsMap}
+                  loadingKeys={cardLoadingKeys}
+                  page={cardPage}
+                  pageSize={cardPageSize}
+                  selectedResultKey={selectedPatternMapResultKey}
+                  getResultKey={scannerResultKey}
+                  onPageChange={setCardPage}
+                  onPageSizeChange={setCardPageSize}
+                  onOpenChart={(result) => void handleShowOnChart(result)}
+                  onCreateAlert={(result) => void handleCreateScannerAlert(result)}
+                />
+              ) : (
+                <div style={tableWrapStyle}>
+                  <table style={tableStyle}>
+                    <thead>
                       <tr>
-                        <td style={emptyCellStyle} colSpan={getResultViewColumnCount(resultsTableView)}>
-                          {results.length === 0 ? 'No scanner matches yet.' : 'No matches for the current filters.'}
-                        </td>
+                        <th style={thStyle}>Symbol</th>
+                        <th style={thStyle}>Scanner</th>
+                        <th style={thStyle}>Direction</th>
+                        <th style={thStyle}>Score</th>
+                        <th style={thStyle}>Date</th>
+                        {resultsTableView === 'compact' ? null : <th style={thStyle}>Reasons</th>}
+                        {resultsTableView === 'pattern-detail' ? <th style={thStyle}>Pattern Detail</th> : null}
+                        {resultsTableView === 'values' || resultsTableView === 'debug' ? <th style={thStyle}>Values</th> : null}
+                        {resultsTableView === 'debug' ? (
+                          <>
+                            <th style={thStyle}>Scanner Id</th>
+                            <th style={thStyle}>Source</th>
+                            <th style={thStyle}>Generated</th>
+                          </>
+                        ) : null}
+                        <th style={thStyle}>Chart</th>
                       </tr>
-                    ) : (
-                      displayedResults.map((result) => (
-                        <tr
-                          key={scannerResultKey(result)}
-                          style={selectedPatternMapResultKey === scannerResultKey(result) ? patternMapSelectedRowStyle : undefined}
-                        >
-                          <td style={tdStyle}>{result.exchange}:{result.symbol}</td>
-                          <td style={tdStyle}>
-                            <div>{result.scannerName}</div>
-                            <div style={cellMetaStyle}>
-                              {formatResultGroupLabel(result, scannerDefinitionById)}
-                            </div>
+                    </thead>
+                    <tbody>
+                      {displayedResults.length === 0 ? (
+                        <tr>
+                          <td style={emptyCellStyle} colSpan={getResultViewColumnCount(resultsTableView)}>
+                            {results.length === 0 ? 'No scanner matches yet.' : 'No matches for the current filters.'}
                           </td>
-                          <td style={tdStyle}>{result.direction ?? '-'}</td>
-                          <td style={tdStyle}>{result.score ?? '-'}</td>
-                          <td style={tdStyle}>
-                            <div>{result.date}</div>
-                            {result.history ? (
-                              <div style={cellMetaStyle}>
-                                {result.history.matchCount} match{result.history.matchCount === 1 ? '' : 'es'} through {result.history.lastMatchedDate}
-                              </div>
-                            ) : null}
-                          </td>
-                          {resultsTableView === 'compact' ? null : <td style={tdStyle}>{result.reasons?.join('; ') ?? ''}</td>}
-                          {resultsTableView === 'pattern-detail' ? (
+                        </tr>
+                      ) : (
+                        displayedResults.map((result) => (
+                          <tr
+                            key={scannerResultKey(result)}
+                            style={selectedPatternMapResultKey === scannerResultKey(result) ? patternMapSelectedRowStyle : undefined}
+                          >
+                            <td style={tdStyle}>{result.exchange}:{result.symbol}</td>
                             <td style={tdStyle}>
-                              {result.chartPattern ? (
-                                <div style={patternDetailCellStyle}>
-                                  <div style={patternDetailHeaderStyle}>
-                                    {result.chartPattern.lifecycle ? (
-                                      <span
-                                        style={lifecycleStageBadgeStyle(result.chartPattern.lifecycle.stage)}
-                                        data-testid="pattern-lifecycle-badge"
-                                      >
-                                        {formatLifecycleStageBadgeText(result.chartPattern.lifecycle.stage)}
-                                      </span>
-                                    ) : null}
-                                    {formatBreakoutDistance(result.chartPattern.lifecycle) ? (
-                                      <span style={patternDetailMetaChipStyle} data-testid="pattern-breakout-distance">
-                                        Dist: {formatBreakoutDistance(result.chartPattern.lifecycle)}
-                                      </span>
-                                    ) : null}
-                                    {result.chartPattern.patternScale ? (
-                                      <span style={patternDetailMetaChipStyle} data-testid="pattern-scale-chip">
-                                        {formatPatternScaleLabel(result.chartPattern.patternScale)}
-                                        {typeof result.chartPattern.patternSpanBars === 'number'
-                                          ? ` (${result.chartPattern.patternSpanBars}b)`
-                                          : ''}
-                                      </span>
-                                    ) : null}
-                                    {typeof result.chartPattern.qualityScore === 'number' ? (
-                                      <span style={patternDetailMetaChipStyle} data-testid="pattern-quality-score">
-                                        Quality: {result.chartPattern.qualityScore}/100
-                                      </span>
-                                    ) : null}
-                                  </div>
-                                  <div style={cellMetaStyle}>{formatPatternDetails(result)}</div>
-                                </div>
-                              ) : (
-                                formatPatternDetails(result)
-                              )}
+                              <div>{result.scannerName}</div>
+                              <div style={cellMetaStyle}>
+                                {formatResultGroupLabel(result, scannerDefinitionById)}
+                              </div>
                             </td>
-                          ) : null}
-                          {resultsTableView === 'values' || resultsTableView === 'debug' ? (
-                            <td style={tdStyle}>{formatValues(result.values)}</td>
-                          ) : null}
-                          {resultsTableView === 'debug' ? (
-                            <>
-                              <td style={tdStyle}>{result.scannerId}</td>
-                              <td style={tdStyle}>{result.source ?? '-'}</td>
-                              <td style={tdStyle}>{formatGeneratedAt(result.generatedAt)}</td>
-                            </>
-                          ) : null}
-                          <td style={tdStyle}>
-                            <button
-                              type="button"
-                              style={linkButtonStyle}
-                              onClick={() => void handleShowOnChart(result)}
-                            >
-                              Show
-                            </button>
-                            {result.scannerId !== CUSTOM_FORMULA_SCANNER_ID ? (
+                            <td style={tdStyle}>{result.direction ?? '-'}</td>
+                            <td style={tdStyle}>{result.score ?? '-'}</td>
+                            <td style={tdStyle}>
+                              <div>{result.date}</div>
+                              {result.history ? (
+                                <div style={cellMetaStyle}>
+                                  {result.history.matchCount} match{result.history.matchCount === 1 ? '' : 'es'} through {result.history.lastMatchedDate}
+                                </div>
+                              ) : null}
+                            </td>
+                            {resultsTableView === 'compact' ? null : <td style={tdStyle}>{result.reasons?.join('; ') ?? ''}</td>}
+                            {resultsTableView === 'pattern-detail' ? (
+                              <td style={tdStyle}>
+                                {result.chartPattern ? (
+                                  <div style={patternDetailCellStyle}>
+                                    <div style={patternDetailHeaderStyle}>
+                                      {result.chartPattern.lifecycle ? (
+                                        <span
+                                          style={lifecycleStageBadgeStyle(result.chartPattern.lifecycle.stage)}
+                                          data-testid="pattern-lifecycle-badge"
+                                        >
+                                          {formatLifecycleStageBadgeText(result.chartPattern.lifecycle.stage)}
+                                        </span>
+                                      ) : null}
+                                      {formatBreakoutDistance(result.chartPattern.lifecycle) ? (
+                                        <span style={patternDetailMetaChipStyle} data-testid="pattern-breakout-distance">
+                                          Dist: {formatBreakoutDistance(result.chartPattern.lifecycle)}
+                                        </span>
+                                      ) : null}
+                                      {result.chartPattern.patternScale ? (
+                                        <span style={patternDetailMetaChipStyle} data-testid="pattern-scale-chip">
+                                          {formatPatternScaleLabel(result.chartPattern.patternScale)}
+                                          {typeof result.chartPattern.patternSpanBars === 'number'
+                                            ? ` (${result.chartPattern.patternSpanBars}b)`
+                                            : ''}
+                                        </span>
+                                      ) : null}
+                                      {typeof result.chartPattern.qualityScore === 'number' ? (
+                                        <span style={patternDetailMetaChipStyle} data-testid="pattern-quality-score">
+                                          Quality: {result.chartPattern.qualityScore}/100
+                                        </span>
+                                      ) : null}
+                                    </div>
+                                    <div style={cellMetaStyle}>{formatPatternDetails(result)}</div>
+                                  </div>
+                                ) : (
+                                  formatPatternDetails(result)
+                                )}
+                              </td>
+                            ) : null}
+                            {resultsTableView === 'values' || resultsTableView === 'debug' ? (
+                              <td style={tdStyle}>{formatValues(result.values)}</td>
+                            ) : null}
+                            {resultsTableView === 'debug' ? (
+                              <>
+                                <td style={tdStyle}>{result.scannerId}</td>
+                                <td style={tdStyle}>{result.source ?? '-'}</td>
+                                <td style={tdStyle}>{formatGeneratedAt(result.generatedAt)}</td>
+                              </>
+                            ) : null}
+                            <td style={tdStyle}>
                               <button
                                 type="button"
                                 style={linkButtonStyle}
-                                onClick={() => void handleCreateScannerAlert(result)}
+                                onClick={() => void handleShowOnChart(result)}
                               >
-                                Alert
+                                Show
                               </button>
-                            ) : null}
-                          </td>
-                        </tr>
-                      ))
-                    )}
-                  </tbody>
-                </table>
-              </div>
+                              {result.scannerId !== CUSTOM_FORMULA_SCANNER_ID ? (
+                                <button
+                                  type="button"
+                                  style={linkButtonStyle}
+                                  onClick={() => void handleCreateScannerAlert(result)}
+                                >
+                                  Alert
+                                </button>
+                              ) : null}
+                            </td>
+                          </tr>
+                        ))
+                      )}
+                    </tbody>
+                  </table>
+                </div>
+              )}
             </>
           ) : null}
 
@@ -3785,6 +3956,13 @@ const filterBarStyle: React.CSSProperties = {
   flexWrap: 'wrap',
   gap: 10,
   alignItems: 'end',
+};
+
+const layoutToggleGroupStyle: React.CSSProperties = {
+  display: 'inline-flex',
+  gap: 4,
+  alignItems: 'center',
+  height: 30,
 };
 
 const filterFieldStyle: React.CSSProperties = {
