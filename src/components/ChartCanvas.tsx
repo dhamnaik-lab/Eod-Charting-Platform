@@ -363,9 +363,21 @@ export function ChartCanvas({
   const scannerPatternMapGeometryDrawings = useMemo(
     () =>
       scannerPatternMap?.showVisibleGeometry
-        ? buildScannerPatternMapGeometryDrawings(scannerPatternMapGeometryEntries, instrument, bars, viewport)
+        ? buildScannerPatternMapGeometryDrawings(scannerPatternMapGeometryEntries, instrument, bars, viewport, {
+            targetDisplay: scannerPatternMap.targetDisplay,
+            drawingOptions: scannerPatternMap.drawingOptions,
+          })
         : [],
-    [scannerPatternMapGeometryEntries, scannerPatternMap?.showVisibleGeometry, instrument?.exchange, instrument?.symbol, bars, viewport],
+    [
+      scannerPatternMapGeometryEntries,
+      scannerPatternMap?.showVisibleGeometry,
+      scannerPatternMap?.targetDisplay,
+      scannerPatternMap?.drawingOptions,
+      instrument?.exchange,
+      instrument?.symbol,
+      bars,
+      viewport,
+    ],
   );
   const explorerContext = useMemo<HistoricalPatternExplorerContext>(
     () => ({
@@ -459,7 +471,13 @@ export function ChartCanvas({
       if (nextStart !== null) {
         scrollToViewportStart(nextStart, tabId ?? undefined);
       }
-      showScannerChartOverlay(buildExplorerScannerChartOverlay(episode));
+      const inheritedTargetDisplay = scannerPatternMap?.targetDisplay ?? scannerChartOverlay?.targetDisplay;
+      const inheritedDrawingOptions = scannerPatternMap?.drawingOptions ?? scannerChartOverlay?.drawingOptions;
+      showScannerChartOverlay({
+        ...buildExplorerScannerChartOverlay(episode),
+        ...(inheritedTargetDisplay !== undefined ? { targetDisplay: inheritedTargetDisplay } : {}),
+        ...(inheritedDrawingOptions !== undefined ? { drawingOptions: inheritedDrawingOptions } : {}),
+      });
       selectDrawing(null, tabId ?? undefined);
     },
     [
@@ -469,6 +487,8 @@ export function ChartCanvas({
       bars,
       explorerEpisodes,
       maxScrollStart,
+      scannerChartOverlay?.drawingOptions,
+      scannerChartOverlay?.targetDisplay,
       scannerPatternMap,
       scrollToViewportStart,
       selectDrawing,
@@ -1037,6 +1057,8 @@ export function ChartCanvas({
               score: entry.score,
               ...(entry.lifecycleStage ? { lifecycleStage: entry.lifecycleStage } : {}),
               ...(typeof entry.breakoutDistancePct === 'number' ? { breakoutDistancePct: entry.breakoutDistancePct } : {}),
+              ...(map?.targetDisplay !== undefined ? { targetDisplay: map.targetDisplay } : {}),
+              ...(map?.drawingOptions !== undefined ? { drawingOptions: map.drawingOptions } : {}),
               levels: entry.levels,
               geometry: entry.geometry,
               editable: entry.editable,
@@ -2460,12 +2482,12 @@ function geometryToMultiAnchorDrawing(
         pHead.barIndex < pN2.barIndex && pN2.barIndex < pRS.barIndex)) return null;
 
       const anchors: Array<{ barIndex: number; price: number }> = [pLS, pN1, pHead, pN2, pRS];
-      if (geometry.targetProjection) {
+      if (geometry.targetProjection && overlay.targetDisplay !== 'none') {
         const lastIdx = pRS.barIndex;
         if (isFinitePrice(geometry.targetProjection.targetPrice)) {
           anchors.push({ barIndex: lastIdx + 5, price: geometry.targetProjection.targetPrice });
         }
-        if (isFinitePrice(geometry.targetProjection.stopLossPrice)) {
+        if (overlay.drawingOptions?.showInvalidationLevels !== false && isFinitePrice(geometry.targetProjection.stopLossPrice)) {
           anchors.push({ barIndex: lastIdx + 5, price: geometry.targetProjection.stopLossPrice });
         }
       }
@@ -2516,6 +2538,17 @@ function buildScannerOverlayDrawings(
   const bar = bars[barIndex];
   const editable = Boolean(options.editable);
   const stage = editable ? undefined : overlay.lifecycleStage;
+  const showBoundaries = editable || overlay.drawingOptions?.showBoundaries !== false;
+  const showLabels = !editable && overlay.drawingOptions?.showLabels !== false;
+  const showBreakoutLevels = !editable && overlay.drawingOptions?.showBreakoutLevels !== false;
+  const showNecklines = !editable && overlay.drawingOptions?.showNecklines !== false;
+  const showInvalidationLevels = !editable && overlay.drawingOptions?.showInvalidationLevels !== false;
+  const showPivotPoints = !editable && overlay.drawingOptions?.showPivotPoints !== false;
+  const targetDisplay = editable ? 'none' : (overlay.targetDisplay ?? 'all');
+  const showTargetPrice =
+    targetDisplay === 'all' ||
+    (targetDisplay === 'awaiting' && stage !== 'target-reached') ||
+    (targetDisplay === 'reached' && stage === 'target-reached');
   const isDeveloping = stage === 'developing' || stage === 'near-breakout';
   const isTerminal = stage === 'target-reached' || stage === 'failed' || stage === 'expired';
   const primaryLineStyle: 'solid' | 'dashed' | 'dotted' = isDeveloping
@@ -2553,7 +2586,7 @@ function buildScannerOverlayDrawings(
   const scoreLabel = typeof overlay.score === 'number' ? ` ${overlay.score}` : '';
   const geometry = overlay.geometry;
   const hasDedicatedGeometryLabel = Boolean(geometry?.labels && geometry.labels.length > 0);
-  const drawings: ChartDrawing[] = editable || hasDedicatedGeometryLabel
+  const drawings: ChartDrawing[] = editable || hasDedicatedGeometryLabel || !showLabels
     ? []
     : [
         {
@@ -2567,7 +2600,7 @@ function buildScannerOverlayDrawings(
           locked,
         },
       ];
-  const multiDrawing = !editable
+  const multiDrawing = !editable && showBoundaries
     ? geometryToMultiAnchorDrawing(overlay, bars, color, locked, primaryLineStyle, primaryLineWidth)
     : null;
   const hasGeometry = Boolean(
@@ -2582,7 +2615,7 @@ function buildScannerOverlayDrawings(
     ),
   );
 
-  if (!editable && !isDeveloping && !multiDrawing && !hasConfirmationLine && Array.isArray(overlay.levels) && overlay.levels.length > 0) {
+  if (!editable && showBreakoutLevels && !isDeveloping && !multiDrawing && !hasConfirmationLine && Array.isArray(overlay.levels) && overlay.levels.length > 0) {
     const hasBreakoutLevel = overlay.levels.some((l) => l.label === 'Breakout' && isFinitePrice(l.value));
     if (hasBreakoutLevel) {
       drawings.push({
@@ -2604,6 +2637,9 @@ function buildScannerOverlayDrawings(
       if (hasGeometry && (hasConfirmationLine || level.label !== 'Breakout')) {
         return;
       }
+      if (level.label === 'Breakout' && !showBreakoutLevels) return;
+      if (level.label === 'Neckline' && !showNecklines) return;
+      if ((level.label === 'Resistance' || level.label === 'Support') && !showBoundaries) return;
       drawings.push({
         id: `${drawingIdPrefix}:level:${index}`,
         kind: 'ray',
@@ -2616,75 +2652,84 @@ function buildScannerOverlayDrawings(
         lineStyle: 'dashed',
         locked,
       });
-      drawings.push({
-        id: `${drawingIdPrefix}:level-label:${index}`,
-        kind: 'text',
-        barIndex,
-        price: level.value,
-        text: `${level.label} ${level.value}`,
-        color,
-        fontSize: 11,
-        locked,
-      });
+      if (showLabels) {
+        drawings.push({
+          id: `${drawingIdPrefix}:level-label:${index}`,
+          kind: 'text',
+          barIndex,
+          price: level.value,
+          text: `${level.label} ${level.value}`,
+          color,
+          fontSize: 11,
+          locked,
+        });
+      }
     });
   }
 
-  geometry?.zones?.forEach((zone) => {
-    if (!isFinitePrice(zone.low) || !isFinitePrice(zone.high)) {
-      return;
-    }
-    const startIndex = findBarIndexOnOrAfter(bars, zone.startDate);
-    const endIndex = findBarIndexOnOrAfter(bars, zone.endDate);
-    if (startIndex < 0 || endIndex < 0) {
-      return;
-    }
-    const low = Math.min(zone.low, zone.high);
-    const high = Math.max(zone.low, zone.high);
-    const baseOpacity = typeof zone.fillOpacity === 'number'
-      ? zone.fillOpacity
-      : zone.role === 'base'
-        ? 0.12
-        : 0.1;
-    drawings.push({
-      id: `${drawingIdPrefix}:zone:${zone.id}`,
-      presentation: {
-        fills: {
-          body: {
-            visible: true,
-            color,
-            opacity: Number((baseOpacity * zoneOpacityScale).toFixed(4)),
+  if (showBoundaries) {
+    geometry?.zones?.forEach((zone) => {
+      if (!isFinitePrice(zone.low) || !isFinitePrice(zone.high)) {
+        return;
+      }
+      const startIndex = findBarIndexOnOrAfter(bars, zone.startDate);
+      const endIndex = findBarIndexOnOrAfter(bars, zone.endDate);
+      if (startIndex < 0 || endIndex < 0) {
+        return;
+      }
+      const low = Math.min(zone.low, zone.high);
+      const high = Math.max(zone.low, zone.high);
+      const baseOpacity = typeof zone.fillOpacity === 'number'
+        ? zone.fillOpacity
+        : zone.role === 'base'
+          ? 0.12
+          : 0.1;
+      drawings.push({
+        id: `${drawingIdPrefix}:zone:${zone.id}`,
+        presentation: {
+          fills: {
+            body: {
+              visible: true,
+              color,
+              opacity: Number((baseOpacity * zoneOpacityScale).toFixed(4)),
+            },
           },
         },
-      },
-      kind: 'rect',
-      startIndex: Math.min(startIndex, endIndex),
-      startPrice: high,
-      endIndex: Math.max(startIndex, endIndex),
-      endPrice: low,
-      color,
-      lineWidth: isTerminal ? 0.9 : 1.1,
-      lineStyle: isDeveloping ? 'dashed' : 'dotted',
-      locked,
-    });
-    if (!editable && zone.label) {
-      drawings.push({
-        id: `${drawingIdPrefix}:zone-label:${zone.id}`,
-        kind: 'text',
-        barIndex: Math.max(startIndex, endIndex),
-        price: high,
-        text: zone.label,
+        kind: 'rect',
+        startIndex: Math.min(startIndex, endIndex),
+        startPrice: high,
+        endIndex: Math.max(startIndex, endIndex),
+        endPrice: low,
         color,
-        fontSize: 11,
+        lineWidth: isTerminal ? 0.9 : 1.1,
+        lineStyle: isDeveloping ? 'dashed' : 'dotted',
         locked,
       });
-    }
-  });
+      if (!editable && zone.label && showLabels) {
+        drawings.push({
+          id: `${drawingIdPrefix}:zone-label:${zone.id}`,
+          kind: 'text',
+          barIndex: Math.max(startIndex, endIndex),
+          price: high,
+          text: zone.label,
+          color,
+          fontSize: 11,
+          locked,
+        });
+      }
+    });
+  }
 
   if (multiDrawing) {
     drawings.push(multiDrawing);
   } else {
     geometry?.trendLines?.forEach((line) => {
       if (!isFinitePrice(line.start.price) || !isFinitePrice(line.end.price)) {
+        return;
+      }
+      if (line.role === 'neckline') {
+        if (!showNecklines) return;
+      } else if (!showBoundaries) {
         return;
       }
       const startIndex = findScannerGeometryPointIndex(bars, line.start);
@@ -2711,7 +2756,7 @@ function buildScannerOverlayDrawings(
         lineStyle: resolvedLineStyle,
         locked,
       });
-      if (!editable && line.label) {
+      if (!editable && line.label && showLabels) {
         drawings.push({
           id: `${drawingIdPrefix}:trend-label:${line.id}`,
           kind: 'text',
@@ -2728,7 +2773,7 @@ function buildScannerOverlayDrawings(
     if (!editable) {
       geometry?.pivotMarkers?.forEach((pivot) => {
         const breakoutPivotIndex = isFinitePrice(pivot.price) ? findScannerGeometryPointIndex(bars, pivot) : -1;
-        if (!isDeveloping && breakoutPivotIndex >= 0 && pivot.role === 'breakout') {
+        if (showBreakoutLevels && !isDeveloping && breakoutPivotIndex >= 0 && pivot.role === 'breakout') {
           drawings.push({
             id: `${drawingIdPrefix}:pivot-marker:${pivot.id}`,
             kind: pivot.kind === 'low' || overlay.direction === 'bearish' ? 'arrowDown' : 'arrowUp',
@@ -2738,7 +2783,8 @@ function buildScannerOverlayDrawings(
             locked,
           });
         }
-        if (!isFinitePrice(pivot.price)) {
+        const allowPivotText = pivot.role === 'breakout' ? showBreakoutLevels : showPivotPoints;
+        if (!allowPivotText || !isFinitePrice(pivot.price)) {
           return;
         }
         const pivotIndex = findScannerGeometryPointIndex(bars, pivot);
@@ -2759,7 +2805,7 @@ function buildScannerOverlayDrawings(
     }
   }
 
-  if (!editable) {
+  if (!editable && showLabels) {
     geometry?.labels?.forEach((label) => {
       if (!isFinitePrice(label.point.price)) {
         return;
@@ -2784,7 +2830,7 @@ function buildScannerOverlayDrawings(
 
   if (!editable && geometry?.targetProjection) {
     const targetProj = geometry.targetProjection;
-    if (isFinitePrice(targetProj.targetPrice)) {
+    if (showTargetPrice && isFinitePrice(targetProj.targetPrice)) {
       drawings.push({
         id: `${drawingIdPrefix}:target-price`,
         kind: 'ray',
@@ -2797,21 +2843,23 @@ function buildScannerOverlayDrawings(
         lineStyle: 'dashed',
         locked,
       });
-      const gainText = typeof targetProj.potentialGainPct === 'number' && Number.isFinite(targetProj.potentialGainPct)
-        ? ` (${targetProj.potentialGainPct > 0 ? '+' : ''}${targetProj.potentialGainPct.toFixed(1)}%)`
-        : '';
-      drawings.push({
-        id: `${drawingIdPrefix}:target-price-label`,
-        kind: 'text',
-        barIndex,
-        price: targetProj.targetPrice,
-        text: `Target ${targetProj.targetPrice}${gainText}`,
-        color: '#22c55e',
-        fontSize: 11,
-        locked,
-      });
+      if (showLabels) {
+        const gainText = typeof targetProj.potentialGainPct === 'number' && Number.isFinite(targetProj.potentialGainPct)
+          ? ` (${targetProj.potentialGainPct > 0 ? '+' : ''}${targetProj.potentialGainPct.toFixed(1)}%)`
+          : '';
+        drawings.push({
+          id: `${drawingIdPrefix}:target-price-label`,
+          kind: 'text',
+          barIndex,
+          price: targetProj.targetPrice,
+          text: `Target ${targetProj.targetPrice}${gainText}`,
+          color: '#22c55e',
+          fontSize: 11,
+          locked,
+        });
+      }
     }
-    if (isFinitePrice(targetProj.stopLossPrice)) {
+    if (showInvalidationLevels && isFinitePrice(targetProj.stopLossPrice)) {
       drawings.push({
         id: `${drawingIdPrefix}:stop-price`,
         kind: 'ray',
@@ -2824,18 +2872,21 @@ function buildScannerOverlayDrawings(
         lineStyle: 'dashed',
         locked,
       });
-      drawings.push({
-        id: `${drawingIdPrefix}:stop-price-label`,
-        kind: 'text',
-        barIndex,
-        price: targetProj.stopLossPrice,
-        text: `Stop Loss ${targetProj.stopLossPrice}`,
-        color: '#ef4444',
-        fontSize: 11,
-        locked,
-      });
+      if (showLabels) {
+        drawings.push({
+          id: `${drawingIdPrefix}:stop-price-label`,
+          kind: 'text',
+          barIndex,
+          price: targetProj.stopLossPrice,
+          text: `Stop Loss ${targetProj.stopLossPrice}`,
+          color: '#ef4444',
+          fontSize: 11,
+          locked,
+        });
+      }
     }
     if (
+      showTargetPrice &&
       targetProj.projectionLine &&
       isFinitePrice(targetProj.projectionLine.start.price) &&
       isFinitePrice(targetProj.projectionLine.end.price)
@@ -2918,6 +2969,10 @@ function buildScannerPatternMapGeometryDrawings(
   instrument: InstrumentKey | null,
   bars: OHLCBar[],
   viewport: Viewport,
+  displayOptions?: {
+    targetDisplay?: ScannerChartOverlay['targetDisplay'];
+    drawingOptions?: ScannerChartOverlay['drawingOptions'];
+  },
 ): ChartDrawing[] {
   if (!instrument || bars.length === 0) return [];
   const visibleStart = Math.max(0, Math.floor(viewport.startIndex));
@@ -2941,6 +2996,8 @@ function buildScannerPatternMapGeometryDrawings(
         score: entry.score,
         ...(entry.lifecycleStage ? { lifecycleStage: entry.lifecycleStage } : {}),
         ...(typeof entry.breakoutDistancePct === 'number' ? { breakoutDistancePct: entry.breakoutDistancePct } : {}),
+        ...(displayOptions?.targetDisplay !== undefined ? { targetDisplay: displayOptions.targetDisplay } : {}),
+        ...(displayOptions?.drawingOptions !== undefined ? { drawingOptions: displayOptions.drawingOptions } : {}),
         levels: entry.levels,
         geometry: entry.geometry,
         editable: false,
