@@ -2277,7 +2277,7 @@ export function ScannerWindow() {
             <div style={runTabScrollStyle} data-testid="scanner-run-tab-scroll">
               <div style={scannerInfoStyle}>
                 <strong>Scanner Workspace</strong>
-                <div style={controlsStyle}>
+                <div style={workspaceControlsStyle}>
                   <label style={fieldStyle}>
                     <span style={labelStyle}>Workspace</span>
                     <select
@@ -4504,6 +4504,15 @@ const patternMapFiltersStyle: React.CSSProperties = {
   gap: 10,
   alignItems: 'end',
   width: '100%',
+};
+
+// The workspace row sits inside a flex container, where an auto-fit grid would shrink to one
+// column and stack its buttons. Taking the full row width lets its cells lay out side by side.
+const workspaceControlsStyle: React.CSSProperties = {
+  ...controlsStyle,
+  flex: '1 1 100%',
+  width: '100%',
+  gridTemplateColumns: 'repeat(auto-fit, minmax(120px, 1fr))',
 };
 
 const fieldStyle: React.CSSProperties = {
