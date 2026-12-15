@@ -1,0 +1,43 @@
+{
+  "cli_version": "0.12.2",
+  "checkpoint_id": "01M9WQ0SFDW80E54JN158WF5M3",
+  "session_id": "01a27617-2223-7971-bd36-a78a31c7085c",
+  "strategy": "manual-commit",
+  "created_at": "2026-12-15T11:22:38.4113915Z",
+  "branch": "feat/acp05c-acp09b-recognizer-controls-and-breakdowns",
+  "checkpoints_count": 13,
+  "save_step_count": 13,
+  "files_touched": [
+    "HANDOFF.md",
+    "NEXT_THREAD_PROMPT_EOD_CHARTING_PLATFORM.md"
+  ],
+  "agent": "Codex",
+  "model": "gpt-6.2-sol",
+  "turn_id": "69c34b01375d",
+  "compact_transcript_start": 0,
+  "token_usage": {
+    "input_tokens": 148104,
+    "cache_creation_tokens": 0,
+    "cache_read_tokens": 10774528,
+    "output_tokens": 36292,
+    "api_call_count": 123,
+    "subagent_tokens_complete": true
+  },
+  "redaction": {
+    "replacements": 3613,
+    "layers": {
+      "betterleaks": 0,
+      "connection_string": 0,
+      "credential_key": 0,
+      "credential_value": 0,
+      "credentialed_uri": 0,
+      "entropy": 3613,
+      "key_context": 0,
+      "provider_token": 0,
+      "shell_stdin": 0
+    }
+  },
+  "session_metrics": {
+    "turn_count": 13
+  }
+}

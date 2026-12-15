@@ -1,0 +1,42 @@
+{
+  "cli_version": "0.12.2",
+  "checkpoint_id": "01M9WQ0SFDW80E54JN158WF5M3",
+  "strategy": "manual-commit",
+  "branch": "feat/acp05c-acp09b-recognizer-controls-and-breakdowns",
+  "checkpoints_count": 13,
+  "files_touched": [
+    "HANDOFF.md",
+    "NEXT_THREAD_PROMPT_EOD_CHARTING_PLATFORM.md"
+  ],
+  "sessions": [
+    {
+      "metadata": "/0/metadata.json",
+      "transcript": "/0/full.jsonl",
+      "compact_transcript": "/0/transcript.jsonl",
+      "content_hash": "/0/content_hash.txt",
+      "prompt": "/0/prompt.txt"
+    }
+  ],
+  "token_usage": {
+    "input_tokens": 148104,
+    "cache_creation_tokens": 0,
+    "cache_read_tokens": 10774528,
+    "output_tokens": 36292,
+    "api_call_count": 123,
+    "subagent_tokens_complete": true
+  },
+  "redaction": {
+    "replacements": 3613,
+    "layers": {
+      "betterleaks": 0,
+      "connection_string": 0,
+      "credential_key": 0,
+      "credential_value": 0,
+      "credentialed_uri": 0,
+      "entropy": 3613,
+      "key_context": 0,
+      "provider_token": 0,
+      "shell_stdin": 0
+    }
+  }
+}
