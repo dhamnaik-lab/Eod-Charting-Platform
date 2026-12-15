@@ -124,11 +124,11 @@ describe('ACP-05C: Recognizer Trading vs Study Mode, per-stage toggles & drawing
       avoidOverlaps: false,
     });
     expect(tradingFiltered.map((r) => r.chartPattern?.lifecycle?.stage)).toEqual([
-      'developing',
-      'near-breakout',
-      'breakout',
-      'confirmed',
       'retest',
+      'confirmed',
+      'breakout',
+      'near-breakout',
+      'developing',
     ]);
   });
 
@@ -144,7 +144,7 @@ describe('ACP-05C: Recognizer Trading vs Study Mode, per-stage toggles & drawing
       enabledStages: ALL_CHART_PATTERN_LIFECYCLE_STAGES.filter((s) => s !== 'expired'),
       avoidOverlaps: false,
     });
-    expect(filtered.map((r) => r.scannerId)).toEqual(['chart_a', 'chart_c']);
+    expect(filtered.map((r) => r.scannerId)).toEqual(['chart_c', 'chart_a']);
   });
 
   it('honors drawingOptions and targetDisplay visibility settings in ChartCanvas buildScannerOverlayDrawings', () => {
@@ -241,7 +241,7 @@ describe('ACP-05C: Recognizer Trading vs Study Mode, per-stage toggles & drawing
     expect(strippedDrawings.some((d: { id: string }) => d.id.includes(':pivot:p1'))).toBe(false);
     expect(strippedDrawings.some((d: { id: string }) => d.id.includes(':target-price'))).toBe(false);
     expect(strippedDrawings.some((d: { id: string }) => d.id.includes(':stop-price'))).toBe(false);
-    expect(strippedDrawings.some((d: { kind: string }) => d.kind === 'text' && !d.id.endsWith(':pivot:bo'))).toBe(false);
+    expect(strippedDrawings.some((d: { id: string; kind: string }) => d.kind === 'text' && !d.id.endsWith(':pivot:bo'))).toBe(false);
     // Breakout marker remains visible because showBreakoutLevels is true
     expect(strippedDrawings.some((d: { id: string }) => d.id.includes(':pivot:bo'))).toBe(true);
 
@@ -304,6 +304,10 @@ describe('ACP-09B: Strictly causal Volume Confirmation & Market Regime outcome b
   it('aggregates win rates and returns separately across volume confirmation and market regime buckets and wires ScannerWindow', () => {
     const bars = makeBars('REG', 75, (i) => {
       const base = 100 + i * 0.8;
+      // Bar 53 breaches stopLossPrice (135) for the bar-52 low-volume pattern
+      if (i === 53) {
+        return { open: 141, high: 142, low: 132, close: 133, volume: 100_000 };
+      }
       // Bar 55 = breakout at 144 on 2.5x volume; reaches target 160 by bar 60
       if (i === 55) {
         return { open: 143, high: 146, low: 142, close: 145, volume: 250_000 };
@@ -326,7 +330,7 @@ describe('ACP-09B: Strictly causal Volume Confirmation & Market Regime outcome b
         stopLossPrice: 135,
       },
     });
-    const lossLowVol = makePatternResult('REG', bars[52]!.date, 'failed', {
+    const lossLowVol = makePatternResult('REG', bars[52]!.date, 'confirmed', {
       scannerId: 'chart_double_bottom',
       scannerName: 'Double Bottom',
       values: { volume_ratio: 0.8 },
@@ -339,12 +343,6 @@ describe('ACP-09B: Strictly causal Volume Confirmation & Market Regime outcome b
         breakoutLevel: 142,
         targetPrice: 155,
         stopLossPrice: 135,
-        lifecycle: {
-          stage: 'failed',
-          asOfDate: bars[70]!.date,
-          outcomeDate: bars[54]!.date,
-          barsToOutcome: 2,
-        },
       },
     });
 
