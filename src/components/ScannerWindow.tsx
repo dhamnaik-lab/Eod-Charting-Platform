@@ -2731,6 +2731,82 @@ export function ScannerWindow() {
                             </tr>
                           </tbody>
                         </table>
+                        {(patternOutcomeStats.volumeBreakdowns.length > 0 ||
+                          patternOutcomeStats.regimeBreakdowns.length > 0) ? (
+                          <div
+                            style={{
+                              display: 'grid',
+                              gridTemplateColumns: 'repeat(auto-fit, minmax(340px, 1fr))',
+                              gap: 10,
+                              marginTop: 10,
+                            }}
+                          >
+                            {patternOutcomeStats.volumeBreakdowns.length > 0 ? (
+                              <table style={statsTableStyle} data-testid="scanner-pattern-volume-breakdowns">
+                                <thead>
+                                  <tr>
+                                    <th style={statsThStyle}>Volume Confirmation</th>
+                                    <th style={statsThNumStyle}>Total</th>
+                                    <th style={statsThNumStyle}>Win</th>
+                                    <th style={statsThNumStyle}>Loss</th>
+                                    <th style={statsThNumStyle}>Win %</th>
+                                    <th style={statsThNumStyle}>5d</th>
+                                    <th style={statsThNumStyle}>20d</th>
+                                    <th style={statsThNumStyle}>MFE</th>
+                                    <th style={statsThNumStyle}>MAE</th>
+                                  </tr>
+                                </thead>
+                                <tbody>
+                                  {patternOutcomeStats.volumeBreakdowns.map((item) => (
+                                    <tr key={item.bucket}>
+                                      <td style={statsTdStyle}>{item.label}</td>
+                                      <td style={statsTdNumStyle}>{item.totalEpisodes}</td>
+                                      <td style={statsTdNumStyle}>{item.targetReachedCount}</td>
+                                      <td style={statsTdNumStyle}>{item.failedCount}</td>
+                                      <td style={statsTdNumStyle}>{formatOutcomePct(item.winRatePct, false, 1)}</td>
+                                      <td style={statsTdNumStyle}>{formatOutcomePct(item.forwardReturns[5]?.meanPct ?? null, true, 1)}</td>
+                                      <td style={statsTdNumStyle}>{formatOutcomePct(item.forwardReturns[20]?.meanPct ?? null, true, 1)}</td>
+                                      <td style={statsTdNumStyle}>{formatOutcomePct(item.avgMfePct, true, 1)}</td>
+                                      <td style={statsTdNumStyle}>{formatOutcomePct(item.avgMaePct, true, 1)}</td>
+                                    </tr>
+                                  ))}
+                                </tbody>
+                              </table>
+                            ) : null}
+                            {patternOutcomeStats.regimeBreakdowns.length > 0 ? (
+                              <table style={statsTableStyle} data-testid="scanner-pattern-regime-breakdowns">
+                                <thead>
+                                  <tr>
+                                    <th style={statsThStyle}>Market Regime (50-SMA)</th>
+                                    <th style={statsThNumStyle}>Total</th>
+                                    <th style={statsThNumStyle}>Win</th>
+                                    <th style={statsThNumStyle}>Loss</th>
+                                    <th style={statsThNumStyle}>Win %</th>
+                                    <th style={statsThNumStyle}>5d</th>
+                                    <th style={statsThNumStyle}>20d</th>
+                                    <th style={statsThNumStyle}>MFE</th>
+                                    <th style={statsThNumStyle}>MAE</th>
+                                  </tr>
+                                </thead>
+                                <tbody>
+                                  {patternOutcomeStats.regimeBreakdowns.map((item) => (
+                                    <tr key={item.regime}>
+                                      <td style={statsTdStyle}>{item.label}</td>
+                                      <td style={statsTdNumStyle}>{item.totalEpisodes}</td>
+                                      <td style={statsTdNumStyle}>{item.targetReachedCount}</td>
+                                      <td style={statsTdNumStyle}>{item.failedCount}</td>
+                                      <td style={statsTdNumStyle}>{formatOutcomePct(item.winRatePct, false, 1)}</td>
+                                      <td style={statsTdNumStyle}>{formatOutcomePct(item.forwardReturns[5]?.meanPct ?? null, true, 1)}</td>
+                                      <td style={statsTdNumStyle}>{formatOutcomePct(item.forwardReturns[20]?.meanPct ?? null, true, 1)}</td>
+                                      <td style={statsTdNumStyle}>{formatOutcomePct(item.avgMfePct, true, 1)}</td>
+                                      <td style={statsTdNumStyle}>{formatOutcomePct(item.avgMaePct, true, 1)}</td>
+                                    </tr>
+                                  ))}
+                                </tbody>
+                              </table>
+                            ) : null}
+                          </div>
+                        ) : null}
                         <div style={{ marginTop: 6, fontSize: 11, color: 'var(--text-dim)' }}>
                           Win % = Win / (Win + Loss) over resolved trades only; Expired and Open (active/developing/un-evaluated) episodes are tracked separately and incomplete forward windows are excluded.
                         </div>

@@ -1,4 +1,7 @@
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
+import { loadSourceFunctions } from '@/components/__tests__/scannerDrawingTestHarness';
 import {
   ALL_CHART_PATTERN_LIFECYCLE_STAGES,
   DEFAULT_TOOLBAR_CHART_PATTERN_DRAWING_OPTIONS,
@@ -143,6 +146,120 @@ describe('ACP-05C: Recognizer Trading vs Study Mode, per-stage toggles & drawing
     });
     expect(filtered.map((r) => r.scannerId)).toEqual(['chart_a', 'chart_c']);
   });
+
+  it('honors drawingOptions and targetDisplay visibility settings in ChartCanvas buildScannerOverlayDrawings', () => {
+    const canvas = loadSourceFunctions('src/components/ChartCanvas.tsx', [
+      'geometryToMultiAnchorDrawing',
+      'buildScannerOverlayDrawings',
+      'findScannerGeometryPointIndex',
+      'findBarIndexOnOrAfter',
+      'isFinitePrice',
+      'getScannerOverlayColor',
+    ]);
+    const instrument = { exchange: 'NSE', symbol: 'PREFS' };
+    const overlayBase = {
+      id: 'acp05c-overlay',
+      instrument,
+      date: bars[20]!.date,
+      scannerName: 'Head & Shoulders',
+      direction: 'bearish',
+      lifecycleStage: 'confirmed' as const,
+      levels: [{ label: 'Breakout', value: 96 }],
+      geometry: {
+        family: 'generic',
+        zones: [
+          {
+            id: 'span',
+            label: 'H&S Zone',
+            role: 'pattern-span',
+            startDate: bars[4]!.date,
+            endDate: bars[20]!.date,
+            low: 95,
+            high: 112,
+          },
+        ],
+        trendLines: [
+          {
+            id: 'neck',
+            role: 'neckline',
+            label: 'Neckline',
+            start: { date: bars[8]!.date, price: 96 },
+            end: { date: bars[20]!.date, price: 96 },
+          },
+          {
+            id: 'upper',
+            role: 'resistance',
+            label: 'Top',
+            start: { date: bars[4]!.date, price: 112 },
+            end: { date: bars[16]!.date, price: 110 },
+          },
+        ],
+        pivotMarkers: [
+          { id: 'p1', label: 'LS', kind: 'high', date: bars[6]!.date, price: 108 },
+          { id: 'bo', label: 'BO', kind: 'low', role: 'breakout', date: bars[20]!.date, price: 96 },
+        ],
+        labels: [{ id: 'pattern', text: 'Head & Shoulders', point: { date: bars[12]!.date, price: 112 } }],
+        targetProjection: {
+          breakoutPrice: 96,
+          targetPrice: 82,
+          stopLossPrice: 106,
+          patternHeight: 14,
+          potentialGainPct: 14.6,
+          riskRewardRatio: 1.4,
+        },
+      },
+    };
+
+    const fullDrawings = canvas.buildScannerOverlayDrawings(overlayBase, instrument, bars);
+    expect(fullDrawings.some((d: { id: string }) => d.id.includes(':zone:span'))).toBe(true);
+    expect(fullDrawings.some((d: { id: string }) => d.id.includes(':trend:neck'))).toBe(true);
+    expect(fullDrawings.some((d: { id: string }) => d.id.includes(':trend:upper'))).toBe(true);
+    expect(fullDrawings.some((d: { id: string }) => d.id.includes(':pivot:p1'))).toBe(true);
+    expect(fullDrawings.some((d: { id: string }) => d.id.includes(':target-price'))).toBe(true);
+    expect(fullDrawings.some((d: { id: string }) => d.id.includes(':stop-price'))).toBe(true);
+
+    // Disable boundaries, necklines, labels, pivots, invalidation, and hide targets
+    const strippedDrawings = canvas.buildScannerOverlayDrawings(
+      {
+        ...overlayBase,
+        targetDisplay: 'none',
+        drawingOptions: {
+          showBoundaries: false,
+          showLabels: false,
+          showBreakoutLevels: true,
+          showNecklines: false,
+          showInvalidationLevels: false,
+          showPivotPoints: false,
+        },
+      },
+      instrument,
+      bars,
+    );
+    expect(strippedDrawings.some((d: { id: string }) => d.id.includes(':zone:span'))).toBe(false);
+    expect(strippedDrawings.some((d: { id: string }) => d.id.includes(':trend:neck'))).toBe(false);
+    expect(strippedDrawings.some((d: { id: string }) => d.id.includes(':trend:upper'))).toBe(false);
+    expect(strippedDrawings.some((d: { id: string }) => d.id.includes(':pivot:p1'))).toBe(false);
+    expect(strippedDrawings.some((d: { id: string }) => d.id.includes(':target-price'))).toBe(false);
+    expect(strippedDrawings.some((d: { id: string }) => d.id.includes(':stop-price'))).toBe(false);
+    expect(strippedDrawings.some((d: { kind: string }) => d.kind === 'text' && !d.id.endsWith(':pivot:bo'))).toBe(false);
+    // Breakout marker remains visible because showBreakoutLevels is true
+    expect(strippedDrawings.some((d: { id: string }) => d.id.includes(':pivot:bo'))).toBe(true);
+
+    // 'reached' targetDisplay hides targets for 'confirmed' stage and shows them for 'target-reached'
+    const reachedOnlyConfirmed = canvas.buildScannerOverlayDrawings(
+      { ...overlayBase, targetDisplay: 'reached', lifecycleStage: 'confirmed' },
+      instrument,
+      bars,
+    );
+    expect(reachedOnlyConfirmed.some((d: { id: string }) => d.id.includes(':target-price'))).toBe(false);
+
+    const reachedOnlyTargetReached = canvas.buildScannerOverlayDrawings(
+      { ...overlayBase, targetDisplay: 'reached', lifecycleStage: 'target-reached' },
+      instrument,
+      bars,
+    );
+    expect(reachedOnlyTargetReached.some((d: { id: string }) => d.id.includes(':target-price'))).toBe(true);
+  });
 });
 
 describe('ACP-09B: Strictly causal Volume Confirmation & Market Regime outcome breakdowns', () => {
@@ -184,7 +301,7 @@ describe('ACP-09B: Strictly causal Volume Confirmation & Market Regime outcome b
     expect(classifyCausalMarketRegime(flatBars, 20)).toBe('unknown');
   });
 
-  it('aggregates win rates and returns separately across volume confirmation and market regime buckets', () => {
+  it('aggregates win rates and returns separately across volume confirmation and market regime buckets and wires ScannerWindow', () => {
     const bars = makeBars('REG', 75, (i) => {
       const base = 100 + i * 0.8;
       // Bar 55 = breakout at 144 on 2.5x volume; reaches target 160 by bar 60
@@ -248,5 +365,9 @@ describe('ACP-09B: Strictly causal Volume Confirmation & Market Regime outcome b
     expect(summary.regimeBreakdowns[0]!.regime).toBe('uptrend');
     expect(summary.regimeBreakdowns[0]!.totalEpisodes).toBe(2);
     expect(summary.regimeBreakdowns[0]!.winRatePct).toBe(50);
+
+    const scannerSource = readFileSync(resolve(process.cwd(), 'src/components/ScannerWindow.tsx'), 'utf8');
+    expect(scannerSource).toContain('data-testid="scanner-pattern-volume-breakdowns"');
+    expect(scannerSource).toContain('data-testid="scanner-pattern-regime-breakdowns"');
   });
 });
