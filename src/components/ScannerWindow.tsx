@@ -8,6 +8,7 @@ import {
   PatternChartCardGrid,
   type PatternCardPageSize,
 } from '@/components/PatternChartCardGrid';
+import { PatternQuickView } from '@/components/PatternQuickView';
 import {
   ScannerWatchlistMenu,
   getEditableLocalWatchlists,
@@ -172,6 +173,7 @@ import {
   type ScannerResult,
 } from '@/features/scanner/types';
 import { MarketMoversFullView } from '@/features/marketMovers/MarketMoversFullView';
+import { DismissibleDetails } from '@/components/DismissibleDetails';
 
 const SCANNER_WINDOW_ID = 'scanner-window';
 
@@ -297,6 +299,8 @@ export function ScannerWindow() {
   const [cardPageSize, setCardPageSize] = useState<PatternCardPageSize>(DEFAULT_PATTERN_CARD_PAGE_SIZE);
   // LA-1: Chart Cards size (minimum card width); not persisted.
   const [cardSize, setCardSize] = useState<PatternCardSize>(DEFAULT_PATTERN_CARD_SIZE);
+  // Slice B: the card whose quick view is open (result key), if any.
+  const [quickViewKey, setQuickViewKey] = useState<string | null>(null);
   const [cardLoadingKeys, setCardLoadingKeys] = useState<Set<string>>(() => new Set());
   const cardBarsHydrationIdRef = useRef(0);
   const resultsTableView = formulaResults ? 'values' : resultView;
@@ -827,6 +831,16 @@ export function ScannerWindow() {
     cardPageSize,
     results,
   ]);
+
+  // Slice B: the quick view closes when its result leaves the card list (new scan, filters,
+  // database switch) or the cards are no longer shown.
+  useEffect(() => {
+    if (quickViewKey === null) return;
+    const shown = isOpen && activeSection === 'results' && resultsLayout === 'cards' && !formulaResults;
+    if (!shown || !cardResults.some((result) => scannerResultKey(result) === quickViewKey)) {
+      setQuickViewKey(null);
+    }
+  }, [quickViewKey, isOpen, activeSection, resultsLayout, formulaResults, cardResults]);
 
   useEffect(() => {
     if (
@@ -2227,7 +2241,7 @@ export function ScannerWindow() {
                 {universeSource === 'watchlists' ? (
                   <div style={fieldStyle}>
                     <span style={labelStyle}>Watchlists</span>
-                    <details style={multiSelectStyle}>
+                    <DismissibleDetails style={multiSelectStyle}>
                       <summary style={multiSelectSummaryStyle}>{formatSelectedWatchlistLabel(selectedWatchlists)}</summary>
                       <div style={multiSelectPanelStyle}>
                         {watchlists.length === 0 ? (
@@ -2257,7 +2271,7 @@ export function ScannerWindow() {
                           </>
                         )}
                       </div>
-                    </details>
+                    </DismissibleDetails>
                   </div>
                 ) : null}
                 <label style={fieldStyle}>
@@ -2540,7 +2554,7 @@ export function ScannerWindow() {
                     <option value="watchlists">Watchlists</option>
                   </select>
                   {universeSource === 'watchlists' ? (
-                    <details style={multiSelectStyle}>
+                    <DismissibleDetails style={multiSelectStyle}>
                       <summary style={multiSelectSummaryStyle}>{formatSelectedWatchlistLabel(selectedWatchlists)}</summary>
                       <div style={multiSelectPanelStyle}>
                         {watchlists.length === 0 ? (
@@ -2570,12 +2584,12 @@ export function ScannerWindow() {
                           </>
                         )}
                       </div>
-                    </details>
+                    </DismissibleDetails>
                   ) : null}
                 </div>
                 <div style={fieldStyle}>
                   <span style={labelStyle}>Scanner</span>
-                  <details style={multiSelectStyle}>
+                  <DismissibleDetails style={multiSelectStyle}>
                     <summary style={multiSelectSummaryStyle}>
                       {formatSelectedScannerLabel(selectedScannerIds.length, scannerDefinitions.length)}
                     </summary>
@@ -2625,7 +2639,7 @@ export function ScannerWindow() {
                         );
                       })}
                     </div>
-                  </details>
+                  </DismissibleDetails>
                 </div>
                 <label style={fieldStyle}>
                   <span style={labelStyle}>Priority</span>
@@ -2952,7 +2966,7 @@ export function ScannerWindow() {
                       </div>
                     ) : null}
                     {/* LA-1: the result filters live in a Filters dropdown so the cards get the space. */}
-                    <details style={resultFiltersDetailsStyle} data-testid="scanner-results-filters">
+                    <DismissibleDetails style={resultFiltersDetailsStyle} data-testid="scanner-results-filters">
                       <summary style={resultFiltersSummaryStyle}>
                         Filters{activeResultFilterCount > 0 ? ` (${activeResultFilterCount})` : ''}
                       </summary>
@@ -3096,7 +3110,7 @@ export function ScannerWindow() {
                       </select>
                     </label>
                       </div>
-                    </details>
+                    </DismissibleDetails>
                     {hasActiveResultFilters ? (
                       <button
                         type="button"
@@ -3493,7 +3507,30 @@ export function ScannerWindow() {
                   onAddToWatchlist={(watchlistId, instrument) =>
                     void handleAddResultToWatchlist(watchlistId, instrument)
                   }
+                  onQuickView={(result) => setQuickViewKey(scannerResultKey(result))}
                 />
+                {quickViewKey !== null ? (
+                  <PatternQuickView
+                    results={cardResults}
+                    resultKey={quickViewKey}
+                    getResultKey={scannerResultKey}
+                    pageSize={cardPageSize}
+                    barsMap={effectiveStatsBarsMap}
+                    loadingKeys={cardLoadingKeys}
+                    editableWatchlists={editableLocalWatchlists}
+                    watchlistActionDisabled={!snapshot?.activeDatabasePath}
+                    onNavigate={(step) => {
+                      setQuickViewKey(step.key);
+                      setCardPage(step.page);
+                    }}
+                    onClose={() => setQuickViewKey(null)}
+                    onOpenChart={(result) => void handleShowOnChart(result)}
+                    onCreateAlert={(result) => void handleCreateScannerAlert(result)}
+                    onAddToWatchlist={(watchlistId, instrument) =>
+                      void handleAddResultToWatchlist(watchlistId, instrument)
+                    }
+                  />
+                ) : null}
                 </div>
               ) : (
                 <div style={{ ...tableWrapStyle, minHeight: 260 }}>
@@ -3664,7 +3701,7 @@ export function ScannerWindow() {
                       <option value="watchlists">Watchlists</option>
                     </select>
                     {universeSource === 'watchlists' ? (
-                      <details style={multiSelectStyle}>
+                      <DismissibleDetails style={multiSelectStyle}>
                         <summary style={multiSelectSummaryStyle}>{formatSelectedWatchlistLabel(selectedWatchlists)}</summary>
                         <div style={multiSelectPanelStyle}>
                           {watchlists.length === 0 ? (
@@ -3683,7 +3720,7 @@ export function ScannerWindow() {
                             ))
                           )}
                         </div>
-                      </details>
+                      </DismissibleDetails>
                     ) : null}
                   </div>
                   <label style={fieldStyle}>
@@ -4134,7 +4171,7 @@ function ScannerFormulaPanel({
               </label>
               <div style={fieldStyle}>
                 <span style={labelStyle}>Watchlists</span>
-                <details style={multiSelectStyle}>
+                <DismissibleDetails style={multiSelectStyle}>
                   <summary style={multiSelectSummaryStyle}>{formatSelectedWatchlistLabel(selectedWatchlists)}</summary>
                   <div style={multiSelectPanelStyle}>
                     {watchlists.length === 0 ? <div style={multiSelectEmptyStyle}>No watchlists available.</div> : null}
@@ -4155,7 +4192,7 @@ function ScannerFormulaPanel({
                       </label>
                     ))}
                   </div>
-                </details>
+                </DismissibleDetails>
               </div>
             </>
           ) : null}

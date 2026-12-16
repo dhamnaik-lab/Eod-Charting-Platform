@@ -192,10 +192,21 @@ export function resolveMiniCardLifecycleStyle(
   };
 }
 
+/**
+ * Slice B: how much context surrounds the pattern. Omitted values keep the card's window
+ * (12 bars each side of a dated pattern; 10 after and 80 in all for an undated one).
+ */
+export interface MiniChartWindowOptions {
+  padBefore?: number;
+  padAfter?: number;
+  fallbackBars?: number;
+}
+
 export function sliceMiniChartBars(
   bars: readonly EodBar[],
   result: ScannerResult,
   maxBars = MINI_CHART_MAX_BARS,
+  windowOptions: MiniChartWindowOptions = {},
 ): { bars: readonly EodBar[]; startIndex: number; endIndex: number } {
   if (bars.length === 0) {
     return { bars: [], startIndex: 0, endIndex: -1 };
@@ -214,8 +225,8 @@ export function sliceMiniChartBars(
   let windowEnd: number;
 
   if (startMatchIdx >= 0 && startMatchIdx <= anchorEndIdx) {
-    windowEnd = Math.min(bars.length - 1, anchorEndIdx + 12);
-    windowStart = Math.max(0, startMatchIdx - 12);
+    windowEnd = Math.min(bars.length - 1, anchorEndIdx + (windowOptions.padAfter ?? 12));
+    windowStart = Math.max(0, startMatchIdx - (windowOptions.padBefore ?? 12));
     if (windowEnd - windowStart + 1 < MINI_CHART_MIN_BARS) {
       windowStart = Math.max(0, windowEnd - MINI_CHART_MIN_BARS + 1);
     }
@@ -223,8 +234,9 @@ export function sliceMiniChartBars(
       windowStart = Math.max(0, windowEnd - effectiveMax + 1);
     }
   } else {
-    windowEnd = Math.min(bars.length - 1, anchorEndIdx + 10);
-    windowStart = Math.max(0, windowEnd - Math.min(effectiveMax, MINI_CHART_DEFAULT_BARS) + 1);
+    windowEnd = Math.min(bars.length - 1, anchorEndIdx + (windowOptions.padAfter ?? 10));
+    const fallbackBars = windowOptions.fallbackBars ?? MINI_CHART_DEFAULT_BARS;
+    windowStart = Math.max(0, windowEnd - Math.min(effectiveMax, fallbackBars) + 1);
   }
 
   return {
@@ -237,14 +249,23 @@ export function sliceMiniChartBars(
 export function buildMiniChartCardScene(
   allBars: readonly EodBar[],
   result: ScannerResult,
-  options?: { width?: number; height?: number; maxBars?: number; palette?: Readonly<PatternOverlayPalette> },
+  options?: {
+    width?: number;
+    height?: number;
+    maxBars?: number;
+    palette?: Readonly<PatternOverlayPalette>;
+  } & MiniChartWindowOptions,
 ): MiniChartCardScene | null {
   const palette = options?.palette ?? DARK_PATTERN_CARD_PALETTE;
   if (allBars.length === 0) return null;
 
   const width = options?.width ?? MINI_CHART_DEFAULT_WIDTH;
   const height = options?.height ?? MINI_CHART_DEFAULT_HEIGHT;
-  const { bars } = sliceMiniChartBars(allBars, result, options?.maxBars ?? MINI_CHART_MAX_BARS);
+  const { bars } = sliceMiniChartBars(allBars, result, options?.maxBars ?? MINI_CHART_MAX_BARS, {
+    padBefore: options?.padBefore,
+    padAfter: options?.padAfter,
+    fallbackBars: options?.fallbackBars,
+  });
   if (bars.length === 0) return null;
 
   const plotLeft = PADDING.left;
