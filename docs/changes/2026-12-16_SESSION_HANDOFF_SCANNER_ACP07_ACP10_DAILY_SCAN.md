@@ -1,12 +1,14 @@
 # Session Handoff: Scanner Fix, ACP-07 Batch 1, ACP-10, Daily Scan, Quality Scoring and Overlays (16 December 2026 IST)
 
-This is the handoff record for the sessions of 15-16 December 2026 (updated after QS-1, OV-1/OV-2, SL-1/LA-1, SA-1/SA-2 and CP-1). It is a separate file because the primary checkout holds uncommitted owner edits to `HANDOFF.md` and `NEXT_THREAD_PROMPT_EOD_CHARTING_PLATFORM.md`; committing changes to those two files on this branch would block `git switch` in the primary checkout. Fold this into `HANDOFF.md` once those edits are committed.
+This is the handoff record for the sessions of 15-16 December 2026 (updated after QS-1, OV-1/OV-2, SL-1/LA-1, SA-1/SA-2, CP-1, SL-2 and P1). It is a separate file because the primary checkout holds uncommitted owner edits to `HANDOFF.md` and `NEXT_THREAD_PROMPT_EOD_CHARTING_PLATFORM.md`; committing changes to those two files on this branch would block `git switch` in the primary checkout. Fold this into `HANDOFF.md` once those edits are committed.
 
 ## Immediate resume point
 
 - **Merged:** branch `fix/scanner-target-symbols-and-ui-polish` (ten commits on `main @ 14831ad`, head `8b157a7`) was merged to `main` as `09199ca` via [PR #240](https://github.com/dhamnaik-lab/Eod-Charting-Platform/pull/240) on 16 December 2026 at 04:07 IST. All 9 CI checks passed: renderer tests, typecheck and build (full Vitest suite); Cargo check and native scanner tests; Rustfmt on all Rust sources; native check and scanner smoke on Windows x64/ARM64, macOS x64/ARM64 and Linux ARM64; dependency advisory report (non-blocking).
 - **Follow-up on `main` (16 December, after PR #240):** SA-1 `a5ca7e3`, SA-2 `42b7a61`, CP-1 `5a1d1e1` and a docs commit, pushed directly to `origin/main` as a fast-forward at the owner's request (no pull request). Made in worktree `.claude\worktrees\scanner-slice-a-layout-46b439`; the primary checkout's `main` was fast-forwarded to them.
-- **Approved and not started:** slice B (card quick-view popup), slice C (active-symbol universe for the whole-exchange Daily Scan, Rust + TypeScript), slice D (startup splash).
+- **Merged after that (16 December):** SL-2 (slice C) `2be62bc` via PR #243 and P1 toolbar modes `401012a` via PR #244, both with CI passed; corporate-action fetch coverage `47fc029` via PR #242. Rebuild and on-screen check of SL-2 and P1 pending.
+- **Approved and not started:** slice B (card quick-view popup), slice D (startup splash).
+- **Owner review of 16 December, still open:** P2 compact toolbar settings and named pattern sets saved in the profile (points 2, 3); P3 pattern list panel and "Keep as drawing" for every pattern type (points 8, 9); P4 dropdowns that close on outside click or Escape (point 10); optional minimum price/volume filter for the Daily Scan.
 - **Primary checkout:** still detached at an older commit of the merged branch. `git switch main` and `git pull` bring it to `09199ca`; build from `main` from now on. It carries the owner's uncommitted corporate-action work, which is included in any build made there.
 - **Latest portable build:** `release\tauri-portable-win\EOD Chart Portable\EOD Chart.exe`, build number `20261216.124125` (built 16 December 2026 12:41 IST from the primary checkout's `main @ 5a1d1e1`, so it contains SA-1, SA-2 and CP-1 plus the owner's uncommitted corporate-action edits), SHA-256 `B7F5D76FD3B7A274E195FC6DACA95138730F9D638D6F5EFAD85287EA713908F8`. On-screen check of SA-2 and CP-1 not yet reported. The earlier build at `a5ca7e3` (SA-1; hash not recorded) showed an NSE whole-exchange Daily Scan of 3,503 symbols with chart cards, the SA-1 toolbar and 96-card pages.
 - **Recommended next work:** (1) owner rebuild from `main` and on-screen check of OV-1/OV-2 and SL-1/LA-1; (2) QS-1 slice 2 calibration from a full-NSE Daily Scan run with alert rules off (so the scan cache is written and its score distribution can be read); (3) slice 3 de-duplication; (4) DS-3 and DS-2. See `docs/plans/NEXT_THREAD_PROMPT_2026-12-16_PATTERN_QUALITY_SCORING.md`.
@@ -27,6 +29,8 @@ This is the handoff record for the sessions of 15-16 December 2026 (updated afte
 | `a5ca7e3` | SA-1: maximized window kept after minimize, compact title bar, one-row Results toolbar, fixed card pagination, 12/24/48/96 per page |
 | `42b7a61` | SA-2: Results header, padding and card pagination on the toolbar |
 | `5a1d1e1` | CP-1: toolbar Chart Patterns click is a one-shot scan; auto-recognize only from settings |
+| `2be62bc` | SL-2 (PR #243): whole-exchange Daily Scan covers symbols traded in the last 10 sessions |
+| `401012a` | P1 (PR #244): toolbar Chart Patterns modes - Current setups, Latest completed, History |
 
 ## What was delivered
 
@@ -63,7 +67,7 @@ This is the handoff record for the sessions of 15-16 December 2026 (updated afte
 6. **`PATTERN_SCAN_RULESET_VERSION` must be bumped by hand** when developing-stage detection, quality scoring or lifecycle code changes; the pin test only covers the parity fixtures.
 7. **"Run alert scan" does not evaluate stage alerts.**
 8. An older build reads a `pattern_stage` alert rule as a price rule.
-9. **A full NSE Daily Scan on the TypeScript backend takes roughly 13-15 minutes** (3,325 active equities; the owner's 16 December scan listed 3,503 NSE symbols, since the list is not limited to recently traded ones until slice C; 500 took about 2). Problem 2 (native backend) and problem 3 (cache with alert rules) are the speed fixes.
+9. **A full NSE Daily Scan on the TypeScript backend takes roughly 13-15 minutes** (3,325 active equities; the 16 December scan's 3,503 were those equities plus 178 NSE indices; SL-2 now scans about 3,407; 500 took about 2). Problem 2 (native backend) and problem 3 (cache with alert rules) are the speed fixes.
 10. **BSE "whole exchange" has no equity filter:** it lists every active BSE instrument (22,742) and is cut at 5,000, which the summary reports.
 11. **Results review layout (layout B: list plus one large chart)** was proposed and not built.
 

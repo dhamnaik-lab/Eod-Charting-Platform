@@ -2,7 +2,7 @@
 
 ## Status
 
-**Implemented, not verified.** The agent ran no test, typecheck, build or app. Owner-approved
+**Merged on `main` as `401012a` (PR #244; branch commits `840d93c` and `16461e2`).** Owner-run typecheck and 10 + 6 Vitest files (90 and 38 passed) before the commits. PR #244's first renderer CI run failed 7 tests in `ToolbarChartPatternChipCHIP01.test.tsx`, which the agent had missed; `16461e2` fixed it and the re-run passed. The agent ran nothing. Not yet seen in a rebuilt app. Owner-approved
 P1 design (points 4, 5, 6, 7 and 11 of the owner's 16 December review), with "bars on the
 chart" meaning the visible range (owner's answer). TypeScript/React only.
 

@@ -2,7 +2,7 @@
 
 ## Status
 
-**Implemented, not verified.** The agent ran no test, typecheck, rustfmt, build or app.
+**Merged on `main` as `2be62bc` (PR #243, all CI checks passed; branch commit `ae26e8c`).** Before the commit the owner ran: `build:renderer` (to create the worktree's `dist`), `rustfmt --check` (one assertion reformatted to its exact diff), `cargo test --lib sl2_recently_traded` (4 passed), `cargo check`, `typecheck:renderer` and 8 Vitest files (76 passed). The agent ran nothing. Not yet seen in a rebuilt app.
 Branch `feat/daily-scan-active-symbols` from `main @ 1ac79d6`. Slice C of the four approved
 Scanner follow-ups. Owner decisions (16 December): a symbol is active when it has a daily bar
 within the last **10 trading sessions** of its exchange; **indices stay** in the NSE

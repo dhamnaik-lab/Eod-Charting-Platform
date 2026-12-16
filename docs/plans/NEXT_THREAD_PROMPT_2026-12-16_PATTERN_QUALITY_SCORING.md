@@ -2,7 +2,7 @@
 
 ## Status (updated 16 December 2026 IST, later the same day)
 
-The original prompt below has been worked through. **Slice 1 (QS-1 scoring rewrite) is done** (`41b74ba`), followed by OV-1/OV-2 overlay fixes (`730e768`) and SL-1/LA-1 Daily Scan coverage and Results layout (`a04a217`); all merged to `main` as `09199ca` (PR #240, CI green), then SA-1/SA-2 (window and Results layout fixes) and CP-1 (one-shot toolbar Chart Patterns click) on `main` (`5a1d1e1`); see `docs/changes/2026-12-16_SESSION_HANDOFF_SCANNER_ACP07_ACP10_DAILY_SCAN.md`. For the next thread, use the **Continuation prompt** at the end of this file; the original prompt is kept as the record of the task.
+The original prompt below has been worked through. **Slice 1 (QS-1 scoring rewrite) is done** (`41b74ba`), followed by OV-1/OV-2 overlay fixes (`730e768`) and SL-1/LA-1 Daily Scan coverage and Results layout (`a04a217`); all merged to `main` as `09199ca` (PR #240, CI green), then SA-1/SA-2 (window and Results layout fixes) and CP-1 (one-shot toolbar Chart Patterns click) on `main` (`5a1d1e1`), then SL-2 (PR #243) and P1 toolbar modes (PR #244) merged (`main @ 2be62bc`); see `docs/changes/2026-12-16_SESSION_HANDOFF_SCANNER_ACP07_ACP10_DAILY_SCAN.md`. For the next thread, use the **Continuation prompt** at the end of this file; the original prompt is kept as the record of the task.
 
 Paste everything below the line into a new chat (original task, now completed for slice 1).
 
