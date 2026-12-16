@@ -1,0 +1,1006 @@
+# Chart Pattern Recognizer — Audit of our EOD Charting Platform
+
+I have reviewed our existing chart-pattern recognition engine, scanner, automatic drawing mechanism, historical pattern evaluation, and all six websites you shared.
+
+**My conclusion is that we already have a reasonably substantial pattern recognition engine, but we do not have a satisfactory automatic chart pattern recognition experience.**
+
+Your dissatisfaction is justified. The current implementation is more like a technical scanner connected to a chart than a dedicated automatic pattern recognizer.
+
+The good news is that we do not need to start from scratch.
+
+---
+
+# 1. What is an Automatic Chart Pattern Recognizer?
+
+An automatic chart pattern recognizer analyses price and volume data and identifies technical formations without requiring the user to draw them manually.
+
+For example, when you open RELIANCE on a daily chart, the application should automatically:
+
+- Identify swing highs and swing lows.
+- Identify support and resistance levels.
+- Detect chart patterns.
+- Draw trendlines and pattern boundaries.
+- Identify breakout and breakdown levels.
+- Display potential targets and invalidation levels.
+- Identify developing and completed patterns.
+- Display historical patterns when scrolling backwards.
+- Update patterns when new EOD data arrives.
+
+There should be two complementary features:
+
+| Feature | Purpose |
+|---|---|
+| **Auto Chart Pattern Recognizer** | Find and draw patterns on the currently open chart. |
+| **Chart Pattern Scanner** | Search hundreds or thousands of stocks for particular patterns. |
+
+Both should use the same underlying recognition engine.
+
+---
+
+# 2. What we already have in our platform
+
+I checked the actual source code, not just the project documentation.
+
+## A. Existing chart pattern recognition engine
+
+We already have **54 registered chart pattern detectors**, separate from our candlestick pattern recognizer.
+
+### Reversal patterns
+
+- Double Top
+- Double Bottom
+- Triple Top
+- Triple Bottom
+- Head and Shoulders
+- Inverse Head and Shoulders
+- Complex Head and Shoulders
+- Rounding Top and Bottom
+- Adam and Eve Top and Bottom
+- Diamond Top and Bottom
+- V Bottom
+- Spike Top
+- Blow-Off Top
+- Bump and Run
+- Horn Top and Bottom
+- Island Reversals
+
+### Continuation patterns
+
+- Bull Flag
+- Bear Flag
+- Bull Pennant
+- Bear Pennant
+- High Tight Flag
+- Cup and Handle
+- Inverted Cup and Handle
+- Measured Move Up and Down
+- Rising and Falling Three Methods
+- Mat Hold
+- Scallop with Handle
+
+### Structural patterns
+
+- Ascending Triangle
+- Descending Triangle
+- Symmetrical Triangle
+- Rising Wedge
+- Falling Wedge
+- Rising Channel
+- Falling Channel
+- Rectangle/Range
+- Diamond Pattern
+- Broadening Formation
+- Volatility Squeeze/Coil
+
+### Gap patterns
+
+- Common Gap
+- Breakaway Gap
+- Runaway Gap
+- Exhaustion Gap
+
+The number of registered patterns is already quite good. However, **the number of detectors does not establish their detection accuracy or practical usefulness.**
+
+## B. Existing capabilities
+
+| Feature | Current status |
+|---|---|
+| Chart pattern recognition engine | ✅ Available |
+| 54 registered pattern detectors | ✅ Available |
+| Candlestick pattern recognition | ✅ Available separately |
+| Automatic trendline generation | ✅ Available |
+| Pattern boundary geometry | ✅ Available |
+| Support and resistance levels | ✅ Available |
+| Neckline identification | ✅ Available |
+| Breakout levels | ✅ Available |
+| Target projections | 🟡 Available for supported geometry |
+| Historical pattern evaluation | ✅ Available internally |
+| Historical pattern markers | 🟡 Available through Scanner |
+| Multiple historical pattern drawings | 🟡 Available through a separate setting |
+| Pattern selection settings | ✅ Available |
+| Background worker evaluation | ✅ Available |
+| Watchlist scanning | ✅ Available |
+| Symbol-list scanning | ✅ Available |
+| Scanner presets | ✅ Available |
+| Custom formula scanner | ✅ Available |
+| Scanner result alerts | ✅ Available |
+| Native Rust scanner integration | ✅ Available for supported scans |
+| Developing pattern recognition | ❌ Not available as a proper lifecycle stage |
+| Automatic continuous chart recognition | ❌ Missing |
+| Dedicated visual pattern scanner | ❌ Missing |
+| Historical pattern performance analysis | ❌ Missing |
+| Pattern lifecycle tracking | ❌ Missing |
+| Multi-scale pattern recognition controls | ❌ Missing |
+
+✅ Available means the implementation exists. It does not mean every feature has been visually validated against real market data.
+
+---
+
+# 3. Why historical charts are not showing patterns
+
+**I found a specific implementation problem that explains your complaint.**
+
+## Problem 1 — The toolbar displays only one pattern
+
+File:
+
+`src/components/Toolbar.tsx`
+
+The current implementation evaluates chart patterns throughout the historical data.
+
+However, after recognising those patterns, it selects one result:
+
+```typescript
+const bestResult = selectBestChartPatternResult(results, bars);
+```
+
+The code even contains this comment:
+
+```typescript
+// Display the single best, most prominent pattern cleanly as active overlay
+```
+
+It then displays that single result.
+
+The historical pattern entries are prepared, but the toolbar does not activate the historical pattern map.
+
+### What currently happens
+
+Imagine a stock has the following historical patterns:
+
+| Date | Pattern |
+|---|---|
+| February 2022 | Double Bottom |
+| September 2022 | Falling Wedge |
+| March 2023 | Cup and Handle |
+| August 2023 | Bull Flag |
+| January 2024 | Ascending Triangle |
+| October 2024 | Head and Shoulders |
+| May 2025 | Rectangle |
+| March 2026 | Rising Channel |
+
+The recognizer may detect several of them, but the toolbar chooses only one eligible result, favouring the most recent.
+
+When you scroll back to 2022 or 2023, you see nothing.
+
+**This is primarily a display and workflow problem, not necessarily a historical data problem.**
+
+---
+
+## Problem 2 — Historical drawings are disabled by default
+
+We already have a Historical Pattern Map implementation.
+
+Files:
+
+- `src/features/scanner/scannerPatternMap.ts`
+- `src/components/ChartCanvas.tsx`
+- `src/store/uiStore.ts`
+
+However, the initial setting is:
+
+```typescript
+showVisibleGeometry: false
+```
+
+This means that even when the historical pattern map is enabled, it initially shows lightweight markers rather than complete pattern drawings.
+
+The user must separately enable geometry.
+
+That is not intuitive.
+
+---
+
+## Problem 3 — The default scanner does not scan historical occurrences
+
+The Scanner Window defaults to a lookback of **800 bars**.
+
+However, loading 800 bars does not mean the scanner evaluates all 800 historical endpoints.
+
+The current implementation enables historical evaluation only when the user selects **All history**.
+
+Consequently:
+
+| Selection | Actual behaviour |
+|---|---|
+| 250 bars | Evaluate the latest endpoint using those bars |
+| 800 bars | Evaluate the latest endpoint using those bars |
+| 2,000 bars | Evaluate the latest endpoint using those bars |
+| All history | Evaluate historical endpoints and group repeated matches |
+
+This distinction is not sufficiently obvious in the interface.
+
+We should separate **data lookback** from **historical search period**.
+
+---
+
+## Problem 4 — Important patterns are being filtered out
+
+File:
+
+`src/features/chartPatterns/evaluation.ts`
+
+The toolbar currently applies:
+
+- Default minimum score of 65.
+- Minimum score of 40 for customised selections.
+- A rolling context of up to 220 bars.
+- Clustering of nearby patterns within 12 bars.
+
+The historical Scanner uses a context of up to 260 bars instead.
+
+For example, our Rectangle/Range detector returns a score of 62. That means it cannot pass the toolbar's default score threshold of 65.
+
+Furthermore, nearby patterns belonging to the same family can suppress one another, even when they are different patterns.
+
+This creates inconsistencies between the chart and Scanner.
+
+---
+
+## Problem 5 — Many patterns require a breakout before recognition
+
+For example, the current ascending triangle detector contains the following logic:
+
+```typescript
+if (setup.latest.close <= setup.resistance) return null;
+```
+
+This means the ascending triangle is not returned until the price closes above resistance.
+
+But a trader may be more interested in finding the triangle **before** the breakout.
+
+We need both capabilities.
+
+| Pattern stage | Example |
+|---|---|
+| Developing | Higher lows are forming below resistance |
+| Near breakout | Price is approaching resistance |
+| Breakout | Price closes above resistance |
+| Confirmed | Additional confirmation conditions are satisfied |
+| Retest | Price returns to the breakout level |
+| Target achieved | Projected target is reached |
+| Failed | Pattern is invalidated |
+| Expired | Pattern is no longer relevant |
+
+Currently, the Historical Pattern Map assigns every returned episode the status `confirmed`.
+
+The existing Scanner UI even states:
+
+> Current scanner output supplies Confirmed episodes only; Developing is reserved for a later candidate-output phase.
+
+So this is an acknowledged unfinished capability.
+
+---
+
+# 4. How you can see historical patterns today
+
+Until we redesign it, you can try the existing functionality.
+
+1. Open a stock on a **Daily chart** with sufficient historical data.
+2. Open **Scanner Window** from the command palette.
+3. Select **Standard Scan**.
+4. Select **Active Chart** as the universe.
+5. Select the required Chart Pattern scanners.
+6. Under **Load Bars**, select **All history (historical matches)**.
+7. Click **Run full scan**.
+8. Open **Results**.
+9. Locate **Historical Pattern Map** if historical matches were found.
+10. Click **Show Pattern Map**.
+11. Click **Show visible geometry**.
+12. Scroll backwards through the chart.
+
+This is the existing route to display multiple historical drawings.
+
+Some drawings can still be omitted if the pattern no longer matches when recalculated on the chart's price-adjustment basis.
+
+**You should not have to perform eleven steps to achieve this.** It should be available directly from the Chart Patterns toolbar button.
+
+---
+
+# 5. Review of the six websites you shared
+
+I examined all six references. Each has something useful for our platform.
+
+## 5.1 TradingView — All Chart Patterns
+
+[View TradingView documentation](https://www.tradingview.com/support/solutions/43000706927/)
+
+TradingView's combined indicator supports 16 listed pattern types.
+
+Its strength is not simply the number of patterns. It is the presentation and controls.
+
+### Important features
+
+- Automatic pattern identification.
+- Automatic drawing.
+- Emerging patterns.
+- Pattern status filtering.
+- Historical patterns.
+- Price target display.
+- Awaiting targets.
+- Reached targets.
+- Latest awaiting pattern only.
+
+### What we should adopt
+
+A single recognizer with simple controls:
+
+| Setting | Options |
+|---|---|
+| Patterns | All / Developing / Awaiting / Completed |
+| Display | Latest / Visible chart / Historical |
+| Targets | All / Awaiting / Reached / None |
+| In progress | On / Off |
+| Pattern selection | Individual pattern checkboxes |
+
+**This is the best reference for our chart-side experience.**
+
+---
+
+## 5.2 BananaPatterns — Stock screening
+
+[View BananaPatterns](https://bananapatterns.com/screens)
+
+This is particularly relevant because it focuses on Indian equities and EOD-style market screening.
+
+Its VCP screen organises results into meaningful stages:
+
+- Forming
+- Fresh breakouts
+- Climbing
+- Played out
+
+It also provides:
+
+- Changes since the previous close.
+- Stage transitions.
+- Stock chart cards.
+- Relative strength ranking.
+- Distance from pivot.
+- ATR contraction.
+- Volume dry-up.
+- Base age.
+- Distance from 52-week high.
+- Backtesting.
+
+### What we should adopt
+
+Instead of presenting only a large scanner results table, we should present market setups according to their current stage.
+
+A trader should be able to open the application and immediately answer:
+
+- Which stocks are forming patterns?
+- Which stocks are close to breakout?
+- Which stocks broke out today?
+- Which stocks are retesting?
+- Which breakouts failed?
+
+**This is an excellent reference for our EOD pattern dashboard.**
+
+---
+
+## 5.3 MarketOwl — Stock Screener
+
+[View MarketOwl Screener](https://marketowl.in/screener)
+
+The public page I reviewed lists 62 ready-made screens divided into:
+
+- Technical
+- Fundamental
+- Technical + Fundamental
+
+Its technical screens include:
+
+- Range Breakout
+- Prior Breakout Retest
+- Three-Day Tight Hold
+- OBV Breakout
+- Donchian Breakout
+- Keltner Channel Breakout
+- Compression
+- Pullback
+- Accumulation
+- Relative Strength
+- Sector Leadership
+
+### What we should adopt
+
+Our existing Scanner should have a much better organised **Ready-Made Screen Library**.
+
+Users should not need to understand formulas or configure dozens of checkboxes for common technical scans.
+
+For example:
+
+| Category | Ready-made scans |
+|---|---|
+| Breakouts | 20-day, 52-week, range, volume-confirmed |
+| Reversals | Double Bottom, Inverse H&S, rounded base |
+| Continuations | Flags, pennants, Cup and Handle |
+| Compression | VCP, narrow range, Bollinger squeeze |
+| Momentum | RSI, MACD, relative strength |
+| Pullbacks | Moving average pullback, breakout retest |
+| Volume | Unusual volume, dry-up, accumulation |
+| Trend | Stage analysis, higher highs and higher lows |
+
+Some of these can reuse our existing scanners. Others would require new detectors.
+
+---
+
+## 5.4 MarketOwl — Pattern Scanner
+
+[View MarketOwl Pattern Scanner](https://marketowl.in/pattern-scanner)
+
+This is probably the closest reference to the dedicated scanner we should build.
+
+It provides:
+
+- Breakout
+- Near breakout
+- Forming
+- Continuation
+- Base patterns
+- VCP patterns
+- Chart previews
+- Distance from breakout
+- Stock strength
+- Industry strength
+- Full analysis navigation
+
+### What we should adopt
+
+A dedicated **Pattern Scanner** with both chart cards and traditional table results.
+
+A scanner result should not just tell us:
+
+> RELIANCE — Ascending Triangle — Score 76
+
+It should visually demonstrate why the pattern was detected, where the important levels are, and how far the current price is from the breakout level.
+
+**The user should be able to visually inspect 20 setups without individually opening 20 charts.**
+
+---
+
+## 5.5 Trendoscope — Auto Chart Patterns
+
+[View Trendoscope documentation](https://docs.trendoscope.com/auto-chart-patterns/)
+
+This is the most useful reference for improving our **recognition algorithm**.
+
+Trendoscope describes:
+
+- Multi-level recursive ZigZag analysis.
+- Multiple ZigZag length and depth combinations.
+- Five- or six-pivot pattern recognition.
+- Upper and lower trendline validation.
+- Error tolerance.
+- Candle containment checks.
+- Pivot direction filters.
+- Bar ratio validation.
+- Overlap avoidance.
+- Repainting controls.
+
+### What we should adopt
+
+Our current engine uses pattern-specific rules, pivot identification, and rolling windows.
+
+We should enhance it with multi-scale structural recognition.
+
+For example:
+
+| Scale | Suggested initial range | Purpose |
+|---|---:|---|
+| Micro | 5–20 bars | Short formations |
+| Small | 20–50 bars | Short-term trading patterns |
+| Medium | 50–120 bars | Swing trading patterns |
+| Large | 120–250 bars | Positional patterns |
+| Major | 250–500+ bars | Long-term bases and reversals |
+
+These should be configurable starting points, not rigid definitions for every pattern.
+
+This would help identify a small bull flag within a larger ascending channel or a multi-month base inside a longer-term reversal.
+
+Our current rolling windows can miss structures that extend beyond their available context.
+
+---
+
+## 5.6 TrendSpider — Automated Chart Pattern Recognition
+
+[View TrendSpider documentation](https://help.trendspider.com/kb/automated-technical-analysis/automated-chart-pattern-recognition)
+
+TrendSpider takes a different approach.
+
+It explicitly states that its recognizer focuses on actionable patterns and does not display past patterns.
+
+It also discards:
+
+- Stale patterns.
+- Invalidated patterns.
+- Very early formations.
+- Patterns that have already played out.
+
+### What we should adopt
+
+An optional **Actionable Patterns Only** mode.
+
+However, we should not use this as our only behaviour, because you specifically want historical patterns.
+
+Our application should offer both:
+
+- **Trading Mode:** Current and actionable setups.
+- **Study Mode:** Historical, completed, failed and successful patterns.
+
+That would combine the strengths of both approaches.
+
+---
+
+# 6. My recommended redesign for our platform
+
+I recommend introducing a dedicated module called:
+
+# Auto Chart Patterns
+
+With three connected features:
+
+1. **Auto Pattern Recognizer**
+2. **Pattern Scanner**
+3. **Pattern Explorer & Statistics**
+
+All three should use the same local recognition engine.
+
+---
+
+# 7. Feature 1 — Auto Pattern Recognizer
+
+The Chart Patterns toolbar button should behave like an indicator rather than a one-time scan command.
+
+Once enabled, it should remain active while navigating between stocks and timeframes, subject to the user's preferences.
+
+## Recommended settings
+
+```text
+AUTO CHART PATTERNS
+────────────────────────────────────
+Recognition                    ON
+
+Display Mode
+  ○ Latest pattern only
+  ● All visible patterns
+  ○ Current actionable patterns
+  ○ Complete historical analysis
+
+Pattern Status
+  ☑ Developing
+  ☑ Near breakout
+  ☑ Confirmed
+  ☑ Target achieved
+  ☑ Failed
+  ☐ Expired
+
+Pattern Size
+  ☐ Micro
+  ☑ Small
+  ☑ Medium
+  ☑ Large
+  ☑ Major
+
+Drawing Options
+  ☑ Pattern boundaries
+  ☑ Pattern names
+  ☑ Breakout levels
+  ☑ Necklines
+  ☑ Price targets
+  ☐ Invalidation levels
+  ☐ Pivot points
+  ☑ Avoid overlapping drawings
+
+Sensitivity
+  Conservative ──●── Aggressive
+
+[Select Patterns]   [Reset Defaults]
+```
+
+## Automatic drawing behaviour
+
+| Pattern | Automatic drawing |
+|---|---|
+| Double Bottom | W-shaped structure, neckline and target |
+| Double Top | M-shaped structure, neckline and target |
+| Head and Shoulders | Shoulders, head, neckline and target |
+| Ascending Triangle | Horizontal resistance and rising support |
+| Descending Triangle | Horizontal support and falling resistance |
+| Symmetrical Triangle | Converging trendlines |
+| Rising Wedge | Converging upward boundaries |
+| Falling Wedge | Converging downward boundaries |
+| Bull Flag | Flagpole and consolidation channel |
+| Cup and Handle | Cup profile, handle and breakout level |
+| Rectangle | Support and resistance zone |
+| Channel | Parallel upper and lower trendlines |
+| VCP | Successive contraction ranges and pivot |
+
+## Recommended visual language
+
+| State | Appearance |
+|---|---|
+| Bullish | Green |
+| Bearish | Red |
+| Neutral | Amber |
+| Developing | Dashed boundaries |
+| Confirmed | Solid boundaries |
+| Target achieved | Muted colour with completion marker |
+| Failed | Grey/red with failure marker |
+| Historical | Reduced opacity |
+
+Automatic pattern overlays must remain separate from manually drawn trendlines, Fibonacci drawings and other user-created objects.
+
+Turning off the recognizer must not delete manual drawings.
+
+---
+
+# 8. Feature 2 — Dedicated Pattern Scanner
+
+The existing Scanner Window should remain available for general technical and formula-based scanning.
+
+However, we should add a dedicated **Pattern Scanner** interface.
+
+## Proposed scanner layout
+
+```text
+PATTERN SCANNER
+────────────────────────────────────────────────────
+Universe:  NSE Equity ▼    Timeframe: Daily ▼
+Watchlist: All Stocks ▼    Pattern: All ▼
+
+[All] [Forming] [Near Breakout] [Breakout Today]
+[Retest] [Continuation] [Failed] [Historical]
+
+[Chart Cards] [Table View]              [Run Scan]
+────────────────────────────────────────────────────
+```
+
+### Dashboard summary
+
+Illustrative figures:
+
+| Forming | Near breakout | Fresh breakout | Retest | Failed |
+|---:|---:|---:|---:|---:|
+| 128 | 42 | 17 | 23 | 9 |
+
+### Example results
+
+The following values are illustrative, not live market results.
+
+| Symbol | Pattern | Stage | Distance | Volume ratio | Quality |
+|---|---|---|---:|---:|---:|
+| RELIANCE | Ascending Triangle | Near breakout | −1.2% | 1.4× | 86 |
+| TCS | Double Bottom | Confirmed | +2.4% | 1.8× | 82 |
+| INFY | Falling Wedge | Forming | −3.1% | 0.7× | 78 |
+| SBIN | Cup and Handle | Breakout | +1.5% | 2.1× | 91 |
+| ITC | Rectangle | Retest | +0.3% | 0.8× | 81 |
+
+Each result should provide:
+
+- Miniature chart with automatically drawn pattern.
+- Pattern name.
+- Pattern start date.
+- First detection date.
+- Breakout date.
+- Pattern duration.
+- Breakout price.
+- Current price.
+- Distance from breakout.
+- Volume confirmation.
+- Target.
+- Invalidation level.
+- Pattern quality.
+- Open full chart.
+- Add to watchlist.
+- Create alert.
+
+## Scanner filters
+
+### Universe
+
+- Active chart
+- Selected watchlists
+- All NSE equities
+- All BSE equities
+- Selected symbols
+- Index constituents, where available
+- Sector and industry, where available
+
+### Timeframe
+
+- Daily
+- Weekly
+- Monthly
+
+### Search period
+
+- Latest completed bar
+- Last 5 sessions
+- Last 10 sessions
+- Last 20 sessions
+- Last 3 months
+- Last 1 year
+- Custom date range
+- Complete history
+
+### Pattern filters
+
+- Bullish
+- Bearish
+- Neutral
+- Reversal
+- Continuation
+- Developing
+- Confirmed
+- Near breakout
+- Minimum quality
+- Minimum volume ratio
+- Pattern duration
+- Distance from breakout
+
+---
+
+# 9. Important new patterns and scans to add
+
+Although we have 54 detectors, there are some important patterns and setups that deserve dedicated implementations.
+
+## Highest priority
+
+| Pattern or setup | Priority |
+|---|---|
+| Volatility Contraction Pattern — VCP | Very high |
+| Flat Base | Very high |
+| Base on Base | Very high |
+| Breakout Retest | Very high |
+| Failed Breakout | Very high |
+| Failed Breakdown | Very high |
+| Tight Consolidation | Very high |
+| Three Weeks Tight | High |
+| Darvas Box | High |
+| Stage 2 Breakout | High |
+| Multi-year Breakout | High |
+| 52-week High Tight Base | High |
+| Volume Dry-Up | High |
+| Narrow Range NR4 / NR7 | High |
+| Inside Bar Compression | High |
+| Support / Resistance Breakout | High |
+| Trendline Breakout | High |
+| Multi-touch Support and Resistance | High |
+| Rounded Base with Tight Handle | High |
+| Undercut and Rally | Medium |
+
+Some may overlap with our current rule-based detectors or general scanner functions. We should verify reuse before adding duplicate implementations.
+
+VCP is particularly important given the Indian equity screening examples you shared.
+
+---
+
+# 10. Feature 3 — Historical Pattern Explorer and Statistics
+
+This could become one of the strongest features of our EOD platform.
+
+Since we already maintain historical data locally, we should utilise it properly.
+
+Suppose you open a stock and select:
+
+> Show all historical Head and Shoulders patterns.
+
+The application should:
+
+1. Find historical occurrences.
+2. Draw the identified structures.
+3. Mark the date when each structure first became recognisable.
+4. Mark confirmation dates.
+5. Show whether the target was reached.
+6. Show whether the pattern failed.
+7. Measure subsequent price behaviour.
+8. Allow Previous Pattern and Next Pattern navigation.
+
+## Example historical report
+
+Illustrative figures only:
+
+| Pattern | Occurrences | Target reached | Failed | Unresolved |
+|---|---:|---:|---:|---:|
+| Double Bottom | 28 | 17 | 8 | 3 |
+| Ascending Triangle | 34 | 21 | 10 | 3 |
+| Bull Flag | 46 | 27 | 15 | 4 |
+| Cup and Handle | 12 | 8 | 3 | 1 |
+
+Additional statistics could include:
+
+- Average 5-bar return.
+- Average 10-bar return.
+- Average 20-bar return.
+- Average 60-bar return.
+- Maximum favourable movement.
+- Maximum adverse movement.
+- Average days to target.
+- Breakout failure rate.
+- Performance by volume confirmation.
+- Performance by market regime.
+
+### Important: No future-data leakage
+
+A historical pattern must be recognised using only data that was available at the original detection date.
+
+For example, if a Double Bottom started in January but became confirmable in March, its drawing can extend back to January, but its signal must be recorded in March.
+
+Otherwise, the historical results would give a misleading impression of detection accuracy.
+
+---
+
+# 11. The recognition algorithm also needs improvement
+
+I would not recommend simply adding another 50 patterns to our current code.
+
+We should improve detection quality first.
+
+## A. Multi-scale pivot engine
+
+Use multiple swing-detection scales to identify patterns of different sizes.
+
+- Short-term pivots.
+- Medium-term pivots.
+- Long-term pivots.
+- Volatility-adjusted thresholds.
+- Confirmed and provisional swing points.
+
+## B. Dynamic pattern quality scoring
+
+Currently, several detectors return predetermined confidence scores.
+
+For example:
+
+- Rectangle: 62
+- Ascending Triangle: 76
+
+These are rule-assigned scores, not statistically calibrated probabilities.
+
+Instead, each occurrence should receive a quality score based on its individual characteristics.
+
+| Quality component | Suggested weight |
+|---|---:|
+| Pattern geometry | 25% |
+| Pivot quality and touches | 15% |
+| Trendline accuracy | 15% |
+| Volume behaviour | 15% |
+| Prior trend | 10% |
+| Pattern proportions | 10% |
+| Breakout confirmation | 10% |
+
+The weights should be validated against historical data and adapted to the pattern type.
+
+A quality score of 85 should not be presented as an 85% probability of success unless that probability has been independently calibrated.
+
+## C. Intelligent overlap handling
+
+Currently, nearby patterns can be clustered based on family and date.
+
+Instead, the recognizer should account for:
+
+- Shared pivots.
+- Overlapping price boundaries.
+- Overlapping time periods.
+- Pattern size.
+- Structural similarity.
+- Pattern quality.
+- Nested formations.
+
+For example, a Bull Flag within a large Rising Channel is not necessarily a duplicate. Both may provide useful information.
+
+## D. Pattern lifecycle engine
+
+Every recognised pattern should have an identity and a history.
+
+```text
+Developing
+    ↓
+Near Breakout
+    ↓
+Breakout Detected
+    ↓
+Confirmed
+    ↓
+Retest / Continuation
+    ↓
+Target Reached
+```
+
+At any appropriate stage, the pattern could also become:
+
+- Invalidated
+- Failed
+- Expired
+
+This lifecycle should be shared between charts, scanners, alerts and historical analysis.
+
+---
+
+# 12. Recommended implementation phases
+
+I would approach this as a structured improvement of our existing platform, not as a complete replacement.
+
+| Phase | Work | Priority |
+|---|---|---|
+| **ACP-01** | Fix historical chart drawing and toolbar behaviour | Critical |
+| **ACP-02** | Unify toolbar and scanner recognition results | Critical |
+| **ACP-03** | Automatic recognition on chart and symbol changes | Critical |
+| **ACP-04** | Multi-scale pivot detection and quality scoring | High |
+| **ACP-05** | Developing patterns and lifecycle management | High |
+| **ACP-06** | Dedicated visual Pattern Scanner | High |
+| **ACP-07** | VCP, bases, retests and additional setups | High |
+| **ACP-08** | Historical Pattern Explorer | High |
+| **ACP-09** | Pattern statistics and outcome analysis | Medium |
+| **ACP-10** | Incremental EOD rescanning, caching and alerts | Medium |
+
+All phases should preserve our existing local-first architecture, database integrity, price-adjustment handling, and existing manual drawing tools. No external AI API is necessary.
+
+---
+
+# 13. Validation performed
+
+I ran focused existing tests covering the recognition engine, historical scanner, toolbar, drawing geometry and pattern map.
+
+| Validation | Result |
+|---|---|
+| Chart pattern registration | PASS |
+| Toolbar worker evaluation | PASS |
+| Toolbar interaction tests | PASS |
+| Chart pattern scanner tests | PASS |
+| Scanner history tests | PASS |
+| Historical pattern map tests | PASS |
+| Scanner overlay geometry tests | PASS |
+| **Total** | **83 tests passed across 7 test files** |
+
+These tests establish that the tested implementation behaves according to its current rules. They do not establish that the current rules provide satisfactory recognition quality or that historical drawings work correctly on your specific real-market charts.
+
+I have not modified the application code or your database during this audit.
+
+---
+
+# 14. My final recommendation
+
+I would combine the strongest elements of your references as follows:
+
+| Reference | What our platform should learn from it |
+|---|---|
+| TradingView | Automatic drawings, historical display and target controls |
+| BananaPatterns | Pattern stages, VCP and daily setup dashboard |
+| MarketOwl Screener | Ready-made technical screening library |
+| MarketOwl Pattern Scanner | Visual chart cards and breakout-distance filters |
+| Trendoscope | Multi-scale recognition, pivots and validation |
+| TrendSpider | Actionable patterns and stale-pattern filtering |
+| **Our EOD Platform** | Local historical analysis, offline scanning and pattern outcome statistics |
+
+**My recommendation is to retain our existing 54 detectors as a foundation, but substantially redesign how they are evaluated, displayed, scored and accessed.**
+
+I would start with **ACP-01 to ACP-03**, because they address the immediate problem you are experiencing.
+
+The first milestone should have a very simple acceptance criterion:
+
+> Open any stock, enable Auto Chart Patterns, and scroll backwards through several years of historical data. Every eligible pattern should automatically appear with its boundaries, name and relevant price levels, without having to open the Scanner Window or repeatedly run a scan.
+
+Once this works reliably, we should build the dedicated visual Pattern Scanner and improve recognition accuracy. That will be considerably more valuable than simply increasing our pattern count.
