@@ -74,7 +74,7 @@ function setup(afterRead?: (state: any) => void, timeframe: WorkspaceTimeframe =
     detectDevelopingChartPatterns, enrichPatternLifecycles, formatLifecycleStageLabel, isDevelopingLifecycleStage,
     enrichChartPatternResults, applyToolbarChartPatternPreferences,
     chartPatternPrefs, chartPatternPrefsKey: JSON.stringify(chartPatternPrefs),
-    lastAutoScanRef: { current: null }, autoScanTimerRef: { current: null },
+    lastAutoScanRef: { current: null }, autoScanTimerRef: { current: null }, oneShotDrawingRef: { current: null },
     chartPatternScanRequestIdRef, selectBestChartPatternResult:toolbar.selectBestChartPatternResult,
     chartPatternScannerDefinitions, buildScannerPatternMapEntries, getScannerChartLevels:toolbar.getScannerChartLevels,
     ACTIVE_CHART_PATTERN_CONTEXT_BARS:520, showScannerChartOverlay, addToast,

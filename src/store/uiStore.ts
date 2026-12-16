@@ -14,7 +14,9 @@ import type { ScannerWorkspaceSection } from '@/features/scanner/scannerWorkspac
 import type { WorkspaceTimeframe } from '@/features/workspace/workspacePersistence';
 
 const MAGNET_ENABLED_KEY = 'eod-chart.magnet.enabled.v1';
-const AUTO_CHART_PATTERNS_ENABLED_KEY = 'eod-chart.auto-chart-patterns.enabled.v1';
+// CP-1: v2 so the auto-recognize setting saved by the old click-to-enable button starts off;
+// it is now turned on only from the Chart Patterns settings checkbox.
+const AUTO_CHART_PATTERNS_ENABLED_KEY = 'eod-chart.auto-chart-patterns.enabled.v2';
 const FAVORITE_TOOLS_KEY = 'eod-chart.favorite-tools.v1';
 const FAVORITE_TOOLBAR_VISIBLE_KEY = 'eod-chart.favorite-toolbar.visible.v1';
 const FAVORITE_TOOLBAR_ORIENTATION_KEY = 'eod-chart.favorite-toolbar.orientation.v1';

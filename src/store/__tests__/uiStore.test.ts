@@ -26,7 +26,7 @@ describe('uiStore magnet preference', () => {
   });
 
   it('restores and persists autoChartPatternsEnabled preference (ACP-03)', async () => {
-    const values = new Map([['eod-chart.auto-chart-patterns.enabled.v1', '1']]);
+    const values = new Map([['eod-chart.auto-chart-patterns.enabled.v2', '1']]);
     vi.stubGlobal('window', {
       localStorage: {
         getItem: (key: string) => values.get(key) ?? null,
@@ -40,11 +40,25 @@ describe('uiStore magnet preference', () => {
 
     useUiStore.getState().toggleAutoChartPatterns();
     expect(useUiStore.getState().autoChartPatternsEnabled).toBe(false);
-    expect(values.get('eod-chart.auto-chart-patterns.enabled.v1')).toBe('0');
+    expect(values.get('eod-chart.auto-chart-patterns.enabled.v2')).toBe('0');
 
     useUiStore.getState().setAutoChartPatternsEnabled(true);
     expect(useUiStore.getState().autoChartPatternsEnabled).toBe(true);
-    expect(values.get('eod-chart.auto-chart-patterns.enabled.v1')).toBe('1');
+    expect(values.get('eod-chart.auto-chart-patterns.enabled.v2')).toBe('1');
+  });
+
+  it('ignores the v1 auto-recognize value saved by the old click-to-enable button (CP-1)', async () => {
+    const values = new Map([['eod-chart.auto-chart-patterns.enabled.v1', '1']]);
+    vi.stubGlobal('window', {
+      localStorage: {
+        getItem: (key: string) => values.get(key) ?? null,
+        setItem: (key: string, value: string) => values.set(key, value),
+      },
+    });
+
+    const { useUiStore } = await import('@/store/uiStore');
+
+    expect(useUiStore.getState().autoChartPatternsEnabled).toBe(false);
   });
 });
 

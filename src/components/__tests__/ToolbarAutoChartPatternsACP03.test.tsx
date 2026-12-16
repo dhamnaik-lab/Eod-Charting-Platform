@@ -260,7 +260,7 @@ async function flushMicrotasks() {
   }
 }
 
-describe('ACP-03: Auto Chart Patterns persistent indicator mode, debounced navigation, and LRU cache', () => {
+describe('ACP-03 / CP-1: Auto Chart Patterns (settings opt-in), one-shot clicks, debounced navigation, and LRU cache', () => {
   // 160 daily bars produce ~23 weekly bars (>= 20-bar minimum for Weekly timeframe tests)
   const barsBySymbol: Record<string, OHLCBar[]> = {
     RELIANCE: makeBars(160, 2500),
@@ -368,9 +368,10 @@ describe('ACP-03: Auto Chart Patterns persistent indicator mode, debounced navig
   });
 
   it('automatically recognizes patterns across symbol, timeframe, and price-basis changes silently once enabled', async () => {
+    // CP-1: auto-recognize is switched on from the settings checkbox, not by a click.
+    harness.ui.autoChartPatternsEnabled = true;
     let tree = renderToolbar();
-    const chip = findElement(tree, (el) => el.type === 'button' && flattenText(el) === 'Chart Patterns')!;
-    chip.props.onClick();
+    await vi.advanceTimersByTimeAsync(AUTO_CHART_PATTERN_DEBOUNCE_MS);
     await flushMicrotasks();
     tree = renderToolbar();
 
@@ -378,7 +379,7 @@ describe('ACP-03: Auto Chart Patterns persistent indicator mode, debounced navig
     expect(harness.ui.showScannerChartOverlay).toHaveBeenCalledTimes(1);
     expect(harness.ui.showScannerChartOverlay.mock.calls[0][0].scannerName).toBe('RELIANCE Pattern');
     const toastCountAfterManual = harness.chart.addToast.mock.calls.length;
-    expect(toastCountAfterManual).toBe(1);
+    expect(toastCountAfterManual).toBe(0);
 
     // Switch symbol to TCS -> debounced auto-scan runs silently without re-clicking
     harness.chart.chartTabs[0] = {
@@ -434,8 +435,10 @@ describe('ACP-03: Auto Chart Patterns persistent indicator mode, debounced navig
   });
 
   it('debounces rapid symbol browsing so intermediate symbols are never scanned', async () => {
-    let tree = renderToolbar();
-    findElement(tree, (el) => el.type === 'button' && flattenText(el) === 'Chart Patterns')!.props.onClick();
+    // CP-1: auto-recognize is switched on from the settings checkbox, not by a click.
+    harness.ui.autoChartPatternsEnabled = true;
+    renderToolbar();
+    await vi.advanceTimersByTimeAsync(AUTO_CHART_PATTERN_DEBOUNCE_MS);
     await flushMicrotasks();
     renderToolbar();
     expect(harness.executors[0]!.evaluateToolbar).toHaveBeenCalledTimes(1);
@@ -462,14 +465,16 @@ describe('ACP-03: Auto Chart Patterns persistent indicator mode, debounced navig
     await vi.advanceTimersByTimeAsync(AUTO_CHART_PATTERN_DEBOUNCE_MS);
     await flushMicrotasks();
 
-    // Only RELIANCE (manual) and INFY (final settled symbol) were evaluated; TCS was skipped
+    // Only RELIANCE (initial) and INFY (final settled symbol) were evaluated; TCS was skipped
     expect(harness.executors[0]!.evaluateToolbar).toHaveBeenCalledTimes(2);
     expect(harness.executors[0]!.evaluateToolbar.mock.calls[1][0].target.symbol).toBe('INFY');
   });
 
   it('serves revisiting a symbol with unchanged rawBars from LRU cache and invalidates when bars refresh or turning OFF', async () => {
+    // CP-1: auto-recognize is switched on from the settings checkbox, not by a click.
+    harness.ui.autoChartPatternsEnabled = true;
     let tree = renderToolbar();
-    findElement(tree, (el) => el.type === 'button' && flattenText(el) === 'Chart Patterns')!.props.onClick();
+    await vi.advanceTimersByTimeAsync(AUTO_CHART_PATTERN_DEBOUNCE_MS);
     await flushMicrotasks();
     renderToolbar();
     expect(harness.desktopApi.getEodData).toHaveBeenCalledTimes(1);
@@ -537,6 +542,61 @@ describe('ACP-03: Auto Chart Patterns persistent indicator mode, debounced navig
     await vi.advanceTimersByTimeAsync(AUTO_CHART_PATTERN_DEBOUNCE_MS * 2);
     await flushMicrotasks();
     expect(harness.executors[0]!.evaluateToolbar).toHaveBeenCalledTimes(3);
+  });
+
+  it('CP-1: a click scans the current chart once and does not turn on auto-recognize', async () => {
+    let tree = renderToolbar();
+    findElement(tree, (el) => el.type === 'button' && flattenText(el) === 'Chart Patterns')!.props.onClick();
+    await flushMicrotasks();
+    tree = renderToolbar();
+
+    expect(harness.ui.setAutoChartPatternsEnabled).not.toHaveBeenCalled();
+    expect(harness.ui.autoChartPatternsEnabled).toBe(false);
+    expect(harness.executors[0]!.evaluateToolbar).toHaveBeenCalledTimes(1);
+    expect(harness.ui.showScannerChartOverlay).toHaveBeenCalledTimes(1);
+    expect(harness.ui.scannerChartOverlay?.scannerName).toBe('RELIANCE Pattern');
+
+    // Changing symbol neither rescans nor keeps the one-shot drawings of RELIANCE.
+    harness.chart.chartTabs[0] = {
+      ...harness.chart.chartTabs[0],
+      instrument: { exchange: 'NSE', symbol: 'TCS' },
+      requestedInstrument: { exchange: 'NSE', symbol: 'TCS' },
+      rawBars: barsBySymbol.TCS,
+      displayBars: barsBySymbol.TCS,
+    };
+    renderToolbar();
+    await vi.advanceTimersByTimeAsync(AUTO_CHART_PATTERN_DEBOUNCE_MS * 2);
+    await flushMicrotasks();
+    tree = renderToolbar();
+
+    expect(harness.executors[0]!.evaluateToolbar).toHaveBeenCalledTimes(1);
+    expect(harness.ui.clearScannerChartOverlay).toHaveBeenCalledTimes(1);
+    expect(harness.ui.scannerChartOverlay).toBeNull();
+    expect(findElement(tree, (el) => el.type === 'button' && flattenText(el) === 'Chart Patterns')!.props['aria-pressed']).toBe(false);
+  });
+
+  it('CP-1: a symbol change leaves an overlay that something else drew after the click', async () => {
+    const tree = renderToolbar();
+    findElement(tree, (el) => el.type === 'button' && flattenText(el) === 'Chart Patterns')!.props.onClick();
+    await flushMicrotasks();
+    renderToolbar();
+
+    // e.g. the Scanner window's Open Chart replaces the overlay and switches symbol.
+    const scannerOverlay = { ...harness.ui.scannerChartOverlay, id: 'scanner-window-overlay', instrument: { exchange: 'NSE', symbol: 'TCS' } };
+    harness.ui.scannerChartOverlay = scannerOverlay;
+    harness.chart.chartTabs[0] = {
+      ...harness.chart.chartTabs[0],
+      instrument: { exchange: 'NSE', symbol: 'TCS' },
+      requestedInstrument: { exchange: 'NSE', symbol: 'TCS' },
+      rawBars: barsBySymbol.TCS,
+      displayBars: barsBySymbol.TCS,
+    };
+    renderToolbar();
+    await flushMicrotasks();
+    renderToolbar();
+
+    expect(harness.ui.clearScannerChartOverlay).not.toHaveBeenCalled();
+    expect(harness.ui.scannerChartOverlay).toBe(scannerOverlay);
   });
 
   it('enforces bounded LRU eviction and strict sourceBars identity on ToolbarChartPatternCache', () => {

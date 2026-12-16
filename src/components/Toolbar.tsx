@@ -119,6 +119,13 @@ export function Toolbar() {
   const toolbarPatternCacheRef = useRef<ToolbarChartPatternCache | null>(null);
   const lastAutoScanRef = useRef<{ key: string; rawBars: readonly OHLCBar[] } | null>(null);
   const autoScanTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  // CP-1: what a one-shot (manual) Chart Patterns click drew, and on which chart. Those drawings
+  // are cleared when the chart changes symbol, timeframe or tab while auto-recognize is off.
+  const oneShotDrawingRef = useRef<{
+    context: string;
+    overlayId: string | null;
+    mapEntries: readonly unknown[] | null;
+  } | null>(null);
   const handleRunChartPatternScanRef = useRef<
     ((options?: { forceRescan?: boolean; silent?: boolean; fromAutoEffect?: boolean }) => Promise<void>) | null
   >(null);
@@ -155,6 +162,27 @@ export function Toolbar() {
   const activeLoadedRightsAdjusted = activeTab?.loadedRightsAdjusted ?? null;
   const enabledChartPatternIdsKey = enabledChartPatternIds.join(',');
   const chartPatternPrefsKey = JSON.stringify(chartPatternPrefs);
+  const activeChartContextKey = `${activeTabId ?? ''}|${activeInstrumentExchange ?? ''}|${activeInstrumentSymbol ?? ''}|${activeTimeframe ?? ''}`;
+  const scannerChartOverlayRef = useRef(scannerChartOverlay);
+  scannerChartOverlayRef.current = scannerChartOverlay;
+  const scannerPatternMapRef = useRef(scannerPatternMap);
+  scannerPatternMapRef.current = scannerPatternMap;
+
+  // CP-1: a one-shot scan belongs to the chart it ran on. When that chart changes (symbol,
+  // timeframe or tab) and auto-recognize is off, remove only the drawings that click made; an
+  // overlay or Pattern Map put there since (for example by the Scanner window) is left alone.
+  useEffect(() => {
+    const drawn = oneShotDrawingRef.current;
+    if (!drawn || drawn.context === activeChartContextKey) return;
+    oneShotDrawingRef.current = null;
+    if (autoChartPatternsEnabled) return;
+    if (drawn.overlayId !== null && scannerChartOverlayRef.current?.id === drawn.overlayId) {
+      clearScannerChartOverlay();
+    }
+    if (drawn.mapEntries !== null && scannerPatternMapRef.current?.entries === drawn.mapEntries) {
+      clearScannerPatternMap();
+    }
+  }, [activeChartContextKey, autoChartPatternsEnabled, clearScannerChartOverlay, clearScannerPatternMap]);
 
   useEffect(() => {
     closeCustomFormulaDialog();
@@ -371,10 +399,10 @@ export function Toolbar() {
     });
     const autoApplyKey = `${cacheKey}|${chartPatternPrefsKey}`;
 
-    if (!fromAutoEffect) {
-      setAutoChartPatternsEnabled?.(true);
-    }
+    // CP-1: a click (or Scan Now) is a one-shot scan of this chart; it no longer turns on
+    // auto-recognize. Auto mode is switched only by the settings checkbox.
     lastAutoScanRef.current = { key: autoApplyKey, rawBars: activeTab.rawBars };
+    const scanContextKey = `${activeTab.id}|${activeTab.instrument?.exchange ?? ''}|${activeTab.instrument?.symbol ?? ''}|${activeTab.timeframe}`;
 
     const applyResults = (enrichedResults: ScannerResult[], bars: EodBar[]) => {
       const results = applyToolbarChartPatternPreferences(enrichedResults, bars, chartPatternPrefs);
@@ -395,6 +423,7 @@ export function Toolbar() {
       const bestResult = selectBestChartPatternResult(results, bars);
 
       if (!bestResult && instrumentEntries.length === 0) {
+        oneShotDrawingRef.current = null;
         clearScannerPatternMap();
         clearScannerChartOverlay();
         if (!silent) {
@@ -426,11 +455,17 @@ export function Toolbar() {
       }
 
       // Display the single best, most prominent pattern cleanly as active overlay
+      const overlayId = bestResult
+        ? `${bestResult.exchange}:${bestResult.symbol}:${bestResult.scannerId}:${bestResult.date}:${Date.now()}`
+        : null;
+      oneShotDrawingRef.current = fromAutoEffect
+        ? null
+        : { context: scanContextKey, overlayId, mapEntries: mapEntries.length > 0 ? mapEntries : null };
       if (bestResult) {
         const bestStage = bestResult.chartPattern?.lifecycle?.stage;
         const bestDistancePct = bestResult.chartPattern?.lifecycle?.breakoutDistancePct;
         showScannerChartOverlay({
-          id: `${bestResult.exchange}:${bestResult.symbol}:${bestResult.scannerId}:${bestResult.date}:${Date.now()}`,
+          id: overlayId!,
           instrument,
           date: bestResult.date,
           scannerName: bestResult.scannerName,
@@ -726,7 +761,7 @@ export function Toolbar() {
                 ? 'Auto Chart Patterns ON (updates on symbol/timeframe change). Click to turn off.'
                 : isChartPatternActive
                   ? 'Remove chart patterns from chart'
-                  : `Enable Auto Chart Patterns on ${activeTab?.timeframe ?? 'D'} chart`
+                  : `Scan chart patterns once on this ${activeTab?.timeframe ?? 'D'} chart (auto-recognize is in the settings)`
             }
           >
             {chartPatternScanRunning ? 'Scanning...' : 'Chart Patterns'}
