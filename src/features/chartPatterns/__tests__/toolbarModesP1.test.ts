@@ -253,7 +253,9 @@ describe('P1: toolbar chart-pattern modes', () => {
   });
 
   it('wires the modes, honest messages and faint map outlines into the toolbar and chart', () => {
-    const toolbar = readFileSync(resolve(process.cwd(), 'src/components/Toolbar.tsx'), 'utf8');
+    // P2: the settings dialog moved to its own file; read both.
+    const toolbar = readFileSync(resolve(process.cwd(), 'src/components/Toolbar.tsx'), 'utf8') +
+      readFileSync(resolve(process.cwd(), 'src/components/ToolbarChartPatternSettingsDialog.tsx'), 'utf8');
     expect(toolbar).toContain('data-testid="toolbar-chart-pattern-view-mode"');
     expect(toolbar).toContain('<option value="current">Current setups</option>');
     expect(toolbar).toContain('<option value="latest-completed">Latest completed</option>');

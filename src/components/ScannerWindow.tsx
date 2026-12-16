@@ -14,7 +14,14 @@ import {
   getEditableLocalWatchlists,
   isInstrumentInWatchlist,
 } from '@/components/ScannerWatchlistMenu';
-import { readAppSettings, readExchangeChoices, scannerExchange, writeAppSettings } from '@/features/app/appSettingsService';
+import {
+  readAppSettings,
+  readExchangeChoices,
+  scannerExchange,
+  subscribeAppSettingsChanges,
+  writeAppSettings,
+} from '@/features/app/appSettingsService';
+import { findSavedPatternSet, SAVED_PATTERN_SET_ID_PREFIX, type SavedPatternSet } from '@/features/scanner/patternSets';
 import {
   applyEodAlertTriggersToRules,
   appendEodAlertHistoryEvents,
@@ -307,6 +314,9 @@ export function ScannerWindow() {
   const [scanCacheEnabled, setScanCacheEnabled] = useState(true);
   // DS-1: Daily Scan pattern set (saved with the workspace) and the last run's summary.
   const [dailyPatternSet, setDailyPatternSet] = useState<string>(DEFAULT_DAILY_SCAN_PATTERN_SET);
+  // P2: the profile's saved pattern sets, offered by the Daily Scan's Patterns list.
+  const [savedPatternSets, setSavedPatternSets] = useState<SavedPatternSet[]>([]);
+  const savedPatternSetsRef = useRef<SavedPatternSet[]>([]);
   const [dailyQuality, setDailyQuality] = useState<string>(DEFAULT_DAILY_SCAN_QUALITY);
   // SL-1: how many symbols a whole-exchange Daily Scan will cover, for the Scan label.
   const [dailyExchangeSymbolCount, setDailyExchangeSymbolCount] = useState<number | null>(null);
@@ -614,7 +624,7 @@ export function ScannerWindow() {
     setResultView(config.resultView);
     setPriorityFilter(config.priorityFilter);
     setPrioritySort(config.prioritySort);
-    setDailyPatternSet(normalizeDailyScanPatternSet(config.dailyPatternSet));
+    setDailyPatternSet(normalizeDailyScanPatternSet(config.dailyPatternSet, savedPatternSetsRef.current));
     setDailyQuality(normalizeDailyScanQuality(config.dailyQuality));
     setToDate('');
   };
@@ -637,7 +647,14 @@ export function ScannerWindow() {
       try {
         const settings = await readAppSettings();
         if (generation !== workspaceSaveGenerationRef.current) return;
-        await writeAppSettings({ ...settings, scannerWorkspace: profile });
+        // P2: pattern sets are saved separately (toolbar settings); keep the stored ones.
+        const workspace: ScannerWorkspaceProfile = { ...profile };
+        delete workspace.patternSets;
+        const storedSets = settings.scannerWorkspace.patternSets;
+        await writeAppSettings({
+          ...settings,
+          scannerWorkspace: storedSets && storedSets.length > 0 ? { ...workspace, patternSets: storedSets } : workspace,
+        });
       } catch {
         if (generation === workspaceSaveGenerationRef.current) {
           setStatus('Scanner workspace could not be saved.');
@@ -940,6 +957,8 @@ export function ScannerWindow() {
           setAlertHistory(settings.eodAlertHistory);
           workspaceProfileRef.current = settings.scannerWorkspace;
           setWorkspaceProfile(settings.scannerWorkspace);
+          savedPatternSetsRef.current = settings.scannerWorkspace.patternSets ?? [];
+          setSavedPatternSets(savedPatternSetsRef.current);
           setWorkspaceName(
             settings.scannerWorkspace.workspaces.find(
               (workspace) => workspace.id === settings.scannerWorkspace.activeWorkspaceId,
@@ -970,6 +989,25 @@ export function ScannerWindow() {
       workspaceSaveGenerationRef.current += 1;
     };
   }, [isOpen, hydrationKey]);
+
+  // P2: pattern sets saved from the chart toolbar appear here without reopening the window.
+  useEffect(
+    () =>
+      subscribeAppSettingsChanges((settings) => {
+        const sets = settings.scannerWorkspace.patternSets ?? [];
+        savedPatternSetsRef.current = sets;
+        setSavedPatternSets(sets);
+      }),
+    [],
+  );
+
+  // P2: a deleted saved set falls back to all chart patterns, and says so.
+  useEffect(() => {
+    if (!dailyPatternSet.startsWith(SAVED_PATTERN_SET_ID_PREFIX)) return;
+    if (findSavedPatternSet(savedPatternSets, dailyPatternSet)) return;
+    setDailyPatternSet(DEFAULT_DAILY_SCAN_PATTERN_SET);
+    setStatus('The chosen pattern set no longer exists; the Daily Scan uses all chart patterns.');
+  }, [savedPatternSets, dailyPatternSet]);
 
   useEffect(() => {
     setSelectedScannerIds((current) => {
@@ -1253,6 +1291,7 @@ export function ScannerWindow() {
       chartPatternIds: allChartPatternIds,
       availableScannerIds: allScannerIdSet,
       alertScannerIds,
+      savedPatternSets,
     });
     await handleRun({
       scannerIds: selection.scannerIds,
@@ -2257,7 +2296,9 @@ export function ScannerWindow() {
                     style={inputStyle}
                     data-testid="scanner-daily-pattern-set"
                     value={dailyPatternSet}
-                    onChange={(event) => setDailyPatternSet(normalizeDailyScanPatternSet(event.target.value))}
+                    onChange={(event) =>
+                      setDailyPatternSet(normalizeDailyScanPatternSet(event.target.value, savedPatternSets))
+                    }
                     disabled={running}
                   >
                     {DAILY_SCAN_PATTERN_SET_OPTIONS.map((option) => (
@@ -2265,6 +2306,15 @@ export function ScannerWindow() {
                         {option.label}
                       </option>
                     ))}
+                    {savedPatternSets.length > 0 ? (
+                      <optgroup label="My sets" data-testid="scanner-daily-my-pattern-sets">
+                        {savedPatternSets.map((set) => (
+                          <option key={set.id} value={set.id} title={`${set.scannerIds.length} chart patterns`}>
+                            {set.name}
+                          </option>
+                        ))}
+                      </optgroup>
+                    ) : null}
                   </select>
                 </label>
                 <button
