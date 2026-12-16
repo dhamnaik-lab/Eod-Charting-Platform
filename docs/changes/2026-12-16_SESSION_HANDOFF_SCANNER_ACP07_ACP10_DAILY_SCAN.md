@@ -4,11 +4,11 @@ This is the handoff record for the sessions of 15-16 December 2026 (updated afte
 
 ## Immediate resume point
 
-- **Branch:** `fix/scanner-target-symbols-and-ui-polish`, eight local commits on top of `main @ 14831ad` (head `a04a217` plus a docs commit), **not pushed, no pull request**. The branch name covers only the first piece of work; the pull request title must cover the rest.
+- **Merged:** branch `fix/scanner-target-symbols-and-ui-polish` (ten commits on `main @ 14831ad`, head `8b157a7`) was merged to `main` as `09199ca` via [PR #240](https://github.com/dhamnaik-lab/Eod-Charting-Platform/pull/240) on 16 December 2026 at 04:07 IST. All 9 CI checks passed: renderer tests, typecheck and build (full Vitest suite); Cargo check and native scanner tests; Rustfmt on all Rust sources; native check and scanner smoke on Windows x64/ARM64, macOS x64/ARM64 and Linux ARM64; dependency advisory report (non-blocking).
 - **Worktree:** `E:\TA Projects\EOD Charting Platform\.claude\worktrees\new-session-52fbd1`.
-- **Primary checkout:** detached at a commit of this branch so the owner can run the portable build (`git checkout --detach fix/scanner-target-symbols-and-ui-polish` before each build). `git switch main` returns it. It carries the owner's uncommitted corporate-action work, which is included in any build made there.
+- **Primary checkout:** still detached at an older commit of the merged branch. `git switch main` and `git pull` bring it to `09199ca`; build from `main` from now on. It carries the owner's uncommitted corporate-action work, which is included in any build made there.
 - **Latest portable build seen by the owner:** SHA-256 `479D1E01979A306F6DDEC26165FA8C828C4E7DCB86E7F4638288ED768E90F932`, built at `41b74ba` (QS-1). Builds containing OV-1/OV-2 and SL-1/LA-1 have not been reported back.
-- **Recommended next work:** (1) owner rebuild and on-screen check of OV-1/OV-2 and SL-1/LA-1; (2) QS-1 slice 2 calibration from a full-NSE Daily Scan run with alert rules off (so the scan cache is written and its score distribution can be read); (3) slice 3 de-duplication; (4) DS-3 and DS-2. See `docs/plans/NEXT_THREAD_PROMPT_2026-12-16_PATTERN_QUALITY_SCORING.md`.
+- **Recommended next work:** (1) owner rebuild from `main` and on-screen check of OV-1/OV-2 and SL-1/LA-1; (2) QS-1 slice 2 calibration from a full-NSE Daily Scan run with alert rules off (so the scan cache is written and its score distribution can be read); (3) slice 3 de-duplication; (4) DS-3 and DS-2. See `docs/plans/NEXT_THREAD_PROMPT_2026-12-16_PATTERN_QUALITY_SCORING.md`.
 
 ## Commits
 
@@ -44,7 +44,7 @@ This is the handoff record for the sessions of 15-16 December 2026 (updated afte
 - **Commits `1e605e1` and `1ca4cf9` were verified by the owner's own typecheck and focused Vitest run**, not by the agent.
 - **On screen (portable build, real database, 893 and 500 symbols):** Daily Scan end to end, scan cache hit on an unchanged universe (cache check about 2 s for 893 symbols), a stage alert firing 58 times, the collapsed Pattern Map row, Run tab and Alerts layout, chart cards.
 - **Not verified on screen:** the four ACP-07 Batch 1 patterns' drawings on a chart, the on-chart Pattern Map, and the Pattern Map following the Results filters.
-- **QS-1, OV-1/OV-2, SL-1/LA-1 (16 December):** each commit was made by the owner's chained command (`typecheck:renderer` plus the focused Vitest files listed in each record), which commits only when every step passes; the agent ran nothing. The owner fixed one failing OV-1 assertion and two SL-1/LA-1 typecheck errors through the agent before those commits. The full Vitest suite has not been run since `8f7912c`.
+- **QS-1, OV-1/OV-2, SL-1/LA-1 (16 December):** each commit was made by the owner's chained command (`typecheck:renderer` plus the focused Vitest files listed in each record), which commits only when every step passes; the agent ran nothing. The owner fixed one failing OV-1 assertion and two SL-1/LA-1 typecheck errors through the agent before those commits. The full Vitest suite then ran in the PR #240 renderer CI check and passed.
 - **On screen after QS-1 (portable build `479D1E01…`):** NIFTY 500 Daily Scan showed 2 pattern setups at 75+ (467 hidden); the first 500 NSE symbols showed 37 (295 hidden). OV-1/OV-2 and SL-1/LA-1 have not been seen on screen.
 
 ## Open problems
