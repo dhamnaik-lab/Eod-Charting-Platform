@@ -1744,6 +1744,7 @@ fn main() {
             delete_database,
             search_symbols,
             list_symbols,
+            list_recently_traded_symbols,
             list_exchanges,
             get_eod_data,
             get_eod_data_binary,

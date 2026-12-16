@@ -1,11 +1,14 @@
+use chrono::{Duration, NaiveDate};
 use rusqlite::{params, Connection};
 use std::collections::{HashMap, HashSet};
+use std::path::Path;
 use tauri::AppHandle;
 
+use super::eod_binary_state::BinaryStateIndex;
 use super::{
-    map_identity_history_row, normalize_exchange, with_active_connection, AppResult,
-    IdentityHistoryRow, InstrumentRecord, InstrumentSummary, ListSymbolsInput, SearchSymbolsInput,
-    SymbolSeriesFilter,
+    map_identity_history_row, normalize_exchange, open_read_only_connection_for_folder,
+    resolve_active_database_folder, with_active_connection, AppResult, IdentityHistoryRow,
+    InstrumentRecord, InstrumentSummary, ListSymbolsInput, SearchSymbolsInput, SymbolSeriesFilter,
 };
 
 #[derive(Clone, Debug)]
@@ -80,6 +83,205 @@ fn list_symbols_internal(
         )
     })
     .map(|value| value.unwrap_or_default())
+}
+
+/// SL-2: the whole-exchange Daily Scan covers only symbols with a bar in the last
+/// `sessions` trading sessions of their exchange.
+#[derive(Clone, Debug, serde::Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ListRecentlyTradedSymbolsInput {
+    pub exchange: String,
+    pub series_filter: Option<SymbolSeriesFilter>,
+    pub sessions: u32,
+    pub limit: Option<u32>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct RecentTradingCutoff {
+    pub exchange: String,
+    /// Latest bar date among the listed symbols of this exchange.
+    pub latest_date: Option<String>,
+    /// Oldest last-bar date that still counts as traded; None when nothing is excluded.
+    pub cutoff_date: Option<String>,
+    /// "sessions" (bhavcopy coverage receipts), "calendar" (fallback without receipts) or
+    /// "unknown" (no last-bar dates for this exchange; nothing excluded).
+    pub basis: &'static str,
+    pub listed: usize,
+    pub excluded: usize,
+}
+
+#[derive(Clone, Debug, serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct RecentlyTradedSymbols {
+    pub symbols: Vec<InstrumentSummary>,
+    pub listed_count: usize,
+    pub excluded_count: usize,
+    pub sessions: u32,
+    pub cutoffs: Vec<RecentTradingCutoff>,
+}
+
+const MAX_RECENT_TRADING_SESSIONS: u32 = 60;
+
+#[tauri::command]
+pub async fn list_recently_traded_symbols(
+    app: AppHandle,
+    input: ListRecentlyTradedSymbolsInput,
+) -> AppResult<RecentlyTradedSymbols> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let folder_path = resolve_active_database_folder(&app)?
+            .ok_or_else(|| "Open a database before listing symbols.".to_string())?;
+        // Own read-only connection (as the market snapshot does), so a whole-exchange
+        // listing does not hold the shared chart connection.
+        let connection = open_read_only_connection_for_folder(&folder_path)?;
+        let binary_last_dates = load_binary_last_dates(&folder_path);
+        list_recently_traded_symbols_internal(&connection, &input, &binary_last_dates)
+    })
+    .await
+    .map_err(|error| error.to_string())?
+}
+
+/// Last bar date (YYYY-MM-DD) per (exchange, symbol) from the verified binary EOD state
+/// index. Empty when the index is missing, unreadable or not bootstrapped.
+fn load_binary_last_dates(database_folder: &Path) -> HashMap<(String, String), String> {
+    let Ok(index) = BinaryStateIndex::open_existing_read_only(database_folder) else {
+        return HashMap::new();
+    };
+    let Ok(verified) = index.load_verified() else {
+        return HashMap::new();
+    };
+    verified
+        .into_values()
+        .filter_map(|state| {
+            let date = format_compact_date(state.last_date?)?;
+            Some(((state.key.exchange, state.key.symbol), date))
+        })
+        .collect()
+}
+
+fn format_compact_date(value: u32) -> Option<String> {
+    let year = (value / 10_000) as i32;
+    let date = NaiveDate::from_ymd_opt(year, (value / 100) % 100, value % 100)?;
+    Some(date.format("%Y-%m-%d").to_string())
+}
+
+fn list_recently_traded_symbols_internal(
+    connection: &Connection,
+    input: &ListRecentlyTradedSymbolsInput,
+    binary_last_dates: &HashMap<(String, String), String>,
+) -> AppResult<RecentlyTradedSymbols> {
+    if input.exchange.trim().is_empty() {
+        return Err("Select an exchange before listing symbols.".to_string());
+    }
+    let sessions = input.sessions.clamp(1, MAX_RECENT_TRADING_SESSIONS);
+    let listed = list_instrument_summaries_with_series_values(
+        connection,
+        None,
+        Some(input.exchange.as_str()),
+        input.limit,
+        input.series_filter.as_ref(),
+        None,
+        false,
+    )?;
+    let last_dates: Vec<Option<String>> = listed
+        .iter()
+        .map(|item| {
+            let binary = binary_last_dates
+                .get(&(item.exchange.clone(), item.symbol.clone()))
+                .cloned();
+            match (binary, item.last_price_date.clone()) {
+                (Some(binary), Some(sqlite)) => Some(binary.max(sqlite)),
+                (binary, sqlite) => binary.or(sqlite),
+            }
+        })
+        .collect();
+
+    // One cutoff per exchange in the listing (an NSE listing also returns NSE_INDEX rows).
+    let mut cutoffs: Vec<RecentTradingCutoff> = Vec::new();
+    for item in &listed {
+        if cutoffs.iter().any(|c| c.exchange == item.exchange) {
+            continue;
+        }
+        let latest_date = listed
+            .iter()
+            .zip(&last_dates)
+            .filter(|(other, _)| other.exchange == item.exchange)
+            .filter_map(|(_, date)| date.clone())
+            .max();
+        let (cutoff_date, basis) = match latest_date.as_deref() {
+            None => (None, "unknown"),
+            Some(latest) => match session_cutoff(connection, &item.exchange, latest, sessions) {
+                Some(cutoff) => (Some(cutoff), "sessions"),
+                None => (calendar_cutoff(latest, sessions), "calendar"),
+            },
+        };
+        cutoffs.push(RecentTradingCutoff {
+            exchange: item.exchange.clone(),
+            latest_date,
+            cutoff_date,
+            basis,
+            listed: 0,
+            excluded: 0,
+        });
+    }
+
+    let listed_count = listed.len();
+    let mut symbols = Vec::with_capacity(listed_count);
+    for (item, last_date) in listed.into_iter().zip(last_dates) {
+        let Some(cutoff) = cutoffs.iter_mut().find(|c| c.exchange == item.exchange) else {
+            symbols.push(item);
+            continue;
+        };
+        cutoff.listed += 1;
+        // Left out only when the last bar is known and older than the cutoff; a symbol with
+        // no known bar stays in (the scan reports it as before).
+        let stale = last_date
+            .as_ref()
+            .zip(cutoff.cutoff_date.as_ref())
+            .is_some_and(|(last, min)| last < min);
+        if stale {
+            cutoff.excluded += 1;
+        } else {
+            symbols.push(item);
+        }
+    }
+    let excluded_count = listed_count - symbols.len();
+    Ok(RecentlyTradedSymbols {
+        symbols,
+        listed_count,
+        excluded_count,
+        sessions,
+        cutoffs,
+    })
+}
+
+/// The `sessions`-th most recent trading date on or before `latest`, from the bhavcopy
+/// coverage receipts. None when the table is missing or holds fewer sessions.
+fn session_cutoff(
+    connection: &Connection,
+    exchange: &str,
+    latest: &str,
+    sessions: u32,
+) -> Option<String> {
+    connection
+        .query_row(
+            "SELECT trade_date FROM bhavcopy_coverage_v1
+             WHERE exchange = ?1 AND trade_date <= ?2
+             ORDER BY trade_date DESC
+             LIMIT 1 OFFSET ?3",
+            params![exchange, latest, i64::from(sessions) - 1],
+            |row| row.get::<_, String>(0),
+        )
+        .ok()
+}
+
+/// Fallback without coverage receipts: about `sessions` weekdays back from `latest`
+/// (seven calendar days per five sessions).
+fn calendar_cutoff(latest: &str, sessions: u32) -> Option<String> {
+    let latest = NaiveDate::parse_from_str(latest, "%Y-%m-%d").ok()?;
+    let days = (i64::from(sessions.saturating_sub(1)) * 7 + 4) / 5;
+    let cutoff = latest - Duration::days(days);
+    Some(cutoff.format("%Y-%m-%d").to_string())
 }
 
 pub(super) fn list_instrument_summaries_internal(
@@ -1043,5 +1245,162 @@ mod tests {
         assert!(bse_symbols.contains(&"BSE:500325".to_string()));
         assert!(bse_symbols.contains(&"BSE_INDEX:SENSEX".to_string()));
         assert!(!bse_symbols.contains(&"NSE_INDEX:NIFTY".to_string()));
+    }
+
+    fn recently_traded_input(sessions: u32) -> ListRecentlyTradedSymbolsInput {
+        ListRecentlyTradedSymbolsInput {
+            exchange: "NSE".to_string(),
+            series_filter: Some(SymbolSeriesFilter::NseEquity),
+            sessions,
+            limit: Some(50_000),
+        }
+    }
+
+    fn listed_keys(result: &RecentlyTradedSymbols) -> Vec<String> {
+        result
+            .symbols
+            .iter()
+            .map(|item| format!("{}:{}", item.exchange, item.symbol))
+            .collect()
+    }
+
+    fn binary_dates(entries: &[(&str, &str, &str)]) -> HashMap<(String, String), String> {
+        entries
+            .iter()
+            .map(|(ex, sym, date)| ((ex.to_string(), sym.to_string()), date.to_string()))
+            .collect()
+    }
+
+    #[test]
+    fn sl2_recently_traded_uses_the_tenth_coverage_session_per_exchange() {
+        let conn = setup_symbol_filter_db();
+        conn.execute_batch(
+            "CREATE TABLE bhavcopy_coverage_v1 (
+               exchange TEXT NOT NULL,
+               trade_date TEXT NOT NULL,
+               receipt_json TEXT NOT NULL DEFAULT '{}',
+               receipt_sha256 TEXT NOT NULL DEFAULT '',
+               pending_session TEXT,
+               PRIMARY KEY(exchange, trade_date)
+             );",
+        )
+        .unwrap();
+        for exchange in ["NSE", "NSE_INDEX"] {
+            for date in [
+                "2026-12-11",
+                "2026-12-10",
+                "2026-12-09",
+                "2026-12-08",
+                "2026-12-07",
+                "2026-12-04",
+                "2026-12-03",
+                "2026-12-02",
+                "2026-12-01",
+                "2026-11-30",
+                "2026-11-27",
+                "2026-11-26",
+            ] {
+                conn.execute(
+                    "INSERT INTO bhavcopy_coverage_v1 (exchange, trade_date) VALUES (?, ?)",
+                    params![exchange, date],
+                )
+                .unwrap();
+            }
+        }
+        let dates = binary_dates(&[
+            ("NSE", "MAINCO", "2026-12-11"),
+            ("NSE", "WATCHCO", "2026-11-27"),
+            ("NSE", "BZCO", "2026-11-30"),
+            ("NSE_INDEX", "NIFTY", "2026-12-11"),
+        ]);
+
+        let input = recently_traded_input(10);
+        let result = list_recently_traded_symbols_internal(&conn, &input, &dates).unwrap();
+
+        // WATCHCO last traded before the 10th session; SMECO has no known bar and stays.
+        assert_eq!(
+            listed_keys(&result),
+            vec!["NSE:BZCO", "NSE:MAINCO", "NSE_INDEX:NIFTY", "NSE:SMECO"]
+        );
+        assert_eq!(result.listed_count, 5);
+        assert_eq!(result.excluded_count, 1);
+        assert_eq!(result.sessions, 10);
+        let nse = result
+            .cutoffs
+            .iter()
+            .find(|cutoff| cutoff.exchange == "NSE")
+            .unwrap();
+        assert_eq!(nse.latest_date.as_deref(), Some("2026-12-11"));
+        assert_eq!(nse.cutoff_date.as_deref(), Some("2026-11-30"));
+        assert_eq!(nse.basis, "sessions");
+        assert_eq!((nse.listed, nse.excluded), (4, 1));
+        let index = result
+            .cutoffs
+            .iter()
+            .find(|cutoff| cutoff.exchange == "NSE_INDEX")
+            .unwrap();
+        assert_eq!(index.cutoff_date.as_deref(), Some("2026-11-30"));
+        assert_eq!((index.listed, index.excluded), (1, 0));
+    }
+
+    #[test]
+    fn sl2_recently_traded_falls_back_to_calendar_days_and_sqlite_dates() {
+        let conn = setup_symbol_filter_db();
+        for (symbol, date) in [("MAINCO", "2026-12-11"), ("WATCHCO", "2026-11-20")] {
+            conn.execute(
+                "INSERT INTO eod_prices (symbol, exchange, date) VALUES (?, 'NSE', ?)",
+                params![symbol, date],
+            )
+            .unwrap();
+        }
+
+        let input = recently_traded_input(10);
+        let none = HashMap::new();
+        let result = list_recently_traded_symbols_internal(&conn, &input, &none).unwrap();
+
+        let nse = result
+            .cutoffs
+            .iter()
+            .find(|cutoff| cutoff.exchange == "NSE")
+            .unwrap();
+        assert_eq!(nse.basis, "calendar");
+        assert_eq!(nse.cutoff_date.as_deref(), Some("2026-11-28"));
+        assert!(!listed_keys(&result).contains(&"NSE:WATCHCO".to_string()));
+        assert!(listed_keys(&result).contains(&"NSE:MAINCO".to_string()));
+        assert!(listed_keys(&result).contains(&"NSE:SMECO".to_string()));
+        assert_eq!(result.excluded_count, 1);
+    }
+
+    #[test]
+    fn sl2_recently_traded_keeps_everything_when_no_bar_dates_are_known() {
+        let conn = setup_symbol_filter_db();
+
+        let input = recently_traded_input(10);
+        let none = HashMap::new();
+        let result = list_recently_traded_symbols_internal(&conn, &input, &none).unwrap();
+
+        assert_eq!(result.excluded_count, 0);
+        assert_eq!(result.symbols.len(), result.listed_count);
+        let all_unknown = result
+            .cutoffs
+            .iter()
+            .all(|cutoff| cutoff.basis == "unknown" && cutoff.cutoff_date.is_none());
+        assert!(all_unknown);
+    }
+
+    #[test]
+    fn sl2_recently_traded_rejects_a_blank_exchange_and_reads_compact_dates() {
+        let conn = setup_symbol_filter_db();
+        let mut input = recently_traded_input(10);
+        input.exchange = " ".to_string();
+        let none = HashMap::new();
+        let blank = list_recently_traded_symbols_internal(&conn, &input, &none);
+        assert!(blank.is_err());
+        assert_eq!(format_compact_date(20261211).as_deref(), Some("2026-12-11"));
+        assert_eq!(format_compact_date(20261341), None);
+        assert_eq!(
+            calendar_cutoff("2026-12-11", 1).as_deref(),
+            Some("2026-12-11")
+        );
     }
 }

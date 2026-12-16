@@ -236,6 +236,9 @@ export function getTauriDesktopApi(): DesktopApi | null {
     listSymbols: async (input) => {
       return tauriInvoke<InstrumentSummary[]>('list_symbols', { input: input ?? null });
     },
+    listRecentlyTradedSymbols: async (input) => {
+      return tauriInvoke('list_recently_traded_symbols', { input });
+    },
     getEodData: async (input: EodDataInput) => {
       const key = buildEodCacheKey(input);
       const { databasePath: _databasePath, forceReload, ...backendInput } = input;

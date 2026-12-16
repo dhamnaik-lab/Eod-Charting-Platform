@@ -349,6 +349,7 @@ export type DesktopApi = Pick<
   | 'deleteDatabase'
   | 'searchSymbols'
   | 'listSymbols'
+  | 'listRecentlyTradedSymbols'
   | 'listExchanges'
   | 'onMenuCommand'
   | 'getEodData'

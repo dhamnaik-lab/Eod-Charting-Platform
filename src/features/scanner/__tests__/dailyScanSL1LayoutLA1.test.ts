@@ -78,7 +78,8 @@ describe('SL-1: a whole-exchange Daily Scan covers every symbol', () => {
     const source = readFileSync(resolve(process.cwd(), 'src/components/ScannerWindow.tsx'), 'utf8');
     const run = source.slice(source.indexOf('const handleRun = async'), source.indexOf('const handleRunAlertScan = async'));
     expect(run).toContain("const dailyWholeExchange = Boolean(daily) && universeSource === 'symbol-list';");
-    expect(run).toContain('maxSymbols: dailyWholeExchange ? DAILY_SCAN_SYMBOL_LIST_LIMIT : maxSymbols,');
+    // SL-2: the whole-exchange listing now comes from listDailyScanUniverse (limit 50,000).
+    expect(run).toContain('const dailyUniverse = dailyWholeExchange ? await listDailyScanUniverse(api, exchange) : null;');
     expect(run).toContain('capDailyScanTargets(listedTargets)');
     expect(run).toContain('totalSymbols: dailyTargetCap.totalAvailable');
     expect(source).toContain('{formatDailyWholeExchangeLabel(dailyExchangeSymbolCount)}');
