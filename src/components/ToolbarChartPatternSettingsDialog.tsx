@@ -1,4 +1,5 @@
-import { useState, type CSSProperties } from 'react';
+import { useRef, useState, type CSSProperties } from 'react';
+import { useDialogFocus } from '@/features/app/useDialogFocus';
 import { chartPatternScannerDefinitions } from '@/features/chartPatterns';
 import { DEFAULT_TOOLBAR_CHART_PATTERN_IDS } from '@/features/chartPatterns/evaluation';
 import {
@@ -100,6 +101,10 @@ export function ToolbarChartPatternSettingsDialog({
   const [confirmDelete, setConfirmDelete] = useState(false);
   // The saved set the list was taken from before it was edited, for "Save to".
   const [editedFromSetId, setEditedFromSetId] = useState<string | null>(null);
+  // ESC01: Escape closes the window and focus returns to the ⚙ button that opened it.
+  // Kept after the useState calls so the Toolbar test harnesses keep their hook slot order.
+  const dialogRef = useRef<HTMLDivElement>(null);
+  useDialogFocus(dialogRef, onClose);
 
   const enabledSet = new Set(enabledIds);
   const enabledScaleSet = new Set<ChartPatternScale>(preferences.enabledScales);
@@ -260,7 +265,9 @@ export function ToolbarChartPatternSettingsDialog({
 
   return (
     <div
+      ref={dialogRef}
       role="dialog"
+      aria-modal="true"
       aria-label="Chart Patterns Settings"
       data-testid="toolbar-chart-pattern-settings"
       onMouseDown={(e) => e.stopPropagation()}
@@ -496,6 +503,11 @@ export function ToolbarChartPatternSettingsDialog({
                       onChange={(event) => setNameDraft(event.target.value)}
                       onKeyDown={(event) => {
                         if (event.key === 'Enter') submitName();
+                        // ESC01: Escape cancels naming only; the window stays open.
+                        if (event.key === 'Escape') {
+                          event.preventDefault();
+                          setNameMode(null);
+                        }
                       }}
                       style={{ ...searchStyle, flex: '0 1 200px' }}
                     />
