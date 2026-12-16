@@ -201,7 +201,7 @@ pub use self::settings::{
     delete_layout, get_saved_layouts, get_setting, load_layout, save_layout, set_setting,
 };
 pub use self::storage_mode::{get_price_storage_mode, set_price_storage_mode, PriceStorageMode};
-pub use self::symbol_search::{list_symbols, search_symbols};
+pub use self::symbol_search::{list_recently_traded_symbols, list_symbols, search_symbols};
 pub use self::watchlists::{
     add_to_watchlist, apply_official_watchlist_update, create_watchlist, delete_watchlist,
     get_watchlists, remove_from_watchlist, rename_watchlist, replace_source_linked_watchlist,

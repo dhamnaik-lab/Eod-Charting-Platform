@@ -7,9 +7,10 @@
  * only decides which scanners that run uses and how its outcome is summarised.
  */
 
+import type { DesktopApi } from '@/platform';
 import { NATIVE_SCAN_LIMITS } from '@/platform/nativeScanContract';
 import type { LifecycleStageSummaryCounts } from '@/features/scanner/scannerChartPatternEnrichment';
-import type { ScannerResult } from '@/features/scanner/types';
+import type { ScannerResult, ScannerRunTarget } from '@/features/scanner/types';
 import {
   READY_MADE_PATTERN_SCREENS,
   resolveReadyMadeScreenScannerIds,
@@ -57,6 +58,59 @@ export function capDailyScanTargets<T>(
     totalAvailable: listed.length,
     truncated: listed.length > limit,
   };
+}
+
+/**
+ * SL-2: a whole-exchange Daily Scan covers only symbols with a bar in the last 10 trading
+ * sessions of their exchange (suspended and delisted names drop out; indices stay when they
+ * trade). Watchlists and the active chart are not filtered.
+ */
+export const DAILY_SCAN_ACTIVE_SESSIONS = 10;
+
+export interface DailyScanUniverse {
+  targets: ScannerRunTarget[];
+  /** Symbols the exchange listing returned before the recent-trading filter. */
+  listedCount: number;
+  /** Symbols left out because their last bar is older than the cutoff. */
+  inactiveCount: number;
+  /** Oldest last-bar date still scanned for the selected exchange; null when nothing was cut. */
+  activeSince: string | null;
+}
+
+/** The whole-exchange Daily Scan universe: every symbol traded in the last 10 sessions. */
+export async function listDailyScanUniverse(
+  api: Pick<DesktopApi, 'listRecentlyTradedSymbols'>,
+  exchange: string,
+): Promise<DailyScanUniverse> {
+  if (!exchange.trim()) throw new Error('Select an exchange before running this scan.');
+  const listing = await api.listRecentlyTradedSymbols({
+    exchange,
+    seriesFilter: exchange === 'NSE' ? 'nseEquity' : 'all',
+    sessions: DAILY_SCAN_ACTIVE_SESSIONS,
+    limit: DAILY_SCAN_SYMBOL_LIST_LIMIT,
+  });
+  const cutoff =
+    listing.cutoffs.find((item) => item.exchange === exchange && item.cutoffDate) ??
+    listing.cutoffs.find((item) => item.cutoffDate);
+  return {
+    targets: listing.symbols.map((item) => ({
+      symbol: item.symbol,
+      exchange: item.exchange,
+      name: item.name,
+    })),
+    listedCount: listing.listedCount,
+    inactiveCount: listing.excludedCount,
+    activeSince: cutoff?.cutoffDate ?? null,
+  };
+}
+
+const SHORT_MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+
+/** "2026-11-30" -> "30 Nov 2026"; other text is returned unchanged. */
+export function formatDailyScanDate(isoDate: string): string {
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(isoDate);
+  const month = match ? SHORT_MONTHS[Number(match[2]) - 1] : undefined;
+  return match && month ? `${Number(match[3])} ${month} ${match[1]}` : isoDate;
 }
 
 export interface DailyScanPatternSetOption {
@@ -226,6 +280,10 @@ export interface DailyScanSummaryInput {
   hiddenCount?: number;
   /** SL-1: symbols the universe listed; when larger than `symbolCount` the scan was cut short. */
   totalSymbols?: number;
+  /** SL-2: symbols left out of a whole-exchange scan because they have not traded recently. */
+  inactiveCount?: number;
+  /** SL-2: oldest last-bar date still scanned. */
+  activeSince?: string | null;
 }
 
 /** One line a trader can read at a glance after the run. */
@@ -249,5 +307,8 @@ export function formatDailyScanSummary(input: DailyScanSummaryInput): string {
   const cutShort = truncated
     ? ` Scanned only the first ${input.symbolCount.toLocaleString('en-IN')} of ${input.totalSymbols!.toLocaleString('en-IN')} symbols (alphabetical); use a watchlist to scan the rest.`
     : '';
-  return `${prefix}: ${parts.join(', ')}.${hidden}${cutShort}`;
+  const inactive = input.inactiveCount && input.inactiveCount > 0
+    ? ` Left out ${plural(input.inactiveCount, 'symbol')} not traded in the last ${DAILY_SCAN_ACTIVE_SESSIONS} sessions${input.activeSince ? ` (no bar since ${formatDailyScanDate(input.activeSince)})` : ''}.`
+    : '';
+  return `${prefix}: ${parts.join(', ')}.${hidden}${cutShort}${inactive}`;
 }

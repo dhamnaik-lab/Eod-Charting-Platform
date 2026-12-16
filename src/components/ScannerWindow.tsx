@@ -70,7 +70,6 @@ import {
   DAILY_SCAN_LOOKBACK_BARS,
   DAILY_SCAN_PATTERN_SET_OPTIONS,
   DAILY_SCAN_QUALITY_OPTIONS,
-  DAILY_SCAN_SYMBOL_LIST_LIMIT,
   DEFAULT_DAILY_SCAN_PATTERN_SET,
   DEFAULT_DAILY_SCAN_QUALITY,
   DEFAULT_PATTERN_CARD_SIZE,
@@ -79,6 +78,7 @@ import {
   filterDailyScanResults,
   formatDailyScanSummary,
   formatDailyWholeExchangeLabel,
+  listDailyScanUniverse,
   normalizeDailyScanPatternSet,
   normalizeDailyScanQuality,
   resolveDailyScanSelection,
@@ -730,7 +730,8 @@ export function ScannerWindow() {
   }, [registerWindow]);
 
   // SL-1: count the symbols a whole-exchange Daily Scan would cover, so the Scan option
-  // shows the real number instead of the Run tab's Max symbols setting.
+  // shows the real number instead of the Run tab's Max symbols setting. SL-2: only symbols
+  // traded in the last 10 sessions count.
   const dailyCountDatabasePath = snapshot?.activeDatabasePath ?? null;
   useEffect(() => {
     if (activeSection !== 'daily' || universeSource !== 'symbol-list' || !exchange.trim()) {
@@ -740,15 +741,9 @@ export function ScannerWindow() {
     if (!api) return;
     let cancelled = false;
     setDailyExchangeSymbolCount(null);
-    resolveScannerTargets(api, {
-      exchange,
-      universeSource: 'symbol-list',
-      activeInstrument: null,
-      selectedWatchlists: [],
-      maxSymbols: DAILY_SCAN_SYMBOL_LIST_LIMIT,
-    })
-      .then((listed) => {
-        if (!cancelled) setDailyExchangeSymbolCount(listed.length);
+    listDailyScanUniverse(api, exchange)
+      .then((universe) => {
+        if (!cancelled) setDailyExchangeSymbolCount(universe.targets.length);
       })
       .catch(() => {
         if (!cancelled) setDailyExchangeSymbolCount(null);
@@ -1338,14 +1333,18 @@ export function ScannerWindow() {
 
       // SL-1: a whole-exchange Daily Scan lists every symbol (not the Run tab's Max symbols)
       // and is capped only at the native target limit; the summary reports any cut.
+      // SL-2: it covers only symbols traded in the last 10 sessions of their exchange.
       const dailyWholeExchange = Boolean(daily) && universeSource === 'symbol-list';
-      const listedTargets = await resolveScannerTargets(api, {
-        exchange,
-        universeSource,
-        activeInstrument,
-        selectedWatchlists,
-        maxSymbols: dailyWholeExchange ? DAILY_SCAN_SYMBOL_LIST_LIMIT : maxSymbols,
-      });
+      const dailyUniverse = dailyWholeExchange ? await listDailyScanUniverse(api, exchange) : null;
+      const listedTargets = dailyUniverse
+        ? dailyUniverse.targets
+        : await resolveScannerTargets(api, {
+          exchange,
+          universeSource,
+          activeInstrument,
+          selectedWatchlists,
+          maxSymbols,
+        });
       const dailyTargetCap = dailyWholeExchange ? capDailyScanTargets(listedTargets) : null;
       const targets = dailyTargetCap ? dailyTargetCap.targets : listedTargets;
       if (targets.length === 0) {
@@ -1381,6 +1380,9 @@ export function ScannerWindow() {
           cancelled,
           hiddenCount: shown.hiddenCount,
           ...(dailyTargetCap ? { totalSymbols: dailyTargetCap.totalAvailable } : {}),
+          ...(dailyUniverse
+            ? { inactiveCount: dailyUniverse.inactiveCount, activeSince: dailyUniverse.activeSince }
+            : {}),
         });
         setDailyScanSummary(summary);
         handleResetResultFilters();

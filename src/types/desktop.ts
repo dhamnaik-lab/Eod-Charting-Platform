@@ -32,6 +32,34 @@ export interface InstrumentSummary extends InstrumentKey {
 }
 
 export type SymbolExchangeFilter = 'all' | (string & {});
+
+/** SL-2: input for the whole-exchange Daily Scan universe. */
+export interface ListRecentlyTradedSymbolsInput {
+  exchange: string;
+  seriesFilter?: SymbolSeriesFilter;
+  /** Trading sessions back from the exchange's latest bar (1-60). */
+  sessions: number;
+  limit?: number;
+}
+
+export interface RecentTradingCutoff {
+  exchange: string;
+  latestDate: string | null;
+  /** Oldest last-bar date that still counts as traded; null when nothing is excluded. */
+  cutoffDate: string | null;
+  /** Coverage receipts, a calendar fallback, or no bar dates known (nothing excluded). */
+  basis: 'sessions' | 'calendar' | 'unknown';
+  listed: number;
+  excluded: number;
+}
+
+export interface RecentlyTradedSymbols {
+  symbols: InstrumentSummary[];
+  listedCount: number;
+  excludedCount: number;
+  sessions: number;
+  cutoffs: RecentTradingCutoff[];
+}
 export type SymbolSeriesFilter = 'all' | 'nseEquity' | 'nseEq' | 'nseEqTradeForTrade' | 'nseSme';
 
 export interface WatchlistItem extends InstrumentKey {
@@ -2376,6 +2404,7 @@ export interface DesktopBridgeApi {
     seriesValues?: string[];
     includeInactive?: boolean;
   }): Promise<InstrumentSummary[]>;
+  listRecentlyTradedSymbols(input: ListRecentlyTradedSymbolsInput): Promise<RecentlyTradedSymbols>;
   getEodData(input: EodDataInput): Promise<EodDataResult>;
   getDailyMarketSnapshot(input: DailyMarketSnapshotInput): Promise<DailyMarketSnapshotResult>;
   cancelDailyMarketSnapshot(
