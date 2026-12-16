@@ -302,6 +302,18 @@ export interface CorporateActionOfficialFetchInput {
   forceRefresh?: boolean | null;
 }
 
+export interface CorporateActionFetchCoverage {
+  exchange: 'NSE' | 'BSE';
+  missingRanges: { fromDate: string; toDate: string }[];
+}
+
+export interface CorporateActionFetchCoverageInput {
+  expectedDatabasePath: string;
+  exchange: 'NSE' | 'BSE' | 'BOTH';
+  fromDate: string;
+  toDate: string;
+}
+
 export interface HistoricalCapitalActionBackfillInput {
   exchange: string;
   symbol: string;
@@ -2421,6 +2433,7 @@ export interface DesktopBridgeApi {
   listOfficialSourceHistory(input: { sourceKey: string }): Promise<OfficialSourceHistoryEntry[]>;
   importCorporateActionsCsv(input: CorporateActionCsvImportInput): Promise<CorporateActionCsvImportResult>;
   fetchOfficialCorporateActions(input: CorporateActionOfficialFetchInput): Promise<CorporateActionOfficialFetchResult>;
+  readCorporateActionFetchCoverage(input: CorporateActionFetchCoverageInput): Promise<CorporateActionFetchCoverage[]>;
   cancelOfficialCorporateActionFetch(): Promise<boolean>;
   backfillHistoricalCapitalActionsForSymbol(
     input: HistoricalCapitalActionBackfillInput,

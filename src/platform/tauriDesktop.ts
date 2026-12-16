@@ -425,6 +425,9 @@ export function getTauriDesktopApi(): DesktopApi | null {
     fetchOfficialCorporateActions: async (input) => {
       return tauriInvoke('fetch_official_corporate_actions', { input });
     },
+    readCorporateActionFetchCoverage: async (input) => {
+      return tauriInvoke('read_corporate_action_fetch_coverage', { input });
+    },
     cancelOfficialCorporateActionFetch: async () => {
       return tauriInvoke('cancel_official_corporate_action_fetch');
     },

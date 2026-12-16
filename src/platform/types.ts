@@ -392,6 +392,7 @@ export type DesktopApi = Pick<
   | 'listOfficialSourceHistory'
   | 'importCorporateActionsCsv'
   | 'fetchOfficialCorporateActions'
+  | 'readCorporateActionFetchCoverage'
   | 'cancelOfficialCorporateActionFetch'
   | 'backfillHistoricalCapitalActionsForSymbol'
   | 'backfillHistoricalCapitalActionsBatch'

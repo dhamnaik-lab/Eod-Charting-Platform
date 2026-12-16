@@ -86,6 +86,8 @@ export function ClassicApprovalReview({ database, review, evidence }: {
 }
 
 export interface CorporateActionClassicWorkspaceProps {
+  fetchCoverage?: import('@/types/desktop').CorporateActionFetchCoverage[] | null;
+  onUseFetchGap?: (exchange: 'NSE' | 'BSE', from: string, to: string) => void;
   visibleIds?: ReadonlySet<number>;
   validated?: boolean;
   attempt?: FetchAttempt | null;
@@ -113,6 +115,8 @@ export interface CorporateActionClassicWorkspaceProps {
   readOnly?: boolean;
   onClearFilters: (showAll?: boolean) => void;
   onExchangeChange: (value: string) => void;
+  fetchDateMode: 'recent' | 'custom';
+  onFetchDateModeChange: (mode: 'recent' | 'custom') => void;
   onDateChange: (from: string, to: string) => void;
   onTypesChange: (value: string[]) => void;
   onSearchChange: (value: string) => void;
@@ -229,6 +233,11 @@ export function CorporateActionClassicWorkspace(p: CorporateActionClassicWorkspa
   useEffect(()=>{setSort(CLASSIC_DEFAULT_SORT);},[p.filterResetKey]);
   useEffect(()=>{setTableExchange('all');},[p.filterResetKey]);
   const dateFields = <><span title="These dates limit official source collection. Load & Validate checks all outstanding pending dates.">Fetch dates only:</span>
+    <select aria-label="Official fetch date range" value={p.fetchDateMode} disabled={p.busy}
+      onChange={event => p.onFetchDateModeChange(event.target.value === 'custom' ? 'custom' : 'recent')}>
+      <option value="recent">Recent (90 days back through today)</option>
+      <option value="custom">Custom History</option>
+    </select>
     <input aria-label="Official fetch from date" type="date" value={p.fromDate} max={p.toDate || undefined}
       disabled={p.busy} onChange={event => p.onDateChange(event.target.value,p.toDate)} />
     <span>to</span><input aria-label="Official fetch to date" type="date" value={p.toDate} min={p.fromDate || undefined}
@@ -254,6 +263,25 @@ export function CorporateActionClassicWorkspace(p: CorporateActionClassicWorkspa
       </select></label>
       <div className="ca-classic-inline-dates">{dateFields}</div>
       <details className="ca-classic-menu ca-classic-fetch-options"><summary>Fetch dates only</summary><div className="ca-classic-menu-items ca-classic-date-popup">{dateFields}</div></details>
+    </div>}
+    {!reviewOnly && p.hasDatabase && p.fetchCoverage === null && <div className="ca-classic-receipts" role="status">
+      Saved fetch coverage is unavailable for these dates.
+    </div>}
+    {!reviewOnly && p.hasDatabase && p.fetchCoverage && <div className="ca-classic-receipts">
+      {p.fetchCoverage.some(coverage => coverage.missingRanges.length > 0) ? <details>
+        <summary>Dates without saved fetch coverage</summary>
+        <p>Choose dates and an exchange for the next fetch.</p>
+        {p.fetchCoverage.map(({exchange, missingRanges}) => <div key={exchange}>
+          <strong>{exchange}</strong>
+          {missingRanges.length === 0 ? <p>Selected dates are covered.</p> : <ul>
+            {missingRanges.map(({fromDate, toDate}) => <li key={fromDate}>
+              <button type="button" disabled={p.busy} onClick={() => p.onUseFetchGap?.(exchange, fromDate, toDate)}>
+                Use {exchange} {fromDate}{fromDate !== toDate ? ` to ${toDate}` : ''}
+              </button>
+            </li>)}
+          </ul>}
+        </div>)}
+      </details> : <span>Saved fetch coverage spans the selected dates.</span>}
     </div>}
     {!reviewOnly && p.hasDatabase && (attempt || p.priorSuccess) && <div className="ca-classic-receipts" aria-label="Official collection results">
       <div className="ca-fetch-line">

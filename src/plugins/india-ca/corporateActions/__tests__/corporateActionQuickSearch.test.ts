@@ -97,6 +97,7 @@ describe('Corporate Actions local quick search', () => {
       types: ['DIVIDEND'], search: '', message: '', canCancel: false,
       onCancel: operation, onFetch: operation, onValidate: operation,
       onClearFilters: operation, onExchangeChange: operation, onDateChange: operation,
+      fetchDateMode: 'recent', onFetchDateModeChange: operation,
       onTypesChange: operation, onSearchChange: operation, onCurrentSymbol: operation,
       onToggleMany: operation, onFilterChange: operation, onApprove: operation,
       renderDetails: () => null,
@@ -107,6 +108,25 @@ describe('Corporate Actions local quick search', () => {
     expect(pending).not.toContain('title="NSE:WAITING"');
     expect(pending).toContain('Issues (1)');
     expect(pending).toContain('Shown 2 events');
+    const coverage = renderToStaticMarkup(React.createElement(CorporateActionClassicWorkspace, {
+      ...props,
+      fromDate: '2026-10-01',
+      toDate: '2026-10-31',
+      fetchCoverage: [
+        { exchange: 'NSE', missingRanges: [{ fromDate: '2026-10-07', toDate: '2026-10-09' }] },
+        { exchange: 'BSE', missingRanges: [] },
+      ],
+      onUseFetchGap: operation,
+    }));
+    expect(coverage).toContain('Use NSE 2026-10-07 to 2026-10-09');
+    expect(coverage).toContain('Selected dates are covered.');
+    expect(coverage).not.toContain('Use BSE');
+    const unavailable = renderToStaticMarkup(React.createElement(CorporateActionClassicWorkspace, {
+      ...props,
+      fetchCoverage: null,
+    }));
+    expect(unavailable).toContain('Saved fetch coverage is unavailable');
+    expect(unavailable).not.toContain('Dates without saved fetch coverage');
     const attempt = updateFetch(beginFetch('BOTH','2026-10-01','2026-10-31',false),'NSE',{state:'Failed',detail:'Network error'});
     const failed = renderToStaticMarkup(React.createElement(CorporateActionClassicWorkspace, {
       ...props, attempt, priorSuccess:'Yesterday', onRetry:operation, rows:[], loadedCount:0,
@@ -152,6 +172,7 @@ describe('Corporate Actions local quick search', () => {
       hasDatabase: true, approved: false, exchange: 'BOTH', fromDate: '', toDate: '', types: ['DIVIDEND'],
       search: 'ici', message: '', canCancel: false, onCancel: operation, onFetch: operation,
       onValidate: operation, onClearFilters: operation, onExchangeChange: operation, onDateChange: operation,
+      fetchDateMode: 'recent', onFetchDateModeChange: operation,
       onTypesChange: operation, onSearchChange: operation, onCurrentSymbol: operation, onToggleMany: operation,
       onFilterChange: operation, onApprove: operation, renderDetails: () => null,
     };
