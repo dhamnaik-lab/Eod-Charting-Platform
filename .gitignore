@@ -67,3 +67,9 @@ MANIFEST_SHA256.txt
 
 # Local WebView profiles created by native evidence checks
 /docs/changes/**/browser-profile/
+
+# Local coding-agent folders (not project source): Claude Code settings and worktrees,
+# nested git worktrees, and other agents' plan scratch
+/.claude/
+/.worktrees/
+/.zcode/
