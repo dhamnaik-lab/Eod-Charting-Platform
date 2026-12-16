@@ -48,6 +48,11 @@ export interface ToolbarChartPatternEvaluationInput {
   minScore: number;
   executionMode: ScannerExecutionMode;
   shouldCancel?: () => boolean;
+  /**
+   * P1 "Current setups": evaluate only the latest bar (the Daily Scan's check) instead of
+   * every historical endpoint. The caller passes the bar window (the last 800 bars).
+   */
+  latestBarOnly?: boolean;
 }
 
 export interface ToolbarChartPatternEvaluationOutput {
@@ -300,6 +305,7 @@ export async function evaluateToolbarChartPatterns({
   minScore,
   executionMode,
   shouldCancel,
+  latestBarOnly = false,
 }: ToolbarChartPatternEvaluationInput): Promise<ToolbarChartPatternEvaluationOutput> {
   const definitions = getChartPatternDefinitions(scannerIds);
   if (shouldCancel?.()) {
@@ -307,6 +313,14 @@ export async function evaluateToolbarChartPatterns({
   }
   if (definitions.length === 0 || bars.length < TOOLBAR_CHART_PATTERN_MIN_BARS) {
     return { results: [], cancelled: false };
+  }
+
+  if (latestBarOnly) {
+    const context: ScannerContext = { symbol: target.symbol, exchange: target.exchange, instrument: target, bars };
+    const latest = evaluateChartPatternDefinitions(context, definitions).filter(
+      (result) => result.matched && Boolean(result.chartPattern) && (result.score ?? 0) >= minScore,
+    );
+    return { results: sortToolbarChartPatternResults(latest), cancelled: false };
   }
 
   // ACP-02: evaluate the Toolbar using the exact same 260-bar rolling window and

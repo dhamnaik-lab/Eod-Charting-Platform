@@ -48,6 +48,13 @@ export interface ToolbarChartPatternRunInput {
   executionMode: ScannerExecutionMode;
   getWorkerExecutor: () => ChartPatternEvaluationExecutor;
   shouldCancel?: () => boolean;
+  /** P1 "Current setups": latest-bar check only, as the Daily Scan does. */
+  latestBarOnly?: boolean;
+  /**
+   * P1: native lookback in bars (the same window as `bars`); null or omitted scans the full
+   * history (today's History behaviour).
+   */
+  lookbackBars?: number | null;
 }
 
 export interface ToolbarChartPatternRunOutput {
@@ -98,6 +105,7 @@ export async function runToolbarChartPatternEvaluation(
       minScore: input.minScore,
       executionMode: input.executionMode,
       shouldCancel: input.shouldCancel,
+      ...(input.latestBarOnly ? { latestBarOnly: true } : {}),
     });
     if (evaluation.cancelled || input.shouldCancel?.()) {
       return {
@@ -126,7 +134,9 @@ export async function runToolbarChartPatternEvaluation(
   }
 
   const canRun = deps.canRunNatively ?? canRunNatively;
-  if (!canRun(input.scannerIds, undefined, true, null)) {
+  const latestBarOnly = input.latestBarOnly === true;
+  const lookbackBars = input.lookbackBars ?? null;
+  if (!canRun(input.scannerIds, undefined, !latestBarOnly, lookbackBars)) {
     return runWorkerFallback('Selected chart patterns are not natively supported.');
   }
 
@@ -163,9 +173,9 @@ export async function runToolbarChartPatternEvaluation(
       {
         targets: [{ exchange: input.target.exchange, symbol: input.target.symbol }],
         scannerIds: input.scannerIds,
-        lookbackBars: null,
+        lookbackBars,
         toDate: null,
-        evaluateHistory: true,
+        evaluateHistory: !latestBarOnly,
         priceBasis: input.priceBasis.adjusted ? 'adjusted' : 'raw',
         includeDividendAdjustments: input.priceBasis.adjusted ? input.priceBasis.includeDividendAdjustments : false,
         includeRightsAdjustments: input.priceBasis.adjusted ? input.priceBasis.includeRightsAdjustments : false,

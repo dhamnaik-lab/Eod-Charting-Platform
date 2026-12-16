@@ -13,6 +13,8 @@ export interface ToolbarChartPatternCacheKeyInput {
   priceBasis: ScannerChartPriceBasis;
   scannerIds: readonly string[];
   minScore: number;
+  /** P1: scan scope (Current setups, or the History window), so modes never share results. */
+  scope?: string;
 }
 
 interface CachedToolbarPatternEntry {
@@ -39,6 +41,7 @@ export function buildToolbarChartPatternCacheKey(input: ToolbarChartPatternCache
     input.priceBasis.includeRightsAdjustments ? '1' : '0',
     String(input.minScore),
     normalizedIds,
+    ...(input.scope ? [input.scope] : []),
   ].join('|');
 }
 

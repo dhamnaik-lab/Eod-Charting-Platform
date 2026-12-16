@@ -287,6 +287,8 @@ describe('ACP-05B1: Toolbar showDeveloping and lifecycleFilter preferences', () 
     expect(
       applyToolbarChartPatternPreferences(allThree, bars, {
         ...DEFAULT_TOOLBAR_CHART_PATTERN_PREFERENCES,
+        // P1: the default floor became Conservative (75+); this test covers the stage filters.
+        sensitivity: 'aggressive',
         avoidOverlaps: false,
       }),
     ).toHaveLength(3);
@@ -294,6 +296,8 @@ describe('ACP-05B1: Toolbar showDeveloping and lifecycleFilter preferences', () 
     expect(
       applyToolbarChartPatternPreferences(allThree, bars, {
         ...DEFAULT_TOOLBAR_CHART_PATTERN_PREFERENCES,
+        // P1: the default floor became Conservative (75+); this test covers the stage filters.
+        sensitivity: 'aggressive',
         showDeveloping: false,
         avoidOverlaps: false,
       }).map((r) => r.scannerId).sort(),
@@ -302,6 +306,8 @@ describe('ACP-05B1: Toolbar showDeveloping and lifecycleFilter preferences', () 
     expect(
       applyToolbarChartPatternPreferences(allThree, bars, {
         ...DEFAULT_TOOLBAR_CHART_PATTERN_PREFERENCES,
+        // P1: the default floor became Conservative (75+); this test covers the stage filters.
+        sensitivity: 'aggressive',
         lifecycleFilter: 'developing-only',
         avoidOverlaps: false,
       }).map((r) => r.scannerId),
@@ -310,6 +316,8 @@ describe('ACP-05B1: Toolbar showDeveloping and lifecycleFilter preferences', () 
     expect(
       applyToolbarChartPatternPreferences(allThree, bars, {
         ...DEFAULT_TOOLBAR_CHART_PATTERN_PREFERENCES,
+        // P1: the default floor became Conservative (75+); this test covers the stage filters.
+        sensitivity: 'aggressive',
         lifecycleFilter: 'active-and-developing',
         avoidOverlaps: false,
       }).map((r) => r.scannerId).sort(),
@@ -318,6 +326,8 @@ describe('ACP-05B1: Toolbar showDeveloping and lifecycleFilter preferences', () 
     expect(
       applyToolbarChartPatternPreferences(allThree, bars, {
         ...DEFAULT_TOOLBAR_CHART_PATTERN_PREFERENCES,
+        // P1: the default floor became Conservative (75+); this test covers the stage filters.
+        sensitivity: 'aggressive',
         lifecycleFilter: 'confirmed-only',
         avoidOverlaps: false,
       }).map((r) => r.scannerId).sort(),

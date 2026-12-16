@@ -31,15 +31,22 @@ import {
   CHART_PATTERN_STAGE_LABELS,
   DEFAULT_TOOLBAR_CHART_PATTERN_DRAWING_OPTIONS,
   DEFAULT_TOOLBAR_CHART_PATTERN_PREFERENCES,
+  formatToolbarPatternAge,
   readStoredToolbarChartPatternPreferences,
+  resolveToolbarChartPatternScanPlan,
+  resolveVisibleStartDate,
+  selectToolbarChartPatternView,
+  SENSITIVITY_MIN_QUALITY,
+  sliceBarsForToolbarScanPlan,
+  TOOLBAR_CURRENT_SETUP_LOOKBACK_BARS,
+  toolbarPreferencesForViewMode,
   writeStoredToolbarChartPatternPreferences,
-  type ToolbarChartPatternDisplayMode,
   type ToolbarChartPatternDrawingOptions,
   type ToolbarChartPatternLifecycleFilter,
   type ToolbarChartPatternPreferences,
-  type ToolbarChartPatternRecognizerMode,
   type ToolbarChartPatternSensitivity,
   type ToolbarChartPatternTargetDisplay,
+  type ToolbarChartPatternViewMode,
 } from '@/features/chartPatterns/toolbarPreferences';
 import type { ChartPatternLifecycleStage, ChartPatternScale } from '@/features/chartPatterns/types';
 import {
@@ -261,6 +268,7 @@ export function Toolbar() {
       },
       scannerIds,
       minScore,
+      scope: resolveToolbarChartPatternScanPlan(chartPatternPrefs, resolveVisibleStartDate(activeTab)).scope,
     });
     const autoApplyKey = `${contextKey}|${chartPatternPrefsKey}`;
 
@@ -388,6 +396,10 @@ export function Toolbar() {
 
     const databasePath = useChartStore.getState().snapshot?.activeDatabasePath ?? null;
     const { scannerIds, minScore } = resolveToolbarChartPatternSelection();
+    // P1: Current setups use the Daily Scan's latest-bar check; Latest completed and History
+    // scan the visible range (History can also scan the full history).
+    const scanPlan = resolveToolbarChartPatternScanPlan(chartPatternPrefs, resolveVisibleStartDate(activeTab));
+    const viewPrefs = toolbarPreferencesForViewMode(chartPatternPrefs);
     const cacheKey = buildToolbarChartPatternCacheKey({
       databasePath,
       exchange: instrument.exchange,
@@ -396,6 +408,7 @@ export function Toolbar() {
       priceBasis,
       scannerIds,
       minScore,
+      scope: scanPlan.scope,
     });
     const autoApplyKey = `${cacheKey}|${chartPatternPrefsKey}`;
 
@@ -405,7 +418,11 @@ export function Toolbar() {
     const scanContextKey = `${activeTab.id}|${activeTab.instrument?.exchange ?? ''}|${activeTab.instrument?.symbol ?? ''}|${activeTab.timeframe}`;
 
     const applyResults = (enrichedResults: ScannerResult[], bars: EodBar[]) => {
-      const results = applyToolbarChartPatternPreferences(enrichedResults, bars, chartPatternPrefs);
+      const results = selectToolbarChartPatternView(
+        applyToolbarChartPatternPreferences(enrichedResults, bars, viewPrefs),
+        chartPatternPrefs,
+        scanPlan.windowStartDate,
+      );
       const definitionsMap = new Map(chartPatternScannerDefinitions.map((def) => [def.id, def]));
       const instrumentEntries = buildScannerPatternMapEntries(
         results.filter((r) => r.exchange === instrument.exchange && r.symbol === instrument.symbol),
@@ -427,8 +444,15 @@ export function Toolbar() {
         clearScannerPatternMap();
         clearScannerChartOverlay();
         if (!silent) {
+          // P1: say plainly when nothing is live instead of reaching back months.
+          const floor = SENSITIVITY_MIN_QUALITY[chartPatternPrefs.sensitivity];
+          const floorText = floor > 0 ? `, quality ${floor}+` : '';
           addToast(
-            `No chart patterns matched ${instrument.exchange}:${instrument.symbol}.`,
+            chartPatternPrefs.viewMode === 'current'
+              ? `No current chart pattern on this ${activeTab.timeframe} chart (${instrument.exchange}:${instrument.symbol}${floorText}).`
+              : chartPatternPrefs.viewMode === 'latest-completed'
+                ? `No completed chart pattern in the visible range of ${instrument.exchange}:${instrument.symbol}.`
+                : `No chart patterns matched ${instrument.exchange}:${instrument.symbol}.`,
             'info',
             'Scanner',
           );
@@ -436,10 +460,10 @@ export function Toolbar() {
         return;
       }
 
-      // ACP-01 / ACP-04B: draw every filtered historical episode into the Pattern Map
-      // unless the user selected "Latest pattern only" display mode.
+      // ACP-01 / ACP-04B: draw the other episodes into the Pattern Map (P1: as faint
+      // outlines), except in Latest completed, which draws one pattern.
       const mapEntries =
-        chartPatternPrefs.displayMode === 'latest-only'
+        chartPatternPrefs.viewMode === 'latest-completed'
           ? []
           : instrumentEntries.filter(
               (entry) => !bestResult || entry.date !== bestResult.date || entry.scannerId !== bestResult.scannerId,
@@ -448,6 +472,7 @@ export function Toolbar() {
         showScannerPatternMap(mapEntries, {
           targetDisplay: chartPatternPrefs.targetDisplay,
           drawingOptions: chartPatternPrefs.drawingOptions,
+          outlineOnly: true,
         });
         setScannerPatternMapVisibleGeometry(true);
       } else if (!forceRescan && scannerPatternMap) {
@@ -491,8 +516,12 @@ export function Toolbar() {
             bestStage && isDevelopingLifecycleStage(bestStage)
               ? ` [${formatLifecycleStageLabel(bestStage)}]`
               : '';
+          const moreLabel = chartPatternPrefs.viewMode === 'current' ? 'more current' : 'historical';
+          const age = formatToolbarPatternAge(bestResult.date, bars);
           addToast(
-            `${bestResult.scannerName}${stageSuffix}${mapEntries.length > 0 ? ` (+${mapEntries.length} historical)` : ''} recognized on ${activeTab.timeframe} chart. Click again to remove.`,
+            chartPatternPrefs.viewMode === 'latest-completed'
+              ? `${bestResult.scannerName} completed ${bestResult.date}${age ? ` (${age})` : ''} on ${activeTab.timeframe} chart. Click again to remove.`
+              : `${bestResult.scannerName}${stageSuffix}${mapEntries.length > 0 ? ` (+${mapEntries.length} ${moreLabel})` : ''} recognized on ${activeTab.timeframe} chart. Click again to remove.`,
             'success',
             'Scanner',
           );
@@ -562,9 +591,18 @@ export function Toolbar() {
         return;
       }
 
+      // P1: the evaluation sees only the plan's bars (the last 800, or the visible range
+      // with its lead-in); the native backend reads the same window from the database.
+      const scanBars = sliceBarsForToolbarScanPlan(bars, scanPlan);
       const evaluation = await runToolbarChartPatternEvaluation({
         target: { exchange: instrument.exchange, symbol: instrument.symbol },
-        bars,
+        bars: scanBars,
+        latestBarOnly: scanPlan.latestBarOnly,
+        lookbackBars: scanPlan.latestBarOnly
+          ? TOOLBAR_CURRENT_SETUP_LOOKBACK_BARS
+          : scanPlan.windowStartDate
+            ? scanBars.length
+            : null,
         scannerIds,
         minScore,
         timeframe: activeTab.timeframe,
@@ -602,13 +640,13 @@ export function Toolbar() {
       // caching so preference/lifecycle filter toggles re-apply instantaneously.
       const developingResults = detectDevelopingChartPatterns({
         target: { exchange: instrument.exchange, symbol: instrument.symbol },
-        bars,
+        bars: scanBars,
         scannerIds,
         existingConfirmed: evaluation.results,
       });
       const enrichedResults = enrichPatternLifecycles(
-        enrichChartPatternResults([...evaluation.results, ...developingResults], bars),
-        bars,
+        enrichChartPatternResults([...evaluation.results, ...developingResults], scanBars),
+        scanBars,
       );
       const cache =
         toolbarPatternCacheRef.current ??
@@ -1234,43 +1272,51 @@ function ToolbarChartPatternSettingsModal({
               />
               Show developing / near-breakout patterns
             </label>
+            {/* P1: one Mode switch replaces Study/Trading and All visible/Latest only. */}
             <label style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
               <span style={{ color: 'var(--text-dim)', fontWeight: 600 }}>Mode</span>
               <select
-                value={preferences.recognizerMode}
+                data-testid="toolbar-chart-pattern-view-mode"
+                value={preferences.viewMode}
                 onChange={(event) =>
                   onChangePreferences({
                     ...preferences,
-                    recognizerMode: event.target.value as ToolbarChartPatternRecognizerMode,
+                    viewMode: event.target.value as ToolbarChartPatternViewMode,
                   })
                 }
                 style={toolbarSelectStyle}
+                title="Current setups: the Daily Scan's latest-bar check. Latest completed: the most recent completed pattern in the visible range. History: every episode, for study."
               >
-                <option value="study">Study Mode (All History)</option>
-                <option value="trading">Trading Mode (Actionable Only)</option>
+                <option value="current">Current setups</option>
+                <option value="latest-completed">Latest completed</option>
+                <option value="history">History (study)</option>
               </select>
             </label>
           </div>
           <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
-            <label style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
-              <span style={{ color: 'var(--text-dim)', fontWeight: 600 }}>Display</span>
-              <select
-                value={preferences.displayMode}
-                onChange={(event) =>
-                  onChangePreferences({
-                    ...preferences,
-                    displayMode: event.target.value as ToolbarChartPatternDisplayMode,
-                  })
-                }
-                style={toolbarSelectStyle}
+            {preferences.viewMode === 'history' ? (
+              <label
+                style={{ display: 'inline-flex', alignItems: 'center', gap: 6, cursor: 'pointer' }}
+                title="Off: patterns ending in the visible range. On: the whole history."
               >
-                <option value="all-visible">All visible patterns</option>
-                <option value="latest-only">Latest pattern only</option>
-              </select>
-            </label>
-            <label style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
+                <input
+                  type="checkbox"
+                  data-testid="toolbar-chart-pattern-full-history"
+                  checked={preferences.fullHistory}
+                  onChange={(event) =>
+                    onChangePreferences({ ...preferences, fullHistory: event.target.checked })
+                  }
+                />
+                Full history
+              </label>
+            ) : null}
+            <label
+              style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}
+              title={preferences.viewMode === 'history' ? undefined : 'Lifecycle applies to History mode.'}
+            >
               <span style={{ color: 'var(--text-dim)', fontWeight: 600 }}>Lifecycle</span>
               <select
+                disabled={preferences.viewMode !== 'history'}
                 value={preferences.lifecycleFilter}
                 onChange={(event) =>
                   onChangePreferences({

@@ -167,6 +167,8 @@ export interface ScannerPatternMapState {
   showVisibleGeometry: boolean;
   targetDisplay?: ToolbarChartPatternTargetDisplay;
   drawingOptions?: ToolbarChartPatternDrawingOptions;
+  /** P1: draw the map's episodes as faint outlines (no labels, dots, levels or targets). */
+  outlineOnly?: boolean;
 }
 
 export type ChartScreenshotAction = 'save' | 'copy';
@@ -267,6 +269,7 @@ interface UiStoreState {
     displayOptions?: {
       targetDisplay?: ToolbarChartPatternTargetDisplay;
       drawingOptions?: ToolbarChartPatternDrawingOptions;
+      outlineOnly?: boolean;
     },
   ) => void;
   clearScannerPatternMap: () => void;
@@ -471,6 +474,7 @@ export const useUiStore = create<UiStoreState>((set, get) => ({
         showVisibleGeometry: false,
         ...(displayOptions?.targetDisplay !== undefined ? { targetDisplay: displayOptions.targetDisplay } : {}),
         ...(displayOptions?.drawingOptions !== undefined ? { drawingOptions: displayOptions.drawingOptions } : {}),
+        ...(displayOptions?.outlineOnly ? { outlineOnly: true } : {}),
       },
     })),
   clearScannerPatternMap: () => set({ scannerPatternMap: null }),

@@ -9,8 +9,21 @@ import type {
 } from '@/features/chartPatterns/types';
 import type { EodBar, ScannerResult } from '@/features/scanner/types';
 
-export const TOOLBAR_CHART_PATTERN_PREFS_STORAGE_KEY = 'eod-chart.toolbar-chart-patterns.prefs.v1';
+/**
+ * P1: v2 starts everyone on "Current setups" with pivot points off; a saved v1 value is
+ * migrated once (see `readStoredToolbarChartPatternPreferences`).
+ */
+export const TOOLBAR_CHART_PATTERN_PREFS_STORAGE_KEY = 'eod-chart.toolbar-chart-patterns.prefs.v2';
+export const LEGACY_TOOLBAR_CHART_PATTERN_PREFS_STORAGE_KEY = 'eod-chart.toolbar-chart-patterns.prefs.v1';
 
+/**
+ * P1 toolbar modes:
+ * - `current`: the Daily Scan's latest-bar check (800 bars); only live setups are drawn.
+ * - `latest-completed`: the most recent completed pattern in the visible range, with its age.
+ * - `history`: every episode in the visible range (or the full history), for study.
+ */
+export type ToolbarChartPatternViewMode = 'current' | 'latest-completed' | 'history';
+/** Legacy display switch; superseded by `viewMode` and kept for stored settings. */
 export type ToolbarChartPatternDisplayMode = 'all-visible' | 'latest-only';
 export type ToolbarChartPatternRecognizerMode = 'study' | 'trading';
 export type ToolbarChartPatternSensitivity = 'conservative' | 'balanced' | 'aggressive';
@@ -31,6 +44,9 @@ export interface ToolbarChartPatternDrawingOptions {
 }
 
 export interface ToolbarChartPatternPreferences {
+  viewMode: ToolbarChartPatternViewMode;
+  /** History mode only: scan the whole history instead of the visible range. */
+  fullHistory: boolean;
   displayMode: ToolbarChartPatternDisplayMode;
   recognizerMode: ToolbarChartPatternRecognizerMode;
   enabledScales: ChartPatternScale[];
@@ -93,15 +109,19 @@ export const DEFAULT_TOOLBAR_CHART_PATTERN_DRAWING_OPTIONS: ToolbarChartPatternD
   showBreakoutLevels: true,
   showNecklines: true,
   showInvalidationLevels: true,
-  showPivotPoints: true,
+  // P1: pivot dots off by default (they cluttered every historical episode).
+  showPivotPoints: false,
 };
 
 export const DEFAULT_TOOLBAR_CHART_PATTERN_PREFERENCES: ToolbarChartPatternPreferences = {
+  viewMode: 'current',
+  fullHistory: false,
   displayMode: 'all-visible',
   recognizerMode: 'study',
   enabledScales: [...ALL_CHART_PATTERN_SCALES],
   enabledStages: [...ALL_CHART_PATTERN_LIFECYCLE_STAGES],
-  sensitivity: 'aggressive',
+  // P1: Conservative (quality 75+) matches the Daily Scan's default "Best setups".
+  sensitivity: 'conservative',
   avoidOverlaps: true,
   showDeveloping: true,
   lifecycleFilter: 'all',
@@ -121,6 +141,12 @@ export function normalizeToolbarChartPatternPreferences(
     };
   }
   const raw = value as Record<string, unknown>;
+  const viewMode: ToolbarChartPatternViewMode =
+    raw.viewMode === 'current' || raw.viewMode === 'latest-completed' || raw.viewMode === 'history'
+      ? raw.viewMode
+      : DEFAULT_TOOLBAR_CHART_PATTERN_PREFERENCES.viewMode;
+  const fullHistory =
+    typeof raw.fullHistory === 'boolean' ? raw.fullHistory : DEFAULT_TOOLBAR_CHART_PATTERN_PREFERENCES.fullHistory;
   const displayMode: ToolbarChartPatternDisplayMode =
     raw.displayMode === 'latest-only' || raw.displayMode === 'all-visible'
       ? raw.displayMode
@@ -202,6 +228,8 @@ export function normalizeToolbarChartPatternPreferences(
   };
 
   return {
+    viewMode,
+    fullHistory,
     displayMode,
     recognizerMode,
     enabledScales,
@@ -224,8 +252,10 @@ export function readStoredToolbarChartPatternPreferences(
   }
   try {
     const raw = storage.getItem(TOOLBAR_CHART_PATTERN_PREFS_STORAGE_KEY);
-    if (!raw) return normalizeToolbarChartPatternPreferences(null);
-    return normalizeToolbarChartPatternPreferences(JSON.parse(raw));
+    if (raw) return normalizeToolbarChartPatternPreferences(JSON.parse(raw));
+    const legacy = storage.getItem(LEGACY_TOOLBAR_CHART_PATTERN_PREFS_STORAGE_KEY);
+    if (!legacy) return normalizeToolbarChartPatternPreferences(null);
+    return migrateLegacyToolbarChartPatternPreferences(JSON.parse(legacy));
   } catch {
     return normalizeToolbarChartPatternPreferences(null);
   }
@@ -238,12 +268,139 @@ export function writeStoredToolbarChartPatternPreferences(
 ): void {
   if (!storage) return;
   try {
+    // P1: the v1 value has been migrated once it is read; drop it so it is not read again.
+    storage.removeItem(LEGACY_TOOLBAR_CHART_PATTERN_PREFS_STORAGE_KEY);
     if (prefs === null) {
       storage.removeItem(TOOLBAR_CHART_PATTERN_PREFS_STORAGE_KEY);
     } else {
       storage.setItem(TOOLBAR_CHART_PATTERN_PREFS_STORAGE_KEY, JSON.stringify(prefs));
     }
   } catch {}
+}
+
+/**
+ * P1: settings saved before the toolbar modes keep the user's choices but start on
+ * "Current setups", Conservative and pivot points off.
+ */
+export function migrateLegacyToolbarChartPatternPreferences(value: unknown): ToolbarChartPatternPreferences {
+  const prefs = normalizeToolbarChartPatternPreferences(value);
+  return {
+    ...prefs,
+    viewMode: 'current',
+    fullHistory: false,
+    sensitivity: 'conservative',
+    drawingOptions: { ...prefs.drawingOptions, showPivotPoints: false },
+  };
+}
+
+/** Bars read by "Current setups": the Daily Scan's window. */
+export const TOOLBAR_CURRENT_SETUP_LOOKBACK_BARS = 800;
+/** Lead-in bars kept before the visible range so a pattern there has its 260-bar context. */
+export const TOOLBAR_HISTORY_CONTEXT_BARS = 260;
+
+export interface ToolbarChartPatternScanPlan {
+  latestBarOnly: boolean;
+  /** First date whose episodes are reported (the visible range); null reports every date. */
+  windowStartDate: string | null;
+  /** Cache-key scope so one mode's results are never reused for another. */
+  scope: string;
+}
+
+/** Date of the first bar visible on the chart, or null when the viewport is unknown. */
+export function resolveVisibleStartDate(
+  tab: {
+    viewport?: { startIndex: number; endIndex: number } | null;
+    displayBars?: readonly { date: string }[] | null;
+  } | null | undefined,
+): string | null {
+  const bars = tab?.displayBars;
+  const viewport = tab?.viewport;
+  if (!bars || bars.length === 0 || !viewport || !(viewport.endIndex > viewport.startIndex)) return null;
+  const index = Math.min(bars.length - 1, Math.max(0, Math.floor(viewport.startIndex)));
+  return bars[index]?.date ?? null;
+}
+
+export function resolveToolbarChartPatternScanPlan(
+  prefs: Pick<ToolbarChartPatternPreferences, 'viewMode' | 'fullHistory'>,
+  visibleStartDate: string | null,
+): ToolbarChartPatternScanPlan {
+  if (prefs.viewMode === 'current') {
+    return { latestBarOnly: true, windowStartDate: null, scope: 'current' };
+  }
+  // Full history applies to History only; Latest completed always uses the visible range.
+  const windowStartDate = prefs.viewMode === 'history' && prefs.fullHistory ? null : visibleStartDate;
+  return { latestBarOnly: false, windowStartDate, scope: `history:${windowStartDate ?? 'all'}` };
+}
+
+/**
+ * Bars handed to the evaluation for a plan: the last 800 for "Current setups"; for the
+ * other modes, the visible range plus 260 lead-in bars (all bars when no range is known).
+ */
+export function sliceBarsForToolbarScanPlan<T extends { date: string }>(
+  bars: readonly T[],
+  plan: ToolbarChartPatternScanPlan,
+): T[] {
+  if (plan.latestBarOnly) return bars.slice(-TOOLBAR_CURRENT_SETUP_LOOKBACK_BARS);
+  if (!plan.windowStartDate) return [...bars];
+  const firstVisible = bars.findIndex((bar) => bar.date >= plan.windowStartDate!);
+  if (firstVisible < 0) return [...bars];
+  return bars.slice(Math.max(0, firstVisible - TOOLBAR_HISTORY_CONTEXT_BARS));
+}
+
+/**
+ * The preferences actually applied in a mode: the Lifecycle filter and the old
+ * Study/Trading switch only apply to History; Current and Latest completed define their
+ * own stages.
+ */
+export function toolbarPreferencesForViewMode(
+  prefs: ToolbarChartPatternPreferences,
+): ToolbarChartPatternPreferences {
+  if (prefs.viewMode === 'history') return { ...prefs, recognizerMode: 'study' };
+  return { ...prefs, recognizerMode: 'study', lifecycleFilter: 'all' };
+}
+
+/**
+ * Results drawn in a mode, best first is left to the caller:
+ * - current: live stages only (developing, near breakout, breakout, confirmed, retest);
+ * - latest-completed: the single most recent pattern past its breakout;
+ * - history: every episode on or after the visible range start.
+ */
+export function selectToolbarChartPatternView(
+  results: readonly ScannerResult[],
+  prefs: Pick<ToolbarChartPatternPreferences, 'viewMode'>,
+  windowStartDate: string | null,
+): ScannerResult[] {
+  const inWindow = windowStartDate ? results.filter((result) => result.date >= windowStartDate) : [...results];
+  if (prefs.viewMode === 'current') {
+    return inWindow.filter((result) => {
+      const stage = result.chartPattern?.lifecycle?.stage;
+      return !stage || isActiveLifecycleStage(stage);
+    });
+  }
+  if (prefs.viewMode === 'latest-completed') {
+    const completed = inWindow.filter(
+      (result) => !isDevelopingLifecycleStage(result.chartPattern?.lifecycle?.stage),
+    );
+    const latest = completed.reduce<ScannerResult | null>((best, result) => {
+      if (!best) return result;
+      const dateDelta = result.date.localeCompare(best.date);
+      if (dateDelta !== 0) return dateDelta > 0 ? result : best;
+      const quality = result.chartPattern?.qualityScore ?? result.score ?? 0;
+      const bestQuality = best.chartPattern?.qualityScore ?? best.score ?? 0;
+      return quality > bestQuality ? result : best;
+    }, null);
+    return latest ? [latest] : [];
+  }
+  return inWindow;
+}
+
+/** "56 bars ago" for a result date against the scanned bars ("on the latest bar" at 0). */
+export function formatToolbarPatternAge(date: string, bars: readonly { date: string }[]): string {
+  const index = bars.findIndex((bar) => bar.date >= date);
+  if (index < 0) return '';
+  const age = bars.length - 1 - index;
+  if (age <= 0) return 'on the latest bar';
+  return `${age} bar${age === 1 ? '' : 's'} ago`;
 }
 
 export function applyToolbarChartPatternPreferences(
