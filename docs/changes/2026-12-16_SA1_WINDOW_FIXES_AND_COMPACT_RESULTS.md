@@ -133,3 +133,40 @@ or fast-forward that checkout's branch to `claude/scanner-slice-a-layout-46b439`
 
 `backups\pre_opencode_changes_20261216_105117_sa1_window_fixes_compact_results` in the
 worktree (the seven pre-existing files in scope).
+
+## SA-2 follow-up: Results compaction (owner-approved after the SA-1 rebuild)
+
+**Finding (owner screenshot of the SA-1 build, 1080p).** About 245px sat above the first card
+(status line plus watchlist / active-chart line, the toolbar, "Showing … matches" wrapped to a
+third line, the card frame and its pagination bar), about 23% of the screen. Committed SA-1 is
+`a5ca7e3`.
+
+**Change.**
+
+- `ScannerWindow.tsx`: on the Results tab the header shows only the one-line status (the
+  watchlist / active-chart line is hidden there; other tabs unchanged). The Results tab uses
+  `resultsWorkspaceStyle` (padding `8px 10px`, gap 6) instead of 16 / 12. Stage chips padding
+  `3px 8px`.
+- The card pagination ("Cards 1–96 of 264 · Per page · Prev · Page · Next") moved onto the
+  right end of the Results toolbar (`<PatternCardPagination position="toolbar">`,
+  `data-testid="scanner-card-pagination"`); the page is computed once (`cardPagination`) and
+  shared with card hydration.
+- `PatternChartCardGrid.tsx`: the bar is now `renderPatternCardPagination` /
+  `PatternCardPagination` (positions top, bottom, toolbar); new prop `showTopPagination`
+  (default true). With `false` the grid drops its top bar and frame. The bottom bar at the end
+  of the scrolled cards stays.
+
+**Expected** about 110-130px above the cards at 1080p (status line plus a toolbar that wraps to
+two rows); not measured.
+
+**Tests.** `scannerSA1CompactResults.test.ts` adds the SA-2 checks (bare grid, toolbar
+pagination test ids, toolbar wiring, header and padding source checks). Existing grid tests
+use the default top bar and are unchanged.
+
+**SA-2 backup.** `backups\pre_opencode_changes_20261216_113214_sa2_results_compaction`.
+
+**SA-2 validation (owner).**
+
+```powershell
+Set-Location "E:\TA Projects\EOD Charting Platform\.claude\worktrees\scanner-slice-a-layout-46b439" && npm.cmd run typecheck:renderer && npx.cmd vitest run src/features/scanner/__tests__/scannerSA1CompactResults.test.ts src/components/__tests__/PatternChartCardsACP06B2.test.ts src/features/scanner/__tests__/dailyScanSL1LayoutLA1.test.ts src/features/scanner/__tests__/dailyScanDS1.test.ts src/features/scanner/__tests__/nativeScannerParityNS01.test.ts src/features/scanner/__tests__/patternScannerDashboardACP06B1.test.ts src/components/__tests__/ScannerRawPricesLabel.test.ts src/features/chartPatterns/__tests__/outcomeStatsACP09.test.ts src/components/__tests__/ScannerWatchlistActionACP06B3.test.ts src/features/scanner/__tests__/patternScanCacheACP10.test.ts && git add src/components/ScannerWindow.tsx src/components/PatternChartCardGrid.tsx src/features/scanner/__tests__/scannerSA1CompactResults.test.ts docs/changes/2026-12-16_SA1_WINDOW_FIXES_AND_COMPACT_RESULTS.md && git commit -m "fix(scanner): SA-2 compact Results header, padding and toolbar card pagination" -m "Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>"
+```

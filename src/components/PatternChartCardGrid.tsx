@@ -35,51 +35,57 @@ export interface PatternChartCardGridProps {
   onAddToWatchlist?: (watchlistId: number, instrument: InstrumentKey) => void;
   /** LA-1: minimum card width in pixels (card size control); default 280. */
   cardMinWidth?: number;
+  /**
+   * SA-2: false when the host shows `PatternCardPagination` in its own toolbar; the grid then
+   * drops its top bar and frame so the cards get the space. Default true.
+   */
+  showTopPagination?: boolean;
 }
 
-export function PatternChartCardGrid({
-  results,
-  totalUnfilteredCount,
-  barsMap,
-  loadingKeys,
-  page,
-  pageSize,
-  selectedResultKey,
-  editableWatchlists,
-  watchlistActionDisabled = false,
-  getResultKey,
+export type PatternCardPaginationPosition = 'top' | 'bottom' | 'toolbar';
+
+export interface PatternCardPaginationProps {
+  paged: Pick<
+    ReturnType<typeof paginatePatternResults>,
+    'page' | 'pageSize' | 'totalItems' | 'totalPages' | 'startIndex' | 'endIndex'
+  >;
+  position: PatternCardPaginationPosition;
+  onPageChange: (page: number) => void;
+  onPageSizeChange: (pageSize: PatternCardPageSize) => void;
+}
+
+const PAGINATION_TEST_IDS: Record<PatternCardPaginationPosition, string> = {
+  top: 'pattern-card-pagination',
+  bottom: 'pattern-card-pagination-bottom',
+  toolbar: 'scanner-card-pagination',
+};
+
+/**
+ * Card pagination bar ("Cards 1–12 of N · Per page · Prev · Page · Next"). A plain function so
+ * the grid can inline it; `PatternCardPagination` wraps it for hosts (SA-2 toolbar).
+ */
+export function renderPatternCardPagination({
+  paged,
+  position,
   onPageChange,
   onPageSizeChange,
-  onOpenChart,
-  onCreateAlert,
-  onAddToWatchlist,
-  cardMinWidth = DEFAULT_CARD_MIN_WIDTH,
-}: PatternChartCardGridProps) {
-  if (results.length === 0) {
-    return (
-      <div style={emptyContainerStyle} data-testid="pattern-card-grid-empty">
-        {totalUnfilteredCount === 0 ? 'No scanner matches yet.' : 'No matches for the current filters.'}
-      </div>
-    );
-  }
-
-  const paged = paginatePatternResults(results, page, pageSize);
-
-  const paginationControls = (position: 'top' | 'bottom') => (
+}: PatternCardPaginationProps) {
+  const inToolbar = position === 'toolbar';
+  return (
     <div
-      style={paginationBarStyle}
-      data-testid={position === 'top' ? 'pattern-card-pagination' : 'pattern-card-pagination-bottom'}
+      style={inToolbar ? toolbarPaginationStyle : paginationBarStyle}
+      data-testid={PAGINATION_TEST_IDS[position]}
     >
       <span style={paginationMetaStyle}>
-        Cards {paged.startIndex + 1}–{paged.endIndex} of {paged.totalItems}
+        Cards {paged.totalItems === 0 ? 0 : paged.startIndex + 1}–{paged.endIndex} of {paged.totalItems}
       </span>
       <div style={paginationActionsStyle}>
-        {position === 'top' ? (
+        {position !== 'bottom' ? (
           <label style={pageSizeLabelStyle}>
             <span>Per page</span>
             <select
               style={pageSizeSelectStyle}
-              data-testid="pattern-card-page-size"
+              data-testid={inToolbar ? 'scanner-card-page-size' : 'pattern-card-page-size'}
               value={paged.pageSize}
               onChange={(event) => onPageSizeChange(normalizePatternCardPageSize(event.target.value))}
             >
@@ -113,11 +119,48 @@ export function PatternChartCardGrid({
       </div>
     </div>
   );
+}
+
+export function PatternCardPagination(props: PatternCardPaginationProps) {
+  return renderPatternCardPagination(props);
+}
+
+export function PatternChartCardGrid({
+  results,
+  totalUnfilteredCount,
+  barsMap,
+  loadingKeys,
+  page,
+  pageSize,
+  selectedResultKey,
+  editableWatchlists,
+  watchlistActionDisabled = false,
+  getResultKey,
+  onPageChange,
+  onPageSizeChange,
+  onOpenChart,
+  onCreateAlert,
+  onAddToWatchlist,
+  cardMinWidth = DEFAULT_CARD_MIN_WIDTH,
+  showTopPagination = true,
+}: PatternChartCardGridProps) {
+  if (results.length === 0) {
+    return (
+      <div style={emptyContainerStyle} data-testid="pattern-card-grid-empty">
+        {totalUnfilteredCount === 0 ? 'No scanner matches yet.' : 'No matches for the current filters.'}
+      </div>
+    );
+  }
+
+  const paged = paginatePatternResults(results, page, pageSize);
+
+  const paginationControls = (position: 'top' | 'bottom') =>
+    renderPatternCardPagination({ paged, position, onPageChange, onPageSizeChange });
 
   // SA-1: the top pagination bar stays fixed; only the card area below it scrolls.
   return (
-    <div style={wrapperStyle} data-testid="pattern-card-grid-wrapper">
-      {paginationControls('top')}
+    <div style={showTopPagination ? wrapperStyle : bareWrapperStyle} data-testid="pattern-card-grid-wrapper">
+      {showTopPagination ? paginationControls('top') : null}
       <div
         // Remount per page so a new page starts at the top of the scroll area.
         key={`page-${paged.page}-${paged.pageSize}`}
@@ -165,6 +208,15 @@ const wrapperStyle: React.CSSProperties = {
   background: 'var(--bg1)',
 };
 
+/** SA-2: no frame when the pagination bar lives in the host toolbar. */
+const bareWrapperStyle: React.CSSProperties = {
+  ...wrapperStyle,
+  gap: 0,
+  padding: 0,
+  border: 'none',
+  background: 'transparent',
+};
+
 /** SA-1: the scroll container for the cards (and the bottom pagination bar). */
 const cardScrollStyle: React.CSSProperties = {
   flex: 1,
@@ -207,6 +259,14 @@ const paginationBarStyle: React.CSSProperties = {
   background: 'var(--bg2)',
   border: '1px solid var(--border)',
   borderRadius: 4,
+};
+
+/** SA-2: inline pagination for the Scanner Results toolbar (no frame). */
+const toolbarPaginationStyle: React.CSSProperties = {
+  display: 'inline-flex',
+  flexWrap: 'wrap',
+  alignItems: 'center',
+  gap: 8,
 };
 
 const paginationMetaStyle: React.CSSProperties = {

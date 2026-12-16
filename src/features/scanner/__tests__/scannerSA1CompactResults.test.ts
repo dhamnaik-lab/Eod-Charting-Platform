@@ -6,6 +6,7 @@ import { describe, expect, it } from 'vitest';
 import {
   DEFAULT_PATTERN_CARD_PAGE_SIZE,
   PATTERN_CARD_PAGE_SIZES,
+  PatternCardPagination,
   PatternChartCardGrid,
   normalizePatternCardPageSize,
 } from '@/components/PatternChartCardGrid';
@@ -33,8 +34,9 @@ function result(symbol: string): ScannerResult {
   };
 }
 
-function renderGrid(count: number, pageSize: 12 | 24 | 48 | 96) {
+function renderGrid(count: number, pageSize: 12 | 24 | 48 | 96, showTopPagination?: boolean) {
   return renderToStaticMarkup(createElement(PatternChartCardGrid, {
+    ...(showTopPagination === undefined ? {} : { showTopPagination }),
     results: Array.from({ length: count }, (_, i) => result(`SYM${i + 1}`)),
     totalUnfilteredCount: count,
     barsMap: new Map(),
@@ -133,5 +135,40 @@ describe('SA-1 Fix 4: compact floating-window title bar', () => {
     expect(source).toMatch(/const titleStyle[^}]*fontSize: 12,/);
     expect(source).toMatch(/const actionButtonStyle[^}]*minWidth: 22,[^}]*height: 22,/);
     expect(source).toContain('onDoubleClick={() => (isMaximized ? restoreWindow(id) : maximizeWindow(id))}');
+  });
+});
+
+describe('SA-2: Results compaction', () => {
+  it('can hand the pagination bar to the host toolbar', () => {
+    const bare = renderGrid(30, 12, false);
+    expect(bare).not.toContain('data-testid="pattern-card-pagination"');
+    expect(bare).toContain('data-testid="pattern-card-pagination-bottom"');
+    expect(bare).toContain('data-testid="pattern-card-scroll"');
+    const wrapper = bare.indexOf('data-testid="pattern-card-grid-wrapper"');
+    expect(bare.slice(bare.lastIndexOf('<div', wrapper), wrapper)).toContain('border:none');
+
+    const toolbar = renderToStaticMarkup(createElement(PatternCardPagination, {
+      paged: { page: 2, pageSize: 24, totalItems: 30, totalPages: 2, startIndex: 24, endIndex: 30 },
+      position: 'toolbar',
+      onPageChange: () => {},
+      onPageSizeChange: () => {},
+    }));
+    expect(toolbar).toContain('data-testid="scanner-card-pagination"');
+    expect(toolbar).toContain('data-testid="scanner-card-page-size"');
+    expect(toolbar).toContain('data-testid="pattern-card-next-toolbar"');
+  });
+
+  it('puts the card pagination on the Results toolbar and trims the header and padding', () => {
+    const source = scannerSource();
+    const toolbarStart = source.indexOf('data-testid="scanner-results-toolbar"');
+    const toolsRow = source.indexOf('<div style={resultsToolsRowStyle}>');
+    const toolbar = source.slice(toolbarStart, toolsRow);
+    expect(toolbar).toContain('<PatternCardPagination');
+    expect(toolbar).toContain('position="toolbar"');
+    expect(source).toContain('showTopPagination={false}');
+    expect(source).toContain("{activeSection === 'results' ? null : activeSection === 'market-movers' ? (");
+    expect(source).toContain("activeInstrument && activeSection !== 'results'");
+    expect(source).toContain("<div style={activeSection === 'results' ? resultsWorkspaceStyle : workspaceStyle}>");
+    expect(source).toMatch(/const resultsWorkspaceStyle[^}]*padding: '8px 10px',/);
   });
 });

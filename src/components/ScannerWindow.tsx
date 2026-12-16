@@ -4,6 +4,7 @@ import type { NativePriceBasis } from '@/features/scanner/nativeScanContract';
 import { FloatingWindow } from '@/components/FloatingWindow';
 import {
   DEFAULT_PATTERN_CARD_PAGE_SIZE,
+  PatternCardPagination,
   PatternChartCardGrid,
   type PatternCardPageSize,
 } from '@/components/PatternChartCardGrid';
@@ -505,10 +506,11 @@ export function ScannerWindow() {
     }
     return targets;
   }, [statsScopedResults, effectiveStatsBarsMap]);
-  const currentCardPageItems = useMemo(
-    () => paginatePatternResults(cardResults, cardPage, cardPageSize).items,
+  const cardPagination = useMemo(
+    () => paginatePatternResults(cardResults, cardPage, cardPageSize),
     [cardResults, cardPage, cardPageSize],
   );
+  const currentCardPageItems = cardPagination.items;
   const missingCardPageTargets = useMemo(() => {
     if (resultsLayout !== 'cards' || formulaResults) return [];
     const seen = new Set<string>();
@@ -2111,7 +2113,8 @@ export function ScannerWindow() {
           ))}
         </aside>
 
-        <div style={workspaceStyle}>
+        {/* SA-2: tighter padding on the Results tab so the cards get the height. */}
+        <div style={activeSection === 'results' ? resultsWorkspaceStyle : workspaceStyle}>
           {activeSection !== 'alerts' ? (
             <div style={workspaceHeaderStyle}>
               <div style={metaStyle}>
@@ -2125,14 +2128,16 @@ export function ScannerWindow() {
                     ? 'Market Movers ranks completed daily bars and does not modify the database.'
                     : status || 'Core EOD Scanner reads completed daily bars and does not modify the database.'}
                 </span>
-                {activeSection === 'market-movers' ? (
+                {activeSection === 'results' ? null : activeSection === 'market-movers' ? (
                   <span>Universe, as-of date, and scan accounting are shown in the Market Movers panel below.</span>
                 ) : showStandardUniverse && universeSource === 'watchlists' && selectedWatchlists.length > 0 ? (
                   <span>Selected watchlists: {formatSelectedWatchlistLabel(selectedWatchlists)}</span>
                 ) : showStandardUniverse && selectedWatchlist ? (
                   <span>Current watchlist: {selectedWatchlist.name}</span>
                 ) : null}
-                {activeInstrument ? <span>Active chart: {activeInstrument.exchange}:{activeInstrument.symbol}</span> : null}
+                {activeInstrument && activeSection !== 'results' ? (
+                  <span>Active chart: {activeInstrument.exchange}:{activeInstrument.symbol}</span>
+                ) : null}
               </div>
             </div>
           ) : null}
@@ -3120,6 +3125,17 @@ export function ScannerWindow() {
                     </span>
                   </>
                 )}
+                {/* SA-2: the card pagination lives on the toolbar; the grid has no top bar. */}
+                {!formulaResults && resultsLayout === 'cards' && cardResults.length > 0 ? (
+                  <div style={resultsToolbarPaginationStyle}>
+                    <PatternCardPagination
+                      paged={cardPagination}
+                      position="toolbar"
+                      onPageChange={setCardPage}
+                      onPageSizeChange={setCardPageSize}
+                    />
+                  </div>
+                ) : null}
               </div>
 
               {(patternMapPanelOpen && historicalPatternResultCount > 0) ||
@@ -3408,6 +3424,7 @@ export function ScannerWindow() {
                 <PatternChartCardGrid
                   results={cardResults}
                   cardMinWidth={PATTERN_CARD_MIN_WIDTH[cardSize]}
+                  showTopPagination={false}
                   totalUnfilteredCount={results.length}
                   barsMap={effectiveStatsBarsMap}
                   loadingKeys={cardLoadingKeys}
@@ -4819,6 +4836,18 @@ const resultFiltersPanelStyle: React.CSSProperties = {
 };
 
 // LA-1: Pattern Map and Statistics share one compact row above the results.
+/** SA-2: the Results tab uses less padding than the other Scanner tabs. */
+const resultsWorkspaceStyle: React.CSSProperties = {
+  ...workspaceStyle,
+  padding: '8px 10px',
+  gap: 6,
+};
+
+/** SA-2: the card pagination sits at the right end of the toolbar. */
+const resultsToolbarPaginationStyle: React.CSSProperties = {
+  marginLeft: 'auto',
+};
+
 /** SA-1: one wrapping toolbar row above the results (stage chips, layout, filters, tools). */
 const resultsToolbarStyle: React.CSSProperties = {
   display: 'flex',
@@ -4925,8 +4954,8 @@ function stageSummaryTileStyle(
     flexDirection: 'row',
     alignItems: 'baseline',
     justifyContent: 'center',
-    gap: 6,
-    padding: '3px 10px',
+    gap: 5,
+    padding: '3px 8px',
     borderRadius: 4,
     background: active ? 'var(--accent-soft)' : 'var(--bg2)',
     color: 'var(--text)',
