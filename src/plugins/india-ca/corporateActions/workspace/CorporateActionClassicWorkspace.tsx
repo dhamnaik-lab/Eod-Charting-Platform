@@ -1,6 +1,7 @@
 import React, { useEffect, useId, useMemo, useRef, useState } from 'react';
 import { topModal } from '@/features/app/useDialogFocus';
 import { createPortal } from 'react-dom';
+import { DismissibleDetails } from '@/components/DismissibleDetails';
 import type { CorporateActionImportRow } from '@/platform';
 import { CLASSIC_ACTION_TYPES, CLASSIC_DEFAULT_SORT, classicIdentityLabel, classicVisibleEvents, classicVisibleReadyIds,
   classicEmptyMessage, classicTotals, filterClassicComponents, groupClassicActionRows, type ClassicActionRow,
@@ -262,7 +263,7 @@ export function CorporateActionClassicWorkspace(p: CorporateActionClassicWorkspa
         <option value="BOTH">NSE + BSE</option><option value="NSE">NSE</option><option value="BSE">BSE</option>
       </select></label>
       <div className="ca-classic-inline-dates">{dateFields}</div>
-      <details className="ca-classic-menu ca-classic-fetch-options"><summary>Fetch dates only</summary><div className="ca-classic-menu-items ca-classic-date-popup">{dateFields}</div></details>
+      <DismissibleDetails className="ca-classic-menu ca-classic-fetch-options"><summary>Fetch dates only</summary><div className="ca-classic-menu-items ca-classic-date-popup">{dateFields}</div></DismissibleDetails>
     </div>}
     {!reviewOnly && p.hasDatabase && p.fetchCoverage === null && <div className="ca-classic-receipts" role="status">
       Saved fetch coverage is unavailable for these dates.
