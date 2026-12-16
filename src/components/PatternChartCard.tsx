@@ -5,6 +5,7 @@ import {
   MINI_CHART_DEFAULT_HEIGHT,
   MINI_CHART_DEFAULT_WIDTH,
   buildMiniChartCardScene,
+  type MiniChartCardScene,
 } from '@/features/scanner/miniChartCardGeometry';
 import {
   formatBreakoutDistance,
@@ -32,12 +33,14 @@ export interface PatternChartCardProps {
   onOpenChart: (result: ScannerResult) => void;
   onCreateAlert?: (result: ScannerResult) => void;
   onAddToWatchlist?: (watchlistId: number, instrument: InstrumentKey) => void;
+  /** Slice B: clicking the chart opens the quick view. */
+  onQuickView?: (result: ScannerResult) => void;
   /** OV-2: force light/dark card colours; defaults to the active app theme. */
   lightTheme?: boolean;
 }
 
 /** OV-2: read without a hook so the card stays a plain function; updates on next render. */
-function isActiveThemeLight(): boolean {
+export function isActiveThemeLight(): boolean {
   return isLightBackground(getChartTheme(useUiStore.getState().currentTheme).background);
 }
 
@@ -51,6 +54,7 @@ export function PatternChartCard({
   onOpenChart,
   onCreateAlert,
   onAddToWatchlist,
+  onQuickView,
   lightTheme,
 }: PatternChartCardProps) {
   const light = lightTheme ?? isActiveThemeLight();
@@ -87,109 +91,33 @@ export function PatternChartCard({
         ) : null}
       </div>
 
-      <div style={chartContainerStyle}>
-        {scene ? (
-          <svg
-            data-testid="pattern-card-svg"
-            viewBox={`0 0 ${scene.width} ${scene.height}`}
-            width="100%"
-            height={MINI_CHART_DEFAULT_HEIGHT}
-            role="img"
-            aria-label={`${result.exchange}:${result.symbol} ${result.scannerName} preview chart`}
-            style={svgStyle}
-          >
-            {scene.zones.map((zone) => (
-              <rect
-                key={zone.id}
-                x={zone.x}
-                y={zone.y}
-                width={zone.width}
-                height={zone.height}
-                fill={zone.fill}
-                fillOpacity={zone.fillOpacity}
-                stroke={zone.stroke}
-                strokeOpacity={0.55}
-                strokeWidth={0.8}
-                strokeDasharray={zone.strokeDasharray}
-              />
-            ))}
-
-            {scene.levels.map((level) => (
-              <g key={level.id}>
-                <line
-                  x1={6}
-                  y1={level.y}
-                  x2={scene.width - 6}
-                  y2={level.y}
-                  stroke={level.stroke}
-                  strokeOpacity={0.75}
-                  strokeWidth={1}
-                  strokeDasharray={level.strokeDasharray}
-                />
-                <text
-                  x={scene.width - 8}
-                  y={Math.max(10, level.y - 2)}
-                  textAnchor="end"
-                  fontSize="8.5"
-                  fill={level.stroke}
-                >
-                  {level.label} {formatCompactPrice(level.price)}
-                </text>
-              </g>
-            ))}
-
-            {scene.candles.map((candle) => {
-              const color = candle.bullish ? '#26a69a' : '#ef5350';
-              return (
-                <g key={candle.index}>
-                  <line
-                    x1={candle.x}
-                    y1={candle.wickTop}
-                    x2={candle.x}
-                    y2={candle.wickBottom}
-                    stroke={color}
-                    strokeWidth={0.9}
-                  />
-                  <rect
-                    x={candle.x - candle.bodyWidth / 2}
-                    y={candle.bodyTop}
-                    width={candle.bodyWidth}
-                    height={candle.bodyHeight}
-                    fill={color}
-                  />
-                </g>
-              );
-            })}
-
-            {scene.trendLines.map((line) => (
-              <line
-                key={line.id}
-                x1={line.x1}
-                y1={line.y1}
-                x2={line.x2}
-                y2={line.y2}
-                stroke={line.stroke}
-                strokeWidth={line.strokeWidth}
-                strokeDasharray={line.strokeDasharray}
-              />
-            ))}
-
-            {scene.pivotDots.map((dot) => (
-              <circle
-                key={dot.id}
-                cx={dot.cx}
-                cy={dot.cy}
-                r={dot.isBreakout ? 3 : 2.1}
-                fill={dot.color}
-              />
-            ))}
-          </svg>
+      {(() => {
+        const chart = scene ? (
+          <PatternMiniChartSvg
+            scene={scene}
+            label={`${result.exchange}:${result.symbol} ${result.scannerName} preview chart`}
+          />
         ) : (
           <div style={placeholderStyle} data-testid="pattern-card-placeholder">
             {loading ? 'Loading EOD chart preview...' : 'EOD preview unavailable'}
           </div>
-        )}
-      </div>
+        );
+        // Slice B: the chart opens the quick view; without a handler it stays a plain preview.
+        return onQuickView ? (
+          <button
+            type="button"
+            style={chartQuickViewButtonStyle}
+            data-testid="card-quick-view-button"
+            title="Quick view"
+            aria-label={`Quick view ${result.exchange}:${result.symbol} ${result.scannerName}`}
+            onClick={() => onQuickView(result)}
+          >
+            {chart}
+          </button>
+        ) : (
+          <div style={chartContainerStyle}>{chart}</div>
+        );
+      })()}
 
       <div style={metricsRowStyle}>
         {typeof qualityScore === 'number' ? (
@@ -263,7 +191,124 @@ export function PatternChartCard({
   );
 }
 
-function formatCompactPrice(value: number): string {
+export interface PatternMiniChartSvgProps {
+  scene: MiniChartCardScene;
+  label: string;
+  testId?: string;
+  height?: number;
+  style?: React.CSSProperties;
+  levelFontSize?: number | string;
+}
+
+/** Slice B: the card's chart drawing, shared with the quick view. Defaults draw the card. */
+export function PatternMiniChartSvg({
+  scene,
+  label,
+  testId = 'pattern-card-svg',
+  height = MINI_CHART_DEFAULT_HEIGHT,
+  style = svgStyle,
+  levelFontSize = '8.5',
+}: PatternMiniChartSvgProps) {
+  return (
+    <svg
+      data-testid={testId}
+      viewBox={`0 0 ${scene.width} ${scene.height}`}
+      width="100%"
+      height={height}
+      role="img"
+      aria-label={label}
+      style={style}
+    >
+      {scene.zones.map((zone) => (
+        <rect
+          key={zone.id}
+          x={zone.x}
+          y={zone.y}
+          width={zone.width}
+          height={zone.height}
+          fill={zone.fill}
+          fillOpacity={zone.fillOpacity}
+          stroke={zone.stroke}
+          strokeOpacity={0.55}
+          strokeWidth={0.8}
+          strokeDasharray={zone.strokeDasharray}
+        />
+      ))}
+
+      {scene.levels.map((level) => (
+        <g key={level.id}>
+          <line
+            x1={6}
+            y1={level.y}
+            x2={scene.width - 6}
+            y2={level.y}
+            stroke={level.stroke}
+            strokeOpacity={0.75}
+            strokeWidth={1}
+            strokeDasharray={level.strokeDasharray}
+          />
+          <text
+            x={scene.width - 8}
+            y={Math.max(10, level.y - 2)}
+            textAnchor="end"
+            fontSize={levelFontSize}
+            fill={level.stroke}
+          >
+            {level.label} {formatCompactPrice(level.price)}
+          </text>
+        </g>
+      ))}
+
+      {scene.candles.map((candle) => {
+        const color = candle.bullish ? '#26a69a' : '#ef5350';
+        return (
+          <g key={candle.index}>
+            <line
+              x1={candle.x}
+              y1={candle.wickTop}
+              x2={candle.x}
+              y2={candle.wickBottom}
+              stroke={color}
+              strokeWidth={0.9}
+            />
+            <rect
+              x={candle.x - candle.bodyWidth / 2}
+              y={candle.bodyTop}
+              width={candle.bodyWidth}
+              height={candle.bodyHeight}
+              fill={color}
+            />
+          </g>
+        );
+      })}
+
+      {scene.trendLines.map((line) => (
+        <line
+          key={line.id}
+          x1={line.x1}
+          y1={line.y1}
+          x2={line.x2}
+          y2={line.y2}
+          stroke={line.stroke}
+          strokeWidth={line.strokeWidth}
+          strokeDasharray={line.strokeDasharray}
+        />
+      ))}
+
+      {scene.pivotDots.map((dot) => (
+        <circle
+          key={dot.id}
+          cx={dot.cx}
+          cy={dot.cy}
+          r={dot.isBreakout ? 3 : 2.1}
+          fill={dot.color}
+        />
+      ))}
+    </svg>
+  );
+}
+
+export function formatCompactPrice(value: number): string {
   if (!Number.isFinite(value)) return '-';
   if (Math.abs(value) >= 1000) return value.toFixed(1);
   return value.toFixed(2);
@@ -328,6 +373,15 @@ const chartContainerStyle: React.CSSProperties = {
   justifyContent: 'center',
 };
 
+const chartQuickViewButtonStyle: React.CSSProperties = {
+  ...chartContainerStyle,
+  padding: 0,
+  margin: 0,
+  font: 'inherit',
+  color: 'inherit',
+  cursor: 'zoom-in',
+};
+
 const svgStyle: React.CSSProperties = {
   display: 'block',
   width: '100%',
@@ -350,7 +404,7 @@ const metricsRowStyle: React.CSSProperties = {
   alignItems: 'center',
 };
 
-const chipStyle: React.CSSProperties = {
+export const chipStyle: React.CSSProperties = {
   display: 'inline-block',
   padding: '1px 5px',
   borderRadius: 3,
@@ -388,7 +442,7 @@ const actionsStyle: React.CSSProperties = {
   flexShrink: 0,
 };
 
-const openChartButtonStyle: React.CSSProperties = {
+export const openChartButtonStyle: React.CSSProperties = {
   background: 'var(--control-bg-hover)',
   color: 'var(--text)',
   border: '1px solid var(--accent)',
@@ -399,7 +453,7 @@ const openChartButtonStyle: React.CSSProperties = {
   cursor: 'pointer',
 };
 
-const secondaryActionButtonStyle: React.CSSProperties = {
+export const secondaryActionButtonStyle: React.CSSProperties = {
   background: 'transparent',
   color: 'var(--accent-text)',
   border: '1px solid var(--border2)',
@@ -423,13 +477,13 @@ const LIGHT_BADGE_TEXT: Readonly<Record<string, string>> = {
   '#94a3b8': '#475569',
 };
 
-function readableBadgeStyle(style: React.CSSProperties, light: boolean): React.CSSProperties {
+export function readableBadgeStyle(style: React.CSSProperties, light: boolean): React.CSSProperties {
   if (!light || typeof style.color !== 'string') return style;
   const darker = LIGHT_BADGE_TEXT[style.color];
   return darker ? { ...style, color: darker } : style;
 }
 
-function directionBadgeStyle(direction: 'bullish' | 'bearish' | 'neutral'): React.CSSProperties {
+export function directionBadgeStyle(direction: 'bullish' | 'bearish' | 'neutral'): React.CSSProperties {
   const base: React.CSSProperties = {
     display: 'inline-block',
     padding: '1px 6px',
@@ -447,7 +501,7 @@ function directionBadgeStyle(direction: 'bullish' | 'bearish' | 'neutral'): Reac
   return { ...base, background: 'rgba(245, 158, 11, 0.16)', color: '#f59e0b', border: '1px solid rgba(245, 158, 11, 0.4)' };
 }
 
-function stageBadgeStyle(stage: ChartPatternLifecycleStage): React.CSSProperties {
+export function stageBadgeStyle(stage: ChartPatternLifecycleStage): React.CSSProperties {
   const base: React.CSSProperties = {
     display: 'inline-block',
     padding: '1px 6px',
