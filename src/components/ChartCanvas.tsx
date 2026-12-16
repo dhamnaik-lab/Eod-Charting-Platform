@@ -56,6 +56,7 @@ import {
   type HistoricalPatternStepDirection,
 } from '@/features/scanner/historicalPatternExplorer';
 import { getLoadedScannerPriceBasis, resolveScannerOverlayPriceBasis, type ScannerChartContext } from '@/features/scanner/scannerChartPriceBasis';
+import { buildKeptPatternDrawings, buildPatternListRows } from '@/features/chartPatterns/patternToDrawings';
 import { getChartTheme } from '@/features/app/themeService';
 import {
   resolvePatternOverlayPalette,
@@ -345,11 +346,13 @@ export function ChartCanvas({
     () => resolvePatternOverlayPalette(chartTheme.background),
     [chartTheme.background],
   );
+  // P3: once a pattern is kept as drawings, its live overlay stops drawing so it is not shown twice.
+  const [keptScannerOverlayId, setKeptScannerOverlayId] = useState<string | null>(null);
   const scannerOverlayDrawings = useMemo(
-    () => (scannerChartOverlay?.editable
+    () => (scannerChartOverlay?.editable || (scannerChartOverlay && scannerChartOverlay.id === keptScannerOverlayId)
       ? []
       : buildScannerOverlayDrawings(scannerChartOverlay, instrument, bars, { palette: scannerOverlayPalette })),
-    [scannerChartOverlay, instrument?.exchange, instrument?.symbol, bars, scannerOverlayPalette],
+    [scannerChartOverlay, keptScannerOverlayId, instrument?.exchange, instrument?.symbol, bars, scannerOverlayPalette],
   );
   const scannerPatternMapMarkerDrawings = useMemo(
     () =>
@@ -470,9 +473,9 @@ export function ChartCanvas({
     hasMatchingPatternMap,
     episodeCount: explorerEpisodes.length,
   });
-  const handleExplorePattern = useCallback(
-    (direction: HistoricalPatternStepDirection) => {
-      const nextIndex = stepHistoricalPatternIndex(activeExplorerIndex, explorerEpisodes.length, direction);
+  // P3: shows one episode (centred and drawn); the stepper and the pattern list both use it.
+  const showExplorerEpisode = useCallback(
+    (nextIndex: number) => {
       const episode = nextIndex >= 0 ? explorerEpisodes[nextIndex] : undefined;
       if (!episode) {
         return;
@@ -499,7 +502,6 @@ export function ChartCanvas({
     [
       activateChartTab,
       activeChartTabId,
-      activeExplorerIndex,
       bars,
       explorerEpisodes,
       maxScrollStart,
@@ -512,6 +514,95 @@ export function ChartCanvas({
       showScannerChartOverlay,
       tabId,
       visibleSpan,
+    ],
+  );
+  const handleExplorePattern = useCallback(
+    (direction: HistoricalPatternStepDirection) => {
+      showExplorerEpisode(stepHistoricalPatternIndex(activeExplorerIndex, explorerEpisodes.length, direction));
+    },
+    [activeExplorerIndex, explorerEpisodes.length, showExplorerEpisode],
+  );
+  // P3: the pattern list panel under the explorer pill. Rows are only built while it is open.
+  const [patternListOpen, setPatternListOpen] = useState(false);
+  const patternListVisible = patternListOpen && showPatternExplorer;
+  const patternListRows = useMemo(
+    () => (patternListVisible ? buildPatternListRows(explorerEpisodes, bars) : undefined),
+    [patternListVisible, explorerEpisodes, bars],
+  );
+  useEffect(() => {
+    if (!patternListVisible) {
+      return;
+    }
+    const handlePointerDown = (event: PointerEvent) => {
+      const target = event.target;
+      if (target instanceof Element && target.closest('[data-testid="historical-pattern-explorer"]')) {
+        return;
+      }
+      setPatternListOpen(false);
+    };
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key !== 'Escape' || event.defaultPrevented) {
+        return;
+      }
+      event.preventDefault();
+      setPatternListOpen(false);
+    };
+    document.addEventListener('pointerdown', handlePointerDown, true);
+    document.addEventListener('keydown', handleKeyDown, true);
+    return () => {
+      document.removeEventListener('pointerdown', handlePointerDown, true);
+      document.removeEventListener('keydown', handleKeyDown, true);
+    };
+  }, [patternListVisible]);
+  // P3: "Keep as drawing" turns one episode into normal, unlocked drawings saved with the chart.
+  const handleKeepPattern = useCallback(
+    (episodeIndex: number) => {
+      const episode = explorerEpisodes[episodeIndex];
+      if (!episode || !instrument || bars.length === 0) {
+        return;
+      }
+      const overlay = resolveScannerOverlayPriceBasis(buildExplorerScannerChartOverlay(episode), scannerChartContext);
+      const keptDrawings = overlay
+        ? buildKeptPatternDrawings(overlay, bars, {
+            idSeed: `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`,
+            palette: scannerOverlayPalette,
+          })
+        : [];
+      if (keptDrawings.length === 0) {
+        addToast(`${episode.scannerName} could not be placed on this chart.`, 'warning', 'Chart Patterns');
+        return;
+      }
+      if (tabId && tabId !== activeChartTabId) {
+        activateChartTab(tabId);
+      }
+      keptDrawings.forEach((drawing) => addDrawing(drawing, tabId ?? undefined));
+      const primary = keptDrawings.find((drawing) => drawing.kind !== 'text') ?? keptDrawings[0];
+      selectDrawing(primary.id, tabId ?? undefined);
+      setDrawingTool('cursor');
+      const activeIndex =
+        activeExplorerIndex >= 0 && activeExplorerIndex < explorerEpisodes.length
+          ? activeExplorerIndex
+          : explorerEpisodes.length - 1;
+      if (episodeIndex === activeIndex && scannerChartOverlay) {
+        setKeptScannerOverlayId(scannerChartOverlay.id);
+      }
+      addToast(`${episode.scannerName} kept as drawings.`, 'success', 'Chart Patterns');
+    },
+    [
+      activateChartTab,
+      activeChartTabId,
+      activeExplorerIndex,
+      addDrawing,
+      addToast,
+      bars,
+      explorerEpisodes,
+      instrument,
+      scannerChartContext,
+      scannerChartOverlay,
+      scannerOverlayPalette,
+      selectDrawing,
+      setDrawingTool,
+      tabId,
     ],
   );
   const renderDrawings = useMemo(
@@ -2149,6 +2240,11 @@ export function ChartCanvas({
             topOffset={8}
             rightOffset={layout.axisWidth + 10}
             onStep={handleExplorePattern}
+            listOpen={patternListVisible}
+            {...(patternListRows ? { listRows: patternListRows } : {})}
+            onToggleList={() => setPatternListOpen((open) => !open)}
+            onSelectEpisode={showExplorerEpisode}
+            onKeep={handleKeepPattern}
           />
         ) : null}
         <button

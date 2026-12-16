@@ -9,6 +9,7 @@ import type {
   HistoricalPatternEpisode,
   HistoricalPatternStepDirection,
 } from '@/features/scanner/historicalPatternExplorer';
+import type { PatternListRow } from '@/features/chartPatterns/patternToDrawings';
 
 export interface HistoricalPatternExplorerProps {
   episodes: readonly HistoricalPatternEpisode[];
@@ -16,6 +17,13 @@ export interface HistoricalPatternExplorerProps {
   topOffset: number;
   rightOffset: number;
   onStep: (direction: HistoricalPatternStepDirection) => void;
+  /** P3: the pattern list panel. The caller owns the open state and computes the rows. */
+  listOpen?: boolean;
+  listRows?: readonly PatternListRow[];
+  onToggleList?: () => void;
+  onSelectEpisode?: (episodeIndex: number) => void;
+  /** P3: keep the episode at this index as normal, editable drawings. */
+  onKeep?: (episodeIndex: number) => void;
 }
 
 const stopPointerEvent = (event: SyntheticEvent) => {
@@ -75,6 +83,11 @@ export function HistoricalPatternExplorer({
   topOffset,
   rightOffset,
   onStep,
+  listOpen,
+  listRows,
+  onToggleList,
+  onSelectEpisode,
+  onKeep,
 }: HistoricalPatternExplorerProps) {
   if (episodes.length === 0) {
     return null;
@@ -198,6 +211,138 @@ export function HistoricalPatternExplorer({
           </span>
         ) : null}
       </div>
+      {onKeep || onToggleList ? <span aria-hidden="true" style={dividerStyle} /> : null}
+      {onKeep ? (
+        <button
+          type="button"
+          data-testid="historical-pattern-explorer-keep"
+          aria-label="Keep pattern as drawing"
+          title="Keep this pattern as editable drawings saved with the chart"
+          style={latestButtonStyle(false)}
+          onMouseDown={stopPointerEvent}
+          onClick={(event) => {
+            event.stopPropagation();
+            onKeep(safeIndex);
+          }}
+        >
+          Keep
+        </button>
+      ) : null}
+      {onToggleList ? (
+        <button
+          type="button"
+          data-testid="historical-pattern-explorer-list-toggle"
+          aria-label="Pattern list"
+          aria-expanded={Boolean(listOpen)}
+          title={listOpen ? 'Hide the pattern list' : 'Show all patterns on this chart'}
+          style={latestButtonStyle(Boolean(listOpen))}
+          onMouseDown={stopPointerEvent}
+          onClick={(event) => {
+            event.stopPropagation();
+            onToggleList();
+          }}
+        >
+          List
+        </button>
+      ) : null}
+      {listOpen && listRows ? (
+        <PatternListPanel
+          rows={listRows}
+          activeIndex={safeIndex}
+          {...(onSelectEpisode ? { onSelectEpisode } : {})}
+          {...(onKeep ? { onKeep } : {})}
+        />
+      ) : null}
+    </div>
+  );
+}
+
+function formatPrice(value: number): string {
+  return value.toFixed(2);
+}
+
+interface PatternListPanelProps {
+  rows: readonly PatternListRow[];
+  activeIndex: number;
+  onSelectEpisode?: (episodeIndex: number) => void;
+  onKeep?: (episodeIndex: number) => void;
+}
+
+/** P3: every pattern the explorer steps through, newest first; a row click shows that pattern. */
+export function PatternListPanel({ rows, activeIndex, onSelectEpisode, onKeep }: PatternListPanelProps) {
+  return (
+    <div
+      data-testid="historical-pattern-list"
+      role="dialog"
+      aria-label="Patterns on this chart"
+      style={listPanelStyle}
+      onMouseDown={stopPointerEvent}
+      onClick={stopPointerEvent}
+      onDoubleClick={stopPointerEvent}
+      onWheel={stopPointerEvent}
+    >
+      <table style={listTableStyle}>
+        <thead>
+          <tr>
+            <th style={listHeadCellStyle}>Pattern</th>
+            <th style={listHeadCellStyle}>End date</th>
+            <th style={listHeadCellStyle}>Stage</th>
+            <th style={listNumericHeadCellStyle} title="Quality score">Q</th>
+            <th style={listNumericHeadCellStyle} title="Length in bars">Bars</th>
+            <th style={listNumericHeadCellStyle}>Breakout</th>
+            <th style={listNumericHeadCellStyle}>Target</th>
+            {onKeep ? <th style={listHeadCellStyle} aria-label="Keep as drawing" /> : null}
+          </tr>
+        </thead>
+        <tbody>
+          {rows.map((row) => {
+            const active = row.episodeIndex === activeIndex;
+            return (
+              <tr
+                key={row.id}
+                data-testid="historical-pattern-list-row"
+                data-active={active ? 'true' : undefined}
+                aria-current={active ? 'true' : undefined}
+                style={listRowStyle(active)}
+                onClick={(event) => {
+                  event.stopPropagation();
+                  onSelectEpisode?.(row.episodeIndex);
+                }}
+              >
+                <td style={listNameCellStyle} title={row.name}>{row.name}</td>
+                <td style={listCellStyle}>{row.date}</td>
+                <td style={listCellStyle}>
+                  {row.lifecycleStage ? formatLifecycleStageLabel(row.lifecycleStage) : '—'}
+                </td>
+                <td style={listNumericCellStyle}>{row.score !== null ? row.score : '—'}</td>
+                <td style={listNumericCellStyle}>{row.bars !== null ? row.bars : '—'}</td>
+                <td style={listNumericCellStyle}>
+                  {row.breakout.length > 0 ? row.breakout.map(formatPrice).join(' / ') : '—'}
+                </td>
+                <td style={listNumericCellStyle}>{row.target !== null ? formatPrice(row.target) : '—'}</td>
+                {onKeep ? (
+                  <td style={listCellStyle}>
+                    <button
+                      type="button"
+                      data-testid="historical-pattern-list-keep"
+                      aria-label={`Keep ${row.name} of ${row.date} as drawing`}
+                      title="Keep as editable drawings"
+                      style={latestButtonStyle(false)}
+                      onMouseDown={stopPointerEvent}
+                      onClick={(event) => {
+                        event.stopPropagation();
+                        onKeep(row.episodeIndex);
+                      }}
+                    >
+                      Keep
+                    </button>
+                  </td>
+                ) : null}
+              </tr>
+            );
+          })}
+        </tbody>
+      </table>
     </div>
   );
 }
@@ -321,4 +466,69 @@ const stageBadgeStyle: CSSProperties = {
   fontSize: 10,
   fontWeight: 600,
   flex: '0 0 auto',
+};
+
+// P3 pattern list panel: opens under the pill, right-aligned with it.
+const listPanelStyle: CSSProperties = {
+  position: 'absolute',
+  top: 28,
+  right: 0,
+  zIndex: 12,
+  width: 560,
+  maxWidth: '80vw',
+  maxHeight: 300,
+  overflowY: 'auto',
+  border: '1px solid var(--border)',
+  borderRadius: 5,
+  background: 'var(--bg3)',
+  color: 'var(--text)',
+  boxShadow: '0 6px 18px rgba(0, 0, 0, 0.28)',
+  whiteSpace: 'nowrap',
+  cursor: 'default',
+};
+
+const listTableStyle: CSSProperties = {
+  width: '100%',
+  borderCollapse: 'collapse',
+  fontSize: 11,
+};
+
+const listHeadCellStyle: CSSProperties = {
+  position: 'sticky',
+  top: 0,
+  padding: '3px 6px',
+  textAlign: 'left',
+  fontWeight: 600,
+  color: 'var(--text-dim)',
+  background: 'var(--bg3)',
+  borderBottom: '1px solid var(--border)',
+};
+
+const listNumericHeadCellStyle: CSSProperties = {
+  ...listHeadCellStyle,
+  textAlign: 'right',
+};
+
+const listRowStyle = (active: boolean): CSSProperties => ({
+  cursor: 'pointer',
+  background: active ? 'var(--accent-soft)' : 'transparent',
+});
+
+const listCellStyle: CSSProperties = {
+  padding: '2px 6px',
+  borderBottom: '1px solid var(--border)',
+};
+
+const listNameCellStyle: CSSProperties = {
+  ...listCellStyle,
+  maxWidth: 170,
+  overflow: 'hidden',
+  textOverflow: 'ellipsis',
+  fontWeight: 600,
+};
+
+const listNumericCellStyle: CSSProperties = {
+  ...listCellStyle,
+  textAlign: 'right',
+  fontVariantNumeric: 'tabular-nums',
 };
