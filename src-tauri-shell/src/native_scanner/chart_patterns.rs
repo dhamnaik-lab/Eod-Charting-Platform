@@ -37,6 +37,15 @@ const MAJOR_BASE_LOOKBACK_BARS: usize = 500;
 const MAJOR_BASE_MIN_SPAN_BARS: usize = 120;
 const MAJOR_BASE_MAX_SPAN_BARS: usize = 460;
 const MAJOR_PIVOT_SCALES: [usize; 3] = [5, 10, 20];
+// MED01: medium comparable-pivot pass, tried only after the short and major passes found
+// nothing. Mirrors `MEDIUM_*` in `src/features/chartPatterns/constants.ts`.
+const MEDIUM_REVERSAL_MIN_BARS: usize = 60;
+const MEDIUM_REVERSAL_LOOKBACK_BARS: usize = 240;
+const MEDIUM_REVERSAL_MIN_SPAN_BARS: usize = 20;
+const MEDIUM_REVERSAL_MAX_SPAN_BARS: usize = 140;
+const MEDIUM_REVERSAL_MIN_PIVOT_SPACING_BARS: usize = 10;
+const MEDIUM_REVERSAL_MAX_BREAKOUT_BARS: usize = 25;
+const MEDIUM_PIVOT_SCALES: [usize; 2] = [5, 10];
 
 // ---------------------------------------------------------------------------
 // Primitives & shared helpers (`primitives.ts` & `shared.ts`)
@@ -541,28 +550,53 @@ fn latest_comparable_pivot_setup(
     kind: PivotKind,
     count: usize,
 ) -> Option<ComparablePivotSetup<'_>> {
-    if let Some(short_match) = eval_comparable_pivot_setup(bars, kind, count, false) {
+    if let Some(short_match) =
+        eval_comparable_pivot_setup(bars, kind, count, ComparablePivotScale::Short)
+    {
         return Some(short_match);
     }
     if bars.len() >= MAJOR_BASE_MIN_BARS {
-        return eval_comparable_pivot_setup(bars, kind, count, true);
+        if let Some(major_match) =
+            eval_comparable_pivot_setup(bars, kind, count, ComparablePivotScale::Major)
+        {
+            return Some(major_match);
+        }
     }
-    None
+    // MED01: tried last, so every short and major match stays exactly as it was.
+    eval_comparable_pivot_setup(bars, kind, count, ComparablePivotScale::Medium)
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum ComparablePivotScale {
+    Short,
+    Medium,
+    Major,
 }
 
 fn eval_comparable_pivot_setup(
     bars: &[EodBarV1],
     kind: PivotKind,
     count: usize,
-    major_scale: bool,
+    scale: ComparablePivotScale,
 ) -> Option<ComparablePivotSetup<'_>> {
-    if bars.len() < if major_scale { MAJOR_BASE_MIN_BARS } else { 12 } {
+    let major_scale = scale == ComparablePivotScale::Major;
+    let medium_scale = scale == ComparablePivotScale::Medium;
+    let min_bars = if major_scale {
+        MAJOR_BASE_MIN_BARS
+    } else if medium_scale {
+        MEDIUM_REVERSAL_MIN_BARS
+    } else {
+        12
+    };
+    if bars.len() < min_bars {
         return None;
     }
     let pattern_bars = tail_slice(
         bars,
         if major_scale {
             MAJOR_BASE_LOOKBACK_BARS
+        } else if medium_scale {
+            MEDIUM_REVERSAL_LOOKBACK_BARS
         } else {
             REVERSAL_LOOKBACK_BARS
         },
@@ -571,6 +605,8 @@ fn eval_comparable_pivot_setup(
     let pivot_source = &pattern_bars[..pattern_bars.len() - 1];
     let raw_pivots = if major_scale {
         find_swing_pivots(pivot_source, &MAJOR_PIVOT_SCALES, 4.0, 14, 2.0)
+    } else if medium_scale {
+        find_swing_pivots(pivot_source, &MEDIUM_PIVOT_SCALES, 4.0, 14, 2.0)
     } else {
         find_local_pivots(pivot_source, 2)
     };
@@ -593,7 +629,14 @@ fn eval_comparable_pivot_setup(
     if !pivots_comparable(&pivots, tolerance) {
         return None;
     }
-    if !pivots_have_spacing(&pivots, if major_scale { 15 } else { 3 }) {
+    let min_spacing = if major_scale {
+        15
+    } else if medium_scale {
+        MEDIUM_REVERSAL_MIN_PIVOT_SPACING_BARS
+    } else {
+        3
+    };
+    if !pivots_have_spacing(&pivots, min_spacing) {
         return None;
     }
     let span = pivots[pivots.len() - 1].index - pivots[0].index;
@@ -604,6 +647,15 @@ fn eval_comparable_pivot_setup(
         if pattern_bars.len() - 1 - pivots[pivots.len() - 1].index > 25 {
             return None;
         }
+    } else if medium_scale {
+        if !(MEDIUM_REVERSAL_MIN_SPAN_BARS..=MEDIUM_REVERSAL_MAX_SPAN_BARS).contains(&span) {
+            return None;
+        }
+        // Breakout within 40% of the pattern width (integer maths, as in TypeScript), 8 to 25 bars.
+        let max_breakout_bars = MEDIUM_REVERSAL_MAX_BREAKOUT_BARS.min((span * 2 / 5).max(8));
+        if pattern_bars.len() - 1 - pivots[pivots.len() - 1].index > max_breakout_bars {
+            return None;
+        }
     } else {
         if span > 140 {
             return None;
@@ -612,7 +664,11 @@ fn eval_comparable_pivot_setup(
             return None;
         }
     }
-    let min_retracement = if major_scale { 4.0 } else { 2.5 };
+    let min_retracement = if major_scale || medium_scale {
+        4.0
+    } else {
+        2.5
+    };
     let mut reactions = Vec::new();
     for i in 0..pivots.len() - 1 {
         let seg = &pattern_bars[pivots[i].index + 1..pivots[i + 1].index];

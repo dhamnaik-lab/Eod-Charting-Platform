@@ -1931,3 +1931,139 @@ fn acp07_batch1_flat_base_tight_consolidation_and_failed_breaks_match_typescript
     assert_eq!(negative_checked, 4);
     assert_eq!(boundary_checked, 4);
 }
+
+/// MED01: medium comparable-pivot pass. Mirrors `makeWaypointBars()` and the bar builders in
+/// `src/features/chartPatterns/__tests__/mediumReversalPassMED01.test.ts`.
+#[test]
+fn med01_medium_reversal_pass_matches_typescript_parity() {
+    use crate::scanner_contract::{EodBarV1, ScannerRunTargetV1};
+
+    let target = ScannerRunTargetV1 {
+        exchange: "NSE".to_string(),
+        symbol: "MED".to_string(),
+        name: None,
+    };
+    let generated_at = "2026-12-17T00:00:00.000Z";
+    let round4 = |v: f64| (v * 10_000.0).round() / 10_000.0;
+    let date_for = |i: usize| format!("2024-{:02}-{:02}", 1 + (i / 28) % 12, 1 + (i % 28));
+
+    // Closes run in straight lines between (index, close) waypoints; the last waypoint is the
+    // bar before the final (breakout) bar, given as (open, high, low, close).
+    let make_bars = |waypoints: &[(usize, f64)], final_bar: (f64, f64, f64, f64)| {
+        let last_index = waypoints[waypoints.len() - 1].0;
+        let mut bars = Vec::with_capacity(last_index + 2);
+        let mut segment = 0usize;
+        for i in 0..=last_index {
+            while segment < waypoints.len() - 2 && i > waypoints[segment + 1].0 {
+                segment += 1;
+            }
+            let (start_index, start_close) = waypoints[segment];
+            let (end_index, end_close) = waypoints[segment + 1];
+            let close = start_close
+                + ((end_close - start_close) * ((i - start_index) as f64))
+                    / ((end_index - start_index) as f64);
+            bars.push(EodBarV1 {
+                symbol: "MED".to_string(),
+                date: date_for(i),
+                open: round4(close - 0.25),
+                high: round4(close + 0.6),
+                low: round4(close - 0.6),
+                close: round4(close),
+                volume: 100_000.0,
+            });
+        }
+        bars.push(EodBarV1 {
+            symbol: "MED".to_string(),
+            date: date_for(last_index + 1),
+            open: final_bar.0,
+            high: final_bar.1,
+            low: final_bar.2,
+            close: final_bar.3,
+            volume: 250_000.0,
+        });
+        bars
+    };
+    let breakout_up = (103.8, 107.0, 103.5, 106.0);
+    let breakout_down = (96.2, 96.5, 93.0, 94.0);
+    let pivot_indexes = |pattern_id: &str, bars: &[EodBarV1]| -> Option<Vec<usize>> {
+        let result =
+            super::chart_patterns::detect_chart_pattern(pattern_id, &target, bars, generated_at)?;
+        let details = result
+            .chart_pattern
+            .as_ref()
+            .expect("chart_pattern details");
+        Some(
+            details
+                .pivots
+                .as_ref()
+                .expect("pivots")
+                .iter()
+                .map(|pivot| pivot.index)
+                .collect(),
+        )
+    };
+
+    // Double Bottom: lows at bars 30 and 95 (65 apart), breakout on bar 114.
+    let double_bottom = make_bars(
+        &[
+            (0, 120.0),
+            (30, 90.0),
+            (60, 104.0),
+            (95, 90.5),
+            (113, 103.0),
+        ],
+        breakout_up,
+    );
+    assert_eq!(double_bottom.len(), 115);
+    assert_eq!(
+        pivot_indexes("chart_double_bottom", &double_bottom),
+        Some(vec![30, 95])
+    );
+    // One bar earlier the close is still below the neckline.
+    assert_eq!(
+        pivot_indexes("chart_double_bottom", &double_bottom[..114]),
+        None
+    );
+
+    // Breakout 41 bars after the second low is past the 25-bar limit.
+    let late_breakout = make_bars(
+        &[
+            (0, 120.0),
+            (30, 90.0),
+            (60, 104.0),
+            (95, 90.5),
+            (135, 103.0),
+        ],
+        breakout_up,
+    );
+    assert_eq!(pivot_indexes("chart_double_bottom", &late_breakout), None);
+
+    // Double Top: the Double Bottom mirrored around 100.
+    let double_top = make_bars(
+        &[(0, 80.0), (30, 110.0), (60, 96.0), (95, 109.5), (113, 97.0)],
+        breakout_down,
+    );
+    assert_eq!(
+        pivot_indexes("chart_double_top", &double_top),
+        Some(vec![30, 95])
+    );
+
+    // Triple Bottom: lows at bars 30, 80 and 130 (100 apart), breakout on bar 149.
+    let triple_bottom = make_bars(
+        &[
+            (0, 120.0),
+            (30, 90.0),
+            (55, 104.0),
+            (80, 90.5),
+            (105, 104.0),
+            (130, 90.2),
+            (148, 103.0),
+        ],
+        breakout_up,
+    );
+    assert_eq!(triple_bottom.len(), 150);
+    assert_eq!(
+        pivot_indexes("chart_triple_bottom", &triple_bottom),
+        Some(vec![30, 80, 130])
+    );
+}

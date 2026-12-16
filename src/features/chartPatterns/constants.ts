@@ -16,3 +16,12 @@ export const MAJOR_BASE_LOOKBACK_BARS = 500;
 export const MAJOR_BASE_MIN_SPAN_BARS = 120;
 export const MAJOR_BASE_MAX_SPAN_BARS = 460;
 export const MAJOR_PIVOT_SCALES = [5, 10, 20];
+// MED01: medium comparable-pivot pass (Double/Triple Top and Bottom), tried only after the
+// short and major passes found nothing. Mirrored in Rust `native_scanner::chart_patterns`.
+export const MEDIUM_REVERSAL_MIN_BARS = 60;
+export const MEDIUM_REVERSAL_LOOKBACK_BARS = 240;
+export const MEDIUM_REVERSAL_MIN_SPAN_BARS = 20;
+export const MEDIUM_REVERSAL_MAX_SPAN_BARS = 140;
+export const MEDIUM_REVERSAL_MIN_PIVOT_SPACING_BARS = 10;
+export const MEDIUM_REVERSAL_MAX_BREAKOUT_BARS = 25;
+export const MEDIUM_PIVOT_SCALES = [5, 10];
