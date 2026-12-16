@@ -310,9 +310,9 @@ describe('ACP-06B2: Paginated Miniature Chart Cards', () => {
     expect(nextBtn.props.disabled).toBe(false);
 
     nextBtn.props.onClick?.();
-    sizeSelect.props.onChange?.({ target: { value: '20' } });
+    sizeSelect.props.onChange?.({ target: { value: '24' } });
     expect(onPageChange).toHaveBeenCalledWith(2);
-    expect(onPageSizeChange).toHaveBeenCalledWith(20);
+    expect(onPageSizeChange).toHaveBeenCalledWith(24);
   });
 
   it('wires Chart Cards layout toggle, lazy DB-guarded hydration, and shared bar cache into ScannerWindow.tsx', () => {

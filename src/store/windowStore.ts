@@ -34,6 +34,8 @@ interface WindowStoreState {
   resizeWindow: (id: string, width: number, height: number) => void;
   maximizeWindow: (id: string) => void;
   restoreWindow: (id: string) => void;
+  /** SA-1: un-minimize only; keeps isMaximized and bounds (tray / sidebar restore). */
+  unminimizeWindow: (id: string) => void;
   minimizeWindow: (id: string) => void;
   updateWindowBounds: (id: string, bounds: Partial<WindowBounds>) => void;
 }
@@ -192,6 +194,18 @@ export const useWindowStore = create<WindowStoreState>((set, get) => ({
             isMinimized: false,
             bounds: fitWindowToViewport(window.previousBounds ?? window.bounds),
           },
+        },
+      };
+    }),
+
+  unminimizeWindow: (id) =>
+    set((state) => {
+      const window = state.windows[id];
+      if (!window || !window.isMinimized) return state;
+      return {
+        windows: {
+          ...state.windows,
+          [id]: { ...window, isMinimized: false },
         },
       };
     }),

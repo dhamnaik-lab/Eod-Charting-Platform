@@ -293,7 +293,8 @@ const headerStyle: React.CSSProperties = {
   display: 'flex',
   alignItems: 'center',
   justifyContent: 'space-between',
-  padding: '8px 12px',
+  // SA-1: compact title bar (about 28px: 3 + 22 + 3 + 1px border).
+  padding: '3px 8px',
   backgroundColor: 'var(--bg2)',
   borderBottom: '1px solid var(--border)',
   cursor: 'default',
@@ -301,7 +302,7 @@ const headerStyle: React.CSSProperties = {
 };
 
 const titleStyle: React.CSSProperties = {
-  fontSize: 13,
+  fontSize: 12,
   fontWeight: 600,
   color: 'var(--text)',
   whiteSpace: 'nowrap',
@@ -321,13 +322,13 @@ const actionButtonStyle: React.CSSProperties = {
   color: 'var(--text-mute)',
   fontSize: 14,
   cursor: 'pointer',
-  padding: '2px 6px',
+  padding: '0 6px',
   borderRadius: 4,
   display: 'flex',
   alignItems: 'center',
   justifyContent: 'center',
-  minWidth: 24,
-  height: 24,
+  minWidth: 22,
+  height: 22,
   transition: 'background-color 0.2s',
 };
 

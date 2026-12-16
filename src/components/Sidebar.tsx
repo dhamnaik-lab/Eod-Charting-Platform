@@ -351,7 +351,7 @@ export function Sidebar({ width, collapsed, pinned, onToggleCollapse, onTogglePi
   const openQuoteEditor = useUiStore((state) => state.openQuoteEditor);
   const isClassicLightRefined = useUiStore((state) => state.currentTheme === 'classic-light-refined');
   const windows = useWindowStore((state) => state.windows);
-  const restoreWindow = useWindowStore((state) => state.restoreWindow);
+  const unminimizeWindow = useWindowStore((state) => state.unminimizeWindow);
   const focusWindow = useWindowStore((state) => state.focusWindow);
   const minimizedWindows = useMemo(
     () => Object.values(windows).filter((w) => w.isOpen && w.isMinimized),
@@ -1421,7 +1421,7 @@ export function Sidebar({ width, collapsed, pinned, onToggleCollapse, onTogglePi
                 className={isClassicLightRefined ? 'eod-refined-sidebar-control' : undefined}
                 style={isClassicLightRefined ? refinedSidebarControlStyle(minimizedRailBadgeStyle) : minimizedRailBadgeStyle}
                 onClick={() => {
-                  restoreWindow(w.id);
+                  unminimizeWindow(w.id);
                   focusWindow(w.id);
                 }}
                 title={w.title}

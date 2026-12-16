@@ -5,7 +5,7 @@ import { useUiStore } from '@/store/uiStore';
 export function WindowTray() {
   const sidebarVisible = useUiStore((state) => state.uiFlags.sidebarVisible);
   const windows = useWindowStore((state) => state.windows);
-  const restoreWindow = useWindowStore((state) => state.restoreWindow);
+  const unminimizeWindow = useWindowStore((state) => state.unminimizeWindow);
   const focusWindow = useWindowStore((state) => state.focusWindow);
   const closeWindow = useWindowStore((state) => state.closeWindow);
 
@@ -24,7 +24,7 @@ export function WindowTray() {
             type="button"
             style={trayButtonStyle}
             onClick={() => {
-              restoreWindow(w.id);
+              unminimizeWindow(w.id);
               focusWindow(w.id);
             }}
             title={`Restore ${w.title}`}

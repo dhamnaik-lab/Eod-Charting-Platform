@@ -2,7 +2,11 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { getLoadedScannerPriceBasis, resolveScannerOverlayPriceBasis } from '@/features/scanner/scannerChartPriceBasis';
 import type { NativePriceBasis } from '@/features/scanner/nativeScanContract';
 import { FloatingWindow } from '@/components/FloatingWindow';
-import { PatternChartCardGrid, type PatternCardPageSize } from '@/components/PatternChartCardGrid';
+import {
+  DEFAULT_PATTERN_CARD_PAGE_SIZE,
+  PatternChartCardGrid,
+  type PatternCardPageSize,
+} from '@/components/PatternChartCardGrid';
 import {
   ScannerWatchlistMenu,
   getEditableLocalWatchlists,
@@ -282,7 +286,7 @@ export function ScannerWindow() {
   const [resultView, setResultView] = useState<ResultViewPreset>('values');
   const [resultsLayout, setResultsLayout] = useState<ResultsLayoutMode>('table');
   const [cardPage, setCardPage] = useState(1);
-  const [cardPageSize, setCardPageSize] = useState<PatternCardPageSize>(12);
+  const [cardPageSize, setCardPageSize] = useState<PatternCardPageSize>(DEFAULT_PATTERN_CARD_PAGE_SIZE);
   // LA-1: Chart Cards size (minimum card width); not persisted.
   const [cardSize, setCardSize] = useState<PatternCardSize>(DEFAULT_PATTERN_CARD_SIZE);
   const [cardLoadingKeys, setCardLoadingKeys] = useState<Set<string>>(() => new Set());
@@ -292,6 +296,8 @@ export function ScannerWindow() {
   const [priorityFilter, setPriorityFilter] = useState<ScannerPriorityFilter>('all');
   const [prioritySort, setPrioritySort] = useState<ScannerPrioritySort>('category');
   const [patternStatsExpanded, setPatternStatsExpanded] = useState(false);
+  // SA-1: the Pattern Map controls open below the Results toolbar only when toggled.
+  const [patternMapPanelOpen, setPatternMapPanelOpen] = useState(false);
   // ACP-10: reuse cached results for symbols whose data has not changed since the last scan.
   const [scanCacheEnabled, setScanCacheEnabled] = useState(true);
   // DS-1: Daily Scan pattern set (saved with the workspace) and the last run's summary.
@@ -827,6 +833,10 @@ export function ScannerWindow() {
     cardBarsHydrationIdRef.current = requestId;
     const databaseGuard = createScanDatabaseGuard(scanDatabasePath, useChartStore);
     const targetsToLoad = [...missingCardPageTargets];
+    // SA-1: pages can hold up to 96 cards, more than the 64-entry shared bar cache. Keep every
+    // card of the current page in the cache (refresh its cached entries and raise the cap to the
+    // page size) so a large page does not evict its own bars and hydrate again in a loop.
+    const currentPageKeys = currentCardPageItems.map((result) => getInstrumentBarsKey(result.exchange, result.symbol));
     setCardLoadingKeys(new Set(targetsToLoad.map((target) => target.key)));
 
     void (async () => {
@@ -857,9 +867,19 @@ export function ScannerWindow() {
           }
         }
         if (!cancelled && !databaseGuard.changed && cardBarsHydrationIdRef.current === requestId && loaded.size > 0) {
-          setPatternStatsBars((current) =>
-            mergeBoundedBarCache(current, loaded, SHARED_BAR_CACHE_MAX_ENTRIES),
-          );
+          setPatternStatsBars((current) => {
+            const pageEntries = new Map<string, EodBar[]>();
+            for (const key of currentPageKeys) {
+              const cached = current.get(key);
+              if (cached) pageEntries.set(key, cached);
+            }
+            loaded.forEach((bars, key) => pageEntries.set(key, bars));
+            return mergeBoundedBarCache(
+              current,
+              pageEntries,
+              Math.max(SHARED_BAR_CACHE_MAX_ENTRIES, currentPageKeys.length),
+            );
+          });
         }
       } finally {
         databaseGuard.dispose();
@@ -879,6 +899,7 @@ export function ScannerWindow() {
     formulaResults,
     resultsLayout,
     missingCardPageTargetsKey,
+    currentCardPageItems,
     snapshot?.activeDatabasePath,
     resultPriceBasis,
     toDate,
@@ -2787,275 +2808,324 @@ export function ScannerWindow() {
 
           {activeSection === 'results' ? (
             <div style={resultsScrollStyle} data-testid="scanner-results-scroll">
-              {!formulaResults && chartPatternResults.length > 0 ? (
-                <div
-                  style={stageSummaryStripStyle}
-                  data-testid="scanner-stage-summary-strip"
-                  role="group"
-                  aria-label="Pattern lifecycle stage summary"
-                >
-                  {(
-                    [
-                      { id: 'all', label: 'All Patterns', count: stageSummaryCounts.total },
-                      { id: 'forming', label: 'Forming', count: stageSummaryCounts.forming },
-                      { id: 'near-breakout', label: 'Near Breakout', count: stageSummaryCounts.nearBreakout },
-                      { id: 'fresh-breakout', label: 'Fresh Breakout', count: stageSummaryCounts.freshBreakout },
-                      { id: 'retest', label: 'Retest', count: stageSummaryCounts.retest },
-                      { id: 'target-reached', label: 'Target Reached', count: stageSummaryCounts.targetReached },
-                      { id: 'failed-expired', label: 'Failed / Expired', count: stageSummaryCounts.failedExpired },
-                    ] as const
-                  ).map((tile) => {
-                    const active = lifecycleStageFilter === tile.id;
-                    return (
-                      <button
-                        key={tile.id}
-                        type="button"
-                        data-testid={`stage-tile-${tile.id}`}
-                        style={stageSummaryTileStyle(active, tile.id)}
-                        aria-pressed={active}
-                        onClick={() => handleStageTileClick(tile.id)}
-                      >
-                        <span style={stageSummaryTileLabelStyle}>{tile.label}</span>
-                        <strong style={stageSummaryTileCountStyle}>{tile.count}</strong>
-                      </button>
-                    );
-                  })}
-                </div>
-              ) : null}
-              {!formulaResults ? <div style={filterBarStyle}>
-                <div
-                  style={layoutToggleGroupStyle}
-                  role="group"
-                  aria-label="Results display layout"
-                  data-testid="scanner-results-layout-toggle"
-                >
-                  <button
-                    type="button"
-                    data-testid="scanner-layout-table-button"
-                    style={dailyPresetButtonStyle(resultsLayout === 'table')}
-                    aria-pressed={resultsLayout === 'table'}
-                    onClick={() => setResultsLayout('table')}
-                  >
-                    Table View
-                  </button>
-                  <button
-                    type="button"
-                    data-testid="scanner-layout-cards-button"
-                    style={dailyPresetButtonStyle(resultsLayout === 'cards')}
-                    aria-pressed={resultsLayout === 'cards'}
-                    onClick={() => setResultsLayout('cards')}
-                  >
-                    Chart Cards
-                  </button>
-                </div>
-                {resultsLayout === 'cards' ? (
+              {/* SA-1: everything above the cards sits on one wrapping toolbar row. Pattern Map,
+                  Statistics and the data warnings open below only when their button is on. */}
+              <div style={resultsToolbarStyle} data-testid="scanner-results-toolbar">
+                {!formulaResults && chartPatternResults.length > 0 ? (
                   <div
-                    style={layoutToggleGroupStyle}
+                    style={stageSummaryStripStyle}
+                    data-testid="scanner-stage-summary-strip"
                     role="group"
-                    aria-label="Chart card size"
-                    data-testid="scanner-card-size-toggle"
+                    aria-label="Pattern lifecycle stage summary"
                   >
-                    {(['small', 'medium', 'large'] as const).map((size) => (
-                      <button
-                        key={size}
-                        type="button"
-                        title={`${size[0]!.toUpperCase()}${size.slice(1)} cards`}
-                        style={dailyPresetButtonStyle(cardSize === size)}
-                        aria-pressed={cardSize === size}
-                        onClick={() => setCardSize(size)}
-                      >
-                        {size === 'small' ? 'S' : size === 'medium' ? 'M' : 'L'}
-                      </button>
-                    ))}
+                    {(
+                      [
+                        { id: 'all', label: 'All Patterns', count: stageSummaryCounts.total },
+                        { id: 'forming', label: 'Forming', count: stageSummaryCounts.forming },
+                        { id: 'near-breakout', label: 'Near Breakout', count: stageSummaryCounts.nearBreakout },
+                        { id: 'fresh-breakout', label: 'Fresh Breakout', count: stageSummaryCounts.freshBreakout },
+                        { id: 'retest', label: 'Retest', count: stageSummaryCounts.retest },
+                        { id: 'target-reached', label: 'Target Reached', count: stageSummaryCounts.targetReached },
+                        { id: 'failed-expired', label: 'Failed / Expired', count: stageSummaryCounts.failedExpired },
+                      ] as const
+                    ).map((tile) => {
+                      const active = lifecycleStageFilter === tile.id;
+                      return (
+                        <button
+                          key={tile.id}
+                          type="button"
+                          data-testid={`stage-tile-${tile.id}`}
+                          style={stageSummaryTileStyle(active, tile.id)}
+                          aria-pressed={active}
+                          onClick={() => handleStageTileClick(tile.id)}
+                        >
+                          <span style={stageSummaryTileLabelStyle}>{tile.label}</span>
+                          <strong style={stageSummaryTileCountStyle}>{tile.count}</strong>
+                        </button>
+                      );
+                    })}
                   </div>
                 ) : null}
-                {/* LA-1: the result filters live in a Filters dropdown so the cards get the space. */}
-                <details style={resultFiltersDetailsStyle} data-testid="scanner-results-filters">
-                  <summary style={resultFiltersSummaryStyle}>
-                    Filters{activeResultFilterCount > 0 ? ` (${activeResultFilterCount})` : ''}
-                  </summary>
-                  <div style={resultFiltersPanelStyle}>
-                <label style={filterFieldStyle}>
-                  <span style={labelStyle}>Family</span>
-                  <select
-                    style={filterInputStyle}
-                    value={familyFilter}
-                    onChange={(event) => setFamilyFilter(event.target.value as ResultFamilyFilter)}
-                  >
-                    <option value="all">All</option>
-                    <option value="core">Core OHLCV</option>
-                    <option value="gap">Gaps</option>
-                    <option value="reversal">Reversals</option>
-                    <option value="continuation">Continuations</option>
-                    <option value="neutral-bilateral">Neutral/Bilateral</option>
-                  </select>
-                </label>
-                <label style={filterFieldStyle}>
-                  <span style={labelStyle}>Direction</span>
-                  <select
-                    style={filterInputStyle}
-                    value={directionFilter}
-                    onChange={(event) => setDirectionFilter(event.target.value as ResultDirectionFilter)}
-                  >
-                    <option value="all">All</option>
-                    <option value="bullish">Bullish</option>
-                    <option value="bearish">Bearish</option>
-                    <option value="neutral">Neutral</option>
-                  </select>
-                </label>
-                <label style={filterFieldStyle}>
-                  <span style={labelStyle}>Lifecycle</span>
-                  <select
-                    style={filterInputStyle}
-                    data-testid="scanner-lifecycle-stage-filter"
-                    value={lifecycleStageFilter}
-                    onChange={(event) => setLifecycleStageFilter(event.target.value as ResultLifecycleStageFilter)}
-                  >
-                    <option value="all">All</option>
-                    <option value="developing">Developing &amp; Near Breakout</option>
-                    <option value="forming">Forming (Developing)</option>
-                    <option value="near-breakout">Near Breakout</option>
-                    <option value="active">Active Breakout / Retest</option>
-                    <option value="fresh-breakout">Fresh Breakout / Confirmed</option>
-                    <option value="retest">Retest</option>
-                    <option value="target-reached">Target Reached</option>
-                    <option value="failed-expired">Failed / Expired</option>
-                    <option value="failed">Failed only</option>
-                  </select>
-                </label>
-                <label style={compactFilterFieldStyle}>
-                  <span style={labelStyle}>Scale</span>
-                  <select
-                    style={filterInputStyle}
-                    data-testid="scanner-scale-filter"
-                    value={scaleFilter}
-                    onChange={(event) => setScaleFilter(event.target.value as ResultScaleFilter)}
-                  >
-                    <option value="all">All scales</option>
-                    <option value="micro">Micro</option>
-                    <option value="small">Small</option>
-                    <option value="medium">Medium</option>
-                    <option value="large">Large</option>
-                    <option value="major">Major</option>
-                  </select>
-                </label>
-                {resultsLayout === 'table' ? (
-                  <label style={filterFieldStyle}>
-                    <span style={labelStyle}>View</span>
-                    <select
-                      style={filterInputStyle}
-                      value={resultView}
-                      onChange={(event) => setResultView(event.target.value as ResultViewPreset)}
+                {!formulaResults ? (
+                  <>
+                    <div
+                      style={layoutToggleGroupStyle}
+                      role="group"
+                      aria-label="Results display layout"
+                      data-testid="scanner-results-layout-toggle"
                     >
-                      <option value="compact">Compact</option>
-                      <option value="pattern-detail">Pattern Detail</option>
-                      <option value="values">Values</option>
-                      <option value="debug">Debug</option>
-                    </select>
-                  </label>
+                      <button
+                        type="button"
+                        data-testid="scanner-layout-table-button"
+                        style={dailyPresetButtonStyle(resultsLayout === 'table')}
+                        aria-pressed={resultsLayout === 'table'}
+                        onClick={() => setResultsLayout('table')}
+                      >
+                        Table View
+                      </button>
+                      <button
+                        type="button"
+                        data-testid="scanner-layout-cards-button"
+                        style={dailyPresetButtonStyle(resultsLayout === 'cards')}
+                        aria-pressed={resultsLayout === 'cards'}
+                        onClick={() => setResultsLayout('cards')}
+                      >
+                        Chart Cards
+                      </button>
+                    </div>
+                    {resultsLayout === 'cards' ? (
+                      <div
+                        style={layoutToggleGroupStyle}
+                        role="group"
+                        aria-label="Chart card size"
+                        data-testid="scanner-card-size-toggle"
+                      >
+                        {(['small', 'medium', 'large'] as const).map((size) => (
+                          <button
+                            key={size}
+                            type="button"
+                            title={`${size[0]!.toUpperCase()}${size.slice(1)} cards`}
+                            style={dailyPresetButtonStyle(cardSize === size)}
+                            aria-pressed={cardSize === size}
+                            onClick={() => setCardSize(size)}
+                          >
+                            {size === 'small' ? 'S' : size === 'medium' ? 'M' : 'L'}
+                          </button>
+                        ))}
+                      </div>
+                    ) : null}
+                    {/* LA-1: the result filters live in a Filters dropdown so the cards get the space. */}
+                    <details style={resultFiltersDetailsStyle} data-testid="scanner-results-filters">
+                      <summary style={resultFiltersSummaryStyle}>
+                        Filters{activeResultFilterCount > 0 ? ` (${activeResultFilterCount})` : ''}
+                      </summary>
+                      <div style={resultFiltersPanelStyle}>
+                    <label style={filterFieldStyle}>
+                      <span style={labelStyle}>Family</span>
+                      <select
+                        style={filterInputStyle}
+                        value={familyFilter}
+                        onChange={(event) => setFamilyFilter(event.target.value as ResultFamilyFilter)}
+                      >
+                        <option value="all">All</option>
+                        <option value="core">Core OHLCV</option>
+                        <option value="gap">Gaps</option>
+                        <option value="reversal">Reversals</option>
+                        <option value="continuation">Continuations</option>
+                        <option value="neutral-bilateral">Neutral/Bilateral</option>
+                      </select>
+                    </label>
+                    <label style={filterFieldStyle}>
+                      <span style={labelStyle}>Direction</span>
+                      <select
+                        style={filterInputStyle}
+                        value={directionFilter}
+                        onChange={(event) => setDirectionFilter(event.target.value as ResultDirectionFilter)}
+                      >
+                        <option value="all">All</option>
+                        <option value="bullish">Bullish</option>
+                        <option value="bearish">Bearish</option>
+                        <option value="neutral">Neutral</option>
+                      </select>
+                    </label>
+                    <label style={filterFieldStyle}>
+                      <span style={labelStyle}>Lifecycle</span>
+                      <select
+                        style={filterInputStyle}
+                        data-testid="scanner-lifecycle-stage-filter"
+                        value={lifecycleStageFilter}
+                        onChange={(event) => setLifecycleStageFilter(event.target.value as ResultLifecycleStageFilter)}
+                      >
+                        <option value="all">All</option>
+                        <option value="developing">Developing &amp; Near Breakout</option>
+                        <option value="forming">Forming (Developing)</option>
+                        <option value="near-breakout">Near Breakout</option>
+                        <option value="active">Active Breakout / Retest</option>
+                        <option value="fresh-breakout">Fresh Breakout / Confirmed</option>
+                        <option value="retest">Retest</option>
+                        <option value="target-reached">Target Reached</option>
+                        <option value="failed-expired">Failed / Expired</option>
+                        <option value="failed">Failed only</option>
+                      </select>
+                    </label>
+                    <label style={compactFilterFieldStyle}>
+                      <span style={labelStyle}>Scale</span>
+                      <select
+                        style={filterInputStyle}
+                        data-testid="scanner-scale-filter"
+                        value={scaleFilter}
+                        onChange={(event) => setScaleFilter(event.target.value as ResultScaleFilter)}
+                      >
+                        <option value="all">All scales</option>
+                        <option value="micro">Micro</option>
+                        <option value="small">Small</option>
+                        <option value="medium">Medium</option>
+                        <option value="large">Large</option>
+                        <option value="major">Major</option>
+                      </select>
+                    </label>
+                    {resultsLayout === 'table' ? (
+                      <label style={filterFieldStyle}>
+                        <span style={labelStyle}>View</span>
+                        <select
+                          style={filterInputStyle}
+                          value={resultView}
+                          onChange={(event) => setResultView(event.target.value as ResultViewPreset)}
+                        >
+                          <option value="compact">Compact</option>
+                          <option value="pattern-detail">Pattern Detail</option>
+                          <option value="values">Values</option>
+                          <option value="debug">Debug</option>
+                        </select>
+                      </label>
+                    ) : null}
+                    <label style={compactFilterFieldStyle}>
+                      <span style={labelStyle}>Min Score</span>
+                      <input
+                        type="number"
+                        min={0}
+                        max={100}
+                        style={filterInputStyle}
+                        value={minScore}
+                        onChange={(event) => setMinScore(Math.min(100, parsePositiveInteger(event.target.value, 0, 0)))}
+                      />
+                    </label>
+                    <label style={compactFilterFieldStyle} title="Maximum distance (%) from breakout trigger for developing / near-breakout setups">
+                      <span style={labelStyle}>Max Dist %</span>
+                      <input
+                        type="number"
+                        min={0}
+                        max={100}
+                        step={0.5}
+                        placeholder="Any"
+                        style={filterInputStyle}
+                        data-testid="scanner-max-distance-input"
+                        value={maxBreakoutDistanceInput}
+                        onChange={(event) => setMaxBreakoutDistanceInput(event.target.value)}
+                      />
+                    </label>
+                    <label style={compactFilterFieldStyle} title="Minimum volume ratio (e.g. 1.5 for 1.5x average volume). Leave blank to include zero-volume indices.">
+                      <span style={labelStyle}>Min Vol ×</span>
+                      <input
+                        type="number"
+                        min={0}
+                        step={0.1}
+                        placeholder="Any"
+                        style={filterInputStyle}
+                        data-testid="scanner-min-volume-ratio-input"
+                        value={minVolumeRatioInput}
+                        onChange={(event) => setMinVolumeRatioInput(event.target.value)}
+                      />
+                    </label>
+                    <label style={filterFieldStyle}>
+                      <span style={labelStyle}>Period</span>
+                      <select
+                        style={filterInputStyle}
+                        data-testid="scanner-recency-filter"
+                        value={recencyFilter}
+                        onChange={(event) => {
+                          const next = event.target.value as ResultRecencyFilter;
+                          setRecencyFilter(next);
+                          setRecentOnly(next !== 'all');
+                        }}
+                      >
+                        <option value="all">All dates</option>
+                        <option value="latest">Latest bar</option>
+                        <option value="5d">Last 5 sessions</option>
+                        <option value="10d">Last 10 sessions</option>
+                        <option value="20d">Last 20 sessions</option>
+                        <option value="3m">Last 3 months</option>
+                        <option value="1y">Last 1 year</option>
+                      </select>
+                    </label>
+                      </div>
+                    </details>
+                    {hasActiveResultFilters ? (
+                      <button
+                        type="button"
+                        style={secondaryButtonStyle}
+                        data-testid="scanner-reset-filters-button"
+                        onClick={handleResetResultFilters}
+                      >
+                        Reset filters
+                      </button>
+                    ) : null}
+                  </>
                 ) : null}
-                <label style={compactFilterFieldStyle}>
-                  <span style={labelStyle}>Min Score</span>
-                  <input
-                    type="number"
-                    min={0}
-                    max={100}
-                    style={filterInputStyle}
-                    value={minScore}
-                    onChange={(event) => setMinScore(Math.min(100, parsePositiveInteger(event.target.value, 0, 0)))}
-                  />
-                </label>
-                <label style={compactFilterFieldStyle} title="Maximum distance (%) from breakout trigger for developing / near-breakout setups">
-                  <span style={labelStyle}>Max Dist %</span>
-                  <input
-                    type="number"
-                    min={0}
-                    max={100}
-                    step={0.5}
-                    placeholder="Any"
-                    style={filterInputStyle}
-                    data-testid="scanner-max-distance-input"
-                    value={maxBreakoutDistanceInput}
-                    onChange={(event) => setMaxBreakoutDistanceInput(event.target.value)}
-                  />
-                </label>
-                <label style={compactFilterFieldStyle} title="Minimum volume ratio (e.g. 1.5 for 1.5x average volume). Leave blank to include zero-volume indices.">
-                  <span style={labelStyle}>Min Vol ×</span>
-                  <input
-                    type="number"
-                    min={0}
-                    step={0.1}
-                    placeholder="Any"
-                    style={filterInputStyle}
-                    data-testid="scanner-min-volume-ratio-input"
-                    value={minVolumeRatioInput}
-                    onChange={(event) => setMinVolumeRatioInput(event.target.value)}
-                  />
-                </label>
-                <label style={filterFieldStyle}>
-                  <span style={labelStyle}>Period</span>
-                  <select
-                    style={filterInputStyle}
-                    data-testid="scanner-recency-filter"
-                    value={recencyFilter}
-                    onChange={(event) => {
-                      const next = event.target.value as ResultRecencyFilter;
-                      setRecencyFilter(next);
-                      setRecentOnly(next !== 'all');
-                    }}
-                  >
-                    <option value="all">All dates</option>
-                    <option value="latest">Latest bar</option>
-                    <option value="5d">Last 5 sessions</option>
-                    <option value="10d">Last 10 sessions</option>
-                    <option value="20d">Last 20 sessions</option>
-                    <option value="3m">Last 3 months</option>
-                    <option value="1y">Last 1 year</option>
-                  </select>
-                </label>
-                  </div>
-                </details>
-                {hasActiveResultFilters ? (
+                {historicalPatternResultCount > 0 ? (
                   <button
                     type="button"
-                    style={secondaryButtonStyle}
-                    data-testid="scanner-reset-filters-button"
-                    onClick={handleResetResultFilters}
+                    data-testid="scanner-pattern-map-toggle"
+                    style={dailyPresetButtonStyle(patternMapPanelOpen)}
+                    aria-expanded={patternMapPanelOpen}
+                    title={scannerPatternMap ? 'Pattern Map is shown on the chart' : 'Pattern Map controls'}
+                    onClick={() => setPatternMapPanelOpen((value) => !value)}
                   >
-                    Reset filters
+                    {scannerPatternMap ? 'Pattern Map \u2022' : 'Pattern Map'}
                   </button>
                 ) : null}
-                <span style={filterSummaryStyle}>
-                  Showing {displayedResults.length} of {results.length} matches
-                </span>
-                <span
-                  style={filterSummaryStyle}
-                  title={
-                    resultPriceBasis === 'adjusted'
-                      ? 'Scanner results are computed on canonical adjusted prices (Split + Bonus + Demerger + Rights).'
-                      : 'Scanner results are computed on raw, unadjusted prices. Splits and bonuses are not applied.'
-                  }
-                  data-testid="scanner-price-basis-label"
-                >
-                  {resultPriceBasis === 'adjusted' ? 'Adjusted prices' : 'Raw prices'}
-                </span>
-              </div> : (
-                <div style={filterBarStyle}>
-                  <span style={filterSummaryStyle}>
-                    Showing {displayedResults.length} of {results.length} matches
-                  </span>
-                  <span
-                    style={filterSummaryStyle}
-                    title="Scanner results are computed on raw, unadjusted prices. Splits and bonuses are not applied."
-                    data-testid="scanner-price-basis-label"
+                {chartPatternResults.length > 0 ? (
+                  <button
+                    type="button"
+                    data-testid="scanner-statistics-toggle"
+                    style={dailyPresetButtonStyle(patternStatsExpanded)}
+                    aria-expanded={patternStatsExpanded}
+                    title="Causal pattern outcome statistics"
+                    onClick={() => setPatternStatsExpanded((value) => !value)}
                   >
-                    Raw prices
-                  </span>
-                </div>
-              )}
+                    Statistics
+                  </button>
+                ) : null}
+                {errors.length > 0 ? (
+                  <button
+                    type="button"
+                    data-testid="scanner-data-warnings-badge"
+                    style={{ ...dailyPresetButtonStyle(warningsExpanded), color: 'var(--red-text)' }}
+                    aria-expanded={warningsExpanded}
+                    title={`${warningsExpanded ? 'Hide' : 'Show'} data warnings (${errors.length})`}
+                    aria-label={`${warningsExpanded ? 'Hide' : 'Show'} data warnings (${errors.length})`}
+                    onClick={() => setWarningsExpanded((value) => !value)}
+                  >
+                    ⚠ {errors.length}
+                  </button>
+                ) : null}
+                {!formulaResults ? (
+                  <>
+                    <span style={filterSummaryStyle}>
+                      Showing {displayedResults.length} of {results.length} matches
+                    </span>
+                    <span
+                      style={filterSummaryStyle}
+                      title={
+                        resultPriceBasis === 'adjusted'
+                          ? 'Scanner results are computed on canonical adjusted prices (Split + Bonus + Demerger + Rights).'
+                          : 'Scanner results are computed on raw, unadjusted prices. Splits and bonuses are not applied.'
+                      }
+                      data-testid="scanner-price-basis-label"
+                    >
+                      {resultPriceBasis === 'adjusted' ? 'Adjusted prices' : 'Raw prices'}
+                    </span>
+                  </>
+                ) : (
+                  <>
+                    <span style={filterSummaryStyle}>
+                      Showing {displayedResults.length} of {results.length} matches
+                    </span>
+                    <span
+                      style={filterSummaryStyle}
+                      title="Scanner results are computed on raw, unadjusted prices. Splits and bonuses are not applied."
+                      data-testid="scanner-price-basis-label"
+                    >
+                      Raw prices
+                    </span>
+                  </>
+                )}
+              </div>
 
+              {(patternMapPanelOpen && historicalPatternResultCount > 0) ||
+              (patternStatsExpanded && chartPatternResults.length > 0) ? (
               <div style={resultsToolsRowStyle}>
-              {historicalPatternResultCount > 0 ? (
+              {patternMapPanelOpen && historicalPatternResultCount > 0 ? (
                 <div style={compactToolInfoStyle} data-testid="scanner-historical-pattern-map">
                   <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 8, width: '100%' }}>
                     <strong>Pattern Map</strong>
@@ -3094,7 +3164,7 @@ export function ScannerWindow() {
                 </div>
               ) : null}
 
-              {chartPatternResults.length > 0 ? (
+              {patternStatsExpanded && chartPatternResults.length > 0 ? (
                 <div
                   style={patternStatsExpanded ? { ...compactToolInfoStyle, flexBasis: '100%' } : compactToolInfoStyle}
                   data-testid="scanner-pattern-outcome-stats"
@@ -3315,8 +3385,9 @@ export function ScannerWindow() {
                 </div>
               ) : null}
               </div>
+              ) : null}
 
-              {errors.length > 0 ? (
+              {errors.length > 0 && warningsExpanded ? (
                 <div style={warningBoxStyle}>
                   <button type="button" style={warningToggleStyle} onClick={() => setWarningsExpanded((value) => !value)}>
                     {warningsExpanded ? 'Hide' : 'Show'} data warnings ({errors.length})
@@ -4452,7 +4523,7 @@ const resultsScrollStyle: React.CSSProperties = {
   flex: 1,
   minHeight: 0,
   overflowY: 'auto',
-  gap: 12,
+  gap: 8,
 };
 
 const resultsCardsAreaStyle: React.CSSProperties = {
@@ -4748,6 +4819,15 @@ const resultFiltersPanelStyle: React.CSSProperties = {
 };
 
 // LA-1: Pattern Map and Statistics share one compact row above the results.
+/** SA-1: one wrapping toolbar row above the results (stage chips, layout, filters, tools). */
+const resultsToolbarStyle: React.CSSProperties = {
+  display: 'flex',
+  flexWrap: 'wrap',
+  gap: 6,
+  alignItems: 'center',
+  rowGap: 4,
+};
+
 const resultsToolsRowStyle: React.CSSProperties = {
   display: 'flex',
   flexWrap: 'wrap',
@@ -4812,8 +4892,8 @@ const filterSummaryStyle: React.CSSProperties = {
 const stageSummaryStripStyle: React.CSSProperties = {
   display: 'flex',
   flexWrap: 'wrap',
-  gap: 8,
-  alignItems: 'stretch',
+  gap: 4,
+  alignItems: 'center',
 };
 
 const stageSummaryTileLabelStyle: React.CSSProperties = {

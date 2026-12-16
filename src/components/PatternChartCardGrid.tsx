@@ -5,7 +5,17 @@ import { paginatePatternResults } from '@/features/scanner/miniChartCardGeometry
 import type { EodBar, ScannerResult } from '@/features/scanner/types';
 import type { InstrumentKey, Watchlist } from '@/platform';
 
-export type PatternCardPageSize = 12 | 20;
+/** SA-1: cards per page (default 12). */
+export type PatternCardPageSize = 12 | 24 | 48 | 96;
+export const PATTERN_CARD_PAGE_SIZES: readonly PatternCardPageSize[] = [12, 24, 48, 96];
+export const DEFAULT_PATTERN_CARD_PAGE_SIZE: PatternCardPageSize = 12;
+
+export function normalizePatternCardPageSize(value: unknown): PatternCardPageSize {
+  const parsed = typeof value === 'number' ? value : Number(value);
+  return (PATTERN_CARD_PAGE_SIZES as readonly number[]).includes(parsed)
+    ? (parsed as PatternCardPageSize)
+    : DEFAULT_PATTERN_CARD_PAGE_SIZE;
+}
 
 export interface PatternChartCardGridProps {
   results: readonly ScannerResult[];
@@ -71,10 +81,11 @@ export function PatternChartCardGrid({
               style={pageSizeSelectStyle}
               data-testid="pattern-card-page-size"
               value={paged.pageSize}
-              onChange={(event) => onPageSizeChange(event.target.value === '20' ? 20 : 12)}
+              onChange={(event) => onPageSizeChange(normalizePatternCardPageSize(event.target.value))}
             >
-              <option value={12}>12</option>
-              <option value={20}>20</option>
+              {PATTERN_CARD_PAGE_SIZES.map((size) => (
+                <option key={size} value={size}>{size}</option>
+              ))}
             </select>
           </label>
         ) : null}
@@ -103,33 +114,41 @@ export function PatternChartCardGrid({
     </div>
   );
 
+  // SA-1: the top pagination bar stays fixed; only the card area below it scrolls.
   return (
     <div style={wrapperStyle} data-testid="pattern-card-grid-wrapper">
       {paginationControls('top')}
       <div
-        style={{ ...gridStyle, gridTemplateColumns: `repeat(auto-fill, minmax(${Math.max(160, cardMinWidth)}px, 1fr))` }}
-        data-testid="pattern-card-grid"
+        // Remount per page so a new page starts at the top of the scroll area.
+        key={`page-${paged.page}-${paged.pageSize}`}
+        style={cardScrollStyle}
+        data-testid="pattern-card-scroll"
       >
-        {paged.items.map((result) => {
-          const resultKey = getResultKey(result);
-          const instrumentKey = getInstrumentBarsKey(result.exchange, result.symbol);
-          return (
-            <PatternChartCard
-              key={resultKey}
-              result={result}
-              bars={barsMap.get(instrumentKey)}
-              loading={loadingKeys?.has(instrumentKey) ?? false}
-              selected={selectedResultKey === resultKey}
-              editableWatchlists={editableWatchlists}
-              watchlistActionDisabled={watchlistActionDisabled}
-              onOpenChart={onOpenChart}
-              onCreateAlert={onCreateAlert}
-              onAddToWatchlist={onAddToWatchlist}
-            />
-          );
-        })}
+        <div
+          style={{ ...gridStyle, gridTemplateColumns: `repeat(auto-fill, minmax(${Math.max(160, cardMinWidth)}px, 1fr))` }}
+          data-testid="pattern-card-grid"
+        >
+          {paged.items.map((result) => {
+            const resultKey = getResultKey(result);
+            const instrumentKey = getInstrumentBarsKey(result.exchange, result.symbol);
+            return (
+              <PatternChartCard
+                key={resultKey}
+                result={result}
+                bars={barsMap.get(instrumentKey)}
+                loading={loadingKeys?.has(instrumentKey) ?? false}
+                selected={selectedResultKey === resultKey}
+                editableWatchlists={editableWatchlists}
+                watchlistActionDisabled={watchlistActionDisabled}
+                onOpenChart={onOpenChart}
+                onCreateAlert={onCreateAlert}
+                onAddToWatchlist={onAddToWatchlist}
+              />
+            );
+          })}
+        </div>
+        {paged.totalPages > 1 ? paginationControls('bottom') : null}
       </div>
-      {paged.totalPages > 1 ? paginationControls('bottom') : null}
     </div>
   );
 }
@@ -137,13 +156,23 @@ export function PatternChartCardGrid({
 const wrapperStyle: React.CSSProperties = {
   flex: 1,
   minHeight: 0,
-  overflow: 'auto',
+  overflow: 'hidden',
+  display: 'flex',
+  flexDirection: 'column',
+  gap: 8,
+  padding: 8,
+  border: '1px solid var(--border)',
+  background: 'var(--bg1)',
+};
+
+/** SA-1: the scroll container for the cards (and the bottom pagination bar). */
+const cardScrollStyle: React.CSSProperties = {
+  flex: 1,
+  minHeight: 0,
+  overflowY: 'auto',
   display: 'flex',
   flexDirection: 'column',
   gap: 10,
-  padding: 10,
-  border: '1px solid var(--border)',
-  background: 'var(--bg1)',
 };
 
 const DEFAULT_CARD_MIN_WIDTH = 280;
@@ -168,6 +197,7 @@ const emptyContainerStyle: React.CSSProperties = {
 };
 
 const paginationBarStyle: React.CSSProperties = {
+  flex: '0 0 auto',
   display: 'flex',
   flexWrap: 'wrap',
   alignItems: 'center',
