@@ -9,6 +9,10 @@ export default defineConfig({
       ...configDefaults.exclude,
       '**/EOD Charting Platform Source Audit/**',
       '**/.worktrees/**',
+      // Claude Code worktrees live under .claude/worktrees; a run from the project root
+      // must not collect their copies of the tests (a run inside a worktree is unaffected,
+      // because exclude patterns are matched relative to that worktree's root).
+      '**/.claude/**',
       '**/backups/**',
       '**/dist/**',
       '**/release/**',
