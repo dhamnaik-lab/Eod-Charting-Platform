@@ -1,0 +1,52 @@
+{
+  "cli_version": "0.12.2",
+  "checkpoint_id": "01M9YXJNDBCN5YW6Q2JZPMZSJ6",
+  "strategy": "manual-commit",
+  "branch": "feat/ca-fetch-coverage",
+  "checkpoints_count": 4,
+  "files_touched": [
+    "HANDOFF.md",
+    "NEXT_THREAD_PROMPT_EOD_CHARTING_PLATFORM.md",
+    "docs/changes/2026-12-15_CA_AUDIT_FOLLOWUP.md",
+    "src-tauri-shell/src/database/corporate_action_imports.rs",
+    "src-tauri-shell/src/india_plugins/legacy_ca_commands.rs",
+    "src/platform/tauriDesktop.ts",
+    "src/platform/types.ts",
+    "src/plugins/india-ca/components/CorporateActionHostDialog.tsx",
+    "src/plugins/india-ca/corporateActions/__tests__/corporateActionChecklist.test.tsx",
+    "src/plugins/india-ca/corporateActions/__tests__/corporateActionQuickSearch.test.ts",
+    "src/plugins/india-ca/corporateActions/workspace/CorporateActionClassicWorkspace.tsx",
+    "src/types/desktop.ts"
+  ],
+  "sessions": [
+    {
+      "metadata": "/0/metadata.json",
+      "transcript": "/0/full.jsonl",
+      "compact_transcript": "/0/transcript.jsonl",
+      "content_hash": "/0/content_hash.txt",
+      "prompt": "/0/prompt.txt"
+    }
+  ],
+  "token_usage": {
+    "input_tokens": 11164,
+    "cache_creation_tokens": 0,
+    "cache_read_tokens": 1698288,
+    "output_tokens": 4084,
+    "api_call_count": 11,
+    "subagent_tokens_complete": true
+  },
+  "redaction": {
+    "replacements": 3617,
+    "layers": {
+      "betterleaks": 0,
+      "connection_string": 0,
+      "credential_key": 0,
+      "credential_value": 0,
+      "credentialed_uri": 0,
+      "entropy": 3617,
+      "key_context": 0,
+      "provider_token": 0,
+      "shell_stdin": 0
+    }
+  }
+}
