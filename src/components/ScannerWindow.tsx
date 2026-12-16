@@ -166,6 +166,7 @@ import {
   type ScannerResult,
 } from '@/features/scanner/types';
 import { MarketMoversFullView } from '@/features/marketMovers/MarketMoversFullView';
+import { DismissibleDetails } from '@/components/DismissibleDetails';
 
 const SCANNER_WINDOW_ID = 'scanner-window';
 
@@ -2201,7 +2202,7 @@ export function ScannerWindow() {
                 {universeSource === 'watchlists' ? (
                   <div style={fieldStyle}>
                     <span style={labelStyle}>Watchlists</span>
-                    <details style={multiSelectStyle}>
+                    <DismissibleDetails style={multiSelectStyle}>
                       <summary style={multiSelectSummaryStyle}>{formatSelectedWatchlistLabel(selectedWatchlists)}</summary>
                       <div style={multiSelectPanelStyle}>
                         {watchlists.length === 0 ? (
@@ -2231,7 +2232,7 @@ export function ScannerWindow() {
                           </>
                         )}
                       </div>
-                    </details>
+                    </DismissibleDetails>
                   </div>
                 ) : null}
                 <label style={fieldStyle}>
@@ -2503,7 +2504,7 @@ export function ScannerWindow() {
                     <option value="watchlists">Watchlists</option>
                   </select>
                   {universeSource === 'watchlists' ? (
-                    <details style={multiSelectStyle}>
+                    <DismissibleDetails style={multiSelectStyle}>
                       <summary style={multiSelectSummaryStyle}>{formatSelectedWatchlistLabel(selectedWatchlists)}</summary>
                       <div style={multiSelectPanelStyle}>
                         {watchlists.length === 0 ? (
@@ -2533,12 +2534,12 @@ export function ScannerWindow() {
                           </>
                         )}
                       </div>
-                    </details>
+                    </DismissibleDetails>
                   ) : null}
                 </div>
                 <div style={fieldStyle}>
                   <span style={labelStyle}>Scanner</span>
-                  <details style={multiSelectStyle}>
+                  <DismissibleDetails style={multiSelectStyle}>
                     <summary style={multiSelectSummaryStyle}>
                       {formatSelectedScannerLabel(selectedScannerIds.length, scannerDefinitions.length)}
                     </summary>
@@ -2588,7 +2589,7 @@ export function ScannerWindow() {
                         );
                       })}
                     </div>
-                  </details>
+                  </DismissibleDetails>
                 </div>
                 <label style={fieldStyle}>
                   <span style={labelStyle}>Priority</span>
@@ -2915,7 +2916,7 @@ export function ScannerWindow() {
                       </div>
                     ) : null}
                     {/* LA-1: the result filters live in a Filters dropdown so the cards get the space. */}
-                    <details style={resultFiltersDetailsStyle} data-testid="scanner-results-filters">
+                    <DismissibleDetails style={resultFiltersDetailsStyle} data-testid="scanner-results-filters">
                       <summary style={resultFiltersSummaryStyle}>
                         Filters{activeResultFilterCount > 0 ? ` (${activeResultFilterCount})` : ''}
                       </summary>
@@ -3059,7 +3060,7 @@ export function ScannerWindow() {
                       </select>
                     </label>
                       </div>
-                    </details>
+                    </DismissibleDetails>
                     {hasActiveResultFilters ? (
                       <button
                         type="button"
@@ -3650,7 +3651,7 @@ export function ScannerWindow() {
                       <option value="watchlists">Watchlists</option>
                     </select>
                     {universeSource === 'watchlists' ? (
-                      <details style={multiSelectStyle}>
+                      <DismissibleDetails style={multiSelectStyle}>
                         <summary style={multiSelectSummaryStyle}>{formatSelectedWatchlistLabel(selectedWatchlists)}</summary>
                         <div style={multiSelectPanelStyle}>
                           {watchlists.length === 0 ? (
@@ -3669,7 +3670,7 @@ export function ScannerWindow() {
                             ))
                           )}
                         </div>
-                      </details>
+                      </DismissibleDetails>
                     ) : null}
                   </div>
                   <label style={fieldStyle}>
@@ -4120,7 +4121,7 @@ function ScannerFormulaPanel({
               </label>
               <div style={fieldStyle}>
                 <span style={labelStyle}>Watchlists</span>
-                <details style={multiSelectStyle}>
+                <DismissibleDetails style={multiSelectStyle}>
                   <summary style={multiSelectSummaryStyle}>{formatSelectedWatchlistLabel(selectedWatchlists)}</summary>
                   <div style={multiSelectPanelStyle}>
                     {watchlists.length === 0 ? <div style={multiSelectEmptyStyle}>No watchlists available.</div> : null}
@@ -4141,7 +4142,7 @@ function ScannerFormulaPanel({
                       </label>
                     ))}
                   </div>
-                </details>
+                </DismissibleDetails>
               </div>
             </>
           ) : null}
