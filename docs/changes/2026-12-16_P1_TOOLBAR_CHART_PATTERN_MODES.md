@@ -55,7 +55,8 @@ chart" meaning the visible range (owner's answer). TypeScript/React only.
 ## Tests
 
 - New `src/features/chartPatterns/__tests__/toolbarModesP1.test.ts`.
-- Deliberate updates: `ToolbarAutoChartPatternsACP03.test.tsx` (mocks the stored preferences
+- Deliberate updates: `ToolbarChartPatternChipCHIP01.test.tsx` (added after PR #244's
+  renderer CI failed 7 of its tests; same mock as below), `ToolbarAutoChartPatternsACP03.test.tsx` (mocks the stored preferences
   to History with no floor, the behaviour these auto/one-shot tests were written for) and
   `ScannerChartRouting.test.ts` (History with no floor; injects the new helpers into the
   handler harness).

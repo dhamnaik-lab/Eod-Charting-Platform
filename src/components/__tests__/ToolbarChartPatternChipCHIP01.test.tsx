@@ -113,6 +113,19 @@ vi.mock('@/store/uiStore', () => ({
 vi.mock('@/components/ChartHeader', () => ({ ChartHeader: () => null }));
 vi.mock('@/components/CustomFormulaDialog', () => ({ CustomFormulaDialog: () => null }));
 vi.mock('@/components/CompareOverlayDialog', () => ({ CompareOverlayDialog: () => null }));
+// P1: these tests cover the chip, Scan Now, cancellation and cleanup, which work the same in
+// every mode; they use History (study) with no quality floor, the toolbar's behaviour before P1.
+vi.mock('@/features/chartPatterns/toolbarPreferences', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('@/features/chartPatterns/toolbarPreferences')>();
+  return {
+    ...actual,
+    readStoredToolbarChartPatternPreferences: () => ({
+      ...actual.DEFAULT_TOOLBAR_CHART_PATTERN_PREFERENCES,
+      viewMode: 'history' as const,
+      sensitivity: 'aggressive' as const,
+    }),
+  };
+});
 
 vi.mock('@/features/chartPatterns/workerClient', () => ({
   createChartPatternEvaluationExecutor: (): ChartPatternEvaluationExecutor => {
