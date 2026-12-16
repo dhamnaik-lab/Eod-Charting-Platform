@@ -223,6 +223,7 @@ function createWorkerExecutor(): ChartPatternEvaluationExecutor {
               scannerIds: input.scannerIds,
               minScore: input.minScore,
               executionMode: input.executionMode,
+              ...(input.latestBarOnly ? { latestBarOnly: true } : {}),
             },
           });
         } catch (error) {

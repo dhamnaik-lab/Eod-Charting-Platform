@@ -22,6 +22,14 @@ import { runToolbarChartPatternEvaluation } from '@/features/chartPatterns/toolb
 import {
   applyToolbarChartPatternPreferences,
   DEFAULT_TOOLBAR_CHART_PATTERN_PREFERENCES,
+  formatToolbarPatternAge,
+  resolveToolbarChartPatternScanPlan,
+  resolveVisibleStartDate,
+  selectToolbarChartPatternView,
+  SENSITIVITY_MIN_QUALITY,
+  sliceBarsForToolbarScanPlan,
+  TOOLBAR_CURRENT_SETUP_LOOKBACK_BARS,
+  toolbarPreferencesForViewMode,
 } from '@/features/chartPatterns/toolbarPreferences';
 import { getLoadedScannerPriceBasis, resolveScannerOverlayPriceBasis, sameScannerPriceBasis } from '@/plugins/scanner/scannerChartPriceBasis';
 import { buildScannerPatternMapEntries } from '@/plugins/scanner/scannerPatternMap';
@@ -61,7 +69,13 @@ function setup(afterRead?: (state: any) => void, timeframe: WorkspaceTimeframe =
     current: { evaluate: vi.fn(), evaluateToolbar, cancel: vi.fn(), dispose: vi.fn() },
   };
   const chartPatternScanRequestIdRef = { current: 0 };
-  const chartPatternPrefs = DEFAULT_TOOLBAR_CHART_PATTERN_PREFERENCES;
+  // P1: these cases cover the historical routing, so they use History (study) with no
+  // quality floor, the toolbar's behaviour before the P1 modes.
+  const chartPatternPrefs = {
+    ...DEFAULT_TOOLBAR_CHART_PATTERN_PREFERENCES,
+    viewMode: 'history' as const,
+    sensitivity: 'aggressive' as const,
+  };
   const handler = loadNestedSourceFunction('src/components/Toolbar.tsx', 'handleRunChartPatternScan', {
     activeTab, isChartPatternActive:false, autoChartPatternsEnabled:false, setAutoChartPatternsEnabled:vi.fn(),
     scannerPatternMap:null, getDesktopApi:() => ({ getEodData }),
@@ -73,6 +87,9 @@ function setup(afterRead?: (state: any) => void, timeframe: WorkspaceTimeframe =
     createToolbarChartPatternCache, buildToolbarChartPatternCacheKey,
     detectDevelopingChartPatterns, enrichPatternLifecycles, formatLifecycleStageLabel, isDevelopingLifecycleStage,
     enrichChartPatternResults, applyToolbarChartPatternPreferences,
+    resolveToolbarChartPatternScanPlan, resolveVisibleStartDate, toolbarPreferencesForViewMode,
+    selectToolbarChartPatternView, sliceBarsForToolbarScanPlan, formatToolbarPatternAge,
+    SENSITIVITY_MIN_QUALITY, TOOLBAR_CURRENT_SETUP_LOOKBACK_BARS,
     chartPatternPrefs, chartPatternPrefsKey: JSON.stringify(chartPatternPrefs),
     lastAutoScanRef: { current: null }, autoScanTimerRef: { current: null }, oneShotDrawingRef: { current: null },
     chartPatternScanRequestIdRef, selectBestChartPatternResult:toolbar.selectBestChartPatternResult,

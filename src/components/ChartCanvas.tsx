@@ -379,6 +379,7 @@ export function ChartCanvas({
             targetDisplay: scannerPatternMap.targetDisplay,
             drawingOptions: scannerPatternMap.drawingOptions,
             palette: scannerOverlayPalette,
+            ...(scannerPatternMap.outlineOnly ? { outlineOnly: true } : {}),
           })
         : [],
     [
@@ -386,6 +387,7 @@ export function ChartCanvas({
       scannerPatternMap?.showVisibleGeometry,
       scannerPatternMap?.targetDisplay,
       scannerPatternMap?.drawingOptions,
+      scannerPatternMap?.outlineOnly,
       instrument?.exchange,
       instrument?.symbol,
       bars,
@@ -3206,9 +3208,23 @@ function buildScannerPatternMapGeometryDrawings(
     targetDisplay?: ScannerChartOverlay['targetDisplay'];
     drawingOptions?: ScannerChartOverlay['drawingOptions'];
     palette?: PatternOverlayPalette;
+    /** P1: faint outlines only; the selected episode is drawn in full by the overlay. */
+    outlineOnly?: boolean;
   },
 ): ChartDrawing[] {
   if (!instrument || bars.length === 0) return [];
+  const outlineOnly = displayOptions?.outlineOnly === true;
+  const targetDisplay = outlineOnly ? 'none' : displayOptions?.targetDisplay;
+  const drawingOptions = outlineOnly
+    ? {
+        showBoundaries: displayOptions?.drawingOptions?.showBoundaries !== false,
+        showLabels: false,
+        showBreakoutLevels: false,
+        showNecklines: displayOptions?.drawingOptions?.showNecklines !== false,
+        showInvalidationLevels: false,
+        showPivotPoints: false,
+      }
+    : displayOptions?.drawingOptions;
   const visibleStart = Math.max(0, Math.floor(viewport.startIndex));
   const visibleEnd = Math.min(bars.length - 1, Math.ceil(viewport.endIndex));
   return entries.flatMap((entry) => {
@@ -3220,7 +3236,7 @@ function buildScannerPatternMapGeometryDrawings(
     const spanStart = Math.min(rawStartIndex, entryIndex);
     const spanEnd = Math.max(rawStartIndex, entryIndex);
     if (spanEnd < visibleStart || spanStart > visibleEnd) return [];
-    return buildScannerOverlayDrawings(
+    const drawings = buildScannerOverlayDrawings(
       {
         id: `scanner-map-visible:${entry.id}`,
         instrument: entry.instrument,
@@ -3230,8 +3246,8 @@ function buildScannerPatternMapGeometryDrawings(
         score: entry.score,
         ...(entry.lifecycleStage ? { lifecycleStage: entry.lifecycleStage } : {}),
         ...(typeof entry.breakoutDistancePct === 'number' ? { breakoutDistancePct: entry.breakoutDistancePct } : {}),
-        ...(displayOptions?.targetDisplay !== undefined ? { targetDisplay: displayOptions.targetDisplay } : {}),
-        ...(displayOptions?.drawingOptions !== undefined ? { drawingOptions: displayOptions.drawingOptions } : {}),
+        ...(targetDisplay !== undefined ? { targetDisplay } : {}),
+        ...(drawingOptions !== undefined ? { drawingOptions } : {}),
         levels: entry.levels,
         geometry: entry.geometry,
         editable: false,
@@ -3240,6 +3256,10 @@ function buildScannerPatternMapGeometryDrawings(
       bars,
       displayOptions?.palette ? { palette: displayOptions.palette } : {},
     );
+    if (!outlineOnly) return drawings;
+    return drawings
+      .filter((drawing) => drawing.kind !== 'text')
+      .map((drawing) => ({ ...drawing, lineWidth: 1, lineStyle: 'dotted' as const }));
   });
 }
 
