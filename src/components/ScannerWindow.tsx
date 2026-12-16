@@ -8,12 +8,20 @@ import {
   PatternChartCardGrid,
   type PatternCardPageSize,
 } from '@/components/PatternChartCardGrid';
+import { PatternQuickView } from '@/components/PatternQuickView';
 import {
   ScannerWatchlistMenu,
   getEditableLocalWatchlists,
   isInstrumentInWatchlist,
 } from '@/components/ScannerWatchlistMenu';
-import { readAppSettings, readExchangeChoices, scannerExchange, writeAppSettings } from '@/features/app/appSettingsService';
+import {
+  readAppSettings,
+  readExchangeChoices,
+  scannerExchange,
+  subscribeAppSettingsChanges,
+  writeAppSettings,
+} from '@/features/app/appSettingsService';
+import { findSavedPatternSet, SAVED_PATTERN_SET_ID_PREFIX, type SavedPatternSet } from '@/features/scanner/patternSets';
 import {
   applyEodAlertTriggersToRules,
   appendEodAlertHistoryEvents,
@@ -165,6 +173,7 @@ import {
   type ScannerResult,
 } from '@/features/scanner/types';
 import { MarketMoversFullView } from '@/features/marketMovers/MarketMoversFullView';
+import { DismissibleDetails } from '@/components/DismissibleDetails';
 
 const SCANNER_WINDOW_ID = 'scanner-window';
 
@@ -290,6 +299,8 @@ export function ScannerWindow() {
   const [cardPageSize, setCardPageSize] = useState<PatternCardPageSize>(DEFAULT_PATTERN_CARD_PAGE_SIZE);
   // LA-1: Chart Cards size (minimum card width); not persisted.
   const [cardSize, setCardSize] = useState<PatternCardSize>(DEFAULT_PATTERN_CARD_SIZE);
+  // Slice B: the card whose quick view is open (result key), if any.
+  const [quickViewKey, setQuickViewKey] = useState<string | null>(null);
   const [cardLoadingKeys, setCardLoadingKeys] = useState<Set<string>>(() => new Set());
   const cardBarsHydrationIdRef = useRef(0);
   const resultsTableView = formulaResults ? 'values' : resultView;
@@ -303,6 +314,9 @@ export function ScannerWindow() {
   const [scanCacheEnabled, setScanCacheEnabled] = useState(true);
   // DS-1: Daily Scan pattern set (saved with the workspace) and the last run's summary.
   const [dailyPatternSet, setDailyPatternSet] = useState<string>(DEFAULT_DAILY_SCAN_PATTERN_SET);
+  // P2: the profile's saved pattern sets, offered by the Daily Scan's Patterns list.
+  const [savedPatternSets, setSavedPatternSets] = useState<SavedPatternSet[]>([]);
+  const savedPatternSetsRef = useRef<SavedPatternSet[]>([]);
   const [dailyQuality, setDailyQuality] = useState<string>(DEFAULT_DAILY_SCAN_QUALITY);
   // SL-1: how many symbols a whole-exchange Daily Scan will cover, for the Scan label.
   const [dailyExchangeSymbolCount, setDailyExchangeSymbolCount] = useState<number | null>(null);
@@ -610,7 +624,7 @@ export function ScannerWindow() {
     setResultView(config.resultView);
     setPriorityFilter(config.priorityFilter);
     setPrioritySort(config.prioritySort);
-    setDailyPatternSet(normalizeDailyScanPatternSet(config.dailyPatternSet));
+    setDailyPatternSet(normalizeDailyScanPatternSet(config.dailyPatternSet, savedPatternSetsRef.current));
     setDailyQuality(normalizeDailyScanQuality(config.dailyQuality));
     setToDate('');
   };
@@ -633,7 +647,14 @@ export function ScannerWindow() {
       try {
         const settings = await readAppSettings();
         if (generation !== workspaceSaveGenerationRef.current) return;
-        await writeAppSettings({ ...settings, scannerWorkspace: profile });
+        // P2: pattern sets are saved separately (toolbar settings); keep the stored ones.
+        const workspace: ScannerWorkspaceProfile = { ...profile };
+        delete workspace.patternSets;
+        const storedSets = settings.scannerWorkspace.patternSets;
+        await writeAppSettings({
+          ...settings,
+          scannerWorkspace: storedSets && storedSets.length > 0 ? { ...workspace, patternSets: storedSets } : workspace,
+        });
       } catch {
         if (generation === workspaceSaveGenerationRef.current) {
           setStatus('Scanner workspace could not be saved.');
@@ -811,6 +832,16 @@ export function ScannerWindow() {
     results,
   ]);
 
+  // Slice B: the quick view closes when its result leaves the card list (new scan, filters,
+  // database switch) or the cards are no longer shown.
+  useEffect(() => {
+    if (quickViewKey === null) return;
+    const shown = isOpen && activeSection === 'results' && resultsLayout === 'cards' && !formulaResults;
+    if (!shown || !cardResults.some((result) => scannerResultKey(result) === quickViewKey)) {
+      setQuickViewKey(null);
+    }
+  }, [quickViewKey, isOpen, activeSection, resultsLayout, formulaResults, cardResults]);
+
   useEffect(() => {
     if (
       !isOpen ||
@@ -926,6 +957,8 @@ export function ScannerWindow() {
           setAlertHistory(settings.eodAlertHistory);
           workspaceProfileRef.current = settings.scannerWorkspace;
           setWorkspaceProfile(settings.scannerWorkspace);
+          savedPatternSetsRef.current = settings.scannerWorkspace.patternSets ?? [];
+          setSavedPatternSets(savedPatternSetsRef.current);
           setWorkspaceName(
             settings.scannerWorkspace.workspaces.find(
               (workspace) => workspace.id === settings.scannerWorkspace.activeWorkspaceId,
@@ -956,6 +989,25 @@ export function ScannerWindow() {
       workspaceSaveGenerationRef.current += 1;
     };
   }, [isOpen, hydrationKey]);
+
+  // P2: pattern sets saved from the chart toolbar appear here without reopening the window.
+  useEffect(
+    () =>
+      subscribeAppSettingsChanges((settings) => {
+        const sets = settings.scannerWorkspace.patternSets ?? [];
+        savedPatternSetsRef.current = sets;
+        setSavedPatternSets(sets);
+      }),
+    [],
+  );
+
+  // P2: a deleted saved set falls back to all chart patterns, and says so.
+  useEffect(() => {
+    if (!dailyPatternSet.startsWith(SAVED_PATTERN_SET_ID_PREFIX)) return;
+    if (findSavedPatternSet(savedPatternSets, dailyPatternSet)) return;
+    setDailyPatternSet(DEFAULT_DAILY_SCAN_PATTERN_SET);
+    setStatus('The chosen pattern set no longer exists; the Daily Scan uses all chart patterns.');
+  }, [savedPatternSets, dailyPatternSet]);
 
   useEffect(() => {
     setSelectedScannerIds((current) => {
@@ -1239,6 +1291,7 @@ export function ScannerWindow() {
       chartPatternIds: allChartPatternIds,
       availableScannerIds: allScannerIdSet,
       alertScannerIds,
+      savedPatternSets,
     });
     await handleRun({
       scannerIds: selection.scannerIds,
@@ -2188,7 +2241,7 @@ export function ScannerWindow() {
                 {universeSource === 'watchlists' ? (
                   <div style={fieldStyle}>
                     <span style={labelStyle}>Watchlists</span>
-                    <details style={multiSelectStyle}>
+                    <DismissibleDetails style={multiSelectStyle}>
                       <summary style={multiSelectSummaryStyle}>{formatSelectedWatchlistLabel(selectedWatchlists)}</summary>
                       <div style={multiSelectPanelStyle}>
                         {watchlists.length === 0 ? (
@@ -2218,7 +2271,7 @@ export function ScannerWindow() {
                           </>
                         )}
                       </div>
-                    </details>
+                    </DismissibleDetails>
                   </div>
                 ) : null}
                 <label style={fieldStyle}>
@@ -2243,7 +2296,9 @@ export function ScannerWindow() {
                     style={inputStyle}
                     data-testid="scanner-daily-pattern-set"
                     value={dailyPatternSet}
-                    onChange={(event) => setDailyPatternSet(normalizeDailyScanPatternSet(event.target.value))}
+                    onChange={(event) =>
+                      setDailyPatternSet(normalizeDailyScanPatternSet(event.target.value, savedPatternSets))
+                    }
                     disabled={running}
                   >
                     {DAILY_SCAN_PATTERN_SET_OPTIONS.map((option) => (
@@ -2251,6 +2306,15 @@ export function ScannerWindow() {
                         {option.label}
                       </option>
                     ))}
+                    {savedPatternSets.length > 0 ? (
+                      <optgroup label="My sets" data-testid="scanner-daily-my-pattern-sets">
+                        {savedPatternSets.map((set) => (
+                          <option key={set.id} value={set.id} title={`${set.scannerIds.length} chart patterns`}>
+                            {set.name}
+                          </option>
+                        ))}
+                      </optgroup>
+                    ) : null}
                   </select>
                 </label>
                 <button
@@ -2490,7 +2554,7 @@ export function ScannerWindow() {
                     <option value="watchlists">Watchlists</option>
                   </select>
                   {universeSource === 'watchlists' ? (
-                    <details style={multiSelectStyle}>
+                    <DismissibleDetails style={multiSelectStyle}>
                       <summary style={multiSelectSummaryStyle}>{formatSelectedWatchlistLabel(selectedWatchlists)}</summary>
                       <div style={multiSelectPanelStyle}>
                         {watchlists.length === 0 ? (
@@ -2520,12 +2584,12 @@ export function ScannerWindow() {
                           </>
                         )}
                       </div>
-                    </details>
+                    </DismissibleDetails>
                   ) : null}
                 </div>
                 <div style={fieldStyle}>
                   <span style={labelStyle}>Scanner</span>
-                  <details style={multiSelectStyle}>
+                  <DismissibleDetails style={multiSelectStyle}>
                     <summary style={multiSelectSummaryStyle}>
                       {formatSelectedScannerLabel(selectedScannerIds.length, scannerDefinitions.length)}
                     </summary>
@@ -2575,7 +2639,7 @@ export function ScannerWindow() {
                         );
                       })}
                     </div>
-                  </details>
+                  </DismissibleDetails>
                 </div>
                 <label style={fieldStyle}>
                   <span style={labelStyle}>Priority</span>
@@ -2902,7 +2966,7 @@ export function ScannerWindow() {
                       </div>
                     ) : null}
                     {/* LA-1: the result filters live in a Filters dropdown so the cards get the space. */}
-                    <details style={resultFiltersDetailsStyle} data-testid="scanner-results-filters">
+                    <DismissibleDetails style={resultFiltersDetailsStyle} data-testid="scanner-results-filters">
                       <summary style={resultFiltersSummaryStyle}>
                         Filters{activeResultFilterCount > 0 ? ` (${activeResultFilterCount})` : ''}
                       </summary>
@@ -3046,7 +3110,7 @@ export function ScannerWindow() {
                       </select>
                     </label>
                       </div>
-                    </details>
+                    </DismissibleDetails>
                     {hasActiveResultFilters ? (
                       <button
                         type="button"
@@ -3443,7 +3507,30 @@ export function ScannerWindow() {
                   onAddToWatchlist={(watchlistId, instrument) =>
                     void handleAddResultToWatchlist(watchlistId, instrument)
                   }
+                  onQuickView={(result) => setQuickViewKey(scannerResultKey(result))}
                 />
+                {quickViewKey !== null ? (
+                  <PatternQuickView
+                    results={cardResults}
+                    resultKey={quickViewKey}
+                    getResultKey={scannerResultKey}
+                    pageSize={cardPageSize}
+                    barsMap={effectiveStatsBarsMap}
+                    loadingKeys={cardLoadingKeys}
+                    editableWatchlists={editableLocalWatchlists}
+                    watchlistActionDisabled={!snapshot?.activeDatabasePath}
+                    onNavigate={(step) => {
+                      setQuickViewKey(step.key);
+                      setCardPage(step.page);
+                    }}
+                    onClose={() => setQuickViewKey(null)}
+                    onOpenChart={(result) => void handleShowOnChart(result)}
+                    onCreateAlert={(result) => void handleCreateScannerAlert(result)}
+                    onAddToWatchlist={(watchlistId, instrument) =>
+                      void handleAddResultToWatchlist(watchlistId, instrument)
+                    }
+                  />
+                ) : null}
                 </div>
               ) : (
                 <div style={{ ...tableWrapStyle, minHeight: 260 }}>
@@ -3614,7 +3701,7 @@ export function ScannerWindow() {
                       <option value="watchlists">Watchlists</option>
                     </select>
                     {universeSource === 'watchlists' ? (
-                      <details style={multiSelectStyle}>
+                      <DismissibleDetails style={multiSelectStyle}>
                         <summary style={multiSelectSummaryStyle}>{formatSelectedWatchlistLabel(selectedWatchlists)}</summary>
                         <div style={multiSelectPanelStyle}>
                           {watchlists.length === 0 ? (
@@ -3633,7 +3720,7 @@ export function ScannerWindow() {
                             ))
                           )}
                         </div>
-                      </details>
+                      </DismissibleDetails>
                     ) : null}
                   </div>
                   <label style={fieldStyle}>
@@ -4084,7 +4171,7 @@ function ScannerFormulaPanel({
               </label>
               <div style={fieldStyle}>
                 <span style={labelStyle}>Watchlists</span>
-                <details style={multiSelectStyle}>
+                <DismissibleDetails style={multiSelectStyle}>
                   <summary style={multiSelectSummaryStyle}>{formatSelectedWatchlistLabel(selectedWatchlists)}</summary>
                   <div style={multiSelectPanelStyle}>
                     {watchlists.length === 0 ? <div style={multiSelectEmptyStyle}>No watchlists available.</div> : null}
@@ -4105,7 +4192,7 @@ function ScannerFormulaPanel({
                       </label>
                     ))}
                   </div>
-                </details>
+                </DismissibleDetails>
               </div>
             </>
           ) : null}

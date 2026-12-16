@@ -33,6 +33,8 @@ export interface PatternChartCardGridProps {
   onOpenChart: (result: ScannerResult) => void;
   onCreateAlert?: (result: ScannerResult) => void;
   onAddToWatchlist?: (watchlistId: number, instrument: InstrumentKey) => void;
+  /** Slice B: clicking a card's chart opens the quick view. */
+  onQuickView?: (result: ScannerResult) => void;
   /** LA-1: minimum card width in pixels (card size control); default 280. */
   cardMinWidth?: number;
   /**
@@ -141,6 +143,7 @@ export function PatternChartCardGrid({
   onOpenChart,
   onCreateAlert,
   onAddToWatchlist,
+  onQuickView,
   cardMinWidth = DEFAULT_CARD_MIN_WIDTH,
   showTopPagination = true,
 }: PatternChartCardGridProps) {
@@ -186,6 +189,7 @@ export function PatternChartCardGrid({
                 onOpenChart={onOpenChart}
                 onCreateAlert={onCreateAlert}
                 onAddToWatchlist={onAddToWatchlist}
+                onQuickView={onQuickView}
               />
             );
           })}

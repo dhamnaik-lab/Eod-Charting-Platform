@@ -8,16 +8,22 @@
  */
 
 import type { DesktopApi } from '@/platform';
+import {
+  ALL_CHART_PATTERNS_SET_ID,
+  isKnownPatternSetId,
+  resolvePatternSetScannerIds,
+  SAVED_PATTERN_SET_ID_PREFIX,
+  type SavedPatternSet,
+} from '@/features/scanner/patternSets';
 import { NATIVE_SCAN_LIMITS } from '@/platform/nativeScanContract';
 import type { LifecycleStageSummaryCounts } from '@/features/scanner/scannerChartPatternEnrichment';
 import type { ScannerResult, ScannerRunTarget } from '@/features/scanner/types';
 import {
   READY_MADE_PATTERN_SCREENS,
-  resolveReadyMadeScreenScannerIds,
 } from '@/features/scanner/patternScannerPresets';
 
 /** Pattern set that runs every built-in chart pattern. */
-export const DAILY_SCAN_ALL_CHART_PATTERNS = 'all-chart-patterns';
+export const DAILY_SCAN_ALL_CHART_PATTERNS = ALL_CHART_PATTERNS_SET_ID;
 export const DEFAULT_DAILY_SCAN_PATTERN_SET = DAILY_SCAN_ALL_CHART_PATTERNS;
 
 /** Bars loaded per symbol by a Daily Scan; the Scanner's long-standing default. */
@@ -132,10 +138,12 @@ export const DAILY_SCAN_PATTERN_SET_OPTIONS: readonly DailyScanPatternSetOption[
   })),
 ];
 
-export function normalizeDailyScanPatternSet(value: unknown): string {
-  return typeof value === 'string' && DAILY_SCAN_PATTERN_SET_OPTIONS.some((option) => option.id === value)
-    ? value
-    : DEFAULT_DAILY_SCAN_PATTERN_SET;
+/** P2: a saved pattern set from the profile is accepted as well as the built-in options. */
+export function normalizeDailyScanPatternSet(
+  value: unknown,
+  savedPatternSets: readonly SavedPatternSet[] = [],
+): string {
+  return isKnownPatternSetId(value, savedPatternSets) ? value : DEFAULT_DAILY_SCAN_PATTERN_SET;
 }
 
 /**
@@ -224,6 +232,8 @@ export interface DailyScanSelectionInput {
   availableScannerIds: ReadonlySet<string>;
   /** Scanners the enabled alert rules need so they can be checked in the same run. */
   alertScannerIds: readonly string[];
+  /** P2: the profile's saved pattern sets. */
+  savedPatternSets?: readonly SavedPatternSet[];
 }
 
 export interface DailyScanSelection {
@@ -233,14 +243,21 @@ export interface DailyScanSelection {
   chartPatternIds: string[];
   /** Scanners included only because an enabled alert rule needs them. */
   addedForAlerts: string[];
+  /** P2: the chosen saved set no longer exists, so all chart patterns were used. */
+  missingPatternSet?: boolean;
 }
 
 export function resolveDailyScanSelection(input: DailyScanSelectionInput): DailyScanSelection {
-  const patternSet = normalizeDailyScanPatternSet(input.patternSet);
+  const savedPatternSets = input.savedPatternSets ?? [];
+  const patternSet = normalizeDailyScanPatternSet(input.patternSet, savedPatternSets);
+  const missingPatternSet = patternSet !== input.patternSet &&
+    typeof input.patternSet === 'string' && input.patternSet.startsWith(SAVED_PATTERN_SET_ID_PREFIX);
+  // Saved sets hold chart patterns only; ready-made screens keep their other scanners.
   const patternIds =
-    patternSet === DAILY_SCAN_ALL_CHART_PATTERNS
-      ? input.chartPatternIds.filter((id) => input.availableScannerIds.has(id))
-      : resolveReadyMadeScreenScannerIds(patternSet, input.availableScannerIds);
+    resolvePatternSetScannerIds(patternSet, savedPatternSets, {
+      chartPatternIds: input.chartPatternIds,
+      availableScannerIds: input.availableScannerIds,
+    }) ?? [];
 
   const scannerIds: string[] = [];
   const seen = new Set<string>();
@@ -264,6 +281,7 @@ export function resolveDailyScanSelection(input: DailyScanSelectionInput): Daily
     scannerIds,
     chartPatternIds: scannerIds.filter((id) => chartPatternIdSet.has(id)),
     addedForAlerts,
+    ...(missingPatternSet ? { missingPatternSet } : {}),
   };
 }
 

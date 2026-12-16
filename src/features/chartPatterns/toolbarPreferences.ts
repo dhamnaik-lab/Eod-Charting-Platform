@@ -57,6 +57,11 @@ export interface ToolbarChartPatternPreferences {
   lifecycleFilter: ToolbarChartPatternLifecycleFilter;
   targetDisplay: ToolbarChartPatternTargetDisplay;
   drawingOptions: ToolbarChartPatternDrawingOptions;
+  /**
+   * P2: the pattern set the toolbar follows (built-in or saved in the profile). Absent means
+   * Custom: the toolbar's own list of patterns.
+   */
+  patternSetId?: string;
 }
 
 export const ALL_CHART_PATTERN_SCALES: readonly ChartPatternScale[] = [
@@ -240,7 +245,19 @@ export function normalizeToolbarChartPatternPreferences(
     lifecycleFilter,
     targetDisplay,
     drawingOptions,
+    ...(typeof raw.patternSetId === 'string' && raw.patternSetId.trim()
+      ? { patternSetId: raw.patternSetId.trim() }
+      : {}),
   };
+}
+
+/** P2: the same preferences following `patternSetId`, or Custom when it is null. */
+export function withToolbarPatternSet(
+  prefs: ToolbarChartPatternPreferences,
+  patternSetId: string | null,
+): ToolbarChartPatternPreferences {
+  const { patternSetId: _previous, ...rest } = prefs;
+  return patternSetId ? { ...rest, patternSetId } : rest;
 }
 
 export function readStoredToolbarChartPatternPreferences(
