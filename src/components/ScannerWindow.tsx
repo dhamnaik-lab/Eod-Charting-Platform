@@ -8,6 +8,7 @@ import {
   PatternChartCardGrid,
   type PatternCardPageSize,
 } from '@/components/PatternChartCardGrid';
+import { PatternQuickView } from '@/components/PatternQuickView';
 import {
   ScannerWatchlistMenu,
   getEditableLocalWatchlists,
@@ -291,6 +292,8 @@ export function ScannerWindow() {
   const [cardPageSize, setCardPageSize] = useState<PatternCardPageSize>(DEFAULT_PATTERN_CARD_PAGE_SIZE);
   // LA-1: Chart Cards size (minimum card width); not persisted.
   const [cardSize, setCardSize] = useState<PatternCardSize>(DEFAULT_PATTERN_CARD_SIZE);
+  // Slice B: the card whose quick view is open (result key), if any.
+  const [quickViewKey, setQuickViewKey] = useState<string | null>(null);
   const [cardLoadingKeys, setCardLoadingKeys] = useState<Set<string>>(() => new Set());
   const cardBarsHydrationIdRef = useRef(0);
   const resultsTableView = formulaResults ? 'values' : resultView;
@@ -811,6 +814,16 @@ export function ScannerWindow() {
     cardPageSize,
     results,
   ]);
+
+  // Slice B: the quick view closes when its result leaves the card list (new scan, filters,
+  // database switch) or the cards are no longer shown.
+  useEffect(() => {
+    if (quickViewKey === null) return;
+    const shown = isOpen && activeSection === 'results' && resultsLayout === 'cards' && !formulaResults;
+    if (!shown || !cardResults.some((result) => scannerResultKey(result) === quickViewKey)) {
+      setQuickViewKey(null);
+    }
+  }, [quickViewKey, isOpen, activeSection, resultsLayout, formulaResults, cardResults]);
 
   useEffect(() => {
     if (
@@ -3444,7 +3457,30 @@ export function ScannerWindow() {
                   onAddToWatchlist={(watchlistId, instrument) =>
                     void handleAddResultToWatchlist(watchlistId, instrument)
                   }
+                  onQuickView={(result) => setQuickViewKey(scannerResultKey(result))}
                 />
+                {quickViewKey !== null ? (
+                  <PatternQuickView
+                    results={cardResults}
+                    resultKey={quickViewKey}
+                    getResultKey={scannerResultKey}
+                    pageSize={cardPageSize}
+                    barsMap={effectiveStatsBarsMap}
+                    loadingKeys={cardLoadingKeys}
+                    editableWatchlists={editableLocalWatchlists}
+                    watchlistActionDisabled={!snapshot?.activeDatabasePath}
+                    onNavigate={(step) => {
+                      setQuickViewKey(step.key);
+                      setCardPage(step.page);
+                    }}
+                    onClose={() => setQuickViewKey(null)}
+                    onOpenChart={(result) => void handleShowOnChart(result)}
+                    onCreateAlert={(result) => void handleCreateScannerAlert(result)}
+                    onAddToWatchlist={(watchlistId, instrument) =>
+                      void handleAddResultToWatchlist(watchlistId, instrument)
+                    }
+                  />
+                ) : null}
                 </div>
               ) : (
                 <div style={{ ...tableWrapStyle, minHeight: 260 }}>
