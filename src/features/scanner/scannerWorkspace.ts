@@ -1,3 +1,5 @@
+import { normalizeSavedPatternSets, type SavedPatternSet } from '@/features/scanner/patternSets';
+
 export const SCANNER_WORKSPACE_VERSION = 1;
 
 export type ScannerWorkspaceUniverse = 'active-chart' | 'symbol-list' | 'watchlists';
@@ -46,6 +48,8 @@ export interface ScannerWorkspaceProfile {
   current: ScannerWorkspaceConfig;
   activeWorkspaceId: string | null;
   workspaces: SavedScannerWorkspace[];
+  /** P2: named chart-pattern sets shared by the chart toolbar and the Daily Scan. */
+  patternSets?: SavedPatternSet[];
 }
 
 export function createScannerWorkspaceProfile(defaultConfig: ScannerWorkspaceConfig): ScannerWorkspaceProfile {
@@ -72,11 +76,13 @@ export function normalizeScannerWorkspaceProfile(
   const activeWorkspaceId = typeof value.activeWorkspaceId === 'string' && workspaces.some((workspace) => workspace.id === value.activeWorkspaceId)
     ? value.activeWorkspaceId
     : null;
+  const patternSets = normalizeSavedPatternSets(value.patternSets);
   return {
     version: SCANNER_WORKSPACE_VERSION,
     current: normalizeScannerWorkspaceConfig(value.current, defaultConfig),
     activeWorkspaceId,
     workspaces,
+    ...(patternSets.length > 0 ? { patternSets } : {}),
   };
 }
 

@@ -24,13 +24,7 @@ import {
 } from '@/features/chartPatterns/toolbarChartPatternCache';
 import { runToolbarChartPatternEvaluation } from '@/features/chartPatterns/toolbarChartPatternService';
 import {
-  ALL_CHART_PATTERN_LIFECYCLE_STAGES,
-  ALL_CHART_PATTERN_SCALES,
   applyToolbarChartPatternPreferences,
-  CHART_PATTERN_SCALE_LABELS,
-  CHART_PATTERN_STAGE_LABELS,
-  DEFAULT_TOOLBAR_CHART_PATTERN_DRAWING_OPTIONS,
-  DEFAULT_TOOLBAR_CHART_PATTERN_PREFERENCES,
   formatToolbarPatternAge,
   readStoredToolbarChartPatternPreferences,
   resolveToolbarChartPatternScanPlan,
@@ -40,15 +34,17 @@ import {
   sliceBarsForToolbarScanPlan,
   TOOLBAR_CURRENT_SETUP_LOOKBACK_BARS,
   toolbarPreferencesForViewMode,
+  withToolbarPatternSet,
   writeStoredToolbarChartPatternPreferences,
-  type ToolbarChartPatternDrawingOptions,
-  type ToolbarChartPatternLifecycleFilter,
   type ToolbarChartPatternPreferences,
-  type ToolbarChartPatternSensitivity,
-  type ToolbarChartPatternTargetDisplay,
-  type ToolbarChartPatternViewMode,
 } from '@/features/chartPatterns/toolbarPreferences';
-import type { ChartPatternLifecycleStage, ChartPatternScale } from '@/features/chartPatterns/types';
+import { subscribeAppSettingsChanges } from '@/features/app/appSettingsService';
+import { resolvePatternSetScannerIds, type SavedPatternSet } from '@/features/scanner/patternSets';
+import { readSavedPatternSets } from '@/features/scanner/patternSetStore';
+import {
+  TOOLBAR_PATTERN_SET_CATALOGUE,
+  ToolbarChartPatternSettingsDialog,
+} from './ToolbarChartPatternSettingsDialog';
 import {
   createChartPatternEvaluationExecutor,
   type ChartPatternEvaluationExecutor,
@@ -114,6 +110,8 @@ export function Toolbar() {
     setChartPatternPrefs(nextPrefs);
     writeStoredToolbarChartPatternPreferences(isDefault ? null : nextPrefs);
   };
+  // P2: the profile's saved pattern sets, read when a set is followed or the settings open.
+  const [savedPatternSets, setSavedPatternSets] = useState<SavedPatternSet[] | null>(null);
   const activeTab = getActiveChartTab(chartTabs, activeChartTabId);
   const activeDatabasePath = useChartStore((state) => state.snapshot?.activeDatabasePath ?? null);
   const isDatabaseTransitioning = useChartStore((state) => Boolean(state.isDatabaseTransitioning));
@@ -168,7 +166,41 @@ export function Toolbar() {
   const activeLoadedDividendAdjusted = activeTab?.loadedDividendAdjusted ?? null;
   const activeLoadedRightsAdjusted = activeTab?.loadedRightsAdjusted ?? null;
   const enabledChartPatternIdsKey = enabledChartPatternIds.join(',');
+  const followedPatternSetId = chartPatternPrefs.patternSetId ?? null;
   const chartPatternPrefsKey = JSON.stringify(chartPatternPrefs);
+
+  // P2: load the saved pattern sets when they are needed, and keep them current.
+  const needPatternSets = followedPatternSetId !== null || chartPatternSettingsOpen;
+  useEffect(() => {
+    if (!needPatternSets || savedPatternSets !== null) return;
+    let cancelled = false;
+    void readSavedPatternSets()
+      .then((sets) => {
+        if (!cancelled) setSavedPatternSets(sets);
+      })
+      .catch(() => {
+        if (!cancelled) setSavedPatternSets([]);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [needPatternSets, savedPatternSets]);
+  useEffect(
+    () => subscribeAppSettingsChanges((settings) => setSavedPatternSets(settings.scannerWorkspace.patternSets ?? [])),
+    [],
+  );
+  // P2: a followed set supplies the toolbar's patterns (so later edits to it apply); a deleted
+  // set leaves the toolbar on Custom with the patterns it last had.
+  useEffect(() => {
+    if (followedPatternSetId === null || savedPatternSets === null) return;
+    const ids = resolvePatternSetScannerIds(followedPatternSetId, savedPatternSets, TOOLBAR_PATTERN_SET_CATALOGUE);
+    if (ids === null) {
+      updateChartPatternPrefs(withToolbarPatternSet(chartPatternPrefs, null));
+      return;
+    }
+    if (ids.join(',') !== enabledChartPatternIdsKey) updateEnabledChartPatternIds(ids);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [followedPatternSetId, savedPatternSets, enabledChartPatternIdsKey]);
   const activeChartContextKey = `${activeTabId ?? ''}|${activeInstrumentExchange ?? ''}|${activeInstrumentSymbol ?? ''}|${activeTimeframe ?? ''}`;
   const scannerChartOverlayRef = useRef(scannerChartOverlay);
   scannerChartOverlayRef.current = scannerChartOverlay;
@@ -825,10 +857,11 @@ export function Toolbar() {
         </div>
       </div>
       {chartPatternSettingsOpen ? (
-        <ToolbarChartPatternSettingsModal
+        <ToolbarChartPatternSettingsDialog
           enabledIds={enabledChartPatternIds}
           autoEnabled={autoChartPatternsEnabled}
           preferences={chartPatternPrefs}
+          savedPatternSets={savedPatternSets ?? []}
           onChangePreferences={updateChartPatternPrefs}
           onToggleAuto={(nextEnabled) => {
             if (!nextEnabled) {
@@ -1076,518 +1109,6 @@ export function writeStoredToolbarChartPatternIds(ids: string[] | null): void {
       window.localStorage.setItem(TOOLBAR_CHART_PATTERN_STORAGE_KEY, JSON.stringify(ids));
     }
   } catch {}
-}
-
-interface ToolbarChartPatternSettingsModalProps {
-  enabledIds: string[];
-  autoEnabled: boolean;
-  preferences: ToolbarChartPatternPreferences;
-  onChangePreferences: (nextPrefs: ToolbarChartPatternPreferences, isDefault?: boolean) => void;
-  onToggleAuto: (enabled: boolean) => void;
-  search: string;
-  onSearchChange: (value: string) => void;
-  onChangeIds: (nextIds: string[], isDefault?: boolean) => void;
-  onClose: () => void;
-  onScanNow: () => void;
-}
-
-function ToolbarChartPatternSettingsModal({
-  enabledIds,
-  autoEnabled,
-  preferences,
-  onChangePreferences,
-  onToggleAuto,
-  search,
-  onSearchChange,
-  onChangeIds,
-  onClose,
-  onScanNow,
-}: ToolbarChartPatternSettingsModalProps) {
-  const enabledSet = new Set(enabledIds);
-  const enabledScaleSet = new Set<ChartPatternScale>(preferences.enabledScales);
-  const enabledStageSet = new Set<ChartPatternLifecycleStage>(
-    preferences.enabledStages ?? ALL_CHART_PATTERN_LIFECYCLE_STAGES,
-  );
-  const drawingOpts = preferences.drawingOptions ?? DEFAULT_TOOLBAR_CHART_PATTERN_DRAWING_OPTIONS;
-  const query = search.trim().toLowerCase();
-  const categories = Array.from(
-    chartPatternScannerDefinitions.reduce((map, def) => {
-      if (query && !def.name.toLowerCase().includes(query) && !def.categoryName.toLowerCase().includes(query)) {
-        return map;
-      }
-      const list = map.get(def.categoryName) ?? [];
-      list.push(def);
-      map.set(def.categoryName, list);
-      return map;
-    }, new Map<string, typeof chartPatternScannerDefinitions>()),
-  );
-
-  const togglePattern = (id: string) => {
-    const next = new Set(enabledSet);
-    if (next.has(id)) {
-      next.delete(id);
-    } else {
-      next.add(id);
-    }
-    onChangeIds(chartPatternScannerDefinitions.map((d) => d.id).filter((dId) => next.has(dId)));
-  };
-
-  const toggleCategory = (defs: typeof chartPatternScannerDefinitions) => {
-    const allChecked = defs.every((d) => enabledSet.has(d.id));
-    const next = new Set(enabledSet);
-    defs.forEach((d) => {
-      if (allChecked) {
-        next.delete(d.id);
-      } else {
-        next.add(d.id);
-      }
-    });
-    onChangeIds(chartPatternScannerDefinitions.map((d) => d.id).filter((dId) => next.has(dId)));
-  };
-
-  const toggleScale = (scale: ChartPatternScale) => {
-    const next = new Set(enabledScaleSet);
-    if (next.has(scale)) {
-      next.delete(scale);
-    } else {
-      next.add(scale);
-    }
-    onChangePreferences({
-      ...preferences,
-      enabledScales: ALL_CHART_PATTERN_SCALES.filter((s) => next.has(s)),
-    });
-  };
-
-  const toggleStage = (stage: ChartPatternLifecycleStage) => {
-    const next = new Set(enabledStageSet);
-    if (next.has(stage)) {
-      next.delete(stage);
-    } else {
-      next.add(stage);
-    }
-    onChangePreferences({
-      ...preferences,
-      enabledStages: ALL_CHART_PATTERN_LIFECYCLE_STAGES.filter((s) => next.has(s)),
-    });
-  };
-
-  const toggleDrawingOption = (key: keyof ToolbarChartPatternDrawingOptions) => {
-    onChangePreferences({
-      ...preferences,
-      drawingOptions: {
-        ...drawingOpts,
-        [key]: !drawingOpts[key],
-      },
-    });
-  };
-
-  return (
-    <div
-      role="dialog"
-      aria-label="Chart Patterns Settings"
-      onMouseDown={(e) => e.stopPropagation()}
-      style={{
-        position: 'fixed',
-        inset: 0,
-        zIndex: 999,
-        background: 'rgba(0, 0, 0, 0.45)',
-        display: 'flex',
-        alignItems: 'center',
-        justifyContent: 'center',
-      }}
-      onClick={onClose}
-    >
-      <div
-        style={{
-          width: 620,
-          maxWidth: '94vw',
-          maxHeight: '86vh',
-          display: 'flex',
-          flexDirection: 'column',
-          background: 'var(--bg2)',
-          border: '1px solid var(--border2)',
-          borderRadius: 6,
-          boxShadow: 'var(--shadow-lg)',
-          color: 'var(--text)',
-          overflow: 'hidden',
-        }}
-        onClick={(e) => e.stopPropagation()}
-      >
-        <div
-          style={{
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'space-between',
-            padding: '10px 14px',
-            borderBottom: '1px solid var(--border)',
-            background: 'var(--bg3)',
-          }}
-        >
-          <div style={{ fontWeight: 700, fontSize: 13 }}>
-            Toolbar Chart Patterns Settings ({enabledIds.length} / {chartPatternScannerDefinitions.length} enabled)
-          </div>
-          <button type="button" onClick={onClose} style={{ ...actionButtonStyle, minWidth: 24, padding: '0 6px' }}>
-            ✕
-          </button>
-        </div>
-
-        <div
-          style={{
-            display: 'grid',
-            gap: 8,
-            padding: '8px 14px',
-            borderBottom: '1px solid var(--border)',
-            background: 'var(--bg2)',
-            fontSize: 11.5,
-          }}
-        >
-          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8, flexWrap: 'wrap' }}>
-            <label style={{ display: 'inline-flex', alignItems: 'center', gap: 6, fontSize: 12, fontWeight: 600, cursor: 'pointer' }}>
-              <input
-                type="checkbox"
-                checked={autoEnabled}
-                onChange={(event) => onToggleAuto(event.target.checked)}
-              />
-              Auto-recognize on symbol &amp; timeframe changes
-            </label>
-            <label style={{ display: 'inline-flex', alignItems: 'center', gap: 6, cursor: 'pointer' }}>
-              <input
-                type="checkbox"
-                checked={preferences.avoidOverlaps}
-                onChange={(event) =>
-                  onChangePreferences({ ...preferences, avoidOverlaps: event.target.checked })
-                }
-              />
-              Avoid overlapping drawings (keep nested)
-            </label>
-          </div>
-          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8, flexWrap: 'wrap' }}>
-            <label style={{ display: 'inline-flex', alignItems: 'center', gap: 6, cursor: 'pointer' }}>
-              <input
-                type="checkbox"
-                checked={preferences.showDeveloping}
-                onChange={(event) =>
-                  onChangePreferences({ ...preferences, showDeveloping: event.target.checked })
-                }
-              />
-              Show developing / near-breakout patterns
-            </label>
-            {/* P1: one Mode switch replaces Study/Trading and All visible/Latest only. */}
-            <label style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
-              <span style={{ color: 'var(--text-dim)', fontWeight: 600 }}>Mode</span>
-              <select
-                data-testid="toolbar-chart-pattern-view-mode"
-                value={preferences.viewMode}
-                onChange={(event) =>
-                  onChangePreferences({
-                    ...preferences,
-                    viewMode: event.target.value as ToolbarChartPatternViewMode,
-                  })
-                }
-                style={toolbarSelectStyle}
-                title="Current setups: the Daily Scan's latest-bar check. Latest completed: the most recent completed pattern in the visible range. History: every episode, for study."
-              >
-                <option value="current">Current setups</option>
-                <option value="latest-completed">Latest completed</option>
-                <option value="history">History (study)</option>
-              </select>
-            </label>
-          </div>
-          <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
-            {preferences.viewMode === 'history' ? (
-              <label
-                style={{ display: 'inline-flex', alignItems: 'center', gap: 6, cursor: 'pointer' }}
-                title="Off: patterns ending in the visible range. On: the whole history."
-              >
-                <input
-                  type="checkbox"
-                  data-testid="toolbar-chart-pattern-full-history"
-                  checked={preferences.fullHistory}
-                  onChange={(event) =>
-                    onChangePreferences({ ...preferences, fullHistory: event.target.checked })
-                  }
-                />
-                Full history
-              </label>
-            ) : null}
-            <label
-              style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}
-              title={preferences.viewMode === 'history' ? undefined : 'Lifecycle applies to History mode.'}
-            >
-              <span style={{ color: 'var(--text-dim)', fontWeight: 600 }}>Lifecycle</span>
-              <select
-                disabled={preferences.viewMode !== 'history'}
-                value={preferences.lifecycleFilter}
-                onChange={(event) =>
-                  onChangePreferences({
-                    ...preferences,
-                    lifecycleFilter: event.target.value as ToolbarChartPatternLifecycleFilter,
-                  })
-                }
-                style={toolbarSelectStyle}
-              >
-                <option value="all">All stages</option>
-                <option value="active-and-developing">Active &amp; Developing</option>
-                <option value="developing-only">Developing only</option>
-                <option value="confirmed-only">Confirmed only</option>
-              </select>
-            </label>
-            <label style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
-              <span style={{ color: 'var(--text-dim)', fontWeight: 600 }}>Targets</span>
-              <select
-                value={preferences.targetDisplay}
-                onChange={(event) =>
-                  onChangePreferences({
-                    ...preferences,
-                    targetDisplay: event.target.value as ToolbarChartPatternTargetDisplay,
-                  })
-                }
-                style={toolbarSelectStyle}
-              >
-                <option value="all">All targets</option>
-                <option value="awaiting">Awaiting targets</option>
-                <option value="reached">Reached targets</option>
-                <option value="none">Hide targets</option>
-              </select>
-            </label>
-            <label style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
-              <span style={{ color: 'var(--text-dim)', fontWeight: 600 }}>Sensitivity</span>
-              <select
-                value={preferences.sensitivity}
-                onChange={(event) =>
-                  onChangePreferences({
-                    ...preferences,
-                    sensitivity: event.target.value as ToolbarChartPatternSensitivity,
-                  })
-                }
-                style={toolbarSelectStyle}
-              >
-                <option value="conservative">Conservative (75+)</option>
-                <option value="balanced">Balanced (55+)</option>
-                <option value="aggressive">Aggressive (All)</option>
-              </select>
-            </label>
-          </div>
-          <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
-            <span style={{ color: 'var(--text-dim)', fontWeight: 600 }}>Pattern Status:</span>
-            {ALL_CHART_PATTERN_LIFECYCLE_STAGES.map((stage) => (
-              <label key={stage} style={{ display: 'inline-flex', alignItems: 'center', gap: 4, cursor: 'pointer' }}>
-                <input
-                  type="checkbox"
-                  checked={enabledStageSet.has(stage)}
-                  onChange={() => toggleStage(stage)}
-                />
-                <span>{CHART_PATTERN_STAGE_LABELS[stage]}</span>
-              </label>
-            ))}
-          </div>
-          <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
-            <span style={{ color: 'var(--text-dim)', fontWeight: 600 }}>Pattern Size:</span>
-            {ALL_CHART_PATTERN_SCALES.map((scale) => (
-              <label key={scale} style={{ display: 'inline-flex', alignItems: 'center', gap: 4, cursor: 'pointer' }}>
-                <input
-                  type="checkbox"
-                  checked={enabledScaleSet.has(scale)}
-                  onChange={() => toggleScale(scale)}
-                />
-                <span>{CHART_PATTERN_SCALE_LABELS[scale]}</span>
-              </label>
-            ))}
-          </div>
-          <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
-            <span style={{ color: 'var(--text-dim)', fontWeight: 600 }}>Drawing Options:</span>
-            {(
-              [
-                ['showBoundaries', 'Boundaries'],
-                ['showLabels', 'Pattern names'],
-                ['showBreakoutLevels', 'Breakout levels'],
-                ['showNecklines', 'Necklines'],
-                ['showInvalidationLevels', 'Invalidation levels'],
-                ['showPivotPoints', 'Pivot points'],
-              ] as const
-            ).map(([key, label]) => (
-              <label key={key} style={{ display: 'inline-flex', alignItems: 'center', gap: 4, cursor: 'pointer' }}>
-                <input
-                  type="checkbox"
-                  checked={drawingOpts[key]}
-                  onChange={() => toggleDrawingOption(key)}
-                />
-                <span>{label}</span>
-              </label>
-            ))}
-          </div>
-        </div>
-
-        <div
-          style={{
-            display: 'flex',
-            alignItems: 'center',
-            gap: 6,
-            padding: '8px 14px',
-            borderBottom: '1px solid var(--border)',
-            flexWrap: 'wrap',
-          }}
-        >
-          <input
-            type="text"
-            value={search}
-            onChange={(e) => onSearchChange(e.target.value)}
-            placeholder="Filter chart patterns..."
-            style={{
-              flex: 1,
-              minWidth: 160,
-              height: 26,
-              padding: '0 8px',
-              borderRadius: 4,
-              border: '1px solid var(--border2)',
-              background: 'var(--bg3)',
-              color: 'var(--text)',
-              fontSize: 12,
-            }}
-          />
-          <button
-            type="button"
-            style={actionButtonStyle}
-            onClick={() => {
-              onChangeIds(DEFAULT_TOOLBAR_CHART_PATTERN_IDS, true);
-              onChangePreferences(
-                {
-                  ...DEFAULT_TOOLBAR_CHART_PATTERN_PREFERENCES,
-                  enabledScales: [...DEFAULT_TOOLBAR_CHART_PATTERN_PREFERENCES.enabledScales],
-                  enabledStages: [...DEFAULT_TOOLBAR_CHART_PATTERN_PREFERENCES.enabledStages],
-                  drawingOptions: { ...DEFAULT_TOOLBAR_CHART_PATTERN_DRAWING_OPTIONS },
-                },
-                true,
-              );
-            }}
-            title="Restore default 40 confirmed macro patterns and display settings"
-          >
-            Reset Defaults
-          </button>
-          <button
-            type="button"
-            style={actionButtonStyle}
-            onClick={() => onChangeIds(chartPatternScannerDefinitions.map((d) => d.id))}
-          >
-            Select All ({chartPatternScannerDefinitions.length})
-          </button>
-          <button type="button" style={actionButtonStyle} onClick={() => onChangeIds([])}>
-            Clear All
-          </button>
-        </div>
-
-        <div style={{ flex: 1, overflowY: 'auto', padding: '10px 14px', display: 'grid', gap: 12 }}>
-          {categories.map(([categoryName, defs]) => {
-            const checkedCount = defs.filter((d) => enabledSet.has(d.id)).length;
-            const allChecked = checkedCount === defs.length && defs.length > 0;
-            return (
-              <div
-                key={categoryName}
-                style={{
-                  border: '1px solid var(--border)',
-                  borderRadius: 5,
-                  padding: '8px 10px',
-                  background: 'var(--bg3)',
-                }}
-              >
-                <label
-                  style={{
-                    display: 'flex',
-                    alignItems: 'center',
-                    justifyContent: 'space-between',
-                    fontWeight: 700,
-                    fontSize: 12,
-                    marginBottom: 8,
-                    cursor: 'pointer',
-                  }}
-                >
-                  <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
-                    <input
-                      type="checkbox"
-                      checked={allChecked}
-                      onChange={() => toggleCategory(defs)}
-                    />
-                    {categoryName}
-                  </span>
-                  <span style={{ fontSize: 11, color: 'var(--text-dim)', fontWeight: 500 }}>
-                    {checkedCount} / {defs.length}
-                  </span>
-                </label>
-                <div
-                  style={{
-                    display: 'grid',
-                    gridTemplateColumns: 'repeat(auto-fill, minmax(220px, 1fr))',
-                    gap: '5px 10px',
-                  }}
-                >
-                  {defs.map((def) => {
-                    const checked = enabledSet.has(def.id);
-                    const dir = def.chartPattern?.signalDirection ?? 'neutral';
-                    const badgeColor =
-                      dir === 'bullish' ? '#20d18b' : dir === 'bearish' ? '#ff5757' : '#f0c34e';
-                    return (
-                      <label
-                        key={def.id}
-                        style={{
-                          display: 'flex',
-                          alignItems: 'center',
-                          justifyContent: 'space-between',
-                          gap: 6,
-                          fontSize: 11.5,
-                          padding: '3px 6px',
-                          borderRadius: 4,
-                          cursor: 'pointer',
-                          background: checked ? 'var(--accent-soft)' : 'transparent',
-                        }}
-                      >
-                        <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6, minWidth: 0 }}>
-                          <input
-                            type="checkbox"
-                            checked={checked}
-                            onChange={() => togglePattern(def.id)}
-                          />
-                          <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-                            {def.name}
-                          </span>
-                        </span>
-                        <span style={{ fontSize: 10, color: badgeColor, fontWeight: 600, flexShrink: 0 }}>
-                          {dir === 'bullish' ? 'Bull' : dir === 'bearish' ? 'Bear' : 'Neut'}
-                        </span>
-                      </label>
-                    );
-                  })}
-                </div>
-              </div>
-            );
-          })}
-        </div>
-
-        <div
-          style={{
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'flex-end',
-            gap: 8,
-            padding: '8px 14px',
-            borderTop: '1px solid var(--border)',
-            background: 'var(--bg3)',
-          }}
-        >
-          <button type="button" style={actionButtonStyle} onClick={onClose}>
-            Close
-          </button>
-          <button
-            type="button"
-            style={{ ...activeActionButtonStyle, minWidth: 120 }}
-            disabled={enabledIds.length === 0}
-            onClick={onScanNow}
-          >
-            Scan Active Chart
-          </button>
-        </div>
-      </div>
-    </div>
-  );
 }
 
 function selectBestChartPatternResult(results: ScannerResult[], bars?: EodBar[]): ScannerResult | null {
