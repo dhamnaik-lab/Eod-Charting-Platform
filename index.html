@@ -5,30 +5,164 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>EOD Chart</title>
     <script src="/theme-boot.js"></script>
-    <link rel="preconnect" href="https://fonts.googleapis.com" />
-    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-    <link
-      href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600;700&family=Syne:wght@700;800&display=swap"
-      rel="stylesheet"
-    />
     <style>
-      /* Pre-CSS paint colour. Keeps the window background aligned with the theme
-         family so launching in a light theme does not flash a dark surface. */
+      /* Pre-CSS paint colours and the startup splash (slice D). theme-boot.js sets
+         data-theme before this paints, so the window and the splash already use the
+         chosen theme. Colours mirror src/features/app/themePalettes.json (--bg, --bg2,
+         --border2, --text, --text-dim, --accent); startupSplashSD.test.ts keeps them in
+         sync. No theme attribute means the default theme (Midnight Slate Pro). */
+      :root {
+        --boot-bg: #070b10;
+        --boot-panel: #0d131a;
+        --boot-border: #334151;
+        --boot-text: #e6edf3;
+        --boot-text-dim: #9aa8b8;
+        --boot-accent: #3b82f6;
+        color-scheme: dark;
+      }
+      html[data-theme="midnight-slate-pro"] {
+        --boot-bg: #070b10;
+        --boot-panel: #0d131a;
+        --boot-border: #334151;
+        --boot-text: #e6edf3;
+        --boot-text-dim: #9aa8b8;
+        --boot-accent: #3b82f6;
+        color-scheme: dark;
+      }
+      html[data-theme="amoled-black"] {
+        --boot-bg: #000000;
+        --boot-panel: #050505;
+        --boot-border: #2f3a48;
+        --boot-text: #f8fafc;
+        --boot-text-dim: #a7b2bf;
+        --boot-accent: #38bdf8;
+        color-scheme: dark;
+      }
+      html[data-theme="classic-light"] {
+        --boot-bg: #f3f4f6;
+        --boot-panel: #ffffff;
+        --boot-border: #b8c0cc;
+        --boot-text: #111827;
+        --boot-text-dim: #4b5563;
+        --boot-accent: #2563eb;
+        color-scheme: light;
+      }
+      html[data-theme="classic-light-refined"] {
+        --boot-bg: #f4f7fb;
+        --boot-panel: #ffffff;
+        --boot-border: #c7d3e0;
+        --boot-text: #1e293b;
+        --boot-text-dim: #475569;
+        --boot-accent: #2563eb;
+        color-scheme: light;
+      }
+      html[data-theme="deep-light"] {
+        --boot-bg: #f1f5f9;
+        --boot-panel: #ffffff;
+        --boot-border: #94a3b8;
+        --boot-text: #0f172a;
+        --boot-text-dim: #334155;
+        --boot-accent: #1d4ed8;
+        color-scheme: light;
+      }
+      html[data-theme="refinitiv-dark"] {
+        --boot-bg: #080e18;
+        --boot-panel: #0f172a;
+        --boot-border: #65758e;
+        --boot-text: #f8fafc;
+        --boot-text-dim: #b8c6d6;
+        --boot-accent: #0284c7;
+        color-scheme: dark;
+      }
+      html[data-theme="tos-charcoal"] {
+        --boot-bg: #181a1f;
+        --boot-panel: #21252b;
+        --boot-border: #4b5263;
+        --boot-text: #e3eaf4;
+        --boot-text-dim: #bfcbdc;
+        --boot-accent: #61afef;
+        color-scheme: dark;
+      }
       html,
       body {
         margin: 0;
-        background: #070b10;
+        background: var(--boot-bg);
       }
-      html[data-theme="classic-light"],
-      html[data-theme="classic-light-refined"],
-      html[data-theme="deep-light"] {
-        background: #f3f4f6;
-        color-scheme: light;
+      /* React replaces everything inside #root on its first render, so the splash
+         needs no script to remove it; RootApp's own startup box takes over. */
+      .boot-splash {
+        position: fixed;
+        inset: 0;
+        display: grid;
+        place-items: center;
+        background: var(--boot-bg);
+        font-family: "Segoe UI", Aptos, "Helvetica Neue", Arial, sans-serif;
+      }
+      .boot-splash-panel {
+        width: 360px;
+        max-width: calc(100vw - 32px);
+        box-sizing: border-box;
+        padding: 18px;
+        border: 1px solid var(--boot-border);
+        border-radius: 8px;
+        background: var(--boot-panel);
+        box-shadow: 0 12px 32px rgba(0, 0, 0, 0.24);
+      }
+      .boot-splash-title {
+        margin-bottom: 10px;
+        color: var(--boot-text);
+        font-size: 15px;
+        font-weight: 600;
+      }
+      .boot-splash-body {
+        color: var(--boot-text-dim);
+        font-size: 12px;
+        line-height: 1.45;
+      }
+      .boot-splash-track {
+        position: relative;
+        height: 2px;
+        margin-top: 14px;
+        overflow: hidden;
+        border-radius: 1px;
+        background: var(--boot-border);
+      }
+      .boot-splash-bar {
+        position: absolute;
+        top: 0;
+        bottom: 0;
+        left: 0;
+        width: 35%;
+        background: var(--boot-accent);
+        animation: boot-splash-slide 1.2s ease-in-out infinite;
+      }
+      @keyframes boot-splash-slide {
+        from {
+          transform: translateX(-100%);
+        }
+        to {
+          transform: translateX(290%);
+        }
+      }
+      @media (prefers-reduced-motion: reduce) {
+        .boot-splash-bar {
+          animation: none;
+          width: 100%;
+          opacity: 0.6;
+        }
       }
     </style>
   </head>
   <body>
-    <div id="root"></div>
+    <div id="root">
+      <div class="boot-splash" data-boot-splash role="status" aria-live="polite">
+        <div class="boot-splash-panel">
+          <div class="boot-splash-title">Starting EOD Chart</div>
+          <div class="boot-splash-body">Loading the app…</div>
+          <div class="boot-splash-track" aria-hidden="true"><div class="boot-splash-bar"></div></div>
+        </div>
+      </div>
+    </div>
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>
