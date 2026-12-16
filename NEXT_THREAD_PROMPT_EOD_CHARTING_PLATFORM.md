@@ -1,3 +1,12 @@
+## Scanner and Chart Patterns follow-ups: P4, slices B and D, P2, P3 — Merged on `main @ 43fe5b0` (16-17 December 2026 IST)
+
+**Completed:** P4 dropdown dismiss `48fa331` (PR #245), Vitest worktree exclude `f3e9818` (PR #250), slice D startup splash `89d6cb0` (PR #249), slice B card quick view `9bac695` (PR #246), P2 named pattern sets and compact Chart Patterns settings `8cc93bc` (PR #247), P3 pattern list and Keep as drawing `43fe5b0` (PR #248). Renderer CI passed on each merged head. Before these, also on `main`: PR #240 (`09199ca`: target-symbol fix, ACP-07 Batch 1, ACP-10 slices 1-3, DS-1, QS-1, OV-1/OV-2, SL-1/LA-1), SA-1/SA-2/CP-1, SL-2 (#243) and P1 (#244).
+
+- **Records:** [P4](docs/changes/2026-12-16_P4_DETAILS_DROPDOWN_DISMISS.md) · [slice B](docs/changes/2026-12-16_SB_CARD_QUICK_VIEW.md) · [slice D](docs/changes/2026-12-16_SD_STARTUP_SPLASH.md) · [P2](docs/changes/2026-12-16_P2_PATTERN_SETS_AND_COMPACT_SETTINGS.md) · [P3](docs/changes/2026-12-16_P3_PATTERN_LIST_AND_KEEP_AS_DRAWING.md) · [session handoff](docs/changes/2026-12-16_SESSION_HANDOFF_SCANNER_ACP07_ACP10_DAILY_SCAN.md)
+- **Running:** none.
+
+---
+
 ## Visual Pattern Scanner (`ACP-06B1`–`ACP-06B3`), Recognizer Controls (`ACP-05C`) & Causal Breakdowns (`ACP-09B`) — PR #239 Ready for Merge (15 December 2026 IST)
 
 **Stacked TypeScript/React PR `#239` (`feat/acp05c-acp09b-recognizer-controls-and-breakdowns`, off `main @ e617d38a`) passed `Renderer CI` (Vitest, `tsc --noEmit`, `vite build`) with zero Rust or Canvas engine changes.**
@@ -608,12 +617,13 @@ Publication checks passed with `rustfmt --edition 2021 --check --config skip_chi
 
 ## Next phases
 
-**CURRENT RESUME — Merge PR #239 (`ACP-06B1`–`ACP-06B3`, `ACP-05C`, `ACP-09B`) into `main` & rebuild Windows portable (15 December 2026 IST).** `FILE_INVENTORY.md`, `FEATURE_STATUS_MATRIX_EOD_CHARTING_PLATFORM.md`, `PROJECT_STATE_EOD_CHARTING_PLATFORM.md`, `HANDOFF.md`, and `NEXT_THREAD_PROMPT_EOD_CHARTING_PLATFORM.md` are synchronized on `feat/acp05c-acp09b-recognizer-controls-and-breakdowns` (PR #239). See [Handoff](HANDOFF.md) and [Feature status](FEATURE_STATUS_MATRIX_EOD_CHARTING_PLATFORM.md).
+**CURRENT RESUME — Rebuild and on-screen check of the 16-17 December Scanner and Chart Patterns work on `main @ 43fe5b0` (17 December 2026 IST).** PR #239 and everything listed in the top section are merged; the primary checkout is on `main @ 43fe5b0`.
 
 - **Immediate next steps:**
-  1. Mark PR `#239` ready for review, confirm green `Renderer CI`, merge into `main`, and close superseded Draft PRs `#236`–`#238` (retaining feature branches).
-  2. Fast-forward local `main` in `E:\TA Projects\EOD Charting Platform`, build the portable Windows executable (`npm.cmd run tauri:portable:win`), and verify Pattern Scanner (`Table View | Chart Cards`, local `+ Watchlist`, causal Volume/Regime stats) and Toolbar Recognizer controls (`Study`/`Trading` Mode, per-stage & drawing toggles) on live charts.
-  3. Optional next packages after merge: **ACP-10** (persistent EOD scan cache, incremental post-Bhavcopy rescan, stage-transition alerts) or **ACP-07 Batch 1** (4 remaining Very High priority setups across Rust + TS fitting `MAX_RULES = 120`).
+  1. Owner: the portable EXE was rebuilt from `main @ 43fe5b0` (build `20261217.013322`, SHA-256 `E5E296F1…4A9C`); check on screen P4 (dropdowns close on outside click/Escape), slice B (card quick view), slice D (startup splash), P2 (compact Chart Patterns settings, a saved set under "My sets" in the Daily Scan), P3 (List and Keep on the chart's pattern pill), plus SL-2 and P1.
+  2. Run `npx vitest list` from the project root once: no `.claude` paths should be listed.
+  3. Optional: Daily Scan minimum price and liquidity filter. Design first; a self-contained prompt for any coding agent is at `E:\TA Projects\outputs\EOD_DAILY_SCAN_MIN_PRICE_VOLUME_FILTER_PROMPT_2026-12-17.md` (recommends a display-only post-scan filter on 20-session price and turnover, leaving alerts and the scan cache unchanged).
+  4. Then: QS-1 slice 2 calibration from a full-NSE Daily Scan with alert rules off, slice 3 de-duplication, DS-3 and DS-2 ([plan](docs/plans/NEXT_THREAD_PROMPT_2026-12-16_PATTERN_QUALITY_SCORING.md)).
 ---
 
 ## Context for starting a new thread
