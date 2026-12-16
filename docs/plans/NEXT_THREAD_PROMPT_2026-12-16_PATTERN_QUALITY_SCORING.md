@@ -2,7 +2,7 @@
 
 ## Status (updated 16 December 2026 IST, later the same day)
 
-The original prompt below has been worked through. **Slice 1 (QS-1 scoring rewrite) is done** (`41b74ba`), followed by OV-1/OV-2 overlay fixes (`730e768`) and SL-1/LA-1 Daily Scan coverage and Results layout (`a04a217`); all merged to `main` as `09199ca` (PR #240, CI green); see `docs/changes/2026-12-16_SESSION_HANDOFF_SCANNER_ACP07_ACP10_DAILY_SCAN.md`. For the next thread, use the **Continuation prompt** at the end of this file; the original prompt is kept as the record of the task.
+The original prompt below has been worked through. **Slice 1 (QS-1 scoring rewrite) is done** (`41b74ba`), followed by OV-1/OV-2 overlay fixes (`730e768`) and SL-1/LA-1 Daily Scan coverage and Results layout (`a04a217`); all merged to `main` as `09199ca` (PR #240, CI green), then SA-1/SA-2 (window and Results layout fixes) and CP-1 (one-shot toolbar Chart Patterns click) on `main` (`5a1d1e1`); see `docs/changes/2026-12-16_SESSION_HANDOFF_SCANNER_ACP07_ACP10_DAILY_SCAN.md`. For the next thread, use the **Continuation prompt** at the end of this file; the original prompt is kept as the record of the task.
 
 Paste everything below the line into a new chat (original task, now completed for slice 1).
 
@@ -82,9 +82,9 @@ Make the quality score discriminate, so that "Best setups (quality 75+)" leaves 
 
 You are working on the EOD Charting Platform desktop application. Do not rely on any prior chat memory.
 
-- **Path:** repository `E:\TA Projects\EOD Charting Platform`. The earlier work is merged on `main @ 09199ca` (PR #240); start a new branch from up-to-date `main` in a clean worktree. Run `git log --oneline -10` and `git status --short` first. Never touch the primary checkout's uncommitted corporate-action edits, and do not edit `HANDOFF.md` or `NEXT_THREAD_PROMPT_EOD_CHARTING_PLATFORM.md` on this branch.
+- **Path:** repository `E:\TA Projects\EOD Charting Platform`. The earlier work is on `main` (PR #240 `09199ca`, then SA-1/SA-2/CP-1 up to `5a1d1e1` and a docs commit); start a new branch from up-to-date `main` in a clean worktree. Run `git log --oneline -10` and `git status --short` first. Never touch the primary checkout's uncommitted corporate-action edits, and do not edit `HANDOFF.md` or `NEXT_THREAD_PROMPT_EOD_CHARTING_PLATFORM.md` on this branch.
 - **Owner's standing rules:** design first and wait for approval; no file change without approval for that work; back up files in scope with `scripts/create-project-backup.ps1`; implement only (no tests, builds or app runs) and hand over one chained PowerShell 7 `&&` line for check + commit and one for the rebuild; say plainly that nothing was run.
-- **Read first:** `AGENTS.md`; `docs/changes/2026-12-16_SESSION_HANDOFF_SCANNER_ACP07_ACP10_DAILY_SCAN.md`; the QS-1, OV-1, OV-2 and SL-1/LA-1 records in `docs/changes/2026-12-16_*`; `src/features/chartPatterns/qualityScoring.ts`; `src/features/scanner/dailyScan.ts`.
+- **Read first:** `AGENTS.md`; `docs/changes/2026-12-16_SESSION_HANDOFF_SCANNER_ACP07_ACP10_DAILY_SCAN.md`; the QS-1, OV-1, OV-2, SL-1/LA-1, SA-1/SA-2 and CP-1 records in `docs/changes/2026-12-16_*`; `src/features/chartPatterns/qualityScoring.ts`; `src/features/scanner/dailyScan.ts`.
 - **Next tasks, in order:**
   1. **QS-1 slice 2 calibration.** The owner runs a whole-exchange NSE Daily Scan with alert rules switched off, so the scan cache `<db>\cache\pattern_scan_cache.sqlite` is written at ruleset version 2. Read it read-only (open with `mode=ro&immutable=1`), report the distribution of `chartPattern.qualityScore` and each `qualityBreakdown` component, then propose breakpoint and 75/55 floor changes (Daily Scan and chart toolbar `SENSITIVITY_MIN_QUALITY`). Target: median near 50, about 10% at 75+. Bump `PATTERN_SCAN_RULESET_VERSION` and its pin if scores change.
   2. **Slice 3 de-duplication:** one primary setup per symbol and bar on the Daily Scan dashboard (quality, then stage), others as "also matches"; collapse diamond top/bottom/pattern triplets. Display only; alerts and cache unchanged.

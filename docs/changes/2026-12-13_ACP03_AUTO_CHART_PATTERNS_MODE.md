@@ -1,5 +1,7 @@
 # ACP-03 — Automatic Chart Pattern Recognition on Chart, Symbol, Timeframe & Basis Changes
 
+> **Partly superseded (16 December 2026, CP-1).** A **Chart Patterns** click no longer turns auto mode on; it is a one-shot scan whose drawings clear on symbol/timeframe/tab change. Auto mode is switched only by the settings checkbox and saved under `eod-chart.auto-chart-patterns.enabled.v2`. See [CP-1](2026-12-16_CP1_TOOLBAR_CHART_PATTERNS_ONE_SHOT.md).
+
 Date: 13 December 2026 (IST)
 Branch: `feat/acp03-auto-chart-patterns-mode` (stacked on `feat/acp02-unify-toolbar-scanner` @ `446c8416`)
 Base PR: `#221` (ACP-02)

@@ -1,13 +1,14 @@
 # Session Handoff: Scanner Fix, ACP-07 Batch 1, ACP-10, Daily Scan, Quality Scoring and Overlays (16 December 2026 IST)
 
-This is the handoff record for the sessions of 15-16 December 2026 (updated after QS-1, OV-1/OV-2 and SL-1/LA-1). It is a separate file because the primary checkout holds uncommitted owner edits to `HANDOFF.md` and `NEXT_THREAD_PROMPT_EOD_CHARTING_PLATFORM.md`; committing changes to those two files on this branch would block `git switch` in the primary checkout. Fold this into `HANDOFF.md` once those edits are committed.
+This is the handoff record for the sessions of 15-16 December 2026 (updated after QS-1, OV-1/OV-2, SL-1/LA-1, SA-1/SA-2 and CP-1). It is a separate file because the primary checkout holds uncommitted owner edits to `HANDOFF.md` and `NEXT_THREAD_PROMPT_EOD_CHARTING_PLATFORM.md`; committing changes to those two files on this branch would block `git switch` in the primary checkout. Fold this into `HANDOFF.md` once those edits are committed.
 
 ## Immediate resume point
 
 - **Merged:** branch `fix/scanner-target-symbols-and-ui-polish` (ten commits on `main @ 14831ad`, head `8b157a7`) was merged to `main` as `09199ca` via [PR #240](https://github.com/dhamnaik-lab/Eod-Charting-Platform/pull/240) on 16 December 2026 at 04:07 IST. All 9 CI checks passed: renderer tests, typecheck and build (full Vitest suite); Cargo check and native scanner tests; Rustfmt on all Rust sources; native check and scanner smoke on Windows x64/ARM64, macOS x64/ARM64 and Linux ARM64; dependency advisory report (non-blocking).
-- **Worktree:** `E:\TA Projects\EOD Charting Platform\.claude\worktrees\new-session-52fbd1`.
+- **Follow-up on `main` (16 December, after PR #240):** SA-1 `a5ca7e3`, SA-2 `42b7a61`, CP-1 `5a1d1e1` and a docs commit, pushed directly to `origin/main` as a fast-forward at the owner's request (no pull request). Made in worktree `.claude\worktrees\scanner-slice-a-layout-46b439`; the primary checkout's `main` was fast-forwarded to them.
+- **Approved and not started:** slice B (card quick-view popup), slice C (active-symbol universe for the whole-exchange Daily Scan, Rust + TypeScript), slice D (startup splash).
 - **Primary checkout:** still detached at an older commit of the merged branch. `git switch main` and `git pull` bring it to `09199ca`; build from `main` from now on. It carries the owner's uncommitted corporate-action work, which is included in any build made there.
-- **Latest portable build seen by the owner:** SHA-256 `479D1E01979A306F6DDEC26165FA8C828C4E7DCB86E7F4638288ED768E90F932`, built at `41b74ba` (QS-1). Builds containing OV-1/OV-2 and SL-1/LA-1 have not been reported back.
+- **Latest portable build seen by the owner:** built at `a5ca7e3` (SA-1; hash not recorded): NSE whole-exchange Daily Scan of 3,503 symbols with chart cards, the SA-1 toolbar and 96-card pages seen on screen. SA-2 and CP-1 await a rebuild.
 - **Recommended next work:** (1) owner rebuild from `main` and on-screen check of OV-1/OV-2 and SL-1/LA-1; (2) QS-1 slice 2 calibration from a full-NSE Daily Scan run with alert rules off (so the scan cache is written and its score distribution can be read); (3) slice 3 de-duplication; (4) DS-3 and DS-2. See `docs/plans/NEXT_THREAD_PROMPT_2026-12-16_PATTERN_QUALITY_SCORING.md`.
 
 ## Commits
@@ -23,6 +24,9 @@ This is the handoff record for the sessions of 15-16 December 2026 (updated afte
 | `41b74ba` | QS-1 quality-scoring rewrite; `PATTERN_SCAN_RULESET_VERSION` 1 -> 2 |
 | `730e768` | OV-1 overlay de-clutter, developing BO trigger and measured target; OV-2 theme-aware overlay colours |
 | `a04a217` | SL-1 whole-exchange Daily Scan covers all symbols; LA-1 compact Results layout and card sizes |
+| `a5ca7e3` | SA-1: maximized window kept after minimize, compact title bar, one-row Results toolbar, fixed card pagination, 12/24/48/96 per page |
+| `42b7a61` | SA-2: Results header, padding and card pagination on the toolbar |
+| `5a1d1e1` | CP-1: toolbar Chart Patterns click is a one-shot scan; auto-recognize only from settings |
 
 ## What was delivered
 
@@ -37,6 +41,8 @@ This is the handoff record for the sessions of 15-16 December 2026 (updated afte
 - **OV-1:** chart and card overlays drop boundary captions and flat boxes over sloped boundaries, place one pattern label above the pattern with its score, and show a developing setup's BO trigger(s) and a display-only measured-move target. `ChartCanvas.tsx` `buildScannerOverlayDrawings` changed with owner approval. [Record](2026-12-16_OV1_CHART_PATTERN_OVERLAY_DECLUTTER_TRIGGER_TARGET.md)
 - **OV-2:** overlay and card colours follow the theme; light themes get darker shades (all >= 4.5:1 on white). [Record](2026-12-16_OV2_THEME_AWARE_OVERLAY_COLOURS.md)
 - **SL-1:** a whole-exchange Daily Scan lists every symbol (capped at the native 5,000-target limit, with the cut reported) instead of the Run tab's Max symbols; before, only the first 500 NSE equities alphabetically (A to BPL of 3,325) were scanned. **LA-1:** compact Results header, Filters dropdown, quality-ordered cards, S/M/L card size. [Record](2026-12-16_SL1_LA1_DAILY_SCAN_ALL_SYMBOLS_AND_COMPACT_RESULTS.md)
+- **SA-1/SA-2:** tray/sidebar un-minimize keeps a maximized window maximized; ~28px floating-window title bar; Scanner Results controls, toggled Pattern Map / Statistics / warnings and the card pagination on one toolbar; only the cards scroll; 12/24/48/96 cards per page. [Record](2026-12-16_SA1_WINDOW_FIXES_AND_COMPACT_RESULTS.md)
+- **CP-1:** the toolbar Chart Patterns click is a one-shot scan again (ACP-03 had made every click turn on auto-recognize); auto-recognize only from the settings checkbox. [Record](2026-12-16_CP1_TOOLBAR_CHART_PATTERNS_ONE_SHOT.md)
 
 ## Verified, and how
 
@@ -57,7 +63,7 @@ This is the handoff record for the sessions of 15-16 December 2026 (updated afte
 6. **`PATTERN_SCAN_RULESET_VERSION` must be bumped by hand** when developing-stage detection, quality scoring or lifecycle code changes; the pin test only covers the parity fixtures.
 7. **"Run alert scan" does not evaluate stage alerts.**
 8. An older build reads a `pattern_stage` alert rule as a price rule.
-9. **A full NSE Daily Scan on the TypeScript backend takes roughly 13-15 minutes** (3,325 symbols; 500 took about 2). Problem 2 (native backend) and problem 3 (cache with alert rules) are the speed fixes.
+9. **A full NSE Daily Scan on the TypeScript backend takes roughly 13-15 minutes** (3,325 active equities; the owner's 16 December scan listed 3,503 NSE symbols, since the list is not limited to recently traded ones until slice C; 500 took about 2). Problem 2 (native backend) and problem 3 (cache with alert rules) are the speed fixes.
 10. **BSE "whole exchange" has no equity filter:** it lists every active BSE instrument (22,742) and is cut at 5,000, which the summary reports.
 11. **Results review layout (layout B: list plus one large chart)** was proposed and not built.
 

@@ -2,7 +2,7 @@
 
 ## Status
 
-**Implemented, not verified.** The agent ran no test, typecheck, build or app. Branch
+**Committed on `main`: SA-1 `a5ca7e3`, SA-2 `42b7a61`.** Each commit was made by the owner's chained command (typecheck plus the focused Vitest files below), which commits only when every step passes; the agent ran nothing. SA-1 seen on screen in the owner's rebuild; SA-2 awaits a rebuild. Branch
 `claude/scanner-slice-a-layout-46b439`, cut from `origin/main @ fd151ac`. Owner-approved
 slice A of four follow-up fixes (B card quick-view, C active-symbol universe and D startup
 splash are not part of this change).

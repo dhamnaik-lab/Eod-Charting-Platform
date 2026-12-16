@@ -2,7 +2,7 @@
 
 ## Status
 
-**Implemented, not verified.** The agent ran no test, typecheck, build or app. Owner-approved
+**Committed on `main` as `5a1d1e1`** by the owner's chained command (typecheck plus the focused Vitest files below), which commits only when every step passes; the agent ran nothing. Awaits the owner's rebuild for an on-screen check. Owner-approved
 ("Yes, one-shot click") after reporting that the toolbar button auto-scans on every symbol
 change.
 
