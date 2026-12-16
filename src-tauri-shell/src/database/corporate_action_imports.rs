@@ -274,10 +274,27 @@ struct ScanCandidate {
     factor: Option<f64>,
 }
 
-#[derive(Clone, Debug, PartialEq, Eq)]
-struct FetchCoverageRange {
+#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct FetchCoverageRange {
     from_date: String,
     to_date: String,
+}
+
+#[derive(serde::Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct CorporateActionFetchCoverageInput {
+    expected_database_path: String,
+    exchange: String,
+    from_date: String,
+    to_date: String,
+}
+
+#[derive(serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct CorporateActionFetchCoverage {
+    exchange: &'static str,
+    missing_ranges: Vec<FetchCoverageRange>,
 }
 
 #[derive(Clone, Debug)]
@@ -356,6 +373,56 @@ pub async fn import_corporate_actions_csv(
     })
     .await
     .map_err(|error| error.to_string())?
+}
+
+#[tauri::command]
+pub async fn read_corporate_action_fetch_coverage(
+    app: AppHandle,
+    input: CorporateActionFetchCoverageInput,
+) -> AppResult<Vec<CorporateActionFetchCoverage>> {
+    let folder_path = resolve_active_database_folder(&app)?.ok_or_else(|| {
+        "Open a database before checking corporate action fetch coverage.".to_string()
+    })?;
+    verify_import_lookup_database(&folder_path, &input.expected_database_path)?;
+    tauri::async_runtime::spawn_blocking(move || {
+        let connection = open_read_only_connection_for_folder(&folder_path)?;
+        connection
+            .execute_batch("BEGIN DEFERRED")
+            .map_err(|error| error.to_string())?;
+        read_fetch_coverage(&connection, &input)
+    })
+    .await
+    .map_err(|error| error.to_string())?
+}
+
+fn read_fetch_coverage(
+    connection: &Connection,
+    input: &CorporateActionFetchCoverageInput,
+) -> AppResult<Vec<CorporateActionFetchCoverage>> {
+    let from = parse_official_date(&input.from_date)?;
+    let to = parse_official_date(&input.to_date)?;
+    let exchanges: &[&str] = match input.exchange.as_str() {
+        "BOTH" => &["NSE", "BSE"],
+        "NSE" => &["NSE"],
+        "BSE" => &["BSE"],
+        _ => return Err("Select NSE, BSE or both exchanges.".to_string()),
+    };
+    exchanges
+        .iter()
+        .map(|&exchange| {
+            let missing_ranges = load_missing_fetch_ranges(
+                connection,
+                exchange,
+                official_fetch_source(exchange),
+                &from,
+                &to,
+            )?;
+            Ok(CorporateActionFetchCoverage {
+                exchange,
+                missing_ranges,
+            })
+        })
+        .collect()
 }
 
 #[tauri::command]
@@ -1621,11 +1688,7 @@ fn fetch_official_corporate_actions_with_session(
     }
     let force_refresh = input.force_refresh.unwrap_or(false);
 
-    let source = if exchange == "BSE" {
-        "BSE_API"
-    } else {
-        "NSE_API"
-    };
+    let source = official_fetch_source(&exchange);
     let mut result = CorporateActionOfficialFetchResult {
         exchange: exchange.clone(),
         source: source.to_string(),
@@ -3040,6 +3103,14 @@ fn inclusive_day_count(from_date: &str, to_date: &str) -> AppResult<u32> {
         return Err("From date cannot be after to date.".to_string());
     }
     Ok((to.signed_duration_since(from).num_days() as u32) + 1)
+}
+
+fn official_fetch_source(exchange: &str) -> &'static str {
+    if exchange == "BSE" {
+        "BSE_API"
+    } else {
+        "NSE_API"
+    }
 }
 
 fn load_missing_fetch_ranges(
@@ -15525,7 +15596,7 @@ mod tests {
     }
 
     #[test]
-    fn load_missing_fetch_ranges_uses_exchange_and_source_specific_coverage() {
+    fn read_fetch_coverage_suggests_only_exchange_and_source_specific_gaps() {
         let connection = Connection::open_in_memory().unwrap();
         connection
             .execute_batch(
@@ -15548,23 +15619,41 @@ mod tests {
                 INSERT INTO corporate_action_fetch_coverage (exchange, source, from_date, to_date)
                 VALUES
                   ('NSE', 'NSE_API', '2026-06-01', '2026-06-05'),
-                  ('BSE', 'BSE_API', '2026-06-01', '2026-06-10')
+                  ('BSE', 'BSE_API', '2026-06-01', '2026-06-10'),
+                  ('NSE', 'NSE_CSV', '2026-06-06', '2026-06-10')
                 ",
                 [],
             )
             .unwrap();
 
-        let missing =
-            load_missing_fetch_ranges(&connection, "NSE", "NSE_API", "2026-06-01", "2026-06-10")
-                .unwrap();
+        let mut input = CorporateActionFetchCoverageInput {
+            expected_database_path: "fixture".to_string(),
+            exchange: "BOTH".to_string(),
+            from_date: "2026-06-01".to_string(),
+            to_date: "2026-06-10".to_string(),
+        };
+        let coverage = read_fetch_coverage(&connection, &input).unwrap();
+        assert_eq!(coverage.len(), 2);
+        assert_eq!(coverage[0].exchange, "NSE");
 
         assert_eq!(
-            missing,
+            coverage[0].missing_ranges,
             vec![FetchCoverageRange {
                 from_date: "2026-06-06".to_string(),
                 to_date: "2026-06-10".to_string(),
             }]
         );
+        assert_eq!(coverage[1].exchange, "BSE");
+        assert!(coverage[1].missing_ranges.is_empty());
+
+        input.exchange = "BSE".to_string();
+        let coverage = read_fetch_coverage(&connection, &input).unwrap();
+        assert_eq!(coverage.len(), 1);
+        assert_eq!(coverage[0].exchange, "BSE");
+        assert!(coverage[0].missing_ranges.is_empty());
+
+        input.from_date = "2026-06-11".to_string();
+        assert!(read_fetch_coverage(&connection, &input).is_err());
     }
 
     #[test]

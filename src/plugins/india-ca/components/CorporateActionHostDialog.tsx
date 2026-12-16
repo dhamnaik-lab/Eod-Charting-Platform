@@ -7,7 +7,7 @@ import { identityDisplayKey, useIdentityDisplayPreferences } from '@/plugins/ind
 import { IdentityHistoricalPreview } from '@/plugins/india-ca/corporateActions/identity/IdentityHistoricalPreview';
 import { IdentityApplyStatus } from '@/plugins/india-ca/corporateActions/identity/IdentityApplyStatus';
 import { IdentityApplyHistory } from '@/plugins/india-ca/corporateActions/identity/IdentityApplyHistory';
-import type { IdentityApplyProgress } from '@/types/desktop';
+import type { CorporateActionFetchCoverage, IdentityApplyProgress } from '@/types/desktop';
 import { IdentityImportWorkspace } from '@/plugins/india-ca/corporateActions/identity/IdentityImportWorkspace';
 import { BseNameHistoryReports, useBseNameHistory } from '@/plugins/india-ca/corporateActions/identity/BseNameHistory';
 import { currentIdentityReview, nseHistoricalReview, useIdentityApplyConfirmation } from '@/plugins/india-ca/corporateActions/identity/IdentityApplyConfirmation';
@@ -184,6 +184,21 @@ type InstrumentReloadOptions = {
 type OfficialImportView = 'review' | 'approved';
 type OfficialImportSection = 'review' | 'fetch' | 'history';
 type OfficialFetchExchangeSelection = 'BOTH' | 'NSE' | 'BSE';
+
+function fetchExchangePreferenceKey(databasePath: string) {
+  return `eod-chart.ca.fetch-exchange.v1:${databasePath}`;
+}
+
+function readFetchExchangePreference(databasePath: string | null): OfficialFetchExchangeSelection {
+  if (!databasePath) return 'BOTH';
+  try {
+    const saved = window.localStorage.getItem(fetchExchangePreferenceKey(databasePath));
+    if (saved === 'NSE' || saved === 'BSE') return saved;
+  } catch {
+    // Fetch still works when local storage is unavailable.
+  }
+  return 'BOTH';
+}
 
 type NseReviewedApplyAuthority = {
   planSha256: string;
@@ -549,7 +564,16 @@ function UnifiedCorporateActions({
   const [officialSourceHealthStatus, setOfficialSourceHealthStatus] = useState('');
   const [importExchange, setImportExchange] = useState(activeInstrument?.exchange ?? 'NSE');
   const [officialFetchExchangeSelection, setOfficialFetchExchangeSelection] =
-    useState<OfficialFetchExchangeSelection>('BOTH');
+    useState(() => readFetchExchangePreference(activeDatabasePath));
+  const updateFetchExchangePreference = (exchange: OfficialFetchExchangeSelection) => {
+    setOfficialFetchExchangeSelection(exchange);
+    if (!activeDatabasePath) return;
+    try {
+      window.localStorage.setItem(fetchExchangePreferenceKey(activeDatabasePath), exchange);
+    } catch {
+      // Keep the selection for this session.
+    }
+  };
   const [officialFetchLog, setOfficialFetchLog] = useState<string[]>([]);
   const [bseFetchFailed, setBseFetchFailed] = useState(false);
   const [officialFetchRunning, setOfficialFetchRunning] = useState(false);
@@ -565,6 +589,41 @@ function UnifiedCorporateActions({
   const [fetchFromDate, setFetchFromDate] = useState(() => addIndiaIsoDays(indiaIsoDate(), -90));
   // Use today's India date by default; future ranges remain explicitly selectable.
   const [fetchToDate, setFetchToDate] = useState(indiaIsoDate);
+  const [fetchDateMode, setFetchDateMode] = useState<'recent' | 'custom'>('recent');
+  const [fetchCoverage, setFetchCoverage] = useState<{
+    scope: string;
+    results: CorporateActionFetchCoverage[] | null;
+  } | null>(null);
+  const fetchCoverageScope = JSON.stringify([
+    activeDatabasePath, officialFetchExchangeSelection, fetchFromDate, fetchToDate,
+  ]);
+  useEffect(() => {
+    setFetchCoverage(null);
+    if (!api || !activeDatabasePath || section !== 'actions' || busy ||
+        !fetchFromDate || !fetchToDate || fetchFromDate > fetchToDate) return;
+    let current = true;
+    void api.readCorporateActionFetchCoverage({
+      expectedDatabasePath: activeDatabasePath,
+      exchange: officialFetchExchangeSelection,
+      fromDate: fetchFromDate,
+      toDate: fetchToDate,
+    }).then(results => {
+      if (current) setFetchCoverage({ scope: fetchCoverageScope, results });
+    }, () => {
+      if (current) setFetchCoverage({ scope: fetchCoverageScope, results: null });
+    });
+    return () => { current = false; };
+  }, [api, activeDatabasePath, section, busy, officialFetchExchangeSelection, fetchFromDate, fetchToDate, fetchCoverageScope]);
+  const resetRecentFetchDates = () => {
+    const today = indiaIsoDate();
+    setFetchFromDate(addIndiaIsoDays(today, -90));
+    setFetchToDate(today);
+  };
+  const changeFetchDates = (from: string, to: string) => {
+    setFetchDateMode('custom');
+    setFetchFromDate(from);
+    setFetchToDate(to);
+  };
   const [fetchAttempt, setFetchAttempt] = useState(() => readFetchAttempt(activeDatabasePath));
   const [lastSuccessfulOfficialFetch, setLastSuccessfulOfficialFetch] =
     useState<CorporateActionNormalLastFetchRecord | null>(() =>
@@ -754,6 +813,7 @@ function UnifiedCorporateActions({
 
   useEffect(() => {
     setLatestReport(readApprovalReport(activeDatabasePath));
+    setOfficialFetchExchangeSelection(readFetchExchangePreference(activeDatabasePath));
     setFetchAttempt(readFetchAttempt(activeDatabasePath));
     setLastSuccessfulOfficialFetch(readCorporateActionNormalLastFetch(activeDatabasePath));
     setBseFetchFailed(false);
@@ -5300,8 +5360,18 @@ function UnifiedCorporateActions({
     onCancel={()=>{officialCancelPreparationRef.current=true;setOfficialCanCancelPreparation(false);}}
     onFetch={()=>void fetchOfficialActions()} onValidate={()=>void (showingApprovedImports?loadOfficialImports():loadAndPrepareOfficialImports())}
     onClearFilters={clearActionFilters}
-    onExchangeChange={value=>setOfficialFetchExchangeSelection(value as OfficialFetchExchangeSelection)}
-    onDateChange={(from,to)=>{setFetchFromDate(from);setFetchToDate(to);}}
+    onExchangeChange={value=>updateFetchExchangePreference(value as OfficialFetchExchangeSelection)}
+    fetchDateMode={fetchDateMode}
+    fetchCoverage={!busy && fetchCoverage?.scope === fetchCoverageScope ? fetchCoverage.results : undefined}
+    onUseFetchGap={(exchange, from, to)=>{
+      setOfficialFetchExchangeSelection(exchange);
+      changeFetchDates(from, to);
+    }}
+    onFetchDateModeChange={mode=>{
+      setFetchDateMode(mode);
+      if (mode === 'recent') resetRecentFetchDates();
+    }}
+    onDateChange={changeFetchDates}
     onTypesChange={value=>{setClassicTypeFilters(value);setSelectedImportActionTypes([...CORPORATE_IMPORT_FILTER_TYPES]);}}
     onSearchChange={value=>updateOfficialImportSearchQuery(value)}
     onCurrentSymbol={()=>applyCurrentSymbolFilter(updateOfficialImportSearchQuery,importExchange)}
@@ -5343,9 +5413,9 @@ function UnifiedCorporateActions({
           <div style={pendingCompactControlsStyle} aria-label="Pending Actions compact controls">
             <div data-ca-review-band="actions" style={pendingCompactActionsStyle}>
               <div style={pendingCompactActionGroupStyle}>
-  <select aria-label="Official fetch exchange scope" value={officialFetchExchangeSelection} onChange={(event) => setOfficialFetchExchangeSelection(event.target.value as OfficialFetchExchangeSelection)} style={{ ...utilityInputStyle, width: 108 }} disabled={busy}><option value="BOTH">NSE + BSE</option><option value="NSE">NSE</option><option value="BSE">BSE</option></select>
-  <input type="date" aria-label="Official fetch from date" value={fetchFromDate} max={fetchToDate || undefined} onChange={(event) => setFetchFromDate(event.target.value)} style={{ ...utilityInputStyle, width: 128 }} disabled={busy} />
-  <input type="date" aria-label="Official fetch to date" value={fetchToDate} min={fetchFromDate || undefined} onChange={(event) => setFetchToDate(event.target.value)} style={{ ...utilityInputStyle, width: 128 }} disabled={busy} />
+  <select aria-label="Official fetch exchange scope" value={officialFetchExchangeSelection} onChange={(event) => updateFetchExchangePreference(event.target.value as OfficialFetchExchangeSelection)} style={{ ...utilityInputStyle, width: 108 }} disabled={busy}><option value="BOTH">NSE + BSE</option><option value="NSE">NSE</option><option value="BSE">BSE</option></select>
+  <input type="date" aria-label="Official fetch from date" value={fetchFromDate} max={fetchToDate || undefined} onChange={(event) => changeFetchDates(event.target.value, fetchToDate)} style={{ ...utilityInputStyle, width: 128 }} disabled={busy} />
+  <input type="date" aria-label="Official fetch to date" value={fetchToDate} min={fetchFromDate || undefined} onChange={(event) => changeFetchDates(fetchFromDate, event.target.value)} style={{ ...utilityInputStyle, width: 128 }} disabled={busy} />
   <button type="button" style={primaryButtonStyle} onClick={() => void fetchOfficialActions()} disabled={busy || !hasDatabase || !fetchFromDate || !fetchToDate || fetchFromDate > fetchToDate}>Fetch Official</button>
                 <button type="button" style={primaryButtonStyle} onClick={() => void loadAndPrepareOfficialImports()} disabled={busy || !hasDatabase}>
                   Load &amp; Validate
@@ -5578,7 +5648,7 @@ function UnifiedCorporateActions({
                 value={officialFetchExchangeSelection}
               disabled={busy}
                 onChange={(event) =>
-                  setOfficialFetchExchangeSelection(event.target.value as OfficialFetchExchangeSelection)
+                  updateFetchExchangePreference(event.target.value as OfficialFetchExchangeSelection)
                 }
                 style={utilityInputStyle}
               >
@@ -5594,7 +5664,7 @@ function UnifiedCorporateActions({
                 value={fetchFromDate}
                 disabled={busy}
                 max={fetchToDate || undefined}
-                onChange={(event) => setFetchFromDate(event.target.value)}
+                onChange={(event) => changeFetchDates(event.target.value, fetchToDate)}
                 style={utilityInputStyle}
               />
             </label>
@@ -5605,7 +5675,7 @@ function UnifiedCorporateActions({
                 value={fetchToDate}
                 disabled={busy}
                 min={fetchFromDate || undefined}
-                onChange={(event) => setFetchToDate(event.target.value)}
+                onChange={(event) => changeFetchDates(fetchFromDate, event.target.value)}
                 style={utilityInputStyle}
               />
             </label>

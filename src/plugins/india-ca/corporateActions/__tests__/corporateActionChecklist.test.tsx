@@ -55,3 +55,20 @@ it('keeps the checklist and table keys distinct, stable and specific to the open
   expect(next.table).not.toBe(first.table);
   expect(render(null).checklist).toBeUndefined();
 });
+
+it('loads fetch exchange preferences by database and defaults to both exchanges', () => {
+  const getItem = vi.fn((key: string) => key === 'eod-chart.ca.fetch-exchange.v1:DB-A' ? 'BSE' : null);
+  vi.stubGlobal('window', { localStorage: { getItem } });
+  try {
+    for (const [database, exchange] of [['DB-A', 'BSE'], ['DB-B', 'BOTH']]) {
+      chart.snapshot.activeDatabasePath = database;
+      const html = renderToStaticMarkup(<CorporateActionHostDialog windowId="corporate-actions" onClose={vi.fn()} />);
+      const table = siblings.find(child => child.type === CorporateActionClassicWorkspace);
+      expect(table?.props).toMatchObject({ exchange, fetchDateMode: 'recent' });
+      expect(html).toContain('Custom History');
+    }
+  } finally {
+    vi.unstubAllGlobals();
+    chart.snapshot.activeDatabasePath = null;
+  }
+});

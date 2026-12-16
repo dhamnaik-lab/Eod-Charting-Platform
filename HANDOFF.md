@@ -73,6 +73,8 @@
 - The 15 December [direct Active CSV probe and acceptance checklist](docs/changes/2026-12-15_CA_AUDIT_FOLLOWUP.md) records HTTP 403 via curl. Direct app success remains unverified. WebView2 previously succeeded. Production and live database work remain on hold.
 - Observe a first-time user identify the database, fetch dates, deferred rows and exact approval contents without Maintenance.
 
+**Automated walkthrough passed** — Continued from the participant’s fetch checkpoint on the isolated fixture. The installed portable had SHA-256 `69D7CA11…2114A`, distinct from the earlier walkthrough build. Load & Validate surfaced the older grouped Ready event and deferred dividend. Confirmation showed both actions and terms. Cancel left zero approvals and the raw price hashes matched. First-time-user comprehension remains unassessed. [Evidence](docs/changes/2026-12-15_CA_AUDIT_FOLLOWUP.md)
+
 **Coverage-aware suggestions implemented** — The Actions workspace proposes missing ranges from saved official-fetch coverage for the active database, selected exchange and dates. Selecting a suggestion fills the fetch controls. Fetch Data remains a separate action. [Implementation notes](docs/changes/2026-12-15_CA_AUDIT_FOLLOWUP.md)
 
 **Coverage suggestions backup** — `backups/pre_opencode_changes_20261215_020557_CACoverageSuggestions`.

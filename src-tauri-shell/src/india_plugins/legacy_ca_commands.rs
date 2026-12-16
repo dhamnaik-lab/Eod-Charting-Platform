@@ -61,6 +61,7 @@ legacy_ca_commands![
     official_source_candidate_review::list_official_source_history,
     corporate_action_imports::import_corporate_actions_csv,
     corporate_action_imports::fetch_official_corporate_actions,
+    corporate_action_imports::read_corporate_action_fetch_coverage,
     corporate_action_imports::cancel_official_corporate_action_fetch,
     corporate_action_imports::backfill_historical_capital_actions_for_symbol,
     corporate_action_imports::backfill_historical_capital_actions_batch,
