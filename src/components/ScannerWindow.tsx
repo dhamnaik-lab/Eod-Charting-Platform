@@ -8,7 +8,7 @@ import {
   PatternChartCardGrid,
   type PatternCardPageSize,
 } from '@/components/PatternChartCardGrid';
-import { PatternQuickViewWindow } from '@/components/PatternQuickViewWindow';
+import { PATTERN_QUICK_VIEW_WINDOW_ID, PatternQuickViewWindow } from '@/components/PatternQuickViewWindow';
 import {
   ScannerWatchlistMenu,
   getEditableLocalWatchlists,
@@ -42,7 +42,7 @@ import {
 } from '@/features/alerts/eodAlerts';
 import { getActiveChartTab, useChartStore } from '@/store/chartStore';
 import { useUiStore } from '@/store/uiStore';
-import { useWindowStore } from '@/store/windowStore';
+import { raiseOpenWindow, useWindowStore } from '@/store/windowStore';
 import { getDesktopApi, type InstrumentKey, type Watchlist } from '@/platform';
 import { prepareScannerFormula } from '@/modules/formulaEngine/customFormulaEngine';
 import { listApplicationScannerDefinitions } from '@/features/scanner/catalog';
@@ -3507,7 +3507,11 @@ export function ScannerWindow() {
                   onAddToWatchlist={(watchlistId, instrument) =>
                     void handleAddResultToWatchlist(watchlistId, instrument)
                   }
-                  onQuickView={(result) => setQuickViewKey(scannerResultKey(result))}
+                  onQuickView={(result) => {
+                    setQuickViewKey(scannerResultKey(result));
+                    // Review item 4: an open quick view comes in front of the Scanner with the new card.
+                    raiseOpenWindow(PATTERN_QUICK_VIEW_WINDOW_ID);
+                  }}
                 />
                 {quickViewKey !== null ? (
                   <PatternQuickViewWindow

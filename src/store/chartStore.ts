@@ -677,13 +677,13 @@ export const useChartStore = create<ChartStoreState>((set, get, store) => {
     set((state) => ({
       ...updateActiveTab(state, (tab) => addTabCustomFormulaIndicator(tab, draft)),
     })),
-  updateIndicator: (indicator) =>
+  updateIndicator: (indicator, tabId) =>
     set((state) => ({
-      ...updateActiveTab(state, (tab) => updateTabIndicator(tab, indicator)),
+      ...updateActiveTab(state, (tab) => updateTabIndicator(tab, indicator), tabId ?? undefined),
     })),
-  removeIndicator: (indicatorId) =>
+  removeIndicator: (indicatorId, tabId) =>
     set((state) => ({
-      ...updateActiveTab(state, (tab) => removeTabIndicator(tab, indicatorId)),
+      ...updateActiveTab(state, (tab) => removeTabIndicator(tab, indicatorId), tabId ?? undefined),
     })),
   clearIndicators: () =>
     set((state) => ({

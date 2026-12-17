@@ -1,4 +1,5 @@
 import { create } from 'zustand';
+import { raiseOpenWindow } from '@/store/windowStore';
 import type { DrawingTool, ChartTheme, OHLCBar } from '@/engine/types';
 import type { AppThemeId } from '@/features/app/themeService';
 import { DEFAULT_APP_THEME_ID } from '@/features/app/themeService';
@@ -336,6 +337,16 @@ function createInitialImportDialog(): ImportDialogState {
   };
 }
 
+/**
+ * Window ids of the PW3 windows this store opens. Literal here so the store does not import
+ * the window components; `reviewFixesItems1to6.test.ts` checks they match the components.
+ */
+export const UI_STORE_WINDOW_IDS = {
+  compare: 'compare-overlay',
+  customFormulaNew: 'custom-formula:new',
+  layoutManager: 'layout-manager',
+} as const;
+
 export const useUiStore = create<UiStoreState>((set, get) => ({
   uiFlags: createInitialUiFlags(),
   importDialog: createInitialImportDialog(),
@@ -516,7 +527,11 @@ export const useUiStore = create<UiStoreState>((set, get) => ({
   closeRecentDatabasesDialog: () => set({ recentDatabasesDialogOpen: false }),
   openCloseBlockedBySaveDialog: () => set({ closeBlockedBySaveDialogOpen: true }),
   closeCloseBlockedBySaveDialog: () => set({ closeBlockedBySaveDialogOpen: false }),
-  openLayoutManagerDialog: () => set({ layoutManagerDialogOpen: true }),
+  openLayoutManagerDialog: () => {
+    // Review item 4: choosing an open window again brings it back (the PW3 window ids).
+    raiseOpenWindow(UI_STORE_WINDOW_IDS.layoutManager);
+    set({ layoutManagerDialogOpen: true });
+  },
   closeLayoutManagerDialog: () => set({ layoutManagerDialogOpen: false }),
   openWatchlistManagerDialog: () =>
     set((state) => ({
@@ -553,9 +568,15 @@ export const useUiStore = create<UiStoreState>((set, get) => ({
   closeKeyboardShortcutsDialog: () => set({ keyboardShortcutsDialogOpen: false }),
   openAboutDialog: () => set((state) => ({ aboutDialogOpen: true, aboutOpenRequestCount: state.aboutOpenRequestCount + 1 })),
   closeAboutDialog: () => set({ aboutDialogOpen: false }),
-  openCompareDialog: () => set({ compareDialogOpen: true }),
+  openCompareDialog: () => {
+    raiseOpenWindow(UI_STORE_WINDOW_IDS.compare);
+    set({ compareDialogOpen: true });
+  },
   closeCompareDialog: () => set({ compareDialogOpen: false }),
-  openCustomFormulaDialog: () => set({ customFormulaDialogOpen: true }),
+  openCustomFormulaDialog: () => {
+    raiseOpenWindow(UI_STORE_WINDOW_IDS.customFormulaNew);
+    set({ customFormulaDialogOpen: true });
+  },
   closeCustomFormulaDialog: () => set({ customFormulaDialogOpen: false }),
   requestChartScreenshot: (action) =>
     set((state) => ({

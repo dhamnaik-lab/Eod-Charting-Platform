@@ -23,10 +23,10 @@ import { readFavoriteIndicatorIds, writeFavoriteIndicatorIds, toggleFavoriteIndi
 import { WatchlistNameDialog } from '@/components/WatchlistDialogs';
 import { findSelectedWatchlist } from '@/features/watchlists/watchlistNavigationService';
 import { getActiveChartTab, useChartStore } from '@/store/chartStore';
-import { useWindowStore } from '@/store/windowStore';
+import { raiseOpenWindow, useWindowStore } from '@/store/windowStore';
 import { useUiStore } from '@/store/uiStore';
 import { MarketMoversPanel } from '@/features/marketMovers/MarketMoversPanel';
-import { SymbolSeriesSettingsWindow } from '@/components/SymbolSeriesSettingsWindow';
+import { SYMBOL_SERIES_SETTINGS_WINDOW_ID, SymbolSeriesSettingsWindow } from '@/components/SymbolSeriesSettingsWindow';
 
 import { useWorkspaceStore, type SidebarPanel } from '@/store/workspaceStore';
 
@@ -674,6 +674,10 @@ export function Sidebar({ width, collapsed, pinned, onToggleCollapse, onTogglePi
   }, [clearSeriesFilters]);
 
   const openSeriesSettings = useCallback(() => {
+    // Review item 4: an open Series Settings window comes back with its draft kept.
+    if (seriesSettingsOpen && raiseOpenWindow(SYMBOL_SERIES_SETTINGS_WINDOW_ID)) {
+      return;
+    }
     const initialItems = seriesSettingsCatalogItems.length ? seriesSettingsCatalogItems : symbolBrowserItems;
     setSeriesSettingsDraft(createSeriesSettingsDraft(seriesPreferences, initialItems, seriesSettingExchanges));
     setSeriesSettingsExchange(symbolExchangeFilter);
@@ -714,6 +718,7 @@ export function Sidebar({ width, collapsed, pinned, onToggleCollapse, onTogglePi
     seriesPreferences,
     seriesSettingExchanges,
     seriesSettingsCatalogItems,
+    seriesSettingsOpen,
     symbolBrowserItems,
     symbolExchangeFilter,
   ]);

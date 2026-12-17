@@ -24,7 +24,7 @@ export function CompareOverlayWindow(props: CompareOverlayDialogProps) {
     [],
   );
   return (
-    <FloatingWindow id={COMPARE_OVERLAY_WINDOW_ID} onClose={() => (closeRequestRef.current ?? props.onClose)()}>
+    <FloatingWindow id={COMPARE_OVERLAY_WINDOW_ID} preserveChildrenWhenMinimized onClose={() => (closeRequestRef.current ?? props.onClose)()}>
       <CompareOverlayDialog {...props} embedded closeRequestRef={closeRequestRef} />
     </FloatingWindow>
   );

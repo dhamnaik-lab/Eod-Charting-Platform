@@ -29,6 +29,17 @@ interface ChartPaneControlsOverlayProps {
   collapsedIndicatorPanes: CollapsedIndicatorPanes;
   paneScaleOverrides: PaneScaleOverrides;
   paneSettingsIndicator: OverlayIndicator | null;
+  /**
+   * Review item 3: the settings window can belong to another chart tab than the one shown
+   * (single-chart view after a tab switch). These give that tab's indicators, bars and pane
+   * scales, and a key that remounts the window when it moves to another tab or indicator.
+   */
+  paneSettingsAllIndicators?: OverlayIndicator[];
+  paneSettingsSourceBars?: OHLCBar[];
+  paneSettingsScaleOverrides?: PaneScaleOverrides;
+  paneSettingsKey?: string;
+  /** Review item 3: Remove inside the settings window (defaults to `onRemoveIndicator`). */
+  onRemoveSettingsIndicator?: (indicatorId: string) => void;
   onStartPaneResize: (paneId: string, startHeight: number, startY: number) => void;
   onResizePane: (paneId: string, height: number) => void;
   onTogglePaneCollapsed: (paneId: string, nextCollapsed: boolean) => void;
@@ -52,6 +63,11 @@ export function ChartPaneControlsOverlay({
   collapsedIndicatorPanes,
   paneScaleOverrides,
   paneSettingsIndicator,
+  paneSettingsAllIndicators = allIndicators,
+  paneSettingsSourceBars = sourceBars,
+  paneSettingsScaleOverrides = paneScaleOverrides,
+  paneSettingsKey,
+  onRemoveSettingsIndicator,
   onStartPaneResize,
   onResizePane,
   onTogglePaneCollapsed,
@@ -67,6 +83,7 @@ export function ChartPaneControlsOverlay({
   const paneSettingsDialog =
     paneSettingsIndicator?.kind === 'CUSTOM' ? (
       <CustomFormulaWindow
+        key={paneSettingsKey}
         indicator={paneSettingsIndicator}
         onSubmit={(draft) =>
           onSaveIndicator({
@@ -74,17 +91,18 @@ export function ChartPaneControlsOverlay({
             ...draft,
           })
         }
-        onRemove={onRemoveIndicator}
+        onRemove={onRemoveSettingsIndicator ?? onRemoveIndicator}
         onClose={onClosePaneSettings}
       />
     ) : paneSettingsIndicator ? (
       <IndicatorSettingsWindow
+        key={paneSettingsKey}
         indicator={paneSettingsIndicator}
-        scaleMode={getIndicatorPaneScaleStatus(paneSettingsIndicator, paneScaleOverrides)}
-        allIndicators={allIndicators}
-        sourceBars={sourceBars}
+        scaleMode={getIndicatorPaneScaleStatus(paneSettingsIndicator, paneSettingsScaleOverrides)}
+        allIndicators={paneSettingsAllIndicators}
+        sourceBars={paneSettingsSourceBars}
         onSave={onSaveIndicator}
-        onRemove={onRemoveIndicator}
+        onRemove={onRemoveSettingsIndicator ?? onRemoveIndicator}
         onClose={onClosePaneSettings}
       />
     ) : null;

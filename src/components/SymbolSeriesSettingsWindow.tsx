@@ -23,7 +23,7 @@ export function SymbolSeriesSettingsWindow({ onClose, children }: { onClose: () 
     [],
   );
   return (
-    <FloatingWindow id={SYMBOL_SERIES_SETTINGS_WINDOW_ID} onClose={onClose}>
+    <FloatingWindow id={SYMBOL_SERIES_SETTINGS_WINDOW_ID} preserveChildrenWhenMinimized onClose={onClose}>
       {children}
     </FloatingWindow>
   );

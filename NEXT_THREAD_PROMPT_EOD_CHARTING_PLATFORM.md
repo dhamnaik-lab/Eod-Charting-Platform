@@ -1,3 +1,11 @@
+## Review fixes RF1, items 1-6: pull request open from `fix/eod-review-items-1-6` (17 December 2026 IST)
+
+- **Done on the branch:** review items 1-6 of PRs #252-#267 fixed with tests ([record](docs/changes/2026-12-17_RF1_REVIEW_FIXES_ITEMS_1_6.md)). Typecheck, tests and renderer build pass.
+- **Running:** nothing; the pull request waits for the owner's review and merge.
+- **Next:** the owner's Windows check of the six fixes, then review items 7-10 if he wants them.
+
+---
+
 ## Chart Patterns follow-ups: items 1-4 merged; item 4 (PW1-PW3) complete (17 December 2026 IST)
 
 - **Completed:** WM01 `2917011` (#259); MW01 `7ac085b` (#260); VS1 `2b50155` (#261); VS2 `4083b5f` (#262); VS3 `cc3be20` (#263); PW1 `28482ac` (#264); PW2 `853bce4` (#265); PW3 `64daafe` (#266).

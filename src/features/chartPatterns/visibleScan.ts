@@ -148,6 +148,7 @@ export function scanVisibleChartPatterns(
       bodyStart: wanted[i]!.spanStart,
       bodyEnd: wanted[i]!.spanEnd,
       quality: result.chartPattern?.qualityScore ?? result.score ?? 0,
+      pivotKey: visibleScanPivotKey(wanted[i]!),
     })),
     options,
   );
@@ -168,11 +169,20 @@ export function findVisibleScanCandidates(
 }
 
 /**
+ * The same pattern found at two swing sizes has the same pivots. Used so "Show nested
+ * patterns" does not draw it twice.
+ */
+export function visibleScanPivotKey(candidate: Pick<VisibleScanCandidate, 'scannerId' | 'pivots'>): string {
+  return `${candidate.scannerId}@${candidate.pivots.map((pivot) => pivot.index).join(',')}`;
+}
+
+/**
  * Best quality first (then the longer pattern, then the earlier one); a pattern whose span
  * overlaps one already chosen is dropped, unless nesting is allowed and one lies wholly
- * inside the other. Returned oldest first.
+ * inside the other. Even with nesting, the same pattern twice (same pattern type with the
+ * same pivots, or the same drawn span) is dropped. Returned oldest first.
  */
-export function selectVisibleScanPatterns<T extends { bodyStart: number; bodyEnd: number; quality: number; result: { scannerId: string } }>(
+export function selectVisibleScanPatterns<T extends { bodyStart: number; bodyEnd: number; quality: number; pivotKey?: string; result: { scannerId: string } }>(
   entries: readonly T[],
   options: Pick<VisibleScanOptions, 'allowNested' | 'maxResults' | 'minQuality'> = {},
 ): T[] {
@@ -192,6 +202,7 @@ export function selectVisibleScanPatterns<T extends { bodyStart: number; bodyEnd
       const overlaps = entry.bodyStart <= other.bodyEnd && other.bodyStart <= entry.bodyEnd;
       if (!overlaps) return false;
       if (!options.allowNested) return true;
+      if (isSameVisibleScanPattern(entry, other)) return true;
       const inside =
         (entry.bodyStart >= other.bodyStart && entry.bodyEnd <= other.bodyEnd) ||
         (other.bodyStart >= entry.bodyStart && other.bodyEnd <= entry.bodyEnd);
@@ -200,6 +211,15 @@ export function selectVisibleScanPatterns<T extends { bodyStart: number; bodyEnd
     if (!clash) chosen.push(entry);
   }
   return chosen.sort((a, b) => a.bodyStart - b.bodyStart);
+}
+
+function isSameVisibleScanPattern(
+  a: { bodyStart: number; bodyEnd: number; pivotKey?: string; result: { scannerId: string } },
+  b: { bodyStart: number; bodyEnd: number; pivotKey?: string; result: { scannerId: string } },
+): boolean {
+  if (a.result.scannerId !== b.result.scannerId) return false;
+  if (a.pivotKey !== undefined && a.pivotKey === b.pivotKey) return true;
+  return a.bodyStart === b.bodyStart && a.bodyEnd === b.bodyEnd;
 }
 
 /** Confirmed zigzag swings at up to three sizes (deduplicated by ATR multiplier). */

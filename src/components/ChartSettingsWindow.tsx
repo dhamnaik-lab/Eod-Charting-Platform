@@ -17,7 +17,7 @@ export function ChartSettingsWindow({ windowId, ...props }: ChartSettingsDialogP
     [windowId],
   );
   return (
-    <FloatingWindow id={windowId} onClose={props.onClose}>
+    <FloatingWindow id={windowId} preserveChildrenWhenMinimized onClose={props.onClose}>
       <ChartSettingsDialog {...props} embedded />
     </FloatingWindow>
   );

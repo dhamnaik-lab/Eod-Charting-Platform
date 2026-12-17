@@ -88,6 +88,9 @@ import { ChartSettingsMenu, resolveChartSettingsMenuWidth } from './ChartSetting
 import { ChartDrawingContextMenu, type DrawingContextMenuState } from './ChartDrawingContextMenu';
 import { type DrawingPropertiesState } from './ChartDrawingPropertiesDialog';
 import { DrawingPropertiesWindow, drawingPropertiesWindowId } from './DrawingPropertiesWindow';
+import { raiseOpenWindow } from '@/store/windowStore';
+import { indicatorSettingsWindowId } from './IndicatorSettingsWindow';
+import { customFormulaWindowId } from './CustomFormulaWindow';
 import { ChartPaneControlsOverlay } from './ChartPaneControlsOverlay';
 import { buildChartPriceLegendSnapshot, ChartPriceLegendOverlay } from './ChartPriceLegendOverlay';
 import { HistoricalPatternExplorer } from './HistoricalPatternExplorer';
@@ -679,11 +682,34 @@ export function ChartCanvas({
         })),
     [overlays],
   );
-  const [paneSettingsIndicatorId, setPaneSettingsIndicatorId] = useState<string | null>(null);
+  // Review item 3: an indicator's settings window belongs to the chart tab it was opened on.
+  // In single-chart view this canvas shows whichever tab is active, so after a tab switch the
+  // window keeps editing, and saves to, its own tab instead of following the new one.
+  const [paneSettingsTarget, setPaneSettingsTarget] = useState<{ tabKey: string | null; indicatorId: string } | null>(null);
+  const paneSettingsOnShownTab = paneSettingsTarget !== null && paneSettingsTarget.tabKey === (tabId ?? null);
+  const paneSettingsOwnerTab = useChartStore((state) =>
+    paneSettingsTarget && !paneSettingsOnShownTab && paneSettingsTarget.tabKey
+      ? (state.chartTabs.find((tab) => tab.id === paneSettingsTarget.tabKey) ?? null)
+      : null);
+  const paneSettingsIndicators = paneSettingsOnShownTab ? overlays : (paneSettingsOwnerTab?.indicators ?? []);
   const paneSettingsIndicator = useMemo(
-    () => (paneSettingsIndicatorId ? (overlays.find((o) => o.id === paneSettingsIndicatorId) ?? null) : null),
-    [paneSettingsIndicatorId, overlays],
+    () => (paneSettingsTarget ? (paneSettingsIndicators.find((o) => o.id === paneSettingsTarget.indicatorId) ?? null) : null),
+    [paneSettingsTarget, paneSettingsIndicators],
   );
+  const paneSettingsTabId = paneSettingsTarget?.tabKey ?? tabId ?? null;
+  const openIndicatorSettings = (indicatorId: string) => {
+    const indicator = overlays.find((o) => o.id === indicatorId);
+    // Review item 4: choosing an open (or minimized) settings window again brings it back.
+    if (
+      paneSettingsTarget?.tabKey === (tabId ?? null) &&
+      paneSettingsTarget.indicatorId === indicatorId &&
+      raiseOpenWindow(indicator?.kind === 'CUSTOM' ? customFormulaWindowId(indicatorId) : indicatorSettingsWindowId(indicatorId))
+    ) {
+      return;
+    }
+    setPaneSettingsTarget({ tabKey: tabId ?? null, indicatorId });
+  };
+  const closeIndicatorSettings = () => setPaneSettingsTarget(null);
   const scrollbarContentWidth = useMemo(() => {
     if (scrollbarViewportWidth <= 0) {
       return 0;
@@ -1563,6 +1589,7 @@ export function ChartCanvas({
     const fibSpiralSettings = normalizedFibonacciSettings?.kind === 'fibSpiral' ? normalizedFibonacciSettings : null;
     const fibFanSettings = normalizedFibonacciSettings?.kind === 'fibFan' ? normalizedFibonacciSettings : null;
 
+    raiseOpenWindow(drawingPropertiesWindowId(tabId ?? 'main'));
     setDrawingProperties({
       drawingId: normalizedDrawing.id,
       color: normalizedDrawing.color,
@@ -2267,9 +2294,13 @@ export function ChartCanvas({
           layout={layout}
           hoverBarIndex={legendBarIndex}
           showPriceSummary={showPriceSummary}
-          onSaveIndicator={updateIndicator}
-          onRemoveIndicator={removeIndicator}
+          onSaveIndicator={(updated) => updateIndicator(updated)}
+          onRemoveIndicator={(id) => {
+            removeIndicator(id);
+            if (paneSettingsOnShownTab && paneSettingsTarget?.indicatorId === id) closeIndicatorSettings();
+          }}
           onToggleIndicatorVisibility={toggleIndicatorVisibility}
+          onOpenIndicatorSettings={openIndicatorSettings}
           secondaryLegendExpanded={priceLegendExpanded}
           onSecondaryLegendExpandedChange={setPriceLegendExpanded}
         />
@@ -2360,7 +2391,11 @@ export function ChartCanvas({
           indicatorItems={contextMenuIndicatorItems}
           indicatorAlertItems={contextMenuIndicatorAlertItems}
           onResetView={() => runForChart(resetViewport)}
-          onOpenSettings={() => runForChart(() => setChartSettingsDialogOpen(true))}
+          onOpenSettings={() => runForChart(() => {
+            // Review item 4: an open (or minimized) Chart Settings window comes back to the front.
+            raiseOpenWindow(chartSettingsWindowId(tabId ?? 'main'));
+            setChartSettingsDialogOpen(true);
+          })}
           onRemoveDrawing={(drawingId) =>
             runForChart(() => {
               selectDrawing(drawingId);
@@ -2446,23 +2481,32 @@ export function ChartCanvas({
           collapsedIndicatorPanes={collapsedIndicatorPanes}
           paneScaleOverrides={paneScaleOverrides}
           paneSettingsIndicator={paneSettingsIndicator}
+          paneSettingsAllIndicators={paneSettingsOnShownTab ? overlays : paneSettingsIndicators}
+          paneSettingsSourceBars={paneSettingsOnShownTab ? bars : (paneSettingsOwnerTab?.displayBars ?? [])}
+          paneSettingsScaleOverrides={paneSettingsOnShownTab ? paneScaleOverrides : (paneSettingsOwnerTab?.paneScaleOverrides ?? {})}
+          paneSettingsKey={paneSettingsTarget ? `${paneSettingsTarget.tabKey ?? 'main'}:${paneSettingsTarget.indicatorId}` : undefined}
           onStartPaneResize={startPaneSeparatorResize}
           onResizePane={(paneId, height) => setIndicatorPaneHeight(height, paneId, tabId ?? undefined)}
           onTogglePaneCollapsed={setIndicatorPaneCollapsed}
           onResetPaneScale={(paneId) => setPaneScaleOverride(paneId, null)}
           onMovePane={moveIndicatorPane}
-          onOpenPaneSettings={setPaneSettingsIndicatorId}
+          onOpenPaneSettings={openIndicatorSettings}
           onCreateAlert={(indicatorId) => void createAlertForIndicator(indicatorId)}
           onSaveIndicator={(updated) => {
-            updateIndicator(updated);
-            setPaneSettingsIndicatorId(null);
+            // Review item 3: Save goes to the tab the window was opened on.
+            updateIndicator(updated, paneSettingsTabId);
+            closeIndicatorSettings();
+          }}
+          onRemoveSettingsIndicator={(id) => {
+            removeIndicator(id, paneSettingsTabId);
+            closeIndicatorSettings();
           }}
           onRemoveIndicator={(id) => {
             removeIndicator(id);
-            setPaneSettingsIndicatorId(null);
+            if (paneSettingsOnShownTab && paneSettingsTarget?.indicatorId === id) closeIndicatorSettings();
           }}
           onToggleIndicatorVisibility={toggleIndicatorVisibility}
-          onClosePaneSettings={() => setPaneSettingsIndicatorId(null)}
+          onClosePaneSettings={closeIndicatorSettings}
         />
         {resizeGhostY !== null ? (
           <div

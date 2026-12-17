@@ -1,3 +1,12 @@
+## Review fixes RF1, items 1-6: on branch `fix/eod-review-items-1-6`, pull request into `main` (17 December 2026 IST)
+
+- **Resume point:** the pull request for review items 1-6 of PRs #252-#267 is open and waits for the owner's review and merge. Nothing is merged. [Record](docs/changes/2026-12-17_RF1_REVIEW_FIXES_ITEMS_1_6.md)
+- **Fixed:** (1) minimize keeps unsaved edits; (2) tray ✕ closes through the window's own close; (3) Indicator Settings stays with the tab it was opened on; (4) opening an open window restores and raises it; (5) "Show nested patterns" no longer draws a pattern twice; (6) `PATTERN_SCAN_RULESET_VERSION` 3.
+- **Paths:** `FloatingWindow.tsx`, `WindowTray.tsx`, `windowStore.ts`, `uiStore.ts`, `chartStore.ts` / `chartStoreTypes.ts`, `ChartCanvas.tsx`, `ChartPaneControlsOverlay.tsx`, `ChartPriceLegendOverlay.tsx`, `Toolbar.tsx`, `Sidebar.tsx`, `ScannerWindow.tsx`, the 9 PW window files, `visibleScan.ts`, `patternScanCache.ts`.
+- **Backup:** none; cloud branch and pull request chosen by the owner, `main` untouched.
+- **Checks:** typecheck PASS, `npm test` PASS (2,746 passed, 1 skipped), `build:renderer` PASS. No Rust changes.
+- **Remaining acceptance:** the owner's on-screen check on Windows after a portable rebuild (six steps in the record). Review items 7-10 stay open.
+
 ## Chart Patterns follow-ups: items 1-4 merged, item 4 (PW1-PW3) complete (17 December 2026 IST)
 
 - **WM01, merged:** `main @ 2917011` (PR #259). Double/Triple Tops and Bottoms draw as a filled W / M (new drawing kinds `doubleTopBottomPattern` and `tripleTopBottomPattern`). [Record](docs/changes/2026-12-17_WM01_DOUBLE_TRIPLE_FILLED_W_M_DRAWING.md)

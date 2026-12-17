@@ -24,7 +24,7 @@ export function LayoutManagerWindow(props: LayoutManagerDialogProps) {
     [],
   );
   return (
-    <FloatingWindow id={LAYOUT_MANAGER_WINDOW_ID} onClose={() => (closeRequestRef.current ?? props.onClose)()}>
+    <FloatingWindow id={LAYOUT_MANAGER_WINDOW_ID} preserveChildrenWhenMinimized onClose={() => (closeRequestRef.current ?? props.onClose)()}>
       <LayoutManagerDialog {...props} embedded closeRequestRef={closeRequestRef} />
     </FloatingWindow>
   );

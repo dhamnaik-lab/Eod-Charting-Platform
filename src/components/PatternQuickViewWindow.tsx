@@ -32,7 +32,7 @@ export function PatternQuickViewWindow(props: PatternQuickViewProps) {
   }, []);
   return createPortal(
     <div onMouseDown={(event) => event.stopPropagation()}>
-      <FloatingWindow id={PATTERN_QUICK_VIEW_WINDOW_ID} onClose={props.onClose}>
+      <FloatingWindow id={PATTERN_QUICK_VIEW_WINDOW_ID} preserveChildrenWhenMinimized onClose={props.onClose}>
         <PatternQuickViewPanel {...props} panelRef={panelRef} embedded />
       </FloatingWindow>
     </div>,
