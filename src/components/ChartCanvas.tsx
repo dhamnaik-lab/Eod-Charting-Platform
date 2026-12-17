@@ -703,7 +703,11 @@ export function ChartCanvas({
     if (
       paneSettingsTarget?.tabKey === (tabId ?? null) &&
       paneSettingsTarget.indicatorId === indicatorId &&
-      raiseOpenWindow(indicator?.kind === 'CUSTOM' ? customFormulaWindowId(indicatorId) : indicatorSettingsWindowId(indicatorId))
+      raiseOpenWindow(
+        indicator?.kind === 'CUSTOM'
+          ? customFormulaWindowId(indicatorId, paneSettingsTarget.tabKey)
+          : indicatorSettingsWindowId(indicatorId, paneSettingsTarget.tabKey),
+      )
     ) {
       return;
     }
@@ -2048,6 +2052,12 @@ export function ChartCanvas({
       }
       if (event.key === 'Escape') {
         event.preventDefault();
+        // Review item 8: with the chart focused, this handler takes Escape before the Auto Draw
+        // panel's own listener sees it, so it closes the preview here. While a drawing tool is
+        // picked, Escape only puts that tool down, as before, and the preview stays.
+        if (autoDrawPreviewForTab && (activeDrawingTool === 'cursor' || activeDrawingTool === 'crosshair')) {
+          clearAutoDrawPreview();
+        }
         setDrawingTool('cursor');
         clearTransientDrawingUi();
         return;
@@ -2056,6 +2066,8 @@ export function ChartCanvas({
     [
       tabId,
       activeChartTabId,
+      autoDrawPreviewForTab,
+      clearAutoDrawPreview,
       setTimeframe,
       activeDrawingTool,
       setDrawingTool,
@@ -2485,6 +2497,7 @@ export function ChartCanvas({
           paneSettingsSourceBars={paneSettingsOnShownTab ? bars : (paneSettingsOwnerTab?.displayBars ?? [])}
           paneSettingsScaleOverrides={paneSettingsOnShownTab ? paneScaleOverrides : (paneSettingsOwnerTab?.paneScaleOverrides ?? {})}
           paneSettingsKey={paneSettingsTarget ? `${paneSettingsTarget.tabKey ?? 'main'}:${paneSettingsTarget.indicatorId}` : undefined}
+          paneSettingsWindowScope={paneSettingsTarget?.tabKey ?? null}
           onStartPaneResize={startPaneSeparatorResize}
           onResizePane={(paneId, height) => setIndicatorPaneHeight(height, paneId, tabId ?? undefined)}
           onTogglePaneCollapsed={setIndicatorPaneCollapsed}

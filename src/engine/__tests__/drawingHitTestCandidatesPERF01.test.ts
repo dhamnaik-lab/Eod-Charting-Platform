@@ -720,22 +720,26 @@ describe('PERF-01: ChartEngine drawing hit-test candidate pre-index', () => {
       windowNode.emit('mouseup', {});
       expect(events.some((e) => e.type === 'drawingSelect' && e.drawingId === 'locked-tl')).toBe(true);
       expect(events.some((e) => e.type === 'drawingUpdate')).toBe(false);
+      // Review item 9 (17 December 2026): a drag that starts on a locked drawing now pans the chart.
+      expect(events.some((e) => e.type === 'viewportChange')).toBe(true);
 
       // 5. Unlocked drawing anchor drag emits drawingUpdate with updated anchor
+      // The chart panned in step 4, so the triangle's anchor is looked up again at its new place.
+      const anchorAfterPan = buildPointerForPaneValue(engine, 'price', 70, highPrice);
       events.length = 0;
       overlayCanvas.emit('mousedown', {
         button: 0,
-        clientX: anchor1Pointer.offsetX,
-        clientY: anchor1Pointer.offsetY,
-        offsetX: anchor1Pointer.offsetX,
-        offsetY: anchor1Pointer.offsetY,
+        clientX: anchorAfterPan.offsetX,
+        clientY: anchorAfterPan.offsetY,
+        offsetX: anchorAfterPan.offsetX,
+        offsetY: anchorAfterPan.offsetY,
         shiftKey: false,
       });
       overlayCanvas.emit('mousemove', {
-        clientX: anchor1Pointer.offsetX + 18,
-        clientY: anchor1Pointer.offsetY + 15,
-        offsetX: anchor1Pointer.offsetX + 18,
-        offsetY: anchor1Pointer.offsetY + 15,
+        clientX: anchorAfterPan.offsetX + 18,
+        clientY: anchorAfterPan.offsetY + 15,
+        offsetX: anchorAfterPan.offsetX + 18,
+        offsetY: anchorAfterPan.offsetY + 15,
         shiftKey: false,
       });
       windowNode.emit('mouseup', {});

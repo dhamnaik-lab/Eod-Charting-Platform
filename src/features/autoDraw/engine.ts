@@ -247,7 +247,9 @@ function linePriceAt(line: { startIndex: number; startPrice: number; endIndex: n
 
 /**
  * Best rising support line (through swing lows) and best falling resistance line (through
- * swing highs). Closes between the two anchors may cross the line by at most 0.25 x ATR.
+ * swing highs). Closes from the first anchor to the right edge of the range may cross the
+ * line by at most 0.25 x ATR, so a line that price has since broken is not drawn (review
+ * item 7: before, only the closes between the two anchors were checked).
  * Score: touches (swings within 0.3 x ATR), then how recent and how long the line is.
  */
 export function findTrendlines(
@@ -271,7 +273,7 @@ export function findTrendlines(
         if (side === 'support' ? !rising : rising || second.price === first.price) continue;
         const line = { startIndex: first.index, startPrice: first.price, endIndex: second.index, endPrice: second.price };
         let respected = true;
-        for (let i = first.index + 1; i < second.index && respected; i += 1) {
+        for (let i = first.index + 1; i <= range.endIndex && respected; i += 1) {
           const value = linePriceAt(line, i);
           const close = bars[i]!.close;
           respected = side === 'support'

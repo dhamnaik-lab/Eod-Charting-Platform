@@ -40,4 +40,4 @@
 
 ## Not fixed here
 
-Review items 7-10 stay open, including item 10 (two duplicated tabs can share a window id).
+Review items 7-10, including item 10 (two duplicated tabs can share a window id). They are fixed in [RF2](2026-12-17_RF2_REVIEW_FIXES_ITEMS_7_10.md).
