@@ -1,3 +1,12 @@
+## Chart Patterns Escape, medium Double/Triple pass and Auto Draw: ESC01, MED01, MED02, AD1-AD3 — Merged on `main @ 0d892d8` (17 December 2026 IST)
+
+**Completed:** ESC01 `1f09b8c` (PR #252), MED01 `4e8c625` (PR #253), MED02 `450505c` (PR #254), AD1 `c27e796` (PR #255), AD2 `1bd52e8` (PR #256), AD3 `0d892d8` (PR #257). CI passed on each merged head. TCS Double Bottom and Auto Draw checked on screen.
+
+- **Records:** [ESC01](docs/changes/2026-12-17_ESC01_CHART_PATTERN_SETTINGS_ESCAPE.md) · [MED01](docs/changes/2026-12-17_MED01_MEDIUM_DOUBLE_TRIPLE_REVERSAL_PASS.md) · [MED02](docs/changes/2026-12-17_MED02_COMPARABLE_LOW_SEARCH.md) · [AD1](docs/changes/2026-12-17_AD1_AUTO_DRAW_ENGINE.md) · [AD2](docs/changes/2026-12-17_AD2_AUTO_DRAW_BUTTON_PREVIEW.md) · [AD3](docs/changes/2026-12-17_AD3_AUTO_DRAW_FIB_OFF_BY_DEFAULT.md)
+- **Running:** none.
+
+---
+
 ## Scanner and Chart Patterns follow-ups: P4, slices B and D, P2, P3 — Merged on `main @ 43fe5b0` (16-17 December 2026 IST)
 
 **Completed:** P4 dropdown dismiss `48fa331` (PR #245), Vitest worktree exclude `f3e9818` (PR #250), slice D startup splash `89d6cb0` (PR #249), slice B card quick view `9bac695` (PR #246), P2 named pattern sets and compact Chart Patterns settings `8cc93bc` (PR #247), P3 pattern list and Keep as drawing `43fe5b0` (PR #248). Renderer CI passed on each merged head. Before these, also on `main`: PR #240 (`09199ca`: target-symbol fix, ACP-07 Batch 1, ACP-10 slices 1-3, DS-1, QS-1, OV-1/OV-2, SL-1/LA-1), SA-1/SA-2/CP-1, SL-2 (#243) and P1 (#244).
@@ -617,7 +626,11 @@ Publication checks passed with `rustfmt --edition 2021 --check --config skip_chi
 
 ## Next phases
 
-**CURRENT RESUME — Rebuild and on-screen check of the 16-17 December Scanner and Chart Patterns work on `main @ 43fe5b0` (17 December 2026 IST).** PR #239 and everything listed in the top section are merged; the primary checkout is on `main @ 43fe5b0`.
+**CURRENT RESUME — Chart Patterns and Auto Draw follow-ups on `main @ 0d892d8` (17 December 2026 IST).** Everything in the top two sections is merged; the primary checkout is on `main @ 0d892d8` and the portable EXE is build `20261217.132834` (17 December 2026 about 13:28 IST, from the primary checkout's `main @ 0d892d8`), SHA-256 `C8B4D828C8F205530E2DB7363A2AFF2BAE422B5AFF09BE12406C2999797E7D84`.
+
+- **Open, design first with owner approval:** (1) filled W/M drawing for Double/Triple patterns, like the Head & Shoulders tool on INFY; (2) the missed hand-drawn TCS Rising Wedge (read-only investigation first); (3) whole-chart pattern scan sized to the visible range, reusing the Auto Draw swing engine; (4) popups as full windows (audit first). Each is design-first with owner approval.
+
+**Earlier resume (16-17 December, still useful):**
 
 - **Immediate next steps:**
   1. Owner: the portable EXE was rebuilt from `main @ 43fe5b0` (build `20261217.013322`, SHA-256 `E5E296F1…4A9C`); check on screen P4 (dropdowns close on outside click/Escape), slice B (card quick view), slice D (startup splash), P2 (compact Chart Patterns settings, a saved set under "My sets" in the Daily Scan), P3 (List and Keep on the chart's pattern pill), plus SL-2 and P1.
