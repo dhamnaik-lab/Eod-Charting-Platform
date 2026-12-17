@@ -2666,6 +2666,73 @@ function geometryToMultiAnchorDrawing(
       };
     }
 
+    case 'double-top-bottom':
+    case 'triple-top-bottom': {
+      // WM01: a filled W / M through start → pivots and the peaks between them → end.
+      // Same rules as `buildReversalShapeAnchors` in features/chartPatterns/patternToDrawings.ts
+      // (kept inline so this function loads on its own in tests; a test checks they agree).
+      const count = geometry.family === 'triple-top-bottom' ? 3 : 2;
+      const pivots = (geometry.pivotMarkers ?? []).filter((p) => p.role !== 'breakout' && (p.kind === 'low' || p.kind === 'high'));
+      if (pivots.length !== count || pivots.some((p) => p.kind !== pivots[0].kind)) return null;
+      const isBottom = pivots[0].kind === 'low';
+      const neckline = geometry.trendLines?.find((line) => line.id === 'confirmation-level')?.start.price;
+      if (typeof neckline !== 'number' || !isFinitePrice(neckline)) return null;
+      const pivotIdx = pivots.map((p) => (isFinitePrice(p.price) ? findScannerGeometryPointIndex(bars, p) : -1));
+      if (pivotIdx.some((i) => i < 0)) return null;
+      for (let i = 1; i < pivotIdx.length; i += 1) {
+        if (!(pivotIdx[i - 1] < pivotIdx[i])) return null;
+      }
+      const lastPivotIdx = pivotIdx[count - 1];
+      const endLimit = findBarIndexOnOrAfter(bars, overlay.date);
+      if (endLimit <= lastPivotIdx) return null;
+      // Highest high (W) or lowest low (M) in [from, to]; -1 when the range is empty.
+      const extremeIn = (from: number, to: number): number => {
+        let best = -1;
+        for (let k = Math.max(0, from); k <= to && k < bars.length; k += 1) {
+          const value = isBottom ? bars[k].high : bars[k].low;
+          if (!isFinitePrice(value)) continue;
+          if (best < 0 || (isBottom ? value > (bars[best].high) : value < (bars[best].low))) best = k;
+        }
+        return best;
+      };
+      const extremePrice = (k: number): number => (isBottom ? bars[k].high : bars[k].low);
+      const startIdx = extremeIn(pivotIdx[0] - (pivotIdx[1] - pivotIdx[0]), pivotIdx[0] - 1);
+      if (startIdx < 0) return null;
+      const anchors: Array<{ barIndex: number; price: number }> = [
+        { barIndex: startIdx, price: extremePrice(startIdx) },
+      ];
+      for (let i = 0; i < count; i += 1) {
+        anchors.push({ barIndex: pivotIdx[i], price: pivots[i].price });
+        if (i < count - 1) {
+          const peakIdx = extremeIn(pivotIdx[i] + 1, pivotIdx[i + 1] - 1);
+          if (peakIdx < 0) return null;
+          anchors.push({ barIndex: peakIdx, price: extremePrice(peakIdx) });
+        }
+      }
+      // End: the first close beyond the neckline after the last pivot, at the neckline;
+      // while still developing, the detection bar at its close.
+      let endAnchor: { barIndex: number; price: number } = { barIndex: endLimit, price: bars[endLimit].close };
+      for (let k = lastPivotIdx + 1; k <= endLimit; k += 1) {
+        const close = bars[k].close;
+        if (isFinitePrice(close) && (isBottom ? close > neckline : close < neckline)) {
+          endAnchor = { barIndex: k, price: neckline };
+          break;
+        }
+      }
+      if (!isFinitePrice(endAnchor.price)) return null;
+      anchors.push(endAnchor);
+
+      return {
+        id: `scanner-overlay:${overlay.id}:reversalShape`,
+        kind: count === 3 ? 'tripleTopBottomPattern' : 'doubleTopBottomPattern',
+        anchors,
+        color,
+        lineWidth,
+        lineStyle,
+        locked,
+      };
+    }
+
     case 'triangle':
     case 'wedge':
       // Independent boundaries need all four endpoints and their ray semantics.
@@ -3038,6 +3105,13 @@ function buildScannerOverlayDrawings(
       }
       // OV-1: a flat base box contradicts sloped boundaries, so it is not drawn for them.
       if (zone.role === 'base' && hasSlopedEnclosure) {
+        return;
+      }
+      // WM01: the filled W / M replaces the flat base box (its height still sets the target).
+      if (
+        zone.role === 'base' &&
+        (multiDrawing?.kind === 'doubleTopBottomPattern' || multiDrawing?.kind === 'tripleTopBottomPattern')
+      ) {
         return;
       }
       const startIndex = findBarIndexOnOrAfter(bars, zone.startDate);

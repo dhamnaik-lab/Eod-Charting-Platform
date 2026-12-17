@@ -55,6 +55,8 @@ const DRAWING_KIND_TITLES: Record<PersistedDrawingKind, string> = {
   xabcdPattern: 'XABCD Pattern',
   abcdPattern: 'ABCD Pattern',
   headAndShouldersPattern: 'Head and Shoulders',
+  doubleTopBottomPattern: 'Double Top / Bottom',
+  tripleTopBottomPattern: 'Triple Top / Bottom',
   elliottImpulse: 'Elliott Impulse Wave (1-2-3-4-5)',
   elliottCorrection: 'Elliott Correction Wave (A-B-C)',
 };

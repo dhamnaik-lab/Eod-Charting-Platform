@@ -21,7 +21,7 @@ const expectedKinds: ChartDrawing['kind'][] = [
   'pitchfan', 'longPosition', 'shortPosition', 'projection', 'trendline', 'extendedLine', 'infoLine', 'trendAngle',
   'priceRange', 'dateRange', 'regressionTrend', 'fibTimeZone', 'fibCircles', 'fibSpiral', 'fibArcs', 'gannBox', 'circle',
   'ellipse', 'forecast', 'ray', 'arrow', 'rect', 'channel', 'fib', 'fibExtension', 'fibFan', 'gann', 'measure',
-  'xabcdPattern', 'abcdPattern', 'headAndShouldersPattern', 'elliottImpulse', 'elliottCorrection',
+  'xabcdPattern', 'abcdPattern', 'headAndShouldersPattern', 'doubleTopBottomPattern', 'tripleTopBottomPattern', 'elliottImpulse', 'elliottCorrection',
 ];
 
 describe('DrawingStyleSchema', () => {

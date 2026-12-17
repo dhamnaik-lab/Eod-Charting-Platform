@@ -1,3 +1,10 @@
+## Chart Patterns follow-ups: WM01 filled W / M drawing — In progress (17 December 2026 IST)
+
+- **Running:** WM01 on `claude/patterns-followups-36830c` (from `main @ c93fa35`): implemented, awaiting the owner's validation command, commit and PR. [Record](docs/changes/2026-12-17_WM01_DOUBLE_TRIPLE_FILLED_W_M_DRAWING.md)
+- **Next:** item 2 TCS Rising Wedge miss (read-only first), item 3 whole-chart scan sized to the visible range, item 4 popups as full windows (audit first).
+
+---
+
 ## Chart Patterns Escape, medium Double/Triple pass and Auto Draw: ESC01, MED01, MED02, AD1-AD3 — Merged on `main @ 0d892d8` (17 December 2026 IST)
 
 **Completed:** ESC01 `1f09b8c` (PR #252), MED01 `4e8c625` (PR #253), MED02 `450505c` (PR #254), AD1 `c27e796` (PR #255), AD2 `1bd52e8` (PR #256), AD3 `0d892d8` (PR #257). CI passed on each merged head. TCS Double Bottom and Auto Draw checked on screen.

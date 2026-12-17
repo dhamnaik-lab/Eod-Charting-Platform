@@ -200,6 +200,8 @@ export type DrawingTool =
   | 'xabcdPattern'
   | 'abcdPattern'
   | 'headAndShouldersPattern'
+  | 'doubleTopBottomPattern'
+  | 'tripleTopBottomPattern'
   | 'elliottImpulse'
   | 'elliottCorrection'
   | 'ray'
@@ -365,6 +367,8 @@ export type ChartDrawing =
   | (MultiAnchorDrawingBase & { kind: 'xabcdPattern' })
   | (MultiAnchorDrawingBase & { kind: 'abcdPattern' })
   | (MultiAnchorDrawingBase & { kind: 'headAndShouldersPattern' })
+  | (MultiAnchorDrawingBase & { kind: 'doubleTopBottomPattern' })
+  | (MultiAnchorDrawingBase & { kind: 'tripleTopBottomPattern' })
   | (MultiAnchorDrawingBase & { kind: 'elliottImpulse' })
   | (MultiAnchorDrawingBase & { kind: 'elliottCorrection' })
   | (AnchoredDrawingBase & { kind: 'trendline' })

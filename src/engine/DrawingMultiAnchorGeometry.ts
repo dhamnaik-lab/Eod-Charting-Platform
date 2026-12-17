@@ -23,6 +23,8 @@ export type MultiAnchorDrawingTool =
   | 'xabcdPattern'
   | 'abcdPattern'
   | 'headAndShouldersPattern'
+  | 'doubleTopBottomPattern'
+  | 'tripleTopBottomPattern'
   | 'elliottImpulse'
   | 'elliottCorrection';
 
@@ -47,6 +49,8 @@ const REQUIRED_ANCHORS: Record<MultiAnchorDrawingTool, number> = {
   xabcdPattern: 5,
   abcdPattern: 4,
   headAndShouldersPattern: 7,
+  doubleTopBottomPattern: 5,
+  tripleTopBottomPattern: 7,
   elliottImpulse: 6,
   elliottCorrection: 4,
 };
