@@ -1,7 +1,7 @@
 import type { EodBar, ScannerResult } from '@/features/scanner/types';
 import type { ChartPatternPivot } from '@/features/chartPatterns/types';
 import { averageRange, averageVolume, candleRange, findLocalPivots, findSwingPivots, hasDownTrend, hasUpTrend, highestHigh, isRangeBound, linearSlope, lowestLow, retracementDepthPct, round } from '@/features/chartPatterns/primitives';
-import { REVERSAL_LOOKBACK_BARS, STRUCTURE_LOOKBACK_BARS, CUP_HANDLE_LOOKBACK_BARS, MAJOR_BASE_MIN_BARS, MAJOR_BASE_LOOKBACK_BARS, MAJOR_BASE_MIN_SPAN_BARS, MAJOR_BASE_MAX_SPAN_BARS, MAJOR_PIVOT_SCALES } from '@/features/chartPatterns/constants';
+import { REVERSAL_LOOKBACK_BARS, STRUCTURE_LOOKBACK_BARS, CUP_HANDLE_LOOKBACK_BARS, MAJOR_BASE_MIN_BARS, MAJOR_BASE_LOOKBACK_BARS, MAJOR_BASE_MIN_SPAN_BARS, MAJOR_BASE_MAX_SPAN_BARS, MAJOR_PIVOT_SCALES, MEDIUM_REVERSAL_MIN_BARS, MEDIUM_REVERSAL_LOOKBACK_BARS, MEDIUM_REVERSAL_MIN_SPAN_BARS, MEDIUM_REVERSAL_MAX_SPAN_BARS, MEDIUM_REVERSAL_MIN_PIVOT_SPACING_BARS, MEDIUM_REVERSAL_MAX_BREAKOUT_BARS, MEDIUM_PIVOT_SCALES } from '@/features/chartPatterns/constants';
 import { movePct, averageClose, averageSegmentRange, segmentWidth, isLongDirectionalCandle, isSharpPivot, isRoundedPivot, countTouches, pivotsComparable, pricesComparable, pivotsHaveSpacing, indexOfLowestLow, indexOfHighestHigh } from '@/features/chartPatterns/shared';
 
 export function latestPair(bars: EodBar[]): { today: EodBar; previous: EodBar } | null {
@@ -21,30 +21,43 @@ export function latestComparablePivotSetup(
   latest: EodBar;
   pivots: Array<{ index: number; date: string; price: number; kind: 'high' | 'low' }>;
 } | null {
-  const shortMatch = evalComparablePivotSetup(bars, kind, count, false);
+  const shortMatch = evalComparablePivotSetup(bars, kind, count, 'short');
   if (shortMatch) return shortMatch;
   if (bars.length >= MAJOR_BASE_MIN_BARS) {
-    return evalComparablePivotSetup(bars, kind, count, true);
+    const majorMatch = evalComparablePivotSetup(bars, kind, count, 'major');
+    if (majorMatch) return majorMatch;
   }
-  return null;
+  // MED01: tried last, so every short and major match stays exactly as it was.
+  return evalComparablePivotSetup(bars, kind, count, 'medium');
 }
+
+type ComparablePivotScale = 'short' | 'medium' | 'major';
 
 function evalComparablePivotSetup(
   bars: EodBar[],
   kind: 'high' | 'low',
   count: 2 | 3,
-  majorScale: boolean,
+  scale: ComparablePivotScale,
 ): {
   patternBars: EodBar[];
   latest: EodBar;
   pivots: Array<{ index: number; date: string; price: number; kind: 'high' | 'low' }>;
 } | null {
-  if (bars.length < (majorScale ? MAJOR_BASE_MIN_BARS : 12)) return null;
-  const patternBars = bars.slice(-(majorScale ? MAJOR_BASE_LOOKBACK_BARS : REVERSAL_LOOKBACK_BARS));
+  const majorScale = scale === 'major';
+  const mediumScale = scale === 'medium';
+  if (bars.length < (majorScale ? MAJOR_BASE_MIN_BARS : mediumScale ? MEDIUM_REVERSAL_MIN_BARS : 12)) return null;
+  const patternBars = bars.slice(
+    -(majorScale ? MAJOR_BASE_LOOKBACK_BARS : mediumScale ? MEDIUM_REVERSAL_LOOKBACK_BARS : REVERSAL_LOOKBACK_BARS),
+  );
   const latest = patternBars[patternBars.length - 1];
   const pivotSource = patternBars.slice(0, -1);
-  const rawPivots = majorScale
-    ? findSwingPivots(pivotSource, { scales: MAJOR_PIVOT_SCALES, minMovePct: 4, atrPeriod: 14, atrMultiplier: 2 })
+  const rawPivots = majorScale || mediumScale
+    ? findSwingPivots(pivotSource, {
+        scales: majorScale ? MAJOR_PIVOT_SCALES : MEDIUM_PIVOT_SCALES,
+        minMovePct: 4,
+        atrPeriod: 14,
+        atrMultiplier: 2,
+      })
         .map(({ index, date, price, kind: pivotKind }) => ({ index, date, price, kind: pivotKind }))
     : findLocalPivots(pivotSource, 2);
   const pivots = rawPivots
@@ -53,16 +66,21 @@ function evalComparablePivotSetup(
   if (pivots.length !== count) return null;
   const tolerance = majorScale ? (count === 3 ? 3 : 3.5) : (count === 3 ? 2.5 : 3);
   if (!pivotsComparable(pivots, tolerance)) return null;
-  if (!pivotsHaveSpacing(pivots, majorScale ? 15 : 3)) return null;
+  if (!pivotsHaveSpacing(pivots, majorScale ? 15 : mediumScale ? MEDIUM_REVERSAL_MIN_PIVOT_SPACING_BARS : 3)) return null;
   const span = pivots[pivots.length - 1].index - pivots[0].index;
   if (majorScale) {
     if (span < MAJOR_BASE_MIN_SPAN_BARS || span > MAJOR_BASE_MAX_SPAN_BARS) return null;
     if (patternBars.length - 1 - pivots[pivots.length - 1].index > 25) return null;
+  } else if (mediumScale) {
+    if (span < MEDIUM_REVERSAL_MIN_SPAN_BARS || span > MEDIUM_REVERSAL_MAX_SPAN_BARS) return null;
+    // Breakout within 40% of the pattern width (integer maths, as in Rust), 8 to 25 bars.
+    const maxBreakoutBars = Math.min(MEDIUM_REVERSAL_MAX_BREAKOUT_BARS, Math.max(8, Math.floor((span * 2) / 5)));
+    if (patternBars.length - 1 - pivots[pivots.length - 1].index > maxBreakoutBars) return null;
   } else {
     if (span > 140) return null;
     if (patternBars.length - 1 - pivots[pivots.length - 1].index > 8) return null;
   }
-  const minRetracement = majorScale ? 4 : 2.5;
+  const minRetracement = majorScale || mediumScale ? 4 : 2.5;
   const reactions: number[] = [];
   for (let i = 0; i < pivots.length - 1; i += 1) {
     const seg = patternBars.slice(pivots[i].index + 1, pivots[i + 1].index);
