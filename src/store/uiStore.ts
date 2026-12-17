@@ -12,6 +12,7 @@ import type { ScannerPatternMapEntry } from '@/features/scanner/scannerPatternMa
 import type { ScannerChartPriceBasis } from '@/features/scanner/scannerChartPriceBasis';
 import type { ScannerWorkspaceSection } from '@/features/scanner/scannerWorkspace';
 import type { WorkspaceTimeframe } from '@/features/workspace/workspacePersistence';
+import type { AutoDrawGroup, AutoDrawPreviewState } from '@/features/autoDraw';
 
 const MAGNET_ENABLED_KEY = 'eod-chart.magnet.enabled.v1';
 // CP-1: v2 so the auto-recognize setting saved by the old click-to-enable button starts off;
@@ -198,6 +199,8 @@ interface UiStoreState {
   alertManagerOpenRequestCount: number;
   scannerChartOverlay: ScannerChartOverlay | null;
   scannerPatternMap: ScannerPatternMapState | null;
+  /** AD2: Auto Draw preview for one chart tab (not saved until applied). */
+  autoDrawPreview: AutoDrawPreviewState | null;
   autoChartPatternsEnabled: boolean;
   deleteDatabaseDialogOpen: boolean;
   recentDatabasesDialogOpen: boolean;
@@ -264,6 +267,9 @@ interface UiStoreState {
   closeAlertManager: () => void;
   showScannerChartOverlay: (overlay: ScannerChartOverlay) => void;
   clearScannerChartOverlay: () => void;
+  showAutoDrawPreview: (preview: AutoDrawPreviewState) => void;
+  setAutoDrawPreviewGroups: (groups: AutoDrawGroup[]) => void;
+  clearAutoDrawPreview: () => void;
   showScannerPatternMap: (
     entries: ScannerPatternMapEntry[],
     displayOptions?: {
@@ -351,6 +357,7 @@ export const useUiStore = create<UiStoreState>((set, get) => ({
   alertManagerOpenRequestCount: 0,
   scannerChartOverlay: null,
   scannerPatternMap: null,
+  autoDrawPreview: null,
   autoChartPatternsEnabled: readStoredAutoChartPatternsEnabled(),
   deleteDatabaseDialogOpen: false,
   recentDatabasesDialogOpen: false,
@@ -464,6 +471,10 @@ export const useUiStore = create<UiStoreState>((set, get) => ({
   closeAlertManager: () => set({ alertManagerOpen: false }),
   showScannerChartOverlay: (overlay) => set({ scannerChartOverlay: overlay }),
   clearScannerChartOverlay: () => set({ scannerChartOverlay: null }),
+  showAutoDrawPreview: (preview) => set({ autoDrawPreview: preview }),
+  setAutoDrawPreviewGroups: (groups) =>
+    set((state) => (state.autoDrawPreview ? { autoDrawPreview: { ...state.autoDrawPreview, groups } } : {})),
+  clearAutoDrawPreview: () => set({ autoDrawPreview: null }),
   showScannerPatternMap: (entries, displayOptions) =>
     set((state) => ({
       scannerPatternMap: {
