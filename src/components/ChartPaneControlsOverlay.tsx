@@ -10,7 +10,7 @@ import type {
 import { getDefaultIndicatorAlertPresetForIndicator, getIndicatorAlertSourceUnsupportedReason } from '@/features/alerts/indicatorAlertContracts';
 import { getCompactIndicatorDisplayLabel } from '@/indicators/catalog';
 import { getIndicatorPaneScaleStatus } from '@/features/charts/indicatorPaneScaleStatusService';
-import { CustomFormulaDialog } from './CustomFormulaDialog';
+import { CustomFormulaWindow } from './CustomFormulaWindow';
 import { IndicatorSettingsWindow } from './IndicatorSettingsWindow';
 
 interface ChartPaneControlsOverlayProps {
@@ -66,7 +66,7 @@ export function ChartPaneControlsOverlay({
 }: ChartPaneControlsOverlayProps) {
   const paneSettingsDialog =
     paneSettingsIndicator?.kind === 'CUSTOM' ? (
-      <CustomFormulaDialog
+      <CustomFormulaWindow
         indicator={paneSettingsIndicator}
         onSubmit={(draft) =>
           onSaveIndicator({

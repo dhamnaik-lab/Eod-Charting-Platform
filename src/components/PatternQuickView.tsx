@@ -129,7 +129,12 @@ export function PatternQuickViewPanel({
   onCreateAlert,
   onAddToWatchlist,
   panelRef,
-}: PatternQuickViewProps & { panelRef?: React.Ref<HTMLDivElement> }) {
+  embedded = false,
+}: PatternQuickViewProps & {
+  panelRef?: React.Ref<HTMLDivElement>;
+  /** PW3: rendered inside a FloatingWindow (no modal marker, own close button or card frame). */
+  embedded?: boolean;
+}) {
   const index = results.findIndex((candidate) => getResultKey(candidate) === resultKey);
   const result = index >= 0 ? results[index] : undefined;
   if (!result) return null;
@@ -173,11 +178,11 @@ export function PatternQuickViewPanel({
   return (
     <div
       ref={panelRef}
-      role="dialog"
-      aria-modal="true"
+      role={embedded ? undefined : 'dialog'}
+      aria-modal={embedded ? undefined : 'true'}
       aria-labelledby={titleId}
       tabIndex={-1}
-      style={panelStyle}
+      style={embedded ? embeddedPanelStyle : panelStyle}
       data-testid="pattern-quick-view"
       onKeyDown={(event) => {
         if (event.defaultPrevented || event.altKey || event.ctrlKey || event.metaKey) return;
@@ -223,15 +228,17 @@ export function PatternQuickViewPanel({
           >
             Next ›
           </button>
-          <button
-            type="button"
-            style={secondaryActionButtonStyle}
-            aria-label="Close quick view"
-            data-testid="pattern-quick-view-close"
-            onClick={onClose}
-          >
-            ✕
-          </button>
+          {embedded ? null : (
+            <button
+              type="button"
+              style={secondaryActionButtonStyle}
+              aria-label="Close quick view"
+              data-testid="pattern-quick-view-close"
+              onClick={onClose}
+            >
+              ✕
+            </button>
+          )}
         </div>
       </div>
 
@@ -319,6 +326,20 @@ const panelStyle: React.CSSProperties = {
   color: 'var(--text)',
   border: '1px solid var(--border)',
   borderRadius: 8,
+  outline: 'none',
+};
+
+// PW3: fills the FloatingWindow body.
+const embeddedPanelStyle: React.CSSProperties = {
+  display: 'flex',
+  flexDirection: 'column',
+  gap: 10,
+  height: '100%',
+  minHeight: 0,
+  overflowY: 'auto',
+  padding: 16,
+  background: 'var(--bg2)',
+  color: 'var(--text)',
   outline: 'none',
 };
 

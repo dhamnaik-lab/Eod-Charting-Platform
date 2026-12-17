@@ -57,7 +57,8 @@ const LazyRecentDatabasesDialog = lazy(async () => ({
 }));
 
 const LazyLayoutManagerDialog = lazy(async () => ({
-  default: (await import('@/components/LayoutManagerDialog')).LayoutManagerDialog,
+  // PW3: Chart Layouts opens as a full app window.
+  default: (await import('@/components/LayoutManagerWindow')).LayoutManagerWindow,
 }));
 
 const LazyWatchlistManagerDialog = lazy(async () => ({
