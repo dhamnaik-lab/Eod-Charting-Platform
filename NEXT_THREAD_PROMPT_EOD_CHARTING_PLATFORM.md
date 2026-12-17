@@ -1,8 +1,8 @@
-## Chart Patterns follow-ups: items 1-3 merged; item 4 PW1 running (17 December 2026 IST)
+## Chart Patterns follow-ups: items 1-3 and PW1 merged; PW2 running (17 December 2026 IST)
 
-- **Completed:** WM01 `2917011` (PR #259); MW01 `7ac085b` (PR #260); VS1 `2b50155` (PR #261); VS2 `4083b5f` (PR #262); VS3 `cc3be20` (PR #263).
-- **Running:** PW1, the Chart Patterns settings as a full window (item 4 batch 1), on `claude/item4-popup-windows`, awaiting the owner's validation command, commit and PR. [Record](docs/changes/2026-12-17_PW1_CHART_PATTERN_SETTINGS_WINDOW.md)
-- **Next:** item 4 batch 2 (Chart settings, Indicator settings, Drawing properties), then batch 3.
+- **Completed:** WM01 `2917011` (#259); MW01 `7ac085b` (#260); VS1 `2b50155` (#261); VS2 `4083b5f` (#262); VS3 `cc3be20` (#263); PW1 `28482ac` (#264).
+- **Running:** PW2, Chart Settings, Indicator Settings and Drawing Properties as full windows (item 4 batch 2), on `claude/item4-batch2-windows`, awaiting the owner's validation command, commit and PR. [Record](docs/changes/2026-12-17_PW2_CHART_INDICATOR_DRAWING_WINDOWS.md)
+- **Next:** item 4 batch 3 (Compare overlay, Custom formula, Layout manager, Pattern quick view, Symbol series settings).
 
 ---
 

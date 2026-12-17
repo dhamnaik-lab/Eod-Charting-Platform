@@ -5,6 +5,12 @@ import { SMA } from 'technicalindicators';
 import { IndicatorSettingsDialog } from '@/components/IndicatorSettingsDialog';
 import { ChartPaneControlsOverlay } from '@/components/ChartPaneControlsOverlay';
 import { ChartPriceLegendOverlay } from '@/components/ChartPriceLegendOverlay';
+
+// PW2: indicator settings open in a FloatingWindow, which renders nothing on the server (the
+// window store has no windows there); pass its children through so the settings are checked.
+vi.mock('@/components/FloatingWindow', () => ({
+  FloatingWindow: ({ children }: { children?: unknown }) => children ?? null,
+}));
 import { buildRenderableIndicators } from '@/engine/Indicators';
 import type { OHLCBar, OverlayIndicator } from '@/engine/types';
 import type { ChartLayout } from '@/engine/ChartEngine';

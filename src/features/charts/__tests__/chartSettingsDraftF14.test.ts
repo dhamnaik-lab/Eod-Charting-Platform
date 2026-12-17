@@ -129,9 +129,10 @@ describe('F-14 Chart Settings draft', () => {
     const dialog = readFileSync(resolve(process.cwd(), 'src/components/ChartSettingsDialog.tsx'), 'utf8');
     const canvas = readFileSync(resolve(process.cwd(), 'src/components/ChartCanvas.tsx'), 'utf8');
     const dialogBody = dialog.slice(dialog.indexOf('export function ChartSettingsDialog('), dialog.indexOf('function SymbolSettings('));
-    const chartSettingsCall = canvas.slice(canvas.indexOf('<ChartSettingsDialog'), canvas.indexOf('chartSettingsDialogOpen ? (') + 4000);
+    const chartSettingsCall = canvas.slice(canvas.indexOf('<ChartSettingsWindow'), canvas.indexOf('chartSettingsDialogOpen ? (') + 4000);
 
-    expect(dialogBody).toContain('useDialogFocus(dialogRef, onClose)');
+    // PW2: the hook is off when embedded in its window (the window handles focus and Escape).
+    expect(dialogBody).toContain('useDialogFocus(dialogRef, onClose, true, !embedded)');
     expect(dialogBody).toContain('style={backdropStyle} onMouseDown={onClose}');
     expect(dialogBody).toContain('onClick={onClose} aria-label="Close chart settings"');
     expect(dialogBody).toMatch(/onClick=\{onClose\}[\s\S]{0,40}Cancel/);

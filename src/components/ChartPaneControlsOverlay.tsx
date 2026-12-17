@@ -11,7 +11,7 @@ import { getDefaultIndicatorAlertPresetForIndicator, getIndicatorAlertSourceUnsu
 import { getCompactIndicatorDisplayLabel } from '@/indicators/catalog';
 import { getIndicatorPaneScaleStatus } from '@/features/charts/indicatorPaneScaleStatusService';
 import { CustomFormulaDialog } from './CustomFormulaDialog';
-import { IndicatorSettingsDialog } from './IndicatorSettingsDialog';
+import { IndicatorSettingsWindow } from './IndicatorSettingsWindow';
 
 interface ChartPaneControlsOverlayProps {
   paneIndicators: OverlayIndicator[];
@@ -78,7 +78,7 @@ export function ChartPaneControlsOverlay({
         onClose={onClosePaneSettings}
       />
     ) : paneSettingsIndicator ? (
-      <IndicatorSettingsDialog
+      <IndicatorSettingsWindow
         indicator={paneSettingsIndicator}
         scaleMode={getIndicatorPaneScaleStatus(paneSettingsIndicator, paneScaleOverrides)}
         allIndicators={allIndicators}

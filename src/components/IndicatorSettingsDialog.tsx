@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState, type Dispatch, type SetStateAction, type KeyboardEvent as ReactKeyboardEvent } from 'react';
+import { useEffect, useMemo, useRef, useState, type Dispatch, type MutableRefObject, type SetStateAction, type KeyboardEvent as ReactKeyboardEvent } from 'react';
 import type { DrawingLineStyle, IndicatorLevelSettings, IndicatorPlotSettings, OHLCBar, OverlayIndicator } from '@/engine/types';
 import { getEligibleStudySourceChoices, studySourceOptionValue } from '@/indicators/studySourceChoices';
 import type { IndicatorPaneScaleStatus } from '@/features/charts/indicatorPaneScaleStatusService';
@@ -10,7 +10,7 @@ import { hasUnsavedIndicatorSettingsChanges } from '@/features/app/indicatorSett
 import { useDraggableFloatingWindow } from './common/useDraggableFloatingWindow';
 import { ColorToolbox } from './common/ColorToolbox';
 
-interface IndicatorSettingsDialogProps {
+export interface IndicatorSettingsDialogProps {
   indicator: OverlayIndicator;
   allIndicators?: OverlayIndicator[];
   sourceBars?: OHLCBar[];
@@ -18,11 +18,15 @@ interface IndicatorSettingsDialogProps {
   onSave: (updated: OverlayIndicator) => void;
   onRemove: (id: string) => void;
   onClose: () => void;
+  /** PW2: rendered inside its FloatingWindow (`IndicatorSettingsWindow`): no backdrop, own drag or title bar. */
+  embedded?: boolean;
+  /** PW2: receives the guarded close request, so the window's close button asks before discarding. */
+  closeRequestRef?: MutableRefObject<(() => void) | null>;
 }
 
-const SETTINGS_DIALOG_POS_KEY = 'eod-chart.floating-pos.indicator-settings.v1';
+export const SETTINGS_DIALOG_POS_KEY = 'eod-chart.floating-pos.indicator-settings.v1';
 
-export function IndicatorSettingsDialog({ indicator, allIndicators = [], sourceBars = [], scaleMode, onSave, onRemove, onClose }: IndicatorSettingsDialogProps) {
+export function IndicatorSettingsDialog({ indicator, allIndicators = [], sourceBars = [], scaleMode, onSave, onRemove, onClose, embedded = false, closeRequestRef }: IndicatorSettingsDialogProps) {
   const [draft, setDraft] = useState<OverlayIndicator>(() => cloneIndicator(indicator));
   const [activeTab, setActiveTab] = useState<IndicatorSettingsTab>('inputs');
   const [numericTextOverrides, setNumericTextOverrides] = useState<Record<string, string>>({});
@@ -88,6 +92,7 @@ export function IndicatorSettingsDialog({ indicator, allIndicators = [], sourceB
     }
     onClose();
   };
+  if (closeRequestRef) closeRequestRef.current = requestClose;
 
   const handleDialogKeyDown = (event: ReactKeyboardEvent<HTMLDivElement>) => {
     if (event.key === 'Escape') {
@@ -101,7 +106,8 @@ export function IndicatorSettingsDialog({ indicator, allIndicators = [], sourceB
       }
       return;
     }
-    if (event.key !== 'Tab' || !dialogRef.current) return;
+    // PW2: a window does not trap Tab.
+    if (event.key !== 'Tab' || !dialogRef.current || embedded) return;
     const focusable = Array.from(dialogRef.current.querySelectorAll<HTMLElement>(
       'button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled])',
     ));
@@ -126,26 +132,7 @@ export function IndicatorSettingsDialog({ indicator, allIndicators = [], sourceB
     onSave(draft);
   };
 
-  return (
-    <>
-      <div style={clearBackdropStyle} onMouseDown={requestClose} aria-hidden="true" />
-      <div
-        ref={dialogRef}
-        className="floating-indicator-settings-dialog"
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby="indicator-settings-title"
-        aria-describedby={discardRequested ? "indicator-settings-discard-warning" : undefined}
-        tabIndex={-1}
-        onKeyDown={handleDialogKeyDown}
-        style={{
-          ...dialogPanelStyle,
-          left: position.x,
-          top: position.y,
-          cursor: isDragging ? 'grabbing' : 'default',
-        }}
-        onMouseDown={(event) => event.stopPropagation()}
-      >
+  const header = (
         <div
           style={dialogHeaderStyle}
           onPointerDown={handlePointerDown}
@@ -178,6 +165,10 @@ export function IndicatorSettingsDialog({ indicator, allIndicators = [], sourceB
             </button>
           </div>
         </div>
+  );
+
+  const content = (
+    <>
         <div style={dialogBodyStyle}>
           <div style={dialogPlacementStyle}>
             {draft.placement === 'overlay' ? 'Overlay on price chart' : 'Separate indicator pane'}
@@ -237,6 +228,46 @@ export function IndicatorSettingsDialog({ indicator, allIndicators = [], sourceB
             </>
           )}
         </div>
+    </>
+  );
+
+  if (embedded) {
+    return (
+      <div
+        ref={dialogRef}
+        className="floating-indicator-settings-dialog"
+        aria-describedby={discardRequested ? "indicator-settings-discard-warning" : undefined}
+        tabIndex={-1}
+        onKeyDown={handleDialogKeyDown}
+        style={embeddedPanelStyle}
+      >
+        {content}
+      </div>
+    );
+  }
+
+  return (
+    <>
+      <div style={clearBackdropStyle} onMouseDown={requestClose} aria-hidden="true" />
+      <div
+        ref={dialogRef}
+        className="floating-indicator-settings-dialog"
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="indicator-settings-title"
+        aria-describedby={discardRequested ? "indicator-settings-discard-warning" : undefined}
+        tabIndex={-1}
+        onKeyDown={handleDialogKeyDown}
+        style={{
+          ...dialogPanelStyle,
+          left: position.x,
+          top: position.y,
+          cursor: isDragging ? 'grabbing' : 'default',
+        }}
+        onMouseDown={(event) => event.stopPropagation()}
+      >
+        {header}
+        {content}
       </div>
     </>
   );
@@ -1951,6 +1982,16 @@ function toRgbaColor(hex: string, alpha: number): string {
   const blue = parseInt(normalized.slice(4, 6), 16);
   return `rgba(${red}, ${green}, ${blue}, ${alpha})`;
 }
+
+// PW2: fills the FloatingWindow body.
+const embeddedPanelStyle: React.CSSProperties = {
+  height: '100%',
+  minHeight: 0,
+  display: 'flex',
+  flexDirection: 'column',
+  background: 'var(--bg2)',
+  overflow: 'auto',
+};
 
 const clearBackdropStyle: React.CSSProperties = {
   position: 'fixed',

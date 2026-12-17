@@ -18,7 +18,7 @@ import { getCompactIndicatorDisplayLabel } from "@/indicators/catalog";
 import { getIndicatorPaneScaleStatus } from '@/features/charts/indicatorPaneScaleStatusService';
 import { resolveExchangeProfile } from "@/plugins/exchangeProfiles";
 import { CustomFormulaDialog } from "./CustomFormulaDialog";
-import { IndicatorSettingsDialog } from "./IndicatorSettingsDialog";
+import { IndicatorSettingsWindow } from "./IndicatorSettingsWindow";
 interface ChartPriceLegendOverlayProps {
   instrument: { symbol: string; exchange: string } | null;
   instrumentName: string | null;
@@ -232,7 +232,7 @@ export function ChartPriceLegendOverlay({
       onClose={() => setEditingIndicatorId(null)}
     />
   ) : activeIndicator ? (
-    <IndicatorSettingsDialog
+    <IndicatorSettingsWindow
       indicator={activeIndicator}
       scaleMode={paneScaleOverrides ? getIndicatorPaneScaleStatus(activeIndicator, paneScaleOverrides) : undefined}
       allIndicators={overlays}

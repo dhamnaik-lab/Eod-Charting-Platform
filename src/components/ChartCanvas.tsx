@@ -83,10 +83,11 @@ import { useChartDisplaySync } from '@/features/charts/useChartDisplaySync';
 import { shouldHandleChartViewportShortcut } from '@/features/charts/chartKeyboardFocusService';
 import { chartTimeframeForShortcut } from '@/features/charts/chartTimeframeShortcutService';
 import { ChartContextMenu, type ChartContextMenuState } from './ChartContextMenu';
-import { ChartSettingsDialog } from './ChartSettingsDialog';
+import { ChartSettingsWindow, chartSettingsWindowId } from './ChartSettingsWindow';
 import { ChartSettingsMenu, resolveChartSettingsMenuWidth } from './ChartSettingsMenu';
 import { ChartDrawingContextMenu, type DrawingContextMenuState } from './ChartDrawingContextMenu';
-import { ChartDrawingPropertiesDialog, type DrawingPropertiesState } from './ChartDrawingPropertiesDialog';
+import { type DrawingPropertiesState } from './ChartDrawingPropertiesDialog';
+import { DrawingPropertiesWindow, drawingPropertiesWindowId } from './DrawingPropertiesWindow';
 import { ChartPaneControlsOverlay } from './ChartPaneControlsOverlay';
 import { buildChartPriceLegendSnapshot, ChartPriceLegendOverlay } from './ChartPriceLegendOverlay';
 import { HistoricalPatternExplorer } from './HistoricalPatternExplorer';
@@ -2371,7 +2372,9 @@ export function ChartCanvas({
           onClose={() => setChartContextMenu(null)}
         />
         {chartSettingsDialogOpen ? (
-          <ChartSettingsDialog
+          // PW2: a full app window, one per chart.
+          <ChartSettingsWindow
+            windowId={chartSettingsWindowId(tabId ?? 'main')}
             chartType={chartType}
             renkoSettings={renkoSettings}
             visualSettings={visualSettings}
@@ -2503,7 +2506,9 @@ export function ChartCanvas({
           }}
         />
         {drawingProperties ? (
-          <ChartDrawingPropertiesDialog
+          // PW2: a full app window, one per chart.
+          <DrawingPropertiesWindow
+            windowId={drawingPropertiesWindowId(tabId ?? 'main')}
             drawingProperties={drawingProperties}
             selectedDrawing={selectedDrawing}
             setDrawingProperties={setDrawingProperties}
