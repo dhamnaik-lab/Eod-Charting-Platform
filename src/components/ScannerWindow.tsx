@@ -8,7 +8,7 @@ import {
   PatternChartCardGrid,
   type PatternCardPageSize,
 } from '@/components/PatternChartCardGrid';
-import { PatternQuickView } from '@/components/PatternQuickView';
+import { PatternQuickViewWindow } from '@/components/PatternQuickViewWindow';
 import {
   ScannerWatchlistMenu,
   getEditableLocalWatchlists,
@@ -3510,7 +3510,7 @@ export function ScannerWindow() {
                   onQuickView={(result) => setQuickViewKey(scannerResultKey(result))}
                 />
                 {quickViewKey !== null ? (
-                  <PatternQuickView
+                  <PatternQuickViewWindow
                     results={cardResults}
                     resultKey={quickViewKey}
                     getResultKey={scannerResultKey}

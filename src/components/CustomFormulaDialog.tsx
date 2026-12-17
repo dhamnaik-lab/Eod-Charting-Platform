@@ -10,11 +10,13 @@ import { ColorToolbox } from './common/ColorToolbox';
 
 type CustomFormulaIndicator = Extract<OverlayIndicator, { kind: 'CUSTOM' }>;
 
-interface CustomFormulaDialogProps {
+export interface CustomFormulaDialogProps {
   indicator?: CustomFormulaIndicator | null;
   onSubmit: (draft: CustomFormulaIndicatorInput) => void;
   onClose: () => void;
   onRemove?: (id: string) => void;
+  /** PW3: rendered inside a FloatingWindow (no backdrop, own title, close button or Tab trap). */
+  embedded?: boolean;
 }
 
 export function CustomFormulaDialog({
@@ -22,6 +24,7 @@ export function CustomFormulaDialog({
   onSubmit,
   onClose,
   onRemove,
+  embedded = false,
 }: CustomFormulaDialogProps) {
   const [draft, setDraft] = useState<CustomFormulaIndicatorInput>(() => toDraft(indicator));
   const [submitAttempted, setSubmitAttempted] = useState(false);
@@ -50,7 +53,8 @@ export function CustomFormulaDialog({
       onClose();
       return;
     }
-    if (event.key !== 'Tab' || !dialogRef.current) {
+    // PW3: a window does not trap Tab.
+    if (event.key !== 'Tab' || !dialogRef.current || embedded) {
       return;
     }
     const focusable = Array.from(
@@ -90,26 +94,22 @@ export function CustomFormulaDialog({
     onSubmit(normalizedDraft);
   };
 
-  return (
-    <div style={dialogBackdropStyle} onMouseDown={onClose}>
-      <div
-        ref={dialogRef}
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby="custom-formula-dialog-title"
-        tabIndex={-1}
-        style={dialogPanelStyle}
-        onMouseDown={(event) => event.stopPropagation()}
-        onKeyDown={handleDialogKeyDown}
-      >
+  const subhead = (
+    <div style={dialogSubheadStyle}>
+      Controlled formula MVP. Numeric assignments plot as lines; boolean assignments are helper logic only in this pass.
+    </div>
+  );
+  const content = (
+    <>
+        {embedded ? (
+          <div style={dialogHeaderStyle}>{subhead}</div>
+        ) : (
         <div style={dialogHeaderStyle}>
           <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
             <strong id="custom-formula-dialog-title" style={{ fontSize: 17, color: 'var(--text)' }}>
-              {indicator ? 'Custom Formula Settings' : 'Add Custom Formula'}
+              {customFormulaDialogTitle(indicator)}
             </strong>
-            <div style={dialogSubheadStyle}>
-              Controlled formula MVP. Numeric assignments plot as lines; boolean assignments are helper logic only in this pass.
-            </div>
+            {subhead}
           </div>
           <button
             ref={closeButtonRef}
@@ -122,6 +122,7 @@ export function CustomFormulaDialog({
             x
           </button>
         </div>
+        )}
 
         <div style={dialogBodyStyle}>
           <div style={fieldGridStyle}>
@@ -234,10 +235,50 @@ export function CustomFormulaDialog({
             {indicator ? 'Save' : 'Add'}
           </button>
         </div>
+    </>
+  );
+
+  if (embedded) {
+    return (
+      <div ref={dialogRef} tabIndex={-1} style={embeddedPanelStyle} onKeyDown={handleDialogKeyDown}>
+        {content}
+      </div>
+    );
+  }
+
+  return (
+    <div style={dialogBackdropStyle} onMouseDown={onClose}>
+      <div
+        ref={dialogRef}
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="custom-formula-dialog-title"
+        tabIndex={-1}
+        style={dialogPanelStyle}
+        onMouseDown={(event) => event.stopPropagation()}
+        onKeyDown={handleDialogKeyDown}
+      >
+        {content}
       </div>
     </div>
   );
 }
+
+/** PW3: the dialog's title, also used as its window title. */
+export function customFormulaDialogTitle(indicator?: CustomFormulaIndicator | null): string {
+  return indicator ? 'Custom Formula Settings' : 'Add Custom Formula';
+}
+
+// PW3: fills the FloatingWindow body.
+const embeddedPanelStyle: React.CSSProperties = {
+  height: '100%',
+  minHeight: 0,
+  display: 'flex',
+  flexDirection: 'column',
+  background: 'var(--bg2)',
+  overflow: 'auto',
+  outline: 'none',
+};
 
 function toDraft(indicator?: CustomFormulaIndicator | null): CustomFormulaIndicatorInput {
   if (!indicator) {

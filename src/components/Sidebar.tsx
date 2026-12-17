@@ -26,6 +26,7 @@ import { getActiveChartTab, useChartStore } from '@/store/chartStore';
 import { useWindowStore } from '@/store/windowStore';
 import { useUiStore } from '@/store/uiStore';
 import { MarketMoversPanel } from '@/features/marketMovers/MarketMoversPanel';
+import { SymbolSeriesSettingsWindow } from '@/components/SymbolSeriesSettingsWindow';
 
 import { useWorkspaceStore, type SidebarPanel } from '@/store/workspaceStore';
 
@@ -1476,81 +1477,6 @@ export function Sidebar({ width, collapsed, pinned, onToggleCollapse, onTogglePi
             </button>
           </div>
         </div>
-        {seriesSettingsOpen ? (
-          <div style={settingsOverlayStyle} role="dialog" aria-modal="true" aria-label="Symbol series settings">
-            <div style={seriesSettingsDialogStyle}>
-              <div style={seriesSettingsHeaderStyle}>
-                <strong>Series Settings</strong>
-                <button
-                  type="button"
-                  style={seriesSettingsCloseButtonStyle}
-                  onClick={() => setSeriesSettingsOpen(false)}
-                  aria-label="Close symbol series settings"
-                >
-                  x
-                </button>
-              </div>
-              <div style={seriesSettingsTabsStyle(seriesSettingExchanges.length)}>
-                {seriesSettingExchanges.map((exchange) => (
-                  <button
-                    key={exchange}
-                    type="button"
-                    style={seriesSettingsTabButtonStyle(seriesSettingsExchange === exchange)}
-                    onClick={() => setSeriesSettingsExchange(exchange)}
-                  >
-                    {exchange === 'all' ? 'All' : exchange}
-                  </button>
-                ))}
-              </div>
-              <div style={seriesSettingsHelpStyle}>
-                Show controls which series appear in the filter menu. Default controls which series are selected when the app starts.
-              </div>
-              <div style={seriesSettingsTableStyle}>
-                <div style={seriesSettingsTableHeaderStyle}>
-                  <span>Series</span>
-                  <span>Show</span>
-                  <span>Default</span>
-                </div>
-                {seriesSettingsLoading ? (
-                  <div style={seriesSettingsEmptyStyle}>Loading series...</div>
-                ) : seriesSettingsOptions.length ? (
-                  seriesSettingsOptions.map((option) => {
-                    const visible = (seriesSettingsDraft.visibleSeriesByExchange[seriesSettingsExchange] ?? []).includes(option.value);
-                    const selectedByDefault =
-                      (seriesSettingsDraft.defaultSelectedSeriesByExchange[seriesSettingsExchange] ?? []).includes(option.value);
-                    return (
-                      <label key={option.value} style={seriesSettingsRowStyle}>
-                        <span>{option.label}</span>
-                        <input
-                          type="checkbox"
-                          checked={visible}
-                          onChange={() => toggleSettingsSeriesVisible(option.value)}
-                        />
-                        <input
-                          type="checkbox"
-                          checked={selectedByDefault}
-                          disabled={!visible}
-                          onChange={() => toggleSettingsSeriesDefault(option.value)}
-                        />
-                      </label>
-                    );
-                  })
-                ) : (
-                  <div style={seriesSettingsEmptyStyle}>No series found for this exchange.</div>
-                )}
-              </div>
-              <div style={seriesSettingsFooterStyle}>
-                <button type="button" style={seriesSettingsSecondaryButtonStyle} onClick={resetSeriesSettings}>
-                  Reset
-                </button>
-                <button type="button" style={seriesSettingsPrimaryButtonStyle} onClick={applySeriesSettings}>
-                  Apply
-                </button>
-              </div>
-            </div>
-          </div>
-        ) : null}
-
         {activePanel === 'symbols' ? (
           <>
             <div style={exchangeSegmentStyle(exchangeFilterOptions.length)} aria-label="Symbol exchange filter">
@@ -2385,6 +2311,70 @@ export function Sidebar({ width, collapsed, pinned, onToggleCollapse, onTogglePi
           onCancel={() => setWatchlistCreateDialogOpen(false)}
         />
       ) : null}
+      {/* PW3: Series Settings opens as a full app window; it stays open when the sidebar auto-hides. */}
+      {seriesSettingsOpen ? (
+        <SymbolSeriesSettingsWindow onClose={() => setSeriesSettingsOpen(false)}>
+          <div style={seriesSettingsWindowBodyStyle}>
+            <div style={seriesSettingsTabsStyle(seriesSettingExchanges.length)}>
+              {seriesSettingExchanges.map((exchange) => (
+                <button
+                  key={exchange}
+                  type="button"
+                  style={seriesSettingsTabButtonStyle(seriesSettingsExchange === exchange)}
+                  onClick={() => setSeriesSettingsExchange(exchange)}
+                >
+                  {exchange === 'all' ? 'All' : exchange}
+                </button>
+              ))}
+            </div>
+            <div style={seriesSettingsHelpStyle}>
+              Show controls which series appear in the filter menu. Default controls which series are selected when the app starts.
+            </div>
+            <div style={seriesSettingsTableStyle}>
+              <div style={seriesSettingsTableHeaderStyle}>
+                <span>Series</span>
+                <span>Show</span>
+                <span>Default</span>
+              </div>
+              {seriesSettingsLoading ? (
+                <div style={seriesSettingsEmptyStyle}>Loading series...</div>
+              ) : seriesSettingsOptions.length ? (
+                seriesSettingsOptions.map((option) => {
+                  const visible = (seriesSettingsDraft.visibleSeriesByExchange[seriesSettingsExchange] ?? []).includes(option.value);
+                  const selectedByDefault =
+                    (seriesSettingsDraft.defaultSelectedSeriesByExchange[seriesSettingsExchange] ?? []).includes(option.value);
+                  return (
+                    <label key={option.value} style={seriesSettingsRowStyle}>
+                      <span>{option.label}</span>
+                      <input
+                        type="checkbox"
+                        checked={visible}
+                        onChange={() => toggleSettingsSeriesVisible(option.value)}
+                      />
+                      <input
+                        type="checkbox"
+                        checked={selectedByDefault}
+                        disabled={!visible}
+                        onChange={() => toggleSettingsSeriesDefault(option.value)}
+                      />
+                    </label>
+                  );
+                })
+              ) : (
+                <div style={seriesSettingsEmptyStyle}>No series found for this exchange.</div>
+              )}
+            </div>
+            <div style={seriesSettingsFooterStyle}>
+              <button type="button" style={seriesSettingsSecondaryButtonStyle} onClick={resetSeriesSettings}>
+                Reset
+              </button>
+              <button type="button" style={seriesSettingsPrimaryButtonStyle} onClick={applySeriesSettings}>
+                Apply
+              </button>
+            </div>
+          </div>
+        </SymbolSeriesSettingsWindow>
+      ) : null}
     </aside>
   );
 }
@@ -3024,49 +3014,16 @@ function exchangeSegmentButtonStyle(active: boolean): React.CSSProperties {
   };
 }
 
-const settingsOverlayStyle: React.CSSProperties = {
-  position: 'fixed',
-  inset: 0,
-  zIndex: 10000,
-  display: 'flex',
-  alignItems: 'flex-start',
-  justifyContent: 'flex-start',
-  padding: '86px 0 0 44px',
-  background: 'var(--overlay-bg)',
-};
-
-const seriesSettingsDialogStyle: React.CSSProperties = {
-  width: 300,
-  maxHeight: 'min(520px, calc(100vh - 110px))',
+// PW3: fills the Series Settings window body.
+const seriesSettingsWindowBodyStyle: React.CSSProperties = {
+  height: '100%',
+  minHeight: 0,
   display: 'flex',
   flexDirection: 'column',
   gap: 10,
   padding: 10,
-  border: '1px solid var(--border2)',
-  borderRadius: 8,
   background: 'var(--bg2)',
-  boxShadow: 'var(--shadow-lg)',
   overflow: 'hidden',
-};
-
-const seriesSettingsHeaderStyle: React.CSSProperties = {
-  display: 'flex',
-  alignItems: 'center',
-  justifyContent: 'space-between',
-  gap: 8,
-  color: 'var(--text)',
-  fontSize: 13,
-};
-
-const seriesSettingsCloseButtonStyle: React.CSSProperties = {
-  height: 24,
-  width: 26,
-  padding: 0,
-  border: '1px solid var(--border2)',
-  borderRadius: 4,
-  background: 'var(--bg3)',
-  color: 'var(--text-dim)',
-  cursor: 'pointer',
 };
 
 function seriesSettingsTabsStyle(optionCount: number): React.CSSProperties {

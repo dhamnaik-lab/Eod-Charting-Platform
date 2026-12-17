@@ -1,15 +1,19 @@
-import { useDeferredValue, useEffect, useMemo, useState, useRef } from 'react';
+import { useDeferredValue, useEffect, useMemo, useState, useRef, type MutableRefObject } from 'react';
 import { useDialogFocus } from '@/features/app/useDialogFocus';
 
 import type { ChartCompareOverlay } from '@/engine/types';
 import type { InstrumentSummary } from '@/platform';
 import { useChartStore } from '@/store/chartStore';
 
-interface CompareOverlayDialogProps {
+export interface CompareOverlayDialogProps {
   compareOverlays: ChartCompareOverlay[];
   onAdd: (instrument: InstrumentSummary) => void;
   onRemove: (compareId: string) => void;
   onClose: () => void;
+  /** PW3: rendered inside a FloatingWindow (no backdrop, own title, close button or focus trap). */
+  embedded?: boolean;
+  /** PW3: receives the dialog's close (clears the search first) for the window's close button. */
+  closeRequestRef?: MutableRefObject<(() => void) | null>;
 }
 
 export function CompareOverlayDialog({
@@ -17,6 +21,8 @@ export function CompareOverlayDialog({
   onAdd,
   onRemove,
   onClose,
+  embedded = false,
+  closeRequestRef,
 }: CompareOverlayDialogProps) {
   const runSearch = useChartStore((state) => state.runSearch);
   const clearSearch = useChartStore((state) => state.clearSearch);
@@ -65,8 +71,9 @@ export function CompareOverlayDialog({
     clearSearch();
     onClose();
   };
+  if (closeRequestRef) closeRequestRef.current = handleClose;
   const dialogRef = useRef<HTMLDivElement>(null);
-  useDialogFocus(dialogRef, handleClose);
+  useDialogFocus(dialogRef, handleClose, true, !embedded);
 
   const handleAdd = () => {
     if (!selectedResult) {
@@ -78,21 +85,26 @@ export function CompareOverlayDialog({
     onClose();
   };
 
-  return (
-    <div style={dialogBackdropStyle} onMouseDown={handleClose}>
-      <div ref={dialogRef} role="dialog" aria-modal="true" aria-label="Compare" tabIndex={-1}
-        style={dialogPanelStyle} onMouseDown={(event) => event.stopPropagation()}>
+  const subhead = (
+    <div style={dialogSubheadStyle}>
+      Add up to three local EOD compare overlays. Lines are rebased from the first visible bar.
+    </div>
+  );
+  const content = (
+    <>
+        {embedded ? (
+          <div style={dialogHeaderStyle}>{subhead}</div>
+        ) : (
         <div style={dialogHeaderStyle}>
           <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
             <strong style={{ fontSize: 18, color: 'var(--text)' }}>Compare</strong>
-            <div style={dialogSubheadStyle}>
-              Add up to three local EOD compare overlays. Lines are rebased from the first visible bar.
-            </div>
+            {subhead}
           </div>
           <button type="button" style={dialogCloseStyle} onClick={handleClose}>
             x
           </button>
         </div>
+        )}
 
         <div style={dialogBodyStyle}>
           <div style={activeCompareShellStyle}>
@@ -212,10 +224,37 @@ export function CompareOverlayDialog({
             Add Compare
           </button>
         </div>
+    </>
+  );
+
+  if (embedded) {
+    return (
+      <div ref={dialogRef} tabIndex={-1} style={embeddedPanelStyle}>
+        {content}
+      </div>
+    );
+  }
+
+  return (
+    <div style={dialogBackdropStyle} onMouseDown={handleClose}>
+      <div ref={dialogRef} role="dialog" aria-modal="true" aria-label="Compare" tabIndex={-1}
+        style={dialogPanelStyle} onMouseDown={(event) => event.stopPropagation()}>
+        {content}
       </div>
     </div>
   );
 }
+
+// PW3: fills the FloatingWindow body.
+const embeddedPanelStyle: React.CSSProperties = {
+  height: '100%',
+  minHeight: 0,
+  display: 'flex',
+  flexDirection: 'column',
+  background: 'var(--bg2)',
+  overflow: 'auto',
+  outline: 'none',
+};
 
 const dialogBackdropStyle: React.CSSProperties = {
   position: 'fixed',

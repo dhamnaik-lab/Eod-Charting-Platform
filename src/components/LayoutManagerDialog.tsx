@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, type MutableRefObject } from 'react';
 import { getDesktopApi } from '@/platform';
 import { serializeWorkspaceState } from '@/features/workspace/workspacePersistence';
 import { useChartStore } from '@/store/chartStore';
@@ -8,11 +8,15 @@ interface SavedLayout {
   timestamp: string;
 }
 
-interface LayoutManagerDialogProps {
+export interface LayoutManagerDialogProps {
   onClose: () => void;
+  /** PW3: rendered inside a FloatingWindow (no backdrop, own title or close button). */
+  embedded?: boolean;
+  /** PW3: receives the guarded close (cancels an open delete confirmation first). */
+  closeRequestRef?: MutableRefObject<(() => void) | null>;
 }
 
-export function LayoutManagerDialog({ onClose }: LayoutManagerDialogProps) {
+export function LayoutManagerDialog({ onClose, embedded = false, closeRequestRef }: LayoutManagerDialogProps) {
   const api = getDesktopApi();
   const chartTabs = useChartStore((state) => state.chartTabs);
   const activeChartTabId = useChartStore((state) => state.activeChartTabId);
@@ -84,14 +88,15 @@ export function LayoutManagerDialog({ onClose }: LayoutManagerDialogProps) {
     }
   };
 
-  return (
-    <div style={overlayStyle} onMouseDown={onClose}>
-      <div style={windowStyle} onMouseDown={(e) => e.stopPropagation()}>
-        <div style={headerStyle}>
-          <h2 style={titleStyle}>Chart Layouts</h2>
-          <button style={closeButtonStyle} onClick={onClose}>×</button>
-        </div>
+  // PW3: the window's close button and Escape cancel an open delete confirmation first.
+  if (closeRequestRef) {
+    closeRequestRef.current = () => {
+      if (layoutPendingDelete) setLayoutPendingDelete(null);
+      else onClose();
+    };
+  }
 
+  const body = (
         <div style={contentStyle}>
           <div style={saveSectionStyle}>
             <h3 style={sectionTitleStyle}>Save Current Layout</h3>
@@ -150,8 +155,8 @@ export function LayoutManagerDialog({ onClose }: LayoutManagerDialogProps) {
             )}
           </div>
         </div>
-      </div>
-      {layoutPendingDelete ? (
+  );
+  const deleteConfirmation = layoutPendingDelete ? (
         <div style={confirmBackdropStyle} onMouseDown={() => setLayoutPendingDelete(null)}>
           <div style={confirmDialogStyle} onMouseDown={(event) => event.stopPropagation()}>
             <div style={confirmTitleStyle}>Delete Layout</div>
@@ -168,10 +173,41 @@ export function LayoutManagerDialog({ onClose }: LayoutManagerDialogProps) {
             </div>
           </div>
         </div>
-      ) : null}
+  ) : null;
+
+  if (embedded) {
+    return (
+      <div style={embeddedPanelStyle}>
+        {body}
+        {deleteConfirmation}
+      </div>
+    );
+  }
+
+  return (
+    <div style={overlayStyle} onMouseDown={onClose}>
+      <div style={windowStyle} onMouseDown={(e) => e.stopPropagation()}>
+        <div style={headerStyle}>
+          <h2 style={titleStyle}>Chart Layouts</h2>
+          <button style={closeButtonStyle} onClick={onClose}>×</button>
+        </div>
+
+        {body}
+      </div>
+      {deleteConfirmation}
     </div>
   );
 }
+
+// PW3: fills the FloatingWindow body.
+const embeddedPanelStyle: React.CSSProperties = {
+  height: '100%',
+  minHeight: 0,
+  display: 'flex',
+  flexDirection: 'column',
+  backgroundColor: 'var(--bg2)',
+  overflow: 'auto',
+};
 
 const overlayStyle: React.CSSProperties = {
   position: 'fixed',

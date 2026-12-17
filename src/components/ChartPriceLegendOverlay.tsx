@@ -17,7 +17,7 @@ import type { ChartLayout } from "@/engine/ChartEngine";
 import { getCompactIndicatorDisplayLabel } from "@/indicators/catalog";
 import { getIndicatorPaneScaleStatus } from '@/features/charts/indicatorPaneScaleStatusService';
 import { resolveExchangeProfile } from "@/plugins/exchangeProfiles";
-import { CustomFormulaDialog } from "./CustomFormulaDialog";
+import { CustomFormulaWindow } from "./CustomFormulaWindow";
 import { IndicatorSettingsWindow } from "./IndicatorSettingsWindow";
 interface ChartPriceLegendOverlayProps {
   instrument: { symbol: string; exchange: string } | null;
@@ -219,7 +219,7 @@ export function ChartPriceLegendOverlay({
     return null;
   }
   const settingsDialog = activeIndicator?.kind === "CUSTOM" ? (
-    <CustomFormulaDialog
+    <CustomFormulaWindow
       indicator={activeIndicator}
       onSubmit={(draft) => {
         onSaveIndicator({ ...activeIndicator, ...draft });

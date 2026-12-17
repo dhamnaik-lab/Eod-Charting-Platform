@@ -59,8 +59,8 @@ import { buildScannerPatternMapEntries } from '@/features/scanner/scannerPattern
 import type { EodBar, ScannerResult } from '@/features/scanner/types';
 import { detectPatterns, SUPPORTED_PATTERNS } from '@/engine/Patterns';
 import { ChartHeader } from './ChartHeader';
-import { CustomFormulaDialog } from './CustomFormulaDialog';
-import { CompareOverlayDialog } from './CompareOverlayDialog';
+import { CustomFormulaWindow } from './CustomFormulaWindow';
+import { CompareOverlayWindow } from './CompareOverlayWindow';
 
 export { DEFAULT_TOOLBAR_CHART_PATTERN_IDS };
 export const AUTO_CHART_PATTERN_DEBOUNCE_MS = 150;
@@ -1011,7 +1011,7 @@ export function Toolbar() {
       </div>
 
       {customFormulaCreateOpen ? (
-        <CustomFormulaDialog
+        <CustomFormulaWindow
           onSubmit={(draft) => {
             addCustomFormulaIndicator(draft);
             closeCustomFormulaDialog();
@@ -1021,7 +1021,7 @@ export function Toolbar() {
       ) : null}
 
       {compareDialogOpen ? (
-        <CompareOverlayDialog
+        <CompareOverlayWindow
           compareOverlays={activeTab?.compareOverlays ?? []}
           onAdd={(instrument) => void addCompareOverlay(instrument)}
           onRemove={removeCompareOverlay}
