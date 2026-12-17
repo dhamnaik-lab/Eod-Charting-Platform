@@ -461,6 +461,20 @@ const schemas: Record<DrawingKind, DrawingStyleSchema> = {
     [fill('shoulders', 'Shoulders Fill', { defaultVisible: true, defaultOpacity: 0.10 })],
     { supportsLabelStyle: true },
   ),
+  doubleTopBottomPattern: baseSchema(
+    'doubleTopBottomPattern',
+    'multi-anchor',
+    [slot('outline', 'Pattern Lines', 'primary'), slot('neckline', 'Neckline', 'secondary', { defaultLineStyle: 'dashed' })],
+    [fill('pattern', 'Pattern Fill', { defaultVisible: true, defaultOpacity: 0.10 })],
+    { supportsLabelStyle: true },
+  ),
+  tripleTopBottomPattern: baseSchema(
+    'tripleTopBottomPattern',
+    'multi-anchor',
+    [slot('outline', 'Pattern Lines', 'primary'), slot('neckline', 'Neckline', 'secondary', { defaultLineStyle: 'dashed' })],
+    [fill('pattern', 'Pattern Fill', { defaultVisible: true, defaultOpacity: 0.10 })],
+    { supportsLabelStyle: true },
+  ),
   elliottImpulse: baseSchema(
     'elliottImpulse',
     'multi-anchor',

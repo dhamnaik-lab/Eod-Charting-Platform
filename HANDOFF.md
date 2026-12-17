@@ -1,3 +1,11 @@
+## Chart Patterns follow-ups: WM01 filled W / M drawing — In progress on `claude/patterns-followups-36830c` (17 December 2026 IST)
+
+- **WM01 (implemented, owner validation pending):** Double/Triple Tops and Bottoms draw as a filled W / M (new drawing kinds `doubleTopBottomPattern` / `tripleTopBottomPattern`): start → pivots and the peaks between them → breakout, with L1/N/L2 badges and a dashed neckline. The overlay drops the base box. Keep as drawing gives the same shape. TypeScript only; detection and Rust unchanged. [Record](docs/changes/2026-12-17_WM01_DOUBLE_TRIPLE_FILLED_W_M_DRAWING.md)
+- **Resume point:** owner runs the WM01 command (build, typecheck, focused Vitest) and commits; then PR, then a portable rebuild to see it on screen.
+- **Affected paths:** `src/engine/{types,DrawingMetadata,DrawingMultiAnchorGeometry,DrawingStyleSchema,Renderer}.ts`, `src/components/ChartCanvas.tsx`, `src/features/chartPatterns/patternToDrawings.ts`, tests `reversalShapeWM01.test.ts` and `DrawingStyleSchema.test.ts`.
+- **Backup:** `backups/pre_opencode_changes_20261217_134604_WM01_reversal_shape` (in the worktree).
+- **Next (open):** (2) the missed TCS Rising Wedge (read-only investigation first); (3) whole-chart pattern scan sized to the visible range; (4) popups as full windows (audit first).
+
 ## Chart Patterns Escape, medium Double/Triple pass and Auto Draw: ESC01, MED01, MED02, AD1-AD3 — Merged on `main @ 0d892d8` (17 December 2026 IST)
 
 **Six PRs merged on 17 December 2026 (CI passed on each):** ESC01 `1f09b8c` (PR #252), MED01 `4e8c625` (PR #253), MED02 `450505c` (PR #254), AD1 `c27e796` (PR #255), AD2 `1bd52e8` (PR #256), AD3 `0d892d8` (PR #257). MED01 and MED02 change TypeScript and Rust together; the others are TypeScript/React only.

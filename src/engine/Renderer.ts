@@ -1601,6 +1601,12 @@ export function drawDrawing(
     return;
   }
 
+  if (drawing.kind === 'doubleTopBottomPattern' || drawing.kind === 'tripleTopBottomPattern') {
+    drawReversalShapePattern(ctx, drawing, scaleX, scaleY, selected);
+    ctx.restore();
+    return;
+  }
+
   if (drawing.kind === 'elliottImpulse') {
     drawElliottImpulse(ctx, drawing, scaleX, scaleY, selected);
     ctx.restore();
@@ -2532,6 +2538,75 @@ function drawHeadAndShouldersPattern(
   points.forEach((p, idx) => {
     if (idx < labels.length) {
       drawPatternPointBadge(ctx, p, labels[idx], lineStyle.color);
+    }
+  });
+
+  drawMultiAnchorHandles(ctx, points, drawing.color, selected);
+  ctx.restore();
+}
+
+/**
+ * WM01: Double / Triple Top and Bottom as a filled W or M. Anchors run
+ * start → pivot → peak → pivot (→ peak → pivot) → end. A W (bottom) has its first
+ * pivot below the first peak; an M (top) above. The neckline is horizontal at the
+ * highest inner peak of a W (lowest inner trough of an M), from the first peak to the end.
+ */
+function drawReversalShapePattern(
+  ctx: CanvasRenderingContext2D,
+  drawing: Extract<ChartDrawing, { kind: 'doubleTopBottomPattern' | 'tripleTopBottomPattern' }>,
+  scaleX: ScaleX,
+  scaleY: ScaleY,
+  selected: boolean,
+): void {
+  const points = toMultiAnchorPixels(drawing, scaleX, scaleY);
+  if (points.length < 2) return;
+  const anchors = drawing.anchors;
+  const isBottom = anchors.length >= 3 ? anchors[1].price < anchors[2].price : true;
+  const pivotLetter = isBottom ? 'L' : 'H';
+  const triple = drawing.kind === 'tripleTopBottomPattern';
+  const labels = triple
+    ? ['', `${pivotLetter}1`, 'N1', `${pivotLetter}2`, 'N2', `${pivotLetter}3`, '']
+    : ['', `${pivotLetter}1`, 'N', `${pivotLetter}2`, ''];
+  const lineStyle = resolveDrawingLinePresentationForSlot(drawing, 'outline');
+  const necklineStyle = resolveDrawingLinePresentationForSlot(drawing, 'neckline');
+  const fillStyle = resolveDrawingFillPresentationForSlot(drawing, 'pattern');
+
+  ctx.save();
+  if (fillStyle.visible && fillStyle.opacity > 0 && points.length >= 3) {
+    ctx.fillStyle = fillStyle.color;
+    ctx.beginPath();
+    ctx.moveTo(points[0].x, points[0].y);
+    points.slice(1).forEach((p) => ctx.lineTo(p.x, p.y));
+    ctx.closePath();
+    ctx.fill();
+  }
+
+  strokeDrawingPathWithPresentation(ctx, lineStyle, () => {
+    ctx.moveTo(points[0].x, points[0].y);
+    points.slice(1).forEach((p) => ctx.lineTo(p.x, p.y));
+  });
+
+  const peakIndexes = triple ? [2, 4] : [2];
+  const peaks = peakIndexes.filter((i) => i < points.length - 1);
+  if (peaks.length > 0) {
+    const necklinePeak = peaks.reduce((best, i) => {
+      if (best < 0) return i;
+      return isBottom
+        ? (anchors[i].price > anchors[best].price ? i : best)
+        : (anchors[i].price < anchors[best].price ? i : best);
+    }, -1);
+    const y = points[necklinePeak].y;
+    strokeDrawingSegmentWithPresentation(
+      ctx,
+      { start: { x: points[peaks[0]].x, y }, end: { x: points[points.length - 1].x, y } },
+      necklineStyle,
+    );
+  }
+
+  points.forEach((p, idx) => {
+    const label = labels[idx];
+    if (label) {
+      drawPatternPointBadge(ctx, p, label, lineStyle.color);
     }
   });
 

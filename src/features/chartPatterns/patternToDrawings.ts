@@ -179,6 +179,76 @@ function buildHeadAndShouldersAnchors(
   return anchors;
 }
 
+/**
+ * WM01: anchors of the filled W / M for a Double or Triple Top / Bottom:
+ * start → pivot → peak → pivot (→ peak → pivot) → end.
+ * - start: the highest high (W) or lowest low (M) in the bars before the first pivot,
+ *   looking back as far as the gap between the first two pivots;
+ * - peaks: the highest high (W) or lowest low (M) strictly between each pair of pivots;
+ * - end: the first close beyond the neckline after the last pivot, at the neckline price;
+ *   if none up to the detection bar (still developing), the detection bar at its close.
+ * Returns null when any point cannot be placed in time order (the generic drawing is used).
+ * `geometryToMultiAnchorDrawing` in ChartCanvas.tsx applies the same rules inline.
+ */
+export function buildReversalShapeAnchors(
+  bars: readonly OHLCBar[],
+  geometry: ChartPatternGeometry,
+  detectionDate: string,
+): { kind: 'doubleTopBottomPattern' | 'tripleTopBottomPattern'; anchors: DrawingAnchor[] } | null {
+  if (geometry.family !== 'double-top-bottom' && geometry.family !== 'triple-top-bottom') return null;
+  const count = geometry.family === 'triple-top-bottom' ? 3 : 2;
+  const pivots = (geometry.pivotMarkers ?? []).filter((pivot) => pivot.role !== 'breakout' && (pivot.kind === 'low' || pivot.kind === 'high'));
+  if (pivots.length !== count || pivots.some((pivot) => pivot.kind !== pivots[0]!.kind)) return null;
+  const isBottom = pivots[0]!.kind === 'low';
+  const neckline = geometry.trendLines?.find((line) => line.id === 'confirmation-level')?.start.price;
+  if (!isPositivePrice(neckline)) return null;
+  if (pivots.some((pivot) => !isPositivePrice(pivot.price))) return null;
+  const pivotIdx = pivots.map((pivot) => findPatternBarIndex(bars, pivot.date));
+  if (pivotIdx.some((index) => index < 0)) return null;
+  for (let i = 1; i < pivotIdx.length; i += 1) {
+    if (!(pivotIdx[i - 1]! < pivotIdx[i]!)) return null;
+  }
+  const lastPivotIdx = pivotIdx[count - 1]!;
+  const endLimit = findPatternBarIndex(bars, detectionDate);
+  if (endLimit <= lastPivotIdx) return null;
+  const priceAt = (index: number): number => (isBottom ? bars[index]!.high : bars[index]!.low);
+  const extremeIn = (from: number, to: number): number => {
+    let best = -1;
+    for (let k = Math.max(0, from); k <= to && k < bars.length; k += 1) {
+      const value = priceAt(k);
+      if (!Number.isFinite(value)) continue;
+      if (best < 0 || (isBottom ? value > priceAt(best) : value < priceAt(best))) best = k;
+    }
+    return best;
+  };
+  const anchorAt = (barIndex: number, price: number): DrawingAnchor => {
+    const timestamp = bars[barIndex]?.timestamp;
+    return typeof timestamp === 'number' ? { barIndex, price, timestamp } : { barIndex, price };
+  };
+  const startIdx = extremeIn(pivotIdx[0]! - (pivotIdx[1]! - pivotIdx[0]!), pivotIdx[0]! - 1);
+  if (startIdx < 0) return null;
+  const anchors: DrawingAnchor[] = [anchorAt(startIdx, priceAt(startIdx))];
+  for (let i = 0; i < count; i += 1) {
+    anchors.push(anchorAt(pivotIdx[i]!, pivots[i]!.price));
+    if (i < count - 1) {
+      const peakIdx = extremeIn(pivotIdx[i]! + 1, pivotIdx[i + 1]! - 1);
+      if (peakIdx < 0) return null;
+      anchors.push(anchorAt(peakIdx, priceAt(peakIdx)));
+    }
+  }
+  let end = anchorAt(endLimit, bars[endLimit]!.close);
+  for (let k = lastPivotIdx + 1; k <= endLimit; k += 1) {
+    const close = bars[k]!.close;
+    if (Number.isFinite(close) && (isBottom ? close > neckline : close < neckline)) {
+      end = anchorAt(k, neckline);
+      break;
+    }
+  }
+  if (!Number.isFinite(end.price)) return null;
+  anchors.push(end);
+  return { kind: count === 3 ? 'tripleTopBottomPattern' : 'doubleTopBottomPattern', anchors };
+}
+
 type AnchoredDrawing = Extract<ChartDrawing, { startIndex: number; endIndex: number }>;
 
 function withTimestamps(drawing: AnchoredDrawing, bars: readonly OHLCBar[]): ChartDrawing {
@@ -217,8 +287,13 @@ export function buildKeptPatternDrawings(
     if (index >= 0 && index < firstIndex) firstIndex = index;
   };
 
+  const headAndShoulders = geometry ? buildHeadAndShouldersAnchors(bars, geometry) : null;
+  const reversalShape = geometry && !headAndShoulders ? buildReversalShapeAnchors(bars, geometry, source.date) : null;
+
   geometry?.zones?.forEach((zone) => {
     if (!isPositivePrice(zone.low) || !isPositivePrice(zone.high) || !shouldDrawPatternZone(zone, geometry)) return;
+    // WM01: the filled W / M replaces the flat base box.
+    if (reversalShape && zone.role === 'base') return;
     const startIndex = findPatternBarIndex(bars, zone.startDate);
     const zoneEndIndex = findPatternBarIndex(bars, zone.endDate);
     const low = Math.min(zone.low, zone.high);
@@ -246,7 +321,6 @@ export function buildKeptPatternDrawings(
     );
   });
 
-  const headAndShoulders = geometry ? buildHeadAndShouldersAnchors(bars, geometry) : null;
   if (headAndShoulders) {
     headAndShoulders.slice(0, 5).forEach((anchor) => {
       noteIndex(anchor.barIndex);
@@ -256,6 +330,20 @@ export function buildKeptPatternDrawings(
       id: `${prefix}:head-and-shoulders`,
       kind: 'headAndShouldersPattern',
       anchors: headAndShoulders,
+      color,
+      lineWidth: 1.5,
+      lineStyle: 'solid',
+      locked: false,
+    });
+  } else if (reversalShape) {
+    reversalShape.anchors.forEach((anchor) => {
+      noteIndex(anchor.barIndex);
+      prices.push(anchor.price);
+    });
+    drawings.push({
+      id: `${prefix}:reversal-shape`,
+      kind: reversalShape.kind,
+      anchors: reversalShape.anchors,
       color,
       lineWidth: 1.5,
       lineStyle: 'solid',
@@ -293,6 +381,7 @@ export function buildKeptPatternDrawings(
   // A drawn resistance, support or neckline already marks the breakout, as on the overlay.
   const hasConfirmationLine = Boolean(
     headAndShoulders ||
+      reversalShape ||
       geometry?.trendLines?.some(
         (line) => line.role === 'resistance' || line.role === 'support' || line.role === 'neckline',
       ),
