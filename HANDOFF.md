@@ -1,14 +1,15 @@
-## Chart Patterns follow-ups: WM01, MW01, VS1, VS2 merged; VS3 on-screen fixes (17 December 2026 IST)
+## Chart Patterns follow-ups: WM01, MW01, VS1-VS3 merged; item 4 PW1 popup windows (17 December 2026 IST)
 
 - **WM01, merged:** `main @ 2917011` (PR #259). Double/Triple Tops and Bottoms draw as a filled W / M (new drawing kinds `doubleTopBottomPattern` and `tripleTopBottomPattern`). [Record](docs/changes/2026-12-17_WM01_DOUBLE_TRIPLE_FILLED_W_M_DRAWING.md)
 - **MW01, merged:** `main @ 7ac085b` (PR #260; all CI passed, including the native checks on Windows and macOS). The medium Rising/Falling Wedge pass (31-160 bars) runs in TypeScript and Rust when the 17-bar pass finds nothing. TCS on 16 Dec shows a developing Rising Wedge from 8 Oct, breakdown 2,462.63. [Record](docs/changes/2026-12-17_MW01_MEDIUM_WEDGE_PASS.md)
 - **VS1, merged:** `main @ 2b50155` (PR #261). `src/features/chartPatterns/visibleScan.ts`: Auto Draw zigzag swings at up to three sizes over the visible range, swing-shape rules for 12 patterns, existing quality score and lifecycle, non-overlapping selection. [Record](docs/changes/2026-12-17_VS1_VISIBLE_RANGE_PATTERN_SCAN_ENGINE.md)
 - **VS2, merged:** `main @ 4083b5f` (PR #262). The Chart Patterns Mode list has "Visible range (auto size)" and a "Show nested patterns" option. Every chosen pattern is drawn in full, and with Auto on it rescans on pan or zoom. [Record](docs/changes/2026-12-17_VS2_VISIBLE_RANGE_TOOLBAR_MODE.md)
-- **VS3 (implemented, owner validation pending):** branch `claude/vs3-visible-scan-tuning`. On-screen check of WM01, MW01 and VS2 on TCS and INFY (all working), then four fixes: W/M, Head & Shoulders and XABCD fills now honour their opacity (they were solid); Visible range overlap uses the drawn span; the W/M start looks back at most half the pivot gap; level labels show two decimals. [Record](docs/changes/2026-12-17_VS3_VISIBLE_SCAN_ON_SCREEN_FIXES.md)
-- **Resume point:** owner runs the VS3 command and commits; then PR, merge, portable rebuild and a look at TCS and INFY in Visible range mode (fills should be translucent). Then item 4.
+- **VS3, merged:** `main @ cc3be20` (PR #263). On-screen check of WM01, MW01 and VS2 (working), then translucent W/M, Head & Shoulders and XABCD fills, Visible range overlap by drawn span, a shorter W/M lead-in, and 2-decimal level labels. [Record](docs/changes/2026-12-17_VS3_VISIBLE_SCAN_ON_SCREEN_FIXES.md)
+- **PW1 (implemented, owner validation pending):** branch `claude/item4-popup-windows`. Popup audit: 17 are already full windows, 9 to convert in 3 batches, confirmations and approval-flow dialogs stay blocking. Batch 1: the Chart Patterns settings open as a full app window (`ToolbarChartPatternSettingsWindow.tsx`). [Record](docs/changes/2026-12-17_PW1_CHART_PATTERN_SETTINGS_WINDOW.md)
+- **Resume point:** owner runs the PW1 command and commits; then PR and merge. Next: batch 2 (Chart settings, Indicator settings, Drawing properties), then batch 3 (Compare overlay, Custom formula, Layout manager, Pattern quick view, Symbol series settings). Each is design-first.
 - **Portable build:** rebuild from `main` (at or after `7ac085b`) to see WM01 and MW01 on screen (TCS daily: a filled W from April to the 21 Oct breakout; a developing Rising Wedge from 8 Oct).
 - **Backups:** `backups/pre_opencode_changes_20261217_134604_WM01_reversal_shape`, `..._135856_MW01_medium_wedge`, `..._145945_VS1_visible_scan`, `..._151544_VS2_visible_toolbar_mode` (inside the worktree).
-- **Next (open):** item 4 popups as full windows (audit first). Known small issue: a pattern label near the top of the chart can overlap the price header.
+- **Next (open):** item 4 batches 2 and 3. Known small issue: a pattern label near the top of the chart can overlap the price header.
 
 ## Chart Patterns Escape, medium Double/Triple pass and Auto Draw: ESC01, MED01, MED02, AD1-AD3 — Merged on `main @ 0d892d8` (17 December 2026 IST)
 

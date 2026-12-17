@@ -80,6 +80,12 @@ export interface ToolbarChartPatternSettingsDialogProps {
   onChangeIds: (nextIds: string[], isDefault?: boolean) => void;
   onClose: () => void;
   onScanNow: () => void;
+  /**
+   * PW1: rendered inside its FloatingWindow (`ToolbarChartPatternSettingsWindow`): no backdrop,
+   * own title bar or focus trap; the window provides drag, resize, minimize, maximize, close
+   * and Escape.
+   */
+  embedded?: boolean;
 }
 
 export function ToolbarChartPatternSettingsDialog({
@@ -94,6 +100,7 @@ export function ToolbarChartPatternSettingsDialog({
   onChangeIds,
   onClose,
   onScanNow,
+  embedded = false,
 }: ToolbarChartPatternSettingsDialogProps) {
   const [setMessage, setSetMessage] = useState<string | null>(null);
   const [nameMode, setNameMode] = useState<'new' | 'rename' | null>(null);
@@ -104,7 +111,8 @@ export function ToolbarChartPatternSettingsDialog({
   // ESC01: Escape closes the window and focus returns to the ⚙ button that opened it.
   // Kept after the useState calls so the Toolbar test harnesses keep their hook slot order.
   const dialogRef = useRef<HTMLDivElement>(null);
-  useDialogFocus(dialogRef, onClose);
+  // PW1: inside its window the FloatingWindow handles focus and Escape (same hook, non-modal).
+  useDialogFocus(dialogRef, onClose, true, !embedded);
 
   const enabledSet = new Set(enabledIds);
   const enabledScaleSet = new Set<ChartPatternScale>(preferences.enabledScales);
@@ -264,18 +272,7 @@ export function ToolbarChartPatternSettingsDialog({
     );
   };
 
-  return (
-    <div
-      ref={dialogRef}
-      role="dialog"
-      aria-modal="true"
-      aria-label="Chart Patterns Settings"
-      data-testid="toolbar-chart-pattern-settings"
-      onMouseDown={(e) => e.stopPropagation()}
-      style={backdropStyle}
-      onClick={onClose}
-    >
-      <div style={panelStyle} onClick={(e) => e.stopPropagation()}>
+  const header = embedded ? null : (
         <div style={headerStyle}>
           <div style={{ fontWeight: 700, fontSize: 13 }}>
             Chart Patterns Settings ({enabledIds.length} / {chartPatternScannerDefinitions.length})
@@ -284,7 +281,9 @@ export function ToolbarChartPatternSettingsDialog({
             ✕
           </button>
         </div>
+  );
 
+  const body = (
         <div style={bodyStyle}>
           <div style={rowStyle}>
             <label style={fieldStyle}>
@@ -651,10 +650,45 @@ export function ToolbarChartPatternSettingsDialog({
             </div>
           </details>
         </div>
+  );
+
+  if (embedded) {
+    return (
+      <div ref={dialogRef} data-testid="toolbar-chart-pattern-settings" style={embeddedRootStyle}>
+        {body}
+      </div>
+    );
+  }
+
+  return (
+    <div
+      ref={dialogRef}
+      role="dialog"
+      aria-modal="true"
+      aria-label="Chart Patterns Settings"
+      data-testid="toolbar-chart-pattern-settings"
+      onMouseDown={(e) => e.stopPropagation()}
+      style={backdropStyle}
+      onClick={onClose}
+    >
+      <div style={panelStyle} onClick={(e) => e.stopPropagation()}>
+        {header}
+        {body}
       </div>
     </div>
   );
 }
+
+// PW1: fills the FloatingWindow body; the settings scroll inside it.
+const embeddedRootStyle: CSSProperties = {
+  display: 'flex',
+  flexDirection: 'column',
+  height: '100%',
+  minHeight: 0,
+  background: 'var(--bg2)',
+  color: 'var(--text)',
+  overflow: 'auto',
+};
 
 const backdropStyle: CSSProperties = {
   position: 'fixed',
