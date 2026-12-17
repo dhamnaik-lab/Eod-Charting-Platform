@@ -2,7 +2,9 @@
 
 ## Status
 
-**Implemented on branch `claude/item4-batch3-windows-43fd1b`** (cut from `origin/main @ 853bce4`). Item 4, batch 3 (the last), owner-approved ("Approve batch 3", 17 December 2026). TypeScript and React only. The agent ran no tests or builds.
+**Merged on `main @ 64daafe`** (PR #266, 17 December 2026; branch `claude/item4-batch3-windows-43fd1b` from `origin/main @ 853bce4`). Item 4, batch 3 (the last), owner-approved ("Approve batch 3"). TypeScript and React only. The agent ran no tests or builds.
+
+**Validation:** owner's Windows run: `npm run build:renderer` PASS, `npm run typecheck:renderer` PASS, 11 focused Vitest files 148/148 PASS. GitHub "Renderer tests, typecheck, build" PASS. The B13 test prints a `NaN` `left` style warning from `ChartPriceLegendOverlay` (not from this change; tests pass).
 
 ## Design audit (read-only)
 
