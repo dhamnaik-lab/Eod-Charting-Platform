@@ -1223,6 +1223,37 @@ export function buildWedgeGeometry(
   patternLabel: string,
   breakoutLevel: number,
 ): ChartPatternGeometry {
+  if (setup.lines) {
+    // MW01: the medium pass's lines, from their first touch to the latest bar.
+    return {
+      family: 'wedge',
+      trendLines: [
+        {
+          id: 'upper-boundary',
+          label: 'Upper wedge boundary',
+          role: 'upper',
+          start: { ...setup.lines.upper.start },
+          end: { ...setup.lines.upper.end },
+          extendRight: false,
+        },
+        {
+          id: 'lower-boundary',
+          label: 'Lower wedge boundary',
+          role: 'lower',
+          start: { ...setup.lines.lower.start },
+          end: { ...setup.lines.lower.end },
+          extendRight: false,
+        },
+      ],
+      labels: [
+        {
+          id: 'pattern',
+          text: patternLabel,
+          point: { date: setup.latest.date, price: breakoutLevel },
+        },
+      ],
+    };
+  }
   const pivots = findLocalPivots(setup.baseBars, 1);
   const highPivots = pivots.filter((p) => p.kind === 'high');
   const lowPivots = pivots.filter((p) => p.kind === 'low');
