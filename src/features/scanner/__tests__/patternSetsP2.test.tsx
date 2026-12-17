@@ -282,4 +282,15 @@ describe('P2: compact settings dialog', () => {
     expect(countChangedPatternFilters(changed)).toBe(2);
     expect(render({ preferences: changed })).toContain('Status, size &amp; drawing (2 changed)');
   });
+
+  it('ESC01: is a modal dialog that Escape closes through the shared focus hook', () => {
+    expect(render()).toMatch(/<div role="dialog" aria-modal="true" aria-label="Chart Patterns Settings"/);
+    const source = readFileSync(resolve(process.cwd(), 'src/components/ToolbarChartPatternSettingsDialog.tsx'), 'utf8');
+    expect(source).toContain('useDialogFocus(dialogRef, onClose);');
+    expect(source).toContain('ref={dialogRef}');
+    // The hook comes after every useState so the Toolbar test harnesses keep their slot order.
+    expect(source.indexOf('useDialogFocus(dialogRef, onClose);')).toBeGreaterThan(
+      source.lastIndexOf('useState<'),
+    );
+  });
 });
