@@ -46,10 +46,8 @@ import {
 import { subscribeAppSettingsChanges } from '@/features/app/appSettingsService';
 import { resolvePatternSetScannerIds, type SavedPatternSet } from '@/features/scanner/patternSets';
 import { readSavedPatternSets } from '@/features/scanner/patternSetStore';
-import {
-  TOOLBAR_PATTERN_SET_CATALOGUE,
-  ToolbarChartPatternSettingsDialog,
-} from './ToolbarChartPatternSettingsDialog';
+import { TOOLBAR_PATTERN_SET_CATALOGUE } from './ToolbarChartPatternSettingsDialog';
+import { ToolbarChartPatternSettingsWindow } from './ToolbarChartPatternSettingsWindow';
 import { AutoDrawButton } from './AutoDrawButton';
 import {
   createChartPatternEvaluationExecutor,
@@ -932,7 +930,8 @@ export function Toolbar() {
         </div>
       </div>
       {chartPatternSettingsOpen ? (
-        <ToolbarChartPatternSettingsDialog
+        // PW1: a full app window (drag, resize, minimize, maximize, close).
+        <ToolbarChartPatternSettingsWindow
           enabledIds={enabledChartPatternIds}
           autoEnabled={autoChartPatternsEnabled}
           preferences={chartPatternPrefs}

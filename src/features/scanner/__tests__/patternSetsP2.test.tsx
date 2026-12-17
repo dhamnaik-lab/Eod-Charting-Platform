@@ -32,6 +32,12 @@ import {
   countChangedPatternFilters,
 } from '@/components/ToolbarChartPatternSettingsDialog';
 import {
+  CHART_PATTERN_SETTINGS_WINDOW_ID,
+  CHART_PATTERN_SETTINGS_WINDOW_TITLE,
+  openChartPatternSettingsWindow,
+} from '@/components/ToolbarChartPatternSettingsWindow';
+import { useWindowStore } from '@/store/windowStore';
+import {
   DAILY_SCAN_ALL_CHART_PATTERNS,
   normalizeDailyScanPatternSet,
   resolveDailyScanSelection,
@@ -181,7 +187,8 @@ describe('P2: toolbar follows a set', () => {
 
   it('wires the saved sets into the toolbar', () => {
     const toolbar = readFileSync(resolve(process.cwd(), 'src/components/Toolbar.tsx'), 'utf8');
-    expect(toolbar).toContain('<ToolbarChartPatternSettingsDialog');
+    // PW1: the settings open in their own app window, which embeds the dialog.
+    expect(toolbar).toContain('<ToolbarChartPatternSettingsWindow');
     expect(toolbar).toContain('resolvePatternSetScannerIds(followedPatternSetId, savedPatternSets, TOOLBAR_PATTERN_SET_CATALOGUE)');
     expect(toolbar).toContain('updateChartPatternPrefs(withToolbarPatternSet(chartPatternPrefs, null));');
     expect(toolbar).not.toContain('function ToolbarChartPatternSettingsModal');
@@ -286,11 +293,47 @@ describe('P2: compact settings dialog', () => {
   it('ESC01: is a modal dialog that Escape closes through the shared focus hook', () => {
     expect(render()).toMatch(/<div role="dialog" aria-modal="true" aria-label="Chart Patterns Settings"/);
     const source = readFileSync(resolve(process.cwd(), 'src/components/ToolbarChartPatternSettingsDialog.tsx'), 'utf8');
-    expect(source).toContain('useDialogFocus(dialogRef, onClose);');
+    // PW1: the hook is off when embedded in its window (the window handles focus and Escape).
+    expect(source).toContain('useDialogFocus(dialogRef, onClose, true, !embedded);');
     expect(source).toContain('ref={dialogRef}');
     // The hook comes after every useState so the Toolbar test harnesses keep their slot order.
-    expect(source.indexOf('useDialogFocus(dialogRef, onClose);')).toBeGreaterThan(
+    expect(source.indexOf('useDialogFocus(dialogRef, onClose, true, !embedded);')).toBeGreaterThan(
       source.lastIndexOf('useState<'),
     );
+  });
+
+  it('PW1: embedded in its window, it has no backdrop, modal marker or own close button', () => {
+    const markup = render({ embedded: true });
+    expect(markup).not.toContain('aria-modal');
+    expect(markup).not.toContain('role="dialog"');
+    expect(markup).not.toContain('aria-label="Close"');
+    expect(markup).not.toContain('rgba(0, 0, 0, 0.45)');
+    expect(markup).toContain('data-testid="toolbar-chart-pattern-settings"');
+    expect(markup).toContain('data-testid="toolbar-chart-pattern-view-mode"');
+    expect(markup).toContain('Scan Active Chart');
+  });
+
+  it('PW1: opens a full window in the window store and closes it again', () => {
+    const close = openChartPatternSettingsWindow(useWindowStore.getState(), { width: 1600, height: 900 });
+    const win = useWindowStore.getState().windows[CHART_PATTERN_SETTINGS_WINDOW_ID]!;
+    expect(win).toMatchObject({
+      title: CHART_PATTERN_SETTINGS_WINDOW_TITLE,
+      isOpen: true,
+      isMinimized: false,
+      minWidth: 520,
+      minHeight: 360,
+      bounds: { x: 460, y: 113, width: 680, height: 560 },
+    });
+    close();
+    expect(useWindowStore.getState().windows[CHART_PATTERN_SETTINGS_WINDOW_ID]!.isOpen).toBe(false);
+    // Reopening keeps the session's size and position.
+    useWindowStore.getState().moveWindow(CHART_PATTERN_SETTINGS_WINDOW_ID, 40, 50);
+    openChartPatternSettingsWindow(useWindowStore.getState(), { width: 1600, height: 900 })();
+    expect(useWindowStore.getState().windows[CHART_PATTERN_SETTINGS_WINDOW_ID]!.bounds).toMatchObject({ x: 40, y: 50 });
+    useWindowStore.getState().unregisterWindow(CHART_PATTERN_SETTINGS_WINDOW_ID);
+
+    const source = readFileSync(resolve(process.cwd(), 'src/components/ToolbarChartPatternSettingsWindow.tsx'), 'utf8');
+    expect(source).toContain('<FloatingWindow id={CHART_PATTERN_SETTINGS_WINDOW_ID} onClose={props.onClose}>');
+    expect(source).toContain('<ToolbarChartPatternSettingsDialog {...props} embedded />');
   });
 });

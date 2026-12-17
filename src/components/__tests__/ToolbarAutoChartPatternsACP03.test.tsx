@@ -122,6 +122,11 @@ vi.mock('@/store/uiStore', () => ({
 vi.mock('@/components/ChartHeader', () => ({ ChartHeader: () => null }));
 vi.mock('@/components/CustomFormulaDialog', () => ({ CustomFormulaDialog: () => null }));
 vi.mock('@/components/CompareOverlayDialog', () => ({ CompareOverlayDialog: () => null }));
+// PW1: the Chart Patterns settings open in a FloatingWindow, whose store hooks cannot run in
+// this hook-slot harness; pass its children through so the settings stay searchable.
+vi.mock('@/components/FloatingWindow', () => ({
+  FloatingWindow: ({ children }: { children?: unknown }) => children ?? null,
+}));
 // P1: these tests cover auto-recognize and one-shot mechanics, which work the same in every
 // mode; they use History (study) with no quality floor, the toolbar's behaviour before P1.
 vi.mock('@/features/chartPatterns/toolbarPreferences', async (importOriginal) => {
