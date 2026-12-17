@@ -633,7 +633,10 @@ export function ChartCanvas({
       items.forEach((item) => addDrawing(item.drawing, tabId ?? undefined));
       clearAutoDrawPreview();
       addToast(
-        `${items.length} Auto Draw ${items.length === 1 ? 'drawing' : 'drawings'} added. Undo removes them one at a time.`,
+        // RF3: one Undo takes off everything applied from this preview.
+        items.length === 1
+          ? '1 Auto Draw drawing added.'
+          : `${items.length} Auto Draw drawings added. One Undo removes them all.`,
         'success',
         'Auto Draw',
       );
@@ -3374,7 +3377,8 @@ function buildScannerOverlayDrawings(
           kind: 'text',
           barIndex,
           price: targetProj.targetPrice,
-          text: `Target ${targetProj.targetPrice}${gainText}`,
+          // RF3: two decimals, like the breakout label (the stored price has four).
+          text: `Target ${targetProj.targetPrice.toFixed(2)}${gainText}`,
           color: targetColor,
           fontSize: 11,
           locked,
@@ -3400,7 +3404,8 @@ function buildScannerOverlayDrawings(
           kind: 'text',
           barIndex,
           price: targetProj.stopLossPrice,
-          text: `Stop Loss ${targetProj.stopLossPrice}`,
+          // RF3: two decimals (the stored price has four).
+          text: `Stop Loss ${targetProj.stopLossPrice.toFixed(2)}`,
           color: stopColor,
           fontSize: 11,
           locked,

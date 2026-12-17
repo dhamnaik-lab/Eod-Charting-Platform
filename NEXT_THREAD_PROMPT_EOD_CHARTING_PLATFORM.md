@@ -1,8 +1,16 @@
-## Review fixes RF2, items 7-10: pull request open from `fix/eod-review-items-7-10` (17 December 2026 IST)
+## Review fixes RF3, the four smaller issues: pull request open from `fix/eod-review-small-issues-rf3` (18 December 2026 IST)
 
-- **Done on the branch:** review items 7-10 of PRs #252-#267 fixed with tests ([record](docs/changes/2026-12-17_RF2_REVIEW_FIXES_ITEMS_7_10.md)): broken Auto Draw lines, Escape and the Auto Draw preview, dragging the chart from a locked drawing, and separate settings windows for duplicated tabs. Typecheck, tests and renderer build pass.
+- **Done on the branch:** the four smaller issues from the review of PRs #252-#267 fixed with tests ([record](docs/changes/2026-12-18_RF3_REVIEW_SMALL_ISSUES.md)): Target / Stop Loss labels to two decimals, Escape after "Keep editing", Auto Draw reading every bar on screen, and one Undo for one Auto Draw Apply. Typecheck, tests and renderer build pass.
 - **Running:** nothing; the pull request waits for the owner's review and merge.
-- **Next:** the owner's Windows check of the four fixes. Still open from the review: Target / Stop Loss to 4 decimals, Escape after "Keep editing", the Auto Draw 800-bar limit, Apply all undo.
+- **Next:** the owner's Windows check of the four fixes. Nothing else is open from the review. Open: a pattern label near the top of the chart can overlap the price header.
+
+---
+
+## Review fixes RF2, items 7-10: merged on `main @ a04c685` (PR #269, 17 December 2026 IST)
+
+- **Completed:** review items 7-10 of PRs #252-#267 fixed with tests ([record](docs/changes/2026-12-17_RF2_REVIEW_FIXES_ITEMS_7_10.md)): broken Auto Draw lines, Escape and the Auto Draw preview, dragging the chart from a locked drawing, and separate settings windows for duplicated tabs. Typecheck, tests and renderer build pass.
+- **Running:** nothing.
+- **Next:** the owner's Windows check of the four fixes; the four smaller issues from the review are in RF3, above.
 
 ---
 

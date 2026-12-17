@@ -16,6 +16,7 @@ import { normalizeFutureMarginMode } from '@/features/charts/chartSheetWorkspace
 import { applyCompareOverlaysTimeframe } from '@/features/charts/compareOverlayService';
 import { remapDrawingsAcrossTimeframe } from '@/features/charts/drawingTimeframeAnchorService';
 import { setScopedDrawings } from '@/features/charts/drawingScopeService';
+import { autoDrawBatchKey } from '@/features/autoDraw/toDrawings';
 import {
   buildChartDisplayBars,
   DEFAULT_RENKO_SETTINGS,
@@ -716,6 +717,7 @@ export function clearTabDrawings(tab: ChartTabState): ChartTabState {
   };
 }
 
+/** Undo: removes the last unlocked drawing, and with it the rest of its Auto Draw batch. */
 export function removeLastTabDrawing(tab: ChartTabState): ChartTabState {
   let removableIndex = -1;
   for (let index = tab.drawings.length - 1; index >= 0; index -= 1) {
@@ -728,7 +730,11 @@ export function removeLastTabDrawing(tab: ChartTabState): ChartTabState {
     return tab;
   }
 
-  const drawings = tab.drawings.filter((_, index) => index !== removableIndex);
+  // RF3: drawings applied together from one Auto Draw preview come off together, so one
+  // Undo answers one Apply. Locked drawings stay, as with every other undo.
+  const batchKey = autoDrawBatchKey(tab.drawings[removableIndex]?.id);
+  const drawings = tab.drawings.filter((drawing, index) =>
+    index !== removableIndex && !(batchKey !== null && !drawing.locked && drawing.id.startsWith(batchKey)));
   return {
     ...tab,
     drawings,
