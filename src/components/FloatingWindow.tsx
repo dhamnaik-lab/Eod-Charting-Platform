@@ -1,5 +1,5 @@
 import React, { useEffect, useRef } from 'react';
-import { useWindowStore } from '@/store/windowStore';
+import { registerWindowCloseHandler, useWindowStore } from '@/store/windowStore';
 import { getFloatingWindowArrowDelta } from '@/components/common/floatingWindowKeyboard';
 import { useDialogFocus } from '@/features/app/useDialogFocus';
 
@@ -24,6 +24,14 @@ export function FloatingWindow({
   const dialogRef = useRef<HTMLDivElement>(null);
   useDialogFocus(dialogRef, () => onClose ? onClose() : useWindowStore.getState().closeWindow(id), false,
     Boolean(windowState?.isOpen && !windowState.isMinimized));
+  // Review item 2: the window tray's ✕ closes through the host's onClose, as this window's ✕ does.
+  const onCloseRef = useRef(onClose);
+  onCloseRef.current = onClose;
+  const hasOnClose = Boolean(onClose);
+  useEffect(() => {
+    if (!hasOnClose) return undefined;
+    return registerWindowCloseHandler(id, () => onCloseRef.current?.());
+  }, [id, hasOnClose]);
   useEffect(() => {
     const fit = () => useWindowStore.getState().updateWindowBounds(id, {});
     window.addEventListener('resize', fit);

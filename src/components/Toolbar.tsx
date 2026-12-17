@@ -47,7 +47,8 @@ import { subscribeAppSettingsChanges } from '@/features/app/appSettingsService';
 import { resolvePatternSetScannerIds, type SavedPatternSet } from '@/features/scanner/patternSets';
 import { readSavedPatternSets } from '@/features/scanner/patternSetStore';
 import { TOOLBAR_PATTERN_SET_CATALOGUE } from './ToolbarChartPatternSettingsDialog';
-import { ToolbarChartPatternSettingsWindow } from './ToolbarChartPatternSettingsWindow';
+import { CHART_PATTERN_SETTINGS_WINDOW_ID, ToolbarChartPatternSettingsWindow } from './ToolbarChartPatternSettingsWindow';
+import { raiseOpenWindow, useWindowStore } from '@/store/windowStore';
 import { AutoDrawButton } from './AutoDrawButton';
 import {
   createChartPatternEvaluationExecutor,
@@ -910,7 +911,14 @@ export function Toolbar() {
           </button>
           <button
             type="button"
-            onClick={() => setChartPatternSettingsOpen((open) => !open)}
+            onClick={() => {
+              // Review item 4: ⚙ on a minimized settings window restores it instead of closing it.
+              if (chartPatternSettingsOpen && useWindowStore.getState().windows[CHART_PATTERN_SETTINGS_WINDOW_ID]?.isMinimized) {
+                raiseOpenWindow(CHART_PATTERN_SETTINGS_WINDOW_ID);
+                return;
+              }
+              setChartPatternSettingsOpen((open) => !open);
+            }}
             style={{ ...(chartPatternSettingsOpen ? activeActionButtonStyle : actionButtonStyle), minWidth: 24, padding: '0 6px' }}
             title={`Configure which chart patterns to scan (${enabledChartPatternIds.length}/${chartPatternScannerDefinitions.length} enabled)`}
             aria-label="Configure toolbar chart patterns"

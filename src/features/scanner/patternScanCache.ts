@@ -38,9 +38,10 @@ import {
  * hash of the parity fixtures so a detection change cannot land without it.
  *
  * History: 1 = ACP-10 initial; 2 = QS-1 quality-scoring rewrite (scores only, detection
- * unchanged).
+ * unchanged); 3 = MED01 / MED02 medium Double/Triple pass and MW01 medium wedge pass (new
+ * detections; the parity fixtures did not change, so the hash pin alone did not catch it).
  */
-export const PATTERN_SCAN_RULESET_VERSION = 2;
+export const PATTERN_SCAN_RULESET_VERSION = 3;
 
 const CACHEABLE_SCANNER_IDS: ReadonlySet<string> = new Set<string>([
   ...NATIVE_SUPPORTED_PATTERN_IDS,

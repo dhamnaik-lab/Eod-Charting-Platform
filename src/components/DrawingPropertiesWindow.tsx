@@ -32,7 +32,7 @@ export function DrawingPropertiesWindow({ windowId, ...props }: ChartDrawingProp
     [windowId],
   );
   return (
-    <FloatingWindow id={windowId} onClose={props.onClose}>
+    <FloatingWindow id={windowId} preserveChildrenWhenMinimized onClose={props.onClose}>
       <ChartDrawingPropertiesDialog {...props} embedded />
     </FloatingWindow>
   );

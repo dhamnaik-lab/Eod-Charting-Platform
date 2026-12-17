@@ -95,7 +95,9 @@ describe('B23: truthful indicator pane-scale status without changing scaling', (
     const pane = readFileSync('src/components/ChartPaneControlsOverlay.tsx', 'utf8');
     const price = readFileSync('src/components/ChartPriceLegendOverlay.tsx', 'utf8');
     const chart = readFileSync('src/components/ChartCanvas.tsx', 'utf8');
-    expect(pane).toContain('scaleMode={getIndicatorPaneScaleStatus(paneSettingsIndicator, paneScaleOverrides)}');
+    // Review item 3: the window reads the scales of the tab it belongs to (the shown tab by default).
+    expect(pane).toContain('scaleMode={getIndicatorPaneScaleStatus(paneSettingsIndicator, paneSettingsScaleOverrides)}');
+    expect(pane).toContain('paneSettingsScaleOverrides = paneScaleOverrides,');
     expect(price).toContain('scaleMode={paneScaleOverrides ? getIndicatorPaneScaleStatus(activeIndicator, paneScaleOverrides) : undefined}');
     expect(chart).toContain('paneScaleOverrides={paneScaleOverrides}');
     expect(pane).toContain('onResetPaneScale(indicator.id)');

@@ -25,7 +25,7 @@ export function CustomFormulaWindow(props: CustomFormulaDialogProps) {
     [windowId],
   );
   return (
-    <FloatingWindow id={windowId} onClose={props.onClose}>
+    <FloatingWindow id={windowId} preserveChildrenWhenMinimized onClose={props.onClose}>
       <CustomFormulaDialog {...props} embedded />
     </FloatingWindow>
   );

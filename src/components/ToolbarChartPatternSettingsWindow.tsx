@@ -55,7 +55,7 @@ export function ToolbarChartPatternSettingsWindow(props: ToolbarChartPatternSett
   useEffect(() => openChartPatternSettingsWindow(), []);
 
   return (
-    <FloatingWindow id={CHART_PATTERN_SETTINGS_WINDOW_ID} onClose={props.onClose}>
+    <FloatingWindow id={CHART_PATTERN_SETTINGS_WINDOW_ID} preserveChildrenWhenMinimized onClose={props.onClose}>
       <ToolbarChartPatternSettingsDialog {...props} embedded />
     </FloatingWindow>
   );

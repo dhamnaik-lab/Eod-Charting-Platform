@@ -186,7 +186,9 @@ describe('Slice B: card quick view', () => {
     const grid = readFileSync(resolve(process.cwd(), 'src/components/PatternChartCardGrid.tsx'), 'utf8');
     expect(grid).toContain('onQuickView={onQuickView}');
     const scanner = readFileSync(resolve(process.cwd(), 'src/components/ScannerWindow.tsx'), 'utf8');
-    expect(scanner).toContain('onQuickView={(result) => setQuickViewKey(scannerResultKey(result))}');
+    expect(scanner).toContain('setQuickViewKey(scannerResultKey(result));');
+    // Review item 4: an open quick view is brought in front of the Scanner with the new card.
+    expect(scanner).toContain('raiseOpenWindow(PATTERN_QUICK_VIEW_WINDOW_ID);');
     expect(scanner).toContain('<PatternQuickView');
     expect(scanner).toContain('setCardPage(step.page);');
     expect(scanner).toContain("resultsLayout === 'cards'");

@@ -235,3 +235,48 @@ export const useWindowStore = create<WindowStoreState>((set, get) => ({
       };
     }),
 }));
+
+/**
+ * Review item 2: a mounted FloatingWindow registers its own close (the host's onClose, which
+ * also clears the host's "open" state and keeps any unsaved-changes guard). The window tray
+ * closes through it, so the host does not keep thinking the window is open and the window
+ * can be opened again. Kept outside the store state: handlers are not data to persist.
+ */
+const windowCloseHandlers = new Map<string, () => void>();
+
+export function registerWindowCloseHandler(id: string, handler: () => void): () => void {
+  windowCloseHandlers.set(id, handler);
+  return () => {
+    if (windowCloseHandlers.get(id) === handler) windowCloseHandlers.delete(id);
+  };
+}
+
+/**
+ * Close a window the way its own ✕ does. A minimized window is restored first, so a
+ * "Discard unsaved changes?" question from the host is visible. Falls back to the store's
+ * plain close when no window has registered a handler.
+ */
+export function requestWindowClose(id: string, api: Pick<typeof useWindowStore, 'getState'> = useWindowStore): void {
+  const handler = windowCloseHandlers.get(id);
+  if (!handler) {
+    api.getState().closeWindow(id);
+    return;
+  }
+  const store = api.getState();
+  if (store.windows[id]?.isMinimized) store.unminimizeWindow(id);
+  handler();
+}
+
+/**
+ * Review item 4: opening a window that is already open brings it back (restores it if
+ * minimized and puts it in front) instead of doing nothing. Returns true when the window was
+ * already open, so a host can skip work that would reset the open window (such as a draft).
+ */
+export function raiseOpenWindow(id: string, api: Pick<typeof useWindowStore, 'getState'> = useWindowStore): boolean {
+  const store = api.getState();
+  const win = store.windows[id];
+  if (!win?.isOpen) return false;
+  if (win.isMinimized) store.unminimizeWindow(id);
+  api.getState().focusWindow(id);
+  return true;
+}

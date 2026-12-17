@@ -38,7 +38,7 @@ export function IndicatorSettingsWindow(props: IndicatorSettingsDialogProps) {
     [windowId],
   );
   return (
-    <FloatingWindow id={windowId} onClose={() => (closeRequestRef.current ?? props.onClose)()}>
+    <FloatingWindow id={windowId} preserveChildrenWhenMinimized onClose={() => (closeRequestRef.current ?? props.onClose)()}>
       <IndicatorSettingsDialog {...props} embedded closeRequestRef={closeRequestRef} />
     </FloatingWindow>
   );

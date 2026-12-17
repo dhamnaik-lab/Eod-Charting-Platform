@@ -1,5 +1,5 @@
 import React from 'react';
-import { useWindowStore } from '@/store/windowStore';
+import { requestWindowClose, useWindowStore } from '@/store/windowStore';
 import { useUiStore } from '@/store/uiStore';
 
 export function WindowTray() {
@@ -7,7 +7,6 @@ export function WindowTray() {
   const windows = useWindowStore((state) => state.windows);
   const unminimizeWindow = useWindowStore((state) => state.unminimizeWindow);
   const focusWindow = useWindowStore((state) => state.focusWindow);
-  const closeWindow = useWindowStore((state) => state.closeWindow);
 
   const minimizedWindows = Object.values(windows).filter((w) => w.isOpen && w.isMinimized);
 
@@ -37,7 +36,8 @@ export function WindowTray() {
             style={trayCloseButtonStyle}
             onClick={(e) => {
               e.stopPropagation();
-              closeWindow(w.id);
+              // Review item 2: close as the window's own ✕ does, so its host forgets it.
+              requestWindowClose(w.id);
             }}
             title={`Close ${w.title}`}
             aria-label={`Close ${w.title}`}

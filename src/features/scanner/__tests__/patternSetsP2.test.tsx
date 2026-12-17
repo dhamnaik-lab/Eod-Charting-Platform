@@ -333,7 +333,7 @@ describe('P2: compact settings dialog', () => {
     useWindowStore.getState().unregisterWindow(CHART_PATTERN_SETTINGS_WINDOW_ID);
 
     const source = readFileSync(resolve(process.cwd(), 'src/components/ToolbarChartPatternSettingsWindow.tsx'), 'utf8');
-    expect(source).toContain('<FloatingWindow id={CHART_PATTERN_SETTINGS_WINDOW_ID} onClose={props.onClose}>');
+    expect(source).toContain('<FloatingWindow id={CHART_PATTERN_SETTINGS_WINDOW_ID} preserveChildrenWhenMinimized onClose={props.onClose}>');
     expect(source).toContain('<ToolbarChartPatternSettingsDialog {...props} embedded />');
   });
 });

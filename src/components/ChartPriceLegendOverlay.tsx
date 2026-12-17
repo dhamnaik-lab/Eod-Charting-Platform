@@ -36,6 +36,11 @@ interface ChartPriceLegendOverlayProps {
   onSaveIndicator: (indicator: OverlayIndicator) => void;
   onRemoveIndicator: (indicatorId: string) => void;
   onToggleIndicatorVisibility: (indicatorId: string, visible: boolean) => void;
+  /**
+   * Review item 3: when given, the chart opens (and owns) the indicator's settings window, so
+   * the window stays with its own chart tab. Without it the legend opens its own window.
+   */
+  onOpenIndicatorSettings?: (indicatorId: string) => void;
   secondaryLegendExpanded?: boolean;
   onSecondaryLegendExpandedChange?: (expanded: boolean) => void;
 }
@@ -148,6 +153,7 @@ export function ChartPriceLegendOverlay({
   onSaveIndicator,
   onRemoveIndicator,
   onToggleIndicatorVisibility,
+  onOpenIndicatorSettings,
   secondaryLegendExpanded: controlledSecondaryLegendExpanded,
   onSecondaryLegendExpandedChange,
 }: ChartPriceLegendOverlayProps) {
@@ -315,7 +321,7 @@ export function ChartPriceLegendOverlay({
               <LegendItemView
                 key={item.kind === "indicator" ? item.indicator.id : item.id}
                 item={item}
-                onOpenSettings={setEditingIndicatorId}
+                onOpenSettings={onOpenIndicatorSettings ?? setEditingIndicatorId}
                 onRemoveIndicator={onRemoveIndicator}
                 onToggleIndicatorVisibility={onToggleIndicatorVisibility}
               />

@@ -212,8 +212,9 @@ export interface ChartStoreState {
   addIndicator: (kind: ChartIndicator['kind']) => void;
   addIndicatorCatalog: (catalogId: IndicatorCatalogId) => void;
   addCustomFormulaIndicator: (draft: CustomFormulaIndicatorInput) => void;
-  updateIndicator: (indicator: OverlayIndicator) => void;
-  removeIndicator: (indicatorId: string) => void;
+  /** Review item 3: `tabId` targets that tab (the active tab when omitted). */
+  updateIndicator: (indicator: OverlayIndicator, tabId?: string | null) => void;
+  removeIndicator: (indicatorId: string, tabId?: string | null) => void;
   clearIndicators: () => void;
   selectDrawing: (drawingId: string | null, tabId?: string | null) => void;
   addDrawing: (drawing: ChartDrawing, tabId?: string | null) => void;
