@@ -45,6 +45,7 @@ import {
   TOOLBAR_PATTERN_SET_CATALOGUE,
   ToolbarChartPatternSettingsDialog,
 } from './ToolbarChartPatternSettingsDialog';
+import { AutoDrawButton } from './AutoDrawButton';
 import {
   createChartPatternEvaluationExecutor,
   type ChartPatternEvaluationExecutor,
@@ -854,6 +855,7 @@ export function Toolbar() {
           >
             Candles
           </button>
+          <AutoDrawButton style={actionButtonStyle} activeStyle={activeActionButtonStyle} />
         </div>
       </div>
       {chartPatternSettingsOpen ? (

@@ -90,6 +90,8 @@ import { ChartDrawingPropertiesDialog, type DrawingPropertiesState } from './Cha
 import { ChartPaneControlsOverlay } from './ChartPaneControlsOverlay';
 import { buildChartPriceLegendSnapshot, ChartPriceLegendOverlay } from './ChartPriceLegendOverlay';
 import { HistoricalPatternExplorer } from './HistoricalPatternExplorer';
+import { AutoDrawPanel } from './AutoDrawPanel';
+import { buildAutoDrawPreviewDrawings, isAutoDrawPreviewDrawingId, type AutoDrawItem } from '@/features/autoDraw';
 import { computeGannSetup, DEFAULT_GANN_OPTIONS } from '@/plugins/analysis/gannPriceTime/engine';
 import { renderGannOverlay } from '@/plugins/analysis/gannPriceTime/canvasOverlay';
 import { isPluginEnabled, pluginHost } from '@/plugins/registry';
@@ -207,6 +209,10 @@ export function ChartCanvas({
   const closeDrawingProperties = useUiStore((state) => state.closeDrawingProperties);
   const clearScannerChartOverlay = useUiStore((state) => state.clearScannerChartOverlay);
   const scannerPatternMap = useUiStore((state) => state.scannerPatternMap);
+  // AD2: Auto Draw preview (view-only until applied).
+  const autoDrawPreview = useUiStore((state) => state.autoDrawPreview);
+  const setAutoDrawPreviewGroups = useUiStore((state) => state.setAutoDrawPreviewGroups);
+  const clearAutoDrawPreview = useUiStore((state) => state.clearAutoDrawPreview);
   const showScannerChartOverlay = useUiStore((state) => state.showScannerChartOverlay);
   const selectScannerPatternMapEntry = useUiStore((state) => state.selectScannerPatternMapEntry);
   const autoChartPatternsEnabled = useUiStore((state) => Boolean(state.autoChartPatternsEnabled));
@@ -605,13 +611,46 @@ export function ChartCanvas({
       tabId,
     ],
   );
+  // AD2: the Auto Draw preview of this tab, drawn dashed and locked until applied.
+  const autoDrawPreviewForTab = autoDrawPreview && tabId && autoDrawPreview.tabId === tabId ? autoDrawPreview : null;
+  const autoDrawPreviewDrawings = useMemo(
+    () => (autoDrawPreviewForTab ? buildAutoDrawPreviewDrawings(autoDrawPreviewForTab.items, autoDrawPreviewForTab.groups) : []),
+    [autoDrawPreviewForTab],
+  );
+  // The preview belongs to the bars it was drawn on: another tab, new data, another timeframe
+  // or price basis (a different bar array) closes it.
+  useEffect(() => {
+    if (!autoDrawPreview || !tabId || tabId !== activeChartTabId) return;
+    if (autoDrawPreview.tabId !== activeChartTabId || autoDrawPreview.bars !== bars) clearAutoDrawPreview();
+  }, [autoDrawPreview, tabId, activeChartTabId, bars, clearAutoDrawPreview]);
+  const applyAutoDraw = useCallback(
+    (items: AutoDrawItem[]) => {
+      if (!autoDrawPreviewForTab || items.length === 0) return;
+      items.forEach((item) => addDrawing(item.drawing, tabId ?? undefined));
+      clearAutoDrawPreview();
+      addToast(
+        `${items.length} Auto Draw ${items.length === 1 ? 'drawing' : 'drawings'} added. Undo removes them one at a time.`,
+        'success',
+        'Auto Draw',
+      );
+    },
+    [autoDrawPreviewForTab, addDrawing, tabId, clearAutoDrawPreview, addToast],
+  );
   const renderDrawings = useMemo(
-    () => [...drawings, ...scannerOverlayDrawings, ...scannerPatternMapGeometryDrawings, ...scannerPatternMapMarkerDrawings],
-    [drawings, scannerOverlayDrawings, scannerPatternMapGeometryDrawings, scannerPatternMapMarkerDrawings],
+    () => [
+      ...drawings,
+      ...scannerOverlayDrawings,
+      ...scannerPatternMapGeometryDrawings,
+      ...scannerPatternMapMarkerDrawings,
+      ...autoDrawPreviewDrawings,
+    ],
+    [drawings, scannerOverlayDrawings, scannerPatternMapGeometryDrawings, scannerPatternMapMarkerDrawings, autoDrawPreviewDrawings],
   );
   const contextMenuDrawingItems = useMemo(
     () =>
       renderDrawings
+        // AD2: Auto Draw preview lines are view-only; the panel applies or cancels them.
+        .filter((drawing) => !isAutoDrawPreviewDrawingId(drawing.id))
         .map((drawing, index) => ({
           id: drawing.id,
           label: `${getDrawingLabel(drawing)} ${index + 1}${drawing.id === selectedDrawingId ? ' (selected)' : ''}`,
@@ -2245,6 +2284,18 @@ export function ChartCanvas({
             onToggleList={() => setPatternListOpen((open) => !open)}
             onSelectEpisode={showExplorerEpisode}
             onKeep={handleKeepPattern}
+          />
+        ) : null}
+        {autoDrawPreviewForTab ? (
+          <AutoDrawPanel
+            key={autoDrawPreviewForTab.id}
+            summary={autoDrawPreviewForTab.summary}
+            items={autoDrawPreviewForTab.items}
+            groups={autoDrawPreviewForTab.groups}
+            bottomOffset={PRICE_AXIS_HEADER_HEIGHT + 12}
+            onChangeGroups={setAutoDrawPreviewGroups}
+            onApply={applyAutoDraw}
+            onCancel={clearAutoDrawPreview}
           />
         ) : null}
         <button
