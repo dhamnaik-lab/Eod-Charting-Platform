@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState, useRef, useId, type CSSProperties } from 'react';
+import { useEffect, useMemo, useState, useRef, useId, type CSSProperties, type ReactNode, type RefObject } from 'react';
 import { useDialogFocus } from '@/features/app/useDialogFocus';
 import { setAllChartValueLabelVisibility } from '@/engine/valueLabelSettings';
 import {
@@ -37,7 +37,7 @@ import { ColorToolbox } from '@/components/common/ColorToolbox';
 
 type SettingsSection = 'Symbol' | 'Axis value labels' | 'Scales and lines' | 'Canvas' | 'Alerts' | 'Events';
 
-interface ChartSettingsDialogProps extends ChartSettingsDraft {
+export interface ChartSettingsDialogProps extends ChartSettingsDraft {
   chartType: ChartType;
   renkoSettings: RenkoSettings;
   priceAutoFit: boolean;
@@ -47,6 +47,8 @@ interface ChartSettingsDialogProps extends ChartSettingsDraft {
   onAutoFitPriceScale: () => void;
   onFitAllPanes: () => void;
   onClose: () => void;
+  /** PW2: rendered inside its FloatingWindow (`ChartSettingsWindow`): no backdrop, title bar or focus trap. */
+  embedded?: boolean;
 }
 
 export function ChartSettingsDialog({
@@ -70,6 +72,7 @@ export function ChartSettingsDialog({
   onAutoFitPriceScale,
   onFitAllPanes,
   onClose,
+  embedded = false,
 }: ChartSettingsDialogProps) {
   const normalizedInitialRenkoSettings = useMemo(
     () => normalizeRenkoSettings(renkoSettings ?? DEFAULT_RENKO_SETTINGS),
@@ -117,7 +120,8 @@ export function ChartSettingsDialog({
 
   const dialogRef = useRef<HTMLDivElement>(null);
   const titleId = useId();
-  useDialogFocus(dialogRef, onClose);
+  // PW2: inside its window the FloatingWindow handles focus and Escape.
+  useDialogFocus(dialogRef, onClose, true, !embedded);
   useEffect(() => {
     const handleKeyDown = (event: KeyboardEvent) => {
       if (event.defaultPrevented || !dialogRef.current?.contains(event.target as Node)) return;
@@ -202,15 +206,15 @@ export function ChartSettingsDialog({
   };
 
   return (
-    <div style={backdropStyle} onMouseDown={onClose}>
-      <div ref={dialogRef} role="dialog" aria-modal="true" aria-labelledby={titleId} tabIndex={-1}
-        style={dialogStyle} onMouseDown={(event) => event.stopPropagation()}>
-        <div style={headerStyle}>
-          <div id={titleId} style={titleStyle}>Chart Settings</div>
-          <button type="button" style={closeButtonStyle} onClick={onClose} aria-label="Close chart settings">
-            x
-          </button>
-        </div>
+    <ChartSettingsFrame embedded={embedded} dialogRef={dialogRef} titleId={titleId} onClose={onClose}>
+        {embedded ? null : (
+          <div style={headerStyle}>
+            <div id={titleId} style={titleStyle}>Chart Settings</div>
+            <button type="button" style={closeButtonStyle} onClick={onClose} aria-label="Close chart settings">
+              x
+            </button>
+          </div>
+        )}
 
         <div style={bodyStyle}>
           <nav style={sidebarStyle} aria-label="Chart settings sections">
@@ -311,6 +315,39 @@ export function ChartSettingsDialog({
             OK
           </button>
         </div>
+    </ChartSettingsFrame>
+  );
+}
+
+/**
+ * PW2: the stand-alone modal (backdrop, dialog role) or, when embedded in its window, a plain
+ * panel that fills the window body.
+ */
+function ChartSettingsFrame({
+  embedded,
+  dialogRef,
+  titleId,
+  onClose,
+  children,
+}: {
+  embedded: boolean;
+  dialogRef: RefObject<HTMLDivElement>;
+  titleId: string;
+  onClose: () => void;
+  children: ReactNode;
+}) {
+  if (embedded) {
+    return (
+      <div ref={dialogRef} tabIndex={-1} style={embeddedPanelStyle}>
+        {children}
+      </div>
+    );
+  }
+  return (
+    <div style={backdropStyle} onMouseDown={onClose}>
+      <div ref={dialogRef} role="dialog" aria-modal="true" aria-labelledby={titleId} tabIndex={-1}
+        style={dialogStyle} onMouseDown={(event) => event.stopPropagation()}>
+        {children}
       </div>
     </div>
   );
@@ -966,6 +1003,17 @@ const CHART_TYPE_OPTIONS: Array<{ value: ChartType; label: string }> = [
   { value: 'heikinAshi', label: 'Heikin Ashi' },
   { value: 'renko', label: 'Renko' },
 ];
+
+// PW2: fills the FloatingWindow body.
+const embeddedPanelStyle: CSSProperties = {
+  height: '100%',
+  minHeight: 0,
+  display: 'flex',
+  flexDirection: 'column',
+  background: 'var(--bg2)',
+  color: 'var(--text)',
+  overflow: 'hidden',
+};
 
 const backdropStyle: CSSProperties = {
   position: 'absolute',

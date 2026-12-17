@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type CSSProperties, type Dispatch, type PointerEvent as ReactPointerEvent, type SetStateAction } from 'react';
+import { useEffect, useRef, useState, type CSSProperties, type Dispatch, type PointerEvent as ReactPointerEvent, type ReactNode, type RefObject, type SetStateAction } from 'react';
 import { useDialogFocus } from '@/features/app/useDialogFocus';
 import type { ChartDrawing, DrawingLabelPosition, DrawingLineStyle, TextDrawingBase } from '@/engine/types';
 import type { DrawingPresentationSettings, UnifiedFillPresentationSettings, UnifiedLinePresentationSettings, UnifiedSettingsTimeframe, UnifiedTimeframeVisibilitySettings } from '@/engine/UnifiedStyleContracts';
@@ -59,7 +59,7 @@ export interface DrawingPropertiesState {
   fibFanTimeLabelSides: { top: boolean; bottom: boolean };
 }
 
-interface ChartDrawingPropertiesDialogProps {
+export interface ChartDrawingPropertiesDialogProps {
   drawingProperties: DrawingPropertiesState | null;
   selectedDrawing: ChartDrawing | null;
   setDrawingProperties: Dispatch<SetStateAction<DrawingPropertiesState | null>>;
@@ -67,6 +67,8 @@ interface ChartDrawingPropertiesDialogProps {
   onDelete: (drawingId: string) => void;
   onSave: () => void;
   actionButtonStyle: CSSProperties;
+  /** PW2: rendered inside its FloatingWindow (`DrawingPropertiesWindow`): no backdrop, own drag/resize or focus trap. */
+  embedded?: boolean;
 }
 
 export function ChartDrawingPropertiesDialog({
@@ -77,10 +79,12 @@ export function ChartDrawingPropertiesDialog({
   onDelete,
   onSave,
   actionButtonStyle,
+  embedded = false,
 }: ChartDrawingPropertiesDialogProps) {
   const backdropRef = useRef<HTMLDivElement | null>(null);
   const panelRef = useRef<HTMLDivElement | null>(null);
-  useDialogFocus(panelRef, onClose, true, Boolean(drawingProperties));
+  // PW2: inside its window the FloatingWindow handles focus and Escape.
+  useDialogFocus(panelRef, onClose, true, Boolean(drawingProperties) && !embedded);
   const [activeTab, setActiveTab] = useState<DrawingSettingsTab>('style');
   const [dialogBounds, setDialogBounds] = useState<DialogBounds>(() => readDrawingPropertiesDialogBounds());
 
@@ -890,20 +894,23 @@ export function ChartDrawingPropertiesDialog({
   };
 
   return (
-    <div ref={backdropRef} style={propertiesBackdropStyle} onMouseDown={onClose}>
-      <div
-        ref={panelRef}
-        role="dialog"
-        aria-modal="true"
-        aria-label="Drawing properties"
-        tabIndex={-1}
-        style={{ ...propertiesPanelStyle, left: dialogBounds.x, top: dialogBounds.y, width: dialogBounds.width, height: dialogBounds.height }}
-        onMouseDown={(event) => event.stopPropagation()}
-      >
-        <div style={propertiesHeaderStyle} onPointerDown={beginHeaderDrag}>
-          <strong>{propertiesTitle}</strong>
-          <button type="button" style={propertiesCloseButtonStyle} onClick={onClose} aria-label="Close drawing properties">×</button>
-        </div>
+    <DrawingPropertiesFrame
+      embedded={embedded}
+      backdropRef={backdropRef}
+      panelRef={panelRef}
+      bounds={dialogBounds}
+      onClose={onClose}
+    >
+        {embedded ? (
+          <div style={embeddedTitleStyle}>
+            <strong>{propertiesTitle}</strong>
+          </div>
+        ) : (
+          <div style={propertiesHeaderStyle} onPointerDown={beginHeaderDrag}>
+            <strong>{propertiesTitle}</strong>
+            <button type="button" style={propertiesCloseButtonStyle} onClick={onClose} aria-label="Close drawing properties">×</button>
+          </div>
+        )}
         <div style={propertiesTabsStyle}>
           {settingsTabs.map((tab) => (
             <button
@@ -1100,12 +1107,54 @@ export function ChartDrawingPropertiesDialog({
             </button>
           </div>
         </div>
+    </DrawingPropertiesFrame>
+  );
+}
+
+/**
+ * PW2: the stand-alone panel over the chart (backdrop, own drag and resize, dialog role) or,
+ * when embedded in its window, a plain panel that fills the window body.
+ */
+function DrawingPropertiesFrame({
+  embedded,
+  backdropRef,
+  panelRef,
+  bounds,
+  onClose,
+  children,
+}: {
+  embedded: boolean;
+  backdropRef: RefObject<HTMLDivElement>;
+  panelRef: RefObject<HTMLDivElement>;
+  bounds: DialogBounds;
+  onClose: () => void;
+  children: ReactNode;
+}) {
+  if (embedded) {
+    return (
+      <div ref={panelRef} tabIndex={-1} style={embeddedPanelStyle}>
+        {children}
+      </div>
+    );
+  }
+  return (
+    <div ref={backdropRef} style={propertiesBackdropStyle} onMouseDown={onClose}>
+      <div
+        ref={panelRef}
+        role="dialog"
+        aria-modal="true"
+        aria-label="Drawing properties"
+        tabIndex={-1}
+        style={{ ...propertiesPanelStyle, left: bounds.x, top: bounds.y, width: bounds.width, height: bounds.height }}
+        onMouseDown={(event) => event.stopPropagation()}
+      >
+        {children}
       </div>
     </div>
   );
 }
 
-interface DialogBounds {
+export interface DialogBounds {
   x: number;
   y: number;
   width: number;
@@ -1114,7 +1163,7 @@ interface DialogBounds {
 
 const DRAWING_PROPERTIES_BOUNDS_KEY = 'eod.chart.drawing-properties.bounds.v1';
 
-function readDrawingPropertiesDialogBounds(): DialogBounds {
+export function readDrawingPropertiesDialogBounds(): DialogBounds {
   if (typeof window === 'undefined') return { x: -1, y: -1, width: 720, height: 620 };
   try {
     const raw = window.localStorage.getItem(DRAWING_PROPERTIES_BOUNDS_KEY);
@@ -1131,7 +1180,7 @@ function readDrawingPropertiesDialogBounds(): DialogBounds {
   }
 }
 
-function persistDrawingPropertiesDialogBounds(bounds: DialogBounds): void {
+export function persistDrawingPropertiesDialogBounds(bounds: DialogBounds): void {
   if (typeof window === 'undefined') return;
   try {
     window.localStorage.setItem(DRAWING_PROPERTIES_BOUNDS_KEY, JSON.stringify(bounds));
@@ -1304,6 +1353,23 @@ const checkboxFieldStyle: CSSProperties = {
   gap: 8,
   color: 'var(--text)',
   fontSize: 12,
+};
+
+// PW2: fills the FloatingWindow body.
+const embeddedPanelStyle: CSSProperties = {
+  height: '100%',
+  minHeight: 0,
+  display: 'flex',
+  flexDirection: 'column',
+  background: 'var(--bg2)',
+  overflow: 'hidden',
+};
+
+const embeddedTitleStyle: CSSProperties = {
+  padding: '6px 12px',
+  fontSize: 12,
+  color: 'var(--text)',
+  borderBottom: '1px solid var(--border)',
 };
 
 const propertiesBackdropStyle: CSSProperties = {
