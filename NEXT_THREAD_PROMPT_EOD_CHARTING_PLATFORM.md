@@ -1,8 +1,16 @@
-## Review fixes RF1, items 1-6: pull request open from `fix/eod-review-items-1-6` (17 December 2026 IST)
+## Review fixes RF2, items 7-10: pull request open from `fix/eod-review-items-7-10` (17 December 2026 IST)
 
-- **Done on the branch:** review items 1-6 of PRs #252-#267 fixed with tests ([record](docs/changes/2026-12-17_RF1_REVIEW_FIXES_ITEMS_1_6.md)). Typecheck, tests and renderer build pass.
+- **Done on the branch:** review items 7-10 of PRs #252-#267 fixed with tests ([record](docs/changes/2026-12-17_RF2_REVIEW_FIXES_ITEMS_7_10.md)): broken Auto Draw lines, Escape and the Auto Draw preview, dragging the chart from a locked drawing, and separate settings windows for duplicated tabs. Typecheck, tests and renderer build pass.
 - **Running:** nothing; the pull request waits for the owner's review and merge.
-- **Next:** the owner's Windows check of the six fixes, then review items 7-10 if he wants them.
+- **Next:** the owner's Windows check of the four fixes. Still open from the review: Target / Stop Loss to 4 decimals, Escape after "Keep editing", the Auto Draw 800-bar limit, Apply all undo.
+
+---
+
+## Review fixes RF1, items 1-6: merged on `main @ 268b0c9` (PR #268, 17 December 2026 IST)
+
+- **Completed:** review items 1-6 of PRs #252-#267 fixed with tests ([record](docs/changes/2026-12-17_RF1_REVIEW_FIXES_ITEMS_1_6.md)).
+- **Running:** nothing.
+- **Next:** the owner's Windows check of the six fixes; review items 7-10 are in RF2, above.
 
 ---
 

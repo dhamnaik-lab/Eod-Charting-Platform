@@ -878,13 +878,16 @@ export class ChartEngine {
       }
 
       const hit = this.hitTestDrawing(pointerState);
-      if (hit) {
+      // Review item 9: a locked drawing cannot be moved, so pressing on one selects it and the
+      // drag then pans the chart (before, the press was swallowed and nothing moved). This is
+      // what lets the chart be dragged from inside an Auto Draw preview zone.
+      const lockedHit = Boolean(hit?.drawing.locked);
+      if (hit && lockedHit) {
         this.selectedDrawingId = hit.drawing.id;
-        if (hit.drawing.locked) {
-          this.emit({ type: 'drawingSelect', drawingId: hit.drawing.id });
-          this.markDirty();
-          return;
-        }
+        this.emit({ type: 'drawingSelect', drawingId: hit.drawing.id });
+        this.markDirty();
+      } else if (hit) {
+        this.selectedDrawingId = hit.drawing.id;
         this.drawingDragState = {
           drawingId: hit.drawing.id,
           mode: hit.mode,
@@ -903,7 +906,7 @@ export class ChartEngine {
         return;
       }
 
-      if (this.selectedDrawingId) {
+      if (!lockedHit && this.selectedDrawingId) {
         this.selectedDrawingId = null;
         this.emit({ type: 'drawingSelect', drawingId: null });
       }

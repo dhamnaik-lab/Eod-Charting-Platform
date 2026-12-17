@@ -19,16 +19,29 @@ export interface AutoDrawPanelProps {
 }
 
 /**
+ * Review item 8: true when the key was pressed inside an app window or dialog that the panel
+ * is not part of. That window handles its own Escape (it closes), so the panel leaves the key
+ * alone and the preview stays open.
+ */
+export function isEscapeForAnotherWindow(target: EventTarget | null, panel: Element | null): boolean {
+  if (!(target instanceof Element)) return false;
+  const owner = target.closest('[role="dialog"], [role="alertdialog"]');
+  return Boolean(owner && !(panel && owner.contains(panel)));
+}
+
+/**
  * AD2: Auto Draw panel over the chart. Unticking a group hides it from the preview; Apply
- * adds the items as normal drawings. Escape cancels unless a modal is open or a control
- * already handled the key.
+ * adds the items as normal drawings. Escape cancels unless a modal is open, a control
+ * already handled the key, or the key was pressed inside another window.
  */
 export function AutoDrawPanel({ summary, items, groups, bottomOffset, onChangeGroups, onApply, onCancel }: AutoDrawPanelProps) {
   const cancelRef = useRef(onCancel);
   cancelRef.current = onCancel;
+  const panelRef = useRef<HTMLDivElement>(null);
   useEffect(() => {
     const handleKey = (event: KeyboardEvent) => {
       if (event.key !== 'Escape' || event.defaultPrevented || event.isComposing || topModal()) return;
+      if (isEscapeForAnotherWindow(event.target, panelRef.current)) return;
       event.preventDefault();
       cancelRef.current();
     };
@@ -47,6 +60,7 @@ export function AutoDrawPanel({ summary, items, groups, bottomOffset, onChangeGr
 
   return (
     <div
+      ref={panelRef}
       role="region"
       aria-label="Auto Draw"
       data-testid="auto-draw-panel"

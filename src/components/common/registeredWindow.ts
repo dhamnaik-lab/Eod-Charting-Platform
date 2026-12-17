@@ -38,6 +38,29 @@ export function resolveRegisteredWindowBounds(
   return { x, y, width, height };
 }
 
+/**
+ * Review item 10: a new window that would open exactly on top of an open one (two settings
+ * windows of duplicated tabs share one saved position) is stepped down and right until its
+ * top-left corner is free, while it still fits the viewport.
+ */
+export const REGISTERED_WINDOW_CASCADE_STEP = 28;
+
+export function cascadeRegisteredWindowBounds(
+  bounds: WindowBounds,
+  occupied: readonly Pick<WindowBounds, 'x' | 'y'>[],
+  viewport: { width: number; height: number },
+): WindowBounds {
+  let { x, y } = bounds;
+  for (let step = 0; step < 8 && occupied.some((other) => other.x === x && other.y === y); step += 1) {
+    const nextX = x + REGISTERED_WINDOW_CASCADE_STEP;
+    const nextY = y + REGISTERED_WINDOW_CASCADE_STEP;
+    if (nextX + bounds.width > viewport.width || nextY + bounds.height > viewport.height) break;
+    x = nextX;
+    y = nextY;
+  }
+  return x === bounds.x && y === bounds.y ? bounds : { ...bounds, x, y };
+}
+
 export function openRegisteredWindow(
   config: RegisteredWindowConfig,
   api: WindowStoreApi = useWindowStore,
@@ -47,10 +70,13 @@ export function openRegisteredWindow(
   },
 ): () => void {
   const store = api.getState();
+  const openElsewhere = Object.values(store.windows ?? {})
+    .filter((other) => other.id !== config.id && other.isOpen && !other.isMinimized && !other.isMaximized)
+    .map((other) => other.bounds);
   store.registerWindow({
     id: config.id,
     title: config.title,
-    bounds: resolveRegisteredWindowBounds(config, viewport),
+    bounds: cascadeRegisteredWindowBounds(resolveRegisteredWindowBounds(config, viewport), openElsewhere, viewport),
     minWidth: config.minWidth,
     minHeight: config.minHeight,
   });

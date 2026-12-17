@@ -13,13 +13,22 @@ import {
  * PW2: an indicator's settings as a full app window, one per indicator. The window's close
  * button and Escape go through the dialog's guarded close, so unsaved changes still ask
  * "Discard unsaved indicator changes?" first. The position is saved as before.
+ *
+ * Review item 10: a duplicated chart tab keeps the same indicator ids, so the window id also
+ * carries the chart tab (`windowScope`). In tiled view the two tabs then get two windows, and
+ * closing one leaves the other open.
  */
-export function indicatorSettingsWindowId(indicatorId: string): string {
-  return `indicator-settings:${indicatorId}`;
+export function indicatorSettingsWindowId(indicatorId: string, windowScope?: string | null): string {
+  return windowScope ? `indicator-settings:${windowScope}:${indicatorId}` : `indicator-settings:${indicatorId}`;
 }
 
-export function IndicatorSettingsWindow(props: IndicatorSettingsDialogProps) {
-  const windowId = indicatorSettingsWindowId(props.indicator.id);
+export interface IndicatorSettingsWindowProps extends IndicatorSettingsDialogProps {
+  /** Review item 10: the chart tab the window belongs to; part of the window id. */
+  windowScope?: string | null;
+}
+
+export function IndicatorSettingsWindow({ windowScope, ...props }: IndicatorSettingsWindowProps) {
+  const windowId = indicatorSettingsWindowId(props.indicator.id, windowScope);
   const title = `${getIndicatorCatalogItemByKind(props.indicator.kind)?.label ?? props.indicator.kind} Settings`;
   const closeRequestRef = useRef<(() => void) | null>(null);
   useEffect(

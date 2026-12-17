@@ -38,6 +38,8 @@ interface ChartPaneControlsOverlayProps {
   paneSettingsSourceBars?: OHLCBar[];
   paneSettingsScaleOverrides?: PaneScaleOverrides;
   paneSettingsKey?: string;
+  /** Review item 10: the chart tab the settings window belongs to; part of its window id. */
+  paneSettingsWindowScope?: string | null;
   /** Review item 3: Remove inside the settings window (defaults to `onRemoveIndicator`). */
   onRemoveSettingsIndicator?: (indicatorId: string) => void;
   onStartPaneResize: (paneId: string, startHeight: number, startY: number) => void;
@@ -67,6 +69,7 @@ export function ChartPaneControlsOverlay({
   paneSettingsSourceBars = sourceBars,
   paneSettingsScaleOverrides = paneScaleOverrides,
   paneSettingsKey,
+  paneSettingsWindowScope,
   onRemoveSettingsIndicator,
   onStartPaneResize,
   onResizePane,
@@ -84,6 +87,7 @@ export function ChartPaneControlsOverlay({
     paneSettingsIndicator?.kind === 'CUSTOM' ? (
       <CustomFormulaWindow
         key={paneSettingsKey}
+        windowScope={paneSettingsWindowScope}
         indicator={paneSettingsIndicator}
         onSubmit={(draft) =>
           onSaveIndicator({
@@ -97,6 +101,7 @@ export function ChartPaneControlsOverlay({
     ) : paneSettingsIndicator ? (
       <IndicatorSettingsWindow
         key={paneSettingsKey}
+        windowScope={paneSettingsWindowScope}
         indicator={paneSettingsIndicator}
         scaleMode={getIndicatorPaneScaleStatus(paneSettingsIndicator, paneSettingsScaleOverrides)}
         allIndicators={paneSettingsAllIndicators}
