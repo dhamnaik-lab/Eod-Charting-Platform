@@ -2217,3 +2217,92 @@ fn med02_comparable_low_search_matches_typescript_parity() {
         Some(vec!["2026-09-29".to_string(), "2026-10-08".to_string()])
     );
 }
+
+/// MW01: the medium wedge pass (31-160 bars), tried when the short 17-bar pass finds
+/// nothing. Mirrors `src/features/chartPatterns/__tests__/mediumWedgeMW01.test.ts`.
+#[test]
+fn mw01_medium_wedge_matches_typescript_parity() {
+    use crate::scanner_contract::{EodBarV1, ScannerRunTargetV1};
+
+    let target = ScannerRunTargetV1 {
+        exchange: "NSE".to_string(),
+        symbol: "TCS".to_string(),
+        name: None,
+    };
+    let generated_at = "2026-12-17T00:00:00.000Z";
+    let detect = |pattern_id: &str, bars: &[EodBarV1]| {
+        super::chart_patterns::detect_chart_pattern(pattern_id, &target, bars, generated_at)
+    };
+    let close_to = |actual: Option<f64>, expected: f64| {
+        let value = actual.expect("level");
+        assert!((value - expected).abs() < 1e-3, "{value} vs {expected}");
+    };
+    let line_dates = |result: &crate::scanner_contract::ScannerResultV1| {
+        result
+            .chart_pattern
+            .as_ref()
+            .and_then(|details| details.geometry.as_ref())
+            .and_then(|geometry| geometry.trend_lines.as_ref())
+            .expect("trend lines")
+            .iter()
+            .map(|line| (line.start.date.clone(), line.end.date.clone()))
+            .collect::<Vec<_>>()
+    };
+    let mirror = |bars: &[EodBarV1]| {
+        bars.iter()
+            .map(|bar| EodBarV1 {
+                open: 6000.0 - bar.open,
+                high: 6000.0 - bar.low,
+                low: 6000.0 - bar.high,
+                close: 6000.0 - bar.close,
+                ..bar.clone()
+            })
+            .collect::<Vec<_>>()
+    };
+
+    // Real TCS daily bars (NSE, raw prices) to 16 Dec 2026: the close is still inside.
+    let tcs: Vec<EodBarV1> = serde_json::from_str(include_str!(
+        "../../../src/features/autoDraw/fixtures/tcsDailyAD1.v1.json"
+    ))
+    .expect("TCS fixture parses");
+    assert_eq!(tcs.len(), 300);
+    assert_eq!(tcs[tcs.len() - 1].date, "2026-12-16");
+    assert!(detect("chart_rising_wedge_top", &tcs).is_none());
+
+    // A close below the lower line completes the Rising Wedge of 8 Oct - 16 Dec.
+    let mut broken = tcs.clone();
+    broken.push(EodBarV1 {
+        symbol: "TCS".to_string(),
+        date: "2026-12-17".to_string(),
+        open: 2550.0,
+        high: 2560.0,
+        low: 2430.0,
+        close: 2440.0,
+        volume: 3_000_000.0,
+    });
+    let rising = detect("chart_rising_wedge_top", &broken).expect("rising wedge");
+    let details = rising
+        .chart_pattern
+        .as_ref()
+        .expect("chart_pattern details");
+    close_to(details.breakout_level, 2471.2);
+    close_to(details.resistance_level, 2765.125);
+    assert_eq!(details.pattern_start_date.as_deref(), Some("2026-10-08"));
+    assert_eq!(
+        line_dates(&rising),
+        vec![
+            ("2026-10-23".to_string(), "2026-12-17".to_string()),
+            ("2026-10-08".to_string(), "2026-12-17".to_string()),
+        ]
+    );
+
+    // The mirrored bars give the Falling Wedge.
+    assert!(detect("chart_falling_wedge_bottom", &mirror(&tcs)).is_none());
+    let falling = detect("chart_falling_wedge_bottom", &mirror(&broken)).expect("falling wedge");
+    let details = falling
+        .chart_pattern
+        .as_ref()
+        .expect("chart_pattern details");
+    close_to(details.breakout_level, 3528.8);
+    assert_eq!(details.pattern_start_date.as_deref(), Some("2026-10-08"));
+}

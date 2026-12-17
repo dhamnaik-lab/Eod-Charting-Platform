@@ -25,3 +25,10 @@ export const MEDIUM_REVERSAL_MAX_SPAN_BARS = 140;
 export const MEDIUM_REVERSAL_MIN_PIVOT_SPACING_BARS = 10;
 export const MEDIUM_REVERSAL_MAX_BREAKOUT_BARS = 25;
 export const MEDIUM_PIVOT_SCALES = [5, 10];
+// MW01: medium wedge pass, tried only when the short 17-bar wedge pass found nothing.
+// Mirrored in Rust `native_scanner::chart_patterns`.
+export const MEDIUM_WEDGE_MIN_BARS = 31;
+export const MEDIUM_WEDGE_LOOKBACK_BARS = 160;
+export const MEDIUM_WEDGE_MIN_LINE_SPAN_BARS = 30;
+export const MEDIUM_WEDGE_MAX_GAP_RATIO = 0.6;
+export const MEDIUM_WEDGE_MAX_APEX_MULTIPLE = 1.5;

@@ -1,7 +1,7 @@
 import type { EodBar, ScannerResult } from '@/features/scanner/types';
 import type { ChartPatternPivot } from '@/features/chartPatterns/types';
 import { averageRange, averageVolume, candleRange, findLocalPivots, findSwingPivots, hasDownTrend, hasUpTrend, highestHigh, isRangeBound, linearSlope, lowestLow, retracementDepthPct, round } from '@/features/chartPatterns/primitives';
-import { REVERSAL_LOOKBACK_BARS, STRUCTURE_LOOKBACK_BARS, CUP_HANDLE_LOOKBACK_BARS, MAJOR_BASE_MIN_BARS, MAJOR_BASE_LOOKBACK_BARS, MAJOR_BASE_MIN_SPAN_BARS, MAJOR_BASE_MAX_SPAN_BARS, MAJOR_PIVOT_SCALES, MEDIUM_REVERSAL_MIN_BARS, MEDIUM_REVERSAL_LOOKBACK_BARS, MEDIUM_REVERSAL_MIN_SPAN_BARS, MEDIUM_REVERSAL_MAX_SPAN_BARS, MEDIUM_REVERSAL_MIN_PIVOT_SPACING_BARS, MEDIUM_REVERSAL_MAX_BREAKOUT_BARS, MEDIUM_PIVOT_SCALES } from '@/features/chartPatterns/constants';
+import { REVERSAL_LOOKBACK_BARS, STRUCTURE_LOOKBACK_BARS, CUP_HANDLE_LOOKBACK_BARS, MAJOR_BASE_MIN_BARS, MAJOR_BASE_LOOKBACK_BARS, MAJOR_BASE_MIN_SPAN_BARS, MAJOR_BASE_MAX_SPAN_BARS, MAJOR_PIVOT_SCALES, MEDIUM_REVERSAL_MIN_BARS, MEDIUM_REVERSAL_LOOKBACK_BARS, MEDIUM_REVERSAL_MIN_SPAN_BARS, MEDIUM_REVERSAL_MAX_SPAN_BARS, MEDIUM_REVERSAL_MIN_PIVOT_SPACING_BARS, MEDIUM_REVERSAL_MAX_BREAKOUT_BARS, MEDIUM_PIVOT_SCALES, MEDIUM_WEDGE_MIN_BARS, MEDIUM_WEDGE_LOOKBACK_BARS, MEDIUM_WEDGE_MIN_LINE_SPAN_BARS, MEDIUM_WEDGE_MAX_GAP_RATIO, MEDIUM_WEDGE_MAX_APEX_MULTIPLE } from '@/features/chartPatterns/constants';
 import { movePct, averageClose, averageSegmentRange, segmentWidth, isLongDirectionalCandle, isSharpPivot, isRoundedPivot, countTouches, pivotsComparable, pricesComparable, pivotsHaveSpacing, indexOfLowestLow, indexOfHighestHigh } from '@/features/chartPatterns/shared';
 
 export function latestPair(bars: EodBar[]): { today: EodBar; previous: EodBar } | null {
@@ -408,10 +408,7 @@ function evalSymmetricalTriangleSetup(
   };
 }
 
-export function latestWedgeSetup(
-  bars: EodBar[],
-  kind: 'falling' | 'rising',
-): {
+export interface WedgeSetup {
   baseBars: EodBar[];
   latest: EodBar;
   upperLevel: number;
@@ -419,7 +416,124 @@ export function latestWedgeSetup(
   highSlope: number;
   lowSlope: number;
   rangeRatio: number;
-} | null {
+  /** MW01: the medium pass's boundary lines, from their first touch to the latest bar. */
+  lines?: {
+    upper: { start: { date: string; price: number }; end: { date: string; price: number } };
+    lower: { start: { date: string; price: number }; end: { date: string; price: number } };
+  };
+}
+
+export function latestWedgeSetup(bars: EodBar[], kind: 'falling' | 'rising'): WedgeSetup | null {
+  // MW01: the medium pass is tried only when the short pass found nothing, so every
+  // short-pass wedge stays exactly as it was.
+  return evalShortWedgeSetup(bars, kind) ?? evalMediumWedgeSetup(bars, kind);
+}
+
+/**
+ * MW01: a wedge of 31-160 bars before the latest bar. Its start is a bar whose low (rising)
+ * or high (falling) no later bar in the window goes beyond. The two lines run along the
+ * outside of the bars:
+ * - rising: the lower line from the start low with the least slope that keeps every later
+ *   low on or above it; the upper line into the window's highest high with the least slope
+ *   that keeps every earlier high on or below it;
+ * - falling: the mirror image (upper line from the start high, lower line into the lowest low).
+ * Both lines rise (fall), the lower (upper) is steeper, each spans at least 30 bars, the gap
+ * at the last base bar is at most 60% of the gap at the start, and the lines meet within
+ * 1.5 window lengths. Windows are tried longest first. Levels are the lines' values on the
+ * latest bar, so a close beyond the lower (upper) line is the breakout.
+ */
+function evalMediumWedgeSetup(bars: EodBar[], kind: 'falling' | 'rising'): WedgeSetup | null {
+  if (bars.length < MEDIUM_WEDGE_MIN_BARS + 1) return null;
+  const rising = kind === 'rising';
+  const latest = bars[bars.length - 1];
+  const base = bars.slice(-(MEDIUM_WEDGE_LOOKBACK_BARS + 1), -1);
+  const end = base.length - 1;
+  const startPrice = (i: number) => (rising ? base[i].low : base[i].high);
+  const peakPrice = (i: number) => (rising ? base[i].high : base[i].low);
+  // Bars whose low (high) no later bar goes beyond, in time order (longest window first).
+  const starts: number[] = [];
+  let extreme = Number.POSITIVE_INFINITY;
+  for (let i = end; i >= 0; i -= 1) {
+    const value = rising ? base[i].low : -base[i].high;
+    if (value < extreme) {
+      starts.push(i);
+      extreme = value;
+    }
+  }
+  starts.reverse();
+
+  for (const s of starts) {
+    const n = end - s + 1;
+    if (n < MEDIUM_WEDGE_MIN_BARS || n > MEDIUM_WEDGE_LOOKBACK_BARS) continue;
+    // The window's highest high (rising) or lowest low (falling), earliest on a tie.
+    let a = s;
+    for (let i = s + 1; i <= end; i += 1) {
+      if (rising ? peakPrice(i) > peakPrice(a) : peakPrice(i) < peakPrice(a)) a = i;
+    }
+    if (a === s) continue;
+    // Line from the start bar: least (rising) / greatest (falling) slope to any later bar.
+    let startSlope = 0;
+    let startPartner = -1;
+    for (let i = s + 1; i <= end; i += 1) {
+      const slope = (startPrice(i) - startPrice(s)) / (i - s);
+      if (startPartner < 0 || (rising ? slope < startSlope : slope > startSlope)) {
+        startSlope = slope;
+        startPartner = i;
+      }
+    }
+    // Line into bar `a`: least (rising) / greatest (falling) slope from any earlier bar.
+    let peakSlope = 0;
+    let peakPartner = -1;
+    for (let i = s; i < a; i += 1) {
+      const slope = (peakPrice(a) - peakPrice(i)) / (a - i);
+      if (peakPartner < 0 || (rising ? slope < peakSlope : slope > peakSlope)) {
+        peakSlope = slope;
+        peakPartner = i;
+      }
+    }
+    const upperSlope = rising ? peakSlope : startSlope;
+    const lowerSlope = rising ? startSlope : peakSlope;
+    if (rising ? !(upperSlope > 0 && lowerSlope > upperSlope) : !(lowerSlope < 0 && upperSlope < lowerSlope)) continue;
+    if (startPartner - s < MEDIUM_WEDGE_MIN_LINE_SPAN_BARS || a - peakPartner < MEDIUM_WEDGE_MIN_LINE_SPAN_BARS) continue;
+    const startLineAt = (x: number) => startPrice(s) + startSlope * (x - s);
+    const peakLineAt = (x: number) => peakPrice(a) + peakSlope * (x - a);
+    const upperAt = rising ? peakLineAt : startLineAt;
+    const lowerAt = rising ? startLineAt : peakLineAt;
+    const gapStart = upperAt(s) - lowerAt(s);
+    const gapEnd = upperAt(end) - lowerAt(end);
+    if (!(gapStart > 0 && gapEnd > 0) || gapEnd / gapStart > MEDIUM_WEDGE_MAX_GAP_RATIO) continue;
+    const barsToApex = gapEnd / (lowerSlope - upperSlope);
+    if (!(barsToApex > 0 && barsToApex <= MEDIUM_WEDGE_MAX_APEX_MULTIPLE * n)) continue;
+
+    const latestIndex = end + 1;
+    const upperLevel = round(upperAt(latestIndex), 4);
+    const lowerLevel = round(lowerAt(latestIndex), 4);
+    const upperStart = rising ? peakPartner : s;
+    const lowerStart = rising ? s : peakPartner;
+    return {
+      baseBars: base.slice(s),
+      latest,
+      upperLevel,
+      lowerLevel,
+      highSlope: upperSlope,
+      lowSlope: lowerSlope,
+      rangeRatio: round(gapEnd / gapStart, 4),
+      lines: {
+        upper: {
+          start: { date: base[upperStart].date, price: round(upperAt(upperStart), 4) },
+          end: { date: latest.date, price: upperLevel },
+        },
+        lower: {
+          start: { date: base[lowerStart].date, price: round(lowerAt(lowerStart), 4) },
+          end: { date: latest.date, price: lowerLevel },
+        },
+      },
+    };
+  }
+  return null;
+}
+
+function evalShortWedgeSetup(bars: EodBar[], kind: 'falling' | 'rising'): WedgeSetup | null {
   if (bars.length < 14) return null;
   const latest = bars[bars.length - 1];
   const baseBars = bars.slice(-18, -1);

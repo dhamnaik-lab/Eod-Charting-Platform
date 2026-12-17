@@ -46,6 +46,13 @@ const MEDIUM_REVERSAL_MAX_SPAN_BARS: usize = 140;
 const MEDIUM_REVERSAL_MIN_PIVOT_SPACING_BARS: usize = 10;
 const MEDIUM_REVERSAL_MAX_BREAKOUT_BARS: usize = 25;
 const MEDIUM_PIVOT_SCALES: [usize; 2] = [5, 10];
+// MW01: medium wedge pass, tried only when the short 17-bar wedge pass found nothing.
+// Mirrors `src/features/chartPatterns/constants.ts`.
+const MEDIUM_WEDGE_MIN_BARS: usize = 31;
+const MEDIUM_WEDGE_LOOKBACK_BARS: usize = 160;
+const MEDIUM_WEDGE_MIN_LINE_SPAN_BARS: usize = 30;
+const MEDIUM_WEDGE_MAX_GAP_RATIO: f64 = 0.6;
+const MEDIUM_WEDGE_MAX_APEX_MULTIPLE: f64 = 1.5;
 
 // ---------------------------------------------------------------------------
 // Primitives & shared helpers (`primitives.ts` & `shared.ts`)
@@ -1193,9 +1200,171 @@ struct WedgeSetup<'a> {
     high_slope: f64,
     low_slope: f64,
     range_ratio: f64,
+    /// MW01: the medium pass's boundary lines as (start, end) (date, price) points.
+    lines: Option<WedgeLines>,
+}
+
+struct WedgeLines {
+    upper: ((String, f64), (String, f64)),
+    lower: ((String, f64), (String, f64)),
 }
 
 fn latest_wedge_setup(bars: &[EodBarV1], falling: bool) -> Option<WedgeSetup<'_>> {
+    // MW01: the medium pass is tried only when the short pass found nothing.
+    eval_short_wedge_setup(bars, falling).or_else(|| eval_medium_wedge_setup(bars, falling))
+}
+
+/// MW01: mirrors `evalMediumWedgeSetup` in `src/features/chartPatterns/setups.ts`.
+fn eval_medium_wedge_setup(bars: &[EodBarV1], falling: bool) -> Option<WedgeSetup<'_>> {
+    if bars.len() < MEDIUM_WEDGE_MIN_BARS + 1 {
+        return None;
+    }
+    let rising = !falling;
+    let latest = &bars[bars.len() - 1];
+    let base_start = bars.len().saturating_sub(MEDIUM_WEDGE_LOOKBACK_BARS + 1);
+    let base = &bars[base_start..bars.len() - 1];
+    let end = base.len() - 1;
+    let start_price = |i: usize| if rising { base[i].low } else { base[i].high };
+    let peak_price = |i: usize| if rising { base[i].high } else { base[i].low };
+
+    let mut starts: Vec<usize> = Vec::new();
+    let mut extreme = f64::INFINITY;
+    for i in (0..=end).rev() {
+        let value = if rising { base[i].low } else { -base[i].high };
+        if value < extreme {
+            starts.push(i);
+            extreme = value;
+        }
+    }
+    starts.reverse();
+
+    for s in starts {
+        let n = end - s + 1;
+        if n < MEDIUM_WEDGE_MIN_BARS || n > MEDIUM_WEDGE_LOOKBACK_BARS {
+            continue;
+        }
+        let mut a = s;
+        for i in (s + 1)..=end {
+            let beyond = if rising {
+                peak_price(i) > peak_price(a)
+            } else {
+                peak_price(i) < peak_price(a)
+            };
+            if beyond {
+                a = i;
+            }
+        }
+        if a == s {
+            continue;
+        }
+        let mut start_slope = 0.0;
+        let mut start_partner: Option<usize> = None;
+        for i in (s + 1)..=end {
+            let slope = (start_price(i) - start_price(s)) / ((i - s) as f64);
+            let better = if rising {
+                slope < start_slope
+            } else {
+                slope > start_slope
+            };
+            if start_partner.is_none() || better {
+                start_slope = slope;
+                start_partner = Some(i);
+            }
+        }
+        let mut peak_slope = 0.0;
+        let mut peak_partner: Option<usize> = None;
+        for i in s..a {
+            let slope = (peak_price(a) - peak_price(i)) / ((a - i) as f64);
+            let better = if rising {
+                slope < peak_slope
+            } else {
+                slope > peak_slope
+            };
+            if peak_partner.is_none() || better {
+                peak_slope = slope;
+                peak_partner = Some(i);
+            }
+        }
+        let (start_partner, peak_partner) = match (start_partner, peak_partner) {
+            (Some(sp), Some(pp)) => (sp, pp),
+            _ => continue,
+        };
+        let upper_slope = if rising { peak_slope } else { start_slope };
+        let lower_slope = if rising { start_slope } else { peak_slope };
+        let slopes_ok = if rising {
+            upper_slope > 0.0 && lower_slope > upper_slope
+        } else {
+            lower_slope < 0.0 && upper_slope < lower_slope
+        };
+        if !slopes_ok {
+            continue;
+        }
+        if start_partner - s < MEDIUM_WEDGE_MIN_LINE_SPAN_BARS
+            || a - peak_partner < MEDIUM_WEDGE_MIN_LINE_SPAN_BARS
+        {
+            continue;
+        }
+        let start_line_at = |x: usize| start_price(s) + start_slope * ((x as f64) - (s as f64));
+        let peak_line_at = |x: usize| peak_price(a) + peak_slope * ((x as f64) - (a as f64));
+        let upper_at = |x: usize| {
+            if rising {
+                peak_line_at(x)
+            } else {
+                start_line_at(x)
+            }
+        };
+        let lower_at = |x: usize| {
+            if rising {
+                start_line_at(x)
+            } else {
+                peak_line_at(x)
+            }
+        };
+        let gap_start = upper_at(s) - lower_at(s);
+        let gap_end = upper_at(end) - lower_at(end);
+        if !(gap_start > 0.0 && gap_end > 0.0) || gap_end / gap_start > MEDIUM_WEDGE_MAX_GAP_RATIO {
+            continue;
+        }
+        let bars_to_apex = gap_end / (lower_slope - upper_slope);
+        if !(bars_to_apex > 0.0 && bars_to_apex <= MEDIUM_WEDGE_MAX_APEX_MULTIPLE * (n as f64)) {
+            continue;
+        }
+
+        let latest_index = end + 1;
+        let upper_level = round_js(upper_at(latest_index), 4);
+        let lower_level = round_js(lower_at(latest_index), 4);
+        let upper_start = if rising { peak_partner } else { s };
+        let lower_start = if rising { s } else { peak_partner };
+        return Some(WedgeSetup {
+            base_bars: &base[s..],
+            latest,
+            upper_level,
+            lower_level,
+            high_slope: upper_slope,
+            low_slope: lower_slope,
+            range_ratio: round_js(gap_end / gap_start, 4),
+            lines: Some(WedgeLines {
+                upper: (
+                    (
+                        base[upper_start].date.clone(),
+                        round_js(upper_at(upper_start), 4),
+                    ),
+                    (latest.date.clone(), upper_level),
+                ),
+                lower: (
+                    (
+                        base[lower_start].date.clone(),
+                        round_js(lower_at(lower_start), 4),
+                    ),
+                    (latest.date.clone(), lower_level),
+                ),
+            }),
+        });
+    }
+    None
+}
+
+fn eval_short_wedge_setup(bars: &[EodBarV1], falling: bool) -> Option<WedgeSetup<'_>> {
     if bars.len() < 14 {
         return None;
     }
@@ -1301,6 +1470,7 @@ fn latest_wedge_setup(bars: &[EodBarV1], falling: bool) -> Option<WedgeSetup<'_>
         high_slope,
         low_slope,
         range_ratio: round_js(range_ratio, 4),
+        lines: None,
     })
 }
 
@@ -3254,6 +3424,41 @@ fn build_wedge_geometry(
     name: &str,
     breakout_level: f64,
 ) -> ChartPatternGeometryV1 {
+    if let Some(lines) = &setup.lines {
+        // MW01: the medium pass's lines, from their first touch to the latest bar.
+        let ((upper_start_date, upper_start_price), (upper_end_date, upper_end_price)) =
+            &lines.upper;
+        let ((lower_start_date, lower_start_price), (lower_end_date, lower_end_price)) =
+            &lines.lower;
+        return ChartPatternGeometryV1 {
+            family: ChartPatternGeometryFamilyV1::Wedge,
+            pivot_markers: None,
+            trend_lines: Some(vec![
+                line(
+                    "upper-boundary",
+                    "Upper wedge boundary",
+                    ChartPatternTrendLineRoleV1::Upper,
+                    pt(upper_start_date, *upper_start_price, None),
+                    pt(upper_end_date, *upper_end_price, None),
+                    Some(false),
+                ),
+                line(
+                    "lower-boundary",
+                    "Lower wedge boundary",
+                    ChartPatternTrendLineRoleV1::Lower,
+                    pt(lower_start_date, *lower_start_price, None),
+                    pt(lower_end_date, *lower_end_price, None),
+                    Some(false),
+                ),
+            ]),
+            zones: None,
+            labels: Some(pattern_label(
+                name,
+                pt(&setup.latest.date, breakout_level, None),
+            )),
+            target_projection: None,
+        };
+    }
     let pivots = find_local_pivots(setup.base_bars, 1);
     let high_pivots: Vec<Pivot> = pivots
         .iter()
