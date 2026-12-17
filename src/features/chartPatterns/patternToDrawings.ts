@@ -183,7 +183,7 @@ function buildHeadAndShouldersAnchors(
  * WM01: anchors of the filled W / M for a Double or Triple Top / Bottom:
  * start → pivot → peak → pivot (→ peak → pivot) → end.
  * - start: the highest high (W) or lowest low (M) in the bars before the first pivot,
- *   looking back as far as the gap between the first two pivots;
+ *   looking back at most half the gap between the first two pivots;
  * - peaks: the highest high (W) or lowest low (M) strictly between each pair of pivots;
  * - end: the first close beyond the neckline after the last pivot, at the neckline price;
  *   if none up to the detection bar (still developing), the detection bar at its close.
@@ -225,7 +225,11 @@ export function buildReversalShapeAnchors(
     const timestamp = bars[barIndex]?.timestamp;
     return typeof timestamp === 'number' ? { barIndex, price, timestamp } : { barIndex, price };
   };
-  const startIdx = extremeIn(pivotIdx[0]! - (pivotIdx[1]! - pivotIdx[0]!), pivotIdx[0]! - 1);
+  // VS3: look back at most half the gap between the first two pivots.
+  const startIdx = extremeIn(
+    pivotIdx[0]! - Math.max(1, Math.floor((pivotIdx[1]! - pivotIdx[0]!) / 2)),
+    pivotIdx[0]! - 1,
+  );
   if (startIdx < 0) return null;
   const anchors: DrawingAnchor[] = [anchorAt(startIdx, priceAt(startIdx))];
   for (let i = 0; i < count; i += 1) {

@@ -2435,6 +2435,9 @@ function drawXABCDPattern(
 
   ctx.save();
   if (fillStyle.visible && fillStyle.opacity > 0 && points.length >= 3) {
+    // VS3: the fill honours its opacity (it was drawn solid).
+    const previousAlpha = ctx.globalAlpha;
+    ctx.globalAlpha = previousAlpha * fillStyle.opacity;
     ctx.fillStyle = fillStyle.color;
     ctx.beginPath();
     ctx.moveTo(points[0].x, points[0].y);
@@ -2451,6 +2454,7 @@ function drawXABCDPattern(
       ctx.closePath();
       ctx.fill();
     }
+    ctx.globalAlpha = previousAlpha;
   }
 
   strokeDrawingPathWithPresentation(ctx, lineStyle, () => {
@@ -2512,6 +2516,9 @@ function drawHeadAndShouldersPattern(
 
   ctx.save();
   if (fillStyle.visible && fillStyle.opacity > 0 && points.length >= 5) {
+    // VS3: the fill honours its opacity (it was drawn solid).
+    const previousAlpha = ctx.globalAlpha;
+    ctx.globalAlpha = previousAlpha * fillStyle.opacity;
     ctx.fillStyle = fillStyle.color;
     ctx.beginPath();
     ctx.moveTo(points[0].x, points[0].y);
@@ -2520,6 +2527,7 @@ function drawHeadAndShouldersPattern(
     }
     ctx.closePath();
     ctx.fill();
+    ctx.globalAlpha = previousAlpha;
   }
 
   strokeDrawingPathWithPresentation(ctx, lineStyle, () => {
@@ -2573,12 +2581,16 @@ function drawReversalShapePattern(
 
   ctx.save();
   if (fillStyle.visible && fillStyle.opacity > 0 && points.length >= 3) {
+    // VS3: the fill honours its opacity (it was drawn solid).
+    const previousAlpha = ctx.globalAlpha;
+    ctx.globalAlpha = previousAlpha * fillStyle.opacity;
     ctx.fillStyle = fillStyle.color;
     ctx.beginPath();
     ctx.moveTo(points[0].x, points[0].y);
     points.slice(1).forEach((p) => ctx.lineTo(p.x, p.y));
     ctx.closePath();
     ctx.fill();
+    ctx.globalAlpha = previousAlpha;
   }
 
   strokeDrawingPathWithPresentation(ctx, lineStyle, () => {

@@ -42,6 +42,10 @@ describe('VS1: visible-range pattern scan', () => {
     expect(w.length).toBeGreaterThan(0);
     expect(w[0]!.status).toEqual({ kind: 'completed', index: indexOf('2026-10-21') });
     expect(w[0]!.trigger).toBe(2495);
+    // VS3: the drawn span runs from before L1 to the breakout bar.
+    expect(w[0]!.spanStart).toBeLessThan(w[0]!.bodyStart);
+    expect(w[0]!.spanEnd).toBe(indexOf('2026-10-21'));
+    expect(candidates.every((c) => c.spanStart <= c.bodyStart && c.spanEnd >= c.bodyEnd)).toBe(true);
 
     const output = scanVisibleChartPatterns(target, tcs, range, { scannerIds: ['chart_double_bottom'] })!;
     const chosen = output.results.find((result) => pivotDates(result)?.join() === '2026-07-01,2026-09-29');
@@ -85,6 +89,11 @@ describe('VS1: visible-range pattern scan', () => {
     });
     for (let i = 1; i < spans.length; i += 1) {
       expect(spans[i]![0]).toBeGreaterThan(spans[i - 1]![1]);
+    }
+    // VS3: nothing starts before the previous pattern's breakout (drawn spans do not overlap).
+    const ends = output.results.map((result) => indexOf(result.date));
+    for (let i = 1; i < spans.length; i += 1) {
+      expect(spans[i]![0]).toBeGreaterThan(ends[i - 1]!);
     }
     for (const result of output.results) {
       expect(result.source).toBe('EODChartPatternVisibleScan_v1');

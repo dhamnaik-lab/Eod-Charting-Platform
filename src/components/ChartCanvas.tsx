@@ -2696,7 +2696,11 @@ function geometryToMultiAnchorDrawing(
         return best;
       };
       const extremePrice = (k: number): number => (isBottom ? bars[k].high : bars[k].low);
-      const startIdx = extremeIn(pivotIdx[0] - (pivotIdx[1] - pivotIdx[0]), pivotIdx[0] - 1);
+      // VS3: look back at most half the gap between the first two pivots.
+      const startIdx = extremeIn(
+        pivotIdx[0] - Math.max(1, Math.floor((pivotIdx[1] - pivotIdx[0]) / 2)),
+        pivotIdx[0] - 1,
+      );
       if (startIdx < 0) return null;
       const anchors: Array<{ barIndex: number; price: number }> = [
         { barIndex: startIdx, price: extremePrice(startIdx) },
@@ -3002,7 +3006,8 @@ function buildScannerOverlayDrawings(
           kind: 'text',
           barIndex,
           price: level.value,
-          text: `${level.label} ${level.value}`,
+          // VS3: at most two decimals.
+          text: `${level.label} ${Number(level.value.toFixed(2))}`,
           color,
           fontSize: 11,
           locked,
