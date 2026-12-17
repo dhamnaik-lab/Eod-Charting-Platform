@@ -28,6 +28,7 @@ import {
   formatToolbarPatternAge,
   readStoredToolbarChartPatternPreferences,
   resolveToolbarChartPatternScanPlan,
+  resolveVisibleRangeKey,
   resolveVisibleStartDate,
   selectToolbarChartPatternView,
   SENSITIVITY_MIN_QUALITY,
@@ -38,6 +39,10 @@ import {
   writeStoredToolbarChartPatternPreferences,
   type ToolbarChartPatternPreferences,
 } from '@/features/chartPatterns/toolbarPreferences';
+import {
+  formatVisibleToolbarScanMessage,
+  runVisibleToolbarChartPatternScan,
+} from '@/features/chartPatterns/visibleScanToolbar';
 import { subscribeAppSettingsChanges } from '@/features/app/appSettingsService';
 import { resolvePatternSetScannerIds, type SavedPatternSet } from '@/features/scanner/patternSets';
 import { readSavedPatternSets } from '@/features/scanner/patternSetStore';
@@ -169,6 +174,8 @@ export function Toolbar() {
   const enabledChartPatternIdsKey = enabledChartPatternIds.join(',');
   const followedPatternSetId = chartPatternPrefs.patternSetId ?? null;
   const chartPatternPrefsKey = JSON.stringify(chartPatternPrefs);
+  // VS2: in Visible range mode a pan or zoom changes this key, so auto-recognize rescans.
+  const activeVisibleRangeKey = chartPatternPrefs.viewMode === 'visible' ? resolveVisibleRangeKey(activeTab) : '';
 
   // P2: load the saved pattern sets when they are needed, and keep them current.
   const needPatternSets = followedPatternSetId !== null || chartPatternSettingsOpen;
@@ -301,7 +308,11 @@ export function Toolbar() {
       },
       scannerIds,
       minScore,
-      scope: resolveToolbarChartPatternScanPlan(chartPatternPrefs, resolveVisibleStartDate(activeTab)).scope,
+      scope: resolveToolbarChartPatternScanPlan(
+        chartPatternPrefs,
+        resolveVisibleStartDate(activeTab),
+        activeVisibleRangeKey,
+      ).scope,
     });
     const autoApplyKey = `${contextKey}|${chartPatternPrefsKey}`;
 
@@ -344,6 +355,7 @@ export function Toolbar() {
     isDatabaseTransitioning,
     enabledChartPatternIdsKey,
     chartPatternPrefsKey,
+    activeVisibleRangeKey,
   ]);
 
   useEffect(() => {
@@ -431,7 +443,13 @@ export function Toolbar() {
     const { scannerIds, minScore } = resolveToolbarChartPatternSelection();
     // P1: Current setups use the Daily Scan's latest-bar check; Latest completed and History
     // scan the visible range (History can also scan the full history).
-    const scanPlan = resolveToolbarChartPatternScanPlan(chartPatternPrefs, resolveVisibleStartDate(activeTab));
+    // VS2: the visible-range key is only read in Visible range mode (the source-loaded
+    // handler tests run the other modes without it).
+    const scanPlan = resolveToolbarChartPatternScanPlan(
+      chartPatternPrefs,
+      resolveVisibleStartDate(activeTab),
+      chartPatternPrefs.viewMode === 'visible' ? activeVisibleRangeKey : '',
+    );
     const viewPrefs = toolbarPreferencesForViewMode(chartPatternPrefs);
     const cacheKey = buildToolbarChartPatternCacheKey({
       databasePath,
@@ -449,6 +467,61 @@ export function Toolbar() {
     // auto-recognize. Auto mode is switched only by the settings checkbox.
     lastAutoScanRef.current = { key: autoApplyKey, rawBars: activeTab.rawBars };
     const scanContextKey = `${activeTab.id}|${activeTab.instrument?.exchange ?? ''}|${activeTab.instrument?.symbol ?? ''}|${activeTab.timeframe}`;
+
+    // VS2: Visible range mode scans the bars already on the chart (no history load) and
+    // draws every chosen pattern in full through the Pattern Map.
+    if (chartPatternPrefs.viewMode === 'visible') {
+      chartPatternScanRequestIdRef.current += 1;
+      chartPatternExecutorRef.current?.cancel();
+      setChartPatternScanRunning(false);
+      const outcome = runVisibleToolbarChartPatternScan({
+        instrument,
+        displayBars: activeTab.displayBars,
+        viewport: activeTab.viewport,
+        scannerIds,
+        prefs: chartPatternPrefs,
+      });
+      const entries = outcome.kind === 'ok'
+        ? buildScannerPatternMapEntries(
+            outcome.results,
+            new Map(chartPatternScannerDefinitions.map((def) => [def.id, def])),
+            { family: 'all', direction: 'all', priority: 'all', status: 'all' },
+            {
+              priceBasis,
+              databasePath,
+              contextBars: ACTIVE_CHART_PATTERN_CONTEXT_BARS,
+              sourceBars: activeTab.rawBars,
+              timeframe: activeTab.timeframe,
+            },
+          )
+        : [];
+      clearScannerChartOverlay();
+      if (entries.length > 0) {
+        showScannerPatternMap(entries, {
+          targetDisplay: chartPatternPrefs.targetDisplay,
+          drawingOptions: chartPatternPrefs.drawingOptions,
+        });
+        setScannerPatternMapVisibleGeometry(true);
+      } else {
+        clearScannerPatternMap();
+      }
+      oneShotDrawingRef.current = fromAutoEffect || entries.length === 0
+        ? null
+        : { context: scanContextKey, overlayId: null, mapEntries: entries };
+      if (!silent) {
+        addToast(
+          formatVisibleToolbarScanMessage(
+            outcome,
+            `${instrument.exchange}:${instrument.symbol}`,
+            activeTab.timeframe,
+            chartPatternPrefs.sensitivity,
+          ),
+          outcome.kind === 'ok' && entries.length > 0 ? 'success' : 'info',
+          'Scanner',
+        );
+      }
+      return;
+    }
 
     const applyResults = (enrichedResults: ScannerResult[], bars: EodBar[]) => {
       const results = selectToolbarChartPatternView(

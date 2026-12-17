@@ -116,6 +116,7 @@ export function ToolbarChartPatternSettingsDialog({
   const activeSavedSet = findSavedPatternSet(savedPatternSets, activeSetId);
   const editedFromSet = activeSetId === null ? findSavedPatternSet(savedPatternSets, editedFromSetId) : undefined;
   const isHistory = preferences.viewMode === 'history';
+  const isVisibleRange = preferences.viewMode === 'visible';
   const changedFilters = countChangedPatternFilters(preferences);
 
   const query = search.trim().toLowerCase();
@@ -295,11 +296,12 @@ export function ToolbarChartPatternSettingsDialog({
                   onChangePreferences({ ...preferences, viewMode: event.target.value as ToolbarChartPatternViewMode })
                 }
                 style={selectStyle}
-                title="Current setups: the Daily Scan's latest-bar check. Latest completed: the most recent completed pattern in the visible range. History: every episode in the visible range."
+                title="Current setups: the Daily Scan's latest-bar check. Latest completed: the most recent completed pattern in the visible range. History: every episode in the visible range. Visible range (auto size): several non-overlapping patterns across the bars on screen, each at its natural size."
               >
                 <option value="current">Current setups</option>
                 <option value="latest-completed">Latest completed</option>
                 <option value="history">History (study)</option>
+                <option value="visible">Visible range (auto size)</option>
               </select>
             </label>
             <label style={fieldStyle}>
@@ -375,6 +377,29 @@ export function ToolbarChartPatternSettingsDialog({
               Avoid overlaps
             </label>
           </div>
+
+          {isVisibleRange ? (
+            <div style={rowStyle} data-testid="toolbar-chart-pattern-visible-options">
+              <label
+                style={checkStyle}
+                title="Off: no two patterns overlap in time. On: also keep a smaller pattern lying wholly inside a larger one."
+              >
+                <input
+                  type="checkbox"
+                  data-testid="toolbar-chart-pattern-visible-nested"
+                  checked={preferences.visibleShowNested === true}
+                  onChange={(event) => {
+                    const { visibleShowNested: _previous, ...rest } = preferences;
+                    onChangePreferences(event.target.checked ? { ...rest, visibleShowNested: true } : rest);
+                  }}
+                />
+                Show nested patterns
+              </label>
+              <span style={{ color: 'var(--text-dim)', fontSize: 11 }}>
+                Double/Triple, Head &amp; Shoulders, triangles, wedges and Rectangle; redraws as you pan or zoom when Auto is on.
+              </span>
+            </div>
+          ) : null}
 
           {isHistory ? (
             <div style={rowStyle} data-testid="toolbar-chart-pattern-history-options">
