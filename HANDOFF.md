@@ -1,12 +1,13 @@
-## Chart Patterns follow-ups: WM01 and MW01 merged; item 3 VS1 visible-range scan engine (17 December 2026 IST)
+## Chart Patterns follow-ups: WM01, MW01, VS1 merged; VS2 Visible range toolbar mode (17 December 2026 IST)
 
 - **WM01, merged:** `main @ 2917011` (PR #259). Double/Triple Tops and Bottoms draw as a filled W / M (new drawing kinds `doubleTopBottomPattern` and `tripleTopBottomPattern`). [Record](docs/changes/2026-12-17_WM01_DOUBLE_TRIPLE_FILLED_W_M_DRAWING.md)
 - **MW01, merged:** `main @ 7ac085b` (PR #260; all CI passed, including the native checks on Windows and macOS). The medium Rising/Falling Wedge pass (31-160 bars) runs in TypeScript and Rust when the 17-bar pass finds nothing. TCS on 16 Dec shows a developing Rising Wedge from 8 Oct, breakdown 2,462.63. [Record](docs/changes/2026-12-17_MW01_MEDIUM_WEDGE_PASS.md)
-- **VS1 (implemented, owner validation pending):** branch `claude/item3-visible-scan-design` from `main @ 7ac085b`. New `src/features/chartPatterns/visibleScan.ts`: Auto Draw zigzag swings at up to three sizes over the visible range, swing-shape rules for 12 patterns, existing quality score and lifecycle, non-overlapping selection. Engine only; no UI or Rust. [Record](docs/changes/2026-12-17_VS1_VISIBLE_RANGE_PATTERN_SCAN_ENGINE.md)
-- **Resume point:** owner runs the VS1 command and commits, then PR. Next is VS2: the toolbar mode "Visible range (auto size)", with every chosen pattern drawn in full. Then VS3: on-screen tuning in the portable app.
-- **Portable build:** rebuild from `main @ 7ac085b` to see WM01 and MW01 on screen (TCS daily: a filled W from April to the 21 Oct breakout; a developing Rising Wedge from 8 Oct).
-- **Backups:** `backups/pre_opencode_changes_20261217_134604_WM01_reversal_shape`, `..._135856_MW01_medium_wedge`, `..._145945_VS1_visible_scan` (inside the worktree).
-- **Next (open):** item 3 VS2/VS3; item 4 popups as full windows (audit first).
+- **VS1, merged:** `main @ 2b50155` (PR #261). `src/features/chartPatterns/visibleScan.ts`: Auto Draw zigzag swings at up to three sizes over the visible range, swing-shape rules for 12 patterns, existing quality score and lifecycle, non-overlapping selection. [Record](docs/changes/2026-12-17_VS1_VISIBLE_RANGE_PATTERN_SCAN_ENGINE.md)
+- **VS2 (implemented, owner validation pending):** branch `claude/vs2-visible-toolbar-mode`. The Chart Patterns Mode list gains "Visible range (auto size)" and a "Show nested patterns" option. Every chosen pattern is drawn in full through the Pattern Map, and with Auto on it rescans on pan or zoom. [Record](docs/changes/2026-12-17_VS2_VISIBLE_RANGE_TOOLBAR_MODE.md)
+- **Resume point:** owner runs the VS2 command and commits; then PR. After merge, a portable rebuild, then VS3: an on-screen check on TCS and INFY over 3, 6 and 12-month views, with threshold tuning.
+- **Portable build:** rebuild from `main` (at or after `7ac085b`) to see WM01 and MW01 on screen (TCS daily: a filled W from April to the 21 Oct breakout; a developing Rising Wedge from 8 Oct).
+- **Backups:** `backups/pre_opencode_changes_20261217_134604_WM01_reversal_shape`, `..._135856_MW01_medium_wedge`, `..._145945_VS1_visible_scan`, `..._151544_VS2_visible_toolbar_mode` (inside the worktree).
+- **Next (open):** item 3 VS3; item 4 popups as full windows (audit first).
 
 ## Chart Patterns Escape, medium Double/Triple pass and Auto Draw: ESC01, MED01, MED02, AD1-AD3 — Merged on `main @ 0d892d8` (17 December 2026 IST)
 

@@ -21,8 +21,10 @@ export const LEGACY_TOOLBAR_CHART_PATTERN_PREFS_STORAGE_KEY = 'eod-chart.toolbar
  * - `current`: the Daily Scan's latest-bar check (800 bars); only live setups are drawn.
  * - `latest-completed`: the most recent completed pattern in the visible range, with its age.
  * - `history`: every episode in the visible range (or the full history), for study.
+ * - `visible` (VS2): the visible-range scan (VS1): several non-overlapping patterns across
+ *   the bars on screen, each at its natural size, all drawn in full.
  */
-export type ToolbarChartPatternViewMode = 'current' | 'latest-completed' | 'history';
+export type ToolbarChartPatternViewMode = 'current' | 'latest-completed' | 'history' | 'visible';
 /** Legacy display switch; superseded by `viewMode` and kept for stored settings. */
 export type ToolbarChartPatternDisplayMode = 'all-visible' | 'latest-only';
 export type ToolbarChartPatternRecognizerMode = 'study' | 'trading';
@@ -47,6 +49,8 @@ export interface ToolbarChartPatternPreferences {
   viewMode: ToolbarChartPatternViewMode;
   /** History mode only: scan the whole history instead of the visible range. */
   fullHistory: boolean;
+  /** VS2, Visible range mode only: also keep a pattern lying wholly inside a larger one. Absent means off. */
+  visibleShowNested?: boolean;
   displayMode: ToolbarChartPatternDisplayMode;
   recognizerMode: ToolbarChartPatternRecognizerMode;
   enabledScales: ChartPatternScale[];
@@ -147,7 +151,10 @@ export function normalizeToolbarChartPatternPreferences(
   }
   const raw = value as Record<string, unknown>;
   const viewMode: ToolbarChartPatternViewMode =
-    raw.viewMode === 'current' || raw.viewMode === 'latest-completed' || raw.viewMode === 'history'
+    raw.viewMode === 'current' ||
+    raw.viewMode === 'latest-completed' ||
+    raw.viewMode === 'history' ||
+    raw.viewMode === 'visible'
       ? raw.viewMode
       : DEFAULT_TOOLBAR_CHART_PATTERN_PREFERENCES.viewMode;
   const fullHistory =
@@ -245,6 +252,7 @@ export function normalizeToolbarChartPatternPreferences(
     lifecycleFilter,
     targetDisplay,
     drawingOptions,
+    ...(raw.visibleShowNested === true ? { visibleShowNested: true } : {}),
     ...(typeof raw.patternSetId === 'string' && raw.patternSetId.trim()
       ? { patternSetId: raw.patternSetId.trim() }
       : {}),
@@ -337,12 +345,35 @@ export function resolveVisibleStartDate(
   return bars[index]?.date ?? null;
 }
 
+/**
+ * VS2: first and last visible dates (`start:end`), so a pan or zoom changes the
+ * Visible range scan's key. Empty when the viewport or bars are unknown.
+ */
+export function resolveVisibleRangeKey(
+  tab: {
+    viewport?: { startIndex: number; endIndex: number } | null;
+    displayBars?: readonly { date: string }[] | null;
+  } | null | undefined,
+): string {
+  const bars = tab?.displayBars;
+  const viewport = tab?.viewport;
+  if (!bars || bars.length === 0 || !viewport || !(viewport.endIndex > viewport.startIndex)) return '';
+  const start = Math.min(bars.length - 1, Math.max(0, Math.ceil(viewport.startIndex)));
+  const end = Math.min(bars.length - 1, Math.max(0, Math.floor(viewport.endIndex)));
+  return `${bars[start]?.date ?? ''}:${bars[end]?.date ?? ''}`;
+}
+
 export function resolveToolbarChartPatternScanPlan(
   prefs: Pick<ToolbarChartPatternPreferences, 'viewMode' | 'fullHistory'>,
   visibleStartDate: string | null,
+  visibleRangeKey = '',
 ): ToolbarChartPatternScanPlan {
   if (prefs.viewMode === 'current') {
     return { latestBarOnly: true, windowStartDate: null, scope: 'current' };
+  }
+  if (prefs.viewMode === 'visible') {
+    // VS2: runs on the chart's own bars; the scope follows the visible range.
+    return { latestBarOnly: false, windowStartDate: visibleStartDate, scope: `visible:${visibleRangeKey}` };
   }
   // Full history applies to History only; Latest completed always uses the visible range.
   const windowStartDate = prefs.viewMode === 'history' && prefs.fullHistory ? null : visibleStartDate;

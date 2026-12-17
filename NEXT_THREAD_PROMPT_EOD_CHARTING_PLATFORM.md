@@ -1,8 +1,8 @@
-## Chart Patterns follow-ups: WM01 and MW01 merged; item 3 VS1 running (17 December 2026 IST)
+## Chart Patterns follow-ups: WM01, MW01, VS1 merged; VS2 running (17 December 2026 IST)
 
-- **Completed:** WM01 filled W / M, `main @ 2917011` (PR #259); MW01 medium wedge pass, `main @ 7ac085b` (PR #260). [WM01](docs/changes/2026-12-17_WM01_DOUBLE_TRIPLE_FILLED_W_M_DRAWING.md) · [MW01](docs/changes/2026-12-17_MW01_MEDIUM_WEDGE_PASS.md)
-- **Running:** VS1 visible-range pattern scan engine on `claude/item3-visible-scan-design`, awaiting the owner's validation command, commit and PR. [Record](docs/changes/2026-12-17_VS1_VISIBLE_RANGE_PATTERN_SCAN_ENGINE.md)
-- **Next:** VS2 toolbar mode "Visible range (auto size)"; VS3 on-screen tuning; item 4 popups as full windows (audit first).
+- **Completed:** WM01 filled W / M, `main @ 2917011` (PR #259); MW01 medium wedge pass, `main @ 7ac085b` (PR #260); VS1 visible-range scan engine, `main @ 2b50155` (PR #261).
+- **Running:** VS2 "Visible range (auto size)" toolbar mode on `claude/vs2-visible-toolbar-mode`, awaiting the owner's validation command, commit and PR. [Record](docs/changes/2026-12-17_VS2_VISIBLE_RANGE_TOOLBAR_MODE.md)
+- **Next:** VS3 on-screen check and tuning; item 4 popups as full windows (audit first).
 
 ---
 
