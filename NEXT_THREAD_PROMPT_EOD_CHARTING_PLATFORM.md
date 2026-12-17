@@ -1,8 +1,8 @@
-## Chart Patterns follow-ups: WM01 (merged, PR #259) and MW01 (PR #260) (17 December 2026 IST)
+## Chart Patterns follow-ups: WM01 and MW01 merged; item 3 VS1 running (17 December 2026 IST)
 
-- **Completed:** WM01 filled W / M for Double/Triple patterns, `main @ 2917011` (PR #259). [Record](docs/changes/2026-12-17_WM01_DOUBLE_TRIPLE_FILLED_W_M_DRAWING.md)
-- **Running:** MW01 medium wedge pass, [PR #260](https://github.com/dhamnaik-lab/Eod-Charting-Platform/pull/260), merges after CI. [Record](docs/changes/2026-12-17_MW01_MEDIUM_WEDGE_PASS.md)
-- **Next:** item 3 whole-chart scan sized to the visible range (staged design), item 4 popups as full windows (audit first).
+- **Completed:** WM01 filled W / M, `main @ 2917011` (PR #259); MW01 medium wedge pass, `main @ 7ac085b` (PR #260). [WM01](docs/changes/2026-12-17_WM01_DOUBLE_TRIPLE_FILLED_W_M_DRAWING.md) · [MW01](docs/changes/2026-12-17_MW01_MEDIUM_WEDGE_PASS.md)
+- **Running:** VS1 visible-range pattern scan engine on `claude/item3-visible-scan-design`, awaiting the owner's validation command, commit and PR. [Record](docs/changes/2026-12-17_VS1_VISIBLE_RANGE_PATTERN_SCAN_ENGINE.md)
+- **Next:** VS2 toolbar mode "Visible range (auto size)"; VS3 on-screen tuning; item 4 popups as full windows (audit first).
 
 ---
 
