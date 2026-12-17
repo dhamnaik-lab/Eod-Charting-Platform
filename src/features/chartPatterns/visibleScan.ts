@@ -30,7 +30,8 @@ import {
  *    or boundary) or developing (still inside, within one pattern length);
  * 4. each candidate becomes a normal ScannerResult with the existing geometry, quality
  *    score (`enrichChartPatternResults`) and lifecycle (`enrichPatternLifecycles`);
- * 5. selection: best quality first (then longer), no two patterns overlapping in time
+ * 5. selection: best quality first (then longer), no two drawn spans (lead-in to
+ *    breakout) overlapping in time
  *    unless nesting is allowed.
  * Nothing after the visible range's last bar is read.
  */
@@ -102,6 +103,9 @@ export interface VisibleScanCandidate {
   /** First and last pattern pivot: the span used for overlap. */
   bodyStart: number;
   bodyEnd: number;
+  /** VS3: first and last bar the pattern is drawn over (lead-in to breakout); used for overlap. */
+  spanStart: number;
+  spanEnd: number;
   status: Status;
   /** Breakout trigger at the end bar (completed) or at the last visible bar (developing). */
   trigger: number;
@@ -140,8 +144,9 @@ export function scanVisibleChartPatterns(
   const chosen = selectVisibleScanPatterns(
     results.map((result, i) => ({
       result,
-      bodyStart: wanted[i]!.bodyStart,
-      bodyEnd: wanted[i]!.bodyEnd,
+      // VS3: overlap is judged on the drawn span, not only first-to-last pivot.
+      bodyStart: wanted[i]!.spanStart,
+      bodyEnd: wanted[i]!.spanEnd,
       quality: result.chartPattern?.qualityScore ?? result.score ?? 0,
     })),
     options,
@@ -341,6 +346,9 @@ function matchReversal(
     direction: top ? 'bearish' : 'bullish',
     bodyStart: first.index,
     bodyEnd: last.index,
+    // The W / M is drawn from at most half a pivot gap before the first pivot.
+    spanStart: Math.max(range.startIndex, first.index - Math.max(1, Math.floor((pivots[1]!.index - first.index) / 2))),
+    spanEnd: endIndex,
     status,
     trigger: neckline,
     pivots,
@@ -391,6 +399,8 @@ function matchHeadShoulders(
     direction: top ? 'bearish' : 'bullish',
     bodyStart: ls.index,
     bodyEnd: rs.index,
+    spanStart: ls.index,
+    spanEnd: endIndex,
     status,
     trigger,
     pivots: [ls, n1, head, n2, rs],
@@ -533,6 +543,8 @@ function matchStructure(
     direction,
     bodyStart: start,
     bodyEnd: end,
+    spanStart: start,
+    spanEnd: endIndex,
     status,
     trigger,
     pivots: run,
