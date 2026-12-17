@@ -33,14 +33,17 @@ function infyPreview() {
 }
 
 describe('AD2: preview helpers', () => {
-  it('packages the INFY 2026 view as a preview with every found group ticked', () => {
+  it('packages the INFY 2026 view as a preview with every found group except Fibonacci ticked', () => {
     const preview = infyPreview();
     expect(preview.tabId).toBe('tab-1');
     expect(preview.instrumentKey).toBe('NSE:INFY');
     expect(preview.bars).toBe(infyBars);
     expect(preview.summary).toContain('237 bars');
     expect(preview.summary).toContain('Nearest support 981.40.');
-    expect(preview.groups).toEqual(autoDrawGroupCounts(preview.items).map((entry) => entry.group));
+    // AD3: every found group is ticked except Fibonacci, which starts unticked.
+    const found = autoDrawGroupCounts(preview.items).map((entry) => entry.group);
+    expect(found).toContain('fib');
+    expect(preview.groups).toEqual(found.filter((group) => group !== 'fib'));
     expect(preview.groups).toContain('levels');
   });
 
@@ -57,8 +60,11 @@ describe('AD2: preview helpers', () => {
 
   it('draws only ticked groups, as locked dashed copies with preview ids', () => {
     const preview = infyPreview();
-    const all = buildAutoDrawPreviewDrawings(preview.items, preview.groups);
+    const all = buildAutoDrawPreviewDrawings(preview.items, autoDrawGroupCounts(preview.items).map((entry) => entry.group));
     expect(all).toHaveLength(preview.items.length);
+    const opening = buildAutoDrawPreviewDrawings(preview.items, preview.groups);
+    expect(opening).toHaveLength(preview.items.filter((item) => item.group !== 'fib').length);
+    expect(opening.some((drawing) => drawing.kind === 'fib')).toBe(false);
     for (const drawing of all) {
       expect(isAutoDrawPreviewDrawingId(drawing.id)).toBe(true);
       expect(drawing.locked).toBe(true);

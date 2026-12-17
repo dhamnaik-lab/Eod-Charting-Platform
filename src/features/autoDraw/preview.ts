@@ -9,6 +9,12 @@ import { AUTO_DRAW_GROUPS, buildAutoDrawItems, describeAutoDraw, type AutoDrawGr
  */
 export const AUTO_DRAW_PREVIEW_ID_PREFIX = 'autodraw-preview:';
 
+/**
+ * AD3: groups left unticked when a preview opens. The Fibonacci tool fills the chart with
+ * coloured bands that hide the other lines; it stays one click away, and Apply all includes it.
+ */
+export const AUTO_DRAW_GROUPS_OFF_BY_DEFAULT: readonly AutoDrawGroup[] = ['fib'];
+
 export interface AutoDrawPreviewState {
   id: string;
   tabId: string;
@@ -79,7 +85,9 @@ export function createAutoDrawPreview(input: {
       bars: input.bars,
       items,
       summary: describeAutoDraw(outcome.analysis, input.formatPrice),
-      groups: autoDrawGroupCounts(items).map((entry) => entry.group),
+      groups: autoDrawGroupCounts(items)
+        .map((entry) => entry.group)
+        .filter((group) => !AUTO_DRAW_GROUPS_OFF_BY_DEFAULT.includes(group)),
     },
   };
 }
