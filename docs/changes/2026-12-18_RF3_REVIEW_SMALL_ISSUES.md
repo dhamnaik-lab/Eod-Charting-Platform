@@ -2,7 +2,7 @@
 
 ## Status
 
-**Implemented on branch `fix/eod-review-small-issues-rf3`** (cut from `main @ a04c685`, which holds RF1, PR #268, and RF2, PR #269), for a pull request into `main`. Owner-approved ("Fix the 4 smaller issues"), 18 December 2026 IST. Each issue was first confirmed in the code on `main @ a04c685`. TypeScript/React only, no Rust. `ChartEngine.ts`, `Renderer.ts` and `ScaleManager.ts` are not edited.
+**Merged on `main @ 2ab349b`** (PR #270, 18 December 2026 IST; GitHub "Renderer tests, typecheck, build" passed). Implemented on branch `fix/eod-review-small-issues-rf3` (cut from `main @ a04c685`, which holds RF1, PR #268, and RF2, PR #269). Owner-approved ("Fix the 4 smaller issues"), 18 December 2026 IST. Each issue was first confirmed in the code on `main @ a04c685`. TypeScript/React only, no Rust. `ChartEngine.ts`, `Renderer.ts` and `ScaleManager.ts` are not edited.
 
 **Backup:** none. The owner chose a cloud branch and pull request instead of editing on his PC, so `main` stays untouched until he merges.
 

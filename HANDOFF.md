@@ -1,11 +1,12 @@
-## Review fixes RF3, the four smaller issues: on branch `fix/eod-review-small-issues-rf3`, pull request into `main` (18 December 2026 IST)
+## Review fixes RF3, the four smaller issues: merged on `main @ 2ab349b` (PR #270, 18 December 2026 IST)
 
-- **Resume point:** the pull request for the four smaller issues from the review of PRs #252-#267 is open and waits for the owner's review and merge. It is not merged. [Record](docs/changes/2026-12-18_RF3_REVIEW_SMALL_ISSUES.md)
+- **Resume point:** merged (GitHub "Renderer tests, typecheck, build" passed on the pull request). The four smaller issues from the review of PRs #252-#267 are on `main`, and the owner has pulled `main` to his PC. Nothing is running. [Record](docs/changes/2026-12-18_RF3_REVIEW_SMALL_ISSUES.md)
 - **Fixed:** (1) Target and Stop Loss labels show two decimals; (2) after "Keep editing" in Indicator Settings, Escape reaches the window again; (3) Auto Draw reads every bar on screen, not only the right-most 800, and tries larger swing sizes on views longer than 800 bars (the Chart Patterns "Visible range" scan keeps its 800-bar cap); (4) one Undo removes every unlocked drawing applied from one Auto Draw preview.
 - **Paths:** `ChartCanvas.tsx` (label text and the Apply toast), `IndicatorSettingsDialog.tsx`, `features/autoDraw/engine.ts`, `features/autoDraw/toDrawings.ts`, `features/charts/chartTabStateMutationService.ts`.
 - **Backup:** none; cloud branch and pull request chosen by the owner, `main` untouched.
 - **Checks:** typecheck PASS, `npm test` PASS (2,784 passed, 1 skipped), `build:renderer` PASS. No Rust changes.
-- **Remaining acceptance:** the owner's on-screen check on Windows after a portable rebuild (four steps in the record). With this, every item from the review of PRs #252-#267 is fixed. Known small issue: a pattern label near the top of the chart can overlap the price header.
+- **Remaining acceptance:** the owner's on-screen check on Windows after a portable rebuild from `main` at or after `2ab349b` (four steps in the record; the RF1 and RF2 records hold their own steps). With this, every item from the review of PRs #252-#267 is fixed. Known small issue: a pattern label near the top of the chart can overlap the price header.
+- **Docs:** `PROJECT_STATE`, `ARCHITECTURE_CURRENT`, `FEATURE_STATUS_MATRIX` and `FILE_INVENTORY` now cover WM01, MW01, VS1-VS3, PW1-PW3 and RF1-RF3 (PRs #259-#270).
 
 ## Review fixes RF2, items 7-10: merged on `main @ a04c685` (PR #269, 17 December 2026 IST)
 

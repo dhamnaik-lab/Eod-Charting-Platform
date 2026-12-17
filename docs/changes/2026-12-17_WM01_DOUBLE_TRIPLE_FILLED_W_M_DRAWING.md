@@ -2,7 +2,7 @@
 
 ## Status
 
-**Implemented on branch `claude/patterns-followups-36830c`** (cut from `origin/main @ c93fa35`). Owner-approved design ("Approve, implement", 17 December 2026). TypeScript only; no Rust, detection, scan-result or parity-fixture change. The agent ran no tests or builds; the owner runs the chained command.
+**Merged on `main @ 2917011`** (PR #259, 17 December 2026 IST). Implemented on branch `claude/patterns-followups-36830c` (cut from `origin/main @ c93fa35`). Owner-approved design ("Approve, implement", 17 December 2026). TypeScript only; no Rust, detection, scan-result or parity-fixture change. The agent ran no tests or builds; the owner runs the chained command.
 
 ## Finding
 

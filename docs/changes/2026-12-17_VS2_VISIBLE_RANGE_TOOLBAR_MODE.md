@@ -2,7 +2,7 @@
 
 ## Status
 
-**Implemented on branch `claude/vs2-visible-toolbar-mode`** (cut from `origin/main @ 2b50155`, after VS1 #261). Item 3, stage 2 of 3, owner-approved ("Approve VS2, merge #261", 17 December 2026). TypeScript and React only. The agent ran no tests or builds.
+**Merged on `main @ 4083b5f`** (PR #262, 17 December 2026 IST). Implemented on branch `claude/vs2-visible-toolbar-mode` (cut from `origin/main @ 2b50155`, after VS1 #261). Item 3, stage 2 of 3, owner-approved ("Approve VS2, merge #261", 17 December 2026). TypeScript and React only. The agent ran no tests or builds.
 
 ## Change
 

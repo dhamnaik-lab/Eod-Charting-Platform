@@ -2,7 +2,7 @@
 
 ## Status
 
-**Implemented on branch `claude/item4-batch2-windows`** (cut from `origin/main @ 28482ac`). Item 4, batch 2, owner-approved ("Approve batch 2", 17 December 2026). TypeScript and React only. The agent ran no tests or builds.
+**Merged on `main @ 853bce4`** (PR #265, 17 December 2026 IST). Implemented on branch `claude/item4-batch2-windows` (cut from `origin/main @ 28482ac`). Item 4, batch 2, owner-approved ("Approve batch 2", 17 December 2026). TypeScript and React only. The agent ran no tests or builds.
 
 ## Change
 

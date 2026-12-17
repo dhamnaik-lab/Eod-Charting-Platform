@@ -2,7 +2,7 @@
 
 ## Status
 
-**Implemented on branch `claude/item3-visible-scan-design`** (cut from `origin/main @ 7ac085b`). Item 3, stage 1 of 3, owner-approved ("Approve, start VS1", 17 December 2026). The owner chose the recommended options:
+**Merged on `main @ 2b50155`** (PR #261, 17 December 2026 IST). Implemented on branch `claude/item3-visible-scan-design` (cut from `origin/main @ 7ac085b`). Item 3, stage 1 of 3, owner-approved ("Approve, start VS1", 17 December 2026). The owner chose the recommended options:
 - a new swing-shape engine;
 - TypeScript only;
 - the 12 scanner ids below;

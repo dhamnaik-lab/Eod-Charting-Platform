@@ -2,7 +2,7 @@
 
 ## Status
 
-**Implemented on branch `claude/item4-popup-windows`** (cut from `origin/main @ cc3be20`). Item 4, batch 1, owner-approved ("Approve batch 1", 17 December 2026). TypeScript and React only. The agent ran no tests or builds.
+**Merged on `main @ 28482ac`** (PR #264, 17 December 2026 IST). Implemented on branch `claude/item4-popup-windows` (cut from `origin/main @ cc3be20`). Item 4, batch 1, owner-approved ("Approve batch 1", 17 December 2026). TypeScript and React only. The agent ran no tests or builds.
 
 ## Audit (read-only)
 
