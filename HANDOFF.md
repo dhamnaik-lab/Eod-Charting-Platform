@@ -1,11 +1,12 @@
-## Chart Patterns follow-ups: WM01 filled W / M and MW01 medium wedge pass (17 December 2026 IST)
+## Chart Patterns follow-ups: WM01 and MW01 merged; item 3 VS1 visible-range scan engine (17 December 2026 IST)
 
-- **WM01, merged:** `main @ 2917011` (PR #259). Double/Triple Tops and Bottoms draw as a filled W / M: new drawing kinds `doubleTopBottomPattern` and `tripleTopBottomPattern`, start → pivots and the peaks between them → breakout, with L1/N/L2 badges and a dashed neckline. The overlay drops the base box, and Keep as drawing gives the same shape. TypeScript only. [Record](docs/changes/2026-12-17_WM01_DOUBLE_TRIPLE_FILLED_W_M_DRAWING.md)
-- **MW01, PR #260 (merges after CI):** branch `claude/mw01-medium-wedge`, rebased onto `main @ 2917011`. The wedge detector only looked at the last 17 bars, so the TCS Oct-Dec 2026 Rising Wedge was never seen. A medium pass (31-160 bars, lines along the outside of the bars) now runs when the short pass finds nothing, in TypeScript and Rust. TCS on 16 Dec: developing Rising Wedge from 8 Oct, breakdown trigger 2,462.63. Owner checks passed: build, typecheck, Vitest 724 tests, rustfmt, `native_scanner::` 173 tests. [Record](docs/changes/2026-12-17_MW01_MEDIUM_WEDGE_PASS.md)
-- **Resume point:** after #260 merges, the owner rebuilds the portable app and checks TCS daily on screen: a filled W from April to the 21 Oct breakout, and the developing Rising Wedge from 8 Oct.
-- **Affected paths:** WM01: `src/engine/{types,DrawingMetadata,DrawingMultiAnchorGeometry,DrawingStyleSchema,Renderer}.ts`, `src/components/ChartCanvas.tsx`, `src/features/chartPatterns/patternToDrawings.ts`. MW01: `src/features/chartPatterns/{setups,geometry,constants}.ts`, `src-tauri-shell/src/native_scanner/{chart_patterns,parity}.rs`.
-- **Backups:** `backups/pre_opencode_changes_20261217_134604_WM01_reversal_shape` and `backups/pre_opencode_changes_20261217_135856_MW01_medium_wedge` (inside the worktree).
-- **Next (open):** (3) whole-chart pattern scan sized to the visible range (staged design); (4) popups as full windows (audit first).
+- **WM01, merged:** `main @ 2917011` (PR #259). Double/Triple Tops and Bottoms draw as a filled W / M (new drawing kinds `doubleTopBottomPattern` and `tripleTopBottomPattern`). [Record](docs/changes/2026-12-17_WM01_DOUBLE_TRIPLE_FILLED_W_M_DRAWING.md)
+- **MW01, merged:** `main @ 7ac085b` (PR #260; all CI passed, including the native checks on Windows and macOS). The medium Rising/Falling Wedge pass (31-160 bars) runs in TypeScript and Rust when the 17-bar pass finds nothing. TCS on 16 Dec shows a developing Rising Wedge from 8 Oct, breakdown 2,462.63. [Record](docs/changes/2026-12-17_MW01_MEDIUM_WEDGE_PASS.md)
+- **VS1 (implemented, owner validation pending):** branch `claude/item3-visible-scan-design` from `main @ 7ac085b`. New `src/features/chartPatterns/visibleScan.ts`: Auto Draw zigzag swings at up to three sizes over the visible range, swing-shape rules for 12 patterns, existing quality score and lifecycle, non-overlapping selection. Engine only; no UI or Rust. [Record](docs/changes/2026-12-17_VS1_VISIBLE_RANGE_PATTERN_SCAN_ENGINE.md)
+- **Resume point:** owner runs the VS1 command and commits, then PR. Next is VS2: the toolbar mode "Visible range (auto size)", with every chosen pattern drawn in full. Then VS3: on-screen tuning in the portable app.
+- **Portable build:** rebuild from `main @ 7ac085b` to see WM01 and MW01 on screen (TCS daily: a filled W from April to the 21 Oct breakout; a developing Rising Wedge from 8 Oct).
+- **Backups:** `backups/pre_opencode_changes_20261217_134604_WM01_reversal_shape`, `..._135856_MW01_medium_wedge`, `..._145945_VS1_visible_scan` (inside the worktree).
+- **Next (open):** item 3 VS2/VS3; item 4 popups as full windows (audit first).
 
 ## Chart Patterns Escape, medium Double/Triple pass and Auto Draw: ESC01, MED01, MED02, AD1-AD3 — Merged on `main @ 0d892d8` (17 December 2026 IST)
 
