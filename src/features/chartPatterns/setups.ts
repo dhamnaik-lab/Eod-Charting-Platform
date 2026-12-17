@@ -32,6 +32,7 @@ export function latestComparablePivotSetup(
 }
 
 type ComparablePivotScale = 'short' | 'medium' | 'major';
+type ComparablePivot = { index: number; date: string; price: number; kind: 'high' | 'low' };
 
 function evalComparablePivotSetup(
   bars: EodBar[],
@@ -60,52 +61,101 @@ function evalComparablePivotSetup(
       })
         .map(({ index, date, price, kind: pivotKind }) => ({ index, date, price, kind: pivotKind }))
     : findLocalPivots(pivotSource, 2);
-  const pivots = rawPivots
-    .filter((pivot) => pivot.kind === kind)
-    .slice(-count);
-  if (pivots.length !== count) return null;
+  const kindPivots: ComparablePivot[] = rawPivots.filter((pivot) => pivot.kind === kind);
+  if (kindPivots.length < count) return null;
+  const lastPivots = kindPivots.slice(-count);
+  if (comparablePivotsValid(patternBars, kind, count, scale, lastPivots)) {
+    return { patternBars, latest, pivots: lastPivots };
+  }
+  if (!mediumScale) return null;
+  // MED02: the last swing lows (highs) can be dips inside the pattern rather than its
+  // bottoms (tops). Keep the latest swing pivot and search back, nearest first, for
+  // comparable earlier ones with no bar between beyond the outermost of them.
+  const lastPivot = kindPivots[kindPivots.length - 1];
+  const withinSpan = (pivot: ComparablePivot) => lastPivot.index - pivot.index <= MEDIUM_REVERSAL_MAX_SPAN_BARS;
+  for (let j = kindPivots.length - 2; j >= 0 && withinSpan(kindPivots[j]); j -= 1) {
+    if (count === 2) {
+      const candidate = [kindPivots[j], lastPivot];
+      if (noBarBeyondPivots(patternBars, kind, candidate)
+        && comparablePivotsValid(patternBars, kind, count, scale, candidate)) {
+        return { patternBars, latest, pivots: candidate };
+      }
+      continue;
+    }
+    for (let k = j - 1; k >= 0 && withinSpan(kindPivots[k]); k -= 1) {
+      const candidate = [kindPivots[k], kindPivots[j], lastPivot];
+      if (noBarBeyondPivots(patternBars, kind, candidate)
+        && comparablePivotsValid(patternBars, kind, count, scale, candidate)) {
+        return { patternBars, latest, pivots: candidate };
+      }
+    }
+  }
+  return null;
+}
+
+/** MED02: no bar strictly between the first and last pivot trades beyond the outermost pivot. */
+function noBarBeyondPivots(patternBars: EodBar[], kind: 'high' | 'low', pivots: ComparablePivot[]): boolean {
+  const between = patternBars.slice(pivots[0].index + 1, pivots[pivots.length - 1].index);
+  if (kind === 'low') {
+    const floor = Math.min(...pivots.map((pivot) => pivot.price));
+    return between.every((bar) => bar.low >= floor);
+  }
+  const ceiling = Math.max(...pivots.map((pivot) => pivot.price));
+  return between.every((bar) => bar.high <= ceiling);
+}
+
+/** The comparable-pivot rules for one candidate set (unchanged from the single-candidate check). */
+function comparablePivotsValid(
+  patternBars: EodBar[],
+  kind: 'high' | 'low',
+  count: 2 | 3,
+  scale: ComparablePivotScale,
+  pivots: ComparablePivot[],
+): boolean {
+  const majorScale = scale === 'major';
+  const mediumScale = scale === 'medium';
   const tolerance = majorScale ? (count === 3 ? 3 : 3.5) : (count === 3 ? 2.5 : 3);
-  if (!pivotsComparable(pivots, tolerance)) return null;
-  if (!pivotsHaveSpacing(pivots, majorScale ? 15 : mediumScale ? MEDIUM_REVERSAL_MIN_PIVOT_SPACING_BARS : 3)) return null;
+  if (!pivotsComparable(pivots, tolerance)) return false;
+  if (!pivotsHaveSpacing(pivots, majorScale ? 15 : mediumScale ? MEDIUM_REVERSAL_MIN_PIVOT_SPACING_BARS : 3)) return false;
   const span = pivots[pivots.length - 1].index - pivots[0].index;
   if (majorScale) {
-    if (span < MAJOR_BASE_MIN_SPAN_BARS || span > MAJOR_BASE_MAX_SPAN_BARS) return null;
-    if (patternBars.length - 1 - pivots[pivots.length - 1].index > 25) return null;
+    if (span < MAJOR_BASE_MIN_SPAN_BARS || span > MAJOR_BASE_MAX_SPAN_BARS) return false;
+    if (patternBars.length - 1 - pivots[pivots.length - 1].index > 25) return false;
   } else if (mediumScale) {
-    if (span < MEDIUM_REVERSAL_MIN_SPAN_BARS || span > MEDIUM_REVERSAL_MAX_SPAN_BARS) return null;
+    if (span < MEDIUM_REVERSAL_MIN_SPAN_BARS || span > MEDIUM_REVERSAL_MAX_SPAN_BARS) return false;
     // Breakout within 40% of the pattern width (integer maths, as in Rust), 8 to 25 bars.
     const maxBreakoutBars = Math.min(MEDIUM_REVERSAL_MAX_BREAKOUT_BARS, Math.max(8, Math.floor((span * 2) / 5)));
-    if (patternBars.length - 1 - pivots[pivots.length - 1].index > maxBreakoutBars) return null;
+    if (patternBars.length - 1 - pivots[pivots.length - 1].index > maxBreakoutBars) return false;
   } else {
-    if (span > 140) return null;
-    if (patternBars.length - 1 - pivots[pivots.length - 1].index > 8) return null;
+    if (span > 140) return false;
+    if (patternBars.length - 1 - pivots[pivots.length - 1].index > 8) return false;
   }
   const minRetracement = majorScale || mediumScale ? 4 : 2.5;
   const reactions: number[] = [];
   for (let i = 0; i < pivots.length - 1; i += 1) {
     const seg = patternBars.slice(pivots[i].index + 1, pivots[i + 1].index);
     const reaction = kind === 'high' ? lowestLow(seg) : highestHigh(seg);
-    if (reaction === null) return null;
-    if (kind === 'high' && reaction >= Math.min(pivots[i].price, pivots[i + 1].price)) return null;
-    if (kind === 'low' && reaction <= Math.max(pivots[i].price, pivots[i + 1].price)) return null;
-    if (retracementDepthPct(pivots[i].price, pivots[i + 1].price, reaction) < minRetracement) return null;
+    if (reaction === null) return false;
+    if (kind === 'high' && reaction >= Math.min(pivots[i].price, pivots[i + 1].price)) return false;
+    if (kind === 'low' && reaction <= Math.max(pivots[i].price, pivots[i + 1].price)) return false;
+    if (retracementDepthPct(pivots[i].price, pivots[i + 1].price, reaction) < minRetracement) return false;
     const segHeight = Math.abs((pivots[i].price + pivots[i + 1].price) / 2 - reaction);
     const symmetryRatio = segHeight > 0 ? Math.abs(pivots[i].price - pivots[i + 1].price) / segHeight : 1;
-    if (symmetryRatio > 0.35) return null;
+    if (symmetryRatio > 0.35) return false;
     reactions.push(reaction);
   }
-  if (reactions.length === 2 && !pricesComparable(reactions, 6)) return null;
+  if (reactions.length === 2 && !pricesComparable(reactions, 6)) return false;
 
   const barsBetween = patternBars.slice(pivots[0].index, pivots[pivots.length - 1].index + 1);
   if (barsBetween.length >= 3) {
     const intervening = kind === 'high' ? lowestLow(barsBetween) : highestHigh(barsBetween);
     if (intervening !== null) {
       const depth = retracementDepthPct(pivots[0].price, pivots[pivots.length - 1].price, intervening);
-      if (depth < 2) return null;
+      if (depth < 2) return false;
     }
   }
 
-  return { patternBars, latest, pivots };
+  return true;
 }
 
 export function latestVReversalSetup(

@@ -2067,3 +2067,153 @@ fn med01_medium_reversal_pass_matches_typescript_parity() {
         Some(vec![30, 80, 130])
     );
 }
+
+/// MED02: comparable-low search in the medium pass. Mirrors
+/// `src/features/chartPatterns/__tests__/comparableLowSearchMED02.test.ts`, including the
+/// committed real TCS daily bars.
+#[test]
+fn med02_comparable_low_search_matches_typescript_parity() {
+    use crate::scanner_contract::{EodBarV1, ScannerRunTargetV1};
+
+    let target = ScannerRunTargetV1 {
+        exchange: "NSE".to_string(),
+        symbol: "MED".to_string(),
+        name: None,
+    };
+    let generated_at = "2026-12-17T00:00:00.000Z";
+    let round4 = |v: f64| (v * 10_000.0).round() / 10_000.0;
+    let date_for = |i: usize| format!("2024-{:02}-{:02}", 1 + (i / 28) % 12, 1 + (i % 28));
+    let make_bars = |waypoints: &[(usize, f64)], final_bar: (f64, f64, f64, f64)| {
+        let last_index = waypoints[waypoints.len() - 1].0;
+        let mut bars = Vec::with_capacity(last_index + 2);
+        let mut segment = 0usize;
+        for i in 0..=last_index {
+            while segment < waypoints.len() - 2 && i > waypoints[segment + 1].0 {
+                segment += 1;
+            }
+            let (start_index, start_close) = waypoints[segment];
+            let (end_index, end_close) = waypoints[segment + 1];
+            let close = start_close
+                + ((end_close - start_close) * ((i - start_index) as f64))
+                    / ((end_index - start_index) as f64);
+            bars.push(EodBarV1 {
+                symbol: "MED".to_string(),
+                date: date_for(i),
+                open: round4(close - 0.25),
+                high: round4(close + 0.6),
+                low: round4(close - 0.6),
+                close: round4(close),
+                volume: 100_000.0,
+            });
+        }
+        bars.push(EodBarV1 {
+            symbol: "MED".to_string(),
+            date: date_for(last_index + 1),
+            open: final_bar.0,
+            high: final_bar.1,
+            low: final_bar.2,
+            close: final_bar.3,
+            volume: 250_000.0,
+        });
+        bars
+    };
+    let breakout_up = (103.8, 107.0, 103.5, 106.0);
+    let breakout_down = (96.2, 96.5, 93.0, 94.0);
+    let detect = |pattern_id: &str, bars: &[EodBarV1]| {
+        super::chart_patterns::detect_chart_pattern(pattern_id, &target, bars, generated_at)
+    };
+    let pivots_of = |pattern_id: &str, bars: &[EodBarV1]| -> Option<Vec<(usize, String)>> {
+        let result = detect(pattern_id, bars)?;
+        let details = result
+            .chart_pattern
+            .as_ref()
+            .expect("chart_pattern details");
+        Some(
+            details
+                .pivots
+                .as_ref()
+                .expect("pivots")
+                .iter()
+                .map(|pivot| (pivot.index, pivot.date.clone()))
+                .collect(),
+        )
+    };
+    let indexes = |pivots: Option<Vec<(usize, String)>>| {
+        pivots.map(|list| list.into_iter().map(|(index, _)| index).collect::<Vec<_>>())
+    };
+    let dates = |pivots: Option<Vec<(usize, String)>>| {
+        pivots.map(|list| list.into_iter().map(|(_, date)| date).collect::<Vec<_>>())
+    };
+    let dipped_bottom = |dip_close: f64| {
+        make_bars(
+            &[
+                (0, 120.0),
+                (30, 90.0),
+                (50, 104.0),
+                (65, dip_close),
+                (80, 103.0),
+                (95, 90.5),
+                (113, 103.0),
+            ],
+            breakout_up,
+        )
+    };
+
+    // A higher dip between the bottoms no longer hides them.
+    let bottom = dipped_bottom(97.0);
+    assert_eq!(
+        indexes(pivots_of("chart_double_bottom", &bottom)),
+        Some(vec![30, 95])
+    );
+    let neckline = detect("chart_double_bottom", &bottom)
+        .and_then(|result| result.chart_pattern)
+        .and_then(|details| details.neckline_level)
+        .expect("neckline");
+    assert!((neckline - 104.6).abs() < 1e-6, "neckline {neckline}");
+
+    // A bar between the bottoms that goes lower blocks the pair.
+    assert_eq!(pivots_of("chart_double_bottom", &dipped_bottom(80.0)), None);
+
+    // Mirrored Double Top with a higher rally between the tops.
+    let top = make_bars(
+        &[
+            (0, 80.0),
+            (30, 110.0),
+            (50, 96.0),
+            (65, 103.0),
+            (80, 97.0),
+            (95, 109.5),
+            (113, 97.0),
+        ],
+        breakout_down,
+    );
+    assert_eq!(
+        indexes(pivots_of("chart_double_top", &top)),
+        Some(vec![30, 95])
+    );
+
+    // Real TCS daily bars (NSE, raw prices) to 22 Oct 2026.
+    let tcs: Vec<EodBarV1> = serde_json::from_str(include_str!(
+        "../../../src/features/chartPatterns/fixtures/tcsDailyMED02.v1.json"
+    ))
+    .expect("TCS fixture parses");
+    assert_eq!(tcs.len(), 300);
+    assert_eq!(tcs[tcs.len() - 1].date, "2026-10-22");
+    assert_eq!(
+        dates(pivots_of("chart_double_bottom", &tcs)),
+        Some(vec!["2026-07-01".to_string(), "2026-09-29".to_string()])
+    );
+    let tcs_neckline = detect("chart_double_bottom", &tcs)
+        .and_then(|result| result.chart_pattern)
+        .and_then(|details| details.neckline_level)
+        .expect("TCS neckline");
+    assert!(
+        (tcs_neckline - 2495.0).abs() < 1e-9,
+        "TCS neckline {tcs_neckline}"
+    );
+    // One bar earlier the short pass still reports its small W of 29 Sep and 8 Oct.
+    assert_eq!(
+        dates(pivots_of("chart_double_bottom", &tcs[..tcs.len() - 1])),
+        Some(vec!["2026-09-29".to_string(), "2026-10-08".to_string()])
+    );
+}
