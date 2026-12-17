@@ -2,7 +2,7 @@
 
 ## Status
 
-**Implemented on branch `claude/vs3-visible-scan-tuning`** (cut from `origin/main @ 4083b5f`). Item 3, stage 3 of 3. Owner-approved ("Fix all four", 17 December 2026). TypeScript only. The agent ran no tests or builds.
+**Merged on `main @ cc3be20`** (PR #263, 17 December 2026 IST). Implemented on branch `claude/vs3-visible-scan-tuning` (cut from `origin/main @ 4083b5f`). Item 3, stage 3 of 3. Owner-approved ("Fix all four", 17 December 2026). TypeScript only. The agent ran no tests or builds.
 
 ## On-screen check
 

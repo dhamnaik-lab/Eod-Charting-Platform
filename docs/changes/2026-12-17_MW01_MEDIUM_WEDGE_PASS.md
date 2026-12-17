@@ -2,7 +2,7 @@
 
 ## Status
 
-**Implemented on branch `claude/mw01-medium-wedge`** (cut from `origin/main @ c93fa35`). Owner-approved design ("Approve, implement", 17 December 2026). TypeScript and Rust together. The agent ran `rustfmt --check` only; the owner runs the chained command.
+**Merged on `main @ 7ac085b`** (PR #260, 17 December 2026 IST). Implemented on branch `claude/mw01-medium-wedge` (cut from `origin/main @ c93fa35`). Owner-approved design ("Approve, implement", 17 December 2026). TypeScript and Rust together. The agent ran `rustfmt --check` only; the owner runs the chained command.
 
 ## Finding (read-only investigation)
 

@@ -2,7 +2,7 @@
 
 ## Status
 
-**Implemented on branch `fix/eod-review-items-1-6`** (cut from `main @ 31c9833`), for a pull request into `main`. Owner-approved ("Yes" to fixing items 1-6; "Branch and pull request"; "Install" for running the checks in the cloud copy), 17 December 2026. TypeScript/React only: no Rust, `ChartEngine.ts`, `Renderer.ts` or `ScaleManager.ts` edits.
+**Merged on `main @ 268b0c9`** (PR #268, 17 December 2026 IST). Implemented on branch `fix/eod-review-items-1-6` (cut from `main @ 31c9833`). Owner-approved ("Yes" to fixing items 1-6; "Branch and pull request"; "Install" for running the checks in the cloud copy), 17 December 2026. TypeScript/React only: no Rust, `ChartEngine.ts`, `Renderer.ts` or `ScaleManager.ts` edits.
 
 **Backup:** none. The owner chose a cloud branch and pull request instead of editing on his PC, so `main` stays untouched until he merges.
 

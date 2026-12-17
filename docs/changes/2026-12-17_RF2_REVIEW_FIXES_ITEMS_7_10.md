@@ -2,7 +2,7 @@
 
 ## Status
 
-**Implemented on branch `fix/eod-review-items-7-10`** (cut from `main @ 268b0c9`, which holds RF1, PR #268), for a pull request into `main`. Owner-approved ("Yes" to fixing items 7 to 10 the same way, on a new branch with a pull request), 17 December 2026. Each item was first reproduced on `main @ 268b0c9`. TypeScript/React only, no Rust. **`ChartEngine.ts` is edited** (item 9, the mouse-down handler); `Renderer.ts` and `ScaleManager.ts` are not.
+**Merged on `main @ a04c685`** (PR #269, 17 December 2026 IST). Implemented on branch `fix/eod-review-items-7-10` (cut from `main @ 268b0c9`, which holds RF1, PR #268). Owner-approved ("Yes" to fixing items 7 to 10 the same way, on a new branch with a pull request), 17 December 2026. Each item was first reproduced on `main @ 268b0c9`. TypeScript/React only, no Rust. **`ChartEngine.ts` is edited** (item 9, the mouse-down handler); `Renderer.ts` and `ScaleManager.ts` are not.
 
 **Backup:** none. The owner chose a cloud branch and pull request instead of editing on his PC, so `main` stays untouched until he merges.
 

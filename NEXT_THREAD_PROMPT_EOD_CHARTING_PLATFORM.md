@@ -1,8 +1,8 @@
-## Review fixes RF3, the four smaller issues: pull request open from `fix/eod-review-small-issues-rf3` (18 December 2026 IST)
+## Review fixes RF3, the four smaller issues: merged on `main @ 2ab349b` (PR #270, 18 December 2026 IST)
 
-- **Done on the branch:** the four smaller issues from the review of PRs #252-#267 fixed with tests ([record](docs/changes/2026-12-18_RF3_REVIEW_SMALL_ISSUES.md)): Target / Stop Loss labels to two decimals, Escape after "Keep editing", Auto Draw reading every bar on screen, and one Undo for one Auto Draw Apply. Typecheck, tests and renderer build pass.
-- **Running:** nothing; the pull request waits for the owner's review and merge.
-- **Next:** the owner's Windows check of the four fixes. Nothing else is open from the review. Open: a pattern label near the top of the chart can overlap the price header.
+- **Completed:** the four smaller issues from the review of PRs #252-#267 fixed with tests ([record](docs/changes/2026-12-18_RF3_REVIEW_SMALL_ISSUES.md)): Target / Stop Loss labels to two decimals, Escape after "Keep editing", Auto Draw reading every bar on screen, and one Undo for one Auto Draw Apply. Typecheck, tests and renderer build pass.
+- **Running:** nothing.
+- **Next:** the owner's Windows check of the four fixes after a portable rebuild from `main` (at or after `2ab349b`). Nothing else is open from the review. Then the owner's next item, design-first. Open: a pattern label near the top of the chart can overlap the price header.
 
 ---
 
