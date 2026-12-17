@@ -39,4 +39,4 @@
 
 ## Not fixed here
 
-The four smaller issues from the review stay open: Target / Stop Loss shown to 4 decimals, Escape after "Keep editing", the Auto Draw 800-bar limit, and Apply all undoing one drawing at a time.
+The four smaller issues from the review: Target / Stop Loss shown to 4 decimals, Escape after "Keep editing", the Auto Draw 800-bar limit, and Apply all undoing one drawing at a time. They are fixed in [RF3](2026-12-18_RF3_REVIEW_SMALL_ISSUES.md).

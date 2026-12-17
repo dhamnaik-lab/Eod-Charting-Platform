@@ -38,6 +38,20 @@ export interface AutoDrawDrawingOptions {
   formatPrice?: (price: number) => string;
 }
 
+/** Applied Auto Draw drawing ids are `autodraw:<run id>:<item>`. */
+export const AUTO_DRAW_DRAWING_ID_PREFIX = 'autodraw:';
+
+/**
+ * RF3: the id prefix shared by every drawing applied from one Auto Draw preview
+ * (`autodraw:<run id>:`), or null for any other drawing. Undo uses it to remove the
+ * drawings of one Apply together.
+ */
+export function autoDrawBatchKey(drawingId: string | null | undefined): string | null {
+  if (!drawingId || !drawingId.startsWith(AUTO_DRAW_DRAWING_ID_PREFIX)) return null;
+  const end = drawingId.indexOf(':', AUTO_DRAW_DRAWING_ID_PREFIX.length);
+  return end > AUTO_DRAW_DRAWING_ID_PREFIX.length ? drawingId.slice(0, end + 1) : null;
+}
+
 const defaultFormat = (price: number) =>
   price.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 
@@ -48,7 +62,7 @@ export function buildAutoDrawItems(
   options: AutoDrawDrawingOptions,
 ): AutoDrawItem[] {
   const format = options.formatPrice ?? defaultFormat;
-  const id = (key: string) => `autodraw:${options.idSeed}:${key}`;
+  const id = (key: string) => `${AUTO_DRAW_DRAWING_ID_PREFIX}${options.idSeed}:${key}`;
   const stamp = (index: number) => bars[index]?.timestamp;
   const anchored = (startIndex: number, startPrice: number, endIndex: number, endPrice: number) => {
     const startTimestamp = stamp(startIndex);

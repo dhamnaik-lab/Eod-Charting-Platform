@@ -26,6 +26,16 @@ export interface IndicatorSettingsDialogProps {
 
 export const SETTINGS_DIALOG_POS_KEY = 'eod-chart.floating-pos.indicator-settings.v1';
 
+/**
+ * RF3: where focus goes after "Keep editing". The stand-alone dialog has its own close
+ * button. Inside an app window (`embedded`) that header is not drawn, so the button does not
+ * exist; focus then goes to the settings panel itself. Without it, focus fell out of the
+ * window when the "Keep editing" button was removed, and Escape no longer reached the window.
+ */
+export function keepEditingFocusTarget<T>(closeButton: T | null, panel: T | null): T | null {
+  return closeButton ?? panel;
+}
+
 export function IndicatorSettingsDialog({ indicator, allIndicators = [], sourceBars = [], scaleMode, onSave, onRemove, onClose, embedded = false, closeRequestRef }: IndicatorSettingsDialogProps) {
   const [draft, setDraft] = useState<OverlayIndicator>(() => cloneIndicator(indicator));
   const [activeTab, setActiveTab] = useState<IndicatorSettingsTab>('inputs');
@@ -93,14 +103,17 @@ export function IndicatorSettingsDialog({ indicator, allIndicators = [], sourceB
     onClose();
   };
   if (closeRequestRef) closeRequestRef.current = requestClose;
+  const keepEditing = () => {
+    setDiscardRequested(false);
+    keepEditingFocusTarget<HTMLElement>(closeButtonRef.current, dialogRef.current)?.focus();
+  };
 
   const handleDialogKeyDown = (event: ReactKeyboardEvent<HTMLDivElement>) => {
     if (event.key === 'Escape') {
       event.preventDefault();
       event.stopPropagation();
       if (discardRequested) {
-        setDiscardRequested(false);
-        closeButtonRef.current?.focus();
+        keepEditing();
       } else {
         requestClose();
       }
@@ -196,7 +209,7 @@ export function IndicatorSettingsDialog({ indicator, allIndicators = [], sourceB
                 ref={keepEditingButtonRef}
                 type="button"
                 style={{ ...actionButtonStyle, minWidth: 88 }}
-                onClick={() => { setDiscardRequested(false); closeButtonRef.current?.focus(); }}
+                onClick={keepEditing}
               >
                 Keep editing
               </button>

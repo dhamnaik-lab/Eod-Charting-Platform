@@ -1,11 +1,20 @@
-## Review fixes RF2, items 7-10: on branch `fix/eod-review-items-7-10`, pull request into `main` (17 December 2026 IST)
+## Review fixes RF3, the four smaller issues: on branch `fix/eod-review-small-issues-rf3`, pull request into `main` (18 December 2026 IST)
 
-- **Resume point:** the pull request for review items 7-10 of PRs #252-#267 is open and waits for the owner's review and merge. Nothing is merged. [Record](docs/changes/2026-12-17_RF2_REVIEW_FIXES_ITEMS_7_10.md)
+- **Resume point:** the pull request for the four smaller issues from the review of PRs #252-#267 is open and waits for the owner's review and merge. It is not merged. [Record](docs/changes/2026-12-18_RF3_REVIEW_SMALL_ISSUES.md)
+- **Fixed:** (1) Target and Stop Loss labels show two decimals; (2) after "Keep editing" in Indicator Settings, Escape reaches the window again; (3) Auto Draw reads every bar on screen, not only the right-most 800, and tries larger swing sizes on views longer than 800 bars (the Chart Patterns "Visible range" scan keeps its 800-bar cap); (4) one Undo removes every unlocked drawing applied from one Auto Draw preview.
+- **Paths:** `ChartCanvas.tsx` (label text and the Apply toast), `IndicatorSettingsDialog.tsx`, `features/autoDraw/engine.ts`, `features/autoDraw/toDrawings.ts`, `features/charts/chartTabStateMutationService.ts`.
+- **Backup:** none; cloud branch and pull request chosen by the owner, `main` untouched.
+- **Checks:** typecheck PASS, `npm test` PASS (2,784 passed, 1 skipped), `build:renderer` PASS. No Rust changes.
+- **Remaining acceptance:** the owner's on-screen check on Windows after a portable rebuild (four steps in the record). With this, every item from the review of PRs #252-#267 is fixed. Known small issue: a pattern label near the top of the chart can overlap the price header.
+
+## Review fixes RF2, items 7-10: merged on `main @ a04c685` (PR #269, 17 December 2026 IST)
+
+- **Resume point:** merged. Review items 7-10 of PRs #252-#267 are on `main`. [Record](docs/changes/2026-12-17_RF2_REVIEW_FIXES_ITEMS_7_10.md)
 - **Fixed:** (7) Auto Draw no longer draws a trendline or channel that price has broken; (8) Escape closes the Auto Draw preview after a click on the chart, and inside a settings window it closes that window and leaves the preview; (9) a drag that starts on a locked drawing pans the chart (every locked drawing, including Auto Draw preview zones); (10) settings windows carry their chart tab in the window id, so duplicated tabs in tiled view get separate windows, and a new window steps 28 px off one it would cover.
 - **Paths:** `features/autoDraw/engine.ts`, `AutoDrawPanel.tsx`, `ChartCanvas.tsx`, `ChartPaneControlsOverlay.tsx`, `IndicatorSettingsWindow.tsx`, `CustomFormulaWindow.tsx`, `common/registeredWindow.ts`, `engine/ChartEngine.ts` (mouse-down handler only).
 - **Backup:** none; cloud branch and pull request chosen by the owner, `main` untouched.
 - **Checks:** typecheck PASS, `npm test` PASS (2,762 passed, 1 skipped), `build:renderer` PASS. No Rust changes.
-- **Remaining acceptance:** the owner's on-screen check on Windows after a portable rebuild (four steps in the record). Still open from the review: Target / Stop Loss to 4 decimals, Escape after "Keep editing", the Auto Draw 800-bar limit, Apply all undo.
+- **Remaining acceptance:** the owner's on-screen check on Windows after a portable rebuild (four steps in the record). The four smaller issues from the review are in RF3, above.
 
 ## Review fixes RF1, items 1-6: merged on `main @ 268b0c9` (PR #268, 17 December 2026 IST)
 

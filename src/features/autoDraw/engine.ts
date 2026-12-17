@@ -105,7 +105,15 @@ export type AutoDrawOutcome = { ok: true; analysis: AutoDrawAnalysis } | { ok: f
 
 export const AUTO_DRAW_MIN_BARS = 30;
 export const AUTO_DRAW_MIN_RANGE_BARS = 60;
+/** The default cap of `resolveAutoDrawRange`; the Chart Patterns "Visible range" scan uses it. */
 export const AUTO_DRAW_MAX_RANGE_BARS = 800;
+/**
+ * RF3: Auto Draw itself reads every bar on screen. This is only a safety bound, far above
+ * any end-of-day history (50,000 daily bars is about 200 years).
+ */
+export const AUTO_DRAW_ANALYSIS_MAX_BARS = 50_000;
+/** RF3: extra zigzag sizes tried, after 16 x ATR, on a view longer than 800 bars. */
+export const AUTO_DRAW_LONG_RANGE_EXTRA_STEPS = 16;
 export const AUTO_DRAW_MAX_SWINGS = 10;
 export const AUTO_DRAW_ATR_MULTIPLIERS = [1.5, 2, 3, 4, 6, 8, 12, 16] as const;
 
@@ -121,14 +129,20 @@ const MAX_ZONES = 3;
 
 /**
  * The visible bars, clamped to whole indices inside the data: at least 60 bars (extended
- * back from the right edge) and at most 800. Null when fewer than 30 bars are available.
+ * back from the right edge) and at most `maxBars` (800 unless the caller passes another
+ * cap; Auto Draw passes `AUTO_DRAW_ANALYSIS_MAX_BARS`). Null when fewer than 30 bars are
+ * available.
  */
-export function resolveAutoDrawRange(barCount: number, viewport: AutoDrawRange): AutoDrawRange | null {
+export function resolveAutoDrawRange(
+  barCount: number,
+  viewport: AutoDrawRange,
+  maxBars: number = AUTO_DRAW_MAX_RANGE_BARS,
+): AutoDrawRange | null {
   if (barCount < AUTO_DRAW_MIN_BARS) return null;
   const end = Math.max(0, Math.min(barCount - 1, Math.floor(viewport.endIndex)));
   let start = Math.max(0, Math.min(end, Math.ceil(viewport.startIndex)));
   if (end - start + 1 < AUTO_DRAW_MIN_RANGE_BARS) start = Math.max(0, end - AUTO_DRAW_MIN_RANGE_BARS + 1);
-  if (end - start + 1 > AUTO_DRAW_MAX_RANGE_BARS) start = end - AUTO_DRAW_MAX_RANGE_BARS + 1;
+  if (end - start + 1 > maxBars) start = end - maxBars + 1;
   if (end - start + 1 < AUTO_DRAW_MIN_BARS) return null;
   return { startIndex: start, endIndex: end };
 }
@@ -193,17 +207,32 @@ export function zigzag(bars: readonly AutoDrawBar[], range: AutoDrawRange, thres
   return swings;
 }
 
-/** The first ATR multiplier whose zigzag has at most 10 confirmed swings (the largest one otherwise). */
+/**
+ * The first ATR multiplier whose zigzag has at most 10 confirmed swings (the largest one
+ * otherwise). RF3: on a view longer than 800 bars the list goes on past 16 (24, 32, 48,
+ * 64, ...), because years of bars can still have more than 10 swings at 16 x ATR. Views of
+ * up to 800 bars use the same eight sizes as before.
+ */
 export function adaptiveSwings(
   bars: readonly AutoDrawBar[],
   range: AutoDrawRange,
   atr: number,
 ): { swings: AutoDrawSwing[]; multiplier: number } {
+  const fits = (swings: readonly AutoDrawSwing[]) =>
+    swings.filter((swing) => swing.confirmed).length <= AUTO_DRAW_MAX_SWINGS;
   let last = { swings: [] as AutoDrawSwing[], multiplier: AUTO_DRAW_ATR_MULTIPLIERS[0] as number };
   for (const multiplier of AUTO_DRAW_ATR_MULTIPLIERS) {
     const swings = zigzag(bars, range, atr * multiplier);
     last = { swings, multiplier };
-    if (swings.filter((swing) => swing.confirmed).length <= AUTO_DRAW_MAX_SWINGS) return last;
+    if (fits(swings)) return last;
+  }
+  if (range.endIndex - range.startIndex + 1 <= AUTO_DRAW_MAX_RANGE_BARS) return last;
+  let multiplier = last.multiplier;
+  for (let step = 0; step < AUTO_DRAW_LONG_RANGE_EXTRA_STEPS; step += 1) {
+    multiplier = step % 2 === 0 ? multiplier * 1.5 : (multiplier * 4) / 3;
+    const swings = zigzag(bars, range, atr * multiplier);
+    last = { swings, multiplier };
+    if (fits(swings)) return last;
   }
   return last;
 }
@@ -426,7 +455,8 @@ function structureOf(swings: readonly AutoDrawSwing[]): AutoDrawAnalysis['struct
 
 /** Full Auto Draw analysis of the visible bars. */
 export function analyzeAutoDraw(bars: readonly AutoDrawBar[], viewport: AutoDrawRange): AutoDrawOutcome {
-  const range = resolveAutoDrawRange(bars.length, viewport);
+  // RF3: every bar on screen, not only the right-most 800.
+  const range = resolveAutoDrawRange(bars.length, viewport, AUTO_DRAW_ANALYSIS_MAX_BARS);
   if (!range) return { ok: false, reason: 'too-few-bars' };
   const atr = averageTrueRange(bars, range);
   if (!(atr > 0)) return { ok: false, reason: 'flat' };
