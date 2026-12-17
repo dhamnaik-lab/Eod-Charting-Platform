@@ -610,11 +610,95 @@ fn eval_comparable_pivot_setup(
     } else {
         find_local_pivots(pivot_source, 2)
     };
-    let mut pivots: Vec<Pivot> = raw_pivots.into_iter().filter(|p| p.kind == kind).collect();
-    if pivots.len() < count {
+    let kind_pivots: Vec<Pivot> = raw_pivots.into_iter().filter(|p| p.kind == kind).collect();
+    if kind_pivots.len() < count {
         return None;
     }
-    pivots = pivots.split_off(pivots.len() - count);
+    let last_pivots = kind_pivots[kind_pivots.len() - count..].to_vec();
+    if comparable_pivots_valid(pattern_bars, kind, count, scale, &last_pivots) {
+        return Some(ComparablePivotSetup {
+            pattern_bars,
+            latest,
+            pivots: last_pivots,
+        });
+    }
+    if !medium_scale {
+        return None;
+    }
+    // MED02: the last swing lows (highs) can be dips inside the pattern rather than its
+    // bottoms (tops). Keep the latest swing pivot and search back, nearest first, for
+    // comparable earlier ones with no bar between beyond the outermost of them.
+    let last_pivot = &kind_pivots[kind_pivots.len() - 1];
+    let within_span =
+        |pivot: &Pivot| last_pivot.index - pivot.index <= MEDIUM_REVERSAL_MAX_SPAN_BARS;
+    for j in (0..kind_pivots.len() - 1).rev() {
+        if !within_span(&kind_pivots[j]) {
+            break;
+        }
+        if count == 2 {
+            let candidate = vec![kind_pivots[j].clone(), last_pivot.clone()];
+            if no_bar_beyond_pivots(pattern_bars, kind, &candidate)
+                && comparable_pivots_valid(pattern_bars, kind, count, scale, &candidate)
+            {
+                return Some(ComparablePivotSetup {
+                    pattern_bars,
+                    latest,
+                    pivots: candidate,
+                });
+            }
+            continue;
+        }
+        for k in (0..j).rev() {
+            if !within_span(&kind_pivots[k]) {
+                break;
+            }
+            let candidate = vec![
+                kind_pivots[k].clone(),
+                kind_pivots[j].clone(),
+                last_pivot.clone(),
+            ];
+            if no_bar_beyond_pivots(pattern_bars, kind, &candidate)
+                && comparable_pivots_valid(pattern_bars, kind, count, scale, &candidate)
+            {
+                return Some(ComparablePivotSetup {
+                    pattern_bars,
+                    latest,
+                    pivots: candidate,
+                });
+            }
+        }
+    }
+    None
+}
+
+/// MED02: no bar strictly between the first and last pivot trades beyond the outermost pivot.
+fn no_bar_beyond_pivots(pattern_bars: &[EodBarV1], kind: PivotKind, pivots: &[Pivot]) -> bool {
+    let between = &pattern_bars[pivots[0].index + 1..pivots[pivots.len() - 1].index];
+    match kind {
+        PivotKind::Low => {
+            let floor = pivots.iter().map(|p| p.price).fold(f64::INFINITY, f64::min);
+            between.iter().all(|bar| bar.low >= floor)
+        }
+        PivotKind::High => {
+            let ceiling = pivots
+                .iter()
+                .map(|p| p.price)
+                .fold(f64::NEG_INFINITY, f64::max);
+            between.iter().all(|bar| bar.high <= ceiling)
+        }
+    }
+}
+
+/// The comparable-pivot rules for one candidate set (unchanged from the single-candidate check).
+fn comparable_pivots_valid(
+    pattern_bars: &[EodBarV1],
+    kind: PivotKind,
+    count: usize,
+    scale: ComparablePivotScale,
+    pivots: &[Pivot],
+) -> bool {
+    let major_scale = scale == ComparablePivotScale::Major;
+    let medium_scale = scale == ComparablePivotScale::Medium;
     let tolerance = if major_scale {
         if count == 3 {
             3.0
@@ -626,8 +710,8 @@ fn eval_comparable_pivot_setup(
     } else {
         3.0
     };
-    if !pivots_comparable(&pivots, tolerance) {
-        return None;
+    if !pivots_comparable(pivots, tolerance) {
+        return false;
     }
     let min_spacing = if major_scale {
         15
@@ -636,32 +720,32 @@ fn eval_comparable_pivot_setup(
     } else {
         3
     };
-    if !pivots_have_spacing(&pivots, min_spacing) {
-        return None;
+    if !pivots_have_spacing(pivots, min_spacing) {
+        return false;
     }
     let span = pivots[pivots.len() - 1].index - pivots[0].index;
     if major_scale {
         if !(MAJOR_BASE_MIN_SPAN_BARS..=MAJOR_BASE_MAX_SPAN_BARS).contains(&span) {
-            return None;
+            return false;
         }
         if pattern_bars.len() - 1 - pivots[pivots.len() - 1].index > 25 {
-            return None;
+            return false;
         }
     } else if medium_scale {
         if !(MEDIUM_REVERSAL_MIN_SPAN_BARS..=MEDIUM_REVERSAL_MAX_SPAN_BARS).contains(&span) {
-            return None;
+            return false;
         }
         // Breakout within 40% of the pattern width (integer maths, as in TypeScript), 8 to 25 bars.
         let max_breakout_bars = MEDIUM_REVERSAL_MAX_BREAKOUT_BARS.min((span * 2 / 5).max(8));
         if pattern_bars.len() - 1 - pivots[pivots.len() - 1].index > max_breakout_bars {
-            return None;
+            return false;
         }
     } else {
         if span > 140 {
-            return None;
+            return false;
         }
         if pattern_bars.len() - 1 - pivots[pivots.len() - 1].index > 8 {
-            return None;
+            return false;
         }
     }
     let min_retracement = if major_scale || medium_scale {
@@ -673,17 +757,23 @@ fn eval_comparable_pivot_setup(
     for i in 0..pivots.len() - 1 {
         let seg = &pattern_bars[pivots[i].index + 1..pivots[i + 1].index];
         let reaction = match kind {
-            PivotKind::High => lowest_low(seg)?,
-            PivotKind::Low => highest_high(seg)?,
+            PivotKind::High => match lowest_low(seg) {
+                Some(value) => value,
+                None => return false,
+            },
+            PivotKind::Low => match highest_high(seg) {
+                Some(value) => value,
+                None => return false,
+            },
         };
         if kind == PivotKind::High && reaction >= pivots[i].price.min(pivots[i + 1].price) {
-            return None;
+            return false;
         }
         if kind == PivotKind::Low && reaction <= pivots[i].price.max(pivots[i + 1].price) {
-            return None;
+            return false;
         }
         if retracement_depth_pct(pivots[i].price, pivots[i + 1].price, reaction) < min_retracement {
-            return None;
+            return false;
         }
         let seg_height = ((pivots[i].price + pivots[i + 1].price) / 2.0 - reaction).abs();
         let symmetry_ratio = if seg_height > 0.0 {
@@ -692,12 +782,12 @@ fn eval_comparable_pivot_setup(
             1.0
         };
         if symmetry_ratio > 0.35 {
-            return None;
+            return false;
         }
         reactions.push(reaction);
     }
     if reactions.len() == 2 && !prices_comparable(&reactions, 6.0) {
-        return None;
+        return false;
     }
 
     let bars_between = &pattern_bars[pivots[0].index..=pivots[pivots.len() - 1].index];
@@ -708,16 +798,12 @@ fn eval_comparable_pivot_setup(
         };
         if let Some(val) = intervening {
             if retracement_depth_pct(pivots[0].price, pivots[pivots.len() - 1].price, val) < 2.0 {
-                return None;
+                return false;
             }
         }
     }
 
-    Some(ComparablePivotSetup {
-        pattern_bars,
-        latest,
-        pivots,
-    })
+    true
 }
 
 struct VReversalSetup<'a> {
