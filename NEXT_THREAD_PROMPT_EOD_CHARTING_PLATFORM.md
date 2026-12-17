@@ -1,8 +1,8 @@
-## Chart Patterns follow-ups: items 1-3, PW1 and PW2 merged; PW3 running (17 December 2026 IST)
+## Chart Patterns follow-ups: items 1-4 merged; item 4 (PW1-PW3) complete (17 December 2026 IST)
 
-- **Completed:** WM01 `2917011` (#259); MW01 `7ac085b` (#260); VS1 `2b50155` (#261); VS2 `4083b5f` (#262); VS3 `cc3be20` (#263); PW1 `28482ac` (#264); PW2 `853bce4` (#265).
-- **Running:** PW3, Compare, Custom Formula, Chart Layouts, Pattern Quick View and Series Settings as full windows (item 4 batch 3), on `claude/item4-batch3-windows-43fd1b`, awaiting the owner's validation command, commit and PR. [Record](docs/changes/2026-12-17_PW3_BATCH3_POPUP_WINDOWS.md)
-- **Next:** item 4 is complete after PW3. Open: a pattern label near the top of the chart can overlap the price header.
+- **Completed:** WM01 `2917011` (#259); MW01 `7ac085b` (#260); VS1 `2b50155` (#261); VS2 `4083b5f` (#262); VS3 `cc3be20` (#263); PW1 `28482ac` (#264); PW2 `853bce4` (#265); PW3 `64daafe` (#266).
+- **Running:** nothing.
+- **Next:** the owner's next item, design-first. Open: a pattern label near the top of the chart can overlap the price header.
 
 ---
 
