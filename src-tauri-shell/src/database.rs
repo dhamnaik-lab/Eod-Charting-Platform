@@ -59,6 +59,7 @@ mod intraday_history_command;
 pub mod intraday_import_api;
 mod intraday_import_command;
 pub mod intraday_store;
+pub mod intraday_symbols;
 pub mod intraday_tick_csv;
 pub mod intraday_tick_import;
 pub mod intraday_time;
@@ -166,7 +167,7 @@ pub use self::eod_data::{
 };
 pub use self::exchanges::list_exchanges;
 pub use self::instrument_mutations::{apply_corporate_action, merge_symbols};
-pub use self::intraday_history_command::get_intraday_history_raw;
+pub use self::intraday_history_command::{get_intraday_coverage, get_intraday_history_raw};
 pub use self::intraday_import_command::{
     cancel_intraday_csv_import, import_intraday_csv, preview_intraday_csv,
 };
@@ -1832,6 +1833,9 @@ pub struct SearchSymbolsInput {
     pub series_filter: Option<SymbolSeriesFilter>,
     #[serde(default)]
     pub series_values: Option<Vec<String>>,
+    /// IEOD-01 I6: also return stored intraday symbols that have no instrument row.
+    #[serde(default)]
+    pub include_intraday_only: Option<bool>,
 }
 
 #[derive(Clone, Debug, Deserialize)]
@@ -1844,6 +1848,9 @@ pub struct ListSymbolsInput {
     #[serde(default)]
     pub series_values: Option<Vec<String>>,
     pub include_inactive: Option<bool>,
+    /// IEOD-01 I6: also return stored intraday symbols that have no instrument row.
+    #[serde(default)]
+    pub include_intraday_only: Option<bool>,
 }
 
 #[derive(Clone, Debug, Deserialize)]

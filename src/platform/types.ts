@@ -151,6 +151,8 @@ export type {
   EodDataInput,
   EodDataResult,
   IntradayHistoryBar,
+  IntradayCoverage,
+  IntradayCoverageInput,
   IntradayHistoryInput,
   IntradayHistoryResult,
   IntradayCsvKind,
@@ -369,6 +371,7 @@ export type DesktopApi = Pick<
   | 'onMenuCommand'
   | 'getEodData'
   | 'getIntradayHistory'
+  | 'getIntradayCoverage'
   | 'previewIntradayCsv'
   | 'importIntradayCsv'
   | 'cancelIntradayCsvImport'

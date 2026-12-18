@@ -251,6 +251,20 @@ describe('IEOD-01 I5 intraday history bridge', () => {
     });
   });
 
+  it('IEOD-01 I6: asks for the coverage of one symbol with the fields of the contract only', async () => {
+    const coverage = {
+      version: 1, symbol: 'ABC', exchange: 'XCH', finestTimeFrame: '1m', hasTicks: false, hasMinuteBars: true,
+    };
+    mock.invoke.mockResolvedValue(coverage);
+    const desktop = await api();
+    const request = { version: 1 as const, symbol: 'ABC', exchange: 'XCH', databasePath: 'A' };
+    await expect(desktop.getIntradayCoverage(request)).resolves.toEqual(coverage);
+    expect(mock.invoke).toHaveBeenCalledTimes(1);
+    expect(mock.invoke).toHaveBeenLastCalledWith('get_intraday_coverage', {
+      input: { version: 1, symbol: 'ABC', exchange: 'XCH' },
+    });
+  });
+
   it('asks again for every call: a page is never answered from a cache', async () => {
     mock.invoke.mockResolvedValue(page().buffer);
     const desktop = await api();

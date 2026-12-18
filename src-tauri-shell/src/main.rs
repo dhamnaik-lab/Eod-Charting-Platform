@@ -1755,6 +1755,7 @@ fn main() {
             get_eod_data_binary,
             get_eod_data_raw,
             get_intraday_history_raw,
+            get_intraday_coverage,
             preview_intraday_csv,
             import_intraday_csv,
             cancel_intraday_csv_import,

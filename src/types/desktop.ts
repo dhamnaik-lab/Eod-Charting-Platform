@@ -239,6 +239,23 @@ export interface IntradayHistoryResult {
   bars: IntradayHistoryBar[];
 }
 
+/** IEOD-01 I6: asks which intraday data one symbol has stored. */
+export interface IntradayCoverageInput {
+  version: 1;
+  symbol: string;
+  exchange: string;
+}
+
+export interface IntradayCoverage {
+  version: 1;
+  symbol: string;
+  exchange: string;
+  /** 1t when the symbol has ticks, 1m when it has only 1-minute bars, null when it has neither. */
+  finestTimeFrame: '1t' | '1m' | null;
+  hasTicks: boolean;
+  hasMinuteBars: boolean;
+}
+
 /**
  * IEOD-01 import dialog: the two intraday files the store reads. `ticks` is
  * one trade a row, `bars` is one 1-minute bar a row.
@@ -2650,6 +2667,8 @@ export interface DesktopBridgeApi {
     limit?: number;
     seriesFilter?: SymbolSeriesFilter;
     seriesValues?: string[];
+    /** IEOD-01 I6: also return symbols that hold only imported intraday data. */
+    includeIntradayOnly?: boolean;
   }): Promise<InstrumentSummary[]>;
   listSymbols(input?: {
     query?: string;
@@ -2658,10 +2677,14 @@ export interface DesktopBridgeApi {
     seriesFilter?: SymbolSeriesFilter;
     seriesValues?: string[];
     includeInactive?: boolean;
+    /** IEOD-01 I6: also return symbols that hold only imported intraday data. */
+    includeIntradayOnly?: boolean;
   }): Promise<InstrumentSummary[]>;
   listRecentlyTradedSymbols(input: ListRecentlyTradedSymbolsInput): Promise<RecentlyTradedSymbols>;
   getEodData(input: EodDataInput): Promise<EodDataResult>;
   getIntradayHistory(input: IntradayHistoryInput): Promise<IntradayHistoryResult>;
+  /** IEOD-01 I6: the finest intraday data stored for one symbol. Reads file names only. */
+  getIntradayCoverage(input: IntradayCoverageInput): Promise<IntradayCoverage>;
   previewIntradayCsv(input: IntradayCsvPreviewInput): Promise<IntradayCsvPreviewResult>;
   importIntradayCsv(input: IntradayCsvImportInput): Promise<IntradayCsvImportResult>;
   /** Asks the running intraday import to stop. `cancelled` is false when none is running. */
