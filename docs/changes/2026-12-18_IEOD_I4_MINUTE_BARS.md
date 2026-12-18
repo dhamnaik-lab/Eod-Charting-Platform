@@ -137,6 +137,7 @@ The design sets the rules of sections 7, 8.2 and 8.3. Where it left a detail ope
 - `npm run build:renderer`: PASS
 - `git diff --check`: PASS
 - `cargo check` and `cargo test` inside the app crate: **not run in the cloud copy**, which lacks the system libraries the Tauri shell needs to compile. Outside the crate, two small helpers of `settings.rs` and the log function were stood in for by copies, and the new test in `binary_eod.rs` could not be compiled at all. GitHub's "Rust Compile and Test CI" and "Rust Rustfmt CI" workflows compile and test everything inside the crate, on Linux and on Windows, for this pull request. Do not call them passed until GitHub shows it.
+- First GitHub run on the pull request (commit `c567cb7`): eight of nine checks passed. The Windows x64 run failed one new test, `symbols_and_months_are_found_from_the_folders`: it made a folder `xch` beside `XCH` to show that a name in small letters is passed over, and on Windows the two are the same folder. The test was wrong, not the code; it now uses names that differ by more than their case. No other file changed.
 - On-screen check on Windows: none applies; nothing on screen changes.
 
 ## Owner steps

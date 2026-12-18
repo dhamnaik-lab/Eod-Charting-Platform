@@ -823,9 +823,12 @@ mod tests {
         fs::create_dir_all(only_bars.parent().unwrap()).unwrap();
         fs::write(&only_bars, b"x").unwrap();
 
-        // Names this app would not have made are passed over.
+        // Names this app would not have made are passed over. The names in
+        // small letters differ from every other name here by more than their
+        // case, so the test means the same on a file system that ignores case.
         let intraday = root.path().join("intraday");
-        fs::create_dir_all(intraday.join("ticks").join("xch").join("LOWER")).unwrap();
+        fs::create_dir_all(intraday.join("ticks").join("low").join("ABC")).unwrap();
+        fs::create_dir_all(intraday.join("ticks").join("XCH").join("lower")).unwrap();
         fs::create_dir_all(intraday.join("ticks").join("XCH").join("CON")).unwrap();
         fs::write(intraday.join("ticks").join("XCH").join("FILE"), b"x").unwrap();
         fs::create_dir_all(intraday.join("import_staging").join("XCH").join("STAGED")).unwrap();
