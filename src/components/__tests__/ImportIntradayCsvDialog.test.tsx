@@ -50,8 +50,9 @@ describe('the intraday import dialog', () => {
     expect(html).not.toContain('A different bar for a stored minute');
   });
 
-  it('says that charts for intraday data are not built yet', () => {
-    expect(html).toContain('The charts that show it are not built yet.');
+  it('says where imported intraday data is shown', () => {
+    expect(html).toContain('open the symbol and choose an intraday time frame on its chart.');
+    expect(html).not.toContain('not built yet');
   });
 
   it('is opened from the File menu, the command palette and its own window', () => {

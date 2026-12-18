@@ -257,6 +257,62 @@ export interface IntradayCoverage {
 }
 
 /**
+ * IEOD-01 I6: the Intraday settings as they travel over the bridge and as
+ * they are stored (design section 5.2). No market is built in: every value is
+ * the user's. Times are HH:MM on the market's clock; 00:00 to 00:00 means a
+ * session is not set.
+ */
+export interface IntradaySettingsValues {
+  filtering: 'show24Hours' | 'daySessionOnly' | 'nightSessionOnly' | 'dayAndNightSessions';
+  filterWeekends: boolean;
+  daySessionStart: string;
+  daySessionEnd: string;
+  nightSessionStart: string;
+  nightSessionEnd: string;
+  dailyBarsUse: 'exchangeTime' | 'localTime' | 'sessionTimes';
+  firstDayOfWeek: 'monday' | 'tuesday' | 'wednesday' | 'thursday' | 'friday' | 'saturday' | 'sunday';
+  /** An offset from UTC such as +05:30, in steps of 15 minutes. */
+  marketTimeZone: string;
+  dailyChartsRead: 'dailyFileWhenPresent' | 'alwaysIntraday';
+  barTimeShows: 'start' | 'end';
+}
+
+/** Asks for the settings of the database (no exchange) or of the symbols of one exchange name. */
+export interface IntradaySettingsInput {
+  version: 1;
+  exchange?: string | null;
+}
+
+export interface IntradaySettingsResult {
+  version: 1;
+  /** The exchange name asked for, as stored. Null for the database. */
+  exchange: string | null;
+  /** Where the settings come from: nothing stored, the database, or the exchange name's own copy. */
+  source: 'default' | 'database' | 'exchange';
+  settings: IntradaySettingsValues;
+  /** The exchange names that carry their own copy of the settings. */
+  exchangesWithOwnSettings: string[];
+  /** The PC's offset from UTC in minutes, which "local time" daily bars use. */
+  pcUtcOffsetMinutes: number;
+}
+
+/** With an exchange name and no settings, the exchange name's own copy is removed. */
+export interface SaveIntradaySettingsInput {
+  version: 1;
+  exchange?: string | null;
+  settings?: IntradaySettingsValues | null;
+}
+
+export interface SaveIntradaySettingsResult {
+  version: 1;
+  saved: IntradaySettingsResult;
+  dailyFilesBuilt: number;
+  dailyFilesRemoved: number;
+  /** Why the daily files built from intraday data could not be updated now. The settings are saved all the same. */
+  dailyFilesPending: string | null;
+}
+
+/**
  * IEOD-01 import dialog: the two intraday files the store reads. `ticks` is
  * one trade a row, `bars` is one 1-minute bar a row.
  */
@@ -2685,6 +2741,8 @@ export interface DesktopBridgeApi {
   getIntradayHistory(input: IntradayHistoryInput): Promise<IntradayHistoryResult>;
   /** IEOD-01 I6: the finest intraday data stored for one symbol. Reads file names only. */
   getIntradayCoverage(input: IntradayCoverageInput): Promise<IntradayCoverage>;
+  getIntradaySettings(input: IntradaySettingsInput): Promise<IntradaySettingsResult>;
+  saveIntradaySettings(input: SaveIntradaySettingsInput): Promise<SaveIntradaySettingsResult>;
   previewIntradayCsv(input: IntradayCsvPreviewInput): Promise<IntradayCsvPreviewResult>;
   importIntradayCsv(input: IntradayCsvImportInput): Promise<IntradayCsvImportResult>;
   /** Asks the running intraday import to stop. `cancelled` is false when none is running. */

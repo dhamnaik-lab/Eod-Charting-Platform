@@ -9,6 +9,7 @@ import type {
 } from '@/engine/types';
 import type { WorkspaceTimeframe } from '@/features/workspace/workspacePersistence';
 import { aggregateBars } from '@/features/charts/chartDataUtils';
+import type { Weekday } from '@/features/intraday/intradaySettings';
 
 export const DEFAULT_RENKO_BRICK_SIZE = 10;
 export const MIN_RENKO_BRICK_SIZE = 0.05;
@@ -112,8 +113,9 @@ export function buildChartDisplayBars(
   chartType: ChartType,
   renkoBrickSize: number,
   renkoSettings?: RenkoSettings,
+  weekStartsOn: Weekday = 'monday',
 ): OHLCBar[] {
-  const aggregatedBars = aggregateBars(rawBars, timeframe);
+  const aggregatedBars = aggregateBars(rawBars, timeframe, weekStartsOn);
   switch (chartType) {
     case 'heikinAshi':
       return buildHeikinAshiBars(aggregatedBars);

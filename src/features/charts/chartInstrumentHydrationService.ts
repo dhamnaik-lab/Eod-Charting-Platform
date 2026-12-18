@@ -6,6 +6,7 @@ import {
 import { buildChartDisplayBars } from '@/features/charts/chartTypeTransformService';
 import { intradayBarsForChart } from '@/features/charts/chartIntradayBarsService';
 import { isIntradayChartTimeframe } from '@/engine/chartTimeframeKind';
+import { weekStartsOnForExchange } from '@/features/intraday/intradayViewSettings';
 import { beginChartDataRead, chartReadKey, invalidateChartRequests } from '@/features/charts/chartLoadGuard';
 import { ChartDataRequestSupersededError } from '@/platform/chartRequestErrors';
 import {
@@ -247,6 +248,7 @@ export function applyEodResultToTab(
     tab.chartType,
     tab.renkoBrickSize,
     tab.renkoSettings,
+    weekStartsOnForExchange(resolvedInstrument?.exchange),
   );
   const compareOverlays = filterCompareOverlaysForBaseInstrument(tab.compareOverlays, resolvedInstrument);
 
@@ -346,6 +348,7 @@ export function applyHistoryPreviewToTab(
     tab.chartType,
     tab.renkoBrickSize,
     tab.renkoSettings,
+    weekStartsOnForExchange(tab.instrument?.exchange),
   );
   const sourceViewport = previousViewport ?? tab.viewport;
   const viewport =

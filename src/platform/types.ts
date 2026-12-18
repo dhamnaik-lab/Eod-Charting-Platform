@@ -153,6 +153,11 @@ export type {
   IntradayHistoryBar,
   IntradayCoverage,
   IntradayCoverageInput,
+  IntradaySettingsInput,
+  IntradaySettingsResult,
+  IntradaySettingsValues,
+  SaveIntradaySettingsInput,
+  SaveIntradaySettingsResult,
   IntradayHistoryInput,
   IntradayHistoryResult,
   IntradayCsvKind,
@@ -373,6 +378,8 @@ export type DesktopApi = Pick<
   | 'getEodData'
   | 'getIntradayHistory'
   | 'getIntradayCoverage'
+  | 'getIntradaySettings'
+  | 'saveIntradaySettings'
   | 'previewIntradayCsv'
   | 'importIntradayCsv'
   | 'cancelIntradayCsvImport'

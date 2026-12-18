@@ -4,6 +4,8 @@ import { computeVolumeProfile } from './VolumeProfile';
 import { drawHeatmap } from './Heatmap';
 import { precomputeConflation, type ConflationLevel } from './DataConflation';
 import { buildScaleX, buildScaleY, clampViewport, getAllowedFutureBars, niceXTicks, niceYTicks, panViewport, zoomViewport } from './ScaleManager';
+import { drawIntradaySeparators, intradaySeparators, type IntradaySeparator } from './IntradaySeparators';
+import { isIntradayChartTimeframe } from './chartTimeframeKind';
 import {
   drawAxisValueTags,
   computeAxisValueTagsLayout,
@@ -234,6 +236,8 @@ interface RenderState {
   layout: ChartLayout;
   scaleX: ScaleX;
   xTicks: Array<{ index: number; label: string }>;
+  /** IEOD-01 I6: day and session separators. Empty on day and longer time frames. */
+  separators: IntradaySeparator[];
   latestVisibleBarIndex: number;
   priceScaleY: ScaleY;
   pricePane: PaneContext;
@@ -1210,7 +1214,7 @@ export class ChartEngine {
     };
     const renderState = this.getRenderState(width, height);
     this.cacheRenderState(renderState, width, height);
-    const { layout, scaleX, xTicks, priceScaleY, pricePane, compareRenderables, overlayRenderables, indicatorPanes } = renderState;
+    const { layout, scaleX, xTicks, separators, priceScaleY, pricePane, compareRenderables, overlayRenderables, indicatorPanes } = renderState;
 
     const volumeOverlayHeight = Math.min(layout.volumeHeight, pricePane.plotHeight);
     const volumeOverlayTop = Math.max(pricePane.plotHeight - volumeOverlayHeight, 0);
@@ -1253,6 +1257,7 @@ export class ChartEngine {
 
     drawGrid(this.baseCtx, layout.chartWidth, pricePane.plotHeight, priceScaleY, this.theme);
     drawVerticalGrid(this.baseCtx, xTicks, scaleX, pricePane.plotHeight, this.theme);
+    drawIntradaySeparators(this.baseCtx, separators, scaleX, pricePane.plotHeight, this.theme);
 
     if (this.visualSettings.watermarkVisible && this.symbol) {
       this.drawWatermark(this.baseCtx, layout.chartWidth, pricePane.plotHeight);
@@ -1530,6 +1535,7 @@ export class ChartEngine {
 
       drawGrid(this.baseCtx, layout.chartWidth, context.plotHeight, context.scaleY, this.theme);
       drawVerticalGrid(this.baseCtx, xTicks, scaleX, context.plotHeight, this.theme);
+      drawIntradaySeparators(this.baseCtx, separators, scaleX, context.plotHeight, this.theme);
       if (pane.referenceLines?.length) {
         drawReferenceLines(this.baseCtx, pane.referenceLines, layout.chartWidth, context.scaleY, 'rgba(147, 163, 182, 0.35)');
       }
@@ -2019,6 +2025,7 @@ export class ChartEngine {
       layout,
       scaleX,
       xTicks: [],
+      separators: [],
       latestVisibleBarIndex,
       priceScaleY,
       pricePane,
@@ -2097,6 +2104,9 @@ export class ChartEngine {
       layout,
       scaleX,
       xTicks: niceXTicks(this.bars, this.viewport, scaleX, layout.chartWidth, this.timeframe, 110),
+      separators: isIntradayChartTimeframe(this.timeframe)
+        ? intradaySeparators(this.bars, this.viewport, layout.chartWidth)
+        : [],
       latestVisibleBarIndex,
       priceScaleY,
       pricePane,

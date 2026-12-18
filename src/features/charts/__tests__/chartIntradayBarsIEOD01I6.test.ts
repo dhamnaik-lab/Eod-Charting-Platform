@@ -137,6 +137,8 @@ describe('IEOD-01 I6 intraday bars on a chart tab', () => {
     const bar = toIntradayChartBar(historyBar(at, 42));
     expect(bar).toEqual({
       date: '2026-10-05T09:15:30', timestamp: at.getTime(), open: 42, high: 43, low: 41, close: 42, volume: 3,
+      // With no settings to go by, the day is the UTC day and no session is set.
+      dayKey: Math.floor(at.getTime() / 86_400_000), sessionKey: 0,
     });
   });
 

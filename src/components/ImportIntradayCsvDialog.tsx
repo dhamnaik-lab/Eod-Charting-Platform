@@ -457,7 +457,7 @@ export function ImportIntradayCsvDialog() {
 
         <div style={footerStyle}>
           <span style={{ color: 'var(--text-dim)', fontSize: 11 }}>
-            Imported intraday data is stored and checked now. The charts that show it are not built yet.
+            Imported intraday data is stored and checked. To see it, open the symbol and choose an intraday time frame on its chart.
           </span>
           <div style={{ display: 'flex', gap: 8 }}>
             <button type="button" style={buttonStyle} disabled={running} onClick={handleClose}>
