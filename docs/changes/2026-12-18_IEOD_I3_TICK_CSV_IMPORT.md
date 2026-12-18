@@ -2,7 +2,7 @@
 
 ## Status
 
-**Open as a pull request; not merged.** Built on branch `feat/intraday-i3-tick-csv-import` (cut from `main @ a3444f1`, which holds phase I2, PR #274). Owner-approved ("Start I3, header covered"), 18 December 2026 IST. His word covers phase I3 only; phases I4-I8 each wait for his word. Decisions D1-D11 of the [design](../plans/2026-12-18_IST_INTRADAY_TICK_TO_EOD_DESIGN.md) stand as written.
+**Merged on `main @ 911c39e` (PR #275, 18 December 2026 IST).** All nine GitHub checks passed on the pull request. Built on branch `feat/intraday-i3-tick-csv-import` (cut from `main @ a3444f1`, which holds phase I2, PR #274). Owner-approved ("Start I3, header covered"), 18 December 2026 IST. His word covers phase I3 only; phases I4-I8 each wait for his word. Decisions D1-D11 of the [design](../plans/2026-12-18_IST_INTRADAY_TICK_TO_EOD_DESIGN.md) stand as written.
 
 **Backup:** none. The owner chose a cloud branch and pull request instead of editing on his PC, so `main` stays untouched until he merges.
 
@@ -102,11 +102,11 @@ The design sets the rules of sections 8.1 and 8.3. Where it left a detail open, 
 - `npm test`: PASS (369 files passed, 1 skipped; 2,799 tests passed, 1 skipped)
 - `npm run build:renderer`: PASS
 - `git diff --check`: PASS
-- `cargo check` and `cargo test` inside the app crate: **not run in the cloud copy**, which lacks the system libraries the Tauri shell needs to compile. Outside the crate, two small helpers of `settings.rs` and the log function were stood in for by copies. GitHub's "Rust Compile and Test CI" and "Rust Rustfmt CI" workflows compile and test everything inside the crate, on Linux and on Windows, for this pull request. Do not call them passed until GitHub shows it.
+- `cargo check` and `cargo test` inside the app crate: **not run in the cloud copy**, which lacks the system libraries the Tauri shell needs to compile. Outside the crate, two small helpers of `settings.rs` and the log function were stood in for by copies. GitHub's "Rust Compile and Test CI" and "Rust Rustfmt CI" workflows compile and test everything inside the crate, on Linux and on Windows, for this pull request. **All nine checks passed before the merge.**
 - On-screen check on Windows: none applies; nothing on screen changes.
 
 ## Owner steps
 
-1. Review and merge the pull request once GitHub's checks pass.
+1. Review and merge the pull request once GitHub's checks pass. **Done:** merged as `911c39e`.
 2. Pull `main`. A rebuild of the portable build is not needed for this phase alone, because nothing in the app calls the import yet.
-3. Say what comes next: the import dialog (file, exchange name, symbol, time zone, size decimals, preview, progress, cancel and report), which no phase of the design names, or phase I4 (1-minute bars with the spike filter, the 1-minute bar CSV import and the built daily file). Still open before phase I6: whether "Filter weekends" should keep the hours after midnight of a Friday night session (see the [phase I2 record](2026-12-18_IEOD_I2_INTRADAY_SETTINGS_TIME_FRAMES.md)).
+3. Say what comes next: the import dialog (file, exchange name, symbol, time zone, size decimals, preview, progress, cancel and report), which no phase of the design names, or phase I4 (1-minute bars with the spike filter, the 1-minute bar CSV import and the built daily file). **Done:** he said "Start phase I4"; see the [phase I4 record](2026-12-18_IEOD_I4_MINUTE_BARS.md). The import dialog still waits for his word. Still open before phase I6: whether "Filter weekends" should keep the hours after midnight of a Friday night session (see the [phase I2 record](2026-12-18_IEOD_I2_INTRADAY_SETTINGS_TIME_FRAMES.md)).

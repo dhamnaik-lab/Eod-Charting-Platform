@@ -168,7 +168,8 @@ pub fn validate_options(options: &TickCsvOptions) -> Result<TickCsvOptions, Stri
     })
 }
 
-fn find_column(
+/// Finds the one column whose normalized header is one of `names`.
+pub(crate) fn find_column(
     headers: &[String],
     names: &[&str],
     field: &str,
@@ -187,10 +188,10 @@ fn find_column(
     Ok(found)
 }
 
-/// Finds the columns by header name. `symbol_named` says that the caller gives
-/// the symbol, so the file may have no symbol column.
-pub fn detect_columns(headers: &[String], symbol_named: bool) -> Result<TickCsvColumns, String> {
-    let headers: Vec<String> = headers
+/// Header names as they are compared: without a byte-order mark, trimmed and
+/// in lower case.
+pub(crate) fn normalize_headers(headers: &[String]) -> Vec<String> {
+    headers
         .iter()
         .enumerate()
         .map(|(index, header)| {
@@ -201,7 +202,13 @@ pub fn detect_columns(headers: &[String], symbol_named: bool) -> Result<TickCsvC
             };
             header.trim().to_ascii_lowercase()
         })
-        .collect();
+        .collect()
+}
+
+/// Finds the columns by header name. `symbol_named` says that the caller gives
+/// the symbol, so the file may have no symbol column.
+pub fn detect_columns(headers: &[String], symbol_named: bool) -> Result<TickCsvColumns, String> {
+    let headers = normalize_headers(headers);
     let symbol = find_column(&headers, &SYMBOL_HEADERS, "symbol")?;
     let price = find_column(&headers, &PRICE_HEADERS, "price")?;
     let size = find_column(&headers, &SIZE_HEADERS, "size")?;
@@ -333,17 +340,27 @@ fn significant_decimals(text: &str) -> Option<u32> {
 }
 
 fn parse_price(text: &str) -> Result<i64, String> {
-    let (negative, value) = parse_decimal("price", text, TICK_CSV_PRICE_DECIMALS)?;
+    parse_named_price("price", text)
+}
+
+/// Reads a price with up to eight decimals. Zero and negative prices are refused.
+pub(crate) fn parse_named_price(label: &str, text: &str) -> Result<i64, String> {
+    let (negative, value) = parse_decimal(label, text, TICK_CSV_PRICE_DECIMALS)?;
     if negative || value == 0 {
-        return Err(format!("The price {text:?} is zero or negative."));
+        return Err(format!("The {label} {text:?} is zero or negative."));
     }
-    i64::try_from(value).map_err(|_| format!("The price {text:?} is too large."))
+    i64::try_from(value).map_err(|_| format!("The {label} {text:?} is too large."))
 }
 
 fn parse_size(text: &str, decimals: u32) -> Result<u64, String> {
-    let (negative, value) = parse_decimal("size", text, decimals)?;
+    parse_named_size("size", text, decimals)
+}
+
+/// Reads a size with up to `decimals` decimals. A negative size is refused.
+pub(crate) fn parse_named_size(label: &str, text: &str, decimals: u32) -> Result<u64, String> {
+    let (negative, value) = parse_decimal(label, text, decimals)?;
     if negative {
-        return Err(format!("The size {text:?} is negative."));
+        return Err(format!("The {label} {text:?} is negative."));
     }
     Ok(value)
 }
@@ -427,7 +444,8 @@ pub fn parse_file_time_us(
     Ok(time_us)
 }
 
-fn parse_timestamp_us(text: &str, file_utc_offset_minutes: i16) -> Result<i64, String> {
+/// Reads `YYYY-MM-DD HH:MM:SS`, also with a `T` between date and time.
+pub(crate) fn parse_timestamp_us(text: &str, file_utc_offset_minutes: i16) -> Result<i64, String> {
     let split = text
         .split_once(' ')
         .or_else(|| text.split_once('T'))
@@ -451,48 +469,42 @@ fn parse_side(column: SideColumn, text: &str) -> Result<u32, String> {
     }
 }
 
-/// Reads the rows of one file. It remembers the file's first symbol, so a
-/// second symbol is noticed when one symbol name was given for the whole file.
+/// One field of a row as trimmed text.
+pub(crate) fn record_field<'a>(
+    record: &'a csv::ByteRecord,
+    index: usize,
+    label: &str,
+) -> Result<&'a str, String> {
+    let bytes = record
+        .get(index)
+        .ok_or_else(|| format!("The row has no {label} field."))?;
+    std::str::from_utf8(bytes)
+        .map(str::trim)
+        .map_err(|_| format!("The {label} field is not valid text."))
+}
+
+/// Works out the name a row is stored under. It remembers the file's first
+/// symbol, so a second symbol is noticed when one symbol name was given for
+/// the whole file.
 #[derive(Debug, Clone)]
-pub struct TickCsvRowParser {
-    columns: TickCsvColumns,
-    options: TickCsvOptions,
+pub(crate) struct SymbolNamer {
+    named: Option<String>,
     file_symbol: Option<String>,
 }
 
-impl TickCsvRowParser {
-    /// `options` must come from `validate_options`.
-    pub fn new(columns: TickCsvColumns, options: TickCsvOptions) -> Self {
+impl SymbolNamer {
+    /// `named` is the symbol name from validated options.
+    pub(crate) fn new(named: Option<String>) -> Self {
         Self {
-            columns,
-            options,
+            named,
             file_symbol: None,
         }
     }
 
-    pub fn columns(&self) -> &TickCsvColumns {
-        &self.columns
-    }
-
-    fn field<'a>(
-        record: &'a csv::ByteRecord,
-        index: usize,
-        label: &str,
-    ) -> Result<&'a str, String> {
-        let bytes = record
-            .get(index)
-            .ok_or_else(|| format!("The row has no {label} field."))?;
-        std::str::from_utf8(bytes)
-            .map(str::trim)
-            .map_err(|_| format!("The {label} field is not valid text."))
-    }
-
-    fn symbol(&mut self, record: &csv::ByteRecord) -> Result<String, String> {
-        let from_file = match self.columns.symbol {
-            Some(index) => Some(normalize_name(Self::field(record, index, "symbol")?)),
-            None => None,
-        };
-        match (&self.options.symbol, from_file) {
+    /// `from_file` is the row's own symbol, already normalized, when the file
+    /// has a symbol column.
+    pub(crate) fn name(&mut self, from_file: Option<String>) -> Result<String, String> {
+        match (&self.named, from_file) {
             (Some(named), None) => Ok(named.clone()),
             (Some(named), Some(from_file)) => {
                 let first = self.file_symbol.get_or_insert_with(|| from_file.clone());
@@ -509,6 +521,46 @@ impl TickCsvRowParser {
             }
             (None, None) => Err("The row has no symbol.".to_string()),
         }
+    }
+}
+
+/// Reads the rows of one file.
+#[derive(Debug, Clone)]
+pub struct TickCsvRowParser {
+    columns: TickCsvColumns,
+    options: TickCsvOptions,
+    namer: SymbolNamer,
+}
+
+impl TickCsvRowParser {
+    /// `options` must come from `validate_options`.
+    pub fn new(columns: TickCsvColumns, options: TickCsvOptions) -> Self {
+        let namer = SymbolNamer::new(options.symbol.clone());
+        Self {
+            columns,
+            options,
+            namer,
+        }
+    }
+
+    pub fn columns(&self) -> &TickCsvColumns {
+        &self.columns
+    }
+
+    fn field<'a>(
+        record: &'a csv::ByteRecord,
+        index: usize,
+        label: &str,
+    ) -> Result<&'a str, String> {
+        record_field(record, index, label)
+    }
+
+    fn symbol(&mut self, record: &csv::ByteRecord) -> Result<String, String> {
+        let from_file = match self.columns.symbol {
+            Some(index) => Some(normalize_name(Self::field(record, index, "symbol")?)),
+            None => None,
+        };
+        self.namer.name(from_file)
     }
 
     /// Reads one row. An error is the reason the row is rejected.

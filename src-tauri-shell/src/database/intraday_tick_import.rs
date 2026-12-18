@@ -21,7 +21,7 @@
 //
 // No market is named here: no trading hours, no calendar and no symbol list.
 
-use std::collections::HashMap;
+use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::fs::{self, OpenOptions};
 use std::io::{BufWriter, Write};
 use std::path::{Path, PathBuf};
@@ -29,16 +29,20 @@ use std::sync::atomic::{AtomicBool, Ordering};
 
 use rusqlite::Connection;
 
+use super::intraday_bar_refresh::{
+    read_spike_filter, refresh_symbol_locked, stored_daily_bar_clock, BarRefreshReport, BarStore,
+};
+use super::intraday_bar_store::{bar_month_start_us, find_other_size_scale};
 use super::intraday_format::{
     decode_tick_partition, decode_tick_record, encode_tick_partition, encode_tick_record,
     tick_partition_bounds_us, IntradayPartitionSpec, TickRecord, MICROS_PER_DAY, TICK_RECORD_SIZE,
     TICK_SIDE_MASK,
 };
 use super::intraday_store::{
-    clear_import_staging, ensure_partition_state_table, find_other_tick_size_scale,
-    import_staging_directory, read_partition_state, read_tick_partition, replace_file,
-    tick_day_number, tick_partition_directory, tick_partition_path, upsert_partition_state,
-    write_synced_file, PartitionState, INTRADAY_MARKET_TIME_ZONE_KEY, INTRADAY_ROOT_DIR,
+    clear_import_staging, ensure_partition_state_table, import_staging_directory,
+    read_partition_state, read_tick_partition, replace_file, tick_day_number,
+    tick_partition_directory, tick_partition_path, upsert_partition_state, write_synced_file,
+    PartitionState, INTRADAY_MARKET_TIME_ZONE_KEY, INTRADAY_ROOT_DIR,
 };
 use super::intraday_tick_csv::{
     decimal_scale, normalize_name, open_tick_csv, record_line, validate_exchange, validate_options,
@@ -74,6 +78,9 @@ pub(crate) struct TickImportLimits {
     pub max_partitions: usize,
     #[cfg(test)]
     pub fail_publish_after: Option<usize>,
+    /// A test of the tick store alone leaves the 1-minute bars out.
+    #[cfg(test)]
+    pub skip_bar_build: bool,
 }
 
 impl Default for TickImportLimits {
@@ -83,6 +90,8 @@ impl Default for TickImportLimits {
             max_partitions: 20_000,
             #[cfg(test)]
             fail_publish_after: None,
+            #[cfg(test)]
+            skip_bar_build: false,
         }
     }
 }
@@ -92,6 +101,9 @@ pub enum TickImportPhase {
     Reading,
     Preparing,
     Publishing,
+    /// The 1-minute bars of the months the import read trades for are brought
+    /// up to date. `partitions_done` and `partitions_total` count bar files.
+    BuildingBars,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -120,8 +132,7 @@ pub struct TickImportSymbolSummary {
     pub last_time_us: i64,
 }
 
-/// What one import did (design section 8.3). The number of trades the spike
-/// filter leaves out of bars belongs to the bar build of phase I4.
+/// What one import did (design section 8.3).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct TickImportReport {
     /// True when the import was cancelled. The tick store is then unchanged.
@@ -145,6 +156,10 @@ pub struct TickImportReport {
     /// Set when this import gave the database its market time zone, as text
     /// like `+05:30`.
     pub market_time_zone_set: Option<String>,
+    /// What the import did to the 1-minute bar files and the built daily
+    /// files of its symbols, with the trades the spike filter left out of the
+    /// bars that were built.
+    pub bars: BarRefreshReport,
 }
 
 struct SymbolTotals {
@@ -403,6 +418,7 @@ fn empty_report(exchange: &str) -> TickImportReport {
         partitions_written: 0,
         partitions_unchanged: 0,
         market_time_zone_set: None,
+        bars: BarRefreshReport::default(),
     }
 }
 
@@ -490,7 +506,7 @@ impl ImportRun<'_> {
         ensure_partition_state_table(self.connection)?;
         let market_time_zone = read_setting_value(self.connection, INTRADAY_MARKET_TIME_ZONE_KEY)?;
         for symbol in &buffers.symbols {
-            if let Some(other) = find_other_tick_size_scale(
+            if let Some(other) = find_other_size_scale(
                 self.connection,
                 &self.exchange,
                 &symbol.name,
@@ -597,13 +613,72 @@ impl ImportRun<'_> {
             })
             .collect();
         report.symbols.sort_by(|a, b| a.symbol.cmp(&b.symbol));
+
+        // Step 4: the 1-minute bars and the built daily file of every symbol
+        // the import read trades for.
+        #[cfg(test)]
+        {
+            if self.limits.skip_bar_build {
+                return Ok(report);
+            }
+        }
+        report.bars = self
+            .refresh_bars(&buffers, &prepared, &mut state, progress)
+            .map_err(|error| {
+                format!(
+                    "The trades were saved, but their 1-minute bars could not be brought up to date. Import the file again to finish. {error}"
+                )
+            })?;
+        Ok(report)
+    }
+
+    /// Brings the bar file of every month the import read trades for in line
+    /// with its tick files, and then the built daily file of each symbol.
+    fn refresh_bars(
+        &self,
+        buffers: &Buffers,
+        prepared: &[PreparedPartition],
+        state: &mut TickImportProgress,
+        progress: &mut dyn FnMut(&TickImportProgress),
+    ) -> Result<BarRefreshReport, String> {
+        let mut months: BTreeMap<&str, BTreeSet<i64>> = BTreeMap::new();
+        for partition in prepared {
+            months
+                .entry(buffers.symbols[partition.symbol_index].name.as_str())
+                .or_default()
+                .insert(bar_month_start_us(partition.day_number * MICROS_PER_DAY)?);
+        }
+        let store = BarStore::new(
+            self.database_folder,
+            self.connection,
+            read_spike_filter(self.connection)?,
+        )?;
+        let clock = stored_daily_bar_clock(self.connection)?;
+        state.phase = TickImportPhase::BuildingBars;
+        state.partitions_done = 0;
+        state.partitions_total = months.values().map(|months| months.len() as u64).sum();
+        progress(state);
+        let mut report = BarRefreshReport::default();
+        for (symbol, symbol_months) in &months {
+            refresh_symbol_locked(
+                &store,
+                &self.exchange,
+                symbol,
+                Some(symbol_months),
+                &clock,
+                None,
+                &mut report,
+            )?;
+            state.partitions_done += symbol_months.len() as u64;
+            progress(state);
+        }
         Ok(report)
     }
 
     fn size_scale_conflict(&self, symbol: &str, stored_scale: u32) -> String {
         let stored_decimals = stored_scale.checked_ilog10().unwrap_or(0);
         format!(
-            "{symbol} on {} already has ticks stored with {stored_decimals} size decimals, and this import asks for {}. Use the same size decimals; nothing was imported.",
+            "{symbol} on {} already has ticks or bars stored with {stored_decimals} size decimals, and this import asks for {}. Use the same size decimals; nothing was imported.",
             self.exchange, self.options.size_decimals
         )
     }

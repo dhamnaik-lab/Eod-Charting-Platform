@@ -2136,6 +2136,73 @@ mod tests {
     use rusqlite::Connection;
     use std::env;
 
+    // IEOD-01 phase I4: the daily file built from 1-minute bars is written by
+    // `intraday_daily_build`, which has its own copy of this layout. This test
+    // reads such a file with this module's reader, so the two cannot drift.
+    #[test]
+    fn ieod_i4_a_daily_file_built_from_minute_bars_is_read_by_this_reader() {
+        use crate::database::intraday_daily_build::{encode_daily_file, DailyRecord};
+
+        let fixture = tempfile::tempdir().unwrap();
+        let path = fixture.path().join("ABC.eod");
+        let built = [
+            DailyRecord {
+                date: 20261001,
+                open: 10_000_000_000,
+                high: 11_000_000_000,
+                low: 9_950_000_000,
+                close: 10_900_000_000,
+                prev_close: 0,
+                volume: 8,
+                open_interest: 12,
+            },
+            DailyRecord {
+                date: 20261002,
+                open: 11_050_000_000,
+                high: 11_050_000_000,
+                low: 11_050_000_000,
+                close: 11_050_000_000,
+                prev_close: 10_900_000_000,
+                volume: u64::MAX,
+                open_interest: 0,
+            },
+        ];
+        let bytes = encode_daily_file("ABC", "XCH", 100_000_000, &built).unwrap();
+        assert_eq!(bytes.len(), HEADER_SIZE + 2 * RECORD_SIZE);
+        fs::write(&path, &bytes).unwrap();
+
+        let validated = open_validated(&path).unwrap();
+        assert_eq!(validated.record_count, 2);
+        validate_identity(&validated, "ABC", "XCH").unwrap();
+        let binary = BinaryEodFile::open(&path).unwrap();
+        assert_eq!(
+            binary.header,
+            EodHeader {
+                version: CURRENT_VERSION,
+                record_count: 2,
+                price_scale: 100_000_000,
+                symbol: "ABC".to_string(),
+                exchange: "XCH".to_string(),
+            }
+        );
+        let expected: Vec<EodRecord> = built
+            .iter()
+            .map(|record| EodRecord {
+                date: record.date,
+                flags: 0,
+                open: record.open,
+                high: record.high,
+                low: record.low,
+                close: record.close,
+                prev_close: record.prev_close,
+                volume: record.volume,
+                oi: record.open_interest,
+            })
+            .collect();
+        assert_eq!(binary.read_all().unwrap(), expected);
+        assert_eq!(binary.read_latest(1).unwrap(), expected[1..]);
+    }
+
     #[test]
     fn nsr7_binary_migration_retries_partial_work_on_the_pinned_database() {
         let fixture = tempfile::tempdir().unwrap();
