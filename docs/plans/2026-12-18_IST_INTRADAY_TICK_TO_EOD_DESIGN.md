@@ -2,7 +2,7 @@
 
 **Baseline:** `main@85c34c5` (PR #271 merged).
 **Revision:** 2 (18 December 2026). The owner said the platform is a standalone advanced charting platform, not only for NSE and BSE. Revision 1 built NSE hours, an NSE and BSE market profile and an IST clock into the design. Revision 2 removes them: trading hours are settings the user sets (section 5, after AmiBroker's Intraday settings dialog) and the time frame chooser follows TradingView's menu (section 6.3).
-**Status:** **Merged as the working design (PR #272). Phase I1 is merged (PR #273;** [record](../changes/2026-12-18_IEOD_I1_INTRADAY_FILE_FORMATS.md)**) and phase I2 is merged (PR #274;** [record](../changes/2026-12-18_IEOD_I2_INTRADAY_SETTINGS_TIME_FRAMES.md)**). Phase I3 is merged (PR #275;** [record](../changes/2026-12-18_IEOD_I3_TICK_CSV_IMPORT.md)**); in it the owner chose that the checksum also covers the file header (§4.3). The owner started phase I4 on 18 December 2026; it is open as a pull request** ([record](../changes/2026-12-18_IEOD_I4_MINUTE_BARS.md)). Each later phase starts only on the owner's word. Decisions D1-D11 stand as written unless he changes one.
+**Status:** **Merged as the working design (PR #272). Phase I1 is merged (PR #273;** [record](../changes/2026-12-18_IEOD_I1_INTRADAY_FILE_FORMATS.md)**) and phase I2 is merged (PR #274;** [record](../changes/2026-12-18_IEOD_I2_INTRADAY_SETTINGS_TIME_FRAMES.md)**). Phase I3 is merged (PR #275;** [record](../changes/2026-12-18_IEOD_I3_TICK_CSV_IMPORT.md)**); in it the owner chose that the checksum also covers the file header (§4.3). Phase I4 is merged (PR #276;** [record](../changes/2026-12-18_IEOD_I4_MINUTE_BARS.md)**). The owner started phase I5 on 18 December 2026; it is open as a draft pull request** ([record](../changes/2026-12-18_IEOD_I5_BOUNDED_READS.md)). Each later phase starts only on the owner's word. Decisions D1-D11 stand as written unless he changes one.
 **Roadmap link:** this is the "design first" step of phase IEOD-01 in the [engineering roadmap](../EOD_CROSS_PLATFORM_DEPENDENCY_RENDERING_IMPLEMENTATION_PLAN.html) (revision 1, 28 November 2026). It also fixes the design inputs for IEOD-02 (storage and aggregation) and IEOD-04 (intraday UI). IEOD-03 (live streaming) is out of scope here.
 
 ## 1. What the owner asked for
@@ -158,7 +158,7 @@ Fixed-size records are chosen over compressed chunks: a time is found by binary 
 
 - Every partition file is written whole to a temporary file, synced, and then replaces the old file. No intraday file is edited in place. This is the contract the daily store uses for rewrites since Wave 5a. The tick import (phase I3) writes its finished day files in `<db>/intraday/import_staging/`, moves them into place only after every day of the import is ready, and empties that folder when an import starts and ends. The 1-minute bar import and every rebuild of bars (phase I4) write their month files through the same folder.
 - An additive SQLite table `intraday_partition_state` holds one row per partition file: exchange, symbol, store, partition, record count, first and last time, CRC-32, the price and size scale (added in phase I3), the fingerprint of the tick partitions a bar partition was built from, the spike-filter setting it was built with, and the update time. The files are the truth: an import corrects the row of every day it reads.
-- A read checks the header and its CRC-32, the record count against the file length, and the CRC-32 of the records. A file that fails is reported and not charted. A 1-minute partition whose fingerprint or filter setting no longer matches its ticks is rebuilt from ticks before it is read.
+- A read checks the header and its CRC-32, the record count against the file length, and the CRC-32 of the records. A file that fails is reported and not charted. A 1-minute partition whose fingerprint or filter setting no longer matches its ticks is rebuilt from ticks by the refresh of phase I4, which every import runs. A read never writes (phase I5): it reads the stored partition and reports the month as not current, so the chart can say so and offer the rebuild.
 - Intraday writes take the existing price-store operation lock, so they never run beside another write to the price store, whether it comes from the core (Manual Import, Quote Editor) or from a plugin.
 
 ## 5. Intraday settings (no market is built in)
@@ -292,9 +292,10 @@ The chooser follows TradingView's layout, which the owner sent:
 ## 9. Reading data for a chart
 
 - New versioned commands return bars for one symbol, one time frame and one bounded range, in pages of at most 4,096 bars, following the paged history contract of IPC-01 (`CHART_HISTORY_VERSION` and `MAX_CHART_PAGE_BARS` in `src-tauri-shell/src/database/eod_data.rs`). The backend builds the bars; the renderer never receives raw ticks for a whole range.
-- One request reads at most 2,000,000 ticks (64 MB). A request that would need more returns fewer bars and the point to continue from.
+- One request reads at most 2,000,000 ticks (64 MB). A request that would need more returns fewer bars and the point to continue from. Phase I5 fixed that a request stops between two trading days, so that no bar is ever built from a part of its records; a trading day whose files hold more than 2,000,000 records cannot be read at tick or second time frames yet.
 - Times cross to the renderer as whole microseconds in a number. They stay exact until the year 2255.
 - A page carries the data's finest time frame and whether the spike filter left anything out, so the chart can say so.
+- Phase I5 built this as one command, `get_intraday_history_raw`, with the bridge method `getIntradayHistory`: pages go backward from the newest bar, as the daily history's do, and a bar belongs to a range by its start. The request, the response bytes and every rule it fixed are in the [phase I5 record](../changes/2026-12-18_IEOD_I5_BOUNDED_READS.md).
 
 ## 10. What changes in the app, by phase
 

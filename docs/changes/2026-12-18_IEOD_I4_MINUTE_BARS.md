@@ -2,7 +2,7 @@
 
 ## Status
 
-**Open as a pull request; not merged.** Built on branch `feat/intraday-i4-minute-bars` (cut from `main @ 911c39e`, which holds phase I3, PR #275). Owner-approved ("Start phase I4"), 18 December 2026 IST. His word covers phase I4 only; phases I5-I8 and the import dialog each wait for his word. Decisions D1-D11 of the [design](../plans/2026-12-18_IST_INTRADAY_TICK_TO_EOD_DESIGN.md) stand as written.
+**Merged: PR #276, `main @ 24c0887`, after all nine GitHub checks passed** (this line was corrected with phase I5; the rest of this record is as written while the pull request was open). Built on branch `feat/intraday-i4-minute-bars` (cut from `main @ 911c39e`, which holds phase I3, PR #275). Owner-approved ("Start phase I4"), 18 December 2026 IST. His word covers phase I4 only; phases I5-I8 and the import dialog each wait for his word. Decisions D1-D11 of the [design](../plans/2026-12-18_IST_INTRADAY_TICK_TO_EOD_DESIGN.md) stand as written.
 
 **Backup:** none. The owner chose a cloud branch and pull request instead of editing on his PC, so `main` stays untouched until he merges.
 
