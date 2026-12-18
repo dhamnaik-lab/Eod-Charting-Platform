@@ -2,7 +2,7 @@
 
 ## Status
 
-**Open as a pull request; not merged.** Built on branch `feat/intraday-import-dialog` (cut from `main @ b4a86aa`, which holds phases I1-I5 and CA-01). Owner-approved: asked "Which should I build next, the import dialog or phase I6?", he answered "Import dialog" on 19 December 2026 IST. His word covers the import dialog only. Phase I6 (charts and the time frame menu) and phases I7-I8 are not started and each waits for his word. Decisions D1-D11 of the [design](../plans/2026-12-18_IST_INTRADAY_TICK_TO_EOD_DESIGN.md) stand as written.
+**Merged: PR #279, `main @ 3e2a41a`.** This record was written while the pull request was open. Phase I6, which followed on the owner's word, has its own [record](2026-12-19_IEOD_I6_INTRADAY_CHARTS.md); since it, charts show imported intraday data. Built on branch `feat/intraday-import-dialog` (cut from `main @ b4a86aa`, which holds phases I1-I5 and CA-01). Owner-approved: asked "Which should I build next, the import dialog or phase I6?", he answered "Import dialog" on 19 December 2026 IST. His word covers the import dialog only. Phase I6 (charts and the time frame menu) and phases I7-I8 are not started and each waits for his word. Decisions D1-D11 of the [design](../plans/2026-12-18_IST_INTRADAY_TICK_TO_EOD_DESIGN.md) stand as written.
 
 Phase I5 is merged: PR #278, `main @ b4a86aa`, all nine GitHub checks passed. Its [record](2026-12-18_IEOD_I5_BOUNDED_READS.md) was written while its pull request was a draft; this change corrects its status line and the tracking documents.
 
