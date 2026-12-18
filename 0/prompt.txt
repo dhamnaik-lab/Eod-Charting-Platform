@@ -1,0 +1,35 @@
+Hi, tell me did we complete Eod raw data and Adjusted eod file?
+
+---
+
+Please run Sync Stale / Missing on my EOD DATABASE to generate the adjusted .eod files, then verify the sync completed and the raw files are unchanged.
+
+---
+
+Please investigate the BSE 505196/TIL ISIN conflict and confirm the correct mapping before changing anything. Once it’s resolved, rerun Sync Stale / Missing and verify all raw .eod files are unchanged.
+
+---
+
+Tell me about Corporate actions.\
+What is the job of users and applications in Advanced Charting Platform without using any AI models in future after Platform build complete.
+
+---
+
+thanks for explaining.\
+Currently we have few remaining pending adjustment.\
+Also many of them we did adjusted with help of AI model that is not fair may be currently we used AI model to solve but in future we should not need.\
+You have to Find out why CA is still defer adjustment.\
+For creating easy workflow for user job we did so much complex CA, I think.\
+would you like to deeper Audit on CA?\
+Give your deeper review and Best Recommendations.
+
+---
+
+I agree with your recommendations. Please prepare a detailed phase-wise implementation plan. Our final goal is simple user workflow without any AI dependency.
+
+---
+
+Please proceed with CA-01A as per our implementation plan. Use my actual EOD DATABASE for the read-only audit and give me the detailed findings before making any corrections.
+Or if you want access isolated Copied database then here is the path: E:\TA Projects\EOD Charting Platform\tmp\fixtures\ca-trial-20261217
+E:\TA Projects\EOD Charting Platform\tmp\fixtures\ca-trial-20261217\EOD DATABASE TRIAL
+Start CA-01 in New chat
