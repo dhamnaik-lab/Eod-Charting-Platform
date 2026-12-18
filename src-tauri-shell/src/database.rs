@@ -47,6 +47,7 @@ mod exchanges;
 pub(crate) mod identity_evidence_resolver;
 pub(crate) mod index_aliases;
 mod instrument_mutations;
+pub mod intraday_format;
 #[cfg(feature = "plugin-india-ca")]
 pub(crate) mod nse_identity_imports;
 #[cfg(feature = "plugin-india-ca")]
