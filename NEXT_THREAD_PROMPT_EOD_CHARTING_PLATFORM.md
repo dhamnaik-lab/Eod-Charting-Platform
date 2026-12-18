@@ -1,8 +1,8 @@
 ## Intraday data and custom time frames: design drafted, awaiting the owner's approval (18 December 2026 IST)
 
-- **Completed:** the [tick to EOD design](docs/plans/2026-12-18_IST_INTRADAY_TICK_TO_EOD_DESIGN.md) for roadmap phase IEOD-01: storage formats, market profiles, custom time frames, CSV import rules, the spike filter and a seven-phase plan (I1-I7). Design only; nothing is built.
+- **Completed:** the [tick to EOD design](docs/plans/2026-12-18_IST_INTRADAY_TICK_TO_EOD_DESIGN.md) for roadmap phase IEOD-01: storage formats, user-set intraday settings with no market built into the core, custom time frames with a grouped menu and favourites, CSV import rules, the spike filter and an eight-phase plan (I1-I8). Revision 2 followed the owner's rule that the platform is not only for NSE and BSE. Design only; nothing is built.
 - **Running:** nothing.
-- **Next:** the owner's answers to decisions D1-D8 in section 2 of the design, then his word to start I1. Still open from RF3: the owner's Windows check of the four fixes.
+- **Next:** the owner's answers to decisions D1-D11 in section 2 of the design, then his word to start I1. Still open from RF3: the owner's Windows check of the four fixes.
 
 ---
 
