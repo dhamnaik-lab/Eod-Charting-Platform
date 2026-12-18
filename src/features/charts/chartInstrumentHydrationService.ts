@@ -4,6 +4,8 @@ import {
   toBar,
 } from '@/features/charts/chartDataUtils';
 import { buildChartDisplayBars } from '@/features/charts/chartTypeTransformService';
+import { intradayBarsForChart } from '@/features/charts/chartIntradayBarsService';
+import { isIntradayChartTimeframe } from '@/engine/chartTimeframeKind';
 import { beginChartDataRead, chartReadKey, invalidateChartRequests } from '@/features/charts/chartLoadGuard';
 import { ChartDataRequestSupersededError } from '@/platform/chartRequestErrors';
 import {
@@ -234,8 +236,13 @@ export function applyEodResultToTab(
     ? { symbol: result.instrument.symbol, exchange: result.instrument.exchange }
     : requestedInstrument;
   const rawBars = result.bars.map(toBar);
+  // IEOD-01 I6: on an intraday time frame the chart draws the tab's intraday
+  // bars for this symbol, or nothing until they are read. The daily history
+  // is kept as it is for the day and longer time frames.
   const displayBars = buildChartDisplayBars(
-    rawBars,
+    isIntradayChartTimeframe(tab.timeframe)
+      ? intradayBarsForChart(tab.intraday, resolvedInstrument, tab.timeframe)
+      : rawBars,
     tab.timeframe,
     tab.chartType,
     tab.renkoBrickSize,

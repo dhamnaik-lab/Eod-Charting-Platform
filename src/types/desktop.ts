@@ -2912,7 +2912,8 @@ export interface EodChartTestBridge {
       id: string;
       title: string;
       instrument: InstrumentKey | null;
-      timeframe: 'D' | 'W' | 'M' | 'Q' | 'Y';
+      /** D, W, M, Q or Y, or a text form such as 5m, 100t or 3D (IEOD-01 I6). */
+      timeframe: string;
       displayBarCount: number;
       rawBarCount: number;
     }>;

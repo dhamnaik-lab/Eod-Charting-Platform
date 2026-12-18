@@ -291,6 +291,8 @@ export function buildLoadSheetState(
   // Always preserve current tab's data arrays from targetTab.
   // This prevents target sheet's old symbol data from appearing while we wait for rehydration.
   nextTab.rawBars = targetTab.rawBars;
+  // IEOD-01 I6: the intraday bars are the symbol's too; they are keyed by time frame.
+  nextTab.intraday = targetTab.intraday;
   nextTab.displayBars = targetTab.displayBars;
   nextTab.events = targetTab.events;
 

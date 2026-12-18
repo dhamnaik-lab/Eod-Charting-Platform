@@ -8,7 +8,8 @@ import {
 } from './DrawingD3BGeometry';
 import type { FibonacciLevelDefinition } from './DrawingFibonacciContracts';
 import { getNormalizedFibonacciSettings } from './DrawingFibonacciMigration';
-import type { ChartDrawing } from './types';
+import { calendarTimeframeFor } from './chartTimeframeKind';
+import type { ChartDrawing, ChartTimeframe } from './types';
 import type {
   DrawingPresentationSettings,
   UnifiedFillPresentationSettings,
@@ -697,6 +698,8 @@ export function resolveDrawingFillPresentation(
   };
 }
 
-export function isDrawingVisibleOnTimeframe(drawing: ChartDrawing, timeframe: UnifiedSettingsTimeframe): boolean {
-  return isVisibleOnTimeframe(drawing.visibility, timeframe);
+export function isDrawingVisibleOnTimeframe(drawing: ChartDrawing, timeframe: ChartTimeframe): boolean {
+  // IEOD-01 I6: a drawing has one switch for each of D, W, M, Q and Y. Intraday
+  // and several-day charts follow the D switch, several weeks W, several months M.
+  return isVisibleOnTimeframe(drawing.visibility, calendarTimeframeFor(timeframe));
 }

@@ -14,6 +14,8 @@ import {
 } from '@/features/charts/chartIndicatorPaneService';
 import { normalizeFutureMarginMode } from '@/features/charts/chartSheetWorkspaceService';
 import { applyCompareOverlaysTimeframe } from '@/features/charts/compareOverlayService';
+import { chartSourceBars } from '@/features/charts/chartIntradayBarsService';
+import { isIntradayChartTimeframe } from '@/engine/chartTimeframeKind';
 import { remapDrawingsAcrossTimeframe } from '@/features/charts/drawingTimeframeAnchorService';
 import { setScopedDrawings } from '@/features/charts/drawingScopeService';
 import { autoDrawBatchKey } from '@/features/autoDraw/toDrawings';
@@ -97,7 +99,7 @@ export function applyTimeframeToTab(
   timeframe: ChartTabState['timeframe'],
 ): ChartTabState {
   const displayBars = buildChartDisplayBars(
-    tab.rawBars,
+    chartSourceBars(tab, timeframe),
     timeframe,
     tab.chartType,
     tab.renkoBrickSize,
@@ -111,7 +113,12 @@ export function applyTimeframeToTab(
     tab.renkoSettings,
   );
   const viewport = createDefaultViewport(displayBars.length, tab.futureMarginMode);
-  const drawings = remapDrawingsAcrossTimeframe(tab.drawings, tab.displayBars, displayBars);
+  // IEOD-01 I6: an intraday chart starts empty and its bars arrive a moment
+  // later. Stamp each drawing with the time it sits on now, so it finds its
+  // bar again when they do.
+  const drawings = displayBars.length === 0 && isIntradayChartTimeframe(timeframe)
+    ? remapDrawingsAcrossTimeframe(tab.drawings, tab.displayBars, tab.displayBars)
+    : remapDrawingsAcrossTimeframe(tab.drawings, tab.displayBars, displayBars);
   return {
     ...tab,
     timeframe,
@@ -137,7 +144,7 @@ export function setTabChartType(
 
   try {
     displayBars = buildChartDisplayBars(
-      tab.rawBars,
+      chartSourceBars(tab, tab.timeframe),
       tab.timeframe,
       chartType,
       renkoBrickSize,
@@ -163,7 +170,7 @@ export function setTabChartType(
     renkoSettings = DEFAULT_RENKO_SETTINGS;
     renkoBrickSize = normalizeRenkoBrickSize(renkoSettings.boxSize);
     displayBars = buildChartDisplayBars(
-      tab.rawBars,
+      chartSourceBars(tab, tab.timeframe),
       tab.timeframe,
       chartType,
       renkoBrickSize,
@@ -226,7 +233,7 @@ export function setTabRenkoSettings(
   }, tab.renkoBrickSize);
   const renkoBrickSize = normalizeRenkoBrickSize(renkoSettings.boxSize);
   const displayBars = buildChartDisplayBars(
-    tab.rawBars,
+    chartSourceBars(tab, tab.timeframe),
     tab.timeframe,
     tab.chartType,
     renkoBrickSize,

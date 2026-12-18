@@ -2,6 +2,8 @@ import { format, parseISO } from 'date-fns';
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import type { InstrumentKey, InstrumentSummary } from '@/platform';
 import { getDesktopApi } from '@/platform';
+import { isIntradayChartTimeframe } from '@/engine/chartTimeframeKind';
+import { intradayChartNotice } from '@/features/charts/chartIntradayBarsService';
 import { ChartEngine, computeChartLayout, PRICE_AXIS_HEADER_HEIGHT, SHARED_AXIS_WIDTH } from '@/engine/ChartEngine';
 import { countVisibleBars, getAllowedFutureBars } from '@/engine/ScaleManager';
 import { createDrawingPresentationDraft, isAdvancedDrawingStyleKind } from '@/engine/DrawingStyleSchema';
@@ -292,9 +294,11 @@ export function ChartCanvas({
     () => drawings.find((drawing) => drawing.id === selectedDrawingId) ?? null,
     [drawings, selectedDrawingId],
   );
+  const intradayNotice = intradayChartNotice(chartTab);
   const visibleEvents = useMemo(
-    () => events.filter((event) => chartEventVisibility[event.type] !== false),
-    [chartEventVisibility, events],
+    // IEOD-01 I6: corporate action markers belong to daily bars; an intraday chart shows none.
+    () => (isIntradayChartTimeframe(timeframe) ? [] : events.filter((event) => chartEventVisibility[event.type] !== false)),
+    [chartEventVisibility, events, timeframe],
   );
   const drawingContextMenuLocked = useMemo(
     () => (drawingContextMenu ? (drawings.find((drawing) => drawing.id === drawingContextMenu.drawingId)?.locked ?? false) : false),
@@ -342,7 +346,9 @@ export function ChartCanvas({
   const scannerDatabasePath = useChartStore((state) => state.snapshot?.activeDatabasePath ?? null);
   const scannerChartContext = useMemo<ScannerChartContext | null>(() => {
     const priceBasis = scannerSourceTab ? getLoadedScannerPriceBasis(scannerSourceTab) : null;
-    return scannerSourceTab?.instrument && priceBasis
+    // IEOD-01 I6: scanner and chart-pattern overlays are made from daily
+    // data, so an intraday chart draws none.
+    return scannerSourceTab?.instrument && priceBasis && !isIntradayChartTimeframe(scannerSourceTab.timeframe)
       ? { instrument: scannerSourceTab.instrument, bars: scannerSourceTab.rawBars, priceBasis, databasePath: scannerDatabasePath, timeframe:scannerSourceTab.timeframe }
       : null;
   }, [scannerSourceTab?.instrument, scannerSourceTab?.rawBars, scannerSourceTab?.timeframe, scannerSourceTab?.loadedAdjusted,
@@ -369,6 +375,7 @@ export function ChartCanvas({
       buildScannerPatternMapMarkerDrawings(
         (scannerPatternMap?.entries ?? []).filter(
           (entry) =>
+            !isIntradayChartTimeframe(timeframe) &&
             (!entry.timeframe || entry.timeframe === timeframe) &&
             (entry.databasePath === undefined || entry.databasePath === scannerDatabasePath),
         ),
@@ -2295,6 +2302,11 @@ export function ChartCanvas({
             Drop indicator here
           </div>
         ) : null}
+        {intradayNotice ? (
+          <div style={intradayNoticeStyle} role="status">
+            {intradayNotice}
+          </div>
+        ) : null}
         <ChartPriceLegendOverlay
           instrument={instrument}
           instrumentName={instrumentMeta?.name ?? null}
@@ -3666,6 +3678,24 @@ const chartControlButtonStyle: React.CSSProperties = {
   cursor: 'pointer',
   fontSize: 9,
   fontWeight: 600,
+};
+
+const intradayNoticeStyle: React.CSSProperties = {
+  position: 'absolute',
+  left: '50%',
+  top: '42%',
+  transform: 'translate(-50%, -50%)',
+  maxWidth: '70%',
+  padding: '8px 12px',
+  border: '1px solid var(--border)',
+  borderRadius: 'var(--panel-radius)',
+  background: 'var(--bg2)',
+  color: 'var(--text-dim)',
+  fontSize: 12,
+  lineHeight: 1.4,
+  textAlign: 'center',
+  pointerEvents: 'none',
+  zIndex: 5,
 };
 
 const dropHintStyle: React.CSSProperties = {

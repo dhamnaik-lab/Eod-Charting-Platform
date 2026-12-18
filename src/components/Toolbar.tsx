@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import type { ChartType, OHLCBar } from '@/engine/types';
+import { isIntradayChartTimeframe } from '@/engine/chartTimeframeKind';
 import type { LayoutMode } from '@/store/chartStoreTypes';
 import { getDesktopApi } from '@/platform';
 import { getActiveChartTab, useChartStore } from '@/store/chartStore';
@@ -415,6 +416,18 @@ export function Toolbar() {
       clearScannerPatternMap();
       if (!silent) {
         addToast('Chart patterns removed from chart.', 'info', 'Scanner');
+      }
+      return;
+    }
+
+    // IEOD-01 I6: chart patterns are found on daily data. An intraday chart
+    // shows none and starts no scan.
+    if (isIntradayChartTimeframe(activeTab.timeframe)) {
+      chartPatternScanRequestIdRef.current += 1;
+      chartPatternExecutorRef.current?.cancel();
+      setChartPatternScanRunning(false);
+      if (!silent) {
+        addToast('Chart patterns use daily data. Switch to D, W, M, Q or Y to scan.', 'warning', 'Scanner');
       }
       return;
     }

@@ -1,4 +1,5 @@
 import type {
+  ChartTimeframe,
   ChartType,
   ChartVisualSettings,
   ChartValueLabelSettings,
@@ -34,9 +35,10 @@ import {
   readWorkspaceLayoutSetting,
 } from '@/features/workspace/workspaceService';
 import { normalizeChartValueLabelSettings } from '@/engine/valueLabelSettings';
+import { normalizeChartTimeframe } from '@/features/charts/chartTimeFrameMenu';
 import { getDrawingScopeKey, setScopedDrawings } from '@/features/charts/drawingScopeService';
 
-export type WorkspaceTimeframe = 'D' | 'W' | 'M' | 'Q' | 'Y';
+export type WorkspaceTimeframe = ChartTimeframe;
 export type WorkspaceLayoutMode = 'single' | 'tile' | 'tile-h' | 'tile-v' | 'tile-grid';
 
 export interface PersistedChartContent {
@@ -161,7 +163,9 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 }
 
 function normalizeTimeframe(value: unknown): WorkspaceTimeframe {
-  return value === 'W' || value === 'M' || value === 'Q' || value === 'Y' ? value : 'D';
+  // IEOD-01 I6: the five letters load as before; the text forms of the time
+  // frame model (5m, 100t, 3D) load too. Anything else is a daily chart.
+  return normalizeChartTimeframe(value) ?? 'D';
 }
 
 function normalizeLayoutMode(value: unknown): WorkspaceLayoutMode {

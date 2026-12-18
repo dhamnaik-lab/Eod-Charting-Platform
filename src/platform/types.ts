@@ -313,7 +313,8 @@ export type NativeMenuChartType =
 export type NativeMenuLayoutMode = 'single' | 'tile' | 'tile-h' | 'tile-v' | 'tile-grid';
 
 export interface NativeMenuState {
-  timeframe: NativeMenuTimeframe;
+  /** The active chart's time frame. The menu ticks D, W, M, Q or Y; any other text ticks none (IEOD-01 I6). */
+  timeframe: NativeMenuTimeframe | string;
   chartType: NativeMenuChartType;
   adjustedMode: boolean;
   includeDividendAdjustments: boolean;

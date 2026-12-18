@@ -1,4 +1,5 @@
 import { endOfMonth, format, getISOWeek, getISOWeekYear, parseISO } from 'date-fns';
+import { chartTimeframeParts, isIntradayChartTimeframe } from '@/engine/chartTimeframeKind';
 import { clampViewport, getAllowedFutureBars } from '@/engine/ScaleManager';
 import type { FutureMarginMode, OHLCBar, OverlayIndicator, Viewport } from '@/engine/types';
 import type { EodRow } from '@/platform';
@@ -71,9 +72,88 @@ export function toBar(row: EodRow): OHLCBar {
   };
 }
 
+function mergeBarGroup(group: OHLCBar[]): OHLCBar {
+  const first = group[0];
+  let high = first.high;
+  let low = first.low;
+  let volume = 0;
+  for (const bar of group) {
+    if (bar.high > high) high = bar.high;
+    if (bar.low < low) low = bar.low;
+    volume += bar.volume;
+  }
+  return {
+    date: first.date,
+    timestamp: first.timestamp,
+    open: first.open,
+    high,
+    low,
+    close: group[group.length - 1].close,
+    volume,
+    prevClose: first.prevClose,
+  };
+}
+
+/**
+ * IEOD-01 I6 (design D6): bars of several days, weeks or months. The count
+ * starts again at the first trading day of each calendar year, so the same
+ * bars appear wherever the history begins.
+ * - Days: every `count` trading days of the year.
+ * - Weeks: every `count` weeks of the year. A week is an ISO week, as on the W
+ *   chart, and belongs to the year of its first trading day.
+ * - Months: calendar months in steps of `count` from January, so 3 months is a
+ *   quarter and 6 months is a half year.
+ * A bar carries the date of its first trading day.
+ */
+function aggregateSeveral(bars: OHLCBar[], count: number, unit: 'D' | 'W' | 'M'): OHLCBar[] {
+  const result: OHLCBar[] = [];
+  let group: OHLCBar[] = [];
+  let groupKey = '';
+  let year = -1;
+  let unitsInYear = -1;
+  let lastUnitKey = '';
+  for (const bar of bars) {
+    const date = parseISO(bar.date);
+    const barYear = date.getFullYear();
+    let key: string;
+    if (unit === 'M') {
+      key = `${barYear}-${Math.floor(date.getMonth() / count)}`;
+    } else {
+      const unitKey = unit === 'D' ? bar.date : `${getISOWeekYear(date)}-${getISOWeek(date)}`;
+      if (unitKey !== lastUnitKey) {
+        // A week that began in the old year stays whole; the count restarts
+        // with the first week or day that begins in the new year.
+        if (barYear !== year) {
+          year = barYear;
+          unitsInYear = -1;
+        }
+        unitsInYear += 1;
+        lastUnitKey = unitKey;
+      }
+      key = `${year}-${Math.floor(unitsInYear / count)}`;
+    }
+    if (key !== groupKey && group.length > 0) {
+      result.push(mergeBarGroup(group));
+      group = [];
+    }
+    groupKey = key;
+    group.push(bar);
+  }
+  if (group.length > 0) result.push(mergeBarGroup(group));
+  return result;
+}
+
 export function aggregateBars(bars: OHLCBar[], timeframe: WorkspaceTimeframe): OHLCBar[] {
   if (timeframe === 'D') {
     return bars;
+  }
+  // IEOD-01 I6: intraday bars are built by the backend and arrive ready.
+  if (isIntradayChartTimeframe(timeframe)) {
+    return bars;
+  }
+  const parts = chartTimeframeParts(timeframe);
+  if (parts && parts.count > 1 && (parts.unit === 'D' || parts.unit === 'W' || parts.unit === 'M')) {
+    return aggregateSeveral(bars, parts.count, parts.unit);
   }
 
   const groups = new Map<string, OHLCBar[]>();

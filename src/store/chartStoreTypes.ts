@@ -73,6 +73,25 @@ export interface ToastMessage {
 
 export interface Sheet extends WorkspaceSheetLike {}
 
+/**
+ * IEOD-01 I6: the intraday bars a tab shows. `rawBars` stays the daily
+ * history on every time frame; an intraday chart draws these bars instead.
+ */
+export interface ChartTabIntradayState {
+  /** Exchange, symbol and time frame the bars belong to. Bars under another key are never drawn. */
+  key: string;
+  status: 'loading' | 'ready' | 'error';
+  /** Oldest first, as the backend built them. */
+  bars: OHLCBar[];
+  /** The backend's cursor for the page before the oldest bar held. Null when no older bar is left. */
+  nextBefore: string | null;
+  /** 1t, 1m or null: the finest data the symbol has stored. */
+  finestTimeFrame: string | null;
+  /** What the chart says when it has no bars to draw. */
+  message: string | null;
+  loadingOlder: boolean;
+}
+
 export interface ChartTabState {
   id: string;
   title: string;
@@ -81,6 +100,8 @@ export interface ChartTabState {
   requestedInstrument: InstrumentKey | null;
   rawBars: OHLCBar[];
   displayBars: OHLCBar[];
+  /** IEOD-01 I6: set while the tab's time frame is a tick, second, minute or hour one. */
+  intraday?: ChartTabIntradayState | null;
   events: ChartMarkerEvent[];
   compareOverlays: ChartCompareOverlay[];
   timeframe: Timeframe;
@@ -172,6 +193,12 @@ export interface ChartStoreState {
   ) => Promise<void>;
   navigateSymbol: (direction: 'next' | 'prev') => void;
   setTimeframe: (timeframe: Timeframe) => void;
+  /** IEOD-01 I6: loads the newest intraday bars of a tab when it shows an intraday time frame and holds none. */
+  ensureIntradayBars: (tabId: string) => Promise<void>;
+  /** IEOD-01 I6: loads the page of intraday bars before the oldest one a tab holds. */
+  loadOlderIntradayBars: (tabId: string) => Promise<void>;
+  /** IEOD-01 I6: drops loaded intraday bars so open intraday charts read again, after an import. */
+  reloadIntradayCharts: () => void;
   setChartType: (chartType: ChartType) => void;
   setRenkoBrickSize: (size: number) => void;
   setRenkoSettings: (settings: Partial<RenkoSettings>) => void;

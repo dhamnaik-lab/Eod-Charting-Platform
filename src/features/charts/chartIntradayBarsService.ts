@@ -1,0 +1,340 @@
+// Intraday bars on a chart tab (IEOD-01, phase I6).
+//
+// The backend builds the bars of one tick, second, minute or hour time frame
+// and returns them a page at a time, newest page first (phase I5). This module
+// turns those pages into chart bars and keeps them on the tab. The tab's daily
+// history (`rawBars`) is never touched, so D, W, M, Q and Y stay as they are.
+
+import { isIntradayChartTimeframe } from '@/engine/chartTimeframeKind';
+import type { ChartTimeframe, OHLCBar } from '@/engine/types';
+import {
+  createDefaultViewport,
+} from '@/features/charts/chartDataUtils';
+import { buildChartDisplayBars } from '@/features/charts/chartTypeTransformService';
+import { remapDrawingsAcrossTimeframe } from '@/features/charts/drawingTimeframeAnchorService';
+import { setScopedDrawings } from '@/features/charts/drawingScopeService';
+import { clampViewport } from '@/engine/ScaleManager';
+import type {
+  DesktopApi,
+  InstrumentKey,
+  IntradayHistoryBar,
+  IntradayHistoryResult,
+} from '@/platform';
+import type { ChartStoreState, ChartTabIntradayState, ChartTabState } from '@/store/chartStoreTypes';
+
+/** Bars asked for in one page: the most the read gives. */
+export const INTRADAY_CHART_PAGE_BARS = 4_096;
+/** A chart stops loading older pages here. Zooming to a longer time frame shows more history. */
+export const MAX_INTRADAY_CHART_BARS = 250_000;
+/** How many empty pages are read on before giving up. A page stopped by its record cap can hold no bar. */
+const MAX_PAGE_READS = 64;
+/** The read's range: everything stored. The read finds files by listing, so a wide range costs nothing. */
+const RANGE_FROM_US = 0;
+const RANGE_TO_US = Date.UTC(2100, 0, 1) * 1_000;
+
+export function intradayChartKey(instrument: InstrumentKey, timeframe: string): string {
+  return `${instrument.exchange}|${instrument.symbol}|${timeframe}`;
+}
+
+/** The tab's intraday bars for this symbol and time frame, or none when it holds bars of another. */
+export function intradayBarsForChart(
+  intraday: ChartTabIntradayState | null | undefined,
+  instrument: InstrumentKey | null,
+  timeframe: string,
+): OHLCBar[] {
+  if (!intraday || !instrument) return [];
+  return intraday.key === intradayChartKey(instrument, timeframe) ? intraday.bars : [];
+}
+
+/** The bars a tab's chart is built from: the daily history, or the intraday bars on an intraday time frame. */
+export function chartSourceBars(
+  tab: Pick<ChartTabState, 'rawBars' | 'intraday' | 'instrument'>,
+  timeframe: ChartTimeframe,
+  instrument: InstrumentKey | null = tab.instrument,
+): OHLCBar[] {
+  return isIntradayChartTimeframe(timeframe)
+    ? intradayBarsForChart(tab.intraday, instrument, timeframe)
+    : tab.rawBars;
+}
+
+function pad(value: number, width = 2): string {
+  return String(value).padStart(width, '0');
+}
+
+/**
+ * One backend bar as a chart bar. `date` is the bar's start on the PC's
+ * clock, the chart clock of a new install (design D2), written as
+ * YYYY-MM-DDTHH:mm:ss. `timestamp` is the same instant in milliseconds.
+ */
+export function toIntradayChartBar(bar: IntradayHistoryBar): OHLCBar {
+  const timestamp = Math.floor(bar.startUs / 1_000);
+  const at = new Date(timestamp);
+  const date = `${pad(at.getFullYear(), 4)}-${pad(at.getMonth() + 1)}-${pad(at.getDate())}`
+    + `T${pad(at.getHours())}:${pad(at.getMinutes())}:${pad(at.getSeconds())}`;
+  return {
+    date,
+    timestamp,
+    open: bar.open,
+    high: bar.high,
+    low: bar.low,
+    close: bar.close,
+    volume: bar.volume,
+  };
+}
+
+export interface IntradayChartPage {
+  bars: OHLCBar[];
+  nextBefore: string | null;
+  finestTimeFrame: string | null;
+}
+
+/**
+ * Reads one page of bars that ends before `before` (the newest page when it is
+ * null). A page the backend stopped at its record cap can be empty and still
+ * have older bars behind it, so the read goes on until it has bars or the
+ * history ends.
+ */
+export async function readIntradayChartPage(
+  api: Pick<DesktopApi, 'getIntradayHistory'>,
+  instrument: InstrumentKey,
+  timeframe: string,
+  before: string | null,
+): Promise<IntradayChartPage> {
+  let cursor = before;
+  let result: IntradayHistoryResult | null = null;
+  for (let read = 0; read < MAX_PAGE_READS; read += 1) {
+    result = await api.getIntradayHistory({
+      version: 1,
+      symbol: instrument.symbol,
+      exchange: instrument.exchange,
+      timeFrame: timeframe,
+      fromUs: RANGE_FROM_US,
+      toUs: RANGE_TO_US,
+      limit: INTRADAY_CHART_PAGE_BARS,
+      ...(cursor !== null ? { before: cursor } : {}),
+    });
+    cursor = result.historyPage.nextBefore;
+    if (result.bars.length > 0 || cursor === null) break;
+  }
+  return {
+    bars: (result?.bars ?? []).map(toIntradayChartBar),
+    nextBefore: cursor,
+    finestTimeFrame: result?.finestTimeFrame ?? null,
+  };
+}
+
+/** What an intraday chart says when the read found nothing to draw. */
+export function emptyIntradayMessage(symbol: string, timeframe: string, finestTimeFrame: string | null): string {
+  if (finestTimeFrame === null) {
+    return `${symbol} has no intraday data. Import ticks or 1-minute bars with File > Import Intraday CSV.`;
+  }
+  const unit = timeframe.slice(-1);
+  if (finestTimeFrame !== '1t' && (unit === 't' || unit === 's')) {
+    return `${symbol} has 1-minute bars; a ${timeframe} chart needs ticks.`;
+  }
+  return `${symbol} has no bars to show on a ${timeframe} chart.`;
+}
+
+function isCurrent(tab: ChartTabState, key: string): boolean {
+  return (
+    tab.instrument !== null
+    && isIntradayChartTimeframe(tab.timeframe)
+    && intradayChartKey(tab.instrument, tab.timeframe) === key
+  );
+}
+
+/** Marks the start of a first load. Bars of another symbol or time frame are dropped. */
+export function startIntradayLoadOnTab(tab: ChartTabState, key: string): ChartTabState {
+  if (!isCurrent(tab, key)) return tab;
+  return {
+    ...tab,
+    intraday: {
+      key,
+      status: 'loading',
+      bars: [],
+      nextBefore: null,
+      finestTimeFrame: null,
+      message: null,
+      loadingOlder: false,
+    },
+  };
+}
+
+/**
+ * Puts a page of bars on the tab. A first page replaces what the tab shows and
+ * opens on the newest bars. An older page goes in front, and the view and the
+ * drawings stay on the bars they were on. A page for another symbol or time
+ * frame than the tab shows now is dropped.
+ */
+export function applyIntradayPageToTab(
+  tab: ChartTabState,
+  key: string,
+  page: IntradayChartPage,
+  mode: 'first' | 'older',
+): ChartTabState {
+  if (!isCurrent(tab, key) || !tab.instrument) return tab;
+  const heldBars = mode === 'older' && tab.intraday?.key === key ? tab.intraday.bars : [];
+  const bars = heldBars.length > 0 ? [...page.bars, ...heldBars] : page.bars;
+  const finestTimeFrame = page.finestTimeFrame ?? tab.intraday?.finestTimeFrame ?? null;
+  const intraday: ChartTabIntradayState = {
+    key,
+    status: 'ready',
+    bars,
+    nextBefore: bars.length >= MAX_INTRADAY_CHART_BARS ? null : page.nextBefore,
+    finestTimeFrame,
+    message: bars.length === 0 ? emptyIntradayMessage(tab.instrument.symbol, tab.timeframe, finestTimeFrame) : null,
+    loadingOlder: false,
+  };
+  const displayBars = buildChartDisplayBars(bars, tab.timeframe, tab.chartType, tab.renkoBrickSize, tab.renkoSettings);
+  const added = displayBars.length - tab.displayBars.length;
+  const viewport = mode === 'older' && tab.displayBars.length > 0
+    ? clampViewport(
+        { startIndex: tab.viewport.startIndex + added, endIndex: tab.viewport.endIndex + added },
+        displayBars.length,
+        5,
+        tab.futureMarginMode,
+      )
+    : createDefaultViewport(displayBars.length, tab.futureMarginMode);
+  const drawings = remapDrawingsAcrossTimeframe(tab.drawings, tab.displayBars, displayBars);
+  return {
+    ...tab,
+    intraday,
+    displayBars,
+    drawings,
+    drawingScopes: setScopedDrawings(tab.drawingScopes, tab.instrument, drawings),
+    viewport,
+    visibleBarCount: Math.max(0, Math.round(viewport.endIndex - viewport.startIndex)),
+    hoverBar: null,
+  };
+}
+
+export function applyIntradayErrorToTab(tab: ChartTabState, key: string, message: string): ChartTabState {
+  if (!isCurrent(tab, key)) return tab;
+  const held = tab.intraday?.key === key ? tab.intraday : null;
+  return {
+    ...tab,
+    intraday: {
+      key,
+      status: held && held.bars.length > 0 ? 'ready' : 'error',
+      bars: held?.bars ?? [],
+      nextBefore: held?.nextBefore ?? null,
+      finestTimeFrame: held?.finestTimeFrame ?? null,
+      message,
+      loadingOlder: false,
+    },
+  };
+}
+
+function setLoadingOlder(tab: ChartTabState, key: string): ChartTabState {
+  if (!isCurrent(tab, key) || tab.intraday?.key !== key) return tab;
+  return { ...tab, intraday: { ...tab.intraday, loadingOlder: true } };
+}
+
+/** True when the tab shows an intraday time frame and holds no bars for it yet. */
+export function needsIntradayLoad(tab: ChartTabState): boolean {
+  if (!tab.instrument || !isIntradayChartTimeframe(tab.timeframe)) return false;
+  return tab.intraday?.key !== intradayChartKey(tab.instrument, tab.timeframe);
+}
+
+/** True when the view is near the oldest bar held and the backend has older ones. */
+export function wantsOlderIntradayBars(tab: ChartTabState): boolean {
+  const intraday = tab.intraday;
+  if (!tab.instrument || !intraday || !isIntradayChartTimeframe(tab.timeframe)) return false;
+  if (intraday.key !== intradayChartKey(tab.instrument, tab.timeframe)) return false;
+  if (intraday.status !== 'ready' || intraday.loadingOlder || intraday.nextBefore === null) return false;
+  if (intraday.bars.length >= MAX_INTRADAY_CHART_BARS) return false;
+  const span = Math.max(1, tab.viewport.endIndex - tab.viewport.startIndex);
+  return tab.viewport.startIndex < Math.max(50, span);
+}
+
+/**
+ * The line an intraday chart shows in place of bars: that it is loading, why
+ * it is empty, or what went wrong. Null when the chart has bars or is not on
+ * an intraday time frame.
+ */
+export function intradayChartNotice(
+  tab: Pick<ChartTabState, 'instrument' | 'timeframe' | 'intraday'> | null | undefined,
+): string | null {
+  if (!tab || !tab.instrument || !isIntradayChartTimeframe(tab.timeframe)) return null;
+  const intraday = tab.intraday;
+  if (!intraday || intraday.key !== intradayChartKey(tab.instrument, tab.timeframe) || intraday.status === 'loading') {
+    return `Loading ${tab.timeframe} bars for ${tab.instrument.symbol}...`;
+  }
+  if (intraday.bars.length > 0) return null;
+  return intraday.message ?? emptyIntradayMessage(tab.instrument.symbol, tab.timeframe, intraday.finestTimeFrame);
+}
+
+interface IntradayControllerDeps {
+  getApi: () => Pick<DesktopApi, 'getIntradayHistory'> | null;
+  getState: () => Pick<ChartStoreState, 'chartTabs'>;
+  setState: (updater: (state: ChartStoreState) => Partial<ChartStoreState>) => void;
+}
+
+function errorText(error: unknown): string {
+  if (typeof error === 'string') return error;
+  if (error instanceof Error) return error.message;
+  return 'The intraday bars could not be read.';
+}
+
+export function createChartIntradayController(deps: IntradayControllerDeps) {
+  const updateTab = (tabId: string, updater: (tab: ChartTabState) => ChartTabState) => {
+    deps.setState((state) => {
+      let changed = false;
+      const chartTabs = state.chartTabs.map((tab) => {
+        if (tab.id !== tabId) return tab;
+        const next = updater(tab);
+        if (next !== tab) changed = true;
+        return next;
+      });
+      return changed ? { chartTabs } : {};
+    });
+  };
+  const findTab = (tabId: string) => deps.getState().chartTabs.find((tab) => tab.id === tabId) ?? null;
+
+  const load = async (tabId: string, mode: 'first' | 'older'): Promise<void> => {
+    const api = deps.getApi();
+    const tab = findTab(tabId);
+    if (!api || !tab || !tab.instrument) return;
+    if (mode === 'first' ? !needsIntradayLoad(tab) : !wantsOlderIntradayBars(tab)) return;
+    const instrument = tab.instrument;
+    const timeframe = tab.timeframe;
+    const key = intradayChartKey(instrument, timeframe);
+    const before = mode === 'older' ? tab.intraday?.nextBefore ?? null : null;
+    updateTab(tabId, (current) => (mode === 'first' ? startIntradayLoadOnTab(current, key) : setLoadingOlder(current, key)));
+    try {
+      const page = await readIntradayChartPage(api, instrument, timeframe, before);
+      updateTab(tabId, (current) => {
+        // An older page only fits the bars it was read behind.
+        if (mode === 'older' && current.intraday?.nextBefore !== before) return current;
+        return applyIntradayPageToTab(current, key, page, mode);
+      });
+    } catch (error) {
+      updateTab(tabId, (current) => applyIntradayErrorToTab(current, key, errorText(error)));
+    }
+  };
+
+  return {
+    ensureIntradayBars: (tabId: string) => load(tabId, 'first'),
+    loadOlderIntradayBars: (tabId: string) => load(tabId, 'older'),
+    /** After an import: open intraday charts drop their bars and read again. */
+    reloadIntradayCharts: () => {
+      deps.setState((state) => {
+        if (!state.chartTabs.some((tab) => tab.intraday)) return {};
+        return {
+          chartTabs: state.chartTabs.map((tab) => {
+            if (!tab.intraday) return tab;
+            const cleared = { ...tab, intraday: null };
+            if (!isIntradayChartTimeframe(tab.timeframe)) return cleared;
+            return {
+              ...cleared,
+              displayBars: [],
+              viewport: createDefaultViewport(0, tab.futureMarginMode),
+              visibleBarCount: 0,
+              hoverBar: null,
+            };
+          }),
+        };
+      });
+    },
+  };
+}

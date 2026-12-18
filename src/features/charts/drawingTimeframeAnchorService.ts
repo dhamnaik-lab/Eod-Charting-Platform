@@ -40,7 +40,30 @@ export function findDisplayBarIndexForTimestamp(
       high = mid - 1;
     }
   }
-  return best;
+  return dayStartAnchorIndex(bars, timestamp as number, best);
+}
+
+function localDayNumber(timestamp: number): number {
+  const at = new Date(timestamp);
+  return at.getFullYear() * 10_000 + (at.getMonth() + 1) * 100 + at.getDate();
+}
+
+/**
+ * IEOD-01 I6: an anchor made on a daily (or longer) chart sits at the start of
+ * its day. On an intraday chart no bar holds that instant unless the market
+ * trades through midnight, and the last bar before it belongs to the day
+ * before. The anchor then goes on the first bar of its own day. Daily and
+ * longer charts are not touched: their bars carry a date without a time.
+ */
+function dayStartAnchorIndex(bars: readonly OHLCBar[], timestamp: number, best: number): number {
+  const held = bars[best];
+  const next = bars[best + 1];
+  if (!held || !next || held.date.length <= 10 || held.timestamp >= timestamp) return best;
+  const at = new Date(timestamp);
+  const isDayStart = at.getHours() === 0 && at.getMinutes() === 0 && at.getSeconds() === 0 && at.getMilliseconds() === 0;
+  if (!isDayStart) return best;
+  const day = localDayNumber(timestamp);
+  return localDayNumber(held.timestamp) < day && localDayNumber(next.timestamp) === day ? best + 1 : best;
 }
 
 function remapPointDrawing(
