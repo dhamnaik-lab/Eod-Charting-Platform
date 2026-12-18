@@ -1,3 +1,14 @@
+## Intraday data and custom time frames: design drafted, awaiting the owner's approval (18 December 2026 IST)
+
+- **Resume point:** design only; nothing is built. On 18 December the owner asked for intraday charts "from tick by tick data, 1 second to EOD" with custom time frames as in AmiBroker and TradingView, chose CSV import as the data source, and chose to build 1-second bars from ticks only. [Design](docs/plans/2026-12-18_IST_INTRADAY_TICK_TO_EOD_DESIGN.md) is the "design first" step of roadmap phase IEOD-01.
+- **Design in one line:** two intraday stores beside the unchanged daily store (ticks per UTC day, 1-minute bars per UTC month), second-based time frames built from ticks at read time, a count-and-unit time frame model that keeps `D/W/M/Q/Y`, user-set intraday settings for trading hours and day start, a time frame menu with groups and favourites, and a spike filter that leaves bad ticks out of bars and keeps them in the store.
+- **Owner's rule (18 December, revision 2 of the design):** the platform is a standalone advanced charting platform, not only for NSE and BSE. No market's trading hours, holidays or time zone are built into the core; hours are settings modelled on AmiBroker's Intraday settings dialog, a new database starts with 24 hours and no session, and the time frame chooser follows TradingView's menu.
+- **Evidence:** two sample files from the owner, measured in section 3 of the design: `BTCUSD_2026-10.csv` (6,929,012 trade ticks, 26 days, 24-hour market) and `BANKNIFTY_Intraday.csv` (200,000 one-minute bars). The samples are not in the repository.
+- **Paths:** the design document and these tracking documents only. No source, schema or storage change.
+- **Backup:** none; cloud branch and pull request chosen by the owner, `main` untouched.
+- **Checks:** documents only; no code check applies.
+- **Remaining acceptance:** the owner's answers to decisions D1-D11 in section 2 of the design, then his word to start phase I1 (file formats as Rust codecs, no app behaviour change). Do not start any phase before that.
+
 ## Review fixes RF3, the four smaller issues: merged on `main @ 2ab349b` (PR #270, 18 December 2026 IST)
 
 - **Resume point:** merged (GitHub "Renderer tests, typecheck, build" passed on the pull request). The four smaller issues from the review of PRs #252-#267 are on `main`, and the owner has pulled `main` to his PC. Nothing is running. [Record](docs/changes/2026-12-18_RF3_REVIEW_SMALL_ISSUES.md)
