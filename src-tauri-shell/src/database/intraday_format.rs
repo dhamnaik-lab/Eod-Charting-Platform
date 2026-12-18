@@ -187,7 +187,7 @@ pub fn crc32(bytes: &[u8]) -> u32 {
 }
 
 /// Days since 1 January 1970 for a proleptic Gregorian date.
-fn days_from_civil(year: i64, month: i64, day: i64) -> i64 {
+pub(crate) fn days_from_civil(year: i64, month: i64, day: i64) -> i64 {
     let y = if month <= 2 { year - 1 } else { year };
     let era = y.div_euclid(400);
     let year_of_era = y.rem_euclid(400);
@@ -198,7 +198,7 @@ fn days_from_civil(year: i64, month: i64, day: i64) -> i64 {
 }
 
 /// Proleptic Gregorian `(year, month, day)` for days since 1 January 1970.
-fn civil_from_days(days: i64) -> (i64, i64, i64) {
+pub(crate) fn civil_from_days(days: i64) -> (i64, i64, i64) {
     let z = days + 719_468;
     let era = z.div_euclid(146_097);
     let day_of_era = z.rem_euclid(146_097);
@@ -216,7 +216,7 @@ fn civil_from_days(days: i64) -> (i64, i64, i64) {
     (year, month, day)
 }
 
-fn utc_day_number(time_us: i64) -> Result<i64, String> {
+pub(crate) fn utc_day_number(time_us: i64) -> Result<i64, String> {
     let days = time_us.div_euclid(MICROS_PER_DAY);
     if days.abs() > MAX_ABS_DAYS {
         return Err(format!(
