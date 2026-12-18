@@ -3,7 +3,7 @@
   "checkpoint_id": "01MA4JQ1M4P6G75RA8WW78DVXH",
   "strategy": "manual-commit",
   "branch": "codex/ca-01-reconciliation",
-  "checkpoints_count": 23,
+  "checkpoints_count": 30,
   "files_touched": [
     "ARCHITECTURE_CURRENT_EOD_CHARTING_PLATFORM.md",
     "FILE_INVENTORY.md",
@@ -55,25 +55,32 @@
       "compact_transcript": "/2/transcript.jsonl",
       "content_hash": "/2/content_hash.txt",
       "prompt": "/2/prompt.txt"
+    },
+    {
+      "metadata": "/3/metadata.json",
+      "transcript": "/3/full.jsonl",
+      "compact_transcript": "/3/transcript.jsonl",
+      "content_hash": "/3/content_hash.txt",
+      "prompt": "/3/prompt.txt"
     }
   ],
   "token_usage": {
-    "input_tokens": 1644834,
+    "input_tokens": 1691989,
     "cache_creation_tokens": 0,
-    "cache_read_tokens": 73935627,
-    "output_tokens": 201002,
-    "api_call_count": 575,
+    "cache_read_tokens": 75261996,
+    "output_tokens": 208181,
+    "api_call_count": 610,
     "subagent_tokens_complete": true
   },
   "redaction": {
-    "replacements": 67,
+    "replacements": 6737,
     "layers": {
       "betterleaks": 0,
       "connection_string": 0,
       "credential_key": 0,
       "credential_value": 2,
       "credentialed_uri": 0,
-      "entropy": 65,
+      "entropy": 6735,
       "key_context": 0,
       "provider_token": 0,
       "shell_stdin": 0
