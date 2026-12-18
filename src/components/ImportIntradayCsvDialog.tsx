@@ -35,6 +35,7 @@ import {
   valueFieldLabel,
   type IntradayImportForm,
 } from '@/features/intraday/intradayImport';
+import { notifyIntradayImported } from '@/features/intraday/intradayImportEvents';
 import { useUiStore } from '@/store/uiStore';
 import { useWindowStore } from '@/store/windowStore';
 import { FloatingWindow } from '@/components/FloatingWindow';
@@ -198,6 +199,7 @@ export function ImportIntradayCsvDialog() {
     setRunning(true);
     setCancelRequested(false);
     setOutcomes((current) => current.filter((outcome) => !targets.includes(outcome.filePath)));
+    let importedAny = false;
     try {
       for (const input of inputs) {
         setRunningFile(input.filePath);
@@ -212,8 +214,14 @@ export function ImportIntradayCsvDialog() {
         setOutcomes((current) => [...current, outcome]);
         // A cancelled or failed file ends the run: the files after it are not started.
         if (outcome.error !== null || outcome.result?.status !== 'imported') break;
+        importedAny = true;
       }
     } finally {
+      if (importedAny) {
+        // IEOD-01 I6: open intraday charts read the new bars, and the symbol
+        // list and daily charts pick up a symbol that is new or has new days.
+        notifyIntradayImported();
+      }
       setRunning(false);
       setRunningFile(null);
       setProgress(null);

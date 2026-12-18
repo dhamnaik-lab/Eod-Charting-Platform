@@ -41,6 +41,7 @@ export async function searchChartSymbols(
     query,
     exchange: exchange && exchange.trim().toLowerCase() !== 'all' ? exchange.trim() : null,
     seriesValues: seriesValues && seriesValues.length > 0 ? seriesValues : undefined,
+    includeIntradayOnly: true,
   });
 }
 
@@ -64,6 +65,7 @@ export async function loadSymbolBrowserState(
     seriesFilter,
     seriesValues: seriesValues && seriesValues.length > 0 ? seriesValues : undefined,
     includeInactive: true,
+    includeIntradayOnly: true,
   });
 
   return {

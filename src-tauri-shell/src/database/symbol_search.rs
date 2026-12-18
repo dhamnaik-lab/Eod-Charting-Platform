@@ -5,6 +5,7 @@ use std::path::Path;
 use tauri::AppHandle;
 
 use super::eod_binary_state::BinaryStateIndex;
+use super::intraday_symbols::list_intraday_only_symbols;
 use super::{
     map_identity_history_row, normalize_exchange, open_read_only_connection_for_folder,
     resolve_active_database_folder, with_active_connection, AppResult, IdentityHistoryRow,
@@ -37,7 +38,7 @@ fn search_symbols_internal(
     }
 
     with_active_connection(app, |connection| {
-        list_instrument_summaries_with_series_values(
+        let results = list_instrument_summaries_with_series_values(
             connection,
             Some(input.query.as_str()),
             input.exchange.as_deref(),
@@ -45,9 +46,70 @@ fn search_symbols_internal(
             input.series_filter.as_ref(),
             input.series_values.as_deref(),
             false,
-        )
+        )?;
+        if input.include_intraday_only != Some(true) {
+            return Ok(results);
+        }
+        Ok(with_intraday_only_symbols(
+            connection,
+            results,
+            Some(input.query.as_str()),
+            input.exchange.as_deref(),
+            input.limit.unwrap_or(30),
+        ))
     })
     .map(|value| value.unwrap_or_default())
+}
+
+/// IEOD-01 I6: a symbol that was only imported as intraday data has no row in
+/// `instruments`. A caller that asks for it gets those symbols added to its
+/// results, so that the symbol can be found and its chart opened.
+///
+/// - A series filter does not apply to them: they have no series.
+/// - A symbol that matches the query exactly comes first.
+/// - Listing them never fails a search: on an error the results are returned
+///   as they were.
+fn with_intraday_only_symbols(
+    connection: &Connection,
+    mut results: Vec<InstrumentSummary>,
+    query: Option<&str>,
+    exchange: Option<&str>,
+    limit: u32,
+) -> Vec<InstrumentSummary> {
+    let exchange = exchange
+        .map(str::trim)
+        .filter(|value| !value.is_empty() && !value.eq_ignore_ascii_case("all"))
+        .map(str::to_uppercase);
+    let exchanges: Vec<&str> = exchange.as_deref().into_iter().collect();
+    let limit = limit.clamp(20, 50_000) as usize;
+    let Ok(extra) = list_intraday_only_symbols(connection, query, &exchanges, limit) else {
+        return results;
+    };
+    let wanted = query.map(|text| text.trim().to_uppercase());
+    for symbol in extra {
+        let last_date = symbol.last_utc_date();
+        let is_exact = wanted.as_deref() == Some(symbol.symbol.as_str());
+        let summary = InstrumentSummary {
+            symbol: symbol.symbol,
+            exchange: symbol.exchange,
+            name: None,
+            series: None,
+            isin: None,
+            is_active: true,
+            lifecycle_status: Some("CURRENT".to_string()),
+            last_price_date: last_date.clone(),
+            exchange_latest_price_date: last_date,
+            resolved_from_alias: None,
+            matched_symbol: None,
+            matched_name: None,
+        };
+        if is_exact {
+            results.insert(0, summary);
+        } else {
+            results.push(summary);
+        }
+    }
+    results
 }
 
 #[tauri::command]
@@ -65,7 +127,7 @@ fn list_symbols_internal(
     input: Option<ListSymbolsInput>,
 ) -> AppResult<Vec<InstrumentSummary>> {
     with_active_connection(app, |connection| {
-        list_instrument_summaries_with_series_values(
+        let results = list_instrument_summaries_with_series_values(
             connection,
             input.as_ref().and_then(|value| value.query.as_deref()),
             input.as_ref().and_then(|value| value.exchange.as_deref()),
@@ -80,7 +142,20 @@ fn list_symbols_internal(
                 .as_ref()
                 .and_then(|value| value.include_inactive)
                 .unwrap_or(false),
-        )
+        )?;
+        let Some(input) = input
+            .as_ref()
+            .filter(|value| value.include_intraday_only == Some(true))
+        else {
+            return Ok(results);
+        };
+        Ok(with_intraday_only_symbols(
+            connection,
+            results,
+            input.query.as_deref(),
+            input.exchange.as_deref(),
+            input.limit.unwrap_or(250),
+        ))
     })
     .map(|value| value.unwrap_or_default())
 }

@@ -35,6 +35,7 @@ import { getLoadedScannerPriceBasis, resolveScannerOverlayPriceBasis, sameScanne
 import { buildScannerPatternMapEntries } from '@/plugins/scanner/scannerPatternMap';
 import { buildScannerTimeframeBars } from '@/plugins/scanner/scannerChartTimeframe';
 import type { WorkspaceTimeframe } from '@/features/workspace/workspacePersistence';
+import { isIntradayChartTimeframe } from '@/engine/chartTimeframeKind';
 
 const instrument = { exchange:'NSE', symbol:'ABC' };
 const ranges = [
@@ -78,7 +79,7 @@ function setup(afterRead?: (state: any) => void, timeframe: WorkspaceTimeframe =
   };
   const handler = loadNestedSourceFunction('src/components/Toolbar.tsx', 'handleRunChartPatternScan', {
     activeTab, isChartPatternActive:false, autoChartPatternsEnabled:false, setAutoChartPatternsEnabled:vi.fn(),
-    scannerPatternMap:null, getDesktopApi:() => ({ getEodData }),
+    scannerPatternMap:null, getDesktopApi:() => ({ getEodData }), isIntradayChartTimeframe,
     useChartStore:{ getState:() => state }, getActiveChartTab:store.getActiveChartTab,
     loadCompleteChartHistory, scannerHistoryMatchesChart, getLoadedScannerPriceBasis, sameScannerPriceBasis, buildScannerTimeframeBars,
     resolveToolbarChartPatternSelection, runToolbarChartPatternEvaluation, chartPatternExecutorRef,
@@ -102,6 +103,17 @@ function setup(afterRead?: (state: any) => void, timeframe: WorkspaceTimeframe =
 }
 
 describe('one-click chart-pattern source routing', () => {
+  it.each(['5m','100t','30s','2h'] as const)('IEOD-01 I6: starts no scan on a %s chart and says patterns use daily data', async (timeframe) => {
+    const test = setup(undefined, timeframe);
+    await test.handler();
+    expect(test.getEodData).not.toHaveBeenCalled();
+    expect(test.evaluateToolbar).not.toHaveBeenCalled();
+    expect(test.showScannerChartOverlay).not.toHaveBeenCalled();
+    expect(test.addToast).toHaveBeenCalledWith(
+      'Chart patterns use daily data. Switch to D, W, M, Q or Y to scan.', 'warning', 'Scanner',
+    );
+  });
+
   it.each(['W','M','Q','Y'] as const)('detects from aggregated %s bars rather than daily or transformed display candles', async (timeframe) => {
     const source = ranges.flatMap(([open,high,low,close], i) => [0,1].map(day => {
       const timestamp = timeframe === 'W' ? Date.UTC(2028,0,3+i*7+day)

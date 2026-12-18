@@ -86,6 +86,7 @@ export async function loadActiveDatabaseRefreshState(params: {
           limit: 700,
           seriesFilter: 'all',
           includeInactive: true,
+          includeIntradayOnly: true,
         })
       : Promise.resolve(currentSymbolBrowserItems),
   ]);

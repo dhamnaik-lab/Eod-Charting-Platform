@@ -12,6 +12,8 @@ import {
   startOfQuarter,
   startOfYear,
 } from 'date-fns';
+import { calendarTimeframeFor, chartTimeframeParts, isIntradayChartTimeframe } from './chartTimeframeKind';
+import { formatIntradayDateTime, niceIntradayXTicks } from './IntradayTimeAxis';
 import type { ChartTimeframe, FutureMarginMode, OHLCBar, ScaleX, ScaleY, Viewport } from './types';
 
 const LEFT_GUTTER = 8;
@@ -311,9 +313,15 @@ export function niceXTicks(
   viewport: Viewport,
   scaleX: ScaleX,
   canvasWidth: number,
-  timeframe: ChartTimeframe = 'D',
+  requestedTimeframe: ChartTimeframe = 'D',
   minGapPx = 80,
 ): XAxisTick[] {
+  // IEOD-01 I6: intraday charts label the time of day. Several days, weeks or
+  // months are labelled like one of them.
+  if (isIntradayChartTimeframe(requestedTimeframe)) {
+    return niceIntradayXTicks(bars, viewport, scaleX, canvasWidth, minGapPx);
+  }
+  const timeframe = calendarTimeframeFor(requestedTimeframe);
   const ticks: XAxisTick[] = [];
   const start = Math.max(Math.floor(viewport.startIndex), 0);
   // Safety: Limit the end index to avoid massive loops if viewport is corrupted or extreme.
@@ -424,8 +432,16 @@ export function niceXTicks(
 export function formatCrosshairLogicalDate(
   bars: OHLCBar[],
   logicalIndex: number,
-  timeframe: ChartTimeframe = 'D',
+  requestedTimeframe: ChartTimeframe = 'D',
 ): string | null {
+  if (isIntradayChartTimeframe(requestedTimeframe)) {
+    // IEOD-01 I6: the bar's own time; nothing is guessed past the last bar.
+    const bar = bars[Math.round(logicalIndex)];
+    if (!bar) return null;
+    const unit = chartTimeframeParts(requestedTimeframe)?.unit;
+    return formatIntradayDateTime(bar.date, unit === 't' || unit === 's');
+  }
+  const timeframe = calendarTimeframeFor(requestedTimeframe);
   const logicalDate = getLogicalDateForIndex(bars, Math.round(logicalIndex), timeframe);
   if (!logicalDate) {
     return null;

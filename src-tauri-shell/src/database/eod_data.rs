@@ -257,7 +257,70 @@ fn read_chart_data(
         resolve_exact_instrument_context(connection, requested_symbol, requested_exchange)?
     };
     let Some(context) = context else {
-        return Ok(empty());
+        // IEOD-01 I6: a symbol imported only as intraday data has no instrument
+        // row. Its daily chart reads the daily file built from its 1-minute bars.
+        let limit = page.map(|page| page.limit + 1);
+        let range_end = match (page, page_end.as_deref()) {
+            (Some(_), None) => None,
+            (Some(_), Some(end)) => Some(end),
+            (None, _) => Some(to.as_str()),
+        };
+        let built_rows = match range_end {
+            Some(end) => read_built_daily_rows(
+                folder_path,
+                requested_exchange,
+                requested_symbol,
+                &from,
+                end,
+                limit,
+            )?,
+            None => built_daily_file_exists(folder_path, requested_exchange, requested_symbol)
+                .then(Vec::new),
+        };
+        let Some(built_rows) = built_rows else {
+            return Ok(empty());
+        };
+        let price_rows = recompute_prev_close(built_rows);
+        let start = page.map_or(0, |page| price_rows.len().saturating_sub(page.limit));
+        let next_before = (start > 0).then(|| price_rows[start].date.clone());
+        let last_date = price_rows.last().map(|row| row.date.clone());
+        return Ok(EodDataResult {
+            requested_symbol: requested_symbol.to_string(),
+            requested_exchange: requested_exchange.to_string(),
+            adjusted,
+            include_dividend_adjustments,
+            include_rights_adjustments,
+            instrument: Some(InstrumentSummary {
+                symbol: requested_symbol.to_string(),
+                exchange: requested_exchange.to_string(),
+                name: None,
+                series: None,
+                isin: None,
+                is_active: true,
+                lifecycle_status: Some("CURRENT".to_string()),
+                last_price_date: last_date.clone(),
+                exchange_latest_price_date: last_date,
+                resolved_from_alias: Some(false),
+                matched_symbol: None,
+                matched_name: None,
+            }),
+            bars: price_rows
+                .into_iter()
+                .skip(start)
+                .map(|row| EodRow {
+                    date: row.date,
+                    open: row.open,
+                    high: row.high,
+                    low: row.low,
+                    close: row.close,
+                    prev_close: row.prev_close,
+                    volume: row.volume,
+                    open_interest: row.open_interest,
+                })
+                .collect(),
+            events: Vec::new(),
+            history_page: page_result(next_before),
+        });
     };
 
     let is_canonical_adjusted = resolve_identity
@@ -1318,6 +1381,53 @@ pub(super) fn load_unified_price_rows_with_mode(
         &context.exchange,
         &context.current_symbol,
         merged,
+    ))
+}
+
+/// IEOD-01 I6: whether a symbol has a daily file built from its 1-minute bars.
+/// A name that is not safe as a path has none.
+fn built_daily_file_exists(folder_path: &Path, exchange: &str, symbol: &str) -> bool {
+    super::intraday_daily_build::daily_built_path(folder_path, exchange, symbol)
+        .map(|path| path.exists())
+        .unwrap_or(false)
+}
+
+/// IEOD-01 I6: the rows of a symbol's built daily file within `from..=to`,
+/// oldest first; with a limit, the newest rows of the range. `None` when the
+/// symbol has no built daily file. The file is only read.
+fn read_built_daily_rows(
+    folder_path: &Path,
+    exchange: &str,
+    symbol: &str,
+    from: &str,
+    to: &str,
+    limit: Option<usize>,
+) -> AppResult<Option<Vec<PriceRow>>> {
+    if !built_daily_file_exists(folder_path, exchange, symbol) {
+        return Ok(None);
+    }
+    let path = super::intraday_daily_build::daily_built_path(folder_path, exchange, symbol)?;
+    let file = BinaryEodFile::open(&path)?;
+    if !file.header.symbol.eq_ignore_ascii_case(symbol)
+        || !file.header.exchange.eq_ignore_ascii_case(exchange)
+    {
+        return Err(format!(
+            "The built daily file {} is for {} on {}, not for {symbol} on {exchange}.",
+            path.display(),
+            file.header.symbol,
+            file.header.exchange
+        ));
+    }
+    let (from, to) = (date_to_u32(from), date_to_u32(to));
+    let records = match limit {
+        Some(limit) => file.read_range_bounded(from, to, limit)?,
+        None => file.read_range(from, to)?,
+    };
+    Ok(Some(
+        records
+            .iter()
+            .map(|record| eod_record_to_price_row(record, symbol, file.header.price_scale))
+            .collect(),
     ))
 }
 
@@ -3194,5 +3304,104 @@ mod tests {
         )
         .unwrap_err();
         assert!(stale_err.contains("missing, stale, or corrupt"));
+    }
+
+    fn write_built_daily_file(folder: &Path, exchange: &str, symbol: &str, bars: &[(u32, f64)]) {
+        let path =
+            crate::database::intraday_daily_build::daily_built_path(folder, exchange, symbol)
+                .unwrap();
+        fs::create_dir_all(path.parent().unwrap()).unwrap();
+        let scale = crate::database::binary_eod::DEFAULT_SCALE;
+        let mut records: Vec<EodRecord> = bars
+            .iter()
+            .map(|&(date, close)| {
+                let scaled = (close * scale as f64).round() as i64;
+                EodRecord {
+                    date,
+                    flags: 0,
+                    open: scaled,
+                    high: scaled,
+                    low: scaled,
+                    close: scaled,
+                    prev_close: 0,
+                    volume: 10,
+                    oi: 0,
+                }
+            })
+            .collect();
+        BinaryEodFile::write_all(path, symbol, exchange, scale, &mut records).unwrap();
+    }
+
+    #[test]
+    fn ieod_i6_an_intraday_only_symbol_reads_its_built_daily_file() {
+        let dir = tempdir().unwrap();
+        let folder = dir.path();
+        let conn = setup_phase2_db(folder);
+        write_built_daily_file(
+            folder,
+            "CRYPTO",
+            "BTCUSD",
+            &[
+                (20261001, 100.0),
+                (20261002, 101.0),
+                (20261003, 102.0),
+                (20261004, 103.0),
+                (20261005, 104.0),
+            ],
+        );
+        let read = |symbol: &str, page: Option<EodHistoryPageInput>| {
+            let input = phase2_chart_request(symbol, "CRYPTO", false, false, false, true, page);
+            read_chart_data(folder, &conn, &input, symbol, "CRYPTO").unwrap()
+        };
+
+        // No instrument row and no built daily file: nothing, as before.
+        let missing = read("ETHUSD", None);
+        assert!(missing.instrument.is_none());
+        assert!(missing.bars.is_empty());
+
+        let full = read("BTCUSD", None);
+        let instrument = full.instrument.as_ref().unwrap();
+        assert_eq!(instrument.symbol, "BTCUSD");
+        assert_eq!(instrument.exchange, "CRYPTO");
+        assert_eq!(instrument.last_price_date.as_deref(), Some("2026-10-05"));
+        assert_eq!(full.bars.len(), 5);
+        assert_eq!(full.bars[0].date, "2026-10-01");
+        assert_eq!(full.bars[4].close, 104.0);
+        assert_eq!(full.bars[1].prev_close, Some(100.0));
+        assert!(full.events.is_empty());
+        assert!(full.history_page.is_none());
+
+        // Pages go backward, two bars at a time, with no gap and no repeat.
+        let mut dates = Vec::new();
+        let mut before = None;
+        for _ in 0..4 {
+            let page = read(
+                "BTCUSD",
+                Some(EodHistoryPageInput {
+                    version: 1,
+                    limit: 2,
+                    before: before.clone(),
+                }),
+            );
+            let mut page_dates: Vec<String> =
+                page.bars.iter().map(|bar| bar.date.clone()).collect();
+            page_dates.extend(dates);
+            dates = page_dates;
+            before = page.history_page.unwrap().next_before;
+            if before.is_none() {
+                break;
+            }
+        }
+        assert!(before.is_none());
+        assert_eq!(
+            dates,
+            vec![
+                "2026-10-01",
+                "2026-10-02",
+                "2026-10-03",
+                "2026-10-04",
+                "2026-10-05"
+            ]
+        );
     }
 }

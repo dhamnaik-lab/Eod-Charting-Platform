@@ -1,5 +1,6 @@
 import { toBar } from '@/features/charts/chartDataUtils';
-import type { ChartCompareOverlay, ChartType, PersistedCompareOverlay, RenkoSettings } from '@/engine/types';
+import { isIntradayChartTimeframe } from '@/engine/chartTimeframeKind';
+import type { ChartCompareOverlay, ChartType, OHLCBar, PersistedCompareOverlay, RenkoSettings } from '@/engine/types';
 import type { EodDataResult, InstrumentKey } from '@/platform';
 import type { WorkspaceTimeframe } from '@/features/workspace/workspacePersistence';
 import { buildChartDisplayBars } from '@/features/charts/chartTypeTransformService';
@@ -99,8 +100,18 @@ export function applyCompareOverlayResult(
     ...overlay,
     instrumentMeta: result.instrument ?? overlay.instrumentMeta ?? null,
     rawBars,
-    displayBars: buildChartDisplayBars(rawBars, timeframe, chartType, renkoBrickSize, renkoSettings),
+    displayBars: buildChartDisplayBars(
+      compareSourceBars(rawBars, timeframe), timeframe, chartType, renkoBrickSize, renkoSettings,
+    ),
   };
+}
+
+/**
+ * IEOD-01 I6: a compare overlay holds daily history only, so it draws nothing
+ * on an intraday chart. It comes back on a day or longer time frame.
+ */
+function compareSourceBars(rawBars: OHLCBar[], timeframe: WorkspaceTimeframe): OHLCBar[] {
+  return isIntradayChartTimeframe(timeframe) ? [] : rawBars;
 }
 
 export function applyCompareOverlaysTimeframe(
@@ -113,7 +124,7 @@ export function applyCompareOverlaysTimeframe(
   return compareOverlays.map((overlay) => ({
     ...overlay,
     displayBars: buildChartDisplayBars(
-      overlay.rawBars,
+      compareSourceBars(overlay.rawBars, timeframe),
       timeframe,
       chartType,
       renkoBrickSize,

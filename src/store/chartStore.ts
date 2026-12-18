@@ -21,6 +21,12 @@ import {
 import {
   createChartInstrumentCompareController,
 } from '@/features/charts/chartInstrumentCompareController';
+import { onIntradayImported } from '@/features/intraday/intradayImportEvents';
+import {
+  createChartIntradayController,
+  needsIntradayLoad,
+  wantsOlderIntradayBars,
+} from '@/features/charts/chartIntradayBarsService';
 import {
   addTabDrawing,
   addTabIndicator,
@@ -300,6 +306,12 @@ export const useChartStore = create<ChartStoreState>((set, get, store) => {
     historyPreviewPageSize: CHART_HISTORY_PREVIEW_PAGE_SIZE,
   });
 
+  const chartIntraday = createChartIntradayController({
+    getApi,
+    getState: get,
+    setState: set,
+  });
+
   const chartSearch = createChartSearchController({
     getState: get,
     setState: set,
@@ -501,6 +513,9 @@ export const useChartStore = create<ChartStoreState>((set, get, store) => {
     set((state) => ({
       ...updateActiveTab(state, (tab) => applyTimeframeToTab(tab, timeframe)),
     })),
+  ensureIntradayBars: chartIntraday.ensureIntradayBars,
+  loadOlderIntradayBars: chartIntraday.loadOlderIntradayBars,
+  reloadIntradayCharts: chartIntraday.reloadIntradayCharts,
   setChartType: (chartType) => {
     try {
       set((state) => ({
@@ -775,4 +790,37 @@ useChartStore.subscribe((state, previousState) => {
   }
 
   scheduleWorkspaceAutosave();
+});
+
+// IEOD-01 I6: a tab on an intraday time frame reads its bars from the backend,
+// a page at a time, and reads an older page when the view nears the oldest bar
+// it holds. Bars of another database are dropped when the database changes.
+useChartStore.subscribe((state, previousState) => {
+  const databasePath = state.snapshot?.activeDatabasePath ?? '';
+  if (databasePath !== (previousState.snapshot?.activeDatabasePath ?? '')) {
+    state.reloadIntradayCharts();
+    return;
+  }
+  if (state.isDatabaseTransitioning) return;
+  if (
+    state.chartTabs === previousState.chartTabs &&
+    state.isDatabaseTransitioning === previousState.isDatabaseTransitioning
+  ) {
+    return;
+  }
+  for (const tab of state.chartTabs) {
+    if (needsIntradayLoad(tab)) {
+      void state.ensureIntradayBars(tab.id);
+    } else if (wantsOlderIntradayBars(tab)) {
+      void state.loadOlderIntradayBars(tab.id);
+    }
+  }
+});
+
+// IEOD-01 I6: after an intraday import, open intraday charts read their bars
+// again, and the symbol list and the daily charts pick up what is new.
+onIntradayImported(() => {
+  const state = useChartStore.getState();
+  state.reloadIntradayCharts();
+  void state.refreshSnapshot();
 });

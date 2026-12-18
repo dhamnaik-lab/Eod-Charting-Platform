@@ -607,7 +607,7 @@ fn number(text: &str) -> Option<i64> {
 }
 
 /// The UTC day number of every tick day file of a symbol.
-fn tick_file_days(
+pub(crate) fn tick_file_days(
     database_folder: &Path,
     exchange: &str,
     symbol: &str,

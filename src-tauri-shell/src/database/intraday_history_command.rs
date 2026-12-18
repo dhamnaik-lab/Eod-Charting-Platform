@@ -10,6 +10,7 @@ use super::connection_registry::{resolve_active_database_folder, with_connection
 use super::intraday_history::{
     encode_intraday_history_page, read_intraday_history, IntradayHistoryInput,
 };
+use super::intraday_symbols::{read_intraday_coverage, IntradayCoverage, IntradayCoverageInput};
 use super::AppResult;
 
 /// Version 1 of the intraday history read: one symbol, one time frame, one
@@ -28,6 +29,22 @@ pub async fn get_intraday_history_raw(
             read_intraday_history(&folder_path, connection, &input)
         })?;
         encode_intraday_history_page(&page).map(tauri::ipc::Response::new)
+    })
+    .await
+    .map_err(|error| error.to_string())?
+}
+
+/// IEOD-01 I6: what intraday data one symbol has, for the time frame menu.
+/// It looks at the stored files and writes nothing.
+#[tauri::command]
+pub async fn get_intraday_coverage(
+    app: AppHandle,
+    input: IntradayCoverageInput,
+) -> AppResult<IntradayCoverage> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let folder_path = resolve_active_database_folder(&app)?
+            .ok_or_else(|| "No active database".to_string())?;
+        read_intraday_coverage(&folder_path, &input)
     })
     .await
     .map_err(|error| error.to_string())?

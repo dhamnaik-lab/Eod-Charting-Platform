@@ -9,6 +9,8 @@ import type {
   DownloadResult,
   EodDataInput,
   EodDataResult,
+  IntradayCoverage,
+  IntradayCoverageInput,
   IntradayHistoryInput,
   IntradayCsvImportInput,
   IntradayCsvImportProgress,
@@ -302,6 +304,13 @@ export function getTauriDesktopApi(): DesktopApi | null {
       return decodeIntradayHistory(
         await tauriInvoke<ArrayBuffer>('get_intraday_history_raw', { input: backendInput }),
       );
+    },
+    getIntradayCoverage: async (input: IntradayCoverageInput) => {
+      // IEOD-01 I6: only the fields of the contract are sent.
+      const { version, symbol, exchange } = input;
+      return tauriInvoke<IntradayCoverage>('get_intraday_coverage', {
+        input: { version, symbol, exchange },
+      });
     },
     previewIntradayCsv: async (input: IntradayCsvPreviewInput) => {
       // IEOD-01 import dialog. The backend refuses a field it does not know,
