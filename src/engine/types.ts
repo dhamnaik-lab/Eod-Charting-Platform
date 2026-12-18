@@ -29,6 +29,16 @@ export interface OHLCBar {
   renkoSourceLow?: number;
   renkoSourceTimestamp?: number;
   renkoBrickOrdinal?: number;
+  /**
+   * IEOD-01 I6, intraday bars only: the number of the day the bar belongs to
+   * (following "Daily bars use"), counted from 1 January 1970.
+   */
+  dayKey?: number;
+  /**
+   * IEOD-01 I6, intraday bars only: the session the bar began in, as that
+   * session's start in minutes on the market's clock. 0 outside both sessions.
+   */
+  sessionKey?: number;
 }
 
 export interface ThemeVariables {

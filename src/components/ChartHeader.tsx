@@ -16,6 +16,7 @@ import {
 } from '@/features/charts/chartTimeFrameMenu';
 import { getDesktopApi } from '@/platform';
 import { getActiveChartTab, useChartStore } from '@/store/chartStore';
+import { useUiStore } from '@/store/uiStore';
 import { ChartTimeFrameMenuPanel } from './ChartTimeFrameMenu';
 
 interface ChartHeaderProps {
@@ -185,6 +186,10 @@ export function ChartHeader({ inline = false }: ChartHeaderProps) {
                 onRemoveCustom={(timeframe) =>
                   updatePreferences((current) => removeCustomChartTimeframe(current, timeframe))
                 }
+                onOpenIntradaySettings={() => {
+                  setMenuOpen(false);
+                  useUiStore.getState().openIntradaySettingsDialog();
+                }}
               />
             </div>,
             document.body,

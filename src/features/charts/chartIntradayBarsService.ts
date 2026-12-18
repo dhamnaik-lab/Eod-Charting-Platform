@@ -21,6 +21,13 @@ import type {
   IntradayHistoryResult,
 } from '@/platform';
 import type { ChartStoreState, ChartTabIntradayState, ChartTabState } from '@/store/chartStoreTypes';
+import {
+  createIntradayBarMarker,
+  createIntradayChartView,
+  type IntradayBarMarks,
+  type IntradayChartView,
+} from '@/features/intraday/intradayChartView';
+import { neutralIntradaySettings } from '@/features/intraday/intradaySettings';
 
 /** Bars asked for in one page: the most the read gives. */
 export const INTRADAY_CHART_PAGE_BARS = 4_096;
@@ -57,28 +64,34 @@ export function chartSourceBars(
     : tab.rawBars;
 }
 
-function pad(value: number, width = 2): string {
-  return String(value).padStart(width, '0');
-}
+/** The view of a chart that has no settings to go by: the PC's clock, bar starts, days on UTC. */
+const DEFAULT_INTRADAY_CHART_VIEW: IntradayChartView = createIntradayChartView(
+  neutralIntradaySettings(0),
+  { kind: 'pcLocal' },
+  0,
+);
 
 /**
- * One backend bar as a chart bar. `date` is the bar's start on the PC's
- * clock, the chart clock of a new install (design D2), written as
- * YYYY-MM-DDTHH:mm:ss. `timestamp` is the same instant in milliseconds.
+ * One backend bar as a chart bar. `date` is the bar's start or end ("Bar time
+ * shows") on the chart clock (design D2), written as YYYY-MM-DDTHH:mm:ss.
+ * `timestamp` is always the bar's start in milliseconds, so drawings and
+ * paging do not move when the clock or the shown time changes.
  */
-export function toIntradayChartBar(bar: IntradayHistoryBar): OHLCBar {
-  const timestamp = Math.floor(bar.startUs / 1_000);
-  const at = new Date(timestamp);
-  const date = `${pad(at.getFullYear(), 4)}-${pad(at.getMonth() + 1)}-${pad(at.getDate())}`
-    + `T${pad(at.getHours())}:${pad(at.getMinutes())}:${pad(at.getSeconds())}`;
+export function toIntradayChartBar(
+  bar: IntradayHistoryBar,
+  mark: (startUs: number, endUs: number) => IntradayBarMarks = createIntradayBarMarker(DEFAULT_INTRADAY_CHART_VIEW),
+): OHLCBar {
+  const marks = mark(bar.startUs, bar.endUs);
   return {
-    date,
-    timestamp,
+    date: marks.date,
+    timestamp: Math.floor(bar.startUs / 1_000),
     open: bar.open,
     high: bar.high,
     low: bar.low,
     close: bar.close,
     volume: bar.volume,
+    dayKey: marks.dayKey,
+    sessionKey: marks.sessionKey,
   };
 }
 
@@ -99,7 +112,9 @@ export async function readIntradayChartPage(
   instrument: InstrumentKey,
   timeframe: string,
   before: string | null,
+  view: IntradayChartView = DEFAULT_INTRADAY_CHART_VIEW,
 ): Promise<IntradayChartPage> {
+  const mark = createIntradayBarMarker(view);
   let cursor = before;
   let result: IntradayHistoryResult | null = null;
   for (let read = 0; read < MAX_PAGE_READS; read += 1) {
@@ -117,7 +132,7 @@ export async function readIntradayChartPage(
     if (result.bars.length > 0 || cursor === null) break;
   }
   return {
-    bars: (result?.bars ?? []).map(toIntradayChartBar),
+    bars: (result?.bars ?? []).map((bar) => toIntradayChartBar(bar, mark)),
     nextBefore: cursor,
     finestTimeFrame: result?.finestTimeFrame ?? null,
   };
@@ -268,6 +283,10 @@ interface IntradayControllerDeps {
   getApi: () => Pick<DesktopApi, 'getIntradayHistory'> | null;
   getState: () => Pick<ChartStoreState, 'chartTabs'>;
   setState: (updater: (state: ChartStoreState) => Partial<ChartStoreState>) => void;
+  /** How bars of this exchange name are shown: the chart clock and the Intraday settings. */
+  getView?: (exchange: string) => IntradayChartView;
+  /** Resolves once the settings `getView` reads are the open database's. */
+  whenViewReady?: () => Promise<void>;
 }
 
 function errorText(error: unknown): string {
@@ -290,6 +309,8 @@ export function createChartIntradayController(deps: IntradayControllerDeps) {
     });
   };
   const findTab = (tabId: string) => deps.getState().chartTabs.find((tab) => tab.id === tabId) ?? null;
+  /** Counts reloads. A page read before a reload was shown another way, or is of older data, and is dropped. */
+  let generation = 0;
 
   const load = async (tabId: string, mode: 'first' | 'older'): Promise<void> => {
     const api = deps.getApi();
@@ -300,15 +321,24 @@ export function createChartIntradayController(deps: IntradayControllerDeps) {
     const timeframe = tab.timeframe;
     const key = intradayChartKey(instrument, timeframe);
     const before = mode === 'older' ? tab.intraday?.nextBefore ?? null : null;
+    const startedIn = generation;
     updateTab(tabId, (current) => (mode === 'first' ? startIntradayLoadOnTab(current, key) : setLoadingOlder(current, key)));
     try {
-      const page = await readIntradayChartPage(api, instrument, timeframe, before);
+      // The settings of a database that was just opened may still be on their way.
+      if (deps.whenViewReady) {
+        await deps.whenViewReady();
+        if (startedIn !== generation) return;
+      }
+      const view = deps.getView?.(instrument.exchange);
+      const page = await readIntradayChartPage(api, instrument, timeframe, before, view);
+      if (startedIn !== generation) return;
       updateTab(tabId, (current) => {
         // An older page only fits the bars it was read behind.
         if (mode === 'older' && current.intraday?.nextBefore !== before) return current;
         return applyIntradayPageToTab(current, key, page, mode);
       });
     } catch (error) {
+      if (startedIn !== generation) return;
       updateTab(tabId, (current) => applyIntradayErrorToTab(current, key, errorText(error)));
     }
   };
@@ -316,8 +346,9 @@ export function createChartIntradayController(deps: IntradayControllerDeps) {
   return {
     ensureIntradayBars: (tabId: string) => load(tabId, 'first'),
     loadOlderIntradayBars: (tabId: string) => load(tabId, 'older'),
-    /** After an import: open intraday charts drop their bars and read again. */
+    /** After an import or a change of settings: open intraday charts drop their bars and read again. */
     reloadIntradayCharts: () => {
+      generation += 1;
       deps.setState((state) => {
         if (!state.chartTabs.some((tab) => tab.intraday)) return {};
         return {

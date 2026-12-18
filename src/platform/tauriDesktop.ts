@@ -11,6 +11,11 @@ import type {
   EodDataResult,
   IntradayCoverage,
   IntradayCoverageInput,
+  IntradaySettingsInput,
+  IntradaySettingsResult,
+  IntradaySettingsValues,
+  SaveIntradaySettingsInput,
+  SaveIntradaySettingsResult,
   IntradayHistoryInput,
   IntradayCsvImportInput,
   IntradayCsvImportProgress,
@@ -65,6 +70,23 @@ function buildEodCacheKey(input: EodDataInput): string {
     input.binaryTransport ?? '',
     input.historyPage ? JSON.stringify([input.historyPage.version, input.historyPage.limit, input.historyPage.before]) : '',
   ].join('|');
+}
+
+/** IEOD-01 I6: the fields of the Intraday settings contract, and no other. */
+function intradaySettingsValuesForBridge(values: IntradaySettingsValues): IntradaySettingsValues {
+  return {
+    filtering: values.filtering,
+    filterWeekends: values.filterWeekends,
+    daySessionStart: values.daySessionStart,
+    daySessionEnd: values.daySessionEnd,
+    nightSessionStart: values.nightSessionStart,
+    nightSessionEnd: values.nightSessionEnd,
+    dailyBarsUse: values.dailyBarsUse,
+    firstDayOfWeek: values.firstDayOfWeek,
+    marketTimeZone: values.marketTimeZone,
+    dailyChartsRead: values.dailyChartsRead,
+    barTimeShows: values.barTimeShows,
+  };
 }
 
 function hasTauriInternals(): boolean {
@@ -310,6 +332,22 @@ export function getTauriDesktopApi(): DesktopApi | null {
       const { version, symbol, exchange } = input;
       return tauriInvoke<IntradayCoverage>('get_intraday_coverage', {
         input: { version, symbol, exchange },
+      });
+    },
+    getIntradaySettings: async (input: IntradaySettingsInput) => {
+      // IEOD-01 I6: only the fields of the contract are sent. A read writes nothing.
+      return tauriInvoke<IntradaySettingsResult>('get_intraday_settings', {
+        input: { version: input.version, exchange: input.exchange ?? null },
+      });
+    },
+    saveIntradaySettings: async (input: SaveIntradaySettingsInput) => {
+      // IEOD-01 I6: the backend refuses a field it does not know.
+      return tauriInvoke<SaveIntradaySettingsResult>('save_intraday_settings', {
+        input: {
+          version: input.version,
+          exchange: input.exchange ?? null,
+          settings: input.settings ? intradaySettingsValuesForBridge(input.settings) : null,
+        },
       });
     },
     previewIntradayCsv: async (input: IntradayCsvPreviewInput) => {

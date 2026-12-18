@@ -1,9 +1,10 @@
-import { endOfMonth, format, getISOWeek, getISOWeekYear, parseISO } from 'date-fns';
+import { endOfMonth, format, getISOWeek, getISOWeekYear, parseISO, startOfWeek } from 'date-fns';
 import { chartTimeframeParts, isIntradayChartTimeframe } from '@/engine/chartTimeframeKind';
 import { clampViewport, getAllowedFutureBars } from '@/engine/ScaleManager';
 import type { FutureMarginMode, OHLCBar, OverlayIndicator, Viewport } from '@/engine/types';
 import type { EodRow } from '@/platform';
 import type { WorkspaceTimeframe } from '@/features/workspace/workspacePersistence';
+import { WEEKDAYS, type Weekday } from '@/features/intraday/intradaySettings';
 import { findDisplayBarIndexForTimestamp } from '@/features/charts/drawingTimeframeAnchorService';
 
 function shouldWarnUnexpectedTimeframe(): boolean {
@@ -16,10 +17,25 @@ function warnUnexpectedTimeframe(timeframe: WorkspaceTimeframe): void {
   }
 }
 
-function getAggregateGroupKey(date: Date, timeframe: WorkspaceTimeframe): string {
+/**
+ * The week a date belongs to. With Monday as the first day (the default) this
+ * is the ISO week, exactly as before the setting existed. With another first
+ * day (IEOD-01 I6, "First day of week") it is the date that week began on.
+ */
+function weekKey(date: Date, weekStartsOn: Weekday, padWeek: boolean): string {
+  if (weekStartsOn === 'monday') {
+    const week = getISOWeek(date);
+    return `${getISOWeekYear(date)}-${padWeek ? String(week).padStart(2, '0') : week}`;
+  }
+  // date-fns counts Sunday as 0; WEEKDAYS begins on Monday.
+  const firstDay = ((WEEKDAYS.indexOf(weekStartsOn) + 1) % 7) as 0 | 1 | 2 | 3 | 4 | 5 | 6;
+  return format(startOfWeek(date, { weekStartsOn: firstDay }), 'yyyy-MM-dd');
+}
+
+function getAggregateGroupKey(date: Date, timeframe: WorkspaceTimeframe, weekStartsOn: Weekday): string {
   switch (timeframe) {
     case 'W':
-      return `${getISOWeekYear(date)}-${String(getISOWeek(date)).padStart(2, '0')}`;
+      return weekKey(date, weekStartsOn, true);
     case 'M':
       return format(endOfMonth(date), 'yyyy-MM-dd');
     case 'Q': {
@@ -105,7 +121,12 @@ function mergeBarGroup(group: OHLCBar[]): OHLCBar {
  *   quarter and 6 months is a half year.
  * A bar carries the date of its first trading day.
  */
-function aggregateSeveral(bars: OHLCBar[], count: number, unit: 'D' | 'W' | 'M'): OHLCBar[] {
+function aggregateSeveral(
+  bars: OHLCBar[],
+  count: number,
+  unit: 'D' | 'W' | 'M',
+  weekStartsOn: Weekday,
+): OHLCBar[] {
   const result: OHLCBar[] = [];
   let group: OHLCBar[] = [];
   let groupKey = '';
@@ -119,7 +140,7 @@ function aggregateSeveral(bars: OHLCBar[], count: number, unit: 'D' | 'W' | 'M')
     if (unit === 'M') {
       key = `${barYear}-${Math.floor(date.getMonth() / count)}`;
     } else {
-      const unitKey = unit === 'D' ? bar.date : `${getISOWeekYear(date)}-${getISOWeek(date)}`;
+      const unitKey = unit === 'D' ? bar.date : weekKey(date, weekStartsOn, false);
       if (unitKey !== lastUnitKey) {
         // A week that began in the old year stays whole; the count restarts
         // with the first week or day that begins in the new year.
@@ -143,7 +164,15 @@ function aggregateSeveral(bars: OHLCBar[], count: number, unit: 'D' | 'W' | 'M')
   return result;
 }
 
-export function aggregateBars(bars: OHLCBar[], timeframe: WorkspaceTimeframe): OHLCBar[] {
+/**
+ * `weekStartsOn` is "First day of week" of the Intraday settings. It only
+ * matters on week time frames, and Monday leaves them as they always were.
+ */
+export function aggregateBars(
+  bars: OHLCBar[],
+  timeframe: WorkspaceTimeframe,
+  weekStartsOn: Weekday = 'monday',
+): OHLCBar[] {
   if (timeframe === 'D') {
     return bars;
   }
@@ -153,13 +182,13 @@ export function aggregateBars(bars: OHLCBar[], timeframe: WorkspaceTimeframe): O
   }
   const parts = chartTimeframeParts(timeframe);
   if (parts && parts.count > 1 && (parts.unit === 'D' || parts.unit === 'W' || parts.unit === 'M')) {
-    return aggregateSeveral(bars, parts.count, parts.unit);
+    return aggregateSeveral(bars, parts.count, parts.unit, weekStartsOn);
   }
 
   const groups = new Map<string, OHLCBar[]>();
   bars.forEach((bar) => {
     const date = parseISO(bar.date);
-    const key = getAggregateGroupKey(date, timeframe);
+    const key = getAggregateGroupKey(date, timeframe, weekStartsOn);
     const group = groups.get(key) ?? [];
     group.push(bar);
     groups.set(key, group);
