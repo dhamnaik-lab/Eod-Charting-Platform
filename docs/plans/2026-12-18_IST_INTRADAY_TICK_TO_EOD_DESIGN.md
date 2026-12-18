@@ -2,7 +2,7 @@
 
 **Baseline:** `main@85c34c5` (PR #271 merged).
 **Revision:** 2 (18 December 2026). The owner said the platform is a standalone advanced charting platform, not only for NSE and BSE. Revision 1 built NSE hours, an NSE and BSE market profile and an IST clock into the design. Revision 2 removes them: trading hours are settings the user sets (section 5, after AmiBroker's Intraday settings dialog) and the time frame chooser follows TradingView's menu (section 6.3).
-**Status:** **Draft for the owner's approval. Nothing in this document is built.** No source file, storage format or database table changes with this document. Implementation starts only after the owner approves the design and says to start.
+**Status:** **Merged as the working design (PR #272). The owner started phase I1 on 18 December 2026; it is the only phase built so far** ([record](../changes/2026-12-18_IEOD_I1_INTRADAY_FILE_FORMATS.md)). Each later phase starts only on the owner's word. Decisions D1-D11 stand as written unless he changes one.
 **Roadmap link:** this is the "design first" step of phase IEOD-01 in the [engineering roadmap](../EOD_CROSS_PLATFORM_DEPENDENCY_RENDERING_IMPLEMENTATION_PLAN.html) (revision 1, 28 November 2026). It also fixes the design inputs for IEOD-02 (storage and aggregation) and IEOD-04 (intraday UI). IEOD-03 (live streaming) is out of scope here.
 
 ## 1. What the owner asked for
