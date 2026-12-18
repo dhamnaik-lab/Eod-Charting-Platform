@@ -130,6 +130,12 @@ export interface ImportDialogState {
   openRequestCount: number;
 }
 
+/** IEOD-01: the intraday CSV import dialog. It keeps its own files and settings. */
+export interface IntradayImportDialogState {
+  open: boolean;
+  openRequestCount: number;
+}
+
 export interface PluginWindowState {
   open: boolean;
   openRequestCount: number;
@@ -183,6 +189,7 @@ export interface ChartScreenshotRequest {
 interface UiStoreState {
   uiFlags: UiFlagsState;
   importDialog: ImportDialogState;
+  intradayImportDialog: IntradayImportDialogState;
   pluginWindows: Record<string, PluginWindowState>;
   currentTheme: AppThemeId;
   customChartColors: Partial<ChartTheme> | null;
@@ -256,6 +263,8 @@ interface UiStoreState {
   isPluginWindowOpen: (windowId: string) => boolean;
   openImportDialog: (filePaths?: string[] | null) => void;
   closeImportDialog: () => void;
+  openIntradayImportDialog: () => void;
+  closeIntradayImportDialog: () => void;
   openQuoteEditor: () => void;
   closeQuoteEditor: () => void;
   openMergeSymbols: () => void;
@@ -350,6 +359,7 @@ export const UI_STORE_WINDOW_IDS = {
 export const useUiStore = create<UiStoreState>((set, get) => ({
   uiFlags: createInitialUiFlags(),
   importDialog: createInitialImportDialog(),
+  intradayImportDialog: { open: false, openRequestCount: 0 },
   pluginWindows: {},
   currentTheme: DEFAULT_APP_THEME_ID,
   customChartColors: null,
@@ -462,6 +472,17 @@ export const useUiStore = create<UiStoreState>((set, get) => ({
       open: false,
     }
   })),
+  openIntradayImportDialog: () =>
+    set((state) => ({
+      intradayImportDialog: {
+        open: true,
+        openRequestCount: state.intradayImportDialog.openRequestCount + 1,
+      },
+    })),
+  closeIntradayImportDialog: () =>
+    set((state) => ({
+      intradayImportDialog: { ...state.intradayImportDialog, open: false },
+    })),
   openQuoteEditor: () => set((state) => ({ quoteEditorOpen: true, quoteEditorOpenRequestCount: state.quoteEditorOpenRequestCount + 1 })),
   closeQuoteEditor: () => set({ quoteEditorOpen: false }),
   openMergeSymbols: () => set((state) => ({ mergeSymbolsOpen: true, mergeSymbolsOpenRequestCount: state.mergeSymbolsOpenRequestCount + 1 })),

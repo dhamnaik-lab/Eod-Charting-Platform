@@ -121,6 +121,7 @@ export function registerMenuCommandRouter(
     else if (command === 'menu:clearDrawings') cs.clearDrawings();
     else if (command === 'menu:undoDrawing') cs.removeLastDrawing();
     else if (command === 'menu:importCsv') ui.openImportDialog();
+    else if (command === 'menu:importIntradayCsv') ui.openIntradayImportDialog();
     else if (command === 'menu:openWatchlistManager') ui.openWatchlistManagerDialog();
     else if (command === 'menu:openSettings') {
       ui.openSettingsDialog(isSettingsDialogSection(payload) ? payload : null);

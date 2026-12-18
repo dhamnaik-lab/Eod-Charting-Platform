@@ -40,6 +40,10 @@ const LazyImportCsvDialog = lazy(async () => ({
   default: (await import('@/components/ImportCsvDialog')).ImportCsvDialog,
 }));
 
+const LazyImportIntradayCsvDialog = lazy(async () => ({
+  default: (await import('@/components/ImportIntradayCsvDialog')).ImportIntradayCsvDialog,
+}));
+
 const LazyScannerWindow = lazy(async () => ({
   default: (await import('@/components/ScannerWindow')).ScannerWindow,
 }));
@@ -94,6 +98,7 @@ export default function RootApp() {
   const pluginWindows = useUiStore((state) => state.pluginWindows);
   const closePluginWindow = useUiStore((state) => state.closePluginWindow);
   const importDialogOpen = useUiStore((state) => state.importDialog.open);
+  const intradayImportDialogOpen = useUiStore((state) => state.intradayImportDialog.open);
   const scannerWindowOpen = useUiStore((state) => state.scannerWindowOpen);
   const alertManagerOpen = useUiStore((state) => state.alertManagerOpen);
   const scannerChartOverlay = useUiStore((state) => state.scannerChartOverlay);
@@ -510,6 +515,11 @@ export default function RootApp() {
       {importDialogOpen ? (
         <LazyToolBoundary name="Import CSV">
           <LazyImportCsvDialog />
+        </LazyToolBoundary>
+      ) : null}
+      {intradayImportDialogOpen ? (
+        <LazyToolBoundary name="Import intraday CSV">
+          <LazyImportIntradayCsvDialog />
         </LazyToolBoundary>
       ) : null}
       {databaseToolsDialogOpen ? (

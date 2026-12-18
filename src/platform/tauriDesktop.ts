@@ -10,6 +10,11 @@ import type {
   EodDataInput,
   EodDataResult,
   IntradayHistoryInput,
+  IntradayCsvImportInput,
+  IntradayCsvImportProgress,
+  IntradayCsvImportResult,
+  IntradayCsvPreviewInput,
+  IntradayCsvPreviewResult,
   DailyMarketSnapshotInput,
   DailyMarketSnapshotResult,
   DailyMarketSnapshotProgressEvent,
@@ -297,6 +302,34 @@ export function getTauriDesktopApi(): DesktopApi | null {
       return decodeIntradayHistory(
         await tauriInvoke<ArrayBuffer>('get_intraday_history_raw', { input: backendInput }),
       );
+    },
+    previewIntradayCsv: async (input: IntradayCsvPreviewInput) => {
+      // IEOD-01 import dialog. The backend refuses a field it does not know,
+      // so only the fields of the contract are sent. A preview writes nothing.
+      const { version, kind, filePath, symbol, fileUtcOffsetMinutes, sizeDecimals } = input;
+      return tauriInvoke<IntradayCsvPreviewResult>('preview_intraday_csv', {
+        input: {
+          version, kind, filePath, fileUtcOffsetMinutes, sizeDecimals,
+          ...(symbol !== undefined ? { symbol } : {}),
+        },
+      });
+    },
+    importIntradayCsv: async (input: IntradayCsvImportInput) => {
+      const {
+        version, kind, filePath, exchange, symbol, fileUtcOffsetMinutes, sizeDecimals,
+        sameTime, sparseMinutesConfirmed,
+      } = input;
+      return tauriInvoke<IntradayCsvImportResult>('import_intraday_csv', {
+        input: {
+          version, kind, filePath, exchange, fileUtcOffsetMinutes, sizeDecimals,
+          ...(symbol !== undefined ? { symbol } : {}),
+          ...(sameTime !== undefined ? { sameTime } : {}),
+          ...(sparseMinutesConfirmed !== undefined ? { sparseMinutesConfirmed } : {}),
+        },
+      });
+    },
+    cancelIntradayCsvImport: async () => {
+      return tauriInvoke<{ cancelled: boolean }>('cancel_intraday_csv_import');
     },
     getDailyMarketSnapshot: async (input: DailyMarketSnapshotInput) => {
       return tauriInvoke<DailyMarketSnapshotResult>('get_daily_market_snapshot', { input });
@@ -881,6 +914,38 @@ export function getTauriDesktopApi(): DesktopApi | null {
             const payload = parseEventPayload<unknown>(event);
             callback(payload as DownloadResult);
           }),
+        )
+        .then((nextUnlisten) => {
+          if (disposed) {
+            nextUnlisten();
+            return;
+          }
+          unlisten = nextUnlisten;
+        })
+        .catch(() => {
+          // Leave an inert unsubscribe when listener setup fails.
+        });
+
+      return () => {
+        disposed = true;
+        if (unlisten) {
+          unlisten();
+          unlisten = null;
+        }
+      };
+    },
+    onIntradayImportProgress: (callback) => {
+      let unlisten: (() => void) | null = null;
+      let disposed = false;
+
+      void getTauriEvent()
+        .then(({ listen }) =>
+          listen<TauriEvent<IntradayCsvImportProgress> | IntradayCsvImportProgress>(
+            'intraday-import:progress',
+            (event) => {
+              callback(parseEventPayload<IntradayCsvImportProgress>(event));
+            },
+          ),
         )
         .then((nextUnlisten) => {
           if (disposed) {

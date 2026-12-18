@@ -239,6 +239,155 @@ export interface IntradayHistoryResult {
   bars: IntradayHistoryBar[];
 }
 
+/**
+ * IEOD-01 import dialog: the two intraday files the store reads. `ticks` is
+ * one trade a row, `bars` is one 1-minute bar a row.
+ */
+export type IntradayCsvKind = 'ticks' | 'bars';
+
+/** The preview may work the kind out from the header row. The import may not. */
+export type IntradayCsvKindChoice = 'auto' | IntradayCsvKind;
+
+export interface IntradayCsvPreviewInput {
+  version: 1;
+  kind: IntradayCsvKindChoice;
+  filePath: string;
+  /** Needed when the file has no symbol column. */
+  symbol?: string;
+  /** The time zone the file's times are written in, as minutes east of UTC. */
+  fileUtcOffsetMinutes: number;
+  /** Decimal places kept for trade sizes and volumes: 0 to 8. */
+  sizeDecimals: number;
+}
+
+export interface IntradayCsvPreviewRow {
+  /** Line of the file, counting the header row as line 1. */
+  line: number;
+  /** Why the import would reject this row, or null when it is readable. */
+  error: string | null;
+  symbol: string | null;
+  /** UTC microseconds, as the row will be stored. */
+  timeUs: number | null;
+  /** Exact decimal text, in the order of `valueFields`. Empty for a rejected row. */
+  values: string[];
+}
+
+export interface IntradayCsvPreviewResult {
+  version: 1;
+  kind: IntradayCsvKind;
+  fileSizeBytes: number;
+  /** Which header the import reads each field from. */
+  columns: Array<{ field: string; header: string }>;
+  valueFields: string[];
+  /** The first rows of the file, at most `rowLimit`. */
+  rows: IntradayCsvPreviewRow[];
+  rowLimit: number;
+  rowsReadable: number;
+  rowsRejected: number;
+  /** Ticks only: the most decimal places a size in the preview rows uses. */
+  sizeDecimalsSeen: number | null;
+  sizeDecimals: number;
+  /** The file's time zone as text, like +05:30. */
+  fileTimeZone: string;
+  /** The market time zone the database already holds, or null when it has none yet. */
+  marketTimeZone: string | null;
+}
+
+export interface IntradayCsvImportInput {
+  version: 1;
+  kind: IntradayCsvKind;
+  filePath: string;
+  /** The venue name typed in the dialog. The file never supplies it. */
+  exchange: string;
+  symbol?: string;
+  fileUtcOffsetMinutes: number;
+  sizeDecimals: number;
+  /** Bars only, and required for them: a different bar for a stored minute replaces it or is skipped. */
+  sameTime?: 'replace' | 'skip';
+  /** Bars only: the file is 1-minute data with gaps, although no two of its bars are a minute apart. */
+  sparseMinutesConfirmed?: boolean;
+}
+
+export type IntradayCsvImportPhase = 'reading' | 'preparing' | 'publishing' | 'buildingBars';
+
+export interface IntradayCsvImportProgress {
+  kind: IntradayCsvKind;
+  phase: IntradayCsvImportPhase;
+  rowsRead: number;
+  bytesRead: number;
+  bytesTotal: number;
+  /** Files saved so far and in all. Zero until the import starts saving. */
+  partitionsDone: number;
+  partitionsTotal: number;
+}
+
+export interface IntradayCsvSymbolSummary {
+  symbol: string;
+  rowsStored: number;
+  rowsDuplicate: number;
+  rowsReplaced: number | null;
+  rowsSkipped: number | null;
+  rowsCoveredByTicks: number | null;
+  firstTimeUs: number;
+  lastTimeUs: number;
+}
+
+/** What rebuilding the 1-minute and daily bars did after the rows were stored. */
+export interface IntradayCsvBarRefresh {
+  cancelled: boolean;
+  symbols: number;
+  barFilesChecked: number;
+  barFilesRebuilt: number;
+  barFilesWritten: number;
+  barFilesRemoved: number;
+  barsBuilt: number;
+  /** Trades the spike filter left out of the bar prices. */
+  tradesLeftOut: number;
+  minutesWithoutBar: number;
+  importedBarsReplacedByTicks: number;
+  dailyFilesBuilt: number;
+  dailyFilesRemoved: number;
+}
+
+export interface IntradayCsvImportReport {
+  kind: IntradayCsvKind;
+  exchange: string;
+  rowsRead: number;
+  rowsStored: number;
+  /** Rows the store already held, unchanged. */
+  rowsDuplicate: number;
+  rowsRejected: number;
+  rowsOutOfOrder: number;
+  /** The next four are for 1-minute bars, and null for ticks. */
+  rowsReplaced: number | null;
+  rowsSkipped: number | null;
+  rowsCoveredByTicks: number | null;
+  rowsRepeatedInFile: number | null;
+  /** The first rejected rows, at most `rejectedListLimit`. */
+  rejected: Array<{ line: number; reason: string }>;
+  rejectedListLimit: number;
+  firstTimeUs: number | null;
+  lastTimeUs: number | null;
+  symbols: IntradayCsvSymbolSummary[];
+  partitionsWritten: number;
+  partitionsUnchanged: number;
+  /** Set when this import was the first and fixed the database's market time zone. */
+  marketTimeZoneSet: string | null;
+  bars: IntradayCsvBarRefresh;
+}
+
+export interface IntradayCsvImportResult {
+  version: 1;
+  /**
+   * `needsSparseMinutesConfirmation`: nothing was stored. The file looks like
+   * another bar size, and `message` says why. Import again with
+   * `sparseMinutesConfirmed` when it is 1-minute data with gaps.
+   */
+  status: 'imported' | 'cancelled' | 'needsSparseMinutesConfirmation';
+  message: string | null;
+  report: IntradayCsvImportReport | null;
+}
+
 export interface DailyMarketSnapshotInput {
   requestId?: string;
   exchange?: SymbolExchangeFilter;
@@ -2513,6 +2662,10 @@ export interface DesktopBridgeApi {
   listRecentlyTradedSymbols(input: ListRecentlyTradedSymbolsInput): Promise<RecentlyTradedSymbols>;
   getEodData(input: EodDataInput): Promise<EodDataResult>;
   getIntradayHistory(input: IntradayHistoryInput): Promise<IntradayHistoryResult>;
+  previewIntradayCsv(input: IntradayCsvPreviewInput): Promise<IntradayCsvPreviewResult>;
+  importIntradayCsv(input: IntradayCsvImportInput): Promise<IntradayCsvImportResult>;
+  /** Asks the running intraday import to stop. `cancelled` is false when none is running. */
+  cancelIntradayCsvImport(): Promise<{ cancelled: boolean }>;
   getDailyMarketSnapshot(input: DailyMarketSnapshotInput): Promise<DailyMarketSnapshotResult>;
   cancelDailyMarketSnapshot(
     input: CancelDailyMarketSnapshotInput,
@@ -2716,6 +2869,9 @@ export interface DesktopBridgeApi {
   onDownloadResult(callback: (result: DownloadResult) => void): () => void;
   onDailyMarketSnapshotProgress(
     callback: (event: DailyMarketSnapshotProgressEvent) => void,
+  ): () => void;
+  onIntradayImportProgress(
+    callback: (event: IntradayCsvImportProgress) => void,
   ): () => void;
   onDnnResearchExportProgress(
     callback: (event: DnnResearchDatasetExportProgressEvent) => void,
