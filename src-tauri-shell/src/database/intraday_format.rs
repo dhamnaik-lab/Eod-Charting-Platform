@@ -1,12 +1,12 @@
-// Version 1 of the intraday partition file formats (IEOD-01, phase I1).
+// Version 1 of the intraday partition file formats (IEOD-01, phase I1; the
+// header checksum was added in phase I3, before any file was written).
 //
 // Design: docs/plans/2026-12-18_IST_INTRADAY_TICK_TO_EOD_DESIGN.md, section 4.
 //
 // This module is a pure codec. It turns a validated partition into bytes and
 // bytes back into a validated partition. It opens no file, builds no path and
-// knows no market: trading hours, calendars and time zones are settings of
-// later phases and are never stored in these files. Nothing in the app calls
-// this module yet, so phase I1 changes no behaviour. `EOD1` is not touched.
+// knows no market: trading hours, calendars and time zones are settings and
+// are never stored in these files. `EOD1` is not touched.
 //
 // Two stores share one header layout:
 // - Ticks ("TKT1"): one file per symbol per UTC day, 32-byte trade records.
@@ -28,7 +28,8 @@
 // - 88..92: Bar length in seconds (u32): 0 for ticks, 60 for 1-minute bars
 // - 92..96: Record kind (u32): 1 = trade; 2 (quote) and 3 (depth) are reserved
 // - 96..100: CRC-32 of all record bytes (u32)
-// - 100..128: Reserved, zero
+// - 100..104: CRC-32 of header bytes 0..100 (u32), so the header is covered too
+// - 104..128: Reserved, zero
 //
 // Tick record (32 bytes):
 // - 0..8: Time (i64, microseconds since 1 January 1970 UTC)
@@ -50,6 +51,9 @@
 //   (zero), bit 3 the spike filter left out at least one tick
 
 pub const INTRADAY_HEADER_SIZE: usize = 128;
+/// The header checksum at bytes 100..104 covers the header bytes before it.
+const HEADER_CRC_OFFSET: usize = 100;
+const HEADER_RESERVED_OFFSET: usize = 104;
 pub const TICK_RECORD_SIZE: usize = 32;
 pub const BAR_RECORD_SIZE: usize = 64;
 pub const TICK_MAGIC: &[u8; 4] = b"TKT1";
@@ -488,6 +492,8 @@ fn encode_header(
     buf[88..92].copy_from_slice(&store.bar_length_seconds().to_le_bytes());
     buf[92..96].copy_from_slice(&RECORD_KIND_TRADE.to_le_bytes());
     buf[96..100].copy_from_slice(&records_crc32.to_le_bytes());
+    let header_crc32 = crc32(&buf[..HEADER_CRC_OFFSET]);
+    buf[HEADER_CRC_OFFSET..HEADER_RESERVED_OFFSET].copy_from_slice(&header_crc32.to_le_bytes());
     buf
 }
 
@@ -505,7 +511,8 @@ fn decode_name(label: &str, field: &[u8]) -> Result<String, String> {
     Ok(value.to_string())
 }
 
-/// Reads and validates the 128-byte header at the start of `bytes`.
+/// Reads and validates the 128-byte header at the start of `bytes`, including
+/// its own checksum, so a header can be trusted without reading the records.
 /// It does not look at the records; `decode_tick_partition` and
 /// `decode_bar_partition` validate the whole file.
 pub fn decode_intraday_header(bytes: &[u8]) -> Result<IntradayHeader, String> {
@@ -524,6 +531,13 @@ pub fn decode_intraday_header(bytes: &[u8]) -> Result<IntradayHeader, String> {
     if version != INTRADAY_FORMAT_VERSION {
         return Err(format!(
             "Unsupported intraday version {version}; expected {INTRADAY_FORMAT_VERSION}."
+        ));
+    }
+    let header_crc32 = read_u32(bytes, HEADER_CRC_OFFSET);
+    let actual_header_crc32 = crc32(&bytes[..HEADER_CRC_OFFSET]);
+    if actual_header_crc32 != header_crc32 {
+        return Err(format!(
+            "Intraday header CRC-32 mismatch: stored {header_crc32:#010x}, header {actual_header_crc32:#010x}."
         ));
     }
     let record_size = read_u16(bytes, 6) as usize;
@@ -548,7 +562,7 @@ pub fn decode_intraday_header(bytes: &[u8]) -> Result<IntradayHeader, String> {
             "Unsupported intraday record kind {record_kind}; expected {RECORD_KIND_TRADE}."
         ));
     }
-    if bytes[100..INTRADAY_HEADER_SIZE]
+    if bytes[HEADER_RESERVED_OFFSET..INTRADAY_HEADER_SIZE]
         .iter()
         .any(|&byte| byte != 0)
     {
@@ -664,7 +678,7 @@ fn decode_partition(
     let actual_crc32 = crc32(record_bytes);
     if actual_crc32 != header.records_crc32 {
         return Err(format!(
-            "Intraday CRC-32 mismatch: header {:#010x}, records {actual_crc32:#010x}.",
+            "Intraday record CRC-32 mismatch: header {:#010x}, records {actual_crc32:#010x}.",
             header.records_crc32
         ));
     }
@@ -777,11 +791,18 @@ mod tests {
         ]
     }
 
-    /// Rewrites the CRC-32 after a test edits record bytes, so the test reaches
-    /// the check it is aimed at instead of stopping at the checksum.
+    /// Rewrites both checksums after a test edits record bytes, so the test
+    /// reaches the check it is aimed at instead of stopping at a checksum.
     fn reseal(file: &mut [u8]) {
         let crc = crc32(&file[INTRADAY_HEADER_SIZE..]);
         file[96..100].copy_from_slice(&crc.to_le_bytes());
+        reseal_header(file);
+    }
+
+    /// Rewrites only the header checksum after a test edits a header field.
+    fn reseal_header(file: &mut [u8]) {
+        let crc = crc32(&file[..100]);
+        file[100..104].copy_from_slice(&crc.to_le_bytes());
     }
 
     fn assert_refused<T: std::fmt::Debug>(result: Result<T, String>, expected: &str) {
@@ -900,8 +921,12 @@ mod tests {
         expected[80..88].copy_from_slice(&[0x00, 0x00, 0xA5, 0x36, 0xD0, 0x5C, 0x06, 0x00]);
         expected[88..92].copy_from_slice(&[0, 0, 0, 0]); // ticks carry no bar length
         expected[92..96].copy_from_slice(&[0x01, 0x00, 0x00, 0x00]); // trades
-        let crc = crc32(&file[INTRADAY_HEADER_SIZE..]);
-        expected[96..100].copy_from_slice(&crc.to_le_bytes());
+                                                                     // The records' checksum, worked out outside this program (zlib's crc32
+                                                                     // of the three golden records above): 0x58E7_C567.
+        expected[96..100].copy_from_slice(&[0x67, 0xC5, 0xE7, 0x58]);
+        assert_eq!(crc32(&file[INTRADAY_HEADER_SIZE..]), 0x58E7_C567);
+        // The header's checksum over bytes 0..100, worked out the same way.
+        expected[100..104].copy_from_slice(&[0xBA, 0x0C, 0x00, 0xC1]);
         assert_eq!(&file[..INTRADAY_HEADER_SIZE], &expected[..]);
     }
 
@@ -932,7 +957,9 @@ mod tests {
         assert_eq!(&file[96..100], &crc.to_le_bytes());
         assert_eq!(&file[88..92], &[0x3C, 0x00, 0x00, 0x00]); // 60 seconds
         assert_eq!(&file[92..96], &[0x01, 0x00, 0x00, 0x00]);
-        assert!(file[100..INTRADAY_HEADER_SIZE]
+        let header_crc = crc32(&file[..100]);
+        assert_eq!(&file[100..104], &header_crc.to_le_bytes());
+        assert!(file[104..INTRADAY_HEADER_SIZE]
             .iter()
             .all(|&byte| byte == 0));
     }
@@ -1189,9 +1216,12 @@ mod tests {
     #[test]
     fn corrupt_headers_are_refused() {
         let file = encode_tick_partition(&tick_spec(), &sample_ticks()).unwrap();
+        // Each field check is reached by resealing the header checksum after
+        // the change; `any_changed_header_byte_is_refused` covers the unsealed case.
         let corrupt = |offset: usize, value: u8| {
             let mut bytes = file.clone();
             bytes[offset] = value;
+            reseal_header(&mut bytes);
             decode_tick_partition(&bytes)
         };
         assert_refused(corrupt(0, b'X'), "Invalid intraday magic");
@@ -1202,8 +1232,8 @@ mod tests {
         assert_refused(corrupt(88, 60), "bar length");
         assert_refused(corrupt(92, 2), "record kind");
         assert_refused(corrupt(92, 3), "record kind");
-        assert_refused(corrupt(96, file[96] ^ 0x01), "CRC-32 mismatch");
-        assert_refused(corrupt(100, 1), "reserved bytes");
+        assert_refused(corrupt(96, file[96] ^ 0x01), "record CRC-32 mismatch");
+        assert_refused(corrupt(104, 1), "reserved bytes");
         assert_refused(corrupt(127, 1), "reserved bytes");
         assert_refused(corrupt(24, 0), "holds bytes after its end");
         assert_refused(corrupt(31, b'X'), "holds bytes after its end");
@@ -1214,19 +1244,58 @@ mod tests {
 
         let mut zero_scale = file.clone();
         zero_scale[16..20].copy_from_slice(&[0, 0, 0, 0]);
+        reseal_header(&mut zero_scale);
         assert_refused(decode_tick_partition(&zero_scale), "price scale");
         let mut zero_size_scale = file.clone();
         zero_size_scale[20..24].copy_from_slice(&[0, 0, 0, 0]);
+        reseal_header(&mut zero_size_scale);
         assert_refused(decode_tick_partition(&zero_size_scale), "size scale");
         let mut empty_symbol = file.clone();
         empty_symbol[24..56].fill(0);
+        reseal_header(&mut empty_symbol);
         assert_refused(decode_tick_partition(&empty_symbol), "symbol is empty");
         let mut empty_exchange = file.clone();
         empty_exchange[56..72].fill(0);
+        reseal_header(&mut empty_exchange);
         assert_refused(decode_tick_partition(&empty_exchange), "exchange is empty");
         let mut no_records = file[..INTRADAY_HEADER_SIZE].to_vec();
         no_records[8..16].fill(0);
+        reseal_header(&mut no_records);
         assert_refused(decode_tick_partition(&no_records), "at least one record");
+    }
+
+    #[test]
+    fn any_changed_header_byte_is_refused() {
+        // With the header checksum, no single changed header byte goes unnoticed,
+        // including a price scale changed to another valid scale.
+        for file in [
+            encode_tick_partition(&tick_spec(), &sample_ticks()).unwrap(),
+            encode_bar_partition(&bar_spec(), &sample_bars()).unwrap(),
+        ] {
+            for offset in 0..INTRADAY_HEADER_SIZE {
+                for flip in [0x01_u8, 0x80, 0xFF] {
+                    let mut bytes = file.clone();
+                    bytes[offset] ^= flip;
+                    assert!(
+                        decode_intraday_header(&bytes).is_err(),
+                        "a change at header byte {offset} was accepted"
+                    );
+                }
+            }
+        }
+        let file = encode_tick_partition(&tick_spec(), &sample_ticks()).unwrap();
+        let mut rescaled = file.clone();
+        rescaled[16..20].copy_from_slice(&1_000_000u32.to_le_bytes());
+        assert_refused(decode_tick_partition(&rescaled), "header CRC-32 mismatch");
+        let mut recount = file.clone();
+        recount[8] = 2;
+        assert_refused(decode_intraday_header(&recount), "header CRC-32 mismatch");
+        // The stored header checksum itself.
+        let mut bad_seal = file.clone();
+        bad_seal[100] ^= 0x01;
+        assert_refused(decode_tick_partition(&bad_seal), "header CRC-32 mismatch");
+        // A header read alone is trusted only with its checksum.
+        assert!(decode_intraday_header(&file[..INTRADAY_HEADER_SIZE]).is_ok());
     }
 
     #[test]
@@ -1239,12 +1308,12 @@ mod tests {
         ] {
             let mut bytes = file.clone();
             bytes[offset] ^= 0x40;
-            assert_refused(decode_tick_partition(&bytes), "CRC-32 mismatch");
+            assert_refused(decode_tick_partition(&bytes), "record CRC-32 mismatch");
         }
         let bars = encode_bar_partition(&bar_spec(), &sample_bars()).unwrap();
         let mut bytes = bars.clone();
         bytes[INTRADAY_HEADER_SIZE + 20] ^= 0x01;
-        assert_refused(decode_bar_partition(&bytes), "CRC-32 mismatch");
+        assert_refused(decode_bar_partition(&bytes), "record CRC-32 mismatch");
     }
 
     #[test]
@@ -1282,6 +1351,7 @@ mod tests {
         // Swapping only the magic leaves the record size and bar length wrong.
         let mut relabelled = ticks.clone();
         relabelled[0..4].copy_from_slice(BAR_MAGIC);
+        reseal_header(&mut relabelled);
         assert_refused(decode_bar_partition(&relabelled), "record size");
         // An `EOD1` daily file is not an intraday file.
         let mut eod = vec![0u8; INTRADAY_HEADER_SIZE + 64];
