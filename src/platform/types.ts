@@ -150,6 +150,9 @@ export type {
   DownloadMode,
   EodDataInput,
   EodDataResult,
+  IntradayHistoryBar,
+  IntradayHistoryInput,
+  IntradayHistoryResult,
   DailyMarketSnapshotInput,
   DailyMarketSnapshotResult,
   DailyMarketSnapshotSymbol,
@@ -353,6 +356,7 @@ export type DesktopApi = Pick<
   | 'listExchanges'
   | 'onMenuCommand'
   | 'getEodData'
+  | 'getIntradayHistory'
   | 'getDailyMarketSnapshot'
   | 'cancelDailyMarketSnapshot'
   | 'listQuotes'

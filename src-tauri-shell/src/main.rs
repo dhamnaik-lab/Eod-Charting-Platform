@@ -1749,6 +1749,7 @@ fn main() {
             get_eod_data,
             get_eod_data_binary,
             get_eod_data_raw,
+            get_intraday_history_raw,
             get_daily_market_snapshot,
             cancel_daily_market_snapshot,
             export_dnn_research_dataset,

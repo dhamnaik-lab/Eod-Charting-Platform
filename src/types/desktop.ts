@@ -172,6 +172,73 @@ export interface EodDataResult {
   historyPage?: { version: 1; nextBefore: string | null };
 }
 
+/**
+ * IEOD-01 I5: one bounded page of intraday bars for one symbol and one time
+ * frame. Times are UTC microseconds as whole numbers. A bar belongs to the
+ * range [fromUs, toUs) by its start, and is always built whole.
+ */
+export interface IntradayHistoryInput {
+  version: 1;
+  symbol: string;
+  exchange: string;
+  /** A tick, second, minute or hour time frame: 100t, 30s, 5m, 2h. */
+  timeFrame: string;
+  fromUs: number;
+  toUs: number;
+  /** Bars wanted on this page: 1 to 4,096. */
+  limit: number;
+  /** `nextBefore` of the page read before this one. Omit for the newest page. */
+  before?: string;
+}
+
+export interface IntradayHistoryBar {
+  /** Inclusive. For a tick bar, the time of its first trade. */
+  startUs: number;
+  /** Exclusive for second, minute and hour bars. For a tick bar, the time of its last trade. */
+  endUs: number;
+  open: number;
+  high: number;
+  low: number;
+  close: number;
+  volume: number;
+  openInterest: number;
+  tradeCount: number;
+  /** Bit 0: built from ticks. Bit 1: imported. Bit 3: the spike filter left a trade out of the prices. */
+  flags: number;
+}
+
+export interface IntradayHistoryResult {
+  requestedSymbol: string;
+  requestedExchange: string;
+  /** The time frame in its one form: 60m is 1h. */
+  timeFrame: string;
+  source: 'ticks' | 'minuteBars';
+  /** Null when the symbol has no intraday file. */
+  priceScale: number | null;
+  sizeScale: number | null;
+  /** 1t when the symbol has ticks, 1m when it has only 1-minute bars, null when it has neither. */
+  finestTimeFrame: string | null;
+  spikeFilter: {
+    /** `off`, or the threshold like `100bp`. */
+    setting: string;
+    barsAffected: number;
+    /** Null for minute and hour bars: the 1-minute bar file does not hold the count. */
+    tradesLeftOut: number | null;
+    barsDropped: number | null;
+  };
+  /** Stored trades or 1-minute bars this request read. */
+  recordsRead: number;
+  /** Months this page looked at whose 1-minute bar file is missing or out of date. */
+  barMonthsNotCurrent: number;
+  /**
+   * `nextBefore` is null when the range holds no older bar. A page stopped by
+   * `records` can hold no bar and still carry a continuation: read on.
+   */
+  historyPage: { version: 1; nextBefore: string | null; stoppedBy: 'end' | 'bars' | 'records' };
+  /** In time order, oldest first. */
+  bars: IntradayHistoryBar[];
+}
+
 export interface DailyMarketSnapshotInput {
   requestId?: string;
   exchange?: SymbolExchangeFilter;
@@ -2445,6 +2512,7 @@ export interface DesktopBridgeApi {
   }): Promise<InstrumentSummary[]>;
   listRecentlyTradedSymbols(input: ListRecentlyTradedSymbolsInput): Promise<RecentlyTradedSymbols>;
   getEodData(input: EodDataInput): Promise<EodDataResult>;
+  getIntradayHistory(input: IntradayHistoryInput): Promise<IntradayHistoryResult>;
   getDailyMarketSnapshot(input: DailyMarketSnapshotInput): Promise<DailyMarketSnapshotResult>;
   cancelDailyMarketSnapshot(
     input: CancelDailyMarketSnapshotInput,

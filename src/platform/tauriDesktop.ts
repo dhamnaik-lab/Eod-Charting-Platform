@@ -1,4 +1,5 @@
 import { decodeBinaryEodBars, decodeRawEodData } from './binaryEodDecoder';
+import { decodeIntradayHistory } from './intradayHistoryDecoder';
 import { ChartDataRequestSupersededError } from './chartRequestErrors';
 import { WORKSPACE_SETTING_KEY } from './workspaceSettingKey';
 import type {
@@ -8,6 +9,7 @@ import type {
   DownloadResult,
   EodDataInput,
   EodDataResult,
+  IntradayHistoryInput,
   DailyMarketSnapshotInput,
   DailyMarketSnapshotResult,
   DailyMarketSnapshotProgressEvent,
@@ -280,6 +282,21 @@ export function getTauriDesktopApi(): DesktopApi | null {
         });
       eodInFlightRequests.set(key, requestPromise);
       return requestPromise;
+    },
+    getIntradayHistory: async (input: IntradayHistoryInput) => {
+      // IEOD-01 I5: a read of one bounded page. The backend refuses a field it
+      // does not know, so only the fields of the contract are sent.
+      const { version, symbol, exchange, timeFrame, fromUs, toUs, limit, before } = input;
+      if (!Number.isSafeInteger(fromUs) || !Number.isSafeInteger(toUs)) {
+        throw new Error('Intraday history times must be whole microseconds.');
+      }
+      const backendInput = {
+        version, symbol, exchange, timeFrame, fromUs, toUs, limit,
+        ...(before !== undefined ? { before } : {}),
+      };
+      return decodeIntradayHistory(
+        await tauriInvoke<ArrayBuffer>('get_intraday_history_raw', { input: backendInput }),
+      );
     },
     getDailyMarketSnapshot: async (input: DailyMarketSnapshotInput) => {
       return tauriInvoke<DailyMarketSnapshotResult>('get_daily_market_snapshot', { input });
