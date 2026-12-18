@@ -2,7 +2,7 @@
 
 ## Status
 
-**Open as a draft pull request; not merged.** Built on branch `feat/intraday-i5-bounded-reads` (cut from `main @ e5f7497`, which holds phases I1-I4 and CA-01). Owner-approved ("Implement Intraday IEOD-01 phase I5 only", then "Build it now"), 18 December 2026 IST. His word covers phase I5 only. Phase I6 (charts), the import dialog and phases I7-I8 are not started and each waits for his word. Decisions D1-D11 of the [design](../plans/2026-12-18_IST_INTRADAY_TICK_TO_EOD_DESIGN.md) stand as written.
+**Merged: PR #278, `main @ b4a86aa`, all nine GitHub checks passed (the owner merged it on 19 December 2026 IST).** The lines below were written while the pull request was a draft. Built on branch `feat/intraday-i5-bounded-reads` (cut from `main @ e5f7497`, which holds phases I1-I4 and CA-01). Owner-approved ("Implement Intraday IEOD-01 phase I5 only", then "Build it now"), 18 December 2026 IST. His word covers phase I5 only. Phase I6 (charts), the import dialog and phases I7-I8 are not started and each waits for his word. Decisions D1-D11 of the [design](../plans/2026-12-18_IST_INTRADAY_TICK_TO_EOD_DESIGN.md) stand as written.
 
 Phase I4 is merged: PR #276, `main @ 24c0887`. Its [record](2026-12-18_IEOD_I4_MINUTE_BARS.md) was written while its pull request was open; this phase corrects its status line and the tracking documents.
 

@@ -375,9 +375,7 @@ impl ImportRun<'_> {
             file_step = greatest_common_divisor(file_step, common_step_minutes(&symbol.bars));
         }
         if file_step > 1 && !self.sparse_minutes_confirmed {
-            return Err(format!(
-                "No two bars of a symbol in the file are one minute apart: every gap between them is a multiple of {file_step} minutes, so the file looks like {file_step}-minute bars. This import takes 1-minute bars only. Nothing was imported."
-            ));
+            return Err(other_bar_size_refusal(file_step));
         }
         report.first_time_us = symbols.iter().map(|symbol| symbol.first_time_us).min();
         report.last_time_us = symbols.iter().map(|symbol| symbol.last_time_us).max();
@@ -584,6 +582,24 @@ impl ImportRun<'_> {
         transaction.commit().map_err(|error| error.to_string())?;
         Ok(time_zone_set)
     }
+}
+
+/// How the refusal of a file that looks like another bar size begins. The
+/// import dialog knows the refusal by it, see `is_other_bar_size_refusal`.
+const OTHER_BAR_SIZE_REFUSAL_START: &str =
+    "No two bars of a symbol in the file are one minute apart:";
+
+fn other_bar_size_refusal(file_step: i64) -> String {
+    format!(
+        "{OTHER_BAR_SIZE_REFUSAL_START} every gap between them is a multiple of {file_step} minutes, so the file looks like {file_step}-minute bars. This import takes 1-minute bars only. Nothing was imported."
+    )
+}
+
+/// True when `message` is the refusal of a file that looks like another bar
+/// size. The same file is imported when the request says
+/// `sparse_minutes_confirmed`: it is then taken as 1-minute data with gaps.
+pub fn is_other_bar_size_refusal(message: &str) -> bool {
+    message.starts_with(OTHER_BAR_SIZE_REFUSAL_START)
 }
 
 /// Imports one 1-minute bar CSV file into the bar store of a database.

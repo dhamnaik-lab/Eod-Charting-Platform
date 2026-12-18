@@ -153,6 +153,18 @@ export type {
   IntradayHistoryBar,
   IntradayHistoryInput,
   IntradayHistoryResult,
+  IntradayCsvKind,
+  IntradayCsvKindChoice,
+  IntradayCsvPreviewInput,
+  IntradayCsvPreviewRow,
+  IntradayCsvPreviewResult,
+  IntradayCsvImportInput,
+  IntradayCsvImportPhase,
+  IntradayCsvImportProgress,
+  IntradayCsvSymbolSummary,
+  IntradayCsvBarRefresh,
+  IntradayCsvImportReport,
+  IntradayCsvImportResult,
   DailyMarketSnapshotInput,
   DailyMarketSnapshotResult,
   DailyMarketSnapshotSymbol,
@@ -357,6 +369,9 @@ export type DesktopApi = Pick<
   | 'onMenuCommand'
   | 'getEodData'
   | 'getIntradayHistory'
+  | 'previewIntradayCsv'
+  | 'importIntradayCsv'
+  | 'cancelIntradayCsvImport'
   | 'getDailyMarketSnapshot'
   | 'cancelDailyMarketSnapshot'
   | 'listQuotes'
@@ -490,6 +505,7 @@ export type DesktopApi = Pick<
   | 'onDownloadProgress'
   | 'onDownloadResult'
   | 'onDailyMarketSnapshotProgress'
+  | 'onIntradayImportProgress'
   | 'onDnnResearchExportProgress'
   | 'onDatabaseChanged'
 > &

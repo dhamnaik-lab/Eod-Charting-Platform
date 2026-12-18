@@ -36,6 +36,7 @@ const PALETTE_COMMANDS: PaletteCommand[] = [
   { name: 'Quote Editor',                 category: 'Data',        icon: '📝', action: () => getUiStoreState().openQuoteEditor() },
   { name: 'Merge Symbols',                category: 'Data',        icon: '🔀', action: () => getUiStoreState().openMergeSymbols() },
   { name: 'Import Data (CSV)...',         category: 'Data',        icon: '📂', action: () => getUiStoreState().openImportDialog() },
+  { name: 'Import Intraday Data (CSV)...', category: 'Data',       icon: '⏱', action: () => getUiStoreState().openIntradayImportDialog() },
   { name: 'Watchlist Manager...',         category: 'Watchlist',   icon: '⭐', action: () => getUiStoreState().openWatchlistManagerDialog() },
   { name: 'Layout Manager...',            category: 'Workspace',   icon: '📐', action: () => getUiStoreState().openLayoutManagerDialog() },
   { name: 'New Chart Tab',                category: 'Workspace',   icon: '➕', action: () => useChartStore.getState().createChartTab() },

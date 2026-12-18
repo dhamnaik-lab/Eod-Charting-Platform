@@ -30,6 +30,7 @@ const MAX_WATCHLIST_BODY_BYTES: u64 = 16 * 1024 * 1024;
 const MAX_WATCHLIST_REDIRECTS: usize = 3;
 
 const MENU_IMPORT_CSV: &str = "import_csv";
+const MENU_IMPORT_INTRADAY_CSV: &str = "import_intraday_csv";
 const MENU_NEW_CHART: &str = "new_chart";
 const MENU_OPEN_LAYOUTS: &str = "open_layouts";
 const MENU_CREATE_DATABASE: &str = "create_database";
@@ -120,6 +121,7 @@ const MENU_ABOUT: &str = "about";
 
 const STATIC_MENU_IDS: &[&str] = &[
     MENU_IMPORT_CSV,
+    MENU_IMPORT_INTRADAY_CSV,
     MENU_NEW_CHART,
     MENU_OPEN_LAYOUTS,
     MENU_CREATE_DATABASE,
@@ -1003,7 +1005,9 @@ fn build_menu<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<tauri::menu::Menu
     let plugin_menus = plugin_host::global_registry().menu_contributions(&reserved_menu_ids);
 
     let file_menu = append_plugin_menu_items(
-        SubmenuBuilder::new(app, "File").text(MENU_IMPORT_CSV, "Import CSV / TXT"),
+        SubmenuBuilder::new(app, "File")
+            .text(MENU_IMPORT_CSV, "Import CSV / TXT")
+            .text(MENU_IMPORT_INTRADAY_CSV, "Import Intraday CSV"),
         &plugin_menus,
         MenuParentV1::File,
         true,
@@ -1462,6 +1466,7 @@ fn main() {
         })
         .on_menu_event(|app, event| match event.id().as_ref() {
             MENU_IMPORT_CSV => emit_menu_command(app, "menu:importCsv", None),
+            MENU_IMPORT_INTRADAY_CSV => emit_menu_command(app, "menu:importIntradayCsv", None),
             MENU_CREATE_DATABASE => emit_menu_command(app, "menu:createDatabaseInteractive", None),
             MENU_OPEN_DATABASE => emit_menu_command(app, "menu:openDatabaseInteractive", None),
             MENU_OPEN_RECENT_DATABASES => emit_menu_command(app, "menu:openRecentDatabases", None),
@@ -1750,6 +1755,9 @@ fn main() {
             get_eod_data_binary,
             get_eod_data_raw,
             get_intraday_history_raw,
+            preview_intraday_csv,
+            import_intraday_csv,
+            cancel_intraday_csv_import,
             get_daily_market_snapshot,
             cancel_daily_market_snapshot,
             export_dnn_research_dataset,
