@@ -328,7 +328,34 @@ fn read_chart_data(
         && include_dividend_adjustments == super::adjusted_eod::CANONICAL_INCLUDE_DIVIDENDS
         && include_rights_adjustments == super::adjusted_eod::CANONICAL_INCLUDE_RIGHTS;
 
-    let fast_path_rows = if is_canonical_adjusted {
+    // IEOD-01 I6: with "Daily charts read: always bars built from intraday
+    // data", the daily chart of a symbol that has a built daily file reads
+    // that file. Its prices are shown as imported, with no adjustment.
+    let built_rows = if daily_charts_always_built(connection, &context.exchange) {
+        let symbol = context.current_symbol.as_str();
+        match (page, page_end.as_deref()) {
+            (Some(page), Some(end)) => read_built_daily_rows(
+                folder_path,
+                &context.exchange,
+                symbol,
+                &from,
+                end,
+                Some(page.limit + 1),
+            )?,
+            (Some(_), None) => {
+                built_daily_file_exists(folder_path, &context.exchange, symbol).then(Vec::new)
+            }
+            (None, _) => {
+                read_built_daily_rows(folder_path, &context.exchange, symbol, &from, &to, None)?
+            }
+        }
+    } else {
+        None
+    };
+
+    let fast_path_rows = if built_rows.is_some() {
+        None
+    } else if is_canonical_adjusted {
         match (page, page_end.as_deref()) {
             (Some(page), Some(end)) => super::adjusted_eod::try_read_fresh_adjusted_price_rows(
                 folder_path,
@@ -352,7 +379,9 @@ fn read_chart_data(
         None
     };
 
-    let price_rows = if let Some(rows) = fast_path_rows {
+    let price_rows = if let Some(rows) = built_rows {
+        recompute_prev_close(rows)
+    } else if let Some(rows) = fast_path_rows {
         recompute_prev_close(rows)
     } else {
         let raw_rows = match (page, page_end.as_deref()) {
@@ -1382,6 +1411,18 @@ pub(super) fn load_unified_price_rows_with_mode(
         &context.current_symbol,
         merged,
     ))
+}
+
+/// IEOD-01 I6: whether the Intraday settings of an exchange name say that daily
+/// charts always read bars built from intraday data. Settings that cannot be
+/// read count as "no", so a daily chart still opens from its own daily file.
+fn daily_charts_always_built(connection: &Connection, exchange: &str) -> bool {
+    super::intraday_settings_store::read_intraday_settings(connection, Some(exchange))
+        .map(|stored| {
+            stored.settings.daily_charts_read
+                == super::intraday_time::DailyChartsRead::AlwaysIntraday
+        })
+        .unwrap_or(false)
 }
 
 /// IEOD-01 I6: whether a symbol has a daily file built from its 1-minute bars.
@@ -3330,6 +3371,68 @@ mod tests {
             })
             .collect();
         BinaryEodFile::write_all(path, symbol, exchange, scale, &mut records).unwrap();
+    }
+
+    #[test]
+    fn ieod_i6_daily_charts_read_the_built_file_only_when_the_settings_say_so() {
+        use crate::database::intraday_settings_store::{
+            clear_exchange_intraday_settings, write_intraday_settings,
+        };
+        use crate::database::intraday_time::{DailyChartsRead, IntradaySettings};
+
+        let dir = tempdir().unwrap();
+        let folder = dir.path();
+        let conn = setup_phase2_db(folder);
+        conn.execute_batch(
+            "INSERT INTO instruments(symbol,exchange,name,is_active) VALUES ('BOTH','XCH','Both',1);",
+        )
+        .unwrap();
+        write_phase2_raw_eod(
+            folder,
+            "XCH",
+            "BOTH",
+            &[(20261001, 50.0, 10), (20261002, 51.0, 10)],
+        );
+        write_built_daily_file(
+            folder,
+            "XCH",
+            "BOTH",
+            &[(20261001, 100.0), (20261002, 101.0), (20261003, 102.0)],
+        );
+        let closes = || {
+            let input = phase2_chart_request("BOTH", "XCH", false, false, false, true, None);
+            let result = read_chart_data(folder, &conn, &input, "BOTH", "XCH").unwrap();
+            assert_eq!(result.instrument.as_ref().unwrap().symbol, "BOTH");
+            result
+                .bars
+                .iter()
+                .map(|bar| bar.close)
+                .collect::<Vec<f64>>()
+        };
+
+        // A new database reads the symbol's own daily file.
+        assert_eq!(closes(), vec![50.0, 51.0]);
+
+        // The exchange name's settings can say "always built from intraday".
+        let mut always = IntradaySettings::neutral(0);
+        always.daily_charts_read = DailyChartsRead::AlwaysIntraday;
+        write_intraday_settings(&conn, Some("XCH"), &always).unwrap();
+        assert_eq!(closes(), vec![100.0, 101.0, 102.0]);
+
+        // Stored for another exchange name, it changes nothing here.
+        clear_exchange_intraday_settings(&conn, "XCH").unwrap();
+        write_intraday_settings(&conn, Some("OTHER"), &always).unwrap();
+        assert_eq!(closes(), vec![50.0, 51.0]);
+
+        // Stored for the database, every exchange name without its own copy
+        // follows it. A symbol without a built file keeps its own daily file.
+        write_intraday_settings(&conn, None, &always).unwrap();
+        assert_eq!(closes(), vec![100.0, 101.0, 102.0]);
+        std::fs::remove_file(
+            crate::database::intraday_daily_build::daily_built_path(folder, "XCH", "BOTH").unwrap(),
+        )
+        .unwrap();
+        assert_eq!(closes(), vec![50.0, 51.0]);
     }
 
     #[test]

@@ -1728,3 +1728,68 @@ fn an_import_holds_the_price_store_lock_and_keeps_within_its_limits() {
         "The file's time zone is not valid",
     );
 }
+
+#[test]
+fn ieod_i6_the_stored_intraday_settings_decide_the_built_daily_file() {
+    use crate::database::intraday_bar_refresh::refresh_intraday_bars_with_stored_settings;
+    use crate::database::intraday_settings_store::write_intraday_settings;
+    use crate::database::intraday_time::{DailyChartsRead, IntradaySettings};
+
+    let _scope = test_price_store_scope();
+    let database = test_database();
+    let refresh = || {
+        refresh_intraday_bars_with_stored_settings(
+            database.root(),
+            &database.connection,
+            0,
+            &AtomicBool::new(false),
+        )
+        .unwrap()
+    };
+    // 20:00 and 22:00 UTC on 1 October: two days on a +03:00 clock, one day
+    // on a UTC clock.
+    let text = "ticker,timestamp,open,high,low,close\n\
+                ABC,2026-10-01 23:00:00,1,1,1,1\n\
+                ABC,2026-10-02 01:00:00,2,2,2,2\n";
+    let path = database.source("bars.csv", text);
+    let mut first = request(&path, "XCH", None, 180, 0);
+    first.sparse_minutes_confirmed = true;
+    import(&database, &first).unwrap();
+    assert_eq!(database.state_rows("daily_built")[0].3, 2);
+    // Nothing is stored yet, so nothing is built again.
+    assert_eq!(refresh().daily_files_built, 0);
+
+    // The database's settings move the market's clock to UTC.
+    write_intraday_settings(&database.connection, None, &IntradaySettings::neutral(0)).unwrap();
+    assert_eq!(refresh().daily_files_built, 1);
+    assert_eq!(database.state_rows("daily_built")[0].3, 1);
+    assert_eq!(refresh().daily_files_built, 0);
+
+    // The exchange name's own copy replaces the database's for its symbols.
+    write_intraday_settings(
+        &database.connection,
+        Some("xch"),
+        &IntradaySettings::neutral(180),
+    )
+    .unwrap();
+    assert_eq!(refresh().daily_files_built, 1);
+    assert_eq!(database.state_rows("daily_built")[0].3, 2);
+
+    // A symbol with a daily file of its own keeps no built one, unless daily
+    // charts always read bars built from intraday data.
+    let own = database.root().join("eod_data").join("XCH");
+    fs::create_dir_all(&own).unwrap();
+    fs::write(own.join("ABC.eod"), b"the symbol's own daily file").unwrap();
+    assert_eq!(refresh().daily_files_removed, 1);
+    assert!(!database.daily_file("XCH", "ABC").exists());
+    let mut always = IntradaySettings::neutral(180);
+    always.daily_charts_read = DailyChartsRead::AlwaysIntraday;
+    write_intraday_settings(&database.connection, Some("XCH"), &always).unwrap();
+    assert_eq!(refresh().daily_files_built, 1);
+    assert!(database.daily_file("XCH", "ABC").is_file());
+    assert_eq!(database.state_rows("daily_built")[0].3, 2);
+    assert_eq!(
+        fs::read(own.join("ABC.eod")).unwrap(),
+        b"the symbol's own daily file"
+    );
+}

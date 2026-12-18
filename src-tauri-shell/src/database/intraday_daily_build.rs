@@ -33,7 +33,7 @@ use super::intraday_format::{
 };
 use super::intraday_store::{replace_file, write_synced_file, PartitionState, INTRADAY_ROOT_DIR};
 use super::intraday_time::{
-    format_utc_offset, trading_day, DailyBarsUse, IntradaySettings, TradingDay,
+    format_utc_offset, trading_day, DailyBarsUse, DailyChartsRead, IntradaySettings, TradingDay,
 };
 use super::storage_paths;
 
@@ -368,7 +368,10 @@ pub(crate) fn refresh_daily_file(
     let built_path = daily_built_path(database_folder, exchange, symbol)?;
     let own_daily_file = storage_paths::eod_path(database_folder, exchange, symbol)?.exists();
     let months = bar_file_months(database_folder, exchange, symbol)?;
-    if own_daily_file || months.is_empty() {
+    // "Daily charts read: always bars built from intraday data" keeps the
+    // built file beside the symbol's own daily file (design section 5.2).
+    let always_built = clock.settings.daily_charts_read == DailyChartsRead::AlwaysIntraday;
+    if (own_daily_file && !always_built) || months.is_empty() {
         let removed = remove_file_if_present(&built_path)?;
         delete_partition_state(
             connection,

@@ -2265,3 +2265,60 @@ fn benchmark_1_million_minute_bars() {
 fn benchmark_10_million_minute_bars() {
     run_bar_benchmark("10,000,000 1-minute bars", 10_000_000);
 }
+
+#[test]
+fn ieod_i6_the_stored_intraday_settings_of_the_exchange_are_used() {
+    use crate::database::intraday_settings_store::write_intraday_settings;
+
+    let _scope = test_price_store_scope();
+    let bank = database_of("bank", SpikeFilter::default());
+    let read = |exchange: &str| {
+        let input = bank
+            .reader(exchange, "banknifty")
+            .input("1m", FROM, TO, 4_096, None);
+        read_intraday_history(bank.root(), &bank.connection, &input).unwrap()
+    };
+    let all = read("index");
+    // The minute of the day, on the market's +05:30 clock, of the first bar.
+    let minute_of_day =
+        |start_us: i64| (start_us / MICROS_PER_MINUTE + 330).rem_euclid(1_440) as u16;
+    let first_minute = minute_of_day(all.bars[0].start_us);
+    let expected: Vec<IntradayHistoryBar> = all
+        .bars
+        .iter()
+        .filter(|bar| minute_of_day(bar.start_us) == first_minute)
+        .copied()
+        .collect();
+    assert!(!expected.is_empty() && expected.len() < all.bars.len());
+    let input = bank
+        .reader("index", "banknifty")
+        .input("1m", FROM, TO, 1, None);
+    let page = read_intraday_history(bank.root(), &bank.connection, &input).unwrap();
+    let before = page.metadata.history_page.next_before.clone().unwrap();
+
+    // A day session of that one minute, stored for another exchange name,
+    // changes nothing here.
+    let mut one_minute = IntradaySettings::neutral(330);
+    one_minute.filtering = SessionFilter::DaySessionOnly;
+    one_minute.day_session = SessionHours {
+        start_minute: first_minute,
+        end_minute: first_minute + 1,
+    };
+    write_intraday_settings(&bank.connection, Some("other"), &one_minute).unwrap();
+    assert_eq!(read("index").bars, all.bars);
+
+    // Stored for this exchange name, only the bars of the session are read.
+    write_intraday_settings(&bank.connection, Some("INDEX"), &one_minute).unwrap();
+    let filtered = read("index");
+    assert_eq!(filtered.bars, expected);
+
+    // A continuation made with the old settings no longer belongs to the
+    // request, so a chart reads again from the newest page.
+    let input = bank
+        .reader("index", "banknifty")
+        .input("1m", FROM, TO, 1, Some(&before));
+    assert_refused(
+        read_intraday_history(bank.root(), &bank.connection, &input),
+        WRONG_CONTINUATION,
+    );
+}
