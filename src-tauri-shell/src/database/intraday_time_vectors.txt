@@ -1,0 +1,337 @@
+# Hand-checked cases for the intraday settings and the time frame model
+# (IEOD-01, phase I2). Design: docs/plans/2026-12-18_IST_INTRADAY_TICK_TO_EOD_DESIGN.md,
+# sections 5, 6.1 and 6.2.
+#
+# Two test suites read this one file, so the Rust rules and the renderer's
+# rules cannot drift apart:
+#   src-tauri-shell/src/database/intraday_time.rs      (shared_vectors_hold)
+#   src/features/intraday/__tests__/intradayVectors.test.ts
+#
+# Every expected value here was worked out by hand from the design, not copied
+# from either program's output. Change a line only after working it out again.
+# Both suites also hold the number of lines of each kind, so a line cannot be
+# dropped unnoticed.
+#
+# The sessions, offsets and dates below are test data only. No market is named
+# and none is built into the code. For reference: 1 October 2026 is a Thursday,
+# so 3 and 4 October 2026 are a Saturday and a Sunday.
+#
+# Line forms. Fields are separated by "|" and blanks around a field are ignored.
+#   SET    name | filtering | weekends | day session | night session | daily | week | zone
+#   SETBAD name | (the same fields)                      settings that must be refused
+#   TF     text | count unit | text form | one form | letter of the one form
+#   TFERR  text                                          text that must be refused
+#   DAY    settings | PC zone | time | day start | day end | day's date
+#   VIS    settings | time | shown or hidden
+#   BAR    settings | PC zone | time frame | time | bar start | bar end
+# filtering: 24h, day, night, day+night.     weekends: on hides Saturday and Sunday.
+# sessions:  HH:MM-HH:MM on the market's clock, or "-" for not set.
+# daily:     exchange (market midnight), local (PC midnight), sessions (from the
+#            start of the night session to the end of the day session).
+# Times carry their own offset, so each can be read on the clock that matters.
+# A start is inside its bar, day or session; an end is not.
+
+# ---------------------------------------------------------------------------
+# Settings used below
+# ---------------------------------------------------------------------------
+
+# What a new database starts with: 24 hours, no session.
+SET neutral_utc  | 24h       | off | -           | -           | exchange | mon | +00:00
+SET neutral_530  | 24h       | off | -           | -           | exchange | mon | +05:30
+# A day session, shown alone and shown with the rest of the day.
+SET day_530      | day       | off | 09:15-15:30 | -           | exchange | mon | +05:30
+SET day_530_all  | 24h       | off | 09:15-15:30 | -           | exchange | mon | +05:30
+# A day session and a night session that crosses midnight.
+SET daynight_m5  | day+night | on  | 09:30-16:00 | 18:00-05:00 | sessions | mon | -05:00
+SET night_m5     | night     | off | 09:30-16:00 | 18:00-05:00 | exchange | sun | -05:00
+SET dayonly_m5   | day       | off | 09:30-16:00 | 18:00-05:00 | exchange | mon | -05:00
+# Daily bars on the PC's clock, and weekends hidden.
+SET local_utc    | 24h       | off | -           | -           | local    | mon | +00:00
+SET weekend_utc  | 24h       | on  | -           | -           | exchange | mon | +00:00
+# Two sessions that touch at 17:00, a session that ends at midnight, and a
+# night session that starts after midnight.
+SET evening_530  | day+night | off | 09:00-17:00 | 17:00-23:30 | exchange | mon | +05:30
+SET late_utc     | day       | off | 18:00-00:00 | -           | exchange | mon | +00:00
+SET early_utc    | 24h       | off | 09:00-17:00 | 01:00-05:00 | sessions | mon | +00:00
+
+# ---------------------------------------------------------------------------
+# Settings that must be refused
+# ---------------------------------------------------------------------------
+
+# A Filtering choice needs the sessions it names.
+SETBAD filter_day_unset     | day       | off | -           | -           | exchange | mon | +00:00
+SETBAD filter_night_unset   | night     | off | 09:15-15:30 | -           | exchange | mon | +00:00
+SETBAD filter_both_no_night | day+night | off | 09:15-15:30 | -           | exchange | mon | +00:00
+SETBAD filter_both_no_day   | day+night | off | -           | 18:00-05:00 | exchange | mon | +00:00
+# Daily bars by session times need both sessions.
+SETBAD daily_one_session    | 24h       | off | 09:15-15:30 | -           | sessions | mon | +00:00
+SETBAD daily_no_session     | 24h       | off | -           | -           | sessions | mon | +00:00
+# The day session cannot cross midnight, and the sessions cannot overlap.
+SETBAD day_crosses_midnight | 24h       | off | 22:00-06:00 | -           | exchange | mon | +00:00
+SETBAD overlap_tail         | 24h       | off | 09:00-17:00 | 16:00-23:00 | exchange | mon | +00:00
+SETBAD overlap_wrap         | 24h       | off | 01:00-06:00 | 22:00-02:00 | exchange | mon | +00:00
+SETBAD overlap_inside       | 24h       | off | 09:00-17:00 | 10:00-11:00 | exchange | mon | +00:00
+# A session of no length is written 00:00-00:00 or "-", never another time twice.
+SETBAD day_no_length        | 24h       | off | 10:00-10:00 | -           | exchange | mon | +00:00
+SETBAD night_no_length      | 24h       | off | -           | 23:00-23:00 | exchange | mon | +00:00
+# Times and zones outside their form or range.
+SETBAD hour_24              | 24h       | off | 24:00-06:00 | -           | exchange | mon | +00:00
+SETBAD minute_60            | 24h       | off | 09:15-15:60 | -           | exchange | mon | +00:00
+SETBAD zone_step            | 24h       | off | -           | -           | exchange | mon | +05:20
+SETBAD zone_range           | 24h       | off | -           | -           | exchange | mon | +14:15
+SETBAD zone_form            | 24h       | off | -           | -           | exchange | mon | 0530
+
+# ---------------------------------------------------------------------------
+# Time frames
+# ---------------------------------------------------------------------------
+
+# Today's five saved values still load, and mean one of each.
+TF D | 1 day     | 1D | 1D | D
+TF W | 1 week    | 1W | 1W | W
+TF M | 1 month   | 1M | 1M | M
+TF Q | 1 quarter | 1Q | 1Q | Q
+TF Y | 1 year    | 1Y | 1Y | Y
+TF 1D | 1 day     | 1D | 1D | D
+TF 1W | 1 week    | 1W | 1W | W
+TF 1M | 1 month   | 1M | 1M | M
+TF 1Q | 1 quarter | 1Q | 1Q | Q
+TF 1Y | 1 year    | 1Y | 1Y | Y
+# 3 months is today's quarter and 12 months is today's year.
+TF 3M   | 3 month  | 3M   | 1Q   | Q
+TF 12M  | 12 month | 12M  | 1Y   | Y
+TF 6M   | 6 month  | 6M   | 6M   | -
+TF 3D   | 3 day    | 3D   | 3D   | -
+TF 365D | 365 day  | 365D | 365D | -
+TF 2W   | 2 week   | 2W   | 2W   | -
+TF 52W  | 52 week  | 52W  | 52W  | -
+# Ticks, seconds and ranges, at both ends of their limits.
+TF 1t     | 1 tick      | 1t     | 1t     | -
+TF 100t   | 100 tick    | 100t   | 100t   | -
+TF 10000t | 10000 tick  | 10000t | 10000t | -
+TF 1s     | 1 second    | 1s     | 1s     | -
+TF 30s    | 30 second   | 30s    | 30s    | -
+TF 3599s  | 3599 second | 3599s  | 3599s  | -
+TF 10r    | 10 range    | 10r    | 10r    | -
+TF 10000r | 10000 range | 10000r | 10000r | -
+# Lower-case m is minutes. Whole hours of minutes are hours.
+TF 1m    | 1 minute    | 1m    | 1m    | -
+TF 7m    | 7 minute    | 7m    | 7m    | -
+TF 60m   | 60 minute   | 60m   | 1h    | -
+TF 90m   | 90 minute   | 90m   | 90m   | -
+TF 120m  | 120 minute  | 120m  | 2h    | -
+TF 1380m | 1380 minute | 1380m | 23h   | -
+TF 1439m | 1439 minute | 1439m | 1439m | -
+TF 2h    | 2 hour      | 2h    | 2h    | -
+TF 23h   | 23 hour     | 23h   | 23h   | -
+
+# A count of zero, a leading zero, or a count past the unit's limit.
+TFERR 0D
+TFERR 0m
+TFERR 01m
+TFERR 007m
+TFERR 10001t
+TFERR 3600s
+TFERR 1440m
+TFERR 24h
+TFERR 366D
+TFERR 53W
+TFERR 13M
+TFERR 2Q
+TFERR 2Y
+TFERR 10001r
+TFERR 99999999999m
+# A unit that needs a count, a count with no unit, and letters in the wrong case.
+TFERR t
+TFERR s
+TFERR m
+TFERR h
+TFERR r
+TFERR 1
+TFERR 15
+TFERR 1d
+TFERR 1w
+TFERR q
+TFERR y
+TFERR 1H
+TFERR 1S
+TFERR 1T
+TFERR 1R
+TFERR 1x
+# Anything else around the count and the unit.
+TFERR 1 m
+TFERR -1m
+TFERR +1m
+TFERR 1.5h
+TFERR 1mm
+TFERR m1
+TFERR 1e3t
+
+# ---------------------------------------------------------------------------
+# The day a time belongs to ("Daily bars use")
+# ---------------------------------------------------------------------------
+
+# Exchange time: midnight to midnight on the market's clock, whatever the PC's.
+DAY neutral_utc | +00:00 | 2026-10-01T00:00:00+00:00        | 2026-10-01T00:00:00+00:00 | 2026-10-02T00:00:00+00:00 | 2026-10-01
+DAY neutral_utc | +00:00 | 2026-10-01T23:59:59.999999+00:00 | 2026-10-01T00:00:00+00:00 | 2026-10-02T00:00:00+00:00 | 2026-10-01
+DAY neutral_utc | -08:00 | 2026-10-01T03:00:00+00:00        | 2026-10-01T00:00:00+00:00 | 2026-10-02T00:00:00+00:00 | 2026-10-01
+DAY neutral_utc | +00:00 | 1969-12-31T23:59:59+00:00        | 1969-12-31T00:00:00+00:00 | 1970-01-01T00:00:00+00:00 | 1969-12-31
+DAY neutral_530 | +00:00 | 2026-10-01T02:00:00+05:30        | 2026-10-01T00:00:00+05:30 | 2026-10-02T00:00:00+05:30 | 2026-10-01
+# 20:00 UTC on 30 September is already 01:30 on 1 October on a +05:30 clock.
+DAY neutral_530 | +00:00 | 2026-09-30T20:00:00+00:00        | 2026-10-01T00:00:00+05:30 | 2026-10-02T00:00:00+05:30 | 2026-10-01
+DAY neutral_530 | +00:00 | 2026-09-30T18:29:59+00:00        | 2026-09-30T00:00:00+05:30 | 2026-10-01T00:00:00+05:30 | 2026-09-30
+# Local time: midnight to midnight on the PC's clock.
+DAY local_utc   | -08:00 | 2026-10-01T03:00:00+00:00        | 2026-09-30T00:00:00-08:00 | 2026-10-01T00:00:00-08:00 | 2026-09-30
+DAY local_utc   | +05:30 | 2026-09-30T19:00:00+00:00        | 2026-10-01T00:00:00+05:30 | 2026-10-02T00:00:00+05:30 | 2026-10-01
+# Session times: the day begins at the start of the night session (18:00) and
+# is known by the date on which its day session ends.
+DAY daynight_m5 | +00:00 | 2026-10-01T19:00:00-05:00        | 2026-10-01T18:00:00-05:00 | 2026-10-02T18:00:00-05:00 | 2026-10-02
+DAY daynight_m5 | +00:00 | 2026-10-02T10:00:00-05:00        | 2026-10-01T18:00:00-05:00 | 2026-10-02T18:00:00-05:00 | 2026-10-02
+DAY daynight_m5 | +00:00 | 2026-10-02T17:59:59-05:00        | 2026-10-01T18:00:00-05:00 | 2026-10-02T18:00:00-05:00 | 2026-10-02
+DAY daynight_m5 | +00:00 | 2026-10-02T18:00:00-05:00        | 2026-10-02T18:00:00-05:00 | 2026-10-03T18:00:00-05:00 | 2026-10-03
+DAY daynight_m5 | +00:00 | 2026-10-01T02:00:00-05:00        | 2026-09-30T18:00:00-05:00 | 2026-10-01T18:00:00-05:00 | 2026-10-01
+# A night session after midnight (01:00): the day and its day session share a date.
+DAY early_utc   | +00:00 | 2026-10-01T00:30:00+00:00        | 2026-09-30T01:00:00+00:00 | 2026-10-01T01:00:00+00:00 | 2026-09-30
+DAY early_utc   | +00:00 | 2026-10-01T01:00:00+00:00        | 2026-10-01T01:00:00+00:00 | 2026-10-02T01:00:00+00:00 | 2026-10-01
+
+# ---------------------------------------------------------------------------
+# What a chart shows (Filtering and Filter weekends)
+# ---------------------------------------------------------------------------
+
+# Show 24 hours: everything, a Saturday included.
+VIS neutral_utc | 2026-10-03T12:00:00+00:00 | shown
+VIS day_530_all | 2026-10-01T03:00:00+05:30 | shown
+VIS day_530_all | 2026-10-01T20:00:00+05:30 | shown
+# Day session only, 09:15 to 15:30 on a +05:30 clock.
+VIS day_530 | 2026-10-01T09:14:59+05:30        | hidden
+VIS day_530 | 2026-10-01T09:15:00+05:30        | shown
+VIS day_530 | 2026-10-01T15:29:59.999999+05:30 | shown
+VIS day_530 | 2026-10-01T15:30:00+05:30        | hidden
+VIS day_530 | 2026-10-01T03:45:00+00:00        | shown
+VIS day_530 | 2026-10-01T10:00:00+00:00        | hidden
+VIS day_530 | 2026-10-03T10:00:00+05:30        | shown
+VIS dayonly_m5 | 2026-10-01T10:00:00-05:00 | shown
+VIS dayonly_m5 | 2026-10-01T20:00:00-05:00 | hidden
+# A day session that ends at midnight.
+VIS late_utc | 2026-10-01T17:59:59+00:00 | hidden
+VIS late_utc | 2026-10-01T18:00:00+00:00 | shown
+VIS late_utc | 2026-10-01T23:59:59+00:00 | shown
+VIS late_utc | 2026-10-02T00:00:00+00:00 | hidden
+# Night session only, 18:00 to 05:00 across midnight.
+VIS night_m5 | 2026-10-01T10:00:00-05:00 | hidden
+VIS night_m5 | 2026-10-01T17:59:59-05:00 | hidden
+VIS night_m5 | 2026-10-01T18:00:00-05:00 | shown
+VIS night_m5 | 2026-10-02T00:00:00-05:00 | shown
+VIS night_m5 | 2026-10-02T04:59:59-05:00 | shown
+VIS night_m5 | 2026-10-02T05:00:00-05:00 | hidden
+# Day and night session only, on Monday 5 October 2026.
+VIS daynight_m5 | 2026-10-05T00:30:00-05:00 | shown
+VIS daynight_m5 | 2026-10-05T04:59:59-05:00 | shown
+VIS daynight_m5 | 2026-10-05T05:00:00-05:00 | hidden
+VIS daynight_m5 | 2026-10-05T09:29:59-05:00 | hidden
+VIS daynight_m5 | 2026-10-05T09:30:00-05:00 | shown
+VIS daynight_m5 | 2026-10-05T15:59:59-05:00 | shown
+VIS daynight_m5 | 2026-10-05T16:00:00-05:00 | hidden
+VIS daynight_m5 | 2026-10-05T17:59:59-05:00 | hidden
+VIS daynight_m5 | 2026-10-05T18:00:00-05:00 | shown
+VIS daynight_m5 | 2026-10-05T23:59:59-05:00 | shown
+# Two sessions that touch at 17:00 leave no gap there.
+VIS evening_530 | 2026-10-01T08:59:59+05:30 | hidden
+VIS evening_530 | 2026-10-01T16:59:59+05:30 | shown
+VIS evening_530 | 2026-10-01T17:00:00+05:30 | shown
+VIS evening_530 | 2026-10-01T23:29:59+05:30 | shown
+VIS evening_530 | 2026-10-01T23:30:00+05:30 | hidden
+# Filter weekends hides Saturday and Sunday on the market's clock.
+VIS weekend_utc | 2026-10-02T23:59:59+00:00 | shown
+VIS weekend_utc | 2026-10-03T00:00:00+00:00 | hidden
+VIS weekend_utc | 2026-10-04T23:59:59+00:00 | hidden
+VIS weekend_utc | 2026-10-05T00:00:00+00:00 | shown
+VIS weekend_utc | 1969-12-28T12:00:00+00:00 | hidden
+VIS weekend_utc | 1969-12-29T12:00:00+00:00 | shown
+VIS weekend_utc | 1970-01-03T12:00:00+00:00 | hidden
+# 04:59:59 UTC on Saturday is still Friday night on a -05:00 clock; one second
+# later it is Saturday there, and hidden although the night session runs.
+VIS daynight_m5 | 2026-10-02T19:00:00-05:00 | shown
+VIS daynight_m5 | 2026-10-03T04:59:59+00:00 | shown
+VIS daynight_m5 | 2026-10-03T05:00:00+00:00 | hidden
+VIS daynight_m5 | 2026-10-03T01:00:00-05:00 | hidden
+VIS daynight_m5 | 2026-10-04T19:00:00-05:00 | hidden
+VIS daynight_m5 | 2026-10-05T03:00:00+00:00 | hidden
+
+# ---------------------------------------------------------------------------
+# Bar boundaries
+# ---------------------------------------------------------------------------
+
+# No session set: bars are anchored at the day start, 00:00, 01:00 and on.
+BAR neutral_utc | +00:00 | 60m | 2026-10-01T00:00:00+00:00        | 2026-10-01T00:00:00+00:00 | 2026-10-01T01:00:00+00:00
+BAR neutral_utc | +00:00 | 60m | 2026-10-01T00:59:59.999999+00:00 | 2026-10-01T00:00:00+00:00 | 2026-10-01T01:00:00+00:00
+BAR neutral_utc | +00:00 | 60m | 2026-10-01T13:37:00+00:00        | 2026-10-01T13:00:00+00:00 | 2026-10-01T14:00:00+00:00
+BAR neutral_utc | +00:00 | 1h  | 2026-10-01T23:30:00+00:00        | 2026-10-01T23:00:00+00:00 | 2026-10-02T00:00:00+00:00
+BAR neutral_utc | +00:00 | 60m | 1969-12-31T23:30:00+00:00        | 1969-12-31T23:00:00+00:00 | 1970-01-01T00:00:00+00:00
+BAR neutral_utc | +00:00 | 7m  | 2026-10-01T00:20:00+00:00        | 2026-10-01T00:14:00+00:00 | 2026-10-01T00:21:00+00:00
+# 205 bars of 7 minutes end at 23:55, so the last bar of the day is 5 minutes,
+# and the next day starts again at 00:00.
+BAR neutral_utc | +00:00 | 7m  | 2026-10-01T23:58:00+00:00        | 2026-10-01T23:55:00+00:00 | 2026-10-02T00:00:00+00:00
+BAR neutral_utc | +00:00 | 7m  | 2026-10-02T00:03:00+00:00        | 2026-10-02T00:00:00+00:00 | 2026-10-02T00:07:00+00:00
+BAR neutral_utc | +00:00 | 5h  | 2026-10-01T21:00:00+00:00        | 2026-10-01T20:00:00+00:00 | 2026-10-02T00:00:00+00:00
+BAR neutral_utc | +00:00 | 23h | 2026-10-01T23:30:00+00:00        | 2026-10-01T23:00:00+00:00 | 2026-10-02T00:00:00+00:00
+BAR neutral_utc | +00:00 | 30s | 2026-10-01T10:00:45.5+00:00      | 2026-10-01T10:00:30+00:00 | 2026-10-01T10:01:00+00:00
+BAR neutral_utc | +00:00 | 1s  | 2026-10-01T10:00:45.999999+00:00 | 2026-10-01T10:00:45+00:00 | 2026-10-01T10:00:46+00:00
+BAR neutral_utc | +00:00 | 45s | 2026-10-01T00:01:00+00:00        | 2026-10-01T00:00:45+00:00 | 2026-10-01T00:01:30+00:00
+# The day start is midnight on the market's clock: 00:10 UTC is 05:40 at +05:30.
+BAR neutral_530 | +00:00 | 60m | 2026-10-01T00:10:00+00:00        | 2026-10-01T05:00:00+05:30 | 2026-10-01T06:00:00+05:30
+BAR neutral_530 | +00:00 | 4h  | 2026-10-01T22:00:00+05:30        | 2026-10-01T20:00:00+05:30 | 2026-10-02T00:00:00+05:30
+BAR neutral_530 | +00:00 | 1m  | 2026-10-01T09:15:30+05:30        | 2026-10-01T09:15:00+05:30 | 2026-10-01T09:16:00+05:30
+# With "local time" the day start is midnight on the PC's clock.
+BAR local_utc   | -08:00 | 5h  | 2026-10-01T10:00:00+00:00        | 2026-10-01T00:00:00-08:00 | 2026-10-01T05:00:00-08:00
+BAR local_utc   | +05:45 | 60m | 2026-10-01T00:00:00+00:00        | 2026-10-01T05:00:00+05:45 | 2026-10-01T06:00:00+05:45
+
+# A day session, 09:15 to 15:30. The design's own example: 60-minute bars run
+# 09:15, 10:15, 11:15, 12:15, 13:15, 14:15, and 15:15 to 15:30.
+BAR day_530_all | +00:00 | 60m | 2026-10-01T09:15:00+05:30        | 2026-10-01T09:15:00+05:30 | 2026-10-01T10:15:00+05:30
+BAR day_530_all | +00:00 | 60m | 2026-10-01T10:14:59+05:30        | 2026-10-01T09:15:00+05:30 | 2026-10-01T10:15:00+05:30
+BAR day_530_all | +00:00 | 60m | 2026-10-01T10:15:00+05:30        | 2026-10-01T10:15:00+05:30 | 2026-10-01T11:15:00+05:30
+BAR day_530_all | +00:00 | 60m | 2026-10-01T14:20:00+05:30        | 2026-10-01T14:15:00+05:30 | 2026-10-01T15:15:00+05:30
+BAR day_530_all | +00:00 | 60m | 2026-10-01T15:20:00+05:30        | 2026-10-01T15:15:00+05:30 | 2026-10-01T15:30:00+05:30
+# The Filtering choice hides rows; it does not move a boundary.
+BAR day_530     | +00:00 | 60m | 2026-10-01T12:30:00+05:30        | 2026-10-01T12:15:00+05:30 | 2026-10-01T13:15:00+05:30
+# Before the session the bars run from the day start and stop at 09:15; after
+# it they run from 15:30 and stop at the day end.
+BAR day_530_all | +00:00 | 60m | 2026-10-01T08:59:59+05:30        | 2026-10-01T08:00:00+05:30 | 2026-10-01T09:00:00+05:30
+BAR day_530_all | +00:00 | 60m | 2026-10-01T09:00:00+05:30        | 2026-10-01T09:00:00+05:30 | 2026-10-01T09:15:00+05:30
+BAR day_530_all | +00:00 | 60m | 2026-10-01T15:30:00+05:30        | 2026-10-01T15:30:00+05:30 | 2026-10-01T16:30:00+05:30
+BAR day_530_all | +00:00 | 60m | 2026-10-01T23:45:00+05:30        | 2026-10-01T23:30:00+05:30 | 2026-10-02T00:00:00+05:30
+# 53 bars of 7 minutes end at 15:26, so the last bar of the session is 4 minutes.
+BAR day_530_all | +00:00 | 7m  | 2026-10-01T15:29:00+05:30        | 2026-10-01T15:26:00+05:30 | 2026-10-01T15:30:00+05:30
+BAR day_530_all | +00:00 | 2h  | 2026-10-01T13:30:00+05:30        | 2026-10-01T13:15:00+05:30 | 2026-10-01T15:15:00+05:30
+BAR day_530_all | +00:00 | 2h  | 2026-10-01T15:16:00+05:30        | 2026-10-01T15:15:00+05:30 | 2026-10-01T15:30:00+05:30
+BAR day_530_all | +00:00 | 30s | 2026-10-01T09:15:29.999999+05:30 | 2026-10-01T09:15:00+05:30 | 2026-10-01T09:15:30+05:30
+
+# A day session and a night session that crosses midnight, with daily bars by
+# session times: the day starts at 18:00, so the night session is one segment
+# and a bar may cross midnight. The segments are 18:00 to 05:00, 05:00 to
+# 09:30, 09:30 to 16:00 and 16:00 to 18:00.
+BAR daynight_m5 | +00:00 | 90m | 2026-10-01T18:00:00-05:00        | 2026-10-01T18:00:00-05:00 | 2026-10-01T19:30:00-05:00
+BAR daynight_m5 | +00:00 | 60m | 2026-10-01T23:30:00-05:00        | 2026-10-01T23:00:00-05:00 | 2026-10-02T00:00:00-05:00
+BAR daynight_m5 | +00:00 | 60m | 2026-10-02T00:30:00-05:00        | 2026-10-02T00:00:00-05:00 | 2026-10-02T01:00:00-05:00
+BAR daynight_m5 | +00:00 | 4h  | 2026-10-02T00:30:00-05:00        | 2026-10-01T22:00:00-05:00 | 2026-10-02T02:00:00-05:00
+BAR daynight_m5 | +00:00 | 4h  | 2026-10-02T04:00:00-05:00        | 2026-10-02T02:00:00-05:00 | 2026-10-02T05:00:00-05:00
+BAR daynight_m5 | +00:00 | 4h  | 2026-10-02T05:00:00-05:00        | 2026-10-02T05:00:00-05:00 | 2026-10-02T09:00:00-05:00
+BAR daynight_m5 | +00:00 | 4h  | 2026-10-02T09:10:00-05:00        | 2026-10-02T09:00:00-05:00 | 2026-10-02T09:30:00-05:00
+BAR daynight_m5 | +00:00 | 4h  | 2026-10-02T15:00:00-05:00        | 2026-10-02T13:30:00-05:00 | 2026-10-02T16:00:00-05:00
+BAR daynight_m5 | +00:00 | 4h  | 2026-10-02T17:00:00-05:00        | 2026-10-02T16:00:00-05:00 | 2026-10-02T18:00:00-05:00
+BAR daynight_m5 | +00:00 | 4h  | 2026-10-02T18:00:00-05:00        | 2026-10-02T18:00:00-05:00 | 2026-10-02T22:00:00-05:00
+# The same sessions with daily bars by exchange time: the day starts at
+# midnight, so midnight cuts the night session in two.
+BAR night_m5    | +00:00 | 4h  | 2026-10-01T23:30:00-05:00        | 2026-10-01T22:00:00-05:00 | 2026-10-02T00:00:00-05:00
+BAR night_m5    | +00:00 | 4h  | 2026-10-02T00:30:00-05:00        | 2026-10-02T00:00:00-05:00 | 2026-10-02T04:00:00-05:00
+BAR night_m5    | +00:00 | 4h  | 2026-10-02T04:30:00-05:00        | 2026-10-02T04:00:00-05:00 | 2026-10-02T05:00:00-05:00
+
+# Two sessions that touch at 17:00, and a session that ends at midnight.
+BAR evening_530 | +00:00 | 3h  | 2026-10-01T16:00:00+05:30        | 2026-10-01T15:00:00+05:30 | 2026-10-01T17:00:00+05:30
+BAR evening_530 | +00:00 | 3h  | 2026-10-01T17:00:00+05:30        | 2026-10-01T17:00:00+05:30 | 2026-10-01T20:00:00+05:30
+BAR evening_530 | +00:00 | 3h  | 2026-10-01T23:40:00+05:30        | 2026-10-01T23:30:00+05:30 | 2026-10-02T00:00:00+05:30
+BAR late_utc    | +00:00 | 5h  | 2026-10-01T23:30:00+00:00        | 2026-10-01T23:00:00+00:00 | 2026-10-02T00:00:00+00:00
+# A night session after midnight with daily bars by session times: the day
+# starts at 01:00, so the last segment runs from 17:00 to 01:00 the next morning.
+BAR early_utc   | +00:00 | 4h  | 2026-10-01T00:30:00+00:00        | 2026-09-30T21:00:00+00:00 | 2026-10-01T01:00:00+00:00
+BAR early_utc   | +00:00 | 4h  | 2026-10-01T01:00:00+00:00        | 2026-10-01T01:00:00+00:00 | 2026-10-01T05:00:00+00:00

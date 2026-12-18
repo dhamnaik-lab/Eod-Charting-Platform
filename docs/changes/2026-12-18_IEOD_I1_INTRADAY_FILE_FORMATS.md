@@ -2,7 +2,7 @@
 
 ## Status
 
-**Open as a pull request; not merged.** Built on branch `feat/intraday-i1-file-formats` (cut from `main @ d390726`, which holds the [design](../plans/2026-12-18_IST_INTRADAY_TICK_TO_EOD_DESIGN.md), PR #272). Owner-approved ("Start phase I1"), 18 December 2026 IST. His word covers phase I1 only; phases I2-I8 each wait for his word. Starting I1 takes the design's decisions D1-D11 as they stand.
+**Merged on `main @ f2f4123` (PR #273, 18 December 2026 IST).** All nine GitHub checks passed on the pull request. Built on branch `feat/intraday-i1-file-formats` (cut from `main @ d390726`, which holds the [design](../plans/2026-12-18_IST_INTRADAY_TICK_TO_EOD_DESIGN.md), PR #272). Owner-approved ("Start phase I1"), 18 December 2026 IST. His word covers phase I1 only; phases I2-I8 each wait for his word. Starting I1 takes the design's decisions D1-D11 as they stand.
 
 **Backup:** none. The owner chose a cloud branch and pull request instead of editing on his PC, so `main` stays untouched until he merges.
 
@@ -52,10 +52,11 @@ The design fixes the byte layout. To refuse damaged files, the codec also enforc
 - `npm test`: PASS (367 files passed, 1 skipped; 2,784 tests passed, 1 skipped)
 - `git diff --check`: PASS
 - `cargo check` and `cargo test` inside the app crate: **not run in the cloud copy**, which lacks the system libraries the Tauri shell needs to compile. The module uses the standard library only, so it was compiled and tested alone. GitHub's "Rust Compile and Test CI" and "Rust Rustfmt CI" workflows compile and test it inside the crate on Linux and Windows for this pull request.
+- GitHub on PR #273: PASS. The Linux job ran the 17 tests inside the app crate (full suite: 1,623 passed, 0 failed) and the Windows x64 job ran the full suite too. The macOS and ARM jobs compile the crate and its tests and run one group of scanner tests only.
 - On-screen check on Windows: none applies; the app does not change.
 
 ## Owner steps
 
-1. Review and merge the pull request once GitHub's checks pass.
+1. Review and merge the pull request once GitHub's checks pass. **Done:** merged as `f2f4123`.
 2. Pull `main`. A rebuild of the portable build is not needed for this phase alone, because the app does not change.
-3. Say when to start phase I2 (intraday settings and the time frame model as pure functions).
+3. Say when to start phase I2 (intraday settings and the time frame model as pure functions). **Done:** he said "Start phase I2"; see the [phase I2 record](2026-12-18_IEOD_I2_INTRADAY_SETTINGS_TIME_FRAMES.md).
