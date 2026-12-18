@@ -25,7 +25,7 @@ use rusqlite::{Connection, OptionalExtension};
 use serde::{Deserialize, Serialize};
 
 use super::intraday_bar_build::{spike_marks, SpikeFilter};
-use super::intraday_bar_refresh::{read_spike_filter, stored_daily_bar_clock};
+use super::intraday_bar_refresh::read_spike_filter;
 use super::intraday_bar_store::{
     bar_file_months, bar_partition_name, bar_partition_path, read_bar_partition,
     read_partition_header, read_sourced_partition_state, tick_fingerprint, tick_headers_of_month,
@@ -37,6 +37,7 @@ use super::intraday_format::{
     IntradayStore, TickRecord, BAR_FLAG_BUILT_FROM_TICKS, BAR_FLAG_SPIKE_FILTERED, MICROS_PER_DAY,
     MICROS_PER_MINUTE,
 };
+use super::intraday_settings_store::stored_daily_bar_clock;
 use super::intraday_store::{
     read_tick_partition, tick_partition_names, tick_partition_path, INTRADAY_ROOT_DIR,
     INTRADAY_TICKS_DIR, TICK_FILE_EXTENSION,
@@ -1010,14 +1011,21 @@ impl<'a> Store<'a> {
     }
 }
 
-/// Reads one page with the database's own settings: the clock that cuts its
-/// days and its spike filter.
+/// Reads one page with the stored settings: the Intraday settings of the
+/// symbol's exchange name, or the database's when it has no copy of its own,
+/// and the database's spike filter.
 pub fn read_intraday_history(
     database_folder: &Path,
     connection: &Connection,
     input: &IntradayHistoryInput,
 ) -> Result<IntradayHistoryPage, String> {
-    let clock = stored_daily_bar_clock(connection)?;
+    let exchange = normalize_name(&input.exchange);
+    validate_exchange(&exchange)?;
+    let clock = stored_daily_bar_clock(
+        connection,
+        &exchange,
+        crate::runtime::pc_utc_offset_minutes(),
+    )?;
     let filter = read_spike_filter(connection)?;
     read_intraday_history_with(
         database_folder,

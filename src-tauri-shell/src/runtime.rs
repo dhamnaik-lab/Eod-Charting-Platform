@@ -127,6 +127,13 @@ pub fn log_runtime_event(app: &AppHandle, level: &str, message: &str, details: O
 /// AUD-L-02: runtime-log entry for data paths that have no `AppHandle`. It
 /// still prints to stderr for debug runs and tests, and appends to the runtime
 /// log once the app has resolved its runtime context.
+/// The PC's offset from UTC right now, in minutes. Intraday settings use it
+/// for "local time" daily bars (IEOD-01, design section 5.2).
+pub(crate) fn pc_utc_offset_minutes() -> i16 {
+    let seconds = Local::now().offset().local_minus_utc();
+    (seconds / 60).clamp(-720, 840) as i16
+}
+
 pub(crate) fn log_data_path_event(level: &str, message: &str) {
     eprintln!("[{level}] {message}");
     if let Some(log_file) = RUNTIME_LOG_FILE.get() {

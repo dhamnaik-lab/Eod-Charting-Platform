@@ -38,12 +38,11 @@ use super::intraday_format::{
     bar_partition_bounds_us, decode_bar_partition, encode_bar_partition, BarRecord, IntradayHeader,
     IntradayPartitionSpec, BAR_FLAG_BUILT_FROM_TICKS, BAR_FLAG_IMPORTED,
 };
+use super::intraday_settings_store::stored_daily_bar_clock;
 use super::intraday_store::{
     clear_import_staging, ensure_partition_state_table, import_staging_directory,
-    read_tick_partition, replace_file, tick_partition_path, write_synced_file,
-    INTRADAY_MARKET_TIME_ZONE_KEY, INTRADAY_ROOT_DIR,
+    read_tick_partition, replace_file, tick_partition_path, write_synced_file, INTRADAY_ROOT_DIR,
 };
-use super::intraday_time::parse_utc_offset;
 use super::price_store_operation_lock::{
     try_acquire_price_store_operation, PriceStoreOperationKind,
 };
@@ -65,18 +64,6 @@ pub fn read_spike_filter(connection: &Connection) -> Result<SpikeFilter, String>
 /// again the next time they are refreshed.
 pub fn write_spike_filter(connection: &Connection, filter: SpikeFilter) -> Result<(), String> {
     write_setting_value(connection, INTRADAY_SPIKE_FILTER_KEY, &filter.to_text())
-}
-
-/// The clock that cuts days for a database that has no stored Intraday
-/// settings yet: midnight to midnight on the stored market time zone, or on
-/// UTC when none is stored.
-pub fn stored_daily_bar_clock(connection: &Connection) -> Result<DailyBarClock, String> {
-    let offset_minutes = match read_setting_value(connection, INTRADAY_MARKET_TIME_ZONE_KEY)? {
-        Some(text) => parse_utc_offset(&text)
-            .map_err(|error| format!("The stored market time zone cannot be read. {error}"))?,
-        None => 0,
-    };
-    Ok(DailyBarClock::neutral(offset_minutes))
 }
 
 /// What happens when an imported bar differs from the imported bar that is
@@ -645,6 +632,41 @@ pub fn refresh_intraday_bars(
                 &symbol,
                 None,
                 clock,
+                Some(cancel),
+                &mut report,
+            )?;
+            if report.cancelled {
+                break;
+            }
+        }
+        Ok(report)
+    })
+}
+
+/// Brings every built daily file of a database in line with the stored
+/// Intraday settings, each exchange name with its own clock. Called after the
+/// settings change: "Daily bars use", the market time zone and "Daily charts
+/// read" decide what a built daily file holds and whether one is kept.
+///
+/// A file whose settings did not change is left as it is. Setting `cancel`
+/// stops the work between two bar files. The caller must not hold the
+/// price-store operation lock.
+pub fn refresh_intraday_bars_with_stored_settings(
+    database_folder: &Path,
+    connection: &Connection,
+    pc_utc_offset_minutes: i16,
+    cancel: &AtomicBool,
+) -> Result<BarRefreshReport, String> {
+    with_refresh_lock(database_folder, connection, |store| {
+        let mut report = BarRefreshReport::default();
+        for (exchange, symbol) in intraday_symbols(database_folder)? {
+            let clock = stored_daily_bar_clock(connection, &exchange, pc_utc_offset_minutes)?;
+            refresh_symbol_locked(
+                store,
+                &exchange,
+                &symbol,
+                None,
+                &clock,
                 Some(cancel),
                 &mut report,
             )?;
