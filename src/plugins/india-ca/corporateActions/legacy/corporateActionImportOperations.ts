@@ -1,4 +1,5 @@
 import { approvedInHistory, type RecordOutcome } from './corporateActionApprovalReports';
+import type { confirmationForReview } from '../workflow/approvalConfirmation';
 import type {
   CorporateActionImportListInput,
   CorporateActionImportRow,
@@ -802,6 +803,7 @@ export interface OfficialImportApplyReceipt {
 /** Existing approval authority only. No retries on ambiguous write outcomes. */
 export async function applyReviewedCorporateActionBatches(input: {
   api: ExactImportApi & Pick<DesktopApi, 'approveCorporateActionImports'>;
+  confirmationForBatch?: ReturnType<typeof confirmationForReview>;
   rows: CorporateActionImportRow[];
   expectedDatabasePath: string;
   shouldContinue?: () => boolean;
@@ -826,11 +828,14 @@ export async function applyReviewedCorporateActionBatches(input: {
   for (let index=0;index<batches.length;index+=1) {
     assertPreparationCurrent(shouldContinue);
     const batch=batches[index];
+    const confirmation = input.confirmationForBatch?.(batch);
     onProgress?.({stage:'applying',completed:receipt.processed,total:ids.length,message:`Applying batch ${index+1}/${batches.length}. ${detail()}`});
     attempted.push(...batch);
     input.recordOutcome?.(batch,'Unknown');
     try {
-      const result: CorporateActionImportBulkApprovalResult = await api.approveCorporateActionImports({importIds:batch, expectedDatabasePath});
+      const result: CorporateActionImportBulkApprovalResult = await api.approveCorporateActionImports({
+        importIds:batch, expectedDatabasePath, ...(confirmation && { confirmation }),
+      });
       assertPreparationCurrent(shouldContinue);
       const resultIds=[...result.results.map((r)=>r.importRecord.id),...result.errors.map((e)=>e.importId)];
       const wanted = new Set(batch);

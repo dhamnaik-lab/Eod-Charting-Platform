@@ -77,6 +77,7 @@ legacy_ca_commands![
     corporate_action_imports::list_corporate_action_event_identities,
     corporate_action_imports::preview_corporate_action_repairs,
     corporate_action_imports::preview_split_bonus_reconciliation,
+    corporate_action_imports::preview_corporate_action_history,
     corporate_action_imports::approve_corporate_action_import,
     corporate_action_imports::approve_corporate_action_import_with_isin_mismatch,
     corporate_action_imports::approve_corporate_action_import_with_price_validation_exception,

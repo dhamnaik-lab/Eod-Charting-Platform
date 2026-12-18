@@ -18,9 +18,27 @@ export interface CaPendingTypeSummary {
   rows: CaPendingByType[];
 }
 
+type PendingRow = Pick<CorporateActionImportRow, 'id' | 'actionType' | 'reviewStatus' | 'approvedCorporateActionId'> &
+  Partial<CorporateActionImportRow>;
+
+export function savedImportDecision(row: PendingRow) {
+  const d = row.decision;
+  return d?.policyVersion === 'CA_IMPORT_V1' && d.sourceImportId === row.id &&
+    d.componentId === `${row.id}:${row.actionType}` && d.ledgerActionId === row.approvedCorporateActionId
+    ? d : null;
+}
+
+// Both the table and the complete-queue totals use the same presentation.
+// Keep the existing Later exclusions (including non-equity wording) and legacy rows.
+export function pendingPresentation(row: PendingRow) {
+  const decision = savedImportDecision(row);
+  if (decision?.outcome === 'DEFERRED' || isLaterCorporateAction(row)) return 'later';
+  if (decision ? decision.outcome === 'INFORMATIONAL' : isInformationalCorporateAnnouncement(row)) return 'informational';
+  return 'ordinary';
+}
+
 export function summarizeCaPendingByType(
-  pendingRows: readonly (Pick<CorporateActionImportRow, 'id' | 'actionType' | 'reviewStatus' | 'approvedCorporateActionId'> &
-    Partial<Pick<CorporateActionImportRow, 'instrumentIsActive' | 'purposeRaw' | 'cashAmount' | 'factor' | 'priceFactor' | 'ratioNum' | 'ratioDen' | 'oldFaceValue' | 'newFaceValue'>>)[],
+  pendingRows: readonly PendingRow[],
   readyIds: ReadonlySet<number>,
 ): CaPendingTypeSummary {
   const counts = new Map<CorporateActionImportActionType, CaPendingByType>(
@@ -36,8 +54,9 @@ export function summarizeCaPendingByType(
     const known = counts.has(row.actionType);
     const item = counts.get(known ? row.actionType : 'OTHER')!;
     item.pending += 1;
-    if (isLaterCorporateAction(row)) item.later += 1;
-    else if (isInformationalCorporateAnnouncement(row)) item.informational += 1;
+    const presentation = pendingPresentation(row);
+    if (presentation === 'later') item.later += 1;
+    else if (presentation === 'informational') item.informational += 1;
     else if (known && readyIds.has(row.id)) item.ready += 1;
     else item.blocked += 1;
   }

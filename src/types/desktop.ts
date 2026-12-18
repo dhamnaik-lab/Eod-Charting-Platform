@@ -432,12 +432,20 @@ export interface CorporateActionRevocationResult {
   message: string;
 }
 
+export interface CorporateActionConfirmation {
+  confirmedAt: string;
+  mode: 'selected' | 'all-ready' | 'direct';
+  items: { importId: number; fingerprint: string }[];
+}
+
 export interface CorporateActionImportApprovalInput {
+  confirmation?: CorporateActionConfirmation;
   importId: number;
   expectedDatabasePath: string;
 }
 
 export interface CorporateActionImportBulkApprovalInput {
+  confirmation?: CorporateActionConfirmation;
   importIds: number[];
   expectedDatabasePath: string;
 }
@@ -481,6 +489,7 @@ export interface CorporateActionImportResolveInput {
 }
 
 export interface CorporateActionImportExceptionalApprovalInput {
+  confirmation?: CorporateActionConfirmation;
   importId: number;
   reason: string;
   expectedDatabasePath: string;
@@ -669,7 +678,37 @@ export interface NseCurrentUniverseSyncResult {
   message: string;
 }
 
+/** Read-only source assessment. Never an approval grant or a financial eligibility result. */
+export interface CorporateActionImportDecision {
+  policyVersion: 'CA_IMPORT_V1';
+  reviewFingerprint: string;
+  databaseId: string;
+  eventKey: string;
+  sourceImportId: number;
+  componentId: string;
+  ledgerActionId: number | null;
+  evidenceId: number | null;
+  scanId: number | null;
+  scanStatus: string | null;
+  closesObserved: boolean;
+  financialEligibility: 'NOT_ASSESSED';
+  outcome: 'DEFERRED' | 'INFORMATIONAL' | 'LINKED' | 'RECHECK' | 'REVIEW';
+  primaryReason: string;
+  secondaryBlockers: string[];
+  owner: string;
+  nextAction: string;
+  retryTrigger: string;
+  indicativeShareFactor: number | null;
+  indicativePriceFactor: number | null;
+  actor: string | null;
+  approvalRoute: string | null;
+  confirmationReceiptId: string | null;
+  confirmedAt: string | null;
+  approvalEffect: 'CREATED' | 'LINKED_EXISTING' | null;
+}
+
 export interface CorporateActionImportRow {
+  decision?: CorporateActionImportDecision | null;
   /** Fresh backend proof; never substitutes for the official source symbol. */
   verifiedAdjustmentTarget?: string | null;
   /** Exact symbol/exchange instrument metadata; absent means unknown. */
@@ -2495,6 +2534,7 @@ export interface DesktopBridgeApi {
     input: CorporateActionEventIdentityListInput,
   ): Promise<CorporateActionEventIdentityListResult>;
   previewSplitBonusReconciliation(input: CorporateActionReconciliationPreflightInput): Promise<CorporateActionReconciliationPreflightResult>;
+  previewCorporateActionHistory(expectedDatabasePath: string): Promise<CorporateActionHistoricalReport>;
   previewCorporateActionRepairs(
     input: CorporateActionRepairPreviewInput,
   ): Promise<CorporateActionRepairPreviewResult>;
@@ -2640,6 +2680,30 @@ declare global {
 }
 
 // R1-A read-only diagnostic contract. No mutation authority.
+export interface CorporateActionHistoricalReport {
+  databasePath: string;
+  databaseId: string;
+  build: { buildNumber?: string } | null;
+  ruleVersion: string;
+  coverage: { exchange: string; source: string; earliest: string; latest: string; ranges: number }[];
+  eventCount: number;
+  componentCount: number;
+  approvedLinkCount: number;
+  revokedActionCount: number;
+  sourceOutcomes: Record<string, number>;
+  ledgerOutcomes: Record<string, number>;
+  imports: {
+    importId: number; exchange: string; symbol: string | null; actionType: string;
+    exDate: string | null; reviewStatus: string; decision: CorporateActionImportDecision;
+  }[];
+  ledger: {
+    actionId: number; exchange: string; symbol: string; actionType: string; exDate: string;
+    storedFactor: number | null; importIds: number[]; outcome: 'CONFLICTING' | 'OUTSIDE_CURRENT_POLICY' | 'MISSING_EVIDENCE' | 'REPRODUCIBLE';
+    reason: string; owner: string; nextAction: string; comparisonFactor: number | null;
+    previousDate: string | null; previousClose: number | null;
+  }[];
+}
+
 export interface CorporateActionReconciliationPreflightInput {
   importIds: number[];
   expectedDatabasePath: string;
