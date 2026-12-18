@@ -1,0 +1,129 @@
+import { renderToStaticMarkup } from 'react-dom/server';
+import { describe, expect, it } from 'vitest';
+import type { CorporateActionImportRow } from '@/platform';
+import { pendingPresentation, summarizeCaPendingByType } from '../legacy/corporateActionAllTypeReadinessSummary';
+import { ClassicApprovalReview } from '../workspace/CorporateActionClassicWorkspace';
+import { classicSelection, groupClassicActionRows } from '../workspace/corporateActionClassicModel';
+import { decisionEvidence, historyDecisionLabel, ImportDecisionDetails } from '../workspace/importDecision';
+import { confirmationForReview } from '../workflow/approvalConfirmation';
+import { applyReviewedCorporateActionBatches } from '../legacy/corporateActionImportOperations';
+
+function split(): CorporateActionImportRow {
+  return {
+    id: 7, actionType: 'SPLIT', symbol: 'ABC', exchange: 'NSE', exDate: '2026-04-01',
+    purposeRaw: 'Stock split', source: 'NSE', evidenceSources: ['NSE'], factor: 5,
+    sourceFile: null, isin: 'INE000000001', bseScripCode: null, companyName: null,
+    recordDate: null, ratioNum: 5, ratioDen: 1, oldFaceValue: 5, newFaceValue: 1,
+    cashAmount: null, priceFactor: null, message: null, importedAt: '2026-03-30', approvedAt: null,
+    evidenceCount: 1, latestEvidenceCapturedAt: null, latestEvidenceSourceLocator: null, latestEvidenceNote: null,
+    parseStatus: 'PARSED', reviewStatus: 'PENDING', approvedCorporateActionId: null,
+    decision: {
+      databaseId: 'db-1', eventKey: 'source-v1:abc', componentId: '7:SPLIT', sourceImportId: 7,
+      ledgerActionId: null, evidenceId: 12, scanId: 34, scanStatus: 'MATCHED', closesObserved: true,
+      policyVersion: 'CA_IMPORT_V1', financialEligibility: 'NOT_ASSESSED', outcome: 'RECHECK',
+      primaryReason: 'VALIDATION_REQUIRED', secondaryBlockers: [], nextAction: 'Run validation.',
+      retryTrigger: 'Validation completed', owner: 'App', indicativeShareFactor: 5, indicativePriceFactor: 0.2,
+      reviewFingerprint: 'a'.repeat(64), confirmedAt: null, approvalEffect: null,
+      approvalRoute: null, actor: null, confirmationReceiptId: null,
+    },
+  };
+}
+
+describe('stored import decisions in the normal workflow', () => {
+  it('freezes evidence per click and refuses missing, mixed or out-of-scope rows', () => {
+    const row = split();
+    const at = '2026-12-18T06:00:00.000Z';
+    const send = confirmationForReview([row], 'direct', at);
+    row.decision!.reviewFingerprint = 'b'.repeat(64);
+    expect(send([7])).toEqual({mode: 'direct', confirmedAt: at, items: [{importId: 7, fingerprint: 'a'.repeat(64)}]});
+    expect(() => send([8])).toThrow();
+    expect(() => send([7,7])).toThrow();
+    expect(() => confirmationForReview([{...row,decision:null}], 'selected', at)).toThrow();
+    const other = {...row,id:8,decision:{...row.decision!,databaseId:'other',sourceImportId:8,componentId:'8:SPLIT'}};
+    expect(() => confirmationForReview([row,other], 'all-ready', at)).toThrow();
+  });
+
+  it('sends only the confirmed IDs and the original click time on each batch', async () => {
+    const at = '2026-12-18T06:00:00.000Z';
+    const rows = Array.from({length:101}, (_,i) => {
+      const row = split();
+      row.id = i+1;
+      row.decision = {...row.decision!,sourceImportId:row.id,componentId:`${row.id}:SPLIT`};
+      return row;
+    });
+    const batches: number[][] = [];
+    await applyReviewedCorporateActionBatches({
+      rows, expectedDatabasePath:'fixture', confirmationForBatch:confirmationForReview(rows,'all-ready',at),
+      api: {
+        getCorporateActionImportsByIds: async ({importIds}) => rows.filter(row=>importIds.includes(row.id)),
+        approveCorporateActionImports: async ({importIds,confirmation}) => {
+          expect(confirmation?.mode).toBe('all-ready');
+          expect(confirmation?.confirmedAt).toBe(at);
+          expect(confirmation?.items.map(item=>item.importId)).toEqual(importIds);
+          batches.push(importIds);
+          return {requested:importIds.length,approved:0,alreadyApproved:0,linkedExisting:0,
+            failed:importIds.length,results:[],errors:importIds.map(importId=>({importId,message:'blocked'})),message:'blocked'};
+        },
+      }, onReconcile:()=>{}, refresh:async()=>{}, reload:async()=>{},
+    });
+    expect(batches.map(batch=>batch.length)).toEqual([100,1]);
+  });
+
+  it('shows the attributed route and link outcome without inventing an actor', () => {
+    const row = split();
+    row.reviewStatus = 'APPROVED';
+    row.approvedCorporateActionId = 42;
+    row.decision = {...row.decision!, ledgerActionId:42, outcome:'LINKED', approvalRoute:'Selected Ready',
+      confirmationReceiptId:'abc123',confirmedAt:'2026-12-18T06:00:00.000Z',approvalEffect:'LINKED_EXISTING'};
+    expect(decisionEvidence(row)).toContain('Linked to existing adjustment');
+    expect(decisionEvidence(row)).toContain('Actor unknown · approval route Selected Ready · confirmation receipt abc123');
+  });
+
+  it('uses one presentation for a deferred dividend and totals even with both closes', () => {
+    const row = split();
+    row.actionType = 'DIVIDEND';
+    row.decision = { ...row.decision!, componentId: '7:DIVIDEND', outcome: 'DEFERRED',
+      primaryReason: 'B1_DEFERRED', secondaryBlockers: ['ISIN_MISMATCH'], owner: 'Policy owner',
+      nextAction: 'Leave pending.', retryTrigger: 'Policy review', indicativeShareFactor: null, indicativePriceFactor: null };
+    expect(pendingPresentation(row)).toBe('later');
+    expect(summarizeCaPendingByType([row, row], new Set([7])).totals).toEqual({
+      pending: 1, later: 1, informational: 0, ready: 0, blocked: 0,
+    });
+    const details = renderToStaticMarkup(<ImportDecisionDetails row={row} ready={false} />);
+    for (const text of ['deferred by policy', 'Conflicting ISIN', 'Policy owner', 'Leave pending.',
+      'Policy review', 'both closes observed', 'does not establish financial eligibility']) expect(details).toContain(text);
+  });
+
+  it('does not promote a matched scan and carries the same evidence into exact review', () => {
+    const row = split();
+    expect(summarizeCaPendingByType([row], new Set()).totals.ready).toBe(0);
+    const groups = (ready: boolean) => groupClassicActionRows([{ record: row, ready,
+      category: ready ? 'ready' : 'review', terms: '1 to 5', status: ready ? 'Ready' : 'Checking' }]);
+    expect(classicSelection(groups(false), [7], null)).toBeNull();
+    const review = classicSelection(groups(true), [7], null)!;
+    const preview = renderToStaticMarkup(<ClassicApprovalReview database="example" review={review} evidence={decisionEvidence} />);
+    const details = renderToStaticMarkup(<ImportDecisionDetails row={row} ready />);
+    for (const text of ['source-v1:abc', 'db-1', '7:SPLIT', 'CA_IMPORT_V1', 'evidence #12', 'scan #34']) {
+      expect(preview).toContain(text);
+      expect(details).toContain(text);
+    }
+    expect(details).toContain('volume × 5');
+    expect(details).not.toContain('Run validation.');
+  });
+
+  it('keeps historical attribution unknown and ignores stale or absent records', () => {
+    const row = split();
+    row.reviewStatus = 'APPROVED';
+    row.approvedCorporateActionId = 42;
+    expect(decisionEvidence(row)).toBe('');
+    row.decision = { ...row.decision!, ledgerActionId: 42, outcome: 'LINKED', primaryReason: 'RECORDED_LINK' };
+    expect(decisionEvidence(row)).toContain('Actor unknown · approval route unknown · confirmation receipt unknown');
+    expect(historyDecisionLabel(row)).toBe('Approved');
+    row.decision = { ...row.decision, outcome: 'REVIEW', primaryReason: 'MISSING_LEDGER_ACTION' };
+    expect(historyDecisionLabel(row)).toContain('missing from history');
+    row.id = 8;
+    expect(decisionEvidence(row)).toBe('');
+    delete row.decision;
+    expect(renderToStaticMarkup(<ImportDecisionDetails row={row} ready={false} />)).toBe('');
+  });
+});

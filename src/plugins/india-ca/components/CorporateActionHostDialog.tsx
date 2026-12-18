@@ -16,6 +16,7 @@ import { IdentitySourceHealth } from '@/plugins/india-ca/corporateActions/identi
 import { IdentityPreviewTable } from '@/plugins/india-ca/corporateActions/identity/IdentityPreviewTable';
 import { identityHasActionableChanges, identityHealthSummary, identityPreviewState } from '@/plugins/india-ca/corporateActions/identity/identityImportModel';
 import { CorporateActionReconciliationPanel } from '@/plugins/india-ca/corporateActions/reconciliation/CorporateActionReconciliationPanel';
+import { HistoricalReconciliationReport } from '@/plugins/india-ca/corporateActions/reconciliation/HistoricalReconciliationReport';
 import { CorporateActionRevokePanel } from '@/plugins/india-ca/corporateActions/workspace/CorporateActionRevokePanel';
 import { CorporateActionClassicWorkspace, CorporateActionClassicDialog, ClassicApprovalReview } from '@/plugins/india-ca/corporateActions/workspace/CorporateActionClassicWorkspace';
 import { CorporateActionWorkspace, type CorporateActionSection } from '@/plugins/india-ca/corporateActions/workspace/CorporateActionWorkspace';
@@ -24,7 +25,8 @@ import { CorporateActionMaintenanceWorkspace, type CorporateActionMaintenanceSec
 import { pluginHost } from '@/plugins/hostRuntime';
 import { CLASSIC_ACTION_TYPES, classicSelection, groupClassicActionRows,
   type ClassicActionRow, type ClassicStatus } from '@/plugins/india-ca/corporateActions/workspace/corporateActionClassicModel';
-import { isInformationalCorporateAnnouncement } from '@/plugins/india-ca/corporateActions/legacy/corporateActionAnnouncementClassification';
+import { decisionEvidence, historyDecisionLabel, ImportDecisionDetails } from '@/plugins/india-ca/corporateActions/workspace/importDecision';
+import { confirmationForReview } from '@/plugins/india-ca/corporateActions/workflow/approvalConfirmation';
 import { APPROVAL_HISTORY_PAGE_SIZE, appendApprovalHistoryPage, describeDividendDispatchFailure, formatApprovalTime,
   approvalStates, beginApprovalReport, outcomeIds, readApprovalReport, saveApprovalReport, reconcileUnknown, refreshDividendCharts,
   type ApprovalReport, type RecordOutcome } from '@/plugins/india-ca/corporateActions/legacy/corporateActionApprovalReports';
@@ -136,7 +138,7 @@ import {
   retainCachedCorporateActionPendingReviewForDatabase,
   setCachedCorporateActionPendingReview,
 } from '@/plugins/india-ca/corporateActions/legacy/corporateActionSessionCache';
-import { summarizeCaPendingByType, formatCaPendingTypeReport } from '@/plugins/india-ca/corporateActions/legacy/corporateActionAllTypeReadinessSummary';
+import { summarizeCaPendingByType, formatCaPendingTypeReport, pendingPresentation } from '@/plugins/india-ca/corporateActions/legacy/corporateActionAllTypeReadinessSummary';
 import {
   IDENTITY_RECOVERY_DOCUMENTS,
   type IdentityRecoveryDocument,
@@ -3025,6 +3027,7 @@ function UnifiedCorporateActions({
     try {
       const result = await api.approveCorporateActionImportWithIsinMismatch({
         importId: resolveTargetRow.id,
+        confirmation: confirmationForReview([resolveTargetRow], 'direct', new Date().toISOString())([resolveTargetRow.id]),
         reason,
         expectedDatabasePath: activeDatabasePath ?? '',
       });
@@ -3085,6 +3088,7 @@ function UnifiedCorporateActions({
     try {
       const result = await api.approveCorporateActionImportWithPriceValidationException({
         importId: priceExceptionTargetRow.id,
+        confirmation: confirmationForReview([priceExceptionTargetRow], 'direct', new Date().toISOString())([priceExceptionTargetRow.id]),
         reason,
         expectedDatabasePath: activeDatabasePath ?? '',
       });
@@ -3341,9 +3345,11 @@ function UnifiedCorporateActions({
     selectedRows: CorporateActionImportRow[], databasePath: string,
     shouldContinue: () => boolean, onProgress: (progress: OfficialImportOperationProgress) => void,
     recordOutcome: RecordOutcome,
+    confirmationForBatch: ReturnType<typeof confirmationForReview>,
   ) => {
     if (!api || selectedRows.length === 0 || !shouldContinue()) return;
     const receipt = await applyReviewedCorporateActionBatches({
+      confirmationForBatch,
       api, rows: selectedRows, expectedDatabasePath: databasePath, shouldContinue, onProgress, recordOutcome,
       reloadRecovered: async row => {
         const symbol = row.verifiedAdjustmentTarget || row.symbol;
@@ -3391,10 +3397,13 @@ function UnifiedCorporateActions({
     const failureMessages: string[] = [];
     setBusy(true);
     try {
+      const confirmationForBatch = confirmationForReview(uniqueRows, 'direct', new Date().toISOString());
       for (let index = 0; index < batches.length; index += 1) {
         const batch = batches[index];
         setStatus(`Approving recommended identities: batch ${index + 1}/${batches.length} (${batch.length} row(s)); ${totals.requested}/${uniqueRows.length} processed...`);
-        const result = await api.approveRecommendedCorporateActionIsinMismatches({ importIds: batch, expectedDatabasePath: activeDatabasePath ?? '' });
+        const result = await api.approveRecommendedCorporateActionIsinMismatches({
+          importIds: batch, expectedDatabasePath: activeDatabasePath ?? '', confirmation: confirmationForBatch(batch),
+        });
         totals.requested += result.requested;
         totals.approved += result.approved;
         totals.linkedExisting += result.linkedExisting;
@@ -3630,7 +3639,9 @@ function UnifiedCorporateActions({
         });
         if (!shouldContinue()) return;
         mergeOfficialValidationRows(checked.validationRows, checked.validationImportIds);
-        completedApprovalSummary = await approveOfficialImportRows(checked.rows, confirmation.databasePath, shouldContinue, report, recordOutcome) ?? null;
+        const confirmationForBatch = confirmationForReview(checked.rows, confirmation.mode, recovery.at);
+        completedApprovalSummary = await approveOfficialImportRows(checked.rows, confirmation.databasePath,
+          shouldContinue, report, recordOutcome, confirmationForBatch) ?? null;
       }
       if (!shouldContinue()) return;
       // Keep the full prepared queue while refreshing charts. A list read using
@@ -5260,15 +5271,16 @@ function UnifiedCorporateActions({
     const readyIds = new Set(eligibleImportRows.map(row => row.id));
     return importRows.map(row => {
       const existing = existingDividendByImportId[row.id]?.row === row ? existingDividendByImportId[row.id] : undefined;
-      const later = isLaterCorporateAction(row);
+      const presentation = pendingPresentation(row);
+      const later = presentation === 'later';
       const ready = !later && !busy && !existing && readyIds.has(row.id);
       const disposition = officialDividendPreparedScopeDispositionByImportId.get(row.id);
       let label = officialImportUserStatus(row,latestScanByImportId.get(row.id),officialPreparationErrors[row.id],officialPreparationComplete,true);
       let category: ClassicStatus = 'review';
-      if (row.reviewStatus === 'APPROVED' || row.approvedCorporateActionId != null) { label='Approved';category='approved'; }
+      if (row.reviewStatus === 'APPROVED' || row.approvedCorporateActionId != null) { label=historyDecisionLabel(row);category='approved'; }
       else if (existing) { label='Already Processed';category='processed'; }
       else if (later) { label=deferredCorporateActionReason(row, label);category='later'; }
-      else if (isInformationalCorporateAnnouncement(row)) { label='Informational';category='informational'; }
+      else if (presentation === 'informational') { label='Informational';category='informational'; }
       else if (busy || !officialPreparationComplete) { label=busy?'Checking…':'Not validated';category='checking'; }
       else if (ready) { label='Ready';category='ready'; }
       else {
@@ -5378,6 +5390,7 @@ function UnifiedCorporateActions({
     onToggleMany={(ids,checked)=>{setSelectedImportIds(old=>{const next=new Set(old);for(const id of ids){if(checked)next.add(id);else next.delete(id);}return next;});setOfficialApprovalConfirmation(null);}} onFilterChange={clearClassicSelection}
     onApprove={(mode,ids)=>void requestOfficialImportApproval(mode,ids)}
     renderDetails={row=><>
+      <ImportDecisionDetails row={row} ready={classicRows.some(item => item.record === row && item.ready)} />
       <dl><dt>ISIN</dt><dd>{row.isin??'Unavailable'}</dd><dt>Official purpose</dt><dd>{row.purposeRaw}</dd>
         <dt>Source evidence</dt><dd style={{whiteSpace:'pre-wrap',overflowWrap:'anywhere'}}>{formatCorporateImportEvidenceTitle(row)}</dd></dl>
       <p>{officialPreparationErrors[row.id]??row.message}</p>
@@ -7106,7 +7119,7 @@ function UnifiedCorporateActions({
           <CorporateActionClassicDialog title="Confirm Corporate Action approval" onClose={()=>{if(!busy)setOfficialApprovalConfirmation(null);}}>
             <p>{officialApprovalConfirmation.mode === 'selected' ? 'Selected Ready actions' : 'All filtered Ready actions'} · review every entry below.</p>
             <ClassicApprovalReview database={officialApprovalConfirmation.databasePath} review={officialApprovalConfirmation.review}
-              evidence={formatCorporateImportEvidenceTitle} />
+              evidence={row => [formatCorporateImportEvidenceTitle(row), decisionEvidence(row)].filter(Boolean).join('\n')} />
             <p>Only these reviewed actions will be submitted. The app rechecks the active database, source evidence and prices before writing.</p>
             <p>Ready does not mean approved. Charts refresh after a successful approval.</p>
             <div style={buttonRowStyle}><button type="button" disabled={busy} onClick={()=>setOfficialApprovalConfirmation(null)}>Cancel</button>
@@ -7186,6 +7199,7 @@ function UnifiedCorporateActions({
             {recentApprovalReport && !recentApprovalReport.hasMore && !recentApprovalReport.error && !recentApprovalsLoading ? <p>End of saved approval history.</p> : null}
           </>:null}
           {classicReport === 'reconciliation' && (api && hasDatabase ? <>
+            {activeDatabasePath && <HistoricalReconciliationReport key={activeDatabasePath} api={api} databasePath={activeDatabasePath} />}
             <p>Scope follows the Actions Type and Find filters. Use Pending and deferred records to narrow the scope.</p>
             <CorporateActionReconciliationPanel api={api} databasePath={activeDatabasePath} importIds={visibleImportRows.map(row=>row.id)}
               generation={officialPreparationGenerationRef.current} scopeRevision={importRows} onClose={() => changeReport('types')} />
@@ -7265,6 +7279,7 @@ function corporateActionApprovalFingerprint(
   scan?: CorporateActionScanResultRow,
 ): string {
   return JSON.stringify({
+    reviewFingerprint: row.decision?.reviewFingerprint ?? null,
     id: row.id,
     exchange: row.exchange,
     symbol: row.symbol,

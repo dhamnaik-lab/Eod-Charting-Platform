@@ -2,7 +2,7 @@ import type { AppInfo, DesktopBridgeApi } from '@/types/desktop';
 
 export type {
   IdentityApplyProgress,
-  CorporateActionReconciliationPreflightInput, CorporateActionReconciliationPreflightResult,
+  CorporateActionReconciliationPreflightInput, CorporateActionReconciliationPreflightResult, CorporateActionHistoricalReport,
   CorporateActionReconciliationPreflightRow, CorporateActionReconciliationBlocker,
   CorporateActionRevocationPreview, CorporateActionRevocationPreviewInput,
   CorporateActionRevocationInput, CorporateActionRevocationResult,
@@ -409,6 +409,7 @@ export type DesktopApi = Pick<
   | 'listCorporateActionEventIdentities'
   | 'previewCorporateActionRepairs'
   | 'previewSplitBonusReconciliation'
+  | 'previewCorporateActionHistory'
   | 'approveCorporateActionImport'
   | 'approveCorporateActionImportWithIsinMismatch'
   | 'approveCorporateActionImportWithPriceValidationException'

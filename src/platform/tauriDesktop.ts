@@ -473,6 +473,9 @@ export function getTauriDesktopApi(): DesktopApi | null {
     previewSplitBonusReconciliation: async (input) => {
       return tauriInvoke('preview_split_bonus_reconciliation', { input });
     },
+    previewCorporateActionHistory: async (expectedDatabasePath) => {
+      return tauriInvoke('preview_corporate_action_history', { expectedDatabasePath });
+    },
     previewCorporateActionRepairs: async (input) => {
       return tauriInvoke('preview_corporate_action_repairs', { input });
     },

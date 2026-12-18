@@ -38,6 +38,14 @@ Audit UI/performance owners: [transient tile hover](src/features/charts/chartHov
 
 Short repository-relative map of active entry points. Design details belong to [Architecture](ARCHITECTURE_CURRENT_EOD_CHARTING_PLATFORM.md); verification and gaps belong to [Feature status](FEATURE_STATUS_MATRIX_EOD_CHARTING_PLATFORM.md).
 
+The [Corporate Actions independent operation plan](docs/plans/2026-12-18_IST_CA_INDEPENDENT_OPERATION_PLAN.md) covers historical accuracy, identity, adjusted-file recovery, eligibility, incremental validation, daily use and Windows acceptance.
+
+CA-01 includes the [inventory](docs/audits/2026-12-18_IST_CA_01A.md), [adjustment replay](docs/audits/2026-12-18_IST_CA_01B.md) and [decision record and checks](docs/changes/2026-12-18_IST_CA_01C.md). The [India rules](crates/eod-plugin-india-ca/src/import_decision.rs), [database projection](src-tauri-shell/src/database/corporate_action_imports/import_decision.rs) and [Details and preview text](src/plugins/india-ca/corporateActions/workspace/importDecision.tsx) share the versioned decision.
+
+CA-01C confirmation evidence runs from the [reviewed selection](src/plugins/india-ca/corporateActions/workflow/approvalConfirmation.ts) to the [transactional receipt](src-tauri-shell/src/database/corporate_action_imports/import_decision/receipt.rs).
+
+The full [historical reconciliation report](docs/changes/2026-12-18_IST_CA_01_EXIT.md) uses a [read-only backend](src-tauri-shell/src/database/corporate_action_imports/historical_report.rs) and a [renderer report](src/plugins/india-ca/corporateActions/reconciliation/HistoricalReconciliationReport.tsx).
+
 Corporate Actions A1: [identity findings and evidence limits](docs/plans/2026-11-08_CA_A1_IDENTITY_FINDINGS.md), with the GUJGASLTD fail-closed regression in [dated-chain tests](src-tauri-shell/src/database/corporate_action_imports/dated_symbol_chain/tests.rs).
 
 Corporate Actions reconciliation performance is documented in the [scan lookup index record](docs/changes/2026-11-15_1836_IST_CA_RECONCILIATION_SCAN_INDEX.md).

@@ -1827,7 +1827,7 @@ fn safe_database_name(name: &str) -> bool {
         .iter()
         .any(|suffix| name.to_ascii_lowercase().ends_with(suffix))
 }
-fn validate_database_path(folder: &Path) -> AppResult<PathBuf> {
+pub(super) fn validate_database_path(folder: &Path) -> AppResult<PathBuf> {
     if !folder.is_absolute() {
         return Err("Active database folder must be absolute.".into());
     }
@@ -1868,7 +1868,7 @@ fn validate_database_path(folder: &Path) -> AppResult<PathBuf> {
     }
     Ok(resolved)
 }
-fn open_validated_read_only(db: &Path) -> AppResult<Connection> {
+pub(super) fn open_validated_read_only(db: &Path) -> AppResult<Connection> {
     // Windows canonicalize() adds \\?\ to a local drive path. It is an OS
     // namespace prefix, not a SQLite URI authority; remove it only for X:\ paths.
     let display = db.to_string_lossy();
@@ -1907,7 +1907,10 @@ fn build_identity() -> String {
     )
 }
 
-fn expected_context_path(folder: &Path, expected: &str) -> Result<String, (&'static str, String)> {
+pub(super) fn expected_context_path(
+    folder: &Path,
+    expected: &str,
+) -> Result<String, (&'static str, String)> {
     let canonical = folder.canonicalize().map_err(|_| {
         (
             "DATABASE_PATH_REJECTED",

@@ -11,7 +11,11 @@ mod bse_fetch;
 mod bse_identity_mapping;
 pub(crate) mod classification_refresh;
 mod dividend_validation_cache;
+mod historical_report;
 mod identity_recheck;
+mod import_decision;
+use import_decision::receipt::{self, ApprovalRequest};
+pub use import_decision::ReviewedImport;
 pub(crate) mod informational_closure;
 pub(crate) mod simple_cash_dividend_evidence;
 #[cfg(test)]
@@ -701,13 +705,13 @@ pub async fn backfill_historical_capital_actions_batch(
 pub async fn list_corporate_action_imports(
     app: AppHandle,
     input: Option<CorporateActionImportListInput>,
-) -> AppResult<Vec<CorporateActionImportRow>> {
+) -> AppResult<Vec<ReviewedImport>> {
     let app_handle = app.clone();
     tauri::async_runtime::spawn_blocking(move || {
         // Pagination shares the initialized active connection; do not rerun
         // schema/identity preparation for every page.
         super::with_active_connection(&app_handle, |connection| {
-            list_import_rows(connection, input.as_ref())
+            import_decision::snapshot(connection, |c| list_import_rows(c, input.as_ref()))
         })?
         .ok_or_else(|| "Open a database before listing corporate action imports.".to_string())
     })
@@ -720,7 +724,7 @@ pub async fn list_corporate_action_imports(
 pub async fn get_corporate_action_imports_by_ids(
     app: AppHandle,
     input: CorporateActionImportLookupInput,
-) -> AppResult<Vec<CorporateActionImportRow>> {
+) -> AppResult<Vec<ReviewedImport>> {
     validate_exact_import_lookup_ids(&input.import_ids)?;
     // Resolve/bind the active folder before dispatch. Never open the caller's path directly.
     let folder_path = resolve_active_database_folder(&app)?.ok_or_else(|| {
@@ -729,7 +733,9 @@ pub async fn get_corporate_action_imports_by_ids(
     verify_import_lookup_database(&folder_path, &input.expected_database_path)?;
     tauri::async_runtime::spawn_blocking(move || {
         let connection = open_read_only_connection_for_folder(&folder_path)?;
-        read_import_rows_by_ids(&connection, &input.import_ids)
+        import_decision::snapshot(&connection, |c| {
+            read_import_rows_by_ids(c, &input.import_ids)
+        })
     })
     .await
     .map_err(|error| error.to_string())?
@@ -838,10 +844,15 @@ fn resolve_reviewed_corporate_action_database(
 #[tauri::command]
 pub async fn approve_corporate_action_import(
     app: AppHandle,
-    input: CorporateActionImportApprovalInput,
+    input: ApprovalRequest<CorporateActionImportApprovalInput>,
 ) -> AppResult<CorporateActionImportApprovalResult> {
+    let ApprovalRequest {
+        input,
+        confirmation,
+    } = input;
     let app_handle = app.clone();
     tauri::async_runtime::spawn_blocking(move || {
+        let reviewed = receipt::bind(confirmation.as_ref(), &[input.import_id], "single")?;
         let _price_store_operation_permit = try_acquire_corporate_action_manual_operation()?;
         let folder_path =
             resolve_reviewed_corporate_action_database(&app_handle, &input.expected_database_path)?;
@@ -859,7 +870,13 @@ pub async fn approve_corporate_action_import(
             action,
         );
         let result = ledger.execute(&grant, || {
-            approve_corporate_action_import_holding_permit(&connection, &folder_path, &input, true)
+            approve_corporate_action_import_holding_permit(
+                &connection,
+                &folder_path,
+                &input,
+                true,
+                reviewed,
+            )
         })?;
         refresh_adjusted_eod_for_approval_result(&folder_path, &connection, &result);
         invalidate_cached_db_stats(&app_handle, &folder_path)?;
@@ -880,10 +897,15 @@ pub async fn approve_corporate_action_import(
 #[tauri::command]
 pub async fn approve_corporate_action_import_with_isin_mismatch(
     app: AppHandle,
-    input: CorporateActionImportExceptionalApprovalInput,
+    input: ApprovalRequest<CorporateActionImportExceptionalApprovalInput>,
 ) -> AppResult<CorporateActionImportApprovalResult> {
+    let ApprovalRequest {
+        input,
+        confirmation,
+    } = input;
     let app_handle = app.clone();
     tauri::async_runtime::spawn_blocking(move || {
+        let reviewed = receipt::bind(confirmation.as_ref(), &[input.import_id], "isin")?;
         let _price_store_operation_permit = try_acquire_corporate_action_manual_operation()?;
         let folder_path =
             resolve_reviewed_corporate_action_database(&app_handle, &input.expected_database_path)?;
@@ -901,11 +923,13 @@ pub async fn approve_corporate_action_import_with_isin_mismatch(
         );
         let result = ledger.execute(&grant, || {
             run_connection_transaction(&connection, |connection| {
-                approve_corporate_action_import_with_isin_mismatch_internal(
-                    connection,
-                    &folder_path,
-                    &input,
-                )
+                receipt::apply(connection, reviewed, input.import_id, || {
+                    approve_corporate_action_import_with_isin_mismatch_internal(
+                        connection,
+                        &folder_path,
+                        &input,
+                    )
+                })
             })
         })?;
         refresh_adjusted_eod_for_approval_result(&folder_path, &connection, &result);
@@ -927,10 +951,15 @@ pub async fn approve_corporate_action_import_with_isin_mismatch(
 #[tauri::command]
 pub async fn approve_corporate_action_import_with_price_validation_exception(
     app: AppHandle,
-    input: CorporateActionImportExceptionalApprovalInput,
+    input: ApprovalRequest<CorporateActionImportExceptionalApprovalInput>,
 ) -> AppResult<CorporateActionImportApprovalResult> {
+    let ApprovalRequest {
+        input,
+        confirmation,
+    } = input;
     let app_handle = app.clone();
     tauri::async_runtime::spawn_blocking(move || {
+        let reviewed = receipt::bind(confirmation.as_ref(), &[input.import_id], "price")?;
         let _price_store_operation_permit = try_acquire_corporate_action_manual_operation()?;
         let folder_path =
             resolve_reviewed_corporate_action_database(&app_handle, &input.expected_database_path)?;
@@ -948,11 +977,13 @@ pub async fn approve_corporate_action_import_with_price_validation_exception(
         );
         let result = ledger.execute(&grant, || {
             run_connection_transaction(&connection, |connection| {
-                approve_corporate_action_import_with_price_validation_exception_internal(
-                    connection,
-                    &folder_path,
-                    &input,
-                )
+                receipt::apply(connection, reviewed, input.import_id, || {
+                    approve_corporate_action_import_with_price_validation_exception_internal(
+                        connection,
+                        &folder_path,
+                        &input,
+                    )
+                })
             })
         })?;
         refresh_adjusted_eod_for_approval_result(&folder_path, &connection, &result);
@@ -974,10 +1005,15 @@ pub async fn approve_corporate_action_import_with_price_validation_exception(
 #[tauri::command]
 pub async fn approve_corporate_action_imports(
     app: AppHandle,
-    input: CorporateActionImportBulkApprovalInput,
+    input: ApprovalRequest<CorporateActionImportBulkApprovalInput>,
 ) -> AppResult<CorporateActionImportBulkApprovalResult> {
+    let ApprovalRequest {
+        input,
+        confirmation,
+    } = input;
     let app_handle = app.clone();
     tauri::async_runtime::spawn_blocking(move || {
+        let reviewed = receipt::bind(confirmation.as_ref(), &input.import_ids, "ordinary")?;
         let _price_store_operation_permit = try_acquire_corporate_action_manual_operation()?;
         let folder_path =
             resolve_reviewed_corporate_action_database(&app_handle, &input.expected_database_path)?;
@@ -995,7 +1031,13 @@ pub async fn approve_corporate_action_imports(
             action,
         );
         let result = ledger.execute(&grant, || {
-            approve_corporate_action_imports_holding_permit(&connection, &folder_path, &input, true)
+            approve_corporate_action_imports_holding_permit(
+                &connection,
+                &folder_path,
+                &input,
+                true,
+                reviewed,
+            )
         })?;
         refresh_adjusted_eod_for_bulk_approval_result(&folder_path, &connection, &result);
         invalidate_cached_db_stats(&app_handle, &folder_path)?;
@@ -1299,10 +1341,15 @@ fn map_simple_cash_dividend_write_stage_result(
 #[tauri::command]
 pub async fn approve_recommended_corporate_action_isin_mismatches(
     app: AppHandle,
-    input: CorporateActionImportBulkApprovalInput,
+    input: ApprovalRequest<CorporateActionImportBulkApprovalInput>,
 ) -> AppResult<CorporateActionImportBulkApprovalResult> {
+    let ApprovalRequest {
+        input,
+        confirmation,
+    } = input;
     let app_handle = app.clone();
     tauri::async_runtime::spawn_blocking(move || {
+        let reviewed = receipt::bind(confirmation.as_ref(), &input.import_ids, "recommended")?;
         let _price_store_operation_permit = try_acquire_corporate_action_manual_operation()?;
         let folder_path =
             resolve_reviewed_corporate_action_database(&app_handle, &input.expected_database_path)?;
@@ -1323,6 +1370,7 @@ pub async fn approve_recommended_corporate_action_isin_mismatches(
                 &connection,
                 &folder_path,
                 &input,
+                reviewed,
             )
         })?;
         refresh_adjusted_eod_for_bulk_approval_result(&folder_path, &connection, &result);
@@ -5798,6 +5846,7 @@ fn approve_corporate_action_import_internal(
         folder_path,
         input,
         route_permit.is_some(),
+        None,
     )
 }
 
@@ -5834,6 +5883,7 @@ fn approve_corporate_action_import_holding_permit(
     folder_path: &Path,
     input: &CorporateActionImportApprovalInput,
     price_store_permit_held: bool,
+    reviewed: Option<receipt::Reviewed<'_>>,
 ) -> AppResult<CorporateActionImportApprovalResult> {
     verify_import_lookup_database(folder_path, &input.expected_database_path)?;
     run_connection_transaction(connection, |connection| {
@@ -5842,7 +5892,9 @@ fn approve_corporate_action_import_holding_permit(
             &[input.import_id],
             price_store_permit_held,
         )?;
-        approve_ordinary_import_without_transaction(connection, folder_path, input.import_id)
+        receipt::apply(connection, reviewed, input.import_id, || {
+            approve_ordinary_import_without_transaction(connection, folder_path, input.import_id)
+        })
     })
 }
 
@@ -5937,6 +5989,7 @@ fn approve_corporate_action_imports_internal(
         folder_path,
         input,
         route_permit.is_some(),
+        None,
     )
 }
 
@@ -5945,6 +5998,7 @@ fn approve_corporate_action_imports_holding_permit(
     folder_path: &Path,
     input: &CorporateActionImportBulkApprovalInput,
     price_store_permit_held: bool,
+    reviewed: Option<receipt::Reviewed<'_>>,
 ) -> AppResult<CorporateActionImportBulkApprovalResult> {
     verify_import_lookup_database(folder_path, &input.expected_database_path)?;
     let mut seen = HashSet::new();
@@ -5982,7 +6036,9 @@ fn approve_corporate_action_imports_holding_permit(
                 .execute_batch("SAVEPOINT corporate_action_import_bulk_item")
                 .map_err(|error| error.to_string())?;
 
-            match approve_ordinary_import_without_transaction(connection, folder_path, *import_id) {
+            match receipt::apply(connection, reviewed, *import_id, || {
+                approve_ordinary_import_without_transaction(connection, folder_path, *import_id)
+            }) {
                 Ok(result) => {
                     connection
                         .execute_batch("RELEASE SAVEPOINT corporate_action_import_bulk_item")
@@ -6057,6 +6113,7 @@ fn approve_recommended_corporate_action_isin_mismatches_internal(
     connection: &Connection,
     folder_path: &Path,
     input: &CorporateActionImportBulkApprovalInput,
+    reviewed: Option<receipt::Reviewed<'_>>,
 ) -> AppResult<CorporateActionImportBulkApprovalResult> {
     verify_import_lookup_database(folder_path, &input.expected_database_path)?;
     let mut seen = HashSet::new();
@@ -6086,7 +6143,7 @@ fn approve_recommended_corporate_action_isin_mismatches_internal(
             connection
                 .execute_batch("SAVEPOINT corporate_action_recommended_isin_item")
                 .map_err(|error| error.to_string())?;
-            let item_result = (|| {
+            let item_result = receipt::apply(connection, reviewed, *import_id, || {
                 let import_row = get_import_row(connection, *import_id)?;
                 let reason = build_recommended_isin_exception_reason(connection, &import_row)?
                     .ok_or_else(|| {
@@ -6102,7 +6159,7 @@ fn approve_recommended_corporate_action_isin_mismatches_internal(
                         expected_database_path: input.expected_database_path.clone(),
                     },
                 )
-            })();
+            });
             match item_result {
                 Ok(result) => {
                     connection
@@ -11042,6 +11099,7 @@ mod tests {
                 &connection,
                 other.path(),
                 &bulk,
+                None,
             )
             .unwrap_err(),
             approve_corporate_action_import_with_isin_mismatch_internal(
@@ -11202,7 +11260,7 @@ mod tests {
             .unwrap();
     }
 
-    fn create_nse_resolution_tables(connection: &Connection) {
+    pub(super) fn create_nse_resolution_tables(connection: &Connection) {
         connection
             .execute_batch(
                 "
@@ -18622,6 +18680,14 @@ pub async fn preview_split_bonus_reconciliation(
     input: CorporateActionReconciliationPreflightInput,
 ) -> AppResult<CorporateActionReconciliationPreflightResult> {
     reconciliation_preflight::preview_split_bonus_reconciliation_internal(app, input).await
+}
+
+#[tauri::command]
+pub async fn preview_corporate_action_history(
+    app: AppHandle,
+    expected_database_path: String,
+) -> AppResult<historical_report::HistoricalReport> {
+    historical_report::preview(app, expected_database_path).await
 }
 
 // Focused unit tests are pure: no physical SQLite, broker, app or CA writes.
