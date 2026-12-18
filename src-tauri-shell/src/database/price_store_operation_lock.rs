@@ -11,6 +11,8 @@ pub(crate) enum PriceStoreOperationKind {
     ManualImport,
     QuoteMutation,
     DatabaseDeletion,
+    /// IEOD-01 phase I3: an intraday import writes tick files and their index rows.
+    IntradayImport,
     #[cfg(feature = "plugin-india-ca")]
     LegacyDuplicateRepair,
 }

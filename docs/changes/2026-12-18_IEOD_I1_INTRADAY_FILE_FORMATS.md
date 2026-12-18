@@ -32,7 +32,7 @@ The design fixes the byte layout. To refuse damaged files, the codec also enforc
 7. Ticks lie inside the partition, are sorted by time, and carry sequence 0 for the first record at a time, then 1, 2 and so on. The price is above zero. Side is 0, 1 or 2 and every other flag bit is zero.
 8. Bars lie inside the partition, start on whole minutes, and are in strictly rising order, one per minute at most. A missing minute stays missing: no bar is invented. Prices are above zero, the high and low hold the open and close, and a bar is either built from ticks (trade count 1 or more) or imported (trade count 0, no spike-filter flag). Flag bit 2 stays zero.
 
-**For the owner to know:** as the design says, the CRC-32 covers the records, not the header. A damaged header is caught by the checks in rules 1 to 5 where they apply; a changed price scale that is still a valid scale is not caught. If the header should be covered too, that is a format change to decide before phase I3 writes the first real file.
+**For the owner to know:** as the design said at the time, the CRC-32 covered the records, not the header. A damaged header was caught by the checks in rules 1 to 5 where they apply; a changed price scale that is still a valid scale was not caught. **Settled on 18 December 2026:** the owner chose to cover the header too. Phase I3 stores a CRC-32 of header bytes 0..100 in bytes 100..104 and refuses a file whose header does not match it; see the [phase I3 record](2026-12-18_IEOD_I3_TICK_CSV_IMPORT.md). The description of the header in this record is the form phase I1 merged.
 
 ## Tests
 

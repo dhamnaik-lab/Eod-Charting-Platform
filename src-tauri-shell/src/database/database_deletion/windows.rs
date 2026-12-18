@@ -21,6 +21,8 @@ const CORE_MANAGED_DB_DIRS: &[&str] = &[
     "eod_adjusted",
     "reference-data",
     "manual_import_recovery",
+    // IEOD-01 phase I3: `<db>/intraday/` holds the tick store and its import staging folder.
+    "intraday",
 ];
 
 fn handle(file: &File) -> HANDLE {
@@ -542,6 +544,7 @@ mod p2a2_tests {
             "EOD_ADJUSTED",
             "reference-data",
             "manual_import_recovery",
+            "intraday",
         ] {
             assert!(
                 managed_root_entry_with_registry(OsStr::new(core_dir), db, true, &registry),

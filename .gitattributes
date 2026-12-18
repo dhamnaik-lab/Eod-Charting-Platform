@@ -1,3 +1,6 @@
 # Captured exchange responses are byte-exact test fixtures; their SHA-256 is pinned in
 # src-tauri-shell/src/bhavcopy/index_fallback/tests.rs. Never convert their line endings.
 src-tauri-shell/src/bhavcopy/index_fallback/fixtures/** -text
+
+# The tick CSV fixture is a byte-exact cut of a real file. Never convert its line endings.
+src-tauri-shell/src/database/fixtures/** -text

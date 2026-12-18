@@ -2,7 +2,7 @@
 
 ## Status
 
-**Open as a pull request; not merged.** Built on branch `feat/intraday-i2-settings-timeframes` (cut from `main @ f2f4123`, which holds phase I1, PR #273). Owner-approved ("Start phase I2"), 18 December 2026 IST. His word covers phase I2 only; phases I3-I8 each wait for his word. Decisions D1-D11 of the [design](../plans/2026-12-18_IST_INTRADAY_TICK_TO_EOD_DESIGN.md) stand as written.
+**Merged on `main @ a3444f1` (PR #274, 18 December 2026 IST).** All nine GitHub checks passed on the pull request. Built on branch `feat/intraday-i2-settings-timeframes` (cut from `main @ f2f4123`, which holds phase I1, PR #273). Owner-approved ("Start phase I2"), 18 December 2026 IST. His word covers phase I2 only; phases I3-I8 each wait for his word. Decisions D1-D11 of the [design](../plans/2026-12-18_IST_INTRADAY_TICK_TO_EOD_DESIGN.md) stand as written.
 
 **Backup:** none. The owner chose a cloud branch and pull request instead of editing on his PC, so `main` stays untouched until he merges.
 
@@ -84,11 +84,12 @@ Each expected value was worked out by hand and not copied from a program's outpu
 - `npm test`: PASS (369 files passed, 1 skipped; 2,799 tests passed, 1 skipped)
 - `npm run build:renderer`: PASS
 - `git diff --check`: PASS
-- `cargo check` and `cargo test` inside the app crate: **not run in the cloud copy**, which lacks the system libraries the Tauri shell needs to compile. The new module uses the standard library and `intraday_format.rs` only, so the two were compiled and tested alone. GitHub's "Rust Compile and Test CI" and "Rust Rustfmt CI" workflows compile and test them inside the crate for this pull request. Do not call them passed until GitHub shows it.
+- `cargo check` and `cargo test` inside the app crate: **not run in the cloud copy**, which lacks the system libraries the Tauri shell needs to compile. The new module uses the standard library and `intraday_format.rs` only, so the two were compiled and tested alone. GitHub's "Rust Compile and Test CI" and "Rust Rustfmt CI" workflows compile and test them inside the crate for this pull request.
+- GitHub on PR #274: PASS (all nine checks).
 - On-screen check on Windows: none applies; the app does not change.
 
 ## Owner steps
 
-1. Review and merge the pull request once GitHub's checks pass.
+1. Review and merge the pull request once GitHub's checks pass. **Done:** merged as `a3444f1`.
 2. Pull `main`. A rebuild of the portable build is not needed for this phase alone, because the app does not change.
-3. Say when to start phase I3 (tick CSV import). Two points wait for his word: whether the file checksum should also cover the header, before phase I3 writes the first real file (see the [phase I1 record](2026-12-18_IEOD_I1_INTRADAY_FILE_FORMATS.md)); and the weekend point above, before phase I6.
+3. Say when to start phase I3 (tick CSV import). **Done:** he said "Start I3, header covered", which also settles that the file checksum covers the header; see the [phase I3 record](2026-12-18_IEOD_I3_TICK_CSV_IMPORT.md). The weekend point above still waits for his word, before phase I6.
