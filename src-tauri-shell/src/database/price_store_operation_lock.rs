@@ -13,6 +13,9 @@ pub(crate) enum PriceStoreOperationKind {
     DatabaseDeletion,
     /// IEOD-01 phase I3: an intraday import writes tick files and their index rows.
     IntradayImport,
+    /// IEOD-01 phase I4: 1-minute bar files and built daily files are brought
+    /// in line with their ticks outside an import.
+    IntradayBarRefresh,
     #[cfg(feature = "plugin-india-ca")]
     LegacyDuplicateRepair,
 }

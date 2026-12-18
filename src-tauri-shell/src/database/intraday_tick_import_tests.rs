@@ -221,17 +221,21 @@ fn request(
     }
 }
 
+/// The limits of an import that stores ticks and leaves the 1-minute bars
+/// out, so that these tests see the tick store alone. The bars an import
+/// builds are tested in `intraday_bar_import_tests.rs`.
+fn ticks_only() -> TickImportLimits {
+    TickImportLimits {
+        skip_bar_build: true,
+        ..TickImportLimits::default()
+    }
+}
+
 fn import(
     database: &TestDatabase,
     request: &TickImportRequest,
 ) -> Result<TickImportReport, String> {
-    import_tick_csv(
-        database.root(),
-        &database.connection,
-        request,
-        &AtomicBool::new(false),
-        &mut |_| {},
-    )
+    import_with_limits(database, request, &ticks_only())
 }
 
 fn import_with_limits(
@@ -316,6 +320,7 @@ fn the_sample_cut_is_stored_as_the_design_says() {
             partitions_written: 5,
             partitions_unchanged: 0,
             market_time_zone_set: Some("+00:00".to_string()),
+            bars: BarRefreshReport::default(),
         }
     );
 
@@ -514,7 +519,7 @@ fn a_cancel_leaves_no_partial_file() {
         },
         &TickImportLimits {
             max_buffered_rows: 10_000,
-            ..TickImportLimits::default()
+            ..ticks_only()
         },
     )
     .unwrap();
@@ -983,7 +988,7 @@ fn size_decimals_are_stored_and_stay_the_same_for_a_symbol() {
     );
     assert_refused(
         import(&database, &request(&next_day, "XCH", None, 0, 0)),
-        "ABC on XCH already has ticks stored with 3 size decimals, and this import asks for 0",
+        "ABC on XCH already has ticks or bars stored with 3 size decimals, and this import asks for 0",
     );
     assert_eq!(tree(database.root()), before);
 
@@ -998,7 +1003,7 @@ fn size_decimals_are_stored_and_stay_the_same_for_a_symbol() {
     );
     assert_refused(
         import(&database, &request(&same_day, "XCH", None, 0, 0)),
-        "already has ticks stored with 3 size decimals",
+        "already has ticks or bars stored with 3 size decimals",
     );
     assert_eq!(tree(database.root()), before);
 
@@ -1102,7 +1107,7 @@ fn a_failure_while_saving_leaves_whole_files_and_a_true_table() {
         &request(&path, "CRYPTO", None, 0, 0),
         &TickImportLimits {
             fail_publish_after: Some(2),
-            ..TickImportLimits::default()
+            ..ticks_only()
         },
     );
     assert_refused(result, "2 of 5 day files were saved whole");
@@ -1183,7 +1188,8 @@ fn the_import_holds_the_price_store_lock_and_gives_it_back() {
     let phases: Vec<TickImportPhase> = busy_during_import.iter().map(|(phase, _)| *phase).collect();
     assert_eq!(phases.first(), Some(&TickImportPhase::Reading));
     assert!(phases.contains(&TickImportPhase::Preparing));
-    assert_eq!(phases.last(), Some(&TickImportPhase::Publishing));
+    assert!(phases.contains(&TickImportPhase::Publishing));
+    assert_eq!(phases.last(), Some(&TickImportPhase::BuildingBars));
     assert!(phases.windows(2).all(|pair| pair[0] as u8 <= pair[1] as u8));
 
     // Afterwards the lock is free again, also after a refused import.
@@ -1230,15 +1236,28 @@ fn progress_counts_rows_and_day_files() {
         .map(|progress| progress.partitions_done)
         .collect();
     assert_eq!(preparing, [0, 1, 2, 3, 4, 5]);
+    let publishing: Vec<u64> = seen
+        .iter()
+        .filter(|progress| progress.phase == TickImportPhase::Publishing)
+        .map(|progress| progress.partitions_done)
+        .collect();
+    assert_eq!(publishing, [0, 1, 2, 3, 4, 5]);
+    // The five days lie in one month, so one bar file is brought up to date.
+    let building: Vec<(u64, u64)> = seen
+        .iter()
+        .filter(|progress| progress.phase == TickImportPhase::BuildingBars)
+        .map(|progress| (progress.partitions_done, progress.partitions_total))
+        .collect();
+    assert_eq!(building, [(0, 1), (1, 1)]);
     assert_eq!(
         seen.last(),
         Some(&TickImportProgress {
-            phase: TickImportPhase::Publishing,
+            phase: TickImportPhase::BuildingBars,
             rows_read: 85,
             bytes_read: bytes_total,
             bytes_total,
-            partitions_done: 5,
-            partitions_total: 5,
+            partitions_done: 1,
+            partitions_total: 1,
         })
     );
 }
@@ -1322,7 +1341,7 @@ fn leftovers_of_a_stopped_import_and_a_stale_table_are_put_right() {
         &request(&path, "CRYPTO", None, 0, 0),
         &TickImportLimits {
             max_buffered_rows: 7,
-            ..TickImportLimits::default()
+            ..ticks_only()
         },
     )
     .unwrap();
@@ -1344,7 +1363,7 @@ fn moving_trades_through_staging_files_gives_the_same_store() {
             &request(&path, "CRYPTO", None, 0, 0),
             &TickImportLimits {
                 max_buffered_rows,
-                ..TickImportLimits::default()
+                ..ticks_only()
             },
         )
         .unwrap();
@@ -1380,7 +1399,7 @@ fn moving_trades_through_staging_files_gives_the_same_store() {
         &request(&path, "XCH", None, 0, 0),
         &TickImportLimits {
             max_buffered_rows: 2,
-            ..TickImportLimits::default()
+            ..ticks_only()
         },
     )
     .unwrap();
@@ -1396,7 +1415,7 @@ fn moving_trades_through_staging_files_gives_the_same_store() {
             &TickImportLimits {
                 max_partitions: 4,
                 max_buffered_rows: 10,
-                ..TickImportLimits::default()
+                ..ticks_only()
             },
         ),
         "more than 4 symbol days",

@@ -2,7 +2,7 @@
 
 **Baseline:** `main@85c34c5` (PR #271 merged).
 **Revision:** 2 (18 December 2026). The owner said the platform is a standalone advanced charting platform, not only for NSE and BSE. Revision 1 built NSE hours, an NSE and BSE market profile and an IST clock into the design. Revision 2 removes them: trading hours are settings the user sets (section 5, after AmiBroker's Intraday settings dialog) and the time frame chooser follows TradingView's menu (section 6.3).
-**Status:** **Merged as the working design (PR #272). Phase I1 is merged (PR #273;** [record](../changes/2026-12-18_IEOD_I1_INTRADAY_FILE_FORMATS.md)**) and phase I2 is merged (PR #274;** [record](../changes/2026-12-18_IEOD_I2_INTRADAY_SETTINGS_TIME_FRAMES.md)**). The owner started phase I3 on 18 December 2026 and chose that the checksum also covers the file header (§4.3); it is open as a pull request** ([record](../changes/2026-12-18_IEOD_I3_TICK_CSV_IMPORT.md)). Each later phase starts only on the owner's word. Decisions D1-D11 stand as written unless he changes one.
+**Status:** **Merged as the working design (PR #272). Phase I1 is merged (PR #273;** [record](../changes/2026-12-18_IEOD_I1_INTRADAY_FILE_FORMATS.md)**) and phase I2 is merged (PR #274;** [record](../changes/2026-12-18_IEOD_I2_INTRADAY_SETTINGS_TIME_FRAMES.md)**). Phase I3 is merged (PR #275;** [record](../changes/2026-12-18_IEOD_I3_TICK_CSV_IMPORT.md)**); in it the owner chose that the checksum also covers the file header (§4.3). The owner started phase I4 on 18 December 2026; it is open as a pull request** ([record](../changes/2026-12-18_IEOD_I4_MINUTE_BARS.md)). Each later phase starts only on the owner's word. Decisions D1-D11 stand as written unless he changes one.
 **Roadmap link:** this is the "design first" step of phase IEOD-01 in the [engineering roadmap](../EOD_CROSS_PLATFORM_DEPENDENCY_RENDERING_IMPLEMENTATION_PLAN.html) (revision 1, 28 November 2026). It also fixes the design inputs for IEOD-02 (storage and aggregation) and IEOD-04 (intraday UI). IEOD-03 (live streaming) is out of scope here.
 
 ## 1. What the owner asked for
@@ -83,17 +83,18 @@ Both files were sent by the owner on 18 December 2026. All figures below were me
 - **No stored 1-second bars.** Time frames in seconds are built from ticks at read time. A chart page is capped at 4,096 bars (today's `MAX_CHART_PAGE_BARS`) and one request at 2,000,000 ticks (§9), so every read stays bounded: 4,096 bars of 30 seconds read about 1.4 days of ticks, about 12 MB on the BTCUSD sample. A stored 1-second copy of the same sample would add 103 MB (46% more disk) and one more store to keep in step, for no visible gain.
 - **A symbol's finest time frame is its finest stored data.** A symbol with ticks can show tick, second, minute and higher time frames. A symbol with only 1-minute bars can show 1 minute and higher.
 - **Daily and higher time frames keep reading the daily file** (`eod_data/`, or `eod_adjusted/` when adjusted) when the symbol has one. This keeps the closes of an imported daily file, and any adjustment made to it, exactly as they are today. A setting can switch a database to daily bars built from intraday data instead (§5).
-- **A symbol with intraday data and no daily file** (BTCUSD) gets a daily file built from its 1-minute bars, in the same `EOD1` format, so D, W, M, Q and Y work through the existing code. Its origin is recorded in SQLite, and it is rebuilt when its 1-minute bars change or when a setting that moves the day start changes (§5). Where this file lives (`eod_data/` or a new sibling folder) is settled in phase I4, before any write.
+- **A symbol with intraday data and no daily file** (BTCUSD) gets a daily file built from its 1-minute bars, in the same `EOD1` format, so D, W, M, Q and Y work through the existing code. Its origin is recorded in SQLite, and it is rebuilt when its 1-minute bars change or when a setting that moves the day start changes (§5). Phase I4 settled where this file lives: in a folder of its own, `intraday/daily_built/` (§4.2), so that no intraday code writes into `eod_data/` or `eod_adjusted/`. Until the settings of §5 are stored, its day runs from midnight to midnight on the market time zone the database has stored, or on UTC when it has none.
 
 ### 4.2 Folder layout
 
 ```
 <db>/intraday/ticks/<EXCHANGE>/<SYMBOL>/<YYYY>/<YYYYMMDD>.tkt
 <db>/intraday/bars_1m/<EXCHANGE>/<SYMBOL>/<YYYYMM>.ibr
+<db>/intraday/daily_built/<EXCHANGE>/<SYMBOL>.eod
 ```
 
 - `<EXCHANGE>` and `<SYMBOL>` pass the existing `storage_paths::validate_component` checks. Dates in file names are UTC.
-- `eod_data/` and `eod_adjusted/` are not touched by any intraday write, except the built daily file of §4.1 for symbols that have no daily source.
+- `eod_data/` and `eod_adjusted/` are not touched by any intraday write. The built daily file of §4.1, for symbols that have no daily source, is an `EOD1` file under `intraday/daily_built/` (settled in phase I4). It is removed when the symbol gets a daily file of its own.
 - `<db>/intraday/import_staging/` exists only while an import runs (§4.7). Deleting a database removes the whole `intraday/` folder with it.
 
 ### 4.3 File header (128 bytes, both stores)
@@ -155,7 +156,7 @@ Fixed-size records are chosen over compressed chunks: a time is found by binary 
 
 ### 4.7 Writes, tracking and recovery
 
-- Every partition file is written whole to a temporary file, synced, and then replaces the old file. No intraday file is edited in place. This is the contract the daily store uses for rewrites since Wave 5a. The tick import (phase I3) writes its finished day files in `<db>/intraday/import_staging/`, moves them into place only after every day of the import is ready, and empties that folder when an import starts and ends.
+- Every partition file is written whole to a temporary file, synced, and then replaces the old file. No intraday file is edited in place. This is the contract the daily store uses for rewrites since Wave 5a. The tick import (phase I3) writes its finished day files in `<db>/intraday/import_staging/`, moves them into place only after every day of the import is ready, and empties that folder when an import starts and ends. The 1-minute bar import and every rebuild of bars (phase I4) write their month files through the same folder.
 - An additive SQLite table `intraday_partition_state` holds one row per partition file: exchange, symbol, store, partition, record count, first and last time, CRC-32, the price and size scale (added in phase I3), the fingerprint of the tick partitions a bar partition was built from, the spike-filter setting it was built with, and the update time. The files are the truth: an import corrects the row of every day it reads.
 - A read checks the header and its CRC-32, the record count against the file length, and the CRC-32 of the records. A file that fails is reported and not charted. A 1-minute partition whose fingerprint or filter setting no longer matches its ticks is rebuilt from ticks before it is read.
 - Intraday writes take the existing price-store operation lock, so they never run beside another write to the price store, whether it comes from the core (Manual Import, Quote Editor) or from a plugin.
@@ -256,7 +257,9 @@ The chooser follows TradingView's layout, which the owner sent:
 - The tick store keeps every imported trade unchanged.
 - When bars are built, a trade is left out of the bar's open, high, low and close when its price is more than the threshold away from the last accepted trade and one of the next five trades is back within the threshold of that last accepted trade. Its size still counts in volume, and the bar is flagged.
 - The threshold is one database setting, 1% by default. On the BTCUSD sample 1% leaves out 13 of 6,929,012 trades; 0.5% leaves out 21 and 2% leaves out 8.
-- The setting used is recorded with every built 1-minute partition. Changing it rebuilds the bars from ticks. Switching the filter off shows every tick in the bars.
+- The filter works on one UTC day at a time (fixed in phase I4): the first trade of a day is always accepted and the look ahead stops at the end of the day. So a day's bars depend on that day's trades only, and importing another day never changes them. The sample counts above are the same under this rule.
+- A minute whose every trade is left out has no bar.
+- The setting used is recorded with every built 1-minute partition. Changing it rebuilds the bars from ticks. Switching the filter off shows every tick in the bars. It is stored as `off` or as a threshold in basis points (`100bp` is 1%) under the settings key `intraday.spikeFilter.v1`.
 - A real fast move is not filtered, because the trades after it do not return to the old price.
 
 ## 8. CSV import
@@ -272,7 +275,7 @@ The chooser follows TradingView's layout, which the owner sent:
 ### 8.2 1-minute bar files
 
 - Columns as in the BANKNIFTY sample: `Ticker`, `Date`, `Time`, `Open`, `High`, `Low`, `Close`, `Volume`, `OpenInterest`; a single `timestamp` column is also accepted. Volume and open interest are optional.
-- The time is the start of the bar. A file whose rows are not on whole minutes, or that holds another bar size, is refused with a clear message. Other bar sizes are not imported in the first version.
+- The time is the start of the bar. A file whose rows are not on whole minutes, or that holds another bar size, is refused with a clear message. Other bar sizes are not imported in the first version. A file is taken for another bar size when no two bars of a symbol anywhere in it are one minute apart and every gap is a multiple of the same number of minutes; the import can be told that such a file is 1-minute data with gaps (phase I4).
 - No row is skipped for its time of day (D5). Rows outside the sessions that are set are stored like any other row, and Filtering decides whether a chart shows them.
 
 ### 8.3 Rules for both
@@ -284,6 +287,7 @@ The chooser follows TradingView's layout, which the owner sent:
 - After the import, the report shows rows read, stored, skipped as duplicates, rejected, the first and last time, and the number of trades the spike filter left out of bars.
 - A cancelled or failed import leaves every partition as it was before or fully written. No partition is left half written.
 - The details phase I3 fixed for tick files (exact decimals with no rounding, size decimals per symbol, names in capitals, the order of trades at the same microsecond, limits) are listed in the [phase I3 record](../changes/2026-12-18_IEOD_I3_TICK_CSV_IMPORT.md).
+- The details phase I4 fixed for 1-minute bars (how the filter runs day by day, what makes a month file current, the columns and limits of the bar import, a minute repeated in one file, and how the built daily file is cut and rounded) are listed in the [phase I4 record](../changes/2026-12-18_IEOD_I4_MINUTE_BARS.md).
 
 ## 9. Reading data for a chart
 

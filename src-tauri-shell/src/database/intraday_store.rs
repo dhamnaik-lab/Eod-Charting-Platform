@@ -293,30 +293,6 @@ pub fn upsert_partition_state(
         .map_err(|error| format!("Cannot update the intraday partition table: {error}"))
 }
 
-/// The size scale a symbol's stored tick partitions use, when the table knows
-/// one that differs from `size_scale`. Ticks of one symbol keep one size scale.
-pub fn find_other_tick_size_scale(
-    connection: &Connection,
-    exchange: &str,
-    symbol: &str,
-    size_scale: u32,
-) -> Result<Option<u32>, String> {
-    connection
-        .query_row(
-            "
-            SELECT size_scale
-            FROM intraday_partition_state
-            WHERE exchange = ? AND symbol = ? AND store = ? AND size_scale <> ?
-            ORDER BY partition_name
-            LIMIT 1
-            ",
-            params![exchange, symbol, PARTITION_STORE_TICKS, size_scale],
-            |row| row.get::<_, u32>(0),
-        )
-        .optional()
-        .map_err(|error| format!("Cannot read the intraday partition table: {error}"))
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -536,22 +512,5 @@ mod tests {
             })
             .unwrap();
         assert_eq!(rows, 1);
-
-        assert_eq!(
-            find_other_tick_size_scale(&connection, "XCH", "ABC", 1_000),
-            Ok(None)
-        );
-        assert_eq!(
-            find_other_tick_size_scale(&connection, "XCH", "ABC", 1),
-            Ok(Some(1_000))
-        );
-        assert_eq!(
-            find_other_tick_size_scale(&connection, "XCH", "OTHER", 1),
-            Ok(None)
-        );
-        assert_eq!(
-            find_other_tick_size_scale(&connection, "OTHER", "ABC", 1),
-            Ok(None)
-        );
     }
 }
