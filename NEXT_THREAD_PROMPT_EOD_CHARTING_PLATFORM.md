@@ -1,6 +1,6 @@
 ## Corporate Actions independent operation — 18 December 2026 IST
 
-**Native preview acceptance passed on 18 December.** After the Bhavcopy import, three bonus actions became Ready. Both populated previews matched the grid and were canceled. Ledger and approval links retained their hashes. Actual confirmation receipt persistence through restart remains a separate financial write test requiring explicit approval. See the [post-Bhavcopy result](docs/changes/2026-12-18_IST_CA_01_EXIT.md#post-bhavcopy-acceptance).
+**Receipt persistence passed on 18 December.** With explicit authorization, the actual portable approved only NSE CHOICEIN #46970. After restart, Details showed the persisted receipt with the Selected Ready route and new adjustment effect. See the [restart acceptance result](docs/changes/2026-12-18_IST_CA_01_EXIT.md#receipt-persistence-through-restart).
 
 **Git checkpoint** — Local `main` fast-forwarded to `24c0887` including Intraday I4 (PR #276). The Intraday status below predates that merge. CA-01 branches from this baseline. Backup `backups/pre_opencode_changes_20261218_161528_CA01IntradayPull` covers the four overlapping documents and CA-01 exit report.
 
@@ -9,7 +9,7 @@
 - **Completed** — [CA-01A inventory](docs/audits/2026-12-18_IST_CA_01A.md) and [CA-01B replay](docs/audits/2026-12-18_IST_CA_01B.md) offline. Historical review findings remain observations.
 - **Current** — [CA-01C decisions and confirmation receipts](docs/changes/2026-12-18_IST_CA_01C.md) are implemented. The [historical report](docs/changes/2026-12-18_IST_CA_01_EXIT.md) passed read-only Windows acceptance on the regular profile and actual database. Two native exports matched. Preserve the three actions, explicit approval, A1/B1 and raw files.
 - **Acceptance** — One authorized Load & Validate on the actual database added 11,318 scan results and returned zero Ready out of 14,895 actions. Both approval options stayed disabled. Ledger and approval links were unchanged.
-- **Next** — Testing real receipt persistence requires an approved financial write scenario. No historical corrections or CA-02 work authorized. The [remaining plan](docs/plans/2026-12-18_IST_CA_INDEPENDENT_OPERATION_PLAN.md) covers later phases.
+- **Next** — Owner review of PR #277. No historical corrections or CA-02 work authorized. The [remaining plan](docs/plans/2026-12-18_IST_CA_INDEPENDENT_OPERATION_PLAN.md) covers later phases.
 
 ## Intraday data and custom time frames: phases I1, I2 and I3 merged, phase I4 (1-minute bars, bar CSV import, built daily file) open as a pull request (18 December 2026 IST)
 
