@@ -3,14 +3,36 @@
   "checkpoint_id": "01MA4JQ1M4P6G75RA8WW78DVXH",
   "strategy": "manual-commit",
   "branch": "codex/ca-01-reconciliation",
-  "checkpoints_count": 10,
+  "checkpoints_count": 23,
   "files_touched": [
+    "ARCHITECTURE_CURRENT_EOD_CHARTING_PLATFORM.md",
     "FILE_INVENTORY.md",
     "HANDOFF.md",
     "NEXT_THREAD_PROMPT_EOD_CHARTING_PLATFORM.md",
+    "crates/eod-plugin-india-ca/src/import_decision.rs",
+    "crates/eod-plugin-india-ca/src/lib.rs",
     "docs/audits/2026-12-18_IST_CA_01A.md",
     "docs/audits/2026-12-18_IST_CA_01B.md",
-    "docs/plans/2026-12-18_IST_CA_INDEPENDENT_OPERATION_PLAN.md"
+    "docs/changes/2026-12-18_IST_CA_01C.md",
+    "docs/changes/2026-12-18_IST_CA_01_EXIT.md",
+    "docs/plans/2026-12-18_IST_CA_INDEPENDENT_OPERATION_PLAN.md",
+    "src-tauri-shell/src/database/corporate_action_imports.rs",
+    "src-tauri-shell/src/database/corporate_action_imports/historical_report.rs",
+    "src-tauri-shell/src/database/corporate_action_imports/import_decision.rs",
+    "src-tauri-shell/src/database/corporate_action_imports/import_decision/receipt.rs",
+    "src-tauri-shell/src/database/corporate_action_imports/reconciliation_preflight.rs",
+    "src-tauri-shell/src/india_plugins/legacy_ca_commands.rs",
+    "src/platform/tauriDesktop.ts",
+    "src/platform/types.ts",
+    "src/plugins/india-ca/components/CorporateActionHostDialog.tsx",
+    "src/plugins/india-ca/corporateActions/__tests__/historicalReconciliationReport.test.tsx",
+    "src/plugins/india-ca/corporateActions/__tests__/importDecision.test.tsx",
+    "src/plugins/india-ca/corporateActions/legacy/corporateActionAllTypeReadinessSummary.ts",
+    "src/plugins/india-ca/corporateActions/legacy/corporateActionImportOperations.ts",
+    "src/plugins/india-ca/corporateActions/reconciliation/HistoricalReconciliationReport.tsx",
+    "src/plugins/india-ca/corporateActions/workflow/approvalConfirmation.ts",
+    "src/plugins/india-ca/corporateActions/workspace/importDecision.tsx",
+    "src/types/desktop.ts"
   ],
   "sessions": [
     {
@@ -26,25 +48,32 @@
       "compact_transcript": "/1/transcript.jsonl",
       "content_hash": "/1/content_hash.txt",
       "prompt": "/1/prompt.txt"
+    },
+    {
+      "metadata": "/2/metadata.json",
+      "transcript": "/2/full.jsonl",
+      "compact_transcript": "/2/transcript.jsonl",
+      "content_hash": "/2/content_hash.txt",
+      "prompt": "/2/prompt.txt"
     }
   ],
   "token_usage": {
-    "input_tokens": 578848,
+    "input_tokens": 1644834,
     "cache_creation_tokens": 0,
-    "cache_read_tokens": 21527985,
-    "output_tokens": 102376,
-    "api_call_count": 154,
+    "cache_read_tokens": 73935627,
+    "output_tokens": 201002,
+    "api_call_count": 575,
     "subagent_tokens_complete": true
   },
   "redaction": {
-    "replacements": 24,
+    "replacements": 67,
     "layers": {
       "betterleaks": 0,
       "connection_string": 0,
       "credential_key": 0,
-      "credential_value": 0,
+      "credential_value": 2,
       "credentialed_uri": 0,
-      "entropy": 24,
+      "entropy": 65,
       "key_context": 0,
       "provider_token": 0,
       "shell_stdin": 0
