@@ -2,7 +2,7 @@
 
 ## Status
 
-**Open as a pull request; not merged.** Built on branch `feat/intraday-busy-day-read`, cut from `main @ d82d785`. The branch also holds the scroll bar fix of branch `fix/intraday-settings-scroll` (PR #285), so that the documents of both agree; Git history says which is merged. Owner-approved: on 19 December 2026 IST he was told that this limit is the one item of the design review that is not built, that the busiest day of his BTCUSD sample has 432,767 trades and so does not reach it, and was asked whether to build it anyway. He wrote "Build it".
+**Open as a pull request; not merged.** Built on branch `feat/intraday-busy-day-read`, cut from `main @ d82d785`. The branch was built on the scroll bar fix of PR #285 so that the documents of both agree; the owner merged PR #285 while this pull request was open (`main @ d687f12`), and `main` was then merged into this branch. Owner-approved: on 19 December 2026 IST he was told that this limit is the one item of the design review that is not built, that the busiest day of his BTCUSD sample has 432,767 trades and so does not reach it, and was asked whether to build it anyway. He wrote "Build it".
 
 **Backup:** none. The owner chose a cloud branch and pull request instead of editing on his PC, so `main` changes only when he merges.
 
@@ -98,7 +98,7 @@ No renderer file is changed by this work. The Tauri shell cannot be compiled in 
 
 ## Owner steps
 
-1. Merge PR #285 (the scroll bar fix) first, then this pull request.
+1. Review and merge this pull request. PR #285 (the scroll bar fix) is merged.
 2. Pull `main` and rebuild the portable build.
 3. On Windows: open an intraday chart of BTCUSD at a tick, a second and a range time frame and check that it reads as before. None of the owner's days is large enough to be read in parts, so the new read cannot be seen with his data; the tests and the benchmark above are the evidence for it.
 4. Still open from the design review: whether "Filter weekends" keeps the hours after midnight of a Friday night session, and the design's line that D1-D11 are still to be approved.
