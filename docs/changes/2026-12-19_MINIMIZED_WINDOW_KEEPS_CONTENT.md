@@ -1,7 +1,7 @@
 # A Minimized Window Keeps Its Contents, for Every Window (19 December 2026, IST)
 
 **Branch:** `fix/minimized-window-keeps-content`, cut from `main @ 02e5aae`.
-**Status:** open as PR #292. **Not seen on Windows:** the fix is tested as rendered markup; the owner's minimize and restore of File > Import Data is its acceptance.
+**Status:** merged (PR #292, `main @ c27ee3c`). **Checked by the owner on Windows on 19 December:** he rebuilt and wrote "Done. Checked"; his screenshots show File > Import Data minimized and restored with the time zone and the rule for a stored minute still set. Other windows are not reported.
 **Why:** on 19 December the owner rebuilt with phases N3 and N4 of the one import screen, picked a 1-minute file in File > Import Data, chose the time zone and the rule for a stored minute, minimized the window and restored it. The two choices were gone. He wrote: "One issue restore window after minimize, settings are disappeared. ALso make sure in this app how many popup/floating window loses settings after restore."
 
 ## Cause
