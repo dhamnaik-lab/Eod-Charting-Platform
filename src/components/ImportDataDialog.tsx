@@ -1,4 +1,4 @@
-// The one import screen, File > Import Data (phase N2).
+// The one import screen, File > Import Data (phases N2 to N4).
 //
 // Design: docs/plans/2026-12-19_IST_ONE_IMPORT_SCREEN_DESIGN.md.
 //
@@ -6,18 +6,42 @@
 // 1-minute bars or ticks) and why, and the user may read a file as something
 // else or leave it out. Below the list, each kind in the pick has the form of
 // the import that exists for it: the daily import and the intraday import,
-// with their own questions, previews, rules and reports. Nothing is stored
-// before the user has seen what a file is read as and has pressed that
-// part's Import button. No market is built in.
+// with their own questions, previews, rules and reports.
+//
+// Phase N3: the screen has one exchange field for all parts, one Import
+// button that starts the parts one after the other, daily bars first, and one
+// report that lists every picked file. Nothing is stored before the user has
+// seen what a file is read as and has pressed Import. No market is built in.
+//
+// Phase N4: this is the only import entry of the app. The daily import's
+// history, its undo and the plugins' reviews stay reachable here when the
+// pick holds no daily file.
 
-import { useCallback, useEffect, useMemo, useState, type CSSProperties } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
 import { getDesktopApi, type ImportFileInspection, type ImportFileKind } from '@/platform';
+import { readExchangeChoices } from '@/features/app/appSettingsService';
 import {
   groupImportFiles,
   IMPORT_KINDS,
+  importExchangeName,
+  importFilesKey,
+  importOutcomeComplete,
   importGroupsSummary,
   importPartHeading,
+  importPartsToRun,
+  importReportRows,
+  importReportSummary,
+  importRunBlocker,
+  importRunButtonLabel,
+  importStatusLabel,
   intradayKindOf,
+  isImportPartDone,
+  nextImportPart,
+  type ImportGroups,
+  type ImportPartOutcome,
+  type ImportPartRecords,
+  type ImportPartShared,
+  type ImportReadiness,
   type ReadAs,
   type ReadAsChoices,
 } from '@/features/importData/importData';
@@ -40,6 +64,12 @@ type BusyParts = Readonly<Record<ImportFileKind, boolean>>;
 
 const NOT_BUSY: BusyParts = { dailyBars: false, minuteBars: false, ticks: false };
 
+type RunRequests = Readonly<Record<ImportFileKind, number>>;
+
+const NO_RUN_REQUESTS: RunRequests = { dailyBars: 0, minuteBars: 0, ticks: 0 };
+
+type PartCallbacks = Readonly<Record<ImportFileKind, Pick<ImportPartShared, 'onReadyChange' | 'onOutcome'>>>;
+
 function messageOf(error: unknown): string {
   return error instanceof Error ? error.message : String(error);
 }
@@ -58,8 +88,34 @@ export function ImportDataDialog() {
   const [choices, setChoices] = useState<ReadAsChoices>({});
   const [inspect, setInspect] = useState<InspectState>({ status: 'idle' });
   const [busy, setBusy] = useState<BusyParts>(NOT_BUSY);
+  // Phase N3: the one exchange field, and the run of the parts.
+  const [exchangeText, setExchangeText] = useState('');
+  const [exchangeChoices, setExchangeChoices] = useState<string[]>([]);
+  const [readiness, setReadiness] = useState<ImportReadiness>({});
+  const [records, setRecords] = useState<ImportPartRecords>({});
+  const [runRequests, setRunRequests] = useState<RunRequests>(NO_RUN_REQUESTS);
+  const [runningPart, setRunningPart] = useState<ImportFileKind | null>(null);
+  const runQueue = useRef<ImportFileKind[] | null>(null);
+  const groupsRef = useRef<ImportGroups | null>(null);
 
   const api = getDesktopApi();
+
+  // The exchange field starts empty unless the app's settings or a plugin
+  // supply a name (design default E6). What the user typed is kept.
+  useEffect(() => {
+    if (!dialog.open) return;
+    let active = true;
+    void readExchangeChoices()
+      .then(({ exchanges, defaultExchange }) => {
+        if (!active) return;
+        setExchangeChoices(exchanges);
+        setExchangeText((current) => current || defaultExchange);
+      })
+      .catch(() => undefined);
+    return () => {
+      active = false;
+    };
+  }, [dialog.open, dialog.openRequestCount]);
 
   useEffect(() => {
     registerWindow({
@@ -82,9 +138,63 @@ export function ImportDataDialog() {
   // The screen stays open while a part cannot be left: an intraday import
   // that runs, or the daily part's own busy state. A daily import goes on in
   // the background when its window closes, as it does in the daily dialog.
-  const cannotClose = busy.dailyBars || busy.minuteBars || busy.ticks;
+  // A run of several parts is not left either: the next part starts when the
+  // one before it has answered.
+  const cannotClose = busy.dailyBars || busy.minuteBars || busy.ticks || runningPart !== null;
   // What the files are read as does not change under a running import.
   const locked = cannotClose || dailyImportRunning || inspect.status === 'inspecting';
+  groupsRef.current = groups;
+
+  // Phase N3: what each part tells the screen. The functions keep their
+  // identity, so a part is not told again on every render of the screen.
+  const partCallbacks = useMemo<PartCallbacks>(() => {
+    const callbacksOf = (kind: ImportFileKind): PartCallbacks[ImportFileKind] => ({
+      onReadyChange: (ready, reason) =>
+        setReadiness((current) => {
+          const before = current[kind];
+          if (before && before.ready === ready && before.reason === reason) return current;
+          return { ...current, [kind]: { ready, reason } };
+        }),
+      onOutcome: (outcome: ImportPartOutcome) => {
+        const files = groupsRef.current?.[kind] ?? [];
+        setRecords((current) => ({ ...current, [kind]: { filesKey: importFilesKey(files), outcome } }));
+        const queue = runQueue.current;
+        if (queue === null) return;
+        const next = nextImportPart(queue, kind, importOutcomeComplete(files, outcome));
+        if (next === null) {
+          runQueue.current = null;
+          setRunningPart(null);
+          return;
+        }
+        setRunningPart(next);
+        setRunRequests((current) => ({ ...current, [next]: current[next] + 1 }));
+      },
+    });
+    return { dailyBars: callbacksOf('dailyBars'), minuteBars: callbacksOf('minuteBars'), ticks: callbacksOf('ticks') };
+  }, []);
+
+  const exchange = importExchangeName(exchangeText);
+  const sharedOf = (kind: ImportFileKind): ImportPartShared => ({
+    exchange,
+    runRequest: runRequests[kind],
+    onReadyChange: partCallbacks[kind].onReadyChange,
+    onOutcome: partCallbacks[kind].onOutcome,
+  });
+
+  const runBlocker = locked && runningPart === null
+    ? 'An import or a check is running.'
+    : importRunBlocker(groups, records, readiness, exchangeText);
+  const reportRows = importReportRows(groups, records);
+
+  const handleRun = () => {
+    if (!api || locked || runBlocker !== null) return;
+    const queue = importPartsToRun(groups, records);
+    const first = queue[0];
+    if (first === undefined) return;
+    runQueue.current = queue;
+    setRunningPart(first);
+    setRunRequests((current) => ({ ...current, [first]: current[first] + 1 }));
+  };
 
   const setDailyBusy = useCallback(
     (value: boolean) => setBusy((current) => ({ ...current, dailyBars: value })), [],
@@ -100,11 +210,20 @@ export function ImportDataDialog() {
   useEffect(() => {
     setBusy((current) => {
       const next = {
-        dailyBars: current.dailyBars && groups.dailyBars.length > 0,
+        // The daily part is always on the screen: with its form, or with its history alone.
+        dailyBars: current.dailyBars,
         minuteBars: current.minuteBars && groups.minuteBars.length > 0,
         ticks: current.ticks && groups.ticks.length > 0,
       };
       return IMPORT_KINDS.every((kind) => next[kind] === current[kind]) ? current : next;
+    });
+    // A part that comes back says anew whether it can be started.
+    setReadiness((current) => {
+      const gone = IMPORT_KINDS.filter((kind) => groups[kind].length === 0 && current[kind] !== undefined);
+      if (gone.length === 0) return current;
+      const next = { ...current };
+      for (const kind of gone) delete next[kind];
+      return next;
     });
   }, [groups]);
 
@@ -123,6 +242,8 @@ export function ImportDataDialog() {
       const result = await api.inspectImportFiles({ version: 1, filePaths: picked });
       setInspections(result.files);
       setChoices({});
+      // A part that stays on the screen has said whether it can be started, and says so again only on a change.
+      setRecords({});
       setInspect({ status: 'idle' });
     } catch (error) {
       setInspect({ status: 'error', error: messageOf(error) });
@@ -141,9 +262,13 @@ export function ImportDataDialog() {
   }, [cannotClose, closeWindow, closeDialog]);
 
   const summary = importGroupsSummary(groups);
-  const nothingToImport =
-    inspections.length > 0 &&
-    groups.dailyBars.length + groups.minuteBars.length + groups.ticks.length === 0;
+  const anythingToImport = IMPORT_KINDS.some((kind) => groups[kind].length > 0);
+  const nothingToImport = inspections.length > 0 && !anythingToImport;
+  // Beside a part's heading: where the part stands in the screen's run.
+  const partNote = (kind: ImportFileKind): string => {
+    if (runningPart === kind) return ' (importing)';
+    return isImportPartDone(kind, groups, records) ? ' (imported)' : '';
+  };
 
   return (
     <FloatingWindow id={IMPORT_DATA_WINDOW_ID} onClose={handleClose}>
@@ -202,40 +327,140 @@ export function ImportDataDialog() {
           </div>
         ) : null}
 
+        {anythingToImport ? (
+          <label style={exchangeFieldStyle}>
+            <span>Exchange</span>
+            <input
+              type="text"
+              value={exchangeText}
+              onChange={(event) => setExchangeText(event.target.value)}
+              disabled={locked}
+              list="import-data-exchanges"
+              placeholder="The name the symbols are stored under"
+              aria-label="Exchange the symbols are stored under"
+              style={inputStyle}
+            />
+            <datalist id="import-data-exchanges">
+              {exchangeChoices.map((name) => (
+                <option key={name} value={name} />
+              ))}
+            </datalist>
+            <span style={{ color: 'var(--text-dim)' }}>
+              {exchange
+                ? `Every file of this pick is stored under ${exchange}.`
+                : 'One name for every file of this pick. The symbols are stored under it.'}
+            </span>
+          </label>
+        ) : null}
+
         {groups.dailyBars.length > 0 ? (
           <section style={partStyle} aria-label="Daily bars">
-            <h3 style={partHeadingStyle}>{importPartHeading('dailyBars', groups.dailyBars.length)}</h3>
-            <DailyImportPanel files={groups.dailyBars} onClose={handleClose} onBusyChange={setDailyBusy} />
+            <h3 style={partHeadingStyle}>
+              {importPartHeading('dailyBars', groups.dailyBars.length)}
+              {partNote('dailyBars')}
+            </h3>
+            <DailyImportPanel
+              files={groups.dailyBars}
+              onClose={handleClose}
+              onBusyChange={setDailyBusy}
+              shared={sharedOf('dailyBars')}
+            />
           </section>
         ) : null}
 
         {groups.minuteBars.length > 0 ? (
           <section style={partStyle} aria-label="1-minute bars">
-            <h3 style={partHeadingStyle}>{importPartHeading('minuteBars', groups.minuteBars.length)}</h3>
+            <h3 style={partHeadingStyle}>
+              {importPartHeading('minuteBars', groups.minuteBars.length)}
+              {partNote('minuteBars')}
+            </h3>
             <IntradayImportPanel
               files={groups.minuteBars}
               kind={intradayKindOf('minuteBars')}
               onClose={handleClose}
               onRunningChange={setBarsBusy}
+              shared={sharedOf('minuteBars')}
             />
           </section>
         ) : null}
 
         {groups.ticks.length > 0 ? (
           <section style={partStyle} aria-label="Ticks">
-            <h3 style={partHeadingStyle}>{importPartHeading('ticks', groups.ticks.length)}</h3>
+            <h3 style={partHeadingStyle}>
+              {importPartHeading('ticks', groups.ticks.length)}
+              {partNote('ticks')}
+            </h3>
             <IntradayImportPanel
               files={groups.ticks}
               kind={intradayKindOf('ticks')}
               onClose={handleClose}
               onRunningChange={setTicksBusy}
+              shared={sharedOf('ticks')}
             />
           </section>
         ) : null}
 
+        {anythingToImport ? (
+          <div style={runRowStyle}>
+            <span style={{ color: 'var(--text-dim)', minWidth: 0 }} role="status">
+              {runningPart !== null
+                ? `Importing: ${importPartHeading(runningPart, groups[runningPart].length)}. The kinds run one after the other, daily bars first.`
+                : runBlocker ?? 'Import stores every file of the list, one kind after the other, daily bars first.'}
+            </span>
+            <button
+              type="button"
+              style={primaryButtonStyle}
+              disabled={!api || locked || runBlocker !== null}
+              onClick={handleRun}
+            >
+              {importRunButtonLabel(groups, records)}
+            </button>
+          </div>
+        ) : null}
+
+        {reportRows.length > 0 ? (
+          <section style={partStyle} aria-label="Import report">
+            <h3 style={partHeadingStyle}>Report: {importReportSummary(reportRows)}</h3>
+            <div style={{ overflowX: 'auto' }}>
+              <table style={reportTableStyle}>
+                <thead>
+                  <tr>
+                    <th style={reportHeadStyle}>File</th>
+                    <th style={reportHeadStyle}>Read as</th>
+                    <th style={reportHeadStyle}>Result</th>
+                    <th style={reportHeadStyle}>What happened</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {reportRows.map((row) => (
+                    <tr key={row.filePath}>
+                      <td style={reportCellStyle} title={row.filePath}>{row.fileName}</td>
+                      <td style={reportCellStyle}>{row.readAs}</td>
+                      <td style={{ ...reportCellStyle, color: reportStatusColor(row.status) }}>
+                        {importStatusLabel(row.status)}
+                      </td>
+                      <td style={reportCellStyle}>{row.result}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+            <span style={{ color: 'var(--text-dim)' }}>
+              Each part above keeps its own full report with the rejected rows and their reasons.
+            </span>
+          </section>
+        ) : null}
+
+        {groups.dailyBars.length === 0 ? (
+          <details style={partStyle}>
+            <summary style={{ cursor: 'pointer' }}>Daily import history, undo and reviews</summary>
+            <DailyImportPanel files={NO_FILES} onClose={handleClose} onBusyChange={setDailyBusy} historyOnly />
+          </details>
+        ) : null}
+
         <div style={footerStyle}>
           <span style={{ color: 'var(--text-dim)', fontSize: 11 }}>
-            Each kind is imported with its own button. The two older entries of the File menu open the same imports.
+            Nothing is stored before you press Import. An intraday import has no undo; a daily import can be undone from its history.
           </span>
           <button type="button" style={buttonStyle} disabled={cannotClose} onClick={handleClose}>
             Close
@@ -281,6 +506,70 @@ const buttonStyle: CSSProperties = {
   padding: '0 10px',
   height: 30,
   cursor: 'pointer',
+};
+
+const NO_FILES: string[] = [];
+
+function reportStatusColor(status: ReturnType<typeof importReportRows>[number]['status']): string {
+  if (status === 'imported') return 'var(--green-text)';
+  if (status === 'failed') return 'var(--red-text)';
+  return 'var(--text)';
+}
+
+const primaryButtonStyle: CSSProperties = {
+  ...buttonStyle,
+  border: '1px solid var(--accent)',
+  minWidth: 110,
+  fontWeight: 600,
+};
+
+const inputStyle: CSSProperties = {
+  border: '1px solid var(--border2)',
+  background: 'var(--control-bg)',
+  color: 'var(--text)',
+  borderRadius: 4,
+  padding: '0 8px',
+  height: 28,
+  width: 220,
+  maxWidth: '100%',
+};
+
+const exchangeFieldStyle: CSSProperties = {
+  display: 'flex',
+  flexDirection: 'column',
+  gap: 6,
+  alignItems: 'flex-start',
+};
+
+const runRowStyle: CSSProperties = {
+  display: 'grid',
+  gridTemplateColumns: 'minmax(0, 1fr) auto',
+  alignItems: 'center',
+  gap: 12,
+  border: '1px solid var(--border2)',
+  borderRadius: 4,
+  padding: 12,
+};
+
+const reportTableStyle: CSSProperties = {
+  width: '100%',
+  borderCollapse: 'collapse',
+  fontSize: 11,
+};
+
+const reportHeadStyle: CSSProperties = {
+  textAlign: 'left',
+  padding: '4px 8px',
+  borderBottom: '1px solid var(--border2)',
+  color: 'var(--text-dim)',
+  fontWeight: 600,
+  whiteSpace: 'nowrap',
+};
+
+const reportCellStyle: CSSProperties = {
+  padding: '4px 8px',
+  borderBottom: '1px solid var(--border)',
+  verticalAlign: 'top',
 };
 
 const hintBoxStyle: CSSProperties = {

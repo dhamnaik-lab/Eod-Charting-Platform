@@ -55,13 +55,13 @@ describe('the intraday import dialog', () => {
     expect(html).not.toContain('not built yet');
   });
 
-  it('is opened from the File menu, the command palette and its own window', () => {
+  it('is reached through File > Import Data alone since phase N4, and keeps its commands', () => {
     expect(IMPORT_INTRADAY_CSV_WINDOW_ID).toBe('import-intraday-csv');
     expect(source('src/features/app/menuCommandRouter.ts'))
       .toContain("command === 'menu:importIntradayCsv') ui.openIntradayImportDialog();");
-    expect(source('src/components/CommandPalette.tsx')).toContain('openIntradayImportDialog()');
+    expect(source('src/components/CommandPalette.tsx')).not.toContain('openIntradayImportDialog()');
     const shell = source('src-tauri-shell/src/main.rs');
-    expect(shell).toContain('.text(MENU_IMPORT_INTRADAY_CSV, "Import Intraday CSV")');
+    expect(shell).not.toContain('.text(MENU_IMPORT_INTRADAY_CSV');
     expect(shell).toContain('MENU_IMPORT_INTRADAY_CSV => emit_menu_command(app, "menu:importIntradayCsv", None)');
     for (const command of ['preview_intraday_csv', 'import_intraday_csv', 'cancel_intraday_csv_import']) {
       expect(shell).toMatch(new RegExp(`\\n\\s+${command},\\n`));

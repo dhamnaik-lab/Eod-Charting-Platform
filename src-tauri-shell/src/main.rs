@@ -1010,9 +1010,10 @@ fn build_menu<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<tauri::menu::Menu
 
     let file_menu = append_plugin_menu_items(
         SubmenuBuilder::new(app, "File")
+            // One import screen, phase N4: Import Data is the only import
+            // entry. The two older ids stay reserved and routed, but no menu
+            // item of the app emits them any more.
             .text(MENU_IMPORT_DATA, "Import Data")
-            .text(MENU_IMPORT_CSV, "Import CSV / TXT")
-            .text(MENU_IMPORT_INTRADAY_CSV, "Import Intraday CSV")
             .text(MENU_INTRADAY_SETTINGS, "Intraday Settings"),
         &plugin_menus,
         MenuParentV1::File,

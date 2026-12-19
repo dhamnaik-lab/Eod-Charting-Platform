@@ -90,6 +90,9 @@ describe('the one import screen before a file is chosen', () => {
   it('shows no import form and no list until files are chosen', () => {
     expect(html).not.toContain('<table');
     expect(html).not.toContain('<section');
+    // Phase N3: the exchange field and the report come with the files.
+    expect(html).not.toContain('aria-label="Exchange the symbols are stored under"');
+    expect(html).not.toContain('Report:');
     expect(html).not.toMatch(/>Import[^<]*<\/button>/);
     expect(html).toContain('>Choose Files...</button>');
     expect(html).toContain('>Close</button>');
@@ -156,6 +159,70 @@ describe('the list of picked files', () => {
   });
 });
 
+describe('the parts under the screen\'s one exchange field and one Import button (phase N3)', () => {
+  const shared = (exchange: string) => ({ exchange, runRequest: 0, onReadyChange: vi.fn(), onOutcome: vi.fn() });
+
+  it('asks the daily part for no exchange and gives it no Import button', () => {
+    const html = renderToStaticMarkup(createElement(DailyImportPanel, {
+      files: ['C:\\data\\one.csv'], onClose: vi.fn(), shared: shared('CRYPTO'),
+    }));
+    expect(html).not.toContain('Select exchange...');
+    expect(html).not.toMatch(/>Import[^<]*<\/button>/);
+    expect(html).toContain('Target: CRYPTO | Files 1 |');
+    // The daily questions that are the part's own stay.
+    expect(html).toContain('Date Format');
+    expect(html).toContain('On Duplicate');
+  });
+
+  it('asks the intraday part for no exchange and gives it no Import button', () => {
+    const html = renderToStaticMarkup(createElement(IntradayImportPanel, {
+      files: ['ticks.csv'], kind: 'ticks', onClose: vi.fn(), shared: shared('CRYPTO'),
+    }));
+    expect(html).not.toContain('placeholder="The name the symbols are stored under"');
+    expect(html).not.toMatch(/>Import[^<]*<\/button>/);
+    // The time zone is the part's own question and is still not guessed.
+    expect(html).toContain('<option value="" disabled="" selected="">Choose the time zone...</option>');
+    expect(html).toContain('Size decimals to keep');
+  });
+
+  it('tells the screen whether a part can be started', () => {
+    // Static markup runs no effect, so the wiring is read from the source.
+    for (const file of ['src/components/ImportCsvDialog.tsx', 'src/components/ImportIntradayCsvDialog.tsx']) {
+      const text = source(file);
+      expect(text).toContain('onReadyChange?.(notReadyReason === null, notReadyReason);');
+      expect(text).toContain('if (!isShared || runRequest === seenRunRequest.current) return;');
+    }
+    const screen = source('src/components/ImportDataDialog.tsx');
+    expect(screen).toContain('const queue = importPartsToRun(groups, records);');
+    expect(screen).toContain('nextImportPart(queue, kind, importOutcomeComplete(files, outcome))');
+    expect(screen).toContain('disabled={!api || locked || runBlocker !== null}');
+    for (const kind of ['dailyBars', 'minuteBars', 'ticks']) {
+      expect(screen).toContain(`shared={sharedOf('${kind}')}`);
+    }
+  });
+});
+
+describe('the daily import history without a daily file (phase N4)', () => {
+  it('shows the history alone: no form, no footer, no Import button', () => {
+    const html = renderToStaticMarkup(createElement(DailyImportPanel, {
+      files: [], onClose: vi.fn(), historyOnly: true,
+    }));
+    expect(html).toContain('No daily import of this database can be undone now.');
+    expect(html).not.toContain('Date Format');
+    expect(html).not.toContain('Select exchange...');
+    expect(html).not.toContain('Target:');
+    expect(html).not.toMatch(/<button/);
+  });
+
+  it('is on the screen before a file is chosen, closed until it is opened', () => {
+    const html = renderToStaticMarkup(createElement(ImportDataDialog));
+    expect(html).toMatch(/<details[^>]*><summary[^>]*>Daily import history, undo and reviews<\/summary>/);
+    expect(html).not.toMatch(/<details[^>]*open/);
+    expect(html).toContain('An intraday import has no undo; a daily import can be undone from its history.');
+    expect(html).not.toContain('The two older entries');
+  });
+});
+
 describe('the import forms as parts of the screen', () => {
   it('shows the intraday form without a file picker and without a data type choice', () => {
     const html = renderToStaticMarkup(createElement(IntradayImportPanel, {
@@ -210,7 +277,7 @@ describe('the import forms as parts of the screen', () => {
 });
 
 describe('how the one import screen is reached', () => {
-  it('is opened from the File menu and the command palette, beside the two older entries', () => {
+  it('is the only import entry of the File menu and the command palette (phase N4)', () => {
     expect(IMPORT_DATA_WINDOW_ID).toBe('import-data');
     const router = source('src/features/app/menuCommandRouter.ts');
     expect(router).toContain("command === 'menu:importData') ui.openImportDataDialog();");
@@ -219,12 +286,17 @@ describe('how the one import screen is reached', () => {
     const palette = source('src/components/CommandPalette.tsx');
     expect(palette).toContain("name: 'Import Data...'");
     expect(palette).toContain('openImportDataDialog()');
-    expect(palette).toContain('openImportDialog()');
-    expect(palette).toContain('openIntradayImportDialog()');
+    expect(palette).not.toContain('openImportDialog()');
+    expect(palette).not.toContain('openIntradayImportDialog()');
+    expect(palette.match(/name: 'Import [^']*'/g)).toEqual(["name: 'Import Data...'"]);
     const shell = source('src-tauri-shell/src/main.rs');
     expect(shell).toContain('.text(MENU_IMPORT_DATA, "Import Data")');
-    expect(shell).toContain('.text(MENU_IMPORT_CSV, "Import CSV / TXT")');
-    expect(shell).toContain('.text(MENU_IMPORT_INTRADAY_CSV, "Import Intraday CSV")');
+    expect(shell).not.toContain('.text(MENU_IMPORT_CSV');
+    expect(shell).not.toContain('.text(MENU_IMPORT_INTRADAY_CSV');
+    expect(shell.match(/\.text\(MENU_IMPORT_[A-Z_]+, "[^"]*"\)/g)).toEqual(['.text(MENU_IMPORT_DATA, "Import Data")']);
+    // The texts of the app point to the one entry.
+    expect(source('src/features/charts/chartIntradayBarsService.ts')).toContain('with File > Import Data.');
+    expect(source('src/plugins/india-bhavcopy/components/NiftyHistoryReview.tsx')).not.toContain('Import CSV');
     expect(shell).toContain('MENU_IMPORT_DATA => emit_menu_command(app, "menu:importData", None)');
     expect(shell).toMatch(/const STATIC_MENU_IDS: &\[&str\] = &\[\n\s+MENU_IMPORT_DATA,/);
     expect(shell).toMatch(/\n\s+inspect_import_files,\n/);
