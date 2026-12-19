@@ -17,7 +17,7 @@ All eight phases of the design are on `main`. Read against the code, the design 
 | 1 | D3 and §7: the spike filter's threshold is a database setting; "Changing it rebuilds the bars from ticks. Switching the filter off shows every tick in the bars." | The setting and the rebuild existed in Rust; no command and no screen reached them, so every database used 1% | Built |
 | 2 | §9: a page says whether the spike filter left anything out, "so the chart can say so"; §4.7: a 1-minute bar file can be out of date with its ticks | The read carried both facts and the chart showed neither | Built |
 | 3 | D4: ticks are kept "until the owner deletes them" | Nothing deleted a symbol's intraday data short of deleting the database | Built |
-| 4 | §9: a trading day with more than 2,000,000 stored records cannot be read at tick, second or range time frames | Unchanged | **Not built.** It needs a change to how a read pages inside a day, and waits for the owner's word |
+| 4 | §9: a trading day with more than 2,000,000 stored records cannot be read at tick, second or range time frames | Unchanged | **Not built here.** Built afterwards on the owner's word: such a day is read in parts ([record](2026-12-19_IEOD_BUSY_DAY_READ.md)) |
 
 Two points are the owner's to decide and are unchanged here: whether "Filter weekends" should keep the hours after midnight of a Friday night session, and the design's line that the defaults D1-D11 are "still to be approved" (they are in use as written).
 

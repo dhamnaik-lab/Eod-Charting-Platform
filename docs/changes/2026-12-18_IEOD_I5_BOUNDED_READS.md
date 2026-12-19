@@ -103,7 +103,7 @@ The design sets the limits and the shape. Where it left a detail open, this phas
 
 **For the owner to know**
 
-- **A very busy day at tick or second time frames.** Rule 11 means a UTC day with more than 2,000,000 trades cannot be charted at tick or second time frames yet. The BTCUSD sample averages about 266,000 trades a day. Lifting this needs a smaller tick file than one UTC day, or a read that works through a day in parts; neither is in this phase.
+- **A very busy day at tick or second time frames.** (Lifted on 19 December 2026: such a day is read in parts, see the [record](2026-12-19_IEOD_BUSY_DAY_READ.md).) Rule 11 means a UTC day with more than 2,000,000 trades cannot be charted at tick or second time frames yet. The BTCUSD sample averages about 266,000 trades a day. Lifting this needs a smaller tick file than one UTC day, or a read that works through a day in parts; neither is in this phase.
 - **Volume in minute bars and second bars can differ by the trades of a dropped minute.** A second bar counts left-out trades in its volume; a minute whose every trade was left out has no 1-minute bar at all (phase I4, rule 5), so a 5-minute bar built from the minutes lacks that volume. On the BTCUSD sample no minute is dropped at any threshold tried.
 - **Each page reads its day or month file again.** A continuation carries a position, not data, so paging back through a busy day at `1t` or `1s` reads that day's file once per page. The benchmarks below measure it.
 - **The chart side keeps no cache yet,** and the bridge refuses times beyond what a JavaScript number holds exactly (the year 2255). Both are for phase I6 to decide on.
