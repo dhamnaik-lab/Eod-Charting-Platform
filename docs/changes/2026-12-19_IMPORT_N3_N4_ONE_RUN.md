@@ -3,7 +3,7 @@
 **Design:** [One import screen for daily and intraday files](../plans/2026-12-19_IST_ONE_IMPORT_SCREEN_DESIGN.md), section 5, phases N3 and N4.
 **Built on:** phase N2, [File > Import Data](2026-12-19_IMPORT_N2_ONE_SCREEN.md) (merged, PR #289), and `main @ d54b765`.
 **Branch:** `feat/import-data-n3-n4`.
-**Status:** open as one pull request for both phases, as the owner asked. **Not seen on Windows, and the run of the parts was not exercised in a live window:** the repo's tests have no browser, so the rules of the run are tested as functions and the screen's parts as rendered markup. The owner's try of a mixed pick on Windows is the acceptance of phase N3.
+**Status:** open as PR #291, one pull request for both phases, as the owner asked. **Not seen on Windows, and the run of the parts was not exercised in a live window:** the repo's tests have no browser, so the rules of the run are tested as functions and the screen's parts as rendered markup. The owner's try of a mixed pick on Windows is the acceptance of phase N3.
 **Why:** on 19 December the owner wrote "Can you complete Phase N3 and N4 in one bound?" after he rebuilt from `main @ d54b765`.
 
 ## What the user gets
