@@ -183,6 +183,11 @@ export type {
   IntradayCsvBarRefresh,
   IntradayCsvImportReport,
   IntradayCsvImportResult,
+  ImportFileKind,
+  ImportInspectInput,
+  ImportReaderVerdict,
+  ImportFileInspection,
+  ImportInspectResult,
   DailyMarketSnapshotInput,
   DailyMarketSnapshotResult,
   DailyMarketSnapshotSymbol,
@@ -401,6 +406,7 @@ export type DesktopApi = Pick<
   | 'previewIntradayCsv'
   | 'importIntradayCsv'
   | 'cancelIntradayCsvImport'
+  | 'inspectImportFiles'
   | 'getDailyMarketSnapshot'
   | 'cancelDailyMarketSnapshot'
   | 'listQuotes'

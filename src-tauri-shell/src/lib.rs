@@ -4,6 +4,7 @@ pub mod batch_runtime;
 pub mod bhavcopy;
 pub mod bhavcopy_recovery;
 pub mod browser_collector;
+mod daily_csv_text;
 pub mod database;
 pub mod http_transport;
 pub mod imports;

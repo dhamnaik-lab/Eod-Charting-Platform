@@ -1763,6 +1763,7 @@ fn main() {
             preview_intraday_csv,
             import_intraday_csv,
             cancel_intraday_csv_import,
+            inspect_import_files,
             get_intraday_settings,
             save_intraday_settings,
             get_intraday_price_step,
