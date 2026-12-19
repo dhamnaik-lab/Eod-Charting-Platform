@@ -44,7 +44,8 @@ describe('Task 6A manual checkpoint corrections', () => {
       );
 
       expect(source).toContain('preserveChildrenWhenMinimized?: boolean;');
-      expect(source).toContain('preserveChildrenWhenMinimized = false');
+      // 19 December 2026: keeping the contents is the rule for every window, not an opt-in.
+      expect(source).toContain('preserveChildrenWhenMinimized = true');
       expect(source).toContain(
         'windowState.isMinimized && !preserveChildrenWhenMinimized',
       );

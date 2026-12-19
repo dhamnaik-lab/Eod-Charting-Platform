@@ -9,6 +9,12 @@ interface FloatingWindowProps {
   onClose?: () => void;
   className?: string;
   style?: React.CSSProperties;
+  /**
+   * A minimized window keeps its contents, hidden, so what was typed or chosen
+   * in it is there again when it is restored. This is the rule for every
+   * window. `false` throws the contents away while minimized; no window of
+   * the app asks for that.
+   */
   preserveChildrenWhenMinimized?: boolean;
 }
 
@@ -18,7 +24,7 @@ export function FloatingWindow({
   onClose,
   className,
   style,
-  preserveChildrenWhenMinimized = false,
+  preserveChildrenWhenMinimized = true,
 }: FloatingWindowProps) {
   const windowState = useWindowStore((state) => state.windows[id]);
   const dialogRef = useRef<HTMLDivElement>(null);
