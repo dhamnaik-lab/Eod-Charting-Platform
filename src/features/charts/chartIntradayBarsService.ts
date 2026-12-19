@@ -11,7 +11,10 @@ import {
   createDefaultViewport,
 } from '@/features/charts/chartDataUtils';
 import { buildChartDisplayBars } from '@/features/charts/chartTypeTransformService';
-import { remapDrawingsAcrossTimeframe } from '@/features/charts/drawingTimeframeAnchorService';
+import {
+  drawingRemapOptionsForExchange,
+  remapDrawingsAcrossTimeframe,
+} from '@/features/charts/drawingTimeframeAnchorService';
 import { setScopedDrawings } from '@/features/charts/drawingScopeService';
 import { clampViewport } from '@/engine/ScaleManager';
 import type {
@@ -210,7 +213,12 @@ export function applyIntradayPageToTab(
         tab.futureMarginMode,
       )
     : createDefaultViewport(displayBars.length, tab.futureMarginMode);
-  const drawings = remapDrawingsAcrossTimeframe(tab.drawings, tab.displayBars, displayBars);
+  const drawings = remapDrawingsAcrossTimeframe(
+    tab.drawings,
+    tab.displayBars,
+    displayBars,
+    drawingRemapOptionsForExchange(tab.instrument?.exchange),
+  );
   return {
     ...tab,
     intraday,

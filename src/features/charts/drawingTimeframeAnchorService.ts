@@ -1,4 +1,35 @@
+import { isIntradayBarSeries } from '@/engine/drawingAnchorBars';
 import type { ChartDrawing, OHLCBar } from '@/engine/types';
+import { tradingDay } from '@/features/intraday/intradayTime';
+import { intradaySettingsForExchange, pcUtcOffsetMinutesNow } from '@/features/intraday/intradayViewSettings';
+
+const MS_PER_DAY = 86_400_000;
+
+export interface DrawingRemapOptions {
+  /**
+   * IEOD-01 I7: the number of the trading day (days since 1 January 1970) a
+   * moment belongs to, by the Intraday settings of the chart's exchange name.
+   * With it an anchor made on an intraday chart goes to the daily bar of its
+   * trading day, whatever the PC's own time zone is. Without it the anchor
+   * goes to the daily bar of the PC's day, as before phase I7.
+   */
+  tradingDayOf?: (timestampMs: number) => number;
+}
+
+/** The remap options for a chart of this exchange name, from the Intraday settings in force. */
+export function drawingRemapOptionsForExchange(exchange: string | null | undefined): DrawingRemapOptions {
+  const settings = intradaySettingsForExchange(exchange);
+  const pcUtcOffsetMinutes = pcUtcOffsetMinutesNow();
+  return {
+    tradingDayOf: (timestampMs) => {
+      try {
+        return tradingDay(settings, pcUtcOffsetMinutes, Math.round(timestampMs) * 1_000).dayNumber;
+      } catch {
+        return Number.NaN;
+      }
+    },
+  };
+}
 
 function clampIndex(index: number, bars: readonly OHLCBar[]): number {
   if (!bars.length) return 0;
@@ -14,6 +45,128 @@ export function getDrawingAnchorTimestamp(
   return Number.isFinite(bar?.timestamp) ? bar.timestamp : undefined;
 }
 
+/** The last bar that starts at or before the time, or -1 when every bar starts after it. */
+function lastBarAtOrBefore(bars: readonly OHLCBar[], timestamp: number): number {
+  let low = 0;
+  let high = bars.length - 1;
+  let best = -1;
+  while (low <= high) {
+    const mid = Math.floor((low + high) / 2);
+    const value = bars[mid]?.timestamp ?? Number.NEGATIVE_INFINITY;
+    if (value <= timestamp) {
+      best = mid;
+      low = mid + 1;
+    } else {
+      high = mid - 1;
+    }
+  }
+  return best;
+}
+
+/** The first bar of this trading day or a later one; `bars.length` when every bar is of an earlier day. */
+function firstBarOfDayOrLater(bars: readonly OHLCBar[], dayNumber: number): number {
+  let low = 0;
+  let high = bars.length;
+  while (low < high) {
+    const mid = Math.floor((low + high) / 2);
+    if ((bars[mid]?.dayKey ?? Number.NEGATIVE_INFINITY) < dayNumber) low = mid + 1;
+    else high = mid;
+  }
+  return low;
+}
+
+function isPcMidnight(timestamp: number): boolean {
+  const at = new Date(timestamp);
+  return at.getHours() === 0 && at.getMinutes() === 0 && at.getSeconds() === 0 && at.getMilliseconds() === 0;
+}
+
+/** The PC's calendar day of a time, as days since 1 January 1970. */
+function pcDayNumber(timestamp: number): number {
+  const at = new Date(timestamp);
+  return Math.round(Date.UTC(at.getFullYear(), at.getMonth(), at.getDate()) / MS_PER_DAY);
+}
+
+/** The start of a calendar day on the PC's clock: the timestamp a daily bar of that date carries. */
+function pcMidnightOfDay(dayNumber: number): number {
+  const day = new Date(dayNumber * MS_PER_DAY);
+  return new Date(day.getUTCFullYear(), day.getUTCMonth(), day.getUTCDate()).getTime();
+}
+
+function localDayNumber(timestamp: number): number {
+  const at = new Date(timestamp);
+  return at.getFullYear() * 10_000 + (at.getMonth() + 1) * 100 + at.getDate();
+}
+
+/**
+ * The rule of phase I6, kept for intraday bars that carry no day marks: an
+ * anchor at the start of a PC day goes on the first bar of that PC day.
+ */
+function dayStartAnchorIndex(bars: readonly OHLCBar[], timestamp: number, best: number): number {
+  const held = bars[best];
+  const next = bars[best + 1];
+  if (!held || !next || held.date.length <= 10 || held.timestamp >= timestamp) return best;
+  const day = localDayNumber(timestamp);
+  return localDayNumber(held.timestamp) < day && localDayNumber(next.timestamp) === day ? best + 1 : best;
+}
+
+interface AnchorPlace {
+  index: number;
+  /** True when the anchor lies before or after the intraday bars that are loaded. */
+  off: boolean;
+}
+
+/**
+ * The bar an anchor sits on.
+ *
+ * An anchor is a day (stamped from a daily or longer bar: the start of that
+ * day on the PC's clock) or a moment (stamped from an intraday bar).
+ *
+ * - On daily and longer bars a day goes to the last bar that starts on or
+ *   before it, as it always has. A moment goes to the bar of its trading day.
+ * - On intraday bars a moment goes to the last bar that starts at or before
+ *   it. A day goes to the first bar of that trading day, by the day each bar
+ *   is marked with; when the day has no bars, to the last bar before it.
+ */
+function placeAnchor(
+  bars: readonly OHLCBar[],
+  timestamp: number | undefined,
+  fallbackIndex: number,
+  stampedFromIntradayBars: boolean,
+  options: DrawingRemapOptions | undefined,
+): AnchorPlace {
+  if (!bars.length) return { index: 0, off: false };
+  if (!Number.isFinite(timestamp)) return { index: clampIndex(fallbackIndex, bars), off: false };
+  const time = timestamp as number;
+  const isMoment = stampedFromIntradayBars || !isPcMidnight(time);
+
+  if (!isIntradayBarSeries(bars)) {
+    let searchTime = time;
+    if (isMoment && options?.tradingDayOf) {
+      const day = options.tradingDayOf(time);
+      if (Number.isFinite(day)) searchTime = pcMidnightOfDay(day);
+    }
+    return { index: Math.max(0, lastBarAtOrBefore(bars, searchTime)), off: false };
+  }
+
+  if (isMoment) {
+    const index = lastBarAtOrBefore(bars, time);
+    return index < 0 ? { index: 0, off: true } : { index, off: false };
+  }
+
+  const lastIndex = bars.length - 1;
+  const hasDayMarks = typeof bars[0]?.dayKey === 'number' && typeof bars[lastIndex]?.dayKey === 'number';
+  if (!hasDayMarks) {
+    const best = Math.max(0, lastBarAtOrBefore(bars, time));
+    return { index: dayStartAnchorIndex(bars, time, best), off: false };
+  }
+  const day = pcDayNumber(time);
+  const first = firstBarOfDayOrLater(bars, day);
+  if (first <= lastIndex && bars[first].dayKey === day) return { index: first, off: false };
+  if (first === 0) return { index: 0, off: true };
+  if (first > lastIndex) return { index: lastIndex, off: true };
+  return { index: first - 1, off: false };
+}
+
 /**
  * Maps a stable source timestamp to the display bar that contains it.
  * Aggregated EOD bars use the first source bar timestamp for each W/M/Q/Y bucket,
@@ -23,102 +176,94 @@ export function findDisplayBarIndexForTimestamp(
   bars: readonly OHLCBar[],
   timestamp: number | undefined,
   fallbackIndex: number,
+  options?: DrawingRemapOptions,
 ): number {
-  if (!bars.length) return 0;
-  if (!Number.isFinite(timestamp)) return clampIndex(fallbackIndex, bars);
-
-  let low = 0;
-  let high = bars.length - 1;
-  let best = 0;
-  while (low <= high) {
-    const mid = Math.floor((low + high) / 2);
-    const value = bars[mid]?.timestamp ?? Number.NEGATIVE_INFINITY;
-    if (value <= (timestamp as number)) {
-      best = mid;
-      low = mid + 1;
-    } else {
-      high = mid - 1;
-    }
-  }
-  return dayStartAnchorIndex(bars, timestamp as number, best);
+  return placeAnchor(bars, timestamp, fallbackIndex, false, options).index;
 }
 
-function localDayNumber(timestamp: number): number {
-  const at = new Date(timestamp);
-  return at.getFullYear() * 10_000 + (at.getMonth() + 1) * 100 + at.getDate();
+interface RemapContext {
+  sourceBars: readonly OHLCBar[];
+  targetBars: readonly OHLCBar[];
+  options: DrawingRemapOptions | undefined;
+}
+
+/** The mark to keep on a drawing: stamped from intraday bars or not, and on loaded bars or not. */
+function withAnchorMarks(drawing: ChartDrawing, intradayAnchors: boolean, off: boolean): ChartDrawing {
+  const { intradayAnchors: _mark, offLoadedBars: _off, ...rest } = drawing;
+  return {
+    ...rest,
+    ...(intradayAnchors ? { intradayAnchors: true } : {}),
+    ...(off ? { offLoadedBars: true } : {}),
+  } as ChartDrawing;
 }
 
 /**
- * IEOD-01 I6: an anchor made on a daily (or longer) chart sits at the start of
- * its day. On an intraday chart no bar holds that instant unless the market
- * trades through midnight, and the last bar before it belongs to the day
- * before. The anchor then goes on the first bar of its own day. Daily and
- * longer charts are not touched: their bars carry a date without a time.
+ * Whether the drawing's anchor times count as taken from intraday bars. A
+ * drawing that had no times yet takes them from the source bars now, and so
+ * takes their kind too.
  */
-function dayStartAnchorIndex(bars: readonly OHLCBar[], timestamp: number, best: number): number {
-  const held = bars[best];
-  const next = bars[best + 1];
-  if (!held || !next || held.date.length <= 10 || held.timestamp >= timestamp) return best;
-  const at = new Date(timestamp);
-  const isDayStart = at.getHours() === 0 && at.getMinutes() === 0 && at.getSeconds() === 0 && at.getMilliseconds() === 0;
-  if (!isDayStart) return best;
-  const day = localDayNumber(timestamp);
-  return localDayNumber(held.timestamp) < day && localDayNumber(next.timestamp) === day ? best + 1 : best;
+function anchorKindAfterStamping(drawing: ChartDrawing, hadEveryTimestamp: boolean, context: RemapContext): boolean {
+  if (hadEveryTimestamp || !context.sourceBars.length) return drawing.intradayAnchors === true;
+  return isIntradayBarSeries(context.sourceBars);
 }
 
 function remapPointDrawing(
   drawing: Extract<ChartDrawing, { barIndex: number }>,
-  sourceBars: readonly OHLCBar[],
-  targetBars: readonly OHLCBar[],
+  context: RemapContext,
 ): ChartDrawing {
-  const anchorTimestamp = drawing.anchorTimestamp ?? getDrawingAnchorTimestamp(sourceBars, drawing.barIndex);
-  return {
-    ...drawing,
-    anchorTimestamp,
-    barIndex: findDisplayBarIndexForTimestamp(targetBars, anchorTimestamp, drawing.barIndex),
-  } as ChartDrawing;
+  const intradayAnchors = anchorKindAfterStamping(drawing, drawing.anchorTimestamp !== undefined, context);
+  const anchorTimestamp = drawing.anchorTimestamp ?? getDrawingAnchorTimestamp(context.sourceBars, drawing.barIndex);
+  const place = placeAnchor(context.targetBars, anchorTimestamp, drawing.barIndex, intradayAnchors, context.options);
+  return withAnchorMarks({ ...drawing, anchorTimestamp, barIndex: place.index } as ChartDrawing, intradayAnchors, place.off);
 }
 
 function remapMultiAnchorDrawing(
   drawing: Extract<ChartDrawing, { anchors: { barIndex: number; timestamp?: number }[] }>,
-  sourceBars: readonly OHLCBar[],
-  targetBars: readonly OHLCBar[],
+  context: RemapContext,
 ): ChartDrawing {
-  return {
-    ...drawing,
-    anchors: drawing.anchors.map((anchor) => {
-      const timestamp = anchor.timestamp ?? getDrawingAnchorTimestamp(sourceBars, anchor.barIndex);
-      return {
-        ...anchor,
-        timestamp,
-        barIndex: findDisplayBarIndexForTimestamp(targetBars, timestamp, anchor.barIndex),
-      };
-    }),
-  } as ChartDrawing;
+  const intradayAnchors = anchorKindAfterStamping(
+    drawing,
+    drawing.anchors.every((anchor) => anchor.timestamp !== undefined),
+    context,
+  );
+  let off = false;
+  const anchors = drawing.anchors.map((anchor) => {
+    const timestamp = anchor.timestamp ?? getDrawingAnchorTimestamp(context.sourceBars, anchor.barIndex);
+    const place = placeAnchor(context.targetBars, timestamp, anchor.barIndex, intradayAnchors, context.options);
+    off = off || place.off;
+    return { ...anchor, timestamp, barIndex: place.index };
+  });
+  return withAnchorMarks({ ...drawing, anchors } as ChartDrawing, intradayAnchors, off);
 }
 
 function remapAnchoredDrawing(
   drawing: Extract<ChartDrawing, { startIndex: number }>,
-  sourceBars: readonly OHLCBar[],
-  targetBars: readonly OHLCBar[],
+  context: RemapContext,
 ): ChartDrawing {
-  const startTimestamp = drawing.startTimestamp ?? getDrawingAnchorTimestamp(sourceBars, drawing.startIndex);
-  const endTimestamp = drawing.endTimestamp ?? getDrawingAnchorTimestamp(sourceBars, drawing.endIndex);
-  return {
-    ...drawing,
-    startTimestamp,
-    endTimestamp,
-    startIndex: findDisplayBarIndexForTimestamp(targetBars, startTimestamp, drawing.startIndex),
-    endIndex: findDisplayBarIndexForTimestamp(targetBars, endTimestamp, drawing.endIndex),
-  } as ChartDrawing;
+  const intradayAnchors = anchorKindAfterStamping(
+    drawing,
+    drawing.startTimestamp !== undefined && drawing.endTimestamp !== undefined,
+    context,
+  );
+  const startTimestamp = drawing.startTimestamp ?? getDrawingAnchorTimestamp(context.sourceBars, drawing.startIndex);
+  const endTimestamp = drawing.endTimestamp ?? getDrawingAnchorTimestamp(context.sourceBars, drawing.endIndex);
+  const start = placeAnchor(context.targetBars, startTimestamp, drawing.startIndex, intradayAnchors, context.options);
+  const end = placeAnchor(context.targetBars, endTimestamp, drawing.endIndex, intradayAnchors, context.options);
+  return withAnchorMarks(
+    { ...drawing, startTimestamp, endTimestamp, startIndex: start.index, endIndex: end.index } as ChartDrawing,
+    intradayAnchors,
+    start.off || end.off,
+  );
 }
 
 export function remapDrawingsAcrossTimeframe(
   drawings: readonly ChartDrawing[],
   sourceBars: readonly OHLCBar[],
   targetBars: readonly OHLCBar[],
+  options?: DrawingRemapOptions,
 ): ChartDrawing[] {
   if (!drawings.length || !targetBars.length) return [...drawings];
+  const context: RemapContext = { sourceBars, targetBars, options };
 
   return drawings.map((drawing) => {
     if (
@@ -130,15 +275,15 @@ export function remapDrawingsAcrossTimeframe(
       drawing.kind === 'arrowUp' ||
       drawing.kind === 'arrowDown'
     ) {
-      return remapPointDrawing(drawing, sourceBars, targetBars);
+      return remapPointDrawing(drawing, context);
     }
 
     if ('anchors' in drawing) {
-      return remapMultiAnchorDrawing(drawing, sourceBars, targetBars);
+      return remapMultiAnchorDrawing(drawing, context);
     }
 
     if ('startIndex' in drawing) {
-      return remapAnchoredDrawing(drawing, sourceBars, targetBars);
+      return remapAnchoredDrawing(drawing, context);
     }
 
     return drawing;

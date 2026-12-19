@@ -17,7 +17,10 @@ import { applyCompareOverlaysTimeframe } from '@/features/charts/compareOverlayS
 import { chartSourceBars } from '@/features/charts/chartIntradayBarsService';
 import { weekStartsOnForExchange } from '@/features/intraday/intradayViewSettings';
 import { chartTimeframeParts, isIntradayChartTimeframe } from '@/engine/chartTimeframeKind';
-import { remapDrawingsAcrossTimeframe } from '@/features/charts/drawingTimeframeAnchorService';
+import {
+  drawingRemapOptionsForExchange,
+  remapDrawingsAcrossTimeframe,
+} from '@/features/charts/drawingTimeframeAnchorService';
 import { setScopedDrawings } from '@/features/charts/drawingScopeService';
 import { autoDrawBatchKey } from '@/features/autoDraw/toDrawings';
 import {
@@ -129,7 +132,12 @@ export function regroupWeekChartOnTab(tab: ChartTabState): ChartTabState {
     5,
     tab.futureMarginMode,
   );
-  const drawings = remapDrawingsAcrossTimeframe(tab.drawings, tab.displayBars, displayBars);
+  const drawings = remapDrawingsAcrossTimeframe(
+    tab.drawings,
+    tab.displayBars,
+    displayBars,
+    drawingRemapOptionsForExchange(tab.instrument?.exchange),
+  );
   return {
     ...tab,
     displayBars,
@@ -165,9 +173,12 @@ export function applyTimeframeToTab(
   // IEOD-01 I6: an intraday chart starts empty and its bars arrive a moment
   // later. Stamp each drawing with the time it sits on now, so it finds its
   // bar again when they do.
+  // IEOD-01 I7: an anchor goes to the bar of its trading day, by the Intraday
+  // settings of the symbol's exchange name.
+  const remapOptions = drawingRemapOptionsForExchange(tab.instrument?.exchange);
   const drawings = displayBars.length === 0 && isIntradayChartTimeframe(timeframe)
-    ? remapDrawingsAcrossTimeframe(tab.drawings, tab.displayBars, tab.displayBars)
-    : remapDrawingsAcrossTimeframe(tab.drawings, tab.displayBars, displayBars);
+    ? remapDrawingsAcrossTimeframe(tab.drawings, tab.displayBars, tab.displayBars, remapOptions)
+    : remapDrawingsAcrossTimeframe(tab.drawings, tab.displayBars, displayBars, remapOptions);
   return {
     ...tab,
     timeframe,

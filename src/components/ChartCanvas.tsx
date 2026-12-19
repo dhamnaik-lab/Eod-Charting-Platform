@@ -3,6 +3,7 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, typ
 import type { InstrumentKey, InstrumentSummary } from '@/platform';
 import { getDesktopApi } from '@/platform';
 import { isIntradayChartTimeframe } from '@/engine/chartTimeframeKind';
+import { anchorBarsMark } from '@/engine/drawingAnchorBars';
 import { intradayChartNotice } from '@/features/charts/chartIntradayBarsService';
 import { ChartEngine, computeChartLayout, PRICE_AXIS_HEADER_HEIGHT, SHARED_AXIS_WIDTH } from '@/engine/ChartEngine';
 import { countVisibleBars, getAllowedFutureBars } from '@/engine/ScaleManager';
@@ -1787,6 +1788,7 @@ export function ChartCanvas({
         barIndex: clampedBarIndex,
         anchorTimestamp: bars[clampedBarIndex]?.timestamp,
         renkoAnchor: undefined,
+        ...anchorBarsMark(bars),
       });
     } else if (drawing.kind === 'longPosition' || drawing.kind === 'shortPosition') {
       const entry = Number(drawingProperties.positionEntry);
@@ -1912,6 +1914,7 @@ export function ChartCanvas({
         endTimestamp: bars[endIndex]?.timestamp,
         startRenkoAnchor: undefined,
         endRenkoAnchor: undefined,
+        ...anchorBarsMark(bars),
       };
       if (drawing.kind === 'channel') {
         const nextOffset = Number(drawingProperties.offset);

@@ -296,6 +296,18 @@ interface ChartDrawingBase {
   visibility?: UnifiedTimeframeVisibilitySettings;
   /** Optional tool-specific settings. F1A introduces Fibonacci contracts without changing legacy geometry. */
   toolSettings?: DrawingToolSettings;
+  /**
+   * IEOD-01 I7: true when the anchor timestamps were taken from intraday bars.
+   * Each is then the start of that bar, also when it falls on the PC's
+   * midnight, and never the start of a day of a daily chart.
+   */
+  intradayAnchors?: boolean;
+  /**
+   * IEOD-01 I7: true while an anchor lies outside the intraday bars the chart
+   * has loaded. The drawing is then not drawn, because its place on the chart
+   * is not known. Set and cleared each time the anchors are mapped to bars.
+   */
+  offLoadedBars?: boolean;
 }
 
 export interface RenkoDrawingAnchor {
