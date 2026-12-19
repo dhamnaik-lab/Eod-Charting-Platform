@@ -68,6 +68,20 @@ describe('the Intraday settings dialog', () => {
     expect(shell).not.toContain('Delete intraday data of');
   });
 
+  it('lets every column and field shrink with the window, so no sideways scroll bar is needed', () => {
+    // A plain `1fr` column never becomes narrower than the field in it. Two session columns with
+    // two time fields each then grow past the dialog, which the owner saw as a sideways scroll bar.
+    for (const markup of [shell, fields(NEUTRAL)]) {
+      const templates = markup.match(/grid-template-columns:[^;"]*/g) ?? [];
+      expect(templates.length).toBeGreaterThan(0);
+      for (const template of templates) {
+        expect(template.replace(/minmax\(0, ?1fr\)/g, '')).not.toContain('1fr');
+      }
+    }
+    expect(fields(NEUTRAL)).toMatch(/<input type="time"[^>]*style="[^"]*min-width:0/);
+    expect(shell).toMatch(/aria-label="Symbol"[^>]*style="[^"]*min-width:0/);
+  });
+
   it('cannot save outside the desktop app or before the settings are read', () => {
     expect(shell).toContain('The settings need the desktop app.');
     expect(shell).toMatch(/<button type="button"[^>]*disabled=""[^>]*>Save<\/button>/);

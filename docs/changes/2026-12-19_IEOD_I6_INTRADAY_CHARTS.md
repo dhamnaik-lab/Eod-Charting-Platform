@@ -21,7 +21,7 @@ The intraday CSV import dialog is merged: PR #279, `main @ 3e2a41a`. Its [record
 - **Time-of-day labels on the time axis** for intraday time frames, with the date where a new day starts, and the time in the crosshair and data readout.
 - **What an intraday chart leaves out for now:** compare overlays, scanner and pattern marks and corporate-action marks are drawn on daily and longer time frames only. Drawings keep their place when the time frame changes, because they are anchored by time.
 
-### Part 2 (open as a pull request)
+### Part 2 (merged, PR #281)
 
 - **File > Intraday Settings** in the native menu, **Intraday Settings...** in the command palette and **Intraday settings...** at the foot of the time frame menu open a new window, [IntradaySettingsDialog.tsx](../../src/components/IntradaySettingsDialog.tsx), after AmiBroker's Intraday settings dialog and the design's section 5:
   - **Filtering:** show 24 hours, the day session only, the night session only, or the day and night sessions only; and **Filter weekends**.
@@ -58,7 +58,7 @@ The intraday CSV import dialog is merged: PR #279, `main @ 3e2a41a`. Its [record
 - [IntradayTimeAxis.ts](../../src/engine/IntradayTimeAxis.ts): time-of-day tick labels; `chartTimeframeKind.ts` tells daily from intraday time frames for the engine.
 - [intradayImportEvents.ts](../../src/features/intraday/intradayImportEvents.ts): tells the chart store that an intraday import finished.
 
-### Part 2 (open as a pull request)
+### Part 2 (merged, PR #281)
 
 **Rust**
 
