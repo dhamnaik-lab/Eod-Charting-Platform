@@ -1,3 +1,4 @@
+import { formatBarDateForReadout, formatIntradayElapsed } from './IntradayTimeAxis';
 import { buildVolumeScaleY, layoutXAxisLabels, niceYTicks, type XAxisTick } from './ScaleManager';
 import { hexToRgb, parseColor } from './colorUtils';
 import {
@@ -4066,7 +4067,7 @@ function drawInfoLine(
     const percentText = metrics.percentChange == null
       ? 'n/a'
       : `${metrics.percentChange > 0 ? '+' : ''}${metrics.percentChange.toFixed(2)}%`;
-    const dayText = metrics.calendarDays == null ? '' : ` · ${formatElapsedDays(metrics.calendarDays)}`;
+    const dayText = metrics.calendarDays == null ? '' : ` · ${formatRangeElapsed(metrics)}`;
     const label = `${formatPrice(metrics.startPrice)} → ${formatPrice(metrics.endPrice)} · ${sign}${formatPrice(metrics.priceChange)} (${percentText}) · ${metrics.barSpan} bars${dayText}`;
     drawDrawingInfoLabel(ctx, label, (start.x + end.x) / 2, (start.y + end.y) / 2 - 18, drawing.color, width);
   }
@@ -4204,8 +4205,10 @@ function drawDateRange(
     ? Math.max(...rangeBars.map((bar) => scaleY.toPixel(bar.low)))
     : null;
   const labelY = chooseRangeLabelY(candleTopY, candleBottomY, height);
-  const daysText = metrics.calendarDays == null ? '' : ` · ${formatElapsedDays(metrics.calendarDays)}`;
-  const dateText = metrics.startDate && metrics.endDate ? ` · ${metrics.startDate} → ${metrics.endDate}` : '';
+  const daysText = metrics.calendarDays == null ? '' : ` · ${formatRangeElapsed(metrics)}`;
+  const dateText = metrics.startDate && metrics.endDate
+    ? ` · ${formatBarDateForReadout(metrics.startDate)} → ${formatBarDateForReadout(metrics.endDate)}`
+    : '';
   if (isDrawingLabelVisible(drawing)) {
     drawDrawingInfoLabel(
       ctx,
@@ -4259,6 +4262,18 @@ function drawDrawingInfoLabel(
   ctx.textBaseline = 'middle';
   ctx.fillText(text, safeX, y + paddingY * 0.1);
   ctx.restore();
+}
+
+/**
+ * IEOD-01 I7: the time a measured range covers. Between intraday bars it is
+ * given in hours and minutes; between daily and longer bars in days, as before.
+ */
+export function formatRangeElapsed(
+  metrics: { calendarDays: number | null; startDate: string | null; endDate: string | null },
+): string {
+  if (metrics.calendarDays == null) return '';
+  const intraday = (metrics.startDate?.length ?? 0) > 10 || (metrics.endDate?.length ?? 0) > 10;
+  return intraday ? formatIntradayElapsed(metrics.calendarDays * 86_400_000) : formatElapsedDays(metrics.calendarDays);
 }
 
 function formatElapsedDays(days: number): string {

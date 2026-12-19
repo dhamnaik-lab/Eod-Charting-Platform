@@ -4,6 +4,9 @@ import type { InstrumentKey, InstrumentSummary } from '@/platform';
 import { getDesktopApi } from '@/platform';
 import { isIntradayChartTimeframe } from '@/engine/chartTimeframeKind';
 import { anchorBarsMark } from '@/engine/drawingAnchorBars';
+import type { ChartTimeframe } from '@/engine/types';
+import { drawingRemapOptionsForExchange } from '@/features/charts/drawingTimeframeAnchorService';
+import { alertRefusalOnTimeframe, drawingAlertGeometrySource } from '@/features/charts/intradayChartToolRules';
 import { intradayChartNotice } from '@/features/charts/chartIntradayBarsService';
 import { ChartEngine, computeChartLayout, PRICE_AXIS_HEADER_HEIGHT, SHARED_AXIS_WIDTH } from '@/engine/ChartEngine';
 import { countVisibleBars, getAllowedFutureBars } from '@/engine/ScaleManager';
@@ -185,6 +188,9 @@ export function ChartCanvas({
   const scannerPatternMapRef = useRef(useUiStore.getState().scannerPatternMap);
   const latestInstrumentRef = useRef<InstrumentKey | null>(instrument);
   const latestBarsRef = useRef<OHLCBar[]>(bars);
+  // IEOD-01 I7: the tab's daily bars and time frame, for alert lines moved on an intraday chart.
+  const latestDailyBarsRef = useRef<readonly OHLCBar[]>([]);
+  const latestTimeframeRef = useRef<ChartTimeframe>('D');
   const latestChartPointerRef = useRef<{ x: number; y: number } | null>(null);
   const inlineTextInputRef = useRef<HTMLInputElement | null>(null);
   const inlineTextEditorCancelledRef = useRef(false);
@@ -801,12 +807,12 @@ export function ChartCanvas({
     deleteSelectedDrawing();
   };
 
-  const buildDrawingAlertBars = () => {
+  const buildDrawingAlertBars = (sourceBars: readonly OHLCBar[] = latestBarsRef.current) => {
     const activeInstrument = latestInstrumentRef.current;
     if (!activeInstrument) {
       return [];
     }
-    return latestBarsRef.current.map((bar) => ({
+    return sourceBars.map((bar) => ({
       symbol: activeInstrument.symbol,
       date: bar.date,
       open: bar.open,
@@ -826,7 +832,20 @@ export function ChartCanvas({
     }
     drawingAlertSyncTimerRef.current = window.setTimeout(() => {
       drawingAlertSyncTimerRef.current = null;
-      const geometryPatch = buildDrawingAlertGeometryPatch(drawing, buildDrawingAlertBars());
+      // IEOD-01 I7: alerts are checked on daily bars. A line moved on an
+      // intraday chart is placed on the daily bars first; when that gives no
+      // line (both ends on one day), the alert keeps the line it had.
+      const source = drawingAlertGeometrySource(
+        drawing,
+        latestTimeframeRef.current,
+        latestBarsRef.current,
+        latestDailyBarsRef.current,
+        drawingRemapOptionsForExchange(latestInstrumentRef.current?.exchange),
+      );
+      if (!source) {
+        return;
+      }
+      const geometryPatch = buildDrawingAlertGeometryPatch(source.drawing, buildDrawingAlertBars(source.bars));
       if (!geometryPatch) {
         return;
       }
@@ -903,6 +922,13 @@ export function ChartCanvas({
       addToast('Drawing alerts are available for horizontal lines, trendlines, and rays.', 'error', 'Alerts');
       return;
     }
+    // IEOD-01 I7: a sloped line is read against daily bars when alerts are
+    // checked, so its alert is made on a daily or longer chart.
+    const drawingAlertRefusal = alertRefusalOnTimeframe(timeframe, { kind: 'drawing', drawing });
+    if (drawingAlertRefusal) {
+      addToast(drawingAlertRefusal, 'warning', 'Alerts');
+      return;
+    }
 
     const nextRule = createDrawingAlertRule(instrument, drawing, buildDrawingAlertBars());
     if (!nextRule) {
@@ -942,6 +968,13 @@ export function ChartCanvas({
     const indicator = overlays.find((candidate) => candidate.id === indicatorId);
     if (!indicator) {
       addToast('Indicator was not found on this chart.', 'error', 'Alerts');
+      return;
+    }
+    // IEOD-01 I7: an indicator alert is checked on daily bars, not on the
+    // intraday bars this chart shows.
+    const indicatorAlertRefusal = alertRefusalOnTimeframe(timeframe, { kind: 'indicator' });
+    if (indicatorAlertRefusal) {
+      addToast(indicatorAlertRefusal, 'warning', 'Alerts');
       return;
     }
 
@@ -1121,6 +1154,8 @@ export function ChartCanvas({
   latestViewportRef.current = viewport;
   latestInstrumentRef.current = instrument;
   latestBarsRef.current = bars;
+  latestDailyBarsRef.current = chartTab?.rawBars ?? [];
+  latestTimeframeRef.current = timeframe;
 
   const togglePrimaryDrawingTool = (tool: Extract<DrawingTool, 'hline' | 'vline' | 'trendline'>) => {
     setDrawingTool(activeDrawingTool === tool ? 'cursor' : tool);

@@ -1,4 +1,5 @@
 import { useMemo, useState, type CSSProperties, type MouseEvent, type SyntheticEvent } from "react";
+import { formatBarDateForReadout } from '@/engine/IntradayTimeAxis';
 import { createPortal } from "react-dom";
 import { buildRenderableIndicators } from "@/engine/Indicators";
 import { formatVolume } from "@/engine/Crosshair";
@@ -637,7 +638,8 @@ function buildPriceSummary(
   return {
     title,
     segments: [
-      { text: bar.date, color: "var(--legend-text)", muted: false },
+      // IEOD-01 I7: an intraday bar shows its date and time, not the stored text with a "T".
+      { text: formatBarDateForReadout(bar.date), color: "var(--legend-text)", muted: false },
       { text: "O", color: "var(--legend-muted)", muted: true },
       { text: formatPrice(bar.open, 2, 2), color: closeColor },
       { text: "H", color: "var(--legend-muted)", muted: true },

@@ -399,6 +399,7 @@ describe('ACP-06: Scanner chart-pattern enrichment & lifecycle UI', () => {
         resolveScannerOverlayPriceBasis,
         showScannerChartOverlay,
         addToast: vi.fn(),
+        showDailyChartForResult: vi.fn(),
       },
     );
 

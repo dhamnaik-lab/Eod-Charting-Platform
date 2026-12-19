@@ -3,6 +3,9 @@ import { anchorBarsMark, isIntradayBarSeries, markDrawingAnchorBars } from '@/en
 import { isDrawingVisibleOnTimeframe } from '@/engine/DrawingStyleSchema';
 import type { ChartDrawing, OHLCBar } from '@/engine/types';
 import { buildAutoDrawItems, type AutoDrawAnalysis } from '@/features/autoDraw';
+import { applyIntradayPageToTab, intradayChartKey, startIntradayLoadOnTab } from '@/features/charts/chartIntradayBarsService';
+import { applyTimeframeToTab } from '@/features/charts/chartTabStateMutationService';
+import { createBlankChartTab } from '@/features/charts/chartTabWorkspaceService';
 import {
   drawingRemapOptionsForExchange,
   findDisplayBarIndexForTimestamp,
@@ -14,6 +17,7 @@ import { neutralIntradaySettings, type IntradaySettings } from '@/features/intra
 import { tradingDay } from '@/features/intraday/intradayTime';
 import { loadIntradayViewSettings, resetIntradayViewSettings } from '@/features/intraday/intradayViewSettings';
 import type { IntradaySettingsInput, IntradaySettingsResult, IntradaySettingsValues } from '@/platform';
+import type { ChartTabState } from '@/store/chartStoreTypes';
 
 // IEOD-01 I7: a drawing keeps its bars between daily and intraday charts.
 //
@@ -301,5 +305,75 @@ describe('IEOD-01 I7 the trading day comes from the Intraday settings of the exc
 
   it('answers with no day for a time that is no number, so the anchor falls back to the PC\'s day', () => {
     expect(Number.isNaN(drawingRemapOptionsForExchange('PLAIN').tradingDayOf?.(Number.NaN))).toBe(true);
+  });
+});
+
+describe('IEOD-01 I7 a drawing on a chart tab, through a change of time frame and back', () => {
+  const NEUTRAL: IntradaySettingsValues = {
+    filtering: 'show24Hours', filterWeekends: false,
+    daySessionStart: '00:00', daySessionEnd: '00:00', nightSessionStart: '00:00', nightSessionEnd: '00:00',
+    dailyBarsUse: 'exchangeTime', firstDayOfWeek: 'monday', marketTimeZone: '+05:30',
+    dailyChartsRead: 'dailyFileWhenPresent', barTimeShows: 'start',
+  };
+  const SYMBOL = { symbol: 'ABC', exchange: 'AHEAD' };
+  const daily = ['2026-10-05', '2026-10-06'].map(dailyBar);
+  const hourly = intradayBars(MARKET_AHEAD, Date.UTC(2026, 9, 4, 18, 30), 48, MS_PER_HOUR);
+
+  beforeEach(async () => {
+    resetIntradayViewSettings();
+    await loadIntradayViewSettings({
+      getIntradaySettings: async (input: IntradaySettingsInput): Promise<IntradaySettingsResult> => ({
+        version: 1, exchange: input.exchange ?? null, source: 'database', settings: NEUTRAL,
+        exchangesWithOwnSettings: [], pcUtcOffsetMinutes: 0,
+      }),
+    });
+  });
+
+  function dailyTab(drawings: ChartDrawing[]): ChartTabState {
+    return {
+      ...createBlankChartTab(1), id: 'tab-1', instrument: SYMBOL, timeframe: 'D',
+      rawBars: daily, displayBars: daily, drawings,
+    };
+  }
+
+  function toHourly(tab: ChartTabState): ChartTabState {
+    const key = intradayChartKey(SYMBOL, '1h');
+    const switched = startIntradayLoadOnTab(applyTimeframeToTab(tab, '1h'), key);
+    return applyIntradayPageToTab(switched, key, { bars: hourly, nextBefore: null, finestTimeFrame: '1m' }, 'first');
+  }
+
+  it('takes a daily line to the first bar of its trading day and brings it back', () => {
+    const onHourly = toHourly(dailyTab([vline(1)]));
+    expect(onHourly.displayBars).toHaveLength(48);
+    expect(onHourly.drawings[0]).toMatchObject({ barIndex: 24, anchorTimestamp: daily[1].timestamp });
+    const back = applyTimeframeToTab(onHourly, 'D');
+    expect(back.drawings[0]).toMatchObject({ barIndex: 1 });
+    expect(back.drawings[0].intradayAnchors).toBeUndefined();
+    expect(back.drawingScopes?.['AHEAD:ABC']).toEqual(back.drawings);
+  });
+
+  it('takes a line made on the hourly chart to the daily bars of its trading days and brings it back', () => {
+    const onHourly = toHourly(dailyTab([]));
+    // 5 October 20:30 UTC and 6 October 02:30 UTC: both in the market's 6 October.
+    const made = { ...onHourly, drawings: [line(26, 32)] };
+    const onDaily = applyTimeframeToTab(made, 'D');
+    expect(onDaily.drawings[0]).toMatchObject({ startIndex: 1, endIndex: 1, intradayAnchors: true });
+    const again = toHourly(onDaily);
+    expect(again.drawings[0]).toMatchObject({ startIndex: 26, endIndex: 32 });
+    expect(again.drawings[0].offLoadedBars).toBeUndefined();
+  });
+
+  it('keeps a line made on the hourly chart on its bars on a four-hour chart and back', () => {
+    const onHourly = toHourly(dailyTab([]));
+    const made = { ...onHourly, drawings: [line(26, 32)] };
+    const fourHourly = intradayBars(MARKET_AHEAD, Date.UTC(2026, 9, 4, 18, 30), 12, 4 * MS_PER_HOUR);
+    const key = intradayChartKey(SYMBOL, '4h');
+    const switched = startIntradayLoadOnTab(applyTimeframeToTab(made, '4h'), key);
+    const onFourHourly = applyIntradayPageToTab(switched, key, { bars: fourHourly, nextBefore: null, finestTimeFrame: '1m' }, 'first');
+    expect(onFourHourly.drawings[0]).toMatchObject({ startIndex: 6, endIndex: 8 });
+    const hourKey = intradayChartKey(SYMBOL, '1h');
+    const backSwitch = startIntradayLoadOnTab(applyTimeframeToTab(onFourHourly, '1h'), hourKey);
+    const backOnHourly = applyIntradayPageToTab(backSwitch, hourKey, { bars: hourly, nextBefore: null, finestTimeFrame: '1m' }, 'first');
+    expect(backOnHourly.drawings[0]).toMatchObject({ startIndex: 26, endIndex: 32 });
   });
 });

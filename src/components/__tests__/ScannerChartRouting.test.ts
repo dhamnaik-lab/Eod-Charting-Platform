@@ -164,6 +164,7 @@ describe('one-click chart-pattern source routing', () => {
       loadedAdjusted:true, loadedDividendAdjusted:true, loadedRightsAdjusted:true };
     const showScannerChartOverlay = vi.fn(); const clearScannerChartOverlay = vi.fn();
     const loadInstrument = vi.fn().mockResolvedValue(undefined); const scrollToViewportStart = vi.fn(); const setStatus = vi.fn();
+    const showDailyChartForResult = vi.fn();
     const row = loadSourceFunctions('src/components/ScannerWindow.tsx', ['getScannerChartLevels', 'findBarIndexOnOrAfter']);
     const handler = loadNestedSourceFunction('src/components/ScannerWindow.tsx', 'handleShowOnChart', {
       scannerPatternMap:null, selectScannerPatternMapEntry:vi.fn(), loadInstrument, scrollToViewportStart, setStatus,
@@ -171,9 +172,12 @@ describe('one-click chart-pattern source routing', () => {
       useUiStore:{ getState:() => ({ clearScannerChartOverlay }) }, getActiveChartTab:store.getActiveChartTab,
       getLoadedScannerPriceBasis, resolveScannerOverlayPriceBasis, getScannerChartLevels:row.getScannerChartLevels,
       findBarIndexOnOrAfter:row.findBarIndexOnOrAfter,
-      showScannerChartOverlay, addToast:vi.fn(),
+      showScannerChartOverlay, addToast:vi.fn(), showDailyChartForResult,
     });
     await handler(result);
+    // IEOD-01 I7: the chart is put on a daily time frame before the symbol loads.
+    expect(showDailyChartForResult).toHaveBeenCalledOnce();
+    expect(showDailyChartForResult.mock.invocationCallOrder[0]).toBeLessThan(loadInstrument.mock.invocationCallOrder[0]);
     expect(loadInstrument).toHaveBeenCalledWith(instrument, null, { preserveViewport:false });
     expect(scrollToViewportStart).toHaveBeenCalledOnce();
     if (matched) {

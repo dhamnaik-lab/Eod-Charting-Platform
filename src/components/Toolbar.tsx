@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import type { ChartType, OHLCBar } from '@/engine/types';
 import { isIntradayChartTimeframe } from '@/engine/chartTimeframeKind';
+import { intradayAdjustmentTooltip } from '@/features/charts/intradayChartToolRules';
 import type { LayoutMode } from '@/store/chartStoreTypes';
 import { getDesktopApi } from '@/platform';
 import { getActiveChartTab, useChartStore } from '@/store/chartStore';
@@ -868,7 +869,10 @@ export function Toolbar() {
             }}
             aria-pressed={adjustedMode}
             style={adjustedMode ? activeActionButtonStyle : actionButtonStyle}
-            title={activeTab?.instrument && activeTab.loadedAdjusted !== adjustedMode
+            title={activeTab && isIntradayChartTimeframe(activeTab.timeframe)
+              // IEOD-01 I7: intraday prices are shown as imported (decision D7).
+              ? intradayAdjustmentTooltip(adjustedMode)
+              : activeTab?.instrument && activeTab.loadedAdjusted !== adjustedMode
               ? `Capital adjustment ${adjustedMode ? 'ON' : 'OFF'} requested. Chart data has not yet loaded in this mode. Click to change mode.`
               : adjustedMode ? 'Capital adjustment ON (Splits & Bonuses adjusted). Click to show raw prices.' : 'Capital adjustment OFF (Showing raw prices). Click to adjust for Splits & Bonuses.'}
           >

@@ -41,6 +41,7 @@ import {
   type EodAlertTrigger,
 } from '@/features/alerts/eodAlerts';
 import { getActiveChartTab, useChartStore } from '@/store/chartStore';
+import { timeframeToShowDailyResult } from '@/features/charts/intradayChartToolRules';
 import { useUiStore } from '@/store/uiStore';
 import { raiseOpenWindow, useWindowStore } from '@/store/windowStore';
 import { getDesktopApi, type InstrumentKey, type Watchlist } from '@/platform';
@@ -1883,6 +1884,17 @@ export function ScannerWindow() {
     }
   };
 
+  // IEOD-01 I7: scanner and alert results are found on daily data. A chart on
+  // an intraday time frame goes to the daily chart first, where the result's
+  // date and its marks can be shown.
+  const showDailyChartForResult = () => {
+    const store = useChartStore.getState();
+    const tab = getActiveChartTab(store.chartTabs, store.activeChartTabId);
+    if (!tab) return;
+    const timeframe = timeframeToShowDailyResult(tab.timeframe);
+    if (timeframe !== tab.timeframe) store.setTimeframe(timeframe);
+  };
+
   const handleShowOnChart = async (result: ScannerResult) => {
     const instrument = { exchange: result.exchange, symbol: result.symbol };
     try {
@@ -1891,6 +1903,7 @@ export function ScannerWindow() {
         selectScannerPatternMapEntry(mapEntry.id);
       }
       setStatus(`Opening ${result.exchange}:${result.symbol} on chart...`);
+      showDailyChartForResult();
       await loadInstrument(instrument, null, { preserveViewport: false });
 
       const loadedTab = getActiveChartTab(useChartStore.getState().chartTabs, useChartStore.getState().activeChartTabId);
@@ -2007,6 +2020,7 @@ export function ScannerWindow() {
   const handleShowAlertOnChart = async (trigger: EodAlertTrigger) => {
     try {
       setStatus(`Opening ${trigger.exchange}:${trigger.symbol} on chart...`);
+      showDailyChartForResult();
       await loadInstrument({ exchange: trigger.exchange, symbol: trigger.symbol }, null, { preserveViewport: false });
 
       const loadedTab = getActiveChartTab(useChartStore.getState().chartTabs, useChartStore.getState().activeChartTabId);
