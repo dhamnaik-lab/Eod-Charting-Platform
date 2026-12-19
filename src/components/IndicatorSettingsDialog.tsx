@@ -318,15 +318,30 @@ type CheckedIndicatorSchema<K extends IndicatorKind, Schema> =
 
 // Compile-time only guard: schema keys must belong to the exact indicator variant.
 // This function returns the original registry unchanged at runtime.
-function defineIndicatorSettingsSchemas<
-  const Schemas extends Partial<Record<IndicatorKind, IndicatorSettingsSchema>>,
->(
-  schemas: Schemas & {
-    [K in keyof Schemas]: K extends IndicatorKind
-      ? CheckedIndicatorSchema<K, Schemas[K]>
-      : never;
-  },
-): Schemas {
+type ValidIndicatorFieldForKind<K extends IndicatorKind> =
+  | (IndicatorFieldDefinition & { kind: 'number'; key: IndicatorValueKey<K, number> })
+  | (IndicatorFieldDefinition & { kind: 'color'; key: IndicatorValueKey<K, string> })
+  | ('source' extends keyof IndicatorVariant<K>
+      ? IndicatorFieldDefinition & { kind: 'source'; key: 'source' }
+      : never)
+  | (K extends 'PATTERN'
+      ? IndicatorFieldDefinition & { kind: 'patterns' }
+      : never);
+
+type ValidIndicatorSettingsSchemaForKind<K extends IndicatorKind> = {
+  inputs: ValidIndicatorFieldForKind<K>[];
+  style: ValidIndicatorFieldForKind<K>[];
+  plots?: IndicatorPlotControlDefinition[];
+  levels?: IndicatorLevelDefinition[];
+};
+
+type ValidIndicatorSettingsSchemaMap = {
+  [K in IndicatorKind]?: ValidIndicatorSettingsSchemaForKind<K>;
+};
+
+function defineIndicatorSettingsSchemas(
+  schemas: ValidIndicatorSettingsSchemaMap,
+): Partial<Record<IndicatorKind, IndicatorSettingsSchema>> {
   return schemas;
 }
 

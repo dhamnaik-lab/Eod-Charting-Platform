@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { runInNewContext } from 'node:vm';
-import ts from 'typescript';
+import ts from 'typescript-v6';
 import { describe, it } from 'vitest';
 
 const source = readFileSync(resolve(process.cwd(), 'src/plugins/india-ca/components/CorporateActionHostDialog.tsx'), 'utf8');

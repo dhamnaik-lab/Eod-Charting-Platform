@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { runInNewContext } from 'node:vm';
-import ts from 'typescript';
+import ts from 'typescript-v6';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { isPartialCoverageResult, isSkippedResult, useBhavcopyStore } from '@/plugins/india-bhavcopy/bhavcopyStore';
 import type { DownloadResult, DesktopApi } from '@/platform';

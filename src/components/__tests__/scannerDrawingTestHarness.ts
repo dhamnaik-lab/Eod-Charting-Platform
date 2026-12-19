@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import vm from 'node:vm';
-import ts from 'typescript';
+import ts from 'typescript-v6';
 
 // Exercise private production functions without mounting the desktop bridge.
 // Bodies come directly from current source; no drawing logic is reimplemented.

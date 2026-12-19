@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
-import ts from 'typescript';
+import ts from 'typescript-v6';
 import { describe, expect, it } from 'vitest';
 
 // Normalize CRLF so multi-line source checks work on Windows checkouts.
