@@ -18,7 +18,7 @@ vi.mock('@/store/windowStore', () => ({ useWindowStore: (select: (state: unknown
 }) }));
 vi.mock('@/components/FloatingWindow', () => ({ FloatingWindow: ({ children }: { children: ReactNode }) => children }));
 
-const source = (path: string) => readFileSync(resolve(process.cwd(), path), 'utf8');
+const source = (path: string) => readFileSync(resolve(process.cwd(), path), 'utf8').replace(/\r\n/g, '\n');
 
 describe('the intraday import dialog', () => {
   const html = renderToStaticMarkup(createElement(ImportIntradayCsvDialog));
