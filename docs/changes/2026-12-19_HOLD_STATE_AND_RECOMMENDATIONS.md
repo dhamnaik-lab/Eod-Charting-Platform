@@ -37,7 +37,7 @@ In the order they are worth doing when work starts again.
 3. **Decide the two design points above** before more intraday work, so the design's status line can say approved.
 4. **Small cleanups, each one small change:** remove the two old import window shells that nothing opens since phase N4; read the side panel's symbol list again after a daily import (it is read again only after an intraday import); check whether saving only "Daily charts read" in File > Intraday Settings reloads open daily charts (not checked).
 5. **A live-window test tool for the renderer.** Twice this week a fault was found only on his PC (the stale chart after an import, the minimize). The repo's tests render markup and cannot press a button. A browser-based test run would catch this kind of fault before a rebuild; it needs a new development dependency, so it is his decision.
-6. **Plugins next, as he has said.** The core holds no market since the intraday and import work; the remaining market-specific parts are the plugins that already exist (Bhavcopy, Corporate Actions). No further decoupling was started.
+6. **Plugins next, as he has said.** The intraday and import code names no market. Other parts of the core still do: the side panel's symbol list shows NSE and BSE buttons in a database that also holds CRYPTO symbols, as his screenshot of 19 December shows. A list of every place where the core still names a market is the first step of the plugin work. That list was not made here, and no further decoupling was started.
 
 ## Limits of this note
 
