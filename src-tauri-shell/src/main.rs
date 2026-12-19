@@ -29,6 +29,7 @@ use tauri::{
 const MAX_WATCHLIST_BODY_BYTES: u64 = 16 * 1024 * 1024;
 const MAX_WATCHLIST_REDIRECTS: usize = 3;
 
+const MENU_IMPORT_DATA: &str = "import_data";
 const MENU_IMPORT_CSV: &str = "import_csv";
 const MENU_IMPORT_INTRADAY_CSV: &str = "import_intraday_csv";
 const MENU_INTRADAY_SETTINGS: &str = "intraday_settings";
@@ -121,6 +122,7 @@ const MENU_OPEN_KEYBOARD_SHORTCUTS: &str = "open_keyboard_shortcuts";
 const MENU_ABOUT: &str = "about";
 
 const STATIC_MENU_IDS: &[&str] = &[
+    MENU_IMPORT_DATA,
     MENU_IMPORT_CSV,
     MENU_IMPORT_INTRADAY_CSV,
     MENU_INTRADAY_SETTINGS,
@@ -1008,6 +1010,7 @@ fn build_menu<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<tauri::menu::Menu
 
     let file_menu = append_plugin_menu_items(
         SubmenuBuilder::new(app, "File")
+            .text(MENU_IMPORT_DATA, "Import Data")
             .text(MENU_IMPORT_CSV, "Import CSV / TXT")
             .text(MENU_IMPORT_INTRADAY_CSV, "Import Intraday CSV")
             .text(MENU_INTRADAY_SETTINGS, "Intraday Settings"),
@@ -1468,6 +1471,7 @@ fn main() {
             }
         })
         .on_menu_event(|app, event| match event.id().as_ref() {
+            MENU_IMPORT_DATA => emit_menu_command(app, "menu:importData", None),
             MENU_IMPORT_CSV => emit_menu_command(app, "menu:importCsv", None),
             MENU_IMPORT_INTRADAY_CSV => emit_menu_command(app, "menu:importIntradayCsv", None),
             MENU_INTRADAY_SETTINGS => emit_menu_command(app, "menu:openIntradaySettings", None),

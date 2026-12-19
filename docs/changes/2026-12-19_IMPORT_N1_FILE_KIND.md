@@ -106,4 +106,4 @@ What the tests state exactly, kind and reason: the cut of the owner's BTCUSD tra
 
 ## Next
 
-Phase N2, the screen File > Import Data, on the owner's word. It will call this command, show the kind with "Read as", and run the two imports that exist.
+Phase N2, the screen File > Import Data, is built on top of this phase ([record](2026-12-19_IMPORT_N2_ONE_SCREEN.md)). It calls this command, shows the kind with "Read as", and runs the two imports that exist.

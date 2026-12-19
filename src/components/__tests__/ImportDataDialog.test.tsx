@@ -1,0 +1,249 @@
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
+import { createElement, type ReactNode } from 'react';
+import { renderToStaticMarkup } from 'react-dom/server';
+import { describe, expect, it, vi } from 'vitest';
+import type { ImportFileInspection } from '@/platform';
+import { ImportDataDialog, IMPORT_DATA_WINDOW_ID } from '../ImportDataDialog';
+import { ImportDataFilesTable } from '../ImportDataFilesTable';
+import { DailyImportPanel, ImportCsvDialog } from '../ImportCsvDialog';
+import { IntradayImportPanel } from '../ImportIntradayCsvDialog';
+
+// The one import screen, phase N2: what the screen shows before a file is
+// chosen, the list of picked files, the two import forms as its parts, and
+// how the screen is reached.
+
+const state = vi.hoisted(() => ({ importDialogFiles: [] as string[] }));
+
+vi.mock('@/platform', () => ({ getDesktopApi: () => null }));
+vi.mock('@/store/uiStore', () => ({ useUiStore: (select: (value: unknown) => unknown) => select({
+  importDataDialog: { open: true, openRequestCount: 1 },
+  closeImportDataDialog: vi.fn(),
+  intradayImportDialog: { open: false, openRequestCount: 0 },
+  closeIntradayImportDialog: vi.fn(),
+  importDialog: { open: true, filePaths: state.importDialogFiles, openRequestCount: 1 },
+  closeImportDialog: vi.fn(),
+  openImportDialog: vi.fn(),
+}) }));
+vi.mock('@/store/chartStore', () => ({ useChartStore: (select: (value: unknown) => unknown) => select({
+  refreshSnapshot: vi.fn(),
+  loadInstrument: vi.fn(),
+  importProgress: { running: false, progress: 0, message: '', error: null, result: null },
+  setImportProgress: vi.fn(),
+}) }));
+vi.mock('@/store/windowStore', () => ({ useWindowStore: (select: (value: unknown) => unknown) => select({
+  registerWindow: vi.fn(), openWindow: vi.fn(), focusWindow: vi.fn(), closeWindow: vi.fn(),
+}) }));
+vi.mock('@/components/FloatingWindow', () => ({
+  FloatingWindow: ({ id, children }: { id: string; children: ReactNode }) =>
+    createElement('div', { 'data-window': id }, children),
+}));
+vi.mock('@/components/common/useActionConfirmation', () => ({
+  useActionConfirmation: () => ({ dialog: null, confirm: vi.fn() }),
+}));
+vi.mock('@/plugins/hostRuntime', () => ({
+  pluginHost: { listRegisteredPanels: () => [], subscribe: () => () => undefined },
+}));
+vi.mock('@/features/app/appSettingsService', () => ({
+  readExchangeChoices: async () => ({ exchanges: [], defaultExchange: '' }),
+}));
+
+const source = (path: string) => readFileSync(resolve(process.cwd(), path), 'utf8');
+
+const TICKS: ImportFileInspection = {
+  filePath: 'C:\\data\\BTCUSD_2026-10-01.csv', fileSizeBytes: 1000, kind: 'ticks',
+  reason: 'a time of day, a price and a size', columns: [], rowsRead: 64,
+  readers: [
+    { kind: 'dailyBars', fits: false, message: 'The header row names no column for: symbol.' },
+    { kind: 'minuteBars', fits: false, message: 'The file cannot be read as 1-minute bars. It needs an open column.' },
+    { kind: 'ticks', fits: true, message: 'A time of day, a price and a size.' },
+  ],
+  error: null,
+};
+const MIDNIGHT: ImportFileInspection = {
+  filePath: '/data/daily_midnight.csv', fileSizeBytes: 500, kind: null,
+  reason: 'daily rows with a midnight time', columns: [], rowsRead: 3,
+  readers: [
+    { kind: 'dailyBars', fits: false, message: 'The column "Timestamp" holds a date and the time 00:00:00.' },
+    { kind: 'minuteBars', fits: false, message: 'Every row read has the time 00:00:00, one row for each symbol and date.' },
+    { kind: 'ticks', fits: false, message: 'The file cannot be read as ticks. It needs a price column.' },
+  ],
+  error: null,
+};
+const MISSING: ImportFileInspection = {
+  filePath: '/data/missing.csv', fileSizeBytes: null, kind: null, reason: 'the file cannot be read',
+  columns: [], rowsRead: 0, readers: [], error: 'Cannot open the file: not found',
+};
+
+describe('the one import screen before a file is chosen', () => {
+  const html = renderToStaticMarkup(createElement(ImportDataDialog));
+
+  it('says what it reads and that a kind is shown before anything is stored', () => {
+    expect(html).toContain(`data-window="${IMPORT_DATA_WINDOW_ID}"`);
+    expect(html).toContain('Daily bars: one row per symbol and day');
+    expect(html).toContain('1-minute bars: one bar a row');
+    expect(html).toContain('Ticks: one trade a row');
+    expect(html).toContain('Each one is shown with what it looks like before anything is stored');
+    expect(html).toContain('No file chosen.');
+  });
+
+  it('shows no import form and no list until files are chosen', () => {
+    expect(html).not.toContain('<table');
+    expect(html).not.toContain('<section');
+    expect(html).not.toMatch(/>Import[^<]*<\/button>/);
+    expect(html).toContain('>Choose Files...</button>');
+    expect(html).toContain('>Close</button>');
+  });
+
+  it('names no market', () => {
+    expect(html).not.toMatch(/\b(NSE|BSE|NASDAQ|NYSE|CME)\b/);
+  });
+});
+
+describe('the list of picked files', () => {
+  const render = (choices: Record<string, 'dailyBars' | 'minuteBars' | 'ticks' | 'leaveOut'>, disabled = false) =>
+    renderToStaticMarkup(createElement(ImportDataFilesTable, {
+      inspections: [TICKS, MIDNIGHT, MISSING], choices, disabled, onReadAs: vi.fn(),
+    }));
+  const row = (html: string, name: string) => {
+    const rows = html.split('<tr>').filter((part) => part.includes(`>${name}</div>`));
+    expect(rows).toHaveLength(1);
+    return rows[0]!;
+  };
+
+  it('shows the kind, the reason and "Read as" for a file whose kind is told', () => {
+    const ticks = row(render({}), 'BTCUSD_2026-10-01.csv');
+    expect(ticks).toContain('<strong>Ticks</strong>');
+    expect(ticks).toContain('A time of day, a price and a size.');
+    expect(ticks).toContain('aria-label="Read BTCUSD_2026-10-01.csv as"');
+    expect(ticks).toContain('<option value="ticks" selected="">Ticks</option>');
+    expect(ticks).toContain('<option value="dailyBars">Daily bars</option>');
+    expect(ticks).toContain('<option value="minuteBars">1-minute bars</option>');
+    expect(ticks).toContain('<option value="leaveOut">Leave out</option>');
+    // A file read as what it looks like needs no reader's words under it.
+    expect(ticks).not.toContain('<li');
+  });
+
+  it('leaves a file out whose kind is not decided, and shows what each reader said', () => {
+    const midnight = row(render({}), 'daily_midnight.csv');
+    expect(midnight).toContain('<strong>Not decided</strong>');
+    expect(midnight).toContain('Daily rows with a midnight time.');
+    expect(midnight).toContain('<option value="leaveOut" selected="">Leave out</option>');
+    expect(midnight).toContain('As daily bars: The column &quot;Timestamp&quot; holds a date and the time 00:00:00.');
+    expect(midnight).toContain('As 1-minute bars: Every row read has the time 00:00:00');
+    expect(midnight).toContain('As ticks: The file cannot be read as ticks.');
+    expect(midnight).not.toMatch(/<select[^>]*disabled/);
+  });
+
+  it('shows the chosen reader\'s words when a file is read as another kind', () => {
+    const ticks = row(render({ [TICKS.filePath]: 'minuteBars' }), 'BTCUSD_2026-10-01.csv');
+    expect(ticks).toContain('<option value="minuteBars" selected="">1-minute bars</option>');
+    expect(ticks).toContain('As 1-minute bars: The file cannot be read as 1-minute bars. It needs an open column.');
+    expect(ticks).not.toContain('As daily bars');
+  });
+
+  it('cannot import a file that cannot be read', () => {
+    const missing = row(render({ [MISSING.filePath]: 'ticks' }), 'missing.csv');
+    expect(missing).toContain('<strong>Cannot be read</strong>');
+    expect(missing).toContain('Cannot open the file: not found.');
+    expect(missing).toMatch(/<select[^>]*disabled=""/);
+    expect(missing).toContain('<option value="leaveOut" selected="">Leave out</option>');
+  });
+
+  it('locks every choice while an import runs', () => {
+    const html = render({}, true);
+    expect(html.match(/<select[^>]*disabled=""/g)).toHaveLength(3);
+  });
+});
+
+describe('the import forms as parts of the screen', () => {
+  it('shows the intraday form without a file picker and without a data type choice', () => {
+    const html = renderToStaticMarkup(createElement(IntradayImportPanel, {
+      files: ['C:\\data\\a.csv', 'C:\\data\\b.csv'], kind: 'bars', onClose: vi.fn(),
+    }));
+    expect(html).not.toContain('Choose Files...');
+    expect(html).not.toContain('Work it out from the header row');
+    expect(html).not.toContain('>Close</button>');
+    expect(html).toContain('The preview below is of a.csv.');
+    // The kind comes from the screen: a bar import asks about a stored minute.
+    expect(html).toContain('A different bar for a stored minute');
+    expect(html).toContain('Volume decimals to keep');
+    expect(html).toMatch(/<button type="button"[^>]*disabled=""[^>]*>Import 1-Minute Bars \(2 Files\)<\/button>/);
+    // The time zone and the exchange are still asked, and none is guessed.
+    expect(html).toContain('<option value="" disabled="" selected="">Choose the time zone...</option>');
+    expect(html).toMatch(/placeholder="The name the symbols are stored under"[^>]*value=""/);
+
+    const ticks = renderToStaticMarkup(createElement(IntradayImportPanel, {
+      files: ['ticks.csv'], kind: 'ticks', onClose: vi.fn(),
+    }));
+    expect(ticks).toContain('>Import Ticks</button>');
+    expect(ticks).toContain('Size decimals to keep');
+    expect(ticks).not.toContain('A different bar for a stored minute');
+    expect(ticks).not.toContain('The preview below is of');
+  });
+
+  it('shows the daily form without a file picker, with the files the screen gives it', () => {
+    const html = renderToStaticMarkup(createElement(DailyImportPanel, {
+      files: ['C:\\data\\one.csv', 'C:\\data\\two.csv'], onClose: vi.fn(),
+    }));
+    expect(html).not.toContain('>Browse</button>');
+    expect(html).not.toContain('Expected Format');
+    expect(html).not.toContain('>Cancel</button>');
+    expect(html).toContain('Files 2 |');
+    expect(html).toContain('>Import Daily Bars</button>');
+    // The daily questions are the dialog's own.
+    expect(html).toContain('Select exchange...');
+  });
+
+  it('leaves the daily dialog itself as it was', () => {
+    state.importDialogFiles = ['C:\\data\\one.csv'];
+    const html = renderToStaticMarkup(createElement(ImportCsvDialog));
+    state.importDialogFiles = [];
+    expect(html).toContain('data-window="import-csv"');
+    expect(html).toContain('Expected Format');
+    expect(html).toContain('>Browse</button>');
+    expect(html).toContain('1 files selected');
+    expect(html).toContain('>Cancel</button>');
+    expect(html).toContain('>Import</button>');
+    expect(html).toContain('Files 1 |');
+  });
+});
+
+describe('how the one import screen is reached', () => {
+  it('is opened from the File menu and the command palette, beside the two older entries', () => {
+    expect(IMPORT_DATA_WINDOW_ID).toBe('import-data');
+    const router = source('src/features/app/menuCommandRouter.ts');
+    expect(router).toContain("command === 'menu:importData') ui.openImportDataDialog();");
+    expect(router).toContain("command === 'menu:importCsv') ui.openImportDialog();");
+    expect(router).toContain("command === 'menu:importIntradayCsv') ui.openIntradayImportDialog();");
+    const palette = source('src/components/CommandPalette.tsx');
+    expect(palette).toContain("name: 'Import Data...'");
+    expect(palette).toContain('openImportDataDialog()');
+    expect(palette).toContain('openImportDialog()');
+    expect(palette).toContain('openIntradayImportDialog()');
+    const shell = source('src-tauri-shell/src/main.rs');
+    expect(shell).toContain('.text(MENU_IMPORT_DATA, "Import Data")');
+    expect(shell).toContain('.text(MENU_IMPORT_CSV, "Import CSV / TXT")');
+    expect(shell).toContain('.text(MENU_IMPORT_INTRADAY_CSV, "Import Intraday CSV")');
+    expect(shell).toContain('MENU_IMPORT_DATA => emit_menu_command(app, "menu:importData", None)');
+    expect(shell).toMatch(/const STATIC_MENU_IDS: &\[&str\] = &\[\n\s+MENU_IMPORT_DATA,/);
+    expect(shell).toMatch(/\n\s+inspect_import_files,\n/);
+    expect(source('src/RootApp.tsx')).toContain('<LazyImportDataDialog />');
+  });
+
+  it('reaches the desktop only through the platform layer, and stores nothing itself', () => {
+    for (const path of [
+      'src/components/ImportDataDialog.tsx',
+      'src/components/ImportDataFilesTable.tsx',
+      'src/features/importData/importData.ts',
+    ]) {
+      const text = source(path);
+      expect(text).not.toContain('@tauri-apps');
+      // The screen runs the two imports that exist; it calls no import command of its own.
+      expect(text).not.toMatch(/\.importCsv\(|\.importIntradayCsv\(/);
+    }
+    const screen = source('src/components/ImportDataDialog.tsx');
+    expect(screen).toContain("from '@/platform'");
+    expect(screen).toContain('api.inspectImportFiles({ version: 1, filePaths: picked })');
+  });
+});

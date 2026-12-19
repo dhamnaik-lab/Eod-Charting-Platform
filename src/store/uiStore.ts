@@ -136,6 +136,12 @@ export interface IntradayImportDialogState {
   openRequestCount: number;
 }
 
+/** The one import screen, File > Import Data. It keeps its own picked files. */
+export interface ImportDataDialogState {
+  open: boolean;
+  openRequestCount: number;
+}
+
 /** IEOD-01 I6: the Intraday settings dialog. It reads the settings itself each time it opens. */
 export interface IntradaySettingsDialogState {
   open: boolean;
@@ -196,6 +202,7 @@ interface UiStoreState {
   uiFlags: UiFlagsState;
   importDialog: ImportDialogState;
   intradayImportDialog: IntradayImportDialogState;
+  importDataDialog: ImportDataDialogState;
   intradaySettingsDialog: IntradaySettingsDialogState;
   pluginWindows: Record<string, PluginWindowState>;
   currentTheme: AppThemeId;
@@ -272,6 +279,8 @@ interface UiStoreState {
   closeImportDialog: () => void;
   openIntradayImportDialog: () => void;
   closeIntradayImportDialog: () => void;
+  openImportDataDialog: () => void;
+  closeImportDataDialog: () => void;
   openIntradaySettingsDialog: () => void;
   closeIntradaySettingsDialog: () => void;
   openQuoteEditor: () => void;
@@ -369,6 +378,7 @@ export const useUiStore = create<UiStoreState>((set, get) => ({
   uiFlags: createInitialUiFlags(),
   importDialog: createInitialImportDialog(),
   intradayImportDialog: { open: false, openRequestCount: 0 },
+  importDataDialog: { open: false, openRequestCount: 0 },
   intradaySettingsDialog: { open: false, openRequestCount: 0 },
   pluginWindows: {},
   currentTheme: DEFAULT_APP_THEME_ID,
@@ -492,6 +502,17 @@ export const useUiStore = create<UiStoreState>((set, get) => ({
   closeIntradayImportDialog: () =>
     set((state) => ({
       intradayImportDialog: { ...state.intradayImportDialog, open: false },
+    })),
+  openImportDataDialog: () =>
+    set((state) => ({
+      importDataDialog: {
+        open: true,
+        openRequestCount: state.importDataDialog.openRequestCount + 1,
+      },
+    })),
+  closeImportDataDialog: () =>
+    set((state) => ({
+      importDataDialog: { ...state.importDataDialog, open: false },
     })),
   openIntradaySettingsDialog: () =>
     set((state) => ({
