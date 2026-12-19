@@ -51,6 +51,7 @@ describe('lazy tool loading and error visibility', () => {
       ['About', 'LazyAboutDialog'],
       ['Import CSV', 'LazyImportCsvDialog'],
       ['Import intraday CSV', 'LazyImportIntradayCsvDialog'],
+      ['Intraday settings', 'LazyIntradaySettingsDialog'],
       ['Database tools', 'LazyDatabaseToolsDialogs'],
       ['Indicator picker', 'LazyIndicatorPickerDialog'],
     ];
@@ -60,7 +61,7 @@ describe('lazy tool loading and error visibility', () => {
       expect(source).toContain(`<${component}`);
     }
 
-    expect(source.match(/<LazyToolBoundary name=/g)).toHaveLength(13);
+    expect(source.match(/<LazyToolBoundary name=/g)).toHaveLength(14);
     expect(source).toContain('openPluginWindows.map');
     expect(source).toContain('name={entry.registration.title}');
     expect(source).not.toContain('fallback={null}');

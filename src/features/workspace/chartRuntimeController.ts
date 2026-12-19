@@ -24,6 +24,8 @@ type StoreStateUpdate =
 export interface ChartRuntimeController {
   init: () => Promise<void>;
   refreshSnapshot: (options?: RefreshSnapshotOptions) => Promise<void>;
+  /** IEOD-01 I6: daily prices changed without a database event, as after an intraday import. */
+  reloadChartData: () => void;
 }
 
 interface ChartRuntimeControllerDeps {
@@ -199,6 +201,45 @@ export function createChartRuntimeController(
     });
   };
 
+  /**
+   * Prices in the open database changed: the symbol list and the statistics
+   * are read again, visible charts read their daily history again, and hidden
+   * charts are marked to read it when they are shown.
+   */
+  const reloadChartData = () => {
+    void refreshSnapshot({ refreshDbStats: true });
+
+    // AUD-E-08: reload only visible chart tabs after a same-database change
+    // and mark hidden loaded tabs stale so they refresh on activation/tile reveal.
+    const tabIds = getVisibleHydratableChartTabIds(deps.getState());
+    const visibleTabSet = new Set(tabIds);
+    deps.setState((state) => {
+      let markedAnyStale = false;
+      const nextTabs = state.chartTabs.map((tab) => {
+        if (
+          visibleTabSet.has(tab.id) ||
+          (!tab.instrument && !tab.requestedInstrument) ||
+          (tab.loadedAdjusted === null &&
+            tab.loadedDividendAdjusted === null &&
+            tab.loadedRightsAdjusted === null)
+        ) {
+          return tab;
+        }
+        markedAnyStale = true;
+        return {
+          ...tab,
+          loadedAdjusted: null,
+          loadedDividendAdjusted: null,
+          loadedRightsAdjusted: null,
+        };
+      });
+      return markedAnyStale ? { chartTabs: nextTabs } : {};
+    });
+    for (const tabId of tabIds) {
+      void deps.hydrateChartTabData(tabId);
+    }
+  };
+
   const init = async () => {
     const api = deps.getApi();
     const shellApi = deps.getShellApi();
@@ -264,37 +305,7 @@ export function createChartRuntimeController(
             return;
           }
 
-          void refreshSnapshot({ refreshDbStats: true });
-
-          // AUD-E-08: reload only visible chart tabs after a same-database change
-          // and mark hidden loaded tabs stale so they refresh on activation/tile reveal.
-          const tabIds = getVisibleHydratableChartTabIds(deps.getState());
-          const visibleTabSet = new Set(tabIds);
-          deps.setState((state) => {
-            let markedAnyStale = false;
-            const nextTabs = state.chartTabs.map((tab) => {
-              if (
-                visibleTabSet.has(tab.id) ||
-                (!tab.instrument && !tab.requestedInstrument) ||
-                (tab.loadedAdjusted === null &&
-                  tab.loadedDividendAdjusted === null &&
-                  tab.loadedRightsAdjusted === null)
-              ) {
-                return tab;
-              }
-              markedAnyStale = true;
-              return {
-                ...tab,
-                loadedAdjusted: null,
-                loadedDividendAdjusted: null,
-                loadedRightsAdjusted: null,
-              };
-            });
-            return markedAnyStale ? { chartTabs: nextTabs } : {};
-          });
-          for (const tabId of tabIds) {
-            void deps.hydrateChartTabData(tabId);
-          }
+          reloadChartData();
         });
         api.onImportProgress((progress, message) => {
           deps.setState((state) => ({
@@ -329,5 +340,9 @@ export function createChartRuntimeController(
   return {
     init,
     refreshSnapshot,
+    reloadChartData: () => {
+      deps.clearInstrumentDataCache();
+      reloadChartData();
+    },
   };
 }

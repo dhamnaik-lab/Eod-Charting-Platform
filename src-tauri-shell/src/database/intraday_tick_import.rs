@@ -30,7 +30,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use rusqlite::Connection;
 
 use super::intraday_bar_refresh::{
-    read_spike_filter, refresh_symbol_locked, stored_daily_bar_clock, BarRefreshReport, BarStore,
+    read_spike_filter, refresh_symbol_locked, BarRefreshReport, BarStore,
 };
 use super::intraday_bar_store::{bar_month_start_us, find_other_size_scale};
 use super::intraday_format::{
@@ -38,6 +38,7 @@ use super::intraday_format::{
     tick_partition_bounds_us, IntradayPartitionSpec, TickRecord, MICROS_PER_DAY, TICK_RECORD_SIZE,
     TICK_SIDE_MASK,
 };
+use super::intraday_settings_store::stored_daily_bar_clock;
 use super::intraday_store::{
     clear_import_staging, ensure_partition_state_table, import_staging_directory,
     read_partition_state, read_tick_partition, replace_file, tick_day_number,
@@ -653,7 +654,11 @@ impl ImportRun<'_> {
             self.connection,
             read_spike_filter(self.connection)?,
         )?;
-        let clock = stored_daily_bar_clock(self.connection)?;
+        let clock = stored_daily_bar_clock(
+            self.connection,
+            &self.exchange,
+            crate::runtime::pc_utc_offset_minutes(),
+        )?;
         state.phase = TickImportPhase::BuildingBars;
         state.partitions_done = 0;
         state.partitions_total = months.values().map(|months| months.len() as u64).sum();

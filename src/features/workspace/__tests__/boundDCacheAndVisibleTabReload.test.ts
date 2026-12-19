@@ -262,3 +262,53 @@ describe('Bound D1 (AUD-E-08): visible-tab-only reload on same-database change',
     expect(hydrateChartTabData).toHaveBeenCalledWith('tab-2');
   });
 });
+
+describe('IEOD-01 I6: reloading charts after daily prices changed without a database event', () => {
+  it('clears the cache, reloads the visible tab and marks hidden tabs to reload, as a database event does', async () => {
+    const dbPath = 'E:\\db\\prod';
+    let state = {
+      snapshot: makeSnapshot(dbPath),
+      chartTabs: [makeLoadedTab('tab-1', 'AAA'), makeLoadedTab('tab-2', 'BBB')],
+      activeChartTabId: 'tab-1',
+      workspaceLayoutMode: 'single',
+      maximizedChartTabId: null,
+      symbolBrowserQuery: '',
+      symbolExchangeFilter: '',
+      symbolBrowserItems: [],
+      selectedWatchlistId: null,
+    } as unknown as ChartStoreState;
+    const setState = (update: Partial<ChartStoreState> | ((s: ChartStoreState) => Partial<ChartStoreState>)) => {
+      const patch = typeof update === 'function' ? update(state) : update;
+      state = { ...state, ...patch };
+    };
+    const hydrateChartTabData = vi.fn(async () => {});
+    const clearInstrumentDataCache = vi.fn();
+    const api = {
+      getAppSnapshot: vi.fn(async () => makeSnapshot(dbPath)),
+      getDbStats: vi.fn(async () => null),
+      listWatchlists: vi.fn(async () => []),
+    } as unknown as DesktopApi;
+    const runtime = createChartRuntimeController({
+      getApi: () => api,
+      getShellApi: () => null,
+      getState: () => state,
+      subscribe: () => () => {},
+      setState,
+      applySnapshot: vi.fn(async () => {}),
+      clearInstrumentDataCache,
+      shouldSuppressDatabaseChangedEvent: () => false,
+      getActiveSelectedDrawingId: () => null,
+      hydrateChartTabData,
+    });
+
+    runtime.reloadChartData();
+    await new Promise((resolve) => setTimeout(resolve, 0));
+
+    expect(clearInstrumentDataCache).toHaveBeenCalledTimes(1);
+    expect(hydrateChartTabData).toHaveBeenCalledTimes(1);
+    expect(hydrateChartTabData).toHaveBeenCalledWith('tab-1');
+    const hidden = state.chartTabs.find((tab) => tab.id === 'tab-2')!;
+    expect(hidden.rawBars).toHaveLength(1);
+    expect(hidden.loadedAdjusted).toBeNull();
+  });
+});

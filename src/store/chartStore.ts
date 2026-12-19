@@ -22,6 +22,18 @@ import {
   createChartInstrumentCompareController,
 } from '@/features/charts/chartInstrumentCompareController';
 import { onIntradayImported } from '@/features/intraday/intradayImportEvents';
+import { createIntradayChartView } from '@/features/intraday/intradayChartView';
+import {
+  intradaySettingsForExchange,
+  loadIntradayViewSettings,
+  onBuiltDailyFilesChanged,
+  onIntradayViewSettingsChanged,
+  pcUtcOffsetMinutesNow,
+  readChartClock,
+  resetIntradayViewSettings,
+  weekStartsFingerprint,
+  whenIntradayViewSettingsRead,
+} from '@/features/intraday/intradayViewSettings';
 import {
   createChartIntradayController,
   needsIntradayLoad,
@@ -33,6 +45,7 @@ import {
   addTabIndicatorCatalog,
   addTabCustomFormulaIndicator,
   applyTimeframeToTab,
+  regroupWeekChartOnTab,
   clearTabDrawings,
   clearTabIndicators,
   deleteSelectedTabDrawing,
@@ -242,6 +255,12 @@ function getChartEventLabel(eventType: ChartMarkerEventType): string {
   return 'Symbol change';
 }
 
+/**
+ * IEOD-01 I6: has the charts read their daily history again after daily prices
+ * changed without a database event. Set when the store is built.
+ */
+let reloadDailyChartData: () => void = () => {};
+
 export const useChartStore = create<ChartStoreState>((set, get, store) => {
   const instrumentDataCache = createInstrumentDataCache();
   // AUD-E-02: every workspace write names the database whose layout was last
@@ -310,6 +329,12 @@ export const useChartStore = create<ChartStoreState>((set, get, store) => {
     getApi,
     getState: get,
     setState: set,
+    whenViewReady: whenIntradayViewSettingsRead,
+    getView: (exchange) => createIntradayChartView(
+      intradaySettingsForExchange(exchange),
+      readChartClock(),
+      pcUtcOffsetMinutesNow(),
+    ),
   });
 
   const chartSearch = createChartSearchController({
@@ -341,6 +366,8 @@ export const useChartStore = create<ChartStoreState>((set, get, store) => {
       getActiveChartTab(get().chartTabs, get().activeChartTabId)?.selectedDrawingId ?? null,
     hydrateChartTabData: chartSnapshotHydration.hydrateChartTabData,
   });
+
+  reloadDailyChartData = runtime.reloadChartData;
 
   const db = bindDatabaseLifecycle({
     getApi,
@@ -798,6 +825,9 @@ useChartStore.subscribe((state, previousState) => {
 useChartStore.subscribe((state, previousState) => {
   const databasePath = state.snapshot?.activeDatabasePath ?? '';
   if (databasePath !== (previousState.snapshot?.activeDatabasePath ?? '')) {
+    // The Intraday settings belong to the database, so they are read again.
+    resetIntradayViewSettings();
+    if (databasePath) void loadIntradayViewSettings(getApi());
     state.reloadIntradayCharts();
     return;
   }
@@ -822,5 +852,32 @@ useChartStore.subscribe((state, previousState) => {
 onIntradayImported(() => {
   const state = useChartStore.getState();
   state.reloadIntradayCharts();
-  void state.refreshSnapshot();
+  // A symbol without a daily file of its own has its daily bars built from the import.
+  reloadDailyChartData();
+  // The first intraday import sets the market time zone of a new database.
+  void loadIntradayViewSettings(getApi());
+});
+
+// A change of settings can build the daily bars of such a symbol again.
+onBuiltDailyFilesChanged(() => reloadDailyChartData());
+
+// IEOD-01 I6: when the Intraday settings or the chart clock change, intraday
+// charts read their bars again, and week charts are grouped again by "First
+// day of week". Day, month, quarter and year charts do not depend on either.
+let appliedWeekStarts = weekStartsFingerprint();
+onIntradayViewSettingsChanged(() => {
+  const state = useChartStore.getState();
+  state.reloadIntradayCharts();
+  const weekStarts = weekStartsFingerprint();
+  if (weekStarts === appliedWeekStarts) return;
+  appliedWeekStarts = weekStarts;
+  useChartStore.setState((current) => {
+    let changed = false;
+    const chartTabs = current.chartTabs.map((tab) => {
+      const next = regroupWeekChartOnTab(tab);
+      if (next !== tab) changed = true;
+      return next;
+    });
+    return changed ? { chartTabs } : {};
+  });
 });

@@ -15,7 +15,8 @@ import {
 import { normalizeFutureMarginMode } from '@/features/charts/chartSheetWorkspaceService';
 import { applyCompareOverlaysTimeframe } from '@/features/charts/compareOverlayService';
 import { chartSourceBars } from '@/features/charts/chartIntradayBarsService';
-import { isIntradayChartTimeframe } from '@/engine/chartTimeframeKind';
+import { weekStartsOnForExchange } from '@/features/intraday/intradayViewSettings';
+import { chartTimeframeParts, isIntradayChartTimeframe } from '@/engine/chartTimeframeKind';
 import { remapDrawingsAcrossTimeframe } from '@/features/charts/drawingTimeframeAnchorService';
 import { setScopedDrawings } from '@/features/charts/drawingScopeService';
 import { autoDrawBatchKey } from '@/features/autoDraw/toDrawings';
@@ -94,6 +95,53 @@ function isRenkoBrickLimitError(error: unknown): boolean {
   return error instanceof RangeError && error.message === RENKO_BRICK_LIMIT_MESSAGE;
 }
 
+/**
+ * IEOD-01 I6: groups a week chart's daily bars again after "First day of week"
+ * changed. The view stays on the newest bars it showed, and a tab whose bars
+ * come out the same is returned as it is.
+ */
+export function regroupWeekChartOnTab(tab: ChartTabState): ChartTabState {
+  if (chartTimeframeParts(tab.timeframe)?.unit !== 'W' || tab.rawBars.length === 0) return tab;
+  const displayBars = buildChartDisplayBars(
+    chartSourceBars(tab, tab.timeframe),
+    tab.timeframe,
+    tab.chartType,
+    tab.renkoBrickSize,
+    tab.renkoSettings,
+    weekStartsOnForExchange(tab.instrument?.exchange),
+  );
+  const same = displayBars.length === tab.displayBars.length
+    && displayBars.every((bar, index) => bar.timestamp === tab.displayBars[index]?.timestamp);
+  const compareOverlays = applyCompareOverlaysTimeframe(
+    tab.compareOverlays,
+    tab.timeframe,
+    tab.chartType,
+    tab.renkoBrickSize,
+    tab.renkoSettings,
+  );
+  if (same) {
+    return tab.compareOverlays.length > 0 ? { ...tab, compareOverlays } : tab;
+  }
+  const added = displayBars.length - tab.displayBars.length;
+  const viewport = clampViewport(
+    { startIndex: tab.viewport.startIndex + added, endIndex: tab.viewport.endIndex + added },
+    displayBars.length,
+    5,
+    tab.futureMarginMode,
+  );
+  const drawings = remapDrawingsAcrossTimeframe(tab.drawings, tab.displayBars, displayBars);
+  return {
+    ...tab,
+    displayBars,
+    compareOverlays,
+    drawings,
+    drawingScopes: setScopedDrawings(tab.drawingScopes, tab.instrument, drawings),
+    viewport,
+    visibleBarCount: Math.max(0, Math.round(viewport.endIndex - viewport.startIndex)),
+    hoverBar: null,
+  };
+}
+
 export function applyTimeframeToTab(
   tab: ChartTabState,
   timeframe: ChartTabState['timeframe'],
@@ -104,6 +152,7 @@ export function applyTimeframeToTab(
     tab.chartType,
     tab.renkoBrickSize,
     tab.renkoSettings,
+    weekStartsOnForExchange(tab.instrument?.exchange),
   );
   const compareOverlays = applyCompareOverlaysTimeframe(
     tab.compareOverlays,
@@ -149,6 +198,7 @@ export function setTabChartType(
       chartType,
       renkoBrickSize,
       renkoSettings,
+      weekStartsOnForExchange(tab.instrument?.exchange),
     );
     compareOverlays = applyCompareOverlaysTimeframe(
       tab.compareOverlays,
@@ -175,6 +225,7 @@ export function setTabChartType(
       chartType,
       renkoBrickSize,
       renkoSettings,
+      weekStartsOnForExchange(tab.instrument?.exchange),
     );
     compareOverlays = applyCompareOverlaysTimeframe(
       tab.compareOverlays,
@@ -238,6 +289,7 @@ export function setTabRenkoSettings(
     tab.chartType,
     renkoBrickSize,
     renkoSettings,
+    weekStartsOnForExchange(tab.instrument?.exchange),
   );
   const compareOverlays = applyCompareOverlaysTimeframe(
     tab.compareOverlays,

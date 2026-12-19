@@ -1,5 +1,6 @@
 import { toBar } from '@/features/charts/chartDataUtils';
 import { isIntradayChartTimeframe } from '@/engine/chartTimeframeKind';
+import { weekStartsOnForExchange } from '@/features/intraday/intradayViewSettings';
 import type { ChartCompareOverlay, ChartType, OHLCBar, PersistedCompareOverlay, RenkoSettings } from '@/engine/types';
 import type { EodDataResult, InstrumentKey } from '@/platform';
 import type { WorkspaceTimeframe } from '@/features/workspace/workspacePersistence';
@@ -102,6 +103,7 @@ export function applyCompareOverlayResult(
     rawBars,
     displayBars: buildChartDisplayBars(
       compareSourceBars(rawBars, timeframe), timeframe, chartType, renkoBrickSize, renkoSettings,
+      weekStartsOnForExchange((result.instrument ?? overlay.instrument)?.exchange),
     ),
   };
 }
@@ -129,6 +131,7 @@ export function applyCompareOverlaysTimeframe(
       chartType,
       renkoBrickSize,
       renkoSettings,
+      weekStartsOnForExchange(overlay.instrument?.exchange),
     ),
   }));
 }

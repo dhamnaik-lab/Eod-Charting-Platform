@@ -136,6 +136,12 @@ export interface IntradayImportDialogState {
   openRequestCount: number;
 }
 
+/** IEOD-01 I6: the Intraday settings dialog. It reads the settings itself each time it opens. */
+export interface IntradaySettingsDialogState {
+  open: boolean;
+  openRequestCount: number;
+}
+
 export interface PluginWindowState {
   open: boolean;
   openRequestCount: number;
@@ -190,6 +196,7 @@ interface UiStoreState {
   uiFlags: UiFlagsState;
   importDialog: ImportDialogState;
   intradayImportDialog: IntradayImportDialogState;
+  intradaySettingsDialog: IntradaySettingsDialogState;
   pluginWindows: Record<string, PluginWindowState>;
   currentTheme: AppThemeId;
   customChartColors: Partial<ChartTheme> | null;
@@ -265,6 +272,8 @@ interface UiStoreState {
   closeImportDialog: () => void;
   openIntradayImportDialog: () => void;
   closeIntradayImportDialog: () => void;
+  openIntradaySettingsDialog: () => void;
+  closeIntradaySettingsDialog: () => void;
   openQuoteEditor: () => void;
   closeQuoteEditor: () => void;
   openMergeSymbols: () => void;
@@ -360,6 +369,7 @@ export const useUiStore = create<UiStoreState>((set, get) => ({
   uiFlags: createInitialUiFlags(),
   importDialog: createInitialImportDialog(),
   intradayImportDialog: { open: false, openRequestCount: 0 },
+  intradaySettingsDialog: { open: false, openRequestCount: 0 },
   pluginWindows: {},
   currentTheme: DEFAULT_APP_THEME_ID,
   customChartColors: null,
@@ -482,6 +492,17 @@ export const useUiStore = create<UiStoreState>((set, get) => ({
   closeIntradayImportDialog: () =>
     set((state) => ({
       intradayImportDialog: { ...state.intradayImportDialog, open: false },
+    })),
+  openIntradaySettingsDialog: () =>
+    set((state) => ({
+      intradaySettingsDialog: {
+        open: true,
+        openRequestCount: state.intradaySettingsDialog.openRequestCount + 1,
+      },
+    })),
+  closeIntradaySettingsDialog: () =>
+    set((state) => ({
+      intradaySettingsDialog: { ...state.intradaySettingsDialog, open: false },
     })),
   openQuoteEditor: () => set((state) => ({ quoteEditorOpen: true, quoteEditorOpenRequestCount: state.quoteEditorOpenRequestCount + 1 })),
   closeQuoteEditor: () => set({ quoteEditorOpen: false }),

@@ -34,6 +34,8 @@ export interface ChartTimeFrameMenuPanelProps {
   onToggleGroup: (group: ChartTimeframeGroupId) => void;
   onAddCustom: (timeframe: ChartTimeframe) => void;
   onRemoveCustom: (timeframe: ChartTimeframe) => void;
+  /** Opens the Intraday settings dialog. The link is left out when not given. */
+  onOpenIntradaySettings?: () => void;
 }
 
 export function ChartTimeFrameMenuPanel({
@@ -47,6 +49,7 @@ export function ChartTimeFrameMenuPanel({
   onToggleGroup,
   onAddCustom,
   onRemoveCustom,
+  onOpenIntradaySettings,
 }: ChartTimeFrameMenuPanelProps) {
   const [customOpen, setCustomOpen] = useState(initialCustomOpen);
   const [countText, setCountText] = useState('');
@@ -189,6 +192,11 @@ export function ChartTimeFrameMenuPanel({
           </div>
         );
       })}
+      {onOpenIntradaySettings ? (
+        <button type="button" role="menuitem" style={addCustomButtonStyle} onClick={onOpenIntradaySettings}>
+          Intraday settings...
+        </button>
+      ) : null}
     </div>
   );
 }

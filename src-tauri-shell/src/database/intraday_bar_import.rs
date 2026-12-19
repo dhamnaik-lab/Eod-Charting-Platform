@@ -37,11 +37,12 @@ use rusqlite::Connection;
 
 use super::intraday_bar_csv::{open_bar_csv, BarCsvOptions, ParsedBar};
 use super::intraday_bar_refresh::{
-    read_spike_filter, stored_daily_bar_clock, BarFileChange, BarRefreshReport, BarStore,
-    IncomingBars, PreparedBarPartition, SameTimePolicy,
+    read_spike_filter, BarFileChange, BarRefreshReport, BarStore, IncomingBars,
+    PreparedBarPartition, SameTimePolicy,
 };
 use super::intraday_bar_store::{bar_month_start_us, find_other_size_scale};
 use super::intraday_format::{BarRecord, BAR_FLAG_IMPORTED, MICROS_PER_MINUTE};
+use super::intraday_settings_store::stored_daily_bar_clock;
 use super::intraday_store::{
     clear_import_staging, ensure_partition_state_table, INTRADAY_MARKET_TIME_ZONE_KEY,
     INTRADAY_ROOT_DIR,
@@ -534,7 +535,11 @@ impl ImportRun<'_> {
         report.symbols = summaries.into_values().collect();
 
         // The built daily file of every symbol the import read bars for.
-        let clock = stored_daily_bar_clock(self.connection)?;
+        let clock = stored_daily_bar_clock(
+            self.connection,
+            &self.exchange,
+            crate::runtime::pc_utc_offset_minutes(),
+        )?;
         for symbol in &symbols {
             report.bars.symbols += 1;
             store
