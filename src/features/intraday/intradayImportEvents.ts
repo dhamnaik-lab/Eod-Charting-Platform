@@ -1,8 +1,8 @@
 // "Intraday data was imported" (IEOD-01, phase I6).
 //
 // The import dialog says so here; the chart store listens and has open
-// intraday charts read their bars again and the symbol list refresh. The
-// dialog and the store do not import each other.
+// intraday charts read their bars again and the side panel's symbol list
+// read again. The dialog and the store do not import each other.
 
 type IntradayImportListener = () => void;
 

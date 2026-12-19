@@ -3,7 +3,7 @@
 **Design:** [One import screen for daily and intraday files](../plans/2026-12-19_IST_ONE_IMPORT_SCREEN_DESIGN.md), sections 2 and 5.
 **Built on:** phase N1, [telling a file's kind](2026-12-19_IMPORT_N1_FILE_KIND.md) (merged, PR #288, `main @ ee659b2`).
 **Branch:** `feat/import-data-screen`, cut from the branch of phase N1 and brought up to `main @ ee659b2` after the owner merged phase N1.
-**Status:** open as a pull request. **Not seen on Windows:** the screen was built and tested in a cloud container with no desktop shell. The owner's look at it on Windows is the acceptance of this phase.
+**Status:** merged (PR #289, `main @ aeb58cf`). **Not seen on Windows:** the screen was built and tested in a cloud container with no desktop shell. The owner's look at it on Windows is the acceptance of this phase.
 **Why:** the owner merged the design and wrote "Time to implement as per docs". The defaults E1 to E7 are used as written.
 
 ## What the user gets
