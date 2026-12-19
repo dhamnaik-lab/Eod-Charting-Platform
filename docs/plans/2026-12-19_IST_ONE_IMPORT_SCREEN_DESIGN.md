@@ -1,7 +1,7 @@
 # One Import Screen for Daily and Intraday Files: Design (19 December 2026, IST)
 
 **Baseline:** `main @ 9a81f1a` (PR #286 merged).
-**Status:** **Design merged (PR #287, `main @ b133111`). Phase N1, the detection of a file's kind, is merged ([record](../changes/2026-12-19_IMPORT_N1_FILE_KIND.md), PR #288, `main @ ee659b2`). Phase N2, the screen File > Import Data, is merged ([record](../changes/2026-12-19_IMPORT_N2_ONE_SCREEN.md), PR #289, `main @ aeb58cf`); it is not yet seen on Windows. Phases N3 and N4 are not built.** On 19 December 2026 the owner merged the design and wrote "Time to implement as per docs", so the defaults E1 to E7 in section 6 are used as written.
+**Status:** **Design merged (PR #287, `main @ b133111`). Phase N1, the detection of a file's kind, is merged ([record](../changes/2026-12-19_IMPORT_N1_FILE_KIND.md), PR #288, `main @ ee659b2`). Phase N2, the screen File > Import Data, is merged ([record](../changes/2026-12-19_IMPORT_N2_ONE_SCREEN.md), PR #289, `main @ aeb58cf`); it is not yet seen on Windows. Phases N3 and N4 are built together and open as one pull request ([record](../changes/2026-12-19_IMPORT_N3_N4_ONE_RUN.md)); they are not on `main` until the owner merges it.** On 19 December 2026 the owner merged the design and wrote "Time to implement as per docs", so the defaults E1 to E7 in section 6 are used as written.
 **Why:** on 19 December 2026 the owner asked "why do we need two separate importer? For daily and Intraday?" and, told that one screen could send each file to the right store, said yes to a short design.
 
 ## 1. What exists today

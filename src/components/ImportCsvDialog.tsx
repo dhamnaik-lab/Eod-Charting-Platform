@@ -1,4 +1,4 @@
-import { Suspense, useEffect, useState } from 'react';
+import { Suspense, useEffect, useRef, useState } from 'react';
 import {
   getDesktopApi,
   type CsvPreview,
@@ -7,6 +7,12 @@ import {
   type ManualImportRecoverySummary,
 } from '@/platform';
 import { readExchangeChoices } from '@/features/app/appSettingsService';
+import {
+  dailyImportOutcome,
+  notStartedOutcome,
+  type ImportPartOutcome,
+  type ImportPartShared,
+} from '@/features/importData/importData';
 import { useChartStore } from '@/store/chartStore';
 import { useUiStore } from '@/store/uiStore';
 import { useWindowStore } from '@/store/windowStore';
@@ -26,6 +32,18 @@ export interface DailyImportPanelProps {
   onClose: () => void;
   /** Told while the screen must stay open, as the dialog itself stays open. */
   onBusyChange?: (busy: boolean) => void;
+  /**
+   * Phase N3: the screen has one exchange field and one Import button for all
+   * its parts. This part then shows neither, takes the exchange name from the
+   * screen, starts when the screen says so and reports what became of its files.
+   */
+  shared?: ImportPartShared;
+  /**
+   * Phase N4: only the recovery history with its undo and the plugins' review
+   * panels, for a pick that holds no daily file. They were reached through
+   * the daily import's own window before that window's menu entry went.
+   */
+  historyOnly?: boolean;
 }
 
 export function ImportCsvDialog() {
@@ -75,9 +93,15 @@ function DailyImport({ embedded }: { embedded: DailyImportPanelProps | null }) {
     return unsubscribe;
   }, []);
 
-  const effectiveExchange = exchange === 'CUSTOM'
+  const shared = embedded?.shared ?? null;
+  const isShared = shared !== null;
+  const historyOnly = embedded?.historyOnly === true;
+  const seenRunRequest = useRef(shared?.runRequest ?? 0);
+  const ownExchange = exchange === 'CUSTOM'
     ? customExchange.trim().toUpperCase().replace(/-/g, '_')
     : exchange;
+  // Phase N3: the screen's one exchange field names the exchange for every part.
+  const effectiveExchange = shared ? shared.exchange : ownExchange;
   const filePaths = embedded ? embedded.files : importDialog.filePaths;
   const shown = isEmbedded || importDialog.open;
   const onBusyChange = embedded?.onBusyChange;
@@ -188,6 +212,101 @@ function DailyImport({ embedded }: { embedded: DailyImportPanelProps | null }) {
     }
   };
 
+  /** Runs the daily import of the picked files and says what became of them. */
+  const runImport = async (): Promise<ImportPartOutcome> => {
+    if (!effectiveExchange || !filePaths.length) {
+      return notStartedOutcome(filePaths, 'Not started. The exchange name is missing');
+    }
+    if (sourceExchangeMismatch) {
+      const confirmed = await confirmation.confirm(
+        sourceExchangeHint === 'MIXED'
+          ? `Exchange mismatch: selected files appear to include both NSE and BSE source folders, ` +
+            `but the target Exchange is ${effectiveExchange}.\n\nContinue anyway?`
+          : `Exchange mismatch: the selected files appear to come from ${sourceExchangeHint}, ` +
+            `but the target Exchange is ${effectiveExchange}.\n\nContinue anyway?`,
+      );
+      if (!confirmed) {
+        return filePaths.map((filePath) => ({
+          filePath,
+          status: 'cancelled' as const,
+          text: 'Not imported. The exchange mismatch was not confirmed.',
+        }));
+      }
+    }
+
+    setImportProgress({ running: true, progress: 0, message: 'Starting import', error: null, result: null });
+    let imported: ImportResult | null = null;
+    try {
+      if (!api) {
+        throw new Error('Desktop API not available');
+      }
+
+      const result = await api.importCsv({
+        filePaths,
+        exchange: effectiveExchange,
+        dateFormat,
+        onDuplicate,
+        hasHeader,
+        trimWhitespace,
+        allowExchangeMismatch: sourceExchangeMismatch,
+      });
+      imported = result;
+      setImportProgress({
+        running: false,
+        progress: 100,
+        message: `Inserted ${result.rowsInserted}, skipped ${result.rowsSkipped}, errors ${result.rowsError}`,
+        result,
+      });
+      setRecoveryMessage(null);
+      setRecoveryHistory(await api.listManualImportRecoveryHistory());
+      await refreshSnapshot();
+      return dailyImportOutcome(filePaths, result, null);
+    } catch (error) {
+      setImportProgress({
+        running: false,
+        error: error instanceof Error ? error.message : String(error),
+        message: error instanceof Error ? error.message : String(error),
+      });
+      try {
+        if (api) {
+          setRecoveryHistory(await api.listManualImportRecoveryHistory());
+        }
+      } catch {
+        // Preserve the import error as the primary failure surface.
+      }
+      // The rows are stored when the import itself answered; what failed came after it.
+      return dailyImportOutcome(
+        filePaths,
+        imported,
+        imported ? null : error instanceof Error ? error.message : String(error),
+      );
+    }
+  };
+
+  // Phase N3: the screen's Import button starts this part and is told the outcome.
+  const runRequest = shared?.runRequest ?? 0;
+  useEffect(() => {
+    if (!isShared || runRequest === seenRunRequest.current) return;
+    seenRunRequest.current = runRequest;
+    void runImport().then((outcome) => shared?.onOutcome(outcome));
+    // Started by the request alone: the form as it stands at that moment is used.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [isShared, runRequest]);
+
+  // Phase N3: why the screen's Import button cannot start this part now.
+  const notReadyReason = ((): string | null => {
+    if (!isShared) return null;
+    if (!api) return 'the desktop app is not available';
+    if (importProgress.running) return 'a daily import is running';
+    if (undoBusySessionId) return 'an undo is running';
+    if (historicalBusy) return 'a review of this part is busy';
+    return null;
+  })();
+  const onReadyChange = shared?.onReadyChange;
+  useEffect(() => {
+    onReadyChange?.(notReadyReason === null, notReadyReason);
+  }, [onReadyChange, notReadyReason]);
+
   const handleClose = () => {
     if (historicalBusy) return;
     if (embedded) {
@@ -241,6 +360,8 @@ function DailyImport({ embedded }: { embedded: DailyImportPanelProps | null }) {
         </div>
         )}
 
+        {historyOnly ? null : (
+        <>
         {sourceExchangeMismatch ? (
           <div style={errorBoxStyle}>
             <div style={summarySectionLabelStyle}>Exchange Mismatch Warning</div>
@@ -254,6 +375,7 @@ function DailyImport({ embedded }: { embedded: DailyImportPanelProps | null }) {
         ) : null}
 
         <div style={settingsGridStyle}>
+          {isShared ? null : (
           <label style={fieldStyle}>
             <span>Exchange</span>
             <select value={exchange} onChange={(event) => setExchange(event.target.value)} style={inputStyle}>
@@ -278,6 +400,7 @@ function DailyImport({ embedded }: { embedded: DailyImportPanelProps | null }) {
               />
             ) : null}
           </label>
+          )}
           <label style={fieldStyle}>
             <span>Date Format</span>
             <select
@@ -437,6 +560,14 @@ function DailyImport({ embedded }: { embedded: DailyImportPanelProps | null }) {
             <div>{importProgress.error}</div>
           </div>
         ) : null}
+        </>
+        )}
+
+        {historyOnly && recoveryHistory.length === 0 ? (
+          <div style={{ color: 'var(--text-dim)', fontSize: 11 }}>
+            No daily import of this database can be undone now.
+          </div>
+        ) : null}
 
         {recoveryHistory.length > 0 ? (
           <div style={summaryBoxStyle}>
@@ -516,9 +647,10 @@ function DailyImport({ embedded }: { embedded: DailyImportPanelProps | null }) {
           );
         })}
 
+        {historyOnly ? null : (
         <div style={footerStyle}>
           <div style={{ color: 'var(--text-dim)', fontSize: 11 }}>
-            Target: {effectiveExchange} | Files {filePaths.length} | Rows ~{preview?.totalEstimatedRows ?? 0}
+            Target: {effectiveExchange || 'not set'} | Files {filePaths.length} | Rows ~{preview?.totalEstimatedRows ?? 0}
           </div>
           <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', justifyContent: 'flex-end' }}>
             {sampleImportedSymbol ? (
@@ -538,71 +670,19 @@ function DailyImport({ embedded }: { embedded: DailyImportPanelProps | null }) {
               {secondaryActionLabel}
             </button>
             )}
+            {isShared ? null : (
             <button
               type="button"
               style={buttonStyle}
               disabled={!effectiveExchange || !filePaths.length || importProgress.running || Boolean(undoBusySessionId) || historicalBusy}
-              onClick={async () => {
-                if (!effectiveExchange || !filePaths.length) {
-                  return;
-                }
-                if (sourceExchangeMismatch) {
-                  const confirmed = await confirmation.confirm(
-                    sourceExchangeHint === 'MIXED'
-                      ? `Exchange mismatch: selected files appear to include both NSE and BSE source folders, ` +
-                        `but the target Exchange is ${effectiveExchange}.\n\nContinue anyway?`
-                      : `Exchange mismatch: the selected files appear to come from ${sourceExchangeHint}, ` +
-                        `but the target Exchange is ${effectiveExchange}.\n\nContinue anyway?`,
-                  );
-                  if (!confirmed) {
-                    return;
-                  }
-                }
-
-                setImportProgress({ running: true, progress: 0, message: 'Starting import', error: null, result: null });
-                try {
-                  if (!api) {
-                    throw new Error('Desktop API not available');
-                  }
-
-                  const result = await api.importCsv({
-                    filePaths,
-                    exchange: effectiveExchange,
-                    dateFormat,
-                    onDuplicate,
-                    hasHeader,
-                    trimWhitespace,
-                    allowExchangeMismatch: sourceExchangeMismatch,
-                  });
-                  setImportProgress({
-                    running: false,
-                    progress: 100,
-                    message: `Inserted ${result.rowsInserted}, skipped ${result.rowsSkipped}, errors ${result.rowsError}`,
-                    result,
-                  });
-                  setRecoveryMessage(null);
-                  setRecoveryHistory(await api.listManualImportRecoveryHistory());
-                  await refreshSnapshot();
-                } catch (error) {
-                  setImportProgress({
-                    running: false,
-                    error: error instanceof Error ? error.message : String(error),
-                    message: error instanceof Error ? error.message : String(error),
-                  });
-                  try {
-                    if (api) {
-                      setRecoveryHistory(await api.listManualImportRecoveryHistory());
-                    }
-                  } catch {
-                    // Preserve the import error as the primary failure surface.
-                  }
-                }
-              }}
+              onClick={() => void runImport()}
             >
               {isEmbedded ? `${primaryActionLabel} Daily Bars` : primaryActionLabel}
             </button>
+            )}
           </div>
         </div>
+        )}
       </div>
     </>
   );

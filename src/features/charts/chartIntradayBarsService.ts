@@ -156,7 +156,7 @@ export async function readIntradayChartPage(
 /** What an intraday chart says when the read found nothing to draw. */
 export function emptyIntradayMessage(symbol: string, timeframe: string, finestTimeFrame: string | null): string {
   if (finestTimeFrame === null) {
-    return `${symbol} has no intraday data. Import ticks or 1-minute bars with File > Import Intraday CSV.`;
+    return `${symbol} has no intraday data. Import ticks or 1-minute bars with File > Import Data.`;
   }
   if (finestTimeFrame !== '1t' && isTradeBuiltChartTimeframe(timeframe)) {
     return `${symbol} has 1-minute bars; a ${timeframe} chart needs ticks.`;

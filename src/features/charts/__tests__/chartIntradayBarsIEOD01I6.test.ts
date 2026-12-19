@@ -241,7 +241,7 @@ describe('IEOD-01 I6 intraday bars on a chart tab', () => {
 
   it('says why an intraday chart is empty', () => {
     expect(emptyIntradayMessage('RELIANCE', '5m', null)).toBe(
-      'RELIANCE has no intraday data. Import ticks or 1-minute bars with File > Import Intraday CSV.',
+      'RELIANCE has no intraday data. Import ticks or 1-minute bars with File > Import Data.',
     );
     expect(emptyIntradayMessage('BANKNIFTY', '30s', '1m')).toBe('BANKNIFTY has 1-minute bars; a 30s chart needs ticks.');
     expect(emptyIntradayMessage('BANKNIFTY', '100t', '1m')).toBe('BANKNIFTY has 1-minute bars; a 100t chart needs ticks.');

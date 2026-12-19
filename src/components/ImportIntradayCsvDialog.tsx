@@ -7,7 +7,7 @@
 // in: the exchange is the name typed here, and the file's time zone is chosen
 // here and never guessed.
 
-import { useEffect, useId, useMemo, useState, type CSSProperties } from 'react';
+import { useEffect, useId, useMemo, useRef, useState, type CSSProperties } from 'react';
 import {
   getDesktopApi,
   type IntradayCsvImportProgress,
@@ -36,6 +36,11 @@ import {
   type IntradayImportForm,
 } from '@/features/intraday/intradayImport';
 import { notifyIntradayImported } from '@/features/intraday/intradayImportEvents';
+import {
+  intradayFileOutcome,
+  type ImportPartOutcome,
+  type ImportPartShared,
+} from '@/features/importData/importData';
 import { useUiStore } from '@/store/uiStore';
 import { useWindowStore } from '@/store/windowStore';
 import { FloatingWindow } from '@/components/FloatingWindow';
@@ -82,7 +87,15 @@ export interface IntradayImportPanelProps {
   onClose: () => void;
   /** Told when an import starts and when it ends: the screen stays open while one runs. */
   onRunningChange?: (running: boolean) => void;
+  /**
+   * Phase N3: the screen has one exchange field and one Import button for all
+   * its parts. This part then shows neither, takes the exchange name from the
+   * screen, starts when the screen says so and reports what became of its files.
+   */
+  shared?: ImportPartShared;
 }
+
+const NO_FILES: ReadonlySet<string> = new Set();
 
 export function ImportIntradayCsvDialog() {
   return <IntradayImport embedded={null} />;
@@ -105,9 +118,16 @@ function IntradayImport({ embedded }: { embedded: IntradayImportPanelProps | nul
   const [ownForm, setForm] = useState<IntradayImportForm>(INITIAL_FORM);
   const files = embedded ? embedded.files : ownFiles;
   const embeddedKind = embedded?.kind ?? null;
+  const shared = embedded?.shared ?? null;
+  const isShared = shared !== null;
+  const sharedExchange = shared?.exchange ?? null;
   const form = useMemo<IntradayImportForm>(
-    () => (embeddedKind ? { ...ownForm, kind: embeddedKind } : ownForm),
-    [ownForm, embeddedKind],
+    () => ({
+      ...ownForm,
+      ...(embeddedKind ? { kind: embeddedKind } : {}),
+      ...(sharedExchange !== null ? { exchange: sharedExchange } : {}),
+    }),
+    [ownForm, embeddedKind, sharedExchange],
   );
   const isEmbedded = embedded !== null;
   const shown = isEmbedded || dialog.open;
@@ -121,6 +141,11 @@ function IntradayImport({ embedded }: { embedded: IntradayImportPanelProps | nul
   const [cancelRequested, setCancelRequested] = useState(false);
   const [outcomes, setOutcomes] = useState<FileOutcome[]>([]);
   const [formError, setFormError] = useState<string | null>(null);
+  // Phase N3: what became of each file of this part, for the screen's report,
+  // and the files the user confirmed as 1-minute data with gaps.
+  const latestOutcomes = useRef(new Map<string, FileOutcome>());
+  const sparseConfirmed = useRef(new Set<string>());
+  const seenRunRequest = useRef(shared?.runRequest ?? 0);
 
   const api = getDesktopApi();
   const exchangeListId = useId();
@@ -155,6 +180,8 @@ function IntradayImport({ embedded }: { embedded: IntradayImportPanelProps | nul
     if (!isEmbedded) return;
     setOutcomes([]);
     setFormError(null);
+    latestOutcomes.current.clear();
+    sparseConfirmed.current.clear();
   }, [isEmbedded, embeddedFilesKey]);
 
   useEffect(() => {
@@ -226,16 +253,23 @@ function IntradayImport({ embedded }: { embedded: IntradayImportPanelProps | nul
     }
   };
 
-  const importFiles = async (targets: string[], sparseMinutesConfirmed: boolean) => {
-    if (!api || running || previewResult === null) return;
+  /**
+   * Imports the files one after another. Returns what became of the files it
+   * started, or null when it could not start; the reason is then shown.
+   */
+  const importFiles = async (
+    targets: string[],
+    sparseMinutesConfirmed: ReadonlySet<string>,
+  ): Promise<FileOutcome[] | null> => {
+    if (!api || running || previewResult === null) return null;
     const inputs = [];
     for (const filePath of targets) {
       const input = buildImportInput(
-        form, filePath, previewResult.kind, pcOffset, sparseMinutesConfirmed,
+        form, filePath, previewResult.kind, pcOffset, sparseMinutesConfirmed.has(filePath),
       );
       if (!input.ok) {
         setFormError(input.error);
-        return;
+        return null;
       }
       inputs.push(input.value);
     }
@@ -244,6 +278,7 @@ function IntradayImport({ embedded }: { embedded: IntradayImportPanelProps | nul
     setCancelRequested(false);
     setOutcomes((current) => current.filter((outcome) => !targets.includes(outcome.filePath)));
     let importedAny = false;
+    const started: FileOutcome[] = [];
     try {
       for (const input of inputs) {
         setRunningFile(input.filePath);
@@ -256,6 +291,8 @@ function IntradayImport({ embedded }: { embedded: IntradayImportPanelProps | nul
           outcome = { filePath: input.filePath, result: null, error: messageOf(error) };
         }
         setOutcomes((current) => [...current, outcome]);
+        started.push(outcome);
+        latestOutcomes.current.set(outcome.filePath, outcome);
         // A cancelled or failed file ends the run: the files after it are not started.
         if (outcome.error !== null || outcome.result?.status !== 'imported') break;
         importedAny = true;
@@ -270,7 +307,64 @@ function IntradayImport({ embedded }: { embedded: IntradayImportPanelProps | nul
       setRunningFile(null);
       setProgress(null);
     }
+    return started;
   };
+
+  /** Every file of this part with what became of it, for the screen's one report. */
+  const partOutcome = (notStartedText: string): ImportPartOutcome =>
+    files.map((filePath) => {
+      const outcome = latestOutcomes.current.get(filePath);
+      return outcome
+        ? intradayFileOutcome(filePath, outcome.result, outcome.error)
+        : { filePath, status: 'notStarted' as const, text: notStartedText };
+    });
+
+  /** Phase N3: an import the screen's report is told about. */
+  const importForScreen = async (targets: string[]) => {
+    const started = await importFiles(targets, sparseConfirmed.current);
+    shared?.onOutcome(partOutcome(started === null ? 'Not started. See this part for the reason.' : 'Not started.'));
+  };
+
+  // Phase N3: the screen's Import button starts this part. Files that were
+  // imported in an earlier run of the same pick are not imported again.
+  const runRequest = shared?.runRequest ?? 0;
+  useEffect(() => {
+    if (!isShared || runRequest === seenRunRequest.current) return;
+    seenRunRequest.current = runRequest;
+    const rest = files.filter((filePath) => {
+      const outcome = latestOutcomes.current.get(filePath);
+      return !(outcome && outcome.error === null && outcome.result?.status === 'imported');
+    });
+    void importForScreen(rest);
+    // Started by the request alone: the form as it stands at that moment is used.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [isShared, runRequest]);
+
+  const confirmSparseMinutes = (filePath: string) => {
+    if (isShared) {
+      sparseConfirmed.current.add(filePath);
+      void importForScreen([filePath]);
+      return;
+    }
+    void importFiles([filePath], new Set([filePath]));
+  };
+
+  // Phase N3: why the screen's Import button cannot start this part now.
+  const notReadyReason = ((): string | null => {
+    if (!isShared) return null;
+    if (!api) return 'the desktop app is not available';
+    if (running) return 'an import is running';
+    if (primaryFile && previewInput && !previewInput.ok) return previewInput.error;
+    if (preview.status === 'error') return `the file cannot be previewed. ${preview.error}`;
+    if (previewResult === null || !primaryFile) return 'the first rows are being read';
+    if (previewResult.rowsReadable === 0) return 'no row of the preview can be read';
+    const input = buildImportInput(form, primaryFile, previewResult.kind, pcOffset);
+    return input.ok ? null : input.error;
+  })();
+  const onReadyChange = shared?.onReadyChange;
+  useEffect(() => {
+    onReadyChange?.(notReadyReason === null, notReadyReason);
+  }, [onReadyChange, notReadyReason]);
 
   const handleCancelImport = async () => {
     if (!api || !running) return;
@@ -355,6 +449,7 @@ function IntradayImport({ embedded }: { embedded: IntradayImportPanelProps | nul
             </select>
           </label>
           )}
+          {isShared ? null : (
           <label style={fieldStyle}>
             <span>Exchange</span>
             <input
@@ -372,6 +467,7 @@ function IntradayImport({ embedded }: { embedded: IntradayImportPanelProps | nul
               ))}
             </datalist>
           </label>
+          )}
           <label style={fieldStyle}>
             <span>Symbol</span>
             <input
@@ -504,7 +600,7 @@ function IntradayImport({ embedded }: { embedded: IntradayImportPanelProps | nul
             pcOffset={pcOffset}
             fileOffset={fileOffset}
             disabled={running || previewResult === null}
-            onConfirmSparseMinutes={() => void importFiles([outcome.filePath], true)}
+            onConfirmSparseMinutes={() => confirmSparseMinutes(outcome.filePath)}
           />
         ))}
 
@@ -524,14 +620,16 @@ function IntradayImport({ embedded }: { embedded: IntradayImportPanelProps | nul
               Close
             </button>
             )}
+            {isShared ? null : (
             <button
               type="button"
               style={buttonStyle}
               disabled={!canImport}
-              onClick={() => void importFiles(files, false)}
+              onClick={() => void importFiles(files, NO_FILES)}
             >
               {importButtonLabel(files.length, embeddedKind)}
             </button>
+            )}
           </div>
         </div>
       </div>

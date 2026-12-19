@@ -106,7 +106,7 @@ export function NiftyHistoryReview({ disabled = false, onBusyChange }: { disable
         } catch (e) { setMessage(String(e)); }
         finally { setBusy(false); onBusyChange?.(false); }
       }}>Approve and import verified new bars</button>
-      <p>Undo and interrupted-import recovery are available in Import CSV → Manual Import Recovery.</p>
+      <p>Undo and interrupted-import recovery are available in File &gt; Import Data, under the daily import history.</p>
     </>}
   </section>;
 }
