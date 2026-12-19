@@ -58,6 +58,7 @@ pub mod intraday_history;
 mod intraday_history_command;
 pub mod intraday_import_api;
 mod intraday_import_command;
+pub mod intraday_range;
 mod intraday_settings_command;
 pub mod intraday_settings_store;
 pub mod intraday_store;
@@ -173,7 +174,10 @@ pub use self::intraday_history_command::{get_intraday_coverage, get_intraday_his
 pub use self::intraday_import_command::{
     cancel_intraday_csv_import, import_intraday_csv, preview_intraday_csv,
 };
-pub use self::intraday_settings_command::{get_intraday_settings, save_intraday_settings};
+pub use self::intraday_settings_command::{
+    get_intraday_price_step, get_intraday_settings, save_intraday_price_step,
+    save_intraday_settings,
+};
 #[cfg(feature = "plugin-india-ca")]
 pub use self::nse_identity_imports::{
     apply_nse_current_universe_sync, apply_nse_historical_identity_archive,

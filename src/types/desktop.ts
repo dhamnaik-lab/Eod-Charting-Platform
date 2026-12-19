@@ -277,6 +277,34 @@ export interface IntradaySettingsValues {
   barTimeShows: 'start' | 'end';
 }
 
+/** IEOD-01 I8: asks for one symbol's price step, which range bars are measured in. */
+export interface IntradayPriceStepInput {
+  version: 1;
+  exchange: string;
+  symbol: string;
+}
+
+/** IEOD-01 I8: stores one symbol's price step as exact decimal text. Left out or null removes it. */
+export interface SaveIntradayPriceStepInput {
+  version: 1;
+  exchange: string;
+  symbol: string;
+  priceStep?: string | null;
+}
+
+export interface IntradayPriceStepResult {
+  version: 1;
+  /** The names as stored, in capitals. */
+  exchange: string;
+  symbol: string;
+  /** The stored step as decimal text, such as `0.5`. Null when none is stored yet. */
+  priceStep: string | null;
+  /** The most common price change of the newest stored day of trades. Null when there is none, and once a step is stored. */
+  suggestedPriceStep: string | null;
+  /** Whether the symbol has stored trades. Range bars are built from them. */
+  hasTicks: boolean;
+}
+
 /** Asks for the settings of the database (no exchange) or of the symbols of one exchange name. */
 export interface IntradaySettingsInput {
   version: 1;
@@ -2743,6 +2771,10 @@ export interface DesktopBridgeApi {
   getIntradayCoverage(input: IntradayCoverageInput): Promise<IntradayCoverage>;
   getIntradaySettings(input: IntradaySettingsInput): Promise<IntradaySettingsResult>;
   saveIntradaySettings(input: SaveIntradaySettingsInput): Promise<SaveIntradaySettingsResult>;
+  /** IEOD-01 I8: one symbol's price step for range bars, and the step its trades suggest. Writes nothing. */
+  getIntradayPriceStep(input: IntradayPriceStepInput): Promise<IntradayPriceStepResult>;
+  /** IEOD-01 I8: stores or removes one symbol's price step. No tick file and no bar file changes. */
+  saveIntradayPriceStep(input: SaveIntradayPriceStepInput): Promise<IntradayPriceStepResult>;
   previewIntradayCsv(input: IntradayCsvPreviewInput): Promise<IntradayCsvPreviewResult>;
   importIntradayCsv(input: IntradayCsvImportInput): Promise<IntradayCsvImportResult>;
   /** Asks the running intraday import to stop. `cancelled` is false when none is running. */

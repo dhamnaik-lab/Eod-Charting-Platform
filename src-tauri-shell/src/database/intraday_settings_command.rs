@@ -1,12 +1,18 @@
-// The desktop commands of the Intraday settings dialog (IEOD-01, phase I6).
+// The desktop commands of the Intraday settings dialog (IEOD-01, phase I6)
+// and of a symbol's price step for range bars (phase I8).
 //
 // Thin wrappers, like the commands of the intraday import: they find the
 // active database, open a connection of their own and call
-// `intraday_settings_store.rs`, which holds everything they decide.
+// `intraday_settings_store.rs` or `intraday_range.rs`, which hold everything
+// they decide.
 
 use tauri::AppHandle;
 
 use super::connection_registry::{open_connection_for_folder, resolve_active_database_folder};
+use super::intraday_range::{
+    get_intraday_price_step as read_price_step, save_intraday_price_step as store_price_step,
+    IntradayPriceStepInput, IntradayPriceStepResult, SaveIntradayPriceStepInput,
+};
 use super::intraday_settings_store::{
     get_intraday_settings as read_settings, save_intraday_settings as store_settings,
     IntradaySettingsInput, IntradaySettingsResult, SaveIntradaySettingsInput,
@@ -52,6 +58,42 @@ pub async fn save_intraday_settings(
             &input,
             crate::runtime::pc_utc_offset_minutes(),
         )
+    })
+    .await
+    .map_err(|error| error.to_string())?
+}
+
+/// Reads one symbol's price step for range bars and the step its newest
+/// stored day of trades suggests. Nothing is written.
+#[tauri::command]
+pub async fn get_intraday_price_step(
+    app: AppHandle,
+    input: IntradayPriceStepInput,
+) -> AppResult<IntradayPriceStepResult> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let folder_path =
+            resolve_active_database_folder(&app)?.ok_or_else(|| NO_DATABASE.to_string())?;
+        // `false`: a read never creates a database.
+        let connection = open_connection_for_folder(&folder_path, false)?;
+        read_price_step(&folder_path, &connection, &input)
+    })
+    .await
+    .map_err(|error| error.to_string())?
+}
+
+/// Stores or removes one symbol's price step. No tick file and no bar file
+/// changes: range bars are built when a chart reads them.
+#[tauri::command]
+pub async fn save_intraday_price_step(
+    app: AppHandle,
+    input: SaveIntradayPriceStepInput,
+) -> AppResult<IntradayPriceStepResult> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let folder_path =
+            resolve_active_database_folder(&app)?.ok_or_else(|| NO_DATABASE.to_string())?;
+        // `false`: saving a price step never creates a database.
+        let connection = open_connection_for_folder(&folder_path, false)?;
+        store_price_step(&folder_path, &connection, &input)
     })
     .await
     .map_err(|error| error.to_string())?

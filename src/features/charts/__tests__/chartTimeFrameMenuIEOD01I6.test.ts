@@ -53,7 +53,8 @@ describe('IEOD-01 I6 one saved form of a chart time frame', () => {
   });
 
   it('refuses what a chart cannot show', () => {
-    for (const value of ['', '0m', '5x', '1440m', '24h', '3600s', '10001t', '13M', '100r', 5, null, undefined, {}]) {
+    // `100r` is a chart time frame since range bars are built (phase I8).
+    for (const value of ['', '0m', '5x', '1440m', '24h', '3600s', '10001t', '13M', '10001r', '0r', 5, null, undefined, {}]) {
       expect(normalizeChartTimeframe(value)).toBeNull();
     }
   });
@@ -94,6 +95,7 @@ describe('IEOD-01 I6 the menu groups', () => {
       ['Minutes', ['1m', '2m', '3m', '5m', '10m', '15m', '30m', '45m']],
       ['Hours', ['1h', '2h', '3h', '4h']],
       ['Days', ['D', 'W', 'M', 'Q', '6M', 'Y']],
+      ['Ranges', ['1r', '10r', '100r', '1000r']],
     ]);
   });
 

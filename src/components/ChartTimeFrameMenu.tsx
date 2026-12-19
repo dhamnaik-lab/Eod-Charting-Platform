@@ -3,8 +3,9 @@
 // "Add custom interval..." at the top, then the groups, which can be folded.
 // Every entry has a star: a starred entry is a button in the chart header.
 // An entry the symbol's stored data cannot build is shown as unavailable,
-// with the reason. The rules are in features/charts/chartTimeFrameMenu.ts;
-// this file only draws them.
+// with the reason. The Ranges group (phase I8) also holds the symbol's price
+// step, which range bars are measured in. The rules are in
+// features/charts/chartTimeFrameMenu.ts; this file only draws them.
 
 import { useState, type CSSProperties } from 'react';
 import type { ChartTimeframe } from '@/engine/types';
@@ -12,14 +13,25 @@ import {
   CUSTOM_INTERVAL_UNITS,
   buildChartTimeframeGroups,
   buildCustomChartTimeframe,
+  chartRangeSizeText,
   chartTimeframeAvailability,
   chartTimeframeName,
   isBuiltInChartTimeframe,
+  readPriceStepText,
   type ChartTimeframeGroupId,
   type ChartTimeframePreferences,
   type CustomIntervalUnit,
   type FinestStoredTimeFrame,
 } from '@/features/charts/chartTimeFrameMenu';
+
+/** What is known of the symbol's price step for range bars. */
+export interface ChartPriceStepState {
+  /** The stored step as decimal text. Null when none is stored yet. */
+  priceStep: string | null;
+  /** The most common price change of the newest stored day of trades. */
+  suggestedPriceStep: string | null;
+  hasTicks: boolean;
+}
 
 export interface ChartTimeFrameMenuPanelProps {
   activeTimeframe: ChartTimeframe;
@@ -36,6 +48,96 @@ export interface ChartTimeFrameMenuPanelProps {
   onRemoveCustom: (timeframe: ChartTimeframe) => void;
   /** Opens the Intraday settings dialog. The link is left out when not given. */
   onOpenIntradaySettings?: () => void;
+  /** The symbol's price step for range bars; undefined while it is not known. */
+  priceStep?: ChartPriceStepState;
+  /** Stores the price step. Resolves to what went wrong, or to null once it is stored. */
+  onSavePriceStep?: (priceStep: string) => Promise<string | null>;
+}
+
+interface PriceStepRowProps {
+  symbol: string;
+  state: ChartPriceStepState;
+  onSave: (priceStep: string) => Promise<string | null>;
+}
+
+/** The symbol's price step inside the Ranges group: shown, typed and saved here. */
+export function PriceStepRow({ symbol, state, onSave }: PriceStepRowProps) {
+  const [editing, setEditing] = useState(false);
+  const [text, setText] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [saving, setSaving] = useState(false);
+  const formShown = editing || state.priceStep === null;
+  const value = text ?? state.priceStep ?? state.suggestedPriceStep ?? '';
+
+  const save = async () => {
+    if (saving) return;
+    const read = readPriceStepText(value);
+    if (!read.ok) {
+      setError(read.error);
+      return;
+    }
+    setSaving(true);
+    setError(null);
+    const problem = await onSave(read.priceStep);
+    setSaving(false);
+    if (problem !== null) {
+      setError(problem);
+      return;
+    }
+    setEditing(false);
+    setText(null);
+  };
+
+  if (!formShown) {
+    return (
+      <div style={priceStepLineStyle}>
+        <span>
+          Price step of {symbol}: <strong>{state.priceStep}</strong>
+        </span>
+        <button type="button" style={priceStepLinkStyle} onClick={() => setEditing(true)}>
+          Change
+        </button>
+      </div>
+    );
+  }
+  return (
+    <form
+      style={priceStepFormStyle}
+      onSubmit={(event) => {
+        event.preventDefault();
+        void save();
+      }}
+    >
+      <label style={priceStepLabelStyle}>
+        Price step of {symbol}
+        <input
+          type="text"
+          inputMode="decimal"
+          aria-label={`Price step of ${symbol}`}
+          placeholder="0.5"
+          value={value}
+          onChange={(event) => {
+            setText(event.target.value);
+            setError(null);
+          }}
+          style={customInputStyle}
+        />
+      </label>
+      <button type="submit" style={customAddStyle} disabled={saving}>
+        {saving ? 'Saving...' : 'Save'}
+      </button>
+      <div style={priceStepHintStyle}>
+        {state.suggestedPriceStep
+          ? `Range bars are measured in price steps. Suggested: ${state.suggestedPriceStep}, the most common price change of the newest day of trades.`
+          : 'Range bars are measured in price steps: the smallest move of this price.'}
+      </div>
+      {error ? (
+        <div style={customErrorStyle} role="alert">
+          {error}
+        </div>
+      ) : null}
+    </form>
+  );
 }
 
 export function ChartTimeFrameMenuPanel({
@@ -50,6 +152,8 @@ export function ChartTimeFrameMenuPanel({
   onAddCustom,
   onRemoveCustom,
   onOpenIntradaySettings,
+  priceStep,
+  onSavePriceStep,
 }: ChartTimeFrameMenuPanelProps) {
   const [customOpen, setCustomOpen] = useState(initialCustomOpen);
   const [countText, setCountText] = useState('');
@@ -143,10 +247,21 @@ export function ChartTimeFrameMenuPanel({
               <span>{group.title}</span>
               <span aria-hidden="true">{collapsed ? '▸' : '▾'}</span>
             </button>
+            {!collapsed && group.id === 'ranges' && symbol && priceStep?.hasTicks && onSavePriceStep ? (
+              <PriceStepRow key={symbol} symbol={symbol} state={priceStep} onSave={onSavePriceStep} />
+            ) : null}
             {collapsed
               ? null
               : group.entries.map((timeframe) => {
-                  const availability = chartTimeframeAvailability(timeframe, finestTimeFrame, symbol);
+                  const availability = chartTimeframeAvailability(
+                    timeframe,
+                    finestTimeFrame,
+                    symbol,
+                    priceStep ? priceStep.priceStep : undefined,
+                  );
+                  const rangeSize = availability.available
+                    ? chartRangeSizeText(timeframe, priceStep?.priceStep)
+                    : null;
                   const active = timeframe === activeTimeframe;
                   const favorite = preferences.favorites.includes(timeframe);
                   const name = chartTimeframeName(timeframe);
@@ -164,6 +279,7 @@ export function ChartTimeFrameMenuPanel({
                       >
                         <span>{name}</span>
                         {availability.reason ? <span style={reasonStyle}>{availability.reason}</span> : null}
+                        {rangeSize ? <span style={reasonStyle}>A bar is complete after a move of {rangeSize}</span> : null}
                       </button>
                       {isBuiltInChartTimeframe(timeframe) ? null : (
                         <button
@@ -268,6 +384,48 @@ const customErrorStyle: CSSProperties = {
   color: 'var(--red, #e05252)',
   fontSize: 11,
   lineHeight: 1.3,
+};
+
+const priceStepLineStyle: CSSProperties = {
+  display: 'flex',
+  justifyContent: 'space-between',
+  alignItems: 'center',
+  gap: 6,
+  minHeight: 24,
+  padding: '2px 8px',
+  fontSize: 11,
+  color: 'var(--text-dim)',
+};
+
+const priceStepLinkStyle: CSSProperties = {
+  border: 'none',
+  background: 'transparent',
+  color: 'var(--accent)',
+  fontSize: 11,
+  cursor: 'pointer',
+  padding: 0,
+};
+
+const priceStepFormStyle: CSSProperties = {
+  display: 'grid',
+  gridTemplateColumns: '1fr auto',
+  alignItems: 'end',
+  gap: 4,
+  padding: '4px 8px 6px',
+};
+
+const priceStepLabelStyle: CSSProperties = {
+  display: 'grid',
+  gap: 3,
+  fontSize: 11,
+  color: 'var(--text-dim)',
+};
+
+const priceStepHintStyle: CSSProperties = {
+  gridColumn: '1 / -1',
+  fontSize: 10,
+  lineHeight: 1.3,
+  color: 'var(--text-dim)',
 };
 
 const groupStyle: CSSProperties = {

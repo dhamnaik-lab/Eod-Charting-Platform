@@ -11,8 +11,10 @@
 // - One page holds at most 4,096 bars, and one request reads at most
 //   2,000,000 stored records. When either limit stops a page, the page ends
 //   on a whole bar and carries the continuation for the next request.
-// - Tick and second time frames are built from the tick store. Minute and
-//   hour time frames are built from the 1-minute bar store.
+// - Tick, second and range time frames are built from the tick store. Minute
+//   and hour time frames are built from the 1-minute bar store.
+// - Range bars (phase I8) are counted from the first trade of each trading
+//   day, as tick bars are. Their rule is in `intraday_range.rs`.
 // - Everything here only reads. Nothing is created, written or rebuilt.
 // - No market is named here: an exchange name is only a folder label.
 
@@ -36,6 +38,9 @@ use super::intraday_format::{
     bar_partition_bounds_us, crc32, days_from_civil, utc_day_number, BarRecord, IntradayHeader,
     IntradayStore, TickRecord, BAR_FLAG_BUILT_FROM_TICKS, BAR_FLAG_SPIKE_FILTERED, MICROS_PER_DAY,
     MICROS_PER_MINUTE,
+};
+use super::intraday_range::{
+    format_price_step, range_bar_starts, range_in_price_units, read_price_step,
 };
 use super::intraday_settings_store::stored_daily_bar_clock;
 use super::intraday_store::{
@@ -68,7 +73,8 @@ pub struct IntradayHistoryInput {
     pub version: u16,
     pub symbol: String,
     pub exchange: String,
-    /// A tick, second, minute or hour time frame as text: `100t`, `30s`, `5m`, `2h`.
+    /// A tick, second, minute, hour or range time frame as text: `100t`,
+    /// `30s`, `5m`, `2h`, `10r`.
     pub time_frame: String,
     /// The start of the range. Inclusive, UTC microseconds.
     pub from_us: i64,
@@ -84,10 +90,11 @@ pub struct IntradayHistoryInput {
 /// price by the page's price scale and a size by its size scale.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct IntradayHistoryBar {
-    /// Inclusive, UTC microseconds. For a tick bar, the time of its first trade.
+    /// Inclusive, UTC microseconds. For a tick bar and a range bar, the time
+    /// of its first trade.
     pub start_us: i64,
     /// For a second, minute or hour bar: exclusive, UTC microseconds. For a
-    /// tick bar: the time of its last trade.
+    /// tick bar and a range bar: the time of its last trade.
     pub end_us: i64,
     pub open: i64,
     pub high: i64,
@@ -197,9 +204,9 @@ impl IntradayHistoryLimits {
 }
 
 /// Where a page stops and the next one goes on: the bars before `bound_us`.
-/// For a tick time frame with an `index` above zero: the bars of the trading
-/// day that starts at `bound_us` with a number below `index`, and every bar
-/// of the days before it.
+/// For a tick or range time frame with an `index` above zero: the bars of
+/// the trading day that starts at `bound_us` with a number below `index`, and
+/// every bar of the days before it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 struct Position {
     bound_us: i64,
@@ -217,6 +224,17 @@ struct Request {
     /// What a continuation of this request must carry: the settings that
     /// decide where bars are cut, and whose bars they are.
     context: u32,
+    /// The symbol's price step in 0.00000001 units, for a range time frame.
+    price_step: Option<u64>,
+}
+
+/// Tick bars and range bars are numbered from the first trade of a trading
+/// day. Every other intraday bar starts at a time on the clock.
+fn counted_from_day_start(time_frame: TimeFrame) -> bool {
+    matches!(
+        time_frame.unit(),
+        TimeFrameUnit::Tick | TimeFrameUnit::Range
+    )
 }
 
 fn cursor_text(request: &Request, position: Position) -> String {
@@ -251,15 +269,15 @@ fn parse_cursor(
     if bound_us.to_string() != *bound
         || index_number.to_string() != *index
         || utc_day_number(bound_us).is_err()
-        || (index_number > 0 && time_frame.unit() != TimeFrameUnit::Tick)
+        || (index_number > 0 && !counted_from_day_start(time_frame))
     {
         return Err(unusable());
     }
-    // Tick bars are numbered inside a trading day, so their continuation
-    // always stands on the start of one. Any other continuation stands on
-    // the start of a bar.
+    // Tick bars and range bars are numbered inside a trading day, so their
+    // continuation always stands on the start of one. Any other continuation
+    // stands on the start of a bar.
     let (settings, pc_offset) = (&clock.settings, clock.pc_utc_offset_minutes);
-    let on_a_start = if time_frame.unit() == TimeFrameUnit::Tick {
+    let on_a_start = if counted_from_day_start(time_frame) {
         trading_day(settings, pc_offset, bound_us).is_ok_and(|day| day.start_us == bound_us)
     } else {
         intraday_bar_bounds_us(settings, pc_offset, time_frame, bound_us)
@@ -450,24 +468,27 @@ fn build<P: Piece>(pieces: &[P]) -> Result<OpenBar, String> {
     Ok(bar)
 }
 
-/// The bars of one trading day for a tick time frame, newest first: every
-/// `count` trades, counted from the first trade of the day that a chart shows.
-fn emit_tick_bars(
+/// The bars of one trading day for a tick or range time frame, newest first.
+/// The bars are counted from the first trade of the day that a chart shows:
+/// bar `n` holds the trades from `first_trade_of(n)` up to
+/// `first_trade_of(n + 1)`, and `first_trade_of(bar_total)` is the number of
+/// trades.
+fn emit_counted_bars(
     ticks: &[DayTick],
+    bar_total: usize,
+    first_trade_of: &dyn Fn(usize) -> usize,
     day: &TradingDay,
     request: &Request,
     index_limit: Option<u64>,
     page: &mut PageBuilder,
 ) -> Result<Flow, String> {
-    let count = request.time_frame.count() as usize;
-    let bar_total = ticks.len().div_ceil(count);
     // Bars are in time order, so the first bar that starts at or after a
     // time is found by halving.
     let first_from = |time_us: i64| {
         let (mut low, mut high) = (0, bar_total);
         while low < high {
             let middle = low + (high - low) / 2;
-            if ticks[middle * count].time_us < time_us {
+            if ticks[first_trade_of(middle)].time_us < time_us {
                 low = middle + 1;
             } else {
                 high = middle;
@@ -481,7 +502,7 @@ fn emit_tick_bars(
     }
     let low = first_from(request.from_us);
     for index in (low..high).rev() {
-        let trades = &ticks[index * count..((index + 1) * count).min(ticks.len())];
+        let trades = &ticks[first_trade_of(index)..first_trade_of(index + 1)];
         let position = Position {
             bound_us: day.start_us,
             index: index as u64,
@@ -496,6 +517,56 @@ fn emit_tick_bars(
     } else {
         Flow::Continue
     })
+}
+
+/// Tick bars: every `count` trades.
+fn emit_tick_bars(
+    ticks: &[DayTick],
+    day: &TradingDay,
+    request: &Request,
+    index_limit: Option<u64>,
+    page: &mut PageBuilder,
+) -> Result<Flow, String> {
+    let count = request.time_frame.count() as usize;
+    let bar_total = ticks.len().div_ceil(count);
+    let first_trade_of = |bar: usize| bar.saturating_mul(count).min(ticks.len());
+    emit_counted_bars(
+        ticks,
+        bar_total,
+        &first_trade_of,
+        day,
+        request,
+        index_limit,
+        page,
+    )
+}
+
+/// Range bars: a bar is complete when its high minus its low reaches
+/// `range`, in the units of the stored prices (`intraday_range.rs`).
+fn emit_range_bars(
+    ticks: &[DayTick],
+    range: i64,
+    day: &TradingDay,
+    request: &Request,
+    index_limit: Option<u64>,
+    page: &mut PageBuilder,
+) -> Result<Flow, String> {
+    let starts = range_bar_starts(
+        ticks
+            .iter()
+            .map(|tick| (!tick.left_out).then_some(tick.price)),
+        range,
+    );
+    let first_trade_of = |bar: usize| starts.get(bar).copied().unwrap_or(ticks.len());
+    emit_counted_bars(
+        ticks,
+        starts.len(),
+        &first_trade_of,
+        day,
+        request,
+        index_limit,
+        page,
+    )
 }
 
 /// The bars of one trading day for a second, minute or hour time frame,
@@ -1056,13 +1127,10 @@ pub(crate) fn read_intraday_history_with(
     validate_symbol(&symbol)?;
     validate_exchange(&exchange)?;
     let time_frame = TimeFrame::parse(&input.time_frame)?.normalized();
-    let source = match (time_frame.source(), time_frame.unit()) {
-        (_, TimeFrameUnit::Range) => {
-            return Err("Range bars cannot be read yet.".to_string());
-        }
-        (BarSource::Ticks, _) => IntradayHistorySource::Ticks,
-        (BarSource::MinuteBars, _) => IntradayHistorySource::MinuteBars,
-        (BarSource::DailyFile, _) => {
+    let source = match time_frame.source() {
+        BarSource::Ticks => IntradayHistorySource::Ticks,
+        BarSource::MinuteBars => IntradayHistorySource::MinuteBars,
+        BarSource::DailyFile => {
             return Err(format!(
                 "Time frame {} is not an intraday time frame. Day and longer time frames are read with the daily history.",
                 time_frame.to_text()
@@ -1073,10 +1141,24 @@ pub(crate) fn read_intraday_history_with(
     utc_day_number(input.from_us)
         .and_then(|_| utc_day_number(input.to_us))
         .map_err(|error| format!("The range cannot be read. {error}"))?;
+    // Range bars need the symbol's price step. A read never guesses one.
+    let price_step = if time_frame.unit() == TimeFrameUnit::Range {
+        Some(
+            read_price_step(connection, &exchange, &symbol)?.ok_or_else(|| {
+                format!("{symbol} on {exchange} has no price step yet. Range bars need one.")
+            })?,
+        )
+    } else {
+        None
+    };
+    // A continuation of range bars also belongs to one price step.
+    let step_text = price_step.map(format_price_step).unwrap_or_default();
     let context = crc32(
         format!(
-            "{:?}|{}|{exchange}|{symbol}",
-            clock.settings, clock.pc_utc_offset_minutes
+            "{:?}|{}|{exchange}|{symbol}{}{step_text}",
+            clock.settings,
+            clock.pc_utc_offset_minutes,
+            if price_step.is_some() { "|" } else { "" }
         )
         .as_bytes(),
     );
@@ -1089,8 +1171,7 @@ pub(crate) fn read_intraday_history_with(
     // that starts before the end of the range can hold all of its records at
     // or after that end, so records are read up to the end of the bar that
     // holds the last moment of the range.
-    let range_upper_us = if time_frame.unit() == TimeFrameUnit::Tick || input.to_us <= input.from_us
-    {
+    let range_upper_us = if counted_from_day_start(time_frame) || input.to_us <= input.from_us {
         input.to_us
     } else {
         let (_, end_us) = intraday_bar_bounds_us(
@@ -1112,6 +1193,7 @@ pub(crate) fn read_intraday_history_with(
         to_us: input.to_us,
         start_upper_us: bound_us,
         context,
+        price_step,
     };
     let mut store = Store::new(
         database_folder,
@@ -1188,8 +1270,8 @@ fn read_days(
 ) -> Result<(IntradayHistoryStop, Position), String> {
     let source = request.time_frame.source();
     let day_of = |time_us: i64| trading_day(&clock.settings, clock.pc_utc_offset_minutes, time_us);
-    // A continuation inside a day of tick bars: that day first, below its
-    // bar number.
+    // A continuation inside a day of tick or range bars: that day first,
+    // below its bar number.
     let mut inside = cursor.filter(|cursor| cursor.index > 0);
     loop {
         let resume = inside.unwrap_or(Position { bound_us, index: 0 });
@@ -1215,10 +1297,19 @@ fn read_days(
             let Some(ticks) = store.load_tick_day(&day)? else {
                 return Ok((IntradayHistoryStop::Records, resume));
             };
-            if request.time_frame.unit() == TimeFrameUnit::Tick {
-                emit_tick_bars(&ticks, &day, request, index_limit, page)?
-            } else {
-                emit_time_bars(&ticks, &day, request, clock, page)?
+            match (request.time_frame.unit(), request.price_step) {
+                (TimeFrameUnit::Tick, _) => {
+                    emit_tick_bars(&ticks, &day, request, index_limit, page)?
+                }
+                (TimeFrameUnit::Range, Some(step)) => {
+                    // Every file of one symbol has the same price decimals,
+                    // and a day with trades has read at least one file.
+                    let price_scale = store.scales.map_or(1, |(price_scale, _)| price_scale);
+                    let range =
+                        range_in_price_units(request.time_frame.count(), step, price_scale)?;
+                    emit_range_bars(&ticks, range, &day, request, index_limit, page)?
+                }
+                _ => emit_time_bars(&ticks, &day, request, clock, page)?,
             }
         } else {
             let Some(bars) = store.load_minute_day(&day)? else {

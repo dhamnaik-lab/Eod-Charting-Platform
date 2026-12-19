@@ -12,7 +12,7 @@ import {
   startOfQuarter,
   startOfYear,
 } from 'date-fns';
-import { calendarTimeframeFor, chartTimeframeParts, isIntradayChartTimeframe } from './chartTimeframeKind';
+import { calendarTimeframeFor, isIntradayChartTimeframe, isTradeBuiltChartTimeframe } from './chartTimeframeKind';
 import { formatIntradayDateTime, niceIntradayXTicks } from './IntradayTimeAxis';
 import type { ChartTimeframe, FutureMarginMode, OHLCBar, ScaleX, ScaleY, Viewport } from './types';
 
@@ -438,8 +438,7 @@ export function formatCrosshairLogicalDate(
     // IEOD-01 I6: the bar's own time; nothing is guessed past the last bar.
     const bar = bars[Math.round(logicalIndex)];
     if (!bar) return null;
-    const unit = chartTimeframeParts(requestedTimeframe)?.unit;
-    return formatIntradayDateTime(bar.date, unit === 't' || unit === 's');
+    return formatIntradayDateTime(bar.date, isTradeBuiltChartTimeframe(requestedTimeframe));
   }
   const timeframe = calendarTimeframeFor(requestedTimeframe);
   const logicalDate = getLogicalDateForIndex(bars, Math.round(logicalIndex), timeframe);

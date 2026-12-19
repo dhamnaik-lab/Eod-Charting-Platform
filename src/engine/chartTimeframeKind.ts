@@ -1,20 +1,20 @@
 // What kind of time frame a chart shows (IEOD-01, phase I6).
 //
 // A chart time frame is one of today's five letters (D, W, M, Q, Y), an
-// intraday text form (100t, 30s, 5m, 2h) or several days, weeks or months
-// (3D, 2W, 6M). The engine only needs to tell these apart; the limits and the
+// intraday text form (100t, 30s, 5m, 2h, and 10r for range bars since phase
+// I8) or several days, weeks or months (3D, 2W, 6M). The engine only needs to tell these apart; the limits and the
 // one-form rules live in src/features/intraday/timeFrame.ts.
 
 import type { CalendarChartTimeframe, ChartTimeframe, IntradayChartTimeframe } from './types';
 
-export type ChartTimeframeUnit = 't' | 's' | 'm' | 'h' | 'D' | 'W' | 'M' | 'Q' | 'Y';
+export type ChartTimeframeUnit = 't' | 's' | 'm' | 'h' | 'r' | 'D' | 'W' | 'M' | 'Q' | 'Y';
 
 export interface ChartTimeframeParts {
   count: number;
   unit: ChartTimeframeUnit;
 }
 
-const CHART_TIMEFRAME_TEXT = /^([1-9][0-9]{0,4})?([tsmhDWMQY])$/;
+const CHART_TIMEFRAME_TEXT = /^([1-9][0-9]{0,4})?([tsmhrDWMQY])$/;
 
 /** The count and the unit letter, or `null` when the text is no time frame. */
 export function chartTimeframeParts(timeframe: string): ChartTimeframeParts | null {
@@ -27,10 +27,21 @@ export function chartTimeframeParts(timeframe: string): ChartTimeframeParts | nu
   return { count: Number(match[1]), unit };
 }
 
-/** True for tick, second, minute and hour time frames. */
+/** True for tick, second, minute, hour and range time frames. */
 export function isIntradayChartTimeframe(timeframe: string): timeframe is IntradayChartTimeframe {
   const parts = chartTimeframeParts(timeframe);
-  return parts !== null && (parts.unit === 't' || parts.unit === 's' || parts.unit === 'm' || parts.unit === 'h');
+  return parts !== null && (
+    parts.unit === 't' || parts.unit === 's' || parts.unit === 'm' || parts.unit === 'h' || parts.unit === 'r'
+  );
+}
+
+/**
+ * True for the time frames built straight from trades: ticks, seconds and
+ * ranges. Their bars can be shorter than a minute, so times show seconds.
+ */
+export function isTradeBuiltChartTimeframe(timeframe: string): boolean {
+  const unit = chartTimeframeParts(timeframe)?.unit;
+  return unit === 't' || unit === 's' || unit === 'r';
 }
 
 /**
