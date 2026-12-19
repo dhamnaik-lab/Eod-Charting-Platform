@@ -745,36 +745,59 @@ fn a_request_stops_at_the_record_limit_on_a_whole_day() {
 }
 
 #[test]
-fn a_day_larger_than_the_record_limit_is_refused_and_never_cut() {
+fn a_day_of_trades_larger_than_the_record_limit_gets_a_request_of_its_own() {
     let _scope = test_price_store_scope();
     let database = database_of("btc", SpikeFilter::default());
-    let mut reader = database.reader("crypto", "btcusd");
+    let whole = database.reader("crypto", "btcusd");
+    let mut reader = whole;
     reader.limits.max_records = 53;
-    let too_large =
-        "BTCUSD on CRYPTO has 54 trades in the files of one day. One read loads at most 53";
-    for frame in ["1t", "7t", "1s", "60s"] {
-        // The newer days are read. The continuation stands before the day
-        // that cannot be read, and the request for it says why.
+    for frame in ["1t", "7t", "1s", "15s"] {
+        // The newer days are read whole. The continuation stands before the
+        // day of 54 trades, which the next request reads in parts.
         let newer = reader.page(frame, FROM, TO, 4_096, None).unwrap();
         assert_eq!(
             newer.metadata.history_page.stopped_by,
             IntradayHistoryStop::Records
         );
+        assert_eq!(newer.metadata.records_read, 31, "{frame}");
         assert!(
             newer.bars.iter().all(|bar| bar.start_us >= OCT_1 + DAY),
             "{frame}"
         );
         let before = newer.metadata.history_page.next_before.clone().unwrap();
-        assert_refused(
-            reader.page(frame, FROM, TO, 4_096, Some(&before)),
-            too_large,
+        let busy = reader.page(frame, FROM, TO, 4_096, Some(&before)).unwrap();
+        assert_eq!(busy.metadata.records_read, 54, "{frame}");
+        assert_eq!(
+            busy.metadata.history_page.stopped_by,
+            IntradayHistoryStop::End
         );
-        assert_refused(
-            reader.page(frame, FROM, OCT_1 + DAY, 4_096, None),
-            too_large,
+        // The same bars and the same counts as a read with room for the day.
+        let expected = whole.page(frame, FROM, OCT_1 + DAY, 4_096, None).unwrap();
+        assert!(!expected.bars.is_empty());
+        assert_eq!(busy.bars, expected.bars, "{frame}");
+        assert_eq!(
+            busy.metadata.spike_filter, expected.metadata.spike_filter,
+            "{frame}"
         );
-        // Never a part of the day: not with a small page either.
-        assert_refused(reader.page(frame, FROM, OCT_1 + DAY, 1, None), too_large);
+        // Asked for alone, the day reads the same way, and a small page
+        // inside it carries a continuation like any other.
+        let alone = reader.page(frame, FROM, OCT_1 + DAY, 4_096, None).unwrap();
+        assert_eq!(alone.bars, expected.bars, "{frame}");
+        let small = reader.page(frame, FROM, OCT_1 + DAY, 1, None).unwrap();
+        assert_eq!(
+            small.bars,
+            expected.bars[expected.bars.len() - 1..],
+            "{frame}"
+        );
+        assert_eq!(
+            small.metadata.history_page,
+            whole
+                .page(frame, FROM, OCT_1 + DAY, 1, None)
+                .unwrap()
+                .metadata
+                .history_page,
+            "{frame}"
+        );
     }
     // A longer time frame reads the same day from its six 1-minute bars.
     assert_eq!(
@@ -783,13 +806,27 @@ fn a_day_larger_than_the_record_limit_is_refused_and_never_cut() {
     );
 
     // Two day files of one day on a +05:30 clock: 54 + 11 trades.
+    let mut whole = whole;
+    whole.clock = DailyBarClock::neutral(330);
     reader.clock = DailyBarClock::neutral(330);
     reader.limits.max_records = 64;
-    assert_refused(
-        reader.page("7t", FROM, OCT_1 + DAY + 18 * 60 * MINUTE, 4_096, None),
-        "has 65 trades in the files of one day. One read loads at most 64",
+    let to_us = OCT_1 + DAY + 18 * 60 * MINUTE;
+    // The newest day of that clock needs both files and is read in parts. The
+    // day before it needs the first file again and gets the next request.
+    let busy = reader.page("7t", FROM, to_us, 4_096, None).unwrap();
+    assert_eq!(busy.metadata.records_read, 65);
+    assert_eq!(
+        busy.metadata.history_page.stopped_by,
+        IntradayHistoryStop::Records
+    );
+    assert_eq!(
+        joined(&reader.pages("7t", FROM, to_us, 4_096)),
+        whole.page("7t", FROM, to_us, 4_096, None).unwrap().bars
     );
 
+    // 1-minute bars are stored a month to a file, at most 44,640 to a month,
+    // so a day of them never comes near the real limit. A limit below one day
+    // is still refused for them.
     let bank = database_of("bank", SpikeFilter::default());
     let mut reader = bank.reader("index", "banknifty");
     reader.clock = DailyBarClock::neutral(330);
@@ -806,6 +843,213 @@ fn a_day_larger_than_the_record_limit_is_refused_and_never_cut() {
         reader.page("1m", FROM, TO, 4_096, Some(&before)),
         "BANKNIFTY on INDEX has 10 1-minute bars in the files of one day. One read loads at most 9",
     );
+}
+
+/// Whether a time frame is built from the tick store.
+fn is_from_ticks(frame: &str) -> bool {
+    TimeFrame::parse(frame).unwrap().normalized().source() == BarSource::Ticks
+}
+
+/// Reads a range whole and in parts, with pages of several sizes, and holds
+/// the two against each other: the bars and what the spike filter did.
+fn assert_parts_read_like_the_whole(
+    whole: Reader<'_>,
+    frame: &str,
+    from_us: i64,
+    to_us: i64,
+    what: &str,
+) {
+    for max_records in [1, 5, 53] {
+        let mut parts = whole;
+        parts.limits.max_records = max_records;
+        for limit in [1, 2, 7, 4_096] {
+            let expected = whole.pages(frame, from_us, to_us, limit);
+            let read = parts.pages(frame, from_us, to_us, limit);
+            let label = format!("{what} {frame}, at most {max_records} records, pages of {limit}");
+            assert_eq!(joined(&read), joined(&expected), "{label}");
+            assert_eq!(filter_sums(&read), filter_sums(&expected), "{label}");
+            // No page is larger than asked for, and none repeats a bar.
+            assert!(read.iter().all(|page| page.bars.len() <= limit), "{label}");
+        }
+    }
+}
+
+#[test]
+fn every_fixture_case_from_ticks_reads_the_same_in_parts() {
+    let _scope = test_price_store_scope();
+    let (cases, _) = expected_cases();
+    let databases = databases_of(&cases);
+    let mut compared = 0;
+    for case in cases.iter().filter(|case| is_from_ticks(&case.frame)) {
+        let whole = case.reader(&databases);
+        // The fixture's bars were worked out apart from this code.
+        let mut parts = whole;
+        parts.limits.max_records = 1;
+        assert_eq!(
+            joined(&parts.pages(&case.frame, FROM, TO, 4_096)),
+            case.bars,
+            "{}",
+            case.label()
+        );
+        assert_eq!(
+            filter_sums(&parts.pages(&case.frame, FROM, TO, 3)),
+            case.sums,
+            "{}",
+            case.label()
+        );
+        assert_parts_read_like_the_whole(whole, &case.frame, FROM, TO, &case.label());
+        compared += 1;
+    }
+    assert!(compared >= 20, "{compared} cases from ticks");
+}
+
+#[test]
+fn clocks_sessions_and_ranges_read_the_same_in_parts() {
+    let _scope = test_price_store_scope();
+    let frames = ["1t", "3t", "7t", "40t", "1s", "15s", "90s", "3599s"];
+    for (data, filter) in [
+        ("btc", SpikeFilter::default()),
+        ("abc", SpikeFilter::default()),
+        ("abc", SpikeFilter::Off),
+        ("abc", SpikeFilter::basis_points(5_000).unwrap()),
+    ] {
+        let database = database_of(data, filter);
+        let (exchange, symbol, _) = names_of(data);
+        for clock in ["utc", "+0530", "weekdays", "session"] {
+            let mut whole = database.reader(exchange, symbol);
+            whole.clock = clock_of(clock);
+            whole.filter = filter;
+            if clock == "session" {
+                // A session the fixtures trade in: 05:30 to 05:45 on the +05:30 clock
+                // is the first quarter of an hour of a UTC day.
+                whole.clock.settings.day_session = SessionHours {
+                    start_minute: 5 * 60 + 30,
+                    end_minute: 5 * 60 + 45,
+                };
+            }
+            let what = format!("{data} {clock} {filter:?}");
+            // The times of every trade the chart shows, to cut ranges at.
+            let trades = joined(&whole.pages("1t", FROM, TO, 4_096));
+            assert!(!trades.is_empty(), "{what}");
+            let at = |part: usize| trades[(trades.len() - 1) * part / 8].start_us;
+            let ranges = [
+                (FROM, TO),
+                (at(1), at(7)),
+                (at(2) + 1, at(6) + 1),
+                (at(3), at(3) + 1),
+                (at(4) - 1, at(5)),
+                (FROM, at(2)),
+                (at(6), TO),
+                (at(4), at(4)),
+            ];
+            for frame in frames {
+                for (from_us, to_us) in ranges {
+                    assert_parts_read_like_the_whole(whole, frame, from_us, to_us, &what);
+                }
+            }
+        }
+    }
+}
+
+#[test]
+fn range_bars_read_the_same_in_parts() {
+    let _scope = test_price_store_scope();
+    let database = range_database("0.5");
+    for filter in [SpikeFilter::Off, SpikeFilter::default()] {
+        for clock in ["utc", "+0530"] {
+            let mut whole = range_reader(&database);
+            whole.filter = filter;
+            whole.clock = clock_of(clock);
+            let what = format!("range {clock} {filter:?}");
+            let trades = joined(&whole.pages("1t", FROM, TO, 4_096));
+            let at = |part: usize| trades[(trades.len() - 1) * part / 4].start_us;
+            for frame in ["1r", "4r", "10r", "1000r"] {
+                for (from_us, to_us) in [(FROM, TO), (at(1), at(3)), (at(1) + 1, TO), (FROM, at(2))]
+                {
+                    assert_parts_read_like_the_whole(whole, frame, from_us, to_us, &what);
+                }
+            }
+        }
+    }
+    // The hand-checked bars, read in parts.
+    let mut parts = range_reader(&database);
+    parts.limits.max_records = 1;
+    assert_eq!(joined(&parts.pages("10r", FROM, TO, 2)), hand_checked_10r());
+}
+
+#[test]
+fn a_page_inside_a_day_read_in_parts_is_the_page_of_a_whole_read() {
+    let _scope = test_price_store_scope();
+    let database = database_of("btc", SpikeFilter::default());
+    let whole = database.reader("crypto", "btcusd");
+    let mut parts = whole;
+    parts.limits.max_records = 1;
+    // One day in the range, so both reads stop for the same reason every time.
+    let (from_us, to_us) = (OCT_1, OCT_1 + DAY);
+    for frame in ["1t", "7t", "1s", "15s"] {
+        for limit in [1, 2, 7, 4_096] {
+            let (mut before_whole, mut before_parts): (Option<String>, Option<String>) =
+                (None, None);
+            loop {
+                let expected = whole
+                    .page(frame, from_us, to_us, limit, before_whole.as_deref())
+                    .unwrap();
+                let read = parts
+                    .page(frame, from_us, to_us, limit, before_parts.as_deref())
+                    .unwrap();
+                // Bars, counts, records read, why it stopped and where it goes on.
+                assert_eq!(read, expected, "{frame}, pages of {limit}");
+                before_whole = expected.metadata.history_page.next_before.clone();
+                before_parts = read.metadata.history_page.next_before.clone();
+                if before_whole.is_none() {
+                    break;
+                }
+            }
+        }
+    }
+}
+
+#[test]
+fn a_day_read_in_parts_refuses_what_a_whole_read_refuses() {
+    let _scope = test_price_store_scope();
+    let database = database_of("btc", SpikeFilter::default());
+    let mut reader = database.reader("crypto", "btcusd");
+    reader.limits.max_records = 1;
+    let path =
+        tick_partition_path(database.root(), "CRYPTO", "BTCUSD", OCT_1.div_euclid(DAY)).unwrap();
+    let good = fs::read(&path).unwrap();
+    let read = |reader: &Reader<'_>| reader.page("1t", OCT_1, OCT_1 + DAY, 4_096, None);
+    assert_eq!(read(&reader).unwrap().bars.len(), 54);
+
+    // A changed record: the page is not given, though the page was full
+    // before the changed record was reached.
+    let mut changed = good.clone();
+    let last = changed.len() - 20;
+    changed[last] ^= 0x01;
+    fs::write(&path, &changed).unwrap();
+    assert_refused(read(&reader), "is damaged. Intraday record CRC-32 mismatch");
+    assert_refused(
+        reader.page("1t", OCT_1, OCT_1 + 2 * SECOND, 1, None),
+        "CRC-32 mismatch",
+    );
+
+    // A file cut short.
+    fs::write(&path, &good[..good.len() - 32]).unwrap();
+    assert_refused(read(&reader), "does not match its record count");
+
+    // Another symbol's file in this symbol's place.
+    let other = database_of("abc", SpikeFilter::default());
+    let other_path =
+        tick_partition_path(other.root(), "XCH", "ABC", OCT_1.div_euclid(DAY)).unwrap();
+    fs::copy(&other_path, &path).unwrap();
+    assert_refused(
+        read(&reader),
+        "does not belong where it is stored: it is for ABC on XCH",
+    );
+
+    // The good file again reads again.
+    fs::write(&path, &good).unwrap();
+    assert_eq!(read(&reader).unwrap().bars.len(), 54);
 }
 
 /// 12,000 trades, one a second, 6,000 from midnight on each of two days.
@@ -2043,6 +2287,12 @@ struct Paged {
 }
 
 fn page_through(database: &TestDatabase, frame: &str) -> Paged {
+    page_through_days(database, frame, MAX_INTRADAY_REQUEST_RECORDS)
+}
+
+/// Pages a whole range. `most_records` is the most one request may read:
+/// the limit of the contract, or the size of a day that is read in parts.
+fn page_through_days(database: &TestDatabase, frame: &str, most_records: u64) -> Paged {
     let reader = database.reader(BENCH_EXCHANGE, BENCH_SYMBOL);
     let mut paged = Paged {
         bars: 0,
@@ -2063,7 +2313,7 @@ fn page_through(database: &TestDatabase, frame: &str) -> Paged {
         paged.slowest_seconds = paged.slowest_seconds.max(seconds);
         paged.requests += 1;
         assert!(page.bars.len() <= MAX_INTRADAY_PAGE_BARS);
-        assert!(page.metadata.records_read <= MAX_INTRADAY_REQUEST_RECORDS);
+        assert!(page.metadata.records_read <= most_records);
         // In time order inside a page, and each page older than the one before.
         assert!(page
             .bars
@@ -2205,15 +2455,18 @@ fn the_real_record_limit_stops_a_request_between_two_days() {
         assert_eq!(bar.end_us, bar.start_us + 30 * MINUTE);
     }
 
-    // One day above the limit is refused whole.
+    // One day above the limit is read in parts.
     let large = test_database();
     write_bench_tick_day(large.root(), 0, 2_000_001, 0);
     let input = large
         .reader(BENCH_EXCHANGE, BENCH_SYMBOL)
         .input("1t", FROM, TO, 4_096, None);
-    assert_refused(
-        read_intraday_history(large.root(), &large.connection, &input),
-        "has 2000001 trades in the files of one day. One read loads at most 2000000",
+    let page = read_intraday_history(large.root(), &large.connection, &input).unwrap();
+    assert_eq!(page.bars.len(), 4_096);
+    assert_eq!(page.metadata.records_read, 2_000_001);
+    assert_eq!(
+        page.metadata.history_page.stopped_by,
+        IntradayHistoryStop::Bars
     );
     // A day of exactly the limit is read.
     let exact = test_database();
@@ -2257,6 +2510,50 @@ fn benchmark_10_million_trades() {
         1_000_000,
         &[("100t", 100_000), ("1s", 10 * 86_400), ("30s", 10 * 2_880)],
     );
+}
+
+/// The most memory this process has held since `reset_peak_memory`, in MB.
+/// Linux only; `None` elsewhere.
+fn peak_memory_mb() -> Option<u64> {
+    let status = fs::read_to_string("/proc/self/status").ok()?;
+    let line = status.lines().find(|line| line.starts_with("VmHWM:"))?;
+    let kilobytes: u64 = line.split_whitespace().nth(1)?.parse().ok()?;
+    Some(kilobytes / 1_024)
+}
+
+fn reset_peak_memory() {
+    // Writing 5 clears the peak the kernel remembers. It does nothing elsewhere.
+    let _ = fs::write("/proc/self/clear_refs", "5");
+}
+
+#[test]
+#[ignore = "benchmark: one day of 10 million trades, read in parts; run on request"]
+fn benchmark_one_day_of_10_million_trades() {
+    // One trade every 8.64 milliseconds: five times the record limit in one day.
+    const TRADES: u64 = 10_000_000;
+    let _scope = test_price_store_scope();
+    println!("One day of 10,000,000 trades:");
+    let (database, volume) = bench_tick_store(1, TRADES);
+    reset_peak_memory();
+    let before_mb = peak_memory_mb();
+    for frame in ["1t", "1s"] {
+        print_first_page(&database, frame, "trades");
+    }
+    for (frame, expected_bars) in [("100t", 100_000), ("1s", 86_400), ("30s", 2_880)] {
+        let paged = page_through_days(&database, frame, TRADES);
+        print_paged(frame, &paged);
+        assert_eq!(paged.bars, expected_bars, "{frame}");
+        assert_eq!(
+            paged.volume, volume,
+            "{frame}: every trade is in exactly one bar"
+        );
+        assert_eq!(paged.most_records, TRADES);
+    }
+    if let (Some(before_mb), Some(peak_mb)) = (before_mb, peak_memory_mb()) {
+        println!(
+            "  memory: {before_mb} MB held before the reads, {peak_mb} MB at most during them"
+        );
+    }
 }
 
 #[test]

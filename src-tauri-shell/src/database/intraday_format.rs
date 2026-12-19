@@ -126,7 +126,7 @@ impl IntradayStore {
         }
     }
 
-    fn label(self) -> &'static str {
+    pub(crate) fn label(self) -> &'static str {
         match self {
             IntradayStore::Ticks => "tick",
             IntradayStore::Bars1m => "1-minute bar",
@@ -177,17 +177,90 @@ pub struct BarRecord {
     pub flags: u32,
 }
 
+/// One step of the CRC-32 for one byte, a bit at a time.
+const fn crc32_of_byte(byte: u32) -> u32 {
+    let mut crc = byte;
+    let mut bit = 0;
+    while bit < 8 {
+        let mask = (crc & 1).wrapping_neg();
+        crc = (crc >> 1) ^ (0xEDB8_8320 & mask);
+        bit += 1;
+    }
+    crc
+}
+
+/// `CRC32_TABLES[0]` takes one byte through the CRC-32. Table `n` takes a
+/// byte that has `n` more bytes after it in a block of eight.
+const CRC32_TABLES: [[u32; 256]; 8] = {
+    let mut tables = [[0u32; 256]; 8];
+    let mut byte = 0;
+    while byte < 256 {
+        tables[0][byte] = crc32_of_byte(byte as u32);
+        byte += 1;
+    }
+    let mut table = 1;
+    while table < 8 {
+        let mut byte = 0;
+        while byte < 256 {
+            let before = tables[table - 1][byte];
+            tables[table][byte] = (before >> 8) ^ tables[0][(before & 0xFF) as usize];
+            byte += 1;
+        }
+        table += 1;
+    }
+    tables
+};
+
+/// CRC-32 over bytes that arrive in parts: `update` with each part in order,
+/// then `finish`. The result is the `crc32` of all the bytes together.
+#[derive(Debug, Clone, Copy)]
+pub struct Crc32 {
+    state: u32,
+}
+
+impl Crc32 {
+    pub fn new() -> Self {
+        Self { state: 0xFFFF_FFFF }
+    }
+
+    /// Eight bytes at a time through the tables, then the bytes that are left
+    /// one at a time. The result is the one a bit-by-bit CRC-32 gives.
+    pub fn update(&mut self, bytes: &[u8]) {
+        let mut crc = self.state;
+        let mut blocks = bytes.chunks_exact(8);
+        for block in &mut blocks {
+            let low = crc ^ u32::from_le_bytes([block[0], block[1], block[2], block[3]]);
+            crc = CRC32_TABLES[7][(low & 0xFF) as usize]
+                ^ CRC32_TABLES[6][((low >> 8) & 0xFF) as usize]
+                ^ CRC32_TABLES[5][((low >> 16) & 0xFF) as usize]
+                ^ CRC32_TABLES[4][(low >> 24) as usize]
+                ^ CRC32_TABLES[3][block[4] as usize]
+                ^ CRC32_TABLES[2][block[5] as usize]
+                ^ CRC32_TABLES[1][block[6] as usize]
+                ^ CRC32_TABLES[0][block[7] as usize];
+        }
+        for &byte in blocks.remainder() {
+            crc = (crc >> 8) ^ CRC32_TABLES[0][((crc ^ u32::from(byte)) & 0xFF) as usize];
+        }
+        self.state = crc;
+    }
+
+    pub fn finish(self) -> u32 {
+        !self.state
+    }
+}
+
+impl Default for Crc32 {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
 /// CRC-32 (IEEE 802.3, reflected polynomial 0xEDB88320), as used by zip and PNG.
 pub fn crc32(bytes: &[u8]) -> u32 {
-    let mut crc = 0xFFFF_FFFF_u32;
-    for &byte in bytes {
-        crc ^= u32::from(byte);
-        for _ in 0..8 {
-            let mask = (crc & 1).wrapping_neg();
-            crc = (crc >> 1) ^ (0xEDB8_8320 & mask);
-        }
-    }
-    !crc
+    let mut crc = Crc32::new();
+    crc.update(bytes);
+    crc.finish()
 }
 
 /// Days since 1 January 1970 for a proleptic Gregorian date.
@@ -301,9 +374,25 @@ fn validate_spec(store: IntradayStore, spec: &IntradayPartitionSpec) -> Result<(
     Ok(())
 }
 
-fn validate_ticks(spec: &IntradayPartitionSpec, records: &[TickRecord]) -> Result<(), String> {
-    let mut previous: Option<&TickRecord> = None;
-    for (index, record) in records.iter().enumerate() {
+/// The checks every tick of a partition must pass, for ticks that arrive one
+/// after another: `check` takes them in stored order.
+#[derive(Debug, Default)]
+pub(crate) struct TickOrderCheck {
+    previous: Option<TickRecord>,
+    index: u64,
+}
+
+impl TickOrderCheck {
+    pub(crate) fn new() -> Self {
+        Self::default()
+    }
+
+    pub(crate) fn check(
+        &mut self,
+        spec: &IntradayPartitionSpec,
+        record: &TickRecord,
+    ) -> Result<(), String> {
+        let index = self.index;
         if record.time_us < spec.partition_start_us || record.time_us >= spec.partition_end_us {
             return Err(format!(
                 "Tick {index} at {} is outside its partition.",
@@ -322,7 +411,7 @@ fn validate_ticks(spec: &IntradayPartitionSpec, records: &[TickRecord]) -> Resul
                 record.flags
             ));
         }
-        let expected_sequence = match previous {
+        let expected_sequence = match &self.previous {
             Some(prior) if record.time_us < prior.time_us => {
                 return Err(format!("Tick {index} is out of time order."));
             }
@@ -338,7 +427,16 @@ fn validate_ticks(spec: &IntradayPartitionSpec, records: &[TickRecord]) -> Resul
                 record.sequence
             ));
         }
-        previous = Some(record);
+        self.previous = Some(*record);
+        self.index += 1;
+        Ok(())
+    }
+}
+
+fn validate_ticks(spec: &IntradayPartitionSpec, records: &[TickRecord]) -> Result<(), String> {
+    let mut check = TickOrderCheck::new();
+    for record in records {
+        check.check(spec, record)?;
     }
     Ok(())
 }
@@ -818,6 +916,48 @@ mod tests {
         assert_eq!(crc32(b""), 0);
         assert_eq!(crc32(b"123456789"), 0xCBF4_3926);
         assert_eq!(crc32(b"a"), 0xE8B7_BE43);
+    }
+
+    /// The CRC-32 as its definition reads, a bit at a time.
+    fn crc32_bit_by_bit(bytes: &[u8]) -> u32 {
+        let mut crc = 0xFFFF_FFFF_u32;
+        for &byte in bytes {
+            crc ^= u32::from(byte);
+            for _ in 0..8 {
+                let mask = (crc & 1).wrapping_neg();
+                crc = (crc >> 1) ^ (0xEDB8_8320 & mask);
+            }
+        }
+        !crc
+    }
+
+    #[test]
+    fn the_crc32_through_tables_is_the_crc32_bit_by_bit() {
+        let mut state = 0x9E37_79B9_7F4A_7C15_u64;
+        let bytes: Vec<u8> = (0..4_099)
+            .map(|_| {
+                state = state
+                    .wrapping_mul(6_364_136_223_846_793_005)
+                    .wrapping_add(1_442_695_040_888_963_407);
+                (state >> 56) as u8
+            })
+            .collect();
+        // Every length around the block of eight, from every start.
+        for start in 0..9 {
+            for length in 0..70 {
+                let slice = &bytes[start..start + length];
+                assert_eq!(crc32(slice), crc32_bit_by_bit(slice), "{start}+{length}");
+            }
+        }
+        assert_eq!(crc32(&bytes), crc32_bit_by_bit(&bytes));
+        // In parts of every size, whatever the part's place in a block.
+        for size in [1, 3, 7, 8, 9, 64, 1_000] {
+            let mut crc = Crc32::new();
+            for part in bytes.chunks(size) {
+                crc.update(part);
+            }
+            assert_eq!(crc.finish(), crc32_bit_by_bit(&bytes), "parts of {size}");
+        }
     }
 
     #[test]
