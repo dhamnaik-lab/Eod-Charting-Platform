@@ -70,7 +70,29 @@ function messageOf(error: unknown): string {
   return error instanceof Error ? error.message : String(error);
 }
 
+/**
+ * The intraday import as a part of the one import screen (phase N2): that
+ * screen picks the files and says what they are read as, so this part shows
+ * no file picker and no data type choice. Everything else is the dialog's.
+ */
+export interface IntradayImportPanelProps {
+  files: string[];
+  kind: 'ticks' | 'bars';
+  /** Closes the screen this part is shown in. */
+  onClose: () => void;
+  /** Told when an import starts and when it ends: the screen stays open while one runs. */
+  onRunningChange?: (running: boolean) => void;
+}
+
 export function ImportIntradayCsvDialog() {
+  return <IntradayImport embedded={null} />;
+}
+
+export function IntradayImportPanel(props: IntradayImportPanelProps) {
+  return <IntradayImport embedded={props} />;
+}
+
+function IntradayImport({ embedded }: { embedded: IntradayImportPanelProps | null }) {
   const dialog = useUiStore((state) => state.intradayImportDialog);
   const closeDialog = useUiStore((state) => state.closeIntradayImportDialog);
 
@@ -79,8 +101,18 @@ export function ImportIntradayCsvDialog() {
   const focusWindow = useWindowStore((state) => state.focusWindow);
   const closeWindow = useWindowStore((state) => state.closeWindow);
 
-  const [files, setFiles] = useState<string[]>([]);
-  const [form, setForm] = useState<IntradayImportForm>(INITIAL_FORM);
+  const [ownFiles, setFiles] = useState<string[]>([]);
+  const [ownForm, setForm] = useState<IntradayImportForm>(INITIAL_FORM);
+  const files = embedded ? embedded.files : ownFiles;
+  const embeddedKind = embedded?.kind ?? null;
+  const form = useMemo<IntradayImportForm>(
+    () => (embeddedKind ? { ...ownForm, kind: embeddedKind } : ownForm),
+    [ownForm, embeddedKind],
+  );
+  const isEmbedded = embedded !== null;
+  const shown = isEmbedded || dialog.open;
+  const embeddedFilesKey = embedded ? embedded.files.join('\n') : '';
+  const onRunningChange = embedded?.onRunningChange;
   const [knownExchanges, setKnownExchanges] = useState<string[]>([]);
   const [preview, setPreview] = useState<PreviewState>({ status: 'idle' });
   const [running, setRunning] = useState(false);
@@ -101,6 +133,7 @@ export function ImportIntradayCsvDialog() {
   };
 
   useEffect(() => {
+    if (isEmbedded) return;
     registerWindow({
       id: IMPORT_INTRADAY_CSV_WINDOW_ID,
       title: 'Import Intraday CSV',
@@ -108,17 +141,28 @@ export function ImportIntradayCsvDialog() {
       minWidth: 640,
       minHeight: 500,
     });
-  }, [registerWindow]);
+  }, [isEmbedded, registerWindow]);
 
   useEffect(() => {
-    if (dialog.open && dialog.openRequestCount > 0) {
+    if (!isEmbedded && dialog.open && dialog.openRequestCount > 0) {
       openWindow(IMPORT_INTRADAY_CSV_WINDOW_ID);
       focusWindow(IMPORT_INTRADAY_CSV_WINDOW_ID);
     }
-  }, [dialog.open, dialog.openRequestCount, openWindow, focusWindow]);
+  }, [isEmbedded, dialog.open, dialog.openRequestCount, openWindow, focusWindow]);
+
+  // Other files from the screen: the reports of the files before them go.
+  useEffect(() => {
+    if (!isEmbedded) return;
+    setOutcomes([]);
+    setFormError(null);
+  }, [isEmbedded, embeddedFilesKey]);
 
   useEffect(() => {
-    if (!dialog.open) return;
+    onRunningChange?.(running);
+  }, [onRunningChange, running]);
+
+  useEffect(() => {
+    if (!shown) return;
     let active = true;
     // Only the names are offered. None is filled in: the venue is typed or chosen.
     void readExchangeChoices().then(({ exchanges }) => {
@@ -127,7 +171,7 @@ export function ImportIntradayCsvDialog() {
     return () => {
       active = false;
     };
-  }, [dialog.open]);
+  }, [shown]);
 
   useEffect(() => {
     if (!api) return;
@@ -241,15 +285,19 @@ export function ImportIntradayCsvDialog() {
   const handleClose = () => {
     // A running import is stopped with Cancel import, not by closing the window.
     if (running) return;
+    if (embedded) {
+      embedded.onClose();
+      return;
+    }
     closeWindow(IMPORT_INTRADAY_CSV_WINDOW_ID);
     closeDialog();
   };
 
   const fraction = progress ? progressFraction(progress) : null;
 
-  return (
-    <FloatingWindow id={IMPORT_INTRADAY_CSV_WINDOW_ID} onClose={handleClose}>
-      <div style={dialogBodyStyle}>
+  const body = (
+      <div style={isEmbedded ? panelBodyStyle : dialogBodyStyle}>
+        {isEmbedded ? null : (
         <div style={referenceBoxStyle}>
           <div style={{ color: 'var(--text-dim)', marginBottom: 6 }}>What this reads</div>
           <div>Ticks: one trade a row, with a time, a price and a size.</div>
@@ -258,7 +306,9 @@ export function ImportIntradayCsvDialog() {
             The first rows are shown as they will be stored before anything is written.
           </div>
         </div>
+        )}
 
+        {isEmbedded ? null : (
         <div style={dropZoneStyle}>
           <div style={{ minWidth: 0 }}>
             {files.length === 0 ? (
@@ -281,8 +331,16 @@ export function ImportIntradayCsvDialog() {
             Choose Files...
           </button>
         </div>
+        )}
+
+        {isEmbedded && files.length > 1 ? (
+          <div style={{ color: 'var(--text-dim)' }}>
+            The preview below is of {fileNameOf(files[0] ?? '')}. The files are imported one after another with the same settings.
+          </div>
+        ) : null}
 
         <div style={settingsGridStyle}>
+          {isEmbedded ? null : (
           <label style={fieldStyle}>
             <span>Data type</span>
             <select
@@ -296,6 +354,7 @@ export function ImportIntradayCsvDialog() {
               <option value="bars">1-minute bars</option>
             </select>
           </label>
+          )}
           <label style={fieldStyle}>
             <span>Exchange</span>
             <input
@@ -460,22 +519,37 @@ export function ImportIntradayCsvDialog() {
             Imported intraday data is stored and checked. To see it, open the symbol and choose an intraday time frame on its chart.
           </span>
           <div style={{ display: 'flex', gap: 8 }}>
+            {isEmbedded ? null : (
             <button type="button" style={buttonStyle} disabled={running} onClick={handleClose}>
               Close
             </button>
+            )}
             <button
               type="button"
               style={buttonStyle}
               disabled={!canImport}
               onClick={() => void importFiles(files, false)}
             >
-              {files.length > 1 ? `Import ${files.length} Files` : 'Import'}
+              {importButtonLabel(files.length, embeddedKind)}
             </button>
           </div>
         </div>
       </div>
+  );
+
+  if (isEmbedded) return body;
+  return (
+    <FloatingWindow id={IMPORT_INTRADAY_CSV_WINDOW_ID} onClose={handleClose}>
+      {body}
     </FloatingWindow>
   );
+}
+
+/** In the one import screen the button names what it imports, since other parts have a button too. */
+function importButtonLabel(fileCount: number, embeddedKind: 'ticks' | 'bars' | null): string {
+  if (embeddedKind === null) return fileCount > 1 ? `Import ${fileCount} Files` : 'Import';
+  const what = embeddedKind === 'ticks' ? 'Ticks' : '1-Minute Bars';
+  return fileCount > 1 ? `Import ${what} (${fileCount} Files)` : `Import ${what}`;
 }
 
 function PreviewSection({
@@ -713,6 +787,14 @@ const dialogBodyStyle: CSSProperties = {
   flex: 1,
   overflow: 'auto',
   fontSize: 11,
+};
+
+/** In the one import screen the screen scrolls, not this part. */
+const panelBodyStyle: CSSProperties = {
+  display: 'flex',
+  flexDirection: 'column',
+  gap: 12,
+  minWidth: 0,
 };
 
 const referenceBoxStyle: CSSProperties = {

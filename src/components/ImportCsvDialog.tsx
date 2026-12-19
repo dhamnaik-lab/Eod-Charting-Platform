@@ -15,9 +15,31 @@ import { useActionConfirmation } from '@/components/common/useActionConfirmation
 import { pluginHost } from '@/plugins/hostRuntime';
 
 
+/**
+ * The daily import as a part of the one import screen (phase N2): that screen
+ * picks the files, so this part shows no file picker. Everything else is the
+ * dialog's, with its undo, its recovery history and the plugins' review panels.
+ */
+export interface DailyImportPanelProps {
+  files: string[];
+  /** Closes the screen this part is shown in. */
+  onClose: () => void;
+  /** Told while the screen must stay open, as the dialog itself stays open. */
+  onBusyChange?: (busy: boolean) => void;
+}
+
 export function ImportCsvDialog() {
+  return <DailyImport embedded={null} />;
+}
+
+export function DailyImportPanel(props: DailyImportPanelProps) {
+  return <DailyImport embedded={props} />;
+}
+
+function DailyImport({ embedded }: { embedded: DailyImportPanelProps | null }) {
   const confirmation = useActionConfirmation();
   const IMPORT_CSV_WINDOW_ID = 'import-csv';
+  const isEmbedded = embedded !== null;
 
   const importDialog = useUiStore((state) => state.importDialog);
   const closeImportDialog = useUiStore((state) => state.closeImportDialog);
@@ -56,18 +78,22 @@ export function ImportCsvDialog() {
   const effectiveExchange = exchange === 'CUSTOM'
     ? customExchange.trim().toUpperCase().replace(/-/g, '_')
     : exchange;
-  const primaryFile = importDialog.filePaths[0] ?? null;
+  const filePaths = embedded ? embedded.files : importDialog.filePaths;
+  const shown = isEmbedded || importDialog.open;
+  const onBusyChange = embedded?.onBusyChange;
+  const primaryFile = filePaths[0] ?? null;
   const hasFinishedImport = !importProgress.running && (Boolean(importProgress.result) || Boolean(importProgress.error));
   const completedResult = importProgress.result ?? null;
   const sampleImportedSymbol = completedResult?.sampleSymbols[0] ?? null;
   const secondaryActionLabel = hasFinishedImport ? 'Close' : 'Cancel';
   const primaryActionLabel = hasFinishedImport ? 'Import Again' : 'Import';
   const api = getDesktopApi();
-  const sourceExchangeHint = detectSourceExchangeHint(importDialog.filePaths);
+  const sourceExchangeHint = detectSourceExchangeHint(filePaths);
   const sourceExchangeMismatch =
     Boolean(effectiveExchange) && sourceExchangeHint !== null && effectiveExchange !== 'OTHER' && sourceExchangeHint !== effectiveExchange;
 
   useEffect(() => {
+    if (isEmbedded) return;
     registerWindow({
       id: IMPORT_CSV_WINDOW_ID,
       title: 'Import CSV / TXT Data',
@@ -80,24 +106,28 @@ export function ImportCsvDialog() {
       minWidth: 600,
       minHeight: 500,
     });
-  }, [registerWindow]);
+  }, [isEmbedded, registerWindow]);
 
   useEffect(() => {
-    if (importDialog.open) {
+    if (!isEmbedded && importDialog.open) {
       openWindow(IMPORT_CSV_WINDOW_ID);
       focusWindow(IMPORT_CSV_WINDOW_ID);
     }
-  }, [importDialog.open, openWindow, focusWindow]);
+  }, [isEmbedded, importDialog.open, openWindow, focusWindow]);
 
   useEffect(() => {
-    if (importDialog.openRequestCount > 0) {
+    if (!isEmbedded && importDialog.openRequestCount > 0) {
       openWindow(IMPORT_CSV_WINDOW_ID);
       focusWindow(IMPORT_CSV_WINDOW_ID);
     }
-  }, [importDialog.openRequestCount, openWindow, focusWindow]);
+  }, [isEmbedded, importDialog.openRequestCount, openWindow, focusWindow]);
 
   useEffect(() => {
-    if (!importDialog.open) return;
+    onBusyChange?.(historicalBusy);
+  }, [onBusyChange, historicalBusy]);
+
+  useEffect(() => {
+    if (!shown) return;
     let active = true;
     void readExchangeChoices().then(({ exchanges, defaultExchange }) => {
       if (!active) return;
@@ -107,7 +137,7 @@ export function ImportCsvDialog() {
     return () => {
       active = false;
     };
-  }, [api, importDialog.open]);
+  }, [api, shown]);
 
   useEffect(() => {
     if (!api || !primaryFile) {
@@ -119,14 +149,14 @@ export function ImportCsvDialog() {
   }, [api, primaryFile]);
 
   useEffect(() => {
-    if (!api || !importDialog.open) {
+    if (!api || !shown) {
       return;
     }
     void api
       .listManualImportRecoveryHistory()
       .then(setRecoveryHistory)
       .catch(() => setRecoveryHistory([]));
-  }, [api, importDialog.open, importDialog.openRequestCount]);
+  }, [api, shown, importDialog.openRequestCount]);
 
   const handleUndoRecovery = async (recovery: ManualImportRecoverySummary) => {
     if (!api || !recovery.undoable || undoBusySessionId || importProgress.running || historicalBusy) {
@@ -160,26 +190,33 @@ export function ImportCsvDialog() {
 
   const handleClose = () => {
     if (historicalBusy) return;
+    if (embedded) {
+      embedded.onClose();
+      return;
+    }
     closeWindow(IMPORT_CSV_WINDOW_ID);
     closeImportDialog();
   };
 
-  return (
-    <FloatingWindow id={IMPORT_CSV_WINDOW_ID} onClose={handleClose}>
+  const body = (
+    <>
       {confirmation.dialog}
-      <div style={dialogBodyStyle}>
+      <div style={isEmbedded ? panelBodyStyle : dialogBodyStyle}>
+        {isEmbedded ? null : (
         <div style={referenceBoxStyle}>
           <div style={{ color: 'var(--text-dim)', marginBottom: 6 }}>Expected Format</div>
           <div style={{ color: 'var(--accent-text)' }}>symbol, date, open, high, low, close, volume</div>
           <div style={{ marginTop: 6 }}>RELIANCE, 20240318, 2814.50, 2856.80, 2808.10, 2847.30, 1240000</div>
         </div>
+        )}
 
+        {isEmbedded ? null : (
         <div style={dropZoneStyle}>
           <div style={{ display: 'flex', flexDirection: 'column', gap: 4, minWidth: 0 }}>
-            <div>{importDialog.filePaths.length ? `${importDialog.filePaths.length} files selected` : 'Click to browse CSV / TXT / TSV files'}</div>
-            {importDialog.filePaths.length ? (
+            <div>{filePaths.length ? `${filePaths.length} files selected` : 'Click to browse CSV / TXT / TSV files'}</div>
+            {filePaths.length ? (
               <div style={selectedFilesStyle}>
-                {importDialog.filePaths.map((filePath) => (
+                {filePaths.map((filePath) => (
                   <span key={filePath} style={selectedFileChipStyle} title={basename(filePath)}>
                     {selectedFileLabel(filePath)}
                   </span>
@@ -195,13 +232,14 @@ export function ImportCsvDialog() {
                 return;
               }
 
-              const filePaths = await api.pickCsvFiles();
-              if (filePaths.length > 0) openImportDialog(filePaths);
+              const pickedPaths = await api.pickCsvFiles();
+              if (pickedPaths.length > 0) openImportDialog(pickedPaths);
             }}
           >
             Browse
           </button>
         </div>
+        )}
 
         {sourceExchangeMismatch ? (
           <div style={errorBoxStyle}>
@@ -322,7 +360,7 @@ export function ImportCsvDialog() {
                 </tbody>
               </table>
             </div>
-            {importDialog.filePaths.length > 1 ? (
+            {filePaths.length > 1 ? (
               <div style={previewFooterStyle}>
                 Preview shows the first file only. Import will process all selected files in sequence.
               </div>
@@ -345,7 +383,7 @@ export function ImportCsvDialog() {
               </span>
             </div>
             <div style={summaryGridStyle}>
-              <SummaryItem label="Files" value={String(importDialog.filePaths.length)} />
+              <SummaryItem label="Files" value={String(filePaths.length)} />
               <SummaryItem label="Inserted" value={completedResult.rowsInserted.toLocaleString()} />
               <SummaryItem label="Skipped" value={completedResult.rowsSkipped.toLocaleString()} />
               <SummaryItem label="Errors" value={completedResult.rowsError.toLocaleString()} />
@@ -480,7 +518,7 @@ export function ImportCsvDialog() {
 
         <div style={footerStyle}>
           <div style={{ color: 'var(--text-dim)', fontSize: 11 }}>
-            Target: {effectiveExchange} | Files {importDialog.filePaths.length} | Rows ~{preview?.totalEstimatedRows ?? 0}
+            Target: {effectiveExchange} | Files {filePaths.length} | Rows ~{preview?.totalEstimatedRows ?? 0}
           </div>
           <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', justifyContent: 'flex-end' }}>
             {sampleImportedSymbol ? (
@@ -495,15 +533,17 @@ export function ImportCsvDialog() {
                 Open Imported Symbol
               </button>
             ) : null}
+            {isEmbedded ? null : (
             <button type="button" style={buttonStyle} onClick={handleClose}>
               {secondaryActionLabel}
             </button>
+            )}
             <button
               type="button"
               style={buttonStyle}
-              disabled={!effectiveExchange || !importDialog.filePaths.length || importProgress.running || Boolean(undoBusySessionId) || historicalBusy}
+              disabled={!effectiveExchange || !filePaths.length || importProgress.running || Boolean(undoBusySessionId) || historicalBusy}
               onClick={async () => {
-                if (!effectiveExchange || !importDialog.filePaths.length) {
+                if (!effectiveExchange || !filePaths.length) {
                   return;
                 }
                 if (sourceExchangeMismatch) {
@@ -526,7 +566,7 @@ export function ImportCsvDialog() {
                   }
 
                   const result = await api.importCsv({
-                    filePaths: importDialog.filePaths,
+                    filePaths,
                     exchange: effectiveExchange,
                     dateFormat,
                     onDuplicate,
@@ -559,14 +599,29 @@ export function ImportCsvDialog() {
                 }
               }}
             >
-              {primaryActionLabel}
+              {isEmbedded ? `${primaryActionLabel} Daily Bars` : primaryActionLabel}
             </button>
           </div>
         </div>
       </div>
+    </>
+  );
+
+  if (isEmbedded) return body;
+  return (
+    <FloatingWindow id={IMPORT_CSV_WINDOW_ID} onClose={handleClose}>
+      {body}
     </FloatingWindow>
   );
 }
+
+/** In the one import screen the screen scrolls, not this part. */
+const panelBodyStyle: React.CSSProperties = {
+  display: 'flex',
+  flexDirection: 'column',
+  gap: 12,
+  minWidth: 0,
+};
 
 const dialogBodyStyle: React.CSSProperties = {
   padding: '16px',
