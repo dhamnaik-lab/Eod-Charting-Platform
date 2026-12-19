@@ -19,6 +19,14 @@ import type {
   IntradayPriceStepInput,
   IntradayPriceStepResult,
   SaveIntradayPriceStepInput,
+  IntradayMaintenanceInput,
+  IntradaySpikeFilterResult,
+  SaveIntradaySpikeFilterInput,
+  IntradayBarRebuildResult,
+  IntradayStoredDataInput,
+  IntradayStoredData,
+  DeleteIntradayDataInput,
+  DeleteIntradayDataResult,
   IntradayHistoryInput,
   IntradayCsvImportInput,
   IntradayCsvImportProgress,
@@ -357,6 +365,30 @@ export function getTauriDesktopApi(): DesktopApi | null {
         input: { version, exchange, symbol, priceStep: input.priceStep ?? null },
       });
     },
+    // IEOD-01 maintenance: only the fields of each contract are sent, since
+    // the backend refuses a field it does not know.
+    getIntradaySpikeFilter: async (input: IntradayMaintenanceInput) =>
+      tauriInvoke<IntradaySpikeFilterResult>('get_intraday_spike_filter', { input: { version: input.version } }),
+    saveIntradaySpikeFilter: async (input: SaveIntradaySpikeFilterInput) =>
+      tauriInvoke<IntradayBarRebuildResult>('save_intraday_spike_filter', {
+        input: { version: input.version, setting: input.setting },
+      }),
+    rebuildIntradayBars: async (input: IntradayMaintenanceInput) =>
+      tauriInvoke<IntradayBarRebuildResult>('rebuild_intraday_bars', { input: { version: input.version } }),
+    getIntradayStoredData: async (input: IntradayStoredDataInput) =>
+      tauriInvoke<IntradayStoredData>('get_intraday_stored_data', {
+        input: { version: input.version, exchange: input.exchange, symbol: input.symbol },
+      }),
+    deleteIntradayData: async (input: DeleteIntradayDataInput) =>
+      // A delete cannot be undone: the symbol typed again goes with the request.
+      tauriInvoke<DeleteIntradayDataResult>('delete_intraday_data', {
+        input: {
+          version: input.version,
+          exchange: input.exchange,
+          symbol: input.symbol,
+          confirmSymbol: input.confirmSymbol,
+        },
+      }),
     saveIntradaySettings: async (input: SaveIntradaySettingsInput) => {
       // IEOD-01 I6: the backend refuses a field it does not know.
       return tauriInvoke<SaveIntradaySettingsResult>('save_intraday_settings', {

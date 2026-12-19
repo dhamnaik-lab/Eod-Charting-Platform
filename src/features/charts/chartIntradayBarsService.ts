@@ -32,6 +32,11 @@ import {
   type IntradayChartView,
 } from '@/features/intraday/intradayChartView';
 import { neutralIntradaySettings } from '@/features/intraday/intradaySettings';
+import {
+  joinIntradayChartNotes,
+  notesOfIntradayPage,
+  type IntradayChartNotes,
+} from '@/features/intraday/intradayMaintenance';
 
 /** Bars asked for in one page: the most the read gives. */
 export const INTRADAY_CHART_PAGE_BARS = 4_096;
@@ -103,6 +108,8 @@ export interface IntradayChartPage {
   bars: OHLCBar[];
   nextBefore: string | null;
   finestTimeFrame: string | null;
+  /** What the read reported about the spike filter and stale bars. Left out when nothing. */
+  notes?: IntradayChartNotes;
 }
 
 /**
@@ -121,6 +128,7 @@ export async function readIntradayChartPage(
   const mark = createIntradayBarMarker(view);
   let cursor = before;
   let result: IntradayHistoryResult | null = null;
+  let notes: IntradayChartNotes | undefined;
   for (let read = 0; read < MAX_PAGE_READS; read += 1) {
     result = await api.getIntradayHistory({
       version: 1,
@@ -133,12 +141,15 @@ export async function readIntradayChartPage(
       ...(cursor !== null ? { before: cursor } : {}),
     });
     cursor = result.historyPage.nextBefore;
+    // A read that holds no bar can still have dropped a bar of left-out trades.
+    notes = joinIntradayChartNotes(notes, notesOfIntradayPage(result));
     if (result.bars.length > 0 || cursor === null) break;
   }
   return {
     bars: (result?.bars ?? []).map((bar) => toIntradayChartBar(bar, mark)),
     nextBefore: cursor,
     finestTimeFrame: result?.finestTimeFrame ?? null,
+    ...(notes ? { notes } : {}),
   };
 }
 
@@ -201,6 +212,9 @@ export function applyIntradayPageToTab(
   // older bars unread too.
   const bars = markOlderBars(joined, page.nextBefore !== null);
   const finestTimeFrame = page.finestTimeFrame ?? tab.intraday?.finestTimeFrame ?? null;
+  // The notes follow the loaded bars: an older page adds to them, a first page starts over.
+  const heldNotes = mode === 'older' && tab.intraday?.key === key ? tab.intraday.notes : undefined;
+  const notes = joinIntradayChartNotes(heldNotes, page.notes);
   const intraday: ChartTabIntradayState = {
     key,
     status: 'ready',
@@ -209,6 +223,7 @@ export function applyIntradayPageToTab(
     finestTimeFrame,
     message: bars.length === 0 ? emptyIntradayMessage(tab.instrument.symbol, tab.timeframe, finestTimeFrame) : null,
     loadingOlder: false,
+    ...(notes ? { notes } : {}),
   };
   const displayBars = buildChartDisplayBars(bars, tab.timeframe, tab.chartType, tab.renkoBrickSize, tab.renkoSettings);
   const added = displayBars.length - tab.displayBars.length;
@@ -264,6 +279,7 @@ export function applyIntradayErrorToTab(tab: ChartTabState, key: string, message
       finestTimeFrame: held?.finestTimeFrame ?? null,
       message,
       loadingOlder: false,
+      ...(held?.notes ? { notes: held.notes } : {}),
     },
   };
 }

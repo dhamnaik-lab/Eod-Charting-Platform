@@ -1,3 +1,4 @@
+import type { IntradayChartNotes } from '@/features/intraday/intradayMaintenance';
 import type {
   OfficialWatchlistSourceId,
 } from '@/plugins/india-bhavcopy/watchlists/officialWatchlistProviders';
@@ -90,6 +91,8 @@ export interface ChartTabIntradayState {
   /** What the chart says when it has no bars to draw. */
   message: string | null;
   loadingOlder: boolean;
+  /** IEOD-01: what the reads behind the loaded bars reported about the spike filter and stale bars. Left out when nothing. */
+  notes?: IntradayChartNotes;
 }
 
 export interface ChartTabState {

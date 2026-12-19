@@ -46,6 +46,8 @@ import type { ChartClock } from '@/features/intraday/intradaySettings';
 import { useUiStore } from '@/store/uiStore';
 import { useWindowStore } from '@/store/windowStore';
 import { FloatingWindow } from '@/components/FloatingWindow';
+import { IntradaySpikeFilterSection, IntradayStoredDataSection } from '@/components/IntradayDataSections';
+import { getActiveChartTab, useChartStore } from '@/store/chartStore';
 
 export const INTRADAY_SETTINGS_WINDOW_ID = 'intraday-settings';
 
@@ -76,6 +78,10 @@ export function IntradaySettingsDialog() {
   const [readCount, setReadCount] = useState(0);
 
   const api = getDesktopApi();
+  // The stored-data section opens on the symbol of the chart.
+  const chartInstrument = useChartStore(
+    (state) => getActiveChartTab(state.chartTabs, state.activeChartTabId)?.instrument ?? null,
+  );
   const exchangeListId = useId();
   const exchange = scopeExchange(scope);
   const waitingForName = scope.kind === 'exchange' && !exchange;
@@ -332,6 +338,14 @@ export function IntradaySettingsDialog() {
             {saving ? 'Saving...' : 'Save'}
           </button>
         </div>
+
+        {/* IEOD-01: two sections with buttons of their own; the Save above does not cover them. */}
+        <IntradaySpikeFilterSection api={api} />
+        <IntradayStoredDataSection
+          api={api}
+          initialExchange={chartInstrument?.exchange ?? ''}
+          initialSymbol={chartInstrument?.symbol ?? ''}
+        />
       </div>
     </FloatingWindow>
   );

@@ -305,6 +305,88 @@ export interface IntradayPriceStepResult {
   hasTicks: boolean;
 }
 
+/** IEOD-01: a maintenance request that names nothing but its version. */
+export interface IntradayMaintenanceInput {
+  version: 1;
+}
+
+/** IEOD-01: the spike filter of the open database (design section 7). */
+export interface IntradaySpikeFilterResult {
+  version: 1;
+  /** `off`, or the threshold in basis points like `100bp` (1%). */
+  setting: string;
+  /** False while the database has no setting stored and uses the default. */
+  stored: boolean;
+  defaultSetting: string;
+  maxBasisPoints: number;
+}
+
+export interface SaveIntradaySpikeFilterInput {
+  version: 1;
+  /** `off`, or the threshold in basis points like `100bp`. */
+  setting: string;
+}
+
+/** IEOD-01: what a rebuild of the 1-minute bars did. No tick file changes. */
+export interface IntradayBarRebuildResult {
+  version: 1;
+  /** The spike filter the bars are built with now. */
+  setting: string;
+  symbols: number;
+  barFilesChecked: number;
+  barFilesRebuilt: number;
+  barsBuilt: number;
+  tradesLeftOut: number;
+  dailyFilesBuilt: number;
+  dailyFilesRemoved: number;
+  /** Why the bars could not be brought in line now. A stored setting stays stored. */
+  pending: string | null;
+}
+
+/** IEOD-01: asks what intraday data one symbol has stored. */
+export interface IntradayStoredDataInput {
+  version: 1;
+  exchange: string;
+  symbol: string;
+}
+
+export interface IntradayStoredData {
+  version: 1;
+  /** The names as stored, in capitals. */
+  exchange: string;
+  symbol: string;
+  /** Tick files: one per UTC day. */
+  tickDays: number;
+  /** `YYYYMMDD`, UTC. */
+  firstTickDay: string | null;
+  lastTickDay: string | null;
+  /** 1-minute bar files: one per UTC month. */
+  barMonths: number;
+  /** `YYYYMM`, UTC. */
+  firstBarMonth: string | null;
+  lastBarMonth: string | null;
+  hasBuiltDailyFile: boolean;
+  hasPriceStep: boolean;
+}
+
+/** IEOD-01: deletes the intraday data of one symbol. `confirmSymbol` is the symbol typed again. */
+export interface DeleteIntradayDataInput {
+  version: 1;
+  exchange: string;
+  symbol: string;
+  confirmSymbol: string;
+}
+
+export interface DeleteIntradayDataResult {
+  version: 1;
+  exchange: string;
+  symbol: string;
+  tickFilesRemoved: number;
+  barFilesRemoved: number;
+  builtDailyFileRemoved: boolean;
+  priceStepRemoved: boolean;
+}
+
 /** Asks for the settings of the database (no exchange) or of the symbols of one exchange name. */
 export interface IntradaySettingsInput {
   version: 1;
@@ -2775,6 +2857,16 @@ export interface DesktopBridgeApi {
   getIntradayPriceStep(input: IntradayPriceStepInput): Promise<IntradayPriceStepResult>;
   /** IEOD-01 I8: stores or removes one symbol's price step. No tick file and no bar file changes. */
   saveIntradayPriceStep(input: SaveIntradayPriceStepInput): Promise<IntradayPriceStepResult>;
+  /** IEOD-01: the spike filter of the open database. Writes nothing. */
+  getIntradaySpikeFilter(input: IntradayMaintenanceInput): Promise<IntradaySpikeFilterResult>;
+  /** IEOD-01: stores the spike filter and builds the 1-minute bars again. No tick file changes. */
+  saveIntradaySpikeFilter(input: SaveIntradaySpikeFilterInput): Promise<IntradayBarRebuildResult>;
+  /** IEOD-01: brings every 1-minute bar file in line with its ticks and the settings. */
+  rebuildIntradayBars(input: IntradayMaintenanceInput): Promise<IntradayBarRebuildResult>;
+  /** IEOD-01: what intraday data one symbol has stored. Writes nothing. */
+  getIntradayStoredData(input: IntradayStoredDataInput): Promise<IntradayStoredData>;
+  /** IEOD-01: deletes the intraday data of one symbol. It cannot be undone. */
+  deleteIntradayData(input: DeleteIntradayDataInput): Promise<DeleteIntradayDataResult>;
   previewIntradayCsv(input: IntradayCsvPreviewInput): Promise<IntradayCsvPreviewResult>;
   importIntradayCsv(input: IntradayCsvImportInput): Promise<IntradayCsvImportResult>;
   /** Asks the running intraday import to stop. `cancelled` is false when none is running. */

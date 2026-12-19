@@ -161,6 +161,14 @@ export type {
   IntradayPriceStepInput,
   IntradayPriceStepResult,
   SaveIntradayPriceStepInput,
+  IntradayMaintenanceInput,
+  IntradaySpikeFilterResult,
+  SaveIntradaySpikeFilterInput,
+  IntradayBarRebuildResult,
+  IntradayStoredDataInput,
+  IntradayStoredData,
+  DeleteIntradayDataInput,
+  DeleteIntradayDataResult,
   IntradayHistoryInput,
   IntradayHistoryResult,
   IntradayCsvKind,
@@ -385,6 +393,11 @@ export type DesktopApi = Pick<
   | 'saveIntradaySettings'
   | 'getIntradayPriceStep'
   | 'saveIntradayPriceStep'
+  | 'getIntradaySpikeFilter'
+  | 'saveIntradaySpikeFilter'
+  | 'rebuildIntradayBars'
+  | 'getIntradayStoredData'
+  | 'deleteIntradayData'
   | 'previewIntradayCsv'
   | 'importIntradayCsv'
   | 'cancelIntradayCsvImport'
