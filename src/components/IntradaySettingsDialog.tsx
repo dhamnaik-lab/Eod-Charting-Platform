@@ -575,7 +575,7 @@ function SessionFields(props: {
   return (
     <div style={fieldStyle}>
       <span>{props.label}</span>
-      <div style={{ display: 'grid', gridTemplateColumns: '1fr auto 1fr', alignItems: 'center', gap: 8 }}>
+      <div style={sessionTimesGridStyle}>
         <input
           type="time"
           value={props.start}
@@ -604,6 +604,7 @@ const dialogBodyStyle: CSSProperties = {
   flexDirection: 'column',
   gap: 12,
   minHeight: 0,
+  minWidth: 0,
   flex: 1,
   overflow: 'auto',
   fontSize: 11,
@@ -632,21 +633,34 @@ const sectionLabelStyle: CSSProperties = {
   textTransform: 'uppercase',
 };
 
+// The columns may become narrower than a field's own width (`minmax(0, 1fr)`), and a field
+// shrinks with its column. With plain `1fr` a time field keeps its full width, the two session
+// columns grow past the dialog, and the dialog shows a sideways scroll bar.
 const settingsGridStyle: CSSProperties = {
   display: 'grid',
-  gridTemplateColumns: '1fr 1fr',
+  gridTemplateColumns: 'minmax(0, 1fr) minmax(0, 1fr)',
   gap: 10,
+};
+
+const sessionTimesGridStyle: CSSProperties = {
+  display: 'grid',
+  gridTemplateColumns: 'minmax(0, 1fr) auto minmax(0, 1fr)',
+  alignItems: 'center',
+  gap: 8,
 };
 
 const fieldStyle: CSSProperties = {
   display: 'flex',
   flexDirection: 'column',
   gap: 6,
+  minWidth: 0,
   color: 'var(--text-dim)',
 };
 
 const inputStyle: CSSProperties = {
   height: 30,
+  minWidth: 0,
+  maxWidth: '100%',
   border: '1px solid var(--border2)',
   background: 'var(--bg3)',
   color: 'var(--text)',

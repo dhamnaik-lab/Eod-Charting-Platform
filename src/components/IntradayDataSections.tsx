@@ -337,9 +337,10 @@ const hintStyle: CSSProperties = {
   lineHeight: 1.4,
 };
 
+// As in the settings above: a column may be narrower than a field's own width.
 const gridStyle: CSSProperties = {
   display: 'grid',
-  gridTemplateColumns: '1fr 1fr',
+  gridTemplateColumns: 'minmax(0, 1fr) minmax(0, 1fr)',
   gap: 10,
 };
 
@@ -347,11 +348,14 @@ const fieldStyle: CSSProperties = {
   display: 'flex',
   flexDirection: 'column',
   gap: 6,
+  minWidth: 0,
   color: 'var(--text-dim)',
 };
 
 const inputStyle: CSSProperties = {
   height: 30,
+  minWidth: 0,
+  maxWidth: '100%',
   border: '1px solid var(--border2)',
   background: 'var(--bg3)',
   color: 'var(--text)',
@@ -361,6 +365,7 @@ const inputStyle: CSSProperties = {
 
 const rowStyle: CSSProperties = {
   display: 'flex',
+  flexWrap: 'wrap',
   justifyContent: 'space-between',
   alignItems: 'center',
   gap: 8,
@@ -368,6 +373,7 @@ const rowStyle: CSSProperties = {
 
 const buttonsStyle: CSSProperties = {
   display: 'flex',
+  flexWrap: 'wrap',
   gap: 8,
 };
 
@@ -389,7 +395,7 @@ const dangerButtonStyle: CSSProperties = {
 
 const deleteBoxStyle: CSSProperties = {
   display: 'grid',
-  gridTemplateColumns: '1fr auto',
+  gridTemplateColumns: 'minmax(0, 1fr) auto',
   alignItems: 'end',
   gap: 10,
 };
