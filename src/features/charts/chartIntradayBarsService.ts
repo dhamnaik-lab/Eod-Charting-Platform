@@ -11,7 +11,10 @@ import {
   createDefaultViewport,
 } from '@/features/charts/chartDataUtils';
 import { buildChartDisplayBars } from '@/features/charts/chartTypeTransformService';
-import { remapDrawingsAcrossTimeframe } from '@/features/charts/drawingTimeframeAnchorService';
+import {
+  drawingRemapOptionsForExchange,
+  remapDrawingsAcrossTimeframe,
+} from '@/features/charts/drawingTimeframeAnchorService';
 import { setScopedDrawings } from '@/features/charts/drawingScopeService';
 import { clampViewport } from '@/engine/ScaleManager';
 import type {
@@ -189,7 +192,14 @@ export function applyIntradayPageToTab(
 ): ChartTabState {
   if (!isCurrent(tab, key) || !tab.instrument) return tab;
   const heldBars = mode === 'older' && tab.intraday?.key === key ? tab.intraday.bars : [];
-  const bars = heldBars.length > 0 ? [...page.bars, ...heldBars] : page.bars;
+  const joined = heldBars.length > 0
+    ? [...page.bars, withoutOlderBarsMark(heldBars[0]), ...heldBars.slice(1)]
+    : page.bars;
+  // IEOD-01 I7: while older bars exist that are not loaded, the first bar
+  // says so: its day may be loaded in part, and VWAP and the pivot levels do
+  // not show a value that needs the whole day. The cap on loaded bars leaves
+  // older bars unread too.
+  const bars = markOlderBars(joined, page.nextBefore !== null);
   const finestTimeFrame = page.finestTimeFrame ?? tab.intraday?.finestTimeFrame ?? null;
   const intraday: ChartTabIntradayState = {
     key,
@@ -210,7 +220,12 @@ export function applyIntradayPageToTab(
         tab.futureMarginMode,
       )
     : createDefaultViewport(displayBars.length, tab.futureMarginMode);
-  const drawings = remapDrawingsAcrossTimeframe(tab.drawings, tab.displayBars, displayBars);
+  const drawings = remapDrawingsAcrossTimeframe(
+    tab.drawings,
+    tab.displayBars,
+    displayBars,
+    drawingRemapOptionsForExchange(tab.instrument?.exchange),
+  );
   return {
     ...tab,
     intraday,
@@ -221,6 +236,19 @@ export function applyIntradayPageToTab(
     visibleBarCount: Math.max(0, Math.round(viewport.endIndex - viewport.startIndex)),
     hoverBar: null,
   };
+}
+
+function withoutOlderBarsMark(bar: OHLCBar): OHLCBar {
+  if (bar.olderBarsNotLoaded === undefined) return bar;
+  const { olderBarsNotLoaded: _mark, ...rest } = bar;
+  return rest;
+}
+
+function markOlderBars(bars: OHLCBar[], olderBarsExist: boolean): OHLCBar[] {
+  const first = bars[0];
+  if (!first || (first.olderBarsNotLoaded === true) === olderBarsExist) return bars;
+  const marked = olderBarsExist ? { ...first, olderBarsNotLoaded: true } : withoutOlderBarsMark(first);
+  return [marked, ...bars.slice(1)];
 }
 
 export function applyIntradayErrorToTab(tab: ChartTabState, key: string, message: string): ChartTabState {

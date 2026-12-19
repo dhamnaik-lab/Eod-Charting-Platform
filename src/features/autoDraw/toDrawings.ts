@@ -64,6 +64,10 @@ export function buildAutoDrawItems(
   const format = options.formatPrice ?? defaultFormat;
   const id = (key: string) => `${AUTO_DRAW_DRAWING_ID_PREFIX}${options.idSeed}:${key}`;
   const stamp = (index: number) => bars[index]?.timestamp;
+  // IEOD-01 I7: times taken from intraday bars are marked as such, so the
+  // drawing finds the same bars on every time frame.
+  const firstDate = bars[0]?.date;
+  const anchorMark = typeof firstDate === 'string' && firstDate.length > 10 ? { intradayAnchors: true as const } : {};
   const anchored = (startIndex: number, startPrice: number, endIndex: number, endPrice: number) => {
     const startTimestamp = stamp(startIndex);
     const endTimestamp = stamp(endIndex);
@@ -74,6 +78,7 @@ export function buildAutoDrawItems(
       endPrice,
       ...(typeof startTimestamp === 'number' ? { startTimestamp } : {}),
       ...(typeof endTimestamp === 'number' ? { endTimestamp } : {}),
+      ...anchorMark,
     };
   };
   const horizontalRay = (key: string, index: number, price: number, color: string, lineStyle: 'solid' | 'dashed' | 'dotted'): ChartDrawing => {
@@ -84,6 +89,7 @@ export function buildAutoDrawItems(
       barIndex: index,
       price,
       ...(typeof anchorTimestamp === 'number' ? { anchorTimestamp } : {}),
+      ...anchorMark,
       color,
       lineWidth: 1.2,
       lineStyle,

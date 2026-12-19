@@ -76,6 +76,37 @@ export function formatIntradayDateTime(date: string, withSeconds: boolean): stri
   return time ? `${day} ${time}` : day;
 }
 
+/**
+ * IEOD-01 I7: a bar's date as the legend and the measuring tools show it. A
+ * daily bar's date is shown as it is. An intraday bar's date and time are
+ * shown as `2026-10-05 09:15`, with the seconds when they are not zero.
+ */
+export function formatBarDateForReadout(date: string): string {
+  if (date.length <= 10 || date[10] !== 'T') return date;
+  const seconds = date.length >= 19 ? date.slice(17, 19) : '00';
+  return `${date.slice(0, 10)} ${date.slice(11, 16)}${seconds === '00' ? '' : `:${seconds}`}`;
+}
+
+/**
+ * IEOD-01 I7: the time between two intraday bars, for the measuring tools:
+ * `45s`, `25m`, `2h 30m`, `3d 4h`. Whole parts only; a zero part is left out.
+ */
+export function formatIntradayElapsed(milliseconds: number): string {
+  const totalSeconds = Math.round(Math.abs(milliseconds) / 1_000);
+  if (totalSeconds < 60) return `${totalSeconds}s`;
+  const totalMinutes = Math.round(totalSeconds / 60);
+  if (totalMinutes < 60) return `${totalMinutes}m`;
+  if (totalMinutes < 1_440) {
+    const hours = Math.floor(totalMinutes / 60);
+    const minutes = totalMinutes - hours * 60;
+    return minutes === 0 ? `${hours}h` : `${hours}h ${minutes}m`;
+  }
+  const totalHours = Math.round(totalMinutes / 60);
+  const days = Math.floor(totalHours / 24);
+  const hours = totalHours - days * 24;
+  return hours === 0 ? `${days}d` : `${days}d ${hours}h`;
+}
+
 type AxisLevel = { kind: 'time'; stepSeconds: number } | { kind: 'day' } | { kind: 'month' } | { kind: 'year' };
 
 function pickLevel(bars: OHLCBar[], start: number, end: number, targetTicks: number): AxisLevel {

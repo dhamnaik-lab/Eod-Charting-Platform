@@ -3,7 +3,9 @@ import { useDialogFocus } from '@/features/app/useDialogFocus';
 
 import type { ChartCompareOverlay } from '@/engine/types';
 import type { InstrumentSummary } from '@/platform';
-import { useChartStore } from '@/store/chartStore';
+import { isIntradayChartTimeframe } from '@/engine/chartTimeframeKind';
+import { INTRADAY_COMPARE_NOTE } from '@/features/charts/intradayChartToolRules';
+import { getActiveChartTab, useChartStore } from '@/store/chartStore';
 
 export interface CompareOverlayDialogProps {
   compareOverlays: ChartCompareOverlay[];
@@ -27,6 +29,11 @@ export function CompareOverlayDialog({
   const runSearch = useChartStore((state) => state.runSearch);
   const clearSearch = useChartStore((state) => state.clearSearch);
   const searchResults = useChartStore((state) => state.searchResults);
+  // IEOD-01 I7: compare lines are drawn on daily and longer charts; the dialog says so on an intraday chart.
+  const activeChartIsIntraday = useChartStore((state) => {
+    const tab = getActiveChartTab(state.chartTabs, state.activeChartTabId);
+    return tab ? isIntradayChartTimeframe(tab.timeframe) : false;
+  });
   const [query, setQuery] = useState('');
   const deferredQuery = useDeferredValue(query);
   const [selectedKey, setSelectedKey] = useState<string | null>(null);
@@ -208,6 +215,9 @@ export function CompareOverlayDialog({
                   <div style={detailHintStyle}>
                     This stays EOD-only and uses the existing local database. No intraday or trading-terminal data is introduced here.
                   </div>
+                  {activeChartIsIntraday ? (
+                    <div style={detailHintStyle} role="note">{INTRADAY_COMPARE_NOTE}</div>
+                  ) : null}
                 </>
               ) : (
                 <div style={emptyStateStyle}>Select a result to review it before adding the overlay.</div>

@@ -2,10 +2,10 @@
 
 ## Status
 
-**In two parts. The first part is merged; the second part is open as a pull request and not merged.** Owner-approved: asked "Should I start phase I6, or not yet?", he answered "Start phase I6" on 19 December 2026 IST. His word covers phase I6 only. Phases I7 and I8 are not started and each waits for his word. Decisions D1-D11 of the [design](../plans/2026-12-18_IST_INTRADAY_TICK_TO_EOD_DESIGN.md) stand as written.
+**Merged, in two parts** (this record was written while the second pull request was open)**.** Owner-approved: asked "Should I start phase I6, or not yet?", he answered "Start phase I6" on 19 December 2026 IST. His word covers phase I6 only. Phases I7 and I8 are not started and each waits for his word. Decisions D1-D11 of the [design](../plans/2026-12-18_IST_INTRADAY_TICK_TO_EOD_DESIGN.md) stand as written.
 
 - **Part 1, merged:** PR #280, `main @ 3dbcde7`. Symbols that hold only intraday data are listed and open, charts show intraday time frames, the time frame menu has groups, favourites and "Add custom interval", and the time axis shows the time of day. The owner merged it himself while it was still marked as a draft, at the head it had then; the second part had not reached it.
-- **Part 2, open as a pull request:** branch `feat/intraday-i6-settings-and-separators`, cut from `main @ 3dbcde7`. The Intraday settings dialog and its store, the chart clock, the "bar time shows" choice, day and session separators, the first day of the week, and the reload of open daily charts after an intraday import. Until it is merged, `main` has no Intraday settings dialog, no separators and no chart clock, and the import dialog on `main` still says that charts are not built yet.
+- **Part 2, merged:** PR #281, `main @ 0c1ddc8`, all nine GitHub checks passed; built on branch `feat/intraday-i6-settings-and-separators`, cut from `main @ 3dbcde7`. The Intraday settings dialog and its store, the chart clock, the "bar time shows" choice, day and session separators, the first day of the week, and the reload of open daily charts after an intraday import.
 
 The intraday CSV import dialog is merged: PR #279, `main @ 3e2a41a`. Its [record](2026-12-19_IEOD_INTRADAY_IMPORT_DIALOG.md) was written while its pull request was open; this change corrects the tracking documents.
 

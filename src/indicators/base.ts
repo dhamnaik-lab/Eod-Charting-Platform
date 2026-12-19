@@ -96,6 +96,47 @@ export interface IndicatorSources {
   volumes: number[];
 }
 
+/** One trading day of an intraday chart: the bars `start` to `end - 1` and their high, low and last close. */
+export interface TradingDayRun {
+  dayKey: number;
+  start: number;
+  /** One past the day's last bar. */
+  end: number;
+  high: number;
+  low: number;
+  close: number;
+  /** False for the oldest day when older bars exist that the chart has not loaded. */
+  complete: boolean;
+}
+
+/**
+ * IEOD-01 I7: the trading days of intraday bars, by the day each bar is marked
+ * with (`dayKey`, which follows "Daily bars use" of the Intraday settings).
+ * Null for daily and longer bars and for bars without day marks: an indicator
+ * then works bar by bar, as it always has on a daily chart.
+ */
+export function tradingDayRuns(bars: readonly OHLCBar[]): TradingDayRun[] | null {
+  if (bars.length === 0) return null;
+  const runs: TradingDayRun[] = [];
+  let run: TradingDayRun | null = null;
+  for (let index = 0; index < bars.length; index++) {
+    const bar = bars[index];
+    const dayKey = bar.dayKey;
+    if (typeof dayKey !== 'number' || !Number.isFinite(dayKey)) return null;
+    if (!run || run.dayKey !== dayKey) {
+      run = { dayKey, start: index, end: index + 1, high: bar.high, low: bar.low, close: bar.close, complete: true };
+      runs.push(run);
+    } else {
+      run.end = index + 1;
+      if (bar.high > run.high) run.high = bar.high;
+      if (bar.low < run.low) run.low = bar.low;
+      run.close = bar.close;
+    }
+  }
+  if (bars[0].olderBarsNotLoaded === true) runs[0].complete = false;
+  return runs;
+}
+
 export type IndicatorBuilder<T extends ChartIndicator = ChartIndicator> = (
   bars: OHLCBar[],
   indicator: OverlayIndicator & T,

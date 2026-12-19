@@ -701,5 +701,8 @@ export function resolveDrawingFillPresentation(
 export function isDrawingVisibleOnTimeframe(drawing: ChartDrawing, timeframe: ChartTimeframe): boolean {
   // IEOD-01 I6: a drawing has one switch for each of D, W, M, Q and Y. Intraday
   // and several-day charts follow the D switch, several weeks W, several months M.
+  // IEOD-01 I7: a drawing with an anchor outside the intraday bars that are
+  // loaded is not drawn: its place on the chart is not known until they are.
+  if (drawing.offLoadedBars === true) return false;
   return isVisibleOnTimeframe(drawing.visibility, calendarTimeframeFor(timeframe));
 }

@@ -196,7 +196,9 @@ describe('IEOD-01 I6 intraday bars on a chart tab', () => {
       { bars, nextBefore: 'cursor-1', finestTimeFrame: '1t' }, 'first',
     );
     expect(next.rawBars).toBe(daily);
-    expect(next.displayBars).toBe(bars);
+    // IEOD-01 I7: older bars exist, so the first bar says that its day may be loaded in part.
+    expect(next.displayBars).toEqual([{ ...bars[0], olderBarsNotLoaded: true }, ...bars.slice(1)]);
+    expect(next.displayBars[1]).toBe(bars[1]);
     expect(next.intraday).toMatchObject({
       status: 'ready', nextBefore: 'cursor-1', finestTimeFrame: '1t', message: null, loadingOlder: false,
     });
@@ -219,7 +221,10 @@ describe('IEOD-01 I6 intraday bars on a chart tab', () => {
     const next = applyIntradayPageToTab(tab, key, { bars: older, nextBefore: null, finestTimeFrame: '1t' }, 'older');
     expect(next.displayBars).toHaveLength(350);
     expect(next.displayBars[0]).toBe(older[0]);
-    expect(next.displayBars[150]).toBe(newer[0]);
+    // IEOD-01 I7: the bar that was first lost its mark, and nothing older is left to load.
+    expect(tab.displayBars[0].olderBarsNotLoaded).toBe(true);
+    expect(next.displayBars[150]).toEqual(newer[0]);
+    expect(next.displayBars[151]).toBe(newer[1]);
     expect(next.viewport).toEqual({ startIndex: 160, endIndex: 240 });
     expect(next.drawings[0]).toMatchObject({ barIndex: 170, anchorTimestamp: newer[20].timestamp });
     expect(next.intraday?.nextBefore).toBeNull();

@@ -53,6 +53,7 @@ import {
 import { layoutScannerLabelBoxes } from './ScannerLabelLayout';
 import { evaluateSignalRules } from './Signals';
 import { isDrawingVisibleOnTimeframe } from './DrawingStyleSchema';
+import { markDrawingAnchorBars } from './drawingAnchorBars';
 import { getEffectiveDrawingExtendRight } from './DrawingCapabilities';
 import { extendInfiniteLineToRect, extendSegmentHorizontally, isHorizontalRayHit } from './DrawingGeometry';
 import { calculateRegressionChannel, distanceToEllipseBoundary, pointInTriangle } from './DrawingAdvancedGeometry';
@@ -2439,29 +2440,35 @@ export class ChartEngine {
   }
 
   private withCurrentTimelineAnchors(drawing: ChartDrawing): ChartDrawing {
+    // IEOD-01 I7: the drawing also remembers whether these times come from
+    // intraday bars, so that it finds the same bars on every time frame.
     if (isPointAnchoredDrawing(drawing)) {
-      return {
+      return markDrawingAnchorBars({
         ...drawing,
         anchorTimestamp: this.getDrawingAnchorTimestamp(drawing.barIndex),
-      };
+      }, this.bars);
     }
 
-    if (isMultiAnchorDrawing(drawing)) {
-      return {
+    // IEOD-01 I7: every drawing that holds a list of anchors is stamped, also
+    // the pattern kinds the list of `isMultiAnchorDrawing` does not name.
+    // Left out, a moved pattern kept the times of its old place and went back
+    // there at the next change of time frame.
+    if (isMultiAnchorDrawing(drawing) || hasAnchorList(drawing)) {
+      return markDrawingAnchorBars({
         ...drawing,
         anchors: drawing.anchors.map((anchor) => ({
           ...anchor,
           timestamp: this.getDrawingAnchorTimestamp(anchor.barIndex),
         })),
-      };
+      } as ChartDrawing, this.bars);
     }
 
     if (isAnchoredDrawing(drawing)) {
-      return {
+      return markDrawingAnchorBars({
         ...drawing,
         startTimestamp: this.getDrawingAnchorTimestamp(drawing.startIndex),
         endTimestamp: this.getDrawingAnchorTimestamp(drawing.endIndex),
-      };
+      }, this.bars);
     }
 
     return drawing;
@@ -5070,6 +5077,12 @@ function isPointAnchoredDrawing(
     drawing.kind === 'arrowUp' ||
     drawing.kind === 'arrowDown'
   );
+}
+
+function hasAnchorList(
+  drawing: ChartDrawing,
+): drawing is Extract<ChartDrawing, { anchors: DrawingAnchor[] }> {
+  return Array.isArray((drawing as { anchors?: unknown }).anchors);
 }
 
 function isMultiAnchorDrawing(

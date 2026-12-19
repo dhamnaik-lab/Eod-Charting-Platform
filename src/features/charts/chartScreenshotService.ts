@@ -1,5 +1,6 @@
 import type { InstrumentKey } from '@/platform';
 import type { ChartTimeframe } from '@/engine/types';
+import { timeframeFileNamePart } from '@/features/charts/intradayChartToolRules';
 
 export function buildChartScreenshotFileName(
   instrument: InstrumentKey | null,
@@ -16,7 +17,8 @@ export function buildChartScreenshotFileName(
     String(capturedAt.getSeconds()).padStart(2, '0'),
   ].join('');
 
-  return `${sanitizeFileSegment(subject)}_${timeframe}_${timestamp}.png`;
+  // IEOD-01 I7: `5m` and `5M` would differ only by case, which Windows file names do not keep apart.
+  return `${sanitizeFileSegment(subject)}_${timeframeFileNamePart(timeframe)}_${timestamp}.png`;
 }
 
 export function pngBase64FromCanvas(canvas: HTMLCanvasElement): string {
