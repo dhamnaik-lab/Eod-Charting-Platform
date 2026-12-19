@@ -3,7 +3,7 @@
 **Design:** [One import screen for daily and intraday files](../plans/2026-12-19_IST_ONE_IMPORT_SCREEN_DESIGN.md), sections 3 and 5.
 **Baseline:** `main @ b133111` (PR #287, the design).
 **Branch:** `feat/import-kind-detection`.
-**Status:** open as a pull request. Not seen on Windows: this phase adds no screen and no menu entry.
+**Status:** merged (PR #288, `main @ ee659b2`); all nine GitHub checks passed, and they compiled and tested the moved daily import code. Not seen on Windows: this phase adds no screen and no menu entry.
 **Why:** on 19 December 2026 the owner merged the design and wrote "Time to implement as per docs". This is the first of its four phases. The defaults E1 to E7 are used as the design states them.
 
 ## What this phase adds
