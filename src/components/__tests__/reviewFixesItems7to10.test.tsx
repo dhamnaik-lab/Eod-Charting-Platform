@@ -15,7 +15,7 @@ import { useWindowStore } from '@/store/windowStore';
 // #252-#267. Item 7 is tested in features/autoDraw/__tests__/autoDrawStaleLinesReview7.test.ts
 // and item 9 in engine/__tests__/lockedDrawingPanReview9.test.ts.
 
-const source = (path: string) => readFileSync(resolve(process.cwd(), path), 'utf8');
+const source = (path: string) => readFileSync(resolve(process.cwd(), path), 'utf8').replace(/\r\n/g, '\n');
 
 /** A minimal stand-in for a DOM element: a role and a parent are all the Escape rule reads. */
 class FakeElement {

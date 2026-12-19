@@ -21,10 +21,9 @@ import type { ChartTabState } from '@/store/chartStoreTypes';
 
 // IEOD-01 I7: a drawing keeps its bars between daily and intraday charts.
 //
-// The tests run with the PC on UTC. The market of most of them is 5 hours 30
-// minutes ahead and trades around the clock, so its trading day starts at
-// 18:30 UTC of the day before: the PC's day and the market's day differ for a
-// part of every day, which is where an anchor used to land a day off.
+// The first suite shifts its market 5 hours 30 minutes away from the host PC's
+// time zone so the PC's calendar day and the market's trading day differ for a
+// part of every day on both UTC CI runners and non-UTC local machines (e.g. IST).
 
 const MS_PER_DAY = 86_400_000;
 const MS_PER_HOUR = 3_600_000;
@@ -71,16 +70,25 @@ function line(startIndex: number, endIndex: number): ChartDrawing {
 }
 
 describe('IEOD-01 I7 a drawing goes to the bar of its trading day', () => {
-  // Hourly bars from 4 October 18:30 UTC: the market's 5 October and 6 October, 24 bars each.
-  const hourly = intradayBars(MARKET_AHEAD, Date.UTC(2026, 9, 4, 18, 30), 48, MS_PER_HOUR);
+  // Choose a market 5h30m shifted from the PC's clock on 6 October 2026 so the
+  // PC's day and the market's trading day disagree for part of every day in
+  // both UTC (CI) and non-UTC local time zones (e.g. IST +05:30).
+  const pcOffsetMinutes = -new Date(2026, 9, 6).getTimezoneOffset();
+  const shiftMinutes = pcOffsetMinutes <= 510 ? 330 : -330;
+  const marketAheadOfPc = shiftMinutes > 0;
+  const market = neutralIntradaySettings(pcOffsetMinutes + shiftMinutes);
+  const marketDay5Start = Date.UTC(2026, 9, 5) - market.marketUtcOffsetMinutes * 60_000;
+  const marketDay6Start = Date.UTC(2026, 9, 6) - market.marketUtcOffsetMinutes * 60_000;
+  // Hourly bars covering the market's 5 October and 6 October, 24 bars each.
+  const hourly = intradayBars(market, marketDay5Start, 48, MS_PER_HOUR);
   const daily = [dailyBar('2026-10-05'), dailyBar('2026-10-06')];
-  const options = optionsFor(MARKET_AHEAD);
+  const options = optionsFor(market);
 
   it('marks the bars of the fixture with the market\'s days', () => {
     expect(hourly[0].dayKey).toBe(dayNumber(2026, 10, 5));
     expect(hourly[23].dayKey).toBe(dayNumber(2026, 10, 5));
     expect(hourly[24].dayKey).toBe(dayNumber(2026, 10, 6));
-    expect(hourly[24].timestamp).toBe(Date.UTC(2026, 9, 5, 18, 30));
+    expect(hourly[24].timestamp).toBe(marketDay6Start);
   });
 
   it('puts a daily anchor on the first intraday bar of that trading day, not of the PC\'s day', () => {
@@ -89,12 +97,12 @@ describe('IEOD-01 I7 a drawing goes to the bar of its trading day', () => {
   });
 
   it('puts an intraday anchor on the daily bar of its trading day', () => {
-    // 5 October 20:30 UTC is 02:00 on 6 October in the market.
-    const moment = hourly[26].timestamp;
-    expect(new Date(moment).getUTCDate()).toBe(5);
-    expect(findDisplayBarIndexForTimestamp(daily, moment, 0, options)).toBe(1);
+    // Pick an intraday bar where the market's trading day and the PC's calendar day differ.
+    const moment = hourly[marketAheadOfPc ? 26 : 20].timestamp;
+    expect(new Date(moment).getDate()).toBe(marketAheadOfPc ? 5 : 6);
+    expect(findDisplayBarIndexForTimestamp(daily, moment, 0, options)).toBe(marketAheadOfPc ? 1 : 0);
     // Without the settings the PC's day is all there is to go by, as before phase I7.
-    expect(findDisplayBarIndexForTimestamp(daily, moment, 0)).toBe(0);
+    expect(findDisplayBarIndexForTimestamp(daily, moment, 0)).toBe(marketAheadOfPc ? 0 : 1);
   });
 
   it('carries a line from the daily chart to the intraday chart and back to the same bar', () => {
@@ -118,7 +126,7 @@ describe('IEOD-01 I7 a drawing goes to the bar of its trading day', () => {
   });
 
   it('keeps an intraday anchor on its bar between intraday time frames', () => {
-    const fourHourly = intradayBars(MARKET_AHEAD, Date.UTC(2026, 9, 4, 18, 30), 12, 4 * MS_PER_HOUR);
+    const fourHourly = intradayBars(market, marketDay5Start, 12, 4 * MS_PER_HOUR);
     const stamped = remapDrawingsAcrossTimeframe([line(26, 30)], hourly, hourly, options)[0];
     const coarse = remapDrawingsAcrossTimeframe([stamped], [], fourHourly, options)[0];
     // Bars 26 and 30 start 26 and 30 hours after the first bar: 4-hour bars 6 and 7.
@@ -128,14 +136,15 @@ describe('IEOD-01 I7 a drawing goes to the bar of its trading day', () => {
   });
 
   it('does not take an intraday bar at the PC\'s midnight for a day of a daily chart', () => {
-    // Bar 5 starts on 4 October at 23:30 UTC, bar 29 a day later; half-hour bars reach the PC's midnight.
-    const halfHourly = intradayBars(MARKET_AHEAD, Date.UTC(2026, 9, 4, 18, 30), 96, MS_PER_HOUR / 2);
-    const atMidnight = halfHourly.findIndex((bar) => bar.timestamp === Date.UTC(2026, 9, 6));
-    expect(atMidnight).toBe(59);
+    // Half-hour bars reach the PC's midnight of 6 October while sitting inside the shifted market day.
+    const halfHourly = intradayBars(market, marketDay5Start, 96, MS_PER_HOUR / 2);
+    const expectedAtMidnight = marketAheadOfPc ? 59 : 37;
+    const atMidnight = halfHourly.findIndex((bar) => bar.timestamp === daily[1].timestamp);
+    expect(atMidnight).toBe(expectedAtMidnight);
     const stamped = remapDrawingsAcrossTimeframe([vline(atMidnight)], halfHourly, halfHourly, options)[0];
-    expect(stamped).toMatchObject({ barIndex: 59, intradayAnchors: true });
+    expect(stamped).toMatchObject({ barIndex: expectedAtMidnight, intradayAnchors: true });
     // The same bars read again, as after a change of time frame or of the chart clock.
-    expect(remapDrawingsAcrossTimeframe([stamped], [], halfHourly, options)[0]).toMatchObject({ barIndex: 59 });
+    expect(remapDrawingsAcrossTimeframe([stamped], [], halfHourly, options)[0]).toMatchObject({ barIndex: expectedAtMidnight });
     // The same time without the mark reads as the daily bar of 6 October: the first bar of that trading day.
     const { intradayAnchors: _mark, ...unmarked } = stamped;
     const firstOfDay = halfHourly.findIndex((bar) => bar.dayKey === dayNumber(2026, 10, 6));

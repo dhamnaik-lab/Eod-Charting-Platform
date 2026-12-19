@@ -48,7 +48,7 @@ vi.mock('@/features/app/appSettingsService', () => ({
   readExchangeChoices: async () => ({ exchanges: [], defaultExchange: '' }),
 }));
 
-const source = (path: string) => readFileSync(resolve(process.cwd(), path), 'utf8');
+const source = (path: string) => readFileSync(resolve(process.cwd(), path), 'utf8').replace(/\r\n/g, '\n');
 
 const TICKS: ImportFileInspection = {
   filePath: 'C:\\data\\BTCUSD_2026-10-01.csv', fileSizeBytes: 1000, kind: 'ticks',
