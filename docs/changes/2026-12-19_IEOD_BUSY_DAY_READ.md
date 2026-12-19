@@ -2,7 +2,7 @@
 
 ## Status
 
-**Open as a pull request; not merged.** Built on branch `feat/intraday-busy-day-read`, cut from `main @ d82d785`. The branch was built on the scroll bar fix of PR #285 so that the documents of both agree; the owner merged PR #285 while this pull request was open (`main @ d687f12`), and `main` was then merged into this branch. Owner-approved: on 19 December 2026 IST he was told that this limit is the one item of the design review that is not built, that the busiest day of his BTCUSD sample has 432,767 trades and so does not reach it, and was asked whether to build it anyway. He wrote "Build it".
+**Merged as PR #286 (`main @ 9a81f1a`; all nine GitHub checks passed).** The owner merged it on 19 December 2026 IST and started his rebuild; what he saw on screen he has not said yet. Built on branch `feat/intraday-busy-day-read`, cut from `main @ d82d785`. The branch was built on the scroll bar fix of PR #285 so that the documents of both agree; the owner merged PR #285 while this pull request was open (`main @ d687f12`), and `main` was then merged into this branch. Owner-approved: on 19 December 2026 IST he was told that this limit is the one item of the design review that is not built, that the busiest day of his BTCUSD sample has 432,767 trades and so does not reach it, and was asked whether to build it anyway. He wrote "Build it".
 
 **Backup:** none. The owner chose a cloud branch and pull request instead of editing on his PC, so `main` changes only when he merges.
 
