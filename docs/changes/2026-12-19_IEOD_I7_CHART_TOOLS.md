@@ -2,7 +2,7 @@
 
 ## Status
 
-**Open as a pull request; not merged.** Built on branch `feat/intraday-i7-chart-tools`, cut from `main @ 0c1ddc8`, which holds phases I1-I6. Owner-approved: after pulling and rebuilding with phase I6, he wrote "We can Move forward to Next Phase" on 19 December 2026 IST. His word covers phase I7 only. Phase I8 (range bars) is not started and waits for his word. Decisions D1-D11 of the [design](../plans/2026-12-18_IST_INTRADAY_TICK_TO_EOD_DESIGN.md) stand as written.
+**Merged as PR #282 (`main @ 963cc79`; GitHub's check passed).** Built on branch `feat/intraday-i7-chart-tools`, cut from `main @ 0c1ddc8`, which holds phases I1-I6. Owner-approved: after pulling and rebuilding with phase I6, he wrote "We can Move forward to Next Phase" on 19 December 2026 IST. His word covers phase I7 only. Phase I8 (range bars) was started later, on his word of the same day; see its [record](2026-12-19_IEOD_I8_RANGE_BARS.md). Decisions D1-D11 of the [design](../plans/2026-12-18_IST_INTRADAY_TICK_TO_EOD_DESIGN.md) stand as written.
 
 Phase I6 is merged in full: its first part as PR #280 (`main @ 3dbcde7`) and its second part as PR #281 (`main @ 0c1ddc8`, all nine GitHub checks passed). Its [record](2026-12-19_IEOD_I6_INTRADAY_CHARTS.md) was written while the second pull request was open; this change corrects its status line and the tracking documents.
 
@@ -107,4 +107,4 @@ The project's tests run without a browser, so clicks and what is drawn are not d
 2. Pull `main` and rebuild the portable build.
 3. On Windows, with a symbol that has intraday data: draw a line on the daily chart, switch to an intraday time frame and back; draw one on the intraday chart and switch to D and back; add VWAP and CPR on an intraday chart; try "Show on chart" from the Scanner while the chart is on an intraday time frame; look at the legend's date and time.
 4. `D`, `W`, `M`, `Q` and `Y` charts should look as before.
-5. Say when to start phase I8 (range bars). It is not started.
+5. Say when to start phase I8 (range bars). He did so on 19 December 2026, after importing a one-day BTCUSD tick file and writing that it works.

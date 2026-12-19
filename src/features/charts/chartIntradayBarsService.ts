@@ -1,11 +1,12 @@
 // Intraday bars on a chart tab (IEOD-01, phase I6).
 //
-// The backend builds the bars of one tick, second, minute or hour time frame
-// and returns them a page at a time, newest page first (phase I5). This module
+// The backend builds the bars of one tick, second, minute, hour or range time
+// frame and returns them a page at a time, newest page first (phase I5; range
+// bars since phase I8). This module
 // turns those pages into chart bars and keeps them on the tab. The tab's daily
 // history (`rawBars`) is never touched, so D, W, M, Q and Y stay as they are.
 
-import { isIntradayChartTimeframe } from '@/engine/chartTimeframeKind';
+import { isIntradayChartTimeframe, isTradeBuiltChartTimeframe } from '@/engine/chartTimeframeKind';
 import type { ChartTimeframe, OHLCBar } from '@/engine/types';
 import {
   createDefaultViewport,
@@ -146,8 +147,7 @@ export function emptyIntradayMessage(symbol: string, timeframe: string, finestTi
   if (finestTimeFrame === null) {
     return `${symbol} has no intraday data. Import ticks or 1-minute bars with File > Import Intraday CSV.`;
   }
-  const unit = timeframe.slice(-1);
-  if (finestTimeFrame !== '1t' && (unit === 't' || unit === 's')) {
+  if (finestTimeFrame !== '1t' && isTradeBuiltChartTimeframe(timeframe)) {
     return `${symbol} has 1-minute bars; a ${timeframe} chart needs ticks.`;
   }
   return `${symbol} has no bars to show on a ${timeframe} chart.`;
@@ -323,6 +323,16 @@ function errorText(error: unknown): string {
   return 'The intraday bars could not be read.';
 }
 
+/** IEOD-01 I8: what the read says when a range chart is asked for and the symbol has no price step. */
+const NO_PRICE_STEP = 'has no price step yet';
+export const PRICE_STEP_WHERE = 'Set it in the time frame menu, under Ranges.';
+
+/** What a chart shows when its intraday read failed: the read's own words, and where to set a missing price step. */
+export function intradayReadErrorText(error: unknown): string {
+  const text = errorText(error);
+  return text.includes(NO_PRICE_STEP) ? `${text} ${PRICE_STEP_WHERE}` : text;
+}
+
 export function createChartIntradayController(deps: IntradayControllerDeps) {
   const updateTab = (tabId: string, updater: (tab: ChartTabState) => ChartTabState) => {
     deps.setState((state) => {
@@ -367,7 +377,7 @@ export function createChartIntradayController(deps: IntradayControllerDeps) {
       });
     } catch (error) {
       if (startedIn !== generation) return;
-      updateTab(tabId, (current) => applyIntradayErrorToTab(current, key, errorText(error)));
+      updateTab(tabId, (current) => applyIntradayErrorToTab(current, key, intradayReadErrorText(error)));
     }
   };
 

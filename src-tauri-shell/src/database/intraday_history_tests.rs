@@ -12,6 +12,10 @@ use crate::database::intraday_bar_refresh::{write_spike_filter, SameTimePolicy};
 use crate::database::intraday_format::{
     encode_bar_partition, encode_tick_partition, IntradayPartitionSpec, BAR_FLAG_IMPORTED,
 };
+use crate::database::intraday_range::{
+    get_intraday_price_step, parse_price_step, save_intraday_price_step, write_price_step,
+    IntradayPriceStepInput, IntradayPriceStepResult, SaveIntradayPriceStepInput,
+};
 use crate::database::intraday_tick_csv::TickCsvOptions;
 use crate::database::intraday_tick_import::{import_tick_csv, TickImportRequest};
 use crate::database::intraday_time::SessionHours;
@@ -1369,9 +1373,10 @@ fn requests_outside_the_contract_are_refused() {
             "is not an intraday time frame. Day and longer time frames are read with the daily history.",
         );
     }
+    // Range bars need the symbol's price step; none is stored here.
     assert_refused(
         read(&|input| input.time_frame = "10r".to_string()),
-        "Range bars cannot be read yet.",
+        "ABC on XCH has no price step yet. Range bars need one.",
     );
     // Names are checked like an import checks them, before any folder is read.
     for symbol in ["", "../ABC", "A/B", "A\\B"] {
@@ -2321,4 +2326,524 @@ fn ieod_i6_the_stored_intraday_settings_of_the_exchange_are_used() {
         read_intraday_history(bank.root(), &bank.connection, &input),
         WRONG_CONTINUATION,
     );
+}
+
+// ---------------------------------------------------------------------------
+// Range bars (phase I8). The rule itself is fixed in `intraday_range.rs`; the
+// tests here read range bars the way a chart does.
+
+/// The hand-checked days of the range-bar phase, for `RNG` on `XR` with a
+/// price step of 0.5. With `10r` the range is 5.
+///
+/// ```text
+///  1 October                         high-low    bar
+///  00:00:01  100.0   size  1          0           A
+///  00:00:02  102.0   size  2          2.0         A
+///  00:00:03   98.5   size  3          3.5         A
+///  00:00:04  103.5   size  4          5.0         A   complete, exactly the range
+///  00:00:05  103.5   size  5          0           B
+///  00:00:06  104.5   size  6          1.0         B
+///  00:00:07  125.0   size  7         21.5         B   complete, a jump of four ranges
+///  00:00:08  125.5   size  8          0           C
+///  00:00:09  110.0   size  9         15.5         C   complete, a jump down of three
+///  00:00:10  109.5   size 10          0           D
+///  00:00:11  112.5   size 11          3.0         D
+///  00:00:12  107.5   size 12          5.0         D   complete
+///  00:00:13  108.0   size 13          0           E
+///  23:59:59  109.0   size 14          1.0         E   the day ends, E stays short
+///  2 October
+///  00:00:00  109.5   size  1          0           F   a new day opens a new bar
+///  00:00:01  114.5   size  2          5.0         F   complete
+///  00:00:02  114.5   size  3          0           G
+/// ```
+const RANGE_TICKS: &str = "symbol,price,size,timestamp\n\
+RNG,100.0,1,2026-10-01 00:00:01\n\
+RNG,102.0,2,2026-10-01 00:00:02\n\
+RNG,98.5,3,2026-10-01 00:00:03\n\
+RNG,103.5,4,2026-10-01 00:00:04\n\
+RNG,103.5,5,2026-10-01 00:00:05\n\
+RNG,104.5,6,2026-10-01 00:00:06\n\
+RNG,125.0,7,2026-10-01 00:00:07\n\
+RNG,125.5,8,2026-10-01 00:00:08\n\
+RNG,110.0,9,2026-10-01 00:00:09\n\
+RNG,109.5,10,2026-10-01 00:00:10\n\
+RNG,112.5,11,2026-10-01 00:00:11\n\
+RNG,107.5,12,2026-10-01 00:00:12\n\
+RNG,108.0,13,2026-10-01 00:00:13\n\
+RNG,109.0,14,2026-10-01 23:59:59\n\
+RNG,109.5,1,2026-10-02 00:00:00\n\
+RNG,114.5,2,2026-10-02 00:00:01\n\
+RNG,114.5,3,2026-10-02 00:00:02\n";
+
+fn range_database(step: &str) -> TestDatabase {
+    let database = test_database();
+    database.import_ticks("rng.csv", RANGE_TICKS, "xr", 0);
+    write_price_step(
+        &database.connection,
+        "XR",
+        "RNG",
+        Some(parse_price_step(step).unwrap()),
+    )
+    .unwrap();
+    database
+}
+
+/// A reader of the range fixture with every trade counted in the prices, so
+/// the hand-checked table above is all there is to know.
+fn range_reader(database: &TestDatabase) -> Reader<'_> {
+    let mut reader = database.reader("xr", "rng");
+    reader.filter = SpikeFilter::Off;
+    reader
+}
+
+/// A bar written the way the table reads: seconds after the start of
+/// 1 October for its first and last trade, prices times two (the step is
+/// 0.5), volume and trade count.
+fn range_bar(
+    first_s: i64,
+    last_s: i64,
+    ohlc_halves: [i64; 4],
+    volume: u64,
+    trade_count: u32,
+) -> IntradayHistoryBar {
+    let [open, high, low, close] = ohlc_halves.map(|halves| halves * PRICE / 2);
+    IntradayHistoryBar {
+        start_us: OCT_1 + first_s * SECOND,
+        end_us: OCT_1 + last_s * SECOND,
+        open,
+        high,
+        low,
+        close,
+        volume,
+        open_interest: 0,
+        trade_count,
+        flags: BAR_FLAG_BUILT_FROM_TICKS,
+    }
+}
+
+const LAST_SECOND: i64 = 86_399;
+
+fn hand_checked_10r() -> Vec<IntradayHistoryBar> {
+    vec![
+        range_bar(1, 4, [200, 207, 197, 207], 10, 4),
+        range_bar(5, 7, [207, 250, 207, 250], 18, 3),
+        range_bar(8, 9, [251, 251, 220, 220], 17, 2),
+        range_bar(10, 12, [219, 225, 215, 215], 33, 3),
+        range_bar(13, LAST_SECOND, [216, 218, 216, 218], 27, 2),
+        range_bar(86_400, 86_401, [219, 229, 219, 229], 3, 2),
+        range_bar(86_402, 86_402, [229, 229, 229, 229], 3, 1),
+    ]
+}
+
+#[test]
+fn range_bars_are_the_hand_checked_bars() {
+    let _scope = test_price_store_scope();
+    let database = range_database("0.5");
+    let reader = range_reader(&database);
+    let page = reader.whole("10r");
+    assert_eq!(page.bars, hand_checked_10r());
+    assert_eq!(page.metadata.time_frame, "10r");
+    assert_eq!(page.metadata.source, IntradayHistorySource::Ticks);
+    assert_eq!(page.metadata.price_scale, Some(PRICE as u32));
+    assert_eq!(page.metadata.history_page.next_before, None);
+    assert_eq!(
+        page.metadata.history_page.stopped_by,
+        IntradayHistoryStop::End
+    );
+
+    // The bar a trade jumps in is taller than the range: bar B runs from
+    // 103.5 to 125 with a range of 5. No bar stands between B and C.
+    let bar_b = page.bars[1];
+    assert_eq!(bar_b.high - bar_b.low, 43 * PRICE / 2);
+    assert_eq!(page.bars[2].start_us, bar_b.end_us + SECOND);
+
+    // Twice the range, worked out by hand from the same table:
+    //   100 .. 125 (26.5 at the jump), 125.5 .. 110 (15.5), then 109.5 to
+    //   the end of the day (5.0, never 10), and one short bar on 2 October.
+    assert_eq!(
+        reader.whole("20r").bars,
+        vec![
+            range_bar(1, 7, [200, 250, 197, 250], 28, 7),
+            range_bar(8, 9, [251, 251, 220, 220], 17, 2),
+            range_bar(10, LAST_SECOND, [219, 225, 215, 218], 60, 5),
+            range_bar(86_400, 86_402, [219, 229, 219, 229], 6, 3),
+        ]
+    );
+
+    // The same range asked for with another step: 5 ranges of 1 are 10
+    // ranges of 0.5.
+    write_price_step(
+        &database.connection,
+        "XR",
+        "RNG",
+        Some(parse_price_step("1").unwrap()),
+    )
+    .unwrap();
+    let mut wider_step = reader.whole("5r").bars;
+    assert_eq!(wider_step, hand_checked_10r());
+    // A range larger than any move of a day: one bar a day.
+    wider_step = reader.whole("10000r").bars;
+    assert_eq!(
+        wider_step,
+        vec![
+            range_bar(1, LAST_SECOND, [200, 251, 197, 218], 105, 14),
+            range_bar(86_400, 86_402, [219, 229, 219, 229], 6, 3),
+        ]
+    );
+}
+
+#[test]
+fn range_bars_restart_with_the_trading_day_of_the_market() {
+    let _scope = test_price_store_scope();
+    let database = range_database("0.5");
+    let mut reader = range_reader(&database);
+    // A market five and a half hours ahead of UTC: its day starts at 18:30
+    // UTC, so the trade at 23:59:59 UTC belongs to the next trading day and
+    // bar E ends at 00:00:13. The next day then runs 109.0, 109.5, 114.5
+    // (5.5, complete) and 114.5.
+    reader.clock = DailyBarClock::neutral(330);
+    assert_eq!(
+        reader.whole("10r").bars,
+        vec![
+            range_bar(1, 4, [200, 207, 197, 207], 10, 4),
+            range_bar(5, 7, [207, 250, 207, 250], 18, 3),
+            range_bar(8, 9, [251, 251, 220, 220], 17, 2),
+            range_bar(10, 12, [219, 225, 215, 215], 33, 3),
+            range_bar(13, 13, [216, 216, 216, 216], 13, 1),
+            range_bar(LAST_SECOND, 86_401, [218, 229, 218, 229], 17, 3),
+            range_bar(86_402, 86_402, [229, 229, 229, 229], 3, 1),
+        ]
+    );
+}
+
+#[test]
+fn range_bars_page_like_tick_bars() {
+    let _scope = test_price_store_scope();
+    let database = range_database("0.5");
+    let reader = range_reader(&database);
+    let expected = hand_checked_10r();
+    for limit in [1, 2, 3, 4, 5, 6, 7, 4_096] {
+        let pages = reader.pages("10r", FROM, TO, limit);
+        assert_eq!(joined(&pages), expected, "pages of {limit}");
+        for page in &pages[..pages.len() - 1] {
+            assert_eq!(page.bars.len(), limit, "pages of {limit}");
+            assert_eq!(
+                page.metadata.history_page.stopped_by,
+                IntradayHistoryStop::Bars
+            );
+        }
+    }
+    // A continuation inside a day names the day and the number of the bar.
+    let first = reader.page("10r", FROM, TO, 3, None).unwrap();
+    assert_eq!(first.bars, expected[4..]);
+    let before = first.metadata.history_page.next_before.clone().unwrap();
+    assert!(before.starts_with("1:10r:"), "{before}");
+    assert!(before.ends_with(&format!(":{OCT_1}:4")), "{before}");
+    let second = reader.page("10r", FROM, TO, 3, Some(&before)).unwrap();
+    assert_eq!(second.bars, expected[1..4]);
+    // The same continuation gives the same page again.
+    assert_eq!(
+        reader.page("10r", FROM, TO, 3, Some(&before)).unwrap(),
+        second
+    );
+
+    // A bar belongs to a range of time by its start, and comes whole.
+    let from_us = OCT_1 + 6 * SECOND;
+    let to_us = OCT_1 + 13 * SECOND;
+    let inside = reader.page("10r", from_us, to_us, 4_096, None).unwrap();
+    assert_eq!(inside.bars, expected[2..4]);
+    assert_eq!(
+        joined(&reader.pages("10r", from_us, to_us, 1)),
+        expected[2..4]
+    );
+    let from_bar_b = reader
+        .page("10r", OCT_1 + 5 * SECOND, OCT_1 + 6 * SECOND, 4_096, None)
+        .unwrap();
+    assert_eq!(from_bar_b.bars, expected[1..2]);
+
+    // The record limit stops between two trading days, never inside one.
+    let mut small = reader;
+    small.limits = IntradayHistoryLimits {
+        max_page_bars: 4_096,
+        max_records: 14,
+    };
+    let pages = small.pages("10r", FROM, TO, 4_096);
+    assert_eq!(pages.len(), 2);
+    assert_eq!(pages[0].bars, expected[5..]);
+    assert_eq!(
+        pages[0].metadata.history_page.stopped_by,
+        IntradayHistoryStop::Records
+    );
+    assert_eq!(pages[1].bars, expected[..5]);
+}
+
+#[test]
+fn a_continuation_of_range_bars_belongs_to_one_price_step() {
+    let _scope = test_price_store_scope();
+    let database = range_database("0.5");
+    let read = |frame: &str, before: Option<&str>| {
+        let input = database
+            .reader("xr", "rng")
+            .input(frame, FROM, TO, 2, before);
+        read_intraday_history(database.root(), &database.connection, &input)
+    };
+    let before = read("10r", None)
+        .unwrap()
+        .metadata
+        .history_page
+        .next_before
+        .unwrap();
+    assert!(read("10r", Some(&before)).is_ok());
+    // Another time frame, and tick bars with the same count, are other requests.
+    assert_refused(read("20r", Some(&before)), WRONG_CONTINUATION);
+    assert_refused(
+        read("10t", Some(&before.replacen("10r", "10t", 1))),
+        WRONG_CONTINUATION,
+    );
+    // Another step cuts other bars, so a chart reads again from the newest page.
+    write_price_step(
+        &database.connection,
+        "XR",
+        "RNG",
+        Some(parse_price_step("0.25").unwrap()),
+    )
+    .unwrap();
+    assert_refused(read("10r", Some(&before)), WRONG_CONTINUATION);
+    // With the step removed, range bars cannot be read at all.
+    write_price_step(&database.connection, "XR", "RNG", None).unwrap();
+    assert_refused(
+        read("10r", None),
+        "RNG on XR has no price step yet. Range bars need one.",
+    );
+    // Other time frames never need a step.
+    assert_eq!(read("1t", None).unwrap().bars.len(), 2);
+}
+
+#[test]
+fn a_left_out_trade_counts_in_a_range_bar_and_not_in_its_range() {
+    let _scope = test_price_store_scope();
+    let database = database_of("abc", SpikeFilter::default());
+    write_price_step(
+        &database.connection,
+        "XCH",
+        "ABC",
+        Some(parse_price_step("0.1").unwrap()),
+    )
+    .unwrap();
+    let reader = database.reader("xch", "abc");
+    // The 1% filter leaves out 150 and 200. With `10r` the range is 1:
+    //   100, 101                      -> complete (1.0)
+    //   150 (left out), 100.5, 100.6, 200 (left out), 100.7, 110
+    //                                 -> complete (9.5); 150 and 200 count
+    //                                    in the volume only
+    //   2 October: 110.5              -> a new day, a new bar
+    let cents = |value: i64| value * PRICE / 100;
+    let page = reader.whole("10r");
+    assert_eq!(
+        page.bars,
+        vec![
+            IntradayHistoryBar {
+                start_us: OCT_1 + 5 * SECOND,
+                end_us: OCT_1 + 30 * SECOND,
+                open: cents(10_000),
+                high: cents(10_100),
+                low: cents(10_000),
+                close: cents(10_100),
+                volume: 1_500,
+                open_interest: 0,
+                trade_count: 2,
+                flags: BAR_FLAG_BUILT_FROM_TICKS,
+            },
+            IntradayHistoryBar {
+                start_us: OCT_1 + 40 * SECOND,
+                end_us: OCT_1 + DAY - 1,
+                open: cents(10_050),
+                high: cents(11_000),
+                low: cents(10_050),
+                close: cents(11_000),
+                volume: 9_000,
+                open_interest: 0,
+                trade_count: 6,
+                flags: BAR_FLAG_BUILT_FROM_TICKS | BAR_FLAG_SPIKE_FILTERED,
+            },
+            IntradayHistoryBar {
+                start_us: OCT_1 + DAY,
+                end_us: OCT_1 + DAY,
+                open: cents(11_050),
+                high: cents(11_050),
+                low: cents(11_050),
+                close: cents(11_050),
+                volume: 2_000,
+                open_interest: 0,
+                trade_count: 1,
+                flags: BAR_FLAG_BUILT_FROM_TICKS,
+            },
+        ]
+    );
+    assert_eq!(filter_sums(&[page]), (1, Some(2), Some(0)));
+    // With the filter off, 150 completes the first bar it joins and 200
+    // completes the next one: every trade counts.
+    let mut unfiltered = reader;
+    unfiltered.filter = SpikeFilter::Off;
+    let bars = unfiltered.whole("10r").bars;
+    let ranges: Vec<(i64, i64, u32)> = bars
+        .iter()
+        .map(|bar| (bar.low, bar.high, bar.trade_count))
+        .collect();
+    assert_eq!(
+        ranges,
+        vec![
+            (cents(10_000), cents(10_100), 2),
+            (cents(10_050), cents(15_000), 2),
+            (cents(10_060), cents(20_000), 2),
+            (cents(10_070), cents(11_000), 2),
+            (cents(11_050), cents(11_050), 1),
+        ]
+    );
+}
+
+#[test]
+fn the_price_step_commands_store_exact_text_and_suggest_from_the_newest_day() {
+    let _scope = test_price_store_scope();
+    let database = test_database();
+    database.import_ticks("rng.csv", RANGE_TICKS, "xr", 0);
+    database.import_ticks("btc.csv", BTC, "crypto", 0);
+    let get = |exchange: &str, symbol: &str| {
+        get_intraday_price_step(
+            database.root(),
+            &database.connection,
+            &IntradayPriceStepInput {
+                version: 1,
+                exchange: exchange.to_string(),
+                symbol: symbol.to_string(),
+            },
+        )
+    };
+    let save = |symbol: &str, step: Option<&str>| {
+        save_intraday_price_step(
+            database.root(),
+            &database.connection,
+            &SaveIntradayPriceStepInput {
+                version: 1,
+                exchange: "xr".to_string(),
+                symbol: symbol.to_string(),
+                price_step: step.map(str::to_string),
+            },
+        )
+    };
+    // Nothing is stored yet. The newest day of RNG is 2 October: 109.5,
+    // 114.5, 114.5, so its one price change is 5.
+    let fresh = get(" xr ", "rng").unwrap();
+    assert_eq!(
+        fresh,
+        IntradayPriceStepResult {
+            version: 1,
+            exchange: "XR".to_string(),
+            symbol: "RNG".to_string(),
+            price_step: None,
+            suggested_price_step: Some("5".to_string()),
+            has_ticks: true,
+        }
+    );
+    // The newest day of the BTCUSD cut is 17 October, with five trades and
+    // four changes that each appear once; the smallest is 0.20916066.
+    assert_eq!(
+        get("crypto", "btcusd").unwrap().suggested_price_step,
+        Some("0.20916066".to_string())
+    );
+    // A symbol without trades has no suggestion, and that is no error.
+    let unknown = get("xr", "nothing").unwrap();
+    assert_eq!(
+        (
+            unknown.price_step,
+            unknown.suggested_price_step,
+            unknown.has_ticks
+        ),
+        (None, None, false)
+    );
+
+    // Saving stores the shortest exact text, per symbol. With a step
+    // stored, no suggestion is worked out any more.
+    let saved = save("rng", Some(" 0.50 ")).unwrap();
+    assert_eq!(saved.price_step, Some("0.5".to_string()));
+    assert_eq!(saved.suggested_price_step, None);
+    assert!(saved.has_ticks);
+    assert_eq!(
+        get("XR", "RNG").unwrap().price_step,
+        Some("0.5".to_string())
+    );
+    assert_eq!(get("crypto", "btcusd").unwrap().price_step, None);
+    let stored: String = database
+        .connection
+        .query_row(
+            "SELECT value FROM settings WHERE key = 'intraday.priceStep.v1.XR/RNG'",
+            [],
+            |row| row.get(0),
+        )
+        .unwrap();
+    assert_eq!(stored, "0.5");
+    // A wrong step is refused and the stored one stays.
+    for wrong in ["0", "-1", "abc", "0.000000001", ""] {
+        assert!(save("rng", Some(wrong)).is_err(), "{wrong:?}");
+    }
+    assert_eq!(
+        get("xr", "rng").unwrap().price_step,
+        Some("0.5".to_string())
+    );
+    // Left out, the step is removed, and the suggestion is back.
+    let removed = save("rng", None).unwrap();
+    assert_eq!(removed.price_step, None);
+    assert_eq!(removed.suggested_price_step, Some("5".to_string()));
+    assert_eq!(get("xr", "rng").unwrap().price_step, None);
+
+    // Requests outside the contract.
+    assert_refused(
+        get_intraday_price_step(
+            database.root(),
+            &database.connection,
+            &IntradayPriceStepInput {
+                version: 2,
+                exchange: "xr".to_string(),
+                symbol: "rng".to_string(),
+            },
+        ),
+        "Unsupported price step version.",
+    );
+    assert!(get("xr", "../rng").is_err());
+    assert!(get("", "rng").is_err());
+    let parsed: SaveIntradayPriceStepInput =
+        serde_json::from_str(r#"{"version":1,"exchange":"xr","symbol":"rng","priceStep":"0.5"}"#)
+            .unwrap();
+    assert_eq!(parsed.price_step.as_deref(), Some("0.5"));
+    assert!(serde_json::from_str::<SaveIntradayPriceStepInput>(
+        r#"{"version":1,"exchange":"xr","symbol":"rng","step":"0.5"}"#
+    )
+    .is_err());
+    assert_eq!(
+        serde_json::to_string(&fresh).unwrap(),
+        r#"{"version":1,"exchange":"XR","symbol":"RNG","priceStep":null,"suggestedPriceStep":"5","hasTicks":true}"#
+    );
+}
+
+#[test]
+fn reading_range_bars_changes_nothing() {
+    let _scope = test_price_store_scope();
+    let database = range_database("0.5");
+    let files = tree(database.root());
+    let rows = tables(&database.connection);
+    let reader = range_reader(&database);
+    reader.whole("10r");
+    reader.pages("1r", FROM, TO, 2);
+    get_intraday_price_step(
+        database.root(),
+        &database.connection,
+        &IntradayPriceStepInput {
+            version: 1,
+            exchange: "xr".to_string(),
+            symbol: "rng".to_string(),
+        },
+    )
+    .unwrap();
+    assert_eq!(tree(database.root()), files);
+    assert_eq!(tables(&database.connection), rows);
 }

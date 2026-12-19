@@ -1,6 +1,8 @@
-// The chart's time frame chooser (IEOD-01, phase I6).
+// The chart's time frame chooser (IEOD-01, phase I6; the Ranges group and the
+// price step of range bars since phase I8).
 //
-// Design: docs/plans/2026-12-18_IST_INTRADAY_TICK_TO_EOD_DESIGN.md, section 6.3.
+// Design: docs/plans/2026-12-18_IST_INTRADAY_TICK_TO_EOD_DESIGN.md, sections
+// 6.2 and 6.3.
 //
 // Pure rules only: the one saved form of a time frame, its labels, the menu
 // groups, favourites, custom intervals and whether a symbol's stored data can
@@ -19,9 +21,9 @@ import {
   type TimeFrameUnit,
 } from '@/features/intraday/timeFrame';
 
-/** The units a chart can show today. Range bars come in phase I8. */
+/** The units a chart can show: every unit of the model since range bars are built (phase I8). */
 const CHART_UNITS: ReadonlySet<TimeFrameUnit> = new Set([
-  'tick', 'second', 'minute', 'hour', 'day', 'week', 'month', 'quarter', 'year',
+  'tick', 'second', 'minute', 'hour', 'day', 'week', 'month', 'quarter', 'year', 'range',
 ]);
 
 function toChartTimeframe(timeFrame: TimeFrame): ChartTimeframe | null {
@@ -82,7 +84,7 @@ export function chartTimeframeTooltip(timeframe: ChartTimeframe): string {
   }
 }
 
-export type ChartTimeframeGroupId = 'ticks' | 'seconds' | 'minutes' | 'hours' | 'days';
+export type ChartTimeframeGroupId = 'ticks' | 'seconds' | 'minutes' | 'hours' | 'days' | 'ranges';
 
 export interface ChartTimeframeGroup {
   id: ChartTimeframeGroupId;
@@ -96,6 +98,7 @@ const BUILT_IN_GROUPS: readonly ChartTimeframeGroup[] = [
   { id: 'minutes', title: 'Minutes', entries: ['1m', '2m', '3m', '5m', '10m', '15m', '30m', '45m'] },
   { id: 'hours', title: 'Hours', entries: ['1h', '2h', '3h', '4h'] },
   { id: 'days', title: 'Days', entries: ['D', 'W', 'M', 'Q', '6M', 'Y'] },
+  { id: 'ranges', title: 'Ranges', entries: ['1r', '10r', '100r', '1000r'] },
 ];
 
 const BUILT_IN_ENTRIES: ReadonlySet<string> = new Set(BUILT_IN_GROUPS.flatMap((group) => group.entries));
@@ -106,6 +109,7 @@ export function chartTimeframeGroupId(timeframe: ChartTimeframe): ChartTimeframe
     case 'second': return 'seconds';
     case 'minute': return 'minutes';
     case 'hour': return 'hours';
+    case 'range': return 'ranges';
     default: return 'days';
   }
 }
@@ -146,7 +150,7 @@ export function buildChartTimeframeGroups(customTimeframes: readonly ChartTimefr
 // Add custom interval
 // ---------------------------------------------------------------------------
 
-export type CustomIntervalUnit = 'tick' | 'second' | 'minute' | 'hour' | 'day' | 'week' | 'month';
+export type CustomIntervalUnit = 'tick' | 'second' | 'minute' | 'hour' | 'day' | 'week' | 'month' | 'range';
 
 export const CUSTOM_INTERVAL_UNITS: ReadonlyArray<{ unit: CustomIntervalUnit; label: string }> = [
   { unit: 'tick', label: 'Ticks' },
@@ -156,6 +160,7 @@ export const CUSTOM_INTERVAL_UNITS: ReadonlyArray<{ unit: CustomIntervalUnit; la
   { unit: 'day', label: 'Days' },
   { unit: 'week', label: 'Weeks' },
   { unit: 'month', label: 'Months' },
+  { unit: 'range', label: 'Ranges' },
 ];
 
 export type CustomIntervalResult =
@@ -193,14 +198,18 @@ const AVAILABLE: ChartTimeframeAvailability = { available: true, reason: null };
 /**
  * Whether the symbol's stored data can build the time frame. Day and longer
  * frames are always offered. While the coverage is not known, nothing is held
- * back: the chart says so itself when it finds no data.
+ * back: the chart says so itself when it finds no data. A range time frame
+ * also needs the symbol's price step; `priceStep` is `undefined` while it is
+ * not known and `null` when none is stored.
  */
 export function chartTimeframeAvailability(
   timeframe: ChartTimeframe,
   finest: FinestStoredTimeFrame,
   symbol: string | null,
+  priceStep?: string | null,
 ): ChartTimeframeAvailability {
-  const source = timeFrameSource(timeFrameOf(timeframe));
+  const timeFrame = timeFrameOf(timeframe);
+  const source = timeFrameSource(timeFrame);
   if (source === 'dailyFile' || finest === undefined) return AVAILABLE;
   const name = symbol ?? 'This symbol';
   const wanted = chartTimeframeName(timeframe);
@@ -213,7 +222,56 @@ export function chartTimeframeAvailability(
   if (source === 'ticks' && finest !== '1t') {
     return { available: false, reason: `${name} has 1-minute bars; ${wanted} needs ticks` };
   }
+  if (timeFrame.unit === 'range' && priceStep === null) {
+    return { available: false, reason: `Set the price step of ${name} first` };
+  }
   return AVAILABLE;
+}
+
+// ---------------------------------------------------------------------------
+// The price step of range bars (phase I8)
+// ---------------------------------------------------------------------------
+
+/** A price step keeps as many decimals as a stored price. */
+const PRICE_STEP_DECIMALS = 8;
+const PRICE_STEP_TEXT = /^([0-9]{1,12})(?:\.([0-9]{1,8}))?$/;
+export const PRICE_STEP_HINT = 'Type a price step above zero with up to 8 decimals, such as 0.5.';
+
+/** A price step as a whole number of 0.00000001 units, or `null` when the text is not one. */
+function priceStepUnits(text: string): bigint | null {
+  const match = PRICE_STEP_TEXT.exec(text.trim());
+  if (!match) return null;
+  const units = BigInt(match[1]) * 10n ** BigInt(PRICE_STEP_DECIMALS)
+    + BigInt((match[2] ?? '').padEnd(PRICE_STEP_DECIMALS, '0'));
+  return units > 0n ? units : null;
+}
+
+function unitsToText(units: bigint): string {
+  const scale = 10n ** BigInt(PRICE_STEP_DECIMALS);
+  const fraction = (units % scale).toString().padStart(PRICE_STEP_DECIMALS, '0').replace(/0+$/, '');
+  return fraction === '' ? (units / scale).toString() : `${units / scale}.${fraction}`;
+}
+
+export type PriceStepTextResult =
+  | { ok: true; priceStep: string }
+  | { ok: false; error: string };
+
+/** Reads what was typed as a price step, in its shortest exact form: `0.50` is `0.5`. Nothing is rounded. */
+export function readPriceStepText(text: string): PriceStepTextResult {
+  const units = priceStepUnits(text);
+  return units === null ? { ok: false, error: PRICE_STEP_HINT } : { ok: true, priceStep: unitsToText(units) };
+}
+
+/**
+ * The price move that completes a bar of a range time frame: its count times
+ * the price step, worked out exactly. `null` for other time frames and while
+ * no step is known.
+ */
+export function chartRangeSizeText(timeframe: ChartTimeframe, priceStep: string | null | undefined): string | null {
+  const timeFrame = timeFrameOf(timeframe);
+  if (timeFrame.unit !== 'range' || typeof priceStep !== 'string') return null;
+  const units = priceStepUnits(priceStep);
+  return units === null ? null : unitsToText(units * BigInt(timeFrame.count));
 }
 
 // ---------------------------------------------------------------------------
@@ -252,7 +310,7 @@ function normalizeTimeframeList(value: unknown): ChartTimeframe[] {
   return result;
 }
 
-const GROUP_IDS: readonly ChartTimeframeGroupId[] = ['ticks', 'seconds', 'minutes', 'hours', 'days'];
+const GROUP_IDS: readonly ChartTimeframeGroupId[] = ['ticks', 'seconds', 'minutes', 'hours', 'days', 'ranges'];
 
 /** Favourites in the order of the menu, so the toolbar reads from short to long. */
 export function sortChartTimeframes(timeframes: readonly ChartTimeframe[]): ChartTimeframe[] {

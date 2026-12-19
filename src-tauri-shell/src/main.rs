@@ -1765,6 +1765,8 @@ fn main() {
             cancel_intraday_csv_import,
             get_intraday_settings,
             save_intraday_settings,
+            get_intraday_price_step,
+            save_intraday_price_step,
             get_daily_market_snapshot,
             cancel_daily_market_snapshot,
             export_dnn_research_dataset,

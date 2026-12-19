@@ -17,7 +17,7 @@ import {
 import { getDesktopApi } from '@/platform';
 import { getActiveChartTab, useChartStore } from '@/store/chartStore';
 import { useUiStore } from '@/store/uiStore';
-import { ChartTimeFrameMenuPanel } from './ChartTimeFrameMenu';
+import { ChartTimeFrameMenuPanel, type ChartPriceStepState } from './ChartTimeFrameMenu';
 
 interface ChartHeaderProps {
   inline?: boolean;
@@ -82,6 +82,75 @@ function useFinestStoredTimeFrame(
   return coverage && coverage.key === key ? coverage.finest : undefined;
 }
 
+function errorText(error: unknown): string {
+  return error instanceof Error ? error.message : String(error);
+}
+
+/**
+ * IEOD-01 I8: the symbol's price step for range bars, asked for while the
+ * menu is open. Undefined while it is not known, and then no range entry is
+ * held back. `save` stores a step and reads every open intraday chart again.
+ */
+function useIntradayPriceStep(
+  symbol: string | null,
+  exchange: string | null,
+  enabled: boolean,
+): [ChartPriceStepState | undefined, (priceStep: string) => Promise<string | null>] {
+  const [held, setHeld] = useState<{ key: string; state: ChartPriceStepState } | null>(null);
+  const key = symbol && exchange ? `${exchange}|${symbol}` : null;
+  useEffect(() => {
+    if (!enabled || !key || !symbol || !exchange) return;
+    const api = getDesktopApi();
+    if (!api?.getIntradayPriceStep) return;
+    let active = true;
+    api
+      .getIntradayPriceStep({ version: 1, symbol, exchange })
+      .then((result) => {
+        if (!active) return;
+        setHeld({
+          key,
+          state: {
+            priceStep: result.priceStep,
+            suggestedPriceStep: result.suggestedPriceStep,
+            hasTicks: result.hasTicks,
+          },
+        });
+      })
+      .catch(() => {
+        if (active) setHeld(null);
+      });
+    return () => {
+      active = false;
+    };
+  }, [enabled, exchange, key, symbol]);
+  const save = useCallback(
+    async (priceStep: string): Promise<string | null> => {
+      const api = getDesktopApi();
+      if (!api?.saveIntradayPriceStep || !key || !symbol || !exchange) {
+        return 'The price step cannot be stored here.';
+      }
+      try {
+        const result = await api.saveIntradayPriceStep({ version: 1, symbol, exchange, priceStep });
+        setHeld({
+          key,
+          state: {
+            priceStep: result.priceStep,
+            suggestedPriceStep: result.suggestedPriceStep,
+            hasTicks: result.hasTicks,
+          },
+        });
+        // Range bars are cut by the step, so open intraday charts read again.
+        useChartStore.getState().reloadIntradayCharts();
+        return null;
+      } catch (error) {
+        return errorText(error);
+      }
+    },
+    [exchange, key, symbol],
+  );
+  return [held && held.key === key ? held.state : undefined, save];
+}
+
 export function ChartHeader({ inline = false }: ChartHeaderProps) {
   const chartTabs = useChartStore((state) => state.chartTabs);
   const activeChartTabId = useChartStore((state) => state.activeChartTabId);
@@ -97,6 +166,7 @@ export function ChartHeader({ inline = false }: ChartHeaderProps) {
   const menuButtonRef = useRef<HTMLButtonElement | null>(null);
   const menuRef = useRef<HTMLDivElement | null>(null);
   const finestTimeFrame = useFinestStoredTimeFrame(symbol, exchange, menuOpen);
+  const [priceStep, savePriceStep] = useIntradayPriceStep(symbol, exchange, menuOpen);
   const activeIsFavorite = preferences.favorites.includes(activeTimeframe);
 
   useLayoutEffect(() => {
@@ -186,6 +256,8 @@ export function ChartHeader({ inline = false }: ChartHeaderProps) {
                 onRemoveCustom={(timeframe) =>
                   updatePreferences((current) => removeCustomChartTimeframe(current, timeframe))
                 }
+                priceStep={priceStep}
+                onSavePriceStep={savePriceStep}
                 onOpenIntradaySettings={() => {
                   setMenuOpen(false);
                   useUiStore.getState().openIntradaySettingsDialog();

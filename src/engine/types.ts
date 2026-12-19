@@ -124,7 +124,7 @@ export interface PaneScaleRange {
 /** The five calendar time frames every daily chart has had from the start. */
 export type CalendarChartTimeframe = UnifiedSettingsTimeframe;
 /** IEOD-01 I6: ticks, seconds, minutes and hours in the text form of the time frame model: 100t, 30s, 5m, 2h. */
-export type IntradayChartTimeframe = `${number}${'t' | 's' | 'm' | 'h'}`;
+export type IntradayChartTimeframe = `${number}${'t' | 's' | 'm' | 'h' | 'r'}`;
 /** IEOD-01 I6: several days, weeks or months: 3D, 2W, 6M. One of each is the plain letter. */
 export type MultiCalendarChartTimeframe = `${number}${'D' | 'W' | 'M'}`;
 export type ChartTimeframe = CalendarChartTimeframe | IntradayChartTimeframe | MultiCalendarChartTimeframe;

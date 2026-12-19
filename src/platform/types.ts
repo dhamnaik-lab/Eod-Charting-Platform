@@ -158,6 +158,9 @@ export type {
   IntradaySettingsValues,
   SaveIntradaySettingsInput,
   SaveIntradaySettingsResult,
+  IntradayPriceStepInput,
+  IntradayPriceStepResult,
+  SaveIntradayPriceStepInput,
   IntradayHistoryInput,
   IntradayHistoryResult,
   IntradayCsvKind,
@@ -380,6 +383,8 @@ export type DesktopApi = Pick<
   | 'getIntradayCoverage'
   | 'getIntradaySettings'
   | 'saveIntradaySettings'
+  | 'getIntradayPriceStep'
+  | 'saveIntradayPriceStep'
   | 'previewIntradayCsv'
   | 'importIntradayCsv'
   | 'cancelIntradayCsvImport'

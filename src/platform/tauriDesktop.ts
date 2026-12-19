@@ -16,6 +16,9 @@ import type {
   IntradaySettingsValues,
   SaveIntradaySettingsInput,
   SaveIntradaySettingsResult,
+  IntradayPriceStepInput,
+  IntradayPriceStepResult,
+  SaveIntradayPriceStepInput,
   IntradayHistoryInput,
   IntradayCsvImportInput,
   IntradayCsvImportProgress,
@@ -338,6 +341,20 @@ export function getTauriDesktopApi(): DesktopApi | null {
       // IEOD-01 I6: only the fields of the contract are sent. A read writes nothing.
       return tauriInvoke<IntradaySettingsResult>('get_intraday_settings', {
         input: { version: input.version, exchange: input.exchange ?? null },
+      });
+    },
+    getIntradayPriceStep: async (input: IntradayPriceStepInput) => {
+      // IEOD-01 I8: only the fields of the contract are sent. A read writes nothing.
+      const { version, exchange, symbol } = input;
+      return tauriInvoke<IntradayPriceStepResult>('get_intraday_price_step', {
+        input: { version, exchange, symbol },
+      });
+    },
+    saveIntradayPriceStep: async (input: SaveIntradayPriceStepInput) => {
+      // IEOD-01 I8: the step crosses as text, so it stays exact. Null removes it.
+      const { version, exchange, symbol } = input;
+      return tauriInvoke<IntradayPriceStepResult>('save_intraday_price_step', {
+        input: { version, exchange, symbol, priceStep: input.priceStep ?? null },
       });
     },
     saveIntradaySettings: async (input: SaveIntradaySettingsInput) => {
