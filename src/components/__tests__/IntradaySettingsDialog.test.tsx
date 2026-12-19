@@ -21,6 +21,14 @@ vi.mock('@/store/windowStore', () => ({ useWindowStore: (select: (state: unknown
   registerWindow: vi.fn(), openWindow: vi.fn(), focusWindow: vi.fn(), closeWindow: vi.fn(),
 }) }));
 vi.mock('@/components/FloatingWindow', () => ({ FloatingWindow: ({ children }: { children: ReactNode }) => children }));
+// The dialog opens its stored-data section on the symbol of the chart.
+vi.mock('@/store/chartStore', () => ({
+  useChartStore: Object.assign(
+    (select: (state: unknown) => unknown) => select({ chartTabs: [], activeChartTabId: null }),
+    { getState: () => ({ reloadIntradayCharts: vi.fn() }) },
+  ),
+  getActiveChartTab: () => ({ instrument: { symbol: 'BTCUSD', exchange: 'CRYPTO' } }),
+}));
 
 const source = (path: string) => readFileSync(resolve(process.cwd(), path), 'utf8');
 
@@ -48,6 +56,16 @@ describe('the Intraday settings dialog', () => {
     expect(shell).toContain('<option value="database" selected="">This database</option>');
     expect(shell).toContain('<option value="exchange">One exchange name...</option>');
     expect(shell).not.toContain('Exchange name</span>');
+  });
+
+  it('ends with the spike filter and the stored data of the chart symbol, each with its own buttons', () => {
+    expect(shell.indexOf('>Save</button>')).toBeLessThan(shell.indexOf('Bad ticks (spike filter)'));
+    expect(shell.indexOf('Bad ticks (spike filter)')).toBeLessThan(shell.indexOf('Stored intraday data of a symbol'));
+    expect(shell).toContain('>Save and rebuild bars</button>');
+    expect(shell).toMatch(/aria-label="Exchange name of the symbol"[^>]*value="CRYPTO"/);
+    expect(shell).toMatch(/aria-label="Symbol"[^>]*value="BTCUSD"/);
+    // Nothing is deleted from here before what is stored has been shown and the symbol typed.
+    expect(shell).not.toContain('Delete intraday data of');
   });
 
   it('cannot save outside the desktop app or before the settings are read', () => {

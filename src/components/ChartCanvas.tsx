@@ -7,7 +7,8 @@ import { anchorBarsMark } from '@/engine/drawingAnchorBars';
 import type { ChartTimeframe } from '@/engine/types';
 import { drawingRemapOptionsForExchange } from '@/features/charts/drawingTimeframeAnchorService';
 import { alertRefusalOnTimeframe, drawingAlertGeometrySource } from '@/features/charts/intradayChartToolRules';
-import { intradayChartNotice } from '@/features/charts/chartIntradayBarsService';
+import { intradayChartKey, intradayChartNotice } from '@/features/charts/chartIntradayBarsService';
+import { IntradayChartNotesBar } from '@/components/IntradayChartNotes';
 import { ChartEngine, computeChartLayout, PRICE_AXIS_HEADER_HEIGHT, SHARED_AXIS_WIDTH } from '@/engine/ChartEngine';
 import { countVisibleBars, getAllowedFutureBars } from '@/engine/ScaleManager';
 import { createDrawingPresentationDraft, isAdvancedDrawingStyleKind } from '@/engine/DrawingStyleSchema';
@@ -302,6 +303,12 @@ export function ChartCanvas({
     [drawings, selectedDrawingId],
   );
   const intradayNotice = intradayChartNotice(chartTab);
+  // IEOD-01: the notes belong to the bars shown, so only to the chart they were read for.
+  const intradayNotesKey = chartTab?.instrument && chartTab.intraday
+    && chartTab.intraday.key === intradayChartKey(chartTab.instrument, chartTab.timeframe)
+    && chartTab.intraday.bars.length > 0
+    ? chartTab.intraday.key
+    : null;
   const visibleEvents = useMemo(
     // IEOD-01 I6: corporate action markers belong to daily bars; an intraday chart shows none.
     () => (isIntradayChartTimeframe(timeframe) ? [] : events.filter((event) => chartEventVisibility[event.type] !== false)),
@@ -2344,6 +2351,13 @@ export function ChartCanvas({
           <div style={intradayNoticeStyle} role="status">
             {intradayNotice}
           </div>
+        ) : null}
+        {intradayNotesKey !== null && instrument ? (
+          <IntradayChartNotesBar
+            notes={chartTab?.intraday?.notes}
+            symbol={instrument.symbol}
+            chartKey={intradayNotesKey}
+          />
         ) : null}
         <ChartPriceLegendOverlay
           instrument={instrument}

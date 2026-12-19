@@ -16,6 +16,8 @@ pub(crate) enum PriceStoreOperationKind {
     /// IEOD-01 phase I4: 1-minute bar files and built daily files are brought
     /// in line with their ticks outside an import.
     IntradayBarRefresh,
+    /// IEOD-01: the intraday files of one symbol are deleted on the owner's word.
+    IntradayDataDeletion,
     #[cfg(feature = "plugin-india-ca")]
     LegacyDuplicateRepair,
 }
