@@ -39,6 +39,12 @@ export interface OHLCBar {
    * session's start in minutes on the market's clock. 0 outside both sessions.
    */
   sessionKey?: number;
+  /**
+   * IEOD-01 I7, the first bar of an intraday chart only: true while older bars
+   * exist that the chart has not loaded. The day of this bar may then be
+   * loaded in part, so a value that needs the whole day is not shown for it.
+   */
+  olderBarsNotLoaded?: boolean;
 }
 
 export interface ThemeVariables {
