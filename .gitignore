@@ -73,3 +73,10 @@ MANIFEST_SHA256.txt
 /.claude/
 /.worktrees/
 /.zcode/
+
+# Local intraday test databases & binary series
+Intraday Database Test/
+Intraday Database Test*
+* Database Test/
+*.ibr
+*.tkt
