@@ -64,14 +64,6 @@ describe('IEOD-01 intraday import bridge', () => {
     expect(mock.invoke).toHaveBeenCalledExactlyOnceWith('cancel_intraday_csv_import', undefined);
   });
 
-  it('does not treat an intraday import as a change to end-of-day prices', async () => {
-    const source = await import('node:fs').then(({ readFileSync }) =>
-      readFileSync(new URL('../tauriDesktop.ts', import.meta.url), 'utf8'));
-    const mutating = /const MUTATING_EOD_COMMANDS = new Set\(\[(.*?)\]\)/s.exec(source)?.[1] ?? '';
-    expect(mutating).toContain('"import_csv"');
-    expect(mutating).not.toContain('intraday');
-  });
-
   it('hands progress events to the listener and stops when unsubscribed', async () => {
     let emit!: (event: unknown) => void;
     mock.listen.mockImplementation(async (name: string, callback: (event: unknown) => void) => {

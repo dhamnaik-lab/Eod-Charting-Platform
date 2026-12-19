@@ -40,7 +40,7 @@ The tick import of phase I3 and the 1-minute bar import of phase I4 had no comma
 
 **Renderer**
 
-- Bridge: types and four methods, `previewIntradayCsv`, `importIntradayCsv`, `cancelIntradayCsvImport` and `onIntradayImportProgress`, in `src/types/desktop.ts`, `src/platform/types.ts` and `src/platform/tauriDesktop.ts`. Only the fields of the contract are sent. An intraday import is not treated as a change to end-of-day prices, so it does not drop the daily chart cache.
+- Bridge: types and four methods, `previewIntradayCsv`, `importIntradayCsv`, `cancelIntradayCsvImport` and `onIntradayImportProgress`, in `src/types/desktop.ts`, `src/platform/types.ts` and `src/platform/tauriDesktop.ts`. Only the fields of the contract are sent. An intraday import was not treated as a change to end-of-day prices, so it did not drop the daily chart cache. That was wrong once daily bars were built from intraday data, and it was corrected later ([record](2026-12-19_INTRADAY_IMPORT_REFRESH.md)).
 - [intradayImport.ts](../../src/features/intraday/intradayImport.ts): the dialog's rules as pure functions: the time zone choice to minutes, the preview and import requests, exact time text for a stored microsecond on any clock, progress text, and the report lines.
 - `uiStore.ts` holds whether the dialog is open; `RootApp.tsx` loads it lazily behind the same boundary as the other tools; `menuCommandRouter.ts` and `CommandPalette.tsx` open it.
 
