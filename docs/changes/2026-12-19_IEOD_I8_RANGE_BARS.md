@@ -2,7 +2,7 @@
 
 ## Status
 
-**Open as a pull request; not merged.** Built on branch `feat/intraday-i8-range-bars`, cut from `main @ 963cc79`, which holds phases I1-I7. Owner-approved: on 19 December 2026 IST he pulled and rebuilt with phase I7, imported a one-day BTCUSD tick file, wrote "Checked by Importing BTCUSD 1 day Tick csv. Working." and then "Start phase I8". This is the last phase of the [design](../plans/2026-12-18_IST_INTRADAY_TICK_TO_EOD_DESIGN.md). Decisions D1-D11 stand as written.
+**Merged as PR #283 (`main @ f2f489e`; all nine GitHub checks passed).** On 19 December 2026 IST the owner pulled, rebuilt and sent a screenshot of a 10 ranges chart of BTCUSD with the price step 0.5 saved, and wrote "looks done". Built on branch `feat/intraday-i8-range-bars`, cut from `main @ 963cc79`, which holds phases I1-I7. Owner-approved: on 19 December 2026 IST he pulled and rebuilt with phase I7, imported a one-day BTCUSD tick file, wrote "Checked by Importing BTCUSD 1 day Tick csv. Working." and then "Start phase I8". This is the last phase of the [design](../plans/2026-12-18_IST_INTRADAY_TICK_TO_EOD_DESIGN.md). Decisions D1-D11 stand as written.
 
 Phase I7 is merged as PR #282 (`main @ 963cc79`; GitHub's check passed). Its [record](2026-12-19_IEOD_I7_CHART_TOOLS.md) was written while that pull request was open; this change corrects its status line and the tracking documents.
 
