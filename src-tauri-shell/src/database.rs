@@ -66,6 +66,7 @@ pub mod intraday_store;
 pub mod intraday_symbols;
 pub mod intraday_tick_csv;
 pub mod intraday_tick_import;
+pub mod intraday_tick_stream;
 pub mod intraday_time;
 #[cfg(feature = "plugin-india-ca")]
 pub(crate) mod nse_identity_imports;

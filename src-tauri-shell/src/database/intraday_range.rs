@@ -93,29 +93,47 @@ pub fn range_bar_starts<I>(prices: I, range: i64) -> Vec<usize>
 where
     I: IntoIterator<Item = Option<i64>>,
 {
-    let mut starts = Vec::new();
-    // `None`: the next trade opens a bar. Inside: the high and the low of the
-    // open bar, once a trade with a price has joined it.
-    let mut open: Option<Option<(i64, i64)>> = None;
-    for (index, price) in prices.into_iter().enumerate() {
-        let extremes = match open {
-            Some(extremes) => extremes,
-            None => {
-                starts.push(index);
-                None
-            }
+    let mut cutter = RangeBarCutter::new(range);
+    prices
+        .into_iter()
+        .enumerate()
+        .filter_map(|(index, price)| cutter.takes(price).then_some(index))
+        .collect()
+}
+
+/// The range bar rule for trades that arrive one after another: the trades
+/// of one trading day in order, with `None` for a trade the spike filter
+/// leaves out. `range` is at least 1.
+#[derive(Debug, Clone)]
+pub struct RangeBarCutter {
+    range: i64,
+    /// `None`: the next trade opens a bar. Inside: the high and the low of
+    /// the open bar, once a trade with a price has joined it.
+    open: Option<Option<(i64, i64)>>,
+}
+
+impl RangeBarCutter {
+    pub fn new(range: i64) -> Self {
+        Self { range, open: None }
+    }
+
+    /// Takes the next trade. `true` means that it is the first trade of a bar.
+    pub fn takes(&mut self, price: Option<i64>) -> bool {
+        let (starts_a_bar, extremes) = match self.open {
+            Some(extremes) => (false, extremes),
+            None => (true, None),
         };
         let extremes = match (extremes, price) {
             (extremes, None) => extremes,
             (None, Some(price)) => Some((price, price)),
             (Some((high, low)), Some(price)) => Some((high.max(price), low.min(price))),
         };
-        open = match extremes {
-            Some((high, low)) if high.saturating_sub(low) >= range => None,
+        self.open = match extremes {
+            Some((high, low)) if high.saturating_sub(low) >= self.range => None,
             extremes => Some(extremes),
         };
+        starts_a_bar
     }
-    starts
 }
 
 /// The most common price change between two trades next to each other, in

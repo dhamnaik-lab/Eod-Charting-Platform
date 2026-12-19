@@ -11,6 +11,10 @@
 // - One page holds at most 4,096 bars, and one request reads at most
 //   2,000,000 stored records. When either limit stops a page, the page ends
 //   on a whole bar and carries the continuation for the next request.
+// - A trading day whose tick files hold more records than that gets a request
+//   of its own and is read in parts (`intraday_history_parts.rs`): its files
+//   pass through memory a part at a time and only the bars of the page are
+//   kept. The bars are the ones a read of the whole day would give.
 // - Tick, second and range time frames are built from the tick store. Minute
 //   and hour time frames are built from the 1-minute bar store.
 // - Range bars (phase I8) are counted from the first trade of each trading
@@ -640,6 +644,22 @@ impl Visibility {
     }
 }
 
+/// A tick day file that is still to be read: its UTC day, its path and the
+/// header it had when the request looked at it.
+type PendingTickFile = (i64, std::path::PathBuf, IntradayHeader);
+
+/// What a request does with the trades of one trading day.
+enum TickDay {
+    /// The trades of the day that a chart shows, in memory.
+    Loaded(Vec<DayTick>),
+    /// Reading the day's files would pass the request's limit. The page so
+    /// far is good, and the next request starts at this day.
+    NextRequest,
+    /// The day's files hold more records than a request may load, and the
+    /// request has read nothing yet: the day is read in parts.
+    InParts(Vec<PendingTickFile>),
+}
+
 /// One tick day file in memory, with the spike filter's mark for every trade.
 struct TickFile {
     day_number: i64,
@@ -823,8 +843,9 @@ impl<'a> Store<'a> {
         Ok(())
     }
 
-    /// Whether files with this many records may be read now. `total` counts
-    /// every file the trading day needs, `fresh` those not yet in memory.
+    /// Whether 1-minute bar files with this many records may be read now.
+    /// `total` counts every file the trading day needs, `fresh` those not yet
+    /// in memory.
     fn admits(&self, total: u64, fresh: u64, what: &str) -> Result<bool, String> {
         if total > self.max_records {
             if self.records_read > 0 {
@@ -866,9 +887,9 @@ impl<'a> Store<'a> {
         newest.map(bar_partition_bounds_us).transpose()
     }
 
-    /// The trades of one trading day that a chart shows, or `None` when
-    /// reading its files would pass the request's limit.
-    fn load_tick_day(&mut self, day: &TradingDay) -> Result<Option<Vec<DayTick>>, String> {
+    /// The trades of one trading day that a chart shows, when its files fit
+    /// in what is left of the request's limit.
+    fn load_tick_day(&mut self, day: &TradingDay) -> Result<TickDay, String> {
         let first = day.start_us.div_euclid(MICROS_PER_DAY);
         let last = (day.end_us - 1).div_euclid(MICROS_PER_DAY);
         let needed: Vec<i64> = self.tick_days.range(first..=last).copied().collect();
@@ -893,8 +914,16 @@ impl<'a> Store<'a> {
             fresh += header.record_count;
             to_read.push((day_number, path, header));
         }
-        if !self.admits(total, fresh, "trades")? {
-            return Ok(None);
+        if total > self.max_records {
+            if self.records_read > 0 {
+                // The page so far is good. The day gets a request of its own.
+                return Ok(TickDay::NextRequest);
+            }
+            // Nothing is in memory yet, so every file of the day is in `to_read`.
+            return Ok(TickDay::InParts(to_read));
+        }
+        if self.records_read + fresh > self.max_records {
+            return Ok(TickDay::NextRequest);
         }
         for (day_number, path, expected) in to_read {
             let (header, records) = read_tick_partition(&path)?
@@ -940,7 +969,7 @@ impl<'a> Store<'a> {
                 }
             }
         }
-        Ok(Some(ticks))
+        Ok(TickDay::Loaded(ticks))
     }
 
     /// Whether a month's bar file is the one its row describes, built from
@@ -1294,22 +1323,25 @@ fn read_days(
             }
         };
         let flow = if source == BarSource::Ticks {
-            let Some(ticks) = store.load_tick_day(&day)? else {
-                return Ok((IntradayHistoryStop::Records, resume));
-            };
-            match (request.time_frame.unit(), request.price_step) {
-                (TimeFrameUnit::Tick, _) => {
-                    emit_tick_bars(&ticks, &day, request, index_limit, page)?
+            match store.load_tick_day(&day)? {
+                TickDay::NextRequest => return Ok((IntradayHistoryStop::Records, resume)),
+                TickDay::InParts(files) => {
+                    parts::read_day_in_parts(store, files, &day, request, clock, index_limit, page)?
                 }
-                (TimeFrameUnit::Range, Some(step)) => {
-                    // Every file of one symbol has the same price decimals,
-                    // and a day with trades has read at least one file.
-                    let price_scale = store.scales.map_or(1, |(price_scale, _)| price_scale);
-                    let range =
-                        range_in_price_units(request.time_frame.count(), step, price_scale)?;
-                    emit_range_bars(&ticks, range, &day, request, index_limit, page)?
-                }
-                _ => emit_time_bars(&ticks, &day, request, clock, page)?,
+                TickDay::Loaded(ticks) => match (request.time_frame.unit(), request.price_step) {
+                    (TimeFrameUnit::Tick, _) => {
+                        emit_tick_bars(&ticks, &day, request, index_limit, page)?
+                    }
+                    (TimeFrameUnit::Range, Some(step)) => {
+                        // Every file of one symbol has the same price decimals,
+                        // and a day with trades has read at least one file.
+                        let price_scale = store.scales.map_or(1, |(price_scale, _)| price_scale);
+                        let range =
+                            range_in_price_units(request.time_frame.count(), step, price_scale)?;
+                        emit_range_bars(&ticks, range, &day, request, index_limit, page)?
+                    }
+                    _ => emit_time_bars(&ticks, &day, request, clock, page)?,
+                },
             }
         } else {
             let Some(bars) = store.load_minute_day(&day)? else {
@@ -1369,6 +1401,9 @@ pub fn encode_intraday_history_page(page: &IntradayHistoryPage) -> Result<Vec<u8
     }
     Ok(bytes)
 }
+
+#[path = "intraday_history_parts.rs"]
+mod parts;
 
 #[cfg(test)]
 #[path = "intraday_history_tests.rs"]

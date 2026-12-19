@@ -17,6 +17,8 @@
 // - All arithmetic is in whole numbers. No floating point is used.
 // - No market is named here: no trading hours and no calendar.
 
+use std::collections::VecDeque;
+
 use super::intraday_format::{
     BarRecord, TickRecord, BAR_FLAG_BUILT_FROM_TICKS, BAR_FLAG_SPIKE_FILTERED, MICROS_PER_MINUTE,
 };
@@ -123,6 +125,62 @@ pub fn spike_marks(ticks: &[TickRecord], filter: SpikeFilter) -> Vec<bool> {
         }
     }
     left_out
+}
+
+/// The spike filter for trades that arrive one after another. Fed the trades
+/// of one UTC day in stored order, it gives every trade the mark that
+/// `spike_marks` gives it. It holds at most six trades at a time.
+#[derive(Debug)]
+pub struct SpikeMarker {
+    filter: SpikeFilter,
+    accepted: Option<i64>,
+    /// Trades whose mark waits for the trades after them, oldest first.
+    waiting: VecDeque<TickRecord>,
+}
+
+impl SpikeMarker {
+    pub fn new(filter: SpikeFilter) -> Self {
+        Self {
+            filter,
+            accepted: None,
+            waiting: VecDeque::with_capacity(SPIKE_FILTER_LOOK_AHEAD + 1),
+        }
+    }
+
+    /// Takes the next trade of the day. Returns the oldest waiting trade with
+    /// its mark once the trades that decide it have arrived.
+    pub fn push(&mut self, tick: TickRecord) -> Option<(TickRecord, bool)> {
+        self.waiting.push_back(tick);
+        if self.waiting.len() > SPIKE_FILTER_LOOK_AHEAD {
+            self.decide()
+        } else {
+            None
+        }
+    }
+
+    /// After the last trade of the day: the next waiting trade with its mark,
+    /// until none is left.
+    pub fn finish_next(&mut self) -> Option<(TickRecord, bool)> {
+        self.decide()
+    }
+
+    fn decide(&mut self) -> Option<(TickRecord, bool)> {
+        let tick = self.waiting.pop_front()?;
+        let Some(last_accepted) = self.accepted else {
+            self.accepted = Some(tick.price);
+            return Some((tick, false));
+        };
+        let comes_back = self.filter.is_away(tick.price, last_accepted)
+            && self
+                .waiting
+                .iter()
+                .take(SPIKE_FILTER_LOOK_AHEAD)
+                .any(|next| !self.filter.is_away(next.price, last_accepted));
+        if !comes_back {
+            self.accepted = Some(tick.price);
+        }
+        Some((tick, comes_back))
+    }
 }
 
 /// The bars of one UTC day, with what the spike filter did.
@@ -559,5 +617,76 @@ mod tests {
         assert!(build_minute_bars(&too_much, SpikeFilter::Off)
             .unwrap_err()
             .contains("too large"));
+    }
+
+    /// A walk around 100.00 with single spikes, runs of spikes and real moves.
+    fn marker_fixture(seed: u64, count: usize) -> Vec<TickRecord> {
+        let mut state = seed;
+        let mut next = || {
+            state = state
+                .wrapping_mul(6_364_136_223_846_793_005)
+                .wrapping_add(1_442_695_040_888_963_407);
+            (state >> 33) as i64
+        };
+        let mut level = 10_000_i64;
+        (0..count)
+            .map(|index| {
+                let roll = next() % 100;
+                let price = if roll < 12 {
+                    // A spike: far away, the level stays.
+                    level + (next() % 2 * 2 - 1) * (300 + next() % 900)
+                } else if roll < 16 {
+                    // A real move: the level goes with it.
+                    level += (next() % 2 * 2 - 1) * (200 + next() % 400);
+                    level
+                } else {
+                    level += next() % 21 - 10;
+                    level
+                };
+                TickRecord {
+                    time_us: index as i64,
+                    price: price.max(1),
+                    size: 1,
+                    flags: 0,
+                    sequence: 0,
+                }
+            })
+            .collect()
+    }
+
+    #[test]
+    fn trades_marked_one_after_another_get_the_marks_of_the_whole_day() {
+        let filters = [
+            SpikeFilter::Off,
+            SpikeFilter::basis_points(1).unwrap(),
+            SpikeFilter::basis_points(50).unwrap(),
+            SpikeFilter::default(),
+            SpikeFilter::basis_points(900).unwrap(),
+        ];
+        let mut left_out_in_all = 0;
+        for seed in 0..40_u64 {
+            for count in [0, 1, 2, 5, 6, 7, 11, 60, 400] {
+                let ticks = marker_fixture(seed, count);
+                for filter in filters {
+                    let expected = spike_marks(&ticks, filter);
+                    let mut marker = SpikeMarker::new(filter);
+                    let mut marked: Vec<(TickRecord, bool)> = Vec::new();
+                    for tick in &ticks {
+                        marked.extend(marker.push(*tick));
+                    }
+                    while let Some(next) = marker.finish_next() {
+                        marked.push(next);
+                    }
+                    assert!(marker.finish_next().is_none());
+                    let (in_order, marks): (Vec<TickRecord>, Vec<bool>) =
+                        marked.into_iter().unzip();
+                    assert_eq!(in_order, ticks, "seed {seed}, {count} trades");
+                    assert_eq!(marks, expected, "seed {seed}, {count} trades, {filter:?}");
+                    left_out_in_all += marks.iter().filter(|mark| **mark).count();
+                }
+            }
+        }
+        // The fixture does leave trades out, so the marks compared are not all `false`.
+        assert!(left_out_in_all > 1_000, "{left_out_in_all}");
     }
 }
