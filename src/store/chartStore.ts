@@ -854,6 +854,13 @@ onIntradayImported(() => {
   state.reloadIntradayCharts();
   // A symbol without a daily file of its own has its daily bars built from the import.
   reloadDailyChartData();
+  // The side panel's symbol list was read before the import: a new symbol, or
+  // a symbol's newer last date, shows only once the list is read again. A
+  // list that was never read for this database is read when it is first shown.
+  const databasePath = state.snapshot?.activeDatabasePath ?? null;
+  if (databasePath !== null && state.symbolBrowserLoadedDatabasePath === databasePath) {
+    void state.refreshSymbolBrowser();
+  }
   // The first intraday import sets the market time zone of a new database.
   void loadIntradayViewSettings(getApi());
 });

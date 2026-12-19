@@ -129,6 +129,19 @@ export async function getNativeTauriEvent() {
 
 const MUTATING_EOD_COMMANDS = new Set(["create_database_interactive","open_database_interactive","activate_database_path","close_database","delete_database","upsert_quote","delete_quote","delete_quote_range","delete_quote_date","merge_symbols","apply_corporate_action","apply_nse_historical_identity_archive","apply_nse_current_universe_sync","apply_bse_current_universe_sync","approve_corporate_action_import","approve_corporate_action_import_with_isin_mismatch","approve_corporate_action_import_with_price_validation_exception","approve_corporate_action_imports","auto_approve_corporate_action_imports","approve_recommended_corporate_action_isin_mismatches","revoke_corporate_action_approval","import_csv","undo_manual_import_recovery","download_bhavcopy","download_bhavcopy_batch","run_tracked_bhavcopy_batch","set_setting"]);
 MUTATING_EOD_COMMANDS.add('apply_nifty_history');
+// IEOD-01: these can write, rebuild or remove the daily bars built from
+// intraday data, or change which daily bars a chart reads. `get_eod_data`
+// answers from them for a symbol with no daily file of its own, so a daily
+// answer held from before one of them is out of date.
+for (const command of [
+  'import_intraday_csv',
+  'save_intraday_settings',
+  'save_intraday_spike_filter',
+  'rebuild_intraday_bars',
+  'delete_intraday_data',
+]) {
+  MUTATING_EOD_COMMANDS.add(command);
+}
 
 // Explicit allowlist: these persisted settings cannot change market-data bars.
 const NON_PRICE_MUTATING_SETTING_KEYS = new Set(['default_price_mode', WORKSPACE_SETTING_KEY]);

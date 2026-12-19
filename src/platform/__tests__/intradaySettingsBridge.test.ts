@@ -66,11 +66,4 @@ describe('IEOD-01 I6 intraday settings bridge', () => {
     await expect((await api()).saveIntradaySettings({ version: 1, settings: VALUES }))
       .rejects.toBe('The night session and the day session overlap.');
   });
-
-  it('does not treat a settings save as a change to end-of-day prices', async () => {
-    const source = await import('node:fs').then(({ readFileSync }) =>
-      readFileSync(new URL('../tauriDesktop.ts', import.meta.url), 'utf8'));
-    const mutating = /const MUTATING_EOD_COMMANDS = new Set\(\[(.*?)\]\)/s.exec(source)?.[1] ?? '';
-    expect(mutating).not.toContain('intraday');
-  });
 });

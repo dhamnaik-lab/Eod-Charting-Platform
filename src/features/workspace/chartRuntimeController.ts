@@ -179,11 +179,15 @@ export function createChartRuntimeController(
           watchlists,
           dbStats,
         },
-        symbolBrowserItems,
-        symbolBrowserLoadedDatabasePath: options?.refreshSymbolBrowser
-          ? snapshot.activeDatabasePath
-          : deps.getState().symbolBrowserLoadedDatabasePath,
-        isSymbolBrowserLoading: false,
+        // A refresh that did not read the symbol list leaves it alone: the
+        // list it started with may have been read again in the meantime.
+        ...(options?.refreshSymbolBrowser
+          ? {
+              symbolBrowserItems,
+              symbolBrowserLoadedDatabasePath: snapshot.activeDatabasePath,
+              isSymbolBrowserLoading: false,
+            }
+          : {}),
         selectedWatchlistId: resolveSelectedWatchlistId(watchlists, deps.getState().selectedWatchlistId),
       });
       return;
@@ -202,9 +206,10 @@ export function createChartRuntimeController(
   };
 
   /**
-   * Prices in the open database changed: the symbol list and the statistics
-   * are read again, visible charts read their daily history again, and hidden
-   * charts are marked to read it when they are shown.
+   * Prices in the open database changed: the statistics are read again,
+   * visible charts read their daily history again, and hidden charts are
+   * marked to read it when they are shown. The side panel's symbol list is
+   * not read here.
    */
   const reloadChartData = () => {
     void refreshSnapshot({ refreshDbStats: true });
