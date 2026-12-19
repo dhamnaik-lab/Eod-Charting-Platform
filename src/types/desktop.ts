@@ -571,6 +571,53 @@ export interface IntradayCsvImportResult {
   report: IntradayCsvImportReport | null;
 }
 
+/**
+ * One import screen, phase N1: what a picked file holds. `dailyBars` is one
+ * row per symbol and day, `minuteBars` one 1-minute bar a row, `ticks` one
+ * trade a row.
+ */
+export type ImportFileKind = 'dailyBars' | 'minuteBars' | 'ticks';
+
+export interface ImportInspectInput {
+  version: 1;
+  filePaths: string[];
+}
+
+/** What one of the three readers said about a file. */
+export interface ImportReaderVerdict {
+  kind: ImportFileKind;
+  /** True when the header row and every row read fit this reader. */
+  fits: boolean;
+  /** One sentence: what the reader found, or why the file does not fit it. */
+  message: string;
+}
+
+export interface ImportFileInspection {
+  filePath: string;
+  /** Null when the file could not be opened. */
+  fileSizeBytes: number | null;
+  /** Null when the kind is not decided: no reader fits, two fit, or the rows look like daily rows stamped with midnight. */
+  kind: ImportFileKind | null;
+  /** Why, in a few words. */
+  reason: string;
+  /** Which header the decided kind reads each field from. Empty when the kind is not decided. */
+  columns: Array<{ field: string; header: string }>;
+  /** Data rows read, at most `rowLimit` of the result. */
+  rowsRead: number;
+  /** The three readers, in the order daily bars, 1-minute bars, ticks. Empty when the file could not be read at all. */
+  readers: ImportReaderVerdict[];
+  /** Why the file could not be read at all, or null. */
+  error: string | null;
+}
+
+/** A suggestion for the import screen. Nothing is stored when files are inspected. */
+export interface ImportInspectResult {
+  version: 1;
+  rowLimit: number;
+  /** One entry per path of the input, in the same order. */
+  files: ImportFileInspection[];
+}
+
 export interface DailyMarketSnapshotInput {
   requestId?: string;
   exchange?: SymbolExchangeFilter;
@@ -2871,6 +2918,8 @@ export interface DesktopBridgeApi {
   importIntradayCsv(input: IntradayCsvImportInput): Promise<IntradayCsvImportResult>;
   /** Asks the running intraday import to stop. `cancelled` is false when none is running. */
   cancelIntradayCsvImport(): Promise<{ cancelled: boolean }>;
+  /** One import screen, phase N1: says what each picked file looks like. Reads only. */
+  inspectImportFiles(input: ImportInspectInput): Promise<ImportInspectResult>;
   getDailyMarketSnapshot(input: DailyMarketSnapshotInput): Promise<DailyMarketSnapshotResult>;
   cancelDailyMarketSnapshot(
     input: CancelDailyMarketSnapshotInput,

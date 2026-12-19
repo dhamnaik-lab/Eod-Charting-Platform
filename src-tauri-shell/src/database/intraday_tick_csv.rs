@@ -205,6 +205,41 @@ pub(crate) fn normalize_headers(headers: &[String]) -> Vec<String> {
         .collect()
 }
 
+/// Where a file keeps the time of a row, as column numbers.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum FileTimeColumns {
+    Timestamp(usize),
+    /// The date column, then the time of day column.
+    DateAndTime(usize, usize),
+}
+
+/// Finds the time columns of a tick or 1-minute bar file by the header names
+/// both imports read, whatever else the file holds. `None` when the file has
+/// no timestamp column and no pair of a date and a time column; an error when
+/// it has both or names one twice. `headers` come from `normalize_headers`.
+pub(crate) fn find_time_columns(headers: &[String]) -> Result<Option<FileTimeColumns>, String> {
+    let timestamp = find_column(headers, &TIMESTAMP_HEADERS, "time")?;
+    let date = find_column(headers, &DATE_HEADERS, "date")?;
+    let time = find_column(headers, &TIME_HEADERS, "time of day")?;
+    match (timestamp, date, time) {
+        (Some((index, _)), None, None) => Ok(Some(FileTimeColumns::Timestamp(index))),
+        (None, Some((date, _)), Some((time, _))) => {
+            Ok(Some(FileTimeColumns::DateAndTime(date, time)))
+        }
+        (None, _, _) => Ok(None),
+        _ => Err(
+            "The file has a timestamp column and also a date or time column. Keep one of the two."
+                .to_string(),
+        ),
+    }
+}
+
+/// Finds the symbol column of a tick or 1-minute bar file, if it has one.
+/// `headers` come from `normalize_headers`.
+pub(crate) fn find_symbol_column(headers: &[String]) -> Result<Option<usize>, String> {
+    Ok(find_column(headers, &SYMBOL_HEADERS, "symbol")?.map(|(index, _)| index))
+}
+
 /// Finds the columns by header name. `symbol_named` says that the caller gives
 /// the symbol, so the file may have no symbol column.
 pub fn detect_columns(headers: &[String], symbol_named: bool) -> Result<TickCsvColumns, String> {

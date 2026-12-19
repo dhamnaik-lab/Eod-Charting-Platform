@@ -33,6 +33,8 @@ import type {
   IntradayCsvImportResult,
   IntradayCsvPreviewInput,
   IntradayCsvPreviewResult,
+  ImportInspectInput,
+  ImportInspectResult,
   DailyMarketSnapshotInput,
   DailyMarketSnapshotResult,
   DailyMarketSnapshotProgressEvent,
@@ -426,6 +428,14 @@ export function getTauriDesktopApi(): DesktopApi | null {
     },
     cancelIntradayCsvImport: async () => {
       return tauriInvoke<{ cancelled: boolean }>('cancel_intraday_csv_import');
+    },
+    inspectImportFiles: async (input: ImportInspectInput) => {
+      // One import screen, phase N1. Only the fields of the contract are sent.
+      // The backend reads the start of each file and writes nothing.
+      const { version, filePaths } = input;
+      return tauriInvoke<ImportInspectResult>('inspect_import_files', {
+        input: { version, filePaths: [...filePaths] },
+      });
     },
     getDailyMarketSnapshot: async (input: DailyMarketSnapshotInput) => {
       return tauriInvoke<DailyMarketSnapshotResult>('get_daily_market_snapshot', { input });

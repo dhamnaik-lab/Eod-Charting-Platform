@@ -45,6 +45,8 @@ pub(crate) use eod_data::forward_cursor::ForwardSource;
 mod exchanges;
 #[cfg(feature = "plugin-india-ca")]
 pub(crate) mod identity_evidence_resolver;
+pub mod import_kind;
+mod import_kind_command;
 pub(crate) mod index_aliases;
 mod instrument_mutations;
 pub mod intraday_bar_build;
@@ -171,6 +173,7 @@ pub use self::eod_data::{
     read_adjusted_scan_bars_from_store_for_folder, read_scan_bars_for_folder,
 };
 pub use self::exchanges::list_exchanges;
+pub use self::import_kind_command::inspect_import_files;
 pub use self::instrument_mutations::{apply_corporate_action, merge_symbols};
 pub use self::intraday_history_command::{get_intraday_coverage, get_intraday_history_raw};
 pub use self::intraday_import_command::{
