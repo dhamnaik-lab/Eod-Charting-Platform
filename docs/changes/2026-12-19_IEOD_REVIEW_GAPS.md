@@ -2,7 +2,7 @@
 
 ## Status
 
-**Open as a pull request; not merged.** Built on branch `feat/intraday-review-gaps`, cut from `main @ f2f489e`, which holds phases I1-I8. Owner-approved: on 19 December 2026 IST, after checking a range chart of BTCUSD on Windows, he asked for the [design](../plans/2026-12-18_IST_INTRADAY_TICK_TO_EOD_DESIGN.md) to be read again against the code, was given a list of what remains, and wrote "Build them" for its first three items and the stale status line.
+**Merged as PR #284 (`main @ d82d785`; all nine GitHub checks passed).** On 19 December 2026 IST the owner pulled, rebuilt and sent two screenshots of File > Intraday Settings: both new parts show, the stored data of BTCUSD reads one day of ticks, one month of 1-minute bars, a built daily file and a price step, and a rebuild reported "All 1 bar file was already in line." He wrote "done/ You can Proceed". He did not say whether he tried the delete or saw the strip on a chart. Built on branch `feat/intraday-review-gaps`, cut from `main @ f2f489e`, which holds phases I1-I8. Owner-approved: on 19 December 2026 IST, after checking a range chart of BTCUSD on Windows, he asked for the [design](../plans/2026-12-18_IST_INTRADAY_TICK_TO_EOD_DESIGN.md) to be read again against the code, was given a list of what remains, and wrote "Build them" for its first three items and the stale status line.
 
 Phase I8 is merged as PR #283 (`main @ f2f489e`; all nine GitHub checks passed). Its [record](2026-12-19_IEOD_I8_RANGE_BARS.md) and the tracking documents were written while that pull request was open; this change corrects them.
 
@@ -78,6 +78,10 @@ The strip counts what is loaded, so it grows as older bars load. Its × hides it
 | `git diff --check` | PASS |
 
 The Tauri shell cannot be compiled in the cloud copy, so the five new command wrappers and their registration are first compiled by GitHub's workflows. Nothing was seen on screen: Windows portable acceptance is not claimed.
+
+## Follow-up: the sideways scroll bar (19 December 2026 IST)
+
+The owner's screenshots showed a sideways scroll bar at the bottom of File > Intraday Settings, with every visible part inside the window. The likely cause, inferred from the styles and not measured on screen: the two-column grids used plain `1fr` columns, which never become narrower than the field in them, so the two session columns with two time fields each grew past the dialog. The dialog has had those grids since phase I6. The fix, on branch `fix/intraday-settings-scroll`: every grid of the dialog and of its two new parts uses `minmax(0, 1fr)` columns, fields and inputs may shrink (`min-width: 0`), and the button rows of the new parts wrap. One new test in [IntradaySettingsDialog.test.tsx](../../src/components/__tests__/IntradaySettingsDialog.test.tsx) keeps a plain `1fr` column out of the dialog. Not seen on screen; the owner checks after his next rebuild.
 
 ## Owner steps
 
