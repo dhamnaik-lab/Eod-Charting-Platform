@@ -1070,7 +1070,7 @@ fn enumerate_eod_files(database_folder: &Path) -> Result<Vec<(BinaryStateKey, Pa
     let mut seen = HashSet::new();
 
     for exchange in super::exchanges::discover_database_exchanges(None, Some(database_folder))? {
-        let exchange_dir = eod_root.join(exchange);
+        let exchange_dir = eod_root.join(exchange.as_str());
         if !exchange_dir.exists() {
             continue;
         }
@@ -1122,7 +1122,7 @@ fn enumerate_eod_files(database_folder: &Path) -> Result<Vec<(BinaryStateKey, Pa
                 .ok_or_else(|| format!("Invalid EOD filename: {}", path.display()))?
                 .to_string();
 
-            let key = BinaryStateKey::new(exchange, symbol);
+            let key = BinaryStateKey::new(exchange.as_str(), symbol);
             if !seen.insert(key.clone()) {
                 return Err(format!(
                     "Duplicate EOD binary state key discovered: {}:{}",

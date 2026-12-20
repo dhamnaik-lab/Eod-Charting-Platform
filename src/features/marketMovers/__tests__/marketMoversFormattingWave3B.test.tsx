@@ -1,7 +1,6 @@
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it, vi } from 'vitest';
 import { buildChartPriceLegendSnapshot } from '@/components/ChartPriceLegendOverlay';
-import type { ChartLayout } from '@/engine/ChartEngine';
 import type { OHLCBar } from '@/engine/types';
 import { DEFAULT_RENKO_SETTINGS } from '@/features/charts/chartTypeTransformService';
 import { MarketMoverRow } from '@/features/marketMovers/MarketMoverRow';
@@ -57,23 +56,7 @@ function makeLegendSnapshot(exchange: string, symbol: string, volume: number) {
     viewport: { startIndex: 0, endIndex: 1 },
     compareOverlays: [],
     overlays: [],
-    layout: {
-      axisWidth: 64,
-      leftAxisWidth: 0,
-      chartWidth: 960,
-      contentHeight: 500,
-      priceHeight: 360,
-      volumeHeight: 80,
-      paneHeight: 60,
-      paneHeights: [],
-      paneTops: [],
-      priceAxisGap: 0,
-    } as ChartLayout,
     hoverBarIndex: null,
-    onSaveIndicator: vi.fn(),
-    onRemoveIndicator: vi.fn(),
-    onToggleIndicatorVisibility: vi.fn(),
-    secondaryLegendExpanded: true,
   });
 }
 

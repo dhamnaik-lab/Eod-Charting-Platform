@@ -39,16 +39,29 @@ Intentionally left unchanged (parity / plugin-scoped): `src/engine/Renderer.ts`,
 - Wave 3A: `backups/pre_opencode_changes_20261220_132753_Wave3A_RustCoreDecoupling`
 - Wave 3B: `backups/pre_opencode_changes_20261220_133737_Wave3B_RendererPolish`
 - Docs update: `backups/pre_opencode_changes_20261220_134221_Wave3_DocsUpdate`
+- Main-checkout verification fixes & docs: `backups/pre_opencode_changes_20261220_135215_Wave3B_FixTestType`, `backups/pre_opencode_changes_20261220_135826_Wave3A_FixEodBinaryStateBorrow`, and `backups/pre_opencode_changes_20261220_140149_Wave3_VerifyDocs`
+
+## Verification Fixes (Main Checkout, 20 December 2026 IST)
+
+- `src/features/marketMovers/__tests__/marketMoversFormattingWave3B.test.tsx`: removed unused `ChartLayout` import and 5 excess properties (`layout`, `onSaveIndicator`, `onRemoveIndicator`, `onToggleIndicatorVisibility`, `secondaryLegendExpanded`) passed to `buildChartPriceLegendSnapshot` (fixed `TS2353`).
+- `src-tauri-shell/src/database/eod_binary_state.rs`: borrowed `exchange.as_str()` in `#[cfg(test)]` `enumerate_eod_files` at `eod_root.join(...)` and `BinaryStateKey::new(...)` (fixed `E0382` after `discover_database_exchanges` returned `Vec<String>`).
 
 ## Checks Run
 
 - `rustfmt --edition 2021 --check` on all 10 modified Rust files (Wave 3A): **PASS** (after formatting 1 trailing comma in `bootstrap.rs:372`).
+- `rustfmt --edition 2021 --check src-tauri-shell/src/database/eod_binary_state.rs` (post verification fix): **PASS**.
 - `git diff --check` (plan, Wave 3A, Wave 3B): **PASS**.
 - Residual grep (`₹`, `en-IN`, `Asia/Kolkata`) across the 5 edited core UI/runner files (Wave 3B): **0 hits**.
-- `cargo test` / `cargo check` and `npm run typecheck:renderer` / `vitest`: **Not run** inside the linked worktree because `target/` and `node_modules/` are absent, and BUILD-01 forbids creating a separate Cargo target without approval.
+- Main checkout (`E:\TA Projects\EOD Charting Platform`) renderer verification:
+  - `npm run typecheck:renderer`: **PASS** (exit 0; after test-only `TS2353` fix).
+  - Focused Vitest (`formulaScanner.test.ts`, `marketMoversFormattingWave3B.test.tsx`, `ChartPriceLegendOverlay.test.tsx`, `Wave2DialogsExchangeDecoupling.test.tsx`): **PASS** (`4 passed (4)` files, `48 passed (48)` tests).
+  - Full `npm run test`: **PASS** (`407 passed | 1 skipped (408)` files, `3253 passed | 1 skipped (3254)` tests, 83.34s).
+- Main checkout Rust verification (serially via `scripts/Invoke-EOD-SharedCargo.ps1`, `--offline --locked`, shared root `target/`):
+  - `cargo check` (default features): **PASS** (13.53s pre-fix, 9.95s post-fix; **0 warnings**).
+  - `cargo check --no-default-features --features custom-protocol`: **PASS** (26.11s, **0 warnings**; run prior to the `#[cfg(test)]`-only `eod_binary_state.rs` borrow fix).
+  - Focused `cargo test --lib` across all 9 Wave 3A filters (`dnn_research_export::tests` 5, `watchlists::p2a3_tests` 3, `daily_market_snapshot::tests` 3, `imports::tests::p4b_manual_import_requires_an_explicit_venue_without_a_market_default` 1, `bootstrap::tests::p4b_fresh_schema_and_reopen_preserve_exchange_policy` 1, `app_profile::tests::p4b_new_profile_uses_only_the_compiled_market_default` 1, `symbol_search::tests` 13, `native_scanner::universe::tests` 7, `eod_binary_state::tests` 10 + 1 ignored): **PASS** (`44 passed; 0 failed; 1 ignored; 1880 filtered out`, 0.29s test runtime / 1m 40s compile+link, **0 warnings**).
 
 ## Remaining Acceptance
 
-- Run focused Rust tests via `scripts/Invoke-EOD-SharedCargo.ps1` in the main checkout (`E:\TA Projects\EOD Charting Platform`) or PR CI (`dnn_research_export::tests`, `watchlists::p2a3_tests`, `daily_market_snapshot::tests`, `imports::tests::p4b_manual_import_requires_an_explicit_venue_without_a_market_default`, `bootstrap::tests::p4b_fresh_schema_and_reopen_preserve_exchange_policy`, `app_profile::tests::p4b_new_profile_uses_only_the_compiled_market_default`, `symbol_search::tests`, `native_scanner::universe::tests`, `eod_binary_state::tests`) and verify zero warnings on both default and `--no-default-features` builds.
-- Run `npm run typecheck:renderer` and `npm run test` in the main checkout or PR CI (including `formulaScanner.test.ts` and `marketMoversFormattingWave3B.test.tsx`).
+- Review/commit the two verification fixes and updated docs on `audit_india_market_assumptions`, then open PR / merge.
 - Manual Windows portable rebuild and smoke check on non-India (`CRYPTO` / `NASDAQ`) and mixed (`NSE` + `CRYPTO`) databases.
