@@ -95,7 +95,7 @@ function ExchangeClock({ exchange }: { exchange: string | null | undefined }) {
     return () => window.clearInterval(timer);
   }, []);
 
-  const { timeText, timezoneLabel } = formatTimeForExchange(clock, exchange ?? 'NSE');
+  const { timeText, timezoneLabel } = formatTimeForExchange(clock, exchange ?? null);
 
   return (
     <span style={badgeStyle}>

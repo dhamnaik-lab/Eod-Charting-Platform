@@ -1,6 +1,7 @@
 import type { ChartTabState } from '@/store/chartStoreTypes';
 import { useChartStore } from '@/store/chartStore';
 import { useChartHover } from '@/features/charts/chartHoverStore';
+import { resolveExchangeProfile } from '@/plugins/exchangeProfiles';
 
 interface TileHeaderProps {
   tab: ChartTabState;
@@ -17,7 +18,9 @@ export function TileHeader({ tab, isActive = false, isMaximized = false }: TileH
   const bar = hoverBar ?? latestBar;
   const symbol = tab.instrument?.symbol ?? '---';
   const exchange = tab.instrument?.exchange ?? '--';
-  const missingIndexReference = exchange === 'NSE_INDEX'
+  const suppressPrevCloseFallback =
+    resolveExchangeProfile(tab.instrument?.exchange).suppressPrevCloseFallback === true;
+  const missingIndexReference = suppressPrevCloseFallback
     && (bar?.prevClose == null || !Number.isFinite(bar.prevClose) || bar.prevClose <= 0);
   const referenceClose = missingIndexReference ? null : bar?.prevClose ?? bar?.open ?? null;
   const priceLabel = bar ? bar.close.toFixed(2) : '--';

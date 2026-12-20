@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { useDialogFocus } from '@/features/app/useDialogFocus';
 import { getDesktopApi, type InstrumentSummary } from '@/platform';
+import { resolveExchangeProfile } from '@/plugins/exchangeProfiles';
 import { pluginHost } from '@/plugins/hostRuntime';
 import { useChartStore } from '@/store/chartStore';
 import { getUiStoreState, useUiStore } from '@/store/uiStore';
@@ -62,7 +63,13 @@ const PALETTE_COMMANDS: PaletteCommand[] = [
 ];
 
 const RECENT_SYMBOLS_STORAGE_KEY = 'eod-chart.sidebar.recentlyViewedSymbols.v1';
-const DEFAULT_EXCHANGES = ['NSE', 'BSE'];
+
+export function isSymbolExcludedFromSearch(
+  symbol: Pick<InstrumentSummary, 'symbol' | 'exchange'>,
+): boolean {
+  const excludedSuffixes = resolveExchangeProfile(symbol.exchange).excludedSearchSymbolSuffixes ?? [];
+  return excludedSuffixes.some((suffix) => suffix.length > 0 && symbol.symbol.endsWith(suffix));
+}
 
 function readStoredRecentSymbols(): InstrumentSummary[] {
   if (typeof window === 'undefined') return [];
@@ -116,7 +123,7 @@ export function CommandPalette() {
   });
 
   const [query, setQuery] = useState('');
-  const [availableExchanges, setAvailableExchanges] = useState<string[]>(DEFAULT_EXCHANGES);
+  const [availableExchanges, setAvailableExchanges] = useState<string[]>([]);
   const [exchangeFilter, setExchangeFilter] = useState<string>('all');
   const [recentSymbols, setRecentSymbols] = useState<InstrumentSummary[]>([]);
   const [selectedIndex, setSelectedIndex] = useState(0);
@@ -162,13 +169,13 @@ export function CommandPalette() {
                 .filter(Boolean),
             ),
           );
-          setAvailableExchanges(cleaned.length > 0 ? cleaned : DEFAULT_EXCHANGES);
+          setAvailableExchanges(cleaned);
         })
         .catch(() => {
-          if (active) setAvailableExchanges(DEFAULT_EXCHANGES);
+          if (active) setAvailableExchanges([]);
         });
     } else {
-      setAvailableExchanges(DEFAULT_EXCHANGES);
+      setAvailableExchanges([]);
     }
     return () => {
       active = false;
@@ -282,7 +289,7 @@ export function CommandPalette() {
   }
 
   // Keep normal search and recents consistent with the accepted settlement policy.
-  rawSymbols = rawSymbols.filter((symbol) => !(symbol.exchange.toUpperCase() === 'BSE' && symbol.symbol.endsWith('#')));
+  rawSymbols = rawSymbols.filter((symbol) => !isSymbolExcludedFromSearch(symbol));
 
   if (exchangeFilter !== 'all') {
     rawSymbols = rawSymbols.filter((s) => s.exchange.toUpperCase() === exchangeFilter);
@@ -358,7 +365,9 @@ export function CommandPalette() {
               <span style={headerTitleStyle}>{isSymbolMode ? 'Symbol Search' : 'Command Palette'}</span>
               <span style={headerSubtitleStyle}>
                 {isSymbolMode
-                  ? `${availableExchanges.join(' & ')} ticker search`
+                  ? availableExchanges.length > 0
+                    ? `${availableExchanges.join(' & ')} ticker search`
+                    : 'Ticker search'
                   : 'Search symbols or launch platform commands'}
               </span>
             </div>
@@ -500,7 +509,9 @@ export function CommandPalette() {
           ) : (
             <div style={hintStyle}>
               {isSymbolMode
-                ? `Type to search all instruments across ${availableExchanges.join(' & ')}...`
+                ? availableExchanges.length > 0
+                  ? `Type to search all instruments across ${availableExchanges.join(' & ')}...`
+                  : 'Type to search all instruments...'
                 : 'Start typing to search stocks, indices, or platform commands...'}
             </div>
           )}

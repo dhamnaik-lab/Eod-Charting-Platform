@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
   DAILY_SCAN_ACTIVE_SESSIONS,
   DAILY_SCAN_SYMBOL_LIST_LIMIT,
@@ -8,7 +8,12 @@ import {
   formatDailyScanSummary,
   listDailyScanUniverse,
 } from '@/features/scanner/dailyScan';
+import { pluginHost } from '@/plugins/hostRuntime';
 import type { RecentlyTradedSymbols } from '@/types/desktop';
+
+afterEach(async () => {
+  await pluginHost.unregister('daily-scan-series-profile-test');
+});
 
 const stageCounts = {
   total: 3, forming: 1, nearBreakout: 1, freshBreakout: 1, retest: 0, targetReached: 0, failedExpired: 0,
@@ -62,6 +67,45 @@ describe('SL-2: whole-exchange Daily Scan covers recently traded symbols only', 
     expect(listRecentlyTradedSymbols.mock.calls[0]![0].seriesFilter).toBe('all');
     expect(universe.inactiveCount).toBe(0);
     expect(universe.activeSince).toBeNull();
+  });
+
+  it('uses all series for non-India exchanges and respects plugin defaultScannerSeriesFilter', async () => {
+    const listRecentlyTradedSymbols = vi.fn().mockResolvedValue(listing({
+      excludedCount: 0,
+      cutoffs: [],
+    }));
+    await listDailyScanUniverse({ listRecentlyTradedSymbols }, 'CRYPTO');
+    expect(listRecentlyTradedSymbols.mock.calls[0]![0].seriesFilter).toBe('all');
+
+    await listDailyScanUniverse({ listRecentlyTradedSymbols }, 'NASDAQ');
+    expect(listRecentlyTradedSymbols.mock.calls[1]![0].seriesFilter).toBe('all');
+
+    pluginHost.register({
+      manifest: {
+        id: 'daily-scan-series-profile-test',
+        name: 'Daily Scan Series Profile Test',
+        version: '1.0.0',
+        type: 'ui-window',
+        status: 'bundled',
+        description: 'Test defaultScannerSeriesFilter',
+        capabilities: [],
+      },
+      externalLoadingSupported: false,
+      defaultEnabled: true,
+      instance: {
+        onload: (ctx) => {
+          ctx.registerExchangeProfile({
+            exchange: 'CUSTOM_EQ',
+            label: 'Custom EQ',
+            defaultScannerSeriesFilter: 'nseEq',
+          });
+        },
+      },
+    });
+    await pluginHost.startPlugin('daily-scan-series-profile-test');
+
+    await listDailyScanUniverse({ listRecentlyTradedSymbols }, 'CUSTOM_EQ');
+    expect(listRecentlyTradedSymbols.mock.calls[2]![0].seriesFilter).toBe('nseEq');
   });
 
   it('refuses a blank exchange before calling the backend', async () => {

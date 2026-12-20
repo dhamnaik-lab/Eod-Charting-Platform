@@ -1,9 +1,8 @@
 import { useEffect, useState, type Dispatch, type SetStateAction } from 'react';
 import { getDesktopApi, type SymbolExchangeFilter } from '@/platform';
+import { useMarketMoversStore } from './marketMoversStore';
 import type { MarketMoversFilterSettings } from './marketMoversTypes';
 import { marketMoversStyles } from './marketMoversStyles';
-
-export const DEFAULT_MARKET_MOVERS_EXCHANGES = ['NSE', 'BSE'] as const;
 
 type FilterCriteria = Pick<
   MarketMoversFilterSettings,
@@ -18,42 +17,44 @@ export function normalizeMarketMoversFilterDraft(draft: MarketMoversFilterSettin
   };
 }
 
-export function buildMarketMoversExchangeOptions(
+export function resolveMarketMoversExchangeSelection(
   availableExchanges: readonly string[],
   selectedExchange: SymbolExchangeFilter,
+): SymbolExchangeFilter {
+  if (selectedExchange === 'all') return 'all';
+  const trimmed = selectedExchange.trim().toUpperCase().replace(/-/g, '_');
+  if (!trimmed) return 'all';
+  return availableExchanges.includes(trimmed) ? trimmed : 'all';
+}
+
+export function buildMarketMoversExchangeOptions(
+  availableExchanges: readonly string[],
+  _selectedExchange?: SymbolExchangeFilter,
 ): string[] {
-  const base =
-    availableExchanges.length > 0
-      ? [...availableExchanges]
-      : [...DEFAULT_MARKET_MOVERS_EXCHANGES];
-  if (selectedExchange !== 'all') {
-    const trimmed = selectedExchange.trim();
-    if (trimmed && !base.includes(trimmed)) {
-      base.push(trimmed);
-    }
-  }
-  return base;
+  return Array.from(
+    new Set(
+      availableExchanges
+        .map((item) => item.trim().toUpperCase().replace(/-/g, '_'))
+        .filter((item) => Boolean(item) && item !== 'ALL'),
+    ),
+  );
 }
 
 export function formatMarketMoversAllExchangesLabel(
   availableExchanges: readonly string[],
 ): string {
-  const unique =
-    availableExchanges.length > 0
-      ? availableExchanges
-      : DEFAULT_MARKET_MOVERS_EXCHANGES;
-  if (unique.length === 2) {
-    return `${unique[0]} + ${unique[1]}`;
+  if (availableExchanges.length === 2) {
+    return `${availableExchanges[0]} + ${availableExchanges[1]}`;
   }
-  if (unique.length > 2) {
-    return `All Exchanges (${unique.length})`;
+  if (availableExchanges.length > 2) {
+    return `All Exchanges (${availableExchanges.length})`;
   }
   return 'All Exchanges';
 }
 
 export function formatMarketMoversExchangeLabel(
   exchange: SymbolExchangeFilter,
-  availableExchanges: readonly string[] = DEFAULT_MARKET_MOVERS_EXCHANGES,
+  availableExchanges: readonly string[] = [],
 ): string {
   return exchange === 'all'
     ? formatMarketMoversAllExchangesLabel(availableExchanges)
@@ -61,9 +62,7 @@ export function formatMarketMoversExchangeLabel(
 }
 
 export function useMarketMoversExchanges(activeDatabasePath?: string | null): string[] {
-  const [availableExchanges, setAvailableExchanges] = useState<string[]>([
-    ...DEFAULT_MARKET_MOVERS_EXCHANGES,
-  ]);
+  const [availableExchanges, setAvailableExchanges] = useState<string[]>([]);
 
   useEffect(() => {
     let active = true;
@@ -73,22 +72,20 @@ export function useMarketMoversExchanges(activeDatabasePath?: string | null): st
         .listExchanges()
         .then((exchanges) => {
           if (!active) return;
-          const cleaned = Array.from(
-            new Set(
-              (exchanges ?? [])
-                .map((item) => item.trim().toUpperCase().replace(/-/g, '_'))
-                .filter((item) => Boolean(item) && item !== 'ALL'),
-            ),
-          );
-          setAvailableExchanges(
-            cleaned.length > 0 ? cleaned : [...DEFAULT_MARKET_MOVERS_EXCHANGES],
-          );
+          const cleaned = buildMarketMoversExchangeOptions(exchanges ?? []);
+          setAvailableExchanges(cleaned);
+          if (cleaned.length > 0 || Boolean(activeDatabasePath)) {
+            const currentExchange = useMarketMoversStore.getState().settings.exchange;
+            if (currentExchange !== 'all' && !cleaned.includes(currentExchange)) {
+              useMarketMoversStore.getState().setSettings({ exchange: 'all' });
+            }
+          }
         })
         .catch(() => {
-          if (active) setAvailableExchanges([...DEFAULT_MARKET_MOVERS_EXCHANGES]);
+          if (active) setAvailableExchanges([]);
         });
     } else {
-      setAvailableExchanges([...DEFAULT_MARKET_MOVERS_EXCHANGES]);
+      setAvailableExchanges([]);
     }
     return () => {
       active = false;

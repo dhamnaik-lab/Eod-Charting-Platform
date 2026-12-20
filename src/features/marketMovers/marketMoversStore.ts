@@ -19,7 +19,7 @@ const SETTINGS_KEY = 'eod-chart.market-movers.settings.v2';
 const EXCHANGE_IDENTIFIER_PATTERN = /^[A-Za-z0-9][A-Za-z0-9_-]{0,31}$/;
 
 const DEFAULT_SETTINGS: MarketMoversFilterSettings = {
-  exchange: 'NSE',
+  exchange: 'all',
   universeId: 'all-equity',
   resultCount: 10,
   minPrice: 10,
@@ -28,11 +28,11 @@ const DEFAULT_SETTINGS: MarketMoversFilterSettings = {
 };
 
 function sanitizeExchange(raw: unknown): SymbolExchangeFilter {
-  if (typeof raw !== 'string') return 'NSE';
+  if (typeof raw !== 'string') return 'all';
   const trimmed = raw.trim();
-  if (!trimmed) return 'NSE';
+  if (!trimmed) return 'all';
   if (trimmed.toLowerCase() === 'all') return 'all';
-  if (!EXCHANGE_IDENTIFIER_PATTERN.test(trimmed)) return 'NSE';
+  if (!EXCHANGE_IDENTIFIER_PATTERN.test(trimmed)) return 'all';
   return trimmed.toUpperCase().replace(/-/g, '_');
 }
 

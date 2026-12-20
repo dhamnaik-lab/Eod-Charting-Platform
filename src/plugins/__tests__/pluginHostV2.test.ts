@@ -292,6 +292,9 @@ describe('Phase 1-D PluginHost v2 extension points', () => {
     const nseProfile = resolveExchangeProfile('NSE');
     expect(nseProfile.volumeUnitScheme).toBe('indian');
     expect(nseProfile.timezoneLabel).toBe('IST');
+    expect(nseProfile.defaultScannerSeriesFilter).toBe('nseEquity');
+    expect(nseProfile.excludedSearchSymbolSuffixes).toEqual([]);
+    expect(resolveExchangeProfile('BSE').excludedSearchSymbolSuffixes).toEqual(['#']);
     expect(resolveExchangeProfile('NSE_INDEX').suppressPrevCloseFallback).toBe(true);
 
     // Generic international market defaults to metric / USD / UTC
@@ -299,6 +302,11 @@ describe('Phase 1-D PluginHost v2 extension points', () => {
     expect(genericNasdaq.volumeUnitScheme).toBe('metric');
     expect(genericNasdaq.numberLocale).toBe('en-US');
     expect(genericNasdaq.timezoneLabel).toBe('UTC');
+    expect(genericNasdaq.excludedSearchSymbolSuffixes).toEqual([]);
+    expect(genericNasdaq.defaultScannerSeriesFilter).toBe('all');
+    const genericCrypto = resolveExchangeProfile('CRYPTO');
+    expect(genericCrypto.excludedSearchSymbolSuffixes).toEqual([]);
+    expect(genericCrypto.defaultScannerSeriesFilter).toBe('all');
 
     // Volume formatting for both schemes
     expect(formatVolume(12_500_000, 'indian')).toBe('1.25 Cr');

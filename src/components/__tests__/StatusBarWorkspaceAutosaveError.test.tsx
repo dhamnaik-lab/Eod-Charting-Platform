@@ -40,6 +40,6 @@ describe('B07 workspace autosave error visibility', () => {
     const markup = renderToStaticMarkup(createElement(StatusBar));
     expect(markup).not.toContain('Workspace save failed');
     expect(markup).toContain('No DB');
-    expect(markup).toContain('IST');
+    expect(markup).toContain('UTC');
   });
 });

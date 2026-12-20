@@ -1,5 +1,5 @@
 import type { ComponentType, LazyExoticComponent } from 'react';
-import type { InvokePluginCommandOptions } from '@/platform/types';
+import type { InvokePluginCommandOptions, SymbolSeriesFilter } from '@/platform/types';
 
 export type PluginType = 'indicator' | 'scanner' | 'forecast' | 'data-import' | 'ui-window';
 
@@ -168,6 +168,8 @@ export interface ExchangeProfileContribution {
   timezone?: string;
   timezoneLabel?: string;
   defaultSeriesFilters?: string[];
+  excludedSearchSymbolSuffixes?: readonly string[];
+  defaultScannerSeriesFilter?: SymbolSeriesFilter;
   suppressPrevCloseFallback?: boolean;
   corporateActionEventTypes?: readonly string[];
   settlementCloseNote?: (
