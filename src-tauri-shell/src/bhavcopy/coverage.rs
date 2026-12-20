@@ -290,19 +290,19 @@ fn classify_group(
     hybrid: bool,
 ) -> AppResult<BTreeMap<u32, Existing>> {
     let dates = members.keys().copied().collect::<BTreeSet<_>>();
-    let aliases = if exchange == "NSE_INDEX" {
+    let aliases: Vec<String> = if exchange == "NSE_INDEX" {
         nse_index_alias_family(symbol)
-            .map(|family| family.symbols.to_vec())
-            .unwrap_or_else(|| vec![symbol])
+            .map(|family| family.symbols)
+            .unwrap_or_else(|| vec![symbol.to_string()])
     } else {
-        vec![symbol]
+        vec![symbol.to_string()]
     };
     let mut binary_seen = HashSet::new();
     let mut sql_seen = HashSet::new();
     let mut conflicts = HashSet::new();
     let mut alias_volumes = HashMap::<u32, u64>::new();
     for alias in aliases {
-        let (scale, records) = reader.read(connection, root, exchange, alias, &dates)?;
+        let (scale, records) = reader.read(connection, root, exchange, alias.as_str(), &dates)?;
         for (date, record) in records {
             binary_seen.insert(date);
             if exchange == "NSE_INDEX"
@@ -317,7 +317,7 @@ fn classify_group(
             }
         }
         if hybrid {
-            for (date, row) in sql_rows(connection, exchange, alias, &dates)? {
+            for (date, row) in sql_rows(connection, exchange, alias.as_str(), &dates)? {
                 sql_seen.insert(date);
                 if exchange == "NSE_INDEX"
                     && row.volume >= 0

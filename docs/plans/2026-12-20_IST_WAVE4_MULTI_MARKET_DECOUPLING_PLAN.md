@@ -30,7 +30,7 @@ Scope: Remaining deferred backend decoupling findings from the [Wave 3 plan](202
 ### Wave 4B-1 — Trading Calendar & Symbol/Index Alias Seams (PR 2)
 - **Session cutoff (`symbol_search.rs:337-362`):** Extend `ExchangeCalendarProvider` with default method `recent_session_cutoff(&self, db: &dyn ReadOnlyDb, exchange: &str, latest: &str, sessions: u32) -> PluginResult<Option<String>>` (`Ok(None)` default) plus a minimal date-lookup helper on `ReadOnlyDb`. Move `SELECT trade_date FROM bhavcopy_coverage_v1 ...` into `india-bhavcopy`; keep `calendar_cutoff` fallback in core.
 - **Index aliases (`index_aliases.rs:14-110`):** Add default method `resolve_index_alias_family(&self, exchange: &str, symbol: &str) -> Option<IndexAliasFamilyV1>` on `SymbolResolutionProvider` and drop the duplicated `#[cfg(not(feature = "plugin-india-ca"))]` `NSE_INDEX_FAMILIES` table from core.
-- **Decision gate — BSE `#` fallback (`eod_data.rs:743-755`):** `same_chart_settlement` already delegates to `symbol_resolver().same_history_partition(...)`; decide whether to retain the 1-line fallback for lean-build legacy BSE DBs or gate under `plugin-india-ca`.
+- **Decision gate — BSE `#` fallback (`eod_data.rs:743-755`):** **Resolved (20 December 2026 IST):** retain the 1-line read-only fallback (`exchange != "BSE" || requested.ends_with('#') == candidate.ends_with('#')`) so lean builds remain safe on legacy BSE databases without modifying `eod_data.rs`.
 - **Verification Gate:** `rustfmt --check`, default + `--no-default-features --features custom-protocol` `cargo check`, `symbol_search::tests`, `index_aliases::tests`, `eod_data::tests`.
 
 ### Wave 4B-2 — Host Lifecycle, Watchlist URLs & Fail-Closed Admission (PR 3)

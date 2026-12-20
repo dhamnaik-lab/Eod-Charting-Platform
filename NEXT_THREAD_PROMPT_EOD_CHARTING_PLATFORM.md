@@ -1,8 +1,8 @@
 ## Multi-market decoupling (Waves 1–4) — 20 December 2026 IST
 
-- **Completed:** Wave 1 (`ffb8c150`, PR `#298`), Wave 2 (`4667d569`, PR `#299`), Wave 3 (`b99fc267`, PR `#300`, 9/9 CI PASS, portable build `20261220.142854`, `main @ 251c0caa`). Wave 4 roadmap saved and **Wave 4A (F-09 + F-10)** implemented & verified on branch `feat/wave4a-multi-market-decoupling` (committed on `feat/wave4a-multi-market-decoupling`; 0 warnings, `280 passed` shell lib + `4` SDK + `10` bhavcopy crate tests + `typecheck:renderer` PASS). [Wave 4 Plan](docs/plans/2026-12-20_IST_WAVE4_MULTI_MARKET_DECOUPLING_PLAN.md) · [Wave 4A Record](docs/changes/2026-12-20_WAVE4A_MULTI_MARKET_DECOUPLING.md)
+- **Completed:** Wave 1 (`ffb8c150`, PR `#298`), Wave 2 (`4667d569`, PR `#299`), Wave 3 (`b99fc267`, PR `#300`, 9/9 CI PASS, portable build `20261220.142854`), and Wave 4A (`4083ab83`, PR `#301`, `main @ 4083ab83`). **Wave 4B-1** (calendar session cutoff & index alias seams; 1-line read-only BSE `#` fallback retained) is implemented & verified on `feat/wave4b1-multi-market-decoupling` (committed, ready for PR; 0 warnings, `65 passed; 0 failed; 1 ignored`). [Wave 4 Plan](docs/plans/2026-12-20_IST_WAVE4_MULTI_MARKET_DECOUPLING_PLAN.md) · [Wave 4B-1 Record](docs/changes/2026-12-20_WAVE4B1_MULTI_MARKET_DECOUPLING.md)
 - **Running:** none.
-- **Next:** Push `feat/wave4a-multi-market-decoupling`, open PR/merge; then decide whether to start **Wave 4B-1** (`symbol_search.rs` session cutoff, `index_aliases.rs`, BSE `#` fallback gate), Wave 4B-2, or Wave 4B-3 (F-11). Live on-screen Windows smoke check on `CRYPTO`/`NASDAQ` and mixed `NSE` + `CRYPTO` DBs remains open (rebuild portable to exercise Wave 4A).
+- **Next:** Push `feat/wave4b1-multi-market-decoupling`, open PR/merge; then decide on **Wave 4B-2** (`main.rs` background work probe & watchlist URLs, `plugin_host.rs` generic fail-closed admission) and optional **Wave 4B-3** (F-11). Portable rebuild needed to exercise Wave 4A/4B-1 on Windows.
 
 ## Corporate Actions independent operation — 18 December 2026 IST
 

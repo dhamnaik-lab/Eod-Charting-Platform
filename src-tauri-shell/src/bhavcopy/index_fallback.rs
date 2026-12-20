@@ -252,9 +252,9 @@ fn existing_rows(
     let root = database.parent().ok_or("Missing database folder")?;
     let mut existing = Existing::new();
     for symbol in symbols {
-        let aliases: Vec<&str> = nse_index_alias_family(symbol)
-            .map(|f| f.symbols.to_vec())
-            .unwrap_or_else(|| vec![symbol.as_str()]);
+        let aliases: Vec<String> = nse_index_alias_family(symbol)
+            .map(|f| f.symbols)
+            .unwrap_or_else(|| vec![symbol.clone()]);
         for alias in aliases {
             // The full filename owns the identity; never use the truncated header
             // as a lookup key (different long names can share all 32 bytes).
@@ -271,7 +271,7 @@ fn existing_rows(
                 let header_symbol = &alias[..alias.len().min(32)];
                 let owned = alias.len() <= 32 || connection.query_row(
                     "SELECT EXISTS(SELECT 1 FROM instruments WHERE symbol=?1 COLLATE BINARY AND exchange='NSE_INDEX')",
-                    [alias], |r| r.get::<_, bool>(0),
+                    [alias.as_str()], |r| r.get::<_, bool>(0),
                 ).map_err(|e| e.to_string())?;
                 if file.header.symbol != header_symbol
                     || !owned
@@ -299,7 +299,7 @@ fn existing_rows(
             if !binary {
                 let mut stmt = connection.prepare("SELECT date, open, high, low, close, volume FROM eod_prices WHERE exchange='NSE_INDEX' AND symbol=?1 AND date BETWEEN ?2 AND ?3").map_err(|e| e.to_string())?;
                 let rows = stmt
-                    .query_map(params![alias, from, to], |r| {
+                    .query_map(params![alias.as_str(), from, to], |r| {
                         Ok((
                             r.get::<_, String>(0)?,
                             [r.get::<_, f64>(1)?, r.get(2)?, r.get(3)?, r.get(4)?],

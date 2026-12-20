@@ -1,4 +1,5 @@
 use chrono::{Duration, NaiveDate};
+use eod_plugin_sdk::v1::{PluginError, PluginResult, ReadOnlyDb};
 use rusqlite::{params, Connection};
 use std::collections::{HashMap, HashSet};
 use std::path::Path;
@@ -332,24 +333,91 @@ fn list_recently_traded_symbols_internal(
     })
 }
 
-/// The `sessions`-th most recent trading date on or before `latest`, from the bhavcopy
-/// coverage receipts. None when the table is missing or holds fewer sessions.
+fn is_valid_sql_identifier(name: &str) -> bool {
+    let mut chars = name.chars();
+    match chars.next() {
+        Some(first) if first.is_ascii_alphabetic() || first == '_' => {
+            chars.all(|ch| ch.is_ascii_alphanumeric() || ch == '_')
+        }
+        _ => false,
+    }
+}
+
+struct SqliteSessionLookup<'a>(&'a Connection);
+
+impl ReadOnlyDb for SqliteSessionLookup<'_> {
+    fn lookup_external_id(
+        &self,
+        _exchange: &str,
+        _symbol: &str,
+        _id_kind: &str,
+    ) -> PluginResult<Option<String>> {
+        Ok(None)
+    }
+
+    fn list_related_symbols(&self, _exchange: &str, _symbol: &str) -> PluginResult<Vec<String>> {
+        Ok(Vec::new())
+    }
+
+    fn lookup_exchange_session_date(
+        &self,
+        table: &str,
+        exchange: &str,
+        latest: &str,
+        offset: u32,
+    ) -> PluginResult<Option<String>> {
+        if !is_valid_sql_identifier(table) {
+            return Err(PluginError::invalid_input(format!(
+                "Invalid session coverage table identifier: '{table}'"
+            )));
+        }
+        let sql = format!(
+            "SELECT trade_date FROM {table}
+             WHERE exchange = ?1 AND trade_date <= ?2
+             ORDER BY trade_date DESC
+             LIMIT 1 OFFSET ?3"
+        );
+        Ok(self
+            .0
+            .query_row(&sql, params![exchange, latest, i64::from(offset)], |row| {
+                row.get::<_, String>(0)
+            })
+            .ok())
+    }
+}
+
+/// The `sessions`-th most recent trading date on or before `latest`, resolved through the
+/// exchange's registered calendar provider. None when no provider owns the exchange or the
+/// provider's coverage table is missing or holds fewer sessions.
 fn session_cutoff(
     connection: &Connection,
     exchange: &str,
     latest: &str,
     sessions: u32,
 ) -> Option<String> {
-    connection
-        .query_row(
-            "SELECT trade_date FROM bhavcopy_coverage_v1
-             WHERE exchange = ?1 AND trade_date <= ?2
-             ORDER BY trade_date DESC
-             LIMIT 1 OFFSET ?3",
-            params![exchange, latest, i64::from(sessions) - 1],
-            |row| row.get::<_, String>(0),
-        )
+    crate::india_plugins::register_builtin_plugins();
+    session_cutoff_with_registry(
+        connection,
+        crate::plugin_host::global_registry(),
+        exchange,
+        latest,
+        sessions,
+    )
+}
+
+fn session_cutoff_with_registry(
+    connection: &Connection,
+    registry: &crate::plugin_host::BackendPluginRegistry,
+    exchange: &str,
+    latest: &str,
+    sessions: u32,
+) -> Option<String> {
+    let plugin = registry.calendar_plugin(exchange)?;
+    let provider = plugin.calendar_provider()?;
+    provider
+        .recent_session_cutoff(&SqliteSessionLookup(connection), exchange, latest, sessions)
         .ok()
+        .flatten()
 }
 
 /// Fallback without coverage receipts: about `sessions` weekdays back from `latest`
@@ -1507,5 +1575,120 @@ mod tests {
         let none = HashMap::new();
         let result = list_recently_traded_symbols_internal(&conn, &input, &none).unwrap();
         assert_eq!(listed_keys(&result), vec!["NASDAQ:BABA".to_string()]);
+    }
+
+    #[test]
+    fn wave4b1_session_cutoff_delegates_to_registered_calendar_provider_for_non_india_exchange() {
+        use eod_plugin_sdk::v1::{
+            EodBackendPlugin, ExchangeCalendarProvider, HostContext, PluginManifestV1,
+            TradingDayStatus, HOST_API_VERSION_V1,
+        };
+        use serde_json::Value;
+        use std::sync::Arc;
+
+        struct UsCalendarProvider;
+
+        impl ExchangeCalendarProvider for UsCalendarProvider {
+            fn supported_exchanges(&self) -> &[&str] {
+                &["NASDAQ"]
+            }
+
+            fn classify_date(
+                &self,
+                _exchange: &str,
+                _trade_date: &str,
+            ) -> PluginResult<TradingDayStatus> {
+                Ok(TradingDayStatus::TradingDay)
+            }
+
+            fn recent_session_cutoff(
+                &self,
+                db: &dyn ReadOnlyDb,
+                exchange: &str,
+                latest: &str,
+                sessions: u32,
+            ) -> PluginResult<Option<String>> {
+                db.lookup_exchange_session_date(
+                    "us_session_coverage",
+                    exchange,
+                    latest,
+                    sessions.saturating_sub(1),
+                )
+            }
+        }
+
+        struct UsCalendarPlugin {
+            manifest: PluginManifestV1,
+            calendar: UsCalendarProvider,
+        }
+
+        impl EodBackendPlugin for UsCalendarPlugin {
+            fn manifest(&self) -> &PluginManifestV1 {
+                &self.manifest
+            }
+
+            fn handle_command(
+                &self,
+                _ctx: &HostContext<'_>,
+                action: &str,
+                _payload: Value,
+            ) -> PluginResult<Value> {
+                Err(PluginError::unsupported_action(self.manifest.id, action))
+            }
+
+            fn calendar_provider(&self) -> Option<&dyn ExchangeCalendarProvider> {
+                Some(&self.calendar)
+            }
+        }
+
+        let conn = setup_symbol_filter_db();
+        conn.execute(
+            "CREATE TABLE us_session_coverage (exchange TEXT NOT NULL, trade_date TEXT NOT NULL)",
+            [],
+        )
+        .unwrap();
+        for date in ["2026-12-01", "2026-12-03", "2026-12-04"] {
+            conn.execute(
+                "INSERT INTO us_session_coverage (exchange, trade_date) VALUES ('NASDAQ', ?)",
+                params![date],
+            )
+            .unwrap();
+        }
+
+        let registry = crate::plugin_host::BackendPluginRegistry::new();
+        registry
+            .register_plugin(Arc::new(UsCalendarPlugin {
+                manifest: PluginManifestV1 {
+                    id: "us-calendar-test",
+                    name: "US Calendar Test",
+                    version: "0.1.0",
+                    host_api: HOST_API_VERSION_V1,
+                    menus: vec![],
+                    managed_db_dirs: vec![],
+                    protected_settings: vec![],
+                    mutating_actions: vec![],
+                },
+                calendar: UsCalendarProvider,
+            }))
+            .unwrap();
+
+        assert_eq!(
+            session_cutoff_with_registry(&conn, &registry, "NASDAQ", "2026-12-04", 2).as_deref(),
+            Some("2026-12-03")
+        );
+        assert_eq!(
+            session_cutoff_with_registry(&conn, &registry, "CRYPTO", "2026-12-04", 2),
+            None
+        );
+        let lookup = SqliteSessionLookup(&conn);
+        let err = lookup
+            .lookup_exchange_session_date(
+                "us_session_coverage; DROP TABLE instruments",
+                "NASDAQ",
+                "2026-12-04",
+                0,
+            )
+            .unwrap_err();
+        assert_eq!(err.code, "PLUGIN_INVALID_INPUT");
     }
 }

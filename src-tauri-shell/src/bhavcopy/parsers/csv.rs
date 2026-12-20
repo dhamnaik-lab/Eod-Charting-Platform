@@ -616,7 +616,7 @@ pub fn normalize_index_key(name: &str) -> String {
 pub fn map_index_symbol(name: &str) -> String {
     let normalized = normalize_index_key(name);
     if let Some(family) = crate::database::index_aliases::nse_index_alias_family(&normalized) {
-        return family.canonical.to_string();
+        return family.canonical;
     }
     match normalized.as_str() {
         "NIFTY50" | "SPCNXNIFTY" | "CNXNIFTY" => "NIFTY".to_string(),
