@@ -1,13 +1,13 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { getDesktopApi, type QuoteDeleteProgressEvent, type QuoteInput, type QuoteRow } from '@/platform';
 import { useActionConfirmation } from '@/components/common/useActionConfirmation';
 import { FloatingWindow } from '@/components/FloatingWindow';
 import { useWindowStore } from '@/store/windowStore';
 import {
-  QUOTE_EDITOR_EXCHANGE_OPTIONS,
   QUOTE_EDITOR_TABLE_CELL_STYLE,
-  formatQuoteEditorAllLoadSummary,
   buildAllExchangeDeleteConfirmation,
+  buildQuoteEditorExchangeOptions,
+  formatQuoteEditorAllLoadSummary,
   normalizeQuoteEditorExchangeScope,
   quoteEditorExchangeLabel,
   resolveQuoteEditorWriteExchange,
@@ -65,6 +65,7 @@ export function QuoteEditorDialog({
 
   const [symbol, setSymbol] = useState(activeInstrument?.symbol ?? '');
   const [exchange, setExchange] = useState(activeInstrument?.exchange ?? 'ALL');
+  const [availableExchanges, setAvailableExchanges] = useState<string[]>([]);
   const [selectedQuoteExchange, setSelectedQuoteExchange] = useState<string | null>(null);
   const [mode, setMode] = useState<QuoteEditorMode>(initialQuoteEditorMode);
   const [quotes, setQuotes] = useState<QuoteRow[]>([]);
@@ -130,6 +131,44 @@ export function QuoteEditorDialog({
     }
   }, [openRequestCount, openWindow, focusWindow]);
 
+  useEffect(() => {
+    if (!hasDatabase || !api || typeof api.listExchanges !== 'function') {
+      setAvailableExchanges([]);
+      return undefined;
+    }
+
+    let active = true;
+    void api
+      .listExchanges()
+      .then((exchanges) => {
+        if (!active) {
+          return;
+        }
+        const cleaned = Array.from(
+          new Set(
+            (exchanges ?? [])
+              .map((item) => normalizeQuoteEditorExchangeScope(item))
+              .filter((item): item is string => Boolean(item) && item !== 'ALL'),
+          ),
+        );
+        setAvailableExchanges(cleaned);
+      })
+      .catch(() => {
+        if (active) {
+          setAvailableExchanges([]);
+        }
+      });
+
+    return () => {
+      active = false;
+    };
+  }, [api, hasDatabase, openRequestCount]);
+
+  const exchangeOptions = useMemo(
+    () => buildQuoteEditorExchangeOptions(availableExchanges, exchange),
+    [availableExchanges, exchange],
+  );
+
   const switchQuoteEditorMode = (nextMode: QuoteEditorMode) => {
     if (nextMode === mode) {
       return;
@@ -149,8 +188,16 @@ export function QuoteEditorDialog({
 
     if (nextMode === 'currentSymbolAllQuotes') {
       setSymbol(activeInstrument?.symbol ?? '');
+      const activeExchange = activeInstrument?.exchange
+        ? normalizeQuoteEditorExchangeScope(activeInstrument.exchange)
+        : null;
       const currentScope = normalizeQuoteEditorExchangeScope(exchange);
-      setExchange(activeInstrument?.exchange ?? (currentScope && currentScope !== 'ALL' ? currentScope : 'NSE'));
+      setExchange(
+        (activeExchange && activeExchange !== 'ALL' ? activeExchange : null) ??
+          (currentScope && currentScope !== 'ALL' ? currentScope : null) ??
+          availableExchanges[0] ??
+          'ALL',
+      );
       setForm(createEmptyQuoteForm());
       return;
     }
@@ -218,7 +265,7 @@ export function QuoteEditorDialog({
               ? formatQuoteEditorAllLoadSummary(
                   form.date,
                   rows.length,
-                  summarizeQuoteEditorRowsByExchange(rows),
+                  summarizeQuoteEditorRowsByExchange(rows, availableExchanges),
                 )
               : `Loaded ${rows.length} quotes for ${form.date}.`,
         );
@@ -361,7 +408,9 @@ export function QuoteEditorDialog({
 
         if (
           normalizedExchange === 'ALL' &&
-          !await confirmation.confirm(buildAllExchangeDeleteConfirmation(fromDate, toDate))
+          !await confirmation.confirm(
+            buildAllExchangeDeleteConfirmation(fromDate, toDate, availableExchanges),
+          )
         ) {
           setStatus('Delete cancelled.');
           return;
@@ -394,7 +443,8 @@ export function QuoteEditorDialog({
           await onRefresh();
           if (
             activeInstrument &&
-            (normalizedExchange === 'ALL' || activeInstrument.exchange.toUpperCase() === normalizedExchange)
+            (normalizedExchange === 'ALL' ||
+              normalizeQuoteEditorExchangeScope(activeInstrument.exchange) === normalizedExchange)
           ) {
             await onReloadInstrument(activeInstrument.symbol, activeInstrument.exchange, {
               forceReload: true,
@@ -572,7 +622,7 @@ export function QuoteEditorDialog({
                   style={utilityExchangeInputStyle}
                   aria-label="Quote Editor exchange filter"
                 >
-                  {QUOTE_EDITOR_EXCHANGE_OPTIONS.map((option) => (
+                  {exchangeOptions.map((option) => (
                     <option key={option.value} value={option.value}>
                       {option.label}
                     </option>
@@ -818,9 +868,13 @@ function createEmptyQuoteForm(date = todayIso()): QuoteFormState {
 }
 
 function buildQuotePayload(symbol: string, exchange: string, form: QuoteFormState): QuoteInput {
+  const normalizedExchange = normalizeQuoteEditorExchangeScope(exchange);
+  if (!normalizedExchange || normalizedExchange === 'ALL') {
+    throw new Error('A concrete exchange is required before saving a quote.');
+  }
   return {
     symbol: symbol.trim().toUpperCase(),
-    exchange: exchange.trim().toUpperCase() || 'NSE',
+    exchange: normalizedExchange,
     date: form.date,
     open: Number(form.open),
     high: Number(form.high),

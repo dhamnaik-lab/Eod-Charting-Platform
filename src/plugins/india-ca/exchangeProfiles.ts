@@ -50,7 +50,7 @@ export const BUILT_IN_INDIA_EXCHANGE_PROFILES: Readonly<Record<string, ExchangeP
     volumeUnitScheme: 'indian',
     timezone: 'Asia/Kolkata',
     timezoneLabel: 'IST',
-    defaultSeriesFilters: [],
+    defaultSeriesFilters: ['A', 'B', 'EQ', 'M', 'MT', 'T', 'X', 'XT'],
     suppressPrevCloseFallback: false,
     settlementCloseNote: bseSettlementCloseNote,
     corporateActionEventTypes: EQUITY_EVENT_TYPES,

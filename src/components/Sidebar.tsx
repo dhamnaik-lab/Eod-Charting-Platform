@@ -1,5 +1,5 @@
-import { usePluginActive } from '@/plugins/hostRuntime';
-import { memo, useMemo, useState, useRef, useCallback, useEffect } from 'react';
+import { pluginHost, usePluginActive } from '@/plugins/hostRuntime';
+import { memo, useMemo, useState, useRef, useCallback, useEffect, useSyncExternalStore } from 'react';
 import { format, parseISO } from 'date-fns';
 
 /** Short timezone label appended to sync timestamps, e.g. " IST". Empty string if unavailable. */
@@ -18,6 +18,24 @@ import { shallow } from 'zustand/shallow';
 import { getDesktopApi, type InstrumentSummary, type SymbolExchangeFilter, type Watchlist } from '@/platform';
 import { getSymbolFilterVisibility } from '@/features/watchlists/symbolFilterVisibility';
 import { getSidebarListWindow } from '@/features/watchlists/sidebarListWindow';
+import {
+  buildInitialSelectedSeriesFilters,
+  compareSeriesValues,
+  countSymbolsByExchange,
+  createDefaultSeriesPreferences,
+  createSeriesSettingsDraft,
+  filterSymbolBrowserItemsByExchange,
+  formatSymbolBrowserCount,
+  normalizeSeriesList,
+  normalizeSeriesPreferences,
+  normalizeSeriesValue,
+  normalizeSidebarExchangeList,
+  orderSymbolBrowserItems,
+  resolveActiveSidebarExchangeFilter,
+  resolveSelectedSeriesFiltersForExchange,
+  type SymbolSeriesPreferences,
+  type SymbolSeriesSettingsDraft,
+} from '@/features/watchlists/sidebarExchangeScope';
 import { INDICATOR_CATALOG, INDICATOR_SUBCATEGORIES, getIndicatorSubcategory } from '@/indicators/catalog';
 import { readFavoriteIndicatorIds, writeFavoriteIndicatorIds, toggleFavoriteIndicatorId, subscribeFavoriteIndicatorUpdates } from '@/indicators/indicatorFavoritesService';
 import { WatchlistNameDialog } from '@/components/WatchlistDialogs';
@@ -36,21 +54,11 @@ const SIDEBAR_PANELS: Array<{ id: SidebarPanel; label: string; railLabel: string
   { id: 'watchlist', label: 'Watchlist', railLabel: 'WL' },
   { id: 'market-movers', label: 'Market Movers', railLabel: 'MOV' },
 ];
-const DEFAULT_SIDEBAR_EXCHANGES = ['NSE', 'BSE'];
-
 const SCROLL_INDEX = ['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H', 'I', 'J', 'K', 'L', 'M', 'N', 'O', 'P', 'Q', 'R', 'S', 'T', 'U', 'V', 'W', 'X', 'Y', 'Z', '0-9'];
 const EMPTY_WATCHLISTS: Watchlist[] = [];
 const EMPTY_ITEMS: InstrumentSummary[] = [];
-const DEFAULT_NSE_SERIES_FILTERS = ['BE', 'BZ', 'EQ', 'SM', 'ST', 'SZ'];
-const DEFAULT_BSE_SERIES_FILTERS = ['A', 'B', 'EQ', 'M', 'MT', 'T', 'X', 'XT'];
 const SYMBOL_SERIES_PREFERENCES_KEY = 'eod-chart.sidebar.symbolSeriesPreferences.v1';
 const RECENT_SYMBOLS_STORAGE_KEY = 'eod-chart.sidebar.recentlyViewedSymbols.v1';
-const DEFAULT_SELECTED_SERIES_FILTERS: Record<SymbolExchangeFilter, string[]> = {
-  NSE: DEFAULT_NSE_SERIES_FILTERS,
-  BSE: DEFAULT_BSE_SERIES_FILTERS,
-  all: [],
-};
-const SYMBOL_SERIES_SETTING_EXCHANGES: SymbolExchangeFilter[] = ['NSE', 'BSE', 'all'];
 type SymbolLifecycleFilter = 'OLD_SYMBOL' | 'DELISTED' | 'SUSPENDED' | 'UNKNOWN_INACTIVE';
 const SYMBOL_LIFECYCLE_FILTER_OPTIONS: Array<{ value: SymbolLifecycleFilter; label: string; hint: string }> = [
   { value: 'OLD_SYMBOL', label: 'Old symbols', hint: 'renamed' },
@@ -128,28 +136,6 @@ interface LifecycleFilterOption {
   count: number;
 }
 
-interface SymbolSeriesPreferences {
-  visibleSeriesByExchange: Partial<Record<SymbolExchangeFilter, string[]>>;
-  defaultSelectedSeriesByExchange: Partial<Record<SymbolExchangeFilter, string[]>>;
-  selectedSeriesByExchange?: Partial<Record<SymbolExchangeFilter, string[]>>;
-}
-
-interface SymbolSeriesSettingsDraft {
-  visibleSeriesByExchange: Record<SymbolExchangeFilter, string[]>;
-  defaultSelectedSeriesByExchange: Record<SymbolExchangeFilter, string[]>;
-}
-
-function createDefaultSeriesPreferences(): SymbolSeriesPreferences {
-  return {
-    visibleSeriesByExchange: {},
-    defaultSelectedSeriesByExchange: {
-      NSE: [...DEFAULT_SELECTED_SERIES_FILTERS.NSE],
-      BSE: [...DEFAULT_SELECTED_SERIES_FILTERS.BSE],
-      all: [...DEFAULT_SELECTED_SERIES_FILTERS.all],
-    },
-  };
-}
-
 function readStoredSeriesPreferences(): SymbolSeriesPreferences {
   if (typeof window === 'undefined') {
     return createDefaultSeriesPreferences();
@@ -173,122 +159,6 @@ function writeStoredSeriesPreferences(preferences: SymbolSeriesPreferences): voi
   }
 
   window.localStorage.setItem(SYMBOL_SERIES_PREFERENCES_KEY, JSON.stringify(preferences));
-}
-
-function normalizeSeriesPreferences(value: Partial<SymbolSeriesPreferences>): SymbolSeriesPreferences {
-  return {
-    visibleSeriesByExchange: normalizeSeriesRecord(value.visibleSeriesByExchange, {}),
-    defaultSelectedSeriesByExchange: normalizeSeriesRecord(
-      value.defaultSelectedSeriesByExchange,
-      DEFAULT_SELECTED_SERIES_FILTERS,
-    ),
-    selectedSeriesByExchange: value.selectedSeriesByExchange
-      ? normalizeSeriesRecord(value.selectedSeriesByExchange, {})
-      : undefined,
-  };
-}
-
-function normalizeSeriesRecord(
-  value: Partial<Record<SymbolExchangeFilter, string[]>> | undefined,
-  fallback: Partial<Record<SymbolExchangeFilter, string[]>>,
-): Partial<Record<SymbolExchangeFilter, string[]>> {
-  const next: Partial<Record<SymbolExchangeFilter, string[]>> = {};
-  const keys = new Set<SymbolExchangeFilter>([
-    ...SYMBOL_SERIES_SETTING_EXCHANGES,
-    ...(Object.keys(fallback) as SymbolExchangeFilter[]),
-    ...(Object.keys(value ?? {}) as SymbolExchangeFilter[]),
-  ]);
-  keys.forEach((exchange) => {
-    const rawValues = value?.[exchange] ?? fallback[exchange];
-    if (rawValues) {
-      next[exchange] = normalizeSeriesList(rawValues);
-    }
-  });
-  return next;
-}
-
-function normalizeSeriesList(values: string[]): string[] {
-  return Array.from(new Set(values.map((value) => normalizeSeriesValue(value)).filter(Boolean))).sort(compareSeriesValues);
-}
-
-function buildInitialSelectedSeriesFilters(preferences: SymbolSeriesPreferences): Record<SymbolExchangeFilter, string[]> {
-  const selected = preferences.selectedSeriesByExchange;
-  const result: Record<SymbolExchangeFilter, string[]> = {
-    NSE: normalizeSeriesList(selected?.NSE ?? preferences.defaultSelectedSeriesByExchange.NSE ?? DEFAULT_SELECTED_SERIES_FILTERS.NSE),
-    BSE: normalizeSeriesList(selected?.BSE ?? preferences.defaultSelectedSeriesByExchange.BSE ?? DEFAULT_SELECTED_SERIES_FILTERS.BSE),
-    all: normalizeSeriesList(selected?.all ?? preferences.defaultSelectedSeriesByExchange.all ?? DEFAULT_SELECTED_SERIES_FILTERS.all),
-  };
-  const extraKeys = new Set<SymbolExchangeFilter>([
-    ...(Object.keys(preferences.defaultSelectedSeriesByExchange) as SymbolExchangeFilter[]),
-    ...(Object.keys(selected ?? {}) as SymbolExchangeFilter[]),
-  ]);
-  extraKeys.forEach((exchange) => {
-    if (!(exchange in result)) {
-      result[exchange] = normalizeSeriesList(
-        selected?.[exchange] ?? preferences.defaultSelectedSeriesByExchange[exchange] ?? [],
-      );
-    }
-  });
-  return result;
-}
-
-function createSeriesSettingsDraft(
-  preferences: SymbolSeriesPreferences,
-  items: InstrumentSummary[],
-  exchanges: readonly SymbolExchangeFilter[] = SYMBOL_SERIES_SETTING_EXCHANGES,
-): SymbolSeriesSettingsDraft {
-  const visibleSeriesByExchange: Record<SymbolExchangeFilter, string[]> = {
-    all: buildDraftVisibleSeries(preferences, items, 'all'),
-  };
-  const defaultSelectedSeriesByExchange: Record<SymbolExchangeFilter, string[]> = {
-    all: buildDraftDefaultSeries(preferences, items, 'all'),
-  };
-  exchanges.forEach((exchange) => {
-    visibleSeriesByExchange[exchange] = buildDraftVisibleSeries(preferences, items, exchange);
-    defaultSelectedSeriesByExchange[exchange] = buildDraftDefaultSeries(preferences, items, exchange);
-  });
-  return {
-    visibleSeriesByExchange,
-    defaultSelectedSeriesByExchange,
-  };
-}
-
-function buildDraftVisibleSeries(
-  preferences: SymbolSeriesPreferences,
-  items: InstrumentSummary[],
-  exchange: SymbolExchangeFilter,
-): string[] {
-  const knownSeries = collectSeriesForExchange(items, exchange);
-  const configured = preferences.visibleSeriesByExchange[exchange];
-  if (configured && configured.length > 0) {
-    return normalizeSeriesList([
-      ...configured,
-      ...(preferences.defaultSelectedSeriesByExchange[exchange] ?? []),
-      ...knownSeries,
-    ]);
-  }
-  return knownSeries;
-}
-
-function buildDraftDefaultSeries(
-  preferences: SymbolSeriesPreferences,
-  items: InstrumentSummary[],
-  exchange: SymbolExchangeFilter,
-): string[] {
-  const defaults =
-    preferences.defaultSelectedSeriesByExchange[exchange] ??
-    DEFAULT_SELECTED_SERIES_FILTERS[exchange] ??
-    [];
-  return normalizeSeriesList(defaults);
-}
-
-function collectSeriesForExchange(items: InstrumentSummary[], exchange: SymbolExchangeFilter): string[] {
-  const values = new Set<string>();
-  filterSymbolBrowserItemsByExchange(items, exchange).forEach((item) => {
-    values.add(normalizeSeriesValue(item.series));
-  });
-  (DEFAULT_SELECTED_SERIES_FILTERS[exchange] ?? []).forEach((series) => values.add(series));
-  return Array.from(values).sort(compareSeriesValues);
 }
 
 const SIDEBAR_RAIL_WIDTH = 34;
@@ -360,7 +230,7 @@ export function Sidebar({ width, collapsed, pinned, onToggleCollapse, onTogglePi
   );
   const activePanel = useWorkspaceStore((state) => state.sidebarPanel);
   const setActivePanel = useWorkspaceStore((state) => state.setSidebarPanel);
-  const [availableExchanges, setAvailableExchanges] = useState<string[]>(DEFAULT_SIDEBAR_EXCHANGES);
+  const [availableExchanges, setAvailableExchanges] = useState<string[]>([]);
   const [recentSymbols, setRecentSymbols] = useState<InstrumentSummary[]>(() => readStoredRecentSymbols());
   const [recentSectionCollapsed, setRecentSectionCollapsed] = useState(false);
   const [favoriteIndicatorIds, setFavoriteIndicatorIds] = useState<string[]>(readFavoriteIndicatorIds);
@@ -368,42 +238,45 @@ export function Sidebar({ width, collapsed, pinned, onToggleCollapse, onTogglePi
 
   useEffect(() => {
     let active = true;
+    const resetStaleFilter = (exchanges: readonly string[]) => {
+      const currentFilter = useChartStore.getState().symbolExchangeFilter;
+      const nextFilter = resolveActiveSidebarExchangeFilter(currentFilter, exchanges);
+      if (nextFilter !== currentFilter) {
+        setSymbolExchangeFilter(nextFilter);
+      }
+    };
+    if (!activeDatabasePath) {
+      setAvailableExchanges([]);
+      resetStaleFilter([]);
+      return () => {
+        active = false;
+      };
+    }
     const api = getDesktopApi() as { listExchanges?: () => Promise<string[]> } | null;
     if (typeof api?.listExchanges === 'function') {
       void api
         .listExchanges()
         .then((exchanges) => {
           if (!active) return;
-          const cleaned = Array.from(
-            new Set(
-              (exchanges ?? [])
-                .map((item) => normalizeSidebarExchangeOption(item))
-                .filter((item): item is string => Boolean(item)),
-            ),
-          );
-          setAvailableExchanges(cleaned.length > 0 ? cleaned : DEFAULT_SIDEBAR_EXCHANGES);
+          const cleaned = normalizeSidebarExchangeList(exchanges);
+          setAvailableExchanges(cleaned);
+          resetStaleFilter(cleaned);
         })
         .catch(() => {
-          if (active) setAvailableExchanges(DEFAULT_SIDEBAR_EXCHANGES);
+          if (!active) return;
+          setAvailableExchanges([]);
+          resetStaleFilter([]);
         });
     } else {
-      setAvailableExchanges(DEFAULT_SIDEBAR_EXCHANGES);
+      setAvailableExchanges([]);
+      resetStaleFilter([]);
     }
     return () => {
       active = false;
     };
-  }, [activeDatabasePath]);
+  }, [activeDatabasePath, dbStats?.symbolCount, setSymbolExchangeFilter]);
 
-  const sidebarExchanges = useMemo(() => {
-    const list = availableExchanges.length > 0 ? [...availableExchanges] : [...DEFAULT_SIDEBAR_EXCHANGES];
-    if (symbolExchangeFilter !== 'all') {
-      const normalized = normalizeSidebarExchangeOption(symbolExchangeFilter);
-      if (normalized && !list.includes(normalized)) {
-        list.push(normalized);
-      }
-    }
-    return list;
-  }, [availableExchanges, symbolExchangeFilter]);
+  const sidebarExchanges = useMemo(() => availableExchanges, [availableExchanges]);
 
   const exchangeFilterOptions = useMemo<Array<{ value: SymbolExchangeFilter; label: string }>>(
     () => [
@@ -433,7 +306,12 @@ export function Sidebar({ width, collapsed, pinned, onToggleCollapse, onTogglePi
   const [symbolSearchFocused, setSymbolSearchFocused] = useState(false);
   const [seriesFilterOpen, setSeriesFilterOpen] = useState(false);
   const [seriesSettingsOpen, setSeriesSettingsOpen] = useState(false);
-  const [seriesSettingsExchange, setSeriesSettingsExchange] = useState<SymbolExchangeFilter>('NSE');
+  const [seriesSettingsExchange, setSeriesSettingsExchange] = useState<SymbolExchangeFilter>(() => symbolExchangeFilter || 'all');
+  useEffect(() => {
+    if (seriesSettingsExchange !== 'all' && !seriesSettingExchanges.includes(seriesSettingsExchange)) {
+      setSeriesSettingsExchange('all');
+    }
+  }, [seriesSettingExchanges, seriesSettingsExchange]);
   const [seriesPreferences, setSeriesPreferences] = useState<SymbolSeriesPreferences>(() => readStoredSeriesPreferences());
   const [seriesSettingsDraft, setSeriesSettingsDraft] = useState<SymbolSeriesSettingsDraft>(() =>
     createSeriesSettingsDraft(readStoredSeriesPreferences(), EMPTY_ITEMS),
@@ -454,7 +332,14 @@ export function Sidebar({ width, collapsed, pinned, onToggleCollapse, onTogglePi
   const [watchlistScroll, setWatchlistScroll] = useState({ top: 0, height: 500 });
   const seriesFilterRef = useRef<HTMLDivElement>(null);
   const scrollIndexResetTimerRef = useRef<number | null>(null);
-  const selectedSeriesFilters = selectedSeriesFiltersByExchange[symbolExchangeFilter] ?? [];
+  const activeExchangeProfile = useSyncExternalStore(
+    (listener) => pluginHost.subscribe(listener),
+    () => (symbolExchangeFilter === 'all' ? undefined : pluginHost.getExchangeProfile(symbolExchangeFilter)),
+  );
+  const selectedSeriesFilters = useMemo(
+    () => resolveSelectedSeriesFiltersForExchange(selectedSeriesFiltersByExchange, seriesPreferences, symbolExchangeFilter),
+    [selectedSeriesFiltersByExchange, seriesPreferences, symbolExchangeFilter, activeExchangeProfile],
+  );
   const exchangeScopedSymbolBrowserItems = useMemo(
     () => filterSymbolBrowserItemsByExchange(symbolBrowserItems, symbolExchangeFilter),
     [symbolBrowserItems, symbolExchangeFilter],
@@ -485,8 +370,8 @@ export function Sidebar({ width, collapsed, pinned, onToggleCollapse, onTogglePi
     filteredSymbolBrowserItems.length,
   );
   const displaySymbolBrowserItems = useMemo(
-    () => orderSymbolBrowserItems(filteredSymbolBrowserItems, symbolExchangeFilter),
-    [filteredSymbolBrowserItems, symbolExchangeFilter],
+    () => orderSymbolBrowserItems(filteredSymbolBrowserItems, symbolExchangeFilter, sidebarExchanges),
+    [filteredSymbolBrowserItems, symbolExchangeFilter, sidebarExchanges],
   );
   const visibleRecentSymbols = useMemo(() => {
     if (symbolBrowserQuery.trim()) return [];
@@ -612,7 +497,11 @@ export function Sidebar({ width, collapsed, pinned, onToggleCollapse, onTogglePi
   const toggleSeriesFilter = useCallback(
     (series: string) => {
       setSelectedSeriesFiltersByExchange((current) => {
-        const currentValues = current[symbolExchangeFilter] ?? [];
+        const currentValues = resolveSelectedSeriesFiltersForExchange(
+          current,
+          seriesPreferences,
+          symbolExchangeFilter,
+        );
         const nextValues = currentValues.includes(series)
           ? currentValues.filter((value) => value !== series)
           : [...currentValues, series].sort(compareSeriesValues);
@@ -635,7 +524,7 @@ export function Sidebar({ width, collapsed, pinned, onToggleCollapse, onTogglePi
         return next;
       });
     },
-    [symbolExchangeFilter],
+    [seriesPreferences, symbolExchangeFilter],
   );
 
   const clearSeriesFilters = useCallback(() => {
@@ -773,7 +662,7 @@ export function Sidebar({ width, collapsed, pinned, onToggleCollapse, onTogglePi
   );
 
   const resetSeriesSettings = useCallback(() => {
-    const nextPreferences = createDefaultSeriesPreferences();
+    const nextPreferences = createDefaultSeriesPreferences(seriesSettingExchanges);
     const nextDraft = createSeriesSettingsDraft(nextPreferences, symbolBrowserItems, seriesSettingExchanges);
     setSeriesPreferences(nextPreferences);
     setSeriesSettingsDraft(nextDraft);
@@ -1597,7 +1486,7 @@ export function Sidebar({ width, collapsed, pinned, onToggleCollapse, onTogglePi
               <span>
                 {activeDatabasePath && (isSymbolBrowserLoading || symbolBrowserLoadedDatabasePath !== activeDatabasePath)
                   ? 'Loading...'
-                  : `${formatSymbolBrowserCount(symbolBrowserCounts, symbolExchangeFilter)}${filterVisibility.hiddenCount > 0 ? ` · ${filterVisibility.hiddenCount} hidden` : ''}`}
+                  : `${formatSymbolBrowserCount(symbolBrowserCounts, symbolExchangeFilter, sidebarExchanges)}${filterVisibility.hiddenCount > 0 ? ` · ${filterVisibility.hiddenCount} hidden` : ''}`}
               </span>
             </div>
             <div style={listFrameStyle}>
@@ -2571,17 +2460,6 @@ function filterSymbolBrowserItemsBySeries(
   return items.filter((item) => selected.has(normalizeSeriesValue(item.series)));
 }
 
-function filterSymbolBrowserItemsByExchange(
-  items: InstrumentSummary[],
-  exchangeFilter: SymbolExchangeFilter,
-): InstrumentSummary[] {
-  if (exchangeFilter === 'all') {
-    return items;
-  }
-
-  return items.filter((item) => exchangeMatchesFilter(item.exchange, exchangeFilter));
-}
-
 function buildLifecycleFilterOptions(items: InstrumentSummary[]): LifecycleFilterOption[] {
   const counts = new Map<SymbolLifecycleFilter, number>();
   items.forEach((item) => {
@@ -2622,140 +2500,8 @@ function normalizeLifecycleStatus(item: InstrumentSummary): 'CURRENT' | SymbolLi
   return item.isActive === false ? 'UNKNOWN_INACTIVE' : 'CURRENT';
 }
 
-function normalizeSeriesValue(series: string | null | undefined): string {
-  const trimmed = series?.trim();
-  return trimmed ? trimmed.toUpperCase() : 'NO_SERIES';
-}
-
 function formatSeriesLabel(series: string): string {
   return series === 'NO_SERIES' ? 'No series' : series;
-}
-
-function compareSeriesValues(left: string, right: string): number {
-  if (left === 'NO_SERIES') {
-    return 1;
-  }
-  if (right === 'NO_SERIES') {
-    return -1;
-  }
-  return left.localeCompare(right);
-}
-
-interface SymbolExchangeCounts {
-  total: number;
-  nse: number;
-  bse: number;
-  byExchange: Record<string, number>;
-}
-
-function countSymbolsByExchange(items: InstrumentSummary[]): SymbolExchangeCounts {
-  return items.reduce<SymbolExchangeCounts>(
-    (counts, item) => {
-      const exchange = item.exchange.toUpperCase();
-      const bucket = isNseFamilyExchange(exchange)
-        ? 'NSE'
-        : isBseFamilyExchange(exchange)
-          ? 'BSE'
-          : exchange;
-      counts.byExchange[bucket] = (counts.byExchange[bucket] ?? 0) + 1;
-      counts.total += 1;
-      if (bucket === 'NSE') counts.nse += 1;
-      if (bucket === 'BSE') counts.bse += 1;
-      return counts;
-    },
-    { total: 0, nse: 0, bse: 0, byExchange: {} },
-  );
-}
-
-function formatSymbolBrowserCount(counts: SymbolExchangeCounts, exchangeFilter: SymbolExchangeFilter): string {
-  if (exchangeFilter === 'all') {
-    const otherEntries = Object.entries(counts.byExchange)
-      .filter(([exchange, count]) => exchange !== 'NSE' && exchange !== 'BSE' && count > 0)
-      .sort(([left], [right]) => left.localeCompare(right));
-    if (otherEntries.length === 0) {
-      return `NSE ${counts.nse.toLocaleString()} | BSE ${counts.bse.toLocaleString()}`;
-    }
-    const parts: string[] = [];
-    if (counts.nse > 0) parts.push(`NSE ${counts.nse.toLocaleString()}`);
-    if (counts.bse > 0) parts.push(`BSE ${counts.bse.toLocaleString()}`);
-    otherEntries.forEach(([exchange, count]) => {
-      parts.push(`${exchange} ${count.toLocaleString()}`);
-    });
-    return parts.join(' | ');
-  }
-  return `${counts.total.toLocaleString()} ${exchangeFilter} rows`;
-}
-
-function orderSymbolBrowserItems(
-  items: InstrumentSummary[],
-  exchangeFilter: SymbolExchangeFilter,
-): InstrumentSummary[] {
-  if (exchangeFilter !== 'all') {
-    return items;
-  }
-
-  return [...items].sort((left, right) => {
-    const leftExchangeRank = exchangeSortRank(left.exchange);
-    const rightExchangeRank = exchangeSortRank(right.exchange);
-    if (leftExchangeRank !== rightExchangeRank) {
-      return leftExchangeRank - rightExchangeRank;
-    }
-    if (leftExchangeRank === 2) {
-      const exchangeCompare = left.exchange.localeCompare(right.exchange);
-      if (exchangeCompare !== 0) {
-        return exchangeCompare;
-      }
-    }
-    return left.symbol.localeCompare(right.symbol);
-  });
-}
-
-function exchangeSortRank(exchange: string): number {
-  const normalizedExchange = exchange.toUpperCase();
-  if (isNseFamilyExchange(normalizedExchange)) {
-    return 0;
-  }
-  if (isBseFamilyExchange(normalizedExchange)) {
-    return 1;
-  }
-  return 2;
-}
-
-function exchangeMatchesFilter(exchange: string, exchangeFilter: SymbolExchangeFilter): boolean {
-  if (exchangeFilter === 'all') {
-    return true;
-  }
-  const normalizedExchange = exchange.toUpperCase();
-  const normalizedFilter = exchangeFilter.toUpperCase();
-  if (normalizedFilter === 'NSE') {
-    return isNseFamilyExchange(normalizedExchange);
-  }
-  if (normalizedFilter === 'BSE') {
-    return isBseFamilyExchange(normalizedExchange);
-  }
-  return normalizedExchange === normalizedFilter;
-}
-
-function normalizeSidebarExchangeOption(raw: string): string | null {
-  const normalized = raw.trim().toUpperCase().replace(/-/g, '_');
-  if (!normalized || normalized === 'ALL') {
-    return null;
-  }
-  if (isNseFamilyExchange(normalized)) {
-    return 'NSE';
-  }
-  if (isBseFamilyExchange(normalized)) {
-    return 'BSE';
-  }
-  return normalized;
-}
-
-function isNseFamilyExchange(exchange: string): boolean {
-  return exchange === 'NSE' || exchange === 'NSE_INDEX';
-}
-
-function isBseFamilyExchange(exchange: string): boolean {
-  return exchange === 'BSE' || exchange === 'BSE_INDEX';
 }
 
 function shouldKeepNativeArrowKeyBehavior(target: EventTarget | null): boolean {
