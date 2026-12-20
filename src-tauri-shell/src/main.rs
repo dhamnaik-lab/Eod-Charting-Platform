@@ -6,8 +6,8 @@ use eod_charting_platform_shell::wp02_acceptance;
 #[allow(unused_imports)]
 use eod_charting_platform_shell::*;
 use eod_charting_platform_shell::{
-    app_profile, bhavcopy, database, http_transport, imports, india_plugins, native_scanner,
-    plugin_data, plugin_host, runtime,
+    app_profile, database, http_transport, imports, india_plugins, native_scanner, plugin_data,
+    plugin_host, runtime,
 };
 
 use app_profile::*;
@@ -378,19 +378,20 @@ fn validate_safe_external_url(raw_url: &str) -> Result<reqwest::Url, String> {
     Ok(parsed)
 }
 
-fn validate_watchlist_fetch_target(raw_url: &str) -> Result<(reqwest::Url, &'static str), String> {
-    #[cfg(feature = "plugin-india-bhavcopy")]
-    {
-        let validated =
-            eod_plugin_india_bhavcopy::helpers::validate_official_watchlist_url(raw_url)?;
-        let parsed_url = reqwest::Url::parse(&validated.url).map_err(|error| error.to_string())?;
-        Ok((parsed_url, validated.referer))
-    }
-    #[cfg(not(feature = "plugin-india-bhavcopy"))]
-    {
-        let _ = raw_url;
-        Err("Official India watchlist source requires plugin-india-bhavcopy.".to_string())
-    }
+fn validate_watchlist_fetch_target_with_registry(
+    registry: &plugin_host::BackendPluginRegistry,
+    raw_url: &str,
+) -> Result<(reqwest::Url, String), String> {
+    let validated = registry
+        .validate_watchlist_source_url(raw_url)
+        .map_err(|error| error.message)?;
+    let parsed_url = reqwest::Url::parse(&validated.url).map_err(|error| error.to_string())?;
+    Ok((parsed_url, validated.referer))
+}
+
+fn validate_watchlist_fetch_target(raw_url: &str) -> Result<(reqwest::Url, String), String> {
+    india_plugins::register_builtin_plugins();
+    validate_watchlist_fetch_target_with_registry(plugin_host::global_registry(), raw_url)
 }
 
 // AUD-H-03: closing the main window while prices are being saved first asks the
@@ -399,16 +400,6 @@ static APP_CLOSE_CONFIRMED: std::sync::atomic::AtomicBool =
     std::sync::atomic::AtomicBool::new(false);
 static APP_CLOSE_WAIT_STARTED: std::sync::atomic::AtomicBool =
     std::sync::atomic::AtomicBool::new(false);
-static BUILTIN_BACKGROUND_PROBES_REGISTERED: std::sync::Once = std::sync::Once::new();
-
-fn register_builtin_background_work_probes() {
-    BUILTIN_BACKGROUND_PROBES_REGISTERED.call_once(|| {
-        let _ = plugin_host::global_registry().register_background_work_probe(
-            "bhavcopy-checkpoint",
-            std::sync::Arc::new(bhavcopy::ingestion::bhavcopy_checkpoint_in_progress),
-        );
-    });
-}
 
 fn price_save_in_progress_with_registry(registry: &plugin_host::BackendPluginRegistry) -> bool {
     database::price_store_operation_in_progress()
@@ -534,7 +525,85 @@ mod p2a2_watchlist_validation_tests {
             "https://www.niftyindices.com/IndexConstituent/ind_nifty50list.csv",
         )
         .unwrap_err();
-        assert!(err.contains("plugin-india-bhavcopy"));
+        assert!(err.contains("official watchlist"), "{err}");
+    }
+
+    #[test]
+    fn wave4b2_watchlist_validation_supports_custom_non_india_plugin() {
+        use super::validate_watchlist_fetch_target_with_registry;
+        use eod_charting_platform_shell::plugin_host::BackendPluginRegistry;
+        use eod_plugin_sdk::v1::{
+            EodBackendPlugin, HostContext, PluginError, PluginManifestV1, PluginResult,
+            ValidatedWatchlistUrlV1, HOST_API_VERSION_V1,
+        };
+        use serde_json::Value;
+        use std::sync::Arc;
+
+        struct CustomWatchlistPlugin {
+            manifest: PluginManifestV1,
+        }
+
+        impl EodBackendPlugin for CustomWatchlistPlugin {
+            fn manifest(&self) -> &PluginManifestV1 {
+                &self.manifest
+            }
+
+            fn handle_command(
+                &self,
+                _ctx: &HostContext<'_>,
+                action: &str,
+                _payload: Value,
+            ) -> PluginResult<Value> {
+                Err(PluginError::unsupported_action(self.manifest.id, action))
+            }
+
+            fn validate_watchlist_source_url(
+                &self,
+                raw_url: &str,
+            ) -> Option<PluginResult<ValidatedWatchlistUrlV1>> {
+                if raw_url.starts_with("https://data.nasdaq.com/") {
+                    Some(Ok(ValidatedWatchlistUrlV1 {
+                        url: raw_url.to_string(),
+                        referer: "https://www.nasdaq.com/".to_string(),
+                    }))
+                } else {
+                    Some(Err(PluginError::invalid_input(format!(
+                        "Unsupported official watchlist source host: {raw_url}"
+                    ))))
+                }
+            }
+        }
+
+        let registry = BackendPluginRegistry::new();
+        registry
+            .register_plugin(Arc::new(CustomWatchlistPlugin {
+                manifest: PluginManifestV1 {
+                    id: "custom-nasdaq-watchlist",
+                    name: "Custom NASDAQ Watchlist",
+                    version: "0.1.0",
+                    host_api: HOST_API_VERSION_V1,
+                    menus: Vec::new(),
+                    managed_db_dirs: Vec::new(),
+                    protected_settings: Vec::new(),
+                    mutating_actions: Vec::new(),
+                },
+            }))
+            .unwrap();
+
+        let (url, referer) = validate_watchlist_fetch_target_with_registry(
+            &registry,
+            "https://data.nasdaq.com/nasdaq100.csv",
+        )
+        .unwrap();
+        assert_eq!(url.host_str(), Some("data.nasdaq.com"));
+        assert_eq!(referer, "https://www.nasdaq.com/");
+
+        let err = validate_watchlist_fetch_target_with_registry(
+            &registry,
+            "https://evil.example.com/list.csv",
+        )
+        .unwrap_err();
+        assert!(err.starts_with("Unsupported official watchlist source host:"));
     }
 }
 
@@ -613,7 +682,7 @@ mod watchlist_fetch_security_tests {
 
 #[cfg(test)]
 mod window_close_busy_tests {
-    use super::{price_save_in_progress_with_registry, register_builtin_background_work_probes};
+    use super::price_save_in_progress_with_registry;
     use eod_charting_platform_shell::plugin_host::BackendPluginRegistry;
     use eod_plugin_sdk::v1::{
         EodBackendPlugin, HostContext, PluginError, PluginManifestV1, PluginResult,
@@ -691,8 +760,8 @@ mod window_close_busy_tests {
 
     #[test]
     fn p1a3_builtin_background_work_probe_registration_is_idempotent() {
-        register_builtin_background_work_probes();
-        register_builtin_background_work_probes();
+        eod_charting_platform_shell::india_plugins::register_builtin_plugins();
+        eod_charting_platform_shell::india_plugins::register_builtin_plugins();
         assert!(!eod_charting_platform_shell::plugin_host::has_active_background_work());
     }
 }
@@ -969,7 +1038,9 @@ fn fetch_watchlist_blocking(input: OfficialWatchlistSourceFetchInput) -> Result<
         ACCEPT,
         HeaderValue::from_static("text/csv,text/html,application/octet-stream,*/*"),
     );
-    headers.insert(REFERER, HeaderValue::from_static(referer));
+    let referer_header = HeaderValue::from_str(&referer)
+        .map_err(|error| format!("Invalid official watchlist referer header: {error}"))?;
+    headers.insert(REFERER, referer_header);
 
     let client = Client::builder()
         .default_headers(headers)
@@ -1404,7 +1475,6 @@ fn main() {
                 );
             });
             india_plugins::register_builtin_plugins();
-            register_builtin_background_work_probes();
             let runtime_context = resolve_runtime_context(app.handle())?;
             ensure_registry_initialized(app.handle())?;
             let menu = build_menu(app.handle())?;
