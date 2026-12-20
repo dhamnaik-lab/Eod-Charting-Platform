@@ -106,6 +106,7 @@ function isEditableKeyboardTarget(target: EventTarget | null): boolean {
 
 const DIALOG_WIDTH = 580;
 const DIALOG_HEIGHT = 480;
+const PAGE_STEP = 8;
 
 export function CommandPalette() {
   const open = useUiStore((state) => state.commandPaletteOpen);
@@ -319,15 +320,28 @@ export function CommandPalette() {
   };
 
   const handleInputKeyDown = (e: React.KeyboardEvent<HTMLInputElement>) => {
+    const maxIndex = Math.max(0, allResults.length - 1);
     if (e.key === 'Escape') {
       e.preventDefault();
       setOpen(false);
     } else if (e.key === 'ArrowDown') {
       e.preventDefault();
-      setSelectedIndex((prev) => Math.min(prev + 1, Math.max(0, allResults.length - 1)));
+      setSelectedIndex((prev) => Math.min(prev + 1, maxIndex));
     } else if (e.key === 'ArrowUp') {
       e.preventDefault();
       setSelectedIndex((prev) => Math.max(prev - 1, 0));
+    } else if (e.key === 'PageDown') {
+      e.preventDefault();
+      setSelectedIndex((prev) => Math.min(prev + PAGE_STEP, maxIndex));
+    } else if (e.key === 'PageUp') {
+      e.preventDefault();
+      setSelectedIndex((prev) => Math.max(prev - PAGE_STEP, 0));
+    } else if (e.key === 'Home' && (query.length === 0 || e.ctrlKey)) {
+      e.preventDefault();
+      setSelectedIndex(0);
+    } else if (e.key === 'End' && (query.length === 0 || e.ctrlKey)) {
+      e.preventDefault();
+      setSelectedIndex(maxIndex);
     } else if (e.key === 'Enter') {
       e.preventDefault();
       handleSelect(selectedIndex);
@@ -335,7 +349,7 @@ export function CommandPalette() {
   };
 
   return (
-    <div style={overlayStyle} onMouseDown={() => setOpen(false)}>
+    <div style={overlayStyle} onMouseDown={() => setOpen(false)} onWheel={(e) => e.stopPropagation()}>
       <div
         ref={dialogRef}
         role="dialog"
@@ -349,6 +363,7 @@ export function CommandPalette() {
           cursor: isDragging ? 'grabbing' : 'default',
         }}
         onMouseDown={(e) => e.stopPropagation()}
+        onWheel={(e) => e.stopPropagation()}
       >
         {/* Header Titlebar */}
         <div
@@ -640,9 +655,12 @@ const clearQueryButtonStyle: React.CSSProperties = {
 
 const listStyle: React.CSSProperties = {
   flex: 1,
+  minHeight: 0,
   display: 'flex',
   flexDirection: 'column',
   overflowY: 'auto',
+  overscrollBehavior: 'contain',
+  scrollbarGutter: 'stable',
   padding: '4px 0',
 };
 

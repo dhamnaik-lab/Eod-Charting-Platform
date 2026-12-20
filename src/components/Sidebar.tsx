@@ -327,7 +327,10 @@ export function Sidebar({ width, collapsed, pinned, onToggleCollapse, onTogglePi
   const [watchlistCreateDialogOpen, setWatchlistCreateDialogOpen] = useState(false);
   const symbolListRef = useRef<HTMLDivElement>(null);
   const recentSectionRef = useRef<HTMLDivElement>(null);
+  const scrollIndexBarRef = useRef<HTMLDivElement>(null);
   const watchlistListRef = useRef<HTMLDivElement>(null);
+  const symbolScrollRafRef = useRef<number | null>(null);
+  const watchlistScrollRafRef = useRef<number | null>(null);
   const [symbolScroll, setSymbolScroll] = useState({ top: 0, height: 500, recentHeight: 0 });
   const [watchlistScroll, setWatchlistScroll] = useState({ top: 0, height: 500 });
   const seriesFilterRef = useRef<HTMLDivElement>(null);
@@ -686,28 +689,43 @@ export function Sidebar({ width, collapsed, pinned, onToggleCollapse, onTogglePi
     scrollToIndex(index);
   };
 
-  const handleScrollIndexWheel = useCallback((event: React.WheelEvent<HTMLDivElement>) => {
-    const container = symbolListRef.current;
-    if (!container) {
-      return;
+  useEffect(() => {
+    if (collapsed || activePanel !== 'symbols') {
+      return undefined;
+    }
+    const indexBar = scrollIndexBarRef.current;
+    if (!indexBar) {
+      return undefined;
     }
 
-    const pixelDelta = normalizeWheelDelta(event.deltaY, event.deltaMode, container.clientHeight);
-    if (pixelDelta === 0) {
-      return;
-    }
+    const onWheel = (event: WheelEvent) => {
+      const container = symbolListRef.current;
+      if (!container) {
+        return;
+      }
 
-    const previousTop = container.scrollTop;
-    const maxTop = Math.max(0, container.scrollHeight - container.clientHeight);
-    const nextTop = Math.max(0, Math.min(maxTop, previousTop + pixelDelta));
+      const pixelDelta = normalizeWheelDelta(event.deltaY, event.deltaMode, container.clientHeight);
+      if (pixelDelta === 0) {
+        return;
+      }
 
-    if (nextTop === previousTop) {
-      return;
-    }
+      const previousTop = container.scrollTop;
+      const maxTop = Math.max(0, container.scrollHeight - container.clientHeight);
+      const nextTop = Math.max(0, Math.min(maxTop, previousTop + pixelDelta));
 
-    container.scrollTop = nextTop;
-    event.preventDefault();
-  }, []);
+      if (nextTop === previousTop) {
+        return;
+      }
+
+      container.scrollTop = nextTop;
+      event.preventDefault();
+    };
+
+    indexBar.addEventListener('wheel', onWheel, { passive: false });
+    return () => {
+      indexBar.removeEventListener('wheel', onWheel);
+    };
+  }, [activePanel, collapsed]);
 
   const selectedWatchlist = useMemo(
     () => findSelectedWatchlist(watchlists, selectedWatchlistId),
@@ -1064,7 +1082,14 @@ export function Sidebar({ width, collapsed, pinned, onToggleCollapse, onTogglePi
 
   const handleSidebarKeyDown = useCallback(
     (event: React.KeyboardEvent<HTMLElement>) => {
-      if (event.key !== 'ArrowDown' && event.key !== 'ArrowUp') {
+      if (
+        event.key !== 'ArrowDown' &&
+        event.key !== 'ArrowUp' &&
+        event.key !== 'PageDown' &&
+        event.key !== 'PageUp' &&
+        event.key !== 'Home' &&
+        event.key !== 'End'
+      ) {
         return;
       }
       if (event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) {
@@ -1077,7 +1102,24 @@ export function Sidebar({ width, collapsed, pinned, onToggleCollapse, onTogglePi
         return;
       }
 
-      const direction = event.key === 'ArrowDown' ? 1 : -1;
+      const resolveNextIndex = (currentIndex: number, length: number, container: HTMLDivElement | null): number => {
+        if (event.key === 'Home') return 0;
+        if (event.key === 'End') return length - 1;
+        const pageStep = Math.max(1, Math.floor((container?.clientHeight || 300) / VIRTUAL_ROW_HEIGHT) - 1);
+        const delta =
+          event.key === 'ArrowDown'
+            ? 1
+            : event.key === 'ArrowUp'
+              ? -1
+              : event.key === 'PageDown'
+                ? pageStep
+                : -pageStep;
+        if (currentIndex === -1) {
+          return delta > 0 ? 0 : length - 1;
+        }
+        return Math.max(0, Math.min(length - 1, currentIndex + delta));
+      };
+
       if (activePanel === 'symbols') {
         if (displaySymbolBrowserItems.length === 0) {
           return;
@@ -1086,12 +1128,7 @@ export function Sidebar({ width, collapsed, pinned, onToggleCollapse, onTogglePi
         const currentIndex = displaySymbolBrowserItems.findIndex(
           (item) => activeInstrumentKey === buildInstrumentKey(item.symbol, item.exchange),
         );
-        const nextIndex =
-          currentIndex === -1
-            ? direction > 0
-              ? 0
-              : displaySymbolBrowserItems.length - 1
-            : Math.max(0, Math.min(displaySymbolBrowserItems.length - 1, currentIndex + direction));
+        const nextIndex = resolveNextIndex(currentIndex, displaySymbolBrowserItems.length, symbolListRef.current);
         const nextItem = displaySymbolBrowserItems[nextIndex];
         if (!nextItem || nextIndex === currentIndex) {
           event.preventDefault();
@@ -1112,12 +1149,7 @@ export function Sidebar({ width, collapsed, pinned, onToggleCollapse, onTogglePi
         const currentIndex = sortedWatchlistItems.findIndex(
           (item) => activeInstrumentKey === buildInstrumentKey(item.symbol, item.exchange),
         );
-        const nextIndex =
-          currentIndex === -1
-            ? direction > 0
-              ? 0
-              : sortedWatchlistItems.length - 1
-            : Math.max(0, Math.min(sortedWatchlistItems.length - 1, currentIndex + direction));
+        const nextIndex = resolveNextIndex(currentIndex, sortedWatchlistItems.length, watchlistListRef.current);
         const nextItem = sortedWatchlistItems[nextIndex];
         if (!nextItem || nextIndex === currentIndex) {
           event.preventDefault();
@@ -1228,6 +1260,14 @@ export function Sidebar({ width, collapsed, pinned, onToggleCollapse, onTogglePi
       if (scrollIndexResetTimerRef.current !== null) {
         window.clearTimeout(scrollIndexResetTimerRef.current);
       }
+      if (symbolScrollRafRef.current !== null && typeof window !== 'undefined' && typeof window.cancelAnimationFrame === 'function') {
+        window.cancelAnimationFrame(symbolScrollRafRef.current);
+        symbolScrollRafRef.current = null;
+      }
+      if (watchlistScrollRafRef.current !== null && typeof window !== 'undefined' && typeof window.cancelAnimationFrame === 'function') {
+        window.cancelAnimationFrame(watchlistScrollRafRef.current);
+        watchlistScrollRafRef.current = null;
+      }
     };
   }, []);
 
@@ -1259,16 +1299,23 @@ export function Sidebar({ width, collapsed, pinned, onToggleCollapse, onTogglePi
   useEffect(() => {
     if (symbolListRef.current) {
       symbolListRef.current.scrollTop = 0;
-      setSymbolScroll((current) => current.top === 0 ? current : { ...current, top: 0 });
     }
-  }, [symbolBrowserQuery, activeDatabasePath]);
+    setSymbolScroll((current) => current.top === 0 ? current : { ...current, top: 0 });
+  }, [
+    symbolBrowserQuery,
+    activeDatabasePath,
+    symbolExchangeFilter,
+    selectedSeriesFilters,
+    selectedLifecycleFilters,
+    activePanel,
+  ]);
 
   useEffect(() => {
     if (watchlistListRef.current) {
       watchlistListRef.current.scrollTop = 0;
-      setWatchlistScroll((current) => current.top === 0 ? current : { ...current, top: 0 });
     }
-  }, [selectedWatchlistId]);
+    setWatchlistScroll((current) => current.top === 0 ? current : { ...current, top: 0 });
+  }, [selectedWatchlistId, watchlistSortOrder, activePanel]);
 
   return (
     <aside
@@ -1278,7 +1325,7 @@ export function Sidebar({ width, collapsed, pinned, onToggleCollapse, onTogglePi
         event.preventDefault();
       }}
     >
-      <div style={railStyle}>
+      <div className="tab-strip-scroll" style={railStyle}>
         <button
           type="button"
           className={isClassicLightRefined ? 'eod-refined-sidebar-control' : undefined}
@@ -1437,7 +1484,7 @@ export function Sidebar({ width, collapsed, pinned, onToggleCollapse, onTogglePi
                   </span>
                 </button>
                 {seriesFilterOpen ? (
-                  <div style={seriesFilterMenuStyle}>
+                  <div style={seriesFilterMenuStyle} onWheel={(event) => event.stopPropagation()}>
                     <div style={seriesFilterMenuHeaderStyle}>
                       <span>Filters</span>
                       <button type="button" style={seriesFilterClearStyle} onClick={clearSymbolFilters}>
@@ -1500,8 +1547,23 @@ export function Sidebar({ width, collapsed, pinned, onToggleCollapse, onTogglePi
                   className="chart-native-scrollbar"
                   style={symbolListScrollStyle}
                   onScroll={(event) => {
-                    const top = event.currentTarget.scrollTop;
-                    setSymbolScroll((current) => current.top === top ? current : { ...current, top });
+                    const fallbackTop = event.currentTarget.scrollTop;
+                    const commitScroll = (top: number) => {
+                      setSymbolScroll((current) => {
+                        const currentRow = Math.floor(Math.max(0, current.top - current.recentHeight) / VIRTUAL_ROW_HEIGHT);
+                        const nextRow = Math.floor(Math.max(0, top - current.recentHeight) / VIRTUAL_ROW_HEIGHT);
+                        return currentRow === nextRow ? current : { ...current, top };
+                      });
+                    };
+                    if (typeof window === 'undefined' || typeof window.requestAnimationFrame !== 'function') {
+                      commitScroll(fallbackTop);
+                      return;
+                    }
+                    if (symbolScrollRafRef.current !== null) return;
+                    symbolScrollRafRef.current = window.requestAnimationFrame(() => {
+                      symbolScrollRafRef.current = null;
+                      commitScroll(symbolListRef.current?.scrollTop ?? fallbackTop);
+                    });
                   }}
                 >
                   {displaySymbolBrowserItems.length > 0 || visibleRecentSymbols.length > 0 ? (
@@ -1627,7 +1689,7 @@ export function Sidebar({ width, collapsed, pinned, onToggleCollapse, onTogglePi
                     </div>
                   )}
                 </div>
-                <div style={scrollIndexBarStyle} onWheel={handleScrollIndexWheel}>
+                <div ref={scrollIndexBarRef} style={scrollIndexBarStyle}>
                   {SCROLL_INDEX.map((idx) => (
                     <button
                       key={idx}
@@ -1875,8 +1937,10 @@ export function Sidebar({ width, collapsed, pinned, onToggleCollapse, onTogglePi
                         marginTop: 2,
                         maxHeight: 180,
                         overflowY: 'auto',
+                        overscrollBehavior: 'contain',
                         padding: 2,
                       }}
+                      onWheel={(event) => event.stopPropagation()}
                     >
                       {watchlistQuickAddMatches.map((match) => (
                         <button
@@ -1929,8 +1993,23 @@ export function Sidebar({ width, collapsed, pinned, onToggleCollapse, onTogglePi
                 className="chart-native-scrollbar"
                 style={symbolListScrollStyle}
                 onScroll={(event) => {
-                  const top = event.currentTarget.scrollTop;
-                  setWatchlistScroll((current) => current.top === top ? current : { ...current, top });
+                  const fallbackTop = event.currentTarget.scrollTop;
+                  const commitScroll = (top: number) => {
+                    setWatchlistScroll((current) => {
+                      const currentRow = Math.floor(current.top / VIRTUAL_ROW_HEIGHT);
+                      const nextRow = Math.floor(top / VIRTUAL_ROW_HEIGHT);
+                      return currentRow === nextRow ? current : { ...current, top };
+                    });
+                  };
+                  if (typeof window === 'undefined' || typeof window.requestAnimationFrame !== 'function') {
+                    commitScroll(fallbackTop);
+                    return;
+                  }
+                  if (watchlistScrollRafRef.current !== null) return;
+                  watchlistScrollRafRef.current = window.requestAnimationFrame(() => {
+                    watchlistScrollRafRef.current = null;
+                    commitScroll(watchlistListRef.current?.scrollTop ?? fallbackTop);
+                  });
                 }}
               >
                 {sortedWatchlistItems.length ? (
@@ -1969,6 +2048,7 @@ export function Sidebar({ width, collapsed, pinned, onToggleCollapse, onTogglePi
         <div
           style={{ ...symbolContextMenuStyle, left: watchlistItemContextMenu.x, top: watchlistItemContextMenu.y }}
           onPointerDown={(event) => event.stopPropagation()}
+          onWheel={(event) => event.stopPropagation()}
         >
           <button
             type="button"
@@ -2086,6 +2166,7 @@ export function Sidebar({ width, collapsed, pinned, onToggleCollapse, onTogglePi
         <div
           style={{ ...symbolContextMenuStyle, left: symbolContextMenu.x, top: symbolContextMenu.y }}
           onPointerDown={(event) => event.stopPropagation()}
+          onWheel={(event) => event.stopPropagation()}
         >
           <button
             type="button"
@@ -2555,6 +2636,9 @@ const railStyle: React.CSSProperties = {
   background: 'var(--bg2)',
   height: '100%',
   minHeight: 0,
+  overflowY: 'auto',
+  overflowX: 'hidden',
+  overscrollBehavior: 'contain',
 };
 
 const minimizedRailStackStyle: React.CSSProperties = {
@@ -2564,6 +2648,7 @@ const minimizedRailStackStyle: React.CSSProperties = {
   alignItems: 'center',
   gap: 6,
   paddingTop: 8,
+  flexShrink: 0,
 };
 
 const railDividerStyle: React.CSSProperties = {
@@ -2576,6 +2661,7 @@ const railDividerStyle: React.CSSProperties = {
 const minimizedRailBadgeStyle: React.CSSProperties = {
   width: 26,
   height: 26,
+  flexShrink: 0,
   borderRadius: 6,
   border: '1px solid var(--border2)',
   backgroundColor: 'var(--bg3)',
@@ -2613,6 +2699,7 @@ function refinedSidebarControlStyle(base: React.CSSProperties, active = false): 
 function collapseButtonStyle(): React.CSSProperties {
   return {
     height: 29,
+    flexShrink: 0,
     border: '1px solid var(--border2)',
     background: 'var(--bg3)',
     color: 'var(--text-dim)',
@@ -2628,6 +2715,7 @@ function railButtonStyle(active: boolean): React.CSSProperties {
     writingMode: 'vertical-rl',
     transform: 'rotate(180deg)',
     height: 72,
+    flexShrink: 0,
     padding: '8px 0',
     border: '1px solid var(--border2)',
     background: active ? 'var(--accent-soft)' : 'transparent',
@@ -2803,13 +2891,20 @@ const seriesSettingsHelpStyle: React.CSSProperties = {
 const seriesSettingsTableStyle: React.CSSProperties = {
   display: 'flex',
   flexDirection: 'column',
+  flex: 1,
   minHeight: 0,
   overflow: 'auto',
+  overscrollBehavior: 'contain',
+  scrollbarGutter: 'stable',
   border: '1px solid var(--border)',
   background: 'var(--bg)',
 };
 
 const seriesSettingsTableHeaderStyle: React.CSSProperties = {
+  position: 'sticky',
+  top: 0,
+  zIndex: 1,
+  background: 'var(--bg2)',
   display: 'grid',
   gridTemplateColumns: 'minmax(0, 1fr) 58px 64px',
   gap: 6,
@@ -2943,6 +3038,7 @@ const seriesFilterMenuStyle: React.CSSProperties = {
   boxShadow: 'var(--shadow-lg)',
   zIndex: 30,
   overflowY: 'auto',
+  overscrollBehavior: 'contain',
 };
 
 const seriesFilterMenuHeaderStyle: React.CSSProperties = {
@@ -3077,13 +3173,15 @@ const scrollIndexBarStyle: React.CSSProperties = {
   gap: 0,
   userSelect: 'none',
   justifyContent: 'space-between',
+  overflow: 'hidden',
   overscrollBehavior: 'contain',
 };
 
 const scrollIndexItemStyle: React.CSSProperties = {
   width: 16,
   flex: '1 1 0',
-  minHeight: 14,
+  minHeight: 0,
+  overflow: 'hidden',
   display: 'flex',
   alignItems: 'center',
   justifyContent: 'center',
@@ -3395,6 +3493,7 @@ const watchlistSubmenuInnerStyle: React.CSSProperties = {
   minWidth: 150,
   maxHeight: 220,
   overflowY: 'auto',
+  overscrollBehavior: 'contain',
   display: 'flex',
   flexDirection: 'column',
   padding: 4,

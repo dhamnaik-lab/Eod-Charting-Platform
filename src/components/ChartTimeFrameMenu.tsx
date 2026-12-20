@@ -174,7 +174,7 @@ export function ChartTimeFrameMenuPanel({
   };
 
   return (
-    <div style={panelStyle} role="menu" aria-label="Time frames">
+    <div style={panelStyle} role="menu" aria-label="Time frames" onWheel={(event) => event.stopPropagation()}>
       <button
         type="button"
         style={addCustomButtonStyle}
@@ -323,6 +323,7 @@ const panelStyle: CSSProperties = {
   width: 268,
   maxHeight: 'min(70vh, 560px)',
   overflowY: 'auto',
+  overscrollBehavior: 'contain',
   padding: 4,
   border: '1px solid var(--border2)',
   borderRadius: 5,

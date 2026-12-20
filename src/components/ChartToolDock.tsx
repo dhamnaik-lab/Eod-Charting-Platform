@@ -1,4 +1,5 @@
-import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
+import { createPortal } from 'react-dom';
 import type { DrawingTool } from '@/engine/types';
 import { useChartStore } from '@/store/chartStore';
 import { useUiStore } from '@/store/uiStore';
@@ -187,6 +188,13 @@ export function getDrawingToolMeta(toolId: DrawingTool): DrawingToolMeta {
 const DOCK_COLLAPSED_KEY = 'eod-chart.chartToolDock.collapsed.v1';
 const DOCK_GROUP_LAST_USED_KEY = 'eod-chart.chartToolDock.groupLastUsed.v1';
 
+interface FlyoutPosition {
+  right: number;
+  top?: number;
+  bottom?: number;
+  maxHeight: number;
+}
+
 function loadDrawingToolGroupSelections(): DrawingToolGroupSelections {
   if (typeof window === 'undefined') return createDefaultDrawingToolGroupSelections();
   const raw = window.localStorage.getItem(DOCK_GROUP_LAST_USED_KEY);
@@ -224,11 +232,14 @@ export function ChartToolDock() {
   const toggleFavoriteToolbar = useUiStore((state) => state.toggleFavoriteToolbar);
 
   const dockRef = useRef<HTMLElement | null>(null);
+  const flyoutRef = useRef<HTMLDivElement | null>(null);
+  const groupAnchorRefs = useRef<Partial<Record<DrawingToolGroupId, HTMLDivElement | null>>>({});
   const [collapsed, setCollapsed] = useState(() => {
     if (typeof window === 'undefined') return false;
     return window.localStorage.getItem(DOCK_COLLAPSED_KEY) === '1';
   });
   const [openGroupId, setOpenGroupId] = useState<DrawingToolGroupId | null>(null);
+  const [flyoutPosition, setFlyoutPosition] = useState<FlyoutPosition | null>(null);
   const [lastUsedByGroup, setLastUsedByGroup] = useState<DrawingToolGroupSelections>(
     loadDrawingToolGroupSelections,
   );
@@ -283,15 +294,58 @@ export function ChartToolDock() {
     );
   }, [activeDrawingTool]);
 
+  useLayoutEffect(() => {
+    if (!openGroupId || typeof window === 'undefined') {
+      setFlyoutPosition(null);
+      return;
+    }
+
+    const updatePosition = () => {
+      const anchor = groupAnchorRefs.current[openGroupId];
+      if (!anchor) return;
+      const rect = anchor.getBoundingClientRect();
+      const viewportHeight = window.innerHeight;
+      const right = Math.max(8, window.innerWidth - rect.left + 6);
+      if (rect.top > viewportHeight / 2) {
+        const bottom = Math.max(8, viewportHeight - rect.bottom - 4);
+        const maxHeight = Math.min(430, Math.max(120, Math.min(viewportHeight - 16, rect.bottom - 12)));
+        setFlyoutPosition({ right, bottom, maxHeight });
+      } else {
+        const top = Math.max(8, rect.top - 4);
+        const maxHeight = Math.min(430, Math.max(120, Math.min(viewportHeight - 16, viewportHeight - top - 12)));
+        setFlyoutPosition({ right, top, maxHeight });
+      }
+    };
+
+    updatePosition();
+    const dock = dockRef.current;
+    window.addEventListener('resize', updatePosition);
+    dock?.addEventListener('scroll', updatePosition, { passive: true });
+    return () => {
+      window.removeEventListener('resize', updatePosition);
+      dock?.removeEventListener('scroll', updatePosition);
+    };
+  }, [openGroupId]);
+
   useEffect(() => {
     if (!openGroupId || typeof document === 'undefined') return;
     const handlePointerDown = (event: PointerEvent) => {
-      if (!dockRef.current?.contains(event.target as Node)) {
+      const target = event.target as Node;
+      if (!dockRef.current?.contains(target) && !flyoutRef.current?.contains(target)) {
+        setOpenGroupId(null);
+      }
+    };
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') {
         setOpenGroupId(null);
       }
     };
     document.addEventListener('pointerdown', handlePointerDown, true);
-    return () => document.removeEventListener('pointerdown', handlePointerDown, true);
+    document.addEventListener('keydown', handleKeyDown, true);
+    return () => {
+      document.removeEventListener('pointerdown', handlePointerDown, true);
+      document.removeEventListener('keydown', handleKeyDown, true);
+    };
   }, [openGroupId]);
 
   const handleToolClick = (toolId: DrawingTool) => {
@@ -312,7 +366,7 @@ export function ChartToolDock() {
 
   if (collapsed) {
     return (
-      <aside ref={dockRef} style={collapsedDockStyle}>
+      <aside ref={dockRef} className="tab-strip-scroll" style={collapsedDockStyle}>
         <button
           type="button"
           style={collapseToggleStyle}
@@ -327,8 +381,10 @@ export function ChartToolDock() {
     );
   }
 
+  const openGroup = openGroupId ? DRAWING_TOOL_GROUPS.find((group) => group.id === openGroupId) ?? null : null;
+
   return (
-    <aside ref={dockRef} style={expandedDockStyle}>
+    <aside ref={dockRef} className="tab-strip-scroll" style={expandedDockStyle}>
       {/* Collapse toggle */}
       <button
         type="button"
@@ -369,7 +425,13 @@ export function ChartToolDock() {
           const displayTool = getDrawingToolMeta(displayToolId);
           const groupOpen = openGroupId === group.id;
           return (
-            <div key={group.id} style={groupToolsAnchorStyle}>
+            <div
+              key={group.id}
+              ref={(element) => {
+                groupAnchorRefs.current[group.id] = element;
+              }}
+              style={groupToolsAnchorStyle}
+            >
               <GroupToolButton
                 icon={displayTool.icon}
                 title={displayTool.title}
@@ -379,26 +441,6 @@ export function ChartToolDock() {
                 onActivate={() => handleToolClick(displayTool.id)}
                 onToggleMenu={() => setOpenGroupId((current) => (current === group.id ? null : group.id))}
               />
-
-              {groupOpen && (
-                <div style={groupToolsFlyoutStyle} role="menu" aria-label={`${group.title} drawing tools`}>
-                  <div style={groupToolsFlyoutHeaderStyle}>{group.title}</div>
-                  {group.toolIds.map((toolId) => {
-                    const tool = getDrawingToolMeta(toolId);
-                    return (
-                      <FlyoutToolButton
-                        key={tool.id}
-                        icon={tool.icon}
-                        title={tool.title}
-                        active={activeDrawingTool === tool.id}
-                        isFavorite={favoriteDrawingTools.includes(tool.id)}
-                        onClick={() => handleGroupToolSelect(group.id, tool.id)}
-                        onToggleFavorite={() => toggleFavoriteDrawingTool(tool.id)}
-                      />
-                    );
-                  })}
-                </div>
-              )}
             </div>
           );
         })}
@@ -484,6 +526,41 @@ export function ChartToolDock() {
           onClick={() => resetIndicatorPaneHeights()}
         />
       </div>
+
+      {openGroup && flyoutPosition && typeof document !== 'undefined' && document.body
+        ? createPortal(
+            <div
+              ref={flyoutRef}
+              style={{
+                ...groupToolsFlyoutStyle,
+                right: flyoutPosition.right,
+                top: flyoutPosition.top,
+                bottom: flyoutPosition.bottom,
+                maxHeight: flyoutPosition.maxHeight,
+              }}
+              role="menu"
+              aria-label={`${openGroup.title} drawing tools`}
+              onWheel={(event) => event.stopPropagation()}
+            >
+              <div style={groupToolsFlyoutHeaderStyle}>{openGroup.title}</div>
+              {openGroup.toolIds.map((toolId) => {
+                const tool = getDrawingToolMeta(toolId);
+                return (
+                  <FlyoutToolButton
+                    key={tool.id}
+                    icon={tool.icon}
+                    title={tool.title}
+                    active={activeDrawingTool === tool.id}
+                    isFavorite={favoriteDrawingTools.includes(tool.id)}
+                    onClick={() => handleGroupToolSelect(openGroup.id, tool.id)}
+                    onToggleFavorite={() => toggleFavoriteDrawingTool(tool.id)}
+                  />
+                );
+              })}
+            </div>,
+            document.body,
+          )
+        : null}
     </aside>
   );
 }
@@ -638,7 +715,10 @@ const BASE_DOCK: React.CSSProperties = {
   borderLeft: '1px solid var(--border)',
   background: 'var(--bg2)',
   flex: '0 0 auto',
-  overflow: 'visible',
+  minHeight: 0,
+  overflowY: 'auto',
+  overflowX: 'hidden',
+  overscrollBehavior: 'contain',
 };
 
 const collapsedDockStyle: React.CSSProperties = {
@@ -678,6 +758,7 @@ const sectionStyle: React.CSSProperties = {
   alignItems: 'center',
   gap: 2,
   width: '100%',
+  flexShrink: 0,
 };
 
 const dividerStyle: React.CSSProperties = {
@@ -731,13 +812,11 @@ function groupMenuButtonStyle(open: boolean, active: boolean): React.CSSProperti
 }
 
 const groupToolsFlyoutStyle: React.CSSProperties = {
-  position: 'absolute',
-  top: -4,
-  right: 'calc(100% + 6px)',
-  zIndex: 40,
+  position: 'fixed',
+  zIndex: 2000,
   width: 218,
-  maxHeight: 'min(430px, calc(100vh - 80px))',
   overflowY: 'auto',
+  overscrollBehavior: 'contain',
   padding: 6,
   border: '1px solid var(--border2)',
   borderRadius: 'var(--panel-radius)',

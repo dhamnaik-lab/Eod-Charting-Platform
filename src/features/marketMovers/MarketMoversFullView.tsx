@@ -347,6 +347,7 @@ export function MarketMoversFullView() {
             minHeight: 0,
             minWidth: 0,
             flex: 1,
+            overflow: 'hidden',
           }}
         >
           <ResultTable
@@ -409,106 +410,121 @@ function ResultTable({
   return (
     <section
       style={{
-        overflowY: 'auto',
-        overflowX: 'hidden',
+        display: 'flex',
+        flexDirection: 'column',
+        flex: 1,
+        minHeight: 0,
         minWidth: 0,
+        overflow: 'hidden',
         borderRight: '1px solid var(--border)',
       }}
     >
-      <div style={{ ...marketMoversStyles.subToolbar, position: 'sticky', top: 0, zIndex: 5 }}>
+      <div style={marketMoversStyles.subToolbar}>
         <strong>{title}</strong>
         <span>{records.length} shown</span>
       </div>
-      <table style={{ ...marketMoversStyles.table, tableLayout: 'fixed' }}>
-        <colgroup>
-          <col style={{ width: '30%' }} />
-          <col style={{ width: '18%' }} />
-          <col style={{ width: '17%' }} />
-          <col style={{ width: '23%' }} />
-          <col style={{ width: '12%' }} />
-        </colgroup>
-        <thead>
-          <tr>
-            <th
-              style={{
-                ...compactHeaderStyle,
-                position: 'sticky',
-                left: 0,
-                zIndex: 6,
-                backgroundColor: 'var(--bg2)',
-              }}
-            >
-              Symbol
-            </th>
-            <th style={{ ...compactHeaderStyle, textAlign: 'right' }}>Close</th>
-            <th style={{ ...compactHeaderStyle, textAlign: 'right' }}>Chg %</th>
-            <th style={{ ...compactHeaderStyle, textAlign: 'right' }}>Volume</th>
-            <th style={{ ...compactHeaderStyle, textAlign: 'right' }}>Vol/20D</th>
-          </tr>
-        </thead>
-        <tbody>
-          {records.map((record) => {
-            const key = `${record.exchange}:${record.symbol}`;
-            const positive = record.changePercent >= 0;
-            const selected = selectedKey === key;
-            return (
-              <tr
-                key={key}
+      <div
+        style={{
+          flex: 1,
+          minHeight: 0,
+          minWidth: 0,
+          overflowY: 'auto',
+          overflowX: 'hidden',
+          overscrollBehavior: 'contain',
+          scrollbarGutter: 'stable',
+        }}
+      >
+        <table style={{ ...marketMoversStyles.table, tableLayout: 'fixed' }}>
+          <colgroup>
+            <col style={{ width: '30%' }} />
+            <col style={{ width: '18%' }} />
+            <col style={{ width: '17%' }} />
+            <col style={{ width: '23%' }} />
+            <col style={{ width: '12%' }} />
+          </colgroup>
+          <thead>
+            <tr>
+              <th
                 style={{
-                  cursor: 'pointer',
-                  ...(selected ? marketMoversStyles.rowSelected : null),
+                  ...compactHeaderStyle,
+                  position: 'sticky',
+                  left: 0,
+                  zIndex: 6,
+                  backgroundColor: 'var(--bg2)',
                 }}
-                onClick={() => onClickRecord(record)}
-                onDoubleClick={() => onDoubleClickRecord(record)}
               >
-                <td
+                Symbol
+              </th>
+              <th style={{ ...compactHeaderStyle, textAlign: 'right' }}>Close</th>
+              <th style={{ ...compactHeaderStyle, textAlign: 'right' }}>Chg %</th>
+              <th style={{ ...compactHeaderStyle, textAlign: 'right' }}>Volume</th>
+              <th style={{ ...compactHeaderStyle, textAlign: 'right' }}>Vol/20D</th>
+            </tr>
+          </thead>
+          <tbody>
+            {records.map((record) => {
+              const key = `${record.exchange}:${record.symbol}`;
+              const positive = record.changePercent >= 0;
+              const selected = selectedKey === key;
+              return (
+                <tr
+                  key={key}
                   style={{
-                    ...compactCellStyle,
-                    position: 'sticky',
-                    left: 0,
-                    zIndex: 1,
-                    overflow: 'hidden',
-                    textOverflow: 'ellipsis',
-                    backgroundColor: selected ? 'var(--accent-soft)' : 'var(--bg)',
+                    cursor: 'pointer',
+                    ...(selected ? marketMoversStyles.rowSelected : null),
                   }}
-                  title={`${record.exchange}:${record.symbol}`}
+                  onClick={() => onClickRecord(record)}
+                  onDoubleClick={() => onDoubleClickRecord(record)}
                 >
-                  <strong>{record.symbol}</strong>
-                  <span style={{ marginLeft: 5, color: 'var(--text-mute)', fontSize: 10 }}>
-                    {record.exchange}
-                  </span>
-                  {record.corporateActionWarning ? (
-                    <span
-                      style={{ ...marketMoversStyles.badge, ...marketMoversStyles.warningBadge }}
-                      title={record.corporateActionWarning}
-                    >
-                      CA
+                  <td
+                    style={{
+                      ...compactCellStyle,
+                      position: 'sticky',
+                      left: 0,
+                      zIndex: 1,
+                      overflow: 'hidden',
+                      textOverflow: 'ellipsis',
+                      backgroundColor: selected ? 'var(--accent-soft)' : 'var(--bg)',
+                    }}
+                    title={`${record.exchange}:${record.symbol}`}
+                  >
+                    <strong>{record.symbol}</strong>
+                    <span style={{ marginLeft: 5, color: 'var(--text-mute)', fontSize: 10 }}>
+                      {record.exchange}
                     </span>
-                  ) : null}
-                </td>
-                <td style={{ ...compactCellStyle, textAlign: 'right' }}>{formatPriceForExchange(record.close, record.exchange)}</td>
-                <td
-                  style={{
-                    ...compactCellStyle,
-                    textAlign: 'right',
-                    color: positive ? 'var(--green)' : 'var(--red)',
-                    fontWeight: 700,
-                  }}
-                >
-                  {positive ? '+' : ''}
-                  {record.changePercent.toFixed(2)}%
-                </td>
-                <td style={{ ...compactCellStyle, textAlign: 'right', fontSize: 11 }}>
-                  {formatNumberForExchange(record.volume, record.exchange)}
-                </td>
-                <td style={{ ...compactCellStyle, textAlign: 'right', fontSize: 11 }}>
-                  {record.volumeRatio20 !== null ? `${record.volumeRatio20.toFixed(1)}x` : '-'}
-                </td>
-              </tr>
-            );
-          })}
-        </tbody>
-      </table>
+                    {record.corporateActionWarning ? (
+                      <span
+                        style={{ ...marketMoversStyles.badge, ...marketMoversStyles.warningBadge }}
+                        title={record.corporateActionWarning}
+                      >
+                        CA
+                      </span>
+                    ) : null}
+                  </td>
+                  <td style={{ ...compactCellStyle, textAlign: 'right' }}>{formatPriceForExchange(record.close, record.exchange)}</td>
+                  <td
+                    style={{
+                      ...compactCellStyle,
+                      textAlign: 'right',
+                      color: positive ? 'var(--green)' : 'var(--red)',
+                      fontWeight: 700,
+                    }}
+                  >
+                    {positive ? '+' : ''}
+                    {record.changePercent.toFixed(2)}%
+                  </td>
+                  <td style={{ ...compactCellStyle, textAlign: 'right', fontSize: 11 }}>
+                    {formatNumberForExchange(record.volume, record.exchange)}
+                  </td>
+                  <td style={{ ...compactCellStyle, textAlign: 'right', fontSize: 11 }}>
+                    {record.volumeRatio20 !== null ? `${record.volumeRatio20.toFixed(1)}x` : '-'}
+                  </td>
+                </tr>
+              );
+            })}
+          </tbody>
+        </table>
+      </div>
     </section>
   );
 }

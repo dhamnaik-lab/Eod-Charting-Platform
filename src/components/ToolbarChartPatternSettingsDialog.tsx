@@ -679,15 +679,16 @@ export function ToolbarChartPatternSettingsDialog({
   );
 }
 
-// PW1: fills the FloatingWindow body; the settings scroll inside it.
+// PW1: fills the FloatingWindow body; the inner bodyStyle is the single vertical scroller.
 const embeddedRootStyle: CSSProperties = {
   display: 'flex',
   flexDirection: 'column',
   height: '100%',
   minHeight: 0,
+  minWidth: 0,
   background: 'var(--bg2)',
   color: 'var(--text)',
-  overflow: 'auto',
+  overflow: 'hidden',
 };
 
 const backdropStyle: CSSProperties = {
@@ -725,9 +726,13 @@ const headerStyle: CSSProperties = {
 
 const bodyStyle: CSSProperties = {
   display: 'grid',
+  alignContent: 'start',
   gap: 6,
+  flex: 1,
+  minHeight: 0,
   padding: '8px 12px 10px',
   overflowY: 'auto',
+  overscrollBehavior: 'contain',
   fontSize: 11.5,
 };
 

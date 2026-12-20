@@ -131,7 +131,12 @@ export function ChartSettingsMenu({
   }, [onClose]);
 
   return (
-    <div ref={panelRef} style={menuStyle(placement, side, direction, maxHeight, width)} onMouseDown={(event) => event.stopPropagation()}>
+    <div
+      ref={panelRef}
+      style={menuStyle(placement, side, direction, maxHeight, width)}
+      onMouseDown={(event) => event.stopPropagation()}
+      onWheel={(event) => event.stopPropagation()}
+    >
       <div style={menuHeaderStyle}>
         <div style={menuTitleStyle}>Scale Settings</div>
         <div style={menuSubtitleStyle}>Price scale, labels, panes, and future space</div>
@@ -278,7 +283,6 @@ const menuStyle = (
   overflowX: 'hidden',
   overflowY: maxHeight ? 'auto' : 'visible',
   overscrollBehavior: 'contain',
-  scrollbarWidth: 'thin',
   display: 'flex',
   flexDirection: 'column',
   gap: 7,

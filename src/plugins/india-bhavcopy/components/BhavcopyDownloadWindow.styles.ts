@@ -128,6 +128,7 @@ export const marketHolidayScrollBodyStyle: CSSProperties = {
   flex: '1 1 auto',
   minHeight: 0,
   overflowY: 'auto',
+  overscrollBehavior: 'contain',
   gap: 10,
   paddingRight: 2,
 };
@@ -160,6 +161,7 @@ export const marketHolidayTableStyle: CSSProperties = {
   maxHeight: 240,
   overflowY: 'auto',
   overflowX: 'hidden',
+  overscrollBehavior: 'contain',
   border: '1px solid var(--border2)',
   borderRadius: 4,
   fontSize: 12,
@@ -227,6 +229,7 @@ export const excludeSeriesWindowListStyle: CSSProperties = {
   flex: 1,
   minHeight: 80,
   overflowY: 'auto',
+  overscrollBehavior: 'contain',
   border: '1px solid var(--border2)',
   borderRadius: 4,
 };
@@ -236,6 +239,7 @@ export const leftPanelStyle: CSSProperties = {
   borderRight: '1px solid var(--border)',
   padding: 16,
   overflow: 'auto',
+  overscrollBehavior: 'contain',
   minHeight: 0,
   display: 'flex',
   flexDirection: 'column',
@@ -375,6 +379,7 @@ export const excludedListStyle: CSSProperties = {
   gap: 4,
   maxHeight: 80,
   overflow: 'auto',
+  overscrollBehavior: 'contain',
 };
 
 export const excludedChipStyle: CSSProperties = {
@@ -670,4 +675,3 @@ export const resetButtonStyle: CSSProperties = {
   cursor: 'pointer',
   alignSelf: 'flex-start',
 };
-

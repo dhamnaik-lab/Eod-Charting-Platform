@@ -23,6 +23,7 @@ interface IndicatorPickerDialogProps {
 type MasterFilter = 'all' | 'price' | 'pane' | 'favorites';
 
 const DIALOG_POS_KEY = 'eod-chart.floating-pos.indicator-picker.v1';
+const INDICATOR_PAGE_STEP = 8;
 
 export function IndicatorPickerDialog({ onAdd, onClose }: IndicatorPickerDialogProps) {
   const registerWindow = useWindowStore((state) => state.registerWindow);
@@ -176,13 +177,30 @@ export function IndicatorPickerDialog({ onAdd, onClose }: IndicatorPickerDialogP
               onChange={(event) => setQuery(event.target.value)}
               onKeyDown={(event) => {
                 if (event.nativeEvent.isComposing) return;
-                if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
-                  if (!selectedItem) return;
+                if (
+                  event.key === 'ArrowDown' ||
+                  event.key === 'ArrowUp' ||
+                  event.key === 'PageDown' ||
+                  event.key === 'PageUp'
+                ) {
+                  if (!selectedItem || !filteredItems.length) return;
                   event.preventDefault();
                   const index = filteredItems.indexOf(selectedItem);
-                  const offset = event.key === 'ArrowDown' ? 1 : -1;
+                  const offset =
+                    event.key === 'ArrowDown'
+                      ? 1
+                      : event.key === 'ArrowUp'
+                        ? -1
+                        : event.key === 'PageDown'
+                          ? INDICATOR_PAGE_STEP
+                          : -INDICATOR_PAGE_STEP;
                   const next = Math.min(filteredItems.length - 1, Math.max(0, index + offset));
                   setSelectedId(filteredItems[next].id);
+                }
+                if ((event.key === 'Home' || event.key === 'End') && (query.length === 0 || event.ctrlKey)) {
+                  if (!filteredItems.length) return;
+                  event.preventDefault();
+                  setSelectedId(filteredItems[event.key === 'Home' ? 0 : filteredItems.length - 1].id);
                 }
                 if (event.key === 'Enter') {
                   event.preventDefault();
@@ -854,10 +872,13 @@ const categoryRailStyle: React.CSSProperties = {
   display: 'flex',
   flexDirection: 'column',
   gap: 2,
+  minHeight: 0,
   padding: '10px 8px',
   borderRight: '1px solid var(--border2)',
   background: 'var(--bg)',
   overflowY: 'auto',
+  overscrollBehavior: 'contain',
+  scrollbarGutter: 'stable',
 };
 
 const railSectionGroupStyle: React.CSSProperties = {
@@ -907,8 +928,11 @@ const railBadgeStyle: React.CSSProperties = {
 };
 
 const indicatorListColStyle: React.CSSProperties = {
+  minHeight: 0,
   padding: '10px 12px',
   overflowY: 'auto',
+  overscrollBehavior: 'contain',
+  scrollbarGutter: 'stable',
   borderRight: '1px solid var(--border2)',
   background: 'var(--bg2)',
 };
@@ -998,9 +1022,12 @@ const previewPaneStyle: React.CSSProperties = {
   display: 'flex',
   flexDirection: 'column',
   gap: 12,
+  minHeight: 0,
   padding: '14px 16px',
   background: 'var(--bg3)',
   overflowY: 'auto',
+  overscrollBehavior: 'contain',
+  scrollbarGutter: 'stable',
 };
 
 const previewHeaderStyle: React.CSSProperties = {

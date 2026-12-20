@@ -74,8 +74,9 @@ describe('UX-02 bounded Sidebar row rendering', () => {
     expect(source).toContain('ref={recentSectionRef}');
     expect(source).toContain('visibleRecentSymbols.map((item)');
     expect(source).toContain('filterVisibility.allLoadedSymbolsFilteredOut');
-    expect(source).toContain('setSymbolScroll((current) => current.top === top');
-    expect(source).toContain('setWatchlistScroll((current) => current.top === top');
+    expect(source).toContain('symbolScrollRafRef.current = window.requestAnimationFrame');
+    expect(source).toContain('watchlistScrollRafRef.current = window.requestAnimationFrame');
+    expect(source).toContain('return currentRow === nextRow ? current : { ...current, top };');
     expect(source).toContain('onContextMenuItem={handleWatchlistItemContextMenu}');
     expect(source).toContain('onContextMenuItem={handleSymbolContextMenu}');
   });

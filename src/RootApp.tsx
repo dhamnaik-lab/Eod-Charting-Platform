@@ -338,8 +338,8 @@ export default function RootApp() {
   };
 
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', height: '100vh', overflow: 'hidden', position: 'relative' }}>
-      <div style={{ display: 'flex', flex: 1, overflow: 'hidden' }}>
+    <div style={{ display: 'flex', flexDirection: 'column', height: '100%', minHeight: 0, minWidth: 0, overflow: 'hidden', position: 'relative' }}>
+      <div style={{ display: 'flex', flex: 1, minHeight: 0, minWidth: 0, overflow: 'hidden' }}>
         {uiFlags.sidebarVisible ? (
           <>
             <SidebarRegionBoundary width={sidebarWidth} collapsed={sidebarCollapsed}>
@@ -375,7 +375,7 @@ export default function RootApp() {
           </>
         ) : null}
         <main
-          style={{ flex: 1, display: 'flex', flexDirection: 'column', overflow: 'hidden' }}
+          style={{ flex: 1, minHeight: 0, minWidth: 0, display: 'flex', flexDirection: 'column', overflow: 'hidden' }}
           onMouseDownCapture={(event) => {
             const target = event.target;
             if (!(target instanceof Node) || !event.currentTarget.contains(target)) return;
@@ -656,6 +656,7 @@ function getTileGridStyle(columns: number, minRowHeight: number): React.CSSPrope
     minWidth: 0,
     minHeight: 0,
     overflow: 'auto',
+    overscrollBehavior: 'contain',
     padding: 0,
   };
 }

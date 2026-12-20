@@ -178,6 +178,7 @@ export function ChartPaneControlsOverlay({
               onMouseDown={stopPaneControlPointer}
               onClick={(event) => event.stopPropagation()}
               onDoubleClick={stopPaneControlPointer}
+              onWheel={stopPortalBubble}
               onContextMenu={(event) => {
                 if (!canCreateAlert) {
                   return;
@@ -309,6 +310,7 @@ export function ChartPaneControlsOverlay({
                   onClick={stopPortalBubble}
                   onDoubleClick={stopPortalBubble}
                   onContextMenu={stopPortalBubble}
+                  onWheel={stopPortalBubble}
                 >
                   {paneSettingsDialog}
                 </div>,

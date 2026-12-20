@@ -6,6 +6,8 @@ export const marketMoversStyles: Record<string, CSSProperties> = {
     flexDirection: 'column',
     height: '100%',
     width: '100%',
+    minHeight: 0,
+    minWidth: 0,
     backgroundColor: 'var(--bg)',
     color: 'var(--text)',
     fontSize: '12px',
@@ -119,9 +121,12 @@ export const marketMoversStyles: Record<string, CSSProperties> = {
 
   listArea: {
     flex: 1,
+    minHeight: 0,
     minWidth: 0,
     overflowY: 'auto',
     overflowX: 'hidden',
+    overscrollBehavior: 'contain',
+    scrollbarGutter: 'stable',
     position: 'relative',
   },
 
