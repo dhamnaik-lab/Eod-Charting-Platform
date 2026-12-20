@@ -352,6 +352,7 @@ mod tests {
                 "ClsPric".to_string(),
             ],
             sample_symbols: vec!["SBIN".to_string()],
+            ..Default::default()
         };
         assert_eq!(
             hook.evaluate_import(&nse_series_ctx).unwrap(),
@@ -369,6 +370,7 @@ mod tests {
                 "Close".to_string(),
             ],
             sample_symbols: vec!["CNX Nifty".to_string()],
+            ..Default::default()
         };
         assert_eq!(
             hook.evaluate_import(&nifty_ctx).unwrap(),
@@ -386,6 +388,7 @@ mod tests {
                 "Close".to_string(),
             ],
             sample_symbols: vec!["NIFTY BANK".to_string()],
+            ..Default::default()
         };
         assert_eq!(
             hook.evaluate_import(&banknifty_ctx).unwrap(),
@@ -402,9 +405,78 @@ mod tests {
                 "Close".to_string(),
             ],
             sample_symbols: vec!["AAPL".to_string()],
+            ..Default::default()
         };
         assert_eq!(
             hook.evaluate_import(&nasdaq_ctx).unwrap(),
+            PreImportDecision::Allow
+        );
+    }
+
+    #[test]
+    fn f10_pre_import_hook_guards_india_source_folder_mismatches_and_mixed_batches() {
+        let plugin = IndiaBhavcopyPlugin::new();
+        let hook = plugin
+            .pre_import_hook()
+            .expect("india-bhavcopy must expose PreImportHook");
+
+        let bse_for_nse = PreImportContext {
+            exchange: "NSE".to_string(),
+            source_file: Some(r"E:\TA Projects\EOD Downloader\output\BSE\EQ\20231115.csv".into()),
+            batch_source_files: vec![
+                r"E:\TA Projects\EOD Downloader\output\BSE\EQ\20231115.csv".into(),
+                r"E:\TA Projects\EOD Downloader\output\BSE\EQ\20231116.csv".into(),
+            ],
+            ..Default::default()
+        };
+        assert_eq!(
+            hook.evaluate_import(&bse_for_nse).unwrap(),
+            PreImportDecision::Reject {
+                reason: "Manual Import exchange mismatch: selected files appear to come from BSE, but target Exchange is NSE. Confirm the mismatch in the import dialog before continuing.".to_string(),
+            }
+        );
+
+        let mixed = PreImportContext {
+            exchange: "NSE".to_string(),
+            batch_source_files: vec![
+                r"E:\data\BSE\EQ\one.csv".into(),
+                r"E:\data\NSE\EQ\two.csv".into(),
+            ],
+            ..Default::default()
+        };
+        assert_eq!(
+            hook.evaluate_import(&mixed).unwrap(),
+            PreImportDecision::Reject {
+                reason: "Manual Import exchange mismatch: selected files appear to come from MIXED, but target Exchange is NSE. Confirm the mismatch in the import dialog before continuing.".to_string(),
+            }
+        );
+
+        let allowed_override = PreImportContext {
+            allow_exchange_mismatch: true,
+            ..bse_for_nse.clone()
+        };
+        assert_eq!(
+            hook.evaluate_import(&allowed_override).unwrap(),
+            PreImportDecision::Allow
+        );
+
+        let other_target = PreImportContext {
+            exchange: "OTHER".to_string(),
+            ..bse_for_nse
+        };
+        assert_eq!(
+            hook.evaluate_import(&other_target).unwrap(),
+            PreImportDecision::Allow
+        );
+
+        let crypto_ctx = PreImportContext {
+            exchange: "CRYPTO".to_string(),
+            source_file: Some(r"E:\data\CRYPTO\BTCUSD.csv".into()),
+            batch_source_files: vec![r"E:\data\CRYPTO\BTCUSD.csv".into()],
+            ..Default::default()
+        };
+        assert_eq!(
+            hook.evaluate_import(&crypto_ctx).unwrap(),
             PreImportDecision::Allow
         );
     }

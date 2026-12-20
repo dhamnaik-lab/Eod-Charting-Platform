@@ -458,7 +458,8 @@ impl BackendPluginRegistry {
         {
             // A disabled hook must never turn protected data into generic CSV.
             let guard = eod_plugin_india_bhavcopy::pre_import::IndiaPreImportHook;
-            if !matches!(guard.evaluate_nse_series(ctx), PreImportDecision::Allow)
+            if !matches!(guard.evaluate_path_mismatch(ctx), PreImportDecision::Allow)
+                || !matches!(guard.evaluate_nse_series(ctx), PreImportDecision::Allow)
                 || !matches!(guard.evaluate_nifty_review(ctx), PreImportDecision::Allow)
             {
                 return Ok(PreImportDecision::Reject {
@@ -1084,6 +1085,7 @@ mod tests {
             headers: vec!["SYMBOL".into(), "SctySrs".into()],
             sample_symbols: vec!["ABC".into()],
             source_file: None,
+            ..Default::default()
         };
         assert!(matches!(
             registry.evaluate_pre_import(&ctx).unwrap(),
@@ -1122,6 +1124,7 @@ mod tests {
             source_file: Some("sample.csv".to_string()),
             headers: vec!["SYMBOL".to_string(), "CLOSE".to_string()],
             sample_symbols: vec!["INFY".to_string()],
+            ..Default::default()
         };
         assert_eq!(
             registry.evaluate_pre_import(&ctx).unwrap(),

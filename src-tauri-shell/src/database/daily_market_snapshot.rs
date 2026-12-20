@@ -11,7 +11,7 @@ use super::eod_data::{
     apply_corporate_adjustments, build_chart_events, load_unified_price_rows_with_mode,
     resolve_instrument_context,
 };
-use super::symbol_search::list_instrument_summaries_internal;
+use super::symbol_search::list_instrument_summaries_with_series_values;
 use super::{
     get_active_database_file_path, get_price_storage_mode, load_db_stats,
     open_read_only_connection_for_folder, resolve_active_database_folder, AppResult,
@@ -39,6 +39,10 @@ pub struct DailyMarketSnapshotInput {
     pub adjusted: Option<bool>,
     pub include_dividend_adjustments: Option<bool>,
     pub include_rights_adjustments: Option<bool>,
+    #[serde(default)]
+    pub series_filter: Option<SymbolSeriesFilter>,
+    #[serde(default)]
+    pub series_values: Option<Vec<String>>,
 }
 
 #[derive(Clone, Debug, Deserialize)]
@@ -174,32 +178,25 @@ fn build_daily_market_snapshot(
     let connection = open_read_only_connection_for_folder(&folder_path)?;
     let storage_mode = get_price_storage_mode(&connection)?;
     let db_stats = load_db_stats(&folder_path, &connection)?;
-    let mut instruments = match exchange.as_str() {
-        "NSE" => list_instrument_summaries_internal(
-            &connection,
-            None,
-            Some("NSE"),
-            Some(MAX_UNIVERSE_SIZE),
-            Some(&SymbolSeriesFilter::NseEquity),
-            false,
-        )?,
-        "ALL" => list_instrument_summaries_internal(
-            &connection,
-            None,
-            None,
-            Some(MAX_UNIVERSE_SIZE),
-            Some(&SymbolSeriesFilter::NseEquity),
-            false,
-        )?,
-        specific => list_instrument_summaries_internal(
-            &connection,
-            None,
-            Some(specific),
-            Some(MAX_UNIVERSE_SIZE),
-            Some(&SymbolSeriesFilter::All),
-            false,
-        )?,
+    let exchange_arg = if exchange == "ALL" {
+        None
+    } else {
+        Some(exchange.as_str())
     };
+    let (resolved_series_filter, resolved_series_values) = resolve_snapshot_series_scope(
+        exchange.as_str(),
+        input.series_filter.as_ref(),
+        input.series_values.as_deref(),
+    );
+    let mut instruments = list_instrument_summaries_with_series_values(
+        &connection,
+        None,
+        exchange_arg,
+        Some(MAX_UNIVERSE_SIZE),
+        resolved_series_filter.as_ref(),
+        resolved_series_values.as_deref(),
+        false,
+    )?;
     instruments.retain(|instrument| {
         instrument.is_active
             && if exchange == "ALL" {
@@ -467,6 +464,31 @@ fn normalize_market_exchange(value: Option<&str>) -> AppResult<String> {
         .map_err(|_| format!("Unsupported market snapshot exchange: {raw}"))
 }
 
+fn resolve_snapshot_series_scope(
+    exchange: &str,
+    series_filter: Option<&SymbolSeriesFilter>,
+    series_values: Option<&[String]>,
+) -> (Option<SymbolSeriesFilter>, Option<Vec<String>>) {
+    let cleaned_values: Vec<String> = series_values
+        .unwrap_or(&[])
+        .iter()
+        .map(|value| value.trim())
+        .filter(|value| !value.is_empty())
+        .map(ToOwned::to_owned)
+        .collect();
+    if !cleaned_values.is_empty() {
+        return (series_filter.cloned(), Some(cleaned_values));
+    }
+    if let Some(filter) = series_filter {
+        return (Some(filter.clone()), None);
+    }
+    if cfg!(feature = "plugin-india-bhavcopy") && matches!(exchange, "NSE" | "ALL") {
+        (Some(SymbolSeriesFilter::NseEquity), None)
+    } else {
+        (Some(SymbolSeriesFilter::All), None)
+    }
+}
+
 fn bounded_from_date(to: &str, lookback_days: i64) -> String {
     NaiveDate::parse_from_str(to, "%Y-%m-%d")
         .map(|date| date - Duration::days(lookback_days))
@@ -476,7 +498,10 @@ fn bounded_from_date(to: &str, lookback_days: i64) -> String {
 
 #[cfg(test)]
 mod tests {
-    use super::{bounded_from_date, normalize_market_exchange, normalize_request_id};
+    use super::{
+        bounded_from_date, normalize_market_exchange, normalize_request_id,
+        resolve_snapshot_series_scope, SymbolSeriesFilter,
+    };
 
     #[test]
     fn normalizes_supported_exchanges() {
@@ -503,5 +528,48 @@ mod tests {
     fn preserves_or_generates_request_ids() {
         assert_eq!(normalize_request_id(Some(" scan-1 ")), "scan-1");
         assert!(normalize_request_id(None).starts_with("market-snapshot-"));
+    }
+
+    #[test]
+    fn resolves_snapshot_series_scope_with_generic_series_values() {
+        let spot = vec![" SPOT ".to_string(), "".to_string()];
+        for exchange in ["CRYPTO", "NASDAQ", "NSE", "ALL"] {
+            let (filter, values) = resolve_snapshot_series_scope(exchange, None, Some(&spot));
+            assert!(filter.is_none(), "unexpected filter for {exchange}");
+            assert_eq!(values.as_deref(), Some(["SPOT".to_string()].as_slice()));
+        }
+
+        let blank_only = vec!["   ".to_string()];
+        let (filter, values) =
+            resolve_snapshot_series_scope("NSE", Some(&SymbolSeriesFilter::All), Some(&blank_only));
+        assert!(matches!(filter, Some(SymbolSeriesFilter::All)));
+        assert!(values.is_none());
+
+        let (nse_explicit_filter, nse_explicit_values) =
+            resolve_snapshot_series_scope("NSE", Some(&SymbolSeriesFilter::All), None);
+        assert!(matches!(nse_explicit_filter, Some(SymbolSeriesFilter::All)));
+        assert!(nse_explicit_values.is_none());
+
+        let (crypto_default_filter, crypto_default_values) =
+            resolve_snapshot_series_scope("CRYPTO", None, None);
+        assert!(matches!(
+            crypto_default_filter,
+            Some(SymbolSeriesFilter::All)
+        ));
+        assert!(crypto_default_values.is_none());
+
+        for exchange in ["NSE", "ALL"] {
+            let (default_filter, default_values) =
+                resolve_snapshot_series_scope(exchange, None, None);
+            if cfg!(feature = "plugin-india-bhavcopy") {
+                assert!(matches!(
+                    default_filter,
+                    Some(SymbolSeriesFilter::NseEquity)
+                ));
+            } else {
+                assert!(matches!(default_filter, Some(SymbolSeriesFilter::All)));
+            }
+            assert!(default_values.is_none());
+        }
     }
 }
