@@ -1,4 +1,5 @@
 import type { DesktopApi, InstrumentKey, Watchlist } from '@/platform';
+import { resolveExchangeProfile } from '@/plugins/exchangeProfiles';
 import type { ScannerRunTarget } from './types';
 
 export const DEFAULT_LOOKBACK_BARS = 800;
@@ -123,7 +124,7 @@ export async function resolveScannerTargets(
   const symbols = await api.listSymbols({
     exchange: options.exchange,
     limit: options.maxSymbols,
-    seriesFilter: options.exchange === 'NSE' ? 'nseEquity' : 'all',
+    seriesFilter: resolveExchangeProfile(options.exchange).defaultScannerSeriesFilter ?? 'all',
   });
   return symbols.map((item) => ({ symbol: item.symbol, exchange: item.exchange, name: item.name }));
 }

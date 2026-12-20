@@ -9,6 +9,21 @@ type InstrumentReloadOptions = {
   preserveViewport?: boolean;
 };
 
+export function canSubmitMergeSymbolsForm(
+  form: Pick<MergeSymbolsInput, 'sourceSymbol' | 'sourceExchange' | 'targetSymbol' | 'targetExchange'>,
+  hasDatabase: boolean,
+  busy: boolean,
+): boolean {
+  return (
+    !busy &&
+    hasDatabase &&
+    Boolean(form.sourceSymbol.trim()) &&
+    Boolean(form.sourceExchange.trim()) &&
+    Boolean(form.targetSymbol.trim()) &&
+    Boolean(form.targetExchange.trim())
+  );
+}
+
 export function MergeSymbolsDialog({
   activeInstrument,
   hasDatabase,
@@ -40,9 +55,9 @@ export function MergeSymbolsDialog({
 
   const [form, setForm] = useState<MergeSymbolsInput>({
     sourceSymbol: '',
-    sourceExchange: activeInstrument?.exchange ?? 'NSE',
+    sourceExchange: activeInstrument?.exchange ?? '',
     targetSymbol: activeInstrument?.symbol ?? '',
-    targetExchange: activeInstrument?.exchange ?? 'NSE',
+    targetExchange: activeInstrument?.exchange ?? '',
     targetName: '',
     overwriteDuplicates: true,
     deleteSourceAfterMerge: true,
@@ -79,6 +94,25 @@ export function MergeSymbolsDialog({
     }
   }, [openRequestCount, openWindow, focusWindow]);
 
+  useEffect(() => {
+    if (!activeInstrument) return;
+    const nextExchange = activeInstrument.exchange.trim();
+    const nextSymbol = activeInstrument.symbol.trim();
+    setForm((current) => {
+      const sourceExchange = current.sourceExchange.trim() ? current.sourceExchange : nextExchange;
+      const targetExchange = current.targetExchange.trim() ? current.targetExchange : nextExchange;
+      const targetSymbol = current.targetSymbol.trim() ? current.targetSymbol : nextSymbol;
+      if (
+        sourceExchange === current.sourceExchange &&
+        targetExchange === current.targetExchange &&
+        targetSymbol === current.targetSymbol
+      ) {
+        return current;
+      }
+      return { ...current, sourceExchange, targetExchange, targetSymbol };
+    });
+  }, [activeInstrument?.exchange, activeInstrument?.symbol, openRequestCount]);
+
   const handleClose = () => {
     closeWindow(MERGE_SYMBOLS_WINDOW_ID);
     onClose();
@@ -89,15 +123,24 @@ export function MergeSymbolsDialog({
       return;
     }
 
+    const sourceSymbol = form.sourceSymbol.trim().toUpperCase();
+    const sourceExchange = form.sourceExchange.trim().toUpperCase();
+    const targetSymbol = form.targetSymbol.trim().toUpperCase();
+    const targetExchange = form.targetExchange.trim().toUpperCase();
+    if (!sourceSymbol || !sourceExchange || !targetSymbol || !targetExchange) {
+      setStatus('Enter both symbol and exchange for destination and source.');
+      return;
+    }
+
     setBusy(true);
     setStatus('');
     try {
       const payload: MergeSymbolsInput = {
-        sourceSymbol: form.sourceSymbol.trim().toUpperCase(),
-        sourceExchange: form.sourceExchange.trim().toUpperCase() || 'NSE',
-        targetSymbol: form.targetSymbol.trim().toUpperCase(),
-        targetExchange: form.targetExchange.trim().toUpperCase() || 'NSE',
-        targetName: assignAliasName ? form.targetName?.trim() || form.sourceSymbol.trim().toUpperCase() || null : null,
+        sourceSymbol,
+        sourceExchange,
+        targetSymbol,
+        targetExchange,
+        targetName: assignAliasName ? form.targetName?.trim() || sourceSymbol || null : null,
         overwriteDuplicates: form.overwriteDuplicates !== false,
         deleteSourceAfterMerge: form.deleteSourceAfterMerge !== false,
       };
@@ -133,6 +176,7 @@ export function MergeSymbolsDialog({
               <input
                 value={form.targetExchange}
                 onChange={(event) => setForm((state) => ({ ...state, targetExchange: event.target.value }))}
+                placeholder="Exchange"
                 style={utilityExchangeInputStyle}
               />
             </div>
@@ -146,6 +190,7 @@ export function MergeSymbolsDialog({
               <input
                 value={form.sourceExchange}
                 onChange={(event) => setForm((state) => ({ ...state, sourceExchange: event.target.value }))}
+                placeholder="Exchange"
                 style={utilityExchangeInputStyle}
               />
             </div>
@@ -204,7 +249,7 @@ export function MergeSymbolsDialog({
             type="button"
             style={primaryButtonStyle}
             onClick={() => void applyMerge()}
-            disabled={busy || !hasDatabase || !form.sourceSymbol.trim() || !form.targetSymbol.trim()}
+            disabled={!canSubmitMergeSymbolsForm(form, hasDatabase, busy)}
           >
             OK
           </button>

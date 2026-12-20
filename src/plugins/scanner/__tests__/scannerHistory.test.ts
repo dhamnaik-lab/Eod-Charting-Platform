@@ -1,5 +1,6 @@
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { EodRow, Watchlist } from '@/platform';
+import { pluginHost } from '@/plugins/hostRuntime';
 import { loadCompleteChartHistory } from '@/features/chartPatterns/scanService';
 import { canRunNatively } from '@/features/scanner/nativeScannerRun';
 import {
@@ -360,6 +361,10 @@ function normalizeResults(results: Array<{ scannerId: string; date: string; hist
   }));
 }
 
+afterEach(async () => {
+  await pluginHost.unregister('scanner-history-series-profile-test');
+});
+
 it('rejects blank exchange before either broad or empty scanner lookup', async () => {
   const listSymbols = vi.fn().mockResolvedValue([]);
   for (const universeSource of ['symbol-list', 'watchlists'] as const) {
@@ -368,4 +373,46 @@ it('rejects blank exchange before either broad or empty scanner lookup', async (
     })).rejects.toThrow(/exchange/i);
   }
   expect(listSymbols).not.toHaveBeenCalled();
+});
+
+it('routes symbol-list seriesFilter through ExchangeProfile defaultScannerSeriesFilter', async () => {
+  const listSymbols = vi.fn().mockResolvedValue([]);
+  await resolveScannerTargets({ listSymbols }, {
+    exchange: 'NSE', universeSource: 'symbol-list', activeInstrument: null, selectedWatchlists: [], maxSymbols: 50,
+  });
+  expect(listSymbols.mock.calls[0]![0].seriesFilter).toBe('nseEquity');
+
+  await resolveScannerTargets({ listSymbols }, {
+    exchange: 'CRYPTO', universeSource: 'symbol-list', activeInstrument: null, selectedWatchlists: [], maxSymbols: 50,
+  });
+  expect(listSymbols.mock.calls[1]![0].seriesFilter).toBe('all');
+
+  pluginHost.register({
+    manifest: {
+      id: 'scanner-history-series-profile-test',
+      name: 'Scanner History Series Test',
+      version: '1.0.0',
+      type: 'ui-window',
+      status: 'bundled',
+      description: 'Test defaultScannerSeriesFilter',
+      capabilities: [],
+    },
+    externalLoadingSupported: false,
+    defaultEnabled: true,
+    instance: {
+      onload: (ctx) => {
+        ctx.registerExchangeProfile({
+          exchange: 'CUSTOM_EQ',
+          label: 'Custom EQ',
+          defaultScannerSeriesFilter: 'nseSme',
+        });
+      },
+    },
+  });
+  await pluginHost.startPlugin('scanner-history-series-profile-test');
+
+  await resolveScannerTargets({ listSymbols }, {
+    exchange: 'CUSTOM_EQ', universeSource: 'symbol-list', activeInstrument: null, selectedWatchlists: [], maxSymbols: 50,
+  });
+  expect(listSymbols.mock.calls[2]![0].seriesFilter).toBe('nseSme');
 });

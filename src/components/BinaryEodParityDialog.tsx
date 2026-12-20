@@ -11,7 +11,7 @@ import {
 
 /** Typed by the user before Apply rewrites any price file. */
 export const DUPLICATE_REPAIR_CONFIRM_TEXT = 'REPAIR';
-import { useChartStore } from '@/store/chartStore';
+import { getActiveChartTab, useChartStore } from '@/store/chartStore';
 import { useUiStore } from '@/store/uiStore';
 import { useWindowStore } from '@/store/windowStore';
 import { FloatingWindow } from '@/components/FloatingWindow';
@@ -21,6 +21,9 @@ export function BinaryEodParityDialog() {
   const BINARY_PARITY_WINDOW_ID = 'binary-parity-audit';
 
   const snapshot = useChartStore((state) => state.snapshot);
+  const activeInstrumentExchange = useChartStore(
+    (state) => getActiveChartTab(state.chartTabs, state.activeChartTabId)?.instrument?.exchange ?? '',
+  );
   const binaryEodParityOpen = useUiStore((state) => state.binaryEodParityOpen);
   const openRequestCount = useUiStore((state) => state.binaryEodParityOpenRequestCount);
   const closeBinaryEodParity = useUiStore((state) => state.closeBinaryEodParity);
@@ -31,7 +34,7 @@ export function BinaryEodParityDialog() {
   const closeWindow = useWindowStore((state) => state.closeWindow);
 
   const [scope, setScope] = useState<'global' | 'exchange' | 'symbol'>('global');
-  const [exchange, setExchange] = useState('NSE');
+  const [exchange, setExchange] = useState(() => activeInstrumentExchange.trim().toUpperCase());
   const [symbol, setSymbol] = useState('');
   const [report, setReport] = useState<ValidationReport | null>(null);
   const [busy, setBusy] = useState(false);
@@ -56,6 +59,35 @@ export function BinaryEodParityDialog() {
     });
     return () => { active = false; };
   }, [api]);
+
+  useEffect(() => {
+    if (!binaryEodParityOpen) {
+      return;
+    }
+    const activeExch = activeInstrumentExchange.trim().toUpperCase();
+    if (activeExch) {
+      setExchange((current) => current.trim() ? current : activeExch);
+      return;
+    }
+    if (typeof api?.listExchanges !== 'function') {
+      return;
+    }
+    let active = true;
+    void api.listExchanges()
+      .then((exchanges) => {
+        if (!active) return;
+        const first = (exchanges ?? [])
+          .map((item) => item.trim().toUpperCase())
+          .find(Boolean) ?? '';
+        if (first) {
+          setExchange((current) => current.trim() ? current : first);
+        }
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, [api, binaryEodParityOpen, activeInstrumentExchange, snapshot?.activeDatabasePath]);
 
   useEffect(() => {
     registerWindow({
@@ -288,7 +320,7 @@ export function BinaryEodParityDialog() {
                     value={exchange}
                     onChange={(e) => setExchange(e.target.value)}
                     style={utilityInputStyle}
-                    placeholder="NSE"
+                    placeholder="Exchange"
                     disabled={busy}
                   />
                 </>

@@ -8,6 +8,7 @@ import {
   formatMarketMoversAllExchangesLabel,
   formatMarketMoversExchangeLabel,
   normalizeMarketMoversFilterDraft,
+  resolveMarketMoversExchangeSelection,
   useMarketMoversExchanges,
 } from './MarketMoversFilterControls';
 import type {
@@ -63,6 +64,10 @@ export function MarketMoversPanel({ onOpenFullView }: MarketMoversPanelProps) {
     [availableExchanges, settings.exchange],
   );
   const allExchangesLabel = formatMarketMoversAllExchangesLabel(availableExchanges);
+  const selectedExchangeValue = resolveMarketMoversExchangeSelection(
+    availableExchanges,
+    settings.exchange,
+  );
 
   const activeRecords = useMemo(() => {
     if (!snapshot) return [];
@@ -237,7 +242,7 @@ export function MarketMoversPanel({ onOpenFullView }: MarketMoversPanelProps) {
         <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
           <select
             aria-label="Market exchange"
-            value={settings.exchange}
+            value={selectedExchangeValue}
             onChange={(event) =>
               setSettings({ exchange: event.target.value as SymbolExchangeFilter })
             }

@@ -7,6 +7,7 @@ import {
   formatMarketMoversAllExchangesLabel,
   formatMarketMoversExchangeLabel,
   normalizeMarketMoversFilterDraft,
+  resolveMarketMoversExchangeSelection,
   useMarketMoversExchanges,
 } from './MarketMoversFilterControls';
 import { marketMoversStyles } from './marketMoversStyles';
@@ -42,6 +43,10 @@ export function MarketMoversFullView() {
     [availableExchanges, settings.exchange],
   );
   const allExchangesLabel = formatMarketMoversAllExchangesLabel(availableExchanges);
+  const selectedExchangeValue = resolveMarketMoversExchangeSelection(
+    availableExchanges,
+    settings.exchange,
+  );
 
   useEffect(
     () => () => {
@@ -84,7 +89,7 @@ export function MarketMoversFullView() {
     <label>
       Market exchange{' '}
       <select
-        value={settings.exchange}
+        value={selectedExchangeValue}
         onChange={(event) =>
           setSettings({ exchange: event.target.value as SymbolExchangeFilter })
         }

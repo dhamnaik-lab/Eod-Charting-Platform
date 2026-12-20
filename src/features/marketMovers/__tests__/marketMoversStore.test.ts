@@ -46,6 +46,8 @@ function deferred<T>() {
   return { promise, resolve };
 }
 
+const initialDefaultExchange = useMarketMoversStore.getState().settings.exchange;
+
 function resetStore(): void {
   useMarketMoversStore.setState({
     settings: {
@@ -130,7 +132,8 @@ describe('marketMoversStore', () => {
     expect(useMarketMoversStore.getState().dirty).toBe(true);
   });
 
-  it('normalizes and preserves arbitrary dynamic exchanges in setSettings', () => {
+  it('defaults exchange to all and sanitizes empty or invalid exchanges to all', () => {
+    expect(initialDefaultExchange).toBe('all');
     useMarketMoversStore.setState({ dirty: false });
     useMarketMoversStore.getState().setSettings({ exchange: 'nasdaq' });
     expect(useMarketMoversStore.getState().settings.exchange).toBe('NASDAQ');
@@ -142,8 +145,11 @@ describe('marketMoversStore', () => {
     useMarketMoversStore.getState().setSettings({ exchange: 'ALL' });
     expect(useMarketMoversStore.getState().settings.exchange).toBe('all');
 
+    useMarketMoversStore.getState().setSettings({ exchange: '   ' });
+    expect(useMarketMoversStore.getState().settings.exchange).toBe('all');
+
     useMarketMoversStore.getState().setSettings({ exchange: 'invalid exchange!' });
-    expect(useMarketMoversStore.getState().settings.exchange).toBe('NSE');
+    expect(useMarketMoversStore.getState().settings.exchange).toBe('all');
   });
 
   it('does not mark result-count-only changes dirty or start a scan', () => {

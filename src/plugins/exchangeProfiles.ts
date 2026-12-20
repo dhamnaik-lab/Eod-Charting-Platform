@@ -23,6 +23,8 @@ export const DEFAULT_GENERIC_EXCHANGE_PROFILE: Readonly<ExchangeProfileContribut
   timezone: 'UTC',
   timezoneLabel: 'UTC',
   defaultSeriesFilters: [],
+  excludedSearchSymbolSuffixes: [],
+  defaultScannerSeriesFilter: 'all',
   suppressPrevCloseFallback: false,
 };
 
@@ -51,7 +53,11 @@ export function resolveExchangeProfile(
 
   const builtIn = hasDesktopApi() ? undefined : BUILT_IN_INDIA_EXCHANGE_PROFILES[normalized];
   if (builtIn) {
-    return builtIn;
+    return {
+      ...DEFAULT_GENERIC_EXCHANGE_PROFILE,
+      ...builtIn,
+      exchange: normalized,
+    };
   }
 
   return {

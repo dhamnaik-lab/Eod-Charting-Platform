@@ -1,4 +1,5 @@
 import { buildRenderableIndicators, getIndicatorCacheBucket, type RenderableOverlay, type RenderablePane } from './Indicators';
+import { resolveExchangeProfile } from '@/plugins/exchangeProfiles';
 import { computeCrosshair, drawCrosshair, formatVolume } from './Crosshair';
 import { computeVolumeProfile } from './VolumeProfile';
 import { drawHeatmap } from './Heatmap';
@@ -302,6 +303,8 @@ export class ChartEngine {
   private selectedDrawingId: string | null = null;
   private drawingTool: DrawingTool = 'cursor';
   private symbol = '';
+  private cachedSuppressPrevCloseExchange: string | null = null;
+  private cachedSuppressPrevCloseFallback = false;
   private backgroundZones: BackgroundZone[] = [];
   private viewport: Viewport = { startIndex: 0, endIndex: 120 };
   private crosshair: CrosshairState = { visible: false, x: 0, y: 0, barIndex: -1, logicalIndex: -1, dateLabel: null, paneId: 'price', paneTop: 0, paneHeight: 0, value: 0, bar: null };
@@ -427,6 +430,8 @@ export class ChartEngine {
   constructor(container: HTMLDivElement, config: ChartEngineConfig) {
     this.container = container;
     this.symbol = config.symbol ?? '';
+    const initialExchange = this.symbol.includes(':') ? this.symbol.split(':', 2)[0] : '';
+    this.syncExchangeProfilePolicy(initialExchange);
     this.baseTheme = config.theme;
     this.visualSettings = normalizeChartVisualSettings(config.visualSettings);
     this.theme = resolveChartTheme(this.baseTheme, this.visualSettings);
@@ -523,7 +528,21 @@ export class ChartEngine {
 
   setSymbol(symbol: { symbol: string; exchange: string } | null): void {
     this.symbol = symbol ? `${symbol.exchange}:${symbol.symbol}` : '';
+    this.syncExchangeProfilePolicy(symbol?.exchange ?? '');
     this.markDirty();
+  }
+
+  private syncExchangeProfilePolicy(exchange: string): void {
+    this.cachedSuppressPrevCloseExchange = exchange;
+    this.cachedSuppressPrevCloseFallback =
+      resolveExchangeProfile(exchange).suppressPrevCloseFallback === true;
+  }
+
+  private shouldSuppressPrevCloseFallback(exchange: string): boolean {
+    if (this.cachedSuppressPrevCloseExchange !== exchange) {
+      this.syncExchangeProfilePolicy(exchange);
+    }
+    return this.cachedSuppressPrevCloseFallback;
   }
 
   setBackgroundZones(zones: BackgroundZone[]): void {
@@ -2648,7 +2667,7 @@ export class ChartEngine {
     }
 
     const bar = this.bars[valueIndex];
-    const missingIndexReference = exchange === 'NSE_INDEX'
+    const missingIndexReference = this.shouldSuppressPrevCloseFallback(exchange)
       && (bar.prevClose == null || !Number.isFinite(bar.prevClose) || bar.prevClose <= 0);
     const referenceClose = bar.prevClose ?? bar.open;
     const change = bar.close - referenceClose;
@@ -2729,7 +2748,7 @@ export class ChartEngine {
     }
 
     const bar = this.bars[valueIndex];
-    const missingIndexReference = exchange === 'NSE_INDEX'
+    const missingIndexReference = this.shouldSuppressPrevCloseFallback(exchange)
       && (bar.prevClose == null || !Number.isFinite(bar.prevClose) || bar.prevClose <= 0);
     const referenceClose = bar.prevClose ?? bar.open;
     const change = bar.close - referenceClose;

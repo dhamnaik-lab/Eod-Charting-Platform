@@ -112,9 +112,23 @@ function DailyImport({ embedded }: { embedded: DailyImportPanelProps | null }) {
   const secondaryActionLabel = hasFinishedImport ? 'Close' : 'Cancel';
   const primaryActionLabel = hasFinishedImport ? 'Import Again' : 'Import';
   const api = getDesktopApi();
-  const sourceExchangeHint = detectSourceExchangeHint(filePaths);
-  const sourceExchangeMismatch =
-    Boolean(effectiveExchange) && sourceExchangeHint !== null && effectiveExchange !== 'OTHER' && sourceExchangeHint !== effectiveExchange;
+  const knownExchanges = Array.from(new Set([
+    ...availableExchanges,
+    ...(pluginHost.listExchangeProfiles?.() ?? []).map((profile) => profile.exchange),
+    ...(effectiveExchange && effectiveExchange !== 'OTHER' ? [effectiveExchange] : []),
+  ]));
+  const detectedSourceExchanges = detectSourceExchangeHints(filePaths, knownExchanges);
+  const sourceExchangeMismatchBanner = formatSourceExchangeMismatchWarning(
+    detectedSourceExchanges,
+    effectiveExchange,
+    'banner',
+  );
+  const sourceExchangeMismatchConfirm = formatSourceExchangeMismatchWarning(
+    detectedSourceExchanges,
+    effectiveExchange,
+    'confirm',
+  );
+  const sourceExchangeMismatch = sourceExchangeMismatchBanner !== null;
 
   useEffect(() => {
     if (isEmbedded) return;
@@ -217,14 +231,8 @@ function DailyImport({ embedded }: { embedded: DailyImportPanelProps | null }) {
     if (!effectiveExchange || !filePaths.length) {
       return notStartedOutcome(filePaths, 'Not started. The exchange name is missing');
     }
-    if (sourceExchangeMismatch) {
-      const confirmed = await confirmation.confirm(
-        sourceExchangeHint === 'MIXED'
-          ? `Exchange mismatch: selected files appear to include both NSE and BSE source folders, ` +
-            `but the target Exchange is ${effectiveExchange}.\n\nContinue anyway?`
-          : `Exchange mismatch: the selected files appear to come from ${sourceExchangeHint}, ` +
-            `but the target Exchange is ${effectiveExchange}.\n\nContinue anyway?`,
-      );
+    if (sourceExchangeMismatch && sourceExchangeMismatchConfirm) {
+      const confirmed = await confirmation.confirm(sourceExchangeMismatchConfirm);
       if (!confirmed) {
         return filePaths.map((filePath) => ({
           filePath,
@@ -362,15 +370,10 @@ function DailyImport({ embedded }: { embedded: DailyImportPanelProps | null }) {
 
         {historyOnly ? null : (
         <>
-        {sourceExchangeMismatch ? (
+        {sourceExchangeMismatchBanner ? (
           <div style={errorBoxStyle}>
             <div style={summarySectionLabelStyle}>Exchange Mismatch Warning</div>
-            <div>
-              {sourceExchangeHint === 'MIXED'
-                ? `Selected files appear to include both NSE and BSE source folders, while Manual Import targets ${effectiveExchange}.`
-                : `Selected files appear to come from ${sourceExchangeHint}, but Manual Import is targeting ${effectiveExchange}.`}
-              {' '}Verify the Exchange and file selection before importing.
-            </div>
+            <div>{sourceExchangeMismatchBanner}</div>
           </div>
         ) : null}
 
@@ -942,20 +945,57 @@ const recoveryHistoryItemStyle = {
   background: 'var(--bg-elevated, rgba(255, 255, 255, 0.02))',
 } as const;
 
-function detectSourceExchangeHint(filePaths: string[]): 'NSE' | 'BSE' | 'MIXED' | null {
-  const hints = new Set<'NSE' | 'BSE'>();
+function normalizeExchangeFolderToken(value: string): string {
+  return value.trim().toUpperCase().replace(/-/g, '_');
+}
+
+export function detectSourceExchangeHints(
+  filePaths: readonly string[],
+  knownExchanges: readonly string[],
+): string[] {
+  const knownSet = new Set(
+    knownExchanges
+      .map(normalizeExchangeFolderToken)
+      .filter((item) => Boolean(item) && item !== 'OTHER' && item !== 'CUSTOM' && item !== 'ALL'),
+  );
+  if (knownSet.size === 0) {
+    return [];
+  }
+  const detected: string[] = [];
+  const seen = new Set<string>();
   for (const filePath of filePaths) {
-    const normalized = filePath.replace(/\\/g, '/').toUpperCase();
-    if (normalized.includes('/BSE/')) {
-      hints.add('BSE');
-    }
-    if (normalized.includes('/NSE/')) {
-      hints.add('NSE');
+    const segments = filePath.replace(/\\/g, '/').split('/').slice(0, -1);
+    for (const segment of segments) {
+      const normalized = normalizeExchangeFolderToken(segment);
+      if (knownSet.has(normalized) && !seen.has(normalized)) {
+        seen.add(normalized);
+        detected.push(normalized);
+      }
     }
   }
-  if (hints.size === 1) return [...hints][0];
-  if (hints.size > 1) return 'MIXED';
-  return null;
+  return detected;
+}
+
+export function formatSourceExchangeMismatchWarning(
+  detectedExchanges: readonly string[],
+  targetExchange: string,
+  mode: 'banner' | 'confirm',
+): string | null {
+  const target = normalizeExchangeFolderToken(targetExchange);
+  if (!target || target === 'OTHER' || detectedExchanges.length === 0) {
+    return null;
+  }
+  if (detectedExchanges.length === 1 && detectedExchanges[0] === target) {
+    return null;
+  }
+  if (detectedExchanges.length > 1) {
+    return mode === 'confirm'
+      ? `Exchange mismatch: selected files appear to include multiple exchange source folders (${detectedExchanges.join(', ')}), but the target Exchange is ${target}.\n\nContinue anyway?`
+      : `Selected files appear to include multiple exchange source folders (${detectedExchanges.join(', ')}), while Manual Import targets ${target}. Verify the Exchange and file selection before importing.`;
+  }
+  return mode === 'confirm'
+    ? `Exchange mismatch: the selected files appear to come from ${detectedExchanges[0]}, but the target Exchange is ${target}.\n\nContinue anyway?`
+    : `Selected files appear to come from ${detectedExchanges[0]}, but Manual Import is targeting ${target}. Verify the Exchange and file selection before importing.`;
 }
 
 function basename(filePath: string): string {

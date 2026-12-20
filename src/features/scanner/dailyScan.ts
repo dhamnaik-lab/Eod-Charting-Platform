@@ -8,6 +8,7 @@
  */
 
 import type { DesktopApi } from '@/platform';
+import { resolveExchangeProfile } from '@/plugins/exchangeProfiles';
 import {
   ALL_CHART_PATTERNS_SET_ID,
   isKnownPatternSetId,
@@ -91,7 +92,7 @@ export async function listDailyScanUniverse(
   if (!exchange.trim()) throw new Error('Select an exchange before running this scan.');
   const listing = await api.listRecentlyTradedSymbols({
     exchange,
-    seriesFilter: exchange === 'NSE' ? 'nseEquity' : 'all',
+    seriesFilter: resolveExchangeProfile(exchange).defaultScannerSeriesFilter ?? 'all',
     sessions: DAILY_SCAN_ACTIVE_SESSIONS,
     limit: DAILY_SCAN_SYMBOL_LIST_LIMIT,
   });

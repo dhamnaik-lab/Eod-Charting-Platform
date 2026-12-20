@@ -6,6 +6,7 @@ import {
   formatMarketMoversAllExchangesLabel,
   formatMarketMoversExchangeLabel,
   normalizeMarketMoversFilterDraft,
+  resolveMarketMoversExchangeSelection,
 } from '../MarketMoversFilterControls';
 import { MarketMoversFullView } from '../MarketMoversFullView';
 import { useMarketMoversStore } from '../marketMoversStore';
@@ -68,7 +69,8 @@ describe('F-30 Market Movers controls parity', () => {
     useMarketMoversStore.setState({ snapshot: null, status: 'idle' });
     const markup = renderToStaticMarkup(<MarketMoversFullView />);
     expect(markup).toContain('Market exchange');
-    expect(markup).toContain('NSE + BSE');
+    expect(markup).toContain('All Exchanges');
+    expect(markup).not.toContain('NSE + BSE');
     expect(markup).toContain('>Filters</button>');
     expect(markup).toContain('Market Movers has not been scanned.');
     expect(markup).toContain('Scan Market');
@@ -100,25 +102,29 @@ describe('F-30 Market Movers controls parity', () => {
     expect(markup).toContain('>Filters</button>');
   });
 
-  it('formats dynamic exchange labels and preserves custom selected exchanges in Full View', () => {
+  it('formats dynamic exchange labels without injecting ghost NSE/BSE or absent exchanges in Full View', () => {
+    expect(formatMarketMoversAllExchangesLabel([])).toBe('All Exchanges');
     expect(formatMarketMoversAllExchangesLabel(['NSE', 'BSE'])).toBe('NSE + BSE');
     expect(formatMarketMoversAllExchangesLabel(['NASDAQ', 'NYSE'])).toBe('NASDAQ + NYSE');
     expect(formatMarketMoversAllExchangesLabel(['NSE', 'BSE', 'NASDAQ'])).toBe('All Exchanges (3)');
     expect(formatMarketMoversAllExchangesLabel(['NASDAQ'])).toBe('All Exchanges');
     expect(formatMarketMoversExchangeLabel('NASDAQ', ['NSE', 'BSE'])).toBe('NASDAQ');
-    expect(buildMarketMoversExchangeOptions(['NSE', 'BSE'], 'NASDAQ')).toEqual([
-      'NSE',
-      'BSE',
-      'NASDAQ',
-    ]);
+    expect(formatMarketMoversExchangeLabel('all')).toBe('All Exchanges');
+    expect(buildMarketMoversExchangeOptions(['NSE', 'BSE'], 'NASDAQ')).toEqual(['NSE', 'BSE']);
+    expect(buildMarketMoversExchangeOptions(['CRYPTO'], 'NSE')).toEqual(['CRYPTO']);
+    expect(buildMarketMoversExchangeOptions([], 'NSE')).toEqual([]);
+    expect(resolveMarketMoversExchangeSelection(['CRYPTO'], 'NSE')).toBe('all');
+    expect(resolveMarketMoversExchangeSelection(['CRYPTO'], 'crypto')).toBe('CRYPTO');
 
     useMarketMoversStore.setState({
-      settings: { ...draft, exchange: 'NASDAQ' },
+      settings: { ...draft, exchange: 'NSE' },
       snapshot: null,
       status: 'idle',
     });
     const markup = renderToStaticMarkup(<MarketMoversFullView />);
-    expect(markup).toContain('<option value="NASDAQ" selected="">NASDAQ</option>');
-    expect(markup).toContain('NSE + BSE');
+    expect(markup).toContain('<option value="all" selected="">All Exchanges</option>');
+    expect(markup).not.toContain('<option value="NSE"');
+    expect(markup).not.toContain('<option value="BSE"');
+    expect(markup).not.toContain('NSE + BSE');
   });
 });
