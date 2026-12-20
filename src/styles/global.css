@@ -83,9 +83,49 @@ button:disabled {
   outline-offset: -2px;
 }
 
+/* Global WebView2 / Chromium theme-bound scrollbars.
+   Keep standard scrollbar-width/color scoped to non-WebKit engines so
+   Chromium 121+ (Windows WebView2) continues honoring ::-webkit-scrollbar
+   sizing, border-radius, and hover tokens. */
+@supports not selector(::-webkit-scrollbar) {
+  * {
+    scrollbar-width: thin;
+    scrollbar-color: var(--scrollbar-thumb) transparent;
+  }
+}
+
+*::-webkit-scrollbar {
+  width: 10px;
+  height: 10px;
+}
+
+*::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+*::-webkit-scrollbar-thumb {
+  background: var(--scrollbar-thumb);
+  background-clip: padding-box;
+  border: 2px solid transparent;
+  border-radius: 999px;
+  min-width: 28px;
+  min-height: 28px;
+}
+
+*::-webkit-scrollbar-thumb:hover {
+  background: var(--scrollbar-thumb-hover);
+  background-clip: padding-box;
+}
+
+*::-webkit-scrollbar-corner {
+  background: transparent;
+}
+
 /* Hide scrollbar for tab lists */
 .tab-strip-scroll::-webkit-scrollbar {
   display: none;
+  width: 0;
+  height: 0;
 }
 
 .tab-strip-scroll {
@@ -94,13 +134,12 @@ button:disabled {
 }
 
 .chart-native-scrollbar {
-  scrollbar-width: thin;
-  scrollbar-color: var(--scrollbar-thumb) transparent;
   scrollbar-gutter: stable;
 }
 
 .chart-native-scrollbar::-webkit-scrollbar {
-  height: 8px;
+  width: 10px;
+  height: 10px;
 }
 
 .chart-native-scrollbar::-webkit-scrollbar-track {
@@ -110,7 +149,7 @@ button:disabled {
 .chart-native-scrollbar::-webkit-scrollbar-thumb {
   background: var(--scrollbar-thumb);
   background-clip: padding-box;
-  border: 2px solid transparent;
+  border: 1px solid transparent;
   border-radius: 999px;
 }
 
