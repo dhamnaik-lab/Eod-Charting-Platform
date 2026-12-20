@@ -5,6 +5,7 @@ import { computeVolumeProfile } from './VolumeProfile';
 import { drawHeatmap } from './Heatmap';
 import { precomputeConflation, type ConflationLevel } from './DataConflation';
 import { buildScaleX, buildScaleY, clampViewport, getAllowedFutureBars, niceXTicks, niceYTicks, panViewport, zoomViewport } from './ScaleManager';
+import { classifyChartWheelAction } from './ChartWheelInput';
 import { drawIntradaySeparators, intradaySeparators, type IntradaySeparator } from './IntradaySeparators';
 import { isIntradayChartTimeframe } from './chartTimeframeKind';
 import {
@@ -316,6 +317,7 @@ export class ChartEngine {
   private pendingMultiAnchors: { paneId: ChartPaneId; anchors: DrawingAnchor[] } | null = null;
   private isDirty = true;
   private isOverlayDirty = true;
+  private pendingViewportEmit = false;
   private baseRenderCount = 0;
   private overlayRenderCount = 0;
   private renderStateBuildCount = 0;
@@ -470,6 +472,7 @@ export class ChartEngine {
 
   unmount(): void {
     this.renderLoopActive = false;
+    this.pendingViewportEmit = false;
     this.indicatorBundles = new WeakMap();
     this.invalidateDrawingHitTestCandidateIndex();
     this.cleanupFns.splice(0).forEach((cleanup) => cleanup());
@@ -756,6 +759,18 @@ export class ChartEngine {
     return () => this.listeners.delete(listener);
   }
 
+  private scheduleViewportChangeEmit(): void {
+    this.pendingViewportEmit = true;
+  }
+
+  private flushPendingViewportEmit(): void {
+    if (!this.pendingViewportEmit) {
+      return;
+    }
+    this.pendingViewportEmit = false;
+    this.emit({ type: 'viewportChange', viewport: this.viewport });
+  }
+
   private attachListeners(): void {
     const resizeObserver = new ResizeObserver(() => this.resize());
     resizeObserver.observe(this.container);
@@ -847,7 +862,7 @@ export class ChartEngine {
           this.bars.length,
           this.futureMarginMode,
         );
-        this.emit({ type: 'viewportChange', viewport: this.viewport });
+        this.scheduleViewportChangeEmit();
         this.overlayCanvas.style.cursor = 'grabbing';
         this.markDirty();
         return;
@@ -862,6 +877,17 @@ export class ChartEngine {
         }
       }
       this.markOverlayDirty();
+    };
+
+    // Keep active pan, drawing, and Y-axis drags smooth when the pointer leaves the canvas.
+    const onWindowMouseMove = (event: MouseEvent) => {
+      if (!this.isPanning && !this.drawingDragState && !this.axisDragState) {
+        return;
+      }
+      if (event.target === this.overlayCanvas) {
+        return;
+      }
+      onMouseMove(event);
     };
 
     const onMouseDown = (event: MouseEvent) => {
@@ -959,14 +985,27 @@ export class ChartEngine {
       this.isPanning = false;
       this.drawingDragState = null;
       this.axisDragState = null;
+      this.flushPendingViewportEmit();
+      this.overlayCanvas.style.cursor = resolvePointerCursor(this.drawingTool);
+      this.markOverlayDirty();
+    };
+
+    const onWindowBlur = () => {
+      if (!this.isPanning && !this.drawingDragState && !this.axisDragState) {
+        return;
+      }
+      this.isPanning = false;
+      this.drawingDragState = null;
+      this.axisDragState = null;
+      this.flushPendingViewportEmit();
       this.overlayCanvas.style.cursor = resolvePointerCursor(this.drawingTool);
       this.markOverlayDirty();
     };
 
     const onMouseLeave = () => {
-      this.isPanning = false;
-      this.drawingDragState = null;
-      this.axisDragState = null;
+      if (this.isPanning || this.drawingDragState || this.axisDragState) {
+        return;
+      }
       this.crosshair = { visible: false, x: 0, y: 0, barIndex: -1, logicalIndex: -1, dateLabel: null, paneId: 'price', paneTop: 0, paneHeight: 0, value: 0, bar: null };
       this.fibCircleShiftPreview = null;
       this.overlayCanvas.style.cursor = resolvePointerCursor(this.drawingTool);
@@ -986,50 +1025,55 @@ export class ChartEngine {
         return;
       }
 
-      if (pointerState.isInAxis && pointerState.isInPlot && this.canAdjustPaneScale(pointerState.renderState, pointerState.pane.id)) {
-        const currentRange = this.getPaneVisibleRange(pointerState.renderState, pointerState.pane.id);
-        if (currentRange) {
-          const deltaFactor = Math.pow(1.0015, event.deltaY);
-          const nextRange = this.scaleRangeAroundRatio(
-            currentRange,
-            this.getPaneScaleAnchorRatio(
-              pointerState.localY,
-              pointerState.pane.plotHeight,
-              pointerState.pane.id === 'price' && this.invertPriceScale,
-            ),
-            deltaFactor,
-            pointerState.pane.id === 'price' && this.logScale,
-          );
-          this.paneScaleOverrides = {
-            ...this.paneScaleOverrides,
-            [pointerState.pane.id]: nextRange,
-          };
-          this.emit({ type: 'paneScaleChange', paneId: pointerState.pane.id, paneScaleRange: nextRange });
-          this.markDirty();
+      const action = classifyChartWheelAction(event, rect.height, {
+        isInAxis: pointerState.isInAxis && pointerState.isInPlot,
+      });
+      if (action.kind === 'none') {
+        return;
+      }
+
+      if (action.kind === 'axis-scale') {
+        if (this.canAdjustPaneScale(pointerState.renderState, pointerState.pane.id)) {
+          const currentRange = this.getPaneVisibleRange(pointerState.renderState, pointerState.pane.id);
+          if (currentRange) {
+            const nextRange = this.scaleRangeAroundRatio(
+              currentRange,
+              this.getPaneScaleAnchorRatio(
+                pointerState.localY,
+                pointerState.pane.plotHeight,
+                pointerState.pane.id === 'price' && this.invertPriceScale,
+              ),
+              action.scaleFactor,
+              pointerState.pane.id === 'price' && this.logScale,
+            );
+            this.paneScaleOverrides = {
+              ...this.paneScaleOverrides,
+              [pointerState.pane.id]: nextRange,
+            };
+            this.emit({ type: 'paneScaleChange', paneId: pointerState.pane.id, paneScaleRange: nextRange });
+            this.markDirty();
+          }
         }
         return;
       }
 
-      if (event.shiftKey) {
-        const deltaPixels = event.deltaX !== 0 ? event.deltaX : event.deltaY;
+      if (action.kind === 'pan') {
         this.viewport = panViewport(
           this.viewport,
-          deltaPixels,
+          action.panDeltaPx,
           pointerState.scaleX,
           this.bars.length,
           this.futureMarginMode,
         );
       } else {
-        const pivotIndex = (this.viewport.startIndex + this.viewport.endIndex) / 2;
-        const stepCount = Math.max(1, Math.min(4, Math.round(Math.abs(event.deltaY) / 120) || 1));
-        const zoomStep = 1.12;
-        const factor = event.deltaY < 0 ? Math.pow(zoomStep, stepCount) : Math.pow(1 / zoomStep, stepCount);
+        const pivotIndex = pointerState.scaleX.toIndex(pointerState.clampedX);
         this.viewport = zoomViewport(
           this.viewport,
           pivotIndex,
-          factor,
+          action.zoomFactor,
           this.bars.length,
           this.futureMarginMode,
+          'cursor',
         );
       }
 
@@ -1056,7 +1100,7 @@ export class ChartEngine {
       }
 
       this.emit({ type: 'crosshairMove', crosshair: this.crosshair });
-      this.emit({ type: 'viewportChange', viewport: this.viewport });
+      this.scheduleViewportChangeEmit();
       this.markDirty();
     };
 
@@ -1096,6 +1140,7 @@ export class ChartEngine {
           5,
           this.futureMarginMode,
         );
+        this.pendingViewportEmit = false;
         this.emit({ type: 'viewportChange', viewport: this.viewport });
         this.markDirty();
         return;
@@ -1119,15 +1164,19 @@ export class ChartEngine {
     };
 
     this.overlayCanvas.addEventListener('mousemove', onMouseMove);
+    window.addEventListener('mousemove', onWindowMouseMove);
     this.overlayCanvas.addEventListener('mousedown', onMouseDown);
     window.addEventListener('mouseup', onMouseUp);
+    window.addEventListener('blur', onWindowBlur);
     this.overlayCanvas.addEventListener('mouseleave', onMouseLeave);
     this.overlayCanvas.addEventListener('wheel', onWheel, { passive: false });
     this.overlayCanvas.addEventListener('dblclick', onDoubleClick);
 
     this.cleanupFns.push(() => this.overlayCanvas.removeEventListener('mousemove', onMouseMove));
+    this.cleanupFns.push(() => window.removeEventListener('mousemove', onWindowMouseMove));
     this.cleanupFns.push(() => this.overlayCanvas.removeEventListener('mousedown', onMouseDown));
     this.cleanupFns.push(() => window.removeEventListener('mouseup', onMouseUp));
+    this.cleanupFns.push(() => window.removeEventListener('blur', onWindowBlur));
     this.cleanupFns.push(() => this.overlayCanvas.removeEventListener('mouseleave', onMouseLeave));
     this.cleanupFns.push(() => this.overlayCanvas.removeEventListener('wheel', onWheel));
     this.cleanupFns.push(() => this.overlayCanvas.removeEventListener('dblclick', onDoubleClick));
@@ -1897,6 +1946,9 @@ export class ChartEngine {
       // Clear before rendering so reentrant invalidation is not lost.
       if (this.isDirty) { this.isDirty = false; this.renderBase(); this.isOverlayDirty = true; }
       if (this.isOverlayDirty) { this.isOverlayDirty = false; this.renderOverlay(); }
+      if (this.pendingViewportEmit) {
+        this.flushPendingViewportEmit();
+      }
     } finally {
       this.renderingFrame = false;
       this.scheduleRenderFrame();
@@ -4840,7 +4892,7 @@ export class ChartEngine {
         this.bars.length,
         this.futureMarginMode,
       );
-      this.emit({ type: 'viewportChange', viewport: this.viewport });
+      this.scheduleViewportChangeEmit();
       this.markDirty();
       
       this.panVelocity *= Math.pow(friction, dt / 16.666);
@@ -5188,4 +5240,3 @@ function mustGetContext(canvas: HTMLCanvasElement): CanvasRenderingContext2D {
   }
   return context;
 }
-
