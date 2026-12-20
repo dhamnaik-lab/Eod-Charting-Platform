@@ -298,7 +298,12 @@ export function ChartPriceLegendOverlay({
           ))}{" "}
         </div>{" "}
         {indicatorDiagnostics.length > 0 ? (
-          <div role="status" aria-label="Indicator calculation status" style={indicatorDiagnosticListStyle}>
+          <div
+            role="status"
+            aria-label="Indicator calculation status"
+            style={indicatorDiagnosticListStyle}
+            onWheel={stopPortalBubble}
+          >
             {indicatorDiagnostics.map((diagnostic) => {
               const indicator = overlays.find((item) => item.id === diagnostic.indicatorId);
               const label = indicator ? getCompactIndicatorDisplayLabel(indicator) : diagnostic.indicatorKind;
@@ -316,7 +321,7 @@ export function ChartPriceLegendOverlay({
           </div>
         ) : null}{" "}
         {hasSecondaryLegend && secondaryLegendExpanded ? (
-          <div style={secondaryRowStyle}>
+          <div style={secondaryRowStyle} onWheel={stopPortalBubble}>
             {" "}
             {visibleLegendItems.map((item) => (
               <LegendItemView
@@ -343,6 +348,7 @@ export function ChartPriceLegendOverlay({
                   onClick={stopPortalBubble}
                   onDoubleClick={stopPortalBubble}
                   onContextMenu={stopPortalBubble}
+                  onWheel={stopPortalBubble}
                 >
                   {settingsDialog}
                 </div>,
@@ -879,6 +885,7 @@ const indicatorDiagnosticListStyle: CSSProperties = {
   maxHeight: 84,
   maxWidth: "100%",
   overflowY: "auto",
+  overscrollBehavior: "contain",
   pointerEvents: "auto",
   whiteSpace: "normal",
   fontSize: 11,
@@ -896,6 +903,7 @@ const secondaryRowStyle: CSSProperties = {
   minWidth: 0,
   maxHeight: 250,
   overflowY: "auto",
+  overscrollBehavior: "contain",
   pointerEvents: "auto",
   whiteSpace: "nowrap",
   fontSize: 11,

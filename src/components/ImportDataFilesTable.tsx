@@ -91,6 +91,8 @@ const wrapStyle: CSSProperties = {
   border: '1px solid var(--border)',
   maxHeight: 260,
   overflow: 'auto',
+  overscrollBehavior: 'contain',
+  scrollbarGutter: 'stable',
   flexShrink: 0,
 };
 
@@ -107,6 +109,7 @@ const thStyle: CSSProperties = {
   borderBottom: '1px solid var(--border)',
   position: 'sticky',
   top: 0,
+  zIndex: 1,
   whiteSpace: 'nowrap',
 };
 

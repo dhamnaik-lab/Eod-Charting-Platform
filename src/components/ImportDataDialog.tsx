@@ -421,7 +421,7 @@ export function ImportDataDialog() {
         {reportRows.length > 0 ? (
           <section style={partStyle} aria-label="Import report">
             <h3 style={partHeadingStyle}>Report: {importReportSummary(reportRows)}</h3>
-            <div style={{ overflowX: 'auto' }}>
+            <div style={{ overflowX: 'auto', overscrollBehavior: 'contain' }}>
               <table style={reportTableStyle}>
                 <thead>
                   <tr>
@@ -479,6 +479,7 @@ const dialogBodyStyle: CSSProperties = {
   minHeight: 0,
   flex: 1,
   overflow: 'auto',
+  overscrollBehavior: 'contain',
   fontSize: 11,
 };
 
