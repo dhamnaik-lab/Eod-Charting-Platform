@@ -165,6 +165,7 @@ mod tests {
                 source_file: Some("cm.csv".to_string()),
                 headers: vec!["SYMBOL".to_string(), "SERIES".to_string()],
                 sample_symbols: vec!["SBIN".to_string()],
+                ..Default::default()
             })
             .unwrap();
         assert!(matches!(series_decision, PreImportDecision::Reject { .. }));
@@ -175,6 +176,7 @@ mod tests {
                 source_file: Some("nifty.csv".to_string()),
                 headers: vec!["Symbol".to_string(), "Date".to_string()],
                 sample_symbols: vec!["CNX Nifty".to_string()],
+                ..Default::default()
             })
             .unwrap();
         assert!(matches!(
@@ -281,6 +283,7 @@ mod tests {
                 source_file: Some("cm.csv".to_string()),
                 headers: vec!["SYMBOL".to_string(), "SERIES".to_string()],
                 sample_symbols: vec!["SBIN".to_string()],
+                ..Default::default()
             })
             .unwrap();
         assert_eq!(decision, PreImportDecision::Allow);

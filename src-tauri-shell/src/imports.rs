@@ -698,6 +698,7 @@ fn build_pre_import_context(
     path: &Path,
     options: &ImportOptionsInput,
     import_exchange: &str,
+    batch_source_files: &[String],
 ) -> AppResult<PreImportContext> {
     let first_line = read_first_non_empty_lines(path, 1)?
         .into_iter()
@@ -726,7 +727,7 @@ fn build_pre_import_context(
     }
 
     let scan_all_symbols =
-        index_name.is_some() || import_exchange.eq_ignore_ascii_case("NSE_INDEX");
+        index_name.is_some() || import_exchange.to_ascii_uppercase().ends_with("_INDEX");
     let reader = BufReader::new(File::open(path).map_err(|error| error.to_string())?);
     let mut sample_symbols = Vec::new();
     let mut seen_symbols = HashSet::new();
@@ -763,6 +764,8 @@ fn build_pre_import_context(
         source_file: Some(path.to_string_lossy().to_string()),
         headers,
         sample_symbols,
+        allow_exchange_mismatch: options.allow_exchange_mismatch.unwrap_or(false),
+        batch_source_files: batch_source_files.to_vec(),
     })
 }
 
@@ -770,10 +773,11 @@ fn evaluate_pre_import_guards(
     path: &Path,
     options: &ImportOptionsInput,
     import_exchange: &str,
+    batch_source_files: &[String],
     registry: &BackendPluginRegistry,
     enforce_review_hooks: bool,
 ) -> AppResult<()> {
-    let ctx = build_pre_import_context(path, options, import_exchange)?;
+    let ctx = build_pre_import_context(path, options, import_exchange, batch_source_files)?;
 
     match registry
         .evaluate_pre_import(&ctx)
@@ -838,17 +842,10 @@ where
         ));
     }
     let import_exchange = manual_import_exchange(options.exchange.as_deref())?;
-    if let Some(source_exchange) = detect_source_exchange_hint(&normalized_file_paths) {
-        if import_exchange != "OTHER"
-            && source_exchange != import_exchange
-            && !options.allow_exchange_mismatch.unwrap_or(false)
-        {
-            return Err(format!(
-                "Manual Import exchange mismatch: selected files appear to come from {}, but target Exchange is {}. Confirm the mismatch in the import dialog before continuing.",
-                source_exchange, import_exchange
-            ));
-        }
-    }
+    let batch_source_files: Vec<String> = normalized_file_paths
+        .iter()
+        .map(|path| path.to_string_lossy().to_string())
+        .collect();
 
     // Preflight every file through registered plugin PreImportHooks before
     // acquiring storage locks or writing any SQLite/binary state.
@@ -857,6 +854,7 @@ where
             path,
             options,
             &import_exchange,
+            &batch_source_files,
             registry,
             enforce_review_hooks,
         )?;
@@ -1542,29 +1540,6 @@ where
     transaction.commit().map_err(|error| error.to_string())
 }
 
-fn detect_source_exchange_hint(file_paths: &[PathBuf]) -> Option<String> {
-    let mut hints = HashSet::<String>::new();
-    for file_path in file_paths {
-        let normalized = file_path
-            .to_string_lossy()
-            .replace('\\', "/")
-            .to_uppercase();
-        if normalized.contains("/BSE/") {
-            hints.insert("BSE".to_string());
-        }
-        if normalized.contains("/NSE/") {
-            hints.insert("NSE".to_string());
-        }
-    }
-    if hints.len() == 1 {
-        hints.into_iter().next()
-    } else if hints.len() > 1 {
-        Some("MIXED".to_string())
-    } else {
-        None
-    }
-}
-
 fn map_parse_progress(completed_bytes: u64, total_bytes: u64) -> u32 {
     (((completed_bytes as f64 / total_bytes.max(1) as f64) * PARSE_PROGRESS_MAX as f64)
         .round()
@@ -2005,6 +1980,7 @@ fn reject_unreviewed_nifty(path: &Path, options: &ImportOptionsInput) -> AppResu
         path,
         options,
         &import_exchange,
+        &[path.to_string_lossy().to_string()],
         crate::plugin_host::global_registry(),
         true,
     )
@@ -2018,6 +1994,7 @@ fn require_manual_security_headers_safe(first: &str, delimiter: char) -> AppResu
         source_file: None,
         headers: split_delimited_line(first, delimiter),
         sample_symbols: Vec::new(),
+        ..Default::default()
     };
     match crate::plugin_host::global_registry()
         .evaluate_pre_import(&ctx)
@@ -2793,23 +2770,97 @@ mod tests {
     }
 
     #[test]
-    fn test_detect_source_exchange_hint_flags_bse_folder_for_nse_target_guard() {
-        let files = vec![
-            PathBuf::from(r"E:\TA Projects\EOD Downloader\output\BSE\EQ\20231115.csv"),
-            PathBuf::from(r"E:\TA Projects\EOD Downloader\output\BSE\EQ\20231116.csv"),
-        ];
-        assert_eq!(detect_source_exchange_hint(&files).as_deref(), Some("BSE"));
+    fn f10_build_pre_import_context_scans_all_symbols_for_generic_index_exchanges() {
+        let temp = tempdir().unwrap();
+        let csv_path = temp.path().join("us_indices.csv");
+        let mut content = String::from("Symbol,Date,Open,High,Low,Close,Volume\n");
+        for i in 0..80 {
+            content.push_str(&format!("IDX{i:03},2026-12-01,100,105,99,102,1000\n"));
+        }
+        fs::write(&csv_path, content).unwrap();
+
+        let options = ImportOptionsInput {
+            file_paths: vec![csv_path.to_string_lossy().into_owned()],
+            exchange: Some("US_INDEX".to_string()),
+            has_header: Some(true),
+            date_format: None,
+            delimiter: Some(",".to_string()),
+            on_duplicate: Some("overwrite".to_string()),
+            trim_whitespace: None,
+            allow_exchange_mismatch: Some(false),
+        };
+        let batch = vec![csv_path.to_string_lossy().into_owned()];
+        let index_ctx = build_pre_import_context(&csv_path, &options, "US_INDEX", &batch).unwrap();
+        assert_eq!(index_ctx.sample_symbols.len(), 80);
+
+        let equity_ctx = build_pre_import_context(&csv_path, &options, "NASDAQ", &batch).unwrap();
+        assert_eq!(
+            equity_ctx.sample_symbols.len(),
+            DEFAULT_PRE_IMPORT_SAMPLE_ROWS
+        );
     }
 
+    #[cfg(feature = "plugin-india-bhavcopy")]
     #[test]
-    fn test_detect_source_exchange_hint_reports_mixed_sources() {
-        let files = vec![
-            PathBuf::from(r"E:\data\BSE\EQ\one.csv"),
-            PathBuf::from(r"E:\data\NSE\EQ\two.csv"),
-        ];
-        assert_eq!(
-            detect_source_exchange_hint(&files).as_deref(),
-            Some("MIXED")
-        );
+    fn f10_pre_import_guard_enforces_india_path_mismatch_through_plugin_hook() {
+        crate::india_plugins::register_builtin_plugins();
+        let temp = tempdir().unwrap();
+        let bse_dir = temp.path().join("BSE").join("EQ");
+        let nse_dir = temp.path().join("NSE").join("EQ");
+        fs::create_dir_all(&bse_dir).unwrap();
+        fs::create_dir_all(&nse_dir).unwrap();
+        let bse_file = bse_dir.join("20231115.csv");
+        let nse_file = nse_dir.join("20231116.csv");
+        let csv = "Symbol,Date,Open,High,Low,Close,Volume\nTEST,2023-11-15,10,11,9,10.5,100\n";
+        fs::write(&bse_file, csv).unwrap();
+        fs::write(&nse_file, csv).unwrap();
+
+        let bse_path = bse_file.to_string_lossy().into_owned();
+        let nse_path = nse_file.to_string_lossy().into_owned();
+        let mismatch_options = ImportOptionsInput {
+            file_paths: vec![bse_path.clone()],
+            exchange: Some("NSE".to_string()),
+            has_header: Some(true),
+            date_format: None,
+            delimiter: Some(",".to_string()),
+            on_duplicate: Some("overwrite".to_string()),
+            trim_whitespace: None,
+            allow_exchange_mismatch: Some(false),
+        };
+        let err = evaluate_pre_import_guards(
+            &bse_file,
+            &mismatch_options,
+            "NSE",
+            &[bse_path.clone()],
+            crate::plugin_host::global_registry(),
+            true,
+        )
+        .unwrap_err();
+        assert!(err.contains("appear to come from BSE"));
+
+        let mixed_err = evaluate_pre_import_guards(
+            &bse_file,
+            &mismatch_options,
+            "NSE",
+            &[bse_path.clone(), nse_path],
+            crate::plugin_host::global_registry(),
+            true,
+        )
+        .unwrap_err();
+        assert!(mixed_err.contains("appear to come from MIXED"));
+
+        let confirmed_options = ImportOptionsInput {
+            allow_exchange_mismatch: Some(true),
+            ..mismatch_options
+        };
+        assert!(evaluate_pre_import_guards(
+            &bse_file,
+            &confirmed_options,
+            "NSE",
+            &[bse_path],
+            crate::plugin_host::global_registry(),
+            true,
+        )
+        .is_ok());
     }
 }

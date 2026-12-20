@@ -361,7 +361,8 @@ fn calendar_cutoff(latest: &str, sessions: u32) -> Option<String> {
     Some(cutoff.format("%Y-%m-%d").to_string())
 }
 
-pub(super) fn list_instrument_summaries_internal(
+#[cfg(test)]
+fn list_instrument_summaries_internal(
     connection: &Connection,
     query: Option<&str>,
     exchange: Option<&str>,

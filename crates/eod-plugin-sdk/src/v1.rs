@@ -365,6 +365,10 @@ pub struct PreImportContext {
     pub headers: Vec<String>,
     #[serde(default)]
     pub sample_symbols: Vec<String>,
+    #[serde(default)]
+    pub allow_exchange_mismatch: bool,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub batch_source_files: Vec<String>,
 }
 
 /// Disposition returned by a `PreImportHook`.

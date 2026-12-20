@@ -626,6 +626,8 @@ export interface DailyMarketSnapshotInput {
   adjusted?: boolean;
   includeDividendAdjustments?: boolean;
   includeRightsAdjustments?: boolean;
+  seriesFilter?: SymbolSeriesFilter;
+  seriesValues?: string[];
 }
 
 export interface CancelDailyMarketSnapshotInput {
