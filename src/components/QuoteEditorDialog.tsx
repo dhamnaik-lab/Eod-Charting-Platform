@@ -3,6 +3,7 @@ import { getDesktopApi, type QuoteDeleteProgressEvent, type QuoteInput, type Quo
 import { useActionConfirmation } from '@/components/common/useActionConfirmation';
 import { FloatingWindow } from '@/components/FloatingWindow';
 import { useWindowStore } from '@/store/windowStore';
+import { getSidebarListWindow } from '@/features/watchlists/sidebarListWindow';
 import {
   QUOTE_EDITOR_TABLE_CELL_STYLE,
   buildAllExchangeDeleteConfirmation,
@@ -13,6 +14,9 @@ import {
   resolveQuoteEditorWriteExchange,
   summarizeQuoteEditorRowsByExchange,
 } from '@/features/quoteEditor/quoteEditorExchangeScope';
+
+const QUOTE_HEADER_HEIGHT = 34;
+const QUOTE_ROW_HEIGHT = 30;
 
 
 interface QuoteFormState {
@@ -79,6 +83,8 @@ export function QuoteEditorDialog({
   const [quoteDeleteProgress, setQuoteDeleteProgress] = useState<QuoteDeleteProgressEvent | null>(null);
   const [busy, setBusy] = useState(false);
   const quotesBodyRef = useRef<HTMLDivElement | null>(null);
+  const quotesScrollRafRef = useRef<number | null>(null);
+  const [quotesScroll, setQuotesScroll] = useState({ top: 0, height: 500 });
 
   useEffect(() => {
     registerWindow({
@@ -96,9 +102,69 @@ export function QuoteEditorDialog({
   }, [registerWindow]);
 
   useEffect(() => {
+    const container = quotesBodyRef.current;
+    if (!container) {
+      return undefined;
+    }
+
+    const measure = () => {
+      const nextHeight = container.clientHeight || 500;
+      const nextTop = container.scrollTop;
+      setQuotesScroll((current) =>
+        current.height === nextHeight && current.top === nextTop
+          ? current
+          : { top: nextTop, height: nextHeight },
+      );
+    };
+    measure();
+    const observer = typeof ResizeObserver !== 'undefined' ? new ResizeObserver(measure) : null;
+    observer?.observe(container);
+    window.addEventListener('resize', measure);
+    return () => {
+      observer?.disconnect();
+      window.removeEventListener('resize', measure);
+      if (quotesScrollRafRef.current !== null) {
+        window.cancelAnimationFrame(quotesScrollRafRef.current);
+        quotesScrollRafRef.current = null;
+      }
+    };
+  }, []);
+
+  const resetQuotesScroll = () => {
+    if (quotesBodyRef.current) {
+      quotesBodyRef.current.scrollTop = 0;
+    }
+    setQuotesScroll((current) => (current.top === 0 ? current : { ...current, top: 0 }));
+  };
+
+  const handleQuotesScroll = () => {
+    if (quotesScrollRafRef.current !== null) {
+      return;
+    }
+    quotesScrollRafRef.current = window.requestAnimationFrame(() => {
+      quotesScrollRafRef.current = null;
+      const container = quotesBodyRef.current;
+      if (!container) {
+        return;
+      }
+      const nextTop = container.scrollTop;
+      const nextHeight = container.clientHeight || 500;
+      const nextRow = Math.floor(Math.max(0, nextTop - QUOTE_HEADER_HEIGHT) / QUOTE_ROW_HEIGHT);
+      setQuotesScroll((current) => {
+        const currentRow = Math.floor(Math.max(0, current.top - QUOTE_HEADER_HEIGHT) / QUOTE_ROW_HEIGHT);
+        if (currentRow === nextRow && current.height === nextHeight) {
+          return current;
+        }
+        return { top: nextTop, height: nextHeight };
+      });
+    });
+  };
+
+  useEffect(() => {
     if (!hasDatabase) {
       setStatus('Open a database first.');
       setQuotes([]);
+      resetQuotesScroll();
       setSelectedQuoteKey(null);
       setSelectedQuoteExchange(null);
       setForm(createEmptyQuoteForm());
@@ -168,6 +234,15 @@ export function QuoteEditorDialog({
     () => buildQuoteEditorExchangeOptions(availableExchanges, exchange),
     [availableExchanges, exchange],
   );
+  const showExchangeColumn =
+    mode === 'allSymbolsSingleDate' && normalizeQuoteEditorExchangeScope(exchange) === 'ALL';
+  const quoteRowWindow = getSidebarListWindow(
+    quotes.length,
+    quotesScroll.top,
+    quotesScroll.height,
+    QUOTE_ROW_HEIGHT,
+    QUOTE_HEADER_HEIGHT,
+  );
 
   const switchQuoteEditorMode = (nextMode: QuoteEditorMode) => {
     if (nextMode === mode) {
@@ -177,6 +252,7 @@ export function QuoteEditorDialog({
     const nextDate = form.date || todayIso();
     setMode(nextMode);
     setQuotes([]);
+    resetQuotesScroll();
     setSelectedQuoteKey(null);
     setSelectedQuoteExchange(null);
     setLoadedAllSymbolsDate(null);
@@ -253,6 +329,7 @@ export function QuoteEditorDialog({
       }
 
       setQuotes(rows);
+      resetQuotesScroll();
       if (rows[0]) {
         selectQuoteRow(rows[0], setSelectedQuoteKey, setSymbol, setForm);
         setSelectedQuoteExchange(rows[0].exchange);
@@ -388,6 +465,7 @@ export function QuoteEditorDialog({
           setLoadedAllSymbolsDate(fromDate);
           setLoadedAllSymbolsCount(rowsForDate.length);
           setQuotes(rowsForDate);
+          resetQuotesScroll();
           if (rowsForDate[0]) {
             selectQuoteRow(rowsForDate[0], setSelectedQuoteKey, setSymbol, setForm);
             setSelectedQuoteExchange(rowsForDate[0].exchange);
@@ -432,6 +510,7 @@ export function QuoteEditorDialog({
         });
         if (result.success) {
           setQuotes([]);
+          resetQuotesScroll();
           setSelectedQuoteKey(null);
           setSelectedQuoteExchange(null);
           setSymbol('');
@@ -505,6 +584,7 @@ export function QuoteEditorDialog({
             });
       const rows = await api.listQuotes({ symbol: normalizedSymbol, exchange: normalizedExchange, limit: 500 });
       setQuotes(rows);
+      resetQuotesScroll();
       if (rows[0]) {
         selectQuoteRow(rows[0], setSelectedQuoteKey, setSymbol, setForm);
         setSelectedQuoteExchange(rows[0].exchange);
@@ -540,8 +620,26 @@ export function QuoteEditorDialog({
       return;
     }
 
-    const target = quotesBodyRef.current.querySelector<HTMLButtonElement>(`[data-quote-key="${selectedQuoteKey}"]`);
-    target?.scrollIntoView({ block: 'nearest' });
+    const rowIndex = quotes.findIndex((row) => quoteRowKey(row) === selectedQuoteKey);
+    if (rowIndex < 0) {
+      return;
+    }
+
+    const container = quotesBodyRef.current;
+    const rowTop = QUOTE_HEADER_HEIGHT + rowIndex * QUOTE_ROW_HEIGHT;
+    const rowBottom = rowTop + QUOTE_ROW_HEIGHT;
+    const visibleTop = container.scrollTop + QUOTE_HEADER_HEIGHT;
+    const visibleBottom = container.scrollTop + container.clientHeight;
+    let nextTop = container.scrollTop;
+    if (rowTop < visibleTop) {
+      nextTop = Math.max(0, rowTop - QUOTE_HEADER_HEIGHT);
+    } else if (rowBottom > visibleBottom) {
+      nextTop = Math.max(0, rowBottom - container.clientHeight);
+    }
+    if (nextTop !== container.scrollTop) {
+      container.scrollTop = nextTop;
+      setQuotesScroll((current) => (current.top === nextTop ? current : { ...current, top: nextTop }));
+    }
   };
 
   const handleClose = () => {
@@ -612,6 +710,7 @@ export function QuoteEditorDialog({
                     setSelectedQuoteExchange(null);
                     setSelectedQuoteKey(null);
                     setQuotes([]);
+                    resetQuotesScroll();
                     setLoadedAllSymbolsDate(null);
                     setLoadedAllSymbolsCount(0);
                     if (mode === 'allSymbolsSingleDate') {
@@ -797,52 +896,60 @@ export function QuoteEditorDialog({
               <span>{quotes.length} rows</span>
             </div>
             <div style={tableFrameStyle}>
-              <div style={quoteEditorGridStyle(mode === 'allSymbolsSingleDate' && normalizeQuoteEditorExchangeScope(exchange) === 'ALL', true)}>
-                <span style={QUOTE_EDITOR_TABLE_CELL_STYLE}>Ticker</span>
-                {mode === 'allSymbolsSingleDate' && normalizeQuoteEditorExchangeScope(exchange) === 'ALL' ? (
-                  <span style={QUOTE_EDITOR_TABLE_CELL_STYLE}>Exchange</span>
-                ) : null}
-                <span style={QUOTE_EDITOR_TABLE_CELL_STYLE}>Date</span>
-                <span style={QUOTE_EDITOR_TABLE_CELL_STYLE}>Close</span>
-                <span style={QUOTE_EDITOR_TABLE_CELL_STYLE}>Open</span>
-                <span style={QUOTE_EDITOR_TABLE_CELL_STYLE}>High</span>
-                <span style={QUOTE_EDITOR_TABLE_CELL_STYLE}>Low</span>
-                <span style={QUOTE_EDITOR_TABLE_CELL_STYLE}>Volume</span>
-              </div>
-              <div ref={quotesBodyRef} style={quotesBodyStyle}>
-                {quotes.map((row) => (
-                  <button
-                    key={quoteRowKey(row)}
-                    type="button"
-                    data-quote-key={quoteRowKey(row)}
-                    style={quoteEditorGridStyle(
-                      mode === 'allSymbolsSingleDate' && normalizeQuoteEditorExchangeScope(exchange) === 'ALL',
-                      false,
-                      selectedQuoteKey === quoteRowKey(row),
-                    )}
-                    onClick={() => {
-                      selectQuoteRow(row, setSelectedQuoteKey, setSymbol, setForm);
-                      setSelectedQuoteExchange(row.exchange);
-                      setDeleteFromDate(row.date);
-                      setDeleteToDate(row.date);
-                    }}
-                  >
-                    <span style={QUOTE_EDITOR_TABLE_CELL_STYLE} title={row.symbol}>
-                      {row.symbol}
-                    </span>
-                    {mode === 'allSymbolsSingleDate' && normalizeQuoteEditorExchangeScope(exchange) === 'ALL' ? (
-                      <span style={QUOTE_EDITOR_TABLE_CELL_STYLE} title={quoteEditorExchangeLabel(row.exchange)}>
-                        {quoteEditorExchangeLabel(row.exchange)}
-                      </span>
+              <div ref={quotesBodyRef} style={quotesBodyStyle} onScroll={handleQuotesScroll}>
+                <div style={quoteEditorTableInnerStyle(showExchangeColumn)}>
+                  <div style={quoteEditorStickyHeaderStyle(showExchangeColumn)}>
+                    <span style={QUOTE_EDITOR_TABLE_CELL_STYLE}>Ticker</span>
+                    {showExchangeColumn ? (
+                      <span style={QUOTE_EDITOR_TABLE_CELL_STYLE}>Exchange</span>
                     ) : null}
-                    <span style={QUOTE_EDITOR_TABLE_CELL_STYLE} title={row.date}>{row.date}</span>
-                    <span style={QUOTE_EDITOR_TABLE_CELL_STYLE}>{row.close.toFixed(2)}</span>
-                    <span style={QUOTE_EDITOR_TABLE_CELL_STYLE}>{row.open.toFixed(2)}</span>
-                    <span style={QUOTE_EDITOR_TABLE_CELL_STYLE}>{row.high.toFixed(2)}</span>
-                    <span style={QUOTE_EDITOR_TABLE_CELL_STYLE}>{row.low.toFixed(2)}</span>
-                    <span style={QUOTE_EDITOR_TABLE_CELL_STYLE}>{row.volume.toLocaleString()}</span>
-                  </button>
-                ))}
+                    <span style={QUOTE_EDITOR_TABLE_CELL_STYLE}>Date</span>
+                    <span style={QUOTE_EDITOR_TABLE_CELL_STYLE}>Close</span>
+                    <span style={QUOTE_EDITOR_TABLE_CELL_STYLE}>Open</span>
+                    <span style={QUOTE_EDITOR_TABLE_CELL_STYLE}>High</span>
+                    <span style={QUOTE_EDITOR_TABLE_CELL_STYLE}>Low</span>
+                    <span style={QUOTE_EDITOR_TABLE_CELL_STYLE}>Volume</span>
+                  </div>
+                  {quoteRowWindow.topSpacer > 0 ? (
+                    <div aria-hidden="true" style={{ height: quoteRowWindow.topSpacer, flex: '0 0 auto' }} />
+                  ) : null}
+                  {quotes.slice(quoteRowWindow.start, quoteRowWindow.end).map((row) => (
+                    <button
+                      key={quoteRowKey(row)}
+                      type="button"
+                      data-quote-key={quoteRowKey(row)}
+                      style={quoteEditorGridStyle(
+                        showExchangeColumn,
+                        false,
+                        selectedQuoteKey === quoteRowKey(row),
+                      )}
+                      onClick={() => {
+                        selectQuoteRow(row, setSelectedQuoteKey, setSymbol, setForm);
+                        setSelectedQuoteExchange(row.exchange);
+                        setDeleteFromDate(row.date);
+                        setDeleteToDate(row.date);
+                      }}
+                    >
+                      <span style={QUOTE_EDITOR_TABLE_CELL_STYLE} title={row.symbol}>
+                        {row.symbol}
+                      </span>
+                      {showExchangeColumn ? (
+                        <span style={QUOTE_EDITOR_TABLE_CELL_STYLE} title={quoteEditorExchangeLabel(row.exchange)}>
+                          {quoteEditorExchangeLabel(row.exchange)}
+                        </span>
+                      ) : null}
+                      <span style={QUOTE_EDITOR_TABLE_CELL_STYLE} title={row.date}>{row.date}</span>
+                      <span style={QUOTE_EDITOR_TABLE_CELL_STYLE}>{row.close.toFixed(2)}</span>
+                      <span style={QUOTE_EDITOR_TABLE_CELL_STYLE}>{row.open.toFixed(2)}</span>
+                      <span style={QUOTE_EDITOR_TABLE_CELL_STYLE}>{row.high.toFixed(2)}</span>
+                      <span style={QUOTE_EDITOR_TABLE_CELL_STYLE}>{row.low.toFixed(2)}</span>
+                      <span style={QUOTE_EDITOR_TABLE_CELL_STYLE}>{row.volume.toLocaleString()}</span>
+                    </button>
+                  ))}
+                  {quoteRowWindow.bottomSpacer > 0 ? (
+                    <div aria-hidden="true" style={{ height: quoteRowWindow.bottomSpacer, flex: '0 0 auto' }} />
+                  ) : null}
+                </div>
               </div>
             </div>
           </div>
@@ -985,6 +1092,7 @@ const quoteEditorLeftPaneStyle: React.CSSProperties = {
   minHeight: 0,
   overflow: 'auto',
   overscrollBehavior: 'contain',
+  scrollbarGutter: 'stable',
   paddingRight: 4,
 };
 
@@ -1075,17 +1183,39 @@ function quoteEditorGridStyle(
       : 'minmax(150px, 1.35fr) 100px repeat(4, minmax(76px, 1fr)) 100px',
     gap: 8,
     alignItems: 'center',
-    minHeight: header ? 34 : 30,
+    boxSizing: 'border-box',
+    width: '100%',
+    flexShrink: 0,
+    height: header ? QUOTE_HEADER_HEIGHT : QUOTE_ROW_HEIGHT,
+    minHeight: header ? QUOTE_HEADER_HEIGHT : QUOTE_ROW_HEIGHT,
     padding: '0 10px',
     border: '0',
     borderBottom: '1px solid var(--border)',
-    background: header ? 'transparent' : active ? 'var(--blue-dim)' : 'transparent',
+    background: header ? 'var(--bg2)' : active ? 'var(--blue-dim)' : 'transparent',
     color: header ? 'var(--text-dim)' : 'var(--text)',
     cursor: header ? 'default' : 'pointer',
     textAlign: 'left',
     fontSize: 12,
     textTransform: header ? 'uppercase' : undefined,
     letterSpacing: header ? '0.04em' : undefined,
+  };
+}
+
+function quoteEditorStickyHeaderStyle(showExchange: boolean): React.CSSProperties {
+  return {
+    ...quoteEditorGridStyle(showExchange, true),
+    position: 'sticky',
+    top: 0,
+    zIndex: 2,
+  };
+}
+
+function quoteEditorTableInnerStyle(showExchange: boolean): React.CSSProperties {
+  return {
+    display: 'flex',
+    flexDirection: 'column',
+    width: '100%',
+    minWidth: showExchange ? 814 : 722,
   };
 }
 
@@ -1133,7 +1263,9 @@ const tableFrameStyle: React.CSSProperties = {
   display: 'flex',
   flexDirection: 'column',
   minHeight: 0,
+  minWidth: 0,
   flex: 1,
+  overflow: 'hidden',
   border: '1px solid var(--border)',
   background: 'var(--control-bg)',
 };
@@ -1141,9 +1273,12 @@ const tableFrameStyle: React.CSSProperties = {
 const quotesBodyStyle: React.CSSProperties = {
   display: 'flex',
   flexDirection: 'column',
+  flex: 1,
   minHeight: 0,
+  minWidth: 0,
   overflow: 'auto',
   overscrollBehavior: 'contain',
+  scrollbarGutter: 'stable',
 };
 
 const checkboxRowStyle: React.CSSProperties = {
