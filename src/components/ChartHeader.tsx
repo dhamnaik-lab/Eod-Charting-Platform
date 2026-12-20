@@ -177,9 +177,18 @@ export function ChartHeader({ inline = false }: ChartHeaderProps) {
       const left = Math.max(4, Math.min(rect.left, window.innerWidth - MENU_WIDTH - 8));
       setMenuPosition({ left, top: rect.bottom + 4 });
     };
+    const onScroll = (event: Event) => {
+      const target = event.target;
+      if (target instanceof Node && menuRef.current?.contains(target)) return;
+      place();
+    };
     place();
     window.addEventListener('resize', place);
-    return () => window.removeEventListener('resize', place);
+    window.addEventListener('scroll', onScroll, true);
+    return () => {
+      window.removeEventListener('resize', place);
+      window.removeEventListener('scroll', onScroll, true);
+    };
   }, [menuOpen]);
 
   useEffect(() => {
@@ -234,7 +243,11 @@ export function ChartHeader({ inline = false }: ChartHeaderProps) {
       </div>
       {menuOpen && menuPosition && typeof document !== 'undefined' && document.body
         ? createPortal(
-            <div ref={menuRef} style={{ position: 'fixed', left: menuPosition.left, top: menuPosition.top, zIndex: 4000 }}>
+            <div
+              ref={menuRef}
+              style={{ position: 'fixed', left: menuPosition.left, top: menuPosition.top, zIndex: 4000 }}
+              onWheel={(event) => event.stopPropagation()}
+            >
               <ChartTimeFrameMenuPanel
                 activeTimeframe={activeTimeframe}
                 preferences={preferences}

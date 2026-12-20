@@ -232,6 +232,7 @@ export function FloatingWindow({
     borderRadius: isMaximized ? 0 : 'var(--panel-radius)',
     boxShadow: 'var(--shadow-lg)',
     overflow: 'hidden',
+    overscrollBehavior: 'contain',
     ...style,
   };
 
@@ -242,6 +243,7 @@ export function FloatingWindow({
       style={containerStyle}
       className={className}
       onMouseDown={handleMouseDown}
+      onWheel={(event) => event.stopPropagation()}
       onFocusCapture={() => focusWindow(id)}
       role="dialog"
       aria-labelledby={`${id}-title`}

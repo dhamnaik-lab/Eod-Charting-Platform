@@ -66,6 +66,7 @@ export function AutoDrawPanel({ summary, items, groups, bottomOffset, onChangeGr
       data-testid="auto-draw-panel"
       style={{ ...panelStyle, bottom: bottomOffset }}
       onMouseDown={(event) => event.stopPropagation()}
+      onWheel={(event) => event.stopPropagation()}
     >
       <div style={headerStyle}>
         <span style={{ fontWeight: 700 }}>Auto Draw (preview)</span>

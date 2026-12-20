@@ -54,6 +54,7 @@ export function ChartContextMenu({
     <div
       style={{ ...contextMenuStyle, left: menu.x, top: menu.y }}
       onMouseDown={(event) => event.stopPropagation()}
+      onWheel={(event) => event.stopPropagation()}
     >
       <button type="button" style={contextMenuButtonStyle} onClick={() => runAction(onResetView)}>
         Reset chart view
@@ -150,6 +151,7 @@ const contextMenuStyle: CSSProperties = {
   width: 190,
   maxHeight: 360,
   overflowY: 'auto',
+  overscrollBehavior: 'contain',
   display: 'flex',
   flexDirection: 'column',
   padding: 4,
@@ -186,6 +188,7 @@ const contextSubmenuStyle: CSSProperties = {
   gap: 2,
   maxHeight: 180,
   overflowY: 'auto',
+  overscrollBehavior: 'contain',
   padding: '2px 0 4px 8px',
 };
 
