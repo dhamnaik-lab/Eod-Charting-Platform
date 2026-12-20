@@ -1,7 +1,7 @@
 # Wave 3 Multi-Market Decoupling (Core Rust, IPC Contracts & Renderer Formatting)
 
 Date: 2026-12-20 IST  
-Branch: `audit_india_market_assumptions` (off `main @ 4667d569`, post Wave 1 PR `#298` and Wave 2 PR `#299`)  
+Branch: merged on `main @ b99fc267` (PR `#300`, squash-merged from `audit_india_market_assumptions` off `4667d569`, post Wave 1 PR `#298` and Wave 2 PR `#299`)
 Plan: [Wave 3 Multi-Market Decoupling Implementation Plan](../plans/2026-12-20_IST_WAVE3_MULTI_MARKET_DECOUPLING_PLAN.md)
 
 ## Commits
@@ -39,7 +39,7 @@ Intentionally left unchanged (parity / plugin-scoped): `src/engine/Renderer.ts`,
 - Wave 3A: `backups/pre_opencode_changes_20261220_132753_Wave3A_RustCoreDecoupling`
 - Wave 3B: `backups/pre_opencode_changes_20261220_133737_Wave3B_RendererPolish`
 - Docs update: `backups/pre_opencode_changes_20261220_134221_Wave3_DocsUpdate`
-- Main-checkout verification fixes & docs: `backups/pre_opencode_changes_20261220_135215_Wave3B_FixTestType`, `backups/pre_opencode_changes_20261220_135826_Wave3A_FixEodBinaryStateBorrow`, and `backups/pre_opencode_changes_20261220_140149_Wave3_VerifyDocs`
+- Main-checkout verification fixes & docs: `backups/pre_opencode_changes_20261220_135215_Wave3B_FixTestType`, `backups/pre_opencode_changes_20261220_135826_Wave3A_FixEodBinaryStateBorrow`, `backups/pre_opencode_changes_20261220_140149_Wave3_VerifyDocs`, and `backups/pre_opencode_changes_20261220_145908_Wave3_PostMergeDocs`
 
 ## Verification Fixes (Main Checkout, 20 December 2026 IST)
 
@@ -60,8 +60,9 @@ Intentionally left unchanged (parity / plugin-scoped): `src/engine/Renderer.ts`,
   - `cargo check` (default features): **PASS** (13.53s pre-fix, 9.95s post-fix; **0 warnings**).
   - `cargo check --no-default-features --features custom-protocol`: **PASS** (26.11s, **0 warnings**; run prior to the `#[cfg(test)]`-only `eod_binary_state.rs` borrow fix).
   - Focused `cargo test --lib` across all 9 Wave 3A filters (`dnn_research_export::tests` 5, `watchlists::p2a3_tests` 3, `daily_market_snapshot::tests` 3, `imports::tests::p4b_manual_import_requires_an_explicit_venue_without_a_market_default` 1, `bootstrap::tests::p4b_fresh_schema_and_reopen_preserve_exchange_policy` 1, `app_profile::tests::p4b_new_profile_uses_only_the_compiled_market_default` 1, `symbol_search::tests` 13, `native_scanner::universe::tests` 7, `eod_binary_state::tests` 10 + 1 ignored): **PASS** (`44 passed; 0 failed; 1 ignored; 1880 filtered out`, 0.29s test runtime / 1m 40s compile+link, **0 warnings**).
+- GitHub CI on PR `#300` (`414af8b9`): **9 / 9 PASS** (`Rustfmt (all Rust sources)`, `Renderer tests, typecheck, build`, `Cargo check and native scanner tests`, `Dependency advisory report (non-blocking)`, and all 5 `Native check and scanner smoke` targets on Windows/macOS/Linux).
+- Manual Windows portable build (`npm run tauri:portable:win`, build `20261220.142854`): **PASS** (`release/tauri-portable-win/EOD Chart Portable/EOD Chart.exe`, SHA-256 `1D7A79FF2325AEA20C16C0C3A031243A61BA513E2E0EF47A180BBEC0DDB2ACED`, 0 Rust warnings; release cache cleaned).
 
 ## Remaining Acceptance
 
-- Review/commit the two verification fixes and updated docs on `audit_india_market_assumptions`, then open PR / merge.
-- Manual Windows portable rebuild and smoke check on non-India (`CRYPTO` / `NASDAQ`) and mixed (`NSE` + `CRYPTO`) databases.
+- Live on-screen Windows smoke check on portable build `20261220.142854` using non-India (`CRYPTO` / `NASDAQ`) and mixed (`NSE` + `CRYPTO`) databases (not driven automatically; native desktop UI automation is unavailable in this environment). Deferred optional items: F-09, F-10, F-11, F-13, F-14.

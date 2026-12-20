@@ -1,8 +1,8 @@
 ## Multi-market decoupling (Waves 1–3) — 20 December 2026 IST
 
-- **Completed:** Wave 1 (`ffb8c150`, PR `#298`), Wave 2 (`4667d569`, PR `#299`), Wave 3 implementation plan (`26ed2897`), Wave 3A Rust core decoupling & IPC contracts (`40a380b9`), and Wave 3B renderer formatting & neutral placeholders (`e84d5324`) on branch `audit_india_market_assumptions`. [Plan](docs/plans/2026-12-20_IST_WAVE3_MULTI_MARKET_DECOUPLING_PLAN.md) · [Change record](docs/changes/2026-12-20_WAVE3_MULTI_MARKET_DECOUPLING.md)
+- **Completed:** Wave 1 (`ffb8c150`, PR `#298`), Wave 2 (`4667d569`, PR `#299`), and Wave 3 (`b99fc267`, PR `#300` — plan, Rust core decoupling + IPC contracts, renderer formatting/placeholders, main-checkout verification fixes, 9/9 GitHub CI PASS, and Windows portable build `20261220.142854`, SHA-256 `1D7A79FF2325AEA20C16C0C3A031243A61BA513E2E0EF47A180BBEC0DDB2ACED`). Local `main` is fast-forwarded to `b99fc267`. [Plan](docs/plans/2026-12-20_IST_WAVE3_MULTI_MARKET_DECOUPLING_PLAN.md) · [Change record](docs/changes/2026-12-20_WAVE3_MULTI_MARKET_DECOUPLING.md)
 - **Running:** none.
-- **Next:** Run focused Rust tests (`scripts/Invoke-EOD-SharedCargo.ps1`), `npm run typecheck:renderer`, and `npm run test` in the main checkout (`E:\TA Projects\EOD Charting Platform`) or PR CI, then rebuild Windows portable and verify non-India (`CRYPTO`/`NASDAQ`) and mixed (`NSE` + `CRYPTO`) databases. Deferred optional items: F-09 (`daily_market_snapshot.rs` series filter), F-10 (`imports.rs` path hints/`_INDEX` check), F-11 (core-to-India coupling debt), F-13 (`browser_collector.rs` labels), F-14 (examples/journal constants).
+- **Next:** Live on-screen Windows smoke check on portable build `20261220.142854` using non-India (`CRYPTO`/`NASDAQ`) and mixed (`NSE` + `CRYPTO`) databases; then choose whether to tackle deferred optional items: F-09 (`daily_market_snapshot.rs` series filter), F-10 (`imports.rs` path hints/`_INDEX` check), F-11 (core-to-India coupling debt), F-13 (`browser_collector.rs` labels), F-14 (examples/journal constants).
 
 ## Corporate Actions independent operation — 18 December 2026 IST
 
