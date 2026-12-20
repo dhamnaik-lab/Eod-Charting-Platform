@@ -167,12 +167,19 @@ export function SettingsDialog() {
   const [activeSection, setActiveSection] = useState<SettingsDialogSection | string>('profile');
   const [, setPluginHostRevision] = useState(0);
   const sectionStatusTimerRef = useRef<number | null>(null);
+  const optionsPaneRef = useRef<HTMLDivElement | null>(null);
   const dnnValidationRequestRef = useRef(0);
   const [dnnSourceState, setDnnSourceState] = useState<DnnSourceValidationState>(
     EMPTY_DNN_SOURCE_STATE,
   );
   const [dnnExportBusy, setDnnExportBusy] = useState(false);
   const [dnnExportStatus, setDnnExportStatus] = useState('');
+
+  useEffect(() => {
+    if (optionsPaneRef.current) {
+      optionsPaneRef.current.scrollTop = 0;
+    }
+  }, [activeSection]);
 
   useEffect(() => {
     return pluginHost.subscribe(() => {
@@ -634,7 +641,7 @@ export function SettingsDialog() {
           ) : null}
         </nav>
 
-        <div style={optionsPaneStyle}>
+        <div ref={optionsPaneRef} style={optionsPaneStyle}>
           <div style={optionsHeaderStyle}>
             <div style={optionsTitleStyle}>{activeHeaderLabel}</div>
             <div style={hintStyle}>{activeHeaderDescription}</div>
@@ -1055,6 +1062,8 @@ const navigationStyle: React.CSSProperties = {
   flexDirection: 'column',
   gap: 18,
   overflowY: 'auto',
+  overscrollBehavior: 'contain',
+  scrollbarGutter: 'stable',
 };
 
 const navGroupStyle: React.CSSProperties = {
@@ -1100,11 +1109,14 @@ const navButtonDescriptionStyle: React.CSSProperties = {
 
 const optionsPaneStyle: React.CSSProperties = {
   minWidth: 0,
+  minHeight: 0,
   padding: 20,
   display: 'flex',
   flexDirection: 'column',
   gap: 18,
   overflowY: 'auto',
+  overscrollBehavior: 'contain',
+  scrollbarGutter: 'stable',
 };
 
 const optionsHeaderStyle: React.CSSProperties = {

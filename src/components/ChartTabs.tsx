@@ -34,7 +34,20 @@ export function ChartTabs() {
   return (
     <>
       <div style={tabStripStyle}>
-        <div style={tabListStyle} className="tab-strip-scroll" role="tablist" aria-label="Charts">
+        <div
+          style={tabListStyle}
+          className="tab-strip-scroll"
+          role="tablist"
+          aria-label="Charts"
+          onWheel={(event) => {
+            const element = event.currentTarget;
+            if (element.scrollWidth <= element.clientWidth) return;
+            const delta = Math.abs(event.deltaX) > Math.abs(event.deltaY) ? event.deltaX : event.deltaY;
+            if (delta !== 0) {
+              element.scrollLeft += delta;
+            }
+          }}
+        >
           {chartTabs.map((tab) => (
             <div
               key={tab.id}
@@ -64,7 +77,9 @@ export function ChartTabs() {
                   event.preventDefault();
                   event.stopPropagation();
                   activateChartTab(chartTabs[nextIndex].id);
-                  event.currentTarget.closest('[role="tablist"]')?.querySelectorAll<HTMLElement>('[role="tab"]')[nextIndex]?.focus();
+                  const nextButton = event.currentTarget.closest('[role="tablist"]')?.querySelectorAll<HTMLElement>('[role="tab"]')[nextIndex];
+                  nextButton?.focus();
+                  nextButton?.scrollIntoView({ inline: 'nearest', block: 'nearest' });
                 }
               }}
             >
@@ -128,6 +143,7 @@ const tabListStyle: React.CSSProperties = {
   gap: 1,
   minWidth: 0,
   overflowX: 'auto',
+  overscrollBehavior: 'contain',
   scrollbarWidth: 'none',
   msOverflowStyle: 'none',
 };
