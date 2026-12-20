@@ -22,6 +22,8 @@ import { useChartStore } from '@/store/chartStore';
 import { useUiStore } from '@/store/uiStore';
 import type { SymbolExchangeFilter } from '@/platform';
 
+const MARKET_MOVERS_PAGE_STEP = 8;
+
 interface ContextMenuState {
   x: number;
   y: number;
@@ -132,6 +134,18 @@ export function MarketMoversPanel({ onOpenFullView }: MarketMoversPanelProps) {
       } else if (event.key === 'ArrowUp') {
         event.preventDefault();
         setSelectedIndex((current) => Math.max(current - 1, 0));
+      } else if (event.key === 'PageDown') {
+        event.preventDefault();
+        setSelectedIndex((current) => Math.min(current + MARKET_MOVERS_PAGE_STEP, activeRecords.length - 1));
+      } else if (event.key === 'PageUp') {
+        event.preventDefault();
+        setSelectedIndex((current) => Math.max(current - MARKET_MOVERS_PAGE_STEP, 0));
+      } else if (event.key === 'Home') {
+        event.preventDefault();
+        setSelectedIndex(0);
+      } else if (event.key === 'End') {
+        event.preventDefault();
+        setSelectedIndex(activeRecords.length - 1);
       } else if (event.key === 'Enter') {
         event.preventDefault();
         const selected = activeRecords[selectedIndex];
@@ -367,6 +381,7 @@ export function MarketMoversPanel({ onOpenFullView }: MarketMoversPanelProps) {
               top: popoverPosition.top,
               left: popoverPosition.left,
             }}
+            onWheel={(event) => event.stopPropagation()}
           >
             <MarketMoversFilterControls
               draftSettings={draftSettings}
@@ -383,6 +398,7 @@ export function MarketMoversPanel({ onOpenFullView }: MarketMoversPanelProps) {
           <div
             style={{ ...marketMoversStyles.contextMenu, left: contextMenu.x, top: contextMenu.y }}
             onClick={(event) => event.stopPropagation()}
+            onWheel={(event) => event.stopPropagation()}
           >
             <button
               style={marketMoversStyles.contextMenuButton}

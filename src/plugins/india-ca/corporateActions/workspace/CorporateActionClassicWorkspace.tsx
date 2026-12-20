@@ -153,7 +153,8 @@ function ClassicTypeFilter({types,onChange}: {types: readonly string[];onChange:
     onBlur={event=>{if(event.relatedTarget&&!event.currentTarget.contains(event.relatedTarget as Node)&&!popupRef.current?.contains(event.relatedTarget as Node))ref.current?.removeAttribute('open');}}>
     <summary aria-label={`Filter action types: ${label}`}>Types: {label}</summary>
     {position?createPortal(<div ref={popupRef} className="ca-classic-menu ca-classic-menu-items ca-classic-types-popup" role="group" aria-label="Action type filters"
-      style={{position:'fixed',...position,zIndex:100000,maxHeight:Math.max(100,window.innerHeight-position.top-12),overflowY:'auto'}}
+      style={{position:'fixed',...position,zIndex:100000,maxHeight:Math.max(100,window.innerHeight-position.top-12),overflowY:'auto',overscrollBehavior:'contain'}}
+      onWheel={event=>event.stopPropagation()}
       onKeyDown={event=>{
         const controls=popupRef.current?.querySelectorAll<HTMLElement>('button,input');
         if(event.key==='Tab'&&event.shiftKey&&event.target===controls?.[0]){event.preventDefault();ref.current?.querySelector('summary')?.focus();}
@@ -189,6 +190,7 @@ export function CorporateActionClassicWorkspace(p: CorporateActionClassicWorkspa
   const [columnWidths, setColumnWidths] = useState<Record<string,number>>({});
   const drag = useRef<{column:string;x:number;width:number} | null>(null);
   const scrollRef = useRef<HTMLDivElement>(null);
+  const scrollRafRef = useRef<number | null>(null);
   const rootRef = useRef<HTMLDivElement>(null);
   const searchRef = useRef<HTMLInputElement>(null);
   const allEvents = useMemo(() => groupClassicActionRows(p.rows), [p.rows]);
@@ -228,6 +230,12 @@ export function CorporateActionClassicWorkspace(p: CorporateActionClassicWorkspa
     const element = scrollRef.current; if (!element) return;
     const observer = new ResizeObserver(() => setViewport({width:rootRef.current?.clientWidth ?? 1200,height:element.clientHeight}));
     observer.observe(element); return () => observer.disconnect();
+  }, []);
+  useEffect(() => () => {
+    if (scrollRafRef.current !== null && typeof window !== 'undefined' && typeof window.cancelAnimationFrame === 'function') {
+      window.cancelAnimationFrame(scrollRafRef.current);
+      scrollRafRef.current = null;
+    }
   }, []);
   useEffect(() => { if (scrollRef.current) scrollRef.current.scrollTop=0; setScrollTop(0); },[statusFilter,tableExchange,sort,p.search,p.types,p.approved]);
   useEffect(()=>{setStatusFilter(reviewOnly ? 'all' : 'ready');},[reviewOnly,p.filterResetKey]);
@@ -341,13 +349,35 @@ export function CorporateActionClassicWorkspace(p: CorporateActionClassicWorkspa
       </button>)}
     </div>}
     <div className="ca-classic-content">
-      <div className="ca-classic-grid-scroll" ref={scrollRef} onScroll={event=>setScrollTop(event.currentTarget.scrollTop)}>
+      <div
+        className="ca-classic-grid-scroll"
+        ref={scrollRef}
+        onScroll={event=>{
+          const fallbackTop = event.currentTarget.scrollTop;
+          const commitScroll = (nextTop: number) => {
+            const nextRow = Math.floor(nextTop / rowHeight);
+            setScrollTop(current => (Math.floor(current / rowHeight) === nextRow ? current : nextTop));
+          };
+          if (typeof window === 'undefined' || typeof window.requestAnimationFrame !== 'function') {
+            commitScroll(fallbackTop);
+            return;
+          }
+          if (scrollRafRef.current !== null) return;
+          scrollRafRef.current = window.requestAnimationFrame(() => {
+            scrollRafRef.current = null;
+            commitScroll(scrollRef.current?.scrollTop ?? fallbackTop);
+          });
+        }}
+      >
         <table className="ca-classic-table" aria-label="Corporate Actions" aria-rowcount={visible.length+1} tabIndex={0}
           onKeyDown={event=>{
             if (event.target!==event.currentTarget || !visible.length) return;
             const current=Math.max(0,visible.findIndex(item=>item.key===focused?.key));
-            if (['ArrowDown','ArrowUp','Home','End'].includes(event.key)) {
-              event.preventDefault(); const index=event.key==='Home'?0:event.key==='End'?visible.length-1:Math.max(0,Math.min(visible.length-1,current+(event.key==='ArrowDown'?1:-1)));
+            if (['ArrowDown','ArrowUp','PageDown','PageUp','Home','End'].includes(event.key)) {
+              event.preventDefault();
+              const pageStep = Math.max(1, Math.floor((scrollRef.current?.clientHeight || viewport.height) / rowHeight) - 1);
+              const delta = event.key==='ArrowDown' ? 1 : event.key==='ArrowUp' ? -1 : event.key==='PageDown' ? pageStep : -pageStep;
+              const index=event.key==='Home'?0:event.key==='End'?visible.length-1:Math.max(0,Math.min(visible.length-1,current+delta));
               setFocusedId(visible[index].key);
               const element=scrollRef.current;
               if (element && index*rowHeight<element.scrollTop) element.scrollTop=index*rowHeight;
