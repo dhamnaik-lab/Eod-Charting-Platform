@@ -354,6 +354,14 @@ pub struct ResolvedInstrumentContext {
     pub external_ids: BTreeMap<String, String>,
 }
 
+/// Explicit canonical symbol and accepted historical alias spellings for an index family.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct IndexAliasFamilyV1 {
+    pub canonical: String,
+    pub symbols: Vec<String>,
+}
+
 /// Context provided to `PreImportHook` before Core commits a manual CSV import.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -517,6 +525,18 @@ pub trait ReadOnlyDb {
             "This host cannot list external ID owners.",
         ))
     }
+
+    /// Look up the `offset`-th (0-based) most recent trade date `<= latest` for `exchange`
+    /// from a plugin-owned coverage table. Core validates the table identifier.
+    fn lookup_exchange_session_date(
+        &self,
+        _table: &str,
+        _exchange: &str,
+        _latest: &str,
+        _offset: u32,
+    ) -> PluginResult<Option<String>> {
+        Ok(None)
+    }
 }
 
 /// Core ingestion host API: Core exclusively owns `.eod` writes and `PriceStoreOperationPermit`.
@@ -597,6 +617,14 @@ pub trait SymbolResolutionProvider: Send + Sync {
     fn requires_verified_bar_file_identity(&self, _exchange: &str, _symbol: &str) -> bool {
         false
     }
+
+    fn resolve_index_alias_family(
+        &self,
+        _exchange: &str,
+        _symbol: &str,
+    ) -> Option<IndexAliasFamilyV1> {
+        None
+    }
 }
 
 /// Hook allowing plugins to inspect or gate manual CSV imports before Core writes.
@@ -608,6 +636,16 @@ pub trait PreImportHook: Send + Sync {
 pub trait ExchangeCalendarProvider: Send + Sync {
     fn supported_exchanges(&self) -> &[&str];
     fn classify_date(&self, exchange: &str, trade_date: &str) -> PluginResult<TradingDayStatus>;
+
+    fn recent_session_cutoff(
+        &self,
+        _db: &dyn ReadOnlyDb,
+        _exchange: &str,
+        _latest: &str,
+        _sessions: u32,
+    ) -> PluginResult<Option<String>> {
+        Ok(None)
+    }
 }
 
 /// Per-command host execution context passed into `EodBackendPlugin::handle_command`.

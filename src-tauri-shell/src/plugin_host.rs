@@ -292,6 +292,24 @@ impl BackendPluginRegistry {
             .cloned()
     }
 
+    /// Resolve the first loaded calendar provider for an exchange in registration order.
+    pub(crate) fn calendar_plugin(&self, exchange: &str) -> Option<Arc<dyn EodBackendPlugin>> {
+        let state = self.read_state();
+        state
+            .plugins
+            .iter()
+            .find(|plugin| {
+                !state.degraded_plugins.contains(plugin.manifest().id)
+                    && plugin.calendar_provider().is_some_and(|calendar| {
+                        calendar
+                            .supported_exchanges()
+                            .iter()
+                            .any(|candidate| candidate.eq_ignore_ascii_case(exchange))
+                    })
+            })
+            .cloned()
+    }
+
     /// Dispatch a command to a registered plugin inside `catch_unwind`.
     ///
     /// A panic marks the target plugin degraded without poisoning host locks.

@@ -4,7 +4,9 @@ use crate::calendar_pure::special_trading_day_name;
 pub use crate::csv_helpers::map_index_symbol;
 use crate::manifest::SUPPORTED_EXCHANGES;
 use chrono::{Datelike, NaiveDate, Weekday};
-use eod_plugin_sdk::v1::{ExchangeCalendarProvider, PluginError, PluginResult, TradingDayStatus};
+use eod_plugin_sdk::v1::{
+    ExchangeCalendarProvider, PluginError, PluginResult, ReadOnlyDb, TradingDayStatus,
+};
 use serde::{Deserialize, Serialize};
 
 /// Validated official Indian index/exchange watchlist source URL and required Referer header.
@@ -54,6 +56,28 @@ impl ExchangeCalendarProvider for IndiaExchangeCalendarProvider {
             Weekday::Sat | Weekday::Sun => Ok(TradingDayStatus::Weekend),
             _ => Ok(TradingDayStatus::TradingDay),
         }
+    }
+
+    fn recent_session_cutoff(
+        &self,
+        db: &dyn ReadOnlyDb,
+        exchange: &str,
+        latest: &str,
+        sessions: u32,
+    ) -> PluginResult<Option<String>> {
+        let normalized = exchange.trim().to_ascii_uppercase();
+        if !SUPPORTED_EXCHANGES
+            .iter()
+            .any(|candidate| candidate.eq_ignore_ascii_case(&normalized))
+        {
+            return Ok(None);
+        }
+        db.lookup_exchange_session_date(
+            "bhavcopy_coverage_v1",
+            &normalized,
+            latest,
+            sessions.saturating_sub(1),
+        )
     }
 }
 

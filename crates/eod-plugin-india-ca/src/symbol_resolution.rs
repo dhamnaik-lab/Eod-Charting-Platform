@@ -1,5 +1,5 @@
 use eod_plugin_sdk::v1::{
-    PluginError, PluginResult, PriceRow, ReadOnlyDb, ResolvedInstrumentContext,
+    IndexAliasFamilyV1, PluginError, PluginResult, PriceRow, ReadOnlyDb, ResolvedInstrumentContext,
     SymbolResolutionProvider,
 };
 
@@ -93,6 +93,24 @@ impl SymbolResolutionProvider for IndiaCaPlugin {
 
     fn is_valid_symbol(&self, _exchange: &str, symbol: &str) -> bool {
         !symbol.trim().is_empty()
+    }
+
+    fn resolve_index_alias_family(
+        &self,
+        exchange: &str,
+        symbol: &str,
+    ) -> Option<IndexAliasFamilyV1> {
+        if !exchange.eq_ignore_ascii_case("NSE_INDEX") {
+            return None;
+        }
+        nse_index_alias_family(symbol).map(|family| IndexAliasFamilyV1 {
+            canonical: family.canonical.to_string(),
+            symbols: family
+                .symbols
+                .iter()
+                .map(|alias| (*alias).to_string())
+                .collect(),
+        })
     }
 }
 
