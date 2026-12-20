@@ -3,15 +3,6 @@
 use crate::plugin_host::{global_registry, BackendPluginRegistry};
 use std::sync::Once;
 
-pub(crate) const DEFAULT_EXCHANGE: Option<&str> = if cfg!(any(
-    feature = "plugin-india-bhavcopy",
-    feature = "plugin-india-ca"
-)) {
-    Some("NSE")
-} else {
-    None
-};
-
 pub fn require_bhavcopy_provider() -> Result<(), String> {
     let registry = global_registry();
     if cfg!(feature = "plugin-india-bhavcopy")

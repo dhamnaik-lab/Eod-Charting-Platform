@@ -1219,7 +1219,6 @@ fn manual_import_exchange(value: Option<&str>) -> AppResult<String> {
     value
         .map(str::trim)
         .filter(|s| !s.is_empty())
-        .or(crate::india_plugins::DEFAULT_EXCHANGE)
         .map(str::to_uppercase)
         .ok_or_else(|| "Select an exchange before importing prices.".to_string())
 }
@@ -2471,15 +2470,7 @@ mod tests {
     #[test]
     fn p4b_manual_import_requires_an_explicit_venue_without_a_market_default() {
         for missing in [None, Some("  ")] {
-            let result = manual_import_exchange(missing);
-            if cfg!(any(
-                feature = "plugin-india-bhavcopy",
-                feature = "plugin-india-ca"
-            )) {
-                assert_eq!(result.unwrap(), "NSE");
-            } else {
-                assert!(result.is_err());
-            }
+            assert!(manual_import_exchange(missing).is_err());
         }
         assert_eq!(manual_import_exchange(Some(" nasdaq ")).unwrap(), "NASDAQ");
     }

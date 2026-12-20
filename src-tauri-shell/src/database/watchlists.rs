@@ -19,19 +19,21 @@ type WatchlistSourceRow = (
     Option<String>,
 );
 
-fn is_supported_watchlist_source_exchange(exchange: &str) -> bool {
+fn is_india_official_watchlist_exchange(exchange: &str) -> bool {
     #[cfg(feature = "plugin-india-bhavcopy")]
     {
         eod_plugin_india_bhavcopy::helpers::is_supported_official_watchlist_exchange(exchange)
     }
     #[cfg(not(feature = "plugin-india-bhavcopy"))]
     {
-        let trimmed = exchange.trim();
-        !trimmed.is_empty()
-            && trimmed
-                .bytes()
-                .all(|byte| byte.is_ascii_uppercase() || byte.is_ascii_digit() || byte == b'_')
+        let _ = exchange;
+        false
     }
+}
+
+fn is_supported_watchlist_source_exchange(exchange: &str) -> bool {
+    super::exchanges::validate_exchange_identifier(exchange)
+        .is_ok_and(|normalized| normalized == exchange)
 }
 
 fn check_database(expected: &str, current: &str) -> AppResult<()> {
@@ -44,16 +46,22 @@ fn check_database(expected: &str, current: &str) -> AppResult<()> {
 fn with_official_connection<T>(
     app: &AppHandle,
     expected: &str,
+    source_exchange: &str,
     write: impl FnOnce(&Connection) -> AppResult<T>,
 ) -> AppResult<T> {
-    crate::india_plugins::require_bhavcopy_provider()?;
+    let requires_india_provider = is_india_official_watchlist_exchange(source_exchange);
+    if requires_india_provider {
+        crate::india_plugins::require_bhavcopy_provider()?;
+    }
     super::connection_registry::with_native_scan_selection(app, |current| {
         let current = current.ok_or("Open a database before syncing watchlists.")?;
         check_database(expected, &current.database_identity)?;
         let connection =
             super::connection_registry::open_connection_for_folder(&current.folder, false)?;
         run_connection_transaction(&connection, |db| {
-            crate::india_plugins::require_bhavcopy_provider()?;
+            if requires_india_provider {
+                crate::india_plugins::require_bhavcopy_provider()?;
+            }
             write(db)
         })
     })
@@ -130,6 +138,7 @@ pub(crate) fn create_watchlist_blocking(
         return with_official_connection(
             &app,
             input.database_identity.as_deref().unwrap_or_default(),
+            &meta.source_exchange,
             |db| {
                 let members = dedupe_instrument_keys(input.members.as_deref().unwrap_or_default())?;
                 if members.is_empty() {
@@ -140,7 +149,12 @@ pub(crate) fn create_watchlist_blocking(
                     db.execute("INSERT INTO watchlist_items (watchlist_id,symbol,exchange,sort_order) VALUES (?,?,?,?)",
                   params![list.id,item.symbol,item.exchange,position as i64]).map_err(|error|error.to_string())?;
                 }
-                verify_official_members(db, list.id, &meta.source_exchange, &members)?;
+                let source_exchange = list
+                    .source_meta
+                    .as_ref()
+                    .map(|m| m.source_exchange.as_str())
+                    .unwrap_or(&meta.source_exchange);
+                verify_official_members(db, list.id, source_exchange, &members)?;
                 Ok(list)
             },
         );
@@ -374,7 +388,11 @@ pub async fn apply_official_watchlist_update(
     input: OfficialWatchlistUpdateInput,
 ) -> AppResult<OperationResult> {
     crate::ui_thread::run_off_main_thread_write(move || {
-        with_official_connection(&app, &input.database_identity, |connection| {
+        with_official_connection(
+            &app,
+            &input.database_identity,
+            &input.source_meta.source_exchange,
+            |connection| {
             require_link(connection, input.watchlist_id, &input.source_meta)?;
             let last_synced_at = input.last_synced_at.trim();
             if last_synced_at.is_empty() {
@@ -456,7 +474,11 @@ pub async fn replace_source_linked_watchlist(
     input: ReplaceSourceLinkedWatchlistInput,
 ) -> AppResult<OperationResult> {
     crate::ui_thread::run_off_main_thread_write(move || {
-        with_official_connection(&app, &input.database_identity, |connection| {
+        with_official_connection(
+            &app,
+            &input.database_identity,
+            &input.source_meta.source_exchange,
+            |connection| {
             require_link(connection, input.watchlist_id, &input.source_meta)?;
             let source_meta = normalize_watchlist_source_meta(Some(&input.source_meta))?
                 .ok_or_else(|| "Watchlist source metadata is required.".to_string())?;
@@ -800,23 +822,41 @@ mod p2a3_tests {
         }
     }
 
-    #[cfg(feature = "plugin-india-bhavcopy")]
     #[test]
-    fn p2a3_watchlists_delegate_official_exchange_check_to_india_plugin() {
-        assert!(normalize_watchlist_source_meta(Some(&sample_meta("NSE"))).is_ok());
-        assert!(normalize_watchlist_source_meta(Some(&sample_meta("BSE"))).is_ok());
-        assert!(
-            normalize_watchlist_source_meta(Some(&sample_meta("NASDAQ")))
-                .unwrap_err()
-                .contains("Unsupported watchlist source exchange")
-        );
-    }
-
-    #[cfg(not(feature = "plugin-india-bhavcopy"))]
-    #[test]
-    fn p2a3_watchlists_allow_generic_exchanges_when_india_plugin_disabled() {
-        assert!(normalize_watchlist_source_meta(Some(&sample_meta("NSE"))).is_ok());
-        assert!(normalize_watchlist_source_meta(Some(&sample_meta("NASDAQ"))).is_ok());
-        assert!(normalize_watchlist_source_meta(Some(&sample_meta("bad exchange"))).is_err());
+    fn p2a3_watchlists_allow_validated_multi_market_source_exchanges() {
+        for exchange in ["NSE", "BSE", "NASDAQ", "CRYPTO"] {
+            let meta = sample_meta(exchange);
+            let normalized = normalize_watchlist_source_meta(Some(&meta))
+                .unwrap()
+                .unwrap();
+            assert_eq!(normalized.source_exchange, exchange);
+            let mapped = map_watchlist_source_meta(
+                Some(normalized.source_type),
+                Some(normalized.source_exchange),
+                Some(normalized.source_group_type),
+                Some(normalized.source_key),
+                Some(normalized.source_display_name),
+                normalized.last_synced_at,
+            )
+            .unwrap();
+            assert_eq!(mapped.source_exchange, exchange);
+        }
+        for invalid in ["bad exchange", "", "ALL", "../BAD"] {
+            assert!(
+                normalize_watchlist_source_meta(Some(&sample_meta(invalid)))
+                    .unwrap_err()
+                    .contains("Unsupported watchlist source exchange"),
+                "{invalid:?}"
+            );
+            assert!(map_watchlist_source_meta(
+                Some("official".to_string()),
+                Some(invalid.to_string()),
+                Some("index".to_string()),
+                Some("KEY".to_string()),
+                Some("Name".to_string()),
+                None,
+            )
+            .is_none());
+        }
     }
 }

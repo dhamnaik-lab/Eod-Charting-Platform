@@ -167,6 +167,8 @@ fn list_symbols_internal(
 pub struct ListRecentlyTradedSymbolsInput {
     pub exchange: String,
     pub series_filter: Option<SymbolSeriesFilter>,
+    #[serde(default)]
+    pub series_values: Option<Vec<String>>,
     pub sessions: u32,
     pub limit: Option<u32>,
 }
@@ -255,7 +257,7 @@ fn list_recently_traded_symbols_internal(
         Some(input.exchange.as_str()),
         input.limit,
         input.series_filter.as_ref(),
-        None,
+        input.series_values.as_deref(),
         false,
     )?;
     let last_dates: Vec<Option<String>> = listed
@@ -1326,6 +1328,7 @@ mod tests {
         ListRecentlyTradedSymbolsInput {
             exchange: "NSE".to_string(),
             series_filter: Some(SymbolSeriesFilter::NseEquity),
+            series_values: None,
             sessions,
             limit: Some(50_000),
         }
@@ -1477,5 +1480,31 @@ mod tests {
             calendar_cutoff("2026-12-11", 1).as_deref(),
             Some("2026-12-11")
         );
+    }
+
+    #[test]
+    fn sl2_recently_traded_supports_generic_series_values_on_non_india_exchange() {
+        let conn = setup_symbol_filter_db();
+        conn.execute(
+            "INSERT INTO instruments (symbol, exchange, name, series, is_active) VALUES ('AAPL', 'NASDAQ', 'Apple', 'COMMON', 1)",
+            [],
+        )
+        .unwrap();
+        conn.execute(
+            "INSERT INTO instruments (symbol, exchange, name, series, is_active) VALUES ('BABA', 'NASDAQ', 'Alibaba', 'ADR', 1)",
+            [],
+        )
+        .unwrap();
+
+        let input = ListRecentlyTradedSymbolsInput {
+            exchange: "NASDAQ".to_string(),
+            series_filter: None,
+            series_values: Some(vec!["ADR".to_string()]),
+            sessions: 10,
+            limit: Some(50_000),
+        };
+        let none = HashMap::new();
+        let result = list_recently_traded_symbols_internal(&conn, &input, &none).unwrap();
+        assert_eq!(listed_keys(&result), vec!["NASDAQ:BABA".to_string()]);
     }
 }

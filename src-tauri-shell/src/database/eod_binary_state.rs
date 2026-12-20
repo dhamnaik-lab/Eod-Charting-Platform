@@ -12,8 +12,6 @@ use std::time::{SystemTime, UNIX_EPOCH};
 
 const SIDECAR_FILE_NAME: &str = "eod_binary_state.sqlite";
 const SCHEMA_VERSION: i64 = 1;
-#[cfg(test)]
-const SUPPORTED_EXCHANGES: [&str; 4] = ["NSE", "BSE", "NSE_INDEX", "BSE_INDEX"];
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "SCREAMING_SNAKE_CASE")]
@@ -1071,8 +1069,8 @@ fn enumerate_eod_files(database_folder: &Path) -> Result<Vec<(BinaryStateKey, Pa
     let mut rows = Vec::new();
     let mut seen = HashSet::new();
 
-    for exchange in SUPPORTED_EXCHANGES {
-        let exchange_dir = eod_root.join(exchange);
+    for exchange in super::exchanges::discover_database_exchanges(None, Some(database_folder))? {
+        let exchange_dir = eod_root.join(exchange.as_str());
         if !exchange_dir.exists() {
             continue;
         }
@@ -1124,7 +1122,7 @@ fn enumerate_eod_files(database_folder: &Path) -> Result<Vec<(BinaryStateKey, Pa
                 .ok_or_else(|| format!("Invalid EOD filename: {}", path.display()))?
                 .to_string();
 
-            let key = BinaryStateKey::new(exchange, symbol);
+            let key = BinaryStateKey::new(exchange.as_str(), symbol);
             if !seen.insert(key.clone()) {
                 return Err(format!(
                     "Duplicate EOD binary state key discovered: {}:{}",

@@ -421,7 +421,7 @@ export function CommandPalette() {
             placeholder={
               isSymbolMode
                 ? 'Type symbol ticker or company name... (e.g. RELIANCE, AAPL, BTCUSD)'
-                : 'Type a stock symbol or command name... (e.g. TCS, Scanner, Settings)'
+                : 'Type a symbol or command name... (e.g. AAPL, BTCUSD, Scanner, Settings)'
             }
             style={inputStyle}
             autoFocus

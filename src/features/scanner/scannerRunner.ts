@@ -26,6 +26,7 @@ import { coreOhlcvScannerDefinitions, runCoreScanner } from '@/plugins/scanner/c
 import { dailyMarketScannerDefinitions, runDailyMarketScanner } from '@/plugins/scanner/dailyMarketScanners';
 import { evaluateSignalScannerDefinitions } from '@/plugins/scanner/signalScanners';
 import { pluginHost } from '@/plugins/hostRuntime';
+import { formatMarketDateForExchange } from '@/plugins/exchangeProfiles';
 import { DEFAULT_LOOKBACK_BARS, DEFAULT_MAX_SYMBOLS, MIN_LOOKBACK_BARS } from './scannerRunConfig';
 import type { ScannerChartPriceBasis } from './scannerChartPriceBasis';
 
@@ -258,14 +259,8 @@ export interface FormulaScannerRunOutput {
   errors: string[];
 }
 
-export function formulaScannerMarketDate(now = new Date()): string {
-  const parts = new Intl.DateTimeFormat('en', {
-    timeZone: 'Asia/Kolkata',
-    year: 'numeric',
-    month: '2-digit',
-    day: '2-digit',
-  }).formatToParts(now);
-  return ['year', 'month', 'day'].map((type) => parts.find((part) => part.type === type)?.value).join('-');
+export function formulaScannerMarketDate(now = new Date(), exchange?: string | null): string {
+  return formatMarketDateForExchange(now, exchange);
 }
 
 export async function runCustomFormulaScannerBatch(
@@ -290,7 +285,10 @@ export async function runCustomFormulaScannerBatch(
   }
 
   const now = new Date();
-  const marketDate = formulaScannerMarketDate(now);
+  const distinctExchanges = Array.from(new Set(targets.map((target) => target.exchange)));
+  const marketDate = distinctExchanges
+    .map((exchange) => formulaScannerMarketDate(now, exchange))
+    .reduce((latest, candidate) => (candidate > latest ? candidate : latest), formulaScannerMarketDate(now));
   const cutoff = request.toDate || marketDate;
   const parsedCutoff = new Date(cutoff + 'T00:00:00Z');
   if (!/^\d{4}-\d{2}-\d{2}$/.test(cutoff) || !Number.isFinite(parsedCutoff.getTime()) ||

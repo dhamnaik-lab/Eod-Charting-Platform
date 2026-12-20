@@ -143,14 +143,16 @@ describe('Formula Scanner batch through the desktop reader', () => {
     expect(getEodData).not.toHaveBeenCalled();
   });
 
-  it('uses IST for the default cutoff and seeds stateful indicators with the selected lookback', async () => {
-    expect(formulaScannerMarketDate(new Date('2026-11-24T19:00:00Z'))).toBe('2026-11-25');
+  it('uses each exchange time zone (UTC fallback) for the default cutoff and seeds stateful indicators with the selected lookback', async () => {
+    expect(formulaScannerMarketDate(new Date('2026-11-24T19:00:00Z'), 'NSE')).toBe('2026-11-25');
+    expect(formulaScannerMarketDate(new Date('2026-11-24T19:00:00Z'), 'CRYPTO')).toBe('2026-11-24');
+    expect(formulaScannerMarketDate(new Date('2026-11-24T19:00:00Z'))).toBe('2026-11-24');
     const bars = series(100, ...new Array<number>(20).fill(10));
     const getEodData = vi.fn().mockResolvedValue(payload(...bars));
     const inputs = { ...request, formula: 'Rule = EMA(close, 20) > 10', toDate: undefined };
     const short = await runCustomFormulaScannerBatch({ getEodData }, { ...inputs, lookbackBars: 20 });
     const long = await runCustomFormulaScannerBatch({ getEodData }, { ...inputs, lookbackBars: 21 });
-    expect(getEodData).toHaveBeenCalledWith(expect.objectContaining({ to: formulaScannerMarketDate() }));
+    expect(getEodData).toHaveBeenCalledWith(expect.objectContaining({ to: formulaScannerMarketDate(undefined, 'NSE') }));
     expect(short.counts.false).toBe(1);
     expect(long.counts.matched).toBe(1);
   });

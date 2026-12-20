@@ -11,6 +11,7 @@ import {
   useMarketMoversExchanges,
 } from './MarketMoversFilterControls';
 import { marketMoversStyles } from './marketMoversStyles';
+import { formatNumberForExchange, formatPriceForExchange } from '@/plugins/exchangeProfiles';
 import { useChartStore } from '@/store/chartStore';
 import type { SymbolExchangeFilter } from '@/platform';
 
@@ -199,7 +200,7 @@ export function MarketMoversFullView() {
         <strong>Scanning market in background…</strong>
         <span>
           {progress?.total
-            ? `${progress.scanned.toLocaleString('en-IN')} / ${progress.total.toLocaleString('en-IN')} processed`
+            ? `${formatNumberForExchange(progress.scanned, settings.exchange)} / ${formatNumberForExchange(progress.total, settings.exchange)} processed`
             : 'Preparing market universe…'}
         </span>
         <button style={marketMoversStyles.iconButton} onClick={() => void cancelScan()}>
@@ -240,15 +241,15 @@ export function MarketMoversFullView() {
         <div>
           <strong>Market Movers</strong>
           <div style={{ color: 'var(--text-mute)', fontSize: 11 }}>
-            {snapshotExchangeLabel} All Equity ·{' '}
+            {snapshotExchangeLabel} ·{' '}
             {snapshot.asOfDate ? `As of ${snapshot.asOfDate}` : 'No valid common market date'}
           </div>
           <div style={{ color: 'var(--text-mute)', fontSize: 11 }}>
-            {snapshot.targetSymbolCount.toLocaleString('en-IN')} targeted ·{' '}
-            {snapshot.fetchedSymbolCount.toLocaleString('en-IN')} fetched ·{' '}
-            {snapshot.failedSymbolCount.toLocaleString('en-IN')} failed ·{' '}
-            {snapshot.qualifyingSymbolCount.toLocaleString('en-IN')} qualifying ·{' '}
-            {snapshot.excludedSymbolCount.toLocaleString('en-IN')} excluded
+            {formatNumberForExchange(snapshot.targetSymbolCount, snapshot.exchange)} targeted ·{' '}
+            {formatNumberForExchange(snapshot.fetchedSymbolCount, snapshot.exchange)} fetched ·{' '}
+            {formatNumberForExchange(snapshot.failedSymbolCount, snapshot.exchange)} failed ·{' '}
+            {formatNumberForExchange(snapshot.qualifyingSymbolCount, snapshot.exchange)} qualifying ·{' '}
+            {formatNumberForExchange(snapshot.excludedSymbolCount, snapshot.exchange)} excluded
           </div>
         </div>
         <button
@@ -287,7 +288,7 @@ export function MarketMoversFullView() {
           <span>
             Updating in background — previous results remain available.
             {progress?.total
-              ? ` ${progress.scanned.toLocaleString('en-IN')}/${progress.total.toLocaleString('en-IN')} processed.`
+              ? ` ${formatNumberForExchange(progress.scanned, settings.exchange)}/${formatNumberForExchange(progress.total, settings.exchange)} processed.`
               : ''}
           </span>
         </div>
@@ -485,7 +486,7 @@ function ResultTable({
                     </span>
                   ) : null}
                 </td>
-                <td style={{ ...compactCellStyle, textAlign: 'right' }}>₹{record.close.toFixed(2)}</td>
+                <td style={{ ...compactCellStyle, textAlign: 'right' }}>{formatPriceForExchange(record.close, record.exchange)}</td>
                 <td
                   style={{
                     ...compactCellStyle,
@@ -498,7 +499,7 @@ function ResultTable({
                   {record.changePercent.toFixed(2)}%
                 </td>
                 <td style={{ ...compactCellStyle, textAlign: 'right', fontSize: 11 }}>
-                  {record.volume.toLocaleString('en-IN')}
+                  {formatNumberForExchange(record.volume, record.exchange)}
                 </td>
                 <td style={{ ...compactCellStyle, textAlign: 'right', fontSize: 11 }}>
                   {record.volumeRatio20 !== null ? `${record.volumeRatio20.toFixed(1)}x` : '-'}

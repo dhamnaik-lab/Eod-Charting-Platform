@@ -37,6 +37,7 @@ export type SymbolExchangeFilter = 'all' | (string & {});
 export interface ListRecentlyTradedSymbolsInput {
   exchange: string;
   seriesFilter?: SymbolSeriesFilter;
+  seriesValues?: string[];
   /** Trading sessions back from the exchange's latest bar (1-60). */
   sessions: number;
   limit?: number;
@@ -67,7 +68,7 @@ export interface WatchlistItem extends InstrumentKey {
 }
 
 export type WatchlistSourceType = 'official';
-export type WatchlistSourceExchange = 'NSE' | 'BSE';
+export type WatchlistSourceExchange = 'NSE' | 'BSE' | (string & {});
 export type WatchlistSourceGroupType = 'sector' | 'index';
 
 export interface WatchlistSourceMeta {
@@ -2760,7 +2761,7 @@ export interface PluginTextFileReadResult {
   text: string;
 }
 
-export type DnnResearchDatasetExchange = 'NSE' | 'BSE' | 'all';
+export type DnnResearchDatasetExchange = 'all' | (string & {});
 
 export interface DnnResearchDatasetExportInput {
   outputParentDirectory: string;

@@ -15,6 +15,7 @@
 - **Official watchlists** — [import and update](src/plugins/india-bhavcopy/watchlists/officialWatchlistImportService.ts), [source resolution](src/plugins/india-bhavcopy/watchlists/officialWatchlistResolver.ts), [refresh](src/features/watchlists/watchlistOrchestrationService.ts), [selection](src-tauri-shell/src/database/connection_registry.rs) and [transactions](src-tauri-shell/src/database/watchlists.rs).
 - **Runtime safeguards** — [plugin lifecycle](src/plugins/pluginHost.ts), [native menus](src-tauri-shell/src/main.rs), [profile persistence](src-tauri-shell/src/app_profile.rs) and [scanner targets](src/features/scanner/scannerRunConfig.ts).
 - **BSE action attribution** — [lookup and characterization](src-tauri-shell/src/database/eod_data.rs), [mutation checks](src-tauri-shell/src/database/instrument_mutations.rs) and [settlement policy for bars](crates/eod-plugin-india-ca/src/symbol_resolution.rs).
+- **Multi-market decoupling (Wave 3)** — [plan](docs/plans/2026-12-20_IST_WAVE3_MULTI_MARKET_DECOUPLING_PLAN.md), [change record](docs/changes/2026-12-20_WAVE3_MULTI_MARKET_DECOUPLING.md), exchange-aware price/date helpers in [exchangeProfiles.ts](src/plugins/exchangeProfiles.ts), and [formatting tests](src/features/marketMovers/__tests__/marketMoversFormattingWave3B.test.tsx).
 
 ## Merged plugin ownership
 

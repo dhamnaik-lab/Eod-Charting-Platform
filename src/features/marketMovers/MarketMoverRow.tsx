@@ -1,4 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
+import { formatNumberForExchange, formatPriceForExchange } from '@/plugins/exchangeProfiles';
 import type { NormalizedMoverRecord } from './marketMoversTypes';
 import { marketMoversStyles } from './marketMoversStyles';
 
@@ -88,7 +89,7 @@ export function MarketMoverRow({
         </span>
         <span style={marketMoversStyles.exchangeText}>{record.exchange}</span>
       </div>
-      <div style={marketMoversStyles.priceCol}>₹{record.close.toFixed(2)}</div>
+      <div style={marketMoversStyles.priceCol}>{formatPriceForExchange(record.close, record.exchange)}</div>
       <div
         style={{
           ...marketMoversStyles.changeCol,
@@ -102,7 +103,7 @@ export function MarketMoverRow({
         {metric === 'volume'
           ? record.volumeRatio20 !== null
             ? `${record.volumeRatio20.toFixed(1)}x`
-            : record.volume.toLocaleString('en-IN')
+            : formatNumberForExchange(record.volume, record.exchange)
           : `${positive ? '+' : ''}${record.changePercent.toFixed(2)}%`}
       </div>
     </div>

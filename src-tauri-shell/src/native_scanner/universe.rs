@@ -71,7 +71,7 @@ fn enumerate_active(
 fn normalize_exchange_identifier(raw: &str) -> Result<String, String> {
     let normalized = raw.trim().to_ascii_uppercase().replace('-', "_");
     let valid = !normalized.is_empty()
-        && normalized.len() <= 32
+        && normalized.len() <= 16
         && !normalized.eq_ignore_ascii_case("ALL")
         && normalized
             .bytes()
@@ -284,6 +284,16 @@ mod tests {
         .expect("crypto");
         let crypto_symbols: Vec<&str> = crypto_all.iter().map(|t| t.symbol.as_str()).collect();
         assert_eq!(crypto_symbols, vec!["BTCUSD", "OLDCOIN"]);
+
+        assert!(enumerate_targets(
+            &connection,
+            &universe(UniverseSourceV1::ExchangeFilter {
+                exchange: "TOO_LONG_EXCHANGE".to_string(),
+                series_in: None,
+                active_only: Some(true),
+            }),
+        )
+        .is_err());
     }
 
     #[test]

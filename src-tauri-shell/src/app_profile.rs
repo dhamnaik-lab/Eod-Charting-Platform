@@ -1,5 +1,4 @@
 use crate::database::{with_active_connection, OperationResult, DATABASE_REGISTRY_FILE};
-use crate::india_plugins::DEFAULT_EXCHANGE;
 use crate::runtime::log_runtime_event;
 use rusqlite::{params, Connection, OptionalExtension};
 use serde::{Deserialize, Serialize};
@@ -426,7 +425,7 @@ fn migrate_legacy_database_settings_if_needed(
             theme: read_legacy_database_setting(connection, "theme")?
                 .unwrap_or_else(|| DEFAULT_THEME.to_string()),
             default_exchange: read_legacy_database_setting(connection, "default_exchange")?
-                .unwrap_or_else(|| DEFAULT_EXCHANGE.unwrap_or_default().to_string()),
+                .unwrap_or_default(),
             candle_up_color: read_legacy_database_setting(connection, "candle_up_color")?
                 .unwrap_or_else(|| DEFAULT_CANDLE_UP_COLOR.to_string()),
             candle_down_color: read_legacy_database_setting(connection, "candle_down_color")?
@@ -499,7 +498,7 @@ impl Default for AppProfileSettingsFile {
     fn default() -> Self {
         Self {
             theme: DEFAULT_THEME.to_string(),
-            default_exchange: DEFAULT_EXCHANGE.unwrap_or_default().to_string(),
+            default_exchange: String::new(),
             candle_up_color: DEFAULT_CANDLE_UP_COLOR.to_string(),
             candle_down_color: DEFAULT_CANDLE_DOWN_COLOR.to_string(),
             grid_color: DEFAULT_GRID_COLOR.to_string(),
@@ -553,11 +552,7 @@ mod tests {
     #[test]
     fn p4b_new_profile_uses_only_the_compiled_market_default() {
         let profile = AppProfileSettingsFile::default();
-        let india = cfg!(any(
-            feature = "plugin-india-bhavcopy",
-            feature = "plugin-india-ca"
-        ));
-        assert_eq!(profile.default_exchange, if india { "NSE" } else { "" });
+        assert_eq!(profile.default_exchange, "");
     }
 
     #[test]

@@ -333,7 +333,7 @@ export function BinaryEodParityDialog() {
                     value={symbol}
                     onChange={(e) => setSymbol(e.target.value)}
                     style={utilityInputStyle}
-                    placeholder="RELIANCE"
+                    placeholder="Symbol (e.g. AAPL, BTCUSD, RELIANCE)"
                     disabled={busy}
                   />
                 </>

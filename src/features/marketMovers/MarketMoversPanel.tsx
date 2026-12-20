@@ -17,6 +17,7 @@ import type {
   NormalizedMoverRecord,
 } from './marketMoversTypes';
 import { marketMoversStyles } from './marketMoversStyles';
+import { formatNumberForExchange } from '@/plugins/exchangeProfiles';
 import { useChartStore } from '@/store/chartStore';
 import { useUiStore } from '@/store/uiStore';
 import type { SymbolExchangeFilter } from '@/platform';
@@ -172,7 +173,7 @@ export function MarketMoversPanel({ onOpenFullView }: MarketMoversPanelProps) {
     if (status === 'loading') {
       const scanned = progress?.scanned ?? 0;
       const total = progress?.total ?? 0;
-      const progressText = total > 0 ? ` (${scanned.toLocaleString('en-IN')}/${total.toLocaleString('en-IN')})` : '';
+      const progressText = total > 0 ? ` (${formatNumberForExchange(scanned, settings.exchange)}/${formatNumberForExchange(total, settings.exchange)})` : '';
       return (
         <div style={marketMoversStyles.statusBanner}>
           <span>
@@ -255,7 +256,7 @@ export function MarketMoversPanel({ onOpenFullView }: MarketMoversPanelProps) {
             ))}
             <option value="all">{allExchangesLabel}</option>
           </select>
-          <span>All Equity</span>
+          <span>All Instruments</span>
         </div>
         <span>{snapshot?.asOfDate ? `As of ${snapshot.asOfDate}` : 'Not scanned'}</span>
       </div>
@@ -345,13 +346,13 @@ export function MarketMoversPanel({ onOpenFullView }: MarketMoversPanelProps) {
       {snapshot && (
         <div style={marketMoversStyles.footer}>
           <span>
-            {snapshot.targetSymbolCount.toLocaleString('en-IN')} targeted ·{' '}
-            {snapshot.fetchedSymbolCount.toLocaleString('en-IN')} fetched ·{' '}
-            {snapshot.failedSymbolCount.toLocaleString('en-IN')} failed
+            {formatNumberForExchange(snapshot.targetSymbolCount, snapshot.exchange)} targeted ·{' '}
+            {formatNumberForExchange(snapshot.fetchedSymbolCount, snapshot.exchange)} fetched ·{' '}
+            {formatNumberForExchange(snapshot.failedSymbolCount, snapshot.exchange)} failed
           </span>
           <span>
-            {snapshot.qualifyingSymbolCount.toLocaleString('en-IN')} qualifying ·{' '}
-            {snapshot.excludedSymbolCount.toLocaleString('en-IN')} excluded
+            {formatNumberForExchange(snapshot.qualifyingSymbolCount, snapshot.exchange)} qualifying ·{' '}
+            {formatNumberForExchange(snapshot.excludedSymbolCount, snapshot.exchange)} excluded
           </span>
         </div>
       )}
