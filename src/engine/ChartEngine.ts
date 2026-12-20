@@ -1066,14 +1066,13 @@ export class ChartEngine {
           this.futureMarginMode,
         );
       } else {
-        const pivotIndex = pointerState.scaleX.toIndex(pointerState.clampedX);
+        const pivotIndex = (this.viewport.startIndex + this.viewport.endIndex) / 2;
         this.viewport = zoomViewport(
           this.viewport,
           pivotIndex,
           action.zoomFactor,
           this.bars.length,
           this.futureMarginMode,
-          'cursor',
         );
       }
 
