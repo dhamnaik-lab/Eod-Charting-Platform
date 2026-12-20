@@ -1,3 +1,8 @@
+## Scrollbars, containment, overlay isolation, Canvas wheel & keyboard parity (UI-SCROLL-01..04) — 21 December 2026 IST
+
+- **Completed:** `UI-SCROLL-01`..`04` squash-merged on `main @ 7f5d930` (PR `#304`, `Renderer CI` PASS; zero Rust changes). Covers global WebView2 theme-bound scrollbars (`@supports not selector(::-webkit-scrollbar)` Chromium 121+ fix), root flex containment, scrollable `ChartToolDock` with portaled flyouts, slim horizontal `Toolbar`, `MarketMoversFullView` sticky-header separation, 50k-row `QuoteEditorDialog` virtualization, overlay/modal wheel isolation, `ChartWheelInput` `deltaMode`/trackpad normalization + cursor-pivot zoom + drag-past-`mouseleave` + `rAF` viewport/scrollbar sync, `Sidebar` passive A–Z wheel fix + `rAF` throttling, and `PageUp`/`PageDown`/`Home`/`End` keyboard parity. [Record](docs/changes/2026-12-21_UI_SCROLL_01_TO_04_SCROLLBARS_CONTAINMENT_CANVAS_WHEEL.md)
+- **Running:** none.
+- **Next:** Rebuild Windows portable (`npm run tauri:portable:win`) and complete live WebView2 visual/DPI acceptance across dark and light themes.
 ## Smoke-test UX fixes (stale import error & watchlist unresolved diagnostics) — 20 December 2026 IST
 
 - **Completed:** Renderer-only fixes and unit tests committed on `fix/smoke-test-import-watchlist-ux @ 60a5215c` (from `main @ 8c824afc`). Backup: `backups/pre_opencode_changes_20261220_205650_SmokeTestUX_ImportWatchlist`. Checks: `typecheck:renderer` PASS, targeted Vitest 3 files / 53 tests PASS, `git diff --check` PASS.
