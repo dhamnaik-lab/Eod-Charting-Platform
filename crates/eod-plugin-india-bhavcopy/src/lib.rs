@@ -31,7 +31,7 @@ use config::{
 use eod_plugin_sdk::v1::{
     EodBackendPlugin, ExchangeCalendarProvider, HostContext, NormalizedBarBatch, PluginDbTx,
     PluginError, PluginManifestV1, PluginResult, PreImportContext, PreImportHook,
-    HOST_API_VERSION_V1,
+    ValidatedWatchlistUrlV1, HOST_API_VERSION_V1,
 };
 use helpers::{validate_official_watchlist_url, IndiaExchangeCalendarProvider};
 use holiday_parsers::{parse_official_holiday_csv, validate_holiday_source_url};
@@ -40,12 +40,14 @@ use pre_import::IndiaPreImportHook;
 use serde::Deserialize;
 use serde_json::{json, Value};
 use std::collections::BTreeMap;
+use std::sync::Arc;
 
 /// Backend plugin implementation for India Bhavcopy and NSE/BSE feed guards.
 pub struct IndiaBhavcopyPlugin {
     manifest: PluginManifestV1,
     pre_import: IndiaPreImportHook,
     calendar: IndiaExchangeCalendarProvider,
+    background_work_probe: Option<Arc<dyn Fn() -> bool + Send + Sync>>,
 }
 
 impl Default for IndiaBhavcopyPlugin {
@@ -60,7 +62,16 @@ impl IndiaBhavcopyPlugin {
             manifest: build_manifest(),
             pre_import: IndiaPreImportHook,
             calendar: IndiaExchangeCalendarProvider,
+            background_work_probe: None,
         }
+    }
+
+    pub fn with_background_work_probe(
+        mut self,
+        probe: Arc<dyn Fn() -> bool + Send + Sync>,
+    ) -> Self {
+        self.background_work_probe = Some(probe);
+        self
     }
 }
 
@@ -274,12 +285,36 @@ impl EodBackendPlugin for IndiaBhavcopyPlugin {
         }
     }
 
+    fn has_active_background_work(&self) -> bool {
+        self.background_work_probe
+            .as_ref()
+            .is_some_and(|probe| probe())
+    }
+
     fn pre_import_hook(&self) -> Option<&dyn PreImportHook> {
         Some(&self.pre_import)
     }
 
     fn calendar_provider(&self) -> Option<&dyn ExchangeCalendarProvider> {
         Some(&self.calendar)
+    }
+
+    fn validate_watchlist_source_url(
+        &self,
+        raw_url: &str,
+    ) -> Option<PluginResult<ValidatedWatchlistUrlV1>> {
+        Some(
+            validate_official_watchlist_url(raw_url)
+                .map(|validated| ValidatedWatchlistUrlV1 {
+                    url: validated.url,
+                    referer: validated.referer.to_string(),
+                })
+                .map_err(PluginError::invalid_input),
+        )
+    }
+
+    fn fail_closed_import_exchanges(&self) -> &[&str] {
+        SUPPORTED_EXCHANGES
     }
 }
 
@@ -920,5 +955,58 @@ mod tests {
             .unwrap();
         assert_eq!(parsed_csv["totalRows"], 12);
         assert_eq!(parsed_csv["groups"][0]["exchange"], "NSE");
+    }
+
+    #[test]
+    fn wave4b2_host_lifecycle_watchlist_url_and_fail_closed_exchanges() {
+        use std::sync::atomic::{AtomicBool, Ordering};
+
+        let bare = IndiaBhavcopyPlugin::new();
+        assert!(!bare.has_active_background_work());
+        assert_eq!(bare.fail_closed_import_exchanges(), SUPPORTED_EXCHANGES);
+
+        let busy = Arc::new(AtomicBool::new(false));
+        let busy_flag = Arc::clone(&busy);
+        let probed = IndiaBhavcopyPlugin::new()
+            .with_background_work_probe(Arc::new(move || busy_flag.load(Ordering::SeqCst)));
+        assert!(!probed.has_active_background_work());
+        busy.store(true, Ordering::SeqCst);
+        assert!(probed.has_active_background_work());
+        busy.store(false, Ordering::SeqCst);
+        assert!(!probed.has_active_background_work());
+
+        let nifty = probed
+            .validate_watchlist_source_url(
+                "https://www.niftyindices.com/IndexConstituent/ind_nifty50list.csv",
+            )
+            .expect("plugin handles watchlist url validation")
+            .unwrap();
+        assert_eq!(
+            nifty.url,
+            "https://www.niftyindices.com/IndexConstituent/ind_nifty50list.csv"
+        );
+        assert_eq!(nifty.referer, "https://www.niftyindices.com/");
+
+        let bse = probed
+            .validate_watchlist_source_url("https://bseindices.com/indices/sensex.csv")
+            .unwrap()
+            .unwrap();
+        assert_eq!(bse.referer, "https://www.bseindices.com/");
+
+        let http_err = probed
+            .validate_watchlist_source_url("http://www.niftyindices.com/list.csv")
+            .unwrap()
+            .unwrap_err();
+        assert!(http_err
+            .message
+            .starts_with("Official watchlist source must use HTTPS:"));
+
+        let host_err = probed
+            .validate_watchlist_source_url("https://evil.example.com/list.csv")
+            .unwrap()
+            .unwrap_err();
+        assert!(host_err
+            .message
+            .starts_with("Unsupported official watchlist source host:"));
     }
 }

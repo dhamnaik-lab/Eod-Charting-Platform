@@ -9,7 +9,7 @@ use chrono::Utc;
 use eod_plugin_sdk::v1::{
     EodBackendPlugin, ExplicitApprovalGrant, HostApprovalMint, HostContext, MenuContributionV1,
     PluginDbTx, PluginError, PluginManifestV1, PluginResult, PreImportContext, PreImportDecision,
-    HOST_API_VERSION_V1,
+    ValidatedWatchlistUrlV1, HOST_API_VERSION_V1,
 };
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
@@ -58,6 +58,7 @@ struct RegistryState {
     plugins: Vec<Arc<dyn EodBackendPlugin>>,
     plugin_index: HashMap<String, usize>,
     degraded_plugins: HashSet<String>,
+    fail_closed_import_exchanges: HashMap<String, Vec<String>>,
     pending_recovery_verifiers: Vec<(String, PendingRecoveryVerifier)>,
     background_work_probes: Vec<(String, BackgroundWorkProbe)>,
 }
@@ -68,6 +69,7 @@ impl RegistryState {
             plugins: Vec::new(),
             plugin_index: HashMap::new(),
             degraded_plugins: HashSet::new(),
+            fail_closed_import_exchanges: HashMap::new(),
             pending_recovery_verifiers: Vec::new(),
             background_work_probes: Vec::new(),
         }
@@ -106,6 +108,17 @@ impl BackendPluginRegistry {
                 "Backend plugin '{}' is already registered.",
                 manifest.id
             )));
+        }
+        let fail_closed: Vec<String> = plugin
+            .fail_closed_import_exchanges()
+            .iter()
+            .map(|exchange| exchange.trim().to_ascii_uppercase())
+            .filter(|exchange| !exchange.is_empty())
+            .collect();
+        if !fail_closed.is_empty() {
+            state
+                .fail_closed_import_exchanges
+                .insert(manifest.id.to_string(), fail_closed);
         }
         let idx = state.plugins.len();
         state.plugin_index.insert(manifest.id.to_string(), idx);
@@ -455,10 +468,15 @@ impl BackendPluginRegistry {
         Ok(false)
     }
 
-    /// Evaluate all registered `PreImportHook` implementations in registration order.
+    /// Validate an official watchlist URL across non-degraded plugins in registration order.
     ///
-    /// `Reject` short-circuits immediately; `RequireReview` wins over `Allow`.
-    pub fn evaluate_pre_import(&self, ctx: &PreImportContext) -> PluginResult<PreImportDecision> {
+    /// Returns the first `Some(Ok(..))`. When a plugin rejects or panics, validation continues
+    /// so another registered plugin owning that host can accept it; if none accept, the first
+    /// error is returned.
+    pub fn validate_watchlist_source_url(
+        &self,
+        raw_url: &str,
+    ) -> PluginResult<ValidatedWatchlistUrlV1> {
         let plugins = {
             let state = self.read_state();
             state
@@ -469,21 +487,71 @@ impl BackendPluginRegistry {
                 .collect::<Vec<_>>()
         };
 
-        #[cfg(feature = "plugin-india-bhavcopy")]
-        if !plugins
-            .iter()
-            .any(|plugin| plugin.manifest().id == "india-bhavcopy")
-        {
-            // A disabled hook must never turn protected data into generic CSV.
-            let guard = eod_plugin_india_bhavcopy::pre_import::IndiaPreImportHook;
-            if !matches!(guard.evaluate_path_mismatch(ctx), PreImportDecision::Allow)
-                || !matches!(guard.evaluate_nse_series(ctx), PreImportDecision::Allow)
-                || !matches!(guard.evaluate_nifty_review(ctx), PreImportDecision::Allow)
-            {
-                return Ok(PreImportDecision::Reject {
-                    reason: "India admission provider unavailable. Retry after recovery.".into(),
-                });
+        let mut first_error: Option<PluginError> = None;
+        for plugin in plugins {
+            let id = plugin.manifest().id;
+            match catch_unwind(AssertUnwindSafe(|| {
+                plugin.validate_watchlist_source_url(raw_url)
+            })) {
+                Ok(Some(Ok(validated))) => return Ok(validated),
+                Ok(Some(Err(err))) => {
+                    if first_error.is_none() {
+                        first_error = Some(err);
+                    }
+                }
+                Ok(None) => {}
+                Err(payload) => {
+                    self.mark_degraded(id);
+                    if first_error.is_none() {
+                        first_error =
+                            Some(PluginError::degraded(id, panic_payload_message(payload)));
+                    }
+                }
             }
+        }
+
+        Err(first_error.unwrap_or_else(|| {
+            PluginError::invalid_input(
+                "No registered backend plugin supports official watchlist sources.",
+            )
+        }))
+    }
+
+    /// Evaluate all registered `PreImportHook` implementations in registration order.
+    ///
+    /// `Reject` short-circuits immediately; `RequireReview` wins over `Allow`.
+    pub fn evaluate_pre_import(&self, ctx: &PreImportContext) -> PluginResult<PreImportDecision> {
+        let target_exchange = ctx.exchange.trim().to_ascii_uppercase();
+        let (degraded_fail_closed_plugin, plugins) = {
+            let state = self.read_state();
+            let degraded_fail_closed = if target_exchange.is_empty() {
+                None
+            } else {
+                state.plugins.iter().find_map(|plugin| {
+                    let id = plugin.manifest().id;
+                    (state.degraded_plugins.contains(id)
+                        && state
+                            .fail_closed_import_exchanges
+                            .get(id)
+                            .is_some_and(|exchanges| exchanges.contains(&target_exchange)))
+                    .then_some(id)
+                })
+            };
+            let plugins = state
+                .plugins
+                .iter()
+                .filter(|plugin| !state.degraded_plugins.contains(plugin.manifest().id))
+                .cloned()
+                .collect::<Vec<_>>();
+            (degraded_fail_closed, plugins)
+        };
+
+        if let Some(plugin_id) = degraded_fail_closed_plugin {
+            return Ok(PreImportDecision::Reject {
+                reason: format!(
+                    "Admission provider '{plugin_id}' unavailable for exchange '{target_exchange}'. Retry after recovery."
+                ),
+            });
         }
 
         let mut pending_review: Option<String> = None;
@@ -1124,6 +1192,203 @@ mod tests {
             .menu_contributions(&HashSet::new())
             .iter()
             .all(|item| !item.id.contains("bhavcopy")));
+    }
+
+    #[test]
+    fn wave4b2_generic_fail_closed_degraded_admission_blocks_declared_exchanges_only() {
+        struct FailClosedTestPlugin {
+            manifest: PluginManifestV1,
+            hook: StaticPreImportHook,
+        }
+
+        impl EodBackendPlugin for FailClosedTestPlugin {
+            fn manifest(&self) -> &PluginManifestV1 {
+                &self.manifest
+            }
+
+            fn handle_command(
+                &self,
+                _ctx: &HostContext<'_>,
+                action: &str,
+                _payload: Value,
+            ) -> PluginResult<Value> {
+                Err(PluginError::unsupported_action(self.manifest.id, action))
+            }
+
+            fn pre_import_hook(&self) -> Option<&dyn PreImportHook> {
+                Some(&self.hook)
+            }
+
+            fn fail_closed_import_exchanges(&self) -> &[&str] {
+                &["NASDAQ", "NYSE"]
+            }
+        }
+
+        let registry = BackendPluginRegistry::new();
+        registry
+            .register_plugin(Arc::new(FailClosedTestPlugin {
+                manifest: make_manifest("us-equities-guard", HOST_API_VERSION_V1),
+                hook: StaticPreImportHook {
+                    decision: PreImportDecision::RequireReview {
+                        reason: "US equities review".to_string(),
+                    },
+                },
+            }))
+            .unwrap();
+
+        let nasdaq_ctx = PreImportContext {
+            exchange: "NASDAQ".to_string(),
+            ..Default::default()
+        };
+        assert_eq!(
+            registry.evaluate_pre_import(&nasdaq_ctx).unwrap(),
+            PreImportDecision::RequireReview {
+                reason: "US equities review".to_string(),
+            }
+        );
+
+        registry.mark_degraded("us-equities-guard");
+
+        let rejected_nasdaq = registry.evaluate_pre_import(&nasdaq_ctx).unwrap();
+        match rejected_nasdaq {
+            PreImportDecision::Reject { reason } => {
+                assert!(reason.contains("us-equities-guard"), "{reason}");
+                assert!(reason.contains("NASDAQ"), "{reason}");
+                assert!(reason.contains("Retry after recovery"), "{reason}");
+            }
+            other => panic!("expected Reject for NASDAQ, got {other:?}"),
+        }
+
+        let nyse_ctx = PreImportContext {
+            exchange: " nyse ".to_string(),
+            ..Default::default()
+        };
+        assert!(matches!(
+            registry.evaluate_pre_import(&nyse_ctx).unwrap(),
+            PreImportDecision::Reject { .. }
+        ));
+
+        for non_protected in ["CRYPTO", "LSE"] {
+            let ctx = PreImportContext {
+                exchange: non_protected.to_string(),
+                ..Default::default()
+            };
+            assert_eq!(
+                registry.evaluate_pre_import(&ctx).unwrap(),
+                PreImportDecision::Allow
+            );
+        }
+    }
+
+    #[test]
+    fn wave4b2_validate_watchlist_source_url_delegates_falls_through_and_isolates_panics() {
+        enum WatchlistMode {
+            AllowHost {
+                host_prefix: &'static str,
+                referer: &'static str,
+            },
+            Reject(&'static str),
+            Panic,
+            Ignore,
+        }
+
+        struct WatchlistPlugin {
+            manifest: PluginManifestV1,
+            mode: WatchlistMode,
+        }
+
+        impl EodBackendPlugin for WatchlistPlugin {
+            fn manifest(&self) -> &PluginManifestV1 {
+                &self.manifest
+            }
+
+            fn handle_command(
+                &self,
+                _ctx: &HostContext<'_>,
+                action: &str,
+                _payload: Value,
+            ) -> PluginResult<Value> {
+                Err(PluginError::unsupported_action(self.manifest.id, action))
+            }
+
+            fn validate_watchlist_source_url(
+                &self,
+                raw_url: &str,
+            ) -> Option<PluginResult<ValidatedWatchlistUrlV1>> {
+                match self.mode {
+                    WatchlistMode::AllowHost {
+                        host_prefix,
+                        referer,
+                    } => {
+                        if raw_url.starts_with(host_prefix) {
+                            Some(Ok(ValidatedWatchlistUrlV1 {
+                                url: raw_url.to_string(),
+                                referer: referer.to_string(),
+                            }))
+                        } else {
+                            Some(Err(PluginError::invalid_input(format!(
+                                "Unsupported official watchlist source host: {raw_url}"
+                            ))))
+                        }
+                    }
+                    WatchlistMode::Reject(msg) => Some(Err(PluginError::invalid_input(msg))),
+                    WatchlistMode::Panic => panic!("synthetic watchlist validator panic"),
+                    WatchlistMode::Ignore => None,
+                }
+            }
+        }
+
+        let empty = BackendPluginRegistry::new();
+        let empty_err = empty
+            .validate_watchlist_source_url("https://data.nasdaq.com/list.csv")
+            .unwrap_err();
+        assert!(empty_err
+            .message
+            .contains("No registered backend plugin supports official watchlist sources"));
+
+        let registry = BackendPluginRegistry::new();
+        registry
+            .register_plugin(Arc::new(WatchlistPlugin {
+                manifest: make_manifest("wl-ignore", HOST_API_VERSION_V1),
+                mode: WatchlistMode::Ignore,
+            }))
+            .unwrap();
+        registry
+            .register_plugin(Arc::new(WatchlistPlugin {
+                manifest: make_manifest("wl-panic", HOST_API_VERSION_V1),
+                mode: WatchlistMode::Panic,
+            }))
+            .unwrap();
+        registry
+            .register_plugin(Arc::new(WatchlistPlugin {
+                manifest: make_manifest("wl-reject", HOST_API_VERSION_V1),
+                mode: WatchlistMode::Reject("Unsupported official watchlist source host: first"),
+            }))
+            .unwrap();
+        registry
+            .register_plugin(Arc::new(WatchlistPlugin {
+                manifest: make_manifest("wl-nasdaq", HOST_API_VERSION_V1),
+                mode: WatchlistMode::AllowHost {
+                    host_prefix: "https://data.nasdaq.com/",
+                    referer: "https://www.nasdaq.com/",
+                },
+            }))
+            .unwrap();
+
+        let ok = registry
+            .validate_watchlist_source_url("https://data.nasdaq.com/nasdaq100.csv")
+            .unwrap();
+        assert_eq!(ok.url, "https://data.nasdaq.com/nasdaq100.csv");
+        assert_eq!(ok.referer, "https://www.nasdaq.com/");
+        assert!(registry.is_degraded("wl-panic"));
+
+        let degraded_err = registry
+            .validate_watchlist_source_url("https://evil.example.com/list.csv")
+            .unwrap_err();
+        assert_eq!(
+            degraded_err.message,
+            "Unsupported official watchlist source host: first"
+        );
     }
 
     #[test]

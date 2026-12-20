@@ -33,8 +33,11 @@ pub fn register_builtin_plugins_into(registry: &BackendPluginRegistry) -> Result
             .iter()
             .any(|manifest| manifest.id == PLUGIN_ID);
         if !already_registered {
+            let plugin = IndiaBhavcopyPlugin::new().with_background_work_probe(Arc::new(
+                crate::bhavcopy::ingestion::bhavcopy_checkpoint_in_progress,
+            ));
             registry
-                .register_plugin(Arc::new(IndiaBhavcopyPlugin::new()))
+                .register_plugin(Arc::new(plugin))
                 .map_err(|error| error.to_string())?;
         }
     }
@@ -249,6 +252,29 @@ mod tests {
         assert_eq!(holiday_url["valid"], true);
     }
 
+    #[cfg(feature = "plugin-india-bhavcopy")]
+    #[test]
+    fn wave4b2_builtin_india_plugin_wires_checkpoint_probe_and_watchlist_url_validator() {
+        let registry = BackendPluginRegistry::new();
+        register_builtin_plugins_into(&registry).unwrap();
+
+        let guard = crate::bhavcopy::ingestion::lock_bhavcopy_checkpoint_lifecycle().unwrap();
+        assert!(registry.has_active_background_work());
+        drop(guard);
+        assert!(!registry.has_active_background_work());
+
+        let validated = registry
+            .validate_watchlist_source_url(
+                "https://www.niftyindices.com/IndexConstituent/ind_nifty50list.csv",
+            )
+            .unwrap();
+        assert_eq!(
+            validated.url,
+            "https://www.niftyindices.com/IndexConstituent/ind_nifty50list.csv"
+        );
+        assert_eq!(validated.referer, "https://www.niftyindices.com/");
+    }
+
     #[cfg(not(feature = "plugin-india-bhavcopy"))]
     #[test]
     fn p2a1_without_india_feature_registry_stays_lean_and_excludes_india_bhavcopy() {
@@ -305,6 +331,15 @@ mod tests {
         )
         .unwrap_err();
         assert!(err.starts_with("PLUGIN_NOT_FOUND:"));
+
+        let url_err = registry
+            .validate_watchlist_source_url(
+                "https://www.niftyindices.com/IndexConstituent/ind_nifty50list.csv",
+            )
+            .unwrap_err();
+        assert!(url_err
+            .message
+            .contains("No registered backend plugin supports official watchlist sources"));
     }
 
     #[cfg(feature = "plugin-india-ca")]

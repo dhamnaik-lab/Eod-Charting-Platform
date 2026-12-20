@@ -398,6 +398,14 @@ pub enum TradingDayStatus {
     SpecialSession { name: String },
 }
 
+/// Validated official watchlist source URL and required Referer header.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ValidatedWatchlistUrlV1 {
+    pub url: String,
+    pub referer: String,
+}
+
 /// Opaque capability token proving explicit user approval for financial ledger writes.
 ///
 /// Intentionally non-`Clone`, non-`Copy`, non-`Default`, and non-`Deserialize` with
@@ -738,6 +746,17 @@ pub trait EodBackendPlugin: Send + Sync {
     fn calendar_provider(&self) -> Option<&dyn ExchangeCalendarProvider> {
         None
     }
+
+    fn validate_watchlist_source_url(
+        &self,
+        _raw_url: &str,
+    ) -> Option<PluginResult<ValidatedWatchlistUrlV1>> {
+        None
+    }
+
+    fn fail_closed_import_exchanges(&self) -> &[&str] {
+        &[]
+    }
 }
 
 #[cfg(test)]
@@ -820,6 +839,10 @@ mod tests {
         assert!(plugin.symbol_resolver().is_none());
         assert!(plugin.pre_import_hook().is_none());
         assert!(plugin.calendar_provider().is_none());
+        assert!(plugin
+            .validate_watchlist_source_url("https://example.com/list.csv")
+            .is_none());
+        assert!(plugin.fail_closed_import_exchanges().is_empty());
 
         let reply = plugin
             .handle_command(&ctx, "ping", json!({ "n": 1 }))
@@ -911,5 +934,16 @@ mod tests {
         let edge_json = serde_json::to_string(&edge).unwrap();
         let edge_back: IdentityEdge = serde_json::from_str(&edge_json).unwrap();
         assert_eq!(edge_back, edge);
+
+        let watchlist_url = ValidatedWatchlistUrlV1 {
+            url: "https://example.com/index.csv".to_string(),
+            referer: "https://example.com/".to_string(),
+        };
+        let watchlist_encoded = serde_json::to_value(&watchlist_url).unwrap();
+        assert_eq!(watchlist_encoded["url"], "https://example.com/index.csv");
+        assert_eq!(watchlist_encoded["referer"], "https://example.com/");
+        let watchlist_decoded: ValidatedWatchlistUrlV1 =
+            serde_json::from_value(watchlist_encoded).unwrap();
+        assert_eq!(watchlist_decoded, watchlist_url);
     }
 }
