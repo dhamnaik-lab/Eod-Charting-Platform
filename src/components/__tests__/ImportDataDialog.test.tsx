@@ -2,18 +2,44 @@ import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { createElement, type ReactNode } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { ImportFileInspection } from '@/platform';
-import { ImportDataDialog, IMPORT_DATA_WINDOW_ID } from '../ImportDataDialog';
+import {
+  clearIdleDailyImportProgress,
+  ImportDataDialog,
+  IMPORT_DATA_WINDOW_ID,
+} from '../ImportDataDialog';
 import { ImportDataFilesTable } from '../ImportDataFilesTable';
-import { DailyImportPanel, ImportCsvDialog } from '../ImportCsvDialog';
+import {
+  DailyImportPanel,
+  ImportCsvDialog,
+  shouldClearDailyImportProgressOnFilesChange,
+} from '../ImportCsvDialog';
 import { IntradayImportPanel } from '../ImportIntradayCsvDialog';
 
 // The one import screen, phase N2: what the screen shows before a file is
 // chosen, the list of picked files, the two import forms as its parts, and
 // how the screen is reached.
 
-const state = vi.hoisted(() => ({ importDialogFiles: [] as string[] }));
+const IDLE_PROGRESS = {
+  running: false,
+  progress: 0,
+  message: '',
+  error: null as string | null,
+  result: null as unknown,
+};
+
+const state = vi.hoisted(() => ({
+  importDialogFiles: [] as string[],
+  importProgress: {
+    running: false,
+    progress: 0,
+    message: '',
+    error: null as string | null,
+    result: null as unknown,
+  },
+  setImportProgress: vi.fn(),
+}));
 
 vi.mock('@/platform', () => ({ getDesktopApi: () => null }));
 vi.mock('@/store/uiStore', () => ({ useUiStore: (select: (value: unknown) => unknown) => select({
@@ -25,12 +51,20 @@ vi.mock('@/store/uiStore', () => ({ useUiStore: (select: (value: unknown) => unk
   closeImportDialog: vi.fn(),
   openImportDialog: vi.fn(),
 }) }));
-vi.mock('@/store/chartStore', () => ({ useChartStore: (select: (value: unknown) => unknown) => select({
-  refreshSnapshot: vi.fn(),
-  loadInstrument: vi.fn(),
-  importProgress: { running: false, progress: 0, message: '', error: null, result: null },
-  setImportProgress: vi.fn(),
-}) }));
+vi.mock('@/store/chartStore', () => {
+  const getChartState = () => ({
+    refreshSnapshot: vi.fn(),
+    loadInstrument: vi.fn(),
+    importProgress: state.importProgress,
+    setImportProgress: state.setImportProgress,
+  });
+  return {
+    useChartStore: Object.assign(
+      (select: (value: unknown) => unknown) => select(getChartState()),
+      { getState: getChartState },
+    ),
+  };
+});
 vi.mock('@/store/windowStore', () => ({ useWindowStore: (select: (value: unknown) => unknown) => select({
   registerWindow: vi.fn(), openWindow: vi.fn(), focusWindow: vi.fn(), closeWindow: vi.fn(),
 }) }));
@@ -317,5 +351,113 @@ describe('how the one import screen is reached', () => {
     const screen = source('src/components/ImportDataDialog.tsx');
     expect(screen).toContain("from '@/platform'");
     expect(screen).toContain('api.inspectImportFiles({ version: 1, filePaths: picked })');
+  });
+});
+
+describe('clearing stale daily import progress on file change', () => {
+  afterEach(() => {
+    state.importProgress = { ...IDLE_PROGRESS };
+    state.setImportProgress = vi.fn();
+  });
+
+  it('clears stale idle progress in handlePickFiles helper and refuses while running', () => {
+    state.importProgress = {
+      running: false,
+      progress: 100,
+      message: 'Previous import failed',
+      error: 'Previous import failed',
+      result: null,
+    };
+
+    expect(clearIdleDailyImportProgress(false)).toBe(true);
+    expect(state.setImportProgress).toHaveBeenCalledTimes(1);
+    expect(state.setImportProgress).toHaveBeenCalledWith({
+      progress: 0,
+      message: '',
+      error: null,
+      result: null,
+    });
+
+    state.setImportProgress.mockClear();
+    expect(clearIdleDailyImportProgress(true)).toBe(false);
+    expect(state.setImportProgress).not.toHaveBeenCalled();
+
+    state.importProgress = { ...state.importProgress, running: true };
+    expect(clearIdleDailyImportProgress(false)).toBe(false);
+    expect(state.setImportProgress).not.toHaveBeenCalled();
+  });
+
+  it('decides whether DailyImport should clear progress on file change', () => {
+    expect(
+      shouldClearDailyImportProgressOnFilesChange({
+        previousFilesKey: 'C:\\data\\a.csv',
+        nextFilesKey: 'C:\\data\\b.csv',
+        historyOnly: false,
+        running: false,
+      }),
+    ).toBe(true);
+    expect(
+      shouldClearDailyImportProgressOnFilesChange({
+        previousFilesKey: 'C:\\data\\a.csv',
+        nextFilesKey: 'C:\\data\\a.csv',
+        historyOnly: false,
+        running: false,
+      }),
+    ).toBe(false);
+    expect(
+      shouldClearDailyImportProgressOnFilesChange({
+        previousFilesKey: 'C:\\data\\a.csv',
+        nextFilesKey: 'C:\\data\\b.csv',
+        historyOnly: false,
+        running: true,
+      }),
+    ).toBe(false);
+    expect(
+      shouldClearDailyImportProgressOnFilesChange({
+        previousFilesKey: 'C:\\data\\a.csv',
+        nextFilesKey: 'C:\\data\\b.csv',
+        historyOnly: true,
+        running: false,
+      }),
+    ).toBe(false);
+  });
+
+  it('wires both ImportDataDialog handlePickFiles and DailyImport file-change effect', () => {
+    const screen = source('src/components/ImportDataDialog.tsx');
+    const recordsIndex = screen.indexOf('setRecords({});');
+    const clearIndex = screen.indexOf('clearIdleDailyImportProgress(dailyImportRunning);');
+    expect(recordsIndex).toBeGreaterThan(-1);
+    expect(clearIndex).toBeGreaterThan(recordsIndex);
+
+    const daily = source('src/components/ImportCsvDialog.tsx');
+    expect(daily).toContain('const filesKey = importFilesKey(filePaths);');
+    expect(daily).toContain('const previousFilesKeyRef = useRef(filesKey);');
+    const refUpdateIndex = daily.indexOf('previousFilesKeyRef.current = filesKey;');
+    const guardIndex = daily.indexOf('shouldClearDailyImportProgressOnFilesChange({');
+    expect(refUpdateIndex).toBeGreaterThan(-1);
+    expect(guardIndex).toBeGreaterThan(refUpdateIndex);
+    expect(daily).toContain('setImportProgress({ progress: 0, message: \'\', error: null, result: null });');
+  });
+
+  it('shows Import Error when error is set and omits it once cleared', () => {
+    state.importProgress = {
+      running: false,
+      progress: 0,
+      message: 'Bad header row',
+      error: 'Bad header row',
+      result: null,
+    };
+    const withError = renderToStaticMarkup(createElement(DailyImportPanel, {
+      files: ['C:\\data\\one.csv'], onClose: vi.fn(),
+    }));
+    expect(withError).toContain('Import Error');
+    expect(withError).toContain('Bad header row');
+
+    state.importProgress = { ...IDLE_PROGRESS };
+    const cleared = renderToStaticMarkup(createElement(DailyImportPanel, {
+      files: ['C:\\data\\two.csv'], onClose: vi.fn(),
+    }));
+    expect(cleared).not.toContain('Import Error');
+    expect(cleared).not.toContain('Bad header row');
   });
 });

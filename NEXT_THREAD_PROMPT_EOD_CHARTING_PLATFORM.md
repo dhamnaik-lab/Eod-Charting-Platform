@@ -1,8 +1,14 @@
+## Smoke-test UX fixes (stale import error & watchlist unresolved diagnostics) — 20 December 2026 IST
+
+- **Completed:** Renderer-only fixes and unit tests committed on `fix/smoke-test-import-watchlist-ux @ 60a5215c` (from `main @ 8c824afc`). Backup: `backups/pre_opencode_changes_20261220_205650_SmokeTestUX_ImportWatchlist`. Checks: `typecheck:renderer` PASS, targeted Vitest 3 files / 53 tests PASS, `git diff --check` PASS.
+- **Running:** none.
+- **Next:** Owner pushes `fix/smoke-test-import-watchlist-ux` / opens PR, merges to `main`, runs manual Windows portable rebuild, and performs on-screen smoke check alongside Wave 4B-2 smoke check. Leave `src-tauri-shell/gen/build-info.json` untouched.
+
 ## Multi-market decoupling (Waves 1–4) — 20 December 2026 IST
 
-- **Completed:** Wave 1 (`ffb8c150`, PR `#298`), Wave 2 (`4667d569`, PR `#299`), Wave 3 (`b99fc267`, PR `#300`, 9/9 CI PASS, portable build `20261220.142854`), Wave 4A (`4083ab83`, PR `#301`), and Wave 4B-1 (`190ea563`, PR `#302`, `main @ 190ea563`). **Wave 4B-2** (host lifecycle background probe, watchlist URL validation & generic fail-closed degraded import admission) is implemented & verified on `feat/wave4b2-multi-market-decoupling` (committed, ready for PR; 0 warnings, `278 passed; 0 failed; 2 ignored` lib + `6 passed` default bin + `2 passed` lean bin). [Wave 4 Plan](docs/plans/2026-12-20_IST_WAVE4_MULTI_MARKET_DECOUPLING_PLAN.md) · [Wave 4B-2 Record](docs/changes/2026-12-20_WAVE4B2_MULTI_MARKET_DECOUPLING.md)
+- **Completed:** Wave 1 (`ffb8c150`, PR `#298`), Wave 2 (`4667d569`, PR `#299`), Wave 3 (`b99fc267`, PR `#300`, 9/9 CI PASS), Wave 4A (`4083ab83`, PR `#301`), Wave 4B-1 (`190ea563`, PR `#302`), and Wave 4B-2 (`9759f76d`, PR `#303`, CI PASS, `main @ 9759f76d`). Fresh Windows portable build `20261220.174931` (`EOD Chart.exe`, SHA-256 `568678864E44BDB219A7C56BF0CBFBC7967A60C645D1CFF2C6F59A8238A290A0`, built from `bf0993de`) includes Waves 1–4B-2. [Wave 4 Plan](docs/plans/2026-12-20_IST_WAVE4_MULTI_MARKET_DECOUPLING_PLAN.md) · [Wave 4B-2 Record](docs/changes/2026-12-20_WAVE4B2_MULTI_MARKET_DECOUPLING.md)
 - **Running:** none.
-- **Next:** Commit/push `feat/wave4b2-multi-market-decoupling`, open PR/merge; then decide on optional **Wave 4B-3** (`data_feed_host.rs`, `bootstrap.rs`). Portable rebuild needed to exercise Wave 4A/4B-1/4B-2 on Windows.
+- **Next:** Owner's live on-screen Windows smoke check on portable build `20261220.174931`. Optional **Wave 4B-3** (`data_feed_host.rs`, `bootstrap.rs`) is intentionally deferred until a 2nd official feed plugin is planned.
 
 ## Corporate Actions independent operation — 18 December 2026 IST
 

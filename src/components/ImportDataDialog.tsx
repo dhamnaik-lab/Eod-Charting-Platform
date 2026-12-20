@@ -74,6 +74,15 @@ function messageOf(error: unknown): string {
   return error instanceof Error ? error.message : String(error);
 }
 
+export function clearIdleDailyImportProgress(dailyImportRunning: boolean): boolean {
+  const store = useChartStore.getState();
+  if (dailyImportRunning || store.importProgress.running) {
+    return false;
+  }
+  store.setImportProgress({ progress: 0, message: '', error: null, result: null });
+  return true;
+}
+
 export function ImportDataDialog() {
   const dialog = useUiStore((state) => state.importDataDialog);
   const closeDialog = useUiStore((state) => state.closeImportDataDialog);
@@ -244,6 +253,7 @@ export function ImportDataDialog() {
       setChoices({});
       // A part that stays on the screen has said whether it can be started, and says so again only on a change.
       setRecords({});
+      clearIdleDailyImportProgress(dailyImportRunning);
       setInspect({ status: 'idle' });
     } catch (error) {
       setInspect({ status: 'error', error: messageOf(error) });

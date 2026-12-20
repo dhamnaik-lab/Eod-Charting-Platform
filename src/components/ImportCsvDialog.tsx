@@ -9,6 +9,7 @@ import {
 import { readExchangeChoices } from '@/features/app/appSettingsService';
 import {
   dailyImportOutcome,
+  importFilesKey,
   notStartedOutcome,
   type ImportPartOutcome,
   type ImportPartShared,
@@ -52,6 +53,15 @@ export function ImportCsvDialog() {
 
 export function DailyImportPanel(props: DailyImportPanelProps) {
   return <DailyImport embedded={props} />;
+}
+
+export function shouldClearDailyImportProgressOnFilesChange(params: {
+  previousFilesKey: string;
+  nextFilesKey: string;
+  historyOnly: boolean;
+  running: boolean;
+}): boolean {
+  return params.previousFilesKey !== params.nextFilesKey && !params.historyOnly && !params.running;
 }
 
 function DailyImport({ embedded }: { embedded: DailyImportPanelProps | null }) {
@@ -103,6 +113,8 @@ function DailyImport({ embedded }: { embedded: DailyImportPanelProps | null }) {
   // Phase N3: the screen's one exchange field names the exchange for every part.
   const effectiveExchange = shared ? shared.exchange : ownExchange;
   const filePaths = embedded ? embedded.files : importDialog.filePaths;
+  const filesKey = importFilesKey(filePaths);
+  const previousFilesKeyRef = useRef(filesKey);
   const shown = isEmbedded || importDialog.open;
   const onBusyChange = embedded?.onBusyChange;
   const primaryFile = filePaths[0] ?? null;
@@ -185,6 +197,24 @@ function DailyImport({ embedded }: { embedded: DailyImportPanelProps | null }) {
 
     void api.previewCsv(primaryFile).then(setPreview).catch(() => setPreview(null));
   }, [api, primaryFile]);
+
+  useEffect(() => {
+    const previousFilesKey = previousFilesKeyRef.current;
+    if (previousFilesKey === filesKey) {
+      return;
+    }
+    previousFilesKeyRef.current = filesKey;
+    if (
+      shouldClearDailyImportProgressOnFilesChange({
+        previousFilesKey,
+        nextFilesKey: filesKey,
+        historyOnly,
+        running: importProgress.running,
+      })
+    ) {
+      setImportProgress({ progress: 0, message: '', error: null, result: null });
+    }
+  }, [filesKey, historyOnly, importProgress.running, setImportProgress]);
 
   useEffect(() => {
     if (!api || !shown) {

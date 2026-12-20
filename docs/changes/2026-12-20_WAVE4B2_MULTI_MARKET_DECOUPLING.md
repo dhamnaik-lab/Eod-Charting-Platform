@@ -1,7 +1,7 @@
 # Wave 4B-2 Multi-Market Decoupling (Host Lifecycle, Watchlist URLs & Fail-Closed Admission)
 
 Date: 2026-12-20 IST
-Branch: `feat/wave4b2-multi-market-decoupling` (off `main @ 190ea563`, post Wave 4B-1 PR `#302`, committed, ready for PR)
+Branch: `feat/wave4b2-multi-market-decoupling` (`bf0993de`, merged to `main @ 9759f76d` via PR `#303`, CI PASS)
 Plan: [Wave 4 Multi-Market Decoupling Roadmap](../plans/2026-12-20_IST_WAVE4_MULTI_MARKET_DECOUPLING_PLAN.md)
 
 ## Scope Implemented
@@ -27,6 +27,7 @@ Plan: [Wave 4 Multi-Market Decoupling Roadmap](../plans/2026-12-20_IST_WAVE4_MUL
 
 - Source files: `backups/pre_opencode_changes_20261220_171707_Wave4B2_HostLifecycle`
 - Docs: `backups/pre_opencode_changes_20261220_172726_Wave4B2_Docs`
+- PR `#303` / portable record docs: `backups/pre_opencode_changes_20261220_180658_Wave4B2_PR303_PortableRecord`
 
 ## Checks Run
 
@@ -40,9 +41,13 @@ Plan: [Wave 4 Multi-Market Decoupling Roadmap](../plans/2026-12-20_IST_WAVE4_MUL
 - Static grep check on `src-tauri-shell/src/main.rs` and `src-tauri-shell/src/plugin_host.rs`: zero non-test `bhavcopy` / `eod_plugin_india` references in `plugin_host.rs`; only the existing `india_plugins::require_bhavcopy_provider()?;` remains in `main.rs:1027`.
 - Note: standalone `cargo test --manifest-path crates/...` was intentionally skipped (both crates are compiled and linked via `Invoke-EOD-SharedCargo.ps1` and `src-tauri-shell/Cargo.toml` is not a workspace root) to avoid generating untracked crate `Cargo.lock` files.
 
+## Portable Build & Merge
+
+- Merged via PR `#303` on `main @ 9759f76d` (CI PASS).
+- Windows portable build `20261220.174931` (`E:\TA Projects\EOD Charting Platform\release\tauri-portable-win\EOD Chart Portable\EOD Chart.exe`, SHA-256 `568678864E44BDB219A7C56BF0CBFBC7967A60C645D1CFF2C6F59A8238A290A0`), built from `bf0993de` (includes Waves 1–4B-2). Release artifacts removed from `target\release` after verification.
+
 ## Remaining Work
 
-- Review diff, commit on `feat/wave4b2-multi-market-decoupling`, push, and open PR/merge.
-- Optional next roadmap phase: **Wave 4B-3** (`data_feed_host.rs` neutral batch writer, `bootstrap.rs` plugin-owned `bse_security_code` index).
+- Live on-screen Windows smoke check on portable build `20261220.174931` (`EOD Chart.exe`).
+- Optional **Wave 4B-3** (`data_feed_host.rs` neutral batch writer, `bootstrap.rs` plugin-owned `bse_security_code` index) is intentionally deferred until a 2nd official feed plugin is planned.
 - Non-goals preserved: F-13 (`browser_collector.rs`), F-14 (on-disk journal constants).
-- Live Windows portable smoke check remains open; portable rebuild needed after merging Wave 4A/4B-1/4B-2 to exercise them in the EXE.
