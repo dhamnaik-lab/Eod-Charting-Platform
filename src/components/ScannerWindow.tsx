@@ -4232,7 +4232,10 @@ function ScannerFormulaPanel({
               type="date"
               style={inputStyle}
               value={toDate}
-              max={formulaScannerMarketDate()}
+              max={formulaScannerMarketDate(
+                undefined,
+                universeSource === 'active-chart' ? activeInstrument?.exchange : exchange,
+              )}
               onChange={(event) => onDraftChange({ toDate: event.target.value })}
             />
           </label>

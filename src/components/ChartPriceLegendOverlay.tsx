@@ -633,8 +633,8 @@ function buildPriceSummary(
   const changePct = referenceClose !== 0 ? (change / referenceClose) * 100 : 0;
   const closeColor = missingIndexReference ? "var(--legend-text)"
     : change >= 0 ? "var(--green)" : "var(--red)";
-  const volumeScheme = exchangeProfile.volumeUnitScheme ?? "indian";
-  const numberLocale = exchangeProfile.numberLocale ?? "en-IN";
+  const volumeScheme = exchangeProfile.volumeUnitScheme ?? "metric";
+  const numberLocale = exchangeProfile.numberLocale ?? "en-US";
   return {
     title,
     segments: [

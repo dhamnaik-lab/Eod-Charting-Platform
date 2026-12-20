@@ -99,6 +99,42 @@ export function formatNumberForExchange(
   }
 }
 
+export function formatPriceForExchange(
+  value: number,
+  exchange: string | null | undefined,
+  decimals = 2,
+): string {
+  if (!Number.isFinite(value)) {
+    return '—';
+  }
+  const profile = resolveExchangeProfile(exchange);
+  const currency = profile.currencySymbol ?? '';
+  return `${currency}${value.toFixed(decimals)}`;
+}
+
+export function formatMarketDateForExchange(
+  date: Date,
+  exchange?: string | null,
+): string {
+  const timeZone = resolveExchangeProfile(exchange).timezone ?? 'UTC';
+  const formatWithZone = (zone: string) => {
+    const parts = new Intl.DateTimeFormat('en', {
+      timeZone: zone,
+      year: 'numeric',
+      month: '2-digit',
+      day: '2-digit',
+    }).formatToParts(date);
+    return ['year', 'month', 'day']
+      .map((type) => parts.find((part) => part.type === type)?.value)
+      .join('-');
+  };
+  try {
+    return formatWithZone(timeZone);
+  } catch {
+    return formatWithZone('UTC');
+  }
+}
+
 export function formatTimeForExchange(
   date: Date,
   exchange: string | null | undefined,
