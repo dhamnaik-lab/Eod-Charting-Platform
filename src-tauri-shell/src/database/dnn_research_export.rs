@@ -446,7 +446,7 @@ where
 
     let candidates = load_export_candidates(connection, options)?;
     if candidates.is_empty() {
-        return Err("No NSE/BSE instruments match the DNN research export filters.".to_string());
+        return Err("No instruments match the DNN research export filters.".to_string());
     }
     let (contexts, resolution_failures) = resolve_unique_contexts(connection, candidates);
     let resolution_failure_count = resolution_failures.len();
@@ -740,8 +740,7 @@ fn load_export_candidates(
             "
               SELECT symbol, exchange
               FROM instruments
-              WHERE exchange IN ('NSE', 'BSE')
-                AND (?1 IS NULL OR exchange = ?1)
+              WHERE (?1 IS NULL OR exchange = ?1)
                 AND (?2 = 1 OR COALESCE(is_active, 1) = 1)
               ORDER BY exchange ASC, symbol ASC
             ",
@@ -1199,8 +1198,89 @@ mod tests {
         )
         .unwrap_err();
 
-        assert!(error.contains("No NSE/BSE instruments"));
+        assert!(error.contains("No instruments match the DNN research export filters"));
         assert_eq!(fs::read_dir(output_root.path()).unwrap().count(), 0);
+    }
+
+    #[test]
+    fn exports_non_india_multi_market_exchanges() {
+        let database_root = tempdir().unwrap();
+        let output_root = tempdir().unwrap();
+        let connection = open_connection_for_folder(database_root.path(), true).unwrap();
+        connection
+            .execute(
+                "INSERT INTO instruments (symbol, exchange, name, series, is_active) VALUES ('BTCUSD', 'CRYPTO', 'Bitcoin', 'SPOT', 1)",
+                [],
+            )
+            .unwrap();
+        connection
+            .execute(
+                "INSERT INTO instruments (symbol, exchange, name, series, is_active) VALUES ('AAPL', 'NASDAQ', 'Apple Inc', 'COMMON', 1)",
+                [],
+            )
+            .unwrap();
+        connection
+            .execute(
+                "INSERT INTO eod_prices (symbol, exchange, date, open, high, low, close, prev_close, volume, open_interest) VALUES ('BTCUSD', 'CRYPTO', '2026-08-03', 60000, 61000, 59500, 60500, 60000, 500, 0)",
+                [],
+            )
+            .unwrap();
+        connection
+            .execute(
+                "INSERT INTO eod_prices (symbol, exchange, date, open, high, low, close, prev_close, volume, open_interest) VALUES ('AAPL', 'NASDAQ', '2026-08-03', 200, 205, 199, 204, 200, 100000, 0)",
+                [],
+            )
+            .unwrap();
+        drop(connection);
+
+        let all_result = export_dnn_research_dataset_from_folder(
+            database_root.path(),
+            DnnResearchDatasetExportInput {
+                output_parent_directory: output_root.path().to_string_lossy().to_string(),
+                exchange: Some("all".to_string()),
+                from_date: Some("2026-08-03".to_string()),
+                to_date: Some("2026-08-03".to_string()),
+                adjusted: Some(false),
+                include_dividend_adjustments: Some(false),
+                include_rights_adjustments: Some(false),
+                include_inactive: Some(true),
+            },
+            |_| {},
+        )
+        .unwrap();
+        assert_eq!(all_result.status, "complete");
+        assert_eq!(all_result.exported_instrument_count, 2);
+        assert_eq!(all_result.exported_bar_count, 2);
+        let all_dir = PathBuf::from(all_result.dataset_directory);
+        let all_instruments = fs::read_to_string(all_dir.join("instruments.csv")).unwrap();
+        let all_bars = fs::read_to_string(all_dir.join("daily-bars.csv")).unwrap();
+        assert!(all_instruments.contains("BTCUSD,CRYPTO,BTCUSD"));
+        assert!(all_instruments.contains("AAPL,NASDAQ,AAPL"));
+        assert!(all_bars.contains("BTCUSD,CRYPTO,BTCUSD,2026-08-03"));
+        assert!(all_bars.contains("AAPL,NASDAQ,AAPL,2026-08-03"));
+
+        let crypto_result = export_dnn_research_dataset_from_folder(
+            database_root.path(),
+            DnnResearchDatasetExportInput {
+                output_parent_directory: output_root.path().to_string_lossy().to_string(),
+                exchange: Some("CRYPTO".to_string()),
+                from_date: Some("2026-08-03".to_string()),
+                to_date: Some("2026-08-03".to_string()),
+                adjusted: Some(false),
+                include_dividend_adjustments: Some(false),
+                include_rights_adjustments: Some(false),
+                include_inactive: Some(true),
+            },
+            |_| {},
+        )
+        .unwrap();
+        assert_eq!(crypto_result.status, "complete");
+        assert_eq!(crypto_result.exported_instrument_count, 1);
+        assert_eq!(crypto_result.exported_bar_count, 1);
+        let crypto_dir = PathBuf::from(crypto_result.dataset_directory);
+        let crypto_instruments = fs::read_to_string(crypto_dir.join("instruments.csv")).unwrap();
+        assert!(crypto_instruments.contains("BTCUSD,CRYPTO,BTCUSD"));
+        assert!(!crypto_instruments.contains("AAPL,NASDAQ,AAPL"));
     }
 
     #[test]

@@ -459,7 +459,7 @@ fn normalize_request_id(value: Option<&str>) -> String {
 }
 
 fn normalize_market_exchange(value: Option<&str>) -> AppResult<String> {
-    let raw = value.unwrap_or("NSE").trim();
+    let raw = value.unwrap_or("ALL").trim();
     if raw.eq_ignore_ascii_case("all") {
         return Ok("ALL".to_string());
     }
@@ -480,6 +480,7 @@ mod tests {
 
     #[test]
     fn normalizes_supported_exchanges() {
+        assert_eq!(normalize_market_exchange(None).unwrap(), "ALL");
         assert_eq!(normalize_market_exchange(Some("nse")).unwrap(), "NSE");
         assert_eq!(normalize_market_exchange(Some("BSE")).unwrap(), "BSE");
         assert_eq!(normalize_market_exchange(Some("all")).unwrap(), "ALL");
