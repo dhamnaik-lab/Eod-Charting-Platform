@@ -176,8 +176,9 @@ export function ChartCanvas({
   const [displayEngine, setDisplayEngine] = useState<ChartEngine | null>(null);
   const chartViewportRef = useRef<HTMLDivElement | null>(null);
   const nativeScrollbarRef = useRef<HTMLDivElement | null>(null);
-  const syncingNativeScrollbarRef = useRef(false);
-  const nativeScrollbarSyncTimerRef = useRef<number | null>(null);
+  const lastProgrammaticScrollLeftRef = useRef<number | null>(null);
+  const nativeScrollbarRafRef = useRef<number | null>(null);
+  const pendingNativeScrollStartRef = useRef<number | null>(null);
   const latestViewportRef = useRef(viewport);
   const drawingAlertSyncTimerRef = useRef<number | null>(null);
   const promotedScannerOverlayIdRef = useRef<string | null>(null);
@@ -1538,51 +1539,35 @@ export function ChartCanvas({
   useLayoutEffect(() => {
     const element = nativeScrollbarRef.current;
     if (!element || bars.length === 0) {
-      syncingNativeScrollbarRef.current = false;
-      if (nativeScrollbarSyncTimerRef.current !== null) {
-        window.clearTimeout(nativeScrollbarSyncTimerRef.current);
-        nativeScrollbarSyncTimerRef.current = null;
-      }
+      lastProgrammaticScrollLeftRef.current = null;
       return;
     }
 
     const maxScrollLeft = Math.max(element.scrollWidth - element.clientWidth, 0);
     const nextScrollLeft = maxScrollStart > 0 ? (scrollValue / maxScrollStart) * maxScrollLeft : 0;
     if (Math.abs(element.scrollLeft - nextScrollLeft) < 1) {
-      syncingNativeScrollbarRef.current = false;
-      if (nativeScrollbarSyncTimerRef.current !== null) {
-        window.clearTimeout(nativeScrollbarSyncTimerRef.current);
-        nativeScrollbarSyncTimerRef.current = null;
-      }
+      lastProgrammaticScrollLeftRef.current = null;
       return;
     }
 
-    if (nativeScrollbarSyncTimerRef.current !== null) {
-      window.clearTimeout(nativeScrollbarSyncTimerRef.current);
-      nativeScrollbarSyncTimerRef.current = null;
-    }
-    syncingNativeScrollbarRef.current = true;
+    // Track the exact expected scrollLeft so the matching browser-fired scroll event
+    // is ignored without swallowing an immediate user drag via a timed lock.
+    lastProgrammaticScrollLeftRef.current = nextScrollLeft;
     element.scrollLeft = nextScrollLeft;
-
-    // Use a small timeout instead of requestAnimationFrame to ensure the guard
-    // stays active long enough to swallow all browser-fired scroll events from layout shifts.
-    nativeScrollbarSyncTimerRef.current = window.setTimeout(() => {
-      syncingNativeScrollbarRef.current = false;
-      nativeScrollbarSyncTimerRef.current = null;
-    }, 60);
   }, [maxScrollStart, scrollValue, scrollbarContentWidth, bars.length]);
 
   useEffect(() => {
     return () => {
-      if (nativeScrollbarSyncTimerRef.current !== null) {
-        window.clearTimeout(nativeScrollbarSyncTimerRef.current);
-        nativeScrollbarSyncTimerRef.current = null;
+      if (nativeScrollbarRafRef.current !== null && typeof window !== 'undefined' && typeof window.cancelAnimationFrame === 'function') {
+        window.cancelAnimationFrame(nativeScrollbarRafRef.current);
+        nativeScrollbarRafRef.current = null;
       }
       if (drawingAlertSyncTimerRef.current !== null) {
         window.clearTimeout(drawingAlertSyncTimerRef.current);
         drawingAlertSyncTimerRef.current = null;
       }
-      syncingNativeScrollbarRef.current = false;
+      lastProgrammaticScrollLeftRef.current = null;
+      pendingNativeScrollStartRef.current = null;
     };
   }, []);
 
@@ -2655,6 +2640,7 @@ export function ChartCanvas({
 
       <div
         style={scrollbarWrapStyle}
+        onWheel={(event) => event.stopPropagation()}
         onMouseDownCapture={() => {
           if (tabId && tabId !== activeChartTabId) {
             activateChartTab(tabId);
@@ -2698,18 +2684,42 @@ export function ChartCanvas({
               tabIndex={0}
               aria-label="Horizontal chart scroll"
               onScroll={(event) => {
-                if (syncingNativeScrollbarRef.current || loading) {
+                if (loading) {
                   return;
                 }
 
                 const element = event.currentTarget;
+                const expectedProgrammatic = lastProgrammaticScrollLeftRef.current;
+                if (expectedProgrammatic !== null) {
+                  lastProgrammaticScrollLeftRef.current = null;
+                  if (Math.abs(element.scrollLeft - expectedProgrammatic) <= 1.5) {
+                    return;
+                  }
+                }
+
                 const maxScrollLeft = Math.max(element.scrollWidth - element.clientWidth, 0);
                 if (maxScrollLeft <= 0) {
                   return;
                 }
 
                 const nextStart = (element.scrollLeft / maxScrollLeft) * maxScrollStart;
-                scrollToViewportStart(nextStart, tabId ?? undefined);
+                pendingNativeScrollStartRef.current = nextStart;
+                if (typeof window === 'undefined' || typeof window.requestAnimationFrame !== 'function') {
+                  pendingNativeScrollStartRef.current = null;
+                  scrollToViewportStart(nextStart, tabId ?? undefined);
+                  return;
+                }
+                if (nativeScrollbarRafRef.current !== null) {
+                  return;
+                }
+                nativeScrollbarRafRef.current = window.requestAnimationFrame(() => {
+                  nativeScrollbarRafRef.current = null;
+                  const queuedStart = pendingNativeScrollStartRef.current;
+                  pendingNativeScrollStartRef.current = null;
+                  if (queuedStart !== null) {
+                    scrollToViewportStart(queuedStart, tabId ?? undefined);
+                  }
+                });
               }}
               title="Horizontal chart scroll"
             >
@@ -3674,7 +3684,7 @@ const scrollbarWrapStyle: React.CSSProperties = {
   display: 'flex',
   alignItems: 'center',
   gap: 4,
-  minHeight: 22,
+  minHeight: 24,
   padding: '0 4px',
   background: 'var(--bg2)',
   border: '1px solid var(--border)',
@@ -3703,9 +3713,10 @@ const scrollbarViewportWrapStyle: React.CSSProperties = {
 
 const nativeScrollbarStyle: React.CSSProperties = {
   width: '100%',
-  height: 10,
+  height: 12,
   overflowX: 'auto',
   overflowY: 'hidden',
+  overscrollBehavior: 'contain',
   background: 'transparent',
   outline: 'none',
 };
