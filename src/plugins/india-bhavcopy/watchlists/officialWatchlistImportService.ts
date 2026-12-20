@@ -99,6 +99,59 @@ function chooseCanonicalOfficialWatchlist(
   })[0];
 }
 
+interface UnresolvedMemberRef {
+  symbol?: string;
+  isin?: string;
+  name?: string;
+}
+
+interface IncompleteMembershipDetails {
+  expectedCount: number;
+  parsedCount: number;
+  resolvedCount: number;
+  unresolvedMembers: readonly UnresolvedMemberRef[];
+}
+
+const MAX_UNRESOLVED_DISPLAY = 5;
+
+function formatUnresolvedMember(member: UnresolvedMemberRef): string {
+  const symbol = member.symbol?.trim();
+  const isin = member.isin?.trim();
+  const name = member.name?.trim();
+  if (symbol && isin) {
+    return `${symbol} (${isin})`;
+  }
+  return symbol || isin || name || 'unknown';
+}
+
+function formatIncompleteMembershipError(
+  label: string,
+  tail: string,
+  details: IncompleteMembershipDetails,
+): string {
+  const { expectedCount, parsedCount, resolvedCount, unresolvedMembers } = details;
+  if (unresolvedMembers.length > 0) {
+    console.warn('[official-watchlist] incomplete-membership', {
+      label,
+      expectedCount,
+      parsedCount,
+      resolvedCount,
+      unresolvedMembers,
+    });
+    const preview = unresolvedMembers
+      .slice(0, MAX_UNRESOLVED_DISPLAY)
+      .map(formatUnresolvedMember)
+      .join(', ');
+    const remaining = unresolvedMembers.length - MAX_UNRESOLVED_DISPLAY;
+    const suffix = remaining > 0 ? `, +${remaining} more` : '';
+    return `Incomplete membership for ${label} (${unresolvedMembers.length} unresolved: ${preview}${suffix}). ${tail}`;
+  }
+  if (expectedCount !== parsedCount) {
+    return `Incomplete membership for ${label} (source returned ${parsedCount} of ${expectedCount} expected rows). ${tail}`;
+  }
+  return `Incomplete membership for ${label} (0 symbols resolved). ${tail}`;
+}
+
 type SearchResultsCache = Map<string, Promise<InstrumentSummary[]>>;
 
 function officialWatchlistSearchCacheKey(exchange: 'NSE' | 'BSE', query: string): string {
@@ -254,8 +307,16 @@ export async function runOfficialWatchlistImport(
       });
     }
 
-    if (!group.members.length || group.memberCount !== group.members.length || unresolvedMembers.length !== unresolvedBefore) {
-      throw new Error(`Incomplete membership for ${group.name}. Import cancelled before writing.`);
+    const groupUnresolved = unresolvedMembers.slice(unresolvedBefore);
+    if (!group.members.length || group.memberCount !== group.members.length || groupUnresolved.length > 0) {
+      throw new Error(
+        formatIncompleteMembershipError(group.name, 'Import cancelled before writing.', {
+          expectedCount: group.memberCount,
+          parsedCount: group.members.length,
+          resolvedCount: resolvedMembers.size,
+          unresolvedMembers: groupUnresolved,
+        }),
+      );
     }
     prepared.push({ group, requestedName, sourceMeta, sourceSignature, importedMembers: [...resolvedMembers.values()] });
   }
@@ -378,7 +439,14 @@ export async function runOfficialWatchlistUpdate(watchlist: Watchlist, databaseI
   }
 
   if (!resolvedMembers.size || resolvedSource.group.memberCount !== resolvedSource.group.members.length || unresolvedMembers.length) {
-    throw new Error(`Incomplete membership for ${watchlist.name}. Existing list preserved.`);
+    throw new Error(
+      formatIncompleteMembershipError(watchlist.name, 'Existing list preserved.', {
+        expectedCount: resolvedSource.group.memberCount,
+        parsedCount: resolvedSource.group.members.length,
+        resolvedCount: resolvedMembers.size,
+        unresolvedMembers,
+      }),
+    );
   }
 
   const currentMembers = new Map<string, InstrumentKey>();

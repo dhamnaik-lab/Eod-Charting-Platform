@@ -191,9 +191,77 @@ describe('runOfficialWatchlistImport', () => {
     mockGetOfficialWatchlistSource.mockReturnValue(makeSource('nse-sectors','NSE',groups));
     mockLoadOfficialWatchlistGroups.mockResolvedValue(groups);
     mockBuildOfficialWatchlistSourceLinkMeta.mockImplementation((_id, group) => makeSourceLinkMeta('NSE','sector',group.id));
-    await expect(runOfficialWatchlistImport([], 'nse-sectors', ['it','other'], 'A#1')).rejects.toThrow(/incomplete/i);
+    await expect(runOfficialWatchlistImport([], 'nse-sectors', ['it','other'], 'A#1')).rejects.toThrow(
+      'Incomplete membership for Other (1 unresolved: MISSING). Import cancelled before writing.',
+    );
     expect(mockCreateWatchlist).not.toHaveBeenCalled();
     expect(mockReplaceSourceLinkedWatchlist).not.toHaveBeenCalled();
+  });
+
+  it('reports exact unresolved SYMBOL (ISIN) entries and only the failing group in multi-group import', async () => {
+    const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    try {
+      const api = makeMockApi([makeInstrument('NSE', 'ABC', 'INE001A01010')]);
+      const groups = [
+        makeGroup('it', 'IT', 'NSE', [{ symbol: 'ABC', isin: 'INE001A01010' }]),
+        makeGroup('pharma', 'Pharma', 'NSE', [
+          { symbol: 'XYZ', isin: 'INE123A01010' },
+          { symbol: 'DEF', isin: 'INE456A01011' },
+        ]),
+      ];
+      mockGetDesktopApi.mockReturnValue(api as unknown as ReturnType<typeof getDesktopApi>);
+      mockGetOfficialWatchlistSource.mockReturnValue(makeSource('nse-sectors', 'NSE', groups));
+      mockLoadOfficialWatchlistGroups.mockResolvedValue(groups);
+      mockBuildOfficialWatchlistSourceLinkMeta.mockImplementation((_id, group) =>
+        makeSourceLinkMeta('NSE', 'sector', group.id),
+      );
+
+      await expect(runOfficialWatchlistImport([], 'nse-sectors', ['it', 'pharma'], 'A#1')).rejects.toThrow(
+        'Incomplete membership for Pharma (2 unresolved: XYZ (INE123A01010), DEF (INE456A01011)). Import cancelled before writing.',
+      );
+      expect(warnSpy).toHaveBeenCalledWith('[official-watchlist] incomplete-membership', {
+        label: 'Pharma',
+        expectedCount: 2,
+        parsedCount: 2,
+        resolvedCount: 0,
+        unresolvedMembers: [
+          { groupName: 'Pharma', symbol: 'XYZ', isin: 'INE123A01010', name: undefined },
+          { groupName: 'Pharma', symbol: 'DEF', isin: 'INE456A01011', name: undefined },
+        ],
+      });
+      expect(mockCreateWatchlist).not.toHaveBeenCalled();
+    } finally {
+      warnSpy.mockRestore();
+    }
+  });
+
+  it('formats row-count mismatch and empty group reasons in runOfficialWatchlistImport', async () => {
+    const api = makeMockApi([makeInstrument('NSE', 'ABC', 'INE001A01010')]);
+    const mismatchGroup: OfficialWatchlistGroup = {
+      id: 'mismatch',
+      name: 'Auto',
+      exchange: 'NSE',
+      officialSourceUrl: 'https://example.com/mismatch',
+      memberCount: 5,
+      members: [{ symbol: 'ABC', isin: 'INE001A01010' }],
+    };
+    mockGetDesktopApi.mockReturnValue(api as unknown as ReturnType<typeof getDesktopApi>);
+    mockGetOfficialWatchlistSource.mockReturnValue(makeSource('nse-sectors', 'NSE', [mismatchGroup]));
+    mockLoadOfficialWatchlistGroups.mockResolvedValue([mismatchGroup]);
+    mockBuildOfficialWatchlistSourceLinkMeta.mockReturnValue(makeSourceLinkMeta('NSE', 'sector', 'mismatch'));
+
+    await expect(runOfficialWatchlistImport([], 'nse-sectors', ['mismatch'], 'A#1')).rejects.toThrow(
+      'Incomplete membership for Auto (source returned 1 of 5 expected rows). Import cancelled before writing.',
+    );
+
+    const emptyGroup = makeGroup('empty', 'Empty', 'NSE', []);
+    mockGetOfficialWatchlistSource.mockReturnValue(makeSource('nse-sectors', 'NSE', [emptyGroup]));
+    mockLoadOfficialWatchlistGroups.mockResolvedValue([emptyGroup]);
+    mockBuildOfficialWatchlistSourceLinkMeta.mockReturnValue(makeSourceLinkMeta('NSE', 'sector', 'empty'));
+
+    await expect(runOfficialWatchlistImport([], 'nse-sectors', ['empty'], 'A#1')).rejects.toThrow(
+      'Incomplete membership for Empty (0 symbols resolved). Import cancelled before writing.',
+    );
   });
 
   it('happy path — creates a watchlist and adds resolved instruments', async () => {
@@ -655,7 +723,98 @@ describe('runOfficialWatchlistUpdate', () => {
     mockLoadOfficialWatchlistGroupBySourceLinkMeta.mockResolvedValue({ sourceId: 'nse-sectors', source, group });
     mockApplyOfficialWatchlistUpdate.mockResolvedValue(undefined as never);
 
-    await expect(runOfficialWatchlistUpdate(watchlist, 'A#1')).rejects.toThrow(/incomplete/i);
+    await expect(runOfficialWatchlistUpdate(watchlist, 'A#1')).rejects.toThrow(
+      'Incomplete membership for NSE IT (1 unresolved: GHOST (INE000000000)). Existing list preserved.',
+    );
+    expect(mockApplyOfficialWatchlistUpdate).not.toHaveBeenCalled();
+  });
+
+  it('truncates >5 unresolved entries with +N more and logs full list via console.warn', async () => {
+    const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    try {
+      const api = makeMockApi([]);
+      const sourceMeta: Watchlist['sourceMeta'] = {
+        sourceType: 'official',
+        sourceExchange: 'NSE',
+        sourceGroupType: 'sector',
+        sourceKey: 'nse-it',
+        sourceDisplayName: 'IT',
+        lastSyncedAt: null,
+      };
+      const watchlist = makeWatchlist(1, 'NSE IT', sourceMeta, []);
+      const members = [
+        { symbol: 'ONE', isin: 'INE001A01001' },
+        { symbol: 'TWO' },
+        { isin: 'INE003A01003' },
+        { name: 'Fourth Corp' },
+        {},
+        { symbol: 'SIX', isin: 'INE006A01006' },
+        { symbol: 'SEVEN', isin: 'INE007A01007' },
+      ];
+      const group = makeGroup('nse-it', 'IT', 'NSE', members);
+      const source = makeSource('nse-sectors', 'NSE', [group]);
+
+      mockGetDesktopApi.mockReturnValue(api as unknown as ReturnType<typeof getDesktopApi>);
+      mockLoadOfficialWatchlistGroupBySourceLinkMeta.mockResolvedValue({ sourceId: 'nse-sectors', source, group });
+
+      await expect(runOfficialWatchlistUpdate(watchlist, 'A#1')).rejects.toThrow(
+        'Incomplete membership for NSE IT (7 unresolved: ONE (INE001A01001), TWO, INE003A01003, Fourth Corp, unknown, +2 more). Existing list preserved.',
+      );
+      expect(warnSpy).toHaveBeenCalledWith('[official-watchlist] incomplete-membership', {
+        label: 'NSE IT',
+        expectedCount: 7,
+        parsedCount: 7,
+        resolvedCount: 0,
+        unresolvedMembers: members.map((member) => ({
+          symbol: member.symbol,
+          isin: member.isin,
+          name: member.name,
+        })),
+      });
+      expect(mockApplyOfficialWatchlistUpdate).not.toHaveBeenCalled();
+    } finally {
+      warnSpy.mockRestore();
+    }
+  });
+
+  it('formats row-count mismatch and empty group reasons in runOfficialWatchlistUpdate', async () => {
+    const api = makeMockApi([makeInstrument('NSE', 'RELIANCE', 'INE002A01018')]);
+    const sourceMeta: Watchlist['sourceMeta'] = {
+      sourceType: 'official',
+      sourceExchange: 'NSE',
+      sourceGroupType: 'sector',
+      sourceKey: 'nse-it',
+      sourceDisplayName: 'IT',
+      lastSyncedAt: null,
+    };
+    const watchlist = makeWatchlist(1, 'NSE IT', sourceMeta, []);
+    const mismatchGroup: OfficialWatchlistGroup = {
+      id: 'nse-it',
+      name: 'IT',
+      exchange: 'NSE',
+      officialSourceUrl: 'https://example.com/nse-it',
+      memberCount: 10,
+      members: [{ symbol: 'RELIANCE', isin: 'INE002A01018' }],
+    };
+    const source = makeSource('nse-sectors', 'NSE', [mismatchGroup]);
+
+    mockGetDesktopApi.mockReturnValue(api as unknown as ReturnType<typeof getDesktopApi>);
+    mockLoadOfficialWatchlistGroupBySourceLinkMeta.mockResolvedValue({ sourceId: 'nse-sectors', source, group: mismatchGroup });
+
+    await expect(runOfficialWatchlistUpdate(watchlist, 'A#1')).rejects.toThrow(
+      'Incomplete membership for NSE IT (source returned 1 of 10 expected rows). Existing list preserved.',
+    );
+
+    const emptyGroup = makeGroup('nse-it', 'IT', 'NSE', []);
+    mockLoadOfficialWatchlistGroupBySourceLinkMeta.mockResolvedValue({
+      sourceId: 'nse-sectors',
+      source: makeSource('nse-sectors', 'NSE', [emptyGroup]),
+      group: emptyGroup,
+    });
+
+    await expect(runOfficialWatchlistUpdate(watchlist, 'A#1')).rejects.toThrow(
+      'Incomplete membership for NSE IT (0 symbols resolved). Existing list preserved.',
+    );
     expect(mockApplyOfficialWatchlistUpdate).not.toHaveBeenCalled();
   });
 });
