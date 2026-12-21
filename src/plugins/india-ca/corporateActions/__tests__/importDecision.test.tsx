@@ -4,7 +4,7 @@ import type { CorporateActionImportRow } from '@/platform';
 import { pendingPresentation, summarizeCaPendingByType } from '../legacy/corporateActionAllTypeReadinessSummary';
 import { ClassicApprovalReview } from '../workspace/CorporateActionClassicWorkspace';
 import { classicSelection, groupClassicActionRows } from '../workspace/corporateActionClassicModel';
-import { decisionEvidence, historyDecisionLabel, ImportDecisionDetails } from '../workspace/importDecision';
+import { decisionEvidence, EventDateIdentityDetails, historyDecisionLabel, ImportDecisionDetails } from '../workspace/importDecision';
 import { confirmationForReview } from '../workflow/approvalConfirmation';
 import { applyReviewedCorporateActionBatches } from '../legacy/corporateActionImportOperations';
 
@@ -125,5 +125,57 @@ describe('stored import decisions in the normal workflow', () => {
     expect(decisionEvidence(row)).toBe('');
     delete row.decision;
     expect(renderToStaticMarkup(<ImportDecisionDetails row={row} ready={false} />)).toBe('');
+  });
+});
+
+describe('CA-02A event-date identity details', () => {
+  const identity = (isin: string | null) => ({
+    exchange: 'BSE', officialCode: '505196', symbol: 'TIL', isin, securityClass: null,
+    settlementSeries: 'ROLLING', validFrom: null, validTo: null,
+  });
+  const base = {
+    ruleVersion: 'CA_EVENT_DATE_IDENTITY_V1' as const, secondaryBlockers: [], missingEvidence: [],
+    evidenceExamined: [], effectiveDate: '2026-04-20', claimed: identity('INE806C01018'), resolved: null,
+    candidates: [], inputFingerprint: 'f'.repeat(64), priceAvailability: 'NOT_ASSESSED' as const,
+    financialEligibility: 'NOT_ASSESSED' as const, responsibleParty: 'Identity reviewer',
+    nextAction: 'Compare the candidate securities.', retryTrigger: 'Dated official evidence identifies one security',
+  };
+
+  it('stays silent without a result and keeps identity apart from price and approval', () => {
+    const row = split();
+    expect(renderToStaticMarkup(<EventDateIdentityDetails row={row} />)).toBe('');
+    row.eventDateIdentity = {
+      ...base, status: 'VERIFIED', primaryReason: 'IDENTITY_VERIFIED', resolved: identity('INE806C01018'),
+      determinationReason: 'Dated official evidence identifies one security.',
+      evidenceExamined: [{
+        evidenceId: 'corporate_action_import_evidence:9', role: 'PROOF', authority: 'OFFICIAL_EXCHANGE',
+        source: 'BSE_API', sourceId: 'https://api.bseindia.com/x', reference: 'ref', sha256: 'c'.repeat(64),
+        evidenceDate: '2026-04-10', rowLocator: 'id:9', validFrom: '2026-04-20', validTo: '2026-04-21',
+      }],
+    };
+    const html = renderToStaticMarkup(<ImportDecisionDetails row={row} ready={false} />);
+    expect(html).toContain('Event-date identity verified');
+    expect(html).toContain('505196');
+    expect(html).toContain('c'.repeat(64));
+    expect(html).toContain('Price availability and approval eligibility are checked separately.');
+    expect(row.decision!.financialEligibility).toBe('NOT_ASSESSED');
+  });
+
+  it('explains an unresolved identity with blockers, missing evidence, owner and retry', () => {
+    const row = split();
+    row.eventDateIdentity = {
+      ...base, status: 'AMBIGUOUS', primaryReason: 'IDENTITY_AMBIGUOUS',
+      secondaryBlockers: ['LEGACY_NUMERIC_CODE', 'CURRENT_IDENTITY_ONLY'],
+      missingEvidence: ['Dated official record that identifies one owner on the effective date'],
+      determinationReason: 'More than one security could own the notice identifiers.',
+      candidates: [identity(null), { ...identity(null), symbol: 'TILPP', officialCode: '890237' }],
+    };
+    const html = renderToStaticMarkup(<EventDateIdentityDetails row={row} />);
+    for (const text of ['More than one security could own this event', 'Legacy numeric security code',
+      'Only current identity is on file', 'Dated official record that identifies one owner',
+      'Candidates only, not owners', 'TILPP', 'Identity reviewer', 'Dated official evidence identifies one security']) {
+      expect(html).toContain(text);
+    }
+    expect(html).not.toContain('Verified security');
   });
 });

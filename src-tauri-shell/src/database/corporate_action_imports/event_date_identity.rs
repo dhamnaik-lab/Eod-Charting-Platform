@@ -1,0 +1,704 @@
+//! CA-02A read-only evidence collection for event-date identity.
+//!
+//! Queries saved evidence only. No fetch, write, migration, approval, identity
+//! change, price read or adjusted work happens here. The India plugin owns the
+//! rules; this module only maps stored rows to its input.
+//!
+//! Proof-grade evidence in this slice:
+//! - an official NSE/BSE notice row captured on or before its own ex-date, and
+//! - the retained official NSE symbol-change source (hash-checked bytes).
+//!
+//! Everything else (current instruments, local identity or ISIN history, and
+//! notices captured after the event) only nominates candidates.
+use super::*;
+use eod_plugin_india_ca::event_date_identity::{
+    determine, settlement_series_for, sha256_hex, Authority, Claim, Determination, Dimension,
+    Input, Observation, Provenance, Transition,
+};
+use std::collections::BTreeSet;
+
+const MAX_SOURCE_BYTES: usize = 2_000_000;
+const MAX_CHAIN_MEMBERS: usize = 64;
+
+/// The only import fields identity verification reads.
+pub(super) struct Subject<'a> {
+    pub id: i64,
+    pub exchange: &'a str,
+    pub symbol: Option<&'a str>,
+    pub isin: Option<&'a str>,
+    pub bse_scrip_code: Option<&'a str>,
+    pub ex_date: Option<&'a str>,
+}
+
+impl<'a> Subject<'a> {
+    pub(super) fn of(row: &'a CorporateActionImportRow) -> Self {
+        Self {
+            id: row.id,
+            exchange: &row.exchange,
+            symbol: row.symbol.as_deref(),
+            isin: row.isin.as_deref(),
+            bse_scrip_code: row.bse_scrip_code.as_deref(),
+            ex_date: row.ex_date.as_deref(),
+        }
+    }
+}
+
+/// Retained official NSE symbol-change source, accepted only when its URL,
+/// size, digest and parsing all hold.
+pub(super) struct ChainSource {
+    id: i64,
+    url: String,
+    digest: String,
+    captured: String,
+    rows: Vec<(String, String, String, u64)>,
+}
+
+fn columns(c: &Connection, table: &str) -> AppResult<HashSet<String>> {
+    // Older databases may lack a table or column. Absence means no evidence.
+    let mut statement = c
+        .prepare("SELECT name FROM pragma_table_info(?)")
+        .map_err(|e| e.to_string())?;
+    let names = statement
+        .query_map([table], |r| r.get::<_, String>(0))
+        .map_err(|e| e.to_string())?
+        .collect::<Result<_, _>>()
+        .map_err(|e| e.to_string())?;
+    Ok(names)
+}
+
+fn has(columns: &HashSet<String>, names: &[&str]) -> bool {
+    names.iter().all(|name| columns.contains(*name))
+}
+
+fn day(value: &str) -> Option<String> {
+    let text = value.trim().get(..10)?;
+    NaiveDate::parse_from_str(text, "%Y-%m-%d")
+        .ok()
+        .map(|_| text.to_string())
+}
+
+fn upper(value: Option<&str>) -> Option<String> {
+    value
+        .map(|text| text.trim().to_ascii_uppercase())
+        .filter(|text| !text.is_empty())
+}
+
+pub(super) fn load_chain_source(c: &Connection) -> AppResult<Option<ChainSource>> {
+    if !has(
+        &columns(c, "corporate_action_symbol_chain_sources")?,
+        &["id", "source_url", "source_hash", "raw_csv", "captured_at"],
+    ) {
+        return Ok(None);
+    }
+    let stored = c
+        .query_row(
+            "SELECT id,source_url,source_hash,raw_csv,captured_at
+             FROM corporate_action_symbol_chain_sources ORDER BY id DESC LIMIT 1",
+            [],
+            |r| {
+                Ok((
+                    r.get::<_, i64>(0)?,
+                    r.get::<_, String>(1)?,
+                    r.get::<_, String>(2)?,
+                    r.get::<_, Vec<u8>>(3)?,
+                    r.get::<_, String>(4)?,
+                ))
+            },
+        )
+        .optional()
+        .map_err(|e| e.to_string())?;
+    let Some((id, url, digest, bytes, captured)) = stored else {
+        return Ok(None);
+    };
+    let official = super::super::official_source_urls::validate_nse_official_source_url(&url)
+        .is_ok()
+        && reqwest::Url::parse(&url)
+            .is_ok_and(|u| u.scheme() == "https" && u.path().ends_with("/symbolchange.csv"));
+    if !official
+        || bytes.len() > MAX_SOURCE_BYTES
+        || sha256_hex(&bytes) != digest
+        || day(&captured).is_none()
+    {
+        return Ok(None);
+    }
+    let Ok(rows) = super::super::nse_identity_imports::parse_ca_symbol_change_source(&bytes) else {
+        return Ok(None);
+    };
+    Ok(Some(ChainSource {
+        id,
+        url,
+        digest,
+        captured,
+        rows,
+    }))
+}
+
+fn official_notices(c: &Connection, s: &Subject<'_>) -> AppResult<Vec<Observation>> {
+    let (Some(ex_date), true) = (
+        s.ex_date.and_then(day),
+        has(
+            &columns(c, "corporate_action_import_evidence")?,
+            &[
+                "source_code",
+                "source_locator",
+                "captured_at",
+                "symbol_seen",
+                "isin_seen",
+                "event_date_seen",
+                "raw_reference",
+                "note",
+            ],
+        ),
+    ) else {
+        return Ok(Vec::new());
+    };
+    let mut statement = c
+        .prepare_cached(
+            "SELECT id,source_code,source_locator,captured_at,symbol_seen,isin_seen,
+                    event_date_seen,raw_reference,note
+             FROM corporate_action_import_evidence WHERE import_id=? ORDER BY id",
+        )
+        .map_err(|e| e.to_string())?;
+    let rows = statement
+        .query_map([s.id], |r| {
+            Ok((
+                r.get::<_, i64>(0)?,
+                r.get::<_, String>(1)?,
+                r.get::<_, Option<String>>(2)?,
+                r.get::<_, String>(3)?,
+                r.get::<_, Option<String>>(4)?,
+                r.get::<_, Option<String>>(5)?,
+                r.get::<_, Option<String>>(6)?,
+                r.get::<_, Option<String>>(7)?,
+                r.get::<_, Option<String>>(8)?,
+            ))
+        })
+        .map_err(|e| e.to_string())?
+        .collect::<Result<Vec<_>, _>>()
+        .map_err(|e| e.to_string())?;
+    let mut notices = Vec::new();
+    for (id, source, locator, captured, symbol, isin, seen_date, raw, note) in rows {
+        let (Some(locator), Some(raw), Some(symbol), Some(captured)) =
+            (locator, raw, upper(symbol.as_deref()), day(&captured))
+        else {
+            continue;
+        };
+        let trusted = match (s.exchange, source.as_str()) {
+            ("NSE", "NSE_API") => {
+                super::super::official_source_urls::validate_nse_official_source_url(&locator)
+            }
+            ("BSE", "BSE_API") => {
+                super::super::official_source_urls::validate_bse_official_source_url(&locator)
+            }
+            _ => continue,
+        };
+        // A later backfill or a row whose saved payload disagrees with its own
+        // columns is not an official statement about this event.
+        let Ok(payload) = serde_json::from_str::<Value>(&raw) else {
+            continue;
+        };
+        let field = |key: &str| upper(payload.get(key).and_then(Value::as_str));
+        if trusted.is_err()
+            || note.is_some_and(|n| n.to_lowercase().contains("backfill"))
+            || seen_date.as_deref() != Some(ex_date.as_str())
+            || payload.get("exDate").and_then(Value::as_str) != Some(ex_date.as_str())
+            || field("symbol").as_deref() != Some(symbol.as_str())
+            || field("isin") != upper(isin.as_deref())
+        {
+            continue;
+        }
+        // Only a notice already published by its ex-date identifies the
+        // security as of that date. A later capture shows current identity.
+        let prospective = captured <= ex_date;
+        let next_day = NaiveDate::parse_from_str(&ex_date, "%Y-%m-%d")
+            .ok()
+            .and_then(|d| d.succ_opt())
+            .map(|d| d.format("%Y-%m-%d").to_string());
+        notices.push(Observation {
+            evidence_id: format!("corporate_action_import_evidence:{id}"),
+            authority: Authority::OfficialExchange,
+            exchange: s.exchange.to_string(),
+            official_code: (s.exchange == "BSE")
+                .then(|| field("bseScripCode"))
+                .flatten(),
+            settlement_series: Some(settlement_series_for(s.exchange, &symbol, None).to_string()),
+            symbol: Some(symbol),
+            isin: upper(isin.as_deref()),
+            security_class: None,
+            valid_from: prospective.then(|| ex_date.clone()),
+            valid_to: prospective.then_some(next_day).flatten(),
+            provenance: Some(Provenance {
+                source,
+                source_id: locator,
+                reference: format!("corporate_action_import_evidence:{id}:raw_reference"),
+                sha256: sha256_hex(raw.as_bytes()),
+                evidence_date: captured,
+                row_locator: format!("id:{id}"),
+            }),
+        });
+    }
+    Ok(notices)
+}
+
+fn local_instruments(c: &Connection, s: &Subject<'_>) -> AppResult<Vec<Observation>> {
+    let available = columns(c, "instruments")?;
+    if !has(&available, &["symbol", "exchange", "isin"]) {
+        return Ok(Vec::new());
+    }
+    let code = if available.contains("bse_security_code") {
+        "bse_security_code"
+    } else {
+        "NULL"
+    };
+    let series = if available.contains("series") {
+        "series"
+    } else {
+        "NULL"
+    };
+    let sql = format!(
+        "SELECT symbol,isin,{code},{series} FROM instruments
+         WHERE exchange=?1 AND (symbol=?2 OR (?3 IS NOT NULL AND isin=?3)
+               OR (?4 IS NOT NULL AND ({code}=?4 OR symbol=?4)))
+         ORDER BY symbol"
+    );
+    let mut statement = c.prepare_cached(&sql).map_err(|e| e.to_string())?;
+    let rows = statement
+        .query_map(
+            params![
+                s.exchange,
+                upper(s.symbol),
+                upper(s.isin),
+                upper(s.bse_scrip_code)
+            ],
+            |r| {
+                Ok((
+                    r.get::<_, String>(0)?,
+                    r.get::<_, Option<String>>(1)?,
+                    r.get::<_, Option<String>>(2)?,
+                    r.get::<_, Option<String>>(3)?,
+                ))
+            },
+        )
+        .map_err(|e| e.to_string())?
+        .collect::<Result<Vec<_>, _>>()
+        .map_err(|e| e.to_string())?;
+    Ok(rows
+        .into_iter()
+        .map(|(symbol, isin, code, series)| Observation {
+            evidence_id: format!("instruments:{}:{symbol}", s.exchange),
+            authority: Authority::LocalRecord,
+            exchange: s.exchange.to_string(),
+            official_code: code,
+            settlement_series: Some(
+                settlement_series_for(s.exchange, &symbol, series.as_deref()).to_string(),
+            ),
+            symbol: Some(symbol),
+            isin,
+            security_class: None,
+            valid_from: None,
+            valid_to: None,
+            provenance: None,
+        })
+        .collect())
+}
+
+fn local_isin_history(c: &Connection, s: &Subject<'_>) -> AppResult<Vec<Observation>> {
+    let (Some(symbol), true) = (
+        upper(s.symbol),
+        has(
+            &columns(c, "instrument_isin_history")?,
+            &["id", "exchange", "symbol", "isin", "effective_date"],
+        ),
+    ) else {
+        return Ok(Vec::new());
+    };
+    let mut statement = c
+        .prepare_cached(
+            "SELECT id,isin,effective_date FROM instrument_isin_history
+             WHERE exchange=? AND symbol=? ORDER BY id",
+        )
+        .map_err(|e| e.to_string())?;
+    let rows = statement
+        .query_map(params![s.exchange, symbol], |r| {
+            Ok((
+                r.get::<_, i64>(0)?,
+                r.get::<_, String>(1)?,
+                r.get::<_, Option<String>>(2)?,
+            ))
+        })
+        .map_err(|e| e.to_string())?
+        .collect::<Result<Vec<_>, _>>()
+        .map_err(|e| e.to_string())?;
+    Ok(rows
+        .into_iter()
+        .map(|(id, isin, effective)| Observation {
+            evidence_id: format!("instrument_isin_history:{id}"),
+            authority: Authority::LocalRecord,
+            exchange: s.exchange.to_string(),
+            official_code: None,
+            settlement_series: Some(settlement_series_for(s.exchange, &symbol, None).to_string()),
+            symbol: Some(symbol.clone()),
+            isin: Some(isin),
+            security_class: None,
+            valid_from: effective.as_deref().and_then(day),
+            valid_to: None,
+            provenance: None,
+        })
+        .collect())
+}
+
+/// Symbol links around the notice symbol: proven ones from the retained
+/// official source, unproven ones from local identity history.
+fn symbol_links(
+    c: &Connection,
+    s: &Subject<'_>,
+    chain: Option<&ChainSource>,
+) -> AppResult<Vec<Transition>> {
+    let Some(start) = upper(s.symbol) else {
+        return Ok(Vec::new());
+    };
+    let mut local: Vec<(i64, String, String, String)> = Vec::new();
+    if has(
+        &columns(c, "instrument_identity_history")?,
+        &[
+            "id",
+            "exchange",
+            "old_symbol",
+            "new_symbol",
+            "effective_date",
+        ],
+    ) {
+        let mut statement = c
+            .prepare_cached(
+                "SELECT id,old_symbol,new_symbol,effective_date FROM instrument_identity_history
+                 WHERE exchange=?1 AND old_symbol IS NOT NULL AND new_symbol IS NOT NULL
+                   AND old_symbol<>new_symbol AND (old_symbol=?2 OR new_symbol=?2)
+                 ORDER BY id",
+            )
+            .map_err(|e| e.to_string())?;
+        // Walk outward one symbol at a time; the plugin rejects any branch.
+        let mut names = BTreeSet::from([start.clone()]);
+        let mut pending = vec![start.clone()];
+        let mut seen = BTreeSet::new();
+        while let Some(name) = pending.pop() {
+            let rows = statement
+                .query_map(params![s.exchange, name], |r| {
+                    Ok((
+                        r.get::<_, i64>(0)?,
+                        r.get::<_, String>(1)?,
+                        r.get::<_, String>(2)?,
+                        r.get::<_, String>(3)?,
+                    ))
+                })
+                .map_err(|e| e.to_string())?
+                .collect::<Result<Vec<_>, _>>()
+                .map_err(|e| e.to_string())?;
+            for row in rows {
+                for member in [&row.1, &row.2] {
+                    let member = member.trim().to_ascii_uppercase();
+                    if names.len() < MAX_CHAIN_MEMBERS && names.insert(member.clone()) {
+                        pending.push(member);
+                    }
+                }
+                if seen.insert(row.0) {
+                    local.push(row);
+                }
+            }
+        }
+    }
+    let mut links: Vec<_> = local
+        .into_iter()
+        .map(|(id, old, new, date)| Transition {
+            evidence_id: format!("instrument_identity_history:{id}"),
+            authority: Authority::LocalRecord,
+            exchange: s.exchange.to_string(),
+            dimension: Dimension::Symbol,
+            old_value: old,
+            new_value: new,
+            effective_date: date,
+            provenance: None,
+        })
+        .collect();
+    if let (Some(source), "NSE") = (chain, s.exchange) {
+        let mut names = BTreeSet::from([start]);
+        loop {
+            let before = names.len();
+            for (old, new, _, _) in &source.rows {
+                if names.len() < MAX_CHAIN_MEMBERS && (names.contains(old) || names.contains(new)) {
+                    names.insert(old.clone());
+                    names.insert(new.clone());
+                }
+            }
+            if names.len() == before {
+                break;
+            }
+        }
+        for (old, new, date, line) in &source.rows {
+            if names.contains(old) || names.contains(new) {
+                links.push(Transition {
+                    evidence_id: format!(
+                        "corporate_action_symbol_chain_sources:{}:line:{line}",
+                        source.id
+                    ),
+                    authority: Authority::OfficialExchange,
+                    exchange: "NSE".to_string(),
+                    dimension: Dimension::Symbol,
+                    old_value: old.clone(),
+                    new_value: new.clone(),
+                    effective_date: date.clone(),
+                    provenance: Some(Provenance {
+                        source: "NSE_SYMBOL_CHANGE".to_string(),
+                        source_id: source.url.clone(),
+                        reference: format!(
+                            "corporate_action_symbol_chain_sources:{}:raw_csv",
+                            source.id
+                        ),
+                        sha256: source.digest.clone(),
+                        evidence_date: day(&source.captured).unwrap_or_default(),
+                        row_locator: format!("line:{line}"),
+                    }),
+                });
+            }
+        }
+    }
+    Ok(links)
+}
+
+pub(super) fn evaluate(
+    c: &Connection,
+    s: &Subject<'_>,
+    chain: Option<&ChainSource>,
+) -> AppResult<Determination> {
+    let mut observations = official_notices(c, s)?;
+    observations.extend(local_instruments(c, s)?);
+    observations.extend(local_isin_history(c, s)?);
+    Ok(determine(&Input {
+        claim: Claim {
+            exchange: s.exchange.to_string(),
+            symbol: s.symbol.map(str::to_string),
+            isin: s.isin.map(str::to_string),
+            official_code: (s.exchange == "BSE")
+                .then(|| s.bse_scrip_code.map(str::to_string))
+                .flatten(),
+            security_class: None,
+            settlement_series: None,
+            effective_date: s.ex_date.map(str::to_string),
+        },
+        observations,
+        transitions: symbol_links(c, s, chain)?,
+    }))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use eod_plugin_india_ca::event_date_identity::Status;
+
+    // Synthetic fixtures only. They exercise the reader and prove nothing
+    // about actual historical ownership.
+    const NSE_NOTICE: &str = "https://www.nseindia.com/api/corporates-corporateActions";
+    const NSE_RENAMES: &str = "https://nsearchives.nseindia.com/content/equities/symbolchange.csv";
+
+    fn database() -> Connection {
+        let c = Connection::open_in_memory().unwrap();
+        c.execute_batch(
+            "CREATE TABLE instruments (symbol TEXT NOT NULL, exchange TEXT NOT NULL,
+               bse_security_code TEXT, isin TEXT, series TEXT, is_active INTEGER DEFAULT 1,
+               PRIMARY KEY (symbol, exchange));
+             CREATE TABLE instrument_identity_history (id INTEGER PRIMARY KEY, exchange TEXT,
+               old_symbol TEXT, new_symbol TEXT, effective_date TEXT, change_type TEXT);
+             CREATE TABLE instrument_isin_history (id INTEGER PRIMARY KEY, exchange TEXT,
+               symbol TEXT, isin TEXT, effective_date TEXT);
+             CREATE TABLE corporate_action_import_evidence (id INTEGER PRIMARY KEY,
+               import_id INTEGER, source_code TEXT, source_locator TEXT, captured_at TEXT,
+               symbol_seen TEXT, isin_seen TEXT, event_date_seen TEXT, raw_reference TEXT,
+               note TEXT);",
+        )
+        .unwrap();
+        c.execute_batch(eod_plugin_india_ca::migration::CA_CHAIN_PROOF_SCHEMA)
+            .unwrap();
+        c
+    }
+
+    fn notice(c: &Connection, import_id: i64, locator: &str, captured: &str, s: &Subject<'_>) {
+        let raw = build_import_evidence_raw_reference(
+            s.symbol,
+            s.isin,
+            s.bse_scrip_code,
+            Some("FIXTURE LIMITED"),
+            "Bonus 1:1",
+            s.ex_date,
+            None,
+        );
+        c.execute(
+            "INSERT INTO corporate_action_import_evidence
+             (import_id,source_code,source_locator,captured_at,symbol_seen,isin_seen,
+              event_date_seen,raw_reference,note) VALUES (?,?,?,?,?,?,?,?,'fixture')",
+            params![
+                import_id,
+                format!("{}_API", s.exchange),
+                locator,
+                captured,
+                s.symbol,
+                s.isin,
+                s.ex_date,
+                raw
+            ],
+        )
+        .unwrap();
+    }
+
+    fn subject<'a>(exchange: &'a str, symbol: &'a str, isin: &'a str, on: &'a str) -> Subject<'a> {
+        Subject {
+            id: 1,
+            exchange,
+            symbol: Some(symbol),
+            isin: Some(isin),
+            bse_scrip_code: None,
+            ex_date: Some(on),
+        }
+    }
+
+    fn dump(c: &Connection) -> Vec<String> {
+        let mut rows = Vec::new();
+        for table in [
+            "instruments",
+            "instrument_identity_history",
+            "instrument_isin_history",
+            "corporate_action_import_evidence",
+            "corporate_action_symbol_chain_sources",
+        ] {
+            let count: i64 = c
+                .query_row(&format!("SELECT count(*) FROM {table}"), [], |r| r.get(0))
+                .unwrap();
+            rows.push(format!("{table}:{count}"));
+        }
+        rows.push(format!("changes:{}", c.total_changes()));
+        rows
+    }
+
+    #[test]
+    fn ca02a_prospective_official_notice_verifies_and_later_capture_does_not() {
+        let c = database();
+        let s = subject("NSE", "FIXCO", "INE000A01010", "2026-12-18");
+        c.execute(
+            "INSERT INTO instruments (symbol,exchange,isin) VALUES ('FIXCO','NSE','INE000A01010')",
+            [],
+        )
+        .unwrap();
+        // Current identity alone never establishes the event-date owner.
+        let current_only = evaluate(&c, &s, None).unwrap();
+        assert_eq!(current_only.status, Status::MissingEvidence);
+        assert!(current_only
+            .secondary_blockers
+            .contains(&"CURRENT_IDENTITY_ONLY".to_string()));
+
+        notice(&c, 2, NSE_NOTICE, "2026-12-30T04:00:00Z", &s);
+        notice(&c, 1, NSE_NOTICE, "2026-12-30T04:00:00Z", &s);
+        let late = evaluate(&c, &s, None).unwrap();
+        assert_eq!(late.status, Status::MissingEvidence);
+
+        notice(
+            &c,
+            1,
+            "https://example.invalid/notice",
+            "2026-12-10T04:00:00Z",
+            &s,
+        );
+        assert_eq!(
+            evaluate(&c, &s, None).unwrap().status,
+            Status::MissingEvidence
+        );
+
+        notice(&c, 1, NSE_NOTICE, "2026-12-10T04:00:00Z", &s);
+        let before = dump(&c);
+        let verified = evaluate(&c, &s, None).unwrap();
+        assert_eq!(verified.status, Status::Verified);
+        let proof = verified
+            .evidence_examined
+            .iter()
+            .find(|e| e.role == "PROOF")
+            .unwrap();
+        assert_eq!(proof.source.as_deref(), Some("NSE_API"));
+        assert_eq!(proof.sha256.as_ref().unwrap().len(), 64);
+        assert_eq!(proof.valid_from.as_deref(), Some("2026-12-18"));
+        assert_eq!(proof.valid_to.as_deref(), Some("2026-12-19"));
+        // Repeat reads are identical and write nothing.
+        assert_eq!(verified, evaluate(&c, &s, None).unwrap());
+        assert_eq!(before, dump(&c));
+    }
+
+    #[test]
+    fn ca02a_rename_needs_the_retained_official_source() {
+        let c = database();
+        c.execute_batch(
+            "INSERT INTO instruments (symbol,exchange,isin) VALUES ('NEWCO','NSE','INE111B01012');
+             INSERT INTO instrument_identity_history (exchange,old_symbol,new_symbol,effective_date,change_type)
+             VALUES ('NSE','OLDCO','NEWCO','2022-07-29','SYMBOL_CHANGE');",
+        )
+        .unwrap();
+        let s = subject("NSE", "NEWCO", "INE111B01012", "2016-09-01");
+        let local_only = evaluate(&c, &s, load_chain_source(&c).unwrap().as_ref()).unwrap();
+        assert_eq!(local_only.status, Status::UnverifiedTransition);
+        assert!(local_only
+            .secondary_blockers
+            .contains(&"SYMBOL_RENAME_PROOF".to_string()));
+
+        let csv = b"Company,Old Symbol,New Symbol,Effective Date\nFIXTURE LIMITED,OLDCO,NEWCO,29-JUL-2022\n";
+        c.execute(
+            "INSERT INTO corporate_action_symbol_chain_sources (source_url,source_hash,raw_csv,captured_at)
+             VALUES (?,?,?, '2026-12-20 10:00:00')",
+            params![NSE_RENAMES, sha256_hex(csv), csv.as_slice()],
+        )
+        .unwrap();
+        let chain = load_chain_source(&c).unwrap();
+        assert!(chain.is_some());
+        // The rename is proven, but no dated record proves the ISIN in 2016.
+        let renamed = evaluate(&c, &s, chain.as_ref()).unwrap();
+        assert_eq!(renamed.status, Status::MissingEvidence);
+        assert!(renamed
+            .evidence_examined
+            .iter()
+            .any(|e| e.role == "TRANSITION" && e.row_locator.as_deref() == Some("line:2")));
+        assert!(renamed.missing_evidence.iter().any(|m| m.contains("ISIN")));
+
+        // Tampered bytes are not evidence.
+        c.execute(
+            "UPDATE corporate_action_symbol_chain_sources SET source_hash='00'",
+            [],
+        )
+        .unwrap();
+        assert!(load_chain_source(&c).unwrap().is_none());
+    }
+
+    #[test]
+    fn ca02a_bse_ordinary_and_partly_paid_and_older_databases() {
+        let c = database();
+        c.execute_batch(
+            "INSERT INTO instruments (symbol,exchange,bse_security_code,isin) VALUES
+               ('TIL','BSE','505196','INE806C01018'),
+               ('TILPP','BSE','890237','IN9806C01016'),
+               ('TIL#','BSE',NULL,'INE806C01018');",
+        )
+        .unwrap();
+        let mut s = subject("BSE", "TIL", "INE806C01018", "2026-04-20");
+        s.bse_scrip_code = Some("505196");
+        let candidates = evaluate(&c, &s, None).unwrap();
+        assert_eq!(candidates.status, Status::MissingEvidence);
+        // The T+0 line and the partly paid security never become the owner.
+        assert!(candidates
+            .candidates
+            .iter()
+            .all(|i| i.symbol.as_deref() != Some("TILPP")));
+
+        let mut mixed = subject("BSE", "TIL", "IN9806C01016", "2026-04-20");
+        mixed.bse_scrip_code = Some("505196");
+        assert_ne!(evaluate(&c, &mixed, None).unwrap().status, Status::Verified);
+
+        // A database without the evidence tables still answers.
+        let old = Connection::open_in_memory().unwrap();
+        let result = evaluate(&old, &s, load_chain_source(&old).unwrap().as_ref()).unwrap();
+        assert_eq!(result.status, Status::MissingEvidence);
+        assert_eq!(result.financial_eligibility, "NOT_ASSESSED");
+    }
+}
