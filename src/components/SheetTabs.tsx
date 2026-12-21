@@ -1,7 +1,48 @@
-import { useState, type CSSProperties } from 'react';
+import { useEffect, useRef, useState, type CSSProperties } from 'react';
 
 import { useChartStore } from '@/store/chartStore';
 import type { Sheet } from '@/store/chartStoreTypes';
+
+export interface SheetPopoverRect {
+  left: number;
+  top: number;
+  bottom: number;
+}
+
+export interface SheetPopoverPosition {
+  left: number;
+  bottom: number;
+}
+
+const SHEET_POPOVER_WIDTH = 292;
+const SHEET_POPOVER_ESTIMATED_HEIGHT = 148;
+const SHEET_POPOVER_MARGIN = 8;
+const SHEET_POPOVER_GAP = 6;
+
+export function computeSheetPopoverPosition(
+  anchorRect: SheetPopoverRect | null,
+  viewportWidth: number,
+  viewportHeight: number,
+): SheetPopoverPosition {
+  const safeWidth = Number.isFinite(viewportWidth) && viewportWidth > 0 ? viewportWidth : 1200;
+  const safeHeight = Number.isFinite(viewportHeight) && viewportHeight > 0 ? viewportHeight : 800;
+  const maxLeft = Math.max(SHEET_POPOVER_MARGIN, safeWidth - SHEET_POPOVER_WIDTH - SHEET_POPOVER_MARGIN);
+  const maxBottom = Math.max(SHEET_POPOVER_MARGIN, safeHeight - SHEET_POPOVER_ESTIMATED_HEIGHT - SHEET_POPOVER_MARGIN);
+
+  if (!anchorRect) {
+    return { left: SHEET_POPOVER_MARGIN, bottom: 38 };
+  }
+
+  const desiredLeft = Number.isFinite(anchorRect.left) ? anchorRect.left : SHEET_POPOVER_MARGIN;
+  const desiredBottom = Number.isFinite(anchorRect.top)
+    ? safeHeight - anchorRect.top + SHEET_POPOVER_GAP
+    : 38;
+
+  return {
+    left: Math.min(Math.max(SHEET_POPOVER_MARGIN, Math.round(desiredLeft)), maxLeft),
+    bottom: Math.min(Math.max(SHEET_POPOVER_MARGIN, Math.round(desiredBottom)), maxBottom),
+  };
+}
 
 interface SheetTabsProps {
   tabId?: string;
@@ -19,11 +60,44 @@ export function SheetTabs({ tabId, inline = false }: SheetTabsProps) {
   const deleteSheet = useChartStore((state) => state.deleteSheet);
   const renameSheet = useChartStore((state) => state.renameSheet);
   const saveCurrentAsSheet = useChartStore((state) => state.saveCurrentAsSheet);
+  const sheetBarRef = useRef<HTMLDivElement | null>(null);
+  const popoverRef = useRef<HTMLDivElement | null>(null);
   const [sheetDialog, setSheetDialog] = useState<SheetDialogState | null>(null);
+
+  useEffect(() => {
+    if (!sheetDialog) {
+      return;
+    }
+
+    const onMouseDown = (event: MouseEvent) => {
+      if (popoverRef.current && event.target instanceof Node && !popoverRef.current.contains(event.target)) {
+        setSheetDialog(null);
+      }
+    };
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') {
+        event.preventDefault();
+        setSheetDialog(null);
+      }
+    };
+    window.addEventListener('mousedown', onMouseDown);
+    window.addEventListener('keydown', onKeyDown);
+    return () => {
+      window.removeEventListener('mousedown', onMouseDown);
+      window.removeEventListener('keydown', onKeyDown);
+    };
+  }, [sheetDialog]);
 
   if (!tabId || !activeTab) {
     return null;
   }
+
+  const resolvePopoverPosition = (): SheetPopoverPosition =>
+    computeSheetPopoverPosition(
+      sheetBarRef.current?.getBoundingClientRect() ?? null,
+      window.innerWidth,
+      window.innerHeight,
+    );
 
   const focusTab = () => {
     activateChartTab(tabId);
@@ -47,6 +121,7 @@ function formatSheetLabel(name: string): string {
     setSheetDialog({
       mode: 'create',
       value: `${num}`,
+      position: resolvePopoverPosition(),
     });
   };
 
@@ -55,6 +130,7 @@ function formatSheetLabel(name: string): string {
       mode: 'rename',
       sheet,
       value: sheet.name,
+      position: resolvePopoverPosition(),
     });
   };
 
@@ -63,6 +139,7 @@ function formatSheetLabel(name: string): string {
       mode: 'delete',
       sheet,
       value: sheet.name,
+      position: resolvePopoverPosition(),
     });
   };
 
@@ -101,7 +178,7 @@ function formatSheetLabel(name: string): string {
 
   return (
     <>
-      <div style={inline ? inlineSheetBarStyle : sheetBarStyle}>
+      <div ref={sheetBarRef} style={inline ? inlineSheetBarStyle : sheetBarStyle}>
         <div style={sheetStripStyle(inline)} className="tab-strip-scroll">
           {sheets.map((sheet) => (
             <div
@@ -118,17 +195,19 @@ function formatSheetLabel(name: string): string {
               title="Double-click to rename. Click or press Enter/Space to load."
             >
               <span style={sheetLabelStyle(sheet.id === activeSheetId, inline)}>{formatSheetLabel(sheet.name)}</span>
-              <button
-                type="button"
-                style={sheetCloseBtnStyle(inline)}
-                onClick={(event) => {
-                  event.stopPropagation();
-                  handleDelete(sheet);
-                }}
-                title="Delete sheet"
-              >
-                x
-              </button>
+              {sheet.id === activeSheetId ? (
+                <button
+                  type="button"
+                  style={sheetCloseBtnStyle(inline)}
+                  onClick={(event) => {
+                    event.stopPropagation();
+                    handleDelete(sheet);
+                  }}
+                  title="Delete sheet"
+                >
+                  x
+                </button>
+              ) : null}
             </div>
           ))}
             <button
@@ -142,71 +221,92 @@ function formatSheetLabel(name: string): string {
         </div>
       </div>
       {sheetDialog ? (
-        <div style={dialogBackdropStyle} onMouseDown={closeDialog}>
-          <div style={dialogPanelStyle} onMouseDown={(event) => event.stopPropagation()}>
-            {sheetDialog.mode === 'delete' ? (
-              <>
-                <div style={dialogTitleStyle}>Delete Sheet</div>
-                <div style={dialogBodyStyle}>
-                  Delete <strong>{sheetDialog.sheet?.name ?? 'this sheet'}</strong>? This only removes the saved sheet entry for
-                  the current chart window.
-                </div>
-                <div style={dialogActionsStyle}>
-                  <button type="button" style={dialogButtonStyle} onClick={closeDialog}>
-                    Cancel
-                  </button>
-                  <button type="button" style={dialogDangerButtonStyle} onClick={handleConfirmDelete}>
-                    Delete
-                  </button>
-                </div>
-              </>
-            ) : (
-              <>
-                <div style={dialogTitleStyle}>{sheetDialog.mode === 'create' ? 'New Sheet' : 'Rename Sheet'}</div>
-                <label style={dialogLabelStyle}>
-                  <span>{sheetDialog.mode === 'create' ? 'Plain candle sheet name' : 'Rename sheet'}</span>
-                  <input
-                    autoFocus
-                    value={sheetDialog.value}
-                    onChange={(event) =>
-                      setSheetDialog((current) =>
-                        current && current.mode !== 'delete'
-                          ? {
-                              ...current,
-                              value: event.target.value,
-                            }
-                          : current,
-                      )
-                    }
-                    onKeyDown={(event) => {
-                      if (event.key === 'Enter') {
-                        event.preventDefault();
-                        handleSubmitSheetName();
-                      }
-                      if (event.key === 'Escape') {
-                        event.preventDefault();
-                        closeDialog();
-                      }
-                    }}
-                    style={dialogInputStyle}
-                  />
-                </label>
-                <div style={dialogActionsStyle}>
-                  <button type="button" style={dialogButtonStyle} onClick={closeDialog}>
-                    Cancel
-                  </button>
-                  <button
-                    type="button"
-                    style={dialogPrimaryButtonStyle}
-                    onClick={handleSubmitSheetName}
-                    disabled={!sheetDialog.value.trim()}
-                  >
-                    {sheetDialog.mode === 'create' ? 'Create' : 'Save'}
-                  </button>
-                </div>
-              </>
-            )}
+        <div
+          ref={popoverRef}
+          role="dialog"
+          aria-label={sheetDialog.mode === 'delete' ? 'Delete Sheet' : sheetDialog.mode === 'create' ? 'New Sheet' : 'Rename Sheet'}
+          style={sheetPopoverStyle(sheetDialog.position)}
+          onMouseDown={(event) => event.stopPropagation()}
+        >
+          <div style={popoverHeaderStyle}>
+            <div style={dialogTitleStyle}>
+              {sheetDialog.mode === 'delete' ? 'Delete Sheet' : sheetDialog.mode === 'create' ? 'New Sheet' : 'Rename Sheet'}
+            </div>
+            <button
+              type="button"
+              style={popoverCloseButtonStyle}
+              onClick={closeDialog}
+              aria-label="Close sheet dialog"
+              title="Close"
+            >
+              ×
+            </button>
           </div>
+          {sheetDialog.mode === 'delete' ? (
+            <>
+              <div style={dialogBodyStyle}>
+                Delete <strong>{sheetDialog.sheet?.name ?? 'this sheet'}</strong>? This only removes the saved sheet entry for
+                the current chart window.
+              </div>
+              <div style={dialogActionsStyle}>
+                <button type="button" style={dialogButtonStyle} onClick={closeDialog}>
+                  Cancel
+                </button>
+                <button type="button" style={dialogDangerButtonStyle} onClick={handleConfirmDelete}>
+                  Delete
+                </button>
+              </div>
+            </>
+          ) : (
+            <>
+              <label style={dialogLabelStyle}>
+                <span>{sheetDialog.mode === 'create' ? 'Plain candle sheet name' : 'Rename sheet'}</span>
+                <input
+                  autoFocus
+                  value={sheetDialog.value}
+                  onFocus={(event) => event.currentTarget.select()}
+                  onChange={(event) =>
+                    setSheetDialog((current) =>
+                      current && current.mode !== 'delete'
+                        ? {
+                            ...current,
+                            value: event.target.value,
+                          }
+                        : current,
+                    )
+                  }
+                  onKeyDown={(event) => {
+                    if (event.key === 'Enter') {
+                      event.preventDefault();
+                      handleSubmitSheetName();
+                    }
+                    if (event.key === 'Escape') {
+                      event.preventDefault();
+                      closeDialog();
+                    }
+                  }}
+                  autoComplete="off"
+                  autoCorrect="off"
+                  autoCapitalize="off"
+                  spellCheck={false}
+                  style={dialogInputStyle}
+                />
+              </label>
+              <div style={dialogActionsStyle}>
+                <button type="button" style={dialogButtonStyle} onClick={closeDialog}>
+                  Cancel
+                </button>
+                <button
+                  type="button"
+                  style={dialogPrimaryButtonStyle}
+                  onClick={handleSubmitSheetName}
+                  disabled={!sheetDialog.value.trim()}
+                >
+                  {sheetDialog.mode === 'create' ? 'Create' : 'Save'}
+                </button>
+              </div>
+            </>
+          )}
         </div>
       ) : null}
     </>
@@ -231,16 +331,19 @@ type SheetDialogState =
   | {
       mode: 'create';
       value: string;
+      position: SheetPopoverPosition;
     }
   | {
       mode: 'rename';
       sheet: Sheet;
       value: string;
+      position: SheetPopoverPosition;
     }
   | {
       mode: 'delete';
       sheet: Sheet;
       value: string;
+      position: SheetPopoverPosition;
     };
 
 const sheetBarStyle: CSSProperties = {
@@ -361,73 +464,95 @@ function newSheetBtnStyle(inline: boolean): CSSProperties {
   };
 }
 
-const dialogBackdropStyle: CSSProperties = {
-  position: 'fixed',
-  inset: 0,
+function sheetPopoverStyle(position: SheetPopoverPosition): CSSProperties {
+  return {
+    position: 'fixed',
+    left: position.left,
+    bottom: position.bottom,
+    width: SHEET_POPOVER_WIDTH,
+    maxWidth: 'calc(100vw - 16px)',
+    display: 'flex',
+    flexDirection: 'column',
+    gap: 8,
+    padding: '10px 12px',
+    borderRadius: 'var(--panel-radius)',
+    border: '1px solid var(--border2)',
+    background: 'var(--bg)',
+    boxShadow: 'var(--shadow-lg)',
+    zIndex: 1200,
+  };
+}
+
+const popoverHeaderStyle: CSSProperties = {
   display: 'flex',
   alignItems: 'center',
-  justifyContent: 'center',
-  background: 'var(--overlay-bg)',
-  zIndex: 1200,
+  justifyContent: 'space-between',
+  gap: 8,
 };
 
-const dialogPanelStyle: CSSProperties = {
-  width: 360,
-  maxWidth: 'calc(100vw - 32px)',
-  display: 'flex',
-  flexDirection: 'column',
-  gap: 14,
-  padding: 18,
-  borderRadius: 'var(--panel-radius)',
-  border: '1px solid var(--border)',
-  background: 'var(--bg)',
-  boxShadow: 'var(--shadow-lg)',
+const popoverCloseButtonStyle: CSSProperties = {
+  width: 22,
+  height: 22,
+  border: 'none',
+  background: 'transparent',
+  color: 'var(--text-dim)',
+  borderRadius: 4,
+  cursor: 'pointer',
+  fontSize: 14,
+  lineHeight: 1,
+  padding: 0,
+  display: 'inline-flex',
+  alignItems: 'center',
+  justifyContent: 'center',
 };
 
 const dialogTitleStyle: CSSProperties = {
   color: 'var(--text)',
-  fontSize: 16,
+  fontSize: 12,
   fontWeight: 700,
 };
 
 const dialogBodyStyle: CSSProperties = {
   color: 'var(--text-dim)',
-  fontSize: 12,
-  lineHeight: 1.5,
+  fontSize: 11,
+  lineHeight: 1.45,
 };
 
 const dialogLabelStyle: CSSProperties = {
   display: 'flex',
   flexDirection: 'column',
-  gap: 8,
+  gap: 6,
   color: 'var(--text-dim)',
-  fontSize: 12,
+  fontSize: 11,
 };
 
 const dialogInputStyle: CSSProperties = {
   width: '100%',
-  height: 36,
+  height: 28,
   border: '1px solid var(--border2)',
   borderRadius: 'var(--control-radius)',
   background: 'var(--bg2)',
   color: 'var(--text)',
-  padding: '0 12px',
+  padding: '0 8px',
+  fontSize: 12,
   outline: 'none',
 };
 
 const dialogActionsStyle: CSSProperties = {
   display: 'flex',
   justifyContent: 'flex-end',
-  gap: 10,
+  gap: 8,
 };
 
 const dialogButtonStyle: CSSProperties = {
-  minWidth: 88,
-  height: 34,
+  minWidth: 72,
+  height: 28,
   border: '1px solid var(--border)',
   borderRadius: 'var(--control-radius)',
   background: 'var(--bg3)',
   color: 'var(--text)',
+  fontSize: 11,
+  fontWeight: 600,
   cursor: 'pointer',
 };
 

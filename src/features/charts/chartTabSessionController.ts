@@ -8,6 +8,9 @@ import {
 import {
   buildActivateChartTabState,
   buildCloseChartTabState,
+  buildCloseChartTabsToRightState,
+  buildCloseOtherChartTabsState,
+  buildResetChartTabState,
   createChartTabWorkspaceState,
   duplicateChartTabWorkspaceState,
   shouldHydrateChartTab,
@@ -44,6 +47,9 @@ export interface ChartTabSessionController {
   activateChartTab: (tabId: string) => void;
   toggleChartMaximize: (tabId: string) => void;
   closeChartTab: (tabId: string) => void;
+  closeOtherChartTabs: (tabId: string) => void;
+  closeChartTabsToRight: (tabId: string) => void;
+  resetChartTab: (tabId: string) => void;
   loadWorkspaceFromLayout: (layoutData: string) => void;
 }
 
@@ -289,7 +295,37 @@ export function createChartTabSessionController(
       }
     },
     closeChartTab: (tabId) => {
+      if (deps.getState().chartTabs.length <= 1) {
+        return;
+      }
       deps.setState((state) => ({ ...buildCloseChartTabState(state, tabId), maximizedChartTabId: null }));
+      deps.resetChartInteractionUi();
+    },
+    closeOtherChartTabs: (tabId) => {
+      const current = deps.getState();
+      const nextState = buildCloseOtherChartTabsState(current, tabId);
+      if (nextState === current) {
+        return;
+      }
+      deps.setState({ ...nextState, maximizedChartTabId: null });
+      deps.resetChartInteractionUi();
+    },
+    closeChartTabsToRight: (tabId) => {
+      const current = deps.getState();
+      const nextState = buildCloseChartTabsToRightState(current, tabId);
+      if (nextState === current) {
+        return;
+      }
+      deps.setState({ ...nextState, maximizedChartTabId: null });
+      deps.resetChartInteractionUi();
+    },
+    resetChartTab: (tabId) => {
+      const current = deps.getState();
+      const nextState = buildResetChartTabState(current, tabId);
+      if (nextState === current) {
+        return;
+      }
+      deps.setState({ ...nextState, maximizedChartTabId: null });
       deps.resetChartInteractionUi();
     },
     loadWorkspaceFromLayout: (layoutData) => {

@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { getActiveChartTab, useChartStore } from '@/store/chartStore';
 import { countVisibleBars } from '@/engine/ScaleManager';
+import { formatVisibleDateRange } from '@/features/charts/chartScrollbarModel';
 import { formatTimeForExchange } from '@/plugins/exchangeProfiles';
 
 export function StatusBar() {
@@ -12,6 +13,9 @@ export function StatusBar() {
   const downloadProgress = useChartStore((state) => state.downloadProgress);
   const workspaceAutosaveError = useChartStore((state) => state.workspaceAutosaveError);
   const visibleBarCount = activeTab ? countVisibleBars(activeTab.viewport, activeTab.displayBars.length) : 0;
+  const visibleDateRangeLabel = activeTab
+    ? formatVisibleDateRange(activeTab.displayBars, activeTab.viewport, visibleBarCount)
+    : null;
 
   const dbName = isDatabaseTransitioning
     ? (databaseTransitionMessage ?? 'Opening DB...')
@@ -76,11 +80,19 @@ export function StatusBar() {
         )}
 
         <span style={badgeStyle}>
-          <span style={{ fontFamily: 'var(--font-mono)', color: 'var(--text)' }}>
+          <span style={{ fontFamily: 'var(--font-mono)', fontVariantNumeric: 'tabular-nums', color: 'var(--text)' }}>
             {visibleBarCount}
           </span>
           <span style={{ color: 'var(--text-dim)', fontSize: 10 }}>{visibleBarCount === 1 ? 'bar' : 'bars'}</span>
         </span>
+
+        {visibleDateRangeLabel ? (
+          <span style={badgeStyle} title="Visible chart date range">
+            <span style={{ fontFamily: 'var(--font-mono)', fontVariantNumeric: 'tabular-nums', color: 'var(--text)', fontSize: 10.5 }}>
+              {visibleDateRangeLabel}
+            </span>
+          </span>
+        ) : null}
 
         <ExchangeClock exchange={activeTab?.instrument?.exchange} />
       </div>

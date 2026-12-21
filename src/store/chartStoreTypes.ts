@@ -189,6 +189,9 @@ export interface ChartStoreState {
   activateChartTab: (tabId: string) => void;
   toggleChartMaximize: (tabId: string) => void;
   closeChartTab: (tabId: string) => void;
+  closeOtherChartTabs: (tabId: string) => void;
+  closeChartTabsToRight: (tabId: string) => void;
+  resetChartTab: (tabId: string) => void;
   loadInstrument: (
     key: InstrumentKey,
     meta?: InstrumentSummary | null,

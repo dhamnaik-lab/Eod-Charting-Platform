@@ -375,11 +375,6 @@ export function buildAppMenuBar(
   return menus;
 }
 
-export function formatTitleBarContext(activeDatabasePath: string | null | undefined): string {
-  if (!activeDatabasePath) {
-    return 'EOD Chart';
-  }
-  const normalized = activeDatabasePath.replace(/\\/g, '/').replace(/\/+$/, '');
-  const folderName = normalized.split('/').filter(Boolean).pop();
-  return folderName ? `EOD Chart — ${folderName}` : 'EOD Chart';
+export function formatTitleBarContext(_activeDatabasePath?: string | null): string {
+  return 'EOD Chart';
 }

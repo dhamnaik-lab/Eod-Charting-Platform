@@ -91,6 +91,109 @@ function appendRecentSymbol(symbol: InstrumentSummary): void {
   } catch {}
 }
 
+export interface CommandPaletteTextEditState {
+  query: string;
+  caretIndex: number;
+  selectionAll: boolean;
+}
+
+export interface CommandPaletteTextEditResult extends CommandPaletteTextEditState {
+  handled: boolean;
+}
+
+export function sanitizeSearchPasteText(raw: string): string {
+  return raw
+    .replace(/[\r\n\t]+/g, ' ')
+    .replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F]/g, '')
+    .replace(/ {2,}/g, ' ')
+    .trim();
+}
+
+export function applyCommandPaletteTextEdit(
+  state: CommandPaletteTextEditState,
+  event: { key: string; ctrlKey: boolean; metaKey: boolean; altKey: boolean },
+): CommandPaletteTextEditResult {
+  const caret = Math.max(0, Math.min(state.query.length, state.caretIndex));
+  const hasModifier = event.ctrlKey || event.metaKey;
+
+  if (hasModifier && event.key.toLowerCase() === 'a') {
+    return {
+      handled: true,
+      query: state.query,
+      caretIndex: state.query.length,
+      selectionAll: state.query.length > 0,
+    };
+  }
+
+  if (event.key === 'Backspace') {
+    if (state.selectionAll) {
+      return { handled: true, query: '', caretIndex: 0, selectionAll: false };
+    }
+    if (caret === 0) {
+      return { handled: true, query: state.query, caretIndex: 0, selectionAll: false };
+    }
+    const before = state.query.slice(0, caret);
+    const after = state.query.slice(caret);
+    if (hasModifier) {
+      const nextBefore = before.replace(/\s+$/, '').replace(/\S+$/, '');
+      return { handled: true, query: nextBefore + after, caretIndex: nextBefore.length, selectionAll: false };
+    }
+    return { handled: true, query: before.slice(0, -1) + after, caretIndex: caret - 1, selectionAll: false };
+  }
+
+  if (event.key === 'Delete') {
+    if (state.selectionAll) {
+      return { handled: true, query: '', caretIndex: 0, selectionAll: false };
+    }
+    if (caret >= state.query.length) {
+      return { handled: true, query: state.query, caretIndex: caret, selectionAll: false };
+    }
+    const before = state.query.slice(0, caret);
+    const after = state.query.slice(caret);
+    if (hasModifier) {
+      const nextAfter = after.replace(/^\s+/, '').replace(/^\S+/, '');
+      return { handled: true, query: before + nextAfter, caretIndex: caret, selectionAll: false };
+    }
+    return { handled: true, query: before + after.slice(1), caretIndex: caret, selectionAll: false };
+  }
+
+  if (event.key === 'ArrowLeft') {
+    return {
+      handled: true,
+      query: state.query,
+      caretIndex: state.selectionAll ? 0 : Math.max(0, caret - 1),
+      selectionAll: false,
+    };
+  }
+
+  if (event.key === 'ArrowRight') {
+    return {
+      handled: true,
+      query: state.query,
+      caretIndex: state.selectionAll ? state.query.length : Math.min(state.query.length, caret + 1),
+      selectionAll: false,
+    };
+  }
+
+  if (event.key === 'Home' && !hasModifier && state.query.length > 0) {
+    return { handled: true, query: state.query, caretIndex: 0, selectionAll: false };
+  }
+
+  if (event.key === 'End' && !hasModifier && state.query.length > 0) {
+    return { handled: true, query: state.query, caretIndex: state.query.length, selectionAll: false };
+  }
+
+  if (event.key.length === 1 && !hasModifier && !event.altKey) {
+    if (state.selectionAll) {
+      return { handled: true, query: event.key, caretIndex: 1, selectionAll: false };
+    }
+    const nextQuery = state.query.slice(0, caret) + event.key + state.query.slice(caret);
+    return { handled: true, query: nextQuery, caretIndex: caret + 1, selectionAll: false };
+  }
+
+  return { handled: false, query: state.query, caretIndex: caret, selectionAll: state.selectionAll };
+}
+
 function isEditableKeyboardTarget(target: EventTarget | null): boolean {
   if (!target || !(target instanceof HTMLElement)) {
     return false;
@@ -100,7 +203,8 @@ function isEditableKeyboardTarget(target: EventTarget | null): boolean {
     target.tagName === 'TEXTAREA' ||
     target.tagName === 'SELECT' ||
     target.isContentEditable ||
-    Boolean(target.closest('[role="dialog"] input, [role="dialog"] textarea, [contenteditable="true"]'))
+    target.getAttribute('role') === 'textbox' ||
+    Boolean(target.closest('[role="textbox"], [role="dialog"] input, [role="dialog"] textarea, [contenteditable="true"]'))
   );
 }
 
@@ -124,12 +228,15 @@ export function CommandPalette() {
   });
 
   const [query, setQuery] = useState('');
+  const [caretIndex, setCaretIndex] = useState(0);
+  const [selectionAll, setSelectionAll] = useState(false);
+  const [searchFocused, setSearchFocused] = useState(false);
   const [availableExchanges, setAvailableExchanges] = useState<string[]>([]);
   const [exchangeFilter, setExchangeFilter] = useState<string>('all');
   const [recentSymbols, setRecentSymbols] = useState<InstrumentSummary[]>([]);
   const [selectedIndex, setSelectedIndex] = useState(0);
   const [, setPluginHostRevision] = useState(0);
-  const inputRef = useRef<HTMLInputElement>(null);
+  const inputRef = useRef<HTMLDivElement>(null);
   const dialogRef = useRef<HTMLDivElement>(null);
   useDialogFocus(dialogRef, () => setOpen(false), true, open);
   const itemRefs = useRef<Array<HTMLButtonElement | null>>([]);
@@ -145,6 +252,8 @@ export function CommandPalette() {
   useEffect(() => {
     if (open) {
       setQuery('');
+      setCaretIndex(0);
+      setSelectionAll(false);
       setSelectedIndex(0);
       setExchangeFilter('all');
       setRecentSymbols(readStoredRecentSymbols());
@@ -319,34 +428,112 @@ export function CommandPalette() {
     }
   };
 
-  const handleInputKeyDown = (e: React.KeyboardEvent<HTMLInputElement>) => {
+  const handleInputKeyDown = (e: React.KeyboardEvent<HTMLDivElement>) => {
     const maxIndex = Math.max(0, allResults.length - 1);
     if (e.key === 'Escape') {
       e.preventDefault();
       setOpen(false);
-    } else if (e.key === 'ArrowDown') {
+      return;
+    }
+    if (e.key === 'ArrowDown') {
       e.preventDefault();
       setSelectedIndex((prev) => Math.min(prev + 1, maxIndex));
-    } else if (e.key === 'ArrowUp') {
+      return;
+    }
+    if (e.key === 'ArrowUp') {
       e.preventDefault();
       setSelectedIndex((prev) => Math.max(prev - 1, 0));
-    } else if (e.key === 'PageDown') {
+      return;
+    }
+    if (e.key === 'PageDown') {
       e.preventDefault();
       setSelectedIndex((prev) => Math.min(prev + PAGE_STEP, maxIndex));
-    } else if (e.key === 'PageUp') {
+      return;
+    }
+    if (e.key === 'PageUp') {
       e.preventDefault();
       setSelectedIndex((prev) => Math.max(prev - PAGE_STEP, 0));
-    } else if (e.key === 'Home' && (query.length === 0 || e.ctrlKey)) {
+      return;
+    }
+    if (e.key === 'Home' && (query.length === 0 || e.ctrlKey)) {
       e.preventDefault();
       setSelectedIndex(0);
-    } else if (e.key === 'End' && (query.length === 0 || e.ctrlKey)) {
+      return;
+    }
+    if (e.key === 'End' && (query.length === 0 || e.ctrlKey)) {
       e.preventDefault();
       setSelectedIndex(maxIndex);
-    } else if (e.key === 'Enter') {
+      return;
+    }
+    if (e.key === 'Enter') {
       e.preventDefault();
       handleSelect(selectedIndex);
+      return;
+    }
+
+    const lowerKey = e.key.toLowerCase();
+    if ((e.ctrlKey || e.metaKey) && (lowerKey === 'v' || lowerKey === 'c' || lowerKey === 'x')) {
+      return;
+    }
+
+    const edit = applyCommandPaletteTextEdit(
+      { query, caretIndex, selectionAll },
+      { key: e.key, ctrlKey: e.ctrlKey, metaKey: e.metaKey, altKey: e.altKey },
+    );
+    if (edit.handled) {
+      e.preventDefault();
+      e.stopPropagation();
+      setCaretIndex(edit.caretIndex);
+      setSelectionAll(edit.selectionAll);
+      if (edit.query !== query) {
+        setQuery(edit.query);
+        setSelectedIndex(0);
+      }
     }
   };
+
+  const handleSearchPaste = (e: React.ClipboardEvent<HTMLDivElement>) => {
+    const cleaned = sanitizeSearchPasteText(e.clipboardData?.getData('text/plain') ?? '');
+    if (!cleaned) {
+      return;
+    }
+    e.preventDefault();
+    e.stopPropagation();
+    const clampedCaret = Math.max(0, Math.min(query.length, caretIndex));
+    const nextQuery = selectionAll
+      ? cleaned
+      : query.slice(0, clampedCaret) + cleaned + query.slice(clampedCaret);
+    const nextCaret = selectionAll ? cleaned.length : clampedCaret + cleaned.length;
+    setQuery(nextQuery);
+    setCaretIndex(nextCaret);
+    setSelectionAll(false);
+    setSelectedIndex(0);
+  };
+
+  const handleSearchCopy = (e: React.ClipboardEvent<HTMLDivElement>) => {
+    if (!selectionAll || !query) {
+      return;
+    }
+    e.preventDefault();
+    e.clipboardData?.setData('text/plain', query);
+  };
+
+  const handleSearchCut = (e: React.ClipboardEvent<HTMLDivElement>) => {
+    if (!selectionAll || !query) {
+      return;
+    }
+    e.preventDefault();
+    e.clipboardData?.setData('text/plain', query);
+    setQuery('');
+    setCaretIndex(0);
+    setSelectionAll(false);
+    setSelectedIndex(0);
+  };
+
+  const clampedCaretIndex = Math.max(0, Math.min(query.length, caretIndex));
+  const searchPlaceholder = isSymbolMode
+    ? 'Type symbol ticker or company name... (e.g. RELIANCE, AAPL, BTCUSD)'
+    : 'Type a symbol or command name... (e.g. AAPL, BTCUSD, Scanner, Settings)';
 
   return (
     <div style={overlayStyle} onMouseDown={() => setOpen(false)} onWheel={(e) => e.stopPropagation()}>
@@ -421,32 +608,54 @@ export function CommandPalette() {
           </div>
         ) : null}
 
-        {/* Search Input Box */}
+        {/* Non-TSF Search Box (avoids Windows hardware-keyboard text-suggestion bar) */}
         <div style={inputContainerStyle}>
           <span style={inputSearchIconStyle}>🔎</span>
-          <input
+          <div
             ref={inputRef}
-            value={query}
-            onChange={(e) => {
-              setQuery(e.target.value);
-              setSelectedIndex(0);
-            }}
-            onKeyDown={handleInputKeyDown}
+            role="textbox"
+            tabIndex={0}
             aria-label={isSymbolMode ? 'Search symbols' : 'Search symbols and commands'}
-            placeholder={
-              isSymbolMode
-                ? 'Type symbol ticker or company name... (e.g. RELIANCE, AAPL, BTCUSD)'
-                : 'Type a symbol or command name... (e.g. AAPL, BTCUSD, Scanner, Settings)'
-            }
-            style={inputStyle}
-            autoFocus
-          />
+            aria-multiline={false}
+            aria-autocomplete="list"
+            style={searchTextboxStyle}
+            onKeyDown={handleInputKeyDown}
+            onFocus={() => setSearchFocused(true)}
+            onBlur={() => {
+              setSearchFocused(false);
+              setSelectionAll(false);
+            }}
+            onMouseDown={() => {
+              setSelectionAll(false);
+              setCaretIndex(query.length);
+            }}
+            onPaste={handleSearchPaste}
+            onCopy={handleSearchCopy}
+            onCut={handleSearchCut}
+          >
+            {query.length === 0 ? (
+              <>
+                {searchFocused && !selectionAll ? <span aria-hidden="true" style={searchCaretStyle} /> : null}
+                <span style={searchPlaceholderStyle}>{searchPlaceholder}</span>
+              </>
+            ) : selectionAll ? (
+              <span style={searchSelectedTextStyle}>{query}</span>
+            ) : (
+              <>
+                <span>{query.slice(0, clampedCaretIndex)}</span>
+                {searchFocused ? <span aria-hidden="true" style={searchCaretStyle} /> : null}
+                <span>{query.slice(clampedCaretIndex)}</span>
+              </>
+            )}
+          </div>
           {query.length > 0 ? (
             <button
               type="button"
               style={clearQueryButtonStyle}
               onClick={() => {
                 setQuery('');
+                setCaretIndex(0);
+                setSelectionAll(false);
                 setSelectedIndex(0);
                 inputRef.current?.focus();
               }}
@@ -635,12 +844,45 @@ const inputSearchIconStyle: React.CSSProperties = {
 
 const inputStyle: React.CSSProperties = {
   flex: 1,
+  minWidth: 0,
   border: 'none',
   background: 'transparent',
   fontSize: 14,
   color: 'var(--text)',
   outline: 'none',
   fontFamily: 'inherit',
+};
+
+const searchTextboxStyle: React.CSSProperties = {
+  ...inputStyle,
+  display: 'flex',
+  alignItems: 'center',
+  minHeight: 20,
+  cursor: 'text',
+  whiteSpace: 'pre',
+  overflow: 'hidden',
+  userSelect: 'none',
+};
+
+const searchCaretStyle: React.CSSProperties = {
+  display: 'inline-block',
+  width: 1.5,
+  height: 16,
+  background: 'var(--text)',
+  verticalAlign: 'middle',
+  flexShrink: 0,
+};
+
+const searchPlaceholderStyle: React.CSSProperties = {
+  color: 'var(--text-mute)',
+  overflow: 'hidden',
+  textOverflow: 'ellipsis',
+  whiteSpace: 'nowrap',
+};
+
+const searchSelectedTextStyle: React.CSSProperties = {
+  background: 'var(--accent-soft)',
+  borderRadius: 2,
 };
 
 const clearQueryButtonStyle: React.CSSProperties = {

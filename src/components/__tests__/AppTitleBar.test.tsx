@@ -149,13 +149,13 @@ describe('Custom frameless title bar & integrated menu bar', () => {
     expect(findItemById(viewMenu.items, 'layout-tile')).toMatchObject({ checked: true });
   });
 
-  it('formats active database folder name in the title bar drag region', () => {
+  it('returns only EOD Chart without appending a database folder name', () => {
     expect(formatTitleBarContext(null)).toBe('EOD Chart');
-    expect(formatTitleBarContext('C:\\Data\\EOD DATABASE\\')).toBe('EOD Chart — EOD DATABASE');
-    expect(formatTitleBarContext('/srv/eod/NSE_2026')).toBe('EOD Chart — NSE_2026');
+    expect(formatTitleBarContext('C:\\Data\\EOD DATABASE\\')).toBe('EOD Chart');
+    expect(formatTitleBarContext('/srv/eod/NSE_2026')).toBe('EOD Chart');
   });
 
-  it('renders left menu bar, drag region, and right minimize/maximize/close buttons', () => {
+  it('renders left menu bar, centered title, drag region, and right minimize/maximize/close buttons', () => {
     const markup = renderToStaticMarkup(<AppTitleBar />);
     expect(markup).toContain('data-testid="app-titlebar"');
     expect(markup).toContain('role="menubar"');
@@ -163,10 +163,16 @@ describe('Custom frameless title bar & integrated menu bar', () => {
     expect(markup).toContain('>Database<');
     expect(markup).toContain('>Chart<');
     expect(markup).toContain('>Help<');
+    expect(markup).toContain('>EOD Chart<');
+    expect(markup).not.toContain('—');
     expect(markup).toContain('data-testid="app-titlebar-drag"');
     expect(markup).toContain('data-testid="window-control-minimize"');
     expect(markup).toContain('data-testid="window-control-maximize"');
     expect(markup).toContain('data-testid="window-control-close"');
+
+    const css = read('src/styles/global.css');
+    expect(css).toContain('left: 50%;');
+    expect(css).toContain('transform: translate(-50%, -50%);');
   });
 
   it('routes dispatched commands through the shared menuCommandRouter', () => {
