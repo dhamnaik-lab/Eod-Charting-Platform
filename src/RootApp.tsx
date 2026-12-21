@@ -1,4 +1,5 @@
 import { lazy, useEffect, useRef, useState } from 'react';
+import { AppTitleBar } from '@/components/AppTitleBar';
 import { ChartCanvas } from '@/components/ChartCanvas';
 import { discoverAndLoadExternalPlugins } from '@/plugins/pluginLoader';
 import { pluginHost } from '@/plugins/registry';
@@ -339,6 +340,7 @@ export default function RootApp() {
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', height: '100%', minHeight: 0, minWidth: 0, overflow: 'hidden', position: 'relative' }}>
+      <AppTitleBar />
       <div style={{ display: 'flex', flex: 1, minHeight: 0, minWidth: 0, overflow: 'hidden' }}>
         {uiFlags.sidebarVisible ? (
           <>
@@ -686,7 +688,10 @@ const chartChromeStyle: React.CSSProperties = {
 
 const initOverlayStyle: React.CSSProperties = {
   position: 'absolute',
-  inset: 0,
+  top: 'var(--app-titlebar-height, 32px)',
+  left: 0,
+  right: 0,
+  bottom: 0,
   display: 'grid',
   placeItems: 'center',
   background: 'var(--overlay-bg)',

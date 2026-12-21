@@ -3,6 +3,17 @@ import { registerWindowCloseHandler, useWindowStore } from '@/store/windowStore'
 import { getFloatingWindowArrowDelta } from '@/components/common/floatingWindowKeyboard';
 import { useDialogFocus } from '@/features/app/useDialogFocus';
 
+function getAppTitleBarHeight(): number {
+  if (typeof document === 'undefined' || typeof getComputedStyle !== 'function') {
+    return 0;
+  }
+  const parsed = Number.parseInt(
+    getComputedStyle(document.documentElement).getPropertyValue('--app-titlebar-height'),
+    10,
+  );
+  return Number.isFinite(parsed) && parsed > 0 ? parsed : 0;
+}
+
 interface FloatingWindowProps {
   id: string;
   children: React.ReactNode;
@@ -74,9 +85,10 @@ export function FloatingWindow({
 
       const viewportWidth = window.innerWidth;
       const viewportHeight = window.innerHeight;
+      const minTop = getAppTitleBarHeight();
 
       nextX = Math.max(-windowStateRef.current.bounds.width + 100, Math.min(nextX, viewportWidth - 100));
-      nextY = Math.max(0, Math.min(nextY, viewportHeight - 40));
+      nextY = Math.max(minTop, Math.min(nextY, viewportHeight - 40));
 
       moveWindowRef.current(idRef.current, nextX, nextY);
     }
@@ -186,7 +198,7 @@ export function FloatingWindow({
     moveWindow(
       id,
       Math.max(-bounds.width + 100, Math.min(bounds.x + delta.x, window.innerWidth - 100)),
-      Math.max(0, Math.min(bounds.y + delta.y, window.innerHeight - 40)),
+      Math.max(getAppTitleBarHeight(), Math.min(bounds.y + delta.y, window.innerHeight - 40)),
     );
   };
 
@@ -221,9 +233,9 @@ export function FloatingWindow({
   const containerStyle: React.CSSProperties = {
     position: 'fixed',
     left: isMaximized ? 0 : bounds.x,
-    top: isMaximized ? 0 : bounds.y,
+    top: isMaximized ? 'var(--app-titlebar-height, 0px)' : bounds.y,
     width: isMaximized ? '100vw' : bounds.width,
-    height: isMaximized ? '100vh' : bounds.height,
+    height: isMaximized ? 'calc(100vh - var(--app-titlebar-height, 0px))' : bounds.height,
     zIndex,
     display: windowState.isMinimized ? 'none' : 'flex',
     flexDirection: 'column',

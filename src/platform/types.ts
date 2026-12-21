@@ -360,6 +360,13 @@ export interface DesktopShellApi {
   onMenuCommand(callback: (command: string, payload?: unknown) => void): () => void;
   /** AUD-H-03: close the main window after the owner chose how to handle a running save. */
   confirmAppClose?(mode: 'now' | 'whenDone'): Promise<{ success: boolean }>;
+  /** Custom frameless window controls (Windows/Linux integrated title bar). */
+  minimizeWindow?(): Promise<{ success: boolean }>;
+  toggleWindowMaximize?(): Promise<boolean>;
+  isWindowMaximized?(): Promise<boolean>;
+  closeWindow?(): Promise<{ success: boolean }>;
+  startWindowDragging?(): Promise<{ success: boolean }>;
+  toggleWindowFullscreen?(): Promise<boolean>;
 }
 
 export type DesktopApi = Pick<
