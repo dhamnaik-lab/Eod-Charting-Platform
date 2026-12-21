@@ -1874,6 +1874,8 @@ fn main() {
             get_adjusted_eod_status,
             sync_adjusted_eod_store,
             rebuild_adjusted_eod_store,
+            retry_adjusted_eod_refresh,
+            get_adjusted_eod_coverage,
             validate_binary_parity,
             migrate_to_binary_eod,
             get_app_snapshot,

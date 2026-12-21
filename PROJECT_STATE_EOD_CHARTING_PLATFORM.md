@@ -1,5 +1,7 @@
 # Project state — source snapshot audit baseline
 
+> **22 December 2026 IST — Corporate Actions CA-03 (draft pull request, stacked on CA-02C, not merged).** [Resilient adjusted synchronization](docs/changes/2026-12-22_IST_CA_03.md): per-instrument outcomes with every count, shared faults stop the run, routing version in freshness, refresh retry without repeating approval, leftover files kept after an incomplete run, per-instrument coverage command. Raw quotations, ledger and receipts are not written. Windows acceptance pending.
+
 > **22 December 2026 IST — Corporate Actions CA-02C (draft pull request, stacked on CA-02B, not merged).** [Mixed price files](docs/changes/2026-12-22_IST_CA_02C.md): date-by-date ownership from official daily quotation rows, a reviewed and reversible read-time mapping stored as one settings row, and explicit quarantine of disputed dates. Raw `.eod` files are never written and default reading is unchanged. No real TIL date is assigned; that is Windows acceptance.
 
 > **22 December 2026 IST — Corporate Actions CA-02B (draft pull request, not merged).** Read-only [price-window resolution](docs/changes/2026-12-22_IST_CA_02B.md): rules `CA_EVENT_PRICE_WINDOW_V1`, a read-only reader and `eventPriceWindow` on exact-ID reads. Retained BSE master captures are proof for their capture date. No schema change, approval or identity change. CA-02A is merged (PR #309). Remaining phases are tracked in the [progress table](docs/changes/2026-12-22_IST_CA_PROGRESS.md). Windows acceptance pending for CA-02A and CA-02B.

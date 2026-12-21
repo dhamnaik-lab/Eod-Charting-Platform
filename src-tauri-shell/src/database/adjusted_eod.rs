@@ -32,6 +32,12 @@ use super::{
     ResolvedInstrumentContext,
 };
 
+mod resilience;
+use resilience::FailureClass;
+pub use resilience::{
+    AdjustedEodInstrumentIssue, AdjustedEodLastSyncIssues, AdjustedEodPendingRefresh,
+};
+
 pub const CANONICAL_ADJUSTED_BASIS_KEY: &str = "split_bonus_demerger_rights_v1";
 pub const CANONICAL_ADJUSTED_BASIS_LABEL: &str = "Split + Bonus + Demerger + Rights";
 pub const CANONICAL_INCLUDE_DIVIDENDS: bool = false;
@@ -101,6 +107,10 @@ pub struct AdjustedEodStatus {
     pub orphan_count: u32,
     pub total_bytes: u64,
     pub last_synced_at_utc: Option<String>,
+    /// CA-03: instruments the last synchronization could not complete.
+    pub last_sync_issues: Option<AdjustedEodLastSyncIssues>,
+    /// CA-03: targeted refreshes that failed and still wait for a retry.
+    pub pending_refresh: Vec<AdjustedEodPendingRefresh>,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -119,6 +129,59 @@ pub struct AdjustedEodSyncReport {
     pub total_bytes: u64,
     pub duration_ms: u128,
     pub errors: Vec<String>,
+    /// CA-03: instruments that need an owner review before adjustment.
+    pub symbols_blocked: u32,
+    /// CA-03: instruments that failed for a reason of their own.
+    pub symbols_failed: u32,
+    /// CA-03: instruments left with an out-of-date adjusted file after this run.
+    pub symbols_stale: u32,
+    /// CA-03: instruments left without an adjusted file after this run.
+    pub symbols_missing: u32,
+    /// CA-03: instruments not reached because the run stopped early.
+    pub symbols_not_processed: u32,
+    pub stopped_early: bool,
+    pub stop_reason: Option<String>,
+    pub orphan_removal_suppressed: bool,
+    pub issues: Vec<AdjustedEodInstrumentIssue>,
+}
+
+/// Result of a targeted refresh. It never touches approvals.
+#[derive(Debug, Clone, Serialize, Default)]
+#[serde(rename_all = "camelCase")]
+pub struct AdjustedEodRefreshReport {
+    pub requested: u32,
+    pub written: u32,
+    pub fresh: u32,
+    pub skipped_empty: u32,
+    pub removed: u32,
+    pub blocked: u32,
+    pub failed: u32,
+    pub stopped_early: bool,
+    pub stop_reason: Option<String>,
+    pub issues: Vec<AdjustedEodInstrumentIssue>,
+    pub pending_refresh: Vec<AdjustedEodPendingRefresh>,
+}
+
+/// What a chart or scan may say about one instrument's adjusted coverage.
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct AdjustedEodCoverage {
+    pub exchange: String,
+    pub symbol: String,
+    pub basis_key: String,
+    pub basis_label: String,
+    pub includes_dividends: bool,
+    /// `FRESH`, `STALE`, `MISSING`, `BLOCKED`, `FAILED`, `PENDING_REFRESH`,
+    /// `NOT_INITIALIZED` or `UNKNOWN_INSTRUMENT`.
+    pub state: String,
+    pub reason: Option<String>,
+}
+
+#[derive(Debug, Clone, serde::Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct AdjustedEodTarget {
+    pub exchange: String,
+    pub symbol: String,
 }
 
 #[derive(Debug, Clone, Default)]
@@ -189,6 +252,128 @@ pub(crate) fn rebuild_adjusted_eod_store_blocking(
     sync_adjusted_eod_for_folder(&folder_path, &connection, true)
 }
 
+/// Retry targeted refreshes (CA-03B). With no targets it retries every
+/// recorded pending refresh. It reads no approval and writes none.
+#[tauri::command]
+pub async fn retry_adjusted_eod_refresh(
+    app: AppHandle,
+    targets: Option<Vec<AdjustedEodTarget>>,
+) -> AppResult<AdjustedEodRefreshReport> {
+    crate::ui_thread::run_off_main_thread_write(move || {
+        let folder_path = resolve_active_database_folder(&app)?
+            .ok_or_else(|| "Open a database before refreshing Adjusted EOD storage.".to_string())?;
+        let connection = open_connection_for_folder(&folder_path, false)?;
+        retry_adjusted_eod_refresh_for_folder(&folder_path, &connection, targets)
+    })
+    .await
+}
+
+pub(crate) fn retry_adjusted_eod_refresh_for_folder(
+    folder: &Path,
+    connection: &Connection,
+    targets: Option<Vec<AdjustedEodTarget>>,
+) -> AppResult<AdjustedEodRefreshReport> {
+    if !adjusted_eod_store_initialized(folder) {
+        return Err(
+            "Adjusted EOD store is not initialized. Sync Adjusted EOD in Database Tools first."
+                .to_string(),
+        );
+    }
+    let _canonical = CanonicalAccess::lock_writer_for_database(folder)?;
+    let targets: Vec<(String, String)> = match targets.filter(|list| !list.is_empty()) {
+        Some(list) => list
+            .into_iter()
+            .map(|target| (target.exchange, target.symbol))
+            .collect(),
+        None => resilience::load_pending_refresh(connection)
+            .into_iter()
+            .map(|item| (item.exchange, item.symbol))
+            .collect(),
+    };
+    refresh_adjusted_eod_for_symbols(folder, connection, &targets)
+}
+
+/// Read-only adjusted coverage for one instrument (CA-03C).
+#[tauri::command]
+pub async fn get_adjusted_eod_coverage(
+    app: AppHandle,
+    exchange: String,
+    symbol: String,
+) -> AppResult<AdjustedEodCoverage> {
+    crate::ui_thread::run_off_main_thread(move || {
+        let folder_path = resolve_active_database_folder(&app)?
+            .ok_or_else(|| "Open a database before inspecting Adjusted EOD storage.".to_string())?;
+        let connection = open_read_only_connection_for_folder(&folder_path)?;
+        adjusted_eod_coverage_for_folder(&folder_path, &connection, &exchange, &symbol)
+    })
+    .await
+}
+
+pub(crate) fn adjusted_eod_coverage_for_folder(
+    folder: &Path,
+    connection: &Connection,
+    exchange: &str,
+    symbol: &str,
+) -> AppResult<AdjustedEodCoverage> {
+    let policy = default_adjusted_basis_policy();
+    let exchange = exchange.trim().to_ascii_uppercase();
+    let symbol = symbol.trim().to_ascii_uppercase();
+    let coverage = |exchange: String, symbol: String, state: &str, reason: Option<String>| {
+        AdjustedEodCoverage {
+            exchange,
+            symbol,
+            basis_key: policy.basis_key().to_string(),
+            basis_label: policy.basis_label().to_string(),
+            includes_dividends: policy.include_dividends(),
+            state: state.to_string(),
+            reason,
+        }
+    };
+    if !adjusted_eod_store_initialized(folder) {
+        return Ok(coverage(exchange, symbol, "NOT_INITIALIZED", None));
+    }
+    let Some(context) = resolve_instrument_context(connection, &symbol, &exchange)? else {
+        return Ok(coverage(exchange, symbol, "UNKNOWN_INSTRUMENT", None));
+    };
+    let (exchange, symbol) = (context.exchange.clone(), context.current_symbol.clone());
+    let path = adjusted_eod_path(folder, &exchange, &symbol)?;
+    let file_len = regular_file_len(&path)?;
+    let fresh = match file_len {
+        Some(len) => {
+            verify_fresh_adjusted_context_with_policy(folder, connection, &context, len, policy)?
+                .is_some()
+        }
+        None => false,
+    };
+    if fresh {
+        return Ok(coverage(exchange, symbol, "FRESH", None));
+    }
+    if let Some(issue) = resilience::load_last_sync_issues(connection)
+        .into_iter()
+        .flat_map(|record| record.issues)
+        .find(|issue| issue.exchange == exchange && issue.symbol == symbol)
+    {
+        return Ok(coverage(exchange, symbol, &issue.state, Some(issue.reason)));
+    }
+    if let Some(pending) = resilience::load_pending_refresh(connection)
+        .into_iter()
+        .find(|item| item.exchange == exchange && item.symbol == symbol)
+    {
+        return Ok(coverage(
+            exchange,
+            symbol,
+            "PENDING_REFRESH",
+            Some(pending.reason),
+        ));
+    }
+    let state = if file_len.is_some() {
+        "STALE"
+    } else {
+        "MISSING"
+    };
+    Ok(coverage(exchange, symbol, state, None))
+}
+
 pub(crate) fn adjusted_eod_store_initialized(folder: &Path) -> bool {
     adjusted_eod_root(folder)
         .map(|root| root.is_dir())
@@ -211,7 +396,7 @@ fn verify_fresh_adjusted_context_with_policy(
     }
     let storage_mode = get_price_storage_mode(connection)?;
     let raw_fp = compute_raw_fingerprint_single(folder, connection, storage_mode, context)?;
-    let ca_fp = compute_ca_fingerprint_with_policy(&context.corporate_actions, policy);
+    let ca_fp = ca_fingerprint(connection, context, policy);
     if state.raw_fingerprint == raw_fp && state.ca_fingerprint == ca_fp {
         Ok(Some(state))
     } else {
@@ -434,7 +619,7 @@ pub(crate) fn verify_targets_adjusted_eod_fresh_with_policy(
                     &context,
                     sqlite_stats.get(&key_for_exchange(&context.exchange)),
                 )?;
-                let ca_fp = compute_ca_fingerprint_with_policy(&context.corporate_actions, policy);
+                let ca_fp = ca_fingerprint(connection, &context, policy);
                 if row.basis_key == basis_key
                     && row.file_size == len
                     && row.bar_count >= 0
@@ -527,7 +712,7 @@ pub(crate) fn get_adjusted_eod_status_for_folder_with_policy(
                     context,
                     sqlite_stats.get(&key_for_exchange(&context.exchange)),
                 )?;
-                let ca_fp = compute_ca_fingerprint_with_policy(&context.corporate_actions, policy);
+                let ca_fp = ca_fingerprint(connection, context, policy);
                 if row.basis_key == policy.basis_key()
                     && row.file_size == len
                     && row.raw_fingerprint == raw_fp
@@ -564,6 +749,8 @@ pub(crate) fn get_adjusted_eod_status_for_folder_with_policy(
         orphan_count,
         total_bytes,
         last_synced_at_utc,
+        last_sync_issues: resilience::load_last_sync_issues(connection),
+        pending_refresh: resilience::load_pending_refresh(connection),
     })
 }
 
@@ -635,18 +822,54 @@ pub(crate) fn try_refresh_adjusted_eod_for_symbols(
     if !adjusted_eod_store_initialized(folder) || targets.is_empty() {
         return;
     }
-
-    let policy = default_adjusted_basis_policy();
-    let storage_mode = match get_price_storage_mode(connection) {
-        Ok(mode) => mode,
+    match refresh_adjusted_eod_for_symbols(folder, connection, targets) {
+        Ok(report) => {
+            for issue in &report.issues {
+                crate::runtime::log_data_path_event(
+                    "WARN",
+                    &format!(
+                        "adjusted-eod refresh {} for {}:{}: {}",
+                        issue.state.to_ascii_lowercase(),
+                        issue.exchange,
+                        issue.symbol,
+                        issue.reason
+                    ),
+                );
+            }
+            if let Some(reason) = &report.stop_reason {
+                crate::runtime::log_data_path_event(
+                    "WARN",
+                    &format!("adjusted-eod refresh stopped early: {reason}"),
+                );
+            }
+        }
         Err(error) => {
             crate::runtime::log_data_path_event(
                 "WARN",
-                &format!("adjusted-eod refresh storage-mode lookup failed: {error}"),
+                &format!("adjusted-eod refresh failed: {error}"),
             );
-            return;
         }
-    };
+    }
+}
+
+/// Refresh the adjusted files for the named instruments only (CA-03B).
+///
+/// A failure is recorded as a pending refresh so it can be retried later
+/// without repeating any approval. Running it again with nothing changed
+/// writes no file.
+pub(crate) fn refresh_adjusted_eod_for_symbols(
+    folder: &Path,
+    connection: &Connection,
+    targets: &[(String, String)],
+) -> AppResult<AdjustedEodRefreshReport> {
+    let mut report = AdjustedEodRefreshReport::default();
+    if !adjusted_eod_store_initialized(folder) {
+        return Ok(report);
+    }
+    let policy = default_adjusted_basis_policy();
+    let root = adjusted_eod_root(folder)?;
+    let guard = resilience::SharedGuard::begin(folder, &root, connection)?;
+    let storage_mode = get_price_storage_mode(connection)?;
 
     let mut seen_inputs = HashSet::new();
     let mut refreshed_canonicals = HashSet::new();
@@ -659,64 +882,131 @@ pub(crate) fn try_refresh_adjusted_eod_for_symbols(
         {
             continue;
         }
-        match resolve_instrument_context(connection, &symbol, &exchange) {
-            Ok(Some(context)) => {
-                let canonical_key = (context.exchange.clone(), context.current_symbol.clone());
-                if refreshed_canonicals.insert(canonical_key) {
-                    if let Err(error) = sync_symbol_with_context_single_with_policy(
-                        folder,
-                        connection,
-                        storage_mode,
-                        &context,
-                        false,
-                        policy,
-                    ) {
-                        crate::runtime::log_data_path_event(
-                            "WARN",
-                            &format!(
-                                "adjusted-eod refresh failed for {}:{}: {error}",
-                                context.exchange, context.current_symbol
-                            ),
-                        );
+        report.requested += 1;
+        if let Err(error) = guard.check() {
+            report.stopped_early = true;
+            report.stop_reason = Some(error);
+            break;
+        }
+        let context = match resolve_instrument_context(connection, &symbol, &exchange) {
+            Ok(Some(context)) => context,
+            Ok(None) => {
+                match remove_adjusted_symbol_and_state(folder, connection, &exchange, &symbol) {
+                    Ok(()) => {
+                        report.removed += 1;
+                        let _ =
+                            resilience::set_pending_refresh(connection, &exchange, &symbol, None);
                     }
-                }
-                for member in canonical_member_symbols(&context) {
-                    if member != context.current_symbol {
-                        if let Err(error) = remove_adjusted_symbol_and_state(
-                            folder,
-                            connection,
-                            &context.exchange,
-                            &member,
-                        ) {
-                            crate::runtime::log_data_path_event(
-                                "WARN",
-                                &format!(
-                                    "adjusted-eod predecessor cleanup failed for {}:{}: {error}",
-                                    context.exchange, member
-                                ),
-                            );
+                    Err(error) => {
+                        record_refresh_failure(connection, &mut report, &exchange, &symbol, error);
+                        if report.stopped_early {
+                            break;
                         }
                     }
                 }
+                continue;
             }
-            Ok(None) => {
-                if let Err(error) =
-                    remove_adjusted_symbol_and_state(folder, connection, &exchange, &symbol)
-                {
-                    crate::runtime::log_data_path_event(
-                        "WARN",
-                        &format!("adjusted-eod removal failed for {exchange}:{symbol}: {error}"),
-                    );
+            Err(error) => {
+                record_refresh_failure(connection, &mut report, &exchange, &symbol, error);
+                if report.stopped_early {
+                    break;
+                }
+                continue;
+            }
+        };
+        let canonical_key = (context.exchange.clone(), context.current_symbol.clone());
+        if !refreshed_canonicals.insert(canonical_key) {
+            continue;
+        }
+        match sync_symbol_with_context_single_with_policy(
+            folder,
+            connection,
+            storage_mode,
+            &context,
+            false,
+            policy,
+        ) {
+            Ok(outcome) => {
+                match outcome {
+                    SymbolSyncOutcome::UpToDate => report.fresh += 1,
+                    SymbolSyncOutcome::Written { .. } => report.written += 1,
+                    SymbolSyncOutcome::SkippedEmpty => report.skipped_empty += 1,
+                }
+                let _ = resilience::set_pending_refresh(
+                    connection,
+                    &context.exchange,
+                    &context.current_symbol,
+                    None,
+                );
+                if symbol != context.current_symbol {
+                    let _ = resilience::set_pending_refresh(connection, &exchange, &symbol, None);
                 }
             }
             Err(error) => {
-                crate::runtime::log_data_path_event(
-                    "WARN",
-                    &format!("adjusted-eod context lookup failed for {exchange}:{symbol}: {error}"),
+                record_refresh_failure(
+                    connection,
+                    &mut report,
+                    &context.exchange,
+                    &context.current_symbol,
+                    error,
                 );
+                if report.stopped_early {
+                    break;
+                }
+                // Predecessor files are left alone while the successor is uncertain.
+                continue;
+            }
+        }
+        for member in canonical_member_symbols(&context) {
+            if member != context.current_symbol {
+                if let Err(error) =
+                    remove_adjusted_symbol_and_state(folder, connection, &context.exchange, &member)
+                {
+                    crate::runtime::log_data_path_event(
+                        "WARN",
+                        &format!(
+                            "adjusted-eod predecessor cleanup failed for {}:{}: {error}",
+                            context.exchange, member
+                        ),
+                    );
+                }
             }
         }
     }
+    report.pending_refresh = resilience::load_pending_refresh(connection);
+    Ok(report)
+}
+
+fn record_refresh_failure(
+    connection: &Connection,
+    report: &mut AdjustedEodRefreshReport,
+    exchange: &str,
+    symbol: &str,
+    error: String,
+) {
+    let class = resilience::classify(&error);
+    let state = match class {
+        FailureClass::Blocked => {
+            report.blocked += 1;
+            "BLOCKED"
+        }
+        _ => {
+            report.failed += 1;
+            "FAILED"
+        }
+    };
+    // Best effort: when the database itself is failing this write may fail too.
+    let _ = resilience::set_pending_refresh(connection, exchange, symbol, Some(&error));
+    if class == FailureClass::SharedInfrastructure {
+        report.stopped_early = true;
+        report.stop_reason = Some(error.clone());
+    }
+    report.issues.push(AdjustedEodInstrumentIssue {
+        exchange: exchange.to_string(),
+        symbol: symbol.to_string(),
+        state: state.to_string(),
+        reason: error,
+    });
 }
 
 fn sync_adjusted_eod_for_folder_unlocked_with_policy(
@@ -727,7 +1017,11 @@ fn sync_adjusted_eod_for_folder_unlocked_with_policy(
 ) -> AppResult<AdjustedEodSyncReport> {
     let started = Instant::now();
     let root = adjusted_eod_root(folder)?;
+    // CA-03A: refuse the wrong database before anything is created or written.
+    let preflight = resilience::SharedGuard::begin(folder, folder, connection)?;
+    preflight.check()?;
     fs::create_dir_all(&root).map_err(|error| error.to_string())?;
+    let guard = resilience::SharedGuard::begin(folder, &root, connection)?;
 
     let storage_mode = get_price_storage_mode(connection)?;
     let contexts = load_canonical_active_contexts(connection)?;
@@ -737,11 +1031,23 @@ fn sync_adjusted_eod_for_folder_unlocked_with_policy(
     let mut symbols_written = 0_u32;
     let mut symbols_up_to_date = 0_u32;
     let mut symbols_skipped_empty = 0_u32;
+    let mut symbols_blocked = 0_u32;
+    let mut symbols_failed = 0_u32;
+    let mut symbols_stale = 0_u32;
+    let mut symbols_missing = 0_u32;
+    let mut symbols_processed = 0_u32;
     let mut records_written = 0_u64;
     let mut errors = Vec::new();
+    let mut issues = Vec::new();
+    let mut stop_reason: Option<String> = None;
     let mut kept_keys = HashSet::with_capacity(contexts.len());
 
     for context in &contexts {
+        if let Err(error) = guard.check() {
+            errors.push(format!("stopped: {error}"));
+            stop_reason = Some(error);
+            break;
+        }
         let key = (context.exchange.clone(), context.current_symbol.clone());
         match sync_symbol_with_preloaded_with_policy(
             folder,
@@ -766,55 +1072,116 @@ fn sync_adjusted_eod_for_folder_unlocked_with_policy(
                 symbols_skipped_empty += 1;
             }
             Err(error) => {
+                let class = resilience::classify(&error);
                 errors.push(format!(
                     "{}:{}: {error}",
                     context.exchange, context.current_symbol
                 ));
-                if adjusted_eod_path(folder, &context.exchange, &context.current_symbol)
-                    .ok()
-                    .and_then(|path| regular_file_len(&path).ok().flatten())
-                    .is_some()
-                {
+                let has_file =
+                    adjusted_eod_path(folder, &context.exchange, &context.current_symbol)
+                        .ok()
+                        .and_then(|path| regular_file_len(&path).ok().flatten())
+                        .is_some();
+                if has_file {
                     kept_keys.insert(key);
                 }
+                if class == FailureClass::SharedInfrastructure {
+                    // The same fault would hit every later instrument.
+                    stop_reason = Some(error);
+                    break;
+                }
+                if has_file {
+                    symbols_stale += 1;
+                } else {
+                    symbols_missing += 1;
+                }
+                let state = if class == FailureClass::Blocked {
+                    symbols_blocked += 1;
+                    "BLOCKED"
+                } else {
+                    symbols_failed += 1;
+                    "FAILED"
+                };
+                issues.push(AdjustedEodInstrumentIssue {
+                    exchange: context.exchange.clone(),
+                    symbol: context.current_symbol.clone(),
+                    state: state.to_string(),
+                    reason: error,
+                });
             }
         }
+        symbols_processed += 1;
     }
+
+    let stopped_early = stop_reason.is_some();
+    let symbols_not_processed = contexts.len() as u32 - symbols_processed;
+    // CA-03B: orphan removal is only safe when the instrument list is trusted
+    // and every instrument was reached. An empty list with files on disk, or a
+    // run that stopped early, leaves every file and bookkeeping row in place.
+    let (disk_files, _) = scan_adjusted_eod_disk_files(&root)?;
+    let orphan_removal_suppressed = stopped_early
+        || (contexts.is_empty() && !(disk_files.is_empty() && sync_states.is_empty()));
 
     let mut orphans_removed = 0_u32;
-    let (disk_files, _) = scan_adjusted_eod_disk_files(&root)?;
-    for (exchange, symbol, path) in disk_files {
-        if !kept_keys.contains(&(exchange.clone(), symbol.clone())) {
-            match fs::remove_file(&path) {
-                Ok(()) => {
-                    orphans_removed += 1;
-                }
-                Err(error) if error.kind() == ErrorKind::NotFound => {}
-                Err(error) => {
-                    errors.push(format!("remove orphan {exchange}:{symbol}: {error}"));
+    if !orphan_removal_suppressed {
+        for (exchange, symbol, path) in disk_files {
+            if !kept_keys.contains(&(exchange.clone(), symbol.clone())) {
+                match fs::remove_file(&path) {
+                    Ok(()) => {
+                        orphans_removed += 1;
+                    }
+                    Err(error) if error.kind() == ErrorKind::NotFound => {}
+                    Err(error) => {
+                        errors.push(format!("remove orphan {exchange}:{symbol}: {error}"));
+                    }
                 }
             }
         }
-    }
 
-    for (exchange, symbol) in sync_states.keys() {
-        if !kept_keys.contains(&(exchange.clone(), symbol.clone())) {
-            if let Err(error) = delete_sync_state_row(connection, exchange, symbol) {
-                errors.push(format!("prune sync row {exchange}:{symbol}: {error}"));
+        for (exchange, symbol) in sync_states.keys() {
+            if !kept_keys.contains(&(exchange.clone(), symbol.clone())) {
+                if let Err(error) = delete_sync_state_row(connection, exchange, symbol) {
+                    errors.push(format!("prune sync row {exchange}:{symbol}: {error}"));
+                }
             }
         }
     }
 
     let (_, total_bytes) = scan_adjusted_eod_disk_files(&root)?;
+    let mode = if full_rebuild {
+        "rebuild".to_string()
+    } else {
+        "incremental".to_string()
+    };
+
+    // Remember what was left incomplete so status, charts and scans can say so.
+    // A clean run with a clean earlier record writes nothing.
+    let earlier = resilience::load_last_sync_issues(connection);
+    let clean = !stopped_early && issues.is_empty();
+    let earlier_clean = earlier
+        .as_ref()
+        .map(|record| !record.stopped_early && record.issues.is_empty())
+        .unwrap_or(true);
+    if !(clean && earlier_clean) {
+        let record = AdjustedEodLastSyncIssues {
+            recorded_at_utc: resilience::now_utc(connection),
+            mode: mode.clone(),
+            stopped_early,
+            stop_reason: stop_reason.clone(),
+            blocked_count: symbols_blocked,
+            failed_count: symbols_failed,
+            not_processed_count: symbols_not_processed,
+            issues: issues.clone(),
+        };
+        if let Err(error) = resilience::store_last_sync_issues(connection, &record) {
+            errors.push(format!("record sync issues: {error}"));
+        }
+    }
 
     Ok(AdjustedEodSyncReport {
         basis_key: policy.basis_key().to_string(),
         basis_label: policy.basis_label().to_string(),
-        mode: if full_rebuild {
-            "rebuild".to_string()
-        } else {
-            "incremental".to_string()
-        },
+        mode,
         output_folder: root.to_string_lossy().to_string(),
         symbols_inspected: contexts.len() as u32,
         symbols_written,
@@ -825,6 +1192,15 @@ fn sync_adjusted_eod_for_folder_unlocked_with_policy(
         total_bytes,
         duration_ms: started.elapsed().as_millis(),
         errors,
+        symbols_blocked,
+        symbols_failed,
+        symbols_stale,
+        symbols_missing,
+        symbols_not_processed,
+        stopped_early,
+        stop_reason,
+        orphan_removal_suppressed,
+        issues,
     })
 }
 
@@ -837,7 +1213,7 @@ fn sync_symbol_with_context_single_with_policy(
     policy: &dyn AdjustedBasisPolicy,
 ) -> AppResult<SymbolSyncOutcome> {
     let raw_fp = compute_raw_fingerprint_single(folder, connection, storage_mode, context)?;
-    let ca_fp = compute_ca_fingerprint_with_policy(&context.corporate_actions, policy);
+    let ca_fp = ca_fingerprint(connection, context, policy);
     let existing = load_sync_state_row(connection, &context.exchange, &context.current_symbol)?;
     sync_symbol_inner_with_policy(
         folder,
@@ -863,7 +1239,7 @@ fn sync_symbol_with_preloaded_with_policy(
     policy: &dyn AdjustedBasisPolicy,
 ) -> AppResult<SymbolSyncOutcome> {
     let raw_fp = compute_raw_fingerprint_with_stats(folder, storage_mode, context, exchange_stats)?;
-    let ca_fp = compute_ca_fingerprint_with_policy(&context.corporate_actions, policy);
+    let ca_fp = ca_fingerprint(connection, context, policy);
     sync_symbol_inner_with_policy(
         folder, connection, context, raw_fp, ca_fp, existing, force, policy,
     )
@@ -913,6 +1289,7 @@ fn sync_symbol_inner_with_policy(
     let exchange_dir = adjusted_eod_directory(folder, &context.exchange)?;
     fs::create_dir_all(&exchange_dir).map_err(|error| error.to_string())?;
 
+    resilience::failpoint::before_write(&context.exchange, &context.current_symbol)?;
     let last_trade_date = rows.last().map(|row| row.date.clone());
     let mut records = price_rows_to_eod_records(&rows);
     let written_file = BinaryEodFile::write_all(
@@ -1181,6 +1558,12 @@ pub(crate) fn compute_scan_cache_fingerprints(
         hasher.update(b"acp10-scan-cache-v1");
         hasher.update([0]);
         hasher.update(raw_fp.as_bytes());
+        if let Some(routing) =
+            resilience::routing_version(connection, &context.exchange, &context.current_symbol)
+        {
+            hasher.update(b"ca03-routing-v1");
+            hasher.update(routing.as_bytes());
+        }
         if include_corporate_actions {
             let mut actions: Vec<(&str, &str, i64, u64, i64, Option<u64>, Option<&str>)> = context
                 .corporate_actions
@@ -1217,6 +1600,20 @@ pub(crate) fn compute_scan_cache_fingerprints(
         fingerprints.push(Some(format!("{:x}", hasher.finalize())));
     }
     Ok(fingerprints)
+}
+
+/// Corporate-action fingerprint plus the reviewed read-time routing version
+/// (CA-03). With no stored mapping this equals the earlier fingerprint.
+fn ca_fingerprint(
+    connection: &Connection,
+    context: &ResolvedInstrumentContext,
+    policy: &dyn AdjustedBasisPolicy,
+) -> String {
+    resilience::with_routing(
+        compute_ca_fingerprint_with_policy(&context.corporate_actions, policy),
+        resilience::routing_version(connection, &context.exchange, &context.current_symbol)
+            .as_deref(),
+    )
 }
 
 fn compute_ca_fingerprint_with_policy(
@@ -1459,6 +1856,9 @@ fn scan_adjusted_eod_disk_files(
 }
 
 #[cfg(test)]
+mod ca03_tests;
+
+#[cfg(test)]
 mod tests {
     use super::*;
     use crate::database::bootstrap::prepare_database_connection;
@@ -1484,14 +1884,19 @@ mod tests {
         }
     }
 
-    fn setup_db(folder: &Path) -> Connection {
+    pub(super) fn setup_db(folder: &Path) -> Connection {
         let db_file = folder.join(crate::database::DATABASE_FILE_NAME);
         let connection = Connection::open(&db_file).unwrap();
         prepare_database_connection(&connection).unwrap();
         connection
     }
 
-    fn insert_instrument(connection: &Connection, exchange: &str, symbol: &str, is_active: i64) {
+    pub(super) fn insert_instrument(
+        connection: &Connection,
+        exchange: &str,
+        symbol: &str,
+        is_active: i64,
+    ) {
         connection
             .execute(
                 "INSERT INTO instruments (symbol, exchange, name, is_active) VALUES (?, ?, ?, ?)",
@@ -1500,7 +1905,12 @@ mod tests {
             .unwrap();
     }
 
-    fn write_raw_eod(folder: &Path, exchange: &str, symbol: &str, bars: &[(u32, f64, u64)]) {
+    pub(super) fn write_raw_eod(
+        folder: &Path,
+        exchange: &str,
+        symbol: &str,
+        bars: &[(u32, f64, u64)],
+    ) {
         let path = eod_write_path(folder, exchange, symbol).unwrap();
         let mut records: Vec<EodRecord> = bars
             .iter()
@@ -1528,7 +1938,7 @@ mod tests {
         BinaryEodFile::write_all(path, symbol, exchange, DEFAULT_SCALE, &mut records).unwrap();
     }
 
-    fn insert_action(
+    pub(super) fn insert_action(
         connection: &Connection,
         exchange: &str,
         symbol: &str,

@@ -6,9 +6,9 @@ One table for the whole workstream. Update it with every phase. Statuses: Pendin
 | --- | --- | --- | --- | --- | --- |
 | CA-01 | Inventory, replay, decisions and receipts | merged | #277 | Merged · Fully accepted for receipts | [exit](2026-12-18_IST_CA_01_EXIT.md) |
 | CA-02A | Event-date identity | merged | #309 | Merged · Windows acceptance pending | [report](2026-12-21_IST_CA_02A.md) |
-| CA-02B | Historical price-window resolution | `claude/ca-02b-price-window` | see pull request list | Automated tests passed · Windows acceptance pending | [report](2026-12-22_IST_CA_02B.md) |
-| CA-02C | Mixed price files and ownership | `claude/ca-02c-mixed-history` (stacked on CA-02B) | see pull request list | Automated tests passed · Windows acceptance pending | [report](2026-12-22_IST_CA_02C.md) |
-| CA-03 | Resilient adjusted synchronization | — | — | Pending | — |
+| CA-02B | Historical price-window resolution | `claude/ca-02b-price-window` | #311 (draft, base `main`) | CI passed · Windows acceptance pending | [report](2026-12-22_IST_CA_02B.md) |
+| CA-02C | Mixed price files and ownership | `claude/ca-02c-mixed-history` (stacked on CA-02B) | #312 (draft) | Automated tests passed · Windows acceptance pending | [report](2026-12-22_IST_CA_02C.md) |
+| CA-03 | Resilient adjusted synchronization | `claude/ca-03-resilient-sync` (stacked on CA-02C) | draft, number in the pull request list | Automated tests passed · Windows acceptance pending | [report](2026-12-22_IST_CA_03.md) |
 | CA-04 | Dividend verification framework | — | — | Pending | — |
 | CA-05 | Rights and demerger verification | — | — | Pending | — |
 | CA-06 | Incremental validation | — | — | Pending | — |
@@ -21,12 +21,14 @@ One table for the whole workstream. Update it with every phase. Statuses: Pendin
 2. Check open pull requests on GitHub. Each phase has its own branch and draft pull request. A later phase is stacked on the earlier branch until that one is merged; then merge `main` into the later branch.
 3. Start the first phase whose status is Pending, using the "Exact next step" of the previous report.
 4. Pattern used so far: pure versioned rules in `crates/eod-plugin-india-ca/src/`, a query-only reader under `src-tauri-shell/src/database/corporate_action_imports/`, an additive optional field on the exact-ID read, Details text in `workspace/importDecision.tsx`, fixtures labelled `FIXTURE`.
-5. Never merge without the owner's word. Never open the actual database. Keep A1, B1, explicit approval and raw-file immutability.
+5. GitHub checks run only for a pull request whose base is `main`. A stacked pull request gets its checks after the earlier one is merged and `main` is merged into it. One intermittent failure was seen on #311 in `nse_identity_imports` tests `i4_historical_reporting_*`, which this workstream does not touch; a re-run passed.
+6. Never merge without the owner's word. Never open the actual database. Keep A1, B1, explicit approval and raw-file immutability.
 
 ## Owner decisions still open
 
 - CA-02A: show identity in Details through the list read; accept "official notice captured on or before its ex-date is dated proof".
 - CA-02B: accept the 7-day window limit and the 20% terms band as reporting thresholds.
+- CA-03: accept that leftover adjusted files are kept when the instrument list is empty or a run stops early.
 - CA-02C: authorize saving a TIL mapping on the actual database once the 18 dates are reviewed; confirm quarantine stays an explicit choice.
 
 ## Missing official evidence

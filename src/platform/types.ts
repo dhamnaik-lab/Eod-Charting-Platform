@@ -544,6 +544,8 @@ export type DesktopApi = Pick<
   | 'getAdjustedEodStatus'
   | 'syncAdjustedEodStore'
   | 'rebuildAdjustedEodStore'
+  | 'retryAdjustedEodRefresh'
+  | 'getAdjustedEodCoverage'
   | 'onImportProgress'
   | 'onQuoteDeleteProgress'
   | 'onCorporateActionProgress'

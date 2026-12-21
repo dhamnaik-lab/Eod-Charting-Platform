@@ -102,7 +102,8 @@ use tauri::{AppHandle, Emitter};
 
 #[allow(unused_imports)]
 pub use self::adjusted_eod::{
-    get_adjusted_eod_status, rebuild_adjusted_eod_store, sync_adjusted_eod_store,
+    get_adjusted_eod_coverage, get_adjusted_eod_status, rebuild_adjusted_eod_store,
+    retry_adjusted_eod_refresh, sync_adjusted_eod_store,
 };
 #[allow(unused_imports)]
 pub use self::binary_eod::{get_binary_eod_status, migrate_to_binary_eod, validate_binary_parity};

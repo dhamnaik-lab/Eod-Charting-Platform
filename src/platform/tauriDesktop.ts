@@ -871,6 +871,12 @@ export function getTauriDesktopApi(): DesktopApi | null {
     rebuildAdjustedEodStore: async () => {
       return tauriInvoke('rebuild_adjusted_eod_store');
     },
+    retryAdjustedEodRefresh: async (targets) => {
+      return tauriInvoke('retry_adjusted_eod_refresh', { targets: targets ?? null });
+    },
+    getAdjustedEodCoverage: async (exchange, symbol) => {
+      return tauriInvoke('get_adjusted_eod_coverage', { exchange, symbol });
+    },
     onMenuCommand: (callback) => {
       let unlisten: (() => void) | null = null;
       let disposed = false;
