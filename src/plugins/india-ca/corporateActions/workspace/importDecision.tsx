@@ -1,5 +1,6 @@
 import type { CorporateActionImportRow } from '@/platform';
 import { savedImportDecision } from '../legacy/corporateActionAllTypeReadinessSummary';
+import { GuidedExceptionPanel, type GuidedHandlers } from './GuidedExceptionPanel';
 
 const reasons: Record<string, string> = {
   B1_DEFERRED: 'Dividend verification deferred by policy',
@@ -226,10 +227,15 @@ export function decisionEvidence(row: CorporateActionImportRow): string {
   ].filter(Boolean).join('\n');
 }
 
-export function ImportDecisionDetails({ row, ready }: { row: CorporateActionImportRow; ready: boolean }) {
+export function ImportDecisionDetails({ row, ready, guided }: {
+  row: CorporateActionImportRow; ready: boolean;
+  /** CA-07: when given, Details opens with the guided explanation and its steps. */
+  guided?: GuidedHandlers;
+}) {
   const d = savedImportDecision(row);
-  if (!d) return null;
+  if (!d) return guided ? <GuidedExceptionPanel row={row} context={{ ready }} handlers={guided} /> : null;
   return <div style={{ overflowWrap: 'anywhere' }}>
+    {guided && <GuidedExceptionPanel row={row} context={{ ready }} handlers={guided} />}
     {ready ? <p>Review the terms and indicative adjustment before confirming. The app rechecks eligibility.</p>
       : <>
         <strong>{label(d.primaryReason)}</strong>

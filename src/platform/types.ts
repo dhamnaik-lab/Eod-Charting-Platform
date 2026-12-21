@@ -242,6 +242,8 @@ export type {
   ApplyDuplicateDateRepairInput,
   AdjustedEodStatus,
   AdjustedEodSyncReport,
+  AdjustedEodCoverage,
+  AdjustedEodRefreshReport,
   Watchlist,
   WatchlistItem,
   WatchlistCreateInput,

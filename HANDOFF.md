@@ -1,3 +1,11 @@
+## Corporate Actions CA-07: simplified user workflow — 22 December 2026 IST
+
+- **Resume point:** [CA-07](docs/changes/2026-12-22_IST_CA_07.md) is implemented on branch `claude/ca-07-simplified-workflow`, stacked on `claude/ca-06-incremental-validation`, as a draft pull request. Not merged. See the [progress table](docs/changes/2026-12-22_IST_CA_PROGRESS.md).
+- **What changed:** renderer only. Details opens with one guided explanation per action (title, affected date, source, what stops it, next step, last check) and contextual steps: Check price coverage, View disputed dates, View official evidence, Retry verification, Retry refresh, Open history. None approves. Tested models for the daily update summary and lost-reply reconciliation. The combined update shortcut stays off. The three-step workflow is unchanged.
+- **Backup:** none under `backups/` (Linux cloud workspace). Recovery: revert the commit.
+- **Checks:** on the pull request.
+- **Next:** CA-08 consolidated Windows acceptance document for Codex.
+
 ## Corporate Actions CA-06: incremental validation and performance — 22 December 2026 IST
 
 - **Resume point:** [CA-06](docs/changes/2026-12-22_IST_CA_06.md) is implemented on branch `claude/ca-06-incremental-validation`, stacked on `claude/ca-05-rights-demerger`, as a draft pull request. Not merged. See the [progress table](docs/changes/2026-12-22_IST_CA_PROGRESS.md).

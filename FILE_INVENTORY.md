@@ -71,6 +71,8 @@ CA-05 rights and demerger verification: [report](docs/changes/2026-12-22_IST_CA_
 
 CA-06 incremental validation: [report, measurements and Codex performance checklist](docs/changes/2026-12-22_IST_CA_06.md), [dependency rules](crates/eod-plugin-india-ca/src/validation_dependencies.rs), [plan and checkpoints](src-tauri-shell/src/database/corporate_action_imports/validation_plan.rs) with [generated-dataset tests](src-tauri-shell/src/database/corporate_action_imports/validation_plan/tests.rs), and [app tests](src/plugins/india-ca/corporateActions/__tests__/corporateActionIncrementalValidationCA06.test.ts).
 
+CA-07 simplified workflow: [report](docs/changes/2026-12-22_IST_CA_07.md), [guided presentation](src/plugins/india-ca/corporateActions/workspace/guidedException.ts), [guided panel](src/plugins/india-ca/corporateActions/workspace/GuidedExceptionPanel.tsx), [daily update summary](src/plugins/india-ca/corporateActions/workflow/dailyUpdateSummary.ts) and [tests](src/plugins/india-ca/corporateActions/__tests__/guidedExceptionCA07.test.tsx).
+
 The full [historical reconciliation report](docs/changes/2026-12-18_IST_CA_01_EXIT.md) uses a [read-only backend](src-tauri-shell/src/database/corporate_action_imports/historical_report.rs) and a [renderer report](src/plugins/india-ca/corporateActions/reconciliation/HistoricalReconciliationReport.tsx).
 
 Corporate Actions A1: [identity findings and evidence limits](docs/plans/2026-11-08_CA_A1_IDENTITY_FINDINGS.md), with the GUJGASLTD fail-closed regression in [dated-chain tests](src-tauri-shell/src/database/corporate_action_imports/dated_symbol_chain/tests.rs).
