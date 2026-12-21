@@ -118,20 +118,26 @@ impl SharedGuard {
             .optional()
             .map_err(|error| error.to_string())?
             .flatten();
+        // The expected file comes from the same manifest-aware resolver that
+        // opens the database. The check applies only when both paths can be
+        // resolved, so an unusual path never blocks a correct database.
+        let expected = super::super::connection_registry::load_database_file_info(folder)
+            .ok()
+            .and_then(|(_, file)| std::fs::canonicalize(file).ok());
         let database_file = match main_file.filter(|file: &String| !file.is_empty()) {
             // An in-memory connection has no file to compare.
             None => None,
             Some(file) => {
-                let actual = std::fs::canonicalize(&file).unwrap_or_else(|_| PathBuf::from(&file));
-                let expected_folder =
-                    std::fs::canonicalize(folder).unwrap_or_else(|_| folder.to_path_buf());
-                if actual.parent() != Some(expected_folder.as_path()) {
-                    return Err(
-                        "Incorrect database: the open connection does not belong to the database folder being synchronized. Nothing was written."
-                            .to_string(),
-                    );
+                let actual = std::fs::canonicalize(&file).ok();
+                if let (Some(actual), Some(expected)) = (&actual, &expected) {
+                    if actual != expected {
+                        return Err(
+                            "Incorrect database: the open connection does not belong to the database folder being synchronized. Nothing was written."
+                                .to_string(),
+                        );
+                    }
                 }
-                Some(actual)
+                actual
             }
         };
         Ok(Self {
