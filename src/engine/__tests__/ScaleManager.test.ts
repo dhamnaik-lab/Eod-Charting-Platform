@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { buildScaleX, buildScaleY, clampViewport, niceXTicks, niceYTicks, zoomViewport } from '@/engine/ScaleManager';
+import { buildScaleX, buildScaleY, buildVolumeScaleY, clampViewport, niceXTicks, niceYTicks, zoomViewport } from '@/engine/ScaleManager';
 import type { OHLCBar } from '@/engine/types';
 
 function createBar(date: string): OHLCBar {
@@ -58,6 +58,28 @@ function createMonthlyBars(startDate: string, count: number): OHLCBar[] {
 function createYearlyBars(startYear: number, count: number): OHLCBar[] {
   return Array.from({ length: count }, (_, index) => createBar(`${startYear + index}-01-01`));
 }
+
+describe('ScaleManager volume scaling', () => {
+  it('scales the full BTCUSD 5-second history without an argument-list overflow', () => {
+    const bar = createBar('2026-10-12');
+    const bars = new Array<OHLCBar>(253_952).fill(bar);
+    bars[bars.length - 1] = { ...bar, volume: 5_000 };
+
+    const scale = buildVolumeScaleY(bars, 0, bars.length + 8, 100);
+
+    expect(scale.maxVolume).toBe(5_000);
+    expect(scale.toPixel(0)).toBe(100);
+    expect(scale.toPixel(5_000)).toBeCloseTo(8);
+  });
+
+  it('keeps the rounded viewport bounds and a minimum maximum of one', () => {
+    const bar = createBar('2026-10-12');
+    const bars = [10_000, 3, 6, 9, 100].map((volume) => ({ ...bar, volume }));
+
+    expect(buildVolumeScaleY(bars, 1.2, 2.1, 100).maxVolume).toBe(9);
+    expect(buildVolumeScaleY([], 0, 0, 100).maxVolume).toBe(1);
+  });
+});
 
 describe('ScaleManager viewport scaling', () => {
   it('fits the complete zoomed-out viewport inside the plot width', () => {

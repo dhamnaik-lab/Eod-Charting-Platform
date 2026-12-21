@@ -200,8 +200,12 @@ export function buildScaleY(
 }
 
 export function buildVolumeScaleY(bars: OHLCBar[], startIdx: number, endIdx: number, height: number) {
-  const visible = bars.slice(Math.max(Math.floor(startIdx), 0), Math.min(Math.ceil(endIdx) + 1, bars.length));
-  const maxVolume = Math.max(...visible.map((bar) => bar.volume), 1);
+  const start = Math.max(Math.floor(startIdx), 0);
+  const end = Math.min(Math.ceil(endIdx) + 1, bars.length);
+  let maxVolume = 1;
+  for (let index = start; index < end; index += 1) {
+    maxVolume = Math.max(maxVolume, bars[index].volume);
+  }
   return {
     maxVolume,
     toPixel: (volume: number) => height - (volume / maxVolume) * height * 0.92,

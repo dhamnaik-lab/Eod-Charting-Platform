@@ -12,7 +12,7 @@ import {
   niceIntradayXTicks,
 } from '../IntradayTimeAxis';
 import { isDrawingVisibleOnTimeframe } from '../DrawingStyleSchema';
-import { formatCrosshairLogicalDate, niceXTicks } from '../ScaleManager';
+import { buildScaleX, formatCrosshairLogicalDate, layoutXAxisLabels, niceXTicks } from '../ScaleManager';
 import type { ChartDrawing, OHLCBar, ScaleX } from '../types';
 
 function scale(pixelsPerBar: number, startIndex = 0): ScaleX {
@@ -147,6 +147,54 @@ describe('IEOD-01 I6 time-of-day labels', () => {
     expect(ticks.length).toBeGreaterThan(0);
     expect(ticks.every((tick) => tick.isMajor)).toBe(true);
     expect(ticks.map((tick) => tick.label)).toEqual(['Feb', 'Mar', 'Apr', 'May', 'Jun']);
+  });
+
+  it.each([
+    { span: 'within one month', firstDay: 12 },
+    { span: 'across one month boundary', firstDay: 25 },
+  ])('keeps readable dates $span at full five-second Renko zoom-out', ({ firstDay }) => {
+    const width = 1124;
+    const minGap = 110;
+    const brickCount = 6770;
+    const bars: OHLCBar[] = Array.from({ length: brickCount }, (_, index) => {
+      const minutes = Math.floor(index * 16 * 24 * 60 / brickCount);
+      const timestamp = Date.UTC(2026, 9, firstDay, 0, minutes);
+      const date = new Date(timestamp).toISOString().slice(0, 19);
+      return { date, timestamp, open: 1, high: 2, low: 0.5, close: 1.5, volume: 10 };
+    });
+    const viewport = { startIndex: 0, endIndex: brickCount + 8 };
+    const scaleX = buildScaleX(viewport, width);
+    const ticks = niceXTicks(bars, viewport, scaleX, width, '5s', minGap);
+    const labels = layoutXAxisLabels(ticks, scaleX, width);
+
+    expect(labels.length).toBeGreaterThanOrEqual(5);
+    expect(labels[0].x).toBeLessThan(width * 0.15);
+    expect(labels.at(-1)!.x).toBeGreaterThan(width * 0.85);
+    expect(labels.every(({ tick }) => tick.isMajor && /^\d{2} (Oct|Nov)$/.test(tick.label))).toBe(true);
+    for (let index = 1; index < labels.length; index += 1) {
+      expect(labels[index].x - labels[index - 1].x).toBeGreaterThanOrEqual(minGap * 0.75);
+    }
+  });
+
+  it('spaces month labels across one year when the yearly level has no boundaries', () => {
+    const width = 500;
+    const days = Array.from({ length: 12 }, (_, month) => `2026-${pad(month + 1)}-05`);
+    const bars = sessionBars(days, 75);
+    const viewport = { startIndex: 0, endIndex: bars.length };
+    const ticks = niceIntradayXTicks(bars, viewport, scale(width / bars.length), width, 100);
+
+    expect(ticks.map((tick) => tick.label)).toEqual(['Feb', 'Apr', 'Jun', 'Aug', 'Oct', 'Dec']);
+  });
+
+  it('keeps yearly labels when enough year boundaries fit', () => {
+    const width = 500;
+    const days = [2023, 2024, 2025, 2026].flatMap((year) =>
+      Array.from({ length: 6 }, (_, month) => `${year}-${pad(month + 1)}-05`));
+    const bars = sessionBars(days, 75);
+    const viewport = { startIndex: 0, endIndex: bars.length };
+    const ticks = niceIntradayXTicks(bars, viewport, scale(width / bars.length), width, 100);
+
+    expect(ticks.map((tick) => tick.label)).toEqual(['2024', '2025', '2026']);
   });
 
   it('says which day it is when nothing round is in view', () => {

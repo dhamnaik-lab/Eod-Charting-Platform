@@ -1322,7 +1322,8 @@ const toolbarControlsStyle: React.CSSProperties = {
   gap: 6,
   flex: 1,
   minWidth: 0,
-  flexWrap: 'nowrap',
+  // Keep each group visible when the pinned actions leave less room in this row.
+  flexWrap: 'wrap',
   justifyContent: 'flex-start',
   overflowX: 'auto',
   overflowY: 'hidden',

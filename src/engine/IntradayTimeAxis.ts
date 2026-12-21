@@ -140,16 +140,18 @@ function pickLevel(bars: OHLCBar[], start: number, end: number, targetTicks: num
       if (stepCounts[step] <= targetTicks) return { kind: 'time', stepSeconds: TIME_STEPS_SECONDS[step] };
     }
   }
-  if (days <= targetTicks) return { kind: 'day' };
-  if (months <= targetTicks) return { kind: 'month' };
-  void years;
+  // Keep the finer boundaries for pixel spacing when the coarser level would leave too few dates.
+  const minimumDateLabels = Math.min(3, targetTicks);
+  if (days <= targetTicks || months < minimumDateLabels) return { kind: 'day' };
+  if (months <= targetTicks || years < minimumDateLabels) return { kind: 'month' };
   return { kind: 'year' };
 }
 
 /**
  * The time axis of an intraday chart. The first bar of a day is a major tick
  * labelled with its date; between them come time labels at a round step that
- * fits the width. Zoomed far out, only days, then months, then years remain.
+ * fits the width. Wider date ranges use months or years when enough of those
+ * boundaries are visible, otherwise the pixel gap spaces out the finer dates.
  */
 export function niceIntradayXTicks(
   bars: OHLCBar[],
