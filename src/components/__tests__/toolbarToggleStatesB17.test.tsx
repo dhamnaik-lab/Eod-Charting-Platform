@@ -26,6 +26,7 @@ const fixtures = vi.hoisted(() => ({
     signalSettingsDialogOpen: false,
     scannerChartOverlay: null as { instrument: { exchange: string; symbol: string } } | null,
     scannerPatternMap: null,
+    autoDrawPreview: null as { tabId: string } | null,
     screenshotMenuOpen: false,
     favoriteDrawingTools: [] as string[],
     favoriteToolbarVisible: false,
@@ -80,7 +81,7 @@ beforeEach(() => {
   });
   Object.assign(fixtures.ui, {
     signalRules: [], signalSettingsDialogOpen: false, scannerChartOverlay: null,
-    scannerPatternMap: null, favoriteDrawingTools: [],
+    scannerPatternMap: null, autoDrawPreview: null, favoriteDrawingTools: [],
     magnetEnabled: false, favoriteToolbarVisible: false,
     activeDrawingTool: undefined,
     compareDialogOpen: false, customFormulaDialogOpen: false,
@@ -109,15 +110,28 @@ describe('B17: accurate toolbar and drawing-dock toggle semantics', () => {
     expect(buttonForText(toolbar(), 'Candlestick Patterns')).toContain('aria-pressed="true"');
   });
 
-  it('groups the pattern tools behind a collapsed Patterns trigger that counts active tools', () => {
-    const closed = buttonForText(toolbar(), 'Patterns');
+  it('groups the pattern tools behind a collapsed Patterns trigger that counts active tools including Auto Draw', () => {
+    const initialHtml = toolbar();
+    const closed = buttonForText(initialHtml, 'Patterns');
     expect(closed).toContain('aria-haspopup="true"');
     expect(closed).toContain('aria-expanded="false"');
     expect(closed).toContain('title="Pattern tools"');
+    expect(buttonForLabel(initialHtml, 'Configure toolbar chart patterns')).toBeDefined();
+    expect(initialHtml).toContain('Pattern Settings');
+
+    // Auto Draw preview on another tab does not count on the active tab.
+    fixtures.ui.autoDrawPreview = { tabId: 'other-chart' };
+    expect(buttonForText(toolbar(), 'Patterns')).toContain('title="Pattern tools"');
+
+    // Active Auto Draw preview on the current tab is counted.
+    fixtures.ui.autoDrawPreview = { tabId: 'b17-chart' };
+    expect(buttonForText(toolbar(), 'Patterns')).toContain('title="Pattern tools (1 active on chart)"');
+
+    // Combines cleanly with Candlestick Patterns.
     fixtures.chart.chartTabs[0].indicators = [{
       id: 'b17-pattern', kind: 'PATTERN', placement: 'overlay', patterns: [],
     }];
-    expect(buttonForText(toolbar(), 'Patterns')).toContain('title="Pattern tools (1 active on chart)"');
+    expect(buttonForText(toolbar(), 'Patterns')).toContain('title="Pattern tools (2 active on chart)"');
   });
 
   it('reports Signals dialog expansion rather than pretending it toggles a signal rule', () => {

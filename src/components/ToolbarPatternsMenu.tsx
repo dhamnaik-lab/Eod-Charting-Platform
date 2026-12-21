@@ -1,5 +1,7 @@
 import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
+import { useChartStore } from '@/store/chartStore';
+import { useUiStore } from '@/store/uiStore';
 
 const MENU_WIDTH = 220;
 
@@ -22,6 +24,11 @@ export function ToolbarPatternsMenu({
   activeTriggerStyle: CSSProperties;
   children: ReactNode;
 }) {
+  const autoDrawPreview = useUiStore((state) => state.autoDrawPreview);
+  const activeChartTabId = useChartStore((state) => state.activeChartTabId);
+  const autoDrawActive = Boolean(autoDrawPreview && autoDrawPreview.tabId === activeChartTabId);
+  const totalActiveCount = activeCount + (autoDrawActive ? 1 : 0);
+
   const [position, setPosition] = useState<{ left: number; top: number } | null>(null);
   const triggerRef = useRef<HTMLButtonElement | null>(null);
   const panelRef = useRef<HTMLDivElement | null>(null);
@@ -69,7 +76,7 @@ export function ToolbarPatternsMenu({
     };
   }, [open]);
 
-  const highlighted = open || activeCount > 0;
+  const highlighted = open || totalActiveCount > 0;
   const panel = (
     <div
       ref={panelRef}
@@ -94,10 +101,10 @@ export function ToolbarPatternsMenu({
         aria-expanded={open}
         onClick={() => setPosition(open ? null : measure())}
         style={{ ...(highlighted ? activeTriggerStyle : triggerStyle), minWidth: 84, gap: 5 }}
-        title={activeCount > 0 ? `Pattern tools (${activeCount} active on chart)` : 'Pattern tools'}
+        title={totalActiveCount > 0 ? `Pattern tools (${totalActiveCount} active on chart)` : 'Pattern tools'}
       >
         {busy ? 'Scanning...' : 'Patterns'}
-        {activeCount > 0 ? <span style={badgeStyle}>{activeCount}</span> : null}
+        {totalActiveCount > 0 ? <span style={badgeStyle}>{totalActiveCount}</span> : null}
         <span aria-hidden="true">▾</span>
       </button>
       {open && typeof document !== 'undefined' && document.body
@@ -126,7 +133,7 @@ const badgeStyle: CSSProperties = {
   padding: '0 4px',
   borderRadius: 8,
   background: 'var(--accent)',
-  color: 'var(--bg)',
+  color: 'var(--accent-contrast)',
   fontSize: 10,
   fontWeight: 700,
   lineHeight: '16px',

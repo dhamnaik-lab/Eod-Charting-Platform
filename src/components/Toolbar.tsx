@@ -954,11 +954,12 @@ export function Toolbar() {
               }
               setChartPatternSettingsOpen((open) => !open);
             }}
-            style={{ ...(chartPatternSettingsOpen ? activeActionButtonStyle : actionButtonStyle), minWidth: 24, padding: '0 6px' }}
+            style={{ ...(chartPatternSettingsOpen ? activeActionButtonStyle : actionButtonStyle), gap: 6 }}
             title={`Configure which chart patterns to scan (${enabledChartPatternIds.length}/${chartPatternScannerDefinitions.length} enabled)`}
             aria-label="Configure toolbar chart patterns"
           >
-            ⚙
+            <span aria-hidden="true">⚙</span>
+            <span>Pattern Settings</span>
           </button>
           <button
             type="button"

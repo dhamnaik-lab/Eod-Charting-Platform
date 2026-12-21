@@ -696,6 +696,11 @@ html[data-theme="classic-light-refined"] aside button:focus-visible {
   color: var(--text) !important;
 }
 
+.eod-dock-btn[data-active="true"]:not(:disabled):hover,
+.eod-rail-btn[data-active="true"]:hover {
+  color: var(--accent-text) !important;
+}
+
 .eod-dock-btn[data-danger="true"]:not(:disabled):hover {
   color: var(--red) !important;
 }
