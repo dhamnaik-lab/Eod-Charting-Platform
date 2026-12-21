@@ -13,6 +13,7 @@ export function TileHeader({ tab, isActive = false, isMaximized = false }: TileH
   const activateChartTab = useChartStore((state) => state.activateChartTab);
   const toggleChartMaximize = useChartStore((state) => state.toggleChartMaximize);
   const closeChartTab = useChartStore((state) => state.closeChartTab);
+  const canCloseChartTab = useChartStore((state) => (state.chartTabs?.length ?? 0) > 1);
   const hoverBar = useChartHover(tab);
   const latestBar = tab.displayBars[tab.displayBars.length - 1] ?? null;
   const bar = hoverBar ?? latestBar;
@@ -49,11 +50,13 @@ export function TileHeader({ tab, isActive = false, isMaximized = false }: TileH
         onClick={(event) => { event.stopPropagation(); toggleChartMaximize(tab.id); }}>
         {isMaximized ? '❐' : '□'}
       </button>
-      <button type="button" data-tile-control="close" style={tileControlStyle}
-        title="Close chart tab" aria-label={`Close ${symbol} chart`}
-        onClick={(event) => { event.stopPropagation(); closeChartTab(tab.id); }}>
-        ×
-      </button>
+      {canCloseChartTab ? (
+        <button type="button" data-tile-control="close" style={tileControlStyle}
+          title="Close chart tab" aria-label={`Close ${symbol} chart`}
+          onClick={(event) => { event.stopPropagation(); closeChartTab(tab.id); }}>
+          ×
+        </button>
+      ) : null}
     </div>
   );
 }

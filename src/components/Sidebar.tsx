@@ -1453,6 +1453,12 @@ export function Sidebar({ width, collapsed, pinned, onToggleCollapse, onTogglePi
                   onFocus={() => setSymbolSearchFocused(true)}
                   onBlur={() => setSymbolSearchFocused(false)}
                   placeholder={symbolExchangeFilter === 'all' ? 'Search all symbols' : `Search ${symbolExchangeFilter} symbol`}
+                  autoComplete="off"
+                  autoCorrect="off"
+                  autoCapitalize="off"
+                  spellCheck={false}
+                  inputMode="none"
+                  {...({ writingsuggestions: 'false' } as Record<string, string>)}
                   style={searchInputStyle}
                 />
                 {symbolBrowserQuery ? (
@@ -1910,6 +1916,12 @@ export function Sidebar({ width, collapsed, pinned, onToggleCollapse, onTogglePi
                     value={watchlistQuickAddQuery}
                     onChange={(e) => setWatchlistQuickAddQuery(e.target.value)}
                     placeholder="+ Add symbol to watchlist..."
+                    autoComplete="off"
+                    autoCorrect="off"
+                    autoCapitalize="off"
+                    spellCheck={false}
+                    inputMode="none"
+                    {...({ writingsuggestions: 'false' } as Record<string, string>)}
                     style={{ ...compactInputStyle, width: '100%', paddingRight: watchlistQuickAddQuery ? 22 : 6 }}
                   />
                   {watchlistQuickAddQuery ? (

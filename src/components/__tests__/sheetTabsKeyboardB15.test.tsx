@@ -2,12 +2,16 @@ import { readFileSync } from 'node:fs';
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { activateSheetTabOnKeyDown, SheetTabs } from '@/components/SheetTabs';
+import {
+  activateSheetTabOnKeyDown,
+  computeSheetPopoverPosition,
+  SheetTabs,
+} from '@/components/SheetTabs';
 
 const store = vi.hoisted(() => ({
   chartTabs: [{
     id: 'tab-b15',
-    activeSheetId: 'sheet-1',
+    activeSheetId: 'sheet-1' as string | null,
     sheets: [
       { id: 'sheet-1', name: 'Sheet 1' },
       { id: 'sheet-2', name: 'Analysis Sheet' },
@@ -78,13 +82,19 @@ describe('B15: sheet-tab keyboard accessibility', () => {
     expect(activate).not.toHaveBeenCalled();
   });
 
-  it('retains separate deletion, creation and double-click rename affordances', () => {
+  it('retains separate deletion (active sheet only), creation and double-click rename affordances', () => {
     const html = markup();
-    expect((html.match(/title="Delete sheet"/g) ?? [])).toHaveLength(2);
+    expect((html.match(/title="Delete sheet"/g) ?? [])).toHaveLength(1);
     expect(html).toContain('title="Create new plain candle sheet"');
     expect(html).toContain('Double-click to rename');
     expect(html).toContain('Click or press Enter/Space to load');
     expect(html).toContain('Analysis Sheet');
+
+    store.chartTabs[0].activeSheetId = 'sheet-2';
+    expect((markup().match(/title="Delete sheet"/g) ?? [])).toHaveLength(1);
+
+    store.chartTabs[0].activeSheetId = null;
+    expect(markup()).not.toContain('title="Delete sheet"');
   });
 
   it('exposes a keyboard-visible focus ring without changing pointer layout', () => {
@@ -92,5 +102,51 @@ describe('B15: sheet-tab keyboard accessibility', () => {
     expect(css).toMatch(/\.sheet-tab-activation:focus-visible\s*\{/);
     expect(css).toMatch(/\.sheet-tab-activation:focus-visible\s*\{[^}]*outline:\s*2px solid var\(--focus-ring, var\(--accent\)\)/s);
     expect(markup()).toContain('class="sheet-tab-activation"');
+  });
+});
+
+describe('non-blocking bottom-left sheet popover', () => {
+  it('anchors directly above the left side of the sheet bar and clamps inside viewport edges', () => {
+    expect(computeSheetPopoverPosition({ left: 48, top: 730, bottom: 760 }, 1280, 800)).toEqual({
+      left: 48,
+      bottom: 76,
+    });
+    // Right edge clamp (1280 - 292 - 8 = 980)
+    expect(computeSheetPopoverPosition({ left: 1150, top: 730, bottom: 760 }, 1280, 800)).toEqual({
+      left: 980,
+      bottom: 76,
+    });
+    // Top edge clamp (800 - 148 - 8 = 644)
+    expect(computeSheetPopoverPosition({ left: 40, top: 20, bottom: 50 }, 1280, 800)).toEqual({
+      left: 40,
+      bottom: 644,
+    });
+    // Negative left / null rect fallback
+    expect(computeSheetPopoverPosition({ left: -25, top: 798, bottom: 820 }, 1280, 800)).toEqual({
+      left: 8,
+      bottom: 8,
+    });
+    expect(computeSheetPopoverPosition(null, 1280, 800)).toEqual({
+      left: 8,
+      bottom: 38,
+    });
+    // Small viewport
+    expect(computeSheetPopoverPosition({ left: 50, top: 50, bottom: 80 }, 240, 120)).toEqual({
+      left: 8,
+      bottom: 8,
+    });
+  });
+
+  it('uses a non-blocking dialog popover without a full-screen overlay backdrop', () => {
+    const text = readFileSync('src/components/SheetTabs.tsx', 'utf8');
+    expect(text).not.toContain('var(--overlay-bg)');
+    expect(text).not.toContain('inset: 0');
+    expect(text).toContain('role="dialog"');
+    expect(text).toContain('style={sheetPopoverStyle(sheetDialog.position)}');
+    expect(text).toContain('aria-label="Close sheet dialog"');
+    expect(text).toContain("window.addEventListener('mousedown', onMouseDown);");
+    expect(text).toContain("window.addEventListener('keydown', onKeyDown);");
+    expect(text).toContain('autoComplete="off"');
+    expect(text).toContain('spellCheck={false}');
   });
 });

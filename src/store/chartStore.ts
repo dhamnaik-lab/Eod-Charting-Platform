@@ -534,6 +534,9 @@ export const useChartStore = create<ChartStoreState>((set, get, store) => {
   activateChartTab: chartTabSession.activateChartTab,
   toggleChartMaximize: chartTabSession.toggleChartMaximize,
   closeChartTab: chartTabSession.closeChartTab,
+  closeOtherChartTabs: chartTabSession.closeOtherChartTabs,
+  closeChartTabsToRight: chartTabSession.closeChartTabsToRight,
+  resetChartTab: chartTabSession.resetChartTab,
   loadInstrument: chartInstrumentCompare.loadInstrument,
   navigateSymbol: chartInstrumentCompare.navigateSymbol,
   setTimeframe: (timeframe) =>

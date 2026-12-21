@@ -1,4 +1,3 @@
-import { format, parseISO } from 'date-fns';
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import type { InstrumentKey, InstrumentSummary } from '@/platform';
 import { getDesktopApi } from '@/platform';
@@ -10,7 +9,15 @@ import { alertRefusalOnTimeframe, drawingAlertGeometrySource } from '@/features/
 import { intradayChartKey, intradayChartNotice } from '@/features/charts/chartIntradayBarsService';
 import { IntradayChartNotesBar } from '@/components/IntradayChartNotes';
 import { ChartEngine, computeChartLayout, PRICE_AXIS_HEADER_HEIGHT, SHARED_AXIS_WIDTH } from '@/engine/ChartEngine';
-import { countVisibleBars, getAllowedFutureBars } from '@/engine/ScaleManager';
+import {
+  computeChartScrollbarGeometry,
+  consumeMatchingEngineViewportEcho,
+  recordEngineEmittedViewport,
+  thumbLeftToViewportStart,
+  trackClickToViewportStart,
+  type ChartScrollbarGeometry,
+} from '@/features/charts/chartScrollbarModel';
+import { getAllowedFutureBars } from '@/engine/ScaleManager';
 import { createDrawingPresentationDraft, isAdvancedDrawingStyleKind } from '@/engine/DrawingStyleSchema';
 import { normalizePositionAnchors } from '@/engine/DrawingD3CGeometry';
 import { normalizeFibonacciDrawing, getNormalizedFibonacciSettings } from '@/engine/DrawingFibonacciMigration';
@@ -175,10 +182,15 @@ export function ChartCanvas({
   // replaced; a ref alone left a new engine without the saved Log setting.
   const [displayEngine, setDisplayEngine] = useState<ChartEngine | null>(null);
   const chartViewportRef = useRef<HTMLDivElement | null>(null);
-  const nativeScrollbarRef = useRef<HTMLDivElement | null>(null);
-  const lastProgrammaticScrollLeftRef = useRef<number | null>(null);
-  const nativeScrollbarRafRef = useRef<number | null>(null);
-  const pendingNativeScrollStartRef = useRef<number | null>(null);
+  const scrollbarTrackRef = useRef<HTMLDivElement | null>(null);
+  const scrollbarDragRef = useRef<{
+    pointerId: number;
+    startClientX: number;
+    startThumbLeft: number;
+  } | null>(null);
+  const recentEngineViewportsRef = useRef<Viewport[]>([]);
+  const [scrollbarThumbHovered, setScrollbarThumbHovered] = useState(false);
+  const [scrollbarThumbDragging, setScrollbarThumbDragging] = useState(false);
   const latestViewportRef = useRef(viewport);
   const drawingAlertSyncTimerRef = useRef<number | null>(null);
   const promotedScannerOverlayIdRef = useRef<string | null>(null);
@@ -739,14 +751,17 @@ export function ChartCanvas({
     setPaneSettingsTarget({ tabKey: tabId ?? null, indicatorId });
   };
   const closeIndicatorSettings = () => setPaneSettingsTarget(null);
-  const scrollbarContentWidth = useMemo(() => {
-    if (scrollbarViewportWidth <= 0) {
-      return 0;
-    }
-
-    const pixelsPerBar = Math.max(8, Math.round(scrollbarViewportWidth / Math.max(visibleSpan, 1)));
-    return Math.max(Math.round(scrollbarViewportWidth + maxScrollStart * pixelsPerBar), scrollbarViewportWidth);
-  }, [maxScrollStart, scrollbarViewportWidth, visibleSpan]);
+  const scrollbarGeometry: ChartScrollbarGeometry = useMemo(
+    () =>
+      computeChartScrollbarGeometry({
+        trackWidth: scrollbarViewportWidth,
+        totalBars: bars.length,
+        visibleSpan: actualSpan,
+        scrollValue,
+        maxScrollStart,
+      }),
+    [scrollbarViewportWidth, bars.length, actualSpan, scrollValue, maxScrollStart],
+  );
   const layout = useMemo(
     () =>
       computeChartLayout(
@@ -776,13 +791,6 @@ export function ChartCanvas({
     () => resolveChartSettingsMenuWidth(layout.axisWidth, layout.chartWidth),
     [layout.axisWidth, layout.chartWidth],
   );
-  const visibleStartBar = bars[Math.max(0, Math.floor(viewport.startIndex))] ?? null;
-  const visibleBarCount = countVisibleBars(viewport, bars.length);
-  const visibleEndBar = bars[Math.max(0, Math.min(bars.length - 1, Math.ceil(viewport.endIndex) - 1))] ?? null;
-  const visibleDateRangeLabel =
-    visibleBarCount > 0 && visibleStartBar && visibleEndBar
-      ? `${formatVisibleDate(visibleStartBar.date)} -> ${formatVisibleDate(visibleEndBar.date)}`
-      : 'No visible dates';
   const clearTransientDrawingUi = () => {
     selectDrawing(null);
     setChartContextMenu(null);
@@ -1235,6 +1243,7 @@ export function ChartCanvas({
         }
       }
       if (event.type === 'viewportChange' && event.viewport) {
+        recordEngineEmittedViewport(recentEngineViewportsRef.current, event.viewport);
         syncViewport(event.viewport, tabId ?? undefined);
       }
       if (event.type === 'axisWidthChange' && typeof event.axisWidth === 'number') {
@@ -1320,6 +1329,7 @@ export function ChartCanvas({
     if (!engine) return;
     engine.setSymbol(instrument);
     engine.loadBars(bars);
+    recentEngineViewportsRef.current.length = 0;
     engine.setViewport(latestViewportRef.current);
   }, [instrument, bars]);
 
@@ -1460,6 +1470,9 @@ export function ChartCanvas({
   }, [instrument?.exchange, instrument?.symbol, bars]);
 
   useEffect(() => {
+    if (consumeMatchingEngineViewportEcho(recentEngineViewportsRef.current, viewport)) {
+      return;
+    }
     engineRef.current?.setViewport(viewport);
   }, [viewport.startIndex, viewport.endIndex]);
 
@@ -1522,52 +1535,29 @@ export function ChartCanvas({
   }, []);
 
   useEffect(() => {
-    if (!nativeScrollbarRef.current) {
+    const track = scrollbarTrackRef.current;
+    if (!track) {
       return;
     }
 
     const updateSize = () => {
-      setScrollbarViewportWidth(nativeScrollbarRef.current?.clientWidth ?? 0);
+      setScrollbarViewportWidth(scrollbarTrackRef.current?.clientWidth ?? 0);
     };
 
     updateSize();
     const observer = new ResizeObserver(() => updateSize());
-    observer.observe(nativeScrollbarRef.current);
+    observer.observe(track);
     return () => observer.disconnect();
   }, []);
 
-  useLayoutEffect(() => {
-    const element = nativeScrollbarRef.current;
-    if (!element || bars.length === 0) {
-      lastProgrammaticScrollLeftRef.current = null;
-      return;
-    }
-
-    const maxScrollLeft = Math.max(element.scrollWidth - element.clientWidth, 0);
-    const nextScrollLeft = maxScrollStart > 0 ? (scrollValue / maxScrollStart) * maxScrollLeft : 0;
-    if (Math.abs(element.scrollLeft - nextScrollLeft) < 1) {
-      lastProgrammaticScrollLeftRef.current = null;
-      return;
-    }
-
-    // Track the exact expected scrollLeft so the matching browser-fired scroll event
-    // is ignored without swallowing an immediate user drag via a timed lock.
-    lastProgrammaticScrollLeftRef.current = nextScrollLeft;
-    element.scrollLeft = nextScrollLeft;
-  }, [maxScrollStart, scrollValue, scrollbarContentWidth, bars.length]);
-
   useEffect(() => {
     return () => {
-      if (nativeScrollbarRafRef.current !== null && typeof window !== 'undefined' && typeof window.cancelAnimationFrame === 'function') {
-        window.cancelAnimationFrame(nativeScrollbarRafRef.current);
-        nativeScrollbarRafRef.current = null;
-      }
+      scrollbarDragRef.current = null;
+      recentEngineViewportsRef.current.length = 0;
       if (drawingAlertSyncTimerRef.current !== null) {
         window.clearTimeout(drawingAlertSyncTimerRef.current);
         drawingAlertSyncTimerRef.current = null;
       }
-      lastProgrammaticScrollLeftRef.current = null;
-      pendingNativeScrollStartRef.current = null;
     };
   }, []);
 
@@ -2678,52 +2668,140 @@ export function ChartCanvas({
           </button>
           <div style={scrollbarViewportWrapStyle}>
             <div
-              className="chart-native-scrollbar"
-              ref={nativeScrollbarRef}
-              style={nativeScrollbarStyle}
-              tabIndex={0}
+              ref={scrollbarTrackRef}
+              role="scrollbar"
               aria-label="Horizontal chart scroll"
-              onScroll={(event) => {
-                if (loading) {
+              aria-orientation="horizontal"
+              aria-valuemin={0}
+              aria-valuemax={Math.round(maxScrollStart)}
+              aria-valuenow={Math.round(scrollValue)}
+              tabIndex={0}
+              style={customScrollbarTrackStyle}
+              title="Horizontal chart scroll"
+              onPointerDown={(event) => {
+                if (loading || !scrollbarGeometry.scrollable || event.button !== 0) {
                   return;
                 }
-
-                const element = event.currentTarget;
-                const expectedProgrammatic = lastProgrammaticScrollLeftRef.current;
-                if (expectedProgrammatic !== null) {
-                  lastProgrammaticScrollLeftRef.current = null;
-                  if (Math.abs(element.scrollLeft - expectedProgrammatic) <= 1.5) {
+                const track = event.currentTarget;
+                const rect = track.getBoundingClientRect();
+                const clickX = event.clientX - rect.left;
+                const nextStart = trackClickToViewportStart(clickX, scrollbarGeometry, maxScrollStart);
+                const nextThumbLeft = Math.max(
+                  0,
+                  Math.min(scrollbarGeometry.maxThumbLeft, clickX - scrollbarGeometry.thumbWidth / 2),
+                );
+                event.preventDefault();
+                track.focus();
+                scrollToViewportStart(nextStart, tabId ?? undefined);
+                scrollbarDragRef.current = {
+                  pointerId: event.pointerId,
+                  startClientX: event.clientX,
+                  startThumbLeft: nextThumbLeft,
+                };
+                setScrollbarThumbDragging(true);
+                track.setPointerCapture?.(event.pointerId);
+              }}
+              onPointerMove={(event) => {
+                const drag = scrollbarDragRef.current;
+                if (!drag || drag.pointerId !== event.pointerId || loading || !scrollbarGeometry.scrollable) {
+                  return;
+                }
+                const nextStart = thumbLeftToViewportStart(
+                  drag.startThumbLeft + (event.clientX - drag.startClientX),
+                  scrollbarGeometry.maxThumbLeft,
+                  maxScrollStart,
+                );
+                scrollToViewportStart(nextStart, tabId ?? undefined);
+              }}
+              onPointerUp={(event) => {
+                const drag = scrollbarDragRef.current;
+                if (!drag || drag.pointerId !== event.pointerId) {
+                  return;
+                }
+                scrollbarDragRef.current = null;
+                setScrollbarThumbDragging(false);
+                if (event.currentTarget.hasPointerCapture?.(event.pointerId)) {
+                  event.currentTarget.releasePointerCapture?.(event.pointerId);
+                }
+              }}
+              onPointerCancel={(event) => {
+                const drag = scrollbarDragRef.current;
+                if (!drag || drag.pointerId !== event.pointerId) {
+                  return;
+                }
+                scrollbarDragRef.current = null;
+                setScrollbarThumbDragging(false);
+              }}
+              onLostPointerCapture={() => {
+                scrollbarDragRef.current = null;
+                setScrollbarThumbDragging(false);
+              }}
+              onWheel={(event) => {
+                event.preventDefault();
+                event.stopPropagation();
+                if (loading || !scrollbarGeometry.scrollable) {
+                  return;
+                }
+                const delta = Math.abs(event.deltaX) > Math.abs(event.deltaY) ? event.deltaX : event.deltaY;
+                if (delta === 0) {
+                  return;
+                }
+                const step = Math.max(1, Math.round(visibleSpan * 0.12));
+                runForChart(() => nudgeViewport(delta > 0 ? step : -step));
+              }}
+              onKeyDown={(event) => {
+                if (loading || !scrollbarGeometry.scrollable) {
+                  return;
+                }
+                const step = Math.max(1, Math.round(visibleSpan * 0.15));
+                const pageStep = Math.max(1, Math.round(visibleSpan * 0.8));
+                if (event.key === 'ArrowLeft') {
+                  event.preventDefault();
+                  runForChart(() => nudgeViewport(-step));
+                } else if (event.key === 'ArrowRight') {
+                  event.preventDefault();
+                  runForChart(() => nudgeViewport(step));
+                } else if (event.key === 'PageUp') {
+                  event.preventDefault();
+                  runForChart(() => nudgeViewport(-pageStep));
+                } else if (event.key === 'PageDown') {
+                  event.preventDefault();
+                  runForChart(() => nudgeViewport(pageStep));
+                } else if (event.key === 'Home') {
+                  event.preventDefault();
+                  scrollToViewportStart(0, tabId ?? undefined);
+                } else if (event.key === 'End') {
+                  event.preventDefault();
+                  scrollToViewportStart(maxScrollStart, tabId ?? undefined);
+                }
+              }}
+            >
+              <div
+                style={customScrollbarThumbStyle(
+                  scrollbarGeometry.thumbLeft,
+                  scrollbarGeometry.thumbWidth,
+                  scrollbarThumbHovered || scrollbarThumbDragging,
+                  scrollbarGeometry.scrollable,
+                )}
+                onMouseEnter={() => setScrollbarThumbHovered(true)}
+                onMouseLeave={() => setScrollbarThumbHovered(false)}
+                onPointerDown={(event) => {
+                  if (loading || !scrollbarGeometry.scrollable || event.button !== 0) {
                     return;
                   }
-                }
-
-                const maxScrollLeft = Math.max(element.scrollWidth - element.clientWidth, 0);
-                if (maxScrollLeft <= 0) {
-                  return;
-                }
-
-                const nextStart = (element.scrollLeft / maxScrollLeft) * maxScrollStart;
-                pendingNativeScrollStartRef.current = nextStart;
-                if (typeof window === 'undefined' || typeof window.requestAnimationFrame !== 'function') {
-                  pendingNativeScrollStartRef.current = null;
-                  scrollToViewportStart(nextStart, tabId ?? undefined);
-                  return;
-                }
-                if (nativeScrollbarRafRef.current !== null) {
-                  return;
-                }
-                nativeScrollbarRafRef.current = window.requestAnimationFrame(() => {
-                  nativeScrollbarRafRef.current = null;
-                  const queuedStart = pendingNativeScrollStartRef.current;
-                  pendingNativeScrollStartRef.current = null;
-                  if (queuedStart !== null) {
-                    scrollToViewportStart(queuedStart, tabId ?? undefined);
-                  }
-                });
-              }}
-              title="Horizontal chart scroll"
-            >
-              <div style={{ width: scrollbarContentWidth, height: 1 }} />
+                  event.preventDefault();
+                  event.stopPropagation();
+                  const track = scrollbarTrackRef.current;
+                  track?.focus();
+                  scrollbarDragRef.current = {
+                    pointerId: event.pointerId,
+                    startClientX: event.clientX,
+                    startThumbLeft: scrollbarGeometry.thumbLeft,
+                  };
+                  setScrollbarThumbDragging(true);
+                  track?.setPointerCapture?.(event.pointerId);
+                }}
+              />
             </div>
           </div>
           <button
@@ -2734,10 +2812,6 @@ export function ChartCanvas({
           >
             {'>'}
           </button>
-          <span style={{ color: 'var(--text-dim)', fontSize: 10, minWidth: 60, textAlign: 'right' }}>
-            {visibleBarCount} {visibleBarCount === 1 ? 'bar' : 'bars'}
-          </span>
-          <span style={visibleDateRangeStyle}>{visibleDateRangeLabel}</span>
         </div>
       </div>
     </div>
@@ -3703,32 +3777,48 @@ const scrollbarControlsStyle: React.CSSProperties = {
   minWidth: 0,
   display: 'flex',
   alignItems: 'center',
+  justifyContent: 'flex-end',
   gap: 4,
 };
 
 const scrollbarViewportWrapStyle: React.CSSProperties = {
-  flex: 1,
+  flex: '0 1 50%',
+  maxWidth: '50%',
   minWidth: 0,
 };
 
-const nativeScrollbarStyle: React.CSSProperties = {
+const customScrollbarTrackStyle: React.CSSProperties = {
+  position: 'relative',
   width: '100%',
   height: 12,
-  overflowX: 'auto',
-  overflowY: 'hidden',
-  overscrollBehavior: 'contain',
+  borderRadius: 999,
   background: 'transparent',
   outline: 'none',
+  touchAction: 'none',
+  userSelect: 'none',
+  cursor: 'pointer',
 };
 
-const visibleDateRangeStyle: React.CSSProperties = {
-  color: 'var(--text-dim)',
-  fontSize: 9,
-  fontWeight: 600,
-  minWidth: 96,
-  textAlign: 'right',
-  letterSpacing: '0.02em',
-};
+function customScrollbarThumbStyle(
+  left: number,
+  width: number,
+  active: boolean,
+  scrollable: boolean,
+): React.CSSProperties {
+  return {
+    position: 'absolute',
+    top: 1,
+    left: 0,
+    height: 10,
+    width,
+    transform: `translate3d(${left}px, 0, 0)`,
+    willChange: 'transform, width',
+    borderRadius: 999,
+    background: active ? 'var(--scrollbar-thumb-hover)' : 'var(--scrollbar-thumb)',
+    opacity: scrollable ? 1 : 0.45,
+    cursor: scrollable ? (active ? 'grabbing' : 'grab') : 'default',
+  };
+}
 
 const chartControlButtonStyle: React.CSSProperties = {
   height: 18,
@@ -3867,15 +3957,6 @@ function clampAxisSettingsTop(localY: number, priceHeight: number): number {
   const minTop = 10;
   const maxTop = Math.max(minTop, priceHeight - 32);
   return Math.max(minTop, Math.min(maxTop, localY - buttonHalfHeight));
-}
-
-function formatVisibleDate(rawDate: string): string {
-  const date = parseISO(rawDate);
-  if (Number.isNaN(date.getTime())) {
-    return rawDate;
-  }
-
-  return format(date, 'dd MMM yy');
 }
 
 function getDrawingToolLabel(tool: DrawingTool): string {

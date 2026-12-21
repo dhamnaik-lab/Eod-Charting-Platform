@@ -1,6 +1,88 @@
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { useChartStore } from '@/store/chartStore';
 import { clampChartTabContextMenuPosition } from '@/features/charts/chartTabContextMenuLayout';
+import type { ChartTimeframe } from '@/engine/types';
+import {
+  chartTimeframeTooltip,
+  normalizeChartTimeframe,
+} from '@/features/charts/chartTimeFrameMenu';
+
+export function formatChartTabTooltip(tab: {
+  title: string;
+  instrument?: { symbol: string; exchange: string } | null;
+  timeframe?: ChartTimeframe | string;
+}): string {
+  const symbolLabel = tab.instrument
+    ? `${tab.instrument.exchange}:${tab.instrument.symbol}`
+    : tab.title;
+  if (!tab.timeframe) {
+    return symbolLabel;
+  }
+  const normalized = normalizeChartTimeframe(tab.timeframe);
+  const timeframeLabel = normalized ? chartTimeframeTooltip(normalized) : tab.timeframe;
+  return `${symbolLabel} (${timeframeLabel})`;
+}
+
+export interface ChartTabScrollState {
+  hasOverflow: boolean;
+  canScrollLeft: boolean;
+  canScrollRight: boolean;
+}
+
+export const EMPTY_CHART_TAB_SCROLL_STATE: ChartTabScrollState = {
+  hasOverflow: false,
+  canScrollLeft: false,
+  canScrollRight: false,
+};
+
+export function computeChartTabScrollState(metrics: {
+  scrollLeft: number;
+  scrollWidth: number;
+  clientWidth: number;
+}): ChartTabScrollState {
+  const { scrollLeft, scrollWidth, clientWidth } = metrics;
+  if (!Number.isFinite(scrollWidth) || !Number.isFinite(clientWidth) || clientWidth <= 0) {
+    return EMPTY_CHART_TAB_SCROLL_STATE;
+  }
+  const maxScrollLeft = scrollWidth - clientWidth;
+  if (maxScrollLeft <= 1) {
+    return EMPTY_CHART_TAB_SCROLL_STATE;
+  }
+  const normalizedLeft = Number.isFinite(scrollLeft) ? Math.max(0, scrollLeft) : 0;
+  return {
+    hasOverflow: true,
+    canScrollLeft: normalizedLeft > 1,
+    canScrollRight: normalizedLeft < maxScrollLeft - 1,
+  };
+}
+
+export function computeChartTabScrollStep(clientWidth: number): number {
+  if (!Number.isFinite(clientWidth) || clientWidth <= 0) {
+    return 160;
+  }
+  return Math.max(140, Math.round(clientWidth * 0.5));
+}
+
+export interface ChartTabContextMenuAvailability {
+  canCloseTab: boolean;
+  canCloseOtherTabs: boolean;
+  canCloseTabsToRight: boolean;
+  canResetTab: boolean;
+}
+
+export function getChartTabContextMenuAvailability(
+  chartTabs: ReadonlyArray<{ id: string }>,
+  tabId: string,
+): ChartTabContextMenuAvailability {
+  const index = chartTabs.findIndex((tab) => tab.id === tabId);
+  const exists = index >= 0;
+  return {
+    canCloseTab: exists && chartTabs.length > 1,
+    canCloseOtherTabs: exists && chartTabs.length > 1,
+    canCloseTabsToRight: exists && index < chartTabs.length - 1,
+    canResetTab: exists,
+  };
+}
 
 interface TabContextMenuState {
   tabId: string;
@@ -13,9 +95,87 @@ export function ChartTabs() {
   const activeChartTabId = useChartStore((state) => state.activeChartTabId);
   const activateChartTab = useChartStore((state) => state.activateChartTab);
   const closeChartTab = useChartStore((state) => state.closeChartTab);
+  const closeOtherChartTabs = useChartStore((state) => state.closeOtherChartTabs);
+  const closeChartTabsToRight = useChartStore((state) => state.closeChartTabsToRight);
+  const resetChartTab = useChartStore((state) => state.resetChartTab);
   const createChartTab = useChartStore((state) => state.createChartTab);
   const duplicateChartTab = useChartStore((state) => state.duplicateChartTab);
+  const canCloseChartTab = chartTabs.length > 1;
   const [contextMenu, setContextMenu] = useState<TabContextMenuState | null>(null);
+  const tabListRef = useRef<HTMLDivElement | null>(null);
+  const [scrollState, setScrollState] = useState<ChartTabScrollState>(EMPTY_CHART_TAB_SCROLL_STATE);
+  const tabsScrollSignature = chartTabs.map((tab) => `${tab.id}:${tab.title}`).join('|');
+
+  const updateScrollState = useCallback(() => {
+    const element = tabListRef.current;
+    if (!element) {
+      setScrollState((current) => (current.hasOverflow ? EMPTY_CHART_TAB_SCROLL_STATE : current));
+      return;
+    }
+    const next = computeChartTabScrollState({
+      scrollLeft: element.scrollLeft,
+      scrollWidth: element.scrollWidth,
+      clientWidth: element.clientWidth,
+    });
+    setScrollState((current) =>
+      current.hasOverflow === next.hasOverflow
+        && current.canScrollLeft === next.canScrollLeft
+        && current.canScrollRight === next.canScrollRight
+        ? current
+        : next,
+    );
+  }, []);
+
+  useEffect(() => {
+    const element = tabListRef.current;
+    updateScrollState();
+    if (!element) {
+      return;
+    }
+    element.addEventListener('scroll', updateScrollState, { passive: true });
+    window.addEventListener('resize', updateScrollState);
+    const resizeObserver = typeof ResizeObserver !== 'undefined'
+      ? new ResizeObserver(() => updateScrollState())
+      : null;
+    resizeObserver?.observe(element);
+    return () => {
+      element.removeEventListener('scroll', updateScrollState);
+      window.removeEventListener('resize', updateScrollState);
+      resizeObserver?.disconnect();
+    };
+  }, [tabsScrollSignature, updateScrollState]);
+
+  useEffect(() => {
+    const element = tabListRef.current;
+    if (!element) {
+      return;
+    }
+    const activeTabButton = element.querySelector<HTMLElement>('[role="tab"][aria-selected="true"]');
+    activeTabButton?.scrollIntoView({ inline: 'nearest', block: 'nearest' });
+    updateScrollState();
+    const frame = typeof requestAnimationFrame === 'function'
+      ? requestAnimationFrame(() => updateScrollState())
+      : null;
+    return () => {
+      if (frame !== null && typeof cancelAnimationFrame === 'function') {
+        cancelAnimationFrame(frame);
+      }
+    };
+  }, [activeChartTabId, tabsScrollSignature, updateScrollState]);
+
+  const scrollTabsBy = (direction: -1 | 1) => {
+    const element = tabListRef.current;
+    if (!element) {
+      return;
+    }
+    const step = computeChartTabScrollStep(element.clientWidth) * direction;
+    if (typeof element.scrollBy === 'function') {
+      element.scrollBy({ left: step, behavior: 'smooth' });
+    } else {
+      element.scrollLeft += step;
+    }
+    updateScrollState();
+  };
 
   useEffect(() => {
     if (!contextMenu) {
@@ -23,18 +183,42 @@ export function ChartTabs() {
     }
 
     const closeMenu = () => setContextMenu(null);
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') {
+        setContextMenu(null);
+      }
+    };
     window.addEventListener('mousedown', closeMenu);
     window.addEventListener('blur', closeMenu);
+    window.addEventListener('keydown', onKeyDown);
     return () => {
       window.removeEventListener('mousedown', closeMenu);
       window.removeEventListener('blur', closeMenu);
+      window.removeEventListener('keydown', onKeyDown);
     };
   }, [contextMenu]);
+
+  const menuAvailability = contextMenu
+    ? getChartTabContextMenuAvailability(chartTabs, contextMenu.tabId)
+    : null;
 
   return (
     <>
       <div style={tabStripStyle}>
+        {scrollState.hasOverflow ? (
+          <button
+            type="button"
+            style={scrollTabButtonStyle(!scrollState.canScrollLeft)}
+            disabled={!scrollState.canScrollLeft}
+            title="Scroll chart tabs left"
+            aria-label="Scroll chart tabs left"
+            onClick={() => scrollTabsBy(-1)}
+          >
+            ‹
+          </button>
+        ) : null}
         <div
+          ref={tabListRef}
           style={tabListStyle}
           className="tab-strip-scroll"
           role="tablist"
@@ -52,6 +236,7 @@ export function ChartTabs() {
             <div
               key={tab.id}
               style={tabContainerStyle(tab.id === activeChartTabId)}
+              title={formatChartTabTooltip(tab)}
               onContextMenu={(event) => {
                 event.preventDefault();
                 activateChartTab(tab.id);
@@ -85,21 +270,35 @@ export function ChartTabs() {
             >
               {tab.title}
               </button>
-              <button
-                type="button"
-                style={closeTabButtonStyle}
-                onClick={(event) => {
-                  event.stopPropagation();
-                  closeChartTab(tab.id);
-                }}
-                title="Close tab"
-                aria-label={`Close chart tab ${tab.title}`}
-              >
-                x
-              </button>
+              {canCloseChartTab && tab.id === activeChartTabId ? (
+                <button
+                  type="button"
+                  style={closeTabButtonStyle}
+                  onClick={(event) => {
+                    event.stopPropagation();
+                    closeChartTab(tab.id);
+                  }}
+                  title="Close tab"
+                  aria-label={`Close chart tab ${tab.title}`}
+                >
+                  x
+                </button>
+              ) : null}
             </div>
           ))}
         </div>
+        {scrollState.hasOverflow ? (
+          <button
+            type="button"
+            style={scrollTabButtonStyle(!scrollState.canScrollRight)}
+            disabled={!scrollState.canScrollRight}
+            title="Scroll chart tabs right"
+            aria-label="Scroll chart tabs right"
+            onClick={() => scrollTabsBy(1)}
+          >
+            ›
+          </button>
+        ) : null}
         <button
           type="button"
           style={newTabButtonStyle}
@@ -110,11 +309,11 @@ export function ChartTabs() {
           +
         </button>
       </div>
-      {contextMenu ? (
+      {contextMenu && menuAvailability ? (
         <div style={contextMenuStyle(contextMenu.x, contextMenu.y)} role="menu" onMouseDown={(event) => event.stopPropagation()}>
           <button
             type="button"
-            style={contextMenuItemStyle}
+            style={contextMenuItemStyle(false)}
             role="menuitem"
             onClick={() => {
               duplicateChartTab(contextMenu.tabId);
@@ -122,6 +321,55 @@ export function ChartTabs() {
             }}
           >
             Duplicate tab
+          </button>
+          <button
+            type="button"
+            style={contextMenuItemStyle(!menuAvailability.canResetTab)}
+            role="menuitem"
+            disabled={!menuAvailability.canResetTab}
+            onClick={() => {
+              resetChartTab(contextMenu.tabId);
+              setContextMenu(null);
+            }}
+          >
+            Reset tab to blank
+          </button>
+          <div role="separator" style={contextMenuDividerStyle} />
+          <button
+            type="button"
+            style={contextMenuItemStyle(!menuAvailability.canCloseTab)}
+            role="menuitem"
+            disabled={!menuAvailability.canCloseTab}
+            onClick={() => {
+              closeChartTab(contextMenu.tabId);
+              setContextMenu(null);
+            }}
+          >
+            Close tab
+          </button>
+          <button
+            type="button"
+            style={contextMenuItemStyle(!menuAvailability.canCloseOtherTabs)}
+            role="menuitem"
+            disabled={!menuAvailability.canCloseOtherTabs}
+            onClick={() => {
+              closeOtherChartTabs(contextMenu.tabId);
+              setContextMenu(null);
+            }}
+          >
+            Close other tabs
+          </button>
+          <button
+            type="button"
+            style={contextMenuItemStyle(!menuAvailability.canCloseTabsToRight)}
+            role="menuitem"
+            disabled={!menuAvailability.canCloseTabsToRight}
+            onClick={() => {
+              closeChartTabsToRight(contextMenu.tabId);
+              setContextMenu(null);
+            }}
+          >
+            Close tabs to the right
           </button>
         </div>
       ) : null}
@@ -207,6 +455,24 @@ const newTabButtonStyle: React.CSSProperties = {
   padding: 0,
 };
 
+function scrollTabButtonStyle(disabled: boolean): React.CSSProperties {
+  return {
+    width: 22,
+    height: 26,
+    flex: '0 0 auto',
+    border: '1px solid var(--border)',
+    borderBottom: 'none',
+    borderRadius: '6px 6px 0 0',
+    background: 'var(--bg2)',
+    color: disabled ? 'var(--text-mute)' : 'var(--text-dim)',
+    opacity: disabled ? 0.45 : 1,
+    cursor: disabled ? 'default' : 'pointer',
+    fontSize: 14,
+    lineHeight: 1,
+    padding: 0,
+  };
+}
+
 const contextMenuStyle = (x: number, y: number): React.CSSProperties => ({
   position: 'fixed',
   left: x,
@@ -220,16 +486,26 @@ const contextMenuStyle = (x: number, y: number): React.CSSProperties => ({
   boxShadow: 'var(--shadow-lg)',
 });
 
-const contextMenuItemStyle: React.CSSProperties = {
-  width: '100%',
-  minHeight: 28,
-  padding: '0 10px',
-  border: 'none',
-  borderRadius: 'var(--control-radius)',
-  background: 'transparent',
-  color: 'var(--text)',
-  cursor: 'pointer',
-  fontSize: 11,
-  fontWeight: 600,
-  textAlign: 'left',
+const contextMenuDividerStyle: React.CSSProperties = {
+  height: 1,
+  margin: '4px 6px',
+  background: 'var(--border)',
 };
+
+function contextMenuItemStyle(disabled = false): React.CSSProperties {
+  return {
+    width: '100%',
+    minHeight: 28,
+    padding: '0 10px',
+    border: 'none',
+    borderRadius: 'var(--control-radius)',
+    background: 'transparent',
+    color: disabled ? 'var(--text-mute)' : 'var(--text)',
+    opacity: disabled ? 0.5 : 1,
+    cursor: disabled ? 'default' : 'pointer',
+    fontSize: 11,
+    fontWeight: 600,
+    textAlign: 'left',
+    whiteSpace: 'nowrap',
+  };
+}

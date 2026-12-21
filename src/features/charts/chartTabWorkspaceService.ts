@@ -111,8 +111,8 @@ export function buildCloseChartTabState(
   state: ChartWorkspaceState,
   tabId: string,
 ): ChartWorkspaceState {
-  if (state.chartTabs.length === 1) {
-    return createChartWorkspace();
+  if (state.chartTabs.length <= 1) {
+    return state;
   }
 
   const index = state.chartTabs.findIndex((tab) => tab.id === tabId);
@@ -129,6 +129,58 @@ export function buildCloseChartTabState(
   return {
     chartTabs: nextTabs,
     activeChartTabId: nextActiveTabId,
+  };
+}
+
+export function buildCloseOtherChartTabsState(
+  state: ChartWorkspaceState,
+  tabId: string,
+): ChartWorkspaceState {
+  const target = state.chartTabs.find((tab) => tab.id === tabId);
+  if (!target || state.chartTabs.length <= 1) {
+    return state;
+  }
+
+  return {
+    chartTabs: [target],
+    activeChartTabId: target.id,
+  };
+}
+
+export function buildCloseChartTabsToRightState(
+  state: ChartWorkspaceState,
+  tabId: string,
+): ChartWorkspaceState {
+  const index = state.chartTabs.findIndex((tab) => tab.id === tabId);
+  if (index < 0 || index >= state.chartTabs.length - 1) {
+    return state;
+  }
+
+  const nextTabs = state.chartTabs.slice(0, index + 1);
+  const activeStillPresent = nextTabs.some((tab) => tab.id === state.activeChartTabId);
+  return {
+    chartTabs: nextTabs,
+    activeChartTabId: activeStillPresent ? state.activeChartTabId : state.chartTabs[index].id,
+  };
+}
+
+export function buildResetChartTabState(
+  state: ChartWorkspaceState,
+  tabId: string,
+): ChartWorkspaceState {
+  const index = state.chartTabs.findIndex((tab) => tab.id === tabId);
+  if (index < 0) {
+    return state;
+  }
+
+  const resetTab: ChartTabState = {
+    ...createBlankChartTab(index + 1),
+    layoutMode: state.chartTabs[index].layoutMode,
+  };
+  const nextTabs = state.chartTabs.map((tab, tabIndex) => (tabIndex === index ? resetTab : tab));
+  return {
+    chartTabs: nextTabs,
+    activeChartTabId: state.activeChartTabId === tabId ? resetTab.id : state.activeChartTabId,
   };
 }
 
