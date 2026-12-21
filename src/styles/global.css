@@ -228,13 +228,23 @@ button:disabled {
 }
 
 .app-titlebar-title {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  transform: translate(-50%, -50%);
   font-size: 11.5px;
-  font-weight: 500;
-  color: var(--text-mute);
+  font-weight: 600;
+  color: var(--text-dim);
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
   pointer-events: none;
+}
+
+@media (max-width: 1020px) {
+  .app-titlebar-title {
+    display: none;
+  }
 }
 
 .app-titlebar-controls {

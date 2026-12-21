@@ -11,7 +11,6 @@ import {
 } from '@/features/app/appMenuModel';
 
 export function AppTitleBar() {
-  const activeDatabasePath = useChartStore((state) => state.snapshot?.activeDatabasePath ?? null);
   const activeTabTimeframe = useChartStore(
     (state) => getActiveChartTab(state.chartTabs, state.activeChartTabId)?.timeframe ?? 'D',
   );
@@ -283,7 +282,7 @@ export function AppTitleBar() {
     [closeMenus, handleClose, handleToggleFullscreen],
   );
 
-  const titleText = formatTitleBarContext(activeDatabasePath);
+  const titleText = formatTitleBarContext();
 
   const renderMenuItems = (items: AppMenuItem[], isSubmenu = false) =>
     items.map((item) => {
@@ -407,9 +406,8 @@ export function AppTitleBar() {
         className="app-titlebar-drag"
         data-testid="app-titlebar-drag"
         onMouseDown={handleDragMouseDown}
-      >
-        <span className="app-titlebar-title">{titleText}</span>
-      </div>
+      />
+      <span className="app-titlebar-title">{titleText}</span>
 
       <div className="app-titlebar-controls" role="group" aria-label="Window controls">
         <button
