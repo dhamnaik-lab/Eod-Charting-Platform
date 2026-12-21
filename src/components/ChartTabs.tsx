@@ -6,6 +6,7 @@ import {
   chartTimeframeTooltip,
   normalizeChartTimeframe,
 } from '@/features/charts/chartTimeFrameMenu';
+import { nextRovingIndex } from '@/features/app/rovingFocus';
 
 export function formatChartTabTooltip(tab: {
   title: string;
@@ -197,6 +198,7 @@ export function ChartTabs() {
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.key === 'Escape') {
         setContextMenu(null);
+        tabListRef.current?.querySelector<HTMLElement>('[role="tab"][aria-selected="true"]')?.focus();
       }
     };
     window.addEventListener('mousedown', closeMenu);
@@ -270,9 +272,7 @@ export function ChartTabs() {
               onClick={() => activateChartTab(tab.id)}
               onKeyDown={(event) => {
                 const index = chartTabs.findIndex(value => value.id === tab.id);
-                const nextIndex = event.key === 'ArrowRight' ? (index + 1) % chartTabs.length
-                  : event.key === 'ArrowLeft' ? (index - 1 + chartTabs.length) % chartTabs.length
-                  : event.key === 'Home' ? 0 : event.key === 'End' ? chartTabs.length - 1 : null;
+                const nextIndex = nextRovingIndex(index, event.key, chartTabs.length, 'horizontal');
                 if (nextIndex !== null) {
                   event.preventDefault();
                   event.stopPropagation();

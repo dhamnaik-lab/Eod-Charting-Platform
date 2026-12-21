@@ -54,6 +54,8 @@ export interface InstrumentDataCache {
   ) => void;
   clear: () => void;
   getGeneration?: () => number;
+  /** Smooth UI C1: last `maxCount` cached closes for a symbol, or [] (never fetches). */
+  peekLatestCloses?: (exchange: string, symbol: string, maxCount: number) => number[];
 }
 
 interface LoadInstrumentResultInput {
@@ -178,6 +180,26 @@ export function createInstrumentDataCache(
       instrumentDataCache.clear();
     },
     getGeneration: () => generation,
+    peekLatestCloses: (exchange, symbol, maxCount) => {
+      const wantedSymbol = symbol.trim().toUpperCase();
+      const wantedExchange = exchange.trim().toUpperCase();
+      const limitCount = Math.max(0, Math.floor(maxCount));
+      if (!wantedSymbol || limitCount === 0) {
+        return [];
+      }
+      // Newest-first scan; read-only so it never changes LRU recency or triggers a fetch.
+      const entries = Array.from(instrumentDataCache.values());
+      for (let index = entries.length - 1; index >= 0; index -= 1) {
+        const entry = entries[index];
+        const entrySymbol = (entry.instrument?.symbol ?? entry.requestedSymbol ?? '').toUpperCase();
+        const entryExchange = (entry.instrument?.exchange ?? entry.requestedExchange ?? '').toUpperCase();
+        if (entrySymbol !== wantedSymbol || entryExchange !== wantedExchange || entry.bars.length === 0) {
+          continue;
+        }
+        return entry.bars.slice(-limitCount).map((bar) => bar.close);
+      }
+      return [];
+    },
   };
   return cache;
 }

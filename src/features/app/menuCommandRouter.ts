@@ -2,6 +2,10 @@ import { getUiStoreState, type SettingsDialogSection } from '@/store/uiStore';
 import type { DesktopShellApi } from '@/platform/types';
 import type { ChartIndicator, ChartMarkerEventType, ChartType, DrawingTool } from '@/engine/types';
 import { pluginHost } from '@/plugins/hostRuntime';
+import { isChartLayoutPreset } from '@/features/charts/chartLayoutPresets';
+import { applyAutoTileLayout, applyChartLayoutPreset } from './chartLayoutPresetActions';
+import { isUiDensity } from './uiDensity';
+import { setUiPreferences } from './uiPreferences';
 
 /**
  * Minimal chart store surface required by the menu command router.
@@ -28,6 +32,10 @@ export interface MenuRouterChartHandle {
   removeLastDrawing(): void;
   setTimeframe(tf: 'D' | 'W' | 'M' | 'Q' | 'Y'): void;
   setLayoutMode(mode: 'single' | 'tile' | 'tile-h' | 'tile-v' | 'tile-grid'): void;
+  /** D1 layout presets need the tab list to add blank tabs; optional for minimal test handles. */
+  chartTabs?: readonly { id: string }[];
+  activeChartTabId?: string;
+  activateChartTab?(tabId: string): void;
   addIndicator(kind: ChartIndicator['kind']): void;
   clearIndicators(): void;
   addToast(message: string, type?: 'info' | 'success' | 'warning' | 'error', title?: string): void;
@@ -130,6 +138,8 @@ export function dispatchMenuCommand(
   else if (command === 'menu:openBinaryParityAudit') ui.openBinaryEodParity();
   else if (command === 'menu:openFaq') ui.openFaqDialog();
   else if (command === 'menu:openKeyboardShortcuts') ui.openKeyboardShortcutsDialog();
+  else if (command === 'menu:openWhatsNew') ui.openWhatsNewDialog();
+  else if (command === 'menu:openOnboarding') ui.setOnboardingChecklistRequested(true);
   else if (command === 'menu:about') ui.openAboutDialog();
   else if (command === 'menu:openQuoteEditor') ui.openQuoteEditor();
   else if (command === 'menu:openMergeSymbols') ui.openMergeSymbols();
@@ -148,7 +158,25 @@ export function dispatchMenuCommand(
       payload === 'tile-grid'
     )
   ) {
-    cs.setLayoutMode(payload);
+    if (payload === 'single') cs.setLayoutMode(payload);
+    else applyAutoTileLayout(cs);
+  } else if (command === 'menu:applyLayoutPreset' && isChartLayoutPreset(payload)) {
+    if (cs.chartTabs && cs.activeChartTabId !== undefined && cs.activateChartTab) {
+      applyChartLayoutPreset(
+        {
+          chartTabs: cs.chartTabs,
+          activeChartTabId: cs.activeChartTabId,
+          createChartTab: () => cs.createChartTab(),
+          activateChartTab: (tabId) => cs.activateChartTab?.(tabId),
+          setLayoutMode: (mode) => cs.setLayoutMode(mode),
+        },
+        payload,
+      );
+    } else {
+      cs.setLayoutMode(payload === 'single' ? 'single' : 'tile');
+    }
+  } else if (command === 'menu:setUiDensity' && isUiDensity(payload)) {
+    void setUiPreferences({ uiDensity: payload });
   } else if (
     command === 'menu:addIndicator' &&
     (

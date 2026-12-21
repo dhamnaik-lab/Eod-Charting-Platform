@@ -16,6 +16,8 @@ vi.mock('@/store/uiStore', () => ({ useUiStore: (select: (state: unknown) => unk
 vi.mock('@/store/windowStore', () => ({ useWindowStore: (select: (state: unknown) => unknown) => select({
   registerWindow: vi.fn(), openWindow: vi.fn(), focusWindow: vi.fn(), closeWindow: vi.fn(),
 }) }));
+// Smooth UI Phase 2 B1: the dialog now reports run summaries as notification toasts.
+vi.mock('@/store/chartStore', () => ({ useChartStore: { getState: () => ({ addToast: vi.fn() }) } }));
 vi.mock('@/components/FloatingWindow', () => ({ FloatingWindow: ({ children }: { children: ReactNode }) => children }));
 
 const source = (path: string) => readFileSync(resolve(process.cwd(), path), 'utf8').replace(/\r\n/g, '\n');

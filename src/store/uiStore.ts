@@ -239,6 +239,10 @@ interface UiStoreState {
   binaryEodParityOpen: boolean;
   binaryEodParityOpenRequestCount: number;
   faqDialogOpen: boolean;
+  /** Smooth UI Phase 2 D3: What's new note (Help menu and once per release at startup). */
+  whatsNewDialogOpen: boolean;
+  /** D3: checklist reopened from the Help menu; shows it even when every step is complete. */
+  onboardingChecklistRequested: boolean;
   faqOpenRequestCount: number;
   keyboardShortcutsDialogOpen: boolean;
   keyboardShortcutsOpenRequestCount: number;
@@ -329,6 +333,9 @@ interface UiStoreState {
   closeBinaryEodParity: () => void;
   openFaqDialog: () => void;
   closeFaqDialog: () => void;
+  openWhatsNewDialog: () => void;
+  closeWhatsNewDialog: () => void;
+  setOnboardingChecklistRequested: (requested: boolean) => void;
   openKeyboardShortcutsDialog: () => void;
   closeKeyboardShortcutsDialog: () => void;
   openAboutDialog: () => void;
@@ -415,6 +422,8 @@ export const useUiStore = create<UiStoreState>((set, get) => ({
   binaryEodParityOpen: false,
   binaryEodParityOpenRequestCount: 0,
   faqDialogOpen: false,
+  whatsNewDialogOpen: false,
+  onboardingChecklistRequested: false,
   faqOpenRequestCount: 0,
   keyboardShortcutsDialogOpen: false,
   keyboardShortcutsOpenRequestCount: 0,
@@ -623,6 +632,9 @@ export const useUiStore = create<UiStoreState>((set, get) => ({
   closeBinaryEodParity: () => set({ binaryEodParityOpen: false }),
   openFaqDialog: () => set((state) => ({ faqDialogOpen: true, faqOpenRequestCount: state.faqOpenRequestCount + 1 })),
   closeFaqDialog: () => set({ faqDialogOpen: false }),
+  openWhatsNewDialog: () => set({ whatsNewDialogOpen: true }),
+  closeWhatsNewDialog: () => set({ whatsNewDialogOpen: false }),
+  setOnboardingChecklistRequested: (requested) => set({ onboardingChecklistRequested: requested }),
   openKeyboardShortcutsDialog: () =>
     set((state) => ({
       keyboardShortcutsDialogOpen: true,

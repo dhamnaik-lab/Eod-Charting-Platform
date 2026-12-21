@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState, useRef, useId, type CSSProperties, type ReactNode, type RefObject } from 'react';
 import { useDialogFocus } from '@/features/app/useDialogFocus';
+import { setUiPreferences, useUiPreference } from '@/features/app/uiPreferences';
 import { setAllChartValueLabelVisibility } from '@/engine/valueLabelSettings';
 import {
   createChartSettingsDraft,
@@ -656,6 +657,7 @@ function CanvasSettings({
   onSetShowVolume: (show: boolean) => void;
   onSetChartVisualSettings: (settings: Partial<ChartVisualSettings>) => void;
 }) {
+  const crosshairDataPanel = useUiPreference('crosshairDataPanel');
   return (
     <>
       <div style={sectionEyebrowStyle}>Canvas overlays</div>
@@ -691,6 +693,11 @@ function CanvasSettings({
         label="Crosshair color"
         value={visualSettings.crosshairColor}
         onChange={(crosshairColor) => onSetChartVisualSettings({ crosshairColor })}
+      />
+      <ToggleRow
+        label="Floating data panel"
+        checked={crosshairDataPanel}
+        onChange={(enabled) => setUiPreferences({ crosshairDataPanel: enabled })}
       />
       <ToggleRow
         label="Watermark"
@@ -1145,7 +1152,6 @@ const fieldControlStyle: CSSProperties = {
   color: 'var(--text)',
   fontSize: 13,
   fontWeight: 700,
-  outline: 'none',
 };
 
 const toggleRowStyle: CSSProperties = {

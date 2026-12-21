@@ -5,7 +5,41 @@
   --compact-font-size: 10.5px;
   --control-radius: 5px;
   --panel-radius: 8px;
+  --dialog-pad: 16px;
+  --dialog-gap: 12px;
+  --dialog-radius: var(--panel-radius);
   --app-titlebar-height: 32px;
+  --control-h: 24px;
+  --row-h: 28px;
+  --menu-font-size: 12px;
+  --menu-item-pad-y: 5px;
+}
+
+/* Smooth UI Phase 2 D2: app-wide density. Size/spacing tokens only (no colours); themes stay in
+   their own [data-theme] blocks. 
+ormal uses the :root values above. */
+html[data-ui-density="compact"] {
+  --ui-font-size: 12px;
+  --compact-font-size: 10px;
+  --control-h: 22px;
+  --row-h: 24px;
+  --menu-font-size: 11.5px;
+  --menu-item-pad-y: 3px;
+  --dialog-pad: 12px;
+  --dialog-gap: 10px;
+  --app-titlebar-height: 30px;
+}
+
+html[data-ui-density="large"] {
+  --ui-font-size: 14.5px;
+  --compact-font-size: 11.5px;
+  --control-h: 28px;
+  --row-h: 32px;
+  --menu-font-size: 13.5px;
+  --menu-item-pad-y: 7px;
+  --dialog-pad: 20px;
+  --dialog-gap: 14px;
+  --app-titlebar-height: 36px;
 }
 
 * {
@@ -73,6 +107,24 @@ button:focus-visible {
   outline-offset: 1px;
 }
 
+/* Smooth UI Phase 2 A1: the same token ring for every other keyboard-reachable control.
+   :where() keeps specificity at zero so existing component-specific rings still win. */
+:where(
+    select,
+    input,
+    textarea,
+    a[href],
+    [role="tab"],
+    [role="menuitem"],
+    [role="menuitemradio"],
+    [role="option"],
+    [role="button"],
+    [tabindex]:not([tabindex="-1"])
+  ):focus-visible {
+  outline: 2px solid var(--focus-ring, var(--accent));
+  outline-offset: 1px;
+}
+
 button:disabled {
   opacity: 0.55;
   cursor: default;
@@ -125,10 +177,10 @@ button:disabled {
 }
 
 .app-titlebar button.app-menubar-trigger {
-  height: 24px;
+  height: var(--control-h);
   padding: 0 8px;
   border-radius: 4px;
-  font-size: 12px;
+  font-size: var(--menu-font-size);
   font-weight: 500;
   color: var(--text-dim);
   display: inline-flex;
@@ -176,9 +228,9 @@ button:disabled {
   display: flex;
   align-items: center;
   gap: 6px;
-  padding: 5px 10px 5px 6px;
+  padding: var(--menu-item-pad-y) 10px var(--menu-item-pad-y) 6px;
   border-radius: 4px;
-  font-size: 12px;
+  font-size: var(--menu-font-size);
   font-weight: 500;
   color: var(--text);
   text-align: left;
@@ -657,6 +709,40 @@ html[data-theme="classic-light-refined"] aside button:focus-visible {
   color: var(--accent) !important;
 }
 
+/* Smooth UI Phase 2 B1/B2/B3: feedback motion. `toast-slide-in` was referenced by
+   ToastContainer but never defined; it is defined here. Animations live on classes
+   (never inline) so the single reduced-motion block below can disable them. */
+@keyframes toast-slide-in {
+  from { opacity: 0; transform: translateY(8px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+@keyframes eod-skeleton-shimmer {
+  0% { background-position: 100% 0; }
+  100% { background-position: 0 0; }
+}
+
+@keyframes eod-saved-pulse {
+  0% { opacity: 0; }
+  20% { opacity: 1; }
+  80% { opacity: 1; }
+  100% { opacity: 0; }
+}
+
+.eod-skeleton {
+  background: linear-gradient(90deg, var(--bg3) 25%, var(--bg4) 50%, var(--bg3) 75%);
+  background-size: 300% 100%;
+  animation: eod-skeleton-shimmer 1.4s ease-in-out infinite;
+}
+
+.eod-saved-pulse {
+  animation: eod-saved-pulse 1.6s ease-in-out forwards;
+}
+
+.eod-toast {
+  animation: toast-slide-in 0.24s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
 @media (prefers-reduced-motion: reduce) {
   .app-titlebar button.app-menubar-trigger,
   .app-titlebar button.app-menu-item,
@@ -689,5 +775,11 @@ html[data-theme="classic-light-refined"] aside button:focus-visible {
   .pane-controls button:not(:disabled):hover,
   .pane-controls button:not(:disabled):active {
     transform: none;
+  }
+
+  .eod-skeleton,
+  .eod-saved-pulse,
+  .eod-toast {
+    animation-name: none;
   }
 }

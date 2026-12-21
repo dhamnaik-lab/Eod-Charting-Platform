@@ -12,10 +12,9 @@ import type { PluginWindowComponentProps } from '@/plugins/types';
 import { useUiStore } from '@/store/uiStore';
 import { useWindowStore } from '@/store/windowStore';
 import { FloatingWindow } from '@/components/FloatingWindow';
+import { DialogFooter, DialogShell } from '@/components/common/DialogShell';
 import {
-  buttonGroupStyle,
   contentStyle,
-  footerStyle,
   primaryButtonStyle,
   progressBarContainerStyle,
   progressBarFillStyle,
@@ -303,6 +302,7 @@ export function BhavcopyDownloadWindow({ onClose }: PluginWindowComponentProps) 
 
     let failure: string | null = null;
     let cancelled = false;
+    let toastSummary: string | null = null;
     try {
       const response = await api.runTrackedBhavcopyBatch({
         mode: config.mode,
@@ -328,6 +328,7 @@ export function BhavcopyDownloadWindow({ onClose }: PluginWindowComponentProps) 
         totalRowsInserted: importedRows, calendarSkipCount } = rawSummary;
       const actualDisplayFailures = displaySummary?.failedCount ?? failCount;
       if (actualDisplayFailures > 0) failure = `${actualDisplayFailures} download jobs failed.`;
+      toastSummary = `${successCount} success, ${skippedCount} skipped, ${partialCount} incomplete, ${failCount} failed; imported rows: ${importedRows}.`;
       if (response.activity) {
         const presented = new Set(response.activity.entries.map((entry) => `${entry.exchange}::${entry.tradeDate}`));
         const unrepresentedFailure = result.some((entry) => !entry.diagnostic && !entry.success
@@ -364,6 +365,12 @@ export function BhavcopyDownloadWindow({ onClose }: PluginWindowComponentProps) 
         visible: Boolean(visible),
         cancelled,
       }));
+      chart.addToast(
+        failure ?? toastSummary ?? 'Bhavcopy download finished.',
+        cancelled ? 'warning' : failure ? 'error' : 'success',
+        cancelled ? 'Bhavcopy download cancelled' : failure ? 'Bhavcopy download failed' : 'Bhavcopy download complete',
+        { source: 'bhavcopy' },
+      );
     }
   };
   const selectedExchangesCount = Object.values(config.exchanges).filter(Boolean).length;
@@ -391,6 +398,86 @@ export function BhavcopyDownloadWindow({ onClose }: PluginWindowComponentProps) 
   return (
     <>
       <FloatingWindow id={BHAVCOPY_WINDOW_ID} onClose={handleClose}>
+      <DialogShell
+        scroll={false}
+        footer={activeTab === 'bhavcopy' ? (
+          <DialogFooter
+            status={(
+              <div style={{ ...resultsSummaryStyle, flexWrap: 'wrap', alignItems: 'center' }}>
+                <div
+                  style={{
+                    ...statusBadgeStyle,
+                    ...(isDownloading ? statusBadgeRunningStyle : batchOutcome === 'failed' || failedCount > 0
+                      ? statusBadgeErrorStyle : batchOutcome === 'completed' ? statusBadgeSuccessStyle : null),
+                  }}
+                >
+                  <span style={statusDotStyle} />
+                  <span role="status">{runStatus}</span>
+                </div>
+                {isDownloading && downloadProgress.progress > 0 ? (
+                  <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
+                    <div style={progressBarContainerStyle}>
+                      <div style={{ ...progressBarFillStyle, width: `${downloadProgress.progress}%` }} />
+                    </div>
+                    <span style={{ color: 'var(--text-dim)', fontSize: 12 }}>{downloadProgress.progress}%</span>
+                  </div>
+                ) : completedCount > 0 || calendarSkipCount > 0 ? (
+                  <>
+                    <span style={{ color: 'var(--green-text)' }}>
+                      Imported {successCount}
+                      {partialCount > 0 ? ` (${partialCount} partial)` : ''}
+                    </span>
+                    <span style={{ color: 'var(--text-dim)' }}>Skipped {skippedCount}</span>
+                    {normalSummary && existingCount > 0 && <span style={{ color: 'var(--text-dim)' }}>Existing {existingCount}</span>}
+                    {pendingCount > 0 && <span style={{ color: 'var(--text-dim)' }}>Pending {pendingCount}</span>}
+                    {unresolvedCount > 0 && <span style={{ color: 'var(--text-dim)' }}>Unresolved {unresolvedCount}</span>}
+                    {calendarSkipCount > 0 && <span style={{ color: 'var(--text-dim)' }}>{normalSummary ? 'Of which calendar' : 'Calendar skips'} {calendarSkipCount}</span>}
+                    <span style={{ color: 'var(--red-text)' }}>
+                      Fail {failedCount}
+                    </span>
+                    <span style={{ color: 'var(--text-dim)' }}>
+                      Rows: {totalRowsInserted}
+                    </span>
+                  </>
+                ) : null}
+              </div>
+            )}
+            secondary={(
+              <>
+                <button
+                  style={secondaryButtonStyle}
+                  onClick={clearLogs}
+                  disabled={isDownloading}
+                >
+                  Clear
+                </button>
+                {isDownloading && (
+                  <button
+                    style={secondaryButtonStyle}
+                    onClick={() => api && void useBhavcopyStore.getState().requestBatchStop(api.cancelBhavcopyBatch)}
+                    disabled={requestingStop || stopping}
+                  >
+                    Request Stop
+                  </button>
+                )}
+              </>
+            )}
+            primary={(
+              <button
+                style={{
+                  ...primaryButtonStyle,
+                  opacity: isDownloading || selectedExchangesCount === 0 ? 0.5 : 1,
+                  cursor: isDownloading || selectedExchangesCount === 0 ? 'not-allowed' : 'pointer',
+                }}
+                onClick={handleDownload}
+                disabled={isDownloading || selectedExchangesCount === 0}
+              >
+                {isDownloading ? 'Downloading...' : 'Start Download'}
+              </button>
+            )}
+          />
+        ) : undefined}
+      >
       <div style={windowBodyStyle}>
         <div style={tabRowStyle} role="tablist" aria-label="Bhavcopy window pages">
           <button
@@ -432,75 +519,6 @@ export function BhavcopyDownloadWindow({ onClose }: PluginWindowComponentProps) 
           <BhavcopyActivity active={activeTab === 'bhavcopy'} />
         </div>
 
-        <div style={activeTab === 'bhavcopy' ? { ...footerStyle, alignItems: 'stretch', gap: 10, flexWrap: 'wrap' } : { display: 'none' }}>
-          <div style={{ ...resultsSummaryStyle, flexWrap: 'wrap', alignItems: 'center' }}>
-            <div
-              style={{
-                ...statusBadgeStyle,
-                ...(isDownloading ? statusBadgeRunningStyle : batchOutcome === 'failed' || failedCount > 0
-                  ? statusBadgeErrorStyle : batchOutcome === 'completed' ? statusBadgeSuccessStyle : null),
-              }}
-            >
-              <span style={statusDotStyle} />
-              <span role="status">{runStatus}</span>
-            </div>
-            {isDownloading && downloadProgress.progress > 0 ? (
-              <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
-                <div style={progressBarContainerStyle}>
-                  <div style={{ ...progressBarFillStyle, width: `${downloadProgress.progress}%` }} />
-                </div>
-                <span style={{ color: 'var(--text-dim)', fontSize: 12 }}>{downloadProgress.progress}%</span>
-              </div>
-            ) : completedCount > 0 || calendarSkipCount > 0 ? (
-              <>
-                <span style={{ color: 'var(--green-text)' }}>
-                  Imported {successCount}
-                  {partialCount > 0 ? ` (${partialCount} partial)` : ''}
-                </span>
-                <span style={{ color: 'var(--text-dim)' }}>Skipped {skippedCount}</span>
-                {normalSummary && existingCount > 0 && <span style={{ color: 'var(--text-dim)' }}>Existing {existingCount}</span>}
-                {pendingCount > 0 && <span style={{ color: 'var(--text-dim)' }}>Pending {pendingCount}</span>}
-                {unresolvedCount > 0 && <span style={{ color: 'var(--text-dim)' }}>Unresolved {unresolvedCount}</span>}
-                {calendarSkipCount > 0 && <span style={{ color: 'var(--text-dim)' }}>{normalSummary ? 'Of which calendar' : 'Calendar skips'} {calendarSkipCount}</span>}
-                <span style={{ color: 'var(--red-text)' }}>
-                  Fail {failedCount}
-                </span>
-                <span style={{ color: 'var(--text-dim)' }}>
-                  Rows: {totalRowsInserted}
-                </span>
-              </>
-            ) : null}
-          </div>
-          <div style={buttonGroupStyle}>
-            <button
-              style={secondaryButtonStyle}
-              onClick={clearLogs}
-              disabled={isDownloading}
-            >
-              Clear
-            </button>
-            {isDownloading && (
-              <button
-                style={secondaryButtonStyle}
-                onClick={() => api && void useBhavcopyStore.getState().requestBatchStop(api.cancelBhavcopyBatch)}
-                disabled={requestingStop || stopping}
-              >
-                Request Stop
-              </button>
-            )}
-            <button
-              style={{
-                ...primaryButtonStyle,
-                opacity: isDownloading || selectedExchangesCount === 0 ? 0.5 : 1,
-                cursor: isDownloading || selectedExchangesCount === 0 ? 'not-allowed' : 'pointer',
-              }}
-              onClick={handleDownload}
-              disabled={isDownloading || selectedExchangesCount === 0}
-            >
-              {isDownloading ? 'Downloading...' : 'Start Download'}
-            </button>
-          </div>
-        </div>
         {isSettingsOpen && (
           <BhavcopySourceSettingsDialog
             initialSettings={config}
@@ -515,6 +533,7 @@ export function BhavcopyDownloadWindow({ onClose }: PluginWindowComponentProps) 
           />
         )}
       </div>
+      </DialogShell>
       </FloatingWindow>
     </>
   );

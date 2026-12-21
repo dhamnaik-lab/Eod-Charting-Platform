@@ -1,0 +1,145 @@
+import type { CSSProperties } from 'react';
+import { EMPTY_STATE_COMMANDS, openSymbolSearch } from '@/features/app/appCommandDispatch';
+
+/**
+ * Smooth UI Phase 2 B2: shared loading/empty-state primitives.
+ * The shimmer animation lives on the `eod-skeleton` CSS class (global.css) so the
+ * single prefers-reduced-motion block can disable it; never set it inline.
+ */
+export function Skeleton({ width = '100%', height = 12, radius = 4, style }: {
+  width?: number | string;
+  height?: number | string;
+  radius?: number;
+  style?: CSSProperties;
+}) {
+  return (
+    <span
+      className="eod-skeleton"
+      aria-hidden="true"
+      data-testid="eod-skeleton"
+      style={{ display: 'block', width, height, borderRadius: radius, ...style }}
+    />
+  );
+}
+
+export function SkeletonRows({ rows = 6, label }: { rows?: number; label: string }) {
+  return (
+    <div role="status" aria-live="polite" aria-busy="true" style={skeletonRowsStyle}>
+      <span style={visuallyHiddenStyle}>{label}</span>
+      {Array.from({ length: rows }, (_, index) => (
+        <div key={index} style={skeletonRowStyle}>
+          <Skeleton width={`${38 + ((index * 17) % 30)}%`} height={10} />
+          <Skeleton width={42} height={10} />
+        </div>
+      ))}
+    </div>
+  );
+}
+
+export function ChartLoadingSkeleton({ label }: { label: string }) {
+  return (
+    <div role="status" aria-live="polite" aria-busy="true" style={chartSkeletonStyle} data-testid="chart-loading-skeleton">
+      <div style={chartSkeletonBarsStyle} aria-hidden="true">
+        {Array.from({ length: 18 }, (_, index) => (
+          <Skeleton key={index} width={8} height={`${30 + ((index * 23) % 55)}%`} radius={2} />
+        ))}
+      </div>
+      <div style={chartSkeletonLabelStyle}>{label}</div>
+    </div>
+  );
+}
+
+export type EmptyStateAction = { label: string; commandId: string };
+
+export const CHART_EMPTY_STATE_ACTIONS: readonly EmptyStateAction[] = [
+  { label: 'Run Bhavcopy Update', commandId: EMPTY_STATE_COMMANDS.runBhavcopyUpdate },
+  { label: 'Import data', commandId: EMPTY_STATE_COMMANDS.importData },
+];
+
+export function chartEmptyStateMessage(symbol: string | null | undefined): string {
+  return `No data for ${symbol && symbol.trim() ? symbol.trim() : 'this symbol'}`;
+}
+
+export function ChartEmptyState({ symbol, onCommand }: {
+  symbol: string | null | undefined;
+  onCommand: (commandId: string) => void;
+}) {
+  return (
+    <div role="status" style={chartEmptyStyle} data-testid="chart-empty-state">
+      <div style={chartEmptyTitleStyle}>{chartEmptyStateMessage(symbol)}</div>
+      <div style={chartEmptyHintStyle}>Download end-of-day data or import a file to chart this symbol.</div>
+      <div style={chartEmptyActionsStyle}>
+        {CHART_EMPTY_STATE_ACTIONS.map((action, index) => (
+          <button
+            key={action.commandId}
+            type="button"
+            data-command-id={action.commandId}
+            style={index === 0 ? primaryButtonStyle : secondaryButtonStyle}
+            onClick={() => onCommand(action.commandId)}
+          >
+            {action.label}
+          </button>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+/**
+ * Watchlist "Add symbol": focus the existing quick-add input; fall back to the
+ * symbol-mode command palette when the input is not rendered (no database).
+ */
+export function focusWatchlistQuickAdd(input: { focus: () => void } | null | undefined): 'input' | 'palette' {
+  if (input) {
+    input.focus();
+    return 'input';
+  }
+  openSymbolSearch();
+  return 'palette';
+}
+
+export function ListEmptyState({ hint, onAddSymbol }: { hint: string; onAddSymbol?: () => void }) {
+  return (
+    <div style={listEmptyStyle} data-testid="list-empty-state">
+      <div>{hint}</div>
+      {onAddSymbol ? (
+        <button type="button" data-command-id="palette:symbol" style={{ ...secondaryButtonStyle, marginTop: 8 }} onClick={onAddSymbol}>
+          Add symbol
+        </button>
+      ) : null}
+    </div>
+  );
+}
+
+const visuallyHiddenStyle: CSSProperties = {
+  position: 'absolute', width: 1, height: 1, overflow: 'hidden', clip: 'rect(0 0 0 0)', whiteSpace: 'nowrap',
+};
+const skeletonRowsStyle: CSSProperties = { display: 'flex', flexDirection: 'column', gap: 10, padding: '10px 12px' };
+const skeletonRowStyle: CSSProperties = { display: 'flex', justifyContent: 'space-between', gap: 12 };
+const chartSkeletonStyle: CSSProperties = {
+  position: 'absolute', inset: 0, display: 'flex', flexDirection: 'column', alignItems: 'center',
+  justifyContent: 'center', gap: 12, background: 'var(--overlay-bg)', color: 'var(--text)', fontSize: 12,
+};
+const chartSkeletonBarsStyle: CSSProperties = {
+  display: 'flex', alignItems: 'flex-end', gap: 6, width: 'min(60%, 260px)', height: 96,
+};
+const chartSkeletonLabelStyle: CSSProperties = { color: 'var(--text-dim)' };
+const chartEmptyStyle: CSSProperties = {
+  position: 'absolute', inset: 0, display: 'flex', flexDirection: 'column', alignItems: 'center',
+  justifyContent: 'center', gap: 6, padding: 24, textAlign: 'center', color: 'var(--text)', pointerEvents: 'auto',
+};
+const chartEmptyTitleStyle: CSSProperties = { fontSize: 14, fontWeight: 600 };
+const chartEmptyHintStyle: CSSProperties = { fontSize: 12, color: 'var(--text-dim)' };
+const chartEmptyActionsStyle: CSSProperties = { display: 'flex', gap: 8, marginTop: 8 };
+const primaryButtonStyle: CSSProperties = {
+  padding: '5px 12px', borderRadius: 4, border: '1px solid var(--accent)', background: 'var(--accent)',
+  color: 'var(--accent-contrast)', fontSize: 12, cursor: 'pointer',
+};
+const secondaryButtonStyle: CSSProperties = {
+  padding: '5px 12px', borderRadius: 4, border: '1px solid var(--border)', background: 'var(--control-bg)',
+  color: 'var(--text)', fontSize: 12, cursor: 'pointer',
+};
+const listEmptyStyle: CSSProperties = {
+  display: 'flex', flexDirection: 'column', alignItems: 'center', padding: '16px 12px', textAlign: 'center',
+  color: 'var(--text-dim)', fontSize: 12,
+};

@@ -5,6 +5,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
   activateSheetTabOnKeyDown,
   computeSheetPopoverPosition,
+  sheetTabRovingTabIndex,
   SheetTabs,
 } from '@/components/SheetTabs';
 
@@ -55,13 +56,29 @@ describe('B15: sheet-tab keyboard accessibility', () => {
     const html = markup();
     expect(html).toContain('class="sheet-tab-activation"');
     expect(html).toContain('role="button"');
-    expect((html.match(/tabindex="0"/g) ?? [])).toHaveLength(2);
+    // Smooth UI Phase 2 A1 (intentional lock update): roving tabindex keeps only the active sheet in
+    // the Tab order; ←/→/Home/End move between sheets. Previously every sheet was tabindex="0".
+    expect((html.match(/tabindex="0"/g) ?? [])).toHaveLength(1);
+    expect((html.match(/tabindex="-1"/g) ?? [])).toHaveLength(1);
+    expect(html).toMatch(/tabindex="0" aria-label="Load sheet Sheet 1"/);
     expect(html).toMatch(/aria-label="Load sheet Sheet 1" aria-pressed="true"/);
     expect(html).toMatch(/aria-label="Load sheet Analysis Sheet" aria-pressed="false"/);
     store.chartTabs[0].activeSheetId = 'sheet-2';
     const switched = markup();
     expect(switched).toMatch(/aria-label="Load sheet Sheet 1" aria-pressed="false"/);
     expect(switched).toMatch(/aria-label="Load sheet Analysis Sheet" aria-pressed="true"/);
+  });
+
+  it('A1: roving tabindex falls back to the first sheet when no sheet is active', () => {
+    const sheets = [{ id: 'a' }, { id: 'b' }];
+    expect(sheetTabRovingTabIndex('a', 0, sheets, 'b')).toBe(-1);
+    expect(sheetTabRovingTabIndex('b', 1, sheets, 'b')).toBe(0);
+    expect(sheetTabRovingTabIndex('a', 0, sheets, null)).toBe(0);
+    expect(sheetTabRovingTabIndex('b', 1, sheets, null)).toBe(-1);
+    expect(sheetTabRovingTabIndex('a', 0, sheets, 'missing')).toBe(0);
+    const source = readFileSync('src/components/SheetTabs.tsx', 'utf8');
+    expect(source).toContain("moveRovingFocus(event, '.sheet-tab-activation', 'horizontal')");
+    expect(source).toContain('restorePopoverTriggerFocus();');
   });
 
   it.each(['Enter', ' '])('activates once and prevents scrolling on %s', (key) => {

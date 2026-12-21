@@ -1,5 +1,6 @@
 import { useEffect, useRef, type ReactNode } from 'react';
 import { FloatingWindow } from '@/components/FloatingWindow';
+import { DialogShell } from '@/components/common/DialogShell';
 import { useWindowStore } from '@/store/windowStore';
 import './corporateActionManagedWindow.css';
 
@@ -93,7 +94,10 @@ export function CorporateActionManagedWindow({
       className="corporate-action-managed-window"
       preserveChildrenWhenMinimized
     >
-      {children}
+      {/* A3: visual shell only; the workspace keeps its own Fetch -> Load & Validate -> Approve controls. */}
+      <DialogShell scroll={false} className="corporate-action-dialog-shell">
+        {children}
+      </DialogShell>
     </FloatingWindow>
   );
 }

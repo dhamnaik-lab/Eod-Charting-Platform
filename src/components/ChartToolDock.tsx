@@ -4,6 +4,8 @@ import type { DrawingTool } from '@/engine/types';
 import { useChartStore } from '@/store/chartStore';
 import { useUiStore } from '@/store/uiStore';
 import { isScannerOverlayDrawingId } from '@/components/ChartCanvas';
+import { moveRovingFocus } from '@/features/app/rovingFocus';
+import { shouldDockEscapeCancelDrawingTool } from '@/components/DrawingToolStatusChip';
 import {
   DIRECT_DRAWING_TOOL_IDS,
   DRAWING_TOOL_GROUPS,
@@ -337,7 +339,13 @@ export function ChartToolDock() {
     };
     const handleKeyDown = (event: KeyboardEvent) => {
       if (event.key === 'Escape') {
+        const focused = document.activeElement;
+        const focusInside =
+          focused instanceof Node && (dockRef.current?.contains(focused) || flyoutRef.current?.contains(focused));
         setOpenGroupId(null);
+        if (focusInside) {
+          groupAnchorRefs.current[openGroupId]?.querySelector<HTMLElement>('.eod-dock-group-menu')?.focus();
+        }
       }
     };
     document.addEventListener('pointerdown', handlePointerDown, true);
@@ -384,7 +392,20 @@ export function ChartToolDock() {
   const openGroup = openGroupId ? DRAWING_TOOL_GROUPS.find((group) => group.id === openGroupId) ?? null : null;
 
   return (
-    <aside ref={dockRef} className="tab-strip-scroll" style={expandedDockStyle}>
+    <aside
+      ref={dockRef}
+      className="tab-strip-scroll"
+      style={expandedDockStyle}
+      onKeyDown={(event) => {
+        if (shouldDockEscapeCancelDrawingTool(event.key, event.defaultPrevented, openGroupId !== null, activeDrawingTool)) {
+          event.preventDefault();
+          setDrawingTool('cursor');
+          selectDrawing(null);
+          return;
+        }
+        moveRovingFocus(event, '.eod-dock-btn', 'vertical');
+      }}
+    >
       {/* Collapse toggle */}
       <button
         type="button"

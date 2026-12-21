@@ -3,6 +3,8 @@ import { getActiveChartTab, useChartStore } from '@/store/chartStore';
 import { countVisibleBars } from '@/engine/ScaleManager';
 import { formatVisibleDateRange } from '@/features/charts/chartScrollbarModel';
 import { formatTimeForExchange } from '@/plugins/exchangeProfiles';
+import { NotificationCenterButton } from './NotificationCenterButton';
+import { DrawingToolStatusChip } from './DrawingToolStatusChip';
 
 export function StatusBar() {
   const snapshot = useChartStore((state) => state.snapshot);
@@ -65,6 +67,8 @@ export function StatusBar() {
         </span>
       ) : null}
 
+      <DrawingToolStatusChip />
+
       <div style={{ marginLeft: 'auto', display: 'flex', alignItems: 'center', gap: 2 }}>
         {activeTab?.instrument ? (
           <span className="eod-status-item" style={badgeStyle}>
@@ -95,6 +99,7 @@ export function StatusBar() {
         ) : null}
 
         <ExchangeClock exchange={activeTab?.instrument?.exchange} />
+        <NotificationCenterButton />
       </div>
     </div>
   );

@@ -46,9 +46,11 @@ import {
   type ReadAsChoices,
 } from '@/features/importData/importData';
 import { useChartStore } from '@/store/chartStore';
+import { summarizeImportOutcomes } from '@/features/app/notificationCenter';
 import { useUiStore } from '@/store/uiStore';
 import { useWindowStore } from '@/store/windowStore';
 import { FloatingWindow } from '@/components/FloatingWindow';
+import { DialogFooter, DialogShell } from '@/components/common/DialogShell';
 import { DailyImportPanel } from '@/components/ImportCsvDialog';
 import { ImportDataFilesTable } from '@/components/ImportDataFilesTable';
 import { IntradayImportPanel } from '@/components/ImportIntradayCsvDialog';
@@ -106,6 +108,8 @@ export function ImportDataDialog() {
   const [runningPart, setRunningPart] = useState<ImportFileKind | null>(null);
   const runQueue = useRef<ImportFileKind[] | null>(null);
   const groupsRef = useRef<ImportGroups | null>(null);
+  // Smooth UI Phase 2 B1: the outcomes of the parts of one Import run, for its one toast.
+  const runOutcomes = useRef<ImportPartOutcome[]>([]);
 
   const api = getDesktopApi();
 
@@ -169,10 +173,16 @@ export function ImportDataDialog() {
         setRecords((current) => ({ ...current, [kind]: { filesKey: importFilesKey(files), outcome } }));
         const queue = runQueue.current;
         if (queue === null) return;
+        runOutcomes.current.push(outcome);
         const next = nextImportPart(queue, kind, importOutcomeComplete(files, outcome));
         if (next === null) {
           runQueue.current = null;
           setRunningPart(null);
+          const summary = summarizeImportOutcomes(runOutcomes.current.flat());
+          runOutcomes.current = [];
+          if (summary) {
+            useChartStore.getState().addToast(summary.message, summary.type, summary.title, { source: 'import' });
+          }
           return;
         }
         setRunningPart(next);
@@ -201,6 +211,7 @@ export function ImportDataDialog() {
     const first = queue[0];
     if (first === undefined) return;
     runQueue.current = queue;
+    runOutcomes.current = [];
     setRunningPart(first);
     setRunRequests((current) => ({ ...current, [first]: current[first] + 1 }));
   };
@@ -282,7 +293,23 @@ export function ImportDataDialog() {
 
   return (
     <FloatingWindow id={IMPORT_DATA_WINDOW_ID} onClose={handleClose}>
-      <div style={dialogBodyStyle}>
+      <DialogShell
+        bodyStyle={dialogBodyStyle}
+        footer={
+          <DialogFooter
+            status={
+              <span style={{ color: 'var(--text-dim)', fontSize: 11 }}>
+                Nothing is stored before you press Import. An intraday import has no undo; a daily import can be undone from its history.
+              </span>
+            }
+            secondary={
+              <button type="button" style={buttonStyle} disabled={cannotClose} onClick={handleClose}>
+                Close
+              </button>
+            }
+          />
+        }
+      >
         <div style={referenceBoxStyle}>
           <div style={{ color: 'var(--text-dim)', marginBottom: 6 }}>What this reads</div>
           <div>Daily bars: one row per symbol and day, with a date and open, high, low, close.</div>
@@ -467,29 +494,14 @@ export function ImportDataDialog() {
             <DailyImportPanel files={NO_FILES} onClose={handleClose} onBusyChange={setDailyBusy} historyOnly />
           </details>
         ) : null}
-
-        <div style={footerStyle}>
-          <span style={{ color: 'var(--text-dim)', fontSize: 11 }}>
-            Nothing is stored before you press Import. An intraday import has no undo; a daily import can be undone from its history.
-          </span>
-          <button type="button" style={buttonStyle} disabled={cannotClose} onClick={handleClose}>
-            Close
-          </button>
-        </div>
-      </div>
+      </DialogShell>
     </FloatingWindow>
   );
 }
 
 const dialogBodyStyle: CSSProperties = {
-  padding: '16px',
-  display: 'flex',
-  flexDirection: 'column',
-  gap: 12,
-  minHeight: 0,
-  flex: 1,
-  overflow: 'auto',
-  overscrollBehavior: 'contain',
+  padding: 'var(--dialog-pad)',
+  gap: 'var(--dialog-gap)',
   fontSize: 11,
 };
 
@@ -615,13 +627,4 @@ const partHeadingStyle: CSSProperties = {
   margin: 0,
   fontSize: 12,
   fontWeight: 600,
-};
-
-const footerStyle: CSSProperties = {
-  display: 'flex',
-  justifyContent: 'space-between',
-  alignItems: 'center',
-  gap: 12,
-  padding: '12px 0 0',
-  borderTop: '1px solid var(--border)',
 };

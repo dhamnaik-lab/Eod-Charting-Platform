@@ -34,6 +34,17 @@ describe('B26: respect reduced-motion preference without layout or theme redesig
     expect(status).toContain('Download {downloadProgress.progress}%');
   });
 
+  // Smooth UI Phase 2 B2/B3 (additive): the skeleton shimmer, Saved pulse and toast
+  // slide-in are disabled inside the same single reduced-motion block.
+  it('disables the Phase 2 skeleton, saved-pulse and toast animations in the single block', () => {
+    const section = css.split('@media (prefers-reduced-motion: reduce)')[1];
+    expect(section).toMatch(/\.eod-skeleton,\s*\.eod-saved-pulse,\s*\.eod-toast \{\s*animation-name: none;\s*\}/);
+    const before = css.split('@media (prefers-reduced-motion: reduce)')[0];
+    expect(before).toContain('@keyframes eod-skeleton-shimmer');
+    expect(before).toContain('@keyframes eod-saved-pulse');
+    expect(before).toContain('@keyframes toast-slide-in');
+  });
+
   it('does not change existing seven-theme identity selectors', () => {
     for (const theme of [
       ':root {', '[data-theme="amoled-black"] {', '[data-theme="classic-light"] {',

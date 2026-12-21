@@ -1,9 +1,30 @@
 import { useEffect, useRef, useState } from 'react';
+import type { DrawingTool } from '@/engine/types';
+import { buildAppMenuBar } from '@/features/app/appMenuModel';
+import {
+  PALETTE_DRAWING_TOOLS,
+  PALETTE_PREFIX_HINT,
+  PALETTE_RECENT_STORAGE_KEY,
+  buildIndicatorItems,
+  buildThemeItems,
+  buildToolItems,
+  flattenMenuCommands,
+  paletteItemSuffix,
+  parsePaletteQuery,
+  pushRecentPaletteId,
+  selectPaletteItems,
+  type PaletteSourceItem,
+} from '@/features/app/commandPaletteSources';
+import { applyAutoTileLayout } from '@/features/app/chartLayoutPresetActions';
+import { dispatchMenuCommand } from '@/features/app/menuCommandRouter';
+import { APP_THEME_OPTIONS, APP_THEME_SELECT_OPTIONS, type AppThemeSelectionId } from '@/features/app/themeService';
 import { useDialogFocus } from '@/features/app/useDialogFocus';
+import { getUiPreferences, setUiPreferences } from '@/features/app/uiPreferences';
+import { INDICATOR_CATALOG } from '@/indicators/catalog';
 import { getDesktopApi, type InstrumentSummary } from '@/platform';
 import { resolveExchangeProfile } from '@/plugins/exchangeProfiles';
 import { pluginHost } from '@/plugins/hostRuntime';
-import { useChartStore } from '@/store/chartStore';
+import { getActiveChartTab, useChartStore } from '@/store/chartStore';
 import { getUiStoreState, useUiStore } from '@/store/uiStore';
 import { useDraggableFloatingWindow } from './common/useDraggableFloatingWindow';
 
@@ -13,8 +34,100 @@ interface SearchResult {
   category?: string;
   icon?: string;
   description?: string;
+  shortcut?: string;
+  paletteId?: string;
   symbol?: InstrumentSummary;
   action: () => void;
+}
+
+type PaletteActionItem = PaletteSourceItem & { run: () => void };
+
+function readStoredRecentPaletteIds(): string[] {
+  try {
+    const raw = window.localStorage.getItem(PALETTE_RECENT_STORAGE_KEY);
+    const parsed: unknown = raw ? JSON.parse(raw) : [];
+    return Array.isArray(parsed) ? parsed.filter((id): id is string => typeof id === 'string') : [];
+  } catch {
+    return [];
+  }
+}
+
+function writeStoredRecentPaletteIds(ids: readonly string[]): void {
+  try {
+    window.localStorage.setItem(PALETTE_RECENT_STORAGE_KEY, JSON.stringify(ids));
+  } catch {
+    // Recent-command persistence is best effort.
+  }
+}
+
+/** Menu, indicator, drawing-tool and theme items (A2); read from the stores at render time. */
+function buildExpandedPaletteItems(legacyNames: readonly string[]): PaletteActionItem[] {
+  const chartState = useChartStore.getState();
+  const uiState = getUiStoreState();
+  const activeTab = getActiveChartTab(chartState.chartTabs, chartState.activeChartTabId);
+  const visibility = chartState.chartEventVisibility ?? {};
+  const menus = buildAppMenuBar(
+    {
+      timeframe: activeTab?.timeframe ?? 'D',
+      chartType: activeTab?.chartType ?? 'candles',
+      adjustedMode: chartState.adjustedMode,
+      includeDividendAdjustments: chartState.includeDividendAdjustments,
+      includeRightsAdjustments: chartState.includeRightsAdjustments,
+      layoutMode: chartState.workspaceLayoutMode,
+      tilePreset: getUiPreferences().tilePreset,
+      uiDensity: getUiPreferences().uiDensity,
+      sidebarVisible: uiState.uiFlags.sidebarVisible,
+      ohlcvBarVisible: uiState.uiFlags.ohlcvBarVisible,
+      statusBarVisible: uiState.uiFlags.statusBarVisible,
+      magnetEnabled: uiState.magnetEnabled,
+      showSplitEvents: visibility.SPLIT !== false,
+      showBonusEvents: visibility.BONUS !== false,
+      showDividendEvents: visibility.DIVIDEND !== false,
+      showRightsEvents: visibility.RIGHTS !== false,
+      showSymbolChangeEvents: visibility.SYMBOL_CHANGE !== false,
+      showNameChangeEvents: visibility.NAME_CHANGE !== false,
+    },
+    pluginHost.listMenuContributions(),
+  );
+  const menuItems: PaletteActionItem[] = flattenMenuCommands(menus, {
+    excludeCommands: ['menu:addIndicator', 'menu:setDrawingTool'],
+    excludeLabels: legacyNames,
+  }).map((item) => ({
+    ...item,
+    run: () => {
+      const state = useChartStore.getState();
+      dispatchMenuCommand(item.command, item.payload, {
+        ...state,
+        getActiveSelectedDrawingId: () =>
+          getActiveChartTab(state.chartTabs, state.activeChartTabId)?.selectedDrawingId ?? null,
+      });
+    },
+  }));
+  const indicatorItems: PaletteActionItem[] = buildIndicatorItems(INDICATOR_CATALOG).map((item) => ({
+    ...item,
+    run: () => useChartStore.getState().addIndicatorCatalog(paletteItemSuffix(item.id)),
+  }));
+  const toolItems: PaletteActionItem[] = buildToolItems(PALETTE_DRAWING_TOOLS).map((item) => ({
+    ...item,
+    run: () => {
+      getUiStoreState().setDrawingTool(paletteItemSuffix(item.id) as DrawingTool);
+      useChartStore.getState().selectDrawing(null);
+    },
+  }));
+  const themeItems: PaletteActionItem[] = buildThemeItems(APP_THEME_OPTIONS, APP_THEME_SELECT_OPTIONS[0]).map(
+    (item) => ({
+      ...item,
+      run: () => {
+        void import('./TitleBarThemeSwitcher').then((module) =>
+          module.applyAndPersistThemeSelection(
+            paletteItemSuffix(item.id) as AppThemeSelectionId,
+            getUiStoreState().setCurrentTheme,
+          ),
+        );
+      },
+    }),
+  );
+  return [...menuItems, ...indicatorItems, ...toolItems, ...themeItems];
 }
 
 // ---------------------------------------------------------------------------
@@ -42,10 +155,11 @@ const PALETTE_COMMANDS: PaletteCommand[] = [
   { name: 'Layout Manager...',            category: 'Workspace',   icon: '📐', action: () => getUiStoreState().openLayoutManagerDialog() },
   { name: 'New Chart Tab',                category: 'Workspace',   icon: '➕', action: () => useChartStore.getState().createChartTab() },
   { name: 'Single Chart Layout',         category: 'Workspace',   icon: '▣', action: () => useChartStore.getState().setLayoutMode('single') },
-  { name: 'Auto-Tile Charts',            category: 'Workspace',   icon: '▦', action: () => useChartStore.getState().setLayoutMode('tile') },
+  { name: 'Auto-Tile Charts',            category: 'Workspace',   icon: '▦', action: () => applyAutoTileLayout(useChartStore.getState()) },
   { name: 'Browse Indicators',           category: 'Chart',       icon: 'ƒ', action: () => getUiStoreState().openIndicatorPicker() },
   { name: 'Compare Symbols',             category: 'Chart',       icon: '⇆', action: () => getUiStoreState().openCompareDialog() },
   { name: 'Toggle OHLCV Values',          category: 'View',        icon: '📈', action: () => getUiStoreState().toggleOhlcvBar() },
+  { name: 'Toggle Crosshair Data Panel',  category: 'View',        icon: '⌖', description: 'Floating OHLCV / indicator readout at the cursor', action: () => setUiPreferences({ crosshairDataPanel: !getUiPreferences().crosshairDataPanel }) },
   { name: 'Toggle Sidebar',               category: 'View',        icon: '📑', action: () => getUiStoreState().toggleSidebar() },
   { name: 'Toggle Status Bar',            category: 'View',        icon: '📊', action: () => getUiStoreState().toggleStatusBar() },
   { name: 'Open Database...',             category: 'Database',    icon: '📁', action: () => useChartStore.getState().openDatabaseInteractive() },
@@ -59,6 +173,8 @@ const PALETTE_COMMANDS: PaletteCommand[] = [
   { name: 'Maintenance Settings',         category: 'Settings',    icon: '⚙️', action: () => getUiStoreState().openSettingsDialog('maintenance') },
   { name: 'Keyboard Shortcuts',           category: 'Help',        icon: '⌨️', action: () => getUiStoreState().openKeyboardShortcutsDialog() },
   { name: 'FAQ & Help',                   category: 'Help',        icon: '❓', action: () => getUiStoreState().openFaqDialog() },
+    { name: "What's New",                   category: 'Help',        icon: '✦', description: 'Highlights of this release', action: () => getUiStoreState().openWhatsNewDialog() },
+    { name: 'Getting Started Checklist',    category: 'Help',        icon: '☑', description: 'Choose a database, update data, open a symbol', action: () => getUiStoreState().setOnboardingChecklistRequested(true) },
   { name: 'About Platform',               category: 'Help',        icon: 'ℹ️', action: () => getUiStoreState().openAboutDialog() },
 ];
 
@@ -236,6 +352,7 @@ export function CommandPalette() {
   const [recentSymbols, setRecentSymbols] = useState<InstrumentSummary[]>([]);
   const [selectedIndex, setSelectedIndex] = useState(0);
   const [, setPluginHostRevision] = useState(0);
+  const [recentPaletteIds, setRecentPaletteIds] = useState<string[]>([]);
   const inputRef = useRef<HTMLDivElement>(null);
   const dialogRef = useRef<HTMLDivElement>(null);
   useDialogFocus(dialogRef, () => setOpen(false), true, open);
@@ -257,6 +374,7 @@ export function CommandPalette() {
       setSelectedIndex(0);
       setExchangeFilter('all');
       setRecentSymbols(readStoredRecentSymbols());
+      setRecentPaletteIds(readStoredRecentPaletteIds());
       itemRefs.current = [];
       clearSearch();
       const timer = setTimeout(() => inputRef.current?.focus(), 50);
@@ -300,6 +418,12 @@ export function CommandPalette() {
 
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
+      if ((e.metaKey || e.ctrlKey) && e.shiftKey && e.key.toLowerCase() === 'p') {
+        e.preventDefault();
+        getUiStoreState().toggleCommandPalette('all');
+        return;
+      }
+
       if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
         e.preventDefault();
         getUiStoreState().toggleCommandPalette('all');
@@ -342,7 +466,9 @@ export function CommandPalette() {
   }, []);
 
   useEffect(() => {
-    if (query.trim().length >= 1) {
+    if (!isSymbolMode && parsePaletteQuery(query).prefix) {
+      clearSearch();
+    } else if (query.trim().length >= 1) {
       const timer = setTimeout(() => {
         void runSearch(query.trim());
       }, 100);
@@ -350,11 +476,11 @@ export function CommandPalette() {
     } else {
       clearSearch();
     }
-  }, [query, runSearch, clearSearch]);
+  }, [query, isSymbolMode, runSearch, clearSearch]);
 
   if (!open) return null;
 
-  const normalizedQuery = query.trim().toLowerCase();
+  const parsedQuery = parsePaletteQuery(query);
 
   const pluginPaletteCommands: PaletteCommand[] = pluginHost
     .listCommandPaletteItems()
@@ -368,25 +494,39 @@ export function CommandPalette() {
 
   const combinedPaletteCommands = [...PALETTE_COMMANDS, ...pluginPaletteCommands];
 
-  const filteredPaletteCommands = isSymbolMode
-    ? []
-    : normalizedQuery.length === 0
-      ? combinedPaletteCommands
-      : combinedPaletteCommands.filter(
-          (cmd) =>
-            cmd.name.toLowerCase().includes(normalizedQuery) ||
-            cmd.category.toLowerCase().includes(normalizedQuery) ||
-            (cmd.description?.toLowerCase().includes(normalizedQuery) ?? false),
-        );
-
-  const commands: SearchResult[] = filteredPaletteCommands.map((cmd) => ({
-    type: 'command' as const,
-    name: cmd.name,
-    category: cmd.category,
-    icon: cmd.icon,
-    description: cmd.description,
-    action: cmd.action,
-  }));
+  let commands: SearchResult[] = [];
+  if (!isSymbolMode) {
+    const legacyItems: PaletteActionItem[] = combinedPaletteCommands.map((cmd) => ({
+      id: `cmd:${cmd.name}`,
+      kind: 'command',
+      label: cmd.name,
+      category: cmd.category,
+      keywords: [cmd.category, ...(cmd.description ? [cmd.description] : [])],
+      description: cmd.description,
+      icon: cmd.icon,
+      run: cmd.action,
+    }));
+    let expandedItems: PaletteActionItem[] = [];
+    try {
+      expandedItems = buildExpandedPaletteItems(combinedPaletteCommands.map((cmd) => cmd.name));
+    } catch {
+      // Expanded sources are additive; the legacy command list stays available.
+      expandedItems = [];
+    }
+    commands = selectPaletteItems([...legacyItems, ...expandedItems], parsedQuery, {
+      recentIds: recentPaletteIds,
+      limit: 60,
+    }).map((item) => ({
+      type: 'command' as const,
+      name: item.label,
+      category: item.category,
+      icon: item.icon,
+      description: item.description,
+      shortcut: item.shortcut,
+      paletteId: item.id,
+      action: item.run,
+    }));
+  }
 
   let rawSymbols: InstrumentSummary[] = [];
   let isRecentList = false;
@@ -419,11 +559,21 @@ export function CommandPalette() {
     },
   }));
 
-  const allResults = isSymbolMode ? symbolResults : [...symbolResults, ...commands];
+  const allResults = isSymbolMode
+    ? symbolResults
+    : parsedQuery.prefix
+      ? commands
+      : [...symbolResults, ...commands];
 
   const handleSelect = (index: number) => {
-    if (allResults[index]) {
-      allResults[index].action();
+    const selected = allResults[index];
+    if (selected) {
+      if (selected.paletteId) {
+        const nextRecent = pushRecentPaletteId(recentPaletteIds, selected.paletteId);
+        setRecentPaletteIds(nextRecent);
+        writeStoredRecentPaletteIds(nextRecent);
+      }
+      selected.action();
       setOpen(false);
     }
   };
@@ -717,6 +867,11 @@ export function CommandPalette() {
                       <span style={itemDescStyle}>Execute action</span>
                     ) : null}
                   </div>
+                  {item.shortcut ? (
+                    <kbd style={kbdStyle} aria-label={`Shortcut ${item.shortcut}`}>
+                      {item.shortcut}
+                    </kbd>
+                  ) : null}
                   {isSelected ? <span style={enterPromptStyle}>↵ Select</span> : null}
                 </button>
               );
@@ -727,7 +882,9 @@ export function CommandPalette() {
               <span>
                 {isSymbolMode
                   ? `No symbols found matching "${query}"${exchangeFilter !== 'all' ? ` in ${exchangeFilter}` : ''}`
-                  : `No symbols or commands found matching "${query}"`}
+                  : parsedQuery.prefix
+                    ? `Nothing found matching "${parsedQuery.term}". Prefixes: ${PALETTE_PREFIX_HINT}`
+                    : `No symbols or commands found matching "${query}"`}
               </span>
             </div>
           ) : (
@@ -736,7 +893,7 @@ export function CommandPalette() {
                 ? availableExchanges.length > 0
                   ? `Type to search all instruments across ${availableExchanges.join(' & ')}...`
                   : 'Type to search all instruments...'
-                : 'Start typing to search stocks, indices, or platform commands...'}
+                : `Start typing to search stocks, indices, or platform commands. Prefixes: ${PALETTE_PREFIX_HINT}`}
             </div>
           )}
         </div>
@@ -744,7 +901,7 @@ export function CommandPalette() {
         {/* Footer Bar */}
         <div style={footerStyle}>
           <div style={footerShortcutsStyle}>
-            {isSymbolMode ? <span>Exchange: choose a filter button</span> : null}
+            {isSymbolMode ? <span>Exchange: choose a filter button</span> : <span>{PALETTE_PREFIX_HINT}</span>}
             <span><kbd style={kbdStyle}>↑</kbd><kbd style={kbdStyle}>↓</kbd> Navigate</span>
             <span><kbd style={kbdStyle}>↵</kbd> Select</span>
             <span><kbd style={kbdStyle}>Esc</kbd> Close</span>
@@ -910,6 +1067,7 @@ const itemStyle: React.CSSProperties = {
   display: 'flex',
   alignItems: 'center',
   gap: 12,
+  minHeight: 'var(--row-h)',
   padding: '8px 14px',
   border: 'none',
   cursor: 'pointer',
@@ -941,7 +1099,7 @@ const itemPrimaryRowStyle: React.CSSProperties = {
 };
 
 const itemNameStyle: React.CSSProperties = {
-  fontSize: 13,
+  fontSize: 'var(--ui-font-size)',
   fontWeight: 600,
 };
 

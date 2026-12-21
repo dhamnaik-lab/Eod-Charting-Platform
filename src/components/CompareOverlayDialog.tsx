@@ -394,7 +394,6 @@ const searchInputStyle: React.CSSProperties = {
   color: 'var(--text)',
   fontSize: 13,
   fontWeight: 600,
-  outline: 'none',
 };
 
 const dialogContentStyle: React.CSSProperties = {

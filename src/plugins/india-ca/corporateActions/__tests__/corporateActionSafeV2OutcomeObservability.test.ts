@@ -102,6 +102,8 @@ function loadHarness(response: Promise<ReturnType<typeof preparation>>) {
     setOfficialPreparationErrors: (value: Record<number, string>) => { state.errors = value; },
     setStatus: (value: string) => { state.message = value; },
     getErrorMessage: (error: Error) => error.message,
+    // Smooth UI Phase 2 B1: notification-only toast; does not affect the workflow.
+    notifyCorporateActions: () => {},
   };
   for (const name of ['setBusy', 'setOfficialCanCancelPreparation', 'setOfficialApprovalConfirmation',
     'setSelectedImportIds', 'setSelectedIssueImportIds', 'setImportRows', 'setImportIdentityHints',

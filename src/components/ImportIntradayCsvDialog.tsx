@@ -41,9 +41,12 @@ import {
   type ImportPartOutcome,
   type ImportPartShared,
 } from '@/features/importData/importData';
+import { summarizeImportOutcomes } from '@/features/app/notificationCenter';
+import { useChartStore } from '@/store/chartStore';
 import { useUiStore } from '@/store/uiStore';
 import { useWindowStore } from '@/store/windowStore';
 import { FloatingWindow } from '@/components/FloatingWindow';
+import { DialogShell } from '@/components/common/DialogShell';
 
 export const IMPORT_INTRADAY_CSV_WINDOW_ID = 'import-intraday-csv';
 
@@ -306,6 +309,15 @@ function IntradayImport({ embedded }: { embedded: IntradayImportPanelProps | nul
       setRunning(false);
       setRunningFile(null);
       setProgress(null);
+      // Smooth UI Phase 2 B1: the Import data screen toasts its whole run; this window toasts its own.
+      if (!isShared) {
+        const summary = summarizeImportOutcomes(
+          started.map((outcome) => ({ status: outcome.error === null ? outcome.result?.status ?? 'failed' : 'failed' })),
+        );
+        if (summary) {
+          useChartStore.getState().addToast(summary.message, summary.type, summary.title, { source: 'import' });
+        }
+      }
     }
     return started;
   };
@@ -638,7 +650,7 @@ function IntradayImport({ embedded }: { embedded: IntradayImportPanelProps | nul
   if (isEmbedded) return body;
   return (
     <FloatingWindow id={IMPORT_INTRADAY_CSV_WINDOW_ID} onClose={handleClose}>
-      {body}
+      <DialogShell scroll={false}>{body}</DialogShell>
     </FloatingWindow>
   );
 }

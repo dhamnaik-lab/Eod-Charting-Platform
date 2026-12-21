@@ -2,6 +2,9 @@ import { useState, useEffect, type MutableRefObject } from 'react';
 import { getDesktopApi } from '@/platform';
 import { serializeWorkspaceState } from '@/features/workspace/workspacePersistence';
 import { useChartStore } from '@/store/chartStore';
+import { applyChartLayoutPreset } from '@/features/app/chartLayoutPresetActions';
+import { useUiPreference } from '@/features/app/uiPreferences';
+import { CHART_LAYOUT_PRESETS, getActiveChartLayoutPreset } from '@/features/charts/chartLayoutPresets';
 
 interface SavedLayout {
   name: string;
@@ -21,6 +24,9 @@ export function LayoutManagerDialog({ onClose, embedded = false, closeRequestRef
   const chartTabs = useChartStore((state) => state.chartTabs);
   const activeChartTabId = useChartStore((state) => state.activeChartTabId);
   const loadWorkspaceFromLayout = useChartStore((state) => state.loadWorkspaceFromLayout);
+  const workspaceLayoutMode = useChartStore((state) => state.workspaceLayoutMode);
+  const tilePreset = useUiPreference('tilePreset');
+  const activePreset = getActiveChartLayoutPreset(workspaceLayoutMode, tilePreset);
   const [layouts, setLayouts] = useState<SavedLayout[]>([]);
   const [newLayoutName, setNewLayoutName] = useState('');
   const [isLoading, setIsLoading] = useState(false);
@@ -98,6 +104,30 @@ export function LayoutManagerDialog({ onClose, embedded = false, closeRequestRef
 
   const body = (
         <div style={contentStyle}>
+          <div style={saveSectionStyle}>
+            <h3 style={sectionTitleStyle}>Quick Arrangement</h3>
+            <div style={presetRowStyle} role="group" aria-label="Chart layout presets">
+              {CHART_LAYOUT_PRESETS.map((preset) => {
+                const active = activePreset === preset.id;
+                return (
+                  <button
+                    key={preset.id}
+                    type="button"
+                    data-layout-preset={preset.id}
+                    aria-pressed={active}
+                    title={preset.description}
+                    style={active ? presetButtonActiveStyle : presetButtonStyle}
+                    onClick={() => applyChartLayoutPreset(useChartStore.getState(), preset.id)}
+                  >
+                    {preset.label}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+
+          <div style={dividerStyle} />
+
           <div style={saveSectionStyle}>
             <h3 style={sectionTitleStyle}>Save Current Layout</h3>
             <div style={saveFormStyle}>
@@ -309,6 +339,29 @@ const dividerStyle: React.CSSProperties = {
   height: 1,
   backgroundColor: 'var(--border)',
   margin: '16px 0',
+};
+
+const presetRowStyle: React.CSSProperties = {
+  display: 'flex',
+  flexWrap: 'wrap',
+  gap: 6,
+};
+
+const presetButtonStyle: React.CSSProperties = {
+  padding: '6px 12px',
+  border: '1px solid var(--border2)',
+  borderRadius: 4,
+  backgroundColor: 'var(--control-bg)',
+  color: 'var(--text)',
+  fontSize: 'var(--ui-font-size)',
+  cursor: 'pointer',
+};
+
+const presetButtonActiveStyle: React.CSSProperties = {
+  ...presetButtonStyle,
+  borderColor: 'var(--accent)',
+  backgroundColor: 'var(--accent)',
+  color: 'var(--accent-contrast)',
 };
 
 const listSectionStyle: React.CSSProperties = {

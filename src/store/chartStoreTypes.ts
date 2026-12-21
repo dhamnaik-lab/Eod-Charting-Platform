@@ -65,11 +65,29 @@ export interface DownloadProgressState {
 
 export type ToastType = 'info' | 'success' | 'warning' | 'error';
 
+/** Where a notification came from; used to filter the notification centre. */
+export type NotificationSource = 'bhavcopy' | 'corporate-actions' | 'import' | 'system';
+
+export interface ToastAction {
+  label: string;
+  commandId: string;
+  payload?: unknown;
+}
+
+export interface ToastOptions {
+  source?: NotificationSource;
+  action?: ToastAction;
+}
+
 export interface ToastMessage {
   id: string;
   title?: string;
   message: string;
+  /** Severity of the notification. */
   type: ToastType;
+  source?: NotificationSource;
+  timestamp?: number;
+  action?: ToastAction;
 }
 
 export interface Sheet extends WorkspaceSheetLike {}
@@ -171,8 +189,13 @@ export interface ChartStoreState {
   renameSheet: (tabId: string, sheetId: string, newName: string) => void;
   saveCurrentActiveDatabase: () => Promise<void>;
   toasts: ToastMessage[];
-  addToast: (message: string, type?: ToastType, title?: string) => void;
+  addToast: (message: string, type?: ToastType, title?: string, options?: ToastOptions) => void;
   removeToast: (id: string) => void;
+  /** In-memory notification history, newest first, capped at 100. Never persisted. */
+  notificationHistory: ToastMessage[];
+  notificationUnreadCount: number;
+  markNotificationsRead: () => void;
+  clearNotificationHistory: () => void;
   setAdjustedMode: (adjusted: boolean) => void;
   toggleChartEventVisibility: (eventType: ChartMarkerEventType) => void;
   setIncludeDividendAdjustments: (enabled: boolean) => void;
@@ -238,6 +261,8 @@ export interface ChartStoreState {
   setSymbolSeriesFilter: (filter: SymbolSeriesFilter) => void;
   refreshSymbolBrowser: (query?: string) => Promise<void>;
   setHoverBar: (bar: OHLCBar | null, tabId?: string | null) => void;
+  /** Smooth UI C1: last `maxCount` already-loaded daily closes for a symbol, or [] (no IPC). */
+  peekCachedCloses: (exchange: string, symbol: string, maxCount: number) => number[];
   setVisibleBarCount: (count: number) => void;
   setImportProgress: (patch: Partial<ProgressState>) => void;
   setDownloadProgress: (patch: Partial<DownloadProgressState>) => void;

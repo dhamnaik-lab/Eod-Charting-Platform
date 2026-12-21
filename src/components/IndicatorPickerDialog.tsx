@@ -820,7 +820,6 @@ const searchInputStyle: React.CSSProperties = {
   color: 'var(--text)',
   fontSize: 12.5,
   fontWeight: 500,
-  outline: 'none',
 };
 
 const searchClearButtonStyle: React.CSSProperties = {

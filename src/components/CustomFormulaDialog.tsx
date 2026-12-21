@@ -383,7 +383,6 @@ const textInputStyle: React.CSSProperties = {
   background: 'var(--control-bg)',
   color: 'var(--text)',
   padding: '0 10px',
-  outline: 'none',
 };
 
 const selectFieldStyle: React.CSSProperties = {
@@ -398,7 +397,6 @@ const textareaStyle: React.CSSProperties = {
   background: 'var(--control-bg)',
   color: 'var(--text)',
   padding: '12px 12px',
-  outline: 'none',
   fontFamily: 'Consolas, Monaco, monospace',
   fontSize: 12.5,
   lineHeight: 1.55,

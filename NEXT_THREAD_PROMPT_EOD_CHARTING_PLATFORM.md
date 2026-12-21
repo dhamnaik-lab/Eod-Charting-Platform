@@ -1,3 +1,166 @@
+## Smooth UI Phase 2 — Phase D visual-QA HOLD fixes — 22 December 2026 IST
+
+- **Completed (committed 22 December 2026, renderer only):** fixes for the 5 QA HOLD defects — watchlist symbol column reserved, Esc on tool dock cancels the drawing tool, dialog input inline outlines removed (A1 ring visible), Getting Started stays open with "All set", What's New auto-opens for existing-user profiles. Typecheck PASS; scoped vitest PASS (130 files / 997 tests).
+- **Running:** none.
+- **Next:** owner portable rebuild and re-QA of the 5 items. Watchlist drag-reorder persistence still awaits option (a)/(b)/(c).
+## Smooth UI Phase 2 — Phase D (layout presets, UI density, onboarding / What's new) — 22 December 2026 IST
+
+- **Completed (committed 22 December 2026, renderer only):**
+  - D1 layout presets (2×1, 1×2, 2×2 plus Auto, persisted as the `eod.ui` preference `tilePreset`; the workspace format is unchanged).
+  - D2 UI density (`compact`/`normal`/`large`, using `html[data-ui-density]` token overrides; the C1 `watchlistDensity` is reconciled through a row-height offset).
+  - D3 onboarding checklist and once-per-release What's new dialog (`WHATS_NEW_RELEASE_ID`, startup gate in `RootApp`, Help menu entries).
+  - Details, backups and lock updates: see the top entry of `HANDOFF.md`.
+- **Checks:** typecheck PASS and the scoped vitest run PASS after each sub-step (D3 final: 129 files, 992 tests). No build was made.
+- **Running:** nothing.
+- **Next:**
+  1. Owner portable rebuild.
+  2. Consolidated Phase A–D visual QA.
+  3. Owner decision on persisting watchlist drag-reorder: (a) Rust IPC + `sort_order`; (b) renderer order map in `eod.ui`; (c) session-only.
+  4. Commit Phases A–D when accepted. Bump `WHATS_NEW_RELEASE_ID` with each future release.
+- **Backup caveat:** the Phase B/C and early-D1 backup folders are empty because of a comma-string `-Paths` bug, now fixed. Use git `80c2e1c4` plus the working diff as the reference.
+
+## Smooth UI Phase 2 — Phase C (watchlist data surfaces, floating crosshair panel) — 22 December 2026 IST
+
+- **Resume point:** Phase C of `docs/plans/2026-12-21_IST_SMOOTH_UI_PHASE2_UX_PLAN.md` (C1, C2) is implemented on top of the uncommitted Phase A+B diff, **uncommitted** on `main` (baseline `80c2e1c4`). The A+B diff was kept intact. Renderer only: no Rust, IPC, DB schema or `workspacePersistence` changes. Visual QA is deferred until all phases are done. Phase D has not been started.
+- **New persisted UI preferences:** new `src/features/app/uiPreferences.ts` keeps a small bag under `pluginConfigurations['eod.ui']` (Rust drops unknown top-level fields, so the existing plugin-config map is used). Defaults: `watchlistDensity: 'comfortable'`, `crosshairDataPanel: false`. `setUiPreferences` re-reads `readAppSettings()` and merges only these fields (the `applyAndPersistThemeSelection` pattern). Write failures outside the desktop shell are caught. `useUiPreference(key)` subscribes components.
+- **C1, watchlist upgrades (`Sidebar.tsx`):**
+  - Per-row sparkline: an inline SVG path from the last 30 closes. Closes come only from the already-loaded bar cache via new `peekLatestCloses` (`chartInstrumentHydrationService.ts`), exposed as `chartStore.peekCachedCloses`. There is no IPC in the row render path; an uncached symbol shows nothing.
+  - % change bar coloured with the up/down theme tokens; width is proportional to |%| with a cap.
+  - Density toggle (compact/comfortable) in the watchlist header, persisted as `watchlistDensity`.
+  - Pure helpers in new `src/features/watchlists/watchlistRowVisuals.ts`: `buildSparklinePath`, `computeChangePct`, `computeChangeBarWidth`, `formatChangePct`, density row heights, and `reorderList`.
+  - **Drag to reorder is DEFERRED (owner decision needed):** there is no existing watchlist order persistence (items are listed by the DB/IPC order), and the rule was to stop and ask before adding any. `reorderList` is implemented and tested but not wired in. Options: (a) a Rust `reorder_watchlist` IPC writing a `watchlist_items.sort_order` column (Rust + schema change); (b) a renderer-only order map per watchlist in the `eod.ui` settings bag; (c) session-only order. Keyboard navigation/rovingFocus is unchanged.
+  - Known limitation: a sparkline refreshes on tab/store changes, not on a bare cache write.
+- **C2, floating crosshair data panel:**
+  - New `src/features/charts/crosshairDataPanel.ts`: `computeCrosshairPanelPlacement` (16 px from the cursor below-right; flips left at the right reserve and up at the pane bottom; clamped with a 4 px pad) and `formatCrosshairReadout` (O/H/L/C/V plus change vs `prevClose` or the previous bar, with up/down tone; up to 8 indicator values).
+  - New `src/components/CrosshairDataPanel.tsx`: an imperative `update(crosshair)` handle. One rAF-throttled frame writes the DOM directly (translate3d), so there are no per-frame React renders. Token styles only, `pointer-events: none`, `aria-hidden`, no animation.
+  - `ChartCanvas.tsx` mounts it only when `crosshairDataPanel` is on and calls `update` from the existing crosshairMove handler. The legend stays the default. `ScaleManager`, the axisWidthChange `setTimeout` deferral and drawing/Fibonacci geometry are untouched.
+  - Toggles: Chart Settings → Canvas → Pointer overlays → "Floating data panel"; command palette "Toggle Crosshair Data Panel" (View) in `CommandPalette.tsx` `PALETTE_COMMANDS`.
+  - The touched ChartSettingsDialog toggle has no inline `outline: 'none'`; other dialogs' A1 caveat still stands.
+- **Tests (new):** `src/features/watchlists/__tests__/watchlistRowVisuals.test.ts`, `src/features/app/__tests__/uiPreferences.test.ts`, `src/components/__tests__/SidebarWatchlistC1.test.ts`, `src/features/charts/__tests__/instrumentCachePeekC1.test.ts`, `src/features/charts/__tests__/crosshairDataPanel.test.ts`, `src/components/__tests__/CrosshairDataPanelC2.test.ts`. No existing lock was changed.
+- **Backups:** all under `backups\`.
+  - `pre_opencode_changes_20261222_000452_smoothui-phaseC-c1`
+  - `pre_opencode_changes_20261222_001008_smoothui-phaseC-c2`
+  - `pre_opencode_changes_20261222_001334_smoothui-phaseC-c2-new` (new C2 files)
+  - `pre_opencode_changes_20261222_001423_smoothui-phaseC-docs` (these 4 docs)
+- **Checks (serial):**
+  - C1: `npm run typecheck:renderer` PASS. `npx vitest run src/components src/styles src/features/app src/store src/features/charts src/features/watchlists` PASS (124 files, 954 tests).
+  - C2: typecheck PASS. Same vitest command PASS (126 files, 967 tests).
+  - Phase A/B locks pass unchanged. No release or portable build was made.
+- **Next:** Phase D (D1 layout presets, D2 density/UI scale, D3 onboarding/what's new) in a new chat, plus the owner's decision on watchlist reorder persistence.
+- **Remaining acceptance (owner visual QA after the portable rebuild):** sparklines and % bars in both densities; density persists across restart; floating panel off by default, toggles from settings and palette, stays clear of the cursor and flips at pane edges; large-dataset frame rate with the panel on; all 7 themes plus System; Phase A and B QA items still open.
+
+## Smooth UI Phase 2 — Phase B (toasts, empty/loading states, drawing chip) — 21 December 2026 IST
+
+- **Resume point:** Phase B of `docs/plans/2026-12-21_IST_SMOOTH_UI_PHASE2_UX_PLAN.md` (B1–B3) is implemented on top of the uncommitted Phase A diff, **uncommitted** on `main` (baseline `80c2e1c4`), and waiting for the owner's visual QA. The Phase A diff was kept intact. Renderer only: no Rust, IPC, DB schema or `workspacePersistence` changes, and no new settings were persisted. Phases C–D have not been started.
+- **B1, toasts and notification centre:**
+  - Pure reducers in new `src/features/app/notificationCenter.ts`: add, dismiss, visible slice (`MAX_VISIBLE_TOASTS = 3`), history cap (`NOTIFICATION_HISTORY_LIMIT = 100`), unread count, and `TOAST_AUTO_DISMISS_MS = 5000`.
+  - `chartStore`/`chartStoreTypes` extend the existing `addToast(message, type?, title?, options?)` and add `notificationHistory`, `notificationUnreadCount`, `markNotificationsRead` and `clearNotificationHistory`. The history is in memory only.
+  - The single `ToastContainer.tsx` stacks toasts bottom-right, shows at most 3, pauses auto-dismiss on hover, and keeps errors until dismissed.
+  - New `NotificationCenterButton.tsx` is a bell with an unread badge and a history popover in `StatusBar.tsx`.
+  - Bhavcopy (`BhavcopyDownloadWindow`), Import Data, Import Intraday CSV and Corporate Actions (`CorporateActionHostDialog`, `notifyCorporateActions`) report results as toasts and history. All blocking confirmations are kept.
+  - Corporate Actions is notification-only: Fetch from Officials → Load & Validate → Approve Ready and the Approve confirmation are unchanged. A cancelled CA run produces a warning toast.
+  - Import CSV is covered by Import Data's toast.
+  - Tests: new `src/features/app/__tests__/notificationCenterB1.test.ts` and `src/components/__tests__/NotificationCenterB1.test.tsx`.
+  - Harness updates, commented "Smooth UI Phase 2 B1", because the routed dialogs now call `addToast`: `BhavcopyDownloadRerun.test.ts`, `ImportIntradayCsvDialog.test.tsx` and `corporateActionSafeV2OutcomeObservability.test.ts`.
+- **B2, empty/loading states and `Skeleton`:**
+  - New `src/components/FeedbackStates.tsx` exports `Skeleton`, `SkeletonRows`, `ChartLoadingSkeleton`, `ChartEmptyState` (`CHART_EMPTY_STATE_ACTIONS`, `chartEmptyStateMessage`), `ListEmptyState` and `focusWatchlistQuickAdd`.
+  - New `src/features/app/appCommandDispatch.ts` (`EMPTY_STATE_COMMANDS`, `runAppCommand`, `openSymbolSearch`) routes the buttons through existing command IDs, so there are no new data paths:
+    - Run Bhavcopy Update opens the existing Bhavcopy window.
+    - Import data opens the existing Import Data window.
+    - Add symbol opens the symbol palette. In the watchlist, it focuses quick-add and falls back to the palette.
+  - `ChartCanvas.tsx` and `Sidebar.tsx` use the new states.
+  - There is no watchlist loading skeleton because no watchlist loading flag exists.
+  - `global.css` adds `.eod-skeleton` (shimmer), `.eod-saved-pulse` and `.eod-toast`, and defines `toast-slide-in` with ease-out. All three animations are set to `animation-name: none` inside the existing single `@media (prefers-reduced-motion: reduce)` block; no second block was added.
+  - Tests: new `src/components/__tests__/FeedbackStatesB2.test.tsx` and `src/features/app/__tests__/appCommandDispatchB2.test.ts`.
+  - **Intentional additive lock update:** `src/features/app/__tests__/reducedMotionB26.test.ts` now also asserts that the shimmer, pulse and toast animations are disabled inside that block. The existing assertions are unchanged.
+  - No dialog inputs were touched, so the A1 `outline: 'none'` caveat still stands.
+- **B3, drawing-tool status chip and Saved pulse:**
+  - New `src/components/DrawingToolStatusChip.tsx` sits in the StatusBar. While a drawing tool is active it shows `✎ <Tool> · Esc to cancel`, with ` · Snap` added when the magnet is on. It hides for cursor and crosshair. Esc already puts the tool down in ChartCanvas.
+  - After a committed drawing change on the same tab and symbol, it shows a brief "Saved" pulse (1.2 s, `.eod-saved-pulse`). The pulse is suppressed while `workspaceAutosaveError` is set.
+  - The pulse marks a commit to workspace state. The autosave queue has no success callback, so it is not a confirmed disk write.
+  - `getDrawingToolLabel` moved unchanged from `ChartCanvas.tsx` to new `src/features/charts/drawingToolLabels.ts`. This was a pure move.
+  - Drawing geometry, persistence and the accepted Fibonacci geometry are unchanged; the chip only reads state.
+  - Pure helpers `drawingToolStatusLabel` and `shouldPulseDrawingSaved` are tested in new `src/components/__tests__/DrawingToolStatusChipB3.test.tsx`.
+- **Backups:** all under `backups\`.
+  - `pre_opencode_changes_20261221_233125_smooth-ui-phase2-b1`
+  - `pre_opencode_changes_20261221_233145_smooth-ui-phase2-b1-dispatch`
+  - `pre_opencode_changes_20261221_234135_smooth-ui-phase2-b1-tests`
+  - `pre_opencode_changes_20261221_234306_smooth-ui-phase2-b2`
+  - `pre_opencode_changes_20261221_234739_smooth-ui-phase2-b3`
+  - `pre_opencode_changes_20261221_235006_smooth-ui-phase2-b-docs`: these 4 docs.
+- **Checks (serial):**
+  - B1: `npm run typecheck:renderer` PASS. `npx vitest run src/components src/styles src/features/app src/store` (plus `src/plugins`) PASS (207 files, 1662 tests).
+  - B2: typecheck PASS. Vitest PASS (236 files, 1967 tests).
+  - B3: typecheck PASS. `npx vitest run src/components src/styles src/features/app src/store src/plugins src/features/charts` PASS (237 files, 1971 tests).
+  - The Phase A locks pass unchanged: `dialogShellA3`, `focusRingA1`, `rovingFocus`, `commandPaletteSources` and `sheetTabsKeyboardB15`.
+  - No release or portable build was made.
+- **Next (owner decision, 21 December 2026 23:57 IST):** the owner will do visual QA once all phases are done, so A and B QA is deferred. The next chat implements **Phase C only** (C1 watchlist sparklines, % change bar, density toggle and drag to reorder; C2 floating crosshair data panel, off by default) on top of the uncommitted A+B diff. C1 reorder must reuse existing watchlist order persistence; if none exists, stop and ask. C2 must not touch `ScaleManager` or the axis deferral. Backup of this note: `backups\pre_opencode_changes_20261221_235743_smooth-ui-phase2-c-handoff`.
+- **Remaining acceptance (owner visual QA after the portable rebuild):**
+  - Toasts: bottom-right stack of 3, hover pause, errors persisting, and the bell's unread badge and history.
+  - Bhavcopy, Import and Corporate Actions toasts, with the CA three-action flow and Approve confirmation unchanged.
+  - Chart and watchlist empty states and their buttons, and the chart loading skeleton.
+  - The drawing chip with the Esc hint and Snap, and the Saved pulse.
+  - All 7 themes plus System, and reduced motion (no shimmer or pulse).
+  - Phase A's QA items are still open.
+## Smooth UI Phase 2 — Phase A (focus rings, command palette, DialogShell) — 21 December 2026 IST
+
+- **Resume point:** Phase A of `docs/plans/2026-12-21_IST_SMOOTH_UI_PHASE2_UX_PLAN.md` (A1–A3) is implemented, **uncommitted** on `main` (baseline `80c2e1c4`), and waiting for the owner's visual QA. Renderer only: no Rust, IPC, DB schema or `workspacePersistence` changes. Phases B–D have not been started.
+- **Next (handoff, 21 December 2026 23:19 IST):** Phase B (feedback: B1 toasts and notification centre, B2 empty/loading states and `Skeleton`, B3 drawing-tool status chip and saved pulse) is the next phase. Start it in a new chat from this entry and the Phase B section of the plan. Phase A stays uncommitted until the owner's visual QA passes; if Phase B starts first, keep the Phase A diff intact and do not revert or re-format it. Carry-over: the inline `outline: 'none'` dialog inputs (A1 caveat) can be cleaned up alongside B2 if they are touched. Docs backup for this note: `backups\pre_opencode_changes_20261221_231902_smooth-ui-phase2-b-prompt-docs`.
+- **A1, focus rings and roving keyboard navigation:**
+  - `src/styles/global.css` adds a token-only `:focus-visible` ring (`var(--focus-ring, var(--accent))`).
+  - New pure helper `src/features/app/rovingFocus.ts` (`nextRovingIndex`, `moveRovingFocus`) drives arrow/Home/End roving tabindex in `ChartTabs`, `SheetTabs`, `ChartToolDock`, the `Sidebar` rail and the `TitleBarThemeSwitcher` menu. `AppTitleBar` was also touched.
+  - Tests: new `src/features/app/__tests__/rovingFocus.test.ts` and `focusRingA1.test.ts`.
+  - **Intentional lock update:** `src/components/__tests__/sheetTabsKeyboardB15.test.tsx` now expects roving tabindex: only the active sheet tab has `tabIndex=0`.
+- **A2, command palette expansion:**
+  - New pure module `src/features/app/commandPaletteSources.ts`. It covers prefix parsing (`>` commands, `@` indicators, `#` drawing tools, `:` themes), ranking, flattened menu commands, indicator/tool/theme items, shortcut chips and recents.
+  - Recents use renderer `localStorage` key `eod-chart.command-palette.recent.v1`, capped at 8. They are not app settings.
+  - `CommandPalette.tsx` uses this module. `Ctrl+Shift+P` is an alias of `Ctrl+K`, and `KeyboardShortcutsDialog.tsx` lists it.
+  - Test: new `src/features/app/__tests__/commandPaletteSources.test.ts`.
+- **A3, DialogShell and dialog migrations:**
+  - New `src/components/common/DialogShell.tsx` exports:
+    - `DialogShell`: an optional header (title, subtitle, and a close button only when `onClose` is given), a scroll body (`scroll={false}` keeps a dialog's own scrolling) and a sticky `bg2` footer.
+    - `DialogFooter`: slots in the order destructive, status, secondary, primary.
+    - Shared button styles.
+  - New `:root` tokens `--dialog-pad`, `--dialog-gap` and `--dialog-radius`.
+  - DialogShell sits **inside** the existing `FloatingWindow` chrome, so window drag/minimise/maximise and the `FloatingWindow` count lock are unchanged.
+  - Migrated dialogs:
+    - Settings
+    - Bhavcopy Download (footer on the Bhavcopy tab; the footer background changed from `bg3` to `bg2`)
+    - Corporate Actions managed window (visual wrapper only; the Fetch from Officials → Load & Validate → Approve Ready flow and the Approve confirmation are untouched)
+    - Quote Editor (status moved into the footer)
+    - Merge Symbols (buttons moved into the footer)
+    - Import Data (no-undo status and Close in the footer)
+    - Import CSV and Import Intraday CSV (standalone branch only)
+    - Official Watchlist Import (status/error and Cancel/Import in the footer)
+    - Indicator Settings (embedded window branch only, wrapped in a scrolling DialogShell; the panel itself is `overflow: hidden`; the modal branch is unchanged)
+  - Test: new `src/components/__tests__/dialogShellA3.test.tsx` (7 tests). It covers markup regions, the close button only with `onClose`, footer order, tokens, no hex colours in the shell, and that every migrated dialog uses `<DialogShell`.
+- **Backups:** all under `backups\`.
+  - `pre_opencode_changes_20261221_193532_smooth-ui-phase2-a1-baseline-from-git`: 10 original A1 files restored from git.
+  - `pre_opencode_changes_20261221_193543_smooth-ui-phase2-a1-new`
+  - `pre_opencode_changes_20261221_193609_smooth-ui-phase2-a1-ringlock`
+  - `pre_opencode_changes_20261221_194256_smooth-ui-phase2-a2`
+  - `pre_opencode_changes_20261221_195548_smooth-ui-phase2-a2-new`
+  - `pre_opencode_changes_20261221_200323_smooth-ui-phase2-a3`: 13 files.
+  - `pre_opencode_changes_20261221_200441_smooth-ui-phase2-a3-new`
+  - `pre_opencode_changes_20261221_201136_smooth-ui-phase2-a3-new2`
+  - `pre_opencode_changes_20261221_201427_smooth-ui-phase2-a-docs`: these 4 docs.
+  - The first attempts, `..._193151_smooth-ui-phase2-a1` and `..._193506_smooth-ui-phase2-a1-new`, copied 0 files and can be ignored.
+- **Checks:**
+  - A1: `npm run typecheck:renderer` PASS. `npx vitest run src/components src/styles src/features/app` PASS (75 files, 542 tests).
+  - A2: typecheck PASS. Vitest PASS (224 files, 1913 tests).
+  - A3: typecheck PASS. `npx vitest run src/components src/styles src/features/app src/plugins src/features/charts src/indicators` PASS (238 files, 2021 tests).
+  - Final full `npx vitest run` PASS (416 files passed, 1 skipped; 3356 tests passed, 1 skipped).
+  - reducedMotionB26 still sees exactly one `@media (prefers-reduced-motion)` block.
+  - No release or portable build was made.
+- **Known caveat:** some dialogs still set inline `outline: 'none'` on inputs. That overrides the A1 ring on those inputs and is left for a later phase.
+- **Phases:** running: none. Completed: Phase A (A1–A3). Next: owner visual QA of Phase A, then Phase B of the Phase 2 plan, after owner approval.
+- **Remaining acceptance (owner visual QA after the portable rebuild):**
+  - Tab-key focus ring and arrow-key roving on tabs, sheet tabs, the tool dock, the rail and the theme menu.
+  - `Ctrl+K`/`Ctrl+Shift+P` with each prefix, recents and shortcut chips.
+  - Every migrated dialog: header, scroll, sticky footer and button order.
+  - Corporate Actions three-action flow unchanged.
+  - All 7 themes plus System, and reduced motion.
+
 ## Titlebar quick theme switcher (option A) — 21 December 2026 IST
 
 - **Resume point:** A palette button now sits in the custom title bar, just left of the window controls (outside the drag region). It opens a dropdown listing the Dark themes, the Light themes and System (follow OS), with check marks and palette swatches. A choice applies immediately (`setCurrentTheme` + `applyAppTheme`) and persists only the `theme` field of the freshly re-read app settings via `writeAppSettings` (session-only outside the desktop shell). Outside click, Escape and window blur close it. **Uncommitted** on `main` alongside Smooth UI steps 2–6.
@@ -79,7 +242,9 @@
 - **Completed** — [CA-01A inventory](docs/audits/2026-12-18_IST_CA_01A.md) and [CA-01B replay](docs/audits/2026-12-18_IST_CA_01B.md) offline. Historical review findings remain observations.
 - **Current** — [CA-01C decisions and confirmation receipts](docs/changes/2026-12-18_IST_CA_01C.md) are implemented. The [historical report](docs/changes/2026-12-18_IST_CA_01_EXIT.md) passed read-only Windows acceptance on the regular profile and actual database. Two native exports matched. Preserve the three actions, explicit approval, A1/B1 and raw files.
 - **Acceptance** — One authorized Load & Validate on the actual database added 11,318 scan results and returned zero Ready out of 14,895 actions. Both approval options stayed disabled. Ledger and approval links were unchanged.
-- **Next** — Owner review of PR #277. No historical corrections or CA-02 work authorized. The [remaining plan](docs/plans/2026-12-18_IST_CA_INDEPENDENT_OPERATION_PLAN.md) covers later phases.
+- **CA-01 merged** — PR #277. No historical corrections were made.
+- **Running — CA-02A (21 December)** — [Event-date identity evidence and verification](docs/changes/2026-12-21_IST_CA_02A.md) is a draft pull request from `claude/ca-02a-event-date-identity`. Read-only rules `CA_EVENT_DATE_IDENTITY_V1` and a query-only reader return `eventDateIdentity` on exact-ID reads. No schema change, no effect on Ready, receipts, A1 or B1. Linux checks passed. Awaiting CI, owner review and the Windows checklist on the actual database. Do not merge without owner approval.
+- **Next** — CA-02B (dated BSE evidence and price windows for the nine legacy numeric codes, starting with 507912), then CA-02C (mixed files and the 18 disputed TIL dates), then CA-03. None started. The [remaining plan](docs/plans/2026-12-18_IST_CA_INDEPENDENT_OPERATION_PLAN.md) covers later phases.
 
 ## Intraday data and custom time frames: phases I1 to I8, the import dialog and all four items of the design review merged; one import screen: design and phases N1 and N2 merged; charts and the symbol list after an intraday import open as a pull request (19 December 2026 IST)
 

@@ -37,6 +37,8 @@ function downloadHandler(results: DownloadResult[], stops: Array<string | null>,
   };
   const chart = {
     downloadProgress: beginDownloadRun(),
+    // Smooth UI Phase 2 B1: completed runs are reported as notification toasts.
+    addToast() {},
     setDownloadProgress(progress: ReturnType<typeof finishDownloadRun>) {
       chart.downloadProgress = progress;
       if (!progress.running) stops.push(progress.error ?? null);

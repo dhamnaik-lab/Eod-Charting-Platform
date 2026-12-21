@@ -20,6 +20,10 @@ const WORKSPACE_SHORTCUTS: ShortcutItem[] = [
     keys: 'Ctrl+K / /',
     action: 'Open the command palette',
   },
+  {
+    keys: 'Ctrl+Shift+P',
+    action: 'Open the command palette (alias)',
+  },
 ];
 
 const CHART_SHORTCUTS: ShortcutItem[] = [
@@ -110,6 +114,11 @@ const FOCUSED_CONTROL_SHORTCUTS: ShortcutItem[] = [
 ];
 
 const COMMAND_PALETTE_SHORTCUTS: ShortcutItem[] = [
+  {
+    keys: '> / @ / # / :',
+    action: 'Filter results to commands / indicators / tools / themes',
+    note: 'Type the prefix first, for example "@rsi" or ":dark".',
+  },
   {
     keys: 'Arrow Up / Down',
     action: 'Move through command results',
