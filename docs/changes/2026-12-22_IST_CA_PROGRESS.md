@@ -13,7 +13,7 @@ One table for the whole workstream. Update it with every phase. Statuses: Pendin
 | CA-05 | Rights and demerger verification | `claude/ca-05-rights-demerger` (stacked on CA-04) | #315 (draft) | Automated tests passed · Owner decision required on acceptable evidence · Windows acceptance pending | [report](2026-12-22_IST_CA_05.md) |
 | CA-06 | Incremental validation and performance | `claude/ca-06-incremental-validation` (stacked on CA-05) | #316 (draft) | Automated tests passed · Windows acceptance pending | [report](2026-12-22_IST_CA_06.md) |
 | CA-07 | Simplified workflow and recovery | `claude/ca-07-simplified-workflow` (stacked on CA-06) | #317 (draft) | Automated tests passed · Owner decision required on the combined shortcut · Windows acceptance pending | [report](2026-12-22_IST_CA_07.md) |
-| CA-08 | Windows acceptance document for Codex | `claude/ca-08-windows-acceptance` (stacked on CA-07, documents only) | draft, number in the pull request list | Document written · Windows acceptance pending (nothing in it has been run) | [document](2026-12-22_IST_CA_08_WINDOWS_ACCEPTANCE.md) |
+| CA-08 | Windows acceptance document for Codex | `claude/ca-08-windows-acceptance` (stacked on CA-07, documents only) | #318 (draft) | Document written · Windows acceptance pending (nothing in it has been run) | [document](2026-12-22_IST_CA_08_WINDOWS_ACCEPTANCE.md) |
 
 ## How to continue in a fresh session
 
