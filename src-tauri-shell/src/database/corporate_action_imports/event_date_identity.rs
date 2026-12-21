@@ -464,15 +464,182 @@ fn symbol_links(
     Ok(links)
 }
 
+/// One retained BSE identity-master capture, accepted only when its manifest
+/// digest matches the retained bytes. It states identity on its capture date.
+pub(super) struct MasterCapture {
+    file: String,
+    url: String,
+    digest: String,
+    captured: String,
+    rows: Vec<(String, String, String, u64)>,
+}
+
+const MAX_MASTER_BYTES: u64 = 32 * 1024 * 1024;
+const MAX_MASTER_CAPTURES: usize = 12;
+
+/// Read retained BSE master captures. A missing folder or an unreadable or
+/// altered capture is simply no evidence. Nothing is written or fetched.
+pub(super) fn load_master_captures(folder: Option<&Path>) -> Vec<MasterCapture> {
+    let Some(entries) = folder.and_then(|path| fs::read_dir(path).ok()) else {
+        return Vec::new();
+    };
+    let mut manifests: Vec<_> = entries
+        .filter_map(Result::ok)
+        .map(|entry| entry.path())
+        .filter(|path| {
+            path.file_name()
+                .and_then(|name| name.to_str())
+                .is_some_and(|name| name.ends_with(".manifest.json"))
+        })
+        .collect();
+    manifests.sort();
+    manifests.reverse();
+    let mut captures = Vec::new();
+    for manifest_path in manifests {
+        if captures.len() >= MAX_MASTER_CAPTURES {
+            break;
+        }
+        let Some(capture) = read_master_capture(&manifest_path) else {
+            continue;
+        };
+        captures.push(capture);
+    }
+    captures
+}
+
+fn read_master_capture(manifest_path: &Path) -> Option<MasterCapture> {
+    let manifest: Value = serde_json::from_slice(&fs::read(manifest_path).ok()?).ok()?;
+    let text = |key: &str| {
+        manifest
+            .get(key)
+            .and_then(Value::as_str)
+            .map(str::to_string)
+    };
+    if text("source").as_deref() != Some("BSE_IDENTITY_MASTER") {
+        return None;
+    }
+    let (url, digest, captured) = (text("url")?, text("sha256")?, day(&text("capturedAt")?)?);
+    super::super::official_source_urls::validate_bse_official_source_url(&url).ok()?;
+    let name = manifest_path.file_name()?.to_str()?;
+    let body_name = format!("{}.csv", name.strip_suffix(".manifest.json")?);
+    let body_path = manifest_path.with_file_name(&body_name);
+    if fs::metadata(&body_path).ok()?.len() > MAX_MASTER_BYTES {
+        return None;
+    }
+    let bytes = fs::read(&body_path).ok()?;
+    if sha256_hex(&bytes) != digest {
+        return None;
+    }
+    let mut reader = csv::ReaderBuilder::new()
+        .flexible(true)
+        .from_reader(bytes.as_slice());
+    let headers = reader.headers().ok()?.clone();
+    let column = |aliases: &[&str]| {
+        headers.iter().position(|h| {
+            let key: String = h
+                .trim_start_matches('\u{feff}')
+                .chars()
+                .filter(|c| c.is_ascii_alphanumeric())
+                .flat_map(char::to_lowercase)
+                .collect();
+            aliases.contains(&key.as_str())
+        })
+    };
+    let code_col = column(&["securitycode", "scripcode"])?;
+    let symbol_col = column(&["securityid", "scripid"])?;
+    let isin_col = column(&["isin", "isinno", "isinnumber"])?;
+    let mut rows = Vec::new();
+    for record in reader.records() {
+        let record = record.ok()?;
+        let line = record.position().map(|p| p.line()).unwrap_or(0);
+        let field = |index: usize| record.get(index).unwrap_or("").trim().to_ascii_uppercase();
+        rows.push((field(code_col), field(symbol_col), field(isin_col), line));
+    }
+    Some(MasterCapture {
+        file: body_name,
+        url,
+        digest,
+        captured,
+        rows,
+    })
+}
+
+/// Master rows that share an identifier with the notice. A code, symbol or
+/// ISIN listed more than once in one capture is left out of that capture.
+fn master_observations(s: &Subject<'_>, masters: &[MasterCapture]) -> Vec<Observation> {
+    if s.exchange != "BSE" {
+        return Vec::new();
+    }
+    let (code, symbol, isin) = (upper(s.bse_scrip_code), upper(s.symbol), upper(s.isin));
+    let mut observations = Vec::new();
+    for capture in masters {
+        let next_day = NaiveDate::parse_from_str(&capture.captured, "%Y-%m-%d")
+            .ok()
+            .and_then(|d| d.succ_opt())
+            .map(|d| d.format("%Y-%m-%d").to_string());
+        for (row_code, row_symbol, row_isin, line) in &capture.rows {
+            let matches = code.as_deref() == Some(row_code.as_str())
+                || symbol.as_deref() == Some(row_symbol.as_str())
+                || symbol.as_deref() == Some(row_code.as_str())
+                || (isin.is_some() && isin.as_deref() == Some(row_isin.as_str()));
+            let complete = row_code.len() == 6
+                && row_code.bytes().all(|b| b.is_ascii_digit())
+                && !row_symbol.is_empty();
+            let unique = capture
+                .rows
+                .iter()
+                .filter(|other| other.0 == *row_code || other.1 == *row_symbol)
+                .count()
+                == 1;
+            if !(matches && complete && unique) {
+                continue;
+            }
+            observations.push(Observation {
+                evidence_id: format!("bse_identity_master:{}:line:{line}", capture.file),
+                authority: Authority::OfficialExchange,
+                exchange: "BSE".to_string(),
+                official_code: Some(row_code.clone()),
+                settlement_series: Some(settlement_series_for("BSE", row_symbol, None).to_string()),
+                symbol: Some(row_symbol.clone()),
+                isin: Some(row_isin.clone()).filter(|value| !value.is_empty()),
+                security_class: None,
+                valid_from: Some(capture.captured.clone()),
+                valid_to: next_day.clone(),
+                provenance: Some(Provenance {
+                    source: "BSE_IDENTITY_MASTER".to_string(),
+                    source_id: capture.url.clone(),
+                    reference: format!("official-source-captures/bse/{}", capture.file),
+                    sha256: capture.digest.clone(),
+                    evidence_date: capture.captured.clone(),
+                    row_locator: format!("line:{line}"),
+                }),
+            });
+        }
+    }
+    observations
+}
+
 pub(super) fn evaluate(
     c: &Connection,
     s: &Subject<'_>,
     chain: Option<&ChainSource>,
 ) -> AppResult<Determination> {
+    Ok(evaluate_with_evidence(c, s, chain, &[])?.0)
+}
+
+/// Determination plus the observations it was made from, for CA-02B.
+pub(super) fn evaluate_with_evidence(
+    c: &Connection,
+    s: &Subject<'_>,
+    chain: Option<&ChainSource>,
+    masters: &[MasterCapture],
+) -> AppResult<(Determination, Vec<Observation>)> {
     let mut observations = official_notices(c, s)?;
+    observations.extend(master_observations(s, masters));
     observations.extend(local_instruments(c, s)?);
     observations.extend(local_isin_history(c, s)?);
-    Ok(determine(&Input {
+    let evidence = observations.clone();
+    let determination = determine(&Input {
         claim: Claim {
             exchange: s.exchange.to_string(),
             symbol: s.symbol.map(str::to_string),
@@ -486,7 +653,8 @@ pub(super) fn evaluate(
         },
         observations,
         transitions: symbol_links(c, s, chain)?,
-    }))
+    });
+    Ok((determination, evidence))
 }
 
 #[cfg(test)]

@@ -1,3 +1,12 @@
+## Corporate Actions CA-02B: historical price-window resolution — 22 December 2026 IST
+
+- **Resume point:** [CA-02B](docs/changes/2026-12-22_IST_CA_02B.md) is implemented on branch `claude/ca-02b-price-window` as a draft pull request against `main`. Not merged. The owner asked for CA-02B through CA-07 as separate draft pull requests; the [progress table and continuation steps](docs/changes/2026-12-22_IST_CA_PROGRESS.md) track all of them.
+- **What changed:** pure rules `CA_EVENT_PRICE_WINDOW_V1` ([event_price_window.rs](crates/eod-plugin-india-ca/src/event_price_window.rs)), a read-only [price-window reader](src-tauri-shell/src/database/corporate_action_imports/event_price_window.rs), and retained BSE identity-master captures as proof for their capture date in the CA-02A reader. The exact-ID read adds `eventPriceWindow`. No schema change, nothing stored, raw `.eod` files read only, no effect on Ready, receipts, A1 or B1.
+- **Backup:** none under `backups/` (Linux cloud workspace). Recovery is to revert the CA-02B commit.
+- **Checks (Linux, direct Cargo):** Rustfmt check PASS; India plugin suite PASS (112, 7 new); `corporate_action_imports::` PASS (616, 18 ignored); Corporate Actions Vitest and renderer typecheck PASS.
+- **Remaining acceptance:** Windows run on the actual database, in the consolidated Codex document at the end of the workstream.
+- **Next:** CA-02C, mixed price files and TIL date-by-date ownership.
+
 ## Smooth UI Phase 2 — Phase D visual-QA HOLD fixes — 22 December 2026 IST
 
 - **Resume point:** the owner's portable QA of build `20261222.004204` (report: `tmp/fixtures/smooth-ui-qa-20261222/qa-report.md`) returned **HOLD** with 5 defects; all 5 are fixed in renderer source and committed to `main` together with Phases A–D on 22 December 2026 at the owner's request (previous baseline `80c2e1c4`; merged with `origin/main` CA-02A, PR #309). The "uncommitted" notes in the Phase A–D entries below are historical. No Rust/IPC/schema/`workspacePersistence` change; ScaleManager, axisWidthChange deferral and Fibonacci geometry untouched. **A portable rebuild is needed** to re-QA the five items.

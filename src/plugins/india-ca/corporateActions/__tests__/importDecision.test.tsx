@@ -4,7 +4,7 @@ import type { CorporateActionImportRow } from '@/platform';
 import { pendingPresentation, summarizeCaPendingByType } from '../legacy/corporateActionAllTypeReadinessSummary';
 import { ClassicApprovalReview } from '../workspace/CorporateActionClassicWorkspace';
 import { classicSelection, groupClassicActionRows } from '../workspace/corporateActionClassicModel';
-import { decisionEvidence, EventDateIdentityDetails, historyDecisionLabel, ImportDecisionDetails } from '../workspace/importDecision';
+import { decisionEvidence, EventDateIdentityDetails, EventPriceWindowDetails, historyDecisionLabel, ImportDecisionDetails } from '../workspace/importDecision';
 import { confirmationForReview } from '../workflow/approvalConfirmation';
 import { applyReviewedCorporateActionBatches } from '../legacy/corporateActionImportOperations';
 
@@ -177,5 +177,36 @@ describe('CA-02A event-date identity details', () => {
       expect(html).toContain(text);
     }
     expect(html).not.toContain('Verified security');
+  });
+});
+
+describe('CA-02B event price window details', () => {
+  it('explains a waiting window in plain words and never implies eligibility', () => {
+    const row = split();
+    expect(renderToStaticMarkup(<EventPriceWindowDetails row={row} />)).toBe('');
+    row.eventPriceWindow = {
+      ruleVersion: 'CA_EVENT_PRICE_WINDOW_V1', identityRuleVersion: 'CA_EVENT_DATE_IDENTITY_V1',
+      status: 'MISSING_LATER_QUOTATION', primaryReason: 'PRICE_WINDOW_LATER',
+      secondaryBlockers: ['OTHER_INSTRUMENT_BARS_EXCLUDED'],
+      determinationReason: 'No quotation of the verified security exists on or shortly after the effective date.',
+      responsibleParty: 'Data operator', nextAction: 'Update EOD data.',
+      retryTrigger: 'Quotation on or after the effective date available',
+      missingEvidence: ['Quotation of the verified security on or within 7 days after 2026-12-11'],
+      effectiveDate: '2026-12-11', verifiedRoutes: ['AVENIQUE'],
+      routesExamined: [
+        { route: 'AVENIQUE', ownership: 'OWNED', bars: 1, firstDate: '2026-12-10', lastDate: '2026-12-10' },
+        { route: 'OTHER', ownership: 'NOT_OWNED', bars: 2, firstDate: '2026-12-10', lastDate: '2026-12-11' },
+      ],
+      previous: { route: 'AVENIQUE', date: '2026-12-10', open: 90, close: 92, volume: 10, source: 'EOD_BINARY', reference: 'eod_data/BSE/AVENIQUE.eod' },
+      ex: null, observedPriceDivisor: null, expectedPriceDivisor: 2, routeFingerprint: 'e'.repeat(64),
+      financialEligibility: 'NOT_ASSESSED',
+    };
+    const html = renderToStaticMarkup(<ImportDecisionDetails row={row} ready={false} />);
+    for (const text of ['Waiting for the next quotation', 'Previous quotation · AVENIQUE · 2026-12-10',
+      'Bars of another instrument were left out', 'within 7 days after 2026-12-11', 'Data operator',
+      'AVENIQUE (this security)', 'OTHER (another security or unproven)', 'Approval eligibility is checked separately.']) {
+      expect(html).toContain(text);
+    }
+    expect(html).not.toContain('Ex-date quotation');
   });
 });

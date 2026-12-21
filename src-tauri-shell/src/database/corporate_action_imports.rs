@@ -38,6 +38,7 @@ mod event_identity_authority;
 #[cfg(any(test, feature = "maintenance-cli"))]
 mod event_identity_maintenance;
 mod event_identity_resolution;
+mod event_price_window;
 #[cfg(any(test, feature = "maintenance-cli"))]
 mod five_pair_consolidation;
 #[cfg(any(test, feature = "maintenance-cli"))]
@@ -732,12 +733,20 @@ pub async fn get_corporate_action_imports_by_ids(
         "Open a database before reading reviewed corporate action imports.".to_string()
     })?;
     verify_import_lookup_database(&folder_path, &input.expected_database_path)?;
+    // CA-02B: retained BSE master captures live beside the app data, not the database.
+    let captures = tauri::Manager::path(&app)
+        .app_data_dir()
+        .ok()
+        .map(|dir| dir.join("official-source-captures/bse"));
     tauri::async_runtime::spawn_blocking(move || {
         let connection = open_read_only_connection_for_folder(&folder_path)?;
-        // CA-02A: exact reads also carry the read-only event-date identity result.
-        import_decision::snapshot_with_identity(&connection, |c| {
-            read_import_rows_by_ids(c, &input.import_ids)
-        })
+        // CA-02A/02B: exact reads also carry read-only identity and price-window results.
+        import_decision::snapshot_with_identity(
+            &connection,
+            Some(&folder_path),
+            captures.as_deref(),
+            |c| read_import_rows_by_ids(c, &input.import_ids),
+        )
     })
     .await
     .map_err(|error| error.to_string())?

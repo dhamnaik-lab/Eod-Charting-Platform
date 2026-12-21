@@ -269,7 +269,7 @@ fn date(value: &Option<String>) -> Option<String> {
         .map(str::to_string)
 }
 
-fn normalize_observation(mut o: Observation) -> Observation {
+pub(crate) fn normalize_observation(mut o: Observation) -> Observation {
     o.evidence_id = o.evidence_id.trim().to_string();
     o.exchange = o.exchange.trim().to_ascii_uppercase();
     o.official_code = clean(&o.official_code);
@@ -298,7 +298,7 @@ fn proof_grade(authority: Authority, provenance: &Option<Provenance>) -> bool {
         && provenance.as_ref().is_some_and(Provenance::complete)
 }
 
-fn dated_proof(o: &Observation) -> bool {
+pub(crate) fn dated_proof(o: &Observation) -> bool {
     proof_grade(o.authority, &o.provenance)
         && o.valid_from.is_some()
         && o.valid_to
@@ -306,7 +306,7 @@ fn dated_proof(o: &Observation) -> bool {
             .is_none_or(|to| o.valid_from.as_ref().is_some_and(|from| from < to))
 }
 
-fn in_force(o: &Observation, on: &str) -> bool {
+pub(crate) fn in_force(o: &Observation, on: &str) -> bool {
     o.valid_from.as_deref().is_some_and(|from| from <= on)
         && o.valid_to.as_deref().is_none_or(|to| on < to)
 }

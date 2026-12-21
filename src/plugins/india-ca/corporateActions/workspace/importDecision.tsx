@@ -38,11 +38,49 @@ const reasons: Record<string, string> = {
   PROVENANCE_INCOMPLETE: 'Official record lacks source digest or row reference',
   TRANSITION_CHAIN_AMBIGUOUS: 'Rename history branches or repeats',
   ISIN_INCOMPLETE: 'ISIN incomplete',
+  PRICE_ROUTE_VERIFIED: 'Price history verified for this security',
+  PRICE_ROUTE_INCORRECT: 'Default price history belongs to another security on these dates',
+  PRICE_WINDOW_EARLIER: 'Waiting for a quotation before the effective date',
+  PRICE_WINDOW_LATER: 'Waiting for the next quotation',
+  TRADING_SUSPENDED: 'Trading was suspended around the effective date',
+  QUOTATION_CONFLICT: 'Two price histories disagree on the same date',
+  MIXED_TERMS: 'Notice mixes several components',
+  OTHER_INSTRUMENT_BARS_EXCLUDED: 'Bars of another instrument were left out',
+  QUOTATION_GAP_EXCEEDS_LIMIT: 'Nearest quotation is more than 7 days away',
 };
 const label = (code: string) => reasons[code] ?? code;
 
 const identityText = (i: NonNullable<CorporateActionImportRow['eventDateIdentity']>['claimed']) =>
   [i.exchange, i.officialCode, i.symbol, i.isin, i.securityClass, i.settlementSeries].filter(Boolean).join(' · ');
+
+/** CA-02B price-window resolution. Explains the window; never grants eligibility. */
+export function EventPriceWindowDetails({ row }: { row: CorporateActionImportRow }) {
+  const w = row.eventPriceWindow;
+  if (!w) return null;
+  const barText = (name: string, b: NonNullable<typeof w.previous>) =>
+    `${name} · ${b.route} · ${b.date} · open ${b.open} · close ${b.close}`;
+  return <section aria-label="Event price window" style={{ overflowWrap: 'anywhere' }}>
+    <strong>Price window · {label(w.primaryReason)}</strong>
+    <p>{w.determinationReason} Approval eligibility is checked separately.</p>
+    {w.previous && <p>{barText('Previous quotation', w.previous)}</p>}
+    {w.ex && <p>{barText('Ex-date quotation', w.ex)}</p>}
+    {w.status !== 'VERIFIED_PRICE_ROUTE' && <>
+      {w.secondaryBlockers.length > 0 && <p>Also recorded · {w.secondaryBlockers.map(label).join(' · ')}</p>}
+      {w.missingEvidence.length > 0 && <p>Missing evidence · {w.missingEvidence.join(' · ')}</p>}
+      <p>{w.nextAction}</p>
+      <dl>
+        <dt>Responsible party</dt><dd>{w.responsibleParty}</dd>
+        <dt>When to review again</dt><dd>{w.retryTrigger}</dd>
+      </dl>
+    </>}
+    <div style={{ whiteSpace: 'pre-wrap' }}>{[
+      w.routesExamined.length > 0
+        ? `Price histories examined · ${w.routesExamined.map(r => `${r.route} (${r.ownership === 'OWNED' ? 'this security' : r.ownership === 'MIXED' ? 'partly this security' : 'another security or unproven'})`).join(' · ')}`
+        : 'No local price history examined',
+      `${w.ruleVersion} · route ${w.routeFingerprint}`,
+    ].join('\n')}</div>
+  </section>;
+}
 
 /** CA-02A identity verification. Shown apart from price and approval information. */
 export function EventDateIdentityDetails({ row }: { row: CorporateActionImportRow }) {
@@ -112,5 +150,6 @@ export function ImportDecisionDetails({ row, ready }: { row: CorporateActionImpo
         {d.indicativeShareFactor != null && <> · volume × {d.indicativeShareFactor}</>}</p>}
     <div style={{ whiteSpace: 'pre-wrap' }}>{decisionEvidence(row)}</div>
     <EventDateIdentityDetails row={row} />
+    <EventPriceWindowDetails row={row} />
   </div>;
 }

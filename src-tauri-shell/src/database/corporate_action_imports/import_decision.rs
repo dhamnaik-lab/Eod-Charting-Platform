@@ -14,6 +14,9 @@ pub struct ReviewedImport {
     /// availability and eligibility; absent on list and report reads.
     #[serde(rename = "eventDateIdentity", skip_serializing_if = "Option::is_none")]
     event_date_identity: Option<eod_plugin_india_ca::event_date_identity::Determination>,
+    /// CA-02B price-window resolution for the verified identity. Read-only.
+    #[serde(rename = "eventPriceWindow", skip_serializing_if = "Option::is_none")]
+    event_price_window: Option<eod_plugin_india_ca::event_price_window::Resolution>,
 }
 
 impl ReviewedImport {
@@ -184,6 +187,8 @@ pub(super) fn snapshot(
 /// identity read leaves the field absent and never blocks the reviewed rows.
 pub(super) fn snapshot_with_identity(
     connection: &Connection,
+    folder: Option<&Path>,
+    captures: Option<&Path>,
     read: impl FnOnce(&Connection) -> AppResult<Vec<CorporateActionImportRow>>,
 ) -> AppResult<Vec<ReviewedImport>> {
     let tx = connection
@@ -192,13 +197,20 @@ pub(super) fn snapshot_with_identity(
     let rows = read(&tx)?;
     let mut projected = project(&tx, rows)?;
     let chain = event_date_identity::load_chain_source(&tx).unwrap_or(None);
+    let masters = event_date_identity::load_master_captures(captures);
     for entry in &mut projected {
-        entry.event_date_identity = event_date_identity::evaluate(
+        let Ok((identity, evidence)) = event_date_identity::evaluate_with_evidence(
             &tx,
             &event_date_identity::Subject::of(&entry.record),
             chain.as_ref(),
-        )
-        .ok();
+            &masters,
+        ) else {
+            continue;
+        };
+        entry.event_price_window = folder.map(|folder| {
+            event_price_window::evaluate(&tx, folder, &entry.record, &identity, &evidence)
+        });
+        entry.event_date_identity = Some(identity);
     }
     tx.commit().map_err(|e| e.to_string())?;
     Ok(projected)
@@ -282,6 +294,7 @@ pub(super) fn project(
                 record,
                 decision,
                 event_date_identity: None,
+                event_price_window: None,
             }
         })
         .collect())
@@ -380,7 +393,8 @@ mod tests {
         let c = fixture();
         let plain = exact(&c, &[1, 6]);
         let with_identity = serde_json::to_value(
-            snapshot_with_identity(&c, |tx| read_import_rows_by_ids(tx, &[1, 6])).unwrap(),
+            snapshot_with_identity(&c, None, None, |tx| read_import_rows_by_ids(tx, &[1, 6]))
+                .unwrap(),
         )
         .unwrap();
         for (before, after) in plain
@@ -406,7 +420,8 @@ mod tests {
         assert_eq!(
             with_identity,
             serde_json::to_value(
-                snapshot_with_identity(&c, |tx| read_import_rows_by_ids(tx, &[1, 6])).unwrap()
+                snapshot_with_identity(&c, None, None, |tx| read_import_rows_by_ids(tx, &[1, 6]))
+                    .unwrap()
             )
             .unwrap()
         );
