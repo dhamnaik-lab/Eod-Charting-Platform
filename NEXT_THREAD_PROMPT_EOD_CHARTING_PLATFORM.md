@@ -1,3 +1,20 @@
+## Smooth UI redesign step 1: flat status bar — 21 December 2026 IST
+
+- **Resume point:** Step 1 of the reviewed Smooth UI plan is done, uncommitted on `main`. The status-bar badges are now flat and transparent, separated by token hairlines. The new rule is `.eod-status-item + .eod-status-item { box-shadow: inset 1px 0 0 var(--border) }` in `src/styles/global.css`. The progress and error badges keep their coloured borders. No engine, store or Rust changes.
+- **Paths:** `src/components/StatusBar.tsx`, `src/styles/global.css`.
+- **Backup:** `backups\pre_opencode_changes_20261221_174843_smooth-ui-step1-statusbar`.
+- **Checks:**
+  - PASS: `npm run typecheck:renderer`.
+  - PASS: `npx vitest run`, 12 focused files and 72 tests. These cover the StatusBar tests, Wave2 exchange decoupling, reducedMotionB26, and every test that reads `global.css` (including themeContrast).
+- **Remaining acceptance:** the owner rebuilds the portable app, then does a 7-theme visual check of the status bar. Check AMOLED/dark hairline contrast in particular.
+- **Next steps:**
+  - Step 2: toolbar and timeframe bar.
+  - Step 3: chart and sheet tabs.
+  - Step 4: legend `tabular-nums`.
+  - Step 5: rail and dock icons.
+  - Step 6: Patterns popover. Update the `toolbarToggleStatesB17` "Candles" assertion as part of this step.
+  - Step 7 (optional): zoom pill. This touches the dangerous file `ChartCanvas.tsx`.
+  - Use theme tokens only; the mockup's hex colours are reference only.
 ## Intraday volume and date labels at full zoom-out — 21 December 2026 IST
 
 - **Completed locally:** Fixed the large-window volume scale overflow in `src/engine/ScaleManager.ts` and sparse Renko dates in `src/engine/IntradayTimeAxis.ts`. The 253,952-bar volume regression and 6,770-brick date regressions passed, with 53 focused renderer tests and renderer typecheck passing in the latest run.

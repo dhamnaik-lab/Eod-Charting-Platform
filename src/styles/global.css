@@ -506,6 +506,11 @@ html[data-theme="classic-light-refined"] aside button:focus-visible {
   transition: background 0.1s, border-color 0.1s;
 }
 
+/* Smooth UI step 1: flat status-bar segments separated by token hairlines. */
+.eod-status-item + .eod-status-item {
+  box-shadow: inset 1px 0 0 var(--border);
+}
+
 @media (prefers-reduced-motion: reduce) {
   .app-titlebar button.app-menubar-trigger,
   .app-titlebar button.app-menu-item,

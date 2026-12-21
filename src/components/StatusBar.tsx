@@ -29,12 +29,12 @@ export function StatusBar() {
 
   return (
     <div style={statusBarStyle}>
-      <span style={badgeStyle}>
+      <span className="eod-status-item" style={badgeStyle}>
         <span style={{ ...dotStyle, background: dbStatusColor }} />
         <span style={{ fontWeight: 600, color: 'var(--text)' }}>{dbName}</span>
       </span>
 
-      <span style={badgeStyle}>
+      <span className="eod-status-item" style={badgeStyle}>
         <span style={{ color: 'var(--text-dim)', fontSize: 10 }}>Range</span>
         <span style={{ fontFamily: 'var(--font-mono)', color: 'var(--text)', fontSize: 10.5 }}>
           {snapshot?.dbStats?.dateFrom ?? '-'} – {snapshot?.dbStats?.dateTo ?? '-'}
@@ -65,21 +65,21 @@ export function StatusBar() {
         </span>
       ) : null}
 
-      <div style={{ marginLeft: 'auto', display: 'flex', alignItems: 'center', gap: 6 }}>
+      <div style={{ marginLeft: 'auto', display: 'flex', alignItems: 'center', gap: 2 }}>
         {activeTab?.instrument ? (
-          <span style={badgeStyle}>
+          <span className="eod-status-item" style={badgeStyle}>
             <span style={exchangeTagStyle}>{activeTab.instrument.exchange}</span>
             <span style={{ fontWeight: 600, color: 'var(--text)', fontFamily: 'var(--font-mono)' }}>
               {activeTab.instrument.symbol}
             </span>
           </span>
         ) : (
-          <span style={badgeStyle}>
+          <span className="eod-status-item" style={badgeStyle}>
             <span style={{ color: 'var(--text-dim)' }}>No Symbol</span>
           </span>
         )}
 
-        <span style={badgeStyle}>
+        <span className="eod-status-item" style={badgeStyle}>
           <span style={{ fontFamily: 'var(--font-mono)', fontVariantNumeric: 'tabular-nums', color: 'var(--text)' }}>
             {visibleBarCount}
           </span>
@@ -87,7 +87,7 @@ export function StatusBar() {
         </span>
 
         {visibleDateRangeLabel ? (
-          <span style={badgeStyle} title="Visible chart date range">
+          <span className="eod-status-item" style={badgeStyle} title="Visible chart date range">
             <span style={{ fontFamily: 'var(--font-mono)', fontVariantNumeric: 'tabular-nums', color: 'var(--text)', fontSize: 10.5 }}>
               {visibleDateRangeLabel}
             </span>
@@ -110,7 +110,7 @@ function ExchangeClock({ exchange }: { exchange: string | null | undefined }) {
   const { timeText, timezoneLabel } = formatTimeForExchange(clock, exchange ?? null);
 
   return (
-    <span style={badgeStyle}>
+    <span className="eod-status-item" style={badgeStyle}>
       <span style={{ fontFamily: 'var(--font-mono)', color: 'var(--text)' }}>
         {timeText}
       </span>
@@ -124,7 +124,7 @@ function ExchangeClock({ exchange }: { exchange: string | null | undefined }) {
 const statusBarStyle: React.CSSProperties = {
   display: 'flex',
   alignItems: 'center',
-  gap: 6,
+  gap: 2,
   height: 24,
   padding: '0 8px',
   borderTop: '1px solid var(--border)',
@@ -139,10 +139,10 @@ const badgeStyle: React.CSSProperties = {
   display: 'inline-flex',
   alignItems: 'center',
   gap: 5,
-  padding: '1px 6px',
+  padding: '1px 8px',
   borderRadius: 3,
-  border: '1px solid var(--border)',
-  background: 'var(--bg3)',
+  border: '1px solid transparent',
+  background: 'transparent',
   lineHeight: '18px',
 };
 
