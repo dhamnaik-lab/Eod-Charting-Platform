@@ -837,7 +837,7 @@ const priceLegendShellStyle = (
 ): CSSProperties => ({
   position: "absolute",
   top: 10,
-  left: leftAxisWidth + 12,
+  left: leftAxisWidth + 14,
   right: axisWidth + 78,
   zIndex: 6,
   display: "flex",
@@ -858,8 +858,9 @@ const mainRowStyle: CSSProperties = {
   overflow: "hidden",
   whiteSpace: "nowrap",
   color: "var(--legend-text)",
-  fontSize: 14,
-  fontWeight: 700,
+  fontSize: 12.5,
+  fontWeight: 600,
+  fontVariantNumeric: "tabular-nums",
   lineHeight: "18px",
   textShadow: "var(--chart-overlay-text-shadow)",
 };
@@ -906,12 +907,15 @@ const secondaryRowStyle: CSSProperties = {
   overscrollBehavior: "contain",
   pointerEvents: "auto",
   whiteSpace: "nowrap",
-  fontSize: 11,
-  fontWeight: 700,
+  fontSize: 11.5,
+  fontWeight: 500,
+  fontVariantNumeric: "tabular-nums",
   lineHeight: "16px",
 };
 const summaryTitleStyle: CSSProperties = {
   color: "var(--legend-text)",
+  fontSize: 13,
+  fontWeight: 700,
   flex: "0 1 auto",
   minWidth: 0,
   overflow: "hidden",
@@ -943,7 +947,8 @@ const legendLabelStyle = (color: string): CSSProperties => ({
 });
 const segmentStyle = (segment: LegendSegment): CSSProperties => ({
   color: normalizeLegendColor(segment.color),
-  opacity: segment.muted ? 0.82 : 1,
+  opacity: segment.muted ? 0.72 : 1,
+  fontWeight: segment.muted ? 500 : undefined,
   flex: "0 0 auto",
 });
 const legendActionsStyle: CSSProperties = {

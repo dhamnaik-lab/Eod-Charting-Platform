@@ -212,6 +212,7 @@ function formatSheetLabel(name: string): string {
           ))}
             <button
               type="button"
+              className="eod-tab-strip-btn"
               style={newSheetBtnStyle(inline)}
             onClick={handleNewSheet}
             title="Create new plain candle sheet"
@@ -348,7 +349,7 @@ type SheetDialogState =
 
 const sheetBarStyle: CSSProperties = {
   display: 'flex',
-  alignItems: 'flex-end',
+  alignItems: 'center',
   justifyContent: 'flex-start',
   padding: '0 8px',
   background: 'var(--bg2)',
@@ -393,28 +394,20 @@ function sheetTabStyle(active: boolean, inline: boolean): CSSProperties {
     maxWidth: 164,
     height: inline ? 22 : 28,
     padding: inline ? '0 6px' : '0 10px',
-    background: active ? 'var(--chart-bg)' : 'var(--control-bg)',
-    border: active ? '1px solid var(--accent)' : '1px solid var(--border)',
-    borderBottom: inline
-      ? active
-        ? '1px solid var(--accent)'
-        : '1px solid var(--border)'
-      : active
-        ? '1px solid var(--chart-bg)'
-        : '1px solid var(--border)',
-    borderRadius: inline ? 'var(--control-radius)' : '7px 7px 0 0',
+    background: active ? 'var(--accent-soft)' : 'transparent',
+    border: '1px solid transparent',
+    borderRadius: inline ? 'var(--control-radius)' : 999,
     cursor: 'pointer',
-    marginBottom: inline ? 0 : -1,
-    boxShadow: active && !inline ? '0 10px 20px rgba(0, 0, 0, 0.2), inset 0 1px 0 rgba(255,255,255,0.04)' : 'none',
     flex: '0 0 auto',
+    transition: 'background-color 0.1s ease',
   };
 }
 
 function sheetLabelStyle(active: boolean, inline: boolean): CSSProperties {
   return {
-    color: active ? 'var(--text)' : 'var(--text-dim)',
-    fontSize: inline ? 12 : 13,
-    fontWeight: active ? 700 : 600,
+    color: active ? 'var(--accent-text)' : 'var(--text-dim)',
+    fontSize: inline ? 11.5 : 12,
+    fontWeight: active ? 600 : 500,
     whiteSpace: 'nowrap',
     overflow: 'hidden',
     textOverflow: 'ellipsis',
@@ -447,17 +440,16 @@ function newSheetBtnStyle(inline: boolean): CSSProperties {
   return {
     minWidth: inline ? 22 : 28,
     height: inline ? 22 : 28,
-    border: '1px solid var(--border)',
-    background: 'var(--control-bg)',
+    border: 'none',
+    background: 'transparent',
     color: 'var(--text-dim)',
-    borderRadius: inline ? 'var(--control-radius)' : '7px 7px 0 0',
+    borderRadius: inline ? 'var(--control-radius)' : 999,
     cursor: 'pointer',
     flex: '0 0 auto',
     fontSize: inline ? 14 : 16,
     fontWeight: 600,
     lineHeight: 1,
     padding: inline ? '0 6px' : '0 10px',
-    marginBottom: inline ? 0 : -1,
     display: 'inline-flex',
     alignItems: 'center',
     justifyContent: 'center',

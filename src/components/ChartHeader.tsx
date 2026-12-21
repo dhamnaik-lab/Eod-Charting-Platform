@@ -221,6 +221,7 @@ export function ChartHeader({ inline = false }: ChartHeaderProps) {
               key={timeframe}
               type="button"
               style={tfButtonStyle(activeTimeframe === timeframe)}
+              data-active={activeTimeframe === timeframe ? 'true' : undefined}
               onClick={() => setTimeframe(timeframe)}
               title={chartTimeframeTooltip(timeframe)}
             >
@@ -231,6 +232,7 @@ export function ChartHeader({ inline = false }: ChartHeaderProps) {
             ref={menuButtonRef}
             type="button"
             style={tfButtonStyle(!activeIsFavorite || menuOpen)}
+            data-active={!activeIsFavorite || menuOpen ? 'true' : undefined}
             onClick={() => setMenuOpen((open) => !open)}
             title="Time frames"
             aria-label="Time frames"
@@ -307,10 +309,7 @@ const timeframeGroupStyle: React.CSSProperties = {
   gap: 7,
   minHeight: 30,
   padding: '4px 6px',
-  border: '1px solid var(--border)',
-  background: 'var(--bg2)',
-  borderRadius: 'var(--panel-radius)',
-  boxShadow: 'inset 0 1px 0 rgba(255,255,255,0.03)',
+  background: 'transparent',
 };
 
 const inlineTimeframeGroupStyle: React.CSSProperties = {
@@ -324,25 +323,20 @@ const timeframeSectionStyle: React.CSSProperties = {
   alignItems: 'center',
   gap: 2,
   padding: '1px',
-  borderRadius: 'var(--control-radius)',
-  background: 'var(--control-bg)',
-  border: '1px solid var(--border)',
   flexShrink: 0,
 };
 
 const tfButtonStyle = (active: boolean): React.CSSProperties => ({
   minWidth: 26,
   height: 24,
-  border: active ? '1px solid var(--accent)' : '1px solid transparent',
+  border: '1px solid transparent',
   borderRadius: 'calc(var(--control-radius) - 1px)',
   fontSize: 11,
   fontWeight: 700,
   cursor: 'pointer',
-  background: active ? 'var(--control-bg-active)' : 'transparent',
-  color: active ? 'var(--text)' : 'var(--text-dim)',
+  background: active ? 'var(--accent-soft)' : 'transparent',
+  color: active ? 'var(--accent-text)' : 'var(--text-dim)',
   padding: '0 6px',
   lineHeight: '22px',
   textAlign: 'center',
-  boxShadow: active ? 'inset 0 1px 0 rgba(255,255,255,0.08)' : 'none',
-  transition: 'background 0.15s, color 0.15s, border-color 0.15s',
 });

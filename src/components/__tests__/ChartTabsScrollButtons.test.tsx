@@ -9,6 +9,7 @@ import {
   computeChartTabScrollStep,
   EMPTY_CHART_TAB_SCROLL_STATE,
   formatChartTabTooltip,
+  formatCompactTabLabel,
   getChartTabContextMenuAvailability,
 } from '../ChartTabs';
 
@@ -46,6 +47,23 @@ vi.mock('@/store/chartStore', () => ({
 }));
 
 const source = (path: string) => readFileSync(resolve(process.cwd(), path), 'utf8').replace(/\r\n/g, '\n');
+
+describe('formatCompactTabLabel', () => {
+  it('drops the exchange prefix when the short name is unique', () => {
+    expect(formatCompactTabLabel('NSE:RELIANCE', ['NSE:RELIANCE', 'NSE:INFY'])).toBe('RELIANCE');
+    expect(formatCompactTabLabel('NSE INDEX:NIFTY 50', ['NSE INDEX:NIFTY 50'])).toBe('NIFTY 50');
+  });
+
+  it('keeps the exchange as a suffix when the short name is ambiguous', () => {
+    const titles = ['NSE:RELIANCE', 'BSE:RELIANCE'];
+    expect(formatCompactTabLabel('NSE:RELIANCE', titles)).toBe('RELIANCE \u00b7 NSE');
+    expect(formatCompactTabLabel('BSE:RELIANCE', titles)).toBe('RELIANCE \u00b7 BSE');
+  });
+
+  it('leaves titles without an exchange prefix unchanged', () => {
+    expect(formatCompactTabLabel('Untitled', ['Untitled'])).toBe('Untitled');
+  });
+});
 
 describe('ChartTabs scroll button state helpers', () => {
   it('returns empty state when tabs fit, within 1px HiDPI tolerance, or with invalid width', () => {

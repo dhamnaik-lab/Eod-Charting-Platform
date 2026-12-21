@@ -52,6 +52,7 @@ import { TOOLBAR_PATTERN_SET_CATALOGUE } from './ToolbarChartPatternSettingsDial
 import { CHART_PATTERN_SETTINGS_WINDOW_ID, ToolbarChartPatternSettingsWindow } from './ToolbarChartPatternSettingsWindow';
 import { raiseOpenWindow, useWindowStore } from '@/store/windowStore';
 import { AutoDrawButton } from './AutoDrawButton';
+import { ToolbarPatternsMenu } from './ToolbarPatternsMenu';
 import {
   createChartPatternEvaluationExecutor,
   type ChartPatternEvaluationExecutor,
@@ -832,9 +833,9 @@ export function Toolbar() {
   };
 
   return (
-    <div style={toolbarStyle}>
+    <div className="eod-flat-toolbar" style={toolbarStyle}>
       <div
-        className="tab-strip-scroll"
+        className="tab-strip-scroll eod-toolbar-groups"
         style={toolbarControlsStyle}
         onWheel={(event) => {
           const element = event.currentTarget;
@@ -845,10 +846,10 @@ export function Toolbar() {
           }
         }}
       >
-        <div style={toolbarClusterStyle}>
+        <div className="eod-toolbar-group" style={toolbarClusterStyle}>
           <ChartHeader inline />
         </div>
-        <div style={toolbarClusterStyle}>
+        <div className="eod-toolbar-group" style={toolbarClusterStyle}>
           <select
             value={activeChartType}
             onChange={(event) => setChartType(event.target.value as ChartType)}
@@ -871,7 +872,7 @@ export function Toolbar() {
             Volume
           </button>
         </div>
-        <div style={toolbarClusterStyle}>
+        <div className="eod-toolbar-group" style={toolbarClusterStyle}>
           <button
             type="button"
             onClick={() => {
@@ -890,7 +891,7 @@ export function Toolbar() {
             Adj
           </button>
         </div>
-        <div style={toolbarClusterStyle}>
+        <div className="eod-toolbar-group" style={toolbarClusterStyle}>
           <button
             type="button"
             onClick={openIndicatorPicker}
@@ -918,7 +919,13 @@ export function Toolbar() {
             Signals{signalRules.length > 0 ? ` (${signalRules.length})` : ''}
           </button>
         </div>
-        <div style={toolbarClusterStyle}>
+        <div className="eod-toolbar-group" style={toolbarClusterStyle}>
+          <ToolbarPatternsMenu
+            activeCount={(isChartPatternActive ? 1 : 0) + (candlestickPatternIndicator ? 1 : 0)}
+            busy={chartPatternScanRunning}
+            triggerStyle={actionButtonStyle}
+            activeTriggerStyle={activeActionButtonStyle}
+          >
           <button
             type="button"
             onClick={() => {
@@ -960,9 +967,10 @@ export function Toolbar() {
             style={{ ...(candlestickPatternIndicator ? activeActionButtonStyle : actionButtonStyle), minWidth: 64 }}
             title={candlestickPatternIndicator ? 'Remove candlestick patterns from chart' : 'Scan and plot candlestick patterns on chart'}
           >
-            Candles
+            Candlestick Patterns
           </button>
           <AutoDrawButton style={actionButtonStyle} activeStyle={activeActionButtonStyle} />
+          </ToolbarPatternsMenu>
         </div>
       </div>
       {chartPatternSettingsOpen ? (
@@ -1018,7 +1026,10 @@ export function Toolbar() {
           aria-label="Take chart screenshot"
           title="Take chart screenshot"
         >
-          📷
+          <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.4" strokeLinejoin="round" aria-hidden="true">
+            <path d="M2 5.5h2.6L6 3.5h4l1.4 2H14v7H2z" />
+            <circle cx="8" cy="9" r="2.3" />
+          </svg>
         </button>
         {screenshotMenuOpen ? (
           <div style={screenshotMenuStyle}>
@@ -1344,8 +1355,8 @@ const screenshotButtonStyle = (open: boolean): React.CSSProperties => ({
   minWidth: 28,
   padding: '0 6px',
   fontSize: 13,
-  borderColor: open ? 'var(--accent)' : 'var(--border2)',
-  background: open ? 'var(--accent-soft)' : 'var(--bg3)',
+  background: open ? 'var(--accent-soft)' : 'transparent',
+  color: open ? 'var(--accent-text)' : 'var(--text-dim)',
 });
 
 const screenshotMenuStyle: React.CSSProperties = {
@@ -1377,20 +1388,16 @@ const toolbarClusterStyle: React.CSSProperties = {
   display: 'inline-flex',
   alignItems: 'center',
   gap: 3,
-  padding: '2px 4px',
-  borderRadius: 'var(--control-radius)',
-  border: '1px solid var(--border)',
-  background: 'var(--bg2)',
-  boxShadow: 'inset 0 1px 0 rgba(255,255,255,0.03)',
+  padding: '2px 0',
 };
 
 const actionButtonStyle: React.CSSProperties = {
   height: 24,
   minWidth: 24,
   padding: '0 8px',
-  border: '1px solid var(--border2)',
-  background: 'var(--bg3)',
-  color: 'var(--text)',
+  border: '1px solid transparent',
+  background: 'transparent',
+  color: 'var(--text-dim)',
   borderRadius: 'calc(var(--control-radius) - 1px)',
   cursor: 'pointer',
   fontSize: 11,
@@ -1399,22 +1406,20 @@ const actionButtonStyle: React.CSSProperties = {
   display: 'inline-flex',
   alignItems: 'center',
   justifyContent: 'center',
-  transition: 'background 0.15s, border-color 0.15s, color 0.15s',
 };
 
 const activeActionButtonStyle: React.CSSProperties = {
   ...actionButtonStyle,
-  border: '1px solid var(--accent)',
   background: 'var(--accent-soft)',
-  color: 'var(--text)',
+  color: 'var(--accent-text)',
 };
 
 const toolbarSelectStyle: React.CSSProperties = {
   height: 24,
   minWidth: 86,
   padding: '0 20px 0 8px',
-  border: '1px solid var(--border2)',
-  background: 'var(--bg3)',
+  border: '1px solid transparent',
+  background: 'transparent',
   color: 'var(--text)',
   borderRadius: 'calc(var(--control-radius) - 1px)',
   fontSize: 11,

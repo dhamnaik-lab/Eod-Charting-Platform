@@ -161,7 +161,7 @@ function writeStoredSeriesPreferences(preferences: SymbolSeriesPreferences): voi
   window.localStorage.setItem(SYMBOL_SERIES_PREFERENCES_KEY, JSON.stringify(preferences));
 }
 
-const SIDEBAR_RAIL_WIDTH = 34;
+const SIDEBAR_RAIL_WIDTH = 36;
 const VIRTUAL_ROW_HEIGHT = 30;
 const SIDEBAR_COLLAPSED_SUBCATS_KEY = 'eod-chart.sidebar.collapsed-subcategories.v1';
 const SIDEBAR_COLLAPSED_FAVORITES_KEY = 'eod-chart.sidebar.collapsed-favorites.v1';
@@ -1328,20 +1328,26 @@ export function Sidebar({ width, collapsed, pinned, onToggleCollapse, onTogglePi
       <div className="tab-strip-scroll" style={railStyle}>
         <button
           type="button"
-          className={isClassicLightRefined ? 'eod-refined-sidebar-control' : undefined}
+          className={isClassicLightRefined ? 'eod-rail-btn eod-refined-sidebar-control' : 'eod-rail-btn'}
           style={isClassicLightRefined ? refinedSidebarControlStyle(collapseButtonStyle()) : collapseButtonStyle()}
           onClick={onToggleCollapse}
           title={collapsed ? 'Show sidebar' : 'Hide sidebar'}
+          aria-label={collapsed ? 'Show sidebar' : 'Hide sidebar'}
         >
-          {collapsed ? '>' : '<'}
+          <svg width="14" height="14" viewBox="0 0 16 16" fill="none" aria-hidden="true" style={{ display: 'block', margin: '0 auto' }}>
+            <path d={collapsed ? 'M6 3.5L10.5 8 6 12.5' : 'M10 3.5L5.5 8 10 12.5'} stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" />
+          </svg>
         </button>
         {SIDEBAR_PANELS.map((panel) => (
           <button
             key={panel.id}
             type="button"
-            className={isClassicLightRefined ? 'eod-refined-sidebar-control' : undefined}
+            className={isClassicLightRefined ? 'eod-rail-btn eod-refined-sidebar-control' : 'eod-rail-btn'}
             style={isClassicLightRefined ? refinedSidebarControlStyle(railButtonStyle(activePanel === panel.id), activePanel === panel.id) : railButtonStyle(activePanel === panel.id)}
-            aria-pressed={isClassicLightRefined ? activePanel === panel.id : undefined}
+            data-active={activePanel === panel.id ? 'true' : undefined}
+            aria-pressed={activePanel === panel.id}
+            aria-label={panel.label}
+            title={panel.label}
             onClick={() => {
               setActivePanel(panel.id);
               if (collapsed) {
@@ -1349,7 +1355,7 @@ export function Sidebar({ width, collapsed, pinned, onToggleCollapse, onTogglePi
               }
             }}
           >
-            {panel.railLabel}
+            <SidebarRailIcon panel={panel.id} />
           </button>
         ))}
 
@@ -2708,12 +2714,31 @@ function refinedSidebarControlStyle(base: React.CSSProperties, active = false): 
   };
 }
 
+function SidebarRailIcon({ panel }: { panel: SidebarPanel }) {
+  const common = { stroke: 'currentColor', strokeWidth: 1.4, strokeLinecap: 'round' as const, strokeLinejoin: 'round' as const, fill: 'none' };
+  return (
+    <svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true" style={{ display: 'block' }}>
+      {panel === 'symbols' ? (
+        <>
+          <path d="M2.5 4h11M2.5 8h11M2.5 12h7" {...common} />
+        </>
+      ) : panel === 'indicators' ? (
+        <path d="M1.5 12.5l3.5-4 3 2.5 5.5-7" {...common} />
+      ) : panel === 'watchlist' ? (
+        <path d="M8 2l1.8 3.7 4 .6-2.9 2.8.7 4L8 11.2 4.4 13.1l.7-4-2.9-2.8 4-.6z" {...common} />
+      ) : (
+        <path d="M4.5 13V3M2 5.5L4.5 3 7 5.5M11.5 3v10M9 10.5l2.5 2.5 2.5-2.5" {...common} />
+      )}
+    </svg>
+  );
+}
+
 function collapseButtonStyle(): React.CSSProperties {
   return {
-    height: 29,
+    height: 28,
     flexShrink: 0,
-    border: '1px solid var(--border2)',
-    background: 'var(--bg3)',
+    border: '1px solid transparent',
+    background: 'transparent',
     color: 'var(--text-dim)',
     borderRadius: 'var(--control-radius)',
     cursor: 'pointer',
@@ -2724,20 +2749,17 @@ function collapseButtonStyle(): React.CSSProperties {
 
 function railButtonStyle(active: boolean): React.CSSProperties {
   return {
-    writingMode: 'vertical-rl',
-    transform: 'rotate(180deg)',
-    height: 72,
+    height: 28,
     flexShrink: 0,
-    padding: '8px 0',
-    border: '1px solid var(--border2)',
+    padding: 0,
+    display: 'flex',
+    alignItems: 'center',
+    justifyContent: 'center',
+    border: 'none',
     background: active ? 'var(--accent-soft)' : 'transparent',
-    color: active ? 'var(--text)' : 'var(--text-dim)',
-    borderRadius: 'var(--control-radius)',
+    color: active ? 'var(--accent-text)' : 'var(--text-dim)',
+    borderRadius: 6,
     cursor: 'pointer',
-    fontSize: 11,
-    fontWeight: 600,
-    letterSpacing: '0.06em',
-    textTransform: 'uppercase',
   };
 }
 

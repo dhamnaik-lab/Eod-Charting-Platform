@@ -4,6 +4,7 @@ import { useUiStore } from '@/store/uiStore';
 import { pluginHost } from '@/plugins/registry';
 import { getDesktopShellApi } from '@/platform/shell';
 import { dispatchMenuCommand } from '@/features/app/menuCommandRouter';
+import { TitleBarThemeSwitcher } from './TitleBarThemeSwitcher';
 import {
   buildAppMenuBar,
   formatTitleBarContext,
@@ -408,6 +409,8 @@ export function AppTitleBar() {
         onMouseDown={handleDragMouseDown}
       />
       <span className="app-titlebar-title">{titleText}</span>
+
+      <TitleBarThemeSwitcher />
 
       <div className="app-titlebar-controls" role="group" aria-label="Window controls">
         <button

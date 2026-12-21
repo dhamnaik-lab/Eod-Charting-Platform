@@ -23,6 +23,17 @@ export function formatChartTabTooltip(tab: {
   return `${symbolLabel} (${timeframeLabel})`;
 }
 
+const EXCHANGE_PREFIX = /^(NSE|BSE)(?:\s+INDEX)?:/i;
+
+/** Compact tab label: drops the exchange prefix, re-adding it only when the short name is ambiguous among open tabs. */
+export function formatCompactTabLabel(title: string, allTitles: readonly string[]): string {
+  const match = EXCHANGE_PREFIX.exec(title);
+  if (!match) return title;
+  const short = title.slice(match[0].length);
+  const duplicated = allTitles.some((other) => other !== title && other.replace(EXCHANGE_PREFIX, '') === short);
+  return duplicated ? `${short} \u00b7 ${match[1].toUpperCase()}` : short;
+}
+
 export interface ChartTabScrollState {
   hasOverflow: boolean;
   canScrollLeft: boolean;
@@ -208,6 +219,7 @@ export function ChartTabs() {
         {scrollState.hasOverflow ? (
           <button
             type="button"
+            className="eod-tab-strip-btn"
             style={scrollTabButtonStyle(!scrollState.canScrollLeft)}
             disabled={!scrollState.canScrollLeft}
             title="Scroll chart tabs left"
@@ -235,6 +247,8 @@ export function ChartTabs() {
           {chartTabs.map((tab) => (
             <div
               key={tab.id}
+              className="eod-chart-tab"
+              data-active={tab.id === activeChartTabId ? 'true' : undefined}
               style={tabContainerStyle(tab.id === activeChartTabId)}
               title={formatChartTabTooltip(tab)}
               onContextMenu={(event) => {
@@ -251,6 +265,7 @@ export function ChartTabs() {
               role="tab"
               aria-selected={tab.id === activeChartTabId}
               tabIndex={tab.id === activeChartTabId ? 0 : -1}
+              aria-label={tab.title}
               style={{ border: 0, background: 'transparent', padding: 0, minWidth: 0, flex: 1, cursor: 'pointer', ...tabLabelStyle(tab.id === activeChartTabId) }}
               onClick={() => activateChartTab(tab.id)}
               onKeyDown={(event) => {
@@ -268,11 +283,12 @@ export function ChartTabs() {
                 }
               }}
             >
-              {tab.title}
+              {formatCompactTabLabel(tab.title, chartTabs.map((value) => value.title))}
               </button>
               {canCloseChartTab && tab.id === activeChartTabId ? (
                 <button
                   type="button"
+                  className="eod-chart-tab-close"
                   style={closeTabButtonStyle}
                   onClick={(event) => {
                     event.stopPropagation();
@@ -281,7 +297,9 @@ export function ChartTabs() {
                   title="Close tab"
                   aria-label={`Close chart tab ${tab.title}`}
                 >
-                  x
+                  <svg width="10" height="10" viewBox="0 0 10 10" aria-hidden="true" focusable="false">
+                    <path d="M2 2l6 6M8 2l-6 6" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" />
+                  </svg>
                 </button>
               ) : null}
             </div>
@@ -290,6 +308,7 @@ export function ChartTabs() {
         {scrollState.hasOverflow ? (
           <button
             type="button"
+            className="eod-tab-strip-btn"
             style={scrollTabButtonStyle(!scrollState.canScrollRight)}
             disabled={!scrollState.canScrollRight}
             title="Scroll chart tabs right"
@@ -301,6 +320,7 @@ export function ChartTabs() {
         ) : null}
         <button
           type="button"
+          className="eod-tab-strip-btn"
           style={newTabButtonStyle}
           onClick={() => createChartTab()}
           title="New chart tab"
@@ -379,9 +399,9 @@ export function ChartTabs() {
 
 const tabStripStyle: React.CSSProperties = {
   display: 'flex',
-  alignItems: 'flex-end',
+  alignItems: 'center',
   gap: 0,
-  padding: '0 8px',
+  padding: '0 6px',
   background: 'var(--tab-strip-bg)',
   borderBottom: '1px solid var(--border)',
 };
@@ -403,22 +423,24 @@ function tabContainerStyle(active: boolean): React.CSSProperties {
     gap: 6,
     minWidth: 90,
     maxWidth: 140,
-    height: 26,
+    height: 28,
     padding: '0 8px',
-    background: active ? 'var(--bg)' : 'var(--bg2)',
-    border: '1px solid var(--border)',
-    borderBottom: active ? '1px solid var(--bg)' : '1px solid transparent',
-    borderRadius: '6px 6px 0 0',
+    background: active ? 'var(--bg2)' : 'transparent',
+    border: 'none',
+    boxShadow: active ? 'inset 0 2px 0 var(--accent)' : 'none',
+    borderRadius: 0,
     cursor: 'pointer',
-    marginBottom: -1,
+    transition: 'background-color 0.1s ease',
   };
 }
 
 function tabLabelStyle(active: boolean): React.CSSProperties {
   return {
     color: active ? 'var(--text)' : 'var(--text-dim)',
-    fontSize: 11,
-    fontWeight: active ? 600 : 400,
+    fontSize: 11.5,
+    fontWeight: active ? 600 : 500,
+    fontVariantNumeric: 'tabular-nums',
+    textAlign: 'left',
     whiteSpace: 'nowrap',
     overflow: 'hidden',
     textOverflow: 'ellipsis',
@@ -430,10 +452,13 @@ function tabLabelStyle(active: boolean): React.CSSProperties {
 const closeTabButtonStyle: React.CSSProperties = {
   width: 22,
   height: 22,
+  display: 'inline-flex',
+  alignItems: 'center',
+  justifyContent: 'center',
   border: 'none',
   background: 'transparent',
   color: 'var(--text-mute)',
-  borderRadius: 3,
+  borderRadius: 4,
   cursor: 'pointer',
   fontSize: 11,
   lineHeight: 1,
@@ -443,11 +468,12 @@ const closeTabButtonStyle: React.CSSProperties = {
 
 const newTabButtonStyle: React.CSSProperties = {
   width: 26,
-  height: 26,
+  height: 24,
+  margin: '2px 0 2px 4px',
   border: 'none',
-  background: 'var(--bg2)',
+  background: 'transparent',
   color: 'var(--text-dim)',
-  borderRadius: '6px 6px 0 0',
+  borderRadius: 4,
   cursor: 'pointer',
   flex: '0 0 auto',
   fontSize: 14,
@@ -458,12 +484,11 @@ const newTabButtonStyle: React.CSSProperties = {
 function scrollTabButtonStyle(disabled: boolean): React.CSSProperties {
   return {
     width: 22,
-    height: 26,
+    height: 28,
     flex: '0 0 auto',
-    border: '1px solid var(--border)',
-    borderBottom: 'none',
-    borderRadius: '6px 6px 0 0',
-    background: 'var(--bg2)',
+    border: 'none',
+    borderRadius: 0,
+    background: 'transparent',
     color: disabled ? 'var(--text-mute)' : 'var(--text-dim)',
     opacity: disabled ? 0.45 : 1,
     cursor: disabled ? 'default' : 'pointer',

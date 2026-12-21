@@ -101,12 +101,23 @@ describe('B17: accurate toolbar and drawing-dock toggle semantics', () => {
     expect(html).not.toContain('>TRI</button>');
   });
 
-  it('reports Candles pressed exactly when PATTERN indicator is present', () => {
-    expect(buttonForText(toolbar(), 'Candles')).toContain('aria-pressed="false"');
+  it('reports Candlestick Patterns pressed exactly when PATTERN indicator is present', () => {
+    expect(buttonForText(toolbar(), 'Candlestick Patterns')).toContain('aria-pressed="false"');
     fixtures.chart.chartTabs[0].indicators = [{
       id: 'b17-pattern', kind: 'PATTERN', placement: 'overlay', patterns: [],
     }];
-    expect(buttonForText(toolbar(), 'Candles')).toContain('aria-pressed="true"');
+    expect(buttonForText(toolbar(), 'Candlestick Patterns')).toContain('aria-pressed="true"');
+  });
+
+  it('groups the pattern tools behind a collapsed Patterns trigger that counts active tools', () => {
+    const closed = buttonForText(toolbar(), 'Patterns');
+    expect(closed).toContain('aria-haspopup="true"');
+    expect(closed).toContain('aria-expanded="false"');
+    expect(closed).toContain('title="Pattern tools"');
+    fixtures.chart.chartTabs[0].indicators = [{
+      id: 'b17-pattern', kind: 'PATTERN', placement: 'overlay', patterns: [],
+    }];
+    expect(buttonForText(toolbar(), 'Patterns')).toContain('title="Pattern tools (1 active on chart)"');
   });
 
   it('reports Signals dialog expansion rather than pretending it toggles a signal rule', () => {

@@ -458,7 +458,7 @@ export function ChartToolDock() {
           onClick={() => openDrawingProperties(selectedDrawing?.id ?? null)}
         />
         <ToolButton
-          icon={isLocked ? '🔒' : '🔓'}
+          icon={<LockIcon locked={isLocked} />}
           title={isLocked ? 'Unlock selected drawing' : 'Lock selected drawing'}
           active={isLocked}
           toggle
@@ -493,7 +493,7 @@ export function ChartToolDock() {
       {/* Utility actions */}
       <div style={sectionStyle}>
         <ToolButton
-          icon="★"
+          icon={<StarIcon filled={favoriteToolbarVisible} />}
           title={favoriteToolbarVisible ? 'Hide Favorites Toolbar' : 'Show Favorites Toolbar'}
           active={favoriteToolbarVisible}
           toggle
@@ -581,6 +581,9 @@ function ToolButton({ icon, title, active, toggle = false, disabled = false, dan
   return (
     <button
       type="button"
+      className="eod-dock-btn"
+      data-active={active ? 'true' : undefined}
+      data-danger={danger ? 'true' : undefined}
       style={toolButtonStyle(active, disabled, danger)}
       onClick={disabled ? undefined : onClick}
       title={title}
@@ -616,6 +619,8 @@ function GroupToolButton({
     <div style={groupToolButtonShellStyle}>
       <button
         type="button"
+        className="eod-dock-btn"
+        data-active={active ? 'true' : undefined}
         style={groupMainButtonStyle(active)}
         onClick={onActivate}
         title={title}
@@ -626,6 +631,7 @@ function GroupToolButton({
       </button>
       <button
         type="button"
+        className="eod-dock-group-menu"
         style={groupMenuButtonStyle(open, active)}
         onClick={onToggleMenu}
         title={`${groupTitle} tools`}
@@ -633,7 +639,9 @@ function GroupToolButton({
         aria-expanded={open}
         aria-haspopup="menu"
       >
-        {'‹'}
+        <svg width="6" height="6" viewBox="0 0 6 6" aria-hidden="true" style={{ display: 'block' }}>
+          <path d="M6 0V6H0Z" fill="currentColor" />
+        </svg>
       </button>
     </div>
   );
@@ -686,7 +694,7 @@ function FlyoutToolButton({
           cursor: 'pointer',
           padding: 2,
           fontSize: 12,
-          color: isFavorite ? '#f59e0b' : 'var(--text-dim)',
+          color: isFavorite ? 'var(--accent)' : 'var(--text-dim)',
           opacity: isFavorite ? 1 : 0.4,
           lineHeight: 1,
         }}
@@ -699,10 +707,51 @@ function FlyoutToolButton({
 
 function BarMagnetIcon({ active }: { active: boolean }) {
   return (
-    <span style={barMagnetIconShellStyle(active)}>
-      <span style={barMagnetTopStyle}>S</span>
-      <span style={barMagnetBottomStyle}>N</span>
-    </span>
+    <svg
+      width="16"
+      height="16"
+      viewBox="0 0 16 16"
+      fill="none"
+      aria-hidden="true"
+      style={{ display: 'block', color: active ? 'var(--accent)' : 'currentColor', opacity: active ? 1 : 0.8 }}
+    >
+      <path
+        d="M3.5 2.5v5.5a4.5 4.5 0 0 0 9 0V2.5"
+        stroke="currentColor"
+        strokeWidth="1.5"
+        strokeLinecap="round"
+      />
+      <path d="M2.5 2.5h3M10.5 2.5h3" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" />
+      <path d="M2.5 5h3M10.5 5h3" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" />
+    </svg>
+  );
+}
+
+function LockIcon({ locked }: { locked: boolean }) {
+  return (
+    <svg width="14" height="14" viewBox="0 0 16 16" fill="none" aria-hidden="true" style={{ display: 'block' }}>
+      <rect x="3" y="7" width="10" height="7" rx="1.5" stroke="currentColor" strokeWidth="1.4" />
+      <path
+        d={locked ? 'M5.5 7V5a2.5 2.5 0 0 1 5 0v2' : 'M5.5 7V5a2.5 2.5 0 0 1 4.9-.7'}
+        stroke="currentColor"
+        strokeWidth="1.4"
+        strokeLinecap="round"
+      />
+    </svg>
+  );
+}
+
+function StarIcon({ filled }: { filled: boolean }) {
+  return (
+    <svg width="14" height="14" viewBox="0 0 16 16" aria-hidden="true" style={{ display: 'block' }}>
+      <path
+        d="M8 1.8l1.9 3.9 4.3.6-3.1 3 .7 4.3L8 11.6l-3.8 2 .7-4.3-3.1-3 4.3-.6z"
+        fill={filled ? 'currentColor' : 'none'}
+        stroke="currentColor"
+        strokeWidth="1.3"
+        strokeLinejoin="round"
+      />
+    </svg>
   );
 }
 
@@ -731,17 +780,17 @@ const collapsedDockStyle: React.CSSProperties = {
 
 const expandedDockStyle: React.CSSProperties = {
   ...BASE_DOCK,
-  width: 42,
-  minWidth: 42,
-  padding: '4px 3px',
+  width: 40,
+  minWidth: 40,
+  padding: '4px 4px',
   gap: 2,
 };
 
 const collapseToggleStyle: React.CSSProperties = {
   width: 18,
   height: 16,
-  border: '1px solid var(--border2)',
-  background: 'var(--bg3)',
+  border: '1px solid transparent',
+  background: 'transparent',
   color: 'var(--text-dim)',
   borderRadius: 3,
   cursor: 'pointer',
@@ -776,38 +825,35 @@ const groupToolsAnchorStyle: React.CSSProperties = {
 };
 
 const groupToolButtonShellStyle: React.CSSProperties = {
-  display: 'grid',
-  gridTemplateColumns: '1fr 9px',
+  position: 'relative',
   width: '100%',
-  minHeight: 26,
+  minHeight: 28,
 };
 
 function groupMainButtonStyle(active: boolean): React.CSSProperties {
-  const base = toolButtonStyle(active);
   return {
-    ...base,
-    minHeight: 26,
-    borderTopRightRadius: 0,
-    borderBottomRightRadius: 0,
-    borderRightWidth: 0,
+    ...toolButtonStyle(active),
+    minHeight: 28,
   };
 }
 
+// Corner-triangle flyout trigger overlaid on the tool tile (keeps its own button for a11y).
 function groupMenuButtonStyle(open: boolean, active: boolean): React.CSSProperties {
   return {
-    minWidth: 9,
-    width: 9,
-    minHeight: 26,
-    border: `1px solid ${open || active ? 'var(--accent)' : 'var(--border)'}`,
-    background: open ? 'var(--accent-soft)' : active ? 'var(--blue-dim)' : 'var(--control-bg)',
-    color: open || active ? 'var(--accent)' : 'var(--text-dim)',
-    borderTopRightRadius: 4,
-    borderBottomRightRadius: 4,
+    position: 'absolute',
+    right: 0,
+    bottom: 0,
+    width: 12,
+    height: 12,
+    display: 'flex',
+    alignItems: 'flex-end',
+    justifyContent: 'flex-end',
+    border: 'none',
+    background: 'transparent',
+    color: open || active ? 'var(--accent)' : 'var(--text-mute)',
+    borderRadius: 2,
     cursor: 'pointer',
-    padding: 0,
-    fontSize: 9,
-    fontWeight: 700,
-    lineHeight: '24px',
+    padding: 2,
   };
 }
 
@@ -869,14 +915,12 @@ const flyoutToolTitleStyle: React.CSSProperties = {
 };
 
 function toolButtonStyle(active: boolean, disabled = false, danger = false): React.CSSProperties {
-  let bg          = disabled ? 'transparent' : 'var(--control-bg)';
-  let borderColor = disabled ? 'transparent' : 'var(--border)';
-  let color       = 'var(--text)';
+  let bg    = 'transparent';
+  let color = 'var(--text)';
 
   if (active) {
-    bg          = 'var(--blue-dim)';
-    borderColor = 'var(--accent)';
-    color       = 'var(--text)';
+    bg    = 'var(--accent-soft)';
+    color = 'var(--accent-text)';
   } else if (disabled) {
     color = 'var(--text-dim)';
   } else if (danger) {
@@ -885,11 +929,11 @@ function toolButtonStyle(active: boolean, disabled = false, danger = false): Rea
 
   return {
     width: '100%',
-    minHeight: 26,
-    border: `1px solid ${borderColor}`,
+    minHeight: 28,
+    border: 'none',
     background: bg,
     color,
-    borderRadius: 4,
+    borderRadius: 6,
     cursor: disabled ? 'default' : 'pointer',
     fontSize: 13,
     lineHeight: '24px',
@@ -903,39 +947,6 @@ function toolButtonStyle(active: boolean, disabled = false, danger = false): Rea
     justifyContent: 'center',
   };
 }
-
-const barMagnetIconShellStyle = (active: boolean): React.CSSProperties => ({
-  display: 'inline-flex',
-  flexDirection: 'column',
-  width: 13,
-  height: 20,
-  borderRadius: 2,
-  overflow: 'hidden',
-  border: `1px solid ${active ? 'var(--accent)' : 'var(--border2)'}`,
-  boxShadow: active ? '0 0 0 1px var(--accent-soft)' : 'none',
-  opacity: active ? 1 : 0.72,
-});
-
-const barMagnetPoleBaseStyle: React.CSSProperties = {
-  display: 'flex',
-  alignItems: 'center',
-  justifyContent: 'center',
-  flex: 1,
-  fontSize: 7.5,
-  fontWeight: 800,
-  lineHeight: 1,
-  color: 'var(--bg)',
-};
-
-const barMagnetTopStyle: React.CSSProperties = {
-  ...barMagnetPoleBaseStyle,
-  background: 'var(--blue)',
-};
-
-const barMagnetBottomStyle: React.CSSProperties = {
-  ...barMagnetPoleBaseStyle,
-  background: 'var(--red)',
-};
 
 function IcoCandlestickPattern() {
   return (

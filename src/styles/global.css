@@ -275,6 +275,63 @@ button:disabled {
   color: #ffffff;
 }
 
+.app-titlebar-theme {
+  position: relative;
+  flex: 0 0 auto;
+  height: 100%;
+}
+
+.app-titlebar button.app-titlebar-theme-btn {
+  width: 36px;
+}
+
+.app-titlebar button.app-titlebar-theme-btn[aria-expanded="true"] {
+  background: var(--control-bg-hover);
+  color: var(--text);
+}
+
+.app-menu-dropdown.app-theme-dropdown {
+  left: auto;
+  right: 0;
+}
+
+.app-theme-group-label {
+  padding: 4px 10px 2px 26px;
+  font-size: 10px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--text-mute);
+}
+
+.app-theme-swatch {
+  width: 14px;
+  height: 14px;
+  flex: 0 0 14px;
+  display: inline-flex;
+  align-items: flex-end;
+  justify-content: flex-end;
+  border: 1px solid var(--border2);
+  border-radius: 3px;
+  overflow: hidden;
+}
+
+.app-theme-swatch > span {
+  width: 6px;
+  height: 6px;
+  border-top-left-radius: 2px;
+}
+
+.app-theme-swatch-system {
+  background: linear-gradient(135deg, var(--bg) 50%, var(--text) 50%);
+}
+
+.app-theme-note {
+  padding: 4px 10px 2px 26px;
+  font-size: 10.5px;
+  color: var(--text-mute);
+}
+
 /* Sheet selectors are focusable non-button wrappers for a separate delete button. */
 .sheet-tab-activation:focus-visible {
   outline: 2px solid var(--focus-ring, var(--accent));
@@ -511,6 +568,90 @@ html[data-theme="classic-light-refined"] aside button:focus-visible {
   box-shadow: inset 1px 0 0 var(--border);
 }
 
+/* Smooth UI steps 2-6: flat chrome. Inline styles carry the resting look, so hover
+   fills need !important to win over them; pressed/expanded controls keep their tint. */
+.eod-flat-toolbar button:not(:disabled):not([aria-pressed="true"]):not([aria-expanded="true"]):not([data-active="true"]):hover,
+.eod-flat-toolbar select:not(:disabled):hover {
+  background: var(--control-bg-hover) !important;
+  color: var(--text) !important;
+}
+
+.eod-flat-toolbar button,
+.eod-flat-toolbar select {
+  transition: background-color 0.1s ease, color 0.1s ease, border-color 0.1s ease;
+}
+
+/* A transparent select would otherwise give its native option list no themed fill. */
+.eod-flat-toolbar select option {
+  background: var(--bg2);
+  color: var(--text);
+}
+
+.eod-toolbar-groups > .eod-toolbar-group + .eod-toolbar-group::before {
+  content: '';
+  flex: 0 0 auto;
+  width: 1px;
+  height: 16px;
+  margin-right: 4px;
+  background: var(--border);
+}
+
+/* The Patterns menu panel is portaled outside the toolbar, so it carries its own rules. */
+.eod-patterns-menu-panel > button {
+  width: 100% !important;
+  min-width: 0 !important;
+  justify-content: flex-start !important;
+  text-align: left;
+  transition: background-color 0.1s ease, color 0.1s ease;
+}
+
+.eod-patterns-menu-panel > button:not(:disabled):not([aria-pressed="true"]):hover {
+  background: var(--control-bg-hover) !important;
+  color: var(--text) !important;
+}
+
+.eod-chart-tab .eod-chart-tab-close {
+  opacity: 0;
+  transition: opacity 0.1s ease, background-color 0.1s ease, color 0.1s ease;
+}
+
+.eod-chart-tab:hover .eod-chart-tab-close,
+.eod-chart-tab:focus-within .eod-chart-tab-close,
+.eod-chart-tab[data-active="true"] .eod-chart-tab-close,
+.eod-chart-tab .eod-chart-tab-close:focus-visible {
+  opacity: 1;
+}
+
+.eod-chart-tab .eod-chart-tab-close:hover {
+  background: var(--control-bg-hover) !important;
+  color: var(--text) !important;
+}
+
+.eod-chart-tab:not([data-active="true"]):hover,
+.sheet-tab-activation[aria-pressed="false"]:hover,
+.eod-tab-strip-btn:not(:disabled):hover {
+  background: var(--control-bg-hover) !important;
+}
+
+.eod-dock-btn,
+.eod-rail-btn {
+  transition: background-color 0.1s ease, color 0.1s ease;
+}
+
+.eod-dock-btn:not(:disabled):not([data-active="true"]):hover,
+.eod-rail-btn:not([data-active="true"]):hover {
+  background: var(--control-bg-hover) !important;
+  color: var(--text) !important;
+}
+
+.eod-dock-btn[data-danger="true"]:not(:disabled):hover {
+  color: var(--red) !important;
+}
+
+.eod-dock-group-menu:hover {
+  color: var(--accent) !important;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .app-titlebar button.app-menubar-trigger,
   .app-titlebar button.app-menu-item,
@@ -518,6 +659,17 @@ html[data-theme="classic-light-refined"] aside button:focus-visible {
   .favorite-tools-toolbar button,
   .sidebar-row-shell,
   .sidebar-indicator-row {
+    transition: none;
+  }
+
+  .eod-flat-toolbar button,
+  .eod-flat-toolbar select,
+  .eod-chart-tab .eod-chart-tab-close,
+  .eod-dock-btn,
+  .eod-rail-btn,
+  .eod-tab-strip-btn,
+  .sheet-tab-activation,
+  .eod-patterns-menu-panel > button {
     transition: none;
   }
 

@@ -1,3 +1,20 @@
+## Titlebar quick theme switcher (option A) — 21 December 2026 IST
+
+- **Resume point:** A palette button now sits in the custom title bar, just left of the window controls (outside the drag region). It opens a dropdown listing the Dark themes, the Light themes and System (follow OS), with check marks and palette swatches. A choice applies immediately (`setCurrentTheme` + `applyAppTheme`) and persists only the `theme` field of the freshly re-read app settings via `writeAppSettings` (session-only outside the desktop shell). Outside click, Escape and window blur close it. **Uncommitted** on `main` alongside Smooth UI steps 2–6.
+- **Paths:** new `src/components/TitleBarThemeSwitcher.tsx`, `src/components/AppTitleBar.tsx` (import + one render line), `src/styles/global.css` (token-only switcher rules after the titlebar control rules), new `src/components/__tests__/TitleBarThemeSwitcher.test.tsx` (4 tests).
+- **Backup:** `backups\pre_opencode_changes_20261221_183104_titlebar-theme-switcher`.
+- **Checks:** `npm run typecheck:renderer` PASS; `npx vitest run src/components src/styles src/features/app` PASS — 73 files, 529 tests (includes reducedMotionB26 and AppTitleBar).
+- **Portable rebuild:** done by the owner 21 Dec 2026; `EOD Chart.exe` SHA-256 `ECECD65B2A31CE6844906543128E25A4675C8A30325C03F2DBD4D39ECB297D15`. Smooth UI steps 1–6 and the switcher are committed and pushed to `origin/main`.
+- **Remaining acceptance:** check the button and dropdown in all 7 themes, that the choice survives restart, and that Settings > Theme reflects it.
+## Smooth UI redesign steps 2–6 — 21 December 2026 IST
+
+- **Resume point:** Steps 2–6 of the Smooth UI plan are done and **uncommitted** on `main`, on top of the local unpushed Step 1 commit `7d187ac8`. Step 7 (zoom pill in `ChartCanvas.tsx`) was intentionally skipped and stays optional.
+- **Changes:** flat Toolbar/ChartHeader with new `src/components/ToolbarPatternsMenu.tsx` (Step 2/6); flat ChartTabs with compact labels and hover-revealed SVG close, pill SheetTabs (Step 3); legend typography/offset tweaks in `ChartPriceLegendOverlay.tsx` (Step 4); borderless SVG-icon tool dock (`ChartToolDock.tsx`, 40px) and icon-only 36px sidebar rail (`Sidebar.tsx`) (Step 5). Shared hover/transition rules live in the Smooth UI block of `src/styles/global.css`, token-only, with the single B26 reduced-motion block extended (the `.sidebar-row-shell, .sidebar-indicator-row` lock group is preserved as its own rule).
+- **Tests touched:** `toolbarToggleStatesB17.test.tsx`, `ChartTabsScrollButtons.test.tsx` (+3).
+- **Backup:** `backups\pre_opencode_changes_20261221_180939_smooth-ui-steps2-6`.
+- **Checks:** `npm run typecheck:renderer` PASS; focused vitest (57 files referencing Toolbar/ChartHeader/ChartTabs/SheetTabs/ChartPriceLegend/ChartToolDock/Sidebar/global.css, plus DrawingF1C2Contracts) PASS — 478 tests.
+- **Remaining acceptance:** user portable rebuild, then 7-theme visual QA (tab strip, dock, rail, legend, toolbar Patterns menu, reduced motion). `src-tauri-shell/gen/build-info.json` was modified by the user's rebuild, not by this work.
+
 ## Smooth UI redesign step 1: flat status bar — 21 December 2026 IST
 
 - **Resume point:** Step 1 of the reviewed Smooth UI plan is done, uncommitted on `main`. The status-bar badges are now flat and transparent, separated by token hairlines. The new rule is `.eod-status-item + .eod-status-item { box-shadow: inset 1px 0 0 var(--border) }` in `src/styles/global.css`. The progress and error badges keep their coloured borders. No engine, store or Rust changes.
