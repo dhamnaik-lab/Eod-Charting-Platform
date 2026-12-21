@@ -1,3 +1,10 @@
+## Corporate Actions CA-08: consolidated Windows acceptance document — 22 December 2026 IST
+
+- **Resume point:** every phase from CA-02B to CA-07 is a draft pull request (#311 to #317), stacked in order, none merged. The [consolidated Windows acceptance document for Codex](docs/changes/2026-12-22_IST_CA_08_WINDOWS_ACCEPTANCE.md) is on branch `claude/ca-08-windows-acceptance` as a documents-only draft pull request. **Nothing in it has been run.**
+- **Merge order:** #311 first (base `main`, CI passed). After each merge, merge `main` into the next branch, change that pull request's base to `main`, and let CI run. Never merge without the owner's word.
+- **Owner decisions and missing official evidence:** collected in the [progress table](docs/changes/2026-12-22_IST_CA_PROGRESS.md).
+- **Next:** owner review and merge decisions; then Codex runs the acceptance document on the owner-built portable and the actual database.
+
 ## Corporate Actions CA-07: simplified user workflow — 22 December 2026 IST
 
 - **Resume point:** [CA-07](docs/changes/2026-12-22_IST_CA_07.md) is implemented on branch `claude/ca-07-simplified-workflow`, stacked on `claude/ca-06-incremental-validation`, as a draft pull request. Not merged. See the [progress table](docs/changes/2026-12-22_IST_CA_PROGRESS.md).

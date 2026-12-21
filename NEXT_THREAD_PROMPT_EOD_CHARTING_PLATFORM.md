@@ -244,7 +244,7 @@
 - **Acceptance** — One authorized Load & Validate on the actual database added 11,318 scan results and returned zero Ready out of 14,895 actions. Both approval options stayed disabled. Ledger and approval links were unchanged.
 - **CA-01 merged** — PR #277. No historical corrections were made.
 - **CA-02A merged** — PR #309 (21 December). [Report](docs/changes/2026-12-21_IST_CA_02A.md). Windows acceptance pending.
-- **Running — CA-02B to CA-07 (from 22 December)** — the owner asked for the remaining phases as separate draft pull requests. Status of every phase, branches, open owner decisions and how to continue are in the [progress table](docs/changes/2026-12-22_IST_CA_PROGRESS.md). [CA-02B](docs/changes/2026-12-22_IST_CA_02B.md) price-window resolution is a draft pull request from `claude/ca-02b-price-window`. Do not merge without owner approval.
+- **CA-02B to CA-08 (22 December)** — implemented as stacked draft pull requests #311 to #317 plus a documents-only pull request for the [consolidated Windows acceptance document](docs/changes/2026-12-22_IST_CA_08_WINDOWS_ACCEPTANCE.md). None merged; Windows acceptance not run. Status, merge order, open owner decisions and missing official evidence are in the [progress table](docs/changes/2026-12-22_IST_CA_PROGRESS.md). Do not merge without the owner's word.
 - **Next** — the first Pending phase in the progress table.
 
 ## Intraday data and custom time frames: phases I1 to I8, the import dialog and all four items of the design review merged; one import screen: design and phases N1 and N2 merged; charts and the symbol list after an intraday import open as a pull request (19 December 2026 IST)
