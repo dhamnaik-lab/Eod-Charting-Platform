@@ -4,7 +4,7 @@ import type { CorporateActionImportRow } from '@/platform';
 import { pendingPresentation, summarizeCaPendingByType } from '../legacy/corporateActionAllTypeReadinessSummary';
 import { ClassicApprovalReview } from '../workspace/CorporateActionClassicWorkspace';
 import { classicSelection, groupClassicActionRows } from '../workspace/corporateActionClassicModel';
-import { decisionEvidence, EventDateIdentityDetails, DividendEvaluationDetails, EventPriceWindowDetails, historyDecisionLabel, ImportDecisionDetails } from '../workspace/importDecision';
+import { decisionEvidence, DemergerVerificationDetails, RightsVerificationDetails, EventDateIdentityDetails, DividendEvaluationDetails, EventPriceWindowDetails, historyDecisionLabel, ImportDecisionDetails } from '../workspace/importDecision';
 import { confirmationForReview } from '../workflow/approvalConfirmation';
 import { applyReviewedCorporateActionBatches } from '../legacy/corporateActionImportOperations';
 
@@ -257,5 +257,78 @@ describe('CA-04 dividend evaluation details', () => {
     html = renderToStaticMarkup(<DividendEvaluationDetails row={row} />);
     expect(html).toContain('Already represented by a saved adjustment');
     expect(html).not.toContain('<li>');
+  });
+});
+
+describe('CA-05 rights and demerger details', () => {
+  // FIXTURE values. The premium-only wording mirrors the audit note for import 32772.
+  it('holds a premium-only rights notice and shows no calculation', () => {
+    const row = split();
+    expect(renderToStaticMarkup(<RightsVerificationDetails row={row} />)).toBe('');
+    row.rightsVerification = {
+      rulesVersion: 'CA_RIGHTS_TERMS_V1', status: 'PREMIUM_ONLY', primaryReason: 'RIGHTS_PREMIUM_ONLY',
+      explanation: 'The notice gives a premium. The full issue price still needs verification.',
+      nextAction: 'View official terms and confirm the full issue price (face value plus premium).',
+      blockers: ['PREMIUM_ONLY', 'MIXED_TERMS'],
+      sourceTerms: {
+        newShares: 1, heldShares: 1, ratioDirectionExplicit: false, statedPremium: 30, statedFaceValue: null,
+        statedIssuePrice: null, establishedIssuePrice: null, issuePriceBasis: 'NOT_ESTABLISHED',
+        partlyPaidWording: false, otherComponents: ['DIVIDEND'],
+      },
+      terp: null, termsSupportApproval: false, financialEligibility: 'NOT_ASSESSED', fingerprint: 'f'.repeat(64),
+    };
+    const html = renderToStaticMarkup(<ImportDecisionDetails row={row} ready={false} />);
+    for (const text of ['Rights terms · On hold', 'The full issue price still needs verification.',
+      '1 new for every 1 held (read from a:b)', 'Not established', 'No theoretical ex-rights price is shown',
+      'Also on hold for · mixed terms', 'View official terms']) {
+      expect(html).toContain(text);
+    }
+  });
+
+  it('shows the theoretical ex-rights calculation when terms are verified', () => {
+    const row = split();
+    row.rightsVerification = {
+      rulesVersion: 'CA_RIGHTS_TERMS_V1', status: 'TERMS_VERIFIED', primaryReason: 'RIGHTS_TERMS_VERIFIED',
+      explanation: 'The ratio and the full issue price are established, and the theoretical ex-rights price can be reproduced.',
+      nextAction: 'Review the calculation. Approval stays an explicit owner action.', blockers: [],
+      sourceTerms: {
+        newShares: 1, heldShares: 4, ratioDirectionExplicit: true, statedPremium: null, statedFaceValue: null,
+        statedIssuePrice: 80, establishedIssuePrice: 80, issuePriceBasis: 'NOTICE_ISSUE_PRICE',
+        partlyPaidWording: false, otherComponents: [],
+      },
+      terp: { cumPrice: 100, cumPriceDate: '2026-03-20', issuePrice: 80, newShares: 1, heldShares: 4, terp: 96,
+        priceFactor: 0.96, formula: '(4 × 100 + 1 × 80) ÷ (4 + 1) = 96.0000; price factor 0.960000' },
+      termsSupportApproval: true, financialEligibility: 'NOT_ASSESSED', fingerprint: 'f'.repeat(64),
+    };
+    const html = renderToStaticMarkup(<RightsVerificationDetails row={row} />);
+    expect(html).toContain('Rights terms · Terms verified');
+    expect(html).toContain('= 96.0000; price factor 0.960000 · close of 2026-03-20');
+    expect(html).toContain('80 · issue price stated in the notice');
+  });
+
+  it('keeps a saved demerger value beside the proposed one', () => {
+    const row = split();
+    expect(renderToStaticMarkup(<DemergerVerificationDetails row={row} />)).toBe('');
+    row.demergerVerification = {
+      rulesVersion: 'CA_DEMERGER_EVIDENCE_V1', status: 'EVIDENCE_COMPLETE', primaryReason: 'DEMERGER_EVIDENCE_COMPLETE',
+      explanation: 'Official evidence gives the cost split, so the factor can be reproduced.',
+      nextAction: 'Review the old and proposed values. Approval or correction stays an explicit owner action.',
+      blockers: [], savedPriceFactor: 0.8, proposedPriceFactor: 0.625,
+      calculation: 'Cost retained 62.5% of 100% → earlier prices × 0.625000', expectedImpactPercent: -37.5,
+      differsFromSaved: true, historicalFactorPreserved: true, evidenceSource: 'FIXTURE notice',
+      resultingEntities: [{ name: 'NEWCO A', allocationPercent: 37.5 }], separatePolicy: null,
+      evidenceSupportsApproval: true, financialEligibility: 'NOT_ASSESSED', fingerprint: 'e'.repeat(64),
+    };
+    const html = renderToStaticMarkup(<DemergerVerificationDetails row={row} />);
+    for (const text of ['earlier prices × 0.800000 (kept as saved)', 'earlier prices × 0.625000', '-37.50%',
+      'NEWCO A 37.5%', 'The saved adjustment is unchanged']) {
+      expect(html).toContain(text);
+    }
+    row.demergerVerification = { ...row.demergerVerification, status: 'PRICE_GAP_ONLY', proposedPriceFactor: null,
+      calculation: null, expectedImpactPercent: null, differsFromSaved: false, evidenceSource: null, resultingEntities: [],
+      explanation: 'Only a price gap around the ex-date is known. A price gap cannot supply the cost split.' };
+    const held = renderToStaticMarkup(<DemergerVerificationDetails row={row} />);
+    expect(held).toContain('Demerger evidence · On hold');
+    expect(held).toContain('None proposed');
   });
 });

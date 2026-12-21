@@ -91,6 +91,63 @@ export function DividendEvaluationDetails({ row }: { row: CorporateActionImportR
   </section>;
 }
 
+const issuePriceBasis: Record<string, string> = {
+  NOTICE_ISSUE_PRICE: 'issue price stated in the notice',
+  NOTICE_FACE_VALUE_PLUS_PREMIUM: 'face value plus premium, both stated in the notice',
+  OFFICIAL_OFFER_TERMS: 'official offer terms',
+  NOT_ESTABLISHED: 'not established',
+};
+
+/** CA-05 rights terms. Shows the source terms and the theoretical ex-rights calculation. Approves nothing. */
+export function RightsVerificationDetails({ row }: { row: CorporateActionImportRow }) {
+  const r = row.rightsVerification;
+  if (!r) return null;
+  const t = r.sourceTerms;
+  return <section aria-label="Rights terms" style={{ overflowWrap: 'anywhere' }}>
+    <strong>Rights terms · {r.status === 'TERMS_VERIFIED' ? 'Terms verified' : 'On hold'}</strong>
+    <p>{r.explanation}</p>
+    <dl>
+      <dt>Ratio</dt>
+      <dd>{t.newShares != null && t.heldShares != null
+        ? `${t.newShares} new for every ${t.heldShares} held${t.ratioDirectionExplicit ? '' : ' (read from a:b)'}`
+        : 'Not stated'}</dd>
+      <dt>Premium in the notice</dt><dd>{t.statedPremium ?? 'Not stated'}</dd>
+      <dt>Face value in the notice</dt><dd>{t.statedFaceValue ?? 'Not stated'}</dd>
+      <dt>Full issue price</dt>
+      <dd>{t.establishedIssuePrice != null ? `${t.establishedIssuePrice} · ${issuePriceBasis[t.issuePriceBasis]}` : 'Not established'}</dd>
+    </dl>
+    {r.terp
+      ? <p>Theoretical ex-rights price · {r.terp.formula}{r.terp.cumPriceDate ? ` · close of ${r.terp.cumPriceDate}` : ''}</p>
+      : <p>No theoretical ex-rights price is shown until the ratio, the full issue price and the prior close are all known.</p>}
+    {r.blockers.length > 1 && <p>Also on hold for · {r.blockers.slice(1).map(b => b.toLowerCase().replace(/_/g, ' ')).join(' · ')}</p>}
+    <p>{r.nextAction}</p>
+    <div style={{ whiteSpace: 'pre-wrap' }}>{`${r.rulesVersion} · ${r.fingerprint}`}</div>
+  </section>;
+}
+
+/** CA-05 demerger evidence. The saved value is shown beside any proposed value and is never changed here. */
+export function DemergerVerificationDetails({ row }: { row: CorporateActionImportRow }) {
+  const d = row.demergerVerification;
+  if (!d) return null;
+  return <section aria-label="Demerger evidence" style={{ overflowWrap: 'anywhere' }}>
+    <strong>Demerger evidence · {d.status === 'EVIDENCE_COMPLETE' ? 'Evidence complete' : 'On hold'}</strong>
+    <p>{d.explanation}</p>
+    <dl>
+      <dt>Saved value</dt>
+      <dd>{d.savedPriceFactor != null ? `earlier prices × ${d.savedPriceFactor.toFixed(6)} (kept as saved)` : 'No saved adjustment'}</dd>
+      <dt>Proposed value</dt>
+      <dd>{d.proposedPriceFactor != null ? `earlier prices × ${d.proposedPriceFactor.toFixed(6)}` : 'None proposed'}</dd>
+      <dt>Source</dt><dd>{d.evidenceSource ?? 'No event-specific official evidence on file'}</dd>
+      {d.expectedImpactPercent != null && <><dt>Expected effect on earlier prices</dt><dd>{d.expectedImpactPercent.toFixed(2)}%</dd></>}
+    </dl>
+    {d.calculation && <p>{d.calculation}</p>}
+    {d.resultingEntities.length > 0 && <p>Resulting companies · {d.resultingEntities.map(e => `${e.name} ${e.allocationPercent ?? '?'}%`).join(' · ')}</p>}
+    {d.differsFromSaved && <p>The evidence supports a different value from the saved one. The saved adjustment is unchanged; any correction is a separate owner decision.</p>}
+    <p>{d.nextAction}</p>
+    <div style={{ whiteSpace: 'pre-wrap' }}>{`${d.rulesVersion} · ${d.fingerprint}`}</div>
+  </section>;
+}
+
 /** CA-02B price-window resolution. Explains the window; never grants eligibility. */
 export function EventPriceWindowDetails({ row }: { row: CorporateActionImportRow }) {
   const w = row.eventPriceWindow;
@@ -190,5 +247,7 @@ export function ImportDecisionDetails({ row, ready }: { row: CorporateActionImpo
     <EventDateIdentityDetails row={row} />
     <EventPriceWindowDetails row={row} />
     <DividendEvaluationDetails row={row} />
+    <RightsVerificationDetails row={row} />
+    <DemergerVerificationDetails row={row} />
   </div>;
 }

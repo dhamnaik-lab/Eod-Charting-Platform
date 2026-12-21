@@ -1207,6 +1207,91 @@ export interface CorporateActionEventDateIdentity {
   financialEligibility: 'NOT_ASSESSED';
 }
 
+/** CA-05 rights terms verification (`CA_RIGHTS_TERMS_V1`). Present on exact-ID reads of rights notices. */
+export interface CorporateActionRightsVerification {
+  rulesVersion: 'CA_RIGHTS_TERMS_V1';
+  status: 'TERMS_VERIFIED' | 'PREMIUM_ONLY' | 'MISSING_ISSUE_PRICE' | 'MISSING_RATIO' | 'RATIO_DIRECTION_UNCONFIRMED'
+    | 'MIXED_TERMS' | 'PAYMENT_SCHEDULE_INCOMPLETE' | 'UNSUPPORTED_INSTRUMENT' | 'STORED_PRICE_MISMATCH'
+    | 'IDENTITY_UNVERIFIED' | 'MISSING_CUM_PRICE' | 'NO_DILUTION';
+  primaryReason: string;
+  explanation: string;
+  nextAction: string;
+  blockers: string[];
+  sourceTerms: {
+    newShares: number | null;
+    heldShares: number | null;
+    ratioDirectionExplicit: boolean;
+    statedPremium: number | null;
+    statedFaceValue: number | null;
+    statedIssuePrice: number | null;
+    establishedIssuePrice: number | null;
+    issuePriceBasis: 'NOTICE_ISSUE_PRICE' | 'NOTICE_FACE_VALUE_PLUS_PREMIUM' | 'OFFICIAL_OFFER_TERMS' | 'NOT_ESTABLISHED';
+    partlyPaidWording: boolean;
+    otherComponents: string[];
+  };
+  terp: {
+    cumPrice: number;
+    cumPriceDate: string | null;
+    issuePrice: number;
+    newShares: number;
+    heldShares: number;
+    terp: number;
+    priceFactor: number;
+    formula: string;
+  } | null;
+  termsSupportApproval: boolean;
+  financialEligibility: 'NOT_ASSESSED';
+  fingerprint: string;
+}
+
+/** CA-05 demerger evidence verification (`CA_DEMERGER_EVIDENCE_V1`). Present on exact-ID reads of demerger notices. */
+export interface CorporateActionDemergerVerification {
+  rulesVersion: 'CA_DEMERGER_EVIDENCE_V1';
+  status: 'EVIDENCE_COMPLETE' | 'NO_EVIDENCE' | 'PRICE_GAP_ONLY' | 'ENTITLEMENT_RATIO_ONLY' | 'ALLOCATION_INCOMPLETE'
+    | 'ALLOCATION_CONFLICT' | 'EFFECTIVE_DATE_MISMATCH' | 'UNSUPPORTED_SECURITY' | 'IDENTITY_UNVERIFIED' | 'SEPARATE_POLICY';
+  primaryReason: string;
+  explanation: string;
+  nextAction: string;
+  blockers: string[];
+  savedPriceFactor: number | null;
+  proposedPriceFactor: number | null;
+  calculation: string | null;
+  expectedImpactPercent: number | null;
+  differsFromSaved: boolean;
+  historicalFactorPreserved: boolean;
+  evidenceSource: string | null;
+  resultingEntities: Array<{ name: string; allocationPercent: number | null }>;
+  separatePolicy: string | null;
+  evidenceSupportsApproval: boolean;
+  financialEligibility: 'NOT_ASSESSED';
+  fingerprint: string;
+}
+
+export interface CorporateActionOfficialTermsPreviewInput {
+  expectedDatabasePath: string;
+  importId: number;
+  /** An official terms file chosen by the user. It is only read. */
+  termsFile: string;
+}
+
+/** CA-05C preview against supplied official terms. Nothing is stored. */
+export interface CorporateActionOfficialTermsPreview {
+  importId: number;
+  source: 'USER_SUPPLIED_OFFICIAL_TERMS_FILE';
+  fileSha256: string;
+  terms: {
+    kind: 'RIGHTS' | 'DEMERGER';
+    exchange: string;
+    symbol: string;
+    exDate: string;
+    sourceReference: string;
+  };
+  rightsVerification?: CorporateActionRightsVerification;
+  demergerVerification?: CorporateActionDemergerVerification;
+  stored: false;
+  note: string;
+}
+
 export interface CorporateActionMixedHistoryInput {
   expectedDatabasePath: string;
   exchange: string;
@@ -1354,6 +1439,10 @@ export interface CorporateActionImportRow {
   eventPriceWindow?: CorporateActionEventPriceWindow | null;
   /** CA-04 read-only dividend evaluation. Review only; never an eligibility grant. */
   dividendEvaluation?: CorporateActionDividendEvaluation | null;
+  /** CA-05 rights terms verification. Explanation only. */
+  rightsVerification?: CorporateActionRightsVerification | null;
+  /** CA-05 demerger evidence verification. A saved factor is shown, never changed. */
+  demergerVerification?: CorporateActionDemergerVerification | null;
   /** CA-02A identity verification; absent on list reads and older backends. */
   eventDateIdentity?: CorporateActionEventDateIdentity | null;
   /** Fresh backend proof; never substitutes for the official source symbol. */
@@ -3279,6 +3368,7 @@ export interface DesktopBridgeApi {
   getCorporateActionImportsByIds(input: CorporateActionImportLookupInput): Promise<CorporateActionImportRow[]>;
   /** CA-02C: read-only review of dates that differ between an instrument's price histories. */
   previewCorporateActionMixedHistory(input: CorporateActionMixedHistoryInput): Promise<CorporateActionMixedHistoryResult>;
+  previewCorporateActionOfficialTerms(input: CorporateActionOfficialTermsPreviewInput): Promise<CorporateActionOfficialTermsPreview>;
   /** CA-02C: save a reviewed read-time mapping. Stored price files are never changed. */
   applyCorporateActionMixedHistoryMap(input: CorporateActionMixedHistoryApplyInput): Promise<CorporateActionMixedHistoryResult>;
   /** CA-02C: remove the mapping and read the histories as before. */

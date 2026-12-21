@@ -469,6 +469,7 @@ export type DesktopApi = Pick<
   | 'reopenCorporateActionInformationalClosure'
   | 'listCorporateActionEventIdentities'
   | 'previewCorporateActionMixedHistory'
+  | 'previewCorporateActionOfficialTerms'
   | 'applyCorporateActionMixedHistoryMap'
   | 'removeCorporateActionMixedHistoryMap'
   | 'previewCorporateActionRepairs'

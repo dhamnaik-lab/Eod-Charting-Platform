@@ -20,6 +20,15 @@ pub struct ReviewedImport {
     /// CA-04: read-only dividend evaluation. Review only; grants no eligibility.
     #[serde(rename = "dividendEvaluation", skip_serializing_if = "Option::is_none")]
     dividend_evaluation: Option<eod_plugin_india_ca::dividend_eligibility::Evaluation>,
+    /// CA-05: rights terms verification with the theoretical ex-rights calculation.
+    #[serde(rename = "rightsVerification", skip_serializing_if = "Option::is_none")]
+    rights_verification: Option<eod_plugin_india_ca::rights_demerger::RightsVerification>,
+    /// CA-05: demerger evidence verification. A saved factor is shown, never changed.
+    #[serde(
+        rename = "demergerVerification",
+        skip_serializing_if = "Option::is_none"
+    )]
+    demerger_verification: Option<eod_plugin_india_ca::rights_demerger::DemergerVerification>,
 }
 
 impl ReviewedImport {
@@ -219,6 +228,19 @@ pub(super) fn snapshot_with_identity(
             &identity,
             entry.event_price_window.as_ref(),
         );
+        entry.rights_verification = rights_demerger::evaluate_rights(
+            &entry.record,
+            &identity,
+            entry.event_price_window.as_ref(),
+            None,
+        );
+        entry.demerger_verification = rights_demerger::evaluate_demerger(
+            &tx,
+            &entry.record,
+            &identity,
+            entry.event_price_window.as_ref(),
+            None,
+        );
         entry.event_date_identity = Some(identity);
     }
     tx.commit().map_err(|e| e.to_string())?;
@@ -305,6 +327,8 @@ pub(super) fn project(
                 event_date_identity: None,
                 event_price_window: None,
                 dividend_evaluation: None,
+                rights_verification: None,
+                demerger_verification: None,
             }
         })
         .collect())
