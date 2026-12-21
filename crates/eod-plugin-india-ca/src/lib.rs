@@ -32,6 +32,7 @@ pub mod official_source_version_history;
 pub mod rights_demerger;
 pub mod split_bonus_terms;
 mod symbol_resolution;
+pub mod validation_dependencies;
 
 use eod_plugin_sdk::v1::{
     EodBackendPlugin, HostContext, PluginError, PluginManifestV1, PluginResult, HOST_API_VERSION_V1,

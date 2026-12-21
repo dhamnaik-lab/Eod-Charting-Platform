@@ -112,6 +112,7 @@ export type {
   CorporateActionScanListInput,
   CorporateActionScanResult,
   CorporateActionScanResultRow,
+  CorporateActionValidationPlan,
   CorporateActionScanRun,
   CorporateActionType,
   BseCurrentUniverseSyncInput,
@@ -470,6 +471,8 @@ export type DesktopApi = Pick<
   | 'listCorporateActionEventIdentities'
   | 'previewCorporateActionMixedHistory'
   | 'previewCorporateActionOfficialTerms'
+  | 'planCorporateActionValidation'
+  | 'recordCorporateActionValidationCheckpoints'
   | 'applyCorporateActionMixedHistoryMap'
   | 'removeCorporateActionMixedHistoryMap'
   | 'previewCorporateActionRepairs'

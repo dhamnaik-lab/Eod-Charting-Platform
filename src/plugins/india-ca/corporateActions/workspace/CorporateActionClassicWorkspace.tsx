@@ -112,7 +112,8 @@ export interface CorporateActionClassicWorkspaceProps {
   canCancel: boolean;
   onCancel: () => void;
   onFetch: () => void;
-  onValidate: () => void;
+  /** CA-06: `true` checks every pending action again, ignoring saved checks. */
+  onValidate: (fullRecheck?: boolean) => void;
   readOnly?: boolean;
   onClearFilters: (showAll?: boolean) => void;
   onExchangeChange: (value: string) => void;
@@ -262,7 +263,8 @@ export function CorporateActionClassicWorkspace(p: CorporateActionClassicWorkspa
   }}>
     {!reviewOnly && <div className="ca-classic-toolbar" aria-label="Corporate Action commands">
       <button type="button" title="Fetch from Officials for the selected exchange and dates" disabled={p.busy || !p.hasDatabase || !p.fromDate || !p.toDate || p.fromDate > p.toDate} onClick={p.onFetch}>Fetch Data</button>
-      <button type="button" title="Check all outstanding pending dates. Table exchange, Type, Status and Find only filter the table." disabled={p.busy || !p.hasDatabase} onClick={p.onValidate}>Load &amp; Validate</button>
+      <button type="button" title="Check all outstanding pending dates. Table exchange, Type, Status and Find only filter the table." disabled={p.busy || !p.hasDatabase} onClick={() => p.onValidate(false)}>Load &amp; Validate</button>
+      {!p.approved && <button type="button" title="Check every pending action again, ignoring saved checks. Use after a restore, or when a result looks out of date. Slower." disabled={p.busy || !p.hasDatabase} onClick={() => p.onValidate(true)}>Full recheck</button>}
       <CorporateActionClassicMenu label="Approve Ready…" primary items={[
         {label:`Approve selected (${classicTotals(selectedEvents)})`,disabled:p.busy || !p.hasDatabase || p.approved || selected.length === 0,onClick:()=>p.onApprove('selected',selected)},
         {label:`Approve all filtered Ready (${classicTotals(readyEvents)})`,disabled:p.busy || !p.hasDatabase || p.approved || readyIds.length === 0,onClick:()=>p.onApprove('all-ready',readyIds)},
