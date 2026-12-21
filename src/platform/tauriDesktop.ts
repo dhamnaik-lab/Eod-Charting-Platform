@@ -627,6 +627,15 @@ export function getTauriDesktopApi(): DesktopApi | null {
     getCorporateActionImportsByIds: async (input) => {
       return tauriInvoke('get_corporate_action_imports_by_ids', { input });
     },
+    previewCorporateActionMixedHistory: async (input) => {
+      return tauriInvoke('preview_corporate_action_mixed_history', { input });
+    },
+    applyCorporateActionMixedHistoryMap: async (input) => {
+      return tauriInvoke('apply_corporate_action_mixed_history_map', { input });
+    },
+    removeCorporateActionMixedHistoryMap: async (input) => {
+      return tauriInvoke('remove_corporate_action_mixed_history_map', { input });
+    },
     refreshCorporateActionImportClassifications: async (input) => {
       return tauriInvoke('refresh_corporate_action_import_classifications', { input });
     },

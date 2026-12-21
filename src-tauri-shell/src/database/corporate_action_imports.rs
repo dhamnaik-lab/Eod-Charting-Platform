@@ -48,6 +48,7 @@ mod historical_isin_bootstrap;
 mod historical_isin_transition;
 #[cfg(test)]
 mod matching_performance_tests;
+pub(crate) mod mixed_history;
 #[cfg(test)]
 mod real_data_performance_tests;
 mod reconciliation_preflight;

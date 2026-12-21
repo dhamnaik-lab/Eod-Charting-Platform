@@ -7,7 +7,7 @@ One table for the whole workstream. Update it with every phase. Statuses: Pendin
 | CA-01 | Inventory, replay, decisions and receipts | merged | #277 | Merged · Fully accepted for receipts | [exit](2026-12-18_IST_CA_01_EXIT.md) |
 | CA-02A | Event-date identity | merged | #309 | Merged · Windows acceptance pending | [report](2026-12-21_IST_CA_02A.md) |
 | CA-02B | Historical price-window resolution | `claude/ca-02b-price-window` | see pull request list | Automated tests passed · Windows acceptance pending | [report](2026-12-22_IST_CA_02B.md) |
-| CA-02C | Mixed price files and ownership | — | — | Pending | — |
+| CA-02C | Mixed price files and ownership | `claude/ca-02c-mixed-history` (stacked on CA-02B) | see pull request list | Automated tests passed · Windows acceptance pending | [report](2026-12-22_IST_CA_02C.md) |
 | CA-03 | Resilient adjusted synchronization | — | — | Pending | — |
 | CA-04 | Dividend verification framework | — | — | Pending | — |
 | CA-05 | Rights and demerger verification | — | — | Pending | — |
@@ -27,9 +27,11 @@ One table for the whole workstream. Update it with every phase. Statuses: Pendin
 
 - CA-02A: show identity in Details through the list read; accept "official notice captured on or before its ex-date is dated proof".
 - CA-02B: accept the 7-day window limit and the 20% terms band as reporting thresholds.
+- CA-02C: authorize saving a TIL mapping on the actual database once the 18 dates are reviewed; confirm quarantine stays an explicit choice.
 
 ## Missing official evidence
 
 - Dated BSE code-to-symbol and ISIN history for dates other than master capture dates.
 - Official suspension records.
 - Daily quotation identity retained per trading date.
+- Official BSE daily files for 16 April to 15 May 2026 (TIL), supplied locally by the owner.
