@@ -15,6 +15,7 @@ import {
   writeAppSettings,
 } from '@/features/app/appSettingsService';
 import { useUiStore } from '@/store/uiStore';
+import { moveRovingFocus } from '@/features/app/rovingFocus';
 
 type PaletteTheme = { mode: string; css: Record<string, string> };
 const palettes = paletteData.themes as unknown as Record<AppThemeId, PaletteTheme>;
@@ -46,6 +47,7 @@ export function TitleBarThemeSwitcher() {
   const setCurrentTheme = useUiStore((state) => state.setCurrentTheme);
   const currentTheme = useUiStore((state) => state.currentTheme);
   const [open, setOpen] = useState(false);
+  const triggerRef = useRef<HTMLButtonElement | null>(null);
   const [selection, setSelection] = useState<AppThemeSelectionId | null>(null);
   const [customColors, setCustomColors] = useState(false);
   const rootRef = useRef<HTMLDivElement>(null);
@@ -85,6 +87,7 @@ export function TitleBarThemeSwitcher() {
       if (event.key === 'Escape') {
         event.preventDefault();
         setOpen(false);
+        triggerRef.current?.focus();
       }
     };
     const handleBlur = () => setOpen(false);
@@ -143,6 +146,7 @@ export function TitleBarThemeSwitcher() {
   return (
     <div ref={rootRef} className="app-titlebar-theme">
       <button
+        ref={triggerRef}
         type="button"
         className="app-titlebar-control-btn app-titlebar-theme-btn"
         data-testid="titlebar-theme-switcher"
@@ -164,7 +168,14 @@ export function TitleBarThemeSwitcher() {
         </svg>
       </button>
       {open ? (
-        <div className="app-menu-dropdown app-theme-dropdown" role="menu" aria-label="Theme">
+        <div
+          className="app-menu-dropdown app-theme-dropdown"
+          role="menu"
+          aria-label="Theme"
+          onKeyDown={(event) => {
+            moveRovingFocus(event, '.app-menu-item', 'vertical');
+          }}
+        >
           <div className="app-theme-group-label">Dark</div>
           {DARK_THEMES.map((option) => renderOption(option.id, option.label, palettes[option.id]))}
           <div className="app-menu-separator" role="separator" />

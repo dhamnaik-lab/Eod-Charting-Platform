@@ -1,0 +1,89 @@
+/**
+ * Smooth UI Phase 2 D1: one-click layout presets. Renderer-only: the persisted workspace layout
+ * mode stays `single | tile`; the fixed tile arrangement is a UI preference (`tilePreset` in the
+ * `eod.ui` bag) layered over the existing Auto-Tile view. `auto` keeps the existing behaviour.
+ */
+import { getAutoTileGeometry, getVisibleTileTabs, type AutoTileGeometry } from './chartAutoTileLayout';
+
+export type ChartTilePreset = 'auto' | '2x1' | '1x2' | '2x2';
+export type ChartLayoutPreset = 'single' | Exclude<ChartTilePreset, 'auto'>;
+
+export const DEFAULT_TILE_PRESET: ChartTilePreset = 'auto';
+
+export interface ChartLayoutPresetInfo {
+  id: ChartLayoutPreset;
+  label: string;
+  description: string;
+  columns: number;
+  slots: number;
+}
+
+export const CHART_LAYOUT_PRESETS: readonly ChartLayoutPresetInfo[] = [
+  { id: 'single', label: 'Single', description: 'One chart', columns: 1, slots: 1 },
+  { id: '2x1', label: '2 × 1 (side by side)', description: 'Two charts side by side', columns: 2, slots: 2 },
+  { id: '1x2', label: '1 × 2 (stacked)', description: 'Two charts stacked', columns: 1, slots: 2 },
+  { id: '2x2', label: '2 × 2 grid', description: 'Four charts in a grid', columns: 2, slots: 4 },
+];
+
+export function isChartLayoutPreset(value: unknown): value is ChartLayoutPreset {
+  return CHART_LAYOUT_PRESETS.some((preset) => preset.id === value);
+}
+
+export function normalizeTilePreset(value: unknown): ChartTilePreset {
+  return value === '2x1' || value === '1x2' || value === '2x2' ? value : DEFAULT_TILE_PRESET;
+}
+
+export function getChartLayoutPresetInfo(id: ChartLayoutPreset): ChartLayoutPresetInfo {
+  return CHART_LAYOUT_PRESETS.find((preset) => preset.id === id) ?? CHART_LAYOUT_PRESETS[0];
+}
+
+export interface ChartLayoutPresetPlan {
+  layoutMode: 'single' | 'tile';
+  /** Null for Single: the last tile preset is kept so returning to tiles restores it. */
+  tilePreset: ChartTilePreset | null;
+  /** Blank chart tabs to add so every preset slot has a chart. */
+  tabsToCreate: number;
+}
+
+export function planChartLayoutPreset(id: ChartLayoutPreset, openTabCount: number): ChartLayoutPresetPlan {
+  if (id === 'single') return { layoutMode: 'single', tilePreset: null, tabsToCreate: 0 };
+  const { slots } = getChartLayoutPresetInfo(id);
+  return {
+    layoutMode: 'tile',
+    tilePreset: id,
+    tabsToCreate: Math.max(0, slots - Math.max(0, Math.floor(openTabCount))),
+  };
+}
+
+/** Visible tiles: Auto-Tile keeps its cap of six; a fixed preset shows its slot count, active tab included. */
+export function getPresetVisibleTileTabs<T extends { id: string }>(
+  tabs: readonly T[],
+  activeTabId: string,
+  preset: ChartTilePreset,
+): T[] {
+  if (preset === 'auto') return getVisibleTileTabs(tabs, activeTabId);
+  const { slots } = getChartLayoutPresetInfo(preset);
+  const visible = tabs.slice(0, slots);
+  if (tabs.length > slots && !visible.some((tab) => tab.id === activeTabId)) {
+    const selected = tabs.find((tab) => tab.id === activeTabId);
+    if (selected) visible[slots - 1] = selected;
+  }
+  return visible;
+}
+
+export function getPresetTileGeometry(preset: ChartTilePreset, count: number, width: number): AutoTileGeometry {
+  if (preset === 'auto') return getAutoTileGeometry(count, width);
+  const n = Math.max(1, Math.floor(count));
+  const { columns } = getChartLayoutPresetInfo(preset);
+  const effectiveColumns = Math.min(columns, n);
+  return { columns: effectiveColumns, spans: Array(n).fill(1), minRowHeight: 0 };
+}
+
+/** The checked preset in menus/dialogs for the current layout state. */
+export function getActiveChartLayoutPreset(
+  layoutMode: string,
+  preset: ChartTilePreset,
+): ChartLayoutPreset | 'auto' {
+  if (layoutMode === 'single') return 'single';
+  return preset;
+}

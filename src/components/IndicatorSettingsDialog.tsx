@@ -9,6 +9,7 @@ import { getModalTabWrapTarget } from '@/features/app/modalFocusNavigation';
 import { hasUnsavedIndicatorSettingsChanges } from '@/features/app/indicatorSettingsDraftGuard';
 import { useDraggableFloatingWindow } from './common/useDraggableFloatingWindow';
 import { ColorToolbox } from './common/ColorToolbox';
+import { DialogShell } from './common/DialogShell';
 
 export interface IndicatorSettingsDialogProps {
   indicator: OverlayIndicator;
@@ -254,7 +255,7 @@ export function IndicatorSettingsDialog({ indicator, allIndicators = [], sourceB
         onKeyDown={handleDialogKeyDown}
         style={embeddedPanelStyle}
       >
-        {content}
+        <DialogShell>{content}</DialogShell>
       </div>
     );
   }
@@ -2018,7 +2019,7 @@ const embeddedPanelStyle: React.CSSProperties = {
   display: 'flex',
   flexDirection: 'column',
   background: 'var(--bg2)',
-  overflow: 'auto',
+  overflow: 'hidden',
 };
 
 const clearBackdropStyle: React.CSSProperties = {
@@ -2221,7 +2222,6 @@ const inputStyle: React.CSSProperties = {
   background: 'var(--control-bg)',
   color: 'var(--text)',
   padding: '0 8px',
-  outline: 'none',
 };
 
 const selectFieldStyle: React.CSSProperties = {
@@ -2231,7 +2231,6 @@ const selectFieldStyle: React.CSSProperties = {
   background: 'var(--control-bg)',
   color: 'var(--text)',
   padding: '0 8px',
-  outline: 'none',
   fontSize: 11,
 };
 

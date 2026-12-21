@@ -68,6 +68,13 @@ import {
 import { getActiveChartTab, useChartStore } from '@/store/chartStore';
 import { useUiStore } from '@/store/uiStore';
 import { useWindowStore } from '@/store/windowStore';
+import type { ToastType } from '@/store/chartStoreTypes';
+
+// Smooth UI Phase 2 B1: notification only. The Fetch / Load & Validate / Approve
+// flow and the Approve confirmation are unchanged; this only mirrors results.
+function notifyCorporateActions(message: string, type: ToastType, title: string): void {
+  useChartStore.getState().addToast(message, type, title, { source: 'corporate-actions' });
+}
 import { chunkCorporateIdentityRecommendationIds } from '@/plugins/india-ca/corporateActions/corporateActionIdentityRecommendations';
 import { addIndiaIsoDays, indiaIsoDate } from '@/plugins/india-ca/corporateActions/corporateActionDate';
 import {
@@ -2249,6 +2256,7 @@ function UnifiedCorporateActions({
       setOfficialPreparationErrors(rowErrors);
       setOfficialPreparationComplete(result.complete);
       setStatus(result.message);
+      notifyCorporateActions(result.message, result.complete ? 'success' : 'warning', 'Load & Validate');
       // The pending queue is prepared; Dividend R1 still requires an independent read-only pass.
       // Do not mark the overall operation complete or stop the elapsed timer yet.
       setOfficialTaskProgress(result.complete && databasePath
@@ -2342,6 +2350,7 @@ function UnifiedCorporateActions({
       const message = officialCancelPreparationRef.current
         ? 'Preparation cancelled after the current check. Completed matching/check metadata may already be saved. Load & Validate again to refresh the authoritative queue before approval.'
         : getErrorMessage(error, 'Could not prepare pending imports.');
+      notifyCorporateActions(message, officialCancelPreparationRef.current ? 'warning' : 'error', 'Load & Validate');
       setOfficialPreparationComplete(false);
       setOfficialAutoApproval(null);
       setOfficialDividendPreparedScopeOutcome(null);
@@ -2671,6 +2680,7 @@ function UnifiedCorporateActions({
       if (officialFetchCancelRequested.current) throw new Error('Official fetch cancelled. Completed windows are saved; use Fetch Official to resume.');
       if (attempt.results.some(item => item.state !== 'Complete')) {
         setStatus('Check each exchange result. Retry incomplete requests or Load & Validate saved rows. Nothing was approved.');
+        notifyCorporateActions('Some exchange requests did not complete. Retry them or Load & Validate saved rows. Nothing was approved.', 'warning', 'Fetch from Officials');
         return;
       }
       const coverageSummary = forceRefresh
@@ -2679,6 +2689,9 @@ function UnifiedCorporateActions({
       setStatus(
         `${coverageSummary}Source rows ${totalRowsRead}. Added ${totalRowsInserted}, parsed ${totalRowsParsed}, unresolved ${totalRowsUnresolved}, duplicate ${totalRowsDuplicate}. Nothing was approved automatically.`,
       );
+      notifyCorporateActions(
+        `Source rows ${totalRowsRead}. Added ${totalRowsInserted}, unresolved ${totalRowsUnresolved}. Nothing was approved automatically.`,
+        'success', 'Fetch from Officials');
       setOfficialFetchLog((current) => [
         ...current,
         `All selected exchanges complete: ${totalRowsRead} source row(s).`,
@@ -2693,7 +2706,11 @@ function UnifiedCorporateActions({
         setLastSuccessfulOfficialFetch(completedRecord);
       }
     } catch (error) {
-      if (isCurrent()) setStatus(getErrorMessage(error, 'Could not fetch official corporate actions.'));
+      if (isCurrent()) {
+        const message = getErrorMessage(error, 'Could not fetch official corporate actions.');
+        setStatus(message);
+        notifyCorporateActions(message, officialFetchCancelRequested.current ? 'warning' : 'error', 'Fetch from Officials');
+      }
     } finally {
       if (isCurrent()) {
         setCorporateProgress({ progress: 0, message: '' });
@@ -3678,6 +3695,7 @@ function UnifiedCorporateActions({
       const message = `${completedApprovalSummary} Refreshed ${refreshed.affectedCount} related stored events; unrelated readiness retained. No full rescan.`;
       setStatus(message);
       publishReport({...recovery,message});
+      notifyCorporateActions(message, 'success', 'Approve Ready');
       setOfficialTaskProgress({stage:'complete',completed:refreshed.affectedCount,total:refreshed.affectedCount,
         message,startedAt,endedAt:Date.now()});
     } catch(error) {
@@ -3693,6 +3711,7 @@ function UnifiedCorporateActions({
         refreshWarning, 'Check history before a fresh Load & Validate. Do not repeat approval to refresh a chart.'].filter(Boolean).join(' ');
       publishReport({...recovery,message:failure});
       setStatus(failure);
+      notifyCorporateActions(failure, 'error', 'Approve Ready');
       setLastApprovalFailure({databasePath:confirmation.databasePath,at:new Date().toISOString(),message:failure});
       setOfficialTaskProgress((current) => current ? {...current,stage:'stopped',message:failure,endedAt:Date.now()} : null);
     } finally {

@@ -6,7 +6,16 @@ import { pluginHost } from '@/plugins/registry';
 import { onPluginEvent, syncPluginMenus } from '@/platform';
 import type { PluginEnabledMap } from '@/plugins/types';
 import { TileHeader } from '@/components/TileHeader';
-import { getAutoTileGeometry, getVisibleTileTabs } from '@/features/charts/chartAutoTileLayout';
+import { getPresetTileGeometry, getPresetVisibleTileTabs } from '@/features/charts/chartLayoutPresets';
+import { getUiPreferences, setUiPreferences, useUiPreference, whenUiPreferencesHydrated } from '@/features/app/uiPreferences';
+import {
+  WHATS_NEW_RELEASE_ID,
+  getOnboardingCompletedSteps,
+  getStartupOnboardingDecision,
+} from '@/features/app/whatsNew';
+import { WhatsNewDialog } from '@/components/WhatsNewDialog';
+import { OnboardingChecklist } from '@/components/OnboardingChecklist';
+import { applyUiDensityToElement } from '@/features/app/uiDensity';
 import { ChartToolDock } from '@/components/ChartToolDock';
 import { ChartTabs } from '@/components/ChartTabs';
 import { SheetTabs } from '@/components/SheetTabs';
@@ -150,9 +159,43 @@ export default function RootApp() {
   const activeTab = getActiveChartTab(chartTabs, activeChartTabId);
   const tileContainerRef = useRef<HTMLDivElement>(null);
   const [tileContainerWidth, setTileContainerWidth] = useState(1200);
-  const tileTabs = getVisibleTileTabs(chartTabs, activeChartTabId);
-  const tileGeometry = getAutoTileGeometry(tileTabs.length, tileContainerWidth);
+  const tilePreset = useUiPreference('tilePreset');
+  const tileTabs = getPresetVisibleTileTabs(chartTabs, activeChartTabId, tilePreset);
+  const tileGeometry = getPresetTileGeometry(tilePreset, tileTabs.length, tileContainerWidth);
   const showTiled = workspaceLayoutMode !== 'single' && maximizedChartTabId === null;
+  const uiDensity = useUiPreference('uiDensity');
+
+  useEffect(() => {
+    applyUiDensityToElement(document.documentElement, uiDensity);
+  }, [uiDensity]);
+
+  // D3: once startup is ready and eod.ui is hydrated, decide checklist vs What's New exactly once.
+  const [onboardingGateReady, setOnboardingGateReady] = useState(false);
+  const [onboardingAutoShow, setOnboardingAutoShow] = useState(false);
+  const onboardingGateRanRef = useRef(false);
+  useEffect(() => {
+    if (initStatus !== 'ready' || onboardingGateRanRef.current) return;
+    onboardingGateRanRef.current = true;
+    void whenUiPreferencesHydrated().then(() => {
+      const prefs = getUiPreferences();
+      const chart = useChartStore.getState();
+      const completed = getOnboardingCompletedSteps(prefs.onboardingCompletedSteps, {
+        hasDatabase: Boolean(chart.snapshot?.activeDatabasePath),
+        hasData: (chart.snapshot?.dbStats?.barCount ?? 0) > 0,
+        hasSymbol: chart.chartTabs.some((tab) => tab.instrument != null),
+      });
+      const decision = getStartupOnboardingDecision({
+        dismissed: prefs.onboardingDismissed,
+        completed,
+        hasDatabase: Boolean(chart.snapshot?.activeDatabasePath),
+        lastSeenReleaseId: prefs.whatsNewLastSeenVersion,
+      });
+      if (decision.whatsNew === 'show') useUiStore.getState().openWhatsNewDialog();
+      else if (decision.whatsNew === 'mark-seen') void setUiPreferences({ whatsNewLastSeenVersion: WHATS_NEW_RELEASE_ID });
+      setOnboardingAutoShow(decision.autoShowChecklist);
+      setOnboardingGateReady(true);
+    });
+  }, [initStatus]);
 
   useEffect(() => {
     const unsubscribe = onPluginEvent<string>('core', 'provider-degraded', id => {
@@ -520,6 +563,12 @@ export default function RootApp() {
         </LazyToolBoundary>
       ) : null}
       {settingsDialogOpen ? <SettingsDialog /> : null}
+      <ErrorBoundary name="WhatsNew">
+        <WhatsNewDialog />
+      </ErrorBoundary>
+      <ErrorBoundary name="OnboardingChecklist">
+        <OnboardingChecklist ready={onboardingGateReady} autoShow={onboardingAutoShow} />
+      </ErrorBoundary>
       <ErrorBoundary name="CommandPalette">
         <CommandPalette />
       </ErrorBoundary>

@@ -43,8 +43,24 @@ import { findSelectedWatchlist } from '@/features/watchlists/watchlistNavigation
 import { getActiveChartTab, useChartStore } from '@/store/chartStore';
 import { raiseOpenWindow, useWindowStore } from '@/store/windowStore';
 import { useUiStore } from '@/store/uiStore';
+import { moveRovingFocus } from '@/features/app/rovingFocus';
 import { MarketMoversPanel } from '@/features/marketMovers/MarketMoversPanel';
 import { SYMBOL_SERIES_SETTINGS_WINDOW_ID, SymbolSeriesSettingsWindow } from '@/components/SymbolSeriesSettingsWindow';
+import { ListEmptyState, SkeletonRows, focusWatchlistQuickAdd } from '@/components/FeedbackStates';
+import { openSymbolSearch } from '@/features/app/appCommandDispatch';
+import { setUiPreferences, useUiPreference } from '@/features/app/uiPreferences';
+import {
+  WATCHLIST_CHANGE_BAR_FULL_PCT,
+  WATCHLIST_CHANGE_BAR_MAX_WIDTH,
+  WATCHLIST_SPARKLINE_POINTS,
+  WATCHLIST_SPARKLINE_WIDTH,
+  buildSparklinePath,
+  computeChangeBarWidth,
+  computeChangePct,
+  formatChangePct,
+  getWatchlistRowHeight,
+  type WatchlistDensity,
+} from '@/features/watchlists/watchlistRowVisuals';
 
 import { useWorkspaceStore, type SidebarPanel } from '@/store/workspaceStore';
 
@@ -329,6 +345,7 @@ export function Sidebar({ width, collapsed, pinned, onToggleCollapse, onTogglePi
   const recentSectionRef = useRef<HTMLDivElement>(null);
   const scrollIndexBarRef = useRef<HTMLDivElement>(null);
   const watchlistListRef = useRef<HTMLDivElement>(null);
+  const watchlistQuickAddInputRef = useRef<HTMLInputElement>(null);
   const symbolScrollRafRef = useRef<number | null>(null);
   const watchlistScrollRafRef = useRef<number | null>(null);
   const [symbolScroll, setSymbolScroll] = useState({ top: 0, height: 500, recentHeight: 0 });
@@ -822,6 +839,10 @@ export function Sidebar({ width, collapsed, pinned, onToggleCollapse, onTogglePi
       .slice(0, 6);
   }, [symbolBrowserItems, watchlistQuickAddQuery]);
 
+  const watchlistDensity = useUiPreference('watchlistDensity');
+  const uiDensity = useUiPreference('uiDensity');
+  const watchlistRowHeight = getWatchlistRowHeight(watchlistDensity, uiDensity);
+
   const sortedWatchlistItems = useMemo(() => {
     if (watchlistSortOrder === 'default') return selectedWatchlistItems;
     return [...selectedWatchlistItems].sort((a, b) => {
@@ -834,7 +855,7 @@ export function Sidebar({ width, collapsed, pinned, onToggleCollapse, onTogglePi
     sortedWatchlistItems.length,
     watchlistScroll.top,
     watchlistScroll.height,
-    VIRTUAL_ROW_HEIGHT,
+    watchlistRowHeight,
   );
 
   useEffect(() => {
@@ -1038,13 +1059,18 @@ export function Sidebar({ width, collapsed, pinned, onToggleCollapse, onTogglePi
     [],
   );
 
-  const keepVirtualRowInView = useCallback((container: HTMLDivElement | null, itemIndex: number, leadingHeight = 0) => {
+  const keepVirtualRowInView = useCallback((
+    container: HTMLDivElement | null,
+    itemIndex: number,
+    leadingHeight = 0,
+    rowHeight = VIRTUAL_ROW_HEIGHT,
+  ) => {
     if (!container || itemIndex < 0) {
       return;
     }
 
-    const rowTop = leadingHeight + itemIndex * VIRTUAL_ROW_HEIGHT;
-    const rowBottom = rowTop + VIRTUAL_ROW_HEIGHT;
+    const rowTop = leadingHeight + itemIndex * rowHeight;
+    const rowBottom = rowTop + rowHeight;
     if (rowTop < container.scrollTop) {
       container.scrollTop = rowTop;
     } else if (rowBottom > container.scrollTop + container.clientHeight) {
@@ -1070,14 +1096,14 @@ export function Sidebar({ width, collapsed, pinned, onToggleCollapse, onTogglePi
   const keepWatchlistItemInView = useCallback(
     (itemIndex: number) => {
       const container = watchlistListRef.current;
-      keepVirtualRowInView(container, itemIndex);
+      keepVirtualRowInView(container, itemIndex, 0, watchlistRowHeight);
       if (container) {
         setWatchlistScroll((current) =>
           current.top === container.scrollTop ? current : { ...current, top: container.scrollTop },
         );
       }
     },
-    [keepVirtualRowInView],
+    [keepVirtualRowInView, watchlistRowHeight],
   );
 
   const handleSidebarKeyDown = useCallback(
@@ -1102,10 +1128,15 @@ export function Sidebar({ width, collapsed, pinned, onToggleCollapse, onTogglePi
         return;
       }
 
-      const resolveNextIndex = (currentIndex: number, length: number, container: HTMLDivElement | null): number => {
+      const resolveNextIndex = (
+        currentIndex: number,
+        length: number,
+        container: HTMLDivElement | null,
+        rowHeight = VIRTUAL_ROW_HEIGHT,
+      ): number => {
         if (event.key === 'Home') return 0;
         if (event.key === 'End') return length - 1;
-        const pageStep = Math.max(1, Math.floor((container?.clientHeight || 300) / VIRTUAL_ROW_HEIGHT) - 1);
+        const pageStep = Math.max(1, Math.floor((container?.clientHeight || 300) / rowHeight) - 1);
         const delta =
           event.key === 'ArrowDown'
             ? 1
@@ -1149,7 +1180,12 @@ export function Sidebar({ width, collapsed, pinned, onToggleCollapse, onTogglePi
         const currentIndex = sortedWatchlistItems.findIndex(
           (item) => activeInstrumentKey === buildInstrumentKey(item.symbol, item.exchange),
         );
-        const nextIndex = resolveNextIndex(currentIndex, sortedWatchlistItems.length, watchlistListRef.current);
+        const nextIndex = resolveNextIndex(
+          currentIndex,
+          sortedWatchlistItems.length,
+          watchlistListRef.current,
+          watchlistRowHeight,
+        );
         const nextItem = sortedWatchlistItems[nextIndex];
         if (!nextItem || nextIndex === currentIndex) {
           event.preventDefault();
@@ -1170,6 +1206,7 @@ export function Sidebar({ width, collapsed, pinned, onToggleCollapse, onTogglePi
       sortedWatchlistItems,
       displaySymbolBrowserItems,
       watchlistItemContextMenu,
+      watchlistRowHeight,
     ],
   );
 
@@ -1325,7 +1362,13 @@ export function Sidebar({ width, collapsed, pinned, onToggleCollapse, onTogglePi
         event.preventDefault();
       }}
     >
-      <div className="tab-strip-scroll" style={railStyle}>
+      <div
+        className="tab-strip-scroll"
+        style={railStyle}
+        onKeyDown={(event) => {
+          moveRovingFocus(event, '.eod-rail-btn', 'vertical');
+        }}
+      >
         <button
           type="button"
           className={isClassicLightRefined ? 'eod-rail-btn eod-refined-sidebar-control' : 'eod-rail-btn'}
@@ -1676,6 +1719,14 @@ export function Sidebar({ width, collapsed, pinned, onToggleCollapse, onTogglePi
                         <div aria-hidden="true" style={{ height: symbolRowWindow.bottomSpacer, flex: '0 0 auto' }} />
                       ) : null}
                     </div>
+                  ) : activeDatabasePath
+                    && !isDatabaseTransitioning
+                    && (isSymbolBrowserLoading || symbolBrowserLoadedDatabasePath !== activeDatabasePath) ? (
+                    <SkeletonRows label="Loading symbols..." />
+                  ) : activeDatabasePath
+                    && !isDatabaseTransitioning
+                    && !filterVisibility.allLoadedSymbolsFilteredOut ? (
+                    <ListEmptyState hint="No symbols available." onAddSymbol={openSymbolSearch} />
                   ) : (
                     <div style={emptyStateStyle}>
                       {!activeDatabasePath
@@ -1918,6 +1969,7 @@ export function Sidebar({ width, collapsed, pinned, onToggleCollapse, onTogglePi
               {selectedWatchlist && hasActiveDatabase ? (
                 <div style={{ position: 'relative', marginTop: 6, marginBottom: 4 }}>
                   <input
+                    ref={watchlistQuickAddInputRef}
                     className="sidebar-compact-input"
                     value={watchlistQuickAddQuery}
                     onChange={(e) => setWatchlistQuickAddQuery(e.target.value)}
@@ -2000,10 +2052,26 @@ export function Sidebar({ width, collapsed, pinned, onToggleCollapse, onTogglePi
               ) : null}
             </div>
             <div style={listFrameStyle}>
-              <div style={listHeaderStyle(false)}>
-                <span>Symbol</span>
-                <span style={{ fontSize: 10, color: 'var(--text-dim)' }}>
-                  {sortedWatchlistItems.length} {sortedWatchlistItems.length === 1 ? 'item' : 'items'}
+              <div style={listHeaderStyle(true)}>
+                <span>
+                  Symbol{' '}
+                  <span style={{ fontSize: 10, color: 'var(--text-dim)' }}>
+                    {sortedWatchlistItems.length} {sortedWatchlistItems.length === 1 ? 'item' : 'items'}
+                  </span>
+                </span>
+                <span role="group" aria-label="Watchlist row density" style={{ display: 'inline-flex', gap: 4 }}>
+                  {(['compact', 'comfortable'] as WatchlistDensity[]).map((density) => (
+                    <button
+                      key={density}
+                      type="button"
+                      aria-pressed={watchlistDensity === density}
+                      title={density === 'compact' ? 'Compact rows' : 'Comfortable rows'}
+                      style={watchlistDensityButtonStyle(watchlistDensity === density)}
+                      onClick={() => setUiPreferences({ watchlistDensity: density })}
+                    >
+                      {density === 'compact' ? 'Compact' : 'Comfortable'}
+                    </button>
+                  ))}
                 </span>
               </div>
               <div
@@ -2014,8 +2082,8 @@ export function Sidebar({ width, collapsed, pinned, onToggleCollapse, onTogglePi
                   const fallbackTop = event.currentTarget.scrollTop;
                   const commitScroll = (top: number) => {
                     setWatchlistScroll((current) => {
-                      const currentRow = Math.floor(current.top / VIRTUAL_ROW_HEIGHT);
-                      const nextRow = Math.floor(top / VIRTUAL_ROW_HEIGHT);
+                      const currentRow = Math.floor(current.top / watchlistRowHeight);
+                      const nextRow = Math.floor(top / watchlistRowHeight);
                       return currentRow === nextRow ? current : { ...current, top };
                     });
                   };
@@ -2043,6 +2111,8 @@ export function Sidebar({ width, collapsed, pinned, onToggleCollapse, onTogglePi
                           showSecondary={false}
                           onOpenItem={handleOpenInstrument}
                           onContextMenuItem={handleWatchlistItemContextMenu}
+                          rowHeight={watchlistRowHeight}
+                          trailing={<WatchlistRowTrailing symbol={item.symbol} exchange={item.exchange} />}
                         />
                       </div>
                     ))}
@@ -2051,7 +2121,7 @@ export function Sidebar({ width, collapsed, pinned, onToggleCollapse, onTogglePi
                     ) : null}
                   </div>
                 ) : (
-                  <div style={emptyStateStyle}>No symbols in the selected watchlist.</div>
+                  <ListEmptyState hint="No symbols in the selected watchlist." onAddSymbol={() => focusWatchlistQuickAdd(watchlistQuickAddInputRef.current)} />
                 )}
               </div>
             </div>
@@ -2401,6 +2471,8 @@ const SymbolListRow = memo(function SymbolListRow({
   showExchangeBadge,
   secondaryText,
   onContextMenuItem,
+  trailing,
+  rowHeight,
 }: {
   item: InstrumentSummary;
   active: boolean;
@@ -2411,6 +2483,8 @@ const SymbolListRow = memo(function SymbolListRow({
   showExchangeBadge?: boolean;
   secondaryText?: string;
   onContextMenuItem?: (event: React.MouseEvent<HTMLDivElement>, item: InstrumentSummary) => void;
+  trailing?: React.ReactNode;
+  rowHeight?: number;
 }) {
   const handleOpen = useCallback(() => {
     onOpenItem(item);
@@ -2434,12 +2508,12 @@ const SymbolListRow = memo(function SymbolListRow({
     <div
       className="sidebar-row-shell"
       data-active={active}
-      style={rowShellStyle(active, Boolean(onAddItem))}
+      style={rowShellStyle(active, Boolean(onAddItem), rowHeight)}
       onContextMenu={handleContextMenu}
     >
       <button
         type="button"
-        style={rowButtonStyle(showSecondary)}
+        style={rowButtonStyle(showSecondary || Boolean(trailing), rowHeight, !showSecondary && Boolean(trailing))}
         onClick={handleOpen}
         onDoubleClick={handleOpen}
         title={tooltipText}
@@ -2452,7 +2526,7 @@ const SymbolListRow = memo(function SymbolListRow({
           <span style={rowSecondaryTextStyle}>
             {secondaryText ?? item.name ?? item.exchange}
           </span>
-        ) : null}
+        ) : trailing ?? null}
       </button>
       {onAddItem ? (
         <button type="button" style={rowActionButtonStyle} onClick={handleAdd}>
@@ -2460,6 +2534,87 @@ const SymbolListRow = memo(function SymbolListRow({
         </button>
       ) : null}
     </div>
+  );
+});
+
+// Smooth UI C1: a cheap primitive key so a row only recomputes when its cached data could have changed.
+function selectWatchlistSparklineKey(
+  state: ReturnType<typeof useChartStore.getState>,
+  exchange: string,
+  symbol: string,
+): string {
+  const wantedSymbol = symbol.toUpperCase();
+  const wantedExchange = exchange.toUpperCase();
+  for (const tab of state.chartTabs) {
+    if (
+      !tab.intraday &&
+      tab.rawBars.length > 0 &&
+      tab.instrument?.symbol.toUpperCase() === wantedSymbol &&
+      tab.instrument.exchange.toUpperCase() === wantedExchange
+    ) {
+      return `tab:${tab.rawBars.length}:${tab.rawBars[tab.rawBars.length - 1]?.close ?? ''}`;
+    }
+  }
+  // The bar cache is filled by tab loads, so tab instrument/bar-count changes are the refresh signal.
+  let tabSignature = '';
+  for (const tab of state.chartTabs) {
+    tabSignature += `${tab.instrument?.exchange ?? ''}:${tab.instrument?.symbol ?? ''}:${tab.rawBars.length}|`;
+  }
+  return `cache:${state.snapshot?.activeDatabasePath ?? ''}:${tabSignature}`;
+}
+
+const WatchlistRowTrailing = memo(function WatchlistRowTrailing({
+  symbol,
+  exchange,
+}: {
+  symbol: string;
+  exchange: string;
+}) {
+  const sparklineKey = useChartStore((state) => selectWatchlistSparklineKey(state, exchange, symbol));
+  // Already-loaded bars only: peekCachedCloses never calls IPC, so an uncached symbol renders nothing.
+  const closes = useMemo(
+    () => useChartStore.getState().peekCachedCloses(exchange, symbol, WATCHLIST_SPARKLINE_POINTS),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [exchange, symbol, sparklineKey],
+  );
+  const path = useMemo(() => buildSparklinePath(closes, WATCHLIST_SPARKLINE_WIDTH, 14), [closes]);
+  const changePct = useMemo(() => computeChangePct(closes), [closes]);
+  if (!path || changePct === null) {
+    return null;
+  }
+  const direction = changePct >= 0 ? 'up' : 'down';
+  const barWidth = computeChangeBarWidth(changePct, WATCHLIST_CHANGE_BAR_FULL_PCT, WATCHLIST_CHANGE_BAR_MAX_WIDTH);
+  return (
+    <span className="watchlist-row-trailing" data-direction={direction} style={watchlistTrailingStyle} aria-hidden="true">
+      <svg
+        width={WATCHLIST_SPARKLINE_WIDTH}
+        height={14}
+        viewBox={`0 0 ${WATCHLIST_SPARKLINE_WIDTH} 14`}
+        style={watchlistSparklineStyle}
+        focusable="false"
+      >
+        <path
+          d={path}
+          fill="none"
+          stroke={direction === 'up' ? 'var(--green)' : 'var(--red)'}
+          strokeWidth={1.25}
+          strokeLinejoin="round"
+          strokeLinecap="round"
+        />
+      </svg>
+      <span style={watchlistChangeBarTrackStyle}>
+        <span
+          style={{
+            ...watchlistChangeBarFillStyle,
+            width: barWidth,
+            background: direction === 'up' ? 'var(--green)' : 'var(--red)',
+          }}
+        />
+      </span>
+      <span style={{ ...watchlistChangeTextStyle, color: direction === 'up' ? 'var(--green-text)' : 'var(--red-text)' }}>
+        {formatChangePct(changePct)}
+      </span>
+    </span>
   );
 });
 
@@ -3269,21 +3424,36 @@ const symbolListContentStyle: React.CSSProperties = {
   minWidth: 0,
 };
 
-function rowShellStyle(active: boolean, hasAction: boolean): React.CSSProperties {
+function rowShellStyle(active: boolean, hasAction: boolean, rowHeight = VIRTUAL_ROW_HEIGHT): React.CSSProperties {
   return {
     display: 'grid',
     gridTemplateColumns: hasAction ? '1fr auto' : '1fr',
     alignItems: 'stretch',
-    minHeight: 30,
+    minHeight: rowHeight,
     borderBottom: '1px solid var(--border)',
     background: active ? 'var(--accent-soft)' : 'transparent',
   };
 }
 
-function rowButtonStyle(showSecondary: boolean): React.CSSProperties {
+// Phase D QA fix: C1 trailing visuals may shrink, but never below the symbol's reserved minimum.
+// Room for a short symbol plus its exchange badge.
+export const WATCHLIST_ROW_PRIMARY_MIN_WIDTH = 96;
+
+export function rowButtonGridTemplate(showSecondary: boolean, trailingVisual = false): string {
+  if (trailingVisual) {
+    return `minmax(${WATCHLIST_ROW_PRIMARY_MIN_WIDTH}px, 1fr) minmax(0, auto)`;
+  }
+  return showSecondary ? 'minmax(0, 1fr) auto' : '1fr';
+}
+
+function rowButtonStyle(
+  showSecondary: boolean,
+  rowHeight = VIRTUAL_ROW_HEIGHT,
+  trailingVisual = false,
+): React.CSSProperties {
   return {
     display: 'grid',
-    gridTemplateColumns: showSecondary ? 'minmax(0, 1fr) auto' : '1fr',
+    gridTemplateColumns: rowButtonGridTemplate(showSecondary, trailingVisual),
     gap: 8,
     alignItems: 'center',
     padding: '0 8px',
@@ -3294,9 +3464,66 @@ function rowButtonStyle(showSecondary: boolean): React.CSSProperties {
     color: 'var(--text)',
     cursor: 'pointer',
     textAlign: 'left',
-    minHeight: 30,
+    minHeight: rowHeight,
     minWidth: 0,
     width: '100%',
+  };
+}
+
+// Smooth UI C1: watchlist row trailing visuals (theme tokens only).
+const watchlistTrailingStyle: React.CSSProperties = {
+  display: 'inline-flex',
+  alignItems: 'center',
+  gap: 6,
+  justifySelf: 'end',
+  minWidth: 0,
+  maxWidth: '100%',
+  overflow: 'hidden',
+};
+
+// Shrinks first so the % text and the symbol stay readable in narrow rows.
+const watchlistSparklineStyle: React.CSSProperties = {
+  display: 'block',
+  overflow: 'hidden',
+  flex: '0 1 auto',
+  minWidth: 0,
+};
+
+const watchlistChangeBarTrackStyle: React.CSSProperties = {
+  display: 'inline-flex',
+  justifyContent: 'flex-end',
+  flex: '0 1 auto',
+  minWidth: 0,
+  width: WATCHLIST_CHANGE_BAR_MAX_WIDTH,
+  height: 4,
+  borderRadius: 2,
+  background: 'var(--border)',
+  overflow: 'hidden',
+};
+
+const watchlistChangeBarFillStyle: React.CSSProperties = {
+  display: 'block',
+  height: '100%',
+  borderRadius: 2,
+};
+
+const watchlistChangeTextStyle: React.CSSProperties = {
+  minWidth: 46,
+  flex: '0 0 auto',
+  textAlign: 'right',
+  fontSize: 11,
+  fontVariantNumeric: 'tabular-nums',
+};
+
+function watchlistDensityButtonStyle(active: boolean): React.CSSProperties {
+  return {
+    padding: '1px 6px',
+    border: '1px solid var(--border)',
+    borderRadius: 4,
+    background: active ? 'var(--accent-soft)' : 'transparent',
+    color: active ? 'var(--text)' : 'var(--text-dim)',
+    fontSize: 10,
+    cursor: 'pointer',
   };
 }
 

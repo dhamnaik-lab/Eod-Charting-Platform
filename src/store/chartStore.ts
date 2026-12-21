@@ -156,7 +156,17 @@ export type {
   Timeframe,
   ToastMessage,
   ToastType,
+  NotificationSource,
+  ToastAction,
+  ToastOptions,
 } from '@/store/chartStoreTypes';
+import {
+  addNotification,
+  clearNotificationHistory as clearNotificationHistoryState,
+  createNotification,
+  dismissToast,
+  markAllNotificationsRead,
+} from '@/features/app/notificationCenter';
 
 let autosaveTimer: ReturnType<typeof setTimeout> | null = null;
 let workspaceAutosaveQueue: WorkspaceAutosaveQueue | null = null;
@@ -447,13 +457,16 @@ export const useChartStore = create<ChartStoreState>((set, get, store) => {
   },
   workspaceAutosaveError: null,
   toasts: [],
-  addToast: (message, type = 'info', title) => {
-    const id = crypto.randomUUID();
-    set((state) => ({ toasts: [...state.toasts, { id, message, type, title }] }));
-    // Auto remove after 5s
-    setTimeout(() => get().removeToast(id), 5000);
+  notificationHistory: [],
+  notificationUnreadCount: 0,
+  // Auto-dismiss timing lives in ToastContainer (hover pauses it; errors persist until dismissed).
+  addToast: (message, type = 'info', title, options) => {
+    const toast = createNotification(crypto.randomUUID(), message, type, title, options);
+    set((state) => addNotification(state, toast));
   },
-  removeToast: (id) => set((state) => ({ toasts: state.toasts.filter((t) => t.id !== id) })),
+  removeToast: (id) => set((state) => dismissToast(state, id)),
+  markNotificationsRead: () => set((state) => markAllNotificationsRead(state)),
+  clearNotificationHistory: () => set((state) => clearNotificationHistoryState(state)),
   setLayoutMode: chartTabSession.setLayoutMode,
   saveCurrentAsSheet: chartTabSession.saveCurrentAsSheet,
   loadSheet: chartTabSession.loadSheet,
@@ -698,6 +711,24 @@ export const useChartStore = create<ChartStoreState>((set, get, store) => {
   setSymbolExchangeFilter: chartSearch.setSymbolExchangeFilter,
   setSymbolSeriesFilter: chartSearch.setSymbolSeriesFilter,
   refreshSymbolBrowser: chartSearch.refreshSymbolBrowser,
+  peekCachedCloses: (exchange, symbol, maxCount) => {
+    const wantedSymbol = symbol.trim().toUpperCase();
+    const wantedExchange = exchange.trim().toUpperCase();
+    const limitCount = Math.max(0, Math.floor(maxCount));
+    if (!wantedSymbol || limitCount === 0) return [];
+    // Smooth UI C1: already-loaded daily bars only (open tabs, then the instrument cache); never fetches.
+    for (const tab of get().chartTabs) {
+      if (
+        !tab.intraday &&
+        tab.rawBars.length > 0 &&
+        tab.instrument?.symbol.toUpperCase() === wantedSymbol &&
+        tab.instrument.exchange.toUpperCase() === wantedExchange
+      ) {
+        return tab.rawBars.slice(-limitCount).map((bar) => bar.close);
+      }
+    }
+    return instrumentDataCache.peekLatestCloses?.(exchange, symbol, limitCount) ?? [];
+  },
   setHoverBar: (bar, tabId) => {
     const state = get();
     const tab = state.chartTabs.find(value => value.id === (tabId ?? state.activeChartTabId));

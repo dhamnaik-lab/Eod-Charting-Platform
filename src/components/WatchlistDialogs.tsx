@@ -153,7 +153,6 @@ const inputStyle: CSSProperties = {
   background: 'var(--control-bg)',
   color: 'var(--text)',
   padding: '0 12px',
-  outline: 'none',
 };
 
 const actionsStyle: CSSProperties = {

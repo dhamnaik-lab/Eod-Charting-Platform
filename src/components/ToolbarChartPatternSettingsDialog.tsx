@@ -845,6 +845,5 @@ const selectStyle: CSSProperties = {
   borderRadius: 'calc(var(--control-radius) - 1px)',
   fontSize: 11,
   fontWeight: 600,
-  outline: 'none',
   cursor: 'pointer',
 };

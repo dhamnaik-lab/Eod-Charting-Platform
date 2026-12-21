@@ -25,6 +25,12 @@ import {
 } from '@/features/workspace/databaseSettingsService';
 import { ErrorBoundary } from '@/components/ErrorBoundary';
 import { FloatingWindow } from '@/components/FloatingWindow';
+import {
+  DialogFooter,
+  DialogShell,
+  dialogPrimaryButtonStyle,
+  dialogSecondaryButtonStyle,
+} from '@/components/common/DialogShell';
 import { ColorToolboxRow } from '@/components/common/ColorToolbox';
 import {
   DNN_TREND_PLUGIN_ID,
@@ -56,6 +62,8 @@ import {
   setPluginEnabled,
 } from '@/plugins/registry';
 import { GANN_PRICE_TIME_PLUGIN_ID } from '@/plugins/analysis/gannPriceTime/gannPlugin';
+import { mergeUiPreferences, setUiPreferences, useUiPreference } from '@/features/app/uiPreferences';
+import { normalizeUiDensity, UI_DENSITY_OPTIONS } from '@/features/app/uiDensity';
 import { CORE_EOD_SCANNER_PLUGIN_ID } from '@/plugins/scanner/scannerPlugin';
 import {
   discoverAndLoadExternalPlugins,
@@ -157,6 +165,7 @@ export function SettingsDialog() {
   const [availableBackends, setAvailableBackends] = useState<string[]>([]);
   const [availableExchanges, setAvailableExchanges] = useState<string[]>([]);
   const [settings, setSettings] = useState<AppSettings | null>(null);
+  const uiDensity = useUiPreference('uiDensity');
   const [loadedTheme, setLoadedTheme] = useState<AppThemeSelectionId | null>(null);
   const [databaseDefaultPriceMode, setDatabaseDefaultPriceMode] =
     useState<DatabaseDefaultPriceMode>('adjusted');
@@ -390,6 +399,19 @@ export function SettingsDialog() {
     applyAppTheme(nextTheme);
   };
 
+  const handleUiDensityChange = (value: string) => {
+    const nextDensity = normalizeUiDensity(value);
+    void setUiPreferences({ uiDensity: nextDensity });
+    // Keep the draft in step so a later Save does not write back the previous density.
+    setSettings((current) =>
+      current
+        ? {
+            ...current,
+            pluginConfigurations: mergeUiPreferences(current.pluginConfigurations, { uiDensity: nextDensity }),
+          }
+        : current,
+    );
+  };
   const handlePluginToggle = (pluginId: string, enabled: boolean) => {
     if (pluginId === DNN_TREND_PLUGIN_ID && enabled && dnnSourceState.status !== 'valid') {
       setStatus('Select and validate a DNN prediction source before enabling the plugin.');
@@ -594,6 +616,19 @@ export function SettingsDialog() {
 
   return (
     <FloatingWindow id={SETTINGS_WINDOW_ID} onClose={handleClose}>
+      <DialogShell
+        scroll={false}
+        footer={(
+          <DialogFooter
+            secondary={<button type="button" style={dialogSecondaryButtonStyle} onClick={handleClose}>Cancel</button>}
+            primary={(
+              <button type="button" style={dialogPrimaryButtonStyle} onClick={handleSave} disabled={busy}>
+                Save Changes
+              </button>
+            )}
+          />
+        )}
+      >
       <div style={bodyStyle}>
         <nav style={navigationStyle} aria-label="Application settings sections">
           {SETTINGS_NAV_GROUPS.map((group) => (
@@ -696,6 +731,22 @@ export function SettingsDialog() {
               ))}
             </select>
             <div style={hintStyle}>Themes apply instantly. Save changes to keep this one.</div>
+          </div>
+          <div style={fieldStyle}>
+            <label style={labelStyle} htmlFor="settings-ui-density">UI density</label>
+            <select
+              id="settings-ui-density"
+              style={inputStyle}
+              value={uiDensity}
+              onChange={(e) => handleUiDensityChange(e.target.value)}
+            >
+              {UI_DENSITY_OPTIONS.map((option) => (
+                <option key={option.id} value={option.id}>
+                  {option.label}
+                </option>
+              ))}
+            </select>
+            <div style={hintStyle}>Compact, Normal or Large text and control sizes. Applies and saves instantly.</div>
           </div>
           <div style={fieldStyle}>
             <label style={labelStyle}>Default Exchange</label>
@@ -1034,13 +1085,7 @@ export function SettingsDialog() {
         {status && <div style={statusStyle(status.includes('Failed'))}>{status}</div>}
         </div>
       </div>
-
-      <div style={footerStyle}>
-        <button style={secondaryButtonStyle} onClick={handleClose}>Cancel</button>
-        <button style={primaryButtonStyle} onClick={handleSave} disabled={busy}>
-          Save Changes
-        </button>
-      </div>
+      </DialogShell>
     </FloatingWindow>
   );
 }
@@ -1279,25 +1324,6 @@ const dnnSummaryGridStyle: React.CSSProperties = {
   borderRadius: 4,
   color: 'var(--text-dim)',
   fontSize: 12,
-};
-
-const footerStyle: React.CSSProperties = {
-  padding: '16px 20px',
-  borderTop: '1px solid var(--border)',
-  display: 'flex',
-  justifyContent: 'flex-end',
-  gap: 12,
-  backgroundColor: 'var(--bg2)',
-};
-
-const primaryButtonStyle: React.CSSProperties = {
-  background: 'var(--control-bg-hover)',
-  color: 'var(--text)',
-  border: '1px solid var(--accent)',
-  borderRadius: 4,
-  padding: '8px 16px',
-  fontWeight: 600,
-  cursor: 'pointer',
 };
 
 const secondaryButtonStyle: React.CSSProperties = {

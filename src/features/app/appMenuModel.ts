@@ -46,6 +46,10 @@ export interface AppMenuBarState {
   includeDividendAdjustments: boolean;
   includeRightsAdjustments: boolean;
   layoutMode: string;
+  /** D1 fixed tile preset (eod.ui preference); omitted or 'auto' means the Auto-Tile grid. */
+  tilePreset?: string;
+  /** D2 app-wide density (eod.ui preference); omitted means 'normal'. */
+  uiDensity?: string;
   sidebarVisible: boolean;
   ohlcvBarVisible: boolean;
   statusBarVisible: boolean;
@@ -322,7 +326,21 @@ export function buildAppMenuBar(
       label: 'Layout Mode',
       items: [
         { kind: 'command', id: 'layout-single', label: 'Single', command: 'menu:setLayoutMode', payload: 'single', checked: state.layoutMode === 'single' },
-        { kind: 'command', id: 'layout-tile', label: 'Auto-Tile', command: 'menu:setLayoutMode', payload: 'tile', checked: state.layoutMode === 'tile' },
+        { kind: 'command', id: 'layout-tile', label: 'Auto-Tile', command: 'menu:setLayoutMode', payload: 'tile', checked: state.layoutMode === 'tile' && (state.tilePreset ?? 'auto') === 'auto' },
+        { kind: 'separator', id: 'sep-layout-presets' },
+        { kind: 'command', id: 'layout-preset-2x1', label: 'Preset: 2 × 1 (side by side)', command: 'menu:applyLayoutPreset', payload: '2x1', checked: state.layoutMode === 'tile' && state.tilePreset === '2x1' },
+        { kind: 'command', id: 'layout-preset-1x2', label: 'Preset: 1 × 2 (stacked)', command: 'menu:applyLayoutPreset', payload: '1x2', checked: state.layoutMode === 'tile' && state.tilePreset === '1x2' },
+        { kind: 'command', id: 'layout-preset-2x2', label: 'Preset: 2 × 2 grid', command: 'menu:applyLayoutPreset', payload: '2x2', checked: state.layoutMode === 'tile' && state.tilePreset === '2x2' },
+      ],
+    },
+    {
+      kind: 'submenu',
+      id: 'ui-density',
+      label: 'UI Density',
+      items: [
+        { kind: 'command', id: 'ui-density-compact', label: 'Compact', command: 'menu:setUiDensity', payload: 'compact', checked: state.uiDensity === 'compact' },
+        { kind: 'command', id: 'ui-density-normal', label: 'Normal', command: 'menu:setUiDensity', payload: 'normal', checked: (state.uiDensity ?? 'normal') === 'normal' },
+        { kind: 'command', id: 'ui-density-large', label: 'Large', command: 'menu:setUiDensity', payload: 'large', checked: state.uiDensity === 'large' },
       ],
     },
     { kind: 'separator', id: 'sep-view-fullscreen' },
@@ -350,6 +368,8 @@ export function buildAppMenuBar(
   const helpItems: AppMenuItem[] = [
     { kind: 'command', id: 'help-faq', label: 'FAQ', command: 'menu:openFaq' },
     { kind: 'command', id: 'help-shortcuts', label: 'Keyboard Shortcuts', command: 'menu:openKeyboardShortcuts' },
+    { kind: 'command', id: 'help-whats-new', label: "What's New", command: 'menu:openWhatsNew' },
+    { kind: 'command', id: 'help-getting-started', label: 'Getting Started Checklist', command: 'menu:openOnboarding' },
     { kind: 'separator', id: 'sep-help-about' },
     { kind: 'command', id: 'help-about', label: 'About EOD Chart', command: 'menu:about' },
   ];

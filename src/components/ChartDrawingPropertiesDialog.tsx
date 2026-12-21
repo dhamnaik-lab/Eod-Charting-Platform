@@ -953,7 +953,6 @@ export function ChartDrawingPropertiesDialog({
                     border: '1px solid var(--accent)',
                     borderRadius: 3,
                     padding: '0 6px',
-                    outline: 'none',
                     width: 130,
                   }}
                 />
@@ -999,7 +998,6 @@ export function ChartDrawingPropertiesDialog({
                     border: '1px solid var(--border)',
                     borderRadius: 3,
                     padding: '0 4px',
-                    outline: 'none',
                     maxWidth: 150,
                   }}
                 >
@@ -1343,7 +1341,6 @@ const advancedCompactInputStyle: CSSProperties = {
   background: 'var(--bg2)',
   color: 'var(--text)',
   padding: '0 6px',
-  outline: 'none',
   fontSize: 11,
 };
 
@@ -1598,7 +1595,6 @@ const propertyInputStyle: CSSProperties = {
   background: 'var(--control-bg)',
   color: 'var(--text)',
   padding: '0 8px',
-  outline: 'none',
 };
 
 const colorPickerWrapStyle: CSSProperties = {

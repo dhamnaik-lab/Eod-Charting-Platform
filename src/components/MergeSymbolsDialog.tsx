@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { getDesktopApi, type MergeSymbolsInput } from '@/platform';
 import { FloatingWindow } from '@/components/FloatingWindow';
+import { DialogFooter, DialogShell } from '@/components/common/DialogShell';
 import { useWindowStore } from '@/store/windowStore';
 
 
@@ -163,7 +164,28 @@ export function MergeSymbolsDialog({
 
   return (
     <FloatingWindow id={MERGE_SYMBOLS_WINDOW_ID} onClose={handleClose}>
-      <div style={utilityDialogLayoutStyle}>
+      <DialogShell
+        bodyStyle={mergeSymbolsBodyStyle}
+        footer={
+          <DialogFooter
+            secondary={
+              <button type="button" style={modalButtonStyle} onClick={handleClose}>
+                Cancel
+              </button>
+            }
+            primary={
+              <button
+                type="button"
+                style={primaryButtonStyle}
+                onClick={() => void applyMerge()}
+                disabled={!canSubmitMergeSymbolsForm(form, hasDatabase, busy)}
+              >
+                OK
+              </button>
+            }
+          />
+        }
+      >
         <div style={utilityFormColumnStyle}>
           <div style={utilityFormGridStyle}>
             <div style={utilityFieldLabelStyle}>Destination:</div>
@@ -244,20 +266,7 @@ export function MergeSymbolsDialog({
             {status || 'Merge EOD history from one symbol into another. Destination is the symbol you want to keep.'}
           </div>
         </div>
-        <div style={utilityButtonStackStyle}>
-          <button
-            type="button"
-            style={primaryButtonStyle}
-            onClick={() => void applyMerge()}
-            disabled={!canSubmitMergeSymbolsForm(form, hasDatabase, busy)}
-          >
-            OK
-          </button>
-          <button type="button" style={modalButtonStyle} onClick={handleClose}>
-            Cancel
-          </button>
-        </div>
-      </div>
+      </DialogShell>
     </FloatingWindow>
   );
 }
@@ -289,11 +298,8 @@ const primaryButtonStyle: React.CSSProperties = {
   color: 'var(--text)',
 };
 
-const utilityDialogLayoutStyle: React.CSSProperties = {
-  display: 'grid',
-  gridTemplateColumns: 'minmax(0, 1fr) 88px',
-  gap: 14,
-  alignItems: 'start',
+const mergeSymbolsBodyStyle: React.CSSProperties = {
+  padding: 'var(--dialog-pad)',
 };
 
 const utilityFormColumnStyle: React.CSSProperties = {
@@ -352,13 +358,6 @@ const checkboxRowStyle: React.CSSProperties = {
 const utilityCheckboxRowStyle: React.CSSProperties = {
   ...checkboxRowStyle,
   fontSize: 13,
-};
-
-const utilityButtonStackStyle: React.CSSProperties = {
-  display: 'flex',
-  flexDirection: 'column',
-  gap: 8,
-  alignSelf: 'start',
 };
 
 const utilityStatusStyle: React.CSSProperties = {

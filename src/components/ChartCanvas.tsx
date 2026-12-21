@@ -55,6 +55,11 @@ import {
 } from '@/engine/types';
 import { getActiveChartTab, useChartStore } from '@/store/chartStore';
 import { useUiStore, type ScannerChartOverlay } from '@/store/uiStore';
+import { runAppCommand } from '@/features/app/appCommandDispatch';
+import { ChartEmptyState, ChartLoadingSkeleton } from './FeedbackStates';
+import { CrosshairDataPanel, type CrosshairDataPanelHandle } from './CrosshairDataPanel';
+import { useUiPreference } from '@/features/app/uiPreferences';
+import { getDrawingToolLabel } from '@/features/charts/drawingToolLabels';
 import { buildScannerPatternDrawingOverlay, clusterScannerPatternMapEntries, type ScannerPatternMapEntry } from '@/features/scanner/scannerPatternMap';
 import {
   buildExplorerScannerChartOverlay,
@@ -202,6 +207,8 @@ export function ChartCanvas({
   const scannerPatternMapRef = useRef(useUiStore.getState().scannerPatternMap);
   const latestInstrumentRef = useRef<InstrumentKey | null>(instrument);
   const latestBarsRef = useRef<OHLCBar[]>(bars);
+  const crosshairDataPanelRef = useRef<CrosshairDataPanelHandle | null>(null);
+  const crosshairDataPanelEnabled = useUiPreference('crosshairDataPanel');
   // IEOD-01 I7: the tab's daily bars and time frame, for alert lines moved on an intraday chart.
   const latestDailyBarsRef = useRef<readonly OHLCBar[]>([]);
   const latestTimeframeRef = useRef<ChartTimeframe>('D');
@@ -1232,6 +1239,7 @@ export function ChartCanvas({
             ? event.crosshair.barIndex
             : null;
         setLegendBarIndex((current) => (current === nextLegendBarIndex ? current : nextLegendBarIndex));
+        crosshairDataPanelRef.current?.update(event.crosshair);
         const nextHoverBar = event.crosshair?.visible ? event.crosshair.bar ?? null : null;
         const nextDate = nextHoverBar?.date ?? null;
         if (latestHoverBarDateRef.current !== nextDate) {
@@ -2303,19 +2311,12 @@ export function ChartCanvas({
           />
         ) : null}
         {loading ? (
-          <div
-            style={{
-              position: 'absolute',
-              inset: 0,
-              display: 'grid',
-              placeItems: 'center',
-              background: 'var(--overlay-bg)',
-              color: 'var(--text)',
-              fontSize: 12,
-            }}
-          >
-            Loading {instrument ? `${instrument.exchange}:${instrument.symbol}` : 'symbol'}...
-          </div>
+          <ChartLoadingSkeleton
+            label={`Loading ${instrument ? `${instrument.exchange}:${instrument.symbol}` : 'symbol'}...`}
+          />
+        ) : null}
+        {!loading && instrument && bars.length === 0 && !intradayNotice ? (
+          <ChartEmptyState symbol={instrument.symbol} onCommand={runAppCommand} />
         ) : null}
         {dropActive ? (
           <div style={dropHintStyle}>
@@ -2358,6 +2359,15 @@ export function ChartCanvas({
           secondaryLegendExpanded={priceLegendExpanded}
           onSecondaryLegendExpandedChange={setPriceLegendExpanded}
         />
+        {crosshairDataPanelEnabled ? (
+          <CrosshairDataPanel
+            ref={crosshairDataPanelRef}
+            bars={bars}
+            overlays={overlays}
+            axisWidth={layout.axisWidth}
+            leftAxisWidth={layout.leftAxisWidth}
+          />
+        ) : null}
         {showPatternExplorer ? (
           <HistoricalPatternExplorer
             episodes={explorerEpisodes}
@@ -3957,111 +3967,6 @@ function clampAxisSettingsTop(localY: number, priceHeight: number): number {
   const minTop = 10;
   const maxTop = Math.max(minTop, priceHeight - 32);
   return Math.max(minTop, Math.min(maxTop, localY - buttonHalfHeight));
-}
-
-function getDrawingToolLabel(tool: DrawingTool): string {
-  switch (tool) {
-    case 'cursor':
-      return 'Cursor';
-    case 'crosshair':
-      return 'Crosshair';
-    case 'hline':
-      return 'Horizontal Line';
-    case 'vline':
-      return 'Vertical Line';
-    case 'trendline':
-      return 'Trend Line';
-    case 'extendedLine':
-      return 'Extended Line';
-    case 'horizontalRay':
-      return 'Horizontal Ray';
-    case 'crossLine':
-      return 'Cross Line';
-    case 'infoLine':
-      return 'Info Line';
-    case 'trendAngle':
-      return 'Trend Angle';
-    case 'priceRange':
-      return 'Price Range';
-    case 'dateRange':
-      return 'Date Range';
-    case 'regressionTrend':
-      return 'Regression Trend';
-    case 'fibTimeZone':
-      return 'Fib Time Zone';
-    case 'fibCircles':
-      return 'Fib Circles';
-    case 'fibArcs':
-      return 'Fib Speed Resistance Arcs';
-    case 'gannBox':
-      return 'Gann Box';
-    case 'circle':
-      return 'Circle';
-    case 'ellipse':
-      return 'Ellipse';
-    case 'forecast':
-      return 'Forecast';
-    case 'arrowMarker':
-      return 'Arrow Marker';
-    case 'arrowUp':
-      return 'Arrow Up';
-    case 'arrowDown':
-      return 'Arrow Down';
-    case 'flatChannel':
-      return 'Flat Top / Bottom';
-    case 'disjointChannel':
-      return 'Disjoint Channel';
-    case 'triangle':
-      return 'Triangle';
-    case 'rotatedRect':
-      return 'Rotated Rectangle';
-    case 'arc':
-      return 'Arc';
-    case 'andrewsPitchfork':
-      return "Andrews' Pitchfork";
-    case 'schiffPitchfork':
-      return 'Schiff Pitchfork';
-    case 'modifiedSchiffPitchfork':
-      return 'Modified Schiff Pitchfork';
-    case 'insidePitchfork':
-      return 'Inside Pitchfork';
-    case 'trendFibExtension':
-      return 'Trend-Based Fib Extension';
-    case 'fibChannel':
-      return 'Fibonacci Channel';
-    case 'fibTimeExtension':
-      return 'Trend-Based Fib Time';
-    case 'fibWedge':
-      return 'Fib Wedge';
-    case 'pitchfan':
-      return 'Pitchfan';
-    case 'longPosition':
-      return 'Long Position';
-    case 'shortPosition':
-      return 'Short Position';
-    case 'projection':
-      return 'Projection';
-    case 'ray':
-      return 'Ray';
-    case 'arrow':
-      return 'Arrow';
-    case 'rect':
-      return 'Rectangle';
-    case 'text':
-      return 'Text';
-    case 'channel':
-      return 'Parallel Channel';
-    case 'fib':
-      return 'Fib Retracement';
-    case 'fibExtension':
-      return 'Fib Projection (Legacy)';
-    case 'fibFan':
-      return 'Fib Fan';
-    case 'gann':
-      return 'Gann Fan';
-    default:
-      return 'Tool';
-  }
 }
 
 function getDrawingLabel(drawing: ChartDrawing): string {

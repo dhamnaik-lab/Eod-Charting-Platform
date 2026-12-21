@@ -4,6 +4,8 @@ import { useUiStore } from '@/store/uiStore';
 import { pluginHost } from '@/plugins/registry';
 import { getDesktopShellApi } from '@/platform/shell';
 import { dispatchMenuCommand } from '@/features/app/menuCommandRouter';
+import { moveRovingFocus } from '@/features/app/rovingFocus';
+import { useUiPreference } from '@/features/app/uiPreferences';
 import { TitleBarThemeSwitcher } from './TitleBarThemeSwitcher';
 import {
   buildAppMenuBar,
@@ -22,6 +24,8 @@ export function AppTitleBar() {
   const includeDividendAdjustments = useChartStore((state) => state.includeDividendAdjustments);
   const includeRightsAdjustments = useChartStore((state) => state.includeRightsAdjustments);
   const workspaceLayoutMode = useChartStore((state) => state.workspaceLayoutMode);
+  const tilePreset = useUiPreference('tilePreset');
+  const uiDensity = useUiPreference('uiDensity');
   const chartEventVisibility = useChartStore((state) => state.chartEventVisibility);
 
   const sidebarVisible = useUiStore((state) => state.uiFlags.sidebarVisible);
@@ -106,6 +110,8 @@ export function AppTitleBar() {
           includeDividendAdjustments,
           includeRightsAdjustments,
           layoutMode: workspaceLayoutMode,
+          tilePreset,
+          uiDensity,
           sidebarVisible,
           ohlcvBarVisible,
           statusBarVisible,
@@ -127,6 +133,8 @@ export function AppTitleBar() {
       includeDividendAdjustments,
       includeRightsAdjustments,
       workspaceLayoutMode,
+      tilePreset,
+      uiDensity,
       sidebarVisible,
       ohlcvBarVisible,
       statusBarVisible,
@@ -158,7 +166,9 @@ export function AppTitleBar() {
     const handleKeyDown = (event: KeyboardEvent) => {
       if (event.key === 'Escape') {
         event.preventDefault();
+        const openIndex = menus.findIndex((menu) => menu.id === openMenuId);
         closeMenus();
+        headerRef.current?.querySelectorAll<HTMLElement>('.app-menubar-trigger')[openIndex]?.focus();
         return;
       }
       if (event.key === 'ArrowRight' || event.key === 'ArrowLeft') {
@@ -368,7 +378,17 @@ export function AppTitleBar() {
           </svg>
         </div>
 
-        <nav className="app-menubar" role="menubar" aria-label="Application menu">
+        <nav
+          className="app-menubar"
+          role="menubar"
+          aria-label="Application menu"
+          onKeyDown={(event) => {
+            // While a menu is open the window handler owns Left/Right (switches menus).
+            if (openMenuId === null) {
+              moveRovingFocus(event, '.app-menubar-trigger', 'horizontal');
+            }
+          }}
+        >
           {menus.map((menu) => {
             const isOpen = openMenuId === menu.id;
             return (
@@ -393,7 +413,18 @@ export function AppTitleBar() {
                   {menu.label}
                 </button>
                 {isOpen ? (
-                  <div className="app-menu-dropdown" role="menu" aria-label={menu.label}>
+                  <div
+                    className="app-menu-dropdown"
+                    role="menu"
+                    aria-label={menu.label}
+                    onKeyDown={(event) => {
+                      moveRovingFocus(
+                        event,
+                        ':scope > .app-menu-item, :scope > .app-menu-submenu-wrap > .app-menu-item',
+                        'vertical',
+                      );
+                    }}
+                  >
                     {renderMenuItems(menu.items)}
                   </div>
                 ) : null}

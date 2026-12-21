@@ -18,6 +18,7 @@ import { useChartStore } from '@/store/chartStore';
 import { useUiStore } from '@/store/uiStore';
 import { useWindowStore } from '@/store/windowStore';
 import { FloatingWindow } from '@/components/FloatingWindow';
+import { DialogShell } from '@/components/common/DialogShell';
 import { useActionConfirmation } from '@/components/common/useActionConfirmation';
 import { pluginHost } from '@/plugins/hostRuntime';
 
@@ -723,7 +724,7 @@ function DailyImport({ embedded }: { embedded: DailyImportPanelProps | null }) {
   if (isEmbedded) return body;
   return (
     <FloatingWindow id={IMPORT_CSV_WINDOW_ID} onClose={handleClose}>
-      {body}
+      <DialogShell scroll={false}>{body}</DialogShell>
     </FloatingWindow>
   );
 }

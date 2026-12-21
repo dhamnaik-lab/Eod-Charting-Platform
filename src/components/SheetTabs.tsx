@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type CSSProperties } from 'react';
 
+import { moveRovingFocus } from '@/features/app/rovingFocus';
 import { useChartStore } from '@/store/chartStore';
 import type { Sheet } from '@/store/chartStoreTypes';
 
@@ -62,7 +63,16 @@ export function SheetTabs({ tabId, inline = false }: SheetTabsProps) {
   const saveCurrentAsSheet = useChartStore((state) => state.saveCurrentAsSheet);
   const sheetBarRef = useRef<HTMLDivElement | null>(null);
   const popoverRef = useRef<HTMLDivElement | null>(null);
+  const popoverReturnFocusRef = useRef<HTMLElement | null>(null);
   const [sheetDialog, setSheetDialog] = useState<SheetDialogState | null>(null);
+
+  const restorePopoverTriggerFocus = () => {
+    const trigger = popoverReturnFocusRef.current;
+    popoverReturnFocusRef.current = null;
+    if (trigger?.isConnected) {
+      trigger.focus();
+    }
+  };
 
   useEffect(() => {
     if (!sheetDialog) {
@@ -78,6 +88,7 @@ export function SheetTabs({ tabId, inline = false }: SheetTabsProps) {
       if (event.key === 'Escape') {
         event.preventDefault();
         setSheetDialog(null);
+        restorePopoverTriggerFocus();
       }
     };
     window.addEventListener('mousedown', onMouseDown);
@@ -92,12 +103,14 @@ export function SheetTabs({ tabId, inline = false }: SheetTabsProps) {
     return null;
   }
 
-  const resolvePopoverPosition = (): SheetPopoverPosition =>
-    computeSheetPopoverPosition(
+  const resolvePopoverPosition = (): SheetPopoverPosition => {
+    popoverReturnFocusRef.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    return computeSheetPopoverPosition(
       sheetBarRef.current?.getBoundingClientRect() ?? null,
       window.innerWidth,
       window.innerHeight,
     );
+  };
 
   const focusTab = () => {
     activateChartTab(tabId);
@@ -145,6 +158,7 @@ function formatSheetLabel(name: string): string {
 
   const closeDialog = () => {
     setSheetDialog(null);
+    restorePopoverTriggerFocus();
   };
 
   const handleSubmitSheetName = () => {
@@ -179,14 +193,20 @@ function formatSheetLabel(name: string): string {
   return (
     <>
       <div ref={sheetBarRef} style={inline ? inlineSheetBarStyle : sheetBarStyle}>
-        <div style={sheetStripStyle(inline)} className="tab-strip-scroll">
-          {sheets.map((sheet) => (
+        <div
+          style={sheetStripStyle(inline)}
+          className="tab-strip-scroll"
+          onKeyDown={(event) => {
+            moveRovingFocus(event, '.sheet-tab-activation', 'horizontal')?.scrollIntoView({ inline: 'nearest', block: 'nearest' });
+          }}
+        >
+          {sheets.map((sheet, sheetIndex) => (
             <div
               key={sheet.id}
               className="sheet-tab-activation"
               style={sheetTabStyle(sheet.id === activeSheetId, inline)}
               role="button"
-              tabIndex={0}
+              tabIndex={sheetTabRovingTabIndex(sheet.id, sheetIndex, sheets, activeSheetId)}
               aria-label={`Load sheet ${sheet.name}`}
               aria-pressed={sheet.id === activeSheetId}
               onClick={() => selectSheet(sheet.id)}
@@ -315,6 +335,17 @@ function formatSheetLabel(name: string): string {
 }
 
 // Nested Delete buttons must not activate the sheet through bubbled keydown events.
+/** A1 roving tabindex: only the active sheet (or the first sheet when none is active) is in the Tab order. */
+export function sheetTabRovingTabIndex(
+  sheetId: string,
+  sheetIndex: number,
+  sheets: readonly { id: string }[],
+  activeSheetId: string | null,
+): 0 | -1 {
+  const hasActive = activeSheetId !== null && sheets.some((sheet) => sheet.id === activeSheetId);
+  return (hasActive ? sheetId === activeSheetId : sheetIndex === 0) ? 0 : -1;
+}
+
 export function activateSheetTabOnKeyDown(
   event: { key: string; target: EventTarget; currentTarget: EventTarget; preventDefault: () => void },
   selectSheet: () => void,

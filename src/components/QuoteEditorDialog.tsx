@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { getDesktopApi, type QuoteDeleteProgressEvent, type QuoteInput, type QuoteRow } from '@/platform';
 import { useActionConfirmation } from '@/components/common/useActionConfirmation';
 import { FloatingWindow } from '@/components/FloatingWindow';
+import { DialogFooter, DialogShell } from '@/components/common/DialogShell';
 import { useWindowStore } from '@/store/windowStore';
 import { getSidebarListWindow } from '@/features/watchlists/sidebarListWindow';
 import {
@@ -661,6 +662,17 @@ export function QuoteEditorDialog({
   return (
     <FloatingWindow id={QUOTE_EDITOR_WINDOW_ID} onClose={handleClose}>
       {confirmation.dialog}
+      <DialogShell
+        scroll={false}
+        footer={
+          <DialogFooter
+            status={<span style={quoteEditorStatusTextStyle}>{quoteStatusMessage}</span>}
+            secondary={
+              quoteProgressMessage ? <span style={quoteEditorProgressTextStyle}>{quoteProgressMessage}</span> : undefined
+            }
+          />
+        }
+      >
       <div style={quoteEditorWindowBodyStyle}>
         <div style={quoteEditorLayoutStyle}>
           <div style={quoteEditorLeftPaneStyle}>
@@ -954,11 +966,8 @@ export function QuoteEditorDialog({
             </div>
           </div>
         </div>
-        <div style={quoteEditorStatusBarStyle}>
-          <span style={quoteEditorStatusTextStyle}>{quoteStatusMessage}</span>
-          {quoteProgressMessage ? <span style={quoteEditorProgressTextStyle}>{quoteProgressMessage}</span> : null}
-        </div>
       </div>
+      </DialogShell>
     </FloatingWindow>
   );
 }
@@ -1129,23 +1138,6 @@ const quoteEditorActionGridStyle: React.CSSProperties = {
   display: 'grid',
   gridTemplateColumns: 'repeat(2, minmax(0, 1fr))',
   gap: 7,
-};
-
-const quoteEditorStatusBarStyle: React.CSSProperties = {
-  display: 'flex',
-  alignItems: 'center',
-  justifyContent: 'space-between',
-  gap: 12,
-  flexShrink: 0,
-  minHeight: 34,
-  marginTop: 10,
-  padding: '0 10px',
-  border: '1px solid var(--border)',
-  background: 'var(--control-bg)',
-  color: 'var(--text-dim)',
-  fontSize: 12,
-  lineHeight: 1.35,
-  overflow: 'hidden',
 };
 
 const quoteEditorStatusTextStyle: React.CSSProperties = {

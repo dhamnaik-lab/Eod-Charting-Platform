@@ -17,6 +17,7 @@ import { useUiStore } from '@/store/uiStore';
 import { useWindowStore } from '@/store/windowStore';
 import type { PluginWindowComponentProps } from '@/plugins/types';
 import { FloatingWindow } from '@/components/FloatingWindow';
+import { DialogFooter, DialogShell } from '@/components/common/DialogShell';
 
 export function OfficialWatchlistImportDialog({ windowId, payload, onClose: closeDialog }: PluginWindowComponentProps) {
   const openRequestCount = useUiStore((state) => state.pluginWindows[windowId]?.openRequestCount ?? 0);
@@ -186,7 +187,39 @@ export function OfficialWatchlistImportDialog({ windowId, payload, onClose: clos
 
   return (
     <FloatingWindow id={windowId} onClose={handleClose}>
-      <div style={contentBodyStyle}>
+      <DialogShell
+        scroll={false}
+        footer={
+          <DialogFooter
+            status={
+              error ? (
+                <div style={errorStyle}>{error}</div>
+              ) : (
+                <div style={footerMetaStyle}>
+                  Importing creates or refreshes one source-linked watchlist per selected group.
+                </div>
+              )
+            }
+            secondary={
+              <button type="button" style={cancelButtonStyle} onClick={handleClose} disabled={isImporting}>
+                Cancel
+              </button>
+            }
+            primary={
+              <button
+                type="button"
+                style={importButtonStyle(selectedGroupIds.size > 0 && !isImporting && sourceReady)}
+                onClick={() => void handleImport()}
+                disabled={selectedGroupIds.size === 0 || isImporting || !sourceReady}
+              >
+                {isImporting
+                  ? 'Importing...'
+                  : `Import Selected${selectedGroupIds.size ? ` (${selectedGroupIds.size})` : ''}`}
+              </button>
+            }
+          />
+        }
+      >
         <div style={subtitleStyle}>
           Choose a source, preview constituents, and import one source-linked watchlist per selected group.
         </div>
@@ -292,28 +325,7 @@ export function OfficialWatchlistImportDialog({ windowId, payload, onClose: clos
           </div>
         </div>
 
-        <div style={footerStyle}>
-          <div style={footerMetaStyle}>
-            Importing creates or refreshes one source-linked watchlist per selected group.
-          </div>
-          <div style={footerActionsStyle}>
-            {error ? <div style={errorStyle}>{error}</div> : null}
-            <button type="button" style={cancelButtonStyle} onClick={handleClose} disabled={isImporting}>
-              Cancel
-            </button>
-            <button
-              type="button"
-              style={importButtonStyle(selectedGroupIds.size > 0 && !isImporting && sourceReady)}
-              onClick={() => void handleImport()}
-              disabled={selectedGroupIds.size === 0 || isImporting || !sourceReady}
-            >
-              {isImporting
-                ? 'Importing...'
-                : `Import Selected${selectedGroupIds.size ? ` (${selectedGroupIds.size})` : ''}`}
-            </button>
-          </div>
-        </div>
-      </div>
+      </DialogShell>
     </FloatingWindow>
   );
 }
@@ -329,13 +341,6 @@ function PreviewRow({ member }: { member: OfficialWatchlistMember }) {
     </div>
   );
 }
-
-const contentBodyStyle: React.CSSProperties = {
-  display: 'flex',
-  flexDirection: 'column',
-  height: '100%',
-  minHeight: 0,
-};
 
 const subtitleStyle: React.CSSProperties = {
   color: 'var(--text-dim)',
@@ -529,27 +534,9 @@ const emptyPreviewStyle: React.CSSProperties = {
   fontSize: 12,
 };
 
-const footerStyle: React.CSSProperties = {
-  display: 'flex',
-  alignItems: 'center',
-  justifyContent: 'space-between',
-  gap: 12,
-  padding: '12px 18px',
-  borderTop: '1px solid var(--border)',
-  backgroundColor: 'var(--bg3)',
-};
-
 const footerMetaStyle: React.CSSProperties = {
   color: 'var(--text-dim)',
   fontSize: 11,
-};
-
-const footerActionsStyle: React.CSSProperties = {
-  display: 'flex',
-  alignItems: 'center',
-  justifyContent: 'flex-end',
-  gap: 8,
-  flexWrap: 'wrap',
 };
 
 const errorStyle: React.CSSProperties = {
