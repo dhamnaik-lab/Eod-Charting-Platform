@@ -17,6 +17,9 @@ pub struct ReviewedImport {
     /// CA-02B price-window resolution for the verified identity. Read-only.
     #[serde(rename = "eventPriceWindow", skip_serializing_if = "Option::is_none")]
     event_price_window: Option<eod_plugin_india_ca::event_price_window::Resolution>,
+    /// CA-04: read-only dividend evaluation. Review only; grants no eligibility.
+    #[serde(rename = "dividendEvaluation", skip_serializing_if = "Option::is_none")]
+    dividend_evaluation: Option<eod_plugin_india_ca::dividend_eligibility::Evaluation>,
 }
 
 impl ReviewedImport {
@@ -210,6 +213,12 @@ pub(super) fn snapshot_with_identity(
         entry.event_price_window = folder.map(|folder| {
             event_price_window::evaluate(&tx, folder, &entry.record, &identity, &evidence)
         });
+        entry.dividend_evaluation = dividend_evaluation::evaluate(
+            &tx,
+            &entry.record,
+            &identity,
+            entry.event_price_window.as_ref(),
+        );
         entry.event_date_identity = Some(identity);
     }
     tx.commit().map_err(|e| e.to_string())?;
@@ -295,6 +304,7 @@ pub(super) fn project(
                 decision,
                 event_date_identity: None,
                 event_price_window: None,
+                dividend_evaluation: None,
             }
         })
         .collect())
@@ -410,11 +420,24 @@ mod tests {
             assert_eq!(identity["ruleVersion"], "CA_EVENT_DATE_IDENTITY_V1");
             assert_eq!(identity["financialEligibility"], "NOT_ASSESSED");
             assert_eq!(identity["priceAvailability"], "NOT_ASSESSED");
+            assert!(before.get("dividendEvaluation").is_none());
             let mut stripped = after.clone();
             stripped
                 .as_object_mut()
                 .unwrap()
                 .remove("eventDateIdentity");
+            // CA-04 adds a review-only evaluation to dividend notices on the
+            // exact-ID read. It is never eligible and leaves the decision as is.
+            if let Some(dividend) = stripped
+                .as_object_mut()
+                .unwrap()
+                .remove("dividendEvaluation")
+            {
+                assert_eq!(after["actionType"], "DIVIDEND");
+                assert_eq!(dividend["eligibleNow"], false);
+                assert_eq!(dividend["routeEnabled"], false);
+                assert_eq!(dividend["policyKey"], "B1_DIVIDEND_DEFERRAL");
+            }
             assert_eq!(&stripped, before);
         }
         assert_eq!(

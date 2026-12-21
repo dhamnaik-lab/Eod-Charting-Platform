@@ -1277,6 +1277,50 @@ export interface CorporateActionPriceWindowBar {
 }
 
 /**
+ * CA-04 read-only dividend evaluation (`CA_DIVIDEND_ELIGIBILITY_V1`).
+ * Both exchange routes are disabled and B1 deferral stays in force, so
+ * `eligibleNow` is always false. Present on exact-ID reads of dividend notices only.
+ */
+export interface CorporateActionDividendEvaluation {
+  rulesVersion: 'CA_DIVIDEND_ELIGIBILITY_V1';
+  exchange: 'NSE' | 'BSE';
+  route: 'NSE_SIMPLE_CASH_V1' | 'BSE_SIMPLE_CASH_V1';
+  routeEnabled: boolean;
+  policyKey: string;
+  policyReason: string;
+  class: 'ORDINARY' | 'INTERIM' | 'FINAL' | 'SPECIAL' | 'COMBINED' | 'INCLUSIVE_TOTAL' | 'PERCENTAGE' | 'PER_UNIT'
+    | 'NON_EQUITY' | 'UNPARSED';
+  label: 'ORDINARY_CANDIDATE' | 'PREVIOUSLY_REPRESENTED' | 'REPEATED_NOTICE' | 'CONFLICTING_AMOUNTS' | 'UNSUPPORTED'
+    | 'NEEDS_EVIDENCE';
+  primaryReason: string;
+  explanation: string;
+  nextAction: string;
+  components: Array<{ kind: string; amount: number | null; percentage: number | null }>;
+  perShareCash: number | null;
+  checks: Array<{ code: string; passed: boolean; detail: string }>;
+  sameDayPaymentIds: number[];
+  repeatedNoticeOf: number | null;
+  conflictingWith: number[];
+  wouldMeetRouteConditions: boolean;
+  eligibleNow: boolean;
+  basisFingerprint: string;
+  basis: {
+    rulesVersion: string;
+    policyKey: string;
+    route: string;
+    databaseId: string;
+    importId: number;
+    componentIds: number[];
+    perShareCash: string | null;
+    exDate: string | null;
+    identityFingerprint: string;
+    priceRouteFingerprint: string;
+    previousClose: string | null;
+    sourceRevision: string;
+  };
+}
+
+/**
  * CA-02B read-only price-window resolution for the verified event-date identity.
  * Never an approval grant or a financial eligibility result. Present on exact-ID reads only.
  */
@@ -1308,6 +1352,8 @@ export interface CorporateActionImportRow {
   decision?: CorporateActionImportDecision | null;
   /** CA-02B price-window resolution; absent on list reads and older backends. */
   eventPriceWindow?: CorporateActionEventPriceWindow | null;
+  /** CA-04 read-only dividend evaluation. Review only; never an eligibility grant. */
+  dividendEvaluation?: CorporateActionDividendEvaluation | null;
   /** CA-02A identity verification; absent on list reads and older backends. */
   eventDateIdentity?: CorporateActionEventDateIdentity | null;
   /** Fresh backend proof; never substitutes for the official source symbol. */

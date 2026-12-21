@@ -33,6 +33,7 @@ mod split_isin_price_proof;
 pub use classification_refresh::refresh_corporate_action_import_classifications;
 #[cfg(any(test, feature = "maintenance-cli"))]
 mod controlled_identity_repair;
+mod dividend_evaluation;
 mod event_date_identity;
 mod event_identity_authority;
 #[cfg(any(test, feature = "maintenance-cli"))]

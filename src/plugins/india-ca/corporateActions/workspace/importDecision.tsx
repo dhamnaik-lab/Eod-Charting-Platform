@@ -53,6 +53,44 @@ const label = (code: string) => reasons[code] ?? code;
 const identityText = (i: NonNullable<CorporateActionImportRow['eventDateIdentity']>['claimed']) =>
   [i.exchange, i.officialCode, i.symbol, i.isin, i.securityClass, i.settlementSeries].filter(Boolean).join(' · ');
 
+const dividendLabels: Record<string, string> = {
+  ORDINARY_CANDIDATE: 'Meets the measured conditions, still deferred by policy',
+  PREVIOUSLY_REPRESENTED: 'Already represented by a saved adjustment',
+  REPEATED_NOTICE: 'Repeat of a notice already counted',
+  CONFLICTING_AMOUNTS: 'Notices state different amounts',
+  UNSUPPORTED: 'Not handled by the simple cash route',
+  NEEDS_EVIDENCE: 'Evidence needed',
+};
+const dividendClasses: Record<string, string> = {
+  ORDINARY: 'Dividend', INTERIM: 'Interim dividend', FINAL: 'Final dividend', SPECIAL: 'Special dividend',
+  COMBINED: 'Several stated components', INCLUSIVE_TOTAL: 'Total that includes another component',
+  PERCENTAGE: 'Percentage of face value', PER_UNIT: 'Per-unit distribution', NON_EQUITY: 'Non-equity security',
+  UNPARSED: 'Amount not stated',
+};
+
+/** CA-04 dividend evaluation. Review only: it approves nothing and B1 deferral stays in force. */
+export function DividendEvaluationDetails({ row }: { row: CorporateActionImportRow }) {
+  const e = row.dividendEvaluation;
+  if (!e) return null;
+  const failed = e.checks.filter(c => !c.passed);
+  return <section aria-label="Dividend evaluation" style={{ overflowWrap: 'anywhere' }}>
+    <strong>Dividend review · {dividendLabels[e.label] ?? e.label}</strong>
+    <p>{e.policyReason}</p>
+    <p>{dividendClasses[e.class] ?? e.class}
+      {e.perShareCash != null ? <> · {e.perShareCash} per share</> : <> · per-share cash not established</>}
+      {' · '}{e.exchange} route {e.routeEnabled ? 'enabled' : 'not enabled'}</p>
+    {e.explanation && <p>{e.explanation}</p>}
+    {e.sameDayPaymentIds.length > 0 && <p>Separate same-day payments · imports {e.sameDayPaymentIds.join(', ')}</p>}
+    {e.repeatedNoticeOf != null && <p>Counted notice · import {e.repeatedNoticeOf}</p>}
+    {e.conflictingWith.length > 0 && <p>Conflicting notices · imports {e.conflictingWith.join(', ')}</p>}
+    {failed.length > 0 && e.label !== 'PREVIOUSLY_REPRESENTED' && <ul>
+      {failed.map(c => <li key={c.code}>{c.detail}</li>)}
+    </ul>}
+    <p>{e.nextAction}</p>
+    <div style={{ whiteSpace: 'pre-wrap' }}>{`${e.rulesVersion} · ${e.route} · basis ${e.basisFingerprint}`}</div>
+  </section>;
+}
+
 /** CA-02B price-window resolution. Explains the window; never grants eligibility. */
 export function EventPriceWindowDetails({ row }: { row: CorporateActionImportRow }) {
   const w = row.eventPriceWindow;
@@ -151,5 +189,6 @@ export function ImportDecisionDetails({ row, ready }: { row: CorporateActionImpo
     <div style={{ whiteSpace: 'pre-wrap' }}>{decisionEvidence(row)}</div>
     <EventDateIdentityDetails row={row} />
     <EventPriceWindowDetails row={row} />
+    <DividendEvaluationDetails row={row} />
   </div>;
 }

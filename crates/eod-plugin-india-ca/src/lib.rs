@@ -11,6 +11,7 @@ pub mod bse_identity_parsing;
 pub mod corporate_action_history;
 pub mod corporate_action_parsing;
 pub mod corporate_action_proof;
+pub mod dividend_eligibility;
 pub mod duplicate_date_repair;
 pub mod event_date_identity;
 pub mod event_price_window;

@@ -4,7 +4,7 @@ import type { CorporateActionImportRow } from '@/platform';
 import { pendingPresentation, summarizeCaPendingByType } from '../legacy/corporateActionAllTypeReadinessSummary';
 import { ClassicApprovalReview } from '../workspace/CorporateActionClassicWorkspace';
 import { classicSelection, groupClassicActionRows } from '../workspace/corporateActionClassicModel';
-import { decisionEvidence, EventDateIdentityDetails, EventPriceWindowDetails, historyDecisionLabel, ImportDecisionDetails } from '../workspace/importDecision';
+import { decisionEvidence, EventDateIdentityDetails, DividendEvaluationDetails, EventPriceWindowDetails, historyDecisionLabel, ImportDecisionDetails } from '../workspace/importDecision';
 import { confirmationForReview } from '../workflow/approvalConfirmation';
 import { applyReviewedCorporateActionBatches } from '../legacy/corporateActionImportOperations';
 
@@ -208,5 +208,54 @@ describe('CA-02B event price window details', () => {
       expect(html).toContain(text);
     }
     expect(html).not.toContain('Ex-date quotation');
+  });
+});
+
+describe('CA-04 dividend evaluation details', () => {
+  // FIXTURE evaluation. The amounts and import numbers are invented.
+  const evaluation = (): NonNullable<ReturnType<typeof split>['dividendEvaluation']> => ({
+    rulesVersion: 'CA_DIVIDEND_ELIGIBILITY_V1', exchange: 'NSE', route: 'NSE_SIMPLE_CASH_V1', routeEnabled: false,
+    policyKey: 'B1_DIVIDEND_DEFERRAL',
+    policyReason: 'Dividend approval is deferred under the B1 policy. This evaluation is for review only.',
+    class: 'INTERIM', label: 'NEEDS_EVIDENCE', primaryReason: 'FRESH_PRICE_BASIS',
+    explanation: 'The price window around the ex-date is not verified.',
+    nextAction: 'Supply or refresh the missing evidence, then check again.',
+    components: [{ kind: 'INTERIM', amount: 3, percentage: null }], perShareCash: 3,
+    checks: [
+      { code: 'EXACT_IDENTITY', passed: true, detail: 'The security on the ex-date is verified from dated official evidence.' },
+      { code: 'FRESH_PRICE_BASIS', passed: false, detail: 'The price window around the ex-date is not verified.' },
+    ],
+    sameDayPaymentIds: [11], repeatedNoticeOf: null, conflictingWith: [],
+    wouldMeetRouteConditions: false, eligibleNow: false, basisFingerprint: 'b'.repeat(64),
+    basis: {
+      rulesVersion: 'CA_DIVIDEND_ELIGIBILITY_V1', policyKey: 'B1_DIVIDEND_DEFERRAL', route: 'NSE_SIMPLE_CASH_V1',
+      databaseId: 'd', importId: 10, componentIds: [10, 11], perShareCash: '3.0000', exDate: '2026-08-10',
+      identityFingerprint: 'i', priceRouteFingerprint: 'r', previousClose: null, sourceRevision: 's',
+    },
+  });
+
+  it('is absent without an evaluation and explains a hold in plain words', () => {
+    const row = split();
+    expect(renderToStaticMarkup(<DividendEvaluationDetails row={row} />)).toBe('');
+    row.dividendEvaluation = evaluation();
+    const html = renderToStaticMarkup(<ImportDecisionDetails row={row} ready={false} />);
+    for (const text of ['Dividend review · Evidence needed', 'deferred under the B1 policy', 'Interim dividend',
+      '3 per share', 'NSE route not enabled', 'Separate same-day payments · imports 11',
+      'The price window around the ex-date is not verified.', 'CA_DIVIDEND_ELIGIBILITY_V1']) {
+      expect(html).toContain(text);
+    }
+    expect(html).not.toContain('verified from dated official evidence');
+  });
+
+  it('says a candidate is still deferred and a saved adjustment needs nothing more', () => {
+    const row = split();
+    row.dividendEvaluation = { ...evaluation(), label: 'ORDINARY_CANDIDATE', wouldMeetRouteConditions: true, checks: [] };
+    let html = renderToStaticMarkup(<DividendEvaluationDetails row={row} />);
+    expect(html).toContain('Meets the measured conditions, still deferred by policy');
+    expect(html).not.toMatch(/Ready|eligible now|Approve/i);
+    row.dividendEvaluation = { ...evaluation(), label: 'PREVIOUSLY_REPRESENTED', explanation: 'A saved adjustment already represents this dividend. Nothing more is needed for it.' };
+    html = renderToStaticMarkup(<DividendEvaluationDetails row={row} />);
+    expect(html).toContain('Already represented by a saved adjustment');
+    expect(html).not.toContain('<li>');
   });
 });
