@@ -33,6 +33,7 @@ mod split_isin_price_proof;
 pub use classification_refresh::refresh_corporate_action_import_classifications;
 #[cfg(any(test, feature = "maintenance-cli"))]
 mod controlled_identity_repair;
+mod event_date_identity;
 mod event_identity_authority;
 #[cfg(any(test, feature = "maintenance-cli"))]
 mod event_identity_maintenance;
@@ -733,7 +734,8 @@ pub async fn get_corporate_action_imports_by_ids(
     verify_import_lookup_database(&folder_path, &input.expected_database_path)?;
     tauri::async_runtime::spawn_blocking(move || {
         let connection = open_read_only_connection_for_folder(&folder_path)?;
-        import_decision::snapshot(&connection, |c| {
+        // CA-02A: exact reads also carry the read-only event-date identity result.
+        import_decision::snapshot_with_identity(&connection, |c| {
             read_import_rows_by_ids(c, &input.import_ids)
         })
     })

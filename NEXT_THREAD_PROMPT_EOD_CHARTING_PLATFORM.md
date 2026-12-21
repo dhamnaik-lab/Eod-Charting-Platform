@@ -79,7 +79,9 @@
 - **Completed** — [CA-01A inventory](docs/audits/2026-12-18_IST_CA_01A.md) and [CA-01B replay](docs/audits/2026-12-18_IST_CA_01B.md) offline. Historical review findings remain observations.
 - **Current** — [CA-01C decisions and confirmation receipts](docs/changes/2026-12-18_IST_CA_01C.md) are implemented. The [historical report](docs/changes/2026-12-18_IST_CA_01_EXIT.md) passed read-only Windows acceptance on the regular profile and actual database. Two native exports matched. Preserve the three actions, explicit approval, A1/B1 and raw files.
 - **Acceptance** — One authorized Load & Validate on the actual database added 11,318 scan results and returned zero Ready out of 14,895 actions. Both approval options stayed disabled. Ledger and approval links were unchanged.
-- **Next** — Owner review of PR #277. No historical corrections or CA-02 work authorized. The [remaining plan](docs/plans/2026-12-18_IST_CA_INDEPENDENT_OPERATION_PLAN.md) covers later phases.
+- **CA-01 merged** — PR #277. No historical corrections were made.
+- **Running — CA-02A (21 December)** — [Event-date identity evidence and verification](docs/changes/2026-12-21_IST_CA_02A.md) is a draft pull request from `claude/ca-02a-event-date-identity`. Read-only rules `CA_EVENT_DATE_IDENTITY_V1` and a query-only reader return `eventDateIdentity` on exact-ID reads. No schema change, no effect on Ready, receipts, A1 or B1. Linux checks passed. Awaiting CI, owner review and the Windows checklist on the actual database. Do not merge without owner approval.
+- **Next** — CA-02B (dated BSE evidence and price windows for the nine legacy numeric codes, starting with 507912), then CA-02C (mixed files and the 18 disputed TIL dates), then CA-03. None started. The [remaining plan](docs/plans/2026-12-18_IST_CA_INDEPENDENT_OPERATION_PLAN.md) covers later phases.
 
 ## Intraday data and custom time frames: phases I1 to I8, the import dialog and all four items of the design review merged; one import screen: design and phases N1 and N2 merged; charts and the symbol list after an intraday import open as a pull request (19 December 2026 IST)
 

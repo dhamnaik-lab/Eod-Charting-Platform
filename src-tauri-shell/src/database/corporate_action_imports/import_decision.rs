@@ -10,6 +10,10 @@ pub struct ReviewedImport {
     #[serde(flatten)]
     record: CorporateActionImportRow,
     decision: Option<ImportDecision>,
+    /// CA-02A identity verification. Separate from the stored decision, price
+    /// availability and eligibility; absent on list and report reads.
+    #[serde(rename = "eventDateIdentity", skip_serializing_if = "Option::is_none")]
+    event_date_identity: Option<eod_plugin_india_ca::event_date_identity::Determination>,
 }
 
 impl ReviewedImport {
@@ -176,6 +180,29 @@ pub(super) fn snapshot(
     Ok(projected)
 }
 
+/// Exact-ID read with event-date identity in the same read snapshot. A failed
+/// identity read leaves the field absent and never blocks the reviewed rows.
+pub(super) fn snapshot_with_identity(
+    connection: &Connection,
+    read: impl FnOnce(&Connection) -> AppResult<Vec<CorporateActionImportRow>>,
+) -> AppResult<Vec<ReviewedImport>> {
+    let tx = connection
+        .unchecked_transaction()
+        .map_err(|e| e.to_string())?;
+    let rows = read(&tx)?;
+    let mut projected = project(&tx, rows)?;
+    let chain = event_date_identity::load_chain_source(&tx).unwrap_or(None);
+    for entry in &mut projected {
+        entry.event_date_identity = event_date_identity::evaluate(
+            &tx,
+            &event_date_identity::Subject::of(&entry.record),
+            chain.as_ref(),
+        )
+        .ok();
+    }
+    tx.commit().map_err(|e| e.to_string())?;
+    Ok(projected)
+}
 pub(super) fn project(
     tx: &Connection,
     rows: Vec<CorporateActionImportRow>,
@@ -251,7 +278,11 @@ pub(super) fn project(
                 .as_deref()
                 .zip(observations.remove(&record.id))
                 .map(|(db, obs)| decision(db, &record, obs));
-            ReviewedImport { record, decision }
+            ReviewedImport {
+                record,
+                decision,
+                event_date_identity: None,
+            }
         })
         .collect())
 }
@@ -341,6 +372,44 @@ mod tests {
             }),
             message: String::new(),
         })
+    }
+
+    #[test]
+    fn ca02a_identity_rides_only_on_exact_reads_and_leaves_the_decision_unchanged() {
+        // The fixture is query-only: any write by the identity reader would fail.
+        let c = fixture();
+        let plain = exact(&c, &[1, 6]);
+        let with_identity = serde_json::to_value(
+            snapshot_with_identity(&c, |tx| read_import_rows_by_ids(tx, &[1, 6])).unwrap(),
+        )
+        .unwrap();
+        for (before, after) in plain
+            .as_array()
+            .unwrap()
+            .iter()
+            .zip(with_identity.as_array().unwrap())
+        {
+            assert!(before.get("eventDateIdentity").is_none());
+            let identity = &after["eventDateIdentity"];
+            // Fixture evidence is not official, so nothing is verified.
+            assert_eq!(identity["status"], "MISSING_EVIDENCE");
+            assert_eq!(identity["ruleVersion"], "CA_EVENT_DATE_IDENTITY_V1");
+            assert_eq!(identity["financialEligibility"], "NOT_ASSESSED");
+            assert_eq!(identity["priceAvailability"], "NOT_ASSESSED");
+            let mut stripped = after.clone();
+            stripped
+                .as_object_mut()
+                .unwrap()
+                .remove("eventDateIdentity");
+            assert_eq!(&stripped, before);
+        }
+        assert_eq!(
+            with_identity,
+            serde_json::to_value(
+                snapshot_with_identity(&c, |tx| read_import_rows_by_ids(tx, &[1, 6])).unwrap()
+            )
+            .unwrap()
+        );
     }
 
     #[test]

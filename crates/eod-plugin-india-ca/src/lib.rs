@@ -12,6 +12,7 @@ pub mod corporate_action_history;
 pub mod corporate_action_parsing;
 pub mod corporate_action_proof;
 pub mod duplicate_date_repair;
+pub mod event_date_identity;
 pub mod identity_evidence_resolver;
 pub mod import_decision;
 pub mod index_aliases;

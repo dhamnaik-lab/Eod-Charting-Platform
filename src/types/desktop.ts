@@ -1156,8 +1156,61 @@ export interface CorporateActionImportDecision {
   approvalEffect: 'CREATED' | 'LINKED_EXISTING' | null;
 }
 
+/** CA-02A evidence reference. `PROOF` and `TRANSITION` rows carry a digest and row locator. */
+export interface CorporateActionIdentityEvidenceReference {
+  evidenceId: string;
+  role: 'PROOF' | 'TRANSITION' | 'CONTRADICTION' | 'CLASS_VARIANT' | 'SIBLING_SERIES' | 'OUTSIDE_INTERVAL' | 'CANDIDATE';
+  authority: 'OFFICIAL_EXCHANGE' | 'LOCAL_RECORD';
+  source: string | null;
+  sourceId: string | null;
+  reference: string | null;
+  sha256: string | null;
+  evidenceDate: string | null;
+  rowLocator: string | null;
+  validFrom: string | null;
+  validTo: string | null;
+}
+
+export interface CorporateActionDatedIdentity {
+  exchange: string;
+  officialCode: string | null;
+  symbol: string | null;
+  isin: string | null;
+  securityClass: 'ORDINARY_EQUITY' | 'PARTLY_PAID' | 'OTHER' | null;
+  settlementSeries: string | null;
+  validFrom: string | null;
+  validTo: string | null;
+}
+
+/**
+ * Read-only event-date identity verification. Never an approval grant, a price
+ * availability result or a financial eligibility result. Present on exact-ID reads only.
+ */
+export interface CorporateActionEventDateIdentity {
+  ruleVersion: 'CA_EVENT_DATE_IDENTITY_V1';
+  status: 'VERIFIED' | 'MISSING_EVIDENCE' | 'AMBIGUOUS' | 'CONFLICTING' | 'UNVERIFIED_TRANSITION'
+    | 'SECURITY_CLASS_MISMATCH' | 'SETTLEMENT_SERIES_MISMATCH';
+  primaryReason: string;
+  secondaryBlockers: string[];
+  determinationReason: string;
+  responsibleParty: string;
+  nextAction: string;
+  retryTrigger: string;
+  missingEvidence: string[];
+  evidenceExamined: CorporateActionIdentityEvidenceReference[];
+  effectiveDate: string | null;
+  claimed: CorporateActionDatedIdentity;
+  resolved: CorporateActionDatedIdentity | null;
+  candidates: CorporateActionDatedIdentity[];
+  inputFingerprint: string;
+  priceAvailability: 'NOT_ASSESSED';
+  financialEligibility: 'NOT_ASSESSED';
+}
+
 export interface CorporateActionImportRow {
   decision?: CorporateActionImportDecision | null;
+  /** CA-02A identity verification; absent on list reads and older backends. */
+  eventDateIdentity?: CorporateActionEventDateIdentity | null;
   /** Fresh backend proof; never substitutes for the official source symbol. */
   verifiedAdjustmentTarget?: string | null;
   /** Exact symbol/exchange instrument metadata; absent means unknown. */
