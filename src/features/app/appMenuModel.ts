@@ -1,0 +1,385 @@
+import type { PluginMenuContribution, PluginMenuParent } from '@/plugins/types';
+
+export type AppMenuItem =
+  | {
+      kind: 'separator';
+      id: string;
+    }
+  | {
+      kind: 'command';
+      id: string;
+      label: string;
+      command: string;
+      payload?: unknown;
+      checked?: boolean;
+    }
+  | {
+      kind: 'plugin';
+      id: string;
+      label: string;
+      onTrigger: () => void;
+    }
+  | {
+      kind: 'window-action';
+      id: string;
+      label: string;
+      action: 'close-window' | 'toggle-fullscreen';
+      checked?: boolean;
+    }
+  | {
+      kind: 'submenu';
+      id: string;
+      label: string;
+      items: AppMenuItem[];
+    };
+
+export interface AppTopLevelMenu {
+  id: string;
+  label: string;
+  items: AppMenuItem[];
+}
+
+export interface AppMenuBarState {
+  timeframe: string;
+  chartType: string;
+  adjustedMode: boolean;
+  includeDividendAdjustments: boolean;
+  includeRightsAdjustments: boolean;
+  layoutMode: string;
+  sidebarVisible: boolean;
+  ohlcvBarVisible: boolean;
+  statusBarVisible: boolean;
+  magnetEnabled: boolean;
+  showSplitEvents: boolean;
+  showBonusEvents: boolean;
+  showDividendEvents: boolean;
+  showRightsEvents: boolean;
+  showSymbolChangeEvents: boolean;
+  showNameChangeEvents: boolean;
+  isFullscreen?: boolean;
+}
+
+function appendPluginItems(
+  items: AppMenuItem[],
+  pluginMenus: readonly PluginMenuContribution[],
+  parent: PluginMenuParent,
+  leadingSeparator: boolean,
+): AppMenuItem[] {
+  const matching = pluginMenus.filter((entry) => entry.parentMenu === parent);
+  if (matching.length === 0) {
+    return items;
+  }
+  const result = [...items];
+  if (leadingSeparator && result.length > 0) {
+    result.push({ kind: 'separator', id: `sep-plugin-${parent.toLowerCase()}` });
+  }
+  for (const contribution of matching) {
+    result.push({
+      kind: 'plugin',
+      id: `plugin-${contribution.id}`,
+      label: contribution.label,
+      onTrigger: () => contribution.onTrigger(),
+    });
+  }
+  return result;
+}
+
+export function buildAppMenuBar(
+  state: AppMenuBarState,
+  pluginMenus: readonly PluginMenuContribution[],
+): AppTopLevelMenu[] {
+  const fileItems = appendPluginItems(
+    [
+      { kind: 'command', id: 'import-data', label: 'Import Data', command: 'menu:importData' },
+      {
+        kind: 'command',
+        id: 'intraday-settings',
+        label: 'Intraday Settings',
+        command: 'menu:openIntradaySettings',
+      },
+    ],
+    pluginMenus,
+    'File',
+    true,
+  );
+  fileItems.push(
+    { kind: 'separator', id: 'sep-file-close' },
+    { kind: 'window-action', id: 'close-window', label: 'Close Window', action: 'close-window' },
+  );
+
+  const dataToolsSubmenu: AppMenuItem = {
+    kind: 'submenu',
+    id: 'data-tools',
+    label: 'Data Tools',
+    items: [
+      { kind: 'command', id: 'quote-editor', label: 'Quote Editor', command: 'menu:openQuoteEditor' },
+      { kind: 'command', id: 'merge-symbols', label: 'Merge Symbols', command: 'menu:openMergeSymbols' },
+      { kind: 'separator', id: 'sep-data-tools' },
+      {
+        kind: 'command',
+        id: 'binary-parity-audit',
+        label: 'Binary EOD Parity Audit',
+        command: 'menu:openBinaryParityAudit',
+      },
+    ],
+  };
+
+  const databaseItems = appendPluginItems(
+    [
+      {
+        kind: 'command',
+        id: 'create-database',
+        label: 'New Database',
+        command: 'menu:createDatabaseInteractive',
+      },
+      {
+        kind: 'command',
+        id: 'open-database',
+        label: 'Open Database',
+        command: 'menu:openDatabaseInteractive',
+      },
+      {
+        kind: 'command',
+        id: 'recent-databases',
+        label: 'Recent Databases',
+        command: 'menu:openRecentDatabases',
+      },
+      {
+        kind: 'command',
+        id: 'save-database',
+        label: 'Save Active Database',
+        command: 'menu:saveDatabase',
+      },
+      { kind: 'command', id: 'close-database', label: 'Close Database', command: 'menu:closeDatabase' },
+      { kind: 'separator', id: 'sep-db-delete' },
+      {
+        kind: 'command',
+        id: 'delete-database',
+        label: 'Delete Database',
+        command: 'menu:openDeleteDatabase',
+      },
+      { kind: 'separator', id: 'sep-db-tools' },
+      dataToolsSubmenu,
+    ],
+    pluginMenus,
+    'Database',
+    true,
+  );
+
+  const watchlistItems = appendPluginItems(
+    [
+      {
+        kind: 'command',
+        id: 'manage-watchlists',
+        label: 'Manage Watchlists',
+        command: 'menu:openWatchlistManager',
+      },
+    ],
+    pluginMenus,
+    'Watchlist',
+    true,
+  );
+
+  const chartItems: AppMenuItem[] = [
+    { kind: 'command', id: 'new-chart', label: 'New Chart', command: 'menu:newChart' },
+    { kind: 'command', id: 'chart-layouts', label: 'Chart Layouts', command: 'menu:openLayoutManager' },
+    { kind: 'separator', id: 'sep-chart-main' },
+    {
+      kind: 'submenu',
+      id: 'timeframe',
+      label: 'Timeframe',
+      items: [
+        { kind: 'command', id: 'tf-d', label: 'Daily', command: 'menu:setTimeframe', payload: 'D', checked: state.timeframe === 'D' },
+        { kind: 'command', id: 'tf-w', label: 'Weekly', command: 'menu:setTimeframe', payload: 'W', checked: state.timeframe === 'W' },
+        { kind: 'command', id: 'tf-m', label: 'Monthly', command: 'menu:setTimeframe', payload: 'M', checked: state.timeframe === 'M' },
+        { kind: 'command', id: 'tf-q', label: 'Quarterly', command: 'menu:setTimeframe', payload: 'Q', checked: state.timeframe === 'Q' },
+        { kind: 'command', id: 'tf-y', label: 'Yearly', command: 'menu:setTimeframe', payload: 'Y', checked: state.timeframe === 'Y' },
+      ],
+    },
+    {
+      kind: 'submenu',
+      id: 'chart-type',
+      label: 'Chart Type',
+      items: [
+        { kind: 'command', id: 'ct-candles', label: 'Candles', command: 'menu:setChartType', payload: 'candles', checked: state.chartType === 'candles' },
+        { kind: 'command', id: 'ct-line', label: 'Line', command: 'menu:setChartType', payload: 'line', checked: state.chartType === 'line' },
+        { kind: 'command', id: 'ct-area', label: 'Area', command: 'menu:setChartType', payload: 'area', checked: state.chartType === 'area' },
+        { kind: 'command', id: 'ct-bar', label: 'Bar (OHLC)', command: 'menu:setChartType', payload: 'bar', checked: state.chartType === 'bar' },
+        { kind: 'command', id: 'ct-baseline', label: 'Baseline', command: 'menu:setChartType', payload: 'baseline', checked: state.chartType === 'baseline' },
+        { kind: 'command', id: 'ct-hlc-area', label: 'HLC Area', command: 'menu:setChartType', payload: 'hlcArea', checked: state.chartType === 'hlcArea' },
+        { kind: 'command', id: 'ct-heikin-ashi', label: 'Heikin Ashi', command: 'menu:setChartType', payload: 'heikinAshi', checked: state.chartType === 'heikinAshi' },
+        { kind: 'command', id: 'ct-renko', label: 'Renko', command: 'menu:setChartType', payload: 'renko', checked: state.chartType === 'renko' },
+      ],
+    },
+    {
+      kind: 'submenu',
+      id: 'price-mode',
+      label: 'Price Mode',
+      items: [
+        { kind: 'command', id: 'pm-raw', label: 'Raw', command: 'menu:setAdjustedMode', payload: 'raw', checked: !state.adjustedMode },
+        { kind: 'command', id: 'pm-adjusted', label: 'Adjusted', command: 'menu:setAdjustedMode', payload: 'adjusted', checked: state.adjustedMode },
+      ],
+    },
+    {
+      kind: 'submenu',
+      id: 'adjustments',
+      label: 'Adjustments',
+      items: [
+        {
+          kind: 'command',
+          id: 'adj-dividend',
+          label: 'Dividend Adjustments',
+          command: 'menu:toggleDividendAdjustments',
+          checked: state.includeDividendAdjustments,
+        },
+        {
+          kind: 'command',
+          id: 'adj-rights',
+          label: 'Rights Adjustments',
+          command: 'menu:toggleRightsAdjustments',
+          checked: state.includeRightsAdjustments,
+        },
+      ],
+    },
+    {
+      kind: 'submenu',
+      id: 'events',
+      label: 'Events',
+      items: [
+        { kind: 'command', id: 'ev-split', label: 'Splits', command: 'menu:toggleChartEventVisibility', payload: 'SPLIT', checked: state.showSplitEvents },
+        { kind: 'command', id: 'ev-bonus', label: 'Bonus', command: 'menu:toggleChartEventVisibility', payload: 'BONUS', checked: state.showBonusEvents },
+        { kind: 'command', id: 'ev-dividend', label: 'Dividend', command: 'menu:toggleChartEventVisibility', payload: 'DIVIDEND', checked: state.showDividendEvents },
+        { kind: 'command', id: 'ev-rights', label: 'Rights Issue', command: 'menu:toggleChartEventVisibility', payload: 'RIGHTS', checked: state.showRightsEvents },
+        { kind: 'separator', id: 'sep-events' },
+        { kind: 'command', id: 'ev-symbol', label: 'Symbol Changes', command: 'menu:toggleChartEventVisibility', payload: 'SYMBOL_CHANGE', checked: state.showSymbolChangeEvents },
+        { kind: 'command', id: 'ev-name', label: 'Name Changes', command: 'menu:toggleChartEventVisibility', payload: 'NAME_CHANGE', checked: state.showNameChangeEvents },
+      ],
+    },
+    { kind: 'command', id: 'compare', label: 'Compare...', command: 'menu:openCompareDialog' },
+    { kind: 'command', id: 'scanner', label: 'Scanner', command: 'menu:openScannerWindow' },
+    { kind: 'command', id: 'alert-manager', label: 'Alert Manager', command: 'menu:openAlertManager' },
+    { kind: 'separator', id: 'sep-chart-indicators' },
+    {
+      kind: 'submenu',
+      id: 'indicators',
+      label: 'Indicators',
+      items: [
+        { kind: 'command', id: 'ind-sma', label: 'Simple Moving Average', command: 'menu:addIndicator', payload: 'SMA' },
+        { kind: 'command', id: 'ind-ema', label: 'Exponential Moving Average', command: 'menu:addIndicator', payload: 'EMA' },
+        { kind: 'command', id: 'ind-wma', label: 'Weighted Moving Average', command: 'menu:addIndicator', payload: 'WMA' },
+        { kind: 'command', id: 'ind-wema', label: 'Wilder Moving Average', command: 'menu:addIndicator', payload: 'WEMA' },
+        { kind: 'separator', id: 'sep-ind-bands' },
+        { kind: 'command', id: 'ind-boll', label: 'Bollinger Bands', command: 'menu:addIndicator', payload: 'BOLL' },
+        { kind: 'command', id: 'ind-psar', label: 'Parabolic SAR', command: 'menu:addIndicator', payload: 'PSAR' },
+        { kind: 'separator', id: 'sep-ind-osc' },
+        { kind: 'command', id: 'ind-rsi', label: 'RSI', command: 'menu:addIndicator', payload: 'RSI' },
+        { kind: 'command', id: 'ind-macd', label: 'MACD', command: 'menu:addIndicator', payload: 'MACD' },
+        { kind: 'command', id: 'ind-stoch', label: 'Stochastic', command: 'menu:addIndicator', payload: 'STOCH' },
+        { kind: 'command', id: 'ind-roc', label: 'ROC', command: 'menu:addIndicator', payload: 'ROC' },
+        { kind: 'command', id: 'ind-cci', label: 'CCI', command: 'menu:addIndicator', payload: 'CCI' },
+        { kind: 'command', id: 'ind-willr', label: 'Williams %R', command: 'menu:addIndicator', payload: 'WILLR' },
+        { kind: 'command', id: 'ind-atr', label: 'ATR', command: 'menu:addIndicator', payload: 'ATR' },
+        { kind: 'command', id: 'ind-adx', label: 'ADX', command: 'menu:addIndicator', payload: 'ADX' },
+        { kind: 'command', id: 'ind-mfi', label: 'MFI', command: 'menu:addIndicator', payload: 'MFI' },
+        { kind: 'command', id: 'ind-obv', label: 'OBV', command: 'menu:addIndicator', payload: 'OBV' },
+        { kind: 'separator', id: 'sep-ind-custom' },
+        { kind: 'command', id: 'ind-custom', label: 'Custom Formula...', command: 'menu:openCustomFormulaDialog' },
+      ],
+    },
+    { kind: 'command', id: 'clear-indicators', label: 'Clear Indicators', command: 'menu:clearIndicators' },
+  ];
+
+  const drawItems: AppMenuItem[] = [
+    { kind: 'command', id: 'draw-cursor', label: 'Cursor', command: 'menu:setDrawingTool', payload: 'cursor' },
+    { kind: 'command', id: 'draw-hline', label: 'Horizontal Line', command: 'menu:setDrawingTool', payload: 'hline' },
+    { kind: 'command', id: 'draw-vline', label: 'Vertical Line', command: 'menu:setDrawingTool', payload: 'vline' },
+    { kind: 'command', id: 'draw-trendline', label: 'Trendline', command: 'menu:setDrawingTool', payload: 'trendline' },
+    { kind: 'command', id: 'draw-ray', label: 'Ray', command: 'menu:setDrawingTool', payload: 'ray' },
+    { kind: 'command', id: 'draw-arrow', label: 'Arrow', command: 'menu:setDrawingTool', payload: 'arrow' },
+    { kind: 'command', id: 'draw-rect', label: 'Rectangle', command: 'menu:setDrawingTool', payload: 'rect' },
+    { kind: 'command', id: 'draw-text', label: 'Text', command: 'menu:setDrawingTool', payload: 'text' },
+    { kind: 'command', id: 'draw-channel', label: 'Parallel Channel', command: 'menu:setDrawingTool', payload: 'channel' },
+    { kind: 'command', id: 'draw-fib', label: 'Fibonacci Retracement', command: 'menu:setDrawingTool', payload: 'fib' },
+    { kind: 'command', id: 'draw-gann', label: 'Gann Fan', command: 'menu:setDrawingTool', payload: 'gann' },
+    { kind: 'separator', id: 'sep-draw-magnet' },
+    { kind: 'command', id: 'draw-magnet', label: 'Magnet', command: 'menu:toggleMagnet', checked: state.magnetEnabled },
+    { kind: 'separator', id: 'sep-draw-actions' },
+    { kind: 'command', id: 'draw-props', label: 'Properties', command: 'menu:openDrawingProperties' },
+    { kind: 'command', id: 'draw-lock', label: 'Lock / Unlock Drawing', command: 'menu:toggleDrawingLock' },
+    { kind: 'command', id: 'draw-delete', label: 'Delete Selected Drawing', command: 'menu:deleteSelectedDrawing' },
+    { kind: 'command', id: 'draw-undo', label: 'Undo Last Drawing', command: 'menu:undoDrawing' },
+    { kind: 'command', id: 'draw-clear', label: 'Clear Drawings', command: 'menu:clearDrawings' },
+  ];
+
+  const viewItems: AppMenuItem[] = [
+    { kind: 'command', id: 'view-sidebar', label: 'Sidebar', command: 'menu:toggleSidebar', checked: state.sidebarVisible },
+    { kind: 'command', id: 'view-ohlcv', label: 'OHLCV Bar', command: 'menu:toggleOhlcvBar', checked: state.ohlcvBarVisible },
+    { kind: 'command', id: 'view-status', label: 'Status Bar', command: 'menu:toggleStatusBar', checked: state.statusBarVisible },
+    { kind: 'separator', id: 'sep-view-layout' },
+    {
+      kind: 'submenu',
+      id: 'layout-mode',
+      label: 'Layout Mode',
+      items: [
+        { kind: 'command', id: 'layout-single', label: 'Single', command: 'menu:setLayoutMode', payload: 'single', checked: state.layoutMode === 'single' },
+        { kind: 'command', id: 'layout-tile', label: 'Auto-Tile', command: 'menu:setLayoutMode', payload: 'tile', checked: state.layoutMode === 'tile' },
+      ],
+    },
+    { kind: 'separator', id: 'sep-view-fullscreen' },
+    {
+      kind: 'window-action',
+      id: 'toggle-fullscreen',
+      label: 'Toggle Fullscreen',
+      action: 'toggle-fullscreen',
+      checked: state.isFullscreen === true,
+    },
+  ];
+
+  const toolsItems = appendPluginItems([], pluginMenus, 'Tools', false);
+
+  const settingsItems: AppMenuItem[] = [
+    { kind: 'command', id: 'settings-app', label: 'Application Settings...', command: 'menu:openSettings' },
+    { kind: 'separator', id: 'sep-settings' },
+    { kind: 'command', id: 'settings-general', label: 'General Preferences...', command: 'menu:openSettings', payload: 'general' },
+    { kind: 'command', id: 'settings-profile', label: 'Application Profile Folder...', command: 'menu:openSettings', payload: 'profile' },
+    { kind: 'command', id: 'settings-db-defaults', label: 'Active Database Defaults...', command: 'menu:openSettings', payload: 'database-defaults' },
+    { kind: 'command', id: 'settings-colors', label: 'Chart Colors...', command: 'menu:openSettings', payload: 'chart-colors' },
+    { kind: 'command', id: 'settings-plugins', label: 'Plugins...', command: 'menu:openSettings', payload: 'plugins' },
+  ];
+
+  const helpItems: AppMenuItem[] = [
+    { kind: 'command', id: 'help-faq', label: 'FAQ', command: 'menu:openFaq' },
+    { kind: 'command', id: 'help-shortcuts', label: 'Keyboard Shortcuts', command: 'menu:openKeyboardShortcuts' },
+    { kind: 'separator', id: 'sep-help-about' },
+    { kind: 'command', id: 'help-about', label: 'About EOD Chart', command: 'menu:about' },
+  ];
+
+  const menus: AppTopLevelMenu[] = [
+    { id: 'file', label: 'File', items: fileItems },
+    { id: 'database', label: 'Database', items: databaseItems },
+    { id: 'watchlist', label: 'Watchlist', items: watchlistItems },
+    { id: 'chart', label: 'Chart', items: chartItems },
+    { id: 'draw', label: 'Draw', items: drawItems },
+    { id: 'view', label: 'View', items: viewItems },
+  ];
+
+  if (toolsItems.length > 0) {
+    menus.push({ id: 'tools', label: 'Tools', items: toolsItems });
+  }
+
+  menus.push(
+    { id: 'settings', label: 'Settings', items: settingsItems },
+    { id: 'help', label: 'Help', items: helpItems },
+  );
+
+  return menus;
+}
+
+export function formatTitleBarContext(activeDatabasePath: string | null | undefined): string {
+  if (!activeDatabasePath) {
+    return 'EOD Chart';
+  }
+  const normalized = activeDatabasePath.replace(/\\/g, '/').replace(/\/+$/, '');
+  const folderName = normalized.split('/').filter(Boolean).pop();
+  return folderName ? `EOD Chart — ${folderName}` : 'EOD Chart';
+}

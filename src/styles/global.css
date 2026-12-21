@@ -5,6 +5,7 @@
   --compact-font-size: 10.5px;
   --control-radius: 5px;
   --panel-radius: 8px;
+  --app-titlebar-height: 32px;
 }
 
 * {
@@ -75,6 +76,193 @@ button:focus-visible {
 button:disabled {
   opacity: 0.55;
   cursor: default;
+}
+
+/* Custom integrated frameless title bar & menu bar */
+.app-titlebar {
+  height: var(--app-titlebar-height);
+  min-height: var(--app-titlebar-height);
+  flex: 0 0 auto;
+  display: flex;
+  align-items: stretch;
+  background: var(--bg2);
+  border-bottom: 1px solid var(--border);
+  color: var(--text);
+  user-select: none;
+  position: relative;
+  z-index: 1400;
+}
+
+.app-titlebar-left {
+  display: flex;
+  align-items: center;
+  flex: 0 0 auto;
+  min-width: 0;
+}
+
+.app-titlebar-brand {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0 8px 0 10px;
+  height: 100%;
+  color: var(--text-dim);
+  flex: 0 0 auto;
+}
+
+.app-menubar {
+  display: flex;
+  align-items: center;
+  gap: 1px;
+  height: 100%;
+}
+
+.app-menubar-item {
+  position: relative;
+  display: flex;
+  align-items: center;
+  height: 100%;
+}
+
+.app-titlebar button.app-menubar-trigger {
+  height: 24px;
+  padding: 0 8px;
+  border-radius: 4px;
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--text-dim);
+  display: inline-flex;
+  align-items: center;
+  white-space: nowrap;
+  transition: background-color 0.1s ease, color 0.1s ease;
+}
+
+.app-titlebar button.app-menubar-trigger:hover,
+.app-titlebar button.app-menubar-trigger[aria-expanded="true"] {
+  background: var(--control-bg-hover);
+  color: var(--text);
+}
+
+.app-menu-dropdown,
+.app-menu-submenu {
+  position: absolute;
+  min-width: 212px;
+  padding: 4px;
+  background: var(--bg2);
+  border: 1px solid var(--border2);
+  border-radius: 6px;
+  box-shadow: var(--shadow-lg);
+  z-index: 1450;
+}
+
+.app-menu-dropdown {
+  top: calc(100% + 1px);
+  left: 0;
+}
+
+.app-menu-submenu-wrap {
+  position: relative;
+}
+
+.app-menu-submenu {
+  top: -4px;
+  left: calc(100% - 2px);
+  max-height: calc(100vh - var(--app-titlebar-height) - 24px);
+  overflow-y: auto;
+}
+
+.app-titlebar button.app-menu-item {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 10px 5px 6px;
+  border-radius: 4px;
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--text);
+  text-align: left;
+  white-space: nowrap;
+  transition: background-color 0.08s ease;
+}
+
+.app-titlebar button.app-menu-item:hover,
+.app-titlebar button.app-menu-item[data-active="true"] {
+  background: var(--control-bg-hover);
+  color: var(--text);
+}
+
+.app-menu-check {
+  width: 14px;
+  flex: 0 0 14px;
+  text-align: center;
+  font-size: 11px;
+  color: var(--accent-text, var(--accent));
+}
+
+.app-menu-label {
+  flex: 1 1 auto;
+}
+
+.app-menu-chevron {
+  margin-left: 12px;
+  font-size: 10px;
+  color: var(--text-mute);
+}
+
+.app-menu-separator {
+  height: 1px;
+  margin: 4px 6px;
+  background: var(--border);
+}
+
+.app-titlebar-drag {
+  flex: 1 1 auto;
+  min-width: 24px;
+  height: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0 12px;
+  overflow: hidden;
+}
+
+.app-titlebar-title {
+  font-size: 11.5px;
+  font-weight: 500;
+  color: var(--text-mute);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  pointer-events: none;
+}
+
+.app-titlebar-controls {
+  display: flex;
+  align-items: stretch;
+  flex: 0 0 auto;
+  height: 100%;
+}
+
+.app-titlebar button.app-titlebar-control-btn {
+  width: 44px;
+  height: 100%;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--text-dim);
+  border-radius: 0;
+  transition: background-color 0.1s ease, color 0.1s ease;
+}
+
+.app-titlebar button.app-titlebar-control-btn:hover {
+  background: var(--control-bg-hover);
+  color: var(--text);
+}
+
+.app-titlebar button.app-titlebar-control-close:hover {
+  background: #e81123;
+  color: #ffffff;
 }
 
 /* Sheet selectors are focusable non-button wrappers for a separate delete button. */
@@ -309,6 +497,9 @@ html[data-theme="classic-light-refined"] aside button:focus-visible {
 }
 
 @media (prefers-reduced-motion: reduce) {
+  .app-titlebar button.app-menubar-trigger,
+  .app-titlebar button.app-menu-item,
+  .app-titlebar button.app-titlebar-control-btn,
   .favorite-tools-toolbar button,
   .sidebar-row-shell,
   .sidebar-indicator-row {

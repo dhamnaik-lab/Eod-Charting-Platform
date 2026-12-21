@@ -12,7 +12,6 @@ use eod_charting_platform_shell::{
 
 use app_profile::*;
 use database::*;
-use eod_plugin_sdk::v1::{MenuContributionV1, MenuParentV1};
 use imports::*;
 use plugin_data::*;
 use reqwest::blocking::Client;
@@ -21,10 +20,12 @@ use runtime::*;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use std::collections::HashSet;
-use tauri::{
-    menu::{CheckMenuItemBuilder, MenuBuilder, SubmenuBuilder},
-    AppHandle, Emitter, Manager, Runtime, WindowEvent,
-};
+use tauri::{AppHandle, Emitter, Manager, Runtime, WebviewWindow, WindowEvent};
+
+#[cfg(target_os = "macos")]
+use eod_plugin_sdk::v1::{MenuContributionV1, MenuParentV1};
+#[cfg(target_os = "macos")]
+use tauri::menu::{CheckMenuItemBuilder, MenuBuilder, SubmenuBuilder};
 
 const MAX_WATCHLIST_BODY_BYTES: u64 = 16 * 1024 * 1024;
 const MAX_WATCHLIST_REDIRECTS: usize = 3;
@@ -453,6 +454,49 @@ fn confirm_app_close(app: AppHandle, mode: String) -> Result<OperationResult, St
         _ => return Err(format!("Unknown close mode: {mode}")),
     }
     Ok(OperationResult { success: true })
+}
+
+#[tauri::command]
+fn window_minimize(window: WebviewWindow) -> Result<OperationResult, String> {
+    window.minimize().map_err(|e| e.to_string())?;
+    Ok(OperationResult { success: true })
+}
+
+#[tauri::command]
+fn window_toggle_maximize(window: WebviewWindow) -> Result<bool, String> {
+    let maximized = window.is_maximized().map_err(|e| e.to_string())?;
+    if maximized {
+        window.unmaximize().map_err(|e| e.to_string())?;
+        Ok(false)
+    } else {
+        window.maximize().map_err(|e| e.to_string())?;
+        Ok(true)
+    }
+}
+
+#[tauri::command]
+fn window_is_maximized(window: WebviewWindow) -> Result<bool, String> {
+    window.is_maximized().map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+fn window_close(window: WebviewWindow) -> Result<OperationResult, String> {
+    window.close().map_err(|e| e.to_string())?;
+    Ok(OperationResult { success: true })
+}
+
+#[tauri::command]
+fn window_start_dragging(window: WebviewWindow) -> Result<OperationResult, String> {
+    window.start_dragging().map_err(|e| e.to_string())?;
+    Ok(OperationResult { success: true })
+}
+
+#[tauri::command]
+fn window_toggle_fullscreen(window: WebviewWindow) -> Result<bool, String> {
+    let fullscreen = window.is_fullscreen().map_err(|e| e.to_string())?;
+    let next = !fullscreen;
+    window.set_fullscreen(next).map_err(|e| e.to_string())?;
+    Ok(next)
 }
 
 #[tauri::command]
@@ -931,6 +975,9 @@ fn sync_plugin_menus(app: AppHandle, active: HashSet<String>) -> Result<(), Stri
 
 #[tauri::command]
 fn sync_menu_state(app: AppHandle, state: MenuStateSyncInput) -> Result<OperationResult, String> {
+    if app.menu().is_none() {
+        return Ok(OperationResult { success: true });
+    }
     sync_check_menu_items(
         &app,
         &[
@@ -1058,6 +1105,7 @@ fn fetch_watchlist_blocking(input: OfficialWatchlistSourceFetchInput) -> Result<
     read_watchlist_response_body(response, MAX_WATCHLIST_BODY_BYTES)
 }
 
+#[cfg(target_os = "macos")]
 fn append_plugin_menu_items<'a, R: Runtime, M: Manager<R>>(
     mut builder: SubmenuBuilder<'a, R, M>,
     contributions: &[MenuContributionV1],
@@ -1075,6 +1123,7 @@ fn append_plugin_menu_items<'a, R: Runtime, M: Manager<R>>(
     builder
 }
 
+#[cfg(target_os = "macos")]
 fn build_menu<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<tauri::menu::Menu<R>> {
     let reserved_menu_ids = static_menu_id_set();
     let plugin_menus = plugin_host::global_registry().menu_contributions(&reserved_menu_ids);
@@ -1477,8 +1526,11 @@ fn main() {
             india_plugins::register_builtin_plugins();
             let runtime_context = resolve_runtime_context(app.handle())?;
             ensure_registry_initialized(app.handle())?;
-            let menu = build_menu(app.handle())?;
-            app.set_menu(menu)?;
+            #[cfg(target_os = "macos")]
+            {
+                let menu = build_menu(app.handle())?;
+                app.set_menu(menu)?;
+            }
             log_runtime_event(
                 app.handle(),
                 "INFO",
@@ -1812,6 +1864,12 @@ fn main() {
             uninstall_external_plugin,
             open_external,
             confirm_app_close,
+            window_minimize,
+            window_toggle_maximize,
+            window_is_maximized,
+            window_close,
+            window_start_dragging,
+            window_toggle_fullscreen,
             get_binary_eod_status,
             get_adjusted_eod_status,
             sync_adjusted_eod_store,

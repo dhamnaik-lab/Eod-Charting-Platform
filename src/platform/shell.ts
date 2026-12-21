@@ -48,6 +48,30 @@ function getTauriShellApi(): DesktopShellApi | null {
       const { invoke } = await import('@tauri-apps/api/core');
       return invoke<{ success: boolean }>('confirm_app_close', { mode });
     },
+    minimizeWindow: async () => {
+      const { invoke } = await import('@tauri-apps/api/core');
+      return invoke<{ success: boolean }>('window_minimize');
+    },
+    toggleWindowMaximize: async () => {
+      const { invoke } = await import('@tauri-apps/api/core');
+      return invoke<boolean>('window_toggle_maximize');
+    },
+    isWindowMaximized: async () => {
+      const { invoke } = await import('@tauri-apps/api/core');
+      return invoke<boolean>('window_is_maximized');
+    },
+    closeWindow: async () => {
+      const { invoke } = await import('@tauri-apps/api/core');
+      return invoke<{ success: boolean }>('window_close');
+    },
+    startWindowDragging: async () => {
+      const { invoke } = await import('@tauri-apps/api/core');
+      return invoke<{ success: boolean }>('window_start_dragging');
+    },
+    toggleWindowFullscreen: async () => {
+      const { invoke } = await import('@tauri-apps/api/core');
+      return invoke<boolean>('window_toggle_fullscreen');
+    },
     onMenuCommand: (callback) => {
       let unlisten: (() => void) | null = null;
       let disposed = false;
