@@ -56,6 +56,8 @@ CA-01 includes the [inventory](docs/audits/2026-12-18_IST_CA_01A.md), [adjustmen
 
 CA-01C confirmation evidence runs from the [reviewed selection](src/plugins/india-ca/corporateActions/workflow/approvalConfirmation.ts) to the [transactional receipt](src-tauri-shell/src/database/corporate_action_imports/import_decision/receipt.rs).
 
+CA-02A event-date identity has its [report and Windows checklist](docs/changes/2026-12-21_IST_CA_02A.md), [India rules](crates/eod-plugin-india-ca/src/event_date_identity.rs) with [regression cases A to L](crates/eod-plugin-india-ca/src/event_date_identity/tests.rs), and a query-only [database reader](src-tauri-shell/src/database/corporate_action_imports/event_date_identity.rs). The exact-ID read in [import_decision.rs](src-tauri-shell/src/database/corporate_action_imports/import_decision.rs) carries the result and [Details text](src/plugins/india-ca/corporateActions/workspace/importDecision.tsx) renders it when present.
+
 The full [historical reconciliation report](docs/changes/2026-12-18_IST_CA_01_EXIT.md) uses a [read-only backend](src-tauri-shell/src/database/corporate_action_imports/historical_report.rs) and a [renderer report](src/plugins/india-ca/corporateActions/reconciliation/HistoricalReconciliationReport.tsx).
 
 Corporate Actions A1: [identity findings and evidence limits](docs/plans/2026-11-08_CA_A1_IDENTITY_FINDINGS.md), with the GUJGASLTD fail-closed regression in [dated-chain tests](src-tauri-shell/src/database/corporate_action_imports/dated_symbol_chain/tests.rs).

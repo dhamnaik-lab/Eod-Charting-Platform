@@ -19,8 +19,56 @@ const reasons: Record<string, string> = {
   LINK_STATUS_CONFLICT: 'Approval status and adjustment link disagree',
   MISSING_LEDGER_ACTION: 'Linked adjustment missing from history',
   VALIDATION_REQUIRED: 'Current validation required',
+  IDENTITY_VERIFIED: 'Event-date identity verified',
+  IDENTITY_AMBIGUOUS: 'More than one security could own this event',
+  IDENTITY_CONFLICT: 'Official identity records conflict',
+  IDENTITY_TRANSITION_UNVERIFIED: 'Symbol or ISIN change lacks dated official proof',
+  SECURITY_CLASS_MISMATCH: 'Ordinary and partly paid identifiers are mixed',
+  SETTLEMENT_SERIES_MISMATCH: 'Evidence belongs to a different settlement series',
+  SYMBOL_RENAME_PROOF: 'Dated symbol-change proof needed',
+  ISIN_CHANGE_PROOF: 'Dated ISIN-change proof needed',
+  LEGACY_NUMERIC_CODE: 'Legacy numeric security code',
+  REUSED_SYMBOL: 'Symbol reused by a different security',
+  OVERLAPPING_OWNERSHIP: 'Overlapping ownership records',
+  PARTLY_PAID_VS_ORDINARY: 'Ordinary versus partly paid shares',
+  MULTIPLE_SETTLEMENT_SERIES: 'Ordinary and T+0 series share the ISIN',
+  MULTIPLE_CANDIDATE_OWNERS: 'Several candidate owners',
+  CURRENT_IDENTITY_ONLY: 'Only current identity is on file',
+  NO_RECORD_COVERS_DATE: 'No dated record covers the effective date',
+  PROVENANCE_INCOMPLETE: 'Official record lacks source digest or row reference',
+  TRANSITION_CHAIN_AMBIGUOUS: 'Rename history branches or repeats',
+  ISIN_INCOMPLETE: 'ISIN incomplete',
 };
 const label = (code: string) => reasons[code] ?? code;
+
+const identityText = (i: NonNullable<CorporateActionImportRow['eventDateIdentity']>['claimed']) =>
+  [i.exchange, i.officialCode, i.symbol, i.isin, i.securityClass, i.settlementSeries].filter(Boolean).join(' · ');
+
+/** CA-02A identity verification. Shown apart from price and approval information. */
+export function EventDateIdentityDetails({ row }: { row: CorporateActionImportRow }) {
+  const v = row.eventDateIdentity;
+  if (!v) return null;
+  const proof = v.evidenceExamined.filter(e => e.role === 'PROOF' || e.role === 'TRANSITION');
+  return <section aria-label="Event-date identity" style={{ overflowWrap: 'anywhere' }}>
+    <strong>Identity on {v.effectiveDate ?? 'unknown date'} · {label(v.primaryReason)}</strong>
+    <p>{v.determinationReason} Price availability and approval eligibility are checked separately.</p>
+    {v.resolved && <p>Verified security · {identityText(v.resolved)}</p>}
+    {v.status !== 'VERIFIED' && <>
+      {v.secondaryBlockers.length > 0 && <p>Also recorded · {v.secondaryBlockers.map(label).join(' · ')}</p>}
+      {v.missingEvidence.length > 0 && <p>Missing evidence · {v.missingEvidence.join(' · ')}</p>}
+      {v.candidates.length > 0 && <p>Candidates only, not owners · {v.candidates.map(identityText).join(' | ')}</p>}
+      <p>{v.nextAction}</p>
+      <dl>
+        <dt>Responsible party</dt><dd>{v.responsibleParty}</dd>
+        <dt>When to review again</dt><dd>{v.retryTrigger}</dd>
+      </dl>
+    </>}
+    <div style={{ whiteSpace: 'pre-wrap' }}>{[
+      ...proof.map(e => `${e.role === 'PROOF' ? 'Proof' : 'Dated change'} · ${e.source} · ${e.rowLocator} · ${e.evidenceDate} · SHA-256 ${e.sha256}`),
+      `Evidence examined ${v.evidenceExamined.length} · ${v.ruleVersion} · input ${v.inputFingerprint}`,
+    ].join('\n')}</div>
+  </section>;
+}
 
 export function historyDecisionLabel(row: CorporateActionImportRow) {
   const d = savedImportDecision(row);
@@ -63,5 +111,6 @@ export function ImportDecisionDetails({ row, ready }: { row: CorporateActionImpo
       <p>Indicative component impact · earlier prices × {d.indicativePriceFactor ?? 'unknown'}
         {d.indicativeShareFactor != null && <> · volume × {d.indicativeShareFactor}</>}</p>}
     <div style={{ whiteSpace: 'pre-wrap' }}>{decisionEvidence(row)}</div>
+    <EventDateIdentityDetails row={row} />
   </div>;
 }
