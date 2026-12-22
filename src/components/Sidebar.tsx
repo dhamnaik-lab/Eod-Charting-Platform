@@ -47,7 +47,9 @@ import { moveRovingFocus } from '@/features/app/rovingFocus';
 import { MarketMoversPanel } from '@/features/marketMovers/MarketMoversPanel';
 import { SYMBOL_SERIES_SETTINGS_WINDOW_ID, SymbolSeriesSettingsWindow } from '@/components/SymbolSeriesSettingsWindow';
 import { ListEmptyState, SkeletonRows, focusWatchlistQuickAdd } from '@/components/FeedbackStates';
+import { searchChartSymbols } from '@/features/charts/chartSymbolSearchService';
 import { findTabWithDailyBars } from '@/features/charts/chartTabWorkspaceService';
+import { startWatchlistQuickAddSearch } from '@/features/watchlists/watchlistQuickAddSearch';
 import { openSymbolSearch } from '@/features/app/appCommandDispatch';
 import { setUiPreferences, useUiPreference } from '@/features/app/uiPreferences';
 import {
@@ -834,13 +836,12 @@ export function Sidebar({ width, collapsed, pinned, onToggleCollapse, onTogglePi
     [favoriteIndicatorIds],
   );
 
-  const watchlistQuickAddMatches = useMemo(() => {
-    const q = watchlistQuickAddQuery.trim().toLowerCase();
-    if (!q || !symbolBrowserItems.length) return [];
-    return symbolBrowserItems
-      .filter((item) => item.symbol.toLowerCase().includes(q) || (item.name && item.name.toLowerCase().includes(q)))
-      .slice(0, 6);
-  }, [symbolBrowserItems, watchlistQuickAddQuery]);
+  const [watchlistQuickAddMatches, setWatchlistQuickAddMatches] = useState<InstrumentSummary[]>([]);
+  useEffect(() => startWatchlistQuickAddSearch(
+    watchlistQuickAddQuery,
+    (query) => searchChartSymbols(activeDatabasePath, query),
+    setWatchlistQuickAddMatches,
+  ), [activeDatabasePath, watchlistQuickAddQuery]);
 
   const watchlistDensity = useUiPreference('watchlistDensity');
   const uiDensity = useUiPreference('uiDensity');
