@@ -12,14 +12,14 @@ One table for the whole workstream. Update it with every phase. Statuses: Pendin
 | CA-04 | Dividend verification framework | `claude/ca-04-dividend-verification` (stacked on CA-03) | #314 (draft) | Automated tests passed · Owner decision required before any route is enabled · Windows acceptance pending | [report](2026-12-22_IST_CA_04.md) |
 | CA-05 | Rights and demerger verification | `claude/ca-05-rights-demerger` (stacked on CA-04) | #315 (draft) | Automated tests passed · Owner decision required on acceptable evidence · Windows acceptance pending | [report](2026-12-22_IST_CA_05.md) |
 | CA-06 | Incremental validation and performance | `claude/ca-06-incremental-validation` (stacked on CA-05) | #316 (draft) | Automated tests passed · Windows acceptance pending | [report](2026-12-22_IST_CA_06.md) |
-| CA-07 | Simplified workflow and recovery | `claude/ca-07-simplified-workflow` (stacked on CA-06) | draft, number in the pull request list | Automated tests passed · Owner decision required on the combined shortcut · Windows acceptance pending | [report](2026-12-22_IST_CA_07.md) |
-| CA-08 | Windows acceptance document for Codex | — | — | Pending | — |
+| CA-07 | Simplified workflow and recovery | `claude/ca-07-simplified-workflow` (stacked on CA-06) | #317 (draft) | Automated tests passed · Owner decision required on the combined shortcut · Windows acceptance pending | [report](2026-12-22_IST_CA_07.md) |
+| CA-08 | Windows acceptance document for Codex | `claude/ca-08-windows-acceptance` (stacked on CA-07, documents only) | #318 (draft) | Document written · Windows acceptance pending (nothing in it has been run) | [document](2026-12-22_IST_CA_08_WINDOWS_ACCEPTANCE.md) |
 
 ## How to continue in a fresh session
 
 1. Read `AGENTS.md`, the [plan](../plans/2026-12-18_IST_CA_INDEPENDENT_OPERATION_PLAN.md), this file and the newest report in the table.
 2. Check open pull requests on GitHub. Each phase has its own branch and draft pull request. A later phase is stacked on the earlier branch until that one is merged; then merge `main` into the later branch.
-3. Start the first phase whose status is Pending, using the "Exact next step" of the previous report.
+3. Every phase from CA-02B to CA-08 now has a branch and a draft pull request. What remains is owner review, merging in order (each later branch takes `main` after the earlier one merges), the owner decisions below, and Windows acceptance by Codex from the [consolidated document](2026-12-22_IST_CA_08_WINDOWS_ACCEPTANCE.md).
 4. Pattern used so far: pure versioned rules in `crates/eod-plugin-india-ca/src/`, a query-only reader under `src-tauri-shell/src/database/corporate_action_imports/`, an additive optional field on the exact-ID read, Details text in `workspace/importDecision.tsx`, fixtures labelled `FIXTURE`.
 5. GitHub checks run only for a pull request whose base is `main`. A stacked pull request gets its checks after the earlier one is merged and `main` is merged into it. One intermittent failure was seen on #311 in `nse_identity_imports` tests `i4_historical_reporting_*`, which this workstream does not touch; a re-run passed.
 6. Never merge without the owner's word. Never open the actual database. Keep A1, B1, explicit approval and raw-file immutability.
