@@ -11,6 +11,14 @@ export const LEVEL_TOLERANCE_PCT = 3;
 export const REVERSAL_LOOKBACK_BARS = 180;
 export const STRUCTURE_LOOKBACK_BARS = 120;
 export const CUP_HANDLE_LOOKBACK_BARS = 160;
+// SCN-3: base lengths tried by Cup and Handle, VCP and Base on Base.
+// Mirrored in Rust `native_scanner::chart_patterns`.
+export const CUP_RANGE_MIN_BARS = 30;
+export const CUP_RANGE_MIN_DEPTH_PCT = 10;
+export const VCP_MIN_BASE_BARS = 24;
+export const VCP_MAX_BASE_BARS = 60;
+export const BASE_ON_BASE_MIN_FIRST_BARS = 25;
+export const BASE_ON_BASE_MAX_FIRST_BARS = 50;
 export const MAJOR_BASE_MIN_BARS = 260;
 export const MAJOR_BASE_LOOKBACK_BARS = 500;
 export const MAJOR_BASE_MIN_SPAN_BARS = 120;

@@ -1,7 +1,7 @@
 ## Scanner Phases 1 to 4 — 22 December 2026 IST
 
-- **Completed:** Phase 1, alerts you can trust ([change record](docs/changes/2026-12-22_IST_SCN_PHASE1_ALERTS.md)), Phase 2, signals and run control ([change record](docs/changes/2026-12-22_IST_SCN_PHASE2_SIGNALS_AND_RUN_CONTROL.md)), and the first part of Phase 3, honest results ([change record](docs/changes/2026-12-22_IST_SCN_PHASE3A_HONEST_RESULTS.md)), as draft pull requests.
-- **Running:** the second part of Phase 3 (pattern lengths) and Phase 4, each on its own branch stacked on the one before it.
+- **Completed:** Phase 1, alerts you can trust ([change record](docs/changes/2026-12-22_IST_SCN_PHASE1_ALERTS.md)), Phase 2, signals and run control ([change record](docs/changes/2026-12-22_IST_SCN_PHASE2_SIGNALS_AND_RUN_CONTROL.md)), and Phase 3, honest results ([first part](docs/changes/2026-12-22_IST_SCN_PHASE3A_HONEST_RESULTS.md)) and pattern lengths ([second part](docs/changes/2026-12-22_IST_SCN_PHASE3B_PATTERN_LENGTHS.md)), as draft pull requests.
+- **Running:** Phase 4, one daily bar for every scan, on its own branch stacked on the one before it.
 - **Next:** pull, build and check each branch on Windows. Merging waits for the owner's approval.
 
 ## Sidebar default width and watchlist clipping (PR #322) — 22 December 2026 IST

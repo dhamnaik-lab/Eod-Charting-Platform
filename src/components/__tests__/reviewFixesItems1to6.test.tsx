@@ -231,6 +231,6 @@ describe('Review item 5: "Show nested patterns" draws each pattern once', () => 
 
 describe('Review item 6: saved scan results are refreshed', () => {
   it('bumps the scan ruleset version for the medium Double/Triple and wedge passes', () => {
-    expect(PATTERN_SCAN_RULESET_VERSION).toBe(3);
+    expect(PATTERN_SCAN_RULESET_VERSION).toBe(4);
   });
 });

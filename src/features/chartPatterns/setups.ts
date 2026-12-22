@@ -1,7 +1,7 @@
 import type { EodBar, ScannerResult } from '@/features/scanner/types';
 import type { ChartPatternPivot } from '@/features/chartPatterns/types';
 import { averageRange, averageVolume, candleRange, findLocalPivots, findSwingPivots, hasDownTrend, hasUpTrend, highestHigh, isRangeBound, linearSlope, lowestLow, retracementDepthPct, round } from '@/features/chartPatterns/primitives';
-import { REVERSAL_LOOKBACK_BARS, STRUCTURE_LOOKBACK_BARS, CUP_HANDLE_LOOKBACK_BARS, MAJOR_BASE_MIN_BARS, MAJOR_BASE_LOOKBACK_BARS, MAJOR_BASE_MIN_SPAN_BARS, MAJOR_BASE_MAX_SPAN_BARS, MAJOR_PIVOT_SCALES, MEDIUM_REVERSAL_MIN_BARS, MEDIUM_REVERSAL_LOOKBACK_BARS, MEDIUM_REVERSAL_MIN_SPAN_BARS, MEDIUM_REVERSAL_MAX_SPAN_BARS, MEDIUM_REVERSAL_MIN_PIVOT_SPACING_BARS, MEDIUM_REVERSAL_MAX_BREAKOUT_BARS, MEDIUM_PIVOT_SCALES, MEDIUM_WEDGE_MIN_BARS, MEDIUM_WEDGE_LOOKBACK_BARS, MEDIUM_WEDGE_MIN_LINE_SPAN_BARS, MEDIUM_WEDGE_MAX_GAP_RATIO, MEDIUM_WEDGE_MAX_APEX_MULTIPLE } from '@/features/chartPatterns/constants';
+import { REVERSAL_LOOKBACK_BARS, STRUCTURE_LOOKBACK_BARS, CUP_HANDLE_LOOKBACK_BARS, CUP_RANGE_MIN_BARS, CUP_RANGE_MIN_DEPTH_PCT, VCP_MIN_BASE_BARS, VCP_MAX_BASE_BARS, BASE_ON_BASE_MAX_FIRST_BARS, BASE_ON_BASE_MIN_FIRST_BARS, MAJOR_BASE_MIN_BARS, MAJOR_BASE_LOOKBACK_BARS, MAJOR_BASE_MIN_SPAN_BARS, MAJOR_BASE_MAX_SPAN_BARS, MAJOR_PIVOT_SCALES, MEDIUM_REVERSAL_MIN_BARS, MEDIUM_REVERSAL_LOOKBACK_BARS, MEDIUM_REVERSAL_MIN_SPAN_BARS, MEDIUM_REVERSAL_MAX_SPAN_BARS, MEDIUM_REVERSAL_MIN_PIVOT_SPACING_BARS, MEDIUM_REVERSAL_MAX_BREAKOUT_BARS, MEDIUM_PIVOT_SCALES, MEDIUM_WEDGE_MIN_BARS, MEDIUM_WEDGE_LOOKBACK_BARS, MEDIUM_WEDGE_MIN_LINE_SPAN_BARS, MEDIUM_WEDGE_MAX_GAP_RATIO, MEDIUM_WEDGE_MAX_APEX_MULTIPLE } from '@/features/chartPatterns/constants';
 import { movePct, averageClose, averageSegmentRange, segmentWidth, isLongDirectionalCandle, isSharpPivot, isRoundedPivot, countTouches, pivotsComparable, pricesComparable, pivotsHaveSpacing, indexOfLowestLow, indexOfHighestHigh } from '@/features/chartPatterns/shared';
 
 export function latestPair(bars: EodBar[]): { today: EodBar; previous: EodBar } | null {
@@ -1230,33 +1230,117 @@ function evalHeadShouldersSetup(
   return { leftShoulder, trough1, head, trough2, rightShoulder, neckline };
 }
 
-export function latestCupHandleSetup(
-  bars: EodBar[],
-  kind: 'bullish' | 'bearish',
-): {
+export interface CupHandleSetup {
   patternBars: EodBar[];
+  /** Bars between the right rim and the latest bar, so the drawing shows the handle that was tested. */
+  handleBarCount: number;
   rimLevel: number;
   cupExtreme: number;
   handlePullbackPct: number;
-} | null {
+}
+
+export function latestCupHandleSetup(
+  bars: EodBar[],
+  kind: 'bullish' | 'bearish',
+): CupHandleSetup | null {
   const shortMatch = evalCupHandleSetup(bars, kind, false);
   if (shortMatch) return shortMatch;
   if (bars.length >= MAJOR_BASE_MIN_BARS) {
-    return evalCupHandleSetup(bars, kind, true);
+    const majorMatch = evalCupHandleSetup(bars, kind, true);
+    if (majorMatch) return majorMatch;
   }
-  return null;
+  return findCupHandleOfAnyLength(bars, kind, true);
+}
+
+/**
+ * SCN-3 (N-21): the two fixed windows above only see a cup that happens to start on their
+ * first bar. This tries every start, and the longest cup wins. Because many starts are tried,
+ * the shape is held to more: at least 30 bars, 10% deep, its extreme in the middle half, and
+ * no close beyond the rims. Mirrored in Rust `find_cup_handle_of_any_length`.
+ */
+export function findCupHandleOfAnyLength(
+  bars: EodBar[],
+  kind: 'bullish' | 'bearish',
+  requireBreakout: boolean,
+): CupHandleSetup | null {
+  const count = bars.length;
+  const latest = bars[count - 1];
+  const bullish = kind === 'bullish';
+  const maxWindow = Math.min(MAJOR_BASE_LOOKBACK_BARS, count);
+  let best: CupHandleSetup | null = null;
+  let handleLen = 0;
+  let cupEnd = 0;
+  let handleHigh = 0;
+  let handleLow = 0;
+  let handleBrokeOut = false;
+  let cursor = 0;
+  let extreme = 0;
+  let extremeIndex = 0;
+  let outermostClose = 0;
+
+  for (let window = CUP_RANGE_MIN_BARS + 5; window <= maxWindow; window += 1) {
+    const nextHandleLen = window <= CUP_HANDLE_LOOKBACK_BARS
+      ? 4
+      : Math.max(10, Math.min(30, Math.floor(window * 0.08)));
+    if (nextHandleLen !== handleLen) {
+      handleLen = nextHandleLen;
+      cupEnd = count - 1 - handleLen;
+      const handleBars = bars.slice(cupEnd, count - 1);
+      handleHigh = highestHigh(handleBars) ?? 0;
+      handleLow = lowestLow(handleBars) ?? 0;
+      handleBrokeOut = bullish ? latest.close > handleHigh : latest.close < handleLow;
+      cursor = cupEnd;
+      extreme = bullish ? Number.POSITIVE_INFINITY : Number.NEGATIVE_INFINITY;
+      extremeIndex = cupEnd;
+      outermostClose = bullish ? Number.NEGATIVE_INFINITY : Number.POSITIVE_INFINITY;
+    }
+    if (requireBreakout && !handleBrokeOut) continue;
+
+    const start = count - window;
+    while (cursor > start) {
+      cursor -= 1;
+      const bar = bars[cursor];
+      if (bullish ? bar.low <= extreme : bar.high >= extreme) {
+        extreme = bullish ? bar.low : bar.high;
+        extremeIndex = cursor;
+      }
+      outermostClose = bullish ? Math.max(outermostClose, bar.close) : Math.min(outermostClose, bar.close);
+    }
+
+    const cupLen = cupEnd - start;
+    if (cupLen < CUP_RANGE_MIN_BARS) continue;
+    const left = bars[start];
+    const right = bars[cupEnd - 1];
+    const rimLevel = round((left.close + right.close) / 2, 4);
+    if (rimLevel <= 0 || Math.abs(left.close - right.close) / rimLevel > 0.08) continue;
+    const depth = bullish ? rimLevel - extreme : extreme - rimLevel;
+    if (depth <= 0 || (depth / rimLevel) * 100 < CUP_RANGE_MIN_DEPTH_PCT) continue;
+    const position = (extremeIndex - start) / cupLen;
+    if (position < 0.25 || position > 0.75) continue;
+    if (bullish ? outermostClose > rimLevel * 1.04 : outermostClose < rimLevel * 0.96) continue;
+    if (bullish ? handleLow < right.close - depth * 0.45 : handleHigh > right.close + depth * 0.45) continue;
+    const beyondRim = bullish ? latest.close > rimLevel : latest.close < rimLevel;
+    const beyondExtreme = bullish ? latest.close < extreme : latest.close > extreme;
+    if (requireBreakout ? !beyondRim : beyondRim || beyondExtreme) continue;
+    best = {
+      patternBars: bars.slice(start),
+      handleBarCount: handleLen,
+      rimLevel,
+      cupExtreme: extreme,
+      handlePullbackPct: round(
+        ((bullish ? right.close - handleLow : handleHigh - right.close) / right.close) * 100,
+        2,
+      ),
+    };
+  }
+  return best;
 }
 
 function evalCupHandleSetup(
   bars: EodBar[],
   kind: 'bullish' | 'bearish',
   majorScale: boolean,
-): {
-  patternBars: EodBar[];
-  rimLevel: number;
-  cupExtreme: number;
-  handlePullbackPct: number;
-} | null {
+): CupHandleSetup | null {
   if (bars.length < (majorScale ? MAJOR_BASE_MIN_BARS : 18)) return null;
   const patternBars = bars.slice(-(majorScale ? MAJOR_BASE_LOOKBACK_BARS : CUP_HANDLE_LOOKBACK_BARS));
   const latest = patternBars[patternBars.length - 1];
@@ -1282,6 +1366,7 @@ function evalCupHandleSetup(
     if (latest.close <= handleHigh || latest.close <= rimLevel) return null;
     return {
       patternBars,
+      handleBarCount: handleLen,
       rimLevel,
       cupExtreme: cupLow,
       handlePullbackPct: round(((right.close - handleLow) / right.close) * 100, 2),
@@ -1300,6 +1385,7 @@ function evalCupHandleSetup(
   if (latest.close >= handleLow || latest.close >= rimLevel) return null;
   return {
     patternBars,
+    handleBarCount: handleLen,
     rimLevel,
     cupExtreme: cupHigh,
     handlePullbackPct: round(((handleHigh - right.close) / right.close) * 100, 2),
@@ -1492,9 +1578,34 @@ export function latestVcpSetup(
 ): VcpSetup | null {
   if (bars.length < 35) return null;
   const latest = bars[bars.length - 1];
-  const baseLen = Math.min(60, Math.max(24, bars.length - 11));
+  if (requireBreakout) {
+    // Every base holds at least the 24 bars before the latest one, so its pivot is no lower.
+    const recentHigh = highestHigh(bars.slice(-1 - VCP_MIN_BASE_BARS, -1));
+    if (recentHigh === null || latest.close <= recentHigh || latest.close <= latest.open) return null;
+  }
+  // SCN-3 (N-21): every base length in the range is tried, so the history that is loaded does
+  // not decide the answer. The highest pivot wins, because that is the level price has to
+  // clear. With the same pivot, the base whose pullbacks shrink the most wins, because a base
+  // cut at the wrong bar splits a pullback in two. Mirrored in Rust `latest_vcp_setup`.
+  let best: VcpSetup | null = null;
+  let bestContraction = Number.POSITIVE_INFINITY;
+  for (let baseLen = Math.min(VCP_MAX_BASE_BARS, bars.length - 11); baseLen >= VCP_MIN_BASE_BARS; baseLen -= 1) {
+    const setup = evalVcpBase(bars, baseLen, requireBreakout);
+    if (!setup) continue;
+    const [first, second, third] = setup.stages;
+    const contraction = second.depthPct / first.depthPct + third.depthPct / second.depthPct;
+    const higherPivot = best === null || setup.pivotLevel > best.pivotLevel;
+    if (higherPivot || (setup.pivotLevel === best!.pivotLevel && contraction < bestContraction)) {
+      best = setup;
+      bestContraction = contraction;
+    }
+  }
+  return best;
+}
+
+function evalVcpBase(bars: EodBar[], baseLen: number, requireBreakout: boolean): VcpSetup | null {
+  const latest = bars[bars.length - 1];
   const baseStart = bars.length - 1 - baseLen;
-  if (baseStart < 10) return null;
   const priorBars = bars.slice(Math.max(0, baseStart - 25), baseStart + 1);
   if (!hasUpTrend(priorBars, 10)) return null;
 
@@ -1583,15 +1694,21 @@ export function latestBaseOnBaseSetup(
   requireBreakout = true,
 ): BaseOnBaseSetup | null {
   if (bars.length < 45) return null;
-  const latest = bars[bars.length - 1];
-  const windowBars = bars.slice(-Math.min(75, bars.length));
-  const preBreakout = windowBars.slice(0, -1);
-  if (preBreakout.length < 40) return null;
+  // SCN-3 (N-21): the longest first base first. Mirrored in Rust `latest_base_on_base_setup`.
+  const maxBase1Len = Math.min(BASE_ON_BASE_MAX_FIRST_BARS, bars.length - 25);
+  for (let base1Len = maxBase1Len; base1Len >= Math.min(maxBase1Len, BASE_ON_BASE_MIN_FIRST_BARS); base1Len -= 1) {
+    const setup = evalBaseOnBase(bars, base1Len, requireBreakout);
+    if (setup) return setup;
+  }
+  return null;
+}
 
+function evalBaseOnBase(bars: EodBar[], base1Len: number, requireBreakout: boolean): BaseOnBaseSetup | null {
+  const latest = bars[bars.length - 1];
   const base2Len = 14;
   const advanceLen = 10;
-  const base1Len = preBreakout.length - base2Len - advanceLen;
-  if (base1Len < 14) return null;
+  const windowBars = bars.slice(-(base1Len + advanceLen + base2Len + 1));
+  const preBreakout = windowBars.slice(0, -1);
 
   const base1Bars = preBreakout.slice(0, base1Len);
   const base2Bars = preBreakout.slice(preBreakout.length - base2Len);

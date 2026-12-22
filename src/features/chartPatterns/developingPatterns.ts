@@ -36,6 +36,7 @@ import {
   round,
 } from '@/features/chartPatterns/primitives';
 import {
+  findCupHandleOfAnyLength,
   latestBaseOnBaseSetup,
   latestBreakoutRetestSetup,
   latestFlatBaseSetup,
@@ -47,6 +48,7 @@ import {
   latestSymmetricalTriangleSetup,
   latestTriangleSetup,
   latestVcpSetup,
+  type CupHandleSetup,
   latestWedgeSetup,
 } from '@/features/chartPatterns/setups';
 import {
@@ -781,7 +783,11 @@ function latestDevelopingContinuationSetup(
   };
 }
 
-function latestDevelopingCupHandleSetup(bars: EodBar[], kind: 'bullish' | 'bearish') {
+function latestDevelopingCupHandleSetup(bars: EodBar[], kind: 'bullish' | 'bearish'): CupHandleSetup | null {
+  return evalDevelopingCupHandle(bars, kind) ?? findCupHandleOfAnyLength(bars, kind, false);
+}
+
+function evalDevelopingCupHandle(bars: EodBar[], kind: 'bullish' | 'bearish'): CupHandleSetup | null {
   if (bars.length < 18) return null;
   const patternBars = bars.slice(-CUP_HANDLE_LOOKBACK_BARS);
   const cupBars = patternBars.slice(0, -5);
@@ -804,6 +810,7 @@ function latestDevelopingCupHandleSetup(bars: EodBar[], kind: 'bullish' | 'beari
     if (handleLow < right.close - cupDepth * 0.45) return null;
     return {
       patternBars,
+      handleBarCount: 4,
       rimLevel,
       cupExtreme: cupLow,
       handlePullbackPct: round(((right.close - handleLow) / right.close) * 100, 2),
@@ -820,6 +827,7 @@ function latestDevelopingCupHandleSetup(bars: EodBar[], kind: 'bullish' | 'beari
   if (handleHigh > right.close + cupHeight * 0.45) return null;
   return {
     patternBars,
+    handleBarCount: 4,
     rimLevel,
     cupExtreme: cupHigh,
     handlePullbackPct: round(((handleHigh - right.close) / right.close) * 100, 2),

@@ -1,3 +1,12 @@
+## Scanner Phase 3, second part: pattern lengths — 22 December 2026 IST
+
+- **Resume point:** implemented on branch `claude/scanner-phase3b-patterns`, stacked on `claude/scanner-phase3-results`, as a draft pull request. Not merged. Full details: [change record](docs/changes/2026-12-22_IST_SCN_PHASE3B_PATTERN_LENGTHS.md).
+- **Changed:** VCP, both Cup and Handle patterns and Base on Base are found at a range of lengths, whatever history is loaded; the drawn handle is the one that was tested. These patterns match more often. The pattern ruleset version is 4.
+- **Affected paths:** `src/features/chartPatterns/setups.ts`, `constants.ts`, `geometry.ts`, `developingPatterns.ts`, `src/features/scanner/patternScanCache.ts`, `src-tauri-shell/src/native_scanner/chart_patterns.rs` and the new shared fixture `chartPatternLengthParityFixtures.v1.json`.
+- **Backup:** none under `backups/` (Linux cloud workspace). Recovery: revert the commit.
+- **Checks:** typecheck, all renderer tests and the native scanner Rust tests PASS in the cloud workspace. No Windows run.
+- **Remaining acceptance:** the three Windows checks in the change record.
+
 ## Scanner Phase 3, first part: honest results — 22 December 2026 IST
 
 - **Resume point:** implemented on branch `claude/scanner-phase3-results`, stacked on `claude/scanner-phase2-signals`, as a draft pull request. Not merged. Full details: [change record](docs/changes/2026-12-22_IST_SCN_PHASE3A_HONEST_RESULTS.md).

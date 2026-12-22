@@ -18,6 +18,7 @@ mod adjusted;
 mod bar_alerts;
 mod candlestick_patterns;
 mod custom_signals;
+mod pattern_lengths;
 mod preset_signals;
 
 const FIXTURE_JSON: &str =

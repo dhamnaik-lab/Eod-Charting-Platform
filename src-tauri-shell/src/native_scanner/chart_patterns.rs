@@ -32,6 +32,13 @@ const MIN_GAP_PCT: f64 = 0.25;
 const REVERSAL_LOOKBACK_BARS: usize = 180;
 const STRUCTURE_LOOKBACK_BARS: usize = 120;
 const CUP_HANDLE_LOOKBACK_BARS: usize = 160;
+// SCN-3: base lengths tried by Cup and Handle, VCP and Base on Base, as in `constants.ts`.
+const CUP_RANGE_MIN_BARS: usize = 30;
+const CUP_RANGE_MIN_DEPTH_PCT: f64 = 10.0;
+const VCP_MIN_BASE_BARS: usize = 24;
+const VCP_MAX_BASE_BARS: usize = 60;
+const BASE_ON_BASE_MIN_FIRST_BARS: usize = 25;
+const BASE_ON_BASE_MAX_FIRST_BARS: usize = 50;
 const MAJOR_BASE_MIN_BARS: usize = 260;
 const MAJOR_BASE_LOOKBACK_BARS: usize = 500;
 const MAJOR_BASE_MIN_SPAN_BARS: usize = 120;
@@ -2453,6 +2460,8 @@ fn eval_head_shoulders_setup(
 
 struct CupHandleSetup<'a> {
     pattern_bars: &'a [EodBarV1],
+    /// Bars between the right rim and the latest bar, so the drawing shows the tested handle.
+    handle_bar_count: usize,
     rim_level: f64,
     cup_extreme: f64,
     handle_pullback_pct: f64,
@@ -2463,9 +2472,131 @@ fn latest_cup_handle_setup(bars: &[EodBarV1], bullish: bool) -> Option<CupHandle
         return Some(short_match);
     }
     if bars.len() >= MAJOR_BASE_MIN_BARS {
-        return eval_cup_handle_setup(bars, bullish, true);
+        if let Some(major_match) = eval_cup_handle_setup(bars, bullish, true) {
+            return Some(major_match);
+        }
     }
-    None
+    find_cup_handle_of_any_length(bars, bullish)
+}
+
+/// SCN-3 (N-21): the two fixed windows above only see a cup that happens to start on their
+/// first bar. This tries every start, and the longest cup wins. Mirrors
+/// `findCupHandleOfAnyLength` in `setups.ts` for a confirmed breakout.
+fn find_cup_handle_of_any_length(bars: &[EodBarV1], bullish: bool) -> Option<CupHandleSetup<'_>> {
+    let count = bars.len();
+    let latest = bars.last()?;
+    let max_window = MAJOR_BASE_LOOKBACK_BARS.min(count);
+    let mut best = None;
+    let mut handle_len = 0usize;
+    let mut cup_end = 0usize;
+    let mut handle_high = 0.0;
+    let mut handle_low = 0.0;
+    let mut handle_broke_out = false;
+    let mut cursor = 0usize;
+    let mut extreme = 0.0;
+    let mut extreme_index = 0usize;
+    let mut outermost_close = 0.0;
+
+    for window in CUP_RANGE_MIN_BARS + 5..=max_window {
+        let next_handle_len = if window <= CUP_HANDLE_LOOKBACK_BARS {
+            4
+        } else {
+            (((window as f64) * 0.08).floor() as usize).clamp(10, 30)
+        };
+        if next_handle_len != handle_len {
+            handle_len = next_handle_len;
+            cup_end = count - 1 - handle_len;
+            let handle_bars = &bars[cup_end..count - 1];
+            handle_high = highest_high(handle_bars).unwrap_or(0.0);
+            handle_low = lowest_low(handle_bars).unwrap_or(0.0);
+            handle_broke_out = if bullish {
+                latest.close > handle_high
+            } else {
+                latest.close < handle_low
+            };
+            cursor = cup_end;
+            extreme = if bullish {
+                f64::INFINITY
+            } else {
+                f64::NEG_INFINITY
+            };
+            extreme_index = cup_end;
+            outermost_close = -extreme;
+        }
+        if !handle_broke_out {
+            continue;
+        }
+
+        let start = count - window;
+        while cursor > start {
+            cursor -= 1;
+            let bar = &bars[cursor];
+            let edge = if bullish { bar.low } else { bar.high };
+            if (bullish && edge <= extreme) || (!bullish && edge >= extreme) {
+                extreme = edge;
+                extreme_index = cursor;
+            }
+            outermost_close = if bullish {
+                f64::max(outermost_close, bar.close)
+            } else {
+                f64::min(outermost_close, bar.close)
+            };
+        }
+
+        let cup_len = cup_end - start;
+        if cup_len < CUP_RANGE_MIN_BARS {
+            continue;
+        }
+        let left = &bars[start];
+        let right = &bars[cup_end - 1];
+        let rim_level = round_js((left.close + right.close) / 2.0, 4);
+        if rim_level <= 0.0 || (left.close - right.close).abs() / rim_level > 0.08 {
+            continue;
+        }
+        let depth = if bullish {
+            rim_level - extreme
+        } else {
+            extreme - rim_level
+        };
+        if depth <= 0.0 || (depth / rim_level) * 100.0 < CUP_RANGE_MIN_DEPTH_PCT {
+            continue;
+        }
+        let position = (extreme_index - start) as f64 / cup_len as f64;
+        if !(0.25..=0.75).contains(&position) {
+            continue;
+        }
+        let beyond_rims = if bullish {
+            outermost_close > rim_level * 1.04
+        } else {
+            outermost_close < rim_level * 0.96
+        };
+        let handle_too_deep = if bullish {
+            handle_low < right.close - depth * 0.45
+        } else {
+            handle_high > right.close + depth * 0.45
+        };
+        let broke_rim = if bullish {
+            latest.close > rim_level
+        } else {
+            latest.close < rim_level
+        };
+        if beyond_rims || handle_too_deep || !broke_rim {
+            continue;
+        }
+        let pullback = if bullish {
+            right.close - handle_low
+        } else {
+            handle_high - right.close
+        };
+        best = Some(CupHandleSetup {
+            pattern_bars: &bars[start..],
+            handle_bar_count: handle_len,
+            rim_level,
+            cup_extreme: extreme,
+            handle_pullback_pct: round_js((pullback / right.close) * 100.0, 2),
+        });
+    }
+    best
 }
 
 fn eval_cup_handle_setup(
@@ -2528,6 +2659,7 @@ fn eval_cup_handle_setup(
         }
         return Some(CupHandleSetup {
             pattern_bars,
+            handle_bar_count: handle_len,
             rim_level,
             cup_extreme: cup_low,
             handle_pullback_pct: round_js(((right.close - handle_low) / right.close) * 100.0, 2),
@@ -2551,6 +2683,7 @@ fn eval_cup_handle_setup(
     }
     Some(CupHandleSetup {
         pattern_bars,
+        handle_bar_count: handle_len,
         rim_level,
         cup_extreme: cup_high,
         handle_pullback_pct: round_js(((handle_high - right.close) / right.close) * 100.0, 2),
@@ -4377,8 +4510,9 @@ fn build_cup_handle_geometry(
     name: &str,
 ) -> ChartPatternGeometryV1 {
     let len = setup.pattern_bars.len();
-    let cup_bars = &setup.pattern_bars[..len - 5];
-    let handle_bars = &setup.pattern_bars[len - 5..len - 1];
+    let handle_start_index = len - 1 - setup.handle_bar_count;
+    let cup_bars = &setup.pattern_bars[..handle_start_index];
+    let handle_bars = &setup.pattern_bars[handle_start_index..len - 1];
     let extreme_idx = if bullish {
         index_of_lowest_low(cup_bars)
     } else {
@@ -7150,12 +7284,41 @@ fn latest_vcp_setup(bars: &[EodBarV1]) -> Option<VcpSetup<'_>> {
     if bars.len() < 35 {
         return None;
     }
-    let latest = &bars[bars.len() - 1];
-    let base_len = (bars.len() - 11).clamp(24, 60);
-    let base_start = bars.len().checked_sub(1 + base_len)?;
-    if base_start < 10 {
+    let last = bars.len() - 1;
+    let latest = &bars[last];
+    // Every base holds at least the 24 bars before the latest one, so its pivot is no lower.
+    let recent_high = highest_high(&bars[last - VCP_MIN_BASE_BARS..last])?;
+    if latest.close <= recent_high || latest.close <= latest.open {
         return None;
     }
+    // SCN-3 (N-21): every base length in the range is tried. The highest pivot wins, then the
+    // base whose pullbacks shrink the most. Mirrors `latestVcpSetup` in `setups.ts`.
+    let mut best: Option<VcpSetup> = None;
+    let mut best_contraction = f64::INFINITY;
+    for base_len in (VCP_MIN_BASE_BARS..=VCP_MAX_BASE_BARS.min(bars.len() - 11)).rev() {
+        let Some(setup) = eval_vcp_base(bars, base_len) else {
+            continue;
+        };
+        let [first, second, third] = &setup.stages;
+        let contraction = second.depth_pct / first.depth_pct + third.depth_pct / second.depth_pct;
+        let better = match &best {
+            None => true,
+            Some(current) => {
+                setup.pivot_level > current.pivot_level
+                    || (setup.pivot_level == current.pivot_level && contraction < best_contraction)
+            }
+        };
+        if better {
+            best = Some(setup);
+            best_contraction = contraction;
+        }
+    }
+    best
+}
+
+fn eval_vcp_base(bars: &[EodBarV1], base_len: usize) -> Option<VcpSetup<'_>> {
+    let latest = &bars[bars.len() - 1];
+    let base_start = bars.len() - 1 - base_len;
     let prior_start = base_start.saturating_sub(25);
     let prior_bars = &bars[prior_start..=base_start];
     if !has_up_trend(prior_bars, 10.0) {
@@ -7254,18 +7417,19 @@ fn latest_base_on_base_setup(bars: &[EodBarV1]) -> Option<BaseOnBaseSetup<'_>> {
     if bars.len() < 45 {
         return None;
     }
+    // SCN-3 (N-21): the longest first base first. Mirrors `latestBaseOnBaseSetup`.
+    let max_base1_len = BASE_ON_BASE_MAX_FIRST_BARS.min(bars.len() - 25);
+    (max_base1_len.min(BASE_ON_BASE_MIN_FIRST_BARS)..=max_base1_len)
+        .rev()
+        .find_map(|base1_len| eval_base_on_base(bars, base1_len))
+}
+
+fn eval_base_on_base(bars: &[EodBarV1], base1_len: usize) -> Option<BaseOnBaseSetup<'_>> {
     let latest = &bars[bars.len() - 1];
-    let window_bars = tail_slice(bars, 75);
-    let pre_breakout = &window_bars[..window_bars.len() - 1];
-    if pre_breakout.len() < 40 {
-        return None;
-    }
     let base2_len = 14usize;
     let advance_len = 10usize;
-    let base1_len = pre_breakout.len().checked_sub(base2_len + advance_len)?;
-    if base1_len < 14 {
-        return None;
-    }
+    let window_bars = tail_slice(bars, base1_len + advance_len + base2_len + 1);
+    let pre_breakout = &window_bars[..window_bars.len() - 1];
     let base1_bars = &pre_breakout[..base1_len];
     let base2_bars = &pre_breakout[pre_breakout.len() - base2_len..];
     let base1_high = highest_high(base1_bars)?;

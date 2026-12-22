@@ -39,9 +39,10 @@ import {
  *
  * History: 1 = ACP-10 initial; 2 = QS-1 quality-scoring rewrite (scores only, detection
  * unchanged); 3 = MED01 / MED02 medium Double/Triple pass and MW01 medium wedge pass (new
- * detections; the parity fixtures did not change, so the hash pin alone did not catch it).
+ * detections; the parity fixtures did not change, so the hash pin alone did not catch it); 4 = SCN-3 Cup and Handle, VCP and
+ * Base on Base at any length in their range, and the drawing of the tested handle.
  */
-export const PATTERN_SCAN_RULESET_VERSION = 3;
+export const PATTERN_SCAN_RULESET_VERSION = 4;
 
 const CACHEABLE_SCANNER_IDS: ReadonlySet<string> = new Set<string>([
   ...NATIVE_SUPPORTED_PATTERN_IDS,
