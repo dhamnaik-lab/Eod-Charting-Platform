@@ -5415,7 +5415,12 @@ function UnifiedCorporateActions({
     onToggleMany={(ids,checked)=>{setSelectedImportIds(old=>{const next=new Set(old);for(const id of ids){if(checked)next.add(id);else next.delete(id);}return next;});setOfficialApprovalConfirmation(null);}} onFilterChange={clearClassicSelection}
     onApprove={(mode,ids)=>void requestOfficialImportApproval(mode,ids)}
     renderDetails={row=><>
-      <ImportDecisionDetails row={row} ready={classicRows.some(item => item.record === row && item.ready)} />
+      <ImportDecisionDetails row={row} ready={classicRows.some(item => item.record === row && item.ready)}
+        guided={section === 'actions' ? {
+          api, expectedDatabasePath: activeDatabasePath ?? '', busy, onOpenHistory: showApprovedRecords,
+          // CA-07: an exact read replaces only this row, so Details shows what was just checked.
+          onRowRefreshed: fresh => setImportRows(rows => rows.map(old => old.id === fresh.id ? fresh : old)),
+        } : undefined} />
       <dl><dt>ISIN</dt><dd>{row.isin??'Unavailable'}</dd><dt>Official purpose</dt><dd>{row.purposeRaw}</dd>
         <dt>Source evidence</dt><dd style={{whiteSpace:'pre-wrap',overflowWrap:'anywhere'}}>{formatCorporateImportEvidenceTitle(row)}</dd></dl>
       <p>{officialPreparationErrors[row.id]??row.message}</p>

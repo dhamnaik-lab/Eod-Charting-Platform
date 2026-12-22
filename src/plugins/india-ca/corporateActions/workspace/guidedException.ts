@@ -1,0 +1,228 @@
+// CA-07: one plain-language presentation for every Corporate Action row.
+// It reuses the CA-01 decision record and, when an exact read supplied them,
+// the CA-02 to CA-05 results. It explains and offers a next step; it never
+// decides eligibility and never approves.
+import type { AdjustedEodCoverage, CorporateActionImportRow } from '@/platform';
+import { savedImportDecision } from '../legacy/corporateActionAllTypeReadinessSummary';
+
+export type GuidedAction =
+  | 'CHECK_PRICE_COVERAGE'
+  | 'VIEW_DISPUTED_DATES'
+  | 'VIEW_OFFICIAL_EVIDENCE'
+  | 'RETRY_VERIFICATION'
+  | 'RETRY_REFRESH'
+  | 'OPEN_HISTORY';
+
+export const GUIDED_ACTION_LABELS: Record<GuidedAction, string> = {
+  CHECK_PRICE_COVERAGE: 'Check price coverage',
+  VIEW_DISPUTED_DATES: 'View disputed dates',
+  VIEW_OFFICIAL_EVIDENCE: 'View official evidence',
+  RETRY_VERIFICATION: 'Retry verification',
+  RETRY_REFRESH: 'Retry refresh',
+  OPEN_HISTORY: 'Open history',
+};
+
+export type GuidedSituation =
+  | 'READY' | 'SAVED_ADJUSTMENT' | 'REFRESH_FAILED' | 'IDENTITY' | 'MIXED_HISTORY' | 'MISSING_QUOTATION'
+  | 'RIGHTS_TERMS' | 'DEMERGER_EVIDENCE' | 'DIVIDEND_POLICY' | 'DIVIDEND_EVIDENCE' | 'INFORMATIONAL' | 'OTHER_HOLD';
+
+export interface GuidedException {
+  situation: GuidedSituation;
+  /** One plain sentence that names the security and what is needed. */
+  title: string;
+  affectedDate: string | null;
+  /** Where the notice and its evidence came from. */
+  source: string;
+  /** The exact thing that stops this action, or null when nothing does. */
+  blocker: string | null;
+  nextStep: string;
+  lastCheck: string;
+  actions: GuidedAction[];
+}
+
+export interface GuidedContext {
+  ready?: boolean;
+  /** Adjusted-file coverage for this instrument, when it was looked up. */
+  coverage?: Pick<AdjustedEodCoverage, 'state' | 'reason'> | null;
+}
+
+const name = (row: CorporateActionImportRow) => row.symbol ?? row.bseScripCode ?? row.companyName ?? `Notice ${row.id}`;
+
+const longDate = (date: string | null | undefined): string | null => {
+  if (!date) return null;
+  const parsed = new Date(`${date}T00:00:00Z`);
+  if (Number.isNaN(parsed.getTime())) return date;
+  return parsed.toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' });
+};
+
+export function guidedSource(row: CorporateActionImportRow): string {
+  const sources = row.evidenceSources.length > 0 ? row.evidenceSources.join(', ') : row.source;
+  const captured = row.latestEvidenceCapturedAt ? ` · captured ${row.latestEvidenceCapturedAt}` : '';
+  const count = row.evidenceCount > 0 ? ` · ${row.evidenceCount} evidence record${row.evidenceCount === 1 ? '' : 's'}` : ' · no retained evidence';
+  return `${row.exchange} · ${sources}${count}${captured}`;
+}
+
+export function guidedLastCheck(row: CorporateActionImportRow): string {
+  const decision = savedImportDecision(row);
+  const parts: string[] = [];
+  if (decision?.scanId != null) {
+    parts.push(`Saved price check #${decision.scanId} (${(decision.scanStatus ?? 'unknown').toLowerCase().replace(/_/g, ' ')})`);
+  } else {
+    parts.push('No saved price check');
+  }
+  if (row.eventDateIdentity || row.eventPriceWindow) parts.push('identity and price window read just now');
+  return parts.join(' · ');
+}
+
+const brokenCoverage = (coverage: GuidedContext['coverage']) =>
+  coverage != null && ['PENDING_REFRESH', 'FAILED', 'STALE', 'MISSING', 'BLOCKED'].includes(coverage.state);
+
+/** The presentation for one row. Earlier cases win, so every row has exactly one. */
+export function guidedException(row: CorporateActionImportRow, context: GuidedContext = {}): GuidedException {
+  const decision = savedImportDecision(row);
+  const base = {
+    affectedDate: longDate(row.exDate),
+    source: guidedSource(row),
+    lastCheck: guidedLastCheck(row),
+  };
+  const who = name(row);
+
+  if (row.approvedCorporateActionId != null) {
+    if (brokenCoverage(context.coverage)) {
+      return {
+        ...base, situation: 'REFRESH_FAILED',
+        title: 'This event already has a saved adjustment. The chart refresh failed.',
+        blocker: context.coverage?.reason ?? 'The adjusted price file for this security is not current.',
+        nextStep: 'Retry the refresh. The saved adjustment is not approved again.',
+        actions: ['RETRY_REFRESH', 'OPEN_HISTORY'],
+      };
+    }
+    return {
+      ...base, situation: 'SAVED_ADJUSTMENT',
+      title: 'This event already has a saved adjustment.',
+      blocker: null,
+      nextStep: 'Nothing more is needed. Open history to see the saved adjustment.',
+      actions: ['OPEN_HISTORY', 'CHECK_PRICE_COVERAGE'],
+    };
+  }
+
+  if (context.ready) {
+    return {
+      ...base, situation: 'READY',
+      title: `${who} is ready for your review.`,
+      blocker: null,
+      nextStep: 'Review the terms and the indicative adjustment, then approve if they are right. The app rechecks eligibility when you approve.',
+      actions: ['VIEW_OFFICIAL_EVIDENCE'],
+    };
+  }
+
+  const window = row.eventPriceWindow;
+  if (window && ['CONFLICTING_QUOTATION_EVIDENCE', 'MULTIPLE_POSSIBLE_OWNERS', 'INCORRECT_PRICE_ROUTE'].includes(window.status)) {
+    return {
+      ...base, situation: 'MIXED_HISTORY',
+      title: `Two price histories appear for ${who}. The dates where they differ need official evidence.`,
+      blocker: window.determinationReason,
+      nextStep: 'View the disputed dates and supply the official daily quotation files for them.',
+      actions: ['VIEW_DISPUTED_DATES', 'RETRY_VERIFICATION'],
+    };
+  }
+
+  const identity = row.eventDateIdentity;
+  if (identity && identity.status !== 'VERIFIED') {
+    const twoClasses = identity.status === 'SECURITY_CLASS_MISMATCH' || identity.status === 'SETTLEMENT_SERIES_MISMATCH';
+    return {
+      ...base, situation: 'IDENTITY',
+      title: twoClasses
+        ? `Two share classes or settlement series appear for ${who}. The event needs official evidence of which one it belongs to.`
+        : `The security behind ${who} on ${base.affectedDate ?? 'the event date'} is not verified.`,
+      blocker: identity.determinationReason,
+      nextStep: identity.nextAction,
+      actions: ['VIEW_OFFICIAL_EVIDENCE', 'RETRY_VERIFICATION'],
+    };
+  }
+
+  if (window && (window.status === 'MISSING_LATER_QUOTATION' || window.status === 'MISSING_EARLIER_QUOTATION' || window.status === 'SUSPENSION')) {
+    const later = window.status !== 'MISSING_EARLIER_QUOTATION';
+    const known = later ? window.previous : window.ex;
+    return {
+      ...base, situation: 'MISSING_QUOTATION',
+      title: later
+        ? `${who} needs a quotation on or after ${base.affectedDate ?? 'the ex-date'}.${known ? ` The most recent available bar is ${longDate(known.date)}.` : ''}`
+        : `${who} needs a quotation before ${base.affectedDate ?? 'the ex-date'}.${known ? ` The earliest available bar is ${longDate(known.date)}.` : ''}`,
+      blocker: window.determinationReason,
+      nextStep: later ? 'Update EOD data, then check again.' : 'Check price coverage for the days before the ex-date.',
+      actions: ['CHECK_PRICE_COVERAGE', 'RETRY_VERIFICATION'],
+    };
+  }
+
+  const rights = row.rightsVerification;
+  if (rights && rights.status !== 'TERMS_VERIFIED') {
+    return {
+      ...base, situation: 'RIGHTS_TERMS',
+      title: rights.status === 'PREMIUM_ONLY'
+        ? 'The notice gives a premium. The full issue price still needs verification.'
+        : `Rights terms for ${who} are incomplete.`,
+      blocker: rights.explanation,
+      nextStep: rights.nextAction,
+      actions: ['VIEW_OFFICIAL_EVIDENCE', 'RETRY_VERIFICATION'],
+    };
+  }
+
+  const demerger = row.demergerVerification;
+  if (demerger && demerger.status !== 'EVIDENCE_COMPLETE') {
+    return {
+      ...base, situation: 'DEMERGER_EVIDENCE',
+      title: `The demerger of ${who} needs official evidence of how cost is split.`,
+      blocker: demerger.explanation,
+      nextStep: demerger.nextAction,
+      actions: ['VIEW_OFFICIAL_EVIDENCE', 'RETRY_VERIFICATION'],
+    };
+  }
+
+  const dividend = row.dividendEvaluation;
+  if (dividend) {
+    const policyOnly = dividend.label === 'ORDINARY_CANDIDATE';
+    return {
+      ...base, situation: policyOnly ? 'DIVIDEND_POLICY' : 'DIVIDEND_EVIDENCE',
+      title: policyOnly || dividend.label === 'NEEDS_EVIDENCE'
+        ? 'Dividend approval is deferred under the current policy.'
+        : dividend.explanation || 'Dividend approval is deferred under the current policy.',
+      blocker: policyOnly ? dividend.policyReason : (dividend.checks.find(check => !check.passed)?.detail ?? dividend.explanation),
+      nextStep: dividend.nextAction,
+      actions: ['VIEW_OFFICIAL_EVIDENCE', 'RETRY_VERIFICATION'],
+    };
+  }
+  if (decision?.primaryReason === 'B1_DEFERRED') {
+    return {
+      ...base, situation: 'DIVIDEND_POLICY',
+      title: 'Dividend approval is deferred under the current policy.',
+      blocker: 'The B1 policy defers pending dividends.',
+      nextStep: 'View policy and last check. Retry verification to see the dividend review.',
+      actions: ['RETRY_VERIFICATION', 'VIEW_OFFICIAL_EVIDENCE'],
+    };
+  }
+
+  if (decision?.outcome === 'INFORMATIONAL') {
+    return {
+      ...base, situation: 'INFORMATIONAL',
+      title: `This notice for ${who} is for information. It does not change prices.`,
+      blocker: null,
+      nextStep: 'Nothing is needed.',
+      actions: ['VIEW_OFFICIAL_EVIDENCE'],
+    };
+  }
+
+  return {
+    ...base, situation: 'OTHER_HOLD',
+    title: `${who} is waiting for a check.`,
+    blocker: decision ? decision.nextAction : (row.message ?? 'This action has not been checked yet.'),
+    nextStep: decision ? `Review again when: ${decision.retryTrigger}.` : 'Run Load & Validate, then retry verification.',
+    actions: ['RETRY_VERIFICATION', 'VIEW_OFFICIAL_EVIDENCE', 'CHECK_PRICE_COVERAGE'],
+  };
+}
+
+/** Component and import counts for an event, shown in Details (the main view counts events). */
+export function guidedEventCounts(rows: readonly Pick<CorporateActionImportRow, 'id' | 'actionType'>[]): string {
+  const components = new Set(rows.map(row => row.actionType)).size;
+  return `${components} component${components === 1 ? '' : 's'} · ${rows.length} official notice${rows.length === 1 ? '' : 's'}`;
+}

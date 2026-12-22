@@ -1,5 +1,7 @@
 # Project state — source snapshot audit baseline
 
+> **22 December 2026 IST — Corporate Actions CA-07 (draft pull request, stacked on CA-06, not merged).** [Simplified workflow](docs/changes/2026-12-22_IST_CA_07.md): one guided plain-language explanation per action in Details with contextual steps that read or refresh and never approve. Renderer only. Three-step workflow unchanged; combined shortcut off.
+
 > **22 December 2026 IST — Corporate Actions CA-06 (draft pull request, stacked on CA-05, not merged).** [Incremental validation](docs/changes/2026-12-22_IST_CA_06.md): Load & Validate reuses local EOD checks whose nine inputs are unchanged and checks the rest; Full recheck button; approval still rechecked in the backend. Generated-dataset timing: 1,000 notices cold 45.903 s, warm 0.257 s (Linux cloud workspace).
 
 > **22 December 2026 IST — Corporate Actions CA-05 (draft pull request, stacked on CA-04, not merged).** Read-only [rights and demerger verification](docs/changes/2026-12-22_IST_CA_05.md): rights terms with the theoretical ex-rights calculation, premium-only notices held, demerger factors only from an official cost split, saved factors shown and never rewritten, preview of supplied official terms without saving.
