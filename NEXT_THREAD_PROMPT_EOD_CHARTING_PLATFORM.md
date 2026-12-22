@@ -1,3 +1,13 @@
+## Smooth UI Phase 2 follow-up fixes (PR #319 and PR #320) — 22 December 2026 IST
+
+- **Completed:** six UI fixes, merged on `main @ 7c72db6a` and accepted on screen in portable build `20261222.122502`. See the [change record](docs/changes/2026-12-22_IST_SMOOTH_UI_FIXES_PR319_PR320.md).
+- **Running:** nothing.
+- **Next:**
+  1. The owner's next test, to be named by the owner.
+  2. Finish the Phase A-D HOLD recheck: Getting Started completion on a first-run profile, What's New opening by itself, and watchlist names at 150% display scaling.
+  3. Owner decision on watchlist drag-to-reorder. Option (a) needs a Rust command but no schema change, because `watchlist_items.sort_order` already exists.
+  4. Optional: make watchlist sparklines respect adjusted or raw mode.
+
 ## Smooth UI Phase 2 — Phase D visual-QA HOLD fixes — 22 December 2026 IST
 
 - **Completed (committed 22 December 2026, renderer only):** fixes for the 5 QA HOLD defects — watchlist symbol column reserved, Esc on tool dock cancels the drawing tool, dialog input inline outlines removed (A1 ring visible), Getting Started stays open with "All set", What's New auto-opens for existing-user profiles. Typecheck PASS; scoped vitest PASS (130 files / 997 tests).

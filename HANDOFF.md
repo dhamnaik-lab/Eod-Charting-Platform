@@ -1,3 +1,14 @@
+## Smooth UI Phase 2 follow-up fixes (PR #319 and PR #320) — 22 December 2026 IST
+
+- **Resume point:** both pull requests are merged (`main @ 7c72db6a`) and accepted on screen on the actual database and profile, in portable builds `20261222.112418` and `20261222.122502`. Nothing is in progress. Full details: [change record](docs/changes/2026-12-22_IST_SMOOTH_UI_FIXES_PR319_PR320.md).
+- **Fixed:** plugin-aware Bhavcopy actions in the empty chart and Getting Started; the hidden "No data" and loading states; overlapping search rows; blank charts after closing tabs; the false "Saved" message; and arrow keys stuck under a resting mouse.
+- **Affected paths:** `ChartCanvas.tsx`, `FeedbackStates.tsx`, `OnboardingChecklist.tsx`, `CommandPalette.tsx`, `DrawingToolStatusChip.tsx`, `whatsNew.ts`, `chartTabSessionController.ts` and their tests. Renderer only.
+- **Checks:** typecheck and scoped Vitest PASS for both; Renderer CI PASS for both.
+- **Phase A-D HOLD recheck:** 3 of the 5 defects PASS. Getting Started completion on a first-run profile and What's New opening by itself are not tested.
+- **Backups (in the worktree `.claude/worktrees/ux-roadmap-repo-traps-63aac0/backups`):** `pre_opencode_changes_20261222_100313_trap1-plugin-aware-cta`, `..._102138_palette-row-overlap`, `..._102510_empty-chart-tabclose-saved`, `..._113728_palette-hover-fix`.
+- **Remaining acceptance:** the two untested HOLD items, and the watchlist name check at 150% display scaling.
+- **Correction:** `watchlist_items.sort_order` already exists and is already used for loading order. Watchlist drag-to-reorder option (a) therefore needs no schema change, contrary to the Phase C entry below.
+
 ## Corporate Actions CA-08: consolidated Windows acceptance document — 22 December 2026 IST
 
 - **Resume point:** every phase from CA-02B to CA-07 is a draft pull request (#311 to #317), stacked in order, none merged. The [consolidated Windows acceptance document for Codex](docs/changes/2026-12-22_IST_CA_08_WINDOWS_ACCEPTANCE.md) is on branch `claude/ca-08-windows-acceptance` as a documents-only draft pull request. **Nothing in it has been run.**
