@@ -81,6 +81,7 @@ import {
 } from '@/features/charts/chartTabStateMutationService';
 import {
   createChartWorkspace,
+  findTabWithDailyBars,
 } from '@/features/charts/chartTabWorkspaceService';
 import { updateActiveTab } from '@/features/charts/chartActiveTabUpdateService';
 import {
@@ -712,22 +713,15 @@ export const useChartStore = create<ChartStoreState>((set, get, store) => {
   setSymbolSeriesFilter: chartSearch.setSymbolSeriesFilter,
   refreshSymbolBrowser: chartSearch.refreshSymbolBrowser,
   peekCachedCloses: (exchange, symbol, maxCount) => {
-    const wantedSymbol = symbol.trim().toUpperCase();
-    const wantedExchange = exchange.trim().toUpperCase();
     const limitCount = Math.max(0, Math.floor(maxCount));
-    if (!wantedSymbol || limitCount === 0) return [];
-    // Smooth UI C1: already-loaded daily bars only (open tabs, then the instrument cache); never fetches.
-    for (const tab of get().chartTabs) {
-      if (
-        !tab.intraday &&
-        tab.rawBars.length > 0 &&
-        tab.instrument?.symbol.toUpperCase() === wantedSymbol &&
-        tab.instrument.exchange.toUpperCase() === wantedExchange
-      ) {
-        return tab.rawBars.slice(-limitCount).map((bar) => bar.close);
-      }
-    }
-    return instrumentDataCache.peekLatestCloses?.(exchange, symbol, limitCount) ?? [];
+    if (!symbol.trim() || limitCount === 0) return [];
+    const { chartTabs, adjustedMode, includeDividendAdjustments, includeRightsAdjustments } = get();
+    const mode = { adjusted: adjustedMode, includeDividendAdjustments, includeRightsAdjustments };
+    // Smooth UI C1: already-loaded daily bars only (open tabs, then the instrument cache), and only in the
+    // current price mode: an old mode's closes would show a split as a price move. Never fetches.
+    const tab = findTabWithDailyBars(chartTabs, exchange, symbol, mode);
+    if (tab) return tab.rawBars.slice(-limitCount).map((bar) => bar.close);
+    return instrumentDataCache.peekLatestCloses?.(exchange, symbol, limitCount, mode) ?? [];
   },
   setHoverBar: (bar, tabId) => {
     const state = get();

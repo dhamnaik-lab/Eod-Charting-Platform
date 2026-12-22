@@ -261,7 +261,7 @@ export interface ChartStoreState {
   setSymbolSeriesFilter: (filter: SymbolSeriesFilter) => void;
   refreshSymbolBrowser: (query?: string) => Promise<void>;
   setHoverBar: (bar: OHLCBar | null, tabId?: string | null) => void;
-  /** Smooth UI C1: last `maxCount` already-loaded daily closes for a symbol, or [] (no IPC). */
+  /** Smooth UI C1: last `maxCount` already-loaded daily closes in the current price mode, or [] (no IPC). */
   peekCachedCloses: (exchange: string, symbol: string, maxCount: number) => number[];
   setVisibleBarCount: (count: number) => void;
   setImportProgress: (patch: Partial<ProgressState>) => void;

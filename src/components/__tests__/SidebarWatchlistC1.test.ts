@@ -24,6 +24,12 @@ describe('Smooth UI C1 watchlist row visuals (source lock)', () => {
     }
   });
 
+  it('recomputes a row when the price mode or an adjustment changes', () => {
+    expect(keyFn).toContain('findTabWithDailyBars(state.chartTabs, exchange, symbol, {');
+    expect(keyFn).toContain('bars[Math.max(0, bars.length - WATCHLIST_SPARKLINE_POINTS)]');
+    expect(keyFn).toContain('${modeKey}:${tabSignature}');
+  });
+
   it('renders nothing when no cached closes exist', () => {
     expect(trailing).toContain('if (!path || changePct === null)');
     expect(trailing).toContain('return null;');

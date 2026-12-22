@@ -184,6 +184,45 @@ export function buildResetChartTabState(
   };
 }
 
+/** The price adjustments selected in the app, or the ones a set of bars was loaded with. */
+export interface PriceMode {
+  adjusted: boolean;
+  includeDividendAdjustments: boolean;
+  includeRightsAdjustments: boolean;
+}
+
+/** Dividend and rights choices only change adjusted prices, so they are ignored in raw mode. */
+export function isSamePriceMode(loaded: PriceMode, wanted: PriceMode): boolean {
+  return loaded.adjusted === wanted.adjusted
+    && (!wanted.adjusted
+      || (loaded.includeDividendAdjustments === wanted.includeDividendAdjustments
+        && loaded.includeRightsAdjustments === wanted.includeRightsAdjustments));
+}
+
+/**
+ * The first open tab holding daily bars for the symbol in the wanted price mode. A tab without a
+ * recorded mode still counts: it is showing a preview of the current mode, or was only marked for a refresh.
+ */
+export function findTabWithDailyBars(
+  tabs: readonly ChartTabState[],
+  exchange: string,
+  symbol: string,
+  mode: PriceMode,
+): ChartTabState | null {
+  const wantedSymbol = symbol.trim().toUpperCase();
+  const wantedExchange = exchange.trim().toUpperCase();
+  return tabs.find((tab) =>
+    !tab.intraday
+    && tab.rawBars.length > 0
+    && tab.instrument?.symbol.toUpperCase() === wantedSymbol
+    && tab.instrument.exchange.toUpperCase() === wantedExchange
+    && (tab.loadedAdjusted === null || isSamePriceMode({
+      adjusted: tab.loadedAdjusted,
+      includeDividendAdjustments: tab.loadedDividendAdjusted ?? false,
+      includeRightsAdjustments: tab.loadedRightsAdjusted ?? false,
+    }, mode))) ?? null;
+}
+
 export function shouldHydrateChartTab(
   tab: ChartTabState | null | undefined,
   adjustedMode: boolean,

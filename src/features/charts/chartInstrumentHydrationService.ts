@@ -27,6 +27,7 @@ import type {
   InstrumentSummary,
 } from '@/platform';
 import type { ChartTabState } from '@/store/chartStoreTypes';
+import { isSamePriceMode, type PriceMode } from '@/features/charts/chartTabWorkspaceService';
 import {
   activateInstrumentDrawingScope,
   bindLoadedInstrumentDrawingScope,
@@ -54,8 +55,8 @@ export interface InstrumentDataCache {
   ) => void;
   clear: () => void;
   getGeneration?: () => number;
-  /** Smooth UI C1: last `maxCount` cached closes for a symbol, or [] (never fetches). */
-  peekLatestCloses?: (exchange: string, symbol: string, maxCount: number) => number[];
+  /** Smooth UI C1: last `maxCount` closes cached for a symbol in this price mode, or [] (never fetches). */
+  peekLatestCloses?: (exchange: string, symbol: string, maxCount: number, mode: PriceMode) => number[];
 }
 
 interface LoadInstrumentResultInput {
@@ -180,7 +181,7 @@ export function createInstrumentDataCache(
       instrumentDataCache.clear();
     },
     getGeneration: () => generation,
-    peekLatestCloses: (exchange, symbol, maxCount) => {
+    peekLatestCloses: (exchange, symbol, maxCount, mode) => {
       const wantedSymbol = symbol.trim().toUpperCase();
       const wantedExchange = exchange.trim().toUpperCase();
       const limitCount = Math.max(0, Math.floor(maxCount));
@@ -193,7 +194,12 @@ export function createInstrumentDataCache(
         const entry = entries[index];
         const entrySymbol = (entry.instrument?.symbol ?? entry.requestedSymbol ?? '').toUpperCase();
         const entryExchange = (entry.instrument?.exchange ?? entry.requestedExchange ?? '').toUpperCase();
-        if (entrySymbol !== wantedSymbol || entryExchange !== wantedExchange || entry.bars.length === 0) {
+        if (
+          entrySymbol !== wantedSymbol
+          || entryExchange !== wantedExchange
+          || entry.bars.length === 0
+          || !isSamePriceMode(entry, mode)
+        ) {
           continue;
         }
         return entry.bars.slice(-limitCount).map((bar) => bar.close);
