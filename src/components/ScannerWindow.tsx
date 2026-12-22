@@ -48,6 +48,7 @@ import {
   planAlertScan,
   type AlertScanPass,
 } from '@/features/alerts/alertScanPlan';
+import { getIndicatorCatalogItemByKind } from '@/indicators/catalog';
 import { checkLineAlertsBeyondLookback } from '@/features/alerts/lineAlertHistory';
 import { getActiveChartTab, useChartStore } from '@/store/chartStore';
 import { timeframeToShowDailyResult } from '@/features/charts/intradayChartToolRules';
@@ -169,7 +170,7 @@ import {
 import type { ChartPatternLifecycleStage } from '@/features/chartPatterns/types';
 import { isNativeCustomSignalSelection } from '@/features/scanner/nativeCustomSignals';
 import { readNativeScannerCapabilities } from '@/platform/nativeScannerBridge';
-import { ACTIVE_CUSTOM_SIGNAL_SCANNER_ID } from '@/plugins/scanner/signalScanners';
+import { ACTIVE_CUSTOM_SIGNAL_SCANNER_ID, selectScannableSignalRules } from '@/plugins/scanner/signalScanners';
 import {
   DEFAULT_OUTCOME_FORWARD_HORIZONS,
   computePatternOutcomeStats,
@@ -350,6 +351,7 @@ export function ScannerWindow() {
   const evaluateHistory = isHistoricalSearchMode(searchMode);
   const cancelRequestedRef = useRef(false);
   const activeNativeRunDatabaseRef = useRef<string | null>(null);
+  const closedOnDatabaseRef = useRef<string | null>(null);
   const workspaceProfileRef = useRef<ScannerWorkspaceProfile | null>(null);
   const workspaceSaveGenerationRef = useRef(0);
 
@@ -947,17 +949,39 @@ export function ScannerWindow() {
   // TypeScript scanner is not changed by this opt-in cancellation guard.
   useEffect(() => {
     const original = activeNativeRunDatabaseRef.current;
-    if (original !== null &&
-        (!isOpen || snapshot?.activeDatabasePath !== original)) {
+    if (original !== null && snapshot?.activeDatabasePath !== original) {
       cancelRequestedRef.current = true;
     }
-  }, [isOpen, snapshot?.activeDatabasePath]);
+  }, [snapshot?.activeDatabasePath]);
+
+  // Closing the window does not stop a scan: RootApp keeps this component loaded, so the scan
+  // goes on and its results are here when the window is opened again.
+  const setScannerKeptLoaded = useUiStore((state) => state.setScannerKeptLoaded);
+  const wasRunningRef = useRef(false);
+  useEffect(() => {
+    if (running) {
+      wasRunningRef.current = true;
+      setScannerKeptLoaded(true);
+      return;
+    }
+    if (isOpen) {
+      setScannerKeptLoaded(false);
+    } else if (wasRunningRef.current) {
+      addToast(`${status} Open the Scanner to see it.`.trim(), 'info', 'Scanner');
+    }
+    wasRunningRef.current = false;
+    // `status` is read once, when the scan ends.
+  }, [running, isOpen, addToast, setScannerKeptLoaded]);
 
   useEffect(() => {
     if (!isOpen) {
+      closedOnDatabaseRef.current ??= activeDatabasePath ?? null;
       setHydratedKey(null);
       return;
     }
+    // Reopened after a scan went on in the background: keep the choices and the section shown.
+    const keepChoices = closedOnDatabaseRef.current !== null && closedOnDatabaseRef.current === activeDatabasePath;
+    closedOnDatabaseRef.current = null;
 
     let cancelled = false;
     void Promise.all([readAppSettings(), readExchangeChoices()])
@@ -981,7 +1005,7 @@ export function ScannerWindow() {
             ...current,
             exchange: scannerExchange(current.exchange, saved.exchange, defaultVenue.current),
           }));
-          applyWorkspaceConfig(saved);
+          if (!keepChoices) applyWorkspaceConfig(saved);
           setHydratedKey(hydrationKey);
         }
       })
@@ -1356,7 +1380,10 @@ export function ScannerWindow() {
     // AUD-E-05: every scan path stops and discards its output if the database changes.
     const databaseGuard = createScanDatabaseGuard(scanDatabasePath, useChartStore);
     const nativeCustomSelection = runNativeEnabled && runScannerIds.includes(ACTIVE_CUSTOM_SIGNAL_SCANNER_ID);
-    const scanSignalRules = nativeCustomSelection ? structuredClone(signalRules) : signalRules;
+    const scanSignals = runScannerIds.includes(ACTIVE_CUSTOM_SIGNAL_SCANNER_ID)
+      ? selectScannableSignalRules(signalRules, findChartIndicatorName)
+      : { rules: [], refused: [] };
+    const scanSignalRules = nativeCustomSelection ? structuredClone(scanSignals.rules) : scanSignals.rules;
     setRunning(true);
     setStatus(
       effectiveEvaluateHistory
@@ -1562,7 +1589,7 @@ export function ScannerWindow() {
           : {}),
         databasePath: scanDatabasePath,
         alertRules: settings.eodAlertRules,
-        signalRules,
+        signalRules: scanSignalRules,
         shouldCancel: () => cancelRequestedRef.current || databaseGuard.changed,
         onProgress: ({ completed, total, symbol, exchange: targetExchange, historyCompleted, historyTotal, resultCount }) => {
           const now = Date.now();
@@ -1690,6 +1717,7 @@ export function ScannerWindow() {
       }
       finalErrors = [
         ...finalErrors,
+        ...scanSignals.refused,
         ...lineAlerts.notChecked.map(({ rule, reason }) => describeUncheckedAlert(rule, reason)),
       ];
       const allAlertTriggers = [...output.alertTriggers, ...lineAlerts.alertTriggers, ...stageAlertTriggers];
@@ -1829,8 +1857,11 @@ export function ScannerWindow() {
         setLookbackPreset(getLookbackPresetValue(effectiveAlertLookbackBars));
       }
       const alertPriceBasis = priceBasis;
+      const scanSignals = selectScannableSignalRules(signalRules, findChartIndicatorName);
+      let usesCustomSignals = false;
       const runAlertPass = async (pass: AlertScanPass) => {
         const alertScannerIds = getScannerIdsForAlertRules(pass.rules, allScannerIds);
+        if (alertScannerIds.includes(ACTIVE_CUSTOM_SIGNAL_SCANNER_ID)) usesCustomSignals = true;
         const alertRequest = {
           targets: pass.targets,
           scannerIds: alertScannerIds,
@@ -1842,6 +1873,7 @@ export function ScannerWindow() {
             : {}),
           databasePath: scanDatabasePath,
           alertRules: pass.rules,
+          signalRules: scanSignals.rules,
           shouldCancel,
           onProgress: onAlertProgress,
         };
@@ -1897,6 +1929,7 @@ export function ScannerWindow() {
       setActiveAlertReviewTab('latest');
       setErrors([
         ...output.errors,
+        ...(usesCustomSignals ? scanSignals.refused : []),
         ...notChecked.map(({ rule, reason }) => describeUncheckedAlert(rule, reason)),
       ]);
       if (output.alertTriggers.length > 0) {
@@ -3930,7 +3963,7 @@ export function ScannerWindow() {
                           <td style={tdStyle}>{formatAlertRuleName(rule)}</td>
                           <td style={tdStyle}>{formatAlertRuleScope(rule)}</td>
                           <td style={tdStyle}>{formatAlertCondition(rule)}</td>
-                          <td style={tdStyle}>{formatAlertFrequency(rule.frequency)}</td>
+                          <td style={tdStyle}>{formatAlertFrequency(rule.frequency, rule.scope)}</td>
                           <td style={tdStyle}>{rule.enabled ? 'Enabled' : 'Disabled'}</td>
                           <td style={tdStyle}>{rule.lastTriggeredAt ? formatGeneratedAt(rule.lastTriggeredAt) : '-'}</td>
                         </tr>
@@ -4598,6 +4631,17 @@ function formatAlertRuleScope(rule: EodAlertRule): string {
     return `${rule.exchange}:${rule.symbol}`;
   }
   return 'Current chart';
+}
+
+/** Names an indicator of any open chart, such as "EMA 9", for a message to the user. */
+function findChartIndicatorName(indicatorId: string): string | undefined {
+  for (const tab of useChartStore.getState().chartTabs) {
+    const indicator = tab.indicators.find((candidate) => candidate.id === indicatorId);
+    if (!indicator) continue;
+    const label = getIndicatorCatalogItemByKind(indicator.kind)?.label ?? indicator.kind;
+    return 'period' in indicator && typeof indicator.period === 'number' ? `${label} ${indicator.period}` : label;
+  }
+  return undefined;
 }
 
 function getScannerIdsForAlertRules(rules: EodAlertRule[], allScannerIds: string[]): string[] {

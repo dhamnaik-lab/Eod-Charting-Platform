@@ -1,3 +1,12 @@
+## Scanner Phase 2: signals and run control — 22 December 2026 IST
+
+- **Resume point:** implemented on branch `claude/scanner-phase2-signals`, stacked on `claude/scanner-phase1-alerts`, as a draft pull request. Not merged. Full details: [change record](docs/changes/2026-12-22_IST_SCN_PHASE2_SIGNALS_AND_RUN_CONTROL.md).
+- **Fixed:** signal rules on a missing indicator used the closing price; closing the Scanner lost a running scan; the alert scan ignored custom signal rules; alerts on any symbol repeated after 500 matches; custom signal rules were lost when the app closed; the text of the "once" frequency.
+- **Affected paths:** `src/engine/Signals.ts`, `src/features/signals/signalRules.ts` (new), `src/plugins/scanner/signalScanners.ts`, `nativeCustomSignals.ts`, `eodAlerts.ts`, `ScannerWindow.tsx`, `ChartCanvas.tsx`, `RootApp.tsx`, `uiStore.ts`.
+- **Backup:** none under `backups/` (Linux cloud workspace). Recovery: revert the commit. Saved signal rules stay in the profile and are ignored by older versions.
+- **Checks:** typecheck, all renderer tests and the native scanner Rust tests PASS in the cloud workspace. No Windows run.
+- **Remaining acceptance:** the three Windows checks in the change record.
+
 ## Scanner Phase 1: alerts you can trust — 22 December 2026 IST
 
 - **Resume point:** implemented on branch `claude/scanner-phase1-alerts` as a draft pull request against `main`. Not merged. Full details: [change record](docs/changes/2026-12-22_IST_SCN_PHASE1_ALERTS.md).

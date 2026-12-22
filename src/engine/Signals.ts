@@ -38,6 +38,10 @@ export function evaluateSignalRules(
   for (const rule of activeRules) {
     const seriesA = extractTargetSeries(bars, rule.seriesA, indicatorSeriesMap);
     const seriesB = extractTargetSeries(bars, rule.seriesB, indicatorSeriesMap);
+    // An indicator that is not here has no value to compare, so the rule cannot match.
+    if (!seriesA || !seriesB) {
+      continue;
+    }
 
     const shape = rule.shape ?? (rule.conditionType === 'crosses_above' || rule.conditionType === 'greater_than' ? 'arrow_up' : 'arrow_down');
     const color = rule.color ?? (rule.conditionType === 'crosses_above' || rule.conditionType === 'greater_than' ? '#22c55e' : '#ef4444');
@@ -100,7 +104,7 @@ function extractTargetSeries(
   bars: OHLCBar[],
   target?: SignalTarget,
   indicatorSeriesMap: Map<string, Array<number | null>> = new Map(),
-): Array<number | null> {
+): Array<number | null> | null {
   if (!target) {
     return getSourceValues(bars, 'close');
   }
@@ -111,9 +115,7 @@ function extractTargetSeries(
 
   if (target.indicatorId) {
     const lookupKey = target.plotKey ? `${target.indicatorId}:${target.plotKey}` : target.indicatorId;
-    if (indicatorSeriesMap.has(lookupKey)) {
-      return indicatorSeriesMap.get(lookupKey)!;
-    }
+    return indicatorSeriesMap.get(lookupKey) ?? null;
   }
 
   return getSourceValues(bars, target.source ?? 'close');

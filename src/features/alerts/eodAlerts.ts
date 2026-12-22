@@ -118,7 +118,10 @@ const PRICE_FIELDS: EodAlertPriceField[] = ['open', 'high', 'low', 'close', 'vol
 const OPERATORS: EodAlertOperator[] = ['above', 'below', 'crosses_above', 'crosses_below'];
 const INDICATOR_OPERATORS: EodAlertIndicatorOperator[] = ['above', 'below', 'crosses_above', 'crosses_below'];
 const MAX_ALERT_HISTORY_EVENTS = 500;
-const MAX_RULE_TRIGGERED_KEYS = 500;
+/** Older trigger keys kept for a rule, on top of those that a repeated scan still needs. */
+const MAX_OLDER_TRIGGERED_KEYS = 500;
+/** Guards a damaged settings file only; well above one key for every symbol on three dates. */
+const MAX_LOADED_TRIGGERED_KEYS = 20_000;
 
 export function normalizeEodAlertRules(value: unknown): EodAlertRule[] {
   if (!Array.isArray(value)) {
@@ -728,16 +731,18 @@ function formatIndicatorRuleSourceLabel(indicator: ChartIndicator): string {
   return indicator.kind;
 }
 
-export function formatAlertFrequency(frequency: EodAlertFrequency): string {
+export function formatAlertFrequency(frequency: EodAlertFrequency, scope?: EodAlertRule['scope']): string {
+  // A rule on any symbol reports every match of the first scan that finds one, then stops.
+  const anySymbol = scope === 'any-scanned-symbol';
   switch (frequency) {
     case 'once':
-      return 'Once';
+      return anySymbol ? 'One scan, all its matches' : 'Once';
     case 'once_per_symbol_date':
       return 'Once per symbol/date';
     case 'every_scan':
       return 'Every scan';
     case 'once_until_reset':
-      return 'Once until reset';
+      return anySymbol ? 'One scan, all its matches, until reset' : 'Once until reset';
   }
 }
 
@@ -1127,9 +1132,19 @@ function shouldSuppressTrigger(rule: EodAlertRule, key: string): boolean {
 }
 
 function appendRuleTriggeredKeys(current: string[], keys: string[]): string[] {
-  const next = new Set(current);
-  keys.forEach((key) => next.add(key));
-  return Array.from(next).slice(-MAX_RULE_TRIGGERED_KEYS);
+  const added = new Set(keys);
+  const next = Array.from(new Set([...current, ...keys]));
+  // A rule on any symbol can match more than 500 of them on one date. All keys of the scan just
+  // saved and of the two latest dates stay, or the same scan would repeat those alerts.
+  const dateOf = (key: string) => key.slice(key.lastIndexOf(':') + 1);
+  const latestDates = new Set([...new Set(next.map(dateOf))].sort().slice(-2));
+  const isNeeded = (key: string) => added.has(key) || latestDates.has(dateOf(key));
+  let excess = next.filter((key) => !isNeeded(key)).length - MAX_OLDER_TRIGGERED_KEYS;
+  return next.filter((key) => {
+    if (excess <= 0 || isNeeded(key)) return true;
+    excess -= 1;
+    return false;
+  });
 }
 
 function matchesInstrument(rule: EodAlertRule, exchange: string, symbol: string): boolean {
@@ -1327,7 +1342,7 @@ function normalizeTriggeredKeys(value: unknown): string[] {
   }
   return value
     .filter((key): key is string => typeof key === 'string' && key.trim().length > 0)
-    .slice(-MAX_RULE_TRIGGERED_KEYS);
+    .slice(-MAX_LOADED_TRIGGERED_KEYS);
 }
 
 function normalizeIndicatorSeriesKey(value: unknown): IndicatorAlertSeriesKey | null {

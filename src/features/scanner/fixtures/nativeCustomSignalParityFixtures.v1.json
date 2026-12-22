@@ -1222,7 +1222,7 @@
       }
     },
     {
-      "caseId": "plot-and-indicator-fallback",
+      "caseId": "chosen-and-default-price-sources",
       "target": {
         "exchange": "NSE",
         "symbol": "CUSTOM_PARITY"
@@ -1237,8 +1237,6 @@
           "enabled": true,
           "conditionType": "crosses_above",
           "seriesA": {
-            "indicatorId": "rsi_14",
-            "plotKey": "missing",
             "source": "open"
           },
           "seriesB": {
@@ -1252,7 +1250,6 @@
           "enabled": true,
           "conditionType": "crosses_above",
           "seriesA": {
-            "indicatorId": "chart_only",
             "source": "high"
           },
           "seriesB": {
@@ -1265,9 +1262,7 @@
           "label": "default-close",
           "enabled": true,
           "conditionType": "crosses_above",
-          "seriesA": {
-            "indicatorId": "chart_only"
-          },
+          "seriesA": {},
           "seriesB": {
             "staticValue": 30
           }

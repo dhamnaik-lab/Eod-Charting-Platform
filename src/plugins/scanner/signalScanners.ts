@@ -87,6 +87,42 @@ export function buildDefaultPresetIndicators(): OverlayIndicator[] {
   ];
 }
 
+/** The only indicators a scan calculates for signal rules, by the ids of the list above. */
+const SCANNER_SIGNAL_INDICATOR_KEYS: ReadonlySet<string> = new Set([
+  'ema_20', 'ema_20:ema', 'sma_50', 'sma_50:sma', 'sma_200', 'sma_200:sma', 'rsi_14', 'rsi_14:rsi',
+]);
+
+/** The indicators a rule needs that a scan cannot calculate. Empty when the rule can be scanned. */
+export function findUnavailableSignalIndicators(rule: ChartSignalRule): string[] {
+  const missing = [rule.seriesA, rule.seriesB].flatMap((target) => {
+    if (!target?.indicatorId || typeof target.staticValue === 'number') return [];
+    const key = target.plotKey ? `${target.indicatorId}:${target.plotKey}` : target.indicatorId;
+    return SCANNER_SIGNAL_INDICATOR_KEYS.has(key) ? [] : [target.indicatorId];
+  });
+  return [...new Set(missing)];
+}
+
+/**
+ * Sets aside enabled rules that use an indicator a scan does not have, with a line for the
+ * user, instead of comparing the closing price in its place.
+ */
+export function selectScannableSignalRules(
+  rules: readonly ChartSignalRule[],
+  indicatorName: (indicatorId: string) => string | undefined,
+): { rules: ChartSignalRule[]; refused: string[] } {
+  const refused: string[] = [];
+  const scannable = rules.filter((rule) => {
+    const missing = rule.enabled ? findUnavailableSignalIndicators(rule) : [];
+    if (missing.length === 0) return true;
+    const names = missing.map((id) => indicatorName(id) ?? 'an indicator that is no longer on a chart').join(' and ');
+    refused.push(
+      `Signal rule "${rule.label}" was not scanned: the Scanner cannot calculate ${names} from your chart. Rules on price and fixed levels work, and so do the ready-made signals.`,
+    );
+    return false;
+  });
+  return { rules: scannable, refused };
+}
+
 export function buildDefaultPresetSignalRules(): ChartSignalRule[] {
   return [
     {

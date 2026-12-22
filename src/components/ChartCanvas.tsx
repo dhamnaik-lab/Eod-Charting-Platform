@@ -30,6 +30,7 @@ import {
 } from '@/engine/DrawingCapabilities';
 import { INDICATOR_CATALOG } from '@/indicators/catalog';
 import { SignalSettingsDialog } from '@/components/SignalSettingsDialog';
+import { saveSignalRules } from '@/features/signals/signalRules';
 import {
   DEFAULT_RENKO_SETTINGS,
   normalizeRenkoSettings,
@@ -255,7 +256,6 @@ export function ChartCanvas({
   const signalRules = useUiStore((state) => state.signalRules);
   const signalSettingsDialogOpen = useUiStore((state) => state.signalSettingsDialogOpen);
   const closeSignalSettingsDialog = useUiStore((state) => state.closeSignalSettingsDialog);
-  const setSignalRules = useUiStore((state) => state.setSignalRules);
   const syncedCrosshairDate = useUiStore((state) => state.syncedCrosshairDate);
   const crosshairSyncEnabled = useUiStore((state) => state.crosshairSyncEnabled);
   const setSyncedCrosshairDate = useUiStore((state) => state.setSyncedCrosshairDate);
@@ -2535,7 +2535,15 @@ export function ChartCanvas({
           <SignalSettingsDialog
             rules={signalRules}
             allIndicators={overlays}
-            onSaveRules={(rules) => setSignalRules(rules)}
+            onSaveRules={(rules) => {
+              saveSignalRules(rules).catch((error) => {
+                addToast(
+                  `The signal rules work until the app closes, but could not be saved. ${error instanceof Error ? error.message : ''}`.trim(),
+                  'error',
+                  'Signals',
+                );
+              });
+            }}
             onClose={() => closeSignalSettingsDialog()}
           />
         ) : null}

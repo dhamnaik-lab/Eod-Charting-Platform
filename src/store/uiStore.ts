@@ -217,6 +217,9 @@ interface UiStoreState {
   mergeSymbolsOpenRequestCount: number;
   scannerWindowOpen: boolean;
   scannerOpenRequestCount: number;
+  /** The closed Scanner stays loaded while a scan runs, and until its results have been seen. */
+  scannerKeptLoaded: boolean;
+  setScannerKeptLoaded: (kept: boolean) => void;
   alertManagerOpen: boolean;
   alertManagerOpenRequestCount: number;
   scannerChartOverlay: ScannerChartOverlay | null;
@@ -400,6 +403,8 @@ export const useUiStore = create<UiStoreState>((set, get) => ({
   mergeSymbolsOpenRequestCount: 0,
   scannerWindowOpen: false,
   scannerOpenRequestCount: 0,
+  scannerKeptLoaded: false,
+  setScannerKeptLoaded: (kept) => set({ scannerKeptLoaded: kept }),
   scannerRequestedSection: null,
   alertManagerOpen: false,
   alertManagerOpenRequestCount: 0,

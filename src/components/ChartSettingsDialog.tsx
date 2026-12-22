@@ -784,7 +784,7 @@ function AlertsSettings({
                 onChange={(event) => void updateRule(rule.id, { message: event.target.value })}
               />
               <div style={alertCardFooterStyle}>
-                <span>{formatAlertCondition(rule)} | {formatAlertFrequency(rule.frequency)}</span>
+                <span>{formatAlertCondition(rule)} | {formatAlertFrequency(rule.frequency, rule.scope)}</span>
               </div>
             </div>
           ))}

@@ -45,8 +45,10 @@ function resolveBinding(target: SignalTarget | undefined): NativeCustomSignalBin
   const key = target.indicatorId && target.plotKey
     ? target.indicatorId + ':' + target.plotKey
     : target.indicatorId;
-  const plot = key ? indicatorPlots.get(key) : undefined;
-  if (plot) return { kind: 'indicator', plot };
+  if (key) {
+    const plot = indicatorPlots.get(key);
+    return plot ? { kind: 'indicator', plot } : null;
+  }
   const source = target.source ?? 'close';
   return supportedSources.has(source) ? { kind: 'ohlc', source } : null;
 }
