@@ -85,7 +85,9 @@ function Get-SharedCargoHelperScriptBlock {
         'Test-IsAuthorizedSharedTargetJunction',
         'Test-IsRetainedHistoricalTarget',
         'Find-TmpCargoTargetCandidates',
-        'Get-SecondaryCargoTargetViolations'
+        'Get-SecondaryCargoTargetViolations',
+        'Get-DebugCacheBytes',
+        'Test-IsDebugCacheCleanupDue'
     )
 
     $definitions = [System.Collections.Generic.List[string]]::new()
@@ -339,6 +341,22 @@ try {
         throw 'Failed to construct helper script block from Invoke-EOD-SharedCargo.ps1'
     }
     . $helperScriptBlock
+
+    $overCap = Test-IsDebugCacheCleanupDue -DebugBytes 13GB -LimitBytes 12GB -CargoArguments @('--lib')
+    $atCap = Test-IsDebugCacheCleanupDue -DebugBytes 12GB -LimitBytes 12GB
+    $noRun = Test-IsDebugCacheCleanupDue -DebugBytes 13GB -LimitBytes 12GB -CargoArguments @('--lib', '--no-run')
+    Add-TestResult `
+        -Name 'Debug cache cleanup is due only over the cap and never after --no-run' `
+        -Passed ($overCap -and -not $atCap -and -not $noRun) `
+        -Detail "overCap=$overCap, atCap=$atCap, noRun=$noRun"
+
+    $missingDebugBytes = Get-DebugCacheBytes -Path (Join-Path $tmpRoot 'missing-debug-dir')
+    $scriptFolderBytes = Get-DebugCacheBytes -Path $PSScriptRoot
+    $expectedFolderBytes = (Get-ChildItem -LiteralPath $PSScriptRoot -Recurse -File -Force | Measure-Object -Property Length -Sum).Sum
+    Add-TestResult `
+        -Name 'Debug cache size counts every file and treats a missing folder as empty' `
+        -Passed ($missingDebugBytes -eq 0 -and $scriptFolderBytes -eq $expectedFolderBytes) `
+        -Detail "missing=$missingDebugBytes, measured=$scriptFolderBytes, expected=$expectedFolderBytes"
 
     $retainedSpecs = @(Get-RetainedHistoricalTargetSpecs -TmpRoot $tmpRoot)
     $liveCandidates = @(Find-TmpCargoTargetCandidates -TmpRoot $tmpRoot)

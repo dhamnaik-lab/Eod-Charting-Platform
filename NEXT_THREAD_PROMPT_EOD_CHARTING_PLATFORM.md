@@ -1,3 +1,9 @@
+## Disk growth: `target` cap and `tmp` cleanup — 22 December 2026 IST
+
+- **Completed:** incremental caching is off for debug builds, the shared Cargo wrapper caps `target\debug` at 12 GB, and `tmp` items from before 20 December are deleted. See the [change record](docs/changes/2026-12-22_IST_TARGET_GROWTH_CAP.md).
+- **Running:** nothing.
+- **Next:** merge, then one real debug build or test through the wrapper.
+
 ## Sidebar default width and watchlist clipping (PR #322) — 22 December 2026 IST
 
 - **Completed:** merged on `main @ 68113195` and accepted on screen in portable build `20261222.130637`. See the [change record](docs/changes/2026-12-22_IST_SIDEBAR_DEFAULT_WIDTH_PR322.md).
