@@ -17,23 +17,24 @@
 - **Remaining acceptance:** the four Windows checks in the change record.
 ## Corporate Actions: fixes after CA-08 native acceptance — 22 December 2026 IST
 
-- **Resume point:** build `20261222.190258` was tested and **not accepted** ([result](docs/changes/2026-12-22_IST_CA_08_NATIVE_ACCEPTANCE_RESULT.md)). Three fixes are on branch `claude/ca-acceptance-fixes-sync-identity-dates` ([change record](docs/changes/2026-12-22_IST_CA_ACCEPTANCE_FIXES.md)). Not merged.
+- **Resume point:** build `20261222.190258` was tested and **not accepted** ([result](docs/changes/2026-12-22_IST_CA_08_NATIVE_ACCEPTANCE_RESULT.md)). Three fixes are merged (PR #334, `main @ f3d9fcda`; [change record](docs/changes/2026-12-22_IST_CA_ACCEPTANCE_FIXES.md)). GitHub checks passed. **The fixes have not been tested in the application yet.**
 - **Fixed:** one blocked instrument (TIL) no longer stops Adjusted Sync or its status; a numeric BSE code or an officially renamed symbol is no longer counted as a rival security (identity rules V2); a notice waiting for prices names the date needed and the nearest local bars.
 - **Affected paths:** `src-tauri-shell/src/database/adjusted_eod.rs`, `crates/eod-plugin-india-ca/src/event_date_identity.rs` and `event_price_window.rs`, `corporate_action_imports/validation_plan.rs`, `src/plugins/india-ca/corporateActions/workspace/`, `src/types/desktop.ts`, and their tests.
 - **Checks:** India plugin 149 passed; Corporate Actions backend 632 and adjusted store 24 passed; renderer 622 and 458 passed; Rustfmt PASS. The whole backend library has 7 failures outside this change, explained in the change record. A full Sync on a database copy wrote 28,520 instruments and blocked only TIL.
 - **Backups (in the worktree `.claude/worktrees/eod-charting-ca-windows-acceptance-103338/backups`):** `pre_opencode_changes_20261222_213810_ca_acceptance_fixes`, `..._214658_ca_acceptance_fixes_label`.
 - **After the rebuild:** the first Load & Validate checks everything once, because the identity rule version changed.
-- **Remaining acceptance:** owner rebuild, then CA-08 sections 5 to 13 again with a new baseline, including the Sync, interruption and copy tests that could not run.
+- **Remaining acceptance:** on the owner's rebuilt portable, take a new baseline and repeat CA-08 sections 5 to 13, including the Sync, interruption and copy tests that could not run. Step 11.4 (daily quotation update) and any Fetch still need the owner's written authorization.
+- **Known and still open:** rights terms misread (ALOKTEXT #16223, CENTRLROAD #32772); repeated candidate lines in Details; no Retry verification on Ready or approved notices; a full check takes 13 to 15 minutes.
 
 ## Corporate Actions: Load & Validate slowdown fixed — 22 December 2026 IST
 
-- **Resume point:** the fix is on branch `claude/eod-charting-ca-windows-acceptance-103338`, in review. Full details: [change record](docs/changes/2026-12-22_IST_CA_LOAD_VALIDATE_SPEED_FIX.md).
+- **Resume point:** merged (PR #332, `main @ e99f24a9`) and confirmed in build `20261222.190258`: 14 min 38 s when everything is checked, 3 min 40 s when nothing changed. Full details: [change record](docs/changes/2026-12-22_IST_CA_LOAD_VALIDATE_SPEED_FIX.md).
 - **Fixed:** since CA-02B, every BSE notice rescanned each retained BSE master capture once per row, so the first 500 checks took about 11 minutes. Duplicates are now counted only for rows that name the notice. Results are unchanged.
 - **Affected path:** `src-tauri-shell/src/database/corporate_action_imports/event_date_identity.rs`.
 - **Checks:** Corporate Actions backend tests (632 passed, 20 ignored) and Rustfmt PASS.
 - **Backups (in the worktree `.claude/worktrees/eod-charting-ca-windows-acceptance-103338/backups`):** `pre_opencode_changes_20261222_183211_ca_master_capture_quadratic_fix`, `..._184700_ca_load_validate_fix_docs`.
 - **CA-08 acceptance:** sections 1 to 4 were run on build `20261222.163550`. Section 11 is a FAIL on that build because of this slowdown.
-- **Remaining acceptance:** owner rebuild, then a new baseline and the CA-08 plan from section 5, including timed Full recheck and Load & Validate.
+- **Remaining acceptance:** none for this fix. See the entry above for the workstream.
 
 ## Sidebar default width and watchlist clipping (PR #322) — 22 December 2026 IST
 
