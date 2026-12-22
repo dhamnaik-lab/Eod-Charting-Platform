@@ -8,6 +8,8 @@ const SIDEBAR_PANEL_KEY = 'eod-chart.sidebar.panel.v1';
 export type SidebarPanel = 'symbols' | 'indicators' | 'watchlist' | 'market-movers';
 const MIN_SIDEBAR_WIDTH = 200;
 const MAX_SIDEBAR_WIDTH = 320;
+/** Wide enough for symbol names, and for the watchlist sparkline and % change beside them. */
+export const DEFAULT_SIDEBAR_WIDTH = 280;
 
 interface WorkspaceStoreState {
   sidebarWidth: number;
@@ -36,11 +38,13 @@ function writeStorageValue(key: string, value: string): void {
 
 function readStoredSidebarWidth(): number {
   if (typeof window === 'undefined') {
-    return 228;
+    return DEFAULT_SIDEBAR_WIDTH;
   }
 
-  const stored = Number(window.localStorage.getItem(SIDEBAR_WIDTH_KEY));
-  return clampSidebarWidth(Number.isFinite(stored) ? stored : 228);
+  // Number(null) is 0, which used to clamp a never-resized sidebar to the minimum width.
+  const raw = window.localStorage.getItem(SIDEBAR_WIDTH_KEY);
+  const stored = raw?.trim() ? Number(raw) : Number.NaN;
+  return clampSidebarWidth(Number.isFinite(stored) ? stored : DEFAULT_SIDEBAR_WIDTH);
 }
 
 function readStoredSidebarCollapsed(): boolean {

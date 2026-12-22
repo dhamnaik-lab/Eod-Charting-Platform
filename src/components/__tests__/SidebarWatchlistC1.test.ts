@@ -65,4 +65,13 @@ describe('Smooth UI C1 watchlist row visuals (source lock)', () => {
     expect(trailingStyles).toMatch(/watchlistChangeTextStyle[\s\S]*flex: '0 0 auto'/);
     expect(trailing).toContain('style={watchlistSparklineStyle}');
   });
+
+  it('fits the trailing visuals and header to the sidebar width instead of clipping them', () => {
+    expect(source).toContain('const watchlistTrailingMode = getWatchlistTrailingMode(width);');
+    expect(source).toContain("trailing={watchlistTrailingMode === 'none' ? undefined : (");
+    expect(trailing).toContain("{mode === 'full' ? (");
+    const header = sliceBetween('const watchlistHeaderStyle', '};');
+    expect(header).toContain("flexWrap: 'wrap'");
+    expect(source).toContain('<div style={watchlistHeaderStyle}>');
+  });
 });
