@@ -1,12 +1,11 @@
 ## Smooth UI Phase 2 follow-up fixes (PR #319 and PR #320) — 22 December 2026 IST
 
-- **Completed:** six UI fixes, merged on `main @ 7c72db6a` and accepted on screen in portable build `20261222.122502`. See the [change record](docs/changes/2026-12-22_IST_SMOOTH_UI_FIXES_PR319_PR320.md).
+- **Completed:** six UI fixes, merged on `main @ 7c72db6a` and accepted on screen in portable build `20261222.122502`. The Phase A-D HOLD recheck is also complete, with all 5 defects PASS. See the [change record](docs/changes/2026-12-22_IST_SMOOTH_UI_FIXES_PR319_PR320.md).
 - **Running:** nothing.
 - **Next:**
-  1. The owner's next test, to be named by the owner.
-  2. Finish the Phase A-D HOLD recheck: Getting Started completion on a first-run profile, What's New opening by itself, and watchlist names at 150% display scaling.
-  3. Owner decision on watchlist drag-to-reorder. Option (a) needs a Rust command but no schema change, because `watchlist_items.sort_order` already exists.
-  4. Optional: make watchlist sparklines respect adjusted or raw mode.
+  1. Optional: fix the sidebar at its default width. The watchlist sparkline and % change are cut off at 150% scaling, and Symbols panel names are cut to a few letters.
+  2. Owner decision on watchlist drag-to-reorder. Option (a) needs a Rust command but no schema change, because `watchlist_items.sort_order` already exists.
+  3. Optional: make watchlist sparklines respect adjusted or raw mode.
 
 ## Smooth UI Phase 2 — Phase D visual-QA HOLD fixes — 22 December 2026 IST
 

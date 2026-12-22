@@ -31,14 +31,21 @@ Renderer only: no Rust, IPC, schema, `.eod` or workspace-format change. The defe
 | `20261222.112418` (PR #319) | `3C672C8E331D5F310B7267565EF443D4A825412B4F0A2EEB161A581AD1AED48F` | PASS: empty chart and Getting Started with the plugin on, off and on again without a restart; palette rows; the revealed chart loads after closing a tab; no false "Saved", and "Saved" still shows after drawing |
 | `20261222.122502` (PR #320) | `2849DC5B98614FA3B49C01FA1804777F8CA55CCAD5E54115FDA722BC58DC7074` | PASS: 12 Down presses move 12 rows in the command palette and Symbol Search with the mouse over the list; moving and clicking the mouse still select the right row |
 
-Build `20261222.015734` was also used to recheck the five defects from the Phase A-D HOLD:
+### Phase A-D HOLD recheck: all five defects PASS
 
-- **PASS:** watchlist symbol names stay visible (at normal display scaling), Esc on the tool dock, and the Compare search focus ring.
-- **Not tested:** Getting Started completing on a first-run profile, and What's New opening by itself for an existing profile that has not seen it.
+| Defect | Build | How it was tested |
+| --- | --- | --- |
+| Watchlist symbol names stay visible | `20261222.015734` at normal scaling; `20261222.122502` at 150% | Actual profile and database, both row densities. The 150% run used the WebView2 argument `--force-device-scale-factor=1.5`, not the Windows display setting |
+| Esc on the tool dock cancels the tool | `20261222.015734` | Actual profile and database |
+| Compare search focus ring | `20261222.015734` | Actual profile and database |
+| Getting Started stays open when finished | `20261222.122502` | New empty profile, then the actual database opened from the checklist: 0 of 3 to "All set", and it stayed until dismissed |
+| What's New opens by itself for an existing user | `20261222.122502` | Actual profile with the seen marker cleared: it opened at startup and stayed closed after a restart |
+
+Afterwards the actual profile's settings, database registry and saved workspace matched the copies taken before the test.
 
 ## Remaining
 
-- The two untested HOLD items above, and the watchlist name check at 150% display scaling.
+- **Layout at the default sidebar width (not fixed):** at 150% scaling the watchlist sparkline and % change are cut off completely, and the "Symbol N items" header wraps over three lines. Both look right in a wider sidebar. Symbols panel names are cut to a few letters at both 125% and 150%.
 - Close others, Close to the right and tiled layouts are covered by automated tests only.
 - The Bhavcopy check follows the plugin, not the database's market, so a non-India database still shows the button while the plugin is on.
 - Watchlist sparklines read any cached bars for the symbol without checking adjusted or raw mode, so after a mode switch a symbol without an open tab can show the old mode's % change. Found by reading the code; not fixed.

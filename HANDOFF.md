@@ -4,9 +4,10 @@
 - **Fixed:** plugin-aware Bhavcopy actions in the empty chart and Getting Started; the hidden "No data" and loading states; overlapping search rows; blank charts after closing tabs; the false "Saved" message; and arrow keys stuck under a resting mouse.
 - **Affected paths:** `ChartCanvas.tsx`, `FeedbackStates.tsx`, `OnboardingChecklist.tsx`, `CommandPalette.tsx`, `DrawingToolStatusChip.tsx`, `whatsNew.ts`, `chartTabSessionController.ts` and their tests. Renderer only.
 - **Checks:** typecheck and scoped Vitest PASS for both; Renderer CI PASS for both.
-- **Phase A-D HOLD recheck:** 3 of the 5 defects PASS. Getting Started completion on a first-run profile and What's New opening by itself are not tested.
+- **Phase A-D HOLD recheck:** complete. All 5 defects PASS, including Getting Started on a first-run profile, What's New opening by itself, and watchlist names at 150% scaling.
 - **Backups (in the worktree `.claude/worktrees/ux-roadmap-repo-traps-63aac0/backups`):** `pre_opencode_changes_20261222_100313_trap1-plugin-aware-cta`, `..._102138_palette-row-overlap`, `..._102510_empty-chart-tabclose-saved`, `..._113728_palette-hover-fix`.
-- **Remaining acceptance:** the two untested HOLD items, and the watchlist name check at 150% display scaling.
+- **Remaining acceptance:** none for these fixes or the HOLD defects.
+- **Known layout problems (not fixed):** at the default sidebar width, the watchlist sparkline and % change are cut off at 150% scaling, and Symbols panel names are cut to a few letters.
 - **Correction:** `watchlist_items.sort_order` already exists and is already used for loading order. Watchlist drag-to-reorder option (a) therefore needs no schema change, contrary to the Phase C entry below.
 
 ## Corporate Actions CA-08: consolidated Windows acceptance document — 22 December 2026 IST
