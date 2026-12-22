@@ -2440,6 +2440,74 @@ export interface AdjustedEodStatus {
   orphanCount: number;
   totalBytes: number;
   lastSyncedAtUtc: string | null;
+  /** CA-03: instruments the last synchronization could not complete. */
+  lastSyncIssues?: AdjustedEodLastSyncIssues | null;
+  /** CA-03: targeted refreshes that failed and still wait for a retry. */
+  pendingRefresh?: AdjustedEodPendingRefresh[];
+}
+
+export interface AdjustedEodInstrumentIssue {
+  exchange: string;
+  symbol: string;
+  state: 'BLOCKED' | 'FAILED' | string;
+  reason: string;
+}
+
+export interface AdjustedEodLastSyncIssues {
+  recordedAtUtc: string;
+  mode: string;
+  stoppedEarly: boolean;
+  stopReason: string | null;
+  blockedCount: number;
+  failedCount: number;
+  notProcessedCount: number;
+  issues: AdjustedEodInstrumentIssue[];
+}
+
+export interface AdjustedEodPendingRefresh {
+  exchange: string;
+  symbol: string;
+  reason: string;
+  recordedAtUtc: string;
+}
+
+export interface AdjustedEodTarget {
+  exchange: string;
+  symbol: string;
+}
+
+export interface AdjustedEodRefreshReport {
+  requested: number;
+  written: number;
+  fresh: number;
+  skippedEmpty: number;
+  removed: number;
+  blocked: number;
+  failed: number;
+  stoppedEarly: boolean;
+  stopReason: string | null;
+  issues: AdjustedEodInstrumentIssue[];
+  pendingRefresh: AdjustedEodPendingRefresh[];
+}
+
+export type AdjustedEodCoverageState =
+  | 'FRESH'
+  | 'STALE'
+  | 'MISSING'
+  | 'BLOCKED'
+  | 'FAILED'
+  | 'PENDING_REFRESH'
+  | 'NOT_INITIALIZED'
+  | 'UNKNOWN_INSTRUMENT';
+
+export interface AdjustedEodCoverage {
+  exchange: string;
+  symbol: string;
+  basisKey: string;
+  basisLabel: string;
+  includesDividends: boolean;
+  state: AdjustedEodCoverageState | string;
+  reason: string | null;
 }
 
 export interface AdjustedEodSyncReport {
@@ -2456,6 +2524,16 @@ export interface AdjustedEodSyncReport {
   totalBytes: number;
   durationMs: number;
   errors: string[];
+  /** CA-03 per-instrument outcome counts. Absent on older backends. */
+  symbolsBlocked?: number;
+  symbolsFailed?: number;
+  symbolsStale?: number;
+  symbolsMissing?: number;
+  symbolsNotProcessed?: number;
+  stoppedEarly?: boolean;
+  stopReason?: string | null;
+  orphanRemovalSuppressed?: boolean;
+  issues?: AdjustedEodInstrumentIssue[];
 }
 
 export interface CsvPreview {
@@ -3276,6 +3354,8 @@ export interface DesktopBridgeApi {
   getAdjustedEodStatus(): Promise<AdjustedEodStatus>;
   syncAdjustedEodStore(): Promise<AdjustedEodSyncReport>;
   rebuildAdjustedEodStore(): Promise<AdjustedEodSyncReport>;
+  retryAdjustedEodRefresh(targets?: AdjustedEodTarget[] | null): Promise<AdjustedEodRefreshReport>;
+  getAdjustedEodCoverage(exchange: string, symbol: string): Promise<AdjustedEodCoverage>;
   onMenuCommand(callback: (command: string, payload?: unknown) => void): () => void;
   onImportProgress(callback: (pct: number, message: string) => void): () => void;
   onQuoteDeleteProgress(callback: (event: QuoteDeleteProgressEvent) => void): () => void;

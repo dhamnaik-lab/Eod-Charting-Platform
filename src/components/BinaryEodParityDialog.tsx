@@ -1,3 +1,8 @@
+import {
+  describeIncompleteAdjustedStore,
+  formatAdjustedRefreshSummary,
+  formatAdjustedSyncSummary,
+} from './adjustedEodCoverage';
 import { useState, useMemo, useEffect, useCallback } from 'react';
 import {
   getDesktopApi,
@@ -277,11 +282,27 @@ export function BinaryEodParityDialog() {
         : await api.syncAdjustedEodStore();
       setAdjustedSyncReport(syncResult);
       setAdjustedStatusText(
-        `${rebuild ? 'Rebuild' : 'Sync'} finished in ${syncResult.durationMs}ms: ` +
-          `${syncResult.symbolsWritten} written, ${syncResult.symbolsUpToDate} up to date, ` +
-          `${syncResult.symbolsSkippedEmpty} empty, ${syncResult.orphansRemoved} orphans removed` +
-          (syncResult.errors.length > 0 ? ` (${syncResult.errors.length} errors)` : '.'),
+        formatAdjustedSyncSummary(syncResult, rebuild) +
+          (syncResult.errors.length > 0 ? ` (${syncResult.errors.length} errors)` : ''),
       );
+      await loadAdjustedEodStatus();
+    } catch (error) {
+      setAdjustedStatusText(error instanceof Error ? error.message : String(error));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  // CA-03B: retry failed refreshes only. No approval is read or repeated.
+  const retryAdjustedEodRefresh = async () => {
+    if (!api) {
+      return;
+    }
+    setBusy(true);
+    setAdjustedStatusText('Retrying Adjusted EOD refresh...');
+    try {
+      const refreshResult = await api.retryAdjustedEodRefresh(null);
+      setAdjustedStatusText(formatAdjustedRefreshSummary(refreshResult));
       await loadAdjustedEodStatus();
     } catch (error) {
       setAdjustedStatusText(error instanceof Error ? error.message : String(error));
@@ -482,6 +503,21 @@ export function BinaryEodParityDialog() {
                   <span style={summaryLabelStyle}>Size:</span>
                   <span style={summaryValueStyle}>{formatAdjustedSizeMb(adjustedStatus.totalBytes)}</span>
                 </div>
+              </div>
+            ) : null}
+            {adjustedStatus && describeIncompleteAdjustedStore(adjustedStatus) ? (
+              <div style={utilityStatusStyle} role="status" aria-label="Adjusted coverage incomplete">
+                {describeIncompleteAdjustedStore(adjustedStatus)}
+                {(adjustedStatus.pendingRefresh?.length ?? 0) > 0 ? (
+                  <button
+                    type="button"
+                    disabled={busy}
+                    onClick={() => void retryAdjustedEodRefresh()}
+                    style={{ marginLeft: 8 }}
+                  >
+                    Retry refresh
+                  </button>
+                ) : null}
               </div>
             ) : null}
             {adjustedStatusText ? <div style={utilityStatusStyle}>{adjustedStatusText}</div> : null}

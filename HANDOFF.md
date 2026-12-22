@@ -1,3 +1,12 @@
+## Corporate Actions CA-03: resilient adjusted synchronization — 22 December 2026 IST
+
+- **Resume point:** [CA-03](docs/changes/2026-12-22_IST_CA_03.md) is implemented on branch `claude/ca-03-resilient-sync`, stacked on `claude/ca-02c-mixed-history`, as a draft pull request. Not merged. See the [progress table](docs/changes/2026-12-22_IST_CA_PROGRESS.md).
+- **What changed:** the adjusted sync classifies each error (shared fault stops the run, a blocked or failed instrument is skipped alone), reports every count, includes the CA-02C routing version in freshness, records failed refreshes for a retry that repeats no approval, and keeps leftover files when a run is incomplete. New commands `retry_adjusted_eod_refresh` and `get_adjusted_eod_coverage`. Two bounded `settings` rows, no schema change. Raw `.eod` files, the ledger and receipts are not written.
+- **Backup:** none under `backups/` (Linux cloud workspace). Recovery: run sync again, or revert the commit.
+- **Checks:** on the pull request. Whole backend and renderer suites were run.
+- **Remaining acceptance:** Windows run on the actual database, in the consolidated Codex document.
+- **Next:** CA-04 dividend verification framework.
+
 ## Corporate Actions CA-02C: mixed price files and date-by-date ownership — 22 December 2026 IST
 
 - **Resume point:** [CA-02C](docs/changes/2026-12-22_IST_CA_02C.md) is implemented on branch `claude/ca-02c-mixed-history`, stacked on `claude/ca-02b-price-window`, as a draft pull request. Not merged. See the [progress table](docs/changes/2026-12-22_IST_CA_PROGRESS.md).
