@@ -25,6 +25,16 @@
 - **Checks:** typecheck, all renderer tests and the native scanner Rust tests PASS in the cloud workspace. No Windows run.
 - **Remaining acceptance:** the four Windows checks in the change record.
 
+## Corporate Actions: Load & Validate slowdown fixed — 22 December 2026 IST
+
+- **Resume point:** the fix is on branch `claude/eod-charting-ca-windows-acceptance-103338`, in review. Full details: [change record](docs/changes/2026-12-22_IST_CA_LOAD_VALIDATE_SPEED_FIX.md).
+- **Fixed:** since CA-02B, every BSE notice rescanned each retained BSE master capture once per row, so the first 500 checks took about 11 minutes. Duplicates are now counted only for rows that name the notice. Results are unchanged.
+- **Affected path:** `src-tauri-shell/src/database/corporate_action_imports/event_date_identity.rs`.
+- **Checks:** Corporate Actions backend tests (632 passed, 20 ignored) and Rustfmt PASS.
+- **Backups (in the worktree `.claude/worktrees/eod-charting-ca-windows-acceptance-103338/backups`):** `pre_opencode_changes_20261222_183211_ca_master_capture_quadratic_fix`, `..._184700_ca_load_validate_fix_docs`.
+- **CA-08 acceptance:** sections 1 to 4 were run on build `20261222.163550`. Section 11 is a FAIL on that build because of this slowdown.
+- **Remaining acceptance:** owner rebuild, then a new baseline and the CA-08 plan from section 5, including timed Full recheck and Load & Validate.
+
 ## Sidebar default width and watchlist clipping (PR #322) — 22 December 2026 IST
 
 - **Resume point:** merged (`main @ 68113195`) and accepted on screen on the actual database and profile in portable build `20261222.130637`. Nothing is in progress. Full details: [change record](docs/changes/2026-12-22_IST_SIDEBAR_DEFAULT_WIDTH_PR322.md).
@@ -1336,7 +1346,6 @@ Publication checks passed with `rustfmt --edition 2021 --check --config skip_chi
 - **Checks:** renderer 1,783 pass / 1 skip, final typecheck PASS; all 11 affected Rust filters PASS plus exact-date regression (1m38s initial compile/link); docs/whitespace PASS; snapshot 26/26 PASS. Native/release acceptance remains unperformed.
 - **Release checklist:** see the dated local WIP reconciliation change record; user rebuild comes after verified merge and clean main. No financial approval, production repair or native acceptance is inferred.
 
-
 ## Bhavcopy tooling guards: verify/residual split, own-identity verdict, validator reporting — review signed off (8 November 2026, IST)
 
 - **Resume:** tooling-review fixes A–D implemented and baseline-checked; no Rust change, no data repair, no DB write. Next user action unchanged: portable rebuild → P0 database snapshot → canary Date Range run 2017-01-01 → 2017-09-30 per `docs/plans/2026-11-08_BHAVCOPY_REPAIR_RUNBOOK.md`.
@@ -1572,7 +1581,6 @@ Publication checks passed with `rustfmt --edition 2021 --check --config skip_chi
 - [UX-13](docs/changes/2026-11-06_UX13_BHAVCOPY_REQUEST_STOP.md) has local portable observations. Exact-merged-tree portable acceptance and independent database integrity remain open. The [UI/UX index](FEATURE_STATUS_MATRIX_EOD_CHARTING_PLATFORM.md#uiux-audit-findings) lists the other findings and pending native checks.
 - This documentation pass reviewed historical logs and used documentation-only validation. See `backups/pre_opencode_changes_20261106_011734_doc-closure` for pre-edit docs and the timestamped documentation closure evidence under `tmp/`. The next workstream awaits user direction.
 
-
 ## NSE historical source depth for the requested 28 (2026-11-05)
 
 - The read-only audit checked 83 historical windows and found usable OHLC for all 28, with 9,727 distinct candles and 6,441 sampled gaps against the 4 November production snapshot. This is measured sample coverage, not an all-years total.
@@ -1625,13 +1633,11 @@ Copy exactly these eight root Markdown outputs together: [README](README.md), [R
 
 **Current documentation-only task:** source reconstruction prepared from the supplied ZIP. Native Git/PowerShell validation and reconciliation with the live checkout are **pending**, not reported as passed. No feature rollout, phase acceptance, Git operation, runtime database operation or portable build was performed.
 
-
 ## BHAV-01 Windows validation resume point — 2026-11-24 IST
 
 - Base `eaaea26d86f66e6ae3f08cac89282bae2e7a569e`; candidate `fix/bhav-01-download-integrity-20261124`.
 - Automated Windows gates PASS on the exact 26-file inventory: canonical Rustfmt, Git whitespace, focused Rust 12/12, Bhavcopy Rust 180 passed / 4 ignored, renderer 47/47, TypeScript and renderer build. Two unrelated local files preserved. Full evidence and limitations: `docs/changes/2026-11-24_1834_IST_BHAV01_DOWNLOAD_OUTCOME_INTEGRITY.md`.
 - Formatter backup `backups/pre_opencode_changes_20261124_195250_572_bhav01-rustfmt`. Publication is approved for candidate branch only; check actual remote receipt before claiming published. Native portable build and owner acceptance remain pending; no merge or production database access authorized. Keep BHAV-02 (calendar) and BHAV-03 (retry/coverage) on hold.
-
 
 ## BHAV-RECOVERY-01A — pending Windows validation (2026-11-25 IST)
 
