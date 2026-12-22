@@ -4,6 +4,17 @@
 - **Running:** nothing. The five branches are stacked: Phase 1, 2, 3 first part, 3 second part, 4.
 - **Next:** pull, build and check each branch on Windows. Merging waits for the owner's approval.
 
+## Corporate Actions CA-08: second native acceptance run — 22 December 2026 IST
+
+- **Completed:** CA-02A to CA-08 are merged. The first native run ended on build `20261222.190258`, which was **not accepted** ([result](docs/changes/2026-12-22_IST_CA_08_NATIVE_ACCEPTANCE_RESULT.md): 41 PASS, 4 FAIL, 16 INCOMPLETE, 15 NOT RUN). Fixes merged: [Load & Validate speed](docs/changes/2026-12-22_IST_CA_LOAD_VALIDATE_SPEED_FIX.md) (PR #332) and [Sync, identity and waiting dates](docs/changes/2026-12-22_IST_CA_ACCEPTANCE_FIXES.md) (PR #334, `main @ f3d9fcda`).
+- **Running:** nothing. The PR #334 fixes have not been tested in the application.
+- **Next:**
+  1. On a portable built from `main @ f3d9fcda` or later, record the build and take a new baseline (sections 1 to 3 of the [plan](docs/changes/2026-12-22_IST_CA_08_WINDOWS_ACCEPTANCE.md)).
+  2. Repeat sections 5 to 13, with section 8 in full. Expect one complete check on the first Load & Validate, about 28,500 instruments written by the first Sync (about 2.3 GB), and only BSE TIL blocked.
+  3. Write a new dated result in `docs/changes/`.
+- **Needs the owner's written word:** the daily quotation update (step 11.4 and the Bhavcopy invariant), any Fetch from Officials, any approval, and any mixed-history mapping.
+- **Later:** the open defects listed in `HANDOFF.md`, and the owner decisions in the [progress table](docs/changes/2026-12-22_IST_CA_PROGRESS.md).
+
 ## Sidebar default width and watchlist clipping (PR #322) — 22 December 2026 IST
 
 - **Completed:** merged on `main @ 68113195` and accepted on screen in portable build `20261222.130637`. See the [change record](docs/changes/2026-12-22_IST_SIDEBAR_DEFAULT_WIDTH_PR322.md).
@@ -263,9 +274,9 @@
 - **Current** — [CA-01C decisions and confirmation receipts](docs/changes/2026-12-18_IST_CA_01C.md) are implemented. The [historical report](docs/changes/2026-12-18_IST_CA_01_EXIT.md) passed read-only Windows acceptance on the regular profile and actual database. Two native exports matched. Preserve the three actions, explicit approval, A1/B1 and raw files.
 - **Acceptance** — One authorized Load & Validate on the actual database added 11,318 scan results and returned zero Ready out of 14,895 actions. Both approval options stayed disabled. Ledger and approval links were unchanged.
 - **CA-01 merged** — PR #277. No historical corrections were made.
-- **CA-02A merged** — PR #309 (21 December). [Report](docs/changes/2026-12-21_IST_CA_02A.md). Windows acceptance pending.
-- **CA-02B to CA-08 (22 December)** — implemented as stacked draft pull requests #311 to #317 plus a documents-only pull request for the [consolidated Windows acceptance document](docs/changes/2026-12-22_IST_CA_08_WINDOWS_ACCEPTANCE.md). None merged; Windows acceptance not run. Status, merge order, open owner decisions and missing official evidence are in the [progress table](docs/changes/2026-12-22_IST_CA_PROGRESS.md). Do not merge without the owner's word.
-- **Next** — the first Pending phase in the progress table.
+- **CA-02A merged** — PR #309 (21 December). [Report](docs/changes/2026-12-21_IST_CA_02A.md). Windows acceptance: see the entry at the top of this file.
+- **CA-02B to CA-08 (22 December)** — merged as pull requests #311 to #318, including the [consolidated Windows acceptance document](docs/changes/2026-12-22_IST_CA_08_WINDOWS_ACCEPTANCE.md). First native acceptance run and two rounds of fixes: see the entry at the top of this file. Status, open owner decisions and missing official evidence are in the [progress table](docs/changes/2026-12-22_IST_CA_PROGRESS.md). Do not merge without the owner's word.
+- **Next** — see the entry at the top of this file.
 
 ## Intraday data and custom time frames: phases I1 to I8, the import dialog and all four items of the design review merged; one import screen: design and phases N1 and N2 merged; charts and the symbol list after an intraday import open as a pull request (19 December 2026 IST)
 
