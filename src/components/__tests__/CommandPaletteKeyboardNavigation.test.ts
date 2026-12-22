@@ -3,6 +3,7 @@ import { resolve } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 import {
   applyCommandPaletteTextEdit,
+  didPointerMove,
   isSymbolExcludedFromSearch,
   sanitizeSearchPasteText,
 } from '../CommandPalette';
@@ -60,6 +61,16 @@ describe('Command Palette keyboard navigation', () => {
     const start = source.indexOf('const itemStyle: React.CSSProperties = {');
     expect(start).toBeGreaterThanOrEqual(0);
     expect(source.slice(start, source.indexOf('};', start))).toContain('flexShrink: 0');
+  });
+
+  it('lets the mouse select a row only when it moves, not when the list scrolls under it', () => {
+    expect(didPointerMove(null, { x: 10, y: 20 })).toBe(false);
+    expect(didPointerMove({ x: 10, y: 20 }, { x: 10, y: 20 })).toBe(false);
+    expect(didPointerMove({ x: 10, y: 20 }, { x: 10, y: 21 })).toBe(true);
+    expect(didPointerMove({ x: 10, y: 20 }, { x: 11, y: 20 })).toBe(true);
+    expect(source).not.toContain('onMouseEnter={() => setSelectedIndex(i)}');
+    expect(source).toContain('if (moved) setSelectedIndex(i);');
+    expect(source).toContain('lastPointerRef.current = null;');
   });
 
   it('does not intercept Tab or Shift+Tab from symbol search', () => {
