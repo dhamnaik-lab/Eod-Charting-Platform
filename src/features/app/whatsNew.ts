@@ -88,6 +88,21 @@ export const ONBOARDING_STEPS: readonly OnboardingStepDefinition[] = [
   },
 ];
 
+/** Replaces the Bhavcopy step while the india-bhavcopy plugin is not active; same id, so progress carries over. */
+const IMPORT_DATA_STEP: OnboardingStepDefinition = {
+  id: 'update-data',
+  label: 'Add data',
+  description: 'Import price data from your files.',
+  actionLabel: 'Import data',
+  command: 'menu:importData',
+};
+
+export function getOnboardingSteps(bhavcopyActive: boolean): readonly OnboardingStepDefinition[] {
+  return bhavcopyActive
+    ? ONBOARDING_STEPS
+    : ONBOARDING_STEPS.map((step) => (step.id === 'update-data' ? IMPORT_DATA_STEP : step));
+}
+
 const ONBOARDING_STEP_IDS: readonly OnboardingStepId[] = ONBOARDING_STEPS.map((step) => step.id);
 
 export function isOnboardingStepId(value: unknown): value is OnboardingStepId {

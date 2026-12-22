@@ -1067,8 +1067,10 @@ const itemStyle: React.CSSProperties = {
   display: 'flex',
   alignItems: 'center',
   gap: 12,
+  // The list is a flex column: without this, long lists squash two-line rows to minHeight and they overlap.
+  flexShrink: 0,
   minHeight: 'var(--row-h)',
-  padding: '8px 14px',
+  padding: '6px 14px',
   border: 'none',
   cursor: 'pointer',
   textAlign: 'left',

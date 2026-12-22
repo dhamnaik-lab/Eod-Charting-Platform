@@ -7,6 +7,7 @@ import {
   WHATS_NEW_HIGHLIGHTS,
   WHATS_NEW_RELEASE_ID,
   getOnboardingCompletedSteps,
+  getOnboardingSteps,
   getStartupOnboardingDecision,
   getWhatsNewStartupAction,
   shouldRenderOnboardingChecklist,
@@ -92,6 +93,25 @@ describe('Smooth UI Phase 2 D3 — onboarding and What\'s new', () => {
       'menu:openBhavcopyWindow',
       'symbol-search',
     ]);
+  });
+
+  it('swaps the Bhavcopy step for a data import while the plugin is not active', () => {
+    expect(getOnboardingSteps(true)).toBe(ONBOARDING_STEPS);
+    const steps = getOnboardingSteps(false);
+    expect(steps.map((step) => step.id)).toEqual(ONBOARDING_STEPS.map((step) => step.id));
+    expect(steps.map((step) => step.command)).toEqual([
+      'menu:openDatabaseInteractive',
+      'menu:importData',
+      'symbol-search',
+    ]);
+    const html = renderToStaticMarkup(
+      <OnboardingChecklistView steps={steps} completed={[]} onRun={noop} onDismiss={noop} />,
+    );
+    expect(html).toContain('Import data');
+    expect(html).not.toMatch(/Bhavcopy|NSE|BSE/);
+    const checklist = readSource('../../../components/OnboardingChecklist.tsx');
+    expect(checklist).toContain("usePluginActive('india-bhavcopy')");
+    expect(checklist).toContain('steps={getOnboardingSteps(bhavcopyActive)}');
   });
 
   it('adds Help menu items for What\'s New and Getting Started', () => {

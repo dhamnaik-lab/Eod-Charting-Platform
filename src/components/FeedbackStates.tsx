@@ -51,25 +51,33 @@ export function ChartLoadingSkeleton({ label }: { label: string }) {
 
 export type EmptyStateAction = { label: string; commandId: string };
 
-export const CHART_EMPTY_STATE_ACTIONS: readonly EmptyStateAction[] = [
-  { label: 'Run Bhavcopy Update', commandId: EMPTY_STATE_COMMANDS.runBhavcopyUpdate },
-  { label: 'Import data', commandId: EMPTY_STATE_COMMANDS.importData },
-];
+const BHAVCOPY_ACTION: EmptyStateAction = { label: 'Run Bhavcopy Update', commandId: EMPTY_STATE_COMMANDS.runBhavcopyUpdate };
+const IMPORT_DATA_ACTION: EmptyStateAction = { label: 'Import data', commandId: EMPTY_STATE_COMMANDS.importData };
+
+/** The Bhavcopy command exists only while the india-bhavcopy plugin is active; otherwise offer import alone. */
+export function getChartEmptyStateActions(bhavcopyActive: boolean): readonly EmptyStateAction[] {
+  return bhavcopyActive ? [BHAVCOPY_ACTION, IMPORT_DATA_ACTION] : [IMPORT_DATA_ACTION];
+}
 
 export function chartEmptyStateMessage(symbol: string | null | undefined): string {
   return `No data for ${symbol && symbol.trim() ? symbol.trim() : 'this symbol'}`;
 }
 
-export function ChartEmptyState({ symbol, onCommand }: {
+export function ChartEmptyState({ symbol, bhavcopyActive, onCommand }: {
   symbol: string | null | undefined;
+  bhavcopyActive: boolean;
   onCommand: (commandId: string) => void;
 }) {
   return (
     <div role="status" style={chartEmptyStyle} data-testid="chart-empty-state">
       <div style={chartEmptyTitleStyle}>{chartEmptyStateMessage(symbol)}</div>
-      <div style={chartEmptyHintStyle}>Download end-of-day data or import a file to chart this symbol.</div>
+      <div style={chartEmptyHintStyle}>
+        {bhavcopyActive
+          ? 'Download end-of-day data or import a file to chart this symbol.'
+          : 'Import a file to chart this symbol.'}
+      </div>
       <div style={chartEmptyActionsStyle}>
-        {CHART_EMPTY_STATE_ACTIONS.map((action, index) => (
+        {getChartEmptyStateActions(bhavcopyActive).map((action, index) => (
           <button
             key={action.commandId}
             type="button"
@@ -116,16 +124,19 @@ const visuallyHiddenStyle: CSSProperties = {
 };
 const skeletonRowsStyle: CSSProperties = { display: 'flex', flexDirection: 'column', gap: 10, padding: '10px 12px' };
 const skeletonRowStyle: CSSProperties = { display: 'flex', justifyContent: 'space-between', gap: 12 };
+// Above the engine canvases (z-index 1 and 2), below the legend (6). Opaque, so the canvas's own
+// "No chart data loaded" text does not show through.
+const CHART_STATE_Z_INDEX = 3;
 const chartSkeletonStyle: CSSProperties = {
-  position: 'absolute', inset: 0, display: 'flex', flexDirection: 'column', alignItems: 'center',
-  justifyContent: 'center', gap: 12, background: 'var(--overlay-bg)', color: 'var(--text)', fontSize: 12,
+  position: 'absolute', inset: 0, zIndex: CHART_STATE_Z_INDEX, display: 'flex', flexDirection: 'column', alignItems: 'center',
+  justifyContent: 'center', gap: 12, background: 'var(--chart-bg)', color: 'var(--text)', fontSize: 12,
 };
 const chartSkeletonBarsStyle: CSSProperties = {
   display: 'flex', alignItems: 'flex-end', gap: 6, width: 'min(60%, 260px)', height: 96,
 };
 const chartSkeletonLabelStyle: CSSProperties = { color: 'var(--text-dim)' };
 const chartEmptyStyle: CSSProperties = {
-  position: 'absolute', inset: 0, display: 'flex', flexDirection: 'column', alignItems: 'center',
+  position: 'absolute', inset: 0, zIndex: CHART_STATE_Z_INDEX, background: 'var(--chart-bg)', display: 'flex', flexDirection: 'column', alignItems: 'center',
   justifyContent: 'center', gap: 6, padding: 24, textAlign: 'center', color: 'var(--text)', pointerEvents: 'auto',
 };
 const chartEmptyTitleStyle: CSSProperties = { fontSize: 14, fontWeight: 600 };

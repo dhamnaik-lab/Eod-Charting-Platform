@@ -63,6 +63,15 @@ describe('Smooth UI Phase 2 B3 drawing-tool status chip', () => {
     expect(shouldPulseDrawingSaved(prev, { tabId: 't1', scopeKey: 'NSE:Y', drawings: b }, null)).toBe(false);
   });
 
+  it('does not pulse Saved when a data load replaces the drawings together with the bars', () => {
+    const prev = { tabId: 't1', scopeKey: 'NSE:X', drawings: [] as unknown[], bars: [] as unknown[] };
+    expect(shouldPulseDrawingSaved(prev, { ...prev, drawings: [], bars: [{}] }, null)).toBe(false);
+    expect(shouldPulseDrawingSaved(prev, { ...prev, drawings: [{}] }, null)).toBe(true);
+    const chip = read('src/components/DrawingToolStatusChip.tsx');
+    expect(chip).toContain('const next: DrawingsSnapshot = { tabId, scopeKey, drawings, bars };');
+    expect(chip).toContain('[tabId, scopeKey, drawings, bars, autosaveError]');
+  });
+
   it('stays feedback-only and is hosted by the status bar', () => {
     const chip = read('src/components/DrawingToolStatusChip.tsx');
     expect(chip).toContain('eod-saved-pulse');

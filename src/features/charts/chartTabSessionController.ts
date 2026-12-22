@@ -92,6 +92,30 @@ export function createChartTabSessionController(
     });
   };
 
+  const getShownTabs = (state: ChartStoreState): ChartTabState[] => {
+    if (state.workspaceLayoutMode !== 'single' && !state.maximizedChartTabId) {
+      return getVisibleTileTabs(state.chartTabs, state.activeChartTabId);
+    }
+    const shownId = state.maximizedChartTabId ?? state.activeChartTabId;
+    return state.chartTabs.filter((tab) => tab.id === shownId);
+  };
+
+  /** Closing tabs can reveal a tab that was never loaded or went stale while hidden; load it. */
+  const hydrateRevealedTabs = (before: ChartStoreState) => {
+    const alreadyShown = new Set(getShownTabs(before).map((tab) => tab.id));
+    const state = deps.getState();
+    const revealed = getShownTabs(state)
+      .filter((tab) => !alreadyShown.has(tab.id) && shouldHydrateChartTab(
+        tab, state.adjustedMode, state.includeDividendAdjustments, state.includeRightsAdjustments,
+      ))
+      // The active chart first, so it is not kept waiting behind other tiles.
+      .sort((left, right) => Number(right.id === state.activeChartTabId) - Number(left.id === state.activeChartTabId))
+      .map((tab) => tab.id);
+    if (revealed.length > 0) {
+      queueSequentialTabHydration(revealed);
+    }
+  };
+
   const rehydrateInstrumentTabs = (onLoaded?: () => void) => {
     const revision = ++priceModeHydrationRevision;
     const requested = deps.getState();
@@ -295,11 +319,13 @@ export function createChartTabSessionController(
       }
     },
     closeChartTab: (tabId) => {
-      if (deps.getState().chartTabs.length <= 1) {
+      const current = deps.getState();
+      if (current.chartTabs.length <= 1) {
         return;
       }
       deps.setState((state) => ({ ...buildCloseChartTabState(state, tabId), maximizedChartTabId: null }));
       deps.resetChartInteractionUi();
+      hydrateRevealedTabs(current);
     },
     closeOtherChartTabs: (tabId) => {
       const current = deps.getState();
@@ -309,6 +335,7 @@ export function createChartTabSessionController(
       }
       deps.setState({ ...nextState, maximizedChartTabId: null });
       deps.resetChartInteractionUi();
+      hydrateRevealedTabs(current);
     },
     closeChartTabsToRight: (tabId) => {
       const current = deps.getState();
@@ -318,6 +345,7 @@ export function createChartTabSessionController(
       }
       deps.setState({ ...nextState, maximizedChartTabId: null });
       deps.resetChartInteractionUi();
+      hydrateRevealedTabs(current);
     },
     resetChartTab: (tabId) => {
       const current = deps.getState();

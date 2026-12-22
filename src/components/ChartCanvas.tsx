@@ -117,6 +117,7 @@ import { AutoDrawPanel } from './AutoDrawPanel';
 import { buildAutoDrawPreviewDrawings, isAutoDrawPreviewDrawingId, type AutoDrawItem } from '@/features/autoDraw';
 import { computeGannSetup, DEFAULT_GANN_OPTIONS } from '@/plugins/analysis/gannPriceTime/engine';
 import { renderGannOverlay } from '@/plugins/analysis/gannPriceTime/canvasOverlay';
+import { usePluginActive } from '@/plugins/hostRuntime';
 import { isPluginEnabled, pluginHost } from '@/plugins/registry';
 import { GANN_PRICE_TIME_PLUGIN_ID } from '@/plugins/analysis/gannPriceTime/gannPlugin';
 
@@ -209,6 +210,7 @@ export function ChartCanvas({
   const latestBarsRef = useRef<OHLCBar[]>(bars);
   const crosshairDataPanelRef = useRef<CrosshairDataPanelHandle | null>(null);
   const crosshairDataPanelEnabled = useUiPreference('crosshairDataPanel');
+  const bhavcopyActive = usePluginActive('india-bhavcopy');
   // IEOD-01 I7: the tab's daily bars and time frame, for alert lines moved on an intraday chart.
   const latestDailyBarsRef = useRef<readonly OHLCBar[]>([]);
   const latestTimeframeRef = useRef<ChartTimeframe>('D');
@@ -323,6 +325,8 @@ export function ChartCanvas({
     [drawings, selectedDrawingId],
   );
   const intradayNotice = intradayChartNotice(chartTab);
+  // Set only by a completed read, so a tile still waiting for its bars never claims "No data".
+  const historyLoaded = chartTab != null && chartTab.loadedAdjusted !== null;
   // IEOD-01: the notes belong to the bars shown, so only to the chart they were read for.
   const intradayNotesKey = chartTab?.instrument && chartTab.intraday
     && chartTab.intraday.key === intradayChartKey(chartTab.instrument, chartTab.timeframe)
@@ -2310,13 +2314,13 @@ export function ChartCanvas({
             }}
           />
         ) : null}
-        {loading ? (
+        {loading && instrument && bars.length === 0 && !intradayNotice ? (
           <ChartLoadingSkeleton
-            label={`Loading ${instrument ? `${instrument.exchange}:${instrument.symbol}` : 'symbol'}...`}
+            label={`Loading ${instrument.exchange}:${instrument.symbol}...`}
           />
         ) : null}
-        {!loading && instrument && bars.length === 0 && !intradayNotice ? (
-          <ChartEmptyState symbol={instrument.symbol} onCommand={runAppCommand} />
+        {!loading && instrument && bars.length === 0 && !intradayNotice && historyLoaded ? (
+          <ChartEmptyState symbol={instrument.symbol} bhavcopyActive={bhavcopyActive} onCommand={runAppCommand} />
         ) : null}
         {dropActive ? (
           <div style={dropHintStyle}>

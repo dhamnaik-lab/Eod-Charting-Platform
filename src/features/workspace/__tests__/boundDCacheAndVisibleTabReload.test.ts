@@ -263,6 +263,82 @@ describe('Bound D1 (AUD-E-08): visible-tab-only reload on same-database change',
   });
 });
 
+describe('closing chart tabs loads the chart that is revealed', () => {
+  const unloaded = (id: string, symbol: string): ChartTabState => ({
+    ...makeLoadedTab(id, symbol),
+    rawBars: [],
+    displayBars: [],
+    loadedAdjusted: null,
+    loadedDividendAdjusted: null,
+    loadedRightsAdjusted: null,
+  });
+
+  function setup(chartTabs: ChartTabState[], activeChartTabId: string, workspaceLayoutMode = 'single') {
+    let state = {
+      snapshot: makeSnapshot('E:\\db\\prod'),
+      chartTabs,
+      activeChartTabId,
+      workspaceLayoutMode,
+      maximizedChartTabId: null,
+      adjustedMode: false,
+      includeDividendAdjustments: false,
+      includeRightsAdjustments: false,
+    } as unknown as ChartStoreState;
+    const hydrateChartTabData = vi.fn(async (_tabId: string) => {});
+    const session = createChartTabSessionController({
+      getState: () => state,
+      setState: (update) => {
+        state = { ...state, ...(typeof update === 'function' ? update(state) : update) };
+      },
+      resetChartInteractionUi: () => {},
+      hydrateChartTabData,
+    });
+    const flush = () => new Promise((resolve) => setTimeout(resolve, 0));
+    const hydrated = () => hydrateChartTabData.mock.calls.map(([tabId]) => tabId);
+    return { session, flush, hydrated, getState: () => state };
+  }
+
+  it('loads the unloaded tab that becomes active after closing the active tab', async () => {
+    const h = setup([unloaded('tab-1', 'BOSCHLTD'), makeLoadedTab('tab-2', 'TCS')], 'tab-2');
+    h.session.closeChartTab('tab-2');
+    await h.flush();
+    expect(h.getState().activeChartTabId).toBe('tab-1');
+    expect(h.hydrated()).toEqual(['tab-1']);
+  });
+
+  it('does not reload a loaded tab, or the chart already on screen when another tab closes', async () => {
+    const loaded = setup([makeLoadedTab('tab-1', 'INFY'), makeLoadedTab('tab-2', 'TCS')], 'tab-2');
+    loaded.session.closeChartTab('tab-2');
+    await loaded.flush();
+    expect(loaded.hydrated()).toEqual([]);
+
+    const stillLoading = setup([unloaded('tab-1', 'INFY'), makeLoadedTab('tab-2', 'TCS')], 'tab-1');
+    stillLoading.session.closeChartTab('tab-2');
+    await stillLoading.flush();
+    expect(stillLoading.hydrated()).toEqual([]);
+  });
+
+  it('loads the kept tab after Close others and Close to the right', async () => {
+    const others = setup([unloaded('tab-1', 'INFY'), makeLoadedTab('tab-2', 'TCS')], 'tab-2');
+    others.session.closeOtherChartTabs('tab-1');
+    await others.flush();
+    expect(others.hydrated()).toEqual(['tab-1']);
+
+    const right = setup([unloaded('tab-1', 'INFY'), makeLoadedTab('tab-2', 'TCS')], 'tab-2');
+    right.session.closeChartTabsToRight('tab-1');
+    await right.flush();
+    expect(right.hydrated()).toEqual(['tab-1']);
+  });
+
+  it('loads a seventh chart when closing a tile brings it into the grid', async () => {
+    const tabs = [1, 2, 3, 4, 5, 6].map((n) => makeLoadedTab(`tab-${n}`, `S${n}`));
+    const h = setup([...tabs, unloaded('tab-7', 'S7')], 'tab-1', 'tile');
+    h.session.closeChartTab('tab-3');
+    await h.flush();
+    expect(h.hydrated()).toEqual(['tab-7']);
+  });
+});
+
 describe('IEOD-01 I6: reloading charts after daily prices changed without a database event', () => {
   it('clears the cache, reloads the visible tab and marks hidden tabs to reload, as a database event does', async () => {
     const dbPath = 'E:\\db\\prod';

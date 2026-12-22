@@ -15,7 +15,6 @@ vi.mock('@/features/app/appCommandDispatch', () => ({
 }));
 
 import {
-  CHART_EMPTY_STATE_ACTIONS,
   ChartEmptyState,
   ChartLoadingSkeleton,
   ListEmptyState,
@@ -23,6 +22,7 @@ import {
   SkeletonRows,
   chartEmptyStateMessage,
   focusWatchlistQuickAdd,
+  getChartEmptyStateActions,
 } from '../FeedbackStates';
 
 const readSource = (relative: string) => readFileSync(resolve(__dirname, relative), 'utf8');
@@ -47,11 +47,24 @@ describe('Smooth UI Phase 2 B2 feedback states', () => {
     const html = renderToStaticMarkup(<ChartLoadingSkeleton label="Loading NSE:RELIANCE..." />);
     expect(html).toContain('data-testid="chart-loading-skeleton"');
     expect(html).toContain('Loading NSE:RELIANCE...');
-    expect(html).toContain('var(--overlay-bg)');
+    expect(html).toContain('background:var(--chart-bg)');
+  });
+
+  it('stacks the chart states above the engine canvases and hides the canvas text behind them', () => {
+    const engine = readSource('../../engine/ChartEngine.ts');
+    expect(engine).toContain('[this.baseCanvas, this.overlayCanvas].forEach((canvas, index) => {');
+    expect(engine).toContain('canvas.style.zIndex = String(index + 1);');
+    for (const html of [
+      renderToStaticMarkup(<ChartLoadingSkeleton label="Loading" />),
+      renderToStaticMarkup(<ChartEmptyState symbol="TCS" bhavcopyActive onCommand={() => undefined} />),
+    ]) {
+      expect(Number(html.match(/z-index:(\d+)/)?.[1])).toBeGreaterThan(2);
+      expect(html).toContain('background:var(--chart-bg)');
+    }
   });
 
   it('renders the chart empty state with the existing command IDs', () => {
-    const html = renderToStaticMarkup(<ChartEmptyState symbol="TCS" onCommand={() => undefined} />);
+    const html = renderToStaticMarkup(<ChartEmptyState symbol="TCS" bhavcopyActive onCommand={() => undefined} />);
     expect(html).toContain('No data for TCS');
     expect(html).toContain('data-command-id="menu:openBhavcopyWindow"');
     expect(html).toContain('data-command-id="menu:importData"');
@@ -60,13 +73,25 @@ describe('Smooth UI Phase 2 B2 feedback states', () => {
     expect(chartEmptyStateMessage('  ')).toBe('No data for this symbol');
   });
 
+  it('offers only Import data while the Bhavcopy plugin is not active', () => {
+    const html = renderToStaticMarkup(
+      <ChartEmptyState symbol="AAPL" bhavcopyActive={false} onCommand={() => undefined} />,
+    );
+    expect(html).toContain('No data for AAPL');
+    expect(html).toContain('Import a file to chart this symbol.');
+    expect(html).toContain('data-command-id="menu:importData"');
+    expect(html).not.toContain('menu:openBhavcopyWindow');
+    expect(html).not.toContain('Bhavcopy');
+    expect(getChartEmptyStateActions(false).map((action) => action.commandId)).toEqual(['menu:importData']);
+  });
+
   it('dispatches the right command ID for each empty-state button', () => {
     const onCommand = vi.fn();
-    const rendered = ChartEmptyState({ symbol: 'TCS', onCommand });
+    const rendered = ChartEmptyState({ symbol: 'TCS', bhavcopyActive: true, onCommand });
     const actions = (rendered.props.children[2].props.children as Array<{ props: { onClick: () => void } }>);
     actions.forEach((button) => button.props.onClick());
     expect(onCommand.mock.calls.map(([id]) => id)).toEqual(['menu:openBhavcopyWindow', 'menu:importData']);
-    expect(CHART_EMPTY_STATE_ACTIONS.map((action) => action.commandId)).toEqual([
+    expect(getChartEmptyStateActions(true).map((action) => action.commandId)).toEqual([
       'menu:openBhavcopyWindow',
       'menu:importData',
     ]);
@@ -91,8 +116,13 @@ describe('Smooth UI Phase 2 B2 feedback states', () => {
     const source = readSource('../ChartCanvas.tsx');
     expect(source).toContain("import { ChartEmptyState, ChartLoadingSkeleton } from './FeedbackStates';");
     expect(source).toContain('<ChartLoadingSkeleton');
-    expect(source).toContain('!loading && instrument && bars.length === 0 && !intradayNotice');
-    expect(source).toContain('<ChartEmptyState symbol={instrument.symbol} onCommand={runAppCommand} />');
+    expect(source).toContain('{loading && instrument && bars.length === 0 && !intradayNotice ? (');
+    expect(source).toContain('{!loading && instrument && bars.length === 0 && !intradayNotice && historyLoaded ? (');
+    expect(source).toContain('const historyLoaded = chartTab != null && chartTab.loadedAdjusted !== null;');
+    expect(source).toContain("const bhavcopyActive = usePluginActive('india-bhavcopy');");
+    expect(source).toContain(
+      '<ChartEmptyState symbol={instrument.symbol} bhavcopyActive={bhavcopyActive} onCommand={runAppCommand} />',
+    );
   });
 
   it('wires the Symbols and Watchlist sidebar lists to skeleton rows and empty states', () => {

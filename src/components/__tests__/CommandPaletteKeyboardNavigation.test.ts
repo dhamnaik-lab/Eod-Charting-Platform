@@ -56,6 +56,12 @@ describe('Command Palette keyboard navigation', () => {
     expect(isSymbolExcludedFromSearch({ exchange: 'CRYPTO', symbol: 'BTCUSD' })).toBe(false);
   });
 
+  it('keeps result rows at full height so long lists scroll instead of overlapping', () => {
+    const start = source.indexOf('const itemStyle: React.CSSProperties = {');
+    expect(start).toBeGreaterThanOrEqual(0);
+    expect(source.slice(start, source.indexOf('};', start))).toContain('flexShrink: 0');
+  });
+
   it('does not intercept Tab or Shift+Tab from symbol search', () => {
     const start = source.indexOf('const handleInputKeyDown');
     const end = source.indexOf('return (', start);
