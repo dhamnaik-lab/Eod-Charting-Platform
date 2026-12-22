@@ -21,6 +21,18 @@ export const WATCHLIST_CHANGE_BAR_MAX_WIDTH = 28;
 /** Absolute % change that fills the change bar. */
 export const WATCHLIST_CHANGE_BAR_FULL_PCT = 5;
 
+/** Narrowest sidebar where each trailing visual fits beside a readable symbol. */
+export const WATCHLIST_PERCENT_MIN_SIDEBAR_WIDTH = 240;
+export const WATCHLIST_SPARKLINE_MIN_SIDEBAR_WIDTH = 270;
+
+export type WatchlistTrailingMode = 'none' | 'percent' | 'full';
+
+/** Drops the sparkline first, then the %, instead of clipping them (a clipped % reads as a wrong number). */
+export function getWatchlistTrailingMode(sidebarWidth: number): WatchlistTrailingMode {
+  if (sidebarWidth >= WATCHLIST_SPARKLINE_MIN_SIDEBAR_WIDTH) return 'full';
+  return sidebarWidth >= WATCHLIST_PERCENT_MIN_SIDEBAR_WIDTH ? 'percent' : 'none';
+}
+
 export function normalizeWatchlistDensity(value: unknown): WatchlistDensity {
   return value === 'compact' || value === 'comfortable' ? value : DEFAULT_WATCHLIST_DENSITY;
 }

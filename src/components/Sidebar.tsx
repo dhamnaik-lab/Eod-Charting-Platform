@@ -59,7 +59,9 @@ import {
   computeChangePct,
   formatChangePct,
   getWatchlistRowHeight,
+  getWatchlistTrailingMode,
   type WatchlistDensity,
+  type WatchlistTrailingMode,
 } from '@/features/watchlists/watchlistRowVisuals';
 
 import { useWorkspaceStore, type SidebarPanel } from '@/store/workspaceStore';
@@ -842,6 +844,7 @@ export function Sidebar({ width, collapsed, pinned, onToggleCollapse, onTogglePi
   const watchlistDensity = useUiPreference('watchlistDensity');
   const uiDensity = useUiPreference('uiDensity');
   const watchlistRowHeight = getWatchlistRowHeight(watchlistDensity, uiDensity);
+  const watchlistTrailingMode = getWatchlistTrailingMode(width);
 
   const sortedWatchlistItems = useMemo(() => {
     if (watchlistSortOrder === 'default') return selectedWatchlistItems;
@@ -2052,8 +2055,8 @@ export function Sidebar({ width, collapsed, pinned, onToggleCollapse, onTogglePi
               ) : null}
             </div>
             <div style={listFrameStyle}>
-              <div style={listHeaderStyle(true)}>
-                <span>
+              <div style={watchlistHeaderStyle}>
+                <span style={{ whiteSpace: 'nowrap' }}>
                   Symbol{' '}
                   <span style={{ fontSize: 10, color: 'var(--text-dim)' }}>
                     {sortedWatchlistItems.length} {sortedWatchlistItems.length === 1 ? 'item' : 'items'}
@@ -2112,7 +2115,9 @@ export function Sidebar({ width, collapsed, pinned, onToggleCollapse, onTogglePi
                           onOpenItem={handleOpenInstrument}
                           onContextMenuItem={handleWatchlistItemContextMenu}
                           rowHeight={watchlistRowHeight}
-                          trailing={<WatchlistRowTrailing symbol={item.symbol} exchange={item.exchange} />}
+                          trailing={watchlistTrailingMode === 'none' ? undefined : (
+                            <WatchlistRowTrailing symbol={item.symbol} exchange={item.exchange} mode={watchlistTrailingMode} />
+                          )}
                         />
                       </div>
                     ))}
@@ -2566,9 +2571,11 @@ function selectWatchlistSparklineKey(
 const WatchlistRowTrailing = memo(function WatchlistRowTrailing({
   symbol,
   exchange,
+  mode,
 }: {
   symbol: string;
   exchange: string;
+  mode: Exclude<WatchlistTrailingMode, 'none'>;
 }) {
   const sparklineKey = useChartStore((state) => selectWatchlistSparklineKey(state, exchange, symbol));
   // Already-loaded bars only: peekCachedCloses never calls IPC, so an uncached symbol renders nothing.
@@ -2586,31 +2593,35 @@ const WatchlistRowTrailing = memo(function WatchlistRowTrailing({
   const barWidth = computeChangeBarWidth(changePct, WATCHLIST_CHANGE_BAR_FULL_PCT, WATCHLIST_CHANGE_BAR_MAX_WIDTH);
   return (
     <span className="watchlist-row-trailing" data-direction={direction} style={watchlistTrailingStyle} aria-hidden="true">
-      <svg
-        width={WATCHLIST_SPARKLINE_WIDTH}
-        height={14}
-        viewBox={`0 0 ${WATCHLIST_SPARKLINE_WIDTH} 14`}
-        style={watchlistSparklineStyle}
-        focusable="false"
-      >
-        <path
-          d={path}
-          fill="none"
-          stroke={direction === 'up' ? 'var(--green)' : 'var(--red)'}
-          strokeWidth={1.25}
-          strokeLinejoin="round"
-          strokeLinecap="round"
-        />
-      </svg>
-      <span style={watchlistChangeBarTrackStyle}>
-        <span
-          style={{
-            ...watchlistChangeBarFillStyle,
-            width: barWidth,
-            background: direction === 'up' ? 'var(--green)' : 'var(--red)',
-          }}
-        />
-      </span>
+      {mode === 'full' ? (
+        <>
+          <svg
+            width={WATCHLIST_SPARKLINE_WIDTH}
+            height={14}
+            viewBox={`0 0 ${WATCHLIST_SPARKLINE_WIDTH} 14`}
+            style={watchlistSparklineStyle}
+            focusable="false"
+          >
+            <path
+              d={path}
+              fill="none"
+              stroke={direction === 'up' ? 'var(--green)' : 'var(--red)'}
+              strokeWidth={1.25}
+              strokeLinejoin="round"
+              strokeLinecap="round"
+            />
+          </svg>
+          <span style={watchlistChangeBarTrackStyle}>
+            <span
+              style={{
+                ...watchlistChangeBarFillStyle,
+                width: barWidth,
+                background: direction === 'up' ? 'var(--green)' : 'var(--red)',
+              }}
+            />
+          </span>
+        </>
+      ) : null}
       <span style={{ ...watchlistChangeTextStyle, color: direction === 'up' ? 'var(--green-text)' : 'var(--red-text)' }}>
         {formatChangePct(changePct)}
       </span>
@@ -3398,6 +3409,16 @@ function listHeaderStyle(hasSecondaryColumn: boolean): React.CSSProperties {
     background: 'var(--bg2)',
   };
 }
+
+// The row-density buttons move to a second line in a narrow sidebar instead of squeezing the item count.
+const watchlistHeaderStyle: React.CSSProperties = {
+  ...listHeaderStyle(true),
+  display: 'flex',
+  flexWrap: 'wrap',
+  justifyContent: 'space-between',
+  gap: '2px 8px',
+  padding: '2px 8px',
+};
 
 const denseListStyle: React.CSSProperties = {
   display: 'flex',

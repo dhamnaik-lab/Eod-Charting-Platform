@@ -7,6 +7,7 @@ import {
   computeChangePct,
   formatChangePct,
   getWatchlistRowHeight,
+  getWatchlistTrailingMode,
   normalizeWatchlistDensity,
   reorderList,
 } from '../watchlistRowVisuals';
@@ -69,6 +70,17 @@ describe('Smooth UI C1 % change bar maths', () => {
     expect(formatChangePct(-0.5)).toBe('−0.50%');
     expect(formatChangePct(0)).toBe('0.00%');
     expect(formatChangePct(null)).toBe('');
+  });
+});
+
+describe('watchlist trailing visuals in a narrow sidebar', () => {
+  it('drops the sparkline first and then the % as the sidebar narrows', () => {
+    expect(getWatchlistTrailingMode(320)).toBe('full');
+    expect(getWatchlistTrailingMode(270)).toBe('full');
+    expect(getWatchlistTrailingMode(269)).toBe('percent');
+    expect(getWatchlistTrailingMode(240)).toBe('percent');
+    expect(getWatchlistTrailingMode(239)).toBe('none');
+    expect(getWatchlistTrailingMode(200)).toBe('none');
   });
 });
 
