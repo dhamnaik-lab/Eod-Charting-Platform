@@ -1,11 +1,16 @@
+## Sidebar default width and watchlist clipping (PR #322) — 22 December 2026 IST
+
+- **Completed:** merged on `main @ 68113195` and accepted on screen in portable build `20261222.130637`. See the [change record](docs/changes/2026-12-22_IST_SIDEBAR_DEFAULT_WIDTH_PR322.md).
+- **Running:** nothing.
+- **Next:** the open items in the entry below.
+
 ## Smooth UI Phase 2 follow-up fixes (PR #319 and PR #320) — 22 December 2026 IST
 
 - **Completed:** six UI fixes, merged on `main @ 7c72db6a` and accepted on screen in portable build `20261222.122502`. The Phase A-D HOLD recheck is also complete, with all 5 defects PASS. See the [change record](docs/changes/2026-12-22_IST_SMOOTH_UI_FIXES_PR319_PR320.md).
 - **Running:** nothing.
 - **Next:**
-  1. Optional: fix the sidebar at its default width. The watchlist sparkline and % change are cut off at 150% scaling, and Symbols panel names are cut to a few letters.
-  2. Owner decision on watchlist drag-to-reorder. Option (a) needs a Rust command but no schema change, because `watchlist_items.sort_order` already exists.
-  3. Optional: make watchlist sparklines respect adjusted or raw mode.
+  1. Owner decision on watchlist drag-to-reorder. Option (a) needs a Rust command but no schema change, because `watchlist_items.sort_order` already exists.
+  2. Optional: make watchlist sparklines respect adjusted or raw mode.
 
 ## Smooth UI Phase 2 — Phase D visual-QA HOLD fixes — 22 December 2026 IST
 

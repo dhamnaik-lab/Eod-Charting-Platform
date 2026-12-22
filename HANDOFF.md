@@ -1,3 +1,12 @@
+## Sidebar default width and watchlist clipping (PR #322) — 22 December 2026 IST
+
+- **Resume point:** merged (`main @ 68113195`) and accepted on screen on the actual database and profile in portable build `20261222.130637`. Nothing is in progress. Full details: [change record](docs/changes/2026-12-22_IST_SIDEBAR_DEFAULT_WIDTH_PR322.md).
+- **Fixed:** a never-resized sidebar opened at the 200px minimum because its missing stored width was read as 0. It now opens at 280px. Narrower sidebars drop the watchlist sparkline first and then the %, instead of clipping them.
+- **Affected paths:** `src/store/workspaceStore.ts`, `src/features/watchlists/watchlistRowVisuals.ts`, `src/components/Sidebar.tsx` and their tests. Renderer only.
+- **Checks:** typecheck and scoped Vitest PASS; Renderer CI PASS.
+- **Backup (in the worktree `.claude/worktrees/ux-roadmap-repo-traps-63aac0/backups`):** `pre_opencode_changes_20261222_125947_sidebar-default-width`.
+- **Remaining acceptance:** none.
+
 ## Smooth UI Phase 2 follow-up fixes (PR #319 and PR #320) — 22 December 2026 IST
 
 - **Resume point:** both pull requests are merged (`main @ 7c72db6a`) and accepted on screen on the actual database and profile, in portable builds `20261222.112418` and `20261222.122502`. Nothing is in progress. Full details: [change record](docs/changes/2026-12-22_IST_SMOOTH_UI_FIXES_PR319_PR320.md).
@@ -7,7 +16,7 @@
 - **Phase A-D HOLD recheck:** complete. All 5 defects PASS, including Getting Started on a first-run profile, What's New opening by itself, and watchlist names at 150% scaling.
 - **Backups (in the worktree `.claude/worktrees/ux-roadmap-repo-traps-63aac0/backups`):** `pre_opencode_changes_20261222_100313_trap1-plugin-aware-cta`, `..._102138_palette-row-overlap`, `..._102510_empty-chart-tabclose-saved`, `..._113728_palette-hover-fix`.
 - **Remaining acceptance:** none for these fixes or the HOLD defects.
-- **Known layout problems (not fixed):** at the default sidebar width, the watchlist sparkline and % change are cut off at 150% scaling, and Symbols panel names are cut to a few letters.
+- **Layout problems at the default sidebar width:** fixed in PR #322; see the entry above.
 - **Correction:** `watchlist_items.sort_order` already exists and is already used for loading order. Watchlist drag-to-reorder option (a) therefore needs no schema change, contrary to the Phase C entry below.
 
 ## Corporate Actions CA-08: consolidated Windows acceptance document — 22 December 2026 IST
