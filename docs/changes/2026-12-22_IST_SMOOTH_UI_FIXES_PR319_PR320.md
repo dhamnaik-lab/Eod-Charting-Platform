@@ -45,7 +45,7 @@ Afterwards the actual profile's settings, database registry and saved workspace 
 
 ## Remaining
 
-- **Layout at the default sidebar width (not fixed):** at 150% scaling the watchlist sparkline and % change are cut off completely, and the "Symbol N items" header wraps over three lines. Both look right in a wider sidebar. Symbols panel names are cut to a few letters at both 125% and 150%.
+- **Layout at the default sidebar width (fixed later in PR #322, [record](2026-12-22_IST_SIDEBAR_DEFAULT_WIDTH_PR322.md)):** at 150% scaling the watchlist sparkline and % change are cut off completely, and the "Symbol N items" header wraps over three lines. Both look right in a wider sidebar. Symbols panel names are cut to a few letters at both 125% and 150%.
 - Close others, Close to the right and tiled layouts are covered by automated tests only.
 - The Bhavcopy check follows the plugin, not the database's market, so a non-India database still shows the button while the plugin is on.
 - Watchlist sparklines read any cached bars for the symbol without checking adjusted or raw mode, so after a mode switch a symbol without an open tab can show the old mode's % change. Found by reading the code; not fixed.
