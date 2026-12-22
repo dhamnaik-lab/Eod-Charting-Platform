@@ -47,6 +47,7 @@ import { useUiStore } from '@/store/uiStore';
 import { useWindowStore } from '@/store/windowStore';
 import { FloatingWindow } from '@/components/FloatingWindow';
 import { IntradaySpikeFilterSection, IntradayStoredDataSection } from '@/components/IntradayDataSections';
+import { LiveFeedSection } from '@/components/LiveFeedSection';
 import { getActiveChartTab, useChartStore } from '@/store/chartStore';
 
 export const INTRADAY_SETTINGS_WINDOW_ID = 'intraday-settings';
@@ -339,9 +340,14 @@ export function IntradaySettingsDialog() {
           </button>
         </div>
 
-        {/* IEOD-01: two sections with buttons of their own; the Save above does not cover them. */}
+        {/* IEOD-01: sections with buttons of their own; the Save above does not cover them. */}
         <IntradaySpikeFilterSection api={api} />
         <IntradayStoredDataSection
+          api={api}
+          initialExchange={chartInstrument?.exchange ?? ''}
+          initialSymbol={chartInstrument?.symbol ?? ''}
+        />
+        <LiveFeedSection
           api={api}
           initialExchange={chartInstrument?.exchange ?? ''}
           initialSymbol={chartInstrument?.symbol ?? ''}

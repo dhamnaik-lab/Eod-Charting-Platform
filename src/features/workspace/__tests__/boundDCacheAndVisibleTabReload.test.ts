@@ -181,6 +181,7 @@ describe('Bound D1 (AUD-E-08): visible-tab-only reload on same-database change',
         dbChangedHandler = cb;
         return () => {};
       }),
+      onLiveFeedStatus: () => () => {},
       onImportProgress: vi.fn(() => () => {}),
       onDownloadProgress: vi.fn(() => () => {}),
     } as unknown as DesktopApi;

@@ -385,6 +385,78 @@ export interface IntradayStoredData {
   hasPriceStep: boolean;
 }
 
+/** Phase 9: a live feed request that names nothing but its version. */
+export interface LiveFeedInput {
+  version: 1;
+}
+
+export type LiveFeedState = 'connected' | 'delayed' | 'stale' | 'replaying' | 'stopped';
+export type LiveReplaySpeed = '1x' | '10x' | 'full';
+
+/** Phase 9: how a feed stands. Each update says everything, so a missed one is no loss. */
+export interface LiveFeedStatus {
+  version: 1;
+  state: LiveFeedState;
+  feedName: string | null;
+  symbolCount: number;
+  /** The first symbols, as `EXCHANGE:SYMBOL`. */
+  symbols: string[];
+  lastTradeTimeUs: number | null;
+  tradesReceived: number;
+  /** Ticks in the live log. They survive a kill of the app. */
+  tradesLogged: number;
+  /** Ticks of the log that are in the day files. */
+  tradesJoined: number;
+  /** Ticks of those that the day files did not have yet. */
+  tradesStored: number;
+  /** Ticks an earlier feed left in the log, joined now. */
+  tradesRecovered: number;
+  tradesRepeated: number;
+  tradesLate: number;
+  tradesRefused: number;
+  firstRefusal: string | null;
+  gaps: number;
+  openGaps: number;
+  progressDone: number;
+  progressTotal: number;
+  /** How often the day files were changed. Charts read again when it rises. */
+  saves: number;
+  /** Why the last join did not happen. The ticks are safe in the log. */
+  saveNote: string | null;
+  endNote: string | null;
+  failed: boolean;
+}
+
+/** Phase 9: replays one stored UTC day of ticks through the live feed. */
+export interface StartLiveReplayInput {
+  version: 1;
+  exchange: string;
+  symbols: string[];
+  /** `YYYYMMDD`, UTC. */
+  day: string;
+  speed: LiveReplaySpeed;
+  /** The exchange name the replayed ticks are stored under. */
+  saveAsExchange: string;
+}
+
+export interface LiveFeedOverview {
+  version: 1;
+  running: boolean;
+  /** The feed that runs, or the last one since the app was opened. */
+  feed: LiveFeedStatus | null;
+  /** Logs of the open database that no feed is writing to. */
+  waitingLogs: number;
+  waitingLogBytes: number;
+}
+
+export interface SaveWaitingTicksResult {
+  version: 1;
+  logsSaved: number;
+  tradesRead: number;
+  tradesStored: number;
+  damagedLogs: number;
+}
+
 /** IEOD-01: deletes the intraday data of one symbol. `confirmSymbol` is the symbol typed again. */
 export interface DeleteIntradayDataInput {
   version: 1;
@@ -3333,6 +3405,14 @@ export interface DesktopBridgeApi {
   getIntradayStoredData(input: IntradayStoredDataInput): Promise<IntradayStoredData>;
   /** IEOD-01: deletes the intraday data of one symbol. It cannot be undone. */
   deleteIntradayData(input: DeleteIntradayDataInput): Promise<DeleteIntradayDataResult>;
+  /** Phase 9: how the live feed stands, and whether ticks wait in its log. Writes nothing. */
+  getLiveFeed(input: LiveFeedInput): Promise<LiveFeedOverview>;
+  /** Phase 9: replays one stored day of ticks. One feed runs at a time. */
+  startLiveReplay(input: StartLiveReplayInput): Promise<LiveFeedOverview>;
+  /** Phase 9: asks the feed to stop. The status event says when it has. */
+  stopLiveFeed(input: LiveFeedInput): Promise<LiveFeedOverview>;
+  /** Phase 9: saves the ticks a feed left in the log when the app was closed. */
+  saveWaitingLiveTicks(input: LiveFeedInput): Promise<SaveWaitingTicksResult>;
   previewIntradayCsv(input: IntradayCsvPreviewInput): Promise<IntradayCsvPreviewResult>;
   importIntradayCsv(input: IntradayCsvImportInput): Promise<IntradayCsvImportResult>;
   /** Asks the running intraday import to stop. `cancelled` is false when none is running. */
@@ -3557,6 +3637,8 @@ export interface DesktopBridgeApi {
   onIntradayImportProgress(
     callback: (event: IntradayCsvImportProgress) => void,
   ): () => void;
+  /** Phase 9: at most four times a second while a feed runs, and once at its end. */
+  onLiveFeedStatus(callback: (status: LiveFeedStatus) => void): () => void;
   onDnnResearchExportProgress(
     callback: (event: DnnResearchDatasetExportProgressEvent) => void,
   ): () => void;

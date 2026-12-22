@@ -9,6 +9,19 @@
 
 import { useEffect, useState, type CSSProperties } from 'react';
 import {
+  buttonsStyle,
+  buttonStyle,
+  errorStyle,
+  fieldStyle,
+  gridStyle,
+  hintStyle,
+  inputStyle,
+  rowStyle,
+  sectionLabelStyle,
+  sectionStyle,
+  summaryStyle,
+} from '@/components/intradaySectionStyles';
+import {
   deleteConfirmMatches,
   deleteResultLines,
   hasStoredIntradayData,
@@ -316,77 +329,6 @@ export function IntradayStoredDataSection({
   );
 }
 
-const sectionStyle: CSSProperties = {
-  border: '1px solid var(--border2)',
-  borderRadius: 4,
-  padding: 10,
-  display: 'flex',
-  flexDirection: 'column',
-  gap: 10,
-};
-
-const sectionLabelStyle: CSSProperties = {
-  color: 'var(--text-dim)',
-  fontSize: 10,
-  letterSpacing: '0.06em',
-  textTransform: 'uppercase',
-};
-
-const hintStyle: CSSProperties = {
-  color: 'var(--text-dim)',
-  lineHeight: 1.4,
-};
-
-// As in the settings above: a column may be narrower than a field's own width.
-const gridStyle: CSSProperties = {
-  display: 'grid',
-  gridTemplateColumns: 'minmax(0, 1fr) minmax(0, 1fr)',
-  gap: 10,
-};
-
-const fieldStyle: CSSProperties = {
-  display: 'flex',
-  flexDirection: 'column',
-  gap: 6,
-  minWidth: 0,
-  color: 'var(--text-dim)',
-};
-
-const inputStyle: CSSProperties = {
-  height: 30,
-  minWidth: 0,
-  maxWidth: '100%',
-  border: '1px solid var(--border2)',
-  background: 'var(--bg3)',
-  color: 'var(--text)',
-  borderRadius: 4,
-  padding: '0 8px',
-};
-
-const rowStyle: CSSProperties = {
-  display: 'flex',
-  flexWrap: 'wrap',
-  justifyContent: 'space-between',
-  alignItems: 'center',
-  gap: 8,
-};
-
-const buttonsStyle: CSSProperties = {
-  display: 'flex',
-  flexWrap: 'wrap',
-  gap: 8,
-};
-
-const buttonStyle: CSSProperties = {
-  border: '1px solid var(--border2)',
-  background: 'var(--bg3)',
-  color: 'var(--text)',
-  borderRadius: 4,
-  padding: '0 10px',
-  height: 30,
-  cursor: 'pointer',
-};
-
 const dangerButtonStyle: CSSProperties = {
   ...buttonStyle,
   border: '1px solid var(--red, #e05252)',
@@ -398,21 +340,4 @@ const deleteBoxStyle: CSSProperties = {
   gridTemplateColumns: 'minmax(0, 1fr) auto',
   alignItems: 'end',
   gap: 10,
-};
-
-const summaryStyle: CSSProperties = {
-  border: '1px solid var(--border2)',
-  background: 'var(--bg3)',
-  borderRadius: 4,
-  padding: 10,
-  display: 'flex',
-  flexDirection: 'column',
-  gap: 6,
-};
-
-const errorStyle: CSSProperties = {
-  border: '1px solid var(--red, #e05252)',
-  borderRadius: 4,
-  padding: 10,
-  color: 'var(--red, #e05252)',
 };
