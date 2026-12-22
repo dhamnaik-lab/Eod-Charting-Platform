@@ -1,0 +1,35 @@
+# Corporate Actions independent operation · progress and continuation · started 22 December 2026 IST
+
+One table for the whole workstream. Update it with every phase. Statuses: Pending, Implementing, Implemented, Automated tests passed, CI passed, Merged, Windows acceptance pending, Fully accepted, Owner decision required.
+
+| Phase | Scope | Branch | Pull request | Status | Report |
+| --- | --- | --- | --- | --- | --- |
+| CA-01 | Inventory, replay, decisions and receipts | merged | #277 | Merged · Fully accepted for receipts | [exit](2026-12-18_IST_CA_01_EXIT.md) |
+| CA-02A | Event-date identity | merged | #309 | Merged · Windows acceptance pending | [report](2026-12-21_IST_CA_02A.md) |
+| CA-02B | Historical price-window resolution | `claude/ca-02b-price-window` | see pull request list | Automated tests passed · Windows acceptance pending | [report](2026-12-22_IST_CA_02B.md) |
+| CA-02C | Mixed price files and ownership | — | — | Pending | — |
+| CA-03 | Resilient adjusted synchronization | — | — | Pending | — |
+| CA-04 | Dividend verification framework | — | — | Pending | — |
+| CA-05 | Rights and demerger verification | — | — | Pending | — |
+| CA-06 | Incremental validation | — | — | Pending | — |
+| CA-07 | Simplified workflow and recovery | — | — | Pending | — |
+| CA-08 | Windows acceptance document for Codex | — | — | Pending | — |
+
+## How to continue in a fresh session
+
+1. Read `AGENTS.md`, the [plan](../plans/2026-12-18_IST_CA_INDEPENDENT_OPERATION_PLAN.md), this file and the newest report in the table.
+2. Check open pull requests on GitHub. Each phase has its own branch and draft pull request. A later phase is stacked on the earlier branch until that one is merged; then merge `main` into the later branch.
+3. Start the first phase whose status is Pending, using the "Exact next step" of the previous report.
+4. Pattern used so far: pure versioned rules in `crates/eod-plugin-india-ca/src/`, a query-only reader under `src-tauri-shell/src/database/corporate_action_imports/`, an additive optional field on the exact-ID read, Details text in `workspace/importDecision.tsx`, fixtures labelled `FIXTURE`.
+5. Never merge without the owner's word. Never open the actual database. Keep A1, B1, explicit approval and raw-file immutability.
+
+## Owner decisions still open
+
+- CA-02A: show identity in Details through the list read; accept "official notice captured on or before its ex-date is dated proof".
+- CA-02B: accept the 7-day window limit and the 20% terms band as reporting thresholds.
+
+## Missing official evidence
+
+- Dated BSE code-to-symbol and ISIN history for dates other than master capture dates.
+- Official suspension records.
+- Daily quotation identity retained per trading date.

@@ -1207,8 +1207,48 @@ export interface CorporateActionEventDateIdentity {
   financialEligibility: 'NOT_ASSESSED';
 }
 
+export interface CorporateActionPriceWindowBar {
+  route: string;
+  date: string;
+  open: number;
+  close: number;
+  volume: number;
+  source: string;
+  reference: string;
+}
+
+/**
+ * CA-02B read-only price-window resolution for the verified event-date identity.
+ * Never an approval grant or a financial eligibility result. Present on exact-ID reads only.
+ */
+export interface CorporateActionEventPriceWindow {
+  ruleVersion: 'CA_EVENT_PRICE_WINDOW_V1';
+  identityRuleVersion: string;
+  status: 'VERIFIED_PRICE_ROUTE' | 'INCORRECT_PRICE_ROUTE' | 'MISSING_EARLIER_QUOTATION' | 'MISSING_LATER_QUOTATION'
+    | 'SUSPENSION' | 'MISSING_IDENTIFICATION_EVIDENCE' | 'CONFLICTING_QUOTATION_EVIDENCE' | 'MULTIPLE_POSSIBLE_OWNERS'
+    | 'UNSUPPORTED_ACTION_TERMS' | 'PRICE_DISCREPANCY';
+  primaryReason: string;
+  secondaryBlockers: string[];
+  determinationReason: string;
+  responsibleParty: string;
+  nextAction: string;
+  retryTrigger: string;
+  missingEvidence: string[];
+  effectiveDate: string | null;
+  verifiedRoutes: string[];
+  routesExamined: { route: string; ownership: 'OWNED' | 'NOT_OWNED' | 'MIXED'; bars: number; firstDate: string | null; lastDate: string | null }[];
+  previous: CorporateActionPriceWindowBar | null;
+  ex: CorporateActionPriceWindowBar | null;
+  observedPriceDivisor: number | null;
+  expectedPriceDivisor: number | null;
+  routeFingerprint: string;
+  financialEligibility: 'NOT_ASSESSED';
+}
+
 export interface CorporateActionImportRow {
   decision?: CorporateActionImportDecision | null;
+  /** CA-02B price-window resolution; absent on list reads and older backends. */
+  eventPriceWindow?: CorporateActionEventPriceWindow | null;
   /** CA-02A identity verification; absent on list reads and older backends. */
   eventDateIdentity?: CorporateActionEventDateIdentity | null;
   /** Fresh backend proof; never substitutes for the official source symbol. */
