@@ -47,6 +47,7 @@ import { moveRovingFocus } from '@/features/app/rovingFocus';
 import { MarketMoversPanel } from '@/features/marketMovers/MarketMoversPanel';
 import { SYMBOL_SERIES_SETTINGS_WINDOW_ID, SymbolSeriesSettingsWindow } from '@/components/SymbolSeriesSettingsWindow';
 import { ListEmptyState, SkeletonRows, focusWatchlistQuickAdd } from '@/components/FeedbackStates';
+import { findTabWithDailyBars } from '@/features/charts/chartTabWorkspaceService';
 import { openSymbolSearch } from '@/features/app/appCommandDispatch';
 import { setUiPreferences, useUiPreference } from '@/features/app/uiPreferences';
 import {
@@ -2548,24 +2549,23 @@ function selectWatchlistSparklineKey(
   exchange: string,
   symbol: string,
 ): string {
-  const wantedSymbol = symbol.toUpperCase();
-  const wantedExchange = exchange.toUpperCase();
-  for (const tab of state.chartTabs) {
-    if (
-      !tab.intraday &&
-      tab.rawBars.length > 0 &&
-      tab.instrument?.symbol.toUpperCase() === wantedSymbol &&
-      tab.instrument.exchange.toUpperCase() === wantedExchange
-    ) {
-      return `tab:${tab.rawBars.length}:${tab.rawBars[tab.rawBars.length - 1]?.close ?? ''}`;
-    }
+  const { adjustedMode: adjusted, includeDividendAdjustments, includeRightsAdjustments } = state;
+  const loadedTab = findTabWithDailyBars(state.chartTabs, exchange, symbol, {
+    adjusted, includeDividendAdjustments, includeRightsAdjustments,
+  });
+  if (loadedTab) {
+    // An adjustment rescales the older bars and keeps the last close, so the oldest drawn close is part of the key.
+    const bars = loadedTab.rawBars;
+    const oldest = bars[Math.max(0, bars.length - WATCHLIST_SPARKLINE_POINTS)];
+    return `tab:${bars.length}:${oldest?.close ?? ''}:${bars[bars.length - 1]?.close ?? ''}`;
   }
   // The bar cache is filled by tab loads, so tab instrument/bar-count changes are the refresh signal.
   let tabSignature = '';
   for (const tab of state.chartTabs) {
     tabSignature += `${tab.instrument?.exchange ?? ''}:${tab.instrument?.symbol ?? ''}:${tab.rawBars.length}|`;
   }
-  return `cache:${state.snapshot?.activeDatabasePath ?? ''}:${tabSignature}`;
+  const modeKey = `${adjusted}:${includeDividendAdjustments}:${includeRightsAdjustments}`;
+  return `cache:${state.snapshot?.activeDatabasePath ?? ''}:${modeKey}:${tabSignature}`;
 }
 
 const WatchlistRowTrailing = memo(function WatchlistRowTrailing({

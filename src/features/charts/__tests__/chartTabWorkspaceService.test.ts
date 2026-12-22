@@ -6,6 +6,7 @@ import {
   buildResetChartTabState,
   createBlankChartTab,
   duplicateChartTabWorkspaceState,
+  findTabWithDailyBars,
 } from '@/features/charts/chartTabWorkspaceService';
 
 describe('duplicateChartTabWorkspaceState', () => {
@@ -177,5 +178,35 @@ describe('buildResetChartTabState', () => {
     expect(nextState.chartTabs[1].title).toBe('Chart 2');
     expect(nextState.chartTabs[1].instrument).toBeNull();
     expect(nextState.activeChartTabId).toBe(first.id);
+  });
+});
+
+describe('findTabWithDailyBars', () => {
+  const raw = { adjusted: false, includeDividendAdjustments: false, includeRightsAdjustments: false };
+  const adjusted = { ...raw, adjusted: true };
+  const bar = { date: '2026-07-13', timestamp: 1, open: 100, high: 110, low: 90, close: 105, prevClose: 99, volume: 1000 };
+  const loadedTab = (loadedAdjusted: boolean | null) => ({
+    ...createBlankChartTab(1),
+    instrument: { symbol: 'TCS', exchange: 'NSE' },
+    rawBars: [bar],
+    loadedAdjusted,
+    loadedDividendAdjusted: loadedAdjusted === null ? null : false,
+    loadedRightsAdjusted: loadedAdjusted === null ? null : false,
+  });
+
+  it('skips a tab still holding the other price mode', () => {
+    const rawTab = loadedTab(false);
+    const adjustedTab = loadedTab(true);
+    expect(findTabWithDailyBars([rawTab], 'nse', 'tcs', raw)).toBe(rawTab);
+    expect(findTabWithDailyBars([rawTab], 'NSE', 'TCS', adjusted)).toBeNull();
+    expect(findTabWithDailyBars([rawTab, adjustedTab], 'NSE', 'TCS', adjusted)).toBe(adjustedTab);
+    expect(findTabWithDailyBars([adjustedTab], 'NSE', 'TCS', { ...adjusted, includeRightsAdjustments: true })).toBeNull();
+  });
+
+  it('accepts a tab with no recorded mode and ignores empty tabs and other symbols', () => {
+    const unmarked = loadedTab(null);
+    expect(findTabWithDailyBars([unmarked], 'NSE', 'TCS', adjusted)).toBe(unmarked);
+    expect(findTabWithDailyBars([{ ...unmarked, rawBars: [] }], 'NSE', 'TCS', adjusted)).toBeNull();
+    expect(findTabWithDailyBars([unmarked], 'BSE', 'TCS', adjusted)).toBeNull();
   });
 });
