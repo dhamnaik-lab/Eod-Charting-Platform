@@ -847,3 +847,131 @@ fn ambiguous_rename_chain_fails_closed() {
         .secondary_blockers
         .contains(&"TRANSITION_CHAIN_AMBIGUOUS".to_string()));
 }
+
+#[test]
+fn numeric_code_records_are_not_rivals_to_the_named_symbol() {
+    // The shape of most BSE securities: a named row with the code, and a
+    // legacy row whose "symbol" is the code itself.
+    let event = claim(
+        "BSE",
+        Some("530701"),
+        Some("AVENIQUE"),
+        Some("INE089E01033"),
+        "2026-12-11",
+    );
+    let local_rows = vec![
+        local(
+            "named",
+            "BSE",
+            Some("530701"),
+            "AVENIQUE",
+            Some("INE089E01033"),
+        ),
+        local("numeric", "BSE", None, "530701", None),
+    ];
+    let current_only = run(event.clone(), local_rows.clone(), vec![]);
+    assert_eq!(current_only.status, Status::MissingEvidence);
+    assert!(!current_only
+        .secondary_blockers
+        .contains(&"MULTIPLE_CANDIDATE_OWNERS".to_string()));
+
+    // A dated notice that names only the code neither contradicts the dated
+    // master nor proves the symbol by itself.
+    let notice = official(
+        "notice",
+        "BSE",
+        Some("530701"),
+        "530701",
+        None,
+        Some("2026-12-11"),
+        Some("2026-12-12"),
+    );
+    let mut with_notice = local_rows;
+    with_notice.push(notice);
+    assert_eq!(
+        run(event.clone(), with_notice.clone(), vec![]).status,
+        Status::MissingEvidence
+    );
+    with_notice.push(official(
+        "master",
+        "BSE",
+        Some("530701"),
+        "AVENIQUE",
+        Some("INE089E01033"),
+        Some("2026-12-11"),
+        Some("2026-12-12"),
+    ));
+    let proven = run(event, with_notice, vec![]);
+    assert_eq!(proven.status, Status::Verified);
+    assert_eq!(proven.resolved.unwrap().symbol.as_deref(), Some("AVENIQUE"));
+}
+
+#[test]
+fn numeric_code_with_a_partly_paid_isin_stays_a_rival() {
+    let result = run(
+        claim(
+            "BSE",
+            Some("505196"),
+            Some("TIL"),
+            Some(TIL_ISIN),
+            "2026-03-23",
+        ),
+        vec![
+            local("named", "BSE", Some("505196"), "TIL", Some(TIL_ISIN)),
+            local("numeric", "BSE", None, "505196", Some(TILPP_ISIN)),
+        ],
+        vec![],
+    );
+    assert_eq!(result.status, Status::Ambiguous);
+    assert!(result
+        .secondary_blockers
+        .contains(&"PARTLY_PAID_VS_ORDINARY".to_string()));
+}
+
+#[test]
+fn names_joined_by_official_renames_are_one_security_only_with_the_same_isin() {
+    let event = claim(
+        "NSE",
+        None,
+        Some("NEWCO"),
+        Some("INE111B01012"),
+        "2016-09-01",
+    );
+    let rename = |authority| {
+        vec![link(
+            "rename",
+            authority,
+            Dimension::Symbol,
+            "OLDCO",
+            "NEWCO",
+            "2022-07-29",
+        )]
+    };
+    let rows = |old_isin: &str| {
+        vec![
+            local("new", "NSE", None, "NEWCO", Some("INE111B01012")),
+            local("old", "NSE", None, "OLDCO", Some(old_isin)),
+        ]
+    };
+    let one = run(
+        event.clone(),
+        rows("INE111B01012"),
+        rename(Authority::OfficialExchange),
+    );
+    assert_eq!(one.status, Status::MissingEvidence);
+    // Another company under the old name is still a rival.
+    let other = run(
+        event.clone(),
+        rows("INE999Z01019"),
+        rename(Authority::OfficialExchange),
+    );
+    assert_eq!(other.status, Status::Ambiguous);
+    // A later ISIN under the claimed name is the same company's change.
+    let mut new_isin = rows("INE111B01012");
+    new_isin.push(local("split", "NSE", None, "NEWCO", Some("INE111B01020")));
+    let changed = run(event.clone(), new_isin, rename(Authority::OfficialExchange));
+    assert_eq!(changed.status, Status::MissingEvidence);
+    // A rename known only locally is still an unproven change.
+    let unproven = run(event, rows("INE111B01012"), rename(Authority::LocalRecord));
+    assert_eq!(unproven.status, Status::UnverifiedTransition);
+}

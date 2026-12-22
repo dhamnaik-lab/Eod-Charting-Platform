@@ -114,6 +114,20 @@ pub struct RouteSummary {
     pub last_date: Option<String>,
 }
 
+/// Nearest local bars in every history examined, whoever owns them. It tells
+/// the reader which quotation is missing. It is never proof of ownership and
+/// never a verified price.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ObservedCoverage {
+    pub latest_before: Option<String>,
+    pub earliest_after: Option<String>,
+    /// No bar within the gap limit before the effective date.
+    pub needs_earlier: bool,
+    /// No bar on, or within the gap limit after, the effective date.
+    pub needs_later: bool,
+}
+
 /// Price-window resolution only. Never an approval or eligibility result.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -131,6 +145,8 @@ pub struct Resolution {
     pub effective_date: Option<String>,
     pub verified_routes: Vec<String>,
     pub routes_examined: Vec<RouteSummary>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub observed_coverage: Option<ObservedCoverage>,
     pub previous: Option<WindowBar>,
     pub ex: Option<WindowBar>,
     pub observed_price_divisor: Option<f64>,
@@ -152,7 +168,7 @@ fn guidance(status: Status) -> (&'static str, &'static str, &'static str, &'stat
         Status::IncorrectPriceRoute => (
             "PRICE_ROUTE_INCORRECT",
             "Identity reviewer",
-            "The default price history belongs to a different security on these dates. Review the verified route before any approval.",
+            "Some bars in the default price history are not proven to belong to this security on their dates. Review the verified route before any approval.",
             "Verified route selected for this event",
         ),
         Status::MissingEarlierQuotation => (
@@ -429,7 +445,7 @@ pub fn resolve(input: &Input) -> Resolution {
             Status::ConflictingQuotationEvidence
         } else if wrong_route {
             reason =
-                "The default price history holds another security's bars on these dates.".into();
+                "The default price history has bars near the effective date that no dated evidence ties to this security.".into();
             Status::IncorrectPriceRoute
         } else if !earlier_ok || !later_ok {
             let from = before.map(|q| q.date.as_str()).unwrap_or("0000-00-00");
@@ -479,6 +495,24 @@ pub fn resolve(input: &Input) -> Resolution {
         }
     };
 
+    let observed_coverage = identity.effective_date.as_deref().and_then(|on| {
+        let day = valid_date(on)?;
+        let near = |date: &Option<String>| {
+            date.as_deref()
+                .and_then(valid_date)
+                .is_some_and(|d| (d - day).num_days().abs() <= MAX_GAP_DAYS)
+        };
+        let dates = || quotations.iter().map(|q| q.date.as_str());
+        let latest_before = dates().filter(|d| *d < on).max().map(str::to_string);
+        let earliest_after = dates().filter(|d| *d >= on).min().map(str::to_string);
+        Some(ObservedCoverage {
+            needs_earlier: !near(&latest_before),
+            needs_later: !near(&earliest_after),
+            latest_before,
+            earliest_after,
+        })
+    });
+
     let (primary, party, action, retry) = guidance(status);
     blockers.retain(|b| b != primary);
     blockers.dedup();
@@ -527,6 +561,7 @@ pub fn resolve(input: &Input) -> Resolution {
             Vec::new()
         },
         routes_examined,
+        observed_coverage,
         previous,
         ex,
         observed_price_divisor: observed,
