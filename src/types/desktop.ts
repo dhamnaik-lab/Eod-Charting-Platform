@@ -1207,6 +1207,65 @@ export interface CorporateActionEventDateIdentity {
   financialEligibility: 'NOT_ASSESSED';
 }
 
+export interface CorporateActionMixedHistoryInput {
+  expectedDatabasePath: string;
+  exchange: string;
+  symbol: string;
+  /** Official daily quotation files chosen by the user. They are only read. */
+  officialQuotationFiles?: string[];
+}
+
+export interface CorporateActionMixedHistoryApplyInput extends CorporateActionMixedHistoryInput {
+  reviewFingerprint: string;
+  useProvenDates?: string[];
+  quarantineDates?: string[];
+  confirmedAt: string;
+}
+
+export interface CorporateActionMixedHistoryDate {
+  date: string;
+  status: 'PROVEN' | 'DISPUTED';
+  reason: string;
+  useRoute: string | null;
+  bars: {
+    route: string; open: number; high: number; low: number; close: number; volume: number;
+    verdict: 'THIS_INSTRUMENT' | 'OTHER_INSTRUMENT' | 'UNPROVEN';
+    matchedEvidenceId: string | null; matchedOfficialCode: string | null; matchedIsin: string | null;
+    evidenceSha256: string | null; evidenceRow: string | null;
+  }[];
+  missingEvidence: string[];
+  nextAction: string;
+}
+
+export interface CorporateActionReadTimeMap {
+  version: 'READ_TIME_DATE_MAP_V1';
+  exchange: string;
+  symbol: string;
+  ruleVersion: string;
+  reviewFingerprint: string;
+  reviewedAt: string;
+  entries: { date: string; decision: 'USE_ROUTE' | 'QUARANTINE'; route: string | null; evidenceSha256: string | null; evidenceRow: string | null }[];
+}
+
+/** CA-02C result. A mapping changes which stored bar is read; it never changes a stored bar. */
+export interface CorporateActionMixedHistoryResult {
+  review: {
+    ruleVersion: 'CA_MIXED_HISTORY_V1';
+    instrument: { exchange: string; officialCode: string | null; symbol: string; isin: string | null; securityClass: string | null; settlementSeries: string };
+    routes: string[];
+    datesCompared: number;
+    disputedDates: CorporateActionMixedHistoryDate[];
+    provenCount: number;
+    unresolvedCount: number;
+    historyComplete: boolean;
+    reviewFingerprint: string;
+  };
+  currentMap: CorporateActionReadTimeMap | null;
+  quarantinedDates: string[];
+  officialFilesRead: number;
+  message: string;
+}
+
 export interface CorporateActionPriceWindowBar {
   route: string;
   date: string;
@@ -3094,6 +3153,12 @@ export interface DesktopBridgeApi {
   ): Promise<HistoricalCapitalActionMajorLiquidCandidateResult>;
   listCorporateActionImports(input?: CorporateActionImportListInput): Promise<CorporateActionImportRow[]>;
   getCorporateActionImportsByIds(input: CorporateActionImportLookupInput): Promise<CorporateActionImportRow[]>;
+  /** CA-02C: read-only review of dates that differ between an instrument's price histories. */
+  previewCorporateActionMixedHistory(input: CorporateActionMixedHistoryInput): Promise<CorporateActionMixedHistoryResult>;
+  /** CA-02C: save a reviewed read-time mapping. Stored price files are never changed. */
+  applyCorporateActionMixedHistoryMap(input: CorporateActionMixedHistoryApplyInput): Promise<CorporateActionMixedHistoryResult>;
+  /** CA-02C: remove the mapping and read the histories as before. */
+  removeCorporateActionMixedHistoryMap(input: CorporateActionMixedHistoryInput): Promise<CorporateActionMixedHistoryResult>;
   refreshCorporateActionImportClassifications(input: CorporateActionImportLookupInput): Promise<CorporateActionImportRow[]>;
   syncCorporateActionInformationalClosures(
     input: CorporateActionInformationalClosureInput,

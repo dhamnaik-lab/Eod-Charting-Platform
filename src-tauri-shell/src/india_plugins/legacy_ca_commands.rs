@@ -8,6 +8,7 @@ use crate::database::corporate_action_imports;
 use crate::database::corporate_action_imports::approval_revocation as corporate_action_imports_approval_revocation;
 use crate::database::corporate_action_imports::classification_refresh as corporate_action_imports_classification_refresh;
 use crate::database::corporate_action_imports::informational_closure as corporate_action_imports_informational_closure;
+use crate::database::corporate_action_imports::mixed_history as corporate_action_imports_mixed_history;
 use crate::database::duplicate_date_repair;
 use crate::database::nse_identity_imports;
 use crate::database::nse_identity_imports::apply_reporting as nse_identity_imports_apply_reporting;
@@ -75,6 +76,9 @@ legacy_ca_commands![
     corporate_action_imports_informational_closure::sync_corporate_action_informational_closures,
     corporate_action_imports_informational_closure::reopen_corporate_action_informational_closure,
     corporate_action_imports::list_corporate_action_event_identities,
+    corporate_action_imports_mixed_history::preview_corporate_action_mixed_history,
+    corporate_action_imports_mixed_history::apply_corporate_action_mixed_history_map,
+    corporate_action_imports_mixed_history::remove_corporate_action_mixed_history_map,
     corporate_action_imports::preview_corporate_action_repairs,
     corporate_action_imports::preview_split_bonus_reconciliation,
     corporate_action_imports::preview_corporate_action_history,

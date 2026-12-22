@@ -61,6 +61,8 @@ CA-02A event-date identity has its [report and Windows checklist](docs/changes/2
 
 CA-02B price-window resolution has its [report](docs/changes/2026-12-22_IST_CA_02B.md), [India rules](crates/eod-plugin-india-ca/src/event_price_window.rs) with [regression cases](crates/eod-plugin-india-ca/src/event_price_window/tests.rs) and a read-only [reader](src-tauri-shell/src/database/corporate_action_imports/event_price_window.rs). The whole CA-02B to CA-08 workstream is tracked in the [progress table](docs/changes/2026-12-22_IST_CA_PROGRESS.md).
 
+CA-02C mixed price files: [report](docs/changes/2026-12-22_IST_CA_02C.md), [rules](crates/eod-plugin-india-ca/src/mixed_history.rs) with [tests](crates/eod-plugin-india-ca/src/mixed_history/tests.rs), [commands](src-tauri-shell/src/database/corporate_action_imports/mixed_history.rs) and the [read-time mapping](src-tauri-shell/src/database/eod_data/read_time_mapping.rs) in the shared price reader.
+
 The full [historical reconciliation report](docs/changes/2026-12-18_IST_CA_01_EXIT.md) uses a [read-only backend](src-tauri-shell/src/database/corporate_action_imports/historical_report.rs) and a [renderer report](src/plugins/india-ca/corporateActions/reconciliation/HistoricalReconciliationReport.tsx).
 
 Corporate Actions A1: [identity findings and evidence limits](docs/plans/2026-11-08_CA_A1_IDENTITY_FINDINGS.md), with the GUJGASLTD fail-closed regression in [dated-chain tests](src-tauri-shell/src/database/corporate_action_imports/dated_symbol_chain/tests.rs).

@@ -20,6 +20,7 @@ pub mod index_aliases;
 pub mod informational_closure;
 pub mod manifest;
 pub mod migration;
+pub mod mixed_history;
 pub mod nse_identity_parsing;
 pub mod official_source_candidate_review;
 pub mod official_source_candidate_validation;

@@ -11,6 +11,7 @@ mod bse_code_history;
 pub(super) mod forward_cursor;
 #[cfg(all(test, feature = "plugin-india-ca"))]
 mod index_alias_history;
+pub(in crate::database) mod read_time_mapping;
 mod symbol_resolution;
 use super::{
     get_price_storage_mode, map_identity_history_row, normalize_exchange,
@@ -1287,11 +1288,16 @@ pub(super) fn load_unified_price_rows_bounded(
         by_date.entry(row.date.clone()).or_default().push(row);
     }
 
+    let date_map = read_time_mapping::load(connection, &context.exchange, &context.current_symbol);
     let mut rows = by_date.into_iter().collect::<Vec<_>>();
     rows.sort_by(|left, right| left.0.cmp(&right.0));
     let merged = rows
         .into_iter()
         .map(|(date, rows)| {
+            // CA-02C: a reviewed mapping may pick one history or quarantine the date.
+            let Some(rows) = read_time_mapping::apply(date_map.as_ref(), &date, rows) else {
+                return Ok(None);
+            };
             if let Some(resolved) = &resolved {
                 validate_merged_rows(resolver, &date, &rows, resolved)?;
             }
@@ -1391,11 +1397,16 @@ pub(super) fn load_unified_price_rows_with_mode(
         by_date.entry(row.date.clone()).or_default().push(row);
     }
 
+    let date_map = read_time_mapping::load(connection, &context.exchange, &context.current_symbol);
     let mut rows = by_date.into_iter().collect::<Vec<_>>();
     rows.sort_by(|left, right| left.0.cmp(&right.0));
     let merged = rows
         .into_iter()
         .map(|(date, rows)| {
+            // CA-02C: a reviewed mapping may pick one history or quarantine the date.
+            let Some(rows) = read_time_mapping::apply(date_map.as_ref(), &date, rows) else {
+                return Ok(None);
+            };
             if let Some(resolved) = &resolved {
                 validate_merged_rows(resolver, &date, &rows, resolved)?;
             }

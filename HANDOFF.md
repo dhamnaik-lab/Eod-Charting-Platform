@@ -1,3 +1,12 @@
+## Corporate Actions CA-02C: mixed price files and date-by-date ownership — 22 December 2026 IST
+
+- **Resume point:** [CA-02C](docs/changes/2026-12-22_IST_CA_02C.md) is implemented on branch `claude/ca-02c-mixed-history`, stacked on `claude/ca-02b-price-window`, as a draft pull request. Not merged. See the [progress table](docs/changes/2026-12-22_IST_CA_PROGRESS.md).
+- **What changed:** rules `CA_MIXED_HISTORY_V1`, three commands (preview, apply map, remove map) and a reviewed read-time date mapping in the shared price reader. The mapping is one `settings` row; raw `.eod` files are never written; with no mapping the reader behaves exactly as before, including the fail-closed conflict error.
+- **Backup:** none under `backups/` (Linux cloud workspace). Recovery: remove the mapping row or revert the commit.
+- **Checks:** on the pull request. The whole backend suite was run because `eod_data.rs` changed.
+- **Remaining acceptance:** TIL's 18 dates on the actual database with official BSE daily files. Saving a mapping there needs the owner's authorization.
+- **Next:** CA-03 resilient adjusted synchronization.
+
 ## Corporate Actions CA-02B: historical price-window resolution — 22 December 2026 IST
 
 - **Resume point:** [CA-02B](docs/changes/2026-12-22_IST_CA_02B.md) is implemented on branch `claude/ca-02b-price-window` as a draft pull request against `main`. Not merged. The owner asked for CA-02B through CA-07 as separate draft pull requests; the [progress table and continuation steps](docs/changes/2026-12-22_IST_CA_PROGRESS.md) track all of them.
