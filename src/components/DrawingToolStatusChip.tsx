@@ -36,10 +36,12 @@ export interface DrawingsSnapshot {
   /** Instrument scope; a symbol switch swaps drawings without saving any. */
   scopeKey?: string | null;
   drawings: readonly unknown[] | null;
+  /** Displayed bars; a data load replaces these together with the drawings, a user edit never does. */
+  bars?: readonly unknown[] | null;
 }
 
 /**
- * True when the active tab's committed drawings changed (not a tab switch or first load)
+ * True when the active tab's committed drawings changed (not a tab switch or data load)
  * and background workspace saving is healthy.
  */
 export function shouldPulseDrawingSaved(
@@ -53,6 +55,9 @@ export function shouldPulseDrawingSaved(
   if (!previous.tabId || previous.tabId !== next.tabId || (previous.scopeKey ?? null) !== (next.scopeKey ?? null)) {
     return false;
   }
+  if ((previous.bars ?? null) !== (next.bars ?? null)) {
+    return false;
+  }
   return previous.drawings !== null && next.drawings !== null && previous.drawings !== next.drawings;
 }
 
@@ -64,20 +69,23 @@ export function DrawingToolStatusChip() {
   const tabId = activeTab?.id ?? null;
   const scopeKey = activeTab?.instrument ? `${activeTab.instrument.exchange}:${activeTab.instrument.symbol}` : null;
   const drawings = activeTab?.drawings ?? null;
+  const bars = activeTab?.displayBars ?? null;
   const previousRef = useRef<DrawingsSnapshot | null>(null);
   const [pulseKey, setPulseKey] = useState(0);
 
   useEffect(() => {
-    const next: DrawingsSnapshot = { tabId, scopeKey, drawings };
+    const next: DrawingsSnapshot = { tabId, scopeKey, drawings, bars };
     const pulse = shouldPulseDrawingSaved(previousRef.current, next, autosaveError);
     previousRef.current = next;
     if (!pulse) {
+      // The cleanup already cancelled a running pulse's timer, so end that pulse here.
+      setPulseKey(0);
       return undefined;
     }
     setPulseKey((key) => key + 1);
     const timer = window.setTimeout(() => setPulseKey(0), SAVED_PULSE_MS);
     return () => window.clearTimeout(timer);
-  }, [tabId, scopeKey, drawings, autosaveError]);
+  }, [tabId, scopeKey, drawings, bars, autosaveError]);
 
   const label = drawingToolStatusLabel(tool, magnetEnabled);
   if (!label && pulseKey === 0) {

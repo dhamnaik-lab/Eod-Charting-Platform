@@ -3,9 +3,10 @@ import { useChartStore } from '@/store/chartStore';
 import { useUiStore } from '@/store/uiStore';
 import { setUiPreferences, useUiPreference } from '@/features/app/uiPreferences';
 import { openSymbolSearch, runAppCommand } from '@/features/app/appCommandDispatch';
+import { usePluginActive } from '@/plugins/hostRuntime';
 import {
-  ONBOARDING_STEPS,
   getOnboardingCompletedSteps,
+  getOnboardingSteps,
   sameOnboardingSteps,
   shouldRenderOnboardingChecklist,
   type OnboardingStepDefinition,
@@ -25,6 +26,7 @@ export interface OnboardingChecklistProps {
  */
 export function OnboardingChecklist({ ready, autoShow }: OnboardingChecklistProps) {
   const shownThisSessionRef = useRef(false);
+  const bhavcopyActive = usePluginActive('india-bhavcopy');
   const dismissed = useUiPreference('onboardingDismissed');
   const persistedCompleted = useUiPreference('onboardingCompletedSteps');
   const requested = useUiStore((state) => state.onboardingChecklistRequested);
@@ -66,7 +68,7 @@ export function OnboardingChecklist({ ready, autoShow }: OnboardingChecklistProp
 
   return (
     <OnboardingChecklistView
-      steps={ONBOARDING_STEPS}
+      steps={getOnboardingSteps(bhavcopyActive)}
       completed={completed}
       onRun={handleRun}
       onDismiss={handleDismiss}
