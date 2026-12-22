@@ -585,13 +585,19 @@ fn master_observations(s: &Subject<'_>, masters: &[MasterCapture]) -> Vec<Observ
             let complete = row_code.len() == 6
                 && row_code.bytes().all(|b| b.is_ascii_digit())
                 && !row_symbol.is_empty();
+            if !(matches && complete) {
+                continue;
+            }
+            // This reads the whole capture, so it runs only for the few rows
+            // that name this notice. Running it for every row made one BSE
+            // notice cost the square of the master size.
             let unique = capture
                 .rows
                 .iter()
                 .filter(|other| other.0 == *row_code || other.1 == *row_symbol)
                 .count()
                 == 1;
-            if !(matches && complete && unique) {
+            if !unique {
                 continue;
             }
             observations.push(Observation {
@@ -837,6 +843,77 @@ mod tests {
         )
         .unwrap();
         assert!(load_chain_source(&c).unwrap().is_none());
+    }
+
+    fn capture(rows: Vec<(String, String, String, u64)>) -> MasterCapture {
+        MasterCapture {
+            file: "fixture.csv".into(),
+            url: "https://api.bseindia.com/fixture".into(),
+            digest: "0".repeat(64),
+            captured: "2026-12-18".into(),
+            rows,
+        }
+    }
+
+    #[test]
+    fn master_rows_match_once_and_duplicates_are_left_out() {
+        let row = |code: &str, symbol: &str, isin: &str, line: u64| {
+            (code.to_string(), symbol.to_string(), isin.to_string(), line)
+        };
+        let masters = [capture(vec![
+            row("500001", "ONE", "INE000A01010", 2),
+            row("500002", "TWICE", "INE000B01018", 3),
+            row("500003", "TWICE", "INE000C01016", 4),
+            row("500004", "FOUR", "INE000D01014", 5),
+            row("500004", "OTHER", "INE000E01012", 6),
+            row("12", "SHORT", "INE000F01019", 7),
+            row("500005", "", "INE000G01017", 8),
+        ])];
+        let lines = |symbol: &str, isin: &str| {
+            master_observations(&subject("BSE", symbol, isin, "2026-12-18"), &masters)
+                .into_iter()
+                .map(|o| o.provenance.unwrap().row_locator)
+                .collect::<Vec<_>>()
+        };
+        assert_eq!(lines("ONE", "INE000A01010"), ["line:2"]);
+        assert_eq!(lines("500001", "NONE"), ["line:2"]);
+        // A repeated symbol or code proves nothing, however it was reached.
+        assert!(lines("TWICE", "NONE").is_empty());
+        assert!(lines("NONE", "INE000B01018").is_empty());
+        assert!(lines("500004", "NONE").is_empty());
+        // Incomplete rows are never observations.
+        assert!(lines("SHORT", "NONE").is_empty());
+        assert!(lines("NONE", "INE000G01017").is_empty());
+    }
+
+    #[test]
+    fn master_matching_does_not_grow_with_the_square_of_the_capture() {
+        // Slightly more than a real database retains: 11 captures of 5,150 rows.
+        let masters: Vec<_> = (0..12)
+            .map(|_| {
+                capture(
+                    (0..6_000u64)
+                        .map(|n| {
+                            (
+                                format!("{}", 500_000 + n),
+                                format!("S{n}"),
+                                String::new(),
+                                n,
+                            )
+                        })
+                        .collect(),
+                )
+            })
+            .collect();
+        let started = std::time::Instant::now();
+        for n in 0..100 {
+            let symbol = format!("S{n}");
+            let s = subject("BSE", &symbol, "NONE", "2026-12-18");
+            assert_eq!(master_observations(&s, &masters).len(), 12);
+        }
+        // Rescanning every row needs 43 billion comparisons here, which takes
+        // minutes. The generous limit only has to tell the two apart.
+        assert!(started.elapsed().as_secs() < 30);
     }
 
     #[test]
