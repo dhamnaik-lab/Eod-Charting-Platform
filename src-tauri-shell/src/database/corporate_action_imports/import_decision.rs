@@ -441,7 +441,7 @@ mod tests {
             let identity = &after["eventDateIdentity"];
             // Fixture evidence is not official, so nothing is verified.
             assert_eq!(identity["status"], "MISSING_EVIDENCE");
-            assert_eq!(identity["ruleVersion"], "CA_EVENT_DATE_IDENTITY_V1");
+            assert_eq!(identity["ruleVersion"], "CA_EVENT_DATE_IDENTITY_V2");
             assert_eq!(identity["financialEligibility"], "NOT_ASSESSED");
             assert_eq!(identity["priceAvailability"], "NOT_ASSESSED");
             assert!(before.get("dividendEvaluation").is_none());

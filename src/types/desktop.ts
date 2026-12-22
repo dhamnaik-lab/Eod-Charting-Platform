@@ -1187,7 +1187,7 @@ export interface CorporateActionDatedIdentity {
  * availability result or a financial eligibility result. Present on exact-ID reads only.
  */
 export interface CorporateActionEventDateIdentity {
-  ruleVersion: 'CA_EVENT_DATE_IDENTITY_V1';
+  ruleVersion: 'CA_EVENT_DATE_IDENTITY_V2';
   status: 'VERIFIED' | 'MISSING_EVIDENCE' | 'AMBIGUOUS' | 'CONFLICTING' | 'UNVERIFIED_TRANSITION'
     | 'SECURITY_CLASS_MISMATCH' | 'SETTLEMENT_SERIES_MISMATCH';
   primaryReason: string;
@@ -1459,6 +1459,8 @@ export interface CorporateActionEventPriceWindow {
   effectiveDate: string | null;
   verifiedRoutes: string[];
   routesExamined: { route: string; ownership: 'OWNED' | 'NOT_OWNED' | 'MIXED'; bars: number; firstDate: string | null; lastDate: string | null }[];
+  /** Nearest local bars in every history examined, whoever owns them. Never proof or a verified price. */
+  observedCoverage?: { latestBefore: string | null; earliestAfter: string | null; needsEarlier: boolean; needsLater: boolean };
   previous: CorporateActionPriceWindowBar | null;
   ex: CorporateActionPriceWindowBar | null;
   observedPriceDivisor: number | null;
