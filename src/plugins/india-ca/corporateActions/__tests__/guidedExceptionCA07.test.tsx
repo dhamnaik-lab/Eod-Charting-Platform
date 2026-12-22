@@ -22,7 +22,7 @@ function row(overrides: Partial<CorporateActionImportRow> = {}): CorporateAction
 }
 
 const window = (status: string, extra: object = {}) => ({
-  ruleVersion: 'CA_EVENT_PRICE_WINDOW_V1', identityRuleVersion: 'CA_EVENT_DATE_IDENTITY_V1', status,
+  ruleVersion: 'CA_EVENT_PRICE_WINDOW_V1', identityRuleVersion: 'CA_EVENT_DATE_IDENTITY_V2', status,
   primaryReason: 'X', secondaryBlockers: [], determinationReason: 'No quotation of the verified security exists on or shortly after the effective date.',
   responsibleParty: 'Data operator', nextAction: 'Update EOD data.', retryTrigger: 'x', missingEvidence: [], effectiveDate: '2026-12-11',
   verifiedRoutes: [], routesExamined: [],
@@ -40,11 +40,42 @@ describe('CA-07B guided exceptions', () => {
     expect(g.source).toContain('BSE · BSE_API · 1 evidence record · captured 2026-12-02 10:00:00');
   });
 
+  it('waiting for price data: names the missing side and the nearest bars while identity is unverified', () => {
+    const decision = { policyVersion: 'CA_IMPORT_V1', sourceImportId: 7, componentId: '7:BONUS', ledgerActionId: null,
+      primaryReason: 'PRICE_WINDOW', scanId: 9, scanStatus: 'NO_PRICE_DATA' } as NonNullable<CorporateActionImportRow['decision']>;
+    const identity = (status: string) => ({ status, determinationReason: 'Identity reason.', nextAction: 'Identity step.', evidenceExamined: [] }) as unknown as
+      NonNullable<CorporateActionImportRow['eventDateIdentity']>;
+    const at = (latestBefore: string | null, earliestAfter: string | null, needsEarlier: boolean, needsLater: boolean, status = 'MISSING_EVIDENCE') =>
+      guidedException(row({ decision, eventDateIdentity: identity(status), eventPriceWindow: window('MISSING_IDENTIFICATION_EVIDENCE', {
+        previous: null, observedCoverage: { latestBefore, earliestAfter, needsEarlier, needsLater } }) }));
+
+    const later = at('2026-12-10', null, false, true);
+    expect(later.situation).toBe('MISSING_QUOTATION');
+    expect(later.title).toBe('AVENIQUE needs a quotation on or after 11 December 2026. The latest bar before it is 10 December 2026.');
+    expect(later.blocker).toContain('identity on that date also still needs official evidence');
+    expect(later.nextStep).toBe('Update EOD data, then check again.');
+    expect(at('2022-04-04', '2026-12-11', true, false).title)
+      .toBe('AVENIQUE needs a quotation just before 11 December 2026. The latest bar before it is 4 April 2022. The first bar on or after it is 11 December 2026.');
+    expect(at(null, null, true, true).title)
+      .toBe('AVENIQUE needs quotations just before and on or after 11 December 2026. No local bar was found.');
+    // Bars on both sides, or a contradicted identity, keep the identity explanation.
+    expect(at('2026-12-10', '2026-12-11', false, false).situation).toBe('IDENTITY');
+    expect(at('2026-12-10', null, false, true, 'CONFLICTING').situation).toBe('IDENTITY');
+    // Before the exact read, the row still says which date it waits for.
+    const unread = guidedException(row({ decision }));
+    expect(unread.title).toBe('AVENIQUE is waiting for price data around 11 December 2026.');
+    expect(unread.actions[0]).toBe('RETRY_VERIFICATION');
+  });
+
   it('identity conflict: two price histories offer the disputed dates', () => {
     const g = guidedException(row({ symbol: 'TIL', eventPriceWindow: window('CONFLICTING_QUOTATION_EVIDENCE') }));
     expect(g.situation).toBe('MIXED_HISTORY');
     expect(g.title).toContain('Two price histories appear for TIL');
     expect(g.actions[0]).toBe('VIEW_DISPUTED_DATES');
+    // Bars that are only unproven are not a second price history.
+    const unproven = guidedException(row({ eventPriceWindow: window('INCORRECT_PRICE_ROUTE') }));
+    expect(unproven.title).toBe('The price history of AVENIQUE is not proven for every date around 11 December 2026.');
+    expect(unproven.actions).not.toContain('VIEW_DISPUTED_DATES');
   });
 
   it('missing rights terms: a premium is not the full issue price', () => {

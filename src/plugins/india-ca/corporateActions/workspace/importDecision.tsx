@@ -40,7 +40,7 @@ const reasons: Record<string, string> = {
   TRANSITION_CHAIN_AMBIGUOUS: 'Rename history branches or repeats',
   ISIN_INCOMPLETE: 'ISIN incomplete',
   PRICE_ROUTE_VERIFIED: 'Price history verified for this security',
-  PRICE_ROUTE_INCORRECT: 'Default price history belongs to another security on these dates',
+  PRICE_ROUTE_INCORRECT: 'Default price history is not proven for these dates',
   PRICE_WINDOW_EARLIER: 'Waiting for a quotation before the effective date',
   PRICE_WINDOW_LATER: 'Waiting for the next quotation',
   TRADING_SUSPENDED: 'Trading was suspended around the effective date',
