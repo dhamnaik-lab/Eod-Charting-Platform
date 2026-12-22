@@ -27,7 +27,7 @@ import { dailyMarketScannerDefinitions, runDailyMarketScanner } from '@/plugins/
 import { evaluateSignalScannerDefinitions } from '@/plugins/scanner/signalScanners';
 import { pluginHost } from '@/plugins/hostRuntime';
 import { formatMarketDateForExchange } from '@/plugins/exchangeProfiles';
-import { DEFAULT_LOOKBACK_BARS, DEFAULT_MAX_SYMBOLS, MIN_LOOKBACK_BARS } from './scannerRunConfig';
+import { DEFAULT_LOOKBACK_BARS, MIN_LOOKBACK_BARS } from './scannerRunConfig';
 import type { ScannerChartPriceBasis } from './scannerChartPriceBasis';
 
 export async function runCoreEodScannerBatch(
@@ -86,6 +86,12 @@ export async function runCoreEodScannerBatch(
           errors.push(`${target.exchange}:${target.symbol} has fewer than 2 completed bars.`);
           unreadTargets.push({ exchange: target.exchange, symbol: target.symbol, reason: 'fewer than 2 completed bars' });
           continue;
+        }
+
+        const badBar = bars.find((bar) =>
+          bar.high < bar.low || ![bar.open, bar.high, bar.low, bar.close].every(Number.isFinite));
+        if (badBar) {
+          throw new Error(`the bar of ${badBar.date} has impossible prices (high ${badBar.high}, low ${badBar.low}).`);
         }
 
         const context = {
@@ -243,7 +249,7 @@ function mapResultToContextBars(result: EodDataResult, lookbackBars: number | nu
 
 export const CUSTOM_FORMULA_SCANNER_ID = 'custom_formula';
 export const FORMULA_LOOKBACK_MAX = DEFAULT_LOOKBACK_BARS;
-export const FORMULA_TARGET_LIMIT = DEFAULT_MAX_SYMBOLS;
+export const FORMULA_TARGET_LIMIT = 50;
 
 export interface FormulaScannerRunRequest {
   formula: string;

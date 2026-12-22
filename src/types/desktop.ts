@@ -60,6 +60,8 @@ export interface RecentlyTradedSymbols {
   excludedCount: number;
   sessions: number;
   cutoffs: RecentTradingCutoff[];
+  /** The symbols left out, with their last bar date. */
+  excluded?: Array<{ exchange: string; symbol: string; lastDate: string }>;
 }
 export type SymbolSeriesFilter = 'all' | 'nseEquity' | 'nseEq' | 'nseEqTradeForTrade' | 'nseSme';
 

@@ -197,6 +197,16 @@ pub struct RecentlyTradedSymbols {
     pub excluded_count: usize,
     pub sessions: u32,
     pub cutoffs: Vec<RecentTradingCutoff>,
+    /// The symbols left out, with the last bar date that left them out.
+    pub excluded: Vec<StaleSymbol>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct StaleSymbol {
+    pub exchange: String,
+    pub symbol: String,
+    pub last_date: String,
 }
 
 const MAX_RECENT_TRADING_SESSIONS: u32 = 60;
@@ -305,6 +315,7 @@ fn list_recently_traded_symbols_internal(
 
     let listed_count = listed.len();
     let mut symbols = Vec::with_capacity(listed_count);
+    let mut excluded = Vec::new();
     for (item, last_date) in listed.into_iter().zip(last_dates) {
         let Some(cutoff) = cutoffs.iter_mut().find(|c| c.exchange == item.exchange) else {
             symbols.push(item);
@@ -313,12 +324,15 @@ fn list_recently_traded_symbols_internal(
         cutoff.listed += 1;
         // Left out only when the last bar is known and older than the cutoff; a symbol with
         // no known bar stays in (the scan reports it as before).
-        let stale = last_date
-            .as_ref()
-            .zip(cutoff.cutoff_date.as_ref())
-            .is_some_and(|(last, min)| last < min);
-        if stale {
+        let stale_since =
+            last_date.filter(|last| cutoff.cutoff_date.as_ref().is_some_and(|min| last < min));
+        if let Some(last_date) = stale_since {
             cutoff.excluded += 1;
+            excluded.push(StaleSymbol {
+                exchange: item.exchange,
+                symbol: item.symbol,
+                last_date,
+            });
         } else {
             symbols.push(item);
         }
@@ -330,6 +344,7 @@ fn list_recently_traded_symbols_internal(
         excluded_count,
         sessions,
         cutoffs,
+        excluded,
     })
 }
 
@@ -1472,6 +1487,23 @@ mod tests {
         assert_eq!(result.listed_count, 5);
         assert_eq!(result.excluded_count, 1);
         assert_eq!(result.sessions, 10);
+        let stale = |symbol: &str, last_date: &str| StaleSymbol {
+            exchange: "NSE".to_string(),
+            symbol: symbol.to_string(),
+            last_date: last_date.to_string(),
+        };
+        assert_eq!(result.excluded, vec![stale("WATCHCO", "2026-11-27")]);
+
+        // SCN-3: one session names every symbol without a bar for the latest day.
+        let latest_only =
+            list_recently_traded_symbols_internal(&conn, &recently_traded_input(1), &dates)
+                .unwrap();
+        let mut behind = latest_only.excluded;
+        behind.sort_by(|a, b| a.symbol.cmp(&b.symbol));
+        assert_eq!(
+            behind,
+            vec![stale("BZCO", "2026-11-30"), stale("WATCHCO", "2026-11-27")]
+        );
         let nse = result
             .cutoffs
             .iter()

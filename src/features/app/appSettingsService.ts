@@ -17,6 +17,8 @@ import {
   type ScannerWorkspaceProfile,
 } from '@/features/scanner/scannerWorkspace';
 
+import { DEFAULT_LOOKBACK_BARS, DEFAULT_MAX_SYMBOLS } from '@/features/scanner/scannerRunConfig';
+
 export interface AppSettings {
   theme: AppThemeSelectionId;
   defaultExchange: string;
@@ -73,9 +75,9 @@ const DEFAULT_SETTINGS: AppSettings = {
     universeSource: 'active-chart',
     selectedWatchlistIds: [],
     selectedScannerIds: [],
-    lookbackBars: 800,
+    lookbackBars: DEFAULT_LOOKBACK_BARS,
     searchMode: 'latest',
-    maxSymbols: 500,
+    maxSymbols: DEFAULT_MAX_SYMBOLS,
     executionMode: 'responsive',
     familyFilter: 'all',
     directionFilter: 'all',

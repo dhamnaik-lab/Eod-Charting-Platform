@@ -3528,7 +3528,7 @@
         "matched": true,
         "direction": "bullish",
         "reasons": [
-          "Session high (115) hit the 20-bar (52-week) high of 115"
+          "Session high (115) hit the 20-bar high of 115; under 52 weeks of bars were read"
         ],
         "values": {
           "close": 114.25,
@@ -5739,7 +5739,7 @@
         "matched": true,
         "direction": "bullish",
         "reasons": [
-          "Session high (150) hit the 251-bar (52-week) high of 150"
+          "Session high (150) hit the 251-bar high of 150; under 52 weeks of bars were read"
         ],
         "values": {
           "close": 145,
@@ -10035,7 +10035,7 @@
         "matched": true,
         "direction": "bullish",
         "reasons": [
-          "Session high (115) hit the 20-bar (52-week) high of 115"
+          "Session high (115) hit the 20-bar high of 115; under 52 weeks of bars were read"
         ],
         "values": {
           "close": 112,
@@ -10390,7 +10390,7 @@
         "matched": true,
         "direction": "bearish",
         "reasons": [
-          "Session low (85) hit the 20-bar (52-week) low of 85"
+          "Session low (85) hit the 20-bar low of 85; under 52 weeks of bars were read"
         ],
         "values": {
           "close": 86.4,
@@ -12601,7 +12601,7 @@
         "matched": true,
         "direction": "bearish",
         "reasons": [
-          "Session low (75) hit the 251-bar (52-week) low of 75"
+          "Session low (75) hit the 251-bar low of 75; under 52 weeks of bars were read"
         ],
         "values": {
           "close": 80.5,
@@ -16897,7 +16897,7 @@
         "matched": true,
         "direction": "bearish",
         "reasons": [
-          "Session low (82) hit the 20-bar (52-week) low of 82"
+          "Session low (82) hit the 20-bar low of 82; under 52 weeks of bars were read"
         ],
         "values": {
           "close": 88,

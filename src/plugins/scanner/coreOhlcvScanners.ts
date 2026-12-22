@@ -229,6 +229,7 @@ export const coreOhlcvScannerHandlers: Record<string, ScannerHandler> = {
     if (!pair) return null;
     const { today, yesterday } = pair;
     if (today.open <= yesterday.high) return null;
+    requireGapReference('Gap Up', 'high', yesterday.high);
     return createResult(context, definition, 'bullish', [`Today opened at ${today.open}, gapping up above yesterday high (${yesterday.high})`], {
       open: today.open,
       prev_high: yesterday.high,
@@ -240,6 +241,7 @@ export const coreOhlcvScannerHandlers: Record<string, ScannerHandler> = {
     if (!pair) return null;
     const { today, yesterday } = pair;
     if (today.open >= yesterday.low) return null;
+    requireGapReference('Gap Down', 'low', yesterday.low);
     return createResult(context, definition, 'bearish', [`Today opened at ${today.open}, gapping down below yesterday low (${yesterday.low})`], {
       open: today.open,
       prev_low: yesterday.low,
@@ -274,6 +276,11 @@ export const coreOhlcvScannerHandlers: Record<string, ScannerHandler> = {
     });
   },
 };
+
+/** A gap from a price of 0 has no percentage. Reported as bad data, as the native scanner does. */
+function requireGapReference(name: string, side: 'high' | 'low', price: number): void {
+  if (price === 0) throw new Error(`${name} cannot be measured: the previous bar has a ${side} of 0.`);
+}
 
 export function runCoreScanner(context: ScannerContext, definition: ScannerDefinition): ScannerResult | null {
   return coreOhlcvScannerHandlers[definition.id]?.(context, definition) ?? null;

@@ -1,3 +1,12 @@
+## Scanner Phase 3, first part: honest results — 22 December 2026 IST
+
+- **Resume point:** implemented on branch `claude/scanner-phase3-results`, stacked on `claude/scanner-phase2-signals`, as a draft pull request. Not merged. Full details: [change record](docs/changes/2026-12-22_IST_SCN_PHASE3A_HONEST_RESULTS.md).
+- **Changed:** scans name symbols without the latest bar, alert days that were skipped and symbols left out of a long list; every warning can be read and copied; daily market lists are ranked; the Win % rule is stated; Min Score skips rows without a score; impossible prices are refused in TypeScript too; one set of limits; corrected texts.
+- **Affected paths:** `src/features/scanner/scanSessions.ts` and `src/features/alerts/alertCheckLog.ts` (new), `alertScanPlan.ts`, `ScannerWindow.tsx`, `dailyMarketScanners.ts`, `coreOhlcvScanners.ts`, `scannerRunner.ts`, `scannerRunConfig.ts`, `scannerWorkspace.ts`, `definitions.ts`, `src-tauri-shell/src/database/symbol_search.rs`, `native_scanner/core_results.rs`.
+- **Backup:** none under `backups/` (Linux cloud workspace). Recovery: revert the commit.
+- **Checks:** typecheck, all renderer tests and the affected Rust tests PASS in the cloud workspace. No Windows run.
+- **Remaining acceptance:** the three Windows checks in the change record.
+
 ## Scanner Phase 2: signals and run control — 22 December 2026 IST
 
 - **Resume point:** implemented on branch `claude/scanner-phase2-signals`, stacked on `claude/scanner-phase1-alerts`, as a draft pull request. Not merged. Full details: [change record](docs/changes/2026-12-22_IST_SCN_PHASE2_SIGNALS_AND_RUN_CONTROL.md).

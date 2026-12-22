@@ -236,7 +236,7 @@ export const dailyMarketScannerHandlers: Record<string, ScannerHandler> = {
       context,
       definition,
       'bullish',
-      [`Session high (${today.high}) hit the ${period}-bar (52-week) high of ${maxHigh}`],
+      [describeYearExtreme('high', today.high, period, maxHigh)],
       {
         close: today.close,
         high_52w: maxHigh,
@@ -263,7 +263,7 @@ export const dailyMarketScannerHandlers: Record<string, ScannerHandler> = {
       context,
       definition,
       'bearish',
-      [`Session low (${today.low}) hit the ${period}-bar (52-week) low of ${minLow}`],
+      [describeYearExtreme('low', today.low, period, minLow)],
       {
         close: today.close,
         low_52w: minLow,
@@ -273,6 +273,40 @@ export const dailyMarketScannerHandlers: Record<string, ScannerHandler> = {
     );
   },
 };
+
+/** Only 252 bars are 52 weeks; with fewer the text names the bars that were compared. */
+function describeYearExtreme(side: 'high' | 'low', value: number, period: number, extreme: number): string {
+  return period < 252
+    ? `Session ${side} (${value}) hit the ${period}-bar ${side} of ${extreme}; under 52 weeks of bars were read`
+    : `Session ${side} (${value}) hit the 252-bar (52-week) ${side} of ${extreme}`;
+}
+
+/** The value a daily market list is ranked by, and whether the largest comes first. */
+const DAILY_MARKET_RANKING: Readonly<Record<string, { value: string; largestFirst: boolean }>> = {
+  top_gainers: { value: 'change_pct', largestFirst: true },
+  top_losers: { value: 'change_pct', largestFirst: false },
+  volume_surge: { value: 'vol_ratio', largestFirst: true },
+};
+
+/** Puts each ranked list in its own order. Every other row keeps its place, and none is dropped. */
+export function rankDailyMarketResults(results: readonly ScannerResult[]): ScannerResult[] {
+  const ranked = [...results];
+  const slotsByList = new Map<string, number[]>();
+  results.forEach((result, index) => {
+    if (!DAILY_MARKET_RANKING[result.scannerId]) return;
+    const list = `${result.scannerId}|${result.date}`;
+    slotsByList.set(list, [...(slotsByList.get(list) ?? []), index]);
+  });
+  for (const slots of slotsByList.values()) {
+    const { value, largestFirst } = DAILY_MARKET_RANKING[results[slots[0]!]!.scannerId]!;
+    const rows = slots.map((slot) => results[slot]!).sort((first, second) => {
+      const difference = Number(second.values?.[value] ?? 0) - Number(first.values?.[value] ?? 0);
+      return largestFirst ? difference : -difference;
+    });
+    slots.forEach((slot, index) => { ranked[slot] = rows[index]!; });
+  }
+  return ranked;
+}
 
 export function runDailyMarketScanner(
   context: ScannerContext,
