@@ -1,3 +1,13 @@
+## Corporate Actions: Load & Validate slowdown fixed — 22 December 2026 IST
+
+- **Resume point:** the fix is on branch `claude/eod-charting-ca-windows-acceptance-103338`, in review. Full details: [change record](docs/changes/2026-12-22_IST_CA_LOAD_VALIDATE_SPEED_FIX.md).
+- **Fixed:** since CA-02B, every BSE notice rescanned each retained BSE master capture once per row, so the first 500 checks took about 11 minutes. Duplicates are now counted only for rows that name the notice. Results are unchanged.
+- **Affected path:** `src-tauri-shell/src/database/corporate_action_imports/event_date_identity.rs`.
+- **Checks:** Corporate Actions backend tests (632 passed, 20 ignored) and Rustfmt PASS.
+- **Backups (in the worktree `.claude/worktrees/eod-charting-ca-windows-acceptance-103338/backups`):** `pre_opencode_changes_20261222_183211_ca_master_capture_quadratic_fix`, `..._184700_ca_load_validate_fix_docs`.
+- **CA-08 acceptance:** sections 1 to 4 were run on build `20261222.163550`. Section 11 is a FAIL on that build because of this slowdown.
+- **Remaining acceptance:** owner rebuild, then a new baseline and the CA-08 plan from section 5, including timed Full recheck and Load & Validate.
+
 ## Sidebar default width and watchlist clipping (PR #322) — 22 December 2026 IST
 
 - **Resume point:** merged (`main @ 68113195`) and accepted on screen on the actual database and profile in portable build `20261222.130637`. Nothing is in progress. Full details: [change record](docs/changes/2026-12-22_IST_SIDEBAR_DEFAULT_WIDTH_PR322.md).
