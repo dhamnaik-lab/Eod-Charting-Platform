@@ -627,6 +627,9 @@ export function getTauriDesktopApi(): DesktopApi | null {
     getCorporateActionImportsByIds: async (input) => {
       return tauriInvoke('get_corporate_action_imports_by_ids', { input });
     },
+    previewCorporateActionOfficialTerms: async (input) => {
+      return tauriInvoke('preview_corporate_action_official_terms', { input });
+    },
     previewCorporateActionMixedHistory: async (input) => {
       return tauriInvoke('preview_corporate_action_mixed_history', { input });
     },

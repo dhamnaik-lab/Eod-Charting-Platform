@@ -54,6 +54,7 @@ pub(crate) mod mixed_history;
 mod real_data_performance_tests;
 mod reconciliation_preflight;
 mod repair_preview;
+pub(crate) mod rights_demerger;
 #[cfg(test)]
 mod wave6b_tests;
 pub use reconciliation_preflight::{

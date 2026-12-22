@@ -1,5 +1,7 @@
 # Project state — source snapshot audit baseline
 
+> **22 December 2026 IST — Corporate Actions CA-05 (draft pull request, stacked on CA-04, not merged).** Read-only [rights and demerger verification](docs/changes/2026-12-22_IST_CA_05.md): rights terms with the theoretical ex-rights calculation, premium-only notices held, demerger factors only from an official cost split, saved factors shown and never rewritten, preview of supplied official terms without saving.
+
 > **22 December 2026 IST — Corporate Actions CA-04 (draft pull request, stacked on CA-03, not merged).** Read-only [dividend verification framework](docs/changes/2026-12-22_IST_CA_04.md): rules `CA_DIVIDEND_ELIGIBILITY_V1` for NSE and BSE separately, an eligibility matrix, and an approval basis that names any changed input. B1 deferral unchanged; both routes disabled. Owner decisions listed in the report.
 
 > **22 December 2026 IST — Corporate Actions CA-03 (draft pull request, stacked on CA-02C, not merged).** [Resilient adjusted synchronization](docs/changes/2026-12-22_IST_CA_03.md): per-instrument outcomes with every count, shared faults stop the run, routing version in freshness, refresh retry without repeating approval, leftover files kept after an incomplete run, per-instrument coverage command. Raw quotations, ledger and receipts are not written. Windows acceptance pending.

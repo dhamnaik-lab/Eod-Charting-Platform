@@ -9,8 +9,8 @@ One table for the whole workstream. Update it with every phase. Statuses: Pendin
 | CA-02B | Historical price-window resolution | `claude/ca-02b-price-window` | #311 (draft, base `main`) | CI passed · Windows acceptance pending | [report](2026-12-22_IST_CA_02B.md) |
 | CA-02C | Mixed price files and ownership | `claude/ca-02c-mixed-history` (stacked on CA-02B) | #312 (draft) | Automated tests passed · Windows acceptance pending | [report](2026-12-22_IST_CA_02C.md) |
 | CA-03 | Resilient adjusted synchronization | `claude/ca-03-resilient-sync` (stacked on CA-02C) | #313 (draft) | Automated tests passed · Windows acceptance pending | [report](2026-12-22_IST_CA_03.md) |
-| CA-04 | Dividend verification framework | `claude/ca-04-dividend-verification` (stacked on CA-03) | draft, number in the pull request list | Automated tests passed · Owner decision required before any route is enabled · Windows acceptance pending | [report](2026-12-22_IST_CA_04.md) |
-| CA-05 | Rights and demerger verification | — | — | Pending | — |
+| CA-04 | Dividend verification framework | `claude/ca-04-dividend-verification` (stacked on CA-03) | #314 (draft) | Automated tests passed · Owner decision required before any route is enabled · Windows acceptance pending | [report](2026-12-22_IST_CA_04.md) |
+| CA-05 | Rights and demerger verification | `claude/ca-05-rights-demerger` (stacked on CA-04) | draft, number in the pull request list | Automated tests passed · Owner decision required on acceptable evidence · Windows acceptance pending | [report](2026-12-22_IST_CA_05.md) |
 | CA-06 | Incremental validation | — | — | Pending | — |
 | CA-07 | Simplified workflow and recovery | — | — | Pending | — |
 | CA-08 | Windows acceptance document for Codex | — | — | Pending | — |
@@ -28,12 +28,14 @@ One table for the whole workstream. Update it with every phase. Statuses: Pendin
 
 - CA-02A: show identity in Details through the list read; accept "official notice captured on or before its ex-date is dated proof".
 - CA-02B: accept the 7-day window limit and the 20% terms band as reporting thresholds.
+- CA-05: the five rights and demerger decisions listed in the CA-05 report.
 - CA-04: the five dividend decisions listed in the CA-04 report. B1 deferral stays until then.
 - CA-03: accept that leftover adjusted files are kept when the instrument list is empty or a run stops early.
 - CA-02C: authorize saving a TIL mapping on the actual database once the 18 dates are reviewed; confirm quarantine stays an explicit choice.
 
 ## Missing official evidence
 
+- Offer terms for pending rights notices (including CENTRLROAD import 32772) and cost-split evidence for open demergers.
 - A dated official face-value history (needed for percentage dividends).
 - Dated BSE code-to-symbol and ISIN history for dates other than master capture dates.
 - Official suspension records.

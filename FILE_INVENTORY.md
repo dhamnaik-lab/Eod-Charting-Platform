@@ -67,6 +67,8 @@ CA-03 resilient adjusted synchronization: [report](docs/changes/2026-12-22_IST_C
 
 CA-04 dividend verification framework: [report and eligibility matrix](docs/changes/2026-12-22_IST_CA_04.md), [rules](crates/eod-plugin-india-ca/src/dividend_eligibility.rs) with [tests](crates/eod-plugin-india-ca/src/dividend_eligibility/tests.rs), and the query-only [reader](src-tauri-shell/src/database/corporate_action_imports/dividend_evaluation.rs).
 
+CA-05 rights and demerger verification: [report](docs/changes/2026-12-22_IST_CA_05.md), [rules](crates/eod-plugin-india-ca/src/rights_demerger.rs) with [tests](crates/eod-plugin-india-ca/src/rights_demerger/tests.rs), and the query-only [reader and terms preview](src-tauri-shell/src/database/corporate_action_imports/rights_demerger.rs).
+
 The full [historical reconciliation report](docs/changes/2026-12-18_IST_CA_01_EXIT.md) uses a [read-only backend](src-tauri-shell/src/database/corporate_action_imports/historical_report.rs) and a [renderer report](src/plugins/india-ca/corporateActions/reconciliation/HistoricalReconciliationReport.tsx).
 
 Corporate Actions A1: [identity findings and evidence limits](docs/plans/2026-11-08_CA_A1_IDENTITY_FINDINGS.md), with the GUJGASLTD fail-closed regression in [dated-chain tests](src-tauri-shell/src/database/corporate_action_imports/dated_symbol_chain/tests.rs).

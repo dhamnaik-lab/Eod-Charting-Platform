@@ -1,3 +1,12 @@
+## Corporate Actions CA-05: rights and demerger verification — 22 December 2026 IST
+
+- **Resume point:** [CA-05](docs/changes/2026-12-22_IST_CA_05.md) is implemented on branch `claude/ca-05-rights-demerger`, stacked on `claude/ca-04-dividend-verification`, as a draft pull request. Not merged. See the [progress table](docs/changes/2026-12-22_IST_CA_PROGRESS.md).
+- **What changed:** rules `CA_RIGHTS_TERMS_V1` and `CA_DEMERGER_EVIDENCE_V1`, a query-only reader, optional `rightsVerification` and `demergerVerification` on the exact-ID read shown in Details, and the read-only command `preview_corporate_action_official_terms`. A premium alone never establishes a rights issue price. A demerger factor is proposed only from an official cost split; a saved factor is shown and never rewritten. No schema change, nothing stored.
+- **Backup:** none under `backups/` (Linux cloud workspace). Recovery: revert the commit.
+- **Checks:** on the pull request.
+- **Owner decisions:** five, listed in the report.
+- **Next:** CA-06 incremental validation and performance.
+
 ## Corporate Actions CA-04: dividend verification framework — 22 December 2026 IST
 
 - **Resume point:** [CA-04](docs/changes/2026-12-22_IST_CA_04.md) is implemented on branch `claude/ca-04-dividend-verification`, stacked on `claude/ca-03-resilient-sync`, as a draft pull request. Not merged. See the [progress table](docs/changes/2026-12-22_IST_CA_PROGRESS.md).
