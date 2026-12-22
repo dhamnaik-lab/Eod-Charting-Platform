@@ -75,7 +75,7 @@ CA-06 incremental validation: [report, measurements and Codex performance checkl
 
 CA-07 simplified workflow: [report](docs/changes/2026-12-22_IST_CA_07.md), [guided presentation](src/plugins/india-ca/corporateActions/workspace/guidedException.ts), [guided panel](src/plugins/india-ca/corporateActions/workspace/GuidedExceptionPanel.tsx), [daily update summary](src/plugins/india-ca/corporateActions/workflow/dailyUpdateSummary.ts) and [tests](src/plugins/india-ca/corporateActions/__tests__/guidedExceptionCA07.test.tsx).
 
-CA-08: the [consolidated Windows acceptance document for Codex](docs/changes/2026-12-22_IST_CA_08_WINDOWS_ACCEPTANCE.md) covers CA-02A to CA-08 (baseline queries, invariants, raw hash verification, restart testing, recovery, authorization boundaries).
+CA-08: the [consolidated Windows acceptance document for Codex](docs/changes/2026-12-22_IST_CA_08_WINDOWS_ACCEPTANCE.md) covers CA-02A to CA-08 (baseline queries, invariants, raw hash verification, restart testing, recovery, authorization boundaries). First native run: [result](docs/changes/2026-12-22_IST_CA_08_NATIVE_ACCEPTANCE_RESULT.md). Fixes from it: [Load & Validate speed](docs/changes/2026-12-22_IST_CA_LOAD_VALIDATE_SPEED_FIX.md) and [Sync, identity and waiting dates](docs/changes/2026-12-22_IST_CA_ACCEPTANCE_FIXES.md).
 
 The full [historical reconciliation report](docs/changes/2026-12-18_IST_CA_01_EXIT.md) uses a [read-only backend](src-tauri-shell/src/database/corporate_action_imports/historical_report.rs) and a [renderer report](src/plugins/india-ca/corporateActions/reconciliation/HistoricalReconciliationReport.tsx).
 
