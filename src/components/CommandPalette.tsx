@@ -328,6 +328,19 @@ const DIALOG_WIDTH = 580;
 const DIALOG_HEIGHT = 480;
 const PAGE_STEP = 8;
 
+export interface PointerPosition {
+  x: number;
+  y: number;
+}
+
+/**
+ * True only when the mouse itself moved. Scrolling the list under a resting mouse also fires pointer
+ * events, at an unchanged position; those must not take the selection from the arrow keys.
+ */
+export function didPointerMove(previous: PointerPosition | null, next: PointerPosition): boolean {
+  return previous !== null && (previous.x !== next.x || previous.y !== next.y);
+}
+
 export function CommandPalette() {
   const open = useUiStore((state) => state.commandPaletteOpen);
   const mode = useUiStore((state) => state.commandPaletteMode);
@@ -357,6 +370,7 @@ export function CommandPalette() {
   const dialogRef = useRef<HTMLDivElement>(null);
   useDialogFocus(dialogRef, () => setOpen(false), true, open);
   const itemRefs = useRef<Array<HTMLButtonElement | null>>([]);
+  const lastPointerRef = useRef<PointerPosition | null>(null);
 
   const isSymbolMode = mode === 'symbol';
 
@@ -376,6 +390,7 @@ export function CommandPalette() {
       setRecentSymbols(readStoredRecentSymbols());
       setRecentPaletteIds(readStoredRecentPaletteIds());
       itemRefs.current = [];
+      lastPointerRef.current = null;
       clearSearch();
       const timer = setTimeout(() => inputRef.current?.focus(), 50);
       return () => clearTimeout(timer);
@@ -837,7 +852,12 @@ export function CommandPalette() {
                     borderLeft: isSelected ? '3px solid var(--accent)' : '3px solid transparent',
                   }}
                   onClick={() => handleSelect(i)}
-                  onMouseEnter={() => setSelectedIndex(i)}
+                  onMouseMove={(event) => {
+                    const pointer = { x: event.clientX, y: event.clientY };
+                    const moved = didPointerMove(lastPointerRef.current, pointer);
+                    lastPointerRef.current = pointer;
+                    if (moved) setSelectedIndex(i);
+                  }}
                 >
                   <span style={itemIconStyle}>{item.icon ?? (item.type === 'symbol' ? '📊' : '⌘')}</span>
                   <div style={itemContentStyle}>
