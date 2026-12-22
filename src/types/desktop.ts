@@ -1267,6 +1267,40 @@ export interface CorporateActionDemergerVerification {
   fingerprint: string;
 }
 
+/** CA-06 incremental validation (`CA_VALIDATION_DEPENDENCY_V1`). */
+export interface CorporateActionValidationPlanInput {
+  expectedDatabasePath: string;
+  /** Between 1 and 1000 unique import IDs. */
+  importIds: number[];
+  /** Manual full recheck: reuse nothing. */
+  fullRecheck?: boolean;
+}
+
+export type CorporateActionValidationRecheckReason =
+  | 'FULL_RECHECK_REQUESTED' | 'NO_CHECKPOINT' | 'DEPENDENCY_UNAVAILABLE' | 'CHECKPOINT_UNREADABLE' | 'CHECKPOINT_TOO_OLD'
+  | 'STORED_RESULT_MISSING' | 'DATABASE_CHANGED' | 'EXCHANGE_CHANGED' | 'COMPONENT_SET_CHANGED' | 'SOURCE_REVISED'
+  | 'TERMS_CHANGED' | 'IDENTITY_CHANGED' | 'POLICY_CHANGED' | 'PRICE_WINDOW_CHANGED' | 'LEDGER_CHANGED';
+
+export interface CorporateActionValidationPlan {
+  rulesVersion: 'CA_VALIDATION_DEPENDENCY_V1';
+  requested: number;
+  /** Imports whose stored check is still current. */
+  reuse: number[];
+  /** Imports that must be checked again, each with every reason. */
+  recompute: Array<{ importId: number; reasons: CorporateActionValidationRecheckReason[] }>;
+  reused: number;
+  recomputed: number;
+  blocked: number;
+  failed: number;
+  fullRecheck: boolean;
+}
+
+export interface CorporateActionValidationCheckpointResult {
+  recorded: number;
+  withoutResult: number;
+  totalCheckpoints: number;
+}
+
 export interface CorporateActionOfficialTermsPreviewInput {
   expectedDatabasePath: string;
   importId: number;
@@ -3369,6 +3403,8 @@ export interface DesktopBridgeApi {
   /** CA-02C: read-only review of dates that differ between an instrument's price histories. */
   previewCorporateActionMixedHistory(input: CorporateActionMixedHistoryInput): Promise<CorporateActionMixedHistoryResult>;
   previewCorporateActionOfficialTerms(input: CorporateActionOfficialTermsPreviewInput): Promise<CorporateActionOfficialTermsPreview>;
+  planCorporateActionValidation(input: CorporateActionValidationPlanInput): Promise<CorporateActionValidationPlan>;
+  recordCorporateActionValidationCheckpoints(input: Omit<CorporateActionValidationPlanInput, 'fullRecheck'>): Promise<CorporateActionValidationCheckpointResult>;
   /** CA-02C: save a reviewed read-time mapping. Stored price files are never changed. */
   applyCorporateActionMixedHistoryMap(input: CorporateActionMixedHistoryApplyInput): Promise<CorporateActionMixedHistoryResult>;
   /** CA-02C: remove the mapping and read the histories as before. */

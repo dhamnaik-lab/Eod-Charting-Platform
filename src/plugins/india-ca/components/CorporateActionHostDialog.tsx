@@ -2213,7 +2213,12 @@ function UnifiedCorporateActions({
     restorePendingReview();
   }, [activeDatabasePath]);
 
+  // CA-06: unchanged local EOD checks are reused. "Full recheck" sets this
+  // for one run, which then checks every pending action again.
+  const officialFullRecheckRef = useRef(false);
   const loadAndPrepareOfficialImports = async () => {
+    const fullRecheck = typeof officialFullRecheckRef !== "undefined" && officialFullRecheckRef.current;
+    if (typeof officialFullRecheckRef !== "undefined") officialFullRecheckRef.current = false;
     if (!api || officialOperationRunningRef.current || (typeof officialApprovalPreparingRef !== "undefined" && officialApprovalPreparingRef.current)) return;
     pendingReviewRef.current = null;
     officialOperationRunningRef.current = true;
@@ -2240,6 +2245,7 @@ function UnifiedCorporateActions({
     try {
       const result = await prepareCorporateActionPendingImports({
         api, shouldContinue, expectedDatabasePath: databasePath ?? '', explicitApprovalOnly: true,
+        validationReuse: fullRecheck ? 'full' : 'incremental',
         onProgress: (progress) => {
           if (shouldContinue()) setOfficialTaskProgress({ ...progress, startedAt });
         },
@@ -5389,7 +5395,7 @@ function UnifiedCorporateActions({
     progress={officialTaskProgress ? {startedAt:officialTaskProgress.startedAt,endedAt:officialTaskProgress.endedAt??null,
       completed:officialTaskProgress.completed??0,total:officialTaskProgress.total??null}:undefined} canCancel={officialCanCancelPreparation}
     onCancel={()=>{officialCancelPreparationRef.current=true;setOfficialCanCancelPreparation(false);}}
-    onFetch={()=>void fetchOfficialActions()} onValidate={()=>void (showingApprovedImports?loadOfficialImports():loadAndPrepareOfficialImports())}
+    onFetch={()=>void fetchOfficialActions()} onValidate={(fullRecheck)=>{officialFullRecheckRef.current=fullRecheck===true;void (showingApprovedImports?loadOfficialImports():loadAndPrepareOfficialImports())}}
     onClearFilters={clearActionFilters}
     onExchangeChange={value=>updateFetchExchangePreference(value as OfficialFetchExchangeSelection)}
     fetchDateMode={fetchDateMode}

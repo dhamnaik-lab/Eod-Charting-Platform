@@ -21,6 +21,8 @@ import {
 } from '../workflow/corporateActionAutoApprovalSettings';
 
 const APPROVED_VALIDATION_BATCH_SIZE = 500;
+/** CA-06: the backend plans and records at most 1000 imports per call. */
+const VALIDATION_PLAN_BATCH_SIZE = 500;
 
 type CorporateActionImportOperationsApi = Pick<
   DesktopApi,
@@ -120,6 +122,20 @@ export interface CorporateActionPendingPreparationResult {
   errors: CorporateActionPendingPreparationError[];
   complete: boolean;
   message: string;
+  /** CA-06: how many stored local EOD checks were reused or run again. Absent when reuse was not used. */
+  validationReuse?: CorporateActionValidationReuseSummary;
+}
+
+export interface CorporateActionValidationReuseSummary {
+  mode: 'incremental' | 'full';
+  reused: number;
+  recomputed: number;
+  /** Checked again because an input could not be read or trusted. */
+  blocked: number;
+  failed: number;
+  checkpointsRecorded: number;
+  /** Reuse was requested but the plan could not be read, so everything was checked. */
+  planUnavailable: boolean;
 }
 
 type CorporateActionPendingPreparationApi = Pick<
@@ -130,7 +146,8 @@ type CorporateActionPendingPreparationApi = Pick<
   | 'runCorporateActionScan'
   | 'autoApproveCorporateActionImports'
   | 'getSetting'
-> & Partial<Pick<DesktopApi, 'refreshCorporateActionImportClassifications' | 'syncCorporateActionInformationalClosures' | 'getCorporateActionImportsByIds'>>;
+> & Partial<Pick<DesktopApi, 'refreshCorporateActionImportClassifications' | 'syncCorporateActionInformationalClosures' | 'getCorporateActionImportsByIds'
+  | 'planCorporateActionValidation' | 'recordCorporateActionValidationCheckpoints' | 'listCorporateActionScanResults'>>;
 
 export interface PrepareCorporateActionPendingImportsInput {
   api: CorporateActionPendingPreparationApi;
@@ -144,6 +161,13 @@ export interface PrepareCorporateActionPendingImportsInput {
    * explicitly; omitting the flag fails closed (AUD-B-02, Wave 6a).
    */
   explicitApprovalOnly?: boolean;
+  /**
+   * CA-06. `incremental` reuses stored local EOD checks whose inputs are
+   * unchanged and checks the rest. `full` checks everything again and records
+   * fresh checkpoints. Omitted keeps the earlier behaviour: check everything,
+   * record nothing. Approval is rechecked in the backend in every mode.
+   */
+  validationReuse?: 'incremental' | 'full';
 }
 
 export class CorporateActionPendingPreparationStaleError extends Error {
@@ -425,6 +449,7 @@ export async function prepareCorporateActionPendingImports({
   pageSize,
   expectedDatabasePath,
   explicitApprovalOnly: explicitApprovalOnlyInput,
+  validationReuse: validationReuseMode,
 }: PrepareCorporateActionPendingImportsInput): Promise<CorporateActionPendingPreparationResult> {
   const explicitApprovalOnly = explicitApprovalOnlyInput ?? false;
   const legacyAutoApprovalRequested = explicitApprovalOnlyInput === false;
@@ -563,8 +588,55 @@ export async function prepareCorporateActionPendingImports({
     ? validationIds
     : refreshedRows.filter(isValidationTarget).map((row) => row.id);
   const validationRows: CorporateActionScanResultRow[] = [];
-  let validated = 0;
-  for (const batch of chunkIds(scanIds, PENDING_VALIDATION_BATCH_SIZE)) {
+  // CA-06: reuse stored checks whose inputs are unchanged. Any doubt, any
+  // missing stored row and any plan failure falls back to checking again.
+  const canReuse = validationReuseMode != null && explicitApprovalOnly && expectedDatabasePath.trim() !== ''
+    && api.planCorporateActionValidation != null && api.recordCorporateActionValidationCheckpoints != null
+    && api.listCorporateActionScanResults != null;
+  const reuseSummary: CorporateActionValidationReuseSummary | undefined = canReuse ? {
+    mode: validationReuseMode!, reused: 0, recomputed: 0, blocked: 0, failed: 0, checkpointsRecorded: 0, planUnavailable: false,
+  } : undefined;
+  const reusedIds = new Set<number>();
+  if (reuseSummary && validationReuseMode === 'incremental' && scanIds.length > 0) {
+    emitPreparationProgress(onProgress, {
+      stage: 'validating', completed: 0, total: scanIds.length,
+      message: `Finding which of ${scanIds.length} local EOD checks are still current...`,
+    });
+    try {
+      for (const batch of chunkIds(scanIds, VALIDATION_PLAN_BATCH_SIZE)) {
+        assertPreparationCurrent(shouldContinue);
+        const plan = await api.planCorporateActionValidation!({ expectedDatabasePath, importIds: batch, fullRecheck: false });
+        assertPreparationCurrent(shouldContinue);
+        reuseSummary.blocked += plan.blocked;
+        reuseSummary.failed += plan.failed;
+        const wanted = new Set(plan.reuse.filter(id => batch.includes(id)));
+        for (const part of chunkIds([...wanted], APPROVED_VALIDATION_BATCH_SIZE)) {
+          const stored = await api.listCorporateActionScanResults!({ importIds: part });
+          assertPreparationCurrent(shouldContinue);
+          for (const row of stored.results) {
+            const id = row.corporateActionImportId;
+            // A stored row that cannot be found is simply checked again.
+            if (id != null && wanted.has(id) && !reusedIds.has(id)) {
+              reusedIds.add(id);
+              validationRows.push(row);
+            }
+          }
+        }
+      }
+    } catch (error) {
+      if (error instanceof CorporateActionPendingPreparationStaleError) throw error;
+      // Nothing is reused when the plan is unavailable.
+      reusedIds.clear();
+      validationRows.length = 0;
+      reuseSummary.planUnavailable = true;
+    }
+    reuseSummary.reused = reusedIds.size;
+  }
+  const idsToCheck = scanIds.filter(id => !reusedIds.has(id));
+  if (reuseSummary) reuseSummary.recomputed = idsToCheck.length;
+  const checkedWithoutError: number[] = [];
+  let validated = reusedIds.size;
+  for (const batch of chunkIds(idsToCheck, PENDING_VALIDATION_BATCH_SIZE)) {
     assertPreparationCurrent(shouldContinue);
     emitPreparationProgress(onProgress, {
       stage: 'validating',
@@ -583,6 +655,7 @@ export async function prepareCorporateActionPendingImports({
         );
         for (const row of fresh) rowsById.set(row.id, row);
       }
+      checkedWithoutError.push(...batch);
     } catch (error) {
       if (error instanceof CorporateActionPendingPreparationStaleError) throw error;
       const message = error instanceof Error ? error.message : 'Corporate Action EOD validation failed.';
@@ -592,8 +665,22 @@ export async function prepareCorporateActionPendingImports({
     const failed = errors.filter((error) => error.stage === 'validating').length;
     emitPreparationProgress(onProgress, {
       stage: 'validating', completed: validated, total: scanIds.length,
-      message: `Local EOD checks returned: ${validated}/${scanIds.length}; ${failed} could not be checked.`,
+      message: `Local EOD checks returned: ${validated}/${scanIds.length}; ${failed} could not be checked.`
+        + (reusedIds.size > 0 ? ` ${reusedIds.size} unchanged check(s) reused.` : ''),
     });
+  }
+  // Record what was just checked so an unchanged import is not checked again.
+  // A failure here only means the next run checks those imports again.
+  if (reuseSummary && checkedWithoutError.length > 0) {
+    try {
+      for (const batch of chunkIds(checkedWithoutError, VALIDATION_PLAN_BATCH_SIZE)) {
+        assertPreparationCurrent(shouldContinue);
+        const recorded = await api.recordCorporateActionValidationCheckpoints!({ expectedDatabasePath, importIds: batch });
+        reuseSummary.checkpointsRecorded += recorded.recorded;
+      }
+    } catch (error) {
+      if (error instanceof CorporateActionPendingPreparationStaleError) throw error;
+    }
   }
 
   const rowErrorIds = new Set(errors.flatMap((entry) => (entry.importId == null ? [] : [entry.importId])));
@@ -677,7 +764,10 @@ export async function prepareCorporateActionPendingImports({
       (blockedCount > 0
         ? `Prepared ${finalRows.length} row(s) from the pending queue. ${autoApprovalSummary}. ${blockedCount} row(s) are blocked because a required check failed.`
         : `Prepared ${finalRows.length} row(s) from the pending queue. ${autoApprovalSummary}; review the remaining actions and use the existing manual Apply controls where appropriate.`)
-        + closureSummary,
+        + closureSummary
+        + (reuseSummary ? ` Local EOD checks: ${reuseSummary.reused} reused, ${reuseSummary.recomputed} checked again${
+          reuseSummary.planUnavailable ? ' (saved checks could not be read, so all were checked)' : ''}.` : ''),
+    validationReuse: reuseSummary,
   };
 }
 

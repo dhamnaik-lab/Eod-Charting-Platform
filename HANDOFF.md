@@ -1,3 +1,12 @@
+## Corporate Actions CA-06: incremental validation and performance — 22 December 2026 IST
+
+- **Resume point:** [CA-06](docs/changes/2026-12-22_IST_CA_06.md) is implemented on branch `claude/ca-06-incremental-validation`, stacked on `claude/ca-05-rights-demerger`, as a draft pull request. Not merged. See the [progress table](docs/changes/2026-12-22_IST_CA_PROGRESS.md).
+- **What changed:** dependency rules `CA_VALIDATION_DEPENDENCY_V1`, commands `plan_corporate_action_validation` (read-only) and `record_corporate_action_validation_checkpoints` (one `settings` row), Load & Validate reusing unchanged local EOD checks, and a Full recheck button. Approval is still rechecked in the backend. No schema change.
+- **Measured (generated dataset, release build, Linux cloud workspace):** 1,000 notices cold 45.903 s, warm 0.257 s, one new quotation 0.343 s. The actual database is not measured.
+- **Backup:** none under `backups/` (Linux cloud workspace). Recovery: Full recheck, delete the checkpoint row, or revert the commit.
+- **Checks:** on the pull request.
+- **Next:** CA-07 simplified user workflow.
+
 ## Corporate Actions CA-05: rights and demerger verification — 22 December 2026 IST
 
 - **Resume point:** [CA-05](docs/changes/2026-12-22_IST_CA_05.md) is implemented on branch `claude/ca-05-rights-demerger`, stacked on `claude/ca-04-dividend-verification`, as a draft pull request. Not merged. See the [progress table](docs/changes/2026-12-22_IST_CA_PROGRESS.md).

@@ -10,8 +10,8 @@ One table for the whole workstream. Update it with every phase. Statuses: Pendin
 | CA-02C | Mixed price files and ownership | `claude/ca-02c-mixed-history` (stacked on CA-02B) | #312 (draft) | Automated tests passed · Windows acceptance pending | [report](2026-12-22_IST_CA_02C.md) |
 | CA-03 | Resilient adjusted synchronization | `claude/ca-03-resilient-sync` (stacked on CA-02C) | #313 (draft) | Automated tests passed · Windows acceptance pending | [report](2026-12-22_IST_CA_03.md) |
 | CA-04 | Dividend verification framework | `claude/ca-04-dividend-verification` (stacked on CA-03) | #314 (draft) | Automated tests passed · Owner decision required before any route is enabled · Windows acceptance pending | [report](2026-12-22_IST_CA_04.md) |
-| CA-05 | Rights and demerger verification | `claude/ca-05-rights-demerger` (stacked on CA-04) | draft, number in the pull request list | Automated tests passed · Owner decision required on acceptable evidence · Windows acceptance pending | [report](2026-12-22_IST_CA_05.md) |
-| CA-06 | Incremental validation | — | — | Pending | — |
+| CA-05 | Rights and demerger verification | `claude/ca-05-rights-demerger` (stacked on CA-04) | #315 (draft) | Automated tests passed · Owner decision required on acceptable evidence · Windows acceptance pending | [report](2026-12-22_IST_CA_05.md) |
+| CA-06 | Incremental validation and performance | `claude/ca-06-incremental-validation` (stacked on CA-05) | draft, number in the pull request list | Automated tests passed · Windows acceptance pending | [report](2026-12-22_IST_CA_06.md) |
 | CA-07 | Simplified workflow and recovery | — | — | Pending | — |
 | CA-08 | Windows acceptance document for Codex | — | — | Pending | — |
 
@@ -28,6 +28,7 @@ One table for the whole workstream. Update it with every phase. Statuses: Pendin
 
 - CA-02A: show identity in Details through the list read; accept "official notice captured on or before its ex-date is dated proof".
 - CA-02B: accept the 7-day window limit and the 20% terms band as reporting thresholds.
+- CA-06: accept reuse of unchanged checks as the default for Load & Validate, with the 7-day limit and the Full recheck button.
 - CA-05: the five rights and demerger decisions listed in the CA-05 report.
 - CA-04: the five dividend decisions listed in the CA-04 report. B1 deferral stays until then.
 - CA-03: accept that leftover adjusted files are kept when the instrument list is empty or a run stops early.
