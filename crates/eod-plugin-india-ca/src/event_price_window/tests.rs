@@ -394,3 +394,45 @@ fn results_and_fingerprint_are_stable_across_order_and_restart() {
     changed[1].close = 208.0;
     assert_ne!(first.route_fingerprint, build(changed).route_fingerprint);
 }
+
+#[test]
+fn observed_coverage_names_the_missing_side_without_proving_anything() {
+    let run = |bars: Vec<Quotation>| {
+        let result = case(
+            Some("530701"),
+            "AVENIQUE",
+            "2026-12-11",
+            vec![],
+            Some("AVENIQUE"),
+            terms(Some(7.0)),
+            bars,
+        );
+        // No dated evidence: the bars are shown but never owned or used.
+        assert_eq!(result.status, Status::MissingIdentificationEvidence);
+        assert!(result.previous.is_none() && result.ex.is_none());
+        result.observed_coverage.unwrap()
+    };
+    let later = run(vec![
+        q("530701", "2019-02-18", 5.0, 5.0),
+        q("AVENIQUE", "2026-12-10", 90.0, 92.0),
+    ]);
+    assert_eq!(later.latest_before.as_deref(), Some("2026-12-10"));
+    assert_eq!(later.earliest_after, None);
+    assert!(!later.needs_earlier && later.needs_later);
+
+    let both = run(vec![
+        q("530701", "2026-12-03", 90.0, 92.0),
+        q("AVENIQUE", "2026-12-19", 13.0, 13.0),
+    ]);
+    assert!(
+        both.needs_earlier && both.needs_later,
+        "outside the gap limit"
+    );
+    let near = run(vec![
+        q("AVENIQUE", "2026-12-10", 90.0, 92.0),
+        q("AVENIQUE", "2026-12-11", 13.0, 13.0),
+    ]);
+    assert!(!near.needs_earlier && !near.needs_later);
+    let none = run(vec![]);
+    assert!(none.needs_earlier && none.needs_later && none.latest_before.is_none());
+}

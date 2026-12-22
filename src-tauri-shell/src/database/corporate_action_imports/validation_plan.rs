@@ -19,7 +19,7 @@ const MAX_CHECKPOINTS: usize = 50_000;
 const PRICE_WINDOW_DAYS: i64 = 15;
 /// Every rule set a stored result was computed under. A new version of any
 /// of them invalidates every checkpoint.
-const POLICY: &str = "CA_IMPORT_V1|CA_EVENT_DATE_IDENTITY_V1|CA_EVENT_PRICE_WINDOW_V1|CA_MIXED_HISTORY_V1|CA_DIVIDEND_ELIGIBILITY_V1|B1_DIVIDEND_DEFERRAL|CA_RIGHTS_TERMS_V1|CA_DEMERGER_EVIDENCE_V1|A1";
+const POLICY: &str = "CA_IMPORT_V1|CA_EVENT_DATE_IDENTITY_V2|CA_EVENT_PRICE_WINDOW_V1|CA_MIXED_HISTORY_V1|CA_DIVIDEND_ELIGIBILITY_V1|B1_DIVIDEND_DEFERRAL|CA_RIGHTS_TERMS_V1|CA_DEMERGER_EVIDENCE_V1|A1";
 
 #[derive(Clone, Debug, Default, serde::Serialize, serde::Deserialize)]
 struct Store {

@@ -506,3 +506,78 @@ fn canonical_basis_is_split_bonus_demerger_rights_without_dividends() {
     assert_eq!(report.symbols_written, 0);
     assert_eq!(coverage_state(folder, &connection, "AAA"), "FRESH");
 }
+
+/// The real TIL shape: one BSE code whose numeric row carries the partly paid
+/// ISIN. The identity error is raised while the instrument list is read.
+#[test]
+fn an_identity_conflict_in_the_instrument_list_blocks_only_that_instrument() {
+    let dir = tempfile::tempdir().unwrap();
+    let folder = dir.path();
+    let connection = setup_db(folder);
+    let bars = [(20240101, 50.0, 1_000), (20240102, 51.0, 1_100)];
+    for (exchange, symbol) in [
+        ("BSE", "505196"),
+        ("BSE", "TIL"),
+        ("BSE", "ZEE"),
+        ("NSE", "AAA"),
+    ] {
+        insert_instrument(&connection, exchange, symbol, 1);
+        write_raw_eod(folder, exchange, symbol, &bars);
+    }
+    connection
+        .execute_batch(
+            "UPDATE instruments SET isin='INE806C01018', bse_security_code='505196' WHERE symbol='TIL';
+             UPDATE instruments SET isin='IN9806C01016' WHERE symbol='505196';",
+        )
+        .unwrap();
+    let raw_before = raw_hashes(folder);
+    // An older adjusted file of the blocked instrument is kept, never pruned.
+    let kept = adjusted_eod_write_path(folder, "BSE", "TIL").unwrap();
+    fs::create_dir_all(kept.parent().unwrap()).unwrap();
+    fs::write(&kept, b"older").unwrap();
+
+    let status = get_adjusted_eod_status_for_folder(folder, &connection).unwrap();
+    assert_eq!(status.total_instruments, 4);
+    assert_eq!(status.synced_count, 0);
+    assert_eq!(status.stale_count, 1);
+    assert_eq!(status.missing_count, 3);
+    assert_eq!(status.orphan_count, 0);
+
+    let report = sync_adjusted_eod_for_folder(folder, &connection, false).unwrap();
+    assert_eq!(report.symbols_inspected, 4);
+    assert_eq!(report.symbols_written, 3);
+    assert_eq!(report.symbols_blocked, 1);
+    assert_eq!(report.symbols_stale, 1);
+    assert_eq!(report.symbols_missing, 0);
+    assert_eq!(report.symbols_not_processed, 0);
+    assert_eq!(report.orphans_removed, 0);
+    assert!(!report.stopped_early && !report.orphan_removal_suppressed);
+    assert_eq!(report.issues.len(), 1);
+    for issue in &report.issues {
+        assert_eq!(
+            (issue.exchange.as_str(), issue.state.as_str()),
+            ("BSE", "BLOCKED")
+        );
+        assert!(issue
+            .reason
+            .contains("Conflicting BSE security-code ISIN for 505196"));
+    }
+    assert!(kept.is_file());
+    let blocked = adjusted_eod_coverage_for_folder(folder, &connection, "BSE", "TIL").unwrap();
+    assert_eq!(blocked.state, "BLOCKED");
+    assert!(blocked.reason.unwrap().contains("505196"));
+
+    // Repeating it writes nothing, and the healthy instruments stay fresh.
+    let again = sync_adjusted_eod_for_folder(folder, &connection, false).unwrap();
+    assert_eq!((again.symbols_written, again.symbols_up_to_date), (0, 3));
+    assert_eq!(again.symbols_blocked, 1);
+
+    // Once the identity is settled the instrument is written like any other.
+    connection
+        .execute("UPDATE instruments SET isin=NULL WHERE symbol='505196'", [])
+        .unwrap();
+    let settled = sync_adjusted_eod_for_folder(folder, &connection, false).unwrap();
+    assert_eq!(settled.symbols_blocked, 0);
+    assert!(settled.symbols_written >= 1);
+    assert_eq!(raw_before, raw_hashes(folder));
+}
