@@ -55,6 +55,7 @@ export async function runCoreEodScannerBatch(
   const currentEndpointResults: ScannerResult[] = [];
   const alertTriggers: ScannerRunOutput['alertTriggers'] = [];
   const errors: string[] = [];
+  const unreadTargets: NonNullable<ScannerRunOutput['unreadTargets']> = [];
   let scannedSymbols = 0;
   let cancelled = false;
   const chartPatternExecutor = chartPatternDefinitions.length > 0 ? createChartPatternEvaluationExecutor() : null;
@@ -83,6 +84,7 @@ export async function runCoreEodScannerBatch(
         const bars = mapResultToContextBars(data, request.lookbackBars);
         if (bars.length < 2) {
           errors.push(`${target.exchange}:${target.symbol} has fewer than 2 completed bars.`);
+          unreadTargets.push({ exchange: target.exchange, symbol: target.symbol, reason: 'fewer than 2 completed bars' });
           continue;
         }
 
@@ -180,7 +182,9 @@ export async function runCoreEodScannerBatch(
           }
         }
       } catch (error) {
-        errors.push(`${target.exchange}:${target.symbol}: ${error instanceof Error ? error.message : 'Scan failed.'}`);
+        const reason = error instanceof Error ? error.message : 'Scan failed.';
+        errors.push(`${target.exchange}:${target.symbol}: ${reason}`);
+        unreadTargets.push({ exchange: target.exchange, symbol: target.symbol, reason });
       } finally {
         const symbolResults = results.slice(resultStart);
         if (adjustedResultPriceBasis) {
@@ -215,6 +219,7 @@ export async function runCoreEodScannerBatch(
     results,
     alertTriggers,
     errors,
+    ...(unreadTargets.length > 0 ? { unreadTargets } : {}),
     scannedSymbols,
     cancelled,
   };

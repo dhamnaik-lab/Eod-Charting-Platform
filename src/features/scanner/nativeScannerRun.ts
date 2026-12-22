@@ -1354,6 +1354,11 @@ export async function runNativeOrTypeScriptScannerBatch(
       ? evaluateScannerMatchEodAlertRules(alertClassification.scannerMatchRules, published)
       : ([] as EodAlertTrigger[]);
   const alertTriggers = [...hydratedBarAlerts, ...scannerMatchAlerts];
+  const unreadTargets = terminalState.diagnostics.flatMap((diagnostic) =>
+    diagnostic.target && (diagnostic.code === 'target-skipped' || diagnostic.code === 'target-error')
+      ? [{ exchange: diagnostic.target.exchange, symbol: diagnostic.target.symbol, reason: diagnostic.message }]
+      : [],
+  );
   return {
     results: published,
     alertTriggers,
@@ -1361,6 +1366,7 @@ export async function runNativeOrTypeScriptScannerBatch(
     errors: terminalState.diagnostics
       .filter((diagnostic) => diagnostic.code !== 'target-notice')
       .map((diagnostic) => diagnostic.message),
+    ...(unreadTargets.length > 0 ? { unreadTargets } : {}),
     scannedSymbols: counts ? counts.targets : completed > 0 ? completed : total,
     cancelled,
     backend: 'native',

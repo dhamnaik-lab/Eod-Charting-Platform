@@ -1,3 +1,12 @@
+## Scanner Phase 1: alerts you can trust — 22 December 2026 IST
+
+- **Resume point:** implemented on branch `claude/scanner-phase1-alerts` as a draft pull request against `main`. Not merged. Full details: [change record](docs/changes/2026-12-22_IST_SCN_PHASE1_ALERTS.md).
+- **Fixed:** line alerts older than the look-back read the wrong price; an open Alert Manager, Application Settings or Chart Settings window undid newer alert changes; "Run alert scan" skipped alerts on symbols that were not chosen; the pattern stage help text.
+- **Affected paths:** `src/features/alerts/` (new `alertScanPlan.ts`, `lineAlertHistory.ts`, `useAlertSettings.ts`), `src/features/app/appSettingsService.ts` and `settingsDraftMerge.ts`, `ScannerWindow.tsx`, `AlertManagerWindow.tsx`, `ChartSettingsDialog.tsx`, `SettingsDialog.tsx`, `src-tauri-shell/src/native_scanner/bar_alerts.rs`.
+- **Backup:** none under `backups/` (Linux cloud workspace). Recovery: revert the commit.
+- **Checks:** typecheck, all renderer tests and the native scanner Rust tests PASS in the cloud workspace. No Windows run.
+- **Remaining acceptance:** the four Windows checks in the change record.
+
 ## Sidebar default width and watchlist clipping (PR #322) — 22 December 2026 IST
 
 - **Resume point:** merged (`main @ 68113195`) and accepted on screen on the actual database and profile in portable build `20261222.130637`. Nothing is in progress. Full details: [change record](docs/changes/2026-12-22_IST_SIDEBAR_DEFAULT_WIDTH_PR322.md).

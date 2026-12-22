@@ -33,7 +33,7 @@ import {
   type EodAlertFrequency,
   type EodAlertRule,
 } from '@/features/alerts/eodAlerts';
-import { readAppSettings, writeAppSettings, type AppSettings } from '@/features/app/appSettingsService';
+import { useAlertSettings } from '@/features/alerts/useAlertSettings';
 import { ColorToolbox } from '@/components/common/ColorToolbox';
 
 type SettingsSection = 'Symbol' | 'Axis value labels' | 'Scales and lines' | 'Canvas' | 'Alerts' | 'Events';
@@ -718,52 +718,25 @@ function AlertsSettings({
 }: {
   instrument: InstrumentKey | null;
 }) {
-  const [settings, setSettings] = useState<AppSettings | null>(null);
-  const [status, setStatus] = useState('Loading alert rules...');
-
-  useEffect(() => {
-    let cancelled = false;
-    readAppSettings()
-      .then((nextSettings) => {
-        if (cancelled) {
-          return;
-        }
-        setSettings(nextSettings);
-        setStatus('');
-      })
-      .catch((error) => {
-        if (!cancelled) {
-          setStatus(error instanceof Error ? error.message : 'Failed to load alert rules.');
-        }
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, []);
+  const { settings, loadError, changeRules } = useAlertSettings(true);
+  const [message, setMessage] = useState('');
+  const status = loadError || (settings ? message : 'Loading alert rules...');
 
   const chartRules = useMemo(
     () => (settings?.eodAlertRules ?? []).filter((rule) => isRuleForInstrument(rule, instrument)),
     [settings?.eodAlertRules, instrument],
   );
 
-  const saveRules = async (rules: EodAlertRule[], message: string) => {
-    if (!settings) {
-      return;
-    }
-    const nextSettings = { ...settings, eodAlertRules: rules };
-    setSettings(nextSettings);
-    setStatus(message);
-    await writeAppSettings(nextSettings);
-  };
-
   const updateRule = async (ruleId: string, patch: Partial<EodAlertRule>) => {
     const now = new Date().toISOString();
-    await saveRules(
-      (settings?.eodAlertRules ?? []).map((rule) =>
-        rule.id === ruleId ? { ...rule, ...patch, updatedAt: now } : rule,
-      ),
-      'Alert rule updated.',
-    );
+    setMessage('Alert rule updated.');
+    try {
+      await changeRules((rules) =>
+        rules.map((rule) => (rule.id === ruleId ? { ...rule, ...patch, updatedAt: now } : rule)),
+      );
+    } catch (error) {
+      setMessage(error instanceof Error ? error.message : 'Failed to save alert rules.');
+    }
   };
 
   return (

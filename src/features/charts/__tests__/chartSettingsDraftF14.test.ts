@@ -144,6 +144,7 @@ describe('F-14 Chart Settings draft', () => {
     expect(chartSettingsCall).toMatch(/if \(chartError\) return chartError;[\s\S]*if \(changes\.showVolume !== undefined\)/);
     expect(chartSettingsCall).toContain('setChartSettingsDialogOpen(false)');
     expect(chartSettingsCall).toContain('onAutoFitPriceScale={() => runForChart');
-    expect(dialog).toContain('await writeAppSettings(nextSettings)');
+    // Alert edits save on their own, on top of the rules saved at that moment.
+    expect(dialog).toContain('await changeRules((rules) =>');
   });
 });

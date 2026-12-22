@@ -110,6 +110,8 @@ export interface ScannerRunOutput {
   results: ScannerResult[];
   alertTriggers: EodAlertTrigger[];
   errors: string[];
+  /** Symbols that could not be checked, with the reason. Left out when every symbol was read. */
+  unreadTargets?: Array<{ exchange: string; symbol: string; reason: string }>;
   scannedSymbols: number;
   cancelled: boolean;
 }

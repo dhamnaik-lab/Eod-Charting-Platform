@@ -40,6 +40,15 @@ import {
   type EodAlertRule,
   type EodAlertTrigger,
 } from '@/features/alerts/eodAlerts';
+import {
+  describeUncheckedAlert,
+  findRulesOnUnreadSymbols,
+  formatAlertScanCoverage,
+  mergeAlertScanOutputs,
+  planAlertScan,
+  type AlertScanPass,
+} from '@/features/alerts/alertScanPlan';
+import { checkLineAlertsBeyondLookback } from '@/features/alerts/lineAlertHistory';
 import { getActiveChartTab, useChartStore } from '@/store/chartStore';
 import { timeframeToShowDailyResult } from '@/features/charts/intradayChartToolRules';
 import { useUiStore } from '@/store/uiStore';
@@ -1669,8 +1678,21 @@ export function ScannerWindow() {
         finalResults = mergeCachedAndFreshResults(cachedResults, finalResults);
       }
 
-      const allAlertTriggers =
-        stageAlertTriggers.length > 0 ? [...output.alertTriggers, ...stageAlertTriggers] : output.alertTriggers;
+      // Lines that start before the look-back are checked on their own symbol's older bars.
+      const lineAlerts = await checkLineAlertsBeyondLookback(api, {
+        ...scannerRequest,
+        targets: output.cancelled ? [] : targets,
+      });
+      if (databaseGuard.changed) {
+        setResults([]);
+        setStatus('Scan cancelled because the active database changed. Results were discarded.');
+        return;
+      }
+      finalErrors = [
+        ...finalErrors,
+        ...lineAlerts.notChecked.map(({ rule, reason }) => describeUncheckedAlert(rule, reason)),
+      ];
+      const allAlertTriggers = [...output.alertTriggers, ...lineAlerts.alertTriggers, ...stageAlertTriggers];
       setResults(finalResults);
       setAlertTriggers(allAlertTriggers);
       setActiveAlertReviewTab('latest');
@@ -1768,21 +1790,24 @@ export function ScannerWindow() {
         return;
       }
 
-      const alertScannerIds = getScannerIdsForAlertRules(enabledAlertRules, allScannerIds);
-
-      const targets = await resolveScannerTargets(api, {
+      const universeTargets = await resolveScannerTargets(api, {
         exchange,
         universeSource,
         activeInstrument,
         selectedWatchlists,
         maxSymbols,
       });
-      if (targets.length === 0) {
-        setStatus('No symbols available for the selected alert scan universe.');
+      // An alert on one symbol is checked on that symbol whatever universe is chosen here.
+      const plan = planAlertScan(enabledAlertRules, universeTargets);
+      const passes = [plan.universe, plan.ownSymbols].filter((pass): pass is AlertScanPass => pass !== null);
+      if (passes.length === 0) {
+        setErrors(plan.notChecked.map(({ rule, reason }) => describeUncheckedAlert(rule, reason)));
+        setStatus('Run alert scan has nothing to check: see the data warnings for each alert.');
         return;
       }
+      const symbolCount = passes.reduce((sum, pass) => sum + pass.targets.length, 0);
 
-      setStatus(`Running alert scan on ${targets.length} symbol${targets.length === 1 ? '' : 's'}...`);
+      setStatus(`Running alert scan on ${symbolCount} symbol${symbolCount === 1 ? '' : 's'}...`);
       const scannedAt = new Date().toISOString();
       const shouldCancel = () => cancelRequestedRef.current || databaseGuard.changed;
       const onAlertProgress = ({
@@ -1804,53 +1829,76 @@ export function ScannerWindow() {
         setLookbackPreset(getLookbackPresetValue(effectiveAlertLookbackBars));
       }
       const alertPriceBasis = priceBasis;
-      const alertRequest = {
-        targets,
-        scannerIds: alertScannerIds,
-        lookbackBars: effectiveAlertLookbackBars,
-        toDate: toDate || null,
-        priceBasis: alertPriceBasis,
-        ...(alertPriceBasis === 'adjusted'
-          ? { includeDividendAdjustments: false, includeRightsAdjustments: true }
-          : {}),
-        databasePath: scanDatabasePath,
-        alertRules: enabledAlertRules,
-        shouldCancel,
-        onProgress: onAlertProgress,
+      const runAlertPass = async (pass: AlertScanPass) => {
+        const alertScannerIds = getScannerIdsForAlertRules(pass.rules, allScannerIds);
+        const alertRequest = {
+          targets: pass.targets,
+          scannerIds: alertScannerIds,
+          lookbackBars: effectiveAlertLookbackBars,
+          toDate: toDate || null,
+          priceBasis: alertPriceBasis,
+          ...(alertPriceBasis === 'adjusted'
+            ? { includeDividendAdjustments: false, includeRightsAdjustments: true }
+            : {}),
+          databasePath: scanDatabasePath,
+          alertRules: pass.rules,
+          shouldCancel,
+          onProgress: onAlertProgress,
+        };
+        const useNativeAlertBackend =
+          nativeScannerEnabled && canRunAlertScanNatively(alertScannerIds, pass.rules, effectiveAlertLookbackBars);
+        activeNativeRunDatabaseRef.current = useNativeAlertBackend ? scanDatabasePath : null;
+        const output = useNativeAlertBackend
+          ? await runNativeOrTypeScriptScannerBatch(
+              {
+                ...alertRequest,
+                evaluateHistory: false,
+                expectedDatabasePath: scanDatabasePath,
+                getActiveDatabasePath: () =>
+                  useChartStore.getState().snapshot?.activeDatabasePath ?? null,
+              },
+              {
+                runTypeScript: () => runCoreEodScannerBatch(api, alertRequest),
+              },
+            )
+          : await runCoreEodScannerBatch(api, alertRequest);
+        // Lines that start before the look-back are checked on their own symbol's older bars.
+        const lineAlerts = await checkLineAlertsBeyondLookback(api, {
+          ...alertRequest,
+          targets: output.cancelled ? [] : pass.targets,
+        });
+        return {
+          output: { ...output, alertTriggers: [...output.alertTriggers, ...lineAlerts.alertTriggers] },
+          notChecked: [...findRulesOnUnreadSymbols(pass.rules, output.unreadTargets), ...lineAlerts.notChecked],
+        };
       };
-      const useNativeAlertBackend =
-        nativeScannerEnabled && canRunAlertScanNatively(alertScannerIds, enabledAlertRules, effectiveAlertLookbackBars);
-      if (useNativeAlertBackend) activeNativeRunDatabaseRef.current = scanDatabasePath;
-      const output = useNativeAlertBackend
-        ? await runNativeOrTypeScriptScannerBatch(
-            {
-              ...alertRequest,
-              evaluateHistory: false,
-              expectedDatabasePath: scanDatabasePath,
-              getActiveDatabasePath: () =>
-                useChartStore.getState().snapshot?.activeDatabasePath ?? null,
-            },
-            {
-              runTypeScript: () => runCoreEodScannerBatch(api, alertRequest),
-            },
-          )
-        : await runCoreEodScannerBatch(api, alertRequest);
 
-      if (
-        useNativeAlertBackend &&
-        useChartStore.getState().snapshot?.activeDatabasePath !== scanDatabasePath
-      ) {
-        cancelRequestedRef.current = true;
-        setStatus('Native alert scan cancelled because the active database changed.');
-        return;
+      const outputs: Array<Awaited<ReturnType<typeof runAlertPass>>['output']> = [];
+      const notChecked = [...plan.notChecked];
+      for (const pass of passes) {
+        if (shouldCancel()) break;
+        try {
+          const outcome = await runAlertPass(pass);
+          outputs.push(outcome.output);
+          notChecked.push(...outcome.notChecked);
+        } catch (error) {
+          // The other pass still counts; these alerts are listed as not checked.
+          const reason = error instanceof Error ? error.message : 'the scan failed';
+          pass.rules.forEach((rule) => notChecked.push({ rule, reason }));
+        }
       }
+      const output = mergeAlertScanOutputs(outputs);
+
       if (databaseGuard.changed) {
         setStatus('Alert scan cancelled because the active database changed. Results were discarded.');
         return;
       }
       setAlertTriggers(output.alertTriggers);
       setActiveAlertReviewTab('latest');
-      setErrors(output.errors);
+      setErrors([
+        ...output.errors,
+        ...notChecked.map(({ rule, reason }) => describeUncheckedAlert(rule, reason)),
+      ]);
       if (output.alertTriggers.length > 0) {
         // Read settings again so changes made during the scan are not overwritten.
         const latestSettings = await readAppSettings();
@@ -1874,7 +1922,13 @@ export function ScannerWindow() {
         setAlertHistory(nextAlertHistory);
       }
       setActiveSection('alerts');
-      setStatus(formatAlertScanCompletionStatus(output, targets.length));
+      const summary = formatAlertScanCompletionStatus(output, symbolCount);
+      const coverage = formatAlertScanCoverage({
+        enabledRuleCount: enabledAlertRules.length,
+        notCheckedRuleIds: new Set(notChecked.map(({ rule }) => rule.id)),
+        ownSymbolCount: plan.ownSymbols?.targets.length ?? 0,
+      });
+      setStatus(output.cancelled ? summary : `${summary} ${coverage}`);
     } catch (error) {
       setStatus(error instanceof Error ? error.message : 'Alert scan failed.');
     } finally {
@@ -3844,7 +3898,7 @@ export function ScannerWindow() {
                   Add alert
                 </button>
                 <span>
-                  Fires when a chart pattern changes stage on the latest completed bar. Checked by the Daily Scan, or by a normal scan on the Run tab that includes chart patterns. Run alert scan does not check it.
+                  Fires when a chart pattern changes stage on the latest completed bar. Checked by the Daily Scan, or by a normal scan on the Run tab that includes chart patterns. Retest, Target Reached and Failed need Search Mode “Historical matches” on the Run tab, because latest-bar scans do not follow a pattern after its breakout. Run alert scan does not check it.
                 </span>
               </div>
 

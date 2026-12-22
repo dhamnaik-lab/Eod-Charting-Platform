@@ -7,9 +7,10 @@ import {
   browseAppProfileDirectory,
   readAppSettings,
   readExchangeChoices,
-  writeAppSettings,
+  updateAppSettings,
   type AppSettings,
 } from '@/features/app/appSettingsService';
+import { mergeSettingsDraft } from '@/features/app/settingsDraftMerge';
 import {
   APP_THEME_SELECT_OPTIONS,
   applyAppTheme,
@@ -165,6 +166,8 @@ export function SettingsDialog() {
   const [availableBackends, setAvailableBackends] = useState<string[]>([]);
   const [availableExchanges, setAvailableExchanges] = useState<string[]>([]);
   const [settings, setSettings] = useState<AppSettings | null>(null);
+  /** What `settings` looked like when it was loaded, so Save writes only what was changed here. */
+  const [savedSettings, setSavedSettings] = useState<AppSettings | null>(null);
   const uiDensity = useUiPreference('uiDensity');
   const [loadedTheme, setLoadedTheme] = useState<AppThemeSelectionId | null>(null);
   const [databaseDefaultPriceMode, setDatabaseDefaultPriceMode] =
@@ -216,6 +219,7 @@ export function SettingsDialog() {
       void Promise.all([readAppSettings(), readDatabaseDefaultPriceMode()])
         .then(([nextSettings, nextDatabaseDefaultPriceMode]) => {
           setSettings(nextSettings);
+          setSavedSettings(nextSettings);
           setLoadedTheme(nextSettings.theme);
           setCurrentTheme(resolveAppTheme(nextSettings.theme));
           applyAppTheme(nextSettings.theme);
@@ -357,25 +361,29 @@ export function SettingsDialog() {
     setBusy(true);
     setStatus('Saving settings...');
     try {
-      await writeAppSettings(settings);
+      const saved = await updateAppSettings((latest) =>
+        mergeSettingsDraft(savedSettings ?? latest, settings, latest),
+      );
+      setSavedSettings(saved);
+      setSettings((current) => (current ? mergeSettingsDraft(settings, current, saved) : saved));
       if (activeDatabasePath) {
         await writeDatabaseDefaultPriceMode(databaseDefaultPriceMode);
       }
-      setCurrentTheme(resolveAppTheme(settings.theme));
-      applyAppTheme(settings.theme);
+      setCurrentTheme(resolveAppTheme(saved.theme));
+      applyAppTheme(saved.theme);
       setCustomChartColors(
-        settings.chartColorsCustomized === false
+        saved.chartColorsCustomized === false
           ? null
           : {
-              candleUp: settings.candleUpColor,
-              candleDown: settings.candleDownColor,
-              wickUp: settings.candleUpColor,
-              wickDown: settings.candleDownColor,
-              gridLine: settings.gridColor,
-              crosshair: settings.crosshairColor,
+              candleUp: saved.candleUpColor,
+              candleDown: saved.candleDownColor,
+              wickUp: saved.candleUpColor,
+              wickDown: saved.candleDownColor,
+              gridLine: saved.gridColor,
+              crosshair: saved.crosshairColor,
             },
       );
-      setLoadedTheme(settings.theme);
+      setLoadedTheme(saved.theme);
       const databasePriceModeChanged =
         activeDatabasePath && loadedDatabaseDefaultPriceMode !== databaseDefaultPriceMode;
       setLoadedDatabaseDefaultPriceMode(databaseDefaultPriceMode);

@@ -1,3 +1,9 @@
+## Scanner Phases 1 to 4 — 22 December 2026 IST
+
+- **Completed:** Phase 1, alerts you can trust ([change record](docs/changes/2026-12-22_IST_SCN_PHASE1_ALERTS.md)), as a draft pull request.
+- **Running:** Phases 2 to 4, each on its own branch stacked on the one before it.
+- **Next:** pull, build and check each branch on Windows. Merging waits for the owner's approval.
+
 ## Sidebar default width and watchlist clipping (PR #322) — 22 December 2026 IST
 
 - **Completed:** merged on `main @ 68113195` and accepted on screen in portable build `20261222.130637`. See the [change record](docs/changes/2026-12-22_IST_SIDEBAR_DEFAULT_WIDTH_PR322.md).
