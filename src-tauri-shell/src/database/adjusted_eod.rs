@@ -334,8 +334,13 @@ pub(crate) fn adjusted_eod_coverage_for_folder(
     if !adjusted_eod_store_initialized(folder) {
         return Ok(coverage(exchange, symbol, "NOT_INITIALIZED", None));
     }
-    let Some(context) = resolve_instrument_context(connection, &symbol, &exchange)? else {
-        return Ok(coverage(exchange, symbol, "UNKNOWN_INSTRUMENT", None));
+    let context = match resolve_instrument_context(connection, &symbol, &exchange) {
+        Ok(Some(context)) => context,
+        Ok(None) => return Ok(coverage(exchange, symbol, "UNKNOWN_INSTRUMENT", None)),
+        Err(error) if resilience::classify(&error) == FailureClass::Blocked => {
+            return Ok(coverage(exchange, symbol, "BLOCKED", Some(error)));
+        }
+        Err(error) => return Err(error),
     };
     let (exchange, symbol) = (context.exchange.clone(), context.current_symbol.clone());
     let path = adjusted_eod_path(folder, &exchange, &symbol)?;
@@ -687,7 +692,7 @@ pub(crate) fn get_adjusted_eod_status_for_folder_with_policy(
     let root = adjusted_eod_root(folder)?;
     let store_exists = root.is_dir();
     let storage_mode = get_price_storage_mode(connection)?;
-    let contexts = load_canonical_active_contexts(connection)?;
+    let ActiveInstruments { contexts, blocked } = load_canonical_active_contexts(connection)?;
     let sqlite_stats = load_all_raw_sqlite_stats(connection)?;
     let sync_states = load_all_sync_state_rows(connection)?;
 
@@ -732,6 +737,17 @@ pub(crate) fn get_adjusted_eod_status_for_folder_with_policy(
         }
     }
 
+    // A blocked instrument has no usable identity, so nothing it left behind
+    // can be called fresh or an orphan.
+    for issue in &blocked {
+        if has_adjusted_file(folder, &issue.exchange, &issue.symbol) {
+            stale_count += 1;
+        } else {
+            missing_count += 1;
+        }
+        active_keys.insert((issue.exchange.clone(), issue.symbol.clone()));
+    }
+
     let (disk_files, total_bytes) = scan_adjusted_eod_disk_files(&root)?;
     let orphan_count = disk_files
         .into_iter()
@@ -748,7 +764,7 @@ pub(crate) fn get_adjusted_eod_status_for_folder_with_policy(
         basis_label: policy.basis_label().to_string(),
         store_exists,
         output_folder: root.to_string_lossy().to_string(),
-        total_instruments: contexts.len() as u32,
+        total_instruments: (contexts.len() + blocked.len()) as u32,
         synced_count,
         stale_count,
         missing_count,
@@ -1030,7 +1046,7 @@ fn sync_adjusted_eod_for_folder_unlocked_with_policy(
     let guard = resilience::SharedGuard::begin(folder, &root, connection)?;
 
     let storage_mode = get_price_storage_mode(connection)?;
-    let contexts = load_canonical_active_contexts(connection)?;
+    let ActiveInstruments { contexts, blocked } = load_canonical_active_contexts(connection)?;
     let sqlite_stats = load_all_raw_sqlite_stats(connection)?;
     let sync_states = load_all_sync_state_rows(connection)?;
 
@@ -1047,6 +1063,23 @@ fn sync_adjusted_eod_for_folder_unlocked_with_policy(
     let mut issues = Vec::new();
     let mut stop_reason: Option<String> = None;
     let mut kept_keys = HashSet::with_capacity(contexts.len());
+
+    // Reported like any other blocked instrument. Files it already has are kept.
+    for issue in blocked {
+        errors.push(format!(
+            "{}:{}: {}",
+            issue.exchange, issue.symbol, issue.reason
+        ));
+        symbols_blocked += 1;
+        if has_adjusted_file(folder, &issue.exchange, &issue.symbol) {
+            symbols_stale += 1;
+        } else {
+            symbols_missing += 1;
+        }
+        kept_keys.insert((issue.exchange.clone(), issue.symbol.clone()));
+        issues.push(issue);
+    }
+    let symbols_unresolved = symbols_blocked;
 
     for context in &contexts {
         if let Err(error) = guard.check() {
@@ -1084,10 +1117,7 @@ fn sync_adjusted_eod_for_folder_unlocked_with_policy(
                     context.exchange, context.current_symbol
                 ));
                 let has_file =
-                    adjusted_eod_path(folder, &context.exchange, &context.current_symbol)
-                        .ok()
-                        .and_then(|path| regular_file_len(&path).ok().flatten())
-                        .is_some();
+                    has_adjusted_file(folder, &context.exchange, &context.current_symbol);
                 if has_file {
                     kept_keys.insert(key);
                 }
@@ -1189,7 +1219,7 @@ fn sync_adjusted_eod_for_folder_unlocked_with_policy(
         basis_label: policy.basis_label().to_string(),
         mode,
         output_folder: root.to_string_lossy().to_string(),
-        symbols_inspected: contexts.len() as u32,
+        symbols_inspected: contexts.len() as u32 + symbols_unresolved,
         symbols_written,
         symbols_up_to_date,
         symbols_skipped_empty,
@@ -1342,9 +1372,23 @@ fn price_rows_to_eod_records(rows: &[PriceRow]) -> Vec<EodRecord> {
         .collect()
 }
 
-fn load_canonical_active_contexts(
-    connection: &Connection,
-) -> AppResult<Vec<ResolvedInstrumentContext>> {
+struct ActiveInstruments {
+    contexts: Vec<ResolvedInstrumentContext>,
+    /// Active instruments whose identity needs review before they can be read.
+    blocked: Vec<AdjustedEodInstrumentIssue>,
+}
+
+fn has_adjusted_file(folder: &Path, exchange: &str, symbol: &str) -> bool {
+    adjusted_eod_path(folder, exchange, symbol)
+        .ok()
+        .and_then(|path| regular_file_len(&path).ok().flatten())
+        .is_some()
+}
+
+/// Every active instrument, resolved once. An identity that needs review
+/// blocks only its own instrument; any other error stops the read, because it
+/// would affect every instrument.
+fn load_canonical_active_contexts(connection: &Connection) -> AppResult<ActiveInstruments> {
     let mut stmt = connection
         .prepare(
             "SELECT DISTINCT exchange, symbol
@@ -1363,15 +1407,28 @@ fn load_canonical_active_contexts(
 
     let mut seen = BTreeSet::new();
     let mut contexts = Vec::new();
+    let mut blocked = Vec::new();
     for (exchange, symbol) in rows {
-        if let Some(context) = resolve_instrument_context(connection, &symbol, &exchange)? {
-            let key = (context.exchange.clone(), context.current_symbol.clone());
-            if seen.insert(key) {
-                contexts.push(context);
+        match resolve_instrument_context(connection, &symbol, &exchange) {
+            Ok(Some(context)) => {
+                let key = (context.exchange.clone(), context.current_symbol.clone());
+                if seen.insert(key) {
+                    contexts.push(context);
+                }
             }
+            Ok(None) => {}
+            Err(error) if resilience::classify(&error) == FailureClass::Blocked => {
+                blocked.push(AdjustedEodInstrumentIssue {
+                    exchange,
+                    symbol,
+                    state: "BLOCKED".to_string(),
+                    reason: error,
+                });
+            }
+            Err(error) => return Err(error),
         }
     }
-    Ok(contexts)
+    Ok(ActiveInstruments { contexts, blocked })
 }
 
 fn key_for_exchange(exchange: &str) -> String {

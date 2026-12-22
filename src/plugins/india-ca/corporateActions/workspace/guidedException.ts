@@ -74,6 +74,20 @@ export function guidedLastCheck(row: CorporateActionImportRow): string {
   return parts.join(' · ');
 }
 
+type ObservedCoverage = NonNullable<NonNullable<CorporateActionImportRow['eventPriceWindow']>['observedCoverage']>;
+
+/** Which quotation is missing, with the nearest local bar on each side of the ex-date. */
+function missingQuotationTitle(who: string, exDate: string, bars: ObservedCoverage): string {
+  const before = longDate(bars.latestBefore);
+  const after = longDate(bars.earliestAfter);
+  const known = [
+    before && `The latest bar before it is ${before}.`,
+    after && `The first bar on or after it is ${after}.`,
+  ].filter(Boolean).join(' ') || 'No local bar was found.';
+  if (bars.needsEarlier && bars.needsLater) return `${who} needs quotations just before and on or after ${exDate}. ${known}`;
+  return `${who} needs a quotation ${bars.needsLater ? 'on or after' : 'just before'} ${exDate}. ${known}`;
+}
+
 const brokenCoverage = (coverage: GuidedContext['coverage']) =>
   coverage != null && ['PENDING_REFRESH', 'FAILED', 'STALE', 'MISSING', 'BLOCKED'].includes(coverage.state);
 
@@ -117,7 +131,7 @@ export function guidedException(row: CorporateActionImportRow, context: GuidedCo
   }
 
   const window = row.eventPriceWindow;
-  if (window && ['CONFLICTING_QUOTATION_EVIDENCE', 'MULTIPLE_POSSIBLE_OWNERS', 'INCORRECT_PRICE_ROUTE'].includes(window.status)) {
+  if (window && ['CONFLICTING_QUOTATION_EVIDENCE', 'MULTIPLE_POSSIBLE_OWNERS'].includes(window.status)) {
     return {
       ...base, situation: 'MIXED_HISTORY',
       title: `Two price histories appear for ${who}. The dates where they differ need official evidence.`,
@@ -127,7 +141,46 @@ export function guidedException(row: CorporateActionImportRow, context: GuidedCo
     };
   }
 
+  if (window?.status === 'INCORRECT_PRICE_ROUTE') {
+    return {
+      ...base, situation: 'IDENTITY',
+      title: `The price history of ${who} is not proven for every date around ${base.affectedDate ?? 'the event date'}.`,
+      blocker: window.determinationReason,
+      nextStep: window.nextAction,
+      actions: ['VIEW_OFFICIAL_EVIDENCE', 'RETRY_VERIFICATION'],
+    };
+  }
+
+  // A saved check that found no price data waits for a quotation first. The
+  // dates come from the local files, so they are shown even while the identity
+  // still needs evidence. A contradicted identity is explained before that.
   const identity = row.eventDateIdentity;
+  const exDate = base.affectedDate;
+  if (decision?.primaryReason === 'PRICE_WINDOW' && exDate) {
+    const bars = window?.observedCoverage;
+    if (!window) {
+      return {
+        ...base, situation: 'MISSING_QUOTATION',
+        title: `${who} is waiting for price data around ${exDate}.`,
+        blocker: 'The saved price check did not find quotations on both sides of the ex-date.',
+        nextStep: 'Retry verification to see which quotation is missing and the nearest available bars.',
+        actions: ['RETRY_VERIFICATION', 'CHECK_PRICE_COVERAGE', 'VIEW_OFFICIAL_EVIDENCE'],
+      };
+    }
+    const contradicted = identity != null && !['VERIFIED', 'MISSING_EVIDENCE', 'UNVERIFIED_TRANSITION'].includes(identity.status);
+    if (bars && (bars.needsEarlier || bars.needsLater) && !contradicted) {
+      return {
+        ...base, situation: 'MISSING_QUOTATION',
+        title: missingQuotationTitle(who, exDate, bars),
+        blocker: identity && identity.status !== 'VERIFIED'
+          ? 'The price check needs quotations on both sides of the ex-date. The identity on that date also still needs official evidence.'
+          : 'The price check needs quotations on both sides of the ex-date.',
+        nextStep: bars.needsLater && !bars.needsEarlier ? 'Update EOD data, then check again.' : 'Check price coverage for the days around the ex-date.',
+        actions: ['CHECK_PRICE_COVERAGE', 'RETRY_VERIFICATION', 'VIEW_OFFICIAL_EVIDENCE'],
+      };
+    }
+  }
+
   if (identity && identity.status !== 'VERIFIED') {
     const twoClasses = identity.status === 'SECURITY_CLASS_MISMATCH' || identity.status === 'SETTLEMENT_SERIES_MISMATCH';
     return {

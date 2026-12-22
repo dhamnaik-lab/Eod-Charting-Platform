@@ -5,7 +5,7 @@
 //! clock, UI, price or approval logic lives here. A determination never grants
 //! approval, never proves price availability and never changes stored identity.
 //!
-//! Evidence precedence (rule `CA_EVENT_DATE_IDENTITY_V1`):
+//! Evidence precedence (rule `CA_EVENT_DATE_IDENTITY_V2`):
 //! 1. Dated official observations with complete provenance, in force on the
 //!    effective date (`valid_from <= date < valid_to`).
 //! 2. Dated official transitions (symbol rename, ISIN change) with complete
@@ -21,7 +21,7 @@ use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 use std::collections::{BTreeMap, BTreeSet};
 
-pub const RULE_VERSION: &str = "CA_EVENT_DATE_IDENTITY_V1";
+pub const RULE_VERSION: &str = "CA_EVENT_DATE_IDENTITY_V2";
 pub const SERIES_ROLLING: &str = "ROLLING";
 pub const SERIES_T0: &str = "T0";
 const NOT_ASSESSED: &str = "NOT_ASSESSED";
@@ -278,6 +278,16 @@ pub(crate) fn normalize_observation(mut o: Observation) -> Observation {
     o.settlement_series = clean(&o.settlement_series);
     o.valid_from = date(&o.valid_from);
     o.valid_to = date(&o.valid_to);
+    // A six-digit BSE "symbol" is the legacy security code, never a trading
+    // symbol. The record names that code; it is not a rival to the named symbol.
+    if o.exchange == "BSE" {
+        if let Some(numeric) = o.symbol.clone().filter(|value| is_security_code(value)) {
+            if o.official_code.as_ref().is_none_or(|code| *code == numeric) {
+                o.official_code = Some(numeric);
+                o.symbol = None;
+            }
+        }
+    }
     if o.security_class.is_none() {
         o.security_class = o.isin.as_deref().and_then(security_class_from_isin);
     }
@@ -631,6 +641,7 @@ pub fn determine(input: &Input) -> Determination {
         let mut chain_from: Option<String> = None;
         let mut chain_to: Option<String> = None;
         let mut symbol_chain_proven = false;
+        let mut proven_names: BTreeSet<String> = BTreeSet::new();
         let mut unverified_transition = false;
         for (dimension, claimed_value, event_value, proof_code) in [
             (
@@ -657,6 +668,9 @@ pub fn determine(input: &Input) -> Determination {
                         .iter()
                         .filter(|t| chain.used.contains(&t.evidence_id))
                     {
+                        if dimension == Dimension::Symbol {
+                            proven_names.extend([t.old_value.clone(), t.new_value.clone()]);
+                        }
                         examined.insert(
                             t.evidence_id.clone(),
                             reference(
@@ -891,8 +905,26 @@ pub fn determine(input: &Input) -> Determination {
         let distinct_candidate_symbols: BTreeSet<_> = candidates
             .iter()
             .filter(|c| !differs(&series, &c.settlement_series))
-            .filter_map(|c| c.symbol.clone())
+            .filter_map(|c| {
+                // Names joined by dated official renames count once, as `None`.
+                // Another name in the chain that carries a different ISIN may
+                // be another company, so it still counts as a rival.
+                let name = c.symbol.clone()?;
+                let other_company = Some(&name) != symbol.as_ref()
+                    && differs(&event_isin, &c.isin)
+                    && differs(&isin, &c.isin);
+                Some((!proven_names.contains(&name) || other_company).then_some(name))
+            })
             .collect();
+        // One code can carry both ordinary and partly paid shares. Those are
+        // two securities even when no second symbol names the other one.
+        let candidate_classes: BTreeSet<_> = candidates
+            .iter()
+            .filter(|c| !differs(&series, &c.settlement_series))
+            .filter_map(|c| c.security_class)
+            .collect();
+        let partly_paid_rival =
+            candidate_classes.len() > 1 && candidate_classes.contains(&SecurityClass::PartlyPaid);
 
         if class_variants > 0 {
             push(&mut blockers, "PARTLY_PAID_VS_ORDINARY");
@@ -947,8 +979,13 @@ pub fn determine(input: &Input) -> Determination {
             Status::UnverifiedTransition
         } else if series_ambiguous
             || (exact.is_empty()
-                && (distinct_candidate_codes.len() > 1 || distinct_candidate_symbols.len() > 1))
+                && (distinct_candidate_codes.len() > 1
+                    || distinct_candidate_symbols.len() > 1
+                    || partly_paid_rival))
         {
+            if partly_paid_rival {
+                push(&mut blockers, "PARTLY_PAID_VS_ORDINARY");
+            }
             push(&mut blockers, "MULTIPLE_CANDIDATE_OWNERS");
             push(
                 &mut missing,

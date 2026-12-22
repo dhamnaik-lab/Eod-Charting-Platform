@@ -134,7 +134,7 @@ describe('CA-02A event-date identity details', () => {
     settlementSeries: 'ROLLING', validFrom: null, validTo: null,
   });
   const base = {
-    ruleVersion: 'CA_EVENT_DATE_IDENTITY_V1' as const, secondaryBlockers: [], missingEvidence: [],
+    ruleVersion: 'CA_EVENT_DATE_IDENTITY_V2' as const, secondaryBlockers: [], missingEvidence: [],
     evidenceExamined: [], effectiveDate: '2026-04-20', claimed: identity('INE806C01018'), resolved: null,
     candidates: [], inputFingerprint: 'f'.repeat(64), priceAvailability: 'NOT_ASSESSED' as const,
     financialEligibility: 'NOT_ASSESSED' as const, responsibleParty: 'Identity reviewer',
@@ -185,7 +185,7 @@ describe('CA-02B event price window details', () => {
     const row = split();
     expect(renderToStaticMarkup(<EventPriceWindowDetails row={row} />)).toBe('');
     row.eventPriceWindow = {
-      ruleVersion: 'CA_EVENT_PRICE_WINDOW_V1', identityRuleVersion: 'CA_EVENT_DATE_IDENTITY_V1',
+      ruleVersion: 'CA_EVENT_PRICE_WINDOW_V1', identityRuleVersion: 'CA_EVENT_DATE_IDENTITY_V2',
       status: 'MISSING_LATER_QUOTATION', primaryReason: 'PRICE_WINDOW_LATER',
       secondaryBlockers: ['OTHER_INSTRUMENT_BARS_EXCLUDED'],
       determinationReason: 'No quotation of the verified security exists on or shortly after the effective date.',
