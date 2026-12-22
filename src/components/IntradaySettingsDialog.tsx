@@ -499,6 +499,8 @@ export function IntradaySettingsFields({
         <div style={{ color: 'var(--text-dim)' }}>
           Daily files built from intraday data are built again when the market time zone or
           &quot;Daily bars use&quot; changes. A symbol&apos;s own daily file is never changed.
+          The Scanner reads the same daily bars as the chart, without a last day that was imported
+          before its session was over.
         </div>
       </div>
 

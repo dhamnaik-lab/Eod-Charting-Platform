@@ -167,6 +167,7 @@ pub use self::duplicate_date_repair::{
     apply_legacy_duplicate_date_repair, preview_legacy_duplicate_date_repair,
 };
 #[allow(unused_imports)]
+pub use self::eod_data::daily_source::list_built_daily_symbols;
 pub use self::eod_data::ScanPriceBar;
 use self::eod_data::{find_instrument_record, resolve_instrument_context};
 pub use self::eod_data::{get_eod_data, get_eod_data_binary, get_eod_data_raw};
@@ -526,8 +527,19 @@ pub struct EodDataResult {
     pub instrument: Option<InstrumentSummary>,
     pub bars: Vec<EodRow>,
     pub events: Vec<ChartEventRecord>,
+    /// Present when the bars are built from intraday data. They are not adjusted.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub built_daily: Option<BuiltDaily>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub history_page: Option<EodHistoryPage>,
+}
+
+/// Daily bars built from intraday data, in place of a daily file.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct BuiltDaily {
+    /// The last day, when it was imported before its trading was over.
+    pub unfinished_date: Option<String>,
 }
 
 #[derive(Clone, Debug, Serialize)]

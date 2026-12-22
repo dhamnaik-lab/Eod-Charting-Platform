@@ -20,9 +20,11 @@ use tauri::AppHandle;
 
 use super::binary_eod::{date_to_u32, u32_to_date, BinaryEodFile, EodRecord, DEFAULT_SCALE};
 use super::database_use::CanonicalAccess;
+use super::eod_data::daily_source::{describe_built_daily, reads_built_daily};
 use super::eod_data::{
     canonical_member_symbols, load_canonical_adjusted_price_rows, resolve_instrument_context,
 };
+use super::intraday_daily_build::daily_built_path;
 use super::storage_paths::{
     adjusted_eod_directory, adjusted_eod_path, adjusted_eod_root, adjusted_eod_write_path, eod_path,
 };
@@ -604,6 +606,10 @@ pub(crate) fn verify_targets_adjusted_eod_fresh_with_policy(
         };
         let canonical_key = (context.exchange.clone(), context.current_symbol.clone());
         if !verified_canonicals.insert(canonical_key.clone()) {
+            continue;
+        }
+        // Built daily bars are read as they are, so the adjusted file does not matter.
+        if reads_built_daily(folder, connection, &context)? {
             continue;
         }
 
@@ -1524,7 +1530,8 @@ fn compute_raw_fingerprint_with_stats(
 ///
 /// `None` means the target does not resolve to an instrument, so it must not be cached.
 /// The raw part is the same fingerprint the adjusted mirror relies on (`.eod` size and
-/// modified time per member plus the SQLite row statistics). With
+/// modified time per member plus the SQLite row statistics). For a symbol that is scanned on
+/// its built daily file, that file and its unfinished day count too. With
 /// `include_corporate_actions` the hash also covers every corporate-action row rather than
 /// one basis policy, so any corporate-action change invalidates adjusted-basis entries
 /// whichever dividend or rights flags the scan used.
@@ -1555,9 +1562,25 @@ pub(crate) fn compute_scan_cache_fingerprints(
             sqlite_stats.get(&key_for_exchange(&context.exchange)),
         )?;
         let mut hasher = Sha256::new();
-        hasher.update(b"acp10-scan-cache-v1");
+        // v2: an entry made before SCN-4 may hold matches of the other daily bars.
+        hasher.update(b"acp10-scan-cache-v2");
         hasher.update([0]);
         hasher.update(raw_fp.as_bytes());
+        if reads_built_daily(folder, connection, &context)? {
+            let path = daily_built_path(folder, &context.exchange, &context.current_symbol)?;
+            let (len, mtime_ns) = regular_file_meta(&path)?.unwrap_or_default();
+            let built = describe_built_daily(
+                folder,
+                connection,
+                &context.exchange,
+                &context.current_symbol,
+            )?;
+            hasher.update(b"built");
+            hasher.update(len.to_le_bytes());
+            hasher.update(mtime_ns.to_le_bytes());
+            hasher.update(built.unfinished_date.unwrap_or_default().as_bytes());
+            hasher.update([0]);
+        }
         if let Some(routing) =
             resilience::routing_version(connection, &context.exchange, &context.current_symbol)
         {

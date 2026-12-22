@@ -183,6 +183,7 @@ async function requestEodData(input: Omit<EodDataInput, 'databasePath' | 'forceR
           ? decodeBinaryEodBars(raw.barsB64, raw.barCount ?? 0, input.historyPage !== undefined)
           : raw.bars,
         events: raw.events ?? [],
+        ...(raw.builtDaily ? { builtDaily: raw.builtDaily } : {}),
         ...(raw.historyPage !== undefined ? { historyPage: raw.historyPage } : {}),
       };
     });
@@ -296,6 +297,7 @@ export function getTauriDesktopApi(): DesktopApi | null {
     listRecentlyTradedSymbols: async (input) => {
       return tauriInvoke('list_recently_traded_symbols', { input });
     },
+    listBuiltDailySymbols: async (input) => tauriInvoke('list_built_daily_symbols', { input }),
     getEodData: async (input: EodDataInput) => {
       const key = buildEodCacheKey(input);
       const { databasePath: _databasePath, forceReload, ...backendInput } = input;

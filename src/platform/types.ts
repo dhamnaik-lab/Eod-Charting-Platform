@@ -399,6 +399,7 @@ export type DesktopApi = Pick<
   | 'searchSymbols'
   | 'listSymbols'
   | 'listRecentlyTradedSymbols'
+  | 'listBuiltDailySymbols'
   | 'listExchanges'
   | 'onMenuCommand'
   | 'getEodData'
