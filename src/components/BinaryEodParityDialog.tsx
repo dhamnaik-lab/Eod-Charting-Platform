@@ -51,6 +51,7 @@ export function BinaryEodParityDialog() {
   const [adjustedStatus, setAdjustedStatus] = useState<AdjustedEodStatus | null>(null);
   const [adjustedSyncReport, setAdjustedSyncReport] = useState<AdjustedEodSyncReport | null>(null);
   const [adjustedStatusText, setAdjustedStatusText] = useState('');
+  const [adjustedRefreshRunning, setAdjustedRefreshRunning] = useState(false);
 
   useEffect(() => {
     let active = true;
@@ -270,6 +271,16 @@ export function BinaryEodParityDialog() {
     }
   }, [binaryEodParityOpen, hasDatabase, snapshot?.activeDatabasePath, loadAdjustedEodStatus]);
 
+  // The refresh after a daily update runs in the background and reports every
+  // half second, so a window opened midway picks it up.
+  useEffect(() => api?.onAdjustedEodRefresh?.((event) => {
+    setAdjustedRefreshRunning(event.state === 'running');
+    setAdjustedStatusText(event.message);
+    if (event.state !== 'running') {
+      void loadAdjustedEodStatus();
+    }
+  }), [api, loadAdjustedEodStatus]);
+
   const runAdjustedEodSync = async (rebuild: boolean) => {
     if (!api) {
       return;
@@ -455,7 +466,7 @@ export function BinaryEodParityDialog() {
                 type="button"
                 style={primaryButtonStyle}
                 onClick={() => void runAdjustedEodSync(false)}
-                disabled={busy || !hasDatabase}
+                disabled={busy || adjustedRefreshRunning || !hasDatabase}
               >
                 Sync Stale / Missing
               </button>
@@ -463,7 +474,7 @@ export function BinaryEodParityDialog() {
                 type="button"
                 style={modalButtonStyle}
                 onClick={() => void runAdjustedEodSync(true)}
-                disabled={busy || !hasDatabase}
+                disabled={busy || adjustedRefreshRunning || !hasDatabase}
               >
                 Full Rebuild
               </button>
