@@ -24,11 +24,11 @@ import type { PatternScanCacheScope } from '@/platform/patternScanCacheBridge';
  * both values below. The version is also bumped by hand for scoring or lifecycle changes
  * that leave the fixtures unchanged (version 2: QS-1 quality-scoring rewrite; version 3: MED01 /
  * MED02 medium Double/Triple and MW01 medium wedge passes, which added detections that the
- * parity fixtures do not cover).
+ * parity fixtures do not cover; version 4: SCN-3 base lengths, covered by their own fixture).
  */
 const PINNED_RULESET = {
-  version: 3,
-  fixtureHash: 'f87b66ae54bd5526f6d20dc994a865dcc15ddf49e0765b3752eb42471ce9f53a',
+  version: 5,
+  fixtureHash: '3a0cbc956197fffd9a6006a5e15898b29b22ba5323b9c801e6de0b7e40912f4b',
 };
 
 const RULESET_FIXTURES = [
@@ -40,6 +40,7 @@ const RULESET_FIXTURES = [
   'breakawayGapParityFixtures.v1.json',
   'runawayGapParityFixtures.v1.json',
   'exhaustionGapParityFixtures.v1.json',
+  'chartPatternLengthParityFixtures.v1.json',
 ];
 
 function fixtureHash(): string {

@@ -751,8 +751,8 @@ export function buildCupHandleGeometry(
   kind: 'bullish' | 'bearish',
   patternLabel: string,
 ): ChartPatternGeometry {
-  const cupBars = setup.patternBars.slice(0, -5);
-  const handleBars = setup.patternBars.slice(-5, -1);
+  const cupBars = setup.patternBars.slice(0, -setup.handleBarCount - 1);
+  const handleBars = setup.patternBars.slice(-setup.handleBarCount - 1, -1);
   const extremeIndex = kind === 'bullish' ? indexOfLowestLow(cupBars) : indexOfHighestHigh(cupBars);
   const extremeBar = cupBars[extremeIndex];
   const extremePoint = { index: extremeIndex, date: extremeBar.date, price: setup.cupExtreme };
