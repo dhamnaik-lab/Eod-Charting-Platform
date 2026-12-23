@@ -67,6 +67,16 @@
 - **Backup (in the worktree `.claude/worktrees/ux-roadmap-repo-traps-63aac0/backups`):** `pre_opencode_changes_20261222_125947_sidebar-default-width`.
 - **Remaining acceptance:** none.
 
+## Scanner Phase 9: live tick log and replay feed — 22 December 2026 IST
+
+- **Resume point:** implemented on branch `claude/live-phase9-tick-log`, stacked on `claude/scanner-phase4-daily-bar`, as a draft pull request. Not merged. Full details: [change record](docs/changes/2026-12-22_IST_SCN_PHASE9_LIVE_TICK_LOG.md).
+- **Changed:** ticks of a running feed go to an append-only log first and join the day files through the CSV import's own merge; a feed contract in the plugin SDK; a replay feed for stored days; the feed's status, start, stop and save in File > Intraday Settings. Nothing runs until the user starts it.
+- **Affected paths:** `crates/eod-plugin-sdk/src/live_feed.rs` and `src-tauri-shell/src/database/live_*.rs` (new), `intraday_tick_import.rs`, `intraday_maintenance.rs`, `price_store_operation_lock.rs`, `database.rs`, `main.rs`, `src/features/intraday/liveFeed.ts`, `src/components/LiveFeedSection.tsx` and `intradaySectionStyles.ts` (new), `IntradayDataSections.tsx`, `IntradaySettingsDialog.tsx`, `chartRuntimeController.ts`, `src/platform/`.
+- **New storage:** the folder `<db>/intraday/live_log/` and the table `intraday_feed_gaps`. An older version of the app ignores both.
+- **Backup:** none under `backups/` (Linux cloud workspace). Recovery: save the waiting ticks, then revert the commit.
+- **Checks:** typecheck and all renderer tests PASS. All Rust tests PASS but one that expects Windows paths and cannot pass on Linux. No Windows run.
+- **Remaining acceptance:** none. The owner's Windows checks for this phase (18 to 24 of the hand-over file) pass on `e499319` (23 December).
+
 ## Scanner Phase 4: one daily bar for every scan — 22 December 2026 IST
 
 - **Resume point:** implemented on branch `claude/scanner-phase4-daily-bar`, stacked on `claude/scanner-phase3b-patterns`, as a draft pull request. Not merged. Full details: [change record](docs/changes/2026-12-22_IST_SCN_PHASE4_ONE_DAILY_BAR.md).

@@ -21,6 +21,8 @@ pub(crate) enum PriceStoreOperationKind {
     IntradayBarRefresh,
     /// IEOD-01: the intraday files of one symbol are deleted on the owner's word.
     IntradayDataDeletion,
+    /// SCN roadmap phase 9: live trades leave their log and join the tick store.
+    IntradayLiveJoin,
     #[cfg(feature = "plugin-india-ca")]
     LegacyDuplicateRepair,
 }

@@ -70,6 +70,11 @@ pub mod intraday_tick_csv;
 pub mod intraday_tick_import;
 pub mod intraday_tick_stream;
 pub mod intraday_time;
+mod live_feed_command;
+pub mod live_feed_replay;
+pub mod live_feed_session;
+pub mod live_tick_join;
+pub mod live_tick_log;
 #[cfg(feature = "plugin-india-ca")]
 pub(crate) mod nse_identity_imports;
 #[cfg(feature = "plugin-india-ca")]
@@ -185,6 +190,9 @@ pub use self::intraday_settings_command::{
     delete_intraday_data, get_intraday_price_step, get_intraday_settings,
     get_intraday_spike_filter, get_intraday_stored_data, rebuild_intraday_bars,
     save_intraday_price_step, save_intraday_settings, save_intraday_spike_filter,
+};
+pub use self::live_feed_command::{
+    get_live_feed, save_waiting_live_ticks, start_live_replay, stop_live_feed,
 };
 #[cfg(feature = "plugin-india-ca")]
 pub use self::nse_identity_imports::{

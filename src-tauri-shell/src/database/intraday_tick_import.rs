@@ -191,6 +191,19 @@ struct Buffers {
 }
 
 impl Buffers {
+    fn new(database_folder: &Path) -> Result<Self, String> {
+        Ok(Self {
+            staging: import_staging_directory(database_folder)?,
+            staging_created: false,
+            symbols: Vec::new(),
+            symbol_lookup: HashMap::new(),
+            partitions: Vec::new(),
+            partition_lookup: HashMap::new(),
+            buffered_rows: 0,
+            rows_out_of_order: 0,
+        })
+    }
+
     fn ensure_staging(&mut self) -> Result<(), String> {
         if !self.staging_created {
             fs::create_dir_all(&self.staging).map_err(|error| {
@@ -401,6 +414,8 @@ struct ImportRun<'a> {
     size_scale: u32,
     cancel: &'a AtomicBool,
     limits: &'a TickImportLimits,
+    /// What an error tells the user to do: `Import the file again`.
+    again: &'static str,
 }
 
 fn empty_report(exchange: &str) -> TickImportReport {
@@ -434,16 +449,7 @@ impl ImportRun<'_> {
         progress: &mut dyn FnMut(&TickImportProgress),
     ) -> Result<TickImportReport, String> {
         let mut report = empty_report(&self.exchange);
-        let mut buffers = Buffers {
-            staging: import_staging_directory(self.database_folder)?,
-            staging_created: false,
-            symbols: Vec::new(),
-            symbol_lookup: HashMap::new(),
-            partitions: Vec::new(),
-            partition_lookup: HashMap::new(),
-            buffered_rows: 0,
-            rows_out_of_order: 0,
-        };
+        let mut buffers = Buffers::new(self.database_folder)?;
 
         // Step 1: read.
         let bytes_total = fs::metadata(csv_path)
@@ -491,6 +497,17 @@ impl ImportRun<'_> {
             }
         }
         drop(reader);
+        self.store(buffers, report, state, progress)
+    }
+
+    /// Steps 2 to 4, for the trades that were read into `buffers`.
+    fn store(
+        &self,
+        mut buffers: Buffers,
+        mut report: TickImportReport,
+        mut state: TickImportProgress,
+        progress: &mut dyn FnMut(&TickImportProgress),
+    ) -> Result<TickImportReport, String> {
         report.rows_out_of_order = buffers.rows_out_of_order;
         report.first_time_us = buffers
             .symbols
@@ -524,7 +541,7 @@ impl ImportRun<'_> {
         });
         state.phase = TickImportPhase::Preparing;
         state.rows_read = report.rows_read;
-        state.bytes_read = bytes_total;
+        state.bytes_read = state.bytes_total;
         state.partitions_total = order.len() as u64;
         let mut prepared: Vec<PreparedPartition> = Vec::with_capacity(order.len());
         for &partition_index in &order {
@@ -581,12 +598,14 @@ impl ImportRun<'_> {
             .record_partition_states(&prepared, published, set_time_zone)
             .map_err(|error| {
                 format!(
-                    "{published} of {changed} day files were saved whole, but the database's list of them could not be updated. Import the file again to bring the list in line. {error}"
+                    "{published} of {changed} day files were saved whole, but the database's list of them could not be updated. {} to bring the list in line. {error}",
+                    self.again
                 )
             })?;
         if let Some(error) = failure {
             return Err(format!(
-                "The import stopped while saving. {published} of {changed} day files were saved whole; the other days are as they were before. Import the file again to finish. {error}"
+                "The import stopped while saving. {published} of {changed} day files were saved whole; the other days are as they were before. {} to finish. {error}",
+                self.again
             ));
         }
 
@@ -627,7 +646,8 @@ impl ImportRun<'_> {
             .refresh_bars(&buffers, &prepared, &mut state, progress)
             .map_err(|error| {
                 format!(
-                    "The trades were saved, but their 1-minute bars could not be brought up to date. Import the file again to finish. {error}"
+                    "The trades were saved, but their 1-minute bars could not be brought up to date. {} to finish. {error}",
+                    self.again
                 )
             })?;
         Ok(report)
@@ -858,14 +878,6 @@ pub(crate) fn import_tick_csv_with_limits(
     validate_exchange(&exchange)?;
     let options = validate_options(&request.options)?;
     let size_scale = decimal_scale(options.size_decimals)?;
-    let _permit = try_acquire_price_store_operation(PriceStoreOperationKind::IntradayImport)
-        .map_err(|reason| {
-            format!(
-                "{reason}: prices are being saved by another download or import. Try again when it finishes."
-            )
-        })?;
-    // Files a stopped import left behind are removed before anything is read.
-    clear_import_staging(database_folder)?;
     let run = ImportRun {
         database_folder,
         connection,
@@ -874,8 +886,30 @@ pub(crate) fn import_tick_csv_with_limits(
         size_scale,
         cancel,
         limits,
+        again: "Import the file again",
     };
-    let result = run.run(&request.csv_path, progress);
+    with_import_lock(
+        database_folder,
+        PriceStoreOperationKind::IntradayImport,
+        || run.run(&request.csv_path, progress),
+    )
+}
+
+/// Runs one import with the price-store operation lock held and an empty
+/// staging folder, and leaves neither behind.
+fn with_import_lock<T>(
+    database_folder: &Path,
+    kind: PriceStoreOperationKind,
+    work: impl FnOnce() -> Result<T, String>,
+) -> Result<T, String> {
+    let _permit = try_acquire_price_store_operation(kind).map_err(|reason| {
+        format!(
+            "{reason}: prices are being saved by another download or import. Try again when it finishes."
+        )
+    })?;
+    // Files a stopped import left behind are removed before anything is read.
+    clear_import_staging(database_folder)?;
+    let result = work();
     if let Err(error) = clear_import_staging(database_folder) {
         crate::runtime::log_data_path_event(
             "WARN",
@@ -885,6 +919,70 @@ pub(crate) fn import_tick_csv_with_limits(
     // An import that stored nothing leaves no empty folder behind.
     let _ = fs::remove_dir(database_folder.join(INTRADAY_ROOT_DIR));
     result
+}
+
+/// Takes the next trade of a join.
+pub(crate) type PushTick<'a> = dyn FnMut(ParsedTick) -> Result<(), String> + 'a;
+
+/// The live trades of one exchange name that are to join the tick store.
+pub(crate) struct LiveTickJoin<'a> {
+    pub exchange: &'a str,
+    /// The feed's time zone. It sets the market time zone of a database that
+    /// has none, as an import does.
+    pub utc_offset_minutes: i16,
+    pub size_decimals: u32,
+}
+
+/// Joins trades of the live tick log with the tick store, by the same three
+/// steps, the same rule for equal trades and the same bars as an import.
+/// `read` gives every trade of one delivery in the order it arrived, so the
+/// day files are the ones an import of those rows would have written.
+///
+/// The caller must not hold the price-store operation lock.
+pub(crate) fn join_live_ticks(
+    database_folder: &Path,
+    connection: &Connection,
+    join: &LiveTickJoin<'_>,
+    limits: &TickImportLimits,
+    read: &mut dyn FnMut(&mut PushTick<'_>) -> Result<(), String>,
+) -> Result<TickImportReport, String> {
+    let options = validate_options(&TickCsvOptions {
+        symbol: None,
+        file_utc_offset_minutes: join.utc_offset_minutes,
+        size_decimals: join.size_decimals,
+    })?;
+    let run = ImportRun {
+        database_folder,
+        connection,
+        exchange: join.exchange.to_string(),
+        size_scale: decimal_scale(options.size_decimals)?,
+        options,
+        // Every trade is safe in the live log, so a join runs to its end.
+        cancel: &AtomicBool::new(false),
+        limits,
+        again: "The live log keeps every trade: save it again",
+    };
+    with_import_lock(
+        database_folder,
+        PriceStoreOperationKind::IntradayLiveJoin,
+        || {
+            let mut report = empty_report(&run.exchange);
+            let mut buffers = Buffers::new(database_folder)?;
+            read(&mut |tick| {
+                report.rows_read += 1;
+                buffers.push(tick, limits)
+            })?;
+            let state = TickImportProgress {
+                phase: TickImportPhase::Reading,
+                rows_read: report.rows_read,
+                bytes_read: 0,
+                bytes_total: 0,
+                partitions_done: 0,
+                partitions_total: 0,
+            };
+            run.store(buffers, report, state, &mut |_| {})
+        },
+    )
 }
 
 #[cfg(test)]

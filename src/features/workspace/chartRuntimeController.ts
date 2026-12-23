@@ -1,3 +1,4 @@
+import { reloadChartsWhenLiveTicksAreSaved } from '@/features/intraday/liveFeed';
 import { registerMenuCommandRouter } from '@/features/app/menuCommandRouter';
 import {
   fetchLightweightAppSnapshot,
@@ -312,6 +313,7 @@ export function createChartRuntimeController(
 
           reloadChartData();
         });
+        reloadChartsWhenLiveTicksAreSaved(api);
         api.onImportProgress((progress, message) => {
           deps.setState((state) => ({
             importProgress: {

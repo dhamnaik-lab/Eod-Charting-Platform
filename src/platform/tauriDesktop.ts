@@ -26,6 +26,11 @@ import type {
   IntradayBarRebuildResult,
   IntradayStoredDataInput,
   IntradayStoredData,
+  LiveFeedInput,
+  LiveFeedOverview,
+  LiveFeedStatus,
+  SaveWaitingTicksResult,
+  StartLiveReplayInput,
   DeleteIntradayDataInput,
   DeleteIntradayDataResult,
   IntradayHistoryInput,
@@ -140,6 +145,7 @@ for (const command of [
   'save_intraday_spike_filter',
   'rebuild_intraday_bars',
   'delete_intraday_data',
+  'save_waiting_live_ticks',
 ]) {
   MUTATING_EOD_COMMANDS.add(command);
 }
@@ -407,6 +413,19 @@ export function getTauriDesktopApi(): DesktopApi | null {
           confirmSymbol: input.confirmSymbol,
         },
       }),
+    // Phase 9: the live feed. Only the fields of each contract are sent.
+    getLiveFeed: async (input: LiveFeedInput) =>
+      tauriInvoke<LiveFeedOverview>('get_live_feed', { input: { version: input.version } }),
+    startLiveReplay: async (input: StartLiveReplayInput) => {
+      const { version, exchange, symbols, day, speed, saveAsExchange } = input;
+      return tauriInvoke<LiveFeedOverview>('start_live_replay', {
+        input: { version, exchange, symbols, day, speed, saveAsExchange },
+      });
+    },
+    stopLiveFeed: async (input: LiveFeedInput) =>
+      tauriInvoke<LiveFeedOverview>('stop_live_feed', { input: { version: input.version } }),
+    saveWaitingLiveTicks: async (input: LiveFeedInput) =>
+      tauriInvoke<SaveWaitingTicksResult>('save_waiting_live_ticks', { input: { version: input.version } }),
     saveIntradaySettings: async (input: SaveIntradaySettingsInput) => {
       // IEOD-01 I6: the backend refuses a field it does not know.
       return tauriInvoke<SaveIntradaySettingsResult>('save_intraday_settings', {
@@ -1156,6 +1175,41 @@ export function getTauriDesktopApi(): DesktopApi | null {
               callback(parseEventPayload<DnnResearchDatasetExportProgressEvent>(event));
             },
           ),
+        )
+        .then((nextUnlisten) => {
+          if (disposed) {
+            nextUnlisten();
+            return;
+          }
+          unlisten = nextUnlisten;
+        })
+        .catch(() => {
+          // Leave an inert unsubscribe when listener setup fails.
+        });
+
+      return () => {
+        disposed = true;
+        if (unlisten) {
+          unlisten();
+          unlisten = null;
+        }
+      };
+    },
+    onLiveFeedStatus: (callback) => {
+      let unlisten: (() => void) | null = null;
+      let disposed = false;
+      let saves = 0;
+
+      void getTauriEvent()
+        .then(({ listen }) =>
+          listen<TauriEvent<LiveFeedStatus> | LiveFeedStatus>('live-feed:status', (event) => {
+            const status = parseEventPayload<LiveFeedStatus>(event);
+            // A save can build daily bars again, as an import does. A new
+            // feed counts its saves from zero.
+            if (status.saves > 0 && status.saves !== saves) invalidateTauriEodDataCache();
+            saves = status.saves;
+            callback(status);
+          }),
         )
         .then((nextUnlisten) => {
           if (disposed) {

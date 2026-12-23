@@ -168,6 +168,13 @@ export type {
   IntradayBarRebuildResult,
   IntradayStoredDataInput,
   IntradayStoredData,
+  LiveFeedInput,
+  LiveFeedOverview,
+  LiveFeedState,
+  LiveFeedStatus,
+  LiveReplaySpeed,
+  SaveWaitingTicksResult,
+  StartLiveReplayInput,
   DeleteIntradayDataInput,
   DeleteIntradayDataResult,
   IntradayHistoryInput,
@@ -415,6 +422,10 @@ export type DesktopApi = Pick<
   | 'rebuildIntradayBars'
   | 'getIntradayStoredData'
   | 'deleteIntradayData'
+  | 'getLiveFeed'
+  | 'startLiveReplay'
+  | 'stopLiveFeed'
+  | 'saveWaitingLiveTicks'
   | 'previewIntradayCsv'
   | 'importIntradayCsv'
   | 'cancelIntradayCsvImport'
@@ -561,6 +572,7 @@ export type DesktopApi = Pick<
   | 'onDownloadResult'
   | 'onDailyMarketSnapshotProgress'
   | 'onIntradayImportProgress'
+  | 'onLiveFeedStatus'
   | 'onDnnResearchExportProgress'
   | 'onAdjustedEodRefresh'
   | 'onDatabaseChanged'

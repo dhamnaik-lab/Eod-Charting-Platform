@@ -35,10 +35,10 @@
 - **Running:** nothing.
 - **Next:** the open items in the entry below.
 
-## Scanner Phases 1 to 4 — 22 December 2026 IST
+## Scanner Phases 1 to 4 and 9 — 22 December 2026 IST
 
-- **Completed:** Phase 1, alerts you can trust ([change record](docs/changes/2026-12-22_IST_SCN_PHASE1_ALERTS.md)), as a draft pull request.
-- **Running:** Phases 2 to 4, each on its own branch stacked on the one before it.
+- **Completed:** Phase 1, alerts you can trust ([change record](docs/changes/2026-12-22_IST_SCN_PHASE1_ALERTS.md)), Phase 2, signals and run control ([change record](docs/changes/2026-12-22_IST_SCN_PHASE2_SIGNALS_AND_RUN_CONTROL.md)), and Phase 3, honest results ([first part](docs/changes/2026-12-22_IST_SCN_PHASE3A_HONEST_RESULTS.md)) and pattern lengths ([second part](docs/changes/2026-12-22_IST_SCN_PHASE3B_PATTERN_LENGTHS.md)), and Phase 4, one daily bar for every scan ([change record](docs/changes/2026-12-22_IST_SCN_PHASE4_ONE_DAILY_BAR.md)), and Phase 9, live tick log and replay feed ([change record](docs/changes/2026-12-22_IST_SCN_PHASE9_LIVE_TICK_LOG.md)), as draft pull requests.
+- **Running:** nothing. The six branches are stacked: Phase 1, 2, 3 first part, 3 second part, 4, 9.
 - **Next:** pull, build and check each branch on Windows. Merging waits for the owner's approval.
 
 ## Smooth UI Phase 2 follow-up fixes (PR #319 and PR #320) — 22 December 2026 IST

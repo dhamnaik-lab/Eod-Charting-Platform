@@ -44,6 +44,7 @@ use super::intraday_store::{
     tick_partition_path, INTRADAY_ROOT_DIR, INTRADAY_TICKS_DIR,
 };
 use super::intraday_tick_csv::{normalize_name, validate_exchange, validate_symbol};
+use super::live_tick_join::{delete_gaps, symbol_waits_in_log};
 use super::price_store_operation_lock::{
     try_acquire_price_store_operation, PriceStoreOperationKind,
 };
@@ -343,6 +344,13 @@ pub fn delete_intraday_data(
             )
         })?;
 
+    // Its waiting trades would bring the symbol back.
+    if symbol_waits_in_log(database_folder, &exchange, &symbol)? {
+        return Err(format!(
+            "The live log still holds ticks of {symbol} on {exchange}, or a feed with it is running. Stop the feed and save the waiting ticks first. Nothing was deleted."
+        ));
+    }
+
     let mut tick_files_removed = 0;
     for day_number in tick_file_days(database_folder, &exchange, &symbol)? {
         let path = tick_partition_path(database_folder, &exchange, &symbol, day_number)?;
@@ -403,6 +411,7 @@ pub fn delete_intraday_data(
             params![exchange, symbol],
         )
         .map_err(|error| format!("Cannot update the intraday partition table: {error}"))?;
+    delete_gaps(connection, &exchange, &symbol)?;
     let price_step_removed = read_setting_price_step(connection, &exchange, &symbol);
     write_price_step(connection, &exchange, &symbol, None)?;
 
