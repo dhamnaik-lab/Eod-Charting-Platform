@@ -1,6 +1,6 @@
 # Tests: close the gap in the child-process lock fence · 23 December 2026 IST
 
-Owner-approved. Test code only; no production behaviour changed.
+Owner-approved and merged on `main @ 7ed17b56` ([PR #341](https://github.com/dhamnaik-lab/Eod-Charting-Platform/pull/341)). Test code only; no production behaviour changed.
 
 ## Failure
 
@@ -29,11 +29,18 @@ Run on Windows on 23 December 2026:
 
 - PASS: `rustfmt --edition 2021 --check src-tauri-shell/src/database/database_use.rs`
 - PASS: `cargo test --locked -- database_use bulk_recovery database_deletion database::quotes live_feed_replay` with the shared `target`: 64 passed, 0 failed. This includes the test that failed on CI and every test that starts a child of the test program.
-- Not run: Linux or macOS compile and tests, and the full suite.
+
+GitHub Actions run 51403542199 on the pull request (commit `3364f8c7`):
+
+- PASS: all 8 pull request checks.
+- PASS: full Rust suite on Linux x64: 1,920 passed, 0 failed, 37 ignored. This includes the test that failed and both tests that start a child on Linux.
+- PASS: full Rust suite on Windows x64.
+- PASS: `cargo check --tests` on Linux arm64 and Intel Mac.
+- Not run: the tests that start a child on macOS.
 
 ## Limits
 
-- Windows does not compile the new Linux and macOS code. Linux CI is its first compile and run.
-- The failure is rare, so one green CI run does not prove the fix.
+- Windows does not compile the new Linux and macOS code, so only CI checks it.
+- The failure is rare, so one green CI run does not prove the fix. If the false busy returns with this change in place, the cause is something else.
 
 Backup: `backups/pre_opencode_changes_20261223_233519_spawn_fence_gap` (in the worktree of this change).

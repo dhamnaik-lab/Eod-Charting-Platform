@@ -7,6 +7,16 @@
 - **Backups (in the worktree `.claude/worktrees/remove-entire-0e8ecf/backups`):** `pre_opencode_changes_20261223_105717_adjusted_background_refresh`, `..._adjusted_background_refresh_progress_doc` and `..._adjusted_background_refresh_results`.
 - **Remaining acceptance:** one daily update in the rebuilt application.
 
+## Tests: gap in the child-process lock fence (PR #341) — 23 December 2026 IST
+
+- **Resume point:** merged on `main @ 7ed17b56` ([PR #341](https://github.com/dhamnaik-lab/Eod-Charting-Platform/pull/341)). Full details: [change record](docs/changes/2026-12-23_IST_TEST_SPAWN_FENCE_GAP.md).
+- **Problem:** `range_retry_clears_only_the_matching_completed_intent` failed once on Linux CI with a false `CANONICAL_PRICE_STORE_BUSY`. The likely cause is a child process still holding copies of lock files when `spawn` returns. It was never reproduced.
+- **Changed:** on Linux and macOS, `spawn_test_child` makes the child close its copies of open files before `exec`. Test code only, so no rebuild is needed.
+- **Affected path:** `src-tauri-shell/src/database/database_use.rs`.
+- **Checks:** Rustfmt PASS; 64 focused tests passed on Windows; all 8 PR checks passed, with 1,920 tests passed in the full Linux suite.
+- **Backup (in the worktree `.claude/worktrees/quirky-golick-949d2e/backups`):** `pre_opencode_changes_20261223_233519_spawn_fence_gap`.
+- **Remaining acceptance:** none to run. If the false busy returns on a branch that contains this merge, the cause is something else: investigate it, do not only re-run the job.
+
 ## CI: Apple Silicon check runs after merge — 23 December 2026 IST
 
 - **Resume point:** the change is on branch `claude/ci-macos-arm64-after-merge`, in review. Full details: [change record](docs/changes/2026-12-23_IST_CI_MACOS_ARM64_AFTER_MERGE.md).
