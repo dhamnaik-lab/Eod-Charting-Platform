@@ -1,3 +1,9 @@
+## Scanner: intraday and live scan, backend part — 24 December 2026 IST
+
+- **Completed:** parts 7a and 10a of the [plan](docs/plans/2026-12-24_IST_SCANNER_REMAINING_WORK_PLAN.md) on branch `claude/scanner-intraday-live`, tested on made-up data ([change record](docs/changes/2026-12-24_IST_SCN_INTRADAY_AND_LIVE_SCAN_CORE.md)).
+- **Running:** nothing.
+- **Next:** part 7b, the Scanner window: choose rules and time frame, show stored and live results, Show on chart. Then part 8, alerts.
+
 ## Scanner: alert scan status and one signal scan instead of two — 23 December 2026 IST
 
 - **Completed:** merged on `main @ 65d2063a` ([PR #340](https://github.com/dhamnaik-lab/Eod-Charting-Platform/pull/340), 24 December 2026); typecheck, focused tests and the three Windows checks passed ([change record](docs/changes/2026-12-23_IST_SCN_ALERT_STATUS_AND_SIGNAL_RERUN.md)).
