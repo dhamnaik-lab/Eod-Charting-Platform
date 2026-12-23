@@ -40,9 +40,10 @@ import {
  * History: 1 = ACP-10 initial; 2 = QS-1 quality-scoring rewrite (scores only, detection
  * unchanged); 3 = MED01 / MED02 medium Double/Triple pass and MW01 medium wedge pass (new
  * detections; the parity fixtures did not change, so the hash pin alone did not catch it); 4 = SCN-3 Cup and Handle, VCP and
- * Base on Base at any length in their range, and the drawing of the tested handle.
+ * Base on Base at any length in their range, and the drawing of the tested handle; 5 = Windows
+ * check 12: VCP pullbacks run from a high to a later low, and every cup has to be round.
  */
-export const PATTERN_SCAN_RULESET_VERSION = 4;
+export const PATTERN_SCAN_RULESET_VERSION = 5;
 
 const CACHEABLE_SCANNER_IDS: ReadonlySet<string> = new Set<string>([
   ...NATIVE_SUPPORTED_PATTERN_IDS,

@@ -250,6 +250,7 @@ export type {
   AdjustedEodStatus,
   AdjustedEodSyncReport,
   AdjustedEodCoverage,
+  AdjustedEodRefreshEvent,
   AdjustedEodRefreshReport,
   Watchlist,
   WatchlistItem,
@@ -573,6 +574,7 @@ export type DesktopApi = Pick<
   | 'onIntradayImportProgress'
   | 'onLiveFeedStatus'
   | 'onDnnResearchExportProgress'
+  | 'onAdjustedEodRefresh'
   | 'onDatabaseChanged'
 > &
   Partial<DesktopPluginClientApi>;

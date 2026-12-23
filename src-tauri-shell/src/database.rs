@@ -232,8 +232,9 @@ pub use self::official_source_version_history::{
 };
 pub use self::price_store_operation_lock::price_store_operation_in_progress;
 pub(crate) use self::price_store_operation_lock::{
-    lock_recovering_poison, try_acquire_corporate_action_manual_operation,
-    try_acquire_price_store_operation, PriceStoreOperationKind,
+    explain_price_store_busy, lock_recovering_poison,
+    try_acquire_corporate_action_manual_operation, try_acquire_price_store_operation,
+    wait_for_price_store_operation, PriceStoreOperationKind,
 };
 use self::quotes::{
     delete_quote_coordinated, delete_quote_date_scope_coordinated, delete_quote_range_coordinated,

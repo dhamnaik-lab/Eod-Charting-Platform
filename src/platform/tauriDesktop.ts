@@ -3,6 +3,7 @@ import { decodeIntradayHistory } from './intradayHistoryDecoder';
 import { ChartDataRequestSupersededError } from './chartRequestErrors';
 import { WORKSPACE_SETTING_KEY } from './workspaceSettingKey';
 import type {
+  AdjustedEodRefreshEvent,
   IdentityApplyProgress,
   AppSnapshot,
   DesktopApi,
@@ -1209,6 +1210,36 @@ export function getTauriDesktopApi(): DesktopApi | null {
             saves = status.saves;
             callback(status);
           }),
+        )
+        .then((nextUnlisten) => {
+          if (disposed) {
+            nextUnlisten();
+            return;
+          }
+          unlisten = nextUnlisten;
+        })
+        .catch(() => {
+          // Leave an inert unsubscribe when listener setup fails.
+        });
+
+      return () => {
+        disposed = true;
+        if (unlisten) {
+          unlisten();
+          unlisten = null;
+        }
+      };
+    },
+    onAdjustedEodRefresh: (callback) => {
+      let unlisten: (() => void) | null = null;
+      let disposed = false;
+
+      void getTauriEvent()
+        .then(({ listen }) =>
+          listen<TauriEvent<AdjustedEodRefreshEvent> | AdjustedEodRefreshEvent>(
+            'adjusted-eod:refresh',
+            (event) => callback(parseEventPayload<AdjustedEodRefreshEvent>(event)),
+          ),
         )
         .then((nextUnlisten) => {
           if (disposed) {

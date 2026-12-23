@@ -35,8 +35,13 @@ const CUP_HANDLE_LOOKBACK_BARS: usize = 160;
 // SCN-3: base lengths tried by Cup and Handle, VCP and Base on Base, as in `constants.ts`.
 const CUP_RANGE_MIN_BARS: usize = 30;
 const CUP_RANGE_MIN_DEPTH_PCT: f64 = 10.0;
+// SCN-3, Windows check 12: the round cup and the VCP pullbacks. Reasons are in `constants.ts`.
+const CUP_MID_RETURN_DEPTH_SHARE: f64 = 0.15;
+const CUP_MIN_DEEP_CLOSES_PCT: usize = 55;
 const VCP_MIN_BASE_BARS: usize = 24;
 const VCP_MAX_BASE_BARS: usize = 60;
+const VCP_MAX_FIRST_HIGH_GAP: f64 = 0.03;
+const VCP_MIN_BARS_BETWEEN_HIGHS: usize = 5;
 const BASE_ON_BASE_MIN_FIRST_BARS: usize = 25;
 const BASE_ON_BASE_MAX_FIRST_BARS: usize = 50;
 const MAJOR_BASE_MIN_BARS: usize = 260;
@@ -2583,6 +2588,9 @@ fn find_cup_handle_of_any_length(bars: &[EodBarV1], bullish: bool) -> Option<Cup
         if beyond_rims || handle_too_deep || !broke_rim {
             continue;
         }
+        if !is_rounded_cup(&bars[start..cup_end], rim_level, extreme, bullish) {
+            continue;
+        }
         let pullback = if bullish {
             right.close - handle_low
         } else {
@@ -2597,6 +2605,36 @@ fn find_cup_handle_of_any_length(bars: &[EodBarV1], bullish: bool) -> Option<Cup
         });
     }
     best
+}
+
+/// SCN-3, Windows check 12: whether the bars from rim to rim form one round cup, and not a V, a
+/// spike or two dips. Every cup path uses it. Mirrors `isRoundedCup` in `setups.ts`.
+fn is_rounded_cup(cup_bars: &[EodBarV1], rim_level: f64, cup_extreme: f64, bullish: bool) -> bool {
+    let count = cup_bars.len();
+    let depth = if bullish {
+        rim_level - cup_extreme
+    } else {
+        cup_extreme - rim_level
+    };
+    if count == 0 || depth <= 0.0 {
+        return false;
+    }
+    let middle = count.div_ceil(5)..count * 4 / 5;
+    let mut deep_closes = 0usize;
+    for (index, bar) in cup_bars.iter().enumerate() {
+        let from_rim = if bullish {
+            rim_level - bar.close
+        } else {
+            bar.close - rim_level
+        };
+        if middle.contains(&index) && from_rim <= depth * CUP_MID_RETURN_DEPTH_SHARE {
+            return false;
+        }
+        if from_rim >= depth * 0.5 {
+            deep_closes += 1;
+        }
+    }
+    deep_closes * 100 >= count * CUP_MIN_DEEP_CLOSES_PCT
 }
 
 fn eval_cup_handle_setup(
@@ -2657,6 +2695,9 @@ fn eval_cup_handle_setup(
         if latest.close <= handle_high || latest.close <= rim_level {
             return None;
         }
+        if !is_rounded_cup(cup_bars, rim_level, cup_low, true) {
+            return None;
+        }
         return Some(CupHandleSetup {
             pattern_bars,
             handle_bar_count: handle_len,
@@ -2679,6 +2720,9 @@ fn eval_cup_handle_setup(
         return None;
     }
     if latest.close >= handle_low || latest.close >= rim_level {
+        return None;
+    }
+    if !is_rounded_cup(cup_bars, rim_level, cup_high, false) {
         return None;
     }
     Some(CupHandleSetup {
@@ -7261,9 +7305,11 @@ pub fn detect_chart_pattern(
 // ACP-07: VCP, Base-on-Base & Breakout-Retest setups and geometry builders
 // ---------------------------------------------------------------------------
 
+/// One pullback: from a high to a later low. Its box runs to the next pullback's high.
 struct VcpStage {
     start_date: String,
     end_date: String,
+    high_index: usize,
     high: f64,
     low: f64,
     low_date: String,
@@ -7316,6 +7362,34 @@ fn latest_vcp_setup(bars: &[EodBarV1]) -> Option<VcpSetup<'_>> {
     best
 }
 
+/// The deepest fall, in percent, from a high to a later low, at or after `from`.
+fn deepest_pullback(bars: &[EodBarV1], from: usize) -> Option<VcpStage> {
+    let mut peak = from;
+    let mut deepest = 0.0;
+    let mut found = None;
+    for index in from + 1..bars.len() {
+        let fall = (bars[peak].high - bars[index].low) / bars[peak].high;
+        if fall > deepest {
+            deepest = fall;
+            found = Some((peak, index));
+        }
+        if bars[index].high > bars[peak].high {
+            peak = index;
+        }
+    }
+    let (high_index, low_index) = found?;
+    Some(VcpStage {
+        start_date: bars[high_index].date.clone(),
+        end_date: bars[bars.len() - 1].date.clone(),
+        high_index,
+        high: bars[high_index].high,
+        low: bars[low_index].low,
+        low_date: bars[low_index].date.clone(),
+        low_index,
+        depth_pct: round_js(deepest * 100.0, 2),
+    })
+}
+
 fn eval_vcp_base(bars: &[EodBarV1], base_len: usize) -> Option<VcpSetup<'_>> {
     let latest = &bars[bars.len() - 1];
     let base_start = bars.len() - 1 - base_len;
@@ -7331,52 +7405,42 @@ fn eval_vcp_base(bars: &[EodBarV1], base_len: usize) -> Option<VcpSetup<'_>> {
         return None;
     }
 
-    let third = base_bars.len() / 3;
-    if third < 6 {
+    // SCN-3, Windows check 12: a pullback is a fall from a high to a later low, so a rally never
+    // counts. Mirrors `evalVcpBase` in `setups.ts`.
+    let mut s1 = deepest_pullback(base_bars, 0)?;
+    let mut s2 = deepest_pullback(base_bars, s1.low_index)?;
+    let s3 = deepest_pullback(base_bars, s2.low_index)?;
+    // The base starts on the first high, near the pivot, and the first low is its floor.
+    if s1.high_index != 0
+        || (pivot_level - s1.high) / pivot_level > VCP_MAX_FIRST_HIGH_GAP
+        || base_bars.iter().any(|bar| bar.low < s1.low)
+    {
         return None;
     }
-    let seg1 = &base_bars[..third];
-    let seg2 = &base_bars[third..third * 2];
-    let seg3 = &base_bars[third * 2..];
-    if seg1.len() < 6 || seg2.len() < 6 || seg3.len() < 6 {
+    // Swings, not one-day dips: the highs are apart, and price first wins back half of the fall.
+    if s2.high_index < VCP_MIN_BARS_BETWEEN_HIGHS
+        || s3.high_index - s2.high_index < VCP_MIN_BARS_BETWEEN_HIGHS
+        || base_bars.len() - s3.high_index < VCP_MIN_BARS_BETWEEN_HIGHS
+        || s2.high - s1.low < (s1.high - s1.low) * 0.5
+    {
         return None;
     }
-
-    let build_stage = |seg: &[EodBarV1], offset: usize| -> Option<VcpStage> {
-        let h = highest_high(seg)?;
-        let l = lowest_low(seg)?;
-        if h <= 0.0 || h <= l {
-            return None;
-        }
-        let low_rel = index_of_lowest_low(seg);
-        let low_bar = seg.get(low_rel)?;
-        Some(VcpStage {
-            start_date: seg[0].date.clone(),
-            end_date: seg[seg.len() - 1].date.clone(),
-            high: h,
-            low: l,
-            low_date: low_bar.date.clone(),
-            low_index: offset + low_rel,
-            depth_pct: round_js(((h - l) / h) * 100.0, 2),
-        })
-    };
-
-    let s1 = build_stage(seg1, 0)?;
-    let s2 = build_stage(seg2, third)?;
-    let s3 = build_stage(seg3, third * 2)?;
+    s1.end_date = s2.start_date.clone();
+    s2.end_date = s3.start_date.clone();
 
     if s1.depth_pct < 8.0
         || s2.depth_pct >= s1.depth_pct * 0.85
         || s3.depth_pct >= s2.depth_pct * 0.85
         || s3.depth_pct > 8.0
-        || s3.low < s1.low
         || (pivot_level - s3.high) / pivot_level > 0.04
     {
         return None;
     }
 
-    let vol1 = average_volume(seg1, seg1.len(), false).unwrap_or(0.0);
-    let vol3 = average_volume(seg3, seg3.len(), false).unwrap_or(0.0);
+    let third = base_bars.len() / 3;
+    let last_third = &base_bars[third * 2..];
+    let vol1 = average_volume(&base_bars[..third], third, false).unwrap_or(0.0);
+    let vol3 = average_volume(last_third, last_third.len(), false).unwrap_or(0.0);
     let mut volume_contraction_ratio = 1.0;
     if vol1 > 0.0 && vol3 > 0.0 {
         volume_contraction_ratio = round_js(vol3 / vol1, 2);

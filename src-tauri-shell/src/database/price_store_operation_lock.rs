@@ -1,3 +1,4 @@
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Mutex, MutexGuard, OnceLock, TryLockError};
 
 pub(crate) const PRICE_STORE_OPERATION_BUSY_REASON: &str = "PRICE_STORE_OPERATION_BUSY";
@@ -11,6 +12,8 @@ pub(crate) enum PriceStoreOperationKind {
     ManualImport,
     QuoteMutation,
     DatabaseDeletion,
+    /// The adjusted store is synchronized: after a daily update, or on the owner's word.
+    AdjustedStoreSync,
     /// IEOD-01 phase I3: an intraday import writes tick files and their index rows.
     IntradayImport,
     /// IEOD-01 phase I4: 1-minute bar files and built daily files are brought
@@ -25,8 +28,33 @@ pub(crate) enum PriceStoreOperationKind {
 }
 
 pub(crate) struct PriceStoreOperationPermit {
-    _kind: PriceStoreOperationKind,
+    kind: PriceStoreOperationKind,
     _guard: MutexGuard<'static, ()>,
+}
+
+/// True while the permit is held by an adjusted-store synchronization, so a
+/// refused operation can name the reason.
+static ADJUSTED_STORE_SYNC_HOLDS_PERMIT: AtomicBool = AtomicBool::new(false);
+
+impl PriceStoreOperationPermit {
+    fn new(kind: PriceStoreOperationKind, guard: MutexGuard<'static, ()>) -> Self {
+        if kind == PriceStoreOperationKind::AdjustedStoreSync {
+            ADJUSTED_STORE_SYNC_HOLDS_PERMIT.store(true, Ordering::SeqCst);
+        }
+        Self {
+            kind,
+            _guard: guard,
+        }
+    }
+}
+
+impl Drop for PriceStoreOperationPermit {
+    fn drop(&mut self) {
+        // Runs before the guard is released, so the flag never outlives the permit.
+        if self.kind == PriceStoreOperationKind::AdjustedStoreSync {
+            ADJUSTED_STORE_SYNC_HOLDS_PERMIT.store(false, Ordering::SeqCst);
+        }
+    }
 }
 
 static PRICE_STORE_OPERATION_LOCK: OnceLock<Mutex<()>> = OnceLock::new();
@@ -39,10 +67,7 @@ pub(crate) fn try_acquire_price_store_operation(
     kind: PriceStoreOperationKind,
 ) -> Result<PriceStoreOperationPermit, String> {
     match operation_lock().try_lock() {
-        Ok(guard) => Ok(PriceStoreOperationPermit {
-            _kind: kind,
-            _guard: guard,
-        }),
+        Ok(guard) => Ok(PriceStoreOperationPermit::new(kind, guard)),
         Err(TryLockError::WouldBlock) => Err(PRICE_STORE_OPERATION_BUSY_REASON.to_string()),
         // AUD-H-01: the lock guards `()`, so a panic in an earlier holder leaves
         // no torn data here. Each write path keeps its own recovery journal or
@@ -56,11 +81,29 @@ pub(crate) fn try_acquire_price_store_operation(
                     "price-store-operation-lock-recovered: an earlier price-store operation panicked; {kind:?} continues"
                 ),
             );
-            Ok(PriceStoreOperationPermit {
-                _kind: kind,
-                _guard: guard,
-            })
+            Ok(PriceStoreOperationPermit::new(kind, guard))
         }
+    }
+}
+
+/// Wait for the permit instead of refusing. Only for background work that no
+/// one is waiting on; a command must use `try_acquire_price_store_operation`.
+pub(crate) fn wait_for_price_store_operation(
+    kind: PriceStoreOperationKind,
+) -> PriceStoreOperationPermit {
+    let guard = lock_recovering_poison(operation_lock(), "price-store-operation-lock");
+    PriceStoreOperationPermit::new(kind, guard)
+}
+
+/// Add the reason to a busy refusal while the adjusted store is refreshed.
+/// Any other text is returned unchanged.
+pub(crate) fn explain_price_store_busy(reason: String) -> String {
+    if reason == PRICE_STORE_OPERATION_BUSY_REASON
+        && ADJUSTED_STORE_SYNC_HOLDS_PERMIT.load(Ordering::SeqCst)
+    {
+        format!("{reason}: adjusted prices are being refreshed. Try again when it finishes.")
+    } else {
+        reason
     }
 }
 
@@ -87,6 +130,10 @@ pub(crate) fn try_acquire_corporate_action_manual_operation(
 ) -> Result<PriceStoreOperationPermit, String> {
     try_acquire_price_store_operation(PriceStoreOperationKind::CorporateActionManual).map_err(
         |reason| {
+            let explained = explain_price_store_busy(reason.clone());
+            if explained != reason {
+                return explained;
+            }
             format!(
                 "{reason}: prices are being saved by a download or import. Try again when it finishes."
             )
@@ -155,6 +202,50 @@ mod tests {
         let second = try_acquire_price_store_operation(PriceStoreOperationKind::ManualImport)
             .expect("permit drop must release the shared lock");
         drop(second);
+    }
+
+    #[test]
+    fn adjusted_refresh_waits_for_the_permit_and_names_itself_when_others_are_refused() {
+        let _test_scope = test_price_store_scope();
+        let import = try_acquire_price_store_operation(PriceStoreOperationKind::ManualImport)
+            .expect("import permit");
+        assert_eq!(
+            explain_price_store_busy(PRICE_STORE_OPERATION_BUSY_REASON.to_string()),
+            PRICE_STORE_OPERATION_BUSY_REASON
+        );
+        let (held, wait_held) = std::sync::mpsc::channel();
+        let (release, wait_release) = std::sync::mpsc::channel::<()>();
+        let refresh = std::thread::spawn(move || {
+            let _permit =
+                wait_for_price_store_operation(PriceStoreOperationKind::AdjustedStoreSync);
+            held.send(()).unwrap();
+            wait_release.recv().unwrap();
+        });
+        assert!(wait_held
+            .recv_timeout(std::time::Duration::from_millis(100))
+            .is_err());
+        drop(import);
+        wait_held.recv().unwrap();
+
+        let busy = try_acquire_price_store_operation(PriceStoreOperationKind::BatchIngestionWrite)
+            .err()
+            .expect("a download must be refused during the refresh");
+        assert_eq!(busy, PRICE_STORE_OPERATION_BUSY_REASON);
+        assert!(explain_price_store_busy(busy).contains("adjusted prices are being refreshed"));
+        let approval = try_acquire_corporate_action_manual_operation()
+            .err()
+            .expect("an approval must be refused during the refresh");
+        assert!(approval.starts_with(PRICE_STORE_OPERATION_BUSY_REASON));
+        assert!(approval.contains("adjusted prices are being refreshed"));
+        assert!(price_store_operation_in_progress());
+
+        release.send(()).unwrap();
+        refresh.join().unwrap();
+        assert!(!price_store_operation_in_progress());
+        assert_eq!(
+            explain_price_store_busy(PRICE_STORE_OPERATION_BUSY_REASON.to_string()),
+            PRICE_STORE_OPERATION_BUSY_REASON
+        );
     }
 
     #[test]

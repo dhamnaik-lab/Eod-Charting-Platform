@@ -7,9 +7,9 @@ pub use crate::database::binary_eod::*;
 #[cfg(test)]
 pub use crate::database::eod_binary_state::*;
 use crate::database::{
-    configure_database_connection, emit_database_changed, get_active_database_file_path,
-    get_app_snapshot_internal, invalidate_cached_db_stats, try_acquire_price_store_operation,
-    PriceStorageMode, PriceStoreOperationKind, SnapshotOptions,
+    configure_database_connection, emit_database_changed, explain_price_store_busy,
+    get_active_database_file_path, get_app_snapshot_internal, invalidate_cached_db_stats,
+    try_acquire_price_store_operation, PriceStorageMode, PriceStoreOperationKind, SnapshotOptions,
 };
 use crate::runtime::log_runtime_event;
 use batch_runtime::{BatchCancellation, BatchStop};
@@ -24,7 +24,7 @@ use std::fs;
 use std::path::Path;
 use std::sync::{mpsc, Arc, Mutex};
 use std::time::Instant;
-use tauri::{ipc::Channel, AppHandle};
+use tauri::{ipc::Channel, AppHandle, Emitter};
 
 pub mod types;
 pub use types::AppResult;
@@ -60,7 +60,8 @@ pub async fn download_bhavcopy(app: AppHandle, date: Option<String>) -> AppResul
     tauri::async_runtime::spawn_blocking(move || {
         let started_at = Instant::now();
         let _price_store_operation_permit =
-            try_acquire_price_store_operation(PriceStoreOperationKind::BatchIngestionWrite)?;
+            try_acquire_price_store_operation(PriceStoreOperationKind::BatchIngestionWrite)
+                .map_err(explain_price_store_busy)?;
         recover_pending_bhavcopy_sessions(&app_handle, &database_file_path)?;
         let trade_date =
             date.unwrap_or_else(|| Local::now().date_naive().format("%Y-%m-%d").to_string());
@@ -270,7 +271,8 @@ fn run_bhavcopy_batch(
     }
     let normalized_config = normalize_batch_config(config)?;
     let _price_store_operation_permit =
-        try_acquire_price_store_operation(PriceStoreOperationKind::BatchIngestionWrite)?;
+        try_acquire_price_store_operation(PriceStoreOperationKind::BatchIngestionWrite)
+            .map_err(explain_price_store_busy)?;
     if stop.is_requested() {
         return Ok(BatchRunReport {
             results: Vec::new(),
@@ -959,10 +961,56 @@ fn push_reporting_warning(
     results.push(result);
 }
 
-fn refresh_after_import(app: &AppHandle, database_file_path: &Path) -> AppResult<()> {
+/// Refresh the adjusted store without holding up the update's result.
+///
+/// The caller still holds the price-store permit, so the work starts only after
+/// charts were told about the new prices and the update has returned.
+fn spawn_adjusted_refresh_after_update(
+    app: AppHandle,
+    database_file_path: crate::database::database_use::DatabasePath,
+) {
+    tauri::async_runtime::spawn_blocking(move || {
+        let Some(folder_path) = database_file_path.parent() else {
+            return;
+        };
+        let result = crate::database::adjusted_eod::run_adjusted_refresh_after_update(
+            folder_path,
+            &mut |event| {
+                let _ = app.emit("adjusted-eod:refresh", event);
+            },
+        );
+        match result {
+            None => {}
+            Some(Ok(report)) => log_runtime_event(
+                &app,
+                if report.stopped_early { "WARN" } else { "INFO" },
+                "adjusted-refresh-complete",
+                Some(&format!(
+                    "written={} upToDate={} blocked={} failed={} notProcessed={} stoppedEarly={} elapsedMs={}",
+                    report.symbols_written,
+                    report.symbols_up_to_date,
+                    report.symbols_blocked,
+                    report.symbols_failed,
+                    report.symbols_not_processed,
+                    report.stopped_early,
+                    report.duration_ms
+                )),
+            ),
+            Some(Err(error)) => {
+                log_runtime_event(&app, "WARN", "adjusted-refresh-failed", Some(&error))
+            }
+        }
+    });
+}
+
+fn refresh_after_import(
+    app: &AppHandle,
+    database_file_path: &crate::database::database_use::DatabasePath,
+) -> AppResult<()> {
+    // First, so a failed chart refresh below cannot leave the store unrefreshed.
+    spawn_adjusted_refresh_after_update(app.clone(), database_file_path.clone());
     let started = Instant::now();
     if let Some(folder_path) = database_file_path.parent() {
-        crate::database::adjusted_eod::try_sync_adjusted_eod_after_commit(folder_path);
         invalidate_cached_db_stats(app, folder_path)
             .map_err(|error| format!("statistics invalidation: {error}"))?;
     }

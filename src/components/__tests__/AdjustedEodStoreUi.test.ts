@@ -26,4 +26,11 @@ describe('Adjusted EOD store platform bridge and dialog controls', () => {
     expect(dialog).toContain('Sync Stale / Missing');
     expect(dialog).toContain('Full Rebuild');
   });
+
+  it('shows the background refresh and blocks a second sync while it runs', () => {
+    expect(bridge).toContain("'adjusted-eod:refresh'");
+    expect(platformTypes).toContain("'onAdjustedEodRefresh'");
+    expect(dialog).toContain('api?.onAdjustedEodRefresh?.(');
+    expect(dialog.split('disabled={busy || adjustedRefreshRunning || !hasDatabase}')).toHaveLength(3);
+  });
 });
