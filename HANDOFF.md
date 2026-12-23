@@ -1,3 +1,14 @@
+## Corporate Actions: second CA-08 acceptance run and one fix — 23 December 2026 IST
+
+- **Resume point:** build `20261222.231552` was tested on the actual database ([result](docs/changes/2026-12-23_IST_CA_08_NATIVE_ACCEPTANCE_RESULT_RUN_2.md): 50 PASS, 1 FAIL, 13 INCOMPLETE, 12 NOT RUN). The failure is fixed on branch `claude/ca08-second-acceptance-6278e2` ([change record](docs/changes/2026-12-23_IST_CA_PRICE_COVERAGE_ANSWER.md)). Not merged and not tested in the application.
+- **Confirmed in the application:** Adjusted Sync, the status, the identity results and the waiting dates from PR #334. Raw files, ledger, approvals and decisions are unchanged.
+- **Fixed now:** Check price coverage said no quotation exists while the row's title named one.
+- **Affected paths:** `src/plugins/india-ca/corporateActions/workspace/GuidedExceptionPanel.tsx` and `__tests__/guidedExceptionCA07.test.tsx`.
+- **Checks:** Corporate Actions renderer tests 622 passed; typecheck clean.
+- **Backup:** `pre_opencode_changes_20261223_054710_ca_price_coverage_answer` in that worktree's `backups`.
+- **Remaining acceptance:** after the owner's rebuild, step 12.3 on AVENIQUE; the low-disk test (8.9), which needs a small test disk made with administrator rights; the route fingerprints of BSE TIL and 507912 across a restart.
+- **Known and still open:** the daily quotation update takes about 4.5 minutes longer once the adjusted store exists, with the window at 80% and no message; the adjusted status counts instruments without quotations as missing; and the open defects in the entry below.
+
 ## Corporate Actions: fixes after CA-08 native acceptance — 22 December 2026 IST
 
 - **Resume point:** build `20261222.190258` was tested and **not accepted** ([result](docs/changes/2026-12-22_IST_CA_08_NATIVE_ACCEPTANCE_RESULT.md)). Three fixes are merged (PR #334, `main @ f3d9fcda`; [change record](docs/changes/2026-12-22_IST_CA_ACCEPTANCE_FIXES.md)). GitHub checks passed. **The fixes have not been tested in the application yet.**

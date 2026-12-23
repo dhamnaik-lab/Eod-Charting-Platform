@@ -193,8 +193,15 @@ describe('CA-07B guided steps read or refresh and never approve', () => {
     const coverage = await runGuidedAction('CHECK_PRICE_COVERAGE', row({ eventPriceWindow: window('MISSING_LATER_QUOTATION') }),
       { api, expectedDatabasePath: 'db' });
     expect(coverage.text).toContain('Last quotation before the ex-date: 2026-12-10 (close 92).');
-    expect(coverage.text).toContain('No quotation on or after the ex-date was found.');
+    expect(coverage.text).toContain('No verified quotation on or after the ex-date was found.');
     expect(coverage.text).toContain('out of date and is not used');
+    // Unverified identity: the answer names the same nearest bar as the title and never denies it.
+    const unverified = await runGuidedAction('CHECK_PRICE_COVERAGE', row({ eventPriceWindow: window('MISSING_IDENTIFICATION_EVIDENCE', {
+      previous: null, observedCoverage: { latestBefore: '2026-12-10', earliestAfter: null, needsEarlier: false, needsLater: true } }) }),
+      { api, expectedDatabasePath: 'db' });
+    expect(unverified.text).toContain('Nearest local bar before the ex-date: 2026-12-10 (not a verified price).');
+    expect(unverified.text).toContain('No local bar on or after the ex-date was found.');
+    expect(unverified.text).not.toContain('No quotation');
     const disputed = await runGuidedAction('VIEW_DISPUTED_DATES', row({ symbol: 'TIL' }), { api, expectedDatabasePath: 'db' });
     expect(api.previewCorporateActionMixedHistory).toHaveBeenCalledExactlyOnceWith({ expectedDatabasePath: 'db', exchange: 'BSE', symbol: 'TIL' });
     expect(disputed.text).toContain('2 dates differ');
