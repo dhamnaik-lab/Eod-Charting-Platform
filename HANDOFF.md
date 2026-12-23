@@ -1,3 +1,44 @@
+## Corporate Actions: second CA-08 acceptance run and one fix — 23 December 2026 IST
+
+- **Resume point:** build `20261222.231552` was tested on the actual database ([result](docs/changes/2026-12-23_IST_CA_08_NATIVE_ACCEPTANCE_RESULT_RUN_2.md): 50 PASS, 1 FAIL, 13 INCOMPLETE, 12 NOT RUN). The failure is fixed on branch `claude/ca08-second-acceptance-6278e2` ([change record](docs/changes/2026-12-23_IST_CA_PRICE_COVERAGE_ANSWER.md)). Not merged and not tested in the application.
+- **Confirmed in the application:** Adjusted Sync, the status, the identity results and the waiting dates from PR #334. Raw files, ledger, approvals and decisions are unchanged.
+- **Fixed now:** Check price coverage said no quotation exists while the row's title named one.
+- **Affected paths:** `src/plugins/india-ca/corporateActions/workspace/GuidedExceptionPanel.tsx` and `__tests__/guidedExceptionCA07.test.tsx`.
+- **Checks:** Corporate Actions renderer tests 622 passed; typecheck clean.
+- **Backup:** `pre_opencode_changes_20261223_054710_ca_price_coverage_answer` in that worktree's `backups`.
+- **Remaining acceptance:** after the owner's rebuild, step 12.3 on AVENIQUE; the low-disk test (8.9), which needs a small test disk made with administrator rights; the route fingerprints of BSE TIL and 507912 across a restart.
+- **Known and still open:** the daily quotation update takes about 4.5 minutes longer once the adjusted store exists, with the window at 80% and no message; the adjusted status counts instruments without quotations as missing; and the open defects in the entry below.
+
+## Corporate Actions: fixes after CA-08 native acceptance — 22 December 2026 IST
+
+- **Resume point:** build `20261222.190258` was tested and **not accepted** ([result](docs/changes/2026-12-22_IST_CA_08_NATIVE_ACCEPTANCE_RESULT.md)). Three fixes are merged (PR #334, `main @ f3d9fcda`; [change record](docs/changes/2026-12-22_IST_CA_ACCEPTANCE_FIXES.md)). GitHub checks passed. **The fixes have not been tested in the application yet.**
+- **Fixed:** one blocked instrument (TIL) no longer stops Adjusted Sync or its status; a numeric BSE code or an officially renamed symbol is no longer counted as a rival security (identity rules V2); a notice waiting for prices names the date needed and the nearest local bars.
+- **Affected paths:** `src-tauri-shell/src/database/adjusted_eod.rs`, `crates/eod-plugin-india-ca/src/event_date_identity.rs` and `event_price_window.rs`, `corporate_action_imports/validation_plan.rs`, `src/plugins/india-ca/corporateActions/workspace/`, `src/types/desktop.ts`, and their tests.
+- **Checks:** India plugin 149 passed; Corporate Actions backend 632 and adjusted store 24 passed; renderer 622 and 458 passed; Rustfmt PASS. The whole backend library has 7 failures outside this change, explained in the change record. A full Sync on a database copy wrote 28,520 instruments and blocked only TIL.
+- **Backups (in the worktree `.claude/worktrees/eod-charting-ca-windows-acceptance-103338/backups`):** `pre_opencode_changes_20261222_213810_ca_acceptance_fixes`, `..._214658_ca_acceptance_fixes_label`.
+- **After the rebuild:** the first Load & Validate checks everything once, because the identity rule version changed.
+- **Remaining acceptance:** on the owner's rebuilt portable, take a new baseline and repeat CA-08 sections 5 to 13, including the Sync, interruption and copy tests that could not run. Step 11.4 (daily quotation update) and any Fetch still need the owner's written authorization.
+- **Known and still open:** rights terms misread (ALOKTEXT #16223, CENTRLROAD #32772); repeated candidate lines in Details; no Retry verification on Ready or approved notices; a full check takes 13 to 15 minutes.
+
+## Corporate Actions: Load & Validate slowdown fixed — 22 December 2026 IST
+
+- **Resume point:** merged (PR #332, `main @ e99f24a9`) and confirmed in build `20261222.190258`: 14 min 38 s when everything is checked, 3 min 40 s when nothing changed. Full details: [change record](docs/changes/2026-12-22_IST_CA_LOAD_VALIDATE_SPEED_FIX.md).
+- **Fixed:** since CA-02B, every BSE notice rescanned each retained BSE master capture once per row, so the first 500 checks took about 11 minutes. Duplicates are now counted only for rows that name the notice. Results are unchanged.
+- **Affected path:** `src-tauri-shell/src/database/corporate_action_imports/event_date_identity.rs`.
+- **Checks:** Corporate Actions backend tests (632 passed, 20 ignored) and Rustfmt PASS.
+- **Backups (in the worktree `.claude/worktrees/eod-charting-ca-windows-acceptance-103338/backups`):** `pre_opencode_changes_20261222_183211_ca_master_capture_quadratic_fix`, `..._184700_ca_load_validate_fix_docs`.
+- **CA-08 acceptance:** sections 1 to 4 were run on build `20261222.163550`. Section 11 is a FAIL on that build because of this slowdown.
+- **Remaining acceptance:** none for this fix. See the entry above for the workstream.
+
+## Sidebar default width and watchlist clipping (PR #322) — 22 December 2026 IST
+
+- **Resume point:** merged (`main @ 68113195`) and accepted on screen on the actual database and profile in portable build `20261222.130637`. Nothing is in progress. Full details: [change record](docs/changes/2026-12-22_IST_SIDEBAR_DEFAULT_WIDTH_PR322.md).
+- **Fixed:** a never-resized sidebar opened at the 200px minimum because its missing stored width was read as 0. It now opens at 280px. Narrower sidebars drop the watchlist sparkline first and then the %, instead of clipping them.
+- **Affected paths:** `src/store/workspaceStore.ts`, `src/features/watchlists/watchlistRowVisuals.ts`, `src/components/Sidebar.tsx` and their tests. Renderer only.
+- **Checks:** typecheck and scoped Vitest PASS; Renderer CI PASS.
+- **Backup (in the worktree `.claude/worktrees/ux-roadmap-repo-traps-63aac0/backups`):** `pre_opencode_changes_20261222_125947_sidebar-default-width`.
+- **Remaining acceptance:** none.
+
 ## Scanner Phase 9: live tick log and replay feed — 22 December 2026 IST
 
 - **Resume point:** implemented on branch `claude/live-phase9-tick-log`, stacked on `claude/scanner-phase4-daily-bar`, as a draft pull request. Not merged. Full details: [change record](docs/changes/2026-12-22_IST_SCN_PHASE9_LIVE_TICK_LOG.md).
@@ -52,35 +93,6 @@
 - **Backup:** none under `backups/` (Linux cloud workspace). Recovery: revert the commit.
 - **Checks:** typecheck, all renderer tests and the native scanner Rust tests PASS in the cloud workspace. No Windows run.
 - **Remaining acceptance:** the four Windows checks in the change record.
-## Corporate Actions: fixes after CA-08 native acceptance — 22 December 2026 IST
-
-- **Resume point:** build `20261222.190258` was tested and **not accepted** ([result](docs/changes/2026-12-22_IST_CA_08_NATIVE_ACCEPTANCE_RESULT.md)). Three fixes are merged (PR #334, `main @ f3d9fcda`; [change record](docs/changes/2026-12-22_IST_CA_ACCEPTANCE_FIXES.md)). GitHub checks passed. **The fixes have not been tested in the application yet.**
-- **Fixed:** one blocked instrument (TIL) no longer stops Adjusted Sync or its status; a numeric BSE code or an officially renamed symbol is no longer counted as a rival security (identity rules V2); a notice waiting for prices names the date needed and the nearest local bars.
-- **Affected paths:** `src-tauri-shell/src/database/adjusted_eod.rs`, `crates/eod-plugin-india-ca/src/event_date_identity.rs` and `event_price_window.rs`, `corporate_action_imports/validation_plan.rs`, `src/plugins/india-ca/corporateActions/workspace/`, `src/types/desktop.ts`, and their tests.
-- **Checks:** India plugin 149 passed; Corporate Actions backend 632 and adjusted store 24 passed; renderer 622 and 458 passed; Rustfmt PASS. The whole backend library has 7 failures outside this change, explained in the change record. A full Sync on a database copy wrote 28,520 instruments and blocked only TIL.
-- **Backups (in the worktree `.claude/worktrees/eod-charting-ca-windows-acceptance-103338/backups`):** `pre_opencode_changes_20261222_213810_ca_acceptance_fixes`, `..._214658_ca_acceptance_fixes_label`.
-- **After the rebuild:** the first Load & Validate checks everything once, because the identity rule version changed.
-- **Remaining acceptance:** on the owner's rebuilt portable, take a new baseline and repeat CA-08 sections 5 to 13, including the Sync, interruption and copy tests that could not run. Step 11.4 (daily quotation update) and any Fetch still need the owner's written authorization.
-- **Known and still open:** rights terms misread (ALOKTEXT #16223, CENTRLROAD #32772); repeated candidate lines in Details; no Retry verification on Ready or approved notices; a full check takes 13 to 15 minutes.
-
-## Corporate Actions: Load & Validate slowdown fixed — 22 December 2026 IST
-
-- **Resume point:** merged (PR #332, `main @ e99f24a9`) and confirmed in build `20261222.190258`: 14 min 38 s when everything is checked, 3 min 40 s when nothing changed. Full details: [change record](docs/changes/2026-12-22_IST_CA_LOAD_VALIDATE_SPEED_FIX.md).
-- **Fixed:** since CA-02B, every BSE notice rescanned each retained BSE master capture once per row, so the first 500 checks took about 11 minutes. Duplicates are now counted only for rows that name the notice. Results are unchanged.
-- **Affected path:** `src-tauri-shell/src/database/corporate_action_imports/event_date_identity.rs`.
-- **Checks:** Corporate Actions backend tests (632 passed, 20 ignored) and Rustfmt PASS.
-- **Backups (in the worktree `.claude/worktrees/eod-charting-ca-windows-acceptance-103338/backups`):** `pre_opencode_changes_20261222_183211_ca_master_capture_quadratic_fix`, `..._184700_ca_load_validate_fix_docs`.
-- **CA-08 acceptance:** sections 1 to 4 were run on build `20261222.163550`. Section 11 is a FAIL on that build because of this slowdown.
-- **Remaining acceptance:** none for this fix. See the entry above for the workstream.
-
-## Sidebar default width and watchlist clipping (PR #322) — 22 December 2026 IST
-
-- **Resume point:** merged (`main @ 68113195`) and accepted on screen on the actual database and profile in portable build `20261222.130637`. Nothing is in progress. Full details: [change record](docs/changes/2026-12-22_IST_SIDEBAR_DEFAULT_WIDTH_PR322.md).
-- **Fixed:** a never-resized sidebar opened at the 200px minimum because its missing stored width was read as 0. It now opens at 280px. Narrower sidebars drop the watchlist sparkline first and then the %, instead of clipping them.
-- **Affected paths:** `src/store/workspaceStore.ts`, `src/features/watchlists/watchlistRowVisuals.ts`, `src/components/Sidebar.tsx` and their tests. Renderer only.
-- **Checks:** typecheck and scoped Vitest PASS; Renderer CI PASS.
-- **Backup (in the worktree `.claude/worktrees/ux-roadmap-repo-traps-63aac0/backups`):** `pre_opencode_changes_20261222_125947_sidebar-default-width`.
-- **Remaining acceptance:** none.
 
 ## Smooth UI Phase 2 follow-up fixes (PR #319 and PR #320) — 22 December 2026 IST
 
@@ -1384,6 +1396,7 @@ Publication checks passed with `rustfmt --edition 2021 --check --config skip_chi
 - **Checks:** renderer 1,783 pass / 1 skip, final typecheck PASS; all 11 affected Rust filters PASS plus exact-date regression (1m38s initial compile/link); docs/whitespace PASS; snapshot 26/26 PASS. Native/release acceptance remains unperformed.
 - **Release checklist:** see the dated local WIP reconciliation change record; user rebuild comes after verified merge and clean main. No financial approval, production repair or native acceptance is inferred.
 
+
 ## Bhavcopy tooling guards: verify/residual split, own-identity verdict, validator reporting — review signed off (8 November 2026, IST)
 
 - **Resume:** tooling-review fixes A–D implemented and baseline-checked; no Rust change, no data repair, no DB write. Next user action unchanged: portable rebuild → P0 database snapshot → canary Date Range run 2017-01-01 → 2017-09-30 per `docs/plans/2026-11-08_BHAVCOPY_REPAIR_RUNBOOK.md`.
@@ -1619,6 +1632,7 @@ Publication checks passed with `rustfmt --edition 2021 --check --config skip_chi
 - [UX-13](docs/changes/2026-11-06_UX13_BHAVCOPY_REQUEST_STOP.md) has local portable observations. Exact-merged-tree portable acceptance and independent database integrity remain open. The [UI/UX index](FEATURE_STATUS_MATRIX_EOD_CHARTING_PLATFORM.md#uiux-audit-findings) lists the other findings and pending native checks.
 - This documentation pass reviewed historical logs and used documentation-only validation. See `backups/pre_opencode_changes_20261106_011734_doc-closure` for pre-edit docs and the timestamped documentation closure evidence under `tmp/`. The next workstream awaits user direction.
 
+
 ## NSE historical source depth for the requested 28 (2026-11-05)
 
 - The read-only audit checked 83 historical windows and found usable OHLC for all 28, with 9,727 distinct candles and 6,441 sampled gaps against the 4 November production snapshot. This is measured sample coverage, not an all-years total.
@@ -1671,11 +1685,13 @@ Copy exactly these eight root Markdown outputs together: [README](README.md), [R
 
 **Current documentation-only task:** source reconstruction prepared from the supplied ZIP. Native Git/PowerShell validation and reconciliation with the live checkout are **pending**, not reported as passed. No feature rollout, phase acceptance, Git operation, runtime database operation or portable build was performed.
 
+
 ## BHAV-01 Windows validation resume point — 2026-11-24 IST
 
 - Base `eaaea26d86f66e6ae3f08cac89282bae2e7a569e`; candidate `fix/bhav-01-download-integrity-20261124`.
 - Automated Windows gates PASS on the exact 26-file inventory: canonical Rustfmt, Git whitespace, focused Rust 12/12, Bhavcopy Rust 180 passed / 4 ignored, renderer 47/47, TypeScript and renderer build. Two unrelated local files preserved. Full evidence and limitations: `docs/changes/2026-11-24_1834_IST_BHAV01_DOWNLOAD_OUTCOME_INTEGRITY.md`.
 - Formatter backup `backups/pre_opencode_changes_20261124_195250_572_bhav01-rustfmt`. Publication is approved for candidate branch only; check actual remote receipt before claiming published. Native portable build and owner acceptance remain pending; no merge or production database access authorized. Keep BHAV-02 (calendar) and BHAV-03 (retry/coverage) on hold.
+
 
 ## BHAV-RECOVERY-01A — pending Windows validation (2026-11-25 IST)
 
