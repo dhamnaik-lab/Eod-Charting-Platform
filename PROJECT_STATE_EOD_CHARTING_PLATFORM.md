@@ -1,5 +1,7 @@
 # Project state — source snapshot audit baseline
 
+> **23 December 2026 IST — Corporate Actions: second native run done, one fix waiting for a rebuild.** Build `20261222.231552` passed Adjusted Sync, identity and waiting dates on the actual database ([result](docs/changes/2026-12-23_IST_CA_08_NATIVE_ACCEPTANCE_RESULT_RUN_2.md)). Its one failure, a false Check price coverage answer, is fixed but not merged ([change record](docs/changes/2026-12-23_IST_CA_PRICE_COVERAGE_ANSWER.md)). This replaces the status in the next paragraph.
+
 > **22 December 2026 IST — Corporate Actions CA-02A to CA-08: merged; native Windows acceptance not passed yet.** The first run on the actual database rejected build `20261222.190258` ([result](docs/changes/2026-12-22_IST_CA_08_NATIVE_ACCEPTANCE_RESULT.md)). Two rounds of fixes are merged: [Load & Validate speed](docs/changes/2026-12-22_IST_CA_LOAD_VALIDATE_SPEED_FIX.md) (PR #332) and [Adjusted Sync, identity rules V2 and waiting dates](docs/changes/2026-12-22_IST_CA_ACCEPTANCE_FIXES.md) (PR #334, `main @ f3d9fcda`). The second round is not yet tested in the application. Status of every phase: [progress table](docs/changes/2026-12-22_IST_CA_PROGRESS.md).
 
 > **22 December 2026 IST — Corporate Actions CA-07 (merged, PR #317).** [Simplified workflow](docs/changes/2026-12-22_IST_CA_07.md): one guided plain-language explanation per action in Details with contextual steps that read or refresh and never approve. Renderer only. Three-step workflow unchanged; combined shortcut off.
