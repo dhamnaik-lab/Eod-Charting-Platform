@@ -9,6 +9,10 @@ Branch `claude/scanner-phase1-alerts`, draft pull request against `main`. Not me
 - **N-03, "Run alert scan" skipped alerts on other symbols.** An alert for one symbol is now checked on that symbol whatever is chosen in the window. Rules for any scanned symbol still use only the chosen symbols. The status says how many enabled alerts were checked, and each one that was not is listed under the data warnings.
 - **N-04, text only.** The pattern stage help says that Retest, Target Reached and Failed need Search Mode "Historical matches" on the Run tab.
 
+## Also on this branch: an older fault behind a rare Windows check failure (23 December)
+
+This is not part of the alert work. The Windows check on this pull request failed in `er2c2_t13_adapter_error_is_private_and_public_i4_remains_identical`, and a related NSE identity test failed the same way on 10 December. The NSE symbol-change file was copied to a temp file named only from the clock and the process, then read back. Windows time moves in steps of 100 ns, so two reads at once could share the file, and one could get the other's rows or none. The rows are now parsed in memory, like the other NSE files. Their parsing rules are the same; an error now names the real source, not the temp file. The new test `simultaneous_symbol_change_reads_return_their_own_rows` failed on the old code with the Windows clock step imitated (13 wrong reads of 4,000) and passes now. The whole Rust suite then passed on Linux (1,882 library and 9 app tests), except `resolves_standard_archive_paths`, which needs Windows paths.
+
 ## What did not change
 
 Scanner matches, scores, price basis, the pattern ruleset version, the scan cache, saved rules, trigger history, raw `.eod` files, `eod_adjusted`, the database schema, intraday and plugins. No dependency was added.
