@@ -1,7 +1,9 @@
 //! Rights and demerger term verification (CA-05).
 //!
-//! `CA_RIGHTS_TERMS_V1` decides whether a rights notice states enough to
-//! reproduce a theoretical ex-rights price, and shows that calculation.
+//! `CA_RIGHTS_TERMS_V2` decides whether a rights notice states enough to
+//! reproduce a theoretical ex-rights price, and shows that calculation. When
+//! only the face value is missing it proposes one from a named official
+//! source. A proposal is shown, never used: the notice stays on hold.
 //! `CA_DEMERGER_EVIDENCE_V1` decides whether event-specific evidence supports
 //! a demerger factor.
 //!
@@ -12,10 +14,13 @@ use serde::{Deserialize, Serialize};
 use crate::corporate_action_parsing::{normalize_text, normalized_dividend_marker_count};
 use crate::event_date_identity::sha256_hex;
 
-pub const RIGHTS_RULES_VERSION: &str = "CA_RIGHTS_TERMS_V1";
+pub const RIGHTS_RULES_VERSION: &str = "CA_RIGHTS_TERMS_V2";
 pub const DEMERGER_RULES_VERSION: &str = "CA_DEMERGER_EVIDENCE_V1";
 const AMOUNT_TOLERANCE: f64 = 0.00005;
 const PERCENT_TOLERANCE: f64 = 0.01;
+/// How far the ex-date open may lie from the calculated price for a proposed
+/// face value to count as plausible. A cross-check only, never a source.
+const PRICE_AGREEMENT: f64 = 0.10;
 
 fn positive(value: Option<f64>) -> Option<f64> {
     value.filter(|v| v.is_finite() && *v > 0.0)
@@ -29,6 +34,15 @@ fn same(left: f64, right: f64) -> bool {
 /// allowing only currency words and punctuation in between.
 fn number_after(upper: &str, marker: &str) -> Option<f64> {
     let start = upper.find(marker)? + marker.len();
+    positive(leading_number(&upper[start..]))
+}
+
+/// Words that may stand between a term and its number.
+const CONNECTING_WORDS: [&str; 8] = ["OF", "RS", "RE", "INR", "IS", "PER", "EQUITY", "SHARE"];
+
+/// The number at the start of `rest`, after currency words and punctuation.
+/// Zero is returned: "premium Rs 0" is a stated premium.
+fn leading_number(rest: &str) -> Option<f64> {
     let skip = |text: &str| -> usize {
         text.len()
             - text
@@ -37,10 +51,10 @@ fn number_after(upper: &str, marker: &str) -> Option<f64> {
                 })
                 .len()
     };
-    let mut rest = &upper[start..];
+    let mut rest = rest;
     loop {
         rest = &rest[skip(rest)..];
-        let word = ["OF", "RS", "RE", "INR", "IS"].iter().find(|word| {
+        let word = CONNECTING_WORDS.iter().find(|word| {
             rest.starts_with(**word)
                 && !rest[word.len()..]
                     .chars()
@@ -56,7 +70,107 @@ fn number_after(upper: &str, marker: &str) -> Option<f64> {
         .chars()
         .take_while(|c| c.is_ascii_digit() || *c == '.')
         .collect();
-    positive(digits.trim_end_matches('.').parse::<f64>().ok())
+    digits
+        .trim_end_matches('.')
+        .parse::<f64>()
+        .ok()
+        .filter(|value| value.is_finite())
+}
+
+/// Byte ranges of the alphabetic words in upper-cased notice text.
+fn words(upper: &str) -> Vec<(usize, usize)> {
+    let mut found = Vec::new();
+    let mut start = None;
+    for (index, c) in upper.char_indices() {
+        match (c.is_ascii_alphabetic(), start) {
+            (true, None) => start = Some(index),
+            (false, Some(from)) => {
+                found.push((from, index));
+                start = None;
+            }
+            _ => {}
+        }
+    }
+    if let Some(from) = start {
+        found.push((from, upper.len()));
+    }
+    found
+}
+
+fn is_premium_word(word: &str) -> bool {
+    matches!(word, "PREMIUM" | "PREM" | "PRM")
+}
+
+fn has_premium_wording(upper: &str) -> bool {
+    words(upper)
+        .iter()
+        .any(|&(from, to)| is_premium_word(&upper[from..to]))
+}
+
+/// The premium in the notice: "premium Rs 30", "Prem@Rs.44" or "Rs 30 premium".
+fn premium_in(upper: &str) -> Option<f64> {
+    let words = words(upper);
+    let currency = |(a, b): (usize, usize)| matches!(&upper[a..b], "RS" | "RE" | "INR");
+    words.iter().enumerate().find_map(|(index, &(from, to))| {
+        if !is_premium_word(&upper[from..to]) {
+            return None;
+        }
+        let after = leading_number(&upper[to..]);
+        // "premium Rs 30" is the clearest form. In "face value Rs 10 premium
+        // Rs 70" the number before the word belongs to the face value.
+        let after_has_currency = words[index + 1..]
+            .iter()
+            .take_while(|&&(a, b)| CONNECTING_WORDS.contains(&&upper[a..b]))
+            .any(|&word| currency(word));
+        if after_has_currency && after.is_some() {
+            return after;
+        }
+        // "Rs 30 premium": only a number with its currency word directly
+        // before it, so the ratio in "1:5 @ premium" is never the premium.
+        index
+            .checked_sub(1)
+            .map(|previous| words[previous])
+            .filter(|&word| currency(word))
+            .and_then(|(_, end)| leading_number(&upper[end..from]))
+            .or(after)
+    })
+}
+
+/// "At par": the issue price is the face value. "Par value" names the face
+/// value itself and says nothing about the price.
+fn at_par(upper: &str) -> Option<usize> {
+    let words = words(upper);
+    words.iter().enumerate().find_map(|(index, &(from, to))| {
+        let next = words.get(index + 1).map(|&(a, b)| &upper[a..b]);
+        (&upper[from..to] == "PAR" && next != Some("VALUE")).then_some(to)
+    })
+}
+
+/// The full issue price the notice states, or `None`. A number worded as a
+/// premium is never a price.
+pub(crate) fn issue_price_in(purpose: &str) -> Option<f64> {
+    let upper = purpose.to_ascii_uppercase();
+    ["ISSUE PRICE OF", "ISSUE PRICE", "PRICE OF", "PRICE RS"]
+        .iter()
+        .find_map(|marker| number_after(&upper, marker))
+        .or_else(|| {
+            if has_premium_wording(&upper) {
+                return None;
+            }
+            at_par(&upper)
+                .and_then(|end| positive(leading_number(&upper[end..])))
+                .or_else(|| {
+                    ["AT RS", "@ RS", "AT RE", "@ RE", "AT INR"]
+                        .iter()
+                        .find_map(|marker| number_after(&upper, marker))
+                })
+        })
+}
+
+/// True when the stored issue price is really the premium in the notice.
+pub fn premium_stored_as_price(purpose: &str, stored: f64) -> bool {
+    issue_price_in(purpose).is_none()
+        && premium_in(&purpose.to_ascii_uppercase()).is_some_and(|premium| same(premium, stored))
 }
 
 // ---------------------------------------------------------------- rights --
@@ -90,6 +204,38 @@ pub enum InstrumentKind {
     Unknown,
 }
 
+/// Where a face value comes from.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "SCREAMING_SNAKE_CASE")]
+pub enum FaceValueSource {
+    /// NSE's own notice record, collected on or before the ex-date.
+    NseNotice,
+    /// The old face value of the first saved split after the ex-date.
+    LaterSplit,
+    /// The new face value of the last saved split before the ex-date.
+    EarlierSplit,
+    /// An official securities list. It gives the value on the list's date.
+    SecuritiesList,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct FaceValueFact {
+    pub value: f64,
+    pub source: FaceValueSource,
+    pub reference: String,
+    pub evidence_date: Option<String>,
+}
+
+/// Local bars around the ex-date. Not proven to belong to this security.
+#[derive(Clone, Debug, PartialEq)]
+pub struct ObservedPrices {
+    pub previous_close: f64,
+    pub previous_date: String,
+    pub ex_open: f64,
+    pub ex_date: String,
+}
+
 #[derive(Clone, Debug, PartialEq)]
 pub struct RightsInput {
     pub purpose_raw: String,
@@ -102,6 +248,9 @@ pub struct RightsInput {
     pub cum_price: Option<f64>,
     pub cum_price_date: Option<String>,
     pub offer_terms: Option<OfferTerms>,
+    /// Face values found in official sources, for a notice that states none.
+    pub face_values: Vec<FaceValueFact>,
+    pub observed: Option<ObservedPrices>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -110,6 +259,7 @@ pub enum RightsStatus {
     TermsVerified,
     PremiumOnly,
     MissingIssuePrice,
+    FaceValueConflict,
     MissingRatio,
     RatioDirectionUnconfirmed,
     MixedTerms,
@@ -133,7 +283,7 @@ pub struct RightsSourceTerms {
     pub stated_issue_price: Option<f64>,
     pub established_issue_price: Option<f64>,
     /// `NOTICE_ISSUE_PRICE`, `NOTICE_FACE_VALUE_PLUS_PREMIUM`,
-    /// `OFFICIAL_OFFER_TERMS` or `NOT_ESTABLISHED`.
+    /// `NSE_FACE_VALUE_PLUS_PREMIUM`, `OFFICIAL_OFFER_TERMS` or `NOT_ESTABLISHED`.
     pub issue_price_basis: String,
     pub partly_paid_wording: bool,
     pub other_components: Vec<String>,
@@ -153,6 +303,23 @@ pub struct TerpCalculation {
     pub formula: String,
 }
 
+/// Terms the application could complete by itself. Shown for review only: it
+/// never establishes the price, removes a hold or reaches approval.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct RightsProposal {
+    /// Every face value found. More than one value means they disagree.
+    pub face_values: Vec<FaceValueFact>,
+    pub issue_price: Option<f64>,
+    pub calculation: Option<TerpCalculation>,
+    /// The prior close is a verified quotation, not only a local bar.
+    pub prior_close_verified: bool,
+    pub ex_date_open: Option<f64>,
+    /// Ex-date open against the calculated price, in percent.
+    pub price_difference_percent: Option<f64>,
+    pub agrees_with_ex_date_price: Option<bool>,
+}
+
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct RightsVerification {
@@ -164,6 +331,7 @@ pub struct RightsVerification {
     pub blockers: Vec<RightsStatus>,
     pub source_terms: RightsSourceTerms,
     pub terp: Option<TerpCalculation>,
+    pub proposal: Option<RightsProposal>,
     /// `false` whenever any blocker stands. Advisory: the backend approval
     /// checks remain the gate.
     pub terms_support_approval: bool,
@@ -219,6 +387,11 @@ fn rights_guidance(status: RightsStatus) -> (&'static str, &'static str, &'stati
             "The notice does not state the issue price.",
             "View official terms and confirm the issue price.",
         ),
+        RightsStatus::FaceValueConflict => (
+            "RIGHTS_FACE_VALUE_CONFLICT",
+            "The official sources give different face values for this share.",
+            "Compare the face values shown and confirm the one in force on the ex-date.",
+        ),
         RightsStatus::MissingRatio => (
             "RIGHTS_RATIO_MISSING",
             "The notice does not state the rights ratio.",
@@ -267,6 +440,72 @@ fn rights_guidance(status: RightsStatus) -> (&'static str, &'static str, &'stati
     }
 }
 
+fn terp_calculation(
+    (new, held): (f64, f64),
+    price: f64,
+    cum: f64,
+    cum_date: Option<String>,
+) -> Option<TerpCalculation> {
+    let terp = (held * cum + new * price) / (held + new);
+    (terp.is_finite() && terp > 0.0).then(|| TerpCalculation {
+        cum_price: cum,
+        cum_price_date: cum_date,
+        issue_price: price,
+        new_shares: new,
+        held_shares: held,
+        terp,
+        price_factor: terp / cum,
+        formula: format!(
+            "({held} × {cum} + {new} × {price}) ÷ ({held} + {new}) = {terp:.4}; price factor {:.6}",
+            terp / cum
+        ),
+    })
+}
+
+/// The proposal for a notice that states a premium, or "at par", but no price.
+fn propose(input: &RightsInput, ratio: Option<(f64, f64)>, premium: f64) -> Option<RightsProposal> {
+    let first = input.face_values.first()?.value;
+    let agreed = input.face_values.iter().all(|fact| same(fact.value, first));
+    // Rounded, so 1 + 3.86 is shown as 4.86.
+    let issue_price = agreed.then_some(((first + premium) * 10_000.0).round() / 10_000.0);
+    let verified = positive(input.cum_price).map(|close| (close, input.cum_price_date.clone()));
+    let prior_close_verified = verified.is_some();
+    let prior = verified.or_else(|| {
+        let observed = input.observed.as_ref()?;
+        Some((
+            positive(Some(observed.previous_close))?,
+            Some(observed.previous_date.clone()),
+        ))
+    });
+    let calculation = match (ratio, issue_price, prior) {
+        (Some(ratio), Some(price), Some((close, date))) => {
+            terp_calculation(ratio, price, close, date)
+        }
+        _ => None,
+    };
+    let ex_date_open = input
+        .observed
+        .as_ref()
+        .and_then(|observed| positive(Some(observed.ex_open)));
+    let difference = calculation
+        .as_ref()
+        .zip(ex_date_open)
+        .map(|(calculation, open)| open / calculation.terp - 1.0);
+    let agrees = calculation
+        .as_ref()
+        .zip(difference)
+        .map(|(c, difference)| c.issue_price < c.cum_price && difference.abs() <= PRICE_AGREEMENT);
+    Some(RightsProposal {
+        face_values: input.face_values.clone(),
+        issue_price,
+        calculation,
+        prior_close_verified,
+        ex_date_open,
+        price_difference_percent: difference.map(|difference| difference * 100.0),
+        agrees_with_ex_date_price: agrees,
+    })
+}
+
 pub fn verify_rights(input: &RightsInput) -> RightsVerification {
     let upper = input.purpose_raw.to_ascii_uppercase();
     let normalized = normalize_text(&input.purpose_raw);
@@ -278,26 +517,13 @@ pub fn verify_rights(input: &RightsInput) -> RightsVerification {
         ))
     });
 
-    let stated_premium = ["PREMIUM OF", "PREMIUM"]
-        .iter()
-        .find_map(|marker| number_after(&upper, marker));
+    let stated_premium = premium_in(&upper);
     let stated_face_value = ["FACE VALUE OF", "FACE VALUE", "FV"]
         .iter()
         .find_map(|marker| number_after(&upper, marker));
     // "Issue price" is explicit. "At Rs 40" counts only when no premium wording
     // could make that number the premium.
-    let stated_issue_price = ["ISSUE PRICE OF", "ISSUE PRICE", "PRICE OF"]
-        .iter()
-        .find_map(|marker| number_after(&upper, marker))
-        .or_else(|| {
-            (!upper.contains("PREMIUM"))
-                .then(|| {
-                    ["AT RS", "@ RS", "AT RE", "@ RE", "AT INR"]
-                        .iter()
-                        .find_map(|m| number_after(&upper, m))
-                })
-                .flatten()
-        });
+    let stated_issue_price = issue_price_in(&input.purpose_raw);
 
     let offer = input.offer_terms.as_ref().filter(|terms| terms.official);
     let offer_price = offer.and_then(|terms| {
@@ -312,6 +538,24 @@ pub fn verify_rights(input: &RightsInput) -> RightsVerification {
         (Some(face + premium), "NOTICE_FACE_VALUE_PLUS_PREMIUM")
     } else {
         (None, "NOT_ESTABLISHED")
+    };
+    // Rights "at par" carry no premium.
+    let premium = stated_premium.or_else(|| at_par(&upper).map(|_| 0.0));
+    let proposal = established
+        .is_none()
+        .then(|| propose(input, ratio, premium?))
+        .flatten();
+    let face_value_conflict = proposal.as_ref().is_some_and(|p| p.issue_price.is_none());
+    // NSE's own face value, collected by the ex-date, was in force on it.
+    let dated = input
+        .face_values
+        .iter()
+        .any(|fact| fact.source == FaceValueSource::NseNotice);
+    let (established, basis, proposal) = match proposal {
+        Some(p) if dated && p.issue_price.is_some() => {
+            (p.issue_price, "NSE_FACE_VALUE_PLUS_PREMIUM", None)
+        }
+        proposal => (established, basis, proposal),
     };
 
     let partly_paid_wording = [
@@ -339,6 +583,30 @@ pub fn verify_rights(input: &RightsInput) -> RightsVerification {
             other_components.push(name.to_string());
         }
     }
+    // "/Div185%" beside the rights terms, which the marker count above misses.
+    if words(&upper)
+        .iter()
+        .any(|&(from, to)| matches!(&upper[from..to], "DIV" | "DIVIDEND"))
+        && !other_components.iter().any(|c| c == "DIVIDEND")
+    {
+        other_components.push("DIVIDEND".to_string());
+    }
+    if words(&upper).iter().any(|&(from, to)| {
+        matches!(
+            &upper[from..to],
+            "WARRANT"
+                | "WARRANTS"
+                | "DEBENTURE"
+                | "DEBENTURES"
+                | "NCD"
+                | "NCDS"
+                | "FCD"
+                | "FCDS"
+                | "PREFERENCE"
+        )
+    }) {
+        other_components.push("OTHER_SECURITY".to_string());
+    }
 
     let mut blockers = Vec::new();
     if matches!(
@@ -359,7 +627,9 @@ pub fn verify_rights(input: &RightsInput) -> RightsVerification {
         }
     }
     if established.is_none() {
-        blockers.push(if stated_premium.is_some() || upper.contains("PREMIUM") {
+        blockers.push(if face_value_conflict {
+            RightsStatus::FaceValueConflict
+        } else if stated_premium.is_some() || has_premium_wording(&upper) {
             RightsStatus::PremiumOnly
         } else {
             RightsStatus::MissingIssuePrice
@@ -390,21 +660,8 @@ pub fn verify_rights(input: &RightsInput) -> RightsVerification {
     // The calculation is shown whenever its three inputs exist, so a reader
     // can reproduce it even while another blocker stands.
     let terp = match (ratio, established, cum) {
-        (Some((new, held)), Some(price), Some(cum)) => {
-            let terp = (held * cum + new * price) / (held + new);
-            (terp.is_finite() && terp > 0.0).then(|| TerpCalculation {
-                cum_price: cum,
-                cum_price_date: input.cum_price_date.clone(),
-                issue_price: price,
-                new_shares: new,
-                held_shares: held,
-                terp,
-                price_factor: terp / cum,
-                formula: format!(
-                    "({held} × {cum} + {new} × {price}) ÷ ({held} + {new}) = {terp:.4}; price factor {:.6}",
-                    terp / cum
-                ),
-            })
+        (Some(ratio), Some(price), Some(cum)) => {
+            terp_calculation(ratio, price, cum, input.cum_price_date.clone())
         }
         _ => None,
     };
@@ -418,7 +675,20 @@ pub fn verify_rights(input: &RightsInput) -> RightsVerification {
         .first()
         .copied()
         .unwrap_or(RightsStatus::TermsVerified);
-    let (primary_reason, explanation, next_action) = rights_guidance(status);
+    let (primary_reason, mut explanation, mut next_action) = rights_guidance(status);
+    if matches!(
+        status,
+        RightsStatus::PremiumOnly | RightsStatus::MissingIssuePrice
+    ) {
+        if let Some(proposal) = &proposal {
+            explanation = "The notice does not state the full issue price. The application found the face value in an official source and proposes the price below.";
+            next_action = if proposal.agrees_with_ex_date_price == Some(true) {
+                "Review the proposed terms and their source. They are not saved, and the notice stays on hold."
+            } else {
+                "Confirm the full issue price in the official terms. The proposed price was not confirmed by the ex-date price."
+            };
+        }
+    }
     let source_terms = RightsSourceTerms {
         new_shares: ratio.map(|r| r.0),
         held_shares: ratio.map(|r| r.1),
@@ -433,12 +703,13 @@ pub fn verify_rights(input: &RightsInput) -> RightsVerification {
     };
     let fingerprint = sha256_hex(
         format!(
-            "{RIGHTS_RULES_VERSION}\u{0}{}\u{0}{:?}\u{0}{:?}\u{0}{:?}\u{0}{:?}",
+            "{RIGHTS_RULES_VERSION}\u{0}{}\u{0}{:?}\u{0}{:?}\u{0}{:?}\u{0}{:?}\u{0}{}",
             serde_json::to_string(&source_terms).unwrap_or_default(),
             blockers,
             cum,
             input.cum_price_date,
             input.offer_terms.as_ref().map(|t| &t.reference),
+            serde_json::to_string(&proposal).unwrap_or_default(),
         )
         .as_bytes(),
     );
@@ -452,6 +723,7 @@ pub fn verify_rights(input: &RightsInput) -> RightsVerification {
         blockers,
         source_terms,
         terp,
+        proposal,
         financial_eligibility: "NOT_ASSESSED".to_string(),
         fingerprint,
     }

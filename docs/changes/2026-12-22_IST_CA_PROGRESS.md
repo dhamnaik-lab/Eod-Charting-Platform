@@ -10,7 +10,7 @@ One table for the whole workstream. Update it with every phase. Statuses: Pendin
 | CA-02C | Mixed price files and ownership | merged | #312 | Merged · 18 disputed TIL dates confirmed; mapping not authorized; official files missing | [report](2026-12-22_IST_CA_02C.md) |
 | CA-03 | Resilient adjusted synchronization | merged | #313 | Merged · Native acceptance FAIL on 8.1, 8.2 and 8.4; fix merged in #334, not yet tested in the app | [report](2026-12-22_IST_CA_03.md) |
 | CA-04 | Dividend verification framework | merged | #314 | Merged · Dividends stay deferred as designed · Owner decision required before any route is enabled | [report](2026-12-22_IST_CA_04.md) |
-| CA-05 | Rights and demerger verification | merged | #315 | Merged · Holds work; two rights notices misread (open) · Owner decision required on acceptable evidence | [report](2026-12-22_IST_CA_05.md) |
+| CA-05 | Rights and demerger verification | merged | #315 | Merged · Holds work · Rights rules V2 on branch `claude/rights-self-service` ([record](2026-12-24_IST_RIGHTS_TERMS_V2.md)) · Owner decision still required for demergers | [report](2026-12-22_IST_CA_05.md) |
 | CA-06 | Incremental validation and performance | merged | #316 | Merged · Reuse works: 11,322 of 11,322 reused, and a full recheck gave identical results · Step 11.4 not run | [report](2026-12-22_IST_CA_06.md) |
 | CA-07 | Simplified workflow and recovery | merged | #317 | Merged · Native acceptance incomplete · Owner decision required on the combined shortcut | [report](2026-12-22_IST_CA_07.md) |
 | CA-08 | Windows acceptance document for Codex | merged | #318 | Merged · First native run done: build `20261222.190258` not accepted ([result](2026-12-22_IST_CA_08_NATIVE_ACCEPTANCE_RESULT.md)) · Second run done: build `20261222.231552`, 1 failure, fixed and waiting for a rebuild ([result](2026-12-23_IST_CA_08_NATIVE_ACCEPTANCE_RESULT_RUN_2.md)) | [document](2026-12-22_IST_CA_08_WINDOWS_ACCEPTANCE.md) |
@@ -32,7 +32,7 @@ One table for the whole workstream. Update it with every phase. Statuses: Pendin
 - CA-02B: accept the 7-day window limit and the 20% terms band as reporting thresholds.
 - CA-07: the combined update shortcut (kept off), whether the daily summary replaces the current completion message, and guided wording.
 - CA-06: accept reuse of unchanged checks as the default for Load & Validate, with the 7-day limit and the Full recheck button.
-- CA-05: the five rights and demerger decisions listed in the CA-05 report.
+- CA-05: the demerger decisions listed in the CA-05 report. The rights decisions were made on 24 December 2026 ([design](../plans/2026-12-23_IST_RIGHTS_SELF_SERVICE_DESIGN.md)).
 - CA-04: the five dividend decisions listed in the CA-04 report. B1 deferral stays until then.
 - CA-03: accept that leftover adjusted files are kept when the instrument list is empty or a run stops early.
 - CA-02C: authorize saving a TIL mapping on the actual database once the 18 dates are reviewed; confirm quarantine stays an explicit choice.

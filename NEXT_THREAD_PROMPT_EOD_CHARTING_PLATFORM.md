@@ -1,3 +1,12 @@
+## Corporate Actions: finish rights notices inside the application — 24 December 2026 IST
+
+- **Completed:** [design](docs/plans/2026-12-23_IST_RIGHTS_SELF_SERVICE_DESIGN.md) approved; step 1 (trial on a database copy) and step 2 ([proposed issue price in Details](docs/changes/2026-12-24_IST_RIGHTS_TERMS_V2.md)), on branch `claude/rights-self-service`.
+- **Running:** nothing.
+- **Next:**
+  1. Merge step 2; the owner rebuilds and checks it in Details.
+  2. Step 3: the "consistent with local records" identity check enforced by the backend, the Complete this notice form, Save terms, Undo and No official proof available.
+  3. Step 4: the list of proposed terms and reuse of confirmed values.
+
 ## Scanner: intraday and live scan, backend part — 24 December 2026 IST
 
 - **Completed:** parts 7a and 10a of the [plan](docs/plans/2026-12-24_IST_SCANNER_REMAINING_WORK_PLAN.md) on branch `claude/scanner-intraday-live`, tested on made-up data ([change record](docs/changes/2026-12-24_IST_SCN_INTRADAY_AND_LIVE_SCAN_CORE.md)).

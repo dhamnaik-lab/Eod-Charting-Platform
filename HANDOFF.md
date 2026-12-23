@@ -1,3 +1,13 @@
+## Corporate Actions: rights notices show a proposed issue price — 24 December 2026 IST
+
+- **Resume point:** step 2 of the [rights self-service design](docs/plans/2026-12-23_IST_RIGHTS_SELF_SERVICE_DESIGN.md) is on branch `claude/rights-self-service`, not merged and not tested in the application. Full details: [change record](docs/changes/2026-12-24_IST_RIGHTS_TERMS_V2.md).
+- **Changed:** Details proposes the full issue price of a rights notice from an official face value and shows the source. Nothing is saved and nothing becomes Ready. New NSE rights notices keep the face value NSE sends. A premium is never stored or approved as the issue price.
+- **Affected paths:** `crates/eod-plugin-india-ca/src/rights_demerger.rs` and `corporate_action_parsing.rs`, `src-tauri-shell/src/database/corporate_action_imports.rs` and `corporate_action_imports/`, `src/plugins/india-ca/corporateActions/workspace/`, `src/types/desktop.ts`, and their tests.
+- **Checks:** Rustfmt PASS; India plugin 153, backend 703 and renderer 623 tests passed; typecheck PASS. On a database copy 365 of 511 open rights notices get a proposed price.
+- **After the rebuild:** the first Load & Validate checks everything once, because the rights rules version changed.
+- **Backup (in the worktree `.claude/worktrees/remove-entire-0e8ecf/backups`):** `pre_opencode_changes_20261224_005739_rights_terms_v2`.
+- **Remaining:** the three checks in the change record after a rebuild, then step 3 (identity check in the backend, the form, Save terms, Undo).
+
 ## Scanner: intraday and live scan, backend part — 24 December 2026 IST
 
 - **Resume point:** built on branch `claude/scanner-intraday-live`, in a pull request against `main`. Not merged. Rust only, no window yet. Full details: [change record](docs/changes/2026-12-24_IST_SCN_INTRADAY_AND_LIVE_SCAN_CORE.md) and [plan](docs/plans/2026-12-24_IST_SCANNER_REMAINING_WORK_PLAN.md).
