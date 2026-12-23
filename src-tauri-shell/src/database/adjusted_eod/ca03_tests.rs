@@ -8,6 +8,7 @@ use std::rc::Rc;
 use super::resilience::{self, failpoint, FailureClass};
 use super::tests::{insert_action, insert_instrument, setup_db, write_raw_eod};
 use super::*;
+use crate::database::price_store_operation_lock::test_price_store_scope;
 
 struct Failpoints;
 impl Drop for Failpoints {
@@ -580,4 +581,195 @@ fn an_identity_conflict_in_the_instrument_list_blocks_only_that_instrument() {
     assert_eq!(settled.symbols_blocked, 0);
     assert!(settled.symbols_written >= 1);
     assert_eq!(raw_before, raw_hashes(folder));
+}
+
+/// One newer bar for AAA, as a daily update would add.
+fn append_newer_bar(folder: &Path) {
+    write_raw_eod(
+        folder,
+        "NSE",
+        "AAA",
+        &[
+            (20240101, 100.0, 1_000),
+            (20240102, 101.0, 1_100),
+            (20240103, 102.0, 1_200),
+        ],
+    );
+}
+
+fn served_rows(folder: &Path, connection: &Connection, symbol: &str) -> Option<usize> {
+    let context = resolve_instrument_context(connection, symbol, "NSE")
+        .unwrap()
+        .unwrap();
+    try_read_fresh_adjusted_price_rows(
+        folder,
+        connection,
+        &context,
+        "1900-01-01",
+        "2100-12-31",
+        None,
+    )
+    .unwrap()
+    .map(|rows| rows.len())
+}
+
+#[test]
+fn refresh_after_update_waits_for_the_update_and_reports_start_and_end() {
+    let _test_scope = test_price_store_scope();
+    let dir = tempfile::tempdir().unwrap();
+    let folder = dir.path();
+    let connection = three_instruments(folder);
+    sync_adjusted_eod_for_folder(folder, &connection, false).unwrap();
+
+    let update =
+        try_acquire_price_store_operation(PriceStoreOperationKind::BatchIngestionWrite).unwrap();
+    append_newer_bar(folder);
+    let raw_before = raw_hashes(folder);
+    let (sender, events) = std::sync::mpsc::channel();
+    let background = {
+        let folder = folder.to_path_buf();
+        std::thread::spawn(move || {
+            run_adjusted_refresh_after_update(&folder, &mut |event| sender.send(event).unwrap())
+        })
+    };
+    // The update still holds the permit: nothing starts, and the changed
+    // instrument reads as stale instead of being served.
+    assert!(events.recv_timeout(Duration::from_millis(100)).is_err());
+    assert_eq!(coverage_state(folder, &connection, "AAA"), "STALE");
+    assert_eq!(served_rows(folder, &connection, "AAA"), None);
+    assert_eq!(served_rows(folder, &connection, "ZZZ"), Some(2));
+
+    drop(update);
+    let report = background.join().unwrap().unwrap().unwrap();
+    assert_eq!((report.symbols_written, report.symbols_up_to_date), (1, 2));
+    let events: Vec<AdjustedEodRefreshEvent> = events.iter().collect();
+    let (first, last) = (events.first().unwrap(), events.last().unwrap());
+    assert_eq!((first.state, first.total), ("running", 0));
+    assert_eq!(
+        (last.state, last.processed, last.total),
+        ("complete", 3, 3),
+        "{last:?}"
+    );
+    assert!(last.message.contains("1 updated, 2 already current"));
+    assert_eq!(served_rows(folder, &connection, "AAA"), Some(3));
+    assert_eq!(raw_before, raw_hashes(folder));
+}
+
+#[test]
+fn refresh_after_update_reports_failure_and_the_next_sync_finishes_it() {
+    let _test_scope = test_price_store_scope();
+    let dir = tempfile::tempdir().unwrap();
+    let folder = dir.path();
+    let connection = three_instruments(folder);
+
+    // No adjusted store: nothing is created and nothing is reported.
+    let mut events = Vec::new();
+    assert!(run_adjusted_refresh_after_update(folder, &mut |event| events.push(event)).is_none());
+    assert!(events.is_empty() && !adjusted_eod_store_initialized(folder));
+
+    sync_adjusted_eod_for_folder(folder, &connection, false).unwrap();
+    append_newer_bar(folder);
+    let guard = fail_write("AAA", "No space left on device (os error 28)");
+    let report = run_adjusted_refresh_after_update(folder, &mut |event| events.push(event))
+        .unwrap()
+        .unwrap();
+    assert!(report.stopped_early);
+    let last = events.last().unwrap();
+    assert_eq!(last.state, "failed");
+    assert!(last.message.contains("No space left on device"));
+    assert_eq!(served_rows(folder, &connection, "AAA"), None);
+
+    drop(guard);
+    let report = sync_adjusted_eod_for_folder(folder, &connection, false).unwrap();
+    assert_eq!(report.symbols_written, 1);
+    assert_eq!(served_rows(folder, &connection, "AAA"), Some(3));
+}
+
+#[test]
+fn a_late_write_from_an_older_view_is_stale_not_served() {
+    let dir = tempfile::tempdir().unwrap();
+    let folder = dir.path();
+    let connection = three_instruments(folder);
+    sync_adjusted_eod_for_folder(folder, &connection, false).unwrap();
+    let older = resolve_instrument_context(&connection, "AAA", "NSE")
+        .unwrap()
+        .unwrap();
+
+    insert_action(&connection, "NSE", "AAA", "2024-01-02", "SPLIT", 2.0, 1);
+    let targets = [("NSE".to_string(), "AAA".to_string())];
+    refresh_adjusted_eod_for_symbols(folder, &connection, &targets).unwrap();
+    assert_eq!(served_rows(folder, &connection, "AAA"), Some(2));
+
+    // A long sync that read the instrument before the split finishes last.
+    let mode = get_price_storage_mode(&connection).unwrap();
+    sync_symbol_with_context_single_with_policy(
+        folder,
+        &connection,
+        mode,
+        &older,
+        true,
+        default_adjusted_basis_policy(),
+    )
+    .unwrap();
+    assert_eq!(coverage_state(folder, &connection, "AAA"), "STALE");
+    assert_eq!(served_rows(folder, &connection, "AAA"), None);
+}
+
+/// Times the refresh of one daily update on a COPY of a real database:
+/// 8,518 stale instruments, the number the update of 23 December 2026 rewrote.
+/// It writes to the copy, so it refuses a folder without the marker file.
+#[test]
+#[ignore = "timing on a marked disposable copy; set EOD_ADJUSTED_TIMING_COPY"]
+fn daily_refresh_timing_on_marked_copy() {
+    const STALE: usize = 8_518;
+    let folder = std::path::PathBuf::from(
+        std::env::var("EOD_ADJUSTED_TIMING_COPY").expect("EOD_ADJUSTED_TIMING_COPY"),
+    );
+    assert!(
+        folder.join("DISPOSABLE_ADJUSTED_TIMING_COPY").is_file(),
+        "not a marked copy: {}",
+        folder.display()
+    );
+    let _test_scope = test_price_store_scope();
+    let connection = open_connection_for_folder(&folder, false).unwrap();
+    let marked = connection
+        .execute(
+            "UPDATE adjusted_eod_sync_state SET raw_fingerprint = 'timing'
+             WHERE (exchange, symbol) IN (
+               SELECT exchange, symbol FROM adjusted_eod_sync_state
+               ORDER BY symbol, exchange LIMIT ?)",
+            [STALE as i64],
+        )
+        .unwrap();
+    assert_eq!(marked, STALE);
+    drop(connection);
+
+    // As in the update: it starts the refresh, releases the permit and returns.
+    let update =
+        try_acquire_price_store_operation(PriceStoreOperationKind::BatchIngestionWrite).unwrap();
+    let started = Instant::now();
+    let background = {
+        let folder = folder.clone();
+        std::thread::spawn(move || {
+            let mut events = 0_u32;
+            let result = run_adjusted_refresh_after_update(&folder, &mut |_| events += 1);
+            (result, events)
+        })
+    };
+    drop(update);
+    let update_waits = started.elapsed();
+    let (result, events) = background.join().unwrap();
+    let refresh_took = started.elapsed();
+    let report = result.unwrap().unwrap();
+    println!(
+        "TIMING update waits now {} ms; before this change it waited for the whole refresh: {} ms; written {}, up to date {}, blocked {}, failed {}, events {}",
+        update_waits.as_millis(),
+        refresh_took.as_millis(),
+        report.symbols_written,
+        report.symbols_up_to_date,
+        report.symbols_blocked,
+        report.symbols_failed,
+        events
+    );
+    assert!(report.symbols_written as usize >= STALE && !report.stopped_early);
 }

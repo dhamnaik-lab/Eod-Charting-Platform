@@ -41,6 +41,19 @@ function vcpRows(): Row[] {
   return [...rows, [99.4, 104.5, 99.2, 103.8, 280_000]];
 }
 
+/** Pullbacks of 12%, 7% and 3% while the peaks rise a little, so the last peak is the pivot. */
+function risingPeaksRows(): Row[] {
+  const rows = Array.from({ length: 15 }, (_, index) => around(68 + (30 * index) / 14, 0.4, 150_000));
+  let peak = 98;
+  for (const [next, depth, volume] of [[98.8, 12, 160_000], [99.6, 7, 120_000], [99.6, 3, 75_000]] as const) {
+    for (let index = 1; index <= 12; index += 1) {
+      rows.push(around(peak + ((next - peak) * index) / 12 - depth * Math.sin((Math.PI * index) / 12), 0.4, volume));
+    }
+    peak = next;
+  }
+  return [...rows, [99.4, 104.5, 99.2, 103.8, 280_000]];
+}
+
 function baseOnBaseRows(): Row[] {
   const wave = (length: number, middle: number, reach: number): Row[] =>
     Array.from({ length }, (_, index) => around(middle + reach * Math.sin(index * 0.8), 0.8));
@@ -54,6 +67,31 @@ const mirror = (rows: Row[]): Row[] =>
 const cupRows = (cup: number, handle: number): Row[] => [
   ...dip(cup, 100, 20), ...dip(handle, 99.4, 3), [99.5, 104.5, 99.2, 104, 260_000],
 ];
+
+// Windows check 12: shapes that the length range took for a cup or a VCP on real NSE prices.
+const HANDLE: Row[] = [...dip(4, 99.4, 3), [99.5, 104.5, 99.2, 104, 260_000]];
+const notCups: Record<string, (length: number) => Row[]> = {
+  // Straight down and straight up.
+  vShape: (length) => Array.from({ length }, (_, index) => around(80 + 20 * Math.abs((2 * index) / (length - 1) - 1))),
+  // A shallow base with one deep bar in the middle.
+  spike: (length) => Array.from({ length }, (_, index) =>
+    index === 0 || index === length - 1 ? around(100)
+      : index === Math.floor(length / 2) ? [94, 94.5, 79.5, 94, 100_000] : around(94)),
+  // Price is back at the rim before the second dip.
+  midCupReturn: (length) => {
+    const first = Math.floor(length * 0.43);
+    return [...dip(first, 100, 18), ...dip(length - first, 100, 20)];
+  },
+};
+
+/** Three narrowing ranges, but in each one the low comes first: rallies, not pullbacks. */
+function ralliesRows(): Row[] {
+  const rows = Array.from({ length: 15 }, (_, index) => around(62 + (20 * index) / 14, 0.6, 150_000));
+  for (const [from, volume] of [[82, 160_000], [91, 120_000], [95.5, 75_000]] as const) {
+    for (let index = 0; index < 12; index += 1) rows.push(around(from + ((99.6 - from) * index) / 11, 0.4, volume));
+  }
+  return [...rows, [99.4, 104.5, 99.2, 103.8, 280_000]];
+}
 
 function randomRows(seed: number, length: number): Row[] {
   let state = seed;
@@ -101,7 +139,17 @@ function buildFixture(): Fixture {
     invertedCup60: mirror([...before(330, 140, 118), ...cupRows(60, 4)]),
     cup200: longCup,
     baseOnBase30: [...before(300, 70, 84), ...baseOnBaseRows()],
+    rallies36: [...before(360, 70, 62), ...ralliesRows()],
+    risingPeaks: [...before(360, 78, 70), ...risingPeaksRows()],
   };
+  for (const [name, shape] of Object.entries(notCups)) {
+    // 60 bars are found by the length range, 155 by the old fixed window.
+    for (const length of [60, 155]) {
+      const rows = [...before(40, 140, 118), ...shape(length), ...HANDLE];
+      series[`${name}${length}`] = rows;
+      series[`inverted_${name}${length}`] = mirror(rows);
+    }
+  }
   const cases: FixtureCase[] = [];
   const add = (seriesId: string, end: number, patternId: PatternId) => cases.push({
     id: `${seriesId}@${end}:${patternId}`, series: seriesId, end, patternId,
@@ -113,6 +161,11 @@ function buildFixture(): Fixture {
   ] as const) {
     add(seriesId, series[seriesId]!.length, patternId);
     add(seriesId, series[seriesId]!.length - 1, patternId);
+  }
+  add('rallies36', series.rallies36!.length, 'chart_vcp_volatility_contraction');
+  add('risingPeaks', series.risingPeaks!.length, 'chart_vcp_volatility_contraction');
+  for (const seriesId of Object.keys(series).filter((id) => /(60|155)$/.test(id) && !/^(cup|invertedCup)/.test(id))) {
+    add(seriesId, series[seriesId]!.length, seriesId.startsWith('inverted_') ? 'chart_inverted_cup_handle' : 'chart_cup_handle');
   }
   // Random prices: some ends that match and some that do not, for each pattern.
   for (let seed = 1; seed <= 14; seed += 1) {
@@ -133,6 +186,11 @@ function buildFixture(): Fixture {
     }
     if (chosen.length > 0) series[seriesId] = rows.slice(0, Math.max(...chosen.map(([end]) => end)));
     chosen.forEach(([end, patternId]) => add(seriesId, end, patternId));
+  }
+  // Seeds whose random prices hold a VCP by the check 12 rules.
+  for (const [seed, end] of [[326, 88], [437, 108], [685, 86], [352, 114]] as const) {
+    series[`vcpRandom${seed}`] = randomRows(seed, end);
+    add(`vcpRandom${seed}`, end, 'chart_vcp_volatility_contraction');
   }
   return { version: 1, startDate: '2023-01-01', series, cases };
 }
@@ -170,6 +228,57 @@ describe('N-21: a base is found at any length in the range, whatever the history
     const handle = [...dip(4, 99.4, 0.6), [99.5, 104.5, 99.2, 104, 260_000] as Row];
     expect(find([...dip(60, 100, 6), ...handle])).toBeNull();
     expect(find([...Array.from({ length: 55 }, (_, index) => around(100 - 0.05 * index)), ...dip(6, 98, 18), ...handle])).toBeNull();
+  });
+
+  it.each(Object.keys(notCups))('does not take a whole %s for a cup, at any length, in both directions', (name) => {
+    // 60 bars: length range. 155 bars: the fixed 160-bar window. 469 bars: the fixed 500-bar window.
+    for (const [length, handle] of [[60, 4], [155, 4], [469, 30]] as const) {
+      const rows = [...before(330, 140, 118), ...notCups[name]!(length), ...dip(handle, 99.4, 3), HANDLE.at(-1)!];
+      const waiting = [...rows.slice(0, -1), around(98.6, 0.3)];
+      // A round second dip after the return to the rim is a cup of its own.
+      const holdsWholeShape = (start: number) => rows.length - 1 - handle - start > length * 0.7;
+      for (const kind of ['bullish', 'bearish'] as const) {
+        const label = `${name} ${length} ${kind}`;
+        const [done, developing] = [rows, waiting].map((item) => toBars(kind === 'bullish' ? item : mirror(item)));
+        const setup = latestCupHandleSetup(done!, kind);
+        expect(setup !== null && holdsWholeShape(rows.length - setup.patternBars.length), label).toBe(false);
+        for (const result of detectDevelopingChartPatterns({
+          target: { exchange: 'NSE', symbol: 'LENGTH' },
+          bars: developing!,
+          scannerIds: [kind === 'bullish' ? 'chart_cup_handle' : 'chart_inverted_cup_handle'],
+        })) {
+          const start = developing!.findIndex((bar) => bar.date === result.chartPattern!.patternStartDate);
+          expect(start).toBeGreaterThanOrEqual(0);
+          expect(holdsWholeShape(start), `developing ${label}`).toBe(false);
+        }
+      }
+    }
+  });
+
+  it('never takes a rally for a VCP pullback', () => {
+    const rows = [...before(360, 70, 62), ...ralliesRows()];
+    expect(latestVcpSetup(toBars(rows))).toBeNull();
+    expect(latestVcpSetup(toBars([...rows.slice(0, -1), around(99, 0.3)]), false)).toBeNull();
+  });
+
+  it('measures each VCP pullback from a high to a later low, and draws it from that high', () => {
+    const bars = toBars([...before(360, 78, 70), ...risingPeaksRows()]);
+    const setup = latestVcpSetup(bars)!;
+    const indexOf = (date: string) => bars.findIndex((bar) => bar.date === date);
+    setup.stages.forEach((stage) => {
+      const high = bars[indexOf(stage.startDate)]!;
+      const low = bars[indexOf(stage.lowDate)]!;
+      expect([high.high, low.low]).toEqual([stage.high, stage.low]);
+      expect(indexOf(stage.lowDate)).toBeGreaterThan(indexOf(stage.startDate));
+      expect(stage.depthPct).toBeCloseTo((1 - low.low / high.high) * 100, 1);
+    });
+    const [first, second, third] = setup.stages;
+    expect(first.startDate).toBe(setup.patternBars[0]!.date);
+    expect([first.endDate, second.endDate]).toEqual([second.startDate, third.startDate]);
+    expect(first.depthPct).toBeGreaterThan(second.depthPct);
+    expect(second.depthPct).toBeGreaterThan(third.depthPct);
+    // The pivot is the last peak, a little above the first high.
+    expect(setup.pivotLevel).toBeGreaterThan(first.high);
   });
 
   it('shows the same cup as a developing pattern before the breakout', () => {

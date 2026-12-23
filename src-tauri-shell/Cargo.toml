@@ -59,8 +59,11 @@ maintenance-cli = ["plugin-india-ca"]
 # Owner-approved dev-profile debug-info policy (BUILD-01):
 # Keep file/line tables for local crate backtraces while omitting heavy full PDB
 # symbols for third-party dependencies so shared target\debug stays bounded.
+# Incremental caching stays off: it kept one cache folder of up to 1.8 GB per
+# build variation and Cargo never removed the old ones.
 [profile.dev]
 debug = "line-tables-only"
+incremental = false
 
 [profile.dev.package."*"]
 debug = 0

@@ -27,8 +27,8 @@ import type { PatternScanCacheScope } from '@/platform/patternScanCacheBridge';
  * parity fixtures do not cover; version 4: SCN-3 base lengths, covered by their own fixture).
  */
 const PINNED_RULESET = {
-  version: 4,
-  fixtureHash: '055e5bf99f6e02dbeb59162482c53a3e762d4a950e86b1f89d802be855c47944',
+  version: 5,
+  fixtureHash: '3a0cbc956197fffd9a6006a5e15898b29b22ba5323b9c801e6de0b7e40912f4b',
 };
 
 const RULESET_FIXTURES = [

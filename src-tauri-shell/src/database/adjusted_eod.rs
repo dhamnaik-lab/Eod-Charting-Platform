@@ -11,7 +11,8 @@ use std::collections::{BTreeSet, HashMap, HashSet};
 use std::fs;
 use std::io::ErrorKind;
 use std::path::Path;
-use std::time::{Instant, UNIX_EPOCH};
+use std::sync::Mutex;
+use std::time::{Duration, Instant, UNIX_EPOCH};
 
 use rusqlite::{params, Connection, OptionalExtension};
 use serde::Serialize;
@@ -29,9 +30,11 @@ use super::storage_paths::{
     adjusted_eod_directory, adjusted_eod_path, adjusted_eod_root, adjusted_eod_write_path, eod_path,
 };
 use super::{
-    get_price_storage_mode, open_connection_for_folder, open_read_only_connection_for_folder,
-    resolve_active_database_folder, AppResult, CorporateActionRow, PriceRow, PriceStorageMode,
-    ResolvedInstrumentContext,
+    explain_price_store_busy, get_price_storage_mode, lock_recovering_poison,
+    open_connection_for_folder, open_read_only_connection_for_folder,
+    resolve_active_database_folder, try_acquire_price_store_operation,
+    wait_for_price_store_operation, AppResult, CorporateActionRow, PriceRow, PriceStorageMode,
+    PriceStoreOperationKind, ResolvedInstrumentContext,
 };
 
 mod resilience;
@@ -39,6 +42,11 @@ use resilience::FailureClass;
 pub use resilience::{
     AdjustedEodInstrumentIssue, AdjustedEodLastSyncIssues, AdjustedEodPendingRefresh,
 };
+
+/// An adjusted file and its bookkeeping row change together. Without this, two
+/// refreshes of one instrument could pair one's file with the other's row, and
+/// an out-of-date file would pass as fresh.
+static ADJUSTED_PAIR_LOCK: Mutex<()> = Mutex::new(());
 
 pub const CANONICAL_ADJUSTED_BASIS_KEY: &str = "split_bonus_demerger_rights_v1";
 pub const CANONICAL_ADJUSTED_BASIS_LABEL: &str = "Split + Bonus + Demerger + Rights";
@@ -235,6 +243,8 @@ pub async fn sync_adjusted_eod_store(app: AppHandle) -> AppResult<AdjustedEodSyn
 pub(crate) fn sync_adjusted_eod_store_blocking(app: AppHandle) -> AppResult<AdjustedEodSyncReport> {
     let folder_path = resolve_active_database_folder(&app)?
         .ok_or_else(|| "Open a database before syncing Adjusted EOD storage.".to_string())?;
+    let _permit = try_acquire_price_store_operation(PriceStoreOperationKind::AdjustedStoreSync)
+        .map_err(explain_price_store_busy)?;
     let connection = open_connection_for_folder(&folder_path, false)?;
     sync_adjusted_eod_for_folder(&folder_path, &connection, false)
 }
@@ -250,6 +260,8 @@ pub(crate) fn rebuild_adjusted_eod_store_blocking(
 ) -> AppResult<AdjustedEodSyncReport> {
     let folder_path = resolve_active_database_folder(&app)?
         .ok_or_else(|| "Open a database before rebuilding Adjusted EOD storage.".to_string())?;
+    let _permit = try_acquire_price_store_operation(PriceStoreOperationKind::AdjustedStoreSync)
+        .map_err(explain_price_store_busy)?;
     let connection = open_connection_for_folder(&folder_path, false)?;
     sync_adjusted_eod_for_folder(&folder_path, &connection, true)
 }
@@ -264,6 +276,8 @@ pub async fn retry_adjusted_eod_refresh(
     crate::ui_thread::run_off_main_thread_write(move || {
         let folder_path = resolve_active_database_folder(&app)?
             .ok_or_else(|| "Open a database before refreshing Adjusted EOD storage.".to_string())?;
+        let _permit = try_acquire_price_store_operation(PriceStoreOperationKind::AdjustedStoreSync)
+            .map_err(explain_price_store_busy)?;
         let connection = open_connection_for_folder(&folder_path, false)?;
         retry_adjusted_eod_refresh_for_folder(&folder_path, &connection, targets)
     })
@@ -796,7 +810,13 @@ pub(crate) fn sync_adjusted_eod_for_folder_with_policy(
     policy: &dyn AdjustedBasisPolicy,
 ) -> AppResult<AdjustedEodSyncReport> {
     let _canonical = CanonicalAccess::lock_writer_for_database(folder)?;
-    sync_adjusted_eod_for_folder_unlocked_with_policy(folder, connection, full_rebuild, policy)
+    sync_adjusted_eod_for_folder_unlocked_with_policy(
+        folder,
+        connection,
+        full_rebuild,
+        policy,
+        &mut |_, _| {},
+    )
 }
 
 pub(crate) fn try_sync_adjusted_eod_after_commit(folder: &Path) {
@@ -828,12 +848,109 @@ pub(crate) fn try_sync_adjusted_eod_after_commit_with_connection(
         connection,
         false,
         default_adjusted_basis_policy(),
+        &mut |_, _| {},
     ) {
         crate::runtime::log_data_path_event(
             "WARN",
             &format!("adjusted-eod post-commit incremental sync failed: {error}"),
         );
     }
+}
+
+/// Progress of the refresh that follows a daily quotation update.
+/// `state` is `running`, `complete` or `failed`.
+#[derive(Clone, Debug, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct AdjustedEodRefreshEvent {
+    pub state: &'static str,
+    pub processed: u32,
+    pub total: u32,
+    pub message: String,
+}
+
+const REFRESH_EVENT_INTERVAL: Duration = Duration::from_millis(500);
+
+/// The incremental sync after a daily quotation update, run in the background.
+///
+/// It waits until the update releases the price-store permit, then holds the
+/// permit itself, so no other price writer overlaps it. Until an instrument is
+/// reached its adjusted file fails the freshness check, and charts and scans
+/// do not use it. Closing midway keeps every finished file; the next sync does
+/// the rest. Returns `None` when there is no adjusted store.
+pub(crate) fn run_adjusted_refresh_after_update(
+    folder: &Path,
+    emit: &mut dyn FnMut(AdjustedEodRefreshEvent),
+) -> Option<AppResult<AdjustedEodSyncReport>> {
+    if !adjusted_eod_store_initialized(folder) {
+        return None;
+    }
+    let _permit = wait_for_price_store_operation(PriceStoreOperationKind::AdjustedStoreSync);
+    emit(AdjustedEodRefreshEvent {
+        state: "running",
+        processed: 0,
+        total: 0,
+        message: "Refreshing adjusted prices in the background.".to_string(),
+    });
+    let (mut last_processed, mut last_total) = (0_u32, 0_u32);
+    // A panic must still end in a final event, or the window would wait forever.
+    let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+        let connection = open_connection_for_folder(folder, false)?;
+        let mut last_event = Instant::now();
+        sync_adjusted_eod_for_folder_unlocked_with_policy(
+            folder,
+            &connection,
+            false,
+            default_adjusted_basis_policy(),
+            &mut |processed, total| {
+                last_processed = processed;
+                last_total = total;
+                if last_event.elapsed() >= REFRESH_EVENT_INTERVAL {
+                    last_event = Instant::now();
+                    emit(AdjustedEodRefreshEvent {
+                        state: "running",
+                        processed,
+                        total,
+                        message: format!("Refreshing adjusted prices: {processed} of {total}."),
+                    });
+                }
+            },
+        )
+    }))
+    .unwrap_or_else(|_| Err("the refresh stopped unexpectedly".to_string()));
+
+    let failure = match &result {
+        Ok(report) => report.stop_reason.clone(),
+        Err(error) => Some(error.clone()),
+    };
+    let (state, message) = match (&result, failure) {
+        (Ok(report), None) => {
+            let mut message = format!(
+                "Adjusted prices refreshed: {} updated, {} already current.",
+                report.symbols_written, report.symbols_up_to_date
+            );
+            let left = report.symbols_blocked + report.symbols_failed;
+            if left > 0 {
+                message.push_str(&format!(
+                    " {left} could not be refreshed; see Adjusted EOD Store in Database Tools."
+                ));
+            }
+            ("complete", message)
+        }
+        (_, failure) => (
+            "failed",
+            format!(
+                "Adjusted prices are not fully refreshed: {}. Out-of-date adjusted files are not used. Sync Adjusted EOD in Database Tools to finish.",
+                failure.unwrap_or_default().trim_end_matches('.')
+            ),
+        ),
+    };
+    emit(AdjustedEodRefreshEvent {
+        state,
+        processed: last_processed,
+        total: last_total,
+        message,
+    });
+    Some(result)
 }
 
 pub(crate) fn try_refresh_adjusted_eod_for_symbols(
@@ -1036,6 +1153,7 @@ fn sync_adjusted_eod_for_folder_unlocked_with_policy(
     connection: &Connection,
     full_rebuild: bool,
     policy: &dyn AdjustedBasisPolicy,
+    on_progress: &mut dyn FnMut(u32, u32),
 ) -> AppResult<AdjustedEodSyncReport> {
     let started = Instant::now();
     let root = adjusted_eod_root(folder)?;
@@ -1147,6 +1265,7 @@ fn sync_adjusted_eod_for_folder_unlocked_with_policy(
             }
         }
         symbols_processed += 1;
+        on_progress(symbols_processed, contexts.len() as u32);
     }
 
     let stopped_early = stop_reason.is_some();
@@ -1328,6 +1447,7 @@ fn sync_symbol_inner_with_policy(
     resilience::failpoint::before_write(&context.exchange, &context.current_symbol)?;
     let last_trade_date = rows.last().map(|row| row.date.clone());
     let mut records = price_rows_to_eod_records(&rows);
+    let _pair = lock_recovering_poison(&ADJUSTED_PAIR_LOCK, "adjusted-eod-pair-lock");
     let written_file = BinaryEodFile::write_all(
         &target_path,
         &context.current_symbol,
@@ -1888,6 +2008,7 @@ fn remove_adjusted_symbol_and_state(
     symbol: &str,
 ) -> AppResult<()> {
     let path = adjusted_eod_path(folder, exchange, symbol)?;
+    let _pair = lock_recovering_poison(&ADJUSTED_PAIR_LOCK, "adjusted-eod-pair-lock");
     match fs::remove_file(&path) {
         Ok(()) => {}
         Err(error) if error.kind() == ErrorKind::NotFound => {}

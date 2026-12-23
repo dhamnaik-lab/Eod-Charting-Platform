@@ -1,7 +1,7 @@
 import type { EodBar, ScannerResult } from '@/features/scanner/types';
 import type { ChartPatternPivot } from '@/features/chartPatterns/types';
 import { averageRange, averageVolume, candleRange, findLocalPivots, findSwingPivots, hasDownTrend, hasUpTrend, highestHigh, isRangeBound, linearSlope, lowestLow, retracementDepthPct, round } from '@/features/chartPatterns/primitives';
-import { REVERSAL_LOOKBACK_BARS, STRUCTURE_LOOKBACK_BARS, CUP_HANDLE_LOOKBACK_BARS, CUP_RANGE_MIN_BARS, CUP_RANGE_MIN_DEPTH_PCT, VCP_MIN_BASE_BARS, VCP_MAX_BASE_BARS, BASE_ON_BASE_MAX_FIRST_BARS, BASE_ON_BASE_MIN_FIRST_BARS, MAJOR_BASE_MIN_BARS, MAJOR_BASE_LOOKBACK_BARS, MAJOR_BASE_MIN_SPAN_BARS, MAJOR_BASE_MAX_SPAN_BARS, MAJOR_PIVOT_SCALES, MEDIUM_REVERSAL_MIN_BARS, MEDIUM_REVERSAL_LOOKBACK_BARS, MEDIUM_REVERSAL_MIN_SPAN_BARS, MEDIUM_REVERSAL_MAX_SPAN_BARS, MEDIUM_REVERSAL_MIN_PIVOT_SPACING_BARS, MEDIUM_REVERSAL_MAX_BREAKOUT_BARS, MEDIUM_PIVOT_SCALES, MEDIUM_WEDGE_MIN_BARS, MEDIUM_WEDGE_LOOKBACK_BARS, MEDIUM_WEDGE_MIN_LINE_SPAN_BARS, MEDIUM_WEDGE_MAX_GAP_RATIO, MEDIUM_WEDGE_MAX_APEX_MULTIPLE } from '@/features/chartPatterns/constants';
+import { REVERSAL_LOOKBACK_BARS, STRUCTURE_LOOKBACK_BARS, CUP_HANDLE_LOOKBACK_BARS, CUP_RANGE_MIN_BARS, CUP_RANGE_MIN_DEPTH_PCT, CUP_MID_RETURN_DEPTH_SHARE, CUP_MIN_DEEP_CLOSES_PCT, VCP_MIN_BASE_BARS, VCP_MAX_BASE_BARS, VCP_MAX_FIRST_HIGH_GAP, VCP_MIN_BARS_BETWEEN_HIGHS, BASE_ON_BASE_MAX_FIRST_BARS, BASE_ON_BASE_MIN_FIRST_BARS, MAJOR_BASE_MIN_BARS, MAJOR_BASE_LOOKBACK_BARS, MAJOR_BASE_MIN_SPAN_BARS, MAJOR_BASE_MAX_SPAN_BARS, MAJOR_PIVOT_SCALES, MEDIUM_REVERSAL_MIN_BARS, MEDIUM_REVERSAL_LOOKBACK_BARS, MEDIUM_REVERSAL_MIN_SPAN_BARS, MEDIUM_REVERSAL_MAX_SPAN_BARS, MEDIUM_REVERSAL_MIN_PIVOT_SPACING_BARS, MEDIUM_REVERSAL_MAX_BREAKOUT_BARS, MEDIUM_PIVOT_SCALES, MEDIUM_WEDGE_MIN_BARS, MEDIUM_WEDGE_LOOKBACK_BARS, MEDIUM_WEDGE_MIN_LINE_SPAN_BARS, MEDIUM_WEDGE_MAX_GAP_RATIO, MEDIUM_WEDGE_MAX_APEX_MULTIPLE } from '@/features/chartPatterns/constants';
 import { movePct, averageClose, averageSegmentRange, segmentWidth, isLongDirectionalCandle, isSharpPivot, isRoundedPivot, countTouches, pivotsComparable, pricesComparable, pivotsHaveSpacing, indexOfLowestLow, indexOfHighestHigh } from '@/features/chartPatterns/shared';
 
 export function latestPair(bars: EodBar[]): { today: EodBar; previous: EodBar } | null {
@@ -1256,7 +1256,7 @@ export function latestCupHandleSetup(
  * SCN-3 (N-21): the two fixed windows above only see a cup that happens to start on their
  * first bar. This tries every start, and the longest cup wins. Because many starts are tried,
  * the shape is held to more: at least 30 bars, 10% deep, its extreme in the middle half, and
- * no close beyond the rims. Mirrored in Rust `find_cup_handle_of_any_length`.
+ * no close beyond the rims. Like every cup it also has to be round (`isRoundedCup`). Mirrored in Rust `find_cup_handle_of_any_length`.
  */
 export function findCupHandleOfAnyLength(
   bars: EodBar[],
@@ -1322,6 +1322,7 @@ export function findCupHandleOfAnyLength(
     const beyondRim = bullish ? latest.close > rimLevel : latest.close < rimLevel;
     const beyondExtreme = bullish ? latest.close < extreme : latest.close > extreme;
     if (requireBreakout ? !beyondRim : beyondRim || beyondExtreme) continue;
+    if (!isRoundedCup(bars.slice(start, cupEnd), rimLevel, extreme, kind)) continue;
     best = {
       patternBars: bars.slice(start),
       handleBarCount: handleLen,
@@ -1334,6 +1335,32 @@ export function findCupHandleOfAnyLength(
     };
   }
   return best;
+}
+
+/**
+ * SCN-3, Windows check 12: whether the bars from rim to rim form one round cup, and not a V, a
+ * spike or two dips. Every cup path uses it, also the developing one. Mirrored in Rust
+ * `is_rounded_cup`.
+ */
+export function isRoundedCup(
+  cupBars: EodBar[],
+  rimLevel: number,
+  cupExtreme: number,
+  kind: 'bullish' | 'bearish',
+): boolean {
+  const count = cupBars.length;
+  const depth = kind === 'bullish' ? rimLevel - cupExtreme : cupExtreme - rimLevel;
+  if (count === 0 || depth <= 0) return false;
+  const middleStart = Math.ceil(count / 5);
+  const middleEnd = Math.floor((count * 4) / 5);
+  let deepCloses = 0;
+  for (let index = 0; index < count; index += 1) {
+    const { close } = cupBars[index];
+    const fromRim = kind === 'bullish' ? rimLevel - close : close - rimLevel;
+    if (index >= middleStart && index < middleEnd && fromRim <= depth * CUP_MID_RETURN_DEPTH_SHARE) return false;
+    if (fromRim >= depth * 0.5) deepCloses += 1;
+  }
+  return deepCloses * 100 >= count * CUP_MIN_DEEP_CLOSES_PCT;
 }
 
 function evalCupHandleSetup(
@@ -1363,6 +1390,7 @@ function evalCupHandleSetup(
     if (cupDepth <= 0 || Math.abs(left.close - right.close) / rimLevel > 0.08) return null;
     if (majorScale && (cupDepth / rimLevel) * 100 < 10) return null;
     if (handleLow < right.close - cupDepth * 0.45) return null;
+    if (!isRoundedCup(cupBars, rimLevel, cupLow, kind)) return null;
     if (latest.close <= handleHigh || latest.close <= rimLevel) return null;
     return {
       patternBars,
@@ -1382,6 +1410,7 @@ function evalCupHandleSetup(
   if (cupHeight <= 0 || Math.abs(left.close - right.close) / rimLevel > 0.08) return null;
   if (majorScale && (cupHeight / rimLevel) * 100 < 10) return null;
   if (handleHigh > right.close + cupHeight * 0.45) return null;
+  if (!isRoundedCup(cupBars, rimLevel, cupHigh, kind)) return null;
   if (latest.close >= handleLow || latest.close >= rimLevel) return null;
   return {
     patternBars,
@@ -1553,9 +1582,11 @@ export function latestComplexHeadShouldersSetup(
   return { direction: 'bullish', pivots, head, neckline };
 }
 
+/** One pullback: from a high to a later low. Its box runs to the next pullback's high. */
 export interface VcpStage {
   startDate: string;
   endDate: string;
+  highIndex: number;
   high: number;
   low: number;
   lowDate: string;
@@ -1603,6 +1634,34 @@ export function latestVcpSetup(
   return best;
 }
 
+/** The deepest fall, in percent, from a high to a later low, at or after `from`. */
+function deepestPullback(bars: EodBar[], from: number): VcpStage | null {
+  let peak = from;
+  let highIndex = -1;
+  let lowIndex = -1;
+  let deepest = 0;
+  for (let index = from + 1; index < bars.length; index += 1) {
+    const fall = (bars[peak].high - bars[index].low) / bars[peak].high;
+    if (fall > deepest) {
+      deepest = fall;
+      highIndex = peak;
+      lowIndex = index;
+    }
+    if (bars[index].high > bars[peak].high) peak = index;
+  }
+  if (lowIndex < 0) return null;
+  return {
+    startDate: bars[highIndex].date,
+    endDate: bars[bars.length - 1].date,
+    highIndex,
+    high: bars[highIndex].high,
+    low: bars[lowIndex].low,
+    lowDate: bars[lowIndex].date,
+    lowIndex,
+    depthPct: round(deepest * 100, 2),
+  };
+}
+
 function evalVcpBase(bars: EodBar[], baseLen: number, requireBreakout: boolean): VcpSetup | null {
   const latest = bars[bars.length - 1];
   const baseStart = bars.length - 1 - baseLen;
@@ -1614,45 +1673,37 @@ function evalVcpBase(bars: EodBar[], baseLen: number, requireBreakout: boolean):
   if (pivotLevel === null || pivotLevel <= 0) return null;
   if (countTouches(baseBars, 'high', pivotLevel, 3) < 2) return null;
 
-  const third = Math.floor(baseBars.length / 3);
-  if (third < 6) return null;
-  const seg1 = baseBars.slice(0, third);
-  const seg2 = baseBars.slice(third, third * 2);
-  const seg3 = baseBars.slice(third * 2);
-  if (seg1.length < 6 || seg2.length < 6 || seg3.length < 6) return null;
-
-  const buildStage = (seg: EodBar[], offset: number): VcpStage | null => {
-    const h = highestHigh(seg);
-    const l = lowestLow(seg);
-    if (h === null || l === null || h <= 0 || h <= l) return null;
-    const lowRel = indexOfLowestLow(seg);
-    const lowBar = seg[lowRel];
-    if (!lowBar) return null;
-    return {
-      startDate: seg[0].date,
-      endDate: seg[seg.length - 1].date,
-      high: h,
-      low: l,
-      lowDate: lowBar.date,
-      lowIndex: offset + lowRel,
-      depthPct: round(((h - l) / h) * 100, 2),
-    };
-  };
-
-  const s1 = buildStage(seg1, 0);
-  const s2 = buildStage(seg2, third);
-  const s3 = buildStage(seg3, third * 2);
+  // SCN-3, Windows check 12: a pullback is a fall from a high to a later low, so a rally never
+  // counts. The first is the deepest fall of the base, the second the deepest after the first
+  // low, the third the deepest after the second low.
+  const s1 = deepestPullback(baseBars, 0);
+  const s2 = s1 && deepestPullback(baseBars, s1.lowIndex);
+  const s3 = s2 && deepestPullback(baseBars, s2.lowIndex);
   if (!s1 || !s2 || !s3) return null;
+  // The base starts on the first high, near the pivot, and the first low is its floor.
+  if (s1.highIndex !== 0 || (pivotLevel - s1.high) / pivotLevel > VCP_MAX_FIRST_HIGH_GAP) return null;
+  if (baseBars.some((bar) => bar.low < s1.low)) return null;
+  // Swings, not one-day dips: the highs are apart, and price first wins back half of the fall.
+  if (
+    s2.highIndex < VCP_MIN_BARS_BETWEEN_HIGHS ||
+    s3.highIndex - s2.highIndex < VCP_MIN_BARS_BETWEEN_HIGHS ||
+    baseBars.length - s3.highIndex < VCP_MIN_BARS_BETWEEN_HIGHS ||
+    s2.high - s1.low < (s1.high - s1.low) * 0.5
+  ) {
+    return null;
+  }
+  s1.endDate = s2.startDate;
+  s2.endDate = s3.startDate;
 
   if (s1.depthPct < 8) return null;
   if (s2.depthPct >= s1.depthPct * 0.85) return null;
   if (s3.depthPct >= s2.depthPct * 0.85) return null;
   if (s3.depthPct > 8) return null;
-  if (s3.low < s1.low) return null;
   if ((pivotLevel - s3.high) / pivotLevel > 0.04) return null;
 
-  const vol1 = averageVolume(seg1, seg1.length, false) ?? 0;
-  const vol3 = averageVolume(seg3, seg3.length, false) ?? 0;
+  const third = Math.floor(baseBars.length / 3);
+  const vol1 = averageVolume(baseBars.slice(0, third), third, false) ?? 0;
+  const vol3 = averageVolume(baseBars.slice(third * 2), baseBars.length - third * 2, false) ?? 0;
   let volumeContractionRatio = 1;
   if (vol1 > 0 && vol3 > 0) {
     volumeContractionRatio = round(vol3 / vol1, 2);

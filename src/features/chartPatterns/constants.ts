@@ -15,8 +15,15 @@ export const CUP_HANDLE_LOOKBACK_BARS = 160;
 // Mirrored in Rust `native_scanner::chart_patterns`.
 export const CUP_RANGE_MIN_BARS = 30;
 export const CUP_RANGE_MIN_DEPTH_PCT = 10;
+// SCN-3, Windows check 12: a cup is round. Between its rims no close in the middle 60% of the
+// cup comes back within 15% of the depth from the rim, and at least 55% of the closes are in
+// the deeper half. A straight V has 50% there, a spike about 3%, a smooth cup 62% or more.
+export const CUP_MID_RETURN_DEPTH_SHARE = 0.15;
+export const CUP_MIN_DEEP_CLOSES_PCT = 55;
 export const VCP_MIN_BASE_BARS = 24;
 export const VCP_MAX_BASE_BARS = 60;
+export const VCP_MAX_FIRST_HIGH_GAP = 0.03;
+export const VCP_MIN_BARS_BETWEEN_HIGHS = 5;
 export const BASE_ON_BASE_MIN_FIRST_BARS = 25;
 export const BASE_ON_BASE_MAX_FIRST_BARS = 50;
 export const MAJOR_BASE_MIN_BARS = 260;

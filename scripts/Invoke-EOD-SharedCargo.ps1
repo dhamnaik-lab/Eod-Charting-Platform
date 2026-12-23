@@ -8,7 +8,9 @@ param(
 Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
 
-# BUILD-01: normal project checks/builds share one root target; this script NEVER deletes caches.
+# BUILD-01: normal project checks/builds share one root target. After a successful Run, if target\debug
+# is over the size cap, this script calls Invoke-EOD-CleanDebugCache.ps1 -Scope LocalOnly. Preview deletes nothing.
+$debugCacheLimitBytes = 12GB
 $root = [System.IO.Path]::GetFullPath((Split-Path -Parent $PSScriptRoot)).TrimEnd('\')
 $authorized = 'E:\TA Projects\EOD Charting Platform'
 $target = Join-Path $root 'target'
@@ -212,6 +214,29 @@ function Get-SecondaryCargoTargetViolations {
     return @($violations)
 }
 
+function Get-DebugCacheBytes {
+    param([Parameter(Mandatory)][string]$Path)
+    if (-not (Test-IsOrdinaryDirectory -Path $Path)) { return 0L }
+    $options = [IO.EnumerationOptions]::new()
+    $options.RecurseSubdirectories = $true
+    $options.IgnoreInaccessible = $true
+    $options.AttributesToSkip = [IO.FileAttributes]::ReparsePoint
+    $sum = 0L
+    foreach ($file in [IO.DirectoryInfo]::new($Path).EnumerateFiles('*', $options)) { $sum += $file.Length }
+    return $sum
+}
+
+function Test-IsDebugCacheCleanupDue {
+    param(
+        [Parameter(Mandatory)][long]$DebugBytes,
+        [Parameter(Mandatory)][long]$LimitBytes,
+        [Parameter()][AllowEmptyCollection()][string[]]$CargoArguments = @()
+    )
+    # A --no-run build exists to leave its test executable in target\debug\deps, so keep it.
+    if ($CargoArguments -contains '--no-run') { return $false }
+    return ($DebugBytes -gt $LimitBytes)
+}
+
 # Read-only identification of secondary Cargo build trees in tmp; preserve verified shared-target junctions
 # and narrowly scoped retained historical acceptance archives, while rejecting unknown targets or unsafe links.
 $retainedHistoricalSpecs = @(Get-RetainedHistoricalTargetSpecs -TmpRoot $tmp)
@@ -249,5 +274,21 @@ try {
 }
 finally {
     Set-Location -LiteralPath $oldLocation.Path
+}
+
+# Cargo has already succeeded, so a cleanup problem is a warning and never a build failure.
+try {
+    $debugDir = Join-Path $target 'debug'
+    $debugBytes = Get-DebugCacheBytes -Path $debugDir
+    Write-Host ('target\debug SIZE: {0:N1} GB (cap {1:N0} GB)' -f ($debugBytes / 1GB), ($debugCacheLimitBytes / 1GB))
+    if (Test-IsDebugCacheCleanupDue -DebugBytes $debugBytes -LimitBytes $debugCacheLimitBytes -CargoArguments $CargoArguments) {
+        & (Join-Path $PSScriptRoot 'Invoke-EOD-CleanDebugCache.ps1') -Mode Run -Scope LocalOnly | Out-Host
+        if ((Get-DebugCacheBytes -Path $debugDir) -gt $debugCacheLimitBytes) {
+            Write-Warning 'target\debug is still over the cap. Run Invoke-EOD-CleanDebugCache.ps1 -Mode Run -Scope FullDevProfile.'
+        }
+    }
+}
+catch {
+    Write-Warning "Debug cache cleanup skipped: $($_.Exception.Message)"
 }
 Write-Output 'STATUS: BUILD01_SHARED_CARGO_COMMAND_PASS'

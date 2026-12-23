@@ -37,6 +37,7 @@ import {
 } from '@/features/chartPatterns/primitives';
 import {
   findCupHandleOfAnyLength,
+  isRoundedCup,
   latestBaseOnBaseSetup,
   latestBreakoutRetestSetup,
   latestFlatBaseSetup,
@@ -808,6 +809,7 @@ function evalDevelopingCupHandle(bars: EodBar[], kind: 'bullish' | 'bearish'): C
       return null;
     }
     if (handleLow < right.close - cupDepth * 0.45) return null;
+    if (!isRoundedCup(cupBars, rimLevel, cupLow, kind)) return null;
     return {
       patternBars,
       handleBarCount: 4,
@@ -825,6 +827,7 @@ function evalDevelopingCupHandle(bars: EodBar[], kind: 'bullish' | 'bearish'): C
     return null;
   }
   if (handleHigh > right.close + cupHeight * 0.45) return null;
+  if (!isRoundedCup(cupBars, rimLevel, cupHigh, kind)) return null;
   return {
     patternBars,
     handleBarCount: 4,
