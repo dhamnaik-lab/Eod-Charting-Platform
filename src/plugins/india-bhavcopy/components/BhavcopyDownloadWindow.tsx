@@ -89,6 +89,7 @@ export function BhavcopyDownloadWindow({ onClose }: PluginWindowComponentProps) 
   const activitySummary = useBhavcopyStore((state) => state.activitySummary);
   const runSummary = useBhavcopyStore((state) => state.runSummary);
   const downloadProgress = useBhavcopyStore((state) => state.downloadProgress);
+  const adjustedRefresh = useBhavcopyStore((state) => state.adjustedRefresh);
   const addLog = useBhavcopyStore((state) => state.addLog);
   const clearLogs = useBhavcopyStore((state) => state.clearLogs);
   const reportDownloadResult = useBhavcopyStore((state) => state.reportDownloadResult);
@@ -439,6 +440,14 @@ export function BhavcopyDownloadWindow({ onClose }: PluginWindowComponentProps) 
                       Rows: {totalRowsInserted}
                     </span>
                   </>
+                ) : null}
+                {!isDownloading && adjustedRefresh ? (
+                  <span
+                    aria-label="Adjusted price refresh"
+                    style={{ flexBasis: '100%', color: adjustedRefresh.state === 'failed' ? 'var(--red-text)' : 'var(--text-dim)' }}
+                  >
+                    {adjustedRefresh.message}
+                  </span>
                 ) : null}
               </div>
             )}

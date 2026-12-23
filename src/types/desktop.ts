@@ -2619,6 +2619,14 @@ export interface AdjustedEodStatus {
   pendingRefresh?: AdjustedEodPendingRefresh[];
 }
 
+/** Progress of the background refresh that follows a daily quotation update. */
+export interface AdjustedEodRefreshEvent {
+  state: 'running' | 'complete' | 'failed';
+  processed: number;
+  total: number;
+  message: string;
+}
+
 export interface AdjustedEodInstrumentIssue {
   exchange: string;
   symbol: string;
@@ -3547,6 +3555,7 @@ export interface DesktopBridgeApi {
   onDnnResearchExportProgress(
     callback: (event: DnnResearchDatasetExportProgressEvent) => void,
   ): () => void;
+  onAdjustedEodRefresh?(callback: (event: AdjustedEodRefreshEvent) => void): () => void;
   onDatabaseChanged(callback: (snapshot: AppSnapshot) => void): () => void;
 }
 
