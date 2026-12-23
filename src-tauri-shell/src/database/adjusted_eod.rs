@@ -525,9 +525,13 @@ pub(super) fn try_read_fresh_adjusted_price_rows_with_policy(
         }
     };
 
+    // The header keeps only the first 32 bytes of a symbol. The full name is already checked:
+    // it names the file, and the state row read above belongs to this instrument.
+    let symbol_bytes = context.current_symbol.as_bytes();
+    let header_symbol = String::from_utf8_lossy(&symbol_bytes[..symbol_bytes.len().min(32)]);
     if bin_file.header.price_scale == 0
         || bin_file.header.exchange != context.exchange
-        || bin_file.header.symbol != context.current_symbol
+        || bin_file.header.symbol.as_str() != &*header_symbol
         || i64::from(bin_file.header.record_count) != state.bar_count
     {
         crate::runtime::log_data_path_event(
@@ -2213,6 +2217,43 @@ mod tests {
         assert_ne!(adjusted_after[1], adjusted_before[1]);
         assert_eq!(adjusted_after[0], adjusted_before[0]);
         assert_eq!(read(false)[1], raw_after[1]);
+    }
+
+    /// The file header has room for 32 bytes of the symbol; some NSE index names are longer.
+    #[test]
+    fn adjusted_rows_are_read_for_a_symbol_longer_than_the_file_header() {
+        let dir = tempfile::tempdir().unwrap();
+        let folder = dir.path();
+        let connection = setup_db(folder);
+        let long = "NIFTYTOTALMARKETMOMENTUMQUALITY50";
+        assert_eq!(long.len(), 33);
+        insert_instrument(&connection, "NSE_INDEX", long, 1);
+        let bars = [(20240101, 100.0, 0), (20240102, 101.0, 0)];
+        write_raw_eod(folder, "NSE_INDEX", long, &bars);
+        sync_adjusted_eod_for_folder(folder, &connection, false).unwrap();
+        let context = resolve_instrument_context(&connection, long, "NSE_INDEX")
+            .unwrap()
+            .unwrap();
+        let read = || {
+            try_read_fresh_adjusted_price_rows(
+                folder,
+                &connection,
+                &context,
+                "1900-01-01",
+                "2100-12-31",
+                None,
+            )
+            .unwrap()
+        };
+        let closes: Vec<_> = read().expect("fresh").iter().map(|row| row.close).collect();
+        assert_eq!(closes, [100.0, 101.0]);
+
+        // Another symbol in the header is still refused.
+        let path = adjusted_eod_path(folder, "NSE_INDEX", long).unwrap();
+        let mut bytes = fs::read(&path).unwrap();
+        bytes[16] = b'X';
+        fs::write(&path, bytes).unwrap();
+        assert!(read().is_none());
     }
 
     #[test]
