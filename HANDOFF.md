@@ -1,11 +1,11 @@
 ## Scanner: alert scan status and one signal scan instead of two — 23 December 2026 IST
 
-- **Resume point:** implemented on branch `claude/scanner-alert-status-signal-rerun-47e06a`, in pull request 340 against `main`. Not merged. Full details: [change record](docs/changes/2026-12-23_IST_SCN_ALERT_STATUS_AND_SIGNAL_RERUN.md).
+- **Resume point:** merged on `main @ 65d2063a` ([PR #340](https://github.com/dhamnaik-lab/Eod-Charting-Platform/pull/340), 24 December 2026). Full details: [change record](docs/changes/2026-12-23_IST_SCN_ALERT_STATUS_AND_SIGNAL_RERUN.md).
 - **Changed:** the Alerts section shows the alert scan status and the data warnings. A symbol with fewer than 2 bars no longer makes a signal scan run twice. A scan that TypeScript takes over says so and shows progress. Symbols longer than 32 characters are read from the adjusted store.
 - **Affected paths:** `src/components/ScannerWindow.tsx`, `src/features/scanner/nativeScannerRun.ts`, `src-tauri-shell/src/database/adjusted_eod.rs` and their tests.
 - **Checks:** renderer typecheck PASS; focused tests PASS (123 files, 1,151 tests), both run by the owner. Adjusted store and native scanner Rust tests: PASS (203 tests, 1 ignored), run by Claude on Windows.
 - **Backups (in that worktree's `backups`):** `pre_opencode_changes_20261223_194642_scanner_alert_status_signal_rerun` and `pre_opencode_changes_20261223_204059_adjusted_long_symbol_names`.
-- **Remaining acceptance:** none for this change. The three Windows checks passed on a database copy (builds `20261223.201352` and `20261223.225407`). Merging waits for the owner.
+- **Remaining acceptance:** none for this change. The three Windows checks passed on a database copy (builds `20261223.201352` and `20261223.225407`). To use the change, the owner updates the main folder and rebuilds.
 
 ## Daily update: adjusted store refreshed in the background — 23 December 2026 IST
 

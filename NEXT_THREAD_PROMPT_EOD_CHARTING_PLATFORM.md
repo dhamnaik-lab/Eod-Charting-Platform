@@ -1,8 +1,8 @@
 ## Scanner: alert scan status and one signal scan instead of two — 23 December 2026 IST
 
-- **Completed:** code and tests on branch `claude/scanner-alert-status-signal-rerun-47e06a`; typecheck and focused tests passed ([change record](docs/changes/2026-12-23_IST_SCN_ALERT_STATUS_AND_SIGNAL_RERUN.md)).
+- **Completed:** merged on `main @ 65d2063a` ([PR #340](https://github.com/dhamnaik-lab/Eod-Charting-Platform/pull/340), 24 December 2026); typecheck, focused tests and the three Windows checks passed ([change record](docs/changes/2026-12-23_IST_SCN_ALERT_STATUS_AND_SIGNAL_RERUN.md)).
 - **Running:** nothing.
-- **Next:** merge pull request 340 when the owner approves. The three Windows checks passed.
+- **Next:** the owner updates the main folder and rebuilds the portable app.
 
 ## Daily update: adjusted store refreshed in the background — 23 December 2026 IST
 

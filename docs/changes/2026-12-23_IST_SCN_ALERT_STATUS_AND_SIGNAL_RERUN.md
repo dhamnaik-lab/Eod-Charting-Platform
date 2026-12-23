@@ -1,6 +1,6 @@
 # Scanner: alert scan status and one signal scan instead of two — 23 December 2026 IST
 
-Branch `claude/scanner-alert-status-signal-rerun-47e06a`. In a pull request against `main`. Not merged. Tested in the application on a database copy: all three Windows checks pass. Both problems were found in the Windows checks of the Scanner phases, at `main` `f2ac8820`.
+Merged on `main @ 65d2063a` ([PR #340](https://github.com/dhamnaik-lab/Eod-Charting-Platform/pull/340), 24 December 2026). Tested in the application on a database copy: all three Windows checks pass. Both problems were found in the Windows checks of the Scanner phases, at `main` `f2ac8820`.
 
 ## What changed
 
@@ -44,7 +44,8 @@ Backups, in this worktree's `backups`: `pre_opencode_changes_20261223_194642_sca
 - Adjusted store and native scanner Rust tests: PASS (203 tests, 1 ignored), run by Claude on Windows.
 - Application, portable build `20261223.201352` (before the long-name fix), on the database copy with a separate profile: alert scan status and warnings PASS; signal scan with adjusted prices FAIL (2 skipped, 11 failed, second scan of 2 minutes); the same scan with raw prices PASS (one scan of 19 seconds, 2 skipped, 0 failed). Progress and Cancel of the second scan PASS.
 - Application, portable build `20261223.225407` (with the long-name fix), same copy and profile: signal scan with adjusted prices PASS. One native scan of 3,522 symbols in 23 seconds: 2 matches, 2 skipped (NSE:ADD and NSE:DASRA, named in the data warnings), 0 failed. The alert scan of the whole NSE Symbol List also ran natively and showed its full status and warnings.
-- Not run: the full test suite on Windows.
+- GitHub Actions on the pull request: all 8 checks PASS.
+- Not run: the full test suite on the local Windows machine.
 - The bar counts above were read from the test database copy, without changing it.
 
 ## Windows checks, on the database copy
