@@ -79,10 +79,10 @@ const scenarios: Scenario[] = [
   { caseId: 'less-already-on-the-same-side', barSet: 'down', rules: [below], expectedIds: [] },
   { caseId: 'neutral-shape-with-explicit-price-position', barSet: 'up', cutoffIndex: 2,
     rules: [{ ...above, shape: 'circle', position: 'above_bar', label: '' }], expectedIds: ['greater'] },
-  { caseId: 'plot-and-indicator-fallback', barSet: 'up', cutoffIndex: 2, rules: [
-    rule('missing-plot', { indicatorId: 'rsi_14', plotKey: 'missing', source: 'open' }, closeThreshold, { position: 'on_series' }),
-    rule('missing-indicator', { indicatorId: 'chart_only', source: 'high' }, { staticValue: 30.75 }, { position: 'on_series' }),
-    rule('default-close', { indicatorId: 'chart_only' }, closeThreshold),
+  { caseId: 'chosen-and-default-price-sources', barSet: 'up', cutoffIndex: 2, rules: [
+    rule('missing-plot', { source: 'open' }, closeThreshold, { position: 'on_series' }),
+    rule('missing-indicator', { source: 'high' }, { staticValue: 30.75 }, { position: 'on_series' }),
+    rule('default-close', {}, closeThreshold),
   ], expectedIds: ['missing-plot', 'missing-indicator', 'default-close'] },
   { caseId: 'constant-takes-precedence-over-indicator', barSet: 'up', cutoffIndex: 2, rules: [
     rule('rhs-constant', {}, { ...rsi14, staticValue: 30 }),

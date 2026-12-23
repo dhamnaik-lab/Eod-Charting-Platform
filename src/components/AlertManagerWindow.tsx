@@ -233,7 +233,7 @@ export function AlertManagerWindow() {
                       <td style={tdStyle}>{formatRuleType(rule.conditionType)}</td>
                       <td style={tdStyle}>{formatAlertRuleSymbol(rule)}</td>
                       <td style={tdStyle}>{formatAlertCondition(rule)}</td>
-                      <td style={tdStyle}>{formatAlertFrequency(rule.frequency)}</td>
+                      <td style={tdStyle}>{formatAlertFrequency(rule.frequency, rule.scope)}</td>
                       <td style={tdStyle}>{rule.lastTriggeredAt ? formatDateTime(rule.lastTriggeredAt) : '-'}</td>
                       <td style={tdStyle}>{rule.message || '-'}</td>
                       <td style={tdStyle}>

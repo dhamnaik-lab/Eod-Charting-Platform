@@ -137,8 +137,7 @@ describe('signalScanners Engine', () => {
     expect(evaluateSignalScannerDefinitions(scannerContext([...closes, 97]), [scannerId], [rule])).toEqual([]);
   });
 
-  it('uses the chosen OHLC source when the indicator is unavailable', () => {
-    const context = scannerContext([28, 29, 30]);
+  it('never compares a price in place of an indicator that is unavailable', () => {
     const rule: ChartSignalRule = {
       id: 'custom_high_cross',
       label: 'Custom high threshold',
@@ -149,11 +148,12 @@ describe('signalScanners Engine', () => {
       position: 'on_series',
     };
 
-    const results = evaluateSignalScannerDefinitions(context, ['signal_active_custom_rules'], [rule]);
-    expect(results).toHaveLength(1);
-    expect(results[0].values).toEqual({
-      close: 30, trigger_price: 31, condition: 'crosses_above', rule_id: rule.id,
-    });
+    const evaluate = (seriesA: ChartSignalRule['seriesA']) => evaluateSignalScannerDefinitions(
+      scannerContext([28, 29, 30]), ['signal_active_custom_rules'], [{ ...rule, seriesA }],
+    );
+    expect(evaluate(rule.seriesA)).toEqual([]);
+    expect(evaluate({ indicatorId: 'chart_only' })).toEqual([]);
+    expect(evaluate({ source: 'high' })).toMatchObject([{ values: { trigger_price: 31 } }]);
   });
 
   it.each([
@@ -219,8 +219,7 @@ describe('signalScanners Engine', () => {
     expect(evaluateSignalScannerDefinitions(context, ['signal_golden_cross'], rules)).toEqual([]);
   });
 
-  it('keeps the existing source fallback for a custom rule with a missing plot', () => {
-    const context = scannerContext([28, 29, 31]);
+  it('gives no match for a custom rule with a plot that the indicator does not have', () => {
     const rule: ChartSignalRule = {
       id: 'custom_rsi_bounce',
       label: 'Custom RSI 30 Bounce',
@@ -228,17 +227,10 @@ describe('signalScanners Engine', () => {
       conditionType: 'crosses_above',
       seriesA: { indicatorId: 'rsi_14', plotKey: 'value' },
       seriesB: { staticValue: 30 },
-      shape: 'arrow_up',
-      position: 'below_bar',
-      color: '#22c55e',
     };
 
-    const results = evaluateSignalScannerDefinitions(context, ['signal_active_custom_rules'], [rule]);
-    expect(results).toHaveLength(1);
-    expect(results[0]).toMatchObject({
-      scannerId: 'signal_active_custom_rules',
-      direction: 'bullish',
-      values: { close: 31, trigger_price: 30, rule_id: rule.id },
-    });
+    expect(evaluateSignalScannerDefinitions(
+      scannerContext([28, 29, 31]), ['signal_active_custom_rules'], [rule],
+    )).toEqual([]);
   });
 });

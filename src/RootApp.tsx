@@ -28,6 +28,7 @@ import { Toolbar } from '@/components/Toolbar';
 import { WindowTray } from '@/components/WindowTray';
 import { FavoriteToolsToolbar } from '@/components/FavoriteToolsToolbar';
 import { getActiveChartTab, useChartStore } from '@/store/chartStore';
+import { restoreSignalRules } from '@/features/signals/signalRules';
 import { useUiStore } from '@/store/uiStore';
 import { useWorkspaceStore } from '@/store/workspaceStore';
 import {
@@ -118,7 +119,7 @@ export default function RootApp() {
   const intradayImportDialogOpen = useUiStore((state) => state.intradayImportDialog.open);
   const importDataDialogOpen = useUiStore((state) => state.importDataDialog.open);
   const intradaySettingsDialogOpen = useUiStore((state) => state.intradaySettingsDialog.open);
-  const scannerWindowOpen = useUiStore((state) => state.scannerWindowOpen);
+  const scannerLoaded = useUiStore((state) => state.scannerWindowOpen || state.scannerKeptLoaded);
   const alertManagerOpen = useUiStore((state) => state.alertManagerOpen);
   const scannerChartOverlay = useUiStore((state) => state.scannerChartOverlay);
   const quoteEditorOpen = useUiStore((state) => state.quoteEditorOpen);
@@ -299,6 +300,10 @@ export default function RootApp() {
       unsubscribe();
     };
   }, [setCurrentTheme, setCustomChartColors]);
+
+  useEffect(() => {
+    restoreSignalRules().catch(() => undefined);
+  }, []);
 
   useEffect(() => {
     let disposed = false;
@@ -514,7 +519,7 @@ export default function RootApp() {
         </main>
       </div>
       {uiFlags.statusBarVisible ? <StatusBar /> : null}
-      {scannerWindowOpen ? (
+      {scannerLoaded ? (
         <LazyToolBoundary name="Scanner">
           <LazyScannerWindow />
         </LazyToolBoundary>
