@@ -1,10 +1,10 @@
 ## Corporate Actions: finish rights notices inside the application — 24 December 2026 IST
 
-- **Completed:** [design](docs/plans/2026-12-23_IST_RIGHTS_SELF_SERVICE_DESIGN.md) approved; step 1 (trial on a database copy) and step 2 ([proposed issue price in Details](docs/changes/2026-12-24_IST_RIGHTS_TERMS_V2.md)), on branch `claude/rights-self-service`.
+- **Completed:** [design](docs/plans/2026-12-23_IST_RIGHTS_SELF_SERVICE_DESIGN.md) approved; step 1 (trial on a database copy); step 2 ([proposed issue price in Details](docs/changes/2026-12-24_IST_RIGHTS_TERMS_V2.md)), merged as [PR #346](https://github.com/dhamnaik-lab/Eod-Charting-Platform/pull/346); step 3 ([complete a notice in Details](docs/changes/2026-12-24_IST_RIGHTS_COMPLETE_NOTICE.md)) on branch `claude/rights-step-3-complete-notice-7d7be5`.
 - **Running:** nothing.
 - **Next:**
-  1. Merge step 2; the owner rebuilds and checks it in Details.
-  2. Step 3: the "consistent with local records" identity check enforced by the backend, the Complete this notice form, Save terms, Undo and No official proof available.
+  1. Merge step 3; the owner rebuilds and does the checks in both change records.
+  2. Owner: check whether NSE prices for May 2025 are missing in the actual database, and download them if so.
   3. Step 4: the list of proposed terms and reuse of confirmed values.
 
 ## Scanner: alert scan status and one signal scan instead of two — 23 December 2026 IST

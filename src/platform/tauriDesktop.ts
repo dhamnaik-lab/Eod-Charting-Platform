@@ -658,6 +658,18 @@ export function getTauriDesktopApi(): DesktopApi | null {
     previewCorporateActionOfficialTerms: async (input) => {
       return tauriInvoke('preview_corporate_action_official_terms', { input });
     },
+    previewCorporateActionRightsTerms: async (input) => {
+      return tauriInvoke('preview_corporate_action_rights_terms', { input });
+    },
+    saveCorporateActionRightsTerms: async (input) => {
+      return tauriInvoke('save_corporate_action_rights_terms', { input });
+    },
+    undoCorporateActionRightsTerms: async (input) => {
+      return tauriInvoke('undo_corporate_action_rights_terms', { input });
+    },
+    setCorporateActionRightsAside: async (input) => {
+      return tauriInvoke('set_corporate_action_rights_aside', { input });
+    },
     previewCorporateActionMixedHistory: async (input) => {
       return tauriInvoke('preview_corporate_action_mixed_history', { input });
     },

@@ -14,6 +14,7 @@ export type CorporateActionApprovalState =
   | 'NEEDS REVIEW'
   | 'MATCH REQUIRED'
   | 'ISIN REVIEW REQUIRED'
+  | 'RIGHTS REVIEW REQUIRED'
   | 'APPROVED'
   | 'NOT APPROVABLE'
   | 'SCHEDULED / UPCOMING'
@@ -26,6 +27,20 @@ export function hasRightsFinancialTerms(
 ): boolean {
   return [row.ratioNum, row.ratioDen, row.cashAmount]
     .every(value => typeof value === 'number' && Number.isFinite(value) && value > 0);
+}
+
+/** Why a rights notice with terms is not Ready, for the Status column. */
+export function rightsHoldLabel(row: Pick<CorporateActionImportRow, 'rightsApproval'>): string {
+  switch (row.rightsApproval?.status) {
+    case 'COMPANY_UNCONFIRMED': return 'Waiting for you to confirm the company';
+    case 'TERMS_NEEDED': return 'Waiting for complete rights terms';
+    case 'PRICES_MISSING': return 'Waiting for EOD Data';
+    case 'UNMATCHED': return 'Awaiting verified identity evidence';
+    case 'NO_ADJUSTMENT': return 'No price adjustment follows from these terms';
+    case 'SET_ASIDE': return 'Set aside · no official proof';
+    case 'NOT_SUPPORTED': case 'INACTIVE_SECURITY': return 'Not approvable';
+    default: return 'Could not check';
+  }
 }
 
 export function isSplitOrBonus(row: Pick<CorporateActionImportRow, 'actionType'>): boolean {
@@ -156,6 +171,11 @@ export function getCorporateActionApprovalState(
   if (row.reviewStatus === 'UNRESOLVED') {
     return 'MATCH REQUIRED';
   }
+  // A rights notice is judged by the backend, live, with its own identity
+  // question. Without that answer it is never ready.
+  if (row.actionType === 'RIGHTS') {
+    return row.rightsApproval?.ready === true ? 'READY TO APPROVE' : 'RIGHTS REVIEW REQUIRED';
+  }
   if (row.reviewStatus === 'PENDING_ISIN_MISMATCH') {
     return 'ISIN REVIEW REQUIRED';
   }
@@ -202,6 +222,10 @@ export function formatCorporateActionDescription(row: CorporateActionImportRow):
       ? `Rights ${formatRatioNumber(row.ratioNum)}:${formatRatioNumber(row.ratioDen)} (EOD factor ${formatRatioNumber(row.factor)}x)`
       : `Rights (EOD factor ${formatRatioNumber(row.factor)}x)`;
   }
+  // The terms that would be approved, not the wording of the notice.
+  if (row.actionType === 'RIGHTS' && hasRightsFinancialTerms(row)) {
+    return `Rights ${formatRatioNumber(row.ratioNum!)} new for every ${formatRatioNumber(row.ratioDen!)} held at Rs ${formatRatioNumber(row.cashAmount!)}`;
+  }
   return row.purposeRaw;
 }
 
@@ -221,7 +245,8 @@ export function getCorporateActionNormalApprovalState(
 ): CorporateActionApprovalState | 'SCHEDULED / UPCOMING' | 'WAITING FOR EOD DATA' {
   const base = getCorporateActionApprovalState(row, scan);
   if (base === 'APPROVED' || base === 'MATCH REQUIRED' ||
-      base === 'ISIN REVIEW REQUIRED' || base === 'NOT APPROVABLE') return base;
+      base === 'ISIN REVIEW REQUIRED' || base === 'NOT APPROVABLE' ||
+      base === 'RIGHTS REVIEW REQUIRED') return base;
   if (!row.exDate) return 'NEEDS REVIEW';
   if (row.exDate > today) return 'SCHEDULED / UPCOMING';
   if (!scan || scan.corporateActionImportId !== row.id ||

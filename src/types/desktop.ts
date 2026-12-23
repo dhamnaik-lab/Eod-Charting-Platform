@@ -1333,7 +1333,7 @@ export interface CorporateActionRightsVerification {
     statedIssuePrice: number | null;
     establishedIssuePrice: number | null;
     issuePriceBasis: 'NOTICE_ISSUE_PRICE' | 'NOTICE_FACE_VALUE_PLUS_PREMIUM' | 'NSE_FACE_VALUE_PLUS_PREMIUM'
-      | 'OFFICIAL_OFFER_TERMS' | 'NOT_ESTABLISHED';
+      | 'OFFICIAL_OFFER_TERMS' | 'OWNER_CONFIRMED_TERMS' | 'NOT_ESTABLISHED';
     partlyPaidWording: boolean;
     otherComponents: string[];
   };
@@ -1408,6 +1408,92 @@ export interface CorporateActionValidationCheckpointResult {
   recorded: number;
   withoutResult: number;
   totalCheckpoints: number;
+}
+
+/** Terms the owner saved on a rights notice, with where they were found. */
+export interface CorporateActionRightsOwnerTerms {
+  newShares: number;
+  heldShares: number;
+  premium: number | null;
+  faceValue: number | null;
+  /** Where the application found the face value; null when the owner typed it. */
+  faceValueSource: string | null;
+  issuePrice: number;
+  /** Values the application did not know by itself. */
+  typed: string[];
+  document: { name: string; date: string } | null;
+  ratioReason: string | null;
+  company: { reason: string; exchange: string; symbol: string | null; isin: string | null; openChecks: string[] } | null;
+}
+
+export interface CorporateActionRightsSavedTerms {
+  evidenceId: number;
+  savedAt: string;
+  terms: CorporateActionRightsOwnerTerms;
+}
+
+/** The owner's "No official proof available". */
+export interface CorporateActionRightsSetAside {
+  reason: string;
+  at: string;
+}
+
+/** May this open rights notice be approved (`CA_RIGHTS_APPROVAL_V1`)? The backend asks again at approval. */
+export interface CorporateActionRightsApproval {
+  rulesVersion: string;
+  ready: boolean;
+  status: 'READY' | 'SET_ASIDE' | 'UNMATCHED' | 'TERMS_NEEDED' | 'NOT_SUPPORTED' | 'INACTIVE_SECURITY' | 'PRICES_MISSING'
+    | 'NO_ADJUSTMENT' | 'COMPANY_UNCONFIRMED';
+  explanation: string;
+  nextAction: string;
+  identityBasis: 'VERIFIED' | 'CONSISTENT' | 'OWNER_CONFIRMED' | 'UNCONFIRMED';
+  companyChecks: { code: string; passed: boolean; detail: string }[];
+  calculation: CorporateActionRightsVerification['terp'];
+  exDateOpen: number | null;
+  /** Date of the first bar on or after the ex-date. */
+  exBarDate: string | null;
+  priceDifferencePercent: number | null;
+  agreesWithExDatePrice: boolean | null;
+}
+
+export interface CorporateActionRightsTermsInput {
+  expectedDatabasePath: string;
+  importId: number;
+  newShares: number | null;
+  heldShares: number | null;
+  premium: number | null;
+  faceValue: number | null;
+  issuePrice: number | null;
+  documentName: string | null;
+  documentDate: string | null;
+  ratioReason: string | null;
+  companyReason: string | null;
+  /** `decision.reviewFingerprint` of the row on screen. Required to save. */
+  reviewFingerprint: string | null;
+}
+
+/** What the entries of the form give. Nothing is saved by a preview. */
+export interface CorporateActionRightsTermsPreview {
+  importId: number;
+  /** Terms the application knows without the owner. */
+  known: {
+    newShares: number | null;
+    heldShares: number | null;
+    premium: number | null;
+    faceValue: number | null;
+    faceValueSource: string | null;
+    issuePrice: number | null;
+    priceSupported: boolean;
+  };
+  issuePrice: number | null;
+  typed: string[];
+  needsDocument: boolean;
+  needsRatioConfirmation: boolean;
+  needsCompanyConfirmation: boolean;
+  /** Everything that stops saving. Empty: Save is allowed. */
+  problems: string[];
+  /** How the notice would stand after saving. */
+  approval: CorporateActionRightsApproval | null;
 }
 
 export interface CorporateActionOfficialTermsPreviewInput {
@@ -1586,6 +1672,12 @@ export interface CorporateActionImportRow {
   dividendEvaluation?: CorporateActionDividendEvaluation | null;
   /** CA-05 rights terms verification. Explanation only. */
   rightsVerification?: CorporateActionRightsVerification | null;
+  /** Rights self-service: may this notice be approved. Exact-ID reads only; absent means not Ready. */
+  rightsApproval?: CorporateActionRightsApproval | null;
+  /** Terms the owner saved on this rights notice. Exact-ID reads only. */
+  rightsSavedTerms?: CorporateActionRightsSavedTerms | null;
+  /** The owner set this rights notice aside. List and exact-ID reads. */
+  rightsSetAside?: CorporateActionRightsSetAside | null;
   /** CA-05 demerger evidence verification. A saved factor is shown, never changed. */
   demergerVerification?: CorporateActionDemergerVerification | null;
   /** CA-02A identity verification; absent on list reads and older backends. */
@@ -3532,6 +3624,18 @@ export interface DesktopBridgeApi {
   /** CA-02C: read-only review of dates that differ between an instrument's price histories. */
   previewCorporateActionMixedHistory(input: CorporateActionMixedHistoryInput): Promise<CorporateActionMixedHistoryResult>;
   previewCorporateActionOfficialTerms(input: CorporateActionOfficialTermsPreviewInput): Promise<CorporateActionOfficialTermsPreview>;
+  /** Rights self-service: check the entries of "Complete this notice" and show the result. Read-only. */
+  previewCorporateActionRightsTerms(input: CorporateActionRightsTermsInput): Promise<CorporateActionRightsTermsPreview>;
+  /** Save the owner's terms on a rights notice. Never approves. */
+  saveCorporateActionRightsTerms(input: CorporateActionRightsTermsInput): Promise<CorporateActionImportRow>;
+  /** Put back the terms from before the last save, while the notice is not approved. */
+  undoCorporateActionRightsTerms(
+    input: { expectedDatabasePath: string; importId: number; evidenceId: number },
+  ): Promise<CorporateActionImportRow>;
+  /** "No official proof available", or reopen such a notice. */
+  setCorporateActionRightsAside(
+    input: { expectedDatabasePath: string; importId: number; setAside: boolean; reason: string | null },
+  ): Promise<CorporateActionImportRow>;
   planCorporateActionValidation(input: CorporateActionValidationPlanInput): Promise<CorporateActionValidationPlan>;
   recordCorporateActionValidationCheckpoints(input: Omit<CorporateActionValidationPlanInput, 'fullRecheck'>): Promise<CorporateActionValidationCheckpointResult>;
   /** CA-02C: save a reviewed read-time mapping. Stored price files are never changed. */

@@ -31,6 +31,8 @@ export function savedImportDecision(row: PendingRow) {
 // Both the table and the complete-queue totals use the same presentation.
 // Keep the existing Later exclusions (including non-equity wording) and legacy rows.
 export function pendingPresentation(row: PendingRow) {
+  // The owner found no official proof: out of the work list until reopened.
+  if (row.rightsSetAside && row.approvedCorporateActionId == null) return 'setaside';
   const decision = savedImportDecision(row);
   if (decision?.outcome === 'DEFERRED' || isLaterCorporateAction(row)) return 'later';
   if (decision ? decision.outcome === 'INFORMATIONAL' : isInformationalCorporateAnnouncement(row)) return 'informational';
@@ -55,7 +57,7 @@ export function summarizeCaPendingByType(
     const item = counts.get(known ? row.actionType : 'OTHER')!;
     item.pending += 1;
     const presentation = pendingPresentation(row);
-    if (presentation === 'later') item.later += 1;
+    if (presentation === 'later' || presentation === 'setaside') item.later += 1;
     else if (presentation === 'informational') item.informational += 1;
     else if (known && readyIds.has(row.id)) item.ready += 1;
     else item.blocked += 1;
@@ -75,7 +77,7 @@ export function formatCaPendingTypeReport(summary: CaPendingTypeSummary): string
   return [
     'EOD Corporate Actions — all loaded pending actions by type',
     'Read-only diagnostic; Ready is NOT approved. Blocked means not eligible for the current approval workflow.',
-    'Deferred defers unsupported types or inactive instruments without closing or approving them. Pending = Ready + Blocked + Informational + Deferred.',
+    'Deferred defers unsupported types, inactive instruments and rights notices set aside without official proof. It closes and approves nothing. Pending = Ready + Blocked + Informational + Deferred.',
     'Type | Not approved | Ready for explicit approval | Blocked / not ready | Informational | Deferred',
     ...summary.rows.map(r => `${r.actionType} | ${r.pending} | ${r.ready} | ${r.blocked} | ${r.informational} | ${r.later}`),
     `TOTAL | ${summary.totals.pending} | ${summary.totals.ready} | ${summary.totals.blocked} | ${summary.totals.informational} | ${summary.totals.later}`,

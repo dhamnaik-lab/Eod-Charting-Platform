@@ -1,6 +1,8 @@
 # Project state — source snapshot audit baseline
 
-> **24 December 2026 IST — Corporate Actions: rights notices show a proposed issue price (not merged, not tested in the application).** Rules `CA_RIGHTS_TERMS_V2` propose the full issue price from an official face value and show the source in Details. Nothing is saved or approved ([change record](docs/changes/2026-12-24_IST_RIGHTS_TERMS_V2.md), [design](docs/plans/2026-12-23_IST_RIGHTS_SELF_SERVICE_DESIGN.md)).
+> **24 December 2026 IST — Corporate Actions: the owner can finish a rights notice in Details (not merged, not tested in the application).** A form saves the missing terms with their document, Undo takes them back, and the backend checks terms, prices and company in every approval route. Saving never approves ([change record](docs/changes/2026-12-24_IST_RIGHTS_COMPLETE_NOTICE.md)).
+
+> **24 December 2026 IST — Corporate Actions: rights notices show a proposed issue price (merged, PR #346; not tested in the application).** Rules `CA_RIGHTS_TERMS_V2` propose the full issue price from an official face value and show the source in Details. Nothing is saved or approved ([change record](docs/changes/2026-12-24_IST_RIGHTS_TERMS_V2.md), [design](docs/plans/2026-12-23_IST_RIGHTS_SELF_SERVICE_DESIGN.md)).
 
 > **23 December 2026 IST — Daily update: adjusted store refreshed in the background (not merged, not tested in the application).** The daily quotation update reports completion before the adjusted store is refreshed, instead of about 4.5 minutes later ([change record](docs/changes/2026-12-23_IST_ADJUSTED_BACKGROUND_REFRESH.md)).
 

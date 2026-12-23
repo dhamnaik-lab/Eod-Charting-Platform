@@ -147,11 +147,15 @@ describe('normal Corporate Action EOD and ex-date readiness', () => {
   });
   it('requires dividend/rights local EOD evidence but does not require an exact price-drop match', () => {
     for (const actionType of ['DIVIDEND', 'RIGHTS'] as const) {
-      const row = importRow({ actionType, factor: null, cashAmount: actionType === 'DIVIDEND' ? 1 : 80 });
+      const row = importRow({ actionType, factor: null, cashAmount: actionType === 'DIVIDEND' ? 1 : 80,
+        // Rights self-service: a rights notice also needs the backend's own answer.
+        rightsApproval: { ready: true } as CorporateActionImportRow['rightsApproval'] });
       expect(getCorporateActionNormalApprovalState(row, null, TODAY)).toBe('WAITING FOR EOD DATA');
       expect(getCorporateActionNormalApprovalState(row, scanRow({ scanStatus: 'REVIEW' }), TODAY))
         .toBe('READY TO APPROVE');
     }
+    const unjudged = importRow({ actionType: 'RIGHTS', factor: null, cashAmount: 80 });
+    expect(getCorporateActionNormalApprovalState(unjudged, scanRow({ scanStatus: 'REVIEW' }), TODAY)).toBe('RIGHTS REVIEW REQUIRED');
   });
   it('never overrides already-approved or unresolved identity dispositions', () => {
     expect(getCorporateActionNormalApprovalState(importRow({ reviewStatus: 'APPROVED' }), null, TODAY)).toBe('APPROVED');

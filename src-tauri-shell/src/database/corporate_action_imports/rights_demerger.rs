@@ -11,7 +11,7 @@ use eod_plugin_india_ca::event_price_window::{Resolution, Status as PriceStatus}
 use eod_plugin_india_ca::rights_demerger::{
     parse_supplied_terms, verify_demerger, verify_rights, DemergerEvidence, DemergerInput,
     DemergerVerification, FaceValueFact, FaceValueSource, InstrumentKind, ObservedPrices,
-    OfferTerms, RightsInput, RightsVerification, SuppliedTerms,
+    OfferTerms, OwnerTerms, RightsInput, RightsVerification, SuppliedTerms,
 };
 
 /// Where a saved NSE rights notice keeps the face value NSE sent with it.
@@ -169,10 +169,10 @@ fn read_securities_list(path: &Path) -> Option<SecuritiesList> {
 }
 
 /// What the application found by itself for a rights notice.
-#[derive(Default)]
+#[derive(Clone, Default)]
 pub(super) struct RightsFacts {
-    face_values: Vec<FaceValueFact>,
-    observed: Option<ObservedPrices>,
+    pub(super) face_values: Vec<FaceValueFact>,
+    pub(super) observed: Option<ObservedPrices>,
 }
 
 /// Face value NSE sent with this notice, when it was collected by the ex-date.
@@ -345,6 +345,7 @@ pub(super) fn evaluate_rights(
     identity: &Determination,
     price: Option<&Resolution>,
     offer_terms: Option<OfferTerms>,
+    owner_terms: Option<OwnerTerms>,
     facts: RightsFacts,
 ) -> Option<RightsVerification> {
     if row.action_type != "RIGHTS" {
@@ -361,6 +362,7 @@ pub(super) fn evaluate_rights(
         cum_price: previous.as_ref().map(|p| p.0),
         cum_price_date: previous.map(|p| p.1),
         offer_terms,
+        owner_terms,
         face_values: facts.face_values,
         observed: facts.observed,
     }))
@@ -471,7 +473,14 @@ pub(super) fn preview_with_terms(
     Ok(OfficialTermsPreview {
         import_id: row.id,
         source: SUPPLIED_TERMS_SOURCE.to_string(),
-        rights_verification: evaluate_rights(row, identity, price, terms.rights.clone(), facts),
+        rights_verification: evaluate_rights(
+            row,
+            identity,
+            price,
+            terms.rights.clone(),
+            None,
+            facts,
+        ),
         demerger_verification: evaluate_demerger(c, row, identity, price, terms.demerger.clone()),
         file_sha256,
         terms,
@@ -489,10 +498,7 @@ pub async fn preview_corporate_action_official_terms(
     let folder = resolve_active_database_folder(&app)?
         .ok_or_else(|| "Open a database before previewing official terms.".to_string())?;
     verify_import_lookup_database(&folder, &input.expected_database_path)?;
-    let captures = tauri::Manager::path(&app)
-        .app_data_dir()
-        .ok()
-        .map(|dir| dir.join("official-source-captures/bse"));
+    let captures = event_date_identity::captures_folder(&app);
     tauri::async_runtime::spawn_blocking(move || {
         let (text, sha) = read_terms_file(&input.terms_file)?;
         let connection = open_read_only_connection_for_folder(&folder)?;
@@ -502,7 +508,7 @@ pub async fn preview_corporate_action_official_terms(
             .next()
             .ok_or_else(|| "The notice was not found in this database.".to_string())?;
         let chain = event_date_identity::load_chain_source(&connection).unwrap_or(None);
-        let masters = event_date_identity::load_master_captures(captures.as_deref());
+        let masters = event_date_identity::load_master_captures(captures);
         let (identity, evidence) = event_date_identity::evaluate_with_evidence(
             &connection,
             &event_date_identity::Subject::of(&row),
@@ -740,7 +746,7 @@ mod tests {
         let mut rights = row("RIGHTS", "Rights 1:1 @ premium Rs 30/-");
         rights.cash_amount = Some(30.0);
         let id = identity(&rights);
-        let v = evaluate_rights(&rights, &id, None, None, RightsFacts::default()).unwrap();
+        let v = evaluate_rights(&rights, &id, None, None, None, RightsFacts::default()).unwrap();
         assert!(v.blockers.contains(&RightsStatus::PremiumOnly));
         assert!(!v.terms_support_approval);
         assert!(v.terp.is_none());

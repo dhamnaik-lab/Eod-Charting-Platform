@@ -44,7 +44,7 @@ pub async fn refresh_corporate_action_import_classifications(
     .map_err(|error| error.to_string())?
 }
 
-fn refresh_classifications(
+pub(super) fn refresh_classifications(
     connection: &Connection,
     ids: &[i64],
 ) -> AppResult<Vec<CorporateActionImportRow>> {
@@ -109,7 +109,8 @@ fn refresh_classifications_once(
                 "SELECT EXISTS(SELECT 1 FROM corporate_action_import_decisions WHERE import_id=?
              AND decision_type NOT IN ('CLASSIFICATION_REFRESH','VERIFIED_QUICK_RESOLUTION',
                  'VERIFIED_EVENT_IDENTITY_RESOLUTION','VERIFIED_HISTORICAL_ISIN_TRANSITION',
-                 'IDENTITY_PROOF_RECHECK','COMPOUND_COMPONENT_PREPARED','BSE_SECURITY_CODE_RESOLUTION'))",
+                 'IDENTITY_PROOF_RECHECK','COMPOUND_COMPONENT_PREPARED','BSE_SECURITY_CODE_RESOLUTION',
+                 'RIGHTS_NO_OFFICIAL_PROOF','RIGHTS_REOPENED'))",
                 [row.id],
                 |r| r.get(0),
             )

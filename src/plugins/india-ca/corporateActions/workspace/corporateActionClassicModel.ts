@@ -5,7 +5,7 @@ import { corporateActionSearchRank, normalizeCorporateActionSearch } from './cor
 export const CLASSIC_ACTION_TYPES = ['SPLIT', 'BONUS', 'DIVIDEND', 'RIGHTS', 'DEMERGER', 'OTHER'] as const;
 export const CLASSIC_DEFAULT_SORT = { column: 'date', descending: true } as const;
 
-export type ClassicStatus = 'ready' | 'later' | 'waiting' | 'review' | 'informational' | 'checking' | 'approved' | 'processed';
+export type ClassicStatus = 'ready' | 'later' | 'setaside' | 'waiting' | 'review' | 'informational' | 'checking' | 'approved' | 'processed';
 export type ClassicStatusFilter = ClassicStatus | 'all' | 'issues';
 
 // Only actionable blocked/pending events are issues. Informational and
@@ -59,7 +59,7 @@ export function groupClassicActionRows(input: readonly ClassicActionRow[]): Clas
     for (const row of sorted) companions.set(row.record.id, sorted);
   }
   const seen = new Set<number>();
-  const rank: Record<ClassicStatus, number> = { review: 0, checking: 1, waiting: 2, later: 0, informational: 3, approved: 4, processed: 4, ready: 5 };
+  const rank: Record<ClassicStatus, number> = { review: 0, checking: 1, waiting: 2, later: 0, setaside: 3, informational: 3, approved: 4, processed: 4, ready: 5 };
   return rows.flatMap(row => {
     if (seen.has(row.record.id)) return [];
     const group = companions.get(row.record.id) ?? [row];

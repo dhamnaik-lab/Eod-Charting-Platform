@@ -1,6 +1,8 @@
 import type { CorporateActionImportRow } from '@/platform';
 import { savedImportDecision } from '../legacy/corporateActionAllTypeReadinessSummary';
 import { GuidedExceptionPanel, type GuidedHandlers } from './GuidedExceptionPanel';
+import { RightsApprovalDetails, RightsCompletionPanel } from './RightsCompletionPanel';
+import { isOpenRightsNotice } from './rightsCompletion';
 
 const reasons: Record<string, string> = {
   B1_DEFERRED: 'Dividend verification deferred by policy',
@@ -97,6 +99,7 @@ const issuePriceBasis: Record<string, string> = {
   NOTICE_FACE_VALUE_PLUS_PREMIUM: 'face value plus premium, both stated in the notice',
   NSE_FACE_VALUE_PLUS_PREMIUM: 'premium in the notice plus the face value NSE sent with it by the ex-date',
   OFFICIAL_OFFER_TERMS: 'official offer terms',
+  OWNER_CONFIRMED_TERMS: 'terms you saved',
   NOT_ESTABLISHED: 'not established',
 };
 
@@ -141,7 +144,7 @@ export function RightsVerificationDetails({ row }: { row: CorporateActionImportR
     <dl>
       <dt>Ratio</dt>
       <dd>{t.newShares != null && t.heldShares != null
-        ? `${t.newShares} new for every ${t.heldShares} held${t.ratioDirectionExplicit ? '' : ' (read from a:b)'}`
+        ? `${t.newShares} new for every ${t.heldShares} held${t.ratioDirectionExplicit || row.rightsSavedTerms ? '' : ' (read from a:b)'}`
         : 'Not stated'}</dd>
       <dt>Premium in the notice</dt><dd>{t.statedPremium ?? 'Not stated'}</dd>
       <dt>Face value in the notice</dt><dd>{t.statedFaceValue ?? 'Not stated'}</dd>
@@ -265,9 +268,14 @@ export function ImportDecisionDetails({ row, ready, guided }: {
   guided?: GuidedHandlers;
 }) {
   const d = savedImportDecision(row);
-  if (!d) return guided ? <GuidedExceptionPanel row={row} context={{ ready }} handlers={guided} /> : null;
+  const guide = guided && <>
+    <GuidedExceptionPanel row={row} context={{ ready }} handlers={guided} />
+    {isOpenRightsNotice(row) && <RightsCompletionPanel row={row} api={guided.api} expectedDatabasePath={guided.expectedDatabasePath}
+      busy={guided.busy} onRowRefreshed={guided.onRowRefreshed} onChanged={guided.onRightsChanged} />}
+  </>;
+  if (!d) return guide ?? null;
   return <div style={{ overflowWrap: 'anywhere' }}>
-    {guided && <GuidedExceptionPanel row={row} context={{ ready }} handlers={guided} />}
+    {guide}
     {ready ? <p>Review the terms and indicative adjustment before confirming. The app rechecks eligibility.</p>
       : <>
         <strong>{label(d.primaryReason)}</strong>
@@ -286,6 +294,7 @@ export function ImportDecisionDetails({ row, ready, guided }: {
     <EventPriceWindowDetails row={row} />
     <DividendEvaluationDetails row={row} />
     <RightsVerificationDetails row={row} />
+    <RightsApprovalDetails row={row} />
     <DemergerVerificationDetails row={row} />
   </div>;
 }

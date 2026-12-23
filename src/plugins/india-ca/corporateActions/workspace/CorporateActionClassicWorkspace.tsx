@@ -77,7 +77,9 @@ export function ClassicApprovalReview({ database, review, evidence }: {
         <p>#{r.id} · {r.actionType} · {terms}<br />ISIN {r.isin ?? 'unknown'}{r.bseScripCode && ` · BSE code ${r.bseScripCode}`}</p>
         {r.actionType === 'SPLIT' || r.actionType === 'BONUS'
           ? <p>{r.factor != null && r.factor > 0 ? `Indicative earlier prices ÷ ${r.factor}, volume × ${r.factor}` : 'Price and volume factor unknown'}</p>
-          : <p>Price factor {r.priceFactor ?? 'unknown'} · volume unchanged</p>}
+          : <p>Price factor {r.priceFactor ?? r.rightsApproval?.calculation?.priceFactor.toFixed(6) ?? 'unknown'} · volume unchanged</p>}
+        {r.rightsApproval?.calculation && <p>{r.rightsApproval.calculation.formula}<br />{r.rightsApproval.explanation}
+          {r.rightsSavedTerms?.terms.document && ` · Source ${r.rightsSavedTerms.terms.document.name} (${r.rightsSavedTerms.terms.document.date})`}</p>}
         <details><summary>{r.source} · Evidence for #{r.id}</summary>
           <p>{r.purposeRaw}</p><div style={{whiteSpace:'pre-wrap'}}>{evidence(r)}</div>
         </details>
@@ -202,7 +204,7 @@ export function CorporateActionClassicWorkspace(p: CorporateActionClassicWorkspa
   const visible = useMemo(() => events.filter(event => statusFilter === 'all' ||
     (statusFilter === 'issues' ? isClassicIssue(event) : statusFilter === event.category)),[events,statusFilter]);
   const outcomes = [['ready','Ready'],['checking','Unchecked'],['waiting','Waiting'],['review','Review'],
-    ['later','Deferred'],['processed','Processed'],['informational','Info'],['approved','Approved']] as const;
+    ['later','Deferred'],['setaside','No proof'],['processed','Processed'],['informational','Info'],['approved','Approved']] as const;
   const counts = useMemo(() => {
     const totals = new Map<ClassicStatusFilter,number>();
     for (const event of events) totals.set(event.category, (totals.get(event.category) ?? 0) + 1);
@@ -223,7 +225,9 @@ export function CorporateActionClassicWorkspace(p: CorporateActionClassicWorkspa
   const filtered = Boolean(p.search.trim() || statusFilter !== 'ready' || tableExchange !== 'all' ||
     p.types.length !== CLASSIC_ACTION_TYPES.length || (p.visibleIds && p.visibleIds.size !== p.rows.length));
   const attempt = p.attempt;
-  const focused = visible.find(event => event.key === focusedId) ?? visible[0];
+  // Saving terms can move the open event to another status. Keep showing it.
+  const focused = visible.find(event => event.key === focusedId)
+    ?? (detailsOpen ? events.find(event => event.key === focusedId) : undefined) ?? visible[0];
   const start = Math.max(0, Math.min(visible.length - 1, Math.floor(scrollTop / rowHeight) - 8));
   const end = Math.min(visible.length, start + Math.ceil(viewport.height / rowHeight) + 16);
   const allSelected = readyIds.length > 0 && selected.length === readyIds.length;
@@ -239,6 +243,7 @@ export function CorporateActionClassicWorkspace(p: CorporateActionClassicWorkspa
     }
   }, []);
   useEffect(() => { if (scrollRef.current) scrollRef.current.scrollTop=0; setScrollTop(0); },[statusFilter,tableExchange,sort,p.search,p.types,p.approved]);
+  useEffect(()=>{setFocusedId(null);},[statusFilter,tableExchange,p.search,p.types]);
   useEffect(()=>{setStatusFilter(reviewOnly ? 'all' : 'ready');},[reviewOnly,p.filterResetKey]);
   useEffect(()=>{setSort(CLASSIC_DEFAULT_SORT);},[p.filterResetKey]);
   useEffect(()=>{setTableExchange('all');},[p.filterResetKey]);
@@ -324,7 +329,7 @@ export function CorporateActionClassicWorkspace(p: CorporateActionClassicWorkspa
         <option value="all">All exchanges</option><option value="NSE">NSE</option><option value="BSE">BSE</option>
       </select></label>
       <label>Status:<select aria-label="Action status" value={statusFilter} onChange={event=>{p.onFilterChange();setStatusFilter(event.target.value as ClassicStatusFilter);}}>
-        <option value="ready">Ready</option><option value="issues">Issues ({issueCount})</option><option value="later">Deferred types ({laterCount})</option><option value="all">All (diagnostics)</option><option value="waiting">Waiting for evidence/data</option><option value="review">Needs review</option>
+        <option value="ready">Ready</option><option value="issues">Issues ({issueCount})</option><option value="later">Deferred types ({laterCount})</option><option value="setaside">No official proof</option><option value="all">All (diagnostics)</option><option value="waiting">Waiting for evidence/data</option><option value="review">Needs review</option>
         <option value="checking">Not validated / checking</option><option value="informational">Informational</option><option value="approved">Approved</option><option value="processed">Already Processed</option>
       </select></label>
       <div className="ca-classic-search-box">
