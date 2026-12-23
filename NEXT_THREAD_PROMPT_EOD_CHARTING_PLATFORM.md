@@ -2,7 +2,7 @@
 
 - **Completed:** code and tests on branch `claude/scanner-alert-status-signal-rerun-47e06a`; typecheck and focused tests passed ([change record](docs/changes/2026-12-23_IST_SCN_ALERT_STATUS_AND_SIGNAL_RERUN.md)).
 - **Running:** nothing.
-- **Next:** a new build, then Windows check 2 of the change record; merge pull request 340 when it passes.
+- **Next:** merge pull request 340 when the owner approves. The three Windows checks passed.
 
 ## Daily update: adjusted store refreshed in the background — 23 December 2026 IST
 

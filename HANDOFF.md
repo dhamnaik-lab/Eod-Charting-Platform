@@ -5,7 +5,7 @@
 - **Affected paths:** `src/components/ScannerWindow.tsx`, `src/features/scanner/nativeScannerRun.ts`, `src-tauri-shell/src/database/adjusted_eod.rs` and their tests.
 - **Checks:** renderer typecheck PASS; focused tests PASS (123 files, 1,151 tests), both run by the owner. Adjusted store and native scanner Rust tests: PASS (203 tests, 1 ignored), run by Claude on Windows.
 - **Backups (in that worktree's `backups`):** `pre_opencode_changes_20261223_194642_scanner_alert_status_signal_rerun` and `pre_opencode_changes_20261223_204059_adjusted_long_symbol_names`.
-- **Remaining acceptance:** a new build, then Windows check 2 of the change record (signal scan with adjusted prices). Checks 1 and 3 passed on build `20261223.201352`.
+- **Remaining acceptance:** none for this change. The three Windows checks passed on a database copy (builds `20261223.201352` and `20261223.225407`). Merging waits for the owner.
 
 ## Daily update: adjusted store refreshed in the background — 23 December 2026 IST
 
