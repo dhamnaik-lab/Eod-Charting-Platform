@@ -79,16 +79,22 @@ describe('CA-07B guided exceptions', () => {
   });
 
   it('missing rights terms: a premium is not the full issue price', () => {
-    const g = guidedException(row({ actionType: 'RIGHTS', rightsVerification: {
-      rulesVersion: 'CA_RIGHTS_TERMS_V1', status: 'PREMIUM_ONLY', primaryReason: 'RIGHTS_PREMIUM_ONLY',
+    const verification: NonNullable<CorporateActionImportRow['rightsVerification']> = {
+      rulesVersion: 'CA_RIGHTS_TERMS_V2', status: 'PREMIUM_ONLY', primaryReason: 'RIGHTS_PREMIUM_ONLY',
       explanation: 'The notice gives a premium. The full issue price still needs verification.',
       nextAction: 'View official terms and confirm the full issue price (face value plus premium).', blockers: ['PREMIUM_ONLY'],
       sourceTerms: { newShares: 1, heldShares: 1, ratioDirectionExplicit: false, statedPremium: 30, statedFaceValue: null,
         statedIssuePrice: null, establishedIssuePrice: null, issuePriceBasis: 'NOT_ESTABLISHED', partlyPaidWording: false, otherComponents: [] },
       terp: null, termsSupportApproval: false, financialEligibility: 'NOT_ASSESSED', fingerprint: 'f',
-    } }));
+    };
+    const g = guidedException(row({ actionType: 'RIGHTS', rightsVerification: verification }));
     expect(g.title).toBe('The notice gives a premium. The full issue price still needs verification.');
     expect(g.actions[0]).toBe('VIEW_OFFICIAL_EVIDENCE');
+    const proposed = row({ actionType: 'RIGHTS' });
+    proposed.rightsVerification = { ...verification, proposal: { faceValues: [], issuePrice: 40, calculation: null,
+      priorCloseVerified: false, exDateOpen: null, priceDifferencePercent: null, agreesWithExDatePrice: null } };
+    expect(guidedException(proposed).title).toMatch(/proposes a full issue price of Rs 40 for .+ It is not saved\./);
+    expect(guidedException(proposed).situation).toBe('RIGHTS_TERMS');
   });
 
   it('existing approval: a failed refresh offers a retry and never a second approval', () => {

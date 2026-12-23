@@ -1294,10 +1294,30 @@ export interface CorporateActionEventDateIdentity {
   financialEligibility: 'NOT_ASSESSED';
 }
 
-/** CA-05 rights terms verification (`CA_RIGHTS_TERMS_V1`). Present on exact-ID reads of rights notices. */
+/** A face value found in an official source, for a rights notice that states none. */
+export interface CorporateActionFaceValueFact {
+  value: number;
+  source: 'NSE_NOTICE' | 'LATER_SPLIT' | 'EARLIER_SPLIT' | 'SECURITIES_LIST';
+  reference: string;
+  evidenceDate: string | null;
+}
+
+/** Terms the application could complete by itself. Shown for review; never saved or used. */
+export interface CorporateActionRightsProposal {
+  /** More than one value means the sources disagree. */
+  faceValues: CorporateActionFaceValueFact[];
+  issuePrice: number | null;
+  calculation: CorporateActionRightsVerification['terp'];
+  priorCloseVerified: boolean;
+  exDateOpen: number | null;
+  priceDifferencePercent: number | null;
+  agreesWithExDatePrice: boolean | null;
+}
+
+/** Rights terms verification (`CA_RIGHTS_TERMS_V2`). Present on exact-ID reads of rights notices. */
 export interface CorporateActionRightsVerification {
-  rulesVersion: 'CA_RIGHTS_TERMS_V1';
-  status: 'TERMS_VERIFIED' | 'PREMIUM_ONLY' | 'MISSING_ISSUE_PRICE' | 'MISSING_RATIO' | 'RATIO_DIRECTION_UNCONFIRMED'
+  rulesVersion: 'CA_RIGHTS_TERMS_V2';
+  status: 'TERMS_VERIFIED' | 'PREMIUM_ONLY' | 'MISSING_ISSUE_PRICE' | 'FACE_VALUE_CONFLICT' | 'MISSING_RATIO' | 'RATIO_DIRECTION_UNCONFIRMED'
     | 'MIXED_TERMS' | 'PAYMENT_SCHEDULE_INCOMPLETE' | 'UNSUPPORTED_INSTRUMENT' | 'STORED_PRICE_MISMATCH'
     | 'IDENTITY_UNVERIFIED' | 'MISSING_CUM_PRICE' | 'NO_DILUTION';
   primaryReason: string;
@@ -1312,7 +1332,8 @@ export interface CorporateActionRightsVerification {
     statedFaceValue: number | null;
     statedIssuePrice: number | null;
     establishedIssuePrice: number | null;
-    issuePriceBasis: 'NOTICE_ISSUE_PRICE' | 'NOTICE_FACE_VALUE_PLUS_PREMIUM' | 'OFFICIAL_OFFER_TERMS' | 'NOT_ESTABLISHED';
+    issuePriceBasis: 'NOTICE_ISSUE_PRICE' | 'NOTICE_FACE_VALUE_PLUS_PREMIUM' | 'NSE_FACE_VALUE_PLUS_PREMIUM'
+      | 'OFFICIAL_OFFER_TERMS' | 'NOT_ESTABLISHED';
     partlyPaidWording: boolean;
     otherComponents: string[];
   };
@@ -1326,6 +1347,7 @@ export interface CorporateActionRightsVerification {
     priceFactor: number;
     formula: string;
   } | null;
+  proposal?: CorporateActionRightsProposal | null;
   termsSupportApproval: boolean;
   financialEligibility: 'NOT_ASSESSED';
   fingerprint: string;

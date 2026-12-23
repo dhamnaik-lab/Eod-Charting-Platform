@@ -210,6 +210,11 @@ pub(super) fn snapshot_with_identity(
     let mut projected = project(&tx, rows)?;
     let chain = event_date_identity::load_chain_source(&tx).unwrap_or(None);
     let masters = event_date_identity::load_master_captures(captures);
+    let face_values = projected
+        .iter()
+        .any(|entry| entry.record.action_type == "RIGHTS")
+        .then(|| rights_demerger::FaceValueLists::load(folder))
+        .unwrap_or_default();
     for entry in &mut projected {
         let Ok((identity, evidence)) = event_date_identity::evaluate_with_evidence(
             &tx,
@@ -233,6 +238,7 @@ pub(super) fn snapshot_with_identity(
             &identity,
             entry.event_price_window.as_ref(),
             None,
+            rights_demerger::rights_facts(&tx, folder, &entry.record, &face_values),
         );
         entry.demerger_verification = rights_demerger::evaluate_demerger(
             &tx,

@@ -1,5 +1,7 @@
 # Project state — source snapshot audit baseline
 
+> **24 December 2026 IST — Corporate Actions: rights notices show a proposed issue price (not merged, not tested in the application).** Rules `CA_RIGHTS_TERMS_V2` propose the full issue price from an official face value and show the source in Details. Nothing is saved or approved ([change record](docs/changes/2026-12-24_IST_RIGHTS_TERMS_V2.md), [design](docs/plans/2026-12-23_IST_RIGHTS_SELF_SERVICE_DESIGN.md)).
+
 > **23 December 2026 IST — Daily update: adjusted store refreshed in the background (not merged, not tested in the application).** The daily quotation update reports completion before the adjusted store is refreshed, instead of about 4.5 minutes later ([change record](docs/changes/2026-12-23_IST_ADJUSTED_BACKGROUND_REFRESH.md)).
 
 > **23 December 2026 IST — Corporate Actions: second native run done, one fix waiting for a rebuild.** Build `20261222.231552` passed Adjusted Sync, identity and waiting dates on the actual database ([result](docs/changes/2026-12-23_IST_CA_08_NATIVE_ACCEPTANCE_RESULT_RUN_2.md)). Its one failure, a false Check price coverage answer, is fixed but not merged ([change record](docs/changes/2026-12-23_IST_CA_PRICE_COVERAGE_ANSWER.md)). This replaces the status in the next paragraph.

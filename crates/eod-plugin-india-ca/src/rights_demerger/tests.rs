@@ -15,6 +15,8 @@ fn rights(purpose: &str) -> RightsInput {
         cum_price: Some(100.0),
         cum_price_date: Some("2026-03-20".to_string()),
         offer_terms: None,
+        face_values: Vec::new(),
+        observed: None,
     }
 }
 
@@ -389,5 +391,161 @@ fn supplied_terms_file_is_parsed_strictly() {
     ] {
         let error = parse_supplied_terms(bad).unwrap_err();
         assert!(error.contains(why), "{error} should mention {why}");
+    }
+}
+
+fn face(value: f64, source: FaceValueSource) -> FaceValueFact {
+    FaceValueFact {
+        value,
+        source,
+        reference: "FIXTURE source".to_string(),
+        evidence_date: Some("2026-03-01".to_string()),
+    }
+}
+
+fn observed(ex_open: f64) -> Option<ObservedPrices> {
+    Some(ObservedPrices {
+        previous_close: 100.0,
+        previous_date: "2026-03-20".to_string(),
+        ex_open,
+        ex_date: "2026-03-23".to_string(),
+    })
+}
+
+#[test]
+fn premium_and_par_wording_are_read_the_same_way_everywhere() {
+    for (purpose, premium, price) in [
+        ("Rights 3:10 @ Premium Rs 50/-", Some(50.0), None),
+        ("Rights 1:1 Prem@Rs.44/-", Some(44.0), None),
+        ("Rights 1:5 @ Prm Rs 12/-", Some(12.0), None),
+        ("Rights 8:1 @ Premium Rs 0/-", Some(0.0), None),
+        ("Rights 1:1 At Rs 30 Premium", Some(30.0), None),
+        ("Rights 1:4 @ premium", None, None),
+        ("Rights - 2:3@ Par Rs 10 Per Share", None, Some(10.0)),
+        ("Rights 1:1 At Par", None, None),
+        ("Rights 1:9 at Rs 95 per share", None, Some(95.0)),
+        ("Rights 1:9 issue price per share Rs 95", None, Some(95.0)),
+        (
+            "Rights 1:9 issue price Rs 95 including premium Rs 85",
+            Some(85.0),
+            Some(95.0),
+        ),
+    ] {
+        let terms = verify_rights(&rights(purpose)).source_terms;
+        assert_eq!(terms.stated_premium, premium, "{purpose}");
+        assert_eq!(terms.stated_issue_price, price, "{purpose}");
+        assert_eq!(issue_price_in(purpose), price, "{purpose}");
+    }
+    let wording = "Agm/Div- 30%/Right Equityshares 1:1 At Rs 30 Premium";
+    assert!(premium_stored_as_price(wording, 30.0));
+    assert!(!premium_stored_as_price(wording, 40.0));
+    assert!(!premium_stored_as_price("Rights 1:1 at Rs 30", 30.0));
+}
+
+#[test]
+fn a_face_value_from_a_list_or_a_split_is_only_proposed() {
+    let mut input = rights("Rights 1:4 @ Premium Rs 70/-");
+    input.cum_price = None;
+    input.identity_verified = false;
+    input.face_values = vec![face(10.0, FaceValueSource::SecuritiesList)];
+    input.observed = observed(97.0);
+    let v = verify_rights(&input);
+    assert_eq!(v.rules_version, "CA_RIGHTS_TERMS_V2");
+    assert_eq!(v.status, RightsStatus::PremiumOnly);
+    assert_eq!(v.source_terms.established_issue_price, None);
+    assert!(!v.terms_support_approval && v.terp.is_none());
+    let p = v.proposal.unwrap();
+    assert_eq!(p.issue_price, Some(80.0));
+    // (4 × 100 + 1 × 80) ÷ 5 = 96, and the ex-date opened at 97.
+    assert!((p.calculation.unwrap().terp - 96.0).abs() < 1e-9);
+    assert!(!p.prior_close_verified);
+    assert_eq!(p.agrees_with_ex_date_price, Some(true));
+    assert!(v.explanation.contains("proposes"));
+    assert!(v.next_action.contains("not saved"));
+
+    // Far from the ex-date price: still shown, but not presented as confirmed.
+    input.observed = observed(60.0);
+    let v = verify_rights(&input);
+    assert_eq!(
+        v.proposal.as_ref().unwrap().agrees_with_ex_date_price,
+        Some(false)
+    );
+    assert!(v.next_action.contains("not confirmed"));
+
+    // A price above the market never counts as agreement.
+    input.purpose_raw = "Rights 1:4 @ Premium Rs 95/-".to_string();
+    input.observed = observed(100.0);
+    let p = verify_rights(&input).proposal.unwrap();
+    assert_eq!(p.agrees_with_ex_date_price, Some(false));
+
+    // Without local prices there is a price but no comparison.
+    input.observed = None;
+    let p = verify_rights(&input).proposal.unwrap();
+    assert_eq!((p.issue_price, p.calculation), (Some(105.0), None));
+    assert_eq!(p.agrees_with_ex_date_price, None);
+
+    // The price carries no floating-point noise.
+    input.purpose_raw = "Rights 36:311 @ Premium Rs 3.86".to_string();
+    input.face_values = vec![face(1.0, FaceValueSource::SecuritiesList)];
+    assert_eq!(
+        verify_rights(&input).proposal.unwrap().issue_price,
+        Some(4.86)
+    );
+    input.face_values = vec![face(10.0, FaceValueSource::SecuritiesList)];
+
+    // "At par" needs the face value alone.
+    input.purpose_raw = "Rights 1:4 At Par".to_string();
+    let v = verify_rights(&input);
+    assert_eq!(v.status, RightsStatus::MissingIssuePrice);
+    assert_eq!(v.proposal.unwrap().issue_price, Some(10.0));
+}
+
+#[test]
+fn a_dated_nse_face_value_establishes_the_price_and_disagreement_holds() {
+    let mut input = rights("Rights 1:4 @ Premium Rs 70/-");
+    input.face_values = vec![
+        face(10.0, FaceValueSource::NseNotice),
+        face(10.0, FaceValueSource::SecuritiesList),
+    ];
+    let v = verify_rights(&input);
+    assert_eq!(v.status, RightsStatus::TermsVerified);
+    assert_eq!(v.source_terms.established_issue_price, Some(80.0));
+    assert_eq!(
+        v.source_terms.issue_price_basis,
+        "NSE_FACE_VALUE_PLUS_PREMIUM"
+    );
+    assert!(v.proposal.is_none());
+
+    input.face_values[1].value = 2.0;
+    let v = verify_rights(&input);
+    assert_eq!(v.status, RightsStatus::FaceValueConflict);
+    assert_eq!(v.source_terms.established_issue_price, None);
+    let p = v.proposal.unwrap();
+    assert_eq!((p.face_values.len(), p.issue_price), (2, None));
+    assert!(!v.terms_support_approval);
+
+    // Terms from the offer document settle it.
+    input.offer_terms = Some(offer(Some(10.0), Some(70.0), None));
+    let v = verify_rights(&input);
+    assert_eq!(v.status, RightsStatus::TermsVerified);
+    assert!(v.proposal.is_none());
+
+    // A notice that states its price needs no face value.
+    let mut input = rights("Rights 1:4 issue price Rs 80");
+    input.face_values = vec![face(2.0, FaceValueSource::SecuritiesList)];
+    let v = verify_rights(&input);
+    assert_eq!(v.status, RightsStatus::TermsVerified);
+    assert!(v.proposal.is_none());
+}
+
+#[test]
+fn rights_with_warrants_or_debentures_are_mixed_terms() {
+    for purpose in [
+        "Rights 1:4 @ Premium Rs 70 with 1 warrants for 2 equity shares",
+        "Rights/1:2 FCDS of Rs 100",
+        "Rhs 3:7@Prem Rs95/Div185%",
+    ] {
+        let v = verify_rights(&rights(purpose));
+        assert!(v.blockers.contains(&RightsStatus::MixedTerms), "{purpose}");
     }
 }

@@ -4012,6 +4012,7 @@ fn fetch_nse_action_candidates(
                 ex_date,
                 record_date,
             )
+            .map(|candidate| with_nse_face_value(candidate, row))
         })
         .collect())
 }
@@ -4086,6 +4087,7 @@ fn fetch_nse_symbol_action_candidates(
                 ex_date,
                 record_date,
             )
+            .map(|candidate| with_nse_face_value(candidate, row))
         })
         .collect())
 }
@@ -4429,6 +4431,31 @@ fn build_import_candidate(
         ex_date,
         record_date,
     )
+}
+
+/// Keep NSE's face value with a rights notice. NSE sends today's value, so it
+/// proves the ex-date value only when the notice was collected by then; the
+/// rights rules check that. Other notices keep their saved form unchanged,
+/// because the dividend rules expect exactly one matching evidence row.
+fn with_nse_face_value(mut candidate: NewImportCandidate, row: &Value) -> NewImportCandidate {
+    if candidate.action_type != "RIGHTS" {
+        return candidate;
+    }
+    let payload = candidate
+        .evidence
+        .raw_reference
+        .as_deref()
+        .and_then(|raw| serde_json::from_str::<Value>(raw).ok());
+    if let (Some(face_value), Some(Value::Object(mut payload))) =
+        (json_text(row, &["faceVal"]), payload)
+    {
+        payload.insert(
+            rights_demerger::NSE_FACE_VALUE_KEY.to_string(),
+            Value::String(face_value),
+        );
+        candidate.evidence.raw_reference = Some(Value::Object(payload).to_string());
+    }
+    candidate
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -9676,6 +9703,13 @@ fn ensure_rights_financial_terms(row: &CorporateActionImportRow) -> AppResult<()
             .all(|value| value.is_some_and(|value| value.is_finite() && value > 0.0))
     {
         return Err("Awaiting official Rights ratio and issue price; EOD price movement is not a verified adjustment factor.".to_string());
+    }
+    if row.action_type == "RIGHTS"
+        && row.cash_amount.is_some_and(|stored| {
+            eod_plugin_india_ca::rights_demerger::premium_stored_as_price(&row.purpose_raw, stored)
+        })
+    {
+        return Err("The stored issue price is the premium in the notice, not the full issue price. Confirm the full issue price first.".to_string());
     }
     Ok(())
 }
@@ -18765,11 +18799,53 @@ mod ca_rights_and_issues_tests {
                 "{purpose}"
             );
         }
+        // A premium is never stored as the issue price; "at par Rs 10" is one.
+        let premium = parse_corporate_action_purpose("Rights 1:1 At Rs 30 Premium");
+        assert_eq!(premium.parse_status, "NEEDS_REVIEW");
+        assert_eq!(premium.cash_amount, None);
+        let par = parse_corporate_action_purpose("Rights - 2:3@ Par Rs 10 Per Share");
+        assert_eq!((par.ratio_num, par.ratio_den), (Some(2.0), Some(3.0)));
+        assert_eq!(par.cash_amount, Some(10.0));
         // Ordinary words containing the letters are not tokens.
         assert_ne!(
             parse_corporate_action_purpose("Annual General Meeting").action_type,
             "RIGHTS"
         );
+    }
+
+    #[test]
+    fn the_nse_face_value_is_kept_with_rights_notices_only() {
+        let connection = Connection::open_in_memory().unwrap();
+        let nse = serde_json::json!({"faceVal": "2", "subject": "x"});
+        let build = |purpose: &str| {
+            let candidate = build_import_candidate_from_fields(
+                &connection,
+                "NSE",
+                "NSE_API",
+                None,
+                None,
+                None,
+                None,
+                None,
+                purpose.to_string(),
+                Some("2026-12-18".to_string()),
+                None,
+            )
+            .unwrap();
+            let before = candidate.evidence.raw_reference.clone();
+            (
+                before,
+                with_nse_face_value(candidate, &nse).evidence.raw_reference,
+            )
+        };
+        let (before, after) = build("Rights 51:290 @ Premium Rs 73/-");
+        assert_ne!(before, after);
+        let payload: Value = serde_json::from_str(&after.unwrap()).unwrap();
+        assert_eq!(payload[rights_demerger::NSE_FACE_VALUE_KEY], "2");
+        assert_eq!(payload["purposeRaw"], "Rights 51:290 @ Premium Rs 73/-");
+        // The dividend rules need the saved form to stay as it was.
+        let (before, after) = build("Interim Dividend - Rs 5 Per Share");
+        assert_eq!(before, after);
     }
 
     #[test]

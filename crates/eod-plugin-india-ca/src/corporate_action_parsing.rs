@@ -1203,25 +1203,10 @@ fn read_currency_amount_right(chars: &[char], start: usize) -> Option<f64> {
         .ok()
 }
 
+/// The same reading as the rights rules, so a premium is never stored as the
+/// issue price and "at par Rs 10" is.
 fn extract_rights_issue_price(value: &str) -> Option<f64> {
-    let uppercase = value.to_uppercase();
-    for marker in [
-        "ISSUE PRICE",
-        "AT RS",
-        "@ RS",
-        "AT RE",
-        "@ RE",
-        "PRICE OF RS",
-        "PRICE RS",
-    ] {
-        if let Some(index) = uppercase.find(marker) {
-            let suffix = &value[index..];
-            return extract_numbers(suffix)
-                .into_iter()
-                .find_map(positive_number);
-        }
-    }
-    None
+    crate::rights_demerger::issue_price_in(value)
 }
 
 fn push_number(numbers: &mut Vec<f64>, buffer: &mut String) {
