@@ -1,3 +1,17 @@
+## Daily update: adjusted store refreshed in the background — 23 December 2026 IST
+
+- **Completed:** code, focused checks and timing on a database copy, on branch `claude/laughing-spence-fbd476` ([change record](docs/changes/2026-12-23_IST_ADJUSTED_BACKGROUND_REFRESH.md)).
+- **Running:** nothing.
+- **Next:**
+  1. Merge; the owner rebuilds.
+  2. One daily update in the application: it completes first, then the download window counts the adjusted refresh.
+
+## CI: Apple Silicon check runs after merge — 23 December 2026 IST
+
+- **Completed:** pull requests no longer wait for a macOS arm64 runner. See the [change record](docs/changes/2026-12-23_IST_CI_MACOS_ARM64_AFTER_MERGE.md).
+- **Running:** nothing.
+- **Next:** merge, then confirm the Apple Silicon run on `main`.
+
 ## Corporate Actions CA-08: finish the acceptance — 23 December 2026 IST
 
 - **Completed:** second native run on build `20261222.231552` ([result](docs/changes/2026-12-23_IST_CA_08_NATIVE_ACCEPTANCE_RESULT_RUN_2.md): 50 PASS, 1 FAIL, 13 INCOMPLETE, 12 NOT RUN).
@@ -7,7 +21,13 @@
   2. On AVENIQUE (#46943), Check price coverage must name the bar of 10 December 2026.
   3. If the owner provides a small test disk, run the low-disk test (8.9) on a COPY.
 - **Needs the owner's written word:** any Fetch from Officials, any approval, any mixed-history mapping, and any further daily update during acceptance.
-- **Later:** the daily update's extra 4.5 minutes, the open defects in `HANDOFF.md`, and the owner decisions in the [progress table](docs/changes/2026-12-22_IST_CA_PROGRESS.md).
+- **Later:** the open defects in `HANDOFF.md`, and the owner decisions in the [progress table](docs/changes/2026-12-22_IST_CA_PROGRESS.md).
+
+## Disk growth: `target` cap and `tmp` cleanup — 22 December 2026 IST
+
+- **Completed:** incremental caching is off for debug builds, the shared Cargo wrapper caps `target\debug` at 12 GB, and `tmp` items from before 20 December are deleted. See the [change record](docs/changes/2026-12-22_IST_TARGET_GROWTH_CAP.md).
+- **Running:** nothing.
+- **Next:** merge, then one real debug build or test through the wrapper.
 
 ## Sidebar default width and watchlist clipping (PR #322) — 22 December 2026 IST
 

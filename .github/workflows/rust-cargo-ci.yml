@@ -19,9 +19,22 @@ name: Rust Compile and Test CI
 #   windows-2025 job also runs the whole crate suite (audit AUD-I-01).
 # - Runner minutes are bounded by `timeout-minutes` and the job runs only for changes to
 #   the paths listed in `on.pull_request.paths` plus manual dispatch.
+# - The Apple Silicon job (`aarch64-apple-darwin`) runs after a merge to `main` and on
+#   manual dispatch, not on pull requests. GitHub often has no free macOS arm64 runner and
+#   cancels the job after 15 minutes, which failed pull requests whose code was fine.
+#   A push to `main` runs only that job; the others already ran on the pull request.
 
 on:
   pull_request:
+    branches: [main]
+    paths:
+      - 'crates/**'
+      - 'src-tauri-shell/**'
+      - '.github/workflows/rust-cargo-ci.yml'
+      - 'package.json'
+      - 'package-lock.json'
+      - 'scripts/generate-build-metadata.cjs'
+  push:
     branches: [main]
     paths:
       - 'crates/**'
@@ -38,6 +51,7 @@ permissions:
 jobs:
   cargo:
     name: Cargo check and native scanner tests
+    if: github.event_name != 'push'
     runs-on: ubuntu-24.04
     timeout-minutes: 60
     steps:
@@ -131,17 +145,20 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        include:
-          - image: windows-2025
-            target: x86_64-pc-windows-msvc
-          - image: windows-11-arm
-            target: aarch64-pc-windows-msvc
-          - image: macos-15-intel
-            target: x86_64-apple-darwin
-          - image: macos-15
-            target: aarch64-apple-darwin
-          - image: ubuntu-24.04-arm
-            target: aarch64-unknown-linux-gnu
+        # push: Apple Silicon only. pull_request: every other target. Manual run: all five.
+        include: >-
+          ${{ fromJSON(github.event_name == 'push' &&
+          '[{"image":"macos-15","target":"aarch64-apple-darwin"}]'
+          || github.event_name == 'pull_request' &&
+          '[{"image":"windows-2025","target":"x86_64-pc-windows-msvc"},
+          {"image":"windows-11-arm","target":"aarch64-pc-windows-msvc"},
+          {"image":"macos-15-intel","target":"x86_64-apple-darwin"},
+          {"image":"ubuntu-24.04-arm","target":"aarch64-unknown-linux-gnu"}]'
+          || '[{"image":"windows-2025","target":"x86_64-pc-windows-msvc"},
+          {"image":"windows-11-arm","target":"aarch64-pc-windows-msvc"},
+          {"image":"macos-15-intel","target":"x86_64-apple-darwin"},
+          {"image":"ubuntu-24.04-arm","target":"aarch64-unknown-linux-gnu"},
+          {"image":"macos-15","target":"aarch64-apple-darwin"}]') }}
     steps:
       - name: Check out source
         uses: actions/checkout@v7
@@ -234,6 +251,7 @@ jobs:
 
   advisories:
     name: Dependency advisory report (non-blocking)
+    if: github.event_name != 'push'
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
