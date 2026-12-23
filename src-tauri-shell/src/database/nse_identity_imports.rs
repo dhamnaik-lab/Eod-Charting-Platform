@@ -3802,13 +3802,18 @@ fn load_security_master_rows_from_bytes(
     )
 }
 
-fn load_symbol_change_rows(path: &Path) -> AppResult<Vec<NseSymbolChangeRow>> {
+// Parsed in memory, like the other NSE sources: a staged temp file could be
+// shared by two reads made in the same clock tick.
+fn load_symbol_change_rows_from_bytes(
+    bytes: &[u8],
+    source_label: &str,
+) -> AppResult<Vec<NseSymbolChangeRow>> {
+    let path = Path::new(source_label);
     let mut reader = csv::ReaderBuilder::new()
         .flexible(true)
         .trim(csv::Trim::All)
         .has_headers(false)
-        .from_path(path)
-        .map_err(|error| error.to_string())?;
+        .from_reader(Cursor::new(bytes));
     let mut rows = Vec::new();
     let mut records = reader.records();
     let first_record = match records.next() {
@@ -3837,25 +3842,6 @@ fn load_symbol_change_rows(path: &Path) -> AppResult<Vec<NseSymbolChangeRow>> {
     }
 
     Ok(rows)
-}
-
-fn load_symbol_change_rows_from_bytes(
-    bytes: &[u8],
-    source_label: &str,
-) -> AppResult<Vec<NseSymbolChangeRow>> {
-    let unique = SystemTime::now()
-        .duration_since(std::time::UNIX_EPOCH)
-        .map(|duration| duration.as_nanos())
-        .unwrap_or_default();
-    let path = std::env::temp_dir().join(format!(
-        "eod-chart-nse-symbolchange-{unique}-{}.csv",
-        std::process::id()
-    ));
-    std::fs::write(&path, bytes)
-        .map_err(|error| format!("Could not stage {source_label} for validation: {error}"))?;
-    let result = load_symbol_change_rows(&path);
-    let _ = std::fs::remove_file(&path);
-    result
 }
 
 // Retain source bytes separately from identity application. CA Fetch must not
@@ -5771,18 +5757,11 @@ mod tests {
 
     #[test]
     fn loads_headerless_symbol_change_rows() {
-        let unique = SystemTime::now()
-            .duration_since(UNIX_EPOCH)
-            .unwrap()
-            .as_nanos();
-        let path = std::env::temp_dir().join(format!("nse-symbolchange-{unique}.csv"));
-        fs::write(
-            &path,
-            "360 ONE WAM LIMITED,IIFLWAM,360ONE,23-JAN-2023\nALIVUS LIFE SCIENCES LIMITED,GLS,ALIVUS,20-JAN-2025\n",
+        let rows = load_symbol_change_rows_from_bytes(
+            b"360 ONE WAM LIMITED,IIFLWAM,360ONE,23-JAN-2023\nALIVUS LIFE SCIENCES LIMITED,GLS,ALIVUS,20-JAN-2025\n",
+            "fixture",
         )
         .unwrap();
-
-        let rows = load_symbol_change_rows(&path).unwrap();
 
         assert_eq!(rows.len(), 2);
         assert_eq!(rows[0].old_symbol, "IIFLWAM");
@@ -5791,8 +5770,53 @@ mod tests {
         assert_eq!(rows[1].old_symbol, "GLS");
         assert_eq!(rows[1].new_symbol, "ALIVUS");
         assert_eq!(rows[1].effective_date, "2025-01-20");
+    }
 
-        let _ = fs::remove_file(path);
+    // The rows used to be staged in a temp file named from the clock alone. Two
+    // reads in the same clock tick shared that file, so one read could return the
+    // other's rows, or none. It showed as rare failures on the Windows check.
+    #[test]
+    fn simultaneous_symbol_change_reads_return_their_own_rows() {
+        const READERS: usize = 8;
+        let start = std::sync::Barrier::new(READERS);
+        // Mismatches are returned, not asserted inside the loop: a reader that
+        // stopped early would leave the others waiting at the barrier.
+        let wrong = std::thread::scope(|scope| {
+            let readers = (0..READERS)
+                .map(|reader| {
+                    let start = &start;
+                    scope.spawn(move || {
+                        let symbol = format!("OLD{reader}");
+                        let csv = format!("old,new,date,company\n{symbol},NEW,2026-01-01,\n");
+                        (0..500)
+                            .filter_map(|_| {
+                                start.wait();
+                                match load_symbol_change_rows_from_bytes(csv.as_bytes(), "fixture")
+                                {
+                                    Ok(rows) if rows.len() == 1 && rows[0].old_symbol == symbol => {
+                                        None
+                                    }
+                                    Ok(rows) => {
+                                        Some(format!("{symbol} read {} other rows", rows.len()))
+                                    }
+                                    Err(error) => Some(format!("{symbol}: {error}")),
+                                }
+                            })
+                            .collect::<Vec<_>>()
+                    })
+                })
+                .collect::<Vec<_>>();
+            readers
+                .into_iter()
+                .flat_map(|reader| reader.join().unwrap())
+                .collect::<Vec<_>>()
+        });
+        assert!(
+            wrong.is_empty(),
+            "{} wrong: {:?}",
+            wrong.len(),
+            wrong.first()
+        );
     }
 
     #[test]

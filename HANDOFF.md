@@ -73,6 +73,7 @@
 - **Affected paths:** `src/features/alerts/` (new `alertScanPlan.ts`, `lineAlertHistory.ts`, `useAlertSettings.ts`), `src/features/app/appSettingsService.ts` and `settingsDraftMerge.ts`, `ScannerWindow.tsx`, `AlertManagerWindow.tsx`, `ChartSettingsDialog.tsx`, `SettingsDialog.tsx`, `src-tauri-shell/src/native_scanner/bar_alerts.rs`.
 - **Backup:** none under `backups/` (Linux cloud workspace). Recovery: revert the commit.
 - **Checks:** typecheck, all renderer tests and the native scanner Rust tests PASS in the cloud workspace. No Windows run.
+- **Also fixed on this branch (23 December):** an older fault in `nse_identity_imports.rs` that made an NSE identity import test fail now and then on the Windows check. NSE symbol-change rows were staged in a temp file named from the clock; two reads in one clock tick could share it. They are now parsed in memory.
 - **Remaining acceptance:** the four Windows checks in the change record.
 
 ## Smooth UI Phase 2 follow-up fixes (PR #319 and PR #320) — 22 December 2026 IST
