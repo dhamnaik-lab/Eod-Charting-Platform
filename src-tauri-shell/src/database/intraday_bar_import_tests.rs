@@ -1800,6 +1800,42 @@ fn ieod_i6_the_stored_intraday_settings_decide_the_built_daily_file() {
     );
 }
 
+/// Windows check 15: a daily file of the symbol's own can come after its built one. "Daily
+/// charts read" then chooses other bars although the save builds and removes nothing, so a
+/// chart cannot go by those counts.
+#[test]
+fn a_built_daily_file_that_is_current_is_chosen_without_being_built_again() {
+    use crate::database::intraday_bar_refresh::refresh_intraday_bars_with_stored_settings;
+    use crate::database::intraday_settings_store::write_intraday_settings;
+    use crate::database::intraday_time::{DailyChartsRead, IntradaySettings};
+
+    let _scope = test_price_store_scope();
+    let database = test_database();
+    let text = "ticker,timestamp,open,high,low,close\nABC,2026-10-01 10:00:00,1,1,1,1\n";
+    let path = database.source("bars.csv", text);
+    import(&database, &request(&path, "XCH", None, 0, 0)).unwrap();
+    assert!(database.daily_file("XCH", "ABC").is_file());
+    let own = database.root().join("eod_data").join("XCH");
+    fs::create_dir_all(&own).unwrap();
+    fs::write(own.join("ABC.eod"), b"the symbol's own daily file").unwrap();
+
+    let mut always = IntradaySettings::neutral(0);
+    always.daily_charts_read = DailyChartsRead::AlwaysIntraday;
+    write_intraday_settings(&database.connection, Some("XCH"), &always).unwrap();
+    let report = refresh_intraday_bars_with_stored_settings(
+        database.root(),
+        &database.connection,
+        0,
+        &AtomicBool::new(false),
+    )
+    .unwrap();
+    assert_eq!(
+        (report.daily_files_built, report.daily_files_removed),
+        (0, 0)
+    );
+    assert!(database.daily_file("XCH", "ABC").is_file());
+}
+
 /// SCN-4: a day that was imported before its trading was over is unfinished until later
 /// trades come, whatever is built again in between.
 #[test]

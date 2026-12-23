@@ -83,7 +83,7 @@ export function onBuiltDailyFilesChanged(listener: Listener): () => void {
   };
 }
 
-/** Called after a settings save that built or removed daily files, so open daily charts read them again. */
+/** Called when daily files were built or removed, or when a setting chooses other daily bars, so open daily charts read again. */
 export function notifyBuiltDailyFilesChanged(): void {
   for (const listener of [...builtDailyFilesListeners]) {
     try {
@@ -137,6 +137,19 @@ export function loadIntradayViewSettings(
   return load.finally(() => {
     if (pendingLoad === load) pendingLoad = null;
   });
+}
+
+/**
+ * After the settings were saved: the charts go by them at once. Daily charts always read
+ * again, also when no daily file was built. "Daily charts read" builds nothing: it only
+ * chooses between a symbol's own daily bars and the built ones, and the chart would keep
+ * the bars it held until the app was started again.
+ */
+export async function applySavedIntradaySettings(
+  api: Pick<DesktopApi, 'getIntradaySettings'>,
+): Promise<void> {
+  await loadIntradayViewSettings(api);
+  notifyBuiltDailyFilesChanged();
 }
 
 /** Resolves when the read that is under way has ended; at once when none is. Never rejects. */

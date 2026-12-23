@@ -70,11 +70,11 @@
 ## Scanner Phase 4: one daily bar for every scan — 22 December 2026 IST
 
 - **Resume point:** implemented on branch `claude/scanner-phase4-daily-bar`, stacked on `claude/scanner-phase3b-patterns`, as a draft pull request. Not merged. Full details: [change record](docs/changes/2026-12-22_IST_SCN_PHASE4_ONE_DAILY_BAR.md).
-- **Changed:** the daily chart and both scanners choose daily bars in one place; the scan cache notices a rebuilt daily file; a built last day that was imported before its session was over is left out of scans; the window names built bars and left-out days.
+- **Changed:** the daily chart and both scanners choose daily bars in one place; the scan cache notices a rebuilt daily file; a built last day that was imported before its session was over is left out of scans; the window names built bars and left-out days. After the owner's Windows check 15 (23 December), every save in Intraday Settings reads open daily charts again.
 - **Affected paths:** `src-tauri-shell/src/database/eod_data/daily_source.rs` (new), `eod_data.rs`, `adjusted_eod.rs`, `intraday_daily_build.rs`, `database.rs`, `main.rs`, `src/features/scanner/scanSessions.ts`, `types.ts`, `scannerRunner.ts`, `ScannerWindow.tsx`, `src/platform/`.
 - **Backup:** none under `backups/` (Linux cloud workspace). Recovery: revert the commit. An older version rebuilds the built daily files once, from the same bars.
 - **Checks:** typecheck and all renderer tests PASS. All Rust library tests PASS but one that expects Windows paths and cannot pass on Linux. No Windows run.
-- **Remaining acceptance:** the four Windows checks in the change record.
+- **Remaining acceptance:** of the hand-over file's Windows checks for this phase, 16 and 17 pass (23 December). Check 15 is to be run again with a daily chart open; check 14 has no result yet.
 
 ## Scanner Phase 3, second part: pattern lengths — 22 December 2026 IST
 
