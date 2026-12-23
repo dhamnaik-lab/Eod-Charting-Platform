@@ -13,7 +13,7 @@ One table for the whole workstream. Update it with every phase. Statuses: Pendin
 | CA-05 | Rights and demerger verification | merged | #315 | Merged · Holds work; two rights notices misread (open) · Owner decision required on acceptable evidence | [report](2026-12-22_IST_CA_05.md) |
 | CA-06 | Incremental validation and performance | merged | #316 | Merged · Reuse works: 11,322 of 11,322 reused, and a full recheck gave identical results · Step 11.4 not run | [report](2026-12-22_IST_CA_06.md) |
 | CA-07 | Simplified workflow and recovery | merged | #317 | Merged · Native acceptance incomplete · Owner decision required on the combined shortcut | [report](2026-12-22_IST_CA_07.md) |
-| CA-08 | Windows acceptance document for Codex | merged | #318 | Merged · First native run done: build `20261222.190258` not accepted ([result](2026-12-22_IST_CA_08_NATIVE_ACCEPTANCE_RESULT.md)) · Second run pending | [document](2026-12-22_IST_CA_08_WINDOWS_ACCEPTANCE.md) |
+| CA-08 | Windows acceptance document for Codex | merged | #318 | Merged · First native run done: build `20261222.190258` not accepted ([result](2026-12-22_IST_CA_08_NATIVE_ACCEPTANCE_RESULT.md)) · Second run done: build `20261222.231552`, 1 failure, fixed and waiting for a rebuild ([result](2026-12-23_IST_CA_08_NATIVE_ACCEPTANCE_RESULT_RUN_2.md)) | [document](2026-12-22_IST_CA_08_WINDOWS_ACCEPTANCE.md) |
 
 ## How to continue in a fresh session
 
@@ -27,7 +27,7 @@ One table for the whole workstream. Update it with every phase. Statuses: Pendin
 ## Owner decisions still open
 
 - Confirm whether a notice may be Ready while its event-date identity or price history is not proven (seen on BSE CHOICEIN and SOBME).
-- CA-08: authorize the daily quotation update during the acceptance run (step 11.4).
+- CA-08: whether the daily quotation update should refresh the whole adjusted store before it reports completion (about 4.5 minutes).
 - CA-02A: show identity in Details through the list read; accept "official notice captured on or before its ex-date is dated proof".
 - CA-02B: accept the 7-day window limit and the 20% terms band as reporting thresholds.
 - CA-07: the combined update shortcut (kept off), whether the daily summary replaces the current completion message, and guided wording.
