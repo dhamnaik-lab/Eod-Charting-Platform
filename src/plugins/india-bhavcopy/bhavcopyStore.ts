@@ -4,6 +4,7 @@ import type { BhavcopyActivityReport } from '@/types/desktop';
 import { isBackgroundCheckpointProgress } from '@/plugins/india-bhavcopy/bhavcopy/downloadRunState';
 import {
   getDesktopApi,
+  type AdjustedEodRefreshEvent,
   type BhavcopyBatchStopReply,
   type DownloadResult,
 } from '@/platform';
@@ -53,6 +54,8 @@ interface BhavcopyStoreState {
   runSummary: RunSummary;
   totalLogEntries: number;
   downloadProgress: DownloadProgress;
+  /** The adjusted-store refresh that follows an update; null until one starts. */
+  adjustedRefresh: AdjustedEodRefreshEvent | null;
 
   // Runtime refs/state for deduplication
   reportedDownloadResults: Set<string>;
@@ -161,6 +164,7 @@ export const useBhavcopyStore = create<BhavcopyStoreState>((set, get) => ({
   runSummary: { ...EMPTY_RUN_SUMMARY },
   totalLogEntries: 0,
   downloadProgress: { progress: 0, message: '' },
+  adjustedRefresh: null,
   reportedDownloadResults: new Set(),
   resultIndex: new Map(),
 
@@ -243,6 +247,8 @@ export const useBhavcopyStore = create<BhavcopyStoreState>((set, get) => ({
     totalLogEntries: 0,
     runSummary: { ...EMPTY_RUN_SUMMARY },
     downloadProgress: { progress: 0, message: '' },
+    // A running refresh outlives the log it was started from.
+    adjustedRefresh: get().adjustedRefresh?.state === 'running' ? get().adjustedRefresh : null,
     reportedDownloadResults: new Set(),
     resultIndex: new Map(),
   }),
@@ -349,9 +355,19 @@ export const useBhavcopyStore = create<BhavcopyStoreState>((set, get) => ({
       get().reportDownloadResult(result);
     });
 
+    const unsubAdjusted = api.onAdjustedEodRefresh?.((event) => {
+      const starts = event.state === 'running' && get().adjustedRefresh?.state !== 'running';
+      set({ adjustedRefresh: event });
+      // The counter is shown live; the log keeps only the start and the end.
+      if (starts) get().addLog('info', event.message);
+      else if (event.state === 'complete') get().addLog('success', event.message);
+      else if (event.state === 'failed') get().addLog('warning', event.message);
+    });
+
     return () => {
       unsubProgress();
       unsubResult();
+      unsubAdjusted?.();
     };
   },
 }));

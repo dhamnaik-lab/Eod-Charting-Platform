@@ -1,3 +1,12 @@
+## Daily update: adjusted store refreshed in the background — 23 December 2026 IST
+
+- **Resume point:** committed on branch `claude/laughing-spence-fbd476` (`dbfa47ae`), not merged and not tested in the application. Full details: [change record](docs/changes/2026-12-23_IST_ADJUSTED_BACKGROUND_REFRESH.md).
+- **Changed:** the daily quotation update reports completion first, then refreshes the adjusted store in the background with progress. Sync, Full Rebuild and Retry are refused while a refresh or another price save runs.
+- **Affected paths:** `src-tauri-shell/src/bhavcopy/mod.rs`, `src-tauri-shell/src/database/adjusted_eod.rs`, `src-tauri-shell/src/database/price_store_operation_lock.rs`, `src/plugins/india-bhavcopy/`, `src/components/BinaryEodParityDialog.tsx`, `src/platform/`, and their tests.
+- **Checks:** Rustfmt PASS; focused backend tests 41 passed; renderer typecheck PASS and 569 tests passed. On a database copy (debug build) the update no longer waits for the 353-second refresh.
+- **Backups (in the worktree `.claude/worktrees/remove-entire-0e8ecf/backups`):** `pre_opencode_changes_20261223_105717_adjusted_background_refresh`, `..._adjusted_background_refresh_progress_doc` and `..._adjusted_background_refresh_results`.
+- **Remaining acceptance:** one daily update in the rebuilt application.
+
 ## CI: Apple Silicon check runs after merge — 23 December 2026 IST
 
 - **Resume point:** the change is on branch `claude/ci-macos-arm64-after-merge`, in review. Full details: [change record](docs/changes/2026-12-23_IST_CI_MACOS_ARM64_AFTER_MERGE.md).
@@ -16,7 +25,7 @@
 - **Checks:** Corporate Actions renderer tests 622 passed; typecheck clean.
 - **Backup:** `pre_opencode_changes_20261223_054710_ca_price_coverage_answer` in that worktree's `backups`.
 - **Remaining acceptance:** after the owner's rebuild, step 12.3 on AVENIQUE; the low-disk test (8.9), which needs a small test disk made with administrator rights; the route fingerprints of BSE TIL and 507912 across a restart.
-- **Known and still open:** the daily quotation update takes about 4.5 minutes longer once the adjusted store exists, with the window at 80% and no message; the adjusted status counts instruments without quotations as missing; and the open defects in the entry below.
+- **Known and still open:** the adjusted status counts instruments without quotations as missing; and the open defects in the entry below.
 
 ## Disk growth: `target` cap and `tmp` cleanup — 22 December 2026 IST
 
