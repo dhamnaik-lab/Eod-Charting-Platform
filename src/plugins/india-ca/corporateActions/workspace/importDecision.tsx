@@ -95,11 +95,42 @@ export function DividendEvaluationDetails({ row }: { row: CorporateActionImportR
 const issuePriceBasis: Record<string, string> = {
   NOTICE_ISSUE_PRICE: 'issue price stated in the notice',
   NOTICE_FACE_VALUE_PLUS_PREMIUM: 'face value plus premium, both stated in the notice',
+  NSE_FACE_VALUE_PLUS_PREMIUM: 'premium in the notice plus the face value NSE sent with it by the ex-date',
   OFFICIAL_OFFER_TERMS: 'official offer terms',
   NOT_ESTABLISHED: 'not established',
 };
 
-/** CA-05 rights terms. Shows the source terms and the theoretical ex-rights calculation. Approves nothing. */
+const faceValueSource: Record<string, string> = {
+  NSE_NOTICE: 'sent by NSE with this notice',
+  LATER_SPLIT: 'face value before the next saved split',
+  EARLIER_SPLIT: 'face value after the last saved split',
+  SECURITIES_LIST: 'official securities list, current value',
+};
+
+type RightsProposal = NonNullable<NonNullable<CorporateActionImportRow['rightsVerification']>['proposal']>;
+
+/** Terms the application found by itself. Review only: nothing here is saved or used. */
+function RightsProposalDetails({ proposal: p }: { proposal: RightsProposal }) {
+  const difference = p.priceDifferencePercent;
+  return <div role="group" aria-label="Proposed rights terms">
+    <strong>Proposed by the application · not saved</strong>
+    <dl>
+      <dt>Face value</dt>
+      <dd>{p.faceValues.map((f, index) => <div key={index}>
+        {`Rs ${f.value} · ${faceValueSource[f.source] ?? f.source} · ${f.reference}${f.evidenceDate ? ` · ${f.evidenceDate}` : ''}`}
+      </div>)}</dd>
+      <dt>Proposed full issue price</dt>
+      <dd>{p.issuePrice != null ? `Rs ${p.issuePrice} · face value plus premium` : 'None. The sources disagree.'}</dd>
+    </dl>
+    {p.calculation && <p>{`Price after rights · ${p.calculation.formula}${p.calculation.cumPriceDate ? ` · close of ${p.calculation.cumPriceDate}` : ''}${p.priorCloseVerified ? '' : ' (local bar, not verified)'}`}</p>}
+    {difference != null && p.exDateOpen != null && <p>{p.agreesWithExDatePrice
+      ? `The ex-date opened at ${p.exDateOpen}, ${Math.abs(difference).toFixed(1)}% from the calculated price. This supports the proposal but does not prove it.`
+      : `The ex-date opened at ${p.exDateOpen}, ${Math.abs(difference).toFixed(1)}% from the calculated price. This does not confirm the proposal.`}</p>}
+    {p.issuePrice != null && difference == null && <p>The proposal could not be compared with the ex-date price.</p>}
+  </div>;
+}
+
+/** Rights terms. Shows the source terms and the theoretical ex-rights calculation. Approves nothing. */
 export function RightsVerificationDetails({ row }: { row: CorporateActionImportRow }) {
   const r = row.rightsVerification;
   if (!r) return null;
@@ -117,9 +148,10 @@ export function RightsVerificationDetails({ row }: { row: CorporateActionImportR
       <dt>Full issue price</dt>
       <dd>{t.establishedIssuePrice != null ? `${t.establishedIssuePrice} · ${issuePriceBasis[t.issuePriceBasis]}` : 'Not established'}</dd>
     </dl>
+    {r.proposal && <RightsProposalDetails proposal={r.proposal} />}
     {r.terp
       ? <p>Theoretical ex-rights price · {r.terp.formula}{r.terp.cumPriceDate ? ` · close of ${r.terp.cumPriceDate}` : ''}</p>
-      : <p>No theoretical ex-rights price is shown until the ratio, the full issue price and the prior close are all known.</p>}
+      : !r.proposal?.calculation && <p>No theoretical ex-rights price is shown until the ratio, the full issue price and the prior close are all known.</p>}
     {r.blockers.length > 1 && <p>Also on hold for · {r.blockers.slice(1).map(b => b.toLowerCase().replace(/_/g, ' ')).join(' · ')}</p>}
     <p>{r.nextAction}</p>
     <div style={{ whiteSpace: 'pre-wrap' }}>{`${r.rulesVersion} · ${r.fingerprint}`}</div>
