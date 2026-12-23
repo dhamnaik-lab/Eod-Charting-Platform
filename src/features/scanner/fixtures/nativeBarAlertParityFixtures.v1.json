@@ -2012,7 +2012,7 @@
           }
         },
         {
-          "id": "d-ray-fallback-index-when-date-outside-slice",
+          "id": "d-ray-date-outside-slice-is-not-placed",
           "scope": "current-chart",
           "exchange": "NSE",
           "symbol": "DRAWTEST",
@@ -2046,6 +2046,96 @@
             "endDate": "2025-01-08",
             "endPrice": 112
           }
+        },
+        {
+          "id": "d-ray-end-date-not-a-bar-is-not-placed",
+          "scope": "current-chart",
+          "exchange": "NSE",
+          "symbol": "DRAWTEST",
+          "condition": {
+            "kind": "drawing",
+            "drawingKind": "ray",
+            "operator": "crosses_above",
+            "price": null,
+            "startIndex": 4,
+            "startDate": "2025-01-08",
+            "startPrice": 108,
+            "endIndex": 6,
+            "endDate": "2025-01-11",
+            "endPrice": 112
+          }
+        },
+        {
+          "id": "d-ray-old-rule-without-dates-uses-stored-indexes",
+          "scope": "current-chart",
+          "exchange": "NSE",
+          "symbol": "DRAWTEST",
+          "condition": {
+            "kind": "drawing",
+            "drawingKind": "ray",
+            "operator": "crosses_above",
+            "price": null,
+            "startIndex": 0,
+            "startDate": null,
+            "startPrice": 104,
+            "endIndex": 4,
+            "endDate": null,
+            "endPrice": 112
+          }
+        },
+        {
+          "id": "d-trendline-end-after-last-bar-keeps-its-distance",
+          "scope": "current-chart",
+          "exchange": "NSE",
+          "symbol": "DRAWTEST",
+          "condition": {
+            "kind": "drawing",
+            "drawingKind": "trendline",
+            "operator": "crosses_above",
+            "price": null,
+            "startIndex": 4,
+            "startDate": "2025-01-08",
+            "startPrice": 108,
+            "endIndex": 14,
+            "endDate": null,
+            "endPrice": 128
+          }
+        },
+        {
+          "id": "d-trendline-start-without-date-keeps-its-distance",
+          "scope": "current-chart",
+          "exchange": "NSE",
+          "symbol": "DRAWTEST",
+          "condition": {
+            "kind": "drawing",
+            "drawingKind": "trendline",
+            "operator": "crosses_above",
+            "price": null,
+            "startIndex": 4,
+            "startDate": null,
+            "startPrice": 108,
+            "endIndex": 8,
+            "endDate": "2025-01-14",
+            "endPrice": 116
+          }
+        },
+        {
+          "id": "d-trendline-one-date-missing-other-has-none",
+          "scope": "current-chart",
+          "exchange": "NSE",
+          "symbol": "DRAWTEST",
+          "condition": {
+            "kind": "drawing",
+            "drawingKind": "trendline",
+            "operator": "crosses_above",
+            "price": null,
+            "startIndex": 0,
+            "startDate": "2025-01-02",
+            "startPrice": 100,
+            "endIndex": 14,
+            "endDate": null,
+            "endPrice": 128
+          }
         }
       ],
       "expectedHits": [
@@ -2064,7 +2154,21 @@
           "triggerValue": 121
         },
         {
-          "ruleId": "d-ray-fallback-index-when-date-outside-slice",
+          "ruleId": "d-ray-old-rule-without-dates-uses-stored-indexes",
+          "exchange": "NSE",
+          "symbol": "DRAWTEST",
+          "date": "2025-01-15",
+          "triggerValue": 121
+        },
+        {
+          "ruleId": "d-trendline-end-after-last-bar-keeps-its-distance",
+          "exchange": "NSE",
+          "symbol": "DRAWTEST",
+          "date": "2025-01-15",
+          "triggerValue": 121
+        },
+        {
+          "ruleId": "d-trendline-start-without-date-keeps-its-distance",
           "exchange": "NSE",
           "symbol": "DRAWTEST",
           "date": "2025-01-15",

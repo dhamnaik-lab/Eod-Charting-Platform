@@ -35,6 +35,12 @@
 - **Running:** nothing.
 - **Next:** the open items in the entry below.
 
+## Scanner Phases 1 to 4 — 22 December 2026 IST
+
+- **Completed:** Phase 1, alerts you can trust ([change record](docs/changes/2026-12-22_IST_SCN_PHASE1_ALERTS.md)), as a draft pull request.
+- **Running:** Phases 2 to 4, each on its own branch stacked on the one before it.
+- **Next:** pull, build and check each branch on Windows. Merging waits for the owner's approval.
+
 ## Smooth UI Phase 2 follow-up fixes (PR #319 and PR #320) — 22 December 2026 IST
 
 - **Completed:** six UI fixes, merged on `main @ 7c72db6a` and accepted on screen in portable build `20261222.122502`. The Phase A-D HOLD recheck is also complete, with all 5 defects PASS. See the [change record](docs/changes/2026-12-22_IST_SMOOTH_UI_FIXES_PR319_PR320.md).

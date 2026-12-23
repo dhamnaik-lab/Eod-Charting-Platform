@@ -360,18 +360,39 @@ export function buildDrawingAlertGeometryPatch(
       drawingMissingAt: null,
     };
   }
+  const [start, end] = placeLineEndsOnBars(drawing, bars);
   return {
     drawingKind: drawing.kind,
     drawingLabel: formatDrawingAlertLabel(drawing),
-    drawingStartIndex: drawing.startIndex,
-    drawingStartDate: bars[drawing.startIndex]?.date ?? null,
-    drawingStartPrice: drawing.startPrice,
-    drawingEndIndex: drawing.endIndex,
-    drawingEndDate: bars[drawing.endIndex]?.date ?? null,
-    drawingEndPrice: drawing.endPrice,
+    drawingStartIndex: start.index,
+    drawingStartDate: bars[start.index]?.date ?? null,
+    drawingStartPrice: start.price,
+    drawingEndIndex: end.index,
+    drawingEndDate: bars[end.index]?.date ?? null,
+    drawingEndPrice: end.price,
     drawingStatus: 'linked',
     drawingMissingAt: null,
   };
+}
+
+/**
+ * An end drawn past the last bar has no date to find it by later, so the alert keeps the point
+ * where the same line meets the last bar. The line itself does not change. When both ends lie
+ * past the bars, or that point is the other end, the ends stay as drawn.
+ */
+function placeLineEndsOnBars(
+  drawing: { startIndex: number; startPrice: number; endIndex: number; endPrice: number },
+  bars: EodBar[],
+): [start: { index: number; price: number }, end: { index: number; price: number }] {
+  const start = { index: drawing.startIndex, price: drawing.startPrice };
+  const end = { index: drawing.endIndex, price: drawing.endPrice };
+  const lastIndex = bars.length - 1;
+  if (start.index === end.index) return [start, end];
+  const slope = (end.price - start.price) / (end.index - start.index);
+  const onLastBar = { index: lastIndex, price: start.price + slope * (lastIndex - start.index) };
+  if (end.index > lastIndex && start.index < lastIndex) return [start, onLastBar];
+  if (start.index > lastIndex && end.index < lastIndex) return [onLastBar, end];
+  return [start, end];
 }
 
 export function createEodAlertHistoryEvents(
@@ -1012,12 +1033,12 @@ export function getDrawingAlertLineValue(
     return null;
   }
 
-  const startIndex = resolveDrawingAnchorIndex(bars, rule.drawingStartDate, rule.drawingStartIndex);
-  const endIndex = resolveDrawingAnchorIndex(bars, rule.drawingEndDate, rule.drawingEndIndex);
-  if (startIndex === null || endIndex === null || startIndex === endIndex) {
+  const anchors = resolveDrawingAnchorIndexes(bars, rule);
+  if (!anchors || anchors.startIndex === anchors.endIndex) {
     return null;
   }
 
+  const { startIndex, endIndex } = anchors;
   const slope = (endPrice - startPrice) / (endIndex - startIndex);
   return startPrice + slope * (barIndex - startIndex);
 }
@@ -1222,21 +1243,42 @@ function isSupportedDrawingAlertDrawing(drawing: ChartDrawing): drawing is Extra
   return drawing.kind === 'hline' || drawing.kind === 'trendline' || drawing.kind === 'ray';
 }
 
-function resolveDrawingAnchorIndex(
+/**
+ * Places both ends of a sloped line in `bars`. A stored index belongs to the chart the line
+ * was drawn on, so it is a position in `bars` only for older rules that saved no date:
+ * - a dated end must be one of `bars`; otherwise the line has no value here;
+ * - when only one end has a date (the other was drawn past the last bar), the other end keeps
+ *   its distance in bars from the dated one.
+ * `bar_alerts.rs` resolves the same rules the same way.
+ */
+function resolveDrawingAnchorIndexes(
   bars: EodBar[],
-  date: string | null | undefined,
-  fallbackIndex: number | null | undefined,
-): number | null {
-  if (date) {
-    const matchedIndex = bars.findIndex((bar) => bar.date === date);
-    if (matchedIndex >= 0) {
-      return matchedIndex;
-    }
+  rule: EodAlertRule,
+): { startIndex: number; endIndex: number } | null {
+  const storedStart = normalizeOptionalNumber(rule.drawingStartIndex);
+  const storedEnd = normalizeOptionalNumber(rule.drawingEndIndex);
+  const startDate = normalizeOptionalText(rule.drawingStartDate);
+  const endDate = normalizeOptionalText(rule.drawingEndDate);
+  if (!startDate && !endDate) {
+    return storedStart === null || storedEnd === null
+      ? null
+      : { startIndex: storedStart, endIndex: storedEnd };
   }
-  if (typeof fallbackIndex === 'number' && Number.isFinite(fallbackIndex)) {
-    return fallbackIndex;
+
+  const startIndex = startDate ? bars.findIndex((bar) => bar.date === startDate) : null;
+  const endIndex = endDate ? bars.findIndex((bar) => bar.date === endDate) : null;
+  if (startIndex === -1 || endIndex === -1) {
+    return null;
   }
-  return null;
+  if (startIndex !== null && endIndex !== null) {
+    return { startIndex, endIndex };
+  }
+  if (storedStart === null || storedEnd === null) {
+    return null;
+  }
+  return startIndex !== null
+    ? { startIndex, endIndex: startIndex + (storedEnd - storedStart) }
+    : { startIndex: endIndex! - (storedEnd - storedStart), endIndex: endIndex! };
 }
 
 function formatAlertNumber(value: number): string {

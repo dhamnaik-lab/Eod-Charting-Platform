@@ -67,6 +67,16 @@
 - **Backup (in the worktree `.claude/worktrees/ux-roadmap-repo-traps-63aac0/backups`):** `pre_opencode_changes_20261222_125947_sidebar-default-width`.
 - **Remaining acceptance:** none.
 
+## Scanner Phase 1: alerts you can trust — 22 December 2026 IST
+
+- **Resume point:** implemented on branch `claude/scanner-phase1-alerts` as a draft pull request against `main`. Not merged. Full details: [change record](docs/changes/2026-12-22_IST_SCN_PHASE1_ALERTS.md).
+- **Fixed:** line alerts older than the look-back read the wrong price; an open Alert Manager, Application Settings or Chart Settings window undid newer alert changes; "Run alert scan" skipped alerts on symbols that were not chosen; the pattern stage help text.
+- **Affected paths:** `src/features/alerts/` (new `alertScanPlan.ts`, `lineAlertHistory.ts`, `useAlertSettings.ts`), `src/features/app/appSettingsService.ts` and `settingsDraftMerge.ts`, `ScannerWindow.tsx`, `AlertManagerWindow.tsx`, `ChartSettingsDialog.tsx`, `SettingsDialog.tsx`, `src-tauri-shell/src/native_scanner/bar_alerts.rs`.
+- **Backup:** none under `backups/` (Linux cloud workspace). Recovery: revert the commit.
+- **Checks:** typecheck, all renderer tests and the native scanner Rust tests PASS in the cloud workspace. No Windows run.
+- **Also fixed on this branch (23 December):** an older fault in `nse_identity_imports.rs` that made an NSE identity import test fail now and then on the Windows check. NSE symbol-change rows were staged in a temp file named from the clock; two reads in one clock tick could share it. They are now parsed in memory.
+- **Remaining acceptance:** the four Windows checks in the change record.
+
 ## Smooth UI Phase 2 follow-up fixes (PR #319 and PR #320) — 22 December 2026 IST
 
 - **Resume point:** both pull requests are merged (`main @ 7c72db6a`) and accepted on screen on the actual database and profile, in portable builds `20261222.112418` and `20261222.122502`. Nothing is in progress. Full details: [change record](docs/changes/2026-12-22_IST_SMOOTH_UI_FIXES_PR319_PR320.md).

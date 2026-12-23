@@ -243,6 +243,26 @@ export async function writeAppSettings(settings: AppSettings): Promise<void> {
   notifyAppSettingsChanges(settings);
 }
 
+let settingsUpdateQueue: Promise<unknown> = Promise.resolve();
+
+/**
+ * Changes settings on top of what is saved now, one update at a time. Windows that stay open
+ * must save through this (never by writing back a copy they loaded earlier), so that alerts,
+ * trigger history and other settings saved in the meantime are kept.
+ */
+export function updateAppSettings(change: (latest: AppSettings) => AppSettings): Promise<AppSettings> {
+  const update = settingsUpdateQueue.then(async () => {
+    const latest = await readAppSettings();
+    const next = change(latest);
+    if (next !== latest) {
+      await writeAppSettings(next);
+    }
+    return next;
+  });
+  settingsUpdateQueue = update.catch(() => undefined);
+  return update;
+}
+
 export async function browseAppProfileDirectory(): Promise<string | null> {
   return requireDesktopApi().pickAppProfileDirectory();
 }

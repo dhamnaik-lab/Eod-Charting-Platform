@@ -533,8 +533,8 @@ fn drawing_line_value(
         DrawingKind::Trendline | DrawingKind::Ray => {
             let sp = start_price.filter(|v| v.is_finite())?;
             let ep = end_price.filter(|v| v.is_finite())?;
-            let si = resolve_drawing_anchor_index(bars, start_date, start_index)?;
-            let ei = resolve_drawing_anchor_index(bars, end_date, end_index)?;
+            let (si, ei) =
+                resolve_drawing_anchor_indexes(bars, start_date, start_index, end_date, end_index)?;
             if si == ei {
                 return None;
             }
@@ -545,19 +545,38 @@ fn drawing_line_value(
     }
 }
 
-fn resolve_drawing_anchor_index(
+/// Places both ends of a sloped line in `bars`, exactly as `eodAlerts.ts` does. A stored
+/// index belongs to the chart the line was drawn on, so it is used as a position only when
+/// neither end has a date. A dated end must be one of `bars`; when only one end has a date,
+/// the other keeps its distance in bars from it.
+fn resolve_drawing_anchor_indexes(
     bars: &[NativeBar],
-    date: Option<&str>,
-    fallback_index: Option<i64>,
-) -> Option<i64> {
-    if let Some(date_str) = date.filter(|d| !d.is_empty()) {
-        if let Ok(ymd) = super::reader::parse_scan_date(date_str) {
-            if let Some(pos) = bars.iter().position(|bar| bar.date == ymd) {
-                return Some(pos as i64);
-            }
+    start_date: Option<&str>,
+    start_index: Option<i64>,
+    end_date: Option<&str>,
+    end_index: Option<i64>,
+) -> Option<(i64, i64)> {
+    let find = |date: &str| {
+        let ymd = super::reader::parse_scan_date(date).ok()?;
+        let position = bars.iter().position(|bar| bar.date == ymd)?;
+        Some(position as i64)
+    };
+    let span = || end_index?.checked_sub(start_index?);
+    match (
+        start_date.filter(|date| !date.is_empty()),
+        end_date.filter(|date| !date.is_empty()),
+    ) {
+        (Some(start), Some(end)) => Some((find(start)?, find(end)?)),
+        (Some(start), None) => {
+            let start = find(start)?;
+            Some((start, start.checked_add(span()?)?))
         }
+        (None, Some(end)) => {
+            let end = find(end)?;
+            Some((end.checked_sub(span()?)?, end))
+        }
+        (None, None) => Some((start_index?, end_index?)),
     }
-    fallback_index
 }
 
 fn latest_pair(

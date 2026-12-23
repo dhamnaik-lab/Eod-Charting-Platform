@@ -1,6 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { FloatingWindow } from '@/components/FloatingWindow';
-import { readAppSettings, writeAppSettings, type AppSettings } from '@/features/app/appSettingsService';
 import {
   formatAlertCondition,
   formatAlertFrequency,
@@ -8,6 +7,7 @@ import {
   type EodAlertConditionType,
   type EodAlertRule,
 } from '@/features/alerts/eodAlerts';
+import { useAlertSettings } from '@/features/alerts/useAlertSettings';
 import { useUiStore } from '@/store/uiStore';
 import { useWindowStore } from '@/store/windowStore';
 
@@ -24,8 +24,8 @@ export function AlertManagerWindow() {
   const focusWindow = useWindowStore((state) => state.focusWindow);
   const closeWindow = useWindowStore((state) => state.closeWindow);
 
-  const [settings, setSettings] = useState<AppSettings | null>(null);
-  const [status, setStatus] = useState('Loading alert rules...');
+  const { settings, loadError, changeRules } = useAlertSettings(isOpen, openRequestCount);
+  const [status, setStatus] = useState('');
   const [error, setError] = useState('');
   const [symbolFilter, setSymbolFilter] = useState('');
   const [typeFilter, setTypeFilter] = useState<AlertTypeFilter>('all');
@@ -69,44 +69,19 @@ export function AlertManagerWindow() {
   }, [openRequestCount, isOpen, openWindow, focusWindow]);
 
   useEffect(() => {
-    if (!isOpen) {
-      return;
+    if (isOpen) {
+      setStatus('');
+      setError('');
     }
-
-    let cancelled = false;
-    setStatus('Loading alert rules...');
-    setError('');
-    readAppSettings()
-      .then((nextSettings) => {
-        if (cancelled) {
-          return;
-        }
-        setSettings(nextSettings);
-        setStatus('');
-      })
-      .catch((loadError) => {
-        if (!cancelled) {
-          setError(loadError instanceof Error ? loadError.message : 'Failed to load alert rules.');
-          setStatus('');
-        }
-      });
-
-    return () => {
-      cancelled = true;
-    };
   }, [isOpen, openRequestCount]);
 
-  const saveRules = async (nextRules: EodAlertRule[], message: string) => {
-    if (!settings) {
-      return;
-    }
-    const nextSettings = { ...settings, eodAlertRules: nextRules };
-    setSettings(nextSettings);
+  const saveRules = async (change: (rules: EodAlertRule[]) => EodAlertRule[], message: string) => {
     setStatus(message);
     setError('');
     try {
-      await writeAppSettings(nextSettings);
+      await changeRules(change);
     } catch (saveError) {
+      setStatus('');
       setError(saveError instanceof Error ? saveError.message : 'Failed to save alert rules.');
     }
   };
@@ -114,7 +89,7 @@ export function AlertManagerWindow() {
   const updateRule = async (ruleId: string, patch: Partial<EodAlertRule>) => {
     const now = new Date().toISOString();
     await saveRules(
-      rules.map((rule) => (rule.id === ruleId ? { ...rule, ...patch, updatedAt: now } : rule)),
+      (current) => current.map((rule) => (rule.id === ruleId ? { ...rule, ...patch, updatedAt: now } : rule)),
       'Alert rule updated.',
     );
   };
@@ -128,7 +103,10 @@ export function AlertManagerWindow() {
       setStatus(`Unlock "${rule.name}" before deleting it.`);
       return;
     }
-    await saveRules(rules.filter((candidate) => candidate.id !== ruleId), 'Alert rule deleted.');
+    await saveRules(
+      (current) => current.filter((candidate) => candidate.id !== ruleId),
+      'Alert rule deleted.',
+    );
   };
 
   return (
@@ -196,8 +174,10 @@ export function AlertManagerWindow() {
           </label>
         </div>
 
-        {status ? <div style={statusStyle}>{status}</div> : null}
-        {error ? <div style={errorStyle}>{error}</div> : null}
+        {status || (!settings && !loadError) ? (
+          <div style={statusStyle}>{status || 'Loading alert rules...'}</div>
+        ) : null}
+        {error || loadError ? <div style={errorStyle}>{error || loadError}</div> : null}
 
         <div style={rulesTableWrapStyle} data-testid="alert-manager-rules">
           <table style={tableStyle}>
