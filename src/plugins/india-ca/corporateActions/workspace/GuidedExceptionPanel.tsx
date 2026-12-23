@@ -38,6 +38,14 @@ export function officialEvidenceText(row: CorporateActionImportRow): string {
   return lines.join('\n');
 }
 
+/** One side of the ex-date without a verified quotation. `undefined`: this read did not report the local bars. */
+function unverifiedBarText(side: 'before' | 'on or after', nearestBar: string | null | undefined): string {
+  if (nearestBar) return `Nearest local bar ${side} the ex-date: ${nearestBar} (not a verified price).`;
+  return nearestBar === null
+    ? `No local bar ${side} the ex-date was found.`
+    : `No verified quotation ${side} the ex-date was found.`;
+}
+
 /** Run one guided step and return the text to show. Exported for tests. */
 export async function runGuidedAction(
   action: GuidedAction, row: CorporateActionImportRow, handlers: GuidedHandlers,
@@ -55,9 +63,14 @@ export async function runGuidedAction(
       if (!api?.getAdjustedEodCoverage || !symbol) return unavailable;
       const coverage = await api.getAdjustedEodCoverage(row.exchange, symbol);
       const window = row.eventPriceWindow;
+      const near = window?.observedCoverage;
       const bars = window ? [
-        window.previous ? `Last quotation before the ex-date: ${window.previous.date} (close ${window.previous.close}).` : 'No quotation before the ex-date was found.',
-        window.ex ? `First quotation on or after the ex-date: ${window.ex.date} (open ${window.ex.open}).` : 'No quotation on or after the ex-date was found.',
+        window.previous
+          ? `Last quotation before the ex-date: ${window.previous.date} (close ${window.previous.close}).`
+          : unverifiedBarText('before', near?.latestBefore),
+        window.ex
+          ? `First quotation on or after the ex-date: ${window.ex.date} (open ${window.ex.open}).`
+          : unverifiedBarText('on or after', near?.earliestAfter),
       ] : ['Retry verification to read the quotations around the ex-date.'];
       return {
         coverage,

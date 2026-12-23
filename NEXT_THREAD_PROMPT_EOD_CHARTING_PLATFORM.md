@@ -1,19 +1,19 @@
+## Corporate Actions CA-08: finish the acceptance — 23 December 2026 IST
+
+- **Completed:** second native run on build `20261222.231552` ([result](docs/changes/2026-12-23_IST_CA_08_NATIVE_ACCEPTANCE_RESULT_RUN_2.md): 50 PASS, 1 FAIL, 13 INCOMPLETE, 12 NOT RUN).
+- **Running:** the fix for that failure is ready on branch `claude/ca08-second-acceptance-6278e2` ([change record](docs/changes/2026-12-23_IST_CA_PRICE_COVERAGE_ANSWER.md)), not merged.
+- **Next:**
+  1. Merge the fix; the owner rebuilds.
+  2. On AVENIQUE (#46943), Check price coverage must name the bar of 10 December 2026.
+  3. If the owner provides a small test disk, run the low-disk test (8.9) on a COPY.
+- **Needs the owner's written word:** any Fetch from Officials, any approval, any mixed-history mapping, and any further daily update during acceptance.
+- **Later:** the daily update's extra 4.5 minutes, the open defects in `HANDOFF.md`, and the owner decisions in the [progress table](docs/changes/2026-12-22_IST_CA_PROGRESS.md).
+
 ## Disk growth: `target` cap and `tmp` cleanup — 22 December 2026 IST
 
 - **Completed:** incremental caching is off for debug builds, the shared Cargo wrapper caps `target\debug` at 12 GB, and `tmp` items from before 20 December are deleted. See the [change record](docs/changes/2026-12-22_IST_TARGET_GROWTH_CAP.md).
 - **Running:** nothing.
 - **Next:** merge, then one real debug build or test through the wrapper.
-
-## Corporate Actions CA-08: second native acceptance run — 22 December 2026 IST
-
-- **Completed:** CA-02A to CA-08 are merged. The first native run ended on build `20261222.190258`, which was **not accepted** ([result](docs/changes/2026-12-22_IST_CA_08_NATIVE_ACCEPTANCE_RESULT.md): 41 PASS, 4 FAIL, 16 INCOMPLETE, 15 NOT RUN). Fixes merged: [Load & Validate speed](docs/changes/2026-12-22_IST_CA_LOAD_VALIDATE_SPEED_FIX.md) (PR #332) and [Sync, identity and waiting dates](docs/changes/2026-12-22_IST_CA_ACCEPTANCE_FIXES.md) (PR #334, `main @ f3d9fcda`).
-- **Running:** nothing. The PR #334 fixes have not been tested in the application.
-- **Next:**
-  1. On a portable built from `main @ f3d9fcda` or later, record the build and take a new baseline (sections 1 to 3 of the [plan](docs/changes/2026-12-22_IST_CA_08_WINDOWS_ACCEPTANCE.md)).
-  2. Repeat sections 5 to 13, with section 8 in full. Expect one complete check on the first Load & Validate, about 28,500 instruments written by the first Sync (about 2.3 GB), and only BSE TIL blocked.
-  3. Write a new dated result in `docs/changes/`.
-- **Needs the owner's written word:** the daily quotation update (step 11.4 and the Bhavcopy invariant), any Fetch from Officials, any approval, and any mixed-history mapping.
-- **Later:** the open defects listed in `HANDOFF.md`, and the owner decisions in the [progress table](docs/changes/2026-12-22_IST_CA_PROGRESS.md).
 
 ## Sidebar default width and watchlist clipping (PR #322) — 22 December 2026 IST
 
