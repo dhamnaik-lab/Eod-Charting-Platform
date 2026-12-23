@@ -11,6 +11,18 @@ Branch `claude/scanner-phase4-daily-bar`, stacked on `claude/scanner-phase3b-pat
 - **N-15, an unfinished day.** The built file's row now says when its last bar was stored. If that was before the day's session was over, both scanners leave the day out. The chart still shows it. A rebuild without newer trades does not finish the day.
 - **The window says so.** The data warnings name the symbols that were read from built bars, which are not adjusted, and the days that were left out. Such rows carry a "Built bars" note, and the price label says that some symbols are unadjusted.
 
+## Daily charts follow the settings at once (23 December, after Windows check 15)
+
+The owner's check 15 found that a daily chart kept its old bars after "Daily charts read" was set to always; only a restart changed it. The scanner read the built bars at once.
+
+The settings window told daily charts to read again only when the save had built or removed a daily file. When the built file is there already and current, "always" only chooses it, so nothing is built and the chart kept the bars it held, adjusted and raw separately. Session times, the market time zone and "Daily bars use" build the files again when they change the bars, so they missed it only when that build failed or had to wait.
+
+Now every save in Intraday Settings, also the removal of an exchange's own copy, drops the kept daily bars and reads open daily charts again, as an import does. The owner approved this fix on 23 December.
+
+- New `applySavedIntradaySettings` in `src/features/intraday/intradayViewSettings.ts`, called by `IntradaySettingsDialog.tsx`.
+- `src/store/__tests__/intradaySettingsDailyChart.test.ts` runs the real chart store on the real bridge: always and back, adjusted and raw, a second symbol, and the other three settings. It fails on the rule before.
+- `a_built_daily_file_that_is_current_is_chosen_without_being_built_again` in Rust confirms that such a save builds and removes nothing.
+
 ## When a day is over
 
 At the end of the last session set in Intraday Settings, or at midnight on the market's clock when no session is set. So set the day session: without it, ticks imported at 16:00 count as an unfinished day until later data is imported. Changing the session times takes effect on the next scan, with nothing to rebuild.
@@ -40,6 +52,6 @@ With the default setting, a symbol that has its own daily file is scanned on the
 Use a copy of the database.
 
 1. With the default setting, run a Daily Scan before and after this branch. The matches should be the same, apart from the pattern changes of Phase 3.
-2. Set "Daily charts read" to always for an exchange with ticks. Scan one symbol that has both kinds of daily bars. Expect the "Built bars" note, and the same last close as on its daily chart.
+2. Set "Daily charts read" to always for an exchange with ticks. Scan one symbol that has both kinds of daily bars. Expect the "Built bars" note, and the same last close as on its daily chart. Keep the daily chart open while you save: it should show the built bars at once, with Adj on and off, and the daily file again when you set it back.
 3. Import more ticks for that symbol and scan again. Expect a new scan, not the cached result.
 4. With the day session set, import ticks that end at 11:00 today, before the session closes. Expect today on the chart, and a warning that today was left out of the scan.

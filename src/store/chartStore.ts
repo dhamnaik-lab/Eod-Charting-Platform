@@ -893,7 +893,7 @@ onIntradayImported(() => {
   void loadIntradayViewSettings(getApi());
 });
 
-// A change of settings can build the daily bars of such a symbol again.
+// A change of settings can build the daily bars of such a symbol again, or choose other daily bars.
 onBuiltDailyFilesChanged(() => reloadDailyChartData());
 
 // IEOD-01 I6: when the Intraday settings or the chart clock change, intraday

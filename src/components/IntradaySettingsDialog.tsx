@@ -36,8 +36,7 @@ import {
   type IntradaySettingsScope,
 } from '@/features/intraday/intradaySettingsForm';
 import {
-  loadIntradayViewSettings,
-  notifyBuiltDailyFilesChanged,
+  applySavedIntradaySettings,
   pcUtcOffsetMinutesNow,
   readChartClock,
   writeChartClock,
@@ -173,12 +172,7 @@ export function IntradaySettingsDialog() {
       const result = await api.saveIntradaySettings(input);
       if (clock) writeChartClock(clock);
       setSavedLines(saveResultLines(result));
-      // The charts go by the settings held for the open database.
-      await loadIntradayViewSettings(api);
-      // Daily charts of symbols without a daily file of their own read the files that were just built again.
-      if (result.dailyFilesBuilt > 0 || result.dailyFilesRemoved > 0) {
-        notifyBuiltDailyFilesChanged();
-      }
+      await applySavedIntradaySettings(api);
       setReadCount((count) => count + 1);
     } catch (reason) {
       setError(messageOf(reason));
