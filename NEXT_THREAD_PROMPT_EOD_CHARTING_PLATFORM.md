@@ -1,3 +1,9 @@
+## CI: Apple Silicon check runs after merge — 23 December 2026 IST
+
+- **Completed:** pull requests no longer wait for a macOS arm64 runner. See the [change record](docs/changes/2026-12-23_IST_CI_MACOS_ARM64_AFTER_MERGE.md).
+- **Running:** nothing.
+- **Next:** merge, then confirm the Apple Silicon run on `main`.
+
 ## Corporate Actions CA-08: finish the acceptance — 23 December 2026 IST
 
 - **Completed:** second native run on build `20261222.231552` ([result](docs/changes/2026-12-23_IST_CA_08_NATIVE_ACCEPTANCE_RESULT_RUN_2.md): 50 PASS, 1 FAIL, 13 INCOMPLETE, 12 NOT RUN).

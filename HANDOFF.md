@@ -1,3 +1,12 @@
+## CI: Apple Silicon check runs after merge — 23 December 2026 IST
+
+- **Resume point:** the change is on branch `claude/ci-macos-arm64-after-merge`, in review. Full details: [change record](docs/changes/2026-12-23_IST_CI_MACOS_ARM64_AFTER_MERGE.md).
+- **Changed:** pull requests no longer run the `aarch64-apple-darwin` job, which GitHub kept cancelling for lack of a free runner. It runs after a merge to `main` and on manual runs.
+- **Affected path:** `.github/workflows/rust-cargo-ci.yml`.
+- **Checks:** the jobs for each trigger were evaluated locally. The push and manual triggers have not run on GitHub yet.
+- **Backup (in the worktree `.claude/worktrees/eod-charting-disk-growth-d5cd3b/backups`):** `pre_opencode_changes_20261223_101118_ci_macos_arm64_after_merge`.
+- **Remaining acceptance:** one Apple Silicon run on `main` after the merge.
+
 ## Corporate Actions: second CA-08 acceptance run and one fix — 23 December 2026 IST
 
 - **Resume point:** build `20261222.231552` was tested on the actual database ([result](docs/changes/2026-12-23_IST_CA_08_NATIVE_ACCEPTANCE_RESULT_RUN_2.md): 50 PASS, 1 FAIL, 13 INCOMPLETE, 12 NOT RUN). The failure is fixed on branch `claude/ca08-second-acceptance-6278e2` ([change record](docs/changes/2026-12-23_IST_CA_PRICE_COVERAGE_ANSWER.md)). Not merged and not tested in the application.
