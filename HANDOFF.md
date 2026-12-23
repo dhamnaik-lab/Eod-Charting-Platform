@@ -1,6 +1,6 @@
 ## Scanner: a Warnings section of its own — 23 December 2026 IST
 
-- **Resume point:** implemented on branch `claude/scanner-warnings-tab`, on top of pull request 340. Not merged, not tested in the application. Full details: [change record](docs/changes/2026-12-23_IST_SCN_WARNINGS_TAB.md).
+- **Resume point:** implemented on branch `claude/scanner-warnings-tab`, in a pull request against `main`. Not merged, not tested in the application. Full details: [change record](docs/changes/2026-12-23_IST_SCN_WARNINGS_TAB.md).
 - **Changed:** the data warnings moved from Results and Alerts to a section of their own, with what needs attention first and the rest grouped and closed. Too few bars no longer makes a native scan "(incomplete)".
 - **Affected paths:** `src/features/scanner/scanWarnings.ts`, `src/components/ScannerWarningsSection.tsx`, `src/components/ScannerWindow.tsx`, `src/features/scanner/scannerWorkspace.ts`, `src/features/scanner/nativeScannerRun.ts` and their tests.
 - **Checks:** renderer typecheck PASS; focused tests PASS (125 files, 1,158 tests).

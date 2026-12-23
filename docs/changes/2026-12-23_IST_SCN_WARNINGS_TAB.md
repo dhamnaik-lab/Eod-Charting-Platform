@@ -1,6 +1,6 @@
 # Scanner: a Warnings section of its own — 23 December 2026 IST
 
-Branch `claude/scanner-warnings-tab`, built on pull request 340. Not merged, not tested in the application. The owner asked for it after an alert scan listed 69 warnings, of which one mattered.
+Branch `claude/scanner-warnings-tab`, in a pull request against `main`. Not merged, not tested in the application. The owner asked for it after an alert scan listed 69 warnings, of which one mattered.
 
 ## What changed
 
