@@ -1,3 +1,9 @@
+## Scanner: alert scan status and one signal scan instead of two — 23 December 2026 IST
+
+- **Completed:** code and tests on branch `claude/scanner-alert-status-signal-rerun-47e06a`; typecheck and focused tests passed ([change record](docs/changes/2026-12-23_IST_SCN_ALERT_STATUS_AND_SIGNAL_RERUN.md)).
+- **Running:** nothing.
+- **Next:** merge the pull request, then the owner's rebuild and the three Windows checks.
+
 ## Daily update: adjusted store refreshed in the background — 23 December 2026 IST
 
 - **Completed:** code, focused checks and timing on a database copy, on branch `claude/laughing-spence-fbd476` ([change record](docs/changes/2026-12-23_IST_ADJUSTED_BACKGROUND_REFRESH.md)).

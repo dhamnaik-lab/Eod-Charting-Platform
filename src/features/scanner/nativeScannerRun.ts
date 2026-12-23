@@ -278,14 +278,29 @@ export interface NativeScannerRunOutcome extends ScannerRunOutput {
 }
 
 export interface NativeScannerRunDeps {
-  /** The preserved TypeScript runner; always available as the fallback. */
-  runTypeScript: () => Promise<ScannerRunOutput>;
+  /** The preserved TypeScript runner; always available as the fallback. It is told why it runs. */
+  runTypeScript: (reason?: string) => Promise<ScannerRunOutput>;
   start?: (request: NativeScanRequestV1, options?: NativeScanStartOptions) => Promise<NativeScanStartAckV1>;
   startCustom?: (request: NativeCustomSignalRequestV1, options?: NativeScanStartOptions) => Promise<NativeScanStartAckV1>;
   cancel?: typeof cancelNativeEodScan;
   subscribe?: typeof subscribeToNativeScanEvents;
   readCapabilities?: typeof readNativeScannerCapabilities;
   newRunId?: () => string;
+}
+
+const TOO_SHORT_REASON = 'fewer than 2 completed bars';
+
+/**
+ * The native signal routes skip a target with fewer than two bars, and so does the TypeScript
+ * runner, so such a skip is a complete answer. The texts are those of `custom_signals.rs` and
+ * `scan.rs`; any other text is not recognized and keeps the strict fallback.
+ */
+function isTooShortSignalSkip({ code, target, message }: NativeScanDiagnosticV1): boolean {
+  if (code !== 'target-skipped' || !target) return false;
+  const key = `${target.exchange}:${target.symbol}`;
+  return message === `${key} has fewer than 2 completed bars.` ||
+    message === `${key} has no completed bars at or before the requested window start.` ||
+    message === `${key} has 1 completed bar(s); no selected rule can be evaluated yet (shortest needs 2).`;
 }
 
 function createRunId(): string {
@@ -780,7 +795,7 @@ export async function runNativeOrTypeScriptScannerBatch(
       return cancelledForDatabaseChange();
     }
     if (strictSignals && options.shouldCancel?.()) return cancelledWithoutResults();
-    const output = await deps.runTypeScript();
+    const output = await deps.runTypeScript(reason);
     if (databaseSelectionChanged() || (customIdentity && !await customSelectionStillCurrent())) {
       return cancelledForDatabaseChange();
     }
@@ -1283,14 +1298,28 @@ export async function runNativeOrTypeScriptScannerBatch(
 
   if (strictSignals && options.shouldCancel?.()) return cancelledWithoutResults();
   if (customPilot && terminalState.cancelled) return cancelledWithoutResults();
+  const tooShortTargets = new Set<string>();
   if (strictSignals && !terminalState.cancelled) {
     const counts = terminalState.counts;
-    if (!counts || counts.targets !== signalTargets.size || counts.failed !== 0 || counts.skipped !== 0 ||
-        counts.matched !== signalMatchDates.size || counts.noMatch !== counts.targets - counts.matched ||
-        (customPilot && terminalState.customSignalResultCount !== matches.length) ||
-        !Array.isArray(terminalState.diagnostics) || terminalState.diagnostics.length !== 0) {
+    const diagnostics = Array.isArray(terminalState.diagnostics) ? terminalState.diagnostics : null;
+    for (const diagnostic of diagnostics ?? []) {
+      if (!diagnostic?.target || !isTooShortSignalSkip(diagnostic)) continue;
+      const key = targetKey(diagnostic.target);
+      if (signalTargets.has(key) && !signalMatchDates.has(key)) tooShortTargets.add(key);
+    }
+    // Every diagnostic must be one distinct too-short target, and every skip must have one.
+    if (!counts || !diagnostics || counts.targets !== signalTargets.size || counts.failed !== 0 ||
+        diagnostics.length !== tooShortTargets.size || counts.skipped !== tooShortTargets.size ||
+        counts.matched !== signalMatchDates.size ||
+        counts.noMatch !== counts.targets - counts.matched - counts.skipped ||
+        (customPilot && terminalState.customSignalResultCount !== matches.length)) {
       return fallback('Native ' + signalKind + ' completion was incomplete; retrying the full selection in TypeScript.');
     }
+    // Same warning as the TypeScript runner gives.
+    terminalState.diagnostics = diagnostics.map((diagnostic) => ({
+      ...diagnostic,
+      message: `${diagnostic.target!.exchange}:${diagnostic.target!.symbol} has ${TOO_SHORT_REASON}.`,
+    }));
   }
   if (customPilot) {
     if (!await customSelectionStillCurrent()) return cancelledForDatabaseChange();
@@ -1356,7 +1385,11 @@ export async function runNativeOrTypeScriptScannerBatch(
   const alertTriggers = [...hydratedBarAlerts, ...scannerMatchAlerts];
   const unreadTargets = terminalState.diagnostics.flatMap((diagnostic) =>
     diagnostic.target && (diagnostic.code === 'target-skipped' || diagnostic.code === 'target-error')
-      ? [{ exchange: diagnostic.target.exchange, symbol: diagnostic.target.symbol, reason: diagnostic.message }]
+      ? [{
+          exchange: diagnostic.target.exchange,
+          symbol: diagnostic.target.symbol,
+          reason: tooShortTargets.has(targetKey(diagnostic.target)) ? TOO_SHORT_REASON : diagnostic.message,
+        }]
       : [],
   );
   return {
@@ -1450,6 +1483,11 @@ function formatNumericHistoryCoverage(coverage: readonly NativeNumericHistoryCov
     messages.push(`Older bars may exist for ${olderInputUnknown} of these target symbols.`);
   }
   return messages.join(' ');
+}
+
+/** Status line while the TypeScript scanner runs in place of the native one. */
+export function formatTypeScriptFallbackProgress(reason: string | undefined, progress = ''): string {
+  return ['Using the TypeScript scanner.', progress, reason].filter(Boolean).join(' ');
 }
 
 /** Status line text for a native run, mirroring the TypeScript wording. */

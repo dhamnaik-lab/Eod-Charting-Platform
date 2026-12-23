@@ -1,3 +1,12 @@
+## Scanner: alert scan status and one signal scan instead of two — 23 December 2026 IST
+
+- **Resume point:** implemented on branch `claude/scanner-alert-status-signal-rerun-47e06a`, in a pull request against `main`. Not merged, not tested in the application. Full details: [change record](docs/changes/2026-12-23_IST_SCN_ALERT_STATUS_AND_SIGNAL_RERUN.md).
+- **Changed:** the Alerts section shows the alert scan status and the data warnings. A symbol with fewer than 2 bars no longer makes a signal scan run twice. A scan that TypeScript takes over says so and shows progress.
+- **Affected paths:** `src/components/ScannerWindow.tsx`, `src/features/scanner/nativeScannerRun.ts` and their tests.
+- **Checks:** renderer typecheck PASS; focused tests PASS (123 files, 1,151 tests), both run by the owner.
+- **Backup (in that worktree's `backups`):** `pre_opencode_changes_20261223_194642_scanner_alert_status_signal_rerun`.
+- **Remaining acceptance:** the three Windows checks in the change record, after the owner's rebuild.
+
 ## Daily update: adjusted store refreshed in the background — 23 December 2026 IST
 
 - **Resume point:** committed on branch `claude/laughing-spence-fbd476` (`dbfa47ae`), not merged and not tested in the application. Full details: [change record](docs/changes/2026-12-23_IST_ADJUSTED_BACKGROUND_REFRESH.md).

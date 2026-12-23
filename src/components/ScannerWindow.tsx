@@ -137,6 +137,7 @@ import {
   formatAlertScanCompletionStatus,
   formatNativeScannerStatus,
   formatScannerCompletionStatus,
+  formatTypeScriptFallbackProgress,
   runNativeOrTypeScriptScannerBatch,
 } from '@/features/scanner/nativeScannerRun';
 import {
@@ -199,6 +200,7 @@ import {
   type EodBar,
   type ScannerDefinition,
   type ScannerResult,
+  type ScannerRunRequest,
 } from '@/features/scanner/types';
 import { MarketMoversFullView } from '@/features/marketMovers/MarketMoversFullView';
 import { DismissibleDetails } from '@/components/DismissibleDetails';
@@ -1596,6 +1598,34 @@ export function ScannerWindow() {
             'The native backend cannot evaluate the selected scanners; using TypeScript.',
         ]);
       }
+      const reportTypeScriptProgress = (
+        startedAt: number,
+        describe: (progress: string) => string = (progress) => progress,
+      ): NonNullable<ScannerRunRequest['onProgress']> =>
+        ({ completed, total, symbol, exchange: targetExchange, historyCompleted, historyTotal, resultCount }) => {
+          // Keep the cancellation message until the scan has stopped.
+          if (shouldCancel()) return;
+          const now = Date.now();
+          const endpointProgress = historyCompleted && historyTotal ? historyCompleted / historyTotal : 1;
+          const overallProgress = Math.min(1, (Math.max(0, completed - 1) + endpointProgress) / total);
+          const isSymbolComplete = !historyCompleted || historyCompleted === historyTotal;
+          if (now - lastProgressStatusAt < 250 && !isSymbolComplete) return;
+          lastProgressStatusAt = now;
+          const elapsedMs = now - startedAt;
+          const remainingMs = overallProgress > 0.01 ? elapsedMs * (1 - overallProgress) / overallProgress : null;
+          setStatus(
+            describe(formatScannerProgress({
+              completed,
+              total,
+              symbol: `${targetExchange}:${symbol}`,
+              historyCompleted,
+              historyTotal,
+              resultCount,
+              elapsedMs,
+              remainingMs,
+            })),
+          );
+        };
       const output = useNativeBackend
         ? await runNativeOrTypeScriptScannerBatch(
             {
@@ -1624,7 +1654,14 @@ export function ScannerWindow() {
               },
             },
             {
-              runTypeScript: () => runCoreEodScannerBatch(api, scannerRequest),
+              runTypeScript: (reason) => {
+                setStatus(formatTypeScriptFallbackProgress(reason));
+                return runCoreEodScannerBatch(api, {
+                  ...scannerRequest,
+                  onProgress: reportTypeScriptProgress(Date.now(), (progress) =>
+                    formatTypeScriptFallbackProgress(reason, progress)),
+                });
+              },
             },
           )
         : await runCoreEodScannerBatch(api, {
@@ -1642,28 +1679,7 @@ export function ScannerWindow() {
         alertRules: settings.eodAlertRules,
         signalRules: scanSignalRules,
         shouldCancel: () => cancelRequestedRef.current || databaseGuard.changed,
-        onProgress: ({ completed, total, symbol, exchange: targetExchange, historyCompleted, historyTotal, resultCount }) => {
-          const now = Date.now();
-          const endpointProgress = historyCompleted && historyTotal ? historyCompleted / historyTotal : 1;
-          const overallProgress = Math.min(1, (Math.max(0, completed - 1) + endpointProgress) / total);
-          const isSymbolComplete = !historyCompleted || historyCompleted === historyTotal;
-          if (now - lastProgressStatusAt < 250 && !isSymbolComplete) return;
-          lastProgressStatusAt = now;
-          const elapsedMs = now - scanStartedAt;
-          const remainingMs = overallProgress > 0.01 ? elapsedMs * (1 - overallProgress) / overallProgress : null;
-          setStatus(
-            formatScannerProgress({
-              completed,
-              total,
-              symbol: `${targetExchange}:${symbol}`,
-              historyCompleted,
-              historyTotal,
-              resultCount,
-              elapsedMs,
-              remainingMs,
-            }),
-          );
-        },
+        onProgress: reportTypeScriptProgress(scanStartedAt),
         onResultChunk: (chunk) => {
           if (!databaseGuard.changed) setResults((current) => [...current, ...chunk]);
         },
@@ -1911,7 +1927,7 @@ export function ScannerWindow() {
       setStatus(`Running alert scan on ${symbolCount} symbol${symbolCount === 1 ? '' : 's'}...`);
       const scannedAt = new Date().toISOString();
       const shouldCancel = () => cancelRequestedRef.current || databaseGuard.changed;
-      const onAlertProgress = ({
+      const formatAlertProgress = ({
         completed,
         total,
         symbol,
@@ -1921,7 +1937,7 @@ export function ScannerWindow() {
         total: number;
         symbol: string;
         exchange: string;
-      }) => setStatus(`Scanning alerts ${completed}/${total}: ${targetExchange}:${symbol}...`);
+      }) => `Scanning alerts ${completed}/${total}: ${targetExchange}:${symbol}...`;
       const effectiveAlertLookbackBars: ScannerLookbackBars =
         lookbackBars === null ? null : parseLookbackBars(lookbackInput, lookbackBars);
       if (effectiveAlertLookbackBars !== null) {
@@ -1953,7 +1969,7 @@ export function ScannerWindow() {
           alertRules: pass.rules,
           signalRules: scanSignals.rules,
           shouldCancel,
-          onProgress: onAlertProgress,
+          onProgress: (progress: Parameters<typeof formatAlertProgress>[0]) => setStatus(formatAlertProgress(progress)),
         };
         const useNativeAlertBackend =
           nativeScannerEnabled && canRunAlertScanNatively(alertScannerIds, pass.rules, effectiveAlertLookbackBars);
@@ -1968,7 +1984,16 @@ export function ScannerWindow() {
                   useChartStore.getState().snapshot?.activeDatabasePath ?? null,
               },
               {
-                runTypeScript: () => runCoreEodScannerBatch(api, alertRequest),
+                runTypeScript: (reason) => {
+                  setStatus(formatTypeScriptFallbackProgress(reason));
+                  return runCoreEodScannerBatch(api, {
+                    ...alertRequest,
+                    onProgress: (progress) => {
+                      // Keep the cancellation message until the scan has stopped.
+                      if (!shouldCancel()) setStatus(formatTypeScriptFallbackProgress(reason, formatAlertProgress(progress)));
+                    },
+                  });
+                },
               },
             )
           : await runCoreEodScannerBatch(api, alertRequest);
@@ -2339,6 +2364,35 @@ export function ScannerWindow() {
         summary: nativeScannerEnabled ? 'Native ready (auto TS fallback)' : 'Native off (TypeScript backend)',
         detail: describeNativeCapability(),
       };
+
+  // One list of data warnings, opened from the Results toolbar or from the Alerts section.
+  const dataWarningsBox = (
+    <div style={warningBoxStyle}>
+      <button type="button" style={warningToggleStyle} onClick={() => setWarningsExpanded((value) => !value)}>
+        {warningsExpanded ? 'Hide' : 'Show'} data warnings ({errors.length})
+      </button>
+      {warningsExpanded ? (
+        <div style={warningListStyle}>
+          <button
+            type="button"
+            style={linkButtonStyle}
+            data-testid="scanner-copy-warnings"
+            onClick={() => {
+              navigator.clipboard.writeText(errors.join('\n')).then(
+                () => addToast('Data warnings copied.', 'success', 'Scanner'),
+                () => addToast('The data warnings could not be copied.', 'error', 'Scanner'),
+              );
+            }}
+          >
+            Copy all
+          </button>
+          {errors.map((error, index) => (
+            <div key={`${index}:${error}`}>{error}</div>
+          ))}
+        </div>
+      ) : null}
+    </div>
+  );
 
   return (
     <FloatingWindow id={SCANNER_WINDOW_ID} onClose={onClose}>
@@ -3669,31 +3723,7 @@ export function ScannerWindow() {
               ) : null}
 
               {errors.length > 0 && warningsExpanded ? (
-                <div style={warningBoxStyle}>
-                  <button type="button" style={warningToggleStyle} onClick={() => setWarningsExpanded((value) => !value)}>
-                    {warningsExpanded ? 'Hide' : 'Show'} data warnings ({errors.length})
-                  </button>
-                  {warningsExpanded ? (
-                    <div style={warningListStyle}>
-                      <button
-                        type="button"
-                        style={linkButtonStyle}
-                        data-testid="scanner-copy-warnings"
-                        onClick={() => {
-                          navigator.clipboard.writeText(errors.join('\n')).then(
-                            () => addToast('Data warnings copied.', 'success', 'Scanner'),
-                            () => addToast('The data warnings could not be copied.', 'error', 'Scanner'),
-                          );
-                        }}
-                      >
-                        Copy all
-                      </button>
-                      {errors.map((error, index) => (
-                        <div key={`${index}:${error}`}>{error}</div>
-                      ))}
-                    </div>
-                  ) : null}
-                </div>
+                dataWarningsBox
               ) : null}
 
               {!formulaResults && resultsLayout === 'cards' ? (
@@ -4021,6 +4051,26 @@ export function ScannerWindow() {
                     </button>
                   ) : null}
                 </div>
+                {status ? (
+                  <div role="status" style={alertStatusStyle} data-testid="scanner-alert-status">
+                    {status}
+                  </div>
+                ) : null}
+                {errors.length > 0 ? (
+                  warningsExpanded ? (
+                    dataWarningsBox
+                  ) : (
+                    <button
+                      type="button"
+                      data-testid="scanner-alert-warnings"
+                      style={{ ...dailyPresetButtonStyle(false), color: 'var(--red-text)', alignSelf: 'flex-start' }}
+                      aria-expanded={false}
+                      onClick={() => setWarningsExpanded(true)}
+                    >
+                      ⚠ Data warnings ({errors.length})
+                    </button>
+                  )
+                ) : null}
               </div>
 
               <div style={scannerInfoStyle} data-testid="scanner-pattern-stage-alert">
@@ -5336,6 +5386,13 @@ const alertRunPanelStyle: React.CSSProperties = {
   padding: 10,
   border: '1px solid var(--border)',
   background: 'var(--bg1)',
+};
+
+// Wraps, unlike the one-line status of the other sections: the end says what was not checked.
+const alertStatusStyle: React.CSSProperties = {
+  color: 'var(--text-dim)',
+  fontSize: 12,
+  overflowWrap: 'anywhere',
 };
 
 const scannerSectionHeaderStyle: React.CSSProperties = {

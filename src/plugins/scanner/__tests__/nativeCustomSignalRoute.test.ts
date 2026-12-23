@@ -8,6 +8,7 @@ import {
 import {
   createNativeScannerCapabilitiesV1,
   type NativeScanCountsV1,
+  type NativeScanDiagnosticV1,
   type NativeScanMatchV1,
   type NativeScannerCapabilitiesV1,
 } from '@/features/scanner/nativeScanContract';
@@ -67,15 +68,16 @@ function harness(overrides: Partial<Options> = {}) {
   const nativeStart = vi.fn();
   const readCapabilities = vi.fn(async (): Promise<NativeScannerCapabilitiesV1> => capabilities);
   const cancel = vi.fn(async (runId: string) => ({ runId, cancelRequested: true, alreadyFinished: false }));
-  const fallback = vi.fn(async (): Promise<ScannerRunOutput> => ({
+  const fallback = vi.fn(async (_reason?: string): Promise<ScannerRunOutput> => ({
     results: rows.map((row) => ({ ...row, generatedAt: '2026-11-24T04:00:00Z' })),
     alertTriggers: [], errors: [], scannedSymbols: options.targets.length, cancelled: false,
   }));
   const publish = vi.fn();
   const event = () => ({ eventVersion: 1 as const, runId: 'wp04-custom-ui', sequence: sequence++, databaseIdentity: identity });
   const batch = (records: NativeScanMatchV1[]) => handlers.onMatches?.({ ...event(), matches: records });
-  const finish = (count: number | undefined, counts: NativeScanCountsV1 = matches, cancelled = false) =>
-    handlers.onComplete?.({ ...event(), cancelled, durationMs: 1, counts, diagnostics: [], customSignalResultCount: count });
+  const finish = (count: number | undefined, counts: NativeScanCountsV1 = matches, cancelled = false,
+    diagnostics: NativeScanDiagnosticV1[] = []) =>
+    handlers.onComplete?.({ ...event(), cancelled, durationMs: 1, counts, diagnostics, customSignalResultCount: count });
   const run = () => runNativeOrTypeScriptScannerBatch({ ...options, onResultChunk: publish }, {
     runTypeScript: fallback, start: nativeStart, startCustom, subscribe, cancel, readCapabilities,
     newRunId: () => 'wp04-custom-ui',
@@ -136,6 +138,59 @@ describe('WP-04 bounded native custom-signal route', () => {
     test.onStart(() => test.finish(0, { ...matches, matched: 0, noMatch: 1 }));
     await expect(test.run()).resolves.toMatchObject({ backend: 'native', results: [], scannedSymbols: 1 });
     expect(test.fallback).not.toHaveBeenCalled();
+  });
+
+  describe('a target with fewer than two bars', () => {
+    const short = { exchange: 'NSE', symbol: 'ADD' };
+    const skip: NativeScanDiagnosticV1 = {
+      code: 'target-skipped', target: short, message: 'NSE:ADD has fewer than 2 completed bars.',
+    };
+    const counts = { targets: 2, matched: 1, noMatch: 0, skipped: 1, failed: 0 };
+
+    it('keeps the native result and names the target as the TypeScript runner does', async () => {
+      const test = harness({ targets: [target, short] });
+      test.onStart(() => {
+        test.batch(wireRows);
+        test.finish(2, counts, false, [skip]);
+      });
+      const output = await test.run();
+      expect(output).toMatchObject({
+        backend: 'native',
+        errors: ['NSE:ADD has fewer than 2 completed bars.'],
+        unreadTargets: [{ ...short, reason: 'fewer than 2 completed bars' }],
+        nativeCounts: counts,
+      });
+      expect(output.results).toHaveLength(2);
+      expect(test.fallback).not.toHaveBeenCalled();
+      expect(formatScannerCompletionStatus(output, 2)).toContain('1 skipped');
+    });
+
+    it.each([
+      { label: 'invalid bars', diagnostics: [{ ...skip, message: 'NSE:ADD has invalid or non-chronological raw bars.' }] },
+      { label: 'an unknown code', diagnostics: [{ ...skip, code: 'target-notice' }] },
+      { label: 'no target', diagnostics: [{ ...skip, target: null }] },
+      { label: 'an unrequested target', diagnostics: [{ ...skip, target: { exchange: 'NSE', symbol: 'OTHER' },
+        message: 'NSE:OTHER has fewer than 2 completed bars.' }] },
+      { label: 'another target in the text', diagnostics: [{ ...skip, message: 'NSE:OTHER has fewer than 2 completed bars.' }] },
+      { label: 'a target that also matched', diagnostics: [{ ...skip, target,
+        message: `${target.exchange}:${target.symbol} has fewer than 2 completed bars.` }] },
+      { label: 'a repeated diagnostic', diagnostics: [skip, skip] },
+      { label: 'a second, unknown diagnostic', diagnostics: [skip, { code: 'other', message: 'other' }] },
+      { label: 'no diagnostic', diagnostics: [] },
+      { label: 'a skip counted as no match', diagnostics: [skip], counts: { ...counts, noMatch: 1 } },
+      { label: 'a skip that is not counted', diagnostics: [skip], counts: { ...counts, noMatch: 1, skipped: 0 } },
+      { label: 'a failed target', diagnostics: [skip], counts: { ...counts, failed: 1 } },
+    ])('still scans again in TypeScript for $label, and says why', async ({ diagnostics, counts: reported }) => {
+      const test = harness({ targets: [target, short] });
+      test.onStart(() => {
+        test.batch(wireRows);
+        test.finish(2, reported ?? counts, false, diagnostics);
+      });
+      await expect(test.run()).resolves.toMatchObject({ backend: 'typescript-fallback' });
+      expect(test.fallback).toHaveBeenCalledOnce();
+      expect(test.fallback).toHaveBeenCalledWith(expect.stringContaining('custom signal completion was incomplete'));
+      expect(test.publish).not.toHaveBeenCalled();
+    });
   });
 
   it.each([
