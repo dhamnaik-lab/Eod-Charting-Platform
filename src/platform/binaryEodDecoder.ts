@@ -162,6 +162,7 @@ export function decodeRawEodData(buffer: ArrayBuffer): EodDataResult {
     includeRightsAdjustments: metadata.includeRightsAdjustments,
     instrument: metadata.instrument,
     events: metadata.events,
+    ...(metadata.builtDaily ? { builtDaily: metadata.builtDaily } : {}),
     ...(metadata.historyPage !== undefined ? { historyPage: metadata.historyPage } : {}),
     bars: decodeRows(new DataView(buffer, barsOffset), count, true, true),
   };

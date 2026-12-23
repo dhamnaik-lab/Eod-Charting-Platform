@@ -1,4 +1,5 @@
 import type { DesktopApi } from '@/platform';
+import type { BuiltDailySymbol } from '@/types/desktop';
 import { resolveExchangeProfile } from '@/plugins/exchangeProfiles';
 import { formatDailyScanDate } from './dailyScan';
 import type { ScannerRunTarget } from './types';
@@ -71,11 +72,72 @@ export function describeTargetsBehind(
     const count = `${behind.length.toLocaleString('en-IN')} ${behind.length === 1 ? 'symbol has' : 'symbols have'}`;
     const day = formatDailyScanDate(session.latest);
     summaries.push(`${count} no bar for the latest ${exchange} session, ${day}: their matches are from an older day.`);
-    const named = behind.slice(0, MAX_NAMED_SYMBOLS).join(', ');
-    const rest = behind.length - MAX_NAMED_SYMBOLS;
-    warnings.push(`No ${exchange} bar for ${day}, with each last bar: ${named}${rest > 0 ? ` and ${rest} more` : ''}.`);
+    warnings.push(`No ${exchange} bar for ${day}, with each last bar: ${nameSome(behind)}.`);
   }
   return { summary: summaries.join(' '), warnings };
+}
+
+export const BUILT_DAILY_TITLE =
+  'These daily bars are built from intraday data. They are shown as imported, with no adjustment for splits or bonuses.';
+
+/**
+ * Reads which scanned symbols are read from daily bars built from intraday data. Returns nothing
+ * when it cannot be read: the scan does not depend on it.
+ */
+export async function readBuiltDailySymbols(
+  api: Pick<DesktopApi, 'listBuiltDailySymbols'>,
+  targets: readonly ScannerRunTarget[],
+): Promise<BuiltDailySymbol[]> {
+  try {
+    return await api.listBuiltDailySymbols({
+      targets: targets.map(({ exchange, symbol }) => ({ exchange, symbol })),
+    });
+  } catch {
+    return [];
+  }
+}
+
+/** Joins what the summary and the warnings say about the daily bars that were scanned. */
+export function describeScanData(
+  targets: readonly ScannerRunTarget[],
+  sessions: ReadonlyMap<string, ExchangeSessions>,
+  builtDaily: readonly BuiltDailySymbol[],
+  toDate?: string | null,
+): { summary: string; warnings: string[] } {
+  const behind = describeTargetsBehind(targets, sessions);
+  const built = describeBuiltDaily(builtDaily, toDate);
+  return {
+    summary: [behind.summary, built.summary].filter(Boolean).join(' '),
+    warnings: [...behind.warnings, ...built.warnings],
+  };
+}
+
+function describeBuiltDaily(
+  builtDaily: readonly BuiltDailySymbol[],
+  toDate?: string | null,
+): { summary: string; warnings: string[] } {
+  if (builtDaily.length === 0) return { summary: '', warnings: [] };
+  const name = (item: BuiltDailySymbol) => `${item.exchange}:${item.symbol}`;
+  const warnings = [
+    `Scanned on daily bars built from intraday data, not adjusted for splits or bonuses: ${nameSome(builtDaily.map(name))}.`,
+  ];
+  const unfinished = builtDaily.filter((item) => item.unfinishedDate && (!toDate || item.unfinishedDate <= toDate));
+  if (unfinished.length === 0) return { summary: '', warnings };
+  const symbols = `${unfinished.length.toLocaleString('en-IN')} ${unfinished.length === 1 ? 'symbol' : 'symbols'}`;
+  warnings.push(
+    `Last day left out, because it was imported before the day was over: ${nameSome(
+      unfinished.map((item) => `${name(item)} (${formatDailyScanDate(item.unfinishedDate!)})`),
+    )}. Import the rest of the day and scan again. A day ends at the session times in Intraday Settings, or at midnight when none are set.`,
+  );
+  return {
+    summary: `The last day of ${symbols} was left out, because it was imported before the day was over.`,
+    warnings,
+  };
+}
+
+function nameSome(names: readonly string[]): string {
+  const rest = names.length - MAX_NAMED_SYMBOLS;
+  return `${names.slice(0, MAX_NAMED_SYMBOLS).join(', ')}${rest > 0 ? ` and ${rest} more` : ''}`;
 }
 
 /** Says that a scan took the first symbols of a longer list, or nothing when it took them all. */

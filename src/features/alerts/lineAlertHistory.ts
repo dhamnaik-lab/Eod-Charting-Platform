@@ -1,5 +1,5 @@
 import type { DesktopApi } from '@/platform';
-import { mapEodRowsToScannerBars, type ScannerRunRequest, type ScannerRunTarget } from '@/features/scanner/types';
+import { scannerBarsFromEodData, type ScannerRunRequest, type ScannerRunTarget } from '@/features/scanner/types';
 import {
   evaluateDrawingEodAlertRules,
   type EodAlertRule,
@@ -63,7 +63,7 @@ export async function checkLineAlertsBeyondLookback(
             }
           : {}),
       });
-      const bars = mapEodRowsToScannerBars(target.symbol, data.bars, depth);
+      const bars = scannerBarsFromEodData(target.symbol, data, depth);
       if (bars.length < 2) {
         rules.forEach((rule) =>
           output.notChecked.push({ rule, reason: `${target.exchange}:${target.symbol} has fewer than 2 daily bars` }),

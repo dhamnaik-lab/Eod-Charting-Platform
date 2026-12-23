@@ -58,8 +58,10 @@ import {
   type AlertCheckScope,
 } from '@/features/alerts/alertCheckLog';
 import {
+  BUILT_DAILY_TITLE,
+  describeScanData,
   describeSymbolCut,
-  describeTargetsBehind,
+  readBuiltDailySymbols,
   readScanSessions,
   type ExchangeSessions,
 } from '@/features/scanner/scanSessions';
@@ -69,6 +71,7 @@ import { timeframeToShowDailyResult } from '@/features/charts/intradayChartToolR
 import { useUiStore } from '@/store/uiStore';
 import { raiseOpenWindow, useWindowStore } from '@/store/windowStore';
 import { getDesktopApi, type InstrumentKey, type Watchlist } from '@/platform';
+import type { BuiltDailySymbol } from '@/types/desktop';
 import { prepareScannerFormula } from '@/modules/formulaEngine/customFormulaEngine';
 import { listApplicationScannerDefinitions } from '@/features/scanner/catalog';
 import {
@@ -192,7 +195,7 @@ import {
   getInstrumentBarsKey,
 } from '@/features/chartPatterns/outcomeStats';
 import {
-  mapEodRowsToScannerBars,
+  scannerBarsFromEodData,
   type EodBar,
   type ScannerDefinition,
   type ScannerResult,
@@ -286,6 +289,11 @@ export function ScannerWindow() {
   const [nativeScannerEnabled, setNativeScannerEnabled] = useState(true);
   const [priceBasis, setPriceBasis] = useState<NativePriceBasis>('adjusted');
   const [resultPriceBasis, setResultPriceBasis] = useState<NativePriceBasis>('adjusted');
+  const [builtDailySymbols, setBuiltDailySymbols] = useState<readonly BuiltDailySymbol[]>([]);
+  const builtDailyKeys = useMemo(
+    () => new Set(builtDailySymbols.map((item) => `${item.exchange}:${item.symbol}`)),
+    [builtDailySymbols],
+  );
   const [maxSymbols, setMaxSymbols] = useState(DEFAULT_MAX_SYMBOLS);
   const [toDate, setToDate] = useState('');
   const [results, setResults] = useState<ScannerResult[]>([]);
@@ -917,7 +925,7 @@ export function ScannerWindow() {
             if (cancelled || databaseGuard.changed || cardBarsHydrationIdRef.current !== requestId) {
               return;
             }
-            const bars = mapEodRowsToScannerBars(target.symbol, data.bars, null);
+            const bars = scannerBarsFromEodData(target.symbol, data, null);
             loaded.set(target.key, bars);
           } catch {
             loaded.set(target.key, []);
@@ -1482,6 +1490,7 @@ export function ScannerWindow() {
       // Read beside the scan: which symbols have no bar for the latest session. A scan up to a
       // chosen date is about that date, so it is not compared with the latest one.
       const sessionsRead = runToDate ? Promise.resolve(new Map<string, ExchangeSessions>()) : readScanSessions(api, targets);
+      const builtDailyRead = readBuiltDailySymbols(api, targets);
       let lastProgressStatusAt = 0;
       const shouldCancel = () => cancelRequestedRef.current || databaseGuard.changed;
       // DS-1: after a Daily Scan, show the stage dashboard and chart cards with no filters.
@@ -1548,12 +1557,14 @@ export function ScannerWindow() {
         setResults(reused);
         setActiveAlertReviewTab('latest');
         setActiveSection('results');
-        const behind = describeTargetsBehind(targets, await sessionsRead);
+        const builtDaily = await builtDailyRead;
+        const behind = describeScanData(targets, await sessionsRead, builtDaily, runToDate);
         if (databaseGuard.changed) {
           setResults([]);
           setStatus('Scan cancelled because the active database changed. Results were discarded.');
           return;
         }
+        setBuiltDailySymbols(builtDaily);
         setErrors(behind.warnings);
         const unchangedStatus = `All ${targets.length} symbol${targets.length === 1 ? '' : 's'} unchanged since the last scan; ${reused.length} match${reused.length === 1 ? '' : 'es'} served from the scan cache (check ${cachePlan.lookupMs} ms).`;
         setStatus(daily ? `${showDailyScanOutcome(reused, 0, false, behind.summary)} ${unchangedStatus}` : [unchangedStatus, behind.summary].filter(Boolean).join(' '));
@@ -1751,7 +1762,8 @@ export function ScannerWindow() {
         targets: output.cancelled ? [] : targets,
       });
       const sessions = output.cancelled ? new Map<string, ExchangeSessions>() : await sessionsRead;
-      const behind = describeTargetsBehind(targets, sessions);
+      const builtDaily = await builtDailyRead;
+      const behind = describeScanData(targets, sessions, output.cancelled ? [] : builtDaily, runToDate);
       const symbolCut = daily || output.cancelled ? '' : await describeSymbolCut(api, {
         universeSource,
         exchange,
@@ -1779,6 +1791,7 @@ export function ScannerWindow() {
       ];
       const allAlertTriggers = [...output.alertTriggers, ...lineAlerts.alertTriggers, ...stageAlertTriggers];
       setResults(finalResults);
+      setBuiltDailySymbols(builtDaily);
       setAlertTriggers(allAlertTriggers);
       setActiveAlertReviewTab('latest');
       setErrors(finalErrors);
@@ -1921,6 +1934,7 @@ export function ScannerWindow() {
       const sessionsRead = toDate
         ? Promise.resolve(new Map<string, ExchangeSessions>())
         : readScanSessions(api, scannedTargets);
+      const builtDailyRead = readBuiltDailySymbols(api, scannedTargets);
       const scanSignals = selectScannableSignalRules(signalRules, findChartIndicatorName);
       let usesCustomSignals = false;
       const runAlertPass = async (pass: AlertScanPass) => {
@@ -1985,7 +1999,7 @@ export function ScannerWindow() {
       }
       const output = mergeAlertScanOutputs(outputs);
       const sessions = output.cancelled ? new Map<string, ExchangeSessions>() : await sessionsRead;
-      const behind = describeTargetsBehind(scannedTargets, sessions);
+      const behind = describeScanData(scannedTargets, sessions, output.cancelled ? [] : await builtDailyRead, toDate);
       const symbolCut = plan.universe && !output.cancelled ? await describeSymbolCut(api, {
         universeSource,
         exchange,
@@ -2161,7 +2175,7 @@ export function ScannerWindow() {
         if (databaseGuard.changed || patternStatsHydrationIdRef.current !== requestId) {
           return;
         }
-        const bars = mapEodRowsToScannerBars(target.symbol, data.bars, null);
+        const bars = scannerBarsFromEodData(target.symbol, data, null);
         if (bars.length > 0) {
           loaded.set(target.key, bars);
         }
@@ -3356,6 +3370,11 @@ export function ScannerWindow() {
                     >
                       {resultPriceBasis === 'adjusted' ? 'Adjusted prices' : 'Raw prices'}
                     </span>
+                    {displayedResults.some((result) => builtDailyKeys.has(`${result.exchange}:${result.symbol}`)) ? (
+                      <span style={filterSummaryStyle} title={BUILT_DAILY_TITLE}>
+                        Some symbols: built bars, unadjusted
+                      </span>
+                    ) : null}
                   </>
                 ) : (
                   <>
@@ -3764,7 +3783,12 @@ export function ScannerWindow() {
                             key={scannerResultKey(result)}
                             style={selectedPatternMapResultKey === scannerResultKey(result) ? patternMapSelectedRowStyle : undefined}
                           >
-                            <td style={tdStyle}>{result.exchange}:{result.symbol}</td>
+                            <td style={tdStyle}>
+                              {result.exchange}:{result.symbol}
+                              {builtDailyKeys.has(`${result.exchange}:${result.symbol}`) ? (
+                                <div style={filterSummaryStyle} title={BUILT_DAILY_TITLE}>Built bars</div>
+                              ) : null}
+                            </td>
                             <td style={tdStyle}>
                               <div>{result.scannerName}</div>
                               <div style={cellMetaStyle}>

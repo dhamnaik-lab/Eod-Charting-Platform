@@ -1,4 +1,4 @@
-import type { EodRow, InstrumentKey } from '@/platform';
+import type { EodDataResult, EodRow, InstrumentKey } from '@/platform';
 import type { EodAlertRule, EodAlertTrigger } from '@/features/alerts/eodAlerts';
 import type { ChartPatternMetadata, ChartPatternResultDetails } from '@/features/chartPatterns/types';
 import type { NativePriceBasis } from './nativeScanContract';
@@ -114,6 +114,20 @@ export interface ScannerRunOutput {
   unreadTargets?: Array<{ exchange: string; symbol: string; reason: string }>;
   scannedSymbols: number;
   cancelled: boolean;
+}
+
+/**
+ * SCN-4: the daily bars a scan evaluates. A built last day that was imported before its trading
+ * was over is left out, as the native scanner does; the chart still shows it.
+ */
+export function scannerBarsFromEodData(
+  symbol: string,
+  data: Pick<EodDataResult, 'bars' | 'builtDaily'>,
+  lookbackBars: number | null,
+): EodBar[] {
+  const unfinishedDate = data.builtDaily?.unfinishedDate;
+  const rows = unfinishedDate ? data.bars.filter((row) => row.date !== unfinishedDate) : data.bars;
+  return mapEodRowsToScannerBars(symbol, rows, lookbackBars);
 }
 
 export function mapEodRowsToScannerBars(

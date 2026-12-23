@@ -172,7 +172,20 @@ export interface EodDataResult {
   instrument: InstrumentSummary | null;
   bars: EodRow[];
   events: ChartEventMarker[];
+  /** Present when the bars are built from intraday data. They are not adjusted. */
+  builtDaily?: BuiltDailyInfo;
   historyPage?: { version: 1; nextBefore: string | null };
+}
+
+export interface BuiltDailyInfo {
+  /** The last day, when it was imported before its trading was over. Scans leave it out. */
+  unfinishedDate: string | null;
+}
+
+/** SCN-4: a scan target whose daily bars are built from its intraday data. */
+export interface BuiltDailySymbol extends BuiltDailyInfo {
+  exchange: string;
+  symbol: string;
 }
 
 /**
@@ -3308,6 +3321,8 @@ export interface DesktopBridgeApi {
     includeIntradayOnly?: boolean;
   }): Promise<InstrumentSummary[]>;
   listRecentlyTradedSymbols(input: ListRecentlyTradedSymbolsInput): Promise<RecentlyTradedSymbols>;
+  /** The targets that a chart and a scan read from built daily bars. */
+  listBuiltDailySymbols(input: { targets: Array<{ exchange: string; symbol: string }> }): Promise<BuiltDailySymbol[]>;
   getEodData(input: EodDataInput): Promise<EodDataResult>;
   getIntradayHistory(input: IntradayHistoryInput): Promise<IntradayHistoryResult>;
   /** IEOD-01 I6: the finest intraday data stored for one symbol. Reads file names only. */

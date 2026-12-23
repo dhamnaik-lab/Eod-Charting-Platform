@@ -8,6 +8,7 @@ use super::binary_eod::{date_to_u32, u32_to_date, BinaryEodFile, EodRecord};
 use super::connection_registry::{resolve_active_database_folder, with_connection_for_folder};
 #[cfg(all(test, feature = "plugin-india-ca"))]
 mod bse_code_history;
+pub(crate) mod daily_source;
 pub(super) mod forward_cursor;
 #[cfg(all(test, feature = "plugin-india-ca"))]
 mod index_alias_history;
@@ -16,9 +17,10 @@ mod symbol_resolution;
 use super::{
     get_price_storage_mode, map_identity_history_row, normalize_exchange,
     normalize_optional_trade_date, normalize_symbol, question_marks, round_price,
-    trim_numeric_string, AppResult, ChartEventRecord, CorporateActionRow, EodDataInputPayload,
-    EodDataResult, EodHistoryPage, EodHistoryPageInput, EodRow, InstrumentRecord,
-    InstrumentSummary, PriceRow, PriceStorageMode, ResolvedInstrumentContext, SymbolTransition,
+    trim_numeric_string, AppResult, BuiltDaily, ChartEventRecord, CorporateActionRow,
+    EodDataInputPayload, EodDataResult, EodHistoryPage, EodHistoryPageInput, EodRow,
+    InstrumentRecord, InstrumentSummary, PriceRow, PriceStorageMode, ResolvedInstrumentContext,
+    SymbolTransition,
 };
 use symbol_resolution::{
     augment_context, guard_previous_close, plugin_context, provider_plugin, resolve_provider_alias,
@@ -38,6 +40,8 @@ pub struct EodDataBinaryResult {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub bars_b64: Option<String>,
     pub events: Vec<ChartEventRecord>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub built_daily: Option<BuiltDaily>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub history_page: Option<EodHistoryPage>,
 }
@@ -112,6 +116,7 @@ fn split_binary_result(
         bar_count: res.bars.len(),
         bars_b64,
         events: res.events,
+        built_daily: res.built_daily,
         history_page: res.history_page,
     };
     (metadata, res.bars)
@@ -239,6 +244,7 @@ fn read_chart_data(
         instrument: None,
         bars: Vec::new(),
         events: Vec::new(),
+        built_daily: None,
         history_page: page_result(None),
     };
 
@@ -320,6 +326,12 @@ fn read_chart_data(
                 })
                 .collect(),
             events: Vec::new(),
+            built_daily: Some(daily_source::describe_built_daily(
+                folder_path,
+                connection,
+                requested_exchange,
+                requested_symbol,
+            )?),
             history_page: page_result(next_before),
         });
     };
@@ -329,10 +341,10 @@ fn read_chart_data(
         && include_dividend_adjustments == super::adjusted_eod::CANONICAL_INCLUDE_DIVIDENDS
         && include_rights_adjustments == super::adjusted_eod::CANONICAL_INCLUDE_RIGHTS;
 
-    // IEOD-01 I6: with "Daily charts read: always bars built from intraday
-    // data", the daily chart of a symbol that has a built daily file reads
-    // that file. Its prices are shown as imported, with no adjustment.
-    let built_rows = if daily_charts_always_built(connection, &context.exchange) {
+    // The one choice of daily bar, shared with the scanners (SCN-4). Built bars
+    // are shown as imported, with no adjustment.
+    let reads_built = daily_source::reads_built_daily(folder_path, connection, &context)?;
+    let built_rows = if reads_built {
         let symbol = context.current_symbol.as_str();
         match (page, page_end.as_deref()) {
             (Some(page), Some(end)) => read_built_daily_rows(
@@ -464,6 +476,16 @@ fn read_chart_data(
             })
             .collect(),
         events: build_chart_events(&context, &from, &to),
+        built_daily: if reads_built {
+            Some(daily_source::describe_built_daily(
+                folder_path,
+                connection,
+                &context.exchange,
+                &context.current_symbol,
+            )?)
+        } else {
+            None
+        },
         history_page: page_result(next_before),
     })
 }
@@ -495,6 +517,9 @@ const SCAN_PADDING_BARS: usize = 8;
 /// projection that `get_eod_data` uses. Read-only by construction: it never writes, never
 /// mutates corporate actions and never touches `.eod` files.
 ///
+/// A symbol whose daily chart reads bars built from intraday data is scanned on the same
+/// bars, without an unfinished last day (`daily_source`).
+///
 /// `window` is clamped to the native reader bound. `as_of_date` is inclusive.
 ///
 /// Reads are genuinely bounded: at most `window + SCAN_PADDING_BARS` rows are
@@ -514,7 +539,19 @@ pub fn read_scan_bars_for_folder(
 ) -> Result<Vec<ScanPriceBar>, String> {
     let symbol = normalize_symbol(requested_symbol)?;
     let exchange = normalize_exchange(requested_exchange)?;
-    let Some(context) = resolve_instrument_context(connection, &symbol, &exchange)? else {
+    let context = resolve_instrument_context(connection, &symbol, &exchange)?;
+    if let Some(bars) = daily_source::read_built_scan_bars(
+        folder_path,
+        connection,
+        context.as_ref(),
+        &exchange,
+        &symbol,
+        as_of_date,
+        window,
+    )? {
+        return Ok(bars);
+    }
+    let Some(context) = context else {
         return Err(format!(
             "Target {exchange}:{symbol} has no resolvable instrument identity."
         ));
@@ -578,6 +615,7 @@ pub fn read_scan_bars_for_folder(
 /// Phase 3 native-scanner adjusted gateway: reads strictly from fresh canonical
 /// `<db>/eod_adjusted/` (`split_bonus_demerger_rights_v1`) and fails closed on
 /// uninitialized, missing, stale, or corrupt files rather than falling back to raw bars.
+/// The built daily bars of `read_scan_bars_for_folder` are read here too, unadjusted.
 pub fn read_adjusted_scan_bars_from_store_for_folder(
     folder_path: &Path,
     connection: &Connection,
@@ -588,7 +626,19 @@ pub fn read_adjusted_scan_bars_from_store_for_folder(
 ) -> Result<Vec<ScanPriceBar>, String> {
     let symbol = normalize_symbol(requested_symbol)?;
     let exchange = normalize_exchange(requested_exchange)?;
-    let Some(context) = resolve_instrument_context(connection, &symbol, &exchange)? else {
+    let context = resolve_instrument_context(connection, &symbol, &exchange)?;
+    if let Some(bars) = daily_source::read_built_scan_bars(
+        folder_path,
+        connection,
+        context.as_ref(),
+        &exchange,
+        &symbol,
+        as_of_date,
+        window,
+    )? {
+        return Ok(bars);
+    }
+    let Some(context) = context else {
         return Err(format!(
             "Target {exchange}:{symbol} has no resolvable instrument identity."
         ));
@@ -2119,6 +2169,7 @@ mod tests {
                     })
                     .collect(),
                 events: Vec::new(),
+                built_daily: None,
                 history_page: None,
             };
             let bytes = encode_raw_eod_result(result).unwrap();
@@ -3517,5 +3568,199 @@ mod tests {
                 "2026-10-05"
             ]
         );
+    }
+
+    /// Marks the last day of a built daily file as stored `minutes` after midnight UTC.
+    fn mark_built_day_stored_at(conn: &Connection, exchange: &str, symbol: &str, minutes: i64) {
+        use crate::database::intraday_bar_store::{
+            upsert_sourced_partition_state, SourcedPartitionState,
+        };
+        use crate::database::intraday_daily_build::{
+            DAILY_BUILT_PARTITION, PARTITION_STORE_DAILY_BUILT,
+        };
+        use crate::database::intraday_store::{ensure_partition_state_table, PartitionState};
+
+        // 3 October 2026 00:00:00 UTC.
+        let day_start_us = 1_790_985_600_000_000_i64;
+        ensure_partition_state_table(conn).unwrap();
+        upsert_sourced_partition_state(
+            conn,
+            &SourcedPartitionState {
+                state: PartitionState {
+                    exchange: exchange.to_string(),
+                    symbol: symbol.to_string(),
+                    store: PARTITION_STORE_DAILY_BUILT.to_string(),
+                    partition: DAILY_BUILT_PARTITION.to_string(),
+                    record_count: 3,
+                    first_time_us: day_start_us,
+                    last_time_us: day_start_us,
+                    crc32: 0,
+                    price_scale: 1,
+                    size_scale: 1,
+                },
+                source_fingerprint: Some(format!(
+                    "exchange+00:00|202610:3:0;last={day_start_us}@{}",
+                    day_start_us + minutes * 60_000_000
+                )),
+                spike_filter: None,
+            },
+        )
+        .unwrap();
+    }
+
+    /// SCN-4: the chart, which the TypeScript scanner reads, and both native reads take the
+    /// same daily bars. Only an unfinished built day is left out of the native ones.
+    #[test]
+    fn scn4_the_chart_and_the_native_scanner_read_the_same_daily_bars() {
+        use crate::database::adjusted_eod::{
+            compute_scan_cache_fingerprints, sync_adjusted_eod_for_folder,
+            verify_targets_adjusted_eod_fresh,
+        };
+        use crate::database::intraday_settings_store::write_intraday_settings;
+        use crate::database::intraday_time::{DailyChartsRead, IntradaySettings};
+        use daily_source::{built_daily_symbols, DailySourceTarget};
+
+        let dir = tempdir().unwrap();
+        let folder = dir.path();
+        let conn = setup_phase2_db(folder);
+        conn.execute_batch(
+            "INSERT INTO instruments(symbol,exchange,name,is_active) VALUES
+               ('BOTH','XCH','Both',1), ('OWN','XCH','Own',1), ('LISTED','XCH','Listed',1);
+             INSERT INTO corporate_actions
+               (id,symbol,exchange,effective_date,action_type,factor,adjust_volume,cash_amount,source)
+             VALUES (1,'BOTH','XCH','2026-10-02','SPLIT',2.0,1,NULL,'NSE_API');",
+        )
+        .unwrap();
+        let own = [(20261001, 50.0, 10), (20261002, 25.0, 10)];
+        write_phase2_raw_eod(folder, "XCH", "BOTH", &own);
+        write_phase2_raw_eod(folder, "XCH", "OWN", &own);
+        let built = [(20261001, 100.0), (20261002, 101.0), (20261003, 102.0)];
+        // BOTH has two files, LISTED has an instrument row and no daily bars, and ONLY has
+        // nothing but intraday data.
+        for symbol in ["BOTH", "LISTED", "ONLY"] {
+            write_built_daily_file(folder, "XCH", symbol, &built);
+        }
+        sync_adjusted_eod_for_folder(folder, &conn, false).unwrap();
+
+        let chart = |symbol: &str, adjusted: bool| {
+            let input = phase2_chart_request(symbol, "XCH", adjusted, false, adjusted, true, None);
+            let result = read_chart_data(folder, &conn, &input, symbol, "XCH").unwrap();
+            let bars: Vec<(u32, f64, Option<f64>)> = result
+                .bars
+                .iter()
+                .map(|bar| (date_to_u32(&bar.date), bar.close, bar.prev_close))
+                .collect();
+            (bars, result.built_daily)
+        };
+        let native = |symbol: &str, adjusted: bool, window: usize| {
+            let bars = if adjusted {
+                read_adjusted_scan_bars_from_store_for_folder(
+                    folder, &conn, symbol, "XCH", None, window,
+                )
+            } else {
+                read_scan_bars_for_folder(
+                    folder, &conn, symbol, "XCH", None, window, false, false, false,
+                )
+            };
+            bars.unwrap()
+                .iter()
+                .map(|bar| (bar.date, bar.close, bar.prev_close))
+                .collect::<Vec<_>>()
+        };
+        let targets = ["BOTH", "OWN", "LISTED", "ONLY"].map(|symbol| DailySourceTarget {
+            exchange: "XCH".to_string(),
+            symbol: symbol.to_string(),
+        });
+        let named = || {
+            built_daily_symbols(folder, &conn, &targets)
+                .unwrap()
+                .into_iter()
+                .map(|item| (item.symbol, item.unfinished_date))
+                .collect::<Vec<_>>()
+        };
+        let pairs = targets
+            .iter()
+            .map(|target| (target.exchange.clone(), target.symbol.clone()))
+            .collect::<Vec<_>>();
+        let fingerprints = || compute_scan_cache_fingerprints(folder, &conn, &pairs, true).unwrap();
+        let assert_same = |built_symbols: &[&str]| {
+            for symbol in ["BOTH", "OWN", "LISTED", "ONLY"] {
+                for adjusted in [false, true] {
+                    let (bars, source) = chart(symbol, adjusted);
+                    assert_eq!(bars, native(symbol, adjusted, 100), "{symbol} {adjusted}");
+                    assert_eq!(
+                        source.is_some(),
+                        built_symbols.contains(&symbol),
+                        "{symbol}"
+                    );
+                    // A short window is the end of the long one.
+                    assert_eq!(bars[bars.len() - 2..], native(symbol, adjusted, 2));
+                }
+            }
+            let names: Vec<_> = named().into_iter().map(|item| item.0).collect();
+            assert_eq!(names, built_symbols);
+            verify_targets_adjusted_eod_fresh(folder, &conn, &pairs).unwrap();
+        };
+
+        // By default the own daily bars win, and built bars stand in for a missing file.
+        assert_same(&["LISTED", "ONLY"]);
+        assert_eq!(native("BOTH", false, 100)[0].1, 50.0);
+        assert_eq!(native("BOTH", true, 100)[0].1, 25.0);
+        assert_eq!(native("LISTED", true, 100)[0].1, 100.0);
+        let by_default = fingerprints();
+
+        // "Always bars built from intraday data" holds for the scanners too.
+        let mut always = IntradaySettings::neutral(0);
+        always.daily_charts_read = DailyChartsRead::AlwaysIntraday;
+        write_intraday_settings(&conn, None, &always).unwrap();
+        assert_same(&["BOTH", "LISTED", "ONLY"]);
+        assert_eq!(native("BOTH", true, 100)[0].1, 100.0);
+        let always_built = fingerprints();
+        assert_ne!(always_built[0], by_default[0]);
+        assert_eq!(always_built[1], by_default[1]);
+
+        // A rebuilt file is a new state of the scan cache.
+        write_built_daily_file(
+            folder,
+            "XCH",
+            "BOTH",
+            &[
+                (20261001, 100.0),
+                (20261002, 101.0),
+                (20261003, 109.0),
+                (20261004, 1.0),
+            ],
+        );
+        let rebuilt = fingerprints();
+        assert_ne!(rebuilt[0], always_built[0]);
+        assert_eq!(rebuilt[1..], always_built[1..]);
+        write_built_daily_file(folder, "XCH", "BOTH", &built);
+
+        // Stored at 11:00 on its last day: the chart shows the day, a scan leaves it out.
+        let before = fingerprints();
+        for symbol in ["BOTH", "ONLY"] {
+            mark_built_day_stored_at(&conn, "XCH", symbol, 660);
+            for adjusted in [false, true] {
+                let (bars, source) = chart(symbol, adjusted);
+                assert_eq!(bars.len(), 3);
+                let unfinished = source.unwrap().unfinished_date;
+                assert_eq!(unfinished.as_deref(), Some("2026-10-03"));
+                assert_eq!(native(symbol, adjusted, 100), bars[..2]);
+                assert_eq!(native(symbol, adjusted, 2), bars[..2]);
+            }
+        }
+        assert_ne!(fingerprints()[0], before[0]);
+        let day = || Some("2026-10-03".to_string());
+        assert_eq!(
+            named(),
+            vec![
+                ("BOTH".to_string(), day()),
+                ("LISTED".to_string(), None),
+                ("ONLY".to_string(), day())
+            ]
+        );
+        // Stored after the day was over, it is a day like any other.
+        mark_built_day_stored_at(&conn, "XCH", "BOTH", 1_440);
+        assert_eq!(native("BOTH", false, 100).len(), 3);
     }
 }

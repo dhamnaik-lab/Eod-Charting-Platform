@@ -1889,6 +1889,7 @@ fn main() {
             search_symbols,
             list_symbols,
             list_recently_traded_symbols,
+            list_built_daily_symbols,
             list_exchanges,
             get_eod_data,
             get_eod_data_binary,

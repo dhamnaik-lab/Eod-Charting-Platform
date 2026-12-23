@@ -16,6 +16,8 @@
 // - The row of the built file in `intraday_partition_state` records its origin:
 //   the day-start settings and the bar files it was built from. The file is
 //   rebuilt when either differs.
+// - The same row says when the last bar of the file was stored. From that,
+//   `last_built_day_is_unfinished` tells a day that was imported before it was over.
 
 use std::fs;
 use std::io::ErrorKind;
@@ -29,7 +31,8 @@ use super::intraday_bar_store::{
     upsert_sourced_partition_state, SourcedPartitionState,
 };
 use super::intraday_format::{
-    crc32, BarRecord, IntradayStore, EXCHANGE_FIELD_SIZE, SYMBOL_FIELD_SIZE,
+    crc32, BarRecord, IntradayStore, EXCHANGE_FIELD_SIZE, MICROS_PER_DAY, MICROS_PER_MINUTE,
+    SYMBOL_FIELD_SIZE,
 };
 use super::intraday_store::{replace_file, write_synced_file, PartitionState, INTRADAY_ROOT_DIR};
 use super::intraday_time::{
@@ -344,6 +347,80 @@ pub enum DailyFileOutcome {
     NotNeeded,
 }
 
+/// The last bar of a built daily file and when it was stored. It follows the
+/// source fingerprint in the file's row, as `last=<bar start>@<stored>`, both in
+/// UTC microseconds. A row written before this has none.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+struct LastBarStamp {
+    bar_start_us: i64,
+    stored_at_us: i64,
+}
+
+fn split_source(text: &str) -> (&str, Option<LastBarStamp>) {
+    let Some((fingerprint, stamp)) = text.rsplit_once("last=") else {
+        return (text, None);
+    };
+    let stamp = stamp.split_once('@').and_then(|(bar, stored)| {
+        Some(LastBarStamp {
+            bar_start_us: bar.parse().ok()?,
+            stored_at_us: stored.parse().ok()?,
+        })
+    });
+    (fingerprint, stamp)
+}
+
+/// When a file was last written, in UTC microseconds.
+fn written_at_us(path: &Path) -> Option<i64> {
+    let modified = fs::metadata(path).ok()?.modified().ok()?;
+    let since_epoch = modified.duration_since(std::time::UNIX_EPOCH).ok()?;
+    i64::try_from(since_epoch.as_micros()).ok()
+}
+
+/// When the trading of a day is over: the last end of a session that is set, or
+/// the end of the day when none is.
+fn trading_end_us(settings: &IntradaySettings, day_start_us: i64) -> i64 {
+    let day_start_on_clock =
+        day_start_us + i64::from(settings.market_utc_offset_minutes) * MICROS_PER_MINUTE;
+    [settings.day_session, settings.night_session]
+        .into_iter()
+        .filter(|session| session.is_set())
+        .map(|session| {
+            let end_on_clock = i64::from(session.end_minute) * MICROS_PER_MINUTE;
+            match (end_on_clock - day_start_on_clock).rem_euclid(MICROS_PER_DAY) {
+                0 => MICROS_PER_DAY,
+                after_start => after_start,
+            }
+        })
+        .max()
+        .map_or(day_start_us + MICROS_PER_DAY, |after_start| {
+            day_start_us + after_start
+        })
+}
+
+/// Whether the last day of a symbol's built daily file was stored before that
+/// day was over, so that its high, low, close and volume can still change. A
+/// file that says nothing about it counts as finished.
+pub(crate) fn last_built_day_is_unfinished(
+    connection: &Connection,
+    exchange: &str,
+    symbol: &str,
+    settings: &IntradaySettings,
+) -> bool {
+    let Ok(Some(row)) = read_sourced_partition_state(
+        connection,
+        exchange,
+        symbol,
+        PARTITION_STORE_DAILY_BUILT,
+        DAILY_BUILT_PARTITION,
+    ) else {
+        return false;
+    };
+    row.source_fingerprint
+        .as_deref()
+        .and_then(|text| split_source(text).1)
+        .is_some_and(|stamp| stamp.stored_at_us < trading_end_us(settings, row.state.last_time_us))
+}
+
 fn remove_file_if_present(path: &Path) -> Result<bool, String> {
     match fs::remove_file(path) {
         Ok(()) => Ok(true),
@@ -441,21 +518,48 @@ pub(crate) fn refresh_daily_file(
         Err(error) if error.kind() == ErrorKind::NotFound => None,
         Err(error) => return Err(format!("Cannot read {}: {error}", built_path.display())),
     };
+    let (stored_fingerprint, stored_stamp) = stored
+        .as_ref()
+        .and_then(|stored| stored.source_fingerprint.as_deref())
+        .map_or((None, None), |text| {
+            let (fingerprint, stamp) = split_source(text);
+            (Some(fingerprint), stamp)
+        });
     if let (Some(stored), Some(existing)) = (&stored, &existing) {
-        if stored.source_fingerprint.as_deref() == Some(fingerprint.as_str())
-            && stored.state.crc32 == crc32(existing)
+        if stored_fingerprint == Some(fingerprint.as_str()) && stored.state.crc32 == crc32(existing)
         {
             return Ok(DailyFileOutcome::Current);
         }
     }
 
     let mut builder = DailyBarBuilder::new(*clock, size_scale)?;
+    let mut last_bar = None;
     for &month_start_us in &months {
         let path = bar_partition_path(database_folder, exchange, symbol, month_start_us)?;
         let (_, bars) = read_bar_partition(&path)?
             .ok_or_else(|| format!("The bar file {} is gone.", path.display()))?;
         for bar in &bars {
             builder.push(bar)?;
+            last_bar = Some((bar.start_us, month_start_us));
+        }
+    }
+    // The last bar keeps its first stored time: a rebuild with another filter or
+    // another day start brings no newer trade.
+    if let Some((bar_start_us, month_start_us)) = last_bar {
+        let path = bar_partition_path(database_folder, exchange, symbol, month_start_us)?;
+        let stamp = stored_stamp
+            .filter(|stamp| stamp.bar_start_us == bar_start_us)
+            .or_else(|| {
+                written_at_us(&path).map(|stored_at_us| LastBarStamp {
+                    bar_start_us,
+                    stored_at_us,
+                })
+            });
+        if let Some(stamp) = stamp {
+            fingerprint.push_str(&format!(
+                "last={}@{}",
+                stamp.bar_start_us, stamp.stored_at_us
+            ));
         }
     }
     let Some(daily) = builder.finish()? else {
@@ -497,9 +601,7 @@ pub(crate) fn refresh_daily_file(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::database::intraday_format::{
-        BAR_FLAG_BUILT_FROM_TICKS, BAR_FLAG_IMPORTED, MICROS_PER_DAY, MICROS_PER_MINUTE,
-    };
+    use crate::database::intraday_format::{BAR_FLAG_BUILT_FROM_TICKS, BAR_FLAG_IMPORTED};
     use crate::database::intraday_time::{SessionFilter, SessionHours};
 
     const MINUTE: i64 = MICROS_PER_MINUTE;

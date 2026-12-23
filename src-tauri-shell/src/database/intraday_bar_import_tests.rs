@@ -603,8 +603,14 @@ fn the_sample_cut_is_stored_as_the_design_says() {
     let daily = &stored["intraday/daily_built/INDEX/BANKNIFTY.eod"];
     assert_eq!(daily.len(), 512);
     assert_eq!(crc32(daily), 0xd9b6_174c);
+    // The row also says when the last bar was stored.
+    let mut daily_rows = database.state_rows("daily_built");
+    let source = daily_rows[0].9.take().unwrap();
+    let (fingerprint, stamp) = source.split_once("last=").unwrap();
+    assert!(stamp.starts_with("1795171680000000@"), "{stamp}");
+    daily_rows[0].9 = Some(fingerprint.to_string());
     assert_eq!(
-        database.state_rows("daily_built"),
+        daily_rows,
         [(
             "INDEX".to_string(),
             "BANKNIFTY".to_string(),
@@ -1792,4 +1798,138 @@ fn ieod_i6_the_stored_intraday_settings_decide_the_built_daily_file() {
         fs::read(own.join("ABC.eod")).unwrap(),
         b"the symbol's own daily file"
     );
+}
+
+/// Windows check 15: a daily file of the symbol's own can come after its built one. "Daily
+/// charts read" then chooses other bars although the save builds and removes nothing, so a
+/// chart cannot go by those counts.
+#[test]
+fn a_built_daily_file_that_is_current_is_chosen_without_being_built_again() {
+    use crate::database::intraday_bar_refresh::refresh_intraday_bars_with_stored_settings;
+    use crate::database::intraday_settings_store::write_intraday_settings;
+    use crate::database::intraday_time::{DailyChartsRead, IntradaySettings};
+
+    let _scope = test_price_store_scope();
+    let database = test_database();
+    let text = "ticker,timestamp,open,high,low,close\nABC,2026-10-01 10:00:00,1,1,1,1\n";
+    let path = database.source("bars.csv", text);
+    import(&database, &request(&path, "XCH", None, 0, 0)).unwrap();
+    assert!(database.daily_file("XCH", "ABC").is_file());
+    let own = database.root().join("eod_data").join("XCH");
+    fs::create_dir_all(&own).unwrap();
+    fs::write(own.join("ABC.eod"), b"the symbol's own daily file").unwrap();
+
+    let mut always = IntradaySettings::neutral(0);
+    always.daily_charts_read = DailyChartsRead::AlwaysIntraday;
+    write_intraday_settings(&database.connection, Some("XCH"), &always).unwrap();
+    let report = refresh_intraday_bars_with_stored_settings(
+        database.root(),
+        &database.connection,
+        0,
+        &AtomicBool::new(false),
+    )
+    .unwrap();
+    assert_eq!(
+        (report.daily_files_built, report.daily_files_removed),
+        (0, 0)
+    );
+    assert!(database.daily_file("XCH", "ABC").is_file());
+}
+
+/// SCN-4: a day that was imported before its trading was over is unfinished until later
+/// trades come, whatever is built again in between.
+#[test]
+fn scn4_a_day_imported_before_it_was_over_stays_unfinished() {
+    use crate::database::intraday_daily_build::last_built_day_is_unfinished;
+    use crate::database::intraday_time::{IntradaySettings, SessionHours};
+
+    let _scope = test_price_store_scope();
+    let database = test_database();
+    let stored_at = |time_us: i64| {
+        let file = fs::File::options()
+            .write(true)
+            .open(database.month_file("XCH", "ABC", "202610"))
+            .unwrap();
+        let since_epoch = std::time::Duration::from_micros(time_us as u64);
+        file.set_modified(std::time::UNIX_EPOCH + since_epoch)
+            .unwrap();
+    };
+    let forget_the_built_file = || {
+        fs::remove_file(database.daily_file("XCH", "ABC")).unwrap();
+        database
+            .connection
+            .execute(
+                "DELETE FROM intraday_partition_state WHERE store = 'daily_built'",
+                [],
+            )
+            .unwrap();
+    };
+    let refresh = |utc_offset: i16| {
+        refresh_intraday_bars(
+            database.root(),
+            &database.connection,
+            &DailyBarClock::neutral(utc_offset),
+            &AtomicBool::new(false),
+        )
+        .unwrap()
+    };
+    let unfinished = |settings: &IntradaySettings| {
+        last_built_day_is_unfinished(&database.connection, "XCH", "ABC", settings)
+    };
+    let all_day = IntradaySettings::neutral(0);
+    let day_session = |start_minute: u16, end_minute: u16| IntradaySettings {
+        day_session: SessionHours {
+            start_minute,
+            end_minute,
+        },
+        ..all_day
+    };
+
+    // Trades up to 11:00 on 1 October, stored at 11:05.
+    let head = "ticker,timestamp,open,high,low,close,volume\n\
+                ABC,2026-09-30 10:59:00,1,1,1,1,5\n\
+                ABC,2026-10-01 10:58:00,2,2,2,2,5\n\
+                ABC,2026-10-01 10:59:00,2,3,2,3,5\n";
+    import_text(&database, "morning.csv", head, 0).unwrap();
+    assert!(!unfinished(&all_day), "stored long after 1 October");
+    forget_the_built_file();
+    stored_at(OCT_1 + 665 * MINUTE);
+    assert_eq!(refresh(0).daily_files_built, 1);
+    assert!(unfinished(&all_day));
+
+    // The sessions decide when a day is over, at once and with nothing built again.
+    assert!(unfinished(&day_session(9 * 60, 15 * 60 + 30)));
+    assert!(!unfinished(&day_session(9 * 60, 11 * 60)));
+    let with_evening = IntradaySettings {
+        night_session: SessionHours {
+            start_minute: 17 * 60,
+            end_minute: 23 * 60,
+        },
+        ..day_session(9 * 60, 11 * 60)
+    };
+    assert!(unfinished(&with_evening));
+
+    // Built again later without a newer trade, the day is still unfinished.
+    stored_at(OCT_2 + 600 * MINUTE);
+    assert_eq!(refresh(60).daily_files_built, 1);
+    assert!(unfinished(&all_day));
+    assert_eq!(refresh(60).daily_files_built, 0);
+
+    // The rest of the day arrives.
+    let rest = "ticker,timestamp,open,high,low,close,volume\n\
+                ABC,2026-10-01 15:28:00,3,4,3,4,5\n\
+                ABC,2026-10-01 15:29:00,4,4,4,4,5\n";
+    import_text(&database, "rest.csv", rest, 0).unwrap();
+    assert!(!unfinished(&all_day));
+
+    // A row from before this rule says nothing, so its day counts as finished.
+    database
+        .connection
+        .execute(
+            "UPDATE intraday_partition_state SET source_fingerprint = 'exchange+00:00|202610:1:0;'
+             WHERE store = 'daily_built'",
+            [],
+        )
+        .unwrap();
+    assert!(!unfinished(&all_day));
 }

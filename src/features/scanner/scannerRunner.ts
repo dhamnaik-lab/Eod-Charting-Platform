@@ -8,7 +8,7 @@ import {
   evaluateScannerMatchEodAlertRules,
 } from '@/features/alerts/eodAlerts';
 import {
-  mapEodRowsToScannerBars,
+  scannerBarsFromEodData,
   type ScannerContext,
   type ScannerDefinition,
   type ScannerResult,
@@ -243,7 +243,7 @@ function evaluateCoreScannerDefinitions(
 
 function mapResultToContextBars(result: EodDataResult, lookbackBars: number | null) {
   const symbol = result.instrument?.symbol ?? result.requestedSymbol;
-  return mapEodRowsToScannerBars(symbol, result.bars, lookbackBars);
+  return scannerBarsFromEodData(symbol, result, lookbackBars);
 }
 
 
@@ -335,7 +335,11 @@ export async function runCustomFormulaScannerBatch(
         break;
       }
 
-      const bars = mapEodRowsToScannerBars(target.symbol, data.bars.filter(({ date }) => date <= cutoff), lookbackBars);
+      const bars = scannerBarsFromEodData(
+        target.symbol,
+        { ...data, bars: data.bars.filter(({ date }) => date <= cutoff) },
+        lookbackBars,
+      );
       const ohlcBars: OHLCBar[] = bars.map((bar) => ({
         ...bar,
         timestamp: new Date(bar.date).getTime(),

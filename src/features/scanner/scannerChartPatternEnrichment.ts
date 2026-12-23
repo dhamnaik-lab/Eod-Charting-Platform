@@ -2,7 +2,7 @@ import type { DesktopApi } from '@/platform';
 import type { NativePriceBasis } from '@/features/scanner/nativeScanContract';
 import type { ScannerChartPriceBasis } from '@/features/scanner/scannerChartPriceBasis';
 import {
-  mapEodRowsToScannerBars,
+  scannerBarsFromEodData,
   type ScannerResult,
   type ScannerRunTarget,
 } from '@/features/scanner/types';
@@ -259,7 +259,7 @@ export async function enrichScannerChartPatternResults(
       }
 
       const symbol = data.instrument?.symbol ?? data.requestedSymbol ?? target.symbol;
-      const bars = mapEodRowsToScannerBars(symbol, data.bars, input.lookbackBars);
+      const bars = scannerBarsFromEodData(symbol, data, input.lookbackBars);
       if (bars.length === 0) {
         enrichedChartResults.push(...existingChartResults);
       } else {
