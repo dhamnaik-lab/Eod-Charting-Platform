@@ -105,8 +105,9 @@ fn windows_local_app_data() -> AppResult<PathBuf> {
 /// open descriptor of this test process until it calls `exec`. A test thread that
 /// drops a lock in that window and takes it again sees a false
 /// `CANONICAL_PRICE_STORE_BUSY` (Bound A / A4). Spawns therefore take this fence
-/// exclusively, and every lock attempt takes it shared; `spawn` returns only after
-/// the child has called `exec`, so no copied descriptor outlives the exclusive hold.
+/// exclusively, and every lock attempt takes it shared. The return of `spawn` alone
+/// does not prove that the copies are gone: Linux can wake the parent inside `exec`,
+/// before it applies close-on-exec. `close_inherited_files_before_exec` covers that.
 #[cfg(test)]
 static TEST_SPAWN_FENCE: std::sync::RwLock<()> = std::sync::RwLock::new(());
 
@@ -123,10 +124,42 @@ fn lock_attempt_fence() -> std::sync::RwLockReadGuard<'static, ()> {
 pub(crate) fn spawn_test_child(
     command: &mut std::process::Command,
 ) -> std::io::Result<std::process::Child> {
+    #[cfg(unix)]
+    close_inherited_files_before_exec(command);
     let _exclusive = TEST_SPAWN_FENCE
         .write()
         .unwrap_or_else(std::sync::PoisonError::into_inner);
     command.spawn()
+}
+
+/// Makes the child close its copies of this process's open files before `exec`.
+///
+/// With a `pre_exec` step the standard library forks and waits on a channel that the
+/// child holds until `exec`, so `spawn` cannot return before these closes are done.
+#[cfg(all(test, unix))]
+fn close_inherited_files_before_exec(command: &mut std::process::Command) {
+    use std::io::Seek;
+    use std::mem::ManuallyDrop;
+    use std::os::fd::FromRawFd;
+    use std::os::unix::process::CommandExt;
+
+    // New descriptors take the lowest free number, so the tests stay far below this.
+    const DESCRIPTOR_LIMIT: i32 = 4096;
+    let close_files = || {
+        for descriptor in 3..DESCRIPTOR_LIMIT {
+            // SAFETY: the child owns its descriptor table and nothing else in it runs.
+            // An unused number only makes the seek fail, and is then never closed.
+            let mut file = ManuallyDrop::new(unsafe { File::from_raw_fd(descriptor) });
+            // Pipes and sockets cannot seek, so the one that reports a failed `exec` stays.
+            if file.stream_position().is_ok() {
+                drop(ManuallyDrop::into_inner(file));
+            }
+        }
+        Ok(())
+    };
+    // SAFETY: after the fork the step only makes descriptor calls such as `lseek` and
+    // `close`, which are async-signal-safe, and it neither allocates nor takes a lock.
+    unsafe { command.pre_exec(close_files) };
 }
 
 fn open_lock(dir: &Path, name: &str) -> AppResult<File> {
