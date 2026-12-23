@@ -1,11 +1,10 @@
 ## Daily update: adjusted store refreshed in the background — 23 December 2026 IST
 
-- **Completed:** code, tests and documents on branch `claude/laughing-spence-fbd476` ([change record](docs/changes/2026-12-23_IST_ADJUSTED_BACKGROUND_REFRESH.md)).
-- **Running:** nothing. No check has been run yet.
+- **Completed:** code, focused checks and timing on a database copy, on branch `claude/laughing-spence-fbd476` ([change record](docs/changes/2026-12-23_IST_ADJUSTED_BACKGROUND_REFRESH.md)).
+- **Running:** nothing.
 - **Next:**
-  1. The owner runs the checks and the timing on a database copy; record both in the change record.
-  2. Merge; the owner rebuilds.
-  3. One daily update in the application: it completes first, then the download window counts the adjusted refresh.
+  1. Merge; the owner rebuilds.
+  2. One daily update in the application: it completes first, then the download window counts the adjusted refresh.
 
 ## CI: Apple Silicon check runs after merge — 23 December 2026 IST
 

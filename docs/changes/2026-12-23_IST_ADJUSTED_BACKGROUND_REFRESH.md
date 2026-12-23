@@ -2,7 +2,7 @@
 
 After a daily quotation update, the adjusted store is now refreshed in the background. The owner chose this over an inline refresh with progress and over refreshing only the imported instruments.
 
-**Status:** implemented on branch `claude/laughing-spence-fbd476`. No check, test or timing had been run when this record was written.
+**Status:** implemented on branch `claude/laughing-spence-fbd476` (`dbfa47ae`), not merged. The checks passed and the timing was measured on a database copy. The rebuilt application has not been tested.
 
 ## Why
 
@@ -39,12 +39,34 @@ Manual Import, its Undo and deleting quotations by date still run the full sync 
 
 ## Timing on a copy
 
-The ignored test `daily_refresh_timing_on_marked_copy` marks 8,518 instruments of a database copy as stale, then measures how long the update waits and how long the refresh takes. It refuses a folder without the file `DISPOSABLE_ADJUSTED_TIMING_COPY`. Result: not measured yet.
+The ignored test `daily_refresh_timing_on_marked_copy` marks 8,518 instruments of a database copy as stale, then measures how long the update waits and how long the refresh takes. It refuses a folder without the file `DISPOSABLE_ADJUSTED_TIMING_COPY`.
+
+The owner ran it on 23 December 2026 on a new copy of the acceptance test database, with a debug build:
+
+| Measure | Result |
+| --- | --- |
+| Time the update waits for the refresh | 0 ms; before this change, the whole refresh |
+| The refresh, now in the background | 352.9 s |
+| Instruments | 8,518 written, 20,002 already current, 1 blocked, 0 failed |
+
+So the update completes earlier by the length of the refresh. That length is 353 s in this debug build and was 268 s in the portable on the actual database. The refresh itself is not faster. The test times only the refresh step, not a whole daily update.
+
+## Checks
+
+The owner ran these on 23 December 2026, before the commit:
+
+| Check | Result |
+| --- | --- |
+| `rustfmt --edition 2021 --check` on `bhavcopy/mod.rs` and `database.rs`, with their submodules | PASS |
+| `cargo test --lib -- adjusted_eod price_store_operation_lock ui_thread` | 41 passed, 0 failed, 1 ignored (the timing test) |
+| `npm.cmd run typecheck:renderer` | PASS |
+| `vitest run src/plugins/india-bhavcopy src/components/__tests__` | 569 passed, 0 failed |
+
+The full backend and renderer suites were not run. Cargo ran directly from the worktree against the shared `target`. A worktree without a `dist` folder needs a placeholder `dist/index.html`, or the Tauri test build stops.
 
 ## Remaining
 
-1. Run the checks and the timing.
-2. After the owner's rebuild, one daily update in the application.
+After the owner's rebuild, one daily update in the application: it completes first, then the download window counts the refresh.
 
-- **Backups (in the worktree `.claude/worktrees/remove-entire-0e8ecf/backups`):** `pre_opencode_changes_20261223_105717_adjusted_background_refresh`, and `..._adjusted_background_refresh_progress_doc` for the progress table.
+- **Backups (in the worktree `.claude/worktrees/remove-entire-0e8ecf/backups`):** `pre_opencode_changes_20261223_105717_adjusted_background_refresh`, `..._adjusted_background_refresh_progress_doc` for the progress table, and `..._adjusted_background_refresh_results` for these results.
 - **Recovery:** revert this change. No stored format changed.

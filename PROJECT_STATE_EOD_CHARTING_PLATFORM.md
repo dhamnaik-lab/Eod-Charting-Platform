@@ -1,6 +1,6 @@
 # Project state — source snapshot audit baseline
 
-> **23 December 2026 IST — Daily update: adjusted store refreshed in the background (not merged, checks not run yet).** The daily quotation update reports completion before the adjusted store is refreshed, instead of about 4.5 minutes later ([change record](docs/changes/2026-12-23_IST_ADJUSTED_BACKGROUND_REFRESH.md)).
+> **23 December 2026 IST — Daily update: adjusted store refreshed in the background (not merged, not tested in the application).** The daily quotation update reports completion before the adjusted store is refreshed, instead of about 4.5 minutes later ([change record](docs/changes/2026-12-23_IST_ADJUSTED_BACKGROUND_REFRESH.md)).
 
 > **23 December 2026 IST — Corporate Actions: second native run done, one fix waiting for a rebuild.** Build `20261222.231552` passed Adjusted Sync, identity and waiting dates on the actual database ([result](docs/changes/2026-12-23_IST_CA_08_NATIVE_ACCEPTANCE_RESULT_RUN_2.md)). Its one failure, a false Check price coverage answer, is fixed but not merged ([change record](docs/changes/2026-12-23_IST_CA_PRICE_COVERAGE_ANSWER.md)). This replaces the status in the next paragraph.
 

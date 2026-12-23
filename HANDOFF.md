@@ -1,11 +1,11 @@
 ## Daily update: adjusted store refreshed in the background — 23 December 2026 IST
 
-- **Resume point:** implemented on branch `claude/laughing-spence-fbd476`, not merged. Full details: [change record](docs/changes/2026-12-23_IST_ADJUSTED_BACKGROUND_REFRESH.md).
+- **Resume point:** committed on branch `claude/laughing-spence-fbd476` (`dbfa47ae`), not merged and not tested in the application. Full details: [change record](docs/changes/2026-12-23_IST_ADJUSTED_BACKGROUND_REFRESH.md).
 - **Changed:** the daily quotation update reports completion first, then refreshes the adjusted store in the background with progress. Sync, Full Rebuild and Retry are refused while a refresh or another price save runs.
 - **Affected paths:** `src-tauri-shell/src/bhavcopy/mod.rs`, `src-tauri-shell/src/database/adjusted_eod.rs`, `src-tauri-shell/src/database/price_store_operation_lock.rs`, `src/plugins/india-bhavcopy/`, `src/components/BinaryEodParityDialog.tsx`, `src/platform/`, and their tests.
-- **Checks:** none run yet. The owner runs them; the time saved on a database copy is not measured yet.
-- **Backups (in the worktree `.claude/worktrees/remove-entire-0e8ecf/backups`):** `pre_opencode_changes_20261223_105717_adjusted_background_refresh`, and `..._adjusted_background_refresh_progress_doc`.
-- **Remaining acceptance:** the checks, the timing, then one daily update in the rebuilt application.
+- **Checks:** Rustfmt PASS; focused backend tests 41 passed; renderer typecheck PASS and 569 tests passed. On a database copy (debug build) the update no longer waits for the 353-second refresh.
+- **Backups (in the worktree `.claude/worktrees/remove-entire-0e8ecf/backups`):** `pre_opencode_changes_20261223_105717_adjusted_background_refresh`, `..._adjusted_background_refresh_progress_doc` and `..._adjusted_background_refresh_results`.
+- **Remaining acceptance:** one daily update in the rebuilt application.
 
 ## CI: Apple Silicon check runs after merge — 23 December 2026 IST
 
