@@ -27,7 +27,7 @@ One table for the whole workstream. Update it with every phase. Statuses: Pendin
 ## Owner decisions still open
 
 - Confirm whether a notice may be Ready while its event-date identity or price history is not proven (seen on BSE CHOICEIN and SOBME).
-- CA-08: whether the daily quotation update should refresh the whole adjusted store before it reports completion (about 4.5 minutes).
+- CA-08: decided on 23 December 2026. The daily quotation update reports completion first and refreshes the adjusted store in the background ([change record](2026-12-23_IST_ADJUSTED_BACKGROUND_REFRESH.md)).
 - CA-02A: show identity in Details through the list read; accept "official notice captured on or before its ex-date is dated proof".
 - CA-02B: accept the 7-day window limit and the 20% terms band as reporting thresholds.
 - CA-07: the combined update shortcut (kept off), whether the daily summary replaces the current completion message, and guided wording.
