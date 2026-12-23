@@ -1,25 +1,25 @@
-## Scanner Phases 1 to 4 — 22 December 2026 IST
+## Corporate Actions CA-08: finish the acceptance — 23 December 2026 IST
 
-- **Completed:** Phase 1, alerts you can trust ([change record](docs/changes/2026-12-22_IST_SCN_PHASE1_ALERTS.md)), Phase 2, signals and run control ([change record](docs/changes/2026-12-22_IST_SCN_PHASE2_SIGNALS_AND_RUN_CONTROL.md)), and the first part of Phase 3, honest results ([change record](docs/changes/2026-12-22_IST_SCN_PHASE3A_HONEST_RESULTS.md)), as draft pull requests.
-- **Running:** the second part of Phase 3 (pattern lengths) and Phase 4, each on its own branch stacked on the one before it.
-- **Next:** pull, build and check each branch on Windows. Merging waits for the owner's approval.
-
-## Corporate Actions CA-08: second native acceptance run — 22 December 2026 IST
-
-- **Completed:** CA-02A to CA-08 are merged. The first native run ended on build `20261222.190258`, which was **not accepted** ([result](docs/changes/2026-12-22_IST_CA_08_NATIVE_ACCEPTANCE_RESULT.md): 41 PASS, 4 FAIL, 16 INCOMPLETE, 15 NOT RUN). Fixes merged: [Load & Validate speed](docs/changes/2026-12-22_IST_CA_LOAD_VALIDATE_SPEED_FIX.md) (PR #332) and [Sync, identity and waiting dates](docs/changes/2026-12-22_IST_CA_ACCEPTANCE_FIXES.md) (PR #334, `main @ f3d9fcda`).
-- **Running:** nothing. The PR #334 fixes have not been tested in the application.
+- **Completed:** second native run on build `20261222.231552` ([result](docs/changes/2026-12-23_IST_CA_08_NATIVE_ACCEPTANCE_RESULT_RUN_2.md): 50 PASS, 1 FAIL, 13 INCOMPLETE, 12 NOT RUN).
+- **Running:** the fix for that failure is ready on branch `claude/ca08-second-acceptance-6278e2` ([change record](docs/changes/2026-12-23_IST_CA_PRICE_COVERAGE_ANSWER.md)), not merged.
 - **Next:**
-  1. On a portable built from `main @ f3d9fcda` or later, record the build and take a new baseline (sections 1 to 3 of the [plan](docs/changes/2026-12-22_IST_CA_08_WINDOWS_ACCEPTANCE.md)).
-  2. Repeat sections 5 to 13, with section 8 in full. Expect one complete check on the first Load & Validate, about 28,500 instruments written by the first Sync (about 2.3 GB), and only BSE TIL blocked.
-  3. Write a new dated result in `docs/changes/`.
-- **Needs the owner's written word:** the daily quotation update (step 11.4 and the Bhavcopy invariant), any Fetch from Officials, any approval, and any mixed-history mapping.
-- **Later:** the open defects listed in `HANDOFF.md`, and the owner decisions in the [progress table](docs/changes/2026-12-22_IST_CA_PROGRESS.md).
+  1. Merge the fix; the owner rebuilds.
+  2. On AVENIQUE (#46943), Check price coverage must name the bar of 10 December 2026.
+  3. If the owner provides a small test disk, run the low-disk test (8.9) on a COPY.
+- **Needs the owner's written word:** any Fetch from Officials, any approval, any mixed-history mapping, and any further daily update during acceptance.
+- **Later:** the daily update's extra 4.5 minutes, the open defects in `HANDOFF.md`, and the owner decisions in the [progress table](docs/changes/2026-12-22_IST_CA_PROGRESS.md).
 
 ## Sidebar default width and watchlist clipping (PR #322) — 22 December 2026 IST
 
 - **Completed:** merged on `main @ 68113195` and accepted on screen in portable build `20261222.130637`. See the [change record](docs/changes/2026-12-22_IST_SIDEBAR_DEFAULT_WIDTH_PR322.md).
 - **Running:** nothing.
 - **Next:** the open items in the entry below.
+
+## Scanner Phases 1 to 4 — 22 December 2026 IST
+
+- **Completed:** Phase 1, alerts you can trust ([change record](docs/changes/2026-12-22_IST_SCN_PHASE1_ALERTS.md)), Phase 2, signals and run control ([change record](docs/changes/2026-12-22_IST_SCN_PHASE2_SIGNALS_AND_RUN_CONTROL.md)), and the first part of Phase 3, honest results ([change record](docs/changes/2026-12-22_IST_SCN_PHASE3A_HONEST_RESULTS.md)), as draft pull requests.
+- **Running:** the second part of Phase 3 (pattern lengths) and Phase 4, each on its own branch stacked on the one before it.
+- **Next:** pull, build and check each branch on Windows. Merging waits for the owner's approval.
 
 ## Smooth UI Phase 2 follow-up fixes (PR #319 and PR #320) — 22 December 2026 IST
 

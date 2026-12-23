@@ -1,29 +1,14 @@
-## Scanner Phase 3, first part: honest results — 22 December 2026 IST
+## Corporate Actions: second CA-08 acceptance run and one fix — 23 December 2026 IST
 
-- **Resume point:** implemented on branch `claude/scanner-phase3-results`, stacked on `claude/scanner-phase2-signals`, as a draft pull request. Not merged. Full details: [change record](docs/changes/2026-12-22_IST_SCN_PHASE3A_HONEST_RESULTS.md).
-- **Changed:** scans name symbols without the latest bar, alert days that were skipped and symbols left out of a long list; every warning can be read and copied; daily market lists are ranked; the Win % rule is stated; Min Score skips rows without a score; impossible prices are refused in TypeScript too; one set of limits; corrected texts.
-- **Affected paths:** `src/features/scanner/scanSessions.ts` and `src/features/alerts/alertCheckLog.ts` (new), `alertScanPlan.ts`, `ScannerWindow.tsx`, `dailyMarketScanners.ts`, `coreOhlcvScanners.ts`, `scannerRunner.ts`, `scannerRunConfig.ts`, `scannerWorkspace.ts`, `definitions.ts`, `src-tauri-shell/src/database/symbol_search.rs`, `native_scanner/core_results.rs`.
-- **Backup:** none under `backups/` (Linux cloud workspace). Recovery: revert the commit.
-- **Checks:** typecheck, all renderer tests and the affected Rust tests PASS in the cloud workspace. No Windows run.
-- **Remaining acceptance:** the three Windows checks in the change record.
+- **Resume point:** build `20261222.231552` was tested on the actual database ([result](docs/changes/2026-12-23_IST_CA_08_NATIVE_ACCEPTANCE_RESULT_RUN_2.md): 50 PASS, 1 FAIL, 13 INCOMPLETE, 12 NOT RUN). The failure is fixed on branch `claude/ca08-second-acceptance-6278e2` ([change record](docs/changes/2026-12-23_IST_CA_PRICE_COVERAGE_ANSWER.md)). Not merged and not tested in the application.
+- **Confirmed in the application:** Adjusted Sync, the status, the identity results and the waiting dates from PR #334. Raw files, ledger, approvals and decisions are unchanged.
+- **Fixed now:** Check price coverage said no quotation exists while the row's title named one.
+- **Affected paths:** `src/plugins/india-ca/corporateActions/workspace/GuidedExceptionPanel.tsx` and `__tests__/guidedExceptionCA07.test.tsx`.
+- **Checks:** Corporate Actions renderer tests 622 passed; typecheck clean.
+- **Backup:** `pre_opencode_changes_20261223_054710_ca_price_coverage_answer` in that worktree's `backups`.
+- **Remaining acceptance:** after the owner's rebuild, step 12.3 on AVENIQUE; the low-disk test (8.9), which needs a small test disk made with administrator rights; the route fingerprints of BSE TIL and 507912 across a restart.
+- **Known and still open:** the daily quotation update takes about 4.5 minutes longer once the adjusted store exists, with the window at 80% and no message; the adjusted status counts instruments without quotations as missing; and the open defects in the entry below.
 
-## Scanner Phase 2: signals and run control — 22 December 2026 IST
-
-- **Resume point:** implemented on branch `claude/scanner-phase2-signals`, stacked on `claude/scanner-phase1-alerts`, as a draft pull request. Not merged. Full details: [change record](docs/changes/2026-12-22_IST_SCN_PHASE2_SIGNALS_AND_RUN_CONTROL.md).
-- **Fixed:** signal rules on a missing indicator used the closing price; closing the Scanner lost a running scan; the alert scan ignored custom signal rules; alerts on any symbol repeated after 500 matches; custom signal rules were lost when the app closed; the text of the "once" frequency.
-- **Affected paths:** `src/engine/Signals.ts`, `src/features/signals/signalRules.ts` (new), `src/plugins/scanner/signalScanners.ts`, `nativeCustomSignals.ts`, `eodAlerts.ts`, `ScannerWindow.tsx`, `ChartCanvas.tsx`, `RootApp.tsx`, `uiStore.ts`.
-- **Backup:** none under `backups/` (Linux cloud workspace). Recovery: revert the commit. Saved signal rules stay in the profile and are ignored by older versions.
-- **Checks:** typecheck, all renderer tests and the native scanner Rust tests PASS in the cloud workspace. No Windows run.
-- **Remaining acceptance:** the three Windows checks in the change record.
-
-## Scanner Phase 1: alerts you can trust — 22 December 2026 IST
-
-- **Resume point:** implemented on branch `claude/scanner-phase1-alerts` as a draft pull request against `main`. Not merged. Full details: [change record](docs/changes/2026-12-22_IST_SCN_PHASE1_ALERTS.md).
-- **Fixed:** line alerts older than the look-back read the wrong price; an open Alert Manager, Application Settings or Chart Settings window undid newer alert changes; "Run alert scan" skipped alerts on symbols that were not chosen; the pattern stage help text.
-- **Affected paths:** `src/features/alerts/` (new `alertScanPlan.ts`, `lineAlertHistory.ts`, `useAlertSettings.ts`), `src/features/app/appSettingsService.ts` and `settingsDraftMerge.ts`, `ScannerWindow.tsx`, `AlertManagerWindow.tsx`, `ChartSettingsDialog.tsx`, `SettingsDialog.tsx`, `src-tauri-shell/src/native_scanner/bar_alerts.rs`.
-- **Backup:** none under `backups/` (Linux cloud workspace). Recovery: revert the commit.
-- **Checks:** typecheck, all renderer tests and the native scanner Rust tests PASS in the cloud workspace. No Windows run.
-- **Remaining acceptance:** the four Windows checks in the change record.
 ## Corporate Actions: fixes after CA-08 native acceptance — 22 December 2026 IST
 
 - **Resume point:** build `20261222.190258` was tested and **not accepted** ([result](docs/changes/2026-12-22_IST_CA_08_NATIVE_ACCEPTANCE_RESULT.md)). Three fixes are merged (PR #334, `main @ f3d9fcda`; [change record](docs/changes/2026-12-22_IST_CA_ACCEPTANCE_FIXES.md)). GitHub checks passed. **The fixes have not been tested in the application yet.**
@@ -53,6 +38,33 @@
 - **Checks:** typecheck and scoped Vitest PASS; Renderer CI PASS.
 - **Backup (in the worktree `.claude/worktrees/ux-roadmap-repo-traps-63aac0/backups`):** `pre_opencode_changes_20261222_125947_sidebar-default-width`.
 - **Remaining acceptance:** none.
+
+## Scanner Phase 3, first part: honest results — 22 December 2026 IST
+
+- **Resume point:** implemented on branch `claude/scanner-phase3-results`, stacked on `claude/scanner-phase2-signals`, as a draft pull request. Not merged. Full details: [change record](docs/changes/2026-12-22_IST_SCN_PHASE3A_HONEST_RESULTS.md).
+- **Changed:** scans name symbols without the latest bar, alert days that were skipped and symbols left out of a long list; every warning can be read and copied; daily market lists are ranked; the Win % rule is stated; Min Score skips rows without a score; impossible prices are refused in TypeScript too; one set of limits; corrected texts.
+- **Affected paths:** `src/features/scanner/scanSessions.ts` and `src/features/alerts/alertCheckLog.ts` (new), `alertScanPlan.ts`, `ScannerWindow.tsx`, `dailyMarketScanners.ts`, `coreOhlcvScanners.ts`, `scannerRunner.ts`, `scannerRunConfig.ts`, `scannerWorkspace.ts`, `definitions.ts`, `src-tauri-shell/src/database/symbol_search.rs`, `native_scanner/core_results.rs`.
+- **Backup:** none under `backups/` (Linux cloud workspace). Recovery: revert the commit.
+- **Checks:** typecheck, all renderer tests and the affected Rust tests PASS in the cloud workspace. No Windows run.
+- **Remaining acceptance:** the three Windows checks in the change record.
+
+## Scanner Phase 2: signals and run control — 22 December 2026 IST
+
+- **Resume point:** implemented on branch `claude/scanner-phase2-signals`, stacked on `claude/scanner-phase1-alerts`, as a draft pull request. Not merged. Full details: [change record](docs/changes/2026-12-22_IST_SCN_PHASE2_SIGNALS_AND_RUN_CONTROL.md).
+- **Fixed:** signal rules on a missing indicator used the closing price; closing the Scanner lost a running scan; the alert scan ignored custom signal rules; alerts on any symbol repeated after 500 matches; custom signal rules were lost when the app closed; the text of the "once" frequency.
+- **Affected paths:** `src/engine/Signals.ts`, `src/features/signals/signalRules.ts` (new), `src/plugins/scanner/signalScanners.ts`, `nativeCustomSignals.ts`, `eodAlerts.ts`, `ScannerWindow.tsx`, `ChartCanvas.tsx`, `RootApp.tsx`, `uiStore.ts`.
+- **Backup:** none under `backups/` (Linux cloud workspace). Recovery: revert the commit. Saved signal rules stay in the profile and are ignored by older versions.
+- **Checks:** typecheck, all renderer tests and the native scanner Rust tests PASS in the cloud workspace. No Windows run.
+- **Remaining acceptance:** the three Windows checks in the change record.
+
+## Scanner Phase 1: alerts you can trust — 22 December 2026 IST
+
+- **Resume point:** implemented on branch `claude/scanner-phase1-alerts` as a draft pull request against `main`. Not merged. Full details: [change record](docs/changes/2026-12-22_IST_SCN_PHASE1_ALERTS.md).
+- **Fixed:** line alerts older than the look-back read the wrong price; an open Alert Manager, Application Settings or Chart Settings window undid newer alert changes; "Run alert scan" skipped alerts on symbols that were not chosen; the pattern stage help text.
+- **Affected paths:** `src/features/alerts/` (new `alertScanPlan.ts`, `lineAlertHistory.ts`, `useAlertSettings.ts`), `src/features/app/appSettingsService.ts` and `settingsDraftMerge.ts`, `ScannerWindow.tsx`, `AlertManagerWindow.tsx`, `ChartSettingsDialog.tsx`, `SettingsDialog.tsx`, `src-tauri-shell/src/native_scanner/bar_alerts.rs`.
+- **Backup:** none under `backups/` (Linux cloud workspace). Recovery: revert the commit.
+- **Checks:** typecheck, all renderer tests and the native scanner Rust tests PASS in the cloud workspace. No Windows run.
+- **Remaining acceptance:** the four Windows checks in the change record.
 
 ## Smooth UI Phase 2 follow-up fixes (PR #319 and PR #320) — 22 December 2026 IST
 
@@ -1356,6 +1368,7 @@ Publication checks passed with `rustfmt --edition 2021 --check --config skip_chi
 - **Checks:** renderer 1,783 pass / 1 skip, final typecheck PASS; all 11 affected Rust filters PASS plus exact-date regression (1m38s initial compile/link); docs/whitespace PASS; snapshot 26/26 PASS. Native/release acceptance remains unperformed.
 - **Release checklist:** see the dated local WIP reconciliation change record; user rebuild comes after verified merge and clean main. No financial approval, production repair or native acceptance is inferred.
 
+
 ## Bhavcopy tooling guards: verify/residual split, own-identity verdict, validator reporting — review signed off (8 November 2026, IST)
 
 - **Resume:** tooling-review fixes A–D implemented and baseline-checked; no Rust change, no data repair, no DB write. Next user action unchanged: portable rebuild → P0 database snapshot → canary Date Range run 2017-01-01 → 2017-09-30 per `docs/plans/2026-11-08_BHAVCOPY_REPAIR_RUNBOOK.md`.
@@ -1591,6 +1604,7 @@ Publication checks passed with `rustfmt --edition 2021 --check --config skip_chi
 - [UX-13](docs/changes/2026-11-06_UX13_BHAVCOPY_REQUEST_STOP.md) has local portable observations. Exact-merged-tree portable acceptance and independent database integrity remain open. The [UI/UX index](FEATURE_STATUS_MATRIX_EOD_CHARTING_PLATFORM.md#uiux-audit-findings) lists the other findings and pending native checks.
 - This documentation pass reviewed historical logs and used documentation-only validation. See `backups/pre_opencode_changes_20261106_011734_doc-closure` for pre-edit docs and the timestamped documentation closure evidence under `tmp/`. The next workstream awaits user direction.
 
+
 ## NSE historical source depth for the requested 28 (2026-11-05)
 
 - The read-only audit checked 83 historical windows and found usable OHLC for all 28, with 9,727 distinct candles and 6,441 sampled gaps against the 4 November production snapshot. This is measured sample coverage, not an all-years total.
@@ -1643,11 +1657,13 @@ Copy exactly these eight root Markdown outputs together: [README](README.md), [R
 
 **Current documentation-only task:** source reconstruction prepared from the supplied ZIP. Native Git/PowerShell validation and reconciliation with the live checkout are **pending**, not reported as passed. No feature rollout, phase acceptance, Git operation, runtime database operation or portable build was performed.
 
+
 ## BHAV-01 Windows validation resume point — 2026-11-24 IST
 
 - Base `eaaea26d86f66e6ae3f08cac89282bae2e7a569e`; candidate `fix/bhav-01-download-integrity-20261124`.
 - Automated Windows gates PASS on the exact 26-file inventory: canonical Rustfmt, Git whitespace, focused Rust 12/12, Bhavcopy Rust 180 passed / 4 ignored, renderer 47/47, TypeScript and renderer build. Two unrelated local files preserved. Full evidence and limitations: `docs/changes/2026-11-24_1834_IST_BHAV01_DOWNLOAD_OUTCOME_INTEGRITY.md`.
 - Formatter backup `backups/pre_opencode_changes_20261124_195250_572_bhav01-rustfmt`. Publication is approved for candidate branch only; check actual remote receipt before claiming published. Native portable build and owner acceptance remain pending; no merge or production database access authorized. Keep BHAV-02 (calendar) and BHAV-03 (retry/coverage) on hold.
+
 
 ## BHAV-RECOVERY-01A — pending Windows validation (2026-11-25 IST)
 
