@@ -9,34 +9,44 @@
 
 ## Scanner: alert scan status and one signal scan instead of two — 23 December 2026 IST
 
-- **Resume point:** implemented on branch `claude/scanner-alert-status-signal-rerun-47e06a`, in pull request 340 against `main`. Not merged. Full details: [change record](docs/changes/2026-12-23_IST_SCN_ALERT_STATUS_AND_SIGNAL_RERUN.md).
+- **Resume point:** merged on `main @ 65d2063a` ([PR #340](https://github.com/dhamnaik-lab/Eod-Charting-Platform/pull/340), 24 December 2026). Full details: [change record](docs/changes/2026-12-23_IST_SCN_ALERT_STATUS_AND_SIGNAL_RERUN.md).
 - **Changed:** the Alerts section shows the alert scan status and the data warnings. A symbol with fewer than 2 bars no longer makes a signal scan run twice. A scan that TypeScript takes over says so and shows progress. Symbols longer than 32 characters are read from the adjusted store.
 - **Affected paths:** `src/components/ScannerWindow.tsx`, `src/features/scanner/nativeScannerRun.ts`, `src-tauri-shell/src/database/adjusted_eod.rs` and their tests.
 - **Checks:** renderer typecheck PASS; focused tests PASS (123 files, 1,151 tests), both run by the owner. Adjusted store and native scanner Rust tests: PASS (203 tests, 1 ignored), run by Claude on Windows.
 - **Backups (in that worktree's `backups`):** `pre_opencode_changes_20261223_194642_scanner_alert_status_signal_rerun` and `pre_opencode_changes_20261223_204059_adjusted_long_symbol_names`.
-- **Remaining acceptance:** none for this change. The three Windows checks passed on a database copy (builds `20261223.201352` and `20261223.225407`). Merging waits for the owner.
+- **Remaining acceptance:** none for this change. The three Windows checks passed on a database copy (builds `20261223.201352` and `20261223.225407`). To use the change, the owner updates the main folder and rebuilds.
 
 ## Daily update: adjusted store refreshed in the background — 23 December 2026 IST
 
-- **Resume point:** committed on branch `claude/laughing-spence-fbd476` (`dbfa47ae`), not merged and not tested in the application. Full details: [change record](docs/changes/2026-12-23_IST_ADJUSTED_BACKGROUND_REFRESH.md).
+- **Resume point:** merged on `main @ 8a23b507` ([PR #339](https://github.com/dhamnaik-lab/Eod-Charting-Platform/pull/339), 23 December 2026). No test in the application is recorded yet. Full details: [change record](docs/changes/2026-12-23_IST_ADJUSTED_BACKGROUND_REFRESH.md).
 - **Changed:** the daily quotation update reports completion first, then refreshes the adjusted store in the background with progress. Sync, Full Rebuild and Retry are refused while a refresh or another price save runs.
 - **Affected paths:** `src-tauri-shell/src/bhavcopy/mod.rs`, `src-tauri-shell/src/database/adjusted_eod.rs`, `src-tauri-shell/src/database/price_store_operation_lock.rs`, `src/plugins/india-bhavcopy/`, `src/components/BinaryEodParityDialog.tsx`, `src/platform/`, and their tests.
 - **Checks:** Rustfmt PASS; focused backend tests 41 passed; renderer typecheck PASS and 569 tests passed. On a database copy (debug build) the update no longer waits for the 353-second refresh.
 - **Backups (in the worktree `.claude/worktrees/remove-entire-0e8ecf/backups`):** `pre_opencode_changes_20261223_105717_adjusted_background_refresh`, `..._adjusted_background_refresh_progress_doc` and `..._adjusted_background_refresh_results`.
 - **Remaining acceptance:** one daily update in the rebuilt application.
 
+## Tests: gap in the child-process lock fence (PR #341) — 23 December 2026 IST
+
+- **Resume point:** merged on `main @ 7ed17b56` ([PR #341](https://github.com/dhamnaik-lab/Eod-Charting-Platform/pull/341)). Full details: [change record](docs/changes/2026-12-23_IST_TEST_SPAWN_FENCE_GAP.md).
+- **Problem:** `range_retry_clears_only_the_matching_completed_intent` failed once on Linux CI with a false `CANONICAL_PRICE_STORE_BUSY`. The likely cause is a child process still holding copies of lock files when `spawn` returns. It was never reproduced.
+- **Changed:** on Linux and macOS, `spawn_test_child` makes the child close its copies of open files before `exec`. Test code only, so no rebuild is needed.
+- **Affected path:** `src-tauri-shell/src/database/database_use.rs`.
+- **Checks:** Rustfmt PASS; 64 focused tests passed on Windows; all 8 PR checks passed, with 1,920 tests passed in the full Linux suite.
+- **Backup (in the worktree `.claude/worktrees/quirky-golick-949d2e/backups`):** `pre_opencode_changes_20261223_233519_spawn_fence_gap`.
+- **Remaining acceptance:** none to run. If the false busy returns on a branch that contains this merge, the cause is something else: investigate it, do not only re-run the job.
+
 ## CI: Apple Silicon check runs after merge — 23 December 2026 IST
 
-- **Resume point:** the change is on branch `claude/ci-macos-arm64-after-merge`, in review. Full details: [change record](docs/changes/2026-12-23_IST_CI_MACOS_ARM64_AFTER_MERGE.md).
+- **Resume point:** merged on `main @ c914dbfa` ([PR #338](https://github.com/dhamnaik-lab/Eod-Charting-Platform/pull/338), 23 December 2026). Full details: [change record](docs/changes/2026-12-23_IST_CI_MACOS_ARM64_AFTER_MERGE.md).
 - **Changed:** pull requests no longer run the `aarch64-apple-darwin` job, which GitHub kept cancelling for lack of a free runner. It runs after a merge to `main` and on manual runs.
 - **Affected path:** `.github/workflows/rust-cargo-ci.yml`.
-- **Checks:** the jobs for each trigger were evaluated locally. The push and manual triggers have not run on GitHub yet.
+- **Checks:** the jobs for each trigger were evaluated locally. The push trigger works: the Apple Silicon job passed on `main @ f2ac8820` (23 December). The runs for `f95056a7` and `7ed17b56` were cancelled because GitHub had no free runner. The manual trigger has not been checked.
 - **Backup (in the worktree `.claude/worktrees/eod-charting-disk-growth-d5cd3b/backups`):** `pre_opencode_changes_20261223_101118_ci_macos_arm64_after_merge`.
-- **Remaining acceptance:** one Apple Silicon run on `main` after the merge.
+- **Remaining acceptance:** none.
 
 ## Corporate Actions: second CA-08 acceptance run and one fix — 23 December 2026 IST
 
-- **Resume point:** build `20261222.231552` was tested on the actual database ([result](docs/changes/2026-12-23_IST_CA_08_NATIVE_ACCEPTANCE_RESULT_RUN_2.md): 50 PASS, 1 FAIL, 13 INCOMPLETE, 12 NOT RUN). The failure is fixed on branch `claude/ca08-second-acceptance-6278e2` ([change record](docs/changes/2026-12-23_IST_CA_PRICE_COVERAGE_ANSWER.md)). Not merged and not tested in the application.
+- **Resume point:** build `20261222.231552` was tested on the actual database ([result](docs/changes/2026-12-23_IST_CA_08_NATIVE_ACCEPTANCE_RESULT_RUN_2.md): 50 PASS, 1 FAIL, 13 INCOMPLETE, 12 NOT RUN). The fix for the failure is merged on `main @ 96f84d62` ([PR #337](https://github.com/dhamnaik-lab/Eod-Charting-Platform/pull/337), 23 December 2026); [change record](docs/changes/2026-12-23_IST_CA_PRICE_COVERAGE_ANSWER.md). No test of the fix in the application is recorded yet.
 - **Confirmed in the application:** Adjusted Sync, the status, the identity results and the waiting dates from PR #334. Raw files, ledger, approvals and decisions are unchanged.
 - **Fixed now:** Check price coverage said no quotation exists while the row's title named one.
 - **Affected paths:** `src/plugins/india-ca/corporateActions/workspace/GuidedExceptionPanel.tsx` and `__tests__/guidedExceptionCA07.test.tsx`.
@@ -47,7 +57,7 @@
 
 ## Disk growth: `target` cap and `tmp` cleanup — 22 December 2026 IST
 
-- **Resume point:** the fix is on branch `claude/eod-charting-disk-growth-d5cd3b` and takes effect for builds from the main folder once it is merged. Full details: [change record](docs/changes/2026-12-22_IST_TARGET_GROWTH_CAP.md).
+- **Resume point:** merged on `main @ 14cced7f` ([PR #335](https://github.com/dhamnaik-lab/Eod-Charting-Platform/pull/335), 23 December 2026). It takes effect for builds from the main folder once that folder is updated. Full details: [change record](docs/changes/2026-12-22_IST_TARGET_GROWTH_CAP.md).
 - **Fixed:** debug builds no longer write incremental caches, and the shared Cargo wrapper cleans `target\debug` after a successful build when it is over 12 GB.
 - **Deleted, owner-approved:** 3.8 GB of `tmp` items from before 20 December 2026. Entries below that link to those fixtures now point to removed files.
 - **Affected paths:** `src-tauri-shell/Cargo.toml`, `scripts/Invoke-EOD-SharedCargo.ps1`, `scripts/Test-EOD-SharedCargo.ps1`, `AGENTS.md`.
@@ -87,7 +97,7 @@
 
 ## Scanner Phase 9: live tick log and replay feed — 22 December 2026 IST
 
-- **Resume point:** implemented on branch `claude/live-phase9-tick-log`, stacked on `claude/scanner-phase4-daily-bar`, as a draft pull request. Not merged. Full details: [change record](docs/changes/2026-12-22_IST_SCN_PHASE9_LIVE_TICK_LOG.md).
+- **Resume point:** merged on `main @ f2ac8820` ([PR #333](https://github.com/dhamnaik-lab/Eod-Charting-Platform/pull/333), 23 December 2026). Full details: [change record](docs/changes/2026-12-22_IST_SCN_PHASE9_LIVE_TICK_LOG.md).
 - **Changed:** ticks of a running feed go to an append-only log first and join the day files through the CSV import's own merge; a feed contract in the plugin SDK; a replay feed for stored days; the feed's status, start, stop and save in File > Intraday Settings. Nothing runs until the user starts it.
 - **Affected paths:** `crates/eod-plugin-sdk/src/live_feed.rs` and `src-tauri-shell/src/database/live_*.rs` (new), `intraday_tick_import.rs`, `intraday_maintenance.rs`, `price_store_operation_lock.rs`, `database.rs`, `main.rs`, `src/features/intraday/liveFeed.ts`, `src/components/LiveFeedSection.tsx` and `intradaySectionStyles.ts` (new), `IntradayDataSections.tsx`, `IntradaySettingsDialog.tsx`, `chartRuntimeController.ts`, `src/platform/`.
 - **New storage:** the folder `<db>/intraday/live_log/` and the table `intraday_feed_gaps`. An older version of the app ignores both.
@@ -97,7 +107,7 @@
 
 ## Scanner Phase 4: one daily bar for every scan — 22 December 2026 IST
 
-- **Resume point:** implemented on branch `claude/scanner-phase4-daily-bar`, stacked on `claude/scanner-phase3b-patterns`, as a draft pull request. Not merged. Full details: [change record](docs/changes/2026-12-22_IST_SCN_PHASE4_ONE_DAILY_BAR.md).
+- **Resume point:** merged on `main @ f95056a7` ([PR #331](https://github.com/dhamnaik-lab/Eod-Charting-Platform/pull/331), 23 December 2026). Full details: [change record](docs/changes/2026-12-22_IST_SCN_PHASE4_ONE_DAILY_BAR.md).
 - **Changed:** the daily chart and both scanners choose daily bars in one place; the scan cache notices a rebuilt daily file; a built last day that was imported before its session was over is left out of scans; the window names built bars and left-out days. After the owner's Windows check 15 (23 December), every save in Intraday Settings reads open daily charts again.
 - **Affected paths:** `src-tauri-shell/src/database/eod_data/daily_source.rs` (new), `eod_data.rs`, `adjusted_eod.rs`, `intraday_daily_build.rs`, `database.rs`, `main.rs`, `src/features/scanner/scanSessions.ts`, `types.ts`, `scannerRunner.ts`, `ScannerWindow.tsx`, `src/platform/`.
 - **Backup:** none under `backups/` (Linux cloud workspace). Recovery: revert the commit. An older version rebuilds the built daily files once, from the same bars.
@@ -106,7 +116,7 @@
 
 ## Scanner Phase 3, second part: pattern lengths — 22 December 2026 IST
 
-- **Resume point:** implemented on branch `claude/scanner-phase3b-patterns`, stacked on `claude/scanner-phase3-results`, as a draft pull request. Not merged. Full details: [change record](docs/changes/2026-12-22_IST_SCN_PHASE3B_PATTERN_LENGTHS.md).
+- **Resume point:** merged on `main @ 4952b84e` ([PR #330](https://github.com/dhamnaik-lab/Eod-Charting-Platform/pull/330), 23 December 2026). Full details: [change record](docs/changes/2026-12-22_IST_SCN_PHASE3B_PATTERN_LENGTHS.md).
 - **Changed:** VCP, both Cup and Handle patterns and Base on Base are found at a range of lengths, whatever history is loaded; the drawn handle is the one that was tested. After the owner's Windows check 12 failed (23 December), VCP pullbacks run from a high to a later low and every cup has to be round, so far fewer cups match than on `main`. The pattern ruleset version is 5.
 - **Affected paths:** `src/features/chartPatterns/setups.ts`, `constants.ts`, `geometry.ts`, `developingPatterns.ts`, `src/features/scanner/patternScanCache.ts`, `src-tauri-shell/src/native_scanner/chart_patterns.rs` and the new shared fixture `chartPatternLengthParityFixtures.v1.json`.
 - **Backup:** none under `backups/` (Linux cloud workspace). Recovery: revert the commit.
@@ -115,7 +125,7 @@
 
 ## Scanner Phase 3, first part: honest results — 22 December 2026 IST
 
-- **Resume point:** implemented on branch `claude/scanner-phase3-results`, stacked on `claude/scanner-phase2-signals`, as a draft pull request. Not merged. Full details: [change record](docs/changes/2026-12-22_IST_SCN_PHASE3A_HONEST_RESULTS.md).
+- **Resume point:** merged on `main @ 7b49cc46` ([PR #329](https://github.com/dhamnaik-lab/Eod-Charting-Platform/pull/329), 23 December 2026). Full details: [change record](docs/changes/2026-12-22_IST_SCN_PHASE3A_HONEST_RESULTS.md).
 - **Changed:** scans name symbols without the latest bar, alert days that were skipped and symbols left out of a long list; every warning can be read and copied; daily market lists are ranked; the Win % rule is stated; Min Score skips rows without a score; impossible prices are refused in TypeScript too; one set of limits; corrected texts.
 - **Affected paths:** `src/features/scanner/scanSessions.ts` and `src/features/alerts/alertCheckLog.ts` (new), `alertScanPlan.ts`, `ScannerWindow.tsx`, `dailyMarketScanners.ts`, `coreOhlcvScanners.ts`, `scannerRunner.ts`, `scannerRunConfig.ts`, `scannerWorkspace.ts`, `definitions.ts`, `src-tauri-shell/src/database/symbol_search.rs`, `native_scanner/core_results.rs`.
 - **Backup:** none under `backups/` (Linux cloud workspace). Recovery: revert the commit.
@@ -124,7 +134,7 @@
 
 ## Scanner Phase 2: signals and run control — 22 December 2026 IST
 
-- **Resume point:** implemented on branch `claude/scanner-phase2-signals`, stacked on `claude/scanner-phase1-alerts`, as a draft pull request. Not merged. Full details: [change record](docs/changes/2026-12-22_IST_SCN_PHASE2_SIGNALS_AND_RUN_CONTROL.md).
+- **Resume point:** merged on `main @ ae8142ed` ([PR #328](https://github.com/dhamnaik-lab/Eod-Charting-Platform/pull/328), 23 December 2026). Full details: [change record](docs/changes/2026-12-22_IST_SCN_PHASE2_SIGNALS_AND_RUN_CONTROL.md).
 - **Fixed:** signal rules on a missing indicator used the closing price; closing the Scanner lost a running scan; the alert scan ignored custom signal rules; alerts on any symbol repeated after 500 matches; custom signal rules were lost when the app closed; the text of the "once" frequency.
 - **Affected paths:** `src/engine/Signals.ts`, `src/features/signals/signalRules.ts` (new), `src/plugins/scanner/signalScanners.ts`, `nativeCustomSignals.ts`, `eodAlerts.ts`, `ScannerWindow.tsx`, `ChartCanvas.tsx`, `RootApp.tsx`, `uiStore.ts`.
 - **Backup:** none under `backups/` (Linux cloud workspace). Recovery: revert the commit. Saved signal rules stay in the profile and are ignored by older versions.
@@ -133,7 +143,7 @@
 
 ## Scanner Phase 1: alerts you can trust — 22 December 2026 IST
 
-- **Resume point:** implemented on branch `claude/scanner-phase1-alerts` as a draft pull request against `main`. Not merged. Full details: [change record](docs/changes/2026-12-22_IST_SCN_PHASE1_ALERTS.md).
+- **Resume point:** merged on `main @ 758145eb` ([PR #327](https://github.com/dhamnaik-lab/Eod-Charting-Platform/pull/327), 23 December 2026). Full details: [change record](docs/changes/2026-12-22_IST_SCN_PHASE1_ALERTS.md).
 - **Fixed:** line alerts older than the look-back read the wrong price; an open Alert Manager, Application Settings or Chart Settings window undid newer alert changes; "Run alert scan" skipped alerts on symbols that were not chosen; the pattern stage help text.
 - **Affected paths:** `src/features/alerts/` (new `alertScanPlan.ts`, `lineAlertHistory.ts`, `useAlertSettings.ts`), `src/features/app/appSettingsService.ts` and `settingsDraftMerge.ts`, `ScannerWindow.tsx`, `AlertManagerWindow.tsx`, `ChartSettingsDialog.tsx`, `SettingsDialog.tsx`, `src-tauri-shell/src/native_scanner/bar_alerts.rs`.
 - **Backup:** none under `backups/` (Linux cloud workspace). Recovery: revert the commit.
@@ -155,14 +165,13 @@
 
 ## Corporate Actions CA-08: consolidated Windows acceptance document — 22 December 2026 IST
 
-- **Resume point:** every phase from CA-02B to CA-07 is a draft pull request (#311 to #317), stacked in order, none merged. The [consolidated Windows acceptance document for Codex](docs/changes/2026-12-22_IST_CA_08_WINDOWS_ACCEPTANCE.md) is on branch `claude/ca-08-windows-acceptance` as a documents-only draft pull request. **Nothing in it has been run.**
-- **Merge order:** #311 first (base `main`, CI passed). After each merge, merge `main` into the next branch, change that pull request's base to `main`, and let CI run. Never merge without the owner's word.
+- **Resume point:** every phase from CA-02B to CA-07 is merged on `main` (PR #311 to PR #317, 22 December 2026). The [consolidated Windows acceptance document for Codex](docs/changes/2026-12-22_IST_CA_08_WINDOWS_ACCEPTANCE.md) is merged on `main @ b5eee479` ([PR #318](https://github.com/dhamnaik-lab/Eod-Charting-Platform/pull/318), 22 December 2026). It has been run since; see the acceptance entries above for the results.
 - **Owner decisions and missing official evidence:** collected in the [progress table](docs/changes/2026-12-22_IST_CA_PROGRESS.md).
-- **Next:** owner review and merge decisions; then Codex runs the acceptance document on the owner-built portable and the actual database.
+- **Next:** the remaining acceptance is in the entry "Corporate Actions: second CA-08 acceptance run and one fix" above.
 
 ## Corporate Actions CA-07: simplified user workflow — 22 December 2026 IST
 
-- **Resume point:** [CA-07](docs/changes/2026-12-22_IST_CA_07.md) is implemented on branch `claude/ca-07-simplified-workflow`, stacked on `claude/ca-06-incremental-validation`, as a draft pull request. Not merged. See the [progress table](docs/changes/2026-12-22_IST_CA_PROGRESS.md).
+- **Resume point:** [CA-07](docs/changes/2026-12-22_IST_CA_07.md) is merged on `main @ 93c5b90d` ([PR #317](https://github.com/dhamnaik-lab/Eod-Charting-Platform/pull/317), 22 December 2026). See the [progress table](docs/changes/2026-12-22_IST_CA_PROGRESS.md).
 - **What changed:** renderer only. Details opens with one guided explanation per action (title, affected date, source, what stops it, next step, last check) and contextual steps: Check price coverage, View disputed dates, View official evidence, Retry verification, Retry refresh, Open history. None approves. Tested models for the daily update summary and lost-reply reconciliation. The combined update shortcut stays off. The three-step workflow is unchanged.
 - **Backup:** none under `backups/` (Linux cloud workspace). Recovery: revert the commit.
 - **Checks:** on the pull request.
@@ -170,7 +179,7 @@
 
 ## Corporate Actions CA-06: incremental validation and performance — 22 December 2026 IST
 
-- **Resume point:** [CA-06](docs/changes/2026-12-22_IST_CA_06.md) is implemented on branch `claude/ca-06-incremental-validation`, stacked on `claude/ca-05-rights-demerger`, as a draft pull request. Not merged. See the [progress table](docs/changes/2026-12-22_IST_CA_PROGRESS.md).
+- **Resume point:** [CA-06](docs/changes/2026-12-22_IST_CA_06.md) is merged on `main @ 63349b7b` ([PR #316](https://github.com/dhamnaik-lab/Eod-Charting-Platform/pull/316), 22 December 2026). See the [progress table](docs/changes/2026-12-22_IST_CA_PROGRESS.md).
 - **What changed:** dependency rules `CA_VALIDATION_DEPENDENCY_V1`, commands `plan_corporate_action_validation` (read-only) and `record_corporate_action_validation_checkpoints` (one `settings` row), Load & Validate reusing unchanged local EOD checks, and a Full recheck button. Approval is still rechecked in the backend. No schema change.
 - **Measured (generated dataset, release build, Linux cloud workspace):** 1,000 notices cold 45.903 s, warm 0.257 s, one new quotation 0.343 s. The actual database is not measured.
 - **Backup:** none under `backups/` (Linux cloud workspace). Recovery: Full recheck, delete the checkpoint row, or revert the commit.
@@ -179,7 +188,7 @@
 
 ## Corporate Actions CA-05: rights and demerger verification — 22 December 2026 IST
 
-- **Resume point:** [CA-05](docs/changes/2026-12-22_IST_CA_05.md) is implemented on branch `claude/ca-05-rights-demerger`, stacked on `claude/ca-04-dividend-verification`, as a draft pull request. Not merged. See the [progress table](docs/changes/2026-12-22_IST_CA_PROGRESS.md).
+- **Resume point:** [CA-05](docs/changes/2026-12-22_IST_CA_05.md) is merged on `main @ 30812a73` ([PR #315](https://github.com/dhamnaik-lab/Eod-Charting-Platform/pull/315), 22 December 2026). See the [progress table](docs/changes/2026-12-22_IST_CA_PROGRESS.md).
 - **What changed:** rules `CA_RIGHTS_TERMS_V1` and `CA_DEMERGER_EVIDENCE_V1`, a query-only reader, optional `rightsVerification` and `demergerVerification` on the exact-ID read shown in Details, and the read-only command `preview_corporate_action_official_terms`. A premium alone never establishes a rights issue price. A demerger factor is proposed only from an official cost split; a saved factor is shown and never rewritten. No schema change, nothing stored.
 - **Backup:** none under `backups/` (Linux cloud workspace). Recovery: revert the commit.
 - **Checks:** on the pull request.
@@ -188,7 +197,7 @@
 
 ## Corporate Actions CA-04: dividend verification framework — 22 December 2026 IST
 
-- **Resume point:** [CA-04](docs/changes/2026-12-22_IST_CA_04.md) is implemented on branch `claude/ca-04-dividend-verification`, stacked on `claude/ca-03-resilient-sync`, as a draft pull request. Not merged. See the [progress table](docs/changes/2026-12-22_IST_CA_PROGRESS.md).
+- **Resume point:** [CA-04](docs/changes/2026-12-22_IST_CA_04.md) is merged on `main @ b0b1abbb` ([PR #314](https://github.com/dhamnaik-lab/Eod-Charting-Platform/pull/314), 22 December 2026). See the [progress table](docs/changes/2026-12-22_IST_CA_PROGRESS.md).
 - **What changed:** read-only rules `CA_DIVIDEND_ELIGIBILITY_V1` with separate NSE and BSE functions, a query-only reader, and an optional `dividendEvaluation` on the exact-ID read shown in Details. B1 deferral is unchanged: both routes are disabled and nothing is ever eligible. No schema change, nothing stored.
 - **Backup:** none under `backups/` (Linux cloud workspace). Recovery: revert the commit.
 - **Checks:** on the pull request.
@@ -197,7 +206,7 @@
 
 ## Corporate Actions CA-03: resilient adjusted synchronization — 22 December 2026 IST
 
-- **Resume point:** [CA-03](docs/changes/2026-12-22_IST_CA_03.md) is implemented on branch `claude/ca-03-resilient-sync`, stacked on `claude/ca-02c-mixed-history`, as a draft pull request. Not merged. See the [progress table](docs/changes/2026-12-22_IST_CA_PROGRESS.md).
+- **Resume point:** [CA-03](docs/changes/2026-12-22_IST_CA_03.md) is merged on `main @ a81244f6` ([PR #313](https://github.com/dhamnaik-lab/Eod-Charting-Platform/pull/313), 22 December 2026). See the [progress table](docs/changes/2026-12-22_IST_CA_PROGRESS.md).
 - **What changed:** the adjusted sync classifies each error (shared fault stops the run, a blocked or failed instrument is skipped alone), reports every count, includes the CA-02C routing version in freshness, records failed refreshes for a retry that repeats no approval, and keeps leftover files when a run is incomplete. New commands `retry_adjusted_eod_refresh` and `get_adjusted_eod_coverage`. Two bounded `settings` rows, no schema change. Raw `.eod` files, the ledger and receipts are not written.
 - **Backup:** none under `backups/` (Linux cloud workspace). Recovery: run sync again, or revert the commit.
 - **Checks:** on the pull request. Whole backend and renderer suites were run.
@@ -206,7 +215,7 @@
 
 ## Corporate Actions CA-02C: mixed price files and date-by-date ownership — 22 December 2026 IST
 
-- **Resume point:** [CA-02C](docs/changes/2026-12-22_IST_CA_02C.md) is implemented on branch `claude/ca-02c-mixed-history`, stacked on `claude/ca-02b-price-window`, as a draft pull request. Not merged. See the [progress table](docs/changes/2026-12-22_IST_CA_PROGRESS.md).
+- **Resume point:** [CA-02C](docs/changes/2026-12-22_IST_CA_02C.md) is merged on `main @ 803ca61a` ([PR #312](https://github.com/dhamnaik-lab/Eod-Charting-Platform/pull/312), 22 December 2026). See the [progress table](docs/changes/2026-12-22_IST_CA_PROGRESS.md).
 - **What changed:** rules `CA_MIXED_HISTORY_V1`, three commands (preview, apply map, remove map) and a reviewed read-time date mapping in the shared price reader. The mapping is one `settings` row; raw `.eod` files are never written; with no mapping the reader behaves exactly as before, including the fail-closed conflict error.
 - **Backup:** none under `backups/` (Linux cloud workspace). Recovery: remove the mapping row or revert the commit.
 - **Checks:** on the pull request. The whole backend suite was run because `eod_data.rs` changed.
@@ -215,7 +224,7 @@
 
 ## Corporate Actions CA-02B: historical price-window resolution — 22 December 2026 IST
 
-- **Resume point:** [CA-02B](docs/changes/2026-12-22_IST_CA_02B.md) is implemented on branch `claude/ca-02b-price-window` as a draft pull request against `main`. Not merged. The owner asked for CA-02B through CA-07 as separate draft pull requests; the [progress table and continuation steps](docs/changes/2026-12-22_IST_CA_PROGRESS.md) track all of them.
+- **Resume point:** [CA-02B](docs/changes/2026-12-22_IST_CA_02B.md) is merged on `main @ 1dc59d14` ([PR #311](https://github.com/dhamnaik-lab/Eod-Charting-Platform/pull/311), 22 December 2026). The owner asked for CA-02B through CA-07 as separate draft pull requests; the [progress table and continuation steps](docs/changes/2026-12-22_IST_CA_PROGRESS.md) track all of them.
 - **What changed:** pure rules `CA_EVENT_PRICE_WINDOW_V1` ([event_price_window.rs](crates/eod-plugin-india-ca/src/event_price_window.rs)), a read-only [price-window reader](src-tauri-shell/src/database/corporate_action_imports/event_price_window.rs), and retained BSE identity-master captures as proof for their capture date in the CA-02A reader. The exact-ID read adds `eventPriceWindow`. No schema change, nothing stored, raw `.eod` files read only, no effect on Ready, receipts, A1 or B1.
 - **Backup:** none under `backups/` (Linux cloud workspace). Recovery is to revert the CA-02B commit.
 - **Checks (Linux, direct Cargo):** Rustfmt check PASS; India plugin suite PASS (112, 7 new); `corporate_action_imports::` PASS (616, 18 ignored); Corporate Actions Vitest and renderer typecheck PASS.
@@ -432,7 +441,7 @@
 
 ## Corporate Actions CA-02A: event-date identity evidence and verification — 21 December 2026 IST
 
-- **Resume point:** [CA-02A](docs/changes/2026-12-21_IST_CA_02A.md) is implemented on branch `claude/ca-02a-event-date-identity` as a draft pull request against `main`. It is not merged. Merging needs the owner's approval.
+- **Resume point:** [CA-02A](docs/changes/2026-12-21_IST_CA_02A.md) is merged on `main @ 061231f3` ([PR #309](https://github.com/dhamnaik-lab/Eod-Charting-Platform/pull/309), 21 December 2026).
 - **What changed:** new pure India-plugin rules `CA_EVENT_DATE_IDENTITY_V1` ([event_date_identity.rs](crates/eod-plugin-india-ca/src/event_date_identity.rs)) and a query-only [database reader](src-tauri-shell/src/database/corporate_action_imports/event_date_identity.rs). The exact-ID read `get_corporate_action_imports_by_ids` now also returns `eventDateIdentity`. The CA-01 `decision`, list read, historical report, receipts, Ready gating, A1 and B1 are unchanged. No schema change, no stored result, no fetch, no approval, no identity change.
 - **Outcomes:** Verified, Missing evidence, Ambiguous, Conflicting, Unverified transition, Security-class mismatch, Settlement-series mismatch. Each carries blockers, evidence examined, missing evidence, responsible party, next action and retry trigger. Price availability and financial eligibility stay `NOT_ASSESSED`.
 - **Paths:** the two new modules, `crates/eod-plugin-india-ca/src/event_date_identity/tests.rs`, `crates/eod-plugin-india-ca/src/lib.rs`, `src-tauri-shell/src/database/corporate_action_imports.rs`, `src-tauri-shell/src/database/corporate_action_imports/import_decision.rs`, `src/types/desktop.ts`, `src/plugins/india-ca/corporateActions/workspace/importDecision.tsx` and its test.
