@@ -603,6 +603,18 @@ fn format_locale_en_in(value: f64) -> String {
     }
 }
 
+/// Only 252 bars are 52 weeks; with fewer the text names the bars that were compared.
+/// Kept identical to `describeYearExtreme` in `dailyMarketScanners.ts`.
+fn describe_year_extreme(side: &str, value: f64, period: usize, extreme: f64) -> String {
+    let value = format_js_number(value);
+    let extreme = format_js_number(extreme);
+    if period < FIFTY_TWO_WEEK_MAX_BARS {
+        format!("Session {side} ({value}) hit the {period}-bar {side} of {extreme}; under 52 weeks of bars were read")
+    } else {
+        format!("Session {side} ({value}) hit the 252-bar (52-week) {side} of {extreme}")
+    }
+}
+
 fn build_daily_market_record(
     target: &ScanTarget,
     rule_id: &str,
@@ -782,11 +794,7 @@ pub fn evaluate_daily_market_rule(
             let change_pct = calculate_daily_market_metrics(bars)
                 .map(|metrics| metrics.change_percent)
                 .unwrap_or(0.0);
-            let reason = format!(
-                "Session high ({}) hit the {period}-bar (52-week) high of {}",
-                format_js_number(today.high),
-                format_js_number(max_high)
-            );
+            let reason = describe_year_extreme("high", today.high, period, max_high);
             add_number(&mut values, "close", today.close)?;
             add_number(&mut values, "high_52w", max_high)?;
             add_number(
@@ -829,11 +837,7 @@ pub fn evaluate_daily_market_rule(
             let change_pct = calculate_daily_market_metrics(bars)
                 .map(|metrics| metrics.change_percent)
                 .unwrap_or(0.0);
-            let reason = format!(
-                "Session low ({}) hit the {period}-bar (52-week) low of {}",
-                format_js_number(today.low),
-                format_js_number(min_low)
-            );
+            let reason = describe_year_extreme("low", today.low, period, min_low);
             add_number(&mut values, "close", today.close)?;
             add_number(&mut values, "low_52w", min_low)?;
             add_number(

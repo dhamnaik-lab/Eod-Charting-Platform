@@ -176,7 +176,7 @@ describe('Live-test fixes: ScannerWindow and Alert Manager', () => {
   it('filters the dashboard after alerts and the cache, and keeps the native fallback notice', () => {
     const evaluate = run.indexOf('stageAlertTriggers = evaluatePatternStageEodAlertRules(');
     const store = run.indexOf('await storeScannedPatternResults(');
-    const outcome = run.indexOf('const summary = showDailyScanOutcome(finalResults, allAlertTriggers.length, output.cancelled);');
+    const outcome = run.indexOf('const summary = showDailyScanOutcome(finalResults, allAlertTriggers.length, output.cancelled, behind.summary);');
     expect(evaluate).toBeGreaterThan(-1);
     expect(store).toBeGreaterThan(evaluate);
     expect(outcome).toBeGreaterThan(store);

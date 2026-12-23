@@ -4,7 +4,7 @@ import type { ScannerRunTarget } from './types';
 
 export const DEFAULT_LOOKBACK_BARS = 800;
 export const MIN_LOOKBACK_BARS = 20;
-export const DEFAULT_MAX_SYMBOLS = 50;
+export const DEFAULT_MAX_SYMBOLS = 500;
 
 export type ScannerLookbackBars = number | null;
 export type ScannerSearchMode = 'latest' | 'historical';

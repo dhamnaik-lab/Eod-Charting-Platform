@@ -863,7 +863,7 @@ function reversalDefinition(
       indiaContext,
     },
     eodSafetyNotes: 'Uses completed daily bars only.',
-    limitations: 'First implementation uses deterministic pivot/level rules and does not draw the pattern on chart.',
+    limitations: 'Uses fixed pivot and level rules. Show on a result draws the pattern on the chart.',
     implementationStatus: 'ready_for_engine',
   };
 }
@@ -901,7 +901,7 @@ function structureDefinition(
       indiaContext,
     },
     eodSafetyNotes: 'Uses completed daily bars only.',
-    limitations: 'First implementation uses deterministic pivot/level rules and does not draw the pattern on chart.',
+    limitations: 'Uses fixed pivot and level rules. Show on a result draws the pattern on the chart.',
     implementationStatus: 'ready_for_engine',
   };
 }
@@ -940,7 +940,7 @@ function complexBaseDefinition(
       indiaContext,
     },
     eodSafetyNotes: 'Uses completed daily bars only.',
-    limitations: 'First implementation uses deterministic pivot/shape rules and does not draw the pattern on chart.',
+    limitations: 'Uses fixed pivot and shape rules. Show on a result draws the pattern on the chart.',
     implementationStatus: 'ready_for_engine',
   };
 }

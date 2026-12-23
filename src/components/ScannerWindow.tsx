@@ -19,6 +19,7 @@ import {
   readExchangeChoices,
   scannerExchange,
   subscribeAppSettingsChanges,
+  updateAppSettings,
   writeAppSettings,
 } from '@/features/app/appSettingsService';
 import { findSavedPatternSet, SAVED_PATTERN_SET_ID_PREFIX, type SavedPatternSet } from '@/features/scanner/patternSets';
@@ -46,10 +47,23 @@ import {
   formatAlertScanCoverage,
   mergeAlertScanOutputs,
   planAlertScan,
+  selectCheckedAlertRules,
   type AlertScanPass,
 } from '@/features/alerts/alertScanPlan';
 import { getIndicatorCatalogItemByKind } from '@/indicators/catalog';
 import { checkLineAlertsBeyondLookback } from '@/features/alerts/lineAlertHistory';
+import {
+  describeSkippedAlertDays,
+  recordCheckedAlerts,
+  type AlertCheckScope,
+} from '@/features/alerts/alertCheckLog';
+import {
+  describeSymbolCut,
+  describeTargetsBehind,
+  readScanSessions,
+  type ExchangeSessions,
+} from '@/features/scanner/scanSessions';
+import { rankDailyMarketResults } from '@/plugins/scanner/dailyMarketScanners';
 import { getActiveChartTab, useChartStore } from '@/store/chartStore';
 import { timeframeToShowDailyResult } from '@/features/charts/intradayChartToolRules';
 import { useUiStore } from '@/store/uiStore';
@@ -187,6 +201,9 @@ import { MarketMoversFullView } from '@/features/marketMovers/MarketMoversFullVi
 import { DismissibleDetails } from '@/components/DismissibleDetails';
 
 const SCANNER_WINDOW_ID = 'scanner-window';
+/** The rule behind Win %, shown beside the number (lifecycle.ts decides the outcome). */
+const WIN_RATE_RULE =
+  'A loss needs a close beyond the stop, or the stop and the target on the same day. A day that only touches the stop is not a loss, so a real stop order would have lost more often. Stocks that are no longer listed are not in the numbers.';
 
 type UniverseSource = 'active-chart' | 'symbol-list' | 'watchlists';
 type ResultFamilyFilter = 'all' | 'core' | 'gap' | 'reversal' | 'continuation' | 'neutral-bilateral';
@@ -417,7 +434,7 @@ export function ScannerWindow() {
   );
   const displayedResults = useMemo(() => {
     if (formulaResults) return results;
-    const baseFiltered = filterScannerResults(results, scannerDefinitionById, {
+    const baseFiltered = filterScannerResults(rankDailyMarketResults(results), scannerDefinitionById, {
       familyFilter,
       directionFilter,
       lifecycleStageFilter,
@@ -1334,6 +1351,17 @@ export function ScannerWindow() {
     });
   };
 
+  /** Tells two scans apart by the symbols they covered, for alerts on any scanned symbol. */
+  const getAlertCheckScope = (kind: 'daily' | 'run'): AlertCheckScope => ({
+    exchange,
+    universe:
+      universeSource === 'active-chart'
+        ? ''
+        : universeSource === 'watchlists'
+          ? `watchlists:${exchange}:${[...selectedWatchlistIds].sort((a, b) => a - b).join(',')}`
+          : `${kind === 'daily' ? 'daily' : `first-${maxSymbols}`}:${exchange}`,
+  });
+
   const handleRun = async (daily?: DailyScanRunSettings) => {
     if (!canRunUniverse || running) return;
     // DS-1: a Daily Scan runs this same pipeline with fixed, simple settings instead of the
@@ -1451,6 +1479,9 @@ export function ScannerWindow() {
       );
       const scannedAt = new Date().toISOString();
       const scanStartedAt = Date.now();
+      // Read beside the scan: which symbols have no bar for the latest session. A scan up to a
+      // chosen date is about that date, so it is not compared with the latest one.
+      const sessionsRead = runToDate ? Promise.resolve(new Map<string, ExchangeSessions>()) : readScanSessions(api, targets);
       let lastProgressStatusAt = 0;
       const shouldCancel = () => cancelRequestedRef.current || databaseGuard.changed;
       // DS-1: after a Daily Scan, show the stage dashboard and chart cards with no filters.
@@ -1458,12 +1489,13 @@ export function ScannerWindow() {
         dailyResults: ScannerResult[],
         alertCount: number,
         cancelled: boolean,
+        behindSummary: string,
       ): string => {
         // Alerts were evaluated and the cache written on the full result list; the quality
         // floor only decides what the dashboard shows.
         const shown = filterDailyScanResults(dailyResults, daily?.quality ?? 'all');
         setResults(shown.results);
-        const summary = formatDailyScanSummary({
+        const outcomeSummary = formatDailyScanSummary({
           symbolCount: targets.length,
           stageCounts: summarizeLifecycleStageCounts(shown.results.filter((result) => Boolean(result.chartPattern))),
           alertCount,
@@ -1474,6 +1506,7 @@ export function ScannerWindow() {
             ? { inactiveCount: dailyUniverse.inactiveCount, activeSince: dailyUniverse.activeSince }
             : {}),
         });
+        const summary = [outcomeSummary, behindSummary].filter(Boolean).join(' ');
         setDailyScanSummary(summary);
         handleResetResultFilters();
         setResultsLayout('cards');
@@ -1515,8 +1548,15 @@ export function ScannerWindow() {
         setResults(reused);
         setActiveAlertReviewTab('latest');
         setActiveSection('results');
+        const behind = describeTargetsBehind(targets, await sessionsRead);
+        if (databaseGuard.changed) {
+          setResults([]);
+          setStatus('Scan cancelled because the active database changed. Results were discarded.');
+          return;
+        }
+        setErrors(behind.warnings);
         const unchangedStatus = `All ${targets.length} symbol${targets.length === 1 ? '' : 's'} unchanged since the last scan; ${reused.length} match${reused.length === 1 ? '' : 'es'} served from the scan cache (check ${cachePlan.lookupMs} ms).`;
-        setStatus(daily ? `${showDailyScanOutcome(reused, 0, false)} ${unchangedStatus}` : unchangedStatus);
+        setStatus(daily ? `${showDailyScanOutcome(reused, 0, false, behind.summary)} ${unchangedStatus}` : [unchangedStatus, behind.summary].filter(Boolean).join(' '));
         return;
       }
       if (cachedResults.length > 0) setResults(cachedResults);
@@ -1710,6 +1750,21 @@ export function ScannerWindow() {
         ...scannerRequest,
         targets: output.cancelled ? [] : targets,
       });
+      const sessions = output.cancelled ? new Map<string, ExchangeSessions>() : await sessionsRead;
+      const behind = describeTargetsBehind(targets, sessions);
+      const symbolCut = daily || output.cancelled ? '' : await describeSymbolCut(api, {
+        universeSource,
+        exchange,
+        maxSymbols,
+      }, targets.length);
+      const checkedAlertRules = selectCheckedAlertRules(settings.eodAlertRules, {
+        targets,
+        scannerIds: runScannerIds,
+        includesChartPatterns: runChartPatternIds.length > 0,
+        unreadTargets: output.unreadTargets,
+        notChecked: lineAlerts.notChecked,
+      });
+      const alertScope = getAlertCheckScope(daily ? 'daily' : 'run');
       if (databaseGuard.changed) {
         setResults([]);
         setStatus('Scan cancelled because the active database changed. Results were discarded.');
@@ -1719,6 +1774,8 @@ export function ScannerWindow() {
         ...finalErrors,
         ...scanSignals.refused,
         ...lineAlerts.notChecked.map(({ rule, reason }) => describeUncheckedAlert(rule, reason)),
+        ...describeSkippedAlertDays(settings, checkedAlertRules, alertScope, sessions),
+        ...behind.warnings,
       ];
       const allAlertTriggers = [...output.alertTriggers, ...lineAlerts.alertTriggers, ...stageAlertTriggers];
       setResults(finalResults);
@@ -1750,9 +1807,12 @@ export function ScannerWindow() {
         setConfiguredAlertRules(nextAlertRules);
         setAlertHistory(nextAlertHistory);
       }
+      if (sessions.size > 0 && checkedAlertRules.length > 0) {
+        await updateAppSettings((latest) => recordCheckedAlerts(latest, checkedAlertRules, alertScope, sessions));
+      }
       if (daily) {
         // The Daily Scan always lands on the stage dashboard; alerts are announced, not opened.
-        const summary = showDailyScanOutcome(finalResults, allAlertTriggers.length, output.cancelled);
+        const summary = showDailyScanOutcome(finalResults, allAlertTriggers.length, output.cancelled, behind.summary);
         // Never hide that the native backend was not used: it explains a slow run.
         const backendNote =
           'backend' in output && output.backend === 'typescript-fallback'
@@ -1772,7 +1832,7 @@ export function ScannerWindow() {
           { ...output, results: finalResults, errors: finalErrors },
           scanTargets.length,
         );
-        setStatus(cacheStatus ? `${completionStatus} ${cacheStatus}` : completionStatus);
+        setStatus([completionStatus, symbolCut, behind.summary, cacheStatus].filter(Boolean).join(' '));
       }
     } catch (error) {
       setStatus(error instanceof Error ? error.message : 'Scanner run failed.');
@@ -1857,6 +1917,10 @@ export function ScannerWindow() {
         setLookbackPreset(getLookbackPresetValue(effectiveAlertLookbackBars));
       }
       const alertPriceBasis = priceBasis;
+      const scannedTargets = passes.flatMap((pass) => pass.targets);
+      const sessionsRead = toDate
+        ? Promise.resolve(new Map<string, ExchangeSessions>())
+        : readScanSessions(api, scannedTargets);
       const scanSignals = selectScannableSignalRules(signalRules, findChartIndicatorName);
       let usesCustomSignals = false;
       const runAlertPass = async (pass: AlertScanPass) => {
@@ -1920,6 +1984,16 @@ export function ScannerWindow() {
         }
       }
       const output = mergeAlertScanOutputs(outputs);
+      const sessions = output.cancelled ? new Map<string, ExchangeSessions>() : await sessionsRead;
+      const behind = describeTargetsBehind(scannedTargets, sessions);
+      const symbolCut = plan.universe && !output.cancelled ? await describeSymbolCut(api, {
+        universeSource,
+        exchange,
+        maxSymbols,
+      }, plan.universe.targets.length) : '';
+      const notCheckedRuleIds = new Set(notChecked.map(({ rule }) => rule.id));
+      const checkedAlertRules = enabledAlertRules.filter((rule) => !notCheckedRuleIds.has(rule.id));
+      const alertScope = getAlertCheckScope('run');
 
       if (databaseGuard.changed) {
         setStatus('Alert scan cancelled because the active database changed. Results were discarded.');
@@ -1931,6 +2005,8 @@ export function ScannerWindow() {
         ...output.errors,
         ...(usesCustomSignals ? scanSignals.refused : []),
         ...notChecked.map(({ rule, reason }) => describeUncheckedAlert(rule, reason)),
+        ...describeSkippedAlertDays(settings, checkedAlertRules, alertScope, sessions),
+        ...behind.warnings,
       ]);
       if (output.alertTriggers.length > 0) {
         // Read settings again so changes made during the scan are not overwritten.
@@ -1954,14 +2030,17 @@ export function ScannerWindow() {
         setConfiguredAlertRules(nextAlertRules);
         setAlertHistory(nextAlertHistory);
       }
+      if (sessions.size > 0 && checkedAlertRules.length > 0) {
+        await updateAppSettings((latest) => recordCheckedAlerts(latest, checkedAlertRules, alertScope, sessions));
+      }
       setActiveSection('alerts');
       const summary = formatAlertScanCompletionStatus(output, symbolCount);
       const coverage = formatAlertScanCoverage({
         enabledRuleCount: enabledAlertRules.length,
-        notCheckedRuleIds: new Set(notChecked.map(({ rule }) => rule.id)),
+        notCheckedRuleIds,
         ownSymbolCount: plan.ownSymbols?.targets.length ?? 0,
       });
-      setStatus(output.cancelled ? summary : `${summary} ${coverage}`);
+      setStatus(output.cancelled ? summary : [summary, coverage, symbolCut, behind.summary].filter(Boolean).join(' '));
     } catch (error) {
       setStatus(error instanceof Error ? error.message : 'Alert scan failed.');
     } finally {
@@ -3151,7 +3230,7 @@ export function ScannerWindow() {
                         </select>
                       </label>
                     ) : null}
-                    <label style={compactFilterFieldStyle}>
+                    <label style={compactFilterFieldStyle} title="Hides results with a lower score. Results without a score stay listed.">
                       <span style={labelStyle}>Min Score</span>
                       <input
                         type="number"
@@ -3406,7 +3485,7 @@ export function ScannerWindow() {
                               <th style={statsThNumStyle}>Loss</th>
                               <th style={statsThNumStyle}>Exp</th>
                               <th style={statsThNumStyle}>Open</th>
-                              <th style={statsThNumStyle}>Win %</th>
+                              <th style={statsThNumStyle} title={WIN_RATE_RULE}>Win %</th>
                               <th style={statsThNumStyle}>Avg Bars</th>
                               {DEFAULT_OUTCOME_FORWARD_HORIZONS.map((h) => (
                                 <th key={h} style={statsThNumStyle}>{`${h}d`}</th>
@@ -3499,7 +3578,7 @@ export function ScannerWindow() {
                                     <th style={statsThNumStyle}>Total</th>
                                     <th style={statsThNumStyle}>Win</th>
                                     <th style={statsThNumStyle}>Loss</th>
-                                    <th style={statsThNumStyle}>Win %</th>
+                                    <th style={statsThNumStyle} title={WIN_RATE_RULE}>Win %</th>
                                     <th style={statsThNumStyle}>5d</th>
                                     <th style={statsThNumStyle}>20d</th>
                                     <th style={statsThNumStyle}>MFE</th>
@@ -3531,7 +3610,7 @@ export function ScannerWindow() {
                                     <th style={statsThNumStyle}>Total</th>
                                     <th style={statsThNumStyle}>Win</th>
                                     <th style={statsThNumStyle}>Loss</th>
-                                    <th style={statsThNumStyle}>Win %</th>
+                                    <th style={statsThNumStyle} title={WIN_RATE_RULE}>Win %</th>
                                     <th style={statsThNumStyle}>5d</th>
                                     <th style={statsThNumStyle}>20d</th>
                                     <th style={statsThNumStyle}>MFE</th>
@@ -3558,7 +3637,7 @@ export function ScannerWindow() {
                           </div>
                         ) : null}
                         <div style={{ marginTop: 6, fontSize: 11, color: 'var(--text-dim)' }}>
-                          Win % = Win / (Win + Loss) over resolved trades only; Expired and Open (active/developing/un-evaluated) episodes are tracked separately and incomplete forward windows are excluded.
+                          Win % = Win / (Win + Loss) over resolved trades only; Expired and Open (active/developing/un-evaluated) episodes are tracked separately and incomplete forward windows are excluded. {WIN_RATE_RULE}
                         </div>
                       </div>
                     ) : (
@@ -3577,10 +3656,22 @@ export function ScannerWindow() {
                   </button>
                   {warningsExpanded ? (
                     <div style={warningListStyle}>
-                      {errors.slice(0, 12).map((error) => (
-                        <div key={error}>{error}</div>
+                      <button
+                        type="button"
+                        style={linkButtonStyle}
+                        data-testid="scanner-copy-warnings"
+                        onClick={() => {
+                          navigator.clipboard.writeText(errors.join('\n')).then(
+                            () => addToast('Data warnings copied.', 'success', 'Scanner'),
+                            () => addToast('The data warnings could not be copied.', 'error', 'Scanner'),
+                          );
+                        }}
+                      >
+                        Copy all
+                      </button>
+                      {errors.map((error, index) => (
+                        <div key={`${index}:${error}`}>{error}</div>
                       ))}
-                      {errors.length > 12 ? <div>{errors.length - 12} more warnings hidden.</div> : null}
                     </div>
                   ) : null}
                 </div>
@@ -4494,8 +4585,9 @@ function filterScannerResults(
     if (options.familyFilter !== 'all' && options.familyFilter !== family) return false;
     if (options.directionFilter !== 'all' && result.direction !== options.directionFilter) return false;
     if (options.lifecycleStageFilter && !matchesLifecycleStageFilter(result, options.lifecycleStageFilter)) return false;
-    const effectiveScore = result.chartPattern?.qualityScore ?? result.score ?? 0;
-    if (effectiveScore < options.minScore) return false;
+    // Core and daily market rows have no score, so a score filter says nothing about them.
+    const effectiveScore = result.chartPattern?.qualityScore ?? result.score;
+    if (typeof effectiveScore === 'number' && effectiveScore < options.minScore) return false;
     if (recentCutoff && result.date < recentCutoff) return false;
     return true;
   });
@@ -5194,6 +5286,8 @@ const warningToggleStyle: React.CSSProperties = {
 
 const warningListStyle: React.CSSProperties = {
   marginTop: 8,
+  maxHeight: 220,
+  overflowY: 'auto',
   color: 'var(--red-text)',
 };
 

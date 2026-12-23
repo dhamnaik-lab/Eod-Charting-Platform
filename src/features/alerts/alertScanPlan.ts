@@ -90,6 +90,30 @@ export function findRulesOnUnreadSymbols(
   });
 }
 
+/** The enabled rules that a Daily Scan or a Run really evaluated, for the record of checked days. */
+export function selectCheckedAlertRules(
+  rules: readonly EodAlertRule[],
+  scan: {
+    targets: readonly ScannerRunTarget[];
+    scannerIds: readonly string[];
+    includesChartPatterns: boolean;
+    unreadTargets: ScannerRunOutput['unreadTargets'];
+    notChecked: AlertScanPlan['notChecked'];
+  },
+): EodAlertRule[] {
+  const targetKeys = new Set(scan.targets.map((target) => keyOf(target.exchange, target.symbol)));
+  const missed = new Set(
+    [...findRulesOnUnreadSymbols(rules, scan.unreadTargets), ...scan.notChecked].map(({ rule }) => rule.id),
+  );
+  return rules.filter((rule) => {
+    if (!rule.enabled || missed.has(rule.id)) return false;
+    if (rule.conditionType === 'drawing' && rule.drawingStatus === 'missing') return false;
+    if (rule.conditionType === 'pattern_stage' && !scan.includesChartPatterns) return false;
+    if (rule.conditionType === 'scanner_match' && rule.scannerId && !scan.scannerIds.includes(rule.scannerId)) return false;
+    return rule.scope === 'any-scanned-symbol' || targetKeys.has(keyOf(rule.exchange, rule.symbol));
+  });
+}
+
 /** One outcome for the status line. A TypeScript fallback in either pass is kept visible. */
 export function mergeAlertScanOutputs(
   outputs: ReadonlyArray<ScannerRunOutput | NativeScannerRunOutcome>,

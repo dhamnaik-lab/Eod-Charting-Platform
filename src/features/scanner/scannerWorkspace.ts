@@ -1,3 +1,4 @@
+import { DEFAULT_LOOKBACK_BARS, MIN_LOOKBACK_BARS } from '@/features/scanner/scannerRunConfig';
 import { normalizeSavedPatternSets, type SavedPatternSet } from '@/features/scanner/patternSets';
 
 export const SCANNER_WORKSPACE_VERSION = 1;
@@ -195,7 +196,7 @@ export function normalizeScannerWorkspaceConfig(value: unknown, defaults: Scanne
     value.lookbackBars === null
       ? null
       : typeof value.lookbackBars === 'number'
-        ? normalizePositiveInteger(value.lookbackBars, defaults.lookbackBars ?? 800, 2)
+        ? normalizePositiveInteger(value.lookbackBars, defaults.lookbackBars ?? DEFAULT_LOOKBACK_BARS, MIN_LOOKBACK_BARS)
         : defaults.lookbackBars;
   const searchMode: ScannerWorkspaceSearchMode = isOneOf(value.searchMode, ['latest', 'historical'])
     ? value.searchMode
