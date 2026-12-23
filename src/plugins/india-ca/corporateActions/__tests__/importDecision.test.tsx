@@ -266,7 +266,7 @@ describe('CA-05 rights and demerger details', () => {
     const row = split();
     expect(renderToStaticMarkup(<RightsVerificationDetails row={row} />)).toBe('');
     row.rightsVerification = {
-      rulesVersion: 'CA_RIGHTS_TERMS_V1', status: 'PREMIUM_ONLY', primaryReason: 'RIGHTS_PREMIUM_ONLY',
+      rulesVersion: 'CA_RIGHTS_TERMS_V2', status: 'PREMIUM_ONLY', primaryReason: 'RIGHTS_PREMIUM_ONLY',
       explanation: 'The notice gives a premium. The full issue price still needs verification.',
       nextAction: 'View official terms and confirm the full issue price (face value plus premium).',
       blockers: ['PREMIUM_ONLY', 'MIXED_TERMS'],
@@ -285,10 +285,45 @@ describe('CA-05 rights and demerger details', () => {
     }
   });
 
+  it('shows proposed terms with their source and says they are not saved', () => {
+    const row = split();
+    const verification = (proposal: NonNullable<CorporateActionImportRow['rightsVerification']>['proposal']) => {
+      row.rightsVerification = {
+        rulesVersion: 'CA_RIGHTS_TERMS_V2', status: 'PREMIUM_ONLY', primaryReason: 'RIGHTS_PREMIUM_ONLY',
+        explanation: 'The notice does not state the full issue price.', nextAction: 'Review the proposed terms.',
+        blockers: ['PREMIUM_ONLY'],
+        sourceTerms: {
+          newShares: 1, heldShares: 4, ratioDirectionExplicit: false, statedPremium: 70, statedFaceValue: null,
+          statedIssuePrice: null, establishedIssuePrice: null, issuePriceBasis: 'NOT_ESTABLISHED',
+          partlyPaidWording: false, otherComponents: [],
+        },
+        terp: null, proposal, termsSupportApproval: false, financialEligibility: 'NOT_ASSESSED', fingerprint: 'f'.repeat(64),
+      };
+      return renderToStaticMarkup(<RightsVerificationDetails row={row} />);
+    };
+    const calculation = { cumPrice: 100, cumPriceDate: '2026-03-20', issuePrice: 80, newShares: 1, heldShares: 4, terp: 96,
+      priceFactor: 0.96, formula: '(4 × 100 + 1 × 80) ÷ (4 + 1) = 96.0000; price factor 0.960000' };
+    const list = { value: 10, source: 'SECURITIES_LIST' as const, reference: 'list.csv', evidenceDate: '2026-11-03' };
+    const html = verification({ faceValues: [list], issuePrice: 80, calculation, priorCloseVerified: false,
+      exDateOpen: 97, priceDifferencePercent: 1.04, agreesWithExDatePrice: true });
+    for (const text of ['Rights terms · On hold', 'Proposed by the application · not saved', 'Not established',
+      'Rs 10 · official securities list, current value · list.csv · 2026-11-03', 'Rs 80 · face value plus premium',
+      'close of 2026-03-20 (local bar, not verified)', '1.0% from the calculated price', 'does not prove it']) {
+      expect(html).toContain(text);
+    }
+    expect(html).not.toContain('No theoretical ex-rights price is shown');
+    expect(verification({ faceValues: [list], issuePrice: 80, calculation, priorCloseVerified: false,
+      exDateOpen: 60, priceDifferencePercent: -37.5, agreesWithExDatePrice: false })).toContain('does not confirm the proposal');
+    const conflict = verification({ faceValues: [list, { ...list, value: 2 }], issuePrice: null, calculation: null,
+      priorCloseVerified: false, exDateOpen: null, priceDifferencePercent: null, agreesWithExDatePrice: null });
+    expect(conflict).toContain('None. The sources disagree.');
+    expect(conflict).toContain('Rs 2 ·');
+  });
+
   it('shows the theoretical ex-rights calculation when terms are verified', () => {
     const row = split();
     row.rightsVerification = {
-      rulesVersion: 'CA_RIGHTS_TERMS_V1', status: 'TERMS_VERIFIED', primaryReason: 'RIGHTS_TERMS_VERIFIED',
+      rulesVersion: 'CA_RIGHTS_TERMS_V2', status: 'TERMS_VERIFIED', primaryReason: 'RIGHTS_TERMS_VERIFIED',
       explanation: 'The ratio and the full issue price are established, and the theoretical ex-rights price can be reproduced.',
       nextAction: 'Review the calculation. Approval stays an explicit owner action.', blockers: [],
       sourceTerms: {

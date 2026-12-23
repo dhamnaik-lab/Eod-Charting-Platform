@@ -212,7 +212,9 @@ export function guidedException(row: CorporateActionImportRow, context: GuidedCo
   if (rights && rights.status !== 'TERMS_VERIFIED') {
     return {
       ...base, situation: 'RIGHTS_TERMS',
-      title: rights.status === 'PREMIUM_ONLY'
+      title: rights.proposal?.issuePrice != null
+        ? `The application proposes a full issue price of Rs ${rights.proposal.issuePrice} for ${who}. It is not saved.`
+        : rights.status === 'PREMIUM_ONLY'
         ? 'The notice gives a premium. The full issue price still needs verification.'
         : `Rights terms for ${who} are incomplete.`,
       blocker: rights.explanation,
