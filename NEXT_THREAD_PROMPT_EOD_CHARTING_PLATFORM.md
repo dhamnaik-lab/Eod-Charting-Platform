@@ -6,6 +6,12 @@
   1. Merge; the owner rebuilds.
   2. One daily update in the application: it completes first, then the download window counts the adjusted refresh.
 
+## Tests: gap in the child-process lock fence (PR #341) — 23 December 2026 IST
+
+- **Completed:** merged on `main @ 7ed17b56` ([PR #341](https://github.com/dhamnaik-lab/Eod-Charting-Platform/pull/341)). See the [change record](docs/changes/2026-12-23_IST_TEST_SPAWN_FENCE_GAP.md).
+- **Running:** nothing.
+- **Next:** nothing planned. Investigate again only if a false `CANONICAL_PRICE_STORE_BUSY` returns on Linux CI.
+
 ## CI: Apple Silicon check runs after merge — 23 December 2026 IST
 
 - **Completed:** pull requests no longer wait for a macOS arm64 runner. See the [change record](docs/changes/2026-12-23_IST_CI_MACOS_ARM64_AFTER_MERGE.md).
