@@ -75,7 +75,7 @@
 - **New storage:** the folder `<db>/intraday/live_log/` and the table `intraday_feed_gaps`. An older version of the app ignores both.
 - **Backup:** none under `backups/` (Linux cloud workspace). Recovery: save the waiting ticks, then revert the commit.
 - **Checks:** typecheck and all renderer tests PASS. All Rust tests PASS but one that expects Windows paths and cannot pass on Linux. No Windows run.
-- **Remaining acceptance:** the seven Windows checks in the change record.
+- **Remaining acceptance:** none. The owner's Windows checks for this phase (18 to 24 of the hand-over file) pass on `e499319` (23 December).
 
 ## Scanner Phase 4: one daily bar for every scan — 22 December 2026 IST
 
