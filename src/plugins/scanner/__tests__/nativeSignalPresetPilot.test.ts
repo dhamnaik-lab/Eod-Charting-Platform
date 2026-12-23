@@ -4,6 +4,7 @@ import {
   NATIVE_SCAN_CONTRACT_VERSION,
   NATIVE_SIGNAL_PRESET_IDS,
   type NativeScanCountsV1,
+  type NativeScanDiagnosticV1,
   type NativeScanMatchV1,
   type NativeScanRequestV1,
   type NativeScannerCapabilitiesV1,
@@ -74,8 +75,8 @@ function harness(options: Partial<Options> = {}) {
   });
   const batch = (matches: NativeScanMatchV1[], sequence = nextSequence++) =>
     handlers.onMatches?.({ ...event(sequence), matches });
-  const complete = (counts: NativeScanCountsV1, sequence = nextSequence++) =>
-    handlers.onComplete?.({ ...event(sequence), cancelled: false, durationMs: 1, counts, diagnostics: [] });
+  const complete = (counts: NativeScanCountsV1, sequence = nextSequence++, diagnostics: NativeScanDiagnosticV1[] = []) =>
+    handlers.onComplete?.({ ...event(sequence), cancelled: false, durationMs: 1, counts, diagnostics });
   const run = () => runNativeOrTypeScriptScannerBatch({
     targets: [sample.target], scannerIds: [golden], lookbackBars: 51, evaluateHistory: false,
     toDate: sample.asOfDate, alertRules: [], expectedDatabasePath: '/fixture',
@@ -137,6 +138,22 @@ describe('WP-04 native preset opt-in pilot', () => {
     expect(output.results).toEqual([{ ...expected, generatedAt: expect.any(String) }]);
     expect(Object.keys(output.results[0]!.values!)).toEqual(Object.keys(expected.values!));
     expect(test.publish).toHaveBeenCalledOnce();
+  });
+
+  it.each([
+    { label: 'no bar', text: 'has no completed bars at or before the requested window start.', native: true },
+    { label: 'one bar', text: 'has 1 completed bar(s); no selected rule can be evaluated yet (shortest needs 2).', native: true },
+    { label: 'another shortage', text: 'has 2 completed bar(s); no selected rule has enough warm-up data.', native: false },
+  ])('handles a target skipped for $label (native result kept: $native)', async ({ text, native }) => {
+    const key = `${sample.target.exchange}:${sample.target.symbol}`;
+    const test = harness();
+    test.onStart(() => test.complete({ ...noMatch, noMatch: 0, skipped: 1 }, undefined, [
+      { code: 'target-skipped', target: sample.target, message: `${key} ${text}` },
+    ]));
+    const output = await test.run();
+    expect(output.backend).toBe(native ? 'native' : 'typescript-fallback');
+    expect(test.fallback).toHaveBeenCalledTimes(native ? 0 : 1);
+    if (native) expect(output.errors).toEqual([`${key} has fewer than 2 completed bars.`]);
   });
 
   it.each([
