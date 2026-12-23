@@ -95,7 +95,6 @@ describe('SA-1 Fix 5: one compact Results toolbar', () => {
     const source = scannerSource();
     expect(source).toContain('const [patternMapPanelOpen, setPatternMapPanelOpen] = useState(false);');
     expect(source).toContain('const [patternStatsExpanded, setPatternStatsExpanded] = useState(false);');
-    expect(source).toContain('const [warningsExpanded, setWarningsExpanded] = useState(false);');
 
     const toolbarStart = source.indexOf('data-testid="scanner-results-toolbar"');
     const toolsRow = source.indexOf('<div style={resultsToolsRowStyle}>');
@@ -110,7 +109,6 @@ describe('SA-1 Fix 5: one compact Results toolbar', () => {
       'scanner-reset-filters-button',
       'scanner-pattern-map-toggle',
       'scanner-statistics-toggle',
-      'scanner-data-warnings-badge',
       'scanner-price-basis-label',
     ]) {
       expect(toolbar, id).toContain(`data-testid="${id}"`);
@@ -120,7 +118,8 @@ describe('SA-1 Fix 5: one compact Results toolbar', () => {
     // The panels open below the toolbar only when toggled.
     expect(source).toContain('{patternMapPanelOpen && historicalPatternResultCount > 0 ? (');
     expect(source).toContain('{patternStatsExpanded && chartPatternResults.length > 0 ? (');
-    expect(source).toContain('{errors.length > 0 && warningsExpanded ? (');
+    // The data warnings have a section of their own; only a button stays here.
+    expect(toolbar).toContain("renderWarningsButton('scanner-data-warnings-badge')");
     const map = source.indexOf('data-testid="scanner-historical-pattern-map"');
     const stats = source.indexOf('data-testid="scanner-pattern-outcome-stats"');
     expect(map).toBeGreaterThan(toolsRow);

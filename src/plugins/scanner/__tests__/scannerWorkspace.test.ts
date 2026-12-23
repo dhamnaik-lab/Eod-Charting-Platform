@@ -32,6 +32,7 @@ describe('scannerWorkspace normalization', () => {
 
     const normalized = normalizeScannerWorkspaceConfig(raw, DEFAULT_CONFIG);
     expect(normalized.activeSection).toBe('market-movers');
+    expect(normalizeScannerWorkspaceConfig({ activeSection: 'warnings' }, DEFAULT_CONFIG).activeSection).toBe('warnings');
   });
 
   it('reverts invalid activeSection to default', () => {

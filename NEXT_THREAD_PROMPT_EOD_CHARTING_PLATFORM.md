@@ -1,3 +1,9 @@
+## Scanner: a Warnings section of its own — 23 December 2026 IST
+
+- **Completed:** code and tests on branch `claude/scanner-warnings-tab` ([change record](docs/changes/2026-12-23_IST_SCN_WARNINGS_TAB.md)).
+- **Running:** nothing.
+- **Next:** merge pull request 340 first, then open the pull request for this branch, build, and do its two Windows checks.
+
 ## Scanner: alert scan status and one signal scan instead of two — 23 December 2026 IST
 
 - **Completed:** code and tests on branch `claude/scanner-alert-status-signal-rerun-47e06a`; typecheck and focused tests passed ([change record](docs/changes/2026-12-23_IST_SCN_ALERT_STATUS_AND_SIGNAL_RERUN.md)).

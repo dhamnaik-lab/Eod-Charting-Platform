@@ -250,7 +250,8 @@ describe('NS-R2 opt-in core OHLCV native latest-only routing', () => {
 
       const status = formatScannerCompletionStatus(outcome, 1);
       if (barCount < 2) {
-        expect(status).toContain('Native scan (incomplete)');
+        // Too few bars is a complete answer.
+        expect(status).toContain('Native scan: ');
         expect(status).toContain('1 skipped');
         expect(status).toContain('1 diagnostic');
         expect(status).not.toContain('1 failed');
