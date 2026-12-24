@@ -31,6 +31,12 @@ import type {
   LiveFeedStatus,
   SaveWaitingTicksResult,
   StartLiveReplayInput,
+  IntradayScanInput,
+  IntradayScanProgress,
+  IntradayScanReport,
+  LiveScanEnd,
+  LiveScanUpdate,
+  StopIntradayScanResult,
   DeleteIntradayDataInput,
   DeleteIntradayDataResult,
   IntradayHistoryInput,
@@ -89,6 +95,12 @@ function buildEodCacheKey(input: EodDataInput): string {
     input.binaryTransport ?? '',
     input.historyPage ? JSON.stringify([input.historyPage.version, input.historyPage.limit, input.historyPage.before]) : '',
   ].join('|');
+}
+
+/** Scanner phases 7 and 10: the fields the stored scan and the live scan share. */
+function intradayScanRulesForBridge(input: IntradayScanInput): IntradayScanInput {
+  const { version, timeFrame, rules, openingRangeMinutes, volumeFactorPercent, volumeAverageBars } = input;
+  return { version, timeFrame, rules, openingRangeMinutes, volumeFactorPercent, volumeAverageBars };
 }
 
 /** IEOD-01 I6: the fields of the Intraday settings contract, and no other. */
@@ -214,6 +226,26 @@ function parseEventPayload<T>(event: TauriEvent<T> | T | unknown): T {
   }
 
   return event as T;
+}
+
+/** Hears one event of the backend. The returned function stops it, also while listening is still being set up. */
+function listenToBackend<T>(name: string, callback: (payload: T) => void): () => void {
+  let unlisten: (() => void) | null = null;
+  let disposed = false;
+  void getTauriEvent()
+    .then(({ listen }) => listen<TauriEvent<T> | T>(name, (event) => callback(parseEventPayload<T>(event))))
+    .then((nextUnlisten) => {
+      if (disposed) nextUnlisten();
+      else unlisten = nextUnlisten;
+    })
+    .catch(() => {
+      // Leave an inert unsubscribe when listener setup fails.
+    });
+  return () => {
+    disposed = true;
+    unlisten?.();
+    unlisten = null;
+  };
 }
 
 export function getTauriDesktopApi(): DesktopApi | null {
@@ -426,6 +458,20 @@ export function getTauriDesktopApi(): DesktopApi | null {
       tauriInvoke<LiveFeedOverview>('stop_live_feed', { input: { version: input.version } }),
     saveWaitingLiveTicks: async (input: LiveFeedInput) =>
       tauriInvoke<SaveWaitingTicksResult>('save_waiting_live_ticks', { input: { version: input.version } }),
+    // Scanner phases 7 and 10. Only the fields of the contract are sent.
+    runIntradayScan: async (input: IntradayScanInput) =>
+      tauriInvoke<IntradayScanReport>('run_intraday_scan', {
+        input: {
+          ...intradayScanRulesForBridge(input),
+          ...(input.targets ? { targets: input.targets.map(({ exchange, symbol }) => ({ exchange, symbol })) } : {}),
+          ...(input.withinBars === undefined ? {} : { withinBars: input.withinBars }),
+        },
+      }),
+    cancelIntradayScan: async () => tauriInvoke<StopIntradayScanResult>('cancel_intraday_scan'),
+    // A live scan covers the feed's symbols and the whole day, so neither is sent.
+    startLiveScan: async (input: IntradayScanInput) =>
+      tauriInvoke<void>('start_live_scan', { input: intradayScanRulesForBridge(input) }),
+    stopLiveScan: async () => tauriInvoke<StopIntradayScanResult>('stop_live_scan'),
     saveIntradaySettings: async (input: SaveIntradaySettingsInput) => {
       // IEOD-01 I6: the backend refuses a field it does not know.
       return tauriInvoke<SaveIntradaySettingsResult>('save_intraday_settings', {
@@ -1242,6 +1288,9 @@ export function getTauriDesktopApi(): DesktopApi | null {
         }
       };
     },
+    onIntradayScanProgress: (callback) => listenToBackend<IntradayScanProgress>('intraday-scan:progress', callback),
+    onLiveScanUpdate: (callback) => listenToBackend<LiveScanUpdate>('live-scan:update', callback),
+    onLiveScanEnd: (callback) => listenToBackend<LiveScanEnd>('live-scan:end', callback),
     onAdjustedEodRefresh: (callback) => {
       let unlisten: (() => void) | null = null;
       let disposed = false;

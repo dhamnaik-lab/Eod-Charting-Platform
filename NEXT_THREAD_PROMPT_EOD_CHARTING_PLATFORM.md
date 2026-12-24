@@ -16,17 +16,19 @@
   2. Owner: download NSE prices for May 2025. They are missing in the actual database (checked on 24 December 2026).
   3. Step 4: the list of proposed terms and reuse of confirmed values.
 
-## Scanner: intraday and live scan, backend part — 24 December 2026 IST
+## Scanner: intraday and live scan — 24 December 2026 IST
 
-- **Completed:** parts 7a and 10a of the [plan](docs/plans/2026-12-24_IST_SCANNER_REMAINING_WORK_PLAN.md) on branch `claude/scanner-intraday-live`, tested on made-up data ([change record](docs/changes/2026-12-24_IST_SCN_INTRADAY_AND_LIVE_SCAN_CORE.md)).
+- **Completed:** parts 7a and 10a of the [plan](docs/plans/2026-12-24_IST_SCANNER_REMAINING_WORK_PLAN.md), merged on `main @ cd3487f6` ([PR #347](https://github.com/dhamnaik-lab/Eod-Charting-Platform/pull/347)), tested on made-up data ([change record](docs/changes/2026-12-24_IST_SCN_INTRADAY_AND_LIVE_SCAN_CORE.md)). Part 7b, the Intraday section of the Scanner, is in [PR #355](https://github.com/dhamnaik-lab/Eod-Charting-Platform/pull/355); its five checks in the application passed on a database copy and a replay ([change record](docs/changes/2026-12-24_IST_SCN_INTRADAY_WINDOW.md)).
 - **Running:** nothing.
-- **Next:** part 7b, the Scanner window: choose rules and time frame, show stored and live results, Show on chart. Then part 8, alerts.
+- **Next:**
+  1. Merge PR #355. The owner updates the main folder and rebuilds the portable app.
+  2. Part 8: alerts from intraday and live results.
 
 ## Scanner: a Warnings section of its own — 23 December 2026 IST
 
-- **Completed:** code and tests on branch `claude/scanner-warnings-tab` ([change record](docs/changes/2026-12-23_IST_SCN_WARNINGS_TAB.md)).
+- **Completed:** merged on `main @ 0cfdf29e` ([PR #345](https://github.com/dhamnaik-lab/Eod-Charting-Platform/pull/345), 24 December 2026); both Windows checks passed ([change record](docs/changes/2026-12-23_IST_SCN_WARNINGS_TAB.md)).
 - **Running:** nothing.
-- **Next:** a new portable build from this branch, its two Windows checks on a database copy, then merge.
+- **Next:** nothing planned.
 
 ## Scanner: alert scan status and one signal scan instead of two — 23 December 2026 IST
 

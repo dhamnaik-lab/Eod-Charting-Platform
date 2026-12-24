@@ -268,7 +268,7 @@ describe('DS-1 Daily Scan: ScannerWindow wiring', () => {
   });
 
   it('shows a Daily section first in the navigation with one run button', () => {
-    expect(source).toContain("(['daily', 'run', 'results', 'alerts', 'warnings', 'library', 'market-movers'] as const)");
+    expect(source).toContain("(['daily', 'run', 'results', 'intraday', 'alerts', 'warnings', 'library', 'market-movers'] as const)");
     expect(source).toContain('data-testid="scanner-daily-section"');
     expect(source).toContain('data-testid="scanner-daily-run"');
     expect(source).toContain('onClick={() => void handleDailyScan()}');

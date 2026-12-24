@@ -175,6 +175,19 @@ export type {
   LiveReplaySpeed,
   SaveWaitingTicksResult,
   StartLiveReplayInput,
+  IntradayScanExchange,
+  IntradayScanInput,
+  IntradayScanMatch,
+  IntradayScanNote,
+  IntradayScanProgress,
+  IntradayScanReport,
+  IntradayScanSkip,
+  IntradayScanTarget,
+  IntradayScanTimeFrame,
+  IntradaySkipReason,
+  LiveScanEnd,
+  LiveScanUpdate,
+  StopIntradayScanResult,
   DeleteIntradayDataInput,
   DeleteIntradayDataResult,
   IntradayHistoryInput,
@@ -426,6 +439,10 @@ export type DesktopApi = Pick<
   | 'startLiveReplay'
   | 'stopLiveFeed'
   | 'saveWaitingLiveTicks'
+  | 'runIntradayScan'
+  | 'cancelIntradayScan'
+  | 'startLiveScan'
+  | 'stopLiveScan'
   | 'previewIntradayCsv'
   | 'importIntradayCsv'
   | 'cancelIntradayCsvImport'
@@ -577,6 +594,9 @@ export type DesktopApi = Pick<
   | 'onDailyMarketSnapshotProgress'
   | 'onIntradayImportProgress'
   | 'onLiveFeedStatus'
+  | 'onIntradayScanProgress'
+  | 'onLiveScanUpdate'
+  | 'onLiveScanEnd'
   | 'onDnnResearchExportProgress'
   | 'onAdjustedEodRefresh'
   | 'onDatabaseChanged'

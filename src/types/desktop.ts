@@ -476,6 +476,126 @@ export interface DeleteIntradayDataResult {
 }
 
 /** Asks for the settings of the database (no exchange) or of the symbols of one exchange name. */
+/** Scanner phases 7 and 10: one symbol of an intraday scan. */
+export interface IntradayScanTarget {
+  exchange: string;
+  symbol: string;
+}
+
+export type IntradayScanTimeFrame = '5m' | '15m';
+
+/** Scanner phase 7: which intraday rules to look for, and where. */
+export interface IntradayScanInput {
+  version: 1;
+  timeFrame: IntradayScanTimeFrame;
+  /** Left out: every symbol with stored intraday data. A live scan covers the feed's symbols instead. */
+  targets?: IntradayScanTarget[];
+  rules: string[];
+  openingRangeMinutes: number;
+  /** 200 means twice the average. */
+  volumeFactorPercent: number;
+  volumeAverageBars: number;
+  /** How many of the newest closed bars a match may lie on. Left out: the whole trading day. */
+  withinBars?: number;
+}
+
+/** One closed bar of one symbol that fulfils one rule. */
+export interface IntradayScanMatch extends IntradayScanTarget {
+  ruleId: string;
+  direction: 'bullish' | 'bearish' | 'neutral';
+  timeFrame: IntradayScanTimeFrame;
+  /** The bar in UTC microseconds: start inclusive, end exclusive. */
+  barStartUs: number;
+  barEndUs: number;
+  close: number;
+  volume: number;
+  /** The price the rule compares with. */
+  level: number | null;
+  volumeRatio: number | null;
+  fromTicks: boolean;
+  /** The spike filter left a trade out of the bar's prices. */
+  spikeFiltered: boolean;
+}
+
+export type IntradaySkipReason = 'noBars' | 'barsNotCurrent' | 'olderDay' | 'noClosedBar';
+
+export interface IntradayScanSkip extends IntradayScanTarget {
+  reason: IntradaySkipReason;
+}
+
+/** A rule that could not be judged for a symbol, or a symbol that failed. */
+export interface IntradayScanNote extends IntradayScanTarget {
+  /** Null when the whole symbol could not be read. */
+  ruleId: string | null;
+  message: string;
+}
+
+/** Up to where the data of one exchange name goes. */
+export interface IntradayScanExchange {
+  exchange: string;
+  /** The latest trading day with a closed bar, as `YYYY-MM-DD`. */
+  tradingDay: string;
+  lastBarEndUs: number;
+}
+
+export interface IntradayScanReport {
+  version: 1;
+  timeFrame: IntradayScanTimeFrame;
+  targets: number;
+  /** Symbols that were judged. */
+  scanned: number;
+  exchanges: IntradayScanExchange[];
+  /** Newest bar first. */
+  matches: IntradayScanMatch[];
+  skipped: IntradayScanSkip[];
+  notEvaluated: IntradayScanNote[];
+  failed: IntradayScanNote[];
+  /** True when the scan was stopped. The report then holds what was done. */
+  cancelled: boolean;
+  elapsedMs: number;
+}
+
+export interface IntradayScanProgress {
+  version: 1;
+  done: number;
+  total: number;
+}
+
+/** Scanner phase 10: what one pass over the feed's symbols changed. */
+export interface LiveScanUpdate {
+  version: 1;
+  /** Counts the passes from 1. */
+  pass: number;
+  /** The first pass shows what the day already held. Its matches are not news. */
+  first: boolean;
+  /** The feed has ended and this is the last pass. */
+  last: boolean;
+  saves: number;
+  timeFrame: IntradayScanTimeFrame;
+  exchanges: IntradayScanExchange[];
+  added: IntradayScanMatch[];
+  /** Matches of the pass before that a late tick took away. */
+  withdrawn: IntradayScanMatch[];
+  /** How many matches of the trading day stand after this pass. */
+  standing: number;
+  targets: number;
+  scanned: number;
+  skipped: IntradayScanSkip[];
+  notEvaluated: IntradayScanNote[];
+  failed: IntradayScanNote[];
+  elapsedMs: number;
+}
+
+export interface LiveScanEnd {
+  /** The error that ended the live scan, if any. */
+  error: string | null;
+}
+
+export interface StopIntradayScanResult {
+  /** False when no such scan was running. */
+  stopped: boolean;
+}
+
 export interface IntradaySettingsInput {
   version: 1;
   exchange?: string | null;
@@ -3537,6 +3657,14 @@ export interface DesktopBridgeApi {
   stopLiveFeed(input: LiveFeedInput): Promise<LiveFeedOverview>;
   /** Phase 9: saves the ticks a feed left in the log when the app was closed. */
   saveWaitingLiveTicks(input: LiveFeedInput): Promise<SaveWaitingTicksResult>;
+  /** Scanner phase 7: scans the stored 5 or 15 minute bars. Writes nothing. One such scan runs at a time. */
+  runIntradayScan(input: IntradayScanInput): Promise<IntradayScanReport>;
+  /** Asks the running intraday scan to stop. Its report then holds what was done. */
+  cancelIntradayScan(): Promise<StopIntradayScanResult>;
+  /** Scanner phase 10: scans the running feed's symbols after each of its saves. Results come as events. */
+  startLiveScan(input: IntradayScanInput): Promise<void>;
+  /** Asks the live scan to stop. The feed goes on. */
+  stopLiveScan(): Promise<StopIntradayScanResult>;
   previewIntradayCsv(input: IntradayCsvPreviewInput): Promise<IntradayCsvPreviewResult>;
   importIntradayCsv(input: IntradayCsvImportInput): Promise<IntradayCsvImportResult>;
   /** Asks the running intraday import to stop. `cancelled` is false when none is running. */
@@ -3775,6 +3903,10 @@ export interface DesktopBridgeApi {
   ): () => void;
   /** Phase 9: at most four times a second while a feed runs, and once at its end. */
   onLiveFeedStatus(callback: (status: LiveFeedStatus) => void): () => void;
+  onIntradayScanProgress(callback: (progress: IntradayScanProgress) => void): () => void;
+  /** Scanner phase 10: after every pass of a live scan. No command returns the matches again. */
+  onLiveScanUpdate(callback: (update: LiveScanUpdate) => void): () => void;
+  onLiveScanEnd(callback: (end: LiveScanEnd) => void): () => void;
   onDnnResearchExportProgress(
     callback: (event: DnnResearchDatasetExportProgressEvent) => void,
   ): () => void;

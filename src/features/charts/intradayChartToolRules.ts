@@ -4,8 +4,10 @@
 // intraday bars (section 10). The decisions:
 //
 // - Drawings, indicators, signals and Auto Draw work on the bars shown.
-// - The Scanner, Chart Patterns and alerts are found and checked on daily
-//   data. Their results are shown on daily and longer charts.
+// - The daily Scanner, Chart Patterns and alerts are found and checked on
+//   daily data. Their results are shown on daily and longer charts. A match
+//   of the intraday scan is shown on its own time frame, see
+//   `openIntradayMatch.ts`.
 // - Compare lines and capital adjustment belong to daily and longer charts:
 //   intraday prices are shown as imported (decision D7).
 //

@@ -1,0 +1,293 @@
+// The intraday scan as the Scanner window words it (scanner roadmap, part 7b).
+//
+// Pure rules: which settings there are, the request they stand for, and the
+// texts of times, skipped symbols and rules. The backend decides every match
+// (`intraday_scan*.rs`, `live_scan.rs`). No market is named, and bar times are
+// written in the market time zone of the Intraday settings.
+
+import { formatUtcOffset } from '@/features/intraday/intradaySettings';
+import { intradayDisplayDate } from '@/features/intraday/intradayChartView';
+import type { GroupedScanWarnings, ScanWarningGroup } from '@/features/scanner/scanWarnings';
+import type {
+  InstrumentKey,
+  IntradayScanExchange,
+  IntradayScanInput,
+  IntradayScanMatch,
+  IntradayScanNote,
+  IntradayScanSkip,
+  IntradayScanTarget,
+  IntradayScanTimeFrame,
+  IntradaySkipReason,
+} from '@/platform';
+
+export interface IntradayRuleInfo {
+  id: string;
+  label: string;
+  hint: string;
+}
+
+/** The rules of `intraday_scan_rules.rs`, in its order. */
+export const INTRADAY_SCAN_RULES: readonly IntradayRuleInfo[] = [
+  { id: 'intraday_opening_range_high', label: 'Opening range high', hint: 'A bar closes above the first minutes of the day, and the close before did not.' },
+  { id: 'intraday_opening_range_low', label: 'Opening range low', hint: 'A bar closes below the first minutes of the day, and the close before did not.' },
+  { id: 'intraday_vwap_cross_up', label: 'VWAP cross up', hint: "A bar closes above the day's VWAP, and the close before did not." },
+  { id: 'intraday_vwap_cross_down', label: 'VWAP cross down', hint: "A bar closes below the day's VWAP, and the close before did not." },
+  { id: 'intraday_previous_day_high', label: 'Previous day high', hint: "A bar closes above the last finished day's high, and the close before did not." },
+  { id: 'intraday_previous_day_low', label: 'Previous day low', hint: "A bar closes below the last finished day's low, and the close before did not." },
+  { id: 'intraday_day_high', label: 'Day high', hint: 'The high of a bar goes above every earlier bar of the day.' },
+  { id: 'intraday_day_low', label: 'Day low', hint: 'The low of a bar goes below every earlier bar of the day.' },
+  { id: 'intraday_volume_spike', label: 'Volume spike', hint: 'A bar trades more than a multiple of the average of the bars before it, on the same day.' },
+];
+
+export function intradayRuleLabel(ruleId: string): string {
+  return INTRADAY_SCAN_RULES.find((rule) => rule.id === ruleId)?.label ?? ruleId;
+}
+
+export const INTRADAY_SCAN_TIME_FRAMES: readonly IntradayScanTimeFrame[] = ['5m', '15m'];
+
+export interface NumberLimits {
+  min: number;
+  max: number;
+}
+
+/** The limits the backend checks (`RuleSettings::validate` and `MAX_WITHIN_BARS`). */
+export const INTRADAY_SCAN_LIMITS = {
+  openingRangeMinutes: { min: 1, max: 240 },
+  volumeFactorPercent: { min: 110, max: 10_000 },
+  volumeAverageBars: { min: 2, max: 100 },
+  withinBars: { min: 1, max: 288 },
+} as const satisfies Record<string, NumberLimits>;
+
+export type IntradayScanMode = 'stored' | 'live';
+export type IntradayScanSymbols = 'all' | 'active-chart' | 'watchlists';
+
+/** What the Intraday section remembers. Saved with the Scanner workspace. */
+export interface IntradayScanSettings {
+  mode: IntradayScanMode;
+  timeFrame: IntradayScanTimeFrame;
+  symbols: IntradayScanSymbols;
+  watchlistIds: number[];
+  rules: string[];
+  /** Null is the whole trading day. */
+  withinBars: number | null;
+  openingRangeMinutes: number;
+  volumeFactorPercent: number;
+  volumeAverageBars: number;
+}
+
+/** Day high and day low match again and again on a day with a trend, so they start switched off. */
+export const DEFAULT_INTRADAY_SCAN_SETTINGS: IntradayScanSettings = {
+  mode: 'stored',
+  timeFrame: '5m',
+  symbols: 'all',
+  watchlistIds: [],
+  rules: INTRADAY_SCAN_RULES.map((rule) => rule.id).filter(
+    (id) => id !== 'intraday_day_high' && id !== 'intraday_day_low',
+  ),
+  withinBars: null,
+  openingRangeMinutes: 15,
+  volumeFactorPercent: 200,
+  volumeAverageBars: 10,
+};
+
+function oneOf<T extends string>(value: unknown, allowed: readonly T[], fallback: T): T {
+  return allowed.includes(value as T) ? (value as T) : fallback;
+}
+
+export function isWithinLimits(value: unknown, limits: NumberLimits): value is number {
+  return typeof value === 'number' && Number.isInteger(value) && value >= limits.min && value <= limits.max;
+}
+
+/** Saved settings made safe. A field that is missing or not valid gets its default; the others stay. */
+export function normalizeIntradayScanSettings(value: unknown): IntradayScanSettings {
+  const saved = (typeof value === 'object' && value !== null ? value : {}) as Record<string, unknown>;
+  const defaults = DEFAULT_INTRADAY_SCAN_SETTINGS;
+  const number = (key: 'openingRangeMinutes' | 'volumeFactorPercent' | 'volumeAverageBars') =>
+    isWithinLimits(saved[key], INTRADAY_SCAN_LIMITS[key]) ? (saved[key] as number) : defaults[key];
+  const savedRules = saved.rules;
+  return {
+    mode: oneOf(saved.mode, ['stored', 'live'], defaults.mode),
+    timeFrame: oneOf(saved.timeFrame, INTRADAY_SCAN_TIME_FRAMES, defaults.timeFrame),
+    symbols: oneOf(saved.symbols, ['all', 'active-chart', 'watchlists'], defaults.symbols),
+    watchlistIds: Array.isArray(saved.watchlistIds)
+      ? [...new Set(saved.watchlistIds.filter((id): id is number => Number.isInteger(id) && id > 0))]
+      : [],
+    // Kept in the order of the list, so the same choice is always saved the same way.
+    rules: Array.isArray(savedRules)
+      ? INTRADAY_SCAN_RULES.map((rule) => rule.id).filter((id) => savedRules.includes(id))
+      : [...defaults.rules],
+    withinBars: isWithinLimits(saved.withinBars, INTRADAY_SCAN_LIMITS.withinBars) ? saved.withinBars : null,
+    openingRangeMinutes: number('openingRangeMinutes'),
+    volumeFactorPercent: number('volumeFactorPercent'),
+    volumeAverageBars: number('volumeAverageBars'),
+  };
+}
+
+export interface IntradayScanSources {
+  activeInstrument: InstrumentKey | null;
+  watchlists: ReadonlyArray<{ id: number; items: readonly InstrumentKey[] }>;
+}
+
+export type IntradayScanInputResult = { ok: true; input: IntradayScanInput } | { ok: false; error: string };
+
+/** The request the settings stand for. The backend checks it again. */
+export function intradayScanInput(settings: IntradayScanSettings, sources: IntradayScanSources): IntradayScanInputResult {
+  if (settings.rules.length === 0) return { ok: false, error: 'Choose at least one rule.' };
+  const input: IntradayScanInput = {
+    version: 1,
+    timeFrame: settings.timeFrame,
+    rules: [...settings.rules],
+    openingRangeMinutes: settings.openingRangeMinutes,
+    volumeFactorPercent: settings.volumeFactorPercent,
+    volumeAverageBars: settings.volumeAverageBars,
+  };
+  // A live scan covers the feed's symbols and the whole trading day.
+  if (settings.mode === 'live') return { ok: true, input };
+  if (settings.withinBars !== null) input.withinBars = settings.withinBars;
+  if (settings.symbols === 'active-chart') {
+    if (!sources.activeInstrument) return { ok: false, error: 'Open a symbol on the chart first.' };
+    const { exchange, symbol } = sources.activeInstrument;
+    input.targets = [{ exchange, symbol }];
+  }
+  if (settings.symbols === 'watchlists') {
+    const targets = new Map<string, IntradayScanTarget>();
+    for (const watchlist of sources.watchlists) {
+      if (!settings.watchlistIds.includes(watchlist.id)) continue;
+      for (const { exchange, symbol } of watchlist.items) targets.set(`${exchange}:${symbol}`, { exchange, symbol });
+    }
+    if (targets.size === 0) return { ok: false, error: 'Choose a watchlist that holds symbols.' };
+    input.targets = [...targets.values()];
+  }
+  return { ok: true, input };
+}
+
+/** What makes two matches the same, as in `live_scan.rs`: exchange, symbol, rule and bar. */
+export function intradayMatchKey(match: IntradayScanMatch): string {
+  return `${match.exchange}|${match.symbol}|${match.ruleId}|${match.barStartUs}`;
+}
+
+/** A bar's day, start and end in the market time zone: `2026-12-23 10:15–10:20`. */
+export function intradayBarText(bar: { barStartUs: number; barEndUs: number }, marketUtcOffsetMinutes: number): string {
+  const start = intradayDisplayDate(bar.barStartUs, marketUtcOffsetMinutes);
+  const end = intradayDisplayDate(bar.barEndUs, marketUtcOffsetMinutes);
+  return `${start.slice(0, 10)} ${start.slice(11, 16)}–${end.slice(11, 16)}`;
+}
+
+/** Up to where each exchange's data goes: `ABC 2026-12-23 up to 15:30`. */
+export function intradayExchangesText(
+  exchanges: readonly IntradayScanExchange[],
+  offsetOf: (exchange: string) => number,
+): string {
+  return exchanges
+    .map(({ exchange, tradingDay, lastBarEndUs }) =>
+      `${exchange} ${tradingDay} up to ${intradayDisplayDate(lastBarEndUs, offsetOf(exchange)).slice(11, 16)}`)
+    .join(', ');
+}
+
+/** The one time zone all these exchanges share, as `UTC+05:30`, or null when they differ. */
+export function sharedTimeZoneText(exchanges: Iterable<string>, offsetOf: (exchange: string) => number): string | null {
+  const offsets = new Set([...exchanges].map(offsetOf));
+  return offsets.size === 1 ? `UTC${formatUtcOffset([...offsets][0]!)}` : null;
+}
+
+export type IntradaySortColumn = 'bar' | 'symbol' | 'rule' | 'volume';
+
+export interface IntradaySort {
+  column: IntradaySortColumn;
+  descending: boolean;
+}
+
+export const DEFAULT_INTRADAY_SORT: IntradaySort = { column: 'bar', descending: true };
+
+function compareText(left: string, right: string): number {
+  return left < right ? -1 : left > right ? 1 : 0;
+}
+
+/** The rows in the chosen order. Rows that are equal there: newest bar first, then exchange, symbol and rule. */
+export function sortIntradayRows<T extends { match: IntradayScanMatch }>(rows: readonly T[], sort: IntradaySort): T[] {
+  const symbolOf = ({ match }: T) => `${match.exchange}:${match.symbol}`;
+  const ruleOrder = new Map(INTRADAY_SCAN_RULES.map((rule, index) => [rule.id, index]));
+  const ruleOf = ({ match }: T) => ruleOrder.get(match.ruleId) ?? ruleOrder.size;
+  const way = sort.descending ? -1 : 1;
+  const chosen = (left: T, right: T): number => {
+    switch (sort.column) {
+      case 'bar':
+        return way * (left.match.barEndUs - right.match.barEndUs);
+      case 'symbol':
+        return way * compareText(symbolOf(left), symbolOf(right));
+      case 'rule':
+        return way * (ruleOf(left) - ruleOf(right));
+      case 'volume': {
+        // A rule that compares no volume has no number, and comes last either way.
+        const a = left.match.volumeRatio;
+        const b = right.match.volumeRatio;
+        if (a === null || b === null) return a === b ? 0 : a === null ? 1 : -1;
+        return way * (a - b);
+      }
+    }
+  };
+  return [...rows].sort((left, right) =>
+    chosen(left, right)
+    || right.match.barEndUs - left.match.barEndUs
+    || compareText(symbolOf(left), symbolOf(right))
+    || ruleOf(left) - ruleOf(right));
+}
+
+const SKIP_TITLES: Record<Exclude<IntradaySkipReason, 'barsNotCurrent'>, (symbols: string) => string> = {
+  noBars: (symbols) => `${symbols} no intraday data`,
+  olderDay: (symbols) => `${symbols} no bar on the latest trading day`,
+  noClosedBar: (symbols) => `${symbols} no closed bar yet on the latest day`,
+};
+
+function symbolsHave(count: number): string {
+  return `${count.toLocaleString('en-US')} ${count === 1 ? 'symbol has' : 'symbols have'}`;
+}
+
+function namesOf(items: readonly IntradayScanTarget[]): string {
+  return items.map(({ exchange, symbol }) => `${exchange}:${symbol}`).join(', ');
+}
+
+/**
+ * Skipped, not evaluated and failed symbols, in the form the Warnings section
+ * shows. What the user can put right, and what failed, needs attention.
+ */
+export function intradayScanWarnings(scan: {
+  skipped: readonly IntradayScanSkip[];
+  notEvaluated: readonly IntradayScanNote[];
+  failed: readonly IntradayScanNote[];
+}): GroupedScanWarnings {
+  const attention = scan.failed.map(({ exchange, symbol, message }) => `${exchange}:${symbol}: ${message}`);
+  const outOfDate = scan.skipped.filter((skip) => skip.reason === 'barsNotCurrent');
+  if (outOfDate.length > 0) {
+    attention.push(
+      `${symbolsHave(outOfDate.length)} 1-minute bars that are out of date: ${namesOf(outOfDate)}. Use Rebuild bars in File > Intraday Settings.`,
+    );
+  }
+  const information: ScanWarningGroup[] = [];
+  for (const reason of ['noBars', 'olderDay', 'noClosedBar'] as const) {
+    const skipped = scan.skipped.filter((skip) => skip.reason === reason);
+    if (skipped.length > 0) information.push({ title: SKIP_TITLES[reason](symbolsHave(skipped.length)), warnings: [namesOf(skipped)] });
+  }
+  const byRule = new Map<string, Map<string, IntradayScanNote[]>>();
+  for (const note of scan.notEvaluated) {
+    const rule = note.ruleId ?? '';
+    const messages = byRule.get(rule) ?? new Map<string, IntradayScanNote[]>();
+    const notes = messages.get(note.message);
+    if (notes) notes.push(note);
+    else messages.set(note.message, [note]);
+    byRule.set(rule, messages);
+  }
+  for (const [rule, messages] of byRule) {
+    const count = [...messages.values()].reduce((sum, notes) => sum + notes.length, 0);
+    information.push({
+      title: `${intradayRuleLabel(rule)}: not evaluated for ${count.toLocaleString('en-US')} ${count === 1 ? 'symbol' : 'symbols'}`,
+      warnings: [...messages].map(([message, notes]) => `${message} ${namesOf(notes)}`),
+    });
+  }
+  return { attention, information };
+}
+
+/** Every line of the notes, for the clipboard. */
+export function intradayWarningsText({ attention, information }: GroupedScanWarnings): string {
+  return [...attention, ...information.flatMap(({ title, warnings }) => [title, ...warnings])].join('\n');
+}

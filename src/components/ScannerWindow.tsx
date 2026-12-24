@@ -187,6 +187,8 @@ import {
 } from '@/features/scanner/miniChartCardGeometry';
 import type { ChartPatternLifecycleStage } from '@/features/chartPatterns/types';
 import { isNativeCustomSignalSelection } from '@/features/scanner/nativeCustomSignals';
+import { DEFAULT_INTRADAY_SCAN_SETTINGS, normalizeIntradayScanSettings, type IntradayScanSettings } from '@/features/scanner/intradayScan';
+import { useIntradayScanStore } from '@/features/scanner/intradayScanStore';
 import { groupScanWarnings } from '@/features/scanner/scanWarnings';
 import { readNativeScannerCapabilities } from '@/platform/nativeScannerBridge';
 import { ACTIVE_CUSTOM_SIGNAL_SCANNER_ID, selectScannableSignalRules } from '@/plugins/scanner/signalScanners';
@@ -205,6 +207,7 @@ import {
 } from '@/features/scanner/types';
 import { MarketMoversFullView } from '@/features/marketMovers/MarketMoversFullView';
 import { DismissibleDetails } from '@/components/DismissibleDetails';
+import { ScannerIntradaySection } from '@/components/ScannerIntradaySection';
 import { ScannerWarningsSection } from '@/components/ScannerWarningsSection';
 
 const SCANNER_WINDOW_ID = 'scanner-window';
@@ -358,6 +361,9 @@ export function ScannerWindow() {
   const [savedPatternSets, setSavedPatternSets] = useState<SavedPatternSet[]>([]);
   const savedPatternSetsRef = useRef<SavedPatternSet[]>([]);
   const [dailyQuality, setDailyQuality] = useState<string>(DEFAULT_DAILY_SCAN_QUALITY);
+  // Part 7b: the Intraday section's choices are saved here; its results live in intradayScanStore.
+  const [intradaySettings, setIntradaySettings] = useState<IntradayScanSettings>(DEFAULT_INTRADAY_SCAN_SETTINGS);
+  const liveScanRunning = useIntradayScanStore((state) => state.live.status === 'running');
   // SL-1: how many symbols a whole-exchange Daily Scan will cover, for the Scan label.
   const [dailyExchangeSymbolCount, setDailyExchangeSymbolCount] = useState<number | null>(null);
   const [dailyScanSummary, setDailyScanSummary] = useState<string | null>(null);
@@ -615,6 +621,7 @@ export function ScannerWindow() {
       prioritySort,
       dailyPatternSet,
       dailyQuality,
+      intraday: intradaySettings,
     }),
     [
       activeSection,
@@ -624,6 +631,7 @@ export function ScannerWindow() {
       exchange,
       executionMode,
       familyFilter,
+      intradaySettings,
       lookbackBars,
       searchMode,
       maxSymbols,
@@ -667,6 +675,7 @@ export function ScannerWindow() {
     setPrioritySort(config.prioritySort);
     setDailyPatternSet(normalizeDailyScanPatternSet(config.dailyPatternSet, savedPatternSetsRef.current));
     setDailyQuality(normalizeDailyScanQuality(config.dailyQuality));
+    setIntradaySettings(normalizeIntradayScanSettings(config.intraday));
     setToDate('');
   };
 
@@ -2386,7 +2395,7 @@ export function ScannerWindow() {
       <div style={bodyStyle}>
         <aside style={navStyle}>
           <div style={navTitleStyle}>Scanner</div>
-          {(['daily', 'run', 'results', 'alerts', 'warnings', 'library', 'market-movers'] as const).map((section) => (
+          {(['daily', 'run', 'results', 'intraday', 'alerts', 'warnings', 'library', 'market-movers'] as const).map((section) => (
             <button
               key={section}
               type="button"
@@ -2397,6 +2406,7 @@ export function ScannerWindow() {
               {section === 'results' && activeSection !== 'market-movers' ? (
                 <span style={navCountStyle}>{displayedResults.length}</span>
               ) : null}
+              {section === 'intraday' && liveScanRunning ? <span style={navCountStyle} title="A live scan is running">●</span> : null}
               {section === 'alerts' ? <span style={navCountStyle}>{configuredAlertRules.length}</span> : null}
               {section === 'warnings' && groupedWarnings.attention.length > 0 ? (
                 <span style={{ ...navCountStyle, color: 'var(--red-text)' }}>{groupedWarnings.attention.length}</span>
@@ -2408,7 +2418,7 @@ export function ScannerWindow() {
 
         {/* SA-2: tighter padding on the Results tab so the cards get the height. */}
         <div style={activeSection === 'results' ? resultsWorkspaceStyle : workspaceStyle}>
-          {activeSection !== 'alerts' ? (
+          {activeSection !== 'alerts' && activeSection !== 'intraday' ? (
             <div style={workspaceHeaderStyle}>
               <div style={metaStyle}>
                 {/* LA-1: one line; the full status (backend and cache notes) is in the tooltip. */}
@@ -4200,6 +4210,10 @@ export function ScannerWindow() {
             </div>
           ) : null}
 
+          {activeSection === 'intraday' ? (
+            <ScannerIntradaySection settings={intradaySettings} onSettingsChange={setIntradaySettings} />
+          ) : null}
+
           {activeSection === 'warnings' ? (
             <ScannerWarningsSection
               warnings={groupedWarnings}
@@ -4806,6 +4820,7 @@ function formatSectionLabel(section: ScannerWorkspaceSection): string {
   if (section === 'daily') return 'Daily';
   if (section === 'run') return 'Run';
   if (section === 'results') return 'Results';
+  if (section === 'intraday') return 'Intraday';
   if (section === 'alerts') return 'Alerts';
   if (section === 'warnings') return 'Warnings';
   if (section === 'market-movers') return 'Market Movers';

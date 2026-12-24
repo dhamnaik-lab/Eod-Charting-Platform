@@ -1,0 +1,171 @@
+import { renderToStaticMarkup } from 'react-dom/server';
+import { describe, expect, it } from 'vitest';
+import { IntradayScanPanel, INTRADAY_ROWS_SHOWN, type IntradayScanPanelProps } from '@/components/ScannerIntradaySection';
+import { DEFAULT_INTRADAY_SCAN_SETTINGS } from '@/features/scanner/intradayScan';
+import {
+  applyLiveScanUpdate,
+  EMPTY_INTRADAY_SCAN,
+  type IntradayScanStore,
+  type LiveScanState,
+} from '@/features/scanner/intradayScanStore';
+import type { IntradayScanMatch, IntradayScanReport, LiveScanUpdate } from '@/platform';
+
+// Scanner part 7b: what the Intraday section draws in each state.
+
+const MINUTE = 60_000_000;
+const START = Date.UTC(2026, 9, 1, 4, 45) * 1_000;
+
+function match(part: Partial<IntradayScanMatch> = {}): IntradayScanMatch {
+  return {
+    exchange: 'X', symbol: 'ABC', ruleId: 'intraday_volume_spike', direction: 'neutral', timeFrame: '5m',
+    barStartUs: START, barEndUs: START + 5 * MINUTE, close: 101.2, volume: 12_500, level: null, volumeRatio: 3.04,
+    fromTicks: true, spikeFiltered: false, ...part,
+  };
+}
+
+const report: IntradayScanReport = {
+  version: 1, timeFrame: '5m', targets: 3, scanned: 2, exchanges: [{ exchange: 'X', tradingDay: '2026-10-01', lastBarEndUs: START + 5 * MINUTE }],
+  matches: [match()], skipped: [], notEvaluated: [], failed: [], cancelled: false, elapsedMs: 5,
+};
+
+function update(pass: number, part: Partial<LiveScanUpdate>): LiveScanUpdate {
+  return {
+    version: 1, pass, first: pass === 1, last: false, saves: pass, timeFrame: '5m', exchanges: report.exchanges,
+    added: [], withdrawn: [], standing: 0, targets: 2, scanned: 2, skipped: [], notEvaluated: [], failed: [], elapsedMs: 1, ...part,
+  };
+}
+
+function draw(scan: Partial<IntradayScanStore>, part: Partial<IntradayScanPanelProps> = {}): string {
+  const nothing = () => undefined;
+  return renderToStaticMarkup(
+    <IntradayScanPanel
+      scan={{ ...EMPTY_INTRADAY_SCAN, ...scan }}
+      settings={DEFAULT_INTRADAY_SCAN_SETTINGS}
+      onSettingsChange={nothing}
+      databasePath="E:\db"
+      watchlists={[{ id: 4, name: 'Mine', items: [{ exchange: 'X', symbol: 'ABC', name: null }] }]}
+      activeInstrument={{ exchange: 'X', symbol: 'ABC' }}
+      message={null}
+      marketOffsetOf={() => 330}
+      onStart={nothing}
+      onStop={nothing}
+      onShow={nothing}
+      onOpenIntradaySettings={nothing}
+      onCopyNotes={nothing}
+      {...part}
+    />,
+  );
+}
+
+const storedWith = (part: Partial<IntradayScanReport>, databasePath = 'E:\\db') => ({
+  stored: { ...EMPTY_INTRADAY_SCAN.stored, report: { ...report, ...part }, databasePath },
+});
+const LIVE = { settings: { ...DEFAULT_INTRADAY_SCAN_SETTINGS, mode: 'live' as const } };
+const FEED = { running: true, state: 'replaying' as const, name: 'Replay of 20261001', symbolCount: 2 };
+/** The opening tag of the button with this text. */
+const button = (html: string, text: string) => new RegExp(`<button[^>]*>${text}`).exec(html)?.[0] ?? '';
+
+describe('a scan of stored bars', () => {
+  it('starts with everything that can be chosen, and no results', () => {
+    const html = draw({});
+    for (const text of ['All with intraday data', 'Active chart: X:ABC', 'Watchlists', 'Whole day', 'Opening range high', 'Volume spike']) {
+      expect(html).toContain(text);
+    }
+    // Stored as 200 percent, shown as 2 times.
+    expect(html).toMatch(/aria-label="Volume, times the average" aria-invalid="false" min="1.1" max="100" step="0.1"[^>]* value="2"/);
+    expect(html).not.toContain('<table');
+    expect(button(html, 'Scan')).not.toContain('disabled');
+    expect(button(html, 'Cancel')).toContain('disabled');
+  });
+
+  it('lists the matches with the bar in the market time zone', () => {
+    const html = draw(storedWith({}));
+    expect(html).toContain('5m bars. 1 match. 2 of 3 symbols scanned. X 2026-10-01 up to 10:20.');
+    expect(html).toContain('Bar (UTC+05:30) ▼');
+    expect(html).toContain('2026-10-01 10:15–10:20');
+    expect(html).toContain('3.0×');
+    expect(html).not.toContain('>State<');
+    expect(button(html, 'Show')).not.toContain('disabled');
+  });
+
+  it('names the time zone in each row when the exchanges have different ones', () => {
+    const html = draw(storedWith({ matches: [match(), match({ exchange: 'Y' })] }), { marketOffsetOf: (name) => (name === 'X' ? 330 : 0) });
+    expect(html).toContain('Bar (market time)');
+    expect(html).toContain('2026-10-01 10:15–10:20 UTC+05:30');
+    expect(html).toContain('2026-10-01 04:45–04:50 UTC+00:00');
+    expect(html).toContain('All exchanges');
+  });
+
+  it('draws the first rows of a long list, and offers more', () => {
+    const matches = Array.from({ length: INTRADAY_ROWS_SHOWN + 20 }, (_, index) => match({ symbol: `S${index}` }));
+    const html = draw(storedWith({ matches }));
+    expect(html.split('>Show</button>')).toHaveLength(INTRADAY_ROWS_SHOWN + 1);
+    expect(html).toContain('500 of 520 matches are listed.');
+  });
+
+  it('counts while it runs, and says when it was stopped', () => {
+    const running = { ...EMPTY_INTRADAY_SCAN.stored, running: true, progress: { version: 1 as const, done: 120, total: 500 } };
+    const html = draw({ stored: running });
+    expect(html).toContain('Scanning 120 of 500 symbols...');
+    expect(button(html, 'Scan')).toContain('disabled');
+    expect(button(html, 'Cancel')).not.toContain('disabled');
+    expect(draw(storedWith({ cancelled: true }))).toContain('Stopped before the end, so symbols are missing.');
+  });
+
+  it('says what to do when nothing is stored or something needs attention', () => {
+    expect(draw(storedWith({ targets: 0, scanned: 0, matches: [], exchanges: [] }))).toContain('Import ticks or 1-minute bars with File &gt; Import Data.');
+    expect(draw(storedWith({ failed: [{ exchange: 'X', symbol: 'BAD', ruleId: null, message: 'Damaged.' }] }))).toContain('⚠ 1');
+    expect(draw(storedWith({ skipped: [{ exchange: 'X', symbol: 'NEW', reason: 'noBars' }] }))).toMatch(/>Notes ▼</);
+  });
+
+  it('does not show results of another database on this chart', () => {
+    const html = draw(storedWith({}, 'E:\\other'));
+    expect(html).toContain('These results are from another database.');
+    expect(button(html, 'Show')).toContain('disabled');
+  });
+});
+
+describe('a live scan', () => {
+  const after = (...updates: LiveScanUpdate[]): LiveScanState => updates.reduce(applyLiveScanUpdate, EMPTY_INTRADAY_SCAN.live);
+
+  it('needs a feed, and links to the screen that starts one', () => {
+    const html = draw({}, LIVE);
+    expect(html).toContain('none is running. Start a replay first.');
+    expect(html).toContain('Open Intraday Settings');
+    expect(button(html, 'Start live scan')).toContain('disabled');
+    // The feed gives the symbols and the day, so they are not offered.
+    expect(html).not.toContain('Symbols to scan');
+    expect(html).not.toContain('Bars to look at');
+    const ready = draw({ feed: FEED }, LIVE);
+    expect(ready).toContain('Feed: Replaying, Replay of 20261001, 2 symbols');
+    expect(button(ready, 'Start live scan')).not.toContain('disabled');
+  });
+
+  it('marks what is new and crosses out what was withdrawn', () => {
+    const later = { barStartUs: START + 5 * MINUTE, barEndUs: START + 10 * MINUTE };
+    const live = after(
+      update(1, { added: [match(), match({ symbol: 'DEF' })], standing: 2 }),
+      update(2, { added: [match(later)], withdrawn: [match({ symbol: 'DEF' })], standing: 2 }),
+    );
+    const html = draw({ live, feed: FEED }, LIVE);
+    expect(html).toContain('5m bars. 1 at start, 1 new, 1 withdrawn. 2 of 2 symbols scanned.');
+    expect(html).toContain('Running. Pass 2.');
+    expect(html.indexOf('>New<')).toBeLessThan(html.indexOf('>At start<'));
+    expect(html).toMatch(/line-through[^>]*><td[^>]*>Withdrawn</);
+    expect(button(html, 'Start live scan')).toContain('disabled');
+    expect(button(html, 'Stop')).not.toContain('disabled');
+  });
+
+  it('says when it is over, and when matches are missing', () => {
+    const over = { ...after(update(1, { last: true })), status: 'ended' as const };
+    expect(draw({ live: over }, LIVE)).toContain('The feed has ended, and the last pass is done.');
+    expect(draw({ live: after(update(3, { standing: 5 })) }, LIVE)).toContain('Some matches are missing here');
+  });
+
+  it('can be stopped after a refused start, when one of an earlier window still runs', () => {
+    const live = { ...EMPTY_INTRADAY_SCAN.live, error: 'A live scan is running. Stop it before starting another.' };
+    const html = draw({ live, feed: FEED }, LIVE);
+    expect(html).toContain('Stop it before starting another.');
+    expect(button(html, 'Stop')).not.toContain('disabled');
+  });
+});

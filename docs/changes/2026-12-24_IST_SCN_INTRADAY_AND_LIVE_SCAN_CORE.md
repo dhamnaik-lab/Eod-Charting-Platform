@@ -1,6 +1,6 @@
 # Scanner: intraday scan and live scan, backend part — 24 December 2026 IST
 
-Branch `claude/scanner-intraday-live`, from `main @ a6d1a1d3`. In a pull request against `main`, not merged. Rust only: there is no window for it yet, so nothing changes on the screen. Parts 7a and 10a of the [plan](../plans/2026-12-24_IST_SCANNER_REMAINING_WORK_PLAN.md).
+Merged on `main @ cd3487f6` ([PR #347](https://github.com/dhamnaik-lab/Eod-Charting-Platform/pull/347), 24 December 2026), from branch `claude/scanner-intraday-live`. Rust only: this change has no window, so nothing changes on the screen. The window is [part 7b](2026-12-24_IST_SCN_INTRADAY_WINDOW.md). Parts 7a and 10a of the [plan](../plans/2026-12-24_IST_SCANNER_REMAINING_WORK_PLAN.md).
 
 ## What it does
 
