@@ -1,6 +1,6 @@
 # Advanced Charting plan, step 0.5: pattern drawings — 24 December 2026 IST
 
-Branch `claude/pattern-drawings-selectable-d4454e`, from the branch of [PR #351](https://github.com/dhamnaik-lab/Eod-Charting-Platform/pull/351), which must be merged first. In [PR #353](https://github.com/dhamnaik-lab/Eod-Charting-Platform/pull/353), not merged and not tested in the application. TypeScript only. Step 0.5 of the [corrected plan](../plans/2026-12-24_1225_IST_ADVANCED_CHARTING_PLAN_CORRECTED.html).
+Branch `claude/pattern-drawings-selectable-d4454e`, from the branch of [PR #351](https://github.com/dhamnaik-lab/Eod-Charting-Platform/pull/351). In [PR #353](https://github.com/dhamnaik-lab/Eod-Charting-Platform/pull/353), merged and [tested in the application](2026-12-24_IST_CHARTS_APP_TEST_RESULTS.md). TypeScript only. Step 0.5 of the [corrected plan](../plans/2026-12-24_1225_IST_ADVANCED_CHARTING_PLAN_CORRECTED.html).
 
 ## What changed
 

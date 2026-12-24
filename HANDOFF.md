@@ -1,3 +1,9 @@
+## Charts: 15 checks in the application — 24 December 2026 IST
+
+- **Resume point:** [PR #351](https://github.com/dhamnaik-lab/Eod-Charting-Platform/pull/351), [PR #353](https://github.com/dhamnaik-lab/Eod-Charting-Platform/pull/353) and [PR #354](https://github.com/dhamnaik-lab/Eod-Charting-Platform/pull/354) are merged and pass all 15 checks in the application, build `20261224.185110`, on the actual profile. Full details: [results](docs/changes/2026-12-24_IST_CHARTS_APP_TEST_RESULTS.md).
+- **Remaining:** nothing for these three. Found and not changed: live boxes of Chart Patterns lie over the user's drawings, the Width field in Drawing Properties is covered, and the synced crosshair shows only with the Crosshair tool. Ask the owner first.
+- **Backup (in the worktree `.claude/worktrees/eod-charting-ca-windows-acceptance-103338/backups`):** `pre_opencode_changes_20261224_192134_charts-app-test-results`.
+
 ## CI: a check that the built page loads — 24 December 2026 IST
 
 - **Resume point:** on the branch `claude/ci-built-page-start-check`, in a pull request of its own, not merged when this was written. It starts from the branch of [PR #357](https://github.com/dhamnaik-lab/Eod-Charting-Platform/pull/357), so merge #357 first. Full details: [change record](docs/changes/2026-12-24_IST_CI_BUILT_PAGE_LOAD_CHECK.md).
@@ -18,30 +24,30 @@
 
 ## Charts: drawings keep their day on Renko — 24 December 2026 IST
 
-- **Resume point:** on the branch `claude/stoic-kowalevski-682cc8`, [PR #354](https://github.com/dhamnaik-lab/Eod-Charting-Platform/pull/354), not merged. It starts from the branch of [PR #353](https://github.com/dhamnaik-lab/Eod-Charting-Platform/pull/353), so merge #351 first, then #353, then #354. Full details: [change record](docs/changes/2026-12-24_IST_RENKO_DRAWING_PLACES.md).
+- **Resume point:** merged on `main @ ece67dbd` ([PR #354](https://github.com/dhamnaik-lab/Eod-Charting-Platform/pull/354), 24 December 2026) and tested in the application, build `20261224.185110`. Full details: [change record](docs/changes/2026-12-24_IST_RENKO_DRAWING_PLACES.md).
 - **Changed:** after a change to Renko, back, or of the box size, every drawing stands on the brick or bar of its day. A drawing moved on candles no longer goes back to an old Renko position.
 - **Affected paths:** `src/features/charts/` (`chartTabStateMutationService.ts`, `drawingTimeframeAnchorService.ts`), `src/engine/` (`ChartEngine.ts`, `drawingAnchorBars.ts`) and their tests.
 - **Checks:** typecheck PASS; whole renderer suite PASS (4,048 tests, 1 skipped).
 - **Backups (in the worktree `.claude/worktrees/eod-charting-ca-windows-acceptance-103338/backups`):** `pre_opencode_changes_20261224_142106_renko-drawing-places` and `pre_opencode_changes_20261224_142241_renko-drawing-places-test`.
-- **Remaining:** merge, a rebuild, and the five Windows checks in the change record. Three smaller faults were found and not changed. Ask the owner first.
+- **Remaining:** nothing; the five Windows checks [pass](docs/changes/2026-12-24_IST_CHARTS_APP_TEST_RESULTS.md). Three smaller faults were found and not changed. Ask the owner first.
 
 ## Charts: pattern drawings can be selected, and four new tools — 24 December 2026 IST
 
-- **Resume point:** step 0.5 of the [corrected Advanced Charting plan](docs/plans/2026-12-24_1225_IST_ADVANCED_CHARTING_PLAN_CORRECTED.html) is on the branch `claude/pattern-drawings-selectable-d4454e`, [PR #353](https://github.com/dhamnaik-lab/Eod-Charting-Platform/pull/353), not merged. It starts from the branch of [PR #351](https://github.com/dhamnaik-lab/Eod-Charting-Platform/pull/351), so that one must be merged first. Full details: [change record](docs/changes/2026-12-24_IST_ADVPLAN_STEP05_PATTERN_DRAWINGS.md).
+- **Resume point:** step 0.5 of the [corrected Advanced Charting plan](docs/plans/2026-12-24_1225_IST_ADVANCED_CHARTING_PLAN_CORRECTED.html) is merged on `main @ 7f4f2036` ([PR #353](https://github.com/dhamnaik-lab/Eod-Charting-Platform/pull/353), 24 December 2026) and tested in the application, build `20261224.185110`. Full details: [change record](docs/changes/2026-12-24_IST_ADVPLAN_STEP05_PATTERN_DRAWINGS.md).
 - **Changed:** XABCD, ABCD, Head and Shoulders, Double and Triple Top / Bottom and both Elliott drawings react to the mouse. The Tool Dock has a Patterns group with four tools. XABCD shows its four ratios. Drawing Properties offers every line and fill of these drawings. Live patterns stay locked and never cover the user's drawings.
 - **Affected paths:** `src/engine/` (`ChartEngine.ts`, `Renderer.ts`, `DrawingStyleSchema.ts`, new `DrawingPatternGeometry.ts`), `src/components/` (Tool Dock, chart canvas), `src/features/charts/`, `src/features/app/commandPaletteSources.ts` and their tests.
 - **Checks:** typecheck PASS; whole renderer suite, see the change record.
 - **Backup (in the worktree `.claude/worktrees/modest-clarke-958f76/backups`):** `pre_opencode_changes_20261224_135426_advplan-step05-pattern-drawings`.
-- **Remaining:** merge, a rebuild, and the five Windows checks in the change record. Found and not changed: four smaller faults. A fifth, drawings at wrong dates after a change to Renko, is repaired in [PR #354](https://github.com/dhamnaik-lab/Eod-Charting-Platform/pull/354). Ask the owner first.
+- **Remaining:** nothing; the five Windows checks [pass](docs/changes/2026-12-24_IST_CHARTS_APP_TEST_RESULTS.md). Found and not changed: four smaller faults. A fifth, drawings at wrong dates after a change to Renko, is repaired in [PR #354](https://github.com/dhamnaik-lab/Eod-Charting-Platform/pull/354). Ask the owner first.
 
 ## Charts: test for changing indicator values and seven fixes — 24 December 2026 IST
 
-- **Resume point:** steps 0.1 to 0.4, 0.6 and 0.7 of the [corrected Advanced Charting plan](docs/plans/2026-12-24_1225_IST_ADVANCED_CHARTING_PLAN_CORRECTED.html) are on the branch `claude/eod-charting-review-a3a4ec` ([PR #351](https://github.com/dhamnaik-lab/Eod-Charting-Platform/pull/351)), not merged. Full details: [change record](docs/changes/2026-12-24_IST_ADVPLAN_STEP0_INDICATOR_AND_SYNC_FIXES.md).
+- **Resume point:** steps 0.1 to 0.4, 0.6 and 0.7 of the [corrected Advanced Charting plan](docs/plans/2026-12-24_1225_IST_ADVANCED_CHARTING_PLAN_CORRECTED.html) are merged on `main @ 39f4f621` ([PR #351](https://github.com/dhamnaik-lab/Eod-Charting-Platform/pull/351), 24 December 2026) and tested in the application, build `20261224.185110`. Full details: [change record](docs/changes/2026-12-24_IST_ADVPLAN_STEP0_INDICATOR_AND_SYNC_FIXES.md).
 - **Changed:** a test finds indicators whose past values change. The CM VIX Fix band and the Keltner channel stand on their own bar, and Bollinger Bands on another study are right when it holds zeros. Historical Volatility is right when a close repeats. The candlestick settings tick what is drawn, and no tick draws nothing. A synced crosshair marks the right day, and both sync switches are kept after a restart.
 - **Affected paths:** `src/indicators/`, `src/engine/candlestick/index.ts`, `src/features/candlestick/`, `src/features/charts/`, `src/features/app/uiPreferences.ts`, `src/store/uiStore.ts`, `src/components/` (chart canvas, chart settings menu, indicator settings) and their tests.
 - **Checks:** typecheck PASS; whole renderer suite PASS, after one timing-sensitive test failed once and passed when run again.
 - **Backup (in the worktree `.claude/worktrees/eod-charting-review-a3a4ec/backups`):** `pre_opencode_changes_20261224_130601_advplan_step0_indicator_and_sync_fixes`, `pre_opencode_changes_20261224_132511_advplan_step06_keltner_bollinger_toast` and `pre_opencode_changes_20261224_134035_advplan_step07_historical_volatility`.
-- **Remaining:** merge, a rebuild, and the five Windows checks in the change record. Ask the owner first.
+- **Remaining:** nothing; the five Windows checks [pass](docs/changes/2026-12-24_IST_CHARTS_APP_TEST_RESULTS.md).
 
 ## Corporate Actions: clear texts for rights notices — 24 December 2026 IST
 

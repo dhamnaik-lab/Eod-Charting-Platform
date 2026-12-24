@@ -1,6 +1,6 @@
 # Advanced Charting plan, steps 0.1 to 0.4, 0.6 and 0.7 — 24 December 2026 IST
 
-Branch `claude/eod-charting-review-a3a4ec`, from `main @ 03aa89eb`. In [PR #351](https://github.com/dhamnaik-lab/Eod-Charting-Platform/pull/351) against `main`, not merged and not tested in the application. TypeScript only. Steps of the [corrected plan](../plans/2026-12-24_1225_IST_ADVANCED_CHARTING_PLAN_CORRECTED.html).
+Branch `claude/eod-charting-review-a3a4ec`, from `main @ 03aa89eb`. In [PR #351](https://github.com/dhamnaik-lab/Eod-Charting-Platform/pull/351) against `main`, merged and [tested in the application](2026-12-24_IST_CHARTS_APP_TEST_RESULTS.md). TypeScript only. Steps of the [corrected plan](../plans/2026-12-24_1225_IST_ADVANCED_CHARTING_PLAN_CORRECTED.html).
 
 ## What changed
 

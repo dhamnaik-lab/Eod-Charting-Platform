@@ -1,9 +1,10 @@
 ## Charts: Advanced Charting plan — 24 December 2026 IST
 
-- **Completed:** steps 0.1 to 0.4, 0.6 and 0.7 of the [corrected plan](docs/plans/2026-12-24_1225_IST_ADVANCED_CHARTING_PLAN_CORRECTED.html), in [PR #351](https://github.com/dhamnaik-lab/Eod-Charting-Platform/pull/351), not merged and not tested in the application ([change record](docs/changes/2026-12-24_IST_ADVPLAN_STEP0_INDICATOR_AND_SYNC_FIXES.md)).
-- **Completed:** step 0.5 (pattern drawings that can be selected, and the four Elliott and harmonic tools), in [PR #353](https://github.com/dhamnaik-lab/Eod-Charting-Platform/pull/353), not merged and not tested in the application ([change record](docs/changes/2026-12-24_IST_ADVPLAN_STEP05_PATTERN_DRAWINGS.md)). Stage 0 is built.
-- **Completed:** drawings keep their day after a change to Renko, back, or of the box size, in [PR #354](https://github.com/dhamnaik-lab/Eod-Charting-Platform/pull/354), not merged and not tested in the application ([change record](docs/changes/2026-12-24_IST_RENKO_DRAWING_PLACES.md)).
-- **Next:** the owner merges PR #351, then [PR #353](https://github.com/dhamnaik-lab/Eod-Charting-Platform/pull/353), then [PR #354](https://github.com/dhamnaik-lab/Eod-Charting-Platform/pull/354), rebuilds, and does the five checks in each change record. Then part 7b of the [Scanner plan](docs/plans/2026-12-24_IST_SCANNER_REMAINING_WORK_PLAN.md), or step 2.1 of the corrected plan.
+- **Completed:** steps 0.1 to 0.4, 0.6 and 0.7 of the [corrected plan](docs/plans/2026-12-24_1225_IST_ADVANCED_CHARTING_PLAN_CORRECTED.html), in [PR #351](https://github.com/dhamnaik-lab/Eod-Charting-Platform/pull/351), merged and tested in the application ([change record](docs/changes/2026-12-24_IST_ADVPLAN_STEP0_INDICATOR_AND_SYNC_FIXES.md)).
+- **Completed:** step 0.5 (pattern drawings that can be selected, and the four Elliott and harmonic tools), in [PR #353](https://github.com/dhamnaik-lab/Eod-Charting-Platform/pull/353), merged and tested in the application ([change record](docs/changes/2026-12-24_IST_ADVPLAN_STEP05_PATTERN_DRAWINGS.md)). Stage 0 is built.
+- **Completed:** drawings keep their day after a change to Renko, back, or of the box size, in [PR #354](https://github.com/dhamnaik-lab/Eod-Charting-Platform/pull/354), merged and tested in the application ([change record](docs/changes/2026-12-24_IST_RENKO_DRAWING_PLACES.md)).
+- **Completed:** all 15 checks in the application pass, build `20261224.185110` ([results](docs/changes/2026-12-24_IST_CHARTS_APP_TEST_RESULTS.md)).
+- **Next:** the owner decides about the three faults in the results. Then part 7b of the [Scanner plan](docs/plans/2026-12-24_IST_SCANNER_REMAINING_WORK_PLAN.md), or step 2.1 of the corrected plan.
 
 ## Corporate Actions: finish rights notices inside the application — 24 December 2026 IST
 
