@@ -70,6 +70,7 @@ import {
   pointInPolygon as pointInDrawingPolygon,
   type MultiAnchorDrawingTool,
 } from './DrawingMultiAnchorGeometry';
+import { getPatternHitAreas, isPatternDrawing, limitPatternShift, type PatternDrawing } from './DrawingPatternGeometry';
 import { buildD3BHitSegments, isD3BDrawingKind } from './DrawingD3BGeometry';
 import {
   buildF1BFibChannelLevels,
@@ -2519,11 +2520,10 @@ export class ChartEngine {
       }, this.bars);
     }
 
-    // IEOD-01 I7: every drawing that holds a list of anchors is stamped, also
-    // the pattern kinds the list of `isMultiAnchorDrawing` does not name.
-    // Left out, a moved pattern kept the times of its old place and went back
-    // there at the next change of time frame.
-    if (isMultiAnchorDrawing(drawing) || hasAnchorList(drawing)) {
+    // IEOD-01 I7: every drawing that holds a list of anchors is stamped. Left
+    // out, a moved pattern kept the times of its old place and went back there
+    // at the next change of time frame.
+    if (isMultiAnchorDrawing(drawing)) {
       return markDrawingAnchorBars({
         ...drawing,
         anchors: drawing.anchors.map((anchor) => ({
@@ -3335,6 +3335,11 @@ export class ChartEngine {
   private hitTestDrawing(pointerState: PointerState): DrawingHitTarget | null {
     const tolerance = 8;
     const candidates = this.getHitTestDrawingCandidates(pointerState);
+    // A pattern covers a large area, and the Scanner and Chart Patterns draw theirs on top as
+    // locked drawings. So its filled area, and all of a locked pattern, are only taken when
+    // the pointer is on no other drawing: what could be clicked there before still can be.
+    let patternFillHit: DrawingHitTarget | null = null;
+    let lockedPatternHit: DrawingHitTarget | null = null;
     for (let index = 0; index < candidates.length; index += 1) {
       const drawing = candidates[index];
       if (this.scannerLabelBoxes.get(drawing.id) === null) continue;
@@ -3438,6 +3443,27 @@ export class ChartEngine {
           x: pointerState.scaleX.toPixel(anchor.barIndex),
           y: pointerState.pane.scaleY.toPixel(anchor.price),
         }));
+        if (isPatternDrawing(renderDrawing)) {
+          const part = findPatternPart(
+            renderDrawing,
+            anchorPoints,
+            { x: pointerState.clampedX, y: pointerState.localY },
+            tolerance,
+          );
+          if (part === null) continue;
+          const hit: DrawingHitTarget = typeof part === 'number'
+            ? { drawing, mode: 'anchor', anchorOrdinal: part }
+            : { drawing, mode: 'move' };
+          if (drawing.locked) {
+            lockedPatternHit ??= hit;
+          } else if (part === 'fill') {
+            patternFillHit ??= hit;
+          } else {
+            return hit;
+          }
+          continue;
+        }
+
         const hitAnchorPoints = anchorPoints;
         for (let anchorOrdinal = 0; anchorOrdinal < hitAnchorPoints.length; anchorOrdinal += 1) {
           const anchorPoint = hitAnchorPoints[anchorOrdinal];
@@ -3603,6 +3629,12 @@ export class ChartEngine {
             }
           }
           continue;
+        }
+        // A kind with a list of points and no rule of its own above: the lines between its points.
+        if (anchorPoints.slice(1).some((point, index) =>
+          distanceToSegment(pointer.x, pointer.y, anchorPoints[index].x, anchorPoints[index].y, point.x, point.y) <= tolerance
+        )) {
+          return { drawing, mode: 'move' };
         }
         continue;
       }
@@ -4087,7 +4119,7 @@ export class ChartEngine {
       }
     }
 
-    return null;
+    return patternFillHit ?? lockedPatternHit;
   }
 
   private buildUpdatedDrawingFromPointer(
@@ -4158,6 +4190,18 @@ export class ChartEngine {
 
       const deltaIndex = pointerState.barIndex - dragState.anchorIndex;
       const deltaPrice = snappedPrice - dragState.anchorPrice;
+      if (isPatternDrawing(dragState.baseDrawing)) {
+        // A pattern keeps its shape: it stops at the end of the chart as a whole, not point by point.
+        const shift = limitPatternShift(dragState.baseDrawing.anchors, deltaIndex, this.bars.length - 1);
+        return this.withCurrentRenkoAnchors({
+          ...dragState.baseDrawing,
+          anchors: dragState.baseDrawing.anchors.map((anchor) => ({
+            ...anchor,
+            barIndex: anchor.barIndex + shift,
+            price: anchor.price + deltaPrice,
+          })),
+        });
+      }
       const anchors = dragState.baseDrawing.anchors.map((anchor) => ({
         ...anchor,
         barIndex: Math.max(0, Math.min(this.bars.length - 1, anchor.barIndex + deltaIndex)),
@@ -5149,34 +5193,27 @@ function isPointAnchoredDrawing(
   );
 }
 
-function hasAnchorList(
+/** Every kind that holds a list of points. It asks for the list, not for a kind, so no kind can be left out. */
+function isMultiAnchorDrawing(
   drawing: ChartDrawing,
 ): drawing is Extract<ChartDrawing, { anchors: DrawingAnchor[] }> {
   return Array.isArray((drawing as { anchors?: unknown }).anchors);
 }
 
-function isMultiAnchorDrawing(
-  drawing: ChartDrawing,
-): drawing is Extract<ChartDrawing, { anchors: DrawingAnchor[] }> {
-  return (
-    drawing.kind === 'flatChannel' ||
-    drawing.kind === 'disjointChannel' ||
-    drawing.kind === 'triangle' ||
-    drawing.kind === 'rotatedRect' ||
-    drawing.kind === 'arc' ||
-    drawing.kind === 'andrewsPitchfork' ||
-    drawing.kind === 'schiffPitchfork' ||
-    drawing.kind === 'modifiedSchiffPitchfork' ||
-    drawing.kind === 'insidePitchfork' ||
-    drawing.kind === 'trendFibExtension' ||
-    drawing.kind === 'fibChannel' ||
-    drawing.kind === 'fibTimeExtension' ||
-    drawing.kind === 'fibWedge' ||
-    drawing.kind === 'pitchfan' ||
-    drawing.kind === 'longPosition' ||
-    drawing.kind === 'shortPosition' ||
-    drawing.kind === 'projection'
-  );
+/** What the pointer is on: the number of a point, a drawn line, the filled area, or nothing. */
+function findPatternPart(
+  drawing: PatternDrawing,
+  points: readonly { x: number; y: number }[],
+  pointer: { x: number; y: number },
+  tolerance: number,
+): number | 'line' | 'fill' | null {
+  const point = points.findIndex(({ x, y }) => distanceBetween(pointer.x, pointer.y, x, y) <= tolerance);
+  if (point >= 0) return point;
+  const areas = getPatternHitAreas(drawing, points);
+  if (areas.lines.some(({ start, end }) => distanceToSegment(pointer.x, pointer.y, start.x, start.y, end.x, end.y) <= tolerance)) {
+    return 'line';
+  }
+  return areas.fills.some((polygon) => pointInDrawingPolygon(pointer, polygon)) ? 'fill' : null;
 }
 
 function isAnchoredDrawing(drawing: ChartDrawing): drawing is Extract<ChartDrawing, { startIndex: number }> {

@@ -1,11 +1,19 @@
 import { describe, expect, it } from 'vitest';
-import type { OHLCBar } from '@/engine/types';
+import type { ChartDrawing, OHLCBar } from '@/engine/types';
 import { createBlankChartTab } from '@/features/charts/chartTabWorkspaceService';
 import {
   DEFAULT_RENKO_SETTINGS,
   RENKO_BRICK_LIMIT_MESSAGE,
 } from '@/features/charts/chartTypeTransformService';
-import { addTabDrawing, applyTimeframeToTab, setTabChartType, updateTabDrawing } from '@/features/charts/chartTabStateMutationService';
+import {
+  addTabDrawing,
+  applyTimeframeToTab,
+  deleteSelectedTabDrawing,
+  selectTabDrawing,
+  setTabChartType,
+  toggleTabDrawingLock,
+  updateTabDrawing,
+} from '@/features/charts/chartTabStateMutationService';
 import { applyEodResultToTab } from '@/features/charts/chartInstrumentHydrationService';
 
 function createBar(index: number, close: number): OHLCBar {
@@ -109,6 +117,34 @@ describe('chartTabStateMutationService drawing scopes', () => {
     const updated = updateTabDrawing(added, edited);
     expect(updated.drawings[0]).toEqual(edited);
     expect(updated.drawingScopes['NSE:TCS']).toEqual([edited]);
+  });
+
+  // Advanced Charting plan, step 0.5: pattern drawings can now be selected with the mouse, and so
+  // can the live patterns of the Scanner and Chart Patterns, which are not drawings of the chart.
+  it('locks and deletes a selected pattern drawing, and never takes in a live pattern', () => {
+    const pattern = {
+      id: 'pattern-kept:1:reversal-shape',
+      kind: 'doubleTopBottomPattern',
+      color: '#20d18b',
+      locked: false,
+      anchors: [10, 20, 30, 40, 50].map((barIndex, index) => ({ barIndex, price: index % 2 ? 90 : 110 })),
+    } as ChartDrawing;
+    const live = { ...pattern, id: 'scanner-overlay:live:reversalShape', locked: true } as ChartDrawing;
+    const tab = addTabDrawing({ ...createBlankChartTab(1), instrument: { exchange: 'NSE', symbol: 'TCS' } }, pattern);
+
+    const selected = selectTabDrawing(tab, live.id);
+    for (const next of [
+      updateTabDrawing(selected, { ...live, locked: false }),
+      toggleTabDrawingLock(selected),
+      deleteSelectedTabDrawing(selected),
+    ]) {
+      expect(next.drawings).toEqual([pattern]);
+      expect(next.drawingScopes['NSE:TCS']).toEqual([pattern]);
+    }
+
+    const locked = toggleTabDrawingLock(tab, pattern.id);
+    expect(deleteSelectedTabDrawing(locked).drawings).toHaveLength(1);
+    expect(deleteSelectedTabDrawing(toggleTabDrawingLock(locked)).drawings).toEqual([]);
   });
 });
 
