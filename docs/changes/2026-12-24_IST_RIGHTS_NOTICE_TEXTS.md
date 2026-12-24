@@ -2,7 +2,7 @@
 
 Details of a rights notice now gives one answer and one factor, and the form no longer shows false messages or loses entries. **No approval rule, factor or stored value changed.**
 
-**Status:** on the branch `claude/modest-clarke-958f76`, not pushed and not built. It starts from the branch of [PR #349](https://github.com/dhamnaik-lab/Eod-Charting-Platform/pull/349), so that one is merged first. The owner approved the wording on 24 December 2026. The 12 points come from the [test in the application](2026-12-24_IST_RIGHTS_COMPLETE_NOTICE.md#result-in-the-application).
+**Status:** on the branch `claude/modest-clarke-958f76`, pull request opened on 24 December 2026, not built. It starts from the branch of [PR #349](https://github.com/dhamnaik-lab/Eod-Charting-Platform/pull/349), so that one is merged first. The owner approved the wording on 24 December 2026. The 12 points come from the [test in the application](2026-12-24_IST_RIGHTS_COMPLETE_NOTICE.md#result-in-the-application).
 
 ## What changed
 
