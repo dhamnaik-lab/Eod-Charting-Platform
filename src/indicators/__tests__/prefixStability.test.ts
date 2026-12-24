@@ -19,7 +19,6 @@ const CHANGES_PAST_VALUES: Partial<Record<ChartIndicator['kind'], string>> = {
   FRACTALS: 'A fractal is drawn on its own bar, which is known only some bars later.',
   AUTO_KEY_LEVELS: 'The levels are found again from the newest bars.',
   AUTO_TREND: 'The trend lines are found again from the newest bars.',
-  KELTNER: 'Fault, not repaired yet: the channel of a bar uses the average range of the next bar.',
 };
 
 const BARS = 420;
