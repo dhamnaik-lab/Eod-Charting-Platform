@@ -1,20 +1,29 @@
 import { describe, expect, it } from 'vitest';
-import type { ChartDrawing, OHLCBar } from '@/engine/types';
+import type { ChartDrawing, OHLCBar, OverlayIndicator } from '@/engine/types';
 import type { ChartTabState } from '@/store/chartStoreTypes';
 import { createBlankChartTab } from '@/features/charts/chartTabWorkspaceService';
 import {
   addTabDrawing,
+  addTabIndicatorCatalog,
   applyTimeframeToTab,
   clearTabDrawings,
+  clearTabIndicators,
   deleteSelectedTabDrawing,
+  moveTabIndicatorPane,
+  removeTabIndicator,
   selectTabDrawing,
   setTabChartType,
+  setTabIndicatorPaneCollapsed,
+  setTabIndicatorPaneHeight,
+  setTabPaneScaleOverride,
   toggleTabDrawingLock,
   updateTabDrawing,
+  updateTabIndicator,
 } from '@/features/charts/chartTabStateMutationService';
 import {
   MAX_CHART_HISTORY_STEPS,
   recordDrawingStep,
+  recordIndicatorStep,
   redoChartStep,
   redoStepLabel,
   undoChartStep,
@@ -288,6 +297,158 @@ describe('other bars than the ones a step was made on', () => {
     expect(undoChartStep(deleted).drawings).toEqual([untimed]);
     const weekly = undoChartStep(applyTimeframeToTab(deleted, 'W'));
     expect([lineOf(weekly).startIndex, lineOf(weekly).endIndex]).toEqual([2, 6]);
+  });
+});
+
+describe('indicators', () => {
+  const change = (tab: ChartTabState, apply: (tab: ChartTabState) => ChartTabState, movedId?: string) =>
+    recordIndicatorStep(tab, apply(tab), movedId);
+  const addOf = (tab: ChartTabState, id: Parameters<typeof addTabIndicatorCatalog>[1]) =>
+    change(tab, (current) => addTabIndicatorCatalog(current, id));
+  const kinds = (tab: ChartTabState) => tab.indicators.map((indicator) => indicator.kind);
+  const idOf = (tab: ChartTabState, kind: string) => tab.indicators.find((indicator) => indicator.kind === kind)!.id;
+  const settings = ({ indicators, indicatorPaneHeights, collapsedIndicatorPanes, paneScaleOverrides }: ChartTabState) =>
+    ({ indicators, indicatorPaneHeights, collapsedIndicatorPanes, paneScaleOverrides });
+  /** SMA on the price, RSI and MACD in panes, with a height, a price range and a collapsed pane of their own. */
+  function studies(): ChartTabState {
+    let tab = addOf(addOf(addOf(chart(), 'sma'), 'rsi'), 'macd');
+    tab = setTabIndicatorPaneHeight(tab, 150, idOf(tab, 'RSI'));
+    tab = setTabPaneScaleOverride(tab, idOf(tab, 'RSI'), { min: 20, max: 80 });
+    tab = setTabPaneScaleOverride(tab, 'price', { min: 50, max: 150 });
+    return setTabIndicatorPaneCollapsed(tab, idOf(tab, 'MACD'), true);
+  }
+
+  it.each<[string, (tab: ChartTabState) => ChartTabState, RegExp]>([
+    ['add', (tab) => addOf(tab, 'atr'), /^add ATR/],
+    ['edit', (tab) => change(tab, (now) => updateTabIndicator(now, { ...now.indicators[1], period: 21 } as OverlayIndicator)), /^edit RSI/],
+    ['hide', (tab) => change(tab, (now) => updateTabIndicator(now, { ...now.indicators[0], visible: false })), /^hide SMA/],
+    ['remove', (tab) => change(tab, (now) => removeTabIndicator(now, idOf(now, 'RSI'))), /^remove RSI/],
+    ['move', (tab) => change(tab, (now) => moveTabIndicatorPane(now, idOf(now, 'MACD'), 'up'), idOf(tab, 'MACD')), /^move MACD/],
+    ['clear', (tab) => change(tab, clearTabIndicators), /^remove 3 indicators$/],
+    ['turn a pane study into one on the price', (tab) => change(tab, (now) => updateTabIndicator(now, { ...now.indicators[1], placement: 'overlay' } as OverlayIndicator)), /^edit RSI/],
+  ])('%s: undo and redo give back the studies with their panes', (_name, act, label) => {
+    const before = studies();
+    const after = act(before);
+    expect(undoStepLabel(after)).toMatch(label);
+    const undone = undoChartStep(after);
+    expect(settings(undone)).toEqual(settings(before));
+    expect(redoStepLabel(undone)).toMatch(label);
+    const redone = redoChartStep(undone);
+    expect(settings(redone)).toEqual(settings(after));
+    expect(settings(undoChartStep(redone))).toEqual(settings(before));
+  });
+
+  it('says "show" when a hidden study is shown again', () => {
+    const hidden = change(studies(), (now) => updateTabIndicator(now, { ...now.indicators[0], visible: false }));
+    const shown = change(hidden, (now) => updateTabIndicator(now, { ...now.indicators[0], visible: true }));
+    expect(undoStepLabel(shown)).toMatch(/^show SMA/);
+  });
+
+  it('keeps what was set on the other panes since, and what was set on a pane before its study went by undo', () => {
+    const start = studies();
+    const macd = idOf(start, 'MACD');
+    const removed = setTabIndicatorPaneHeight(change(start, (now) => removeTabIndicator(now, idOf(now, 'RSI'))), 90, macd);
+    expect(undoChartStep(removed).indicatorPaneHeights).toEqual({ [idOf(start, 'RSI')]: 150, [macd]: 90 });
+
+    const added = addOf(chart(), 'rsi');
+    const rsi = idOf(added, 'RSI');
+    const back = redoChartStep(undoChartStep(setTabPaneScaleOverride(setTabIndicatorPaneHeight(added, 160, rsi), rsi, { min: 10, max: 90 })));
+    expect(back.indicatorPaneHeights).toEqual({ [rsi]: 160 });
+    expect(back.paneScaleOverrides).toEqual({ [rsi]: { min: 10, max: 90 } });
+  });
+
+  it('adds no step for a save without a change', () => {
+    const start = studies();
+    const count = stepCount(start);
+    expect(stepCount(change(start, (now) => updateTabIndicator(now, { ...now.indicators[0] })))).toBe(count);
+    expect(stepCount(change(start, (now) => removeTabIndicator(now, 'not there')))).toBe(count);
+    expect(stepCount(change(start, (now) => moveTabIndicatorPane(now, idOf(now, 'RSI'), 'up')))).toBe(count);
+    expect(stepCount(change(chart(), clearTabIndicators))).toBe(0);
+  });
+
+  it('a study that feeds another one works again after undo', () => {
+    let tab = addOf(chart(), 'rsi');
+    const source = idOf(tab, 'RSI');
+    tab = addOf(tab, 'sma');
+    tab = change(tab, (now) => updateTabIndicator(now, { ...now.indicators[1], sourceIndicatorId: source } as OverlayIndicator));
+    const undone = undoChartStep(change(tab, (now) => removeTabIndicator(now, source)));
+    expect(undone.indicators.map((indicator) => indicator.id)).toContain((undone.indicators[1] as { sourceIndicatorId?: string }).sourceIndicatorId);
+    expect(kinds(undone)).toEqual(['RSI', 'SMA']);
+  });
+
+  it('is one list with the drawings, newest first', () => {
+    const tab = add(addOf(add(chart(), hline('first')), 'rsi'), hline('second'));
+    const labels: Array<string | null> = [];
+    for (let now = tab; undoStepLabel(now); now = undoChartStep(now)) labels.push(undoStepLabel(now)!.split('(')[0]);
+    expect(labels).toEqual(['add Horizontal Line', 'add RSI', 'add Horizontal Line']);
+    const undone = undoChartStep(undoChartStep(tab));
+    expect(ids(undone)).toEqual(['first']);
+    expect(kinds(undone)).toEqual([]);
+    expect(undone.selectedDrawingId).toBeNull();
+    // A new change of either kind clears Redo of both.
+    expect(redoStepLabel(addOf(undone, 'atr'))).toBeNull();
+    expect(redoStepLabel(add(undone, hline('other')))).toBeNull();
+  });
+
+  it('is undone on every symbol, and the drawings of another symbol wait', () => {
+    const onA = add(chart(), hline('a1'));
+    const onB = addOf(show(onA, B), 'rsi');
+    const once = undoChartStep(onB);
+    expect(kinds(once)).toEqual([]);
+    expect(undoStepLabel(once)).toBeNull();
+    expect(undoChartStep(once)).toBe(once);
+    const back = show(once, A);
+    expect(undoStepLabel(back)).toBe('add Horizontal Line');
+    // Redo brings back what was undone last, whatever it was.
+    const undone = undoChartStep(back);
+    expect(redoStepLabel(undone)).toBe('add Horizontal Line');
+    expect(redoStepLabel(redoChartStep(undone))).toMatch(/^add RSI/);
+  });
+
+  it('works on a chart without bars, but does not jump over a drawing that has to wait for them', () => {
+    const empty = { ...addOf(chart(), 'rsi'), instrument: null, displayBars: [] };
+    expect(kinds(undoChartStep(empty))).toEqual([]);
+    const loading = { ...add(addOf(chart(), 'rsi'), hline('newest')), displayBars: [] };
+    expect(undoStepLabel(loading)).toBeNull();
+    expect(undoChartStep(loading)).toBe(loading);
+  });
+
+  it('a long series of drawings and studies on two symbols loses nothing', () => {
+    const catalog = ['sma', 'rsi', 'macd', 'atr'] as const;
+    for (let seed = 1; seed <= 30; seed += 1) {
+      let random = seed * 7_919;
+      const pick = (limit: number) => {
+        random = (random * 48_271) % 2_147_483_647;
+        return random % limit;
+      };
+      let tab = chart();
+      for (let count = 0; count < 70; count += 1) {
+        const action = pick(12);
+        const study = tab.indicators[pick(Math.max(1, tab.indicators.length))];
+        if (action === 0) tab = show(tab, tab.instrument!.symbol === 'AAA' ? B : A);
+        else if (action === 1) {
+          const undone = undoChartStep(tab);
+          if (undone !== tab) {
+            const again = redoChartStep(undone);
+            expect([again.drawings, settings(again)]).toEqual([tab.drawings, settings(tab)]);
+          }
+          tab = undone;
+        } else if (action === 2) tab = redoChartStep(tab);
+        else if (action <= 5) tab = add(tab, hline(`${seed}-${count}`, pick(500)));
+        else if (action === 6 && tab.drawings.length) tab = remove(tab, tab.drawings[pick(tab.drawings.length)].id);
+        else if (action <= 8 || !study) tab = addOf(tab, catalog[pick(catalog.length)]);
+        else if (action === 9) tab = change(tab, (now) => removeTabIndicator(now, study.id));
+        else if (action === 10) tab = change(tab, (now) => moveTabIndicatorPane(now, study.id, pick(2) ? 'up' : 'down'), study.id);
+        else tab = change(tab, (now) => updateTabIndicator(now, { ...study, visible: study.visible === false }));
+        expect(tab.drawingScopes[`NSE:${tab.instrument!.symbol}`] ?? []).toEqual(tab.drawings);
+      }
+      for (const instrument of [A, B]) {
+        tab = show(tab, instrument);
+        while (undoStepLabel(tab)) tab = undoChartStep(tab);
+        expect(tab.drawings).toEqual([]);
+        expect(tab.indicators).toEqual([]);
+      }
+    }
   });
 });
 

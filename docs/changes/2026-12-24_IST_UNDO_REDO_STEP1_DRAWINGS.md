@@ -1,6 +1,6 @@
 # Undo and redo for drawings (step 1 of the undo design) — 24 December 2026 IST
 
-Branch `claude/reference-apps-review-ee5e60`, from `main @ 50365b77`. In [PR #361](https://github.com/dhamnaik-lab/Eod-Charting-Platform/pull/361), not merged when this was written and not tested in the application. TypeScript only. It is step 1 of the [design](../plans/2026-12-24_IST_UNDO_REDO_DESIGN.md), approved by the owner on 24 December 2026 with its three recommendations.
+Branch `claude/reference-apps-review-ee5e60`, from `main @ 50365b77`. Merged on 24 December 2026 in [PR #361](https://github.com/dhamnaik-lab/Eod-Charting-Platform/pull/361) (`main @ aa83eeb5`), not tested in the application. TypeScript only. It is step 1 of the [design](../plans/2026-12-24_IST_UNDO_REDO_DESIGN.md), approved by the owner on 24 December 2026 with its three recommendations.
 
 [Step 2](2026-12-24_IST_UNDO_REDO_STEP2_ALERTS.md), alerts that follow their drawings, is built on top of this step. Put both in the same build.
 

@@ -65,6 +65,7 @@ import { ChartEmptyState, ChartLoadingSkeleton } from './FeedbackStates';
 import { CrosshairDataPanel, type CrosshairDataPanelHandle } from './CrosshairDataPanel';
 import { getUiPreferences, useUiPreference } from '@/features/app/uiPreferences';
 import { registerDrawingActivity } from '@/features/charts/drawingActivity';
+import { onIndicatorsStepped } from '@/features/charts/indicatorStepEvents';
 import { getDrawingToolLabel } from '@/features/charts/drawingToolLabels';
 import { buildScannerPatternDrawingOverlay, clusterScannerPatternMapEntries, type ScannerPatternMapEntry } from '@/features/scanner/scannerPatternMap';
 import {
@@ -767,6 +768,14 @@ export function ChartCanvas({
     setPaneSettingsTarget({ tabKey: tabId ?? null, indicatorId });
   };
   const closeIndicatorSettings = () => setPaneSettingsTarget(null);
+  // The open settings hold the values from before an Undo or Redo; saving them would undo it again.
+  useEffect(
+    () => onIndicatorsStepped(({ tabId: steppedTabId, indicatorIds }) => {
+      setPaneSettingsTarget((current) =>
+        current?.tabKey === steppedTabId && indicatorIds.has(current.indicatorId) ? null : current);
+    }),
+    [],
+  );
   const scrollbarGeometry: ChartScrollbarGeometry = useMemo(
     () =>
       computeChartScrollbarGeometry({

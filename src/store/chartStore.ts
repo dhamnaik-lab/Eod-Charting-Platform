@@ -86,12 +86,14 @@ import {
 import { updateActiveTab } from '@/features/charts/chartActiveTabUpdateService';
 import {
   recordDrawingStep,
+  recordIndicatorStep,
   redoChartStep,
   undoChartStep,
   type DrawingStepOptions,
 } from '@/features/charts/chartHistoryService';
 import { isDrawingInProgress } from '@/features/charts/drawingActivity';
 import { notifyDrawingsChanged } from '@/features/charts/drawingChangeEvents';
+import { notifyIndicatorsStepped } from '@/features/charts/indicatorStepEvents';
 import {
   createChartTabSessionController,
 } from '@/features/charts/chartTabSessionController';
@@ -453,6 +455,25 @@ export const useChartStore = create<ChartStoreState>((set, get, store) => {
     }
   };
 
+  /** Every change of the list of indicators goes through here, so that Undo can take it back. */
+  const changeIndicators = (
+    change: (tab: ChartTabState) => ChartTabState,
+    tabId?: string | null,
+    movedId?: string,
+  ) =>
+    set((state) => ({
+      ...updateActiveTab(state, (tab) => recordIndicatorStep(tab, change(tab), movedId), tabId ?? undefined),
+    }));
+
+  const announceSteppedIndicators = (before: ChartStoreState) => {
+    const old = getActiveChartTab(before.chartTabs, before.activeChartTabId);
+    const now = getActiveChartTab(get().chartTabs, get().activeChartTabId);
+    if (!old || !now || old.indicators === now.indicators) return;
+    const same = new Set(old.indicators.filter((indicator) => now.indicators.includes(indicator)).map(({ id }) => id));
+    const indicatorIds = new Set([...old.indicators, ...now.indicators].map(({ id }) => id).filter((id) => !same.has(id)));
+    if (indicatorIds.size > 0) notifyIndicatorsStepped({ tabId: now.id, indicatorIds });
+  };
+
   const stepHistory = (step: (tab: ChartTabState) => ChartTabState) => {
     if (isDrawingInProgress()) return;
     const openDrawingId = getUiStoreState().drawingPropertiesDrawingId;
@@ -462,6 +483,7 @@ export const useChartStore = create<ChartStoreState>((set, get, store) => {
     const before = get();
     set((state) => ({ ...updateActiveTab(state, step) }));
     announceDrawings(before, undefined, true);
+    announceSteppedIndicators(before);
     // The open Drawing Properties hold the values from before the step; saving them would undo it again.
     if (openDrawingId && openDrawing() !== shown) getUiStoreState().closeDrawingProperties();
   };
@@ -779,34 +801,15 @@ export const useChartStore = create<ChartStoreState>((set, get, store) => {
   setImportProgress: (patch) => set((state) => ({ importProgress: { ...state.importProgress, ...patch } })),
   setDownloadProgress: (patch) => set((state) => ({ downloadProgress: { ...state.downloadProgress, ...patch } })),
   loadWorkspaceFromLayout: chartTabSession.loadWorkspaceFromLayout,
-  addIndicator: (kind) =>
-    set((state) => ({
-      ...updateActiveTab(state, (tab) => addTabIndicator(tab, kind)),
-    })),
-  addIndicatorCatalog: (catalogId) =>
-    set((state) => ({
-      ...updateActiveTab(state, (tab) => addTabIndicatorCatalog(tab, catalogId)),
-    })),
+  addIndicator: (kind) => changeIndicators((tab) => addTabIndicator(tab, kind)),
+  addIndicatorCatalog: (catalogId) => changeIndicators((tab) => addTabIndicatorCatalog(tab, catalogId)),
   addCustomFormulaIndicator: (draft: CustomFormulaIndicatorInput) =>
-    set((state) => ({
-      ...updateActiveTab(state, (tab) => addTabCustomFormulaIndicator(tab, draft)),
-    })),
-  updateIndicator: (indicator, tabId) =>
-    set((state) => ({
-      ...updateActiveTab(state, (tab) => updateTabIndicator(tab, indicator), tabId ?? undefined),
-    })),
-  removeIndicator: (indicatorId, tabId) =>
-    set((state) => ({
-      ...updateActiveTab(state, (tab) => removeTabIndicator(tab, indicatorId), tabId ?? undefined),
-    })),
-  clearIndicators: () =>
-    set((state) => ({
-      ...updateActiveTab(state, (tab) => clearTabIndicators(tab)),
-    })),
+    changeIndicators((tab) => addTabCustomFormulaIndicator(tab, draft)),
+  updateIndicator: (indicator, tabId) => changeIndicators((tab) => updateTabIndicator(tab, indicator), tabId),
+  removeIndicator: (indicatorId, tabId) => changeIndicators((tab) => removeTabIndicator(tab, indicatorId), tabId),
+  clearIndicators: () => changeIndicators(clearTabIndicators),
   moveIndicatorPane: (indicatorId, direction) =>
-    set((state) => ({
-      ...updateActiveTab(state, (tab) => moveTabIndicatorPane(tab, indicatorId, direction)),
-    })),
+    changeIndicators((tab) => moveTabIndicatorPane(tab, indicatorId, direction), undefined, indicatorId),
   selectDrawing: (drawingId, tabId) =>
     set((state) => ({
       ...updateActiveTab(state, (tab) => selectTabDrawing(tab, drawingId), tabId),

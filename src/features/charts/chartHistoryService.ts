@@ -1,22 +1,44 @@
-import type { ChartDrawing, OHLCBar } from '@/engine/types';
+import type {
+  ChartDrawing,
+  CollapsedIndicatorPanes,
+  IndicatorPaneHeights,
+  OHLCBar,
+  OverlayIndicator,
+  PaneScaleOverrides,
+} from '@/engine/types';
 import type { ChartTabState } from '@/store/chartStoreTypes';
+import {
+  ensureIndicatorPaneHeights,
+  getPaneIndicatorIds,
+  pruneCollapsedIndicatorPanes,
+  prunePaneScaleOverrides,
+} from '@/features/charts/chartIndicatorPaneService';
 import { getDrawingScopeKey, setScopedDrawings } from '@/features/charts/drawingScopeService';
 import {
   drawingRemapOptionsForExchange,
   remapDrawingsAcrossTimeframe,
 } from '@/features/charts/drawingTimeframeAnchorService';
 import { getDrawingToolLabel } from '@/features/charts/drawingToolLabels';
+import { getCompactIndicatorDisplayLabel } from '@/indicators/catalog';
 
 /**
- * Undo and redo for the drawings of one chart.
+ * Undo and redo for the drawings and the indicators of one chart, in one list.
  *
  * The list lives on the tab, in memory only: the workspace file is written from named fields and
- * never holds it. A step stores only the drawings it changed, so taking it back leaves the other
- * drawings alone. It belongs to the symbol it was made on and is skipped while another symbol is
- * on the chart.
+ * never holds it.
+ *
+ * - A drawing step stores only the drawings it changed, so taking it back leaves the other
+ *   drawings alone. It belongs to the symbol it was made on and is skipped while another symbol
+ *   is on the chart.
+ * - An indicator step belongs to the chart, whatever symbol it shows. It stores the whole list
+ *   before and after, because the order of the indicators counts too. That is safe as long as
+ *   every change of the list is recorded.
  */
 
 export const MAX_CHART_HISTORY_STEPS = 100;
+
+/** Marks the steps of indicators. A symbol key always has a colon, so it is never the same. */
+const INDICATORS_SCOPE = 'indicators';
 
 /** Enough of a bar list to tell later whether its bar numbers still hold. */
 interface BarsMark {
@@ -43,7 +65,7 @@ interface DrawingChange {
   after: RecordedDrawing | null;
 }
 
-export interface ChartHistoryStep {
+interface DrawingsStep {
   /** The symbol the drawings belong to. */
   scope: string;
   /** What the step did, for the buttons: "move Trend Line". */
@@ -52,6 +74,25 @@ export interface ChartHistoryStep {
   mergeKey?: string;
   changes: readonly DrawingChange[];
 }
+
+/** What the user set on indicator panes. It is not part of the indicator, and goes when the pane goes. */
+interface PaneSettings {
+  heights: IndicatorPaneHeights;
+  collapsed: CollapsedIndicatorPanes;
+  scales: PaneScaleOverrides;
+}
+
+interface IndicatorsStep {
+  scope: typeof INDICATORS_SCOPE;
+  label: string;
+  mergeKey?: undefined;
+  before: OverlayIndicator[];
+  after: OverlayIndicator[];
+  /** The settings of the panes that are not on the chart now and come back with this step. */
+  panes: PaneSettings;
+}
+
+export type ChartHistoryStep = DrawingsStep | IndicatorsStep;
 
 export interface ChartHistory {
   /** Oldest first. */
@@ -179,7 +220,25 @@ function describeChanges(changes: readonly DrawingChange[], options: DrawingStep
   return `${options.verb ?? 'edit'} ${name}`;
 }
 
-/** Adds what changed between two states of a tab to its list. A change of nothing adds no step. */
+const symbolScope = (tab: ChartTabState) => getDrawingScopeKey(tab.instrument) ?? '';
+
+/** Indicator steps are always at hand, drawing steps only while their symbol is on the chart. */
+function isAtHand(step: ChartHistoryStep, tab: ChartTabState): boolean {
+  return step.scope === INDICATORS_SCOPE || step.scope === symbolScope(tab);
+}
+
+/** The tab with its new list. A new change clears Redo, except for the drawings of other symbols. */
+function withDone(tab: ChartTabState, done: readonly ChartHistoryStep[], history: ChartHistory): ChartTabState {
+  return {
+    ...tab,
+    history: {
+      done: done.slice(-MAX_CHART_HISTORY_STEPS),
+      undone: history.undone.filter((step) => !isAtHand(step, tab)),
+    },
+  };
+}
+
+/** Adds the drawings that changed between two states of a tab to its list. A change of nothing adds no step. */
 export function recordDrawingStep(
   before: ChartTabState,
   after: ChartTabState,
@@ -190,12 +249,13 @@ export function recordDrawingStep(
   if (changes.length === 0) return after;
 
   const history = before.history ?? EMPTY_HISTORY;
-  const scope = getDrawingScopeKey(after.instrument) ?? '';
+  const scope = symbolScope(after);
   const last = history.done[history.done.length - 1];
-  const joins = options.mergeKey !== undefined && last?.mergeKey === options.mergeKey && last.scope === scope;
-  const kept = joins ? joinChanges(last.changes, changes) : changes;
-  const earlier = joins ? history.done.slice(0, -1) : history.done;
-  const done = kept.length === 0 ? earlier : [
+  const joined = options.mergeKey !== undefined && last && 'changes' in last
+    && last.mergeKey === options.mergeKey && last.scope === scope ? last : null;
+  const kept = joined ? joinChanges(joined.changes, changes) : changes;
+  const earlier = joined ? history.done.slice(0, -1) : history.done;
+  return withDone(after, kept.length === 0 ? earlier : [
     ...earlier,
     {
       scope,
@@ -203,25 +263,86 @@ export function recordDrawingStep(
       ...(options.mergeKey !== undefined ? { mergeKey: options.mergeKey } : {}),
       changes: kept,
     },
-  ].slice(-MAX_CHART_HISTORY_STEPS);
+  ], history);
+}
+
+/** The settings of the panes that go when the list of indicators changes from one to the other. */
+function settingsOfLostPanes(tab: ChartTabState, next: OverlayIndicator[]): PaneSettings {
+  const staying = new Set(getPaneIndicatorIds(next));
+  const lost = new Set(getPaneIndicatorIds(tab.indicators).filter((id) => !staying.has(id)));
+  const pick = <T extends object>(settings: T): T =>
+    Object.fromEntries(Object.entries(settings).filter(([id]) => lost.has(id))) as T;
   return {
-    ...after,
-    history: { done, undone: history.undone.filter((step) => step.scope !== scope) },
+    heights: pick(tab.indicatorPaneHeights),
+    collapsed: pick(tab.collapsedIndicatorPanes),
+    scales: pick(tab.paneScaleOverrides),
   };
 }
 
-/** The newest step of the symbol on the chart, or -1. Nothing can be stepped while the chart has no bars. */
+function describeIndicators(before: OverlayIndicator[], after: OverlayIndicator[], movedId?: string): string {
+  const earlier = new Map(before.map((indicator) => [indicator.id, indicator]));
+  const later = new Set(after.map((indicator) => indicator.id));
+  const removed = before.filter((indicator) => !later.has(indicator.id));
+  if (removed.length > 1) return `remove ${removed.length} indicators`;
+  if (removed.length === 1) return `remove ${getCompactIndicatorDisplayLabel(removed[0])}`;
+  const added = after.find((indicator) => !earlier.has(indicator.id));
+  if (added) return `add ${getCompactIndicatorDisplayLabel(added)}`;
+  const edited = after.find((indicator) => !sameValue(earlier.get(indicator.id), indicator));
+  if (!edited) {
+    const moved = after.find((indicator) => indicator.id === movedId);
+    return moved ? `move ${getCompactIndicatorDisplayLabel(moved)}` : 'move an indicator';
+  }
+  const isShown = edited.visible !== false;
+  const onlyVisible = sameValue({ ...earlier.get(edited.id), visible: isShown }, { ...edited, visible: isShown });
+  return `${onlyVisible ? (isShown ? 'show' : 'hide') : 'edit'} ${getCompactIndicatorDisplayLabel(edited)}`;
+}
+
+/** Adds a change of the indicators to the list of the tab. A change of nothing adds no step. */
+export function recordIndicatorStep(before: ChartTabState, after: ChartTabState, movedId?: string): ChartTabState {
+  if (sameValue(before.indicators, after.indicators)) return after;
+  const history = before.history ?? EMPTY_HISTORY;
+  return withDone(after, [
+    ...history.done,
+    {
+      scope: INDICATORS_SCOPE,
+      label: describeIndicators(before.indicators, after.indicators, movedId),
+      before: before.indicators,
+      after: after.indicators,
+      panes: settingsOfLostPanes(before, after.indicators),
+    },
+  ], history);
+}
+
+/** The newest step at hand, or -1. A drawing cannot be stepped while the chart has no bars to put it on. */
 function findStep(tab: ChartTabState, list: 'done' | 'undone'): number {
   const steps = tab.history?.[list] ?? [];
-  if (steps.length === 0 || tab.displayBars.length === 0) return -1;
-  const scope = getDrawingScopeKey(tab.instrument) ?? '';
   for (let index = steps.length - 1; index >= 0; index -= 1) {
-    if (steps[index].scope === scope) return index;
+    if (isAtHand(steps[index], tab)) {
+      return 'changes' in steps[index] && tab.displayBars.length === 0 ? -1 : index;
+    }
   }
   return -1;
 }
 
-function applyStep(tab: ChartTabState, step: ChartHistoryStep, side: 'before' | 'after'): ChartTabState {
+/** The tab with the other list of indicators. Panes that stay keep the settings they have now. */
+function applyIndicators(tab: ChartTabState, indicators: OverlayIndicator[], panes: PaneSettings): ChartTabState {
+  return {
+    ...tab,
+    indicators,
+    indicatorPaneHeights: ensureIndicatorPaneHeights(
+      indicators,
+      { ...tab.indicatorPaneHeights, ...panes.heights },
+      tab.indicatorPaneHeight,
+    ),
+    collapsedIndicatorPanes: pruneCollapsedIndicatorPanes(
+      indicators,
+      { ...tab.collapsedIndicatorPanes, ...panes.collapsed },
+    ),
+    paneScaleOverrides: prunePaneScaleOverrides(indicators, { ...tab.paneScaleOverrides, ...panes.scales }),
+  };
+}
+
+function applyDrawings(tab: ChartTabState, step: DrawingsStep, side: 'before' | 'after'): ChartTabState {
   const targets = new Map(step.changes.map((change) => {
     const target = change[side];
     return [change.id, target ? restoreDrawing(target, tab) : null] as const;
@@ -252,17 +373,26 @@ function moveStep(tab: ChartTabState, from: 'done' | 'undone'): ChartTabState {
   if (index < 0) return tab;
   const { done, undone } = tab.history!;
   const steps = from === 'done' ? done : undone;
-  const step = steps[index];
+  const side = from === 'done' ? 'before' : 'after';
+  let step = steps[index];
+  let next: ChartTabState;
+  if ('changes' in step) {
+    next = applyDrawings(tab, step, side);
+  } else {
+    next = applyIndicators(tab, step[side], step.panes);
+    // The way back needs the settings of the panes that go now.
+    step = { ...step, panes: settingsOfLostPanes(tab, step[side]) };
+  }
   const rest = steps.filter((_, at) => at !== index);
   return {
-    ...applyStep(tab, step, from === 'done' ? 'before' : 'after'),
+    ...next,
     history: from === 'done'
       ? { done: rest, undone: [...undone, step] }
       : { done: [...done, step], undone: rest },
   };
 }
 
-/** Takes back the newest step of the symbol on the chart. The same tab when there is none. */
+/** Takes back the newest step at hand. The same tab when there is none. */
 export function undoChartStep(tab: ChartTabState): ChartTabState {
   return moveStep(tab, 'done');
 }
