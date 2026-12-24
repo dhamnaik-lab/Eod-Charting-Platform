@@ -84,6 +84,13 @@ import type { RenderableReferenceLine } from './Indicators';
 import { getDrawingLabelPosition, getEffectiveDrawingExtendRight, isDrawingLabelVisible } from './DrawingCapabilities';
 import { resolveDrawingFillPresentationForSlot, resolveDrawingLinePresentationForSlot, resolveDrawingLinePresentation } from './DrawingStyleSchema';
 import {
+  getPatternFillPolygons,
+  getPatternNeckline,
+  getXabcdRatios,
+  isReversalBottom,
+  type PatternDrawing,
+} from './DrawingPatternGeometry';
+import {
   computeDrawingLevelLabelBox,
   type DrawingLabelSide,
   type DrawingLabelVerticalPlacement,
@@ -2421,6 +2428,27 @@ function drawPatternPointBadge(ctx: CanvasRenderingContext2D, point: { x: number
   ctx.restore();
 }
 
+/** Fills the areas of a pattern. VS3: the fill honours its opacity (it was drawn solid). */
+function fillPatternArea(
+  ctx: CanvasRenderingContext2D,
+  kind: PatternDrawing['kind'],
+  points: readonly { x: number; y: number }[],
+  fillStyle: ReturnType<typeof resolveDrawingFillPresentationForSlot>,
+): void {
+  if (!fillStyle.visible || fillStyle.opacity <= 0) return;
+  const previousAlpha = ctx.globalAlpha;
+  ctx.globalAlpha = previousAlpha * fillStyle.opacity;
+  ctx.fillStyle = fillStyle.color;
+  for (const polygon of getPatternFillPolygons(kind, points)) {
+    ctx.beginPath();
+    ctx.moveTo(polygon[0].x, polygon[0].y);
+    polygon.slice(1).forEach((p) => ctx.lineTo(p.x, p.y));
+    ctx.closePath();
+    ctx.fill();
+  }
+  ctx.globalAlpha = previousAlpha;
+}
+
 function drawXABCDPattern(
   ctx: CanvasRenderingContext2D,
   drawing: Extract<ChartDrawing, { kind: 'xabcdPattern' }>,
@@ -2431,37 +2459,33 @@ function drawXABCDPattern(
   const points = toMultiAnchorPixels(drawing, scaleX, scaleY);
   if (points.length < 2) return;
   const labels = ['X', 'A', 'B', 'C', 'D'];
-  const fillStyle = resolveDrawingFillPresentationForSlot(drawing, 'pattern');
   const lineStyle = resolveDrawingLinePresentationForSlot(drawing, 'outline');
+  const ratioStyle = resolveDrawingLinePresentationForSlot(drawing, 'ratios');
+  const ratios = ratioStyle.visible && ratioStyle.opacity > 0 ? getXabcdRatios(drawing.anchors, points) : [];
 
   ctx.save();
-  if (fillStyle.visible && fillStyle.opacity > 0 && points.length >= 3) {
-    // VS3: the fill honours its opacity (it was drawn solid).
-    const previousAlpha = ctx.globalAlpha;
-    ctx.globalAlpha = previousAlpha * fillStyle.opacity;
-    ctx.fillStyle = fillStyle.color;
-    ctx.beginPath();
-    ctx.moveTo(points[0].x, points[0].y);
-    ctx.lineTo(points[1].x, points[1].y);
-    ctx.lineTo(points[2].x, points[2].y);
-    ctx.closePath();
-    ctx.fill();
-
-    if (points.length >= 5) {
-      ctx.beginPath();
-      ctx.moveTo(points[2].x, points[2].y);
-      ctx.lineTo(points[3].x, points[3].y);
-      ctx.lineTo(points[4].x, points[4].y);
-      ctx.closePath();
-      ctx.fill();
-    }
-    ctx.globalAlpha = previousAlpha;
-  }
+  fillPatternArea(ctx, drawing.kind, points, resolveDrawingFillPresentationForSlot(drawing, 'pattern'));
+  ratios.forEach((ratio) => strokeDrawingSegmentWithPresentation(ctx, ratio.segment, ratioStyle));
 
   strokeDrawingPathWithPresentation(ctx, lineStyle, () => {
     ctx.moveTo(points[0].x, points[0].y);
     points.slice(1).forEach((p) => ctx.lineTo(p.x, p.y));
   });
+
+  // Before the point letters, so that these stay readable on a small pattern.
+  if (ratios.length > 0) {
+    ctx.save();
+    ctx.globalAlpha *= ratioStyle.opacity;
+    ratios.forEach(({ label, value, segment }) => drawPositionStatText(
+      ctx,
+      `${label} ${value.toFixed(3)}`,
+      (segment.start.x + segment.end.x) / 2,
+      (segment.start.y + segment.end.y) / 2,
+      ratioStyle.color,
+      getDrawingLabelFontSize(drawing),
+    ));
+    ctx.restore();
+  }
 
   points.forEach((p, idx) => {
     if (idx < labels.length) {
@@ -2513,35 +2537,18 @@ function drawHeadAndShouldersPattern(
   const labels = ['LS', 'N1', 'Head', 'N2', 'RS', 'Target', 'Stop'];
   const lineStyle = resolveDrawingLinePresentationForSlot(drawing, 'outline');
   const necklineStyle = resolveDrawingLinePresentationForSlot(drawing, 'neckline');
-  const fillStyle = resolveDrawingFillPresentationForSlot(drawing, 'shoulders');
+  const neckline = getPatternNeckline(drawing, points);
 
   ctx.save();
-  if (fillStyle.visible && fillStyle.opacity > 0 && points.length >= 5) {
-    // VS3: the fill honours its opacity (it was drawn solid).
-    const previousAlpha = ctx.globalAlpha;
-    ctx.globalAlpha = previousAlpha * fillStyle.opacity;
-    ctx.fillStyle = fillStyle.color;
-    ctx.beginPath();
-    ctx.moveTo(points[0].x, points[0].y);
-    for (let i = 1; i <= 4 && i < points.length; i++) {
-      ctx.lineTo(points[i].x, points[i].y);
-    }
-    ctx.closePath();
-    ctx.fill();
-    ctx.globalAlpha = previousAlpha;
-  }
+  fillPatternArea(ctx, drawing.kind, points, resolveDrawingFillPresentationForSlot(drawing, 'shoulders'));
 
   strokeDrawingPathWithPresentation(ctx, lineStyle, () => {
     ctx.moveTo(points[0].x, points[0].y);
     points.slice(1).forEach((p) => ctx.lineTo(p.x, p.y));
   });
 
-  if (points.length >= 4) {
-    strokeDrawingSegmentWithPresentation(
-      ctx,
-      { start: points[1], end: points[3] },
-      necklineStyle,
-    );
+  if (neckline) {
+    strokeDrawingSegmentWithPresentation(ctx, neckline, necklineStyle);
   }
 
   points.forEach((p, idx) => {
@@ -2556,9 +2563,7 @@ function drawHeadAndShouldersPattern(
 
 /**
  * WM01: Double / Triple Top and Bottom as a filled W or M. Anchors run
- * start → pivot → peak → pivot (→ peak → pivot) → end. A W (bottom) has its first
- * pivot below the first peak; an M (top) above. The neckline is horizontal at the
- * highest inner peak of a W (lowest inner trough of an M), from the first peak to the end.
+ * start → pivot → peak → pivot (→ peak → pivot) → end. `getPatternNeckline` places the neckline.
  */
 function drawReversalShapePattern(
   ctx: CanvasRenderingContext2D,
@@ -2569,51 +2574,25 @@ function drawReversalShapePattern(
 ): void {
   const points = toMultiAnchorPixels(drawing, scaleX, scaleY);
   if (points.length < 2) return;
-  const anchors = drawing.anchors;
-  const isBottom = anchors.length >= 3 ? anchors[1].price < anchors[2].price : true;
-  const pivotLetter = isBottom ? 'L' : 'H';
+  const pivotLetter = isReversalBottom(drawing.anchors) ? 'L' : 'H';
   const triple = drawing.kind === 'tripleTopBottomPattern';
   const labels = triple
     ? ['', `${pivotLetter}1`, 'N1', `${pivotLetter}2`, 'N2', `${pivotLetter}3`, '']
     : ['', `${pivotLetter}1`, 'N', `${pivotLetter}2`, ''];
   const lineStyle = resolveDrawingLinePresentationForSlot(drawing, 'outline');
   const necklineStyle = resolveDrawingLinePresentationForSlot(drawing, 'neckline');
-  const fillStyle = resolveDrawingFillPresentationForSlot(drawing, 'pattern');
+  const neckline = getPatternNeckline(drawing, points);
 
   ctx.save();
-  if (fillStyle.visible && fillStyle.opacity > 0 && points.length >= 3) {
-    // VS3: the fill honours its opacity (it was drawn solid).
-    const previousAlpha = ctx.globalAlpha;
-    ctx.globalAlpha = previousAlpha * fillStyle.opacity;
-    ctx.fillStyle = fillStyle.color;
-    ctx.beginPath();
-    ctx.moveTo(points[0].x, points[0].y);
-    points.slice(1).forEach((p) => ctx.lineTo(p.x, p.y));
-    ctx.closePath();
-    ctx.fill();
-    ctx.globalAlpha = previousAlpha;
-  }
+  fillPatternArea(ctx, drawing.kind, points, resolveDrawingFillPresentationForSlot(drawing, 'pattern'));
 
   strokeDrawingPathWithPresentation(ctx, lineStyle, () => {
     ctx.moveTo(points[0].x, points[0].y);
     points.slice(1).forEach((p) => ctx.lineTo(p.x, p.y));
   });
 
-  const peakIndexes = triple ? [2, 4] : [2];
-  const peaks = peakIndexes.filter((i) => i < points.length - 1);
-  if (peaks.length > 0) {
-    const necklinePeak = peaks.reduce((best, i) => {
-      if (best < 0) return i;
-      return isBottom
-        ? (anchors[i].price > anchors[best].price ? i : best)
-        : (anchors[i].price < anchors[best].price ? i : best);
-    }, -1);
-    const y = points[necklinePeak].y;
-    strokeDrawingSegmentWithPresentation(
-      ctx,
-      { start: { x: points[peaks[0]].x, y }, end: { x: points[points.length - 1].x, y } },
-      necklineStyle,
-    );
+  if (neckline) {
+    strokeDrawingSegmentWithPresentation(ctx, neckline, necklineStyle);
   }
 
   points.forEach((p, idx) => {

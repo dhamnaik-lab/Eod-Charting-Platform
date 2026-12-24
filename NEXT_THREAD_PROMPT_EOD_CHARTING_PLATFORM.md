@@ -1,8 +1,8 @@
 ## Charts: Advanced Charting plan — 24 December 2026 IST
 
 - **Completed:** steps 0.1 to 0.4, 0.6 and 0.7 of the [corrected plan](docs/plans/2026-12-24_1225_IST_ADVANCED_CHARTING_PLAN_CORRECTED.html), in [PR #351](https://github.com/dhamnaik-lab/Eod-Charting-Platform/pull/351), not merged and not tested in the application ([change record](docs/changes/2026-12-24_IST_ADVPLAN_STEP0_INDICATOR_AND_SYNC_FIXES.md)).
-- **Running:** step 0.5 (pattern drawings that can be selected, and the four Elliott and harmonic tools), in its own session and pull request, started on 24 December 2026.
-- **Next:** the owner merges PR #351, rebuilds, and does the five checks in the change record. Then part 7b of the [Scanner plan](docs/plans/2026-12-24_IST_SCANNER_REMAINING_WORK_PLAN.md), or step 2.1 of the corrected plan.
+- **Completed:** step 0.5 (pattern drawings that can be selected, and the four Elliott and harmonic tools), in [PR #353](https://github.com/dhamnaik-lab/Eod-Charting-Platform/pull/353), not merged and not tested in the application ([change record](docs/changes/2026-12-24_IST_ADVPLAN_STEP05_PATTERN_DRAWINGS.md)). Stage 0 is built.
+- **Next:** the owner merges PR #351, then [PR #353](https://github.com/dhamnaik-lab/Eod-Charting-Platform/pull/353), rebuilds, and does the five checks in each change record. The owner decides about the Renko fault for all drawings (change record of step 0.5, "Found, not changed"). Then part 7b of the [Scanner plan](docs/plans/2026-12-24_IST_SCANNER_REMAINING_WORK_PLAN.md), or step 2.1 of the corrected plan.
 
 ## Corporate Actions: finish rights notices inside the application — 24 December 2026 IST
 

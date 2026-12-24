@@ -80,6 +80,18 @@ const IcoGann = () => (
   </Ico>
 );
 
+// Pattern tools: the shape each one draws
+const IcoXabcd = () => (
+  <Ico>
+    <polyline points="1,11 4,2 6.5,8 9.5,4 12,11" />
+    <line x1="1" y1="11" x2="6.5" y2="8" />
+    <line x1="6.5" y1="8" x2="12" y2="11" />
+  </Ico>
+);
+const IcoAbcd = () => <Ico><polyline points="1,11 5,3.5 8,8.5 12,1.5" /></Ico>;
+const IcoElliottImpulse = () => <Ico><polyline points="1,12 3,8 4.5,10 8,3.5 9.5,6 12,1" /></Ico>;
+const IcoElliottCorrection = () => <Ico><polyline points="1,2 5,8 8,4.5 12,11.5" /></Ico>;
+
 // ⚙ Drawing Properties  (was U+2699 — renders as emoji on some systems)
 const IcoSettings = () => (
   <Ico>
@@ -163,6 +175,10 @@ export const ADVANCED_DRAWING_TOOLS: DrawingToolMeta[] = [
   { id: 'longPosition',           icon: 'LP', title: 'Long Position',              hint: 'Click entry, target, then stop to plan a long risk/reward setup.' },
   { id: 'shortPosition',          icon: 'SP', title: 'Short Position',             hint: 'Click entry, target, then stop to plan a short risk/reward setup.' },
   { id: 'projection',             icon: 'PR', title: 'Projection',                 hint: 'Click A, B, then C to repeat the measured A-B move from C.' },
+  { id: 'xabcdPattern',      icon: <IcoXabcd />,             title: 'XABCD Pattern',            hint: 'Click X, A, B, C, then D. The four leg ratios are shown.' },
+  { id: 'abcdPattern',       icon: <IcoAbcd />,              title: 'ABCD Pattern',             hint: 'Click A, B, C, then D.' },
+  { id: 'elliottImpulse',    icon: <IcoElliottImpulse />,    title: 'Elliott Impulse',          hint: 'Click the start, then the ends of waves 1 to 5.' },
+  { id: 'elliottCorrection', icon: <IcoElliottCorrection />, title: 'Elliott Correction',       hint: 'Click the start, then the ends of waves A, B and C.' },
   { id: 'measure',         icon: '⍈',     title: 'Measure',                hint: 'Click two points to measure price and time differences.' },
   { id: 'ray',          icon: '→',            title: 'Ray',                    hint: 'Click two points to extend a ray forward. Esc cancels.' },
   { id: 'arrow',        icon: '↑',            title: 'Arrow',                  hint: 'Click two points to draw an arrow. Esc cancels.' },

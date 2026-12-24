@@ -121,6 +121,8 @@ describe('DrawingStyleSchema', () => {
       'fibTimeZone', 'fibCircles', 'fibSpiral', 'fibArcs', 'gannBox',
       'fib', 'fibExtension', 'fibFan', 'gann',
       'longPosition', 'shortPosition',
+      'xabcdPattern', 'abcdPattern', 'headAndShouldersPattern', 'doubleTopBottomPattern', 'tripleTopBottomPattern',
+      'elliottImpulse', 'elliottCorrection',
     ]);
 
     const parallel: ChartDrawing = {
@@ -245,6 +247,30 @@ describe('DrawingStyleSchema', () => {
     expect(getDrawingStyleSchema('pitchfan').lines.map((line) => line.label)).toContain('Median (50.0%)');
   });
 
+
+  it('offers every line and fill of the pattern kinds without changing how a saved one looks', () => {
+    const kinds = ADVANCED_DRAWING_STYLE_KINDS.filter((kind) => /Pattern$|^elliott/.test(kind));
+    expect(kinds).toHaveLength(7);
+    expect(getDrawingStyleSchema('headAndShouldersPattern').lines.map((line) => line.label)).toEqual(['Pattern Lines', 'Neckline']);
+    expect(getDrawingStyleSchema('xabcdPattern').lines.map((line) => line.label)).toEqual(['Pattern Lines', 'Ratio Labels']);
+    for (const kind of kinds) {
+      const saved = {
+        id: kind, kind, color: '#20d18b', lineWidth: 1.5, lineStyle: 'solid', locked: false,
+        anchors: [{ barIndex: 1, price: 100 }, { barIndex: 3, price: 90 }, { barIndex: 5, price: 110 }],
+      } as ChartDrawing;
+      // Opening Drawing Properties and pressing Save writes this draft into the drawing.
+      const resaved = { ...saved, presentation: createDrawingPresentationDraft(saved) } as ChartDrawing;
+      const schema = getDrawingStyleSchema(kind);
+      for (const line of schema.lines) {
+        expect(resolveDrawingLinePresentationForSlot(resaved, line.id)).toEqual(resolveDrawingLinePresentationForSlot(saved, line.id));
+      }
+      for (const fill of schema.fills) {
+        expect(resolveDrawingFillPresentationForSlot(resaved, fill.id)).toEqual(resolveDrawingFillPresentationForSlot(saved, fill.id));
+      }
+      // A font size is offered only where a label follows it.
+      expect(schema.supportsLabelStyle).toBe(kind === 'xabcdPattern');
+    }
+  });
 
   it('defines S2.3 legacy-preserving defaults for Fibonacci and Gann families', () => {
     const channel: ChartDrawing = {
