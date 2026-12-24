@@ -2,7 +2,7 @@
 
 Step 3 of the [rights self-service design](../plans/2026-12-23_IST_RIGHTS_SELF_SERVICE_DESIGN.md). The owner can now complete a rights notice in the application, check the result, save it and approve it in Approve Ready. **Saving never approves.**
 
-**Status:** merged on `main @ ef889c33` ([PR #348](https://github.com/dhamnaik-lab/Eod-Charting-Platform/pull/348), 24 December 2026). Tested on database copies, and in the application window on 24 December 2026: see [Result in the application](#result-in-the-application). One small fault was found and fixed on the branch `claude/rights-step-3-app-test-d8222e`; that fix is not built yet.
+**Status:** merged on `main @ ef889c33` ([PR #348](https://github.com/dhamnaik-lab/Eod-Charting-Platform/pull/348), 24 December 2026). Tested on database copies, and in the application window on 24 December 2026: see [Result in the application](#result-in-the-application). One small fault was found and fixed ([PR #349](https://github.com/dhamnaik-lab/Eod-Charting-Platform/pull/349)); the fix passed in build `20261224.130120`.
 
 ## What the owner sees
 
@@ -127,7 +127,7 @@ Tested by Claude on 24 December 2026 in the application window, on the **actual 
 | 1 | ADANIENT, NSE, 17 November 2025: face value 1 with its source, proposed price 1,800, not saved, not Ready | PASS |
 | 2 | 3IINFOLTD, NSE, 26 September 2025: form filled with 2 for every 9, premium 7, face value 10; price 17; factor 0.947780 | PASS |
 | 3 | Save terms: nothing approved, Ready without another Load & Validate | PASS |
-| 3 | Details stays on the same notice | **FAIL** when the row was not clicked first, PASS when it was. Fixed on the branch, not built yet |
+| 3 | Details stays on the same notice | **FAIL** when the row was not clicked first, PASS when it was. Fixed, PASS in build `20261224.130120` |
 | 4 | Undo last save: back in Deferred, every stored value as before | PASS |
 | 5 | STALLION, BSE, 11 February 2026: 19 for every 41 at 99, saved without a company reason: waits for the company, not Ready | PASS |
 | 6 | The same notice with a company reason: Ready, earlier prices × 0.850311 | PASS |
@@ -142,7 +142,7 @@ Tested by Claude on 24 December 2026 in the application window, on the **actual 
 | | Form in the narrow window: Details opens as a dialog, the form is complete and readable | PASS |
 | | Form in a dark theme (Midnight Slate Pro) and in Classic Light | PASS |
 
-**The fault.** Details opens on the first notice in the list when no row was clicked. After Save terms that notice moves to Ready, and Details was empty. With more notices in the list it would show the next one. The terms were saved correctly. Now a click in Details chooses the notice it shows (`CorporateActionClassicWorkspace.tsx`, `corporateActionClassicModel.ts`, with a test). It needs a new build before it can be called tested. Until then, click the row before completing a notice.
+**The fault.** Details opens on the first notice in the list when no row was clicked. After Save terms that notice moves to Ready, and Details was empty. With more notices in the list it would show the next one. The terms were saved correctly. Now a click in Details chooses the notice it shows (`CorporateActionClassicWorkspace.tsx`, `corporateActionClassicModel.ts`, with a test). It passed in build `20261224.130120`.
 
 **What is left in the actual database.** No approval, terms or status changed: the test terms were undone, SHAREINDIA was reopened and the SILGO approval was revoked. The settings file is identical. These rows remain, only some of them marked as a test: 10 evidence rows, 14 decision rows, 1 revocation, 37 price-check runs with their results, and the note "Approval revoked" on the SILGO notice. The approval also saved the ISIN of SILGO for 5 January 2026 in the ISIN history, and the revoke does not remove it. The ISIN is correct.
 
