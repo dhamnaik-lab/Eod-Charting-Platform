@@ -1,17 +1,7 @@
 import { buildLineSeries, slidingWindowMax, type IndicatorBuilder } from '../base';
+import { bollingerBandAt } from '../bollingerBandAt';
 import { getCompactIndicatorDisplayLabel } from '../catalog';
 import type { ChartIndicator, OHLCBar } from '@/engine/types';
-
-/** Average plus `mult` population deviations of the `period` values that end at `end`. */
-function upperBandAt(values: number[], end: number, period: number, mult: number): number {
-  const start = end - period + 1;
-  let sum = 0;
-  for (let i = start; i <= end; i++) sum += values[i];
-  const mean = sum / period;
-  let squares = 0;
-  for (let i = start; i <= end; i++) squares += (values[i] - mean) ** 2;
-  return mean + mult * Math.sqrt(squares / period);
-}
 
 export function calculateCMVixFix(
   bars: OHLCBar[],
@@ -46,11 +36,12 @@ export function calculateCMVixFix(
     wvf[i] = val;
   }
 
-  // The band is worked out bar by bar. `BollingerBands.calculate` leaves out every window whose
-  // average is 0 (a flat stretch), and each one left out moved the rest of the band to earlier bars.
-  // It starts once all its values are real: the first `length - 1` values are only padding.
+  // The band is worked out bar by bar. `BollingerBands.calculate` gives nothing for the windows at
+  // the start whose average is 0, which moved the whole band to earlier bars, and its deviation
+  // stops at the first 0 in a window (a bar that closes on its low at a new high).
+  // The band starts once all its values are real: the first `length - 1` values are only padding.
   for (let i = length + bbLen - 2; i < n; i++) {
-    bbUpper[i] = upperBandAt(rawWvf, i, bbLen, bbMult);
+    bbUpper[i] = bollingerBandAt(rawWvf, i, bbLen, bbMult).upper;
   }
 
   // Percentile threshold
