@@ -240,6 +240,13 @@ describe('Complete this notice', () => {
     expect(aside).not.toContain('Complete this notice</button>');
   });
 
+  it('has the button that the next step from the backend names', () => {
+    const [, afterSave, beforeSave] = readFileSync('crates/eod-plugin-india-ca/src/rights_approval.rs', 'utf8')
+      .match(/let button = if input\.owner\.is_some\(\) \{\s*"([^"]+)"\s*\} else \{\s*"([^"]+)"/)!;
+    expect(panel(row({ rightsSavedTerms: saved }))).toContain(`${afterSave}</button>`);
+    expect(panel(row())).toContain(`${beforeSave}</button>`);
+  });
+
   it('appears in Details for an open rights notice only', () => {
     const details = (r: CorporateActionImportRow) => renderToStaticMarkup(
       <ImportDecisionDetails row={r} ready={false} guided={{ api: {}, expectedDatabasePath: 'E:/db' }} />);
@@ -371,12 +378,11 @@ describe('the form', () => {
 
   it('keeps unsaved entries when the panel is rebuilt', () => {
     const drafts = new Map([['E:/db:7', { form: { ...EMPTY_RIGHTS_FORM, documentName: 'Typed but not saved' }, asideReason: null }]]);
-    const panel = (id: number) => renderToStaticMarkup(<RightsCompletionPanel row={row({ id })} expectedDatabasePath="E:/db" drafts={drafts}
-      api={{ previewCorporateActionRightsTerms: vi.fn(), saveCorporateActionRightsTerms: vi.fn(), getCorporateActionImportsByIds: vi.fn() }} />);
-    expect(panel(7)).toContain('Typed but not saved');
-    expect(panel(8)).not.toContain('Save terms');
-    const host = readFileSync('src/plugins/india-ca/components/CorporateActionHostDialog.tsx', 'utf8');
-    expect(host).toContain('rightsDrafts: rightsDraftsRef.current');
+    const details = (id: number) => renderToStaticMarkup(<ImportDecisionDetails row={row({ id })} ready={false} guided={{
+      expectedDatabasePath: 'E:/db', rightsDrafts: drafts, api: { previewCorporateActionRightsTerms: vi.fn(),
+        saveCorporateActionRightsTerms: vi.fn(), getCorporateActionImportsByIds: vi.fn() } }} />);
+    expect(details(7)).toContain('Typed but not saved');
+    expect(details(8)).not.toContain('Save terms');
   });
 });
 
@@ -404,5 +410,6 @@ describe('rights completion wiring', () => {
     expect(rust).not.toContain('approve_corporate_action_import');
     const host = read('src/plugins/india-ca/components/CorporateActionHostDialog.tsx');
     expect(host).toContain('onRightsChanged: recheckRightsNotice');
+    expect(host).toContain('rightsDrafts: rightsDraftsRef.current');
   });
 });

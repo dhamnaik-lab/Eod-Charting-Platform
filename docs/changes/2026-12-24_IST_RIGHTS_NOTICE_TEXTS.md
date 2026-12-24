@@ -48,7 +48,7 @@ Run by Claude on Windows, 24 December 2026:
 | Rustfmt `--edition 2021 --check` on the two changed Rust files | PASS |
 | India plugin crate, against the shared `target` | 162 passed |
 | Renderer typecheck | PASS |
-| Renderer `src/plugins/india-ca` and `src/platform` | 760 passed, 1 skipped |
+| Renderer `src/plugins/india-ca` and `src/platform` | 761 passed, 1 skipped |
 | Renderer `src/components`, `src/store`, `src/features/charts`, `src/features/app` | 990 passed |
 | Documentation references | FAIL on one older entry: `HANDOFF.md` names `tmp/fixtures/smooth-ui-qa-20261222/qa-report.md`, which is not in this worktree |
 | Points 5, 6, 7, 8 and 11 in a browser, with the real components and invented data | PASS |

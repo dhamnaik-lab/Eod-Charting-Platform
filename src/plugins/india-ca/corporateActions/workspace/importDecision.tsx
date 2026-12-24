@@ -136,8 +136,8 @@ function RightsProposalDetails({ proposal: p }: { proposal: RightsProposal }) {
 
 /**
  * Rights terms. Shows the source terms and the theoretical ex-rights calculation. Approves nothing.
- * Once the notice is judged, RightsApprovalDetails gives the answer: this older check then shows the
- * terms only, or a Ready notice would also read as on hold.
+ * Once the notice is judged, RightsApprovalDetails gives the answer and this check shows the terms only:
+ * its own hold reasons do not decide.
  */
 export function RightsVerificationDetails({ row }: { row: CorporateActionImportRow }) {
   const r = row.rightsVerification;
@@ -308,7 +308,7 @@ export function ImportDecisionDetails({ row, ready, guided, technical }: {
   </>;
   const review = <p>Review the terms and indicative adjustment before confirming. The app rechecks eligibility.</p>;
   if (row.actionType === 'RIGHTS') {
-    // One answer above, all proof below: two checks side by side contradicted each other.
+    // The approval check gives the answer. The other checks do not decide, so they are proof only.
     const answered = isOpenRightsNotice(row) && (guide != null || row.rightsApproval != null);
     return <div style={{ overflowWrap: 'anywhere' }}>
       {guide}
@@ -320,7 +320,7 @@ export function ImportDecisionDetails({ row, ready, guided, technical }: {
         <p>Proof behind the answer above. You do not need it to decide.</p>
         {!ready && answered && hold}
         {d.indicativePriceFactor != null && <p>{isOpenRightsNotice(row)
-          // Older versions read this factor from the price gap. An open notice never uses it.
+          // On an open notice this stored factor comes from the price gap, which approval never uses.
           ? 'Old estimate from price movement, not used' : 'Indicative component impact'} · earlier prices × {d.indicativePriceFactor}</p>}
         {technical}
         <div style={{ whiteSpace: 'pre-wrap' }}>{decisionEvidence(row)}</div>
