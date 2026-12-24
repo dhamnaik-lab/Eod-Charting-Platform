@@ -1,3 +1,12 @@
+## Build: the built application starts again — 24 December 2026 IST
+
+- **Resume point:** on the branch `claude/frosty-chebyshev-cc7ab7`, from `main @ 5bc5bc5d`; in a pull request of its own, not merged when this was written. Full details: [change record](docs/changes/2026-12-24_IST_CHART_CHUNK_START_FIX.md).
+- **Changed:** a build of `main` since PR #351 stayed on "Loading the app…". One rule in the build settings now keeps `indicatorAlertContracts.ts` in the file that runs first. No application code changed.
+- **Affected paths:** `vite.config.mts`, `src/engine/__tests__/ViteChartChunkPartition.test.ts`.
+- **Checks:** typecheck PASS; chunk test PASS (15 tests); the built page starts in a browser without an error. Without the rule it shows the fault.
+- **Backup (in the worktree `.claude/worktrees/scanner-target-symbols-ui-1648bc/backups`):** `pre_opencode_changes_20261224_180502_chart-chunk-order-fix`.
+- **Remaining:** merge, then a new portable build. The one of 24 December 2026, 16:56, holds the faulty files. A small check in the renderer CI is proposed in the change record, not built. Ask the owner first.
+
 ## Charts: drawings keep their day on Renko — 24 December 2026 IST
 
 - **Resume point:** on the branch `claude/stoic-kowalevski-682cc8`, [PR #354](https://github.com/dhamnaik-lab/Eod-Charting-Platform/pull/354), not merged. It starts from the branch of [PR #353](https://github.com/dhamnaik-lab/Eod-Charting-Platform/pull/353), so merge #351 first, then #353, then #354. Full details: [change record](docs/changes/2026-12-24_IST_RENKO_DRAWING_PLACES.md).
