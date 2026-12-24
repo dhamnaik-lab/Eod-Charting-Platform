@@ -1,6 +1,6 @@
 # Alerts follow delete, undo and redo (step 2 of the undo design) — 24 December 2026 IST
 
-Branch `claude/reference-apps-review-ee5e60`, from `main @ 50365b77`, on top of [step 1](2026-12-24_IST_UNDO_REDO_STEP1_DRAWINGS.md). Merged on 24 December 2026 in [PR #361](https://github.com/dhamnaik-lab/Eod-Charting-Platform/pull/361) (`main @ aa83eeb5`), not tested in the application. TypeScript only. [Design](../plans/2026-12-24_IST_UNDO_REDO_DESIGN.md), section 4.
+Branch `claude/reference-apps-review-ee5e60`, from `main @ 50365b77`, on top of [step 1](2026-12-24_IST_UNDO_REDO_STEP1_DRAWINGS.md). Merged on 24 December 2026 in [PR #361](https://github.com/dhamnaik-lab/Eod-Charting-Platform/pull/361) (`main @ aa83eeb5`) and [tested in the application](2026-12-25_IST_UNDO_REDO_APP_TEST_RESULTS.md), build `20261225.001259`. TypeScript only. [Design](../plans/2026-12-24_IST_UNDO_REDO_DESIGN.md), section 4.
 
 ## What was wrong
 
