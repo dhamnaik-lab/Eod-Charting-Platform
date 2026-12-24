@@ -192,6 +192,18 @@ export function applyTimeframeToTab(
   };
 }
 
+/** The drawings of the tab, placed on the bars of the chart after a change to Renko, back, or of the box size. */
+function drawingsOnDisplayBars(
+  tab: ChartTabState,
+  displayBars: readonly OHLCBar[],
+): Pick<ChartTabState, 'drawings' | 'drawingScopes'> {
+  const drawings = remapDrawingsAcrossTimeframe(tab.drawings, tab.displayBars, displayBars, {
+    ...drawingRemapOptionsForExchange(tab.instrument?.exchange),
+    sameLoadedBars: true,
+  });
+  return { drawings, drawingScopes: setScopedDrawings(tab.drawingScopes, tab.instrument, drawings) };
+}
+
 export function setTabChartType(
   tab: ChartTabState,
   chartType: ChartTabState['chartType'],
@@ -246,8 +258,9 @@ export function setTabChartType(
       renkoSettings,
     );
   }
+  const barsAreNew = chartType === 'renko' || tab.chartType === 'renko';
   const viewport =
-    chartType === 'renko' || tab.chartType === 'renko'
+    barsAreNew
       ? remapViewportAcrossTimeframe(
           tab.viewport,
           tab.displayBars,
@@ -263,6 +276,7 @@ export function setTabChartType(
 
   return {
     ...tab,
+    ...(barsAreNew ? drawingsOnDisplayBars(tab, displayBars) : {}),
     chartType,
     renkoBrickSize,
     renkoSettings,
@@ -318,6 +332,7 @@ export function setTabRenkoSettings(
 
   return {
     ...tab,
+    ...(tab.chartType === 'renko' ? drawingsOnDisplayBars(tab, displayBars) : {}),
     renkoBrickSize,
     renkoSettings,
     displayBars,

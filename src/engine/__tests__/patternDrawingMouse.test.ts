@@ -252,6 +252,29 @@ describe('pattern drawings and the mouse', () => {
     expect(mount([pattern(entry, hidden)]).pick(entry.inside!)).toBeNull();
   });
 
+  // A drawing that was put on a Renko brick keeps that place for the next change to Renko. When it
+  // is moved on a candle chart since, the old place is no longer its own.
+  const oldBar = dailyBars()[10];
+  const old = { sourceTimestamp: oldBar.timestamp, sourceDate: oldBar.date, brickOrdinal: 1, open: oldBar.open, close: oldBar.close };
+  it.each<[string, ChartDrawing, [number, number]]>([
+    ['one point', { id: 'user-pattern', kind: 'vline', barIndex: 40, color: '#fff', renkoAnchor: old }, [40, 100]],
+    ['two points', {
+      id: 'user-pattern', kind: 'trendline', color: '#fff', startIndex: 30, startPrice: 90, endIndex: 50, endPrice: 110,
+      startRenkoAnchor: old, endRenkoAnchor: { ...old },
+    }, [40, 100]],
+    ['a list of points', {
+      ...pattern(PATTERNS[1]), anchors: PATTERNS[1].points.map(([barIndex, price]) => ({ barIndex, price, renkoAnchor: old })),
+    } as ChartDrawing, middle([PATTERNS[1].points[0], PATTERNS[1].points[1]])],
+  ])('moved on candles does not go back to an old Renko place: %s', (_name, drawing, grab) => {
+    const target: [number, number] = [grab[0] + 20, grab[1]];
+    const moved = mount([drawing]).drag(grab, target)!;
+    expect(JSON.stringify(moved)).not.toContain('enkoAnchor');
+
+    const { pick } = mount([moved], 'renko');
+    expect(pick(target)).toBe('user-pattern');
+    expect(pick([10, grab[1]])).toBeNull();
+  });
+
   it('finds the neckline where it is drawn apart from the outline', () => {
     const headAndShoulders = PATTERNS.find((entry) => entry.kind === 'headAndShouldersPattern')!;
     const triple = PATTERNS.find((entry) => entry.kind === 'tripleTopBottomPattern')!;
