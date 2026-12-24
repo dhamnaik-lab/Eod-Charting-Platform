@@ -410,13 +410,13 @@ describe('PERF-01: ChartEngine drawing hit-test candidate pre-index', () => {
     }
   });
 
-  it('puts the live drawings of the Scanner and Chart Patterns after those of the user, in every pane', () => {
+  it('puts the live drawings of the Scanner, Chart Patterns and the Auto Draw preview after those of the user, in every pane', () => {
     const { engine } = createMountedEngine('D');
     try {
       const probe = engine.getPointerState(300, 120, 1200, 800);
       const price = probe.renderState.pricePane.scaleY.toPrice(120);
       const level = (id: string, paneId: ChartPaneId = 'price') =>
-        ({ id, kind: 'hline', paneId, price, color: '#22c55e', locked: id.startsWith('scanner-') }) as ChartDrawing;
+        ({ id, kind: 'hline', paneId, price, color: '#22c55e', locked: !id.startsWith('user') && !id.startsWith('rsi') }) as ChartDrawing;
       const vertical = (id: string) => ({ id, kind: 'vline', barIndex: 60, color: '#eab308' }) as ChartDrawing;
       engine.setDrawings([
         level('scanner-overlay:a:level:0'),
@@ -426,6 +426,7 @@ describe('PERF-01: ChartEngine drawing hit-test candidate pre-index', () => {
         level('scanner-map-marker:NSE:ABC:2025-03-01'),
         level('user-2'),
         level('scanner-overlay:a:level:1'),
+        level('autodraw-preview:autodraw:run:level'),
       ]);
       const idsIn = (pane: { id: string; collapsed: boolean }) =>
         engine.getHitTestDrawingCandidates({ pane }).map((drawing) => drawing.id);
@@ -434,6 +435,7 @@ describe('PERF-01: ChartEngine drawing hit-test candidate pre-index', () => {
         'user-2',
         'user-vline',
         'user-1',
+        'autodraw-preview:autodraw:run:level',
         'scanner-overlay:a:level:1',
         'scanner-map-marker:NSE:ABC:2025-03-01',
         'scanner-overlay:a:level:0',

@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { AUTO_DRAW_PREVIEW_ID_PREFIX } from '@/features/autoDraw';
 import { ChartEngine } from '../ChartEngine';
 import {
   DARK_THEME,
@@ -409,6 +410,28 @@ describe('pattern drawings and the mouse', () => {
     it('a marker still wins over the live pattern and box below it', () => {
       const shape = pattern(PATTERNS[3], { id: 'scanner-overlay:live:reversalShape', locked: true });
       expect(mount([box, shape, marker]).pick([55, 100])).toBe(marker.id);
+    });
+
+    // The preview of Auto Draw is a third group on top of the chart: locked and dashed, until it is
+    // applied or cancelled.
+    const preview = { ...box, id: `${AUTO_DRAW_PREVIEW_ID_PREFIX}autodraw:run:zone`, lineStyle: 'dashed' } as ChartDrawing;
+
+    it('the preview of Auto Draw gives way to the drawings of the user at every place', () => {
+      const { pick } = mount([line, preview]);
+      const places = Array.from({ length: 71 }, (_, index): [number, number] => [20 + index, 100]);
+      expect(places.map(pick)).toEqual(places.map(() => 'user-line'));
+      expect(pick([40, 108])).toBe(preview.id);
+      expect(mount([pattern(PATTERNS[3]), preview]).pick(PATTERNS[3].inside!)).toBe('user-pattern');
+      expect(mount([pattern(PATTERNS[3], { locked: true }), preview]).pick(PATTERNS[3].inside!)).toBe('user-pattern');
+    });
+
+    it('the preview of Auto Draw still wins over the live drawings below it', () => {
+      expect(mount([box, marker, preview]).pick([55, 100])).toBe(preview.id);
+    });
+
+    it('a drawing that Auto Draw has added is one of the user', () => {
+      const added = { ...preview, id: 'autodraw:run:zone', locked: false } as ChartDrawing;
+      expect(mount([line, added, preview, marker]).pick([55, 100])).toBe(added.id);
     });
 
     it('keeps the order among the drawings of the user, also locked ones', () => {

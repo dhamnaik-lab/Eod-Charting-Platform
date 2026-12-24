@@ -7,8 +7,8 @@
 
 ## Charts: two faults from the checks in the application — 24 December 2026 IST
 
-- **Completed:** live drawings of the Scanner and Chart Patterns let the user's drawings through, and the Width field in Drawing Properties is free. In a pull request of its own, not merged when this was written and not tested in the application ([change record](docs/changes/2026-12-24_IST_LIVE_DRAWINGS_AND_WIDTH_FIELD.md)).
-- **Next:** the owner merges it, rebuilds, and does the four checks in the change record.
+- **Completed:** live drawings of the Scanner and Chart Patterns, and the preview of Auto Draw, let the user's drawings through, and the Width field in Drawing Properties is free. In [PR #360](https://github.com/dhamnaik-lab/Eod-Charting-Platform/pull/360), not merged when this was written and not tested in the application ([change record](docs/changes/2026-12-24_IST_LIVE_DRAWINGS_AND_WIDTH_FIELD.md)).
+- **Next:** the owner merges it, rebuilds, and does the five checks in the change record.
 
 ## Corporate Actions: finish rights notices inside the application — 24 December 2026 IST
 
