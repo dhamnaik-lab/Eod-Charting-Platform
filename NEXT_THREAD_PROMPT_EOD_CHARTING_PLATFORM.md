@@ -2,7 +2,8 @@
 
 - **Completed:** [design](docs/plans/2026-12-23_IST_RIGHTS_SELF_SERVICE_DESIGN.md) approved; step 1 (trial on a database copy); step 2 ([proposed issue price in Details](docs/changes/2026-12-24_IST_RIGHTS_TERMS_V2.md)), merged as [PR #346](https://github.com/dhamnaik-lab/Eod-Charting-Platform/pull/346); step 3 ([complete a notice in Details](docs/changes/2026-12-24_IST_RIGHTS_COMPLETE_NOTICE.md)), merged as [PR #348](https://github.com/dhamnaik-lab/Eod-Charting-Platform/pull/348).
 - **Tested:** build `20261224.103248` on the actual database, 24 December 2026. All checks passed except one small fault: Details left the notice after a save when its row was not clicked first.
-- **Running:** the fix for that fault is on the branch `claude/rights-step-3-app-test-d8222e` ([PR #349](https://github.com/dhamnaik-lab/Eod-Charting-Platform/pull/349), opened on 24 December 2026). The [clearer texts for rights notices](docs/changes/2026-12-24_IST_RIGHTS_NOTICE_TEXTS.md) are on the branch `claude/modest-clarke-958f76` (pull request opened on 24 December 2026), which builds on it. After both are merged, one new build shows them; ask the owner first.
+- **Completed after the test:** the fix for that fault ([PR #349](https://github.com/dhamnaik-lab/Eod-Charting-Platform/pull/349)) and the [clearer texts for rights notices](docs/changes/2026-12-24_IST_RIGHTS_NOTICE_TEXTS.md) ([PR #350](https://github.com/dhamnaik-lab/Eod-Charting-Platform/pull/350)). Both passed in build `20261224.130120` on 24 December 2026.
+- **Running:** nothing.
 - **Next:**
   1. The owner decides whether the BSE security code may count as proof of the company.
   2. Owner: download NSE prices for May 2025. They are missing in the actual database (checked on 24 December 2026).

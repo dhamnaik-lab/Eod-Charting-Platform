@@ -1,6 +1,6 @@
 # Project state — source snapshot audit baseline
 
-> **24 December 2026 IST — Corporate Actions: clear texts for rights notices (pull request open, not built).** Details shows one answer and one factor, with the proof under Technical details, and the form keeps unsaved entries. No rule or stored value changed ([change record](docs/changes/2026-12-24_IST_RIGHTS_NOTICE_TEXTS.md)).
+> **24 December 2026 IST — Corporate Actions: clear texts for rights notices (merged, PR #350; tested in the application, build `20261224.130120`).** Details shows one answer and one factor, with the proof under Technical details, and the form keeps unsaved entries. No rule or stored value changed ([change record](docs/changes/2026-12-24_IST_RIGHTS_NOTICE_TEXTS.md)).
 
 > **24 December 2026 IST — Corporate Actions: the owner can finish a rights notice in Details (merged, PR #348; tested in the application, build `20261224.103248`).** A form saves the missing terms with their document, Undo takes them back, and the backend checks terms, prices and company in every approval route. Saving never approves ([change record](docs/changes/2026-12-24_IST_RIGHTS_COMPLETE_NOTICE.md)).
 

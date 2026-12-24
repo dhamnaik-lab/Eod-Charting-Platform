@@ -39,6 +39,8 @@ export function immediateCorporateActionValidationRows<T extends LaterRow>(rows:
   return rows.filter(row => !isLaterCorporateAction(row));
 }
 
+export const RIGHTS_TERMS_NEEDED = 'Rights: official ratio and issue price still needed. Use Complete this notice in Details';
+
 /** Use recorded blockers first; fallback descriptions follow explicit row facts. */
 export function deferredCorporateActionReason(row: LaterRow & { message?: string | null }, existing = ''): string {
   const purpose = (row.purposeRaw ?? '').toUpperCase().replace(/[^A-Z0-9]+/g, ' ').trim();
@@ -56,7 +58,7 @@ export function deferredCorporateActionReason(row: LaterRow & { message?: string
   if (row.actionType === 'RIGHTS' && (NON_EQUITY_TERMS.test(purpose) || row.rightsApproval?.status === 'NOT_SUPPORTED')) {
     return 'Rights: this kind of notice cannot be completed here and stays on hold';
   }
-  if (row.actionType === 'RIGHTS') return 'Rights: official ratio and issue price still needed. Use Complete this notice in Details';
+  if (row.actionType === 'RIGHTS') return RIGHTS_TERMS_NEEDED;
   if (row.actionType === 'DEMERGER') return 'Demerger: awaiting a verified event-specific adjustment basis';
   return row.message || existing || 'Requires review';
 }
