@@ -3,7 +3,7 @@
 - **Resume point:** on the branch `claude/modest-clarke-958f76` (pull request opened on 24 December 2026), not built. It builds on [PR #349](https://github.com/dhamnaik-lab/Eod-Charting-Platform/pull/349), which is merged first. Full details: [change record](docs/changes/2026-12-24_IST_RIGHTS_NOTICE_TEXTS.md).
 - **Changed:** Details of a rights notice shows one answer and one factor, with the proof under Technical details. The form keeps unsaved entries, opens without false messages and scrolls to the confirmation. Revoke and Adj texts are corrected. No rule, factor or stored value changed.
 - **Affected paths:** `src/plugins/india-ca/`, `src/components/Toolbar.tsx`, `src/store/chartStore.ts`, `src/features/charts/adjustmentKinds.ts`, `crates/eod-plugin-india-ca/src/rights_approval.rs`, and their tests.
-- **Checks:** Rustfmt PASS; India plugin 162 tests passed; typecheck PASS; renderer 761 and 990 tests passed; the form was checked in a browser with invented data.
+- **Checks:** Rustfmt PASS; India plugin 162 tests passed; typecheck PASS; renderer 762 and 990 tests passed; the form was checked in a browser with invented data.
 - **Backups (in that worktree's `backups`):** `pre_opencode_changes_20261224_121757_rights_notice_texts` and `pre_opencode_changes_20261224_122253_rights_notice_texts_added_scope`.
 - **Remaining:** merge both pull requests, a new build and the four checks in the change record. Ask the owner first for each.
 

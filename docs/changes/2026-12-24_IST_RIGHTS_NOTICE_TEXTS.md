@@ -29,7 +29,7 @@ Also corrected: with a missing ratio the form said that there were no saved pric
 - Technical details exists for rights notices only. Splits, bonuses, dividends and demergers keep their Details.
 - The old factor note stays in the database. Only its place on the screen changed. For an approved rights notice the stored factor is still called "Indicative component impact", because an older approval can rest on it.
 - Opening the form now asks the backend twice instead of once.
-- The form recognises a wrong issue price by the backend's message. A test fails if those messages change.
+- The form recognises a wrong issue price, and Details the old factor notes, by the backend's messages. A test fails if those messages change.
 - No rules version changed, so the first Load & Validate after the build does not check everything again because of this change.
 
 ## Files
@@ -48,7 +48,7 @@ Run by Claude on Windows, 24 December 2026:
 | Rustfmt `--edition 2021 --check` on the two changed Rust files | PASS |
 | India plugin crate, against the shared `target` | 162 passed |
 | Renderer typecheck | PASS |
-| Renderer `src/plugins/india-ca` and `src/platform` | 761 passed, 1 skipped |
+| Renderer `src/plugins/india-ca` and `src/platform` | 762 passed, 1 skipped |
 | Renderer `src/components`, `src/store`, `src/features/charts`, `src/features/app` | 990 passed |
 | Documentation references | FAIL on one older entry: `HANDOFF.md` names `tmp/fixtures/smooth-ui-qa-20261222/qa-report.md`, which is not in this worktree |
 | Points 5, 6, 7, 8 and 11 in a browser, with the real components and invented data | PASS |

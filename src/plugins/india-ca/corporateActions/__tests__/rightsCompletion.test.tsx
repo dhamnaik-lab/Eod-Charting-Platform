@@ -17,7 +17,7 @@ import { guidedException } from '../workspace/guidedException';
 import { ImportDecisionDetails } from '../workspace/importDecision';
 import { RightsApprovalDetails, RightsCompletionPanel, RightsTermsForm } from '../workspace/RightsCompletionPanel';
 import {
-  EMPTY_RIGHTS_FORM, openedRightsForm, rightsEntryProblems, rightsFormFrom, rightsPriceIsWrong, rightsResultLines, rightsTermsInput,
+  EMPTY_RIGHTS_FORM, isRightsPriceGapNote, openedRightsForm, rightsEntryProblems, rightsFormFrom, rightsPriceIsWrong, rightsResultLines, rightsTermsInput,
 } from '../workspace/rightsCompletion';
 
 // Synthetic values only.
@@ -319,6 +319,17 @@ describe('one answer in Details', () => {
         decision: { ...decision!, ledgerActionId: 3, outcome: 'LINKED', primaryReason: 'RECORDED_LINK' } })} />);
     expect(approved).toContain('Indicative component impact · earlier prices × 0.94675');
     expect(approved).not.toContain('not used');
+  });
+
+  it('recognises the notes about the price gap and no other note', () => {
+    // The backend still writes this refusal. The other note exists only as stored text.
+    const refusal = 'Awaiting official Rights ratio and issue price; EOD price movement is not a verified adjustment factor.';
+    expect(readFileSync('src-tauri-shell/src/database/corporate_action_imports.rs', 'utf8')).toContain(`"${refusal}"`);
+    expect(isRightsPriceGapNote(refusal)).toBe(true);
+    expect(isRightsPriceGapNote('Verified EOD-implied rights adjustment factor ×1.056244 from cum-close 23.85 (2025-09-25) to ex-open 22.58 (2025-09-26).')).toBe(true);
+    for (const other of [null, 'Rights terms saved by the owner: 3 new for every 10 held at Rs 60. Not approved.', 'read failed']) {
+      expect(isRightsPriceGapNote(other)).toBe(false);
+    }
   });
 
   it('asks for the company only, not for Load & Validate', () => {
