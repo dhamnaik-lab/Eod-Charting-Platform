@@ -1,5 +1,5 @@
-import { resolvePatternIds, SUPPORTED_PATTERNS, type PatternDirection, type SupportedPatternItem } from '@/engine/Patterns';
-import type { OverlayIndicator } from '@/engine/types';
+import { detectPatterns, resolvePatternIds, SUPPORTED_PATTERNS, type PatternDirection, type SupportedPatternItem } from '@/engine/Patterns';
+import type { OHLCBar, OverlayIndicator, RenderableMarker } from '@/engine/types';
 import { getIndicatorCatalogItemByKind } from '@/indicators/catalog';
 
 export type PatternDirectionFilter = 'all' | PatternDirection;
@@ -31,6 +31,11 @@ export function withDrawnPatternIds<T extends OverlayIndicator>(indicator: T): T
 export function defaultPatternIds(): string[] {
   const indicator = getIndicatorCatalogItemByKind('PATTERN')?.indicator;
   return indicator?.kind === 'PATTERN' ? drawnPatternIds(indicator.patterns) : [];
+}
+
+/** The markers a new Candlestick Patterns indicator draws on the bars of a chart, oldest first. */
+export function defaultPatternMarkers(bars: OHLCBar[]): RenderableMarker[] {
+  return detectPatterns(bars, defaultPatternIds());
 }
 
 export function patternsForDirection(filter: PatternDirectionFilter): SupportedPatternItem[] {

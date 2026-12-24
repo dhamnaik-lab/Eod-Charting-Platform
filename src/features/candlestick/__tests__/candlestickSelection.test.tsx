@@ -6,6 +6,7 @@ import { detectCandlestickPatterns, detectPatterns, SUPPORTED_PATTERNS } from '@
 import type { OHLCBar, OverlayIndicator } from '@/engine/types';
 import {
   defaultPatternIds,
+  defaultPatternMarkers,
   drawnPatternIds,
   patternsForDirection,
   setPatternsTicked,
@@ -76,6 +77,15 @@ describe('which candlestick patterns are drawn', () => {
     const saved = (createIndicatorFromCatalogId('patterns') as Extract<OverlayIndicator, { kind: 'PATTERN' }>).patterns;
     expect(saved).toContain('hammer');
     expect(detectPatterns(bars, drawnPatternIds(saved))).toEqual(detectPatterns(bars, saved));
+  });
+
+  it('counts for the toolbar message exactly what a new indicator draws', () => {
+    const bars = makeBars();
+    const counted = defaultPatternMarkers(bars);
+    const [overlay] = buildRenderableIndicators(bars, [createIndicatorFromCatalogId('patterns') as OverlayIndicator]).overlays;
+    expect(counted.map((marker) => marker.key)).toEqual(overlay.markers?.map((marker) => marker.key));
+    expect(counted.length).toBeGreaterThan(0);
+    expect(counted.length).toBeLessThan(detectPatterns(bars, allIds).length);
   });
 });
 

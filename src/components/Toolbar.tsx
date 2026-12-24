@@ -62,7 +62,7 @@ import { getLoadedScannerPriceBasis, sameScannerPriceBasis } from '@/features/sc
 import { buildScannerTimeframeBars } from '@/features/scanner/scannerChartTimeframe';
 import { buildScannerPatternMapEntries } from '@/features/scanner/scannerPatternMap';
 import type { EodBar, ScannerResult } from '@/features/scanner/types';
-import { detectPatterns, SUPPORTED_PATTERNS } from '@/engine/Patterns';
+import { defaultPatternMarkers } from '@/features/candlestick/candlestickSelection';
 import { ChartHeader } from './ChartHeader';
 import { CustomFormulaWindow } from './CustomFormulaWindow';
 import { CompareOverlayWindow } from './CompareOverlayWindow';
@@ -811,18 +811,14 @@ export function Toolbar() {
       return;
     }
 
-    const allPatternIds = getAllCandlestickPatternIds();
     addIndicatorCatalog('patterns');
 
-    const markers = detectPatterns(activeTab.rawBars, allPatternIds, '#2563eb');
+    // The message counts what the chart draws: the default patterns, on the bars it shows.
+    const markers = defaultPatternMarkers(activeTab.displayBars);
     const latestMarker = markers[markers.length - 1] ?? null;
     if (latestMarker) {
-      const markerDate = activeTab.rawBars[latestMarker.index]?.date;
-      const barIndex = markerDate ? findBarIndexOnOrAfter(activeTab.displayBars, markerDate) : latestMarker.index;
-      if (barIndex >= 0) {
-        const span = Math.max(activeTab.visibleBarCount || 120, 20);
-        scrollToViewportStart(Math.max(0, barIndex - Math.floor(span / 2)));
-      }
+      const span = Math.max(activeTab.visibleBarCount || 120, 20);
+      scrollToViewportStart(Math.max(0, latestMarker.index - Math.floor(span / 2)));
       addToast(
         `${markers.length} candlestick pattern marker${markers.length === 1 ? '' : 's'} found; centered latest ${latestMarker.label}.`,
         'success',
@@ -1200,10 +1196,6 @@ function clusterNearbyMacroResults(results: ScannerResult[], bars: EodBar[]): Sc
   return clustered;
 }
 
-function getAllCandlestickPatternIds(): string[] {
-  return SUPPORTED_PATTERNS.map((pattern) => pattern.id);
-}
-
 const ACTIVE_CHART_PATTERN_MIN_BARS = 20;
 const ACTIVE_CHART_PATTERN_CONTEXT_BARS = 520;
 const TOOLBAR_CHART_PATTERN_STORAGE_KEY = 'eod-chart.toolbar-chart-patterns.ids.v1';
@@ -1297,14 +1289,6 @@ function getScannerChartLevels(result: ScannerResult) {
   ].filter((level): level is { label: string; value: number } =>
     typeof level.value === 'number' && Number.isFinite(level.value),
   );
-}
-
-function findBarIndexOnOrAfter(bars: { date: string }[], date: string): number {
-  const exactIndex = bars.findIndex((bar) => bar.date === date);
-  if (exactIndex >= 0) return exactIndex;
-  const nextIndex = bars.findIndex((bar) => bar.date > date);
-  if (nextIndex >= 0) return nextIndex;
-  return bars.length - 1;
 }
 
 const CHART_TYPE_OPTIONS: Array<{ value: ChartType; label: string }> = [
