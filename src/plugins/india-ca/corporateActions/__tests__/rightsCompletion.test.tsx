@@ -8,7 +8,7 @@ import { officialImportUserStatus } from '../corporateActionBulkApproval';
 import { formatCorporateActionDescription, getCorporateActionNormalApprovalState } from '../corporateActionValidation';
 import { pendingPresentation, summarizeCaPendingByType } from '../legacy/corporateActionAllTypeReadinessSummary';
 import { prepareCorporateActionPendingImports } from '../legacy/corporateActionImportOperations';
-import { isLaterCorporateAction } from '../legacy/corporateActionLater';
+import { deferredCorporateActionReason, isLaterCorporateAction } from '../legacy/corporateActionLater';
 import { evaluateOfficialCorporateActionRowReadiness } from '../legacy/corporateActionOfficialReadiness';
 import { groupClassicActionRows, isClassicIssue } from '../workspace/corporateActionClassicModel';
 import { ClassicApprovalReview } from '../workspace/CorporateActionClassicWorkspace';
@@ -81,6 +81,13 @@ describe('a rights notice and the Ready list', () => {
     expect(status(row({ rightsApproval: held('PRICES_MISSING') }))).toBe('Waiting for EOD Data');
     expect(status(row())).toBe('Could not check');
     expect(status(row({ rightsApproval: approval() }))).toBe('Ready to approve');
+    // Deferred notices: an invitation only where the form can help.
+    const incomplete = { cashAmount: null };
+    expect(deferredCorporateActionReason(row(incomplete))).toContain('Open Details to complete this notice');
+    for (const refused of [row({ ...incomplete, purposeRaw: 'Rights 3:7 With 6 Warrants For 50 Equity Shares' }),
+      row({ ...incomplete, purposeRaw: 'Rights 9:77 Partly Paid', rightsApproval: held('NOT_SUPPORTED') })]) {
+      expect(deferredCorporateActionReason(refused)).toBe('Rights: this kind of notice cannot be completed here and stays on hold');
+    }
   });
 
   it('leaves the work list when it is set aside', () => {

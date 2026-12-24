@@ -2,7 +2,7 @@ import type { CorporateActionImportRow } from '@/platform';
 import { hasRightsFinancialTerms } from '../corporateActionValidation';
 
 type LaterRow = Pick<CorporateActionImportRow, 'actionType'> & Partial<Pick<CorporateActionImportRow,
-  'purposeRaw' | 'instrumentIsActive' | 'verifiedAdjustmentTarget' | 'reviewStatus' | 'approvedCorporateActionId' | 'parseStatus' | 'factor' | 'priceFactor' | 'cashAmount' | 'ratioNum' | 'ratioDen' | 'rightsSetAside'>>;
+  'purposeRaw' | 'instrumentIsActive' | 'verifiedAdjustmentTarget' | 'reviewStatus' | 'approvedCorporateActionId' | 'parseStatus' | 'factor' | 'priceFactor' | 'cashAmount' | 'ratioNum' | 'ratioDen' | 'rightsSetAside' | 'rightsApproval'>>;
 
 // Digits may be glued to Deb/Debs entitlement terms; Debt/Debit/Debut are words.
 const NON_EQUITY_TERMS = /\b(?:DEBENTURES?|DEBS?\d*|NCRPS|CRPS|CCPS|OCPS|PREFERENCE|PREFERRED|PREF|WARRANTS?|CCD|NCD|FCD|ZCCB|BOND|BONDS|DVR|DIFFERENTIAL VOTING)\b/;
@@ -52,6 +52,10 @@ export function deferredCorporateActionReason(row: LaterRow & { message?: string
     || (/\bPER UNIT\b/.test(purpose) && /\b(?:INTEREST|DISTRIBUTION|DISTRITBUTION)\b/.test(purpose))) return 'InvIT/REIT distribution: not an equity price adjustment yet';
   if (/\b(?:CAPITAL REDUCTION|RED(?:UCTION)? OF (?:SHARE |EQUITY )?CAP(?:ITAL)?)\b/.test(purpose)) return 'Capital reduction: rules not built yet';
   if (['SPLIT', 'BONUS'].includes(row.actionType) && NON_EQUITY_TERMS.test(purpose)) return 'Non-equity terms (debenture/preference/DVR)';
+  // Do not ask for terms that the form would refuse.
+  if (row.actionType === 'RIGHTS' && (NON_EQUITY_TERMS.test(purpose) || row.rightsApproval?.status === 'NOT_SUPPORTED')) {
+    return 'Rights: this kind of notice cannot be completed here and stays on hold';
+  }
   if (row.actionType === 'RIGHTS') return 'Rights: needs a verified official ratio and issue price. Open Details to complete this notice';
   if (row.actionType === 'DEMERGER') return 'Demerger: awaiting a verified event-specific adjustment basis';
   return row.message || existing || 'Requires review';
