@@ -2104,6 +2104,11 @@ export function ChartCanvas({
             activateChartTab(tabId);
           }
           chartViewportRef.current?.focus();
+          // The Text tool opens its field in this same click, and the field takes the focus. Without
+          // this the browser then gives the focus back to the chart, and the empty text is removed.
+          if (event.button === 0 && activeDrawingTool === 'text') {
+            event.preventDefault();
+          }
           const rect = chartViewportRef.current?.getBoundingClientRect();
           if (!rect) {
             return;
