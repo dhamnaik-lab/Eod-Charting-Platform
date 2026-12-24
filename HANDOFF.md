@@ -13,6 +13,15 @@
 - **Backups (in the worktree `.claude/worktrees/scanner-target-symbols-ui-1648bc/backups`):** `pre_opencode_changes_20261224_181443_ci-built-page-load-check` and `pre_opencode_changes_20261224_181444_ci-built-page-load-check-docs`.
 - **Remaining:** merge #357, then this one. It covers only the load order of the start files, not windows or the chart.
 
+## Charts: live drawings let the user's drawings through, and the Width field is free — 24 December 2026 IST
+
+- **Resume point:** on the branch `claude/practical-davinci-5038a9`, from `main @ 60282e31`; in [PR #360](https://github.com/dhamnaik-lab/Eod-Charting-Platform/pull/360), not merged when this was written. Full details: [change record](docs/changes/2026-12-24_IST_LIVE_DRAWINGS_AND_WIDTH_FIELD.md).
+- **Changed:** a drawing of the user under the pointer wins over every live drawing of the Scanner and Chart Patterns, also boxes, level lines, labels and map markers, and over the preview of Auto Draw. In Drawing Properties, the colour button no longer covers the Width field.
+- **Affected paths:** `src/engine/` (`ChartEngine.ts`, `ScannerLabelLayout.ts`), `src/components/ChartDrawingPropertiesDialog.tsx` and their tests.
+- **Checks:** typecheck PASS; whole renderer suite PASS (4,132 tests, 1 skipped), after two tests in `src/plugins/india-bhavcopy/plugin.test.ts` ran out of time on a busy PC and passed when run again; the window was looked at on a test page in a browser.
+- **Backups (in the worktree `.claude/worktrees/rights-step-3-complete-notice-7d7be5/backups`):** `pre_opencode_changes_20261224_194449_live-drawing-hit-and-width-field` and `pre_opencode_changes_20261224_195459_autodraw-preview-hit`.
+- **Remaining:** merge, a rebuild, and the five Windows checks in the change record.
+
 ## Build: the built application starts again — 24 December 2026 IST
 
 - **Resume point:** on the branch `claude/frosty-chebyshev-cc7ab7`, from `main @ 5bc5bc5d`; in a pull request of its own, not merged when this was written. Full details: [change record](docs/changes/2026-12-24_IST_CHART_CHUNK_START_FIX.md).
