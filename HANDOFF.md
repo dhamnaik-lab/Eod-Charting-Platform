@@ -1,3 +1,12 @@
+## Charts: pattern drawings can be selected, and four new tools — 24 December 2026 IST
+
+- **Resume point:** step 0.5 of the [corrected Advanced Charting plan](docs/plans/2026-12-24_1225_IST_ADVANCED_CHARTING_PLAN_CORRECTED.html) is on the branch `claude/pattern-drawings-selectable-d4454e`, [PR #353](https://github.com/dhamnaik-lab/Eod-Charting-Platform/pull/353), not merged. It starts from the branch of [PR #351](https://github.com/dhamnaik-lab/Eod-Charting-Platform/pull/351), so that one must be merged first. Full details: [change record](docs/changes/2026-12-24_IST_ADVPLAN_STEP05_PATTERN_DRAWINGS.md).
+- **Changed:** XABCD, ABCD, Head and Shoulders, Double and Triple Top / Bottom and both Elliott drawings react to the mouse. The Tool Dock has a Patterns group with four tools. XABCD shows its four ratios. Drawing Properties offers every line and fill of these drawings. Live patterns stay locked and never cover the user's drawings.
+- **Affected paths:** `src/engine/` (`ChartEngine.ts`, `Renderer.ts`, `DrawingStyleSchema.ts`, new `DrawingPatternGeometry.ts`), `src/components/` (Tool Dock, chart canvas), `src/features/charts/`, `src/features/app/commandPaletteSources.ts` and their tests.
+- **Checks:** typecheck PASS; whole renderer suite, see the change record.
+- **Backup (in the worktree `.claude/worktrees/modest-clarke-958f76/backups`):** `pre_opencode_changes_20261224_135426_advplan-step05-pattern-drawings`.
+- **Remaining:** merge, a rebuild, and the five Windows checks in the change record. Found and not changed: drawings stand at wrong dates after a change to Renko, and three smaller faults. Ask the owner first.
+
 ## Charts: test for changing indicator values and seven fixes — 24 December 2026 IST
 
 - **Resume point:** steps 0.1 to 0.4, 0.6 and 0.7 of the [corrected Advanced Charting plan](docs/plans/2026-12-24_1225_IST_ADVANCED_CHARTING_PLAN_CORRECTED.html) are on the branch `claude/eod-charting-review-a3a4ec` ([PR #351](https://github.com/dhamnaik-lab/Eod-Charting-Platform/pull/351)), not merged. Full details: [change record](docs/changes/2026-12-24_IST_ADVPLAN_STEP0_INDICATOR_AND_SYNC_FIXES.md).
