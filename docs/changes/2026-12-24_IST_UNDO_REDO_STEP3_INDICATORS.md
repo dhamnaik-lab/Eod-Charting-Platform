@@ -1,6 +1,6 @@
 # Indicators in the same undo and redo list (step 3 of the undo design) — 24 December 2026 IST
 
-Branch `claude/undo-redo-indicators`, from `main @ aa83eeb5`, which holds [step 1](2026-12-24_IST_UNDO_REDO_STEP1_DRAWINGS.md) and [step 2](2026-12-24_IST_UNDO_REDO_STEP2_ALERTS.md). Not committed when this was written, and not tested in the application. TypeScript only. It is the last step of the [design](../plans/2026-12-24_IST_UNDO_REDO_DESIGN.md).
+Branch `claude/undo-redo-indicators`, from `main @ aa83eeb5`, which holds [step 1](2026-12-24_IST_UNDO_REDO_STEP1_DRAWINGS.md) and [step 2](2026-12-24_IST_UNDO_REDO_STEP2_ALERTS.md). In [PR #363](https://github.com/dhamnaik-lab/Eod-Charting-Platform/pull/363), not merged when this was written and not tested in the application. TypeScript only. It is the last step of the [design](../plans/2026-12-24_IST_UNDO_REDO_DESIGN.md).
 
 ## What changed
 

@@ -1,6 +1,6 @@
 # Undo and redo for drawings and indicators · design · 24 December 2026 IST
 
-**Status:** approved by the owner on 24 December 2026, with the three recommendations of section 9. All three steps are built and none is tested in the application. Steps 1 and 2 are merged in [PR #361](https://github.com/dhamnaik-lab/Eod-Charting-Platform/pull/361): see the change records of [step 1](../changes/2026-12-24_IST_UNDO_REDO_STEP1_DRAWINGS.md) and [step 2](../changes/2026-12-24_IST_UNDO_REDO_STEP2_ALERTS.md). [Step 3](../changes/2026-12-24_IST_UNDO_REDO_STEP3_INDICATORS.md) was not committed when this was written. Section 2 describes the app before step 1.
+**Status:** approved by the owner on 24 December 2026, with the three recommendations of section 9. All three steps are built and none is tested in the application. Steps 1 and 2 are merged in [PR #361](https://github.com/dhamnaik-lab/Eod-Charting-Platform/pull/361): see the change records of [step 1](../changes/2026-12-24_IST_UNDO_REDO_STEP1_DRAWINGS.md) and [step 2](../changes/2026-12-24_IST_UNDO_REDO_STEP2_ALERTS.md). [Step 3](../changes/2026-12-24_IST_UNDO_REDO_STEP3_INDICATORS.md) is in [PR #363](https://github.com/dhamnaik-lab/Eod-Charting-Platform/pull/363), not merged when this was written. Section 2 describes the app before step 1.
 **Baseline:** the code was read at `main @ fff733d3`. `main` is now `50365b77` (PR #356). Of the files named here, that pull request changed only `menuCommandRouter.ts`.
 **Project path:** `E:\TA Projects\EOD Charting Platform`.
 
