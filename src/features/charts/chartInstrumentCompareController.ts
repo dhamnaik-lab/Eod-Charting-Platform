@@ -27,7 +27,7 @@ import type {
   ToastMessage,
 } from '@/store/chartStoreTypes';
 import type { ChartCompareOverlay, Viewport } from '@/engine/types';
-import { useUiStore } from '@/store/uiStore';
+import { getUiPreferences } from '@/features/app/uiPreferences';
 import { beginChartRequest } from '@/features/charts/chartLoadGuard';
 
 type StoreStateUpdate =
@@ -214,7 +214,7 @@ export function createChartInstrumentCompareController(
     const includeDividendAdjustments = deps.getState().includeDividendAdjustments;
     const includeRightsAdjustments = deps.getState().includeRightsAdjustments;
     const databasePath = deps.getState().snapshot?.activeDatabasePath ?? null;
-    const symbolLinkEnabled = useUiStore.getState().symbolLinkEnabled;
+    const symbolLinkEnabled = getUiPreferences().symbolLink;
 
     // Snapshot viewport for every tab BEFORE buildInstrumentLoadStartTab zeroes it
     // for new instruments. This is the viewport we want to restore after load.

@@ -12,7 +12,6 @@ import type { ChartDrawing } from '@/engine/types';
 import type { DesktopApi, EodDataResult } from '@/platform';
 import type { ChartStoreState, ChartTabState } from '@/store/chartStoreTypes';
 
-vi.mock('@/store/uiStore', () => ({ useUiStore: { getState: () => ({ symbolLinkEnabled: false }) } }));
 afterEach(() => { vi.clearAllMocks(); });
 
 type ReadInput = Parameters<DesktopApi['getEodData']>[0];

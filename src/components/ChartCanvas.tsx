@@ -4,7 +4,11 @@ import { getDesktopApi } from '@/platform';
 import { isIntradayChartTimeframe } from '@/engine/chartTimeframeKind';
 import { anchorBarsMark } from '@/engine/drawingAnchorBars';
 import type { ChartTimeframe } from '@/engine/types';
-import { drawingRemapOptionsForExchange } from '@/features/charts/drawingTimeframeAnchorService';
+import {
+  crosshairTimeOfBar,
+  drawingRemapOptionsForExchange,
+  findCrosshairBarIndex,
+} from '@/features/charts/drawingTimeframeAnchorService';
 import { alertRefusalOnTimeframe, drawingAlertGeometrySource } from '@/features/charts/intradayChartToolRules';
 import { intradayChartKey, intradayChartNotice } from '@/features/charts/chartIntradayBarsService';
 import { IntradayChartNotesBar } from '@/components/IntradayChartNotes';
@@ -59,7 +63,7 @@ import { useUiStore, type ScannerChartOverlay } from '@/store/uiStore';
 import { runAppCommand } from '@/features/app/appCommandDispatch';
 import { ChartEmptyState, ChartLoadingSkeleton } from './FeedbackStates';
 import { CrosshairDataPanel, type CrosshairDataPanelHandle } from './CrosshairDataPanel';
-import { useUiPreference } from '@/features/app/uiPreferences';
+import { getUiPreferences, useUiPreference } from '@/features/app/uiPreferences';
 import { getDrawingToolLabel } from '@/features/charts/drawingToolLabels';
 import { buildScannerPatternDrawingOverlay, clusterScannerPatternMapEntries, type ScannerPatternMapEntry } from '@/features/scanner/scannerPatternMap';
 import {
@@ -256,9 +260,9 @@ export function ChartCanvas({
   const signalRules = useUiStore((state) => state.signalRules);
   const signalSettingsDialogOpen = useUiStore((state) => state.signalSettingsDialogOpen);
   const closeSignalSettingsDialog = useUiStore((state) => state.closeSignalSettingsDialog);
-  const syncedCrosshairDate = useUiStore((state) => state.syncedCrosshairDate);
-  const crosshairSyncEnabled = useUiStore((state) => state.crosshairSyncEnabled);
-  const setSyncedCrosshairDate = useUiStore((state) => state.setSyncedCrosshairDate);
+  const syncedCrosshair = useUiStore((state) => state.syncedCrosshair);
+  const setSyncedCrosshair = useUiStore((state) => state.setSyncedCrosshair);
+  const crosshairSyncEnabled = useUiPreference('crosshairSync');
   const addDrawing = useChartStore((state) => state.addDrawing);
   const updateDrawing = useChartStore((state) => state.updateDrawing);
   const toggleDrawingLock = useChartStore((state) => state.toggleDrawingLock);
@@ -1249,9 +1253,8 @@ export function ChartCanvas({
         if (latestHoverBarDateRef.current !== nextDate) {
           latestHoverBarDateRef.current = nextDate;
           setHoverBar(nextHoverBar, tabId ?? undefined);
-          if (nextDate && useUiStore.getState().crosshairSyncEnabled && useUiStore.getState().syncedCrosshairDate !== nextDate) {
-            setSyncedCrosshairDate(nextDate);
-          }
+          const time = nextHoverBar && getUiPreferences().crosshairSync ? crosshairTimeOfBar(nextHoverBar) : null;
+          if (time) setSyncedCrosshair({ ...time, tabId });
         }
       }
       if (event.type === 'viewportChange' && event.viewport) {
@@ -1431,15 +1434,14 @@ export function ChartCanvas({
   }, [bars]);
 
   useEffect(() => {
-    if (!crosshairSyncEnabled || !syncedCrosshairDate || !bars.length || !engineRef.current) {
+    // The chart under the pointer has its own crosshair already.
+    if (!crosshairSyncEnabled || !syncedCrosshair || syncedCrosshair.tabId === tabId || !bars.length || !engineRef.current) {
       return;
     }
-
-    const matchedBarIndex = bars.findIndex((b) => b.date >= syncedCrosshairDate);
-    if (matchedBarIndex >= 0) {
-      engineRef.current.setSyncedCrosshairBarIndex(matchedBarIndex);
-    }
-  }, [crosshairSyncEnabled, syncedCrosshairDate, bars]);
+    // Without a bar for that time the crosshair is taken away: a stale one would point at a wrong day.
+    const barIndex = findCrosshairBarIndex(bars, syncedCrosshair);
+    engineRef.current.setSyncedCrosshairBarIndex(barIndex >= 0 ? barIndex : null);
+  }, [crosshairSyncEnabled, syncedCrosshair, bars, tabId]);
 
   useEffect(() => {
     if (

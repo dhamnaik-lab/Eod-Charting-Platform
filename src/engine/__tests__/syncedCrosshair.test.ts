@@ -1,37 +1,38 @@
-import { beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it } from 'vitest';
+import {
+  getUiPreferences,
+  readUiPreferencesFromConfigurations,
+  resetUiPreferencesForTests,
+  setUiPreferences,
+  UI_PREFERENCES_PLUGIN_ID,
+} from '@/features/app/uiPreferences';
 import { useUiStore } from '@/store/uiStore';
 
 describe('Synced Crosshair & Symbol Linking', () => {
-  beforeEach(() => {
-    useUiStore.setState({
-      crosshairSyncEnabled: false,
-      symbolLinkEnabled: false,
-      syncedCrosshairDate: null,
-    });
+  afterEach(() => {
+    resetUiPreferencesForTests();
+    useUiStore.setState({ syncedCrosshair: null });
   });
 
-  it('toggles crosshair sync and sets synced date', () => {
-    const store = useUiStore.getState();
-    expect(store.crosshairSyncEnabled).toBe(false);
-
-    store.setSyncedCrosshairDate('2026-06-15');
-    expect(useUiStore.getState().syncedCrosshairDate).toBe('2026-06-15');
-
-    store.toggleCrosshairSync();
-    expect(useUiStore.getState().crosshairSyncEnabled).toBe(true);
-
-    store.toggleCrosshairSync();
-    expect(useUiStore.getState().crosshairSyncEnabled).toBe(false);
+  it('holds where the crosshair stands and on which chart', () => {
+    const crosshair = { tabId: 'five-minutes', dayNumber: 20_731, momentMs: 1_791_179_100_000 };
+    useUiStore.getState().setSyncedCrosshair(crosshair);
+    expect(useUiStore.getState().syncedCrosshair).toEqual(crosshair);
   });
 
-  it('toggles symbol link state', () => {
-    const store = useUiStore.getState();
-    expect(store.symbolLinkEnabled).toBe(false);
+  it('switches crosshair sync and symbol link apart from each other', async () => {
+    expect(getUiPreferences()).toMatchObject({ crosshairSync: false, symbolLink: false });
+    await setUiPreferences({ crosshairSync: true });
+    expect(getUiPreferences()).toMatchObject({ crosshairSync: true, symbolLink: false });
+    await setUiPreferences({ symbolLink: true });
+    await setUiPreferences({ crosshairSync: false });
+    expect(getUiPreferences()).toMatchObject({ crosshairSync: false, symbolLink: true });
+  });
 
-    store.toggleSymbolLink();
-    expect(useUiStore.getState().symbolLinkEnabled).toBe(true);
-
-    store.toggleSymbolLink();
-    expect(useUiStore.getState().symbolLinkEnabled).toBe(false);
+  it('reads both switches from the saved settings, and takes anything but true as off', () => {
+    const read = (bag: object) => readUiPreferencesFromConfigurations({ [UI_PREFERENCES_PLUGIN_ID]: bag });
+    expect(read({ crosshairSync: true, symbolLink: true })).toMatchObject({ crosshairSync: true, symbolLink: true });
+    expect(read({ crosshairSync: 'yes', symbolLink: 1 })).toMatchObject({ crosshairSync: false, symbolLink: false });
+    expect(read({})).toMatchObject({ crosshairSync: false, symbolLink: false });
   });
 });

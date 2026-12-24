@@ -1,6 +1,6 @@
 import { useEffect, useRef, type CSSProperties } from 'react';
 import type { ChartValueLabelSettings, FutureMarginMode } from '@/engine/types';
-import { useUiStore } from '@/store/uiStore';
+import { setUiPreferences, useUiPreference } from '@/features/app/uiPreferences';
 
 interface ChartSettingsMenuProps {
   placement?: 'toolbar' | 'axis';
@@ -95,10 +95,8 @@ export function ChartSettingsMenu({
   onClose,
 }: ChartSettingsMenuProps) {
   const panelRef = useRef<HTMLDivElement | null>(null);
-  const crosshairSyncEnabled = useUiStore((state) => state.crosshairSyncEnabled);
-  const toggleCrosshairSync = useUiStore((state) => state.toggleCrosshairSync);
-  const symbolLinkEnabled = useUiStore((state) => state.symbolLinkEnabled);
-  const toggleSymbolLink = useUiStore((state) => state.toggleSymbolLink);
+  const crosshairSync = useUiPreference('crosshairSync');
+  const symbolLink = useUiPreference('symbolLink');
   const allValueLabelsEnabled =
     valueLabelSettings.showSymbolNameLabel &&
     valueLabelSettings.showSymbolLastPrice &&
@@ -259,8 +257,8 @@ export function ChartSettingsMenu({
 
       <div style={menuSectionStyle}>
         <div style={menuSectionTitleStyle}>Multi-Chart Grid & Sync</div>
-        <MenuToggle label="Sync crosshairs across charts" checked={crosshairSyncEnabled} onChange={toggleCrosshairSync} />
-        <MenuToggle label="Link symbol across grid" checked={symbolLinkEnabled} onChange={toggleSymbolLink} />
+        <MenuToggle label="Sync crosshairs across charts" checked={crosshairSync} onChange={(enabled) => void setUiPreferences({ crosshairSync: enabled })} />
+        <MenuToggle label="Link symbol across grid" checked={symbolLink} onChange={(enabled) => void setUiPreferences({ symbolLink: enabled })} />
       </div>
     </div>
   );
