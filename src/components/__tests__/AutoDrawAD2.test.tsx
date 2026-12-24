@@ -131,7 +131,7 @@ describe('AD2: wiring', () => {
     const canvas = readFileSync(resolve(process.cwd(), 'src/components/ChartCanvas.tsx'), 'utf8');
     expect(canvas).toContain('...autoDrawPreviewDrawings,');
     expect(canvas).toContain('<AutoDrawPanel');
-    expect(canvas).toContain('items.forEach((item) => addDrawing(item.drawing, tabId ?? undefined));');
+    expect(canvas).toContain('addDrawings(items.map((item) => item.drawing), tabId ?? undefined,');
     expect(canvas).toContain('.filter((drawing) => !isAutoDrawPreviewDrawingId(drawing.id))');
     // Deleting a preview line is a no-op (it is not one of the tab's drawings); the delete handler is unchanged.
     expect(canvas).not.toMatch(/deleteDrawingOrScannerOverlay[\s\S]{0,120}isAutoDrawPreviewDrawingId/);

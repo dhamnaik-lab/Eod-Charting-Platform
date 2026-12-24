@@ -12,17 +12,17 @@ describe('scanner overlay removal', () => {
       { label:'LS', date:bars[0].date, price:110 }, { label:'N1', date:bars[1].date, price:92 },
       { label:'H', date:bars[2].date, price:124 }, { label:'N2', date:bars[3].date, price:94 }, { label:'RS', date:bars[4].date, price:112 },
     ] } }, bars, '#fff', true);
-    const clearScannerChartOverlay = vi.fn(); const deleteSelectedDrawing = vi.fn(); const markDrawingAlertMissing = vi.fn();
+    const clearScannerChartOverlay = vi.fn(); const deleteSelectedDrawing = vi.fn();
     const handler = loadNestedSourceFunction('src/components/ChartCanvas.tsx', 'deleteDrawingOrScannerOverlay', {
       isScannerOverlayDrawingId:canvas.isScannerOverlayDrawingId, drawings:[{ id:'manual', locked:false }],
-      clearScannerChartOverlay, clearTransientDrawingUi:vi.fn(), deleteSelectedDrawing, markDrawingAlertMissing,
+      clearScannerChartOverlay, clearTransientDrawingUi:vi.fn(), deleteSelectedDrawing,
     });
     handler(drawing.id);
     expect(canvas.isScannerOverlayDrawingId(drawing.id)).toBe(true);
     expect(drawing.id).toBe('scanner-overlay:selected:headAndShoulders');
     expect(canvas.isScannerOverlayDrawingId('scanner-multi:older-overlay:headAndShoulders')).toBe(true);
     expect(clearScannerChartOverlay).toHaveBeenCalledOnce();
-    expect(deleteSelectedDrawing).not.toHaveBeenCalled(); expect(markDrawingAlertMissing).not.toHaveBeenCalled();
+    expect(deleteSelectedDrawing).not.toHaveBeenCalled();
   });
 
   it('preserves normal user-drawing deletion and locked drawings', () => {
@@ -30,7 +30,7 @@ describe('scanner overlay removal', () => {
     const handler = loadNestedSourceFunction('src/components/ChartCanvas.tsx', 'deleteDrawingOrScannerOverlay', {
       isScannerOverlayDrawingId:canvas.isScannerOverlayDrawingId,
       drawings:[{ id:'manual', locked:false }, { id:'locked', locked:true }],
-      clearScannerChartOverlay, clearTransientDrawingUi:vi.fn(), deleteSelectedDrawing, markDrawingAlertMissing:vi.fn(),
+      clearScannerChartOverlay, clearTransientDrawingUi:vi.fn(), deleteSelectedDrawing,
     });
     handler('locked'); expect(deleteSelectedDrawing).not.toHaveBeenCalled();
     handler('manual'); expect(deleteSelectedDrawing).toHaveBeenCalledOnce();

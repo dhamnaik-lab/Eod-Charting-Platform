@@ -38,6 +38,7 @@ import type {
   SymbolSeriesFilter,
 } from '@/platform';
 import type { SymbolExchangeFilter } from '@/types/desktop';
+import type { ChartHistory, DrawingStepOptions } from '@/features/charts/chartHistoryService';
 import type {
   WorkspaceLayoutMode,
   WorkspaceSheetLike,
@@ -137,6 +138,8 @@ export interface ChartTabState {
   drawings: ChartDrawing[];
   drawingScopes: ChartDrawingScopes;
   selectedDrawingId: string | null;
+  /** The changes to drawings that Undo and Redo walk through. In memory only, never saved. */
+  history?: ChartHistory;
   indicatorPaneHeight: number;
   indicatorPaneHeights: IndicatorPaneHeights;
   collapsedIndicatorPanes: CollapsedIndicatorPanes;
@@ -275,12 +278,17 @@ export interface ChartStoreState {
   removeIndicator: (indicatorId: string, tabId?: string | null) => void;
   clearIndicators: () => void;
   selectDrawing: (drawingId: string | null, tabId?: string | null) => void;
-  addDrawing: (drawing: ChartDrawing, tabId?: string | null) => void;
-  updateDrawing: (drawing: ChartDrawing, tabId?: string | null) => void;
+  addDrawing: (drawing: ChartDrawing, tabId?: string | null, step?: DrawingStepOptions) => void;
+  /** Adds a group of drawings that one Undo takes off together. */
+  addDrawings: (drawings: readonly ChartDrawing[], tabId?: string | null, step?: DrawingStepOptions) => void;
+  updateDrawing: (drawing: ChartDrawing, tabId?: string | null, step?: DrawingStepOptions) => void;
   toggleDrawingLock: (drawingId?: string | null) => void;
-  deleteSelectedDrawing: () => void;
+  deleteSelectedDrawing: (step?: DrawingStepOptions) => void;
   clearDrawings: () => void;
-  removeLastDrawing: () => void;
+  /** Takes back the last change to a drawing on the active chart. */
+  undoChartChange: () => void;
+  /** Brings back the change that was taken back last on the active chart. */
+  redoChartChange: () => void;
   createWatchlist: (name: string) => Promise<void>;
   renameWatchlist: (watchlistId: number, name: string) => Promise<void>;
   deleteWatchlist: (watchlistId: number) => Promise<void>;

@@ -157,8 +157,8 @@ describe('IEOD-01 I7 an alert line moved on an intraday chart stays a daily line
   });
 
   it('is what the chart uses when a drawing with an alert is moved', () => {
-    const source = readFileSync(resolve('src/components/ChartCanvas.tsx'), 'utf8');
-    const sync = source.slice(source.indexOf('const scheduleDrawingAlertGeometrySync = '));
+    const source = readFileSync(resolve('src/features/alerts/drawingAlertLinks.ts'), 'utf8');
+    const sync = source.slice(source.indexOf('function linePatch('));
     expect(sync.indexOf('drawingAlertGeometrySource(')).toBeGreaterThan(0);
     expect(sync.indexOf('drawingAlertGeometrySource(')).toBeLessThan(sync.indexOf('buildDrawingAlertGeometryPatch(source.drawing'));
   });

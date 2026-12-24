@@ -1254,7 +1254,7 @@ function formatDrawingAlertRuleLabel(rule: EodAlertRule): string {
   return rule.drawingLabel ?? formatDrawingKind(rule.drawingKind ?? null);
 }
 
-function isSupportedDrawingAlertDrawing(drawing: ChartDrawing): drawing is Extract<ChartDrawing, { kind: EodAlertDrawingKind }> {
+export function isSupportedDrawingAlertDrawing(drawing: ChartDrawing): drawing is Extract<ChartDrawing, { kind: EodAlertDrawingKind }> {
   return drawing.kind === 'hline' || drawing.kind === 'trendline' || drawing.kind === 'ray';
 }
 

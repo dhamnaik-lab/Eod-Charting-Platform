@@ -1,10 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import type { ChartDrawing } from '@/engine/types';
 import type { ChartTabState } from '@/store/chartStoreTypes';
+import { recordDrawingStep, undoChartStep } from '@/features/charts/chartHistoryService';
 import {
   clearTabDrawings,
   deleteSelectedTabDrawing,
-  removeLastTabDrawing,
 } from '@/features/charts/chartTabStateMutationService';
 
 const unlocked: ChartDrawing = {
@@ -44,8 +44,9 @@ describe('drawing lock deletion protection', () => {
     expect(result.drawings.map((drawing) => drawing.id)).toEqual([locked.id]);
   });
 
-  it('remove-last/undo skips locked drawings and removes the latest unlocked drawing', () => {
-    const result = removeLastTabDrawing(tab([unlocked, locked, laterUnlocked], laterUnlocked.id));
-    expect(result.drawings.map((drawing) => drawing.id)).toEqual([unlocked.id, locked.id]);
+  it('undo brings back what Clear removed, around the locked drawing that stayed', () => {
+    const before = { ...tab([unlocked, locked, laterUnlocked], unlocked.id), instrument: null, displayBars: [{ timestamp: 1 }] } as unknown as ChartTabState;
+    const cleared = recordDrawingStep(before, clearTabDrawings(before));
+    expect(undoChartStep(cleared).drawings).toEqual([unlocked, locked, laterUnlocked]);
   });
 });

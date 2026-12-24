@@ -51,6 +51,8 @@ export const PALETTE_SHORTCUTS: Readonly<Record<string, string>> = {
   'menu:tf-m': 'M',
   'menu:tf-q': 'Q',
   'menu:tf-y': 'Y',
+  'menu:draw-undo': 'Ctrl+Z',
+  'menu:draw-redo': 'Ctrl+Y',
   'tool:cursor': 'C',
   'tool:crosshair': 'X',
   'tool:hline': 'H',

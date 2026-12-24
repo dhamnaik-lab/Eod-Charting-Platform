@@ -114,6 +114,8 @@ export function applyPlainCandleSheetToTab(tab: ChartTabState, sheet: Sheet): Ch
     drawings: [],
     drawingScopes: {},
     selectedDrawingId: null,
+    // The steps belong to the drawings of the sheet that was just saved.
+    history: undefined,
     indicatorPaneHeight: DEFAULT_INDICATOR_PANE_HEIGHT,
     indicatorPaneHeights: {},
     collapsedIndicatorPanes: {},
