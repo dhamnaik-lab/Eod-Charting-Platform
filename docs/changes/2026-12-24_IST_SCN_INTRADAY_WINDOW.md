@@ -1,6 +1,6 @@
 # Scanner: the Intraday section, stored and live — 24 December 2026 IST
 
-Branch `claude/scanner-intraday-window`, from `main @ 0cfdf29e`, in a pull request against `main`. Not merged, not tested in the application. Part 7b of the [plan](../plans/2026-12-24_IST_SCANNER_REMAINING_WORK_PLAN.md); the owner approved the design on 24 December 2026. TypeScript and React only: the [backend](2026-12-24_IST_SCN_INTRADAY_AND_LIVE_SCAN_CORE.md) is not changed.
+Branch `claude/scanner-intraday-window`, from `main @ 0cfdf29e`, in [PR #355](https://github.com/dhamnaik-lab/Eod-Charting-Platform/pull/355) against `main`. Tested in the application on 24 December 2026, see [Result](#result-in-the-application). Not merged. Part 7b of the [plan](../plans/2026-12-24_IST_SCANNER_REMAINING_WORK_PLAN.md); the owner approved the design on 24 December 2026. TypeScript and React only: the [backend](2026-12-24_IST_SCN_INTRADAY_AND_LIVE_SCAN_CORE.md) is not changed.
 
 ## What it does
 
@@ -43,7 +43,7 @@ Daily, Run, Results, Alerts and Warnings; their saved settings, matches, scores 
 
 Backup, in the worktree `scanner-intraday-window`: `backups/pre_opencode_changes_20261224_154230_scanner_intraday_window`. Recovery: revert the change. An older version of the app ignores the new saved settings, and opens on Run when Intraday was the last section.
 
-## Checks, on Windows, with made-up data only
+## Automatic checks, on Windows, with made-up data only
 
 - Renderer typecheck: PASS.
 - 52 new tests: PASS. The main ones:
@@ -56,14 +56,30 @@ Backup, in the worktree `scanner-intraday-window`: `backups/pre_opencode_changes
 - Component, Scanner, alert, signal, chart, intraday, workspace, app, platform and store tests: PASS (222 files, 2,030 tests, 1 skipped).
 - The layout was looked at in a browser, with made-up results, at the size the Scanner opens with.
 - Documentation references: FAIL on one older entry. `HANDOFF.md` names `tmp/fixtures/smooth-ui-qa-20261222/qa-report.md`, which is not in this worktree. It fails on `main` too.
-- Not run: the application, a real replay, a broker feed, the full test suite, a renderer or portable build. No Rust changed, so no Cargo test was run.
+- GitHub Actions on the pull request: PASS (renderer tests, typecheck, build).
+- Not run: a broker feed, the full test suite on this PC. No Rust changed, so no Cargo test was run.
 
-## Checks in the application, still to do
+## Result in the application
 
-On a database with stored ticks, with a new build:
+Run by Claude on 24 December 2026 in build `20261224.161004` from commit `bf758a19` (SHA-256 of `EOD Chart.exe`: `4878F6CAC7722DF0A222B385E0AC40061FA8CE1A108C12DECE545E764781A13E`), on a copy of the intraday test database with a profile of its own. The copy holds 28 days of real BTCUSD ticks and NSE 1-minute bars. The live part was a 10× replay of 24 October 2026, not a broker feed.
 
-1. **Stored.** Scan all symbols on 5m, then on 15m. Expect matches with times in the market time zone. Show opens the right time frame and bar.
-2. **Live.** Start a replay of a stored day at 10×, saved as `REPLAY`, with no older `REPLAY` copy of that day. Start the live scan. Expect new matches after each save.
-3. **Closing.** Close the Scanner during the live scan, wait for a save and open it again. Expect the earlier matches and the new ones.
-4. **Chart during a replay.** Show a match, and wait for the next save. Expect the chart on the same bar.
-5. **Daily.** Run a daily scan and press Show with a 5m chart open. Expect the daily chart.
+| Check | Result |
+| --- | --- |
+| 1. Stored scan on 5m and 15m, Show | PASS. 100 and 43 matches, each scan in under 0.2 seconds. Show opened the match on its own time frame. The bar in the middle of the chart had the time and the close of the match. Symbols without a bar on the latest day, and rules without enough data, were named with the reason |
+| 2. Live scan during a replay | PASS. New matches came with the saves. After the feed was stopped, one last pass was made. The matches are the ones the stored scan of the same day gives |
+| 3. Closing the Scanner | PASS. It was closed over several saves. Opened again, it held the earlier matches and the ones found meanwhile |
+| 4. Chart during a replay | PASS. The chart stayed on the match over a save. A chart that was moved by hand went to the newest bar at the next save |
+| 5. Daily result | PASS. Show went from a 5m chart to the daily chart |
+
+Also seen: settings saved before this section existed loaded; a live scan that is stopped and started again lists the earlier matches as "At start"; bar times and the column title followed a change of the market time zone from UTC to UTC+05:30 at once.
+
+No match was withdrawn, because a replay has no late ticks. That is tested with made-up data only.
+
+**Changed after the test**, not in that build: the Chart column has the color of the rest of the table, and locked number fields look locked.
+
+**Good to know**
+
+- The chart writes times on its own clock, which is the PC's local time unless another is chosen. The Scanner writes them in the market time zone. They differ when the two zones differ.
+- A choice made less than about half a second before the Scanner is closed is not saved. This is so for all Scanner settings.
+
+Evidence: `E:\TA Projects\EOD Charting Platform\tmp\fixtures\scanner-intraday-window-acceptance-20261224\` (`screens`, `tools`, the database copy and the profile).

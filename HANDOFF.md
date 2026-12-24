@@ -29,12 +29,13 @@
 
 ## Scanner: the Intraday section, stored and live — 24 December 2026 IST
 
-- **Resume point:** part 7b is built in the worktree `.claude/worktrees/scanner-intraday-window`, branch `claude/scanner-intraday-window`, from `main @ 0cfdf29e`, in a pull request against `main`. Not merged, not tested in the application. Full details: [change record](docs/changes/2026-12-24_IST_SCN_INTRADAY_WINDOW.md) and [plan](docs/plans/2026-12-24_IST_SCANNER_REMAINING_WORK_PLAN.md).
+- **Resume point:** part 7b is built in the worktree `.claude/worktrees/scanner-intraday-window`, branch `claude/scanner-intraday-window`, from `main @ 0cfdf29e`, in [PR #355](https://github.com/dhamnaik-lab/Eod-Charting-Platform/pull/355) against `main`. Tested in the application, not merged. Full details: [change record](docs/changes/2026-12-24_IST_SCN_INTRADAY_WINDOW.md) and [plan](docs/plans/2026-12-24_IST_SCANNER_REMAINING_WORK_PLAN.md).
 - **Changed:** a Scanner section that runs the intraday scan of stored bars and the live scan, keeps their results while the window is closed, and opens a match on its own 5 or 15 minute bar. TypeScript only.
 - **Affected paths:** `src/components/ScannerIntradaySection.tsx`, `src/features/scanner/intradayScan.ts` and `intradayScanStore.ts`, `src/features/charts/openIntradayMatch.ts` (new), `src/components/ScannerWindow.tsx`, `src/features/scanner/scannerWorkspace.ts`, `src/types/desktop.ts`, `src/platform/` and their tests.
 - **Checks:** renderer typecheck PASS; 52 new tests and the neighbouring groups PASS (222 files, 2,030 tests), with made-up data only.
 - **Backup (in that worktree's `backups`):** `pre_opencode_changes_20261224_154230_scanner_intraday_window`.
-- **Remaining acceptance:** the five checks in the application listed in the change record. They need a new build. Real broker data comes later.
+- **Tested:** build `20261224.161004`, all five checks PASS on a database copy with real ticks and a 10× replay.
+- **Remaining acceptance:** a broker feed later. To use the change, the owner updates the main folder and rebuilds.
 
 ## Scanner: intraday and live scan, backend part — 24 December 2026 IST
 
@@ -44,7 +45,7 @@
 - **Affected paths:** `src-tauri-shell/src/database/intraday_scan*.rs` and `live_scan*.rs` (new), `live_feed_session.rs`, `live_feed_command.rs`, `intraday_symbols.rs`, `database.rs`, `main.rs`.
 - **Checks:** 25 new tests and 82 neighbouring tests PASS on made-up data; `cargo check` and Rustfmt PASS. In the other intraday tests only the known `CON` folder test fails.
 - **Backups (in the worktree `.claude/worktrees/quirky-golick-949d2e/backups`):** `pre_opencode_changes_20261224_010659_intraday_scan_core` and `..._012816_intraday_scan_docs`.
-- **Remaining acceptance:** a scan and a replay in the application, together with part 7b; a broker feed later.
+- **Remaining acceptance:** a broker feed later. A scan and a replay passed in the application, together with part 7b.
 
 ## Scanner: a Warnings section of its own — 23 December 2026 IST
 

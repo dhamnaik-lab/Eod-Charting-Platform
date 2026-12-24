@@ -613,7 +613,7 @@ function NumberField({
           if (isWithinLimits(next, limits) && next !== value) onChange(next);
         }}
         onBlur={() => setText(null)}
-        style={inputStyle}
+        style={disabled ? lockedInputStyle : inputStyle}
       />
       {wrong ? <span style={wrongStyle}>{limits.min / perUnit} to {limits.max / perUnit}</span> : null}
     </label>
@@ -685,6 +685,8 @@ const inputStyle: React.CSSProperties = {
   padding: '0 8px',
 };
 
+const lockedInputStyle: React.CSSProperties = { ...inputStyle, opacity: 0.6 };
+
 const buttonStyle: React.CSSProperties = {
   height: 30,
   padding: '0 12px',
@@ -734,6 +736,8 @@ const tableWrapStyle: React.CSSProperties = {
   minHeight: 200,
   overflow: 'auto',
   border: '1px solid var(--border)',
+  // The color of the header and of the Chart column, which stay in sight.
+  background: 'var(--bg2)',
 };
 
 const tableStyle: React.CSSProperties = { width: '100%', borderCollapse: 'collapse', fontSize: 12 };
