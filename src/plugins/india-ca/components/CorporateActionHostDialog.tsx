@@ -5298,12 +5298,14 @@ function UnifiedCorporateActions({
       const existing = existingDividendByImportId[row.id]?.row === row ? existingDividendByImportId[row.id] : undefined;
       const presentation = pendingPresentation(row);
       const later = presentation === 'later';
-      const ready = !later && !busy && !existing && readyIds.has(row.id);
+      const setAside = presentation === 'setaside';
+      const ready = !later && !setAside && !busy && !existing && readyIds.has(row.id);
       const disposition = officialDividendPreparedScopeDispositionByImportId.get(row.id);
       let label = officialImportUserStatus(row,latestScanByImportId.get(row.id),officialPreparationErrors[row.id],officialPreparationComplete,true);
       let category: ClassicStatus = 'review';
       if (row.reviewStatus === 'APPROVED' || row.approvedCorporateActionId != null) { label=historyDecisionLabel(row);category='approved'; }
       else if (existing) { label='Already Processed';category='processed'; }
+      else if (setAside) { label=`No official proof · ${row.rightsSetAside?.reason ?? ''}`;category='setaside'; }
       else if (later) { label=deferredCorporateActionReason(row, label);category='later'; }
       else if (presentation === 'informational') { label='Informational';category='informational'; }
       else if (busy || !officialPreparationComplete) { label=busy?'Checking…':'Not validated';category='checking'; }
@@ -5382,6 +5384,22 @@ function UnifiedCorporateActions({
     setOfficialSafeV2SkippedOnly(false);
     updateOfficialImportSearchQuery('');
   };
+  /** After the owner changed one rights notice: check its prices again and read it exactly, as Load & Validate does. */
+  const recheckRightsNotice = async (changed: CorporateActionImportRow, message: string) => {
+    if (!api || !activeDatabasePath || officialOperationRunningRef.current) return;
+    const databasePath = activeDatabasePath;
+    const generation = officialPreparationGenerationRef.current;
+    const current = () => officialPreparationGenerationRef.current === generation &&
+      useChartStore.getState().snapshot?.activeDatabasePath === databasePath;
+    // A selection made before the change no longer describes what was reviewed.
+    clearClassicSelection();
+    setStatus(message);
+    const scan = await api.runCorporateActionScan({ scope: 'official_imports', importIds: [changed.id] });
+    const [fresh] = await readExactCorporateActionImports(api, [changed.id], databasePath, current);
+    if (!current()) return;
+    mergeOfficialValidationRows(scan.results, [changed.id]);
+    setImportRows(rows => rows.map(old => old.id === fresh.id ? fresh : old));
+  };
   const renderClassicImports = () => <CorporateActionClassicWorkspace
     key={`workspace:${activeDatabasePath}`} rows={classicRows} visibleIds={classicVisibleIds} loadedCount={importRows.length} selectedIds={selectedImportIds}
     validated={officialPreparationComplete} attempt={fetchAttempt}
@@ -5420,6 +5438,7 @@ function UnifiedCorporateActions({
           api, expectedDatabasePath: activeDatabasePath ?? '', busy, onOpenHistory: showApprovedRecords,
           // CA-07: an exact read replaces only this row, so Details shows what was just checked.
           onRowRefreshed: fresh => setImportRows(rows => rows.map(old => old.id === fresh.id ? fresh : old)),
+          onRightsChanged: recheckRightsNotice,
         } : undefined} />
       <dl><dt>ISIN</dt><dd>{row.isin??'Unavailable'}</dd><dt>Official purpose</dt><dd>{row.purposeRaw}</dd>
         <dt>Source evidence</dt><dd style={{whiteSpace:'pre-wrap',overflowWrap:'anywhere'}}>{formatCorporateImportEvidenceTitle(row)}</dd></dl>
@@ -7337,6 +7356,9 @@ function corporateActionApprovalFingerprint(
     scanStatus: scan?.scanStatus ?? null,
     expectedFactor: scan?.expectedFactor ?? null,
     scanTimestamp: scan?.scannedAt ?? null,
+    // The rights factor and company answer that were on screen.
+    rightsFactor: row.rightsApproval?.calculation?.priceFactor ?? null,
+    rightsIdentity: row.rightsApproval?.identityBasis ?? null,
   });
 }
 

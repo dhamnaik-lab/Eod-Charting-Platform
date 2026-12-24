@@ -9,6 +9,7 @@ use crate::database::corporate_action_imports::approval_revocation as corporate_
 use crate::database::corporate_action_imports::classification_refresh as corporate_action_imports_classification_refresh;
 use crate::database::corporate_action_imports::informational_closure as corporate_action_imports_informational_closure;
 use crate::database::corporate_action_imports::mixed_history as corporate_action_imports_mixed_history;
+use crate::database::corporate_action_imports::rights_completion as corporate_action_imports_rights_completion;
 use crate::database::corporate_action_imports::rights_demerger as corporate_action_imports_rights_demerger;
 use crate::database::corporate_action_imports::validation_plan as corporate_action_imports_validation_plan;
 use crate::database::duplicate_date_repair;
@@ -82,6 +83,10 @@ legacy_ca_commands![
     corporate_action_imports_mixed_history::apply_corporate_action_mixed_history_map,
     corporate_action_imports_mixed_history::remove_corporate_action_mixed_history_map,
     corporate_action_imports_rights_demerger::preview_corporate_action_official_terms,
+    corporate_action_imports_rights_completion::preview_corporate_action_rights_terms,
+    corporate_action_imports_rights_completion::save_corporate_action_rights_terms,
+    corporate_action_imports_rights_completion::undo_corporate_action_rights_terms,
+    corporate_action_imports_rights_completion::set_corporate_action_rights_aside,
     corporate_action_imports_validation_plan::plan_corporate_action_validation,
     corporate_action_imports_validation_plan::record_corporate_action_validation_checkpoints,
     corporate_action_imports::preview_corporate_action_repairs,

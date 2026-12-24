@@ -2,7 +2,7 @@
 
 Step 2 of the [rights self-service design](../plans/2026-12-23_IST_RIGHTS_SELF_SERVICE_DESIGN.md). Details now shows the full issue price the application can work out by itself, with its source. **It is only shown.** No terms are saved, no notice becomes Ready and no adjustment changes.
 
-**Status:** on branch `claude/rights-self-service`, not merged. Not tested in the application.
+**Status:** merged on `main @ 8fc704e7` ([PR #346](https://github.com/dhamnaik-lab/Eod-Charting-Platform/pull/346), 24 December 2026). Not tested in the application.
 
 ## What changed
 
@@ -32,7 +32,7 @@ A read-only run over the 511 open rights notices:
 
 Step 1 had estimated 250. The difference comes from wordings that are now read and from using BSE split rows. For CCAVENUE (June 2025) the step 1 estimate of 19 was wrong; the rules propose 10.
 
-These notices still stop at identity. The identity check, saving and approval belong to step 3.
+These notices still stop at identity. The identity check, saving and approval came with [step 3](2026-12-24_IST_RIGHTS_COMPLETE_NOTICE.md).
 
 ## Why the face value is saved for rights only
 

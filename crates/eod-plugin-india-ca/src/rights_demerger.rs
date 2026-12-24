@@ -20,13 +20,13 @@ const AMOUNT_TOLERANCE: f64 = 0.00005;
 const PERCENT_TOLERANCE: f64 = 0.01;
 /// How far the ex-date open may lie from the calculated price for a proposed
 /// face value to count as plausible. A cross-check only, never a source.
-const PRICE_AGREEMENT: f64 = 0.10;
+pub(crate) const PRICE_AGREEMENT: f64 = 0.10;
 
-fn positive(value: Option<f64>) -> Option<f64> {
+pub(crate) fn positive(value: Option<f64>) -> Option<f64> {
     value.filter(|v| v.is_finite() && *v > 0.0)
 }
 
-fn same(left: f64, right: f64) -> bool {
+pub fn same(left: f64, right: f64) -> bool {
     (left - right).abs() <= AMOUNT_TOLERANCE
 }
 
@@ -136,6 +136,12 @@ fn premium_in(upper: &str) -> Option<f64> {
     })
 }
 
+/// The premium the notice states. Rights "at par" carry none, so it is zero.
+pub fn notice_premium(purpose: &str) -> Option<f64> {
+    let upper = purpose.to_ascii_uppercase();
+    premium_in(&upper).or_else(|| at_par(&upper).map(|_| 0.0))
+}
+
 /// "At par": the issue price is the face value. "Par value" names the face
 /// value itself and says nothing about the price.
 fn at_par(upper: &str) -> Option<usize> {
@@ -227,6 +233,45 @@ pub struct FaceValueFact {
     pub evidence_date: Option<String>,
 }
 
+/// Terms the owner saved for this notice from an official document. They stand
+/// in for what the notice leaves out; they never approve anything.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct OwnerTerms {
+    pub new_shares: f64,
+    pub held_shares: f64,
+    pub premium: Option<f64>,
+    pub face_value: Option<f64>,
+    /// Where the application found the face value. `None`: the owner typed it.
+    pub face_value_source: Option<String>,
+    pub issue_price: f64,
+    /// Values the application did not know by itself, for example `RATIO`.
+    pub typed: Vec<String>,
+    pub document: Option<OwnerDocument>,
+    /// Why the owner is sure which number is the new shares.
+    pub ratio_reason: Option<String>,
+    pub company: Option<CompanyConfirmation>,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct OwnerDocument {
+    pub name: String,
+    pub date: String,
+}
+
+/// The owner's statement that the notice belongs to this local security. It
+/// covers exactly the identity and the open checks it was given for.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct CompanyConfirmation {
+    pub reason: String,
+    pub exchange: String,
+    pub symbol: Option<String>,
+    pub isin: Option<String>,
+    pub open_checks: Vec<String>,
+}
+
 /// Local bars around the ex-date. Not proven to belong to this security.
 #[derive(Clone, Debug, PartialEq)]
 pub struct ObservedPrices {
@@ -248,6 +293,7 @@ pub struct RightsInput {
     pub cum_price: Option<f64>,
     pub cum_price_date: Option<String>,
     pub offer_terms: Option<OfferTerms>,
+    pub owner_terms: Option<OwnerTerms>,
     /// Face values found in official sources, for a notice that states none.
     pub face_values: Vec<FaceValueFact>,
     pub observed: Option<ObservedPrices>,
@@ -283,7 +329,8 @@ pub struct RightsSourceTerms {
     pub stated_issue_price: Option<f64>,
     pub established_issue_price: Option<f64>,
     /// `NOTICE_ISSUE_PRICE`, `NOTICE_FACE_VALUE_PLUS_PREMIUM`,
-    /// `NSE_FACE_VALUE_PLUS_PREMIUM`, `OFFICIAL_OFFER_TERMS` or `NOT_ESTABLISHED`.
+    /// `NSE_FACE_VALUE_PLUS_PREMIUM`, `OFFICIAL_OFFER_TERMS`,
+    /// `OWNER_CONFIRMED_TERMS` or `NOT_ESTABLISHED`.
     pub issue_price_basis: String,
     pub partly_paid_wording: bool,
     pub other_components: Vec<String>,
@@ -370,7 +417,7 @@ fn ratio_from_text(purpose: &str) -> (Option<(f64, f64)>, bool) {
     (None, false)
 }
 
-fn rights_guidance(status: RightsStatus) -> (&'static str, &'static str, &'static str) {
+pub(crate) fn rights_guidance(status: RightsStatus) -> (&'static str, &'static str, &'static str) {
     match status {
         RightsStatus::TermsVerified => (
             "RIGHTS_TERMS_VERIFIED",
@@ -440,7 +487,8 @@ fn rights_guidance(status: RightsStatus) -> (&'static str, &'static str, &'stati
     }
 }
 
-fn terp_calculation(
+/// The theoretical ex-rights price for `(new, held)` shares.
+pub fn terp_calculation(
     (new, held): (f64, f64),
     price: f64,
     cum: f64,
@@ -510,12 +558,20 @@ pub fn verify_rights(input: &RightsInput) -> RightsVerification {
     let upper = input.purpose_raw.to_ascii_uppercase();
     let normalized = normalize_text(&input.purpose_raw);
     let (text_ratio, direction_explicit) = ratio_from_text(&input.purpose_raw);
-    let ratio = text_ratio.or_else(|| {
+    let notice_ratio = text_ratio.or_else(|| {
         Some((
             positive(input.stored_ratio_num)?,
             positive(input.stored_ratio_den)?,
         ))
     });
+    let owner = input.owner_terms.as_ref();
+    let ratio = owner
+        .map(|terms| (terms.new_shares, terms.held_shares))
+        .or(notice_ratio);
+    let differs_from_text = matches!((ratio, text_ratio), (Some(used), Some(text))
+        if !(same(used.0, text.0) && same(used.1, text.1)));
+    // The wording settles the direction only of the ratio it states.
+    let direction_explicit = direction_explicit && !differs_from_text;
 
     let stated_premium = premium_in(&upper);
     let stated_face_value = ["FACE VALUE OF", "FACE VALUE", "FV"]
@@ -532,6 +588,8 @@ pub fn verify_rights(input: &RightsInput) -> RightsVerification {
     });
     let (established, basis) = if let Some(price) = offer_price {
         (Some(price), "OFFICIAL_OFFER_TERMS")
+    } else if let Some(terms) = owner {
+        (positive(Some(terms.issue_price)), "OWNER_CONFIRMED_TERMS")
     } else if let Some(price) = stated_issue_price {
         (Some(price), "NOTICE_ISSUE_PRICE")
     } else if let (Some(face), Some(premium)) = (stated_face_value, stated_premium) {
@@ -598,11 +656,28 @@ pub fn verify_rights(input: &RightsInput) -> RightsVerification {
                 | "WARRANTS"
                 | "DEBENTURE"
                 | "DEBENTURES"
+                | "DEB"
+                | "DEBS"
+                | "DVR"
                 | "NCD"
                 | "NCDS"
                 | "FCD"
                 | "FCDS"
+                | "PCD"
+                | "PCDS"
+                | "CCD"
+                | "CCDS"
+                | "OCD"
+                | "OCDS"
+                | "ZCCB"
+                | "BOND"
+                | "BONDS"
                 | "PREFERENCE"
+                | "CCPS"
+                | "PCCPS"
+                | "OCPS"
+                | "CRPS"
+                | "NCRPS"
         )
     }) {
         other_components.push("OTHER_SECURITY".to_string());
@@ -622,7 +697,9 @@ pub fn verify_rights(input: &RightsInput) -> RightsVerification {
         blockers.push(RightsStatus::MissingRatio);
     }
     if let Some((new, held)) = ratio {
-        if new > held && !direction_explicit && offer.is_none() {
+        let confirmed = owner.is_some_and(|terms| terms.ratio_reason.is_some());
+        let unclear = (new > held && !direction_explicit) || differs_from_text;
+        if unclear && offer.is_none() && !confirmed {
             blockers.push(RightsStatus::RatioDirectionUnconfirmed);
         }
     }
@@ -703,13 +780,14 @@ pub fn verify_rights(input: &RightsInput) -> RightsVerification {
     };
     let fingerprint = sha256_hex(
         format!(
-            "{RIGHTS_RULES_VERSION}\u{0}{}\u{0}{:?}\u{0}{:?}\u{0}{:?}\u{0}{:?}\u{0}{}",
+            "{RIGHTS_RULES_VERSION}\u{0}{}\u{0}{:?}\u{0}{:?}\u{0}{:?}\u{0}{:?}\u{0}{}\u{0}{}",
             serde_json::to_string(&source_terms).unwrap_or_default(),
             blockers,
             cum,
             input.cum_price_date,
             input.offer_terms.as_ref().map(|t| &t.reference),
             serde_json::to_string(&proposal).unwrap_or_default(),
+            serde_json::to_string(&input.owner_terms).unwrap_or_default(),
         )
         .as_bytes(),
     );

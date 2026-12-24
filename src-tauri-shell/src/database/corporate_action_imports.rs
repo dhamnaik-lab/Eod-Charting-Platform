@@ -54,6 +54,8 @@ pub(crate) mod mixed_history;
 mod real_data_performance_tests;
 mod reconciliation_preflight;
 mod repair_preview;
+mod rights_approval;
+pub(crate) mod rights_completion;
 pub(crate) mod rights_demerger;
 pub(crate) mod validation_plan;
 #[cfg(test)]
@@ -738,19 +740,13 @@ pub async fn get_corporate_action_imports_by_ids(
     })?;
     verify_import_lookup_database(&folder_path, &input.expected_database_path)?;
     // CA-02B: retained BSE master captures live beside the app data, not the database.
-    let captures = tauri::Manager::path(&app)
-        .app_data_dir()
-        .ok()
-        .map(|dir| dir.join("official-source-captures/bse"));
+    let captures = event_date_identity::captures_folder(&app);
     tauri::async_runtime::spawn_blocking(move || {
         let connection = open_read_only_connection_for_folder(&folder_path)?;
         // CA-02A/02B: exact reads also carry read-only identity and price-window results.
-        import_decision::snapshot_with_identity(
-            &connection,
-            Some(&folder_path),
-            captures.as_deref(),
-            |c| read_import_rows_by_ids(c, &input.import_ids),
-        )
+        import_decision::snapshot_with_identity(&connection, Some(&folder_path), captures, |c| {
+            read_import_rows_by_ids(c, &input.import_ids)
+        })
     })
     .await
     .map_err(|error| error.to_string())?
@@ -853,6 +849,8 @@ fn resolve_reviewed_corporate_action_database(
     let folder_path = resolve_active_database_folder(app)?
         .ok_or_else(|| "Open a database before approving corporate action imports.".to_string())?;
     verify_import_lookup_database(&folder_path, expected_database_path)?;
+    // The rights check at approval reads the same captures as the review.
+    event_date_identity::captures_folder(app);
     Ok(folder_path)
 }
 
@@ -5507,7 +5505,7 @@ fn find_equivalent_import_row_id(
             ",
         )
         .map_err(|error| error.to_string())?;
-    let matching_actions = statement
+    let mut matching_actions = statement
         .query_map(
             params![
                 candidate.exchange,
@@ -5532,6 +5530,11 @@ fn find_equivalent_import_row_id(
         .map_err(|error| error.to_string())?
         .collect::<Result<Vec<_>, _>>()
         .map_err(|error| error.to_string())?;
+    // Terms the owner saved must not make the same notice look new at the next
+    // Fetch, so it is also compared with the terms it arrived with.
+    matching_actions.extend(rights_completion::notices_with_original_terms(
+        connection, candidate,
+    )?);
 
     for (import_id, symbol, isin) in &matching_actions {
         let existing_identities = load_event_date_import_identities(
@@ -7432,7 +7435,16 @@ fn approve_corporate_action_import_without_transaction(
             "Resolve the official row to a database instrument before approving it.".to_string(),
         );
     }
-    if import_row.review_status == REVIEW_STATUS_PENDING_ISIN_MISMATCH && !allow_isin_mismatch {
+    // Rights self-service, rule 5: every approval route passes this check. It
+    // judges the company from the present records, or from the owner's recorded
+    // answer, so the two refusals below about older identity marks do not apply.
+    let rights = (import_row.action_type == "RIGHTS")
+        .then(|| rights_approval::ensure_ready(connection, folder_path, &import_row))
+        .transpose()?;
+    if import_row.review_status == REVIEW_STATUS_PENDING_ISIN_MISMATCH
+        && !allow_isin_mismatch
+        && rights.is_none()
+    {
         return Err(
             "ISIN-mismatch imports are blocked from ordinary approval; resolve the historical identity evidence first."
                 .to_string(),
@@ -7440,6 +7452,7 @@ fn approve_corporate_action_import_without_transaction(
     }
 
     if !allow_isin_mismatch
+        && rights.is_none()
         && identity_recheck::machine_identity_is_unproven(connection, &import_row)?
     {
         return Err("Stored machine identity no longer has verified evidence. Load & Validate must recheck identity before approval.".to_string());
@@ -7575,6 +7588,19 @@ fn approve_corporate_action_import_without_transaction(
         };
         if !factor_matches {
             return Err("Approved factor did not match the parsed import factor.".to_string());
+        }
+    }
+    // The factor written must be the one this check calculated and Details shows.
+    if let Some(calculation) = rights.as_ref().and_then(|r| r.calculation.as_ref()) {
+        let reviewed = 1.0 / calculation.price_factor;
+        if !approved
+            .factor
+            .is_some_and(|actual| (actual - reviewed).abs() <= 1e-6 * reviewed.max(1.0))
+        {
+            return Err(
+                "The rights factor differs from the one shown for review. Load & Validate again."
+                    .to_string(),
+            );
         }
     }
     if let Some(isin) = import_row.isin.as_deref() {
