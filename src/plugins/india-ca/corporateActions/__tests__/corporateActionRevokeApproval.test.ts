@@ -4,6 +4,7 @@ import {
   canSubmitRevoke,
   REVOKE_CONFIRM_TEXT,
   REVOKE_REASON_MAX_CHARS,
+  revokeFactorText,
 } from '@/plugins/india-ca/corporateActions/workspace/CorporateActionRevokePanel';
 
 // AUD-B-07: revoke an approved corporate action only after a read-only preview,
@@ -31,6 +32,19 @@ describe('revoke approval panel', () => {
     expect(submit).toContain('expectedLinkedImportIds: preview.linkedImportIds');
     expect(submit).toContain('expectedDatabasePath: databasePath');
     expect(submit.indexOf('canSubmitRevoke(')).toBeLessThan(submit.indexOf('api.revokeCorporateActionApproval('));
+  });
+});
+
+describe('revoke texts', () => {
+  it('shows a rights factor as it was confirmed and other factors as stored', () => {
+    expect(revokeFactorText({ actionType: 'RIGHTS', factor: 1.0634926 })).toBe('earlier prices × 0.940298');
+    expect(revokeFactorText({ actionType: 'SPLIT', factor: 5 })).toBe('factor 5');
+  });
+
+  it('says before and after the revoke that the notice returns with Load & Validate', () => {
+    const panel = read('src/plugins/india-ca/corporateActions/workspace/CorporateActionRevokePanel.tsx');
+    expect(panel).toContain("'Choose Load & Validate to see it in the list again.'");
+    expect(panel.match(/\$\{REVOKE_RETURN_TEXT\}/g)?.length).toBe(2);
   });
 });
 

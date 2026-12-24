@@ -26,6 +26,7 @@ import { pluginHost } from '@/plugins/hostRuntime';
 import { CLASSIC_ACTION_TYPES, classicSelection, groupClassicActionRows,
   type ClassicActionRow, type ClassicStatus } from '@/plugins/india-ca/corporateActions/workspace/corporateActionClassicModel';
 import { decisionEvidence, historyDecisionLabel, ImportDecisionDetails } from '@/plugins/india-ca/corporateActions/workspace/importDecision';
+import { isOpenRightsNotice, isRightsPriceGapNote, type RightsDrafts } from '@/plugins/india-ca/corporateActions/workspace/rightsCompletion';
 import { confirmationForReview } from '@/plugins/india-ca/corporateActions/workflow/approvalConfirmation';
 import { APPROVAL_HISTORY_PAGE_SIZE, appendApprovalHistoryPage, describeDividendDispatchFailure, formatApprovalTime,
   approvalStates, beginApprovalReport, outcomeIds, readApprovalReport, saveApprovalReport, reconcileUnknown, refreshDividendCharts,
@@ -5384,6 +5385,9 @@ function UnifiedCorporateActions({
     setOfficialSafeV2SkippedOnly(false);
     updateOfficialImportSearchQuery('');
   };
+  const rightsDraftsRef = useRef<RightsDrafts>(new Map());
+  const hasPriceGapNote = (row: CorporateActionImportRow) =>
+    isOpenRightsNotice(row) && isRightsPriceGapNote(officialPreparationErrors[row.id] ?? row.message);
   /** After the owner changed one rights notice: check its prices again and read it exactly, as Load & Validate does. */
   const recheckRightsNotice = async (changed: CorporateActionImportRow, message: string) => {
     if (!api || !activeDatabasePath || officialOperationRunningRef.current) return;
@@ -5439,10 +5443,15 @@ function UnifiedCorporateActions({
           // CA-07: an exact read replaces only this row, so Details shows what was just checked.
           onRowRefreshed: fresh => setImportRows(rows => rows.map(old => old.id === fresh.id ? fresh : old)),
           onRightsChanged: recheckRightsNotice,
-        } : undefined} />
+          rightsDrafts: rightsDraftsRef.current,
+        } : undefined}
+        technical={<>
+          {hasPriceGapNote(row) && <p>From price movement, not used · {(officialPreparationErrors[row.id]??row.message)?.replace(/^Verified /, '')}</p>}
+          {latestScanByImportId.has(row.id) && <p>Price check · {latestScanByImportId.get(row.id)?.message??latestScanByImportId.get(row.id)?.scanStatus}</p>}
+        </>} />
       <dl><dt>ISIN</dt><dd>{row.isin??'Unavailable'}</dd><dt>Official purpose</dt><dd>{row.purposeRaw}</dd>
         <dt>Source evidence</dt><dd style={{whiteSpace:'pre-wrap',overflowWrap:'anywhere'}}>{formatCorporateImportEvidenceTitle(row)}</dd></dl>
-      <p>{officialPreparationErrors[row.id]??row.message}</p>
+      {!hasPriceGapNote(row) && <p>{officialPreparationErrors[row.id]??row.message}</p>}
       {row.approvedCorporateActionId != null && <p>Adjustment #{row.approvedCorporateActionId}</p>}
       {section === 'actions' && <div className="ca-classic-recovery">
         <button type="button" disabled={busy} onClick={()=>changeSection('identity')}>Identity &amp; History</button>
@@ -5458,7 +5467,7 @@ function UnifiedCorporateActions({
       <OfficialDividendPreparedScopeDispositionDetails disposition={officialDividendPreparedScopeDispositionByImportId.get(row.id)} />
       {latestScanByImportId.get(row.id)?<dl><dt>Previous close ({latestScanByImportId.get(row.id)?.prevTradeDate ?? 'date unknown'})</dt><dd>{latestScanByImportId.get(row.id)?.prevClose??'Unavailable'}</dd>
         <dt>Ex-date close ({latestScanByImportId.get(row.id)?.exTradeDate ?? 'date unknown'})</dt><dd>{latestScanByImportId.get(row.id)?.exClose??'Unavailable'}</dd>
-        <dt>Price check</dt><dd>{latestScanByImportId.get(row.id)?.message??latestScanByImportId.get(row.id)?.scanStatus}</dd></dl>:null}
+        {row.actionType !== 'RIGHTS' && <><dt>Price check</dt><dd>{latestScanByImportId.get(row.id)?.message??latestScanByImportId.get(row.id)?.scanStatus}</dd></>}</dl>:null}
       {section === 'actions' && row.actionType!=='DIVIDEND' && ['UNRESOLVED','PENDING_ISIN_MISMATCH'].includes(row.reviewStatus)?
         <button type="button" disabled={busy} onClick={()=>{showSpecialistReview();startResolveImport(row);}}>Advanced identity maintenance</button>:null}
       {section === 'actions' && isSplitOrBonus(row)&&!isOfficialRowReady(row)?<button type="button" disabled={busy} onClick={()=>{showSpecialistReview();startPriceExceptionReview(row);}}>Advanced price maintenance</button>:null}

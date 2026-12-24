@@ -8,6 +8,11 @@ import type { CorporateActionRevocationPreview, DesktopApi } from '@/platform/ty
  */
 export const REVOKE_CONFIRM_TEXT = 'REVOKE';
 export const REVOKE_REASON_MAX_CHARS = 500;
+const REVOKE_RETURN_TEXT = 'Choose Load & Validate to see it in the list again.';
+
+/** The ledger stores the divisor. A rights approval was confirmed as "earlier prices × …". */
+export const revokeFactorText = ({ actionType, factor }: Pick<CorporateActionRevocationPreview, 'actionType' | 'factor'>) =>
+  actionType === 'RIGHTS' && factor > 0 ? `earlier prices × ${(1 / factor).toFixed(6)}` : `factor ${factor}`;
 
 type Api = Pick<DesktopApi, 'previewCorporateActionRevocation' | 'revokeCorporateActionApproval'>;
 
@@ -78,7 +83,7 @@ export function CorporateActionRevokePanel({ api, databasePath, corporateActionI
         reason: reason.trim(),
         confirmation: confirmText.trim(),
       });
-      if (live.current) onDone(result.message);
+      if (live.current) onDone(result.revokedImportIds.length > 0 ? `${result.message} ${REVOKE_RETURN_TEXT}` : result.message);
     } catch (error) {
       if (live.current) {
         setStatus(error instanceof Error ? error.message : String(error));
@@ -94,12 +99,12 @@ export function CorporateActionRevokePanel({ api, databasePath, corporateActionI
       {preview ? (
         <>
           <p style={{ margin: '4px 0' }}>
-            {preview.exchange}:{preview.symbol} · {preview.actionType} · ex-date {preview.effectiveDate} · factor {preview.factor}
+            {preview.exchange}:{preview.symbol} · {preview.actionType} · ex-date {preview.effectiveDate} · {revokeFactorText(preview)}
             {preview.source ? ` · ${preview.source}` : ''}
           </p>
           <p style={{ margin: '4px 0' }}>
             {linked.length} linked import{linked.length === 1 ? '' : 's'} ({linked.join(', ') || 'none'}) will return to review.
-            Adjusted prices before the ex-date will no longer use this factor. Raw prices do not change.
+            {linked.length > 0 ? ` ${REVOKE_RETURN_TEXT}` : ''} Adjusted prices before the ex-date will no longer use this factor. Raw prices do not change.
             A full copy of the action is kept. To undo, approve the import again.
           </p>
           <label style={{ display: 'block', margin: '8px 0 4px' }}>

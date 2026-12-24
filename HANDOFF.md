@@ -1,3 +1,12 @@
+## Corporate Actions: clear texts for rights notices — 24 December 2026 IST
+
+- **Resume point:** committed on the local branch `claude/modest-clarke-958f76`, not pushed and not built. It builds on [PR #349](https://github.com/dhamnaik-lab/Eod-Charting-Platform/pull/349), which is merged first. Full details: [change record](docs/changes/2026-12-24_IST_RIGHTS_NOTICE_TEXTS.md).
+- **Changed:** Details of a rights notice shows one answer and one factor, with the proof under Technical details. The form keeps unsaved entries, opens without false messages and scrolls to the confirmation. Revoke and Adj texts are corrected. No rule, factor or stored value changed.
+- **Affected paths:** `src/plugins/india-ca/`, `src/components/Toolbar.tsx`, `src/store/chartStore.ts`, `src/features/charts/adjustmentKinds.ts`, `crates/eod-plugin-india-ca/src/rights_approval.rs`, and their tests.
+- **Checks:** Rustfmt PASS; India plugin 162 tests passed; typecheck PASS; renderer 760 and 990 tests passed; the form was checked in a browser with invented data.
+- **Backups (in that worktree's `backups`):** `pre_opencode_changes_20261224_121757_rights_notice_texts` and `pre_opencode_changes_20261224_122253_rights_notice_texts_added_scope`.
+- **Remaining:** push and pull request, a new build and the four checks in the change record. Ask the owner first for each.
+
 ## Corporate Actions: finish a rights notice in Details — 24 December 2026 IST
 
 - **Resume point:** step 3 of the [rights self-service design](docs/plans/2026-12-23_IST_RIGHTS_SELF_SERVICE_DESIGN.md) is merged on `main @ ef889c33` ([PR #348](https://github.com/dhamnaik-lab/Eod-Charting-Platform/pull/348), 24 December 2026) and tested in the application window, build `20261224.103248`, on the actual database. Results: [change record](docs/changes/2026-12-24_IST_RIGHTS_COMPLETE_NOTICE.md#result-in-the-application).

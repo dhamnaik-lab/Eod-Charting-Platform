@@ -5,8 +5,8 @@ import { useEffect, useRef, useState } from 'react';
 import type { DesktopApi } from '@/platform';
 import type { CorporateActionImportRow, CorporateActionRightsTermsPreview } from '@/types/desktop';
 import {
-  EMPTY_RIGHTS_FORM, rightsCanBeCompleted, rightsEntryProblems, rightsFormFrom, rightsIdentityText, rightsResultLines,
-  rightsTermsInput, type RightsForm,
+  openedRightsForm, rightsCanBeCompleted, rightsEntryProblems, rightsIdentityText, rightsPriceIsWrong,
+  rightsResultLines, rightsTermsInput, type RightsDrafts, type RightsForm,
 } from './rightsCompletion';
 
 export type RightsCompletionApi = Partial<Pick<DesktopApi,
@@ -63,13 +63,15 @@ export function RightsTermsForm({ form, preview, entryProblems, checking, busy, 
       <ul>{openChecks.map(check => <li key={check.code}>{check.detail}</li>)}</ul>
       {field('companyReason', 'I confirm this company because')}
     </>}
-    {preview?.issuePrice != null && <div role="group" aria-label="Result of these terms">
-      <strong>Result of these terms</strong>
-      {rightsResultLines(preview.approval).map(line => <p key={line}>{line}</p>)}
-      {preview.approval && problems.length === 0 && <p>{preview.approval.ready
-        ? 'After saving, the notice can go to Ready.'
-        : `After saving, the notice stays on hold: ${preview.approval.explanation}`}</p>}
-    </div>}
+    {preview?.approval && (rightsPriceIsWrong(problems)
+      ? <p>The result appears when the issue price is correct.</p>
+      : <div role="group" aria-label="Result of these terms">
+        <strong>Result of these terms</strong>
+        {rightsResultLines(preview.approval).map(line => <p key={line}>{line}</p>)}
+        {problems.length === 0 && <p>{preview.approval.ready
+          ? 'After saving, the notice can go to Ready.'
+          : `After saving, the notice stays on hold: ${preview.approval.explanation}`}</p>}
+      </div>)}
     {problems.length > 0 && <ul aria-label="Still needed">{problems.map(problem => <li key={problem}>{problem}</li>)}</ul>}
     <div className="ca-guided-actions">
       <button type="submit" disabled={!canSave}>{checking ? 'Checking…' : 'Save terms'}</button>
@@ -92,24 +94,34 @@ function SavedTerms({ row }: { row: CorporateActionImportRow }) {
   </div>;
 }
 
-export function RightsCompletionPanel({ row, api, expectedDatabasePath, busy = false, onRowRefreshed, onChanged }: {
+export function RightsCompletionPanel({ row, api, expectedDatabasePath, busy = false, drafts, onRowRefreshed, onChanged }: {
   row: CorporateActionImportRow;
   api: RightsCompletionApi | null | undefined;
   expectedDatabasePath: string;
   busy?: boolean;
+  /** Where unsaved entries are kept while this panel is rebuilt. */
+  drafts?: RightsDrafts;
   onRowRefreshed?: (row: CorporateActionImportRow) => void;
   /** After a save, undo, set-aside or reopen: check this one notice again. */
   onChanged?: (row: CorporateActionImportRow, message: string) => Promise<void> | void;
 }) {
-  const [form, setForm] = useState<RightsForm | null>(null);
+  const draftKey = `${expectedDatabasePath}:${row.id}`;
+  const [form, setForm] = useState<RightsForm | null>(() => drafts?.get(draftKey)?.form ?? null);
   const [preview, setPreview] = useState<CorporateActionRightsTermsPreview | null>(null);
   const [checking, setChecking] = useState(false);
-  const [asideReason, setAsideReason] = useState<string | null>(null);
+  const [asideReason, setAsideReason] = useState<string | null>(() => drafts?.get(draftKey)?.asideReason ?? null);
   const [running, setRunning] = useState(false);
   const [message, setMessage] = useState('');
   const latest = useRef(0);
   const live = useRef(true);
+  const messageRef = useRef<HTMLDivElement>(null);
   useEffect(() => { live.current = true; return () => { live.current = false; }; }, []);
+  useEffect(() => {
+    if (form || asideReason) drafts?.set(draftKey, { form, asideReason });
+    else drafts?.delete(draftKey);
+  }, [drafts, draftKey, form, asideReason]);
+  // The form closes on Save, so the confirmation can end up outside the visible part of Details.
+  useEffect(() => { if (message) messageRef.current?.scrollIntoView({ block: 'nearest' }); }, [message]);
 
   const say = (error: unknown) => setMessage(error instanceof Error ? error.message : String(error));
   const available = Boolean(api?.previewCorporateActionRightsTerms && api.saveCorporateActionRightsTerms
@@ -144,11 +156,11 @@ export function RightsCompletionPanel({ row, api, expectedDatabasePath, busy = f
       setMessage([fresh.rightsApproval?.explanation, fresh.rightsApproval?.nextAction].filter(Boolean).join(' '));
       return;
     }
-    const result = await api!.previewCorporateActionRightsTerms!(rightsTermsInput(fresh, EMPTY_RIGHTS_FORM, expectedDatabasePath));
+    const opened = await openedRightsForm(input => api!.previewCorporateActionRightsTerms!(input), fresh, expectedDatabasePath);
     if (!live.current) return;
     onRowRefreshed?.(fresh);
-    setPreview(result);
-    setForm(rightsFormFrom(result.known, fresh.rightsSavedTerms));
+    setPreview(opened.preview);
+    setForm(opened.form);
   });
   const finish = async (updated: CorporateActionImportRow, done: string) => {
     setForm(null);
@@ -204,7 +216,7 @@ export function RightsCompletionPanel({ row, api, expectedDatabasePath, busy = f
         <button type="button" disabled={locked} onClick={() => setAsideReason(null)}>Cancel</button>
       </div>
     </div>}
-    {message && <div role="status" aria-live="polite">{message}</div>}
+    {message && <div ref={messageRef} role="status" aria-live="polite">{message}</div>}
   </section>;
 }
 
@@ -218,6 +230,5 @@ export function RightsApprovalDetails({ row }: { row: CorporateActionImportRow }
     {approval.calculation && rightsResultLines(approval).map(line => <p key={line}>{line}</p>)}
     <ul>{approval.companyChecks.map(check => <li key={check.code}>{check.passed ? 'Yes' : 'Open'} · {check.detail}</li>)}</ul>
     <p>{approval.nextAction}</p>
-    <div>{approval.rulesVersion}</div>
   </section>;
 }

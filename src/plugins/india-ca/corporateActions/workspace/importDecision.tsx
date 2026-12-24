@@ -1,3 +1,4 @@
+import type { ReactNode } from 'react';
 import type { CorporateActionImportRow } from '@/platform';
 import { savedImportDecision } from '../legacy/corporateActionAllTypeReadinessSummary';
 import { GuidedExceptionPanel, type GuidedHandlers } from './GuidedExceptionPanel';
@@ -133,14 +134,19 @@ function RightsProposalDetails({ proposal: p }: { proposal: RightsProposal }) {
   </div>;
 }
 
-/** Rights terms. Shows the source terms and the theoretical ex-rights calculation. Approves nothing. */
+/**
+ * Rights terms. Shows the source terms and the theoretical ex-rights calculation. Approves nothing.
+ * Once the notice is judged, RightsApprovalDetails gives the answer: this older check then shows the
+ * terms only, or a Ready notice would also read as on hold.
+ */
 export function RightsVerificationDetails({ row }: { row: CorporateActionImportRow }) {
   const r = row.rightsVerification;
   if (!r) return null;
   const t = r.sourceTerms;
+  const judged = row.rightsApproval != null;
   return <section aria-label="Rights terms" style={{ overflowWrap: 'anywhere' }}>
-    <strong>Rights terms · {r.status === 'TERMS_VERIFIED' ? 'Terms verified' : 'On hold'}</strong>
-    <p>{r.explanation}</p>
+    <strong>Rights terms{judged ? '' : r.status === 'TERMS_VERIFIED' ? ' · Terms verified' : ' · On hold'}</strong>
+    {(!judged || r.proposal) && <p>{r.explanation}</p>}
     <dl>
       <dt>Ratio</dt>
       <dd>{t.newShares != null && t.heldShares != null
@@ -152,13 +158,26 @@ export function RightsVerificationDetails({ row }: { row: CorporateActionImportR
       <dd>{t.establishedIssuePrice != null ? `${t.establishedIssuePrice} · ${issuePriceBasis[t.issuePriceBasis]}` : 'Not established'}</dd>
     </dl>
     {r.proposal && <RightsProposalDetails proposal={r.proposal} />}
-    {r.terp
-      ? <p>Theoretical ex-rights price · {r.terp.formula}{r.terp.cumPriceDate ? ` · close of ${r.terp.cumPriceDate}` : ''}</p>
-      : !r.proposal?.calculation && <p>No theoretical ex-rights price is shown until the ratio, the full issue price and the prior close are all known.</p>}
-    {r.blockers.length > 1 && <p>Also on hold for · {r.blockers.slice(1).map(b => b.toLowerCase().replace(/_/g, ' ')).join(' · ')}</p>}
-    <p>{r.nextAction}</p>
-    <div style={{ whiteSpace: 'pre-wrap' }}>{`${r.rulesVersion} · ${r.fingerprint}`}</div>
+    {!judged && <>
+      {r.terp
+        ? <p>Theoretical ex-rights price · {r.terp.formula}{r.terp.cumPriceDate ? ` · close of ${r.terp.cumPriceDate}` : ''}</p>
+        : !r.proposal?.calculation && <p>No theoretical ex-rights price is shown until the ratio, the full issue price and the prior close are all known.</p>}
+      {r.blockers.length > 1 && <p>Also on hold for · {rightsBlockers(r.blockers.slice(1))}</p>}
+      <p>{r.nextAction}</p>
+    </>}
+    {row.actionType !== 'RIGHTS' && <div style={{ whiteSpace: 'pre-wrap' }}>{`${r.rulesVersion} · ${r.fingerprint}`}</div>}
   </section>;
+}
+
+const rightsBlockers = (codes: readonly string[]) => codes.map(code => code.toLowerCase().replace(/_/g, ' ')).join(' · ');
+
+/** Rule names and fingerprints of the two rights checks. */
+function RightsProof({ row }: { row: CorporateActionImportRow }) {
+  const r = row.rightsVerification;
+  return <>
+    {r && <p>Terms check · {r.blockers.length > 0 ? `open points: ${rightsBlockers(r.blockers)}` : 'no open points'} · {r.rulesVersion} · {r.fingerprint}</p>}
+    {row.rightsApproval && <p>Approval check · {row.rightsApproval.rulesVersion}</p>}
+  </>;
 }
 
 /** CA-05 demerger evidence. The saved value is shown beside any proposed value and is never changed here. */
@@ -225,7 +244,9 @@ export function EventDateIdentityDetails({ row }: { row: CorporateActionImportRo
     {v.status !== 'VERIFIED' && <>
       {v.secondaryBlockers.length > 0 && <p>Also recorded · {v.secondaryBlockers.map(label).join(' · ')}</p>}
       {v.missingEvidence.length > 0 && <p>Missing evidence · {v.missingEvidence.join(' · ')}</p>}
-      {v.candidates.length > 0 && <p>Candidates only, not owners · {v.candidates.map(identityText).join(' | ')}</p>}
+      {v.candidates.length > 0 && <p>{row.actionType === 'RIGHTS'
+        ? `Possible matches, not confirmed · ${[...new Set(v.candidates.map(identityText))].join(' | ')}`
+        : `Candidates only, not owners · ${v.candidates.map(identityText).join(' | ')}`}</p>}
       <p>{v.nextAction}</p>
       <dl>
         <dt>Responsible party</dt><dd>{v.responsibleParty}</dd>
@@ -262,8 +283,10 @@ export function decisionEvidence(row: CorporateActionImportRow): string {
   ].filter(Boolean).join('\n');
 }
 
-export function ImportDecisionDetails({ row, ready, guided }: {
+export function ImportDecisionDetails({ row, ready, guided, technical }: {
   row: CorporateActionImportRow; ready: boolean;
+  /** More proof for the closed Technical details of a rights notice. */
+  technical?: ReactNode;
   /** CA-07: when given, Details opens with the guided explanation and its steps. */
   guided?: GuidedHandlers;
 }) {
@@ -271,21 +294,45 @@ export function ImportDecisionDetails({ row, ready, guided }: {
   const guide = guided && <>
     <GuidedExceptionPanel row={row} context={{ ready }} handlers={guided} />
     {isOpenRightsNotice(row) && <RightsCompletionPanel row={row} api={guided.api} expectedDatabasePath={guided.expectedDatabasePath}
-      busy={guided.busy} onRowRefreshed={guided.onRowRefreshed} onChanged={guided.onRightsChanged} />}
+      busy={guided.busy} drafts={guided.rightsDrafts} onRowRefreshed={guided.onRowRefreshed} onChanged={guided.onRightsChanged} />}
   </>;
   if (!d) return guide ?? null;
+  const hold = <>
+    <strong>{label(d.primaryReason)}</strong>
+    {d.secondaryBlockers.length > 0 && <p>Also recorded · {d.secondaryBlockers.map(label).join(' · ')}</p>}
+    <p>{d.nextAction}</p>
+    <dl>
+      {d.owner !== 'None' && <><dt>Responsible party</dt><dd>{d.owner}</dd></>}
+      <dt>When to review again</dt><dd>{d.retryTrigger}</dd>
+    </dl>
+  </>;
+  const review = <p>Review the terms and indicative adjustment before confirming. The app rechecks eligibility.</p>;
+  if (row.actionType === 'RIGHTS') {
+    // One answer above, all proof below: two checks side by side contradicted each other.
+    const answered = isOpenRightsNotice(row) && (guide != null || row.rightsApproval != null);
+    return <div style={{ overflowWrap: 'anywhere' }}>
+      {guide}
+      {ready ? review : !answered && hold}
+      <RightsVerificationDetails row={row} />
+      <RightsApprovalDetails row={row} />
+      <details className="ca-technical-details">
+        <summary>Technical details</summary>
+        <p>Proof behind the answer above. You do not need it to decide.</p>
+        {!ready && answered && hold}
+        {d.indicativePriceFactor != null && <p>{isOpenRightsNotice(row)
+          // Older versions read this factor from the price gap. An open notice never uses it.
+          ? 'Old estimate from price movement, not used' : 'Indicative component impact'} · earlier prices × {d.indicativePriceFactor}</p>}
+        {technical}
+        <div style={{ whiteSpace: 'pre-wrap' }}>{decisionEvidence(row)}</div>
+        <RightsProof row={row} />
+        <EventDateIdentityDetails row={row} />
+        <EventPriceWindowDetails row={row} />
+      </details>
+    </div>;
+  }
   return <div style={{ overflowWrap: 'anywhere' }}>
     {guide}
-    {ready ? <p>Review the terms and indicative adjustment before confirming. The app rechecks eligibility.</p>
-      : <>
-        <strong>{label(d.primaryReason)}</strong>
-        {d.secondaryBlockers.length > 0 && <p>Also recorded · {d.secondaryBlockers.map(label).join(' · ')}</p>}
-        <p>{d.nextAction}</p>
-        <dl>
-          {d.owner !== 'None' && <><dt>Responsible party</dt><dd>{d.owner}</dd></>}
-          <dt>When to review again</dt><dd>{d.retryTrigger}</dd>
-        </dl>
-      </>}
+    {ready ? review : hold}
     {(d.indicativeShareFactor != null || d.indicativePriceFactor != null) &&
       <p>Indicative component impact · earlier prices × {d.indicativePriceFactor ?? 'unknown'}
         {d.indicativeShareFactor != null && <> · volume × {d.indicativeShareFactor}</>}</p>}

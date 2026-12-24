@@ -1,5 +1,6 @@
 import type { CorporateActionImportRow } from '@/platform';
 import { hasRightsFinancialTerms } from '../corporateActionValidation';
+import { isRightsPriceGapNote } from '../workspace/rightsCompletion';
 
 type LaterRow = Pick<CorporateActionImportRow, 'actionType'> & Partial<Pick<CorporateActionImportRow,
   'purposeRaw' | 'instrumentIsActive' | 'verifiedAdjustmentTarget' | 'reviewStatus' | 'approvedCorporateActionId' | 'parseStatus' | 'factor' | 'priceFactor' | 'cashAmount' | 'ratioNum' | 'ratioDen' | 'rightsSetAside' | 'rightsApproval'>>;
@@ -43,7 +44,7 @@ export function immediateCorporateActionValidationRows<T extends LaterRow>(rows:
 export function deferredCorporateActionReason(row: LaterRow & { message?: string | null }, existing = ''): string {
   const purpose = (row.purposeRaw ?? '').toUpperCase().replace(/[^A-Z0-9]+/g, ' ').trim();
   if (SHARE_DISTRIBUTION.test(purpose)) return 'Share distribution (demerger-like): rules not built yet';
-  const specific = [row.message, existing].find(text => text && /^(Awaiting (?:official|verified (?:identity|historical)|identity)|Waiting for (?:EOD|price)|UNSUPPORTED_|INVALID_|AMBIGUOUS_)/i.test(text));
+  const specific = [row.message, existing].find(text => text && !isRightsPriceGapNote(text) && /^(Awaiting (?:official|verified (?:identity|historical)|identity)|Waiting for (?:EOD|price)|UNSUPPORTED_|INVALID_|AMBIGUOUS_)/i.test(text));
   if (row.actionType === 'DIVIDEND') return 'Deferred by policy — not checked in this run. Dividend eligibility is separate from local EOD checks.' +
     (specific ? ` Recorded evidence: ${specific}` : '');
   if (specific) return specific;
@@ -56,7 +57,7 @@ export function deferredCorporateActionReason(row: LaterRow & { message?: string
   if (row.actionType === 'RIGHTS' && (NON_EQUITY_TERMS.test(purpose) || row.rightsApproval?.status === 'NOT_SUPPORTED')) {
     return 'Rights: this kind of notice cannot be completed here and stays on hold';
   }
-  if (row.actionType === 'RIGHTS') return 'Rights: needs a verified official ratio and issue price. Open Details to complete this notice';
+  if (row.actionType === 'RIGHTS') return 'Rights: official ratio and issue price still needed. Use Complete this notice in Details';
   if (row.actionType === 'DEMERGER') return 'Demerger: awaiting a verified event-specific adjustment basis';
   return row.message || existing || 'Requires review';
 }

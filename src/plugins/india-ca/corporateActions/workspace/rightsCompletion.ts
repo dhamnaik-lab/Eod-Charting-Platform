@@ -17,6 +17,10 @@ export interface RightsForm {
   companyReason: string;
 }
 
+/** Unsaved entries. They outlive the panel, which is rebuilt when the window size or the notice changes. */
+export interface RightsDraft { form: RightsForm | null; asideReason: string | null }
+export type RightsDrafts = Map<string, RightsDraft>;
+
 export const EMPTY_RIGHTS_FORM: RightsForm = {
   newShares: '', heldShares: '', premium: '', faceValue: '', issuePrice: '',
   documentName: '', documentDate: '', ratioReason: '', companyReason: '',
@@ -59,6 +63,10 @@ export function rightsEntryProblems(form: RightsForm): string[] {
     .map(([, label]) => `${label} must be a number, for example 10 or 48.25.`);
 }
 
+/** The issue price contradicts the other entries, so a result calculated from it would mislead. */
+export const rightsPriceIsWrong = (problems: readonly string[]) =>
+  problems.some(problem => /^(?:Full issue price must|The issue price |This is the premium )/.test(problem));
+
 export function rightsTermsInput(
   row: Pick<CorporateActionImportRow, 'id' | 'decision'>, form: RightsForm, expectedDatabasePath: string,
 ): CorporateActionRightsTermsInput {
@@ -77,6 +85,19 @@ export function rightsTermsInput(
     companyReason: words(form.companyReason),
     reviewFingerprint: row.decision?.reviewFingerprint ?? null,
   };
+}
+
+/**
+ * What the form opens with. The filled form is checked before it is shown:
+ * otherwise it would first say that its own values are missing.
+ */
+export async function openedRightsForm(
+  preview: (input: CorporateActionRightsTermsInput) => Promise<CorporateActionRightsTermsPreview>,
+  row: CorporateActionImportRow, expectedDatabasePath: string,
+): Promise<{ form: RightsForm; preview: CorporateActionRightsTermsPreview }> {
+  const { known } = await preview(rightsTermsInput(row, EMPTY_RIGHTS_FORM, expectedDatabasePath));
+  const form = rightsFormFrom(known, row.rightsSavedTerms);
+  return { form, preview: await preview(rightsTermsInput(row, form, expectedDatabasePath)) };
 }
 
 const rounded = (value: number, digits = 2) => String(Number(value.toFixed(digits)));
@@ -103,6 +124,13 @@ export const rightsIdentityText: Record<CorporateActionRightsApproval['identityB
   OWNER_CONFIRMED: 'Company confirmed by you',
   UNCONFIRMED: 'Company not confirmed',
 };
+
+/**
+ * Notes about a factor read from the price gap, stored by older versions, or
+ * the refusal to use one. The calculated factor is the only one that counts.
+ */
+export const isRightsPriceGapNote = (note: string | null | undefined) =>
+  /^(?:Verified EOD-implied rights adjustment factor|Awaiting official Rights ratio and issue price; EOD price movement)/.test(note ?? '');
 
 /** Kinds of notice the form cannot complete. They can still be set aside. */
 export const rightsCanBeCompleted = (row: Pick<CorporateActionImportRow, 'rightsApproval'>) =>
