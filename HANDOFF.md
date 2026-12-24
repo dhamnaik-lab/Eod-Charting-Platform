@@ -9,12 +9,12 @@
 
 ## Corporate Actions: clear texts for rights notices — 24 December 2026 IST
 
-- **Resume point:** on the branch `claude/modest-clarke-958f76` (pull request opened on 24 December 2026), not built. It builds on [PR #349](https://github.com/dhamnaik-lab/Eod-Charting-Platform/pull/349), which is merged first. Full details: [change record](docs/changes/2026-12-24_IST_RIGHTS_NOTICE_TEXTS.md).
+- **Resume point:** merged on `main @ 03aa89eb` ([PR #350](https://github.com/dhamnaik-lab/Eod-Charting-Platform/pull/350), 24 December 2026) and tested in the application, build `20261224.130120`, on the actual database. Full details: [change record](docs/changes/2026-12-24_IST_RIGHTS_NOTICE_TEXTS.md).
 - **Changed:** Details of a rights notice shows one answer and one factor, with the proof under Technical details. The form keeps unsaved entries, opens without false messages and scrolls to the confirmation. Revoke and Adj texts are corrected. No rule, factor or stored value changed.
 - **Affected paths:** `src/plugins/india-ca/`, `src/components/Toolbar.tsx`, `src/store/chartStore.ts`, `src/features/charts/adjustmentKinds.ts`, `crates/eod-plugin-india-ca/src/rights_approval.rs`, and their tests.
 - **Checks:** Rustfmt PASS; India plugin 162 tests passed; typecheck PASS; renderer 762 and 990 tests passed; the form was checked in a browser with invented data.
 - **Backups (in that worktree's `backups`):** `pre_opencode_changes_20261224_121757_rights_notice_texts` and `pre_opencode_changes_20261224_122253_rights_notice_texts_added_scope`.
-- **Remaining:** merge both pull requests, a new build and the four checks in the change record. Ask the owner first for each.
+- **Remaining:** one more text (Details before the form is opened for the first time) is corrected on the branch `claude/rights-notice-texts-app-test`, not merged and not built.
 
 ## Corporate Actions: finish a rights notice in Details — 24 December 2026 IST
 
@@ -23,8 +23,8 @@
 - **Affected paths:** `crates/eod-plugin-india-ca/src/rights_approval.rs` and `rights_demerger.rs`, `src-tauri-shell/src/database/corporate_action_imports.rs` and `corporate_action_imports/`, `src-tauri-shell/src/india_plugins/legacy_ca_commands.rs`, `src/plugins/india-ca/`, `src/platform/`, `src/types/desktop.ts`, and their tests.
 - **Checks:** Rustfmt PASS; India plugin 162, backend 713 and renderer 748 tests passed; typecheck PASS. On database copies the screen and the backend agreed on all 356 notices tried: 186 approved, 170 refused.
 - **Backup (in the worktree `.claude/worktrees/rights-step-3-complete-notice-7d7be5/backups`):** `pre_opencode_changes_20261224_014505_rights_step3_complete_notice`.
-- **Tested:** all 12 checks pass except one part of check 3: Details left the notice after a save when its row was not clicked first. Fixed with a test on the branch `claude/rights-step-3-app-test-d8222e` (pull request opened on 24 December 2026) (typecheck PASS, 750 renderer tests passed). Backup in that worktree: `pre_opencode_changes_20261224_110923_rights_details_stay_on_notice`.
-- **Remaining:** merge that branch and build again (ask the owner first), then repeat check 3 without clicking the row. The owner downloads NSE prices for May 2025, which are missing in the actual database, and decides whether the BSE security code may count as proof of the company. Then step 4 (list of proposed terms, reuse of confirmed values).
+- **Tested:** all 12 checks pass except one part of check 3: Details left the notice after a save when its row was not clicked first. Fixed and merged ([PR #349](https://github.com/dhamnaik-lab/Eod-Charting-Platform/pull/349)); it passed in build `20261224.130120`. Backup in that worktree: `pre_opencode_changes_20261224_110923_rights_details_stay_on_notice`.
+- **Remaining:** the owner downloads NSE prices for May 2025, which are missing in the actual database, and decides whether the BSE security code may count as proof of the company. Then step 4 (list of proposed terms, reuse of confirmed values).
 
 ## Corporate Actions: rights notices show a proposed issue price — 24 December 2026 IST
 
