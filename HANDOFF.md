@@ -1,3 +1,12 @@
+## CI: a check that the built page loads — 24 December 2026 IST
+
+- **Resume point:** on the branch `claude/ci-built-page-start-check`, in a pull request of its own, not merged when this was written. It starts from the branch of [PR #357](https://github.com/dhamnaik-lab/Eod-Charting-Platform/pull/357), so merge #357 first. Full details: [change record](docs/changes/2026-12-24_IST_CI_BUILT_PAGE_LOAD_CHECK.md).
+- **Changed:** after the build, the renderer CI loads the built start file in Node. It fails when the files run in the wrong order, as in the fault that #357 repaired. No application code changed.
+- **Affected paths:** new `scripts/check-built-page-load.mjs`, `.github/workflows/renderer-ci.yml`, `FILE_INVENTORY.md`.
+- **Checks:** PASS on a good build, FAIL on the real faulty build and on nine made-up ones, as it should; typecheck PASS. The step has not run on GitHub yet.
+- **Backups (in the worktree `.claude/worktrees/scanner-target-symbols-ui-1648bc/backups`):** `pre_opencode_changes_20261224_181443_ci-built-page-load-check` and `pre_opencode_changes_20261224_181444_ci-built-page-load-check-docs`.
+- **Remaining:** merge #357, then this one. It covers only the load order of the start files, not windows or the chart.
+
 ## Build: the built application starts again — 24 December 2026 IST
 
 - **Resume point:** on the branch `claude/frosty-chebyshev-cc7ab7`, from `main @ 5bc5bc5d`; in a pull request of its own, not merged when this was written. Full details: [change record](docs/changes/2026-12-24_IST_CHART_CHUNK_START_FIX.md).
