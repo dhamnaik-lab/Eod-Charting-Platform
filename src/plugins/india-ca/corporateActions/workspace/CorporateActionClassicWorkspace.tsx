@@ -4,7 +4,7 @@ import { createPortal } from 'react-dom';
 import { DismissibleDetails } from '@/components/DismissibleDetails';
 import type { CorporateActionImportRow } from '@/platform';
 import { CLASSIC_ACTION_TYPES, CLASSIC_DEFAULT_SORT, classicIdentityLabel, classicVisibleEvents, classicVisibleReadyIds,
-  classicEmptyMessage, classicTotals, filterClassicComponents, groupClassicActionRows, type ClassicActionRow,
+  classicDetailsEvent, classicEmptyMessage, classicTotals, filterClassicComponents, groupClassicActionRows, type ClassicActionRow,
   type ClassicStatusFilter, type classicSelection, isClassicIssue } from './corporateActionClassicModel';
 import type { FetchAttempt } from '../workflow/corporateActionNormalFetchHistory';
 import './corporateActionClassicWorkspace.css';
@@ -226,8 +226,7 @@ export function CorporateActionClassicWorkspace(p: CorporateActionClassicWorkspa
     p.types.length !== CLASSIC_ACTION_TYPES.length || (p.visibleIds && p.visibleIds.size !== p.rows.length));
   const attempt = p.attempt;
   // Saving terms can move the open event to another status. Keep showing it.
-  const focused = visible.find(event => event.key === focusedId)
-    ?? (detailsOpen ? events.find(event => event.key === focusedId) : undefined) ?? visible[0];
+  const focused = classicDetailsEvent(visible, events, focusedId, detailsOpen);
   const start = Math.max(0, Math.min(visible.length - 1, Math.floor(scrollTop / rowHeight) - 8));
   const end = Math.min(visible.length, start + Math.ceil(viewport.height / rowHeight) + 16);
   const allSelected = readyIds.length > 0 && selected.length === readyIds.length;
@@ -257,12 +256,13 @@ export function CorporateActionClassicWorkspace(p: CorporateActionClassicWorkspa
       disabled={p.busy} onChange={event => p.onDateChange(event.target.value,p.toDate)} />
     <span>to</span><input aria-label="Official fetch to date" type="date" value={p.toDate} min={p.fromDate || undefined}
       disabled={p.busy} onChange={event => p.onDateChange(p.fromDate,event.target.value)} /></>;
-  const details = focused ? <>
+  // Details opens on the first event when none was chosen. Working in it chooses that event.
+  const details = focused ? <div onClickCapture={() => setFocusedId(focused.key)}>
     <h3>{focused.rows[0].record.exchange}:{classicIdentityLabel(focused.rows[0].record)}</h3>
     <p>{focused.rows[0].record.companyName}</p>
     {focused.rows.map(item => <section key={item.record.id}><h4>{item.record.actionType} · {item.record.exDate}</h4>
       <p>{item.terms}</p><strong>{item.status}</strong>{p.renderDetails(item.record)}</section>)}
-  </> : <p>Select an action to see its evidence.</p>;
+  </div> : <p>Select an action to see its evidence.</p>;
   return <div className="ca-classic-workspace" ref={rootRef} onKeyDown={event => {
     if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'f') { event.preventDefault(); searchRef.current?.focus(); }
   }}>

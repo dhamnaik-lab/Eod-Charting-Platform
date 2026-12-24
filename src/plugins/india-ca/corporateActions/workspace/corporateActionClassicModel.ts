@@ -127,6 +127,13 @@ export function classicEmptyMessage(input: { hasDatabase: boolean; busy: boolean
   return 'No Ready events. Choose an outcome above for details and next steps.';
 }
 
+/** The event Details shows: the chosen one, even after it left the shown status, otherwise the first in the list. */
+export function classicDetailsEvent(visible: readonly ClassicActionEvent[], events: readonly ClassicActionEvent[],
+  chosenKey: number | null, detailsOpen: boolean): ClassicActionEvent | undefined {
+  return visible.find(event => event.key === chosenKey)
+    ?? (detailsOpen ? events.find(event => event.key === chosenKey) : undefined) ?? visible[0];
+}
+
 export function classicVisibleReadyIds(events: readonly ClassicActionEvent[]): number[] {
   return events.filter(event => event.ready).flatMap(event => event.rows.map(row => row.record.id));
 }
