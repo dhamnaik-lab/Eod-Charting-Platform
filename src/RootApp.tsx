@@ -3,7 +3,7 @@ import { AppTitleBar } from '@/components/AppTitleBar';
 import { ChartCanvas } from '@/components/ChartCanvas';
 import { discoverAndLoadExternalPlugins } from '@/plugins/pluginLoader';
 import { pluginHost } from '@/plugins/registry';
-import { onPluginEvent, syncPluginMenus } from '@/platform';
+import { getDesktopApi, onPluginEvent, syncPluginMenus } from '@/platform';
 import type { PluginEnabledMap } from '@/plugins/types';
 import { TileHeader } from '@/components/TileHeader';
 import { getPresetTileGeometry, getPresetVisibleTileTabs } from '@/features/charts/chartLayoutPresets';
@@ -28,6 +28,9 @@ import { Toolbar } from '@/components/Toolbar';
 import { WindowTray } from '@/components/WindowTray';
 import { FavoriteToolsToolbar } from '@/components/FavoriteToolsToolbar';
 import { getActiveChartTab, useChartStore } from '@/store/chartStore';
+import { connectIntradayAlerts, playIntradayAlertSound } from '@/features/alerts/intradayAlertStore';
+import { intradaySettingsForExchange } from '@/features/intraday/intradayViewSettings';
+import { listenToIntradayScans } from '@/features/scanner/intradayScanStore';
 import { restoreSignalRules } from '@/features/signals/signalRules';
 import { useUiStore } from '@/store/uiStore';
 import { useWorkspaceStore } from '@/store/workspaceStore';
@@ -303,6 +306,23 @@ export default function RootApp() {
 
   useEffect(() => {
     restoreSignalRules().catch(() => undefined);
+  }, []);
+
+  // A live scan and its alerts go on while the Scanner is closed.
+  useEffect(() => {
+    const api = getDesktopApi();
+    if (!api) return;
+    listenToIntradayScans(api);
+    connectIntradayAlerts({
+      api,
+      addToast: (...toast) => useChartStore.getState().addToast(...toast),
+      watchlists: () => {
+        const { snapshot } = useChartStore.getState();
+        return { databasePath: snapshot?.activeDatabasePath ?? null, watchlists: snapshot?.watchlists ?? [] };
+      },
+      marketOffsetOf: (exchange) => intradaySettingsForExchange(exchange).marketUtcOffsetMinutes,
+      playSound: playIntradayAlertSound,
+    });
   }, []);
 
   useEffect(() => {

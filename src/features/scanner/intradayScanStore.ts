@@ -67,6 +67,8 @@ export interface LiveScanState {
   incomplete: boolean;
   /** The database the feed saves into. Null when the scan was not started from this window. */
   databasePath: string | null;
+  /** The rules the scan judges. Null when the scan was not started from this window. */
+  rules: readonly string[] | null;
   error: string | null;
 }
 
@@ -86,7 +88,7 @@ export interface IntradayScanStore {
 
 export const EMPTY_INTRADAY_SCAN: IntradayScanStore = {
   stored: { running: false, stopping: false, progress: null, report: null, databasePath: null, error: null },
-  live: { status: 'idle', rows: new Map(), latest: null, incomplete: false, databasePath: null, error: null },
+  live: { status: 'idle', rows: new Map(), latest: null, incomplete: false, databasePath: null, rules: null, error: null },
   feed: null,
 };
 
@@ -154,13 +156,13 @@ export function applyLiveScanUpdate(live: LiveScanState, update: LiveScanUpdate)
   };
 }
 
-/** The database of the live scan that is being started. It counts from its first pass. */
-let startedDatabasePath: string | null = null;
+/** The database and the rules of the live scan that is being started. They count from its first pass. */
+let started: Pick<LiveScanState, 'databasePath' | 'rules'> = { databasePath: null, rules: null };
 
 function hearLiveScanUpdate(update: LiveScanUpdate): void {
   useIntradayScanStore.setState(({ live }) => {
     const next = applyLiveScanUpdate(live, update);
-    return { live: update.first ? { ...next, databasePath: startedDatabasePath } : next };
+    return { live: update.first ? { ...next, ...started } : next };
   });
 }
 
@@ -185,24 +187,27 @@ let connectedApi: ScanApi | null = null;
 let feedQuestion = 0;
 
 /**
- * Listens to the scans and the feed from the first time the Intraday section
- * is shown, and does not stop: a live scan goes on when the window is closed.
- * Each call also asks how the feed stands now.
+ * Listens to the scans and the feed from the start of the app, and does not
+ * stop: a live scan goes on when the Scanner is closed.
  */
+export function listenToIntradayScans(api: ScanApi): void {
+  if (connectedApi === api) return;
+  connectedApi = api;
+  api.onIntradayScanProgress((progress) => {
+    if (useIntradayScanStore.getState().stored.running) setStored({ progress });
+  });
+  api.onLiveScanUpdate(hearLiveScanUpdate);
+  api.onLiveScanEnd(hearLiveScanEnd);
+  api.onLiveFeedStatus((status) => {
+    // News is newer than the answer to a question that is still on its way.
+    feedQuestion += 1;
+    hearFeed(status.state !== 'stopped', status);
+  });
+}
+
+/** Listens, and asks how the feed stands now. Called when the Intraday section is shown. */
 export function connectIntradayScans(api: ScanApi): void {
-  if (connectedApi !== api) {
-    connectedApi = api;
-    api.onIntradayScanProgress((progress) => {
-      if (useIntradayScanStore.getState().stored.running) setStored({ progress });
-    });
-    api.onLiveScanUpdate(hearLiveScanUpdate);
-    api.onLiveScanEnd(hearLiveScanEnd);
-    api.onLiveFeedStatus((status) => {
-      // News is newer than the answer to a question that is still on its way.
-      feedQuestion += 1;
-      hearFeed(status.state !== 'stopped', status);
-    });
-  }
+  listenToIntradayScans(api);
   feedQuestion += 1;
   const question = feedQuestion;
   api.getLiveFeed({ version: 1 }).then(
@@ -242,7 +247,7 @@ export async function cancelStoredScan(api: ScanApi): Promise<void> {
 export async function startLiveScan(api: ScanApi, input: IntradayScanInput, databasePath: string | null): Promise<void> {
   const before = useIntradayScanStore.getState().live.status;
   if (before !== 'idle' && before !== 'ended') return;
-  startedDatabasePath = databasePath;
+  started = { databasePath, rules: input.rules };
   setLive({ status: 'starting', error: null });
   try {
     await api.startLiveScan(input);

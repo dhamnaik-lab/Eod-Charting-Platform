@@ -52,6 +52,8 @@ function draw(scan: Partial<IntradayScanStore>, part: Partial<IntradayScanPanelP
       onShow={nothing}
       onOpenIntradaySettings={nothing}
       onCopyNotes={nothing}
+      onAlertsOpen={nothing}
+      alerts={null}
       {...part}
     />,
   );
@@ -167,5 +169,18 @@ describe('a live scan', () => {
     const html = draw({ live, feed: FEED }, LIVE);
     expect(html).toContain('Stop it before starting another.');
     expect(button(html, 'Stop')).not.toContain('disabled');
+  });
+});
+
+describe('the alerts view', () => {
+  it('takes the place of the scan, and the buttons say which view is open', () => {
+    const pressed = (html: string, text: string) => button(html, text).includes('aria-pressed="true"');
+    const scan = draw({}, LIVE);
+    expect([pressed(scan, 'Stored'), pressed(scan, 'Live'), pressed(scan, 'Alerts')]).toEqual([false, true, false]);
+    const html = draw({}, { ...LIVE, alerts: <p>History</p>, message: 'Opening X:ABC on the chart...' });
+    expect([pressed(html, 'Stored'), pressed(html, 'Live'), pressed(html, 'Alerts')]).toEqual([false, false, true]);
+    expect(html).toContain('<p>History</p>');
+    expect(html).toContain('Opening X:ABC on the chart...');
+    expect(html).not.toContain('Start live scan');
   });
 });

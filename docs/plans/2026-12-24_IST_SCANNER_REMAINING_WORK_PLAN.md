@@ -23,8 +23,8 @@ The live scanner is built in small parts:
 | --- | --- | --- |
 | 7a | Scan stored 5 and 15 minute bars in Rust: nine rules, closed bars only | Built, see the change record |
 | 10a | Scan again each time the live feed saves its ticks; show new and withdrawn results | Built on the replay feed, see the change record |
-| 7b | Scanner window: choose rules and time frame, results, Show on chart | Built and tested in the application with a replay, see the [change record](../changes/2026-12-24_IST_SCN_INTRADAY_WINDOW.md) |
-| 8 | Alerts from these results, saved so that a restart does not repeat them | Then |
+| 7b | Scanner window: choose rules and time frame, results, Show on chart | Merged (PR #355) and tested in the application with a replay, see the [change record](../changes/2026-12-24_IST_SCN_INTRADAY_WINDOW.md) |
+| 8 | Alerts from these results, saved so that a restart does not repeat them | Built and tested in the application with a replay, not merged, see the [change record](../changes/2026-12-24_IST_SCN_INTRADAY_ALERTS.md) |
 | 7c | The existing candle and custom signal rules on intraday bars | Then |
 | 10b | Results on the bar that is still forming; load tests at 500 and 2,000 symbols | Later |
 | 9b | Chart that moves with the ticks | Later |

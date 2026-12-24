@@ -24,11 +24,11 @@
 
 ## Scanner: intraday and live scan — 24 December 2026 IST
 
-- **Completed:** parts 7a and 10a of the [plan](docs/plans/2026-12-24_IST_SCANNER_REMAINING_WORK_PLAN.md), merged on `main @ cd3487f6` ([PR #347](https://github.com/dhamnaik-lab/Eod-Charting-Platform/pull/347)), tested on made-up data ([change record](docs/changes/2026-12-24_IST_SCN_INTRADAY_AND_LIVE_SCAN_CORE.md)). Part 7b, the Intraday section of the Scanner, is in [PR #355](https://github.com/dhamnaik-lab/Eod-Charting-Platform/pull/355); its five checks in the application passed on a database copy and a replay ([change record](docs/changes/2026-12-24_IST_SCN_INTRADAY_WINDOW.md)).
-- **Running:** nothing.
+- **Completed:** parts 7a and 10a of the [plan](docs/plans/2026-12-24_IST_SCANNER_REMAINING_WORK_PLAN.md), merged on `main @ cd3487f6` ([PR #347](https://github.com/dhamnaik-lab/Eod-Charting-Platform/pull/347)), tested on made-up data ([change record](docs/changes/2026-12-24_IST_SCN_INTRADAY_AND_LIVE_SCAN_CORE.md)). Part 7b, the Intraday section of the Scanner, is merged on `main @ 5bc5bc5d` ([PR #355](https://github.com/dhamnaik-lab/Eod-Charting-Platform/pull/355), 24 December 2026); its five checks in the application passed on a database copy and a replay ([change record](docs/changes/2026-12-24_IST_SCN_INTRADAY_WINDOW.md)).
+- **Running:** part 8, alerts from the live scan, is built on the branch `claude/blissful-goldwasser-290710` and tested in the application with a replay ([change record](docs/changes/2026-12-24_IST_SCN_INTRADAY_ALERTS.md)). Not merged.
 - **Next:**
-  1. Merge PR #355. The owner updates the main folder and rebuilds the portable app.
-  2. Part 8: alerts from intraday and live results.
+  1. The owner merges [PR #356](https://github.com/dhamnaik-lab/Eod-Charting-Platform/pull/356) (part 8), then rebuilds the portable app.
+  2. Part 7c: the existing candle and custom signal rules on intraday bars.
 
 ## Scanner: a Warnings section of its own — 23 December 2026 IST
 
