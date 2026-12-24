@@ -55,7 +55,7 @@ import {
 import { layoutScannerLabelBoxes } from './ScannerLabelLayout';
 import { evaluateSignalRules } from './Signals';
 import { isDrawingVisibleOnTimeframe } from './DrawingStyleSchema';
-import { markDrawingAnchorBars } from './drawingAnchorBars';
+import { findRenkoAnchorIndex, markDrawingAnchorBars, renkoAnchorOfBar } from './drawingAnchorBars';
 import { getEffectiveDrawingExtendRight } from './DrawingCapabilities';
 import { extendInfiniteLineToRect, extendSegmentHorizontally, isHorizontalRayHit } from './DrawingGeometry';
 import { calculateRegressionChannel, distanceToEllipseBoundary, pointInTriangle } from './DrawingAdvancedGeometry';
@@ -2431,17 +2431,7 @@ export class ChartEngine {
       return undefined;
     }
 
-    const clampedIndex = Math.max(0, Math.min(this.bars.length - 1, Math.round(index)));
-    const bar = this.bars[clampedIndex];
-    return {
-      sourceTimestamp: bar.renkoSourceTimestamp ?? bar.timestamp,
-      sourceDate: bar.date,
-      brickOrdinal: bar.renkoBrickOrdinal ?? 1,
-      open: bar.open,
-      close: bar.close,
-      direction: bar.renkoDirection,
-      complete: bar.renkoComplete !== false,
-    };
+    return renkoAnchorOfBar(this.bars[Math.max(0, Math.min(this.bars.length - 1, Math.round(index)))]);
   }
 
   private resolveRenkoDrawingIndex(anchor: RenkoDrawingAnchor | undefined, fallbackIndex: number): number {
@@ -2449,56 +2439,8 @@ export class ChartEngine {
       return fallbackIndex;
     }
 
-    const exactIndex = this.bars.findIndex((bar) =>
-      (bar.renkoSourceTimestamp ?? bar.timestamp) === anchor.sourceTimestamp &&
-      (bar.renkoBrickOrdinal ?? 1) === anchor.brickOrdinal
-    );
-    if (exactIndex >= 0) {
-      return exactIndex;
-    }
-
-    const sameBrickIndex = this.bars.findIndex((bar) =>
-      (bar.renkoSourceTimestamp ?? bar.timestamp) === anchor.sourceTimestamp &&
-      Math.abs(bar.open - anchor.open) < 0.0001 &&
-      Math.abs(bar.close - anchor.close) < 0.0001 &&
-      (!anchor.direction || bar.renkoDirection === anchor.direction)
-    );
-    if (sameBrickIndex >= 0) {
-      return sameBrickIndex;
-    }
-
-    let nearestSameSource = -1;
-    let nearestOrdinalDistance = Number.POSITIVE_INFINITY;
-    this.bars.forEach((bar, index) => {
-      if ((bar.renkoSourceTimestamp ?? bar.timestamp) !== anchor.sourceTimestamp) {
-        return;
-      }
-      const distance = Math.abs((bar.renkoBrickOrdinal ?? 1) - anchor.brickOrdinal);
-      if (distance < nearestOrdinalDistance) {
-        nearestOrdinalDistance = distance;
-        nearestSameSource = index;
-      }
-    });
-    if (nearestSameSource >= 0) {
-      return nearestSameSource;
-    }
-
-    let nearestDateIndex = -1;
-    let nearestPriceDistance = Number.POSITIVE_INFINITY;
-    this.bars.forEach((bar, index) => {
-      if (bar.date !== anchor.sourceDate) {
-        return;
-      }
-      const distance = Math.abs(bar.close - anchor.close);
-      if (distance < nearestPriceDistance) {
-        nearestPriceDistance = distance;
-        nearestDateIndex = index;
-      }
-    });
-
-    return nearestDateIndex >= 0
-      ? nearestDateIndex
-      : Math.max(0, Math.min(this.bars.length - 1, fallbackIndex));
+    const index = findRenkoAnchorIndex(this.bars, anchor);
+    return index >= 0 ? index : Math.max(0, Math.min(this.bars.length - 1, fallbackIndex));
   }
 
   private getDrawingAnchorTimestamp(index: number): number | undefined {
@@ -2544,12 +2486,12 @@ export class ChartEngine {
     return drawing;
   }
 
+  /**
+   * The drawing with the times, and on Renko the bricks, of the bars it is on now. On another
+   * chart type a remembered brick is dropped: the drawing was moved, so it is not its place any more.
+   */
   private withCurrentRenkoAnchors(drawing: ChartDrawing): ChartDrawing {
     const timelineDrawing = this.withCurrentTimelineAnchors(drawing);
-    if (this.chartType !== 'renko') {
-      return timelineDrawing;
-    }
-
     if (isPointAnchoredDrawing(timelineDrawing)) {
       return {
         ...timelineDrawing,

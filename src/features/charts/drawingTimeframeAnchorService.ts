@@ -1,5 +1,11 @@
-import { isIntradayBarSeries } from '@/engine/drawingAnchorBars';
-import type { ChartDrawing, DrawingAnchor, OHLCBar } from '@/engine/types';
+import {
+  findRenkoAnchorIndex,
+  isIntradayBarSeries,
+  isRenkoAnchorOfTime,
+  isRenkoBarSeries,
+  renkoAnchorOfBar,
+} from '@/engine/drawingAnchorBars';
+import type { ChartDrawing, DrawingAnchor, OHLCBar, RenkoDrawingAnchor } from '@/engine/types';
 import { tradingDay } from '@/features/intraday/intradayTime';
 import { intradaySettingsForExchange, pcUtcOffsetMinutesNow } from '@/features/intraday/intradayViewSettings';
 
@@ -14,6 +20,13 @@ export interface DrawingRemapOptions {
    * goes to the daily bar of the PC's day, as before phase I7.
    */
   tradingDayOf?: (timestampMs: number) => number;
+  /**
+   * True for a change to Renko, back, or of the box size: the same bars stay
+   * loaded. A drawing that is hidden because its bars are not loaded then stays
+   * hidden on the bricks, and no other one is hidden. A point ahead of the last
+   * bar stays as far ahead of it.
+   */
+  sameLoadedBars?: boolean;
 }
 
 /** The remap options for a chart of this exchange name, from the Intraday settings in force. */
@@ -81,13 +94,27 @@ function lastBarAtOrBefore(bars: readonly OHLCBar[], timestamp: number): number 
   return best;
 }
 
+/**
+ * `lastBarAtOrBefore`, but the time of a bar goes to the first brick made from it. That is the
+ * same, except for a bar that has only the brick that still forms, whose time is a little later.
+ */
+function lastBarOrBrickAtOrBefore(bars: readonly OHLCBar[], timestamp: number): number {
+  const index = lastBarAtOrBefore(bars, timestamp);
+  const madeFromBar = (at: number) => bars[at]?.renkoSourceTimestamp === timestamp;
+  return madeFromBar(index + 1) && !madeFromBar(index) ? index + 1 : index;
+}
+
 /** The first bar of this trading day or a later one; `bars.length` when every bar is of an earlier day. */
-function firstBarOfDayOrLater(bars: readonly OHLCBar[], dayNumber: number): number {
+function firstBarOfDayOrLater(
+  bars: readonly OHLCBar[],
+  dayNumber: number,
+  dayOf: (bar: OHLCBar) => number | undefined = (bar) => bar.dayKey,
+): number {
   let low = 0;
   let high = bars.length;
   while (low < high) {
     const mid = Math.floor((low + high) / 2);
-    if ((bars[mid]?.dayKey ?? Number.NEGATIVE_INFINITY) < dayNumber) low = mid + 1;
+    if ((dayOf(bars[mid]) ?? Number.NEGATIVE_INFINITY) < dayNumber) low = mid + 1;
     else high = mid;
   }
   return low;
@@ -144,6 +171,8 @@ interface AnchorPlace {
  * - On intraday bars a moment goes to the last bar that starts at or before
  *   it. A day goes to the first bar of that trading day, by the day each bar
  *   is marked with; when the day has no bars, to the last bar before it.
+ * - Renko bricks follow the same rules. A day or a bar without a brick goes to
+ *   the last brick before it.
  */
 function placeAnchor(
   bars: readonly OHLCBar[],
@@ -163,15 +192,24 @@ function placeAnchor(
       const day = options.tradingDayOf(time);
       if (Number.isFinite(day)) searchTime = pcMidnightOfDay(day);
     }
-    return { index: Math.max(0, lastBarAtOrBefore(bars, searchTime)), off: false };
+    return { index: Math.max(0, lastBarOrBrickAtOrBefore(bars, searchTime)), off: false };
   }
 
   if (isMoment) {
-    const index = lastBarAtOrBefore(bars, time);
+    const index = lastBarOrBrickAtOrBefore(bars, time);
     return index < 0 ? { index: 0, off: true } : { index, off: false };
   }
 
   const lastIndex = bars.length - 1;
+  const tradingDayOf = options?.tradingDayOf;
+  if (options?.sameLoadedBars && tradingDayOf && isRenkoBarSeries(bars)) {
+    // Bricks carry no day marks, so ask for the trading day of the bar each was made from.
+    const dayOf = (brick: OHLCBar) => tradingDayOf(brick.renkoSourceTimestamp ?? brick.timestamp);
+    const day = pcDayNumber(time);
+    const first = firstBarOfDayOrLater(bars, day, dayOf);
+    const onDay = first <= lastIndex && dayOf(bars[first]) === day;
+    return { index: onDay ? first : Math.max(0, first - 1), off: false };
+  }
   const hasDayMarks = typeof bars[0]?.dayKey === 'number' && typeof bars[lastIndex]?.dayKey === 'number';
   if (!hasDayMarks) {
     const best = Math.max(0, lastBarAtOrBefore(bars, time));
@@ -247,8 +285,15 @@ interface RemapContext {
 }
 
 /** The mark to keep on a drawing: stamped from intraday bars or not, and on loaded bars or not. */
-function withAnchorMarks(drawing: ChartDrawing, intradayAnchors: boolean, off: boolean): ChartDrawing {
-  const { intradayAnchors: _mark, offLoadedBars: _off, ...rest } = drawing;
+function withAnchorMarks(
+  drawing: ChartDrawing,
+  intradayAnchors: boolean,
+  placedOff: boolean,
+  { targetBars, options }: RemapContext,
+): ChartDrawing {
+  const { intradayAnchors: _mark, offLoadedBars, ...rest } = drawing;
+  // Bricks do not tell which bars are loaded: a loaded bar can have no brick.
+  const off = options?.sameLoadedBars && isRenkoBarSeries(targetBars) ? offLoadedBars === true : placedOff;
   return {
     ...rest,
     ...(intradayAnchors ? { intradayAnchors: true } : {}),
@@ -266,18 +311,76 @@ function anchorKindAfterStamping(drawing: ChartDrawing, hadEveryTimestamp: boole
   return isIntradayBarSeries(context.sourceBars);
 }
 
+interface AnchorPoint {
+  barIndex: number;
+  timestamp: number | undefined;
+  renkoAnchor: RenkoDrawingAnchor | undefined;
+}
+
+interface PlacedPoint extends AnchorPoint {
+  off: boolean;
+}
+
+/**
+ * The brick a point was put on, for as long as the time of the point is the time of that brick.
+ * A point that has only the time of its brick gets it here, while the bricks are at hand.
+ */
+function brickOfPoint(
+  { barIndex, renkoAnchor }: AnchorPoint,
+  timestamp: number | undefined,
+  sourceBars: readonly OHLCBar[],
+): RenkoDrawingAnchor | undefined {
+  if (renkoAnchor && isRenkoAnchorOfTime(renkoAnchor, timestamp)) return renkoAnchor;
+  const bar = sourceBars[barIndex];
+  const hasBrickTime = bar?.renkoSourceTimestamp !== undefined
+    && bar.timestamp === timestamp
+    && bar.timestamp !== bar.renkoSourceTimestamp;
+  return hasBrickTime ? renkoAnchorOfBar(bar) : undefined;
+}
+
+/**
+ * The bar of the target chart for one point. A point that was put on a brick finds that brick
+ * again. On bars that are no bricks it goes by the time of the bar the brick was made from: the
+ * time of the brick itself is a few milliseconds later and would be taken for a moment of a day.
+ */
+function placePoint(point: AnchorPoint, intradayAnchors: boolean, context: RemapContext): PlacedPoint {
+  const { sourceBars, targetBars, options } = context;
+  const timestamp = point.timestamp ?? getDrawingAnchorTimestamp(sourceBars, point.barIndex);
+
+  // Ahead of the last bar, and not a bar number left over from other bars.
+  const lastBar = sourceBars[sourceBars.length - 1];
+  const barsAhead = point.barIndex - (sourceBars.length - 1);
+  if (options?.sameLoadedBars && lastBar && barsAhead > 0 && (timestamp ?? 0) >= (lastBar.renkoSourceTimestamp ?? lastBar.timestamp)) {
+    return { ...point, barIndex: targetBars.length - 1 + barsAhead, off: false };
+  }
+
+  const renkoAnchor = brickOfPoint(point, timestamp, sourceBars);
+  const brickIndex = renkoAnchor && isRenkoBarSeries(targetBars) ? findRenkoAnchorIndex(targetBars, renkoAnchor) : -1;
+  if (brickIndex >= 0) return { barIndex: brickIndex, timestamp, renkoAnchor, off: false };
+  const place = placeAnchor(targetBars, renkoAnchor?.sourceTimestamp ?? timestamp, point.barIndex, intradayAnchors, options);
+  return { barIndex: place.index, timestamp, renkoAnchor, off: place.off };
+}
+
 function remapPointDrawing(
   drawing: Extract<ChartDrawing, { barIndex: number }>,
   context: RemapContext,
 ): ChartDrawing {
   const intradayAnchors = anchorKindAfterStamping(drawing, drawing.anchorTimestamp !== undefined, context);
-  const anchorTimestamp = drawing.anchorTimestamp ?? getDrawingAnchorTimestamp(context.sourceBars, drawing.barIndex);
-  const place = placeAnchor(context.targetBars, anchorTimestamp, drawing.barIndex, intradayAnchors, context.options);
-  return withAnchorMarks({ ...drawing, anchorTimestamp, barIndex: place.index } as ChartDrawing, intradayAnchors, place.off);
+  const { barIndex, timestamp, renkoAnchor, off } = placePoint(
+    { barIndex: drawing.barIndex, timestamp: drawing.anchorTimestamp, renkoAnchor: drawing.renkoAnchor },
+    intradayAnchors,
+    context,
+  );
+  return withAnchorMarks(
+    { ...drawing, barIndex, anchorTimestamp: timestamp, renkoAnchor } as ChartDrawing,
+    intradayAnchors,
+    off,
+    context,
+  );
 }
 
 function remapMultiAnchorDrawing(
-  drawing: Extract<ChartDrawing, { anchors: { barIndex: number; timestamp?: number }[] }>,
+  drawing: Extract<ChartDrawing, { anchors: DrawingAnchor[] }>,
   context: RemapContext,
 ): ChartDrawing {
   const intradayAnchors = anchorKindAfterStamping(
@@ -285,14 +388,17 @@ function remapMultiAnchorDrawing(
     drawing.anchors.every((anchor) => anchor.timestamp !== undefined),
     context,
   );
-  let off = false;
+  let anyOff = false;
   const anchors = drawing.anchors.map((anchor) => {
-    const timestamp = anchor.timestamp ?? getDrawingAnchorTimestamp(context.sourceBars, anchor.barIndex);
-    const place = placeAnchor(context.targetBars, timestamp, anchor.barIndex, intradayAnchors, context.options);
-    off = off || place.off;
-    return { ...anchor, timestamp, barIndex: place.index };
+    const { off, ...place } = placePoint(
+      { barIndex: anchor.barIndex, timestamp: anchor.timestamp, renkoAnchor: anchor.renkoAnchor },
+      intradayAnchors,
+      context,
+    );
+    anyOff = anyOff || off;
+    return { ...anchor, ...place };
   });
-  return withAnchorMarks({ ...drawing, anchors } as ChartDrawing, intradayAnchors, off);
+  return withAnchorMarks({ ...drawing, anchors } as ChartDrawing, intradayAnchors, anyOff, context);
 }
 
 function remapAnchoredDrawing(
@@ -304,17 +410,36 @@ function remapAnchoredDrawing(
     drawing.startTimestamp !== undefined && drawing.endTimestamp !== undefined,
     context,
   );
-  const startTimestamp = drawing.startTimestamp ?? getDrawingAnchorTimestamp(context.sourceBars, drawing.startIndex);
-  const endTimestamp = drawing.endTimestamp ?? getDrawingAnchorTimestamp(context.sourceBars, drawing.endIndex);
-  const start = placeAnchor(context.targetBars, startTimestamp, drawing.startIndex, intradayAnchors, context.options);
-  const end = placeAnchor(context.targetBars, endTimestamp, drawing.endIndex, intradayAnchors, context.options);
+  const start = placePoint(
+    { barIndex: drawing.startIndex, timestamp: drawing.startTimestamp, renkoAnchor: drawing.startRenkoAnchor },
+    intradayAnchors,
+    context,
+  );
+  const end = placePoint(
+    { barIndex: drawing.endIndex, timestamp: drawing.endTimestamp, renkoAnchor: drawing.endRenkoAnchor },
+    intradayAnchors,
+    context,
+  );
   return withAnchorMarks(
-    { ...drawing, startTimestamp, endTimestamp, startIndex: start.index, endIndex: end.index } as ChartDrawing,
+    {
+      ...drawing,
+      startIndex: start.barIndex,
+      startTimestamp: start.timestamp,
+      startRenkoAnchor: start.renkoAnchor,
+      endIndex: end.barIndex,
+      endTimestamp: end.timestamp,
+      endRenkoAnchor: end.renkoAnchor,
+    } as ChartDrawing,
     intradayAnchors,
     start.off || end.off,
+    context,
   );
 }
 
+/**
+ * The drawings on the bars of the target chart, after a change of the time frame, of the
+ * symbol, or to and from Renko (`sameLoadedBars`).
+ */
 export function remapDrawingsAcrossTimeframe(
   drawings: readonly ChartDrawing[],
   sourceBars: readonly OHLCBar[],
