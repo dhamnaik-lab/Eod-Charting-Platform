@@ -40,5 +40,11 @@ jobs:
         run: npm run typecheck:renderer
 
       - name: Renderer Vite build
+        id: build
         if: ${{ !cancelled() && steps.dependencies.outcome == 'success' }}
         run: npm run build:renderer
+
+      # Typecheck and Vitest do not use the built files. This finds files that run in the wrong order.
+      - name: Built page loads
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        run: node scripts/check-built-page-load.mjs
