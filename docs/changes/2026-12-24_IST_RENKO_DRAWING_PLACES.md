@@ -1,6 +1,6 @@
 # Drawings keep their day on Renko — 24 December 2026 IST
 
-Branch `claude/stoic-kowalevski-682cc8`, from the branch of [PR #353](https://github.com/dhamnaik-lab/Eod-Charting-Platform/pull/353). In [PR #354](https://github.com/dhamnaik-lab/Eod-Charting-Platform/pull/354), not merged and not tested in the application. Merge #351 first, then #353, then #354. TypeScript only. It repairs the first item under "Found, not changed" in the [record of step 0.5](2026-12-24_IST_ADVPLAN_STEP05_PATTERN_DRAWINGS.md).
+Branch `claude/stoic-kowalevski-682cc8`, from the branch of [PR #353](https://github.com/dhamnaik-lab/Eod-Charting-Platform/pull/353). In [PR #354](https://github.com/dhamnaik-lab/Eod-Charting-Platform/pull/354), merged and [tested in the application](2026-12-24_IST_CHARTS_APP_TEST_RESULTS.md). TypeScript only. It repairs the first item under "Found, not changed" in the [record of step 0.5](2026-12-24_IST_ADVPLAN_STEP05_PATTERN_DRAWINGS.md).
 
 ## What was wrong
 

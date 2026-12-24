@@ -19,6 +19,8 @@ describe('W1.4 Vite chart runtime partition', () => {
     ['C:/repo/src/indicators/standard/special/pattern.ts', 'feature-chart-analysis'],
     ['C:/repo/src/engine/Patterns.ts', 'feature-chart-analysis'],
     ['C:/repo/src/engine/candlestick/index.ts', 'feature-chart-analysis'],
+    // indicators/catalog.ts calls this file while it loads, so both must share a chunk.
+    ['C:/repo/src/features/alerts/indicatorAlertContracts.ts', 'feature-chart-analysis'],
     ['C:/repo/src/engine/ChartEngine.ts', 'feature-chart-core'],
     ['C:/repo/src/engine/Renderer.ts', 'feature-chart-core'],
     ['C:/repo/src/components/ChartCanvas.tsx', 'feature-chart-canvas'],

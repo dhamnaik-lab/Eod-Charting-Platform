@@ -52,7 +52,7 @@ import {
   type TextResizeHandle,
   type TextBoxBounds,
 } from './Renderer';
-import { layoutScannerLabelBoxes } from './ScannerLabelLayout';
+import { isTemporaryDrawing, layoutScannerLabelBoxes } from './ScannerLabelLayout';
 import { evaluateSignalRules } from './Signals';
 import { isDrawingVisibleOnTimeframe } from './DrawingStyleSchema';
 import { findRenkoAnchorIndex, markDrawingAnchorBars, renkoAnchorOfBar } from './drawingAnchorBars';
@@ -3231,9 +3231,16 @@ export class ChartEngine {
 
     const vlines: ChartDrawing[] = [];
     const byPane = new Map<ChartPaneId, ChartDrawing[]>();
+    // Read from the end: first the drawings of the user, the top one first, then the live drawings of
+    // the Scanner and Chart Patterns and the preview of Auto Draw. Those lie on top, and must not
+    // cover the user's drawings.
+    const ordered = [
+      ...drawings.filter(isTemporaryDrawing),
+      ...drawings.filter((drawing) => !isTemporaryDrawing(drawing)),
+    ];
 
-    for (let index = drawingsLength - 1; index >= 0; index -= 1) {
-      const drawing = drawings[index];
+    for (let index = ordered.length - 1; index >= 0; index -= 1) {
+      const drawing = ordered[index];
       if (!isDrawingVisibleOnTimeframe(drawing, timeframe)) {
         continue;
       }
@@ -3277,13 +3284,16 @@ export class ChartEngine {
   private hitTestDrawing(pointerState: PointerState): DrawingHitTarget | null {
     const tolerance = 8;
     const candidates = this.getHitTestDrawingCandidates(pointerState);
-    // A pattern covers a large area, and the Scanner and Chart Patterns draw theirs on top as
-    // locked drawings. So its filled area, and all of a locked pattern, are only taken when
-    // the pointer is on no other drawing: what could be clicked there before still can be.
+    // A pattern covers a large area. So its filled area, and all of a locked pattern, are only
+    // taken when the pointer is on no other drawing. The temporary drawings (live ones and
+    // the Auto Draw preview) are the last candidates: every drawing of the user, also a held one,
+    // wins over them.
     let patternFillHit: DrawingHitTarget | null = null;
     let lockedPatternHit: DrawingHitTarget | null = null;
     for (let index = 0; index < candidates.length; index += 1) {
       const drawing = candidates[index];
+      const held: DrawingHitTarget | null = patternFillHit ?? lockedPatternHit;
+      if (held && !isTemporaryDrawing(held.drawing) && isTemporaryDrawing(drawing)) break;
       if (this.scannerLabelBoxes.get(drawing.id) === null) continue;
       const renderDrawing = this.resolveDrawingForCurrentChart(drawing);
 

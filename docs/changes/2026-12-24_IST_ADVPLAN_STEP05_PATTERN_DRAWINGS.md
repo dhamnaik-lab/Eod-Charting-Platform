@@ -1,6 +1,6 @@
 # Advanced Charting plan, step 0.5: pattern drawings — 24 December 2026 IST
 
-Branch `claude/pattern-drawings-selectable-d4454e`, from the branch of [PR #351](https://github.com/dhamnaik-lab/Eod-Charting-Platform/pull/351), which must be merged first. In [PR #353](https://github.com/dhamnaik-lab/Eod-Charting-Platform/pull/353), not merged and not tested in the application. TypeScript only. Step 0.5 of the [corrected plan](../plans/2026-12-24_1225_IST_ADVANCED_CHARTING_PLAN_CORRECTED.html).
+Branch `claude/pattern-drawings-selectable-d4454e`, from the branch of [PR #351](https://github.com/dhamnaik-lab/Eod-Charting-Platform/pull/351). In [PR #353](https://github.com/dhamnaik-lab/Eod-Charting-Platform/pull/353), merged and [tested in the application](2026-12-24_IST_CHARTS_APP_TEST_RESULTS.md). TypeScript only. Step 0.5 of the [corrected plan](../plans/2026-12-24_1225_IST_ADVANCED_CHARTING_PLAN_CORRECTED.html).
 
 ## What changed
 
@@ -34,6 +34,7 @@ The renderer and the mouse now use one description of the neckline, the filled a
 
 - On a very small XABCD the four ratio labels cover each other. Zoom in, or switch off Ratio Labels.
 - A right-click inside a live pattern opens the menu for drawings, not the chart menu. Boxes of live patterns did this before.
+- Boxes, level lines, labels and map markers of live patterns still covered the user's drawings. Repaired later the same day, see [its record](2026-12-24_IST_LIVE_DRAWINGS_AND_WIDTH_FIELD.md).
 - A style template that was saved for a Head and Shoulders or Double / Triple Top before this change sets only the colour of the handles. Save it again.
 
 ## Files

@@ -1,39 +1,72 @@
 ## Scanner: alerts from the live scan — 24 December 2026 IST
 
-- **Resume point:** part 8 is built in the worktree `.claude/worktrees/scanner-slice-a-layout-46b439`, branch `claude/blissful-goldwasser-290710`, from `main @ 5bc5bc5d`. Tested in the application with a replay. In a pull request against `main`, not merged. Full details: [change record](docs/changes/2026-12-24_IST_SCN_INTRADAY_ALERTS.md) and [plan](docs/plans/2026-12-24_IST_SCANNER_REMAINING_WORK_PLAN.md).
+- **Resume point:** part 8 is built in the worktree `.claude/worktrees/scanner-slice-a-layout-46b439`, branch `claude/blissful-goldwasser-290710`, from `main @ 5bc5bc5d`. Tested in the application with a replay. In [PR #356](https://github.com/dhamnaik-lab/Eod-Charting-Platform/pull/356), not merged when this was written. Full details: [change record](docs/changes/2026-12-24_IST_SCN_INTRADAY_ALERTS.md) and [plan](docs/plans/2026-12-24_IST_SCANNER_REMAINING_WORK_PLAN.md).
 - **Changed:** the Scanner's section Intraday has a view Alerts. A new match of the live scan gives one alert, which stays in a history of its own and is not given again. Off until the user turns it on. Daily alerts are not changed. TypeScript only.
 - **Affected paths:** `src/features/alerts/intradayAlerts.ts` and `intradayAlertStore.ts`, `src/components/IntradayAlertsPanel.tsx` and `scannerIntradayStyles.ts` (new), `src/components/ScannerIntradaySection.tsx`, `src/features/scanner/intradayScan.ts` and `intradayScanStore.ts`, `src/RootApp.tsx`, `src/features/app/menuCommandRouter.ts` and their tests.
-- **Checks:** renderer typecheck PASS; 37 new tests and the neighbouring groups PASS, with made-up data. All five checks in the application PASS after one repair (an alert could be missing in the settings file).
-- **Backup (in that worktree's `backups`):** `pre_opencode_changes_20261224_170127_scanner_intraday_alerts`.
+- **Checks:** renderer typecheck PASS; 37 new tests PASS, with made-up data. After `main @ fff733d3` was merged into the branch, the whole renderer suite PASS (4,169 tests, 1 skipped; two files needed a longer time limit on a busy PC). All five checks in the application PASS after one repair (an alert could be missing in the settings file).
+- **Backup (in that worktree's `backups`):** `pre_opencode_changes_20261224_170127_scanner_intraday_alerts`. Before `main` was merged in, in the worktree `.claude/worktrees/rights-step-3-complete-notice-7d7be5/backups`: `pre_opencode_changes_20261224_204013_pr356-merge-main`.
 - **Remaining:** the owner merges the pull request; a broker feed later.
-- **First, on `main`:** a build of `main @ 5bc5bc5d` does not start, since PR #351. The cause and the small repair are in the change record under "Found on `main`". Repair it before the next portable build.
+- **Build:** `main` starts again since [PR #357](https://github.com/dhamnaik-lab/Eod-Charting-Platform/pull/357), and this branch holds that repair since `main` was merged into it.
+
+## Charts: 15 checks in the application — 24 December 2026 IST
+
+- **Resume point:** [PR #351](https://github.com/dhamnaik-lab/Eod-Charting-Platform/pull/351), [PR #353](https://github.com/dhamnaik-lab/Eod-Charting-Platform/pull/353) and [PR #354](https://github.com/dhamnaik-lab/Eod-Charting-Platform/pull/354) are merged and pass all 15 checks in the application, build `20261224.185110`, on the actual profile. Full details: [results](docs/changes/2026-12-24_IST_CHARTS_APP_TEST_RESULTS.md).
+- **Remaining:** nothing for these three. Found and not changed: live boxes of Chart Patterns lie over the user's drawings, the Width field in Drawing Properties is covered, and the synced crosshair shows only with the Crosshair tool. Ask the owner first.
+- **Backup (in the worktree `.claude/worktrees/eod-charting-ca-windows-acceptance-103338/backups`):** `pre_opencode_changes_20261224_192134_charts-app-test-results`.
+
+## CI: a check that the built page loads — 24 December 2026 IST
+
+- **Resume point:** on the branch `claude/ci-built-page-start-check`, in a pull request of its own, not merged when this was written. It starts from the branch of [PR #357](https://github.com/dhamnaik-lab/Eod-Charting-Platform/pull/357), so merge #357 first. Full details: [change record](docs/changes/2026-12-24_IST_CI_BUILT_PAGE_LOAD_CHECK.md).
+- **Changed:** after the build, the renderer CI loads the built start file in Node. It fails when the files run in the wrong order, as in the fault that #357 repaired. No application code changed.
+- **Affected paths:** new `scripts/check-built-page-load.mjs`, `.github/workflows/renderer-ci.yml`, `FILE_INVENTORY.md`.
+- **Checks:** PASS on a good build, FAIL on the real faulty build and on nine made-up ones, as it should; typecheck PASS. The step has not run on GitHub yet.
+- **Backups (in the worktree `.claude/worktrees/scanner-target-symbols-ui-1648bc/backups`):** `pre_opencode_changes_20261224_181443_ci-built-page-load-check` and `pre_opencode_changes_20261224_181444_ci-built-page-load-check-docs`.
+- **Remaining:** merge #357, then this one. It covers only the load order of the start files, not windows or the chart.
+
+## Charts: live drawings let the user's drawings through, and the Width field is free — 24 December 2026 IST
+
+- **Resume point:** on the branch `claude/practical-davinci-5038a9`, from `main @ 60282e31`; in [PR #360](https://github.com/dhamnaik-lab/Eod-Charting-Platform/pull/360), not merged when this was written. Full details: [change record](docs/changes/2026-12-24_IST_LIVE_DRAWINGS_AND_WIDTH_FIELD.md).
+- **Changed:** a drawing of the user under the pointer wins over every live drawing of the Scanner and Chart Patterns, also boxes, level lines, labels and map markers, and over the preview of Auto Draw. In Drawing Properties, the colour button no longer covers the Width field.
+- **Affected paths:** `src/engine/` (`ChartEngine.ts`, `ScannerLabelLayout.ts`), `src/components/ChartDrawingPropertiesDialog.tsx` and their tests.
+- **Checks:** typecheck PASS; whole renderer suite PASS (4,132 tests, 1 skipped), after two tests in `src/plugins/india-bhavcopy/plugin.test.ts` ran out of time on a busy PC and passed when run again; the window was looked at on a test page in a browser.
+- **Backups (in the worktree `.claude/worktrees/rights-step-3-complete-notice-7d7be5/backups`):** `pre_opencode_changes_20261224_194449_live-drawing-hit-and-width-field` and `pre_opencode_changes_20261224_195459_autodraw-preview-hit`.
+- **Remaining:** merge, a rebuild, and the five Windows checks in the change record.
+
+## Build: the built application starts again — 24 December 2026 IST
+
+- **Resume point:** on the branch `claude/frosty-chebyshev-cc7ab7`, from `main @ 5bc5bc5d`; in a pull request of its own, not merged when this was written. Full details: [change record](docs/changes/2026-12-24_IST_CHART_CHUNK_START_FIX.md).
+- **Changed:** a build of `main` since PR #351 stayed on "Loading the app…". One rule in the build settings now keeps `indicatorAlertContracts.ts` in the file that runs first. No application code changed.
+- **Affected paths:** `vite.config.mts`, `src/engine/__tests__/ViteChartChunkPartition.test.ts`.
+- **Checks:** typecheck PASS; chunk test PASS (15 tests); the built page starts in a browser without an error. Without the rule it shows the fault.
+- **Backup (in the worktree `.claude/worktrees/scanner-target-symbols-ui-1648bc/backups`):** `pre_opencode_changes_20261224_180502_chart-chunk-order-fix`.
+- **Remaining:** merge, then a new portable build. The one of 24 December 2026, 16:56, holds the faulty files. A small check in the renderer CI is proposed in the change record, not built. Ask the owner first.
 
 ## Charts: drawings keep their day on Renko — 24 December 2026 IST
 
-- **Resume point:** on the branch `claude/stoic-kowalevski-682cc8`, [PR #354](https://github.com/dhamnaik-lab/Eod-Charting-Platform/pull/354), not merged. It starts from the branch of [PR #353](https://github.com/dhamnaik-lab/Eod-Charting-Platform/pull/353), so merge #351 first, then #353, then #354. Full details: [change record](docs/changes/2026-12-24_IST_RENKO_DRAWING_PLACES.md).
+- **Resume point:** merged on `main @ ece67dbd` ([PR #354](https://github.com/dhamnaik-lab/Eod-Charting-Platform/pull/354), 24 December 2026) and tested in the application, build `20261224.185110`. Full details: [change record](docs/changes/2026-12-24_IST_RENKO_DRAWING_PLACES.md).
 - **Changed:** after a change to Renko, back, or of the box size, every drawing stands on the brick or bar of its day. A drawing moved on candles no longer goes back to an old Renko position.
 - **Affected paths:** `src/features/charts/` (`chartTabStateMutationService.ts`, `drawingTimeframeAnchorService.ts`), `src/engine/` (`ChartEngine.ts`, `drawingAnchorBars.ts`) and their tests.
 - **Checks:** typecheck PASS; whole renderer suite PASS (4,048 tests, 1 skipped).
 - **Backups (in the worktree `.claude/worktrees/eod-charting-ca-windows-acceptance-103338/backups`):** `pre_opencode_changes_20261224_142106_renko-drawing-places` and `pre_opencode_changes_20261224_142241_renko-drawing-places-test`.
-- **Remaining:** merge, a rebuild, and the five Windows checks in the change record. Three smaller faults were found and not changed. Ask the owner first.
+- **Remaining:** nothing; the five Windows checks [pass](docs/changes/2026-12-24_IST_CHARTS_APP_TEST_RESULTS.md). Three smaller faults were found and not changed. Ask the owner first.
 
 ## Charts: pattern drawings can be selected, and four new tools — 24 December 2026 IST
 
-- **Resume point:** step 0.5 of the [corrected Advanced Charting plan](docs/plans/2026-12-24_1225_IST_ADVANCED_CHARTING_PLAN_CORRECTED.html) is on the branch `claude/pattern-drawings-selectable-d4454e`, [PR #353](https://github.com/dhamnaik-lab/Eod-Charting-Platform/pull/353), not merged. It starts from the branch of [PR #351](https://github.com/dhamnaik-lab/Eod-Charting-Platform/pull/351), so that one must be merged first. Full details: [change record](docs/changes/2026-12-24_IST_ADVPLAN_STEP05_PATTERN_DRAWINGS.md).
+- **Resume point:** step 0.5 of the [corrected Advanced Charting plan](docs/plans/2026-12-24_1225_IST_ADVANCED_CHARTING_PLAN_CORRECTED.html) is merged on `main @ 7f4f2036` ([PR #353](https://github.com/dhamnaik-lab/Eod-Charting-Platform/pull/353), 24 December 2026) and tested in the application, build `20261224.185110`. Full details: [change record](docs/changes/2026-12-24_IST_ADVPLAN_STEP05_PATTERN_DRAWINGS.md).
 - **Changed:** XABCD, ABCD, Head and Shoulders, Double and Triple Top / Bottom and both Elliott drawings react to the mouse. The Tool Dock has a Patterns group with four tools. XABCD shows its four ratios. Drawing Properties offers every line and fill of these drawings. Live patterns stay locked and never cover the user's drawings.
 - **Affected paths:** `src/engine/` (`ChartEngine.ts`, `Renderer.ts`, `DrawingStyleSchema.ts`, new `DrawingPatternGeometry.ts`), `src/components/` (Tool Dock, chart canvas), `src/features/charts/`, `src/features/app/commandPaletteSources.ts` and their tests.
 - **Checks:** typecheck PASS; whole renderer suite, see the change record.
 - **Backup (in the worktree `.claude/worktrees/modest-clarke-958f76/backups`):** `pre_opencode_changes_20261224_135426_advplan-step05-pattern-drawings`.
-- **Remaining:** merge, a rebuild, and the five Windows checks in the change record. Found and not changed: four smaller faults. A fifth, drawings at wrong dates after a change to Renko, is repaired in [PR #354](https://github.com/dhamnaik-lab/Eod-Charting-Platform/pull/354). Ask the owner first.
+- **Remaining:** nothing; the five Windows checks [pass](docs/changes/2026-12-24_IST_CHARTS_APP_TEST_RESULTS.md). Found and not changed: four smaller faults. A fifth, drawings at wrong dates after a change to Renko, is repaired in [PR #354](https://github.com/dhamnaik-lab/Eod-Charting-Platform/pull/354). Ask the owner first.
 
 ## Charts: test for changing indicator values and seven fixes — 24 December 2026 IST
 
-- **Resume point:** steps 0.1 to 0.4, 0.6 and 0.7 of the [corrected Advanced Charting plan](docs/plans/2026-12-24_1225_IST_ADVANCED_CHARTING_PLAN_CORRECTED.html) are on the branch `claude/eod-charting-review-a3a4ec` ([PR #351](https://github.com/dhamnaik-lab/Eod-Charting-Platform/pull/351)), not merged. Full details: [change record](docs/changes/2026-12-24_IST_ADVPLAN_STEP0_INDICATOR_AND_SYNC_FIXES.md).
+- **Resume point:** steps 0.1 to 0.4, 0.6 and 0.7 of the [corrected Advanced Charting plan](docs/plans/2026-12-24_1225_IST_ADVANCED_CHARTING_PLAN_CORRECTED.html) are merged on `main @ 39f4f621` ([PR #351](https://github.com/dhamnaik-lab/Eod-Charting-Platform/pull/351), 24 December 2026) and tested in the application, build `20261224.185110`. Full details: [change record](docs/changes/2026-12-24_IST_ADVPLAN_STEP0_INDICATOR_AND_SYNC_FIXES.md).
 - **Changed:** a test finds indicators whose past values change. The CM VIX Fix band and the Keltner channel stand on their own bar, and Bollinger Bands on another study are right when it holds zeros. Historical Volatility is right when a close repeats. The candlestick settings tick what is drawn, and no tick draws nothing. A synced crosshair marks the right day, and both sync switches are kept after a restart.
 - **Affected paths:** `src/indicators/`, `src/engine/candlestick/index.ts`, `src/features/candlestick/`, `src/features/charts/`, `src/features/app/uiPreferences.ts`, `src/store/uiStore.ts`, `src/components/` (chart canvas, chart settings menu, indicator settings) and their tests.
 - **Checks:** typecheck PASS; whole renderer suite PASS, after one timing-sensitive test failed once and passed when run again.
 - **Backup (in the worktree `.claude/worktrees/eod-charting-review-a3a4ec/backups`):** `pre_opencode_changes_20261224_130601_advplan_step0_indicator_and_sync_fixes`, `pre_opencode_changes_20261224_132511_advplan_step06_keltner_bollinger_toast` and `pre_opencode_changes_20261224_134035_advplan_step07_historical_volatility`.
-- **Remaining:** merge, a rebuild, and the five Windows checks in the change record. Ask the owner first.
+- **Remaining:** nothing; the five Windows checks [pass](docs/changes/2026-12-24_IST_CHARTS_APP_TEST_RESULTS.md).
 
 ## Corporate Actions: clear texts for rights notices — 24 December 2026 IST
 

@@ -54,3 +54,23 @@ describe('Drawing Properties of the pattern drawings', () => {
     expect(html.includes('Font Size')).toBe(kind === 'xabcdPattern');
   });
 });
+
+// The colour button (swatch, hex text and arrow) is up to 130px wide. Its column was 52px, so the
+// button lay over the Width field, which could not be read or clicked.
+describe('the rows of the Style tab', () => {
+  const columnsOf = (html: string) =>
+    [...html.matchAll(/grid-template-columns:(34px [^;"]+)/g)].map((match) => match[1].match(/minmax\([^)]*\)|\S+/g)!);
+  const least = (column: string) => Number.parseFloat(column.replace('minmax(', ''));
+
+  it('have room for the colour button, also in the narrowest window', () => {
+    const [header, outline, ratios, fill, ...rest] = columnsOf(openProperties('xabcdPattern'));
+    expect(rest).toEqual([]);
+    expect(outline).toEqual(header);
+    expect(ratios).toEqual(header);
+    for (const row of [header, fill]) {
+      expect(least(row[2])).toBeGreaterThanOrEqual(130);
+      // A window of 560px leaves 497px for a row when the tab scrolls. The gaps are 8px.
+      expect(row.reduce((sum, column) => sum + least(column), 8 * (row.length - 1))).toBeLessThanOrEqual(497);
+    }
+  });
+});

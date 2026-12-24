@@ -1,6 +1,6 @@
 # Scanner: alerts from the live scan — 24 December 2026 IST
 
-Branch `claude/blissful-goldwasser-290710`, from `main @ 5bc5bc5d`. Tested in the application on 24 December 2026 with a replay, see [Result](#result-in-the-application). In a pull request against `main`, not merged. Part 8 of the [plan](../plans/2026-12-24_IST_SCANNER_REMAINING_WORK_PLAN.md); the owner approved the design on 24 December 2026. TypeScript and React only: no Rust, no database table and no dependency was changed or added.
+Branch `claude/blissful-goldwasser-290710`, from `main @ 5bc5bc5d`. Tested in the application on 24 December 2026 with a replay, see [Result](#result-in-the-application). In [PR #356](https://github.com/dhamnaik-lab/Eod-Charting-Platform/pull/356) against `main`, not merged when this was written. Part 8 of the [plan](../plans/2026-12-24_IST_SCANNER_REMAINING_WORK_PLAN.md); the owner approved the design on 24 December 2026. TypeScript and React only: no Rust, no database table and no dependency was changed or added.
 
 ## What it does
 
@@ -52,6 +52,7 @@ Backup, in the worktree `scanner-slice-a-layout-46b439`: `backups/pre_opencode_c
 ## Automatic checks, on Windows, with made-up data only
 
 - Renderer typecheck: PASS.
+- After `main @ fff733d3` was merged into this branch: typecheck PASS; whole renderer suite, 4,169 tests PASS, 1 skipped. On a PC that was fully busy with other work, `intradayAlertStore.test.ts` and `intradayImportDailyChart.test.ts` ran out of their 5 seconds. With a limit of 60 seconds they pass.
 - 37 new tests: PASS. The main ones:
   - A new match gives one toast and one tone, is in the history after a restart, and is not given again when the same day is replayed.
   - Every case of the table above.
@@ -85,4 +86,4 @@ Evidence, in the worktree `scanner-slice-a-layout-46b439`: `tmp/fixtures/scanner
 
 ## Found on `main`, not part of this change
 
-A build of `main @ 5bc5bc5d` does not start: it stays on "Loading the app...". This is so since PR #351 (`39f4f621`). The file `indicatorAlertContracts.ts` lands in a part of the program that runs too late. The owner's portable build of 24 December 2026, 16:56, holds the same files. The build before it, `EOD Chart Portable OLD-20261224-130113`, does not have the fault. For the test, one rule for the build kept that file in the right part; `vite.config.mts` is not changed. The repair needs a pull request of its own, before the next portable build.
+A build of `main @ 5bc5bc5d` does not start: it stays on "Loading the app...". This is so since PR #351 (`39f4f621`). The file `indicatorAlertContracts.ts` lands in a part of the program that runs too late. The owner's portable build of 24 December 2026, 16:56, holds the same files. The build before it, `EOD Chart Portable OLD-20261224-130113`, does not have the fault. For the test, one rule for the build kept that file in the right part; `vite.config.mts` is not changed. Repaired later the same day in [PR #357](https://github.com/dhamnaik-lab/Eod-Charting-Platform/pull/357). `main` with that repair was merged into this branch.
