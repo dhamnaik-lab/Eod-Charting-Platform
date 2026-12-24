@@ -1,6 +1,6 @@
 # Live drawings let the user's drawings through, and the Width field is free — 24 December 2026 IST
 
-Branch `claude/practical-davinci-5038a9`, from `main @ 60282e31`. In [PR #360](https://github.com/dhamnaik-lab/Eod-Charting-Platform/pull/360), not merged when this was written and not tested in the application. TypeScript only. It repairs faults 1 and 2 of the 15 checks in the application (build `20261224.185110`, [PR #359](https://github.com/dhamnaik-lab/Eod-Charting-Platform/pull/359)), and the same fault as 1 in the preview of Auto Draw, which was found while repairing it.
+Branch `claude/practical-davinci-5038a9`, from `main @ 60282e31`. In [PR #360](https://github.com/dhamnaik-lab/Eod-Charting-Platform/pull/360), merged on `main @ fff733d3` and [tested in the application](2026-12-24_IST_MERGED_BUILD_APP_TEST_RESULTS.md). TypeScript only. It repairs faults 1 and 2 of the 15 checks in the application (build `20261224.185110`, [PR #359](https://github.com/dhamnaik-lab/Eod-Charting-Platform/pull/359)), and the same fault as 1 in the preview of Auto Draw, which was found while repairing it.
 
 ## What was wrong
 
@@ -51,6 +51,8 @@ Backups, in the worktree `.claude/worktrees/rights-step-3-complete-notice-7d7be5
 - Not run: the application, a build, Rust checks (no Rust file changed).
 
 ## Windows checks
+
+All five pass in build `20261224.222935`, see the [results](2026-12-24_IST_MERGED_BUILD_APP_TEST_RESULTS.md).
 
 1. Switch on Chart Patterns with all patterns and History. Draw a trend line across a live Rectangle. Click it at several places, also on a level line of the Rectangle. Expect your line to be selected. Drag it. Expect the line to move, not the chart.
 2. Click a map marker (◆) away from your drawings. Expect its pattern to be shown.

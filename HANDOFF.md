@@ -1,17 +1,16 @@
 ## Scanner: alerts from the live scan — 24 December 2026 IST
 
-- **Resume point:** part 8 is built in the worktree `.claude/worktrees/scanner-slice-a-layout-46b439`, branch `claude/blissful-goldwasser-290710`, from `main @ 5bc5bc5d`. Tested in the application with a replay. In [PR #356](https://github.com/dhamnaik-lab/Eod-Charting-Platform/pull/356), not merged when this was written. Full details: [change record](docs/changes/2026-12-24_IST_SCN_INTRADAY_ALERTS.md) and [plan](docs/plans/2026-12-24_IST_SCANNER_REMAINING_WORK_PLAN.md).
+- **Resume point:** part 8 is merged on `main @ 50365b77` ([PR #356](https://github.com/dhamnaik-lab/Eod-Charting-Platform/pull/356), 24 December 2026) and tested in the application with a replay, before the merge and in build `20261224.222935` ([results](docs/changes/2026-12-24_IST_MERGED_BUILD_APP_TEST_RESULTS.md)). Full details: [change record](docs/changes/2026-12-24_IST_SCN_INTRADAY_ALERTS.md) and [plan](docs/plans/2026-12-24_IST_SCANNER_REMAINING_WORK_PLAN.md).
 - **Changed:** the Scanner's section Intraday has a view Alerts. A new match of the live scan gives one alert, which stays in a history of its own and is not given again. Off until the user turns it on. Daily alerts are not changed. TypeScript only.
 - **Affected paths:** `src/features/alerts/intradayAlerts.ts` and `intradayAlertStore.ts`, `src/components/IntradayAlertsPanel.tsx` and `scannerIntradayStyles.ts` (new), `src/components/ScannerIntradaySection.tsx`, `src/features/scanner/intradayScan.ts` and `intradayScanStore.ts`, `src/RootApp.tsx`, `src/features/app/menuCommandRouter.ts` and their tests.
 - **Checks:** renderer typecheck PASS; 37 new tests PASS, with made-up data. After `main @ fff733d3` was merged into the branch, the whole renderer suite PASS (4,169 tests, 1 skipped; two files needed a longer time limit on a busy PC). All five checks in the application PASS after one repair (an alert could be missing in the settings file).
-- **Backup (in that worktree's `backups`):** `pre_opencode_changes_20261224_170127_scanner_intraday_alerts`. Before `main` was merged in, in the worktree `.claude/worktrees/rights-step-3-complete-notice-7d7be5/backups`: `pre_opencode_changes_20261224_204013_pr356-merge-main`.
-- **Remaining:** the owner merges the pull request; a broker feed later.
-- **Build:** `main` starts again since [PR #357](https://github.com/dhamnaik-lab/Eod-Charting-Platform/pull/357), and this branch holds that repair since `main` was merged into it.
+- **Backup (in the worktree `.claude/worktrees/scanner-slice-a-layout-46b439/backups`):** `pre_opencode_changes_20261224_170127_scanner_intraday_alerts`. Before `main` was merged in, in the worktree `.claude/worktrees/rights-step-3-complete-notice-7d7be5/backups`: `pre_opencode_changes_20261224_204013_pr356-merge-main`.
+- **Remaining:** a check with a broker feed, later. Withdrawn alerts and alerts for watchlists were tested with made-up data only.
 
 ## Charts: 15 checks in the application — 24 December 2026 IST
 
 - **Resume point:** [PR #351](https://github.com/dhamnaik-lab/Eod-Charting-Platform/pull/351), [PR #353](https://github.com/dhamnaik-lab/Eod-Charting-Platform/pull/353) and [PR #354](https://github.com/dhamnaik-lab/Eod-Charting-Platform/pull/354) are merged and pass all 15 checks in the application, build `20261224.185110`, on the actual profile. Full details: [results](docs/changes/2026-12-24_IST_CHARTS_APP_TEST_RESULTS.md).
-- **Remaining:** nothing for these three. Found and not changed: live boxes of Chart Patterns lie over the user's drawings, the Width field in Drawing Properties is covered, and the synced crosshair shows only with the Crosshair tool. Ask the owner first.
+- **Remaining:** nothing for these three. Found and not changed: the synced crosshair shows only with the Crosshair tool. Ask the owner first. The two other faults, live boxes over the user's drawings and the covered Width field, are repaired in [PR #360](https://github.com/dhamnaik-lab/Eod-Charting-Platform/pull/360).
 - **Backup (in the worktree `.claude/worktrees/eod-charting-ca-windows-acceptance-103338/backups`):** `pre_opencode_changes_20261224_192134_charts-app-test-results`.
 
 ## CI: a check that the built page loads — 24 December 2026 IST
@@ -25,12 +24,12 @@
 
 ## Charts: live drawings let the user's drawings through, and the Width field is free — 24 December 2026 IST
 
-- **Resume point:** on the branch `claude/practical-davinci-5038a9`, from `main @ 60282e31`; in [PR #360](https://github.com/dhamnaik-lab/Eod-Charting-Platform/pull/360), not merged when this was written. Full details: [change record](docs/changes/2026-12-24_IST_LIVE_DRAWINGS_AND_WIDTH_FIELD.md).
+- **Resume point:** merged on `main @ fff733d3` ([PR #360](https://github.com/dhamnaik-lab/Eod-Charting-Platform/pull/360), 24 December 2026) and tested in the application, build `20261224.222935` ([results](docs/changes/2026-12-24_IST_MERGED_BUILD_APP_TEST_RESULTS.md)). Full details: [change record](docs/changes/2026-12-24_IST_LIVE_DRAWINGS_AND_WIDTH_FIELD.md).
 - **Changed:** a drawing of the user under the pointer wins over every live drawing of the Scanner and Chart Patterns, also boxes, level lines, labels and map markers, and over the preview of Auto Draw. In Drawing Properties, the colour button no longer covers the Width field.
 - **Affected paths:** `src/engine/` (`ChartEngine.ts`, `ScannerLabelLayout.ts`), `src/components/ChartDrawingPropertiesDialog.tsx` and their tests.
 - **Checks:** typecheck PASS; whole renderer suite PASS (4,132 tests, 1 skipped), after two tests in `src/plugins/india-bhavcopy/plugin.test.ts` ran out of time on a busy PC and passed when run again; the window was looked at on a test page in a browser.
 - **Backups (in the worktree `.claude/worktrees/rights-step-3-complete-notice-7d7be5/backups`):** `pre_opencode_changes_20261224_194449_live-drawing-hit-and-width-field` and `pre_opencode_changes_20261224_195459_autodraw-preview-hit`.
-- **Remaining:** merge, a rebuild, and the five Windows checks in the change record.
+- **Remaining:** nothing; the five Windows checks [pass](docs/changes/2026-12-24_IST_MERGED_BUILD_APP_TEST_RESULTS.md).
 
 ## Build: the built application starts again — 24 December 2026 IST
 
