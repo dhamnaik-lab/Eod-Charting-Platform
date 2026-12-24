@@ -55,6 +55,7 @@ Backup, in the worktree `.claude/worktrees/eod-charting-review-a3a4ec/backups`: 
 - `npm run typecheck:renderer`: PASS.
 - Whole renderer test suite after step 0.7, in four parts: PASS (3,932 tests, 1 skipped). Five of the new Historical Volatility tests fail on the old formula, as they should.
 - Whole renderer test suite before step 0.6, in two halves: second half PASS (1,766 tests); first half 1 test failed, see above. The first half again, in three parts: PASS (2,155 tests, 1 skipped).
+- GitHub, "Renderer tests, typecheck, build" on `2ca021bd`: PASS.
 - The settings window was looked at as a still page. The filter buttons were not clicked.
 - Not run: the application, a build, Rust checks (no Rust file changed).
 
