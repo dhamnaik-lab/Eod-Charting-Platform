@@ -6,6 +6,7 @@ export type DrawingToolGroupId =
   | 'pitchforks'
   | 'fibonacciGann'
   | 'shapes'
+  | 'patterns'
   | 'measureProjection'
   | 'positions'
   | 'arrowsMarkers'
@@ -80,6 +81,12 @@ export const DRAWING_TOOL_GROUPS: readonly DrawingToolGroupDefinition[] = [
     title: 'Shapes',
     defaultToolId: 'rect',
     toolIds: ['rect', 'rotatedRect', 'circle', 'ellipse', 'triangle', 'arc'],
+  },
+  {
+    id: 'patterns',
+    title: 'Patterns',
+    defaultToolId: 'xabcdPattern',
+    toolIds: ['xabcdPattern', 'abcdPattern', 'elliottImpulse', 'elliottCorrection'],
   },
   {
     id: 'measureProjection',

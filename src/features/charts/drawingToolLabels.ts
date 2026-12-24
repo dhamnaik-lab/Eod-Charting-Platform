@@ -83,6 +83,20 @@ export function getDrawingToolLabel(tool: DrawingTool): string {
       return 'Short Position';
     case 'projection':
       return 'Projection';
+    case 'xabcdPattern':
+      return 'XABCD Pattern';
+    case 'abcdPattern':
+      return 'ABCD Pattern';
+    case 'headAndShouldersPattern':
+      return 'Head and Shoulders';
+    case 'doubleTopBottomPattern':
+      return 'Double Top / Bottom';
+    case 'tripleTopBottomPattern':
+      return 'Triple Top / Bottom';
+    case 'elliottImpulse':
+      return 'Elliott Impulse';
+    case 'elliottCorrection':
+      return 'Elliott Correction';
     case 'ray':
       return 'Ray';
     case 'arrow':
