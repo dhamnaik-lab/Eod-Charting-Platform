@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { loadSourceFunctions } from '@/components/__tests__/scannerDrawingTestHarness';
 import { chartPatternScannerDefinitions, runChartPatternScanner } from '@/features/chartPatterns';
 import { buildKeptPatternDrawings, buildReversalShapeAnchors } from '@/features/chartPatterns/patternToDrawings';
+import * as patternGeometry from '@/engine/DrawingPatternGeometry';
 import type { ChartDrawing, OHLCBar } from '@/engine/types';
 import type { ChartPatternGeometry } from '@/features/chartPatterns/types';
 import type { EodBar } from '@/features/scanner/types';
@@ -120,6 +121,12 @@ describe('WM01: filled W / M for Double and Triple Tops and Bottoms', () => {
     expect(simple(shape.anchors)).toEqual(simple(buildReversalShapeAnchors(bars, wGeometry, dateAt(23))!.anchors));
   });
 
+  it('locks every drawing of the live overlay, so the mouse cannot move it (plan step 0.5)', () => {
+    const drawings = canvas.buildScannerOverlayDrawings(overlayOf(wGeometry, dateAt(23)), instrument, bars) as ChartDrawing[];
+    expect(drawings.length).toBeGreaterThan(0);
+    expect(drawings.every((drawing) => drawing.locked === true && drawing.id.startsWith('scanner-overlay:'))).toBe(true);
+  });
+
   it('keeps the W as one editable drawing with its label, and no box', () => {
     const kept = buildKeptPatternDrawings(
       { date: dateAt(23), direction: 'bullish', levels: [{ label: 'Neckline', value: 109 }], geometry: wGeometry, scannerName: 'Double Bottom' },
@@ -160,7 +167,8 @@ describe('WM01: filled W / M for Double and Triple Tops and Bottoms', () => {
     const segments: Array<{ start: { x: number; y: number }; end: { x: number; y: number } }> = [];
     let fills = 0;
     const fillAlphas: number[] = [];
-    const renderer = loadSourceFunctions('src/engine/Renderer.ts', ['drawReversalShapePattern', 'toMultiAnchorPixels'], {
+    const renderer = loadSourceFunctions('src/engine/Renderer.ts', ['drawReversalShapePattern', 'fillPatternArea', 'toMultiAnchorPixels'], {
+      ...patternGeometry,
       resolveDrawingLinePresentationForSlot: () => ({ color: '#0f0' }),
       resolveDrawingFillPresentationForSlot: () => ({ visible: true, opacity: 0.1, color: 'rgba(0,255,0,0.1)' }),
       strokeDrawingPathWithPresentation: (_ctx: unknown, _style: unknown, build: () => void) => build(),

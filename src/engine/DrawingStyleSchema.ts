@@ -441,10 +441,11 @@ const schemas: Record<DrawingKind, DrawingStyleSchema> = {
     { supportsLabelStyle: true },
   ),
   measure: baseSchema('measure', 'two-anchor', [slot('primary', 'Measure')], [fill('range', 'Range Fill')], { supportsLabelStyle: true }),
+  // Only XABCD has labels that follow the font size; the point letters have a fixed size.
   xabcdPattern: baseSchema(
     'xabcdPattern',
     'multi-anchor',
-    [slot('outline', 'Pattern Lines', 'primary'), slot('ratios', 'Ratio Labels', 'secondary')],
+    [slot('outline', 'Pattern Lines', 'primary'), slot('ratios', 'Ratio Labels', 'secondary', { defaultLineStyle: 'dotted' })],
     [fill('pattern', 'Pattern Fill', { defaultVisible: true, defaultOpacity: 0.12 })],
     { supportsLabelStyle: true },
   ),
@@ -452,43 +453,34 @@ const schemas: Record<DrawingKind, DrawingStyleSchema> = {
     'abcdPattern',
     'multi-anchor',
     [slot('outline', 'Pattern Lines', 'primary')],
-    [],
-    { supportsLabelStyle: true },
   ),
   headAndShouldersPattern: baseSchema(
     'headAndShouldersPattern',
     'multi-anchor',
     [slot('outline', 'Pattern Lines', 'primary'), slot('neckline', 'Neckline', 'secondary', { defaultLineStyle: 'dashed' })],
     [fill('shoulders', 'Shoulders Fill', { defaultVisible: true, defaultOpacity: 0.10 })],
-    { supportsLabelStyle: true },
   ),
   doubleTopBottomPattern: baseSchema(
     'doubleTopBottomPattern',
     'multi-anchor',
     [slot('outline', 'Pattern Lines', 'primary'), slot('neckline', 'Neckline', 'secondary', { defaultLineStyle: 'dashed' })],
     [fill('pattern', 'Pattern Fill', { defaultVisible: true, defaultOpacity: 0.10 })],
-    { supportsLabelStyle: true },
   ),
   tripleTopBottomPattern: baseSchema(
     'tripleTopBottomPattern',
     'multi-anchor',
     [slot('outline', 'Pattern Lines', 'primary'), slot('neckline', 'Neckline', 'secondary', { defaultLineStyle: 'dashed' })],
     [fill('pattern', 'Pattern Fill', { defaultVisible: true, defaultOpacity: 0.10 })],
-    { supportsLabelStyle: true },
   ),
   elliottImpulse: baseSchema(
     'elliottImpulse',
     'multi-anchor',
     [slot('outline', 'Wave Lines', 'primary')],
-    [],
-    { supportsLabelStyle: true },
   ),
   elliottCorrection: baseSchema(
     'elliottCorrection',
     'multi-anchor',
     [slot('outline', 'Wave Lines', 'primary')],
-    [],
-    { supportsLabelStyle: true },
   ),
 };
 
@@ -517,6 +509,13 @@ export const ADVANCED_DRAWING_STYLE_KINDS = [
   'gann',
   'longPosition',
   'shortPosition',
+  'xabcdPattern',
+  'abcdPattern',
+  'headAndShouldersPattern',
+  'doubleTopBottomPattern',
+  'tripleTopBottomPattern',
+  'elliottImpulse',
+  'elliottCorrection',
 ] as const satisfies readonly DrawingKind[];
 
 export type AdvancedDrawingStyleKind = (typeof ADVANCED_DRAWING_STYLE_KINDS)[number];

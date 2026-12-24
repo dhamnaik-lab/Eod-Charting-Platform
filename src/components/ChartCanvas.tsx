@@ -5,6 +5,7 @@ import { isIntradayChartTimeframe } from '@/engine/chartTimeframeKind';
 import { anchorBarsMark } from '@/engine/drawingAnchorBars';
 import type { ChartTimeframe } from '@/engine/types';
 import {
+  applyAnchorCoordinates,
   crosshairTimeOfBar,
   drawingRemapOptionsForExchange,
   findCrosshairBarIndex,
@@ -24,6 +25,7 @@ import {
 import { getAllowedFutureBars } from '@/engine/ScaleManager';
 import { createDrawingPresentationDraft, isAdvancedDrawingStyleKind } from '@/engine/DrawingStyleSchema';
 import { normalizePositionAnchors } from '@/engine/DrawingD3CGeometry';
+import { isPatternDrawing } from '@/engine/DrawingPatternGeometry';
 import { normalizeFibonacciDrawing, getNormalizedFibonacciSettings } from '@/engine/DrawingFibonacciMigration';
 import {
   drawingSupportsExtension,
@@ -1904,20 +1906,12 @@ export function ChartCanvas({
         price: Number(anchor.price),
       }));
       if (nextAnchors.some((anchor) => !Number.isFinite(anchor.barIndex) || !Number.isFinite(anchor.price))) return;
-      const anchors = nextAnchors.map((anchor, index) => {
-        const barIndex = clampBarIndex(anchor.barIndex);
-        return {
-          ...drawing.anchors[index],
-          barIndex,
-          price: anchor.price,
-          timestamp: bars[barIndex]?.timestamp,
-          renkoAnchor: undefined,
-        };
-      });
       const updatedDrawing: ChartDrawing = {
         ...drawing,
         ...sharedProperties,
-        anchors,
+        anchors: applyAnchorCoordinates(drawing.anchors, nextAnchors, bars),
+        // The times above come from the bars shown now, so the note of which bars they came from does too.
+        ...(isPatternDrawing(drawing) ? anchorBarsMark(bars) : {}),
       };
       updateDrawing(updatedDrawing);
       scheduleDrawingAlertGeometrySync(updatedDrawing);

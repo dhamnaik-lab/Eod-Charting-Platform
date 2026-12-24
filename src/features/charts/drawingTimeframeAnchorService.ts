@@ -1,5 +1,5 @@
 import { isIntradayBarSeries } from '@/engine/drawingAnchorBars';
-import type { ChartDrawing, OHLCBar } from '@/engine/types';
+import type { ChartDrawing, DrawingAnchor, OHLCBar } from '@/engine/types';
 import { tradingDay } from '@/features/intraday/intradayTime';
 import { intradaySettingsForExchange, pcUtcOffsetMinutesNow } from '@/features/intraday/intradayViewSettings';
 
@@ -43,6 +43,24 @@ export function getDrawingAnchorTimestamp(
   if (!bars.length) return undefined;
   const bar = bars[clampIndex(index, bars)];
   return Number.isFinite(bar?.timestamp) ? bar.timestamp : undefined;
+}
+
+/**
+ * The points of a drawing after its coordinates were saved in Drawing Properties, with the
+ * times of the bars they are on now. A new bar number is kept within the bars. A point whose
+ * bar was not changed stays where it is, also when that is ahead of the last bar (the Target
+ * and Stop of a Head and Shoulders).
+ */
+export function applyAnchorCoordinates(
+  anchors: readonly DrawingAnchor[],
+  coordinates: ReadonlyArray<{ barIndex: number; price: number }>,
+  bars: readonly OHLCBar[],
+): DrawingAnchor[] {
+  return anchors.map((anchor, index) => {
+    const { barIndex: typedIndex, price } = coordinates[index];
+    const barIndex = typedIndex === anchor.barIndex ? typedIndex : clampIndex(typedIndex, bars);
+    return { ...anchor, barIndex, price, timestamp: bars[barIndex]?.timestamp, renkoAnchor: undefined };
+  });
 }
 
 /** The last bar that starts at or before the time, or -1 when every bar starts after it. */
