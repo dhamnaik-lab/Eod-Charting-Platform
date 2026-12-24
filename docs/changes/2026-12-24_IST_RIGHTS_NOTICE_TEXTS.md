@@ -77,7 +77,7 @@ Load & Validate took 4 minutes 41 seconds.
 
 **Not tested in the application:** the revoke texts, the text for a missing company reason, and the reason field of "No official proof available" in a narrower window. They are covered by the automated tests only.
 
-**One text is still unclear.** Before Complete this notice is chosen for the first time, Details says "3IINFOLTD is waiting for a check" and "Review again when: Official terms available". It should say that the terms are needed and name the button. The text was like this before and was not one of the 12.
+**One text was still unclear and is corrected on the branch `claude/rights-notice-texts-app-test`, not built yet.** Before Complete this notice is chosen for the first time, Details said "3IINFOLTD is waiting for a check" and "Review again when: Official terms available". It now says "3IINFOLTD needs complete rights terms." and "Choose Complete this notice." (`guidedException.ts`, `corporateActionLater.ts`, with a test; typecheck PASS, 763 renderer tests passed). Notices that the form refuses, for example rights with warrants, keep the old text. Backup: `pre_opencode_changes_20261224_132401_rights_first_text`.
 
 Evidence: `E:\TA Projects\EOD Charting Platform\tmp\fixtures\rights-notice-texts-app-test-20261224.130120\` (`screens`, `state`, `tools`) and the build log in `rights-notice-texts-build-20261224` beside it.
 

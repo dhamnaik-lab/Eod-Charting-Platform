@@ -5,7 +5,7 @@
 - **Affected paths:** `src/plugins/india-ca/`, `src/components/Toolbar.tsx`, `src/store/chartStore.ts`, `src/features/charts/adjustmentKinds.ts`, `crates/eod-plugin-india-ca/src/rights_approval.rs`, and their tests.
 - **Checks:** Rustfmt PASS; India plugin 162 tests passed; typecheck PASS; renderer 762 and 990 tests passed; the form was checked in a browser with invented data.
 - **Backups (in that worktree's `backups`):** `pre_opencode_changes_20261224_121757_rights_notice_texts` and `pre_opencode_changes_20261224_122253_rights_notice_texts_added_scope`.
-- **Remaining:** one unclear text in Details before the form is opened for the first time, see the change record.
+- **Remaining:** one more text (Details before the form is opened for the first time) is corrected on the branch `claude/rights-notice-texts-app-test`, not merged and not built.
 
 ## Corporate Actions: finish a rights notice in Details — 24 December 2026 IST
 

@@ -350,6 +350,18 @@ describe('one answer in Details', () => {
     expect(technical).toContain('Possible matches, not confirmed');
   });
 
+  it('names the button before the notice was judged, but not for a kind the form refuses', () => {
+    const listed = { cashAmount: null, message: 'Verified EOD-implied rights adjustment factor ×1.05 from cum-close 1 to ex-open 1.',
+      decision: { ...decision!, outcome: 'DEFERRED', primaryReason: 'RIGHTS_TERMS' } } as Partial<CorporateActionImportRow>;
+    expect(guidedException(row(listed))).toMatchObject({ situation: 'RIGHTS_TERMS', title: 'FIXCO needs complete rights terms.',
+      nextStep: 'Choose Complete this notice.' });
+    const { shown } = parts(row(listed), false);
+    expect(shown).not.toContain('waiting for a check');
+    expect(shown).not.toContain('Review again when');
+    expect(guidedException(row({ ...listed, purposeRaw: 'Rights 3:7 With 6 Warrants For 50 Equity Shares' })).nextStep)
+      .not.toContain('Complete this notice');
+  });
+
   it('still explains a notice that was not judged when there is no guided panel', () => {
     const html = renderToStaticMarkup(<ImportDecisionDetails row={row({ decision })} ready={false} />);
     expect(html.split('<details')[0]).toContain('Current validation required');

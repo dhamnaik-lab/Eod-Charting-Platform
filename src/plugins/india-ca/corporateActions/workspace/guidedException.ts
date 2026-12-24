@@ -4,6 +4,7 @@
 // decides eligibility and never approves.
 import type { AdjustedEodCoverage, CorporateActionImportRow } from '@/platform';
 import { savedImportDecision } from '../legacy/corporateActionAllTypeReadinessSummary';
+import { deferredCorporateActionReason, RIGHTS_TERMS_NEEDED } from '../legacy/corporateActionLater';
 import { isOpenRightsNotice } from './rightsCompletion';
 
 export type GuidedAction =
@@ -306,6 +307,18 @@ export function guidedException(row: CorporateActionImportRow, context: GuidedCo
       blocker: null,
       nextStep: 'Nothing is needed.',
       actions: ['VIEW_OFFICIAL_EVIDENCE'],
+    };
+  }
+
+  // A list read does not judge a rights notice yet. Name the button, unless the form refuses this kind of notice.
+  if (isOpenRightsNotice(row) && decision?.primaryReason === 'RIGHTS_TERMS'
+    && deferredCorporateActionReason(row) === RIGHTS_TERMS_NEEDED) {
+    return {
+      ...base, situation: 'RIGHTS_TERMS',
+      title: `${who} needs complete rights terms.`,
+      blocker: 'The official ratio and the full issue price are still needed.',
+      nextStep: 'Choose Complete this notice.',
+      actions: ['VIEW_OFFICIAL_EVIDENCE', 'RETRY_VERIFICATION'],
     };
   }
 
