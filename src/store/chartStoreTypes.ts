@@ -138,7 +138,7 @@ export interface ChartTabState {
   drawings: ChartDrawing[];
   drawingScopes: ChartDrawingScopes;
   selectedDrawingId: string | null;
-  /** The changes to drawings that Undo and Redo walk through. In memory only, never saved. */
+  /** The changes to drawings and indicators that Undo and Redo walk through. In memory only, never saved. */
   history?: ChartHistory;
   indicatorPaneHeight: number;
   indicatorPaneHeights: IndicatorPaneHeights;
@@ -285,7 +285,7 @@ export interface ChartStoreState {
   toggleDrawingLock: (drawingId?: string | null) => void;
   deleteSelectedDrawing: (step?: DrawingStepOptions) => void;
   clearDrawings: () => void;
-  /** Takes back the last change to a drawing on the active chart. */
+  /** Takes back the last change to a drawing or an indicator on the active chart. */
   undoChartChange: () => void;
   /** Brings back the change that was taken back last on the active chart. */
   redoChartChange: () => void;

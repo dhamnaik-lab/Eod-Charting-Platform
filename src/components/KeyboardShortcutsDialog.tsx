@@ -29,7 +29,7 @@ const WORKSPACE_SHORTCUTS: ShortcutItem[] = [
 const CHART_SHORTCUTS: ShortcutItem[] = [
   {
     keys: 'Ctrl+Z',
-    action: 'Undo the last change to a drawing',
+    action: 'Undo the last change to a drawing or an indicator',
     note: 'Works in the whole main window, except while typing or in a separate window.',
   },
   {

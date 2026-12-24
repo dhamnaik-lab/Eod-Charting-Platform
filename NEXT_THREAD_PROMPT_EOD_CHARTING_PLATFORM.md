@@ -1,8 +1,8 @@
 ## Charts: undo and redo — 24 December 2026 IST
 
-- **Completed:** [design](docs/plans/2026-12-24_IST_UNDO_REDO_DESIGN.md) approved; step 1, drawings ([change record](docs/changes/2026-12-24_IST_UNDO_REDO_STEP1_DRAWINGS.md)), and step 2, alerts that follow their drawings ([change record](docs/changes/2026-12-24_IST_UNDO_REDO_STEP2_ALERTS.md)), in [PR #361](https://github.com/dhamnaik-lab/Eod-Charting-Platform/pull/361), not merged when this was written and not tested in the application.
+- **Completed:** [design](docs/plans/2026-12-24_IST_UNDO_REDO_DESIGN.md) approved; step 1, drawings ([change record](docs/changes/2026-12-24_IST_UNDO_REDO_STEP1_DRAWINGS.md)), and step 2, alerts that follow their drawings ([change record](docs/changes/2026-12-24_IST_UNDO_REDO_STEP2_ALERTS.md)), merged in [PR #361](https://github.com/dhamnaik-lab/Eod-Charting-Platform/pull/361); step 3, indicators ([change record](docs/changes/2026-12-24_IST_UNDO_REDO_STEP3_INDICATORS.md)), built with tests, not committed when this was written. None of the three is tested in the application.
 - **Running:** nothing.
-- **Next:** the owner merges the pull request and rebuilds, and the checks in both change records. Then step 3, indicators, after the owner's approval.
+- **Next:** commit and pull request for step 3, a rebuild by the owner, and the checks in the three change records.
 
 ## Charts: Advanced Charting plan — 24 December 2026 IST
 
