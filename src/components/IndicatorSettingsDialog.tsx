@@ -5,6 +5,14 @@ import type { IndicatorPaneScaleStatus } from '@/features/charts/indicatorPaneSc
 import { getIndicatorNumericInputErrors, validateIndicatorNumericInput } from '@/indicators/indicatorNumericInputValidation';
 import { getIndicatorCatalogItemByKind } from '@/indicators/catalog';
 import { SUPPORTED_PATTERNS } from '@/engine/Patterns';
+import {
+  defaultPatternIds,
+  PATTERN_DIRECTION_FILTERS,
+  patternsForDirection,
+  setPatternsTicked,
+  withDrawnPatternIds,
+  type PatternDirectionFilter,
+} from '@/features/candlestick/candlestickSelection';
 import { getModalTabWrapTarget } from '@/features/app/modalFocusNavigation';
 import { hasUnsavedIndicatorSettingsChanges } from '@/features/app/indicatorSettingsDraftGuard';
 import { useDraggableFloatingWindow } from './common/useDraggableFloatingWindow';
@@ -38,11 +46,11 @@ export function keepEditingFocusTarget<T>(closeButton: T | null, panel: T | null
 }
 
 export function IndicatorSettingsDialog({ indicator, allIndicators = [], sourceBars = [], scaleMode, onSave, onRemove, onClose, embedded = false, closeRequestRef }: IndicatorSettingsDialogProps) {
-  const [draft, setDraft] = useState<OverlayIndicator>(() => cloneIndicator(indicator));
+  const [draft, setDraft] = useState<OverlayIndicator>(() => createDraft(indicator));
   const [activeTab, setActiveTab] = useState<IndicatorSettingsTab>('inputs');
   const [numericTextOverrides, setNumericTextOverrides] = useState<Record<string, string>>({});
   const [discardRequested, setDiscardRequested] = useState(false);
-  const originalDraftRef = useRef<OverlayIndicator>(cloneIndicator(indicator));
+  const originalDraftRef = useRef<OverlayIndicator>(createDraft(indicator));
   const dialogRef = useRef<HTMLDivElement>(null);
   const closeButtonRef = useRef<HTMLButtonElement>(null);
   const keepEditingButtonRef = useRef<HTMLButtonElement>(null);
@@ -87,8 +95,8 @@ export function IndicatorSettingsDialog({ indicator, allIndicators = [], sourceB
 
   // Reset draft when a different indicator is opened while this component stays mounted
   useEffect(() => {
-    originalDraftRef.current = cloneIndicator(indicator);
-    setDraft(cloneIndicator(indicator));
+    originalDraftRef.current = createDraft(indicator);
+    setDraft(createDraft(indicator));
     setActiveTab('inputs');
     setNumericTextOverrides({});
     setDiscardRequested(false);
@@ -1411,6 +1419,12 @@ function renderSchemaField(
   );
 }
 
+const PATTERN_FIELD_CATEGORIES: { id: 'single' | 'double' | 'multi'; label: string }[] = [
+  { id: 'single', label: 'Single-Candle Patterns' },
+  { id: 'double', label: 'Two-Candle Patterns' },
+  { id: 'multi', label: 'Multi-Candle Patterns' },
+];
+
 function PatternField({
   draft,
   setDraft,
@@ -1418,99 +1432,100 @@ function PatternField({
   draft: OverlayIndicator;
   setDraft: Dispatch<SetStateAction<OverlayIndicator>>;
 }) {
+  const [direction, setDirection] = useState<PatternDirectionFilter>('all');
   const selectedPatterns =
     'patterns' in draft && Array.isArray(draft.patterns) ? draft.patterns : [];
+  const shownPatterns = patternsForDirection(direction);
 
-  const togglePattern = (id: string) => {
+  const updatePatterns = (change: (current: string[]) => string[]) => {
     setDraft((state) => {
-      const currentPatterns =
-        'patterns' in state && Array.isArray(state.patterns) ? state.patterns : [];
-      const patterns = currentPatterns.includes(id)
-        ? currentPatterns.filter((pattern) => pattern !== id)
-        : [...currentPatterns, id];
-      return { ...state, patterns } as OverlayIndicator;
+      const current = 'patterns' in state && Array.isArray(state.patterns) ? state.patterns : [];
+      return { ...state, patterns: change(current) } as OverlayIndicator;
     });
   };
-
-  const setCategoryPatterns = (category: 'single' | 'double' | 'multi', selectAll: boolean) => {
-    const categoryIds = SUPPORTED_PATTERNS.filter((p) => p.category === category).map((p) => p.id);
-    setDraft((state) => {
-      const current = new Set('patterns' in state && Array.isArray(state.patterns) ? state.patterns : []);
-      for (const id of categoryIds) {
-        if (selectAll) {
-          current.add(id);
-        } else {
-          current.delete(id);
-        }
-      }
-      return { ...state, patterns: Array.from(current) } as OverlayIndicator;
-    });
-  };
-
-  const categories: { id: 'single' | 'double' | 'multi'; label: string }[] = [
-    { id: 'single', label: 'Single-Candle Patterns' },
-    { id: 'double', label: 'Two-Candle Patterns' },
-    { id: 'multi', label: 'Multi-Candle Patterns' },
-  ];
 
   return (
-    <div style={patternListStyle}>
-      {categories.map((cat) => {
-        const catPatterns = SUPPORTED_PATTERNS.filter((p) => p.category === cat.id);
-        const selectedCount = catPatterns.filter((p) => selectedPatterns.includes(p.id)).length;
-        const allSelected = selectedCount === catPatterns.length;
-
-        return (
-          <div key={cat.id} style={{ marginBottom: 10 }}>
-            <div
-              style={{
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'space-between',
-                padding: '4px 0',
-                borderBottom: '1px solid var(--border2)',
-                marginBottom: 6,
-                fontWeight: 700,
-                fontSize: 11,
-                color: 'var(--text)',
-              }}
+    <div>
+      <div style={patternFilterRowStyle}>
+        <div role="group" aria-label="Show patterns by direction" style={{ display: 'flex', gap: 4 }}>
+          {PATTERN_DIRECTION_FILTERS.map((filter) => (
+            <button
+              key={filter.id}
+              type="button"
+              aria-pressed={direction === filter.id}
+              onClick={() => setDirection(filter.id)}
+              style={direction === filter.id ? activePatternFilterStyle : patternFilterStyle}
             >
-              <span>
-                {cat.label} ({selectedCount}/{catPatterns.length})
-              </span>
-              <div style={{ display: 'flex', gap: 6 }}>
+              {filter.label}
+            </button>
+          ))}
+        </div>
+        <button
+          type="button"
+          onClick={() => updatePatterns(() => defaultPatternIds())}
+          title="Tick the patterns a new indicator starts with, and clear the others"
+          style={patternLinkButtonStyle}
+        >
+          Use defaults
+        </button>
+      </div>
+      <div role="status" style={patternSummaryStyle}>
+        {selectedPatterns.length === 0
+          ? 'No pattern is ticked, so none is drawn.'
+          : `${selectedPatterns.length} of ${SUPPORTED_PATTERNS.length} patterns are drawn.`}
+      </div>
+      <div style={patternListStyle}>
+        {PATTERN_FIELD_CATEGORIES.map((cat) => {
+          const catPatterns = shownPatterns.filter((p) => p.category === cat.id);
+          if (catPatterns.length === 0) return null;
+          const selectedCount = catPatterns.filter((p) => selectedPatterns.includes(p.id)).length;
+          const allSelected = selectedCount === catPatterns.length;
+
+          return (
+            <div key={cat.id} style={{ marginBottom: 10 }}>
+              <div
+                style={{
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'space-between',
+                  padding: '4px 0',
+                  borderBottom: '1px solid var(--border2)',
+                  marginBottom: 6,
+                  fontWeight: 700,
+                  fontSize: 11,
+                  color: 'var(--text)',
+                }}
+              >
+                <span>
+                  {cat.label} ({selectedCount}/{catPatterns.length})
+                </span>
                 <button
                   type="button"
-                  onClick={() => setCategoryPatterns(cat.id, !allSelected)}
-                  style={{
-                    background: 'transparent',
-                    border: 'none',
-                    color: 'var(--accent-text)',
-                    fontSize: 10,
-                    cursor: 'pointer',
-                    padding: '2px 4px',
-                    textDecoration: 'underline',
-                  }}
+                  onClick={() => updatePatterns((current) => setPatternsTicked(current, catPatterns.map((p) => p.id), !allSelected))}
+                  style={patternLinkButtonStyle}
                 >
                   {allSelected ? 'Clear' : 'Select All'}
                 </button>
               </div>
+              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 4 }}>
+                {catPatterns.map((pattern) => (
+                  <label key={pattern.id} style={patternItemStyle}>
+                    <input
+                      type="checkbox"
+                      checked={selectedPatterns.includes(pattern.id)}
+                      onChange={(event) => {
+                        const ticked = event.target.checked;
+                        updatePatterns((current) => setPatternsTicked(current, [pattern.id], ticked));
+                      }}
+                    />
+                    <span title={pattern.tooltip}>{pattern.label}</span>
+                  </label>
+                ))}
+              </div>
             </div>
-            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 4 }}>
-              {catPatterns.map((pattern) => (
-                <label key={pattern.id} style={patternItemStyle}>
-                  <input
-                    type="checkbox"
-                    checked={selectedPatterns.includes(pattern.id)}
-                    onChange={() => togglePattern(pattern.id)}
-                  />
-                  <span title={pattern.tooltip}>{pattern.label}</span>
-                </label>
-              ))}
-            </div>
-          </div>
-        );
-      })}
+          );
+        })}
+      </div>
     </div>
   );
 }
@@ -1988,6 +2003,11 @@ function OpacityField({
   );
 }
 
+/** A copy to edit. A pattern list gets the names the tick boxes use, so opening it is not an edit. */
+function createDraft(indicator: OverlayIndicator): OverlayIndicator {
+  return withDrawnPatternIds(cloneIndicator(indicator));
+}
+
 function cloneIndicator(indicator: OverlayIndicator): OverlayIndicator {
   return JSON.parse(JSON.stringify(indicator)) as OverlayIndicator;
 }
@@ -2232,6 +2252,46 @@ const selectFieldStyle: React.CSSProperties = {
   color: 'var(--text)',
   padding: '0 8px',
   fontSize: 11,
+};
+
+const patternFilterRowStyle: React.CSSProperties = {
+  display: 'flex',
+  alignItems: 'center',
+  justifyContent: 'space-between',
+  gap: 8,
+};
+
+const patternFilterStyle: React.CSSProperties = {
+  background: 'var(--control-bg)',
+  border: '1px solid var(--border2)',
+  borderRadius: 4,
+  color: 'var(--text)',
+  fontSize: 11,
+  cursor: 'pointer',
+  padding: '3px 8px',
+};
+
+const activePatternFilterStyle: React.CSSProperties = {
+  ...patternFilterStyle,
+  borderColor: 'var(--accent)',
+  color: 'var(--accent-text)',
+  fontWeight: 700,
+};
+
+const patternLinkButtonStyle: React.CSSProperties = {
+  background: 'transparent',
+  border: 'none',
+  color: 'var(--accent-text)',
+  fontSize: 10,
+  cursor: 'pointer',
+  padding: '2px 4px',
+  textDecoration: 'underline',
+};
+
+const patternSummaryStyle: React.CSSProperties = {
+  color: 'var(--text-dim)',
+  fontSize: 11,
+  margin: '6px 0',
 };
 
 const patternListStyle: React.CSSProperties = {
