@@ -23,7 +23,7 @@ The live scanner is built in small parts:
 | --- | --- | --- |
 | 7a | Scan stored 5 and 15 minute bars in Rust: nine rules, closed bars only | Built, see the change record |
 | 10a | Scan again each time the live feed saves its ticks; show new and withdrawn results | Built on the replay feed, see the change record |
-| 7b | Scanner window: choose rules and time frame, results, Show on chart | Next |
+| 7b | Scanner window: choose rules and time frame, results, Show on chart | Built, see the [change record](../changes/2026-12-24_IST_SCN_INTRADAY_WINDOW.md); not tested in the application |
 | 8 | Alerts from these results, saved so that a restart does not repeat them | Then |
 | 7c | The existing candle and custom signal rules on intraday bars | Then |
 | 10b | Results on the bar that is still forming; load tests at 500 and 2,000 symbols | Later |
@@ -253,4 +253,4 @@ All were read on 24 December 2026. Many official pages carry no date.
 
 ## 10. Next step
 
-Part 7b, the Scanner window for the intraday and live scan. For the daily scanner, step 0a (Warnings tab) can be merged at any time.
+The checks of part 7b in the application, then part 8, alerts from intraday and live results. For the daily scanner, step 0a (Warnings tab) is merged.

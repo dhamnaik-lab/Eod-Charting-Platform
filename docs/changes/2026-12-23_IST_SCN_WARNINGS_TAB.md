@@ -1,6 +1,6 @@
 # Scanner: a Warnings section of its own — 23 December 2026 IST
 
-Branch `claude/scanner-warnings-tab`, in a pull request against `main`. Not merged, not tested in the application. The owner asked for it after an alert scan listed 69 warnings, of which one mattered.
+Merged on `main @ 0cfdf29e` ([PR #345](https://github.com/dhamnaik-lab/Eod-Charting-Platform/pull/345), 24 December 2026), from branch `claude/scanner-warnings-tab`. Tested in the application, see [Result](#result-in-the-application). The owner asked for it after an alert scan listed 69 warnings, of which one mattered.
 
 ## What changed
 
@@ -28,9 +28,19 @@ Backup, in the worktree `scanner-alert-status-signal-rerun-47e06a`: `backups/pre
 
 - Renderer typecheck: PASS.
 - Component, Scanner, signal and alert tests: PASS (125 files, 1,158 tests).
-- Not run: the full test suite, the application.
+- Not run: the full test suite.
+- After `main` was merged into the branch: typecheck PASS, and the same groups of tests PASS (128 files, 1,177 tests).
 
 ## Windows checks, on the database copy
 
 1. Run an alert scan on the NSE Symbol List with an enabled pattern stage alert. Expect "⚠ 1" on Alerts; it opens Warnings, with that alert under "Needs attention" and the short symbols in one closed line.
 2. Run Active Custom Signal Rules on the NSE Symbol List. Expect no button on Results, "Native scan:" without "(incomplete)", and NSE:ADD and NSE:DASRA under "For information".
+
+## Result in the application
+
+Run by Claude on 24 December 2026 in build `20261224.150348` from commit `5a4b5394`, on the actual database and the owner's normal profile, as the owner asked.
+
+1. PASS. The alert scan covered 3,522 symbols. "⚠ 1" opened Warnings with the pattern stage alert under "Needs attention", and 66 symbols with too few bars in one closed line.
+2. PASS. The signal scan covered 3,522 symbols with 2 matches, no button on Results and no "(incomplete)". NSE:ADD and NSE:DASRA were under "For information".
+
+The alert scan added 48 entries to the alert history.

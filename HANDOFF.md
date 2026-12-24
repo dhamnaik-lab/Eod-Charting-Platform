@@ -27,24 +27,33 @@
 - **Backup (in the worktree `.claude/worktrees/remove-entire-0e8ecf/backups`):** `pre_opencode_changes_20261224_005739_rights_terms_v2`.
 - **Remaining:** none. The three checks passed in the rebuilt application.
 
+## Scanner: the Intraday section, stored and live — 24 December 2026 IST
+
+- **Resume point:** part 7b is built in the worktree `.claude/worktrees/scanner-intraday-window`, branch `claude/scanner-intraday-window`, from `main @ 0cfdf29e`, in a pull request against `main`. Not merged, not tested in the application. Full details: [change record](docs/changes/2026-12-24_IST_SCN_INTRADAY_WINDOW.md) and [plan](docs/plans/2026-12-24_IST_SCANNER_REMAINING_WORK_PLAN.md).
+- **Changed:** a Scanner section that runs the intraday scan of stored bars and the live scan, keeps their results while the window is closed, and opens a match on its own 5 or 15 minute bar. TypeScript only.
+- **Affected paths:** `src/components/ScannerIntradaySection.tsx`, `src/features/scanner/intradayScan.ts` and `intradayScanStore.ts`, `src/features/charts/openIntradayMatch.ts` (new), `src/components/ScannerWindow.tsx`, `src/features/scanner/scannerWorkspace.ts`, `src/types/desktop.ts`, `src/platform/` and their tests.
+- **Checks:** renderer typecheck PASS; 52 new tests and the neighbouring groups PASS (222 files, 2,030 tests), with made-up data only.
+- **Backup (in that worktree's `backups`):** `pre_opencode_changes_20261224_154230_scanner_intraday_window`.
+- **Remaining acceptance:** the five checks in the application listed in the change record. They need a new build. Real broker data comes later.
+
 ## Scanner: intraday and live scan, backend part — 24 December 2026 IST
 
-- **Resume point:** built on branch `claude/scanner-intraday-live`, in a pull request against `main`. Not merged. Rust only, no window yet. Full details: [change record](docs/changes/2026-12-24_IST_SCN_INTRADAY_AND_LIVE_SCAN_CORE.md) and [plan](docs/plans/2026-12-24_IST_SCANNER_REMAINING_WORK_PLAN.md).
+- **Resume point:** merged on `main @ cd3487f6` ([PR #347](https://github.com/dhamnaik-lab/Eod-Charting-Platform/pull/347), 24 December 2026). Rust only; its window is part 7b, above. Full details: [change record](docs/changes/2026-12-24_IST_SCN_INTRADAY_AND_LIVE_SCAN_CORE.md) and [plan](docs/plans/2026-12-24_IST_SCANNER_REMAINING_WORK_PLAN.md).
 - **Owner's decision:** build the intraday and live scanner first, and test it with real data after a broker is connected. Until then, use made-up data and the replay feed.
 - **Changed:** nine intraday rules on stored 5 and 15 minute bars, and a live scan that repeats them after each save of the live feed and tells new and withdrawn matches.
 - **Affected paths:** `src-tauri-shell/src/database/intraday_scan*.rs` and `live_scan*.rs` (new), `live_feed_session.rs`, `live_feed_command.rs`, `intraday_symbols.rs`, `database.rs`, `main.rs`.
 - **Checks:** 25 new tests and 82 neighbouring tests PASS on made-up data; `cargo check` and Rustfmt PASS. In the other intraday tests only the known `CON` folder test fails.
 - **Backups (in the worktree `.claude/worktrees/quirky-golick-949d2e/backups`):** `pre_opencode_changes_20261224_010659_intraday_scan_core` and `..._012816_intraday_scan_docs`.
-- **Remaining acceptance:** a scan and a replay in the application once part 7b gives it a window; a broker feed later.
+- **Remaining acceptance:** a scan and a replay in the application, together with part 7b; a broker feed later.
 
 ## Scanner: a Warnings section of its own — 23 December 2026 IST
 
-- **Resume point:** implemented on branch `claude/scanner-warnings-tab`, in a pull request against `main`. Not merged, not tested in the application. Full details: [change record](docs/changes/2026-12-23_IST_SCN_WARNINGS_TAB.md).
+- **Resume point:** merged on `main @ 0cfdf29e` ([PR #345](https://github.com/dhamnaik-lab/Eod-Charting-Platform/pull/345), 24 December 2026) and tested in the application, build `20261224.150348`. Full details: [change record](docs/changes/2026-12-23_IST_SCN_WARNINGS_TAB.md).
 - **Changed:** the data warnings moved from Results and Alerts to a section of their own, with what needs attention first and the rest grouped and closed. Too few bars no longer makes a native scan "(incomplete)".
 - **Affected paths:** `src/features/scanner/scanWarnings.ts`, `src/components/ScannerWarningsSection.tsx`, `src/components/ScannerWindow.tsx`, `src/features/scanner/scannerWorkspace.ts`, `src/features/scanner/nativeScannerRun.ts` and their tests.
 - **Checks:** renderer typecheck PASS; focused tests PASS (125 files, 1,158 tests).
 - **Backup (in the worktree `scanner-alert-status-signal-rerun-47e06a`):** `pre_opencode_changes_20261223_231531_scanner_warnings_tab`.
-- **Remaining acceptance:** the two Windows checks in the change record, after a new build.
+- **Remaining acceptance:** none. Both Windows checks passed on the actual database.
 
 ## Scanner: alert scan status and one signal scan instead of two — 23 December 2026 IST
 

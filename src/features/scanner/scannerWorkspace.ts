@@ -1,10 +1,11 @@
 import { DEFAULT_LOOKBACK_BARS, MIN_LOOKBACK_BARS } from '@/features/scanner/scannerRunConfig';
 import { normalizeSavedPatternSets, type SavedPatternSet } from '@/features/scanner/patternSets';
+import { normalizeIntradayScanSettings, type IntradayScanSettings } from '@/features/scanner/intradayScan';
 
 export const SCANNER_WORKSPACE_VERSION = 1;
 
 export type ScannerWorkspaceUniverse = 'active-chart' | 'symbol-list' | 'watchlists';
-export type ScannerWorkspaceSection = 'daily' | 'run' | 'results' | 'alerts' | 'warnings' | 'library' | 'market-movers';
+export type ScannerWorkspaceSection = 'daily' | 'run' | 'results' | 'intraday' | 'alerts' | 'warnings' | 'library' | 'market-movers';
 export type ScannerWorkspaceResultView = 'compact' | 'pattern-detail' | 'values' | 'debug';
 export type ScannerWorkspaceExecutionMode = 'responsive' | 'fast';
 export type ScannerWorkspaceSearchMode = 'latest' | 'historical';
@@ -34,6 +35,8 @@ export interface ScannerWorkspaceConfig {
   dailyPatternSet?: string;
   /** Quality floor used by the Daily Scan dashboard. */
   dailyQuality?: string;
+  /** Part 7b: what the Intraday section was set to. Workspaces saved before it existed get its defaults. */
+  intraday?: IntradayScanSettings;
 }
 
 export interface SavedScannerWorkspace {
@@ -220,7 +223,7 @@ export function normalizeScannerWorkspaceConfig(value: unknown, defaults: Scanne
       : defaults.directionFilter,
     minScore: Math.min(100, normalizePositiveInteger(value.minScore, defaults.minScore, 0)),
     recentOnly: typeof value.recentOnly === 'boolean' ? value.recentOnly : defaults.recentOnly,
-    activeSection: isOneOf(value.activeSection, ['daily', 'run', 'results', 'alerts', 'warnings', 'library', 'market-movers'])
+    activeSection: isOneOf(value.activeSection, ['daily', 'run', 'results', 'intraday', 'alerts', 'warnings', 'library', 'market-movers'])
       ? value.activeSection
       : defaults.activeSection,
     resultView: isOneOf(value.resultView, ['compact', 'pattern-detail', 'values', 'debug']) ? value.resultView : defaults.resultView,
@@ -236,6 +239,7 @@ export function normalizeScannerWorkspaceConfig(value: unknown, defaults: Scanne
       : defaults.dailyQuality
         ? { dailyQuality: defaults.dailyQuality }
         : {}),
+    intraday: normalizeIntradayScanSettings(value.intraday ?? defaults.intraday),
   };
 }
 
