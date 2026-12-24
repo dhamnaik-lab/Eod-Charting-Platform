@@ -187,6 +187,7 @@ import {
 } from '@/features/scanner/miniChartCardGeometry';
 import type { ChartPatternLifecycleStage } from '@/features/chartPatterns/types';
 import { isNativeCustomSignalSelection } from '@/features/scanner/nativeCustomSignals';
+import { groupScanWarnings } from '@/features/scanner/scanWarnings';
 import { readNativeScannerCapabilities } from '@/platform/nativeScannerBridge';
 import { ACTIVE_CUSTOM_SIGNAL_SCANNER_ID, selectScannableSignalRules } from '@/plugins/scanner/signalScanners';
 import {
@@ -204,6 +205,7 @@ import {
 } from '@/features/scanner/types';
 import { MarketMoversFullView } from '@/features/marketMovers/MarketMoversFullView';
 import { DismissibleDetails } from '@/components/DismissibleDetails';
+import { ScannerWarningsSection } from '@/components/ScannerWarningsSection';
 
 const SCANNER_WINDOW_ID = 'scanner-window';
 /** The rule behind Win %, shown beside the number (lifecycle.ts decides the outcome). */
@@ -315,7 +317,7 @@ export function ScannerWindow() {
   const [maxBreakoutDistanceInput, setMaxBreakoutDistanceInput] = useState('');
   const [minVolumeRatioInput, setMinVolumeRatioInput] = useState('');
   const [recencyFilter, setRecencyFilter] = useState<ResultRecencyFilter>('1y');
-  const [warningsExpanded, setWarningsExpanded] = useState(false);
+  const groupedWarnings = useMemo(() => groupScanWarnings(errors), [errors]);
   const [activeSection, setActiveSection] = useState<ScannerWorkspaceSection>('run');
   const [formulaMode, setFormulaMode] = useState(false);
   const [formulaDraft, setFormulaDraft] = useState<FormulaScannerDraft>({
@@ -2365,41 +2367,26 @@ export function ScannerWindow() {
         detail: describeNativeCapability(),
       };
 
-  // One list of data warnings, opened from the Results toolbar or from the Alerts section.
-  const dataWarningsBox = (
-    <div style={warningBoxStyle}>
-      <button type="button" style={warningToggleStyle} onClick={() => setWarningsExpanded((value) => !value)}>
-        {warningsExpanded ? 'Hide' : 'Show'} data warnings ({errors.length})
+  const renderWarningsButton = (testId: string) =>
+    groupedWarnings.attention.length > 0 ? (
+      <button
+        type="button"
+        data-testid={testId}
+        style={{ ...dailyPresetButtonStyle(false), color: 'var(--red-text)', alignSelf: 'flex-start' }}
+        title="Open Warnings"
+        aria-label={`Open Warnings (${groupedWarnings.attention.length})`}
+        onClick={() => setActiveSection('warnings')}
+      >
+        ⚠ {groupedWarnings.attention.length}
       </button>
-      {warningsExpanded ? (
-        <div style={warningListStyle}>
-          <button
-            type="button"
-            style={linkButtonStyle}
-            data-testid="scanner-copy-warnings"
-            onClick={() => {
-              navigator.clipboard.writeText(errors.join('\n')).then(
-                () => addToast('Data warnings copied.', 'success', 'Scanner'),
-                () => addToast('The data warnings could not be copied.', 'error', 'Scanner'),
-              );
-            }}
-          >
-            Copy all
-          </button>
-          {errors.map((error, index) => (
-            <div key={`${index}:${error}`}>{error}</div>
-          ))}
-        </div>
-      ) : null}
-    </div>
-  );
+    ) : null;
 
   return (
     <FloatingWindow id={SCANNER_WINDOW_ID} onClose={onClose}>
       <div style={bodyStyle}>
         <aside style={navStyle}>
           <div style={navTitleStyle}>Scanner</div>
-          {(['daily', 'run', 'results', 'alerts', 'library', 'market-movers'] as const).map((section) => (
+          {(['daily', 'run', 'results', 'alerts', 'warnings', 'library', 'market-movers'] as const).map((section) => (
             <button
               key={section}
               type="button"
@@ -2411,6 +2398,9 @@ export function ScannerWindow() {
                 <span style={navCountStyle}>{displayedResults.length}</span>
               ) : null}
               {section === 'alerts' ? <span style={navCountStyle}>{configuredAlertRules.length}</span> : null}
+              {section === 'warnings' && groupedWarnings.attention.length > 0 ? (
+                <span style={{ ...navCountStyle, color: 'var(--red-text)' }}>{groupedWarnings.attention.length}</span>
+              ) : null}
               {section === 'library' ? <span style={navCountStyle}>{scannerDefinitions.length}</span> : null}
             </button>
           ))}
@@ -3395,19 +3385,7 @@ export function ScannerWindow() {
                     Statistics
                   </button>
                 ) : null}
-                {errors.length > 0 ? (
-                  <button
-                    type="button"
-                    data-testid="scanner-data-warnings-badge"
-                    style={{ ...dailyPresetButtonStyle(warningsExpanded), color: 'var(--red-text)' }}
-                    aria-expanded={warningsExpanded}
-                    title={`${warningsExpanded ? 'Hide' : 'Show'} data warnings (${errors.length})`}
-                    aria-label={`${warningsExpanded ? 'Hide' : 'Show'} data warnings (${errors.length})`}
-                    onClick={() => setWarningsExpanded((value) => !value)}
-                  >
-                    ⚠ {errors.length}
-                  </button>
-                ) : null}
+                {renderWarningsButton('scanner-data-warnings-badge')}
                 {!formulaResults ? (
                   <>
                     <span style={filterSummaryStyle}>
@@ -3720,10 +3698,6 @@ export function ScannerWindow() {
                 </div>
               ) : null}
               </div>
-              ) : null}
-
-              {errors.length > 0 && warningsExpanded ? (
-                dataWarningsBox
               ) : null}
 
               {!formulaResults && resultsLayout === 'cards' ? (
@@ -4056,21 +4030,7 @@ export function ScannerWindow() {
                     {status}
                   </div>
                 ) : null}
-                {errors.length > 0 ? (
-                  warningsExpanded ? (
-                    dataWarningsBox
-                  ) : (
-                    <button
-                      type="button"
-                      data-testid="scanner-alert-warnings"
-                      style={{ ...dailyPresetButtonStyle(false), color: 'var(--red-text)', alignSelf: 'flex-start' }}
-                      aria-expanded={false}
-                      onClick={() => setWarningsExpanded(true)}
-                    >
-                      ⚠ Data warnings ({errors.length})
-                    </button>
-                  )
-                ) : null}
+                {renderWarningsButton('scanner-alert-warnings')}
               </div>
 
               <div style={scannerInfoStyle} data-testid="scanner-pattern-stage-alert">
@@ -4238,6 +4198,18 @@ export function ScannerWindow() {
                 </div>
               )}
             </div>
+          ) : null}
+
+          {activeSection === 'warnings' ? (
+            <ScannerWarningsSection
+              warnings={groupedWarnings}
+              onCopyAll={() => {
+                navigator.clipboard.writeText(errors.join('\n')).then(
+                  () => addToast('Data warnings copied.', 'success', 'Scanner'),
+                  () => addToast('The data warnings could not be copied.', 'error', 'Scanner'),
+                );
+              }}
+            />
           ) : null}
 
           {activeSection === 'library' ? (
@@ -4835,6 +4807,7 @@ function formatSectionLabel(section: ScannerWorkspaceSection): string {
   if (section === 'run') return 'Run';
   if (section === 'results') return 'Results';
   if (section === 'alerts') return 'Alerts';
+  if (section === 'warnings') return 'Warnings';
   if (section === 'market-movers') return 'Market Movers';
   return 'Library';
 }
@@ -5340,23 +5313,6 @@ function stageSummaryTileStyle(
     textAlign: 'left',
   };
 }
-
-const warningBoxStyle: React.CSSProperties = {
-  border: '1px solid var(--border2)',
-  color: 'var(--text-dim)',
-  padding: 8,
-  borderRadius: 4,
-  fontSize: 12,
-};
-
-const warningToggleStyle: React.CSSProperties = {
-  background: 'transparent',
-  color: 'var(--text)',
-  border: 0,
-  padding: 0,
-  fontWeight: 700,
-  cursor: 'pointer',
-};
 
 const warningListStyle: React.CSSProperties = {
   marginTop: 8,

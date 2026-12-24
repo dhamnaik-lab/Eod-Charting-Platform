@@ -675,7 +675,7 @@ describe('WP-05 Phase 5A native run alert execution', () => {
         },
         2,
       ),
-    ).toBe('Native alert scan (incomplete): 2 symbols; 0 alerts triggered; 1 skipped; 1 diagnostic.');
+    ).toBe('Native alert scan: 2 symbols; 0 alerts triggered; 1 skipped; 1 diagnostic.');
   });
 
   it('WP-07A1: pre-gates lookbackBars > 5000 cleanly to TypeScript for normal and alert-only scans', async () => {

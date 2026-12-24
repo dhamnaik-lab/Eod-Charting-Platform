@@ -39,6 +39,7 @@ import {
   isExternalPluginScannerId,
   listApplicationScannerDefinitions,
 } from '@/features/scanner/catalog';
+import { isTooFewBarsWarning } from '@/features/scanner/scanWarnings';
 import { isNativeBuiltInResultId, nativeCoreResultMetadataIssue } from '@/features/scanner/nativeCoreResultMetadataGate';
 import { compileNativeBuiltInCandidate } from '@/features/scanner/nativeCoreRuleExpressions';
 import {
@@ -286,6 +287,12 @@ export interface NativeScannerRunDeps {
   subscribe?: typeof subscribeToNativeScanEvents;
   readCapabilities?: typeof readNativeScannerCapabilities;
   newRunId?: () => string;
+}
+
+/** Symbols with too few bars are a complete answer; any other skip or failure is not. */
+function isIncompleteNativeRun(outcome: ScannerRunOutput | NativeScannerRunOutcome, counts?: NativeScanCountsV1): boolean {
+  return counts !== undefined &&
+    (counts.failed > 0 || counts.skipped > outcome.errors.filter(isTooFewBarsWarning).length);
 }
 
 const TOO_SHORT_REASON = 'fewer than 2 completed bars';
@@ -1513,7 +1520,7 @@ export function formatNativeScannerStatus(
   if (outcome.errors.length > 0) {
     parts.push(`${outcome.errors.length} diagnostic${outcome.errors.length === 1 ? '' : 's'}`);
   }
-  const prefix = counts && (counts.skipped > 0 || counts.failed > 0) ? 'Native scan (incomplete)' : 'Native scan';
+  const prefix = isIncompleteNativeRun(outcome, counts) ? 'Native scan (incomplete)' : 'Native scan';
   return `${prefix}: ${parts.join('; ')}.`;
 }
 
@@ -1549,7 +1556,7 @@ export function formatAlertScanCompletionStatus(
     if (outcome.errors.length > 0) {
       parts.push(`${outcome.errors.length} diagnostic${outcome.errors.length === 1 ? '' : 's'}`);
     }
-    const prefix = counts && (counts.skipped > 0 || counts.failed > 0)
+    const prefix = isIncompleteNativeRun(outcome, counts)
       ? 'Native alert scan (incomplete)'
       : 'Native alert scan';
     return `${prefix}: ${parts.join('; ')}.`;

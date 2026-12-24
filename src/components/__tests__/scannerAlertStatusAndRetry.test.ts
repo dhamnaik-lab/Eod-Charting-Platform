@@ -25,13 +25,14 @@ describe('Alerts section: the alert scan says what happened where it was started
     expect(style).not.toContain('ellipsis');
   });
 
-  it('opens the same data warnings as Results', () => {
-    expect(alerts).toContain('data-testid="scanner-alert-warnings"');
-    expect(alerts).toContain('Data warnings ({errors.length})');
-    expect(alerts).toContain('dataWarningsBox');
-    expect(section("{activeSection === 'results' ? (\n            <", "{activeSection === 'alerts' ? (\n            <"))
-      .toContain('dataWarningsBox');
-    expect(source.match(/data-testid="scanner-copy-warnings"/g)).toHaveLength(1);
+  it('opens the Warnings section, as Results does, and lists the warnings only there', () => {
+    expect(alerts).toContain("renderWarningsButton('scanner-alert-warnings')");
+    const button = section('const renderWarningsButton', '  return (\n    <FloatingWindow');
+    expect(button).toContain('groupedWarnings.attention.length > 0 ? (');
+    expect(button).toContain("setActiveSection('warnings')");
+    const warnings = section("{activeSection === 'warnings' ? (", "{activeSection === 'library' ? (");
+    expect(warnings).toContain('<ScannerWarningsSection');
+    expect(source.match(/<ScannerWarningsSection/g)).toHaveLength(1);
   });
 });
 

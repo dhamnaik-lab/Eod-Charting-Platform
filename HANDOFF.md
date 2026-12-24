@@ -37,6 +37,15 @@
 - **Backups (in the worktree `.claude/worktrees/quirky-golick-949d2e/backups`):** `pre_opencode_changes_20261224_010659_intraday_scan_core` and `..._012816_intraday_scan_docs`.
 - **Remaining acceptance:** a scan and a replay in the application once part 7b gives it a window; a broker feed later.
 
+## Scanner: a Warnings section of its own — 23 December 2026 IST
+
+- **Resume point:** implemented on branch `claude/scanner-warnings-tab`, in a pull request against `main`. Not merged, not tested in the application. Full details: [change record](docs/changes/2026-12-23_IST_SCN_WARNINGS_TAB.md).
+- **Changed:** the data warnings moved from Results and Alerts to a section of their own, with what needs attention first and the rest grouped and closed. Too few bars no longer makes a native scan "(incomplete)".
+- **Affected paths:** `src/features/scanner/scanWarnings.ts`, `src/components/ScannerWarningsSection.tsx`, `src/components/ScannerWindow.tsx`, `src/features/scanner/scannerWorkspace.ts`, `src/features/scanner/nativeScannerRun.ts` and their tests.
+- **Checks:** renderer typecheck PASS; focused tests PASS (125 files, 1,158 tests).
+- **Backup (in the worktree `scanner-alert-status-signal-rerun-47e06a`):** `pre_opencode_changes_20261223_231531_scanner_warnings_tab`.
+- **Remaining acceptance:** the two Windows checks in the change record, after a new build.
+
 ## Scanner: alert scan status and one signal scan instead of two — 23 December 2026 IST
 
 - **Resume point:** merged on `main @ 65d2063a` ([PR #340](https://github.com/dhamnaik-lab/Eod-Charting-Platform/pull/340), 24 December 2026). Full details: [change record](docs/changes/2026-12-23_IST_SCN_ALERT_STATUS_AND_SIGNAL_RERUN.md).

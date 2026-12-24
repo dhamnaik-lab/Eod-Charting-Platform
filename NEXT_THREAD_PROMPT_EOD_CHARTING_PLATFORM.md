@@ -15,6 +15,12 @@
 - **Running:** nothing.
 - **Next:** part 7b, the Scanner window: choose rules and time frame, show stored and live results, Show on chart. Then part 8, alerts.
 
+## Scanner: a Warnings section of its own — 23 December 2026 IST
+
+- **Completed:** code and tests on branch `claude/scanner-warnings-tab` ([change record](docs/changes/2026-12-23_IST_SCN_WARNINGS_TAB.md)).
+- **Running:** nothing.
+- **Next:** a new portable build from this branch, its two Windows checks on a database copy, then merge.
+
 ## Scanner: alert scan status and one signal scan instead of two — 23 December 2026 IST
 
 - **Completed:** merged on `main @ 65d2063a` ([PR #340](https://github.com/dhamnaik-lab/Eod-Charting-Platform/pull/340), 24 December 2026); typecheck, focused tests and the three Windows checks passed ([change record](docs/changes/2026-12-23_IST_SCN_ALERT_STATUS_AND_SIGNAL_RERUN.md)).
