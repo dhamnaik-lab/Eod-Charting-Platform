@@ -1,6 +1,6 @@
 # Undo and redo for drawings and indicators · design · 24 December 2026 IST
 
-**Status:** approved by the owner on 24 December 2026, with the three recommendations of section 9. Steps 1 and 2 are built, not committed when this was written and not tested in the application: see the change records of [step 1](../changes/2026-12-24_IST_UNDO_REDO_STEP1_DRAWINGS.md) and [step 2](../changes/2026-12-24_IST_UNDO_REDO_STEP2_ALERTS.md). Step 3 is not started. Section 2 describes the app before step 1.
+**Status:** approved by the owner on 24 December 2026, with the three recommendations of section 9. Steps 1 and 2 are built, in [PR #361](https://github.com/dhamnaik-lab/Eod-Charting-Platform/pull/361), not merged when this was written and not tested in the application: see the change records of [step 1](../changes/2026-12-24_IST_UNDO_REDO_STEP1_DRAWINGS.md) and [step 2](../changes/2026-12-24_IST_UNDO_REDO_STEP2_ALERTS.md). Step 3 is not started. Section 2 describes the app before step 1.
 **Baseline:** the code was read at `main @ fff733d3`. `main` is now `50365b77` (PR #356). Of the files named here, that pull request changed only `menuCommandRouter.ts`.
 **Project path:** `E:\TA Projects\EOD Charting Platform`.
 
