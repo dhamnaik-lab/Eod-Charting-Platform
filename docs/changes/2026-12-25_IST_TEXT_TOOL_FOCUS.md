@@ -1,6 +1,6 @@
 # A text can be typed on the chart again — 25 December 2026 IST
 
-Branch `claude/undo-redo-app-test-results`, from `main @ 13ebfebe`. Not committed when this was written, and the repair is not tested in the application. TypeScript only. It repairs the fault found in the [checks of undo and redo](2026-12-25_IST_UNDO_REDO_APP_TEST_RESULTS.md).
+Branch `claude/undo-redo-app-test-results`, from `main @ 13ebfebe`. In [PR #364](https://github.com/dhamnaik-lab/Eod-Charting-Platform/pull/364), not merged when this was written. The repair is not tested in the application. TypeScript only. It repairs the fault found in the [checks of undo and redo](2026-12-25_IST_UNDO_REDO_APP_TEST_RESULTS.md).
 
 ## What was wrong
 

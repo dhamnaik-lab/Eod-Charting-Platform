@@ -1,6 +1,6 @@
 # Project state — source snapshot audit baseline
 
-> **25 December 2026 IST — Charts: a text can be typed on the chart again (not committed when this was written, not tested in the application).** The Text tool's field stays open after the click ([change record](docs/changes/2026-12-25_IST_TEXT_TOOL_FOCUS.md)).
+> **25 December 2026 IST — Charts: a text can be typed on the chart again (pull request open, PR #364; not tested in the application).** The Text tool's field stays open after the click ([change record](docs/changes/2026-12-25_IST_TEXT_TOOL_FOCUS.md)).
 
 > **24 December 2026 IST — Charts: undo and redo for drawings and indicators (merged, PR #361 and PR #363; [tested in the application](docs/changes/2026-12-25_IST_UNDO_REDO_APP_TEST_RESULTS.md), build `20261225.001259`).** Undo takes back the last change to a drawing or an indicator and Redo brings it back, from the Tool Dock, the Draw menu and the keyboard. The list is in memory only (change records of [drawings](docs/changes/2026-12-24_IST_UNDO_REDO_STEP1_DRAWINGS.md) and [indicators](docs/changes/2026-12-24_IST_UNDO_REDO_STEP3_INDICATORS.md)). An alert on a drawing goes off and comes back with its drawing, whatever removed it ([change record](docs/changes/2026-12-24_IST_UNDO_REDO_STEP2_ALERTS.md)).
 
