@@ -12,7 +12,7 @@ import type {
   CorporateActionAutoApprovalResult,
   DesktopApi,
 } from '@/platform';
-import { getCorporateActionApprovalState, getCorporateActionNormalApprovalState, isPriceValidatedAction, isSplitOrBonus } from '../corporateActionValidation';
+import { getCorporateActionApprovalState, getCorporateActionNormalApprovalState, hasRightsFinancialTerms, isPriceValidatedAction, isSplitOrBonus } from '../corporateActionValidation';
 import { chunkCorporateActionApprovalIds } from '../corporateActionBulkApproval';
 import { hasCombinedSplitBonusAnnouncement, needsCorporateActionClassificationRefresh } from './corporateActionAnnouncementClassification';
 import {
@@ -468,6 +468,9 @@ export async function prepareCorporateActionPendingImports({
   }
   const loaded = await loadAllPendingCorporateActionImports({ api, shouldContinue, onProgress, pageSize });
   const errors = [...loaded.errors];
+  // Rows returned by a write command, and rows read exactly in this run.
+  const returnedIds = new Set<number>();
+  const readExactlyIds = new Set<number>();
   const rowsById = new Map(loaded.rows.map((row) => [row.id, row]));
   const orderedIds = loaded.rows.map((row) => row.id);
 
@@ -500,7 +503,7 @@ export async function prepareCorporateActionPendingImports({
       assertPreparationCurrent(shouldContinue);
       if (refreshed.length !== batch.length || new Set(refreshed.map(row => row.id)).size !== batch.length
         || refreshed.some(row => !batch.includes(row.id))) throw new Error('Classification refresh returned an incomplete scope.');
-      for (const row of refreshed) rowsById.set(row.id, row);
+      for (const row of refreshed) { rowsById.set(row.id, row); returnedIds.add(row.id); }
       classificationCompleted += batch.length;
     } catch (error) {
       if (error instanceof CorporateActionPendingPreparationStaleError) throw error;
@@ -548,7 +551,10 @@ export async function prepareCorporateActionPendingImports({
     onProgress,
   });
   errors.push(...quickResolved.errors);
-  for (const row of quickResolved.rows) rowsById.set(row.id, row);
+  for (const row of quickResolved.rows) {
+    if (rowsById.get(row.id) !== row) returnedIds.add(row.id);
+    rowsById.set(row.id, row);
+  }
 
   const refreshedRows = orderedIds.map((id) => rowsById.get(id)!).filter(Boolean);
   const identityReviewIds = refreshedRows
@@ -653,7 +659,7 @@ export async function prepareCorporateActionPendingImports({
           { getCorporateActionImportsByIds: api.getCorporateActionImportsByIds.bind(api) },
           batch, expectedDatabasePath, shouldContinue,
         );
-        for (const row of fresh) rowsById.set(row.id, row);
+        for (const row of fresh) { rowsById.set(row.id, row); readExactlyIds.add(row.id); }
       }
       checkedWithoutError.push(...batch);
     } catch (error) {
@@ -680,6 +686,30 @@ export async function prepareCorporateActionPendingImports({
       }
     } catch (error) {
       if (error instanceof CorporateActionPendingPreparationStaleError) throw error;
+    }
+  }
+
+  // Only the exact read judges a rights notice (its company, terms and prices).
+  // A reused check skips that read above, so do it here for every notice that
+  // has terms, and for one that a write command returned without its decision.
+  const rightsToJudge = explicitApprovalOnly && api.getCorporateActionImportsByIds && expectedDatabasePath.trim()
+    ? orderedIds.filter(id => {
+      const row = rowsById.get(id);
+      return row?.actionType === 'RIGHTS' && !readExactlyIds.has(id)
+        && (hasRightsFinancialTerms(row) || returnedIds.has(id));
+    }) : [];
+  for (const batch of chunkIds(rightsToJudge, 100)) {
+    assertPreparationCurrent(shouldContinue);
+    try {
+      const fresh = await readExactCorporateActionImports(
+        { getCorporateActionImportsByIds: api.getCorporateActionImportsByIds!.bind(api) },
+        batch, expectedDatabasePath, shouldContinue,
+      );
+      for (const row of fresh) rowsById.set(row.id, row);
+    } catch (error) {
+      if (error instanceof CorporateActionPendingPreparationStaleError) throw error;
+      const message = error instanceof Error ? error.message : 'The rights notice could not be read again.';
+      for (const importId of batch) errors.push({ importId, stage: 'validating', message });
     }
   }
 

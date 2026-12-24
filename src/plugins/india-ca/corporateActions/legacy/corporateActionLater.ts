@@ -1,8 +1,8 @@
 import type { CorporateActionImportRow } from '@/platform';
-import { hasRightsFinancialTerms } from '../corporateActionValidation';
+import { hasRightsFinancialTerms, isRightsPriceGapNote } from '../corporateActionValidation';
 
 type LaterRow = Pick<CorporateActionImportRow, 'actionType'> & Partial<Pick<CorporateActionImportRow,
-  'purposeRaw' | 'instrumentIsActive' | 'verifiedAdjustmentTarget' | 'reviewStatus' | 'approvedCorporateActionId' | 'parseStatus' | 'factor' | 'priceFactor' | 'cashAmount' | 'ratioNum' | 'ratioDen'>>;
+  'purposeRaw' | 'instrumentIsActive' | 'verifiedAdjustmentTarget' | 'reviewStatus' | 'approvedCorporateActionId' | 'parseStatus' | 'factor' | 'priceFactor' | 'cashAmount' | 'ratioNum' | 'ratioDen' | 'rightsSetAside' | 'rightsApproval'>>;
 
 // Digits may be glued to Deb/Debs entitlement terms; Debt/Debit/Debut are words.
 const NON_EQUITY_TERMS = /\b(?:DEBENTURES?|DEBS?\d*|NCRPS|CRPS|CCPS|OCPS|PREFERENCE|PREFERRED|PREF|WARRANTS?|CCD|NCD|FCD|ZCCB|BOND|BONDS|DVR|DIFFERENTIAL VOTING)\b/;
@@ -19,6 +19,7 @@ export function isLaterCorporateAction(row: LaterRow): boolean {
     || row.reviewStatus === 'CLOSED_INFORMATIONAL') return false;
   if (row.instrumentIsActive === false && !row.verifiedAdjustmentTarget) return true;
   if (row.actionType === 'DIVIDEND') return true;
+  if (row.rightsSetAside) return true;
   const purpose = (row.purposeRaw ?? '').toUpperCase().replace(/[^A-Z0-9]+/g, ' ').trim();
   if (row.actionType === 'RIGHTS' &&
       (row.parseStatus !== 'PARSED' || !hasRightsFinancialTerms(row) || NON_EQUITY_TERMS.test(purpose))) return true;
@@ -38,11 +39,13 @@ export function immediateCorporateActionValidationRows<T extends LaterRow>(rows:
   return rows.filter(row => !isLaterCorporateAction(row));
 }
 
+export const RIGHTS_TERMS_NEEDED = 'Rights: official ratio and issue price still needed. Use Complete this notice in Details';
+
 /** Use recorded blockers first; fallback descriptions follow explicit row facts. */
 export function deferredCorporateActionReason(row: LaterRow & { message?: string | null }, existing = ''): string {
   const purpose = (row.purposeRaw ?? '').toUpperCase().replace(/[^A-Z0-9]+/g, ' ').trim();
   if (SHARE_DISTRIBUTION.test(purpose)) return 'Share distribution (demerger-like): rules not built yet';
-  const specific = [row.message, existing].find(text => text && /^(Awaiting (?:official|verified (?:identity|historical)|identity)|Waiting for (?:EOD|price)|UNSUPPORTED_|INVALID_|AMBIGUOUS_)/i.test(text));
+  const specific = [row.message, existing].find(text => text && !isRightsPriceGapNote(text) && /^(Awaiting (?:official|verified (?:identity|historical)|identity)|Waiting for (?:EOD|price)|UNSUPPORTED_|INVALID_|AMBIGUOUS_)/i.test(text));
   if (row.actionType === 'DIVIDEND') return 'Deferred by policy — not checked in this run. Dividend eligibility is separate from local EOD checks.' +
     (specific ? ` Recorded evidence: ${specific}` : '');
   if (specific) return specific;
@@ -51,7 +54,11 @@ export function deferredCorporateActionReason(row: LaterRow & { message?: string
     || (/\bPER UNIT\b/.test(purpose) && /\b(?:INTEREST|DISTRIBUTION|DISTRITBUTION)\b/.test(purpose))) return 'InvIT/REIT distribution: not an equity price adjustment yet';
   if (/\b(?:CAPITAL REDUCTION|RED(?:UCTION)? OF (?:SHARE |EQUITY )?CAP(?:ITAL)?)\b/.test(purpose)) return 'Capital reduction: rules not built yet';
   if (['SPLIT', 'BONUS'].includes(row.actionType) && NON_EQUITY_TERMS.test(purpose)) return 'Non-equity terms (debenture/preference/DVR)';
-  if (row.actionType === 'RIGHTS') return 'Rights: awaiting verified official ratio and issue price; EOD price movement is insufficient';
+  // Do not ask for terms that the form would refuse.
+  if (row.actionType === 'RIGHTS' && (NON_EQUITY_TERMS.test(purpose) || row.rightsApproval?.status === 'NOT_SUPPORTED')) {
+    return 'Rights: this kind of notice cannot be completed here and stays on hold';
+  }
+  if (row.actionType === 'RIGHTS') return RIGHTS_TERMS_NEEDED;
   if (row.actionType === 'DEMERGER') return 'Demerger: awaiting a verified event-specific adjustment basis';
   return row.message || existing || 'Requires review';
 }

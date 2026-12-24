@@ -1,9 +1,13 @@
 import { readFileSync } from 'node:fs';
+import { createElement } from 'react';
+import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
 import {
   canSubmitRevoke,
   REVOKE_CONFIRM_TEXT,
   REVOKE_REASON_MAX_CHARS,
+  revokedMessage,
+  RevokeSummary,
 } from '@/plugins/india-ca/corporateActions/workspace/CorporateActionRevokePanel';
 
 // AUD-B-07: revoke an approved corporate action only after a read-only preview,
@@ -31,6 +35,27 @@ describe('revoke approval panel', () => {
     expect(submit).toContain('expectedLinkedImportIds: preview.linkedImportIds');
     expect(submit).toContain('expectedDatabasePath: databasePath');
     expect(submit.indexOf('canSubmitRevoke(')).toBeLessThan(submit.indexOf('api.revokeCorporateActionApproval('));
+  });
+});
+
+describe('revoke texts', () => {
+  const summary = (changes: { actionType: string; factor: number; linkedImportIds?: number[] }) =>
+    renderToStaticMarkup(createElement(RevokeSummary, { preview: { corporateActionId: 1, symbol: 'FIXCO', exchange: 'NSE',
+      effectiveDate: '2025-01-10', source: 'NSE_API', linkedImportIds: [3], scanResultLinks: 0, rowJson: '{}', ...changes } }));
+
+  it('shows a rights factor as it was confirmed and other factors as stored', () => {
+    expect(summary({ actionType: 'RIGHTS', factor: 1.0634926 })).toContain('ex-date 2025-01-10 · earlier prices × 0.940298 · NSE_API');
+    expect(summary({ actionType: 'SPLIT', factor: 5 })).toContain('· factor 5 ·');
+  });
+
+  it('says before and after the revoke that the notice returns with Load & Validate', () => {
+    expect(summary({ actionType: 'SPLIT', factor: 5 }))
+      .toContain('will return to review. Choose Load &amp; Validate to see it in the list again. Adjusted prices');
+    expect(revokedMessage({ message: 'Revoked.', revokedImportIds: [3] }))
+      .toBe('Revoked. Choose Load & Validate to see it in the list again.');
+    // Without a linked notice nothing returns to the list.
+    expect(summary({ actionType: 'SPLIT', factor: 5, linkedImportIds: [] })).not.toContain('in the list again');
+    expect(revokedMessage({ message: 'Revoked.', revokedImportIds: [] })).toBe('Revoked.');
   });
 });
 

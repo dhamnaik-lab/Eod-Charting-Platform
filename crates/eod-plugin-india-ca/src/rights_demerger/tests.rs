@@ -15,6 +15,7 @@ fn rights(purpose: &str) -> RightsInput {
         cum_price: Some(100.0),
         cum_price_date: Some("2026-03-20".to_string()),
         offer_terms: None,
+        owner_terms: None,
         face_values: Vec::new(),
         observed: None,
     }

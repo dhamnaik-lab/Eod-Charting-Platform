@@ -120,7 +120,8 @@ describe('Corporate Actions official readiness & queue-refresh behavioral contro
   it('enforces Classic and Advanced readiness parity across SPLIT, BONUS, DIVIDEND, RIGHTS, DEMERGER, and non-equity rows', () => {
     const splitRow = makeRow(1, 'SPLIT');
     const bonusRow = makeRow(2, 'BONUS', { purposeRaw: 'Bonus 1:1' });
-    const rightsRow = makeRow(3, 'RIGHTS', { purposeRaw: 'Rights 1:4 @ Rs 80', factor: 1.05 });
+    const rightsRow = makeRow(3, 'RIGHTS', { purposeRaw: 'Rights 1:4 @ Rs 80', factor: 1.05,
+      rightsApproval: { ready: true } as CorporateActionImportRow['rightsApproval'] });
     const demergerRow = makeRow(4, 'DEMERGER', { purposeRaw: 'Demerger 1:1' });
     const nonEquitySplitRow = makeRow(5, 'SPLIT', { purposeRaw: 'Split of Non-Convertible Debentures' });
     const inactiveNoTargetRow = makeRow(6, 'SPLIT', { instrumentIsActive: false, verifiedAdjustmentTarget: null });
@@ -188,6 +189,10 @@ describe('Corporate Actions official readiness & queue-refresh behavioral contro
     expect(isClassicCorporateActionRowReady(staleEodRights, context)).toBe(false);
     expect(evaluateOfficialCorporateActionRowReadiness(staleEodRights, context)).toBe(false);
     expect(selectEligibleOfficialImportRows([staleEodRights], context)).toEqual([]);
+    // Nor can complete terms, until the backend has judged the company and prices.
+    const unjudgedRights = { ...rightsRow, rightsApproval: undefined };
+    expect(isClassicCorporateActionRowReady(unjudgedRights, context)).toBe(false);
+    expect(selectEligibleOfficialImportRows([unjudgedRights], context)).toEqual([]);
   });
 
   it('blocks readiness when preparation is incomplete, row has a preparation error, or Dividend is already processed', () => {

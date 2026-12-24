@@ -1,4 +1,5 @@
 import { create } from 'zustand';
+import { adjustmentKinds } from '@/features/charts/adjustmentKinds';
 import { retainChartHover, setChartHover } from '@/features/charts/chartHoverStore';
 import {
   ensureIndicatorPaneHeights,
@@ -319,7 +320,7 @@ export const useChartStore = create<ChartStoreState>((set, get, store) => {
     resetChartInteractionUi,
     hydrateChartTabData: chartSnapshotHydration.hydrateChartTabData,
     onAdjustedModeLoaded: (adjusted) => get().addToast(
-      adjusted ? 'Capital adjustments loaded (Splits & Bonuses).' : 'Raw unadjusted prices loaded.',
+      adjusted ? `Capital adjustments loaded (${adjustmentKinds(get())}).` : 'Raw unadjusted prices loaded.',
       'info',
       'Adjusted Mode',
     ),

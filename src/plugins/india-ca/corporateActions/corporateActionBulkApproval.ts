@@ -1,5 +1,5 @@
 import type { CorporateActionImportActionType, CorporateActionImportRow, CorporateActionScanResultRow } from '@/platform';
-import { classifyCorporateActionValidation, getCorporateActionApprovalState, getCorporateActionNormalApprovalState, isSplitOrBonus } from './corporateActionValidation';
+import { classifyCorporateActionValidation, getCorporateActionApprovalState, getCorporateActionNormalApprovalState, isSplitOrBonus, rightsHoldLabel } from './corporateActionValidation';
 import { isInformationalCorporateAnnouncement } from './legacy/corporateActionAnnouncementClassification';
 
 export const CORPORATE_ACTION_BULK_APPROVAL_BATCH_SIZE = 100;
@@ -117,6 +117,7 @@ export function officialImportUserStatus(
     ? getCorporateActionNormalApprovalState(row, scan)
     : getCorporateActionApprovalState(row, scan);
   if (approval === 'READY TO APPROVE') return explicitApprovalOnly ? 'Ready to approve' : 'Ready to apply';
+  if (approval === 'RIGHTS REVIEW REQUIRED') return rightsHoldLabel(row);
   if (approval === 'SCHEDULED / UPCOMING') return 'Scheduled / Upcoming';
   if (approval === 'WAITING FOR EOD DATA') return 'Waiting for EOD Data';
   if (approval === 'MATCH REQUIRED' || approval === 'ISIN REVIEW REQUIRED') return 'Awaiting verified identity evidence';

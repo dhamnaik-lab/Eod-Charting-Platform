@@ -464,6 +464,48 @@ fn symbol_links(
     Ok(links)
 }
 
+/// Every saved symbol change around this symbol on or after the ex-date, from
+/// the retained official source and from local history alike.
+pub(super) fn symbol_changes_from_ex_date(
+    c: &Connection,
+    s: &Subject<'_>,
+    chain: Option<&ChainSource>,
+) -> AppResult<Vec<String>> {
+    let Some(ex_date) = s.ex_date.and_then(day) else {
+        return Ok(Vec::new());
+    };
+    let changes: BTreeSet<(String, String)> = symbol_links(c, s, chain)?
+        .into_iter()
+        .filter(|link| link.effective_date.as_str() >= ex_date.as_str())
+        .map(|link| {
+            let names = format!("{} to {}", link.old_value.trim(), link.new_value.trim());
+            (link.effective_date, names)
+        })
+        .collect();
+    Ok(changes
+        .into_iter()
+        .map(|(date, names)| format!("{names} on {date}"))
+        .collect())
+}
+
+/// Where the retained BSE master captures are kept. It lies beside the
+/// application data, so approval cannot derive it from the database folder.
+static CAPTURES_FOLDER: std::sync::OnceLock<std::path::PathBuf> = std::sync::OnceLock::new();
+
+/// Remember the captures folder of this process, so that approval judges the
+/// identity from the same evidence as the reviewed screen.
+pub(super) fn captures_folder(app: &AppHandle) -> Option<&'static Path> {
+    if CAPTURES_FOLDER.get().is_none() {
+        let folder = tauri::Manager::path(app).app_data_dir().ok()?;
+        let _ = CAPTURES_FOLDER.set(folder.join("official-source-captures/bse"));
+    }
+    remembered_captures_folder()
+}
+
+pub(super) fn remembered_captures_folder() -> Option<&'static Path> {
+    CAPTURES_FOLDER.get().map(std::path::PathBuf::as_path)
+}
+
 /// One retained BSE identity-master capture, accepted only when its manifest
 /// digest matches the retained bytes. It states identity on its capture date.
 pub(super) struct MasterCapture {

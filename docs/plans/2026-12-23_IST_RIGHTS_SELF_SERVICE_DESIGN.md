@@ -1,6 +1,6 @@
 # Finish a rights notice inside the application · design · 23 December 2026 IST
 
-**Status: approved by the owner, including the revised rule 5 (24 December 2026). Steps 1 and 2 are done; step 2 is described in its [change record](../changes/2026-12-24_IST_RIGHTS_TERMS_V2.md). Step 3 is next.**
+**Status: approved by the owner, including the revised rule 5 (24 December 2026). Steps 1 to 3 are done and tested in the application (24 December 2026); one small fix to step 3 waits for the next build: see the change records of [step 2](../changes/2026-12-24_IST_RIGHTS_TERMS_V2.md) and [step 3](../changes/2026-12-24_IST_RIGHTS_COMPLETE_NOTICE.md). Step 4 is next.**
 
 **Goal.** The owner can finish a rights notice in the application, without AI, a developer or a script. The application finds what it can, asks only for what is missing, remembers the answer, and the owner approves. This continues the [independent operation plan](2026-12-18_IST_CA_INDEPENDENT_OPERATION_PLAN.md) and [CA-05](../changes/2026-12-22_IST_CA_05.md).
 
@@ -120,8 +120,8 @@ Each step is one pull request that the owner can test and stop after.
 | Step | Work | Done when |
 | --- | --- | --- |
 | 1 | Done. Prove the path on a database copy and count how many notices pass identity | See Step 1 result |
-| 2 | Done, not merged. Rules V2 and the proposed face value, read-only in Details. Save NSE's face value with new notices. Refuse a premium as the issue price. Read "@ Par Rs 10" (ALOKTEXT) | Details shows the proposed terms with sources; no terms are saved |
-| 3 | The identity check in the backend, the form, Save terms, Undo, and No official proof available | The owner completes a BSE notice alone |
+| 2 | Done, merged. Rules V2 and the proposed face value, read-only in Details. Save NSE's face value with new notices. Refuse a premium as the issue price. Read "@ Par Rs 10" (ALOKTEXT) | Details shows the proposed terms with sources; no terms are saved |
+| 3 | Done, merged and tested in the application. The identity check in the backend, the form, Save terms, Undo, and No official proof available | The owner completes a BSE notice alone |
 | 4 | The Proposed rights terms list, and reuse of confirmed values | A second notice of the same security needs no typing |
 
 **Afterwards, each with its own design:** the same form for the 24 demergers (cost split), and one-time confirmation of company identity for the open splits and bonuses.

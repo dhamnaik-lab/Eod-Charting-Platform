@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import type { ChartType, OHLCBar } from '@/engine/types';
 import { isIntradayChartTimeframe } from '@/engine/chartTimeframeKind';
+import { adjustmentKinds } from '@/features/charts/adjustmentKinds';
 import { intradayAdjustmentTooltip } from '@/features/charts/intradayChartToolRules';
 import type { LayoutMode } from '@/store/chartStoreTypes';
 import { getDesktopApi } from '@/platform';
@@ -80,6 +81,7 @@ export function Toolbar() {
   const setShowVolume = useChartStore((state) => state.setShowVolume);
   const setChartType = useChartStore((state) => state.setChartType);
   const adjustedMode = useChartStore((state) => state.adjustedMode);
+  const adjustedFor = useChartStore(adjustmentKinds);
   const setAdjustedMode = useChartStore((state) => state.setAdjustedMode);
   const addToast = useChartStore((state) => state.addToast);
   const updateIndicator = useChartStore((state) => state.updateIndicator);
@@ -886,7 +888,7 @@ export function Toolbar() {
               ? intradayAdjustmentTooltip(adjustedMode)
               : activeTab?.instrument && activeTab.loadedAdjusted !== adjustedMode
               ? `Capital adjustment ${adjustedMode ? 'ON' : 'OFF'} requested. Chart data has not yet loaded in this mode. Click to change mode.`
-              : adjustedMode ? 'Capital adjustment ON (Splits & Bonuses adjusted). Click to show raw prices.' : 'Capital adjustment OFF (Showing raw prices). Click to adjust for Splits & Bonuses.'}
+              : adjustedMode ? `Capital adjustment ON (adjusted for ${adjustedFor}). Click to show raw prices.` : `Capital adjustment OFF (showing raw prices). Click to adjust for ${adjustedFor}.`}
           >
             Adj
           </button>

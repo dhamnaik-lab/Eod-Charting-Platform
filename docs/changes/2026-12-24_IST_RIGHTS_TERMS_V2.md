@@ -2,7 +2,7 @@
 
 Step 2 of the [rights self-service design](../plans/2026-12-23_IST_RIGHTS_SELF_SERVICE_DESIGN.md). Details now shows the full issue price the application can work out by itself, with its source. **It is only shown.** No terms are saved, no notice becomes Ready and no adjustment changes.
 
-**Status:** on branch `claude/rights-self-service`, not merged. Not tested in the application.
+**Status:** merged on `main @ 8fc704e7` ([PR #346](https://github.com/dhamnaik-lab/Eod-Charting-Platform/pull/346), 24 December 2026). Tested in the application on 24 December 2026, build `20261224.103248`, on the actual database: all three checks below PASS.
 
 ## What changed
 
@@ -32,7 +32,7 @@ A read-only run over the 511 open rights notices:
 
 Step 1 had estimated 250. The difference comes from wordings that are now read and from using BSE split rows. For CCAVENUE (June 2025) the step 1 estimate of 19 was wrong; the rules propose 10.
 
-These notices still stop at identity. The identity check, saving and approval belong to step 3.
+These notices still stop at identity. The identity check, saving and approval came with [step 3](2026-12-24_IST_RIGHTS_COMPLETE_NOTICE.md).
 
 ## Why the face value is saved for rights only
 
@@ -62,6 +62,8 @@ Run by Claude on Windows, 24 December 2026:
 The full backend and renderer suites were not run.
 
 ## To check after a rebuild
+
+Result of 24 December 2026: 1 PASS, 2 PASS (after Retry verification), 3 PASS: after the first Load & Validate only two BSE bonuses were Ready. Evidence: see the [step 3 record](2026-12-24_IST_RIGHTS_COMPLETE_NOTICE.md#result-in-the-application).
 
 1. In Details, use Retry verification on ADANIENT (17 November 2025): face value 1, proposed price 1,800, not saved.
 2. ALOKTEXT (15 February 2013): full issue price 10, stated in the notice.

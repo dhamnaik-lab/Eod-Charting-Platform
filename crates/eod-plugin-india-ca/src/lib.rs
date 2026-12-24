@@ -29,6 +29,7 @@ pub mod official_source_discovery;
 pub mod official_source_health;
 pub mod official_source_urls;
 pub mod official_source_version_history;
+pub mod rights_approval;
 pub mod rights_demerger;
 pub mod split_bonus_terms;
 mod symbol_resolution;

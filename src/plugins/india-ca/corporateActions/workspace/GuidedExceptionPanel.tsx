@@ -6,8 +6,10 @@ import { describeAdjustedCoverage, formatAdjustedRefreshSummary } from '@/compon
 import {
   GUIDED_ACTION_LABELS, guidedException, type GuidedAction, type GuidedContext,
 } from './guidedException';
+import type { RightsCompletionApi } from './RightsCompletionPanel';
+import type { RightsDrafts } from './rightsCompletion';
 
-export type GuidedApi = Partial<Pick<DesktopApi,
+export type GuidedApi = RightsCompletionApi & Partial<Pick<DesktopApi,
   'getAdjustedEodCoverage' | 'previewCorporateActionMixedHistory' | 'getCorporateActionImportsByIds' | 'retryAdjustedEodRefresh'>>;
 
 export interface GuidedHandlers {
@@ -17,6 +19,10 @@ export interface GuidedHandlers {
   onOpenHistory?: () => void;
   /** Called with the freshly read row after "Retry verification". */
   onRowRefreshed?: (row: CorporateActionImportRow) => void;
+  /** Called after the owner completed, undid, set aside or reopened a rights notice. */
+  onRightsChanged?: (row: CorporateActionImportRow, message: string) => Promise<void> | void;
+  /** Unsaved entries of the rights form. */
+  rightsDrafts?: RightsDrafts;
 }
 
 /** Plain text for the evidence already held for a notice. Nothing is fetched. */

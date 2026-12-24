@@ -29,6 +29,16 @@ pub struct ReviewedImport {
         skip_serializing_if = "Option::is_none"
     )]
     demerger_verification: Option<eod_plugin_india_ca::rights_demerger::DemergerVerification>,
+    /// Rights self-service: may this open notice be approved, and why not.
+    /// Exact-ID reads only. Approval asks the same question again.
+    #[serde(rename = "rightsApproval", skip_serializing_if = "Option::is_none")]
+    rights_approval: Option<eod_plugin_india_ca::rights_approval::RightsApproval>,
+    /// Terms the owner saved on this notice. Exact-ID reads only.
+    #[serde(rename = "rightsSavedTerms", skip_serializing_if = "Option::is_none")]
+    rights_saved_terms: Option<rights_completion::SavedTerms>,
+    /// The owner set this notice aside: no official proof available.
+    #[serde(rename = "rightsSetAside", skip_serializing_if = "Option::is_none")]
+    rights_set_aside: Option<eod_plugin_india_ca::rights_approval::SetAside>,
 }
 
 impl ReviewedImport {
@@ -233,13 +243,26 @@ pub(super) fn snapshot_with_identity(
             &identity,
             entry.event_price_window.as_ref(),
         );
-        entry.rights_verification = rights_demerger::evaluate_rights(
-            &entry.record,
-            &identity,
-            entry.event_price_window.as_ref(),
-            None,
-            rights_demerger::rights_facts(&tx, folder, &entry.record, &face_values),
-        );
+        if entry.record.action_type == "RIGHTS" {
+            // Unreadable owner terms leave both fields absent: never Ready.
+            if let Ok((judged, saved)) = judge_rights(
+                &tx,
+                folder,
+                &entry.record,
+                &identity,
+                entry.event_price_window.as_ref(),
+                chain.as_ref(),
+                &face_values,
+            ) {
+                entry.rights_verification = Some(judged.verification);
+                entry.rights_approval = entry
+                    .record
+                    .approved_corporate_action_id
+                    .is_none()
+                    .then_some(judged.approval);
+                entry.rights_saved_terms = saved;
+            }
+        }
         entry.demerger_verification = rights_demerger::evaluate_demerger(
             &tx,
             &entry.record,
@@ -252,6 +275,36 @@ pub(super) fn snapshot_with_identity(
     tx.commit().map_err(|e| e.to_string())?;
     Ok(projected)
 }
+
+fn judge_rights(
+    tx: &Connection,
+    folder: Option<&Path>,
+    row: &CorporateActionImportRow,
+    identity: &eod_plugin_india_ca::event_date_identity::Determination,
+    price: Option<&eod_plugin_india_ca::event_price_window::Resolution>,
+    chain: Option<&event_date_identity::ChainSource>,
+    lists: &rights_demerger::FaceValueLists,
+) -> AppResult<(
+    rights_approval::Judged,
+    Option<rights_completion::SavedTerms>,
+)> {
+    let owner = rights_completion::owner_state(tx, row.id)?;
+    let records = rights_approval::records(tx, folder, row, identity, price, chain, lists)?;
+    let judged = rights_approval::judge(row, &records, &owner)?;
+    Ok((judged, owner.current().cloned()))
+}
+
+/// The digest that identifies the reviewed state of one row.
+pub(super) fn review_fingerprint(
+    c: &Connection,
+    row: &CorporateActionImportRow,
+) -> AppResult<Option<String>> {
+    Ok(project(c, vec![row.clone()])?
+        .pop()
+        .and_then(|item| item.decision)
+        .map(|decision| decision.review_fingerprint))
+}
+
 pub(super) fn project(
     tx: &Connection,
     rows: Vec<CorporateActionImportRow>,
@@ -320,9 +373,22 @@ pub(super) fn project(
             }
         }
     }
+    let rights: Vec<i64> = rows
+        .iter()
+        .filter(|row| row.action_type == "RIGHTS")
+        .map(|row| row.id)
+        .collect();
+    let mut set_aside = if database_id.is_some() {
+        rights_completion::set_aside_notices(tx, &rights)?
+    } else {
+        HashMap::new()
+    };
     Ok(rows
         .into_iter()
         .map(|record| {
+            let rights_set_aside = set_aside
+                .remove(&record.id)
+                .filter(|_| record.approved_corporate_action_id.is_none());
             let decision = database_id
                 .as_deref()
                 .zip(observations.remove(&record.id))
@@ -335,6 +401,9 @@ pub(super) fn project(
                 dividend_evaluation: None,
                 rights_verification: None,
                 demerger_verification: None,
+                rights_approval: None,
+                rights_saved_terms: None,
+                rights_set_aside,
             }
         })
         .collect())

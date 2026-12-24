@@ -4,6 +4,8 @@
 // decides eligibility and never approves.
 import type { AdjustedEodCoverage, CorporateActionImportRow } from '@/platform';
 import { savedImportDecision } from '../legacy/corporateActionAllTypeReadinessSummary';
+import { deferredCorporateActionReason, RIGHTS_TERMS_NEEDED } from '../legacy/corporateActionLater';
+import { isOpenRightsNotice } from './rightsCompletion';
 
 export type GuidedAction =
   | 'CHECK_PRICE_COVERAGE'
@@ -24,7 +26,7 @@ export const GUIDED_ACTION_LABELS: Record<GuidedAction, string> = {
 
 export type GuidedSituation =
   | 'READY' | 'SAVED_ADJUSTMENT' | 'REFRESH_FAILED' | 'IDENTITY' | 'MIXED_HISTORY' | 'MISSING_QUOTATION'
-  | 'RIGHTS_TERMS' | 'DEMERGER_EVIDENCE' | 'DIVIDEND_POLICY' | 'DIVIDEND_EVIDENCE' | 'INFORMATIONAL' | 'OTHER_HOLD';
+  | 'RIGHTS_TERMS' | 'RIGHTS_COMPANY' | 'SET_ASIDE' | 'DEMERGER_EVIDENCE' | 'DIVIDEND_POLICY' | 'DIVIDEND_EVIDENCE' | 'INFORMATIONAL' | 'OTHER_HOLD';
 
 export interface GuidedException {
   situation: GuidedSituation;
@@ -64,6 +66,10 @@ export function guidedSource(row: CorporateActionImportRow): string {
 
 export function guidedLastCheck(row: CorporateActionImportRow): string {
   const decision = savedImportDecision(row);
+  if (isOpenRightsNotice(row)) {
+    if (row.rightsApproval) return 'Terms, prices and company, when this notice was last read';
+    return decision?.scanId != null ? 'Price check saved' : 'No saved price check';
+  }
   const parts: string[] = [];
   if (decision?.scanId != null) {
     parts.push(`Saved price check #${decision.scanId} (${(decision.scanStatus ?? 'unknown').toLowerCase().replace(/_/g, ' ')})`);
@@ -127,6 +133,43 @@ export function guidedException(row: CorporateActionImportRow, context: GuidedCo
       blocker: null,
       nextStep: 'Review the terms and the indicative adjustment, then approve if they are right. The app rechecks eligibility when you approve.',
       actions: ['VIEW_OFFICIAL_EVIDENCE'],
+    };
+  }
+
+  if (row.rightsSetAside) {
+    return {
+      ...base, situation: 'SET_ASIDE',
+      title: `${who} is set aside: no official proof available.`,
+      blocker: row.rightsSetAside.reason,
+      nextStep: 'Reopen the notice when you find an official document.',
+      actions: ['VIEW_OFFICIAL_EVIDENCE'],
+    };
+  }
+
+  // The backend already judged this rights notice: say what it waits for.
+  const judged = row.rightsApproval;
+  if (judged) {
+    const proposed = row.rightsVerification?.proposal?.issuePrice;
+    const company = judged.status === 'COMPANY_UNCONFIRMED' || judged.status === 'UNMATCHED';
+    const title = {
+      READY: `${who} has complete rights terms.`,
+      SET_ASIDE: `${who} is set aside: no official proof available.`,
+      UNMATCHED: `${who} is not matched to a local company.`,
+      TERMS_NEEDED: proposed != null
+        ? `The application proposes a full issue price of Rs ${proposed} for ${who}. It is not saved.`
+        : `${who} needs complete rights terms.`,
+      NOT_SUPPORTED: `This notice for ${who} cannot be completed here.`,
+      INACTIVE_SECURITY: `${who} is delisted or inactive.`,
+      PRICES_MISSING: `${who} needs prices on both sides of ${base.affectedDate ?? 'the ex-date'}.`,
+      NO_ADJUSTMENT: `The rights terms of ${who} do not change earlier prices.`,
+      COMPANY_UNCONFIRMED: `Confirm that this notice belongs to ${who}.`,
+    }[judged.status];
+    return {
+      ...base, situation: company ? 'RIGHTS_COMPANY' : 'RIGHTS_TERMS', title,
+      blocker: judged.ready ? null : judged.explanation,
+      nextStep: judged.ready ? 'Run Load & Validate, then approve it in Approve Ready.' : judged.nextAction,
+      actions: judged.status === 'PRICES_MISSING'
+        ? ['CHECK_PRICE_COVERAGE', 'RETRY_VERIFICATION'] : ['VIEW_OFFICIAL_EVIDENCE', 'RETRY_VERIFICATION'],
     };
   }
 
@@ -264,6 +307,18 @@ export function guidedException(row: CorporateActionImportRow, context: GuidedCo
       blocker: null,
       nextStep: 'Nothing is needed.',
       actions: ['VIEW_OFFICIAL_EVIDENCE'],
+    };
+  }
+
+  // A list read does not judge a rights notice yet. Name the button, unless the form refuses this kind of notice.
+  if (isOpenRightsNotice(row) && decision?.primaryReason === 'RIGHTS_TERMS'
+    && deferredCorporateActionReason(row) === RIGHTS_TERMS_NEEDED) {
+    return {
+      ...base, situation: 'RIGHTS_TERMS',
+      title: `${who} needs complete rights terms.`,
+      blocker: 'The official ratio and the full issue price are still needed.',
+      nextStep: 'Choose Complete this notice.',
+      actions: ['VIEW_OFFICIAL_EVIDENCE', 'RETRY_VERIFICATION'],
     };
   }
 

@@ -1,11 +1,19 @@
 ## Corporate Actions: finish rights notices inside the application — 24 December 2026 IST
 
-- **Completed:** [design](docs/plans/2026-12-23_IST_RIGHTS_SELF_SERVICE_DESIGN.md) approved; step 1 (trial on a database copy) and step 2 ([proposed issue price in Details](docs/changes/2026-12-24_IST_RIGHTS_TERMS_V2.md)), on branch `claude/rights-self-service`.
+- **Completed:** [design](docs/plans/2026-12-23_IST_RIGHTS_SELF_SERVICE_DESIGN.md) approved; step 1 (trial on a database copy); step 2 ([proposed issue price in Details](docs/changes/2026-12-24_IST_RIGHTS_TERMS_V2.md)), merged as [PR #346](https://github.com/dhamnaik-lab/Eod-Charting-Platform/pull/346); step 3 ([complete a notice in Details](docs/changes/2026-12-24_IST_RIGHTS_COMPLETE_NOTICE.md)), merged as [PR #348](https://github.com/dhamnaik-lab/Eod-Charting-Platform/pull/348).
+- **Tested:** build `20261224.103248` on the actual database, 24 December 2026. All checks passed except one small fault: Details left the notice after a save when its row was not clicked first.
+- **Completed after the test:** the fix for that fault ([PR #349](https://github.com/dhamnaik-lab/Eod-Charting-Platform/pull/349)) and the [clearer texts for rights notices](docs/changes/2026-12-24_IST_RIGHTS_NOTICE_TEXTS.md) ([PR #350](https://github.com/dhamnaik-lab/Eod-Charting-Platform/pull/350)). Both passed in build `20261224.130120` on 24 December 2026.
 - **Running:** nothing.
 - **Next:**
-  1. Merge step 2; the owner rebuilds and checks it in Details.
-  2. Step 3: the "consistent with local records" identity check enforced by the backend, the Complete this notice form, Save terms, Undo and No official proof available.
+  1. The owner decides whether the BSE security code may count as proof of the company.
+  2. Owner: download NSE prices for May 2025. They are missing in the actual database (checked on 24 December 2026).
   3. Step 4: the list of proposed terms and reuse of confirmed values.
+
+## Scanner: intraday and live scan, backend part — 24 December 2026 IST
+
+- **Completed:** parts 7a and 10a of the [plan](docs/plans/2026-12-24_IST_SCANNER_REMAINING_WORK_PLAN.md) on branch `claude/scanner-intraday-live`, tested on made-up data ([change record](docs/changes/2026-12-24_IST_SCN_INTRADAY_AND_LIVE_SCAN_CORE.md)).
+- **Running:** nothing.
+- **Next:** part 7b, the Scanner window: choose rules and time frame, show stored and live results, Show on chart. Then part 8, alerts.
 
 ## Scanner: a Warnings section of its own — 23 December 2026 IST
 

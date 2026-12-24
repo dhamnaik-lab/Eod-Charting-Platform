@@ -1,12 +1,41 @@
+## Corporate Actions: clear texts for rights notices — 24 December 2026 IST
+
+- **Resume point:** merged on `main @ 03aa89eb` ([PR #350](https://github.com/dhamnaik-lab/Eod-Charting-Platform/pull/350), 24 December 2026) and tested in the application, build `20261224.130120`, on the actual database. Full details: [change record](docs/changes/2026-12-24_IST_RIGHTS_NOTICE_TEXTS.md).
+- **Changed:** Details of a rights notice shows one answer and one factor, with the proof under Technical details. The form keeps unsaved entries, opens without false messages and scrolls to the confirmation. Revoke and Adj texts are corrected. No rule, factor or stored value changed.
+- **Affected paths:** `src/plugins/india-ca/`, `src/components/Toolbar.tsx`, `src/store/chartStore.ts`, `src/features/charts/adjustmentKinds.ts`, `crates/eod-plugin-india-ca/src/rights_approval.rs`, and their tests.
+- **Checks:** Rustfmt PASS; India plugin 162 tests passed; typecheck PASS; renderer 762 and 990 tests passed; the form was checked in a browser with invented data.
+- **Backups (in that worktree's `backups`):** `pre_opencode_changes_20261224_121757_rights_notice_texts` and `pre_opencode_changes_20261224_122253_rights_notice_texts_added_scope`.
+- **Remaining:** one more text (Details before the form is opened for the first time) is corrected on the branch `claude/rights-notice-texts-app-test`, not merged and not built.
+
+## Corporate Actions: finish a rights notice in Details — 24 December 2026 IST
+
+- **Resume point:** step 3 of the [rights self-service design](docs/plans/2026-12-23_IST_RIGHTS_SELF_SERVICE_DESIGN.md) is merged on `main @ ef889c33` ([PR #348](https://github.com/dhamnaik-lab/Eod-Charting-Platform/pull/348), 24 December 2026) and tested in the application window, build `20261224.103248`, on the actual database. Results: [change record](docs/changes/2026-12-24_IST_RIGHTS_COMPLETE_NOTICE.md#result-in-the-application).
+- **Changed:** the owner completes a rights notice in a form, saves the terms with their document, and can undo the save or set the notice aside. Saving never approves. The backend checks terms, prices and company in every approval route, and the Ready list shows the same answer.
+- **Affected paths:** `crates/eod-plugin-india-ca/src/rights_approval.rs` and `rights_demerger.rs`, `src-tauri-shell/src/database/corporate_action_imports.rs` and `corporate_action_imports/`, `src-tauri-shell/src/india_plugins/legacy_ca_commands.rs`, `src/plugins/india-ca/`, `src/platform/`, `src/types/desktop.ts`, and their tests.
+- **Checks:** Rustfmt PASS; India plugin 162, backend 713 and renderer 748 tests passed; typecheck PASS. On database copies the screen and the backend agreed on all 356 notices tried: 186 approved, 170 refused.
+- **Backup (in the worktree `.claude/worktrees/rights-step-3-complete-notice-7d7be5/backups`):** `pre_opencode_changes_20261224_014505_rights_step3_complete_notice`.
+- **Tested:** all 12 checks pass except one part of check 3: Details left the notice after a save when its row was not clicked first. Fixed and merged ([PR #349](https://github.com/dhamnaik-lab/Eod-Charting-Platform/pull/349)); it passed in build `20261224.130120`. Backup in that worktree: `pre_opencode_changes_20261224_110923_rights_details_stay_on_notice`.
+- **Remaining:** the owner downloads NSE prices for May 2025, which are missing in the actual database, and decides whether the BSE security code may count as proof of the company. Then step 4 (list of proposed terms, reuse of confirmed values).
+
 ## Corporate Actions: rights notices show a proposed issue price — 24 December 2026 IST
 
-- **Resume point:** step 2 of the [rights self-service design](docs/plans/2026-12-23_IST_RIGHTS_SELF_SERVICE_DESIGN.md) is on branch `claude/rights-self-service`, not merged and not tested in the application. Full details: [change record](docs/changes/2026-12-24_IST_RIGHTS_TERMS_V2.md).
+- **Resume point:** step 2 of the [rights self-service design](docs/plans/2026-12-23_IST_RIGHTS_SELF_SERVICE_DESIGN.md) is merged on `main @ 8fc704e7` ([PR #346](https://github.com/dhamnaik-lab/Eod-Charting-Platform/pull/346), 24 December 2026) and tested in the application on 24 December 2026, build `20261224.103248`. Full details: [change record](docs/changes/2026-12-24_IST_RIGHTS_TERMS_V2.md).
 - **Changed:** Details proposes the full issue price of a rights notice from an official face value and shows the source. Nothing is saved and nothing becomes Ready. New NSE rights notices keep the face value NSE sends. A premium is never stored or approved as the issue price.
 - **Affected paths:** `crates/eod-plugin-india-ca/src/rights_demerger.rs` and `corporate_action_parsing.rs`, `src-tauri-shell/src/database/corporate_action_imports.rs` and `corporate_action_imports/`, `src/plugins/india-ca/corporateActions/workspace/`, `src/types/desktop.ts`, and their tests.
 - **Checks:** Rustfmt PASS; India plugin 153, backend 703 and renderer 623 tests passed; typecheck PASS. On a database copy 365 of 511 open rights notices get a proposed price.
 - **After the rebuild:** the first Load & Validate checks everything once, because the rights rules version changed.
 - **Backup (in the worktree `.claude/worktrees/remove-entire-0e8ecf/backups`):** `pre_opencode_changes_20261224_005739_rights_terms_v2`.
-- **Remaining:** the three checks in the change record after a rebuild, then step 3 (identity check in the backend, the form, Save terms, Undo).
+- **Remaining:** none. The three checks passed in the rebuilt application.
+
+## Scanner: intraday and live scan, backend part — 24 December 2026 IST
+
+- **Resume point:** built on branch `claude/scanner-intraday-live`, in a pull request against `main`. Not merged. Rust only, no window yet. Full details: [change record](docs/changes/2026-12-24_IST_SCN_INTRADAY_AND_LIVE_SCAN_CORE.md) and [plan](docs/plans/2026-12-24_IST_SCANNER_REMAINING_WORK_PLAN.md).
+- **Owner's decision:** build the intraday and live scanner first, and test it with real data after a broker is connected. Until then, use made-up data and the replay feed.
+- **Changed:** nine intraday rules on stored 5 and 15 minute bars, and a live scan that repeats them after each save of the live feed and tells new and withdrawn matches.
+- **Affected paths:** `src-tauri-shell/src/database/intraday_scan*.rs` and `live_scan*.rs` (new), `live_feed_session.rs`, `live_feed_command.rs`, `intraday_symbols.rs`, `database.rs`, `main.rs`.
+- **Checks:** 25 new tests and 82 neighbouring tests PASS on made-up data; `cargo check` and Rustfmt PASS. In the other intraday tests only the known `CON` folder test fails.
+- **Backups (in the worktree `.claude/worktrees/quirky-golick-949d2e/backups`):** `pre_opencode_changes_20261224_010659_intraday_scan_core` and `..._012816_intraday_scan_docs`.
+- **Remaining acceptance:** a scan and a replay in the application once part 7b gives it a window; a broker feed later.
 
 ## Scanner: a Warnings section of its own — 23 December 2026 IST
 

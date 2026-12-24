@@ -62,6 +62,9 @@ pub mod intraday_import_api;
 mod intraday_import_command;
 pub mod intraday_maintenance;
 pub mod intraday_range;
+pub mod intraday_scan;
+mod intraday_scan_command;
+pub mod intraday_scan_rules;
 mod intraday_settings_command;
 pub mod intraday_settings_store;
 pub mod intraday_store;
@@ -73,6 +76,7 @@ pub mod intraday_time;
 mod live_feed_command;
 pub mod live_feed_replay;
 pub mod live_feed_session;
+pub mod live_scan;
 pub mod live_tick_join;
 pub mod live_tick_log;
 #[cfg(feature = "plugin-india-ca")]
@@ -185,6 +189,9 @@ pub use self::instrument_mutations::{apply_corporate_action, merge_symbols};
 pub use self::intraday_history_command::{get_intraday_coverage, get_intraday_history_raw};
 pub use self::intraday_import_command::{
     cancel_intraday_csv_import, import_intraday_csv, preview_intraday_csv,
+};
+pub use self::intraday_scan_command::{
+    cancel_intraday_scan, run_intraday_scan, start_live_scan, stop_live_scan,
 };
 pub use self::intraday_settings_command::{
     delete_intraday_data, get_intraday_price_step, get_intraday_settings,
