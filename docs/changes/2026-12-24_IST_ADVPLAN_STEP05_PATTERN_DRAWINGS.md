@@ -34,6 +34,7 @@ The renderer and the mouse now use one description of the neckline, the filled a
 
 - On a very small XABCD the four ratio labels cover each other. Zoom in, or switch off Ratio Labels.
 - A right-click inside a live pattern opens the menu for drawings, not the chart menu. Boxes of live patterns did this before.
+- Boxes, level lines, labels and map markers of live patterns still covered the user's drawings. Repaired later the same day, see [its record](2026-12-24_IST_LIVE_DRAWINGS_AND_WIDTH_FIELD.md).
 - A style template that was saved for a Head and Shoulders or Double / Triple Top before this change sets only the colour of the handles. Save it again.
 
 ## Files

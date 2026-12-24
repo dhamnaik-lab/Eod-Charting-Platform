@@ -410,6 +410,43 @@ describe('PERF-01: ChartEngine drawing hit-test candidate pre-index', () => {
     }
   });
 
+  it('puts the live drawings of the Scanner and Chart Patterns after those of the user, in every pane', () => {
+    const { engine } = createMountedEngine('D');
+    try {
+      const probe = engine.getPointerState(300, 120, 1200, 800);
+      const price = probe.renderState.pricePane.scaleY.toPrice(120);
+      const level = (id: string, paneId: ChartPaneId = 'price') =>
+        ({ id, kind: 'hline', paneId, price, color: '#22c55e', locked: id.startsWith('scanner-') }) as ChartDrawing;
+      const vertical = (id: string) => ({ id, kind: 'vline', barIndex: 60, color: '#eab308' }) as ChartDrawing;
+      engine.setDrawings([
+        level('scanner-overlay:a:level:0'),
+        level('user-1'),
+        vertical('user-vline'),
+        level('rsi-level', 'rsi-pane'),
+        level('scanner-map-marker:NSE:ABC:2025-03-01'),
+        level('user-2'),
+        level('scanner-overlay:a:level:1'),
+      ]);
+      const idsIn = (pane: { id: string; collapsed: boolean }) =>
+        engine.getHitTestDrawingCandidates({ pane }).map((drawing) => drawing.id);
+
+      expect(idsIn({ id: 'price', collapsed: false })).toEqual([
+        'user-2',
+        'user-vline',
+        'user-1',
+        'scanner-overlay:a:level:1',
+        'scanner-map-marker:NSE:ABC:2025-03-01',
+        'scanner-overlay:a:level:0',
+      ]);
+      expect(idsIn({ id: 'rsi-pane', collapsed: false })).toEqual(['rsi-level', 'user-vline']);
+      expect(idsIn({ id: 'price', collapsed: true })).toEqual(['user-vline']);
+      // The list that is drawn keeps its order: only the search for a hit changes.
+      expect(engine.drawings.map((drawing) => drawing.id)[0]).toBe('scanner-overlay:a:level:0');
+    } finally {
+      engine.unmount();
+    }
+  });
+
   it('invalidates candidate index on timeframe switches, setDrawings updates/reorders/removals, Renko chartType switches, loadBars reloads, and viewport/resize changes', () => {
     const { engine, root, overlayCanvas } = createMountedEngine('D');
     try {

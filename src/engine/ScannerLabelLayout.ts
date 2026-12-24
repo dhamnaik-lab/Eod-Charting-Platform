@@ -1,8 +1,13 @@
 import type { ChartDrawing, ScaleX, ScaleY } from './types';
 import { getTextBoxBounds, getTextDrawingFont, wrapTextLines, type TextBoxBounds } from './Renderer';
 
+/** A drawing that the Scanner or Chart Patterns shows on the chart. It is locked and never saved. */
+export function isLiveScannerDrawing(drawing: ChartDrawing): boolean {
+  return drawing.id.startsWith('scanner-overlay:') || drawing.id.startsWith('scanner-map-marker:');
+}
+
 export function isTransientScannerText(drawing: ChartDrawing): drawing is Extract<ChartDrawing, { kind: 'text' }> {
-  return drawing.kind === 'text' && (drawing.id.startsWith('scanner-overlay:') || drawing.id.startsWith('scanner-map-marker:'));
+  return drawing.kind === 'text' && isLiveScannerDrawing(drawing);
 }
 
 const MARGIN = 3;

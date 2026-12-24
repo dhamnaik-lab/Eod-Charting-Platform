@@ -1284,9 +1284,15 @@ const advancedCommonColorStyle: CSSProperties = {
   fontSize: 11,
 };
 
+// The colour button (swatch, hex text and arrow) must fit its column, or it covers the next field.
+const COLOR_BUTTON_COLUMN = '130px';
+// Show, Line, Color, Width, Style, Opacity. The last three give way in the narrowest window (560px).
+const ADVANCED_LINE_COLUMNS =
+  `34px minmax(84px, 1fr) ${COLOR_BUTTON_COLUMN} minmax(58px, 70px) minmax(84px, 100px) minmax(60px, 74px)`;
+
 const advancedLineHeaderStyle: CSSProperties = {
   display: 'grid',
-  gridTemplateColumns: '34px minmax(84px, 1fr) 52px 70px 100px 74px',
+  gridTemplateColumns: ADVANCED_LINE_COLUMNS,
   alignItems: 'center',
   gap: 8,
   paddingTop: 4,
@@ -1298,7 +1304,7 @@ const advancedLineHeaderStyle: CSSProperties = {
 
 const advancedLineRowStyle: CSSProperties = {
   display: 'grid',
-  gridTemplateColumns: '34px minmax(84px, 1fr) 52px 70px 100px 74px',
+  gridTemplateColumns: ADVANCED_LINE_COLUMNS,
   alignItems: 'center',
   gap: 8,
 };
@@ -1314,7 +1320,7 @@ const advancedFillHeaderStyle: CSSProperties = {
 
 const advancedFillRowStyle: CSSProperties = {
   display: 'grid',
-  gridTemplateColumns: '34px minmax(100px, 1fr) 52px 54px 74px',
+  gridTemplateColumns: `34px minmax(100px, 1fr) ${COLOR_BUTTON_COLUMN} 54px 74px`,
   alignItems: 'center',
   gap: 8,
 };

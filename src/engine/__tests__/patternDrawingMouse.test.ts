@@ -338,6 +338,86 @@ describe('pattern drawings and the mouse', () => {
     });
   });
 
+  // The Scanner and Chart Patterns also draw boxes, level lines, trend lines, labels and markers.
+  // They lie on top of the chart as locked drawings. A drawing of the user below them could not be
+  // selected: across a live Rectangle, a trend line gave way at every place along it.
+  describe('the other live drawings', () => {
+    const live = (id: string, rest: Record<string, unknown>) =>
+      ({ id: `scanner-overlay:live:${id}`, color: '#3b82f6', locked: true, ...rest }) as unknown as ChartDrawing;
+    const box = live('zone:range', { kind: 'rect', startIndex: 30, startPrice: 115, endIndex: 80, endPrice: 85 });
+    const level = live('level:0', { kind: 'ray', startIndex: 30, startPrice: 100, endIndex: 60, endPrice: 100 });
+    const boundary = live('trend:upper', { kind: 'trendline', startIndex: 30, startPrice: 100, endIndex: 80, endPrice: 100 });
+    const label = live('label', { kind: 'text', barIndex: 55, price: 100, text: 'Rectangle', fontSize: 12 });
+    const arrow = live('breakout-marker', { kind: 'arrowUp', barIndex: 55, price: 100 });
+    const marker = {
+      id: 'scanner-map-marker:NSE:ABC:2026-02-25', kind: 'text', barIndex: 55, price: 100, text: '◆', color: '#3b82f6',
+      fontSize: 12, locked: true,
+    } as ChartDrawing;
+    const line = {
+      id: 'user-line', kind: 'trendline', color: '#fff', startIndex: 20, startPrice: 100, endIndex: 90, endPrice: 100,
+    } as ChartDrawing;
+
+    it('a trend line across a live box, level, boundary, label and marker is found at every place along it', () => {
+      const { pick } = mount([line, box, level, boundary, label, arrow, marker]);
+      const places = Array.from({ length: 71 }, (_, index): [number, number] => [20 + index, 100]);
+      expect(places.map(pick)).toEqual(places.map(() => 'user-line'));
+      expect(pick([40, 108])).toBe(box.id);
+    });
+
+    it.each([box, level, boundary, label, arrow, marker])('a live $kind ($id) is found only beside the drawing of the user', (drawing) => {
+      expect(mount([drawing]).pick([55, 100])).toBe(drawing.id);
+      expect(mount([line, drawing]).pick([55, 100])).toBe('user-line');
+      expect(mount([{ ...line, locked: true } as ChartDrawing, drawing]).pick([55, 100])).toBe('user-line');
+    });
+
+    it.each<[string, ChartDrawing, [number, number]]>([
+      ['horizontal line', { id: 'user', kind: 'hline', price: 100, color: '#fff' }, [55, 100]],
+      ['vertical line', { id: 'user', kind: 'vline', barIndex: 55, color: '#fff' }, [55, 108]],
+      ['text', { id: 'user', kind: 'text', barIndex: 55, price: 100, text: 'Note', color: '#fff' }, [55, 100]],
+      ['box', { ...box, id: 'user', locked: false } as ChartDrawing, [40, 108]],
+      ['filled area of a pattern', pattern(PATTERNS[3], { id: 'user' }), PATTERNS[3].inside!],
+      ['locked pattern', pattern(PATTERNS[3], { id: 'user', locked: true }), PATTERNS[3].inside!],
+    ])('gives way to a %s of the user', (_name, drawing, at) => {
+      expect(mount([drawing, box, marker]).pick(at)).toBe('user');
+    });
+
+    it('a locked pattern of the user wins over a live pattern on top of it', () => {
+      const own = pattern(PATTERNS[3], { locked: true });
+      const { pick } = mount([own, pattern(PATTERNS[3], { id: 'scanner-overlay:live:reversalShape', locked: true })]);
+      expect(pick(PATTERNS[3].inside!)).toBe('user-pattern');
+    });
+
+    it('the drawing of the user is moved, not the chart', () => {
+      const { engine, events, drag } = mount([line, box, marker]);
+      const before = { ...engine.viewport };
+      const moved = drag([45, 100], [50, 100]) as Extract<ChartDrawing, { kind: 'trendline' }>;
+      expect([moved.id, moved.startIndex, moved.endIndex]).toEqual(['user-line', 25, 95]);
+      expect(events.filter((event) => event.type === 'drawingSelect').map((event) => event.drawingId)).toEqual(['user-line']);
+      expect(engine.viewport).toEqual(before);
+    });
+
+    it.each([box, marker])('a press on $id beside the drawings of the user selects it and moves the chart', (drawing) => {
+      const { engine, events, drag } = mount([{ ...line, startPrice: 75, endPrice: 75 } as ChartDrawing, box, marker]);
+      engine.setViewport({ startIndex: 20, endIndex: 100 });
+      const before = { ...engine.viewport };
+      const from: [number, number] = drawing === marker ? [55, 100] : [40, 108];
+      expect(drag(from, [from[0] + 10, from[1]])).toBeUndefined();
+      expect(events.filter((event) => event.type === 'drawingSelect').map((event) => event.drawingId)).toEqual([drawing.id]);
+      expect(engine.viewport.startIndex).toBeLessThan(before.startIndex);
+    });
+
+    it('a marker still wins over the live pattern and box below it', () => {
+      const shape = pattern(PATTERNS[3], { id: 'scanner-overlay:live:reversalShape', locked: true });
+      expect(mount([box, shape, marker]).pick([55, 100])).toBe(marker.id);
+    });
+
+    it('keeps the order among the drawings of the user, also locked ones', () => {
+      const own = { ...box, id: 'user-box' } as ChartDrawing;
+      expect(mount([line, own, box]).pick([55, 100])).toBe('user-box');
+      expect(mount([own, line, box]).pick([55, 100])).toBe('user-line');
+    });
+  });
+
   it('gives way to a drawing under its filled area', () => {
     const line = {
       id: 'user-line', kind: 'trendline', color: '#fff', startIndex: 36, startPrice: 98, endIndex: 50, endPrice: 98,

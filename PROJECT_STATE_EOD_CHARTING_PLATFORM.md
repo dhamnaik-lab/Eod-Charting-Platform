@@ -6,6 +6,8 @@
 
 > **24 December 2026 IST — Charts: a test for indicators that use later bars, and fixes (pull request open, PR #351; not tested in the application).** CM VIX Fix, Keltner Channel, Historical Volatility and Bollinger Bands on another study are corrected. The candlestick settings tick what is drawn, a synced crosshair marks the right day, and both sync switches are kept after a restart ([change record](docs/changes/2026-12-24_IST_ADVPLAN_STEP0_INDICATOR_AND_SYNC_FIXES.md), [plan](docs/plans/2026-12-24_1225_IST_ADVANCED_CHARTING_PLAN_CORRECTED.html)).
 
+> **24 December 2026 IST — Charts: live drawings let the user's drawings through, and the Width field is free (pull request open; not tested in the application).** A drawing of the user under the pointer wins over every live drawing of the Scanner and Chart Patterns. In Drawing Properties, the colour button no longer covers the Width field ([change record](docs/changes/2026-12-24_IST_LIVE_DRAWINGS_AND_WIDTH_FIELD.md)).
+
 > **24 December 2026 IST — Corporate Actions: clear texts for rights notices (merged, PR #350; tested in the application, build `20261224.130120`).** Details shows one answer and one factor, with the proof under Technical details, and the form keeps unsaved entries. No rule or stored value changed ([change record](docs/changes/2026-12-24_IST_RIGHTS_NOTICE_TEXTS.md)).
 
 > **24 December 2026 IST — Corporate Actions: the owner can finish a rights notice in Details (merged, PR #348; tested in the application, build `20261224.103248`).** A form saves the missing terms with their document, Undo takes them back, and the backend checks terms, prices and company in every approval route. Saving never approves ([change record](docs/changes/2026-12-24_IST_RIGHTS_COMPLETE_NOTICE.md)).

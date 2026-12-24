@@ -5,6 +5,11 @@
 - **Completed:** drawings keep their day after a change to Renko, back, or of the box size, in [PR #354](https://github.com/dhamnaik-lab/Eod-Charting-Platform/pull/354), not merged and not tested in the application ([change record](docs/changes/2026-12-24_IST_RENKO_DRAWING_PLACES.md)).
 - **Next:** the owner merges PR #351, then [PR #353](https://github.com/dhamnaik-lab/Eod-Charting-Platform/pull/353), then [PR #354](https://github.com/dhamnaik-lab/Eod-Charting-Platform/pull/354), rebuilds, and does the five checks in each change record. Then part 7b of the [Scanner plan](docs/plans/2026-12-24_IST_SCANNER_REMAINING_WORK_PLAN.md), or step 2.1 of the corrected plan.
 
+## Charts: two faults from the checks in the application — 24 December 2026 IST
+
+- **Completed:** live drawings of the Scanner and Chart Patterns let the user's drawings through, and the Width field in Drawing Properties is free. In a pull request of its own, not merged when this was written and not tested in the application ([change record](docs/changes/2026-12-24_IST_LIVE_DRAWINGS_AND_WIDTH_FIELD.md)).
+- **Next:** the owner merges it, rebuilds, and does the four checks in the change record.
+
 ## Corporate Actions: finish rights notices inside the application — 24 December 2026 IST
 
 - **Completed:** [design](docs/plans/2026-12-23_IST_RIGHTS_SELF_SERVICE_DESIGN.md) approved; step 1 (trial on a database copy); step 2 ([proposed issue price in Details](docs/changes/2026-12-24_IST_RIGHTS_TERMS_V2.md)), merged as [PR #346](https://github.com/dhamnaik-lab/Eod-Charting-Platform/pull/346); step 3 ([complete a notice in Details](docs/changes/2026-12-24_IST_RIGHTS_COMPLETE_NOTICE.md)), merged as [PR #348](https://github.com/dhamnaik-lab/Eod-Charting-Platform/pull/348).
