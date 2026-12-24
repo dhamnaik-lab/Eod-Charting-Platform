@@ -1,3 +1,9 @@
+## Charts: Advanced Charting plan — 24 December 2026 IST
+
+- **Completed:** steps 0.1 to 0.4 of the [corrected plan](docs/plans/2026-12-24_1225_IST_ADVANCED_CHARTING_PLAN_CORRECTED.html), in a pull request, not merged and not tested in the application ([change record](docs/changes/2026-12-24_IST_ADVPLAN_STEP0_INDICATOR_AND_SYNC_FIXES.md)).
+- **Running:** nothing.
+- **Next:** the owner's approval for step 0.6 (Keltner and two smaller faults found by the new test) and step 0.5 (pattern drawings that can be selected).
+
 ## Corporate Actions: finish rights notices inside the application — 24 December 2026 IST
 
 - **Completed:** [design](docs/plans/2026-12-23_IST_RIGHTS_SELF_SERVICE_DESIGN.md) approved; step 1 (trial on a database copy); step 2 ([proposed issue price in Details](docs/changes/2026-12-24_IST_RIGHTS_TERMS_V2.md)), merged as [PR #346](https://github.com/dhamnaik-lab/Eod-Charting-Platform/pull/346); step 3 ([complete a notice in Details](docs/changes/2026-12-24_IST_RIGHTS_COMPLETE_NOTICE.md)), merged as [PR #348](https://github.com/dhamnaik-lab/Eod-Charting-Platform/pull/348).

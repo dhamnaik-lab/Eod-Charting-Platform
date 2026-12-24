@@ -1,3 +1,12 @@
+## Charts: test for changing indicator values and three fixes — 24 December 2026 IST
+
+- **Resume point:** steps 0.1 to 0.4 of the [corrected Advanced Charting plan](docs/plans/2026-12-24_1225_IST_ADVANCED_CHARTING_PLAN_CORRECTED.html) are on the branch `claude/eod-charting-review-a3a4ec` (pull request opened on 24 December 2026), not merged. Full details: [change record](docs/changes/2026-12-24_IST_ADVPLAN_STEP0_INDICATOR_AND_SYNC_FIXES.md).
+- **Changed:** a test finds indicators whose past values change. The CM VIX Fix band stands on its own bar. The candlestick settings tick what is drawn, and no tick draws nothing. A synced crosshair marks the right day, and both sync switches are kept after a restart.
+- **Affected paths:** `src/indicators/`, `src/engine/candlestick/index.ts`, `src/features/candlestick/`, `src/features/charts/`, `src/features/app/uiPreferences.ts`, `src/store/uiStore.ts`, `src/components/` (chart canvas, chart settings menu, indicator settings) and their tests.
+- **Checks:** typecheck PASS; whole renderer suite PASS, after one timing-sensitive test failed once and passed when run again.
+- **Backup (in the worktree `.claude/worktrees/eod-charting-review-a3a4ec/backups`):** `pre_opencode_changes_20261224_130601_advplan_step0_indicator_and_sync_fixes`.
+- **Remaining:** merge, a rebuild, and the four Windows checks in the change record. Ask the owner first. Two faults were found and left alone: the Keltner channel uses the next bar's range, and Bollinger Bands on another study can move when an average is exactly 0.
+
 ## Corporate Actions: clear texts for rights notices — 24 December 2026 IST
 
 - **Resume point:** on the branch `claude/modest-clarke-958f76` (pull request opened on 24 December 2026), not built. It builds on [PR #349](https://github.com/dhamnaik-lab/Eod-Charting-Platform/pull/349), which is merged first. Full details: [change record](docs/changes/2026-12-24_IST_RIGHTS_NOTICE_TEXTS.md).
