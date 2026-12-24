@@ -2,7 +2,7 @@
 
 Step 3 of the [rights self-service design](../plans/2026-12-23_IST_RIGHTS_SELF_SERVICE_DESIGN.md). The owner can now complete a rights notice in the application, check the result, save it and approve it in Approve Ready. **Saving never approves.**
 
-**Status:** on branch `claude/rights-step-3-complete-notice-7d7be5`, not merged. Tested on database copies, not in the application window.
+**Status:** merged on `main @ ef889c33` ([PR #348](https://github.com/dhamnaik-lab/Eod-Charting-Platform/pull/348), 24 December 2026). Tested on database copies, and in the application window on 24 December 2026: see [Result in the application](#result-in-the-application). One small fault was found and fixed on the branch `claude/rights-step-3-app-test-d8222e`; that fix is not built yet.
 
 ## What the owner sees
 
@@ -87,7 +87,7 @@ Bars from the ex-date on and the raw price files did not change. After the revok
 
 ## What this showed
 
-- **NSE prices for May 2025 are missing** in the copy: no NSE bar from 1 to 31 May 2025 for the seven symbols checked, including RELIANCE and TCS. Four rights notices wait for them (AVANTEL, M&MFIN, MAHLIFE, SEPC). Without rule 2 they would have received a factor based on the close of 30 April. The actual database was not opened, so check it there.
+- **NSE prices for May 2025 are missing** in the copy: no NSE bar from 1 to 31 May 2025 for the seven symbols checked, including RELIANCE and TCS. Four rights notices wait for them (AVANTEL, M&MFIN, MAHLIFE, SEPC). Without rule 2 they would have received a factor based on the close of 30 April. **The actual database has the same gap:** on 24 December 2026 none of the eight symbols checked (RELIANCE, TCS, INFY, SBIN, AVANTEL, M&MFIN, MAHLIFE, SEPC) had an NSE bar in May 2025, while April has 19 and June 21. The owner has to download May 2025.
 - **Open question for the owner:** rule 3 asks for a matching ISIN, and a BSE notice never states one. Accepting the BSE security code instead would spare the confirmation on 67 of the 69 BSE notices above. This would change the rule, so it was not done.
 - Five of the 27 notices without a usable price have one within 7 days after the ex-date. Rule 5 asks for a price on the ex-date itself, so they stay on hold.
 
@@ -112,6 +112,56 @@ Run by Claude on Windows, 24 December 2026:
 | Documentation references | FAIL on one older entry: `HANDOFF.md` names `tmp/fixtures/smooth-ui-qa-20261222/qa-report.md`, which is not in this worktree |
 
 After the backend run, only the formatting of the Rust files changed. The rights tests were then built and run again: 26 passed. The full backend and renderer suites were not run. The form was looked at only as a static page, not in the application.
+
+All 8 GitHub checks passed on the merged commit `e59008c2`. That second commit changed one text: a notice the form refuses no longer says "Open Details to complete this notice".
+
+## Result in the application
+
+Tested by Claude on 24 December 2026 in the application window, on the **actual database** `EOD DATABASE` and the owner's normal profile. The owner asked for this instead of a copy, and approved the approval test on SILGO.
+
+- **Build:** `20261224.103248` from `main @ ef889c33`, finished 24 December 2026 10:41 IST. SHA-256 of `EOD Chart.exe`: `80B4DE81F38DED15ABD2142E9B9BCB25663D301CBC7F3BECBE83EF07A58E5A99`. The build before it is kept as `EOD Chart Portable OLD-20261224-103240`.
+- **Evidence:** `E:\TA Projects\EOD Charting Platform\tmp\fixtures\rights-step3-app-test-20261224.103248\`: `screens`, `state` (the stored rows after each step), the file checksums, and `ACTUAL-before` (the database and the settings from before the test).
+
+| # | Check | Result |
+| --- | --- | --- |
+| 1 | ADANIENT, NSE, 17 November 2025: face value 1 with its source, proposed price 1,800, not saved, not Ready | PASS |
+| 2 | 3IINFOLTD, NSE, 26 September 2025: form filled with 2 for every 9, premium 7, face value 10; price 17; factor 0.947780 | PASS |
+| 3 | Save terms: nothing approved, Ready without another Load & Validate | PASS |
+| 3 | Details stays on the same notice | **FAIL** when the row was not clicked first, PASS when it was. Fixed on the branch, not built yet |
+| 4 | Undo last save: back in Deferred, every stored value as before | PASS |
+| 5 | STALLION, BSE, 11 February 2026: 19 for every 41 at 99, saved without a company reason: waits for the company, not Ready | PASS |
+| 6 | The same notice with a company reason: Ready, earlier prices × 0.850311 | PASS |
+| 7 | Text in a number field, the premium typed as the issue price, a missing document, a future date: a clear message each time, Save disabled | PASS |
+| 8 | No official proof available on SHAREINDIA: found under No proof with its reason, back in Deferred after Reopen | PASS |
+| 9 | SHAREINDIA of 28 February 2023 (rights with warrants): says it cannot be completed here, no form | PASS |
+| 10 | SILGO, NSE, 5 January 2026: the confirmation shows the terms and factor 0.940298; after approval 1,247 earlier bars × 0.9403, 239 later bars unchanged | PASS |
+| 11 | Revoke, then Undo last save: all 1,486 adjusted bars as before, the notice back on hold. After the revoke it returns to the list only with the next Load & Validate | PASS |
+| 12 | After a restart the saved terms and the notice set aside were still there | PASS |
+| | Raw `.eod` files of the tested symbols: the same SHA-256 before and after. None of the 34,133 raw files changed in size or time | PASS |
+| | Form in the wide window and in the normal window | PASS |
+| | Form in the narrow window: Details opens as a dialog, the form is complete and readable | PASS |
+| | Form in a dark theme (Midnight Slate Pro) and in Classic Light | PASS |
+
+**The fault.** Details opens on the first notice in the list when no row was clicked. After Save terms that notice moves to Ready, and Details was empty. With more notices in the list it would show the next one. The terms were saved correctly. Now a click in Details chooses the notice it shows (`CorporateActionClassicWorkspace.tsx`, `corporateActionClassicModel.ts`, with a test). It needs a new build before it can be called tested. Until then, click the row before completing a notice.
+
+**What is left in the actual database.** No approval, terms or status changed: the test terms were undone, SHAREINDIA was reopened and the SILGO approval was revoked. The settings file is identical. These rows remain, only some of them marked as a test: 10 evidence rows, 14 decision rows, 1 revocation, 37 price-check runs with their results, and the note "Approval revoked" on the SILGO notice. The approval also saved the ISIN of SILGO for 5 January 2026 in the ISIN history, and the revoke does not remove it. The ISIN is correct.
+
+**Times.** The first Load & Validate took 16 minutes 43 seconds because the rights rules version changed. The next two took 3 minutes 54 seconds and 4 minutes 48 seconds.
+
+**Texts a non-developer would not understand, or that contradict each other.** None was changed:
+
+1. A notice that is Ready still says "No theoretical ex-rights price is shown", "Also on hold for · missing cum price" and "Resolve event-date identity first" above "Can be approved".
+2. An open notice shows "Verified EOD-implied rights adjustment factor ×1.056244" and "Indicative component impact × 0.94675", while the form gives 0.947780. Another line says that price movement is not a verified factor.
+3. "Open Complete this notice" is shown when the button is called "Change the saved terms". The same notice says "Use Load & Validate" when only the company reason is missing.
+4. "Open Details to complete this notice" is shown inside Details.
+5. "Candidates only, not owners" repeats the same line many times. Fingerprints, rule names, scan numbers and "component" mean nothing to the owner.
+6. With a wrong issue price the result still shows a factor and "This agrees", next to the errors.
+7. For about a second after opening, a filled form says that the ratio and the price are missing.
+8. After Save terms the confirmation can be out of view, because the panel does not scroll to it.
+9. The revoke panel shows factor 1.063493 for an approval that was confirmed with 0.940298.
+10. The revoke message does not say that the notice returns only after Load & Validate.
+11. Making the window narrower than about 1,100 pixels closes an open form without a warning, and unsaved entries are lost.
+12. Switching Adj on says "Splits & Bonuses", although rights are included.
 
 ## To check after a rebuild
 

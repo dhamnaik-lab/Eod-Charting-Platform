@@ -10,7 +10,7 @@ import { pendingPresentation, summarizeCaPendingByType } from '../legacy/corpora
 import { prepareCorporateActionPendingImports } from '../legacy/corporateActionImportOperations';
 import { deferredCorporateActionReason, isLaterCorporateAction } from '../legacy/corporateActionLater';
 import { evaluateOfficialCorporateActionRowReadiness } from '../legacy/corporateActionOfficialReadiness';
-import { groupClassicActionRows, isClassicIssue } from '../workspace/corporateActionClassicModel';
+import { classicDetailsEvent, groupClassicActionRows, isClassicIssue } from '../workspace/corporateActionClassicModel';
 import { ClassicApprovalReview } from '../workspace/CorporateActionClassicWorkspace';
 import { classicSelection } from '../workspace/corporateActionClassicModel';
 import { guidedException } from '../workspace/guidedException';
@@ -136,6 +136,28 @@ describe('a rights notice and the Ready list', () => {
     const failed = await prepareCorporateActionPendingImports({ api: api as never, expectedDatabasePath: 'E:/db',
       explicitApprovalOnly: true, validationReuse: 'incremental' });
     expect(failed.errors).toEqual([{ importId: 7, stage: 'validating', message: 'read failed' }]);
+  });
+});
+
+describe('Details after a save', () => {
+  const events = (first: 'later' | 'ready') => groupClassicActionRows([
+    { record: row(), ready: first === 'ready', status: '', category: first, terms: '' },
+    { record: row({ id: 8, symbol: 'OTHER' }), ready: false, status: '', category: 'later', terms: '' }]);
+  const shown = (first: 'later' | 'ready', chosen: number | null) => {
+    const all = events(first);
+    return classicDetailsEvent(all.filter(event => event.category === 'later'), all, chosen, true)?.key;
+  };
+
+  it('stays on the notice that moved to Ready', () => {
+    expect(shown('later', null)).toBe(7);
+    expect(shown('ready', 7)).toBe(7);
+  });
+
+  it('chooses the notice shown first as soon as the owner works in Details', () => {
+    // Without a choice, the save would show the next notice in the list, or none.
+    expect(shown('ready', null)).toBe(8);
+    const workspace = readFileSync('src/plugins/india-ca/corporateActions/workspace/CorporateActionClassicWorkspace.tsx', 'utf8');
+    expect(workspace).toContain('const details = focused ? <div onClickCapture={() => setFocusedId(focused.key)}>');
   });
 });
 
