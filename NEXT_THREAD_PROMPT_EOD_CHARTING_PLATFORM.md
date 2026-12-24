@@ -4,12 +4,12 @@
 - **Completed:** step 0.5 (pattern drawings that can be selected, and the four Elliott and harmonic tools), in [PR #353](https://github.com/dhamnaik-lab/Eod-Charting-Platform/pull/353), merged and tested in the application ([change record](docs/changes/2026-12-24_IST_ADVPLAN_STEP05_PATTERN_DRAWINGS.md)). Stage 0 is built.
 - **Completed:** drawings keep their day after a change to Renko, back, or of the box size, in [PR #354](https://github.com/dhamnaik-lab/Eod-Charting-Platform/pull/354), merged and tested in the application ([change record](docs/changes/2026-12-24_IST_RENKO_DRAWING_PLACES.md)).
 - **Completed:** all 15 checks in the application pass, build `20261224.185110` ([results](docs/changes/2026-12-24_IST_CHARTS_APP_TEST_RESULTS.md)).
-- **Next:** the owner decides about the three faults in the results. Then part 7b of the [Scanner plan](docs/plans/2026-12-24_IST_SCANNER_REMAINING_WORK_PLAN.md), or step 2.1 of the corrected plan.
+- **Next:** the owner decides about the synced crosshair, which shows only with the Crosshair tool (fault 3 in the results). Then part 7c of the [Scanner plan](docs/plans/2026-12-24_IST_SCANNER_REMAINING_WORK_PLAN.md), or step 2.1 of the corrected plan.
 
 ## Charts: two faults from the checks in the application — 24 December 2026 IST
 
-- **Completed:** live drawings of the Scanner and Chart Patterns, and the preview of Auto Draw, let the user's drawings through, and the Width field in Drawing Properties is free. In [PR #360](https://github.com/dhamnaik-lab/Eod-Charting-Platform/pull/360), not merged when this was written and not tested in the application ([change record](docs/changes/2026-12-24_IST_LIVE_DRAWINGS_AND_WIDTH_FIELD.md)).
-- **Next:** the owner merges it, rebuilds, and does the five checks in the change record.
+- **Completed:** live drawings of the Scanner and Chart Patterns, and the preview of Auto Draw, let the user's drawings through, and the Width field in Drawing Properties is free. In [PR #360](https://github.com/dhamnaik-lab/Eod-Charting-Platform/pull/360), merged and tested in the application, build `20261224.222935` ([results](docs/changes/2026-12-24_IST_MERGED_BUILD_APP_TEST_RESULTS.md), [change record](docs/changes/2026-12-24_IST_LIVE_DRAWINGS_AND_WIDTH_FIELD.md)).
+- **Next:** nothing for these two.
 
 ## Corporate Actions: finish rights notices inside the application — 24 December 2026 IST
 
@@ -25,10 +25,10 @@
 ## Scanner: intraday and live scan — 24 December 2026 IST
 
 - **Completed:** parts 7a and 10a of the [plan](docs/plans/2026-12-24_IST_SCANNER_REMAINING_WORK_PLAN.md), merged on `main @ cd3487f6` ([PR #347](https://github.com/dhamnaik-lab/Eod-Charting-Platform/pull/347)), tested on made-up data ([change record](docs/changes/2026-12-24_IST_SCN_INTRADAY_AND_LIVE_SCAN_CORE.md)). Part 7b, the Intraday section of the Scanner, is merged on `main @ 5bc5bc5d` ([PR #355](https://github.com/dhamnaik-lab/Eod-Charting-Platform/pull/355), 24 December 2026); its five checks in the application passed on a database copy and a replay ([change record](docs/changes/2026-12-24_IST_SCN_INTRADAY_WINDOW.md)).
-- **Running:** part 8, alerts from the live scan, is built on the branch `claude/blissful-goldwasser-290710` and tested in the application with a replay ([change record](docs/changes/2026-12-24_IST_SCN_INTRADAY_ALERTS.md)). Not merged.
+- **Completed:** part 8, alerts from the live scan, is merged on `main @ 50365b77` ([PR #356](https://github.com/dhamnaik-lab/Eod-Charting-Platform/pull/356), 24 December 2026) and tested in the application with a replay ([change record](docs/changes/2026-12-24_IST_SCN_INTRADAY_ALERTS.md), [results after the merge](docs/changes/2026-12-24_IST_MERGED_BUILD_APP_TEST_RESULTS.md)).
+- **Running:** nothing.
 - **Next:**
-  1. The owner merges [PR #356](https://github.com/dhamnaik-lab/Eod-Charting-Platform/pull/356) (part 8), then rebuilds the portable app.
-  2. Part 7c: the existing candle and custom signal rules on intraday bars.
+  1. Part 7c: the existing candle and custom signal rules on intraday bars.
 
 ## Scanner: a Warnings section of its own — 23 December 2026 IST
 

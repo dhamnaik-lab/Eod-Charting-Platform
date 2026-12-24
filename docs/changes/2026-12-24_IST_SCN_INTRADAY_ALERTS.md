@@ -1,6 +1,6 @@
 # Scanner: alerts from the live scan — 24 December 2026 IST
 
-Branch `claude/blissful-goldwasser-290710`, from `main @ 5bc5bc5d`. Tested in the application on 24 December 2026 with a replay, see [Result](#result-in-the-application). In [PR #356](https://github.com/dhamnaik-lab/Eod-Charting-Platform/pull/356) against `main`, not merged when this was written. Part 8 of the [plan](../plans/2026-12-24_IST_SCANNER_REMAINING_WORK_PLAN.md); the owner approved the design on 24 December 2026. TypeScript and React only: no Rust, no database table and no dependency was changed or added.
+Branch `claude/blissful-goldwasser-290710`, from `main @ 5bc5bc5d`. Tested in the application on 24 December 2026 with a replay, see [Result](#result-in-the-application). In [PR #356](https://github.com/dhamnaik-lab/Eod-Charting-Platform/pull/356), merged on `main @ 50365b77`, and [checked again after the merge](2026-12-24_IST_MERGED_BUILD_APP_TEST_RESULTS.md). Part 8 of the [plan](../plans/2026-12-24_IST_SCANNER_REMAINING_WORK_PLAN.md); the owner approved the design on 24 December 2026. TypeScript and React only: no Rust, no database table and no dependency was changed or added.
 
 ## What it does
 

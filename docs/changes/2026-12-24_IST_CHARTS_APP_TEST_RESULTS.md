@@ -30,6 +30,8 @@ The application starts. This also confirms the repair of [PR #357](https://githu
 
 ## Found, not changed
 
+Faults 1 and 2 were repaired later the same day in [PR #360](https://github.com/dhamnaik-lab/Eod-Charting-Platform/pull/360), see the [change record](2026-12-24_IST_LIVE_DRAWINGS_AND_WIDTH_FIELD.md).
+
 1. **Live boxes and lines of Chart Patterns lie over the user's drawings.** With all patterns and History switched on, a trend line across a live Rectangle could not be selected at any of 79 places: a click took the box, a level line or a marker. Only the seven filled pattern kinds let the user's drawings through. The box part was already in the [record of step 0.5](2026-12-24_IST_ADVPLAN_STEP05_PATTERN_DRAWINGS.md).
 2. **Drawing Properties: the Width field is covered by the colour button.** Only its right edge shows, so a width cannot be read or clicked. Seen on an XABCD. The code of the row is older than these pull requests.
 3. **The synced crosshair shows only with the Crosshair tool.** With the Cursor tool, no chart draws a crosshair, so the switch seems to do nothing. This is how the code is written.
