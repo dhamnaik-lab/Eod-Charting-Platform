@@ -162,7 +162,7 @@ export function intradayScanInput(settings: IntradayScanSettings, sources: Intra
 }
 
 /** What makes two matches the same, as in `live_scan.rs`: exchange, symbol, rule and bar. */
-export function intradayMatchKey(match: IntradayScanMatch): string {
+export function intradayMatchKey(match: Pick<IntradayScanMatch, 'exchange' | 'symbol' | 'ruleId' | 'barStartUs'>): string {
   return `${match.exchange}|${match.symbol}|${match.ruleId}|${match.barStartUs}`;
 }
 
@@ -171,6 +171,11 @@ export function intradayBarText(bar: { barStartUs: number; barEndUs: number }, m
   const start = intradayDisplayDate(bar.barStartUs, marketUtcOffsetMinutes);
   const end = intradayDisplayDate(bar.barEndUs, marketUtcOffsetMinutes);
   return `${start.slice(0, 10)} ${start.slice(11, 16)}–${end.slice(11, 16)}`;
+}
+
+export function intradayPriceText(price: number): string {
+  // VWAP is an average. Its further decimals tell something only at a low price.
+  return price.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: Math.abs(price) < 100 ? 4 : 2 });
 }
 
 /** Up to where each exchange's data goes: `ABC 2026-12-23 up to 15:30`. */

@@ -1,3 +1,13 @@
+## Scanner: alerts from the live scan — 24 December 2026 IST
+
+- **Resume point:** part 8 is built in the worktree `.claude/worktrees/scanner-slice-a-layout-46b439`, branch `claude/blissful-goldwasser-290710`, from `main @ 5bc5bc5d`. Tested in the application with a replay. In a pull request against `main`, not merged. Full details: [change record](docs/changes/2026-12-24_IST_SCN_INTRADAY_ALERTS.md) and [plan](docs/plans/2026-12-24_IST_SCANNER_REMAINING_WORK_PLAN.md).
+- **Changed:** the Scanner's section Intraday has a view Alerts. A new match of the live scan gives one alert, which stays in a history of its own and is not given again. Off until the user turns it on. Daily alerts are not changed. TypeScript only.
+- **Affected paths:** `src/features/alerts/intradayAlerts.ts` and `intradayAlertStore.ts`, `src/components/IntradayAlertsPanel.tsx` and `scannerIntradayStyles.ts` (new), `src/components/ScannerIntradaySection.tsx`, `src/features/scanner/intradayScan.ts` and `intradayScanStore.ts`, `src/RootApp.tsx`, `src/features/app/menuCommandRouter.ts` and their tests.
+- **Checks:** renderer typecheck PASS; 37 new tests and the neighbouring groups PASS, with made-up data. All five checks in the application PASS after one repair (an alert could be missing in the settings file).
+- **Backup (in that worktree's `backups`):** `pre_opencode_changes_20261224_170127_scanner_intraday_alerts`.
+- **Remaining:** the owner merges the pull request; a broker feed later.
+- **First, on `main`:** a build of `main @ 5bc5bc5d` does not start, since PR #351. The cause and the small repair are in the change record under "Found on `main`". Repair it before the next portable build.
+
 ## Charts: drawings keep their day on Renko — 24 December 2026 IST
 
 - **Resume point:** on the branch `claude/stoic-kowalevski-682cc8`, [PR #354](https://github.com/dhamnaik-lab/Eod-Charting-Platform/pull/354), not merged. It starts from the branch of [PR #353](https://github.com/dhamnaik-lab/Eod-Charting-Platform/pull/353), so merge #351 first, then #353, then #354. Full details: [change record](docs/changes/2026-12-24_IST_RENKO_DRAWING_PLACES.md).
@@ -56,7 +66,7 @@
 
 ## Scanner: the Intraday section, stored and live — 24 December 2026 IST
 
-- **Resume point:** part 7b is built in the worktree `.claude/worktrees/scanner-intraday-window`, branch `claude/scanner-intraday-window`, from `main @ 0cfdf29e`, in [PR #355](https://github.com/dhamnaik-lab/Eod-Charting-Platform/pull/355) against `main`. Tested in the application, not merged. Full details: [change record](docs/changes/2026-12-24_IST_SCN_INTRADAY_WINDOW.md) and [plan](docs/plans/2026-12-24_IST_SCANNER_REMAINING_WORK_PLAN.md).
+- **Resume point:** part 7b is merged on `main @ 5bc5bc5d` ([PR #355](https://github.com/dhamnaik-lab/Eod-Charting-Platform/pull/355), 24 December 2026) and was tested in the application. The next part is 8, above. Full details: [change record](docs/changes/2026-12-24_IST_SCN_INTRADAY_WINDOW.md) and [plan](docs/plans/2026-12-24_IST_SCANNER_REMAINING_WORK_PLAN.md).
 - **Changed:** a Scanner section that runs the intraday scan of stored bars and the live scan, keeps their results while the window is closed, and opens a match on its own 5 or 15 minute bar. TypeScript only.
 - **Affected paths:** `src/components/ScannerIntradaySection.tsx`, `src/features/scanner/intradayScan.ts` and `intradayScanStore.ts`, `src/features/charts/openIntradayMatch.ts` (new), `src/components/ScannerWindow.tsx`, `src/features/scanner/scannerWorkspace.ts`, `src/types/desktop.ts`, `src/platform/` and their tests.
 - **Checks:** renderer typecheck PASS; 52 new tests and the neighbouring groups PASS (222 files, 2,030 tests), with made-up data only.

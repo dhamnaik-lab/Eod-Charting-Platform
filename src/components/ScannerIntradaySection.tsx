@@ -3,10 +3,50 @@
 // Runs the scan of stored 5 and 15 minute bars and the live scan of a running
 // feed, and lists what they found. The rules and texts are in
 // features/scanner/intradayScan.ts, the results in intradayScanStore.ts, which
-// keeps them while the window is closed. This file only draws them.
+// keeps them while the window is closed. This file only draws them. The alerts
+// from the live scan are the third view, see IntradayAlertsPanel.tsx.
 
 import React, { useEffect, useMemo, useReducer, useState } from 'react';
+import { IntradayAlertsPanel } from '@/components/IntradayAlertsPanel';
+import {
+  attentionButtonStyle,
+  buttonStyle,
+  chartCellStyle,
+  checksStyle,
+  checkStyle,
+  chosenButtonStyle,
+  dimStyle,
+  errorStyle,
+  fieldsStyle,
+  fieldStyle,
+  inputStyle,
+  linkButtonStyle,
+  lockedInputStyle,
+  newCellStyle,
+  notesStyle,
+  numberHeadStyle,
+  numberStyle,
+  panelStyle,
+  rowStyle,
+  sectionStyle,
+  sortButtonStyle,
+  tableStyle,
+  tableWrapStyle,
+  tdStyle,
+  thStyle,
+  toggleStyle,
+  withdrawnStyle,
+  wrongStyle,
+} from '@/components/scannerIntradayStyles';
 import { ScannerWarningsSection } from '@/components/ScannerWarningsSection';
+import {
+  changeIntradayAlertSettings,
+  clearIntradayAlerts,
+  loadIntradayAlerts,
+  setIntradayAlertsView,
+  useIntradayAlertStore,
+} from '@/features/alerts/intradayAlertStore';
+import type { IntradayAlert } from '@/features/alerts/intradayAlerts';
 import { createIntradayMatchOpener } from '@/features/charts/openIntradayMatch';
 import { liveFeedStateLabel } from '@/features/intraday/liveFeed';
 import { intradaySettingsForExchange, onIntradayViewSettingsChanged } from '@/features/intraday/intradayViewSettings';
@@ -18,6 +58,7 @@ import {
   intradayBarText,
   intradayExchangesText,
   intradayMatchKey,
+  intradayPriceText,
   intradayRuleLabel,
   intradayScanInput,
   intradayScanWarnings,
@@ -66,6 +107,7 @@ export interface ScannerIntradaySectionProps {
 
 export function ScannerIntradaySection({ settings, onSettingsChange }: ScannerIntradaySectionProps) {
   const scan = useIntradayScanStore();
+  const alerts = useIntradayAlertStore();
   const api = getDesktopApi();
   const databasePath = useChartStore((state) => state.snapshot?.activeDatabasePath ?? null);
   const watchlists = useChartStore((state) => state.snapshot?.watchlists);
@@ -82,6 +124,9 @@ export function ScannerIntradaySection({ settings, onSettingsChange }: ScannerIn
   useEffect(() => {
     if (api) connectIntradayScans(api);
   }, [api]);
+  useEffect(() => {
+    if (alerts.viewOpen) void loadIntradayAlerts();
+  }, [alerts.viewOpen]);
 
   const start = () => {
     if (!api) return;
@@ -93,7 +138,7 @@ export function ScannerIntradaySection({ settings, onSettingsChange }: ScannerIn
   const stop = () => {
     if (api) void (settings.mode === 'live' ? stopLiveScan : cancelStoredScan)(api);
   };
-  const show = async (match: IntradayScanMatch) => {
+  const show = async (match: Omit<IntradayAlert, 'close' | 'givenAt'>) => {
     const name = `${match.exchange}:${match.symbol}`;
     const opening = `Opening ${name} on the chart...`;
     setMessage(opening);
@@ -111,6 +156,8 @@ export function ScannerIntradaySection({ settings, onSettingsChange }: ScannerIn
     }
   };
 
+  const marketOffsetOf = (exchange: string) => intradaySettingsForExchange(exchange).marketUtcOffsetMinutes;
+
   return (
     <IntradayScanPanel
       scan={scan}
@@ -123,7 +170,7 @@ export function ScannerIntradaySection({ settings, onSettingsChange }: ScannerIn
       watchlists={watchlists ?? []}
       activeInstrument={activeInstrument}
       message={message}
-      marketOffsetOf={(exchange) => intradaySettingsForExchange(exchange).marketUtcOffsetMinutes}
+      marketOffsetOf={marketOffsetOf}
       onStart={start}
       onStop={stop}
       onShow={(match) => void show(match)}
@@ -133,6 +180,22 @@ export function ScannerIntradaySection({ settings, onSettingsChange }: ScannerIn
           () => addToast('Notes copied.', 'success', 'Scanner'),
           () => addToast('The notes could not be copied.', 'error', 'Scanner'),
         )}
+      onAlertsOpen={(open) => {
+        setMessage(null);
+        setIntradayAlertsView(open);
+      }}
+      alerts={alerts.viewOpen ? (
+        <IntradayAlertsPanel
+          alerts={alerts}
+          live={scan.live}
+          databasePath={databasePath}
+          watchlists={watchlists ?? []}
+          marketOffsetOf={marketOffsetOf}
+          onChange={(part) => void changeIntradayAlertSettings(part)}
+          onClear={() => void clearIntradayAlerts()}
+          onShow={(alert) => void show(alert)}
+        />
+      ) : null}
     />
   );
 }
@@ -152,6 +215,9 @@ export interface IntradayScanPanelProps {
   onShow: (match: IntradayScanMatch) => void;
   onOpenIntradaySettings: () => void;
   onCopyNotes: (text: string) => void;
+  onAlertsOpen: (open: boolean) => void;
+  /** The alerts, when they are shown and not a scan. */
+  alerts: React.ReactNode;
 }
 
 /** The section without its connections, so that tests can draw every state. */
@@ -169,6 +235,8 @@ export function IntradayScanPanel({
   onShow,
   onOpenIntradaySettings,
   onCopyNotes,
+  onAlertsOpen,
+  alerts,
 }: IntradayScanPanelProps) {
   const { stored, live, feed } = scan;
   const isLive = settings.mode === 'live';
@@ -187,23 +255,45 @@ export function IntradayScanPanel({
   );
   const notes = useMemo(() => (source ? intradayScanWarnings(source) : null), [source]);
 
-  return (
-    <div style={sectionStyle} data-testid="scanner-intraday-section">
-      <div style={rowStyle}>
-        <div style={toggleStyle} role="group" aria-label="What to scan">
-          <button type="button" aria-pressed={!isLive} style={isLive ? buttonStyle : chosenButtonStyle} onClick={() => change({ mode: 'stored' })}>
-            Stored
-          </button>
-          <button type="button" aria-pressed={isLive} style={isLive ? chosenButtonStyle : buttonStyle} onClick={() => change({ mode: 'live' })}>
-            Live{liveBusy ? ' ●' : ''}
-          </button>
-        </div>
-        <span style={dimStyle}>
-          {isLive
+  const view = alerts ? 'alerts' : settings.mode;
+  const viewButton = (name: typeof view, label: string, open: () => void) => (
+    <button type="button" aria-pressed={view === name} style={view === name ? chosenButtonStyle : buttonStyle} onClick={open}>
+      {label}
+    </button>
+  );
+  const openScan = (mode: IntradayScanSettings['mode']) => {
+    onAlertsOpen(false);
+    if (mode !== settings.mode) change({ mode });
+  };
+  const views = (
+    <div style={rowStyle}>
+      <div style={toggleStyle} role="group" aria-label="What to show">
+        {viewButton('stored', 'Stored', () => openScan('stored'))}
+        {viewButton('live', `Live${liveBusy ? ' ●' : ''}`, () => openScan('live'))}
+        {viewButton('alerts', 'Alerts', () => onAlertsOpen(true))}
+      </div>
+      <span style={dimStyle}>
+        {alerts
+          ? 'Tells you about new matches of the live scan. Daily alerts are in the section Alerts.'
+          : isLive
             ? 'Scans the symbols of the running feed again after each of its saves, about once a minute.'
             : 'Scans the stored intraday bars of the latest trading day.'}
-        </span>
+      </span>
+    </div>
+  );
+  if (alerts) {
+    return (
+      <div style={sectionStyle} data-testid="scanner-intraday-section">
+        {views}
+        {message ? <div style={dimStyle} role="status">{message}</div> : null}
+        {alerts}
       </div>
+    );
+  }
+
+  return (
+    <div style={sectionStyle} data-testid="scanner-intraday-section">
+      {views}
 
       <div style={panelStyle}>
         <div style={fieldsStyle}>
@@ -544,9 +634,9 @@ function IntradayResults({
                     style={numberStyle}
                     title={match.spikeFiltered ? 'The spike filter left a trade out of this bar.' : undefined}
                   >
-                    {priceText(match.close)}{match.spikeFiltered ? ' *' : ''}
+                    {intradayPriceText(match.close)}{match.spikeFiltered ? ' *' : ''}
                   </td>
-                  <td style={numberStyle}>{match.level === null ? '-' : priceText(match.level)}</td>
+                  <td style={numberStyle}>{match.level === null ? '-' : intradayPriceText(match.level)}</td>
                   <td style={numberStyle}>{match.volume.toLocaleString('en-US')}</td>
                   <td style={numberStyle}>{match.volumeRatio === null ? '-' : `${match.volumeRatio.toFixed(1)}×`}</td>
                   <td style={chartCellStyle}>
@@ -568,11 +658,6 @@ function IntradayResults({
       ) : null}
     </>
   );
-}
-
-function priceText(price: number): string {
-  // VWAP is an average. Its further decimals tell something only at a low price.
-  return price.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: Math.abs(price) < 100 ? 4 : 2 });
 }
 
 /** A whole number with limits. What is typed counts once it lies within them. */
@@ -619,161 +704,3 @@ function NumberField({
     </label>
   );
 }
-
-const sectionStyle: React.CSSProperties = {
-  display: 'flex',
-  flexDirection: 'column',
-  flex: 1,
-  minHeight: 0,
-  overflowY: 'auto',
-  gap: 10,
-  color: 'var(--text)',
-  fontSize: 12,
-};
-
-const panelStyle: React.CSSProperties = {
-  display: 'flex',
-  flexDirection: 'column',
-  flexShrink: 0,
-  gap: 10,
-  padding: 10,
-  border: '1px solid var(--border2)',
-  borderRadius: 4,
-};
-
-const rowStyle: React.CSSProperties = {
-  display: 'flex',
-  flexWrap: 'wrap',
-  flexShrink: 0,
-  alignItems: 'center',
-  gap: 10,
-};
-
-const toggleStyle: React.CSSProperties = { display: 'flex', gap: 6 };
-
-const fieldsStyle: React.CSSProperties = {
-  display: 'grid',
-  gridTemplateColumns: 'repeat(auto-fill, minmax(150px, 1fr))',
-  gap: 10,
-};
-
-const fieldStyle: React.CSSProperties = {
-  display: 'flex',
-  flexDirection: 'column',
-  gap: 4,
-  minWidth: 0,
-  color: 'var(--text-dim)',
-};
-
-const checksStyle: React.CSSProperties = {
-  display: 'flex',
-  flexWrap: 'wrap',
-  gap: '6px 16px',
-  maxHeight: 120,
-  overflowY: 'auto',
-};
-
-const checkStyle: React.CSSProperties = { display: 'flex', alignItems: 'center', gap: 6, cursor: 'pointer' };
-
-const inputStyle: React.CSSProperties = {
-  height: 30,
-  minWidth: 0,
-  border: '1px solid var(--border2)',
-  background: 'var(--bg3)',
-  color: 'var(--text)',
-  borderRadius: 4,
-  padding: '0 8px',
-};
-
-const lockedInputStyle: React.CSSProperties = { ...inputStyle, opacity: 0.6 };
-
-const buttonStyle: React.CSSProperties = {
-  height: 30,
-  padding: '0 12px',
-  background: 'var(--bg3)',
-  color: 'var(--text)',
-  border: '1px solid var(--border2)',
-  borderRadius: 4,
-  cursor: 'pointer',
-};
-
-const chosenButtonStyle: React.CSSProperties = {
-  ...buttonStyle,
-  background: 'var(--control-bg-hover)',
-  border: '1px solid var(--accent)',
-  fontWeight: 700,
-};
-
-const attentionButtonStyle: React.CSSProperties = { ...buttonStyle, color: 'var(--red-text)' };
-
-const linkButtonStyle: React.CSSProperties = {
-  background: 'transparent',
-  color: 'var(--accent-text)',
-  border: '1px solid var(--border2)',
-  borderRadius: 4,
-  padding: '3px 8px',
-  cursor: 'pointer',
-  fontWeight: 700,
-};
-
-const dimStyle: React.CSSProperties = { color: 'var(--text-dim)' };
-
-const wrongStyle: React.CSSProperties = { color: 'var(--red-text)' };
-
-const errorStyle: React.CSSProperties = {
-  flexShrink: 0,
-  border: '1px solid var(--red-text)',
-  borderRadius: 4,
-  padding: 8,
-  color: 'var(--red-text)',
-  overflowWrap: 'anywhere',
-};
-
-const notesStyle: React.CSSProperties = { display: 'flex', flexShrink: 0, maxHeight: 220 };
-
-const tableWrapStyle: React.CSSProperties = {
-  flex: '1 0 200px',
-  minHeight: 200,
-  overflow: 'auto',
-  border: '1px solid var(--border)',
-  // The color of the header and of the Chart column, which stay in sight.
-  background: 'var(--bg2)',
-};
-
-const tableStyle: React.CSSProperties = { width: '100%', borderCollapse: 'collapse', fontSize: 12 };
-
-const thStyle: React.CSSProperties = {
-  position: 'sticky',
-  top: 0,
-  background: 'var(--bg2)',
-  borderBottom: '1px solid var(--border)',
-  padding: '6px 6px',
-  textAlign: 'left',
-  whiteSpace: 'nowrap',
-};
-
-const sortButtonStyle: React.CSSProperties = {
-  padding: 0,
-  background: 'transparent',
-  color: 'inherit',
-  border: 'none',
-  font: 'inherit',
-  cursor: 'pointer',
-};
-
-const tdStyle: React.CSSProperties = {
-  borderBottom: '1px solid var(--border)',
-  padding: '5px 6px',
-  whiteSpace: 'nowrap',
-};
-
-/** Stays in sight when the window is too narrow for every column. */
-const chartCellStyle: React.CSSProperties = { ...tdStyle, position: 'sticky', right: 0, background: 'var(--bg2)' };
-
-const numberHeadStyle: React.CSSProperties = { ...thStyle, textAlign: 'right' };
-
-const numberStyle: React.CSSProperties = { ...tdStyle, textAlign: 'right', fontVariantNumeric: 'tabular-nums' };
-
-const newCellStyle: React.CSSProperties = { ...tdStyle, color: 'var(--accent-text)', fontWeight: 700 };
-
-const withdrawnStyle: React.CSSProperties = { color: 'var(--text-dim)', textDecoration: 'line-through' };

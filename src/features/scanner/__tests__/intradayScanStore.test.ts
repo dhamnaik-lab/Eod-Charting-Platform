@@ -119,6 +119,19 @@ describe('a live scan', () => {
     expect(api.onLiveScanEnd).toHaveBeenCalledOnce();
   });
 
+  it('is heard from the start of the app, before the section was shown', async () => {
+    const { api, tellUpdate } = backend();
+    store.listenToIntradayScans(api);
+    // Only the section asks for the feed.
+    expect(api.getLiveFeed).not.toHaveBeenCalled();
+    await store.startLiveScan(api, RULES, 'E:\\db');
+    tellUpdate(update(1, { added: [match('A', 1)], standing: 1 }));
+    expect(live()).toMatchObject({ status: 'running', databasePath: 'E:\\db', rules: RULES.rules });
+    store.connectIntradayScans(api);
+    expect(api.onLiveScanUpdate).toHaveBeenCalledOnce();
+    expect(api.getLiveFeed).toHaveBeenCalledOnce();
+  });
+
   it('says when a pass was not heard', () => {
     const { api, tellUpdate } = backend();
     store.connectIntradayScans(api);

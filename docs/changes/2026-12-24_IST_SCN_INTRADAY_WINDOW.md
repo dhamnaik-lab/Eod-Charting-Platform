@@ -1,6 +1,6 @@
 # Scanner: the Intraday section, stored and live — 24 December 2026 IST
 
-Branch `claude/scanner-intraday-window`, from `main @ 0cfdf29e`, in [PR #355](https://github.com/dhamnaik-lab/Eod-Charting-Platform/pull/355) against `main`. Tested in the application on 24 December 2026, see [Result](#result-in-the-application). Not merged. Part 7b of the [plan](../plans/2026-12-24_IST_SCANNER_REMAINING_WORK_PLAN.md); the owner approved the design on 24 December 2026. TypeScript and React only: the [backend](2026-12-24_IST_SCN_INTRADAY_AND_LIVE_SCAN_CORE.md) is not changed.
+Merged on `main @ 5bc5bc5d` ([PR #355](https://github.com/dhamnaik-lab/Eod-Charting-Platform/pull/355), 24 December 2026), from branch `claude/scanner-intraday-window`. Tested in the application on 24 December 2026, see [Result](#result-in-the-application). Part 7b of the [plan](../plans/2026-12-24_IST_SCANNER_REMAINING_WORK_PLAN.md); the owner approved the design on 24 December 2026. TypeScript and React only: the [backend](2026-12-24_IST_SCN_INTRADAY_AND_LIVE_SCAN_CORE.md) is not changed.
 
 ## What it does
 
