@@ -386,6 +386,12 @@ pub fn assess(verification: &RightsVerification, input: &ApprovalInput) -> Right
         IdentityBasis::Unconfirmed
     };
 
+    // The name of the button in Details, which changes once terms are saved.
+    let button = if input.owner.is_some() {
+        "Change the saved terms"
+    } else {
+        "Complete this notice"
+    };
     let (status, explanation, next_action) = if let Some(aside) = &input.set_aside {
         (
             ApprovalStatus::SetAside,
@@ -416,13 +422,13 @@ pub fn assess(verification: &RightsVerification, input: &ApprovalInput) -> Right
         (
             ApprovalStatus::TermsNeeded,
             explanation.to_string(),
-            "Open Complete this notice, check the terms and save them.".to_string(),
+            format!("Choose {button}, check the terms and save them."),
         )
     } else if !stored_as_established || !input.parsed {
         (
             ApprovalStatus::TermsNeeded,
             "The terms are known but not saved on the notice yet.".to_string(),
-            "Open Complete this notice, check the terms and save them.".to_string(),
+            format!("Choose {button}, check the terms and save them."),
         )
     } else if let Some(problem) = price_hold(input) {
         (
@@ -449,7 +455,7 @@ pub fn assess(verification: &RightsVerification, input: &ApprovalInput) -> Right
                 .map(|check| check.detail.as_str())
                 .collect::<Vec<_>>()
                 .join(" "),
-            "Open Complete this notice and confirm that it belongs to this company.".to_string(),
+            format!("Choose {button} and give the reason why this notice belongs to this company."),
         )
     } else {
         (

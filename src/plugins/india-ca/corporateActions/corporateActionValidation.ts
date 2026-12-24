@@ -22,6 +22,13 @@ export type CorporateActionApprovalState =
 
 const FACTOR_EPSILON = 1e-9;
 
+/**
+ * Notes about a factor read from the price gap, stored by older versions, or
+ * the refusal to use one. The calculated factor is the only one that counts.
+ */
+export const isRightsPriceGapNote = (note: string | null | undefined) =>
+  /^(?:Verified EOD-implied rights adjustment factor|Awaiting official Rights ratio and issue price; EOD price movement)/.test(note ?? '');
+
 export function hasRightsFinancialTerms(
   row: Partial<Pick<CorporateActionImportRow, 'ratioNum' | 'ratioDen' | 'cashAmount'>>,
 ): boolean {

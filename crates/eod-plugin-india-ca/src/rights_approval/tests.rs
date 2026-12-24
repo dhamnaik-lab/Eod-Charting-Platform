@@ -116,6 +116,13 @@ fn terms_must_be_established_and_be_the_ones_stored() {
         judge(PREMIUM, &unparsed).status,
         ApprovalStatus::TermsNeeded
     );
+    // The next step names the button as Details shows it.
+    assert!(judge(PREMIUM, &input(None))
+        .next_action
+        .starts_with("Choose Complete this notice,"));
+    assert!(judge(PREMIUM, &unparsed)
+        .next_action
+        .starts_with("Choose Change the saved terms,"));
     // A notice that states its full price needs no owner terms.
     assert!(judge("Rights 3:10 at issue price of Rs 60", &input(None)).ready);
 }
@@ -194,9 +201,11 @@ fn the_owner_confirms_one_company_for_the_doubts_shown() {
     // A doubt that appeared afterwards was never confirmed.
     let mut newer = doubtful.clone();
     newer.identity = IdentityStatus::Conflicting;
+    let held = judge(PREMIUM, &newer);
+    assert_eq!(held.status, ApprovalStatus::CompanyUnconfirmed);
     assert_eq!(
-        judge(PREMIUM, &newer).status,
-        ApprovalStatus::CompanyUnconfirmed
+        held.next_action,
+        "Choose Change the saved terms and give the reason why this notice belongs to this company."
     );
     // The confirmation belongs to the security it was given for.
     let mut moved = doubtful;

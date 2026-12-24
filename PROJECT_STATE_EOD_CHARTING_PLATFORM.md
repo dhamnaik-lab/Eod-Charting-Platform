@@ -1,5 +1,7 @@
 # Project state — source snapshot audit baseline
 
+> **24 December 2026 IST — Corporate Actions: clear texts for rights notices (pull request open, not built).** Details shows one answer and one factor, with the proof under Technical details, and the form keeps unsaved entries. No rule or stored value changed ([change record](docs/changes/2026-12-24_IST_RIGHTS_NOTICE_TEXTS.md)).
+
 > **24 December 2026 IST — Corporate Actions: the owner can finish a rights notice in Details (merged, PR #348; tested in the application, build `20261224.103248`).** A form saves the missing terms with their document, Undo takes them back, and the backend checks terms, prices and company in every approval route. Saving never approves ([change record](docs/changes/2026-12-24_IST_RIGHTS_COMPLETE_NOTICE.md)).
 
 > **24 December 2026 IST — Corporate Actions: rights notices show a proposed issue price (merged, PR #346; tested in the application, build `20261224.103248`).** Rules `CA_RIGHTS_TERMS_V2` propose the full issue price from an official face value and show the source in Details. Nothing is saved or approved ([change record](docs/changes/2026-12-24_IST_RIGHTS_TERMS_V2.md), [design](docs/plans/2026-12-23_IST_RIGHTS_SELF_SERVICE_DESIGN.md)).

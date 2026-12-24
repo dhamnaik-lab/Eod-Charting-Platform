@@ -5,7 +5,7 @@ import type {
   CorporateActionImportRow, CorporateActionRightsApproval, CorporateActionRightsTermsPreview, CorporateActionScanResultRow,
 } from '@/types/desktop';
 import { officialImportUserStatus } from '../corporateActionBulkApproval';
-import { formatCorporateActionDescription, getCorporateActionNormalApprovalState } from '../corporateActionValidation';
+import { formatCorporateActionDescription, getCorporateActionNormalApprovalState, isRightsPriceGapNote } from '../corporateActionValidation';
 import { pendingPresentation, summarizeCaPendingByType } from '../legacy/corporateActionAllTypeReadinessSummary';
 import { prepareCorporateActionPendingImports } from '../legacy/corporateActionImportOperations';
 import { deferredCorporateActionReason, isLaterCorporateAction } from '../legacy/corporateActionLater';
@@ -17,7 +17,7 @@ import { guidedException } from '../workspace/guidedException';
 import { ImportDecisionDetails } from '../workspace/importDecision';
 import { RightsApprovalDetails, RightsCompletionPanel, RightsTermsForm } from '../workspace/RightsCompletionPanel';
 import {
-  EMPTY_RIGHTS_FORM, rightsEntryProblems, rightsFormFrom, rightsResultLines, rightsTermsInput,
+  EMPTY_RIGHTS_FORM, openedRightsForm, rightsEntryProblems, rightsFormFrom, rightsPriceIsWrong, rightsResultLines, rightsTermsInput,
 } from '../workspace/rightsCompletion';
 
 // Synthetic values only.
@@ -83,7 +83,11 @@ describe('a rights notice and the Ready list', () => {
     expect(status(row({ rightsApproval: approval() }))).toBe('Ready to approve');
     // Deferred notices: an invitation only where the form can help.
     const incomplete = { cashAmount: null };
-    expect(deferredCorporateActionReason(row(incomplete))).toContain('Open Details to complete this notice');
+    const needed = 'Rights: official ratio and issue price still needed. Use Complete this notice in Details';
+    expect(deferredCorporateActionReason(row(incomplete))).toBe(needed);
+    // A refusal to use the price gap is no next step for the owner.
+    expect(deferredCorporateActionReason(row(incomplete),
+      'Awaiting official Rights ratio and issue price; EOD price movement is not a verified adjustment factor.')).toBe(needed);
     for (const refused of [row({ ...incomplete, purposeRaw: 'Rights 3:7 With 6 Warrants For 50 Equity Shares' }),
       row({ ...incomplete, purposeRaw: 'Rights 9:77 Partly Paid', rightsApproval: held('NOT_SUPPORTED') })]) {
       expect(deferredCorporateActionReason(refused)).toBe('Rights: this kind of notice cannot be completed here and stays on hold');
@@ -236,6 +240,13 @@ describe('Complete this notice', () => {
     expect(aside).not.toContain('Complete this notice</button>');
   });
 
+  it('has the button that the next step from the backend names', () => {
+    const [, afterSave, beforeSave] = readFileSync('crates/eod-plugin-india-ca/src/rights_approval.rs', 'utf8')
+      .match(/let button = if input\.owner\.is_some\(\) \{\s*"([^"]+)"\s*\} else \{\s*"([^"]+)"/)!;
+    expect(panel(row({ rightsSavedTerms: saved }))).toContain(`${afterSave}</button>`);
+    expect(panel(row())).toContain(`${beforeSave}</button>`);
+  });
+
   it('appears in Details for an open rights notice only', () => {
     const details = (r: CorporateActionImportRow) => renderToStaticMarkup(
       <ImportDecisionDetails row={r} ready={false} guided={{ api: {}, expectedDatabasePath: 'E:/db' }} />);
@@ -254,6 +265,135 @@ describe('Complete this notice', () => {
     expect(guidedException(row({ rightsSetAside: { reason: 'No letter of offer', at: '' } })).situation).toBe('SET_ASIDE');
     const html = renderToStaticMarkup(<RightsApprovalDetails row={row({ rightsApproval: held('COMPANY_UNCONFIRMED') })} />);
     expect(html).toContain('On hold · Company not confirmed');
+  });
+});
+
+describe('one answer in Details', () => {
+  const candidate = { exchange: 'NSE', officialCode: null, symbol: 'FIXCO', isin: 'INE000A01011', securityClass: 'ORDINARY_EQUITY', settlementSeries: 'ROLLING' };
+  const decision = { sourceImportId: 7, componentId: '7:RIGHTS', databaseId: 'db-1', eventKey: 'source-v1:abc', policyVersion: 'CA_IMPORT_V1',
+    evidenceId: 12, scanId: 34, scanStatus: 'REVIEW', closesObserved: true, outcome: 'RECHECK', primaryReason: 'VALIDATION_REQUIRED',
+    secondaryBlockers: [], nextAction: 'Use Load & Validate before reviewing eligible actions.', retryTrigger: 'Current validation completed',
+    owner: 'App', indicativeShareFactor: null, indicativePriceFactor: 0.94675, ledgerActionId: null, confirmedAt: null, confirmationReceiptId: null,
+  } as unknown as CorporateActionImportRow['decision'];
+  const judged = (rightsApproval: CorporateActionRightsApproval, changes: Partial<CorporateActionImportRow> = {}) => row({
+    rightsApproval, rightsSavedTerms: saved, decision,
+    rightsVerification: {
+      rulesVersion: 'CA_RIGHTS_TERMS_V2', status: 'IDENTITY_UNVERIFIED', primaryReason: 'RIGHTS_IDENTITY_UNVERIFIED',
+      explanation: 'The security on the ex-date is not verified.', nextAction: 'Resolve event-date identity first.',
+      blockers: ['IDENTITY_UNVERIFIED', 'MISSING_CUM_PRICE'],
+      sourceTerms: { newShares: 3, heldShares: 10, ratioDirectionExplicit: false, statedPremium: 50, statedFaceValue: null,
+        statedIssuePrice: null, establishedIssuePrice: 60, issuePriceBasis: 'OWNER_CONFIRMED_TERMS', partlyPaidWording: false, otherComponents: [] },
+      terp: null, termsSupportApproval: false, financialEligibility: 'NOT_ASSESSED', fingerprint: 'f'.repeat(64),
+    },
+    eventDateIdentity: { status: 'MISSING_EVIDENCE', primaryReason: 'IDENTITY', effectiveDate: '2025-01-10', secondaryBlockers: [], missingEvidence: [],
+      determinationReason: 'No dated record.', nextAction: 'Collect the record.', responsibleParty: 'Data operator', retryTrigger: 'Record available',
+      resolved: null, claimed: candidate, candidates: [candidate, candidate, candidate], evidenceExamined: [], ruleVersion: 'CA_EVENT_DATE_IDENTITY_V2',
+      inputFingerprint: 'i' } as unknown as CorporateActionImportRow['eventDateIdentity'], ...changes,
+  });
+  const parts = (r: CorporateActionImportRow, ready: boolean) => {
+    const html = renderToStaticMarkup(<ImportDecisionDetails row={r} ready={ready} guided={{ api: {}, expectedDatabasePath: 'E:/db' }}
+      technical={<p>Price check · availability only</p>} />);
+    const [shown, technical, ...more] = html.split('<details class="ca-technical-details">');
+    expect(more).toEqual([]);
+    return { shown, technical };
+  };
+
+  it('does not call a Ready notice on hold', () => {
+    const { shown, technical } = parts(judged(approval()), true);
+    expect(shown).toContain('Can be approved · Consistent with local records');
+    expect(shown).toContain('Factor: earlier prices × 0.907692');
+    for (const contradiction of ['No theoretical ex-rights price', 'Also on hold for', 'Resolve event-date identity', 'On hold', 'is not verified']) {
+      expect(shown).not.toContain(contradiction);
+    }
+    expect(technical).toContain('open points: identity unverified · missing cum price');
+  });
+
+  it('shows one factor and keeps the old estimate as proof', () => {
+    const { shown, technical } = parts(judged(approval()), true);
+    expect(shown).not.toContain('0.94675');
+    expect(shown).not.toContain('Indicative component impact');
+    expect(technical).toContain('Old estimate from price movement, not used · earlier prices × 0.94675');
+    // An approved notice may rest on that factor, so it is not called unused there.
+    const approved = renderToStaticMarkup(<ImportDecisionDetails ready={false}
+      row={judged(approval(), { approvedCorporateActionId: 3, reviewStatus: 'APPROVED',
+        decision: { ...decision!, ledgerActionId: 3, outcome: 'LINKED', primaryReason: 'RECORDED_LINK' } })} />);
+    expect(approved).toContain('Indicative component impact · earlier prices × 0.94675');
+    expect(approved).not.toContain('not used');
+  });
+
+  it('recognises the notes about the price gap and no other note', () => {
+    // The backend still writes this refusal. The other note exists only as stored text.
+    const refusal = 'Awaiting official Rights ratio and issue price; EOD price movement is not a verified adjustment factor.';
+    expect(readFileSync('src-tauri-shell/src/database/corporate_action_imports.rs', 'utf8')).toContain(`"${refusal}"`);
+    expect(isRightsPriceGapNote(refusal)).toBe(true);
+    expect(isRightsPriceGapNote('Verified EOD-implied rights adjustment factor ×1.056244 from cum-close 23.85 (2025-09-25) to ex-open 22.58 (2025-09-26).')).toBe(true);
+    for (const other of [null, 'Rights terms saved by the owner: 3 new for every 10 held at Rs 60. Not approved.', 'read failed']) {
+      expect(isRightsPriceGapNote(other)).toBe(false);
+    }
+  });
+
+  it('asks for the company only, not for Load & Validate', () => {
+    const { shown, technical } = parts(judged(held('COMPANY_UNCONFIRMED')), false);
+    expect(shown).toContain('On hold · Company not confirmed');
+    expect(shown).not.toContain('Use Load &amp; Validate');
+    expect(technical).toContain('Use Load &amp; Validate');
+  });
+
+  it('folds the proof away and names each possible match once', () => {
+    const { shown, technical } = parts(judged(approval()), true);
+    for (const proof of ['CA_RIGHTS_TERMS_V2', 'CA_RIGHTS_APPROVAL_V1', 'f'.repeat(64), 'Saved scan #34', 'component 7:RIGHTS', 'Price check']) {
+      expect(shown).not.toContain(proof);
+      expect(technical).toContain(proof);
+    }
+    expect(shown).not.toContain('#34');
+    expect(technical.split('NSE · FIXCO · INE000A01011').length - 1).toBe(1);
+    expect(technical).toContain('Possible matches, not confirmed');
+  });
+
+  it('still explains a notice that was not judged when there is no guided panel', () => {
+    const html = renderToStaticMarkup(<ImportDecisionDetails row={row({ decision })} ready={false} />);
+    expect(html.split('<details')[0]).toContain('Current validation required');
+  });
+});
+
+describe('the form', () => {
+  const show = (problems: string[], changes: Partial<CorporateActionRightsTermsPreview> = {}) => renderToStaticMarkup(
+    <RightsTermsForm form={rightsFormFrom(known)} preview={preview({ problems, ...changes })} entryProblems={[]} checking={false}
+      busy={false} onChange={() => undefined} onSave={() => undefined} onClose={() => undefined} />);
+
+  it('shows no result for a wrong issue price', () => {
+    const rust = readFileSync('src-tauri-shell/src/database/corporate_action_imports/rights_completion.rs', 'utf8');
+    for (const problem of ['The issue price {price} is not the face value plus the premium ({sum}).',
+      'This is the premium in the notice. Enter the full issue price: face value plus premium.', 'The issue price must be more than zero.']) {
+      expect(rust).toContain(`"${problem}"`);
+      const html = show([problem]);
+      expect(html).toContain('The result appears when the issue price is correct.');
+      expect(html).not.toContain('This agrees');
+      expect(html).not.toContain('Factor:');
+    }
+    expect(rightsPriceIsWrong(rightsEntryProblems({ ...EMPTY_RIGHTS_FORM, issuePrice: 'Rs 60' }))).toBe(true);
+    // Why a document is needed is part of the result, so it stays.
+    expect(show(['Enter where you found it: the document name or link, and its date.'])).toContain('This agrees');
+    // Without a ratio nothing was calculated: do not blame missing prices.
+    expect(show(['Enter the new shares and the shares held.'], { approval: null })).not.toContain('no saved prices');
+  });
+
+  it('opens with the check of its own values', async () => {
+    const check = vi.fn(async (input: { newShares: number | null }) =>
+      preview(input.newShares == null ? { problems: ['Enter the new shares and the shares held.'], approval: null } : {}));
+    const opened = await openedRightsForm(check as never, row(), 'E:/db');
+    expect(opened.form.newShares).toBe('3');
+    expect(opened.preview.problems).toEqual([]);
+    expect(check).toHaveBeenCalledTimes(2);
+  });
+
+  it('keeps unsaved entries when the panel is rebuilt', () => {
+    const drafts = new Map([['E:/db:7', { form: { ...EMPTY_RIGHTS_FORM, documentName: 'Typed but not saved' }, asideReason: null }]]);
+    const details = (id: number) => renderToStaticMarkup(<ImportDecisionDetails row={row({ id })} ready={false} guided={{
+      expectedDatabasePath: 'E:/db', rightsDrafts: drafts, api: { previewCorporateActionRightsTerms: vi.fn(),
+        saveCorporateActionRightsTerms: vi.fn(), getCorporateActionImportsByIds: vi.fn() } }} />);
+    expect(details(7)).toContain('Typed but not saved');
+    expect(details(8)).not.toContain('Save terms');
   });
 });
 
@@ -281,5 +421,6 @@ describe('rights completion wiring', () => {
     expect(rust).not.toContain('approve_corporate_action_import');
     const host = read('src/plugins/india-ca/components/CorporateActionHostDialog.tsx');
     expect(host).toContain('onRightsChanged: recheckRightsNotice');
+    expect(host).toContain('rightsDrafts: rightsDraftsRef.current');
   });
 });

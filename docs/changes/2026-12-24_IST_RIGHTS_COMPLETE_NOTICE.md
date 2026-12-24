@@ -148,7 +148,7 @@ Tested by Claude on 24 December 2026 in the application window, on the **actual 
 
 **Times.** The first Load & Validate took 16 minutes 43 seconds because the rights rules version changed. The next two took 3 minutes 54 seconds and 4 minutes 48 seconds.
 
-**Texts a non-developer would not understand, or that contradict each other.** None was changed:
+**Texts a non-developer would not understand, or that contradict each other.** All 12 were changed afterwards, see [clear texts for rights notices](2026-12-24_IST_RIGHTS_NOTICE_TEXTS.md):
 
 1. A notice that is Ready still says "No theoretical ex-rights price is shown", "Also on hold for · missing cum price" and "Resolve event-date identity first" above "Can be approved".
 2. An open notice shows "Verified EOD-implied rights adjustment factor ×1.056244" and "Indicative component impact × 0.94675", while the form gives 0.947780. Another line says that price movement is not a verified factor.

@@ -4,6 +4,7 @@
 // decides eligibility and never approves.
 import type { AdjustedEodCoverage, CorporateActionImportRow } from '@/platform';
 import { savedImportDecision } from '../legacy/corporateActionAllTypeReadinessSummary';
+import { isOpenRightsNotice } from './rightsCompletion';
 
 export type GuidedAction =
   | 'CHECK_PRICE_COVERAGE'
@@ -64,6 +65,10 @@ export function guidedSource(row: CorporateActionImportRow): string {
 
 export function guidedLastCheck(row: CorporateActionImportRow): string {
   const decision = savedImportDecision(row);
+  if (isOpenRightsNotice(row)) {
+    if (row.rightsApproval) return 'Terms, prices and company, when this notice was last read';
+    return decision?.scanId != null ? 'Price check saved' : 'No saved price check';
+  }
   const parts: string[] = [];
   if (decision?.scanId != null) {
     parts.push(`Saved price check #${decision.scanId} (${(decision.scanStatus ?? 'unknown').toLowerCase().replace(/_/g, ' ')})`);
