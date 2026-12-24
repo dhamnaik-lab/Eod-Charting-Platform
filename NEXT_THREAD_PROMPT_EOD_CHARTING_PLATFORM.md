@@ -1,9 +1,9 @@
 ## Corporate Actions: finish rights notices inside the application — 24 December 2026 IST
 
-- **Completed:** [design](docs/plans/2026-12-23_IST_RIGHTS_SELF_SERVICE_DESIGN.md) approved; step 1 (trial on a database copy); step 2 ([proposed issue price in Details](docs/changes/2026-12-24_IST_RIGHTS_TERMS_V2.md)), merged as [PR #346](https://github.com/dhamnaik-lab/Eod-Charting-Platform/pull/346); step 3 ([complete a notice in Details](docs/changes/2026-12-24_IST_RIGHTS_COMPLETE_NOTICE.md)) on branch `claude/rights-step-3-complete-notice-7d7be5`.
-- **Running:** nothing.
+- **Completed:** [design](docs/plans/2026-12-23_IST_RIGHTS_SELF_SERVICE_DESIGN.md) approved; step 1 (trial on a database copy); step 2 ([proposed issue price in Details](docs/changes/2026-12-24_IST_RIGHTS_TERMS_V2.md)), merged as [PR #346](https://github.com/dhamnaik-lab/Eod-Charting-Platform/pull/346); step 3 ([complete a notice in Details](docs/changes/2026-12-24_IST_RIGHTS_COMPLETE_NOTICE.md)), merged as [PR #348](https://github.com/dhamnaik-lab/Eod-Charting-Platform/pull/348).
+- **Running:** rebuild of the portable app and the checks of both change records on a database copy, in a new chat.
 - **Next:**
-  1. Merge step 3; the owner rebuilds and does the checks in both change records.
+  1. The owner decides whether the BSE security code may count as proof of the company.
   2. Owner: check whether NSE prices for May 2025 are missing in the actual database, and download them if so.
   3. Step 4: the list of proposed terms and reuse of confirmed values.
 

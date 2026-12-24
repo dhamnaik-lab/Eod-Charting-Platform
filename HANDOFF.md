@@ -1,11 +1,11 @@
 ## Corporate Actions: finish a rights notice in Details — 24 December 2026 IST
 
-- **Resume point:** step 3 of the [rights self-service design](docs/plans/2026-12-23_IST_RIGHTS_SELF_SERVICE_DESIGN.md) is on branch `claude/rights-step-3-complete-notice-7d7be5`, not merged and not tested in the application window. Full details: [change record](docs/changes/2026-12-24_IST_RIGHTS_COMPLETE_NOTICE.md).
+- **Resume point:** step 3 of the [rights self-service design](docs/plans/2026-12-23_IST_RIGHTS_SELF_SERVICE_DESIGN.md) is merged on `main @ ef889c33` ([PR #348](https://github.com/dhamnaik-lab/Eod-Charting-Platform/pull/348), 24 December 2026) and not tested in the application window. Full details: [change record](docs/changes/2026-12-24_IST_RIGHTS_COMPLETE_NOTICE.md).
 - **Changed:** the owner completes a rights notice in a form, saves the terms with their document, and can undo the save or set the notice aside. Saving never approves. The backend checks terms, prices and company in every approval route, and the Ready list shows the same answer.
 - **Affected paths:** `crates/eod-plugin-india-ca/src/rights_approval.rs` and `rights_demerger.rs`, `src-tauri-shell/src/database/corporate_action_imports.rs` and `corporate_action_imports/`, `src-tauri-shell/src/india_plugins/legacy_ca_commands.rs`, `src/plugins/india-ca/`, `src/platform/`, `src/types/desktop.ts`, and their tests.
 - **Checks:** Rustfmt PASS; India plugin 162, backend 713 and renderer 748 tests passed; typecheck PASS. On database copies the screen and the backend agreed on all 356 notices tried: 186 approved, 170 refused.
-- **Backup (in this worktree's `backups`):** `pre_opencode_changes_20261224_014505_rights_step3_complete_notice`.
-- **Remaining:** the owner's rebuild and the four checks in the change record. Then step 4 (list of proposed terms, reuse of confirmed values).
+- **Backup (in the worktree `.claude/worktrees/rights-step-3-complete-notice-7d7be5/backups`):** `pre_opencode_changes_20261224_014505_rights_step3_complete_notice`.
+- **Remaining:** the rebuild and the four checks in the change record, on a database copy first. The owner asked Claude to do both in a new chat (24 December 2026). Then step 4 (list of proposed terms, reuse of confirmed values).
 
 ## Corporate Actions: rights notices show a proposed issue price — 24 December 2026 IST
 

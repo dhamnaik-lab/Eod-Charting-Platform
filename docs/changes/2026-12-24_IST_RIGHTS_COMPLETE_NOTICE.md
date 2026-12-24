@@ -2,7 +2,7 @@
 
 Step 3 of the [rights self-service design](../plans/2026-12-23_IST_RIGHTS_SELF_SERVICE_DESIGN.md). The owner can now complete a rights notice in the application, check the result, save it and approve it in Approve Ready. **Saving never approves.**
 
-**Status:** on branch `claude/rights-step-3-complete-notice-7d7be5`, not merged. Tested on database copies, not in the application window.
+**Status:** merged on `main @ ef889c33` ([PR #348](https://github.com/dhamnaik-lab/Eod-Charting-Platform/pull/348), 24 December 2026). Tested on database copies, not in the application window.
 
 ## What the owner sees
 
@@ -112,6 +112,8 @@ Run by Claude on Windows, 24 December 2026:
 | Documentation references | FAIL on one older entry: `HANDOFF.md` names `tmp/fixtures/smooth-ui-qa-20261222/qa-report.md`, which is not in this worktree |
 
 After the backend run, only the formatting of the Rust files changed. The rights tests were then built and run again: 26 passed. The full backend and renderer suites were not run. The form was looked at only as a static page, not in the application.
+
+All 8 GitHub checks passed on the merged commit `e59008c2`. That second commit changed one text: a notice the form refuses no longer says "Open Details to complete this notice".
 
 ## To check after a rebuild
 
