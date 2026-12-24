@@ -10,7 +10,6 @@ import { DEFAULT_RENKO_SETTINGS } from '../chartTypeTransformService';
 import type { DesktopApi, EodDataResult } from '@/platform';
 import type { ChartStoreState } from '@/store/chartStoreTypes';
 
-vi.mock('@/store/uiStore', () => ({ useUiStore: { getState: () => ({ symbolLinkEnabled: false }) } }));
 const startup = vi.hoisted(() => ({ workspace: vi.fn(), saveMode: vi.fn(async () => undefined) }));
 vi.mock('@/features/workspace/workspacePersistence', async (original) => ({
   ...await original<object>(), readPersistedWorkspace: startup.workspace, stringifyWorkspaceState: () => 'workspace',

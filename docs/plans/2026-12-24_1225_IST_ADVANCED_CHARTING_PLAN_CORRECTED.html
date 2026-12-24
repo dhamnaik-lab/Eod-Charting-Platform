@@ -1,0 +1,977 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="dark">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>EOD Charting Platform: Advanced Charting Plan, corrected (2026-12-24 12:25 IST)</title>
+<style>
+  :root {
+    --bg: #0b1020;
+    --bg-elev: #12192e;
+    --bg-card: #161f38;
+    --bg-code: #0d1324;
+    --border: #253256;
+    --border-strong: #354778;
+    --text: #e6ecf8;
+    --text-dim: #9aa8c7;
+    --text-mute: #6d7da3;
+    --accent: #3b82f6;
+    --accent-soft: rgba(59, 130, 246, 0.14);
+    --accent-text: #93c5fd;
+    --green: #22c55e;
+    --green-soft: rgba(34, 197, 94, 0.14);
+    --amber: #f59e0b;
+    --amber-soft: rgba(245, 158, 11, 0.15);
+    --red: #ef4444;
+    --red-soft: rgba(239, 68, 68, 0.14);
+    --purple: #a855f7;
+    --purple-soft: rgba(168, 85, 247, 0.15);
+    --cyan: #06b6d4;
+    --cyan-soft: rgba(6, 182, 212, 0.14);
+    --shadow: 0 10px 30px rgba(0, 0, 0, 0.35);
+    --radius: 10px;
+    --mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", monospace;
+    --sans: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Inter, "Helvetica Neue", Arial, sans-serif;
+  }
+
+  [data-theme="light"] {
+    --bg: #f4f7fc;
+    --bg-elev: #ffffff;
+    --bg-card: #ffffff;
+    --bg-code: #eef2fa;
+    --border: #d7e0f0;
+    --border-strong: #b6c4e0;
+    --text: #0f172a;
+    --text-dim: #475569;
+    --text-mute: #64748b;
+    --accent: #1d4ed8;
+    --accent-soft: rgba(29, 78, 216, 0.10);
+    --accent-text: #1e40af;
+    --green: #15803d;
+    --green-soft: rgba(21, 128, 61, 0.12);
+    --amber: #b45309;
+    --amber-soft: rgba(180, 83, 9, 0.12);
+    --red: #b91c1c;
+    --red-soft: rgba(185, 28, 28, 0.10);
+    --purple: #7e22ce;
+    --purple-soft: rgba(126, 34, 206, 0.10);
+    --cyan: #0e7490;
+    --cyan-soft: rgba(14, 116, 144, 0.10);
+    --shadow: 0 6px 20px rgba(15, 23, 42, 0.08);
+  }
+
+  * { box-sizing: border-box; }
+  html { scroll-behavior: smooth; }
+  body {
+    margin: 0;
+    font-family: var(--sans);
+    background: var(--bg);
+    color: var(--text);
+    line-height: 1.55;
+    font-size: 14px;
+  }
+
+  /* Layout */
+  .app-shell {
+    display: grid;
+    grid-template-columns: 270px minmax(0, 1fr);
+    min-height: 100vh;
+  }
+
+  .sidebar {
+    position: sticky;
+    top: 0;
+    height: 100vh;
+    overflow-y: auto;
+    background: var(--bg-elev);
+    border-right: 1px solid var(--border);
+    padding: 18px 16px 28px;
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+  }
+
+  .brand {
+    padding-bottom: 12px;
+    border-bottom: 1px solid var(--border);
+  }
+  .brand-title {
+    font-size: 15px;
+    font-weight: 700;
+    letter-spacing: -0.01em;
+    color: var(--text);
+  }
+  .brand-sub {
+    font-size: 11.5px;
+    color: var(--text-dim);
+    margin-top: 3px;
+  }
+  .ist-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    margin-top: 8px;
+    font-size: 11px;
+    font-weight: 600;
+    padding: 3px 8px;
+    border-radius: 999px;
+    background: var(--accent-soft);
+    color: var(--accent-text);
+    border: 1px solid var(--border-strong);
+  }
+
+  .progress-box {
+    background: var(--bg-card);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 10px 12px;
+  }
+  .progress-head {
+    display: flex;
+    justify-content: space-between;
+    font-size: 11.5px;
+    font-weight: 600;
+    margin-bottom: 6px;
+  }
+  .progress-bar {
+    height: 7px;
+    background: var(--bg-code);
+    border-radius: 999px;
+    overflow: hidden;
+    border: 1px solid var(--border);
+  }
+  .progress-fill {
+    height: 100%;
+    width: 0%;
+    background: linear-gradient(90deg, var(--accent), var(--green));
+    transition: width 0.25s ease;
+  }
+
+  .nav-group-title {
+    font-size: 10.5px;
+    text-transform: uppercase;
+    letter-spacing: 0.08em;
+    color: var(--text-mute);
+    font-weight: 700;
+    margin: 6px 0 4px;
+  }
+  .nav-links {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+  }
+  .nav-links a {
+    text-decoration: none;
+    color: var(--text-dim);
+    font-size: 12.5px;
+    padding: 5px 8px;
+    border-radius: 6px;
+    transition: background 0.15s, color 0.15s;
+  }
+  .nav-links a:hover {
+    background: var(--accent-soft);
+    color: var(--text);
+  }
+
+  .sidebar-actions {
+    margin-top: auto;
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 6px;
+    padding-top: 12px;
+    border-top: 1px solid var(--border);
+  }
+
+  .btn {
+    font-family: var(--sans);
+    font-size: 11.5px;
+    font-weight: 600;
+    padding: 6px 10px;
+    border-radius: 6px;
+    border: 1px solid var(--border-strong);
+    background: var(--bg-card);
+    color: var(--text);
+    cursor: pointer;
+    transition: all 0.15s;
+  }
+  .btn:hover {
+    border-color: var(--accent);
+    background: var(--accent-soft);
+    color: var(--accent-text);
+  }
+  .btn-primary {
+    background: var(--accent);
+    border-color: var(--accent);
+    color: #fff;
+  }
+  .btn-primary:hover {
+    filter: brightness(1.08);
+    background: var(--accent);
+    color: #fff;
+  }
+
+  .main {
+    padding: 28px 36px 72px;
+    max-width: 1180px;
+    width: 100%;
+    margin: 0 auto;
+  }
+
+  /* Hero */
+  .hero {
+    background: linear-gradient(135deg, var(--bg-elev) 0%, var(--bg-card) 100%);
+    border: 1px solid var(--border);
+    border-radius: 14px;
+    padding: 24px 26px;
+    box-shadow: var(--shadow);
+    margin-bottom: 24px;
+  }
+  .hero-kicker {
+    font-size: 11px;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.09em;
+    color: var(--accent-text);
+    margin-bottom: 6px;
+  }
+  .hero h1 {
+    margin: 0 0 8px;
+    font-size: 24px;
+    line-height: 1.25;
+    letter-spacing: -0.02em;
+  }
+  .hero p {
+    margin: 0 0 14px;
+    color: var(--text-dim);
+    max-width: 860px;
+  }
+  .meta-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(195px, 1fr));
+    gap: 10px;
+    margin-top: 14px;
+  }
+  .meta-item {
+    background: var(--bg-code);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 9px 11px;
+  }
+  .meta-label {
+    font-size: 10.5px;
+    text-transform: uppercase;
+    letter-spacing: 0.06em;
+    color: var(--text-mute);
+    font-weight: 700;
+  }
+  .meta-value {
+    font-size: 12.5px;
+    font-weight: 600;
+    margin-top: 2px;
+    word-break: break-word;
+  }
+
+  /* KPI Strip */
+  .kpi-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(165px, 1fr));
+    gap: 12px;
+    margin: 18px 0 26px;
+  }
+  .kpi {
+    background: var(--bg-card);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    padding: 14px 16px;
+  }
+  .kpi-num {
+    font-size: 24px;
+    font-weight: 800;
+    line-height: 1.1;
+  }
+  .kpi-label {
+    font-size: 12px;
+    color: var(--text-dim);
+    margin-top: 4px;
+  }
+
+  /* Sections */
+  section {
+    margin-bottom: 34px;
+    scroll-margin-top: 18px;
+  }
+  h2 {
+    font-size: 18.5px;
+    margin: 0 0 12px;
+    padding-bottom: 8px;
+    border-bottom: 1px solid var(--border);
+    display: flex;
+    align-items: center;
+    gap: 10px;
+  }
+  h3 {
+    font-size: 15px;
+    margin: 18px 0 8px;
+    color: var(--text);
+  }
+  h4 {
+    font-size: 13px;
+    margin: 12px 0 6px;
+    color: var(--accent-text);
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+  }
+
+  .card {
+    background: var(--bg-card);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    padding: 16px 18px;
+    margin-bottom: 14px;
+  }
+
+  /* Badges */
+  .badge {
+    display: inline-block;
+    font-size: 11px;
+    font-weight: 700;
+    padding: 2px 8px;
+    border-radius: 999px;
+    white-space: nowrap;
+  }
+  .b-have { background: var(--green-soft); color: var(--green); }
+  .b-partial { background: var(--amber-soft); color: var(--amber); }
+  .b-engine { background: var(--purple-soft); color: var(--purple); }
+  .b-missing { background: var(--red-soft); color: var(--red); }
+  .b-info { background: var(--accent-soft); color: var(--accent-text); }
+  .b-cyan { background: var(--cyan-soft); color: var(--cyan); }
+
+  /* Tables */
+  .table-wrap {
+    overflow-x: auto;
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    background: var(--bg-card);
+    margin-bottom: 14px;
+  }
+  table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 12.5px;
+  }
+  th, td {
+    padding: 9px 11px;
+    text-align: left;
+    border-bottom: 1px solid var(--border);
+    vertical-align: top;
+  }
+  th {
+    background: var(--bg-elev);
+    font-size: 11px;
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+    color: var(--text-dim);
+    font-weight: 700;
+  }
+  tr:last-child td { border-bottom: none; }
+  tbody tr:hover { background: rgba(59, 130, 246, 0.04); }
+
+  code {
+    font-family: var(--mono);
+    font-size: 11.8px;
+    background: var(--bg-code);
+    padding: 1.5px 5px;
+    border-radius: 4px;
+    border: 1px solid var(--border);
+    color: var(--accent-text);
+  }
+
+  pre {
+    background: var(--bg-code);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 12px 14px;
+    overflow-x: auto;
+    font-family: var(--mono);
+    font-size: 11.8px;
+    line-height: 1.5;
+    margin: 8px 0 12px;
+    position: relative;
+  }
+  pre code {
+    background: transparent;
+    border: none;
+    padding: 0;
+    color: var(--text);
+  }
+
+  /* Filter Toolbar */
+  .filter-bar {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    margin-bottom: 12px;
+    align-items: center;
+  }
+  .filter-btn {
+    font-size: 11.5px;
+    font-weight: 600;
+    padding: 4px 10px;
+    border-radius: 999px;
+    border: 1px solid var(--border-strong);
+    background: var(--bg-card);
+    color: var(--text-dim);
+    cursor: pointer;
+  }
+  .filter-btn.active {
+    background: var(--accent);
+    border-color: var(--accent);
+    color: #fff;
+  }
+
+  /* Phase / Slice Cards */
+  .slice {
+    background: var(--bg-card);
+    border: 1px solid var(--border);
+    border-left: 4px solid var(--accent);
+    border-radius: var(--radius);
+    padding: 16px 18px;
+    margin-bottom: 14px;
+  }
+  .slice.p1 { border-left-color: var(--green); }
+  .slice.p2 { border-left-color: var(--cyan); }
+  .slice.p3 { border-left-color: var(--amber); }
+  .slice.p4 { border-left-color: var(--purple); }
+
+  .slice-header {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    align-items: flex-start;
+    gap: 10px;
+    margin-bottom: 10px;
+  }
+  .slice-title {
+    font-size: 15px;
+    font-weight: 700;
+    margin: 0;
+  }
+  .slice-badges {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+  }
+  .slice-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+    gap: 12px;
+    margin-top: 10px;
+  }
+  .sub-panel {
+    background: var(--bg-code);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 10px 12px;
+  }
+  .sub-panel ul {
+    margin: 6px 0 0;
+    padding-left: 17px;
+  }
+  .sub-panel li {
+    margin-bottom: 4px;
+    font-size: 12.5px;
+  }
+
+  /* Checklist */
+  .checklist {
+    list-style: none;
+    padding: 0;
+    margin: 10px 0 0;
+    display: grid;
+    gap: 6px;
+  }
+  .checklist li {
+    display: flex;
+    align-items: flex-start;
+    gap: 8px;
+    font-size: 12.5px;
+    padding: 5px 8px;
+    border-radius: 6px;
+    background: var(--bg-code);
+    border: 1px solid var(--border);
+  }
+  .checklist input[type="checkbox"] {
+    margin-top: 2px;
+    accent-color: var(--accent);
+    width: 15px;
+    height: 15px;
+    cursor: pointer;
+    flex-shrink: 0;
+  }
+  .checklist li.done label {
+    text-decoration: line-through;
+    color: var(--text-mute);
+  }
+  .checklist label { cursor: pointer; }
+
+  .callout {
+    border-radius: 8px;
+    padding: 12px 14px;
+    margin: 12px 0;
+    border: 1px solid var(--border);
+    background: var(--accent-soft);
+    font-size: 12.8px;
+  }
+  .callout.warn {
+    background: var(--amber-soft);
+    border-color: rgba(245, 158, 11, 0.35);
+  }
+  .callout strong { color: var(--text); }
+
+  .copy-wrap {
+    position: relative;
+  }
+  .copy-btn {
+    position: absolute;
+    top: 8px;
+    right: 8px;
+    font-size: 11px;
+    padding: 3px 8px;
+    border-radius: 5px;
+    border: 1px solid var(--border-strong);
+    background: var(--bg-elev);
+    color: var(--text-dim);
+    cursor: pointer;
+  }
+  .copy-btn:hover {
+    color: var(--text);
+    border-color: var(--accent);
+  }
+
+  .arch-box {
+    background: var(--bg-card);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    padding: 16px;
+    overflow-x: auto;
+  }
+
+  .hidden { display: none !important; }
+
+  @media (max-width: 960px) {
+    .app-shell { grid-template-columns: 1fr; }
+    .sidebar { position: static; height: auto; border-right: none; border-bottom: 1px solid var(--border); }
+    .main { padding: 18px 16px 48px; }
+  }
+  @media print {
+    .sidebar, .filter-bar, .copy-btn { display: none !important; }
+    .app-shell { grid-template-columns: 1fr; }
+    body { background: #fff; color: #000; }
+    .card, .slice, .table-wrap, .hero { box-shadow: none; break-inside: avoid; }
+  }
+
+  .steps-table td:first-child { font-weight: 700; white-space: nowrap; }
+  .slice.p0 { border-left-color: var(--red); }
+  .slice p { margin: 0 0 8px; }
+  .main :not(pre) > code { overflow-wrap: anywhere; }
+  .sub-panel { min-width: 0; }
+  .copy-btn { z-index: 1; }
+  .copy-wrap pre { padding-top: 38px; }
+  #prompts pre { white-space: pre-wrap; overflow-wrap: anywhere; }
+  .slice .label { font-weight: 700; }
+  td.num { white-space: nowrap; }
+  .sub-panel h4, .slice h4 { text-transform: none; letter-spacing: 0; margin-top: 0; }
+  .kpi-grid { grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); }
+</style>
+</head>
+<body>
+<div class="app-shell">
+  <aside class="sidebar">
+    <div class="brand"><div class="brand-title">EOD Charting Platform</div><div class="brand-sub">Advanced Charting Plan, corrected</div><div class="ist-pill">2026-12-24 12:25 IST</div></div>
+    <div class="progress-box"><div class="progress-head"><span>Tasks done</span><span id="progressText"></span></div><div class="progress-bar"><div class="progress-fill" id="progressFill"></div></div></div>
+    <nav><div class="nav-group-title">Start here</div><div class="nav-links"><a href="#short">1. Short answer</a><a href="#changes">2. What changed</a><a href="#order">3. Order of work</a><a href="#decisions">4. Decisions for you</a></div><div class="nav-group-title">Steps</div><div class="nav-links"><a href="#stage-0">5. Stage 0: fix first</a><a href="#stage-1">6. Stage 1: Scanner</a><a href="#stage-2">7. Stage 2: structure and replay</a><a href="#stage-3">8. Stage 3: extend</a><a href="#stage-4">9. Stage 4: design first</a></div><div class="nav-group-title">Reference</div><div class="nav-links"><a href="#rules">10. Rules</a><a href="#commands">11. Commands</a><a href="#risks">12. Risks</a><a href="#concepts">13. The 22 concepts</a><a href="#prompts">14. Prompts for new sessions</a><a href="#how">15. How this was checked</a></div></nav>
+    <div class="sidebar-actions">
+      <button class="btn" id="themeToggle" type="button">Light / dark</button>
+      <button class="btn" id="resetChecks" type="button">Clear ticks</button>
+      <button class="btn btn-primary" style="grid-column: span 2;" onclick="window.print()" type="button">Print or save as PDF</button>
+    </div>
+  </aside>
+  <main class="main">
+    <header class="hero">
+      <h1>Advanced Charting Plan, corrected</h1>
+      <p>The plan of 10:39, checked against the code and put in a new order. Seven of its 16 slices rebuilt something the app already has, wholly or in part. Several others would have shown future data or failed.</p>
+      <div class="meta-grid"><div class="meta-item"><div class="meta-label">Written</div><div class="meta-value">2026-12-24 12:25 IST</div></div><div class="meta-item"><div class="meta-label">Checked against</div><div class="meta-value">main @ ef889c33</div></div><div class="meta-item"><div class="meta-label">Replaces</div><div class="meta-value">the plan of 24 December 2026, 10:39 IST, which stays unchanged</div></div><div class="meta-item"><div class="meta-label">Status</div><div class="meta-value">Steps 0.1 to 0.4, 0.6 and 0.7 are built, not merged. Every other step needs your approval</div></div></div>
+    </header>
+    <section id="short"><h2>1. Short answer</h2><div class="card"><ul><li><strong>Stage 0 fixes faults that are in the app today</strong> and adds a test that later steps depend on. Steps 0.1 to 0.4, 0.6 and 0.7 are built (pull request 351), but not merged and not tested in the app. Step 0.5 is open.</li><li><strong>Then finish the intraday and live Scanner</strong>, as you decided on 24 December 2026. Its first part is merged (pull request 347).</li><li><strong>Then build Market Structure (BOS and CHOCH) and Bar Replay</strong>, each with a corrected design.</li><li><strong>Then extend what the app already has:</strong> Volume Profile, tile sync, patterns on intraday charts and event badges.</li><li><strong>Three large features wait for a design you approve:</strong> higher-timeframe overlays, market breadth and the backtester.</li></ul></div><p>Stages 0 and 1 mostly touch different files, so they can run side by side. The one shared file is <code>ChartCanvas.tsx</code>: step 0.4 and the "Show on chart" part of 7b should not be open at the same time.</p></section>
+    <section id="changes"><h2>2. What changed</h2><p>Each row compares the plan of 10:39 with the code at <code>main @ ef889c33</code>.</p><div class="table-wrap"><table class=""><thead><tr><th>Old slice</th><th>The old plan said</th><th>The code shows</th><th>Now</th></tr></thead><tbody><tr><td>1A Elliott and harmonic tools</td><td>Low effort: add them to the Tool Dock</td><td>They draw, but cannot be selected, dragged or right-clicked. <code>ChartEngine.ts:5158</code> leaves out all seven pattern kinds</td><td>0.5, with the engine fix first</td></tr><tr><td>1B All 44 candles on chart</td><td>Only 13 on the chart</td><td>All 44 are there, with category groups and Select All. The scanner uses the same definitions</td><td>0.3, two bug fixes and a filter</td></tr><tr><td>1C Object list</td><td>Edit <code>DrawingStyleSchema.ts</code> and <code>DrawingPropertiesWindow.tsx</code></td><td>The switch type is in <code>UnifiedStyleContracts.ts</code>. The window file is a thin wrapper around <code>ChartDrawingPropertiesDialog.tsx</code></td><td>3.4, right files</td></tr><tr><td>1D Event badges and resets</td><td>Badges on both chart kinds; reset four studies</td><td>Badges already have a hover tooltip and are hidden on intraday on purpose. Chaikin Oscillator needs no reset</td><td>3.3, smaller</td></tr><tr><td>2A Bar Replay</td><td>Cut <code>displayBars</code>; the cache keeps it fast</td><td>That leaks future data in three ways, and every step misses the cache</td><td>2.3, new design</td></tr><tr><td>2B Tile sync</td><td>Add crosshair and symbol sync</td><td>Both exist. Crosshair sync can point at the wrong day, and neither switch is saved</td><td>0.4 and 3.5</td></tr><tr><td>2C Patterns on intraday</td><td>Lift the block in <code>Toolbar.tsx</code>; fix time keys</td><td>Two more blocks sit in <code>ChartCanvas.tsx</code>. The scan already works on 5-minute bars</td><td>3.2, right blocks</td></tr><tr><td>2D Price scales</td><td>Add percent, indexed, second axis and lock</td><td>No fault found. A left axis exists, but it repeats the right one</td><td>3.6</td></tr><tr><td>3A Market Structure</td><td>Export number series for Signals</td><td>Every overlay line also sets the price scale, so values from -2 to 2 would flatten the chart</td><td>2.1 first, then 2.2</td></tr><tr><td>3B Volume Profile</td><td>Missing; add it as an indicator</td><td>A visible-range profile with point of control exists. Indicators never receive the visible range</td><td>3.1, extend the existing one</td></tr><tr><td>3C Divergence, supply and demand</td><td>New</td><td>No fault found</td><td>3.7</td></tr><tr><td>3D Higher-timeframe overlays</td><td>Group the loaded intraday bars</td><td>One page of 5-minute bars is about 54 sessions, too few for a daily 200 EMA. The result would also change as you scroll back</td><td>4.1, design first</td></tr><tr><td>4A Breadth and strength</td><td>Reuse <code>list_recently_traded_symbols</code>; under 200 ms</td><td>That list leaves out stale and delisted symbols, so history would look too good. The time was never measured</td><td>4.2, design first. Strength moves to the Scanner plan</td></tr><tr><td>4B Intraday scanner</td><td>Extend <code>native_scanner/scan.rs</code></td><td>Pull request 347, merged since, has it as separate code. The daily scanner stays unchanged</td><td>Stage 1, plus 3.8</td></tr><tr><td>4C Backtester</td><td>A strict bar loop prevents cheating</td><td>Some indicators change a bar's value later. A strict loop does not catch that</td><td>4.3, design first</td></tr><tr><td>4D Live feed</td><td>Add <code>LiveFeedProviderV1</code></td><td><code>LiveFeedV1</code>, the tick log and a replay feed exist</td><td>Stage 1. The rest is 4.4</td></tr><tr><td>Section 6 commands</td><td><code>-CargoArgs @("test", ...)</code></td><td>That parameter does not exist, so the three script commands fail</td><td>Corrected in section 11</td></tr><tr><td>Counts</td><td>57 chart patterns, 9 CI checks</td><td>61 chart patterns. Pull request 348 had 8 checks</td><td>Corrected</td></tr></tbody></table></div><div class="callout warn"><strong>One correction to my own review.</strong> It said the intraday scanner needed large changes in the daily scanner. I had not looked at open pull requests. Pull request 347 solves it in separate files, so that concern no longer applies.</div></section>
+    <section id="order"><h2>3. Order of work</h2><p>S, M and L are the size of the change. Each step is one small pull request unless it says otherwise.</p><div class="table-wrap"><table class="steps-table"><thead><tr><th>Step</th><th>What</th><th>Old slice</th><th>Size</th><th>Needs or state</th></tr></thead><tbody><tr><td>0.1</td><td>Test that finds indicators which change past values</td><td>New</td><td>S</td><td>Built</td></tr><tr><td>0.2</td><td>Fix CM VIX Fix, which looks two or more bars ahead</td><td>New</td><td>S</td><td>Built</td></tr><tr><td>0.3</td><td>Fix the candlestick settings; add a direction filter</td><td>1B</td><td>S</td><td>Built</td></tr><tr><td>0.4</td><td>Fix the crosshair day; save both sync switches</td><td>2B</td><td>S</td><td>Built</td></tr><tr><td>0.5</td><td>Make pattern drawings selectable; add the four tools</td><td>1A</td><td>M</td><td>Nothing</td></tr><tr><td>0.6</td><td>Fix the Keltner channel and two smaller faults</td><td>New</td><td>S</td><td>Built</td></tr><tr><td>0.7</td><td>Fix Historical Volatility when a close repeats</td><td>New</td><td>S</td><td>Built</td></tr><tr><td>Stage 1</td><td>Intraday and live Scanner: 7b, 8, 7c, 10b, 9b, 11</td><td>4B, 4D</td><td>L</td><td>Nothing</td></tr><tr><td>2.1</td><td>Number series that are not drawn; choose a plot in Signals</td><td>3A</td><td>S</td><td>0.1</td></tr><tr><td>2.2</td><td>Market Structure: swings, BOS and CHOCH</td><td>3A</td><td>M</td><td>2.1</td></tr><tr><td>2.3</td><td>Bar Replay</td><td>2A</td><td>L</td><td>Nothing</td></tr><tr><td>3.1</td><td>Volume Profile: value area, session, anchored, saved settings</td><td>3B</td><td>M</td><td>Nothing</td></tr><tr><td>3.2</td><td>Visible-range chart patterns on minute and hour charts</td><td>2C</td><td>S</td><td>Scanner part 7b</td></tr><tr><td>3.3</td><td>Daily reset for three volume studies; clickable event badges</td><td>1D</td><td>S</td><td>Nothing</td></tr><tr><td>3.4</td><td>Object list; separate intraday switch for drawings</td><td>1C</td><td>M</td><td>0.5</td></tr><tr><td>3.5</td><td>Time frame and date-range sync</td><td>2B</td><td>M</td><td>0.4</td></tr><tr><td>3.6</td><td>Percent and indexed scale, second axis, scale lock</td><td>2D</td><td>M</td><td>Nothing</td></tr><tr><td>3.7</td><td>Divergence; supply and demand zones (2 pull requests)</td><td>3C</td><td>M</td><td>2.2</td></tr><tr><td>3.8</td><td>Chart alerts and compare lines on intraday</td><td>4B</td><td>M</td><td>Scanner part 8</td></tr><tr><td>4.1</td><td>Higher-timeframe overlays</td><td>3D</td><td>L</td><td>Design, decision 3</td></tr><tr><td>4.2</td><td>Market breadth</td><td>4A</td><td>L</td><td>Design, decision 4</td></tr><tr><td>4.3</td><td>Backtester and paper trades</td><td>4C</td><td>L</td><td>Design, 0.1, 2.3, decision 5</td></tr><tr><td>4.4</td><td>Other chart types, footprint, outside plugins</td><td>4D</td><td>L</td><td>A separate decision for each</td></tr></tbody></table></div></section>
+    <section id="decisions"><h2>4. Decisions for you</h2><div class="table-wrap"><table class="steps-table"><thead><tr><th>No.</th><th>Decision</th><th>Recommendation</th><th>Needed for</th></tr></thead><tbody><tr><td>1</td><td>What should be drawn when no candlestick pattern is ticked? Today it is all 44</td><td>Decided on 24 December 2026: nothing</td><td>0.3</td></tr><tr><td>2</td><td>Should drawings be shared between charts of the same symbol?</td><td>Leave it out for now</td><td>3.5</td></tr><tr><td>3</td><td>Which daily prices should an overlay on an intraday chart use?</td><td>Unadjusted, and refuse when a split lies inside the visible range</td><td>4.1</td></tr><tr><td>4</td><td>Which NSE and BSE series count in market breadth?</td><td>Your choice for each run, remembered</td><td>4.2</td></tr><tr><td>5</td><td>What should the first backtester do?</td><td>One symbol, buy side only, next bar's open, fixed costs</td><td>4.3</td></tr></tbody></table></div><p>Step 0.5 needs only your approval to start.</p></section>
+    <section id="stage-0"><h2>5. Stage 0: fix first</h2><p>These steps repair what is there. None of them changes stored prices or Rust code. Steps 0.1 to 0.4, 0.6 and 0.7 were built on 24 December 2026; their cards describe the app before that. Record: <code>docs/changes/2026-12-24_IST_ADVPLAN_STEP0_INDICATOR_AND_SYNC_FIXES.md</code>.</p>
+      <div class="slice p0" id="step-0-1">
+        <div class="slice-header"><h3 class="slice-title">0.1 Test that finds indicators which change past values</h3><div class="slice-badges"><span class="badge b-have">Size S</span><span class="badge b-cyan">New</span></div></div>
+        <p><span class="label">In the app today:</span> Nothing checks this. On made-up bars, 111 of 118 indicators keep their values and seven do not, on daily and on 5-minute bars.</p>
+        <h4>What to change</h4><ul><li>Run every catalog indicator on bars 0 to k, then on all bars. The value at bar k must be the same.</li><li>Do this on daily bars and on 5-minute bars that carry trading days. Compare markers too.</li><li>Keep a short list of known exceptions, each with a reason: Ichimoku (its lagging line), ZigZag, Fractals, Auto Key Levels, Auto Trend, Keltner until step 0.6, and CM VIX Fix until step 0.2.</li></ul>
+
+        <div class="slice-grid">
+          <div class="sub-panel"><h4>Files</h4><ul><li>New: <code>src/indicators/__tests__/prefixStability.test.ts</code></li><li>Read: <code>src/indicators/registry.ts</code>, <code>src/indicators/catalog.ts</code></li></ul></div>
+          <div class="sub-panel"><h4>Done when</h4><ul><li>A new indicator that changes past values fails the test.</li><li>Removing a name from the exception list makes the test fail for that indicator.</li></ul></div>
+        </div>
+        <ul class="checklist"><li><input type="checkbox" id="c-0-1-1"><label for="c-0-1-1">Write the test for lines, histograms and markers</label></li><li><input type="checkbox" id="c-0-1-2"><label for="c-0-1-2">List the exceptions with reasons</label></li><li><input type="checkbox" id="c-0-1-3"><label for="c-0-1-3">Keep the run short, so it stays in the normal test run</label></li></ul>
+      </div>
+      <div class="slice p0" id="step-0-2">
+        <div class="slice-header"><h3 class="slice-title">0.2 Fix CM VIX Fix</h3><div class="slice-badges"><span class="badge b-have">Size S</span><span class="badge b-cyan">New</span></div></div>
+        <p><span class="label">In the app today:</span> The upper band at bar 100 is really the value of bar 102, and the last two bars are empty. The green "panic" colour uses that band.</p>
+        <h4>What to change</h4><ul><li>Cause: the Bollinger function of the library returns nothing for the first windows when their average is 0. <code>cm-vix-fix.ts:42</code> assumes one result for each bar. The first 21 values are 0, so everything after them moves.</li><li>Calculate the average and the deviation for each bar in this file. Lining the results up from the end is not enough: the deviation of the library also stops at the first 0 in a window.</li><li>Check Bollinger Bands on another study as its source. An average of exactly 0 is unlikely there, but possible.</li></ul>
+
+        <div class="slice-grid">
+          <div class="sub-panel"><h4>Files</h4><ul><li><code>src/indicators/community/cm-vix-fix.ts</code></li><li>New test beside the other indicator tests</li></ul></div>
+          <div class="sub-panel"><h4>Done when</h4><ul><li>The band at every bar equals a direct calculation, also with a flat stretch in the middle.</li><li>The newest bar has a band.</li><li>CM VIX Fix leaves the exception list of step 0.1.</li></ul></div>
+        </div>
+        <ul class="checklist"><li><input type="checkbox" id="c-0-2-1"><label for="c-0-2-1">Replace the library call</label></li><li><input type="checkbox" id="c-0-2-2"><label for="c-0-2-2">Test the start, a flat stretch and the newest bar</label></li><li><input type="checkbox" id="c-0-2-3"><label for="c-0-2-3">Tell the user that the band and some green bars will look different</label></li></ul>
+      </div>
+      <div class="slice p0" id="step-0-3">
+        <div class="slice-header"><h3 class="slice-title">0.3 Fix the candlestick settings</h3><div class="slice-badges"><span class="badge b-have">Size S</span><span class="badge b-cyan">Was 1B</span></div></div>
+        <p><span class="label">In the app today:</span> All 44 patterns are on the chart and in the settings. But only Doji of the 13 default patterns shows a tick, because the defaults use old names. If no pattern is ticked, all 44 are drawn.</p>
+        <h4>What to change</h4><ul><li>Translate the old names with <code>resolvePatternIds</code> when the settings open, and save the new names. Then Hammer shows its tick and can be switched off.</li><li>Draw nothing when the list is empty. Keep "all" only for callers that pass no list at all.</li><li>Add a bullish, bearish and neutral filter, and a short preset beside Select All.</li></ul>
+
+        <div class="slice-grid">
+          <div class="sub-panel"><h4>Files</h4><ul><li><code>src/components/IndicatorSettingsDialog.tsx</code> (from line 1414)</li><li><code>src/engine/candlestick/index.ts</code> (line 86)</li><li><code>src/indicators/catalog.ts</code> (line 1238)</li></ul></div>
+          <div class="sub-panel"><h4>Done when</h4><ul><li>A saved workspace with old names draws the same patterns as before.</li><li>Every drawn pattern has a tick, and clearing it removes it.</li><li>The shared scanner test cases still pass, unchanged.</li></ul></div>
+        </div>
+        <ul class="checklist"><li><input type="checkbox" id="c-0-3-1"><label for="c-0-3-1">Translate old names in the settings</label></li><li><input type="checkbox" id="c-0-3-2"><label for="c-0-3-2">Empty list draws nothing (decision 1)</label></li><li><input type="checkbox" id="c-0-3-3"><label for="c-0-3-3">Add the direction filter and the preset</label></li></ul>
+      </div>
+      <div class="slice p0" id="step-0-4">
+        <div class="slice-header"><h3 class="slice-title">0.4 Fix the crosshair day and save both sync switches</h3><div class="slice-badges"><span class="badge b-have">Size S</span><span class="badge b-cyan">Was 2B, first part</span></div></div>
+        <p><span class="label">In the app today:</span> Crosshair sync and "Link symbol across grid" exist in the chart settings menu. Hovering a 5-minute bar of 5 October marks 6 October on the daily chart. Both switches are off again after a restart.</p>
+        <h4>What to change</h4><ul><li>Cause: <code>ChartCanvas.tsx:1438</code> compares dates as text and takes the first later one.</li><li>Send the time of the hovered bar and whether it is an intraday bar. The other chart picks the last bar that began at or before it, by trading day.</li><li>The rules exist already for drawings: <code>placeAnchor</code> in <code>drawingTimeframeAnchorService.ts</code>. Share them; do not write a second set.</li><li>Save both switches in the <code>eod.ui</code> preferences.</li></ul>
+
+        <div class="slice-grid">
+          <div class="sub-panel"><h4>Files</h4><ul><li><code>src/components/ChartCanvas.tsx</code></li><li><code>src/store/uiStore.ts</code></li><li><code>src/features/charts/drawingTimeframeAnchorService.ts</code></li><li><code>src/features/app/uiPreferences.ts</code></li></ul></div>
+          <div class="sub-panel"><h4>Done when</h4><ul><li>5 minutes to daily, daily to 5 minutes, and daily to weekly each mark the right bar.</li><li>The last day and a session that runs past midnight work.</li><li>The switches survive a restart.</li></ul></div>
+        </div>
+        <ul class="checklist"><li><input type="checkbox" id="c-0-4-1"><label for="c-0-4-1">Send a time instead of a date text</label></li><li><input type="checkbox" id="c-0-4-2"><label for="c-0-4-2">Share the trading-day rule</label></li><li><input type="checkbox" id="c-0-4-3"><label for="c-0-4-3">Save the two switches</label></li></ul>
+      </div>
+      <div class="slice p0" id="step-0-5">
+        <div class="slice-header"><h3 class="slice-title">0.5 Make pattern drawings selectable, then add the four tools</h3><div class="slice-badges"><span class="badge b-partial">Size M</span><span class="badge b-cyan">Was 1A</span></div></div>
+        <p><span class="label">In the app today:</span> XABCD, ABCD, Elliott Impulse and Elliott Correction can be drawn by the engine but are not in the Tool Dock. Head and Shoulders, Double and Triple Top drawings, which you can keep from Chart Patterns, cannot be clicked today.</p>
+        <h4>What to change</h4><ul><li>Replace the hand-written list in <code>isMultiAnchorDrawing</code> (<code>ChartEngine.ts:5158</code>) with a check that covers every kind with a list of points.</li><li>Add a hit test for the lines between points and for the filled area. Without it only the points react.</li><li>The same list decides the Renko positions, so check these drawings on a Renko chart.</li><li>Add a Patterns group with the four tools to the Tool Dock, the labels and the favourites.</li><li>XABCD has a "Ratio Labels" style that nothing draws. Draw the four ratios (AB/XA, BC/AB, CD/BC, AD/XA), or remove the setting.</li></ul>
+        <div class="callout warn"><strong>Watch for:</strong> live pattern overlays use the same kinds. After this fix they react to the mouse as well. Dragging the chart across an overlay must still move the chart.</div>
+        <div class="slice-grid">
+          <div class="sub-panel"><h4>Files</h4><ul><li><code>src/engine/ChartEngine.ts</code> (lines 3335 and 5158)</li><li><code>src/engine/Renderer.ts</code> (line 2424)</li><li><code>src/components/DrawingToolGroups.ts</code>, <code>src/components/ChartToolDock.tsx</code></li><li><code>src/features/charts/drawingToolLabels.ts</code></li><li><code>src/components/ChartDrawingPropertiesDialog.tsx</code></li></ul></div>
+          <div class="sub-panel"><h4>Done when</h4><ul><li>All seven kinds can be selected, moved, edited, locked and deleted with the mouse.</li><li>Each keeps its place after a change of time frame, a restart and a switch to Renko.</li><li><code>DrawingToolGroups.test.ts</code> expects 53 tools in ten groups. Today it expects 49 in nine.</li></ul></div>
+        </div>
+        <ul class="checklist"><li><input type="checkbox" id="c-0-5-1"><label for="c-0-5-1">Fix the list and add the hit test</label></li><li><input type="checkbox" id="c-0-5-2"><label for="c-0-5-2">Test all seven kinds</label></li><li><input type="checkbox" id="c-0-5-3"><label for="c-0-5-3">Add the four tools and their labels</label></li><li><input type="checkbox" id="c-0-5-4"><label for="c-0-5-4">Draw the ratios or remove the setting</label></li></ul>
+      </div>
+      <div class="slice p0" id="step-0-6">
+        <div class="slice-header"><h3 class="slice-title">0.6 Fix the Keltner channel and two smaller faults</h3><div class="slice-badges"><span class="badge b-have">Size S</span><span class="badge b-cyan">New</span></div></div>
+        <p><span class="label">In the app today:</span> The test of step 0.1 found the first one. The other two were found while building 0.2 and 0.3.</p>
+        <h4>What to change</h4><ul><li><strong>Keltner Channel</strong> used the average range of the next bar, so the newest bar had no channel. The average range starts one bar later than the average price, but <code>keltner.ts</code> read both from the same position.</li><li><strong>Bollinger Bands on another study</strong> were wrong when the study held a 0. The library stops its deviation at the first 0 and has no band for an average of 0. This cannot happen on prices.</li><li><strong>The message after switching on Candlestick Patterns</strong> counted all 44 patterns, although 16 are drawn.</li></ul>
+
+        <div class="slice-grid">
+          <div class="sub-panel"><h4>Files</h4><ul><li><code>src/indicators/standard/volatility/keltner.ts</code></li><li><code>src/indicators/standard/volatility/bollinger.ts</code></li><li><code>src/components/Toolbar.tsx</code></li></ul></div>
+          <div class="sub-panel"><h4>Done when</h4><ul><li>Keltner leaves the exception list of step 0.1.</li><li>Bollinger Bands on prices keep every value.</li></ul></div>
+        </div>
+        <ul class="checklist"><li><input type="checkbox" id="c-0-6-1"><label for="c-0-6-1">Read the average range from its own bar</label></li><li><input type="checkbox" id="c-0-6-2"><label for="c-0-6-2">Calculate the bands of a study for each bar</label></li><li><input type="checkbox" id="c-0-6-3"><label for="c-0-6-3">Count the drawn patterns</label></li></ul>
+      </div>
+      <div class="slice p0" id="step-0-7">
+        <div class="slice-header"><h3 class="slice-title">0.7 Fix Historical Volatility</h3><div class="slice-badges"><span class="badge b-have">Size S</span><span class="badge b-cyan">New</span></div></div>
+        <p><span class="label">In the app today:</span> It is too low, or otherwise wrong, for as long as an unchanged close lies in its window. In a made-up case it shows 20.5 instead of 28.8. Unchanged closes are common in thinly traded stocks and on intraday charts.</p>
+        <h4>What to change</h4><ul><li>Cause: an unchanged close is a change of 0, and the deviation of the library stops at the first 0 in a window.</li><li>Calculate the deviation for each bar, as step 0.6 does for Bollinger Bands on a study.</li><li>Standard Deviation, Relative Volatility Index and BBTrend use the same function, but on prices, which are never 0. Leave them alone.</li></ul>
+
+        <div class="slice-grid">
+          <div class="sub-panel"><h4>Files</h4><ul><li><code>src/indicators/standard/volatility/historical-volatility.ts</code></li><li><code>src/indicators/bollingerBandAt.ts</code></li></ul></div>
+          <div class="sub-panel"><h4>Done when</h4><ul><li>With no unchanged close, every value stays the same.</li><li>With unchanged closes, every value equals a direct calculation.</li></ul></div>
+        </div>
+        <ul class="checklist"><li><input type="checkbox" id="c-0-7-1"><label for="c-0-7-1">Replace the library call</label></li><li><input type="checkbox" id="c-0-7-2"><label for="c-0-7-2">Test closes that repeat at the start, the middle and the end of a window</label></li></ul>
+      </div></section>
+    <section id="stage-1"><h2>6. Stage 1: Scanner</h2><p>This work has its own plan, <code>docs/plans/2026-12-24_IST_SCANNER_REMAINING_WORK_PLAN.md</code>, which came with pull request 347. That plan leads. This table only shows how the old slices 4B and 4D fit in.</p><div class="table-wrap"><table class="steps-table"><thead><tr><th>Part</th><th>What it does</th><th>State on 24 December 2026</th></tr></thead><tbody><tr><td>7a and 10a</td><td>Nine rules on stored 5 and 15 minute bars; the same rules again each time the live feed saves</td><td>Built and merged (pull request 347); not tested in the app</td></tr><tr><td>7b</td><td>A Scanner window for these results, with Show on chart</td><td>Next</td></tr><tr><td>8</td><td>Alerts from these results, kept across a restart</td><td>Then</td></tr><tr><td>7c</td><td>The existing candle and signal rules on intraday bars</td><td>Then</td></tr><tr><td>10b</td><td>Results on the forming bar; load tests</td><td>Later</td></tr><tr><td>9b</td><td>A chart that moves with the ticks</td><td>Later</td></tr><tr><td>11</td><td>The first broker feed, as a plugin</td><td>Needs your choice of broker</td></tr></tbody></table></div><div class="card"><ul><li>Do not add <code>LiveFeedProviderV1</code>. Use <code>LiveFeedV1</code> in <code>crates/eod-plugin-sdk/src/live_feed.rs</code>.</li><li>Two things are missing for a broker: a plugin has no way to offer a feed to the app, and a feed names its symbols once, at the start. Both belong to part 11.</li><li>Do not change the daily scanner for intraday work. Its files hold one bar for each date.</li><li>Pull request 345 (Warnings section) changes <code>ScannerWindow.tsx</code>. Merge it before 7b.</li><li>Until a broker is connected, everything here is proven only on made-up data and the replay feed.</li></ul></div></section>
+    <section id="stage-2"><h2>7. Stage 2: structure and replay</h2>
+      <div class="slice p2" id="step-2-1">
+        <div class="slice-header"><h3 class="slice-title">2.1 Number series that are not drawn</h3><div class="slice-badges"><span class="badge b-have">Size S</span><span class="badge b-cyan">Was part of 3A</span></div></div>
+        <p><span class="label">In the app today:</span> An overlay can only give Signals a series by drawing it as a line. Every such line also sets the price scale (<code>ChartEngine.ts:2050</code>). The Signals window lets you choose an indicator but not one of its plots; the last line is used.</p>
+        <h4>What to change</h4><ul><li>Add an optional <code>signalSeries</code> list to <code>RenderableOverlay</code>. The engine does not draw it and leaves it out of the price scale.</li><li>Let <code>evaluateSignalRules</code> read it, and let the Signals window choose a plot.</li><li>A saved rule without a plot keeps using the last line, as today.</li></ul>
+
+        <div class="slice-grid">
+          <div class="sub-panel"><h4>Files</h4><ul><li><code>src/indicators/base.ts</code> (line 39)</li><li><code>src/engine/Signals.ts</code> (line 30)</li><li><code>src/components/SignalSettingsDialog.tsx</code></li></ul></div>
+          <div class="sub-panel"><h4>Done when</h4><ul><li>A test overlay with values from -2 to 2 leaves the price scale unchanged.</li><li>Old signal rules give the same markers as before.</li></ul></div>
+        </div>
+        <ul class="checklist"><li><input type="checkbox" id="c-2-1-1"><label for="c-2-1-1">Add the series type</label></li><li><input type="checkbox" id="c-2-1-2"><label for="c-2-1-2">Read it in Signals</label></li><li><input type="checkbox" id="c-2-1-3"><label for="c-2-1-3">Add the plot choice to the Signals window</label></li></ul>
+      </div>
+      <div class="slice p2" id="step-2-2">
+        <div class="slice-header"><h3 class="slice-title">2.2 Market Structure: swings, BOS and CHOCH</h3><div class="slice-badges"><span class="badge b-partial">Size M</span><span class="badge b-cyan">Was 3A</span></div></div>
+        <p><span class="label">In the app today:</span> ZigZag, Fractals and the Auto Draw summary show swings. ZigZag and Fractals put the mark on the swing bar itself, before anyone could know it. Nothing shows BOS or CHOCH.</p>
+        <h4>What to change</h4><ul><li>Keep the rules of the old plan: 5 bars on each side, a swing counts only after the right-hand bars have closed, a break needs a close beyond the swing by default.</li><li>Write down the cases the old plan left open: equal highs, one bar that breaks both sides, the first break when there is no trend yet, and a second break of the same swing.</li><li>A swing label stands on the swing bar, but the settings say that it appears 5 bars later. Break events stand on the bar that breaks.</li><li>Give trend and event through <code>signalSeries</code> from step 2.1.</li><li>Add line segments to <code>RenderableOverlay</code> for the BOS and CHOCH lines. They do not set the price scale either.</li><li>Leave previous-day levels and equal highs or lows out of the first version.</li></ul>
+
+        <div class="slice-grid">
+          <div class="sub-panel"><h4>Files</h4><ul><li>New: <code>src/indicators/standard/special/market-structure.ts</code></li><li><code>src/engine/types.ts</code>, <code>src/indicators/catalog.ts</code>, <code>src/indicators/registry.ts</code></li><li><code>src/indicators/base.ts</code>, <code>src/engine/Renderer.ts</code>, <code>src/engine/ChartEngine.ts</code></li></ul></div>
+          <div class="sub-panel"><h4>Done when</h4><ul><li>It passes the test of step 0.1 without an exception.</li><li>Hand-checked cases cover each open case above.</li><li>It works on daily, weekly and 5-minute charts, light and dark.</li></ul></div>
+        </div>
+        <ul class="checklist"><li><input type="checkbox" id="c-2-2-1"><label for="c-2-2-1">Agree the rules for the open cases</label></li><li><input type="checkbox" id="c-2-2-2"><label for="c-2-2-2">Build the calculation with hand-checked tests</label></li><li><input type="checkbox" id="c-2-2-3"><label for="c-2-2-3">Draw segments and labels</label></li><li><input type="checkbox" id="c-2-2-4"><label for="c-2-2-4">Connect trend and event to Signals</label></li></ul>
+      </div>
+      <div class="slice p2" id="step-2-3">
+        <div class="slice-header"><h3 class="slice-title">2.3 Bar Replay</h3><div class="slice-badges"><span class="badge b-missing">Size L</span><span class="badge b-cyan">Was 2A</span></div></div>
+        <p><span class="label">In the app today:</span> Not there. The live feed can replay a stored day of ticks, but that is a test feed, not a chart tool.</p>
+        <h4>What to change</h4><ul><li><strong>Cut the source bars, not the bars on screen.</strong> Cut <code>rawBars</code>, or the intraday bars, and build the display bars again with <code>buildChartDisplayBars</code>.</li><li>This matters. A finished weekly bar already holds the rest of its week. Renko takes its brick size from the last bar of the history: 2.69 with all bars, 1.91 with the bars up to the cut, in the trial.</li><li><strong>Remove later events.</strong> <code>ChartEngine.ts:4852</code> puts every split or dividend after the last bar onto the last bar.</li><li>Hide drawings that have a point after the cut.</li><li>Turn off Current setups and History in Chart Patterns during replay. They load the full history.</li><li><strong>Work on a view, not on the stored tab.</strong> One function returns the cut version of a tab. The chart, toolbar, legends and status bar read that version. The workspace, the drawings and the zoom of the real tab stay as they were.</li><li>On an intraday chart, show only bars that are complete at the cut time.</li><li>A paired daily chart holds the last finished day. A daily bar that grows during the day can follow later.</li></ul>
+        <div class="callout warn"><strong>Speed.</strong> Each step makes a new list of bars, so the indicator cache cannot help. In the trial, six indicators took 0.9 to 1.5 seconds for a step at 200,000 bars, and 12 to 24 ms at 5,000. Play must wait for a step to finish and never queue steps. Show the real speed when 10x cannot be reached.</div>
+        <div class="slice-grid">
+          <div class="sub-panel"><h4>Files</h4><ul><li>New: <code>src/features/charts/barReplayService.ts</code>, <code>src/components/BarReplayToolbar.tsx</code></li><li><code>src/RootApp.tsx</code> (lines 462 and 494), <code>src/components/ChartCanvas.tsx</code>, <code>src/components/Toolbar.tsx</code></li><li><code>src/store/chartStoreTypes.ts</code>, <code>src/store/chartStore.ts</code></li><li>Read: <code>src/features/charts/chartTypeTransformService.ts</code></li></ul></div>
+          <div class="sub-panel"><h4>Done when</h4><ul><li>At any cut, the chart equals a chart of a symbol whose history ends there. Test candles, Heikin Ashi, Renko, weekly and 5 minutes, with indicators and events.</li><li>Leaving replay restores the view, and nothing in the workspace has changed.</li><li>New ticks that arrive during replay do not show.</li></ul></div>
+        </div>
+        <ul class="checklist"><li><input type="checkbox" id="c-2-3-1"><label for="c-2-3-1">Build and test the cut on its own</label></li><li><input type="checkbox" id="c-2-3-2"><label for="c-2-3-2">Give every reader the cut version of the tab</label></li><li><input type="checkbox" id="c-2-3-3"><label for="c-2-3-3">Add the toolbar and the cut-point picker</label></li><li><input type="checkbox" id="c-2-3-4"><label for="c-2-3-4">Pair several tiles by time</label></li><li><input type="checkbox" id="c-2-3-5"><label for="c-2-3-5">Measure the time of a step and set the speed limit</label></li></ul>
+      </div></section>
+    <section id="stage-3"><h2>8. Stage 3: extend</h2>
+      <div class="slice p3" id="step-3-1">
+        <div class="slice-header"><h3 class="slice-title">3.1 Extend the Volume Profile</h3><div class="slice-badges"><span class="badge b-partial">Size M</span><span class="badge b-cyan">Was 3B</span></div></div>
+        <p><span class="label">In the app today:</span> Chart settings menu, "Volume Profile (FRVP)": 24 rows for the visible range, up and down volume, and the point of control. The switch is forgotten when the chart closes. Volume is split evenly between all rows a bar touches.</p>
+        <h4>What to change</h4><ul><li>Keep it in the chart engine. An indicator never receives the visible range, so an indicator cannot do this.</li><li>Split volume by how much of a bar lies in each row. A bar from 0.9 to 2.1 with 300 shares now gives 100, 100 and 100. It should give 25, 250 and 25.</li><li>Add the value area (70%), a number of rows from 24 to 200, and a width.</li><li>Add Session mode with <code>tradingDayRuns</code>, and Anchored mode from a chosen bar. Do not show the oldest day when it is only partly loaded.</li><li>Save the settings with the chart, as optional fields.</li><li>With no volume, mark no row as point of control. Today one is marked, although nothing is drawn.</li><li>Calculate again only when the bars, the range or the settings change. Today it runs on every redraw.</li></ul>
+
+        <div class="slice-grid">
+          <div class="sub-panel"><h4>Files</h4><ul><li><code>src/engine/VolumeProfile.ts</code></li><li><code>src/engine/ChartEngine.ts</code> (line 1335), <code>src/engine/Renderer.ts</code> (line 506)</li><li><code>src/components/ChartCanvas.tsx</code> (line 313), <code>src/components/ChartSettingsMenu.tsx</code></li><li><code>src/features/workspace/workspacePersistence.ts</code></li></ul></div>
+          <div class="sub-panel"><h4>Done when</h4><ul><li>Hand-checked cases for the split, the point of control and the value area.</li><li>An old workspace opens as before.</li><li>The name says "visible range", and up and down volume are called an estimate from the bar's direction.</li></ul></div>
+        </div>
+        <ul class="checklist"><li><input type="checkbox" id="c-3-1-1"><label for="c-3-1-1">Correct the split and add the value area</label></li><li><input type="checkbox" id="c-3-1-2"><label for="c-3-1-2">Add Session and Anchored</label></li><li><input type="checkbox" id="c-3-1-3"><label for="c-3-1-3">Save the settings</label></li><li><input type="checkbox" id="c-3-1-4"><label for="c-3-1-4">Check speed at 250,000 bars</label></li></ul>
+      </div>
+      <div class="slice p3" id="step-3-2">
+        <div class="slice-header"><h3 class="slice-title">3.2 Visible-range chart patterns on minute and hour charts</h3><div class="slice-badges"><span class="badge b-have">Size S</span><span class="badge b-cyan">Was 2C</span></div></div>
+        <p><span class="label">In the app today:</span> The scan itself works on 5-minute bars: a made-up double bottom was found, with full times. Three places stop it: <code>Toolbar.tsx:427</code>, <code>ChartCanvas.tsx:389</code> and <code>ChartCanvas.tsx:416</code>.</p>
+        <h4>What to change</h4><ul><li>Lift all three for the Visible range mode only. If only the toolbar is changed, the app reports success and draws nothing.</li><li>Hand over the intraday bars as the source. <code>Toolbar.tsx:507</code> hands over the daily bars, which would make the chart check the pattern against the wrong prices.</li><li>Refuse every other overlay on an intraday chart, also one that names no time frame.</li><li>Start with minute and hour charts. On tick, second and range charts, several bars can share one time text.</li></ul>
+
+        <div class="slice-grid">
+          <div class="sub-panel"><h4>Files</h4><ul><li><code>src/components/Toolbar.tsx</code>, <code>src/components/ChartCanvas.tsx</code></li><li><code>src/features/chartPatterns/visibleScanToolbar.ts</code></li><li><code>src/features/scanner/scannerChartPriceBasis.ts</code></li></ul></div>
+          <div class="sub-panel"><h4>Done when</h4><ul><li>A pattern is drawn on its own bars on a 5-minute chart.</li><li>Daily scanner results still never appear on an intraday chart.</li><li>Current setups and History still ask for a daily chart.</li></ul></div>
+        </div>
+        <ul class="checklist"><li><input type="checkbox" id="c-3-2-1"><label for="c-3-2-1">Lift the three blocks for Visible range</label></li><li><input type="checkbox" id="c-3-2-2"><label for="c-3-2-2">Hand over the intraday bars</label></li><li><input type="checkbox" id="c-3-2-3"><label for="c-3-2-3">Test two patterns on one day</label></li></ul>
+      </div>
+      <div class="slice p3" id="step-3-3">
+        <div class="slice-header"><h3 class="slice-title">3.3 Daily reset for volume studies; clickable event badges</h3><div class="slice-badges"><span class="badge b-have">Size S</span><span class="badge b-cyan">Was 1D</span></div></div>
+        <p><span class="label">In the app today:</span> VWAP and CPR already work by trading day. TWAP, CVD and PVT add up from the first loaded bar. Event badges show a tooltip on hover and are hidden on intraday charts on purpose.</p>
+        <h4>What to change</h4><ul><li>Add "Start again each day" to TWAP, CVD and PVT. Off by default, shown only on intraday charts.</li><li>Follow the VWAP rule: no value for the oldest day while older bars are not loaded.</li><li><strong>Leave out Chaikin Oscillator.</strong> It is a difference of two averages, so its starting point cancels out. In a trial, starting 150 bars later changed nothing after about 60 bars. A daily reset would only add a false jump.</li><li>Make a badge clickable, with a small card for its details. Keep badges off intraday charts.</li></ul>
+
+        <div class="slice-grid">
+          <div class="sub-panel"><h4>Files</h4><ul><li><code>src/indicators/base.ts</code> (line 118, read only)</li><li><code>src/indicators/standard/moving-averages/twap.ts</code></li><li><code>src/indicators/standard/volume/cumulative-volume-delta.ts</code>, <code>src/indicators/standard/volume/pvt.ts</code></li><li><code>src/engine/ChartEngine.ts</code>, <code>src/engine/Renderer.ts</code>, <code>src/components/ChartCanvas.tsx</code></li></ul></div>
+          <div class="sub-panel"><h4>Done when</h4><ul><li>With the switch off, every value is the same as today.</li><li>Loading older bars never changes a value that was already shown.</li><li>A click on a badge does not start a drag of the chart.</li></ul></div>
+        </div>
+        <ul class="checklist"><li><input type="checkbox" id="c-3-3-1"><label for="c-3-3-1">Add the switch to three studies</label></li><li><input type="checkbox" id="c-3-3-2"><label for="c-3-3-2">Add hand-checked cases to <code>intradayIndicatorsIEOD01I7.test.ts</code></label></li><li><input type="checkbox" id="c-3-3-3"><label for="c-3-3-3">Add the badge card</label></li></ul>
+      </div>
+      <div class="slice p3" id="step-3-4">
+        <div class="slice-header"><h3 class="slice-title">3.4 Object list and an intraday switch for drawings</h3><div class="slice-badges"><span class="badge b-partial">Size M</span><span class="badge b-cyan">Was 1C</span></div></div>
+        <p><span class="label">In the app today:</span> There is no list of indicators and drawings. A drawing has a switch for each of D, W, M, Q and Y; intraday charts follow D.</p>
+        <h4>What to change</h4><ul><li>Add an optional <code>intraday</code> switch to the visibility settings. A drawing without it follows D, as today.</li><li>Add a panel that lists the indicators and drawings of the active chart: show or hide, lock, settings, delete, search.</li><li>The store can update, lock and remove by id for most of this. It can delete only the selected drawing, so add a delete by id.</li><li>Drawing templates are kept in the browser storage, not in the workspace. Leave them there.</li></ul>
+
+        <div class="slice-grid">
+          <div class="sub-panel"><h4>Files</h4><ul><li><code>src/engine/UnifiedStyleContracts.ts</code> (line 56), <code>src/engine/DrawingStyleSchema.ts</code> (line 701)</li><li><code>src/components/ChartDrawingPropertiesDialog.tsx</code>, <code>src/components/Sidebar.tsx</code></li><li>New: <code>src/components/ObjectListPanel.tsx</code></li><li><code>src/store/chartStore.ts</code></li></ul></div>
+          <div class="sub-panel"><h4>Done when</h4><ul><li>An old workspace shows the same drawings on every time frame.</li><li>Hiding or showing an item reads no bars again.</li><li>The panel stays usable with 200 drawings.</li></ul></div>
+        </div>
+        <ul class="checklist"><li><input type="checkbox" id="c-3-4-1"><label for="c-3-4-1">Add the switch and its fallback</label></li><li><input type="checkbox" id="c-3-4-2"><label for="c-3-4-2">Build the panel</label></li><li><input type="checkbox" id="c-3-4-3"><label for="c-3-4-3">Test old workspaces</label></li></ul>
+      </div>
+      <div class="slice p3" id="step-3-5">
+        <div class="slice-header"><h3 class="slice-title">3.5 Time frame and date-range sync</h3><div class="slice-badges"><span class="badge b-partial">Size M</span><span class="badge b-cyan">Was 2B, second part</span></div></div>
+        <p><span class="label">In the app today:</span> Crosshair and symbol sync exist; step 0.4 repairs and saves them.</p>
+        <h4>What to change</h4><ul><li>Add two switches: same time frame, and same dates on screen.</li><li>Match dates by time, not by bar number, because two charts hold different numbers of bars.</li><li>Mark who started a move, so that two charts do not push each other in a circle.</li><li>Leave Renko charts out of date sync at first.</li><li>Leave out drawing sync unless you want it (decision 2). Each chart keeps its own drawings for a symbol, so sync needs a rule for conflicts.</li></ul>
+
+        <div class="slice-grid">
+          <div class="sub-panel"><h4>Files</h4><ul><li><code>src/store/chartStore.ts</code>, <code>src/store/uiStore.ts</code></li><li><code>src/components/ChartCanvas.tsx</code>, <code>src/components/ChartSettingsMenu.tsx</code></li><li><code>src/features/app/uiPreferences.ts</code></li></ul></div>
+          <div class="sub-panel"><h4>Done when</h4><ul><li>Moving one of four charts moves the others once, without a loop.</li><li>Daily beside 5 minutes shows the same dates, or says that the bars are not loaded.</li></ul></div>
+        </div>
+        <ul class="checklist"><li><input type="checkbox" id="c-3-5-1"><label for="c-3-5-1">Add time frame sync</label></li><li><input type="checkbox" id="c-3-5-2"><label for="c-3-5-2">Add date sync with a loop guard</label></li><li><input type="checkbox" id="c-3-5-3"><label for="c-3-5-3">Measure a four-chart drag</label></li></ul>
+      </div>
+      <div class="slice p3" id="step-3-6">
+        <div class="slice-header"><h3 class="slice-title">3.6 Price scales and scale lock</h3><div class="slice-badges"><span class="badge b-partial">Size M</span><span class="badge b-cyan">Was 2D</span></div></div>
+        <p><span class="label">In the app today:</span> Linear, logarithmic and inverted. The left axis repeats the right one. Compare lines are drawn in the price of the main symbol.</p>
+        <h4>What to change</h4><ul><li>Add percent from the first visible bar, and indexed to 100. Change only the labels; drawings, alerts and settings go on storing prices.</li><li>Give compare lines their own scale on the left axis, as an option.</li><li>Add a lock for price per bar. While it is on, automatic scaling is off and a badge offers one-click unlock. It is not available on the logarithmic scale.</li></ul>
+
+        <div class="slice-grid">
+          <div class="sub-panel"><h4>Files</h4><ul><li><code>src/engine/ScaleManager.ts</code>, <code>src/engine/ChartEngine.ts</code>, <code>src/engine/Renderer.ts</code></li><li><code>src/components/ChartSettingsDialog.tsx</code>, <code>src/components/ChartSettingsMenu.tsx</code></li><li><code>src/store/chartStoreTypes.ts</code>, <code>src/features/workspace/workspacePersistence.ts</code></li></ul></div>
+          <div class="sub-panel"><h4>Done when</h4><ul><li>Linear, logarithmic and full zoom-out look the same as before.</li><li>With the lock on, a 1x1 Gann line keeps its angle while zooming.</li></ul></div>
+        </div>
+        <ul class="checklist"><li><input type="checkbox" id="c-3-6-1"><label for="c-3-6-1">Add percent and indexed labels</label></li><li><input type="checkbox" id="c-3-6-2"><label for="c-3-6-2">Add the second scale</label></li><li><input type="checkbox" id="c-3-6-3"><label for="c-3-6-3">Add the lock and its badge</label></li></ul>
+      </div>
+      <div class="slice p3" id="step-3-7">
+        <div class="slice-header"><h3 class="slice-title">3.7 Divergence; supply and demand zones</h3><div class="slice-badges"><span class="badge b-partial">Size M, two pull requests</span><span class="badge b-cyan">Was 3C</span></div></div>
+        <p><span class="label">In the app today:</span> Neither exists. Order Blocks and the Auto Draw zones are the closest.</p>
+        <h4>What to change</h4><ul><li><strong>Divergence:</strong> regular and hidden, on RSI, MACD histogram, OBV or CVD. Use the confirmed swings of step 2.2. The signal stands on the bar that confirms the second swing.</li><li><strong>Zones:</strong> a base of 1 to 4 narrow bars before a strong move. State: fresh, tested or broken. A change of state is a new fact on a later bar; it never rewrites the past.</li><li>Add boxes to <code>RenderableOverlay</code> for zones. They do not set the price scale.</li><li>Show the nearest three zones on each side by default.</li></ul>
+
+        <div class="slice-grid">
+          <div class="sub-panel"><h4>Files</h4><ul><li>New: <code>src/indicators/standard/momentum/divergence.ts</code></li><li>New: <code>src/indicators/standard/special/supply-demand.ts</code></li><li><code>src/indicators/base.ts</code>, <code>src/indicators/catalog.ts</code>, <code>src/indicators/registry.ts</code>, <code>src/engine/Renderer.ts</code></li></ul></div>
+          <div class="sub-panel"><h4>Done when</h4><ul><li>Both pass the test of step 0.1 without an exception.</li><li>Hand-checked cases for each kind of divergence and zone.</li></ul></div>
+        </div>
+        <ul class="checklist"><li><input type="checkbox" id="c-3-7-1"><label for="c-3-7-1">Build divergence</label></li><li><input type="checkbox" id="c-3-7-2"><label for="c-3-7-2">Build zones</label></li><li><input type="checkbox" id="c-3-7-3"><label for="c-3-7-3">Check colours in light and dark</label></li></ul>
+      </div>
+      <div class="slice p3" id="step-3-8">
+        <div class="slice-header"><h3 class="slice-title">3.8 Chart alerts and compare lines on intraday</h3><div class="slice-badges"><span class="badge b-partial">Size M</span><span class="badge b-cyan">Was part of 4B</span></div></div>
+        <p><span class="label">In the app today:</span> On an intraday chart, only a horizontal line can carry an alert. Compare lines are empty there.</p>
+        <h4>What to change</h4><ul><li>Check trend lines and indicators against closed intraday bars. Use the saved "when the signal began" mark of Scanner part 8, so the same alert is not sent twice.</li><li>Load compare bars with the same read as the main chart, and match them by bar start time.</li><li>Say on the chart when the second symbol has no stored intraday data.</li></ul>
+
+        <div class="slice-grid">
+          <div class="sub-panel"><h4>Files</h4><ul><li><code>src/features/alerts/eodAlerts.ts</code>, <code>src/features/charts/intradayChartToolRules.ts</code></li><li><code>src/features/charts/compareOverlayService.ts</code> (line 115)</li><li><code>src/features/charts/chartInstrumentCompareController.ts</code></li></ul></div>
+          <div class="sub-panel"><h4>Done when</h4><ul><li>Daily alerts give the same results as before.</li><li>A gap in one symbol leaves a gap in its line.</li></ul></div>
+        </div>
+        <ul class="checklist"><li><input type="checkbox" id="c-3-8-1"><label for="c-3-8-1">Add intraday alert checks</label></li><li><input type="checkbox" id="c-3-8-2"><label for="c-3-8-2">Add intraday compare lines</label></li></ul>
+      </div></section>
+    <section id="stage-4"><h2>9. Stage 4: design first</h2><p>Do not start these from the old plan. For each, write a short design first and get your approval. The points below are what that design must answer.</p>
+      <div class="slice p4" id="step-4-1">
+        <div class="slice-header"><h3 class="slice-title">4.1 Higher-timeframe overlays</h3><div class="slice-badges"><span class="badge b-missing">Size L</span><span class="badge b-cyan">Was 3D</span></div></div>
+        <p><span class="label">In the app today:</span> Not there. <code>aggregateBarsToHTF</code> in <code>src/indicators/base.ts</code> has no caller. Old workspaces may hold a <code>timeframe</code> value on an indicator, and a test makes sure that it has no effect.</p>
+        <h4>What to change</h4><ul><li><strong>Source.</strong> For D and longer on an intraday chart, use the daily history, which the tab keeps in <code>rawBars</code>. For 1 hour on 5 minutes, read 1-hour bars; do not depend on how far the user has scrolled.</li><li><strong>Prices.</strong> Daily bars can be adjusted; intraday bars never are. After a split the two do not match (decision 3).</li><li><strong>Input.</strong> Indicators receive only the bars of the chart. They need a second input, and the cache key must include it.</li><li><strong>Timing.</strong> A daily value counts from the first bar after that day has closed.</li><li><strong>Saved field.</strong> Use a new name such as <code>higherTimeframe</code>. The old <code>timeframe</code> must stay without effect.</li><li><strong>Replay.</strong> The higher bars must be cut at the same time.</li></ul>
+
+        <div class="slice-grid">
+          <div class="sub-panel"><h4>Files</h4><ul><li>Read: <code>src/indicators/registry.ts</code>, <code>src/indicators/base.ts</code></li><li>Read: <code>src/features/charts/chartDataUtils.ts</code> (its <code>aggregateBars</code> knows the first day of the week)</li><li>Read: <code>src/indicators/__tests__/indicatorTimeframeTruthfulness.test.tsx</code></li></ul></div>
+          <div class="sub-panel"><h4>Done when</h4><ul><li>The daily EMA on a 5-minute chart equals the same EMA on the daily chart, one day later.</li><li>Scrolling back changes no value.</li><li>A lower time frame on a higher chart is refused with a clear message.</li></ul></div>
+        </div>
+        <ul class="checklist"><li><input type="checkbox" id="c-4-1-1"><label for="c-4-1-1">Write the design</label></li><li><input type="checkbox" id="c-4-1-2"><label for="c-4-1-2">Get approval</label></li><li><input type="checkbox" id="c-4-1-3"><label for="c-4-1-3">Build and test</label></li></ul>
+      </div>
+      <div class="slice p4" id="step-4-2">
+        <div class="slice-header"><h3 class="slice-title">4.2 Market breadth</h3><div class="slice-badges"><span class="badge b-missing">Size L</span><span class="badge b-cyan">Was 4A</span></div></div>
+        <p><span class="label">In the app today:</span> Market Movers reads the latest sessions of an exchange. Nothing calculates advance and decline over years.</p>
+        <h4>What to change</h4><ul><li><strong>Symbols.</strong> Count every symbol that traded on a date, also those delisted since. <code>list_recently_traded_symbols</code> is right for a scan of today, wrong for history.</li><li><strong>Which series count</strong> is your choice (decision 4). The core names no market.</li><li><strong>Splits and bonuses.</strong> Compare adjusted closes, so that a bonus day is not a fall.</li><li><strong>Cache.</strong> Use a fingerprint for each symbol, as <code>pattern_scan_cache.rs</code> does. "Latest date" alone misses an approved corporate action, a late import and a corrected price.</li><li><strong>Time.</strong> The store holds about 33,800 NSE and BSE price files. Measure a first build and a daily update before promising a number.</li><li><strong>Strength rank and strength line</strong> are step 6c of the Scanner plan. Do not build them twice.</li></ul>
+
+        <div class="slice-grid">
+          <div class="sub-panel"><h4>Files</h4><ul><li>Read: <code>src-tauri-shell/src/database/pattern_scan_cache.rs</code></li><li>Read: <code>src-tauri-shell/src/database/daily_market_snapshot.rs</code></li><li>Read: <code>src-tauri-shell/src/database/symbol_search.rs</code></li></ul></div>
+          <div class="sub-panel"><h4>Done when</h4><ul><li>A hand-counted week matches, including a symbol that was delisted later.</li><li>Approving a split changes only what it should.</li><li>Times are measured on a copy of the database.</li></ul></div>
+        </div>
+        <ul class="checklist"><li><input type="checkbox" id="c-4-2-1"><label for="c-4-2-1">Write the design</label></li><li><input type="checkbox" id="c-4-2-2"><label for="c-4-2-2">Measure the read times</label></li><li><input type="checkbox" id="c-4-2-3"><label for="c-4-2-3">Get approval</label></li><li><input type="checkbox" id="c-4-2-4"><label for="c-4-2-4">Build and test</label></li></ul>
+      </div>
+      <div class="slice p4" id="step-4-3">
+        <div class="slice-header"><h3 class="slice-title">4.3 Backtester and paper trades</h3><div class="slice-badges"><span class="badge b-missing">Size L, several pull requests</span><span class="badge b-cyan">Was 4C</span></div></div>
+        <p><span class="label">In the app today:</span> Not there.</p>
+        <h4>What to change</h4><ul><li><strong>Allowed inputs.</strong> A strategy may use only indicators that pass step 0.1. ZigZag, Fractals, Auto Key Levels, Auto Trend and the lagging line of Ichimoku are refused, or used with a delay that is written down.</li><li><strong>Custom formulas.</strong> On a chart, <code>ref(close, -1)</code> reads the next bar. The Scanner already refuses that, and the backtester must too.</li><li><strong>Chart patterns</strong> count from the bar on which they were known, not from the bar where they are drawn.</li><li><strong>Fills.</strong> Next bar's open by default. If stop and target lie in one bar, the stop counts first.</li><li><strong>Prices.</strong> Test on adjusted prices, and show the traded price beside them.</li><li><strong>Honesty.</strong> Show the number of trades. Under 30, show no percentage. This is the same rule as step 6g of the Scanner plan.</li><li><strong>Paper trades</strong> come after Bar Replay.</li></ul>
+
+        <div class="slice-grid">
+          <div class="sub-panel"><h4>Files</h4><ul><li>Read: <code>src/engine/Signals.ts</code>, <code>src/modules/formulaEngine/customFormulaEngine.ts</code></li><li>Read: <code>src/features/chartPatterns/lifecycle.ts</code></li><li>Later: <code>src/features/backtester/</code></li></ul></div>
+          <div class="sub-panel"><h4>Done when</h4><ul><li>A hand-checked list of trades matches exactly.</li><li>Cutting the history at any bar changes no earlier trade.</li><li>A strategy with a refused indicator says why.</li></ul></div>
+        </div>
+        <ul class="checklist"><li><input type="checkbox" id="c-4-3-1"><label for="c-4-3-1">Write the design for version 1 (decision 5)</label></li><li><input type="checkbox" id="c-4-3-2"><label for="c-4-3-2">Get approval</label></li><li><input type="checkbox" id="c-4-3-3"><label for="c-4-3-3">Engine and trade list</label></li><li><input type="checkbox" id="c-4-3-4"><label for="c-4-3-4">Window and chart markers</label></li><li><input type="checkbox" id="c-4-3-5"><label for="c-4-3-5">Paper trades in replay</label></li></ul>
+      </div>
+      <div class="slice p4" id="step-4-4">
+        <div class="slice-header"><h3 class="slice-title">4.4 Other chart types, footprint and outside plugins</h3><div class="slice-badges"><span class="badge b-missing">Size L, separate projects</span><span class="badge b-cyan">Rest of 4D</span></div></div>
+        <p><span class="label">In the app today:</span> Renko, Heikin Ashi and range bars exist. Outside plugins can be listed but never run: the code fixes <code>executionAllowed</code> to false.</p>
+        <h4>What to change</h4><ul><li><strong>Point and Figure, Kagi, Line Break, Volume Bars:</strong> transforms like Renko. Each needs a rule for where drawings sit.</li><li><strong>Footprint and market profile:</strong> need stored ticks, and buy or sell for each tick. Check first how many of your ticks carry a side.</li><li><strong>Running outside plugins</strong> is a security project. Approve it on its own, with a review of what a plugin may read and do.</li></ul>
+
+        <div class="slice-grid">
+          <div class="sub-panel"><h4>Files</h4><ul><li>Read: <code>src/features/charts/chartTypeTransformService.ts</code></li><li>Read: <code>src/plugins/pluginLoader.ts</code></li></ul></div>
+          <div class="sub-panel"><h4>Done when</h4><ul><li>Decided one by one, when you want them.</li></ul></div>
+        </div>
+        <ul class="checklist"><li><input type="checkbox" id="c-4-4-1"><label for="c-4-4-1">Choose which of these you want</label></li></ul>
+      </div></section>
+    <section id="rules"><h2>10. Rules</h2><div class="card"><ul><li>Ask for approval of a step, make a backup with <code>scripts/create-project-backup.ps1</code>, then open a small pull request.</li><li>Raw <code>eod_data/</code> files are never changed. Test on a copy of a database.</li><li>Calls from the screens to Rust go through <code>src/platform/</code>.</li><li>The core names no market. India-only features stay in the plugins.</li><li>Every new indicator passes the test of step 0.1. A value may appear late; it may not change later.</li><li>New saved fields are optional, and an old workspace opens as before.</li><li>Accepted Fibonacci shapes stay as they are.</li><li>No AI service, and no network call unless the user starts a feed or a download.</li><li>Look at the open pull requests before starting a step.</li></ul></div></section>
+    <section id="commands"><h2>11. Commands</h2><h3>Screens (TypeScript)</h3><div class="copy-wrap"><button class="copy-btn" type="button" data-copy="cmd-ts">Copy</button><pre><code id="cmd-ts">npm run typecheck:renderer
+npx vitest run &lt;test files&gt;
+.\scripts\validate-change.ps1 -Profile docs</code></pre></div><h3>Rust, from the main project folder</h3><div class="copy-wrap"><button class="copy-btn" type="button" data-copy="cmd-rust">Copy</button><pre><code id="cmd-rust">rustfmt --edition 2021 --check &lt;changed Rust files&gt;
+.\scripts\Invoke-EOD-SharedCargo.ps1 -Mode Preview -CargoAction test -CargoArguments @('--lib','&lt;module&gt;')
+.\scripts\Invoke-EOD-SharedCargo.ps1 -Mode Run -CargoAction test -CargoArguments @('--lib','&lt;module&gt;')
+.\scripts\Invoke-EOD-SharedCargo.ps1 -Mode Run -CargoAction check -CargoArguments @('--no-default-features')</code></pre></div><ul><li>The Cargo script refuses to run in a worktree. It accepts only <code>E:\TA Projects\EOD Charting Platform</code>.</li><li>Run Cargo commands one after another. Tests of the screens can run beside each other when they do not share files.</li><li>Report each check as PASS, FAIL or not run. A release or portable build needs your approval; you make the portable build yourself.</li><li>Check visual changes in the app at 100% and 150% scaling, in a light and a dark theme.</li></ul></section>
+    <section id="risks"><h2>12. Risks</h2><div class="table-wrap"><table class=""><thead><tr><th>Risk</th><th>Steps</th><th>What prevents it</th></tr></thead><tbody><tr><td>A value uses later bars</td><td>0.1, 2.2, 2.3, 3.7, 4.1, 4.3</td><td>The test of step 0.1 for every indicator. Replay is compared with a history that really ends at the cut</td></tr><tr><td>Slow with long intraday history</td><td>2.3, 3.1, 3.5</td><td>Measure at 5,000 and 250,000 bars before and after. The chart loads at most 250,000</td></tr><tr><td>An old workspace opens differently</td><td>0.3, 0.5, 2.1, 3.1, 3.4, 3.6</td><td>Optional fields with a fixed fallback, and a test with an old saved workspace</td></tr><tr><td>Two sessions change the same file</td><td>Stage 1, 0.4, 3.2</td><td>Look at open pull requests first. <code>ChartCanvas.tsx</code> and <code>ScannerWindow.tsx</code> are the busy files</td></tr><tr><td>The core starts to know India</td><td>4.2, Stage 1</td><td><code>frontendLayerBoundary.test.ts</code>, and a check without the plugins</td></tr></tbody></table></div></section>
+    <section id="concepts"><h2>13. The 22 concepts</h2><div class="table-wrap"><table class=""><thead><tr><th>#</th><th>Concept</th><th>Status</th><th>In the app today</th><th>Step</th></tr></thead><tbody><tr><td>1</td><td>Fibonacci</td><td><span class="badge b-have">Have</span></td><td>Drawing tools and Auto Draw</td><td>—</td></tr><tr><td>2</td><td>Breakouts</td><td><span class="badge b-have">Have</span></td><td>Chart patterns on daily and longer; Donchian and trend line breaks everywhere</td><td>3.2</td></tr><tr><td>3</td><td>Reversals</td><td><span class="badge b-have">Have</span></td><td>Chart patterns on daily and longer; candles and indicators everywhere</td><td>3.2</td></tr><tr><td>4</td><td>Elliott Wave</td><td><span class="badge b-engine">Draws only</span></td><td>Can be drawn by the engine; not in the Tool Dock, cannot be selected</td><td>0.5</td></tr><tr><td>5</td><td>Fair value gaps</td><td><span class="badge b-have">Have</span></td><td><code>FVG</code> indicator</td><td>—</td></tr><tr><td>6</td><td>Candlestick patterns</td><td><span class="badge b-have">Have</span></td><td>All 44 on the chart and in the scanner</td><td>0.3</td></tr><tr><td>7</td><td>Heikin Ashi</td><td><span class="badge b-have">Have</span></td><td>Chart type</td><td>—</td></tr><tr><td>8</td><td>Moon phases</td><td><span class="badge b-missing">Missing</span></td><td>Not planned</td><td>—</td></tr><tr><td>9</td><td>Renko</td><td><span class="badge b-have">Have</span></td><td>Chart type; range bars on intraday</td><td>—</td></tr><tr><td>10</td><td>Harmonic patterns</td><td><span class="badge b-engine">Draws only</span></td><td>As Elliott Wave</td><td>0.5</td></tr><tr><td>11</td><td>Support and resistance</td><td><span class="badge b-have">Have</span></td><td>Auto Key Levels, CPR, Auto Draw, lines with alerts</td><td>—</td></tr><tr><td>12</td><td>Dynamic support and resistance</td><td><span class="badge b-have">Have</span></td><td>Moving averages, bands, channels and stops</td><td>4.1</td></tr><tr><td>13</td><td>Trend lines</td><td><span class="badge b-have">Have</span></td><td>Drawn by hand or found; alerts on daily and longer only</td><td>3.8</td></tr><tr><td>14</td><td>Gann angles</td><td><span class="badge b-have">Have</span></td><td>Fan, box and the Gann price-time tool</td><td>3.6</td></tr><tr><td>15</td><td>Momentum</td><td><span class="badge b-have">Have</span></td><td>MACD, ROC, ADX and others</td><td>—</td></tr><tr><td>16</td><td>Oscillators</td><td><span class="badge b-have">Have</span></td><td>RSI, Stochastic, CCI and others</td><td>—</td></tr><tr><td>17</td><td>Divergence</td><td><span class="badge b-missing">Missing</span></td><td>Only by eye</td><td>3.7</td></tr><tr><td>18</td><td>Volume</td><td><span class="badge b-have">Have</span></td><td>Volume studies and a visible-range volume profile</td><td>3.1, 3.3</td></tr><tr><td>19</td><td>Supply and demand</td><td><span class="badge b-partial">Partly</span></td><td>Order Blocks and Auto Draw zones</td><td>3.7</td></tr><tr><td>20</td><td>Market structure</td><td><span class="badge b-partial">Partly</span></td><td>ZigZag, Fractals and the Auto Draw summary</td><td>2.2</td></tr><tr><td>21</td><td>Break of structure</td><td><span class="badge b-missing">Missing</span></td><td>—</td><td>2.2</td></tr><tr><td>22</td><td>Change of character</td><td><span class="badge b-missing">Missing</span></td><td>—</td><td>2.2</td></tr></tbody></table></div></section>
+    <section id="prompts"><h2>14. Prompts for new sessions</h2><p>Each block works in a new session without this chat.</p><h3>Steps 0.1 to 0.4: the test and three fixes (built, kept for reference)</h3><div class="copy-wrap"><button class="copy-btn" type="button" data-copy="p-fixes">Copy</button><pre><code id="p-fixes">Project path: E:\TA Projects\EOD Charting Platform (repository dhamnaik-lab/Eod-Charting-Platform)
+Do not rely on earlier chats. Read AGENTS.md first, then the files below. Trust the code over the documents.
+Before editing: look at the open pull requests, and make a backup with scripts/create-project-backup.ps1.
+
+Goal: add a test that finds indicators which change past values, then fix three faults. Four small commits.
+Scope: TypeScript only.
+Read first:
+1. src/indicators/registry.ts and src/indicators/catalog.ts
+2. src/indicators/community/cm-vix-fix.ts
+3. src/engine/candlestick/index.ts, and PatternField in src/components/IndicatorSettingsDialog.tsx
+4. src/components/ChartCanvas.tsx near line 1438, and src/features/charts/drawingTimeframeAnchorService.ts (placeAnchor)
+Do:
+- 0.1: for every catalog indicator, the value at bar k from bars 0..k must equal the value at bar k from all bars. Daily bars, and 5-minute bars with dayKey. Known exceptions, each with a reason: ICHIMOKU (lagging line), ZIGZAG, FRACTALS, AUTO_KEY_LEVELS, AUTO_TREND, KELTNER until 0.6, and CM_VIX_FIX until 0.2.
+- 0.2: BollingerBands.calculate leaves out the first windows when their average is 0, so the band moves, and its deviation stops at the first 0 in a window. Calculate average and deviation for each bar. Test the start, a flat stretch in the middle and the newest bar.
+- 0.3: translate old pattern names with resolvePatternIds in the settings. An empty list draws nothing; no list at all still means all. Add a direction filter and a short preset.
+- 0.4: send the time of the hovered bar and match by trading day. Hovering 2026-10-05 11:15 on a 5-minute chart must mark 2026-10-05 on the daily chart. Save crosshairSyncEnabled and symbolLinkEnabled in the eod.ui preferences.
+Keep: all other indicator values, saved workspaces, the shared candlestick test cases.
+Do not change: Rust, Fibonacci shapes, the scanner.
+Checks: npm run typecheck:renderer and the focused Vitest files. Ask before any build.
+Deliver: a draft pull request, and HANDOFF.md and the other affected documents updated. Report each check as PASS, FAIL or not run.</code></pre></div><h3>Step 0.5: pattern drawings</h3><div class="copy-wrap"><button class="copy-btn" type="button" data-copy="p-draw">Copy</button><pre><code id="p-draw">Project path: E:\TA Projects\EOD Charting Platform (repository dhamnaik-lab/Eod-Charting-Platform)
+Do not rely on earlier chats. Read AGENTS.md first, then the files below. Trust the code over the documents.
+Before editing: look at the open pull requests, and make a backup with scripts/create-project-backup.ps1.
+
+Goal: make all seven pattern drawing kinds selectable, then add XABCD, ABCD, Elliott Impulse and Elliott Correction to the Tool Dock.
+Scope: TypeScript only.
+Read first:
+1. src/engine/ChartEngine.ts: isMultiAnchorDrawing (line 5158), hitTestDrawing (line 3335), buildUpdatedDrawingFromPointer
+2. src/engine/DrawingMultiAnchorGeometry.ts
+3. src/engine/Renderer.ts from line 2424
+4. src/components/DrawingToolGroups.ts, src/components/ChartToolDock.tsx, src/features/charts/drawingToolLabels.ts
+Fault: isMultiAnchorDrawing leaves out xabcdPattern, abcdPattern, headAndShouldersPattern, doubleTopBottomPattern, tripleTopBottomPattern, elliottImpulse and elliottCorrection. They cannot be selected, dragged or right-clicked, and get no Renko position.
+Do: cover every kind with a list of points; hit-test the lines and the filled area; add the four tools in a new Patterns group; draw the XABCD ratios or remove the unused "Ratio Labels" setting. DrawingToolGroups.test.ts then expects 53 tools in ten groups.
+Watch: live pattern overlays use the same kinds. Dragging the chart across one must still move the chart.
+Keep: every other drawing tool, saved drawings, Fibonacci shapes.
+Checks: npm run typecheck:renderer and the focused Vitest files. Ask before any build.
+Deliver: a draft pull request, and HANDOFF.md and the other affected documents updated. Report each check as PASS, FAIL or not run.</code></pre></div><h3>Steps 2.1 and 2.2: Market Structure</h3><div class="copy-wrap"><button class="copy-btn" type="button" data-copy="p-ms">Copy</button><pre><code id="p-ms">Project path: E:\TA Projects\EOD Charting Platform (repository dhamnaik-lab/Eod-Charting-Platform)
+Do not rely on earlier chats. Read AGENTS.md first, then the files below. Trust the code over the documents.
+Before editing: look at the open pull requests, and make a backup with scripts/create-project-backup.ps1.
+
+Goal: add number series that are not drawn, then a Market Structure overlay with confirmed swings, BOS and CHOCH. Two pull requests.
+Scope: TypeScript only. Needs step 0.1 (the test for changing values).
+Read first:
+1. src/indicators/base.ts (RenderableOverlay)
+2. src/engine/ChartEngine.ts near line 2050: every overlay line sets the price scale
+3. src/engine/Signals.ts and src/components/SignalSettingsDialog.tsx
+4. src/indicators/registry.ts and src/indicators/catalog.ts
+Do, 2.1: add optional signalSeries to RenderableOverlay; do not draw it and keep it out of the price scale; read it in evaluateSignalRules; let the Signals window choose a plot. A saved rule without a plot still uses the last line.
+Do, 2.2: swings need leftBars and rightBars (5 and 5) and count only from bar p + rightBars. A break needs a close beyond the swing by default. BOS goes with the trend, CHOCH turns it. Give trend (1, 0, -1) and event (2, 1, -1, -2) through signalSeries. Draw lines as segments that do not set the price scale.
+First write down, and ask me to confirm: equal highs, a bar that breaks both sides, the first break without a trend, a second break of the same swing.
+Leave out: previous-day levels, equal highs and lows.
+Keep: all existing signals and indicator values.
+Checks: npm run typecheck:renderer and the focused Vitest files. Ask before any build.
+Deliver: a draft pull request, and HANDOFF.md and the other affected documents updated. Report each check as PASS, FAIL or not run.</code></pre></div><h3>Step 2.3: Bar Replay</h3><div class="copy-wrap"><button class="copy-btn" type="button" data-copy="p-replay">Copy</button><pre><code id="p-replay">Project path: E:\TA Projects\EOD Charting Platform (repository dhamnaik-lab/Eod-Charting-Platform)
+Do not rely on earlier chats. Read AGENTS.md first, then the files below. Trust the code over the documents.
+Before editing: look at the open pull requests, and make a backup with scripts/create-project-backup.ps1.
+
+Goal: Bar Replay for daily and intraday charts: choose a cut, step forward and back, play, leave.
+Scope: TypeScript only. Nothing is written to price files or to the saved workspace.
+Read first:
+1. src/features/charts/chartTypeTransformService.ts (buildChartDisplayBars)
+2. src/features/charts/chartIntradayBarsService.ts (chartSourceBars)
+3. src/RootApp.tsx near lines 462 and 494, and src/components/ChartCanvas.tsx
+4. src/engine/ChartEngine.ts near line 4852 (findEventBarIndex)
+Design, already decided:
+- Cut the source bars (rawBars or the intraday bars), then build the display bars again. Never cut displayBars: weekly bars and the Renko brick size would hold later prices.
+- Remove events after the cut. Today they would all appear on the last bar.
+- Hide drawings with a point after the cut. Turn off Current setups and History in Chart Patterns.
+- Use a derived view of the tab. Do not change the stored tab, its drawings or its zoom.
+- On intraday, show only bars that are complete at the cut. A paired daily chart holds the last finished day.
+- The indicator cache cannot help, because each step makes a new list of bars. Wait for a step before the next one, and show the real speed.
+Main test: at any cut, the result equals a chart whose history ends there. Candles, Heikin Ashi, Renko, weekly and 5 minutes, with indicators and events.
+Keep: normal chart loading, live feed reloads, saved workspaces.
+Checks: npm run typecheck:renderer and the focused Vitest files. Ask before any build.
+Deliver: a draft pull request, and HANDOFF.md and the other affected documents updated. Report each check as PASS, FAIL or not run.</code></pre></div></section>
+    <section id="how"><h2>15. How this was checked</h2><div class="card"><ul><li><strong>Read:</strong> the code of every slice at <code>main @ ef889c33</code>, and open pull requests 345 and 347 for the Scanner.</li><li><strong>Run on 24 December 2026 at 12:25, on made-up bars, outside the project folder:</strong> the value test for all 118 indicators, the hit test for nine kinds of drawing, CM VIX Fix against a direct calculation, Renko and weekly bars at a cut, the pattern scan on 5-minute bars, and the timings.</li><li><strong>Run in the project:</strong> only the Cargo script in preview mode, which builds nothing.</li><li><strong>Not done:</strong> nothing was tested in the app itself. The Rust code was read, not run. The timings are from this PC, outside the app, and a chart needs extra time to draw.</li><li>Line numbers belong to <code>ef889c33</code> and will move.</li></ul></div></section>
+  </main>
+</div>
+<script>
+(function () {
+  const KEY = 'eod_adv_plan_corrected_2026_12_24_v1', THEME = 'eod_adv_plan_theme_v1';
+  const get = (k) => { try { return localStorage.getItem(k); } catch (_) { return null; } };
+  const put = (k, v) => { try { localStorage.setItem(k, v); } catch (_) {} };
+  const root = document.documentElement, saved = get(THEME);
+  if (saved === 'light' || saved === 'dark') root.setAttribute('data-theme', saved);
+  document.getElementById('themeToggle').addEventListener('click', () => {
+    const next = root.getAttribute('data-theme') === 'light' ? 'dark' : 'light';
+    root.setAttribute('data-theme', next); put(THEME, next);
+  });
+  const boxes = Array.from(document.querySelectorAll('.checklist input'));
+  const show = () => {
+    const done = boxes.filter((b) => b.checked).length, pct = Math.round((done / boxes.length) * 100);
+    boxes.forEach((b) => b.closest('li').classList.toggle('done', b.checked));
+    document.getElementById('progressText').textContent = done + ' / ' + boxes.length + ' (' + pct + '%)';
+    document.getElementById('progressFill').style.width = pct + '%';
+  };
+  const save = () => put(KEY, JSON.stringify(boxes.filter((b) => b.checked).map((b) => b.id)));
+  let ids = []; try { ids = JSON.parse(get(KEY) || '[]'); } catch (_) {}
+  boxes.forEach((b) => { b.checked = ids.includes(b.id); b.addEventListener('change', () => { save(); show(); }); });
+  document.getElementById('resetChecks').addEventListener('click', () => {
+    if (!confirm('Clear all ticks in this plan?')) return;
+    boxes.forEach((b) => { b.checked = false; }); save(); show();
+  });
+  show();
+  document.querySelectorAll('.copy-btn').forEach((btn) => btn.addEventListener('click', async () => {
+    const el = document.getElementById(btn.dataset.copy), label = btn.textContent;
+    try { await navigator.clipboard.writeText(el.innerText); btn.textContent = 'Copied'; }
+    catch (_) { getSelection().selectAllChildren(el); btn.textContent = 'Press Ctrl+C'; }
+    setTimeout(() => { btn.textContent = label; }, 1600);
+  }));
+})();
+</script>
+</body>
+</html>

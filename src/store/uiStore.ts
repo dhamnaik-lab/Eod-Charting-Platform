@@ -14,6 +14,7 @@ import type { ScannerChartPriceBasis } from '@/features/scanner/scannerChartPric
 import type { ScannerWorkspaceSection } from '@/features/scanner/scannerWorkspace';
 import type { WorkspaceTimeframe } from '@/features/workspace/workspacePersistence';
 import type { AutoDrawGroup, AutoDrawPreviewState } from '@/features/autoDraw';
+import type { CrosshairTime } from '@/features/charts/drawingTimeframeAnchorService';
 
 const MAGNET_ENABLED_KEY = 'eod-chart.magnet.enabled.v1';
 // CP-1: v2 so the auto-recognize setting saved by the old click-to-enable button starts off;
@@ -117,6 +118,11 @@ export type SettingsDialogSection =
   | 'chart-colors'
   | 'plugins'
   | 'maintenance';
+
+export interface SyncedCrosshair extends CrosshairTime {
+  /** The chart under the pointer; the other charts follow it. */
+  tabId: string | null;
+}
 
 export interface UiFlagsState {
   sidebarVisible: boolean;
@@ -258,12 +264,9 @@ interface UiStoreState {
   openSignalSettingsDialog: () => void;
   closeSignalSettingsDialog: () => void;
   setSignalRules: (rules: import('@/engine/types').ChartSignalRule[]) => void;
-  syncedCrosshairDate: string | null;
-  crosshairSyncEnabled: boolean;
-  setSyncedCrosshairDate: (date: string | null) => void;
-  toggleCrosshairSync: () => void;
-  symbolLinkEnabled: boolean;
-  toggleSymbolLink: () => void;
+  /** Where the crosshair stands and on which chart, while "Sync crosshairs across charts" is on. */
+  syncedCrosshair: SyncedCrosshair | null;
+  setSyncedCrosshair: (crosshair: SyncedCrosshair | null) => void;
   activeDrawingTool: DrawingTool;
   magnetEnabled: boolean;
   favoriteDrawingTools: DrawingTool[];
@@ -441,12 +444,8 @@ export const useUiStore = create<UiStoreState>((set, get) => ({
   openSignalSettingsDialog: () => set({ signalSettingsDialogOpen: true }),
   closeSignalSettingsDialog: () => set({ signalSettingsDialogOpen: false }),
   setSignalRules: (rules) => set({ signalRules: rules }),
-  syncedCrosshairDate: null,
-  crosshairSyncEnabled: false,
-  setSyncedCrosshairDate: (date) => set({ syncedCrosshairDate: date }),
-  toggleCrosshairSync: () => set((state) => ({ crosshairSyncEnabled: !state.crosshairSyncEnabled })),
-  symbolLinkEnabled: false,
-  toggleSymbolLink: () => set((state) => ({ symbolLinkEnabled: !state.symbolLinkEnabled })),
+  syncedCrosshair: null,
+  setSyncedCrosshair: (crosshair) => set({ syncedCrosshair: crosshair }),
   activeDrawingTool: 'cursor',
   magnetEnabled: readStoredMagnetEnabled(),
   toggleSidebar: () =>

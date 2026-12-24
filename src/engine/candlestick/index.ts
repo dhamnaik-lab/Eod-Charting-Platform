@@ -82,8 +82,9 @@ export function detectCandlestickPatterns(
   const n = bars.length;
   if (n < 5) return markers;
 
+  // No list means every pattern. An empty list is a choice of none.
   const activeDefs: PatternDefinition[] =
-    !selectedPatterns || selectedPatterns.length === 0
+    !selectedPatterns
       ? CANDLESTICK_PATTERN_DEFINITIONS
       : (() => {
           const resolved = resolvePatternIds(selectedPatterns);

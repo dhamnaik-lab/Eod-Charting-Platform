@@ -181,6 +181,47 @@ export function findDisplayBarIndexForTimestamp(
   return placeAnchor(bars, timestamp, fallbackIndex, false, options).index;
 }
 
+/**
+ * Where the crosshair of a chart stands, for the other charts to follow: the
+ * trading day, and on an intraday chart also the moment its bar starts.
+ */
+export interface CrosshairTime {
+  /** Days since 1 January 1970. */
+  dayNumber: number;
+  /** The start of an intraday bar in milliseconds. Null on daily and longer bars. */
+  momentMs: number | null;
+}
+
+/** The day written in a bar's date, as days since 1 January 1970. */
+function writtenDayNumber(bar: OHLCBar): number {
+  return Date.parse(`${bar.date.slice(0, 10)}T00:00:00Z`) / MS_PER_DAY;
+}
+
+export function crosshairTimeOfBar(bar: OHLCBar): CrosshairTime | null {
+  const intraday = isIntradayBarSeries([bar]);
+  const dayNumber = intraday ? bar.dayKey ?? writtenDayNumber(bar) : pcDayNumber(bar.timestamp);
+  return Number.isFinite(dayNumber) ? { dayNumber, momentMs: intraday ? bar.timestamp : null } : null;
+}
+
+/**
+ * The bar that holds the time another chart's crosshair stands on, or -1.
+ *
+ * - On daily and longer bars: the last bar that starts on or before that day.
+ * - On intraday bars: the bar of that moment, or the first bar of that day when
+ *   the other chart shows days. It stays within the trading day; when the day
+ *   has no loaded bars there is no bar to point at.
+ */
+export function findCrosshairBarIndex(bars: readonly OHLCBar[], at: CrosshairTime): number {
+  if (!isIntradayBarSeries(bars)) return lastBarAtOrBefore(bars, pcMidnightOfDay(at.dayNumber));
+  // Renko bricks carry no day marks, so they go by the day in their date.
+  const first = typeof bars[0].dayKey === 'number'
+    ? firstBarOfDayOrLater(bars, at.dayNumber)
+    : bars.findIndex((bar) => writtenDayNumber(bar) >= at.dayNumber);
+  const firstBar = bars[first];
+  if (!firstBar || (firstBar.dayKey ?? writtenDayNumber(firstBar)) !== at.dayNumber) return -1;
+  return at.momentMs === null ? first : Math.max(first, lastBarAtOrBefore(bars, at.momentMs));
+}
+
 interface RemapContext {
   sourceBars: readonly OHLCBar[];
   targetBars: readonly OHLCBar[];

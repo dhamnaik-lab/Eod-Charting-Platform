@@ -16,7 +16,7 @@ describe('Smooth UI C1/C2 UI preferences', () => {
   afterEach(() => resetUiPreferencesForTests());
 
   it('defaults to comfortable density with the crosshair data panel off', () => {
-    expect(DEFAULT_UI_PREFERENCES).toEqual({ watchlistDensity: 'comfortable', crosshairDataPanel: false, tilePreset: 'auto', uiDensity: 'normal', onboardingDismissed: false, onboardingCompletedSteps: [], whatsNewLastSeenVersion: '' });
+    expect(DEFAULT_UI_PREFERENCES).toEqual({ watchlistDensity: 'comfortable', crosshairDataPanel: false, tilePreset: 'auto', uiDensity: 'normal', onboardingDismissed: false, onboardingCompletedSteps: [], whatsNewLastSeenVersion: '', crosshairSync: false, symbolLink: false });
     expect(readUiPreferencesFromConfigurations(undefined)).toEqual(DEFAULT_UI_PREFERENCES);
     expect(readUiPreferencesFromConfigurations({ [UI_PREFERENCES_PLUGIN_ID]: { crosshairDataPanel: 'yes' } }))
       .toEqual(DEFAULT_UI_PREFERENCES);
@@ -27,7 +27,7 @@ describe('Smooth UI C1/C2 UI preferences', () => {
       readUiPreferencesFromConfigurations({
         [UI_PREFERENCES_PLUGIN_ID]: { watchlistDensity: 'compact', crosshairDataPanel: true },
       }),
-    ).toEqual({ watchlistDensity: 'compact', crosshairDataPanel: true, tilePreset: 'auto', uiDensity: 'normal', onboardingDismissed: false, onboardingCompletedSteps: [], whatsNewLastSeenVersion: '' });
+    ).toEqual({ watchlistDensity: 'compact', crosshairDataPanel: true, tilePreset: 'auto', uiDensity: 'normal', onboardingDismissed: false, onboardingCompletedSteps: [], whatsNewLastSeenVersion: '', crosshairSync: false, symbolLink: false });
   });
 
   it('merges only the patched fields and preserves other plugin configurations', () => {

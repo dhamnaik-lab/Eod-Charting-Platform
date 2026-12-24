@@ -1,5 +1,5 @@
-import { BollingerBands } from 'technicalindicators';
 import { buildLineSeries, slidingWindowMax, type IndicatorBuilder } from '../base';
+import { bollingerBandAt } from '../bollingerBandAt';
 import { getCompactIndicatorDisplayLabel } from '../catalog';
 import type { ChartIndicator, OHLCBar } from '@/engine/types';
 
@@ -36,13 +36,12 @@ export function calculateCMVixFix(
     wvf[i] = val;
   }
 
-  // Bollinger Bands on rawWvf
-  const bbRaw = BollingerBands.calculate({ values: rawWvf, period: bbLen, stdDev: bbMult });
-  for (let i = bbLen - 1; i < n; i++) {
-    const band = bbRaw[i - (bbLen - 1)];
-    if (band) {
-      bbUpper[i] = band.upper;
-    }
+  // The band is worked out bar by bar. `BollingerBands.calculate` gives nothing for the windows at
+  // the start whose average is 0, which moved the whole band to earlier bars, and its deviation
+  // stops at the first 0 in a window (a bar that closes on its low at a new high).
+  // The band starts once all its values are real: the first `length - 1` values are only padding.
+  for (let i = length + bbLen - 2; i < n; i++) {
+    bbUpper[i] = bollingerBandAt(rawWvf, i, bbLen, bbMult).upper;
   }
 
   // Percentile threshold

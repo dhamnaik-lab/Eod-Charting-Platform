@@ -1,5 +1,5 @@
 import { ATR, EMA } from 'technicalindicators';
-import { buildLineSeries, type IndicatorBuilder } from '../../base';
+import { buildLineSeries, padSeries, type IndicatorBuilder } from '../../base';
 import { getCompactIndicatorDisplayLabel } from '../../catalog';
 import type { ChartIndicator } from '@/engine/types';
 
@@ -14,11 +14,13 @@ export const buildKELTNER: IndicatorBuilder<Extract<ChartIndicator, { kind: 'KEL
   const atr = ATR.calculate({ high: highs, low: lows, close: closes, period: indicator.period });
   const upper: Array<number | null> = new Array(bars.length).fill(null);
   const lower: Array<number | null> = new Array(bars.length).fill(null);
-  const offset = indicator.period - 1;
-  for (let i = offset; i < bars.length; i++) {
-    const m = ema[i - offset];
-    const a = atr[i - offset];
-    if (m !== undefined && a !== undefined) {
+  // The average range needs the close before, so it starts one bar later than the average price.
+  const middle = padSeries(ema, bars.length);
+  const range = padSeries(atr, bars.length);
+  for (let i = 0; i < bars.length; i++) {
+    const m = middle[i];
+    const a = range[i];
+    if (m !== null && a !== null) {
       upper[i] = m + a * indicator.multiplier;
       lower[i] = m - a * indicator.multiplier;
     }

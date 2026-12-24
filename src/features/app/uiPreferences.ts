@@ -45,6 +45,10 @@ export interface UiPreferences {
   onboardingCompletedSteps: OnboardingStepId[];
   /** D3: What's new release id the user last closed; empty means never seen. */
   whatsNewLastSeenVersion: string;
+  /** "Sync crosshairs across charts" in the chart settings menu. */
+  crosshairSync: boolean;
+  /** "Link symbol across grid" in the chart settings menu. */
+  symbolLink: boolean;
 }
 
 export const DEFAULT_UI_PREFERENCES: Readonly<UiPreferences> = {
@@ -55,6 +59,8 @@ export const DEFAULT_UI_PREFERENCES: Readonly<UiPreferences> = {
   onboardingDismissed: false,
   onboardingCompletedSteps: [],
   whatsNewLastSeenVersion: '',
+  crosshairSync: false,
+  symbolLink: false,
 };
 
 /** Reads the UI preferences from a plugin-configurations map, falling back per field. */
@@ -70,6 +76,8 @@ export function readUiPreferencesFromConfigurations(
     onboardingDismissed: bag.onboardingDismissed === true,
     onboardingCompletedSteps: normalizeOnboardingCompletedSteps(bag.onboardingCompletedSteps),
     whatsNewLastSeenVersion: typeof bag.whatsNewLastSeenVersion === 'string' ? bag.whatsNewLastSeenVersion : '',
+    crosshairSync: bag.crosshairSync === true,
+    symbolLink: bag.symbolLink === true,
   };
 }
 
@@ -94,7 +102,9 @@ function publish(next: UiPreferences): void {
     next.uiDensity === snapshot.uiDensity &&
     next.onboardingDismissed === snapshot.onboardingDismissed &&
     sameOnboardingSteps(next.onboardingCompletedSteps, snapshot.onboardingCompletedSteps) &&
-    next.whatsNewLastSeenVersion === snapshot.whatsNewLastSeenVersion
+    next.whatsNewLastSeenVersion === snapshot.whatsNewLastSeenVersion &&
+    next.crosshairSync === snapshot.crosshairSync &&
+    next.symbolLink === snapshot.symbolLink
   ) {
     return;
   }

@@ -1,4 +1,5 @@
 import { BollingerBands } from 'technicalindicators';
+import { bollingerBandAt } from '../../bollingerBandAt';
 import {
   buildLineSeries,
   getPlotColor,
@@ -21,11 +22,12 @@ export const buildBOLL: IndicatorBuilder<Extract<ChartIndicator, { kind: 'BOLL' 
 ) => {
   const srcValues = getSourceValues(bars, indicator.source ?? 'close', indicator.sourceIndicatorId, sourceSeriesMap);
   const title = getCompactIndicatorDisplayLabel(indicator);
-  const values = BollingerBands.calculate({
-    values: srcValues,
-    period: indicator.period,
-    stdDev: indicator.stdDev,
-  });
+  const { period, stdDev } = indicator;
+  // The library's deviation stops at the first 0 in a window, and a window whose average is 0 gets
+  // no band of its own. Prices are never 0; the values of another study can be.
+  const values = indicator.sourceIndicatorId
+    ? srcValues.slice(period - 1).map((_, index) => bollingerBandAt(srcValues, index + period - 1, period, stdDev))
+    : BollingerBands.calculate({ values: srcValues, period, stdDev });
   const basisValues = values.map((v) => v.middle ?? null);
   const upperValues = values.map((v) => v.upper ?? null);
   const lowerValues = values.map((v) => v.lower ?? null);

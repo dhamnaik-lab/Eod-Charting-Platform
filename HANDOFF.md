@@ -1,3 +1,12 @@
+## Charts: test for changing indicator values and seven fixes — 24 December 2026 IST
+
+- **Resume point:** steps 0.1 to 0.4, 0.6 and 0.7 of the [corrected Advanced Charting plan](docs/plans/2026-12-24_1225_IST_ADVANCED_CHARTING_PLAN_CORRECTED.html) are on the branch `claude/eod-charting-review-a3a4ec` ([PR #351](https://github.com/dhamnaik-lab/Eod-Charting-Platform/pull/351)), not merged. Full details: [change record](docs/changes/2026-12-24_IST_ADVPLAN_STEP0_INDICATOR_AND_SYNC_FIXES.md).
+- **Changed:** a test finds indicators whose past values change. The CM VIX Fix band and the Keltner channel stand on their own bar, and Bollinger Bands on another study are right when it holds zeros. Historical Volatility is right when a close repeats. The candlestick settings tick what is drawn, and no tick draws nothing. A synced crosshair marks the right day, and both sync switches are kept after a restart.
+- **Affected paths:** `src/indicators/`, `src/engine/candlestick/index.ts`, `src/features/candlestick/`, `src/features/charts/`, `src/features/app/uiPreferences.ts`, `src/store/uiStore.ts`, `src/components/` (chart canvas, chart settings menu, indicator settings) and their tests.
+- **Checks:** typecheck PASS; whole renderer suite PASS, after one timing-sensitive test failed once and passed when run again.
+- **Backup (in the worktree `.claude/worktrees/eod-charting-review-a3a4ec/backups`):** `pre_opencode_changes_20261224_130601_advplan_step0_indicator_and_sync_fixes`, `pre_opencode_changes_20261224_132511_advplan_step06_keltner_bollinger_toast` and `pre_opencode_changes_20261224_134035_advplan_step07_historical_volatility`.
+- **Remaining:** merge, a rebuild, and the five Windows checks in the change record. Ask the owner first.
+
 ## Corporate Actions: clear texts for rights notices — 24 December 2026 IST
 
 - **Resume point:** merged on `main @ 03aa89eb` ([PR #350](https://github.com/dhamnaik-lab/Eod-Charting-Platform/pull/350), 24 December 2026) and tested in the application, build `20261224.130120`, on the actual database. Full details: [change record](docs/changes/2026-12-24_IST_RIGHTS_NOTICE_TEXTS.md).
