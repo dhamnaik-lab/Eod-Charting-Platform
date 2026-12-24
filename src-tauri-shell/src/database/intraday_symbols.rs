@@ -48,7 +48,7 @@ impl IntradayOnlySymbol {
     }
 }
 
-fn table_exists(connection: &Connection, table: &str) -> Result<bool, String> {
+pub(super) fn table_exists(connection: &Connection, table: &str) -> Result<bool, String> {
     connection
         .query_row(
             "SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = ?",

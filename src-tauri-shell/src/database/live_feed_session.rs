@@ -158,6 +158,9 @@ struct Signs {
     heartbeat: Duration,
     time_precision_us: i64,
     running: bool,
+    /// Every symbol of the feed, as `(exchange, symbol)`.
+    symbols: Vec<(String, String)>,
+    database_folder: PathBuf,
 }
 
 #[derive(Default)]
@@ -235,6 +238,17 @@ impl LiveFeedSession {
         board.signs.running = false;
         board.status.failed = true;
         board.status.end_note = Some(error);
+    }
+
+    /// Every symbol of the feed under its stored names, as `(exchange, symbol)`.
+    /// Empty until the feed has started.
+    pub fn symbols(&self) -> Vec<(String, String)> {
+        locked(&self.board).signs.symbols.clone()
+    }
+
+    /// Whether the feed has started and saves into this database.
+    pub fn saves_into(&self, database_folder: &Path) -> bool {
+        locked(&self.board).signs.database_folder == database_folder
     }
 
     pub fn status(&self) -> LiveFeedStatus {
@@ -854,6 +868,12 @@ fn run_checked(
             heartbeat: Duration::from_millis(info.heartbeat_ms),
             time_precision_us: i64::from(info.time_precision_us),
             running: true,
+            symbols: info
+                .symbols
+                .iter()
+                .map(|named| (named.exchange.clone(), named.symbol.clone()))
+                .collect(),
+            database_folder: database_folder.to_path_buf(),
             ..Signs::default()
         };
         board.status.feed_name = Some(info.name.clone());

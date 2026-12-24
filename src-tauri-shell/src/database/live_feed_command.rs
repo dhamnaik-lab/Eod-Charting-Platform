@@ -34,7 +34,7 @@ const NO_DATABASE: &str = "Open a database before starting a feed.";
 /// The feed that runs, or the last one that ran.
 static LIVE_FEED: Mutex<Option<Arc<LiveFeedSession>>> = Mutex::new(None);
 
-fn current() -> Option<Arc<LiveFeedSession>> {
+pub(super) fn current() -> Option<Arc<LiveFeedSession>> {
     LIVE_FEED
         .lock()
         .unwrap_or_else(PoisonError::into_inner)

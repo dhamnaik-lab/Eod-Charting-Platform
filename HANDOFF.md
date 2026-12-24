@@ -17,6 +17,16 @@
 - **Backup (in the worktree `.claude/worktrees/remove-entire-0e8ecf/backups`):** `pre_opencode_changes_20261224_005739_rights_terms_v2`.
 - **Remaining:** the three checks in the change record after a rebuild.
 
+## Scanner: intraday and live scan, backend part — 24 December 2026 IST
+
+- **Resume point:** built on branch `claude/scanner-intraday-live`, in a pull request against `main`. Not merged. Rust only, no window yet. Full details: [change record](docs/changes/2026-12-24_IST_SCN_INTRADAY_AND_LIVE_SCAN_CORE.md) and [plan](docs/plans/2026-12-24_IST_SCANNER_REMAINING_WORK_PLAN.md).
+- **Owner's decision:** build the intraday and live scanner first, and test it with real data after a broker is connected. Until then, use made-up data and the replay feed.
+- **Changed:** nine intraday rules on stored 5 and 15 minute bars, and a live scan that repeats them after each save of the live feed and tells new and withdrawn matches.
+- **Affected paths:** `src-tauri-shell/src/database/intraday_scan*.rs` and `live_scan*.rs` (new), `live_feed_session.rs`, `live_feed_command.rs`, `intraday_symbols.rs`, `database.rs`, `main.rs`.
+- **Checks:** 25 new tests and 82 neighbouring tests PASS on made-up data; `cargo check` and Rustfmt PASS. In the other intraday tests only the known `CON` folder test fails.
+- **Backups (in the worktree `.claude/worktrees/quirky-golick-949d2e/backups`):** `pre_opencode_changes_20261224_010659_intraday_scan_core` and `..._012816_intraday_scan_docs`.
+- **Remaining acceptance:** a scan and a replay in the application once part 7b gives it a window; a broker feed later.
+
 ## Scanner: alert scan status and one signal scan instead of two — 23 December 2026 IST
 
 - **Resume point:** merged on `main @ 65d2063a` ([PR #340](https://github.com/dhamnaik-lab/Eod-Charting-Platform/pull/340), 24 December 2026). Full details: [change record](docs/changes/2026-12-23_IST_SCN_ALERT_STATUS_AND_SIGNAL_RERUN.md).
