@@ -64,8 +64,11 @@ export function classifyManualChunk(id: string): string | undefined {
     return 'feature-utility-dialogs';
   }
 
+  // The analysis chunk runs before the core chunk. indicatorAlertContracts.ts must
+  // stay here: indicators/catalog.ts calls it while it loads.
   if (
     normalizedId.includes('/src/indicators/') ||
+    normalizedId.endsWith('/src/features/alerts/indicatorAlertContracts.ts') ||
     normalizedId.endsWith('/src/engine/Patterns.ts') ||
     normalizedId.includes('/src/engine/candlestick/')
   ) {
