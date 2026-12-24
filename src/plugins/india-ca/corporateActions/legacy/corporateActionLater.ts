@@ -1,6 +1,5 @@
 import type { CorporateActionImportRow } from '@/platform';
-import { hasRightsFinancialTerms } from '../corporateActionValidation';
-import { isRightsPriceGapNote } from '../workspace/rightsCompletion';
+import { hasRightsFinancialTerms, isRightsPriceGapNote } from '../corporateActionValidation';
 
 type LaterRow = Pick<CorporateActionImportRow, 'actionType'> & Partial<Pick<CorporateActionImportRow,
   'purposeRaw' | 'instrumentIsActive' | 'verifiedAdjustmentTarget' | 'reviewStatus' | 'approvedCorporateActionId' | 'parseStatus' | 'factor' | 'priceFactor' | 'cashAmount' | 'ratioNum' | 'ratioDen' | 'rightsSetAside' | 'rightsApproval'>>;

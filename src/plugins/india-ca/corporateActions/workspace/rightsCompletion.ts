@@ -125,13 +125,6 @@ export const rightsIdentityText: Record<CorporateActionRightsApproval['identityB
   UNCONFIRMED: 'Company not confirmed',
 };
 
-/**
- * Notes about a factor read from the price gap, stored by older versions, or
- * the refusal to use one. The calculated factor is the only one that counts.
- */
-export const isRightsPriceGapNote = (note: string | null | undefined) =>
-  /^(?:Verified EOD-implied rights adjustment factor|Awaiting official Rights ratio and issue price; EOD price movement)/.test(note ?? '');
-
 /** Kinds of notice the form cannot complete. They can still be set aside. */
 export const rightsCanBeCompleted = (row: Pick<CorporateActionImportRow, 'rightsApproval'>) =>
   !['NOT_SUPPORTED', 'UNMATCHED', 'INACTIVE_SECURITY', 'SET_ASIDE'].includes(row.rightsApproval?.status ?? '');

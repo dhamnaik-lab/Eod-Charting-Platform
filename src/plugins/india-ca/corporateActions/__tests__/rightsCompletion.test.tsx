@@ -5,7 +5,7 @@ import type {
   CorporateActionImportRow, CorporateActionRightsApproval, CorporateActionRightsTermsPreview, CorporateActionScanResultRow,
 } from '@/types/desktop';
 import { officialImportUserStatus } from '../corporateActionBulkApproval';
-import { formatCorporateActionDescription, getCorporateActionNormalApprovalState } from '../corporateActionValidation';
+import { formatCorporateActionDescription, getCorporateActionNormalApprovalState, isRightsPriceGapNote } from '../corporateActionValidation';
 import { pendingPresentation, summarizeCaPendingByType } from '../legacy/corporateActionAllTypeReadinessSummary';
 import { prepareCorporateActionPendingImports } from '../legacy/corporateActionImportOperations';
 import { deferredCorporateActionReason, isLaterCorporateAction } from '../legacy/corporateActionLater';
@@ -17,7 +17,7 @@ import { guidedException } from '../workspace/guidedException';
 import { ImportDecisionDetails } from '../workspace/importDecision';
 import { RightsApprovalDetails, RightsCompletionPanel, RightsTermsForm } from '../workspace/RightsCompletionPanel';
 import {
-  EMPTY_RIGHTS_FORM, isRightsPriceGapNote, openedRightsForm, rightsEntryProblems, rightsFormFrom, rightsPriceIsWrong, rightsResultLines, rightsTermsInput,
+  EMPTY_RIGHTS_FORM, openedRightsForm, rightsEntryProblems, rightsFormFrom, rightsPriceIsWrong, rightsResultLines, rightsTermsInput,
 } from '../workspace/rightsCompletion';
 
 // Synthetic values only.

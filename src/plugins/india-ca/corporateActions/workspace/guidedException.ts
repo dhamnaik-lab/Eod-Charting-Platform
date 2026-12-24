@@ -65,7 +65,6 @@ export function guidedSource(row: CorporateActionImportRow): string {
 
 export function guidedLastCheck(row: CorporateActionImportRow): string {
   const decision = savedImportDecision(row);
-  // The number of the saved check is under Technical details.
   if (isOpenRightsNotice(row)) {
     if (row.rightsApproval) return 'Terms, prices and company, when this notice was last read';
     return decision?.scanId != null ? 'Price check saved' : 'No saved price check';

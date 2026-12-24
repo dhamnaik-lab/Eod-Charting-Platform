@@ -26,7 +26,7 @@ import { pluginHost } from '@/plugins/hostRuntime';
 import { CLASSIC_ACTION_TYPES, classicSelection, groupClassicActionRows,
   type ClassicActionRow, type ClassicStatus } from '@/plugins/india-ca/corporateActions/workspace/corporateActionClassicModel';
 import { decisionEvidence, historyDecisionLabel, ImportDecisionDetails } from '@/plugins/india-ca/corporateActions/workspace/importDecision';
-import { isOpenRightsNotice, isRightsPriceGapNote, type RightsDrafts } from '@/plugins/india-ca/corporateActions/workspace/rightsCompletion';
+import { isOpenRightsNotice, type RightsDrafts } from '@/plugins/india-ca/corporateActions/workspace/rightsCompletion';
 import { confirmationForReview } from '@/plugins/india-ca/corporateActions/workflow/approvalConfirmation';
 import { APPROVAL_HISTORY_PAGE_SIZE, appendApprovalHistoryPage, describeDividendDispatchFailure, formatApprovalTime,
   approvalStates, beginApprovalReport, outcomeIds, readApprovalReport, saveApprovalReport, reconcileUnknown, refreshDividendCharts,
@@ -95,6 +95,7 @@ import {
   getResidualGapPct,
   getTheoreticalExPrice,
   isSplitOrBonus,
+  isRightsPriceGapNote,
 } from '@/plugins/india-ca/corporateActions/corporateActionValidation';
 
 import {

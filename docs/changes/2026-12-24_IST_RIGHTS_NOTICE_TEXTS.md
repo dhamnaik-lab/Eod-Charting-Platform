@@ -34,7 +34,7 @@ Also corrected: with a missing ratio the form said that there were no saved pric
 
 ## Files
 
-- Details and form: `importDecision.tsx`, `RightsCompletionPanel.tsx`, `rightsCompletion.ts`, `guidedException.ts`, `GuidedExceptionPanel.tsx`, `CorporateActionRevokePanel.tsx` in `src/plugins/india-ca/corporateActions/workspace/`, `corporateActionLater.ts` in `legacy/`, and `src/plugins/india-ca/components/CorporateActionHostDialog.tsx`.
+- Details and form: `importDecision.tsx`, `RightsCompletionPanel.tsx`, `rightsCompletion.ts`, `guidedException.ts`, `GuidedExceptionPanel.tsx`, `CorporateActionRevokePanel.tsx` in `src/plugins/india-ca/corporateActions/workspace/`, `corporateActionLater.ts` in `legacy/`, `corporateActionValidation.ts`, and `src/plugins/india-ca/components/CorporateActionHostDialog.tsx`.
 - Adj: `src/features/charts/adjustmentKinds.ts` (new), `src/components/Toolbar.tsx`, `src/store/chartStore.ts`.
 - Backend wording: `crates/eod-plugin-india-ca/src/rights_approval.rs`.
 - Tests beside them.
@@ -62,5 +62,5 @@ Not run: the backend tests in `src-tauri-shell`, because no file there changed, 
 3. Open Technical details. The proof is there.
 4. Choose Undo last save.
 
-- **Backups (in the worktree `.claude/worktrees/modest-clarke-958f76/backups`):** `pre_opencode_changes_20261224_121757_rights_notice_texts`, `pre_opencode_changes_20261224_122253_rights_notice_texts_added_scope` and `pre_opencode_changes_20261224_122654_rights_notice_texts_inventory`.
+- **Backups (in the worktree `.claude/worktrees/modest-clarke-958f76/backups`):** `pre_opencode_changes_20261224_121757_rights_notice_texts`, `pre_opencode_changes_20261224_122253_rights_notice_texts_added_scope`, `pre_opencode_changes_20261224_122654_rights_notice_texts_inventory` and `pre_opencode_changes_20261224_123451_rights_notice_texts_validation`.
 - **Recovery:** revert this commit. No stored data depends on it.
