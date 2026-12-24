@@ -1,5 +1,5 @@
-import { SD } from 'technicalindicators';
-import { buildLineSeries, getSourceValues, padSeries, type IndicatorBuilder } from '../../base';
+import { buildLineSeries, getSourceValues, type IndicatorBuilder } from '../../base';
+import { averageAndDeviationAt } from '../../bollingerBandAt';
 import { getCompactIndicatorDisplayLabel } from '../../catalog';
 import type { ChartIndicator } from '@/engine/types';
 
@@ -18,16 +18,11 @@ export function calculateHV(
     logReturns.push(prev > 0 && closes[i] > 0 ? Math.log(closes[i] / prev) : 0);
   }
 
-  const sdRaw = SD.calculate({ values: logReturns, period });
-  const sdPadded = padSeries(sdRaw, total);
-
   const annualMultiplier = 100 * Math.sqrt(annual);
 
-  for (let i = 0; i < total; i++) {
-    const s = sdPadded[i];
-    if (s !== null) {
-      result[i] = s * annualMultiplier;
-    }
+  // The change into bar i is logReturns[i - 1]. An unchanged close is a change of 0.
+  for (let i = period; i < total; i++) {
+    result[i] = averageAndDeviationAt(logReturns, i - 1, period).deviation * annualMultiplier;
   }
 
   return result;

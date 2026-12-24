@@ -1,9 +1,10 @@
-import { BollingerBands } from 'technicalindicators';
+import { BollingerBands, SD } from 'technicalindicators';
 import { describe, expect, it } from 'vitest';
 import type { ChartIndicator, OHLCBar, OverlayIndicator } from '@/engine/types';
 import type { RenderableOverlay, RenderablePane } from '@/indicators/base';
 import { createIndicatorFromKind } from '@/indicators/catalog';
 import { buildRenderableIndicators } from '@/indicators/registry';
+import { calculateHV } from '@/indicators/standard/volatility/historical-volatility';
 
 const PERIOD = 20;
 
@@ -127,5 +128,60 @@ describe('Bollinger Bands', () => {
     const bars = makeBars(60, 0, 60);
     const { upper } = bandOf(build(bars, [indicator('CVD', 's'), boll({ sourceIndicatorId: 's' })], 'b'));
     expect(upper.slice(PERIOD - 1).every((value) => value === 0)).toBe(true);
+  });
+});
+
+describe('Historical Volatility', () => {
+  const LENGTH = 10;
+  const closesOf = (bars: OHLCBar[]) => bars.map((bar) => bar.close);
+  /** The closes, with each of these bars closing where the bar before it did. */
+  const withRepeats = (closes: number[], at: number[]) => {
+    const next = [...closes];
+    for (const index of at) next[index] = next[index - 1];
+    return next;
+  };
+
+  /** By its definition: the deviation of the last ten daily changes, for a year, in percent. */
+  function expected(closes: number[], end: number): number {
+    const changes = Array.from({ length: LENGTH }, (_, step) => Math.log(closes[end - step] / closes[end - step - 1]));
+    const mean = changes.reduce((sum, change) => sum + change, 0) / LENGTH;
+    return Math.sqrt(changes.reduce((sum, change) => sum + (change - mean) ** 2, 0) / LENGTH) * Math.sqrt(365) * 100;
+  }
+
+  function expectByDefinition(closes: number[]): void {
+    const shown = calculateHV(closes, LENGTH, 365);
+    expect(shown).toHaveLength(closes.length);
+    shown.forEach((value, index) => {
+      if (index < LENGTH) expect(value).toBeNull();
+      else expect(value).toBeCloseTo(expected(closes, index), 9);
+    });
+  }
+
+  it('keeps its values when no close repeats', () => {
+    const closes = closesOf(makeBars(200));
+    const changes = closes.slice(1).map((close, index) => Math.log(close / closes[index]));
+    const library = SD.calculate({ values: changes, period: LENGTH });
+    const shown = calculateHV(closes, LENGTH, 365).slice(LENGTH) as number[];
+    expect(shown).toHaveLength(library.length);
+    shown.forEach((value, index) => expect(value).toBeCloseTo(library[index] * Math.sqrt(365) * 100, 9));
+  });
+
+  it.each([
+    ['one close repeats, on its way through the window', [40]],
+    ['closes repeat now and then', [12, 13, 31, 47, 48, 49, 80]],
+    ['the history starts with repeated closes', [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14]],
+    ['a whole window repeats later on', Array.from({ length: 16 }, (_, step) => 60 + step)],
+  ])('is right when %s', (_name, repeats) => {
+    expectByDefinition(withRepeats(closesOf(makeBars(120)), repeats));
+  });
+
+  it('is 0 while the price stands still', () => {
+    expect(calculateHV(Array<number>(30).fill(50), LENGTH, 365).slice(LENGTH).every((value) => value === 0)).toBe(true);
+  });
+
+  it('needs one bar more than its period', () => {
+    const closes = closesOf(makeBars(LENGTH + 1));
+    expect(calculateHV(closes.slice(0, LENGTH), LENGTH, 365).every((value) => value === null)).toBe(true);
+    expect(calculateHV(closes, LENGTH, 365).at(-1)).toBeCloseTo(expected(closes, LENGTH), 9);
   });
 });
