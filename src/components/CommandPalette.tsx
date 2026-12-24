@@ -16,6 +16,7 @@ import {
   type PaletteSourceItem,
 } from '@/features/app/commandPaletteSources';
 import { applyAutoTileLayout } from '@/features/app/chartLayoutPresetActions';
+import { isEditableKeyboardTarget } from '@/features/app/editableKeyboardTarget';
 import { dispatchMenuCommand } from '@/features/app/menuCommandRouter';
 import { APP_THEME_OPTIONS, APP_THEME_SELECT_OPTIONS, type AppThemeSelectionId } from '@/features/app/themeService';
 import { useDialogFocus } from '@/features/app/useDialogFocus';
@@ -308,20 +309,6 @@ export function applyCommandPaletteTextEdit(
   }
 
   return { handled: false, query: state.query, caretIndex: caret, selectionAll: state.selectionAll };
-}
-
-function isEditableKeyboardTarget(target: EventTarget | null): boolean {
-  if (!target || !(target instanceof HTMLElement)) {
-    return false;
-  }
-  return (
-    target.tagName === 'INPUT' ||
-    target.tagName === 'TEXTAREA' ||
-    target.tagName === 'SELECT' ||
-    target.isContentEditable ||
-    target.getAttribute('role') === 'textbox' ||
-    Boolean(target.closest('[role="textbox"], [role="dialog"] input, [role="dialog"] textarea, [contenteditable="true"]'))
-  );
 }
 
 const DIALOG_WIDTH = 580;

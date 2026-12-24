@@ -1,3 +1,12 @@
+## Charts: undo and redo for drawings, and their alerts — 24 December 2026 IST
+
+- **Resume point:** steps 1 and 2 of the [design](docs/plans/2026-12-24_IST_UNDO_REDO_DESIGN.md) are built in the worktree `.claude/worktrees/scanner-slice-a-layout-46b439`, branch `claude/reference-apps-review-ee5e60`, from `main @ 50365b77`. Not committed when this was written. Full details: change records of [step 1](docs/changes/2026-12-24_IST_UNDO_REDO_STEP1_DRAWINGS.md) and [step 2](docs/changes/2026-12-24_IST_UNDO_REDO_STEP2_ALERTS.md).
+- **Changed:** Undo takes back the last change to a drawing (add, move, edit, lock, delete, clear), and Redo brings it back. Buttons in the Tool Dock, the Draw menu, the Command Palette, `Ctrl+Z`, `Ctrl+Y`. The list is in memory only. An alert on a drawing is switched off by every way to remove the drawing, and comes back with it. TypeScript only.
+- **Affected paths:** new `src/features/charts/chartHistoryService.ts`, `drawingActivity.ts` and `drawingChangeEvents.ts`, `src/features/alerts/drawingAlertLinks.ts`, `src/features/app/useChartHistoryShortcuts.ts` and `editableKeyboardTarget.ts`; `src/store/`, `src/engine/ChartEngine.ts`, `src/components/` (`ChartCanvas.tsx`, `ChartToolDock.tsx`), `src/features/app/` and their tests.
+- **Checks:** typecheck PASS; whole renderer suite PASS (4,229 tests, 1 skipped). Not run: the application and a renderer build.
+- **Backups (in that worktree's `backups`):** `pre_opencode_changes_20261224_223504_undo_redo_step1`, `pre_opencode_changes_20261224_224310_undo_redo_step1_added_scope_from_head`, `pre_opencode_changes_20261224_224751_undo_redo_step1_docs` and `pre_opencode_changes_20261224_231628_undo_redo_step2_alerts`.
+- **Remaining:** commit and pull request, a rebuild by the owner, and the checks in both change records. Then step 3 (indicators), after the owner's approval.
+
 ## Scanner: alerts from the live scan — 24 December 2026 IST
 
 - **Resume point:** part 8 is built in the worktree `.claude/worktrees/scanner-slice-a-layout-46b439`, branch `claude/blissful-goldwasser-290710`, from `main @ 5bc5bc5d`. Tested in the application with a replay. In [PR #356](https://github.com/dhamnaik-lab/Eod-Charting-Platform/pull/356), not merged when this was written. Full details: [change record](docs/changes/2026-12-24_IST_SCN_INTRADAY_ALERTS.md) and [plan](docs/plans/2026-12-24_IST_SCANNER_REMAINING_WORK_PLAN.md).

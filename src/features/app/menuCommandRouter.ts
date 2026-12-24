@@ -30,7 +30,8 @@ export interface MenuRouterChartHandle {
   toggleDrawingLock(): void;
   deleteSelectedDrawing(): void;
   clearDrawings(): void;
-  removeLastDrawing(): void;
+  undoChartChange(): void;
+  redoChartChange(): void;
   setTimeframe(tf: 'D' | 'W' | 'M' | 'Q' | 'Y'): void;
   setLayoutMode(mode: 'single' | 'tile' | 'tile-h' | 'tile-v' | 'tile-grid'): void;
   /** D1 layout presets need the tab list to add blank tabs; optional for minimal test handles. */
@@ -128,7 +129,8 @@ export function dispatchMenuCommand(
   } else if (command === 'menu:toggleDrawingLock') cs.toggleDrawingLock();
   else if (command === 'menu:deleteSelectedDrawing') cs.deleteSelectedDrawing();
   else if (command === 'menu:clearDrawings') cs.clearDrawings();
-  else if (command === 'menu:undoDrawing') cs.removeLastDrawing();
+  else if (command === 'menu:undoDrawing') cs.undoChartChange();
+  else if (command === 'menu:redoDrawing') cs.redoChartChange();
   else if (command === 'menu:importData') ui.openImportDataDialog();
   else if (command === 'menu:importCsv') ui.openImportDialog();
   else if (command === 'menu:importIntradayCsv') ui.openIntradayImportDialog();

@@ -53,7 +53,6 @@ import {
   fitAllTabPanes,
   moveTabIndicatorPane,
   nudgeTabViewport,
-  removeLastTabDrawing,
   removeTabIndicator,
   resetTabIndicatorPaneHeights,
   resetTabViewport,
@@ -85,6 +84,14 @@ import {
   findTabWithDailyBars,
 } from '@/features/charts/chartTabWorkspaceService';
 import { updateActiveTab } from '@/features/charts/chartActiveTabUpdateService';
+import {
+  recordDrawingStep,
+  redoChartStep,
+  undoChartStep,
+  type DrawingStepOptions,
+} from '@/features/charts/chartHistoryService';
+import { isDrawingInProgress } from '@/features/charts/drawingActivity';
+import { notifyDrawingsChanged } from '@/features/charts/drawingChangeEvents';
 import {
   createChartTabSessionController,
 } from '@/features/charts/chartTabSessionController';
@@ -421,6 +428,42 @@ export const useChartStore = create<ChartStoreState>((set, get, store) => {
       });
       get().addToast(toChartMutationErrorMessage(error, options.failureMessage), 'error', 'Database');
     }
+  };
+
+  /** Every change the user makes to drawings goes through here, so that Undo can take it back. */
+  const changeDrawings = (
+    change: (tab: ChartTabState) => ChartTabState,
+    tabId?: string | null,
+    step?: DrawingStepOptions,
+  ) => {
+    const before = get();
+    set((state) => ({
+      ...updateActiveTab(state, (tab) => recordDrawingStep(tab, change(tab), step), tabId),
+    }));
+    announceDrawings(before, tabId, false);
+  };
+
+  const announceDrawings = (before: ChartStoreState, tabId: string | null | undefined, byHistory: boolean) => {
+    const id = tabId === undefined ? before.activeChartTabId : tabId;
+    const { chartTabs } = get();
+    const old = before.chartTabs.find((tab) => tab.id === id);
+    const now = chartTabs.find((tab) => tab.id === id);
+    if (old && now && old.drawings !== now.drawings) {
+      notifyDrawingsChanged({ before: old, after: now, chartTabs, byHistory });
+    }
+  };
+
+  const stepHistory = (step: (tab: ChartTabState) => ChartTabState) => {
+    if (isDrawingInProgress()) return;
+    const openDrawingId = getUiStoreState().drawingPropertiesDrawingId;
+    const openDrawing = () => getActiveChartTab(get().chartTabs, get().activeChartTabId)
+      ?.drawings.find((drawing) => drawing.id === openDrawingId);
+    const shown = openDrawingId ? openDrawing() : undefined;
+    const before = get();
+    set((state) => ({ ...updateActiveTab(state, step) }));
+    announceDrawings(before, undefined, true);
+    // The open Drawing Properties hold the values from before the step; saving them would undo it again.
+    if (openDrawingId && openDrawing() !== shown) getUiStoreState().closeDrawingProperties();
   };
 
   return ({
@@ -768,34 +811,21 @@ export const useChartStore = create<ChartStoreState>((set, get, store) => {
     set((state) => ({
       ...updateActiveTab(state, (tab) => selectTabDrawing(tab, drawingId), tabId),
     })),
-  addDrawing: (drawing, tabId) =>
-    set((state) => ({
-      ...updateActiveTab(state, (tab) => addTabDrawing(tab, drawing), tabId),
-    })),
-  updateDrawing: (drawing, tabId) =>
-    set((state) => ({
-      ...updateActiveTab(state, (tab) => updateTabDrawing(tab, drawing), tabId),
-    })),
-  toggleDrawingLock: (drawingId) =>
-    set((state) => ({
-      ...updateActiveTab(state, (tab) => toggleTabDrawingLock(tab, drawingId)),
-    })),
-  deleteSelectedDrawing: () => {
-    set((state) => ({
-      ...updateActiveTab(state, (tab) => deleteSelectedTabDrawing(tab)),
-    }));
+  addDrawing: (drawing, tabId, step) => changeDrawings((tab) => addTabDrawing(tab, drawing), tabId, step),
+  addDrawings: (drawings, tabId, step) =>
+    changeDrawings((tab) => drawings.reduce(addTabDrawing, tab), tabId, step),
+  updateDrawing: (drawing, tabId, step) => changeDrawings((tab) => updateTabDrawing(tab, drawing), tabId, step),
+  toggleDrawingLock: (drawingId) => changeDrawings((tab) => toggleTabDrawingLock(tab, drawingId)),
+  deleteSelectedDrawing: (step) => {
+    changeDrawings(deleteSelectedTabDrawing, undefined, step);
     getUiStoreState().closeDrawingProperties();
   },
   clearDrawings: () => {
-    set((state) => ({
-      ...updateActiveTab(state, (tab) => clearTabDrawings(tab)),
-    }));
+    changeDrawings(clearTabDrawings);
     getUiStoreState().closeDrawingProperties();
   },
-  removeLastDrawing: () =>
-    set((state) => ({
-      ...updateActiveTab(state, (tab) => removeLastTabDrawing(tab)),
-    })),
+  undoChartChange: () => stepHistory(undoChartStep),
+  redoChartChange: () => stepHistory(redoChartStep),
   createWatchlist: watchlists.createWatchlist,
   renameWatchlist: watchlists.renameWatchlist,
   deleteWatchlist: watchlists.deleteWatchlist,

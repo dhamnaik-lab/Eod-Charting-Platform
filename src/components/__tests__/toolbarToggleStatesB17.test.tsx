@@ -164,7 +164,7 @@ describe('B17: accurate toolbar and drawing-dock toggle semantics', () => {
     const html = dock();
     expect(buttonForLabel(html, 'Magnet: OFF')).toContain('aria-pressed="false"');
     expect(buttonForLabel(html, 'Show Favorites Toolbar')).toContain('aria-pressed="false"');
-    for (const command of ['Undo last drawing', 'Clear all drawings', 'Reset indicator pane heights']) {
+    for (const command of ['Undo (Ctrl+Z)', 'Redo (Ctrl+Y)', 'Clear all drawings', 'Reset indicator pane heights']) {
       expect(buttonForLabel(html, command)).not.toContain('aria-pressed=');
     }
 
@@ -174,6 +174,20 @@ describe('B17: accurate toolbar and drawing-dock toggle semantics', () => {
     expect(buttonForLabel(enabled, 'Magnet: ON - snaps drawing points to candle high/low'))
       .toContain('aria-pressed="true"');
     expect(buttonForLabel(enabled, 'Hide Favorites Toolbar')).toContain('aria-pressed="true"');
+  });
+
+  it('greys Undo and Redo without a step, and names the step when there is one', () => {
+    expect(buttonForLabel(dock(), 'Undo (Ctrl+Z)')).toContain('disabled=""');
+    expect(buttonForLabel(dock(), 'Redo (Ctrl+Y)')).toContain('disabled=""');
+    const step = (label: string) => ({ scope: '', label, changes: [] });
+    Object.assign(fixtures.chart.chartTabs[0], {
+      displayBars: [{ timestamp: 1 }],
+      history: { done: [step('move Trend Line')], undone: [step('delete Text')] },
+    });
+    const html = dock();
+    Object.assign(fixtures.chart.chartTabs[0], { displayBars: [], history: undefined });
+    expect(buttonForLabel(html, 'Undo: move Trend Line (Ctrl+Z)')).not.toContain('disabled');
+    expect(buttonForLabel(html, 'Redo: delete Text (Ctrl+Y)')).not.toContain('disabled');
   });
 
   it('keeps dock collapse and tool-selection affordances keyboard readable', () => {

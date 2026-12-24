@@ -3,14 +3,12 @@ import type { InstrumentKey, InstrumentSummary } from '@/platform';
 import { getDesktopApi } from '@/platform';
 import { isIntradayChartTimeframe } from '@/engine/chartTimeframeKind';
 import { anchorBarsMark } from '@/engine/drawingAnchorBars';
-import type { ChartTimeframe } from '@/engine/types';
 import {
   applyAnchorCoordinates,
   crosshairTimeOfBar,
-  drawingRemapOptionsForExchange,
   findCrosshairBarIndex,
 } from '@/features/charts/drawingTimeframeAnchorService';
-import { alertRefusalOnTimeframe, drawingAlertGeometrySource } from '@/features/charts/intradayChartToolRules';
+import { alertRefusalOnTimeframe } from '@/features/charts/intradayChartToolRules';
 import { intradayChartKey, intradayChartNotice } from '@/features/charts/chartIntradayBarsService';
 import { IntradayChartNotesBar } from '@/components/IntradayChartNotes';
 import { ChartEngine, computeChartLayout, PRICE_AXIS_HEADER_HEIGHT, SHARED_AXIS_WIDTH } from '@/engine/ChartEngine';
@@ -66,6 +64,7 @@ import { runAppCommand } from '@/features/app/appCommandDispatch';
 import { ChartEmptyState, ChartLoadingSkeleton } from './FeedbackStates';
 import { CrosshairDataPanel, type CrosshairDataPanelHandle } from './CrosshairDataPanel';
 import { getUiPreferences, useUiPreference } from '@/features/app/uiPreferences';
+import { registerDrawingActivity } from '@/features/charts/drawingActivity';
 import { getDrawingToolLabel } from '@/features/charts/drawingToolLabels';
 import { buildScannerPatternDrawingOverlay, clusterScannerPatternMapEntries, type ScannerPatternMapEntry } from '@/features/scanner/scannerPatternMap';
 import {
@@ -94,7 +93,8 @@ import {
   writeAppSettings,
   type AppSettings,
 } from '@/features/app/appSettingsService';
-import { buildDrawingAlertGeometryPatch, createDrawingAlertRule, createIndicatorAlertRule } from '@/features/alerts/eodAlerts';
+import { createDrawingAlertRule, createIndicatorAlertRule } from '@/features/alerts/eodAlerts';
+import { toAlertBars } from '@/features/alerts/drawingAlertLinks';
 import { getDefaultIndicatorAlertPresetForIndicator, getIndicatorAlertSourceUnsupportedReason } from '@/features/alerts/indicatorAlertContracts';
 import { getCompactIndicatorDisplayLabel, type IndicatorCatalogId } from '@/indicators/catalog';
 import {
@@ -131,6 +131,9 @@ import { GANN_PRICE_TIME_PLUGIN_ID } from '@/plugins/analysis/gannPriceTime/gann
 const DEFAULT_VOLUME_PCT = 0.14;
 const CHART_CONTEXT_MENU_WIDTH = 190;
 const CHART_CONTEXT_MENU_EXPANDED_HEIGHT = 360;
+
+/** Placing a new text and typing it are one step for Undo; cancelling it leaves none. */
+const newTextStepKey = (drawingId: string) => `text:${drawingId}`;
 
 interface InlineTextEditorState {
   drawingId: string;
@@ -205,7 +208,6 @@ export function ChartCanvas({
   const [scrollbarThumbHovered, setScrollbarThumbHovered] = useState(false);
   const [scrollbarThumbDragging, setScrollbarThumbDragging] = useState(false);
   const latestViewportRef = useRef(viewport);
-  const drawingAlertSyncTimerRef = useRef<number | null>(null);
   const promotedScannerOverlayIdRef = useRef<string | null>(null);
   const retainedExplorerOverlayRef = useRef<{
     scopeKey: string;
@@ -213,14 +215,10 @@ export function ChartCanvas({
     overlay: ScannerChartOverlay;
   } | null>(null);
   const scannerPatternMapRef = useRef(useUiStore.getState().scannerPatternMap);
-  const latestInstrumentRef = useRef<InstrumentKey | null>(instrument);
   const latestBarsRef = useRef<OHLCBar[]>(bars);
   const crosshairDataPanelRef = useRef<CrosshairDataPanelHandle | null>(null);
   const crosshairDataPanelEnabled = useUiPreference('crosshairDataPanel');
   const bhavcopyActive = usePluginActive('india-bhavcopy');
-  // IEOD-01 I7: the tab's daily bars and time frame, for alert lines moved on an intraday chart.
-  const latestDailyBarsRef = useRef<readonly OHLCBar[]>([]);
-  const latestTimeframeRef = useRef<ChartTimeframe>('D');
   const latestChartPointerRef = useRef<{ x: number; y: number } | null>(null);
   const inlineTextInputRef = useRef<HTMLInputElement | null>(null);
   const inlineTextEditorCancelledRef = useRef(false);
@@ -266,6 +264,7 @@ export function ChartCanvas({
   const setSyncedCrosshair = useUiStore((state) => state.setSyncedCrosshair);
   const crosshairSyncEnabled = useUiPreference('crosshairSync');
   const addDrawing = useChartStore((state) => state.addDrawing);
+  const addDrawings = useChartStore((state) => state.addDrawings);
   const updateDrawing = useChartStore((state) => state.updateDrawing);
   const toggleDrawingLock = useChartStore((state) => state.toggleDrawingLock);
   const deleteSelectedDrawing = useChartStore((state) => state.deleteSelectedDrawing);
@@ -636,7 +635,7 @@ export function ChartCanvas({
       if (tabId && tabId !== activeChartTabId) {
         activateChartTab(tabId);
       }
-      keptDrawings.forEach((drawing) => addDrawing(drawing, tabId ?? undefined));
+      addDrawings(keptDrawings, tabId ?? undefined, { label: `keep ${episode.scannerName}` });
       const primary = keptDrawings.find((drawing) => drawing.kind !== 'text') ?? keptDrawings[0];
       selectDrawing(primary.id, tabId ?? undefined);
       setDrawingTool('cursor');
@@ -653,7 +652,7 @@ export function ChartCanvas({
       activateChartTab,
       activeChartTabId,
       activeExplorerIndex,
-      addDrawing,
+      addDrawings,
       addToast,
       bars,
       explorerEpisodes,
@@ -681,7 +680,7 @@ export function ChartCanvas({
   const applyAutoDraw = useCallback(
     (items: AutoDrawItem[]) => {
       if (!autoDrawPreviewForTab || items.length === 0) return;
-      items.forEach((item) => addDrawing(item.drawing, tabId ?? undefined));
+      addDrawings(items.map((item) => item.drawing), tabId ?? undefined, { label: 'Auto Draw' });
       clearAutoDrawPreview();
       addToast(
         // RF3: one Undo takes off everything applied from this preview.
@@ -692,7 +691,7 @@ export function ChartCanvas({
         'Auto Draw',
       );
     },
-    [autoDrawPreviewForTab, addDrawing, tabId, clearAutoDrawPreview, addToast],
+    [autoDrawPreviewForTab, addDrawings, tabId, clearAutoDrawPreview, addToast],
   );
   const renderDrawings = useMemo(
     () => [
@@ -836,113 +835,7 @@ export function ChartCanvas({
     if (!drawing || drawing.locked) {
       return;
     }
-    void markDrawingAlertMissing(drawingId);
     deleteSelectedDrawing();
-  };
-
-  const buildDrawingAlertBars = (sourceBars: readonly OHLCBar[] = latestBarsRef.current) => {
-    const activeInstrument = latestInstrumentRef.current;
-    if (!activeInstrument) {
-      return [];
-    }
-    return sourceBars.map((bar) => ({
-      symbol: activeInstrument.symbol,
-      date: bar.date,
-      open: bar.open,
-      high: bar.high,
-      low: bar.low,
-      close: bar.close,
-      volume: bar.volume,
-    }));
-  };
-
-  const scheduleDrawingAlertGeometrySync = (drawing: ChartDrawing) => {
-    if (!latestInstrumentRef.current || !isDrawingAlertSupported(drawing)) {
-      return;
-    }
-    if (drawingAlertSyncTimerRef.current !== null) {
-      window.clearTimeout(drawingAlertSyncTimerRef.current);
-    }
-    drawingAlertSyncTimerRef.current = window.setTimeout(() => {
-      drawingAlertSyncTimerRef.current = null;
-      // IEOD-01 I7: alerts are checked on daily bars. A line moved on an
-      // intraday chart is placed on the daily bars first; when that gives no
-      // line (both ends on one day), the alert keeps the line it had.
-      const source = drawingAlertGeometrySource(
-        drawing,
-        latestTimeframeRef.current,
-        latestBarsRef.current,
-        latestDailyBarsRef.current,
-        drawingRemapOptionsForExchange(latestInstrumentRef.current?.exchange),
-      );
-      if (!source) {
-        return;
-      }
-      const geometryPatch = buildDrawingAlertGeometryPatch(source.drawing, buildDrawingAlertBars(source.bars));
-      if (!geometryPatch) {
-        return;
-      }
-      void readAppSettings()
-        .then((settings) => {
-          let changed = false;
-          const nextRules = settings.eodAlertRules.map((rule) => {
-            if (rule.conditionType !== 'drawing' || rule.drawingId !== drawing.id) {
-              return rule;
-            }
-            changed = true;
-            return {
-              ...rule,
-              ...geometryPatch,
-              updatedAt: new Date().toISOString(),
-            };
-          });
-          if (!changed) {
-            return null;
-          }
-          return writeAppSettings({ ...settings, eodAlertRules: nextRules });
-        })
-        .catch(() => {
-          // Drawing edits should never interrupt chart interaction; failed sync is retried on the next edit.
-        });
-    }, 250);
-  };
-
-  const markDrawingAlertMissing = async (drawingId: string | null): Promise<boolean> => {
-    const activeInstrument = latestInstrumentRef.current;
-    if (!drawingId || !activeInstrument) {
-      return false;
-    }
-
-    const settings = await readAppSettings();
-    const now = new Date().toISOString();
-    let changed = false;
-    const nextRules = settings.eodAlertRules.map((rule) => {
-      if (
-        rule.conditionType !== 'drawing' ||
-        rule.drawingId !== drawingId ||
-        rule.exchange !== activeInstrument.exchange ||
-        rule.symbol !== activeInstrument.symbol
-      ) {
-        return rule;
-      }
-      if (rule.drawingStatus === 'missing' && rule.enabled === false) {
-        return rule;
-      }
-      changed = true;
-      return {
-        ...rule,
-        enabled: false,
-        drawingStatus: 'missing' as const,
-        drawingMissingAt: now,
-        updatedAt: now,
-      };
-    });
-
-    if (!changed) {
-      return false;
-    }
-    await writeAppSettings({ ...settings, eodAlertRules: nextRules });
-    return true;
   };
 
   const createAlertForDrawing = async (drawingId: string) => {
@@ -963,7 +856,7 @@ export function ChartCanvas({
       return;
     }
 
-    const nextRule = createDrawingAlertRule(instrument, drawing, buildDrawingAlertBars());
+    const nextRule = createDrawingAlertRule(instrument, drawing, toAlertBars(instrument.symbol, bars));
     if (!nextRule) {
       addToast('Drawing alert could not be created for this drawing.', 'error', 'Alerts');
       return;
@@ -1122,7 +1015,7 @@ export function ChartCanvas({
 
   const discardNewInlineTextDrawing = (drawingId: string) => {
     selectDrawing(drawingId);
-    deleteSelectedDrawing();
+    deleteSelectedDrawing({ mergeKey: newTextStepKey(drawingId) });
   };
 
   const finishInlineTextEditor = (editor: InlineTextEditorState) => {
@@ -1141,7 +1034,7 @@ export function ChartCanvas({
       return;
     }
 
-    updateDrawing({ ...drawing, text });
+    updateDrawing({ ...drawing, text }, undefined, editor.isNew ? { mergeKey: newTextStepKey(drawing.id) } : undefined);
     selectDrawing(drawing.id);
     setInlineTextEditor(null);
   };
@@ -1185,10 +1078,7 @@ export function ChartCanvas({
   }, [activeChartTabId, chartScreenshotRequest, tabId]);
 
   latestViewportRef.current = viewport;
-  latestInstrumentRef.current = instrument;
   latestBarsRef.current = bars;
-  latestDailyBarsRef.current = chartTab?.rawBars ?? [];
-  latestTimeframeRef.current = timeframe;
 
   const togglePrimaryDrawingTool = (tool: Extract<DrawingTool, 'hline' | 'vline' | 'trendline'>) => {
     setDrawingTool(activeDrawingTool === tool ? 'cursor' : tool);
@@ -1267,7 +1157,11 @@ export function ChartCanvas({
         setAxisWidth(event.axisWidth);
       }
       if (event.type === 'drawingComplete' && event.drawing) {
-        addDrawing(event.drawing, tabId ?? undefined);
+        addDrawing(
+          event.drawing,
+          tabId ?? undefined,
+          event.drawing.kind === 'text' ? { mergeKey: newTextStepKey(event.drawing.id) } : undefined,
+        );
         setDrawingTool('cursor');
         if (event.drawing.kind === 'text') {
           const pointer = latestChartPointerRef.current ?? { x: 12, y: 28 };
@@ -1282,8 +1176,7 @@ export function ChartCanvas({
         }
       }
       if (event.type === 'drawingUpdate' && event.drawing) {
-        updateDrawing(event.drawing, tabId ?? undefined);
-        scheduleDrawingAlertGeometrySync(event.drawing);
+        updateDrawing(event.drawing, tabId ?? undefined, { mergeKey: `drag:${event.dragId}`, verb: 'move' });
       }
       if (event.type === 'drawingSelect') {
         if (isScannerPatternMapMarkerDrawingId(event.drawingId)) {
@@ -1330,11 +1223,13 @@ export function ChartCanvas({
         setPaneScaleOverride(event.paneId, event.paneScaleRange ?? null, tabId ?? undefined);
       }
     });
+    const offDrawingActivity = registerDrawingActivity(() => engine.isDrawingInProgress());
     engine.mount();
     setDisplayEngine(engine);
 
     return () => {
       offEvents();
+      offDrawingActivity();
       engine.unmount();
       engineRef.current = null;
       setDisplayEngine(null);
@@ -1463,14 +1358,14 @@ export function ChartCanvas({
     }
 
     promotedScannerOverlayIdRef.current = scannerChartOverlay.id;
-    editableDrawings.forEach((drawing) => addDrawing(drawing));
+    addDrawings(editableDrawings, undefined, { label: `add ${scannerChartOverlay.scannerName}` });
     selectDrawing(editableDrawings.find((drawing) => drawing.kind === 'rect')?.id ?? editableDrawings[0].id);
     setDrawingTool('cursor');
     clearScannerChartOverlay();
     addToast(`${scannerChartOverlay.scannerName} added as editable drawings.`, 'success', 'Scanner');
   }, [
     activeChartTabId,
-    addDrawing,
+    addDrawings,
     addToast,
     bars,
     clearScannerChartOverlay,
@@ -1570,10 +1465,6 @@ export function ChartCanvas({
     return () => {
       scrollbarDragRef.current = null;
       recentEngineViewportsRef.current.length = 0;
-      if (drawingAlertSyncTimerRef.current !== null) {
-        window.clearTimeout(drawingAlertSyncTimerRef.current);
-        drawingAlertSyncTimerRef.current = null;
-      }
     };
   }, []);
 
@@ -1810,7 +1701,6 @@ export function ChartCanvas({
       if (!Number.isFinite(nextPrice)) return;
       const updatedDrawing: ChartDrawing = { ...drawing, ...sharedProperties, price: nextPrice };
       updateDrawing(updatedDrawing);
-      scheduleDrawingAlertGeometrySync(updatedDrawing);
     } else if (drawing.kind === 'vline') {
       const nextBarIndex = Number(drawingProperties.barIndex);
       if (!Number.isFinite(nextBarIndex)) return;
@@ -1914,7 +1804,6 @@ export function ChartCanvas({
         ...(isPatternDrawing(drawing) ? anchorBarsMark(bars) : {}),
       };
       updateDrawing(updatedDrawing);
-      scheduleDrawingAlertGeometrySync(updatedDrawing);
     } else if ('startIndex' in drawing) {
       const nextStartIndex = Number(drawingProperties.startIndex);
       const nextEndIndex = Number(drawingProperties.endIndex);
@@ -1957,7 +1846,6 @@ export function ChartCanvas({
           ...coordinateProperties,
         };
         updateDrawing(updatedDrawing);
-        scheduleDrawingAlertGeometrySync(updatedDrawing);
       }
     }
 
@@ -2636,7 +2524,6 @@ export function ChartCanvas({
                 return;
               }
               selectDrawing(drawingId);
-              void markDrawingAlertMissing(drawingId);
               deleteSelectedDrawing();
               closeDrawingProperties();
             }}

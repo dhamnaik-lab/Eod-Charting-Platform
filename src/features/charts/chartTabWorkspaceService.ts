@@ -82,7 +82,8 @@ export function duplicateChartTabWorkspaceState(
 
   const sourceTab = chartTabs[sourceIndex];
   const duplicateTab: ChartTabState = {
-    ...structuredClone(sourceTab),
+    // Undo on the copy must not take back what was done on the original.
+    ...structuredClone({ ...sourceTab, history: undefined }),
     id: crypto.randomUUID(),
     title: sourceTab.title,
   };

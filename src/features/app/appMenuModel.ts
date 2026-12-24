@@ -311,7 +311,8 @@ export function buildAppMenuBar(
     { kind: 'command', id: 'draw-props', label: 'Properties', command: 'menu:openDrawingProperties' },
     { kind: 'command', id: 'draw-lock', label: 'Lock / Unlock Drawing', command: 'menu:toggleDrawingLock' },
     { kind: 'command', id: 'draw-delete', label: 'Delete Selected Drawing', command: 'menu:deleteSelectedDrawing' },
-    { kind: 'command', id: 'draw-undo', label: 'Undo Last Drawing', command: 'menu:undoDrawing' },
+    { kind: 'command', id: 'draw-undo', label: 'Undo', command: 'menu:undoDrawing' },
+    { kind: 'command', id: 'draw-redo', label: 'Redo', command: 'menu:redoDrawing' },
     { kind: 'command', id: 'draw-clear', label: 'Clear Drawings', command: 'menu:clearDrawings' },
   ];
 

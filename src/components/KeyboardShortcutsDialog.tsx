@@ -28,6 +28,16 @@ const WORKSPACE_SHORTCUTS: ShortcutItem[] = [
 
 const CHART_SHORTCUTS: ShortcutItem[] = [
   {
+    keys: 'Ctrl+Z',
+    action: 'Undo the last change to a drawing',
+    note: 'Works in the whole main window, except while typing or in a separate window.',
+  },
+  {
+    keys: 'Ctrl+Y',
+    action: 'Redo the change that was undone last',
+    note: 'Ctrl+Shift+Z does the same.',
+  },
+  {
     keys: 'D / W / M / Q / Y',
     action: 'Daily / Weekly / Monthly / Quarterly / Yearly timeframe',
     note: 'Requires chart focus; does not apply while editing or in dialogs.',

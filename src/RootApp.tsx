@@ -15,7 +15,9 @@ import {
 } from '@/features/app/whatsNew';
 import { WhatsNewDialog } from '@/components/WhatsNewDialog';
 import { OnboardingChecklist } from '@/components/OnboardingChecklist';
+import { startDrawingAlertLinks } from '@/features/alerts/drawingAlertLinks';
 import { applyUiDensityToElement } from '@/features/app/uiDensity';
+import { useChartHistoryShortcuts } from '@/features/app/useChartHistoryShortcuts';
 import { ChartToolDock } from '@/components/ChartToolDock';
 import { ChartTabs } from '@/components/ChartTabs';
 import { SheetTabs } from '@/components/SheetTabs';
@@ -168,6 +170,8 @@ export default function RootApp() {
   const tileGeometry = getPresetTileGeometry(tilePreset, tileTabs.length, tileContainerWidth);
   const showTiled = workspaceLayoutMode !== 'single' && maximizedChartTabId === null;
   const uiDensity = useUiPreference('uiDensity');
+  useChartHistoryShortcuts();
+  useEffect(() => startDrawingAlertLinks(), []);
 
   useEffect(() => {
     applyUiDensityToElement(document.documentElement, uiDensity);

@@ -65,10 +65,11 @@ function dailyBars(): OHLCBar[] {
 
 type Anchor = { barIndex: number; price: number; timestamp?: number; renkoAnchor?: { sourceTimestamp: number } };
 type AnchorDrawing = Extract<ChartDrawing, { anchors: unknown[] }>;
-type EngineEvent = { type: string; drawingId?: string | null; drawing?: ChartDrawing };
+type EngineEvent = { type: string; drawingId?: string | null; drawing?: ChartDrawing; dragId?: number };
 type InternalEngine = Pick<
   ChartEngine,
-  'mount' | 'unmount' | 'loadBars' | 'setViewport' | 'setDrawings' | 'flushRenderFrame' | 'on' | 'pickDrawingAt'
+  | 'mount' | 'unmount' | 'loadBars' | 'setViewport' | 'setDrawings' | 'flushRenderFrame' | 'on' | 'pickDrawingAt'
+  | 'setDrawingTool' | 'isDrawingInProgress'
 > & {
   viewport: { startIndex: number; endIndex: number };
   drawings: ChartDrawing[];
@@ -178,16 +179,19 @@ describe('pattern drawings and the mouse', () => {
       const { x, y } = screen(at);
       return engine.pickDrawingAt(x, y)?.id ?? null;
     };
+    const press = (at: readonly [number, number]) => {
+      const { x, y } = screen(at);
+      canvas.emit('mousedown', { button: 0, offsetX: x, offsetY: y, clientX: x, clientY: y, shiftKey: false });
+    };
+    const release = () => windowNode.emit('mouseup', {});
     const drag = (from: readonly [number, number], to: readonly [number, number]) => {
-      const a = screen(from);
       const b = screen(to);
-      const press = canvas.handlers.get('mousedown');
-      press?.forEach((fn) => fn({ button: 0, offsetX: a.x, offsetY: a.y, clientX: a.x, clientY: a.y, shiftKey: false }));
+      press(from);
       canvas.emit('mousemove', { clientX: b.x, clientY: b.y, shiftKey: false });
-      windowNode.emit('mouseup', {});
+      release();
       return events.filter((event) => event.type === 'drawingUpdate').pop()?.drawing;
     };
-    return { engine, events, pick, drag };
+    return { engine, events, pick, press, release, drag };
   }
 
   describe.each(PATTERNS)('$kind', (entry) => {
@@ -274,6 +278,43 @@ describe('pattern drawings and the mouse', () => {
     const { pick } = mount([moved], 'renko');
     expect(pick(target)).toBe('user-pattern');
     expect(pick([10, grab[1]])).toBeNull();
+  });
+
+  // Undo joins the updates of one drag into one step by this number.
+  it('gives every drag a number of its own, the same on all its updates and on every chart', () => {
+    const entry = PATTERNS[0];
+    const dragIds = (chart: ReturnType<typeof mount>) =>
+      chart.events.filter((event) => event.type === 'drawingUpdate').map((event) => event.dragId);
+    const first = mount([pattern(entry)]);
+    first.drag(entry.points[1], [50, 110]);
+    first.drag(entry.points[1], [52, 108]);
+    const second = mount([pattern(entry)]);
+    second.drag(entry.points[1], [50, 110]);
+    const seen = [...dragIds(first), ...dragIds(second)];
+    expect(seen).toHaveLength(3);
+    expect(new Set(seen).size).toBe(3);
+    expect(seen.every((dragId) => typeof dragId === 'number')).toBe(true);
+  });
+
+  it('says that a drawing is in progress while it is dragged or half placed', () => {
+    const { engine, press, release } = mount([pattern(PATTERNS[0])]);
+    expect(engine.isDrawingInProgress()).toBe(false);
+    press(PATTERNS[0].points[1]);
+    expect(engine.isDrawingInProgress()).toBe(true);
+    release();
+    expect(engine.isDrawingInProgress()).toBe(false);
+
+    engine.setDrawingTool('trendline');
+    press([20, 100]);
+    expect(engine.isDrawingInProgress()).toBe(true);
+    engine.setDrawingTool('cursor');
+    expect(engine.isDrawingInProgress()).toBe(false);
+
+    engine.setDrawingTool('xabcdPattern');
+    press([20, 100]);
+    expect(engine.isDrawingInProgress()).toBe(true);
+    engine.setDrawingTool('cursor');
+    expect(engine.isDrawingInProgress()).toBe(false);
   });
 
   it('finds the neckline where it is drawn apart from the outline', () => {

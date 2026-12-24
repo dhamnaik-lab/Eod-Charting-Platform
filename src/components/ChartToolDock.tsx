@@ -2,6 +2,7 @@ import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 're
 import { createPortal } from 'react-dom';
 import type { DrawingTool } from '@/engine/types';
 import { useChartStore } from '@/store/chartStore';
+import { redoStepLabel, undoStepLabel } from '@/features/charts/chartHistoryService';
 import { useUiStore } from '@/store/uiStore';
 import { isScannerOverlayDrawingId } from '@/components/ChartCanvas';
 import { moveRovingFocus } from '@/features/app/rovingFocus';
@@ -238,7 +239,8 @@ export function ChartToolDock() {
   const toggleDrawingLock       = useChartStore((state) => state.toggleDrawingLock);
   const deleteSelectedDrawing   = useChartStore((state) => state.deleteSelectedDrawing);
   const clearDrawings           = useChartStore((state) => state.clearDrawings);
-  const removeLastDrawing       = useChartStore((state) => state.removeLastDrawing);
+  const undoChartChange         = useChartStore((state) => state.undoChartChange);
+  const redoChartChange         = useChartStore((state) => state.redoChartChange);
   const addIndicatorCatalog     = useChartStore((state) => state.addIndicatorCatalog);
   const removeIndicator         = useChartStore((state) => state.removeIndicator);
   const updateIndicator         = useChartStore((state) => state.updateIndicator);
@@ -269,6 +271,8 @@ export function ChartToolDock() {
   const selectedDrawing = activeTab?.drawings.find((d) => d.id === activeTab.selectedDrawingId) ?? null;
   const isLocked     = selectedDrawing?.locked ?? false;
   const canEditSelectedDrawing = hasSelection && !hasScannerOverlaySelection;
+  const undoLabel = undoStepLabel(activeTab);
+  const redoLabel = redoStepLabel(activeTab);
 
 
   const handleDeleteSelection = () => {
@@ -538,9 +542,17 @@ export function ChartToolDock() {
         />
         <ToolButton
           icon="↩"
-          title="Undo last drawing"
+          title={undoLabel ? `Undo: ${undoLabel} (Ctrl+Z)` : 'Undo (Ctrl+Z)'}
           active={false}
-          onClick={() => removeLastDrawing()}
+          disabled={!undoLabel}
+          onClick={() => undoChartChange()}
+        />
+        <ToolButton
+          icon="↪"
+          title={redoLabel ? `Redo: ${redoLabel} (Ctrl+Y)` : 'Redo (Ctrl+Y)'}
+          active={false}
+          disabled={!redoLabel}
+          onClick={() => redoChartChange()}
         />
         <ToolButton
           icon={<BarMagnetIcon active={magnetEnabled} />}

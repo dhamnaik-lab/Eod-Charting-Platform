@@ -843,6 +843,8 @@ export type ChartEventListener = (event: {
   viewport?: Viewport;
   drawing?: ChartDrawing;
   drawingId?: string | null;
+  /** On `drawingUpdate`: the same number for all updates of one drag, never used again in the session. */
+  dragId?: number;
   paneId?: ChartPaneId;
   paneScaleRange?: PaneScaleRange | null;
   axisWidth?: number;

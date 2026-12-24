@@ -206,7 +206,11 @@ interface DrawingHitTarget {
   anchorOrdinal?: number;
 }
 
+/** Counts the drags of all charts, so that a drag can be told from every other one. */
+let lastDragId = 0;
+
 interface DrawingDragState {
+  dragId: number;
   drawingId: string;
   mode: 'move' | 'start' | 'end' | 'anchor' | TextResizeHandle;
   anchorOrdinal?: number;
@@ -601,6 +605,14 @@ export class ChartEngine {
     this.markDirty();
   }
 
+  /** True while a drawing is being dragged, or has some of its points but not all. */
+  isDrawingInProgress(): boolean {
+    return this.drawingDragState !== null
+      || this.pendingAnchorStart !== null
+      || this.pendingChannelBase !== null
+      || this.pendingMultiAnchors !== null;
+  }
+
   pickDrawingAt(offsetX: number, offsetY: number): ChartDrawing | null {
     const pointerState = this.getPointerState(offsetX, offsetY);
     if (!pointerState) {
@@ -838,7 +850,7 @@ export class ChartEngine {
       if (this.drawingDragState) {
         const updatedDrawing = this.buildUpdatedDrawingFromPointer(this.drawingDragState, pointerState);
         if (updatedDrawing) {
-          this.emit({ type: 'drawingUpdate', drawing: updatedDrawing });
+          this.emit({ type: 'drawingUpdate', drawing: updatedDrawing, dragId: this.drawingDragState.dragId });
         }
         this.overlayCanvas.style.cursor = 'grabbing';
         this.markDirty();
@@ -939,7 +951,9 @@ export class ChartEngine {
         this.markDirty();
       } else if (hit) {
         this.selectedDrawingId = hit.drawing.id;
+        lastDragId += 1;
         this.drawingDragState = {
+          dragId: lastDragId,
           drawingId: hit.drawing.id,
           mode: hit.mode,
           anchorOrdinal: hit.anchorOrdinal,
@@ -1991,6 +2005,7 @@ export class ChartEngine {
     viewport?: Viewport;
     drawing?: ChartDrawing;
     drawingId?: string | null;
+    dragId?: number;
     paneId?: ChartPaneId;
     paneScaleRange?: PaneScaleRange | null;
     axisWidth?: number;
