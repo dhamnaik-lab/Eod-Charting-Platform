@@ -12,6 +12,8 @@
   --control-h: 24px;
   --row-h: 28px;
   --menu-font-size: 12px;
+  /* UX-11: toolbar, tabs, tile headers, chart controls and status bar. Never below 11px. */
+  --chrome-font: 11px;
   --menu-item-pad-y: 5px;
 }
 
@@ -24,6 +26,7 @@ html[data-ui-density="compact"] {
   --control-h: 22px;
   --row-h: 24px;
   --menu-font-size: 11.5px;
+  --chrome-font: 11px;
   --menu-item-pad-y: 3px;
   --dialog-pad: 12px;
   --dialog-gap: 10px;
@@ -36,6 +39,7 @@ html[data-ui-density="large"] {
   --control-h: 28px;
   --row-h: 32px;
   --menu-font-size: 13.5px;
+  --chrome-font: 13px;
   --menu-item-pad-y: 7px;
   --dialog-pad: 20px;
   --dialog-gap: 14px;

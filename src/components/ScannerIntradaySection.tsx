@@ -49,7 +49,7 @@ import {
   useIntradayAlertStore,
 } from '@/features/alerts/intradayAlertStore';
 import type { IntradayAlert } from '@/features/alerts/intradayAlerts';
-import { createIntradayMatchOpener } from '@/features/charts/openIntradayMatch';
+import { showIntradayMatch } from '@/features/charts/showIntradayMatch';
 import { liveFeedStateLabel } from '@/features/intraday/liveFeed';
 import { intradaySettingsForExchange, onIntradayViewSettingsChanged } from '@/features/intraday/intradayViewSettings';
 import {
@@ -95,8 +95,6 @@ import { useUiStore } from '@/store/uiStore';
 
 /** Rows drawn at once. A whole day of many symbols can hold thousands of matches. */
 export const INTRADAY_ROWS_SHOWN = 500;
-
-const showIntradayMatch = createIntradayMatchOpener(useChartStore);
 
 interface IntradayRow {
   match: IntradayScanMatch;

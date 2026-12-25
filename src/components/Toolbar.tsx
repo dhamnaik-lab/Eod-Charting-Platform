@@ -913,9 +913,9 @@ export function Toolbar() {
           </button>
           <button
             type="button"
-            onClick={openAlertManager}
+            onClick={() => openAlertManager()}
             style={{ ...actionButtonStyle, minWidth: 52 }}
-            title="Open Alert Manager"
+            title="Open Alerts: daily and intraday"
           >
             Alerts
           </button>
@@ -1358,7 +1358,7 @@ const screenshotControlStyle: React.CSSProperties = {
 
 const screenshotButtonStyle = (open: boolean): React.CSSProperties => ({
   ...actionButtonStyle,
-  height: 24,
+  height: 'var(--control-h)',
   minWidth: 28,
   padding: '0 6px',
   fontSize: 13,
@@ -1387,7 +1387,7 @@ const screenshotMenuItemStyle: React.CSSProperties = {
   background: 'transparent',
   color: 'var(--text)',
   cursor: 'pointer',
-  fontSize: 11,
+  fontSize: 'var(--chrome-font)',
   textAlign: 'left',
 };
 
@@ -1399,7 +1399,7 @@ const toolbarClusterStyle: React.CSSProperties = {
 };
 
 const actionButtonStyle: React.CSSProperties = {
-  height: 24,
+  height: 'var(--control-h)',
   minWidth: 24,
   padding: '0 8px',
   border: '1px solid transparent',
@@ -1407,9 +1407,9 @@ const actionButtonStyle: React.CSSProperties = {
   color: 'var(--text-dim)',
   borderRadius: 'calc(var(--control-radius) - 1px)',
   cursor: 'pointer',
-  fontSize: 11,
+  fontSize: 'var(--chrome-font)',
   fontWeight: 600,
-  lineHeight: '22px',
+  lineHeight: 'calc(var(--control-h) - 2px)',
   display: 'inline-flex',
   alignItems: 'center',
   justifyContent: 'center',
@@ -1421,7 +1421,7 @@ const dimmedActionButtonStyle: React.CSSProperties = { ...actionButtonStyle, opa
 const toolbarMenuNoteStyle: React.CSSProperties = {
   padding: '0 8px 4px',
   color: 'var(--text-dim)',
-  fontSize: 11,
+  fontSize: 'var(--chrome-font)',
   lineHeight: 1.35,
 };
 
@@ -1432,14 +1432,14 @@ const activeActionButtonStyle: React.CSSProperties = {
 };
 
 const toolbarSelectStyle: React.CSSProperties = {
-  height: 24,
+  height: 'var(--control-h)',
   minWidth: 86,
   padding: '0 20px 0 8px',
   border: '1px solid transparent',
   background: 'transparent',
   color: 'var(--text)',
   borderRadius: 'calc(var(--control-radius) - 1px)',
-  fontSize: 11,
+  fontSize: 'var(--chrome-font)',
   fontWeight: 600,
   outline: 'none',
   cursor: 'pointer',

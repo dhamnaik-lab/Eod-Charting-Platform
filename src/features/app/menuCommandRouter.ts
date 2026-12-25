@@ -2,7 +2,7 @@ import { getUiStoreState, type SettingsDialogSection } from '@/store/uiStore';
 import type { DesktopShellApi } from '@/platform/types';
 import type { ChartIndicator, ChartMarkerEventType, ChartTimeframe, ChartType, DrawingTool } from '@/engine/types';
 import { pluginHost } from '@/plugins/hostRuntime';
-import { OPEN_INTRADAY_ALERTS_COMMAND, setIntradayAlertsView } from '@/features/alerts/intradayAlertStore';
+import { OPEN_INTRADAY_ALERTS_COMMAND } from '@/features/alerts/intradayAlertStore';
 import { normalizeChartTimeframe } from '@/features/charts/chartTimeFrameMenu';
 import { isChartLayoutPreset } from '@/features/charts/chartLayoutPresets';
 import { isChartArrangementId } from '@/features/charts/chartArrangement';
@@ -87,8 +87,7 @@ export function dispatchMenuCommand(
   else if (command === 'menu:openCustomFormulaDialog') ui.openCustomFormulaDialog();
   else if (command === 'menu:openScannerWindow') ui.openScannerWindow();
   else if (command === OPEN_INTRADAY_ALERTS_COMMAND) {
-    setIntradayAlertsView(true);
-    ui.openScannerWindow('intraday');
+    ui.openAlertManager('intraday');
   } else if (command === 'menu:openAlertManager') ui.openAlertManager();
   else if (command === 'menu:setAdjustedMode' && payload === 'raw') cs.setAdjustedMode(false);
   else if (command === 'menu:setAdjustedMode' && payload === 'adjusted') cs.setAdjustedMode(true);

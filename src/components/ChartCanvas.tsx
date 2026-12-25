@@ -3768,7 +3768,7 @@ function customScrollbarThumbStyle(
 }
 
 const chartControlButtonStyle: React.CSSProperties = {
-  height: 18,
+  height: 'calc(var(--control-h) - 4px)',
   minWidth: 22,
   padding: '0 5px',
   border: '1px solid var(--border2)',
@@ -3776,7 +3776,7 @@ const chartControlButtonStyle: React.CSSProperties = {
   color: 'var(--text)',
   borderRadius: 4,
   cursor: 'pointer',
-  fontSize: 9,
+  fontSize: 'var(--chrome-font)',
   fontWeight: 600,
 };
 

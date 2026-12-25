@@ -78,7 +78,7 @@ function tileHeaderStyle(isActive: boolean): React.CSSProperties {
     padding: '3px 8px',
     background: isActive ? 'var(--control-bg)' : 'var(--bg2)',
     borderBottom: isActive ? '1px solid var(--accent)' : '1px solid var(--border)',
-    minHeight: 28,
+    minHeight: 'var(--row-h)',
     cursor: 'pointer',
   };
 }
@@ -94,7 +94,7 @@ const activeDotStyle: React.CSSProperties = {
 
 const tileControlStyle: React.CSSProperties = {
   flex: '0 0 auto',
-  height: 22,
+  height: 'calc(var(--control-h) - 2px)',
   minWidth: 23,
   border: '1px solid var(--border)',
   background: 'var(--control-bg)',
@@ -109,7 +109,7 @@ const tileGroupStyle: React.CSSProperties = {
   display: 'inline-flex',
   alignItems: 'center',
   gap: 5,
-  minHeight: 22,
+  minHeight: 'calc(var(--control-h) - 2px)',
   padding: '0 7px',
   border: '1px solid var(--border)',
   borderRadius: 7,
@@ -123,7 +123,7 @@ const tileIdentityGroupStyle: React.CSSProperties = {
 
 const tileSymbolStyle: React.CSSProperties = {
   color: 'var(--text)',
-  fontSize: 11,
+  fontSize: 'var(--chrome-font)',
   fontWeight: 800,
   whiteSpace: 'nowrap',
   minWidth: 0,
@@ -135,7 +135,7 @@ const tileSymbolStyle: React.CSSProperties = {
 const tileTimeframeStyle: React.CSSProperties = {
   flex: '0 0 auto',
   color: 'var(--text)',
-  fontSize: 11,
+  fontSize: 'var(--chrome-font)',
   fontWeight: 700,
   whiteSpace: 'nowrap',
 };
@@ -148,7 +148,7 @@ const tileBadgeStyle: React.CSSProperties = {
   borderRadius: 999,
   background: 'var(--accent-soft)',
   color: 'var(--text)',
-  fontSize: 8.5,
+  fontSize: 'var(--chrome-font)',
   fontWeight: 700,
   letterSpacing: '0.04em',
   textTransform: 'uppercase',
@@ -161,14 +161,14 @@ const tilePriceGroupStyle: React.CSSProperties = {
 
 const tilePriceStyle: React.CSSProperties = {
   color: 'var(--text)',
-  fontSize: 10.5,
+  fontSize: 'var(--chrome-font)',
   fontWeight: 800,
   whiteSpace: 'nowrap',
 };
 
 const tileChangeStyle = (up: boolean): React.CSSProperties => ({
-  color: up ? 'var(--green)' : 'var(--red)',
-  fontSize: 9,
+  color: up ? 'var(--green-text)' : 'var(--red-text)',
+  fontSize: 'var(--chrome-font)',
   fontWeight: 700,
   whiteSpace: 'nowrap',
   overflow: 'hidden',

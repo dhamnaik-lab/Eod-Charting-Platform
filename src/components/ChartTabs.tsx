@@ -429,7 +429,7 @@ function tabContainerStyle(active: boolean): React.CSSProperties {
     gap: 6,
     minWidth: 90,
     maxWidth: 168,
-    height: 28,
+    height: 'var(--row-h)',
     padding: '0 8px',
     background: active ? 'var(--bg2)' : 'transparent',
     border: 'none',
@@ -443,7 +443,7 @@ function tabContainerStyle(active: boolean): React.CSSProperties {
 function tabLabelStyle(active: boolean): React.CSSProperties {
   return {
     color: active ? 'var(--text)' : 'var(--text-dim)',
-    fontSize: 11.5,
+    fontSize: 'calc(var(--chrome-font) + 0.5px)',
     fontWeight: active ? 600 : 500,
     fontVariantNumeric: 'tabular-nums',
     textAlign: 'left',
@@ -460,7 +460,7 @@ function tabLabelStyle(active: boolean): React.CSSProperties {
 const tabTimeframeStyle: React.CSSProperties = {
   flex: '0 0 auto',
   color: 'var(--text-dim)',
-  fontSize: 11,
+  fontSize: 'var(--chrome-font)',
   fontWeight: 600,
   lineHeight: 1.2,
   whiteSpace: 'nowrap',
@@ -477,7 +477,7 @@ const closeTabButtonStyle: React.CSSProperties = {
   color: 'var(--text-mute)',
   borderRadius: 4,
   cursor: 'pointer',
-  fontSize: 11,
+  fontSize: 'var(--chrome-font)',
   lineHeight: 1,
   padding: 0,
   flex: '0 0 auto',
@@ -501,7 +501,7 @@ const newTabButtonStyle: React.CSSProperties = {
 function scrollTabButtonStyle(disabled: boolean): React.CSSProperties {
   return {
     width: 22,
-    height: 28,
+    height: 'var(--row-h)',
     flex: '0 0 auto',
     border: 'none',
     borderRadius: 0,
@@ -545,7 +545,7 @@ function contextMenuItemStyle(disabled = false): React.CSSProperties {
     color: disabled ? 'var(--text-mute)' : 'var(--text)',
     opacity: disabled ? 0.5 : 1,
     cursor: disabled ? 'default' : 'pointer',
-    fontSize: 11,
+    fontSize: 'var(--chrome-font)',
     fontWeight: 600,
     textAlign: 'left',
     whiteSpace: 'nowrap',

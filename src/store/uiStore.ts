@@ -149,6 +149,9 @@ export interface ImportDataDialogState {
   openRequestCount: number;
 }
 
+/** UX-12: the two lists of the Alerts window. */
+export type AlertManagerView = 'daily' | 'intraday';
+
 /** UX-09: the Live window. */
 export interface LiveWindowState {
   open: boolean;
@@ -311,7 +314,11 @@ interface UiStoreState {
   openScannerWindow: (section?: ScannerWorkspaceSection) => void;
   consumeScannerRequestedSection: () => void;
   closeScannerWindow: () => void;
-  openAlertManager: () => void;
+  /** UX-12: the list shown in the Alerts window. */
+  alertManagerView: AlertManagerView;
+  setAlertManagerView: (view: AlertManagerView) => void;
+  /** Without a view, the window shows the list it showed last. */
+  openAlertManager: (view?: AlertManagerView) => void;
   closeAlertManager: () => void;
   showScannerChartOverlay: (overlay: ScannerChartOverlay) => void;
   clearScannerChartOverlay: () => void;
@@ -564,8 +571,11 @@ export const useUiStore = create<UiStoreState>((set, get) => ({
     })),
   consumeScannerRequestedSection: () => set({ scannerRequestedSection: null }),
   closeScannerWindow: () => set({ scannerWindowOpen: false }),
-  openAlertManager: () =>
+  alertManagerView: 'daily',
+  setAlertManagerView: (alertManagerView) => set({ alertManagerView }),
+  openAlertManager: (view) =>
     set((state) => ({
+      alertManagerView: view ?? state.alertManagerView,
       alertManagerOpen: true,
       alertManagerOpenRequestCount: state.alertManagerOpenRequestCount + 1,
     })),

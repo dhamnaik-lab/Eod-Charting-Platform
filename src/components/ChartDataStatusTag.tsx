@@ -113,7 +113,7 @@ const dotStyle: CSSProperties = { width: 6, height: 6, borderRadius: '50%', flex
 const newestStyle: CSSProperties = {
   color: 'var(--text)',
   fontFamily: 'var(--font-mono)',
-  fontSize: 10.5,
+  fontSize: 'var(--chrome-font)',
   fontVariantNumeric: 'tabular-nums',
 };
 
@@ -122,7 +122,7 @@ const legendTagStyle: CSSProperties = {
   padding: '0 5px',
   border: '1px solid currentColor',
   borderRadius: 3,
-  fontSize: 11,
+  fontSize: 'var(--chrome-font)',
   fontWeight: 700,
   lineHeight: '14px',
   pointerEvents: 'auto',

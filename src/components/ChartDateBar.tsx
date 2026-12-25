@@ -101,11 +101,11 @@ export function ChartDateBar({ tabId, timeframe, disabled, buttonStyle, runForCh
 const groupStyle: CSSProperties = { display: 'inline-flex', alignItems: 'center', gap: 4, flex: '0 0 auto' };
 const iconStyle: CSSProperties = { display: 'block' };
 const dateInputStyle: CSSProperties = {
-  height: 20,
+  height: 'calc(var(--control-h) - 4px)',
   padding: '0 4px',
   border: '1px solid var(--border2)',
   borderRadius: 4,
   background: 'var(--bg3)',
   color: 'var(--text)',
-  fontSize: 11,
+  fontSize: 'var(--chrome-font)',
 };

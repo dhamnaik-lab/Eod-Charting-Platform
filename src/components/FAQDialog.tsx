@@ -105,7 +105,7 @@ export function FAQDialog() {
           />
           <Item
             question="How do I scan while prices run?"
-            answer="Start a replay in Chart > Live Feed and Replay and press Start live scan there. It scans again after each save of the feed, about once a minute, with the rules chosen in Scanner > Intraday. The Alerts view beside it tells you about new matches."
+            answer="Start a replay in Chart > Live Feed and Replay and press Start live scan there. It scans again after each save of the feed, about once a minute, with the rules chosen in Scanner > Intraday. Alerts > Intraday tells you about new matches."
           />
           <Item
             question="Why are Adj and Chart Patterns dimmed?"

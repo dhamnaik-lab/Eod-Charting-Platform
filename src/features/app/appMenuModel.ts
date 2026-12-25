@@ -290,7 +290,7 @@ export function buildAppMenuBar(
     { kind: 'command', id: 'compare', label: 'Compare...', command: 'menu:openCompareDialog' },
     { kind: 'command', id: 'live-window', label: 'Live Feed and Replay...', command: 'menu:openLiveWindow' },
     { kind: 'command', id: 'scanner', label: 'Scanner', command: 'menu:openScannerWindow' },
-    { kind: 'command', id: 'alert-manager', label: 'Alert Manager', command: 'menu:openAlertManager' },
+    { kind: 'command', id: 'alert-manager', label: 'Alerts', command: 'menu:openAlertManager' },
     { kind: 'separator', id: 'sep-chart-indicators' },
     {
       kind: 'submenu',
