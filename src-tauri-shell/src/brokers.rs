@@ -1,16 +1,18 @@
 //! The desktop commands of the page Settings > Brokers (Broker section,
-//! step 3).
+//! steps 3 and 4).
 //!
 //! What they do is in `crates/eod-broker-host`, which is tested by itself.
 //! Here is only the way to it: the folder, the folder picker, the browser and
-//! the threads. Nothing here is called when the app starts, and no text of a
-//! login is written to the runtime log.
+//! the threads. Connect is in `database/live_feed_broker.rs`, beside the live
+//! feed it starts. Nothing here is called when the app starts, and no text of
+//! a login is written to the runtime log.
 
 use std::path::PathBuf;
 use std::sync::OnceLock;
 
 use eod_broker_host::{
-    BrokerDesk, BrokerLogOut, BrokerLoginAnswer, BrokerOverview, BrokerReview, DeskTimes,
+    BrokerDesk, BrokerLogOut, BrokerLoginAnswer, BrokerOverview, BrokerReview, BrokerWatchlist,
+    DeskTimes,
 };
 use eod_plugin_sdk::broker::BrokerValuesV1;
 use serde::Deserialize;
@@ -49,6 +51,21 @@ pub struct SetBrokerEnabledInput {
     enabled: bool,
 }
 
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct UseBrokerForLivePricesInput {
+    id: String,
+    used: bool,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct SetBrokerWatchlistInput {
+    id: String,
+    /// Missing for none.
+    watchlist: Option<BrokerWatchlist>,
+}
+
 /// It holds a login, so it cannot be printed.
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -83,7 +100,7 @@ fn broker_folder(app: &AppHandle) -> AppResult<PathBuf> {
         .map_err(|error| format!("The folder for brokers was not found: {error}"))
 }
 
-fn desk(app: &AppHandle) -> AppResult<&'static BrokerDesk> {
+pub(crate) fn desk(app: &AppHandle) -> AppResult<&'static BrokerDesk> {
     if let Some(desk) = DESK.get() {
         return Ok(desk);
     }
@@ -98,10 +115,13 @@ async fn at_the_desk<T: Send + 'static>(
     run_off_main_thread(move || job(desk(&app)?)).await
 }
 
-/// Ends a login that still runs when the app is closed.
+/// Ends a login and a connection that still run when the app is closed. The
+/// live feed then saves its last ticks; what it cannot save in time stays in
+/// the live tick log.
 pub fn shutdown() {
     if let Some(desk) = DESK.get() {
         desk.end_login(None);
+        desk.disconnect();
     }
 }
 
@@ -152,6 +172,36 @@ pub async fn set_brokers_on(app: AppHandle, input: SetBrokersOnInput) -> AppResu
 #[tauri::command]
 pub async fn set_broker_enabled(app: AppHandle, input: SetBrokerEnabledInput) -> AppResult<()> {
     at_the_desk(app, move |desk| desk.set_enabled(&input.id, input.enabled)).await
+}
+
+#[tauri::command]
+pub async fn use_broker_for_live_prices(
+    app: AppHandle,
+    input: UseBrokerForLivePricesInput,
+) -> AppResult<()> {
+    at_the_desk(app, move |desk| {
+        desk.use_for_live_prices(&input.id, input.used)
+    })
+    .await
+}
+
+#[tauri::command]
+pub async fn set_broker_watchlist(app: AppHandle, input: SetBrokerWatchlistInput) -> AppResult<()> {
+    at_the_desk(app, move |desk| {
+        desk.set_watchlist(&input.id, input.watchlist)
+    })
+    .await
+}
+
+/// Ends the connection for live prices. It answers when the broker's program
+/// has ended; the live feed's status says when its last ticks are saved.
+#[tauri::command]
+pub async fn disconnect_broker(app: AppHandle) -> AppResult<()> {
+    at_the_desk(app, |desk| {
+        desk.disconnect();
+        Ok(())
+    })
+    .await
 }
 
 #[tauri::command]

@@ -1,8 +1,9 @@
 // The desktop commands of the live feed (scanner roadmap, phase 9).
 //
-// One feed runs at a time. It belongs to the database that was open when it
-// was started, and holds that database in use until it ends. Nothing here is
-// called when the app starts: a feed runs only after the user started it.
+// One feed runs at a time: a replay or a broker, never both. It belongs to
+// the database that was open when it was started, and holds that database in
+// use until it ends. Nothing here is called when the app starts: a feed runs
+// only after the user started it.
 
 use std::path::Path;
 use std::sync::{Arc, Mutex, PoisonError};
@@ -12,7 +13,10 @@ use rusqlite::Connection;
 use serde::{Deserialize, Serialize};
 use tauri::{AppHandle, Emitter};
 
+use eod_plugin_sdk::live_feed::LiveFeedV1;
+
 use super::connection_registry::{open_connection_for_folder, resolve_active_database_folder};
+use super::database_use::DatabasePath;
 use super::intraday_format::days_from_civil;
 use super::intraday_store::INTRADAY_MARKET_TIME_ZONE_KEY;
 use super::intraday_tick_csv::{normalize_name, validate_exchange, validate_symbol};
@@ -29,7 +33,8 @@ use super::AppResult;
 /// Sent while a feed runs, at most four times a second, and once at its end.
 pub const LIVE_FEED_STATUS_EVENT: &str = "live-feed:status";
 
-const NO_DATABASE: &str = "Open a database before starting a feed.";
+pub(super) const NO_DATABASE: &str = "Open a database before starting a feed.";
+pub(super) const FEED_RUNNING: &str = "A feed is running. Stop it before starting another.";
 
 /// The feed that runs, or the last one that ran.
 static LIVE_FEED: Mutex<Option<Arc<LiveFeedSession>>> = Mutex::new(None);
@@ -39,6 +44,55 @@ pub(super) fn current() -> Option<Arc<LiveFeedSession>> {
         .lock()
         .unwrap_or_else(PoisonError::into_inner)
         .clone()
+}
+
+/// Whether a feed runs now, whichever it is.
+pub(super) fn is_running() -> bool {
+    current().is_some_and(|session| session.is_running())
+}
+
+/// Runs a feed on a thread of its own, as the one feed of the app. When
+/// another feed runs, this one is refused and dropped.
+pub(super) fn start_feed(
+    app: AppHandle,
+    folder: DatabasePath,
+    connection: Connection,
+    mut feed: Box<dyn LiveFeedV1>,
+) -> Result<(), String> {
+    let session = Arc::new(LiveFeedSession::new());
+    {
+        let mut slot = LIVE_FEED.lock().unwrap_or_else(PoisonError::into_inner);
+        if slot.as_ref().is_some_and(|running| running.is_running()) {
+            return Err(FEED_RUNNING.to_string());
+        }
+        session.begin();
+        *slot = Some(Arc::clone(&session));
+    }
+    let running = Arc::clone(&session);
+    let spawned = std::thread::Builder::new()
+        .name("live-feed".to_string())
+        .spawn(move || {
+            // `folder` keeps the database in use until the feed has ended.
+            let result = run_live_feed(
+                &folder,
+                connection,
+                feed.as_mut(),
+                &running,
+                &LiveFeedLimits::default(),
+                &|status| {
+                    let _ = app.emit(LIVE_FEED_STATUS_EVENT, status);
+                },
+            );
+            if let Err(error) = result {
+                crate::runtime::log_data_path_event("WARN", &format!("live-feed: {error}"));
+            }
+        });
+    if let Err(error) = spawned {
+        let error = format!("The feed could not be started: {error}");
+        session.fail(error.clone());
+        return Err(error);
+    }
+    Ok(())
 }
 
 fn check_version(version: u32) -> Result<(), String> {
@@ -149,7 +203,7 @@ fn waiting_logs(database_folder: &Path) -> Result<(u64, u64), String> {
     Ok((files.len() as u64, bytes))
 }
 
-fn overview(database_folder: Option<&Path>) -> Result<LiveFeedOverview, String> {
+pub(super) fn overview(database_folder: Option<&Path>) -> Result<LiveFeedOverview, String> {
     let session = current();
     let running = session.as_ref().is_some_and(|session| session.is_running());
     let (waiting_logs, waiting_log_bytes) = match database_folder {
@@ -177,40 +231,8 @@ pub async fn start_live_replay(
             resolve_active_database_folder(&app)?.ok_or_else(|| NO_DATABASE.to_string())?;
         let connection = open_connection_for_folder(&folder, false)?;
         let request = replay_request(&connection, &input, crate::runtime::pc_utc_offset_minutes())?;
-        let mut feed = ReplayFeed::open(&folder, &request)?;
-        let session = Arc::new(LiveFeedSession::new());
-        {
-            let mut slot = LIVE_FEED.lock().unwrap_or_else(PoisonError::into_inner);
-            if slot.as_ref().is_some_and(|running| running.is_running()) {
-                return Err("A feed is running. Stop it before starting another.".to_string());
-            }
-            session.begin();
-            *slot = Some(Arc::clone(&session));
-        }
-        let running = Arc::clone(&session);
-        let spawned = std::thread::Builder::new()
-            .name("live-feed".to_string())
-            .spawn(move || {
-                // `folder` keeps the database in use until the feed has ended.
-                let result = run_live_feed(
-                    &folder,
-                    connection,
-                    &mut feed,
-                    &running,
-                    &LiveFeedLimits::default(),
-                    &|status| {
-                        let _ = app.emit(LIVE_FEED_STATUS_EVENT, status);
-                    },
-                );
-                if let Err(error) = result {
-                    crate::runtime::log_data_path_event("WARN", &format!("live-feed: {error}"));
-                }
-            });
-        if let Err(error) = spawned {
-            let error = format!("The feed could not be started: {error}");
-            session.fail(error.clone());
-            return Err(error);
-        }
+        let feed = ReplayFeed::open(&folder, &request)?;
+        start_feed(app, folder, connection, Box::new(feed))?;
         overview(None)
     })
     .await
