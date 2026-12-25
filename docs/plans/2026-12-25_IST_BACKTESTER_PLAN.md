@@ -1,7 +1,7 @@
 # Backtester: design and build plan
 
 - **Date:** 25 December 2026 IST
-- **Status:** proposed, waiting for the owner's approval. Nothing in it is built.
+- **Status:** the owner took the decisions of section 2, D1 to D8 among them, on 25 December 2026, so that phase B1 can start. Nothing in it is built. Each phase still begins only on the owner's word.
 - **Project root:** `E:\TA Projects\EOD Charting Platform`
 - **Code state it was written against:** `main @ abbec568`. Line numbers will drift; file and function names are the reference.
 - **Replaces:** the short text of step 4.3 in `docs/plans/2026-12-24_1225_IST_ADVANCED_CHARTING_PLAN_CORRECTED.html`, and answers its open decision 5.
@@ -84,9 +84,11 @@ Two corrections were merged on the same day so that this work starts from the ri
 - **A strategy that names an indicator the engine does not have is refused**, with the reason, and is not run.
 - **The chart still draws its indicators in TypeScript.** That is drawing, not the engine. The parity fixtures are what keep the two equal.
 
-### 2.3 Recommended, for the owner to confirm or change before B1
+### 2.3 Also decided by the owner on 25 December 2026: D1 to D8
 
-| No. | Question | Recommendation |
+These were recommendations of this plan. The owner accepted all eight as written.
+
+| No. | Question | Decision |
 |---|---|---|
 | D1 | Formula text | The front end turns the text the user typed into the request, as the Scanner does today (`src/features/scanner/nativeScanAst.ts`). Rust calculates. A Rust text parser is not needed |
 | D2 | Dividends | Not included in B1 to B4. Every result says "price return, dividends not included" |
@@ -96,7 +98,12 @@ Two corrections were merged on the same day so that this work starts from the ri
 | D6 | Entry rule | One entry source. Exits: any of an exit source, a stop, a target and a maximum number of bars |
 | D7 | Saved runs | Not saved until B6. A run lives in the engine's memory until the next run or the window is closed |
 | D8 | History length | At most the latest 5,000 daily bars of a symbol, which is the limit of the existing reader. The result says how many symbols were cut |
-| D9 | First indicators for B7 | The owner names the order in which further indicators are added |
+
+### 2.4 Still open
+
+| No. | Question | What is needed |
+|---|---|---|
+| D9 | First indicators for B7 | The owner names the order in which further indicators are added to the engine. This is needed only when phase B7 starts |
 
 ---
 
