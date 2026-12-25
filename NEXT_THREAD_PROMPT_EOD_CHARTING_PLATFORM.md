@@ -1,9 +1,9 @@
 ## Scanner: fast after the daily update (step 5a) — 25 December 2026 IST
 
-- **Completed:** part one, out-of-date adjusted prices are calculated in the Rust scan ([change record](docs/changes/2026-12-25_IST_SCN_OUT_OF_DATE_PRICES.md)), merged on `main @ f677aea9` ([PR #378](https://github.com/dhamnaik-lab/Eod-Charting-Platform/pull/378), 25 December 2026). Part two, progress that moves, step times and the worker measurement ([change record](docs/changes/2026-12-25_IST_SCN_PROGRESS_AND_STEP_TIMES.md)), on the branch `claude/scanner-5a-progress-and-times`, not committed when this was written. Neither is tested in the application.
+- **Completed:** part one, out-of-date adjusted prices are calculated in the Rust scan ([change record](docs/changes/2026-12-25_IST_SCN_OUT_OF_DATE_PRICES.md)), merged on `main @ f677aea9` ([PR #378](https://github.com/dhamnaik-lab/Eod-Charting-Platform/pull/378), 25 December 2026). Part two, progress that moves, step times and the worker measurement ([change record](docs/changes/2026-12-25_IST_SCN_PROGRESS_AND_STEP_TIMES.md)), on the branch `claude/scanner-5a-progress-and-times`, in [PR #381](https://github.com/dhamnaik-lab/Eod-Charting-Platform/pull/381), not merged when this was written. Neither is tested in the application.
 - **Running:** nothing.
 - **Next:**
-  1. Merge the pull request of part two on the owner's word, then a rebuild by the owner and the checks in both change records.
+  1. Merge [PR #381](https://github.com/dhamnaik-lab/Eod-Charting-Platform/pull/381) on the owner's word, then a rebuild by the owner and the checks in both change records.
   2. Then step 6a (filters, sort, CSV export), or 5b (larger speed work) with the step times of a whole Daily Scan.
 
 ## Corporate Actions: pending NSE dividends — 25 December 2026 IST

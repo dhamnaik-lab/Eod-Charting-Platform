@@ -1,6 +1,6 @@
 # Scanner: progress that moves, step times and the worker measurement — 25 December 2026 IST
 
-Step 5a, second and last part, of the [plan](../plans/2026-12-24_IST_SCANNER_REMAINING_WORK_PLAN.md). The first part is the [calculation of out-of-date prices](2026-12-25_IST_SCN_OUT_OF_DATE_PRICES.md). On the branch `claude/scanner-5a-progress-and-times`, from `main @ f677aea9`, not committed when this was written. Rust and TypeScript. Not tested in the application.
+Step 5a, second and last part, of the [plan](../plans/2026-12-24_IST_SCANNER_REMAINING_WORK_PLAN.md). The first part is the [calculation of out-of-date prices](2026-12-25_IST_SCN_OUT_OF_DATE_PRICES.md). On the branch `claude/scanner-5a-progress-and-times`, from `main @ f677aea9`, in [PR #381](https://github.com/dhamnaik-lab/Eod-Charting-Platform/pull/381), not merged when this was written. Rust and TypeScript. Not tested in the application.
 
 ## What changed
 
@@ -49,7 +49,7 @@ An optimized test build, on a copy of a test database on this PC (4 cores, 8 thr
 | `cargo test --lib --locked -- native_scanner adjusted_eod eod_data pattern_scan_cache` | 263 passed, 0 failed, 5 ignored |
 | `cargo check --lib --locked` (the normal build) | PASS, with one warning in a file that this change does not touch |
 | Renderer typecheck | PASS |
-| Whole renderer suite, in four parts | 4,350 passed, 1 skipped, 3 of them new |
+| Whole renderer suite, in four parts | 4,368 passed, 1 skipped, 3 of them new, after the merge of `main @ ed6c4978` |
 
 ## Windows checks for the owner, after a rebuild
 
