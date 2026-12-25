@@ -14,6 +14,9 @@ pub struct Facts<'a> {
     pub dated: bool,
     pub has_terms: bool,
     pub rights_terms: bool,
+    /// A parsed, pending dividend from the NSE Fetch. Load & Validate checks it
+    /// against the dividend approval rules; every other dividend stays on hold (B1).
+    pub nse_dividend: bool,
     pub scan_status: Option<&'a str>,
     pub closes_observed: bool,
 }
@@ -80,11 +83,12 @@ pub fn assess(f: Facts<'_>) -> Assessment {
         );
         "INFORMATIONAL"
     } else {
-        let deferred = f.family == "DIVIDEND"
+        let held_dividend = f.family == "DIVIDEND" && !f.nse_dividend;
+        let deferred = held_dividend
             || f.family == "DEMERGER"
             || f.inactive
             || (f.family == "RIGHTS" && (!f.parsed || !f.rights_terms));
-        if f.family == "DIVIDEND" {
+        if held_dividend {
             add(
                 "B1_DEFERRED",
                 "Policy owner",
@@ -199,5 +203,57 @@ pub fn assess(f: Facts<'_>) -> Assessment {
         next_action,
         retry_trigger,
         financial_eligibility: "NOT_ASSESSED",
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn dividend<'a>() -> Facts<'a> {
+        Facts {
+            family: "DIVIDEND",
+            purpose: "Dividend - Rs 2 Per Share",
+            status: "PENDING",
+            parsed: true,
+            linked: false,
+            ledger_present: false,
+            identified: true,
+            inactive: false,
+            dated: true,
+            has_terms: true,
+            rights_terms: false,
+            nse_dividend: true,
+            scan_status: None,
+            closes_observed: false,
+        }
+    }
+
+    #[test]
+    fn a_pending_nse_dividend_waits_for_load_and_validate_and_is_not_deferred() {
+        let result = assess(dividend());
+        assert_eq!(result.outcome, "RECHECK");
+        assert_eq!(result.primary_reason, "VALIDATION_REQUIRED");
+        assert_eq!(result.financial_eligibility, "NOT_ASSESSED");
+    }
+
+    #[test]
+    fn every_other_dividend_stays_deferred_under_b1() {
+        let result = assess(Facts {
+            nse_dividend: false,
+            ..dividend()
+        });
+        assert_eq!(result.outcome, "DEFERRED");
+        assert_eq!(result.primary_reason, "B1_DEFERRED");
+    }
+
+    #[test]
+    fn an_nse_dividend_of_an_inactive_company_stays_deferred() {
+        let result = assess(Facts {
+            inactive: true,
+            ..dividend()
+        });
+        assert_eq!(result.outcome, "DEFERRED");
+        assert_eq!(result.primary_reason, "INACTIVE_TARGET");
     }
 }

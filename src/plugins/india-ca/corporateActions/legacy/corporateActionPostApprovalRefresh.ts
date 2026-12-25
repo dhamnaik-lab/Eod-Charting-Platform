@@ -67,7 +67,11 @@ export async function refreshCorporateActionQueueAfterApproval(input: {
   const remainingAffected = rows.filter(row => affectedIds.has(row.id));
   const previous = input.previousOutcome;
   const hasPreparedDividendScope = Boolean(previous && previous.result.requested > 0);
-  const validationIds = (hasPreparedDividendScope ? remainingAffected : immediateCorporateActionValidationRows(remainingAffected)).filter(row =>
+  // Held rows were never checked, so they have no result to keep. Without a
+  // finished dividend check, dividends stay out until the next Load & Validate.
+  const checkedRows = (candidates: CorporateActionImportRow[]) => immediateCorporateActionValidationRows(candidates)
+    .filter(row => hasPreparedDividendScope || row.actionType !== 'DIVIDEND');
+  const validationIds = checkedRows(remainingAffected).filter(row =>
     ['SPLIT', 'BONUS', 'RIGHTS', 'DEMERGER'].includes(row.actionType)).map(row => row.id);
   const validationRows: CorporateActionScanResultRow[] = [];
   for (let start = 0; start < validationIds.length; start += 100) {
@@ -83,8 +87,8 @@ export async function refreshCorporateActionQueueAfterApproval(input: {
     rows: scopeRows, cycle: { generation, expectedDatabasePath: input.expectedDatabasePath },
     currentGeneration: generation, currentDatabasePath: input.expectedDatabasePath, complete: true,
   });
-  const whole = await build(hasPreparedDividendScope ? rows : immediateCorporateActionValidationRows(rows));
-  const targeted = await build(hasPreparedDividendScope ? remainingAffected : immediateCorporateActionValidationRows(remainingAffected));
+  const whole = await build(checkedRows(rows));
+  const targeted = await build(checkedRows(remainingAffected));
   check();
   if (whole.status !== 'READY' || targeted.status !== 'READY') throw new Error('Could not rebuild remaining Dividend scope.');
   if (previous && (previous.generation !== input.previousGeneration ||

@@ -4,9 +4,10 @@ import { savedImportDecision } from '../legacy/corporateActionAllTypeReadinessSu
 import { GuidedExceptionPanel, type GuidedHandlers } from './GuidedExceptionPanel';
 import { RightsApprovalDetails, RightsCompletionPanel } from './RightsCompletionPanel';
 import { isOpenRightsNotice } from './rightsCompletion';
+import { isNseDividendToCheck, type DividendHold } from '../legacy/corporateActionDividendHold';
 
 const reasons: Record<string, string> = {
-  B1_DEFERRED: 'Dividend verification deferred by policy',
+  B1_DEFERRED: 'This dividend stays on hold',
   SCHEME_BASIS: 'Demerger basis needs verification',
   RIGHTS_TERMS: 'Rights terms need verification',
   INACTIVE_TARGET: 'Inactive symbol without a verified target',
@@ -58,7 +59,7 @@ const identityText = (i: NonNullable<CorporateActionImportRow['eventDateIdentity
   [i.exchange, i.officialCode, i.symbol, i.isin, i.securityClass, i.settlementSeries].filter(Boolean).join(' · ');
 
 const dividendLabels: Record<string, string> = {
-  ORDINARY_CANDIDATE: 'Meets the measured conditions, still deferred by policy',
+  ORDINARY_CANDIDATE: 'Meets the measured conditions',
   PREVIOUSLY_REPRESENTED: 'Already represented by a saved adjustment',
   REPEATED_NOTICE: 'Repeat of a notice already counted',
   CONFLICTING_AMOUNTS: 'Notices state different amounts',
@@ -72,7 +73,7 @@ const dividendClasses: Record<string, string> = {
   UNPARSED: 'Amount not stated',
 };
 
-/** CA-04 dividend evaluation. Review only: it approves nothing and B1 deferral stays in force. */
+/** CA-04 dividend evaluation. Review only: it approves nothing and does not decide what is Ready. */
 export function DividendEvaluationDetails({ row }: { row: CorporateActionImportRow }) {
   const e = row.dividendEvaluation;
   if (!e) return null;
@@ -283,8 +284,10 @@ export function decisionEvidence(row: CorporateActionImportRow): string {
   ].filter(Boolean).join('\n');
 }
 
-export function ImportDecisionDetails({ row, ready, guided, technical }: {
+export function ImportDecisionDetails({ row, ready, guided, technical, dividendHold }: {
   row: CorporateActionImportRow; ready: boolean;
+  /** Why the last check refused this dividend. */
+  dividendHold?: DividendHold | null;
   /** More proof for the closed Technical details of a rights notice. */
   technical?: ReactNode;
   /** CA-07: when given, Details opens with the guided explanation and its steps. */
@@ -292,7 +295,7 @@ export function ImportDecisionDetails({ row, ready, guided, technical }: {
 }) {
   const d = savedImportDecision(row);
   const guide = guided && <>
-    <GuidedExceptionPanel row={row} context={{ ready }} handlers={guided} />
+    <GuidedExceptionPanel row={row} context={{ ready, dividendHold }} handlers={guided} />
     {isOpenRightsNotice(row) && <RightsCompletionPanel row={row} api={guided.api} expectedDatabasePath={guided.expectedDatabasePath}
       busy={guided.busy} drafts={guided.rightsDrafts} onRowRefreshed={guided.onRowRefreshed} onChanged={guided.onRightsChanged} />}
   </>;
@@ -327,6 +330,21 @@ export function ImportDecisionDetails({ row, ready, guided, technical }: {
         <RightsProof row={row} />
         <EventDateIdentityDetails row={row} />
         <EventPriceWindowDetails row={row} />
+      </details>
+    </div>;
+  }
+  if (isNseDividendToCheck(row)) {
+    // The approval rules give the answer. The stricter checks do not decide, so they are proof only.
+    return <div style={{ overflowWrap: 'anywhere' }}>
+      {guide}
+      {ready ? review : dividendHold ? !guide && <><strong>{dividendHold.label}</strong><p>{dividendHold.nextStep}</p></> : !guide && hold}
+      <details className="ca-technical-details">
+        <summary>Technical details</summary>
+        <p>Stricter checks for review. They do not decide whether this dividend is Ready.</p>
+        <div style={{ whiteSpace: 'pre-wrap' }}>{decisionEvidence(row)}</div>
+        <EventDateIdentityDetails row={row} />
+        <EventPriceWindowDetails row={row} />
+        <DividendEvaluationDetails row={row} />
       </details>
     </div>;
   }

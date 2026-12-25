@@ -1716,7 +1716,8 @@ export interface CorporateActionPriceWindowBar {
 
 /**
  * CA-04 read-only dividend evaluation (`CA_DIVIDEND_ELIGIBILITY_V1`).
- * Both exchange routes are disabled and B1 deferral stays in force, so
+ * Review only. Both exchange routes are disabled: the dividend approval rules
+ * decide NSE dividends, and BSE dividends stay on hold (B1), so
  * `eligibleNow` is always false. Present on exact-ID reads of dividend notices only.
  */
 export interface CorporateActionDividendEvaluation {

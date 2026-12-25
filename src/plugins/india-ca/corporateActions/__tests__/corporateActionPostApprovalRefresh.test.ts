@@ -7,7 +7,7 @@ import { isDividendWriteStageDraftCurrent, prepareDividendWriteStageDraft } from
 
 const database = 'E:\\test\\database';
 const row = (id: number, symbol: string, extra: Partial<CorporateActionImportRow> = {}) => ({
-  id, symbol, exchange: 'NSE', isin: null, actionType: 'DIVIDEND', parseStatus: 'PARSED',
+  id, symbol, exchange: 'NSE', source: 'NSE_API', isin: null, actionType: 'DIVIDEND', parseStatus: 'PARSED',
   reviewStatus: 'PENDING', approvedCorporateActionId: null, ...extra,
 } as CorporateActionImportRow);
 
@@ -99,6 +99,19 @@ describe('targeted post-approval queue refresh', () => {
       row(2, 'OLD', { isin: 'INE123A01016', exchange: 'BSE' }),
       row(3, 'OLD', { exchange: 'BSE' }), row(4, 'OTHER'), row(5, 'OTHER', { isin: 'INE' })];
     expect(affectedCorporateActionRows(rows, [1]).map(item => item.id)).toEqual([1, 2, 3]);
+  });
+
+  it('leaves dividends on hold out of the refreshed scope', async () => {
+    const checked = [row(1, 'HEGAM'), row(2, 'HEGAM'), row(3, 'OTHER')];
+    const { input, api } = await fixture(checked);
+    // Held from the start, so the previous check has no result for them.
+    const held = [row(4, 'HEGAM', { exchange: 'BSE', source: 'BSE_API' }), row(5, 'FAR', { exchange: 'BSE', source: 'BSE_API' }),
+      row(6, 'FAR', { reviewStatus: 'UNRESOLVED' }), row(7, 'FAR', { instrumentIsActive: false })];
+    input.rows = [...checked, ...held];
+    const result = await refreshCorporateActionQueueAfterApproval(input);
+    expect(result.rows.map(item => item.id)).toEqual([2, 3, 4, 5, 6, 7]);
+    expect(result.scope.importIds).toEqual([2, 3]);
+    expect(api.evaluateSimpleCashDividendPreparedScope.mock.calls[0][0].importIds).toEqual([2]);
   });
 
   it('does no policy evaluation when no related Dividend remains', async () => {

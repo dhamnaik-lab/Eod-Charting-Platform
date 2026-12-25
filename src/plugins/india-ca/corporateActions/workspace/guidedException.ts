@@ -6,6 +6,7 @@ import type { AdjustedEodCoverage, CorporateActionImportRow } from '@/platform';
 import { savedImportDecision } from '../legacy/corporateActionAllTypeReadinessSummary';
 import { deferredCorporateActionReason, RIGHTS_TERMS_NEEDED } from '../legacy/corporateActionLater';
 import { isOpenRightsNotice } from './rightsCompletion';
+import { isNseDividendToCheck, type DividendHold } from '../legacy/corporateActionDividendHold';
 
 export type GuidedAction =
   | 'CHECK_PRICE_COVERAGE'
@@ -44,6 +45,8 @@ export interface GuidedException {
 
 export interface GuidedContext {
   ready?: boolean;
+  /** Why the last Load & Validate refused this dividend. */
+  dividendHold?: DividendHold | null;
   /** Adjusted-file coverage for this instrument, when it was looked up. */
   coverage?: Pick<AdjustedEodCoverage, 'state' | 'reason'> | null;
 }
@@ -173,6 +176,28 @@ export function guidedException(row: CorporateActionImportRow, context: GuidedCo
     };
   }
 
+  // The approval rules decide an NSE dividend. The identity and price-window
+  // checks below are stricter and for review only, so they do not explain it.
+  if (isNseDividendToCheck(row)) {
+    if (row.instrumentIsActive === false && !row.verifiedAdjustmentTarget) {
+      return {
+        ...base, situation: 'DIVIDEND_POLICY',
+        title: `${who} is delisted or inactive.`,
+        blocker: 'Dividends of companies that are no longer active stay on hold.',
+        nextStep: 'Nothing to do.',
+        actions: ['VIEW_OFFICIAL_EVIDENCE'],
+      };
+    }
+    const refused = context.dividendHold;
+    return {
+      ...base, situation: 'DIVIDEND_EVIDENCE',
+      title: refused ? `This dividend of ${who} cannot be approved now.` : `This dividend of ${who} has not been checked yet.`,
+      blocker: refused ? refused.label.replace(/^Dividend on hold: (.)/, (_, first: string) => first.toUpperCase()) : null,
+      nextStep: refused ? refused.nextStep : 'Run Load & Validate. It checks the company, the NSE record, the amount and the prices.',
+      actions: refused?.waiting ? ['CHECK_PRICE_COVERAGE', 'VIEW_OFFICIAL_EVIDENCE'] : ['VIEW_OFFICIAL_EVIDENCE'],
+    };
+  }
+
   const window = row.eventPriceWindow;
   if (window && ['CONFLICTING_QUOTATION_EVIDENCE', 'MULTIPLE_POSSIBLE_OWNERS'].includes(window.status)) {
     return {
@@ -283,8 +308,8 @@ export function guidedException(row: CorporateActionImportRow, context: GuidedCo
     return {
       ...base, situation: policyOnly ? 'DIVIDEND_POLICY' : 'DIVIDEND_EVIDENCE',
       title: policyOnly || dividend.label === 'NEEDS_EVIDENCE'
-        ? 'Dividend approval is deferred under the current policy.'
-        : dividend.explanation || 'Dividend approval is deferred under the current policy.',
+        ? 'This dividend stays on hold.'
+        : dividend.explanation || 'This dividend stays on hold.',
       blocker: policyOnly ? dividend.policyReason : (dividend.checks.find(check => !check.passed)?.detail ?? dividend.explanation),
       nextStep: dividend.nextAction,
       actions: ['VIEW_OFFICIAL_EVIDENCE', 'RETRY_VERIFICATION'],
@@ -293,9 +318,9 @@ export function guidedException(row: CorporateActionImportRow, context: GuidedCo
   if (decision?.primaryReason === 'B1_DEFERRED') {
     return {
       ...base, situation: 'DIVIDEND_POLICY',
-      title: 'Dividend approval is deferred under the current policy.',
-      blocker: 'The B1 policy defers pending dividends.',
-      nextStep: 'View policy and last check. Retry verification to see the dividend review.',
+      title: 'This dividend stays on hold.',
+      blocker: `${deferredCorporateActionReason(row).replace(/^Dividend on hold: (.)/, (_, first: string) => first.toUpperCase())}.`,
+      nextStep: 'Nothing to do. Retry verification to see the dividend review.',
       actions: ['RETRY_VERIFICATION', 'VIEW_OFFICIAL_EVIDENCE'],
     };
   }

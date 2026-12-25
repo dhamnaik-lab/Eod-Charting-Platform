@@ -126,7 +126,7 @@ export function FAQDialog() {
         <Section title="Corporate Actions">
           <Item
             question="How do I review official actions in India Edition?"
-            answer="Open the intended database and choose Database → Corporate Actions / Identity. Fetch Data collects official records for the chosen exchange and dates. Load & Validate checks outstanding NSE and BSE records across all dates. Pending dividend eligibility is deferred by policy even if local prices are available. Use Show all and Details to inspect evidence. Approve Ready submits only after you confirm the listed actions."
+            answer="Open the intended database and choose Database → Corporate Actions / Identity. Fetch Data collects official records for the chosen exchange and dates. Load & Validate checks outstanding NSE and BSE records across all dates. NSE dividends that pass the approval rules become Ready. BSE dividends and refused ones stay under Deferred with the reason. Use Show all and Details to inspect evidence. Approve Ready submits only after you confirm the listed actions."
           />
           <Item
             question="What if matching or price checks need evidence?"

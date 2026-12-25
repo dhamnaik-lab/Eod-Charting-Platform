@@ -45,8 +45,21 @@ describe('Later is display/readiness only', () => {
   });
 
   it('shows factual reasons and preserves recorded evidence blockers', () => {
-    expect(deferredCorporateActionReason(row('DIVIDEND'))).toContain('Deferred by policy — not checked in this run');
-    expect(deferredCorporateActionReason(row('DIVIDEND'), 'Awaiting official source evidence')).toContain('Deferred by policy');
+    expect(deferredCorporateActionReason(row('DIVIDEND'))).toBe('Dividend on hold: not checked in this run');
+    expect(deferredCorporateActionReason(row('DIVIDEND'), 'Awaiting official source evidence'))
+      .toBe('Dividend on hold: not checked in this run. Recorded evidence: Awaiting official source evidence');
+    const nse = { exchange: 'NSE', source: 'NSE_API' } as const;
+    for (const [extra, reason] of [
+      [{ exchange: 'BSE', source: 'BSE_API' }, 'BSE dividends cannot be approved yet'],
+      [{ ...nse, instrumentIsActive: false }, 'delisted or inactive company'],
+      [{ ...nse, parseStatus: 'NEEDS_REVIEW' }, 'the notice states no clear cash amount'],
+      [{ ...nse, reviewStatus: 'UNRESOLVED' }, 'not matched to a local company'],
+      [{ ...nse, reviewStatus: 'PENDING_ISIN_MISMATCH' }, 'not matched to a local company'],
+    ] as Array<[Partial<CorporateActionImportRow>, string]>) {
+      const held = row('DIVIDEND', 'Dividend Rs 2 Per Share', extra);
+      expect(isLaterCorporateAction(held), reason).toBe(true);
+      expect(deferredCorporateActionReason(held)).toBe(`Dividend on hold: ${reason}`);
+    }
     expect(deferredCorporateActionReason(row('RIGHTS'))).toContain('official ratio and issue price still needed');
     expect(deferredCorporateActionReason(row('DEMERGER'))).toContain('verified event-specific adjustment basis');
     expect(deferredCorporateActionReason(row('BONUS', '', {instrumentIsActive:false}))).toBe('Delisted or inactive symbol');
@@ -104,8 +117,23 @@ describe('Later is display/readiness only', () => {
     expect(isLaterCorporateAction(row('RIGHTS', '', { approvedCorporateActionId: 9 }))).toBe(false);
     expect(isLaterCorporateAction(row('OTHER', 'AGM', { reviewStatus: 'CLOSED_INFORMATIONAL', instrumentIsActive: false }))).toBe(false);
   });
-  it('defers automatic R1 without changing manual prepared-scope admission or mutating the queue', async () => {
-    const dividend = row('DIVIDEND', 'Dividend Rs 2 Per Share');
+  it('checks only parsed, pending NSE dividends of the NSE Fetch', async () => {
+    const nse = { exchange: 'NSE', source: 'NSE_API' } as const;
+    const rows = [
+      row('DIVIDEND', 'Dividend Rs 2 Per Share', { id: 1, ...nse }),
+      row('DIVIDEND', 'Dividend Rs 2 Per Share', { id: 2, exchange: 'BSE', source: 'BSE_API' }),
+      row('DIVIDEND', 'Dividend Rs 2 Per Share', { id: 3, ...nse, source: 'MANUAL' }),
+      row('DIVIDEND', 'Dividend 20%', { id: 4, ...nse, parseStatus: 'NEEDS_REVIEW' }),
+      row('DIVIDEND', 'Dividend Rs 2 Per Share', { id: 5, ...nse, reviewStatus: 'UNRESOLVED' }),
+      row('DIVIDEND', 'Dividend Rs 2 Per Share', { id: 6, ...nse, instrumentIsActive: false }),
+    ];
+    expect(rows.filter(item => !isLaterCorporateAction(item)).map(item => item.id)).toEqual([1]);
+    const built = await buildCorporateActionDividendPreparedScope({ rows: immediateCorporateActionValidationRows(rows),
+      cycle: { generation: 1, expectedDatabasePath: 'fixture' }, currentGeneration: 1, currentDatabasePath: 'fixture', complete: true });
+    expect(built.status === 'READY' && built.scope.importIds).toEqual([1]);
+  });
+  it('keeps BSE dividends out of the automatic check without changing manual prepared-scope admission or mutating the queue', async () => {
+    const dividend = row('DIVIDEND', 'Dividend Rs 2 Per Share', { exchange: 'BSE', source: 'BSE_API' });
     const split = row('SPLIT', 'Split 10 to 1', { id: 2 });
     const rows = [dividend, split];
     const current = { cycle: { generation: 1, expectedDatabasePath: 'fixture' }, currentGeneration: 1, currentDatabasePath: 'fixture', complete: true };
