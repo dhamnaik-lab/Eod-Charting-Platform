@@ -25,7 +25,7 @@ pub mod ipc;
 pub mod job;
 pub mod numeric_history;
 pub mod patterns;
-mod preset_signals;
+pub(crate) mod preset_signals;
 pub mod reader;
 pub mod scan;
 pub mod universe;

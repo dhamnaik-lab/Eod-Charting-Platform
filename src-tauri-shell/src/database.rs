@@ -66,6 +66,7 @@ pub mod intraday_scan;
 pub mod intraday_scan_candles;
 mod intraday_scan_command;
 pub mod intraday_scan_rules;
+pub mod intraday_scan_signals;
 mod intraday_settings_command;
 pub mod intraday_settings_store;
 pub mod intraday_store;

@@ -33,13 +33,13 @@ Step 1 of the [Broker design](../plans/2026-12-25_IST_BROKER_SECTION_DESIGN.md),
 
 Backups, in this worktree's `backups`: `pre_opencode_changes_20261225_112856_broker_step1_builtins`, `pre_opencode_changes_20261225_113100_broker_step1_added_scope`, `pre_opencode_changes_20261225_113246_broker_step1_file_inventory` and `pre_opencode_changes_20261225_114425_broker_step1_lean_repair`.
 
-## Checks, on Windows
+## Checks
 
 - Typecheck of the renderer: PASS. The first two runs stopped because the PC was out of memory. The same check on one thread passed.
 - Whole renderer test suite: 4,270 tests pass, 1 skipped.
 - The app without the India plugins compiles, tests included, with no warning: PASS, after the repair below.
 - `rustfmt --check` on the changed Rust file: PASS.
-- **Not run: the Rust tests of the price reader.** The test program of the normal version could not be built. The compiler ran out of memory twice, the second time with one job and less debug information. At the lowest point the PC had 121 MB left for all programs, so it was not tried again. These tests, and the compile of the normal version, still have to pass. GitHub runs them for a pull request.
+- Rust tests and the compile of the normal version: PASS on GitHub, for the commit `ee18a278` of PR #368. 1,965 tests passed and none failed, among them 44 of the price reader and 25 of the adjusted store. The new check without the India plugins passed there too. On the PC, the test program could not be built, because the compiler ran out of memory twice.
 - Not run: a build, and the application.
 
 New tests cover the default and the saved choice of Gann, the reserved ids, the list of plugins, the watchlist service with a plugin that starts, stops and fails, and that no file outside `src/plugins` imports an India plugin.

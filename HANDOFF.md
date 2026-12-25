@@ -1,11 +1,20 @@
+## Scanner: signals and free time frames on intraday bars — 25 December 2026 IST
+
+- **Resume point:** part 7c, step 2, and time frames of the user's choice. On the branch `claude/scanner-intraday-signals-timeframes`, from `main @ 7fb1d150`, in [PR #369](https://github.com/dhamnaik-lab/Eod-Charting-Platform/pull/369), not merged when this was written. Full details: [change record](docs/changes/2026-12-25_IST_SCN_INTRADAY_SIGNALS_TIME_FRAMES.md) and [plan](docs/plans/2026-12-24_IST_SCANNER_REMAINING_WORK_PLAN.md).
+- **Changed:** the Scanner's section Intraday scans any time frame from 1m to 4h, not only 5m and 15m, and can look for the four ready-made signals of the Daily Scan, stored, live and for alerts. Candles and signals look at exactly 300 bars before the day, up to 400 days back.
+- **Affected paths:** new `src-tauri-shell/src/database/intraday_scan_signals.rs`; `src-tauri-shell/src/database/intraday_scan.rs` and `intraday_scan_candles.rs`, `src-tauri-shell/src/native_scanner/preset_signals.rs`, `src/features/scanner/intradayScan.ts`, `src/features/alerts/intradayAlerts.ts`, `src/components/ScannerIntradaySection.tsx`, `IntradayRuleChoice.tsx`, `src/types/desktop.ts` and their tests.
+- **Checks:** 43 focused Rust tests PASS, 5 of them new. `rustfmt --check` PASS. Renderer typecheck PASS; whole renderer suite PASS (4,277 tests pass, 1 skipped, 5 of them new). Not tested in the application.
+- **Backup (in the worktree `.claude/worktrees/scanner-target-symbols-ui-1648bc/backups`):** `pre_opencode_changes_20261225_114421_scanner_intraday_signals_timeframes`.
+- **Remaining:** merge PR #369 on the owner's word, a rebuild by the owner, the checks in this record and in the one of the candles, then step 3 (own signal rules).
+
 ## Broker section: step 1, Scanner and Gann built in — 25 December 2026 IST
 
 - **Resume point:** the [design](docs/plans/2026-12-25_IST_BROKER_SECTION_DESIGN.md) of the Broker section is approved by the owner (25 December 2026). Step 1 of its seven steps is on the branch `claude/review-discussion-3b46c7`, in [PR #368](https://github.com/dhamnaik-lab/Eod-Charting-Platform/pull/368), not merged when this was written. Full details: [change record](docs/changes/2026-12-25_IST_BUILTIN_SCANNER_GANN_AND_CORE_BOUNDARY.md).
 - **Changed:** the Scanner and Gann are no longer registered as plugins. The watchlist code of the core does not import from the Bhavcopy plugin any more. A new GitHub check compiles the app without the India plugins; that was broken since PR #312 (22 December) and is repaired. No broker code yet.
 - **Affected paths:** new `src/features/watchlists/watchlistImportService.ts`; `src/plugins/registry.ts`, `src/plugins/scanner/scannerPlugin.ts`, `src/plugins/analysis/gannPriceTime/gannPlugin.ts`, `src/plugins/india-bhavcopy/`, `src/components/` (`SettingsDialog.tsx`, `ChartCanvas.tsx`), `src/features/watchlists/`, `src/features/scanner/catalog.ts`, `src/store/`, `.github/workflows/rust-cargo-ci.yml`, `src-tauri-shell/src/database/eod_data/read_time_mapping.rs` and tests.
-- **Checks:** typecheck PASS; whole renderer suite PASS (4,270 tests, 1 skipped). The app without the India plugins compiles again, tests included, PASS; Rustfmt PASS. **Not run:** the Rust tests of the price reader, because the PC ran out of memory while building them. GitHub runs them for a pull request.
+- **Checks:** typecheck PASS; whole renderer suite PASS (4,270 tests, 1 skipped). The app without the India plugins compiles again, tests included, PASS; Rustfmt PASS. The whole Rust suite with the price reader tests passed on GitHub for `ee18a278` (1,965 tests); it could not be built on the PC for lack of memory.
 - **Backups (in this worktree's `backups`):** `pre_opencode_changes_20261225_112856_broker_step1_builtins`, `pre_opencode_changes_20261225_113100_broker_step1_added_scope`, `pre_opencode_changes_20261225_113246_broker_step1_file_inventory` and `pre_opencode_changes_20261225_114425_broker_step1_lean_repair`.
-- **Remaining:** the checks of PR #368, which run the Rust tests, the merge on the owner's word, a rebuild by the owner, and the five checks in the change record. Then step 2, on the owner's word.
+- **Remaining:** the merge on the owner's word, a rebuild by the owner, and the five checks in the change record. Then step 2, on the owner's word.
 - **Left for later by the owner (25 December 2026):** the open items of the adjusted `.eod` store. Found while reading the actual database: NSE `DTIL` is linked to `DVL`, `CARYSIL` is saved under its old symbol `ACRYSIL`, BSE `TIL` is blocked, and about 3,900 inactive instruments have no adjusted file.
 
 ## Corporate Actions: NSE dividends can become Ready again — 25 December 2026 IST
@@ -42,12 +51,12 @@
 
 ## Scanner: candle patterns on intraday bars — 25 December 2026 IST
 
-- **Resume point:** part 7c, step 1. On the branch `claude/scanner-intraday-candles`, from `main @ 93a2748d`, in [PR #366](https://github.com/dhamnaik-lab/Eod-Charting-Platform/pull/366), not merged when this was written. Full details: [change record](docs/changes/2026-12-25_IST_SCN_INTRADAY_CANDLES.md) and [plan](docs/plans/2026-12-24_IST_SCANNER_REMAINING_WORK_PLAN.md).
+- **Resume point:** part 7c, step 1. On the branch `claude/scanner-intraday-candles`, from `main @ 93a2748d`, in [PR #366](https://github.com/dhamnaik-lab/Eod-Charting-Platform/pull/366), merged on `main @ 7fb1d150`, 25 December 2026. Full details: [change record](docs/changes/2026-12-25_IST_SCN_INTRADAY_CANDLES.md) and [plan](docs/plans/2026-12-24_IST_SCANNER_REMAINING_WORK_PLAN.md).
 - **Changed:** the 44 candle patterns of the chart can be chosen in the Scanner's section Intraday, for a stored scan, a live scan and alerts. All start switched off. Such a scan also reads 300 bars before the day. One report holds at most 50,000 matches.
 - **Affected paths:** new `src-tauri-shell/src/database/intraday_scan_candles.rs` and `src/components/IntradayRuleChoice.tsx`; `src-tauri-shell/src/database/intraday_scan.rs` and `live_scan.rs`, `src/features/scanner/intradayScan.ts`, `src/features/alerts/intradayAlerts.ts`, `src/components/ScannerIntradaySection.tsx`, `IntradayAlertsPanel.tsx`, `src/types/desktop.ts` and their tests.
 - **Checks:** 31 focused Rust tests of the intraday and live scan PASS, 6 of them new. `rustfmt --check` PASS. Renderer typecheck PASS; whole renderer suite PASS (4,272 tests pass, 1 skipped, 6 of them new). A scan of 500 made-up symbols took 14 seconds with and without candles, in an unoptimized test build. Not tested in the application.
 - **Backups (in the worktree `.claude/worktrees/scanner-target-symbols-ui-1648bc/backups`):** `pre_opencode_changes_20261225_101506_scanner_intraday_candles` and `pre_opencode_changes_20261225_102206_scanner_intraday_candles_docs`.
-- **Remaining:** merge PR #366 on the owner's word, a rebuild by the owner, the four checks in the change record, then step 2 (ready-made signals) and step 3 (own signal rules).
+- **Remaining:** a rebuild by the owner and the four checks in the change record. Step 2 is in the section above.
 
 ## Charts: undo and redo for drawings and indicators — 24 December 2026 IST
 

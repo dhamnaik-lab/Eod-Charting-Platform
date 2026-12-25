@@ -16,7 +16,7 @@ const MINUTE = 60_000_000;
 const START = Date.UTC(2026, 9, 1, 4, 45) * 1_000;
 const ON: IntradayAlertSettings = { ...DEFAULT_INTRADAY_ALERT_SETTINGS, enabled: true };
 const RUNNING: LiveScanState = {
-  ...EMPTY_INTRADAY_SCAN.live, status: 'running', rules: ON.rules, latest: { timeFrame: '15m' } as LiveScanPass,
+  ...EMPTY_INTRADAY_SCAN.live, status: 'running', rules: ON.rules, latest: { timeFrame: '15m' } as Partial<LiveScanPass> as LiveScanPass,
 };
 
 function alert(part: Partial<IntradayAlert> = {}): IntradayAlert {
@@ -53,6 +53,7 @@ describe('the alerts view', () => {
     // Four rules and "All symbols of the feed".
     expect(checked(html)).toBe(5);
     expect(html).toContain('Candles: 0 of 44 chosen');
+    expect(html).toContain('Signals: 0 of 4 chosen');
     expect(html).not.toContain('Mine');
     expect(html).toMatch(/<button[^>]*disabled=""[^>]*>Clear</);
   });

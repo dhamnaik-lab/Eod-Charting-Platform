@@ -6,13 +6,18 @@ import {
   INTRADAY_CANDLE_RULES,
   INTRADAY_SCAN_LIMITS,
   INTRADAY_SCAN_RULES,
+  INTRADAY_SCAN_TIME_FRAMES,
+  INTRADAY_SIGNAL_RULES,
   intradayBarText,
   intradayExchangesText,
   intradayRuleLabel,
   intradayScanInput,
+  intradayScanMinutes,
+  intradayScanTimeFrameOf,
   intradayScanWarnings,
   intradayWarningsText,
   normalizeIntradayScanSettings,
+  normalizeIntradayScanTimeFrame,
   sharedTimeZoneText,
   sortIntradayRows,
 } from '@/features/scanner/intradayScan';
@@ -53,6 +58,19 @@ describe('the rules', () => {
     expect(DEFAULT_INTRADAY_SCAN_SETTINGS.rules.filter((id) => id.startsWith('candle_'))).toEqual([]);
   });
 
+  it('of signals are the ready-made ones of the backend, in its order, and start switched off', () => {
+    const rust = readFileSync(resolve(process.cwd(), 'src-tauri-shell/src/database/intraday_scan_signals.rs'), 'utf8');
+    const ids = [...rust.matchAll(/Self::\w+ => "(signal_\w+)"/g)].map((found) => found[1]);
+    expect(INTRADAY_SIGNAL_RULES.map((rule) => rule.id)).toEqual(ids);
+    expect(INTRADAY_SIGNAL_RULES.map((rule) => rule.label)).toEqual([
+      'Golden Cross (MA Cross Above)', 'Death Cross (MA Cross Below)', 'RSI Oversold Bounce (> 30)', 'RSI Overbought Drop (< 70)',
+    ]);
+    expect(INTRADAY_SIGNAL_RULES[0]!.hint).toContain('EMA 20 goes above SMA 50');
+    expect(DEFAULT_INTRADAY_SCAN_SETTINGS.rules.filter((id) => id.startsWith('signal_'))).toEqual([]);
+    expect(normalizeIntradayScanSettings({ rules: ['signal_death_cross', 'signal_active_custom_rules', 'candle_doji'] }).rules)
+      .toEqual(['candle_doji', 'signal_death_cross']);
+  });
+
   it('are named, and so is the note about all candles', () => {
     expect(intradayRuleLabel('candle_engulfing_bullish')).toBe('Engulfing - Bullish');
     expect(intradayRuleLabel('intraday_day_high')).toBe('Day high');
@@ -70,6 +88,28 @@ describe('the rules', () => {
     const scan = readFileSync(resolve(process.cwd(), 'src-tauri-shell/src/database/intraday_scan.rs'), 'utf8');
     expect(scan).toContain(`MAX_WITHIN_BARS: u32 = ${withinBars.max};`);
     expect(DEFAULT_INTRADAY_SCAN_SETTINGS).toMatchObject({ openingRangeMinutes: 15, volumeFactorPercent: 200, volumeAverageBars: 10, withinBars: null });
+  });
+});
+
+describe('the time frame', () => {
+  it('is any number of minutes up to four hours, in one form', () => {
+    expect([1, 7, 45, 60, 90, 120, 240].map(intradayScanTimeFrameOf)).toEqual(['1m', '7m', '45m', '1h', '90m', '2h', '4h']);
+    expect([0, 241, 2.5, NaN].map(intradayScanTimeFrameOf)).toEqual([null, null, null, null]);
+    expect(['5m', '60m', '4h', '240m'].map(normalizeIntradayScanTimeFrame)).toEqual(['5m', '1h', '4h', '4h']);
+    expect(['30s', '100t', '10r', 'D', '5h', '241m', '', 5, null].map(normalizeIntradayScanTimeFrame)).toEqual(Array(9).fill(null));
+    expect((['1m', '90m', '1h', '4h'] as const).map(intradayScanMinutes)).toEqual([1, 90, 60, 240]);
+    const scan = readFileSync(resolve(process.cwd(), 'src-tauri-shell/src/database/intraday_scan.rs'), 'utf8');
+    expect(scan).toContain(`MAX_INTRADAY_SCAN_MINUTES: u32 = ${INTRADAY_SCAN_LIMITS.minutes.max};`);
+  });
+
+  it("offers the minutes and hours of the chart's menu", () => {
+    expect(INTRADAY_SCAN_TIME_FRAMES).toEqual(['1m', '2m', '3m', '5m', '10m', '15m', '30m', '45m', '1h', '2h', '3h', '4h']);
+  });
+
+  it('is saved, and an unknown one becomes the default', () => {
+    expect(normalizeIntradayScanSettings({ timeFrame: '7m' }).timeFrame).toBe('7m');
+    expect(normalizeIntradayScanSettings({ timeFrame: '60m' }).timeFrame).toBe('1h');
+    expect(normalizeIntradayScanSettings({ timeFrame: '30s' }).timeFrame).toBe('5m');
   });
 });
 
@@ -108,7 +148,7 @@ describe('saved settings', () => {
 
   it('replace only what is not valid', () => {
     expect(normalizeIntradayScanSettings({
-      mode: 'other', timeFrame: '1h', symbols: 5, watchlistIds: [3, 3, -1, 'x'], rules: ['intraday_volume_spike', 'gone', 'intraday_day_low'],
+      mode: 'other', timeFrame: '30s', symbols: 5, watchlistIds: [3, 3, -1, 'x'], rules: ['intraday_volume_spike', 'gone', 'intraday_day_low'],
       withinBars: 289, openingRangeMinutes: 0, volumeFactorPercent: 150, volumeAverageBars: 2.5,
     })).toEqual({
       ...DEFAULT_INTRADAY_SCAN_SETTINGS, watchlistIds: [3], rules: ['intraday_day_low', 'intraday_volume_spike'], volumeFactorPercent: 150,

@@ -78,7 +78,7 @@ pub(super) fn chart_sma_pair(bars: &[NativeBar], period: usize) -> Option<(f64, 
     Some((previous_sum? / period as f64, sum / period as f64))
 }
 
-pub(super) fn compare_chart_rsi(value: f64, threshold: f64) -> Option<Ordering> {
+pub(crate) fn compare_chart_rsi(value: f64, threshold: f64) -> Option<Ordering> {
     // For the fixed 30 and 70 thresholds, their decimal half-cent boundaries
     // are not representable as f64. Rust and JS tie rules give the same ordering.
     let rounded = format!("{value:.2}").parse::<f64>().ok()?;
@@ -154,7 +154,7 @@ fn definition(id: &str) -> Option<&'static Preset> {
     PRESETS.iter().find(|preset| preset.scanner_id == id)
 }
 
-pub(super) fn supported_ids() -> impl Iterator<Item = &'static str> {
+pub(crate) fn supported_ids() -> impl Iterator<Item = &'static str> {
     PRESETS.iter().map(|preset| preset.scanner_id)
 }
 
@@ -241,7 +241,7 @@ pub(super) fn validate_request(
 }
 
 /// Evaluate the preset-specific indicators on the exact window loaded by the caller.
-pub(super) fn evaluate(
+pub(crate) fn evaluate(
     id: &str,
     target: &ScanTarget,
     bars: &[NativeBar],

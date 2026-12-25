@@ -6,10 +6,13 @@
 // written in the market time zone of the Intraday settings.
 
 import { CANDLESTICK_PATTERN_DEFINITIONS, type PatternCategory } from '@/engine/candlestick/definitions';
+import { buildChartTimeframeGroups } from '@/features/charts/chartTimeFrameMenu';
 import { formatUtcOffset } from '@/features/intraday/intradaySettings';
+import { createTimeFrame, formatTimeFrame, normalizeTimeFrame, parseTimeFrame } from '@/features/intraday/timeFrame';
 import { intradayDisplayDate } from '@/features/intraday/intradayChartView';
 import type { GroupedScanWarnings, ScanWarningGroup } from '@/features/scanner/scanWarnings';
 import { toCandlestickScannerId } from '@/plugins/scanner/candlestickScanners';
+import { ACTIVE_CUSTOM_SIGNAL_SCANNER_ID, signalScannerDefinitions } from '@/plugins/scanner/signalScanners';
 import type {
   InstrumentKey,
   IntradayScanExchange,
@@ -61,10 +64,23 @@ export const INTRADAY_CANDLE_RULES: readonly IntradayCandleInfo[] = CANDLESTICK_
   frequent: FREQUENT_CANDLES.has(pattern.id),
 }));
 
-const ALL_RULE_IDS: readonly string[] = [...INTRADAY_SCAN_RULES, ...INTRADAY_CANDLE_RULES].map((rule) => rule.id);
+const SIGNAL_HINTS: Readonly<Record<string, string>> = {
+  signal_golden_cross: 'EMA 20 goes above SMA 50. The level is the price of SMA 50.',
+  signal_death_cross: 'EMA 20 goes below SMA 50. The level is the price of SMA 50.',
+  signal_rsi_oversold_bounce: 'RSI 14 goes back above 30.',
+  signal_rsi_overbought_drop: 'RSI 14 goes back below 70.',
+};
+
+/** The ready-made signals of the daily Scanner, in its order. All start switched off. */
+export const INTRADAY_SIGNAL_RULES: readonly IntradayRuleInfo[] = signalScannerDefinitions
+  .filter(({ id }) => id !== ACTIVE_CUSTOM_SIGNAL_SCANNER_ID)
+  .map(({ id, name, logicText }) => ({ id, label: name, hint: SIGNAL_HINTS[id] ?? logicText }));
+
+const ALL_RULES: readonly IntradayRuleInfo[] = [...INTRADAY_SCAN_RULES, ...INTRADAY_CANDLE_RULES, ...INTRADAY_SIGNAL_RULES];
+const ALL_RULE_IDS: readonly string[] = ALL_RULES.map((rule) => rule.id);
 
 const RULE_LABELS: ReadonlyMap<string, string> = new Map([
-  ...[...INTRADAY_SCAN_RULES, ...INTRADAY_CANDLE_RULES].map((rule) => [rule.id, rule.label] as const),
+  ...ALL_RULES.map((rule) => [rule.id, rule.label] as const),
   // What the backend files a note about every candle pattern under.
   ['candle_patterns', 'Candles'],
 ]);
@@ -78,20 +94,43 @@ export function knownIntradayRules(ruleIds: readonly unknown[]): string[] {
   return ALL_RULE_IDS.filter((id) => ruleIds.includes(id));
 }
 
-export const INTRADAY_SCAN_TIME_FRAMES: readonly IntradayScanTimeFrame[] = ['5m', '15m'];
 
 export interface NumberLimits {
   min: number;
   max: number;
 }
 
-/** The limits the backend checks (`RuleSettings::validate` and `MAX_WITHIN_BARS`). */
+/** The limits the backend checks (`RuleSettings::validate`, `MAX_WITHIN_BARS` and `MAX_INTRADAY_SCAN_MINUTES`). */
 export const INTRADAY_SCAN_LIMITS = {
+  minutes: { min: 1, max: 240 },
   openingRangeMinutes: { min: 1, max: 240 },
   volumeFactorPercent: { min: 110, max: 10_000 },
   volumeAverageBars: { min: 2, max: 100 },
   withinBars: { min: 1, max: 288 },
 } as const satisfies Record<string, NumberLimits>;
+
+/** The time frame of bars of this many minutes, in the one form the app saves. Null outside the limits. */
+export function intradayScanTimeFrameOf(minutes: number): IntradayScanTimeFrame | null {
+  const timeFrame = isWithinLimits(minutes, INTRADAY_SCAN_LIMITS.minutes) ? createTimeFrame(minutes, 'minute') : null;
+  return timeFrame ? (formatTimeFrame(normalizeTimeFrame(timeFrame)) as IntradayScanTimeFrame) : null;
+}
+
+/** A saved or typed time frame in that form, or null when a scan does not read it. */
+export function normalizeIntradayScanTimeFrame(value: unknown): IntradayScanTimeFrame | null {
+  const timeFrame = typeof value === 'string' ? parseTimeFrame(value) : null;
+  if (timeFrame?.unit === 'minute') return intradayScanTimeFrameOf(timeFrame.count);
+  return timeFrame?.unit === 'hour' ? intradayScanTimeFrameOf(timeFrame.count * 60) : null;
+}
+
+export function intradayScanMinutes(timeFrame: IntradayScanTimeFrame): number {
+  return Number.parseInt(timeFrame, 10) * (timeFrame.endsWith('h') ? 60 : 1);
+}
+
+/** The minutes and hours of the chart's menu. Any other number of minutes can be typed. */
+export const INTRADAY_SCAN_TIME_FRAMES: readonly IntradayScanTimeFrame[] = buildChartTimeframeGroups([])
+  .filter((group) => group.id === 'minutes' || group.id === 'hours')
+  .flatMap((group) => group.entries)
+  .flatMap((entry) => normalizeIntradayScanTimeFrame(entry) ?? []);
 
 export type IntradayScanMode = 'stored' | 'live';
 export type IntradayScanSymbols = 'all' | 'active-chart' | 'watchlists';
@@ -142,7 +181,7 @@ export function normalizeIntradayScanSettings(value: unknown): IntradayScanSetti
   const savedRules = saved.rules;
   return {
     mode: oneOf(saved.mode, ['stored', 'live'], defaults.mode),
-    timeFrame: oneOf(saved.timeFrame, INTRADAY_SCAN_TIME_FRAMES, defaults.timeFrame),
+    timeFrame: normalizeIntradayScanTimeFrame(saved.timeFrame) ?? defaults.timeFrame,
     symbols: oneOf(saved.symbols, ['all', 'active-chart', 'watchlists'], defaults.symbols),
     watchlistIds: Array.isArray(saved.watchlistIds)
       ? [...new Set(saved.watchlistIds.filter((id): id is number => Number.isInteger(id) && id > 0))]
