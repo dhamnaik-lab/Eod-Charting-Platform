@@ -1,6 +1,6 @@
 # Scanner: own signal rules on intraday bars — 25 December 2026 IST
 
-On the branch `claude/scanner-own-signal-rules-0e0f2c`, from `main @ 4b8f79e2`, not committed when this was written. Part 7c, step 3, of the [plan](../plans/2026-12-24_IST_SCANNER_REMAINING_WORK_PLAN.md); the owner approved the design on 25 December 2026. Rust and TypeScript. Not tested in the application.
+On the branch `claude/scanner-own-signal-rules-0e0f2c`, from `main @ 4b8f79e2`, in [PR #373](https://github.com/dhamnaik-lab/Eod-Charting-Platform/pull/373), not merged when this was written. Part 7c, step 3, of the [plan](../plans/2026-12-24_IST_SCANNER_REMAINING_WORK_PLAN.md); the owner approved the [design](../plans/2026-12-25_IST_SCN_OWN_SIGNAL_RULES_DESIGN.md) on 25 December 2026. Rust and TypeScript. Not tested in the application.
 
 ## What it does
 
