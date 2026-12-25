@@ -1,3 +1,12 @@
+## Backtester — 25 December 2026 IST
+
+- **Completed:** the [design and build plan](docs/plans/2026-12-25_IST_BACKTESTER_PLAN.md), merged on `main @ dea533d3` ([PR #385](https://github.com/dhamnaik-lab/Eod-Charting-Platform/pull/385)). It replaces the short text of step 4.3 of the [corrected Advanced Charting plan](docs/plans/2026-12-24_1225_IST_ADVANCED_CHARTING_PLAN_CORRECTED.html). Two corrections came before it, in [PR #382](https://github.com/dhamnaik-lab/Eod-Charting-Platform/pull/382): the chart's Raw switch lasts only until the database is opened again, and the Custom Formula scan reads adjusted prices.
+- **Running:** nothing. Nothing of the Backtester is built.
+- **Next:**
+  1. The owner approves the plan and decides its points D1 to D9. D9 is the order in which further indicators are added to the engine.
+  2. Phase B1, the engine in Rust (flags, simulator, figures and the job), as a task of its own on a new branch from `main`, with the task prompt of section 0 of the plan.
+  3. Then B2 (window and chart marks), B3 (watchlists, a whole exchange, baselines) and B4 (patterns as an entry source). B5 to B10 each need a short design and the owner's approval first.
+
 ## Scanner: cleaner results (step 6a) — 25 December 2026 IST
 
 - **Completed:** step 5a, both parts, merged on `main @ e0fba49e` (PR #378 and [PR #381](https://github.com/dhamnaik-lab/Eod-Charting-Platform/pull/381)); see the change records of the [out-of-date prices](docs/changes/2026-12-25_IST_SCN_OUT_OF_DATE_PRICES.md) and of the [progress and step times](docs/changes/2026-12-25_IST_SCN_PROGRESS_AND_STEP_TIMES.md). Step 6a, part one, sort, CSV export and summary line ([change record](docs/changes/2026-12-25_IST_SCN_RESULTS_SORT_CSV_SUMMARY.md)), on the branch `claude/scanner-6a-sort-csv-summary`, in [PR #384](https://github.com/dhamnaik-lab/Eod-Charting-Platform/pull/384), not merged when this was written. None of them is tested in the application.
