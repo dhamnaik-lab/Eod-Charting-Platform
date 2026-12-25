@@ -79,7 +79,7 @@ Tested by Claude on 25 December 2026 on the **actual database** `EOD DATABASE` a
 | Charts: EVEREADY 3 August 355.65 → 353.15, EXPLEOSOL 30 July 906.60 → 796.60 with dividend adjustment on; the ex-date and adjustment off unchanged | PASS |
 | Factor in the approval confirmation | **FAIL**, "Price factor unknown". Fixed, see below |
 
-**The fault.** The confirmation did not get the values of the dividend check. It now shows the factor and the calculation, for example "Price factor 0.992971" and "(355.65 − 2.5) ÷ 355.65 · close of 2026-08-03" (`CorporateActionClassicWorkspace.tsx`, `CorporateActionHostDialog.tsx`, with a test). The saved values were right. The fix is not tested in the application yet.
+**The fault.** The confirmation did not get the values of the dividend check. It now shows the factor and the calculation, for example "Price factor 0.992971" and "(355.65 − 2.5) ÷ 355.65 · close of 2026-08-03" (`CorporateActionClassicWorkspace.tsx`, `CorporateActionHostDialog.tsx`, with a test). The saved values were right. The fix is merged on `main @ 36963f72` ([PR #370](https://github.com/dhamnaik-lab/Eod-Charting-Platform/pull/370)) and not tested in the application yet.
 
 **Take care with the Ready list.** It also held two BSE bonuses of 18 December 2026, SOBME and CHOICEIN. They were left out by the Types filter and are not approved.
 

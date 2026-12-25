@@ -1,6 +1,6 @@
 use chrono::NaiveDate;
 use rusqlite::{params, params_from_iter, types::Value, Connection, OptionalExtension};
-use std::collections::{HashMap, HashSet};
+use std::collections::{BTreeMap, HashMap, HashSet};
 use std::path::Path;
 use tauri::AppHandle;
 
@@ -1696,7 +1696,9 @@ fn build_readable_adjustment_actions(
         .collect::<Vec<_>>();
 
     let mut readable_actions = Vec::new();
-    let mut dividends_by_date: HashMap<String, Vec<CorporateActionRow>> = HashMap::new();
+    // Sorted, so dividends always apply oldest ex-date first. Multiplying the
+    // same factors in another order can change the last digit of the result.
+    let mut dividends_by_date: BTreeMap<String, Vec<CorporateActionRow>> = BTreeMap::new();
     for action in filtered_actions {
         if action.action_type == "DIVIDEND" {
             dividends_by_date
@@ -2679,6 +2681,43 @@ mod tests {
         assert_eq!(combined[0].close, full[0].close);
         let raw = apply_corporate_adjustments(rows.clone(), &actions, false, false).unwrap();
         assert_eq!(raw[0].close, 90.0);
+    }
+
+    #[test]
+    fn dividends_on_different_dates_always_apply_oldest_first() {
+        let rows = vec![phase5a_price_row("2013-01-01", 906.6)];
+        // Twelve ex-dates, given newest first, with a split among them.
+        let mut actions = (1..=12)
+            .rev()
+            .map(|year| CorporateActionRow {
+                effective_date: format!("{}-07-15", 2013 + year),
+                ..phase5a_dividend_action(year, year as f64, 100.0 / (100.0 - year as f64 * 0.7))
+            })
+            .collect::<Vec<_>>();
+        actions.insert(5, phase1_split_action(99, "2020-01-10", 5.0));
+
+        let ordered = build_readable_adjustment_actions(&rows, &actions, true, false).unwrap();
+        assert_eq!(ordered[0].action_type, "SPLIT");
+        let dates = ordered[1..]
+            .iter()
+            .map(|action| action.effective_date.clone())
+            .collect::<Vec<_>>();
+        let expected = (1..=12)
+            .map(|year| format!("{}-07-15", 2013 + year))
+            .collect::<Vec<_>>();
+        assert_eq!(dates, expected);
+
+        // The combined factor is the same to the last bit in every read.
+        let product = |list: &[CorporateActionRow]| {
+            list.iter()
+                .fold(1.0_f64, |total, action| total * action.factor)
+                .to_bits()
+        };
+        let first = product(&ordered);
+        for _ in 0..50 {
+            let again = build_readable_adjustment_actions(&rows, &actions, true, false).unwrap();
+            assert_eq!(product(&again), first);
+        }
     }
 
     #[test]
