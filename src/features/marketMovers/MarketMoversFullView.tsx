@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { useDailyMarketMovers } from './useDailyMarketMovers';
 import type { MarketMoversFilterSettings, NormalizedMoverRecord } from './marketMoversTypes';
 import {
@@ -34,7 +34,6 @@ export function MarketMoversFullView() {
   const [selectedKey, setSelectedKey] = useState<string | null>(null);
   const [showFilters, setShowFilters] = useState(false);
   const [draftSettings, setDraftSettings] = useState<MarketMoversFilterSettings>(settings);
-  const clickTimers = useRef(new Map<string, ReturnType<typeof setTimeout>>());
   const activeDatabasePath = useChartStore((state) => state.snapshot?.activeDatabasePath ?? null);
   const activeChartTabId = useChartStore((state) => state.activeChartTabId);
   const duplicateChartTab = useChartStore((state) => state.duplicateChartTab);
@@ -47,14 +46,6 @@ export function MarketMoversFullView() {
   const selectedExchangeValue = resolveMarketMoversExchangeSelection(
     availableExchanges,
     settings.exchange,
-  );
-
-  useEffect(
-    () => () => {
-      for (const timer of clickTimers.current.values()) clearTimeout(timer);
-      clickTimers.current.clear();
-    },
-    [],
   );
 
   useEffect(() => {
@@ -160,26 +151,11 @@ export function MarketMoversFullView() {
       .getState()
       .loadInstrument({ symbol: record.symbol, exchange: record.exchange });
   };
-  const scheduleOpen = (record: NormalizedMoverRecord) => {
-    const key = `${record.exchange}:${record.symbol}`;
-    setSelectedKey(key);
-    const existing = clickTimers.current.get(key);
-    if (existing) clearTimeout(existing);
-    clickTimers.current.set(
-      key,
-      setTimeout(() => {
-        clickTimers.current.delete(key);
-        openActive(record);
-      }, 220),
-    );
-  };
-  const openDouble = (record: NormalizedMoverRecord) => {
-    const key = `${record.exchange}:${record.symbol}`;
-    const existing = clickTimers.current.get(key);
-    if (existing) clearTimeout(existing);
-    clickTimers.current.delete(key);
-    setSelectedKey(key);
-    openNewTab(record);
+  // UX-13: opens at once. Ctrl or the middle button opens a new tab, where a double click did.
+  const openRecord = (record: NormalizedMoverRecord, inNewTab: boolean) => {
+    setSelectedKey(`${record.exchange}:${record.symbol}`);
+    if (inNewTab) openNewTab(record);
+    else openActive(record);
   };
 
   if (!snapshot && status === 'idle') {
@@ -336,8 +312,7 @@ export function MarketMoversFullView() {
           title="VOLUME SURGE"
           records={volumeSurge}
           selectedKey={selectedKey}
-          onClickRecord={scheduleOpen}
-          onDoubleClickRecord={openDouble}
+          onOpenRecord={openRecord}
         />
       ) : (
         <div
@@ -354,15 +329,13 @@ export function MarketMoversFullView() {
             title="TOP GAINERS"
             records={gainers}
             selectedKey={selectedKey}
-            onClickRecord={scheduleOpen}
-            onDoubleClickRecord={openDouble}
+            onOpenRecord={openRecord}
           />
           <ResultTable
             title="TOP LOSERS"
             records={losers}
             selectedKey={selectedKey}
-            onClickRecord={scheduleOpen}
-            onDoubleClickRecord={openDouble}
+            onOpenRecord={openRecord}
           />
         </div>
       )}
@@ -385,16 +358,14 @@ interface ResultTableProps {
   title: string;
   records: NormalizedMoverRecord[];
   selectedKey: string | null;
-  onClickRecord: (record: NormalizedMoverRecord) => void;
-  onDoubleClickRecord: (record: NormalizedMoverRecord) => void;
+  onOpenRecord: (record: NormalizedMoverRecord, inNewTab: boolean) => void;
 }
 
 function ResultTable({
   title,
   records,
   selectedKey,
-  onClickRecord,
-  onDoubleClickRecord,
+  onOpenRecord,
 }: ResultTableProps) {
   const compactHeaderStyle: React.CSSProperties = {
     ...marketMoversStyles.th,
@@ -473,8 +444,11 @@ function ResultTable({
                     cursor: 'pointer',
                     ...(selected ? marketMoversStyles.rowSelected : null),
                   }}
-                  onClick={() => onClickRecord(record)}
-                  onDoubleClick={() => onDoubleClickRecord(record)}
+                  title="Click to open, Ctrl+click for a new tab"
+                  onClick={(event) => onOpenRecord(record, event.ctrlKey || event.metaKey)}
+                  onAuxClick={(event) => {
+                    if (event.button === 1) onOpenRecord(record, true);
+                  }}
                 >
                   <td
                     style={{

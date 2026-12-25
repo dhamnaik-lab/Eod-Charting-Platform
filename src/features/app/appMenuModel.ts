@@ -62,6 +62,8 @@ export interface AppMenuBarState {
   ohlcvBarVisible: boolean;
   statusBarVisible: boolean;
   magnetEnabled: boolean;
+  /** UX-13: the tool that is picked now, ticked in the Draw menu. */
+  activeDrawingTool?: string;
   showSplitEvents: boolean;
   showBonusEvents: boolean;
   showDividendEvents: boolean;
@@ -344,6 +346,12 @@ export function buildAppMenuBar(
     { kind: 'command', id: 'draw-redo', label: 'Redo', command: 'menu:redoDrawing' },
     { kind: 'command', id: 'draw-clear', label: 'Clear Drawings', command: 'menu:clearDrawings' },
   ];
+
+  for (const item of drawItems) {
+    if (item.kind === 'command' && item.command === 'menu:setDrawingTool' && state.activeDrawingTool !== undefined) {
+      item.checked = item.payload === state.activeDrawingTool;
+    }
+  }
 
   const viewItems: AppMenuItem[] = [
     { kind: 'command', id: 'view-sidebar', label: 'Sidebar', command: 'menu:toggleSidebar', checked: state.sidebarVisible },

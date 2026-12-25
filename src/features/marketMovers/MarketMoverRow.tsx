@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useState } from 'react';
 import { formatNumberForExchange, formatPriceForExchange } from '@/plugins/exchangeProfiles';
 import type { NormalizedMoverRecord } from './marketMoversTypes';
 import { marketMoversStyles } from './marketMoversStyles';
@@ -25,31 +25,12 @@ export function MarketMoverRow({
   onContextMenu,
 }: MarketMoverRowProps) {
   const [hovered, setHovered] = useState(false);
-  const clickTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
-  useEffect(
-    () => () => {
-      if (clickTimer.current) clearTimeout(clickTimer.current);
-    },
-    [],
-  );
-
-  const handleClick = () => {
+  // UX-13: opens at once. Ctrl or the middle button opens a new tab, where a double click did.
+  const handleClick = (event: React.MouseEvent) => {
     onSelect(record);
-    if (clickTimer.current) clearTimeout(clickTimer.current);
-    clickTimer.current = setTimeout(() => {
-      clickTimer.current = null;
-      onOpenActive(record);
-    }, 220);
-  };
-
-  const handleDoubleClick = () => {
-    if (clickTimer.current) {
-      clearTimeout(clickTimer.current);
-      clickTimer.current = null;
-    }
-    onSelect(record);
-    onOpenNewTab(record);
+    if (event.ctrlKey || event.metaKey) onOpenNewTab(record);
+    else onOpenActive(record);
   };
 
   const positive = record.changePercent >= 0;
@@ -68,7 +49,13 @@ export function MarketMoverRow({
       onMouseEnter={() => setHovered(true)}
       onMouseLeave={() => setHovered(false)}
       onClick={handleClick}
-      onDoubleClick={handleDoubleClick}
+      onAuxClick={(event) => {
+        if (event.button !== 1) return;
+        event.preventDefault();
+        onSelect(record);
+        onOpenNewTab(record);
+      }}
+      title={`${record.exchange}:${record.symbol}. Click to open, Ctrl+click for a new tab.`}
       onContextMenu={(event) => {
         event.preventDefault();
         onSelect(record);
@@ -85,6 +72,22 @@ export function MarketMoverRow({
             >
               CA
             </span>
+          ) : null}
+          {hovered || selected ? (
+            <button
+              type="button"
+              tabIndex={-1}
+              style={marketMoversStyles.newTabButton}
+              title="Open in a new tab"
+              aria-label={`Open ${record.symbol} in a new tab`}
+              onClick={(event) => {
+                event.stopPropagation();
+                onSelect(record);
+                onOpenNewTab(record);
+              }}
+            >
+              +
+            </button>
           ) : null}
         </span>
         <span style={marketMoversStyles.exchangeText}>{record.exchange}</span>

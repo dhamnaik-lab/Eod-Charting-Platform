@@ -41,8 +41,8 @@ export function ChartDateBar({ tabId, timeframe, disabled, buttonStyle, runForCh
   };
 
   return (
-    <div className="eod-chart-dates" role="group" aria-label="Dates shown" style={groupStyle}>
-      <span className="eod-chart-date-ranges" style={groupStyle}>
+    <div className="eod-chart-dates" role="group" aria-label="Dates shown" style={sectionStyle}>
+      <span className="eod-chart-date-ranges" style={sectionStyle}>
         {chartDateRanges(timeframe).map((range) => (
           <button
             key={range}
@@ -98,6 +98,8 @@ export function ChartDateBar({ tabId, timeframe, disabled, buttonStyle, runForCh
   );
 }
 
+/** Whether it is shown is up to global.css, by the width of the chart. */
+const sectionStyle: CSSProperties = { alignItems: 'center', gap: 4, flex: '0 0 auto' };
 const groupStyle: CSSProperties = { display: 'inline-flex', alignItems: 'center', gap: 4, flex: '0 0 auto' };
 const iconStyle: CSSProperties = { display: 'block' };
 const dateInputStyle: CSSProperties = {

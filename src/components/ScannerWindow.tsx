@@ -2269,6 +2269,12 @@ export function ScannerWindow() {
     }
   };
 
+  /** UX-13: the chart shown stays as it is, and the result opens in a tab of its own. */
+  const handleShowInNewTab = (result: ScannerResult) => {
+    useChartStore.getState().createChartTab();
+    void handleShowOnChart(result);
+  };
+
   const handleShowPatternMap = () => {
     showScannerPatternMap(patternMapEntries);
     setStatus(
@@ -4032,9 +4038,21 @@ export function ScannerWindow() {
                                 <button
                                   type="button"
                                   style={linkButtonStyle}
-                                  onClick={() => void handleShowOnChart(result)}
+                                  title="Show on the chart. Ctrl+click opens a new tab."
+                                  onClick={(event) => {
+                                    if (event.ctrlKey || event.metaKey) handleShowInNewTab(result);
+                                    else void handleShowOnChart(result);
+                                  }}
                                 >
                                   Show
+                                </button>
+                                <button
+                                  type="button"
+                                  style={linkButtonStyle}
+                                  title="Show in a new chart tab"
+                                  onClick={() => handleShowInNewTab(result)}
+                                >
+                                  New tab
                                 </button>
                                 <ScannerWatchlistMenu
                                   instrument={{ exchange: result.exchange, symbol: result.symbol }}

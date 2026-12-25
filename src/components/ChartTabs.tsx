@@ -76,6 +76,14 @@ export function computeChartTabScrollStep(clientWidth: number): number {
   return Math.max(140, Math.round(clientWidth * 0.5));
 }
 
+/** UX-13: the place of a dragged tab: after each other tab whose middle the pointer has passed. */
+export function chartTabDropIndex(otherTabs: ReadonlyArray<{ left: number; width: number }>, pointerX: number): number {
+  return otherTabs.filter((tab) => tab.left + tab.width / 2 < pointerX).length;
+}
+
+/** The pointer moves this far before a press on a tab is a drag. */
+const TAB_DRAG_START_PX = 6;
+
 export interface ChartTabContextMenuAvailability {
   canCloseTab: boolean;
   canCloseOtherTabs: boolean;
@@ -113,6 +121,10 @@ export function ChartTabs() {
   const resetChartTab = useChartStore((state) => state.resetChartTab);
   const createChartTab = useChartStore((state) => state.createChartTab);
   const duplicateChartTab = useChartStore((state) => state.duplicateChartTab);
+  const moveChartTab = useChartStore((state) => state.moveChartTab);
+  const [draggedTabId, setDraggedTabId] = useState<string | null>(null);
+  const stopTabDrag = useRef<(() => void) | null>(null);
+  useEffect(() => () => stopTabDrag.current?.(), []);
   const canCloseChartTab = chartTabs.length > 1;
   const [contextMenu, setContextMenu] = useState<TabContextMenuState | null>(null);
   const tabListRef = useRef<HTMLDivElement | null>(null);
@@ -212,6 +224,38 @@ export function ChartTabs() {
     };
   }, [contextMenu]);
 
+  // Pointer events, because the window of the desktop app can take HTML drags for itself.
+  const startTabDrag = (tabId: string, startX: number) => {
+    stopTabDrag.current?.();
+    let dragging = false;
+    const onMove = (event: PointerEvent) => {
+      if (!dragging && Math.abs(event.clientX - startX) < TAB_DRAG_START_PX) return;
+      if (!dragging) {
+        dragging = true;
+        setDraggedTabId(tabId);
+      }
+      const others = [...(tabListRef.current?.querySelectorAll<HTMLElement>('[data-chart-tab-id]') ?? [])]
+        .filter((element) => element.dataset.chartTabId !== tabId)
+        .map((element) => element.getBoundingClientRect());
+      // Does nothing while the tab is at that place already.
+      moveChartTab(tabId, chartTabDropIndex(others, event.clientX));
+    };
+    const stop = () => {
+      window.removeEventListener('pointermove', onMove);
+      window.removeEventListener('pointerup', stop);
+      window.removeEventListener('pointercancel', stop);
+      window.removeEventListener('blur', stop);
+      stopTabDrag.current = null;
+      setDraggedTabId(null);
+    };
+    stopTabDrag.current = stop;
+    window.addEventListener('pointermove', onMove);
+    window.addEventListener('pointerup', stop);
+    window.addEventListener('pointercancel', stop);
+    window.addEventListener('blur', stop);
+  };
+
+  const contextMenuIndex = contextMenu ? chartTabs.findIndex((tab) => tab.id === contextMenu.tabId) : -1;
   const menuAvailability = contextMenu
     ? getChartTabContextMenuAvailability(chartTabs, contextMenu.tabId)
     : null;
@@ -251,9 +295,24 @@ export function ChartTabs() {
             <div
               key={tab.id}
               className="eod-chart-tab"
+              data-chart-tab-id={tab.id}
               data-active={tab.id === activeChartTabId ? 'true' : undefined}
-              style={tabContainerStyle(tab.id === activeChartTabId)}
+              style={tabContainerStyle(tab.id === activeChartTabId, tab.id === draggedTabId)}
               title={formatChartTabTooltip(tab)}
+              onPointerDown={(event) => {
+                if (event.button !== 0 || chartTabs.length < 2) return;
+                if ((event.target as HTMLElement).closest('.eod-chart-tab-close')) return;
+                startTabDrag(tab.id, event.clientX);
+              }}
+              onMouseDown={(event) => {
+                // Without this the middle button starts scrolling.
+                if (event.button === 1) event.preventDefault();
+              }}
+              onAuxClick={(event) => {
+                if (event.button !== 1 || !canCloseChartTab) return;
+                event.preventDefault();
+                closeChartTab(tab.id);
+              }}
               onContextMenu={(event) => {
                 event.preventDefault();
                 activateChartTab(tab.id);
@@ -291,7 +350,7 @@ export function ChartTabs() {
                   <span data-tab-timeframe style={tabTimeframeStyle}>{chartTabTimeframeLabel(tab)}</span>
                 ) : null}
               </button>
-              {canCloseChartTab && tab.id === activeChartTabId ? (
+              {canCloseChartTab ? (
                 <button
                   type="button"
                   className="eod-chart-tab-close"
@@ -361,6 +420,25 @@ export function ChartTabs() {
             Reset tab to blank
           </button>
           <div role="separator" style={contextMenuDividerStyle} />
+          {([[-1, 'Move tab left'], [1, 'Move tab right']] as const).map(([step, label]) => {
+            const disabled = contextMenuIndex + step < 0 || contextMenuIndex + step >= chartTabs.length;
+            return (
+              <button
+                key={label}
+                type="button"
+                style={contextMenuItemStyle(disabled)}
+                role="menuitem"
+                disabled={disabled}
+                onClick={() => {
+                  moveChartTab(contextMenu.tabId, contextMenuIndex + step);
+                  setContextMenu(null);
+                }}
+              >
+                {label}
+              </button>
+            );
+          })}
+          <div role="separator" style={contextMenuDividerStyle} />
           <button
             type="button"
             style={contextMenuItemStyle(!menuAvailability.canCloseTab)}
@@ -422,8 +500,9 @@ const tabListStyle: React.CSSProperties = {
   msOverflowStyle: 'none',
 };
 
-function tabContainerStyle(active: boolean): React.CSSProperties {
+function tabContainerStyle(active: boolean, dragged = false): React.CSSProperties {
   return {
+    opacity: dragged ? 0.6 : 1,
     display: 'flex',
     alignItems: 'center',
     gap: 6,

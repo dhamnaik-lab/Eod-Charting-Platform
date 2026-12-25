@@ -67,6 +67,13 @@ export const PALETTE_SHORTCUTS: Readonly<Record<string, string>> = {
   'tool:trendline': 'L',
 };
 
+/** UX-13: the shortcut of an entry of the menu bar, from the same list. */
+export function menuItemShortcut(item: AppMenuItem): string | undefined {
+  if (item.kind !== 'command') return undefined;
+  const id = item.command === 'menu:setDrawingTool' ? `tool:${String(item.payload)}` : `menu:${item.id}`;
+  return PALETTE_SHORTCUTS[id];
+}
+
 export function parsePaletteQuery(raw: string): ParsedPaletteQuery {
   const trimmed = raw.trimStart();
   const first = trimmed.charAt(0);

@@ -260,6 +260,13 @@ button:disabled {
   flex: 1 1 auto;
 }
 
+.app-menu-shortcut {
+  margin-left: 18px;
+  font-family: inherit;
+  font-size: 11px;
+  color: var(--text-dim);
+}
+
 .app-menu-chevron {
   margin-left: 12px;
   font-size: 10px;
@@ -747,6 +754,28 @@ html[data-theme="classic-light-refined"] aside button:focus-visible {
   animation: toast-slide-in 0.24s cubic-bezier(0.22, 1, 0.36, 1);
 }
 
+/* UX-10: a narrow chart leaves out the date ranges first, then "Go to date". */
+.eod-chart-bottom-bar {
+  container-type: inline-size;
+}
+
+.eod-chart-dates,
+.eod-chart-date-ranges {
+  display: inline-flex;
+}
+
+@container (max-width: 860px) {
+  .eod-chart-date-ranges {
+    display: none;
+  }
+}
+
+@container (max-width: 420px) {
+  .eod-chart-dates {
+    display: none;
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   .app-titlebar button.app-menubar-trigger,
   .app-titlebar button.app-menu-item,
@@ -785,22 +814,5 @@ html[data-theme="classic-light-refined"] aside button:focus-visible {
   .eod-saved-pulse,
   .eod-toast {
     animation-name: none;
-  }
-}
-
-/* UX-10: a narrow chart leaves out the date ranges first, then "Go to date". */
-.eod-chart-bottom-bar {
-  container-type: inline-size;
-}
-
-@container (max-width: 860px) {
-  .eod-chart-date-ranges {
-    display: none !important;
-  }
-}
-
-@container (max-width: 420px) {
-  .eod-chart-dates {
-    display: none !important;
   }
 }
