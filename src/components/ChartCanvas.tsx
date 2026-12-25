@@ -1067,7 +1067,8 @@ export function ChartCanvas({
     if (!inlineTextEditor.isNew) {
       input?.select();
     }
-  }, [inlineTextEditor]);
+    // Only when the field opens. At every letter it would select the text again, and the next letter would replace it.
+  }, [inlineTextEditor?.drawingId]);
 
   useEffect(() => {
     if (
