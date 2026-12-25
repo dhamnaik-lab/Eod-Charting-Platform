@@ -6,6 +6,7 @@ use tauri::AppHandle;
 
 use super::binary_eod::{date_to_u32, u32_to_date, BinaryEodFile, EodRecord};
 use super::connection_registry::{resolve_active_database_folder, with_connection_for_folder};
+pub(super) mod backtest_facts;
 #[cfg(all(test, feature = "plugin-india-ca"))]
 mod bse_code_history;
 pub(crate) mod daily_source;

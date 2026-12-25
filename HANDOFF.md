@@ -1,3 +1,13 @@
+## Backtester: the engine in Rust (phase B1) — 25 December 2026 IST
+
+- **Resume point:** phase B1 of the [plan](docs/plans/2026-12-25_IST_BACKTESTER_PLAN.md), on the branch `claude/backtester-b1-engine`, from `main @ 0ecdf1f9`, in [PR #394](https://github.com/dhamnaik-lab/Eod-Charting-Platform/pull/394), not merged when this was written. Full details: [change record](docs/changes/2026-12-25_IST_BACKTESTER_B1_ENGINE.md). It has no window, so nothing changes in the application and no rebuild is needed.
+- **Built:** the module `src-tauri-shell/src/backtester/`: request, refusals with every reason, flags, simulator, figures, the run over a list, and four commands. A backtest and a native scan never run at the same time. The trades stay in Rust and are read page by page.
+- **Affected paths:** new `src-tauri-shell/src/backtester/`, `src-tauri-shell/src/database/eod_data/backtest_facts.rs`, `src/features/scanner/__tests__/backtesterSignalParity.test.ts` and `src/features/scanner/fixtures/backtesterSignalParityFixtures.v1.json`; small additions in `src-tauri-shell/src/lib.rs`, `main.rs`, `database.rs`, `database/eod_data.rs` and `native_scanner/` (`ast.rs`, `ipc.rs`, `job.rs`).
+- **Checks:** every "Done when" test of section 7 of the plan PASS (72 new Rust tests), in a Linux cloud workspace and, through `scripts/Invoke-EOD-SharedCargo.ps1`, on the owner's PC on 26 December 2026, where the 179 tests of `native_scanner::` pass too. `rustfmt --check` PASS, whole Rust suite 2,073 passed, renderer typecheck PASS, whole renderer suite PASS (4,383 passed, 1 skipped). A second agent reviewed the code against the plan.
+- **Backups (in the cloud workspace, `backups/`):** `pre_opencode_changes_20261225_211510_backtester_b1_engine`, `pre_opencode_changes_20261226_003955_backtester_b1_locked_day_exit` and `pre_opencode_changes_20261226_005951_backtester_b1_windows_results`.
+- **Owner decision (26 December 2026):** an exit decided on a locked day (one single price) waits for the next open that can fill. Section 6.5 of the plan is corrected.
+- **Remaining:** the merge on the owner's word. Then phase B2, the window.
+
 ## Backtester: design and build plan — 25 December 2026 IST
 
 - **Resume point:** the [plan](docs/plans/2026-12-25_IST_BACKTESTER_PLAN.md) is merged on `main @ dea533d3` ([PR #385](https://github.com/dhamnaik-lab/Eod-Charting-Platform/pull/385), 25 December 2026). Nothing in it is built. The owner took its decisions D1 to D8 on the same day, so phase B1 can start; D9 is open and is needed only at phase B7.
@@ -145,12 +155,12 @@
 
 ## Broker section: step 3, Settings > Brokers and the encrypted login — 25 December 2026 IST
 
-- **Resume point:** step 3 of the [design](docs/plans/2026-12-25_IST_BROKER_SECTION_DESIGN.md) is written on the branch `claude/broker-step3-settings-login-d5f42d`, on top of step 2 ([PR #377](https://github.com/dhamnaik-lab/Eod-Charting-Platform/pull/377), merged on `main @ ce793993`, 25 December 2026). In [PR #379](https://github.com/dhamnaik-lab/Eod-Charting-Platform/pull/379), not merged when this was written. Full details: [change record](docs/changes/2026-12-25_IST_BROKER_SETTINGS_AND_LOGIN.md).
+- **Resume point:** step 3 of the [design](docs/plans/2026-12-25_IST_BROKER_SECTION_DESIGN.md) is written on the branch `claude/broker-step3-settings-login-d5f42d`, on top of step 2 ([PR #377](https://github.com/dhamnaik-lab/Eod-Charting-Platform/pull/377), merged on `main @ ce793993`, 25 December 2026). In [PR #379](https://github.com/dhamnaik-lab/Eod-Charting-Platform/pull/379), merged on `main @ ed6c4978`, 25 December 2026. Tested in the application on 26 December 2026, build `20261225.210651`. Full details: [change record](docs/changes/2026-12-25_IST_BROKER_SETTINGS_AND_LOGIN.md).
 - **Changed:** the page **Settings > Brokers** with adding, approving, switches and removing; one login form for every broker; logins encrypted for the Windows user. Everything is off at first, and a broker's program runs only during a login or logout.
 - **Affected paths:** `crates/eod-broker-host/`, `broker-plugins/sample-broker/`, `crates/eod-plugin-sdk/src/broker.rs` (comments only), new `src-tauri-shell/src/brokers.rs`, `main.rs`, `lib.rs`, `app_profile.rs` and `Cargo.toml` beside it, new `src/features/brokers/`, `SettingsDialog.tsx`, `src/platform/`, and the Settings menu.
-- **Checks:** 29 host tests, 10 tests with the sample broker, typecheck, the whole renderer suite, `rustfmt --check`, and the compile with and without India plugins PASS. Not run: the application, and the tests of `src-tauri-shell`.
+- **Checks:** 29 host tests, 10 tests with the sample broker, typecheck, the whole renderer suite, `rustfmt --check`, and the compile with and without India plugins PASS. All eight GitHub checks pass. In the application, eight of the nine checks pass; the first could not be done, because Brokers was switched on already.
 - **Backup (in this worktree's `backups`):** `pre_opencode_changes_20261225_174443_broker_step3_settings_login`.
-- **Remaining:** the GitHub checks and the merge of PR #379, a rebuild by the owner, and the nine checks in the change record.
+- **Remaining:** nothing for step 3.
 - **Next:** step 4, broker prices into the live feed.
 
 ## Broker section: step 2, broker plugins and a sample broker — 25 December 2026 IST

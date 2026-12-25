@@ -2,17 +2,18 @@
 
 - **Completed:** the [design and build plan](docs/plans/2026-12-25_IST_BACKTESTER_PLAN.md), merged on `main @ dea533d3` ([PR #385](https://github.com/dhamnaik-lab/Eod-Charting-Platform/pull/385)). It replaces the short text of step 4.3 of the [corrected Advanced Charting plan](docs/plans/2026-12-24_1225_IST_ADVANCED_CHARTING_PLAN_CORRECTED.html). Two corrections came before it, in [PR #382](https://github.com/dhamnaik-lab/Eod-Charting-Platform/pull/382): the chart's Raw switch lasts only until the database is opened again, and the Custom Formula scan reads adjusted prices.
 - **Completed:** the owner took the plan's decisions D1 to D8 on 25 December 2026, as the plan wrote them (its section 2.3), so phase B1 can start.
-- **Running:** nothing. Nothing of the Backtester is built.
+- **Completed:** phase B1, the engine in Rust ([change record](docs/changes/2026-12-25_IST_BACKTESTER_B1_ENGINE.md)), on the branch `claude/backtester-b1-engine`, in [PR #394](https://github.com/dhamnaik-lab/Eod-Charting-Platform/pull/394), not merged when this was written. It has no window yet.
+- **Running:** nothing.
 - **Next:**
-  1. Phase B1, the engine in Rust (flags, simulator, figures and the job), as a task of its own on a new branch from `main`, with the task prompt of section 0 of the plan.
-  2. Then B2 (window and chart marks), B3 (watchlists, a whole exchange, baselines) and B4 (patterns as an entry source). B5 to B10 each need a short design and the owner's approval first.
+  1. The merge of B1 on the owner's word. Its Windows checks passed on the owner's PC on 26 December 2026.
+  2. Then B2 (window and chart marks; the change record of B1 names two things for its bridge), B3 (watchlists, a whole exchange, baselines) and B4 (patterns as an entry source). B5 to B10 each need a short design and the owner's approval first.
   3. Before phase B7 the owner decides D9, the order in which further indicators are added to the engine.
 
 ## Design audit, steps 6 to 14, and four more changes (UX-06 to UX-17) — 26 December 2026 IST
 
 - **Completed:** the last nine steps of the design audit, one light theme, drawn tool icons, one button for cursor and crosshair, and price scales without the wheel ([change record](docs/changes/2026-12-26_IST_AUDIT_STEPS_6_TO_14.md)), on the branch `claude/audit-steps-6-14`, draft PR #393, which holds PR #388 to #392 too, not merged when this was written. Not tested in the application.
 - **Running:** nothing.
-- **Next:** the owner waits for the Backtester to be complete before the pull and the merge. Then a rebuild by the owner from this one branch and the checks of the six change records. Then, on the owner's word, merge #388 to #392 in order and this one last, or this one alone.
+- **Next:** the owner tests this branch before the Backtester's window (phase B2) is built, as decided on 26 December 2026. It holds `main` with phase B1. A rebuild by the owner from this one branch and the checks of the six change records. Then, on the owner's word, merge #388 to #392 in order and this one last, or this one alone.
 
 ## Missing buttons and wrong labels (UX-05) — 25 December 2026 IST
 
@@ -68,12 +69,10 @@
 
 - **Completed:** [design](docs/plans/2026-12-25_IST_BROKER_SECTION_DESIGN.md) approved. Step 1, Scanner and Gann built in ([change record](docs/changes/2026-12-25_IST_BUILTIN_SCANNER_GANN_AND_CORE_BOUNDARY.md)), merged in [PR #368](https://github.com/dhamnaik-lab/Eod-Charting-Platform/pull/368); its five checks in the application pass.
 - **Completed:** step 2, broker plugins and a sample broker with made-up prices ([change record](docs/changes/2026-12-25_IST_BROKER_PLUGIN_SYSTEM.md)), in [PR #377](https://github.com/dhamnaik-lab/Eod-Charting-Platform/pull/377), merged on `main @ ce793993`, 25 December 2026. All GitHub checks pass. No rebuild is needed.
-- **Completed:** step 3, **Settings > Brokers**, the login form and the encrypted login ([change record](docs/changes/2026-12-25_IST_BROKER_SETTINGS_AND_LOGIN.md)), written on the branch `claude/broker-step3-settings-login-d5f42d` on top of step 2, in [PR #379](https://github.com/dhamnaik-lab/Eod-Charting-Platform/pull/379). Automated tests pass; not merged when this was written, and not tested in the application.
+- **Completed:** step 3, **Settings > Brokers**, the login form and the encrypted login ([change record](docs/changes/2026-12-25_IST_BROKER_SETTINGS_AND_LOGIN.md)), written on the branch `claude/broker-step3-settings-login-d5f42d` on top of step 2, in [PR #379](https://github.com/dhamnaik-lab/Eod-Charting-Platform/pull/379), merged on `main @ ed6c4978`, 25 December 2026. Tested in the application on 26 December 2026, build `20261225.210651`: eight of nine checks pass, and the first could not be done.
 - **Running:** nothing.
 - **Next:**
-  1. The merge of PR #379 on the owner's word, when its GitHub checks pass.
-  2. A rebuild by the owner, and the nine checks in the change record of step 3.
-  3. Step 4: broker prices into the live feed (sections 5, 6, 8 and 12 of the design), tested with the sample broker:
+  1. Step 4, on the owner's word: broker prices into the live feed (sections 5, 6, 8 and 12 of the design), tested with the sample broker:
      - **Connect** and **Disconnect**, the choice of one watchlist, **Use for live prices**, and the status.
      - a small adapter between `crates/eod-broker-host` and the live feed in `src-tauri-shell/src/database/live_feed_command.rs`. One feed runs at a time; a replay and a broker never together.
      - `BrokerDesk` runs a program only during a login today. Connect needs one that goes on, with the saved login. A broker that keeps nothing has to log in first, and new keys of a connected broker have to be saved.
