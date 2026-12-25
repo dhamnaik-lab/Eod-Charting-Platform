@@ -1,21 +1,24 @@
 // Which rules a scan of intraday bars looks for, or which of them give alerts
 // (scanner roadmap, part 7c). The nine intraday rules are always in sight. The
-// candle patterns are many, so they lie in a group that starts closed.
+// candle patterns and the signals lie in groups that start closed.
 
+import type { ReactNode } from 'react';
 import {
+  allChecksStyle,
   buttonStyle,
-  candlesBodyStyle,
-  candlesHeadStyle,
-  candlesStyle,
   checksStyle,
   checkStyle,
   dimStyle,
+  groupBodyStyle,
+  groupHeadStyle,
+  groupStyle,
   rowStyle,
 } from '@/components/scannerIntradayStyles';
 import type { PatternCategory } from '@/engine/candlestick/definitions';
 import {
   INTRADAY_CANDLE_RULES,
   INTRADAY_SCAN_RULES,
+  INTRADAY_SIGNAL_RULES,
   knownIntradayRules,
   type IntradayRuleInfo,
 } from '@/features/scanner/intradayScan';
@@ -40,7 +43,6 @@ export function withIntradayRule(chosen: readonly string[], ruleId: string, on: 
 }
 
 export function IntradayRuleChoice({ label, chosen, disabled = false, onChange }: IntradayRuleChoiceProps) {
-  const candles = INTRADAY_CANDLE_RULES.filter((rule) => chosen.includes(rule.id)).length;
   const check = (rule: IntradayRuleInfo, note = '') => (
     <label key={rule.id} style={checkStyle} title={rule.hint}>
       <input
@@ -53,38 +55,55 @@ export function IntradayRuleChoice({ label, chosen, disabled = false, onChange }
       {note ? <span style={dimStyle}>{note}</span> : null}
     </label>
   );
+  const group = (name: string, text: string, rules: readonly IntradayRuleInfo[], checks: ReactNode) => {
+    const count = rules.filter((rule) => chosen.includes(rule.id)).length;
+    return (
+      <details style={groupStyle}>
+        <summary style={groupHeadStyle}>{name}: {count} of {rules.length} chosen</summary>
+        <div style={groupBodyStyle}>
+          <div style={rowStyle}>
+            <span style={dimStyle}>{text}</span>
+            <button
+              type="button"
+              style={buttonStyle}
+              disabled={disabled || count === 0}
+              onClick={() => onChange(chosen.filter((id) => !rules.some((rule) => rule.id === id)))}
+            >
+              Clear {name.toLowerCase()}
+            </button>
+          </div>
+          {checks}
+        </div>
+      </details>
+    );
+  };
   return (
     <>
       <div style={checksStyle} role="group" aria-label={label}>
         {INTRADAY_SCAN_RULES.map((rule) => check(rule))}
       </div>
-      <details style={candlesStyle}>
-        <summary style={candlesHeadStyle}>Candles: {candles} of {INTRADAY_CANDLE_RULES.length} chosen</summary>
-        <div style={candlesBodyStyle}>
-          <div style={rowStyle}>
-            <span style={dimStyle}>
-              The candles of the chart. The first bars of a day are compared with the last bars of the day before.
-            </span>
-            <button
-              type="button"
-              style={buttonStyle}
-              disabled={disabled || candles === 0}
-              onClick={() => onChange(chosen.filter((id) => !INTRADAY_CANDLE_RULES.some((rule) => rule.id === id)))}
-            >
-              Clear candles
-            </button>
-          </div>
-          {CANDLE_GROUPS.map(({ category, title }) => (
-            <div key={category}>
-              <div style={dimStyle}>{title}</div>
-              <div style={{ ...checksStyle, maxHeight: undefined }} role="group" aria-label={`${label}: ${title}`}>
-                {INTRADAY_CANDLE_RULES.filter((rule) => rule.category === category).map((rule) =>
-                  check(rule, rule.frequent ? '(matches very often)' : ''))}
-              </div>
+      {group(
+        'Candles',
+        'The candles of the chart. The first bars of a day are compared with the last bars of the day before.',
+        INTRADAY_CANDLE_RULES,
+        CANDLE_GROUPS.map(({ category, title }) => (
+          <div key={category}>
+            <div style={dimStyle}>{title}</div>
+            <div style={allChecksStyle} role="group" aria-label={`${label}: ${title}`}>
+              {INTRADAY_CANDLE_RULES.filter((rule) => rule.category === category).map((rule) =>
+                check(rule, rule.frequent ? '(matches very often)' : ''))}
             </div>
-          ))}
-        </div>
-      </details>
+          </div>
+        )),
+      )}
+      {group(
+        'Signals',
+        'The ready-made signals of the Daily Scan, on the bars of this time frame.',
+        INTRADAY_SIGNAL_RULES,
+        <div style={allChecksStyle} role="group" aria-label={`${label}: Signals`}>
+          {INTRADAY_SIGNAL_RULES.map((rule) => check(rule))}
+        </div>,
+      )}
     </>
   );
 }

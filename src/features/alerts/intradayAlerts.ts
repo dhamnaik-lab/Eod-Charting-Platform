@@ -6,12 +6,12 @@
 // their own rules, history and repeat rule. Nothing is shared with them.
 
 import {
-  INTRADAY_SCAN_TIME_FRAMES,
   intradayBarText,
   intradayMatchKey,
   intradayPriceText,
   intradayRuleLabel,
   knownIntradayRules,
+  normalizeIntradayScanTimeFrame,
 } from '@/features/scanner/intradayScan';
 import type { IntradayScanMatch, IntradayScanTarget, LiveScanUpdate } from '@/platform';
 
@@ -78,7 +78,7 @@ function normalizeAlert(value: unknown): IntradayAlert | null {
   const { exchange, symbol, ruleId, timeFrame, barStartUs, barEndUs, close, givenAt, withdrawn } = record(value);
   if (typeof exchange !== 'string' || !exchange || typeof symbol !== 'string' || !symbol) return null;
   if (typeof ruleId !== 'string' || !ruleId) return null;
-  const known = INTRADAY_SCAN_TIME_FRAMES.find((item) => item === timeFrame);
+  const known = normalizeIntradayScanTimeFrame(timeFrame);
   if (!known) return null;
   const isNumber = (item: unknown): item is number => typeof item === 'number' && Number.isFinite(item);
   if (!isNumber(barStartUs) || !isNumber(barEndUs) || !isNumber(close) || !isNumber(givenAt)) return null;

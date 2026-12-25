@@ -160,7 +160,7 @@ describe('the history', () => {
     const { history } = add([], { added: [match('A', 1), match('B', 1)] });
     const saved = JSON.parse(JSON.stringify(history)) as unknown[];
     expect(normalizeIntradayAlertHistory(saved, NOW)).toEqual(history);
-    expect(normalizeIntradayAlertHistory([...saved, saved[0], null, 4, {}, { ...history[0], symbol: 'C', timeFrame: '1h' }, { ...history[0], symbol: 'C', close: null }], NOW)).toEqual(history);
+    expect(normalizeIntradayAlertHistory([...saved, saved[0], null, 4, {}, { ...history[0], symbol: 'C', timeFrame: '30s' }, { ...history[0], symbol: 'C', close: null }], NOW)).toEqual(history);
     expect(normalizeIntradayAlertHistory(saved, NOW + MAX_INTRADAY_ALERT_AGE_MS + 1)).toEqual([]);
     expect(normalizeIntradayAlertHistory('x', NOW)).toEqual([]);
   });

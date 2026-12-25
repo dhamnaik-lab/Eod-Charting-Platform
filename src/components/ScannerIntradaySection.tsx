@@ -61,6 +61,8 @@ import {
   intradayPriceText,
   intradayRuleLabel,
   intradayScanInput,
+  intradayScanMinutes,
+  intradayScanTimeFrameOf,
   intradayScanWarnings,
   intradayWarningsText,
   isWithinLimits,
@@ -297,18 +299,7 @@ export function IntradayScanPanel({
 
       <div style={panelStyle}>
         <div style={fieldsStyle}>
-          <label style={fieldStyle}>
-            <span>Time frame</span>
-            <select
-              aria-label="Intraday time frame"
-              value={settings.timeFrame}
-              disabled={busy}
-              onChange={(event) => change({ timeFrame: event.target.value as IntradayScanTimeFrame })}
-              style={inputStyle}
-            >
-              {INTRADAY_SCAN_TIME_FRAMES.map((timeFrame) => <option key={timeFrame} value={timeFrame}>{timeFrame}</option>)}
-            </select>
-          </label>
+          <TimeFrameField value={settings.timeFrame} disabled={busy} onChange={(timeFrame) => change({ timeFrame })} />
           {isLive ? null : (
             <>
               <label style={fieldStyle}>
@@ -642,6 +633,57 @@ function IntradayResults({
           </span>
           <button type="button" style={buttonStyle} onClick={() => setShown(shown + INTRADAY_ROWS_SHOWN)}>Show more</button>
         </div>
+      ) : null}
+    </>
+  );
+}
+
+const OWN_TIME_FRAME = 'own';
+
+/** The time frames of the chart's menu, and a field for any other number of minutes. */
+function TimeFrameField({
+  value,
+  disabled,
+  onChange,
+}: {
+  value: IntradayScanTimeFrame;
+  disabled: boolean;
+  onChange: (value: IntradayScanTimeFrame) => void;
+}) {
+  const [asked, setAsked] = useState(false);
+  const own = asked || !INTRADAY_SCAN_TIME_FRAMES.includes(value);
+  return (
+    <>
+      <label style={fieldStyle}>
+        <span>Time frame</span>
+        <select
+          aria-label="Intraday time frame"
+          value={own ? OWN_TIME_FRAME : value}
+          disabled={disabled}
+          onChange={(event) => {
+            const chosen = event.target.value;
+            setAsked(chosen === OWN_TIME_FRAME);
+            if (chosen !== OWN_TIME_FRAME) onChange(chosen as IntradayScanTimeFrame);
+          }}
+          style={inputStyle}
+        >
+          {INTRADAY_SCAN_TIME_FRAMES.map((timeFrame) => <option key={timeFrame} value={timeFrame}>{timeFrame}</option>)}
+          <option value={OWN_TIME_FRAME}>Other...</option>
+        </select>
+      </label>
+      {own ? (
+        <NumberField
+          label="Minutes per bar"
+          value={intradayScanMinutes(value)}
+          limits={INTRADAY_SCAN_LIMITS.minutes}
+          disabled={disabled}
+          onChange={(minutes) => {
+            const timeFrame = intradayScanTimeFrameOf(minutes);
+            // It stays open when a number is typed that the list has too.
+            setAsked(true);
+            if (timeFrame) onChange(timeFrame);
+          }}
+        />
       ) : null}
     </>
   );

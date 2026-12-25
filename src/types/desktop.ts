@@ -482,7 +482,8 @@ export interface IntradayScanTarget {
   symbol: string;
 }
 
-export type IntradayScanTimeFrame = '5m' | '15m';
+/** Minutes or hours in the one form the app saves, from `1m` to `4h`: `60m` is `1h`. */
+export type IntradayScanTimeFrame = `${number}m` | `${number}h`;
 
 /** Scanner phase 7: which intraday rules to look for, and where. */
 export interface IntradayScanInput {
@@ -490,7 +491,7 @@ export interface IntradayScanInput {
   timeFrame: IntradayScanTimeFrame;
   /** Left out: every symbol with stored intraday data. A live scan covers the feed's symbols instead. */
   targets?: IntradayScanTarget[];
-  /** Intraday rules and candle patterns, by their ids. */
+  /** Intraday rules, candle patterns and signals, by their ids. */
   rules: string[];
   openingRangeMinutes: number;
   /** 200 means twice the average. */

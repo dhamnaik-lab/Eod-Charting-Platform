@@ -1,7 +1,7 @@
 // Shows a match of the intraday scan on the chart (scanner roadmap, part 7b).
 //
-// - The active chart goes to the match's symbol and to its own 5 or 15 minute
-//   time frame, waits for the bars and moves to the match's bar.
+// - The active chart goes to the match's symbol and to its own time frame,
+//   waits for the bars and moves to the match's bar.
 // - While a live feed runs, each of its saves has open intraday charts read
 //   again, and they then open on the newest bar. A chart that still stands
 //   where it was put comes back to the match. Once the user moves it, or picks
