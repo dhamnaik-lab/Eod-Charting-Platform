@@ -79,6 +79,12 @@ function notifyCorporateActions(message: string, type: ToastType, title: string)
 import { chunkCorporateIdentityRecommendationIds } from '@/plugins/india-ca/corporateActions/corporateActionIdentityRecommendations';
 import { addIndiaIsoDays, indiaIsoDate } from '@/plugins/india-ca/corporateActions/corporateActionDate';
 import {
+  buildManualCorporateActionInput,
+  manualActionHasSymbol,
+  manualActionShowsNames,
+  manualActionShowsSymbols,
+} from '@/plugins/india-ca/corporateActions/manualCorporateActionInput';
+import {
   selectCorporateActionApprovalTargetRows,
   expandOfficialImportActionTypes,
   officialImportUserStatus,
@@ -961,6 +967,7 @@ function UnifiedCorporateActions({
   const isAdjustmentAction = actionType === 'SPLIT' || actionType === 'BONUS';
   const isPriceAdjustmentAction = isAdjustmentAction || actionType === 'DIVIDEND' || actionType === 'RIGHTS';
   const needsCashAmount = actionType === 'DIVIDEND' || actionType === 'RIGHTS';
+  const hasManualActionSymbol = manualActionHasSymbol({ actionType, currentSymbol, newSymbol });
   const showingApprovedImports = activeOfficialImportView === 'approved';
 
   const setLoadedImportRows = (rows: CorporateActionImportRow[], preservePendingReview = false) => {
@@ -1259,7 +1266,7 @@ function UnifiedCorporateActions({
       return;
     }
 
-    if (!currentSymbol.trim() && !newSymbol.trim()) {
+    if (!hasManualActionSymbol) {
       setStatus('Enter the current symbol first.');
       return;
     }
@@ -1286,39 +1293,25 @@ function UnifiedCorporateActions({
     setBusy(true);
     setStatus('');
     try {
-      const ratio = parseRatioText(ratioText);
-      const normalizedCurrentSymbol = currentSymbol.trim().toUpperCase();
-      const normalizedNewSymbol = newSymbol.trim().toUpperCase();
-      const normalizedOldSymbol = oldSymbol.trim().toUpperCase();
-
-      const payload: CorporateActionInput = {
-        exchange: exchange.trim().toUpperCase() || 'NSE',
-        effectiveDate,
+      const payload = buildManualCorporateActionInput({
         actionType,
-        symbol: normalizedCurrentSymbol || normalizedNewSymbol || normalizedOldSymbol || undefined,
-        currentSymbol: normalizedCurrentSymbol || normalizedNewSymbol || undefined,
-        isin: toNullableText(isin),
-        recordDate: toNullableText(recordDate),
-        note: toNullableText(note),
-        source: 'MANUAL',
-      };
-
-      if (isAdjustmentAction || actionType === 'DIVIDEND' || actionType === 'RIGHTS') {
-        payload.ratioNum = ratio?.newValue ?? null;
-        payload.ratioDen = ratio?.oldValue ?? null;
-        // Face values are Split terms only. A Bonus factor comes from its ratio,
-        // matching the factor preview; stale hidden values must not be sent.
-        payload.oldFaceValue = actionType === 'SPLIT' ? toNullableNumber(oldFaceValue) : null;
-        payload.newFaceValue = actionType === 'SPLIT' ? toNullableNumber(newFaceValue) : null;
-        payload.cashAmount = toNullableNumber(cashAmountText);
-        payload.adjustVolume = isAdjustmentAction ? adjustVolume : false;
-      } else {
-        payload.oldSymbol = toNullableText(normalizedOldSymbol);
-        payload.newSymbol = toNullableText(normalizedNewSymbol);
-        payload.oldName = toNullableText(oldName);
-        payload.newName = toNullableText(newName);
-        payload.currentName = toNullableText(currentName) ?? toNullableText(newName);
-      }
+        exchange,
+        effectiveDate,
+        recordDate,
+        isin,
+        note,
+        currentSymbol,
+        currentName,
+        oldSymbol,
+        newSymbol,
+        oldName,
+        newName,
+        ratio: parseRatioText(ratioText),
+        oldFaceValue: toNullableNumber(oldFaceValue),
+        newFaceValue: toNullableNumber(newFaceValue),
+        cashAmount: toNullableNumber(cashAmountText),
+        adjustVolume,
+      });
 
       const result = await api.applyCorporateAction(payload);
       await onRefresh();
@@ -4462,7 +4455,7 @@ function UnifiedCorporateActions({
             </>
           ) : (
             <>
-              {(actionType === 'SYMBOL_CHANGE' || actionType === 'BOTH') ? (
+              {manualActionShowsSymbols(actionType) ? (
                 <>
                   <div style={utilityFieldLabelStyle}>Old Symbol:</div>
                   <input value={oldSymbol} onChange={(event) => setOldSymbol(event.target.value)} style={utilityInputStyle} placeholder="Previous ticker" />
@@ -4470,7 +4463,7 @@ function UnifiedCorporateActions({
                   <input value={newSymbol} onChange={(event) => setNewSymbol(event.target.value)} style={utilityInputStyle} placeholder="Current ticker" />
                 </>
               ) : null}
-              {(actionType === 'NAME_CHANGE' || actionType === 'BOTH') ? (
+              {manualActionShowsNames(actionType) ? (
                 <>
                   <div style={utilityFieldLabelStyle}>Old Name:</div>
                   <input value={oldName} onChange={(event) => setOldName(event.target.value)} style={utilityInputStyle} placeholder="Previous company name" />
@@ -4525,7 +4518,7 @@ function UnifiedCorporateActions({
           type="button"
           style={primaryButtonStyle}
           onClick={() => void applyAdjustment()}
-          disabled={busy || !hasDatabase || (!currentSymbol.trim() && !newSymbol.trim()) || (isAdjustmentAction && factorPreview === null)}
+          disabled={busy || !hasDatabase || !hasManualActionSymbol || (isAdjustmentAction && factorPreview === null)}
         >
           OK
         </button>

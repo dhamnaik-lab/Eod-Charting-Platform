@@ -4,6 +4,7 @@ use tauri::AppHandle;
 
 use super::binary_eod::{BinaryEodFile, DEFAULT_SCALE};
 use super::database_use::{CanonicalAccess, CanonicalWriterIntent};
+use super::rename_chain::{identify_company, IdentityEvent};
 use super::{
     emit_database_changed, find_instrument_record, get_app_snapshot_internal, normalize_exchange,
     normalize_optional_text, normalize_optional_trade_date, normalize_symbol, question_marks,
@@ -859,11 +860,10 @@ fn record_price_adjustment_action_with_basis(
 struct IdentityChangePersistence<'a> {
     exchange: &'a str,
     isin: Option<&'a str>,
-    current_symbol: &'a str,
     current_name: Option<&'a str>,
     old_symbol: Option<&'a str>,
     old_name: Option<&'a str>,
-    new_symbol: Option<&'a str>,
+    new_symbol: &'a str,
     new_name: Option<&'a str>,
     effective_date: &'a str,
     action_type: &'a str,
@@ -871,10 +871,42 @@ struct IdentityChangePersistence<'a> {
     source_ref: Option<&'a str>,
 }
 
+struct StoredIdentityChange {
+    id: i64,
+    current_symbol: String,
+    current_name: Option<String>,
+}
+
 fn persist_identity_change_in_open_transaction(
     connection: &Connection,
     change: &IdentityChangePersistence<'_>,
-) -> AppResult<i64> {
+) -> AppResult<StoredIdentityChange> {
+    let company = identify_company(
+        connection,
+        &IdentityEvent {
+            exchange: change.exchange,
+            isin: change.isin,
+            old_symbol: change.old_symbol,
+            new_symbol: change.new_symbol,
+            effective_date: change.effective_date,
+            action_type: change.action_type,
+        },
+    )?;
+    let current_symbol = company.current_symbol.as_str();
+    let brings_name = change.action_type != "SYMBOL_CHANGE";
+    // An older change that is saved late keeps the present name of the company.
+    let is_latest_name = company.later_name.is_none() && (brings_name || company.is_latest_symbol);
+    let current_name = if is_latest_name {
+        change.current_name.map(str::to_string)
+    } else {
+        match company.later_name {
+            Some(name) => Some(name),
+            None => find_instrument_record(connection, current_symbol, change.exchange)?
+                .and_then(|instrument| instrument.name)
+                .or_else(|| change.current_name.map(str::to_string)),
+        }
+    };
+
     connection
         .execute(
             "
@@ -899,8 +931,8 @@ fn persist_identity_change_in_open_transaction(
             params![
                 change.exchange,
                 change.isin,
-                change.current_symbol,
-                change.current_name,
+                current_symbol,
+                current_name,
                 change.old_symbol,
                 change.old_name,
                 change.new_symbol,
@@ -914,74 +946,137 @@ fn persist_identity_change_in_open_transaction(
         .map_err(|error| error.to_string())?;
     let stored_id = connection.last_insert_rowid();
 
-    connection
-        .execute(
-            "
-              INSERT INTO instruments (
-                symbol,
-                exchange,
-                isin,
-                name,
-                is_active,
-                updated_at
-              )
-              VALUES (?, ?, ?, ?, 1, datetime('now'))
-              ON CONFLICT(symbol, exchange) DO UPDATE SET
-                isin = COALESCE(excluded.isin, instruments.isin),
-                name = COALESCE(excluded.name, instruments.name),
-                is_active = 1,
-                updated_at = excluded.updated_at
-            ",
-            params![
-                change.current_symbol,
-                change.exchange,
-                change.isin,
-                change.current_name
-            ],
-        )
-        .map_err(|error| error.to_string())?;
-
-    if let Some(symbol) = change.old_symbol {
-        if symbol != change.current_symbol {
+    if company.is_latest_symbol {
+        connection
+            .execute(
+                "
+                  INSERT INTO instruments (
+                    symbol,
+                    exchange,
+                    isin,
+                    name,
+                    is_active,
+                    updated_at
+                  )
+                  VALUES (?, ?, ?, ?, 1, datetime('now'))
+                  ON CONFLICT(symbol, exchange) DO UPDATE SET
+                    isin = COALESCE(excluded.isin, instruments.isin),
+                    name = COALESCE(excluded.name, instruments.name),
+                    is_active = 1,
+                    updated_at = excluded.updated_at
+                ",
+                params![current_symbol, change.exchange, change.isin, current_name],
+            )
+            .map_err(|error| error.to_string())?;
+    } else {
+        // The company has left this symbol, and another one may use it today.
+        connection
+            .execute(
+                "
+                  INSERT INTO instruments (symbol, exchange, isin, name, is_active, updated_at)
+                  VALUES (?, ?, ?, ?, 0, datetime('now'))
+                  ON CONFLICT(symbol, exchange) DO NOTHING
+                ",
+                params![
+                    change.new_symbol,
+                    change.exchange,
+                    change.isin,
+                    current_name
+                ],
+            )
+            .map_err(|error| error.to_string())?;
+        if brings_name && is_latest_name && change.effective_date >= company.current_since.as_str()
+        {
             connection
                 .execute(
                     "
                       UPDATE instruments
-                      SET is_active = 0,
+                      SET name = COALESCE(?, name),
                           updated_at = datetime('now')
                       WHERE symbol = ?
                         AND exchange = ?
                     ",
-                    params![symbol, change.exchange],
+                    params![current_name, current_symbol, change.exchange],
                 )
                 .map_err(|error| error.to_string())?;
         }
-    } else if let Some(name) = change.current_name {
+    }
+
+    if let Some(symbol) = change
+        .old_symbol
+        .filter(|symbol| *symbol != change.new_symbol && *symbol != current_symbol)
+    {
         connection
             .execute(
                 "
                   UPDATE instruments
-                  SET name = ?,
+                  SET is_active = 0,
                       updated_at = datetime('now')
                   WHERE symbol = ?
                     AND exchange = ?
                 ",
-                params![name, change.current_symbol, change.exchange],
+                params![symbol, change.exchange],
             )
             .map_err(|error| error.to_string())?;
     }
 
-    update_identity_current_metadata(
-        connection,
-        change.exchange,
-        change.current_symbol,
-        change.current_name,
-        change.isin,
-        change.old_symbol,
-        change.new_symbol,
-    )?;
+    // Every row of the company names its current symbol. Name and ISIN change only
+    // with the latest change, and the ISIN only next to it: older rows keep the
+    // ISIN of their own time.
+    let latest_isin = change.isin.filter(|_| company.is_latest_symbol);
+    let mut update_row = connection
+        .prepare_cached(
+            "
+              UPDATE instrument_identity_history
+              SET current_symbol = ?1,
+                  current_name = CASE WHEN ?2 THEN ?3 ELSE current_name END,
+                  isin = CASE
+                    WHEN ?4 IS NOT NULL
+                     AND (current_symbol = ?1 OR old_symbol = ?5 OR new_symbol = ?6)
+                    THEN ?4
+                    ELSE isin
+                  END,
+                  updated_at = datetime('now')
+              WHERE id = ?7
+            ",
+        )
+        .map_err(|error| error.to_string())?;
+    for id in &company.row_ids {
+        update_row
+            .execute(params![
+                current_symbol,
+                is_latest_name,
+                current_name,
+                latest_isin,
+                change.old_symbol,
+                change.new_symbol,
+                id
+            ])
+            .map_err(|error| error.to_string())?;
+    }
+    if is_latest_name {
+        // BSE name history has no symbol pair, only the symbol of the instrument.
+        connection
+            .execute(
+                "
+                  UPDATE instrument_identity_history
+                  SET current_name = ?,
+                      isin = COALESCE(?, isin),
+                      updated_at = datetime('now')
+                  WHERE exchange = ?
+                    AND current_symbol = ?
+                    AND new_symbol IS NULL
+                ",
+                params![current_name, latest_isin, change.exchange, current_symbol],
+            )
+            .map_err(|error| error.to_string())?;
+    }
 
-    Ok(stored_id)
+    Ok(StoredIdentityChange {
+        id: stored_id,
+        current_symbol: company.current_symbol,
+        current_name,
+    })
 }
 
 fn record_identity_change(
@@ -1004,22 +1099,23 @@ fn record_identity_change(
         None
     };
     let effective_date = super::normalize_trade_date(&input.effective_date)?;
-    let isin = normalize_optional_text(input.isin.as_deref()).or_else(|| {
-        resolved_context
-            .as_ref()
-            .and_then(|context| context.isin.clone())
-    });
-
-    let old_symbol = normalize_optional_symbol(input.old_symbol.as_deref())?.or_else(|| {
-        if action_type == "NAME_CHANGE" {
+    // A symbol in use today keeps its own ISIN. The saved history can still lead to
+    // the company that used the same symbol before.
+    let active_isin = match &seed_symbol {
+        Some(symbol) => find_instrument_record(connection, symbol, &exchange)?
+            .filter(|instrument| instrument.is_active)
+            .and_then(|instrument| instrument.isin),
+        None => None,
+    };
+    let isin = normalize_optional_text(input.isin.as_deref())
+        .or(active_isin)
+        .or_else(|| {
             resolved_context
                 .as_ref()
-                .map(|context| context.current_symbol.clone())
-                .or_else(|| seed_symbol.clone())
-        } else {
-            None
-        }
-    });
+                .and_then(|context| context.isin.clone())
+        });
+
+    let given_old_symbol = normalize_optional_symbol(input.old_symbol.as_deref())?;
     let new_symbol = normalize_optional_symbol(input.new_symbol.as_deref())?
         .or_else(|| {
             normalize_optional_symbol(input.current_symbol.as_deref())
@@ -1031,15 +1127,13 @@ fn record_identity_change(
                 .as_ref()
                 .map(|context| context.current_symbol.clone())
         })
-        .or_else(|| old_symbol.clone());
-
-    let current_symbol = new_symbol
-        .clone()
-        .or_else(|| old_symbol.clone())
+        .or_else(|| given_old_symbol.clone())
         .ok_or_else(|| "A current symbol is required for identity history.".to_string())?;
+    // A name change does not change the symbol.
+    let old_symbol =
+        given_old_symbol.or_else(|| (action_type == "NAME_CHANGE").then(|| new_symbol.clone()));
 
-    let existing_current_instrument =
-        find_instrument_record(connection, &current_symbol, &exchange)?;
+    let existing_current_instrument = find_instrument_record(connection, &new_symbol, &exchange)?;
     let old_instrument = if let Some(ref symbol) = old_symbol {
         find_instrument_record(connection, symbol, &exchange)?
     } else {
@@ -1083,7 +1177,9 @@ fn record_identity_change(
     let source_ref = normalize_optional_text(input.source_ref.as_deref());
 
     if (action_type == "SYMBOL_CHANGE" || action_type == "BOTH")
-        && (old_symbol.is_none() || new_symbol.is_none() || old_symbol == new_symbol)
+        && old_symbol
+            .as_ref()
+            .is_none_or(|symbol| *symbol == new_symbol)
     {
         return Err("Symbol changes require different old and new symbols.".to_string());
     }
@@ -1124,15 +1220,40 @@ fn record_identity_change(
     if duplicate.is_some() {
         return Err("This identity change already exists.".to_string());
     }
+    if action_type != "NAME_CHANGE" {
+        // A second link between the same symbols makes the chart history ambiguous.
+        let saved_date = connection
+            .query_row(
+                "
+                  SELECT effective_date
+                  FROM instrument_identity_history
+                  WHERE exchange = ?
+                    AND old_symbol = ?
+                    AND new_symbol = ?
+                    AND change_type IN ('SYMBOL_CHANGE', 'BOTH')
+                  ORDER BY effective_date DESC
+                  LIMIT 1
+                ",
+                params![exchange, old_symbol, new_symbol],
+                |row| row.get::<_, String>(0),
+            )
+            .optional()
+            .map_err(|error| error.to_string())?;
+        if let Some(saved_date) = saved_date {
+            return Err(format!(
+                "The symbol change from {} to {new_symbol} already exists, dated {saved_date}. To save only a new company name, use Name Change.",
+                old_symbol.as_deref().unwrap_or_default()
+            ));
+        }
+    }
 
     let persistence = IdentityChangePersistence {
         exchange: &exchange,
         isin: isin.as_deref(),
-        current_symbol: &current_symbol,
         current_name: current_name.as_deref(),
         old_symbol: old_symbol.as_deref(),
         old_name: old_name.as_deref(),
-        new_symbol: new_symbol.as_deref(),
+        new_symbol: &new_symbol,
         new_name: new_name.as_deref(),
         effective_date: &effective_date,
         action_type,
@@ -1140,7 +1261,7 @@ fn record_identity_change(
         source_ref: source_ref.as_deref(),
     };
 
-    let stored_record_id = if connection.is_autocommit() {
+    let stored = if connection.is_autocommit() {
         run_connection_transaction(connection, |connection| {
             persist_identity_change_in_open_transaction(connection, &persistence)
         })?
@@ -1149,59 +1270,16 @@ fn record_identity_change(
     };
 
     Ok(CorporateActionResult {
-        stored_record_id,
+        stored_record_id: stored.id,
         action_type: action_type.to_string(),
         exchange,
         effective_date,
-        current_symbol,
-        current_name,
+        current_symbol: stored.current_symbol,
+        current_name: stored.current_name,
         factor: None,
         affected_rows: 0,
         message: "Identity history saved.".to_string(),
     })
-}
-
-fn update_identity_current_metadata(
-    connection: &Connection,
-    exchange: &str,
-    current_symbol: &str,
-    current_name: Option<&str>,
-    isin: Option<&str>,
-    old_symbol: Option<&str>,
-    new_symbol: Option<&str>,
-) -> AppResult<()> {
-    connection
-        .execute(
-            "
-              UPDATE instrument_identity_history
-              SET current_symbol = ?,
-                  current_name = ?,
-                  isin = COALESCE(?, isin),
-                  updated_at = datetime('now')
-              WHERE exchange = ?
-                AND (
-                  current_symbol = ?
-                  OR (? IS NOT NULL AND old_symbol = ?)
-                  OR (? IS NOT NULL AND new_symbol = ?)
-                  OR (? IS NOT NULL AND isin = ?)
-                )
-            ",
-            params![
-                current_symbol,
-                current_name,
-                isin,
-                exchange,
-                current_symbol,
-                old_symbol,
-                old_symbol,
-                new_symbol,
-                new_symbol,
-                isin,
-                isin
-            ],
-        )
-        .map_err(|error| error.to_string())?;
-    Ok(())
 }
 
 pub(super) fn upsert_instrument_isin_history_evidence(

@@ -1,3 +1,13 @@
+## Corporate Actions: the current symbol comes from the newest rename — 25 December 2026 IST
+
+- **Resume point:** on the branch `claude/eloquent-nobel-05aa6c`, from `main @ bd8aeb7c`, in [PR #375](https://github.com/dhamnaik-lab/Eod-Charting-Platform/pull/375), not merged when this was written. Full details: [change record](docs/changes/2026-12-25_IST_RENAME_CURRENT_SYMBOL.md).
+- **Changed:** a saved rename or name change sets the current symbol from the dates of the renames, not from the order of saving. Symbols used again by another company (NSE `DTIL` and `DVL`) and BSE settlement symbols stay apart. A repeated symbol change is refused. The Manual Actions form sends only the fields it shows.
+- **Affected paths:** new `src-tauri-shell/src/database/rename_chain.rs` and `src/plugins/india-ca/corporateActions/manualCorporateActionInput.ts` with their tests; `src-tauri-shell/src/database.rs`, `src-tauri-shell/src/database/instrument_mutations.rs` and `eod_data.rs`, `src/plugins/india-ca/components/CorporateActionHostDialog.tsx`.
+- **Checks:** Rustfmt and renderer typecheck PASS; 1,925 backend tests, 9 of them new, and 680 renderer tests of the India plugin, 5 of them new, PASS. All 1,408 saved NSE rows give the same current symbols in five saving orders. Not tested in the application.
+- **Backup (in the worktree `.claude/worktrees/modest-clarke-958f76/backups`):** `pre_opencode_changes_20261225_155710_rename_writer_repair`.
+- **Remaining:** merge [PR #375](https://github.com/dhamnaik-lab/Eod-Charting-Platform/pull/375) on the owner's word, a rebuild by the owner, and the two checks in the change record.
+- **Owner decision open:** the correction of the three stored CARYSIL rows. The repair does not change them.
+
 ## Scanner: own signal rules on intraday bars — 25 December 2026 IST
 
 - **Resume point:** part 7c, step 3, the last one. On the branch `claude/scanner-own-signal-rules-0e0f2c`, in [PR #373](https://github.com/dhamnaik-lab/Eod-Charting-Platform/pull/373), not merged when this was written. Full details: [change record](docs/changes/2026-12-25_IST_SCN_OWN_SIGNAL_RULES.md), [design](docs/plans/2026-12-25_IST_SCN_OWN_SIGNAL_RULES_DESIGN.md) and [plan](docs/plans/2026-12-24_IST_SCANNER_REMAINING_WORK_PLAN.md).
