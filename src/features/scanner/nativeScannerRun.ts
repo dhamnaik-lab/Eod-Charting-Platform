@@ -69,6 +69,7 @@ import {
   type NativeScanPatternDetailsV1,
   type NativeScanRequestV1,
   type NativeScanRuleV1,
+  type NativeScanStepTimesV1,
   type NativeScannerCapabilitiesV1,
   validateNativeCustomSignalEnvelope,
   type NativeSupportedPatternId,
@@ -276,6 +277,8 @@ export interface NativeScannerRunOutcome extends ScannerRunOutput {
     skipped: number;
     failed: number;
   };
+  /** What the native backend measured; `steps` is added up over the workers. */
+  nativeTimes?: { durationMs: number; workers: number; steps: NativeScanStepTimesV1 };
 }
 
 export interface NativeScannerRunDeps {
@@ -1066,6 +1069,7 @@ export async function runNativeOrTypeScriptScannerBatch(
     customSignalResultCount?: number;
     barAlertHits?: readonly NativeBarAlertHitV1[];
     calculatedTargets?: ScannerRunOutput['calculatedTargets'];
+    times?: NativeScannerRunOutcome['nativeTimes'];
   } = {
     kind: null,
     cancelled: false,
@@ -1174,6 +1178,9 @@ export async function runNativeOrTypeScriptScannerBatch(
       terminalState.customSignalResultCount = event.customSignalResultCount;
       terminalState.barAlertHits = event.barAlertHits;
       terminalState.calculatedTargets = event.calculatedAdjustedTargets;
+      if (event.stepTimes) {
+        terminalState.times = { durationMs: event.durationMs, workers: event.workersUsed ?? 1, steps: event.stepTimes };
+      }
       resolveTerminal?.();
     },
     onError: (event) => {
@@ -1413,6 +1420,7 @@ export async function runNativeOrTypeScriptScannerBatch(
     scannedSymbols: counts ? counts.targets : completed > 0 ? completed : total,
     cancelled,
     backend: 'native',
+    ...(!cancelled && terminalState.times ? { nativeTimes: terminalState.times } : {}),
     ...(!cancelled && options.evaluateHistory && terminalState.numericHistoryCoverage?.length
       ? { numericHistoryCoverage: terminalState.numericHistoryCoverage }
       : {}),

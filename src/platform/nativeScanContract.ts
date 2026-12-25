@@ -567,6 +567,12 @@ export interface NativeNumericHistoryCoverageV1 {
   rules: NativeNumericRuleHistoryCoverageV1[];
 }
 
+export interface NativeScanStepTimesV1 {
+  readMs: number;
+  rulesMs: number;
+  alertsMs: number;
+}
+
 export interface NativeScanCompleteEventV1 {
   eventVersion: typeof NATIVE_SCAN_EVENT_VERSION;
   runId: string;
@@ -577,6 +583,8 @@ export interface NativeScanCompleteEventV1 {
   counts: NativeScanCountsV1;
   /** Workers the run actually used, not the requested count (P1-08). */
   workersUsed?: number;
+  /** Time per step, added up over the workers. Left out by older executables. */
+  stepTimes?: NativeScanStepTimesV1;
   diagnostics: NativeScanDiagnosticV1[];
   /** Number of would-be emitted result records for a custom-signal run. */
   customSignalResultCount?: number;
