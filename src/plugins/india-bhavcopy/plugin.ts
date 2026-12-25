@@ -1,4 +1,5 @@
 import { lazy } from 'react';
+import { registerWatchlistImportService } from '@/features/watchlists/watchlistImportService';
 import { getDesktopApi } from '@/platform';
 import type { RegisteredPlugin } from '@/plugins/types';
 import { useUiStore } from '@/store/uiStore';
@@ -71,6 +72,8 @@ export const indiaBhavcopyPlugin: RegisteredPlugin = {
           loadGroups: (groupIds) => loadOfficialWatchlistGroups(source.id, groupIds),
         });
       }
+      context.registerCleanup(registerWatchlistImportService(async () =>
+        (await import('./watchlists/officialWatchlistImportService')).officialWatchlistImportService));
 
       const unsubscribe = useBhavcopyStore.getState().initGlobalListeners((progress, message) => {
         const chart = useChartStore.getState();

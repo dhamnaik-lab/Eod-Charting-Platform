@@ -7,6 +7,14 @@
   2. Correct the rename history of CARYSIL.
   3. Later: a fixed order for dividend adjustment dates (see `HANDOFF.md`), and the old short wordings (639 notices).
 
+## Broker section and broker plugins — 25 December 2026 IST
+
+- **Completed:** [design](docs/plans/2026-12-25_IST_BROKER_SECTION_DESIGN.md) approved. Step 1, Scanner and Gann built in and the core free of the India plugins ([change record](docs/changes/2026-12-25_IST_BUILTIN_SCANNER_GANN_AND_CORE_BOUNDARY.md)), on the branch `claude/review-discussion-3b46c7`, in [PR #368](https://github.com/dhamnaik-lab/Eod-Charting-Platform/pull/368), not merged when this was written and not tested in the application.
+- **Running:** nothing.
+- **Next:**
+  1. The merge of PR #368 on the owner's word, a rebuild by the owner, and five checks.
+  2. Step 2 on the owner's word: the contract for broker plugins, installing, approving, starting and stopping, and a sample broker with made-up prices.
+
 ## Scanner: candle and signal rules on intraday bars (part 7c) — 25 December 2026 IST
 
 - **Completed:** design approved by the owner, in three steps. Step 1, the 44 candle patterns ([change record](docs/changes/2026-12-25_IST_SCN_INTRADAY_CANDLES.md)): built and tested with made-up data. On the branch `claude/scanner-intraday-candles`, from `main @ 93a2748d`, in [PR #366](https://github.com/dhamnaik-lab/Eod-Charting-Platform/pull/366), merged on `main @ 7fb1d150`, 25 December 2026.

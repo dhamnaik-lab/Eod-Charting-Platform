@@ -4,9 +4,9 @@ import { candlestickScannerDefinitions } from '@/plugins/scanner/candlestickScan
 import { coreOhlcvScannerDefinitions } from '@/plugins/scanner/coreOhlcvScanners';
 import { dailyMarketScannerDefinitions } from '@/plugins/scanner/dailyMarketScanners';
 import { signalScannerDefinitions } from '@/plugins/scanner/signalScanners';
-import { coreEodScannerPlugin } from '@/plugins/scanner/scannerPlugin';
+import { CORE_EOD_SCANNER_FEATURE_ID } from '@/plugins/scanner/scannerPlugin';
 import { dnnTrendPlugin } from '@/plugins/forecast/dnnTrend/dnnTrendPlugin';
-import { gannPriceTimePlugin } from '@/plugins/analysis/gannPriceTime/gannPlugin';
+import { GANN_PRICE_TIME_FEATURE_ID } from '@/plugins/analysis/gannPriceTime/gannPlugin';
 import { indiaCaPlugin } from '@/plugins/india-ca/plugin';
 import { indiaBhavcopyPlugin } from '@/plugins/india-bhavcopy/plugin';
 import { pluginHost } from '@/plugins/hostRuntime';
@@ -26,16 +26,17 @@ export const EXTERNAL_PLUGIN_EXECUTION_OWNER = 'typescript-metadata-only' as con
 export const EXTERNAL_PLUGIN_SUPPORT_LABEL = 'External packages: metadata-only import/reload. Execution disabled pending isolation.';
 
 export const BUILT_IN_PLUGINS: RegisteredPlugin[] = [
-  coreEodScannerPlugin,
   dnnTrendPlugin,
-  gannPriceTimePlugin,
   indiaBhavcopyPlugin,
   indiaCaPlugin,
 ];
 
-export const RESERVED_INTERNAL_PLUGIN_IDS: ReadonlySet<string> = new Set(
-  BUILT_IN_PLUGINS.map((plugin) => plugin.manifest.id),
-);
+/** The Scanner and Gann are built into the app, not plugins. No outside package may take their ids. */
+export const RESERVED_INTERNAL_PLUGIN_IDS: ReadonlySet<string> = new Set([
+  ...BUILT_IN_PLUGINS.map((plugin) => plugin.manifest.id),
+  CORE_EOD_SCANNER_FEATURE_ID,
+  GANN_PRICE_TIME_FEATURE_ID,
+]);
 
 pluginHost.addReservedScannerIds([
   ...dailyMarketScannerDefinitions.map((definition) => definition.id),

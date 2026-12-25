@@ -6,6 +6,14 @@ import {
   type InstrumentSummary,
   type Watchlist,
 } from '@/platform';
+import type {
+  ImportedWatchlistCountedEntry,
+  ImportedWatchlistEntry,
+  ImportedWatchlistUnresolvedEntry,
+  WatchlistImportResult,
+  WatchlistImportService,
+  WatchlistUpdateResult,
+} from '@/features/watchlists/watchlistImportService';
 import {
   applyOfficialWatchlistUpdate,
   createWatchlist,
@@ -28,58 +36,6 @@ import {
   pickOfficialWatchlistSearchCandidate,
   resolveOfficialWatchlistMember,
 } from '@/plugins/india-bhavcopy/watchlists/officialWatchlistResolver';
-
-export interface OfficialImportCreatedEntry {
-  id: number;
-  name: string;
-  groupName: string;
-  importedCount: number;
-}
-
-export interface OfficialImportReplacedEntry {
-  id: number;
-  name: string;
-  groupName: string;
-  importedCount: number;
-}
-
-export interface OfficialImportSkippedEntry {
-  id: number;
-  name: string;
-  groupName: string;
-}
-
-export interface OfficialImportRemovedDuplicateEntry {
-  id: number;
-  name: string;
-  groupName: string;
-}
-
-export interface OfficialImportUnresolvedEntry {
-  groupName: string;
-  symbol?: string;
-  isin?: string;
-  name?: string;
-}
-
-export interface OfficialImportResult {
-  createdWatchlists: OfficialImportCreatedEntry[];
-  replacedWatchlists: OfficialImportReplacedEntry[];
-  skippedExistingWatchlists: OfficialImportSkippedEntry[];
-  removedDuplicateWatchlists: OfficialImportRemovedDuplicateEntry[];
-  unresolvedMembers: OfficialImportUnresolvedEntry[];
-  /** id to select after import — first created, then first replaced, then first skipped */
-  selectWatchlistId: number | null;
-}
-
-export interface OfficialUpdateResult {
-  watchlistName: string;
-  sourceKey: string | null | undefined;
-  added: number;
-  removed: number;
-  unchanged: number;
-  unresolvedCount: number;
-}
 
 function normalizeWatchlistName(name: string): string {
   return name.trim().toLowerCase();
@@ -226,7 +182,7 @@ export async function runOfficialWatchlistImport(
   sourceId: OfficialWatchlistSourceId,
   groupIds: string[],
   databaseIdentity: string,
-): Promise<OfficialImportResult> {
+): Promise<WatchlistImportResult> {
   const api = getDesktopApi();
   if (!api) {
     throw new Error('Open a database before importing watchlist groups.');
@@ -260,11 +216,11 @@ export async function runOfficialWatchlistImport(
     }
   });
 
-  const createdWatchlists: OfficialImportCreatedEntry[] = [];
-  const replacedWatchlists: OfficialImportReplacedEntry[] = [];
-  const skippedExistingWatchlists: OfficialImportSkippedEntry[] = [];
-  const removedDuplicateWatchlists: OfficialImportRemovedDuplicateEntry[] = [];
-  const unresolvedMembers: OfficialImportUnresolvedEntry[] = [];
+  const createdWatchlists: ImportedWatchlistCountedEntry[] = [];
+  const replacedWatchlists: ImportedWatchlistCountedEntry[] = [];
+  const skippedExistingWatchlists: ImportedWatchlistEntry[] = [];
+  const removedDuplicateWatchlists: ImportedWatchlistEntry[] = [];
+  const unresolvedMembers: ImportedWatchlistUnresolvedEntry[] = [];
 
   const prepared = [];
   for (const group of groups) {
@@ -389,7 +345,7 @@ export async function runOfficialWatchlistImport(
   };
 }
 
-export async function runOfficialWatchlistUpdate(watchlist: Watchlist, databaseIdentity: string): Promise<OfficialUpdateResult> {
+export async function runOfficialWatchlistUpdate(watchlist: Watchlist, databaseIdentity: string): Promise<WatchlistUpdateResult> {
   const api = getDesktopApi();
   if (!api) {
     throw new Error('Open a database before updating an imported watchlist.');
@@ -495,3 +451,15 @@ export async function runOfficialWatchlistUpdate(watchlist: Watchlist, databaseI
     unresolvedCount: unresolvedMembers.length,
   };
 }
+
+/** What the core asks for. An id that is no source of this plugin is refused by the import itself. */
+export const officialWatchlistImportService: WatchlistImportService = {
+  runImport: (existingWatchlists, sourceId, groupIds, databaseIdentity) =>
+    runOfficialWatchlistImport(
+      existingWatchlists,
+      sourceId as OfficialWatchlistSourceId,
+      groupIds,
+      databaseIdentity,
+    ),
+  runUpdate: runOfficialWatchlistUpdate,
+};

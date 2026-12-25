@@ -7,6 +7,16 @@
 - **Backup (in the worktree `.claude/worktrees/scanner-target-symbols-ui-1648bc/backups`):** `pre_opencode_changes_20261225_114421_scanner_intraday_signals_timeframes`.
 - **Remaining:** merge PR #369 on the owner's word, a rebuild by the owner, the checks in this record and in the one of the candles, then step 3 (own signal rules).
 
+## Broker section: step 1, Scanner and Gann built in — 25 December 2026 IST
+
+- **Resume point:** the [design](docs/plans/2026-12-25_IST_BROKER_SECTION_DESIGN.md) of the Broker section is approved by the owner (25 December 2026). Step 1 of its seven steps is on the branch `claude/review-discussion-3b46c7`, in [PR #368](https://github.com/dhamnaik-lab/Eod-Charting-Platform/pull/368), not merged when this was written. Full details: [change record](docs/changes/2026-12-25_IST_BUILTIN_SCANNER_GANN_AND_CORE_BOUNDARY.md).
+- **Changed:** the Scanner and Gann are no longer registered as plugins. The watchlist code of the core does not import from the Bhavcopy plugin any more. A new GitHub check compiles the app without the India plugins; that was broken since PR #312 (22 December) and is repaired. No broker code yet.
+- **Affected paths:** new `src/features/watchlists/watchlistImportService.ts`; `src/plugins/registry.ts`, `src/plugins/scanner/scannerPlugin.ts`, `src/plugins/analysis/gannPriceTime/gannPlugin.ts`, `src/plugins/india-bhavcopy/`, `src/components/` (`SettingsDialog.tsx`, `ChartCanvas.tsx`), `src/features/watchlists/`, `src/features/scanner/catalog.ts`, `src/store/`, `.github/workflows/rust-cargo-ci.yml`, `src-tauri-shell/src/database/eod_data/read_time_mapping.rs` and tests.
+- **Checks:** typecheck PASS; whole renderer suite PASS (4,270 tests, 1 skipped). The app without the India plugins compiles again, tests included, PASS; Rustfmt PASS. The whole Rust suite with the price reader tests passed on GitHub for `ee18a278` (1,965 tests); it could not be built on the PC for lack of memory.
+- **Backups (in this worktree's `backups`):** `pre_opencode_changes_20261225_112856_broker_step1_builtins`, `pre_opencode_changes_20261225_113100_broker_step1_added_scope`, `pre_opencode_changes_20261225_113246_broker_step1_file_inventory` and `pre_opencode_changes_20261225_114425_broker_step1_lean_repair`.
+- **Remaining:** the merge on the owner's word, a rebuild by the owner, and the five checks in the change record. Then step 2, on the owner's word.
+- **Left for later by the owner (25 December 2026):** the open items of the adjusted `.eod` store. Found while reading the actual database: NSE `DTIL` is linked to `DVL`, `CARYSIL` is saved under its old symbol `ACRYSIL`, BSE `TIL` is blocked, and about 3,900 inactive instruments have no adjusted file.
+
 ## Corporate Actions: NSE dividends can become Ready again — 25 December 2026 IST
 
 - **Resume point:** merged on `main @ e65afad6` ([PR #367](https://github.com/dhamnaik-lab/Eod-Charting-Platform/pull/367), 25 December 2026) and tested in the application, build `20261225.121236`. Full details and results: [change record](docs/changes/2026-12-25_IST_NSE_DIVIDENDS_READY.md).

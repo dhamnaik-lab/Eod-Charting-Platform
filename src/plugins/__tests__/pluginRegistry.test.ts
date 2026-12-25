@@ -1,26 +1,29 @@
 import { describe, expect, it } from 'vitest';
 import { DNN_TREND_PLUGIN_ID } from '@/plugins/forecast/dnnTrend/dnnTrendPlugin';
-import { CORE_EOD_SCANNER_PLUGIN_ID } from '@/plugins/scanner/scannerPlugin';
+import { GANN_PRICE_TIME_FEATURE_ID } from '@/plugins/analysis/gannPriceTime/gannPlugin';
+import { CORE_EOD_SCANNER_FEATURE_ID } from '@/plugins/scanner/scannerPlugin';
 import {
   getBuiltInPlugin,
   isPluginEnabled,
   listBuiltInPlugins,
+  RESERVED_INTERNAL_PLUGIN_IDS,
   setPluginEnabled,
 } from '@/plugins/registry';
 
 describe('plugin registry', () => {
-  it('lists the bundled core scanner and DNN trend adapter plugins', () => {
+  it('lists the bundled plugins, without the Scanner and Gann', () => {
     const pluginIds = listBuiltInPlugins().map((plugin) => plugin.manifest.id);
-    expect(pluginIds).toContain(CORE_EOD_SCANNER_PLUGIN_ID);
-    expect(pluginIds).toContain(DNN_TREND_PLUGIN_ID);
+    expect(pluginIds).toEqual([DNN_TREND_PLUGIN_ID, 'india-bhavcopy', 'india-ca']);
   });
 
-  it('preserves the core scanner enabled-by-default behavior', () => {
-    expect(getBuiltInPlugin(CORE_EOD_SCANNER_PLUGIN_ID)?.defaultEnabled).toBe(true);
-    expect(isPluginEnabled(CORE_EOD_SCANNER_PLUGIN_ID, {})).toBe(true);
-
-    const disabled = setPluginEnabled({}, CORE_EOD_SCANNER_PLUGIN_ID, false);
-    expect(isPluginEnabled(CORE_EOD_SCANNER_PLUGIN_ID, disabled)).toBe(false);
+  it('keeps the ids of the built-in Scanner and Gann from outside packages', () => {
+    for (const id of [CORE_EOD_SCANNER_FEATURE_ID, GANN_PRICE_TIME_FEATURE_ID]) {
+      expect(getBuiltInPlugin(id)).toBeNull();
+      expect(RESERVED_INTERNAL_PLUGIN_IDS.has(id)).toBe(true);
+    }
+    // The strings are also written in plugin_data.rs and in saved profiles.
+    expect(CORE_EOD_SCANNER_FEATURE_ID).toBe('core-eod-scanner');
+    expect(GANN_PRICE_TIME_FEATURE_ID).toBe('gann-price-time');
   });
 
   it('keeps the DNN trend adapter disabled until explicitly enabled', () => {

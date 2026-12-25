@@ -1,8 +1,5 @@
 import type { IntradayChartNotes } from '@/features/intraday/intradayMaintenance';
 import type {
-  OfficialWatchlistSourceId,
-} from '@/plugins/india-bhavcopy/watchlists/officialWatchlistProviders';
-import type {
   IndicatorCatalogId,
 } from '@/indicators/catalog';
 import type {
@@ -293,7 +290,7 @@ export interface ChartStoreState {
   renameWatchlist: (watchlistId: number, name: string) => Promise<void>;
   deleteWatchlist: (watchlistId: number) => Promise<void>;
   importOfficialWatchlists: (
-    sourceId: OfficialWatchlistSourceId,
+    sourceId: string,
     groupIds: string[],
   ) => Promise<void>;
   updateOfficialWatchlist: (watchlistId: number) => Promise<void>;

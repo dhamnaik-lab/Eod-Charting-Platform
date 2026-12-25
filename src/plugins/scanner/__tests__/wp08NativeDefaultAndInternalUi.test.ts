@@ -10,8 +10,8 @@ import {
 import { readNativeScannerCapabilities } from '@/platform/nativeScannerBridge';
 import { describeNativeCapability } from '@/plugins/scanner/nativeScannerRun';
 import { RESERVED_INTERNAL_PLUGIN_IDS } from '@/plugins/registry';
-import { GANN_PRICE_TIME_PLUGIN_ID } from '@/plugins/analysis/gannPriceTime/gannPlugin';
-import { CORE_EOD_SCANNER_PLUGIN_ID } from '@/plugins/scanner/scannerPlugin';
+import { GANN_PRICE_TIME_FEATURE_ID } from '@/plugins/analysis/gannPriceTime/gannPlugin';
+import { CORE_EOD_SCANNER_FEATURE_ID } from '@/plugins/scanner/scannerPlugin';
 
 const { invoke } = vi.hoisted(() => ({ invoke: vi.fn() }));
 vi.mock('@/platform/tauriDesktop', async (importOriginal) => ({
@@ -73,15 +73,14 @@ describe('WP-08 native default migration and internal Scanner/Gann UI decoupling
   });
 
   it('decouples Core EOD Scanner and Gann Price-Time from Settings -> Plugins while preserving internal IDs', () => {
-    expect(RESERVED_INTERNAL_PLUGIN_IDS.has(CORE_EOD_SCANNER_PLUGIN_ID)).toBe(true);
-    expect(RESERVED_INTERNAL_PLUGIN_IDS.has(GANN_PRICE_TIME_PLUGIN_ID)).toBe(true);
+    expect(RESERVED_INTERNAL_PLUGIN_IDS.has(CORE_EOD_SCANNER_FEATURE_ID)).toBe(true);
+    expect(RESERVED_INTERNAL_PLUGIN_IDS.has(GANN_PRICE_TIME_FEATURE_ID)).toBe(true);
 
     const settingsDialog = source('src/components/SettingsDialog.tsx');
-    expect(settingsDialog).toContain('INTERNAL_NON_PLUGIN_IDS');
-    expect(settingsDialog).toContain('!INTERNAL_NON_PLUGIN_IDS.has(plugin.manifest.id)');
     expect(settingsDialog).toContain('Built-In Analysis Features');
     expect(settingsDialog).toContain('Gann Price-Time Analysis Overlay');
-    expect(settingsDialog).toContain('handlePluginToggle(GANN_PRICE_TIME_PLUGIN_ID');
+    expect(settingsDialog).toContain('checked={isGannPriceTimeEnabled(settings.pluginEnabled)}');
+    expect(settingsDialog).toContain('handleGannToggle(event.target.checked)');
     expect(settingsDialog).toContain('Incompatible external package:');
   });
 });

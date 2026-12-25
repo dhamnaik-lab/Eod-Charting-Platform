@@ -38,6 +38,7 @@ vi.mock('@/plugins/india-bhavcopy/watchlists/officialWatchlistProviders', () => 
 // Import after mocks so they resolve the mocked versions
 // ---------------------------------------------------------------------------
 
+import { registerWatchlistImportService } from '@/features/watchlists/watchlistImportService';
 import { createWatchlistStoreController } from '@/features/watchlists/watchlistStoreController';
 import type { ChartStoreState } from '@/store/chartStoreTypes';
 import { getDesktopApi } from '@/platform';
@@ -55,6 +56,7 @@ import {
   loadOfficialWatchlistGroups,
 } from '@/plugins/india-bhavcopy/watchlists/officialWatchlistProviders';
 import {
+  officialWatchlistImportService,
   runOfficialWatchlistImport,
   runOfficialWatchlistUpdate,
 } from '@/plugins/india-bhavcopy/watchlists/officialWatchlistImportService';
@@ -846,6 +848,7 @@ describe('delayed official sync', () => {
     mockLoadOfficialWatchlistGroupBySourceLinkMeta.mockResolvedValue({sourceId:'nse-sectors',source,group});
     const setState = vi.fn();
     const addToast = vi.fn();
+    const unregister = registerWatchlistImportService(async () => officialWatchlistImportService);
     const controller = createWatchlistStoreController({
       getState: () => ({ snapshot: selected, selectedWatchlistId: 1 } as unknown as ChartStoreState),
       setState, addToast,
@@ -856,6 +859,7 @@ describe('delayed official sync', () => {
     selected = b;
     release();
     await expect(pending).rejects.toThrow(/database changed/i);
+    unregister();
     const calls = [...mockReplaceSourceLinkedWatchlist.mock.calls, ...mockApplyOfficialWatchlistUpdate.mock.calls];
     expect(calls).toHaveLength(operation === 'all' ? 2 : 1);
     for (const [input] of calls) {
