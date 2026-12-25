@@ -432,7 +432,9 @@ fn field(h: &mut Sha256, bytes: &[u8]) {
 /// Explicit algorithm compatibility version for prepared dividend validation scopes.
 /// Bump this whenever dividend validation policy, identity authority, price routing,
 /// or any dependency those rules read changes; it replaces compile-time source embedding.
-const DIVIDEND_VALIDATION_ALGORITHM_VERSION: &str = "dividend-validation-algorithm/v1";
+/// v2: identical repeated NSE records count as one, only ordinary equity
+/// shares pass, and the saved rename history must name the same current symbol.
+const DIVIDEND_VALIDATION_ALGORITHM_VERSION: &str = "dividend-validation-algorithm/v2";
 
 fn algorithm_hash() -> String {
     let mut h = Sha256::new();
