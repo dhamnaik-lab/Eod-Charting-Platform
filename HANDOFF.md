@@ -47,12 +47,12 @@
 
 ## Broker section: step 3, Settings > Brokers and the encrypted login — 25 December 2026 IST
 
-- **Resume point:** step 3 of the [design](docs/plans/2026-12-25_IST_BROKER_SECTION_DESIGN.md) is written on the branch `claude/broker-step3-settings-login-d5f42d`, on top of step 2 ([PR #377](https://github.com/dhamnaik-lab/Eod-Charting-Platform/pull/377), not merged when this was written). No pull request of its own yet. Full details: [change record](docs/changes/2026-12-25_IST_BROKER_SETTINGS_AND_LOGIN.md).
+- **Resume point:** step 3 of the [design](docs/plans/2026-12-25_IST_BROKER_SECTION_DESIGN.md) is written on the branch `claude/broker-step3-settings-login-d5f42d`, on top of step 2 ([PR #377](https://github.com/dhamnaik-lab/Eod-Charting-Platform/pull/377), not merged when this was written). In [PR #379](https://github.com/dhamnaik-lab/Eod-Charting-Platform/pull/379), based on the branch of step 2. Full details: [change record](docs/changes/2026-12-25_IST_BROKER_SETTINGS_AND_LOGIN.md).
 - **Changed:** the page **Settings > Brokers** with adding, approving, switches and removing; one login form for every broker; logins encrypted for the Windows user. Everything is off at first, and a broker's program runs only during a login or logout.
 - **Affected paths:** `crates/eod-broker-host/`, `broker-plugins/sample-broker/`, `crates/eod-plugin-sdk/src/broker.rs` (comments only), new `src-tauri-shell/src/brokers.rs`, `main.rs`, `lib.rs`, `app_profile.rs` and `Cargo.toml` beside it, new `src/features/brokers/`, `SettingsDialog.tsx`, `src/platform/`, and the Settings menu.
 - **Checks:** 29 host tests, 10 tests with the sample broker, typecheck, the whole renderer suite, `rustfmt --check`, and the compile with and without India plugins PASS. Not run: the application, and the tests of `src-tauri-shell`.
 - **Backup (in this worktree's `backups`):** `pre_opencode_changes_20261225_174443_broker_step3_settings_login`.
-- **Remaining:** commit and pull request on the owner's word, a rebuild by the owner, and the nine checks in the change record.
+- **Remaining:** the merge of PR #377, then PR #379 pointed to `main` so that its GitHub checks run, its merge, a rebuild by the owner, and the nine checks in the change record.
 - **Next:** step 4, broker prices into the live feed.
 
 ## Broker section: step 2, broker plugins and a sample broker — 25 December 2026 IST

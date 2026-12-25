@@ -21,10 +21,10 @@
 
 - **Completed:** [design](docs/plans/2026-12-25_IST_BROKER_SECTION_DESIGN.md) approved. Step 1, Scanner and Gann built in ([change record](docs/changes/2026-12-25_IST_BUILTIN_SCANNER_GANN_AND_CORE_BOUNDARY.md)), merged in [PR #368](https://github.com/dhamnaik-lab/Eod-Charting-Platform/pull/368); its five checks in the application pass.
 - **Completed:** step 2, broker plugins and a sample broker with made-up prices ([change record](docs/changes/2026-12-25_IST_BROKER_PLUGIN_SYSTEM.md)), in [PR #377](https://github.com/dhamnaik-lab/Eod-Charting-Platform/pull/377). All GitHub checks pass; not merged when this was written. No rebuild is needed.
-- **Completed:** step 3, **Settings > Brokers**, the login form and the encrypted login ([change record](docs/changes/2026-12-25_IST_BROKER_SETTINGS_AND_LOGIN.md)), written on the branch `claude/broker-step3-settings-login-d5f42d` on top of step 2. Automated tests pass; no pull request yet, and not tested in the application.
+- **Completed:** step 3, **Settings > Brokers**, the login form and the encrypted login ([change record](docs/changes/2026-12-25_IST_BROKER_SETTINGS_AND_LOGIN.md)), written on the branch `claude/broker-step3-settings-login-d5f42d` on top of step 2, in [PR #379](https://github.com/dhamnaik-lab/Eod-Charting-Platform/pull/379). Automated tests pass; not merged when this was written, and not tested in the application.
 - **Running:** nothing.
 - **Next:**
-  1. The merge of PR #377, then the pull request of step 3, each on the owner's word.
+  1. The merge of PR #377. Then point PR #379 to `main`, so that its GitHub checks run, and merge it. Each on the owner's word.
   2. A rebuild by the owner, and the nine checks in the change record of step 3.
   3. Step 4: broker prices into the live feed (sections 5, 6, 8 and 12 of the design), tested with the sample broker:
      - **Connect** and **Disconnect**, the choice of one watchlist, **Use for live prices**, and the status.

@@ -1,6 +1,6 @@
 # Settings > Brokers, the login form and the encrypted login — 25 December 2026 IST
 
-Step 3 of the [Broker design](../plans/2026-12-25_IST_BROKER_SECTION_DESIGN.md), on the owner's word. Written on the branch `claude/broker-step3-settings-login-d5f42d`, on top of step 2 ([PR #377](https://github.com/dhamnaik-lab/Eod-Charting-Platform/pull/377), not merged when this was written).
+Step 3 of the [Broker design](../plans/2026-12-25_IST_BROKER_SECTION_DESIGN.md), on the owner's word. Written on the branch `claude/broker-step3-settings-login-d5f42d`, in [PR #379](https://github.com/dhamnaik-lab/Eod-Charting-Platform/pull/379), on top of step 2 ([PR #377](https://github.com/dhamnaik-lab/Eod-Charting-Platform/pull/377)). Neither was merged when this was written.
 
 **Not tested in the application.** The owner has to rebuild it first. No real broker is connected, and there are no live prices from a broker yet.
 
@@ -52,7 +52,7 @@ The sample broker is version 1.1.0. For the user name `browser` it opens a page 
 - `rustfmt --check` on every changed Rust file: PASS.
 - The app compiles with the India plugins and without them: PASS. The compiler warns about one unused function in `event_date_identity.rs`; that file was not changed here.
 - The page was clicked through in a browser, with made-up answers in the place of the app: PASS. A change on this page does not jump back to another page, so the older fault of the Settings window does not disturb it.
-- **Not run:** the application, and the tests of `src-tauri-shell`. GitHub runs those with the pull request. The parts for Linux and macOS were not compiled here; GitHub does that too.
+- **Not run:** the application, and the tests of `src-tauri-shell`. The parts for Linux and macOS were not compiled here. GitHub does both, but only for a pull request into `main`: PR #379 points to the branch of step 2 until PR #377 is merged.
 
 ## Checks for the owner after a rebuild
 
