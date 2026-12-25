@@ -1,3 +1,10 @@
+import type { ChartTimeframe } from '@/engine/types';
+import {
+  buildChartTimeframeGroups,
+  chartTimeframeButtonLabel,
+  chartTimeframeName,
+  chartTimeframeTooltip,
+} from '@/features/charts/chartTimeFrameMenu';
 import type { AppMenuItem, AppTopLevelMenu } from './appMenuModel';
 
 /**
@@ -59,6 +66,13 @@ export const PALETTE_SHORTCUTS: Readonly<Record<string, string>> = {
   'tool:vline': 'V',
   'tool:trendline': 'L',
 };
+
+/** UX-13: the shortcut of an entry of the menu bar, from the same list. */
+export function menuItemShortcut(item: AppMenuItem): string | undefined {
+  if (item.kind !== 'command') return undefined;
+  const id = item.command === 'menu:setDrawingTool' ? `tool:${String(item.payload)}` : `menu:${item.id}`;
+  return PALETTE_SHORTCUTS[id];
+}
 
 export function parsePaletteQuery(raw: string): ParsedPaletteQuery {
   const trimmed = raw.trimStart();
@@ -224,6 +238,35 @@ export function flattenMenuCommands(
   };
   for (const menu of menus) visit(menu.items, [menu.label]);
   return result;
+}
+
+export interface TimeframePaletteItem extends PaletteSourceItem {
+  timeframe: ChartTimeframe;
+}
+
+/** Every time frame of the chart header's menu, the person's own ones too. Found by `5m`, `5 minutes` or `intraday`. */
+export function buildTimeframeItems(customTimeframes: readonly ChartTimeframe[]): TimeframePaletteItem[] {
+  return buildChartTimeframeGroups(customTimeframes).flatMap((group) =>
+    group.entries.map((timeframe) => {
+      // The five that have a key keep the id they had, for their shortcut and the recent list.
+      const legacyId = `menu:tf-${timeframe.toLowerCase()}`;
+      return withPaletteShortcut<TimeframePaletteItem>({
+        id: /^[DWMQY]$/.test(timeframe) ? legacyId : `timeframe:${timeframe}`,
+        kind: 'menu',
+        label: chartTimeframeTooltip(timeframe),
+        category: 'Chart › Timeframe',
+        keywords: [
+          'Chart',
+          'Timeframe',
+          'Time frame',
+          chartTimeframeButtonLabel(timeframe),
+          chartTimeframeName(timeframe),
+          ...(group.id === 'days' ? [] : ['intraday']),
+        ],
+        timeframe,
+      });
+    }),
+  );
 }
 
 export interface IndicatorSourceInput {

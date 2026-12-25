@@ -19,7 +19,12 @@ export interface DrawingToolGroupDefinition {
   toolIds: readonly DrawingTool[];
 }
 
+/** The two ways to point at the chart. Neither draws, and one dock button holds both (UX-16). */
 export const DIRECT_DRAWING_TOOL_IDS = ['cursor', 'crosshair'] as const satisfies readonly DrawingTool[];
+
+export function isPointerTool(tool: DrawingTool | null | undefined): boolean {
+  return !tool || tool === 'cursor' || tool === 'crosshair';
+}
 
 export const DRAWING_TOOL_GROUPS: readonly DrawingToolGroupDefinition[] = [
   {

@@ -183,6 +183,7 @@ import {
 } from '@/features/scanner/miniChartCardGeometry';
 import type { ChartPatternLifecycleStage } from '@/features/chartPatterns/types';
 import { isNativeCustomSignalSelection } from '@/features/scanner/nativeCustomSignals';
+import { LineIcon } from '@/components/common/LineIcon';
 import { DEFAULT_INTRADAY_SCAN_SETTINGS, normalizeIntradayScanSettings, type IntradayScanSettings } from '@/features/scanner/intradayScan';
 import { useIntradayScanStore } from '@/features/scanner/intradayScanStore';
 import { formatDuration, formatScanTimes, type ScanTimes } from '@/features/scanner/scanTimes';
@@ -2270,6 +2271,12 @@ export function ScannerWindow() {
     }
   };
 
+  /** UX-13: the chart shown stays as it is, and the result opens in a tab of its own. */
+  const handleShowInNewTab = (result: ScannerResult) => {
+    useChartStore.getState().createChartTab();
+    void handleShowOnChart(result);
+  };
+
   const handleShowPatternMap = () => {
     showScannerPatternMap(patternMapEntries);
     setStatus(
@@ -2880,7 +2887,7 @@ export function ScannerWindow() {
                   onClick={() => handleSelectDailyPreset('top_gainers')}
                   title="Scan for Top Gainers in selected universe"
                 >
-                  🚀 Top Gainers
+                  <LineIcon name="up" size={12} /> Top Gainers
                 </button>
                 <button
                   type="button"
@@ -2888,7 +2895,7 @@ export function ScannerWindow() {
                   onClick={() => handleSelectDailyPreset('top_losers')}
                   title="Scan for Top Losers in selected universe"
                 >
-                  🔻 Top Losers
+                  <LineIcon name="down" size={12} /> Top Losers
                 </button>
                 <button
                   type="button"
@@ -2896,7 +2903,7 @@ export function ScannerWindow() {
                   onClick={() => handleSelectDailyPreset('volume_surge')}
                   title="Scan for Volume Surges (>= 1.5x 20D Avg)"
                 >
-                  📊 High Volume
+                  <LineIcon name="bars" size={12} /> High Volume
                 </button>
                 <button
                   type="button"
@@ -2904,7 +2911,7 @@ export function ScannerWindow() {
                   onClick={() => handleSelectDailyPreset('high_52w')}
                   title="Scan for 52-Week High Breakouts"
                 >
-                  🏆 52W High
+                  <LineIcon name="high" size={12} /> 52W High
                 </button>
                 <button
                   type="button"
@@ -2912,7 +2919,7 @@ export function ScannerWindow() {
                   onClick={() => handleSelectDailyPreset('low_52w')}
                   title="Scan for 52-Week Low Breakdowns"
                 >
-                  ⚠️ 52W Low
+                  <LineIcon name="low" size={12} /> 52W Low
                 </button>
               </div>
               <div style={dailyPresetBarContainerStyle} data-testid="scanner-ready-made-screens">
@@ -4035,9 +4042,21 @@ export function ScannerWindow() {
                                 <button
                                   type="button"
                                   style={linkButtonStyle}
-                                  onClick={() => void handleShowOnChart(result)}
+                                  title="Show on the chart. Ctrl+click opens a new tab."
+                                  onClick={(event) => {
+                                    if (event.ctrlKey || event.metaKey) handleShowInNewTab(result);
+                                    else void handleShowOnChart(result);
+                                  }}
                                 >
                                   Show
+                                </button>
+                                <button
+                                  type="button"
+                                  style={linkButtonStyle}
+                                  title="Show in a new chart tab"
+                                  onClick={() => handleShowInNewTab(result)}
+                                >
+                                  New tab
                                 </button>
                                 <ScannerWatchlistMenu
                                   instrument={{ exchange: result.exchange, symbol: result.symbol }}

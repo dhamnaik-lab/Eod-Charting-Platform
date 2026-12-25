@@ -49,11 +49,11 @@ describe('TitleBarThemeSwitcher', () => {
     settingsMock.writeAppSettings.mockResolvedValue(undefined);
     const setCurrentTheme = vi.fn();
 
-    await applyAndPersistThemeSelection('classic-light', setCurrentTheme);
+    await applyAndPersistThemeSelection('deep-light', setCurrentTheme);
 
-    expect(setCurrentTheme).toHaveBeenCalledWith('classic-light');
-    expect(themeMock.applyAppTheme).toHaveBeenCalledWith('classic-light');
-    expect(settingsMock.writeAppSettings).toHaveBeenCalledWith({ ...latest, theme: 'classic-light' });
+    expect(setCurrentTheme).toHaveBeenCalledWith('deep-light');
+    expect(themeMock.applyAppTheme).toHaveBeenCalledWith('deep-light');
+    expect(settingsMock.writeAppSettings).toHaveBeenCalledWith({ ...latest, theme: 'deep-light' });
   });
 
   it('keeps the system selection and stays session-only when persistence is unavailable', async () => {

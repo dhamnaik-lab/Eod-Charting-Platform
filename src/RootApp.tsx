@@ -6,6 +6,7 @@ import { pluginHost } from '@/plugins/registry';
 import { getDesktopApi, onPluginEvent, syncPluginMenus } from '@/platform';
 import type { PluginEnabledMap } from '@/plugins/types';
 import { TileHeader } from '@/components/TileHeader';
+import { seedFirstRunChartTimeframes } from '@/features/charts/chartTimeFrameMenu';
 import { getPresetTileGeometry, getPresetVisibleTileTabs } from '@/features/charts/chartLayoutPresets';
 import { getUiPreferences, setUiPreferences, useUiPreference, whenUiPreferencesHydrated } from '@/features/app/uiPreferences';
 import {
@@ -33,6 +34,7 @@ import { getActiveChartTab, useChartStore } from '@/store/chartStore';
 import { connectIntradayAlerts, playIntradayAlertSound } from '@/features/alerts/intradayAlertStore';
 import { intradaySettingsForExchange } from '@/features/intraday/intradayViewSettings';
 import { listenToIntradayScans } from '@/features/scanner/intradayScanStore';
+import { followLiveFeed } from '@/features/intraday/liveFeedStore';
 import { restoreSignalRules } from '@/features/signals/signalRules';
 import { useUiStore } from '@/store/uiStore';
 import { useWorkspaceStore } from '@/store/workspaceStore';
@@ -65,6 +67,10 @@ const LazyImportIntradayCsvDialog = lazy(async () => ({
 
 const LazyIntradaySettingsDialog = lazy(async () => ({
   default: (await import('@/components/IntradaySettingsDialog')).IntradaySettingsDialog,
+}));
+
+const LazyLiveWindow = lazy(async () => ({
+  default: (await import('@/components/LiveWindow')).LiveWindow,
 }));
 
 const LazyScannerWindow = lazy(async () => ({
@@ -124,6 +130,7 @@ export default function RootApp() {
   const intradayImportDialogOpen = useUiStore((state) => state.intradayImportDialog.open);
   const importDataDialogOpen = useUiStore((state) => state.importDataDialog.open);
   const intradaySettingsDialogOpen = useUiStore((state) => state.intradaySettingsDialog.open);
+  const liveWindowOpen = useUiStore((state) => state.liveWindow.open);
   const scannerLoaded = useUiStore((state) => state.scannerWindowOpen || state.scannerKeptLoaded);
   const alertManagerOpen = useUiStore((state) => state.alertManagerOpen);
   const scannerChartOverlay = useUiStore((state) => state.scannerChartOverlay);
@@ -200,6 +207,7 @@ export default function RootApp() {
       });
       if (decision.whatsNew === 'show') useUiStore.getState().openWhatsNewDialog();
       else if (decision.whatsNew === 'mark-seen') void setUiPreferences({ whatsNewLastSeenVersion: WHATS_NEW_RELEASE_ID });
+      if (decision.autoShowChecklist) seedFirstRunChartTimeframes();
       setOnboardingAutoShow(decision.autoShowChecklist);
       setOnboardingGateReady(true);
     });
@@ -310,6 +318,13 @@ export default function RootApp() {
 
   useEffect(() => {
     restoreSignalRules().catch(() => undefined);
+  }, []);
+
+  // UX-03: the charts say whether their prices are live.
+  useEffect(() => {
+    const api = getDesktopApi();
+    if (!api) return;
+    return followLiveFeed(api, () => useChartStore.getState().snapshot?.activeDatabasePath ?? null);
   }, []);
 
   // A live scan and its alerts go on while the Scanner is closed.
@@ -472,7 +487,7 @@ export default function RootApp() {
                       return (
                         <div
                           key={tab.id}
-                          style={{ ...tileCellStyle(isActive), gridColumn: `span ${tileGeometry.spans[index] ?? 1}` }}
+                          style={{ ...tileCellStyle(isActive), gridColumn: `span ${tileGeometry.spans[index] ?? 1}`, gridRow: `span ${tileGeometry.rowSpans?.[index] ?? 1}` }}
                           onClickCapture={(event) => {
                             if ((event.target as HTMLElement).closest('button[data-tile-control]')) return;
                             if (tab.id !== activeChartTabId) activateChartTab(tab.id);
@@ -619,6 +634,11 @@ export default function RootApp() {
       {intradaySettingsDialogOpen ? (
         <LazyToolBoundary name="Intraday settings">
           <LazyIntradaySettingsDialog />
+        </LazyToolBoundary>
+      ) : null}
+      {liveWindowOpen ? (
+        <LazyToolBoundary name="Live">
+          <LazyLiveWindow />
         </LazyToolBoundary>
       ) : null}
       {databaseToolsDialogOpen ? (

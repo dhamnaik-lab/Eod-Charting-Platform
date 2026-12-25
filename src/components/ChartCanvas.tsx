@@ -9,7 +9,7 @@ import {
   findCrosshairBarIndex,
 } from '@/features/charts/drawingTimeframeAnchorService';
 import { alertRefusalOnTimeframe } from '@/features/charts/intradayChartToolRules';
-import { intradayChartKey, intradayChartNotice } from '@/features/charts/chartIntradayBarsService';
+import { intradayChartKey, intradayChartNeedsImport, intradayChartNotice } from '@/features/charts/chartIntradayBarsService';
 import { IntradayChartNotesBar } from '@/components/IntradayChartNotes';
 import { ChartEngine, computeChartLayout, PRICE_AXIS_HEADER_HEIGHT, SHARED_AXIS_WIDTH } from '@/engine/ChartEngine';
 import {
@@ -63,6 +63,7 @@ import { getActiveChartTab, useChartStore } from '@/store/chartStore';
 import { useUiStore, type ScannerChartOverlay } from '@/store/uiStore';
 import { runAppCommand } from '@/features/app/appCommandDispatch';
 import { ChartEmptyState, ChartLoadingSkeleton } from './FeedbackStates';
+import { IntradayChartNotice } from './FeedbackStates';
 import { CrosshairDataPanel, type CrosshairDataPanelHandle } from './CrosshairDataPanel';
 import { getUiPreferences, useUiPreference } from '@/features/app/uiPreferences';
 import { registerDrawingActivity } from '@/features/charts/drawingActivity';
@@ -110,6 +111,8 @@ import { DEFAULT_CHART_VALUE_LABEL_SETTINGS } from '@/engine/valueLabelSettings'
 import { useChartDisplaySync } from '@/features/charts/useChartDisplaySync';
 import { shouldHandleChartViewportShortcut } from '@/features/charts/chartKeyboardFocusService';
 import { chartTimeframeForShortcut } from '@/features/charts/chartTimeframeShortcutService';
+import { ChartDateBar } from './ChartDateBar';
+import { TypedTimeframeBox, useTypedTimeframe } from './TypedTimeframeBox';
 import { ChartContextMenu, type ChartContextMenuState } from './ChartContextMenu';
 import { ChartSettingsWindow, chartSettingsWindowId } from './ChartSettingsWindow';
 import { ChartSettingsMenu, resolveChartSettingsMenuWidth } from './ChartSettingsMenu';
@@ -121,6 +124,7 @@ import { indicatorSettingsWindowId } from './IndicatorSettingsWindow';
 import { customFormulaWindowId } from './CustomFormulaWindow';
 import { ChartPaneControlsOverlay } from './ChartPaneControlsOverlay';
 import { buildChartPriceLegendSnapshot, ChartPriceLegendOverlay } from './ChartPriceLegendOverlay';
+import { ChartLegendDataStatus } from './ChartDataStatusTag';
 import { HistoricalPatternExplorer } from './HistoricalPatternExplorer';
 import { AutoDrawPanel } from './AutoDrawPanel';
 import { buildAutoDrawPreviewDrawings, isAutoDrawPreviewDrawingId, type AutoDrawItem } from '@/features/autoDraw';
@@ -246,6 +250,7 @@ export function ChartCanvas({
   const chartScreenshotRequest = useUiStore((state) => state.chartScreenshotRequest);
   const showPriceSummary = useUiStore((state) => state.uiFlags.ohlcvBarVisible);
   const setDrawingTool = useUiStore((state) => state.setDrawingTool);
+  const releaseDrawingTool = useUiStore((state) => state.releaseDrawingTool);
   const selectDrawing = useChartStore((state) => state.selectDrawing);
   const drawingPropertiesDrawingId = useUiStore((state) => state.drawingPropertiesDrawingId);
   const openDrawingPropertiesRequest = useUiStore((state) => state.openDrawingProperties);
@@ -640,7 +645,7 @@ export function ChartCanvas({
       addDrawings(keptDrawings, tabId ?? undefined, { label: `keep ${episode.scannerName}` });
       const primary = keptDrawings.find((drawing) => drawing.kind !== 'text') ?? keptDrawings[0];
       selectDrawing(primary.id, tabId ?? undefined);
-      setDrawingTool('cursor');
+      releaseDrawingTool();
       const activeIndex =
         activeExplorerIndex >= 0 && activeExplorerIndex < explorerEpisodes.length
           ? activeExplorerIndex
@@ -663,7 +668,7 @@ export function ChartCanvas({
       scannerChartOverlay,
       scannerOverlayPalette,
       selectDrawing,
-      setDrawingTool,
+      releaseDrawingTool,
       tabId,
     ],
   );
@@ -1092,7 +1097,8 @@ export function ChartCanvas({
   latestBarsRef.current = bars;
 
   const togglePrimaryDrawingTool = (tool: Extract<DrawingTool, 'hline' | 'vline' | 'trendline'>) => {
-    setDrawingTool(activeDrawingTool === tool ? 'cursor' : tool);
+    if (activeDrawingTool === tool) releaseDrawingTool();
+    else setDrawingTool(tool);
     clearTransientDrawingUi();
   };
 
@@ -1173,7 +1179,7 @@ export function ChartCanvas({
           tabId ?? undefined,
           event.drawing.kind === 'text' ? { mergeKey: newTextStepKey(event.drawing.id) } : undefined,
         );
-        setDrawingTool('cursor');
+        releaseDrawingTool();
         if (event.drawing.kind === 'text') {
           const pointer = latestChartPointerRef.current ?? { x: 12, y: 28 };
           selectDrawing(event.drawing.id, tabId ?? undefined);
@@ -1245,7 +1251,7 @@ export function ChartCanvas({
       engineRef.current = null;
       setDisplayEngine(null);
     };
-  }, [addDrawing, scrollToViewportStart, selectDrawing, selectScannerPatternMapEntry, setDrawingTool, setHoverBar, setPaneScaleOverride, showScannerChartOverlay, syncViewport, tabId, updateDrawing]);
+  }, [addDrawing, scrollToViewportStart, selectDrawing, selectScannerPatternMapEntry, releaseDrawingTool, setHoverBar, setPaneScaleOverride, showScannerChartOverlay, syncViewport, tabId, updateDrawing]);
 
   useEffect(() => {
     const engine = engineRef.current;
@@ -1371,7 +1377,7 @@ export function ChartCanvas({
     promotedScannerOverlayIdRef.current = scannerChartOverlay.id;
     addDrawings(editableDrawings, undefined, { label: `add ${scannerChartOverlay.scannerName}` });
     selectDrawing(editableDrawings.find((drawing) => drawing.kind === 'rect')?.id ?? editableDrawings[0].id);
-    setDrawingTool('cursor');
+    releaseDrawingTool();
     clearScannerChartOverlay();
     addToast(`${scannerChartOverlay.scannerName} added as editable drawings.`, 'success', 'Scanner');
   }, [
@@ -1383,7 +1389,7 @@ export function ChartCanvas({
     instrument,
     scannerChartOverlay,
     selectDrawing,
-    setDrawingTool,
+    releaseDrawingTool,
     tabId,
   ]);
 
@@ -1890,6 +1896,8 @@ export function ChartCanvas({
     window.addEventListener('mouseup', onUp);
   };
 
+  const { text: typedTimeframe, take: takeTypedTimeframe } = useTypedTimeframe(setTimeframe);
+
   const handleChartKeyDown = useCallback(
     (event: React.KeyboardEvent<HTMLDivElement>) => {
       if ((tabId !== null && tabId !== activeChartTabId) || !shouldHandleChartViewportShortcut(event)) {
@@ -1897,6 +1905,11 @@ export function ChartCanvas({
       }
 
       if (!event.metaKey && !event.ctrlKey && !event.altKey) {
+        // UX-10: a digit starts a typed time frame, and the keys belong to it until Enter or Escape.
+        if (takeTypedTimeframe(event.key)) {
+          event.preventDefault();
+          return;
+        }
         const requestedTimeframe = chartTimeframeForShortcut(event.key);
         if (requestedTimeframe) {
           event.preventDefault();
@@ -1995,7 +2008,9 @@ export function ChartCanvas({
         if (autoDrawPreviewForTab && (activeDrawingTool === 'cursor' || activeDrawingTool === 'crosshair')) {
           clearAutoDrawPreview();
         }
-        setDrawingTool('cursor');
+        // From a drawing tool back to the cursor or the crosshair; from the crosshair to the cursor.
+        if (activeDrawingTool === 'crosshair') setDrawingTool('cursor');
+        else releaseDrawingTool();
         clearTransientDrawingUi();
         return;
       }
@@ -2005,8 +2020,10 @@ export function ChartCanvas({
       activeChartTabId,
       autoDrawPreviewForTab,
       clearAutoDrawPreview,
+      takeTypedTimeframe,
       setTimeframe,
       activeDrawingTool,
+      releaseDrawingTool,
       setDrawingTool,
       clearTransientDrawingUi,
       togglePrimaryDrawingTool,
@@ -2091,7 +2108,7 @@ export function ChartCanvas({
 
           setChartContextMenu(null);
           selectDrawing(drawing.id);
-          setDrawingTool('cursor');
+          releaseDrawingTool();
           setDrawingContextMenu({
             drawingId: drawing.id,
             x: Math.min(event.clientX - rect.left, Math.max(rect.width - 150, 8)),
@@ -2130,7 +2147,7 @@ export function ChartCanvas({
           if (isChartExternalOrDialogEvent(event.target, event.currentTarget)) {
             return;
           }
-          if (activeDrawingTool !== 'cursor') {
+          if (activeDrawingTool !== 'cursor' && activeDrawingTool !== 'crosshair') {
             return;
           }
           const rect = chartViewportRef.current?.getBoundingClientRect();
@@ -2183,6 +2200,7 @@ export function ChartCanvas({
         onKeyDown={handleChartKeyDown}
       >
         <div ref={containerRef} style={{ width: '100%', height: '100%', position: 'relative', background: 'var(--chart-bg)' }} />
+        <TypedTimeframeBox text={typedTimeframe} />
         {inlineTextEditor ? (
           <input
             ref={inlineTextInputRef}
@@ -2228,9 +2246,10 @@ export function ChartCanvas({
           </div>
         ) : null}
         {intradayNotice ? (
-          <div style={intradayNoticeStyle} role="status">
-            {intradayNotice}
-          </div>
+          <IntradayChartNotice
+            text={intradayNotice}
+            {...(intradayChartNeedsImport(chartTab) ? { onImport: () => runAppCommand('menu:importData') } : {})}
+          />
         ) : null}
         {intradayNotesKey !== null && instrument ? (
           <IntradayChartNotesBar
@@ -2253,6 +2272,7 @@ export function ChartCanvas({
           layout={layout}
           hoverBarIndex={legendBarIndex}
           showPriceSummary={showPriceSummary}
+          titleTag={<ChartLegendDataStatus tab={chartTab} />}
           onSaveIndicator={(updated) => updateIndicator(updated)}
           onRemoveIndicator={(id) => {
             removeIndicator(id);
@@ -2270,6 +2290,7 @@ export function ChartCanvas({
             overlays={overlays}
             axisWidth={layout.axisWidth}
             leftAxisWidth={layout.leftAxisWidth}
+            intraday={isIntradayChartTimeframe(timeframe)}
           />
         ) : null}
         {showPatternExplorer ? (
@@ -2550,6 +2571,7 @@ export function ChartCanvas({
       </div>
 
       <div
+        className="eod-chart-bottom-bar"
         style={scrollbarWrapStyle}
         onWheel={(event) => event.stopPropagation()}
         onMouseDownCapture={() => {
@@ -2560,6 +2582,15 @@ export function ChartCanvas({
       >
         {bottomBarStartContent ? <div style={bottomBarStartStyle}>{bottomBarStartContent}</div> : null}
         <div style={scrollbarControlsStyle}>
+          {tabId ? (
+            <ChartDateBar
+              tabId={tabId}
+              timeframe={timeframe}
+              disabled={loading || bars.length === 0}
+              buttonStyle={chartControlButtonStyle}
+              runForChart={runForChart}
+            />
+          ) : null}
           <button type="button" style={chartControlButtonStyle} onClick={() => runForChart(resetViewport)} title="Reset zoom">
             0
           </button>
@@ -3742,7 +3773,7 @@ function customScrollbarThumbStyle(
 }
 
 const chartControlButtonStyle: React.CSSProperties = {
-  height: 18,
+  height: 'calc(var(--control-h) - 4px)',
   minWidth: 22,
   padding: '0 5px',
   border: '1px solid var(--border2)',
@@ -3750,26 +3781,8 @@ const chartControlButtonStyle: React.CSSProperties = {
   color: 'var(--text)',
   borderRadius: 4,
   cursor: 'pointer',
-  fontSize: 9,
+  fontSize: 'var(--chrome-font)',
   fontWeight: 600,
-};
-
-const intradayNoticeStyle: React.CSSProperties = {
-  position: 'absolute',
-  left: '50%',
-  top: '42%',
-  transform: 'translate(-50%, -50%)',
-  maxWidth: '70%',
-  padding: '8px 12px',
-  border: '1px solid var(--border)',
-  borderRadius: 'var(--panel-radius)',
-  background: 'var(--bg2)',
-  color: 'var(--text-dim)',
-  fontSize: 12,
-  lineHeight: 1.4,
-  textAlign: 'center',
-  pointerEvents: 'none',
-  zIndex: 5,
 };
 
 const dropHintStyle: React.CSSProperties = {

@@ -423,7 +423,7 @@ function sheetTabStyle(active: boolean, inline: boolean): CSSProperties {
     gap: inline ? 4 : 6,
     minWidth: inline ? 32 : 44,
     maxWidth: 164,
-    height: inline ? 22 : 28,
+    height: inline ? 'calc(var(--control-h) - 2px)' : 28,
     padding: inline ? '0 6px' : '0 10px',
     background: active ? 'var(--accent-soft)' : 'transparent',
     border: '1px solid transparent',
@@ -437,7 +437,7 @@ function sheetTabStyle(active: boolean, inline: boolean): CSSProperties {
 function sheetLabelStyle(active: boolean, inline: boolean): CSSProperties {
   return {
     color: active ? 'var(--accent-text)' : 'var(--text-dim)',
-    fontSize: inline ? 11.5 : 12,
+    fontSize: inline ? 'calc(var(--chrome-font) + 0.5px)' : 12,
     fontWeight: active ? 600 : 500,
     whiteSpace: 'nowrap',
     overflow: 'hidden',
@@ -456,7 +456,7 @@ function sheetCloseBtnStyle(inline: boolean): CSSProperties {
     color: 'var(--text-mute)',
     borderRadius: 3,
     cursor: 'pointer',
-    fontSize: inline ? 10 : 11,
+    fontSize: 'var(--chrome-font)',
     lineHeight: 1,
     padding: 0,
     flex: '0 0 auto',
@@ -470,7 +470,7 @@ function sheetCloseBtnStyle(inline: boolean): CSSProperties {
 function newSheetBtnStyle(inline: boolean): CSSProperties {
   return {
     minWidth: inline ? 22 : 28,
-    height: inline ? 22 : 28,
+    height: inline ? 'calc(var(--control-h) - 2px)' : 28,
     border: 'none',
     background: 'transparent',
     color: 'var(--text-dim)',

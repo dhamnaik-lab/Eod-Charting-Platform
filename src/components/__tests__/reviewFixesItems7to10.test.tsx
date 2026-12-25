@@ -60,7 +60,7 @@ describe('Review item 8: Escape and the Auto Draw preview', () => {
     // picked, the first Escape only puts the tool down, as it did before.
     expect(branch).toContain("if (autoDrawPreviewForTab && (activeDrawingTool === 'cursor' || activeDrawingTool === 'crosshair')) {");
     expect(branch).toContain('clearAutoDrawPreview();');
-    expect(branch.indexOf('clearAutoDrawPreview();')).toBeLessThan(branch.indexOf("setDrawingTool('cursor');"));
+    expect(branch.indexOf('clearAutoDrawPreview();')).toBeLessThan(branch.indexOf('releaseDrawingTool();'));
     expect(branch).toContain('clearTransientDrawingUi();');
     // Both values are in the handler's dependency list, so it never acts on a stale preview.
     const dependencies = handler.slice(handler.lastIndexOf('['));

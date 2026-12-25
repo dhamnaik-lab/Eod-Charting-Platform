@@ -145,7 +145,8 @@ function buildHeikinAshiBars(bars: OHLCBar[]): OHLCBar[] {
       high: Number(haHigh.toFixed(6)),
       low: Number(haLow.toFixed(6)),
       close: Number(haClose.toFixed(6)),
-      prevClose: priorHa?.close ?? bar.prevClose,
+      // UX-01: an intraday bar keeps the previous trading day's close.
+      prevClose: bar.dayKey !== undefined ? bar.prevClose : priorHa?.close ?? bar.prevClose,
     });
   });
 
@@ -210,7 +211,7 @@ function buildRenkoBars(bars: OHLCBar[], settings: RenkoSettings): OHLCBar[] {
     if (nextTargets.length > 0) {
       const volumePerBrick = bar.volume / nextTargets.length;
       nextTargets.forEach((brick, index) => {
-        const previousClose = bricks[bricks.length - 1]?.close ?? bars[0].prevClose;
+        const previousClose = previousCloseOfBrick(bar, bricks, bars[0]);
         bricks.push({
           ...brick,
           timestamp: bar.timestamp + index,
@@ -228,7 +229,7 @@ function buildRenkoBars(bars: OHLCBar[], settings: RenkoSettings): OHLCBar[] {
         }
 
         const direction: RenkoBrickDirection = incompleteMove > 0 ? 'up' : 'down';
-        const previousClose = bricks[bricks.length - 1]?.close ?? bars[0].prevClose;
+        const previousClose = previousCloseOfBrick(bar, bricks, bars[0]);
         bricks.push({
           ...createRenkoBrick(bar, lastBrickClose, bar.close, ++brickSequence, {
             brickSize,
@@ -248,6 +249,12 @@ function buildRenkoBars(bars: OHLCBar[], settings: RenkoSettings): OHLCBar[] {
   }
 
   return bricks;
+}
+
+/** UX-01: a brick is compared with the brick before it, and on an intraday chart with the previous trading day's close. */
+function previousCloseOfBrick(source: OHLCBar, bricks: OHLCBar[], firstBar: OHLCBar): number | undefined {
+  if (source.dayKey !== undefined) return source.prevClose;
+  return bricks[bricks.length - 1]?.close ?? firstBar.prevClose;
 }
 
 function resolveRenkoBrickSize(bars: OHLCBar[], settings: RenkoSettings): number {
@@ -399,6 +406,7 @@ function createRenkoBrick(
     close: Number(close.toFixed(6)),
     volume: sourceBar.volume,
     prevClose: sourceBar.prevClose,
+    ...(sourceBar.prevCloseDay !== undefined ? { prevCloseDay: sourceBar.prevCloseDay } : {}),
     renkoDirection: options.direction,
     renkoBoxSize: options.brickSize,
     renkoComplete: options.isComplete,

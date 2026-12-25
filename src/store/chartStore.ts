@@ -23,6 +23,7 @@ import {
   createChartInstrumentCompareController,
 } from '@/features/charts/chartInstrumentCompareController';
 import { onIntradayImported } from '@/features/intraday/intradayImportEvents';
+import { markDailyClosesChanged } from '@/features/watchlists/watchlistCloses';
 import { createIntradayChartView } from '@/features/intraday/intradayChartView';
 import {
   intradaySettingsForExchange,
@@ -37,6 +38,7 @@ import {
 } from '@/features/intraday/intradayViewSettings';
 import {
   createChartIntradayController,
+  needsIntradayDailyCloses,
   needsIntradayLoad,
   wantsOlderIntradayBars,
 } from '@/features/charts/chartIntradayBarsService';
@@ -378,7 +380,10 @@ export const useChartStore = create<ChartStoreState>((set, get, store) => {
     subscribe: store.subscribe,
     setState: set,
     applySnapshot: chartSnapshotHydration.applySnapshot,
-    clearInstrumentDataCache: instrumentDataCache.clear,
+    clearInstrumentDataCache: () => {
+      instrumentDataCache.clear();
+      markDailyClosesChanged();
+    },
     shouldSuppressDatabaseChangedEvent: () => suppressDatabaseChangedEvent,
     getActiveSelectedDrawingId: () =>
       getActiveChartTab(get().chartTabs, get().activeChartTabId)?.selectedDrawingId ?? null,
@@ -608,6 +613,8 @@ export const useChartStore = create<ChartStoreState>((set, get, store) => {
     }),
   createChartTab: chartTabSession.createChartTab,
   duplicateChartTab: chartTabSession.duplicateChartTab,
+  moveChartTab: chartTabSession.moveChartTab,
+  arrangeCharts: chartTabSession.arrangeCharts,
   activateChartTab: chartTabSession.activateChartTab,
   toggleChartMaximize: chartTabSession.toggleChartMaximize,
   closeChartTab: chartTabSession.closeChartTab,
@@ -621,8 +628,10 @@ export const useChartStore = create<ChartStoreState>((set, get, store) => {
       ...updateActiveTab(state, (tab) => applyTimeframeToTab(tab, timeframe)),
     })),
   ensureIntradayBars: chartIntraday.ensureIntradayBars,
+  ensureIntradayDailyCloses: chartIntraday.ensureIntradayDailyCloses,
   loadOlderIntradayBars: chartIntraday.loadOlderIntradayBars,
   reloadIntradayCharts: chartIntraday.reloadIntradayCharts,
+  refreshIntradayCharts: chartIntraday.refreshIntradayCharts,
   setChartType: (chartType) => {
     try {
       set((state) => ({
@@ -903,14 +912,17 @@ useChartStore.subscribe((state, previousState) => {
     } else if (wantsOlderIntradayBars(tab)) {
       void state.loadOlderIntradayBars(tab.id);
     }
+    if (needsIntradayDailyCloses(tab)) void state.ensureIntradayDailyCloses(tab.id);
   }
 });
 
 // IEOD-01 I6: after an intraday import, open intraday charts read their bars
 // again, and the symbol list and the daily charts pick up what is new.
-onIntradayImported(() => {
+onIntradayImported(({ newestTicksOnly }) => {
   const state = useChartStore.getState();
-  state.reloadIntradayCharts();
+  // UX-02: a feed that saved its newest ticks does not move a chart.
+  if (newestTicksOnly) state.refreshIntradayCharts();
+  else state.reloadIntradayCharts();
   // A symbol without a daily file of its own has its daily bars built from the import.
   reloadDailyChartData();
   // The side panel's symbol list was read before the import: a new symbol, or

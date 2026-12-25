@@ -5,7 +5,7 @@
  */
 import { getAutoTileGeometry, getVisibleTileTabs, type AutoTileGeometry } from './chartAutoTileLayout';
 
-export type ChartTilePreset = 'auto' | '2x1' | '1x2' | '2x2';
+export type ChartTilePreset = 'auto' | '2x1' | '1x2' | '2x2' | '1+2';
 export type ChartLayoutPreset = 'single' | Exclude<ChartTilePreset, 'auto'>;
 
 export const DEFAULT_TILE_PRESET: ChartTilePreset = 'auto';
@@ -23,6 +23,7 @@ export const CHART_LAYOUT_PRESETS: readonly ChartLayoutPresetInfo[] = [
   { id: '2x1', label: '2 × 1 (side by side)', description: 'Two charts side by side', columns: 2, slots: 2 },
   { id: '1x2', label: '1 × 2 (stacked)', description: 'Two charts stacked', columns: 1, slots: 2 },
   { id: '2x2', label: '2 × 2 grid', description: 'Four charts in a grid', columns: 2, slots: 4 },
+  { id: '1+2', label: '1 + 2 (one large)', description: 'One large chart with two beside it', columns: 3, slots: 3 },
 ];
 
 export function isChartLayoutPreset(value: unknown): value is ChartLayoutPreset {
@@ -30,7 +31,7 @@ export function isChartLayoutPreset(value: unknown): value is ChartLayoutPreset 
 }
 
 export function normalizeTilePreset(value: unknown): ChartTilePreset {
-  return value === '2x1' || value === '1x2' || value === '2x2' ? value : DEFAULT_TILE_PRESET;
+  return value === '2x1' || value === '1x2' || value === '2x2' || value === '1+2' ? value : DEFAULT_TILE_PRESET;
 }
 
 export function getChartLayoutPresetInfo(id: ChartLayoutPreset): ChartLayoutPresetInfo {
@@ -74,6 +75,8 @@ export function getPresetVisibleTileTabs<T extends { id: string }>(
 export function getPresetTileGeometry(preset: ChartTilePreset, count: number, width: number): AutoTileGeometry {
   if (preset === 'auto') return getAutoTileGeometry(count, width);
   const n = Math.max(1, Math.floor(count));
+  // UX-07: the first chart takes two of three columns and both rows. With fewer charts they stand side by side.
+  if (preset === '1+2' && n >= 3) return { columns: 3, spans: [2, 1, 1], rowSpans: [2, 1, 1], minRowHeight: 0 };
   const { columns } = getChartLayoutPresetInfo(preset);
   const effectiveColumns = Math.min(columns, n);
   return { columns: effectiveColumns, spans: Array(n).fill(1), minRowHeight: 0 };

@@ -149,10 +149,11 @@ export function MarketMoversPanel({ onOpenFullView }: MarketMoversPanelProps) {
       } else if (event.key === 'Enter') {
         event.preventDefault();
         const selected = activeRecords[selectedIndex];
-        if (selected) handleOpenActive(selected);
+        if (selected && (event.ctrlKey || event.metaKey)) handleOpenNewTab(selected);
+        else if (selected) handleOpenActive(selected);
       }
     },
-    [activeRecords, selectedIndex, handleOpenActive],
+    [activeRecords, selectedIndex, handleOpenActive, handleOpenNewTab],
   );
 
   const openFilters = () => {

@@ -88,7 +88,7 @@ describe('Smooth UI Phase 2 B3 drawing-tool status chip', () => {
     expect(shouldDockEscapeCancelDrawingTool('ArrowDown', false, false, 'trendline')).toBe(false);
     const dock = read('src/components/ChartToolDock.tsx');
     expect(dock).toMatch(
-      /shouldDockEscapeCancelDrawingTool\(event\.key, event\.defaultPrevented, openGroupId !== null, activeDrawingTool\)\) \{\s*event\.preventDefault\(\);\s*setDrawingTool\('cursor'\);\s*selectDrawing\(null\);/,
+      /shouldDockEscapeCancelDrawingTool\(event\.key, event\.defaultPrevented, openGroupId !== null, activeDrawingTool\)\) \{\s*event\.preventDefault\(\);\s*releaseDrawingTool\(\);\s*selectDrawing\(null\);/,
     );
   });
 });

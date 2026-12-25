@@ -9,6 +9,42 @@
   2. Then B2 (window and chart marks; the change record of B1 names two things for its bridge), B3 (watchlists, a whole exchange, baselines) and B4 (patterns as an entry source). B5 to B10 each need a short design and the owner's approval first.
   3. Before phase B7 the owner decides D9, the order in which further indicators are added to the engine.
 
+## Design audit, steps 6 to 14, and four more changes (UX-06 to UX-17) — 26 December 2026 IST
+
+- **Completed:** the last nine steps of the design audit, one light theme, drawn tool icons, one button for cursor and crosshair, and price scales without the wheel ([change record](docs/changes/2026-12-26_IST_AUDIT_STEPS_6_TO_14.md)), on the branch `claude/audit-steps-6-14`, draft PR #393, which holds PR #388 to #392 too, not merged when this was written. Not tested in the application.
+- **Running:** nothing.
+- **Next:** this branch goes into `main` before the Backtester's window (phase B2, PR #398), as the owner decided on 26 December 2026. PR #398 then takes `main` in, because both change `CommandPalette.tsx`, `appMenuModel.ts` and `uiStore.ts`. A rebuild from this one branch and the checks of the six change records. Then, on the owner's word, merge #388 to #392 in order and this one last, or this one alone.
+
+## Missing buttons and wrong labels (UX-05) — 25 December 2026 IST
+
+- **Completed:** the import, new database and Scanner buttons, the dimmed daily tools on intraday charts, the bar count of Candlestick Patterns and the help texts ([change record](docs/changes/2026-12-25_IST_MISSING_BUTTONS_AND_LABELS.md)), on the branch `claude/missing-buttons-labels`, on top of PR #388 to #391, not merged when this was written. Not tested in the application.
+- **Running:** nothing.
+- **Next:** merge PR #388, #389, #390, #391 and then this one, on the owner's word. Then a rebuild by the owner and the checks of the five change records.
+
+## Time frames on tabs, tiles, the Chart menu and Ctrl+K (UX-04) — 25 December 2026 IST
+
+- **Completed:** the time frame on tabs and tiles, in Chart > Timeframe and in Ctrl+K ([change record](docs/changes/2026-12-25_IST_TIME_FRAME_VISIBLE.md)), on the branch `claude/time-frame-on-tabs`, on top of PR #388, #389 and #390, not merged when this was written. Not tested in the application.
+- **Running:** nothing.
+- **Next:** merge PR #388, #389, #390 and then this one, on the owner's word. Then a rebuild by the owner and the checks of the four change records.
+
+## Charts say whether their prices are live, replayed or stored (UX-03) — 25 December 2026 IST
+
+- **Completed:** the label in the status bar and on intraday charts ([change record](docs/changes/2026-12-25_IST_DATA_STATUS_LABEL.md)), on the branch `claude/data-status-label`, on top of PR #388 and PR #389, not merged when this was written. Not tested in the application.
+- **Running:** nothing.
+- **Next:** merge PR #388, PR #389 and then this one, on the owner's word. Then a rebuild by the owner and the checks of the three change records.
+
+## Intraday charts: a live save keeps the chart in place (UX-02) — 25 December 2026 IST
+
+- **Completed:** open intraday charts keep their zoom and place when the live feed saves ([change record](docs/changes/2026-12-25_IST_LIVE_SAVE_KEEPS_VIEW.md)), on the branch `claude/live-save-keeps-view`, on top of PR #388, not merged when this was written. Not tested in the application.
+- **Running:** nothing.
+- **Next:** merge PR #388 first, then this one, on the owner's word. Then a rebuild by the owner and the checks of both change records.
+
+## Intraday charts: the change of the day (UX-01) — 25 December 2026 IST
+
+- **Completed:** the change on every intraday chart is measured from the previous trading day's close ([change record](docs/changes/2026-12-25_IST_INTRADAY_DAY_CHANGE.md)), on the branch `claude/intraday-day-change`, not merged when this was written. Not tested in the application.
+- **Running:** nothing.
+- **Next:** merge on the owner's word, then a rebuild by the owner and the seven checks of the change record. Each further step of the design audit begins only on the owner's word.
+
 ## Scanner: cleaner results (step 6a) — 26 December 2026 IST
 
 - **Completed:** step 5a, both parts, merged on `main @ e0fba49e` (PR #378 and [PR #381](https://github.com/dhamnaik-lab/Eod-Charting-Platform/pull/381)); see the change records of the [out-of-date prices](docs/changes/2026-12-25_IST_SCN_OUT_OF_DATE_PRICES.md) and of the [progress and step times](docs/changes/2026-12-25_IST_SCN_PROGRESS_AND_STEP_TIMES.md). Step 6a, part one, sort, CSV export and summary line ([change record](docs/changes/2026-12-25_IST_SCN_RESULTS_SORT_CSV_SUMMARY.md)), merged on `main @ 1d529a24` ([PR #384](https://github.com/dhamnaik-lab/Eod-Charting-Platform/pull/384), 25 December 2026).

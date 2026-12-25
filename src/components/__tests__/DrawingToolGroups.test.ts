@@ -10,7 +10,7 @@ import { PALETTE_DRAWING_TOOLS } from '@/features/app/commandPaletteSources';
 import { getDrawingToolLabel } from '@/features/charts/drawingToolLabels';
 
 describe('DrawingToolGroups', () => {
-  it('keeps cursor/crosshair direct and places all 53 persisted drawing tools in exactly one group', () => {
+  it('keeps cursor/crosshair out of the groups and places all 53 persisted drawing tools in exactly one group', () => {
     expect(DIRECT_DRAWING_TOOL_IDS).toEqual(['cursor', 'crosshair']);
 
     const grouped = DRAWING_TOOL_GROUPS.flatMap((group) => [...group.toolIds]);

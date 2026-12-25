@@ -24,8 +24,7 @@ describe('sidebar keyboard focus visibility', () => {
     expect(css).toContain('outline-offset: 1px;');
   });
 
-  it('preserves the existing refined-light sidebar focus treatment', () => {
-    expect(css).toContain('html[data-theme="classic-light-refined"] aside button:focus-visible');
-    expect(css).toContain('box-shadow: 0 0 0 2px rgba(255, 255, 255, 0.9) !important;');
+  it('has no focus rule for a single theme, so each theme shows the same ring', () => {
+    expect(css).not.toMatch(/data-theme="[^"]*"\] aside button:focus-visible/);
   });
 });

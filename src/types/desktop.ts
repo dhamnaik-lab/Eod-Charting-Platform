@@ -3533,6 +3533,26 @@ export interface BhavcopyDefaultTemplates {
   bseIndex: string[];
 }
 
+export interface LatestClosesInput {
+  symbols: InstrumentKey[];
+  /** How many daily closes for each symbol, up to 60. */
+  sessions: number;
+  adjusted: boolean;
+  includeDividendAdjustments: boolean;
+  includeRightsAdjustments: boolean;
+}
+
+export interface LatestClosesRow extends InstrumentKey {
+  /** The day of the last close, or null when nothing is stored for the symbol. */
+  lastDate: string | null;
+  /** Oldest first. */
+  closes: number[];
+}
+
+export interface LatestClosesResult {
+  rows: LatestClosesRow[];
+}
+
 export interface AppSnapshot {
   databaseIdentity?: string;
   activeDatabasePath: string | null;
@@ -3844,6 +3864,8 @@ export interface DesktopBridgeApi {
   cancelIntradayCsvImport(): Promise<{ cancelled: boolean }>;
   /** One import screen, phase N1: says what each picked file looks like. Reads only. */
   inspectImportFiles(input: ImportInspectInput): Promise<ImportInspectResult>;
+  /** The last closes of up to 200 symbols, as their daily charts show them. Reads only. */
+  getLatestCloses(input: LatestClosesInput): Promise<LatestClosesResult>;
   getDailyMarketSnapshot(input: DailyMarketSnapshotInput): Promise<DailyMarketSnapshotResult>;
   cancelDailyMarketSnapshot(
     input: CancelDailyMarketSnapshotInput,

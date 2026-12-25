@@ -1,3 +1,4 @@
+import { LineIcon } from '@/components/common/LineIcon';
 import { useEffect, useRef, useState } from 'react';
 import {
   NOTIFICATION_HISTORY_LIMIT,
@@ -67,7 +68,7 @@ export function NotificationCenterButton({ defaultOpen = false }: { defaultOpen?
         title={ariaLabel}
         onClick={() => setOpen((value) => !value)}
       >
-        <span aria-hidden="true">🔔</span>
+        <LineIcon name="bell" size={13} />
         {badge ? <span style={badgeStyle} data-testid="notification-unread-badge">{badge}</span> : null}
       </button>
       {open ? (

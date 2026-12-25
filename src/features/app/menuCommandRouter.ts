@@ -1,9 +1,12 @@
 import { getUiStoreState, type SettingsDialogSection } from '@/store/uiStore';
 import type { DesktopShellApi } from '@/platform/types';
-import type { ChartIndicator, ChartMarkerEventType, ChartType, DrawingTool } from '@/engine/types';
+import type { ChartIndicator, ChartMarkerEventType, ChartTimeframe, ChartType, DrawingTool } from '@/engine/types';
 import { pluginHost } from '@/plugins/hostRuntime';
-import { OPEN_INTRADAY_ALERTS_COMMAND, setIntradayAlertsView } from '@/features/alerts/intradayAlertStore';
+import { OPEN_INTRADAY_ALERTS_COMMAND } from '@/features/alerts/intradayAlertStore';
+import { normalizeChartTimeframe } from '@/features/charts/chartTimeFrameMenu';
 import { isChartLayoutPreset } from '@/features/charts/chartLayoutPresets';
+import { isChartArrangementId } from '@/features/charts/chartArrangement';
+import { applyChartArrangement, hasArrangementHandle, restoreOwnArrangement } from './chartArrangementActions';
 import { applyAutoTileLayout, applyChartLayoutPreset } from './chartLayoutPresetActions';
 import { isUiDensity } from './uiDensity';
 import { setUiPreferences } from './uiPreferences';
@@ -32,7 +35,7 @@ export interface MenuRouterChartHandle {
   clearDrawings(): void;
   undoChartChange(): void;
   redoChartChange(): void;
-  setTimeframe(tf: 'D' | 'W' | 'M' | 'Q' | 'Y'): void;
+  setTimeframe(tf: ChartTimeframe): void;
   setLayoutMode(mode: 'single' | 'tile' | 'tile-h' | 'tile-v' | 'tile-grid'): void;
   /** D1 layout presets need the tab list to add blank tabs; optional for minimal test handles. */
   chartTabs?: readonly { id: string }[];
@@ -84,8 +87,7 @@ export function dispatchMenuCommand(
   else if (command === 'menu:openCustomFormulaDialog') ui.openCustomFormulaDialog();
   else if (command === 'menu:openScannerWindow') ui.openScannerWindow();
   else if (command === OPEN_INTRADAY_ALERTS_COMMAND) {
-    setIntradayAlertsView(true);
-    ui.openScannerWindow('intraday');
+    ui.openAlertManager('intraday');
   } else if (command === 'menu:openAlertManager') ui.openAlertManager();
   else if (command === 'menu:setAdjustedMode' && payload === 'raw') cs.setAdjustedMode(false);
   else if (command === 'menu:setAdjustedMode' && payload === 'adjusted') cs.setAdjustedMode(true);
@@ -136,6 +138,7 @@ export function dispatchMenuCommand(
   else if (command === 'menu:importCsv') ui.openImportDialog();
   else if (command === 'menu:importIntradayCsv') ui.openIntradayImportDialog();
   else if (command === 'menu:openIntradaySettings') ui.openIntradaySettingsDialog();
+  else if (command === 'menu:openLiveWindow') ui.openLiveWindow();
   else if (command === 'menu:openWatchlistManager') ui.openWatchlistManagerDialog();
   else if (command === 'menu:openSettings') {
     ui.openSettingsDialog(isSettingsDialogSection(payload) ? payload : null);
@@ -150,11 +153,8 @@ export function dispatchMenuCommand(
   else if (command === 'menu:about') ui.openAboutDialog();
   else if (command === 'menu:openQuoteEditor') ui.openQuoteEditor();
   else if (command === 'menu:openMergeSymbols') ui.openMergeSymbols();
-  else if (
-    command === 'menu:setTimeframe' &&
-    (payload === 'D' || payload === 'W' || payload === 'M' || payload === 'Q' || payload === 'Y')
-  ) {
-    cs.setTimeframe(payload);
+  else if (command === 'menu:setTimeframe' && normalizeChartTimeframe(payload) !== null) {
+    cs.setTimeframe(normalizeChartTimeframe(payload)!);
   } else if (
     command === 'menu:setLayoutMode' &&
     (
@@ -181,6 +181,12 @@ export function dispatchMenuCommand(
       );
     } else {
       cs.setLayoutMode(payload === 'single' ? 'single' : 'tile');
+    }
+  } else if (command === 'menu:applyArrangement' && isChartArrangementId(payload)) {
+    if (hasArrangementHandle(cs)) applyChartArrangement(cs, payload);
+  } else if (command === 'menu:restoreArrangement') {
+    if (hasArrangementHandle(cs) && !restoreOwnArrangement(cs)) {
+      cs.addToast('No arrangement was chosen before, so there is nothing to go back to.', 'info', 'Arrangement');
     }
   } else if (command === 'menu:setUiDensity' && isUiDensity(payload)) {
     void setUiPreferences({ uiDensity: payload });

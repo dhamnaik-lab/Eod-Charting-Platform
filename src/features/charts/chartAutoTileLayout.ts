@@ -16,6 +16,8 @@ export function getVisibleTileTabs<T extends { id: string }>(
 export interface AutoTileGeometry {
   columns: number;
   spans: number[];
+  /** Rows a chart stands across. One each when absent. */
+  rowSpans?: number[];
   minRowHeight: number;
 }
 

@@ -43,8 +43,13 @@ const CHART_SHORTCUTS: ShortcutItem[] = [
     note: 'Requires chart focus; does not apply while editing or in dialogs.',
   },
   {
+    keys: '1 to 9, then Enter',
+    action: 'Type a time frame: 5 is 5 minutes, 2h is 2 hours, 3M is 3 months',
+    note: 'Requires chart focus. m is minutes and M is months. Esc cancels.',
+  },
+  {
     keys: 'X',
-    action: 'Toggle Crosshair',
+    action: 'Crosshair on or off',
     note: 'Requires chart focus.',
   },
   {
@@ -109,7 +114,7 @@ const CHART_SHORTCUTS: ShortcutItem[] = [
   },
   {
     keys: 'Esc',
-    action: 'Cancel drawing mode and return to Cursor',
+    action: 'Stop drawing, back to the cursor or crosshair used last',
     note: 'Requires chart focus.',
   },
 ];

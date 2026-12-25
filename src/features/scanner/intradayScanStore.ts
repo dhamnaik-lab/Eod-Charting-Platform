@@ -269,3 +269,20 @@ export async function stopLiveScan(api: ScanApi): Promise<void> {
     setLive({ status: before, error: messageOf(error) });
   }
 }
+
+/** How the live scan stands, in words. */
+export function liveStatusText({ live }: Pick<IntradayScanStore, 'live'>): string {
+  switch (live.status) {
+    case 'idle':
+      return 'No live scan is running.';
+    case 'starting':
+      return 'Starting...';
+    case 'running':
+      return live.latest ? `Running. Pass ${live.latest.pass}.` : 'Running. The first pass comes in a moment.';
+    case 'stopping':
+      return 'Stopping...';
+    case 'ended':
+      if (live.error) return 'No live scan is running.';
+      return live.latest?.last ? 'The feed has ended, and the last pass is done.' : 'The live scan was stopped. The feed goes on.';
+  }
+}

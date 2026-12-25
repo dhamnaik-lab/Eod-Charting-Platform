@@ -556,6 +556,9 @@ export function getTauriDesktopApi(): DesktopApi | null {
         input: { version, filePaths: [...filePaths] },
       });
     },
+    getLatestCloses: async (input) => {
+      return tauriInvoke('get_latest_closes', { input });
+    },
     getDailyMarketSnapshot: async (input: DailyMarketSnapshotInput) => {
       return tauriInvoke<DailyMarketSnapshotResult>('get_daily_market_snapshot', { input });
     },

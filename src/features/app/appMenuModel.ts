@@ -1,4 +1,12 @@
 import type { PluginMenuContribution, PluginMenuParent } from '@/plugins/types';
+import type { ChartTimeframe } from '@/engine/types';
+import { CHART_ARRANGEMENTS } from '@/features/charts/chartArrangement';
+import {
+  chartTimeframeGroupId,
+  chartTimeframeTooltip,
+  normalizeChartTimeframe,
+  sortChartTimeframes,
+} from '@/features/charts/chartTimeFrameMenu';
 
 export type AppMenuItem =
   | {
@@ -54,6 +62,8 @@ export interface AppMenuBarState {
   ohlcvBarVisible: boolean;
   statusBarVisible: boolean;
   magnetEnabled: boolean;
+  /** UX-13: the tool that is picked now, ticked in the Draw menu. */
+  activeDrawingTool?: string;
   showSplitEvents: boolean;
   showBonusEvents: boolean;
   showDividendEvents: boolean;
@@ -86,6 +96,32 @@ function appendPluginItems(
     });
   }
   return result;
+}
+
+const MENU_DAILY_TIMEFRAMES: readonly ChartTimeframe[] = ['D', 'W', 'M', 'Q', 'Y'];
+/** The intraday time frames of the Chart menu. The chart header's own menu has all of them. */
+export const MENU_INTRADAY_TIMEFRAMES: readonly ChartTimeframe[] = ['1m', '3m', '5m', '15m', '30m', '1h', '4h'];
+
+/** Daily and longer, then intraday. The time frame of the chart is always there and ticked. */
+function buildTimeframeMenuItems(activeTimeframe: string): AppMenuItem[] {
+  const active = normalizeChartTimeframe(activeTimeframe);
+  const activeIsDaily = active !== null && chartTimeframeGroupId(active) === 'days';
+  const entriesOf = (listed: readonly ChartTimeframe[], holdsActive: boolean): AppMenuItem[] =>
+    sortChartTimeframes(holdsActive && active !== null && !listed.includes(active) ? [...listed, active] : listed)
+      .map((timeframe) => ({
+        kind: 'command',
+        // The short text itself, because 1m and 1M are not the same.
+        id: MENU_DAILY_TIMEFRAMES.includes(timeframe) ? `tf-${timeframe.toLowerCase()}` : `tf-${timeframe}`,
+        label: chartTimeframeTooltip(timeframe),
+        command: 'menu:setTimeframe',
+        payload: timeframe,
+        checked: timeframe === active,
+      }));
+  return [
+    ...entriesOf(MENU_DAILY_TIMEFRAMES, activeIsDaily),
+    { kind: 'separator', id: 'sep-tf-intraday' },
+    ...entriesOf(MENU_INTRADAY_TIMEFRAMES, active !== null && !activeIsDaily),
+  ];
 }
 
 export function buildAppMenuBar(
@@ -192,13 +228,7 @@ export function buildAppMenuBar(
       kind: 'submenu',
       id: 'timeframe',
       label: 'Timeframe',
-      items: [
-        { kind: 'command', id: 'tf-d', label: 'Daily', command: 'menu:setTimeframe', payload: 'D', checked: state.timeframe === 'D' },
-        { kind: 'command', id: 'tf-w', label: 'Weekly', command: 'menu:setTimeframe', payload: 'W', checked: state.timeframe === 'W' },
-        { kind: 'command', id: 'tf-m', label: 'Monthly', command: 'menu:setTimeframe', payload: 'M', checked: state.timeframe === 'M' },
-        { kind: 'command', id: 'tf-q', label: 'Quarterly', command: 'menu:setTimeframe', payload: 'Q', checked: state.timeframe === 'Q' },
-        { kind: 'command', id: 'tf-y', label: 'Yearly', command: 'menu:setTimeframe', payload: 'Y', checked: state.timeframe === 'Y' },
-      ],
+      items: buildTimeframeMenuItems(state.timeframe),
     },
     {
       kind: 'submenu',
@@ -260,8 +290,9 @@ export function buildAppMenuBar(
       ],
     },
     { kind: 'command', id: 'compare', label: 'Compare...', command: 'menu:openCompareDialog' },
+    { kind: 'command', id: 'live-window', label: 'Live Feed and Replay...', command: 'menu:openLiveWindow' },
     { kind: 'command', id: 'scanner', label: 'Scanner', command: 'menu:openScannerWindow' },
-    { kind: 'command', id: 'alert-manager', label: 'Alert Manager', command: 'menu:openAlertManager' },
+    { kind: 'command', id: 'alert-manager', label: 'Alerts', command: 'menu:openAlertManager' },
     { kind: 'separator', id: 'sep-chart-indicators' },
     {
       kind: 'submenu',
@@ -316,6 +347,12 @@ export function buildAppMenuBar(
     { kind: 'command', id: 'draw-clear', label: 'Clear Drawings', command: 'menu:clearDrawings' },
   ];
 
+  for (const item of drawItems) {
+    if (item.kind === 'command' && item.command === 'menu:setDrawingTool' && state.activeDrawingTool !== undefined) {
+      item.checked = item.payload === state.activeDrawingTool;
+    }
+  }
+
   const viewItems: AppMenuItem[] = [
     { kind: 'command', id: 'view-sidebar', label: 'Sidebar', command: 'menu:toggleSidebar', checked: state.sidebarVisible },
     { kind: 'command', id: 'view-ohlcv', label: 'OHLCV Bar', command: 'menu:toggleOhlcvBar', checked: state.ohlcvBarVisible },
@@ -332,6 +369,19 @@ export function buildAppMenuBar(
         { kind: 'command', id: 'layout-preset-2x1', label: 'Preset: 2 × 1 (side by side)', command: 'menu:applyLayoutPreset', payload: '2x1', checked: state.layoutMode === 'tile' && state.tilePreset === '2x1' },
         { kind: 'command', id: 'layout-preset-1x2', label: 'Preset: 1 × 2 (stacked)', command: 'menu:applyLayoutPreset', payload: '1x2', checked: state.layoutMode === 'tile' && state.tilePreset === '1x2' },
         { kind: 'command', id: 'layout-preset-2x2', label: 'Preset: 2 × 2 grid', command: 'menu:applyLayoutPreset', payload: '2x2', checked: state.layoutMode === 'tile' && state.tilePreset === '2x2' },
+        { kind: 'command', id: 'layout-preset-1+2', label: 'Preset: 1 + 2 (one large)', command: 'menu:applyLayoutPreset', payload: '1+2', checked: state.layoutMode === 'tile' && state.tilePreset === '1+2' },
+      ],
+    },
+    {
+      kind: 'submenu',
+      id: 'arrangement',
+      label: 'Arrangement',
+      items: [
+        ...CHART_ARRANGEMENTS.map((arrangement): AppMenuItem => ({
+          kind: 'command', id: `arrangement-${arrangement.id}`, label: `${arrangement.label} Arrangement`, command: 'menu:applyArrangement', payload: arrangement.id,
+        })),
+        { kind: 'separator', id: 'sep-arrangement' },
+        { kind: 'command', id: 'arrangement-own', label: 'Back to My Arrangement', command: 'menu:restoreArrangement' },
       ],
     },
     {
