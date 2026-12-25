@@ -300,19 +300,24 @@ fn daily_files(root: &Path) -> BTreeMap<PathBuf, Vec<u8>> {
         .collect()
 }
 
-#[test]
-fn broker_prices_give_the_ticks_and_bars_of_an_import_and_touch_no_daily_file() {
-    let _scope = test_price_store_scope();
-    let live = database();
-    // The symbol has daily prices, raw and adjusted, under the same names.
+/// Gives `ABC` daily prices, raw and adjusted, under the same names as its
+/// intraday prices.
+fn add_daily_files(target: &TestDatabase) {
     for (store, bytes) in [
         ("eod_data", &b"raw daily prices"[..]),
         ("eod_adjusted", b"adjusted"),
     ] {
-        let folder = live.root().join(store).join("X");
+        let folder = target.root().join(store).join("X");
         fs::create_dir_all(&folder).unwrap();
         fs::write(folder.join("ABC.eod"), bytes).unwrap();
     }
+}
+
+#[test]
+fn broker_prices_give_the_ticks_and_bars_of_an_import_and_touch_no_daily_file() {
+    let _scope = test_price_store_scope();
+    let live = database();
+    add_daily_files(&live);
     let daily_before = daily_files(live.root());
     assert_eq!(daily_before.len(), 2);
 
@@ -337,8 +342,13 @@ fn broker_prices_give_the_ticks_and_bars_of_an_import_and_touch_no_daily_file() 
     );
     assert!(!run.status.failed);
     assert_eq!(run.broker.symbols_without_volume, 1);
-    // The tick files and the 1-minute bars are those of an import.
-    assert_same_store(&live, &imported(&run.info, &expected));
+    // The tick files and the 1-minute bars are those of an import into a
+    // database with the same daily prices. A symbol that has daily prices
+    // gets no daily bar built from its ticks, from a broker as from an import.
+    let same = database();
+    add_daily_files(&same);
+    import(&same, &run.info, &expected);
+    assert_same_store(&live, &same);
     assert!(live_log_files(live.root()).unwrap().is_empty());
 
     // Raw and adjusted daily files are byte for byte the same, and no other
