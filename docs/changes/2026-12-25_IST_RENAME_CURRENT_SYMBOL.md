@@ -1,6 +1,6 @@
 # The current symbol comes from the newest rename · 25 December 2026 IST
 
-**Status:** on branch `claude/eloquent-nobel-05aa6c`, in [PR #375](https://github.com/dhamnaik-lab/Eod-Charting-Platform/pull/375), not merged when this was written. Not tested in the application. The owner approved this repair on 25 December 2026. The actual database was only read; no stored row is changed by this repair itself.
+**Status:** merged on `main @ 9f385c9d` ([PR #375](https://github.com/dhamnaik-lab/Eod-Charting-Platform/pull/375), 25 December 2026). Not tested in the application; the owner does the two checks below later. The owner approved this repair on 25 December 2026. The actual database was only read; no stored row is changed by this repair itself.
 
 ## The faults
 
@@ -58,6 +58,7 @@ The 75 stored rows are not changed by the repair. They change only when somethin
 | Intraday and live modules, run before the last refinement of the ISIN rule, which they do not use | passed, except the known `CON` folder test on Windows |
 | Renderer typecheck | PASS |
 | Renderer tests of the India plugin, 5 of them new | 680 passed |
+| All 8 GitHub checks of the pull request, with the whole backend suite on Windows and the whole renderer suite | PASS |
 
 Cargo ran from the worktree with `--target-dir` set to the shared project `target`, with the owner's word, because the shared wrapper accepts only the main project folder.
 
