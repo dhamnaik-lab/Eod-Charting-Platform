@@ -14,6 +14,7 @@ use eod_plugin_sdk::broker::{BrokerSecretV1, BrokerValuesV1};
 use tempfile::TempDir;
 
 const TIMES: DeskTimes = DeskTimes {
+    feed: eod_broker_host::FeedTimes::STANDARD,
     broker: BrokerTimes {
         ready: Duration::from_secs(10),
         stop: Duration::from_secs(3),

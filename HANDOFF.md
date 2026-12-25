@@ -1,3 +1,32 @@
+## Broker section: step 4, a broker as live feed — 26 December 2026 IST
+
+- **Resume point:** step 4 of the [design](docs/plans/2026-12-25_IST_BROKER_SECTION_DESIGN.md) is written on the branch `claude/broker-step4-live-feed-7f9484`, from `main @ 4ede7e40`, in [PR #396](https://github.com/dhamnaik-lab/Eod-Charting-Platform/pull/396). Not merged and not tested in the application when this was written. Full details: [change record](docs/changes/2026-12-26_IST_BROKER_LIVE_FEED.md).
+- **Changed:** on a broker's card in **Settings > Brokers**: **Use for live prices** (one broker), the choice of one watchlist with "n of m allowed", **Connect**, **Disconnect** and a status in plain words. A connected broker's program runs until Disconnect, its switch, the section switch or the app ends it. Its prices go into the live tick log, the day files and the 1-minute bars as a replay's do, and the live scan reads them. One feed runs at a time: a broker and a replay never together. A lost connection or an ended program records a gap and is tried again after 5, 15, 30 and 60 seconds; 5 failures within 10 minutes stop the tries; an ended login is not tried again.
+- **Choices made here, for the owner to confirm:** a price becomes a tick only when something traded or the price moved; the first total volume of a symbol, also after a gap, gives no volume; the watchlist is remembered by number and name in `live.json` of the broker folder; a broker that keeps nothing for the next login cannot be connected yet; a silent program is shown as Stale and not started again.
+- **Affected paths:** new `feed.rs`, `live.rs` and `hidden.rs` in `crates/eod-broker-host/src`, with `desk.rs` and `lib.rs`; new `src-tauri-shell/src/database/live_feed_broker.rs` and its tests, `live_feed_command.rs`, `database.rs`, `brokers.rs` and `main.rs`; `src/features/brokers/BrokersPage.tsx`, `brokerTexts.ts` and their test; `src/platform/` and `src/types/desktop.ts`; `broker-plugins/sample-broker` (version 1.2.0, a way to end its program for tests, new `tests/live.rs`).
+- **Checks:** 42 host tests and 14 tests with the sample broker PASS; typecheck PASS; 25 renderer tests of the page and the bridge PASS, and the whole renderer suite (4,389 passed, 1 skipped); `rustfmt --check` PASS; the app compiles with and without India plugins, and its tests compile. **Not run:** the tests of `src-tauri-shell` (four are new; the PC has too little memory for their test program, GitHub runs them with a pull request), and the application.
+- **Measured with the sample broker:** 500 symbols give 475 prices a second and 2,000 symbols give 1,900, none left out, each tick within a second of its own time; the program takes about 4 MB.
+- **Backup (in this worktree's `backups`):** `pre_opencode_changes_20261226_010720_broker_step4_live_feed`.
+- **Remaining:** the GitHub checks of [PR #396](https://github.com/dhamnaik-lab/Eod-Charting-Platform/pull/396), the merge on the owner's word, a rebuild by the owner, and the eleven checks in the change record. Until step 6, the first and last minute of a session and the minutes around a gap can be incomplete.
+- **Next:** step 5, the plugin for DhamTaHub-X.
+
+## Scanner: three fixes after the application test of step 6a — 26 December 2026 IST
+
+- **Resume point:** on the branch `claude/scanner-6a-app-test-fixes`, from `main @ 50f0e41b`, merged on `main @ ef42ce5d` ([PR #397](https://github.com/dhamnaik-lab/Eod-Charting-Platform/pull/397), 26 December 2026). The main folder is updated to that commit for the owner's rebuild. Full details: [change record](docs/changes/2026-12-26_IST_SCN_RESULTS_APP_TEST_FIXES.md).
+- **Why:** on 26 December 2026 the assistant tested steps 5a and 6a in the application, build `20261225.210651`, on the owner's actual database and profile. Everything tested passed, except three faults in the code of 6a. The results are in the change records of [6a, part one](docs/changes/2026-12-25_IST_SCN_RESULTS_SORT_CSV_SUMMARY.md) and of the [progress and step times](docs/changes/2026-12-25_IST_SCN_PROGRESS_AND_STEP_TIMES.md).
+- **Fixed:** the summary line names only the exchanges that were scanned, and gives one date without names when the dates are equal. The CSV columns "Target" and "Stop" take the values a result holds, as the chart cards read them. "Sort" and "Export CSV" are on the summary line, so the Results toolbar is as wide as before step 6a.
+- **Still empty in the CSV, on purpose:** the target of a forming setup whose pattern holds none. A card works out that measured target from its price bars; the export has none and does not invent one. Only seven scanners hold a target of their own (VCP, Base-on-Base, Breakout-Retest, Flat Base, Tight Consolidation and the two failed-break patterns).
+- **Measured in the test:** a Daily Scan of 500 symbols took "Time 32s: reading 1s, rules 2s, scoring 29s, alerts <1s (4 workers)". Scoring is 29 of 32 seconds, which supports doing the scoring first in step 5b.
+- **Open, for the owner's decision; not fixed:**
+  - Cancel during scoring shows a result as if the scan had finished: the status has no "cancelled", and Results shows 157 matches without a score. In `handleRun`, `showDailyScanOutcome(...)` gets only `output.cancelled` and not `enrichmentCancelled`, and `finalResults` falls back to the unscored `output.results`.
+  - Library: the second header line runs into the line "Selected 5: ..." below it. Probable cause: `workspaceHeaderStyle` has `minHeight: 20`.
+  - Whether the export should read price bars to fill the measured target.
+  - The second export of the test appeared about 20 seconds after the click, and another window came to the front. The cause is not known.
+- **Affected paths:** `src/features/scanner/resultsCsv.ts`, `src/components/ScannerWindow.tsx`, `src/features/scanner/__tests__/resultSortAndCsv.test.ts`; new [change record](docs/changes/2026-12-26_IST_SCN_RESULTS_APP_TEST_FIXES.md); this file, the two change records above, `NEXT_THREAD_PROMPT_EOD_CHARTING_PLATFORM.md`, `PROJECT_STATE_EOD_CHARTING_PLATFORM.md`, `FEATURE_STATUS_MATRIX_EOD_CHARTING_PLATFORM.md` and `docs/plans/2026-12-24_IST_SCANNER_REMAINING_WORK_PLAN.md`.
+- **Checks:** renderer typecheck PASS; whole renderer suite 4,386 passed, 1 skipped, 3 of them new. No Rust changed. The fixes are not tested in the application.
+- **Backups (in the worktree `.claude/worktrees/scanner-slice-a-layout-46b439/backups`):** `pre_opencode_changes_20261226_020523_scanner_6a_app_test_fixes` and, for the note of the merge, `pre_opencode_changes_20261226_025449_scanner_6a_fixes_merged_docs`.
+- **Remaining:** a rebuild by the owner and the four checks in the change record. Not tested yet: the four checks of step 5a, part one (they need a daily update), and whether a chart stays smooth during a scan. Next is step 6a, part two, then 5b.
+
 ## Backtester: the engine in Rust (phase B1) — 25 December 2026 IST
 
 - **Resume point:** phase B1 of the [plan](docs/plans/2026-12-25_IST_BACKTESTER_PLAN.md), on the branch `claude/backtester-b1-engine`, from `main @ 0ecdf1f9`, in [PR #394](https://github.com/dhamnaik-lab/Eod-Charting-Platform/pull/394), not merged when this was written. Full details: [change record](docs/changes/2026-12-25_IST_BACKTESTER_B1_ENGINE.md). It has no window, so nothing changes in the application and no rebuild is needed.
@@ -77,12 +106,13 @@
 
 ## Scanner: sort, CSV export and a summary line for the results — 25 December 2026 IST
 
-- **Resume point:** step 6a, first of two parts, on the branch `claude/scanner-6a-sort-csv-summary`, from `main @ 6efababe`, in [PR #384](https://github.com/dhamnaik-lab/Eod-Charting-Platform/pull/384), not merged when this was written. Full details: [change record](docs/changes/2026-12-25_IST_SCN_RESULTS_SORT_CSV_SUMMARY.md) and [plan](docs/plans/2026-12-24_IST_SCANNER_REMAINING_WORK_PLAN.md).
+- **Resume point:** step 6a, first of two parts, on the branch `claude/scanner-6a-sort-csv-summary`, from `main @ 6efababe`, merged on `main @ 1d529a24` ([PR #384](https://github.com/dhamnaik-lab/Eod-Charting-Platform/pull/384), 25 December 2026). Full details: [change record](docs/changes/2026-12-25_IST_SCN_RESULTS_SORT_CSV_SUMMARY.md) and [plan](docs/plans/2026-12-24_IST_SCANNER_REMAINING_WORK_PLAN.md).
 - **Changed:** the Results list can be sorted, with one order for the table, the cards and the export. "Export CSV" saves the shown rows to the Downloads folder. A summary line stands at the top of Results. The priority badge, filter and sort are removed.
 - **Affected paths:** new `src/features/scanner/resultSort.ts` and `resultsCsv.ts` with their test; `src/components/ScannerWindow.tsx`.
-- **Checks:** renderer typecheck PASS; whole renderer suite 4,382 passed, 1 skipped, 13 of them new. No Rust changed. Not tested in the application.
+- **Checks:** renderer typecheck PASS; whole renderer suite 4,382 passed, 1 skipped, 13 of them new. No Rust changed.
+- **Tested in the application, 26 December 2026:** build `20261225.210651`, actual database and profile. All six checks of the change record PASS. Three faults were found and are fixed in a [later change](docs/changes/2026-12-26_IST_SCN_RESULTS_APP_TEST_FIXES.md): an exchange that was not scanned in the summary line, empty "Target" and "Stop" columns in the CSV, and a Results toolbar of two rows.
 - **Backup (in the worktree `.claude/worktrees/scanner-5a-fast-update-9d0a35/backups`):** `pre_opencode_changes_20261225_200039_scanner_6a_sort_csv_summary`.
-- **Remaining:** merge [PR #384](https://github.com/dhamnaik-lab/Eod-Charting-Platform/pull/384) on the owner's word, a rebuild by the owner, and the six checks in the change record. Then part two: price and turnover filters, and hiding symbols that are on a watchlist.
+- **Remaining:** the three fixes, see the entry of 26 December 2026 at the top. Then part two: price and turnover filters, and hiding symbols that are on a watchlist.
 
 ## Prices: the Raw switch lasts for the session, and formula scans read adjusted prices — 25 December 2026 IST
 
@@ -102,9 +132,10 @@
 - **Changed:** the count moves while a Rust scan runs, about 7 times a second. After a scan the Scanner shows the time for reading, rules, scoring and alerts. Matches keep their order with any number of workers.
 - **Measured:** on a database copy, 2,525 NSE symbols and all chart patterns took 39 to 47 s with 1 worker, 21 s with 2 and 12 s with 4, with the same number of matches. The default is now 4 workers, but at most half of the logical processors; before, it was 2. The owner decided this.
 - **Affected paths:** `src-tauri-shell/src/native_scanner/` (`scan.rs`, `job.rs`, `ipc.rs`), new `src/features/scanner/scanTimes.ts`, `src/features/scanner/nativeScannerRun.ts`, `src/components/ScannerWindow.tsx`, `src/platform/nativeScanContract.ts`, and tests.
-- **Checks:** Rustfmt and renderer typecheck PASS; focused Rust tests 263 passed, 0 failed, 5 ignored; whole renderer suite 4,368 passed, 1 skipped, 3 of them new. Not tested in the application.
+- **Checks:** Rustfmt and renderer typecheck PASS; focused Rust tests 263 passed, 0 failed, 5 ignored; whole renderer suite 4,368 passed, 1 skipped, 3 of them new.
+- **Tested in the application, 26 December 2026:** build `20261225.210651`, actual database and profile, a Daily Scan of 500 symbols. The count moved (1 of 500, 18 of 500, then the scoring count): PASS. The line "Time 32s: reading 1s, rules 2s, scoring 29s, alerts <1s (4 workers).": PASS. The Cancel text showed at once and the scan stopped about a second later: PASS for the text. Not tested: whether a chart stays smooth during a scan. Found: an older fault of Cancel during scoring, open in the entry of 26 December 2026 at the top.
 - **Backup (in the worktree `.claude/worktrees/scanner-5a-fast-update-9d0a35/backups`):** `pre_opencode_changes_20261225_173938_scanner_5a_progress_and_times`.
-- **Remaining:** a rebuild by the owner, and the checks in the change record. The timing copy `tmp/fixtures/scanner-5a-timing` can be deleted when no more timing is wanted.
+- **Remaining:** check 4 of the change record, a chart that stays smooth during a scan. The timing copy `tmp/fixtures/scanner-5a-timing` can be deleted when no more timing is wanted.
 
 ## Scanner: out-of-date adjusted prices no longer stop the fast scan — 25 December 2026 IST
 
@@ -161,7 +192,7 @@
 - **Checks:** 29 host tests, 10 tests with the sample broker, typecheck, the whole renderer suite, `rustfmt --check`, and the compile with and without India plugins PASS. All eight GitHub checks pass. In the application, eight of the nine checks pass; the first could not be done, because Brokers was switched on already.
 - **Backup (in this worktree's `backups`):** `pre_opencode_changes_20261225_174443_broker_step3_settings_login`.
 - **Remaining:** nothing for step 3.
-- **Next:** step 4, broker prices into the live feed.
+- **Next:** step 4, broker prices into the live feed. It is written: see the entry of 26 December 2026 at the top.
 
 ## Broker section: step 2, broker plugins and a sample broker — 25 December 2026 IST
 

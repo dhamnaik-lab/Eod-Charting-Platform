@@ -1,6 +1,6 @@
 import { afterEach, expect, it, vi } from 'vitest';
 
-// Broker section, step 3: the renderer side of the page Settings > Brokers.
+// Broker section, steps 3 and 4: the renderer side of the page Settings > Brokers.
 
 const mock = vi.hoisted(() => ({ invoke: vi.fn() }));
 vi.mock('@tauri-apps/api/core', () => ({ invoke: mock.invoke }));
@@ -21,6 +21,11 @@ it('sends each broker command with its contract', async () => {
   await api.endBrokerLogin(null);
   await api.logOutBroker('sample');
   await api.forgetBrokerLogin('sample');
+  await api.useBrokerForLivePrices('sample', true);
+  await api.setBrokerWatchlist('sample', { id: 3, name: 'My Scanner' });
+  await api.setBrokerWatchlist('sample', null);
+  await api.connectBroker('sample');
+  await api.disconnectBroker();
   expect(mock.invoke.mock.calls).toEqual([
     ['get_brokers', undefined],
     ['pick_broker_folder', undefined],
@@ -34,5 +39,10 @@ it('sends each broker command with its contract', async () => {
     ['end_broker_login', { input: { login: null } }],
     ['log_out_broker', { input: { id: 'sample' } }],
     ['forget_broker_login', { input: { id: 'sample' } }],
+    ['use_broker_for_live_prices', { input: { id: 'sample', used: true } }],
+    ['set_broker_watchlist', { input: { id: 'sample', watchlist: { id: 3, name: 'My Scanner' } } }],
+    ['set_broker_watchlist', { input: { id: 'sample', watchlist: null } }],
+    ['connect_broker', { input: { id: 'sample' } }],
+    ['disconnect_broker', undefined],
   ]);
 });

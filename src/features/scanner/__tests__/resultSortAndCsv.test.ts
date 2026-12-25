@@ -13,6 +13,7 @@ import {
   buildResultsCsv,
   formatScanRunSummary,
   resultsCsvFileName,
+  scanDataDates,
   type ScanRunInfo,
 } from '@/features/scanner/resultsCsv';
 import type { ScannerResult } from '@/features/scanner/types';
@@ -105,6 +106,34 @@ describe('the summary line of a scan', () => {
     const two = { ...plain, dataDates: [{ exchange: 'NSE', date: '2026-12-23' }, { exchange: 'BSE', date: '2026-12-22' }] };
     expect(formatScanRunSummary(two, [], 0)).toBe('1 scanned, 0 matches, data of NSE 23 Dec 2026 and BSE 22 Dec 2026.');
   });
+
+  it('gives one date without exchange names when every exchange has the same date', () => {
+    const same = { ...info, skippedCount: 0, dataDates: [{ exchange: 'NSE', date: '2026-12-24' }, { exchange: 'BSE', date: '2026-12-24' }] };
+    expect(formatScanRunSummary(same, results, 4)).toBe('2,525 scanned, 4 matches on 4 symbols, data of 24 Dec 2026.');
+    const top = buildResultsCsv({ info: same, summary: formatScanRunSummary(same, results, 4), rows: [], filters: [], sort: 'Default order' });
+    expect(top).toContain('Summary,"2,525 scanned, 4 matches on 4 symbols, data of 24 Dec 2026."\r\n');
+    expect(top).toContain('Data date,24 Dec 2026\r\n');
+  });
+
+  it('names only the exchanges that have a symbol in the scan', () => {
+    // The sessions of a stock exchange are read together with those of its index exchange.
+    const sessions = new Map([
+      ['NSE', { latest: '2026-12-24' }],
+      ['NSE_INDEX', { latest: '2026-12-23' }],
+      ['BSE', { latest: '2026-12-22' }],
+    ]);
+    const nseOnly = scanDataDates(sessions, [{ exchange: 'NSE' }, { exchange: 'NSE' }]);
+    expect(nseOnly).toEqual([{ exchange: 'NSE', date: '2026-12-24' }]);
+    expect(formatScanRunSummary({ ...info, symbolCount: 500, skippedCount: 0, dataDates: nseOnly }, [], 0)).toBe(
+      '500 scanned, 0 matches, data of 24 Dec 2026.',
+    );
+    expect(scanDataDates(sessions, [{ exchange: 'BSE' }, { exchange: 'NSE' }])).toEqual([
+      { exchange: 'NSE', date: '2026-12-24' },
+      { exchange: 'BSE', date: '2026-12-22' },
+    ]);
+    expect(scanDataDates(sessions, [])).toEqual([]);
+    expect(scanDataDates(new Map(), [{ exchange: 'NSE' }])).toEqual([]);
+  });
 });
 
 /** A reader for the file as a spreadsheet reads it: quotes, doubled quotes, line breaks in a cell. */
@@ -188,6 +217,38 @@ describe('the CSV export', () => {
     expect(table[1]![column('Built bars')]).toBe('');
   });
 
+  it('gives the target and the stop that a result holds, as the chart cards read them', () => {
+    const column = (name: (typeof RESULTS_CSV_COLUMNS)[number]) => RESULTS_CSV_COLUMNS.indexOf(name);
+    const withPattern = (symbol: string, pattern: Record<string, unknown>) =>
+      result(symbol, { chartPattern: pattern as unknown as ScannerResult['chartPattern'] });
+    const projection = { breakoutPrice: 100, targetPrice: 377.56, stopLossPrice: 92.5, patternHeight: 20, potentialGainPct: 20, riskRewardRatio: 2 };
+    const exported = parseCsv(buildResultsCsv({
+      info,
+      summary: '',
+      filters: [],
+      sort: 'Default order',
+      rows: [
+        // Only in the geometry: what the native scan returns for a pattern with a target of its own.
+        withPattern('GEOMETRY', { geometry: { family: 'generic', targetProjection: projection } }),
+        // The pattern's own values come first, as on the cards.
+        withPattern('OWN', { targetPrice: 120, stopLossPrice: 95, geometry: { family: 'generic', targetProjection: projection } }),
+        // A forming setup without a target of its own. The measured target a card can draw for
+        // it comes from the price bars, not from the result, so the cells stay empty.
+        withPattern('FORMING', {
+          breakoutLevel: 818.4, lifecycle: { stage: 'developing' },
+          geometry: { family: 'wedge', trendLines: [] },
+        }),
+        result('PLAIN'),
+      ],
+    })).slice(-4);
+    expect(exported.map((row) => [row[column('Symbol')], row[column('Target')], row[column('Stop')]])).toEqual([
+      ['GEOMETRY', '377.56', '92.5'],
+      ['OWN', '120', '95'],
+      ['FORMING', '', ''],
+      ['PLAIN', '', ''],
+    ]);
+  });
+
   it('never hands a spreadsheet a formula', () => {
     const sly = result('=CMD', { scannerName: '+1', reasons: ['@x'], direction: 'bullish' });
     const cells = parseCsv(buildResultsCsv({ info, summary: '', rows: [sly], filters: [], sort: 'Default order' })).at(-1)!;
@@ -214,12 +275,21 @@ describe('the Scanner window', () => {
   });
 
   it('has the sort, the export and the summary in Results, also for a formula scan', () => {
+    // They are on the line of the summary, above the toolbar. On the toolbar they pushed its
+    // last controls to a second row, and the cards lost height.
+    const summaryRow = source.slice(
+      source.indexOf('data-testid="scanner-results-summary-row"'),
+      source.indexOf('data-testid="scanner-results-toolbar"'),
+    );
     const toolbar = source.slice(source.indexOf('data-testid="scanner-results-toolbar"'), source.indexOf('<div style={resultsToolsRowStyle}>'));
-    const afterFilters = toolbar.slice(toolbar.indexOf('data-testid="scanner-reset-filters-button"'));
-    for (const id of ['scanner-results-sort', 'scanner-results-sort-direction', 'scanner-results-export']) {
-      expect(afterFilters, id).toContain(`data-testid="${id}"`);
+    for (const id of ['scanner-run-summary', 'scanner-results-sort', 'scanner-results-sort-direction', 'scanner-results-export']) {
+      expect(summaryRow, id).toContain(`data-testid="${id}"`);
+      expect(toolbar, id).not.toContain(`data-testid="${id}"`);
+      expect(source.split(`data-testid="${id}"`), id).toHaveLength(2);
     }
-    expect(source.indexOf('data-testid="scanner-run-summary"')).toBeLessThan(source.indexOf('data-testid="scanner-results-toolbar"'));
+    expect(source.indexOf('data-testid="scanner-results-scroll"')).toBeLessThan(source.indexOf('data-testid="scanner-results-summary-row"'));
+    // Only the exchanges of the scanned symbols are named in the summary.
+    expect(source).toContain('dataDates: scanDataDates(sessions, targets),');
     expect(source).toContain("{renderSortHeader('symbol', 'Symbol')}");
     expect(source).toContain("kind: 'Formula scan',");
     // A new scan takes the old summary away at once.

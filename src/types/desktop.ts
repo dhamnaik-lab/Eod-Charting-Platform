@@ -472,6 +472,51 @@ export interface BrokerRow {
   /** Why it cannot be used. It counts as switched off then. */
   problem: string | null;
   login: BrokerLoginKept;
+  /** The watchlist whose symbols get live prices from this broker. */
+  watchlist: BrokerWatchlistChoice | null;
+  /** How many symbols the broker allows. Known once its program has run. */
+  maxSymbols: number | null;
+}
+
+/** A watchlist of the open database, by its number and its name. */
+export interface BrokerWatchlistChoice {
+  id: number;
+  name: string;
+}
+
+export type BrokerFeedPhase = 'connecting' | 'connected' | 'waiting' | 'ended';
+
+/** Broker section, step 4: how a broker's connection stands, beyond what the live feed itself tells. */
+export interface BrokerFeedStatus {
+  broker: string;
+  name: string;
+  phase: BrokerFeedPhase;
+  /** While it waits: how long until the next try. */
+  retryInSeconds: number | null;
+  /** Why the connection broke, or why it ended. */
+  problem: string | null;
+  symbolCount: number;
+  maxSymbols: number;
+  /** Symbols of the watchlist the broker does not know. */
+  unknownCount: number;
+  /** The first of them, as `EXCHANGE:SYMBOL`. */
+  unknown: string[];
+  removedCount: number;
+  removed: { symbol: string; reason: string }[];
+  /** Prices the broker's program left out because it could not keep up. */
+  pricesLeftOut: number;
+  pricesRefused: number;
+  wrongLines: number;
+  /** False when the broker sends no volume at all. */
+  sendsVolume: boolean;
+  /** Symbols that came without a volume, such as an index. */
+  symbolsWithoutVolume: number;
+  volumeFell: number;
+  reconnects: number;
+  failures: number;
+  /** What the broker said to the user last. */
+  notes: string[];
+  loginNotSaved: string | null;
 }
 
 export interface BrokerOverview {
@@ -479,6 +524,10 @@ export interface BrokerOverview {
   /** False on Linux and macOS, where a login is asked for again. */
   savesLogins: boolean;
   brokers: BrokerRow[];
+  /** The one broker that gives live prices. */
+  liveBroker: string | null;
+  /** The broker that is connected, or the last one that was. */
+  feed: BrokerFeedStatus | null;
 }
 
 /** A picked folder, for the user to approve. Nothing is installed yet. */
@@ -3793,6 +3842,14 @@ export interface DesktopBridgeApi {
   logOutBroker(id: string): Promise<BrokerLogOut>;
   /** Deletes the saved login on this PC. The broker is not told. */
   forgetBrokerLogin(id: string): Promise<void>;
+  /** Makes this broker the one that gives live prices, or takes that away. Only one has it. */
+  useBrokerForLivePrices(id: string, used: boolean): Promise<void>;
+  /** Picks the watchlist whose symbols get live prices from this broker. */
+  setBrokerWatchlist(id: string, watchlist: BrokerWatchlistChoice | null): Promise<void>;
+  /** Starts the broker's program with the saved login and feeds its prices into the live feed. */
+  connectBroker(id: string): Promise<LiveFeedOverview>;
+  /** Ends the connection for live prices. It resolves when the broker's program has ended. */
+  disconnectBroker(): Promise<void>;
   /** Scanner phase 7: scans the stored 5 or 15 minute bars. Writes nothing. One such scan runs at a time. */
   runIntradayScan(input: IntradayScanInput): Promise<IntradayScanReport>;
   /** Asks the running intraday scan to stop. Its report then holds what was done. */
