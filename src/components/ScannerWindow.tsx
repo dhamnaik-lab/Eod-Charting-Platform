@@ -1293,7 +1293,7 @@ export function ScannerWindow() {
     cancelRequestedRef.current = false;
     setRunning(true);
     setFormulaResults(true);
-    setResultPriceBasis('raw');
+    setResultPriceBasis('adjusted');
     setResults([]);
     patternStatsHydrationIdRef.current += 1;
     cardBarsHydrationIdRef.current += 1;
@@ -3460,10 +3460,10 @@ export function ScannerWindow() {
                     </span>
                     <span
                       style={filterSummaryStyle}
-                      title="Scanner results are computed on raw, unadjusted prices. Splits and bonuses are not applied."
+                      title="Formula results are computed on canonical adjusted prices (Split + Bonus + Demerger + Rights). Daily bars built from intraday data are not adjusted."
                       data-testid="scanner-price-basis-label"
                     >
-                      Raw prices
+                      Adjusted prices
                     </span>
                   </>
                 )}

@@ -85,6 +85,16 @@ describe('adjustment-mode reloads', () => {
     expect(h.toast).not.toHaveBeenCalled();
   });
 
+  it('does not save the switch as the default price mode of the database', async () => {
+    const h = modeHarness();
+    h.session.setAdjustedMode(true);
+    await vi.waitFor(() => expect(h.confirmed).toHaveBeenCalledExactlyOnceWith(true));
+    h.session.setAdjustedMode(false);
+    await vi.waitFor(() => expect(h.confirmed).toHaveBeenLastCalledWith(false));
+    expect(h.getState().adjustedMode).toBe(false);
+    expect(startup.saveMode).not.toHaveBeenCalled();
+  });
+
   it('coalesces rapid ON/OFF/ON changes into the latest reload queue', async () => {
     const h = modeHarness();
     h.session.setAdjustedMode(true); h.session.setAdjustedMode(false); h.session.setAdjustedMode(true);
