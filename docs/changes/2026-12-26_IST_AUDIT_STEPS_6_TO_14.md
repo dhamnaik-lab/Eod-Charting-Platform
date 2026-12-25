@@ -42,6 +42,8 @@ One button holds cursor and crosshair. They differ only in the guide lines, and 
 
 **17. The wheel over a price scale does nothing**, on the price pane and on indicators. Hold and drag stretches a scale, and a double-click resets it, as before. The wheel over the chart still zooms.
 
+**18. Arrow buttons in the tool dock.** Added after the merge, on the owner's word. While the tools do not fit in the height of the window, an arrow button stands above and one below them, as on the chart tabs. A click scrolls by half of the shown tools. A button is grey when there is no more that way. The wheel scrolls as before. The button that collapses the dock now stays in its place while the tools scroll.
+
 ## Decisions taken
 
 The audit left these open. Each keeps today's behavior as the default.
@@ -89,3 +91,4 @@ The packages of the project were not installed where this was written. The typec
 13. **One light theme:** open the theme menu. Expect one light theme, "Light". If a Classic Light was in use before the update, expect Light on the first start.
 14. **Tool dock:** look at each icon, in the dock, in the lists behind the corners and in the favorites toolbar. Draw with the crosshair on. Expect the crosshair again after the drawing.
 15. **Price scale:** turn the wheel over the price scale and over an indicator's scale. Expect no change. Hold and drag both, then double-click them.
+16. **Arrow buttons of the tool dock:** make the window low. Expect an arrow above and below the tools. Click both, turn the wheel over the tools, open the list behind a corner and scroll with it open. Make the window high again. Expect no arrows.

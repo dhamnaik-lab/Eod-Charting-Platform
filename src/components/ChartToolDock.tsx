@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import type { DrawingTool } from '@/engine/types';
 import { useChartStore } from '@/store/chartStore';
@@ -122,6 +122,35 @@ function loadDrawingToolGroupSelections(): DrawingToolGroupSelections {
 
 // ─── Component ────────────────────────────────────────────────────────────────
 
+const DOCK_SCROLL_BUTTON_HEIGHT = 16;
+
+export interface DockScrollState {
+  hasOverflow: boolean;
+  canScrollUp: boolean;
+  canScrollDown: boolean;
+}
+
+const NO_DOCK_SCROLL: DockScrollState = { hasOverflow: false, canScrollUp: false, canScrollDown: false };
+
+/** Which way the tools can scroll. The room of the shown buttons counts, or they would come and go at one height. */
+export function computeDockScrollState(
+  list: { scrollTop: number; scrollHeight: number; clientHeight: number },
+  buttonsShown: boolean,
+): DockScrollState {
+  const room = list.clientHeight + (buttonsShown ? 2 * DOCK_SCROLL_BUTTON_HEIGHT : 0);
+  if (list.clientHeight <= 0 || list.scrollHeight <= room + 1) return NO_DOCK_SCROLL;
+  return {
+    hasOverflow: true,
+    canScrollUp: list.scrollTop > 1,
+    canScrollDown: list.scrollTop < list.scrollHeight - list.clientHeight - 1,
+  };
+}
+
+/** Half of the shown tools, and never less than three of them. */
+export function dockScrollStep(clientHeight: number): number {
+  return Math.max(90, Math.round(clientHeight / 2));
+}
+
 export function ChartToolDock() {
   const activeDrawingTool  = useUiStore((state) => state.activeDrawingTool);
   const chartTabs          = useChartStore((state) => state.chartTabs);
@@ -149,12 +178,14 @@ export function ChartToolDock() {
   const toggleFavoriteToolbar = useUiStore((state) => state.toggleFavoriteToolbar);
 
   const dockRef = useRef<HTMLElement | null>(null);
+  const toolListRef = useRef<HTMLDivElement | null>(null);
   const flyoutRef = useRef<HTMLDivElement | null>(null);
   const groupAnchorRefs = useRef<Partial<Record<DrawingToolGroupId, HTMLDivElement | null>>>({});
   const [collapsed, setCollapsed] = useState(() => {
     if (typeof window === 'undefined') return false;
     return window.localStorage.getItem(DOCK_COLLAPSED_KEY) === '1';
   });
+  const [scrollState, setScrollState] = useState<DockScrollState>(NO_DOCK_SCROLL);
   const [openGroupId, setOpenGroupId] = useState<DrawingToolGroupId | null>(null);
   const [flyoutPosition, setFlyoutPosition] = useState<FlyoutPosition | null>(null);
   const [lastUsedByGroup, setLastUsedByGroup] = useState<DrawingToolGroupSelections>(
@@ -203,6 +234,39 @@ export function ChartToolDock() {
     }
   }, [activeDrawingTool, hasSelection]);
 
+  // UX-18: arrow buttons, as the chart tabs have, while the tools do not fit in the height.
+  const updateScrollState = useCallback(() => {
+    const list = toolListRef.current;
+    setScrollState((current) => {
+      const next = list ? computeDockScrollState(list, current.hasOverflow) : NO_DOCK_SCROLL;
+      return current.hasOverflow === next.hasOverflow
+        && current.canScrollUp === next.canScrollUp
+        && current.canScrollDown === next.canScrollDown
+        ? current
+        : next;
+    });
+  }, []);
+
+  useEffect(() => {
+    updateScrollState();
+    const list = toolListRef.current;
+    if (!list) return;
+    list.addEventListener('scroll', updateScrollState, { passive: true });
+    window.addEventListener('resize', updateScrollState);
+    const observer = typeof ResizeObserver !== 'undefined' ? new ResizeObserver(() => updateScrollState()) : null;
+    observer?.observe(list);
+    return () => {
+      list.removeEventListener('scroll', updateScrollState);
+      window.removeEventListener('resize', updateScrollState);
+      observer?.disconnect();
+    };
+  }, [collapsed, updateScrollState]);
+
+  const scrollToolsBy = (direction: -1 | 1) => {
+    const list = toolListRef.current;
+    list?.scrollBy({ top: dockScrollStep(list.clientHeight) * direction, behavior: 'smooth' });
+  };
+
   useEffect(() => {
     const group = findDrawingToolGroup(activeDrawingTool);
     if (!group) return;
@@ -237,12 +301,12 @@ export function ChartToolDock() {
     };
 
     updatePosition();
-    const dock = dockRef.current;
+    const list = toolListRef.current;
     window.addEventListener('resize', updatePosition);
-    dock?.addEventListener('scroll', updatePosition, { passive: true });
+    list?.addEventListener('scroll', updatePosition, { passive: true });
     return () => {
       window.removeEventListener('resize', updatePosition);
-      dock?.removeEventListener('scroll', updatePosition);
+      list?.removeEventListener('scroll', updatePosition);
     };
   }, [openGroupId]);
 
@@ -321,7 +385,6 @@ export function ChartToolDock() {
   return (
     <aside
       ref={dockRef}
-      className="tab-strip-scroll"
       style={expandedDockStyle}
       onKeyDown={(event) => {
         if (shouldDockEscapeCancelDrawingTool(event.key, event.defaultPrevented, openGroupId !== null, activeDrawingTool)) {
@@ -348,135 +411,169 @@ export function ChartToolDock() {
         {'‹'}
       </button>
 
-      <div style={sectionStyle}>
-        <ToolButton
-          icon={<DrawingToolIcon tool={crosshairOn ? 'crosshair' : 'cursor'} />}
-          title={!pointing
-            ? 'Stop drawing (Esc)'
-            : crosshairOn ? 'Crosshair. Click for the plain cursor (C)' : 'Cursor. Click for the crosshair (X)'}
-          active={pointing}
-          onClick={handlePointerClick}
-        />
+      {scrollState.hasOverflow ? (
+        <button
+          type="button"
+          className="eod-tab-strip-btn"
+          style={dockScrollButtonStyle(!scrollState.canScrollUp)}
+          disabled={!scrollState.canScrollUp}
+          title="Scroll tools up"
+          aria-label="Scroll tools up"
+          onClick={() => scrollToolsBy(-1)}
+        >
+          <svg width="10" height="6" viewBox="0 0 10 6" aria-hidden="true" style={{ display: 'block' }}>
+            <path d="M1.5 4.5L5 1.5L8.5 4.5" fill="none" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" strokeLinejoin="round" />
+          </svg>
+        </button>
+      ) : null}
+
+      <div ref={toolListRef} className="tab-strip-scroll" style={toolListStyle}>
+        <div style={sectionStyle}>
+          <ToolButton
+            icon={<DrawingToolIcon tool={crosshairOn ? 'crosshair' : 'cursor'} />}
+            title={!pointing
+              ? 'Stop drawing (Esc)'
+              : crosshairOn ? 'Crosshair. Click for the plain cursor (C)' : 'Cursor. Click for the crosshair (X)'}
+            active={pointing}
+            onClick={handlePointerClick}
+          />
+        </div>
+
+        <div style={dividerStyle} />
+
+        <div style={sectionStyle}>
+          {DRAWING_TOOL_GROUPS.map((group) => {
+            const groupActive = group.toolIds.includes(activeDrawingTool);
+            const displayToolId = groupActive ? activeDrawingTool : lastUsedByGroup[group.id];
+            const displayTool = getDrawingToolMeta(displayToolId);
+            const groupOpen = openGroupId === group.id;
+            return (
+              <div
+                key={group.id}
+                ref={(element) => {
+                  groupAnchorRefs.current[group.id] = element;
+                }}
+                style={groupToolsAnchorStyle}
+              >
+                <GroupToolButton
+                  icon={<DrawingToolIcon tool={displayTool.id} />}
+                  title={displayTool.title}
+                  groupTitle={group.title}
+                  active={groupActive}
+                  open={groupOpen}
+                  onActivate={() => handleToolClick(displayTool.id)}
+                  onToggleMenu={() => setOpenGroupId((current) => (current === group.id ? null : group.id))}
+                />
+              </div>
+            );
+          })}
+        </div>
+
+        <div style={dividerStyle} />
+
+        {/* Selection actions */}
+        <div style={sectionStyle}>
+          <ToolButton
+            icon={<ToolActionIcon name="properties" />}
+            title="Drawing Properties"
+            active={false}
+            disabled={!canEditSelectedDrawing}
+            onClick={() => openDrawingProperties(selectedDrawing?.id ?? null)}
+          />
+          <ToolButton
+            icon={<LockIcon locked={isLocked} />}
+            title={isLocked ? 'Unlock selected drawing' : 'Lock selected drawing'}
+            active={isLocked}
+            toggle
+            disabled={!canEditSelectedDrawing}
+            onClick={() => toggleDrawingLock()}
+          />
+          <ToolButton
+            icon={<ToolActionIcon name="deselect" />}
+            title="Deselect drawing"
+            active={false}
+            disabled={!hasSelection}
+            onClick={() => selectDrawing(null)}
+          />
+          <ToolButton
+            icon={<ToolActionIcon name="deleteSelected" />}
+            title={
+              hasScannerOverlaySelection
+                ? 'Remove scanner overlay'
+                : isLocked
+                  ? 'Unlock the drawing before deleting it'
+                  : 'Delete selected drawing'
+            }
+            active={false}
+            disabled={!hasSelection || (isLocked && !hasScannerOverlaySelection)}
+            onClick={handleDeleteSelection}
+            danger
+          />
+        </div>
+
+        <div style={dividerStyle} />
+
+        {/* Utility actions */}
+        <div style={sectionStyle}>
+          <ToolButton
+            icon={<StarIcon filled={favoriteToolbarVisible} />}
+            title={favoriteToolbarVisible ? 'Hide Favorites Toolbar' : 'Show Favorites Toolbar'}
+            active={favoriteToolbarVisible}
+            toggle
+            onClick={() => toggleFavoriteToolbar()}
+          />
+          <ToolButton
+            icon={<ToolActionIcon name="undo" />}
+            title={undoLabel ? `Undo: ${undoLabel} (Ctrl+Z)` : 'Undo (Ctrl+Z)'}
+            active={false}
+            disabled={!undoLabel}
+            onClick={() => undoChartChange()}
+          />
+          <ToolButton
+            icon={<ToolActionIcon name="redo" />}
+            title={redoLabel ? `Redo: ${redoLabel} (Ctrl+Y)` : 'Redo (Ctrl+Y)'}
+            active={false}
+            disabled={!redoLabel}
+            onClick={() => redoChartChange()}
+          />
+          <ToolButton
+            icon={<BarMagnetIcon active={magnetEnabled} />}
+            title={magnetEnabled ? 'Magnet: ON - snaps drawing points to candle high/low' : 'Magnet: OFF'}
+            active={magnetEnabled}
+            toggle
+            onClick={() => toggleMagnet()}
+          />
+          <ToolButton
+            icon={<ToolActionIcon name="clearAll" />}
+            title="Clear all drawings"
+            active={false}
+            onClick={handleClearDrawings}
+            danger
+          />
+          <ToolButton
+            icon={<ToolActionIcon name="resetPanes" />}
+            title="Reset indicator pane heights"
+            active={false}
+            onClick={() => resetIndicatorPaneHeights()}
+          />
+        </div>
       </div>
 
-      <div style={dividerStyle} />
-
-      <div style={sectionStyle}>
-        {DRAWING_TOOL_GROUPS.map((group) => {
-          const groupActive = group.toolIds.includes(activeDrawingTool);
-          const displayToolId = groupActive ? activeDrawingTool : lastUsedByGroup[group.id];
-          const displayTool = getDrawingToolMeta(displayToolId);
-          const groupOpen = openGroupId === group.id;
-          return (
-            <div
-              key={group.id}
-              ref={(element) => {
-                groupAnchorRefs.current[group.id] = element;
-              }}
-              style={groupToolsAnchorStyle}
-            >
-              <GroupToolButton
-                icon={<DrawingToolIcon tool={displayTool.id} />}
-                title={displayTool.title}
-                groupTitle={group.title}
-                active={groupActive}
-                open={groupOpen}
-                onActivate={() => handleToolClick(displayTool.id)}
-                onToggleMenu={() => setOpenGroupId((current) => (current === group.id ? null : group.id))}
-              />
-            </div>
-          );
-        })}
-      </div>
-
-      <div style={dividerStyle} />
-
-      {/* Selection actions */}
-      <div style={sectionStyle}>
-        <ToolButton
-          icon={<ToolActionIcon name="properties" />}
-          title="Drawing Properties"
-          active={false}
-          disabled={!canEditSelectedDrawing}
-          onClick={() => openDrawingProperties(selectedDrawing?.id ?? null)}
-        />
-        <ToolButton
-          icon={<LockIcon locked={isLocked} />}
-          title={isLocked ? 'Unlock selected drawing' : 'Lock selected drawing'}
-          active={isLocked}
-          toggle
-          disabled={!canEditSelectedDrawing}
-          onClick={() => toggleDrawingLock()}
-        />
-        <ToolButton
-          icon={<ToolActionIcon name="deselect" />}
-          title="Deselect drawing"
-          active={false}
-          disabled={!hasSelection}
-          onClick={() => selectDrawing(null)}
-        />
-        <ToolButton
-          icon={<ToolActionIcon name="deleteSelected" />}
-          title={
-            hasScannerOverlaySelection
-              ? 'Remove scanner overlay'
-              : isLocked
-                ? 'Unlock the drawing before deleting it'
-                : 'Delete selected drawing'
-          }
-          active={false}
-          disabled={!hasSelection || (isLocked && !hasScannerOverlaySelection)}
-          onClick={handleDeleteSelection}
-          danger
-        />
-      </div>
-
-      <div style={dividerStyle} />
-
-      {/* Utility actions */}
-      <div style={sectionStyle}>
-        <ToolButton
-          icon={<StarIcon filled={favoriteToolbarVisible} />}
-          title={favoriteToolbarVisible ? 'Hide Favorites Toolbar' : 'Show Favorites Toolbar'}
-          active={favoriteToolbarVisible}
-          toggle
-          onClick={() => toggleFavoriteToolbar()}
-        />
-        <ToolButton
-          icon={<ToolActionIcon name="undo" />}
-          title={undoLabel ? `Undo: ${undoLabel} (Ctrl+Z)` : 'Undo (Ctrl+Z)'}
-          active={false}
-          disabled={!undoLabel}
-          onClick={() => undoChartChange()}
-        />
-        <ToolButton
-          icon={<ToolActionIcon name="redo" />}
-          title={redoLabel ? `Redo: ${redoLabel} (Ctrl+Y)` : 'Redo (Ctrl+Y)'}
-          active={false}
-          disabled={!redoLabel}
-          onClick={() => redoChartChange()}
-        />
-        <ToolButton
-          icon={<BarMagnetIcon active={magnetEnabled} />}
-          title={magnetEnabled ? 'Magnet: ON - snaps drawing points to candle high/low' : 'Magnet: OFF'}
-          active={magnetEnabled}
-          toggle
-          onClick={() => toggleMagnet()}
-        />
-        <ToolButton
-          icon={<ToolActionIcon name="clearAll" />}
-          title="Clear all drawings"
-          active={false}
-          onClick={handleClearDrawings}
-          danger
-        />
-        <ToolButton
-          icon={<ToolActionIcon name="resetPanes" />}
-          title="Reset indicator pane heights"
-          active={false}
-          onClick={() => resetIndicatorPaneHeights()}
-        />
-      </div>
+      {scrollState.hasOverflow ? (
+        <button
+          type="button"
+          className="eod-tab-strip-btn"
+          style={dockScrollButtonStyle(!scrollState.canScrollDown)}
+          disabled={!scrollState.canScrollDown}
+          title="Scroll tools down"
+          aria-label="Scroll tools down"
+          onClick={() => scrollToolsBy(1)}
+        >
+          <svg width="10" height="6" viewBox="0 0 10 6" aria-hidden="true" style={{ display: 'block' }}>
+            <path d="M1.5 1.5L5 4.5L8.5 1.5" fill="none" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" strokeLinejoin="round" />
+          </svg>
+        </button>
+      ) : null}
 
       {openGroup && flyoutPosition && typeof document !== 'undefined' && document.body
         ? createPortal(
@@ -731,13 +828,11 @@ const BASE_DOCK: React.CSSProperties = {
   background: 'var(--bg2)',
   flex: '0 0 auto',
   minHeight: 0,
-  overflowY: 'auto',
-  overflowX: 'hidden',
-  overscrollBehavior: 'contain',
 };
 
 const collapsedDockStyle: React.CSSProperties = {
   ...BASE_DOCK,
+  overflow: 'hidden',
   width: 20,
   minWidth: 20,
   padding: '5px 2px',
@@ -748,9 +843,40 @@ const expandedDockStyle: React.CSSProperties = {
   ...BASE_DOCK,
   width: 40,
   minWidth: 40,
-  padding: '4px 4px',
-  gap: 2,
+  padding: '4px 0 2px',
 };
+
+/** The part that scrolls: with the wheel, and with the arrow buttons above and below it. */
+const toolListStyle: React.CSSProperties = {
+  flex: '0 1 auto',
+  minHeight: 0,
+  width: '100%',
+  display: 'flex',
+  flexDirection: 'column',
+  alignItems: 'center',
+  gap: 2,
+  padding: '2px 4px',
+  overflowY: 'auto',
+  overflowX: 'hidden',
+  overscrollBehavior: 'contain',
+};
+
+function dockScrollButtonStyle(disabled: boolean): React.CSSProperties {
+  return {
+    width: '100%',
+    height: DOCK_SCROLL_BUTTON_HEIGHT,
+    flex: '0 0 auto',
+    display: 'flex',
+    alignItems: 'center',
+    justifyContent: 'center',
+    border: 'none',
+    background: 'transparent',
+    color: disabled ? 'var(--text-mute)' : 'var(--text-dim)',
+    opacity: disabled ? 0.45 : 1,
+    cursor: disabled ? 'default' : 'pointer',
+    padding: 0,
+  };
+}
 
 const collapseToggleStyle: React.CSSProperties = {
   width: 18,
