@@ -1,6 +1,6 @@
 # Scanner: own signal rules on intraday bars, design — 25 December 2026 IST
 
-**Status:** approved by the owner on 25 December 2026. It is built in a chat of its own. Part 7c, step 3, of the [plan](2026-12-24_IST_SCANNER_REMAINING_WORK_PLAN.md).
+**Status:** approved by the owner on 25 December 2026. Built and merged ([PR #373](https://github.com/dhamnaik-lab/Eod-Charting-Platform/pull/373)), see the [change record](../changes/2026-12-25_IST_SCN_OWN_SIGNAL_RULES.md). Part 7c, step 3, of the [plan](2026-12-24_IST_SCANNER_REMAINING_WORK_PLAN.md).
 **Baseline:** `main @ 929c2ad3`, with step 1 (candles) and step 2 (ready-made signals and free time frames).
 
 ## Goal
