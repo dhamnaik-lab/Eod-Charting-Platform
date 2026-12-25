@@ -1,0 +1,18 @@
+[package]
+name = "eod-broker-host"
+version = "0.1.0"
+description = "Installs, approves, starts and stops broker plugins for the EOD Charting Platform"
+authors = ["EOD Charting Platform"]
+edition = "2021"
+
+[dependencies]
+eod-plugin-sdk = { path = "../eod-plugin-sdk" }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+sha2 = "0.10"
+
+[dev-dependencies]
+tempfile = "3.10"
+
+[target.'cfg(windows)'.dependencies]
+windows = { version = "0.61.3", features = ["Win32_Foundation", "Win32_Security", "Win32_System_JobObjects", "Win32_System_Threading"] }

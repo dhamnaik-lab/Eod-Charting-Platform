@@ -26,14 +26,23 @@
 - **Backup (in the worktree `.claude/worktrees/scanner-target-symbols-ui-1648bc/backups`):** `pre_opencode_changes_20261225_114421_scanner_intraday_signals_timeframes`.
 - **Remaining:** a rebuild by the owner, and the checks in this record and in the one of the candles. Step 3 (own signal rules) is merged too, see the entry above.
 
+## Broker section: step 2, broker plugins and a sample broker — 25 December 2026 IST
+
+- **Resume point:** step 2 of the [design](docs/plans/2026-12-25_IST_BROKER_SECTION_DESIGN.md) is written on the branch `claude/broker-step2-plugin-system`, from `main @ d01edd54`, not committed when this was written. The same branch holds the application results of step 1. Full details: [change record](docs/changes/2026-12-25_IST_BROKER_PLUGIN_SYSTEM.md).
+- **Changed:** broker plugins can be installed, approved by the fingerprint of their files, switched, started, stopped and removed. A sample broker has made-up prices. Nothing in the app uses it yet, and there is no message for an order.
+- **Affected paths:** new `crates/eod-plugin-sdk/src/broker.rs`, `crates/eod-broker-host/`, `broker-plugins/sample-broker/` and `scripts/Build-EOD-BrokerPlugin.ps1`; `.github/workflows/rust-cargo-ci.yml` and `rustfmt-ci.yml`.
+- **Checks:** 12 contract tests, 13 host tests and 5 tests with the sample broker PASS on Windows; Rustfmt PASS; the desktop shell compiles. Not run on GitHub yet.
+- **Backup (in this worktree's `backups`):** `pre_opencode_changes_20261225_170001_broker_step2_plugin_system`.
+- **Remaining:** a commit and a pull request on the owner's word. No rebuild is needed. Then step 3, **Settings > Brokers** with the login, on the owner's word.
+
 ## Broker section: step 1, Scanner and Gann built in — 25 December 2026 IST
 
-- **Resume point:** the [design](docs/plans/2026-12-25_IST_BROKER_SECTION_DESIGN.md) of the Broker section is approved by the owner (25 December 2026). Step 1 of its seven steps is on the branch `claude/review-discussion-3b46c7`, in [PR #368](https://github.com/dhamnaik-lab/Eod-Charting-Platform/pull/368), not merged when this was written. Full details: [change record](docs/changes/2026-12-25_IST_BUILTIN_SCANNER_GANN_AND_CORE_BOUNDARY.md).
+- **Resume point:** the [design](docs/plans/2026-12-25_IST_BROKER_SECTION_DESIGN.md) of the Broker section is approved by the owner (25 December 2026). Step 1 of its seven steps is on the branch `claude/review-discussion-3b46c7`, in [PR #368](https://github.com/dhamnaik-lab/Eod-Charting-Platform/pull/368), merged on `main @ 4b8f79e2`, and passes its five checks in the application, build `20261225.140106`. Full details: [change record](docs/changes/2026-12-25_IST_BUILTIN_SCANNER_GANN_AND_CORE_BOUNDARY.md).
 - **Changed:** the Scanner and Gann are no longer registered as plugins. The watchlist code of the core does not import from the Bhavcopy plugin any more. A new GitHub check compiles the app without the India plugins; that was broken since PR #312 (22 December) and is repaired. No broker code yet.
 - **Affected paths:** new `src/features/watchlists/watchlistImportService.ts`; `src/plugins/registry.ts`, `src/plugins/scanner/scannerPlugin.ts`, `src/plugins/analysis/gannPriceTime/gannPlugin.ts`, `src/plugins/india-bhavcopy/`, `src/components/` (`SettingsDialog.tsx`, `ChartCanvas.tsx`), `src/features/watchlists/`, `src/features/scanner/catalog.ts`, `src/store/`, `.github/workflows/rust-cargo-ci.yml`, `src-tauri-shell/src/database/eod_data/read_time_mapping.rs` and tests.
 - **Checks:** typecheck PASS; whole renderer suite PASS (4,270 tests, 1 skipped). The app without the India plugins compiles again, tests included, PASS; Rustfmt PASS. The whole Rust suite with the price reader tests passed on GitHub for `ee18a278` (1,965 tests); it could not be built on the PC for lack of memory.
 - **Backups (in this worktree's `backups`):** `pre_opencode_changes_20261225_112856_broker_step1_builtins`, `pre_opencode_changes_20261225_113100_broker_step1_added_scope`, `pre_opencode_changes_20261225_113246_broker_step1_file_inventory` and `pre_opencode_changes_20261225_114425_broker_step1_lean_repair`.
-- **Remaining:** the merge on the owner's word, a rebuild by the owner, and the five checks in the change record. Then step 2, on the owner's word.
+- **Remaining:** nothing for step 1. Two small older faults of the Settings window were found and not changed; they are in the change record.
 - **Left for later by the owner (25 December 2026):** the open items of the adjusted `.eod` store. Found while reading the actual database: NSE `DTIL` is linked to `DVL`, `CARYSIL` is saved under its old symbol `ACRYSIL`, BSE `TIL` is blocked, and about 3,900 inactive instruments have no adjusted file.
 
 ## Corporate Actions: NSE dividends can become Ready again — 25 December 2026 IST
