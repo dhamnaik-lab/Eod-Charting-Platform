@@ -51,6 +51,7 @@ function isSettingsDialogSection(payload: unknown): payload is SettingsDialogSec
     payload === 'database-defaults' ||
     payload === 'chart-colors' ||
     payload === 'plugins' ||
+    payload === 'brokers' ||
     payload === 'maintenance'
   );
 }

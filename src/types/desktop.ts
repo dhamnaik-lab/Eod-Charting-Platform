@@ -449,6 +449,73 @@ export interface LiveFeedOverview {
   waitingLogBytes: number;
 }
 
+/** Broker section: what `broker.json` of a plugin says. */
+export interface BrokerManifest {
+  id: string;
+  name: string;
+  version: string;
+  publisher: string;
+  contractVersion: number;
+  offers: BrokerOffer[];
+}
+
+export type BrokerOffer = 'symbols' | 'livePrices' | 'history' | 'trading';
+/** Whether a login is kept: in an encrypted file, or only until the app is closed. */
+export type BrokerLoginKept = 'nothing' | 'saved' | 'untilClosed';
+
+export interface BrokerRow {
+  id: string;
+  /** Missing when `broker.json` cannot be read any more. */
+  manifest: BrokerManifest | null;
+  fingerprint: string;
+  enabled: boolean;
+  /** Why it cannot be used. It counts as switched off then. */
+  problem: string | null;
+  login: BrokerLoginKept;
+}
+
+export interface BrokerOverview {
+  on: boolean;
+  /** False on Linux and macOS, where a login is asked for again. */
+  savesLogins: boolean;
+  brokers: BrokerRow[];
+}
+
+/** A picked folder, for the user to approve. Nothing is installed yet. */
+export interface BrokerReview {
+  manifest: BrokerManifest;
+  fingerprint: string;
+  files: number;
+  /** The installed broker that it takes the place of. */
+  replaces: { manifest: BrokerManifest | null; sameFiles: boolean; login: BrokerLoginKept } | null;
+}
+
+export interface BrokerLoginField {
+  name: string;
+  label: string;
+  secret: boolean;
+}
+
+export type BrokerLoginStep =
+  | { kind: 'form'; fields: BrokerLoginField[]; help: string; problem: string | null }
+  | { kind: 'question'; fields: BrokerLoginField[] }
+  | { kind: 'browser'; host: string }
+  | { kind: 'done'; endsAtUs: number | null; kept: BrokerLoginKept; problem: string | null };
+
+export interface BrokerLoginAnswer {
+  /** The number of this login. The next call names it. */
+  login: number;
+  step: BrokerLoginStep;
+  /** What the broker said to the user meanwhile. */
+  notes: string[];
+}
+
+export interface BrokerLogOut {
+  wasLoggedIn: boolean;
+  kept: BrokerLoginKept;
+  problem: string | null;
+}
+
 export interface SaveWaitingTicksResult {
   version: 1;
   logsSaved: number;
@@ -3686,6 +3753,26 @@ export interface DesktopBridgeApi {
   stopLiveFeed(input: LiveFeedInput): Promise<LiveFeedOverview>;
   /** Phase 9: saves the ticks a feed left in the log when the app was closed. */
   saveWaitingLiveTicks(input: LiveFeedInput): Promise<SaveWaitingTicksResult>;
+  /** Broker section: the switches and the installed brokers. Starts nothing. */
+  getBrokers(): Promise<BrokerOverview>;
+  /** Lets the user pick a plugin folder and reads it. `null` when none was picked. */
+  pickBrokerFolder(): Promise<BrokerReview | null>;
+  /** Installs the folder that was shown last, switched off. */
+  approveBroker(fingerprint: string): Promise<void>;
+  setBrokersOn(on: boolean): Promise<void>;
+  setBrokerEnabled(id: string, enabled: boolean): Promise<void>;
+  /** Removes a broker, its own files and its login. */
+  removeBroker(id: string): Promise<void>;
+  /** Starts the broker's program for a login. A rejected call of a login means that it is over. */
+  startBrokerLogin(id: string): Promise<BrokerLoginAnswer>;
+  answerBrokerLogin(login: number, values: Record<string, string>): Promise<BrokerLoginAnswer>;
+  /** Resolves when the user is back from the browser and the broker has answered. */
+  waitForBrokerBrowser(login: number): Promise<BrokerLoginAnswer>;
+  /** Ends the login and its program. `null` ends the one that runs, whichever it is. */
+  endBrokerLogin(login: number | null): Promise<void>;
+  logOutBroker(id: string): Promise<BrokerLogOut>;
+  /** Deletes the saved login on this PC. The broker is not told. */
+  forgetBrokerLogin(id: string): Promise<void>;
   /** Scanner phase 7: scans the stored 5 or 15 minute bars. Writes nothing. One such scan runs at a time. */
   runIntradayScan(input: IntradayScanInput): Promise<IntradayScanReport>;
   /** Asks the running intraday scan to stop. Its report then holds what was done. */

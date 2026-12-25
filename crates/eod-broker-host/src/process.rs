@@ -11,6 +11,7 @@
 use std::fs::File;
 use std::io::{BufRead, BufReader, Read, Write};
 use std::process::{Child, ChildStdin, ChildStdout, Command, Stdio};
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{sync_channel, Receiver, RecvTimeoutError, SyncSender, TrySendError};
 use std::thread;
 use std::time::{Duration, Instant};
@@ -29,6 +30,8 @@ const WAITING_EVENTS: usize = 256;
 const WAITING_MESSAGES: usize = 64;
 /// After this many wrong lines, the program is not listened to any more.
 const MAX_FAULTS: usize = 20;
+/// How soon the app notices that the user gave up.
+pub(crate) const LOOK_AGAIN: Duration = Duration::from_millis(100);
 
 /// How long the app waits for a program.
 #[derive(Clone, Copy, Debug)]
@@ -83,10 +86,22 @@ pub struct BrokerProcess {
 impl BrokerProcess {
     /// Starts an approved broker and waits for its first answer.
     pub fn start(broker: &ApprovedBroker, times: BrokerTimes) -> Result<Self, String> {
+        Self::start_unless(broker, times, &AtomicBool::new(false))
+    }
+
+    /// As [`Self::start`], and gives up soon after `given_up` is set.
+    pub fn start_unless(
+        broker: &ApprovedBroker,
+        times: BrokerTimes,
+        given_up: &AtomicBool,
+    ) -> Result<Self, String> {
         let name = broker.manifest().name.clone();
         let lock = lock_file(&broker.lock)
             .map_err(|error| format!("{name} could not be started: {error}"))?
             .ok_or_else(|| format!("{name} is running already."))?;
+        if given_up.load(Ordering::SeqCst) {
+            return Err(format!("{name} was not started."));
+        }
         let mut command = Command::new(broker.package.program());
         command
             // Not the installed folder: a file written there would change
@@ -134,21 +149,25 @@ impl BrokerProcess {
         process.send(&HostMessageV1::Hello {
             contract_version: BROKER_CONTRACT_VERSION,
         })?;
-        process.ready = process.first_answer(&name)?;
+        process.ready = process.first_answer(&name, given_up)?;
         Ok(process)
     }
 
-    fn first_answer(&self, name: &str) -> Result<BrokerReadyV1, String> {
+    fn first_answer(&self, name: &str, given_up: &AtomicBool) -> Result<BrokerReadyV1, String> {
         let until = Instant::now() + self.times.ready;
         loop {
+            if given_up.load(Ordering::SeqCst) {
+                return Err(format!("{name} was stopped."));
+            }
             let left = until.saturating_duration_since(Instant::now());
-            match self.next_event(left) {
+            match self.next_event(left.min(LOOK_AGAIN)) {
                 Some(BrokerEvent::Message(BrokerMessageV1::Ready(ready))) => {
                     ready.check()?;
                     return Ok(ready);
                 }
                 // Nothing else means anything yet.
-                Some(BrokerEvent::Message(_) | BrokerEvent::Fault(_)) if !left.is_zero() => {}
+                None | Some(BrokerEvent::Message(_) | BrokerEvent::Fault(_)) if !left.is_zero() => {
+                }
                 Some(BrokerEvent::Ended(reason)) => {
                     return Err(format!("{name} could not be started. {reason}"))
                 }
