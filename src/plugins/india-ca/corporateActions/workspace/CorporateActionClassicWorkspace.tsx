@@ -2,7 +2,7 @@ import React, { useEffect, useId, useMemo, useRef, useState } from 'react';
 import { topModal } from '@/features/app/useDialogFocus';
 import { createPortal } from 'react-dom';
 import { DismissibleDetails } from '@/components/DismissibleDetails';
-import type { CorporateActionImportRow } from '@/platform';
+import type { CorporateActionDividendPreparedScopeEvaluationEvidence, CorporateActionImportRow } from '@/platform';
 import { CLASSIC_ACTION_TYPES, CLASSIC_DEFAULT_SORT, classicIdentityLabel, classicVisibleEvents, classicVisibleReadyIds,
   classicDetailsEvent, classicEmptyMessage, classicTotals, filterClassicComponents, groupClassicActionRows, type ClassicActionRow,
   type ClassicStatusFilter, type classicSelection, isClassicIssue } from './corporateActionClassicModel';
@@ -58,8 +58,12 @@ export function CorporateActionClassicDialog({ title, onClose, children, classNa
   </div></div>;
 }
 
-export function ClassicApprovalReview({ database, review, evidence }: {
+/** The values the last check used for a dividend. Approval calculates them again. */
+type DividendBasis = Pick<CorporateActionDividendPreparedScopeEvaluationEvidence, 'cashAmount' | 'previousClose' | 'previousTradeDate' | 'computedFactor'>;
+
+export function ClassicApprovalReview({ database, review, evidence, dividendBasis }: {
   database: string;
+  dividendBasis?: (importId: number) => DividendBasis | null | undefined;
   review: NonNullable<ReturnType<typeof classicSelection>>;
   evidence: (row: CorporateActionImportRow) => string;
 }) {
@@ -73,17 +77,19 @@ export function ClassicApprovalReview({ database, review, evidence }: {
     {events.map(event => <section key={event.key}>
       <strong>{event.rows[0].record.exchange} · {classicIdentityLabel(event.rows[0].record)} · {event.rows[0].record.exDate ?? 'Ex-date unknown'}
         {event.outside ? ' · Outside latest fetch' : event.outside == null ? ' · Scope unknown' : ''}</strong>
-      {event.rows.map(({record:r,terms}) => <div key={r.id}>
+      {event.rows.map(({record:r,terms}) => { const dividend = r.actionType === 'DIVIDEND' ? dividendBasis?.(r.id) : null; return <div key={r.id}>
         <p>#{r.id} · {r.actionType} · {terms}<br />ISIN {r.isin ?? 'unknown'}{r.bseScripCode && ` · BSE code ${r.bseScripCode}`}</p>
         {r.actionType === 'SPLIT' || r.actionType === 'BONUS'
           ? <p>{r.factor != null && r.factor > 0 ? `Indicative earlier prices ÷ ${r.factor}, volume × ${r.factor}` : 'Price and volume factor unknown'}</p>
-          : <p>Price factor {r.priceFactor ?? r.rightsApproval?.calculation?.priceFactor.toFixed(6) ?? 'unknown'} · volume unchanged</p>}
+          : <p>Price factor {r.priceFactor ?? r.rightsApproval?.calculation?.priceFactor.toFixed(6)
+            ?? (dividend ? (1 / dividend.computedFactor).toFixed(6) : 'unknown')} · volume unchanged
+            {dividend && <><br />{`(${dividend.previousClose} − ${dividend.cashAmount}) ÷ ${dividend.previousClose} · close of ${dividend.previousTradeDate}`}</>}</p>}
         {r.rightsApproval?.calculation && <p>{r.rightsApproval.calculation.formula}<br />{r.rightsApproval.explanation}
           {r.rightsSavedTerms?.terms.document && ` · Source ${r.rightsSavedTerms.terms.document.name} (${r.rightsSavedTerms.terms.document.date})`}</p>}
         <details><summary>{r.source} · Evidence for #{r.id}</summary>
           <p>{r.purposeRaw}</p><div style={{whiteSpace:'pre-wrap'}}>{evidence(r)}</div>
         </details>
-      </div>)}
+      </div>; })}
     </section>)}
   </div>;
 }

@@ -1,6 +1,6 @@
 # Dividends: identical repeated NSE records count as one · 25 December 2026 IST
 
-Follows from the [count of pending NSE dividends](../audits/2026-12-25_IST_NSE_DIVIDEND_COUNT_RESULT.md). **This step alone changes nothing on the screen.** B1 was lifted for NSE dividends in the [next step](2026-12-25_IST_NSE_DIVIDENDS_READY.md).
+Follows from the [count of pending NSE dividends](../audits/2026-12-25_IST_NSE_DIVIDEND_COUNT_RESULT.md). **Status:** merged on `main @ e65afad6` ([PR #367](https://github.com/dhamnaik-lab/Eod-Charting-Platform/pull/367), 25 December 2026). **This step alone changes nothing on the screen.** B1 was lifted for NSE dividends in the [next step](2026-12-25_IST_NSE_DIVIDENDS_READY.md).
 
 ## The fault
 

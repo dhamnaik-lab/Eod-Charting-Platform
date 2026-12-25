@@ -2,6 +2,8 @@
 
 The owner lifted the B1 hold of 13 December 2026 **for NSE dividends that pass the approval rules**. BSE dividends and refused dividends stay on hold. Follows from the [count](../audits/2026-12-25_IST_NSE_DIVIDEND_COUNT_RESULT.md) and the [repeated record rule](2026-12-25_IST_DIVIDEND_REPEATED_RECORDS.md).
 
+**Status:** merged on `main @ e65afad6` ([PR #367](https://github.com/dhamnaik-lab/Eod-Charting-Platform/pull/367), 25 December 2026) and [tested in the application](#result-in-the-application). 878 dividends are approved in the actual database.
+
 **Approval stays a deliberate step.** Load & Validate only checks. A dividend is saved after the owner confirms it in Approve Ready, and the backend checks it again at that moment. No automatic approval setting was enabled.
 
 ## What the owner sees
@@ -45,7 +47,7 @@ The whole path was run on the disposable copy of 25 December 2026, 09:48 IST. Th
 
 The 878 are 880 from the count, less JISLDVREQS and CARYSIL.
 
-**Time.** In the slow test build the first check of the 1,855 dividends took about 4 minutes, and about 3 minutes when nothing had changed. The time in the application is not measured yet; expect Load & Validate to take longer than before.
+**Time.** In the slow test build the first check of the 1,855 dividends took about 4 minutes, and about 3 minutes when nothing had changed. The time in the application is below.
 
 ## Checks
 
@@ -60,7 +62,34 @@ The 878 are 880 from the count, less JISLDVREQS and CARYSIL.
 
 The test that pins the text of the dividend rule was updated on purpose, because the two new rules change it. Cargo ran from the worktree with `--target-dir` set to the shared project `target`.
 
+## Result in the application
+
+Tested by Claude on 25 December 2026 on the **actual database** `EOD DATABASE` and the owner's normal profile, at the owner's request. Build `20261225.121236`, SHA-256 of `EOD Chart.exe` `5CE41033414F6E864230135A1F1A92F0C3497C9B5F61A05451E417E58C13FFEC`. The owner agreed first to one approval and then to the other 877.
+
+| Check | Result |
+| --- | --- |
+| Load & Validate | PASS, 7 minutes 17 seconds, about 3 of them for the 1,855 dividends. No stored result was reused, because the rules version changed |
+| Dividends: Ready, waiting, on hold | PASS, 878, 34 and 13,245. The 878 are the same as in the trial |
+| EVEREADY, 4 August 2026: Ready, no text about a hold, factor 1.007079 | PASS |
+| BSE dividends, JISLDVREQS and CARYSIL: on hold with the reason | PASS |
+| Approve EVEREADY alone: 1 adjustment saved, the other Ready actions kept without another Load & Validate | PASS |
+| Approve the other 877 through "Approve all filtered Ready" with Types set to Dividends | PASS, 877 of 877, none failed. 4 minutes 36 seconds with the refresh of the list |
+| Every saved factor recalculated from the raw price files | PASS, 877 of 877, 20 of them under a former symbol |
+| Earlier adjustments, raw NSE price files (9,110) and default adjusted files | PASS, unchanged |
+| Charts: EVEREADY 3 August 355.65 → 353.15, EXPLEOSOL 30 July 906.60 → 796.60 with dividend adjustment on; the ex-date and adjustment off unchanged | PASS |
+| Factor in the approval confirmation | **FAIL**, "Price factor unknown". Fixed, see below |
+
+**The fault.** The confirmation did not get the values of the dividend check. It now shows the factor and the calculation, for example "Price factor 0.992971" and "(355.65 − 2.5) ÷ 355.65 · close of 2026-08-03" (`CorporateActionClassicWorkspace.tsx`, `CorporateActionHostDialog.tsx`, with a test). The saved values were right. The fix is not tested in the application yet.
+
+**Take care with the Ready list.** It also held two BSE bonuses of 18 December 2026, SOBME and CHOICEIN. They were left out by the Types filter and are not approved.
+
+- **Backup of the database before the 877 approvals:** `E:\TA Projects\EOD Charting Platform\backups\EOD-DATABASE-before-877-dividends-20261225`.
+- **Evidence:** `E:\TA Projects\EOD Charting Platform\tmp\fixtures\nse-dividends-app-test-20261225.121236\`: `screens` and the database state before and after each step.
+
 ## To check after a rebuild
+
+Steps 1 to 5 were done on 25 December 2026, see above. After the next rebuild, only the factor in the confirmation is left to check, at the next dividend.
+
 
 1. Run Load & Validate. About 880 NSE dividends become Ready, most of them with ex-dates from June to October 2026. Note how long it takes.
 2. Open Details of one, for example EVEREADY, 4 August 2026, Rs 2.50. It is Ready, with no text about a hold.

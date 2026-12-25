@@ -111,6 +111,25 @@ describe('stored import decisions in the normal workflow', () => {
     expect(details).not.toContain('Run validation.');
   });
 
+  it('shows the price factor of a dividend and how it is calculated before approval', () => {
+    // EVEREADY, 4 August 2026, as checked in the application on 25 December 2026.
+    const row = split();
+    Object.assign(row, { actionType: 'DIVIDEND', factor: null, priceFactor: null });
+    const review = classicSelection(groupClassicActionRows([{ record: row, ready: true,
+      category: 'ready', terms: 'Dividend - Rs 2.50 Per Share', status: 'Ready' }]), [7], null)!;
+    const basis = { cashAmount: 2.5, previousClose: 355.65, previousTradeDate: '2026-08-03', computedFactor: 355.65 / 353.15 };
+    const html = (dividendBasis?: (id: number) => typeof basis | null) => renderToStaticMarkup(
+      <ClassicApprovalReview database="example" review={review} evidence={() => ''} dividendBasis={dividendBasis} />);
+    const shown = html(id => id === 7 ? basis : null);
+    expect(shown).toContain('Price factor 0.992971 · volume unchanged');
+    expect(shown).toContain('(355.65 − 2.5) ÷ 355.65 · close of 2026-08-03');
+    // Without the values of the check nothing is made up.
+    for (const missing of [html(() => null), html()]) {
+      expect(missing).toContain('Price factor unknown · volume unchanged');
+      expect(missing).not.toContain('÷');
+    }
+  });
+
   it('keeps historical attribution unknown and ignores stale or absent records', () => {
     const row = split();
     row.reviewStatus = 'APPROVED';
