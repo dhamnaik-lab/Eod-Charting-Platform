@@ -199,6 +199,7 @@ import {
   downloadCsvFile,
   formatScanRunSummary,
   resultsCsvFileName,
+  scanDataDates,
   type ScanRunInfo,
 } from '@/features/scanner/resultsCsv';
 import { describeCalculatedPrices, groupScanWarnings } from '@/features/scanner/scanWarnings';
@@ -1562,7 +1563,7 @@ export function ScannerWindow() {
         cancelled,
         symbolCount: targets.length,
         skippedCount,
-        dataDates: [...sessions].map(([sessionExchange, session]) => ({ exchange: sessionExchange, date: session.latest })),
+        dataDates: scanDataDates(sessions, targets),
         toDate: runToDate || null,
         priceBasis: scanPriceBasis,
         symbolsLabel: dailyWholeExchange
@@ -3246,11 +3247,49 @@ export function ScannerWindow() {
 
           {activeSection === 'results' ? (
             <div style={resultsScrollStyle} data-testid="scanner-results-scroll">
+              {/* The summary of the last scan, with the order and the export at its right end. They
+                  are not on the toolbar below: there they pushed its last controls to a second row. */}
+              <div style={runSummaryRowStyle} data-testid="scanner-results-summary-row">
+                <span style={runSummaryStyle} title={runSummary || undefined} data-testid="scanner-run-summary">{runSummary}</span>
+                <select
+                  style={summaryRowSelectStyle}
+                  aria-label="Sort the results"
+                  title="One order for the table, the cards and the export"
+                  data-testid="scanner-results-sort"
+                  value={resultSort?.column ?? ''}
+                  onChange={(event) =>
+                    setResultSort(event.target.value ? toggleResultSort(null, event.target.value as ResultSortColumn) : null)
+                  }
+                >
+                  <option value="">Sort: default</option>
+                  {RESULT_SORT_COLUMNS.map((column) => (
+                    <option key={column.id} value={column.id}>Sort: {column.label}</option>
+                  ))}
+                </select>
+                {resultSort ? (
+                  <button
+                    type="button"
+                    style={summaryRowButtonStyle}
+                    data-testid="scanner-results-sort-direction"
+                    title="Turn the order around"
+                    onClick={() => setResultSort({ ...resultSort, descending: !resultSort.descending })}
+                  >
+                    {describeResultSort(resultSort).split(', ')[1]}
+                  </button>
+                ) : null}
+                <button
+                  type="button"
+                  style={summaryRowButtonStyle}
+                  data-testid="scanner-results-export"
+                  title="Save the shown rows, in the shown order, as a CSV file in your Downloads folder"
+                  disabled={running || !runInfo || exportRows.length === 0}
+                  onClick={handleExportResults}
+                >
+                  Export CSV
+                </button>
+              </div>
               {/* SA-1: everything above the cards sits on one wrapping toolbar row. Pattern Map,
                   Statistics and the data warnings open below only when their button is on. */}
-              {runSummary ? (
-                <div style={runSummaryStyle} title={runSummary} data-testid="scanner-run-summary">{runSummary}</div>
-              ) : null}
               <div style={resultsToolbarStyle} data-testid="scanner-results-toolbar">
                 {!formulaResults && chartPatternResults.length > 0 ? (
                   <div
@@ -3493,42 +3532,6 @@ export function ScannerWindow() {
                     ) : null}
                   </>
                 ) : null}
-                <select
-                  style={{ ...filterInputStyle, width: 'auto' }}
-                  aria-label="Sort the results"
-                  title="One order for the table, the cards and the export"
-                  data-testid="scanner-results-sort"
-                  value={resultSort?.column ?? ''}
-                  onChange={(event) =>
-                    setResultSort(event.target.value ? toggleResultSort(null, event.target.value as ResultSortColumn) : null)
-                  }
-                >
-                  <option value="">Sort: default</option>
-                  {RESULT_SORT_COLUMNS.map((column) => (
-                    <option key={column.id} value={column.id}>Sort: {column.label}</option>
-                  ))}
-                </select>
-                {resultSort ? (
-                  <button
-                    type="button"
-                    style={secondaryButtonStyle}
-                    data-testid="scanner-results-sort-direction"
-                    title="Turn the order around"
-                    onClick={() => setResultSort({ ...resultSort, descending: !resultSort.descending })}
-                  >
-                    {describeResultSort(resultSort).split(', ')[1]}
-                  </button>
-                ) : null}
-                <button
-                  type="button"
-                  style={secondaryButtonStyle}
-                  data-testid="scanner-results-export"
-                  title="Save the shown rows, in the shown order, as a CSV file in your Downloads folder"
-                  disabled={running || !runInfo || exportRows.length === 0}
-                  onClick={handleExportResults}
-                >
-                  Export CSV
-                </button>
                 {historicalPatternResultCount > 0 ? (
                   <button
                     type="button"
@@ -5410,13 +5413,39 @@ const checkboxFieldStyle: React.CSSProperties = {
   fontSize: 12,
 };
 
-/** One line; the whole text is in its tooltip. */
-const runSummaryStyle: React.CSSProperties = {
+/** One line above the Results toolbar: the summary, then the order and the export. */
+const runSummaryRowStyle: React.CSSProperties = {
+  display: 'flex',
+  alignItems: 'center',
+  gap: 6,
   flexShrink: 0,
+  minWidth: 0,
+};
+
+/** Takes the room the controls leave; the whole text is in its tooltip. */
+const runSummaryStyle: React.CSSProperties = {
+  flex: 1,
+  minWidth: 0,
   color: 'var(--text-dim)',
   fontSize: 12,
   overflow: 'hidden',
   textOverflow: 'ellipsis',
+  whiteSpace: 'nowrap',
+};
+
+/** Lower than the toolbar's controls, so that the summary line stays a thin line. */
+const summaryRowSelectStyle: React.CSSProperties = {
+  ...inputStyle,
+  width: 'auto',
+  height: 24,
+  flexShrink: 0,
+};
+
+const summaryRowButtonStyle: React.CSSProperties = {
+  ...secondaryButtonStyle,
+  height: 24,
+  padding: '0 10px',
+  flexShrink: 0,
   whiteSpace: 'nowrap',
 };
 

@@ -1,6 +1,6 @@
 # Scanner: progress that moves, step times and the worker measurement — 25 December 2026 IST
 
-Step 5a, second and last part, of the [plan](../plans/2026-12-24_IST_SCANNER_REMAINING_WORK_PLAN.md). The first part is the [calculation of out-of-date prices](2026-12-25_IST_SCN_OUT_OF_DATE_PRICES.md). On the branch `claude/scanner-5a-progress-and-times`, from `main @ f677aea9`, merged on `main @ e0fba49e` ([PR #381](https://github.com/dhamnaik-lab/Eod-Charting-Platform/pull/381), 25 December 2026). Rust and TypeScript. Not tested in the application.
+Step 5a, second and last part, of the [plan](../plans/2026-12-24_IST_SCANNER_REMAINING_WORK_PLAN.md). The first part is the [calculation of out-of-date prices](2026-12-25_IST_SCN_OUT_OF_DATE_PRICES.md). On the branch `claude/scanner-5a-progress-and-times`, from `main @ f677aea9`, merged on `main @ e0fba49e` ([PR #381](https://github.com/dhamnaik-lab/Eod-Charting-Platform/pull/381), 25 December 2026). Rust and TypeScript. Tested in the application on 26 December 2026; the results are below.
 
 ## What changed
 
@@ -57,6 +57,25 @@ An optimized test build, on a copy of a test database on this PC (4 cores, 8 thr
 2. When it is finished, open the section Daily Scan. The header has the line "Time ...". Please note the times for reading, rules and scoring: they decide the next speed step.
 3. Start a scan again and press Cancel. "Cancellation requested" stays until the scan has stopped, and no new results appear.
 4. During a scan, move a chart. It should stay smooth, also with the 4 workers that are used now.
+
+## Tested in the application, 26 December 2026
+
+By the assistant, with the owner's word, in build `20261225.210651` on the owner's actual database and profile. A Daily Scan of the watchlist "NSE Index - NIFTY 500": 500 symbols, "Best setups (quality 75+)", all chart patterns.
+
+| Check | Result |
+| --- | --- |
+| 1. The count moves | PASS. It showed 1 of 500, then 18 of 500, then the scoring count. |
+| 2. The line "Time ..." | PASS. "Time 32s: reading 1s, rules 2s, scoring 29s, alerts <1s (4 workers)." |
+| 3. Cancel | PASS for the text. During scoring, "Cancellation requested; stopping the active chart-pattern calculation..." showed at once, and the scan stopped about a second later. What Results shows afterwards is an older fault, see below. |
+| 4. A chart stays smooth during a scan | Not tested. |
+
+- **What the times say:** scoring is 29 of the 32 seconds. This supports doing the scoring first in step 5b.
+- **Status after the scan:** "Daily Scan: 500 symbols, 23 forming, 18 near breakout, 3 fresh breakouts, 47 alerts. 1,384 lower-quality setups hidden. Scan cache not used: ..."
+- **Scan cache:** it was not used because alert rules are on. This is known (DS-3). "Clear cache" removed 893 saved results, and for the same reason they were not filled again.
+- **Warnings:** one line under "Needs attention", about alert days that were not checked between 22 and 24 Dec 2026. It is the existing feature, not a fault.
+- **Not tested:** the four checks of the [first part](2026-12-25_IST_SCN_OUT_OF_DATE_PRICES.md). They need a daily update, and the owner does them.
+
+**Older fault, open for the owner's decision; not fixed.** Cancel during scoring shows a result as if the scan had finished. The status reads "Daily Scan: 500 symbols, 0 forming ... 0 alerts" without "cancelled", and Results shows 157 matches without a score. In `handleRun` of `ScannerWindow.tsx`, `showDailyScanOutcome(...)` gets only `output.cancelled` and not `enrichmentCancelled`, and `finalResults` falls back to the unscored `output.results`.
 
 - **Backup (in the worktree `.claude/worktrees/scanner-5a-fast-update-9d0a35/backups`):** `pre_opencode_changes_20261225_173938_scanner_5a_progress_and_times`.
 - **Timing copy:** `tmp/fixtures/scanner-5a-timing`, only the NSE files. It can be deleted when no more timing is wanted.
