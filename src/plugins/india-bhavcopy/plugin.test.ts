@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { loadWatchlistImportService } from '@/features/watchlists/watchlistImportService';
 import { PluginHost } from '@/plugins/pluginHost';
 import { useUiStore } from '@/store/uiStore';
@@ -14,6 +14,17 @@ vi.mock('@/platform', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@/platform')>()),
   getDesktopApi: () => desktop,
 }));
+
+// The plugin loads these when it starts. The first load takes seconds on a busy PC and
+// is not what the tests below measure, so it does not count against their time limit.
+beforeAll(async () => {
+  await Promise.all([
+    import('./bhavcopyStore'),
+    import('./watchlists/officialWatchlistProviders'),
+    import('./watchlists/officialWatchlistImportService'),
+    import('@/store/chartStore'),
+  ]);
+}, 60_000);
 
 afterEach(() => {
   useUiStore.setState(useUiStore.getInitialState());
