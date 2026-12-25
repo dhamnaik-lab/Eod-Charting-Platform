@@ -351,7 +351,16 @@ impl RunCancelState {
     }
 }
 
+/// What a run is. A scan and a backtest share this registry, so only one of them runs at a
+/// time and a refused start can say which.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum RunKind {
+    Scan,
+    Backtest,
+}
+
 struct ActiveRun {
+    kind: RunKind,
     cancel: Arc<RunCancelState>,
     database_identity: String,
     sequence: Arc<AtomicU64>,
@@ -395,6 +404,16 @@ impl NativeScanJobRegistry {
         self.runs.lock().unwrap().len()
     }
 
+    /// What is running now.
+    pub fn running(&self) -> Option<RunKind> {
+        self.runs
+            .lock()
+            .unwrap()
+            .values()
+            .next()
+            .map(|run| run.kind)
+    }
+
     /// Registers a run id and returns its cancellation handle.
     ///
     /// Fails closed when another run is active or the id is already known: mixing two
@@ -418,13 +437,27 @@ impl NativeScanJobRegistry {
         database_identity: &str,
         permit: Option<std::fs::File>,
     ) -> Result<(Arc<RunCancelState>, Arc<AtomicU64>), JobRejection> {
+        self.register_kind(RunKind::Scan, run_id, database_identity, permit)
+    }
+
+    /// [`Self::register_with_permit`] for a run of either kind.
+    pub fn register_kind(
+        &self,
+        kind: RunKind,
+        run_id: &str,
+        database_identity: &str,
+        permit: Option<std::fs::File>,
+    ) -> Result<(Arc<RunCancelState>, Arc<AtomicU64>), JobRejection> {
         let mut runs = self.runs.lock().unwrap();
-        if !runs.is_empty() {
+        if let Some(active) = runs.values().next() {
             // The caller keeps ownership of `permit`; dropping it returns it to the OS only
             // after the rejected start has fully unwound.
             return Err(JobRejection::new(
                 codes::RUN_ALREADY_ACTIVE,
-                "Another native scan run is already active; cancel it before starting a new one.",
+                match active.kind {
+                    RunKind::Scan => "Another native scan run is already active; cancel it before starting a new one.",
+                    RunKind::Backtest => "A backtest is running; cancel it before starting a scan.",
+                },
             ));
         }
         if runs.contains_key(run_id) {
@@ -438,6 +471,7 @@ impl NativeScanJobRegistry {
         runs.insert(
             run_id.to_string(),
             ActiveRun {
+                kind,
                 cancel: Arc::clone(&cancel),
                 database_identity: database_identity.to_string(),
                 sequence: Arc::clone(&sequence),

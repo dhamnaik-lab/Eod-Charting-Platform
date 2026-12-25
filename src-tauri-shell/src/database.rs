@@ -179,6 +179,7 @@ pub use self::dnn_research_export::export_dnn_research_dataset;
 pub use self::duplicate_date_repair::{
     apply_legacy_duplicate_date_repair, preview_legacy_duplicate_date_repair,
 };
+pub(crate) use self::eod_data::backtest_facts::read_backtest_symbol_facts;
 #[allow(unused_imports)]
 pub use self::eod_data::daily_source::list_built_daily_symbols;
 pub use self::eod_data::ScanPriceBar;

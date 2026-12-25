@@ -1,0 +1,264 @@
+//! The Backtester's commands, and its events on their way to the window.
+//!
+//! Setting a run up and running it is done on blocking threads. A run holds a permit on the
+//! database for its whole length, and it holds it through the Scanner's registry, which lets
+//! one run at a time in and gives the permit back when that run ends.
+
+use super::admission::{admit_value, AdmittedRequest, MAX_TARGETS};
+use super::contract::{
+    codes, events, BacktestCancelledV1, BacktestCapabilitiesV1, BacktestErrorV1, BacktestStartedV1,
+    RefusalV1, TradePageRequestV1, TradePageV1, CONTRACT_VERSION,
+};
+use super::figures::MIN_TRADES_FOR_RATES;
+use super::job::{
+    error, run_job, BacktestEvent, BacktestState, EventSink, RunLimits, MAX_KEPT_TRADES,
+    MAX_PAGE_SIZE,
+};
+use super::run::{BacktestSource, DatabaseBacktestSource};
+use crate::database::database_use::acquire_use;
+use crate::database::{read_native_scan_selection, NativeScanSelection};
+use crate::native_scanner::database_source::ReadOnlyDatabaseSource;
+use crate::native_scanner::ipc::NativeScanState;
+use crate::native_scanner::job::{NativeScanJobRegistry, RunCancelState, RunKind};
+use crate::native_scanner::reader::MAX_WINDOW_BARS;
+use crate::native_scanner::scan::{default_worker_count, effective_worker_count};
+use serde::{Deserialize, Serialize};
+use serde_json::Value;
+use std::sync::Arc;
+use tauri::{AppHandle, Emitter, Manager, State};
+
+struct WindowSink(AppHandle);
+
+impl EventSink for WindowSink {
+    fn send(&self, event: BacktestEvent) {
+        fn emit<T: Serialize + Clone>(app: &AppHandle, name: &str, payload: T) {
+            // A closed window is no error: the run still has to end as it should.
+            let _ = app.emit(name, payload);
+        }
+        match event {
+            BacktestEvent::Progress(event) => emit(&self.0, events::PROGRESS, event),
+            BacktestEvent::Symbol(event) => emit(&self.0, events::SYMBOL, *event),
+            BacktestEvent::Complete(event) => emit(&self.0, events::COMPLETE, *event),
+            BacktestEvent::Error(event) => emit(&self.0, events::ERROR, event),
+        }
+    }
+}
+
+fn refused(refusals: Vec<RefusalV1>) -> BacktestErrorV1 {
+    BacktestErrorV1 {
+        code: codes::REFUSED.to_string(),
+        message: "This backtest cannot be run as it is.".to_string(),
+        refusals,
+    }
+}
+
+/// Says which run is in the way.
+pub(super) fn busy(running: RunKind) -> BacktestErrorV1 {
+    match running {
+        RunKind::Backtest => error(
+            codes::BACKTEST_RUNNING,
+            "A backtest is running. Cancel it or wait until it has ended.",
+        ),
+        RunKind::Scan => error(
+            codes::SCAN_RUNNING,
+            "The Scanner is running a scan. Cancel it or wait until it has ended.",
+        ),
+    }
+}
+
+/// Lets a run in, with its permit, or says which run is in the way.
+pub(super) fn register(
+    registry: &NativeScanJobRegistry,
+    run_id: &str,
+    database_identity: &str,
+    permit: Option<std::fs::File>,
+) -> Result<Arc<RunCancelState>, BacktestErrorV1> {
+    registry
+        .register_kind(RunKind::Backtest, run_id, database_identity, permit)
+        .map(|(cancel, _)| cancel)
+        .map_err(|rejection| match registry.running() {
+            Some(running) => busy(running),
+            None => error(codes::FAILED, rejection.message),
+        })
+}
+
+struct PreparedRun {
+    request: AdmittedRequest,
+    source: DatabaseBacktestSource,
+    selection: NativeScanSelection,
+    cancel: Arc<RunCancelState>,
+    limits: RunLimits,
+}
+
+fn active_selection(app: &AppHandle) -> Result<NativeScanSelection, BacktestErrorV1> {
+    read_native_scan_selection(app)
+        .map_err(|reason| {
+            error(
+                codes::DATABASE_UNAVAILABLE,
+                format!("The active database cannot be checked: {reason}"),
+            )
+        })?
+        .ok_or_else(|| error(codes::DATABASE_UNAVAILABLE, "No database is active."))
+}
+
+fn is_still_active(app: &AppHandle, selection: &NativeScanSelection) -> bool {
+    active_selection(app).is_ok_and(|current| current == *selection)
+}
+
+/// The same order as the Scanner's: the permit before the database is opened, and the
+/// selection checked again before the run is let in.
+fn prepare(app: &AppHandle, request: AdmittedRequest) -> Result<PreparedRun, BacktestErrorV1> {
+    let scans = app.state::<NativeScanState>();
+    let registry = scans.registry();
+    if let Some(running) = registry.running() {
+        return Err(busy(running));
+    }
+    let selection = active_selection(app)?;
+    let unavailable = |reason| {
+        error(
+            codes::DATABASE_UNAVAILABLE,
+            format!("The database cannot be read: {reason}"),
+        )
+    };
+    let permit = acquire_use().map_err(unavailable)?;
+    let mut source = ReadOnlyDatabaseSource::open(selection.folder.clone()).map_err(unavailable)?;
+    source.bind_selection_identity(selection.database_identity.clone());
+    if !is_still_active(app, &selection) {
+        return Err(error(
+            codes::DATABASE_CHANGED,
+            "The active database changed while the backtest was set up.",
+        ));
+    }
+    let cancel = register(
+        registry,
+        &request.run_id,
+        &selection.database_identity,
+        Some(permit),
+    )?;
+    app.state::<BacktestState>().forget();
+    Ok(PreparedRun {
+        source: DatabaseBacktestSource::new(selection.folder.clone(), source),
+        selection,
+        cancel,
+        limits: RunLimits {
+            workers: effective_worker_count(default_worker_count(), request.targets.len()),
+            kept_trades: MAX_KEPT_TRADES,
+        },
+        request,
+    })
+}
+
+/// Starts a backtest and answers once it is let in. Its events bring the rest.
+#[tauri::command]
+pub async fn start_backtest(
+    app: AppHandle,
+    request: Value,
+) -> Result<BacktestStartedV1, BacktestErrorV1> {
+    let request = admit_value(request).map_err(refused)?;
+    let setup = app.clone();
+    let prepared = tauri::async_runtime::spawn_blocking(move || prepare(&setup, request))
+        .await
+        .map_err(|reason| {
+            error(
+                codes::FAILED,
+                format!("The backtest did not start: {reason}"),
+            )
+        })??;
+    let started = BacktestStartedV1 {
+        version: CONTRACT_VERSION,
+        run_id: prepared.request.run_id.clone(),
+        database_identity: prepared.source.database_identity().to_string(),
+        total_symbols: prepared.request.targets.len(),
+        worker_count: prepared.limits.workers,
+        notes: prepared.request.notes.clone(),
+    };
+    tauri::async_runtime::spawn_blocking(move || {
+        run_job(
+            app.state::<NativeScanState>().registry(),
+            &app.state::<BacktestState>(),
+            &prepared.source,
+            &prepared.request,
+            prepared.limits,
+            &prepared.cancel,
+            &WindowSink(app.clone()),
+            || is_still_active(&app, &prepared.selection),
+        );
+    });
+    Ok(started)
+}
+
+#[derive(Debug, Clone, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct CancelPayload {
+    pub run_id: String,
+    /// Also lets go of the kept trades. The window sends it when it closes.
+    #[serde(default)]
+    pub discard: bool,
+}
+
+/// Cancels a run. It is no error when the run has ended already.
+#[tauri::command]
+pub fn cancel_backtest(
+    scans: State<'_, NativeScanState>,
+    state: State<'_, BacktestState>,
+    payload: CancelPayload,
+) -> BacktestCancelledV1 {
+    cancel_run(scans.registry(), &state, payload)
+}
+
+pub(super) fn cancel_run(
+    registry: &NativeScanJobRegistry,
+    state: &BacktestState,
+    payload: CancelPayload,
+) -> BacktestCancelledV1 {
+    // A scan is not cancelled from here, whatever its id is.
+    let cancel_requested = registry.running() == Some(RunKind::Backtest)
+        && registry.cancel(&payload.run_id).cancel_requested;
+    BacktestCancelledV1 {
+        discarded: payload.discard && state.discard(&payload.run_id, cancel_requested),
+        cancel_requested,
+        run_id: payload.run_id,
+    }
+}
+
+#[tauri::command]
+pub fn backtest_capabilities(scans: State<'_, NativeScanState>) -> BacktestCapabilitiesV1 {
+    BacktestCapabilitiesV1 {
+        version: CONTRACT_VERSION,
+        max_targets: MAX_TARGETS,
+        max_bars: MAX_WINDOW_BARS,
+        max_kept_trades: MAX_KEPT_TRADES,
+        max_page_size: MAX_PAGE_SIZE,
+        min_trades_for_rates: MIN_TRADES_FOR_RATES,
+        worker_count: default_worker_count(),
+        signal_sources: ["signalRule", "expression"].map(str::to_string).to_vec(),
+        running: scans.registry().running().map(|running| {
+            match running {
+                RunKind::Backtest => "backtest",
+                RunKind::Scan => "scan",
+            }
+            .to_string()
+        }),
+    }
+}
+
+/// A page of the trades of the last run.
+#[tauri::command]
+pub async fn page_backtest_trades(
+    app: AppHandle,
+    request: TradePageRequestV1,
+) -> Result<TradePageV1, BacktestErrorV1> {
+    tauri::async_runtime::spawn_blocking(move || {
+        // When the active database cannot be checked just now, the trades stay kept.
+        let active = active_selection(&app)?;
+        app.state::<BacktestState>()
+            .page(&request, &active.database_identity)
+    })
+    .await
+    .map_err(|reason| {
+        error(
+            codes::FAILED,
+            format!("The trades cannot be read: {reason}"),
+        )
+    })?
+}
