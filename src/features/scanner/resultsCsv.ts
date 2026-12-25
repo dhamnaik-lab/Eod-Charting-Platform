@@ -26,10 +26,28 @@ export interface ScanRunInfo {
 const count = (value: number): string => value.toLocaleString('en-IN');
 const plural = (value: number, word: string, many = `${word}s`): string => `${count(value)} ${value === 1 ? word : many}`;
 
+/**
+ * The data dates of a scan: the latest trading day of each exchange that has a symbol in the
+ * scan. The sessions that were read can hold more exchanges than were scanned, for example the
+ * index exchange beside a stock exchange; those say nothing about this scan.
+ */
+export function scanDataDates(
+  sessions: ReadonlyMap<string, { latest: string }>,
+  targets: ReadonlyArray<{ exchange: string }>,
+): Array<{ exchange: string; date: string }> {
+  const scanned = new Set(targets.map((target) => target.exchange));
+  return [...sessions]
+    .filter(([exchange]) => scanned.has(exchange))
+    .map(([exchange, session]) => ({ exchange, date: session.latest }));
+}
+
 function describeDataDate(info: Pick<ScanRunInfo, 'dataDates' | 'toDate'>): string {
   if (info.toDate) return `data up to ${formatDailyScanDate(info.toDate)}`;
   if (info.dataDates.length === 0) return '';
-  if (info.dataDates.length === 1) return `data of ${formatDailyScanDate(info.dataDates[0]!.date)}`;
+  // One date needs no exchange names, also when several exchanges share it.
+  if (new Set(info.dataDates.map(({ date }) => date)).size === 1) {
+    return `data of ${formatDailyScanDate(info.dataDates[0]!.date)}`;
+  }
   return `data of ${info.dataDates.map(({ exchange, date }) => `${exchange} ${formatDailyScanDate(date)}`).join(' and ')}`;
 }
 
@@ -123,6 +141,10 @@ export function buildResultsCsv(input: ResultsCsvInput): string {
   lines.push('', RESULTS_CSV_COLUMNS.join(','));
   for (const result of rows) {
     const pattern = result.chartPattern;
+    // The target and stop a result holds, as the chart cards read them. A card of a forming
+    // setup can also draw a measured target; that one is worked out from the price bars and is
+    // not part of the result, so it is not in the file.
+    const projection = pattern?.geometry?.targetProjection;
     const values = Object.entries(result.values ?? {})
       .map(([key, value]) => `${key}: ${value ?? '-'}`)
       .join('; ');
@@ -137,8 +159,8 @@ export function buildResultsCsv(input: ResultsCsvInput): string {
       textCell(pattern?.lifecycle?.stage),
       numberCell(pattern?.qualityScore),
       numberCell(pattern?.breakoutLevel),
-      numberCell(pattern?.targetPrice),
-      numberCell(pattern?.stopLossPrice),
+      numberCell(pattern?.targetPrice ?? projection?.targetPrice),
+      numberCell(pattern?.stopLossPrice ?? projection?.stopLossPrice),
       numberCell(result.history?.matchCount),
       textCell(result.history?.lastMatchedDate),
       input.builtDailyKeys?.has(`${result.exchange}:${result.symbol}`) ? 'yes' : '',

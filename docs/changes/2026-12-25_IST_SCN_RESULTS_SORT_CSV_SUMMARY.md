@@ -1,6 +1,6 @@
 # Scanner: sort, CSV export and a summary line for the results — 25 December 2026 IST
 
-Step 6a, first of two parts, of the [plan](../plans/2026-12-24_IST_SCANNER_REMAINING_WORK_PLAN.md). On the branch `claude/scanner-6a-sort-csv-summary`, from `main @ 6efababe`, in [PR #384](https://github.com/dhamnaik-lab/Eod-Charting-Platform/pull/384), not merged when this was written. The owner approved the design on 25 December 2026. TypeScript only. Not tested in the application.
+Step 6a, first of two parts, of the [plan](../plans/2026-12-24_IST_SCANNER_REMAINING_WORK_PLAN.md). On the branch `claude/scanner-6a-sort-csv-summary`, from `main @ 6efababe`, merged on `main @ 1d529a24` ([PR #384](https://github.com/dhamnaik-lab/Eod-Charting-Platform/pull/384), 25 December 2026). The owner approved the design on 25 December 2026. TypeScript only. Tested in the application on 26 December 2026; the results are below. Three faults found there are fixed in a [later change](2026-12-26_IST_SCN_RESULTS_APP_TEST_FIXES.md).
 
 ## What changed
 
@@ -58,6 +58,32 @@ One test builds a file with commas, quotes, a line break and formula-like texts,
 6. Run tab and Library: there is no H, M or L badge and no Priority choice.
 
 Check 4 also shows whether the application's web view saves the file without asking. If it does not, tell me what happens.
+
+## Tested in the application, 26 December 2026
+
+By the assistant, with the owner's word, in build `20261225.210651` on the owner's actual database and profile. A Daily Scan of the watchlist "NSE Index - NIFTY 500": 500 symbols, "Best setups (quality 75+)", all chart patterns.
+
+| Check | Result |
+| --- | --- |
+| 1. Summary line | PASS, with fault 1. It agreed with the status line: 500 symbols, 54 matches. |
+| 2. Sort from the Sort choice | PASS. "Sort: Quality" gave high to low. "Sort: default" gave the old order, and the direction button went away. |
+| 3. Sort from a column heading | PASS. "Symbol" gave A to Z with an arrow, the button turned it to Z to A, and the cards followed. "Date" twice gave newest first, then oldest first. |
+| 4. Export CSV | PASS, with fault 2. `scanner-results-20261226-0134.csv`, 54 rows, saved to Downloads without a dialog. The UTF-8 mark is there, the top lines are correct, and the rows are in the order of the window. |
+| 5. Export with a filter | PASS. With the stage filter "Near Breakout": `scanner-results-20261226-0135.csv`, 18 rows, "Filters: Stage: near-breakout", and the summary has "36 hidden by filters". |
+| 6. No priority badge | PASS. Run tab and Library have no H, M or L badge and no Priority choice. |
+
+**Faults found, fixed in the [later change](2026-12-26_IST_SCN_RESULTS_APP_TEST_FIXES.md):**
+
+1. The summary line named an exchange that was not scanned: "500 scanned, 54 matches on 53 symbols, data of NSE 24 Dec 2026 and NSE_INDEX 24 Dec 2026."
+2. The CSV columns "Target" and "Stop" were empty in all 54 rows, while a chart card showed a target ("T 377.56").
+3. In Chart Cards the Results toolbar took two rows: "Statistics" and the warnings button fell to a second row, and the cards lost height.
+
+**Not explained:** the file of check 5 appeared about 20 seconds after the click, and another window came to the front. The cause is not known.
+
+**Older faults, open for the owner's decision.** They are not part of step 6a and are not fixed:
+
+- Cancel during scoring shows a result as if the scan had finished. The status reads "Daily Scan: 500 symbols, 0 forming ... 0 alerts" without "cancelled", and Results shows 157 matches without a score. In `handleRun`, `showDailyScanOutcome(...)` gets only `output.cancelled` and not `enrichmentCancelled`, and `finalResults` falls back to the unscored `output.results`.
+- Library: the second header line runs into the line "Selected 5: ..." below it. Probable cause: `workspaceHeaderStyle` has `minHeight: 20`, so the header can shrink when the Library content is long.
 
 - **Backup (in the worktree `.claude/worktrees/scanner-5a-fast-update-9d0a35/backups`):** `pre_opencode_changes_20261225_200039_scanner_6a_sort_csv_summary`.
 - **Recovery:** revert this change. Nothing stored changed.

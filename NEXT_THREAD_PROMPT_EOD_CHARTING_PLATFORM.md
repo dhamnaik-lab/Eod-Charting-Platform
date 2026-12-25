@@ -9,14 +9,17 @@
   2. Then B2 (window and chart marks; the change record of B1 names two things for its bridge), B3 (watchlists, a whole exchange, baselines) and B4 (patterns as an entry source). B5 to B10 each need a short design and the owner's approval first.
   3. Before phase B7 the owner decides D9, the order in which further indicators are added to the engine.
 
-## Scanner: cleaner results (step 6a) — 25 December 2026 IST
+## Scanner: cleaner results (step 6a) — 26 December 2026 IST
 
-- **Completed:** step 5a, both parts, merged on `main @ e0fba49e` (PR #378 and [PR #381](https://github.com/dhamnaik-lab/Eod-Charting-Platform/pull/381)); see the change records of the [out-of-date prices](docs/changes/2026-12-25_IST_SCN_OUT_OF_DATE_PRICES.md) and of the [progress and step times](docs/changes/2026-12-25_IST_SCN_PROGRESS_AND_STEP_TIMES.md). Step 6a, part one, sort, CSV export and summary line ([change record](docs/changes/2026-12-25_IST_SCN_RESULTS_SORT_CSV_SUMMARY.md)), on the branch `claude/scanner-6a-sort-csv-summary`, in [PR #384](https://github.com/dhamnaik-lab/Eod-Charting-Platform/pull/384), not merged when this was written. None of them is tested in the application.
+- **Completed:** step 5a, both parts, merged on `main @ e0fba49e` (PR #378 and [PR #381](https://github.com/dhamnaik-lab/Eod-Charting-Platform/pull/381)); see the change records of the [out-of-date prices](docs/changes/2026-12-25_IST_SCN_OUT_OF_DATE_PRICES.md) and of the [progress and step times](docs/changes/2026-12-25_IST_SCN_PROGRESS_AND_STEP_TIMES.md). Step 6a, part one, sort, CSV export and summary line ([change record](docs/changes/2026-12-25_IST_SCN_RESULTS_SORT_CSV_SUMMARY.md)), merged on `main @ 1d529a24` ([PR #384](https://github.com/dhamnaik-lab/Eod-Charting-Platform/pull/384), 25 December 2026).
+- **Completed:** the test in the application of 26 December 2026, build `20261225.210651`, actual database and profile. The second part of 5a and part one of 6a pass; the results are in their change records. A Daily Scan of 500 symbols took 32 s, 29 s of it scoring. The first part of 5a is not tested: its four checks need a daily update, and the owner does them.
+- **Completed, not committed when this was written:** [three fixes](docs/changes/2026-12-26_IST_SCN_RESULTS_APP_TEST_FIXES.md) for faults that the test found in 6a, on the branch `claude/scanner-6a-app-test-fixes`: the summary line named an exchange that was not scanned, the CSV columns "Target" and "Stop" were empty, and the Results toolbar took two rows.
+- **Open, for the owner's decision:** Cancel during scoring shows a result as if the scan had finished; in the Library the second header line runs into the line below it; whether the export should read price bars to fill a measured target. Details in the [change record](docs/changes/2026-12-26_IST_SCN_RESULTS_APP_TEST_FIXES.md).
 - **Running:** nothing.
 - **Next:**
-  1. Merge [PR #384](https://github.com/dhamnaik-lab/Eod-Charting-Platform/pull/384) (6a, part one) on the owner's word. Then a rebuild by the owner and the checks in the three change records.
+  1. Commit, push and a pull request for the three fixes on the owner's word. Then a rebuild by the owner and the four checks in their change record.
   2. 6a, part two, design approved by the owner: in Results > Filters a minimum price (last close) and a minimum average turnover over 20 sessions (close × volume, "approx."), with the choices Off, 1, 5, 10 and 20 crore and an own value. They only hide results, stay on after a Daily Scan and are saved with the workspace. Read the last 20 raw bars only for symbols with results, and only when a filter or the two columns are on. Currency and unit come from the exchange profile. Also Close and Turnover columns, and "Hide symbols on: Off / any of my watchlists / one list".
-  3. Then 5b (larger speed work), with the step times of a whole Daily Scan from the owner's rebuild.
+  3. Then 5b (larger speed work). The measured step times point at scoring first (N-13); see section 5b of the [plan](docs/plans/2026-12-24_IST_SCANNER_REMAINING_WORK_PLAN.md).
 
 ## Corporate Actions: pending NSE dividends — 25 December 2026 IST
 
