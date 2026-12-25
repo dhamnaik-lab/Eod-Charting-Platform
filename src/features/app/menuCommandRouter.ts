@@ -83,6 +83,7 @@ export function dispatchMenuCommand(
   else if (command === 'menu:openCompareDialog') ui.openCompareDialog();
   else if (command === 'menu:openCustomFormulaDialog') ui.openCustomFormulaDialog();
   else if (command === 'menu:openScannerWindow') ui.openScannerWindow();
+  else if (command === 'menu:openBacktesterWindow') ui.openBacktesterWindow();
   else if (command === OPEN_INTRADAY_ALERTS_COMMAND) {
     setIntradayAlertsView(true);
     ui.openScannerWindow('intraday');

@@ -46,6 +46,7 @@ const MENU_OPEN_QUOTE_EDITOR: &str = "open_quote_editor";
 const MENU_OPEN_MERGE_SYMBOLS: &str = "open_merge_symbols";
 const MENU_OPEN_BINARY_PARITY_AUDIT: &str = "open_binary_parity_audit";
 const MENU_OPEN_SCANNER: &str = "open_scanner";
+const MENU_OPEN_BACKTESTER: &str = "open_backtester";
 const MENU_OPEN_ALERT_MANAGER: &str = "open_alert_manager";
 const MENU_OPEN_WATCHLIST_MANAGER: &str = "open_watchlist_manager";
 const MENU_OPEN_SETTINGS: &str = "open_settings";
@@ -140,6 +141,7 @@ const STATIC_MENU_IDS: &[&str] = &[
     MENU_OPEN_MERGE_SYMBOLS,
     MENU_OPEN_BINARY_PARITY_AUDIT,
     MENU_OPEN_SCANNER,
+    MENU_OPEN_BACKTESTER,
     MENU_OPEN_ALERT_MANAGER,
     MENU_OPEN_WATCHLIST_MANAGER,
     MENU_OPEN_SETTINGS,
@@ -1357,6 +1359,7 @@ fn build_menu<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<tauri::menu::Menu
             .item(&event_menu)
             .text(MENU_OPEN_COMPARE, "Compare...")
             .text(MENU_OPEN_SCANNER, "Scanner")
+            .text(MENU_OPEN_BACKTESTER, "Backtester")
             .text(MENU_OPEN_ALERT_MANAGER, "Alert Manager")
             .separator()
             .item(&indicators_menu)
@@ -1737,6 +1740,7 @@ fn main() {
             ),
             MENU_OPEN_COMPARE => emit_menu_command(app, "menu:openCompareDialog", None),
             MENU_OPEN_SCANNER => emit_menu_command(app, "menu:openScannerWindow", None),
+            MENU_OPEN_BACKTESTER => emit_menu_command(app, "menu:openBacktesterWindow", None),
             MENU_OPEN_ALERT_MANAGER => emit_menu_command(app, "menu:openAlertManager", None),
             MENU_DRAWING_CURSOR => {
                 emit_menu_command(app, "menu:setDrawingTool", drawing_tool_payload("cursor"))

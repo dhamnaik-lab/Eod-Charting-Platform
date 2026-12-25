@@ -1,0 +1,229 @@
+import { readdirSync, readFileSync } from 'node:fs';
+import { renderToStaticMarkup } from 'react-dom/server';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { BacktesterResults } from '@/components/BacktesterResults';
+import { RunSection, StrategySection } from '@/components/BacktesterWindow';
+import type { BacktestRun } from '@/features/backtester/backtestRun';
+import { dateText, moneyText, percentText } from '@/features/backtester/formatBacktest';
+import { newStrategy, type BacktestStrategy } from '@/features/backtester/strategyRequest';
+import { buildAppMenuBar } from '@/features/app/appMenuModel';
+import { dispatchMenuCommand, type MenuRouterChartHandle } from '@/features/app/menuCommandRouter';
+import type { OwnIntradayRule } from '@/features/scanner/ownSignalRules';
+import type { BacktestCompleteEvent, BacktestFigures, BacktestRefusal, BacktestTradeRow } from '@/platform';
+import { useUiStore } from '@/store/uiStore';
+
+const nothing = vi.fn();
+const text = (html: string) => html.replace(/<[^>]+>/g, '|').replace(/\|+/g, '|').replaceAll('&quot;', '"').replaceAll('&#x27;', "'");
+const read = (path: string) => readFileSync(path, 'utf8');
+
+const label = 'Adjusted prices (Split + Bonus + Demerger + Rights). Price return, dividends not included.';
+const figures: BacktestFigures = {
+  closedTrades: 2, openAtEnd: 1, wins: 1, losses: 1, unchanged: 0, entriesWithoutRange: 3, signalsOnLastBar: 0, signalsWhileInPosition: 4,
+  exitsThatWaited: 1, waitedBars: 2, totalProfit: -1_234.5, averageBarsHeld: 7.25, barsInPositionPct: 12.5, rates: null, note: 'too few to judge',
+};
+const trade: BacktestTradeRow = {
+  exchange: 'NSE', symbol: 'TCS', builtBars: false, signalDate: 20260101, entryDate: 20260102, entryPrice: 1_234.5, entryRawPrice: 2_469, exitSignalDate: null,
+  exitDate: 20260112, exitPrice: 1_172.78, exitRawPrice: 2_350, exitRawPriceOf: 'close', reason: 'stop', barsHeld: 7, waitedBars: 0, returnPct: -5.19, profit: -5_189.81, dividendDuringTrade: true,
+};
+const run = (patch: Partial<BacktestRun> = {}, complete: Partial<BacktestCompleteEvent> = {}): BacktestRun => ({
+  runId: 'run', databasePath: 'E:\\DB', target: { exchange: 'NSE', symbol: 'TCS' }, request: { fromDate: 20150101 } as BacktestRun['request'], strategyName: 'EMA cross', phase: 'ended', cancelRequested: false, progress: null, notes: ['A note of the engine.'],
+  symbols: [{
+    exchange: 'NSE', symbol: 'TCS', status: 'tested', priceLabel: label, builtBars: false, cut: true, firstDate: 20050103, lastDate: 20260112, testBars: 5_000, tradeCount: 3, tradesWithDividend: 1, figures,
+    buyAndHold: { entryDate: 20050104, entryPrice: 50, lastDate: 20260112, lastClose: 1_200, returnPct: 2_295.2, profit: 2_295_200 },
+  }],
+  complete: {
+    cancelled: false, priceLabel: label, notes: [], figures, tradesWithDividend: 1, calculatedSymbols: [], builtSymbols: [], symbolsWithoutBars: [],
+    cutSymbols: [{ exchange: 'NSE', symbol: 'TCS' }], tradeCount: 3, keptTrades: 3, tradesCut: false, ...complete,
+  } as BacktestCompleteEvent,
+  trades: [trade, { ...trade, entryDate: 20260112, reason: 'open-at-end', returnPct: null, profit: null, entryRawPrice: null, dividendDuringTrade: false }], tradeTotal: 3, tradesLoading: false, tradesError: '', ...patch,
+});
+const results = (patch: Partial<Parameters<typeof BacktesterResults>[0]> = {}) => text(renderToStaticMarkup(
+  <BacktesterResults run={run()} errorText="" strategyChanged={false} marksShown={false} marksNote="" onShowOnChart={nothing} onHideMarks={nothing} onLoadMore={nothing} {...patch} />,
+));
+
+describe('the results', () => {
+  it('show the label, the figures and the trades as the engine gave them', () => {
+    const shown = results();
+    expect(shown).toContain(`|${label}|`);
+    expect(shown).toContain('|A note of the engine.|');
+    for (const figure of ['Closed trades|2', 'Wins|1', 'Losses|1', 'Still open at the end|1', 'Total profit|-₹1,234.50', 'Average bars held|7.3', 'Bars in a position|12.50%',
+      'Entries not filled, one price all day|3', 'Entry signals while in a position|4', 'Exits that had to wait|1 (2 bars in all)', 'Win rate and averages|too few to judge']) {
+      expect(shown).toContain(`|${figure}|`);
+    }
+    expect(shown).toContain('Buy and hold, after the same costs: 2,295.20%, ₹22,95,200.00.');
+    expect(shown).toContain('|NSE:TCS|2026-01-02|1,234.50|2,469.00|2026-01-12|1,172.78|2,350.00 (close)|Stop|7|-5.19%|-₹5,189.81|A dividend was paid during this trade and is not in the return.|');
+    expect(shown).toContain('|NSE:TCS|2026-01-12|1,234.50|–|2026-01-12, last bar|1,172.78|2,350.00 (close)|Still open|7|–|–|');
+    expect(shown).toContain('Only the latest 5,000 daily bars were read. Symbols with older bars: 1.');
+    expect(shown).toContain('|Showing 2 of 3 trades.|Show more|');
+  });
+
+  it('show no rate under 30 trades, and the rates with the range from there on', () => {
+    expect(results()).not.toMatch(/Win rate\||Expected for each trade/);
+    const rates = { winRatePct: 60, winRateLowPct: 42.32, winRateHighPct: 75.41, averageWinPct: 5, averageLossPct: -3, expectancyPct: 1.8, largestFall: 8_000 };
+    const shown = results({ run: run({}, { figures: { ...figures, closedTrades: 30, rates, note: undefined } }) });
+    expect(shown).toContain('|Win rate|60.00% (95% range 42.32% to 75.41%)|');
+    expect(shown).toContain('|Expected for each trade|1.80%|Largest fall of the running profit|₹8,000.00|');
+    expect(shown).not.toContain('too few to judge');
+  });
+
+  it('say what they are the result of, and that the form is another strategy now', () => {
+    expect(results()).toContain('|EMA cross on NSE:TCS, from 2015-01-01 to the last bar|');
+    expect(results()).not.toContain('have changed since this run');
+    expect(results({ strategyChanged: true })).toContain('The strategy or the dates have changed since this run.');
+    expect(results({ errorText: 'The Scanner is running a scan.' })).toContain('|The Scanner is running a scan. Below is the result of the run before.|');
+  });
+
+  it('say that a cancelled run is no result', () => {
+    expect(results({ run: run({}, { cancelled: true }) })).toContain('It is not a result.');
+    expect(results()).not.toContain('It is not a result.');
+  });
+
+  it('say why a symbol was not tested', () => {
+    const symbol = { ...run().symbols[0]!, status: 'refused' as const, message: 'The bar of 2020-03-02 has a high below its low.', figures: null, buyAndHold: null };
+    const shown = results({ run: run({ symbols: [symbol], trades: [] }, { tradeCount: 0, keptTrades: 0 }) });
+    expect(shown).toContain('Not tested. The bar of 2020-03-02 has a high below its low.');
+    expect(shown).toContain('There were no trades.');
+  });
+
+  it('show why nothing is drawn on the chart', () => {
+    expect(results({ marksShown: true, marksNote: 'This chart shows Raw prices.' })).toContain('|Hide on chart|This chart shows Raw prices.|');
+  });
+
+  it('show how far a run is, and why one ended', () => {
+    const running = run({ phase: 'running', complete: null, progress: { completed: 0, total: 1 } });
+    expect(results({ run: running })).toContain('Running... 0 of 1');
+    expect(results({ run: { ...running, cancelRequested: true } })).toContain('Cancelling...');
+    expect(results({ run: null, errorText: 'The Scanner is running a scan.' })).toContain('|The Scanner is running a scan.|');
+  });
+
+  it('write numbers as text without changing them', () => {
+    expect([moneyText(-0.001), moneyText(null), percentText(-0.004), percentText(1234.567), dateText(20260112), dateText(null)])
+      .toEqual(['₹0.00', '–', '0.00%', '1,234.57%', '2026-01-12', '–']);
+  });
+});
+
+const definition = { id: 'own:r1', label: 'EMA up', conditionType: 'crosses_above' as const, seriesA: { kind: 'ema' as const, period: 9, source: 'close' as const }, seriesB: { kind: 'constant' as const, value: 5 } };
+const rules: OwnIntradayRule[] = [
+  { id: 'own:r1', label: 'EMA up', hint: 'EMA 9 goes above 5.', definition, refusal: null },
+  { id: 'own:r2', label: 'MACD up', hint: 'x', definition: null, refusal: 'It uses MACD. The Backtester calculates only EMA, SMA and RSI.' },
+];
+const form = (patch: Partial<BacktestStrategy> = {}, refusals: BacktestRefusal[] = [], from = rules) => text(renderToStaticMarkup(
+  <StrategySection strategy={{ ...newStrategy('s'), ...patch }} strategies={[{ ...newStrategy('t'), name: 'Saved one' }]} rules={from} refusals={refusals} changed
+    message={{ text: '', failed: false }} onChange={nothing} onLoad={nothing} onSave={nothing} onDelete={nothing} />,
+));
+
+describe('the strategy', () => {
+  it('offers the saved ones and the rules, with those that cannot be used and why', () => {
+    const shown = form({ entry: { kind: 'signalRule', ruleId: 'own:r2', rule: null } });
+    expect(shown).toContain('|New strategy|Saved one|');
+    expect(shown).toContain('|EMA up|MACD up (cannot be used)|It uses MACD. The Backtester calculates only EMA, SMA and RSI.|');
+  });
+
+  it('keeps its own copy of a rule that was changed or deleted since, and says so', () => {
+    const entry = { kind: 'signalRule' as const, ruleId: 'own:r1', rule: definition };
+    expect(form({ entry })).toContain('|EMA 9 goes above 5.|');
+    expect(form({ entry: { ...entry, rule: { ...definition, seriesB: { kind: 'constant', value: 6 } } } })).toContain('is different now. |Use the rule as it is now|');
+    expect(form({ entry }, [], [])).toContain('is no longer in the Signals window.');
+  });
+
+  it('shows each reason at its own field', () => {
+    const shown = form({}, [
+      { field: 'entry.expression.left', code: 'x', message: 'Entry reason.' }, { field: 'rules.stopLossPct', code: 'x', message: 'Stop reason.' }, { field: 'exit.rule', code: 'x', message: 'Exit reason.' },
+    ]);
+    expect(shown).toMatch(/Buy when\|.*Entry reason\.\|Sell when\|.*Exit reason\.\|Stop, % below entry\|Stop reason\.\|Target/);
+  });
+});
+
+describe('the run', () => {
+  const section = (patch: Partial<Parameters<typeof RunSection>[0]> = {}) => renderToStaticMarkup(
+    <RunSection target={{ exchange: 'NSE', symbol: 'TCS' }} dates={{ fromDate: '', toDate: '' }} refusals={[]} running={false} cancelling={false} canRun onDates={nothing} onRun={nothing} onCancel={nothing} {...patch} />,
+  );
+  const button = (html: string, name: string) => new RegExp(`<button[^>]*>${name}`).exec(html)![0];
+
+  it('is of the symbol of the active chart, and a refused strategy cannot be run', () => {
+    expect(text(section())).toContain('NSE:TCS');
+    expect(button(section(), 'Run backtest')).not.toContain('disabled');
+    expect(button(section({ canRun: false }), 'Run backtest')).toContain('disabled');
+    expect(button(section({ running: true }), 'Run backtest')).toContain('disabled');
+    expect(button(section({ running: true }), 'Cancel')).not.toContain('disabled');
+  });
+
+  it('shows the reasons that belong to no field', () => {
+    const shown = text(section({ target: null, canRun: false, refusals: [{ field: 'targets', code: 'x', message: 'Open the chart of a symbol first.' }, { field: 'entry.rule', code: 'x', message: 'At the field.' }] }));
+    expect(shown).toContain('Open the chart of a symbol first.');
+    expect(shown).not.toContain('At the field.');
+  });
+});
+
+describe('opening the window', () => {
+  afterEach(() => useUiStore.setState({ backtesterWindowOpen: false }));
+
+  it('works from the application menu, and closes', () => {
+    const flat = (items: readonly unknown[]): Array<Record<string, unknown>> => items.flatMap((item) => {
+      const entry = item as Record<string, unknown> & { items?: unknown[] };
+      return [entry, ...flat(entry.items ?? [])];
+    });
+    const state = new Proxy({}, { get: () => false }) as Parameters<typeof buildAppMenuBar>[0];
+    const item = flat(buildAppMenuBar(state, [])).find(({ label: name }) => name === 'Backtester');
+    expect(item).toMatchObject({ kind: 'command', command: 'menu:openBacktesterWindow' });
+    dispatchMenuCommand(item!.command as string, undefined, {} as MenuRouterChartHandle);
+    expect(useUiStore.getState().backtesterWindowOpen).toBe(true);
+    useUiStore.getState().closeBacktesterWindow();
+    expect(useUiStore.getState().backtesterWindowOpen).toBe(false);
+  });
+
+  it('works from the native menu and the command palette', () => {
+    const main = read('src-tauri-shell/src/main.rs');
+    expect(main).toContain('.text(MENU_OPEN_BACKTESTER, "Backtester")');
+    expect(main).toContain('MENU_OPEN_BACKTESTER => emit_menu_command(app, "menu:openBacktesterWindow", None)');
+    expect(main.match(/MENU_OPEN_BACKTESTER\b/g)).toHaveLength(4);
+    expect(read('src/components/CommandPalette.tsx')).toMatch(/name: 'Backtester'.*openBacktesterWindow\(\)/);
+    expect(read('src/RootApp.tsx')).toMatch(/backtesterWindowOpen \? \(\s*<LazyToolBoundary name="Backtester">\s*<LazyBacktesterWindow \/>/);
+  });
+});
+
+describe('the wiring of the window', () => {
+  const source = read('src/components/BacktesterWindow.tsx');
+
+  it('lets go of the run when the window closes or another database is active, and asks before it loses a strategy', () => {
+    expect(source).toContain('useEffect(() => discardOnDatabaseChange(useChartStore), []);');
+    expect(source).toContain('useEffect(() => () => discard(), [discard]);');
+    expect(source).toContain('const close = async () => { if (await mayLeave()) onClose(); };');
+    expect(source).toContain('<FloatingWindow id={WINDOW_ID} onClose={() => void close()}>');
+  });
+
+  it('runs only a request without refusals, and stops saying that it cancels at the end', () => {
+    expect(source).toContain('canRun={built.request !== null && refusals.length === 0}');
+    expect(source).toContain('if (!built.request || running) return;');
+    expect(source).toContain('void start({ ...built.request, runId: crypto.randomUUID() }, databasePath, strategy.name.trim());');
+    expect(source).toContain('cancelling={running && run.cancelRequested}');
+    expect(source).toContain('void showRunOnChart(shown).then(setChartError);');
+  });
+
+  it('keeps the results of the last scan when a backtest keeps a scan out', () => {
+    const scanner = read('src/components/ScannerWindow.tsx').replaceAll('\r', '');
+    const daily = scanner.slice(scanner.indexOf('const handleRun = async'), scanner.indexOf('const handleRunAlertScan = async'));
+    const alerts = scanner.slice(scanner.indexOf('const handleRunAlertScan = async'));
+    for (const [handler, clears] of [[daily, 'setResults([]);'], [alerts, 'setAlertTriggers([]);']] as const) {
+      expect(handler.indexOf('await isKeptOutByBacktest()')).toBeGreaterThan(0);
+      expect(handler.indexOf('await isKeptOutByBacktest()')).toBeLessThan(handler.indexOf(clears));
+    }
+  });
+});
+
+describe('one engine, in Rust', () => {
+  const files = [
+    ...readdirSync('src/features/backtester').filter((name) => name.endsWith('.ts')).map((name) => `src/features/backtester/${name}`),
+    'src/components/BacktesterWindow.tsx', 'src/components/BacktesterResults.tsx',
+  ];
+
+  it.each(files)('%s calculates no indicator, signal, trade or figure, and calls the desktop only through the platform', (file) => {
+    const source = read(file);
+    // The chart's own calculation, and the parts of the formula engine that give values.
+    expect(source).not.toMatch(/@\/(?:engine\/(?!types)|indicators|features\/chartPatterns\/(?!overlayPalette))|evaluate[A-Z]\w*|buildRenderable|technicalindicators/);
+    expect(source).not.toMatch(/@tauri-apps|tauriDesktop|\binvoke\b/);
+    // Prices, returns, profits and counts are shown and never put together.
+    expect(source).not.toMatch(/(?:Price|Pct|Profit|profit|Trades|wins|losses|Held)\)?\s*(?:[+*/]|-(?!\w))\s*[\w(]/);
+    expect(source).not.toMatch(/\.reduce\(/);
+  });
+});

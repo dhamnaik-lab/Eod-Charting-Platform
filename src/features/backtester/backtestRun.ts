@@ -1,0 +1,181 @@
+// Backtester: one run, from its start to its answer. The window shows this state.
+//
+// A run lives until the next one, until the window is closed or until another database is
+// active (decision D7 of the plan). Its trades stay in the engine and are asked for in pages.
+
+import { create } from 'zustand';
+import {
+  BACKTEST_ERROR_CODES,
+  cancelBacktest,
+  pageBacktestTrades,
+  startBacktest,
+  subscribeToBacktest,
+  toBacktestError,
+  type BacktestCompleteEvent,
+  type BacktestError,
+  type BacktestRequest,
+  type BacktestSymbolResult,
+  type BacktestTarget,
+  type BacktestTradePage,
+  type BacktestTradeRow,
+} from '@/platform';
+import type { ScanDatabaseStore } from '@/features/scanner/scanDatabaseGuard';
+import { useUiStore } from '@/store/uiStore';
+
+export const TRADE_PAGE_SIZE = 500;
+export const DATABASE_CHANGED_MESSAGE = 'The active database has changed, so this run was discarded. Run the backtest again.';
+
+export interface BacktestRun {
+  runId: string;
+  /** The database that was active when the run was started. */
+  databasePath: string | null;
+  target: BacktestTarget;
+  /** What was run, so that the result can say what it is the result of. */
+  request: BacktestRequest;
+  strategyName: string;
+  phase: 'running' | 'ended';
+  cancelRequested: boolean;
+  progress: { completed: number; total: number } | null;
+  notes: string[];
+  symbols: BacktestSymbolResult[];
+  complete: BacktestCompleteEvent | null;
+  trades: BacktestTradeRow[];
+  tradeTotal: number;
+  tradesLoading: boolean;
+  tradesError: string;
+}
+
+interface BacktestRunStore {
+  run: BacktestRun | null;
+  /** Why the last start or run ended without a result. */
+  error: BacktestError | null;
+  start: (request: BacktestRequest, databasePath: string | null, strategyName: string) => Promise<void>;
+  cancel: () => void;
+  /** Lets go of the run, in the engine too. The window calls it when it closes. */
+  discard: (reason?: string) => void;
+  loadMoreTrades: () => Promise<void>;
+}
+
+function ask(runId: string, discard: boolean): void {
+  void cancelBacktest(runId, discard).catch(() => undefined);
+}
+
+export const useBacktestRun = create<BacktestRunStore>((set, get) => {
+  const change = (runId: string, patch: (run: BacktestRun) => Partial<BacktestRun>) =>
+    set(({ run }) => (run?.runId === runId ? { run: { ...run, ...patch(run) } } : {}));
+  const isCurrent = (runId: string) => get().run?.runId === runId;
+  let stopListening: () => void = () => undefined;
+
+  return {
+    run: null,
+    error: null,
+
+    start: async (request, databasePath, strategyName) => {
+      const { runId } = request;
+      const target = request.targets[0];
+      if (!target || get().run?.phase === 'running') return;
+      // The last result stays when this start is refused, and so do its marks.
+      const before = get().run;
+      const overlayBefore = useUiStore.getState().backtestChartOverlay;
+      useUiStore.getState().setBacktestChartOverlay(null);
+      set({
+        error: null,
+        run: {
+          runId, databasePath, target, request, strategyName, phase: 'running', cancelRequested: false, progress: null, notes: [],
+          symbols: [], complete: null, trades: [], tradeTotal: 0, tradesLoading: false, tradesError: '',
+        },
+      });
+      let stop: () => void = () => undefined;
+      // The window closed while this run was starting: the engine still holds the trades of the last one.
+      const letGo = (last: BacktestRun | null) => { if (last) ask(last.runId, true); };
+      const fail = (error: BacktestError) => {
+        stop();
+        if (isCurrent(runId)) set({ run: null, error });
+      };
+      try {
+        stop = await subscribeToBacktest(runId, {
+          onProgress: ({ completed, total }) => change(runId, () => ({ progress: { completed, total } })),
+          onSymbol: ({ result }) => change(runId, ({ symbols }) => ({ symbols: [...symbols, result] })),
+          onComplete: (complete) => {
+            stop();
+            change(runId, () => ({ phase: 'ended', complete, notes: complete.notes }));
+            if (complete.keptTrades > 0 && isCurrent(runId)) void get().loadMoreTrades();
+          },
+          onError: ({ code, message }) => fail(
+            code === BACKTEST_ERROR_CODES.databaseChanged ? { code, message: DATABASE_CHANGED_MESSAGE } : { code, message },
+          ),
+        });
+        if (!isCurrent(runId)) {
+          stop();
+          letGo(before);
+          return;
+        }
+        stopListening = stop;
+        const started = await startBacktest(request);
+        change(runId, ({ complete }) => (complete ? {} : { notes: started.notes }));
+        // A cancel that came before the run was let in found nothing, so it is sent again.
+        if (!isCurrent(runId)) ask(runId, true);
+        else if (get().run?.cancelRequested) ask(runId, false);
+      } catch (error) {
+        stop();
+        if (isCurrent(runId)) {
+          // A page that was asked for meanwhile found no place, so it can be asked for again.
+          set({ run: before && { ...before, tradesLoading: false }, error: toBacktestError(error) });
+          useUiStore.getState().setBacktestChartOverlay(overlayBefore);
+        } else {
+          letGo(before);
+        }
+      }
+    },
+
+    cancel: () => {
+      const { run } = get();
+      if (run?.phase !== 'running') return;
+      set({ run: { ...run, cancelRequested: true } });
+      ask(run.runId, false);
+    },
+
+    discard: (reason) => {
+      const { run } = get();
+      const error = reason && run ? { code: BACKTEST_ERROR_CODES.databaseChanged, message: reason } : null;
+      set({ run: null, error });
+      useUiStore.getState().setBacktestChartOverlay(null);
+      if (!run) return;
+      stopListening();
+      ask(run.runId, true);
+    },
+
+    loadMoreTrades: async () => {
+      const { run } = get();
+      if (!run?.complete || run.tradesLoading || (run.trades.length > 0 && run.trades.length >= run.tradeTotal)) return;
+      const { runId } = run;
+      change(runId, () => ({ tradesLoading: true, tradesError: '' }));
+      try {
+        const offset = run.trades.length;
+        const page = await pageBacktestTrades({ runId, offset, limit: TRADE_PAGE_SIZE });
+        change(runId, ({ trades }) => (trades.length !== offset ? {} : { trades: [...trades, ...page.trades], tradeTotal: page.total, tradesLoading: false }));
+      } catch (error) {
+        change(runId, () => ({ tradesLoading: false, tradesError: toBacktestError(error).message }));
+      }
+    },
+  };
+});
+
+/** Lets go of a run as soon as another database is active. The function it gives stops that. */
+export function discardOnDatabaseChange(charts: ScanDatabaseStore): () => void {
+  return charts.subscribe(({ snapshot }) => {
+    const { run, discard } = useBacktestRun.getState();
+    if (run && run.databasePath !== (snapshot?.activeDatabasePath ?? null)) discard(DATABASE_CHANGED_MESSAGE);
+  });
+}
+
+/** Every kept trade of one symbol of a run, page after page. */
+export async function readTradesOf(runId: string, target: BacktestTarget): Promise<BacktestTradeRow[]> {
+  const trades: BacktestTradeRow[] = [];
+  let page: BacktestTradePage;
+  do {
+    page = await pageBacktestTrades({ runId, target, offset: trades.length, limit: 1_000 });
+    trades.push(...page.trades);
+  } while (page.trades.length > 0 && trades.length < page.total);
+  return trades;
+}

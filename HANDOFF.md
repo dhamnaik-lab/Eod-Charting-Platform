@@ -1,3 +1,13 @@
+## Backtester: the window and the chart marks (phase B2) — 26 December 2026 IST
+
+- **Resume point:** phase B2 of the [plan](docs/plans/2026-12-25_IST_BACKTESTER_PLAN.md), on the branch `claude/backtester-b2-window`, from `main @ 50f0e41b`, not merged when this was written. Phase B1 is merged ([PR #394](https://github.com/dhamnaik-lab/Eod-Charting-Platform/pull/394)). Full details: [change record](docs/changes/2026-12-26_IST_BACKTESTER_B2_WINDOW.md). The owner must rebuild the application to see it.
+- **Built:** the Backtester window, from the application menu, the native menu and the command palette: a strategy by signal rule or formula, saved strategies, a run on the active chart's symbol, figures, trades, and "Show on chart" with one arrow for each entry and exit. All calculation stays in Rust.
+- **Changed beside it:** a scan started while a backtest runs ends with a message and keeps the last results. Before, it fell back to TypeScript.
+- **Affected paths:** new `src/features/backtester/`, `src/components/BacktesterWindow.tsx` and `BacktesterResults.tsx`, `src/platform/backtesterContract.ts` and `backtesterBridge.ts`, and tests; additions in `src/RootApp.tsx`, `src/store/uiStore.ts`, `src/components/` (`ChartCanvas.tsx`, `CommandPalette.tsx`, `ScannerWindow.tsx`), `src/features/app/` (`appMenuModel.ts`, `menuCommandRouter.ts`), `src/features/scanner/` (`nativeScannerRun.ts`, `ownSignalRules.ts`), `src/platform/index.ts` and `src-tauri-shell/src/main.rs`.
+- **Checks:** every "Done when" test of section 8 of the plan PASS in a Linux cloud workspace: whole renderer suite 4,506 passed, 1 skipped; renderer typecheck and `rustfmt --check` PASS; `backtester::` and `native_scanner::` 251 passed, 1 ignored. A second agent reviewed the code against the plan, and its findings are repaired. Not tested in the application.
+- **Backup (in the cloud workspace, `backups/`):** `pre_opencode_changes_20261226_020828_backtester_b2_window`.
+- **Remaining:** the Windows commands and the ten checks in the change record, after a rebuild by the owner, and the merge on the owner's word. Then phase B3, watchlists and a whole exchange.
+
 ## Backtester: the engine in Rust (phase B1) — 25 December 2026 IST
 
 - **Resume point:** phase B1 of the [plan](docs/plans/2026-12-25_IST_BACKTESTER_PLAN.md), on the branch `claude/backtester-b1-engine`, from `main @ 0ecdf1f9`, in [PR #394](https://github.com/dhamnaik-lab/Eod-Charting-Platform/pull/394), not merged when this was written. Full details: [change record](docs/changes/2026-12-25_IST_BACKTESTER_B1_ENGINE.md). It has no window, so nothing changes in the application and no rebuild is needed.

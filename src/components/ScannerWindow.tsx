@@ -131,6 +131,7 @@ import {
 } from '@/features/scanner/patternScanCache';
 import { clearPatternScanCache } from '@/platform/patternScanCacheBridge';
 import {
+  BACKTEST_RUNNING_MESSAGE,
   canPrecheckNativeAlertRules,
   canRunAlertScanNatively,
   canRunNatively,
@@ -203,6 +204,7 @@ import {
 } from '@/features/scanner/resultsCsv';
 import { describeCalculatedPrices, groupScanWarnings } from '@/features/scanner/scanWarnings';
 import { readNativeScannerCapabilities } from '@/platform/nativeScannerBridge';
+import { isBacktestRunning } from '@/platform/backtesterBridge';
 import { ACTIVE_CUSTOM_SIGNAL_SCANNER_ID, selectScannableSignalRules } from '@/plugins/scanner/signalScanners';
 import {
   DEFAULT_OUTCOME_FORWARD_HORIZONS,
@@ -1425,6 +1427,14 @@ export function ScannerWindow() {
           : `${kind === 'daily' ? 'daily' : `first-${maxSymbols}`}:${exchange}`,
   });
 
+  /** Backtester plan, section 6.8. Asked before the results of the last scan are cleared. */
+  const isKeptOutByBacktest = async (): Promise<boolean> => {
+    if (!(await isBacktestRunning())) return false;
+    setStatus(BACKTEST_RUNNING_MESSAGE);
+    setRunning(false);
+    return true;
+  };
+
   const handleRun = async (daily?: DailyScanRunSettings) => {
     if (!canRunUniverse || running) return;
     // DS-1: a Daily Scan runs this same pipeline with fixed, simple settings instead of the
@@ -1476,6 +1486,14 @@ export function ScannerWindow() {
       : { rules: [], refused: [] };
     const scanSignalRules = nativeCustomSelection ? structuredClone(scanSignals.rules) : scanSignals.rules;
     setRunning(true);
+    if (
+      runNativeEnabled &&
+      canRunNatively(runScannerIds, undefined, effectiveEvaluateHistory, effectiveLookbackBars) &&
+      (await isKeptOutByBacktest())
+    ) {
+      databaseGuard.dispose();
+      return;
+    }
     setStatus(
       effectiveEvaluateHistory
         ? effectiveLookbackBars === null
@@ -1743,6 +1761,7 @@ export function ScannerWindow() {
               },
             },
             {
+              isBacktestRunning,
               runTypeScript: (reason) => {
                 setStatus(formatTypeScriptFallbackProgress(reason));
                 return runCoreEodScannerBatch(api, {
@@ -1996,6 +2015,11 @@ export function ScannerWindow() {
     // AUD-E-05: stop and discard the alert scan if the database changes while it runs.
     const databaseGuard = createScanDatabaseGuard(scanDatabasePath, useChartStore);
     setRunning(true);
+    // Some alerts are checked in TypeScript, which is not known yet here. They wait too.
+    if (nativeScannerEnabled && lookbackBars !== null && (await isKeptOutByBacktest())) {
+      databaseGuard.dispose();
+      return;
+    }
     setStatus('Preparing alert scan...');
     setErrors([]);
     setAlertTriggers([]);
@@ -2090,6 +2114,7 @@ export function ScannerWindow() {
                   useChartStore.getState().snapshot?.activeDatabasePath ?? null,
               },
               {
+                isBacktestRunning,
                 runTypeScript: (reason) => {
                   setStatus(formatTypeScriptFallbackProgress(reason));
                   return runCoreEodScannerBatch(api, {

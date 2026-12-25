@@ -290,7 +290,16 @@ export interface NativeScannerRunDeps {
   subscribe?: typeof subscribeToNativeScanEvents;
   readCapabilities?: typeof readNativeScannerCapabilities;
   newRunId?: () => string;
+  /**
+   * Backtester plan, section 6.8: a scan and a backtest do not run side by side. With this, a
+   * scan that a backtest keeps out ends with that reason instead of running in TypeScript.
+   */
+  isBacktestRunning?: () => Promise<boolean>;
 }
+
+/** The code of `RUN_ALREADY_ACTIVE` in `native_scanner/job.rs`. A backtest is a run there too. */
+const RUN_ALREADY_ACTIVE = 'native-scan-run-already-active';
+export const BACKTEST_RUNNING_MESSAGE = 'A backtest is running. Cancel it in the Backtester or wait until it has ended, then scan again.';
 
 /** Symbols with too few bars are a complete answer; any other skip or failure is not. */
 function isIncompleteNativeRun(outcome: ScannerRunOutput | NativeScannerRunOutcome, counts?: NativeScanCountsV1): boolean {
@@ -1236,6 +1245,9 @@ export async function runNativeOrTypeScriptScannerBatch(
     }
     if (commandError?.code === 'native-scan-database-changed') {
       return cancelledForDatabaseChange();
+    }
+    if (commandError?.code === RUN_ALREADY_ACTIVE && await deps.isBacktestRunning?.()) {
+      throw new Error(BACKTEST_RUNNING_MESSAGE);
     }
     return fallback(`Native scan could not start: ${commandError?.message ?? String(error)}`);
   }

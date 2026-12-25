@@ -1,0 +1,140 @@
+import { describe, expect, it } from 'vitest';
+import type { ChartSignalRule, OverlayIndicator } from '@/engine/types';
+import { formulaConditions, formulaExpression } from '@/features/backtester/strategyFormula';
+import { inPlainWords } from '@/features/backtester/formatBacktest';
+import { buildBacktestRequest, isSameStrategy, newStrategy, parseTypedNumber, type BacktestStrategy } from '@/features/backtester/strategyRequest';
+import { compileNativeScannerExpression } from '@/features/scanner/nativeScanAst';
+import { ownIntradayRules } from '@/features/scanner/ownSignalRules';
+
+const run = { runId: 'run', target: { exchange: 'NSE', symbol: 'TCS' }, fromDate: '', toDate: '' };
+const rule = { id: 'own:r1', label: 'Close over 100', conditionType: 'crosses_above' as const, seriesA: { kind: 'ohlc' as const, source: 'close' as const }, seriesB: { kind: 'constant' as const, value: 100 } };
+const strategy = (patch: Partial<BacktestStrategy> = {}): BacktestStrategy => ({ ...newStrategy('s1'), entry: { kind: 'signalRule', ruleId: 'own:r1', rule }, ...patch });
+const refusalsOf = (patch: Partial<BacktestStrategy>, ofRun: Partial<typeof run> = {}) =>
+  buildBacktestRequest(strategy(patch), { ...run, ...ofRun }).refusals.map(({ field, message }) => `${field}: ${message}`);
+const compiled = (text: string) => compileNativeScannerExpression(text).expression;
+
+describe('the request of a strategy', () => {
+  it('has the defaults of the plan and leaves out what is empty', () => {
+    expect(buildBacktestRequest(strategy(), run)).toEqual({
+      refusals: [],
+      request: { version: 1, runId: 'run', targets: [{ exchange: 'NSE', symbol: 'TCS' }], entry: { kind: 'signalRule', rule }, rules: { costPctPerSide: 0.1, tradeAmount: 100_000 } },
+    });
+  });
+
+  it('carries every field that is filled in', () => {
+    const { request } = buildBacktestRequest(strategy({
+      exit: { kind: 'formula', formula: 'OUT = close < sma(close, 20)', condition: 'OUT' },
+      stopLossPct: 5, targetPct: 12.5, maxHoldingBars: 30, costPctPerSide: 0, tradeAmount: 50_000,
+    }), { ...run, fromDate: '2015-01-01', toDate: '2024-12-31' });
+    expect(request).toMatchObject({
+      fromDate: 20150101, toDate: 20241231,
+      exit: { kind: 'expression', expression: compiled('close < sma(close, 20)') },
+      rules: { stopLossPct: 5, targetPct: 12.5, maxHoldingBars: 30, costPctPerSide: 0, tradeAmount: 50_000 },
+    });
+  });
+
+  it('is refused with every reason, each at its field', () => {
+    const { request, refusals } = buildBacktestRequest(
+      { ...newStrategy('s1'), exit: { kind: 'formula', formula: '', condition: '' }, stopLossPct: 100, targetPct: 0, maxHoldingBars: 1.5, costPctPerSide: null, tradeAmount: Number.NaN },
+      { ...run, target: null, fromDate: '2024-02-01', toDate: '2024-01-01' },
+    );
+    expect(request).toBeNull();
+    expect(refusals.map(({ field }) => field)).toEqual([
+      'entry.rule', 'exit.expression', 'rules.stopLossPct', 'rules.targetPct', 'rules.maxHoldingBars', 'rules.costPctPerSide', 'rules.tradeAmount', 'targets', 'fromDate',
+    ]);
+    expect(refusals.every(({ message }) => /[a-z].*\.$/.test(message))).toBe(true);
+  });
+
+  it('never leaves out a stop that was typed wrong', () => {
+    expect(refusalsOf({ stopLossPct: parseTypedNumber('5 %') })).toEqual(['rules.stopLossPct: This is not a number.']);
+    expect(refusalsOf({ stopLossPct: parseTypedNumber('-5') })).toEqual(['rules.stopLossPct: The stop must be above 0% and below 100%.']);
+    expect(refusalsOf({ stopLossPct: parseTypedNumber(' ') })).toEqual([]);
+  });
+
+  it('refuses a rule that has no copy, because it cannot be calculated', () => {
+    expect(refusalsOf({ entry: { kind: 'signalRule', ruleId: 'own:x', rule: null } })).toEqual(['entry.rule: This signal rule cannot be used in a backtest.']);
+  });
+
+  it('reads the numbers people type', () => {
+    expect(['1,00,000', '100,000', '0.1', '.5', '5.', '', '0,10', '1,0', 'abc', '1e5', '1 000'].map(parseTypedNumber))
+      .toEqual([100_000, 100_000, 0.1, 0.5, 5, null, Number.NaN, Number.NaN, Number.NaN, Number.NaN, Number.NaN]);
+  });
+});
+
+describe('a formula', () => {
+  const formula = '# a comment = 1\r\nLEN = 50 // the period\r\nMA = sma(close, LEN); GAP = close - MA\r\nBUY = crossover(close, MA)\r\nHOLD = GAP > 0';
+
+  it('offers the assignments that give a yes or a no', () => {
+    expect(formulaConditions(formula)).toEqual({ conditions: ['BUY', 'HOLD'], refusal: null });
+  });
+
+  it('is written out to the one condition that was chosen', () => {
+    expect(formulaExpression(formula, 'BUY').expression).toEqual(compiled('crossover(close, sma(close, 50))'));
+    expect(formulaExpression(formula, 'hold').expression).toEqual(compiled('(close - sma(close, 50)) > 0'));
+  });
+
+  it('keeps the order of its operations when a name is written out', () => {
+    expect(formulaExpression('A = close + open\nR = A * 2 > 10', 'R').expression).toEqual(compiled('(close + open) * 2 > 10'));
+  });
+
+  it('takes a name for the line above that gave it, also when a price has that name', () => {
+    expect(formulaExpression('Close = open\nR = close > 5', 'R').expression).toEqual(compiled('open > 5'));
+    expect(formulaExpression('sma = 3\nR = sma(close, sma) > 5', 'R').expression).toEqual(compiled('sma(close, 3) > 5'));
+  });
+
+  it.each([
+    ['', '', 'Type a formula'],
+    ['A = close', '', 'boolean assignment'],
+    ['R = close > 1', '', 'Choose which condition'],
+    ['R = close > 1', 'S', 'no condition named S'],
+    ['R = close > 1 and open > 1', 'R', 'cannot join conditions'],
+    ['R = close > 1 || open > 1', 'R', 'cannot join conditions'],
+    ['R = close > highest(high, 20)', 'R', 'It uses highest. A backtest cannot calculate that yet'],
+    ['A = sma(close, 5)\nR = ref(A, 1) > 5', 'R', 'ref() can only look back at a price'],
+    ['R = close >', 'R', 'line 1'],
+  ])('%j with %j is refused in plain words', (text, condition, reason) => {
+    const { expression, refusal } = formulaExpression(text, condition);
+    expect(expression).toBeNull();
+    expect(refusal).toContain(reason);
+  });
+
+  it('has an end when names double it again and again', () => {
+    const lines = ['A0 = close', ...Array.from({ length: 40 }, (_, index) => `A${index + 1} = A${index} + A${index}`), 'R = A40 > 1'];
+    expect(formulaExpression(lines.join('\n'), 'R').refusal).toBe('The formula is too long for a backtest.');
+  });
+});
+
+describe('the reasons a signal rule cannot be used', () => {
+  const macd = { id: 'm', kind: 'MACD', placement: 'pane', color: '#fff', fastPeriod: 12, slowPeriod: 26, signalPeriod: 9 } as unknown as OverlayIndicator;
+  const rules: ChartSignalRule[] = [{ id: 'r', label: 'M', enabled: true, conditionType: 'crosses_above', seriesA: { indicatorId: 'm' }, seriesB: { staticValue: 0 } }];
+
+  it('name the Backtester here and the intraday scan there', () => {
+    expect(ownIntradayRules(rules, [macd], 'The Backtester')[0]!.refusal).toMatch(/The Backtester calculates only EMA, SMA and RSI\.$/);
+    expect(ownIntradayRules(rules, [macd])[0]!.refusal).toMatch(/A scan of intraday bars calculates only EMA, SMA and RSI\.$/);
+  });
+});
+
+describe('the smaller cases', () => {
+  it('a comment can hold && or a word of the formula language', () => {
+    expect(formulaExpression('# buy when a && b\nBUY = close > open // or later', 'BUY').refusal).toBeNull();
+    expect(formulaExpression('BUY = close > open && close > 5', 'BUY').refusal).toContain('cannot join conditions');
+  });
+
+  it('ref() of an indicator is refused without a way out that does not work here', () => {
+    const { refusal } = formulaExpression('BUY = close > ref(sma(close, 5), 1)', 'BUY');
+    expect(refusal).toBe('ref() can only look back at a price, such as ref(close, 1), and not at an indicator yet.');
+    expect(formulaExpression('BUY = close > ref(close, 1)', 'BUY').refusal).toBeNull();
+  });
+
+  it('a text that is no number is a change of an empty field', () => {
+    const empty = newStrategy('s');
+    expect(isSameStrategy(empty, { ...empty })).toBe(true);
+    expect(isSameStrategy(empty, { ...empty, stopLossPct: Number.NaN })).toBe(false);
+  });
+
+  it('a formula that is too deep for the engine is refused in plain words', () => {
+    expect(inPlainWords({ field: 'entry.expression.left', code: 'max-depth', message: 'entry.expression.left exceeds the maximum AST depth of 24.' }).message)
+      .toBe('This formula is too long for the engine. Use fewer steps in one condition.');
+    expect(inPlainWords({ field: 'rules', code: 'x', message: 'As it is.' }).message).toBe('As it is.');
+  });
+});
