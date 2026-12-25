@@ -7,6 +7,7 @@ import {
   PALETTE_RECENT_STORAGE_KEY,
   buildIndicatorItems,
   buildThemeItems,
+  buildTimeframeItems,
   buildToolItems,
   flattenMenuCommands,
   paletteItemSuffix,
@@ -20,6 +21,7 @@ import { isEditableKeyboardTarget } from '@/features/app/editableKeyboardTarget'
 import { dispatchMenuCommand } from '@/features/app/menuCommandRouter';
 import { APP_THEME_OPTIONS, APP_THEME_SELECT_OPTIONS, type AppThemeSelectionId } from '@/features/app/themeService';
 import { useDialogFocus } from '@/features/app/useDialogFocus';
+import { readChartTimeframePreferences } from '@/features/charts/chartTimeFrameMenu';
 import { getUiPreferences, setUiPreferences } from '@/features/app/uiPreferences';
 import { INDICATOR_CATALOG } from '@/indicators/catalog';
 import { getDesktopApi, type InstrumentSummary } from '@/platform';
@@ -91,7 +93,7 @@ function buildExpandedPaletteItems(legacyNames: readonly string[]): PaletteActio
     pluginHost.listMenuContributions(),
   );
   const menuItems: PaletteActionItem[] = flattenMenuCommands(menus, {
-    excludeCommands: ['menu:addIndicator', 'menu:setDrawingTool'],
+    excludeCommands: ['menu:addIndicator', 'menu:setDrawingTool', 'menu:setTimeframe'],
     excludeLabels: legacyNames,
   }).map((item) => ({
     ...item,
@@ -103,6 +105,10 @@ function buildExpandedPaletteItems(legacyNames: readonly string[]): PaletteActio
           getActiveChartTab(state.chartTabs, state.activeChartTabId)?.selectedDrawingId ?? null,
       });
     },
+  }));
+  const timeframeItems: PaletteActionItem[] = buildTimeframeItems(readChartTimeframePreferences().custom).map((item) => ({
+    ...item,
+    run: () => useChartStore.getState().setTimeframe(item.timeframe),
   }));
   const indicatorItems: PaletteActionItem[] = buildIndicatorItems(INDICATOR_CATALOG).map((item) => ({
     ...item,
@@ -128,7 +134,7 @@ function buildExpandedPaletteItems(legacyNames: readonly string[]): PaletteActio
       },
     }),
   );
-  return [...menuItems, ...indicatorItems, ...toolItems, ...themeItems];
+  return [...menuItems, ...timeframeItems, ...indicatorItems, ...toolItems, ...themeItems];
 }
 
 // ---------------------------------------------------------------------------

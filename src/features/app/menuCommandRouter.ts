@@ -1,8 +1,9 @@
 import { getUiStoreState, type SettingsDialogSection } from '@/store/uiStore';
 import type { DesktopShellApi } from '@/platform/types';
-import type { ChartIndicator, ChartMarkerEventType, ChartType, DrawingTool } from '@/engine/types';
+import type { ChartIndicator, ChartMarkerEventType, ChartTimeframe, ChartType, DrawingTool } from '@/engine/types';
 import { pluginHost } from '@/plugins/hostRuntime';
 import { OPEN_INTRADAY_ALERTS_COMMAND, setIntradayAlertsView } from '@/features/alerts/intradayAlertStore';
+import { normalizeChartTimeframe } from '@/features/charts/chartTimeFrameMenu';
 import { isChartLayoutPreset } from '@/features/charts/chartLayoutPresets';
 import { applyAutoTileLayout, applyChartLayoutPreset } from './chartLayoutPresetActions';
 import { isUiDensity } from './uiDensity';
@@ -32,7 +33,7 @@ export interface MenuRouterChartHandle {
   clearDrawings(): void;
   undoChartChange(): void;
   redoChartChange(): void;
-  setTimeframe(tf: 'D' | 'W' | 'M' | 'Q' | 'Y'): void;
+  setTimeframe(tf: ChartTimeframe): void;
   setLayoutMode(mode: 'single' | 'tile' | 'tile-h' | 'tile-v' | 'tile-grid'): void;
   /** D1 layout presets need the tab list to add blank tabs; optional for minimal test handles. */
   chartTabs?: readonly { id: string }[];
@@ -150,11 +151,8 @@ export function dispatchMenuCommand(
   else if (command === 'menu:about') ui.openAboutDialog();
   else if (command === 'menu:openQuoteEditor') ui.openQuoteEditor();
   else if (command === 'menu:openMergeSymbols') ui.openMergeSymbols();
-  else if (
-    command === 'menu:setTimeframe' &&
-    (payload === 'D' || payload === 'W' || payload === 'M' || payload === 'Q' || payload === 'Y')
-  ) {
-    cs.setTimeframe(payload);
+  else if (command === 'menu:setTimeframe' && normalizeChartTimeframe(payload) !== null) {
+    cs.setTimeframe(normalizeChartTimeframe(payload)!);
   } else if (
     command === 'menu:setLayoutMode' &&
     (

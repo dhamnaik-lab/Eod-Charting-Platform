@@ -11,6 +11,15 @@
 - **Backups (in the worktree `.claude/worktrees/eod-charting-review-a3a4ec/backups`):** `pre_opencode_changes_20261225_205748_backtester_plan_links` and `pre_opencode_changes_20261225_210401_backtester_decisions_d1_d8`.
 - **Remaining:** phase B1, the engine in Rust, as a task of its own on a new branch from `main`, with the task prompt of section 0 of the plan. Each phase begins only on the owner's word. D9, the order in which further indicators are added to the engine, is needed before phase B7.
 
+## Time frames on tabs, tiles, the Chart menu and Ctrl+K (UX-04) — 25 December 2026 IST
+
+- **Resume point:** on the branch `claude/time-frame-on-tabs`, on top of PR #388, #389 and #390, to be merged first and in that order, as a draft pull request, not merged when this was written. Full details: [change record](docs/changes/2026-12-25_IST_TIME_FRAME_VISIBLE.md).
+- **Changed:** tabs and tile headers name their time frame. Chart > Timeframe has seven intraday entries, and Ctrl+K finds every time frame.
+- **Affected paths:** `src/components/ChartTabs.tsx`, `TileHeader.tsx` and `CommandPalette.tsx`; `src/features/app/appMenuModel.ts`, `menuCommandRouter.ts` and `commandPaletteSources.ts`; `src/features/charts/chartTimeFrameMenu.ts`.
+- **Checks:** left to the Renderer CI of the pull request. No Rust changed. Not tested in the application.
+- **Backup:** none under `backups/`; written in a fresh clone.
+- **Remaining:** the owner's rebuild and the six Windows checks of the change record.
+
 ## Charts say whether their prices are live, replayed or stored (UX-03) — 25 December 2026 IST
 
 - **Resume point:** on the branch `claude/data-status-label`, on top of PR #388 and PR #389, to be merged first and in that order, as a draft pull request, not merged when this was written. Full details: [change record](docs/changes/2026-12-25_IST_DATA_STATUS_LABEL.md).

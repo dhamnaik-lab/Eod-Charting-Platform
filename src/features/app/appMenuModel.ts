@@ -1,4 +1,11 @@
 import type { PluginMenuContribution, PluginMenuParent } from '@/plugins/types';
+import type { ChartTimeframe } from '@/engine/types';
+import {
+  chartTimeframeGroupId,
+  chartTimeframeTooltip,
+  normalizeChartTimeframe,
+  sortChartTimeframes,
+} from '@/features/charts/chartTimeFrameMenu';
 
 export type AppMenuItem =
   | {
@@ -86,6 +93,32 @@ function appendPluginItems(
     });
   }
   return result;
+}
+
+const MENU_DAILY_TIMEFRAMES: readonly ChartTimeframe[] = ['D', 'W', 'M', 'Q', 'Y'];
+/** The intraday time frames of the Chart menu. The chart header's own menu has all of them. */
+export const MENU_INTRADAY_TIMEFRAMES: readonly ChartTimeframe[] = ['1m', '3m', '5m', '15m', '30m', '1h', '4h'];
+
+/** Daily and longer, then intraday. The time frame of the chart is always there and ticked. */
+function buildTimeframeMenuItems(activeTimeframe: string): AppMenuItem[] {
+  const active = normalizeChartTimeframe(activeTimeframe);
+  const activeIsDaily = active !== null && chartTimeframeGroupId(active) === 'days';
+  const entriesOf = (listed: readonly ChartTimeframe[], holdsActive: boolean): AppMenuItem[] =>
+    sortChartTimeframes(holdsActive && active !== null && !listed.includes(active) ? [...listed, active] : listed)
+      .map((timeframe) => ({
+        kind: 'command',
+        // The short text itself, because 1m and 1M are not the same.
+        id: MENU_DAILY_TIMEFRAMES.includes(timeframe) ? `tf-${timeframe.toLowerCase()}` : `tf-${timeframe}`,
+        label: chartTimeframeTooltip(timeframe),
+        command: 'menu:setTimeframe',
+        payload: timeframe,
+        checked: timeframe === active,
+      }));
+  return [
+    ...entriesOf(MENU_DAILY_TIMEFRAMES, activeIsDaily),
+    { kind: 'separator', id: 'sep-tf-intraday' },
+    ...entriesOf(MENU_INTRADAY_TIMEFRAMES, active !== null && !activeIsDaily),
+  ];
 }
 
 export function buildAppMenuBar(
@@ -192,13 +225,7 @@ export function buildAppMenuBar(
       kind: 'submenu',
       id: 'timeframe',
       label: 'Timeframe',
-      items: [
-        { kind: 'command', id: 'tf-d', label: 'Daily', command: 'menu:setTimeframe', payload: 'D', checked: state.timeframe === 'D' },
-        { kind: 'command', id: 'tf-w', label: 'Weekly', command: 'menu:setTimeframe', payload: 'W', checked: state.timeframe === 'W' },
-        { kind: 'command', id: 'tf-m', label: 'Monthly', command: 'menu:setTimeframe', payload: 'M', checked: state.timeframe === 'M' },
-        { kind: 'command', id: 'tf-q', label: 'Quarterly', command: 'menu:setTimeframe', payload: 'Q', checked: state.timeframe === 'Q' },
-        { kind: 'command', id: 'tf-y', label: 'Yearly', command: 'menu:setTimeframe', payload: 'Y', checked: state.timeframe === 'Y' },
-      ],
+      items: buildTimeframeMenuItems(state.timeframe),
     },
     {
       kind: 'submenu',

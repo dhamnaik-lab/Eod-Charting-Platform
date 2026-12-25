@@ -84,6 +84,15 @@ export function chartTimeframeTooltip(timeframe: ChartTimeframe): string {
   }
 }
 
+/** The short text beside the symbol of a tab or tile: `D`, `5m`. Null for a chart without a symbol. */
+export function chartTabTimeframeLabel(tab: {
+  instrument?: object | null;
+  timeframe?: string;
+}): string | null {
+  const timeframe = tab.instrument ? normalizeChartTimeframe(tab.timeframe) : null;
+  return timeframe ? chartTimeframeButtonLabel(timeframe) : null;
+}
+
 export type ChartTimeframeGroupId = 'ticks' | 'seconds' | 'minutes' | 'hours' | 'days' | 'ranges';
 
 export interface ChartTimeframeGroup {

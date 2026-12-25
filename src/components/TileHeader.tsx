@@ -3,6 +3,7 @@ import { useChartStore } from '@/store/chartStore';
 import { useChartHover } from '@/features/charts/chartHoverStore';
 import { changeReferenceOf } from '@/engine/barChange';
 import { isIntradayChartTimeframe } from '@/engine/chartTimeframeKind';
+import { chartTabTimeframeLabel, chartTimeframeTooltip } from '@/features/charts/chartTimeFrameMenu';
 import { intradayChangeTooltip } from '@/features/charts/intradayPreviousClose';
 import { resolveExchangeProfile } from '@/plugins/exchangeProfiles';
 
@@ -22,6 +23,7 @@ export function TileHeader({ tab, isActive = false, isMaximized = false }: TileH
   const bar = hoverBar ?? latestBar;
   const symbol = tab.instrument?.symbol ?? '---';
   const exchange = tab.instrument?.exchange ?? '--';
+  const timeframeLabel = chartTabTimeframeLabel(tab);
   const suppressPrevCloseFallback =
     resolveExchangeProfile(tab.instrument?.exchange).suppressPrevCloseFallback === true;
   const intraday = isIntradayChartTimeframe(tab.timeframe);
@@ -40,6 +42,9 @@ export function TileHeader({ tab, isActive = false, isMaximized = false }: TileH
         {isActive ? <span style={activeDotStyle} title="Active Chart" /> : null}
         <span style={tileSymbolStyle}>{symbol}</span>
         <span style={tileBadgeStyle}>{exchange}</span>
+        {timeframeLabel ? (
+          <span data-tile-timeframe style={tileTimeframeStyle} title={chartTimeframeTooltip(tab.timeframe)}>{timeframeLabel}</span>
+        ) : null}
       </div>
 
       <div style={{ ...tileGroupStyle, ...tilePriceGroupStyle }}>
@@ -120,6 +125,18 @@ const tileSymbolStyle: React.CSSProperties = {
   color: 'var(--text)',
   fontSize: 11,
   fontWeight: 800,
+  whiteSpace: 'nowrap',
+  minWidth: 0,
+  overflow: 'hidden',
+  textOverflow: 'ellipsis',
+};
+
+/** Not in capitals: 1m is one minute and M is one month. */
+const tileTimeframeStyle: React.CSSProperties = {
+  flex: '0 0 auto',
+  color: 'var(--text)',
+  fontSize: 11,
+  fontWeight: 700,
   whiteSpace: 'nowrap',
 };
 

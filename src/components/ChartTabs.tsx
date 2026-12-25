@@ -3,6 +3,7 @@ import { useChartStore } from '@/store/chartStore';
 import { clampChartTabContextMenuPosition } from '@/features/charts/chartTabContextMenuLayout';
 import type { ChartTimeframe } from '@/engine/types';
 import {
+  chartTabTimeframeLabel,
   chartTimeframeTooltip,
   normalizeChartTimeframe,
 } from '@/features/charts/chartTimeFrameMenu';
@@ -116,7 +117,7 @@ export function ChartTabs() {
   const [contextMenu, setContextMenu] = useState<TabContextMenuState | null>(null);
   const tabListRef = useRef<HTMLDivElement | null>(null);
   const [scrollState, setScrollState] = useState<ChartTabScrollState>(EMPTY_CHART_TAB_SCROLL_STATE);
-  const tabsScrollSignature = chartTabs.map((tab) => `${tab.id}:${tab.title}`).join('|');
+  const tabsScrollSignature = chartTabs.map((tab) => `${tab.id}:${tab.title}:${tab.timeframe}`).join('|');
 
   const updateScrollState = useCallback(() => {
     const element = tabListRef.current;
@@ -267,8 +268,8 @@ export function ChartTabs() {
               role="tab"
               aria-selected={tab.id === activeChartTabId}
               tabIndex={tab.id === activeChartTabId ? 0 : -1}
-              aria-label={tab.title}
-              style={{ border: 0, background: 'transparent', padding: 0, minWidth: 0, flex: 1, cursor: 'pointer', ...tabLabelStyle(tab.id === activeChartTabId) }}
+              aria-label={formatChartTabTooltip(tab)}
+              style={{ border: 0, background: 'transparent', padding: 0, minWidth: 0, flex: 1, cursor: 'pointer', display: 'flex', alignItems: 'baseline', gap: 6 }}
               onClick={() => activateChartTab(tab.id)}
               onKeyDown={(event) => {
                 const index = chartTabs.findIndex(value => value.id === tab.id);
@@ -283,7 +284,12 @@ export function ChartTabs() {
                 }
               }}
             >
-              {formatCompactTabLabel(tab.title, chartTabs.map((value) => value.title))}
+                <span style={tabLabelStyle(tab.id === activeChartTabId)}>
+                  {formatCompactTabLabel(tab.title, chartTabs.map((value) => value.title))}
+                </span>
+                {chartTabTimeframeLabel(tab) ? (
+                  <span data-tab-timeframe style={tabTimeframeStyle}>{chartTabTimeframeLabel(tab)}</span>
+                ) : null}
               </button>
               {canCloseChartTab && tab.id === activeChartTabId ? (
                 <button
@@ -422,7 +428,7 @@ function tabContainerStyle(active: boolean): React.CSSProperties {
     alignItems: 'center',
     gap: 6,
     minWidth: 90,
-    maxWidth: 140,
+    maxWidth: 168,
     height: 28,
     padding: '0 8px',
     background: active ? 'var(--bg2)' : 'transparent',
@@ -444,10 +450,21 @@ function tabLabelStyle(active: boolean): React.CSSProperties {
     whiteSpace: 'nowrap',
     overflow: 'hidden',
     textOverflow: 'ellipsis',
-    flex: 1,
-    lineHeight: 1,
+    flex: '0 1 auto',
+    minWidth: 0,
+    lineHeight: 1.2,
   };
 }
+
+/** The time frame keeps its place: a long symbol is cut first. */
+const tabTimeframeStyle: React.CSSProperties = {
+  flex: '0 0 auto',
+  color: 'var(--text-dim)',
+  fontSize: 11,
+  fontWeight: 600,
+  lineHeight: 1.2,
+  whiteSpace: 'nowrap',
+};
 
 const closeTabButtonStyle: React.CSSProperties = {
   width: 22,
