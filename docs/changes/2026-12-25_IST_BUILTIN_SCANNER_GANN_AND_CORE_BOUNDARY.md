@@ -1,6 +1,6 @@
 # Scanner and Gann are built in, and the core no longer needs an India plugin — 25 December 2026 IST
 
-Step 1 of the [Broker design](../plans/2026-12-25_IST_BROKER_SECTION_DESIGN.md), approved by the owner on 25 December 2026. On the branch `claude/review-discussion-3b46c7`, from `main @ 93a2748d`. TypeScript, one GitHub workflow and one Rust file. There is no broker code yet.
+Step 1 of the [Broker design](../plans/2026-12-25_IST_BROKER_SECTION_DESIGN.md), approved by the owner on 25 December 2026. On the branch `claude/review-discussion-3b46c7`, from `main @ 93a2748d`, in [PR #368](https://github.com/dhamnaik-lab/Eod-Charting-Platform/pull/368). TypeScript, one GitHub workflow and one Rust file. There is no broker code yet.
 
 ## What changed
 
