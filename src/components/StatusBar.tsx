@@ -43,7 +43,7 @@ export function StatusBar() {
         title="Dates of the daily prices in this database"
       >
         <span style={{ color: 'var(--text-dim)', fontSize: 'var(--chrome-font)' }}>Range</span>
-        <span style={{ fontFamily: 'var(--font-mono)', color: 'var(--text)', fontSize: 'var(--chrome-font)'.5 }}>
+        <span style={{ fontFamily: 'var(--font-mono)', color: 'var(--text)', fontSize: 'var(--chrome-font)' }}>
           {snapshot?.dbStats?.dateFrom ?? '-'} – {snapshot?.dbStats?.dateTo ?? '-'}
         </span>
       </span>
@@ -99,7 +99,7 @@ export function StatusBar() {
 
         {visibleDateRangeLabel ? (
           <span className="eod-status-item" style={badgeStyle} title="Visible chart date range">
-            <span style={{ fontFamily: 'var(--font-mono)', fontVariantNumeric: 'tabular-nums', color: 'var(--text)', fontSize: 'var(--chrome-font)'.5 }}>
+            <span style={{ fontFamily: 'var(--font-mono)', fontVariantNumeric: 'tabular-nums', color: 'var(--text)', fontSize: 'var(--chrome-font)' }}>
               {visibleDateRangeLabel}
             </span>
           </span>
@@ -180,7 +180,7 @@ const progressBadgeStyle: React.CSSProperties = {
   borderColor: 'var(--accent)',
   background: 'var(--accent-faint)',
   color: 'var(--accent-text)',
-  fontSize: 'var(--chrome-font)'.5,
+  fontSize: 'var(--chrome-font)',
 };
 
 const errorBadgeStyle: React.CSSProperties = {
@@ -188,5 +188,5 @@ const errorBadgeStyle: React.CSSProperties = {
   borderColor: 'var(--red)',
   background: 'rgba(239, 68, 68, 0.1)',
   color: 'var(--red-text)',
-  fontSize: 'var(--chrome-font)'.5,
+  fontSize: 'var(--chrome-font)',
 };
