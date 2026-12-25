@@ -1,5 +1,6 @@
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
+import { withIntradayRule } from '@/components/IntradayRuleChoice';
 import { IntradayScanPanel, INTRADAY_ROWS_SHOWN, type IntradayScanPanelProps } from '@/components/ScannerIntradaySection';
 import { DEFAULT_INTRADAY_SCAN_SETTINGS } from '@/features/scanner/intradayScan';
 import {
@@ -25,7 +26,7 @@ function match(part: Partial<IntradayScanMatch> = {}): IntradayScanMatch {
 
 const report: IntradayScanReport = {
   version: 1, timeFrame: '5m', targets: 3, scanned: 2, exchanges: [{ exchange: 'X', tradingDay: '2026-10-01', lastBarEndUs: START + 5 * MINUTE }],
-  matches: [match()], skipped: [], notEvaluated: [], failed: [], cancelled: false, elapsedMs: 5,
+  matches: [match()], matchesLeftOut: 0, skipped: [], notEvaluated: [], failed: [], cancelled: false, elapsedMs: 5,
 };
 
 function update(pass: number, part: Partial<LiveScanUpdate>): LiveScanUpdate {
@@ -88,6 +89,32 @@ describe('a scan of stored bars', () => {
     expect(html).toContain('3.0×');
     expect(html).not.toContain('>State<');
     expect(button(html, 'Show')).not.toContain('disabled');
+  });
+
+  it('offers the candles in a closed group, and marks the ones that match very often', () => {
+    const html = draw({});
+    expect(html).toContain('Candles: 0 of 44 chosen');
+    expect(html).not.toMatch(/<details[^>]* open/);
+    expect(html.match(/type="checkbox"/g)).toHaveLength(9 + 44);
+    expect(html.match(/matches very often/g)).toHaveLength(4);
+    const rules = [...DEFAULT_INTRADAY_SCAN_SETTINGS.rules, 'candle_doji', 'candle_hammer_bullish'];
+    expect(draw({}, { settings: { ...DEFAULT_INTRADAY_SCAN_SETTINGS, rules } })).toContain('Candles: 2 of 44 chosen');
+  });
+
+  it('switches one rule and leaves the others', () => {
+    expect(withIntradayRule(['intraday_day_high', 'candle_doji'], 'intraday_day_low', true)).toEqual(['intraday_day_high', 'intraday_day_low', 'candle_doji']);
+    expect(withIntradayRule(['intraday_day_high', 'candle_doji'], 'candle_doji', false)).toEqual(['intraday_day_high']);
+  });
+
+  it('lists a candle by its name, without a level', () => {
+    const html = draw(storedWith({ matches: [match({ ruleId: 'candle_engulfing_bullish', direction: 'bullish', volumeRatio: null })] }));
+    expect(html).toContain('>Engulfing - Bullish</td>');
+    expect(html).not.toContain('candle_engulfing_bullish');
+  });
+
+  it('says when older matches were left out', () => {
+    expect(draw(storedWith({}))).not.toContain('left out');
+    expect(draw(storedWith({ matchesLeftOut: 1_250 }))).toContain('Only the newest matches are here, 1,250 older ones were left out.');
   });
 
   it('names the time zone in each row when the exchanges have different ones', () => {

@@ -1,10 +1,19 @@
+## Scanner: candle and signal rules on intraday bars (part 7c) — 25 December 2026 IST
+
+- **Completed:** design approved by the owner, in three steps. Step 1, the 44 candle patterns ([change record](docs/changes/2026-12-25_IST_SCN_INTRADAY_CANDLES.md)): built and tested with made-up data. On the branch `claude/scanner-intraday-candles`, from `main @ 93a2748d`, in [PR #366](https://github.com/dhamnaik-lab/Eod-Charting-Platform/pull/366), not merged when this was written.
+- **Running:** nothing.
+- **Next:**
+  1. Merge PR #366 on the owner's word, a rebuild by the owner, and the four checks in the change record.
+  2. Step 2: the four ready-made signals (EMA 20 / SMA 50 crosses, RSI 30 and 70).
+  3. Step 3: own signal rules on price, fixed levels, and EMA, SMA and RSI from the charts with their own period. A rule with another indicator is named with the reason.
+
 ## Charts: undo and redo — 24 December 2026 IST
 
 - **Completed:** [design](docs/plans/2026-12-24_IST_UNDO_REDO_DESIGN.md) approved; step 1, drawings ([change record](docs/changes/2026-12-24_IST_UNDO_REDO_STEP1_DRAWINGS.md)), and step 2, alerts that follow their drawings ([change record](docs/changes/2026-12-24_IST_UNDO_REDO_STEP2_ALERTS.md)), merged in [PR #361](https://github.com/dhamnaik-lab/Eod-Charting-Platform/pull/361); step 3, indicators ([change record](docs/changes/2026-12-24_IST_UNDO_REDO_STEP3_INDICATORS.md)), merged in [PR #363](https://github.com/dhamnaik-lab/Eod-Charting-Platform/pull/363). All 21 checks in the application pass, build `20261225.001259` ([results](docs/changes/2026-12-25_IST_UNDO_REDO_APP_TEST_RESULTS.md)).
 - **Running:** nothing.
 - **Completed:** a text can be typed on the chart again ([change record](docs/changes/2026-12-25_IST_TEXT_TOOL_FOCUS.md)), in [PR #364](https://github.com/dhamnaik-lab/Eod-Charting-Platform/pull/364), merged on `main @ dcb63197`, 25 December 2026. Three of its four checks in the application pass, build `20261225.085910`. The third passed in part: a changed text kept only its last typed letter.
-- **Completed:** the repair of that older fault, on the branch `claude/text-tool-checks-and-next-3c8e20`, in [PR #365](https://github.com/dhamnaik-lab/Eod-Charting-Platform/pull/365), not merged when this was written. Tests pass; not tested in the application.
-- **Next:** merge PR #365 on the owner's word, a rebuild by the owner, and check 3 of the change record again. Nothing else for undo and redo.
+- **Completed:** the repair of that older fault, on the branch `claude/text-tool-checks-and-next-3c8e20`, in [PR #365](https://github.com/dhamnaik-lab/Eod-Charting-Platform/pull/365), merged on `main @ 93a2748d`, 25 December 2026. Tests pass; not tested in the application.
+- **Next:** a rebuild by the owner, and check 3 of the change record again. Nothing else for undo and redo.
 
 ## Charts: Advanced Charting plan — 24 December 2026 IST
 
@@ -36,7 +45,7 @@
 - **Completed:** part 8, alerts from the live scan, is merged on `main @ 50365b77` ([PR #356](https://github.com/dhamnaik-lab/Eod-Charting-Platform/pull/356), 24 December 2026) and tested in the application with a replay ([change record](docs/changes/2026-12-24_IST_SCN_INTRADAY_ALERTS.md), [results after the merge](docs/changes/2026-12-24_IST_MERGED_BUILD_APP_TEST_RESULTS.md)).
 - **Running:** nothing.
 - **Next:**
-  1. Part 7c: the existing candle and custom signal rules on intraday bars.
+  1. Part 7c, see the first section of this document.
 
 ## Scanner: a Warnings section of its own — 23 December 2026 IST
 
