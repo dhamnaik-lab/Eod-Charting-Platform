@@ -55,12 +55,15 @@ export const checksStyle: CSSProperties = {
   overflowY: 'auto',
 };
 
-/** The closed group of candle patterns below the other rules. */
-export const candlesStyle: CSSProperties = { flexShrink: 0 };
+/** In a group that scrolls as a whole. */
+export const allChecksStyle: CSSProperties = { ...checksStyle, maxHeight: undefined };
 
-export const candlesHeadStyle: CSSProperties = { cursor: 'pointer', width: 'fit-content' };
+/** A closed group of rules, such as the candle patterns. */
+export const groupStyle: CSSProperties = { flexShrink: 0 };
 
-export const candlesBodyStyle: CSSProperties = {
+export const groupHeadStyle: CSSProperties = { cursor: 'pointer', width: 'fit-content' };
+
+export const groupBodyStyle: CSSProperties = {
   display: 'flex',
   flexDirection: 'column',
   gap: 8,

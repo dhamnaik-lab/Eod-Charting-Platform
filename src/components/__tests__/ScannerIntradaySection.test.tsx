@@ -95,10 +95,21 @@ describe('a scan of stored bars', () => {
     const html = draw({});
     expect(html).toContain('Candles: 0 of 44 chosen');
     expect(html).not.toMatch(/<details[^>]* open/);
-    expect(html.match(/type="checkbox"/g)).toHaveLength(9 + 44);
+    expect(html).toContain('Signals: 0 of 4 chosen');
+    expect(html.match(/type="checkbox"/g)).toHaveLength(9 + 44 + 4);
     expect(html.match(/matches very often/g)).toHaveLength(4);
     const rules = [...DEFAULT_INTRADAY_SCAN_SETTINGS.rules, 'candle_doji', 'candle_hammer_bullish'];
     expect(draw({}, { settings: { ...DEFAULT_INTRADAY_SCAN_SETTINGS, rules } })).toContain('Candles: 2 of 44 chosen');
+  });
+
+  it('offers the time frames of the chart, and a field for any other number of minutes', () => {
+    const html = draw({});
+    for (const timeFrame of ['1m', '5m', '45m', '4h']) expect(html).toContain(`<option value="${timeFrame}"`);
+    expect(html).toContain('>Other...</option>');
+    expect(html).not.toContain('Minutes per bar');
+    const own = draw({}, { settings: { ...DEFAULT_INTRADAY_SCAN_SETTINGS, timeFrame: '7m' } });
+    expect(own).toContain('<option value="own" selected="">Other...</option>');
+    expect(own).toMatch(/aria-label="Minutes per bar" aria-invalid="false" min="1" max="240" step="1"[^>]* value="7"/);
   });
 
   it('switches one rule and leaves the others', () => {

@@ -4,7 +4,9 @@
 // the day files and 1-minute bars, and from there into the scan.
 
 use super::*;
-use crate::database::intraday_scan::tests::{input, scan, with_candles, with_hours, MINUTE, OPEN};
+use crate::database::intraday_scan::tests::{
+    input, scan, with_candles, with_hours, with_signals, MINUTE, OPEN,
+};
 use crate::database::intraday_scan::IntradaySkipReason;
 use crate::database::intraday_scan_rules::IntradayRule;
 use crate::database::intraday_store::tick_day_number;
@@ -167,7 +169,7 @@ fn a_live_scan_ends_with_exactly_the_matches_of_a_scan_of_the_stored_day() {
         session: &session,
         scanned: &scanned,
     };
-    let request = with_candles(input("5m", &IntradayRule::ALL, None));
+    let request = with_signals(with_candles(input("3m", &IntradayRule::ALL, None)));
     let updates = play_and_scan(&target, &session, &scanned, &mut stepped, &request);
 
     assert!(updates.len() >= 10, "only {} passes", updates.len());
@@ -185,9 +187,9 @@ fn a_live_scan_ends_with_exactly_the_matches_of_a_scan_of_the_stored_day() {
 
     let live = standing(&updates);
     assert!(live.len() > 20);
-    assert!(live
-        .iter()
-        .any(|found| found.rule_id.starts_with("candle_")));
+    for kind in ["candle_", "signal_"] {
+        assert!(live.iter().any(|found| found.rule_id.starts_with(kind)));
+    }
     assert_eq!(
         live,
         sorted(scan(&target, &request, wall()).matches),
