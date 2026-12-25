@@ -45,10 +45,10 @@ describe('B26: respect reduced-motion preference without layout or theme redesig
     expect(before).toContain('@keyframes toast-slide-in');
   });
 
-  it('does not change the identity selectors of the six themes', () => {
+  it('does not change the identity selectors of the five themes', () => {
     for (const theme of [
       ':root {', '[data-theme="amoled-black"] {',
-      '[data-theme="classic-light-refined"] {', '[data-theme="deep-light"] {',
+      '[data-theme="deep-light"] {',
       '[data-theme="refinitiv-dark"] {', '[data-theme="tos-charcoal"] {',
     ]) {
       expect(paletteCss).toContain(theme);

@@ -8,11 +8,11 @@
   2. Then B2 (window and chart marks), B3 (watchlists, a whole exchange, baselines) and B4 (patterns as an entry source). B5 to B10 each need a short design and the owner's approval first.
   3. Before phase B7 the owner decides D9, the order in which further indicators are added to the engine.
 
-## Design audit, steps 6 to 14 (UX-06 to UX-14) — 26 December 2026 IST
+## Design audit, steps 6 to 14, and four more changes (UX-06 to UX-17) — 26 December 2026 IST
 
-- **Completed:** the last nine steps of the design audit ([change record](docs/changes/2026-12-26_IST_AUDIT_STEPS_6_TO_14.md)), on the branch `claude/audit-steps-6-14`, draft PR #393, which holds PR #388 to #392 too, not merged when this was written. Not tested in the application.
+- **Completed:** the last nine steps of the design audit, one light theme, drawn tool icons, one button for cursor and crosshair, and price scales without the wheel ([change record](docs/changes/2026-12-26_IST_AUDIT_STEPS_6_TO_14.md)), on the branch `claude/audit-steps-6-14`, draft PR #393, which holds PR #388 to #392 too, not merged when this was written. Not tested in the application.
 - **Running:** nothing.
-- **Next:** a rebuild by the owner from this one branch and the checks of the six change records. Then, on the owner's word, merge #388 to #392 in order and this one last, or this one alone.
+- **Next:** the owner waits for the Backtester to be complete before the pull and the merge. Then a rebuild by the owner from this one branch and the checks of the six change records. Then, on the owner's word, merge #388 to #392 in order and this one last, or this one alone.
 
 ## Missing buttons and wrong labels (UX-05) — 25 December 2026 IST
 

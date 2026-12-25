@@ -308,16 +308,16 @@ describe('theme persistence and chart colour resolution', () => {
   });
 
   it('lets the curated theme palette win over legacy default chart colours', () => {
-    const curated = getChartTheme('classic-light-refined');
-    const legacyProfile = getChartTheme('classic-light-refined', {
+    const curated = getChartTheme('deep-light');
+    const legacyProfile = getChartTheme('deep-light', {
       candleUp: '#26a69a',
       candleDown: '#ef5350',
       gridLine: '#1e2a3a',
       crosshair: '#5588aa',
     });
     expect(legacyProfile).toEqual(curated);
-    expect(legacyProfile.candleUp).toBe('#059669');
-    expect(legacyProfile.candleDown).toBe('#dc2626');
+    expect(legacyProfile.candleUp).toBe('#047857');
+    expect(legacyProfile.candleDown).toBe('#b91c1c');
   });
 
   it('ignores stored colours entirely when the profile says not customised', () => {
@@ -331,7 +331,7 @@ describe('theme persistence and chart colour resolution', () => {
 
   it('honours explicit customisation, including legacy default values', () => {
     const resolved = getChartTheme(
-      'classic-light-refined',
+      'deep-light',
       { candleUp: '#26a69a', candleDown: '#ef5350' },
       true,
     );

@@ -78,7 +78,7 @@ export function FAQDialog() {
         <Section title="Charts">
           <Item
             question="How to zoom and scroll?"
-            answer="Use the mouse wheel to zoom (at the price scale) or drag the chart to pan."
+            answer="Use the mouse wheel on the chart to zoom, and drag the chart to pan. Hold and drag a price scale up or down to stretch it, and double-click it to reset it."
           />
           <Item
             question="How do I change the time frame from the keyboard?"

@@ -279,6 +279,8 @@ interface UiStoreState {
   syncedCrosshair: SyncedCrosshair | null;
   setSyncedCrosshair: (crosshair: SyncedCrosshair | null) => void;
   activeDrawingTool: DrawingTool;
+  /** UX-16: cursor or crosshair, whichever was used last. The chart goes back to it after a drawing. */
+  pointerTool: 'cursor' | 'crosshair';
   magnetEnabled: boolean;
   favoriteDrawingTools: DrawingTool[];
   favoriteToolbarVisible: boolean;
@@ -371,6 +373,8 @@ interface UiStoreState {
   setCommandPaletteOpen: (open: boolean, mode?: 'all' | 'symbol') => void;
   toggleCommandPalette: (mode?: 'all' | 'symbol') => void;
   setDrawingTool: (tool: DrawingTool) => void;
+  /** Puts a drawing tool down, back to the cursor or the crosshair. */
+  releaseDrawingTool: () => void;
   setMagnetEnabled: (enabled: boolean) => void;
   toggleMagnet: () => void;
   openDrawingProperties: (drawingId: string | null) => void;
@@ -465,6 +469,7 @@ export const useUiStore = create<UiStoreState>((set, get) => ({
   syncedCrosshair: null,
   setSyncedCrosshair: (crosshair) => set({ syncedCrosshair: crosshair }),
   activeDrawingTool: 'cursor',
+  pointerTool: 'cursor',
   magnetEnabled: readStoredMagnetEnabled(),
   toggleSidebar: () =>
     set((state) => ({ uiFlags: { ...state.uiFlags, sidebarVisible: !state.uiFlags.sidebarVisible } })),
@@ -701,8 +706,10 @@ export const useUiStore = create<UiStoreState>((set, get) => ({
   setDrawingTool: (tool) =>
     set({
       activeDrawingTool: tool,
+      ...(tool === 'cursor' || tool === 'crosshair' ? { pointerTool: tool } : {}),
       drawingPropertiesDrawingId: null,
     }),
+  releaseDrawingTool: () => get().setDrawingTool(get().pointerTool),
   setMagnetEnabled: (enabled) => {
     writeStoredMagnetEnabled(enabled);
     set({ magnetEnabled: enabled });
@@ -746,10 +753,10 @@ export const useUiStore = create<UiStoreState>((set, get) => ({
     }),
   closeDrawingProperties: () => set({ drawingPropertiesDrawingId: null }),
   resetDrawingInteraction: () =>
-    set({
-      activeDrawingTool: 'cursor',
+    set((state) => ({
+      activeDrawingTool: state.pointerTool,
       drawingPropertiesDrawingId: null,
-    }),
+    })),
 }));
 
 export function getUiStoreState(): UiStoreState {

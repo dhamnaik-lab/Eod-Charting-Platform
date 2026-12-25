@@ -30,7 +30,17 @@ On the branch `claude/audit-steps-6-14`, on top of [PR #392](https://github.com/
 - Warning text in the light themes is darker (`#92400e`). It had a contrast of 4.1 to 4.5 on the darkest panel and has at least 5.7 now.
 - Settings > Chart Colors has "Use Blue and Orange Candles". The colors of today stay the default.
 - Drawn icons in the color of the text replace the emoji in Ctrl+K, for minimized windows, in the Scanner presets and on the notification bell. An emoji named by a plugin is drawn too when it is known.
-- Classic Light was merged into Classic Light Refined, which has the same chart colors. A profile on Classic Light, and System on a light PC, get the refined one.
+- Classic Light was merged into Classic Light Refined. Step 15 below then left one light theme.
+
+## Four more changes, asked for by the owner on 26 December 2026
+
+**15. One light theme.** Deep Light stays, with its colors, and is called "Light". Its ID in saved settings is still `deep-light`. Whoever used Classic Light or Classic Light Refined gets it, and so does System on a light PC. The special sidebar buttons of Classic Light Refined went with that theme.
+
+**16. Tool dock.** Each of the 55 tools has a drawn icon of 18 px (`DrawingToolIcon.tsx`). 45 were typed characters of 13 px, and Pitchfork and Pitchfan both read "PF". The buttons keep their size. The favorites toolbar and the tool lists show the same icons.
+
+One button holds cursor and crosshair. They differ only in the guide lines, and `X` and `C` work as before. After a drawing, or a change of symbol, the chart goes back to the one used last, where it went to the cursor. Esc puts a tool down first, and turns the crosshair off when no tool is picked. A text can be edited with a double-click in crosshair mode too.
+
+**17. The wheel over a price scale does nothing**, on the price pane and on indicators. Hold and drag stretches a scale, and a double-click resets it, as before. The wheel over the chart still zooms.
 
 ## Decisions taken
 
@@ -51,9 +61,10 @@ The audit left these open. Each keeps today's behavior as the default.
 ## Files
 
 - New in Rust: `src-tauri-shell/src/database/eod_data/latest_closes.rs`. Changed: `eod_data.rs`, `database.rs`, `main.rs`.
-- New in TypeScript: `src/components/` `LiveWindow`, `IntradayAlertsView`, `ChartDateBar`, `TypedTimeframeBox`, `common/LineIcon`; `src/features/charts/` `chartArrangement`, `chartDateNavigation`, `typedTimeframe`, `openInNewTab`, `showIntradayMatch`; `src/features/app/chartArrangementActions.ts`; `src/features/watchlists/watchlistCloses.ts`; `src/store/windowPlaces.ts`.
-- Removed: the theme `classic-light` from `themePalettes.json`, `theme-boot.js` and `index.html`.
-- Tests: new files for UX-06 to UX-14. Tests that pinned a list or a place that changed on purpose were updated: the presets, the theme IDs, the close button of tabs, the target of "Show alerts" and the entry of the live feed.
+- New in TypeScript: `src/components/` `LiveWindow`, `IntradayAlertsView`, `ChartDateBar`, `TypedTimeframeBox`, `common/LineIcon`, `DrawingToolIcon`; `src/features/charts/` `chartArrangement`, `chartDateNavigation`, `typedTimeframe`, `openInNewTab`, `showIntradayMatch`; `src/features/app/chartArrangementActions.ts`; `src/features/watchlists/watchlistCloses.ts`; `src/store/windowPlaces.ts`.
+- Removed: the themes `classic-light` and `classic-light-refined` from `themePalettes.json`, `theme-boot.js` and `index.html`.
+- Changed for steps 15 to 17: `ChartToolDock`, `FavoriteToolsToolbar`, `Sidebar`, `ChartCanvas`, `uiStore`, `ChartWheelInput`, `ChartEngine`, `themeService`, `global.css`.
+- Tests: new files for UX-06 to UX-16. Tests that pinned a list or a place that changed on purpose were updated: the presets, the theme IDs, the close button of tabs, the target of "Show alerts" and the entry of the live feed.
 
 No backup under `backups/` was made: the change was written in a fresh clone on Linux, and the branch holds the state before it.
 
@@ -74,4 +85,7 @@ The packages of the project were not installed where this was written. The typec
 9. **Tabs:** drag a tab, close one with the middle button. Move and resize the Scanner, close the application, start it and open the Scanner again.
 10. **Results:** in the Scanner press "New tab" on a result. In Market Movers click a row, then Ctrl+click one.
 11. **Menus:** open Draw with the trendline picked. Expect a tick and the keys on the right.
-12. **Themes:** look at each light theme, and at Settings > Chart Colors > Use Blue and Orange Candles, then Reset to Theme.
+12. **Themes:** look at Light, and at Settings > Chart Colors > Use Blue and Orange Candles, then Reset to Theme.
+13. **One light theme:** open the theme menu. Expect one light theme, "Light". If a Classic Light was in use before the update, expect Light on the first start.
+14. **Tool dock:** look at each icon, in the dock, in the lists behind the corners and in the favorites toolbar. Draw with the crosshair on. Expect the crosshair again after the drawing.
+15. **Price scale:** turn the wheel over the price scale and over an indicator's scale. Expect no change. Hold and drag both, then double-click them.

@@ -250,6 +250,7 @@ export function ChartCanvas({
   const chartScreenshotRequest = useUiStore((state) => state.chartScreenshotRequest);
   const showPriceSummary = useUiStore((state) => state.uiFlags.ohlcvBarVisible);
   const setDrawingTool = useUiStore((state) => state.setDrawingTool);
+  const releaseDrawingTool = useUiStore((state) => state.releaseDrawingTool);
   const selectDrawing = useChartStore((state) => state.selectDrawing);
   const drawingPropertiesDrawingId = useUiStore((state) => state.drawingPropertiesDrawingId);
   const openDrawingPropertiesRequest = useUiStore((state) => state.openDrawingProperties);
@@ -644,7 +645,7 @@ export function ChartCanvas({
       addDrawings(keptDrawings, tabId ?? undefined, { label: `keep ${episode.scannerName}` });
       const primary = keptDrawings.find((drawing) => drawing.kind !== 'text') ?? keptDrawings[0];
       selectDrawing(primary.id, tabId ?? undefined);
-      setDrawingTool('cursor');
+      releaseDrawingTool();
       const activeIndex =
         activeExplorerIndex >= 0 && activeExplorerIndex < explorerEpisodes.length
           ? activeExplorerIndex
@@ -667,7 +668,7 @@ export function ChartCanvas({
       scannerChartOverlay,
       scannerOverlayPalette,
       selectDrawing,
-      setDrawingTool,
+      releaseDrawingTool,
       tabId,
     ],
   );
@@ -1096,7 +1097,8 @@ export function ChartCanvas({
   latestBarsRef.current = bars;
 
   const togglePrimaryDrawingTool = (tool: Extract<DrawingTool, 'hline' | 'vline' | 'trendline'>) => {
-    setDrawingTool(activeDrawingTool === tool ? 'cursor' : tool);
+    if (activeDrawingTool === tool) releaseDrawingTool();
+    else setDrawingTool(tool);
     clearTransientDrawingUi();
   };
 
@@ -1177,7 +1179,7 @@ export function ChartCanvas({
           tabId ?? undefined,
           event.drawing.kind === 'text' ? { mergeKey: newTextStepKey(event.drawing.id) } : undefined,
         );
-        setDrawingTool('cursor');
+        releaseDrawingTool();
         if (event.drawing.kind === 'text') {
           const pointer = latestChartPointerRef.current ?? { x: 12, y: 28 };
           selectDrawing(event.drawing.id, tabId ?? undefined);
@@ -1249,7 +1251,7 @@ export function ChartCanvas({
       engineRef.current = null;
       setDisplayEngine(null);
     };
-  }, [addDrawing, scrollToViewportStart, selectDrawing, selectScannerPatternMapEntry, setDrawingTool, setHoverBar, setPaneScaleOverride, showScannerChartOverlay, syncViewport, tabId, updateDrawing]);
+  }, [addDrawing, scrollToViewportStart, selectDrawing, selectScannerPatternMapEntry, releaseDrawingTool, setHoverBar, setPaneScaleOverride, showScannerChartOverlay, syncViewport, tabId, updateDrawing]);
 
   useEffect(() => {
     const engine = engineRef.current;
@@ -1375,7 +1377,7 @@ export function ChartCanvas({
     promotedScannerOverlayIdRef.current = scannerChartOverlay.id;
     addDrawings(editableDrawings, undefined, { label: `add ${scannerChartOverlay.scannerName}` });
     selectDrawing(editableDrawings.find((drawing) => drawing.kind === 'rect')?.id ?? editableDrawings[0].id);
-    setDrawingTool('cursor');
+    releaseDrawingTool();
     clearScannerChartOverlay();
     addToast(`${scannerChartOverlay.scannerName} added as editable drawings.`, 'success', 'Scanner');
   }, [
@@ -1387,7 +1389,7 @@ export function ChartCanvas({
     instrument,
     scannerChartOverlay,
     selectDrawing,
-    setDrawingTool,
+    releaseDrawingTool,
     tabId,
   ]);
 
@@ -2006,7 +2008,9 @@ export function ChartCanvas({
         if (autoDrawPreviewForTab && (activeDrawingTool === 'cursor' || activeDrawingTool === 'crosshair')) {
           clearAutoDrawPreview();
         }
-        setDrawingTool('cursor');
+        // From a drawing tool back to the cursor or the crosshair; from the crosshair to the cursor.
+        if (activeDrawingTool === 'crosshair') setDrawingTool('cursor');
+        else releaseDrawingTool();
         clearTransientDrawingUi();
         return;
       }
@@ -2019,6 +2023,7 @@ export function ChartCanvas({
       takeTypedTimeframe,
       setTimeframe,
       activeDrawingTool,
+      releaseDrawingTool,
       setDrawingTool,
       clearTransientDrawingUi,
       togglePrimaryDrawingTool,
@@ -2103,7 +2108,7 @@ export function ChartCanvas({
 
           setChartContextMenu(null);
           selectDrawing(drawing.id);
-          setDrawingTool('cursor');
+          releaseDrawingTool();
           setDrawingContextMenu({
             drawingId: drawing.id,
             x: Math.min(event.clientX - rect.left, Math.max(rect.width - 150, 8)),
@@ -2142,7 +2147,7 @@ export function ChartCanvas({
           if (isChartExternalOrDialogEvent(event.target, event.currentTarget)) {
             return;
           }
-          if (activeDrawingTool !== 'cursor') {
+          if (activeDrawingTool !== 'cursor' && activeDrawingTool !== 'crosshair') {
             return;
           }
           const rect = chartViewportRef.current?.getBoundingClientRect();

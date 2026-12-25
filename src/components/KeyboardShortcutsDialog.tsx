@@ -49,7 +49,7 @@ const CHART_SHORTCUTS: ShortcutItem[] = [
   },
   {
     keys: 'X',
-    action: 'Toggle Crosshair',
+    action: 'Crosshair on or off',
     note: 'Requires chart focus.',
   },
   {
@@ -114,7 +114,7 @@ const CHART_SHORTCUTS: ShortcutItem[] = [
   },
   {
     keys: 'Esc',
-    action: 'Cancel drawing mode and return to Cursor',
+    action: 'Stop drawing, back to the cursor or crosshair used last',
     note: 'Requires chart focus.',
   },
 ];

@@ -15,12 +15,11 @@
 (function () {
   try {
     var stored = window.localStorage.getItem('eod.appTheme');
-    // Classic Light was merged into Classic Light Refined.
-    if (stored === 'classic-light') stored = 'classic-light-refined';
+    // There is one light theme now.
+    if (stored === 'classic-light' || stored === 'classic-light-refined') stored = 'deep-light';
     var known = [
       'midnight-slate-pro',
       'amoled-black',
-      'classic-light-refined',
       'deep-light',
       'refinitiv-dark',
       'tos-charcoal'
@@ -29,7 +28,7 @@
       var prefersDark = window.matchMedia('(prefers-color-scheme: dark)').matches;
       document.documentElement.setAttribute(
         'data-theme',
-        prefersDark ? 'midnight-slate-pro' : 'classic-light-refined'
+        prefersDark ? 'midnight-slate-pro' : 'deep-light'
       );
       return;
     }

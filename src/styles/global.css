@@ -518,17 +518,6 @@ button:disabled {
   background-color: var(--control-bg-hover);
 }
 
-/* Refined-only sidebar hover and keyboard focus. Base geometry remains unchanged. */
-html[data-theme="classic-light-refined"] aside button.eod-refined-sidebar-control:hover:not(:disabled) {
-  --eod-refined-sidebar-idle-bg: var(--control-bg-hover);
-}
-
-html[data-theme="classic-light-refined"] aside button:focus-visible {
-  outline: 2px solid var(--focus-ring, var(--accent)) !important;
-  outline-offset: 1px;
-  box-shadow: 0 0 0 2px rgba(255, 255, 255, 0.9) !important;
-}
-
 /* Chart overlay indicator legend actions: hidden until row hover or keyboard focus-visible. */
 .price-legend-item .price-legend-actions {
   opacity: 0;

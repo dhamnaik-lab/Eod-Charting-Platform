@@ -44,10 +44,13 @@ export const SYSTEM_PREFERS_LIGHT_THEME = paletteData.systemThemeMap.light as Ap
 export const APP_THEME_STORAGE_KEY = 'eod.appTheme';
 
 /**
- * UX-14: Classic Light and Classic Light Refined drew the same chart with slightly other panels. The
- * refined one stayed, and whoever used the older one gets it. Keep `public/theme-boot.js` in step.
+ * UX-15: there is one light theme, Light, which was called Deep Light. Whoever used another light
+ * theme gets it. Keep `public/theme-boot.js` in step.
  */
-const RETIRED_THEME_IDS: Readonly<Record<string, AppThemeId>> = { 'classic-light': 'classic-light-refined' };
+const RETIRED_THEME_IDS: Readonly<Record<string, AppThemeId>> = {
+  'classic-light': 'deep-light',
+  'classic-light-refined': 'deep-light',
+};
 
 export function normalizeAppThemeId(value: string | null | undefined): AppThemeId {
   if (value && Object.prototype.hasOwnProperty.call(RETIRED_THEME_IDS, value)) return RETIRED_THEME_IDS[value];

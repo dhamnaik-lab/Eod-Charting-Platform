@@ -1042,34 +1042,9 @@ export class ChartEngine {
       }
 
       const action = classifyChartWheelAction(event, rect.height, {
-        isInAxis: pointerState.isInAxis && pointerState.isInPlot,
+        isInAxis: pointerState.isInAxis,
       });
       if (action.kind === 'none') {
-        return;
-      }
-
-      if (action.kind === 'axis-scale') {
-        if (this.canAdjustPaneScale(pointerState.renderState, pointerState.pane.id)) {
-          const currentRange = this.getPaneVisibleRange(pointerState.renderState, pointerState.pane.id);
-          if (currentRange) {
-            const nextRange = this.scaleRangeAroundRatio(
-              currentRange,
-              this.getPaneScaleAnchorRatio(
-                pointerState.localY,
-                pointerState.pane.plotHeight,
-                pointerState.pane.id === 'price' && this.invertPriceScale,
-              ),
-              action.scaleFactor,
-              pointerState.pane.id === 'price' && this.logScale,
-            );
-            this.paneScaleOverrides = {
-              ...this.paneScaleOverrides,
-              [pointerState.pane.id]: nextRange,
-            };
-            this.emit({ type: 'paneScaleChange', paneId: pointerState.pane.id, paneScaleRange: nextRange });
-            this.markDirty();
-          }
-        }
         return;
       }
 

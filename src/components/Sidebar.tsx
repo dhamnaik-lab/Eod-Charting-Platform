@@ -250,7 +250,6 @@ export function Sidebar({ width, collapsed, pinned, onToggleCollapse, onTogglePi
   const createChartTab = useChartStore((state) => state.createChartTab);
   const addToWatchlist = useChartStore((state) => state.addToWatchlist);
   const openQuoteEditor = useUiStore((state) => state.openQuoteEditor);
-  const isClassicLightRefined = useUiStore((state) => state.currentTheme === 'classic-light-refined');
   const windows = useWindowStore((state) => state.windows);
   const unminimizeWindow = useWindowStore((state) => state.unminimizeWindow);
   const focusWindow = useWindowStore((state) => state.focusWindow);
@@ -1410,8 +1409,8 @@ export function Sidebar({ width, collapsed, pinned, onToggleCollapse, onTogglePi
       >
         <button
           type="button"
-          className={isClassicLightRefined ? 'eod-rail-btn eod-refined-sidebar-control' : 'eod-rail-btn'}
-          style={isClassicLightRefined ? refinedSidebarControlStyle(collapseButtonStyle()) : collapseButtonStyle()}
+          className="eod-rail-btn"
+          style={collapseButtonStyle()}
           onClick={onToggleCollapse}
           title={collapsed ? 'Show sidebar' : 'Hide sidebar'}
           aria-label={collapsed ? 'Show sidebar' : 'Hide sidebar'}
@@ -1424,8 +1423,8 @@ export function Sidebar({ width, collapsed, pinned, onToggleCollapse, onTogglePi
           <button
             key={panel.id}
             type="button"
-            className={isClassicLightRefined ? 'eod-rail-btn eod-refined-sidebar-control' : 'eod-rail-btn'}
-            style={isClassicLightRefined ? refinedSidebarControlStyle(railButtonStyle(activePanel === panel.id), activePanel === panel.id) : railButtonStyle(activePanel === panel.id)}
+            className="eod-rail-btn"
+            style={railButtonStyle(activePanel === panel.id)}
             data-active={activePanel === panel.id ? 'true' : undefined}
             aria-pressed={activePanel === panel.id}
             aria-label={panel.label}
@@ -1448,8 +1447,7 @@ export function Sidebar({ width, collapsed, pinned, onToggleCollapse, onTogglePi
               <button
                 key={w.id}
                 type="button"
-                className={isClassicLightRefined ? 'eod-refined-sidebar-control' : undefined}
-                style={isClassicLightRefined ? refinedSidebarControlStyle(minimizedRailBadgeStyle) : minimizedRailBadgeStyle}
+                style={minimizedRailBadgeStyle}
                 onClick={() => {
                   unminimizeWindow(w.id);
                   focusWindow(w.id);
@@ -1482,8 +1480,7 @@ export function Sidebar({ width, collapsed, pinned, onToggleCollapse, onTogglePi
             {activePanel === 'symbols' ? (
               <button
                 type="button"
-                className={isClassicLightRefined ? 'eod-refined-sidebar-control' : undefined}
-                style={isClassicLightRefined ? refinedSidebarControlStyle(headerIconButtonStyle(seriesSettingsOpen), seriesSettingsOpen) : headerIconButtonStyle(seriesSettingsOpen)}
+                style={headerIconButtonStyle(seriesSettingsOpen)}
                 onClick={openSeriesSettings}
                 title="Symbol series settings"
                 aria-label="Symbol series settings"
@@ -1497,8 +1494,7 @@ export function Sidebar({ width, collapsed, pinned, onToggleCollapse, onTogglePi
             ) : null}
             <button
               type="button"
-              className={isClassicLightRefined ? 'eod-refined-sidebar-control' : undefined}
-              style={isClassicLightRefined ? refinedSidebarControlStyle(pinButtonStyle(pinned), pinned) : pinButtonStyle(pinned)}
+              style={pinButtonStyle(pinned)}
               onClick={onTogglePin}
               title={pinned ? 'Switch sidebar to click-to-hide mode' : 'Pin sidebar open'}
             >
@@ -1515,8 +1511,7 @@ export function Sidebar({ width, collapsed, pinned, onToggleCollapse, onTogglePi
                   <button
                     key={option.value}
                     type="button"
-                    className={isClassicLightRefined ? 'eod-refined-sidebar-control' : undefined}
-                    style={isClassicLightRefined ? refinedSidebarControlStyle(exchangeSegmentButtonStyle(active), active) : exchangeSegmentButtonStyle(active)}
+                    style={exchangeSegmentButtonStyle(active)}
                     onClick={() => {
                       setSymbolExchangeFilter(option.value);
                       setSeriesFilterOpen(false);
@@ -1938,8 +1933,7 @@ export function Sidebar({ width, collapsed, pinned, onToggleCollapse, onTogglePi
               <div style={watchlistToolbarStyle}>
                 <button
                   type="button"
-                  className={isClassicLightRefined ? 'eod-refined-sidebar-control' : undefined}
-                  style={isClassicLightRefined ? refinedSidebarControlStyle(actionButtonStyle(hasActiveDatabase, false)) : actionButtonStyle(hasActiveDatabase, false)}
+                  style={actionButtonStyle(hasActiveDatabase, false)}
                   title={hasActiveDatabase ? 'Create a new watchlist' : 'Open a database to create a watchlist'}
                   onClick={() => {
                     if (!hasActiveDatabase) {
@@ -1953,8 +1947,7 @@ export function Sidebar({ width, collapsed, pinned, onToggleCollapse, onTogglePi
                 </button>
                 <button
                   type="button"
-                  className={isClassicLightRefined ? 'eod-refined-sidebar-control' : undefined}
-                  style={isClassicLightRefined ? refinedSidebarControlStyle(actionButtonStyle(providerActive && hasActiveDatabase && selectedSourceLinkedWatchlist, true), providerActive && hasActiveDatabase && selectedSourceLinkedWatchlist) : actionButtonStyle(providerActive && hasActiveDatabase && selectedSourceLinkedWatchlist, true)}
+                  style={actionButtonStyle(providerActive && hasActiveDatabase && selectedSourceLinkedWatchlist, true)}
                   title={
                     !providerActive ? 'India Bhavcopy provider unavailable' : selectedSourceLinkedWatchlist
                       ? `Update ${selectedWatchlist?.name ?? 'watchlist'} from source${lastSyncedDisplay ? ` (Last synced: ${lastSyncedDisplay})` : ''}`
@@ -1983,8 +1976,7 @@ export function Sidebar({ width, collapsed, pinned, onToggleCollapse, onTogglePi
                 </button>
                 <button
                   type="button"
-                  className={isClassicLightRefined ? 'eod-refined-sidebar-control' : undefined}
-                  style={isClassicLightRefined ? refinedSidebarControlStyle(actionButtonStyle(Boolean(selectedWatchlistItems.length), watchlistSortOrder !== 'default'), watchlistSortOrder !== 'default') : actionButtonStyle(Boolean(selectedWatchlistItems.length), watchlistSortOrder !== 'default')}
+                  style={actionButtonStyle(Boolean(selectedWatchlistItems.length), watchlistSortOrder !== 'default')}
                   title={watchlistSortOrder === 'default' ? 'Sort symbols A-Z' : watchlistSortOrder === 'asc' ? 'Sort symbols Z-A' : 'Reset to default order'}
                   onClick={() => setWatchlistSortOrder((prev) => (prev === 'default' ? 'asc' : prev === 'asc' ? 'desc' : 'default'))}
                   disabled={!selectedWatchlistItems.length}
@@ -2920,17 +2912,6 @@ const minimizedBadgeDotStyle: React.CSSProperties = {
   borderRadius: '50%',
   backgroundColor: 'var(--accent)',
 };
-
-/** Only the optional Refined theme uses this presentation wrapper. */
-function refinedSidebarControlStyle(base: React.CSSProperties, active = false): React.CSSProperties {
-  return {
-    ...base,
-    border: '1px solid transparent',
-    borderLeft: active ? '2px solid var(--accent)' : '1px solid transparent',
-    background: active ? 'var(--accent-soft)' : 'var(--eod-refined-sidebar-idle-bg, transparent)',
-    borderRadius: 4,
-  };
-}
 
 function SidebarRailIcon({ panel }: { panel: SidebarPanel }) {
   const common = { stroke: 'currentColor', strokeWidth: 1.4, strokeLinecap: 'round' as const, strokeLinejoin: 'round' as const, fill: 'none' };
