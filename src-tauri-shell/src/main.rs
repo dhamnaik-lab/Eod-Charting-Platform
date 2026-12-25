@@ -6,8 +6,8 @@ use eod_charting_platform_shell::wp02_acceptance;
 #[allow(unused_imports)]
 use eod_charting_platform_shell::*;
 use eod_charting_platform_shell::{
-    app_profile, brokers, database, http_transport, imports, india_plugins, native_scanner,
-    plugin_data, plugin_host, runtime,
+    app_profile, backtester, brokers, database, http_transport, imports, india_plugins,
+    native_scanner, plugin_data, plugin_host, runtime,
 };
 
 use app_profile::*;
@@ -1515,6 +1515,7 @@ fn main() {
         // NS-03: the native scan registry and its database-use permit. Native scanning
         // stays opt-in; registering the state does not activate any UI path.
         .manage(native_scanner::ipc::NativeScanState::default())
+        .manage(backtester::job::BacktestState::default())
         .manage(native_scanner::numeric_history::NumericHistoryState::default())
         .setup(|app| {
             let handle = app.handle().clone();
@@ -1979,6 +1980,10 @@ fn main() {
             native_scanner::ipc::start_native_eod_scan,
             native_scanner::ipc::cancel_native_eod_scan,
             native_scanner::ipc::native_scanner_capabilities,
+            backtester::ipc::start_backtest,
+            backtester::ipc::cancel_backtest,
+            backtester::ipc::backtest_capabilities,
+            backtester::ipc::page_backtest_trades,
             native_scanner::numeric_history::native_numeric_history_capability_v2,
             native_scanner::numeric_history::start_native_numeric_history_v2,
             native_scanner::numeric_history::page_native_numeric_history_v2,
