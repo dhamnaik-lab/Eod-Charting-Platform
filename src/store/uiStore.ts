@@ -117,6 +117,7 @@ export type SettingsDialogSection =
   | 'database-defaults'
   | 'chart-colors'
   | 'plugins'
+  | 'brokers'
   | 'maintenance';
 
 export interface SyncedCrosshair extends CrosshairTime {

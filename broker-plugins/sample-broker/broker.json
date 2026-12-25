@@ -1,7 +1,7 @@
 {
   "id": "sample",
   "name": "Sample broker (made-up prices)",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "publisher": "EOD Charting Platform",
   "contractVersion": 1,
   "program": {

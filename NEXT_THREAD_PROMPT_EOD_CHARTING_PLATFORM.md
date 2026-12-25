@@ -21,16 +21,17 @@
 
 - **Completed:** [design](docs/plans/2026-12-25_IST_BROKER_SECTION_DESIGN.md) approved. Step 1, Scanner and Gann built in ([change record](docs/changes/2026-12-25_IST_BUILTIN_SCANNER_GANN_AND_CORE_BOUNDARY.md)), merged in [PR #368](https://github.com/dhamnaik-lab/Eod-Charting-Platform/pull/368); its five checks in the application pass.
 - **Completed:** step 2, broker plugins and a sample broker with made-up prices ([change record](docs/changes/2026-12-25_IST_BROKER_PLUGIN_SYSTEM.md)), in [PR #377](https://github.com/dhamnaik-lab/Eod-Charting-Platform/pull/377). All GitHub checks pass; not merged when this was written. No rebuild is needed.
+- **Completed:** step 3, **Settings > Brokers**, the login form and the encrypted login ([change record](docs/changes/2026-12-25_IST_BROKER_SETTINGS_AND_LOGIN.md)), written on the branch `claude/broker-step3-settings-login-d5f42d` on top of step 2. Automated tests pass; no pull request yet, and not tested in the application.
 - **Running:** nothing.
 - **Next:**
-  1. The merge of PR #377 on the owner's word.
-  2. Step 3: **Settings > Brokers**, the login form and the encrypted login (sections 4, 5, 7 and 12 of the design). It connects `src-tauri-shell` with `crates/eod-broker-host`, which nothing uses yet:
-     - the list, **Add broker plugin…** with the approval window, the switches, **Remove…**, and Log in, Log out and Forget login. Changes apply at once.
-     - logins encrypted for the Windows user, one file for each broker. On Linux and macOS a login is not saved.
-     - Trading API shown, off and locked. **Use for live prices**, **Connect** and the watchlist come with step 4.
-     - brokers end when the section or the app is closed. Nothing starts by itself.
-     - test with `scripts/Build-EOD-BrokerPlugin.ps1 -Name sample-broker`. The owner rebuilds the app for this step.
-  3. Then step 4: broker prices into the live feed.
+  1. The merge of PR #377, then the pull request of step 3, each on the owner's word.
+  2. A rebuild by the owner, and the nine checks in the change record of step 3.
+  3. Step 4: broker prices into the live feed (sections 5, 6, 8 and 12 of the design), tested with the sample broker:
+     - **Connect** and **Disconnect**, the choice of one watchlist, **Use for live prices**, and the status.
+     - a small adapter between `crates/eod-broker-host` and the live feed in `src-tauri-shell/src/database/live_feed_command.rs`. One feed runs at a time; a replay and a broker never together.
+     - `BrokerDesk` runs a program only during a login today. Connect needs one that goes on, with the saved login. A broker that keeps nothing has to log in first, and new keys of a connected broker have to be saved.
+     - connecting again after 5, 15, 30 and 60 seconds, and stopping after 5 failures within 10 minutes.
+     - a measurement with 500 and 2,000 symbols.
 
 ## Scanner: candle and signal rules on intraday bars (part 7c) — 25 December 2026 IST
 

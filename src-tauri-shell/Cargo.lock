@@ -1017,12 +1017,24 @@ dependencies = [
 ]
 
 [[package]]
+name = "eod-broker-host"
+version = "0.1.0"
+dependencies = [
+ "eod-plugin-sdk",
+ "serde",
+ "serde_json",
+ "sha2",
+ "windows",
+]
+
+[[package]]
 name = "eod-charting-platform-shell"
 version = "0.1.0"
 dependencies = [
  "base64 0.22.1",
  "chrono",
  "csv",
+ "eod-broker-host",
  "eod-plugin-india-bhavcopy",
  "eod-plugin-india-ca",
  "eod-plugin-sdk",

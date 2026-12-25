@@ -498,6 +498,10 @@ impl HostMessageV1 {
 )]
 pub enum BrokerMessageV1 {
     Ready(BrokerReadyV1),
+    /// The answer to a login and to [`HostMessageV1::Logout`], after every
+    /// [`Self::SaveSecret`] and [`Self::DeleteSecret`] that belongs to it: the
+    /// app may end the program right after it. `problem` never repeats what
+    /// the user typed.
     LoginState {
         logged_in: bool,
         #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -511,7 +515,11 @@ pub enum BrokerMessageV1 {
         fields: Vec<BrokerLoginFieldV1>,
     },
     /// Open the broker's login page. The app waits until the browser comes
-    /// back to `return_to`, an address on this PC.
+    /// back to `return_to`, an address on this PC such as
+    /// `http://127.0.0.1:4711/back`: `http`, one of `127.0.0.1`, `localhost`
+    /// and `[::1]`, and no `?`. The page itself has to be `https`, or on this
+    /// PC. Any page in the browser could call `return_to`, so the program has
+    /// to check that the answer belongs to its own question.
     OpenBrowser {
         request_id: u64,
         address: BrokerSecretV1,

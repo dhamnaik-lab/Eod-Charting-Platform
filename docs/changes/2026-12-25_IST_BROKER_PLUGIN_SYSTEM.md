@@ -2,7 +2,7 @@
 
 Step 2 of the [Broker design](../plans/2026-12-25_IST_BROKER_SECTION_DESIGN.md), on the owner's word. On the branch `claude/broker-step2-plugin-system`, in [PR #377](https://github.com/dhamnaik-lab/Eod-Charting-Platform/pull/377), not merged when this was written. Rust only.
 
-**Nothing in the app uses it yet.** There is no new screen, no menu and no command. The page **Settings > Brokers** is step 3. No real broker is connected.
+**Nothing in the app used it when this was written.** The page **Settings > Brokers** came with [step 3](2026-12-25_IST_BROKER_SETTINGS_AND_LOGIN.md). No real broker is connected.
 
 ## What it is
 

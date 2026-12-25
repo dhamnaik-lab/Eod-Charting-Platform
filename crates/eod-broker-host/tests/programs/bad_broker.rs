@@ -6,6 +6,64 @@ use std::time::Duration;
 
 const READY: &str = r#"{"type":"ready","contractVersion":1,"maxSymbols":10,"heartbeatMs":1000,"utcOffsetMinutes":0,"timePrecisionUs":1000000,"volume":"none"}"#;
 
+/// The same with a login of one secret field.
+fn ready_with_login() -> String {
+    let fields = r#""loginFields":[{"name":"pin","label":"PIN","secret":true}],"maxSymbols""#;
+    READY.replace("\"maxSymbols\"", fields)
+}
+
+/// The value of the first `"name":"…"` in a line.
+fn value<'a>(line: &'a str, name: &str) -> &'a str {
+    line.split(&format!("\"{name}\":\""))
+        .nth(1)
+        .and_then(|rest| rest.split('"').next())
+        .unwrap_or("nothing")
+}
+
+/// Answers logins in a wrong or careless way.
+fn log_in_badly(mode: &str) {
+    say(&ready_with_login());
+    for line in stdin().lock().lines() {
+        let line = line.unwrap_or_default();
+        if line.contains("\"stop\"") {
+            return;
+        }
+        if !line.contains("\"login\"") {
+            continue;
+        }
+        let pin = value(&line, "pin");
+        match mode {
+            "login: silent" => {}
+            "login: crash" => {
+                say(&format!(
+                    r#"{{"type":"log","level":"error","message":"no luck with {pin}"}}"#
+                ));
+                std::process::exit(3);
+            }
+            "login: repeats the pin" => {
+                say(&format!("{pin} is no message"));
+                say(&format!(
+                    r#"{{"type":"log","level":"info","message":"started with {} arguments, got {pin}"}}"#,
+                    std::env::args().count() - 1
+                ));
+                say(&format!(
+                    r#"{{"type":"saveSecret","name":"key","value":"kept-{pin}"}}"#
+                ));
+                say(&format!(
+                    r#"{{"type":"loginState","loggedIn":false,"problem":"kept-{pin} and {pin} are wrong"}}"#
+                ));
+            }
+            // "login: opens …"
+            _ => {
+                let address = mode.trim_start_matches("login: opens ");
+                say(&format!(
+                    r#"{{"type":"openBrowser","requestId":1,"address":{address:?},"returnTo":"http://127.0.0.1:1/x"}}"#
+                ));
+            }
+        }
+    }
+}
+
 fn say(line: &str) -> bool {
     let mut out = stdout().lock();
     writeln!(out, "{line}").and_then(|()| out.flush()).is_ok()
@@ -35,6 +93,7 @@ fn main() {
             while stdout().write_all(&part).is_ok() {}
             return;
         }
+        _ if mode.starts_with("login: ") => return log_in_badly(mode),
         _ => {}
     }
     say("something that is no message");
