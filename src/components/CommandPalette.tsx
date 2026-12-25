@@ -15,6 +15,7 @@ import {
   parsePaletteQuery,
   pushRecentPaletteId,
   selectPaletteItems,
+  typedTimeframeFirst,
   type PaletteSourceItem,
 } from '@/features/app/commandPaletteSources';
 import { applyAutoTileLayout } from '@/features/app/chartLayoutPresetActions';
@@ -573,7 +574,7 @@ export function CommandPalette() {
     ? symbolResults
     : parsedQuery.prefix
       ? commands
-      : [...symbolResults, ...commands];
+      : typedTimeframeFirst(parsedQuery.term, symbolResults, commands);
 
   const handleSelect = (index: number) => {
     const selected = allResults[index];
