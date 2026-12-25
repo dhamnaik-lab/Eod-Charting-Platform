@@ -35,6 +35,7 @@ import {
   readWorkspaceLayoutSetting,
 } from '@/features/workspace/workspaceService';
 import { normalizeChartValueLabelSettings } from '@/engine/valueLabelSettings';
+import { normalizeTilePreset, type ChartTilePreset } from '@/features/charts/chartLayoutPresets';
 import { normalizeChartTimeframe } from '@/features/charts/chartTimeFrameMenu';
 import { getDrawingScopeKey, setScopedDrawings } from '@/features/charts/drawingScopeService';
 
@@ -94,6 +95,8 @@ export interface PersistedChartWorkspace {
   chartTabs: PersistedChartTab[];
   /** Workspace-owned mode; absent in legacy v1 workspaces. */
   layoutMode?: WorkspaceLayoutMode;
+  /** UX-06: the grid of a layout saved by name, such as 2x2. Absent in older ones and in the autosaved workspace. */
+  tilePreset?: ChartTilePreset;
 }
 
 export interface WorkspaceSheetLike {
@@ -137,6 +140,7 @@ export interface WorkspaceStateLike {
   chartTabs: WorkspaceChartTabLike[];
   activeChartTabId: string;
   workspaceLayoutMode?: WorkspaceLayoutMode;
+  tilePreset?: ChartTilePreset;
 }
 
 let droppedWorkspaceItemCount = 0;
@@ -291,6 +295,7 @@ export function serializeWorkspaceState(state: WorkspaceStateLike): PersistedCha
     activeChartTabId,
     chartTabs: state.chartTabs.map(serializePersistedChartTab),
     layoutMode: state.workspaceLayoutMode ?? state.chartTabs.find((tab) => tab.id === activeChartTabId)?.layoutMode ?? 'single',
+    ...(state.tilePreset ? { tilePreset: state.tilePreset } : {}),
   };
 }
 
@@ -615,6 +620,7 @@ export function parsePersistedWorkspace(rawValue: string | null): PersistedChart
       activeChartTabId,
       chartTabs,
       layoutMode: typeof parsed.layoutMode === 'string' ? normalizeLayoutMode(parsed.layoutMode) : undefined,
+      ...(typeof parsed.tilePreset === 'string' ? { tilePreset: normalizeTilePreset(parsed.tilePreset) } : {}),
     };
   } catch {
     return null;

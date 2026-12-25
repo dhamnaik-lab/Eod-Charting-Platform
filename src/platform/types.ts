@@ -168,6 +168,19 @@ export type {
   IntradayBarRebuildResult,
   IntradayStoredDataInput,
   IntradayStoredData,
+  BrokerFeedPhase,
+  BrokerFeedStatus,
+  BrokerLogOut,
+  BrokerLoginAnswer,
+  BrokerLoginField,
+  BrokerLoginKept,
+  BrokerLoginStep,
+  BrokerManifest,
+  BrokerOffer,
+  BrokerOverview,
+  BrokerReview,
+  BrokerRow,
+  BrokerWatchlistChoice,
   LiveFeedInput,
   LiveFeedOverview,
   LiveFeedState,
@@ -441,6 +454,22 @@ export type DesktopApi = Pick<
   | 'startLiveReplay'
   | 'stopLiveFeed'
   | 'saveWaitingLiveTicks'
+  | 'getBrokers'
+  | 'pickBrokerFolder'
+  | 'approveBroker'
+  | 'setBrokersOn'
+  | 'setBrokerEnabled'
+  | 'removeBroker'
+  | 'startBrokerLogin'
+  | 'answerBrokerLogin'
+  | 'waitForBrokerBrowser'
+  | 'endBrokerLogin'
+  | 'logOutBroker'
+  | 'forgetBrokerLogin'
+  | 'useBrokerForLivePrices'
+  | 'setBrokerWatchlist'
+  | 'connectBroker'
+  | 'disconnectBroker'
   | 'runIntradayScan'
   | 'cancelIntradayScan'
   | 'startLiveScan'
@@ -450,6 +479,7 @@ export type DesktopApi = Pick<
   | 'cancelIntradayCsvImport'
   | 'inspectImportFiles'
   | 'getDailyMarketSnapshot'
+  | 'getLatestCloses'
   | 'cancelDailyMarketSnapshot'
   | 'listQuotes'
   | 'listQuotesByDate'

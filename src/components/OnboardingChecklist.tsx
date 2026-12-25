@@ -56,9 +56,9 @@ export function OnboardingChecklist({ ready, autoShow }: OnboardingChecklistProp
   shownThisSessionRef.current = visible;
   if (!visible) return null;
 
-  const handleRun = (step: OnboardingStepDefinition) => {
-    if (step.command === 'symbol-search') openSymbolSearch();
-    else runAppCommand(step.command);
+  const handleRun = (command: string) => {
+    if (command === 'symbol-search') openSymbolSearch();
+    else runAppCommand(command);
   };
 
   const handleDismiss = () => {
@@ -79,7 +79,8 @@ export function OnboardingChecklist({ ready, autoShow }: OnboardingChecklistProp
 export interface OnboardingChecklistViewProps {
   steps: readonly OnboardingStepDefinition[];
   completed: readonly OnboardingStepId[];
-  onRun: (step: OnboardingStepDefinition) => void;
+  /** Runs the command of the button that was pressed. */
+  onRun: (command: string) => void;
   onDismiss: () => void;
 }
 
@@ -118,13 +119,20 @@ export function OnboardingChecklistView({ steps, completed, onRun, onDismiss }: 
                 </div>
                 <div style={stepDescriptionStyle}>{step.description}</div>
               </div>
-              <button
-                type="button"
-                style={isNext ? stepPrimaryButtonStyle : stepButtonStyle}
-                onClick={() => onRun(step)}
-              >
-                {step.actionLabel}
-              </button>
+              <div style={stepActionsStyle}>
+                <button
+                  type="button"
+                  style={isNext ? stepPrimaryButtonStyle : stepButtonStyle}
+                  onClick={() => onRun(step.command)}
+                >
+                  {step.actionLabel}
+                </button>
+                {step.secondAction ? (
+                  <button type="button" style={stepButtonStyle} onClick={() => onRun(step.secondAction!.command)}>
+                    {step.secondAction.label}
+                  </button>
+                ) : null}
+              </div>
             </li>
           );
         })}
@@ -211,6 +219,12 @@ const markDoneStyle: React.CSSProperties = {
 const stepTextStyle: React.CSSProperties = {
   flex: '1 1 auto',
   minWidth: 0,
+};
+
+const stepActionsStyle: React.CSSProperties = {
+  flex: '0 0 auto',
+  display: 'grid',
+  gap: 4,
 };
 
 const stepLabelStyle: React.CSSProperties = {

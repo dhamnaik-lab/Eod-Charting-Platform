@@ -1,3 +1,4 @@
+import { LineIcon } from '@/components/common/LineIcon';
 import { useEffect, useRef, useState } from 'react';
 import type { DrawingTool } from '@/engine/types';
 import { buildAppMenuBar } from '@/features/app/appMenuModel';
@@ -7,6 +8,7 @@ import {
   PALETTE_RECENT_STORAGE_KEY,
   buildIndicatorItems,
   buildThemeItems,
+  buildTimeframeItems,
   buildToolItems,
   flattenMenuCommands,
   paletteItemSuffix,
@@ -20,6 +22,7 @@ import { isEditableKeyboardTarget } from '@/features/app/editableKeyboardTarget'
 import { dispatchMenuCommand } from '@/features/app/menuCommandRouter';
 import { APP_THEME_OPTIONS, APP_THEME_SELECT_OPTIONS, type AppThemeSelectionId } from '@/features/app/themeService';
 import { useDialogFocus } from '@/features/app/useDialogFocus';
+import { readChartTimeframePreferences } from '@/features/charts/chartTimeFrameMenu';
 import { getUiPreferences, setUiPreferences } from '@/features/app/uiPreferences';
 import { INDICATOR_CATALOG } from '@/indicators/catalog';
 import { getDesktopApi, type InstrumentSummary } from '@/platform';
@@ -91,7 +94,7 @@ function buildExpandedPaletteItems(legacyNames: readonly string[]): PaletteActio
     pluginHost.listMenuContributions(),
   );
   const menuItems: PaletteActionItem[] = flattenMenuCommands(menus, {
-    excludeCommands: ['menu:addIndicator', 'menu:setDrawingTool'],
+    excludeCommands: ['menu:addIndicator', 'menu:setDrawingTool', 'menu:setTimeframe'],
     excludeLabels: legacyNames,
   }).map((item) => ({
     ...item,
@@ -103,6 +106,10 @@ function buildExpandedPaletteItems(legacyNames: readonly string[]): PaletteActio
           getActiveChartTab(state.chartTabs, state.activeChartTabId)?.selectedDrawingId ?? null,
       });
     },
+  }));
+  const timeframeItems: PaletteActionItem[] = buildTimeframeItems(readChartTimeframePreferences().custom).map((item) => ({
+    ...item,
+    run: () => useChartStore.getState().setTimeframe(item.timeframe),
   }));
   const indicatorItems: PaletteActionItem[] = buildIndicatorItems(INDICATOR_CATALOG).map((item) => ({
     ...item,
@@ -128,7 +135,7 @@ function buildExpandedPaletteItems(legacyNames: readonly string[]): PaletteActio
       },
     }),
   );
-  return [...menuItems, ...indicatorItems, ...toolItems, ...themeItems];
+  return [...menuItems, ...timeframeItems, ...indicatorItems, ...toolItems, ...themeItems];
 }
 
 // ---------------------------------------------------------------------------
@@ -145,38 +152,39 @@ interface PaletteCommand {
 }
 
 const PALETTE_COMMANDS: PaletteCommand[] = [
-  { name: 'Scanner Window',               category: 'Tools',       icon: '🔍', action: () => getUiStoreState().openScannerWindow() },
-  { name: 'Daily Scan',                   category: 'Tools',       icon: '📅', action: () => getUiStoreState().openScannerWindow('daily') },
-  { name: 'Alert Manager',                category: 'Tools',       icon: '🔔', action: () => getUiStoreState().openAlertManager() },
-  { name: 'Quote Editor',                 category: 'Data',        icon: '📝', action: () => getUiStoreState().openQuoteEditor() },
-  { name: 'Merge Symbols',                category: 'Data',        icon: '🔀', action: () => getUiStoreState().openMergeSymbols() },
-  { name: 'Import Data...',               category: 'Data',        icon: '📥', action: () => getUiStoreState().openImportDataDialog() },
-  { name: 'Intraday Settings...',         category: 'Data',        icon: '🕒', action: () => getUiStoreState().openIntradaySettingsDialog() },
-  { name: 'Watchlist Manager...',         category: 'Watchlist',   icon: '⭐', action: () => getUiStoreState().openWatchlistManagerDialog() },
-  { name: 'Layout Manager...',            category: 'Workspace',   icon: '📐', action: () => getUiStoreState().openLayoutManagerDialog() },
-  { name: 'New Chart Tab',                category: 'Workspace',   icon: '➕', action: () => useChartStore.getState().createChartTab() },
-  { name: 'Single Chart Layout',         category: 'Workspace',   icon: '▣', action: () => useChartStore.getState().setLayoutMode('single') },
-  { name: 'Auto-Tile Charts',            category: 'Workspace',   icon: '▦', action: () => applyAutoTileLayout(useChartStore.getState()) },
-  { name: 'Browse Indicators',           category: 'Chart',       icon: 'ƒ', action: () => getUiStoreState().openIndicatorPicker() },
-  { name: 'Compare Symbols',             category: 'Chart',       icon: '⇆', action: () => getUiStoreState().openCompareDialog() },
-  { name: 'Toggle OHLCV Values',          category: 'View',        icon: '📈', action: () => getUiStoreState().toggleOhlcvBar() },
-  { name: 'Toggle Crosshair Data Panel',  category: 'View',        icon: '⌖', description: 'Floating OHLCV / indicator readout at the cursor', action: () => setUiPreferences({ crosshairDataPanel: !getUiPreferences().crosshairDataPanel }) },
-  { name: 'Toggle Sidebar',               category: 'View',        icon: '📑', action: () => getUiStoreState().toggleSidebar() },
-  { name: 'Toggle Status Bar',            category: 'View',        icon: '📊', action: () => getUiStoreState().toggleStatusBar() },
-  { name: 'Open Database...',             category: 'Database',    icon: '📁', action: () => useChartStore.getState().openDatabaseInteractive() },
-  { name: 'Create Database...',           category: 'Database',    icon: '✨', action: () => useChartStore.getState().createDatabaseInteractive() },
-  { name: 'Recent Databases...',          category: 'Database',    icon: '🕒', action: () => getUiStoreState().openRecentDatabasesDialog() },
-  { name: 'Save Active Database',         category: 'Database',    icon: '💾', action: () => useChartStore.getState().saveCurrentActiveDatabase() },
-  { name: 'Close Active Database',        category: 'Database',    icon: '✕', action: () => useChartStore.getState().closeDatabase() },
-  { name: 'Delete Database...',           category: 'Database',    icon: '🗑️', action: () => getUiStoreState().openDeleteDatabaseDialog() },
-  { name: 'Binary EOD Parity Tool',       category: 'Tools',       icon: '⚖️', action: () => getUiStoreState().openBinaryEodParity() },
-  { name: 'Application Settings',         category: 'Settings',    icon: '⚙️', action: () => getUiStoreState().openSettingsDialog() },
-  { name: 'Maintenance Settings',         category: 'Settings',    icon: '⚙️', action: () => getUiStoreState().openSettingsDialog('maintenance') },
-  { name: 'Keyboard Shortcuts',           category: 'Help',        icon: '⌨️', action: () => getUiStoreState().openKeyboardShortcutsDialog() },
-  { name: 'FAQ & Help',                   category: 'Help',        icon: '❓', action: () => getUiStoreState().openFaqDialog() },
-    { name: "What's New",                   category: 'Help',        icon: '✦', description: 'Highlights of this release', action: () => getUiStoreState().openWhatsNewDialog() },
-    { name: 'Getting Started Checklist',    category: 'Help',        icon: '☑', description: 'Choose a database, update data, open a symbol', action: () => getUiStoreState().setOnboardingChecklistRequested(true) },
-  { name: 'About Platform',               category: 'Help',        icon: 'ℹ️', action: () => getUiStoreState().openAboutDialog() },
+  { name: 'Scanner Window',               category: 'Tools',       icon: 'search', action: () => getUiStoreState().openScannerWindow() },
+  { name: 'Daily Scan',                   category: 'Tools',       icon: 'calendar', action: () => getUiStoreState().openScannerWindow('daily') },
+  { name: 'Alerts',                       category: 'Tools',       icon: 'bell', action: () => getUiStoreState().openAlertManager() },
+  { name: 'Quote Editor',                 category: 'Data',        icon: 'edit', action: () => getUiStoreState().openQuoteEditor() },
+  { name: 'Merge Symbols',                category: 'Data',        icon: 'merge', action: () => getUiStoreState().openMergeSymbols() },
+  { name: 'Import Data...',               category: 'Data',        icon: 'import', action: () => getUiStoreState().openImportDataDialog() },
+  { name: 'Live Feed and Replay...',     category: 'Data',        icon: 'signal', action: () => getUiStoreState().openLiveWindow() },
+  { name: 'Intraday Settings...',         category: 'Data',        icon: 'clock', action: () => getUiStoreState().openIntradaySettingsDialog() },
+  { name: 'Watchlist Manager...',         category: 'Watchlist',   icon: 'star', action: () => getUiStoreState().openWatchlistManagerDialog() },
+  { name: 'Layout Manager...',            category: 'Workspace',   icon: 'layout', action: () => getUiStoreState().openLayoutManagerDialog() },
+  { name: 'New Chart Tab',                category: 'Workspace',   icon: 'plus', action: () => useChartStore.getState().createChartTab() },
+  { name: 'Single Chart Layout',         category: 'Workspace',   icon: 'single', action: () => useChartStore.getState().setLayoutMode('single') },
+  { name: 'Auto-Tile Charts',            category: 'Workspace',   icon: 'grid', action: () => applyAutoTileLayout(useChartStore.getState()) },
+  { name: 'Browse Indicators',           category: 'Chart',       icon: 'curve', action: () => getUiStoreState().openIndicatorPicker() },
+  { name: 'Compare Symbols',             category: 'Chart',       icon: 'compare', action: () => getUiStoreState().openCompareDialog() },
+  { name: 'Toggle OHLCV Values',          category: 'View',        icon: 'chart', action: () => getUiStoreState().toggleOhlcvBar() },
+  { name: 'Toggle Crosshair Data Panel',  category: 'View',        icon: 'crosshair', description: 'Floating OHLCV / indicator readout at the cursor', action: () => setUiPreferences({ crosshairDataPanel: !getUiPreferences().crosshairDataPanel }) },
+  { name: 'Toggle Sidebar',               category: 'View',        icon: 'sidebar', action: () => getUiStoreState().toggleSidebar() },
+  { name: 'Toggle Status Bar',            category: 'View',        icon: 'statusbar', action: () => getUiStoreState().toggleStatusBar() },
+  { name: 'Open Database...',             category: 'Database',    icon: 'folder', action: () => useChartStore.getState().openDatabaseInteractive() },
+  { name: 'Create Database...',           category: 'Database',    icon: 'sparkle', action: () => useChartStore.getState().createDatabaseInteractive() },
+  { name: 'Recent Databases...',          category: 'Database',    icon: 'clock', action: () => getUiStoreState().openRecentDatabasesDialog() },
+  { name: 'Save Active Database',         category: 'Database',    icon: 'save', action: () => useChartStore.getState().saveCurrentActiveDatabase() },
+  { name: 'Close Active Database',        category: 'Database',    icon: 'close', action: () => useChartStore.getState().closeDatabase() },
+  { name: 'Delete Database...',           category: 'Database',    icon: 'trash', action: () => getUiStoreState().openDeleteDatabaseDialog() },
+  { name: 'Binary EOD Parity Tool',       category: 'Tools',       icon: 'scale', action: () => getUiStoreState().openBinaryEodParity() },
+  { name: 'Application Settings',         category: 'Settings',    icon: 'settings', action: () => getUiStoreState().openSettingsDialog() },
+  { name: 'Maintenance Settings',         category: 'Settings',    icon: 'settings', action: () => getUiStoreState().openSettingsDialog('maintenance') },
+  { name: 'Keyboard Shortcuts',           category: 'Help',        icon: 'keyboard', action: () => getUiStoreState().openKeyboardShortcutsDialog() },
+  { name: 'FAQ & Help',                   category: 'Help',        icon: 'help', action: () => getUiStoreState().openFaqDialog() },
+    { name: "What's New",                   category: 'Help',        icon: 'sparkle', description: 'Highlights of this release', action: () => getUiStoreState().openWhatsNewDialog() },
+    { name: 'Getting Started Checklist',    category: 'Help',        icon: 'check', description: 'Choose a database, update data, open a symbol', action: () => getUiStoreState().setOnboardingChecklistRequested(true) },
+  { name: 'About Platform',               category: 'Help',        icon: 'info', action: () => getUiStoreState().openAboutDialog() },
 ];
 
 const RECENT_SYMBOLS_STORAGE_KEY = 'eod-chart.sidebar.recentlyViewedSymbols.v1';
@@ -489,7 +497,7 @@ export function CommandPalette() {
     .map((item) => ({
       name: item.name,
       category: item.category,
-      icon: item.icon ?? '🧩',
+      icon: item.icon ?? 'plugin',
       description: item.description,
       action: item.action,
     }));
@@ -551,7 +559,7 @@ export function CommandPalette() {
     type: 'symbol',
     name: `${result.symbol} - ${result.exchange}`,
     category: isRecentList ? `${result.exchange} • Recent` : result.exchange,
-    icon: isRecentList ? '🕒' : '📊',
+    icon: isRecentList ? 'clock' : 'chart',
     description: result.name || '',
     symbol: result,
     action: () => {
@@ -714,7 +722,7 @@ export function CommandPalette() {
           title="Click and drag to move window anywhere on chart"
         >
           <div style={headerTitleGroupStyle}>
-            <span style={headerIconStyle}>{isSymbolMode ? '📈' : '🔍'}</span>
+            <LineIcon name={isSymbolMode ? 'chart' : 'search'} style={headerIconStyle} />
             <div style={{ display: 'flex', flexDirection: 'column', gap: 1 }}>
               <span style={headerTitleStyle}>{isSymbolMode ? 'Symbol Search' : 'Command Palette'}</span>
               <span style={headerSubtitleStyle}>
@@ -762,7 +770,7 @@ export function CommandPalette() {
 
         {/* Non-TSF Search Box (avoids Windows hardware-keyboard text-suggestion bar) */}
         <div style={inputContainerStyle}>
-          <span style={inputSearchIconStyle}>🔎</span>
+          <LineIcon name="search" style={inputSearchIconStyle} />
           <div
             ref={inputRef}
             role="textbox"
@@ -846,7 +854,7 @@ export function CommandPalette() {
                     if (moved) setSelectedIndex(i);
                   }}
                 >
-                  <span style={itemIconStyle}>{item.icon ?? (item.type === 'symbol' ? '📊' : '⌘')}</span>
+                  <span style={itemIconStyle}><LineIcon name={item.icon ?? (item.type === 'symbol' ? 'chart' : 'command')} /></span>
                   <div style={itemContentStyle}>
                     <div style={itemPrimaryRowStyle}>
                       <span style={{ ...itemNameStyle, color: isSelected ? 'var(--text)' : 'var(--text)' }}>
@@ -885,7 +893,7 @@ export function CommandPalette() {
             })
           ) : query.trim().length > 0 ? (
             <div style={noResultsStyle}>
-              <span style={{ fontSize: 20 }}>🔍</span>
+              <LineIcon name="search" size={20} />
               <span>
                 {isSymbolMode
                   ? `No symbols found matching "${query}"${exchangeFilter !== 'all' ? ` in ${exchangeFilter}` : ''}`
@@ -965,7 +973,7 @@ const headerTitleGroupStyle: React.CSSProperties = {
 };
 
 const headerIconStyle: React.CSSProperties = {
-  fontSize: 16,
+  color: 'var(--text-dim)',
 };
 
 const headerTitleStyle: React.CSSProperties = {
@@ -1002,8 +1010,7 @@ const inputContainerStyle: React.CSSProperties = {
 };
 
 const inputSearchIconStyle: React.CSSProperties = {
-  fontSize: 14,
-  opacity: 0.6,
+  color: 'var(--text-dim)',
 };
 
 const inputStyle: React.CSSProperties = {
@@ -1087,7 +1094,8 @@ const itemStyle: React.CSSProperties = {
 };
 
 const itemIconStyle: React.CSSProperties = {
-  fontSize: 16,
+  color: 'var(--text-dim)',
+  fontSize: 14,
   width: 22,
   textAlign: 'center',
   flexShrink: 0,

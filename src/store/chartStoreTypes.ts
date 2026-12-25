@@ -1,3 +1,4 @@
+import type { IntradayDailyCloses } from '@/features/charts/intradayPreviousClose';
 import type { IntradayChartNotes } from '@/features/intraday/intradayMaintenance';
 import type {
   IndicatorCatalogId,
@@ -109,6 +110,8 @@ export interface ChartTabIntradayState {
   loadingOlder: boolean;
   /** IEOD-01: what the reads behind the loaded bars reported about the spike filter and stale bars. Left out when nothing. */
   notes?: IntradayChartNotes;
+  /** UX-01: the previous closes on the bars, and the daily bars they came from. Left out until they are read. */
+  dailyCloses?: IntradayDailyCloses;
 }
 
 export interface ChartTabState {
@@ -209,6 +212,8 @@ export interface ChartStoreState {
   closeDatabase: () => Promise<void>;
   createChartTab: () => void;
   duplicateChartTab: (tabId: string) => void;
+  moveChartTab: (tabId: string, toIndex: number) => void;
+  arrangeCharts: (next: { chartTabs: ChartTabState[]; activeChartTabId: string; layoutMode: 'single' | 'tile' }) => void;
   activateChartTab: (tabId: string) => void;
   toggleChartMaximize: (tabId: string) => void;
   closeChartTab: (tabId: string) => void;
@@ -224,10 +229,14 @@ export interface ChartStoreState {
   setTimeframe: (timeframe: Timeframe) => void;
   /** IEOD-01 I6: loads the newest intraday bars of a tab when it shows an intraday time frame and holds none. */
   ensureIntradayBars: (tabId: string) => Promise<void>;
+  /** UX-01: puts the previous trading day's close on a tab's intraday bars. */
+  ensureIntradayDailyCloses: (tabId: string) => Promise<void>;
   /** IEOD-01 I6: loads the page of intraday bars before the oldest one a tab holds. */
   loadOlderIntradayBars: (tabId: string) => Promise<void>;
   /** IEOD-01 I6: drops loaded intraday bars so open intraday charts read again, after an import. */
   reloadIntradayCharts: () => void;
+  /** UX-02: open intraday charts take in the newest bars and keep their place, zoom and older bars. */
+  refreshIntradayCharts: () => void;
   setChartType: (chartType: ChartType) => void;
   setRenkoBrickSize: (size: number) => void;
   setRenkoSettings: (settings: Partial<RenkoSettings>) => void;

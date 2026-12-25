@@ -7,6 +7,7 @@ import { precomputeConflation, type ConflationLevel } from './DataConflation';
 import { buildScaleX, buildScaleY, clampViewport, getAllowedFutureBars, niceXTicks, niceYTicks, panViewport, zoomViewport } from './ScaleManager';
 import { classifyChartWheelAction } from './ChartWheelInput';
 import { drawIntradaySeparators, intradaySeparators, type IntradaySeparator } from './IntradaySeparators';
+import { changeReferenceOf, lastPriceColorReference } from './barChange';
 import { isIntradayChartTimeframe } from './chartTimeframeKind';
 import {
   drawAxisValueTags,
@@ -1041,34 +1042,9 @@ export class ChartEngine {
       }
 
       const action = classifyChartWheelAction(event, rect.height, {
-        isInAxis: pointerState.isInAxis && pointerState.isInPlot,
+        isInAxis: pointerState.isInAxis,
       });
       if (action.kind === 'none') {
-        return;
-      }
-
-      if (action.kind === 'axis-scale') {
-        if (this.canAdjustPaneScale(pointerState.renderState, pointerState.pane.id)) {
-          const currentRange = this.getPaneVisibleRange(pointerState.renderState, pointerState.pane.id);
-          if (currentRange) {
-            const nextRange = this.scaleRangeAroundRatio(
-              currentRange,
-              this.getPaneScaleAnchorRatio(
-                pointerState.localY,
-                pointerState.pane.plotHeight,
-                pointerState.pane.id === 'price' && this.invertPriceScale,
-              ),
-              action.scaleFactor,
-              pointerState.pane.id === 'price' && this.logScale,
-            );
-            this.paneScaleOverrides = {
-              ...this.paneScaleOverrides,
-              [pointerState.pane.id]: nextRange,
-            };
-            this.emit({ type: 'paneScaleChange', paneId: pointerState.pane.id, paneScaleRange: nextRange });
-            this.markDirty();
-          }
-        }
         return;
       }
 
@@ -1524,7 +1500,7 @@ export class ChartEngine {
     drawLastPriceMarker(
       this.baseCtx,
       this.bars[this.bars.length - 1].close,
-      this.bars[this.bars.length - 1].prevClose,
+      lastPriceColorReference(this.bars[this.bars.length - 1], isIntradayChartTimeframe(this.timeframe)),
       priceScaleY,
       width,
       this.theme,
@@ -2675,12 +2651,15 @@ export class ChartEngine {
     }
 
     const bar = this.bars[valueIndex];
-    const missingIndexReference = this.shouldSuppressPrevCloseFallback(exchange)
-      && (bar.prevClose == null || !Number.isFinite(bar.prevClose) || bar.prevClose <= 0);
-    const referenceClose = bar.prevClose ?? bar.open;
+    const knownReference = changeReferenceOf(bar, {
+      intraday: isIntradayChartTimeframe(this.timeframe),
+      suppressOpenFallback: this.shouldSuppressPrevCloseFallback(exchange),
+    });
+    const missingReference = knownReference === null;
+    const referenceClose = knownReference ?? bar.open;
     const change = bar.close - referenceClose;
     const changePct = referenceClose !== 0 ? (change / referenceClose) * 100 : 0;
-    const closeColor = missingIndexReference ? '#dce8f4' : change >= 0 ? this.theme.candleUp : this.theme.candleDown;
+    const closeColor = missingReference ? '#dce8f4' : change >= 0 ? this.theme.candleUp : this.theme.candleDown;
 
     tokens.push({ text: bar.date, color: '#dce8f4', gapAfter: 12 });
     tokens.push({ text: 'O', color: '#91a8bd', gapAfter: 4 });
@@ -2692,7 +2671,7 @@ export class ChartEngine {
     tokens.push({ text: 'C', color: '#91a8bd', gapAfter: 4 });
     tokens.push({ text: formatPrice(bar.close), color: closeColor, gapAfter: 10 });
     tokens.push({
-      text: missingIndexReference ? 'Change unavailable'
+      text: missingReference ? 'Change unavailable'
         : `${formatSignedValue(change, 2, 2)} (${formatSignedValue(changePct, 2, 2)}%)`,
       color: closeColor,
       gapAfter: 10,
@@ -2756,12 +2735,15 @@ export class ChartEngine {
     }
 
     const bar = this.bars[valueIndex];
-    const missingIndexReference = this.shouldSuppressPrevCloseFallback(exchange)
-      && (bar.prevClose == null || !Number.isFinite(bar.prevClose) || bar.prevClose <= 0);
-    const referenceClose = bar.prevClose ?? bar.open;
+    const knownReference = changeReferenceOf(bar, {
+      intraday: isIntradayChartTimeframe(this.timeframe),
+      suppressOpenFallback: this.shouldSuppressPrevCloseFallback(exchange),
+    });
+    const missingReference = knownReference === null;
+    const referenceClose = knownReference ?? bar.open;
     const change = bar.close - referenceClose;
     const changePct = referenceClose !== 0 ? (change / referenceClose) * 100 : 0;
-    const closeColor = missingIndexReference ? neutralColor : change >= 0 ? this.theme.candleUp : this.theme.candleDown;
+    const closeColor = missingReference ? neutralColor : change >= 0 ? this.theme.candleUp : this.theme.candleDown;
 
     tokens.push({ text: bar.date, color: '#dce8f4', gapAfter: 12 });
     tokens.push({ text: 'O', color: neutralColor, gapAfter: 4 });
@@ -2773,7 +2755,7 @@ export class ChartEngine {
     tokens.push({ text: 'C', color: neutralColor, gapAfter: 4 });
     tokens.push({ text: formatPrice(bar.close), color: closeColor, gapAfter: 10 });
     tokens.push({
-      text: missingIndexReference ? 'Change unavailable'
+      text: missingReference ? 'Change unavailable'
         : `${formatSignedValue(change, 2, 2)} (${formatSignedValue(changePct, 2, 2)}%)`,
       color: closeColor,
       gapAfter: 10,
@@ -2931,7 +2913,7 @@ export class ChartEngine {
       tags.push({
         y: renderState.priceScaleY.toPixel(lastBar.close),
         text: textParts.join(' '),
-        color: lastBar.close >= (lastBar.prevClose ?? lastBar.close) ? this.theme.candleUp : this.theme.candleDown,
+        color: lastBar.close >= (lastPriceColorReference(lastBar, isIntradayChartTimeframe(this.timeframe)) ?? lastBar.close) ? this.theme.candleUp : this.theme.candleDown,
         role: 'price',
       });
     }

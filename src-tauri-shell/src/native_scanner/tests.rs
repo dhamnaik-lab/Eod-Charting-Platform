@@ -2326,6 +2326,7 @@ fn out_of_date_adjusted_files_are_calculated_and_one_unreadable_target_does_not_
         );
         report.duration_ms = 0;
         report.workers_used = 0;
+        report.step_times = Default::default();
         report
     };
     let calculated = |report: &ScanReport| -> Vec<String> {
@@ -2484,4 +2485,117 @@ fn phase3_adjusted_preflight_and_scan_skip_empty_zero_bar_targets() {
     assert_eq!(report.counts.skipped, 1);
     assert_eq!(report.outcomes[0].status, TargetStatus::Match);
     assert_eq!(report.outcomes[1].status, TargetStatus::Skipped);
+}
+
+/// Times 1, 2 and 4 workers on a COPY of a real database, and prices that are calculated
+/// against stored ones. It changes bookkeeping rows of the copy and puts them back, so it
+/// refuses a folder without the marker file.
+#[test]
+#[ignore = "timing on a marked disposable copy; set EOD_SCAN_TIMING_COPY"]
+fn scan_worker_timing_on_marked_copy() {
+    use super::ast::{parse_native_scan_request_v1, SUPPORTED_PATTERN_IDS};
+    use super::database_source::ReadOnlyDatabaseSource;
+    use super::scan::ScanMatchRecord;
+
+    let folder =
+        PathBuf::from(std::env::var("EOD_SCAN_TIMING_COPY").expect("EOD_SCAN_TIMING_COPY"));
+    assert!(
+        folder.join("DISPOSABLE_SCAN_TIMING_COPY").is_file(),
+        "not a marked copy: {}",
+        folder.display()
+    );
+    let group_size: usize = std::env::var("EOD_SCAN_TIMING_TARGETS")
+        .ok()
+        .and_then(|value| value.parse().ok())
+        .unwrap_or(200);
+    let connection = Connection::open(folder.join("market-data.sqlite3")).unwrap();
+    let restore = "UPDATE adjusted_eod_sync_state SET raw_fingerprint = substr(raw_fingerprint, 8)
+                   WHERE raw_fingerprint LIKE 'timing:%'";
+    connection.execute(restore, []).unwrap();
+
+    // The chart patterns of the Daily Scan, on its look-back and price basis.
+    let rules: Vec<serde_json::Value> = SUPPORTED_PATTERN_IDS
+        .iter()
+        .filter(|id| !id.starts_with("candle_"))
+        .map(|id| serde_json::json!({ "id": id, "expression": { "kind": "pattern", "id": id } }))
+        .collect();
+    let req = parse_native_scan_request_v1(&serde_json::json!({
+        "schemaVersion": 1,
+        "requestedRunId": "worker-timing",
+        "universe": { "source": "activeNseEq" },
+        "evaluation": {
+            "evaluateHistory": false, "lookbackBars": 800, "priceBasis": "adjusted",
+            "includeDividendAdjustments": false, "includeRightsAdjustments": true
+        },
+        "rules": rules
+    }))
+    .expect("request");
+    let all = super::job::resolve_targets(&connection, &req.universe).expect("targets");
+    // Three groups spread over the whole list, so each first read finds files not read before.
+    let step = (all.len() / (group_size * 3)).max(1);
+    let group = |offset: usize| -> Vec<ScanTarget> {
+        all.iter()
+            .skip(offset)
+            .step_by(step * 3)
+            .take(group_size)
+            .cloned()
+            .collect()
+    };
+    println!(
+        "TIMING {} targets, {} per group, {} rules",
+        all.len(),
+        group(0).len(),
+        req.rules.len()
+    );
+
+    let run = |label: &str, targets: &[ScanTarget], workers: usize| -> Vec<ScanMatchRecord> {
+        let source = ReadOnlyDatabaseSource::open(folder.clone()).expect("open");
+        let mut notified = 0;
+        let report = execute_scan(
+            &source,
+            &req,
+            targets,
+            &AtomicBool::new(false),
+            ScanExecutionOptions::default().with_worker_count(workers),
+            |progress| notified = progress.completed,
+        );
+        assert_eq!(notified, targets.len());
+        println!(
+            "TIMING {label}: workers {} wall {} ms; read {} rules {} ms (sum); matches {} failed {} calculated {}",
+            report.workers_used,
+            report.duration_ms,
+            report.step_times.read_us / 1000,
+            report.step_times.rules_us / 1000,
+            report.matches.len(),
+            report.counts.failed,
+            report.calculated_targets.len()
+        );
+        report.matches
+    };
+    run("first read", &group(0), 1);
+    run("first read", &group(step), 2);
+    run("first read", &group(step * 2), 4);
+    let targets = group(0);
+    let expected = run("read again", &targets, 4);
+    for workers in [2, 1, 1, 2, 4] {
+        assert_eq!(expected, run("read again", &targets, workers));
+    }
+    connection
+        .execute(
+            "UPDATE adjusted_eod_sync_state SET raw_fingerprint = 'timing:' || raw_fingerprint",
+            [],
+        )
+        .unwrap();
+    for workers in [2, 4] {
+        assert_eq!(expected, run("calculated", &targets, workers));
+    }
+    connection.execute(restore, []).unwrap();
+    // Optional, as "4" or "2,4": the whole list, as one Daily Scan without cache reads it.
+    for workers in std::env::var("EOD_SCAN_TIMING_WHOLE")
+        .unwrap_or_default()
+        .split(',')
+        .filter_map(|value| value.trim().parse().ok())
+    {
+        run("whole list", &all, workers);
+    }
 }

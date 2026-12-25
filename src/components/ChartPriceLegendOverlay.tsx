@@ -1,5 +1,8 @@
-import { useMemo, useState, type CSSProperties, type MouseEvent, type SyntheticEvent } from "react";
+import { useMemo, useState, type CSSProperties, type MouseEvent, type ReactNode, type SyntheticEvent } from "react";
 import { formatBarDateForReadout } from '@/engine/IntradayTimeAxis';
+import { changeReferenceOf } from '@/engine/barChange';
+import { isIntradayChartTimeframe } from '@/engine/chartTimeframeKind';
+import { intradayChangeTooltip } from '@/features/charts/intradayPreviousClose';
 import { createPortal } from "react-dom";
 import { buildRenderableIndicators } from "@/engine/Indicators";
 import { formatVolume } from "@/engine/Crosshair";
@@ -34,6 +37,8 @@ interface ChartPriceLegendOverlayProps {
   layout: ChartLayout;
   hoverBarIndex: number | null;
   showPriceSummary?: boolean;
+  /** UX-03: what stands beside the symbol. */
+  titleTag?: ReactNode;
   onSaveIndicator: (indicator: OverlayIndicator) => void;
   onRemoveIndicator: (indicatorId: string) => void;
   onToggleIndicatorVisibility: (indicatorId: string, visible: boolean) => void;
@@ -151,6 +156,7 @@ export function ChartPriceLegendOverlay({
   layout,
   hoverBarIndex,
   showPriceSummary = true,
+  titleTag,
   onSaveIndicator,
   onRemoveIndicator,
   onToggleIndicatorVisibility,
@@ -286,6 +292,7 @@ export function ChartPriceLegendOverlay({
           {priceSummary.title ? (
             <span style={summaryTitleStyle}>{priceSummary.title}</span>
           ) : null}{" "}
+          {titleTag}{" "}
           {showPriceSummary && priceSummary.segments.map((segment, index) => (
             <span
               key={`${segment.text}-${index}`}
@@ -631,13 +638,16 @@ function buildPriceSummary(
         ) ?? null)
       : null;
   const separateSettlementClose = settlementNote !== null;
-  const missingIndexReference =
-    Boolean(exchangeProfile.suppressPrevCloseFallback) &&
-    (bar.prevClose == null || !Number.isFinite(bar.prevClose) || bar.prevClose <= 0);
-  const referenceClose = bar.prevClose ?? bar.open;
+  const intraday = isIntradayChartTimeframe(timeframe);
+  const knownReference = changeReferenceOf(bar, {
+    intraday,
+    suppressOpenFallback: Boolean(exchangeProfile.suppressPrevCloseFallback),
+  });
+  const missingReference = knownReference === null;
+  const referenceClose = knownReference ?? bar.open;
   const change = bar.close - referenceClose;
   const changePct = referenceClose !== 0 ? (change / referenceClose) * 100 : 0;
-  const closeColor = missingIndexReference ? "var(--legend-text)"
+  const closeColor = missingReference ? "var(--legend-text)"
     : change >= 0 ? "var(--green)" : "var(--red)";
   const volumeScheme = exchangeProfile.volumeUnitScheme ?? "metric";
   const numberLocale = exchangeProfile.numberLocale ?? "en-US";
@@ -667,9 +677,10 @@ function buildPriceSummary(
           : "Volume unavailable",
       },
       {
-        text: missingIndexReference ? "Change unavailable"
+        text: missingReference ? "Change unavailable"
           : `${formatSignedValue(change, 2, 2)} (${formatSignedValue(changePct, 2, 2)}%)`,
         color: closeColor,
+        ...(intraday ? { tooltip: intradayChangeTooltip(bar) } : {}),
       },
     ],
   };

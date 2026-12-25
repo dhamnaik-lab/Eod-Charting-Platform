@@ -117,6 +117,7 @@ export type SettingsDialogSection =
   | 'database-defaults'
   | 'chart-colors'
   | 'plugins'
+  | 'brokers'
   | 'maintenance';
 
 export interface SyncedCrosshair extends CrosshairTime {
@@ -144,6 +145,15 @@ export interface IntradayImportDialogState {
 
 /** The one import screen, File > Import Data. It keeps its own picked files. */
 export interface ImportDataDialogState {
+  open: boolean;
+  openRequestCount: number;
+}
+
+/** UX-12: the two lists of the Alerts window. */
+export type AlertManagerView = 'daily' | 'intraday';
+
+/** UX-09: the Live window. */
+export interface LiveWindowState {
   open: boolean;
   openRequestCount: number;
 }
@@ -210,6 +220,7 @@ interface UiStoreState {
   intradayImportDialog: IntradayImportDialogState;
   importDataDialog: ImportDataDialogState;
   intradaySettingsDialog: IntradaySettingsDialogState;
+  liveWindow: LiveWindowState;
   pluginWindows: Record<string, PluginWindowState>;
   currentTheme: AppThemeId;
   customChartColors: Partial<ChartTheme> | null;
@@ -268,6 +279,8 @@ interface UiStoreState {
   syncedCrosshair: SyncedCrosshair | null;
   setSyncedCrosshair: (crosshair: SyncedCrosshair | null) => void;
   activeDrawingTool: DrawingTool;
+  /** UX-16: cursor or crosshair, whichever was used last. The chart goes back to it after a drawing. */
+  pointerTool: 'cursor' | 'crosshair';
   magnetEnabled: boolean;
   favoriteDrawingTools: DrawingTool[];
   favoriteToolbarVisible: boolean;
@@ -293,6 +306,8 @@ interface UiStoreState {
   closeImportDataDialog: () => void;
   openIntradaySettingsDialog: () => void;
   closeIntradaySettingsDialog: () => void;
+  openLiveWindow: () => void;
+  closeLiveWindow: () => void;
   openQuoteEditor: () => void;
   closeQuoteEditor: () => void;
   openMergeSymbols: () => void;
@@ -301,7 +316,11 @@ interface UiStoreState {
   openScannerWindow: (section?: ScannerWorkspaceSection) => void;
   consumeScannerRequestedSection: () => void;
   closeScannerWindow: () => void;
-  openAlertManager: () => void;
+  /** UX-12: the list shown in the Alerts window. */
+  alertManagerView: AlertManagerView;
+  setAlertManagerView: (view: AlertManagerView) => void;
+  /** Without a view, the window shows the list it showed last. */
+  openAlertManager: (view?: AlertManagerView) => void;
   closeAlertManager: () => void;
   showScannerChartOverlay: (overlay: ScannerChartOverlay) => void;
   clearScannerChartOverlay: () => void;
@@ -354,6 +373,8 @@ interface UiStoreState {
   setCommandPaletteOpen: (open: boolean, mode?: 'all' | 'symbol') => void;
   toggleCommandPalette: (mode?: 'all' | 'symbol') => void;
   setDrawingTool: (tool: DrawingTool) => void;
+  /** Puts a drawing tool down, back to the cursor or the crosshair. */
+  releaseDrawingTool: () => void;
   setMagnetEnabled: (enabled: boolean) => void;
   toggleMagnet: () => void;
   openDrawingProperties: (drawingId: string | null) => void;
@@ -393,6 +414,7 @@ export const useUiStore = create<UiStoreState>((set, get) => ({
   intradayImportDialog: { open: false, openRequestCount: 0 },
   importDataDialog: { open: false, openRequestCount: 0 },
   intradaySettingsDialog: { open: false, openRequestCount: 0 },
+  liveWindow: { open: false, openRequestCount: 0 },
   pluginWindows: {},
   currentTheme: DEFAULT_APP_THEME_ID,
   customChartColors: null,
@@ -447,6 +469,7 @@ export const useUiStore = create<UiStoreState>((set, get) => ({
   syncedCrosshair: null,
   setSyncedCrosshair: (crosshair) => set({ syncedCrosshair: crosshair }),
   activeDrawingTool: 'cursor',
+  pointerTool: 'cursor',
   magnetEnabled: readStoredMagnetEnabled(),
   toggleSidebar: () =>
     set((state) => ({ uiFlags: { ...state.uiFlags, sidebarVisible: !state.uiFlags.sidebarVisible } })),
@@ -538,6 +561,9 @@ export const useUiStore = create<UiStoreState>((set, get) => ({
     set((state) => ({
       intradaySettingsDialog: { ...state.intradaySettingsDialog, open: false },
     })),
+  openLiveWindow: () =>
+    set((state) => ({ liveWindow: { open: true, openRequestCount: state.liveWindow.openRequestCount + 1 } })),
+  closeLiveWindow: () => set((state) => ({ liveWindow: { ...state.liveWindow, open: false } })),
   openQuoteEditor: () => set((state) => ({ quoteEditorOpen: true, quoteEditorOpenRequestCount: state.quoteEditorOpenRequestCount + 1 })),
   closeQuoteEditor: () => set({ quoteEditorOpen: false }),
   openMergeSymbols: () => set((state) => ({ mergeSymbolsOpen: true, mergeSymbolsOpenRequestCount: state.mergeSymbolsOpenRequestCount + 1 })),
@@ -550,8 +576,11 @@ export const useUiStore = create<UiStoreState>((set, get) => ({
     })),
   consumeScannerRequestedSection: () => set({ scannerRequestedSection: null }),
   closeScannerWindow: () => set({ scannerWindowOpen: false }),
-  openAlertManager: () =>
+  alertManagerView: 'daily',
+  setAlertManagerView: (alertManagerView) => set({ alertManagerView }),
+  openAlertManager: (view) =>
     set((state) => ({
+      alertManagerView: view ?? state.alertManagerView,
       alertManagerOpen: true,
       alertManagerOpenRequestCount: state.alertManagerOpenRequestCount + 1,
     })),
@@ -677,8 +706,10 @@ export const useUiStore = create<UiStoreState>((set, get) => ({
   setDrawingTool: (tool) =>
     set({
       activeDrawingTool: tool,
+      ...(tool === 'cursor' || tool === 'crosshair' ? { pointerTool: tool } : {}),
       drawingPropertiesDrawingId: null,
     }),
+  releaseDrawingTool: () => get().setDrawingTool(get().pointerTool),
   setMagnetEnabled: (enabled) => {
     writeStoredMagnetEnabled(enabled);
     set({ magnetEnabled: enabled });
@@ -722,10 +753,10 @@ export const useUiStore = create<UiStoreState>((set, get) => ({
     }),
   closeDrawingProperties: () => set({ drawingPropertiesDrawingId: null }),
   resetDrawingInteraction: () =>
-    set({
-      activeDrawingTool: 'cursor',
+    set((state) => ({
+      activeDrawingTool: state.pointerTool,
       drawingPropertiesDrawingId: null,
-    }),
+    })),
 }));
 
 export function getUiStoreState(): UiStoreState {

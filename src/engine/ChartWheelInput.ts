@@ -12,7 +12,6 @@ export interface NormalizedWheelDeltas {
 
 export type ChartWheelAction =
   | { kind: 'none' }
-  | { kind: 'axis-scale'; scaleFactor: number }
   | { kind: 'pan'; panDeltaPx: number }
   | { kind: 'zoom'; zoomFactor: number };
 
@@ -21,8 +20,6 @@ const MIN_PAGE_HEIGHT_PX = 320;
 const WHEEL_NOTCH_PX = 100;
 const ZOOM_STEP_PER_NOTCH = 1.12;
 const MAX_ZOOM_DELTA_PX = 400;
-const MAX_AXIS_DELTA_PX = 600;
-const AXIS_SCALE_BASE = 1.0015;
 
 function clamp(value: number, min: number, max: number): number {
   return Math.max(min, Math.min(max, value));
@@ -66,8 +63,7 @@ export function normalizeWheelDeltas(
 }
 
 /**
- * Classifies a normalized wheel event on the chart canvas into axis-scale,
- * horizontal pan (Shift+Wheel or two-finger horizontal trackpad swipe),
+ * Classifies a normalized wheel event on the chart canvas into horizontal pan (Shift+Wheel or two-finger horizontal trackpad swipe),
  * smooth continuous zoom, or no-op.
  *
  * Pan deltas are signed for `ScaleManager.panViewport(viewport, panDeltaPx, ...)`,
@@ -84,15 +80,9 @@ export function classifyChartWheelAction(
     return { kind: 'none' };
   }
 
+  // UX-17: a price scale is changed by dragging it, never by the wheel.
   if (options.isInAxis) {
-    if (deltaY === 0) {
-      return { kind: 'none' };
-    }
-    const clampedY = clamp(deltaY, -MAX_AXIS_DELTA_PX, MAX_AXIS_DELTA_PX);
-    return {
-      kind: 'axis-scale',
-      scaleFactor: Math.pow(AXIS_SCALE_BASE, clampedY),
-    };
+    return { kind: 'none' };
   }
 
   if (event.shiftKey) {

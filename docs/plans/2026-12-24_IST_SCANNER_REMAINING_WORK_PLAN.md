@@ -40,8 +40,8 @@ Each row is one small pull request unless it says otherwise. S, M and L are the 
 | --- | --- | --- | --- | --- | --- |
 | 1 | 0a | Merge the Warnings tab | S | Low | Your Windows check |
 | 2 | 0b | Small known faults | S | Low | Decision 5 |
-| 3 | 5a | One old file no longer slows the whole scan (part one, built); live progress; step times (part two) | M | Medium | — |
-| 4 | 6a | Filters, sort, CSV export, one-line run summary | M | Low | Decisions 2 and 3 |
+| 3 | 5a | One old file no longer slows the whole scan; live progress; step times (both parts merged) | M | Medium | — |
+| 4 | 6a | Sort, CSV export, one-line run summary (part one, merged); price and turnover filters (part two, next) | M | Low | Decisions 2 and 3 |
 | 5 | 6b | New, still there, dropped, days on list; later-stage alerts (2 pull requests) | M | Medium | 6a |
 | 6 | 5b | Larger speed work, chosen from the 5a times (2 pull requests) | M to L | Medium | 5a |
 | 7 | 5c | Three faults that give no message today | S | Low | — |
@@ -70,7 +70,7 @@ Ready on branch `claude/scanner-warnings-tab` (`b83dbc4b`), only on this PC. A t
 
 ### 5a. Fast after the daily update
 
-**State, 25 December 2026:** the owner approved two parts. Part one is built, see the [change record](../changes/2026-12-25_IST_SCN_OUT_OF_DATE_PRICES.md). It calculates out-of-date symbols in Rust instead of setting them aside, because right after an update almost every symbol is out of date; so "wait for the refresh" became one line of information. Part two is N-12, the workers and the step times.
+**State, 25 December 2026:** the owner approved two parts. Part one is merged (PR #378), see the [change record](../changes/2026-12-25_IST_SCN_OUT_OF_DATE_PRICES.md). It calculates out-of-date symbols in Rust instead of setting them aside, because right after an update almost every symbol is out of date; so "wait for the refresh" became one line of information. Part two, N-12, the step times and the worker measurement, is merged (PR #381), see its [change record](../changes/2026-12-25_IST_SCN_PROGRESS_AND_STEP_TIMES.md).
 
 - **N-10, now urgent.** If one adjusted price file is out of date, the whole native scan is refused and everything runs in TypeScript. The change record of PR #339 says the same. On 16 December a full NSE scan in TypeScript took 13 to 15 minutes; a native scan of all chart patterns took 188 seconds on 23 December, on a database copy. **Change:** set aside only the out-of-date symbols, scan the rest natively, and name the ones left out under "Needs attention". During a refresh, offer "wait for the refresh".
 - **N-12.** With two or more workers, progress is sent only after all of them finish (`scan.rs`). **Change:** workers add to one counter, and the window is updated 5 to 10 times a second.
@@ -80,6 +80,8 @@ Ready on branch `claude/scanner-warnings-tab` (`b83dbc4b`), only on this PC. A t
 **Done when:** a scan with one old file stays native and names it; the count moves during a run; results are the same with 1, 2 and 4 workers.
 
 ### 6a. Cleaner results
+
+**State, 26 December 2026:** the owner approved two parts. Part one is merged (PR #384): sort, CSV export, the summary line and the removal of the priority badge, see the [change record](../changes/2026-12-25_IST_SCN_RESULTS_SORT_CSV_SUMMARY.md). It was tested in the application on 26 December 2026 and passed, with three faults; their [fixes](../changes/2026-12-26_IST_SCN_RESULTS_APP_TEST_FIXES.md) are merged (PR #397). Part two, next and with an approved design, is the price and turnover filters with their columns, and hiding symbols that are on a watchlist. The owner decided: the filters apply to every scan shown in Results, the turnover choices are 1, 5, 10 and 20 crore and an own value, and the file goes to the Downloads folder without a dialog.
 
 - **Minimum price and minimum average turnover (20 days).** Off by default. They only hide results, so alerts and the scan cache still see everything. The design in `E:\TA Projects\outputs\EOD_DAILY_SCAN_MIN_PRICE_VOLUME_FILTER_PROMPT_2026-12-17.md` still fits. Turnover here is close × volume, so call it approximate.
 - **Sort by any column** on every scan. Keep the same order in the table, the cards and the export.
@@ -106,6 +108,8 @@ Ready on branch `claude/scanner-warnings-tab` (`b83dbc4b`), only on this PC. A t
 ### 5b. Larger speed work
 
 Choose from the 5a times. Candidates, in the order I expect them to help:
+
+**Measured, 26 December 2026,** in the application, build `20261225.210651`, on the owner's actual database: a Daily Scan of 500 symbols (watchlist "NSE Index - NIFTY 500"), all chart patterns, 4 workers. "Time 32s: reading 1s, rules 2s, scoring 29s, alerts <1s." Scoring is 29 of the 32 seconds, so candidate 1 comes first. The scan cache was not used in this run, because alert rules are on; that is candidate 2. A whole exchange is not measured yet.
 
 1. **Score in the native scan (N-13).** Today the window reads symbols again one by one after the scan.
 2. **Keep the scan cache when alerts are on (DS-3).** One enabled alert turns the cache off.

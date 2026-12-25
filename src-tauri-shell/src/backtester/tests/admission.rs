@@ -1,0 +1,297 @@
+// What a request may use. "Done when" 4 of the plan: each refused thing with its reason, and
+// a request without them accepted.
+
+use super::*;
+use crate::backtester::admission::{MAX_TARGETS, RSI_NOTE};
+use crate::backtester::contract::RefusalV1;
+
+fn refusals(request: Value) -> Vec<RefusalV1> {
+    admit_value(request).expect_err("a request that must be refused")
+}
+
+/// The field and the code of the only reason, and that its words say something.
+fn only_reason(request: Value) -> (String, String) {
+    let mut refusals = refusals(request);
+    assert_eq!(refusals.len(), 1, "{refusals:?}");
+    let refusal = refusals.remove(0);
+    assert!(refusal.message.len() > 15, "{refusal:?}");
+    (refusal.field, refusal.code)
+}
+
+/// The good request with one field changed.
+fn with(change: impl FnOnce(&mut Value)) -> Value {
+    let mut request = request(&["INFY"]);
+    change(&mut request);
+    request
+}
+
+fn assert_reason(request: Value, field: &str, code: &str) {
+    assert_eq!(only_reason(request), (field.to_string(), code.to_string()));
+}
+
+#[test]
+fn a_request_without_any_of_these_is_accepted() {
+    for request in strategies(&["INFY", "M&M", "NIFTY 50"]) {
+        let admitted = admitted(request);
+        assert_eq!(admitted.run_id, "run-1");
+        assert_eq!(admitted.targets[1], target("M&M"));
+        assert_eq!(admitted.rules.stop_loss_pct, Some(3.0));
+    }
+    // Everything that can be left out, left out. A cost of nothing is allowed.
+    let smallest = json!({
+        "version": 1, "runId": "r", "targets": [{ "exchange": "BSE", "symbol": "ABC#" }],
+        "entry": ema_cross(), "rules": { "costPctPerSide": 0, "tradeAmount": 1 },
+    });
+    let admitted = admitted(smallest);
+    assert_eq!((admitted.exit, admitted.from_date), (None, None));
+    assert_eq!(admitted.rules.max_holding_bars, None);
+}
+
+#[test]
+fn version_and_symbols() {
+    assert_reason(
+        with(|request| request["version"] = json!(2)),
+        "version",
+        "unsupported-version",
+    );
+    assert_reason(
+        with(|request| request["targets"] = json!([])),
+        "targets",
+        "missing-targets",
+    );
+    let many = |count| -> Value {
+        (0..count)
+            .map(|index| json!({ "exchange": "NSE", "symbol": format!("S{index}") }))
+            .collect()
+    };
+    admitted(with(|request| request["targets"] = many(MAX_TARGETS)));
+    assert_reason(
+        with(|request| request["targets"] = many(MAX_TARGETS + 1)),
+        "targets",
+        "missing-targets",
+    );
+    assert_reason(
+        with(|request| {
+            request["targets"] = json!([
+                { "exchange": "NSE", "symbol": "INFY" }, { "exchange": "nse", "symbol": "infy" },
+            ])
+        }),
+        "targets[1]",
+        "duplicate-target",
+    );
+    let (field, _) = only_reason(with(|request| {
+        request["targets"][0]["symbol"] = json!("../secret")
+    }));
+    assert_eq!(field, "targets[0].symbol");
+    let (field, _) = only_reason(with(|request| request["runId"] = json!("a b")));
+    assert_eq!(field, "runId");
+}
+
+#[test]
+fn a_signal_rule_the_engine_does_not_calculate() {
+    let with_side = |side: Value| with(|request| request["entry"]["rule"]["seriesA"] = side);
+    for side in [
+        json!({ "kind": "macd", "period": 9, "source": "close" }),
+        json!({ "kind": "ema", "period": 201, "source": "close" }),
+        json!({ "kind": "rsi", "period": 0, "source": "close" }),
+        json!({ "kind": "sma", "period": 20, "source": "volume" }),
+    ] {
+        assert_reason(with_side(side), "entry.rule", "unsupported-signal-rule");
+    }
+    assert_reason(
+        with(|request| request["exit"]["rule"]["id"] = json!("not-own")),
+        "exit.rule",
+        "unsupported-signal-rule",
+    );
+}
+
+#[test]
+fn an_expression_the_engine_does_not_take() {
+    let with_entry = |value: Value| with(|request| request["entry"] = expression(value));
+    // The Scanner's validator refuses these.
+    assert_reason(
+        with_entry(compare(
+            "gt",
+            price("close"),
+            json!({ "kind": "highest", "period": 20 }),
+        )),
+        "entry.expression.right.kind",
+        "unsupported-node",
+    );
+    assert_reason(
+        with_entry(compare("gt", price("close"), indicator("sma", 401))),
+        "entry.expression.right.period",
+        "out-of-range",
+    );
+    // A part that is missing.
+    assert_reason(
+        with_entry(json!({ "kind": "binary", "op": "gt", "left": price("close") })),
+        "entry.expression",
+        "incomplete-request",
+    );
+    // An average of nothing.
+    assert_reason(
+        with_entry(compare(
+            "gt",
+            price("close"),
+            json!({ "kind": "indicator", "name": "sma", "period": 20 }),
+        )),
+        "entry.expression",
+        "cannot-be-calculated",
+    );
+    // A number where a yes or a no is needed.
+    for value in [
+        price("close"),
+        indicator("rsi", 14),
+        compare("sub", price("close"), price("open")),
+    ] {
+        assert_reason(with_entry(value), "entry.expression", "not-a-condition");
+    }
+}
+
+#[test]
+fn atr_and_patterns_are_not_supported_yet() {
+    let atr = json!({ "kind": "indicator", "name": "atr", "period": 14 });
+    let average_of_atr = json!({
+        "kind": "indicator", "name": "ema", "period": 9,
+        "input": compare("div", atr.clone(), price("close")),
+    });
+    for value in [atr, average_of_atr] {
+        assert_reason(
+            with(|request| request["exit"] = expression(compare("gt", value, number(2.0)))),
+            "exit.expression",
+            "atr-not-supported",
+        );
+    }
+    assert_reason(
+        with(|request| {
+            request["entry"] = json!({ "kind": "pattern", "id": "chart_double_bottom" })
+        }),
+        "entry.id",
+        "pattern-not-supported",
+    );
+    assert_reason(
+        with(|request| {
+            request["entry"] = expression(compare(
+                "and",
+                json!({ "kind": "pattern", "id": "chart_double_bottom" }),
+                compare("gt", price("close"), number(10.0)),
+            ))
+        }),
+        "entry.expression",
+        "pattern-not-supported",
+    );
+}
+
+#[test]
+fn numbers_that_make_no_trade() {
+    let with_rule = |name: &str, value: f64| with(|request| request["rules"][name] = json!(value));
+    assert_reason(
+        with_rule("stopLossPct", 100.0),
+        "rules.stopLossPct",
+        "out-of-range",
+    );
+    assert_reason(
+        with_rule("costPctPerSide", 100.0),
+        "rules.costPctPerSide",
+        "out-of-range",
+    );
+    admitted(with_rule("targetPct", 250.0));
+    for value in [0.0, -1.0] {
+        assert_reason(
+            with_rule("stopLossPct", value),
+            "rules.stopLossPct",
+            "out-of-range",
+        );
+        assert_reason(
+            with_rule("targetPct", value),
+            "rules.targetPct",
+            "out-of-range",
+        );
+        assert_reason(
+            with_rule("tradeAmount", value),
+            "rules.tradeAmount",
+            "out-of-range",
+        );
+    }
+    assert_reason(
+        with_rule("costPctPerSide", -0.01),
+        "rules.costPctPerSide",
+        "out-of-range",
+    );
+    assert_reason(
+        with(|request| request["rules"]["maxHoldingBars"] = json!(0)),
+        "rules.maxHoldingBars",
+        "out-of-range",
+    );
+}
+
+#[test]
+fn dates() {
+    let with_dates = |from: u32, to: u32| {
+        with(|request| {
+            request["fromDate"] = json!(from);
+            request["toDate"] = json!(to);
+        })
+    };
+    let admitted = admitted(with_dates(20_240_101, 20_240_101));
+    assert_eq!(admitted.from_date, Some(20_240_101));
+    assert_reason(
+        with_dates(20_240_102, 20_240_101),
+        "fromDate",
+        "start-after-end",
+    );
+    assert_reason(with_dates(20_240_101, 20_240_230), "toDate", "not-a-date");
+}
+
+#[test]
+fn every_reason_is_given_and_not_only_the_first() {
+    let refusals = refusals(with(|request| {
+        request["version"] = json!(3);
+        request["targets"] = json!([]);
+        request["entry"] = json!({ "kind": "pattern", "id": "chart_v_bottom" });
+        request["exit"] = expression(price("close"));
+        request["rules"]["tradeAmount"] = json!(0);
+        request["fromDate"] = json!(20_250_101);
+        request["toDate"] = json!(20_240_101);
+    }));
+    let codes: Vec<&str> = refusals
+        .iter()
+        .map(|refusal| refusal.code.as_str())
+        .collect();
+    assert_eq!(
+        codes,
+        [
+            "unsupported-version",
+            "missing-targets",
+            "pattern-not-supported",
+            "not-a-condition",
+            "out-of-range",
+            "start-after-end",
+        ]
+    );
+}
+
+#[test]
+fn a_request_that_cannot_be_read() {
+    assert_reason(
+        with(|request| request["leverage"] = json!(5)),
+        "request",
+        "unreadable-request",
+    );
+    assert_reason(
+        with(|request| request["entry"] = json!({ "kind": "script", "text": "buy()" })),
+        "request",
+        "unreadable-request",
+    );
+    let refusals = refusals(json!({ "version": 9 }));
+    assert_eq!(refusals[0].code, "unsupported-version");
+}
+
+/// The chart rounds RSI and a formula does not, so the result says so.
+#[test]
+fn a_formula_with_rsi_carries_a_note() {
+    let [rules, formulas] = strategies(&["INFY"]);
+    assert!(admitted(rules).notes.is_empty());
+    assert_eq!(admitted(formulas).notes, [RSI_NOTE]);
+}

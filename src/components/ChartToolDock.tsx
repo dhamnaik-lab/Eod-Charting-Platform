@@ -7,189 +7,84 @@ import { useUiStore } from '@/store/uiStore';
 import { isScannerOverlayDrawingId } from '@/components/ChartCanvas';
 import { moveRovingFocus } from '@/features/app/rovingFocus';
 import { shouldDockEscapeCancelDrawingTool } from '@/components/DrawingToolStatusChip';
+import { DrawingToolIcon, ToolActionIcon } from '@/components/DrawingToolIcon';
 import {
-  DIRECT_DRAWING_TOOL_IDS,
   DRAWING_TOOL_GROUPS,
   createDefaultDrawingToolGroupSelections,
   findDrawingToolGroup,
+  isPointerTool,
   sanitizeDrawingToolGroupSelections,
   type DrawingToolGroupId,
   type DrawingToolGroupSelections,
 } from '@/components/DrawingToolGroups';
 
-// ─── SVG icon helpers ─────────────────────────────────────────────────────────
-// Used for characters that render inconsistently across font stacks on Windows
-// (box-drawing chars, rare Unicode blocks). All others stay as text.
-
-const ICO_SZ = 13;
-
-/** Thin wrapper for 13×13 stroke-based SVG icons. */
-function Ico({ children }: { children: ReactNode }) {
-  return (
-    <svg
-      width={ICO_SZ}
-      height={ICO_SZ}
-      viewBox={`0 0 ${ICO_SZ} ${ICO_SZ}`}
-      fill="none"
-      stroke="currentColor"
-      strokeWidth="1.35"
-      strokeLinecap="round"
-      strokeLinejoin="round"
-      aria-hidden="true"
-      style={{ display: 'block', flexShrink: 0 }}
-    >
-      {children}
-    </svg>
-  );
-}
-
-// ─ Horizontal Line  (was U+2500 BOX DRAWINGS LIGHT HORIZONTAL)
-const IcoHLine = () => <Ico><line x1="1" y1="6.5" x2="12" y2="6.5" /></Ico>;
-
-// │ Vertical Line  (was U+2502 BOX DRAWINGS LIGHT VERTICAL)
-const IcoVLine = () => <Ico><line x1="6.5" y1="1" x2="6.5" y2="12" /></Ico>;
-
-// ▭ Rectangle  (was U+25AD WHITE RECTANGLE)
-const IcoRect = () => <Ico><rect x="1.5" y="3.5" width="10" height="6" rx="0.5" /></Ico>;
-
-// ⇌ Parallel Channel  (was U+21CC)
-const IcoChannel = () => (
-  <Ico>
-    <line x1="1" y1="4" x2="12" y2="4" />
-    <line x1="1" y1="9" x2="12" y2="9" />
-  </Ico>
-);
-
-// ⌯ Fibonacci Fan  (was U+232F — very rare; fan rays from left anchor)
-const IcoFibFan = () => (
-  <Ico>
-    <line x1="1" y1="12" x2="12" y2="1" />
-    <line x1="1" y1="12" x2="12" y2="5" />
-    <line x1="1" y1="12" x2="12" y2="9" />
-    <line x1="1" y1="12" x2="12" y2="12" />
-  </Ico>
-);
-
-// ✦ Gann Fan  (was U+2726 — not in Segoe UI regular; fan grid from anchor)
-const IcoGann = () => (
-  <Ico>
-    <line x1="1" y1="12" x2="12" y2="1" />
-    <line x1="1" y1="12" x2="12" y2="4" />
-    <line x1="1" y1="12" x2="12" y2="7" />
-    <line x1="1" y1="12" x2="12" y2="10" />
-    <line x1="1" y1="12" x2="7"  y2="12" />
-  </Ico>
-);
-
-// Pattern tools: the shape each one draws
-const IcoXabcd = () => (
-  <Ico>
-    <polyline points="1,11 4,2 6.5,8 9.5,4 12,11" />
-    <line x1="1" y1="11" x2="6.5" y2="8" />
-    <line x1="6.5" y1="8" x2="12" y2="11" />
-  </Ico>
-);
-const IcoAbcd = () => <Ico><polyline points="1,11 5,3.5 8,8.5 12,1.5" /></Ico>;
-const IcoElliottImpulse = () => <Ico><polyline points="1,12 3,8 4.5,10 8,3.5 9.5,6 12,1" /></Ico>;
-const IcoElliottCorrection = () => <Ico><polyline points="1,2 5,8 8,4.5 12,11.5" /></Ico>;
-
-// ⚙ Drawing Properties  (was U+2699 — renders as emoji on some systems)
-const IcoSettings = () => (
-  <Ico>
-    <circle cx="6.5" cy="6.5" r="2" />
-    <circle cx="6.5" cy="1.5" r="0.9" fill="currentColor" stroke="none" />
-    <circle cx="6.5" cy="11.5" r="0.9" fill="currentColor" stroke="none" />
-    <circle cx="1.5" cy="6.5" r="0.9" fill="currentColor" stroke="none" />
-    <circle cx="11.5" cy="6.5" r="0.9" fill="currentColor" stroke="none" />
-  </Ico>
-);
-
-// ⌫ Delete drawing  (was U+232B ERASE TO THE LEFT — Miscellaneous Technical)
-const IcoBackspace = () => (
-  <Ico>
-    <path d="M5 2h6a1 1 0 011 1v7a1 1 0 01-1 1H5L1 6.5z" />
-    <line x1="7.5" y1="4.5" x2="10.5" y2="7.5" />
-    <line x1="10.5" y1="4.5" x2="7.5" y2="7.5" />
-  </Ico>
-);
-
-// ⊡ Reset pane heights  (was U+22A1 SQUARED DOT — not in common fonts)
-const IcoResetPanes = () => (
-  <Ico>
-    <line x1="2" y1="3.5" x2="11" y2="3.5" />
-    <line x1="2" y1="6.5" x2="11" y2="6.5" />
-    <line x1="2" y1="9.5" x2="11" y2="9.5" />
-  </Ico>
-);
-
 // ─── Tool metadata ────────────────────────────────────────────────────────────
 
 export interface DrawingToolMeta {
   id: DrawingTool;
-  icon: ReactNode;   // ReactNode so SVG components can be used alongside text chars
   title: string;
   hint: string;
 }
 
 export const PRIMARY_DRAWING_TOOLS: DrawingToolMeta[] = [
-  { id: 'cursor',    icon: '↖',          title: 'Cursor / Select',       hint: 'Drag to pan. Scroll to zoom. Shift+scroll to pan.' },
-  { id: 'crosshair', icon: '+',          title: 'Crosshair',             hint: 'Inspect bars with the crosshair without selecting a drawing tool.' },
-  { id: 'hline',     icon: <IcoHLine />, title: 'Horizontal Line',        hint: 'Click once to place a price level. Esc cancels.' },
-  { id: 'vline',     icon: <IcoVLine />, title: 'Vertical Line',          hint: 'Click once to mark a date/bar. Esc cancels.' },
-  { id: 'trendline', icon: '↗',          title: 'Trend Line',             hint: 'Click two points to draw a trend line. Esc cancels.' },
+  { id: 'cursor', title: 'Cursor / Select', hint: 'Drag to pan. Scroll to zoom. Shift+scroll to pan.' },
+  { id: 'crosshair', title: 'Crosshair', hint: 'Inspect bars with the crosshair without selecting a drawing tool.' },
+  { id: 'hline', title: 'Horizontal Line', hint: 'Click once to place a price level. Esc cancels.' },
+  { id: 'vline', title: 'Vertical Line', hint: 'Click once to mark a date/bar. Esc cancels.' },
+  { id: 'trendline', title: 'Trend Line', hint: 'Click two points to draw a trend line. Esc cancels.' },
 ];
 
 export const ADVANCED_DRAWING_TOOLS: DrawingToolMeta[] = [
-  { id: 'extendedLine',  icon: '↔',            title: 'Extended Line',          hint: 'Click two points to draw a line extended in both directions.' },
-  { id: 'horizontalRay', icon: '⇢',            title: 'Horizontal Ray',         hint: 'Click once to extend a horizontal level to the right.' },
-  { id: 'crossLine',     icon: '⊕',            title: 'Cross Line',             hint: 'Click once to place a persistent horizontal and vertical cross.' },
-  { id: 'infoLine',      icon: 'i',            title: 'Info Line',              hint: 'Click two points to show price, percent, bar, and date-span information.' },
-  { id: 'trendAngle',    icon: '∠',            title: 'Trend Angle',            hint: 'Click two points to show slope per bar and the current visual angle.' },
-  { id: 'priceRange',    icon: '↕',            title: 'Price Range',            hint: 'Click two price anchors to highlight and measure a price band.' },
-  { id: 'dateRange',       icon: 'D',     title: 'Date Range',             hint: 'Click two bars to highlight and measure their exact time span.' },
-  { id: 'regressionTrend', icon: 'LR',    title: 'Regression Trend',       hint: 'Click two bars to calculate a close-price linear regression channel with ±2σ bands.' },
-  { id: 'fibTimeZone',     icon: 'Ft',    title: 'Fib Time Zone',          hint: 'Click two bars to project Fibonacci time intervals.' },
-  { id: 'fibCircles',      icon: '◎',     title: 'Fib Circles',            hint: 'Click a center and radius point to draw Fibonacci concentric circles.' },
-  { id: 'fibSpiral',       icon: 'FS',    title: 'Fib Spiral',             hint: 'Click the spiral center, then a radius/phase point.' },
-  { id: 'fibArcs',         icon: '◔',     title: 'Fib Speed Resistance Arcs',               hint: 'Click pivot and extent points to draw Fibonacci speed/resistance arcs.' },
-  { id: 'gannBox',         icon: '▦',     title: 'Gann Box',               hint: 'Click two corners to draw a Gann price/time grid.' },
-  { id: 'circle',          icon: '○',     title: 'Circle',                 hint: 'Click a center and edge point to draw a circle.' },
-  { id: 'ellipse',         icon: '⬭',     title: 'Ellipse',                hint: 'Click two opposite bounding corners to draw an ellipse.' },
-  { id: 'forecast',        icon: 'F',     title: 'Forecast',               hint: 'Click start and target points to draw a manual price/time projection.' },
-  { id: 'arrowMarker',     icon: '△',     title: 'Arrow Marker',           hint: 'Click once to place an outlined arrow marker.' },
-  { id: 'arrowUp',         icon: '▲',     title: 'Arrow Up',               hint: 'Click once to place an upward arrow marker.' },
-  { id: 'arrowDown',       icon: '▼',     title: 'Arrow Down',             hint: 'Click once to place a downward arrow marker.' },
-  { id: 'flatChannel',     icon: '⌔',     title: 'Flat Top / Bottom',      hint: 'Click three points: trend start, trend end, then flat level.' },
-  { id: 'disjointChannel', icon: '≋',     title: 'Disjoint Channel',        hint: 'Click four points to define two independent channel lines.' },
-  { id: 'triangle',        icon: '△',     title: 'Triangle',                hint: 'Click three vertices to draw a triangle.' },
-  { id: 'rotatedRect',     icon: '◇',     title: 'Rotated Rectangle',       hint: 'Click an edge start, edge end, then a third point to set height.' },
-  { id: 'arc',             icon: '⌒',     title: 'Arc',                     hint: 'Click center, radius point, then endpoint to draw an arc.' },
-  { id: 'andrewsPitchfork',       icon: 'PF', title: "Andrews' Pitchfork",       hint: 'Click pivot and two swing points.' },
-  { id: 'schiffPitchfork',        icon: 'SF', title: 'Schiff Pitchfork',          hint: 'Click pivot and two swing points.' },
-  { id: 'modifiedSchiffPitchfork', icon: 'MS', title: 'Modified Schiff Pitchfork', hint: 'Click pivot and two swing points.' },
-  { id: 'insidePitchfork',        icon: 'IF', title: 'Inside Pitchfork',          hint: 'Click pivot and two swing points.' },
-  { id: 'trendFibExtension',      icon: 'F3', title: 'Trend-Based Fib Extension', hint: 'Click A, B, then C to project Fibonacci extension levels.' },
-  { id: 'fibChannel',             icon: 'FC', title: 'Fibonacci Channel',         hint: 'Click baseline start, baseline end, then channel width point.' },
-  { id: 'fibTimeExtension',       icon: 'FT', title: 'Trend-Based Fib Time',      hint: 'Click trend start, trend end, then projection origin.' },
-  { id: 'fibWedge',               icon: 'FW', title: 'Fib Wedge',           hint: 'Click apex and two boundary points.' },
-  { id: 'pitchfan',               icon: 'PF', title: 'Pitchfan',                  hint: 'Click pivot and two swing points.' },
-  { id: 'longPosition',           icon: 'LP', title: 'Long Position',              hint: 'Click entry, target, then stop to plan a long risk/reward setup.' },
-  { id: 'shortPosition',          icon: 'SP', title: 'Short Position',             hint: 'Click entry, target, then stop to plan a short risk/reward setup.' },
-  { id: 'projection',             icon: 'PR', title: 'Projection',                 hint: 'Click A, B, then C to repeat the measured A-B move from C.' },
-  { id: 'xabcdPattern',      icon: <IcoXabcd />,             title: 'XABCD Pattern',            hint: 'Click X, A, B, C, then D. The four leg ratios are shown.' },
-  { id: 'abcdPattern',       icon: <IcoAbcd />,              title: 'ABCD Pattern',             hint: 'Click A, B, C, then D.' },
-  { id: 'elliottImpulse',    icon: <IcoElliottImpulse />,    title: 'Elliott Impulse',          hint: 'Click the start, then the ends of waves 1 to 5.' },
-  { id: 'elliottCorrection', icon: <IcoElliottCorrection />, title: 'Elliott Correction',       hint: 'Click the start, then the ends of waves A, B and C.' },
-  { id: 'measure',         icon: '⍈',     title: 'Measure',                hint: 'Click two points to measure price and time differences.' },
-  { id: 'ray',          icon: '→',            title: 'Ray',                    hint: 'Click two points to extend a ray forward. Esc cancels.' },
-  { id: 'arrow',        icon: '↑',            title: 'Arrow',                  hint: 'Click two points to draw an arrow. Esc cancels.' },
-  { id: 'rect',         icon: <IcoRect />,    title: 'Rectangle / Box',        hint: 'Click two corners to draw a box. Esc cancels.' },
-  { id: 'text',         icon: 'T',            title: 'Text Label',             hint: 'Click to place a text marker. Edit from Properties.' },
-  { id: 'channel',      icon: <IcoChannel />, title: 'Parallel Channel',       hint: 'Click start, end, then offset point. Esc cancels.' },
-  { id: 'fib',          icon: 'φ',            title: 'Fibonacci Retracement',  hint: 'Click two points to project fib levels.' },
-  { id: 'fibExtension', icon: 'ƒ',            title: 'Fib Projection (Legacy)',    hint: 'Legacy two-point EOD Fib projection. New work should use Fibonacci Retracement or Trend-Based Fib Extension.' },
-  { id: 'fibFan',       icon: <IcoFibFan />,  title: 'Fibonacci Fan',          hint: 'Click two points to project Fibonacci fan rays.' },
-  { id: 'gann',         icon: <IcoGann />,    title: 'Gann Fan',               hint: 'Click two points to project Gann fan lines. Esc cancels.' },
+  { id: 'extendedLine', title: 'Extended Line', hint: 'Click two points to draw a line extended in both directions.' },
+  { id: 'horizontalRay', title: 'Horizontal Ray', hint: 'Click once to extend a horizontal level to the right.' },
+  { id: 'crossLine', title: 'Cross Line', hint: 'Click once to place a persistent horizontal and vertical cross.' },
+  { id: 'infoLine', title: 'Info Line', hint: 'Click two points to show price, percent, bar, and date-span information.' },
+  { id: 'trendAngle', title: 'Trend Angle', hint: 'Click two points to show slope per bar and the current visual angle.' },
+  { id: 'priceRange', title: 'Price Range', hint: 'Click two price anchors to highlight and measure a price band.' },
+  { id: 'dateRange', title: 'Date Range', hint: 'Click two bars to highlight and measure their exact time span.' },
+  { id: 'regressionTrend', title: 'Regression Trend', hint: 'Click two bars to calculate a close-price linear regression channel with ±2σ bands.' },
+  { id: 'fibTimeZone', title: 'Fib Time Zone', hint: 'Click two bars to project Fibonacci time intervals.' },
+  { id: 'fibCircles', title: 'Fib Circles', hint: 'Click a center and radius point to draw Fibonacci concentric circles.' },
+  { id: 'fibSpiral', title: 'Fib Spiral', hint: 'Click the spiral center, then a radius/phase point.' },
+  { id: 'fibArcs', title: 'Fib Speed Resistance Arcs', hint: 'Click pivot and extent points to draw Fibonacci speed/resistance arcs.' },
+  { id: 'gannBox', title: 'Gann Box', hint: 'Click two corners to draw a Gann price/time grid.' },
+  { id: 'circle', title: 'Circle', hint: 'Click a center and edge point to draw a circle.' },
+  { id: 'ellipse', title: 'Ellipse', hint: 'Click two opposite bounding corners to draw an ellipse.' },
+  { id: 'forecast', title: 'Forecast', hint: 'Click start and target points to draw a manual price/time projection.' },
+  { id: 'arrowMarker', title: 'Arrow Marker', hint: 'Click once to place an outlined arrow marker.' },
+  { id: 'arrowUp', title: 'Arrow Up', hint: 'Click once to place an upward arrow marker.' },
+  { id: 'arrowDown', title: 'Arrow Down', hint: 'Click once to place a downward arrow marker.' },
+  { id: 'flatChannel', title: 'Flat Top / Bottom', hint: 'Click three points: trend start, trend end, then flat level.' },
+  { id: 'disjointChannel', title: 'Disjoint Channel', hint: 'Click four points to define two independent channel lines.' },
+  { id: 'triangle', title: 'Triangle', hint: 'Click three vertices to draw a triangle.' },
+  { id: 'rotatedRect', title: 'Rotated Rectangle', hint: 'Click an edge start, edge end, then a third point to set height.' },
+  { id: 'arc', title: 'Arc', hint: 'Click center, radius point, then endpoint to draw an arc.' },
+  { id: 'andrewsPitchfork', title: "Andrews' Pitchfork", hint: 'Click pivot and two swing points.' },
+  { id: 'schiffPitchfork', title: 'Schiff Pitchfork', hint: 'Click pivot and two swing points.' },
+  { id: 'modifiedSchiffPitchfork', title: 'Modified Schiff Pitchfork', hint: 'Click pivot and two swing points.' },
+  { id: 'insidePitchfork', title: 'Inside Pitchfork', hint: 'Click pivot and two swing points.' },
+  { id: 'trendFibExtension', title: 'Trend-Based Fib Extension', hint: 'Click A, B, then C to project Fibonacci extension levels.' },
+  { id: 'fibChannel', title: 'Fibonacci Channel', hint: 'Click baseline start, baseline end, then channel width point.' },
+  { id: 'fibTimeExtension', title: 'Trend-Based Fib Time', hint: 'Click trend start, trend end, then projection origin.' },
+  { id: 'fibWedge', title: 'Fib Wedge', hint: 'Click apex and two boundary points.' },
+  { id: 'pitchfan', title: 'Pitchfan', hint: 'Click pivot and two swing points.' },
+  { id: 'longPosition', title: 'Long Position', hint: 'Click entry, target, then stop to plan a long risk/reward setup.' },
+  { id: 'shortPosition', title: 'Short Position', hint: 'Click entry, target, then stop to plan a short risk/reward setup.' },
+  { id: 'projection', title: 'Projection', hint: 'Click A, B, then C to repeat the measured A-B move from C.' },
+  { id: 'xabcdPattern', title: 'XABCD Pattern', hint: 'Click X, A, B, C, then D. The four leg ratios are shown.' },
+  { id: 'abcdPattern', title: 'ABCD Pattern', hint: 'Click A, B, C, then D.' },
+  { id: 'elliottImpulse', title: 'Elliott Impulse', hint: 'Click the start, then the ends of waves 1 to 5.' },
+  { id: 'elliottCorrection', title: 'Elliott Correction', hint: 'Click the start, then the ends of waves A, B and C.' },
+  { id: 'measure', title: 'Measure', hint: 'Click two points to measure price and time differences.' },
+  { id: 'ray', title: 'Ray', hint: 'Click two points to extend a ray forward. Esc cancels.' },
+  { id: 'arrow', title: 'Arrow', hint: 'Click two points to draw an arrow. Esc cancels.' },
+  { id: 'rect', title: 'Rectangle / Box', hint: 'Click two corners to draw a box. Esc cancels.' },
+  { id: 'text', title: 'Text Label', hint: 'Click to place a text marker. Edit from Properties.' },
+  { id: 'channel', title: 'Parallel Channel', hint: 'Click start, end, then offset point. Esc cancels.' },
+  { id: 'fib', title: 'Fibonacci Retracement', hint: 'Click two points to project fib levels.' },
+  { id: 'fibExtension', title: 'Fib Projection (Legacy)', hint: 'Legacy two-point EOD Fib projection. New work should use Fibonacci Retracement or Trend-Based Fib Extension.' },
+  { id: 'fibFan', title: 'Fibonacci Fan', hint: 'Click two points to project Fibonacci fan rays.' },
+  { id: 'gann', title: 'Gann Fan', hint: 'Click two points to project Gann fan lines. Esc cancels.' },
 ];
 
 export const DRAWING_TOOL_META_BY_ID = new Map<DrawingTool, DrawingToolMeta>(
@@ -231,7 +126,9 @@ export function ChartToolDock() {
   const activeDrawingTool  = useUiStore((state) => state.activeDrawingTool);
   const chartTabs          = useChartStore((state) => state.chartTabs);
   const activeChartTabId   = useChartStore((state) => state.activeChartTabId);
+  const pointerTool        = useUiStore((state) => state.pointerTool);
   const setDrawingTool     = useUiStore((state) => state.setDrawingTool);
+  const releaseDrawingTool = useUiStore((state) => state.releaseDrawingTool);
   const magnetEnabled      = useUiStore((state) => state.magnetEnabled);
   const toggleMagnet       = useUiStore((state) => state.toggleMagnet);
   const selectDrawing      = useChartStore((state) => state.selectDrawing);
@@ -379,11 +276,21 @@ export function ChartToolDock() {
   const handleToolClick = (toolId: DrawingTool) => {
     setOpenGroupId(null);
     if (activeDrawingTool === toolId) {
-      setDrawingTool('cursor');
+      releaseDrawingTool();
       selectDrawing(null);
       return;
     }
     setDrawingTool(toolId);
+    selectDrawing(null);
+  };
+
+  // UX-16: cursor and crosshair differ only in the guide lines, so one button is enough for both.
+  const crosshairOn = pointerTool === 'crosshair';
+  const pointing = isPointerTool(activeDrawingTool);
+  const handlePointerClick = () => {
+    setOpenGroupId(null);
+    if (pointing) setDrawingTool(crosshairOn ? 'cursor' : 'crosshair');
+    else releaseDrawingTool();
     selectDrawing(null);
   };
 
@@ -419,7 +326,7 @@ export function ChartToolDock() {
       onKeyDown={(event) => {
         if (shouldDockEscapeCancelDrawingTool(event.key, event.defaultPrevented, openGroupId !== null, activeDrawingTool)) {
           event.preventDefault();
-          setDrawingTool('cursor');
+          releaseDrawingTool();
           selectDrawing(null);
           return;
         }
@@ -442,19 +349,14 @@ export function ChartToolDock() {
       </button>
 
       <div style={sectionStyle}>
-        {DIRECT_DRAWING_TOOL_IDS.map((toolId) => {
-          const tool = getDrawingToolMeta(toolId);
-          return (
-            <ToolButton
-              key={tool.id}
-              icon={tool.icon}
-              title={tool.title}
-              active={activeDrawingTool === tool.id}
-              toggle
-              onClick={() => handleToolClick(tool.id)}
-            />
-          );
-        })}
+        <ToolButton
+          icon={<DrawingToolIcon tool={crosshairOn ? 'crosshair' : 'cursor'} />}
+          title={!pointing
+            ? 'Stop drawing (Esc)'
+            : crosshairOn ? 'Crosshair. Click for the plain cursor (C)' : 'Cursor. Click for the crosshair (X)'}
+          active={pointing}
+          onClick={handlePointerClick}
+        />
       </div>
 
       <div style={dividerStyle} />
@@ -474,7 +376,7 @@ export function ChartToolDock() {
               style={groupToolsAnchorStyle}
             >
               <GroupToolButton
-                icon={displayTool.icon}
+                icon={<DrawingToolIcon tool={displayTool.id} />}
                 title={displayTool.title}
                 groupTitle={group.title}
                 active={groupActive}
@@ -492,7 +394,7 @@ export function ChartToolDock() {
       {/* Selection actions */}
       <div style={sectionStyle}>
         <ToolButton
-          icon={<IcoSettings />}
+          icon={<ToolActionIcon name="properties" />}
           title="Drawing Properties"
           active={false}
           disabled={!canEditSelectedDrawing}
@@ -507,14 +409,14 @@ export function ChartToolDock() {
           onClick={() => toggleDrawingLock()}
         />
         <ToolButton
-          icon="✕"
+          icon={<ToolActionIcon name="deselect" />}
           title="Deselect drawing"
           active={false}
           disabled={!hasSelection}
           onClick={() => selectDrawing(null)}
         />
         <ToolButton
-          icon={<IcoBackspace />}
+          icon={<ToolActionIcon name="deleteSelected" />}
           title={
             hasScannerOverlaySelection
               ? 'Remove scanner overlay'
@@ -541,14 +443,14 @@ export function ChartToolDock() {
           onClick={() => toggleFavoriteToolbar()}
         />
         <ToolButton
-          icon="↩"
+          icon={<ToolActionIcon name="undo" />}
           title={undoLabel ? `Undo: ${undoLabel} (Ctrl+Z)` : 'Undo (Ctrl+Z)'}
           active={false}
           disabled={!undoLabel}
           onClick={() => undoChartChange()}
         />
         <ToolButton
-          icon="↪"
+          icon={<ToolActionIcon name="redo" />}
           title={redoLabel ? `Redo: ${redoLabel} (Ctrl+Y)` : 'Redo (Ctrl+Y)'}
           active={false}
           disabled={!redoLabel}
@@ -562,14 +464,14 @@ export function ChartToolDock() {
           onClick={() => toggleMagnet()}
         />
         <ToolButton
-          icon="⊗"
+          icon={<ToolActionIcon name="clearAll" />}
           title="Clear all drawings"
           active={false}
           onClick={handleClearDrawings}
           danger
         />
         <ToolButton
-          icon={<IcoResetPanes />}
+          icon={<ToolActionIcon name="resetPanes" />}
           title="Reset indicator pane heights"
           active={false}
           onClick={() => resetIndicatorPaneHeights()}
@@ -597,7 +499,7 @@ export function ChartToolDock() {
                 return (
                   <FlyoutToolButton
                     key={tool.id}
-                    icon={tool.icon}
+                    icon={<DrawingToolIcon tool={tool.id} />}
                     title={tool.title}
                     active={activeDrawingTool === tool.id}
                     isFavorite={favoriteDrawingTools.includes(tool.id)}
@@ -688,7 +590,7 @@ function GroupToolButton({
         aria-expanded={open}
         aria-haspopup="menu"
       >
-        <svg width="6" height="6" viewBox="0 0 6 6" aria-hidden="true" style={{ display: 'block' }}>
+        <svg width="5" height="5" viewBox="0 0 6 6" aria-hidden="true" style={{ display: 'block' }}>
           <path d="M6 0V6H0Z" fill="currentColor" />
         </svg>
       </button>
@@ -772,8 +674,8 @@ function FavoriteStarIcon({ filled }: { filled: boolean }) {
 function BarMagnetIcon({ active }: { active: boolean }) {
   return (
     <svg
-      width="16"
-      height="16"
+      width="18"
+      height="18"
       viewBox="0 0 16 16"
       fill="none"
       aria-hidden="true"
@@ -793,7 +695,7 @@ function BarMagnetIcon({ active }: { active: boolean }) {
 
 function LockIcon({ locked }: { locked: boolean }) {
   return (
-    <svg width="14" height="14" viewBox="0 0 16 16" fill="none" aria-hidden="true" style={{ display: 'block' }}>
+    <svg width="18" height="18" viewBox="0 0 16 16" fill="none" aria-hidden="true" style={{ display: 'block' }}>
       <rect x="3" y="7" width="10" height="7" rx="1.5" stroke="currentColor" strokeWidth="1.4" />
       <path
         d={locked ? 'M5.5 7V5a2.5 2.5 0 0 1 5 0v2' : 'M5.5 7V5a2.5 2.5 0 0 1 4.9-.7'}
@@ -807,7 +709,7 @@ function LockIcon({ locked }: { locked: boolean }) {
 
 function StarIcon({ filled }: { filled: boolean }) {
   return (
-    <svg width="14" height="14" viewBox="0 0 16 16" aria-hidden="true" style={{ display: 'block' }}>
+    <svg width="18" height="18" viewBox="0 0 16 16" aria-hidden="true" style={{ display: 'block' }}>
       <path
         d="M8 1.8l1.9 3.9 4.3.6-3.1 3 .7 4.3L8 11.6l-3.8 2 .7-4.3-3.1-3 4.3-.6z"
         fill={filled ? 'currentColor' : 'none'}
@@ -917,7 +819,7 @@ function groupMenuButtonStyle(open: boolean, active: boolean): React.CSSProperti
     color: open || active ? 'var(--accent)' : 'var(--text-mute)',
     borderRadius: 2,
     cursor: 'pointer',
-    padding: 2,
+    padding: 1,
   };
 }
 
@@ -1010,13 +912,4 @@ function toolButtonStyle(active: boolean, disabled = false, danger = false): Rea
     alignItems: 'center',
     justifyContent: 'center',
   };
-}
-
-function IcoCandlestickPattern() {
-  return (
-    <svg width="14" height="14" viewBox="0 0 16 16" fill="none" xmlns="http://www.w3.org/2000/svg">
-      <path d="M5 1v3M5 11v4M3 4h4v7H3V4z" stroke="currentColor" strokeWidth="1.2" strokeLinecap="round" />
-      <path d="M11 2v4M11 12v3M9 6h4v6H9V6z" fill="currentColor" stroke="currentColor" strokeWidth="1.2" strokeLinecap="round" />
-    </svg>
-  );
 }

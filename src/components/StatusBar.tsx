@@ -5,6 +5,7 @@ import { formatVisibleDateRange } from '@/features/charts/chartScrollbarModel';
 import { formatTimeForExchange } from '@/plugins/exchangeProfiles';
 import { NotificationCenterButton } from './NotificationCenterButton';
 import { DrawingToolStatusChip } from './DrawingToolStatusChip';
+import { StatusBarDataStatus } from './ChartDataStatusTag';
 
 export function StatusBar() {
   const snapshot = useChartStore((state) => state.snapshot);
@@ -36,9 +37,13 @@ export function StatusBar() {
         <span style={{ fontWeight: 600, color: 'var(--text)' }}>{dbName}</span>
       </span>
 
-      <span className="eod-status-item" style={badgeStyle}>
-        <span style={{ color: 'var(--text-dim)', fontSize: 10 }}>Range</span>
-        <span style={{ fontFamily: 'var(--font-mono)', color: 'var(--text)', fontSize: 10.5 }}>
+      <span
+        className="eod-status-item"
+        style={{ ...badgeStyle, minWidth: 0, overflow: 'hidden' }}
+        title="Dates of the daily prices in this database"
+      >
+        <span style={{ color: 'var(--text-dim)', fontSize: 'var(--chrome-font)' }}>Range</span>
+        <span style={{ fontFamily: 'var(--font-mono)', color: 'var(--text)', fontSize: 'var(--chrome-font)' }}>
           {snapshot?.dbStats?.dateFrom ?? '-'} – {snapshot?.dbStats?.dateTo ?? '-'}
         </span>
       </span>
@@ -83,16 +88,18 @@ export function StatusBar() {
           </span>
         )}
 
+        <StatusBarDataStatus tab={activeTab} />
+
         <span className="eod-status-item" style={badgeStyle}>
           <span style={{ fontFamily: 'var(--font-mono)', fontVariantNumeric: 'tabular-nums', color: 'var(--text)' }}>
             {visibleBarCount}
           </span>
-          <span style={{ color: 'var(--text-dim)', fontSize: 10 }}>{visibleBarCount === 1 ? 'bar' : 'bars'}</span>
+          <span style={{ color: 'var(--text-dim)', fontSize: 'var(--chrome-font)' }}>{visibleBarCount === 1 ? 'bar' : 'bars'}</span>
         </span>
 
         {visibleDateRangeLabel ? (
           <span className="eod-status-item" style={badgeStyle} title="Visible chart date range">
-            <span style={{ fontFamily: 'var(--font-mono)', fontVariantNumeric: 'tabular-nums', color: 'var(--text)', fontSize: 10.5 }}>
+            <span style={{ fontFamily: 'var(--font-mono)', fontVariantNumeric: 'tabular-nums', color: 'var(--text)', fontSize: 'var(--chrome-font)' }}>
               {visibleDateRangeLabel}
             </span>
           </span>
@@ -119,7 +126,7 @@ function ExchangeClock({ exchange }: { exchange: string | null | undefined }) {
       <span style={{ fontFamily: 'var(--font-mono)', color: 'var(--text)' }}>
         {timeText}
       </span>
-      <span style={{ fontSize: 9.5, color: 'var(--text-mute)', fontWeight: 600 }}>
+      <span style={{ fontSize: 'var(--chrome-font)', color: 'var(--text-mute)', fontWeight: 600 }}>
         {timezoneLabel}
       </span>
     </span>
@@ -130,12 +137,12 @@ const statusBarStyle: React.CSSProperties = {
   display: 'flex',
   alignItems: 'center',
   gap: 2,
-  height: 24,
+  height: 'var(--control-h)',
   padding: '0 8px',
   borderTop: '1px solid var(--border)',
   background: 'var(--bg2)',
   color: 'var(--text-dim)',
-  fontSize: 11,
+  fontSize: 'var(--chrome-font)',
   overflow: 'hidden',
   whiteSpace: 'nowrap',
 };
@@ -163,7 +170,7 @@ const exchangeTagStyle: React.CSSProperties = {
   borderRadius: 2,
   background: 'var(--accent-soft)',
   color: 'var(--accent-text)',
-  fontSize: 9.5,
+  fontSize: 'var(--chrome-font)',
   fontWeight: 700,
   lineHeight: '14px',
 };
@@ -173,7 +180,7 @@ const progressBadgeStyle: React.CSSProperties = {
   borderColor: 'var(--accent)',
   background: 'var(--accent-faint)',
   color: 'var(--accent-text)',
-  fontSize: 10.5,
+  fontSize: 'var(--chrome-font)',
 };
 
 const errorBadgeStyle: React.CSSProperties = {
@@ -181,5 +188,5 @@ const errorBadgeStyle: React.CSSProperties = {
   borderColor: 'var(--red)',
   background: 'rgba(239, 68, 68, 0.1)',
   color: 'var(--red-text)',
-  fontSize: 10.5,
+  fontSize: 'var(--chrome-font)',
 };

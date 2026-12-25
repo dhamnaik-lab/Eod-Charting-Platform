@@ -15,6 +15,7 @@ import {
   APP_THEME_SELECT_OPTIONS,
   applyAppTheme,
   getChartTheme,
+  getColorSafeCandles,
   normalizeAppThemeSelection,
   resolveAppTheme,
   type AppThemeSelectionId,
@@ -65,6 +66,7 @@ import {
 import { GANN_PRICE_TIME_FEATURE_ID, isGannPriceTimeEnabled } from '@/plugins/analysis/gannPriceTime/gannPlugin';
 import { mergeUiPreferences, setUiPreferences, useUiPreference } from '@/features/app/uiPreferences';
 import { normalizeUiDensity, UI_DENSITY_OPTIONS } from '@/features/app/uiDensity';
+import { BrokersPage } from '@/features/brokers/BrokersPage';
 import {
   discoverAndLoadExternalPlugins,
   installAndLoadExternalPlugin,
@@ -113,6 +115,7 @@ const SETTINGS_SECTION_LABELS: Record<SettingsDialogSection, string> = {
   'database-defaults': 'Active Database Defaults',
   'chart-colors': 'Chart Colors',
   plugins: 'Plugins',
+  brokers: 'Brokers',
   maintenance: 'Maintenance',
 };
 
@@ -132,6 +135,7 @@ const SETTINGS_NAV_GROUPS: Array<{
     title: 'Tools',
     items: [
       { id: 'plugins', label: 'Plugins', description: 'External packages and DNN forecast adapter' },
+      { id: 'brokers', label: 'Brokers', description: 'Broker plugins and their logins' },
       { id: 'chart-colors', label: 'Chart Colors', description: 'Candle, grid, and crosshair colors' },
       { id: 'maintenance', label: 'Maintenance', description: 'Audits and maintenance tools' },
     ],
@@ -813,7 +817,7 @@ export function SettingsDialog() {
             </select>
             <div style={hintStyle}>
               {activeDatabasePath
-                ? 'This is stored in the active database, applied when that database opens, and live price-mode changes also update it for the next reopen.'
+                ? 'This is stored in the active database and applied when that database opens. Switching a chart between Raw and Adjusted lasts only until the database is opened again.'
                 : 'Open a database to save a default price mode for that database.'}
             </div>
           </div>
@@ -1015,6 +1019,12 @@ export function SettingsDialog() {
         </div>
         )}
 
+        {activeSection === 'brokers' && (
+          <ErrorBoundary name="Brokers">
+            <BrokersPage api={getDesktopApi()} />
+          </ErrorBoundary>
+        )}
+
         {activeSection === 'chart-colors' && (
         <div style={sectionStyle}>
           <div style={sectionTitleStyle}>Chart Colors</div>
@@ -1034,6 +1044,17 @@ export function SettingsDialog() {
             }}
           >
             Reset to Theme
+          </button>
+          <button
+            type="button"
+            style={{ ...secondaryButtonStyle, alignSelf: 'flex-start' }}
+            title="Rising candles blue and falling candles orange, for eyes that cannot tell green from red"
+            onClick={() => {
+              const { up, down } = getColorSafeCandles(resolveAppTheme(settings.theme));
+              setSettings({ ...settings, candleUpColor: up, candleDownColor: down, chartColorsCustomized: true });
+            }}
+          >
+            Use Blue and Orange Candles
           </button>
           <div style={{ display: 'flex', flexDirection: 'column', gap: 12, maxWidth: 440 }}>
             <ColorToolboxRow

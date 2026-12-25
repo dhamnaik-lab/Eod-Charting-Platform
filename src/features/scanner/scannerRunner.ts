@@ -28,7 +28,7 @@ import { evaluateSignalScannerDefinitions } from '@/plugins/scanner/signalScanne
 import { pluginHost } from '@/plugins/hostRuntime';
 import { formatMarketDateForExchange } from '@/plugins/exchangeProfiles';
 import { DEFAULT_LOOKBACK_BARS, MIN_LOOKBACK_BARS } from './scannerRunConfig';
-import type { ScannerChartPriceBasis } from './scannerChartPriceBasis';
+import { CANONICAL_ADJUSTED_SCANNER_PRICE_BASIS, type ScannerChartPriceBasis } from './scannerChartPriceBasis';
 
 export async function runCoreEodScannerBatch(
   api: Pick<DesktopApi, 'getEodData'>,
@@ -326,7 +326,10 @@ export async function runCustomFormulaScannerBatch(
         symbol: target.symbol,
         exchange: target.exchange,
         to: cutoff,
-        adjusted: false,
+        // A formula reads the same adjusted prices as the other scans, so a
+        // split or bonus is not seen as a fall in price. The exact symbol is
+        // still read, without following a rename.
+        ...CANONICAL_ADJUSTED_SCANNER_PRICE_BASIS,
         resolveIdentity: false,
         databasePath: request.databasePath,
       });

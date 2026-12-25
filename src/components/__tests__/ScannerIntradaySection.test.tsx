@@ -53,7 +53,7 @@ function draw(scan: Partial<IntradayScanStore>, part: Partial<IntradayScanPanelP
       onStart={nothing}
       onStop={nothing}
       onShow={nothing}
-      onOpenIntradaySettings={nothing}
+      onOpenLiveWindow={nothing}
       onCopyNotes={nothing}
       onAlertsOpen={nothing}
       alerts={null}
@@ -204,7 +204,7 @@ describe('a live scan', () => {
   it('needs a feed, and links to the screen that starts one', () => {
     const html = draw({}, LIVE);
     expect(html).toContain('none is running. Start a replay first.');
-    expect(html).toContain('Open Intraday Settings');
+    expect(html).toContain('Open the Live window');
     expect(button(html, 'Start live scan')).toContain('disabled');
     // The feed gives the symbols and the day, so they are not offered.
     expect(html).not.toContain('Symbols to scan');

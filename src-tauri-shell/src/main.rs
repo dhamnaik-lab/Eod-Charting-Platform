@@ -6,8 +6,8 @@ use eod_charting_platform_shell::wp02_acceptance;
 #[allow(unused_imports)]
 use eod_charting_platform_shell::*;
 use eod_charting_platform_shell::{
-    app_profile, database, http_transport, imports, india_plugins, native_scanner, plugin_data,
-    plugin_host, runtime,
+    app_profile, backtester, brokers, database, http_transport, imports, india_plugins,
+    native_scanner, plugin_data, plugin_host, runtime,
 };
 
 use app_profile::*;
@@ -54,6 +54,7 @@ const MENU_OPEN_SETTINGS_PROFILE: &str = "open_settings_profile";
 const MENU_OPEN_SETTINGS_DATABASE_DEFAULTS: &str = "open_settings_database_defaults";
 const MENU_OPEN_SETTINGS_CHART_COLORS: &str = "open_settings_chart_colors";
 const MENU_OPEN_SETTINGS_PLUGINS: &str = "open_settings_plugins";
+const MENU_OPEN_SETTINGS_BROKERS: &str = "open_settings_brokers";
 const MENU_SET_TIMEFRAME_D: &str = "set_timeframe_d";
 const MENU_SET_TIMEFRAME_W: &str = "set_timeframe_w";
 const MENU_SET_TIMEFRAME_M: &str = "set_timeframe_m";
@@ -147,6 +148,7 @@ const STATIC_MENU_IDS: &[&str] = &[
     MENU_OPEN_SETTINGS_DATABASE_DEFAULTS,
     MENU_OPEN_SETTINGS_CHART_COLORS,
     MENU_OPEN_SETTINGS_PLUGINS,
+    MENU_OPEN_SETTINGS_BROKERS,
     MENU_SET_TIMEFRAME_D,
     MENU_SET_TIMEFRAME_W,
     MENU_SET_TIMEFRAME_M,
@@ -1426,7 +1428,8 @@ fn build_menu<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<tauri::menu::Menu
                 "Active Database Defaults...",
             )
             .text(MENU_OPEN_SETTINGS_CHART_COLORS, "Chart Colors...")
-            .text(MENU_OPEN_SETTINGS_PLUGINS, "Plugins..."),
+            .text(MENU_OPEN_SETTINGS_PLUGINS, "Plugins...")
+            .text(MENU_OPEN_SETTINGS_BROKERS, "Brokers..."),
         &plugin_menus,
         MenuParentV1::Settings,
         true,
@@ -1512,6 +1515,7 @@ fn main() {
         // NS-03: the native scan registry and its database-use permit. Native scanning
         // stays opt-in; registering the state does not activate any UI path.
         .manage(native_scanner::ipc::NativeScanState::default())
+        .manage(backtester::job::BacktestState::default())
         .manage(native_scanner::numeric_history::NumericHistoryState::default())
         .setup(|app| {
             let handle = app.handle().clone();
@@ -1584,6 +1588,7 @@ fn main() {
                     );
                 }
                 plugin_host::shutdown_registered_plugins();
+                brokers::shutdown();
                 log_runtime_event(
                     window.app_handle(),
                     "INFO",
@@ -1637,6 +1642,11 @@ fn main() {
                 app,
                 "menu:openSettings",
                 settings_section_payload("plugins"),
+            ),
+            MENU_OPEN_SETTINGS_BROKERS => emit_menu_command(
+                app,
+                "menu:openSettings",
+                settings_section_payload("brokers"),
             ),
             MENU_NEW_CHART => emit_menu_command(app, "menu:newChart", None),
             MENU_OPEN_LAYOUTS => emit_menu_command(app, "menu:openLayoutManager", None),
@@ -1917,7 +1927,24 @@ fn main() {
             stop_live_feed,
             get_live_feed,
             save_waiting_live_ticks,
+            brokers::get_brokers,
+            brokers::pick_broker_folder,
+            brokers::approve_broker,
+            brokers::set_brokers_on,
+            brokers::set_broker_enabled,
+            brokers::remove_broker,
+            brokers::start_broker_login,
+            brokers::answer_broker_login,
+            brokers::wait_for_broker_browser,
+            brokers::end_broker_login,
+            brokers::log_out_broker,
+            brokers::forget_broker_login,
+            brokers::use_broker_for_live_prices,
+            brokers::set_broker_watchlist,
+            brokers::disconnect_broker,
+            connect_broker,
             get_daily_market_snapshot,
+            get_latest_closes,
             cancel_daily_market_snapshot,
             export_dnn_research_dataset,
             list_quotes,
@@ -1954,6 +1981,10 @@ fn main() {
             native_scanner::ipc::start_native_eod_scan,
             native_scanner::ipc::cancel_native_eod_scan,
             native_scanner::ipc::native_scanner_capabilities,
+            backtester::ipc::start_backtest,
+            backtester::ipc::cancel_backtest,
+            backtester::ipc::backtest_capabilities,
+            backtester::ipc::page_backtest_trades,
             native_scanner::numeric_history::native_numeric_history_capability_v2,
             native_scanner::numeric_history::start_native_numeric_history_v2,
             native_scanner::numeric_history::page_native_numeric_history_v2,

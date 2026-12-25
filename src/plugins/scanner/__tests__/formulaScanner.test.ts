@@ -115,7 +115,8 @@ describe('Formula Scanner batch through the desktop reader', () => {
     expect(getEodData).toHaveBeenCalledTimes(6);
     expect(getEodData).toHaveBeenNthCalledWith(2, {
       databasePath: 'mock-eod', exchange: 'BSE', symbol: 'TEST',
-      to: '2026-01-05', adjusted: false, resolveIdentity: false,
+      to: '2026-01-05', adjusted: true, includeDividendAdjustments: false, includeRightsAdjustments: true,
+      resolveIdentity: false,
     });
     expect(output.counts).toEqual({ matched: 2, false: 1, unavailable: 2, failed: 1 });
     expect(output.errors).toEqual(['BSE:ERROR: Read failed']);

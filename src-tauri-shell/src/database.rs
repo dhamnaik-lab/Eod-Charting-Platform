@@ -76,6 +76,7 @@ pub mod intraday_tick_csv;
 pub mod intraday_tick_import;
 pub mod intraday_tick_stream;
 pub mod intraday_time;
+mod live_feed_broker;
 mod live_feed_command;
 pub mod live_feed_replay;
 pub mod live_feed_session;
@@ -179,8 +180,10 @@ pub use self::dnn_research_export::export_dnn_research_dataset;
 pub use self::duplicate_date_repair::{
     apply_legacy_duplicate_date_repair, preview_legacy_duplicate_date_repair,
 };
+pub(crate) use self::eod_data::backtest_facts::read_backtest_symbol_facts;
 #[allow(unused_imports)]
 pub use self::eod_data::daily_source::list_built_daily_symbols;
+pub use self::eod_data::latest_closes::get_latest_closes;
 pub use self::eod_data::ScanPriceBar;
 use self::eod_data::{find_instrument_record, resolve_instrument_context};
 pub use self::eod_data::{get_eod_data, get_eod_data_binary, get_eod_data_raw};
@@ -200,6 +203,7 @@ pub use self::intraday_settings_command::{
     get_intraday_spike_filter, get_intraday_stored_data, rebuild_intraday_bars,
     save_intraday_price_step, save_intraday_settings, save_intraday_spike_filter,
 };
+pub use self::live_feed_broker::connect_broker;
 pub use self::live_feed_command::{
     get_live_feed, save_waiting_live_ticks, start_live_replay, stop_live_feed,
 };

@@ -1,6 +1,10 @@
 import type { ChartTabState } from '@/store/chartStoreTypes';
 import { useChartStore } from '@/store/chartStore';
 import { useChartHover } from '@/features/charts/chartHoverStore';
+import { changeReferenceOf } from '@/engine/barChange';
+import { isIntradayChartTimeframe } from '@/engine/chartTimeframeKind';
+import { chartTabTimeframeLabel, chartTimeframeTooltip } from '@/features/charts/chartTimeFrameMenu';
+import { intradayChangeTooltip } from '@/features/charts/intradayPreviousClose';
 import { resolveExchangeProfile } from '@/plugins/exchangeProfiles';
 
 interface TileHeaderProps {
@@ -19,11 +23,13 @@ export function TileHeader({ tab, isActive = false, isMaximized = false }: TileH
   const bar = hoverBar ?? latestBar;
   const symbol = tab.instrument?.symbol ?? '---';
   const exchange = tab.instrument?.exchange ?? '--';
+  const timeframeLabel = chartTabTimeframeLabel(tab);
   const suppressPrevCloseFallback =
     resolveExchangeProfile(tab.instrument?.exchange).suppressPrevCloseFallback === true;
-  const missingIndexReference = suppressPrevCloseFallback
-    && (bar?.prevClose == null || !Number.isFinite(bar.prevClose) || bar.prevClose <= 0);
-  const referenceClose = missingIndexReference ? null : bar?.prevClose ?? bar?.open ?? null;
+  const intraday = isIntradayChartTimeframe(tab.timeframe);
+  const referenceClose = bar
+    ? changeReferenceOf(bar, { intraday, suppressOpenFallback: suppressPrevCloseFallback })
+    : null;
   const priceLabel = bar ? bar.close.toFixed(2) : '--';
   const change = bar && referenceClose !== null ? bar.close - referenceClose : null;
   const changePct =
@@ -36,12 +42,15 @@ export function TileHeader({ tab, isActive = false, isMaximized = false }: TileH
         {isActive ? <span style={activeDotStyle} title="Active Chart" /> : null}
         <span style={tileSymbolStyle}>{symbol}</span>
         <span style={tileBadgeStyle}>{exchange}</span>
+        {timeframeLabel ? (
+          <span data-tile-timeframe style={tileTimeframeStyle} title={chartTimeframeTooltip(tab.timeframe)}>{timeframeLabel}</span>
+        ) : null}
       </div>
 
       <div style={{ ...tileGroupStyle, ...tilePriceGroupStyle }}>
         <span style={tilePriceStyle}>{priceLabel}</span>
-        <span style={change === null ? { ...tileChangeStyle(isUp), color: 'var(--text-dim)' } : tileChangeStyle(isUp)}>
-          {change === null ? (bar && missingIndexReference ? 'Change unavailable' : '--') : `${formatSigned(change)} (${formatSigned(changePct ?? 0)}%)`}
+        <span title={intraday && bar ? intradayChangeTooltip(bar) : undefined} style={change === null ? { ...tileChangeStyle(isUp), color: 'var(--text-dim)' } : tileChangeStyle(isUp)}>
+          {change === null ? (bar ? 'Change unavailable' : '--') : `${formatSigned(change)} (${formatSigned(changePct ?? 0)}%)`}
         </span>
       </div>
       <button type="button" data-tile-control="maximize" style={tileControlStyle}
@@ -69,7 +78,7 @@ function tileHeaderStyle(isActive: boolean): React.CSSProperties {
     padding: '3px 8px',
     background: isActive ? 'var(--control-bg)' : 'var(--bg2)',
     borderBottom: isActive ? '1px solid var(--accent)' : '1px solid var(--border)',
-    minHeight: 28,
+    minHeight: 'var(--row-h)',
     cursor: 'pointer',
   };
 }
@@ -85,7 +94,7 @@ const activeDotStyle: React.CSSProperties = {
 
 const tileControlStyle: React.CSSProperties = {
   flex: '0 0 auto',
-  height: 22,
+  height: 'calc(var(--control-h) - 2px)',
   minWidth: 23,
   border: '1px solid var(--border)',
   background: 'var(--control-bg)',
@@ -100,7 +109,7 @@ const tileGroupStyle: React.CSSProperties = {
   display: 'inline-flex',
   alignItems: 'center',
   gap: 5,
-  minHeight: 22,
+  minHeight: 'calc(var(--control-h) - 2px)',
   padding: '0 7px',
   border: '1px solid var(--border)',
   borderRadius: 7,
@@ -114,8 +123,20 @@ const tileIdentityGroupStyle: React.CSSProperties = {
 
 const tileSymbolStyle: React.CSSProperties = {
   color: 'var(--text)',
-  fontSize: 11,
+  fontSize: 'var(--chrome-font)',
   fontWeight: 800,
+  whiteSpace: 'nowrap',
+  minWidth: 0,
+  overflow: 'hidden',
+  textOverflow: 'ellipsis',
+};
+
+/** Not in capitals: 1m is one minute and M is one month. */
+const tileTimeframeStyle: React.CSSProperties = {
+  flex: '0 0 auto',
+  color: 'var(--text)',
+  fontSize: 'var(--chrome-font)',
+  fontWeight: 700,
   whiteSpace: 'nowrap',
 };
 
@@ -127,7 +148,7 @@ const tileBadgeStyle: React.CSSProperties = {
   borderRadius: 999,
   background: 'var(--accent-soft)',
   color: 'var(--text)',
-  fontSize: 8.5,
+  fontSize: 'var(--chrome-font)',
   fontWeight: 700,
   letterSpacing: '0.04em',
   textTransform: 'uppercase',
@@ -140,14 +161,14 @@ const tilePriceGroupStyle: React.CSSProperties = {
 
 const tilePriceStyle: React.CSSProperties = {
   color: 'var(--text)',
-  fontSize: 10.5,
+  fontSize: 'var(--chrome-font)',
   fontWeight: 800,
   whiteSpace: 'nowrap',
 };
 
 const tileChangeStyle = (up: boolean): React.CSSProperties => ({
-  color: up ? 'var(--green)' : 'var(--red)',
-  fontSize: 9,
+  color: up ? 'var(--green-text)' : 'var(--red-text)',
+  fontSize: 'var(--chrome-font)',
   fontWeight: 700,
   whiteSpace: 'nowrap',
   overflow: 'hidden',

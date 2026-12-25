@@ -12,6 +12,7 @@ import {
   formatTitleBarContext,
   type AppMenuItem,
 } from '@/features/app/appMenuModel';
+import { menuItemShortcut } from '@/features/app/commandPaletteSources';
 
 export function AppTitleBar() {
   const activeTabTimeframe = useChartStore(
@@ -32,6 +33,7 @@ export function AppTitleBar() {
   const ohlcvBarVisible = useUiStore((state) => state.uiFlags.ohlcvBarVisible);
   const statusBarVisible = useUiStore((state) => state.uiFlags.statusBarVisible);
   const magnetEnabled = useUiStore((state) => state.magnetEnabled);
+  const activeDrawingTool = useUiStore((state) => state.activeDrawingTool);
 
   const [pluginRevision, setPluginRevision] = useState(0);
   const [openMenuId, setOpenMenuId] = useState<string | null>(null);
@@ -116,6 +118,7 @@ export function AppTitleBar() {
           ohlcvBarVisible,
           statusBarVisible,
           magnetEnabled,
+          activeDrawingTool,
           showSplitEvents: chartEventVisibility.SPLIT !== false,
           showBonusEvents: chartEventVisibility.BONUS !== false,
           showDividendEvents: chartEventVisibility.DIVIDEND !== false,
@@ -139,6 +142,7 @@ export function AppTitleBar() {
       ohlcvBarVisible,
       statusBarVisible,
       magnetEnabled,
+      activeDrawingTool,
       chartEventVisibility,
       isFullscreen,
       pluginMenus,
@@ -357,6 +361,7 @@ export function AppTitleBar() {
             {isChecked ? '✓' : ''}
           </span>
           <span className="app-menu-label">{item.label}</span>
+          {menuItemShortcut(item) ? <kbd className="app-menu-shortcut">{menuItemShortcut(item)}</kbd> : null}
         </button>
       );
     });

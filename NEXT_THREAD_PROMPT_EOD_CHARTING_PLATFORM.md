@@ -1,10 +1,61 @@
-## Scanner: fast after the daily update (step 5a) — 25 December 2026 IST
+## Backtester — 25 December 2026 IST
 
-- **Completed:** part one, out-of-date adjusted prices are calculated in the Rust scan ([change record](docs/changes/2026-12-25_IST_SCN_OUT_OF_DATE_PRICES.md)), on the branch `claude/scanner-5a-fast-update-9d0a35`, in [PR #378](https://github.com/dhamnaik-lab/Eod-Charting-Platform/pull/378). Not merged when this was written, and not tested in the application.
+- **Completed:** the [design and build plan](docs/plans/2026-12-25_IST_BACKTESTER_PLAN.md), merged on `main @ dea533d3` ([PR #385](https://github.com/dhamnaik-lab/Eod-Charting-Platform/pull/385)). It replaces the short text of step 4.3 of the [corrected Advanced Charting plan](docs/plans/2026-12-24_1225_IST_ADVANCED_CHARTING_PLAN_CORRECTED.html). Two corrections came before it, in [PR #382](https://github.com/dhamnaik-lab/Eod-Charting-Platform/pull/382): the chart's Raw switch lasts only until the database is opened again, and the Custom Formula scan reads adjusted prices.
+- **Completed:** the owner took the plan's decisions D1 to D8 on 25 December 2026, as the plan wrote them (its section 2.3), so phase B1 can start.
+- **Completed:** phase B1, the engine in Rust ([change record](docs/changes/2026-12-25_IST_BACKTESTER_B1_ENGINE.md)), on the branch `claude/backtester-b1-engine`, in [PR #394](https://github.com/dhamnaik-lab/Eod-Charting-Platform/pull/394), not merged when this was written. It has no window yet.
 - **Running:** nothing.
 - **Next:**
-  1. Merge [PR #378](https://github.com/dhamnaik-lab/Eod-Charting-Platform/pull/378) on the owner's word, then a rebuild by the owner and the four checks in the change record.
-  2. Part two: progress that moves 5 to 10 times a second, the times for reading, rules, scoring and alerts, and a measurement of 1, 2 and 4 workers. The owner approved a new marked 4.6 GB copy of the `scanner-phases-acceptance-20261223` test database and one optimized test build in the shared `target`. Then propose the default number of workers. Matches must still be passed on in symbol order.
+  1. The merge of B1 on the owner's word. Its Windows checks passed on the owner's PC on 26 December 2026.
+  2. Then B2 (window and chart marks; the change record of B1 names two things for its bridge), B3 (watchlists, a whole exchange, baselines) and B4 (patterns as an entry source). B5 to B10 each need a short design and the owner's approval first.
+  3. Before phase B7 the owner decides D9, the order in which further indicators are added to the engine.
+
+## Design audit, steps 6 to 14, and four more changes (UX-06 to UX-17) — 26 December 2026 IST
+
+- **Completed:** the last nine steps of the design audit, one light theme, drawn tool icons, one button for cursor and crosshair, and price scales without the wheel ([change record](docs/changes/2026-12-26_IST_AUDIT_STEPS_6_TO_14.md)), on the branch `claude/audit-steps-6-14`, draft PR #393, which holds PR #388 to #392 too, not merged when this was written. Not tested in the application.
+- **Running:** nothing.
+- **Next:** this branch goes into `main` before the Backtester's window (phase B2, PR #398), as the owner decided on 26 December 2026. PR #398 then takes `main` in, because both change `CommandPalette.tsx`, `appMenuModel.ts` and `uiStore.ts`. A rebuild from this one branch and the checks of the six change records. Then, on the owner's word, merge #388 to #392 in order and this one last, or this one alone.
+
+## Missing buttons and wrong labels (UX-05) — 25 December 2026 IST
+
+- **Completed:** the import, new database and Scanner buttons, the dimmed daily tools on intraday charts, the bar count of Candlestick Patterns and the help texts ([change record](docs/changes/2026-12-25_IST_MISSING_BUTTONS_AND_LABELS.md)), on the branch `claude/missing-buttons-labels`, on top of PR #388 to #391, not merged when this was written. Not tested in the application.
+- **Running:** nothing.
+- **Next:** merge PR #388, #389, #390, #391 and then this one, on the owner's word. Then a rebuild by the owner and the checks of the five change records.
+
+## Time frames on tabs, tiles, the Chart menu and Ctrl+K (UX-04) — 25 December 2026 IST
+
+- **Completed:** the time frame on tabs and tiles, in Chart > Timeframe and in Ctrl+K ([change record](docs/changes/2026-12-25_IST_TIME_FRAME_VISIBLE.md)), on the branch `claude/time-frame-on-tabs`, on top of PR #388, #389 and #390, not merged when this was written. Not tested in the application.
+- **Running:** nothing.
+- **Next:** merge PR #388, #389, #390 and then this one, on the owner's word. Then a rebuild by the owner and the checks of the four change records.
+
+## Charts say whether their prices are live, replayed or stored (UX-03) — 25 December 2026 IST
+
+- **Completed:** the label in the status bar and on intraday charts ([change record](docs/changes/2026-12-25_IST_DATA_STATUS_LABEL.md)), on the branch `claude/data-status-label`, on top of PR #388 and PR #389, not merged when this was written. Not tested in the application.
+- **Running:** nothing.
+- **Next:** merge PR #388, PR #389 and then this one, on the owner's word. Then a rebuild by the owner and the checks of the three change records.
+
+## Intraday charts: a live save keeps the chart in place (UX-02) — 25 December 2026 IST
+
+- **Completed:** open intraday charts keep their zoom and place when the live feed saves ([change record](docs/changes/2026-12-25_IST_LIVE_SAVE_KEEPS_VIEW.md)), on the branch `claude/live-save-keeps-view`, on top of PR #388, not merged when this was written. Not tested in the application.
+- **Running:** nothing.
+- **Next:** merge PR #388 first, then this one, on the owner's word. Then a rebuild by the owner and the checks of both change records.
+
+## Intraday charts: the change of the day (UX-01) — 25 December 2026 IST
+
+- **Completed:** the change on every intraday chart is measured from the previous trading day's close ([change record](docs/changes/2026-12-25_IST_INTRADAY_DAY_CHANGE.md)), on the branch `claude/intraday-day-change`, not merged when this was written. Not tested in the application.
+- **Running:** nothing.
+- **Next:** merge on the owner's word, then a rebuild by the owner and the seven checks of the change record. Each further step of the design audit begins only on the owner's word.
+
+## Scanner: cleaner results (step 6a) — 26 December 2026 IST
+
+- **Completed:** step 5a, both parts, merged on `main @ e0fba49e` (PR #378 and [PR #381](https://github.com/dhamnaik-lab/Eod-Charting-Platform/pull/381)); see the change records of the [out-of-date prices](docs/changes/2026-12-25_IST_SCN_OUT_OF_DATE_PRICES.md) and of the [progress and step times](docs/changes/2026-12-25_IST_SCN_PROGRESS_AND_STEP_TIMES.md). Step 6a, part one, sort, CSV export and summary line ([change record](docs/changes/2026-12-25_IST_SCN_RESULTS_SORT_CSV_SUMMARY.md)), merged on `main @ 1d529a24` ([PR #384](https://github.com/dhamnaik-lab/Eod-Charting-Platform/pull/384), 25 December 2026).
+- **Completed:** the test in the application of 26 December 2026, build `20261225.210651`, actual database and profile. The second part of 5a and part one of 6a pass; the results are in their change records. A Daily Scan of 500 symbols took 32 s, 29 s of it scoring. The first part of 5a is not tested: its four checks need a daily update, and the owner does them.
+- **Completed:** [three fixes](docs/changes/2026-12-26_IST_SCN_RESULTS_APP_TEST_FIXES.md) for faults that the test found in 6a, merged on `main @ ef42ce5d` ([PR #397](https://github.com/dhamnaik-lab/Eod-Charting-Platform/pull/397), 26 December 2026): the summary line named an exchange that was not scanned, the CSV columns "Target" and "Stop" were empty, and the Results toolbar took two rows.
+- **Open, for the owner's decision:** Cancel during scoring shows a result as if the scan had finished; in the Library the second header line runs into the line below it; whether the export should read price bars to fill a measured target. Details in the [change record](docs/changes/2026-12-26_IST_SCN_RESULTS_APP_TEST_FIXES.md).
+- **Running:** nothing.
+- **Next:**
+  1. A rebuild by the owner and the four checks in the change record of the three fixes.
+  2. 6a, part two, design approved by the owner: in Results > Filters a minimum price (last close) and a minimum average turnover over 20 sessions (close × volume, "approx."), with the choices Off, 1, 5, 10 and 20 crore and an own value. They only hide results, stay on after a Daily Scan and are saved with the workspace. Read the last 20 raw bars only for symbols with results, and only when a filter or the two columns are on. Currency and unit come from the exchange profile. Also Close and Turnover columns, and "Hide symbols on: Off / any of my watchlists / one list".
+  3. Then 5b (larger speed work). The measured step times point at scoring first (N-13); see section 5b of the [plan](docs/plans/2026-12-24_IST_SCANNER_REMAINING_WORK_PLAN.md).
 
 ## Corporate Actions: pending NSE dividends — 25 December 2026 IST
 
@@ -20,17 +71,18 @@
 ## Broker section and broker plugins — 25 December 2026 IST
 
 - **Completed:** [design](docs/plans/2026-12-25_IST_BROKER_SECTION_DESIGN.md) approved. Step 1, Scanner and Gann built in ([change record](docs/changes/2026-12-25_IST_BUILTIN_SCANNER_GANN_AND_CORE_BOUNDARY.md)), merged in [PR #368](https://github.com/dhamnaik-lab/Eod-Charting-Platform/pull/368); its five checks in the application pass.
-- **Completed:** step 2, broker plugins and a sample broker with made-up prices ([change record](docs/changes/2026-12-25_IST_BROKER_PLUGIN_SYSTEM.md)), in [PR #377](https://github.com/dhamnaik-lab/Eod-Charting-Platform/pull/377). All GitHub checks pass; not merged when this was written. No rebuild is needed.
+- **Completed:** step 2, broker plugins and a sample broker with made-up prices ([change record](docs/changes/2026-12-25_IST_BROKER_PLUGIN_SYSTEM.md)), in [PR #377](https://github.com/dhamnaik-lab/Eod-Charting-Platform/pull/377), merged on `main @ ce793993`, 25 December 2026. All GitHub checks pass. No rebuild is needed.
+- **Completed:** step 3, **Settings > Brokers**, the login form and the encrypted login ([change record](docs/changes/2026-12-25_IST_BROKER_SETTINGS_AND_LOGIN.md)), written on the branch `claude/broker-step3-settings-login-d5f42d` on top of step 2, in [PR #379](https://github.com/dhamnaik-lab/Eod-Charting-Platform/pull/379), merged on `main @ ed6c4978`, 25 December 2026. Tested in the application on 26 December 2026, build `20261225.210651`: eight of nine checks pass, and the first could not be done.
+- **Completed, not merged:** step 4, a broker as live feed ([change record](docs/changes/2026-12-26_IST_BROKER_LIVE_FEED.md)), written on the branch `claude/broker-step4-live-feed-7f9484`, from `main @ 4ede7e40`, 26 December 2026, in [PR #396](https://github.com/dhamnaik-lab/Eod-Charting-Platform/pull/396). Tested with the sample broker and made-up data; not tested in the application. The tests of `src-tauri-shell` were not run on the PC; GitHub runs them with a pull request. The measurement with 500 and 2,000 symbols is in the change record.
 - **Running:** nothing.
 - **Next:**
-  1. The merge of PR #377 on the owner's word.
-  2. Step 3: **Settings > Brokers**, the login form and the encrypted login (sections 4, 5, 7 and 12 of the design). It connects `src-tauri-shell` with `crates/eod-broker-host`, which nothing uses yet:
-     - the list, **Add broker plugin…** with the approval window, the switches, **Remove…**, and Log in, Log out and Forget login. Changes apply at once.
-     - logins encrypted for the Windows user, one file for each broker. On Linux and macOS a login is not saved.
-     - Trading API shown, off and locked. **Use for live prices**, **Connect** and the watchlist come with step 4.
-     - brokers end when the section or the app is closed. Nothing starts by itself.
-     - test with `scripts/Build-EOD-BrokerPlugin.ps1 -Name sample-broker`. The owner rebuilds the app for this step.
-  3. Then step 4: broker prices into the live feed.
+  1. Step 4: the GitHub checks of [PR #396](https://github.com/dhamnaik-lab/Eod-Charting-Platform/pull/396), the merge on the owner's word, a rebuild by the owner, and the eleven checks in the change record. The owner confirms or changes the six choices named there, such as "a price becomes a tick only when something traded or the price moved".
+  2. Step 5, on the owner's word: the plugin for DhamTaHub-X (section 10 of the design), in a new `broker-plugins/dhamtahub-x/`:
+     - a program that speaks the contract in `crates/eod-plugin-sdk/src/broker.rs` and asks DhamTaHub-X on this PC (`/v1/status`, `/v1/symbols`, `/v1/live`). The sample broker is the example to start from.
+     - the key of DhamTaHub-X is its login. `NSE` is a share on NSE, `NSE_INDEX` is an index. BSE names have to be compared with the real list first.
+     - the app's side needs no change for it, if the plugin keeps to the contract. A broker that keeps nothing for the next login cannot be connected yet.
+     - then one trading day in the application, and a comparison of prices and 5-minute bars with DhamTaHub-X.
+  3. Step 6 after that: history for gaps and for the earlier part of the day. Until then, the first and last minute of a session and the minutes around a gap can be incomplete.
 
 ## Scanner: candle and signal rules on intraday bars (part 7c) — 25 December 2026 IST
 

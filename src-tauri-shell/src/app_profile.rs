@@ -13,7 +13,7 @@ type AppResult<T> = Result<T, String>;
 
 const APP_PROFILE_DIRECTORY_NAME: &str = "EOD Chart Profile";
 const APP_PROFILE_POINTER_FILE_NAME: &str = "app-profile-location.json";
-const TEST_PROFILE_DIR_ENV_VAR: &str = "EOD_CHART_PROFILE_DIR";
+pub(crate) const TEST_PROFILE_DIR_ENV_VAR: &str = "EOD_CHART_PROFILE_DIR";
 const APP_PROFILE_SETTINGS_FILE_NAME: &str = "app-settings.json";
 const DEFAULT_THEME: &str = "midnight-slate-pro";
 const DEFAULT_CANDLE_UP_COLOR: &str = "#26a69a";

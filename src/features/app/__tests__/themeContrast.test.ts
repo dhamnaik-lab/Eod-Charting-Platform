@@ -10,9 +10,7 @@ const rulesCss = readFileSync(resolve(process.cwd(), 'src/styles/global.css'), '
 const themes = [
   ['Midnight Slate Pro', ':root'],
   ['AMOLED Black', '[data-theme="amoled-black"]'],
-  ['Classic Light', '[data-theme="classic-light"]'],
-  ['Classic Light Refined', '[data-theme="classic-light-refined"]'],
-  ['Deep Light', '[data-theme="deep-light"]'],
+  ['Light', '[data-theme="deep-light"]'],
   ['Eikon Dark Pro', '[data-theme="refinitiv-dark"]'],
   ['Charcoal Pro', '[data-theme="tos-charcoal"]'],
 ] as const;

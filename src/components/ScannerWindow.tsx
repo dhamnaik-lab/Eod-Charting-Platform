@@ -154,12 +154,6 @@ import {
   type ScannerWorkspaceSection,
 } from '@/features/scanner/scannerWorkspace';
 import {
-  filterAndSortScannerDefinitions,
-  getScannerPriorityDisplay,
-  type ScannerPriorityFilter,
-  type ScannerPrioritySort,
-} from '@/features/scanner/scannerPriority';
-import {
   buildScannerPatternMapEntries,
   DEFAULT_SCANNER_PATTERN_MAP_FILTERS,
   getScannerPatternMapResultKey,
@@ -189,8 +183,26 @@ import {
 } from '@/features/scanner/miniChartCardGeometry';
 import type { ChartPatternLifecycleStage } from '@/features/chartPatterns/types';
 import { isNativeCustomSignalSelection } from '@/features/scanner/nativeCustomSignals';
+import { LineIcon } from '@/components/common/LineIcon';
 import { DEFAULT_INTRADAY_SCAN_SETTINGS, normalizeIntradayScanSettings, type IntradayScanSettings } from '@/features/scanner/intradayScan';
 import { useIntradayScanStore } from '@/features/scanner/intradayScanStore';
+import { formatDuration, formatScanTimes, type ScanTimes } from '@/features/scanner/scanTimes';
+import {
+  RESULT_SORT_COLUMNS,
+  describeResultSort,
+  sortScannerResults,
+  toggleResultSort,
+  type ResultSort,
+  type ResultSortColumn,
+} from '@/features/scanner/resultSort';
+import {
+  buildResultsCsv,
+  downloadCsvFile,
+  formatScanRunSummary,
+  resultsCsvFileName,
+  scanDataDates,
+  type ScanRunInfo,
+} from '@/features/scanner/resultsCsv';
 import { describeCalculatedPrices, groupScanWarnings } from '@/features/scanner/scanWarnings';
 import { readNativeScannerCapabilities } from '@/platform/nativeScannerBridge';
 import { ACTIVE_CUSTOM_SIGNAL_SCANNER_ID, selectScannableSignalRules } from '@/plugins/scanner/signalScanners';
@@ -351,8 +363,14 @@ export function ScannerWindow() {
   const cardBarsHydrationIdRef = useRef(0);
   const resultsTableView = formulaResults ? 'values' : resultView;
   const [activeAlertReviewTab, setActiveAlertReviewTab] = useState<AlertReviewTab>('latest');
-  const [priorityFilter, setPriorityFilter] = useState<ScannerPriorityFilter>('all');
-  const [prioritySort, setPrioritySort] = useState<ScannerPrioritySort>('category');
+  // The priority choices have no controls any more (S-08: almost every scanner was "High").
+  // A saved workspace keeps its values, so it does not count as changed.
+  const [priorityFilter, setPriorityFilter] = useState<ScannerWorkspaceConfig['priorityFilter']>('all');
+  const [prioritySort, setPrioritySort] = useState<ScannerWorkspaceConfig['prioritySort']>('category');
+  // The order of the Results list; `null` is the order each layout always had. Not saved.
+  const [resultSort, setResultSort] = useState<ResultSort | null>(null);
+  // What the scan behind the shown results was, for the summary line and the export.
+  const [runInfo, setRunInfo] = useState<ScanRunInfo | null>(null);
   const [patternStatsExpanded, setPatternStatsExpanded] = useState(false);
   // SA-1: the Pattern Map controls open below the Results toolbar only when toggled.
   const [patternMapPanelOpen, setPatternMapPanelOpen] = useState(false);
@@ -370,6 +388,8 @@ export function ScannerWindow() {
   // SL-1: how many symbols a whole-exchange Daily Scan will cover, for the Scan label.
   const [dailyExchangeSymbolCount, setDailyExchangeSymbolCount] = useState<number | null>(null);
   const [dailyScanSummary, setDailyScanSummary] = useState<string | null>(null);
+  /** The time of each step of the last finished scan. */
+  const [scanTimes, setScanTimes] = useState('');
   const [patternStageAlertTransition, setPatternStageAlertTransition] =
     useState<EodAlertPatternTransition>('near_breakout_to_breakout');
   const [patternStatsActiveChartOnly, setPatternStatsActiveChartOnly] = useState(false);
@@ -414,11 +434,7 @@ export function ScannerWindow() {
     [watchlists, selectedWatchlistIds],
   );
   const scannerDefinitions = useMemo(() => listApplicationScannerDefinitions(), []);
-  const visibleScannerDefinitions = useMemo(
-    () => filterAndSortScannerDefinitions(scannerDefinitions, priorityFilter, prioritySort),
-    [scannerDefinitions, priorityFilter, prioritySort],
-  );
-  const scannerGroups = useMemo(() => groupScannerDefinitions(visibleScannerDefinitions), [visibleScannerDefinitions]);
+  const scannerGroups = useMemo(() => groupScannerDefinitions(scannerDefinitions), [scannerDefinitions]);
   const selectedScannerDefinition = useMemo(
     () =>
       selectedScannerIds.length === 1
@@ -501,8 +517,17 @@ export function ScannerWindow() {
     minVolumeRatioInput.trim() !== '',
     recencyFilter !== 'all',
   ].filter(Boolean).length;
-  // LA-1: cards list chart-pattern setups best quality first; other scanner results follow.
-  const cardResults = useMemo(() => sortResultsForCards(displayedResults), [displayedResults]);
+  // A chosen sort gives the table, the cards and the export one order. Without one, each
+  // layout keeps its own: the table as scanned, and the cards (LA-1) best quality first.
+  const tableResults = useMemo(() => sortScannerResults(displayedResults, resultSort), [displayedResults, resultSort]);
+  const cardResults = useMemo(
+    () => (resultSort ? tableResults : sortResultsForCards(displayedResults)),
+    [displayedResults, resultSort, tableResults],
+  );
+  const runSummary = useMemo(
+    () => (runInfo ? formatScanRunSummary(runInfo, results, displayedResults.length) : ''),
+    [runInfo, results, displayedResults.length],
+  );
   // The Pattern Map follows the Results filters and stage tiles: what is listed is what is
   // drawn. It has no filters of its own.
   const patternMapEntries = useMemo(
@@ -883,6 +908,7 @@ export function ScannerWindow() {
     recencyFilter,
     cardPageSize,
     results,
+    resultSort,
   ]);
 
   // Slice B: the quick view closes when its result leaves the card list (new scan, filters,
@@ -1290,8 +1316,9 @@ export function ScannerWindow() {
     cancelRequestedRef.current = false;
     setRunning(true);
     setFormulaResults(true);
-    setResultPriceBasis('raw');
+    setResultPriceBasis('adjusted');
     setResults([]);
+    setRunInfo(null);
     patternStatsHydrationIdRef.current += 1;
     cardBarsHydrationIdRef.current += 1;
     setPatternStatsBars(new Map());
@@ -1335,6 +1362,20 @@ export function ScannerWindow() {
       setErrors(output.errors);
       setActiveSection('results');
       const { matched, false: falseCount, unavailable, failed } = output.counts;
+      setRunInfo({
+        kind: 'Formula scan',
+        scannedAt: new Date(scanStartedAt).toISOString(),
+        cancelled: output.cancelled,
+        symbolCount: targets.length,
+        skippedCount: unavailable + failed,
+        dataDates: [],
+        toDate: inputs.toDate || null,
+        priceBasis: 'adjusted',
+        symbolsLabel: describeScanSymbols(inputs.universeSource, inputs.exchange, inputs.selectedWatchlists, activeInstrument),
+        lookbackLabel: `${inputs.lookbackBars.toLocaleString('en-IN')} bars, latest bar`,
+        ruleNames: [inputs.formulaName ?? 'Custom formula'],
+        notes: [['Formula', inputs.formula]],
+      });
       const status = output.cancelled ? 'Formula scan cancelled' : 'Formula scan complete';
       setStatus(`${status}. ${matched} matched · ${falseCount} false · ${unavailable} unavailable · ${failed} failed.`);
     } catch (error) {
@@ -1454,6 +1495,8 @@ export function ScannerWindow() {
     setResultPriceBasis(scanPriceBasis);
     setAlertTriggers([]);
     if (daily) setDailyScanSummary(null);
+    setScanTimes('');
+    setRunInfo(null);
     if (effectiveEvaluateHistory) {
       setRecentOnly(false);
       setRecencyFilter('all');
@@ -1510,6 +1553,34 @@ export function ScannerWindow() {
       let lastProgressStatusAt = 0;
       const shouldCancel = () => cancelRequestedRef.current || databaseGuard.changed;
       // DS-1: after a Daily Scan, show the stage dashboard and chart cards with no filters.
+      let qualityHiddenCount = 0;
+      const describeRun = (
+        sessions: ReadonlyMap<string, ExchangeSessions>,
+        skippedCount: number,
+        cancelled: boolean,
+      ): ScanRunInfo => ({
+        kind: daily ? 'Daily Scan' : 'Scan',
+        scannedAt,
+        cancelled,
+        symbolCount: targets.length,
+        skippedCount,
+        dataDates: scanDataDates(sessions, targets),
+        toDate: runToDate || null,
+        priceBasis: scanPriceBasis,
+        symbolsLabel: dailyWholeExchange
+          ? `${exchange}, whole exchange`
+          : describeScanSymbols(universeSource, exchange, selectedWatchlists, activeInstrument),
+        lookbackLabel: `${effectiveLookbackBars === null ? 'All history' : `${effectiveLookbackBars.toLocaleString('en-IN')} bars`}, ${effectiveEvaluateHistory ? 'historical matches' : 'latest bar'}`,
+        ruleNames: runScannerIds.map((id) => scannerDefinitionById.get(id)?.name ?? id),
+        ...(daily
+          ? {
+              notes: [[
+                'Daily Scan quality',
+                `${DAILY_SCAN_QUALITY_OPTIONS.find((option) => option.id === daily.quality)?.label ?? daily.quality}; ${qualityHiddenCount.toLocaleString('en-IN')} lower-quality setups left out`,
+              ] as const],
+            }
+          : {}),
+      });
       const showDailyScanOutcome = (
         dailyResults: ScannerResult[],
         alertCount: number,
@@ -1519,6 +1590,7 @@ export function ScannerWindow() {
         // Alerts were evaluated and the cache written on the full result list; the quality
         // floor only decides what the dashboard shows.
         const shown = filterDailyScanResults(dailyResults, daily?.quality ?? 'all');
+        qualityHiddenCount = shown.hiddenCount;
         setResults(shown.results);
         const outcomeSummary = formatDailyScanSummary({
           symbolCount: targets.length,
@@ -1574,7 +1646,8 @@ export function ScannerWindow() {
         setActiveAlertReviewTab('latest');
         setActiveSection('results');
         const builtDaily = await builtDailyRead;
-        const behind = describeScanData(targets, await sessionsRead, builtDaily, runToDate);
+        const reusedSessions = await sessionsRead;
+        const behind = describeScanData(targets, reusedSessions, builtDaily, runToDate);
         if (databaseGuard.changed) {
           setResults([]);
           setStatus('Scan cancelled because the active database changed. Results were discarded.');
@@ -1584,6 +1657,7 @@ export function ScannerWindow() {
         setErrors(behind.warnings);
         const unchangedStatus = `All ${targets.length} symbol${targets.length === 1 ? '' : 's'} unchanged since the last scan; ${reused.length} match${reused.length === 1 ? '' : 'es'} served from the scan cache (check ${cachePlan.lookupMs} ms).`;
         setStatus(daily ? `${showDailyScanOutcome(reused, 0, false, behind.summary)} ${unchangedStatus}` : [unchangedStatus, behind.summary].filter(Boolean).join(' '));
+        setRunInfo(describeRun(reusedSessions, 0, false));
         return;
       }
       if (cachedResults.length > 0) setResults(cachedResults);
@@ -1640,6 +1714,7 @@ export function ScannerWindow() {
             })),
           );
         };
+      const backendStartedAt = Date.now();
       const output = useNativeBackend
         ? await runNativeOrTypeScriptScannerBatch(
             {
@@ -1649,6 +1724,8 @@ export function ScannerWindow() {
               getActiveDatabasePath: () =>
                 useChartStore.getState().snapshot?.activeDatabasePath ?? null,
               onProgress: ({ completed, total, symbol, exchange: targetExchange, resultCount }) => {
+                // Keep the cancellation message until the scan has stopped.
+                if (shouldCancel()) return;
                 setStatus(
                   formatScannerProgress({
                     completed,
@@ -1713,6 +1790,7 @@ export function ScannerWindow() {
         return;
       }
 
+      const scoringStartedAt = Date.now();
       let finalResults = output.results;
       let finalErrors = output.errors;
       let enrichmentCancelled = false;
@@ -1766,6 +1844,7 @@ export function ScannerWindow() {
         enrichmentCancelled = enrichment.cancelled;
       }
 
+      const scoringMs = Date.now() - scoringStartedAt;
       // ACP-10: save what was just scanned, then show it together with the reused results.
       let cacheStatus = cachePlan ? formatPatternScanCacheStatus(cachePlan) : '';
       if (cachePlan?.active) {
@@ -1786,10 +1865,12 @@ export function ScannerWindow() {
       }
 
       // Lines that start before the look-back are checked on their own symbol's older bars.
+      const alertsStartedAt = Date.now();
       const lineAlerts = await checkLineAlertsBeyondLookback(api, {
         ...scannerRequest,
         targets: output.cancelled ? [] : targets,
       });
+      const alertsMs = Date.now() - alertsStartedAt;
       const sessions = output.cancelled ? new Map<string, ExchangeSessions>() : await sessionsRead;
       const builtDaily = await builtDailyRead;
       const behind = describeScanData(targets, sessions, output.cancelled ? [] : builtDaily, runToDate);
@@ -1853,6 +1934,15 @@ export function ScannerWindow() {
       if (sessions.size > 0 && checkedAlertRules.length > 0) {
         await updateAppSettings((latest) => recordCheckedAlerts(latest, checkedAlertRules, alertScope, sessions));
       }
+      if (!output.cancelled && !enrichmentCancelled) {
+        setScanTimes(formatScanTimes({
+          totalMs: Date.now() - scanStartedAt,
+          scanMs: scoringStartedAt - backendStartedAt,
+          native: (output as { nativeTimes?: ScanTimes['native'] }).nativeTimes,
+          scoringMs,
+          alertsMs,
+        }));
+      }
       if (daily) {
         // The Daily Scan always lands on the stage dashboard; alerts are announced, not opened.
         const summary = showDailyScanOutcome(finalResults, allAlertTriggers.length, output.cancelled, behind.summary);
@@ -1877,6 +1967,7 @@ export function ScannerWindow() {
         );
         setStatus([completionStatus, symbolCut, behind.summary, cacheStatus].filter(Boolean).join(' '));
       }
+      setRunInfo(describeRun(sessions, output.unreadTargets?.length ?? 0, output.cancelled || enrichmentCancelled));
     } catch (error) {
       setStatus(error instanceof Error ? error.message : 'Scanner run failed.');
     } finally {
@@ -1983,7 +2074,10 @@ export function ScannerWindow() {
           alertRules: pass.rules,
           signalRules: scanSignals.rules,
           shouldCancel,
-          onProgress: (progress: Parameters<typeof formatAlertProgress>[0]) => setStatus(formatAlertProgress(progress)),
+          onProgress: (progress: Parameters<typeof formatAlertProgress>[0]) => {
+            // Keep the cancellation message until the scan has stopped.
+            if (!shouldCancel()) setStatus(formatAlertProgress(progress));
+          },
         };
         const useNativeAlertBackend =
           nativeScannerEnabled && canRunAlertScanNatively(alertScannerIds, pass.rules, effectiveAlertLookbackBars);
@@ -2177,6 +2271,12 @@ export function ScannerWindow() {
     }
   };
 
+  /** UX-13: the chart shown stays as it is, and the result opens in a tab of its own. */
+  const handleShowInNewTab = (result: ScannerResult) => {
+    useChartStore.getState().createChartTab();
+    void handleShowOnChart(result);
+  };
+
   const handleShowPatternMap = () => {
     showScannerPatternMap(patternMapEntries);
     setStatus(
@@ -2357,6 +2457,54 @@ export function ScannerWindow() {
     }
   };
 
+  // The rows as shown: the cards have their own default order.
+  const exportRows = !formulaResults && resultsLayout === 'cards' ? cardResults : tableResults;
+  const handleExportResults = () => {
+    if (!runInfo || exportRows.length === 0) return;
+    const fileName = resultsCsvFileName(new Date());
+    try {
+      downloadCsvFile(fileName, buildResultsCsv({
+        info: runInfo,
+        summary: runSummary,
+        rows: exportRows,
+        filters: formulaResults ? [] : describeResultFilters({
+          familyFilter,
+          directionFilter,
+          lifecycleStageFilter,
+          scaleFilter,
+          minScore,
+          maxBreakoutDistanceInput,
+          minVolumeRatioInput,
+          recencyFilter,
+        }),
+        sort: resultSort || formulaResults || resultsLayout === 'table'
+          ? describeResultSort(resultSort)
+          : 'Default order of the cards: best quality first',
+        groupLabel: (result) => formatResultGroupLabel(result, scannerDefinitionById),
+        builtDailyKeys,
+      }));
+      setStatus(`Exported ${exportRows.length.toLocaleString('en-IN')} row${exportRows.length === 1 ? '' : 's'} as ${fileName}. Look in your Downloads folder.`);
+    } catch (error) {
+      setStatus(`The export failed: ${error instanceof Error ? error.message : 'the file could not be made'}.`);
+    }
+  };
+  const renderSortHeader = (column: ResultSortColumn, label: string) => (
+    <th
+      style={thStyle}
+      aria-sort={resultSort?.column === column ? (resultSort.descending ? 'descending' : 'ascending') : 'none'}
+    >
+      <button
+        type="button"
+        style={sortHeaderButtonStyle}
+        title={`Sort by ${label}`}
+        onClick={() => setResultSort((current) => toggleResultSort(current, column))}
+      >
+        {label}
+        {resultSort?.column === column ? (resultSort.descending ? ' \u25BC' : ' \u25B2') : ''}
+      </button>
+    </th>
+  );
+
   const handleClearScanCache = async () => {
     const databasePath = snapshot?.activeDatabasePath;
     if (!databasePath || running) return;
@@ -2434,7 +2582,7 @@ export function ScannerWindow() {
                 <span
                   role="status"
                   style={statusLineStyle}
-                  title={activeSection === 'market-movers' ? undefined : status || undefined}
+                  title={activeSection === 'market-movers' ? undefined : [status, scanTimes].filter(Boolean).join(' ') || undefined}
                 >
                   {activeSection === 'market-movers'
                     ? 'Market Movers ranks completed daily bars and does not modify the database.'
@@ -2446,6 +2594,9 @@ export function ScannerWindow() {
                   <span>Selected watchlists: {formatSelectedWatchlistLabel(selectedWatchlists)}</span>
                 ) : showStandardUniverse && selectedWatchlist ? (
                   <span>Current watchlist: {selectedWatchlist.name}</span>
+                ) : null}
+                {scanTimes && activeSection !== 'results' && activeSection !== 'market-movers' ? (
+                  <span data-testid="scanner-scan-times">{scanTimes}</span>
                 ) : null}
                 {activeInstrument && activeSection !== 'results' ? (
                   <span>Active chart: {activeInstrument.exchange}:{activeInstrument.symbol}</span>
@@ -2736,7 +2887,7 @@ export function ScannerWindow() {
                   onClick={() => handleSelectDailyPreset('top_gainers')}
                   title="Scan for Top Gainers in selected universe"
                 >
-                  🚀 Top Gainers
+                  <LineIcon name="up" size={12} /> Top Gainers
                 </button>
                 <button
                   type="button"
@@ -2744,7 +2895,7 @@ export function ScannerWindow() {
                   onClick={() => handleSelectDailyPreset('top_losers')}
                   title="Scan for Top Losers in selected universe"
                 >
-                  🔻 Top Losers
+                  <LineIcon name="down" size={12} /> Top Losers
                 </button>
                 <button
                   type="button"
@@ -2752,7 +2903,7 @@ export function ScannerWindow() {
                   onClick={() => handleSelectDailyPreset('volume_surge')}
                   title="Scan for Volume Surges (>= 1.5x 20D Avg)"
                 >
-                  📊 High Volume
+                  <LineIcon name="bars" size={12} /> High Volume
                 </button>
                 <button
                   type="button"
@@ -2760,7 +2911,7 @@ export function ScannerWindow() {
                   onClick={() => handleSelectDailyPreset('high_52w')}
                   title="Scan for 52-Week High Breakouts"
                 >
-                  🏆 52W High
+                  <LineIcon name="high" size={12} /> 52W High
                 </button>
                 <button
                   type="button"
@@ -2768,7 +2919,7 @@ export function ScannerWindow() {
                   onClick={() => handleSelectDailyPreset('low_52w')}
                   title="Scan for 52-Week Low Breakdowns"
                 >
-                  ⚠️ 52W Low
+                  <LineIcon name="low" size={12} /> 52W Low
                 </button>
               </div>
               <div style={dailyPresetBarContainerStyle} data-testid="scanner-ready-made-screens">
@@ -2882,14 +3033,6 @@ export function ScannerWindow() {
                                   onChange={() => toggleScanner(definition.id)}
                                 />
                                 <span>{formatScannerOptionLabel(definition)}</span>
-                                <span
-                                  style={getScannerPriorityBadgeStyle(definition)}
-                                  title={`${getScannerPriorityDisplay(definition.priority).name} priority`}
-                                  role="img"
-                                  aria-label={`${getScannerPriorityDisplay(definition.priority).name} priority`}
-                                >
-                                  {getScannerPriorityDisplay(definition.priority).label}
-                                </span>
                               </label>
                             ))}
                           </div>
@@ -2898,31 +3041,6 @@ export function ScannerWindow() {
                     </div>
                   </DismissibleDetails>
                 </div>
-                <label style={fieldStyle}>
-                  <span style={labelStyle}>Priority</span>
-                  <select
-                    style={inputStyle}
-                    value={priorityFilter}
-                    onChange={(event) => setPriorityFilter(event.target.value as ScannerPriorityFilter)}
-                  >
-                    <option value="all">All priorities</option>
-                    <option value="high">High (H)</option>
-                    <option value="medium">Medium (M)</option>
-                    <option value="low">Low (L)</option>
-                  </select>
-                </label>
-                <label style={fieldStyle}>
-                  <span style={labelStyle}>Priority sort</span>
-                  <select
-                    style={inputStyle}
-                    value={prioritySort}
-                    onChange={(event) => setPrioritySort(event.target.value as ScannerPrioritySort)}
-                  >
-                    <option value="category">Category order</option>
-                    <option value="high-to-low">High to Low</option>
-                    <option value="low-to-high">Low to High</option>
-                  </select>
-                </label>
                 <label style={fieldStyle}>
                   <span style={labelStyle}>Data Lookback</span>
                   <select
@@ -3136,6 +3254,47 @@ export function ScannerWindow() {
 
           {activeSection === 'results' ? (
             <div style={resultsScrollStyle} data-testid="scanner-results-scroll">
+              {/* The summary of the last scan, with the order and the export at its right end. They
+                  are not on the toolbar below: there they pushed its last controls to a second row. */}
+              <div style={runSummaryRowStyle} data-testid="scanner-results-summary-row">
+                <span style={runSummaryStyle} title={runSummary || undefined} data-testid="scanner-run-summary">{runSummary}</span>
+                <select
+                  style={summaryRowSelectStyle}
+                  aria-label="Sort the results"
+                  title="One order for the table, the cards and the export"
+                  data-testid="scanner-results-sort"
+                  value={resultSort?.column ?? ''}
+                  onChange={(event) =>
+                    setResultSort(event.target.value ? toggleResultSort(null, event.target.value as ResultSortColumn) : null)
+                  }
+                >
+                  <option value="">Sort: default</option>
+                  {RESULT_SORT_COLUMNS.map((column) => (
+                    <option key={column.id} value={column.id}>Sort: {column.label}</option>
+                  ))}
+                </select>
+                {resultSort ? (
+                  <button
+                    type="button"
+                    style={summaryRowButtonStyle}
+                    data-testid="scanner-results-sort-direction"
+                    title="Turn the order around"
+                    onClick={() => setResultSort({ ...resultSort, descending: !resultSort.descending })}
+                  >
+                    {describeResultSort(resultSort).split(', ')[1]}
+                  </button>
+                ) : null}
+                <button
+                  type="button"
+                  style={summaryRowButtonStyle}
+                  data-testid="scanner-results-export"
+                  title="Save the shown rows, in the shown order, as a CSV file in your Downloads folder"
+                  disabled={running || !runInfo || exportRows.length === 0}
+                  onClick={handleExportResults}
+                >
+                  Export CSV
+                </button>
+              </div>
               {/* SA-1: everything above the cards sits on one wrapping toolbar row. Pattern Map,
                   Statistics and the data warnings open below only when their button is on. */}
               <div style={resultsToolbarStyle} data-testid="scanner-results-toolbar">
@@ -3434,10 +3593,10 @@ export function ScannerWindow() {
                     </span>
                     <span
                       style={filterSummaryStyle}
-                      title="Scanner results are computed on raw, unadjusted prices. Splits and bonuses are not applied."
+                      title="Formula results are computed on canonical adjusted prices (Split + Bonus + Demerger + Rights). Daily bars built from intraday data are not adjusted."
                       data-testid="scanner-price-basis-label"
                     >
-                      Raw prices
+                      Adjusted prices
                     </span>
                   </>
                 )}
@@ -3775,11 +3934,11 @@ export function ScannerWindow() {
                   <table style={tableStyle}>
                     <thead>
                       <tr>
-                        <th style={thStyle}>Symbol</th>
-                        <th style={thStyle}>Scanner</th>
-                        <th style={thStyle}>Direction</th>
-                        <th style={thStyle}>Score</th>
-                        <th style={thStyle}>Date</th>
+                        {renderSortHeader('symbol', 'Symbol')}
+                        {renderSortHeader('scanner', 'Scanner')}
+                        {renderSortHeader('direction', 'Direction')}
+                        {renderSortHeader('score', 'Score')}
+                        {renderSortHeader('date', 'Date')}
                         {resultsTableView === 'compact' ? null : <th style={thStyle}>Reasons</th>}
                         {resultsTableView === 'pattern-detail' ? <th style={thStyle}>Pattern Detail</th> : null}
                         {resultsTableView === 'values' || resultsTableView === 'debug' ? <th style={thStyle}>Values</th> : null}
@@ -3801,7 +3960,7 @@ export function ScannerWindow() {
                           </td>
                         </tr>
                       ) : (
-                        displayedResults.map((result) => (
+                        tableResults.map((result) => (
                           <tr
                             key={scannerResultKey(result)}
                             style={selectedPatternMapResultKey === scannerResultKey(result) ? patternMapSelectedRowStyle : undefined}
@@ -3883,9 +4042,21 @@ export function ScannerWindow() {
                                 <button
                                   type="button"
                                   style={linkButtonStyle}
-                                  onClick={() => void handleShowOnChart(result)}
+                                  title="Show on the chart. Ctrl+click opens a new tab."
+                                  onClick={(event) => {
+                                    if (event.ctrlKey || event.metaKey) handleShowInNewTab(result);
+                                    else void handleShowOnChart(result);
+                                  }}
                                 >
                                   Show
+                                </button>
+                                <button
+                                  type="button"
+                                  style={linkButtonStyle}
+                                  title="Show in a new chart tab"
+                                  onClick={() => handleShowInNewTab(result)}
+                                >
+                                  New tab
                                 </button>
                                 <ScannerWatchlistMenu
                                   instrument={{ exchange: result.exchange, symbol: result.symbol }}
@@ -4238,31 +4409,6 @@ export function ScannerWindow() {
           {activeSection === 'library' ? (
             <div style={libraryStyle}>
               <div style={filterBarStyle}>
-                <label style={filterFieldStyle}>
-                  <span style={labelStyle}>Priority</span>
-                  <select
-                    style={filterInputStyle}
-                    value={priorityFilter}
-                    onChange={(event) => setPriorityFilter(event.target.value as ScannerPriorityFilter)}
-                  >
-                    <option value="all">All priorities</option>
-                    <option value="high">High (H)</option>
-                    <option value="medium">Medium (M)</option>
-                    <option value="low">Low (L)</option>
-                  </select>
-                </label>
-                <label style={filterFieldStyle}>
-                  <span style={labelStyle}>Priority sort</span>
-                  <select
-                    style={filterInputStyle}
-                    value={prioritySort}
-                    onChange={(event) => setPrioritySort(event.target.value as ScannerPrioritySort)}
-                  >
-                    <option value="category">Category order</option>
-                    <option value="high-to-low">High to Low</option>
-                    <option value="low-to-high">Low to High</option>
-                  </select>
-                </label>
                 <span style={filterSummaryStyle}>{formatSelectedScannerSummary(selectedScannerDefinitions)}</span>
               </div>
               <table style={libraryTableStyle}>
@@ -4289,15 +4435,7 @@ export function ScannerWindow() {
                           }}
                         >
                           <td style={libraryCellStyle}>
-                            <span>{definition.name}</span>{' '}
-                            <span
-                              style={getScannerPriorityBadgeStyle(definition)}
-                              title={`${getScannerPriorityDisplay(definition.priority).name} priority`}
-                              role="img"
-                              aria-label={`${getScannerPriorityDisplay(definition.priority).name} priority`}
-                            >
-                              {getScannerPriorityDisplay(definition.priority).label}
-                            </span>
+                            <span>{definition.name}</span>
                           </td>
                           <td style={libraryCellMutedStyle}>{definition.chartPattern?.signalDirection ?? '-'}</td>
                           <td style={libraryCellMutedStyle}>{definition.scannerType}</td>
@@ -4557,13 +4695,6 @@ function formatScannerProgress({
   return `Scanning ${completed}/${total}: ${symbol}${history}${matches}; elapsed ${formatDuration(elapsedMs)}${eta}...`;
 }
 
-function formatDuration(milliseconds: number): string {
-  const totalSeconds = Math.max(0, Math.round(milliseconds / 1000));
-  const minutes = Math.floor(totalSeconds / 60);
-  const seconds = totalSeconds % 60;
-  return minutes > 0 ? `${minutes}m ${seconds}s` : `${seconds}s`;
-}
-
 function scannerResultKey(result: ScannerResult): string {
   const key = getScannerPatternMapResultKey(result);
   const ruleId = result.values?.rule_id;
@@ -4717,22 +4848,43 @@ function formatScannerOptionLabel(definition: ScannerDefinition): string {
   return direction ? `${definition.name} - ${direction}` : definition.name;
 }
 
-function getScannerPriorityBadgeStyle(definition: ScannerDefinition): React.CSSProperties {
-  const priority = getScannerPriorityDisplay(definition.priority);
-  return {
-    display: 'inline-flex',
-    alignItems: 'center',
-    justifyContent: 'center',
-    minWidth: 18,
-    height: 18,
-    borderRadius: 9,
-    padding: '0 5px',
-    background: priority.color,
-    color: '#ffffff',
-    fontSize: 11,
-    fontWeight: 700,
-    lineHeight: 1,
-  };
+/** Which symbols a scan was asked to cover, for the top of an export. */
+function describeScanSymbols(
+  universeSource: ScannerWorkspaceConfig['universeSource'],
+  exchange: string,
+  watchlists: readonly Watchlist[],
+  activeInstrument: InstrumentKey | null | undefined,
+): string {
+  if (universeSource === 'watchlists') {
+    return `${watchlists.length === 1 ? 'Watchlist' : 'Watchlists'}: ${watchlists.map((watchlist) => watchlist.name).join(', ')}`;
+  }
+  if (universeSource === 'active-chart') {
+    return activeInstrument ? `Active chart: ${activeInstrument.exchange}:${activeInstrument.symbol}` : 'Active chart';
+  }
+  return `${exchange} symbol list`;
+}
+
+/** The Results filters that are on, as text for an export. */
+function describeResultFilters(filters: {
+  familyFilter: string;
+  directionFilter: string;
+  lifecycleStageFilter: string;
+  scaleFilter: string;
+  minScore: number;
+  maxBreakoutDistanceInput: string;
+  minVolumeRatioInput: string;
+  recencyFilter: string;
+}): string[] {
+  const on: string[] = [];
+  if (filters.familyFilter !== 'all') on.push(`Family: ${filters.familyFilter}`);
+  if (filters.directionFilter !== 'all') on.push(`Direction: ${filters.directionFilter}`);
+  if (filters.lifecycleStageFilter !== 'all') on.push(`Stage: ${filters.lifecycleStageFilter}`);
+  if (filters.scaleFilter !== 'all') on.push(`Scale: ${filters.scaleFilter}`);
+  if (filters.minScore > 0) on.push(`Min score: ${filters.minScore}`);
+  if (filters.maxBreakoutDistanceInput.trim() !== '') on.push(`Max breakout distance: ${filters.maxBreakoutDistanceInput.trim()}%`);
+  if (filters.minVolumeRatioInput.trim() !== '') on.push(`Min volume ratio: ${filters.minVolumeRatioInput.trim()}`);
+  if (filters.recencyFilter !== 'all') on.push(`Recency: ${filters.recencyFilter}`);
+  return on;
 }
 
 function formatSelectedScannerLabel(selectedCount: number, totalCount: number): string {
@@ -4749,11 +4901,10 @@ function formatSelectedWatchlistLabel(watchlists: Watchlist[]): string {
 
 function formatScannerMetadata(definition: ScannerDefinition): string {
   const pattern = definition.chartPattern;
-  const priority = getScannerPriorityDisplay(definition.priority);
   if (!pattern) {
-    return `${definition.categoryName} | ${definition.scannerType} | ${priority.name} priority`;
+    return `${definition.categoryName} | ${definition.scannerType}`;
   }
-  return `${scannerGroupLabel(definition)} | ${pattern.signalDirection} | ${pattern.reliability} reliability | ${priority.name} priority`;
+  return `${scannerGroupLabel(definition)} | ${pattern.signalDirection} | ${pattern.reliability} reliability`;
 }
 
 function formatScannerCatalogSummary(groups: ScannerGroup[]): string {
@@ -4765,15 +4916,12 @@ function formatScannerCatalogSummary(groups: ScannerGroup[]): string {
 function formatSelectedScannerSummary(definitions: ScannerDefinition[]): string {
   if (definitions.length === 0) return 'No scanners selected.';
   const familyCounts = new Map<string, number>();
-  const priorityCounts = { high: 0, medium: 0, low: 0 };
   definitions.forEach((definition) => {
     const label = scannerGroupLabel(definition).replace('Chart Patterns - ', '');
     familyCounts.set(label, (familyCounts.get(label) ?? 0) + 1);
-    const priority = getScannerPriorityDisplay(definition.priority).name.toLowerCase() as keyof typeof priorityCounts;
-    priorityCounts[priority] += 1;
   });
   const families = [...familyCounts.entries()].map(([label, count]) => `${label} ${count}`).join(' | ');
-  return `Selected ${definitions.length}: ${families}; H ${priorityCounts.high} | M ${priorityCounts.medium} | L ${priorityCounts.low}`;
+  return `Selected ${definitions.length}: ${families}`;
 }
 
 function formatResultGroupLabel(
@@ -5282,6 +5430,53 @@ const checkboxFieldStyle: React.CSSProperties = {
   height: 30,
   color: 'var(--text-dim)',
   fontSize: 12,
+};
+
+/** One line above the Results toolbar: the summary, then the order and the export. */
+const runSummaryRowStyle: React.CSSProperties = {
+  display: 'flex',
+  alignItems: 'center',
+  gap: 6,
+  flexShrink: 0,
+  minWidth: 0,
+};
+
+/** Takes the room the controls leave; the whole text is in its tooltip. */
+const runSummaryStyle: React.CSSProperties = {
+  flex: 1,
+  minWidth: 0,
+  color: 'var(--text-dim)',
+  fontSize: 12,
+  overflow: 'hidden',
+  textOverflow: 'ellipsis',
+  whiteSpace: 'nowrap',
+};
+
+/** Lower than the toolbar's controls, so that the summary line stays a thin line. */
+const summaryRowSelectStyle: React.CSSProperties = {
+  ...inputStyle,
+  width: 'auto',
+  height: 24,
+  flexShrink: 0,
+};
+
+const summaryRowButtonStyle: React.CSSProperties = {
+  ...secondaryButtonStyle,
+  height: 24,
+  padding: '0 10px',
+  flexShrink: 0,
+  whiteSpace: 'nowrap',
+};
+
+const sortHeaderButtonStyle: React.CSSProperties = {
+  background: 'transparent',
+  border: 'none',
+  padding: 0,
+  color: 'inherit',
+  font: 'inherit',
+  fontWeight: 'inherit',
+  cursor: 'pointer',
+  whiteSpace: 'nowrap',
 };
 
 const filterSummaryStyle: React.CSSProperties = {

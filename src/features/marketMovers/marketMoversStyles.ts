@@ -152,6 +152,20 @@ export const marketMoversStyles: Record<string, CSSProperties> = {
     backgroundColor: 'var(--accent-soft)',
   },
 
+  newTabButton: {
+    marginLeft: 6,
+    width: 18,
+    height: 16,
+    padding: 0,
+    border: '1px solid var(--border2)',
+    borderRadius: 4,
+    background: 'var(--bg2)',
+    color: 'var(--text)',
+    cursor: 'pointer',
+    fontSize: 12,
+    lineHeight: '14px',
+  },
+
   symbolCol: {
     display: 'flex',
     flexDirection: 'column',

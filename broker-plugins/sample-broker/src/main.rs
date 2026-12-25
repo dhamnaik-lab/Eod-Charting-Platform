@@ -5,11 +5,18 @@
 //! makes something up.
 //!
 //! Login: any user name, and any PIN but `0000`. The user name `otp` is also
-//! asked for a one-time password, which is `123456`.
+//! asked for a one-time password, which is `123456`. For the user name
+//! `browser`, a page in the browser takes the place of a broker's login page.
+//!
+//! To try what the app does when a broker's program dies: put a file named
+//! `end-now.txt` into the folder the program runs in (`data/sample` of the
+//! app's broker folder). The program deletes it and ends without a word, the
+//! next time it would send prices.
 
 mod prices;
 
 use std::io::{stdin, stdout, BufRead, Write};
+use std::net::{Ipv4Addr, TcpListener};
 use std::process::ExitCode;
 use std::sync::mpsc::{channel, RecvTimeoutError};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
@@ -22,7 +29,10 @@ use eod_plugin_sdk::broker::{
 
 const NO_LOGIN: &str = "Log in first.";
 const TOKEN: &str = "made-up-token";
+const BROWSER_CODE: &str = "?code=made-up-code";
 const MAX_HISTORY_BARS: usize = 100_000;
+/// The file that makes the program end as if it had crashed.
+const END_NOW: &str = "end-now.txt";
 
 /// The app is gone, so there is nothing left to do.
 struct AppGone;
@@ -52,7 +62,7 @@ fn field(name: &str, label: &str, secret: bool) -> BrokerLoginFieldV1 {
 #[derive(Default)]
 struct Sample {
     logged_in: bool,
-    /// The number of the question for a one-time password that is open.
+    /// The number of the question that is open.
     asked: Option<u64>,
     questions: u64,
     /// The numbers of the symbols whose prices are sent.
@@ -98,7 +108,7 @@ impl Sample {
             HostMessageV1::Hello { .. } => say(&BrokerMessageV1::Ready(BrokerReadyV1 {
                 contract_version: BROKER_CONTRACT_VERSION,
                 login_fields: vec![field("user", "User name", false), field("pin", "PIN", true)],
-                login_help: "Type any user name and any PIN. The prices are made up.".to_string(),
+                login_help: "Type any user name and any PIN but 0000. The user name otp is also asked for a one-time password, and browser opens a page in your browser. The prices are made up.".to_string(),
                 max_symbols: prices::SHARES + 1,
                 heartbeat_ms: 2_000,
                 utc_offset_minutes: 0,
@@ -112,6 +122,14 @@ impl Sample {
                     values.get("code").map(BrokerSecretV1::reveal) == Some("123456")
                 });
                 self.logged(right, "The one-time password is wrong.")
+            }
+            HostMessageV1::BrowserReturned {
+                request_id,
+                address,
+            } if self.asked == Some(request_id) => {
+                self.asked = None;
+                let right = address.is_some_and(|address| address.reveal().ends_with(BROWSER_CODE));
+                self.logged(right, "The login in the browser did not work.")
             }
             HostMessageV1::Logout => {
                 self.logged_in = false;
@@ -184,14 +202,32 @@ impl Sample {
         if typed("pin") == "0000" {
             return self.logged(false, "The sample broker refuses the PIN 0000.");
         }
-        if typed("user") != "otp" {
+        if !matches!(typed("user"), "otp" | "browser") {
             return self.logged(true, "");
         }
         self.questions += 1;
         self.asked = Some(self.questions);
+        if typed("user") == "browser" {
+            return self.open_browser();
+        }
         say(&BrokerMessageV1::Ask {
             request_id: self.questions,
             fields: vec![field("code", "One-time password (123456)", true)],
+        })
+    }
+
+    /// A real broker has a page of its own on the internet, which sends the
+    /// browser back to this PC. Here the browser goes there at once.
+    fn open_browser(&mut self) -> Result<(), AppGone> {
+        let free = TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).and_then(|port| port.local_addr());
+        let Ok(place) = free else {
+            return self.logged(false, "No port is free on this PC.");
+        };
+        let return_to = format!("http://{place}/sample");
+        say(&BrokerMessageV1::OpenBrowser {
+            request_id: self.questions,
+            address: BrokerSecretV1::new(format!("{return_to}{BROWSER_CODE}")),
+            return_to,
         })
     }
 
@@ -259,6 +295,9 @@ impl Sample {
         let Some(live) = &self.live else {
             return Ok(());
         };
+        if std::fs::remove_file(END_NOW).is_ok() {
+            std::process::exit(3);
+        }
         // Whole seconds, as many brokers send them.
         let time_us = now_us() / prices::SECOND_US * prices::SECOND_US;
         let prices: Vec<_> = live

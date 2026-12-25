@@ -13,6 +13,7 @@ import {
   buildResetChartTabState,
   createChartTabWorkspaceState,
   duplicateChartTabWorkspaceState,
+  moveChartTabInList,
   shouldHydrateChartTab,
 } from '@/features/charts/chartTabWorkspaceService';
 import { getVisibleTileTabs } from '@/features/charts/chartAutoTileLayout';
@@ -20,9 +21,6 @@ import {
   parsePersistedWorkspace,
   resolveWorkspaceLayoutMode,
 } from '@/features/workspace/workspacePersistence';
-import {
-  writeDatabaseDefaultPriceMode,
-} from '@/features/workspace/databaseSettingsService';
 import type {
   ChartStoreState,
   ChartTabState,
@@ -44,6 +42,10 @@ export interface ChartTabSessionController {
   setIncludeRightsAdjustments: (enabled: boolean) => void;
   createChartTab: () => void;
   duplicateChartTab: (tabId: string) => void;
+  /** Puts a tab at a place in the row. The chart shown stays the same. */
+  moveChartTab: (tabId: string, toIndex: number) => void;
+  /** UX-07: shows the given tabs as one chart or as tiles, and reads what they lack. */
+  arrangeCharts: (next: { chartTabs: ChartTabState[]; activeChartTabId: string; layoutMode: 'single' | 'tile' }) => void;
   activateChartTab: (tabId: string) => void;
   toggleChartMaximize: (tabId: string) => void;
   closeChartTab: (tabId: string) => void;
@@ -213,12 +215,9 @@ export function createChartTabSessionController(
         return;
       }
 
+      // The switch lasts until the database is opened again. The default price
+      // mode of a database is changed only in Settings.
       deps.setState({ adjustedMode: adjusted });
-      if (currentState.snapshot?.activeDatabasePath) {
-        void writeDatabaseDefaultPriceMode(adjusted ? 'adjusted' : 'raw').catch(() => {
-          // Keep live chart mode responsive even if the background default save fails.
-        });
-      }
       rehydrateInstrumentTabs(() => deps.onAdjustedModeLoaded?.(adjusted));
     },
     setIncludeDividendAdjustments: (enabled) => {
@@ -242,7 +241,10 @@ export function createChartTabSessionController(
       }
     },
     createChartTab: () => {
-      deps.setState((state) => ({ ...createChartTabWorkspaceState(state.chartTabs), maximizedChartTabId: null }));
+      deps.setState((state) => {
+        const shown = state.chartTabs.find((tab) => tab.id === state.activeChartTabId);
+        return { ...createChartTabWorkspaceState(state.chartTabs, shown?.timeframe), maximizedChartTabId: null };
+      });
       deps.resetChartInteractionUi();
     },
     duplicateChartTab: (tabId) => {
@@ -253,6 +255,28 @@ export function createChartTabSessionController(
 
       deps.setState({ ...nextState, maximizedChartTabId: null });
       deps.resetChartInteractionUi();
+    },
+    moveChartTab: (tabId, toIndex) => {
+      const chartTabs = moveChartTabInList(deps.getState().chartTabs, tabId, toIndex);
+      if (chartTabs) deps.setState({ chartTabs });
+    },
+    arrangeCharts: ({ chartTabs, activeChartTabId, layoutMode }) => {
+      deps.setState({
+        chartTabs: chartTabs.map((tab) => (tab.id === activeChartTabId ? { ...tab, layoutMode } : tab)),
+        activeChartTabId,
+        workspaceLayoutMode: layoutMode,
+        maximizedChartTabId: null,
+      });
+      deps.resetChartInteractionUi();
+      const state = deps.getState();
+      const shown = layoutMode === 'single'
+        ? state.chartTabs.filter((tab) => tab.id === activeChartTabId)
+        : getVisibleTileTabs(state.chartTabs, activeChartTabId);
+      queueSequentialTabHydration(
+        shown
+          .filter((tab) => shouldHydrateChartTab(tab, state.adjustedMode, state.includeDividendAdjustments, state.includeRightsAdjustments))
+          .map((tab) => tab.id),
+      );
     },
     activateChartTab: (tabId) => {
       const currentState = deps.getState();

@@ -84,6 +84,15 @@ export function chartTimeframeTooltip(timeframe: ChartTimeframe): string {
   }
 }
 
+/** The short text beside the symbol of a tab or tile: `D`, `5m`. Null for a chart without a symbol. */
+export function chartTabTimeframeLabel(tab: {
+  instrument?: object | null;
+  timeframe?: string;
+}): string | null {
+  const timeframe = tab.instrument ? normalizeChartTimeframe(tab.timeframe) : null;
+  return timeframe ? chartTimeframeButtonLabel(timeframe) : null;
+}
+
 export type ChartTimeframeGroupId = 'ticks' | 'seconds' | 'minutes' | 'hours' | 'days' | 'ranges';
 
 export interface ChartTimeframeGroup {
@@ -280,8 +289,10 @@ export function chartRangeSizeText(timeframe: ChartTimeframe, priceStep: string 
 
 export const CHART_TIMEFRAME_PREFERENCES_KEY = 'eod-chart.chart-timeframes.v1';
 export const CHART_TIMEFRAME_PREFERENCES_CHANGED_EVENT = 'eod-chart.chart-timeframes-changed';
-/** A new install shows the five buttons the header has always had (D11). */
+/** The five buttons the header has always had (D11). A profile that never changed them keeps them. */
 export const DEFAULT_FAVORITE_CHART_TIMEFRAMES: readonly ChartTimeframe[] = ['D', 'W', 'M', 'Q', 'Y'];
+/** UX-10: the buttons of a new install, for intraday and daily charts alike. */
+export const FIRST_RUN_FAVORITE_CHART_TIMEFRAMES: readonly ChartTimeframe[] = ['5m', '15m', '1h', 'D', 'W'];
 export const MAX_CUSTOM_CHART_TIMEFRAMES = 40;
 
 export interface ChartTimeframePreferences {
@@ -370,6 +381,20 @@ export function writeChartTimeframePreferences(
     // The chooser stays usable when storage is switched off.
   }
   return normalized;
+}
+
+/** Called only for a profile that never had a database. Buttons that were chosen already are kept. */
+export function seedFirstRunChartTimeframes(storage?: PreferenceStorage | null): void {
+  const store = storage === undefined ? browserStorage() : storage;
+  try {
+    if (!store || store.getItem(CHART_TIMEFRAME_PREFERENCES_KEY) !== null) return;
+  } catch {
+    return;
+  }
+  writeChartTimeframePreferences(
+    { ...defaultChartTimeframePreferences(), favorites: [...FIRST_RUN_FAVORITE_CHART_TIMEFRAMES] },
+    store,
+  );
 }
 
 export function toggleFavoriteChartTimeframe(

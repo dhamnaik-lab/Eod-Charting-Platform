@@ -1,6 +1,6 @@
 # Scanner: out-of-date adjusted prices no longer stop the fast scan — 25 December 2026 IST
 
-Step 5a, first of two parts, of the [plan](../plans/2026-12-24_IST_SCANNER_REMAINING_WORK_PLAN.md). On the branch `claude/scanner-5a-fast-update-9d0a35`, from `main @ 9f385c9d`, in [PR #378](https://github.com/dhamnaik-lab/Eod-Charting-Platform/pull/378), not merged when this was written. The owner approved the design on 25 December 2026. Rust and TypeScript. Not tested in the application.
+Step 5a, first of two parts, of the [plan](../plans/2026-12-24_IST_SCANNER_REMAINING_WORK_PLAN.md). On the branch `claude/scanner-5a-fast-update-9d0a35`, from `main @ 9f385c9d`, merged on `main @ f677aea9` ([PR #378](https://github.com/dhamnaik-lab/Eod-Charting-Platform/pull/378), 25 December 2026). The owner approved the design on 25 December 2026. Rust and TypeScript. Not tested in the application.
 
 ## Why
 
@@ -31,7 +31,7 @@ Raw `.eod` files, adjustment factors, the refresh, database tables, the Intraday
 
 ## Limits
 
-- A calculated symbol reads its whole history, so it is slower than a current file. The time is not measured yet; that belongs to the second part.
+- A calculated symbol reads its whole history, so it is slower than a current file. The time is in the [record of the second part](2026-12-25_IST_SCN_PROGRESS_AND_STEP_TIMES.md).
 - Ready-made and own signal scans still go to TypeScript as a whole when a symbol cannot be read at all. An out-of-date file no longer causes that.
 - A sync does not repair a damaged adjusted file whose size is unchanged. This was so before. The scan and the chart calculate such a symbol each time; "Full Rebuild" writes the file again.
 
@@ -63,4 +63,4 @@ Four older Rust tests expected an error for a file that is missing or out of dat
 
 ## Next
 
-Part two: progress that moves during a scan, the time of each step, and the measurement of 1, 2 and 4 workers on a marked database copy.
+Part two is built: [progress that moves, step times and the worker measurement](2026-12-25_IST_SCN_PROGRESS_AND_STEP_TIMES.md).

@@ -5,10 +5,11 @@
 //! <root>/installed/<id>/   the plugin's files, as they were approved
 //! <root>/data/<id>/        where the program may keep files of its own
 //! <root>/locks/<id>        held while the broker runs or is changed
+//! <root>/logins/<id>.login the saved login, encrypted (see `logins.rs`)
 //! <root>/work/             half-finished copies; emptied by the next change
 //! ```
 //!
-//! Everything starts switched off. No login is kept here.
+//! Everything starts switched off. This part knows nothing of logins.
 
 use std::collections::BTreeMap;
 use std::fs::{self, File};
@@ -111,6 +112,12 @@ impl BrokerStore {
             on: state.on,
             brokers,
         })
+    }
+
+    /// The approved broker with this id, whatever its switches say.
+    pub fn get(&self, id: &str) -> Result<Option<InstalledBroker>, String> {
+        let state = self.read_state()?;
+        Ok(state.brokers.get(id).map(|entry| self.describe(id, entry)))
     }
 
     /// Installs what the user was shown and approved, switched off. It takes

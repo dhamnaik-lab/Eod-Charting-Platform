@@ -91,11 +91,15 @@ export interface CrosshairReadout {
   indicatorRows: CrosshairReadoutRow[];
 }
 
-/** Formats the hovered bar, its change vs the previous close, and indicator values. */
+/**
+ * Formats the hovered bar, its change vs the previous close, and indicator values.
+ * On an intraday chart only the previous trading day's close counts, not the bar before (UX-01).
+ */
 export function formatCrosshairReadout(
   bar: OHLCBar | null | undefined,
   prevBar: OHLCBar | null | undefined,
   indicatorValues: CrosshairIndicatorValue[] = [],
+  intraday = false,
 ): CrosshairReadout | null {
   if (!bar) return null;
   const rows: CrosshairReadoutRow[] = [
@@ -107,7 +111,7 @@ export function formatCrosshairReadout(
   ];
   const reference = Number.isFinite(bar.prevClose) && (bar.prevClose as number) > 0
     ? (bar.prevClose as number)
-    : prevBar && Number.isFinite(prevBar.close) && prevBar.close > 0
+    : !intraday && prevBar && Number.isFinite(prevBar.close) && prevBar.close > 0
       ? prevBar.close
       : null;
   if (reference !== null && Number.isFinite(bar.close)) {
