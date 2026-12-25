@@ -1,6 +1,8 @@
 # Project state — source snapshot audit baseline
 
-> **25 December 2026 IST — Scanner: progress that moves and step times (pull request open, PR #381; not tested in the application).** The count moves while the Rust scan runs, and a line shows the time for reading, rules, scoring and alerts. A scan now uses 4 workers, at most half of the logical processors, after a measurement on a database copy ([change record](docs/changes/2026-12-25_IST_SCN_PROGRESS_AND_STEP_TIMES.md)).
+> **25 December 2026 IST — Scanner: sort, CSV export and a summary line for the results (pull request open, PR #384; not tested in the application).** The Results list has one sort for the table, the cards and the export, an "Export CSV" button and a summary line. The priority badge is removed ([change record](docs/changes/2026-12-25_IST_SCN_RESULTS_SORT_CSV_SUMMARY.md)).
+
+> **25 December 2026 IST — Scanner: progress that moves and step times (merged on `main @ e0fba49e`, PR #381; not tested in the application).** The count moves while the Rust scan runs, and a line shows the time for reading, rules, scoring and alerts. A scan now uses 4 workers, at most half of the logical processors, after a measurement on a database copy ([change record](docs/changes/2026-12-25_IST_SCN_PROGRESS_AND_STEP_TIMES.md)).
 
 > **25 December 2026 IST — Broker section: Settings > Brokers and the encrypted login (pull request open, PR #379; not tested in the application).** A broker plugin can be added, approved, switched, logged in to and removed in the application. No broker gives live prices yet, and there is no message for an order ([change record](docs/changes/2026-12-25_IST_BROKER_SETTINGS_AND_LOGIN.md)). It is built on the plugin system of PR #377, which is merged ([change record](docs/changes/2026-12-25_IST_BROKER_PLUGIN_SYSTEM.md)). Step 1, Scanner and Gann built in, is merged (PR #368) and tested in the application, build `20261225.140106`.
 

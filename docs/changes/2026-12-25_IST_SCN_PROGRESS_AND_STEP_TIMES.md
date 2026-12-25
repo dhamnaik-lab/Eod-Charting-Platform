@@ -1,6 +1,6 @@
 # Scanner: progress that moves, step times and the worker measurement — 25 December 2026 IST
 
-Step 5a, second and last part, of the [plan](../plans/2026-12-24_IST_SCANNER_REMAINING_WORK_PLAN.md). The first part is the [calculation of out-of-date prices](2026-12-25_IST_SCN_OUT_OF_DATE_PRICES.md). On the branch `claude/scanner-5a-progress-and-times`, from `main @ f677aea9`, in [PR #381](https://github.com/dhamnaik-lab/Eod-Charting-Platform/pull/381), not merged when this was written. Rust and TypeScript. Not tested in the application.
+Step 5a, second and last part, of the [plan](../plans/2026-12-24_IST_SCANNER_REMAINING_WORK_PLAN.md). The first part is the [calculation of out-of-date prices](2026-12-25_IST_SCN_OUT_OF_DATE_PRICES.md). On the branch `claude/scanner-5a-progress-and-times`, from `main @ f677aea9`, merged on `main @ e0fba49e` ([PR #381](https://github.com/dhamnaik-lab/Eod-Charting-Platform/pull/381), 25 December 2026). Rust and TypeScript. Not tested in the application.
 
 ## What changed
 
