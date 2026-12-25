@@ -324,31 +324,37 @@ fn a_bar_without_a_range_fills_nothing() {
     assert_trades(&run(&locked_exit, &[0], &[], rules), &[expected]);
 }
 
-/// Step 1 of the plan goes to the next bar at once, so an exit condition is not looked at on
-/// a bar without a range. One that still holds is seen on the next bar.
+/// A share cannot be sold on a locked bar, but its close can say that it is time to. The exit
+/// waits for the next open that can fill, also when its condition held on that bar only.
 #[test]
-fn an_exit_condition_on_a_bar_without_a_range_is_not_looked_at() {
+fn an_exit_signal_on_a_bar_without_a_range_waits_for_the_next_open() {
     let bars = bars(&[
         (100.0, 101.0, 99.0, 100.0), // 0: signal
         (100.0, 102.0, 98.0, 101.0), // 1: bought at 100
-        (95.0, 95.0, 95.0, 95.0),    // 2: locked, with an exit condition
-        (94.0, 97.0, 93.0, 96.0),
-        (104.0, 105.0, 95.0, 97.0),
+        (90.0, 90.0, 90.0, 90.0),    // 2: locked, with the exit signal
+        (85.0, 85.0, 85.0, 85.0),    // 3: locked, the exit waits
+        (84.0, 88.0, 83.0, 86.0),    // 4: sold at 84
+        (86.0, 89.0, 85.0, 88.0),
     ]);
-    let found = run(&bars, &[0], &[2], PLAIN);
-    assert_eq!(found.trades[0].reason, OpenAtEnd);
-    let found = run(&bars, &[0], &[2, 3], PLAIN);
-    let expected = trade(
-        0,
-        (1, 100.0),
-        Some(3),
-        (4, 104.0),
-        Signal,
-        3,
-        0,
-        Some(3.7922077922),
-    );
-    assert_trades(&found, &[expected]);
+    let sold = |exit_signal_bar, waited_bars| {
+        trade(
+            0,
+            (1, 100.0),
+            Some(exit_signal_bar),
+            (4, 84.0),
+            Signal,
+            3,
+            waited_bars,
+            Some(-16.1678321678),
+        )
+    };
+    assert_trades(&run(&bars, &[0], &[2], PLAIN), &[sold(2, 1)]);
+    // The first signal is the one that counts.
+    assert_trades(&run(&bars, &[0], &[2, 3], PLAIN), &[sold(2, 1)]);
+    assert_trades(&run(&bars, &[0], &[3], PLAIN), &[sold(3, 0)]);
+    // On the last bar there is no next open. It stays open, and the signal is named.
+    let found = run(&bars[..4], &[0], &[3], PLAIN).trades[0];
+    assert_eq!((found.reason, found.exit_signal_bar), (OpenAtEnd, Some(3)));
 }
 
 #[test]
@@ -497,16 +503,15 @@ fn an_open_exactly_at_the_stop_or_the_target_is_filled_there() {
     }
 }
 
-/// The time is also up when the last allowed bar had no range: the next bar with one decides.
+/// The time is also up on the close of a bar without a range.
 #[test]
-fn a_locked_bar_does_not_let_the_maximum_number_of_bars_slip_by() {
+fn the_maximum_number_of_bars_can_end_on_a_locked_bar() {
     let bars = bars(&[
-        (100.0, 101.0, 99.0, 100.0), // signal
-        (100.0, 102.0, 98.0, 101.0), // bought at 100, the first bar held
-        (90.0, 90.0, 90.0, 90.0),    // the second and last allowed one, locked
-        (90.0, 93.0, 88.0, 92.0),    // the time is up on this close
-        (104.0, 105.0, 95.0, 97.0),  // sold at 104
-        (97.0, 99.0, 95.0, 98.0),
+        (100.0, 101.0, 99.0, 100.0),  // signal
+        (100.0, 102.0, 98.0, 101.0),  // bought at 100, the first bar held
+        (90.0, 90.0, 90.0, 90.0),     // the second and last allowed one, locked
+        (104.0, 105.0, 101.0, 103.0), // sold at 104
+        (103.0, 105.0, 101.0, 102.0),
     ]);
     let rules = SimRules {
         max_holding_bars: Some(2),
@@ -515,10 +520,10 @@ fn a_locked_bar_does_not_let_the_maximum_number_of_bars_slip_by() {
     let expected = trade(
         0,
         (1, 100.0),
-        Some(3),
-        (4, 104.0),
+        Some(2),
+        (3, 104.0),
         Time,
-        3,
+        2,
         0,
         Some(3.7922077922),
     );
@@ -646,26 +651,30 @@ fn every_trade_of_many_made_up_runs_could_have_been_made() {
             };
             let stop = level(rules.stop_loss_pct, -1.0);
             let target = level(rules.target_pct, 1.0);
-            for index in trade.entry_bar..trade.exit_bar {
-                let bar = &bars[index];
-                if !has_range(bar) {
-                    continue;
-                }
+            // The bars it was held through to their close.
+            let held_until = trade.exit_bar + usize::from(trade.reason == OpenAtEnd);
+            for bar in bars[trade.entry_bar..held_until]
+                .iter()
+                .filter(|bar| has_range(bar))
+            {
                 assert!(stop.is_none_or(|stop| bar.low > stop), "a missed stop");
                 assert!(
                     target.is_none_or(|target| bar.high < target),
                     "a missed target"
                 );
-                let time_is_up = rules
-                    .max_holding_bars
-                    .is_some_and(|most| index - trade.entry_bar + 1 >= most as usize);
-                if exit[index] == Some(true) || time_is_up {
-                    // Only bars that could not fill may lie between this one and the exit.
-                    let mut between = bars[index + 1..trade.exit_bar].iter();
-                    assert!(between.all(|later| !has_range(later)), "a missed exit");
-                    assert_eq!(trade.exit_signal_bar, Some(index));
-                }
             }
+            let decided = (trade.entry_bar..held_until).find(|index| {
+                let held = index - trade.entry_bar + 1;
+                exit[*index] == Some(true)
+                    || rules
+                        .max_holding_bars
+                        .is_some_and(|most| held >= most as usize)
+            });
+            assert_eq!(trade.exit_signal_bar, decided, "an exit on another close");
+            // Only bars that could not fill lie between that close and the exit.
+            let waited = decided.map_or(&[][..], |index| &bars[index + 1..held_until]);
+            assert!(waited.iter().all(|bar| !has_range(bar)), "a missed exit");
+            assert_eq!(trade.waited_bars as usize, waited.len());
             if trade.reason == OpenAtEnd {
                 assert_eq!((trade.exit_bar, trade.gain), (399, None));
             } else {

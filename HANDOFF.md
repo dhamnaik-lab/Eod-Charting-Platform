@@ -4,8 +4,8 @@
 - **Built:** the module `src-tauri-shell/src/backtester/`: request, refusals with every reason, flags, simulator, figures, the run over a list, and four commands. A backtest and a native scan never run at the same time. The trades stay in Rust and are read page by page.
 - **Affected paths:** new `src-tauri-shell/src/backtester/`, `src-tauri-shell/src/database/eod_data/backtest_facts.rs`, `src/features/scanner/__tests__/backtesterSignalParity.test.ts` and `src/features/scanner/fixtures/backtesterSignalParityFixtures.v1.json`; small additions in `src-tauri-shell/src/lib.rs`, `main.rs`, `database.rs`, `database/eod_data.rs` and `native_scanner/` (`ast.rs`, `ipc.rs`, `job.rs`).
 - **Checks:** every "Done when" test of section 7 of the plan PASS (72 new Rust tests), but through a direct Cargo command in a Linux cloud workspace. The run through `scripts/Invoke-EOD-SharedCargo.ps1` on the owner's PC is still to be done. `rustfmt --check` PASS, whole Rust suite 2,073 passed, renderer typecheck PASS, whole renderer suite PASS (4,383 passed, 1 skipped). A second agent reviewed the code against the plan.
-- **Backup (in the cloud workspace, `backups/`):** `pre_opencode_changes_20261225_211510_backtester_b1_engine`.
-- **Owner decision open:** whether an exit condition on a locked bar (one single price) is noted and waits for the next open. Today it is not looked at, as section 6.5 of the plan says, so an exit by a crossing on that day is lost.
+- **Backups (in the cloud workspace, `backups/`):** `pre_opencode_changes_20261225_211510_backtester_b1_engine` and `pre_opencode_changes_20261226_003955_backtester_b1_locked_day_exit`.
+- **Owner decision (26 December 2026):** an exit decided on a locked day (one single price) waits for the next open that can fill. Section 6.5 of the plan is corrected.
 - **Remaining:** the Windows checks of the change record, and the merge on the owner's word. Then phase B2, the window.
 
 ## Backtester: design and build plan — 25 December 2026 IST

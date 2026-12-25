@@ -30,13 +30,13 @@ The new module `src-tauri-shell/src/backtester/` takes a request, reads the dail
 - The label of a run says when some or all of its symbols are on daily bars built from intraday data, which are not adjusted.
 - Buy and hold starts at the first bar on which an entry could be filled after the start date. It does not wait for the indicators to warm up.
 
-## Open question for the owner
+## Decided by the owner on 26 December 2026
 
-**An exit condition on a locked bar.** Section 6.5, step 1, goes to the next bar at once when a bar has one single price. So an exit condition is not looked at on such a bar. When the condition still holds on the next bar, the exit comes a day later. When it is a crossing, which is true on one bar only, it is lost, and the position stays open. A share that falls to its lower circuit is a case of this. The engine does what the plan says, and the test `an_exit_condition_on_a_bar_without_a_range_is_not_looked_at` holds it. The other way is that the exit is noted on the locked bar and waits for the next open that can fill. That is a change of a few lines.
+**An exit on a locked day waits.** On a bar with one single price nothing can be sold, but its close can say that it is time to. The exit is noted there and is filled at the next open that can fill. The same holds when the maximum number of bars ends on such a day. Section 6.5, step 1, of the plan first went to the next bar at once, so an exit by a crossing on a day at the lower circuit was lost, and the loss with it. The plan is corrected.
 
 ## Review by a second agent
 
-It read the code and not a summary, and answered the five reviewer checks of section 7: `simulator.rs` uses nothing outside its own types; no fill can happen on the signal's own bar; nothing is calculated on another basis than the one stated; the RSI of a signal rule is the chart's, and for a formula the difference is written on the run; no scan result changes. It found nothing serious, and 14 smaller points. Repaired: the label of a run on built bars, a discard that came just as a run ended, exits that still wait at the end were not counted, a raw price that cannot be read no longer costs the symbol its result, trades kept when the active database cannot be checked for a moment, the run is over before its last event, and several rules that no test held. The question above is the one point left to the owner.
+It read the code and not a summary, and answered the five reviewer checks of section 7: `simulator.rs` uses nothing outside its own types; no fill can happen on the signal's own bar; nothing is calculated on another basis than the one stated; the RSI of a signal rule is the chart's, and for a formula the difference is written on the run; no scan result changes. It found nothing serious, and 14 smaller points. Repaired: the label of a run on built bars, a discard that came just as a run ended, exits that still wait at the end were not counted, a raw price that cannot be read no longer costs the symbol its result, trades kept when the active database cannot be checked for a moment, the run is over before its last event, and several rules that no test held. The exit on a locked day was the one point left to the owner, who has decided it.
 
 ## To know for the next phases
 
@@ -89,5 +89,5 @@ npx vitest run src/features/scanner/__tests__/backtesterSignalParity.test.ts
 
 Expected: 72 tests of `backtester::` and those of `native_scanner::` pass, and 1 renderer test. Do not build the application for this.
 
-- **Backup (in the cloud workspace, `backups/`):** `pre_opencode_changes_20261225_211510_backtester_b1_engine`, copied by hand, because the backup script needs PowerShell.
+- **Backups (in the cloud workspace, `backups/`):** `pre_opencode_changes_20261225_211510_backtester_b1_engine` and `pre_opencode_changes_20261226_003955_backtester_b1_locked_day_exit`, copied by hand, because the backup script needs PowerShell.
 - **Recovery:** revert this change. No stored format, no setting and no database changed.

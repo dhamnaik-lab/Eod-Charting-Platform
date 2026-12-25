@@ -355,7 +355,7 @@ For each bar the flag layer gives an entry value and an exit value: yes, no, or 
 
 **While in a position**, with `stop = entry_price * (1 - stop_loss_pct/100)` and `target = entry_price * (1 + target_pct/100)`:
 
-1. If the bar has no range, nothing fills. Add 1 to `waited_bars` if an exit is waiting, and go to the next bar.
+1. If the bar has no range, nothing fills. Add 1 to `waited_bars` if an exit is waiting. Otherwise go on with steps 6 and 7, so an exit can still be decided on the close of such a bar and waits for the next open that can fill. (Decided by the owner on 26 December 2026. Before, this step went to the next bar at once, and an exit by a crossing on a locked day was lost.)
 2. If an exit is waiting from an earlier bar, fill it at `open[i]` with its reason (`signal` or `time`). The trade is closed.
 3. On a bar after the entry bar: if `open[i] <= stop`, exit at `open[i]`, reason `stop-gap`. Otherwise, if `open[i] >= target`, exit at `open[i]`, reason `target-gap`.
 4. If `low[i] <= stop`, exit at `stop`, reason `stop`. This comes before the target.

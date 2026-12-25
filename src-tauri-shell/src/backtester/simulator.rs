@@ -150,11 +150,27 @@ impl Position {
         exit_value: Option<bool>,
         max_holding_bars: Option<u32>,
     ) -> Option<(f64, ExitReason)> {
-        // 1. Nothing fills on a bar without a range.
+        // 1. Nothing fills on a bar without a range. An exit can still be decided on its close.
         if !has_range(bar) {
             self.waited_bars += u32::from(self.leaving.is_some());
-            return None;
+        } else if let Some(exit) = self.fill(index, bar) {
+            return Some(exit);
         }
+        // 6. and 7. are decided on the close, so they wait for the next open that can fill.
+        //    What was decided first stays.
+        if self.leaving.is_none() {
+            let held = index - self.entry_bar + 1;
+            if exit_value == Some(true) {
+                self.leaving = Some((index, ExitReason::Signal));
+            } else if max_holding_bars.is_some_and(|most| held >= most as usize) {
+                self.leaving = Some((index, ExitReason::Time));
+            }
+        }
+        None
+    }
+
+    /// What is sold on a bar with a range, if anything.
+    fn fill(&self, index: usize, bar: &SimBar) -> Option<(f64, ExitReason)> {
         // 2. An exit decided on an earlier bar fills at the open.
         if let Some((_, reason)) = self.leaving {
             return Some((bar.open, reason));
@@ -176,12 +192,6 @@ impl Position {
         // 5.
         if let Some(target) = self.target.filter(|target| bar.high >= *target) {
             return Some((target, ExitReason::Target));
-        }
-        // 6. and 7. are decided on the close, so they wait for the next open.
-        if exit_value == Some(true) {
-            self.leaving = Some((index, ExitReason::Signal));
-        } else if max_holding_bars.is_some_and(|most| index - self.entry_bar + 1 >= most as usize) {
-            self.leaving = Some((index, ExitReason::Time));
         }
         None
     }
