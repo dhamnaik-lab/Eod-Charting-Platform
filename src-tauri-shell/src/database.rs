@@ -98,6 +98,7 @@ mod official_source_urls;
 pub(crate) mod official_source_version_history;
 mod price_store_operation_lock;
 mod quotes;
+mod rename_chain;
 mod settings;
 mod storage_mode;
 mod symbol_search;

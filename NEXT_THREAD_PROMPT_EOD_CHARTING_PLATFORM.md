@@ -5,8 +5,9 @@
 - **Next:**
   1. Merge `claude/dividend-date-order` ([fixed order of dividend dates](docs/changes/2026-12-25_IST_DIVIDEND_DATE_ORDER.md)).
   2. After a rebuild, check the factor in the approval confirmation at the next dividend (merged, PR #370).
-  3. Correct the rename history of CARYSIL.
-  4. Later: the old short wordings (639 notices).
+  3. Merge [PR #375](https://github.com/dhamnaik-lab/Eod-Charting-Platform/pull/375) ([current symbol from the newest rename](docs/changes/2026-12-25_IST_RENAME_CURRENT_SYMBOL.md)) on the owner's word, then a rebuild by the owner and two checks.
+  4. The owner decides about the three stored rows of CARYSIL. After that rebuild, a new name or symbol change saved for CARYSIL corrects them.
+  5. Later: the old short wordings (639 notices).
 
 ## Broker section and broker plugins — 25 December 2026 IST
 

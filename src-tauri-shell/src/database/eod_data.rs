@@ -791,7 +791,7 @@ fn validate_provider_file_identity(
     Ok(())
 }
 
-fn same_chart_settlement(exchange: &str, requested: &str, candidate: &str) -> bool {
+pub(super) fn same_chart_settlement(exchange: &str, requested: &str, candidate: &str) -> bool {
     provider_plugin(exchange)
         .and_then(|plugin| {
             plugin
