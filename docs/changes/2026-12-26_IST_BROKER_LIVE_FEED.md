@@ -1,6 +1,6 @@
 # A broker as live feed — 26 December 2026 IST
 
-Step 4 of the [Broker design](../plans/2026-12-25_IST_BROKER_SECTION_DESIGN.md), on the owner's word. Written on the branch `claude/broker-step4-live-feed-7f9484`, from `main @ 4ede7e40`. Not committed and not merged when this was written.
+Step 4 of the [Broker design](../plans/2026-12-25_IST_BROKER_SECTION_DESIGN.md), on the owner's word. Written on the branch `claude/broker-step4-live-feed-7f9484`, from `main @ 4ede7e40`, in [PR #396](https://github.com/dhamnaik-lab/Eod-Charting-Platform/pull/396), not merged when this was written.
 
 **Tested with the sample broker and with made-up data only.** Not tested in the application. No real broker is connected: the plugin for DhamTaHub-X is step 5.
 
