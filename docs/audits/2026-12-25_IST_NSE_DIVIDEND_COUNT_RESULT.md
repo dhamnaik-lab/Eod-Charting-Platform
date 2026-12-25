@@ -2,7 +2,7 @@
 
 Result of the [count plan](../plans/2026-12-25_IST_NSE_DIVIDEND_COUNT_PLAN.md). Measured on a disposable copy of `EOD DATABASE` made on 25 December 2026, 09:48 IST. **Nothing was approved. No rule, saved factor, price or actual database file changed.**
 
-**Update, same day:** recommendation 1 is done, see the [change record](../changes/2026-12-25_IST_DIVIDEND_REPEATED_RECORDS.md). With the new rule 880 are accepted, not 881: HIRECT stays refused because its two records differ in the company name. Recommendations 2 and 3 are done too: [NSE dividends can become Ready](../changes/2026-12-25_IST_NSE_DIVIDENDS_READY.md), 878 of them.
+**Update, same day:** recommendation 1 is done, see the [change record](../changes/2026-12-25_IST_DIVIDEND_REPEATED_RECORDS.md). With the new rule 880 are accepted, not 881: HIRECT stays refused because its two records differ in the company name. Recommendations 2 and 3 are done too: [NSE dividends can become Ready](../changes/2026-12-25_IST_NSE_DIVIDENDS_READY.md). All 878 were approved in the actual database the same day.
 
 ## Result
 

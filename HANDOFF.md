@@ -9,19 +9,22 @@
 
 ## Corporate Actions: NSE dividends can become Ready again — 25 December 2026 IST
 
-- **Resume point:** on branch `claude/pure-deterministic-rust-a2626b`, based on `main @ 93a2748d`, not merged and not tested in the application. Full details: [change record](docs/changes/2026-12-25_IST_NSE_DIVIDENDS_READY.md).
+- **Resume point:** merged on `main @ e65afad6` ([PR #367](https://github.com/dhamnaik-lab/Eod-Charting-Platform/pull/367), 25 December 2026) and tested in the application, build `20261225.121236`. Full details and results: [change record](docs/changes/2026-12-25_IST_NSE_DIVIDENDS_READY.md).
 - **Owner decision:** B1 (13 December 2026) is lifted for NSE dividends that pass the approval rules. BSE and refused dividends stay on hold. Approval stays a deliberate Approve.
 - **Changed:** Load & Validate checks NSE dividends again. Refused ones show the reason in plain words. Only ordinary equity shares pass, and the saved rename history must name the same current symbol.
-- **Result on a database copy:** 878 Ready, all 878 approved there, charts and raw files as expected.
+- **Result on the actual database:** 878 Ready and, with the owner's word, all 878 approved. Factors, charts and raw files are right. Load & Validate took 7 minutes 17 seconds.
+- **Fixed afterwards, on branch `claude/dividend-confirmation-factor`, not merged:** the approval confirmation said "Price factor unknown" for a dividend. It now shows the factor and the calculation.
 - **Affected paths:** `crates/eod-plugin-india-ca/src/`, `src-tauri-shell/src/database/corporate_action_imports/`, `src/plugins/india-ca/`, `src/components/FAQDialog.tsx`, `src/types/desktop.ts`.
 - **Checks:** Rustfmt and typecheck PASS; India plugin 165, backend 653 and renderer 1,963 tests passed.
 - **Backup (in that worktree's `backups`):** `pre_opencode_changes_20261225_103343_nse_dividend_hold_lifted`.
-- **Remaining acceptance:** the five checks in the change record after a rebuild, with one dividend approved first. The time of Load & Validate is not measured in the application.
+- **Backup of the database before 877 of the approvals (in the main folder's `backups`):** `EOD-DATABASE-before-877-dividends-20261225`.
+- **Remaining acceptance:** the factor in the confirmation, at the next dividend after a rebuild.
+- **Owner decision open:** the two BSE bonuses in the Ready list, SOBME and CHOICEIN (18 December 2026).
 - **Separate task:** the rename history of CARYSIL names the old symbol ACRYSIL as the current one.
 
 ## Corporate Actions: identical repeated NSE dividend records count as one — 25 December 2026 IST
 
-- **Resume point:** on branch `claude/pure-deterministic-rust-a2626b`, not merged. Full details: [change record](docs/changes/2026-12-25_IST_DIVIDEND_REPEATED_RECORDS.md).
+- **Resume point:** merged on `main @ e65afad6` ([PR #367](https://github.com/dhamnaik-lab/Eod-Charting-Platform/pull/367), 25 December 2026). Full details: [change record](docs/changes/2026-12-25_IST_DIVIDEND_REPEATED_RECORDS.md).
 - **Why:** a Fetch over other dates saves the same NSE notice again, and the approval rule refused the dividend because of the second record.
 - **Changed:** official NSE records with exactly the same facts count as one. Any difference is still refused. The B1 hold is unchanged, so nothing becomes Ready.
 - **Result on a database copy:** the approval rules accept 880 of the 3,675 pending NSE dividends, 151 before ([count](docs/audits/2026-12-25_IST_NSE_DIVIDEND_COUNT_RESULT.md)).

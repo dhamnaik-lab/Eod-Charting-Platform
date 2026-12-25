@@ -1,9 +1,9 @@
 ## Corporate Actions: pending NSE dividends — 25 December 2026 IST
 
-- **Completed:** [count on a database copy](docs/audits/2026-12-25_IST_NSE_DIVIDEND_COUNT_RESULT.md) the [repeated record rule](docs/changes/2026-12-25_IST_DIVIDEND_REPEATED_RECORDS.md), and [NSE dividends can become Ready](docs/changes/2026-12-25_IST_NSE_DIVIDENDS_READY.md). On branch `claude/pure-deterministic-rust-a2626b`, not merged.
+- **Completed:** [count on a database copy](docs/audits/2026-12-25_IST_NSE_DIVIDEND_COUNT_RESULT.md), the [repeated record rule](docs/changes/2026-12-25_IST_DIVIDEND_REPEATED_RECORDS.md), and [NSE dividends can become Ready](docs/changes/2026-12-25_IST_NSE_DIVIDENDS_READY.md). Merged on `main @ e65afad6` ([PR #367](https://github.com/dhamnaik-lab/Eod-Charting-Platform/pull/367)), tested in the application, and 878 dividends approved in the actual database.
 - **Running:** nothing.
 - **Next:**
-  1. Merge; the owner rebuilds and does the five checks in the change record, with one dividend approved first.
+  1. Merge `claude/dividend-confirmation-factor` (the factor in the approval confirmation); check it at the next dividend after a rebuild.
   2. Correct the rename history of CARYSIL.
   3. Later: a fixed order for dividend adjustment dates (see `HANDOFF.md`), and the old short wordings (639 notices).
 
