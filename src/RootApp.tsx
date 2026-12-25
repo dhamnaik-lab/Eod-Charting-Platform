@@ -480,7 +480,7 @@ export default function RootApp() {
                       return (
                         <div
                           key={tab.id}
-                          style={{ ...tileCellStyle(isActive), gridColumn: `span ${tileGeometry.spans[index] ?? 1}` }}
+                          style={{ ...tileCellStyle(isActive), gridColumn: `span ${tileGeometry.spans[index] ?? 1}`, gridRow: `span ${tileGeometry.rowSpans?.[index] ?? 1}` }}
                           onClickCapture={(event) => {
                             if ((event.target as HTMLElement).closest('button[data-tile-control]')) return;
                             if (tab.id !== activeChartTabId) activateChartTab(tab.id);

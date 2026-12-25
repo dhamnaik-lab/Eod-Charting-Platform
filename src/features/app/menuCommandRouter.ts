@@ -5,6 +5,8 @@ import { pluginHost } from '@/plugins/hostRuntime';
 import { OPEN_INTRADAY_ALERTS_COMMAND, setIntradayAlertsView } from '@/features/alerts/intradayAlertStore';
 import { normalizeChartTimeframe } from '@/features/charts/chartTimeFrameMenu';
 import { isChartLayoutPreset } from '@/features/charts/chartLayoutPresets';
+import { isChartArrangementId } from '@/features/charts/chartArrangement';
+import { applyChartArrangement, hasArrangementHandle, restoreOwnArrangement } from './chartArrangementActions';
 import { applyAutoTileLayout, applyChartLayoutPreset } from './chartLayoutPresetActions';
 import { isUiDensity } from './uiDensity';
 import { setUiPreferences } from './uiPreferences';
@@ -179,6 +181,12 @@ export function dispatchMenuCommand(
       );
     } else {
       cs.setLayoutMode(payload === 'single' ? 'single' : 'tile');
+    }
+  } else if (command === 'menu:applyArrangement' && isChartArrangementId(payload)) {
+    if (hasArrangementHandle(cs)) applyChartArrangement(cs, payload);
+  } else if (command === 'menu:restoreArrangement') {
+    if (hasArrangementHandle(cs) && !restoreOwnArrangement(cs)) {
+      cs.addToast('No arrangement was chosen before, so there is nothing to go back to.', 'info', 'Arrangement');
     }
   } else if (command === 'menu:setUiDensity' && isUiDensity(payload)) {
     void setUiPreferences({ uiDensity: payload });

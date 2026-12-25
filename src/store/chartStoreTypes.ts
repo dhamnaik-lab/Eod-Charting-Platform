@@ -212,6 +212,8 @@ export interface ChartStoreState {
   closeDatabase: () => Promise<void>;
   createChartTab: () => void;
   duplicateChartTab: (tabId: string) => void;
+  moveChartTab: (tabId: string, toIndex: number) => void;
+  arrangeCharts: (next: { chartTabs: ChartTabState[]; activeChartTabId: string; layoutMode: 'single' | 'tile' }) => void;
   activateChartTab: (tabId: string) => void;
   toggleChartMaximize: (tabId: string) => void;
   closeChartTab: (tabId: string) => void;

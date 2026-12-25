@@ -97,6 +97,16 @@ export function duplicateChartTabWorkspaceState(
   };
 }
 
+/** The tabs with one moved to another place, or null when nothing changes. */
+export function moveChartTabInList<T extends { id: string }>(tabs: readonly T[], tabId: string, toIndex: number): T[] | null {
+  const from = tabs.findIndex((tab) => tab.id === tabId);
+  const to = Math.max(0, Math.min(tabs.length - 1, Math.trunc(toIndex)));
+  if (from < 0 || from === to || !Number.isFinite(toIndex)) return null;
+  const next = [...tabs];
+  next.splice(to, 0, ...next.splice(from, 1));
+  return next;
+}
+
 export function buildActivateChartTabState(
   state: ChartWorkspaceState,
   tabId: string,

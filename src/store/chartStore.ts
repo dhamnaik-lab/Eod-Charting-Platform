@@ -609,6 +609,8 @@ export const useChartStore = create<ChartStoreState>((set, get, store) => {
     }),
   createChartTab: chartTabSession.createChartTab,
   duplicateChartTab: chartTabSession.duplicateChartTab,
+  moveChartTab: chartTabSession.moveChartTab,
+  arrangeCharts: chartTabSession.arrangeCharts,
   activateChartTab: chartTabSession.activateChartTab,
   toggleChartMaximize: chartTabSession.toggleChartMaximize,
   closeChartTab: chartTabSession.closeChartTab,

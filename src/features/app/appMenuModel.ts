@@ -1,5 +1,6 @@
 import type { PluginMenuContribution, PluginMenuParent } from '@/plugins/types';
 import type { ChartTimeframe } from '@/engine/types';
+import { CHART_ARRANGEMENTS } from '@/features/charts/chartArrangement';
 import {
   chartTimeframeGroupId,
   chartTimeframeTooltip,
@@ -359,6 +360,19 @@ export function buildAppMenuBar(
         { kind: 'command', id: 'layout-preset-2x1', label: 'Preset: 2 × 1 (side by side)', command: 'menu:applyLayoutPreset', payload: '2x1', checked: state.layoutMode === 'tile' && state.tilePreset === '2x1' },
         { kind: 'command', id: 'layout-preset-1x2', label: 'Preset: 1 × 2 (stacked)', command: 'menu:applyLayoutPreset', payload: '1x2', checked: state.layoutMode === 'tile' && state.tilePreset === '1x2' },
         { kind: 'command', id: 'layout-preset-2x2', label: 'Preset: 2 × 2 grid', command: 'menu:applyLayoutPreset', payload: '2x2', checked: state.layoutMode === 'tile' && state.tilePreset === '2x2' },
+        { kind: 'command', id: 'layout-preset-1+2', label: 'Preset: 1 + 2 (one large)', command: 'menu:applyLayoutPreset', payload: '1+2', checked: state.layoutMode === 'tile' && state.tilePreset === '1+2' },
+      ],
+    },
+    {
+      kind: 'submenu',
+      id: 'arrangement',
+      label: 'Arrangement',
+      items: [
+        ...CHART_ARRANGEMENTS.map((arrangement): AppMenuItem => ({
+          kind: 'command', id: `arrangement-${arrangement.id}`, label: `${arrangement.label} Arrangement`, command: 'menu:applyArrangement', payload: arrangement.id,
+        })),
+        { kind: 'separator', id: 'sep-arrangement' },
+        { kind: 'command', id: 'arrangement-own', label: 'Back to My Arrangement', command: 'menu:restoreArrangement' },
       ],
     },
     {
