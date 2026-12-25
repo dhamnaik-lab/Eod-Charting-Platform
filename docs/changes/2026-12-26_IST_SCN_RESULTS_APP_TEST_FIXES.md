@@ -1,6 +1,6 @@
 # Scanner: three fixes after the application test of step 6a — 26 December 2026 IST
 
-Follows [step 6a, part one](2026-12-25_IST_SCN_RESULTS_SORT_CSV_SUMMARY.md), merged on `main @ 1d529a24` ([PR #384](https://github.com/dhamnaik-lab/Eod-Charting-Platform/pull/384), 25 December 2026). On the branch `claude/scanner-6a-app-test-fixes`, from `main @ 50f0e41b`. Not committed and not in a pull request when this was written. TypeScript only. The fixes are not tested in the application.
+Follows [step 6a, part one](2026-12-25_IST_SCN_RESULTS_SORT_CSV_SUMMARY.md), merged on `main @ 1d529a24` ([PR #384](https://github.com/dhamnaik-lab/Eod-Charting-Platform/pull/384), 25 December 2026). On the branch `claude/scanner-6a-app-test-fixes`, from `main @ 50f0e41b`, in [PR #397](https://github.com/dhamnaik-lab/Eod-Charting-Platform/pull/397), not merged when this was written. TypeScript only. The fixes are not tested in the application.
 
 ## Why
 
