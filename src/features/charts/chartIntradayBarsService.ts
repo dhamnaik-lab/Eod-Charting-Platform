@@ -17,6 +17,11 @@ import {
   remapDrawingsAcrossTimeframe,
 } from '@/features/charts/drawingTimeframeAnchorService';
 import { setScopedDrawings } from '@/features/charts/drawingScopeService';
+import {
+  buildIntradayDailyCloses,
+  withPreviousDayCloses,
+  type IntradayDailyCloses,
+} from '@/features/charts/intradayPreviousClose';
 import { clampViewport } from '@/engine/ScaleManager';
 import type {
   DesktopApi,
@@ -210,7 +215,9 @@ export function applyIntradayPageToTab(
   // says so: its day may be loaded in part, and VWAP and the pivot levels do
   // not show a value that needs the whole day. The cap on loaded bars leaves
   // older bars unread too.
-  const bars = markOlderBars(joined, page.nextBefore !== null);
+  // UX-01: an older page can also bring the day before the first day held.
+  const dailyCloses = tab.intraday?.key === key ? tab.intraday.dailyCloses : undefined;
+  const bars = withPreviousDayCloses(markOlderBars(joined, page.nextBefore !== null), dailyCloses?.rows);
   const finestTimeFrame = page.finestTimeFrame ?? tab.intraday?.finestTimeFrame ?? null;
   // The notes follow the loaded bars: an older page adds to them, a first page starts over.
   const heldNotes = mode === 'older' && tab.intraday?.key === key ? tab.intraday.notes : undefined;
@@ -224,6 +231,7 @@ export function applyIntradayPageToTab(
     message: bars.length === 0 ? emptyIntradayMessage(tab.instrument.symbol, tab.timeframe, finestTimeFrame) : null,
     loadingOlder: false,
     ...(notes ? { notes } : {}),
+    ...(dailyCloses ? { dailyCloses } : {}),
   };
   const displayBars = buildChartDisplayBars(bars, tab.timeframe, tab.chartType, tab.renkoBrickSize, tab.renkoSettings);
   const added = displayBars.length - tab.displayBars.length;
@@ -280,6 +288,7 @@ export function applyIntradayErrorToTab(tab: ChartTabState, key: string, message
       message,
       loadingOlder: false,
       ...(held?.notes ? { notes: held.notes } : {}),
+      ...(held?.dailyCloses ? { dailyCloses: held.dailyCloses } : {}),
     },
   };
 }
@@ -293,6 +302,28 @@ function setLoadingOlder(tab: ChartTabState, key: string): ChartTabState {
 export function needsIntradayLoad(tab: ChartTabState): boolean {
   if (!tab.instrument || !isIntradayChartTimeframe(tab.timeframe)) return false;
   return tab.intraday?.key !== intradayChartKey(tab.instrument, tab.timeframe);
+}
+
+/** UX-01: true when the tab's intraday bars were not compared with the daily bars it holds now. */
+export function needsIntradayDailyCloses(tab: ChartTabState): boolean {
+  const intraday = tab.intraday;
+  if (!tab.instrument || !intraday || !isIntradayChartTimeframe(tab.timeframe)) return false;
+  if (intraday.key !== intradayChartKey(tab.instrument, tab.timeframe)) return false;
+  if (intraday.status !== 'ready' || intraday.bars.length === 0) return false;
+  return tab.loadedAdjusted !== null && tab.rawBars.length > 0 && intraday.dailyCloses?.source !== tab.rawBars;
+}
+
+/** Puts the previous trading day's close on the intraday bars. The view, the drawings and the prices stay as they are. */
+export function applyIntradayDailyClosesToTab(tab: ChartTabState, dailyCloses: IntradayDailyCloses): ChartTabState {
+  const intraday = tab.intraday;
+  if (!intraday || dailyCloses.source !== tab.rawBars || !needsIntradayDailyCloses(tab)) return tab;
+  const bars = withPreviousDayCloses(intraday.bars, dailyCloses.rows);
+  const next = { ...tab, intraday: { ...intraday, bars, dailyCloses } };
+  if (bars === intraday.bars) return next;
+  return {
+    ...next,
+    displayBars: buildChartDisplayBars(bars, tab.timeframe, tab.chartType, tab.renkoBrickSize, tab.renkoSettings),
+  };
 }
 
 /** True when the view is near the oldest bar held and the backend has older ones. */
@@ -324,8 +355,8 @@ export function intradayChartNotice(
 }
 
 interface IntradayControllerDeps {
-  getApi: () => Pick<DesktopApi, 'getIntradayHistory'> | null;
-  getState: () => Pick<ChartStoreState, 'chartTabs'>;
+  getApi: () => (Pick<DesktopApi, 'getIntradayHistory'> & Partial<Pick<DesktopApi, 'getEodData'>>) | null;
+  getState: () => Pick<ChartStoreState, 'chartTabs'> & Partial<Pick<ChartStoreState, 'snapshot'>>;
   setState: (updater: (state: ChartStoreState) => Partial<ChartStoreState>) => void;
   /** How bars of this exchange name are shown: the chart clock and the Intraday settings. */
   getView?: (exchange: string) => IntradayChartView;
@@ -397,7 +428,45 @@ export function createChartIntradayController(deps: IntradayControllerDeps) {
     }
   };
 
+  /** The daily bars whose unadjusted closes are being read, by tab. */
+  const readingClosesFor = new Map<string, OHLCBar[]>();
+
+  /**
+   * UX-01: compares a tab's intraday bars with its daily bars. Adjusted daily
+   * bars need the unadjusted closes too, since intraday prices are not
+   * adjusted. When those cannot be read, the change goes by the loaded intraday
+   * bars alone.
+   */
+  const ensureDailyCloses = async (tabId: string): Promise<void> => {
+    const tab = findTab(tabId);
+    if (!tab?.instrument || !needsIntradayDailyCloses(tab)) return;
+    const source = tab.rawBars;
+    let unadjusted: Array<{ date: string; close: number }> | null = null;
+    if (tab.loadedAdjusted) {
+      if (readingClosesFor.get(tabId) === source) return;
+      readingClosesFor.set(tabId, source);
+      try {
+        const result = await deps.getApi()?.getEodData?.({
+          symbol: tab.instrument.symbol,
+          exchange: tab.instrument.exchange,
+          adjusted: false,
+          includeDividendAdjustments: false,
+          includeRightsAdjustments: false,
+          databasePath: deps.getState().snapshot?.activeDatabasePath ?? null,
+        });
+        unadjusted = result?.bars ?? [];
+      } catch {
+        unadjusted = [];
+      } finally {
+        if (readingClosesFor.get(tabId) === source) readingClosesFor.delete(tabId);
+      }
+    }
+    const dailyCloses = buildIntradayDailyCloses(source, unadjusted);
+    updateTab(tabId, (current) => applyIntradayDailyClosesToTab(current, dailyCloses));
+  };
+
   return {
+    ensureIntradayDailyCloses: ensureDailyCloses,
     ensureIntradayBars: (tabId: string) => load(tabId, 'first'),
     loadOlderIntradayBars: (tabId: string) => load(tabId, 'older'),
     /** After an import or a change of settings: open intraday charts drop their bars and read again. */

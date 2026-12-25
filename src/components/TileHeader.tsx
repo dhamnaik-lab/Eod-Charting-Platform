@@ -1,6 +1,9 @@
 import type { ChartTabState } from '@/store/chartStoreTypes';
 import { useChartStore } from '@/store/chartStore';
 import { useChartHover } from '@/features/charts/chartHoverStore';
+import { changeReferenceOf } from '@/engine/barChange';
+import { isIntradayChartTimeframe } from '@/engine/chartTimeframeKind';
+import { intradayChangeTooltip } from '@/features/charts/intradayPreviousClose';
 import { resolveExchangeProfile } from '@/plugins/exchangeProfiles';
 
 interface TileHeaderProps {
@@ -21,9 +24,10 @@ export function TileHeader({ tab, isActive = false, isMaximized = false }: TileH
   const exchange = tab.instrument?.exchange ?? '--';
   const suppressPrevCloseFallback =
     resolveExchangeProfile(tab.instrument?.exchange).suppressPrevCloseFallback === true;
-  const missingIndexReference = suppressPrevCloseFallback
-    && (bar?.prevClose == null || !Number.isFinite(bar.prevClose) || bar.prevClose <= 0);
-  const referenceClose = missingIndexReference ? null : bar?.prevClose ?? bar?.open ?? null;
+  const intraday = isIntradayChartTimeframe(tab.timeframe);
+  const referenceClose = bar
+    ? changeReferenceOf(bar, { intraday, suppressOpenFallback: suppressPrevCloseFallback })
+    : null;
   const priceLabel = bar ? bar.close.toFixed(2) : '--';
   const change = bar && referenceClose !== null ? bar.close - referenceClose : null;
   const changePct =
@@ -40,8 +44,8 @@ export function TileHeader({ tab, isActive = false, isMaximized = false }: TileH
 
       <div style={{ ...tileGroupStyle, ...tilePriceGroupStyle }}>
         <span style={tilePriceStyle}>{priceLabel}</span>
-        <span style={change === null ? { ...tileChangeStyle(isUp), color: 'var(--text-dim)' } : tileChangeStyle(isUp)}>
-          {change === null ? (bar && missingIndexReference ? 'Change unavailable' : '--') : `${formatSigned(change)} (${formatSigned(changePct ?? 0)}%)`}
+        <span title={intraday && bar ? intradayChangeTooltip(bar) : undefined} style={change === null ? { ...tileChangeStyle(isUp), color: 'var(--text-dim)' } : tileChangeStyle(isUp)}>
+          {change === null ? (bar ? 'Change unavailable' : '--') : `${formatSigned(change)} (${formatSigned(changePct ?? 0)}%)`}
         </span>
       </div>
       <button type="button" data-tile-control="maximize" style={tileControlStyle}

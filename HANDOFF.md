@@ -11,6 +11,15 @@
 - **Backups (in the worktree `.claude/worktrees/eod-charting-review-a3a4ec/backups`):** `pre_opencode_changes_20261225_205748_backtester_plan_links` and `pre_opencode_changes_20261225_210401_backtester_decisions_d1_d8`.
 - **Remaining:** phase B1, the engine in Rust, as a task of its own on a new branch from `main`, with the task prompt of section 0 of the plan. Each phase begins only on the owner's word. D9, the order in which further indicators are added to the engine, is needed before phase B7.
 
+## Intraday charts: the change of the day (UX-01) — 25 December 2026 IST
+
+- **Resume point:** on the branch `claude/intraday-day-change`, from `main @ 0ecdf1f8`, as a draft pull request, not merged when this was written. Full details: [change record](docs/changes/2026-12-25_IST_INTRADAY_DAY_CHANGE.md).
+- **Changed:** on every intraday time frame the change in the legend, the tile header and the crosshair panel is measured from the previous trading day's close, and the last price has the colour of the day's change. Daily and longer charts are as they were.
+- **Affected paths:** new `src/engine/barChange.ts` and `src/features/charts/intradayPreviousClose.ts`; `src/features/charts/chartIntradayBarsService.ts`, `src/store/chartStore.ts`, and the screens the record lists.
+- **Checks:** left to the Renderer CI of the pull request. No Rust changed. Not tested in the application.
+- **Backup:** none under `backups/`; written in a fresh clone.
+- **Remaining:** the owner's rebuild and the seven Windows checks of the change record. The other steps of the design audit are not approved.
+
 ## Scanner: sort, CSV export and a summary line for the results — 25 December 2026 IST
 
 - **Resume point:** step 6a, first of two parts, on the branch `claude/scanner-6a-sort-csv-summary`, from `main @ 6efababe`, in [PR #384](https://github.com/dhamnaik-lab/Eod-Charting-Platform/pull/384), not merged when this was written. Full details: [change record](docs/changes/2026-12-25_IST_SCN_RESULTS_SORT_CSV_SUMMARY.md) and [plan](docs/plans/2026-12-24_IST_SCANNER_REMAINING_WORK_PLAN.md).

@@ -8,6 +8,12 @@
   2. Then B2 (window and chart marks), B3 (watchlists, a whole exchange, baselines) and B4 (patterns as an entry source). B5 to B10 each need a short design and the owner's approval first.
   3. Before phase B7 the owner decides D9, the order in which further indicators are added to the engine.
 
+## Intraday charts: the change of the day (UX-01) — 25 December 2026 IST
+
+- **Completed:** the change on every intraday chart is measured from the previous trading day's close ([change record](docs/changes/2026-12-25_IST_INTRADAY_DAY_CHANGE.md)), on the branch `claude/intraday-day-change`, not merged when this was written. Not tested in the application.
+- **Running:** nothing.
+- **Next:** merge on the owner's word, then a rebuild by the owner and the seven checks of the change record. Each further step of the design audit begins only on the owner's word.
+
 ## Scanner: cleaner results (step 6a) — 25 December 2026 IST
 
 - **Completed:** step 5a, both parts, merged on `main @ e0fba49e` (PR #378 and [PR #381](https://github.com/dhamnaik-lab/Eod-Charting-Platform/pull/381)); see the change records of the [out-of-date prices](docs/changes/2026-12-25_IST_SCN_OUT_OF_DATE_PRICES.md) and of the [progress and step times](docs/changes/2026-12-25_IST_SCN_PROGRESS_AND_STEP_TIMES.md). Step 6a, part one, sort, CSV export and summary line ([change record](docs/changes/2026-12-25_IST_SCN_RESULTS_SORT_CSV_SUMMARY.md)), on the branch `claude/scanner-6a-sort-csv-summary`, in [PR #384](https://github.com/dhamnaik-lab/Eod-Charting-Platform/pull/384), not merged when this was written. None of them is tested in the application.

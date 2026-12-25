@@ -2270,6 +2270,7 @@ export function ChartCanvas({
             overlays={overlays}
             axisWidth={layout.axisWidth}
             leftAxisWidth={layout.leftAxisWidth}
+            intraday={isIntradayChartTimeframe(timeframe)}
           />
         ) : null}
         {showPatternExplorer ? (

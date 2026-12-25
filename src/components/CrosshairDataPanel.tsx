@@ -25,6 +25,8 @@ export interface CrosshairDataPanelProps {
   overlays: OverlayIndicator[];
   axisWidth: number;
   leftAxisWidth: number;
+  /** UX-01: on an intraday chart the change is measured from the previous trading day's close. */
+  intraday?: boolean;
 }
 
 interface IndicatorSeries {
@@ -40,7 +42,7 @@ const TONE_COLORS = {
 } as const;
 
 export const CrosshairDataPanel = forwardRef<CrosshairDataPanelHandle, CrosshairDataPanelProps>(
-  function CrosshairDataPanel({ bars, overlays, axisWidth, leftAxisWidth }, ref) {
+  function CrosshairDataPanel({ bars, overlays, axisWidth, leftAxisWidth, intraday = false }, ref) {
     const panelRef = useRef<HTMLDivElement | null>(null);
     const frameRef = useRef<number | null>(null);
     const pendingRef = useRef<CrosshairState | null>(null);
@@ -67,8 +69,8 @@ export const CrosshairDataPanel = forwardRef<CrosshairDataPanelHandle, Crosshair
       }
     }, [bars, overlays]);
 
-    const latestRef = useRef({ bars, indicatorSeries, axisWidth, leftAxisWidth });
-    latestRef.current = { bars, indicatorSeries, axisWidth, leftAxisWidth };
+    const latestRef = useRef({ bars, indicatorSeries, axisWidth, leftAxisWidth, intraday });
+    latestRef.current = { bars, indicatorSeries, axisWidth, leftAxisWidth, intraday };
 
     useEffect(() => () => {
       if (frameRef.current !== null) cancelAnimationFrame(frameRef.current);
@@ -89,7 +91,7 @@ export const CrosshairDataPanel = forwardRef<CrosshairDataPanelHandle, Crosshair
     function paint(crosshair: CrosshairState | null) {
       const panel = panelRef.current;
       if (!panel) return;
-      const { bars: currentBars, indicatorSeries: series, axisWidth: right, leftAxisWidth: left } = latestRef.current;
+      const { bars: currentBars, indicatorSeries: series, axisWidth: right, leftAxisWidth: left, intraday: onIntraday } = latestRef.current;
       const index = crosshair?.barIndex ?? -1;
       const bar = crosshair && index >= 0 ? currentBars[index] ?? crosshair.bar : null;
       if (!crosshair || !bar) {
@@ -97,14 +99,14 @@ export const CrosshairDataPanel = forwardRef<CrosshairDataPanelHandle, Crosshair
         renderedKeyRef.current = '';
         return;
       }
-      const key = `${index}:${bar.date}:${series.length}`;
+      const key = `${index}:${bar.date}:${series.length}:${bar.prevClose ?? ''}`;
       if (renderedKeyRef.current !== key) {
         const values: CrosshairIndicatorValue[] = series.map((item) => ({
           label: item.label,
           color: item.color,
           value: item.values[index],
         }));
-        writeReadout(panel, formatCrosshairReadout(bar, index > 0 ? currentBars[index - 1] : null, values));
+        writeReadout(panel, formatCrosshairReadout(bar, index > 0 ? currentBars[index - 1] : null, values, onIntraday));
         renderedKeyRef.current = key;
       }
       const container = panel.offsetParent as HTMLElement | null;

@@ -45,6 +45,11 @@ export interface OHLCBar {
    * loaded in part, so a value that needs the whole day is not shown for it.
    */
   olderBarsNotLoaded?: boolean;
+  /**
+   * UX-01, intraday bars only: the trading day `prevClose` is the close of,
+   * counted from 1 January 1970. Left out when that day is not known.
+   */
+  prevCloseDay?: number;
 }
 
 export interface ThemeVariables {

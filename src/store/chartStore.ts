@@ -37,6 +37,7 @@ import {
 } from '@/features/intraday/intradayViewSettings';
 import {
   createChartIntradayController,
+  needsIntradayDailyCloses,
   needsIntradayLoad,
   wantsOlderIntradayBars,
 } from '@/features/charts/chartIntradayBarsService';
@@ -621,6 +622,7 @@ export const useChartStore = create<ChartStoreState>((set, get, store) => {
       ...updateActiveTab(state, (tab) => applyTimeframeToTab(tab, timeframe)),
     })),
   ensureIntradayBars: chartIntraday.ensureIntradayBars,
+  ensureIntradayDailyCloses: chartIntraday.ensureIntradayDailyCloses,
   loadOlderIntradayBars: chartIntraday.loadOlderIntradayBars,
   reloadIntradayCharts: chartIntraday.reloadIntradayCharts,
   setChartType: (chartType) => {
@@ -903,6 +905,7 @@ useChartStore.subscribe((state, previousState) => {
     } else if (wantsOlderIntradayBars(tab)) {
       void state.loadOlderIntradayBars(tab.id);
     }
+    if (needsIntradayDailyCloses(tab)) void state.ensureIntradayDailyCloses(tab.id);
   }
 });
 
