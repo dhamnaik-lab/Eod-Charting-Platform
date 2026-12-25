@@ -748,9 +748,24 @@ function FlyoutToolButton({
           lineHeight: 1,
         }}
       >
-        {isFavorite ? '★' : '☆'}
+        <FavoriteStarIcon filled={isFavorite} />
       </button>
     </div>
+  );
+}
+
+/** Smooth UI Phase 1 step 1.5: monochrome SVG star in place of the ★/☆ text glyphs. */
+function FavoriteStarIcon({ filled }: { filled: boolean }) {
+  return (
+    <svg width="13" height="13" viewBox="0 0 16 16" aria-hidden="true" style={{ display: 'block' }}>
+      <path
+        d="M8 1.8l1.85 3.9 4.25.55-3.1 2.95.8 4.2L8 11.35 4.2 13.4l.8-4.2-3.1-2.95 4.25-.55z"
+        fill={filled ? 'currentColor' : 'none'}
+        stroke="currentColor"
+        strokeWidth="1.3"
+        strokeLinejoin="round"
+      />
+    </svg>
   );
 }
 
