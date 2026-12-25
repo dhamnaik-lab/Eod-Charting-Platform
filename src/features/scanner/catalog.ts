@@ -57,12 +57,3 @@ export function listApplicationScannerDefinitions(): ScannerDefinition[] {
     ...listExternalScannerDefinitions(),
   ];
 }
-
-const nativeChartPatternIds = new Set([
-  ...chartPatternScannerDefinitions.map((definition) => definition.id),
-  ...candlestickScannerDefinitions.map((definition) => definition.id),
-]);
-
-export function requiresCoreScannerPlugin(scannerIds: readonly string[]): boolean {
-  return scannerIds.some((id) => !nativeChartPatternIds.has(id));
-}

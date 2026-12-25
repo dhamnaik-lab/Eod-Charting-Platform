@@ -1,3 +1,12 @@
+## Broker section and broker plugins — 25 December 2026 IST
+
+- **Completed:** [design](docs/plans/2026-12-25_IST_BROKER_SECTION_DESIGN.md) approved. Step 1, Scanner and Gann built in and the core free of the India plugins ([change record](docs/changes/2026-12-25_IST_BUILTIN_SCANNER_GANN_AND_CORE_BOUNDARY.md)), on the branch `claude/review-discussion-3b46c7`, not merged when this was written and not tested in the application.
+- **Running:** nothing.
+- **Next:**
+  1. The Rust tests of the price reader. They could not be built on the PC for lack of memory; GitHub runs them for a pull request.
+  2. A pull request on the owner's word, a rebuild by the owner, and five checks.
+  3. Step 2 on the owner's word: the contract for broker plugins, installing, approving, starting and stopping, and a sample broker with made-up prices.
+
 ## Charts: undo and redo — 24 December 2026 IST
 
 - **Completed:** [design](docs/plans/2026-12-24_IST_UNDO_REDO_DESIGN.md) approved; step 1, drawings ([change record](docs/changes/2026-12-24_IST_UNDO_REDO_STEP1_DRAWINGS.md)), and step 2, alerts that follow their drawings ([change record](docs/changes/2026-12-24_IST_UNDO_REDO_STEP2_ALERTS.md)), merged in [PR #361](https://github.com/dhamnaik-lab/Eod-Charting-Platform/pull/361); step 3, indicators ([change record](docs/changes/2026-12-24_IST_UNDO_REDO_STEP3_INDICATORS.md)), merged in [PR #363](https://github.com/dhamnaik-lab/Eod-Charting-Platform/pull/363). All 21 checks in the application pass, build `20261225.001259` ([results](docs/changes/2026-12-25_IST_UNDO_REDO_APP_TEST_RESULTS.md)).

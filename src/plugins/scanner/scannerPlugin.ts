@@ -1,31 +1,14 @@
-import type { RegisteredPlugin } from '@/plugins/types';
 import type { ScannerDefinition } from '@/plugins/scanner/types';
 import { coreOhlcvScannerDefinitions } from '@/plugins/scanner/coreOhlcvScanners';
 import { dailyMarketScannerDefinitions } from '@/plugins/scanner/dailyMarketScanners';
 import { signalScannerDefinitions } from '@/plugins/scanner/signalScanners';
 import { pluginHost } from '@/plugins/hostRuntime';
 
-export const CORE_EOD_SCANNER_PLUGIN_ID = 'core-eod-scanner';
-
-export const coreEodScannerPlugin: RegisteredPlugin = {
-  externalLoadingSupported: false,
-  defaultEnabled: true,
-  manifest: {
-    id: CORE_EOD_SCANNER_PLUGIN_ID,
-    name: 'Core EOD Scanner',
-    version: '0.1.0',
-    type: 'scanner',
-    status: 'bundled',
-    description: 'Bundled read-only scanner plugin for completed daily OHLCV bars.',
-    capabilities: [
-      'core-ohlcv-scanners',
-      'daily-market-scanners',
-      'visual-signals-crossover-scanners',
-      'read-only-eod-bars',
-      'floating-window-ui',
-    ],
-  },
-};
+/**
+ * The Core EOD Scanner is built into the app and always on. It is not a plugin.
+ * The id stays reserved, so that no outside package can take it.
+ */
+export const CORE_EOD_SCANNER_FEATURE_ID = 'core-eod-scanner';
 
 export function listExternalScannerDefinitions(): ScannerDefinition[] {
   return pluginHost

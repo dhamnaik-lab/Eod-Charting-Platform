@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { loadWatchlistImportService } from '@/features/watchlists/watchlistImportService';
 import { PluginHost } from '@/plugins/pluginHost';
 import { useUiStore } from '@/store/uiStore';
 import { indiaBhavcopyPlugin } from './plugin';
@@ -35,6 +36,7 @@ describe('India Bhavcopy frontend lifecycle', () => {
     expect(host.listCommandPaletteItems()).toEqual([]);
     expect(host.listWatchlistProviders()).toEqual([]);
     expect(host.dispatchMenuCommand('menu:openBhavcopyWindow')).toBe(false);
+    await expect(loadWatchlistImportService()).rejects.toThrow('The plugin for imported watchlists is not running');
     expect(desktop.onDownloadProgress).not.toHaveBeenCalled();
     expect(desktop.onDownloadResult).not.toHaveBeenCalled();
   });
@@ -47,7 +49,9 @@ describe('India Bhavcopy frontend lifecycle', () => {
     desktop.onDownloadResult.mockReturnValue(vi.fn());
     const host = new PluginHost([indiaBhavcopyPlugin]);
     expect(await host.startPlugin('india-bhavcopy')).toBe(true);
+    expect(await loadWatchlistImportService()).toMatchObject({ runImport: expect.any(Function), runUpdate: expect.any(Function) });
     host.markBackendUnavailable('india-bhavcopy');
+    await expect(loadWatchlistImportService()).rejects.toThrow('The plugin for imported watchlists is not running');
     expect(host.getRuntimeInfo('india-bhavcopy')?.state).toBe('error');
     expect(host.listWatchlistProviders()).toEqual([]);
     expect(host.dispatchMenuCommand('menu:openBhavcopyWindow')).toBe(false);
@@ -71,6 +75,7 @@ describe('India Bhavcopy frontend lifecycle', () => {
     ]);
     expect(host.listCommandPaletteItems()).toHaveLength(2);
     expect(host.listWatchlistProviders()).toHaveLength(6);
+    expect(await loadWatchlistImportService()).toMatchObject({ runImport: expect.any(Function), runUpdate: expect.any(Function) });
     expect(host.dispatchMenuCommand('menu:openBhavcopyWindow')).toBe(true);
     expect(host.dispatchMenuCommand('menu:openBhavcopyWindow')).toBe(true);
     expect(host.dispatchMenuCommand('menu:openOfficialWatchlistImport')).toBe(true);
@@ -83,6 +88,7 @@ describe('India Bhavcopy frontend lifecycle', () => {
 
     expect(disconnectProgress).toHaveBeenCalledOnce();
     expect(disconnectResult).toHaveBeenCalledOnce();
+    await expect(loadWatchlistImportService()).rejects.toThrow('The plugin for imported watchlists is not running');
     expect(host.listRegisteredWindows()).toEqual([]);
     expect(host.listRegisteredPanels()).toEqual([]);
     expect(host.listWatchlistProviders()).toEqual([]);

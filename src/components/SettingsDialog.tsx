@@ -62,21 +62,14 @@ import {
   pluginHost,
   setPluginEnabled,
 } from '@/plugins/registry';
-import { GANN_PRICE_TIME_PLUGIN_ID } from '@/plugins/analysis/gannPriceTime/gannPlugin';
+import { GANN_PRICE_TIME_FEATURE_ID, isGannPriceTimeEnabled } from '@/plugins/analysis/gannPriceTime/gannPlugin';
 import { mergeUiPreferences, setUiPreferences, useUiPreference } from '@/features/app/uiPreferences';
 import { normalizeUiDensity, UI_DENSITY_OPTIONS } from '@/features/app/uiDensity';
-import { CORE_EOD_SCANNER_PLUGIN_ID } from '@/plugins/scanner/scannerPlugin';
 import {
   discoverAndLoadExternalPlugins,
   installAndLoadExternalPlugin,
   uninstallExternalPluginById,
 } from '@/plugins/pluginLoader';
-
-const INTERNAL_NON_PLUGIN_IDS: ReadonlySet<string> = new Set([
-  CORE_EOD_SCANNER_PLUGIN_ID,
-  GANN_PRICE_TIME_PLUGIN_ID,
-]);
-
 
 type DnnSourceValidationState =
   | { status: 'unconfigured'; message: string; source: null }
@@ -432,6 +425,14 @@ export function SettingsDialog() {
     setStatus('Plugin setting changed. Save changes to apply it.');
   };
 
+  const handleGannToggle = (enabled: boolean) => {
+    setSettings({
+      ...settings,
+      pluginEnabled: setPluginEnabled(settings.pluginEnabled, GANN_PRICE_TIME_FEATURE_ID, enabled),
+    });
+    setStatus('Gann overlay setting changed. Save changes to apply it.');
+  };
+
   const handleBrowseDnnSource = async () => {
     try {
       const selectedPath = await pickDnnTrendPrecomputedPredictionFile();
@@ -776,9 +777,9 @@ export function SettingsDialog() {
             <div style={pluginRowStyle}>
               <input
                 type="checkbox"
-                checked={isPluginEnabled(GANN_PRICE_TIME_PLUGIN_ID, settings.pluginEnabled)}
+                checked={isGannPriceTimeEnabled(settings.pluginEnabled)}
                 aria-label="Enable Gann Price-Time Analysis"
-                onChange={(event) => handlePluginToggle(GANN_PRICE_TIME_PLUGIN_ID, event.target.checked)}
+                onChange={(event) => handleGannToggle(event.target.checked)}
               />
               <div style={pluginMainStyle}>
                 <span style={pluginNameStyle}>Gann Price-Time Analysis Overlay</span>
@@ -860,9 +861,7 @@ export function SettingsDialog() {
             </div>
           </div>
           <div style={pluginListStyle}>
-            {listBuiltInPlugins()
-              .filter((plugin) => !INTERNAL_NON_PLUGIN_IDS.has(plugin.manifest.id))
-              .map((plugin) => {
+            {listBuiltInPlugins().map((plugin) => {
               const isExternalEntry =
                 plugin.manifest.status === 'external' || plugin.manifest.status === 'error';
               const enabled = isExternalEntry

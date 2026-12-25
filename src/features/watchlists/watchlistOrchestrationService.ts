@@ -1,9 +1,9 @@
 import { getDesktopApi, requireDesktopApi, type AppSnapshot, type InstrumentKey, type Watchlist, type WatchlistCreateInput } from '@/platform';
-import { type OfficialWatchlistSourceId } from '@/plugins/india-bhavcopy/watchlists/officialWatchlistProviders';
 import {
-  type OfficialImportResult,
-  type OfficialUpdateResult,
-} from '@/plugins/india-bhavcopy/watchlists/officialWatchlistImportService';
+  loadWatchlistImportService,
+  type WatchlistImportResult,
+  type WatchlistUpdateResult,
+} from '@/features/watchlists/watchlistImportService';
 import {
   addInstrumentToWatchlist,
   createWatchlist as createWatchlistCommand,
@@ -48,10 +48,6 @@ interface UpdateAllOfficialWatchlistsSummary {
   unresolved: number;
 }
 
-async function loadOfficialWatchlistImportService() {
-  return import('@/plugins/india-bhavcopy/watchlists/officialWatchlistImportService');
-}
-
 function requireActiveDatabasePath(snapshot: AppSnapshot | null, errorMessage: string): string {
   if (!snapshot?.activeDatabasePath) {
     throw new Error(errorMessage);
@@ -79,7 +75,7 @@ async function refreshWatchlistsStateOrThrow(
   return refreshedState;
 }
 
-function buildOfficialImportToast(result: OfficialImportResult): WatchlistToastDescriptor {
+function buildOfficialImportToast(result: WatchlistImportResult): WatchlistToastDescriptor {
   const createdCount = result.createdWatchlists.length;
   const replacedCount = result.replacedWatchlists.length;
   const skippedCount = result.skippedExistingWatchlists.length;
@@ -111,7 +107,7 @@ function buildOfficialImportToast(result: OfficialImportResult): WatchlistToastD
   };
 }
 
-function buildOfficialUpdateToast(result: OfficialUpdateResult): WatchlistToastDescriptor {
+function buildOfficialUpdateToast(result: WatchlistUpdateResult): WatchlistToastDescriptor {
   return {
     title: 'Watchlist Update',
     message: `${result.watchlistName}: ${result.added} added, ${result.removed} removed, ${result.unchanged} unchanged, ${result.unresolvedCount} unresolved.`,
@@ -252,13 +248,13 @@ async function refreshOfficialWatchlists(snapshot: AppSnapshot | null, selected:
 export async function importOfficialWatchlistsAndRefresh(
   snapshot: AppSnapshot | null,
   selectedWatchlistId: number | null,
-  sourceId: OfficialWatchlistSourceId,
+  sourceId: string,
   groupIds: string[],
 ): Promise<WatchlistToastWorkflowResult> {
   requireDesktopDatabase(snapshot, 'Open a database before importing watchlist groups.');
 
-  const { runOfficialWatchlistImport } = await loadOfficialWatchlistImportService();
-  const result = await runOfficialWatchlistImport(
+  const service = await loadWatchlistImportService();
+  const result = await service.runImport(
     snapshot?.watchlists ?? [],
     sourceId,
     groupIds,
@@ -286,8 +282,8 @@ export async function updateOfficialWatchlistAndRefresh(
     throw new Error('Select an existing watchlist before updating.');
   }
 
-  const { runOfficialWatchlistUpdate } = await loadOfficialWatchlistImportService();
-  const result = await runOfficialWatchlistUpdate(watchlist, officialDatabaseIdentity(snapshot));
+  const service = await loadWatchlistImportService();
+  const result = await service.runUpdate(watchlist, officialDatabaseIdentity(snapshot));
 
   return {
     refreshedState: await refreshOfficialWatchlists(snapshot, selectedWatchlistId),
@@ -323,11 +319,11 @@ export async function updateAllOfficialWatchlistsAndRefresh(
     unchanged: 0,
     unresolved: 0,
   };
-  const { runOfficialWatchlistUpdate } = await loadOfficialWatchlistImportService();
+  const service = await loadWatchlistImportService();
 
   for (const watchlist of officialWatchlists) {
     try {
-      const result = await runOfficialWatchlistUpdate(watchlist, officialDatabaseIdentity(snapshot));
+      const result = await service.runUpdate(watchlist, officialDatabaseIdentity(snapshot));
       updated += 1;
       summary.added += result.added;
       summary.removed += result.removed;

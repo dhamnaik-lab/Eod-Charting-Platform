@@ -122,9 +122,6 @@ import type {
 import { DEFAULT_CHART_EVENT_VISIBILITY } from '@/engine/types';
 import { type IndicatorCatalogId } from '@/indicators/catalog';
 import {
-  type OfficialWatchlistSourceId,
-} from '@/plugins/india-bhavcopy/watchlists/officialWatchlistProviders';
-import {
   writeWorkspaceLayoutSetting,
 } from '@/features/workspace/workspaceService';
 import {

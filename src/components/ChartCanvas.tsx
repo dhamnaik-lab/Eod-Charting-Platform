@@ -126,8 +126,8 @@ import { buildAutoDrawPreviewDrawings, isAutoDrawPreviewDrawingId, type AutoDraw
 import { computeGannSetup, DEFAULT_GANN_OPTIONS } from '@/plugins/analysis/gannPriceTime/engine';
 import { renderGannOverlay } from '@/plugins/analysis/gannPriceTime/canvasOverlay';
 import { usePluginActive } from '@/plugins/hostRuntime';
-import { isPluginEnabled, pluginHost } from '@/plugins/registry';
-import { GANN_PRICE_TIME_PLUGIN_ID } from '@/plugins/analysis/gannPriceTime/gannPlugin';
+import { pluginHost } from '@/plugins/registry';
+import { isGannPriceTimeEnabled } from '@/plugins/analysis/gannPriceTime/gannPlugin';
 
 const DEFAULT_VOLUME_PCT = 0.14;
 const CHART_CONTEXT_MENU_WIDTH = 190;
@@ -1103,7 +1103,7 @@ export function ChartCanvas({
       if (!active) {
         return;
       }
-      setGannPluginEnabled(isPluginEnabled(GANN_PRICE_TIME_PLUGIN_ID, settings.pluginEnabled));
+      setGannPluginEnabled(isGannPriceTimeEnabled(settings.pluginEnabled));
     };
 
     const unsubscribe = subscribeAppSettingsChanges((settings) => {
@@ -1315,7 +1315,7 @@ export function ChartCanvas({
       return;
     }
     const syncOverlay = () => {
-      const overlays = pluginHost.listChartOverlays().filter((o) => o.id !== 'gann-price-time-overlay');
+      const overlays = pluginHost.listChartOverlays();
       if (overlays.length === 0) {
         engine.unregisterPluginOverlay('__external_plugins__');
         return;

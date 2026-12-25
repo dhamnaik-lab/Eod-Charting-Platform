@@ -10,9 +10,6 @@ import {
   updateAllOfficialWatchlistsAndRefresh,
   updateOfficialWatchlistAndRefresh,
 } from '@/features/watchlists/watchlistOrchestrationService';
-import type {
-  OfficialWatchlistSourceId,
-} from '@/plugins/india-bhavcopy/watchlists/officialWatchlistProviders';
 import type { InstrumentKey, Watchlist } from '@/platform';
 import type { ChartStoreState, ToastMessage } from '@/store/chartStoreTypes';
 
@@ -25,7 +22,7 @@ export interface WatchlistStoreController {
   renameWatchlist: (watchlistId: number, name: string) => Promise<void>;
   deleteWatchlist: (watchlistId: number) => Promise<void>;
   importOfficialWatchlists: (
-    sourceId: OfficialWatchlistSourceId,
+    sourceId: string,
     groupIds: string[],
   ) => Promise<void>;
   updateOfficialWatchlist: (watchlistId: number) => Promise<void>;

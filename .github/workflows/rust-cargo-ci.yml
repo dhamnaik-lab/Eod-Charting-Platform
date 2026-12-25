@@ -102,6 +102,13 @@ jobs:
         working-directory: src-tauri-shell
         run: cargo check --tests --locked
 
+      # The app must also compile as a standalone core, without the India Bhavcopy and
+      # Corporate Actions plugins. Nothing else checks this, so a change of the core could
+      # start to need a plugin unnoticed.
+      - name: Cargo check without the India plugins (all targets, locked)
+        working-directory: src-tauri-shell
+        run: cargo check --all-targets --locked --no-default-features --features custom-protocol
+
       - name: Plugin SDK and host registry tests (P1-A)
         run: |
           set -euo pipefail
