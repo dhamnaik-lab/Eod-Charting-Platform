@@ -108,7 +108,7 @@ function Shape({ shape, name }: { shape: IconShape; name: string }) {
       viewBox="0 0 18 18"
       fill="none"
       stroke="currentColor"
-      strokeWidth={1.4}
+      strokeWidth={1.2}
       strokeLinecap="round"
       strokeLinejoin="round"
       aria-hidden="true"
@@ -118,7 +118,7 @@ function Shape({ shape, name }: { shape: IconShape; name: string }) {
     >
       {shape.line ? <path d={shape.line} /> : null}
       {shape.solid ? <path d={shape.solid} fill="currentColor" /> : null}
-      {shape.dots?.map(([x, y]) => <circle key={`${x} ${y}`} cx={x} cy={y} r={1.7} fill="currentColor" stroke="none" />)}
+      {shape.dots?.map(([x, y]) => <circle key={`${x} ${y}`} cx={x} cy={y} r={1.5} fill="currentColor" stroke="none" />)}
     </svg>
   );
 }

@@ -36,7 +36,7 @@ On the branch `claude/audit-steps-6-14`, on top of [PR #392](https://github.com/
 
 **15. One light theme.** Deep Light stays, with its colors, and is called "Light". Its ID in saved settings is still `deep-light`. Whoever used Classic Light or Classic Light Refined gets it, and so does System on a light PC. The special sidebar buttons of Classic Light Refined went with that theme.
 
-**16. Tool dock.** Each of the 55 tools has a drawn icon of 18 px (`DrawingToolIcon.tsx`). 45 were typed characters of 13 px, and Pitchfork and Pitchfan both read "PF". The buttons keep their size. The favorites toolbar and the tool lists show the same icons.
+**16. Tool dock.** Each of the 55 tools has a drawn icon of 18 px (`DrawingToolIcon.tsx`). 45 were typed characters of 13 px, and Pitchfork and Pitchfan both read "PF". The buttons keep their size. The favorites toolbar and the tool lists show the same icons. After the merge the owner found the lines a little bold: they are now 1.2 px, not 1.4 px, and the points have a radius of 1.5 px, not 1.7 px. The size stays 18 px.
 
 One button holds cursor and crosshair. They differ only in the guide lines, and `X` and `C` work as before. After a drawing, or a change of symbol, the chart goes back to the one used last, where it went to the cursor. Esc puts a tool down first, and turns the crosshair off when no tool is picked. A text can be edited with a double-click in crosshair mode too.
 
