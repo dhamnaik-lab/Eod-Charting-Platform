@@ -1,11 +1,11 @@
 ## Scanner: own signal rules on intraday bars — 25 December 2026 IST
 
-- **Resume point:** part 7c, step 3, the last one. On the branch `claude/scanner-own-signal-rules-0e0f2c`, in [PR #373](https://github.com/dhamnaik-lab/Eod-Charting-Platform/pull/373), not merged when this was written. Full details: [change record](docs/changes/2026-12-25_IST_SCN_OWN_SIGNAL_RULES.md), [design](docs/plans/2026-12-25_IST_SCN_OWN_SIGNAL_RULES_DESIGN.md) and [plan](docs/plans/2026-12-24_IST_SCANNER_REMAINING_WORK_PLAN.md).
+- **Resume point:** part 7c, step 3, the last one. On the branch `claude/scanner-own-signal-rules-0e0f2c`, in [PR #373](https://github.com/dhamnaik-lab/Eod-Charting-Platform/pull/373), merged on `main @ bd8aeb7c`, 25 December 2026. Full details: [change record](docs/changes/2026-12-25_IST_SCN_OWN_SIGNAL_RULES.md), [design](docs/plans/2026-12-25_IST_SCN_OWN_SIGNAL_RULES_DESIGN.md) and [plan](docs/plans/2026-12-24_IST_SCANNER_REMAINING_WORK_PLAN.md).
 - **Changed:** the rules of the Signals window can be ticked in Scanner > Intraday, stored, live and for alerts: prices, any fixed number, and EMA, SMA and RSI with their own period. Other rules are shown in grey with the reason. The Signals window names indicators "EMA 9" and takes any number as a level. A saved rule remembers its indicators.
 - **Affected paths:** new `src-tauri-shell/src/database/intraday_scan_own_signals.rs`, `src/features/scanner/ownSignalRules.ts`, `src/features/signals/signalIndicators.ts`; `src-tauri-shell/src/database/intraday_scan.rs`, `intraday_scan_signals.rs` and `live_scan.rs`, `src-tauri-shell/src/native_scanner/custom_signals.rs`, `src/features/signals/signalRules.ts`, `src/features/scanner/intradayScan.ts`, `src/features/alerts/intradayAlerts.ts`, `src/components/` (`SignalSettingsDialog.tsx`, `IntradayRuleChoice.tsx`, `ScannerIntradaySection.tsx`, `IntradayAlertsPanel.tsx`, `ChartCanvas.tsx`), `src/platform/`, `src/types/desktop.ts`, `src/engine/types.ts` and tests.
 - **Checks:** 53 focused Rust tests PASS, 11 of them new. `rustfmt --check` PASS. Renderer typecheck PASS; whole renderer suite PASS (4,335 tests pass, 1 skipped, 32 of them new). Not tested in the application.
 - **Backups (in the worktree `.claude/worktrees/new-session-52fbd1/backups`):** `pre_opencode_changes_20261225_140653_scanner_own_signal_rules` and `pre_opencode_changes_20261225_143117_scanner_own_signal_rules_docs`.
-- **Remaining:** merge PR #373 on the owner's word, a rebuild by the owner, and the six checks in the change record.
+- **Remaining:** a rebuild by the owner, and the six checks in the change record.
 
 ## Corporate Actions: dividend adjustments apply in a fixed order — 25 December 2026 IST
 
@@ -24,7 +24,7 @@
 - **Affected paths:** new `src-tauri-shell/src/database/intraday_scan_signals.rs`; `src-tauri-shell/src/database/intraday_scan.rs` and `intraday_scan_candles.rs`, `src-tauri-shell/src/native_scanner/preset_signals.rs`, `src/features/scanner/intradayScan.ts`, `src/features/alerts/intradayAlerts.ts`, `src/components/ScannerIntradaySection.tsx`, `IntradayRuleChoice.tsx`, `src/types/desktop.ts` and their tests.
 - **Checks:** 43 focused Rust tests PASS, 5 of them new. `rustfmt --check` PASS. Renderer typecheck PASS; whole renderer suite PASS (4,277 tests pass, 1 skipped, 5 of them new). Not tested in the application.
 - **Backup (in the worktree `.claude/worktrees/scanner-target-symbols-ui-1648bc/backups`):** `pre_opencode_changes_20261225_114421_scanner_intraday_signals_timeframes`.
-- **Remaining:** a rebuild by the owner, and the checks in this record and in the one of the candles. Step 3 (own signal rules) is approved ([design](docs/plans/2026-12-25_IST_SCN_OWN_SIGNAL_RULES_DESIGN.md)) and is built in a chat of its own.
+- **Remaining:** a rebuild by the owner, and the checks in this record and in the one of the candles. Step 3 (own signal rules) is merged too, see the entry above.
 
 ## Broker section: step 1, Scanner and Gann built in — 25 December 2026 IST
 

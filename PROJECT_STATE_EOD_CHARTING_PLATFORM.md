@@ -1,6 +1,6 @@
 # Project state — source snapshot audit baseline
 
-> **25 December 2026 IST — Scanner: own signal rules on intraday bars (pull request open, PR #373; not tested in the application).** The rules of the Signals window work in the Intraday scan, stored and live, and for its alerts: prices, any fixed number, and EMA, SMA and RSI with their own period ([change record](docs/changes/2026-12-25_IST_SCN_OWN_SIGNAL_RULES.md)).
+> **25 December 2026 IST — Scanner: own signal rules on intraday bars (merged on `main @ bd8aeb7c`, PR #373; not tested in the application).** The rules of the Signals window work in the Intraday scan, stored and live, and for its alerts: prices, any fixed number, and EMA, SMA and RSI with their own period ([change record](docs/changes/2026-12-25_IST_SCN_OWN_SIGNAL_RULES.md)).
 
 > **25 December 2026 IST — Scanner: ready-made signals and free time frames for intraday bars (merged on `main @ 929c2ad3`, PR #369; not tested in the application).** The Intraday section scans any time frame from 1m to 4h, and can look for the four ready-made signals of the Daily Scan ([change record](docs/changes/2026-12-25_IST_SCN_INTRADAY_SIGNALS_TIME_FRAMES.md)).
 
