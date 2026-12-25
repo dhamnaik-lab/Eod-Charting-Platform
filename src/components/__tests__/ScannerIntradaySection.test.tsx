@@ -9,6 +9,7 @@ import {
   type IntradayScanStore,
   type LiveScanState,
 } from '@/features/scanner/intradayScanStore';
+import { ownIntradayRules } from '@/features/scanner/ownSignalRules';
 import type { IntradayScanMatch, IntradayScanReport, LiveScanUpdate } from '@/platform';
 
 // Scanner part 7b: what the Intraday section draws in each state.
@@ -45,6 +46,7 @@ function draw(scan: Partial<IntradayScanStore>, part: Partial<IntradayScanPanelP
       onSettingsChange={nothing}
       databasePath="E:\db"
       watchlists={[{ id: 4, name: 'Mine', items: [{ exchange: 'X', symbol: 'ABC', name: null }] }]}
+      ownRules={[]}
       activeInstrument={{ exchange: 'X', symbol: 'ABC' }}
       message={null}
       marketOffsetOf={() => 330}
@@ -100,6 +102,37 @@ describe('a scan of stored bars', () => {
     expect(html.match(/matches very often/g)).toHaveLength(4);
     const rules = [...DEFAULT_INTRADAY_SCAN_SETTINGS.rules, 'candle_doji', 'candle_hammer_bullish'];
     expect(draw({}, { settings: { ...DEFAULT_INTRADAY_SCAN_SETTINGS, rules } })).toContain('Candles: 2 of 44 chosen');
+  });
+
+  it('offers the own rules below the ready-made signals, and shows one that cannot be scanned in grey with the reason', () => {
+    expect(draw({})).toContain('Own rules: none yet. Make them with Signals in the toolbar.');
+    const rule = { enabled: true, conditionType: 'crosses_above' as const, seriesA: {} };
+    const ownRules = ownIntradayRules([
+      { ...rule, id: 'a', label: 'Over 1500', seriesB: { staticValue: 1500 } },
+      { ...rule, id: 'b', label: 'Broken', seriesB: { indicatorId: 'gone' } },
+    ], []);
+    const html = draw({}, { ownRules });
+    expect(html).toContain('Signals: 0 of 6 chosen');
+    expect(html.indexOf('RSI Overbought Drop')).toBeLessThan(html.indexOf('Over 1500'));
+    const row = (text: string, label: string) => new RegExp(`<label[^>]*>(?:(?!</label>).)*${label}(?:(?!</label>).)*</label>`).exec(text)?.[0] ?? '';
+    expect(row(html, 'Over 1500')).not.toMatch(/disabled|checked|cannot/);
+    expect(row(html, 'Broken')).toContain('disabled=""');
+    expect(row(html, 'Broken')).toContain('color:var(--text-dim)');
+    expect(row(html, 'Broken')).toContain('(cannot be scanned: Its indicator is on no open chart.');
+    // One that was chosen before can be switched off, and stays chosen until then.
+    const chosen = draw({}, { ownRules, settings: { ...DEFAULT_INTRADAY_SCAN_SETTINGS, rules: ['own:b', 'own:deleted'] } });
+    expect(chosen).toContain('Signals: 1 of 6 chosen');
+    expect(row(chosen, 'Broken')).toContain('checked=""');
+    expect(row(chosen, 'Broken')).not.toContain('disabled');
+    expect(withIntradayRule(['own:b', 'intraday_day_low'], 'own:a', true)).toEqual(['intraday_day_low', 'own:a', 'own:b']);
+  });
+
+  it('lists a match of an own rule by the name it had, with its level or without one', () => {
+    const own = { ruleId: 'own:gone', ruleLabel: 'My cross', volumeRatio: null };
+    const html = draw(storedWith({ matches: [match({ ...own, level: 1500 }), match({ ...own, symbol: 'DEF' })] }));
+    expect(html.split('>My cross</td>')).toHaveLength(3);
+    expect(html).toContain('>1,500.00</td>');
+    expect(html).not.toContain('own:gone');
   });
 
   it('offers the time frames of the chart, and a field for any other number of minutes', () => {

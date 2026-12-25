@@ -78,7 +78,7 @@ impl Signals {
         let closes: Vec<_> = bars.iter().map(|bar| Some(bar.close)).collect();
         Signals {
             fast: ema(&closes, FAST_EMA),
-            slow: chart_sma(bars, SLOW_SMA),
+            slow: chart_sma(bars, SLOW_SMA, |bar| bar.close),
             rsi: rsi(&closes, RSI),
         }
     }
@@ -122,17 +122,21 @@ impl Signals {
     }
 }
 
-/// The simple average of the closes, added up in the order the chart uses: the
-/// oldest close goes before the new one comes.
-fn chart_sma(bars: &[NativeBar], period: usize) -> Vec<Option<f64>> {
+/// The simple average of a price of the bars, added up in the order the chart
+/// uses: the oldest price goes before the new one comes.
+pub fn chart_sma(
+    bars: &[NativeBar],
+    period: usize,
+    price: impl Fn(&NativeBar) -> f64,
+) -> Vec<Option<f64>> {
     let mut sum = 0.0;
     bars.iter()
         .enumerate()
         .map(|(index, bar)| {
             if index >= period {
-                sum -= bars[index - period].close;
+                sum -= price(&bars[index - period]);
             }
-            sum += bar.close;
+            sum += price(bar);
             (index + 1 >= period).then(|| sum / period as f64)
         })
         .collect()

@@ -9,6 +9,7 @@ import {
 import { DEFAULT_INTRADAY_ALERT_SETTINGS, type IntradayAlert, type IntradayAlertSettings } from '@/features/alerts/intradayAlerts';
 import { EMPTY_INTRADAY_ALERTS, type IntradayAlertStore } from '@/features/alerts/intradayAlertStore';
 import { EMPTY_INTRADAY_SCAN, type LiveScanPass, type LiveScanState } from '@/features/scanner/intradayScanStore';
+import { ownIntradayRules } from '@/features/scanner/ownSignalRules';
 
 // Scanner phase 8: what the alerts view of the Intraday section draws.
 
@@ -18,6 +19,10 @@ const ON: IntradayAlertSettings = { ...DEFAULT_INTRADAY_ALERT_SETTINGS, enabled:
 const RUNNING: LiveScanState = {
   ...EMPTY_INTRADAY_SCAN.live, status: 'running', rules: ON.rules, latest: { timeFrame: '15m' } as Partial<LiveScanPass> as LiveScanPass,
 };
+
+const OWN = ownIntradayRules([
+  { id: 'a', label: 'My cross', enabled: true, conditionType: 'crosses_above', seriesA: {}, seriesB: { staticValue: 100 } },
+], []);
 
 function alert(part: Partial<IntradayAlert> = {}): IntradayAlert {
   return {
@@ -34,6 +39,7 @@ function draw(alerts: Partial<IntradayAlertStore>, part: Partial<IntradayAlertsP
       live={EMPTY_INTRADAY_SCAN.live}
       databasePath={'E:\\db'}
       watchlists={[{ id: 4, name: 'Mine', items: [{ exchange: 'X', symbol: 'ABC', name: null }] }]}
+      ownRules={[]}
       marketOffsetOf={() => 330}
       onChange={nothing}
       onClear={nothing}
@@ -77,6 +83,16 @@ describe('the alerts view', () => {
     expect(html.split('>Show</button>')).toHaveLength(3);
   });
 
+  it('offers the own rules switched off, and names an alert of one that was deleted', () => {
+    const html = draw({}, { ownRules: OWN });
+    expect(html).toContain('Signals: 0 of 5 chosen');
+    expect(html).toContain('My cross');
+    expect(checked(html)).toBe(5);
+    const deleted = draw({ history: [alert({ ruleId: 'own:gone', ruleLabel: 'Old cross' }), alert({ ruleId: 'own:older', symbol: 'DEF' })] });
+    expect(deleted).toContain('>Old cross</td>');
+    expect(deleted).toContain('>Own signal rule</td>');
+  });
+
   it('draws the first rows of a long history, and offers more', () => {
     const history = Array.from({ length: INTRADAY_ALERT_ROWS_SHOWN + 20 }, (_, index) => alert({ symbol: `S${index}` }));
     const html = draw({ history });
@@ -98,7 +114,7 @@ describe('the alerts view', () => {
 
 describe('the state of the alerts', () => {
   const text = (settings: Partial<IntradayAlertSettings>, live: LiveScanState = RUNNING) =>
-    intradayAlertsStateText({ ...ON, ...settings }, live, 'E:\\db');
+    intradayAlertsStateText({ ...ON, ...settings }, live, 'E:\\db', OWN);
 
   it('says what keeps an alert from coming', () => {
     expect(text({ enabled: false })).toBe('Off.');
@@ -108,6 +124,14 @@ describe('the state of the alerts', () => {
     expect(text({}, { ...RUNNING, status: 'ended' })).toBe('On. No live scan is running. Start one under Live.');
     expect(text({ rules: ['intraday_opening_range_high', 'intraday_day_high'] }))
       .toBe('On. The live scan runs on 15m bars. Not in this live scan, so without alerts: Day high.');
+  });
+
+  it('names an own rule that the live scan was not started with, and forgets a deleted one', () => {
+    expect(text({ rules: ['own:a'] })).toBe('On. The live scan runs on 15m bars. Not in this live scan, so without alerts: My cross.');
+    expect(text({ rules: ['own:a', 'own:gone'] }, { ...RUNNING, rules: ['own:a'] })).toBe('On. The live scan runs on 15m bars.');
+    expect(text({ rules: ['own:gone'] })).toBe('On, but no rule is chosen.');
+    // Deleted while the live scan runs with it: that scan goes on, and so do its alerts.
+    expect(text({ rules: ['own:gone'] }, { ...RUNNING, rules: ['own:gone'] })).toBe('On. The live scan runs on 15m bars.');
   });
 
   it('says on which bars the live scan runs', () => {

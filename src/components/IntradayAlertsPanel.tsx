@@ -31,6 +31,7 @@ import {
   sharedTimeZoneText,
 } from '@/features/scanner/intradayScan';
 import type { LiveScanState } from '@/features/scanner/intradayScanStore';
+import { isOwnIntradayRule, type OwnIntradayRule } from '@/features/scanner/ownSignalRules';
 import type { Watchlist } from '@/platform';
 
 /** Rows drawn at once. */
@@ -41,6 +42,8 @@ export interface IntradayAlertsPanelProps {
   live: LiveScanState;
   databasePath: string | null;
   watchlists: readonly Watchlist[];
+  /** The rules of the Signals window. */
+  ownRules: readonly OwnIntradayRule[];
   /** The market time zone of an exchange name, in minutes ahead of UTC. */
   marketOffsetOf: (exchange: string) => number;
   onChange: (part: Partial<IntradayAlertSettings>) => void;
@@ -53,18 +56,24 @@ export function intradayAlertsStateText(
   settings: IntradayAlertSettings,
   live: Pick<LiveScanState, 'status' | 'latest' | 'rules'>,
   databasePath: string | null,
+  ownRules: readonly OwnIntradayRule[],
 ): string {
   if (!settings.enabled) return 'Off.';
-  if (settings.rules.length === 0) return 'On, but no rule is chosen.';
+  const ownLabels = new Map(ownRules.map((rule) => [rule.id, rule.label]));
+  // A deleted own rule is no choice any more, but a live scan that was started with it goes on with it.
+  const rules = settings.rules.filter(
+    (rule) => !isOwnIntradayRule(rule) || ownLabels.has(rule) || live.rules?.includes(rule),
+  );
+  if (rules.length === 0) return 'On, but no rule is chosen.';
   if (settings.symbols === 'watchlists') {
     if (settings.watchlistIds.length === 0) return 'On, but no watchlist is chosen.';
     if (settings.watchlistDatabase !== databasePath) return 'On. The chosen watchlists belong to another database.';
   }
   if (live.status === 'idle' || live.status === 'ended') return 'On. No live scan is running. Start one under Live.';
-  const missing = live.latest && live.rules ? settings.rules.filter((rule) => !live.rules!.includes(rule)) : [];
+  const missing = live.latest && live.rules ? rules.filter((rule) => !live.rules!.includes(rule)) : [];
   return [
     live.latest ? `On. The live scan runs on ${live.latest.timeFrame} bars.` : 'On. The live scan runs.',
-    ...(missing.length > 0 ? [`Not in this live scan, so without alerts: ${missing.map(intradayRuleLabel).join(', ')}.`] : []),
+    ...(missing.length > 0 ? [`Not in this live scan, so without alerts: ${missing.map((rule) => intradayRuleLabel(rule, ownLabels.get(rule))).join(', ')}.`] : []),
   ].join(' ');
 }
 
@@ -73,6 +82,7 @@ export function IntradayAlertsPanel({
   live,
   databasePath,
   watchlists,
+  ownRules,
   marketOffsetOf,
   onChange,
   onClear,
@@ -108,7 +118,12 @@ export function IntradayAlertsPanel({
             Sound
           </label>
         </div>
-        <IntradayRuleChoice label="Rules that give alerts" chosen={settings.rules} onChange={(rules) => onChange({ rules })} />
+        <IntradayRuleChoice
+          label="Rules that give alerts"
+          chosen={settings.rules}
+          ownRules={ownRules}
+          onChange={(rules) => onChange({ rules })}
+        />
         <div style={checksStyle} role="radiogroup" aria-label="Symbols that give alerts">
           <label style={checkStyle}>
             <input
@@ -146,7 +161,7 @@ export function IntradayAlertsPanel({
             ))}
           </div>
         ) : null}
-        <span role="status" aria-label="Alerts">{intradayAlertsStateText(settings, live, databasePath)}</span>
+        <span role="status" aria-label="Alerts">{intradayAlertsStateText(settings, live, databasePath, ownRules)}</span>
         <span style={dimStyle}>
           Changes count from the next pass. What the first pass of a live scan finds was there before, and gives no alert.
         </span>
@@ -202,7 +217,7 @@ export function IntradayAlertsPanel({
                   </td>
                   <td style={tdStyle}>{alert.timeFrame}</td>
                   <td style={tdStyle}>{alert.exchange}:{alert.symbol}</td>
-                  <td style={tdStyle}>{intradayRuleLabel(alert.ruleId)}</td>
+                  <td style={tdStyle}>{intradayRuleLabel(alert.ruleId, alert.ruleLabel)}</td>
                   <td style={numberStyle}>{intradayPriceText(alert.close)}</td>
                   <td style={tdStyle}>{alert.withdrawn ? 'Withdrawn' : ''}</td>
                   <td style={chartCellStyle}>

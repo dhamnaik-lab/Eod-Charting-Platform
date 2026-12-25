@@ -1,10 +1,11 @@
-import type { ChartSignalRule, SignalTarget } from '@/engine/types';
+import type { ChartSignalRule, OverlayIndicator, SignalTarget } from '@/engine/types';
 import {
   getPluginScopedConfiguration,
   readAppSettings,
   setPluginScopedConfiguration,
   updateAppSettings,
 } from '@/features/app/appSettingsService';
+import { normalizeSignalIndicatorMemory, rememberSignalIndicators } from '@/features/signals/signalIndicators';
 import { useUiStore } from '@/store/uiStore';
 
 /** Where the custom signal rules are kept in the profile (Rust keeps this map as it is). */
@@ -25,8 +26,12 @@ export async function restoreSignalRules(): Promise<void> {
   if (!savedOrChanged && rules.length > 0) useUiStore.getState().setSignalRules(rules);
 }
 
-/** Uses the rules at once, then saves them. Rejects when they could not be saved. */
-export async function saveSignalRules(rules: ChartSignalRule[]): Promise<void> {
+/**
+ * Uses the rules at once, then saves them. Rejects when they could not be saved.
+ * `indicators` are those of the open charts: each rule remembers what its own are.
+ */
+export async function saveSignalRules(chosen: ChartSignalRule[], indicators: readonly OverlayIndicator[] = []): Promise<void> {
+  const rules = rememberSignalIndicators(chosen, indicators);
   savedOrChanged = true;
   useUiStore.getState().setSignalRules(rules);
   await updateAppSettings((latest) => ({
@@ -53,8 +58,8 @@ export function normalizeSignalRules(value: unknown): ChartSignalRule[] {
       label: rule.label,
       enabled: rule.enabled === true,
       conditionType: rule.conditionType!,
-      seriesA: rule.seriesA,
-      seriesB: rule.seriesB,
+      seriesA: withSafeMemory(rule.seriesA),
+      seriesB: withSafeMemory(rule.seriesB),
       ...(SHAPES.has(rule.shape) ? { shape: rule.shape } : {}),
       ...(typeof rule.color === 'string' ? { color: rule.color } : {}),
       ...(POSITIONS.has(rule.position) ? { position: rule.position } : {}),
@@ -72,6 +77,12 @@ function isSignalTarget(value: unknown): value is SignalTarget {
     (target.plotKey === undefined || typeof target.plotKey === 'string') &&
     (target.source === undefined || SOURCES.has(target.source))
   );
+}
+
+/** A rule is not lost over what it remembers of an indicator: only that goes when it is not valid. */
+function withSafeMemory({ indicator, ...target }: SignalTarget): SignalTarget {
+  const memory = normalizeSignalIndicatorMemory(indicator);
+  return memory ? { ...target, indicator: memory } : target;
 }
 
 /** Test-only reset of the startup guard. */

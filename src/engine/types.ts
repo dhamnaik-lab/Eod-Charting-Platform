@@ -855,11 +855,21 @@ export type SignalConditionType = 'crosses_above' | 'crosses_below' | 'greater_t
 export type SignalMarkerShape = 'arrow_up' | 'arrow_down' | 'circle' | 'square' | 'cross';
 export type SignalMarkerPosition = 'above_bar' | 'below_bar' | 'on_series';
 
+/** What an indicator was when a rule that uses it was saved. */
+export interface SignalIndicatorMemory {
+  /** A kind of `ChartIndicator`, or one that only another version of the app knows. */
+  kind: string;
+  period?: number;
+  source?: IndicatorSource;
+}
+
 export interface SignalTarget {
   indicatorId?: string;
   plotKey?: string;
   source?: IndicatorSource;
   staticValue?: number;
+  /** For a scan, when the indicator is on no open chart any more. A chart does not read it. */
+  indicator?: SignalIndicatorMemory;
 }
 
 export interface ChartSignalRule {

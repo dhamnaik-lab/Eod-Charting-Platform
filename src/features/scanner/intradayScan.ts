@@ -10,6 +10,7 @@ import { buildChartTimeframeGroups } from '@/features/charts/chartTimeFrameMenu'
 import { formatUtcOffset } from '@/features/intraday/intradaySettings';
 import { createTimeFrame, formatTimeFrame, normalizeTimeFrame, parseTimeFrame } from '@/features/intraday/timeFrame';
 import { intradayDisplayDate } from '@/features/intraday/intradayChartView';
+import { isOwnIntradayRule, MAX_OWN_RULES, type OwnIntradayRule } from '@/features/scanner/ownSignalRules';
 import type { GroupedScanWarnings, ScanWarningGroup } from '@/features/scanner/scanWarnings';
 import { toCandlestickScannerId } from '@/plugins/scanner/candlestickScanners';
 import { ACTIVE_CUSTOM_SIGNAL_SCANNER_ID, signalScannerDefinitions } from '@/plugins/scanner/signalScanners';
@@ -85,15 +86,21 @@ const RULE_LABELS: ReadonlyMap<string, string> = new Map([
   ['candle_patterns', 'Candles'],
 ]);
 
-export function intradayRuleLabel(ruleId: string): string {
-  return RULE_LABELS.get(ruleId) ?? ruleId;
+/** The name of a rule. A match, a note and an alert of an own rule bring it with them. */
+export function intradayRuleLabel(ruleId: string, ownLabel?: string): string {
+  return ownLabel ?? RULE_LABELS.get(ruleId) ?? (isOwnIntradayRule(ruleId) ? 'Own signal rule' : ruleId);
 }
 
-/** The known rules among these, each once and in the order of the lists, so the same choice is always saved the same way. */
+/**
+ * The known rules among these, each once and in the order of the lists, so the same choice is always saved the same
+ * way. Every own rule stays, after them: when settings are read at the start, the own rules are not there yet.
+ */
 export function knownIntradayRules(ruleIds: readonly unknown[]): string[] {
-  return ALL_RULE_IDS.filter((id) => ruleIds.includes(id));
+  return [
+    ...ALL_RULE_IDS.filter((id) => ruleIds.includes(id)),
+    ...[...new Set(ruleIds.filter(isOwnIntradayRule))].sort(compareText),
+  ];
 }
-
 
 export interface NumberLimits {
   min: number;
@@ -197,23 +204,39 @@ export function normalizeIntradayScanSettings(value: unknown): IntradayScanSetti
 export interface IntradayScanSources {
   activeInstrument: InstrumentKey | null;
   watchlists: ReadonlyArray<{ id: number; items: readonly InstrumentKey[] }>;
+  /** Every rule of the Signals window. A chosen one that is not among them was deleted, and is left out. */
+  ownRules: readonly OwnIntradayRule[];
 }
 
-export type IntradayScanInputResult = { ok: true; input: IntradayScanInput } | { ok: false; error: string };
+export type IntradayScanInputResult =
+  /** `notScanned` names the chosen rules that cannot be scanned now, and says why. */
+  | { ok: true; input: IntradayScanInput; notScanned?: string }
+  | { ok: false; error: string };
 
 /** The request the settings stand for. The backend checks it again. */
 export function intradayScanInput(settings: IntradayScanSettings, sources: IntradayScanSources): IntradayScanInputResult {
-  if (settings.rules.length === 0) return { ok: false, error: 'Choose at least one rule.' };
+  const chosen = sources.ownRules.filter((rule) => settings.rules.includes(rule.id));
+  const ownRules = chosen.flatMap((rule) => rule.definition ?? []);
+  const notScanned = chosen
+    .flatMap((rule) => (rule.refusal === null ? [] : `"${rule.label}" is not scanned. ${rule.refusal}`))
+    .join(' ');
+  const rules = [...settings.rules.filter((id) => !isOwnIntradayRule(id)), ...ownRules.map((rule) => rule.id)];
+  if (rules.length === 0) return { ok: false, error: notScanned || 'Choose at least one rule.' };
+  if (ownRules.length > MAX_OWN_RULES) {
+    return { ok: false, error: `Choose at most ${MAX_OWN_RULES} own signal rules. ${ownRules.length} are chosen.` };
+  }
   const input: IntradayScanInput = {
     version: 1,
     timeFrame: settings.timeFrame,
-    rules: [...settings.rules],
+    rules,
+    ...(ownRules.length > 0 ? { ownRules } : {}),
     openingRangeMinutes: settings.openingRangeMinutes,
     volumeFactorPercent: settings.volumeFactorPercent,
     volumeAverageBars: settings.volumeAverageBars,
   };
+  const request = { ok: true as const, input, ...(notScanned ? { notScanned } : {}) };
   // A live scan covers the feed's symbols and the whole trading day.
-  if (settings.mode === 'live') return { ok: true, input };
+  if (settings.mode === 'live') return request;
   if (settings.withinBars !== null) input.withinBars = settings.withinBars;
   if (settings.symbols === 'active-chart') {
     if (!sources.activeInstrument) return { ok: false, error: 'Open a symbol on the chart first.' };
@@ -229,7 +252,7 @@ export function intradayScanInput(settings: IntradayScanSettings, sources: Intra
     if (targets.size === 0) return { ok: false, error: 'Choose a watchlist that holds symbols.' };
     input.targets = [...targets.values()];
   }
-  return { ok: true, input };
+  return request;
 }
 
 /** What makes two matches the same, as in `live_scan.rs`: exchange, symbol, rule and bar. */
@@ -284,6 +307,11 @@ export function sortIntradayRows<T extends { match: IntradayScanMatch }>(rows: r
   const symbolOf = ({ match }: T) => `${match.exchange}:${match.symbol}`;
   const ruleOrder = new Map(ALL_RULE_IDS.map((id, index) => [id, index]));
   const ruleOf = ({ match }: T) => ruleOrder.get(match.ruleId) ?? ruleOrder.size;
+  // Own rules come after the others, by name.
+  const compareRules = (left: T, right: T) =>
+    ruleOf(left) - ruleOf(right)
+    || compareText(left.match.ruleLabel ?? '', right.match.ruleLabel ?? '')
+    || compareText(left.match.ruleId, right.match.ruleId);
   const way = sort.descending ? -1 : 1;
   const chosen = (left: T, right: T): number => {
     switch (sort.column) {
@@ -292,7 +320,7 @@ export function sortIntradayRows<T extends { match: IntradayScanMatch }>(rows: r
       case 'symbol':
         return way * compareText(symbolOf(left), symbolOf(right));
       case 'rule':
-        return way * (ruleOf(left) - ruleOf(right));
+        return way * compareRules(left, right);
       case 'volume': {
         // A rule that compares no volume has no number, and comes last either way.
         const a = left.match.volumeRatio;
@@ -306,7 +334,7 @@ export function sortIntradayRows<T extends { match: IntradayScanMatch }>(rows: r
     chosen(left, right)
     || right.match.barEndUs - left.match.barEndUs
     || compareText(symbolOf(left), symbolOf(right))
-    || ruleOf(left) - ruleOf(right));
+    || compareRules(left, right));
 }
 
 const SKIP_TITLES: Record<Exclude<IntradaySkipReason, 'barsNotCurrent'>, (symbols: string) => string> = {
@@ -355,8 +383,9 @@ export function intradayScanWarnings(scan: {
   }
   for (const [rule, messages] of byRule) {
     const count = [...messages.values()].reduce((sum, notes) => sum + notes.length, 0);
+    const ownLabel = [...messages.values()][0]?.[0]?.ruleLabel;
     information.push({
-      title: `${intradayRuleLabel(rule)}: not evaluated for ${count.toLocaleString('en-US')} ${count === 1 ? 'symbol' : 'symbols'}`,
+      title: `${intradayRuleLabel(rule, ownLabel)}: not evaluated for ${count.toLocaleString('en-US')} ${count === 1 ? 'symbol' : 'symbols'}`,
       warnings: [...messages].map(([message, notes]) => `${message} ${namesOf(notes)}`),
     });
   }

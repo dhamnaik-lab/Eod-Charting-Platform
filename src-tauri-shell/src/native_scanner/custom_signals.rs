@@ -15,10 +15,10 @@ use std::collections::{BTreeMap, HashSet};
 
 pub(super) const SCANNER_ID: &str = "signal_active_custom_rules";
 pub(super) const EVALUATOR_VERSION: u32 = 1;
-pub(super) const MAX_CUSTOM_SIGNAL_RULES: usize = 32;
+pub(crate) const MAX_CUSTOM_SIGNAL_RULES: usize = 32;
 pub(super) const MAX_POSSIBLE_RESULTS: usize = 4096;
-pub(super) const MAX_RULE_ID_BYTES: usize = 128;
-pub(super) const MAX_LABEL_BYTES: usize = 256;
+pub(crate) const MAX_RULE_ID_BYTES: usize = 128;
+pub(crate) const MAX_LABEL_BYTES: usize = 256;
 
 #[derive(Debug, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -75,9 +75,9 @@ impl CustomSignalBatch {
     }
 }
 
-#[derive(Clone, Copy, Debug, Deserialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Deserialize)]
 #[serde(rename_all = "snake_case")]
-enum Condition {
+pub enum Condition {
     CrossesAbove,
     CrossesBelow,
     GreaterThan,
@@ -85,7 +85,7 @@ enum Condition {
 }
 
 impl Condition {
-    fn is_up(self) -> bool {
+    pub fn is_up(self) -> bool {
         matches!(self, Self::CrossesAbove | Self::GreaterThan)
     }
 
@@ -125,9 +125,9 @@ enum Position {
     OnSeries,
 }
 
-#[derive(Clone, Copy, Debug, Deserialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Deserialize)]
 #[serde(rename_all = "lowercase")]
-enum OhlcSource {
+pub enum OhlcSource {
     Close,
     Open,
     High,
@@ -138,7 +138,7 @@ enum OhlcSource {
 }
 
 impl OhlcSource {
-    fn value(self, bar: &NativeBar) -> f64 {
+    pub fn value(self, bar: &NativeBar) -> f64 {
         match self {
             Self::Close => bar.close,
             Self::Open => bar.open,
@@ -176,7 +176,7 @@ impl Binding {
 
 #[derive(Debug, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub(super) struct CustomSignalRule {
+pub(crate) struct CustomSignalRule {
     pub id: String,
     label: String,
     condition_type: Condition,
@@ -195,7 +195,7 @@ fn endpoint_pair(values: &[Option<f64>]) -> Option<EndpointPair> {
     }
 }
 
-pub(super) fn round_chart_rsi(value: f64) -> f64 {
+pub(crate) fn round_chart_rsi(value: f64) -> f64 {
     // For positive finite RSI, the exactly representable half-cent ties are odd
     // eighths. JS toFixed chooses the larger cent at ties. Rust formatting uses
     // ties-to-even, but correctly distinguishes neighboring floats from ties.
@@ -287,7 +287,7 @@ impl SignalEndpoints<'_> {
     }
 }
 
-pub(super) fn evaluate_target(
+pub(crate) fn evaluate_target(
     target: &ScanTarget,
     bars: &[NativeBar],
     rules: &[CustomSignalRule],

@@ -5,7 +5,7 @@
 
 use super::*;
 use crate::database::intraday_scan::tests::{
-    input, scan, with_candles, with_hours, with_signals, MINUTE, OPEN,
+    input, scan, some_own_rules, with_candles, with_hours, with_own, with_signals, MINUTE, OPEN,
 };
 use crate::database::intraday_scan::IntradaySkipReason;
 use crate::database::intraday_scan_rules::IntradayRule;
@@ -169,7 +169,10 @@ fn a_live_scan_ends_with_exactly_the_matches_of_a_scan_of_the_stored_day() {
         session: &session,
         scanned: &scanned,
     };
-    let request = with_signals(with_candles(input("3m", &IntradayRule::ALL, None)));
+    let request = with_own(
+        with_signals(with_candles(input("3m", &IntradayRule::ALL, None))),
+        &some_own_rules(),
+    );
     let updates = play_and_scan(&target, &session, &scanned, &mut stepped, &request);
 
     assert!(updates.len() >= 10, "only {} passes", updates.len());
@@ -187,7 +190,7 @@ fn a_live_scan_ends_with_exactly_the_matches_of_a_scan_of_the_stored_day() {
 
     let live = standing(&updates);
     assert!(live.len() > 20);
-    for kind in ["candle_", "signal_"] {
+    for kind in ["candle_", "signal_", "own:"] {
         assert!(live.iter().any(|found| found.rule_id.starts_with(kind)));
     }
     assert_eq!(
@@ -312,7 +315,8 @@ fn found(symbol: &str, bar_start_us: i64, close: f64) -> IntradayScanMatch {
     IntradayScanMatch {
         exchange: "X".to_string(),
         symbol: symbol.to_string(),
-        rule_id: IntradayRule::DayHigh.id(),
+        rule_id: IntradayRule::DayHigh.id().into(),
+        rule_label: None,
         direction: "bullish",
         time_frame: "5m".to_string(),
         bar_start_us,

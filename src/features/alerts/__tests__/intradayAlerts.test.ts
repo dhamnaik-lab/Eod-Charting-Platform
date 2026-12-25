@@ -156,6 +156,22 @@ describe('the history', () => {
     expect(add(full.history, { added: [match('NEW', 3)] }, NOW + 1).history[0]).toMatchObject({ symbol: 'NEW', givenAt: NOW + 1 });
   });
 
+  it('keeps the name an own rule had, and entries from before there were own rules stay as they are', () => {
+    const own = match('A', 1, { ruleId: 'own:a', ruleLabel: 'My cross' });
+    const { history, given } = add([], { added: [own, match('B', 1)] });
+    expect(given[0]).toMatchObject({ ruleId: 'own:a', ruleLabel: 'My cross' });
+    expect(given[1]).not.toHaveProperty('ruleLabel');
+    const saved = JSON.parse(JSON.stringify(history)) as Record<string, unknown>[];
+    expect(normalizeIntradayAlertHistory(saved, NOW)).toEqual(history);
+    // Another name for the same rule makes no second alert, and does not change what was given.
+    const renamed = add(history, { added: [{ ...own, ruleLabel: 'New name' }] });
+    expect(renamed.given).toEqual([]);
+    expect(renamed.history[0]).toMatchObject({ ruleLabel: 'My cross' });
+    // A damaged name costs the name, not the alert.
+    expect(normalizeIntradayAlertHistory([{ ...saved[0], ruleLabel: 5 }], NOW)[0]).not.toHaveProperty('ruleLabel');
+    expect(intradayAlertMessage([history[0]!], () => 0).message).toContain('X:A My cross. 5m bar');
+  });
+
   it('comes back from the settings file as it was, without what is damaged or too old', () => {
     const { history } = add([], { added: [match('A', 1), match('B', 1)] });
     const saved = JSON.parse(JSON.stringify(history)) as unknown[];
@@ -181,6 +197,10 @@ describe('the settings', () => {
     expect(candles.rules).toEqual([HIGH, 'candle_doji']);
     const found = [match('ABC', 1, { ruleId: 'candle_doji' }), match('ABC', 1, { ruleId: 'candle_hammer_bullish' })];
     expect(wantedMatches(candles, null, found)).toEqual([found[0]]);
+    // An own rule stays chosen, also before the rules of the Signals window are there.
+    expect(normalizeIntradayAlertSettings({ ...chosen, rules: ['own:a', HIGH] }).rules).toEqual([HIGH, 'own:a']);
+    const own = [match('ABC', 1, { ruleId: 'own:a', ruleLabel: 'Mine' }), match('ABC', 1, { ruleId: 'own:b', ruleLabel: 'Other' })];
+    expect(wantedMatches({ ...chosen, rules: ['own:a'] }, null, own)).toEqual([own[0]]);
     // No rule at all is a choice.
     expect(normalizeIntradayAlertSettings({ rules: ['gone'] }).rules).toEqual([]);
   });

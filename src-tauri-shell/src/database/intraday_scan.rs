@@ -6,12 +6,15 @@
 //   past its end; see `is_closed`.
 // - Each symbol is scanned on its latest trading day. A symbol whose latest day
 //   is older than its exchange's is named, never shown as a fresh match.
-// - Candle patterns and signals also look at the bars before that day. These
-//   are read only when one is chosen, and no other rule sees them.
+// - Candle patterns, signals and the user's own signal rules also look at the
+//   bars before that day. These are read only when one is chosen, and no other
+//   rule sees them. Each looks at its own number of bars, whatever else is
+//   chosen, so no rule changes the matches of another.
 // - Workers read symbols side by side, each with a read-only connection. The
 //   report is put in one fixed order, whatever the number of workers.
 // - Nothing here writes, and no market is named: hours come from the settings.
 
+use std::borrow::Cow;
 use std::cmp::Reverse;
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::ops::Range;
@@ -35,6 +38,7 @@ use super::intraday_history::{
     INTRADAY_HISTORY_VERSION, MAX_INTRADAY_PAGE_BARS,
 };
 use super::intraday_scan_candles::{candle_id, Candles, CANDLES_NOTE_ID, CANDLE_BARS_BEFORE};
+use super::intraday_scan_own_signals::{OwnRule, OWN_RULE_PREFIX};
 use super::intraday_scan_rules::{evaluate, DayBars, Hit, IntradayRule, PreviousDay, RuleSettings};
 use super::intraday_scan_signals::{Signal, Signals};
 use super::intraday_settings_store::stored_daily_bar_clock;
@@ -42,6 +46,7 @@ use super::intraday_store::PARTITION_STORE_TICKS;
 use super::intraday_symbols::table_exists;
 use super::intraday_tick_csv::{normalize_name, validate_exchange, validate_symbol};
 use super::intraday_time::{trading_day, BarSource, TimeFrame, TradingDay};
+use crate::native_scanner::custom_signals::MAX_CUSTOM_SIGNAL_RULES;
 use crate::native_scanner::reader::NativeBar;
 
 /// The version of the request, the progress and the report.
@@ -63,10 +68,12 @@ const LOOK_BACK_US: i64 = 31 * MICROS_PER_DAY;
 const MINUTES_READ: usize = 2 * 1_440;
 /// How many bars before the scanned day candles and signals look at. In 60 days
 /// of three symbols, 200 gave the matches a chart gives with all bars. The
-/// start does not move while the day goes on, so no earlier answer changes.
+/// start does not move while the day goes on, so no earlier answer changes. An
+/// own rule looks at no fewer, and at more when its averages are longer.
 const HISTORY_BARS: usize = 300;
 /// How far back these bars are looked for. A session of six hours holds two
-/// bars of 4 hours, so 300 of them take 150 trading days.
+/// bars of 4 hours, so 300 of them take 150 trading days. For more bars it is
+/// as much longer. A read stops when it has its bars.
 const HISTORY_LOOK_BACK_US: i64 = 400 * MICROS_PER_DAY;
 /// A day is cut where its sessions start and end, and each piece can end with a
 /// shorter bar.
@@ -80,7 +87,7 @@ pub struct IntradayScanTarget {
     pub symbol: String,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct IntradayScanInput {
     pub version: u32,
@@ -89,8 +96,12 @@ pub struct IntradayScanInput {
     /// The symbols to scan. Left out: every symbol with stored intraday data.
     #[serde(default)]
     pub targets: Option<Vec<IntradayScanTarget>>,
-    /// Rules of `intraday_scan_rules.rs`, candle patterns and signals, by their ids.
+    /// Rules of `intraday_scan_rules.rs`, candle patterns, signals and own rules,
+    /// by their ids.
     pub rules: Vec<String>,
+    /// What the own rules among them are. Left out when none is chosen.
+    #[serde(default)]
+    pub own_rules: Vec<OwnRule>,
     pub opening_range_minutes: u32,
     pub volume_factor_percent: u32,
     pub volume_average_bars: u32,
@@ -106,7 +117,10 @@ pub struct IntradayScanInput {
 pub struct IntradayScanMatch {
     pub exchange: String,
     pub symbol: String,
-    pub rule_id: &'static str,
+    pub rule_id: Cow<'static, str>,
+    /// The name of an own rule, as it was when the scan was started.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub rule_label: Option<String>,
     pub direction: &'static str,
     pub time_frame: String,
     /// The bar, in UTC microseconds: start inclusive, end exclusive.
@@ -152,7 +166,10 @@ pub struct IntradayScanNote {
     pub exchange: String,
     pub symbol: String,
     /// `None` when the whole symbol could not be read.
-    pub rule_id: Option<&'static str>,
+    pub rule_id: Option<Cow<'static, str>>,
+    /// The name of an own rule, as it was when the scan was started.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub rule_label: Option<String>,
     pub message: String,
 }
 
@@ -215,14 +232,31 @@ struct Plan {
     /// The ids of the chosen candle patterns.
     candles: Vec<&'static str>,
     signals: Vec<Signal>,
+    own: Vec<OwnRule>,
     settings: RuleSettings,
     within_bars: Option<u32>,
 }
 
+/// How many bars before the scanned day an own rule looks at.
+fn history_bars(rule: &OwnRule) -> usize {
+    rule.bars_to_settle().max(HISTORY_BARS)
+}
+
+/// From when on these bars are looked for. Counted from the data and not from
+/// today, so an old store can be scanned.
+fn history_from_us(bars: usize, data_end_us: i64) -> i64 {
+    let look_back_us = HISTORY_LOOK_BACK_US / HISTORY_BARS as i64 * bars as i64;
+    (data_end_us - look_back_us).max(0)
+}
+
 impl Plan {
-    /// Whether a chosen rule looks at bars from before the scanned day.
-    fn needs_history(&self) -> bool {
-        !self.candles.is_empty() || !self.signals.is_empty()
+    /// The numbers of bars before the scanned day that the chosen rules look at.
+    fn histories(&self) -> BTreeSet<usize> {
+        let mut histories: BTreeSet<usize> = self.own.iter().map(history_bars).collect();
+        if !self.candles.is_empty() || !self.signals.is_empty() {
+            histories.insert(HISTORY_BARS);
+        }
+        histories
     }
 
     fn new(input: &IntradayScanInput) -> Result<Plan, String> {
@@ -242,10 +276,21 @@ impl Plan {
                     "An intraday scan reads bars of 1 minute to 4 hours, not {time_frame_text}."
                 )
             })?;
+        let own_rules = checked_own_rules(input)?;
         let mut rules = Vec::new();
         let mut candles = Vec::new();
         let mut signals = Vec::new();
+        let mut own: Vec<OwnRule> = Vec::new();
         for id in &input.rules {
+            if id.starts_with(OWN_RULE_PREFIX) {
+                let rule = own_rules
+                    .get(id.as_str())
+                    .ok_or_else(|| format!("The own signal rule {id} was not described."))?;
+                if !own.contains(rule) {
+                    own.push((*rule).clone());
+                }
+                continue;
+            }
             if let Some(candle) = candle_id(id) {
                 if !candles.contains(&candle) {
                     candles.push(candle);
@@ -264,7 +309,7 @@ impl Plan {
                 rules.push(rule);
             }
         }
-        if rules.is_empty() && candles.is_empty() && signals.is_empty() {
+        if rules.is_empty() && candles.is_empty() && signals.is_empty() && own.is_empty() {
             return Err("Choose at least one intraday rule.".to_string());
         }
         let settings = RuleSettings {
@@ -287,9 +332,76 @@ impl Plan {
             rules,
             candles,
             signals,
+            own,
             settings,
             within_bars: input.within_bars,
         })
+    }
+}
+
+/// The own rules a request describes, by their ids. Each must be one that is
+/// asked for.
+fn checked_own_rules(input: &IntradayScanInput) -> Result<HashMap<&str, &OwnRule>, String> {
+    if input.own_rules.len() > MAX_CUSTOM_SIGNAL_RULES {
+        return Err(format!(
+            "A scan judges at most {MAX_CUSTOM_SIGNAL_RULES} own signal rules. This one has {}.",
+            input.own_rules.len()
+        ));
+    }
+    let mut rules = HashMap::new();
+    for rule in &input.own_rules {
+        rule.check()?;
+        if !input.rules.contains(&rule.id) {
+            return Err(format!(
+                "The signal rule \"{}\" was not chosen.",
+                rule.label
+            ));
+        }
+        if rules.insert(rule.id.as_str(), rule).is_some() {
+            return Err(format!(
+                "The signal rule \"{}\" was described twice.",
+                rule.label
+            ));
+        }
+    }
+    Ok(rules)
+}
+
+/// What a match or a note says of its rule.
+#[derive(Debug, Clone)]
+struct RuleName {
+    id: Cow<'static, str>,
+    /// Only an own rule has one. The app knows the names of the others.
+    label: Option<String>,
+}
+
+impl From<&'static str> for RuleName {
+    fn from(id: &'static str) -> RuleName {
+        RuleName {
+            id: Cow::Borrowed(id),
+            label: None,
+        }
+    }
+}
+
+impl From<&OwnRule> for RuleName {
+    fn from(rule: &OwnRule) -> RuleName {
+        RuleName {
+            id: Cow::Owned(rule.id.clone()),
+            label: Some(rule.label.clone()),
+        }
+    }
+}
+
+impl RuleName {
+    fn note(self, target: &IntradayScanTarget, message: String) -> IntradayScanNote {
+        IntradayScanNote {
+            exchange: target.exchange.clone(),
+            symbol: target.symbol.clone(),
+            rule_id: Some(self.id),
+            rule_label: self.label,
+            message,
+        }
     }
 }
 
@@ -637,32 +749,31 @@ fn scan_symbol(
         )
     };
     let bars_of_day = || bars_from(day.start_us, MAX_INTRADAY_PAGE_BARS);
-    // What keeps candles and signals from being judged. The other rules go on
-    // without the bars before the day.
-    let mut no_history = None;
-    let mut all_bars = if scope.plan.needs_history() {
-        let bars_a_day = (MICROS_PER_DAY / scope.plan.time_frame_us) as usize;
-        let history_from_us = (data_end_us - HISTORY_LOOK_BACK_US).max(0);
-        match bars_from(
-            history_from_us,
-            HISTORY_BARS + bars_a_day + MOST_PIECES_OF_A_DAY,
+    // One read serves every rule: the longest history that can be read. What
+    // is wrong with a longer one keeps only the rules that look at it from
+    // being judged. The nine rules go on without any bars before the day.
+    let histories = scope.plan.histories();
+    let mut unreadable: BTreeMap<usize, String> = BTreeMap::new();
+    let bars_a_day = (MICROS_PER_DAY / scope.plan.time_frame_us) as usize;
+    let mut read = None;
+    for &bars in histories.iter().rev() {
+        let problem = match bars_from(
+            history_from_us(bars, data_end_us),
+            bars + bars_a_day + MOST_PIECES_OF_A_DAY,
         ) {
-            Ok((bars, some_not_current, _, _)) => {
-                // The scanned day itself was checked with the 1-minute bars above.
-                no_history = some_not_current.then(|| {
-                    "The 1-minute bars of an earlier month are out of date. Use Rebuild bars in File > Intraday Settings.".to_string()
-                });
-                bars
+            Ok((found, false, _, _)) => {
+                read = Some(found);
+                break;
             }
-            Err(error) => {
-                no_history = Some(format!(
-                    "The bars before the day could not be read. {error}"
-                ));
-                bars_of_day()?.0
-            }
-        }
-    } else {
-        bars_of_day()?.0
+            // The scanned day itself was checked with the 1-minute bars above.
+            Ok(_) => "The 1-minute bars of an earlier month are out of date. Use Rebuild bars in File > Intraday Settings.".to_string(),
+            Err(error) => format!("The bars before the day could not be read. {error}"),
+        };
+        unreadable.insert(bars, problem);
+    }
+    let mut all_bars = match read {
+        Some(bars) => bars,
+        None => bars_of_day()?.0,
     };
     all_bars.retain(|bar| is_closed(bar.end_us, day.end_us, data_end_us, scope.clock));
     let first_of_day = all_bars.partition_point(|bar| bar.start_us < day.start_us);
@@ -684,14 +795,8 @@ fn scan_symbol(
     let mut matches = Vec::new();
     let mut notes = Vec::new();
     for &rule in &scope.plan.rules {
-        let mut note = |message| {
-            notes.push(IntradayScanNote {
-                exchange: target.exchange.clone(),
-                symbol: target.symbol.clone(),
-                rule_id: Some(rule.id()),
-                message,
-            })
-        };
+        let name = RuleName::from(rule.id());
+        let mut note = |message| notes.push(name.clone().note(target, message));
         if let Some(date) = action.as_ref().filter(|_| rule.needs_previous_day()) {
             note(format!(
                 "A split, bonus or other price change took effect on {date}. Intraday prices are not adjusted, so the day before is not compared."
@@ -703,7 +808,7 @@ fn scan_symbol(
                 scan_match(
                     scope.plan,
                     target,
-                    rule.id(),
+                    &name,
                     hit,
                     bars,
                     price_scale,
@@ -713,59 +818,94 @@ fn scan_symbol(
             Err(reason) => note(reason.text()),
         }
     }
-    if scope.plan.needs_history() {
-        let mut note = |rule_id, message| {
-            notes.push(IntradayScanNote {
-                exchange: target.exchange.clone(),
-                symbol: target.symbol.clone(),
-                rule_id: Some(rule_id),
-                message,
-            })
-        };
-        if let Some(message) = no_history {
-            if !scope.plan.candles.is_empty() {
-                note(CANDLES_NOTE_ID, message.clone());
-            }
-            for signal in &scope.plan.signals {
-                note(signal.id(), message.clone());
-            }
-        } else {
-            let history = History::new(scope, connection, target, &day, &all_bars, first_of_day)?;
-            let prices = history.prices(price_scale);
-            let mut take = |rule_id, hits: Vec<Hit>| {
-                matches.extend(hits.iter().map(|hit| {
-                    scan_match(
-                        scope.plan,
-                        target,
-                        rule_id,
-                        hit,
-                        history.bars,
-                        price_scale,
-                        size_scale,
-                    )
-                }))
-            };
-            if !scope.plan.candles.is_empty() {
-                let candles = Candles::new(&prices);
+    let mut readable = BTreeMap::new();
+    for bars in histories {
+        if !unreadable.contains_key(&bars) {
+            let from_us = history_from_us(bars, data_end_us);
+            let first = first_of_day
+                .saturating_sub(bars)
+                .max(all_bars.partition_point(|bar| bar.start_us < from_us));
+            let history = History::new(
+                scope,
+                connection,
+                target,
+                &day,
+                &all_bars,
+                first..first_of_day,
+                price_scale,
+            )?;
+            readable.insert(bars, history);
+        }
+    }
+    // The history of a rule, or what is said when it could not be read.
+    let history_of = |bars: usize| readable.get(&bars).ok_or_else(|| unreadable[&bars].clone());
+    let mut note = |name: &RuleName, message| notes.push(name.clone().note(target, message));
+    let mut take = |name: &RuleName, history: &History<'_>, hits: Vec<Hit>| {
+        matches.extend(hits.iter().map(|hit| {
+            scan_match(
+                scope.plan,
+                target,
+                name,
+                hit,
+                history.bars,
+                price_scale,
+                size_scale,
+            )
+        }))
+    };
+    if !scope.plan.candles.is_empty() {
+        // One note for all patterns: what is missing is the same for each.
+        let all_candles = RuleName::from(CANDLES_NOTE_ID);
+        match history_of(HISTORY_BARS) {
+            Ok(history) => {
+                let candles = Candles::new(&history.prices);
                 let judged = history.judged(CANDLE_BARS_BEFORE);
                 for &candle in &scope.plan.candles {
-                    take(candle, candles.hits(candle, judged.clone()));
+                    let hits = candles.hits(candle, judged.clone());
+                    take(&RuleName::from(candle), history, hits);
                 }
-                // One note for all patterns: what is missing is the same for each.
                 if let Some(message) = history.too_few(CANDLE_BARS_BEFORE) {
-                    note(CANDLES_NOTE_ID, message);
+                    note(&all_candles, message);
                 }
             }
-            if !scope.plan.signals.is_empty() {
-                let signals = Signals::new(&prices);
+            Err(message) => note(&all_candles, message),
+        }
+    }
+    if !scope.plan.signals.is_empty() {
+        match history_of(HISTORY_BARS) {
+            Ok(history) => {
+                let signals = Signals::new(&history.prices);
                 for &signal in &scope.plan.signals {
+                    let name = RuleName::from(signal.id());
                     let judged = history.judged(signal.bars_before());
-                    take(signal.id(), signals.hits(signal, judged, price_scale));
+                    take(&name, history, signals.hits(signal, judged, price_scale));
                     if let Some(message) = history.too_few(signal.bars_before()) {
-                        note(signal.id(), message);
+                        note(&name, message);
                     }
                 }
             }
+            Err(message) => {
+                for signal in &scope.plan.signals {
+                    note(&RuleName::from(signal.id()), message.clone());
+                }
+            }
+        }
+    }
+    for rule in &scope.plan.own {
+        let name = RuleName::from(rule);
+        match history_of(history_bars(rule)) {
+            Ok(history) => {
+                let judged = history.judged(rule.bars_before());
+                take(
+                    &name,
+                    history,
+                    rule.hits(&history.prices, judged, price_scale),
+                );
+                if let Some(message) = history.too_few(rule.bars_before()) {
+                    note(&name, message);
+                }
+            }
+            Err(message) => note(&name, message),
         }
     }
     Ok(Outcome::Judged {
@@ -776,10 +916,13 @@ fn scan_symbol(
     })
 }
 
-/// The bars that candles and signals look at: the last ones before the scanned
-/// day, and the closed ones of the day.
+/// The bars that candles, signals and own rules look at: the last ones before
+/// the scanned day, and the closed ones of the day.
 struct History<'a> {
     bars: &'a [IntradayHistoryBar],
+    /// The same bars with prices as decimals, the way a chart gets them. On a
+    /// border case whole numbers can give another answer than the chart.
+    prices: Vec<NativeBar>,
     /// The place of the day's first bar.
     day_start: usize,
     /// The date of a split or bonus. Bars from before it are left out: their
@@ -788,14 +931,16 @@ struct History<'a> {
 }
 
 impl<'a> History<'a> {
-    /// `bars` are in time order, and those from `first_of_day` on are of the day.
+    /// `bars` are in time order. `before` are the ones to look at from before
+    /// the day, and those after them are of the day.
     fn new(
         scope: &Scope<'_>,
         connection: &Connection,
         target: &IntradayScanTarget,
         day: &TradingDay,
         bars: &'a [IntradayHistoryBar],
-        first_of_day: usize,
+        before: Range<usize>,
+        price_scale: f64,
     ) -> Result<History<'a>, String> {
         let clock = scope
             .clocks
@@ -804,7 +949,7 @@ impl<'a> History<'a> {
         let day_of = |bar: &IntradayHistoryBar| {
             trading_day(&clock.settings, clock.pc_utc_offset_minutes, bar.start_us)
         };
-        let mut from = first_of_day.saturating_sub(HISTORY_BARS);
+        let (mut from, first_of_day) = (before.start, before.end);
         let mut price_change = None;
         if scope.has_actions && from < first_of_day {
             price_change = price_change_between(connection, target, &day_of(&bars[from])?, day)?;
@@ -814,21 +959,12 @@ impl<'a> History<'a> {
                 from += 1;
             }
         }
-        Ok(History {
-            bars: &bars[from..],
-            day_start: first_of_day - from,
-            price_change,
-        })
-    }
-
-    /// The bars with prices as decimals, the way a chart gets them. On a border
-    /// case whole numbers can give another answer than the chart.
-    fn prices(&self, price_scale: f64) -> Vec<NativeBar> {
+        let bars = &bars[from..];
         let price = |units: i64| units as f64 / price_scale;
-        self.bars
+        let prices = bars
             .iter()
             .map(|bar| NativeBar {
-                // Candles and signals look at the order of the bars, not at dates.
+                // Only the order of the bars counts here, not their dates.
                 date: 0,
                 open: price(bar.open),
                 high: price(bar.high),
@@ -838,7 +974,13 @@ impl<'a> History<'a> {
                 volume: bar.volume as f64,
                 open_interest: 0.0,
             })
-            .collect()
+            .collect();
+        Ok(History {
+            bars,
+            prices,
+            day_start: first_of_day - from,
+            price_change,
+        })
     }
 
     /// The bars of the day that have at least `needed` bars before them.
@@ -852,7 +994,9 @@ impl<'a> History<'a> {
         if judged.start == self.day_start {
             return None;
         }
-        let mut message = if judged.is_empty() {
+        let mut message = if needed == 1 {
+            "The first bar of the day has no bar before it.".to_string()
+        } else if judged.is_empty() {
             format!("No bar of the day has {needed} bars before it.")
         } else {
             format!("The first bars of the day have fewer than {needed} bars before them.")
@@ -869,7 +1013,7 @@ impl<'a> History<'a> {
 fn scan_match(
     plan: &Plan,
     target: &IntradayScanTarget,
-    rule_id: &'static str,
+    name: &RuleName,
     hit: &Hit,
     bars: &[IntradayHistoryBar],
     price_scale: f64,
@@ -879,7 +1023,8 @@ fn scan_match(
     IntradayScanMatch {
         exchange: target.exchange.clone(),
         symbol: target.symbol.clone(),
-        rule_id,
+        rule_id: name.id.clone(),
+        rule_label: name.label.clone(),
         direction: hit.direction.as_str(),
         time_frame: plan.time_frame_text.clone(),
         bar_start_us: bar.start_us,
@@ -995,6 +1140,7 @@ fn build_report(
                 exchange: target.exchange.clone(),
                 symbol: target.symbol.clone(),
                 rule_id: None,
+                rule_label: None,
                 message,
             }),
             Some(Outcome::Judged {
@@ -1026,7 +1172,7 @@ fn build_report(
     }
     // Targets are in exchange and symbol order and the sort is stable, so equal
     // times stay in that order, and rules in the order they were asked for, with
-    // the candle patterns and then the signals last.
+    // the candle patterns, the signals and then the own rules last.
     report
         .matches
         .sort_by_key(|found| Reverse(found.bar_end_us));

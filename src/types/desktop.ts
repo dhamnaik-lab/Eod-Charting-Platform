@@ -485,14 +485,34 @@ export interface IntradayScanTarget {
 /** Minutes or hours in the one form the app saves, from `1m` to `4h`: `60m` is `1h`. */
 export type IntradayScanTimeFrame = `${number}m` | `${number}h`;
 
+/** Scanner part 7c: what an own signal rule compares. */
+export type IntradayOwnRuleSide =
+  | { kind: 'constant'; value: number }
+  | { kind: 'ohlc'; source: IntradayOwnRuleSource }
+  | { kind: 'ema' | 'sma' | 'rsi'; period: number; source: IntradayOwnRuleSource };
+
+export type IntradayOwnRuleSource = 'close' | 'open' | 'high' | 'low' | 'hl2' | 'hlc3' | 'ohlc4';
+
+/** One of the user's own signal rules, with all that is needed to judge it. */
+export interface IntradayOwnRule {
+  /** `own:` and the id the rule was saved under. */
+  id: string;
+  label: string;
+  conditionType: 'crosses_above' | 'crosses_below' | 'greater_than' | 'less_than';
+  seriesA: IntradayOwnRuleSide;
+  seriesB: IntradayOwnRuleSide;
+}
+
 /** Scanner phase 7: which intraday rules to look for, and where. */
 export interface IntradayScanInput {
   version: 1;
   timeFrame: IntradayScanTimeFrame;
   /** Left out: every symbol with stored intraday data. A live scan covers the feed's symbols instead. */
   targets?: IntradayScanTarget[];
-  /** Intraday rules, candle patterns and signals, by their ids. */
+  /** Intraday rules, candle patterns, signals and own signal rules, by their ids. */
   rules: string[];
+  /** What the own rules among them are. Left out when none is chosen. */
+  ownRules?: IntradayOwnRule[];
   openingRangeMinutes: number;
   /** 200 means twice the average. */
   volumeFactorPercent: number;
@@ -504,6 +524,8 @@ export interface IntradayScanInput {
 /** One closed bar of one symbol that fulfils one rule. */
 export interface IntradayScanMatch extends IntradayScanTarget {
   ruleId: string;
+  /** Only of an own signal rule: its name when the scan was started. */
+  ruleLabel?: string;
   direction: 'bullish' | 'bearish' | 'neutral';
   timeFrame: IntradayScanTimeFrame;
   /** The bar in UTC microseconds: start inclusive, end exclusive. */
@@ -529,6 +551,8 @@ export interface IntradayScanSkip extends IntradayScanTarget {
 export interface IntradayScanNote extends IntradayScanTarget {
   /** Null when the whole symbol could not be read. */
   ruleId: string | null;
+  /** Only of an own signal rule: its name when the scan was started. */
+  ruleLabel?: string;
   message: string;
 }
 

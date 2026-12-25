@@ -7,6 +7,7 @@
 // from the live scan are the third view, see IntradayAlertsPanel.tsx.
 
 import React, { useEffect, useMemo, useReducer, useState } from 'react';
+import { shallow } from 'zustand/shallow';
 import { IntradayAlertsPanel } from '@/components/IntradayAlertsPanel';
 import { IntradayRuleChoice } from '@/components/IntradayRuleChoice';
 import {
@@ -84,6 +85,8 @@ import {
   type IntradayScanStore,
   type LiveRowState,
 } from '@/features/scanner/intradayScanStore';
+import { ownIntradayRules, type OwnIntradayRule } from '@/features/scanner/ownSignalRules';
+import { openChartIndicators } from '@/features/signals/signalIndicators';
 import type { InstrumentKey, IntradayScanMatch, IntradayScanTimeFrame, Watchlist } from '@/platform';
 import { getDesktopApi } from '@/platform/desktop';
 import { getActiveChartTab, useChartStore } from '@/store/chartStore';
@@ -119,6 +122,10 @@ export function ScannerIntradaySection({ settings, onSettingsChange }: ScannerIn
   });
   const addToast = useChartStore((state) => state.addToast);
   const openIntradaySettings = useUiStore((state) => state.openIntradaySettingsDialog);
+  const signalRules = useUiStore((state) => state.signalRules);
+  // The store tells every move of the mouse on a chart. Only another indicator counts here.
+  const indicators = useChartStore(openChartIndicators, shallow);
+  const ownRules = useMemo(() => ownIntradayRules(signalRules, indicators), [signalRules, indicators]);
   const [message, setMessage] = useState<string | null>(null);
   // Bar times are written again when the market time zone is changed.
   const [, readSettingsAgain] = useReducer((count: number) => count + 1, 0);
@@ -132,8 +139,8 @@ export function ScannerIntradaySection({ settings, onSettingsChange }: ScannerIn
 
   const start = () => {
     if (!api) return;
-    const request = intradayScanInput(settings, { activeInstrument, watchlists: watchlists ?? [] });
-    setMessage(request.ok ? null : request.error);
+    const request = intradayScanInput(settings, { activeInstrument, watchlists: watchlists ?? [], ownRules });
+    setMessage(request.ok ? request.notScanned ?? null : request.error);
     if (!request.ok) return;
     void (settings.mode === 'live' ? startLiveScan : runStoredScan)(api, request.input, databasePath);
   };
@@ -148,7 +155,7 @@ export function ScannerIntradaySection({ settings, onSettingsChange }: ScannerIn
       const result = await showIntradayMatch(match);
       if (result.status === 'shown') {
         const offset = intradaySettingsForExchange(match.exchange).marketUtcOffsetMinutes;
-        setMessage(`Showing ${intradayRuleLabel(match.ruleId)} on ${name}, ${match.timeFrame} bar ${intradayBarText(match, offset)}.`);
+        setMessage(`Showing ${intradayRuleLabel(match.ruleId, match.ruleLabel)} on ${name}, ${match.timeFrame} bar ${intradayBarText(match, offset)}.`);
       }
       if (result.status === 'failed') setMessage(`${name}: ${result.message}`);
       // Something else was opened meanwhile, and its own message stays.
@@ -170,6 +177,7 @@ export function ScannerIntradaySection({ settings, onSettingsChange }: ScannerIn
       }}
       databasePath={databasePath}
       watchlists={watchlists ?? []}
+      ownRules={ownRules}
       activeInstrument={activeInstrument}
       message={message}
       marketOffsetOf={marketOffsetOf}
@@ -192,6 +200,7 @@ export function ScannerIntradaySection({ settings, onSettingsChange }: ScannerIn
           live={scan.live}
           databasePath={databasePath}
           watchlists={watchlists ?? []}
+          ownRules={ownRules}
           marketOffsetOf={marketOffsetOf}
           onChange={(part) => void changeIntradayAlertSettings(part)}
           onClear={() => void clearIntradayAlerts()}
@@ -208,6 +217,8 @@ export interface IntradayScanPanelProps {
   onSettingsChange: (settings: IntradayScanSettings) => void;
   databasePath: string | null;
   watchlists: readonly Watchlist[];
+  /** The rules of the Signals window. */
+  ownRules: readonly OwnIntradayRule[];
   activeInstrument: InstrumentKey | null;
   message: string | null;
   /** The market time zone of an exchange name, in minutes ahead of UTC. */
@@ -229,6 +240,7 @@ export function IntradayScanPanel({
   onSettingsChange,
   databasePath,
   watchlists,
+  ownRules,
   activeInstrument,
   message,
   marketOffsetOf,
@@ -385,7 +397,13 @@ export function IntradayScanPanel({
             ))}
           </div>
         ) : null}
-        <IntradayRuleChoice label="Rules" chosen={settings.rules} disabled={busy} onChange={(rules) => change({ rules })} />
+        <IntradayRuleChoice
+          label="Rules"
+          chosen={settings.rules}
+          ownRules={ownRules}
+          disabled={busy}
+          onChange={(rules) => change({ rules })}
+        />
         {isLive ? (
           <>
             <div style={rowStyle}>
@@ -607,7 +625,7 @@ function IntradayResults({
                     {zone === null ? ` ${sharedTimeZoneText([match.exchange], marketOffsetOf)}` : ''}
                   </td>
                   <td style={tdStyle}>{match.exchange}:{match.symbol}</td>
-                  <td style={tdStyle}>{intradayRuleLabel(match.ruleId)}</td>
+                  <td style={tdStyle}>{intradayRuleLabel(match.ruleId, match.ruleLabel)}</td>
                   <td
                     style={numberStyle}
                     title={match.spikeFiltered ? 'The spike filter left a trade out of this bar.' : undefined}

@@ -34,6 +34,7 @@ import {
 } from '@/engine/DrawingCapabilities';
 import { INDICATOR_CATALOG } from '@/indicators/catalog';
 import { SignalSettingsDialog } from '@/components/SignalSettingsDialog';
+import { openChartIndicators } from '@/features/signals/signalIndicators';
 import { saveSignalRules } from '@/features/signals/signalRules';
 import {
   DEFAULT_RENKO_SETTINGS,
@@ -2435,7 +2436,7 @@ export function ChartCanvas({
             rules={signalRules}
             allIndicators={overlays}
             onSaveRules={(rules) => {
-              saveSignalRules(rules).catch((error) => {
+              saveSignalRules(rules, openChartIndicators(useChartStore.getState())).catch((error) => {
                 addToast(
                   `The signal rules work until the app closes, but could not be saved. ${error instanceof Error ? error.message : ''}`.trim(),
                   'error',

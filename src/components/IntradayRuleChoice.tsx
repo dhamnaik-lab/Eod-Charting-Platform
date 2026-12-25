@@ -1,6 +1,7 @@
 // Which rules a scan of intraday bars looks for, or which of them give alerts
 // (scanner roadmap, part 7c). The nine intraday rules are always in sight. The
-// candle patterns and the signals lie in groups that start closed.
+// candle patterns and the signals lie in groups that start closed. The user's
+// own rules from the Signals window stand below the ready-made signals.
 
 import type { ReactNode } from 'react';
 import {
@@ -22,6 +23,7 @@ import {
   knownIntradayRules,
   type IntradayRuleInfo,
 } from '@/features/scanner/intradayScan';
+import type { OwnIntradayRule } from '@/features/scanner/ownSignalRules';
 
 const CANDLE_GROUPS: ReadonlyArray<{ category: PatternCategory; title: string }> = [
   { category: 'single', title: 'One candle' },
@@ -33,6 +35,8 @@ export interface IntradayRuleChoiceProps {
   /** What the choice is for, for a screen reader. */
   label: string;
   chosen: readonly string[];
+  /** The rules of the Signals window. */
+  ownRules: readonly OwnIntradayRule[];
   disabled?: boolean;
   onChange: (rules: string[]) => void;
 }
@@ -42,13 +46,14 @@ export function withIntradayRule(chosen: readonly string[], ruleId: string, on: 
   return knownIntradayRules(on ? [...chosen, ruleId] : chosen.filter((id) => id !== ruleId));
 }
 
-export function IntradayRuleChoice({ label, chosen, disabled = false, onChange }: IntradayRuleChoiceProps) {
-  const check = (rule: IntradayRuleInfo, note = '') => (
-    <label key={rule.id} style={checkStyle} title={rule.hint}>
+export function IntradayRuleChoice({ label, chosen, ownRules, disabled = false, onChange }: IntradayRuleChoiceProps) {
+  const check = (rule: IntradayRuleInfo, note = '', refused = false) => (
+    <label key={rule.id} style={refused ? { ...checkStyle, ...dimStyle } : checkStyle} title={rule.hint}>
       <input
         type="checkbox"
         checked={chosen.includes(rule.id)}
-        disabled={disabled}
+        // One that was chosen before it could no longer be scanned can still be switched off.
+        disabled={disabled || (refused && !chosen.includes(rule.id))}
         onChange={(event) => onChange(withIntradayRule(chosen, rule.id, event.target.checked))}
       />
       {rule.label}
@@ -98,11 +103,25 @@ export function IntradayRuleChoice({ label, chosen, disabled = false, onChange }
       )}
       {group(
         'Signals',
-        'The ready-made signals of the Daily Scan, on the bars of this time frame.',
-        INTRADAY_SIGNAL_RULES,
-        <div style={allChecksStyle} role="group" aria-label={`${label}: Signals`}>
-          {INTRADAY_SIGNAL_RULES.map((rule) => check(rule))}
-        </div>,
+        'The ready-made signals of the Daily Scan and your own rules, on the bars of this time frame.',
+        [...INTRADAY_SIGNAL_RULES, ...ownRules],
+        <>
+          <div style={allChecksStyle} role="group" aria-label={`${label}: Signals`}>
+            {INTRADAY_SIGNAL_RULES.map((rule) => check(rule))}
+          </div>
+          <div>
+            <div style={dimStyle}>
+              {ownRules.length > 0
+                ? 'Own rules, from the Signals window'
+                : 'Own rules: none yet. Make them with Signals in the toolbar.'}
+            </div>
+            <div style={allChecksStyle} role="group" aria-label={`${label}: Own rules`}>
+              {ownRules.map((rule) => (rule.refusal === null
+                ? check(rule)
+                : check(rule, `(cannot be scanned: ${rule.refusal})`, true)))}
+            </div>
+          </div>
+        </>,
       )}
     </>
   );

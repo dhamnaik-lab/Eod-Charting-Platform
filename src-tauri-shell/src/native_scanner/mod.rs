@@ -19,7 +19,7 @@ pub mod bar_alerts;
 pub mod candlestick_patterns;
 pub mod chart_patterns;
 pub mod core_results;
-mod custom_signals;
+pub(crate) mod custom_signals;
 pub mod database_source;
 pub mod ipc;
 pub mod job;
