@@ -1,11 +1,11 @@
 ## Scanner: sort, CSV export and a summary line for the results — 25 December 2026 IST
 
-- **Resume point:** step 6a, first of two parts, on the branch `claude/scanner-6a-sort-csv-summary`, from `main @ 6efababe`, not committed when this was written. Full details: [change record](docs/changes/2026-12-25_IST_SCN_RESULTS_SORT_CSV_SUMMARY.md) and [plan](docs/plans/2026-12-24_IST_SCANNER_REMAINING_WORK_PLAN.md).
+- **Resume point:** step 6a, first of two parts, on the branch `claude/scanner-6a-sort-csv-summary`, from `main @ 6efababe`, in [PR #384](https://github.com/dhamnaik-lab/Eod-Charting-Platform/pull/384), not merged when this was written. Full details: [change record](docs/changes/2026-12-25_IST_SCN_RESULTS_SORT_CSV_SUMMARY.md) and [plan](docs/plans/2026-12-24_IST_SCANNER_REMAINING_WORK_PLAN.md).
 - **Changed:** the Results list can be sorted, with one order for the table, the cards and the export. "Export CSV" saves the shown rows to the Downloads folder. A summary line stands at the top of Results. The priority badge, filter and sort are removed.
 - **Affected paths:** new `src/features/scanner/resultSort.ts` and `resultsCsv.ts` with their test; `src/components/ScannerWindow.tsx`.
 - **Checks:** renderer typecheck PASS; whole renderer suite 4,382 passed, 1 skipped, 13 of them new. No Rust changed. Not tested in the application.
 - **Backup (in the worktree `.claude/worktrees/scanner-5a-fast-update-9d0a35/backups`):** `pre_opencode_changes_20261225_200039_scanner_6a_sort_csv_summary`.
-- **Remaining:** commit and pull request on the owner's word, a rebuild by the owner, and the six checks in the change record. Then part two: price and turnover filters, and hiding symbols that are on a watchlist.
+- **Remaining:** merge [PR #384](https://github.com/dhamnaik-lab/Eod-Charting-Platform/pull/384) on the owner's word, a rebuild by the owner, and the six checks in the change record. Then part two: price and turnover filters, and hiding symbols that are on a watchlist.
 
 ## Prices: the Raw switch lasts for the session, and formula scans read adjusted prices — 25 December 2026 IST
 

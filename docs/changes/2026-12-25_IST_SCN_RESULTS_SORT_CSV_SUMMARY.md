@@ -1,6 +1,6 @@
 # Scanner: sort, CSV export and a summary line for the results — 25 December 2026 IST
 
-Step 6a, first of two parts, of the [plan](../plans/2026-12-24_IST_SCANNER_REMAINING_WORK_PLAN.md). On the branch `claude/scanner-6a-sort-csv-summary`, from `main @ 6efababe`, not committed when this was written. The owner approved the design on 25 December 2026. TypeScript only. Not tested in the application.
+Step 6a, first of two parts, of the [plan](../plans/2026-12-24_IST_SCANNER_REMAINING_WORK_PLAN.md). On the branch `claude/scanner-6a-sort-csv-summary`, from `main @ 6efababe`, in [PR #384](https://github.com/dhamnaik-lab/Eod-Charting-Platform/pull/384), not merged when this was written. The owner approved the design on 25 December 2026. TypeScript only. Not tested in the application.
 
 ## What changed
 

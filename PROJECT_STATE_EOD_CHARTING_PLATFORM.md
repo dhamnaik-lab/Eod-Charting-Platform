@@ -1,6 +1,6 @@
 # Project state — source snapshot audit baseline
 
-> **25 December 2026 IST — Scanner: sort, CSV export and a summary line for the results (branch `claude/scanner-6a-sort-csv-summary`, not committed when this was written; not tested in the application).** The Results list has one sort for the table, the cards and the export, an "Export CSV" button and a summary line. The priority badge is removed ([change record](docs/changes/2026-12-25_IST_SCN_RESULTS_SORT_CSV_SUMMARY.md)).
+> **25 December 2026 IST — Scanner: sort, CSV export and a summary line for the results (pull request open, PR #384; not tested in the application).** The Results list has one sort for the table, the cards and the export, an "Export CSV" button and a summary line. The priority badge is removed ([change record](docs/changes/2026-12-25_IST_SCN_RESULTS_SORT_CSV_SUMMARY.md)).
 
 > **25 December 2026 IST — Scanner: progress that moves and step times (merged on `main @ e0fba49e`, PR #381; not tested in the application).** The count moves while the Rust scan runs, and a line shows the time for reading, rules, scoring and alerts. A scan now uses 4 workers, at most half of the logical processors, after a measurement on a database copy ([change record](docs/changes/2026-12-25_IST_SCN_PROGRESS_AND_STEP_TIMES.md)).
 
