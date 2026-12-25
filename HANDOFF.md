@@ -11,6 +11,15 @@
 - **Backups (in the worktree `.claude/worktrees/eod-charting-review-a3a4ec/backups`):** `pre_opencode_changes_20261225_205748_backtester_plan_links` and `pre_opencode_changes_20261225_210401_backtester_decisions_d1_d8`.
 - **Remaining:** phase B1, the engine in Rust, as a task of its own on a new branch from `main`, with the task prompt of section 0 of the plan. Each phase begins only on the owner's word. D9, the order in which further indicators are added to the engine, is needed before phase B7.
 
+## Missing buttons and wrong labels (UX-05) — 25 December 2026 IST
+
+- **Resume point:** on the branch `claude/missing-buttons-labels`, on top of PR #388 to #391, to be merged first and in that order, as a draft pull request, not merged when this was written. Full details: [change record](docs/changes/2026-12-25_IST_MISSING_BUTTONS_AND_LABELS.md).
+- **Changed:** "Import data" on an empty intraday chart and in the time frame menu, "New database" in Getting Started, "Scanner" in the toolbar. Adj and Chart Patterns are dimmed on intraday charts, with the reason. Candlestick Patterns counts the bars on the chart. FAQ, Getting Started and What's New cover intraday, replay and live scans.
+- **Affected paths:** `src/components/` (`Toolbar`, `ChartCanvas`, `FeedbackStates`, `ChartTimeFrameMenu`, `ChartHeader`, `OnboardingChecklist`, `FAQDialog`), `src/features/app/whatsNew.ts`, `src/features/charts/chartIntradayBarsService.ts` and `intradayChartToolRules.ts`.
+- **Checks:** left to the Renderer CI of the pull request. No Rust changed. Not tested in the application.
+- **Backup:** none under `backups/`; written in a fresh clone.
+- **Remaining:** the owner's rebuild and the eight Windows checks of the change record.
+
 ## Time frames on tabs, tiles, the Chart menu and Ctrl+K (UX-04) — 25 December 2026 IST
 
 - **Resume point:** on the branch `claude/time-frame-on-tabs`, on top of PR #388, #389 and #390, to be merged first and in that order, as a draft pull request, not merged when this was written. Full details: [change record](docs/changes/2026-12-25_IST_TIME_FRAME_VISIBLE.md).

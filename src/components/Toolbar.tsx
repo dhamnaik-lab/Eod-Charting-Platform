@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import type { ChartType, OHLCBar } from '@/engine/types';
 import { isIntradayChartTimeframe } from '@/engine/chartTimeframeKind';
 import { adjustmentKinds } from '@/features/charts/adjustmentKinds';
-import { intradayAdjustmentTooltip } from '@/features/charts/intradayChartToolRules';
+import { INTRADAY_CHART_PATTERNS_NOTE, intradayAdjustmentTooltip } from '@/features/charts/intradayChartToolRules';
 import type { LayoutMode } from '@/store/chartStoreTypes';
 import { getDesktopApi } from '@/platform';
 import { getActiveChartTab, useChartStore } from '@/store/chartStore';
@@ -99,6 +99,7 @@ export function Toolbar() {
   const autoChartPatternsEnabled = useUiStore((state) => Boolean(state.autoChartPatternsEnabled));
   const setAutoChartPatternsEnabled = useUiStore((state) => state.setAutoChartPatternsEnabled);
   const openAlertManager = useUiStore((state) => state.openAlertManager);
+  const openScannerWindow = useUiStore((state) => state.openScannerWindow);
   const openSignalSettingsDialog = useUiStore((state) => state.openSignalSettingsDialog);
   const openIndicatorPicker = useUiStore((state) => state.openIndicatorPicker);
   const setCommandPaletteOpen = useUiStore((state) => state.setCommandPaletteOpen);
@@ -164,6 +165,9 @@ export function Toolbar() {
           )))
   );
   const isChartPatternActive = autoChartPatternsEnabled || hasChartPatternDrawings;
+  const isIntradayChart = activeTab != null && isIntradayChartTimeframe(activeTab.timeframe);
+  // UX-05: nothing to scan on an intraday chart. Turning auto-recognize or drawn patterns off still works.
+  const chartPatternsNeedDailyChart = isIntradayChart && !isChartPatternActive;
 
   const activeTabId = activeTab?.id ?? null;
   const activeInstrumentExchange = activeTab?.instrument?.exchange ?? null;
@@ -806,7 +810,8 @@ export function Toolbar() {
       return;
     }
 
-    if (activeTab.rawBars.length < 5) {
+    // UX-05: the bars on the chart count. rawBars are the daily ones, also on an intraday chart.
+    if (activeTab.displayBars.length < 5) {
       addToast('Candlestick-pattern scan needs more loaded bars on the active chart.', 'warning', 'Chart');
       return;
     }
@@ -878,8 +883,8 @@ export function Toolbar() {
               setAdjustedMode(next);
             }}
             aria-pressed={adjustedMode}
-            style={adjustedMode ? activeActionButtonStyle : actionButtonStyle}
-            title={activeTab && isIntradayChartTimeframe(activeTab.timeframe)
+            style={isIntradayChart ? dimmedActionButtonStyle : adjustedMode ? activeActionButtonStyle : actionButtonStyle}
+            title={isIntradayChart
               // IEOD-01 I7: intraday prices are shown as imported (decision D7).
               ? intradayAdjustmentTooltip(adjustedMode)
               : activeTab?.instrument && activeTab.loadedAdjusted !== adjustedMode
@@ -897,6 +902,14 @@ export function Toolbar() {
             title="Search and add indicators"
           >
             Indicators
+          </button>
+          <button
+            type="button"
+            onClick={() => openScannerWindow()}
+            style={{ ...actionButtonStyle, minWidth: 60 }}
+            title="Open the Scanner"
+          >
+            Scanner
           </button>
           <button
             type="button"
@@ -930,10 +943,16 @@ export function Toolbar() {
               void handleRunChartPatternScan();
             }}
             aria-pressed={isChartPatternActive}
-            disabled={chartPatternScanRunning}
-            style={{ ...(isChartPatternActive ? activeActionButtonStyle : actionButtonStyle), minWidth: 104, opacity: chartPatternScanRunning ? 0.65 : 1 }}
+            disabled={chartPatternScanRunning || chartPatternsNeedDailyChart}
+            style={{
+              ...(isChartPatternActive ? activeActionButtonStyle : chartPatternsNeedDailyChart ? dimmedActionButtonStyle : actionButtonStyle),
+              minWidth: 104,
+              ...(chartPatternScanRunning ? { opacity: 0.65 } : {}),
+            }}
             title={
-              autoChartPatternsEnabled
+              chartPatternsNeedDailyChart
+                ? INTRADAY_CHART_PATTERNS_NOTE
+                : autoChartPatternsEnabled
                 ? 'Auto Chart Patterns ON (updates on symbol/timeframe change). Click to turn off.'
                 : isChartPatternActive
                   ? 'Remove chart patterns from chart'
@@ -942,6 +961,7 @@ export function Toolbar() {
           >
             {chartPatternScanRunning ? 'Scanning...' : 'Chart Patterns'}
           </button>
+          {chartPatternsNeedDailyChart ? <div style={toolbarMenuNoteStyle}>{INTRADAY_CHART_PATTERNS_NOTE}</div> : null}
           <button
             type="button"
             onClick={() => {
@@ -1393,6 +1413,16 @@ const actionButtonStyle: React.CSSProperties = {
   display: 'inline-flex',
   alignItems: 'center',
   justifyContent: 'center',
+};
+
+/** A tool that does nothing on the chart shown. */
+const dimmedActionButtonStyle: React.CSSProperties = { ...actionButtonStyle, opacity: 0.55 };
+
+const toolbarMenuNoteStyle: React.CSSProperties = {
+  padding: '0 8px 4px',
+  color: 'var(--text-dim)',
+  fontSize: 11,
+  lineHeight: 1.35,
 };
 
 const activeActionButtonStyle: React.CSSProperties = {

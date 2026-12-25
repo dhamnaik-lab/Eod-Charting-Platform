@@ -6,7 +6,7 @@
  * sees the popover once. All logic here is pure so it can be tested in the node environment.
  */
 
-export const WHATS_NEW_RELEASE_ID = 'smooth-ui-phase2-2026-12';
+export const WHATS_NEW_RELEASE_ID = 'intraday-2026-12';
 
 export interface WhatsNewSection {
   title: string;
@@ -14,6 +14,14 @@ export interface WhatsNewSection {
 }
 
 export const WHATS_NEW_HIGHLIGHTS: readonly WhatsNewSection[] = [
+  {
+    title: 'Intraday charts, replay and live scans',
+    items: [
+      'Import ticks or 1-minute bars (File > Import Data) and pick any time frame above the chart.',
+      'Tabs and tiles show their time frame, and a label says whether prices are live, replayed or stored.',
+      'Replay a stored day of ticks (File > Intraday Settings) and scan it while it runs (Scanner > Intraday > Live).',
+    ],
+  },
   {
     title: 'Faster to find things',
     items: [
@@ -62,6 +70,8 @@ export interface OnboardingStepDefinition {
   actionLabel: string;
   /** Existing menu command id run by the step button. */
   command: string;
+  /** A second way to do the step. */
+  secondAction?: { label: string; command: string };
 }
 
 export const ONBOARDING_STEPS: readonly OnboardingStepDefinition[] = [
@@ -71,11 +81,12 @@ export const ONBOARDING_STEPS: readonly OnboardingStepDefinition[] = [
     description: 'Open an existing database folder or create a new one.',
     actionLabel: 'Open database',
     command: 'menu:openDatabaseInteractive',
+    secondAction: { label: 'New database', command: 'menu:createDatabaseInteractive' },
   },
   {
     id: 'update-data',
     label: 'Update data',
-    description: 'Download NSE/BSE Bhavcopy end-of-day quotes.',
+    description: 'Download NSE/BSE Bhavcopy end-of-day quotes. For intraday charts, use File > Import Data.',
     actionLabel: 'Bhavcopy update',
     command: 'menu:openBhavcopyWindow',
   },
@@ -92,7 +103,7 @@ export const ONBOARDING_STEPS: readonly OnboardingStepDefinition[] = [
 const IMPORT_DATA_STEP: OnboardingStepDefinition = {
   id: 'update-data',
   label: 'Add data',
-  description: 'Import price data from your files.',
+  description: 'Import daily bars, 1-minute bars or ticks from your files.',
   actionLabel: 'Import data',
   command: 'menu:importData',
 };

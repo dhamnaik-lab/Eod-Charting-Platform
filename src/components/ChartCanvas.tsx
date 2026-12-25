@@ -9,7 +9,7 @@ import {
   findCrosshairBarIndex,
 } from '@/features/charts/drawingTimeframeAnchorService';
 import { alertRefusalOnTimeframe } from '@/features/charts/intradayChartToolRules';
-import { intradayChartKey, intradayChartNotice } from '@/features/charts/chartIntradayBarsService';
+import { intradayChartKey, intradayChartNeedsImport, intradayChartNotice } from '@/features/charts/chartIntradayBarsService';
 import { IntradayChartNotesBar } from '@/components/IntradayChartNotes';
 import { ChartEngine, computeChartLayout, PRICE_AXIS_HEADER_HEIGHT, SHARED_AXIS_WIDTH } from '@/engine/ChartEngine';
 import {
@@ -63,6 +63,7 @@ import { getActiveChartTab, useChartStore } from '@/store/chartStore';
 import { useUiStore, type ScannerChartOverlay } from '@/store/uiStore';
 import { runAppCommand } from '@/features/app/appCommandDispatch';
 import { ChartEmptyState, ChartLoadingSkeleton } from './FeedbackStates';
+import { IntradayChartNotice } from './FeedbackStates';
 import { CrosshairDataPanel, type CrosshairDataPanelHandle } from './CrosshairDataPanel';
 import { getUiPreferences, useUiPreference } from '@/features/app/uiPreferences';
 import { registerDrawingActivity } from '@/features/charts/drawingActivity';
@@ -2229,9 +2230,10 @@ export function ChartCanvas({
           </div>
         ) : null}
         {intradayNotice ? (
-          <div style={intradayNoticeStyle} role="status">
-            {intradayNotice}
-          </div>
+          <IntradayChartNotice
+            text={intradayNotice}
+            {...(intradayChartNeedsImport(chartTab) ? { onImport: () => runAppCommand('menu:importData') } : {})}
+          />
         ) : null}
         {intradayNotesKey !== null && instrument ? (
           <IntradayChartNotesBar
@@ -3755,24 +3757,6 @@ const chartControlButtonStyle: React.CSSProperties = {
   cursor: 'pointer',
   fontSize: 9,
   fontWeight: 600,
-};
-
-const intradayNoticeStyle: React.CSSProperties = {
-  position: 'absolute',
-  left: '50%',
-  top: '42%',
-  transform: 'translate(-50%, -50%)',
-  maxWidth: '70%',
-  padding: '8px 12px',
-  border: '1px solid var(--border)',
-  borderRadius: 'var(--panel-radius)',
-  background: 'var(--bg2)',
-  color: 'var(--text-dim)',
-  fontSize: 12,
-  lineHeight: 1.4,
-  textAlign: 'center',
-  pointerEvents: 'none',
-  zIndex: 5,
 };
 
 const dropHintStyle: React.CSSProperties = {

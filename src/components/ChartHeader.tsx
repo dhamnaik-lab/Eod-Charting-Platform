@@ -271,6 +271,10 @@ export function ChartHeader({ inline = false }: ChartHeaderProps) {
                 onRemoveCustom={(timeframe) =>
                   updatePreferences((current) => removeCustomChartTimeframe(current, timeframe))
                 }
+                onOpenImportData={() => {
+                  setMenuOpen(false);
+                  useUiStore.getState().openImportDataDialog();
+                }}
                 priceStep={priceStep}
                 onSavePriceStep={savePriceStep}
                 onOpenIntradaySettings={() => {

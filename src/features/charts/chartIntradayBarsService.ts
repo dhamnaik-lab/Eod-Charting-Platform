@@ -482,6 +482,16 @@ export function intradayChartNotice(
   return intraday.message ?? emptyIntradayMessage(tab.instrument.symbol, tab.timeframe, intraday.finestTimeFrame);
 }
 
+/** True when an import can fill the empty chart: the symbol has no intraday data, or no ticks for a chart built from trades. */
+export function intradayChartNeedsImport(
+  tab: Pick<ChartTabState, 'instrument' | 'timeframe' | 'intraday'> | null | undefined,
+): boolean {
+  const intraday = tab?.intraday;
+  if (!tab || !intraday || intraday.status !== 'ready' || intradayChartNotice(tab) === null) return false;
+  if (intraday.finestTimeFrame === null) return true;
+  return intraday.finestTimeFrame !== '1t' && isTradeBuiltChartTimeframe(tab.timeframe);
+}
+
 interface IntradayControllerDeps {
   getApi: () => (Pick<DesktopApi, 'getIntradayHistory'> & Partial<Pick<DesktopApi, 'getEodData'>>) | null;
   getState: () => Pick<ChartStoreState, 'chartTabs'> & Partial<Pick<ChartStoreState, 'snapshot'>>;

@@ -8,6 +8,12 @@
   2. Then B2 (window and chart marks), B3 (watchlists, a whole exchange, baselines) and B4 (patterns as an entry source). B5 to B10 each need a short design and the owner's approval first.
   3. Before phase B7 the owner decides D9, the order in which further indicators are added to the engine.
 
+## Missing buttons and wrong labels (UX-05) — 25 December 2026 IST
+
+- **Completed:** the import, new database and Scanner buttons, the dimmed daily tools on intraday charts, the bar count of Candlestick Patterns and the help texts ([change record](docs/changes/2026-12-25_IST_MISSING_BUTTONS_AND_LABELS.md)), on the branch `claude/missing-buttons-labels`, on top of PR #388 to #391, not merged when this was written. Not tested in the application.
+- **Running:** nothing.
+- **Next:** merge PR #388, #389, #390, #391 and then this one, on the owner's word. Then a rebuild by the owner and the checks of the five change records.
+
 ## Time frames on tabs, tiles, the Chart menu and Ctrl+K (UX-04) — 25 December 2026 IST
 
 - **Completed:** the time frame on tabs and tiles, in Chart > Timeframe and in Ctrl+K ([change record](docs/changes/2026-12-25_IST_TIME_FRAME_VISIBLE.md)), on the branch `claude/time-frame-on-tabs`, on top of PR #388, #389 and #390, not merged when this was written. Not tested in the application.

@@ -48,7 +48,7 @@ export function FAQDialog() {
         <Section title="Getting Started">
           <Item
             question="What is EOD Chart?"
-            answer="A high-performance Technical Analysis platform for End-Of-Day (EOD) data, built with Tauri and React."
+            answer="A high-performance Technical Analysis platform for End-Of-Day (EOD) and intraday data, built with Tauri and React."
           />
           <Item
             question="How to create a database?"
@@ -87,6 +87,29 @@ export function FAQDialog() {
           <Item
             question="Indicators & Drawings"
             answer="Add Moving Averages, RSI, MACD, etc., via the Chart menu. Drawing tools like Trendlines and Fibonacci are also available."
+          />
+        </Section>
+
+        <Section title="Intraday, Replay & Live Scans">
+          <Item
+            question="How do I get intraday charts?"
+            answer="Import ticks or 1-minute bars with File > Import Data, then pick a time frame above the chart. Seconds, tick and range charts need ticks."
+          />
+          <Item
+            question="What do Live, Replay and Stored mean?"
+            answer="They say where the prices of a chart come from: a running feed, stored trades played again, or the database. The label is in the status bar and beside the symbol of an intraday chart."
+          />
+          <Item
+            question="How do I replay a day?"
+            answer="Open File > Intraday Settings, choose the exchange, symbols and day of stored ticks, and press Start replay. Save it under a name of its own to keep it apart from your data."
+          />
+          <Item
+            question="How do I scan while prices run?"
+            answer="Start a replay, then open Scanner > Intraday > Live and press Start live scan. It scans again after each save of the feed, about once a minute. The Alerts view beside it tells you about new matches."
+          />
+          <Item
+            question="Why are Adj and Chart Patterns dimmed?"
+            answer="They work on daily data. Intraday prices are shown as imported. Switch to D, W, M, Q or Y to use them. Candlestick patterns, indicators and drawings work on every time frame."
           />
         </Section>
 

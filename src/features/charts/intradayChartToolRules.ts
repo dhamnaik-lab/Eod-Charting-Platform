@@ -84,6 +84,9 @@ export function intradayAdjustmentTooltip(adjustedMode: boolean): string {
   return `${INTRADAY_ADJUSTMENT_NOTE} Click to turn it ${adjustedMode ? 'off' : 'on'} for those charts.`;
 }
 
+/** Why Chart Patterns is dimmed on an intraday chart. */
+export const INTRADAY_CHART_PATTERNS_NOTE = 'Chart patterns use daily data. Switch to D, W, M, Q or Y to scan.';
+
 export const INTRADAY_COMPARE_NOTE =
   'This chart is on an intraday time frame. Compare lines are drawn on D, W, M, Q and Y charts, so the line shows after you switch.';
 
