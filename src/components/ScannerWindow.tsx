@@ -191,6 +191,7 @@ import type { ChartPatternLifecycleStage } from '@/features/chartPatterns/types'
 import { isNativeCustomSignalSelection } from '@/features/scanner/nativeCustomSignals';
 import { DEFAULT_INTRADAY_SCAN_SETTINGS, normalizeIntradayScanSettings, type IntradayScanSettings } from '@/features/scanner/intradayScan';
 import { useIntradayScanStore } from '@/features/scanner/intradayScanStore';
+import { formatDuration, formatScanTimes, type ScanTimes } from '@/features/scanner/scanTimes';
 import { describeCalculatedPrices, groupScanWarnings } from '@/features/scanner/scanWarnings';
 import { readNativeScannerCapabilities } from '@/platform/nativeScannerBridge';
 import { ACTIVE_CUSTOM_SIGNAL_SCANNER_ID, selectScannableSignalRules } from '@/plugins/scanner/signalScanners';
@@ -370,6 +371,8 @@ export function ScannerWindow() {
   // SL-1: how many symbols a whole-exchange Daily Scan will cover, for the Scan label.
   const [dailyExchangeSymbolCount, setDailyExchangeSymbolCount] = useState<number | null>(null);
   const [dailyScanSummary, setDailyScanSummary] = useState<string | null>(null);
+  /** The time of each step of the last finished scan. */
+  const [scanTimes, setScanTimes] = useState('');
   const [patternStageAlertTransition, setPatternStageAlertTransition] =
     useState<EodAlertPatternTransition>('near_breakout_to_breakout');
   const [patternStatsActiveChartOnly, setPatternStatsActiveChartOnly] = useState(false);
@@ -1454,6 +1457,7 @@ export function ScannerWindow() {
     setResultPriceBasis(scanPriceBasis);
     setAlertTriggers([]);
     if (daily) setDailyScanSummary(null);
+    setScanTimes('');
     if (effectiveEvaluateHistory) {
       setRecentOnly(false);
       setRecencyFilter('all');
@@ -1640,6 +1644,7 @@ export function ScannerWindow() {
             })),
           );
         };
+      const backendStartedAt = Date.now();
       const output = useNativeBackend
         ? await runNativeOrTypeScriptScannerBatch(
             {
@@ -1649,6 +1654,8 @@ export function ScannerWindow() {
               getActiveDatabasePath: () =>
                 useChartStore.getState().snapshot?.activeDatabasePath ?? null,
               onProgress: ({ completed, total, symbol, exchange: targetExchange, resultCount }) => {
+                // Keep the cancellation message until the scan has stopped.
+                if (shouldCancel()) return;
                 setStatus(
                   formatScannerProgress({
                     completed,
@@ -1713,6 +1720,7 @@ export function ScannerWindow() {
         return;
       }
 
+      const scoringStartedAt = Date.now();
       let finalResults = output.results;
       let finalErrors = output.errors;
       let enrichmentCancelled = false;
@@ -1766,6 +1774,7 @@ export function ScannerWindow() {
         enrichmentCancelled = enrichment.cancelled;
       }
 
+      const scoringMs = Date.now() - scoringStartedAt;
       // ACP-10: save what was just scanned, then show it together with the reused results.
       let cacheStatus = cachePlan ? formatPatternScanCacheStatus(cachePlan) : '';
       if (cachePlan?.active) {
@@ -1786,10 +1795,12 @@ export function ScannerWindow() {
       }
 
       // Lines that start before the look-back are checked on their own symbol's older bars.
+      const alertsStartedAt = Date.now();
       const lineAlerts = await checkLineAlertsBeyondLookback(api, {
         ...scannerRequest,
         targets: output.cancelled ? [] : targets,
       });
+      const alertsMs = Date.now() - alertsStartedAt;
       const sessions = output.cancelled ? new Map<string, ExchangeSessions>() : await sessionsRead;
       const builtDaily = await builtDailyRead;
       const behind = describeScanData(targets, sessions, output.cancelled ? [] : builtDaily, runToDate);
@@ -1852,6 +1863,15 @@ export function ScannerWindow() {
       }
       if (sessions.size > 0 && checkedAlertRules.length > 0) {
         await updateAppSettings((latest) => recordCheckedAlerts(latest, checkedAlertRules, alertScope, sessions));
+      }
+      if (!output.cancelled && !enrichmentCancelled) {
+        setScanTimes(formatScanTimes({
+          totalMs: Date.now() - scanStartedAt,
+          scanMs: scoringStartedAt - backendStartedAt,
+          native: (output as { nativeTimes?: ScanTimes['native'] }).nativeTimes,
+          scoringMs,
+          alertsMs,
+        }));
       }
       if (daily) {
         // The Daily Scan always lands on the stage dashboard; alerts are announced, not opened.
@@ -1983,7 +2003,10 @@ export function ScannerWindow() {
           alertRules: pass.rules,
           signalRules: scanSignals.rules,
           shouldCancel,
-          onProgress: (progress: Parameters<typeof formatAlertProgress>[0]) => setStatus(formatAlertProgress(progress)),
+          onProgress: (progress: Parameters<typeof formatAlertProgress>[0]) => {
+            // Keep the cancellation message until the scan has stopped.
+            if (!shouldCancel()) setStatus(formatAlertProgress(progress));
+          },
         };
         const useNativeAlertBackend =
           nativeScannerEnabled && canRunAlertScanNatively(alertScannerIds, pass.rules, effectiveAlertLookbackBars);
@@ -2434,7 +2457,7 @@ export function ScannerWindow() {
                 <span
                   role="status"
                   style={statusLineStyle}
-                  title={activeSection === 'market-movers' ? undefined : status || undefined}
+                  title={activeSection === 'market-movers' ? undefined : [status, scanTimes].filter(Boolean).join(' ') || undefined}
                 >
                   {activeSection === 'market-movers'
                     ? 'Market Movers ranks completed daily bars and does not modify the database.'
@@ -2446,6 +2469,9 @@ export function ScannerWindow() {
                   <span>Selected watchlists: {formatSelectedWatchlistLabel(selectedWatchlists)}</span>
                 ) : showStandardUniverse && selectedWatchlist ? (
                   <span>Current watchlist: {selectedWatchlist.name}</span>
+                ) : null}
+                {scanTimes && activeSection !== 'results' && activeSection !== 'market-movers' ? (
+                  <span data-testid="scanner-scan-times">{scanTimes}</span>
                 ) : null}
                 {activeInstrument && activeSection !== 'results' ? (
                   <span>Active chart: {activeInstrument.exchange}:{activeInstrument.symbol}</span>
@@ -4555,13 +4581,6 @@ function formatScannerProgress({
   const matches = resultCount === undefined ? '' : `; ${resultCount} matches`;
   const eta = remainingMs === null ? '' : `; ETA ${formatDuration(remainingMs)}`;
   return `Scanning ${completed}/${total}: ${symbol}${history}${matches}; elapsed ${formatDuration(elapsedMs)}${eta}...`;
-}
-
-function formatDuration(milliseconds: number): string {
-  const totalSeconds = Math.max(0, Math.round(milliseconds / 1000));
-  const minutes = Math.floor(totalSeconds / 60);
-  const seconds = totalSeconds % 60;
-  return minutes > 0 ? `${minutes}m ${seconds}s` : `${seconds}s`;
 }
 
 function scannerResultKey(result: ScannerResult): string {

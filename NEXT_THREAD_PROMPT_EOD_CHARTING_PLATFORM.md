@@ -1,10 +1,10 @@
 ## Scanner: fast after the daily update (step 5a) — 25 December 2026 IST
 
-- **Completed:** part one, out-of-date adjusted prices are calculated in the Rust scan ([change record](docs/changes/2026-12-25_IST_SCN_OUT_OF_DATE_PRICES.md)), on the branch `claude/scanner-5a-fast-update-9d0a35`, in [PR #378](https://github.com/dhamnaik-lab/Eod-Charting-Platform/pull/378). Not merged when this was written, and not tested in the application.
+- **Completed:** part one, out-of-date adjusted prices are calculated in the Rust scan ([change record](docs/changes/2026-12-25_IST_SCN_OUT_OF_DATE_PRICES.md)), merged on `main @ f677aea9` ([PR #378](https://github.com/dhamnaik-lab/Eod-Charting-Platform/pull/378), 25 December 2026). Part two, progress that moves, step times and the worker measurement ([change record](docs/changes/2026-12-25_IST_SCN_PROGRESS_AND_STEP_TIMES.md)), on the branch `claude/scanner-5a-progress-and-times`, not committed when this was written. Neither is tested in the application.
 - **Running:** nothing.
 - **Next:**
-  1. Merge [PR #378](https://github.com/dhamnaik-lab/Eod-Charting-Platform/pull/378) on the owner's word, then a rebuild by the owner and the four checks in the change record.
-  2. Part two: progress that moves 5 to 10 times a second, the times for reading, rules, scoring and alerts, and a measurement of 1, 2 and 4 workers. The owner approved a new marked 4.6 GB copy of the `scanner-phases-acceptance-20261223` test database and one optimized test build in the shared `target`. Then propose the default number of workers. Matches must still be passed on in symbol order.
+  1. Merge the pull request of part two on the owner's word, then a rebuild by the owner and the checks in both change records.
+  2. Then step 6a (filters, sort, CSV export), or 5b (larger speed work) with the step times of a whole Daily Scan.
 
 ## Corporate Actions: pending NSE dividends — 25 December 2026 IST
 

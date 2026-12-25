@@ -17,8 +17,8 @@
 
 use super::ast::{NativeScanRequestV1, UniverseV1};
 use super::scan::{
-    execute_scan, NumericHistoryCoverage, ScanCounts, ScanDataSource, ScanExecutionOptions,
-    ScanProgress, ScanReport, ScanTarget,
+    default_worker_count, execute_scan, NumericHistoryCoverage, ScanCounts, ScanDataSource,
+    ScanExecutionOptions, ScanProgress, ScanReport, ScanTarget,
 };
 use super::universe::enumerate_targets;
 use rusqlite::Connection;
@@ -30,7 +30,6 @@ use std::sync::{Arc, Mutex};
 pub const NATIVE_SCAN_EVENT_VERSION: u32 = 1;
 pub const DEFAULT_EVENT_BATCH_SIZE: usize = 100;
 pub const DEFAULT_PROGRESS_INTERVAL_MS: u64 = 150;
-pub const DEFAULT_WORKER_COUNT: usize = 2;
 pub const MAX_WORKER_COUNT: usize = 8;
 
 /// Stable error codes surfaced to the UI instead of raw internal strings.
@@ -213,6 +212,15 @@ pub struct ScanMatchBatchEventV1 {
     pub matches: Vec<ScanMatchV1>,
 }
 
+/// Time per step in milliseconds, added up over the workers of the run.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct ScanStepTimesV1 {
+    pub read_ms: u64,
+    pub rules_ms: u64,
+    pub alerts_ms: u64,
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 #[serde(rename_all = "camelCase")]
 pub struct ScanCompleteEventV1 {
@@ -227,6 +235,8 @@ pub struct ScanCompleteEventV1 {
     pub counts: ScanCountsV1,
     /// P1-08: workers the run actually used, not the requested count.
     pub workers_used: usize,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub step_times: Option<ScanStepTimesV1>,
     pub diagnostics: Vec<ScanDiagnosticV1>,
     /// Optional bounded coverage for completed numeric history evaluations.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
@@ -720,6 +730,11 @@ impl<'a, S: EventSink + ?Sized> EventEmitter<'a, S> {
             duration_ms: duration_ms as u64,
             counts: report.counts.into(),
             workers_used: report.workers_used,
+            step_times: Some(ScanStepTimesV1 {
+                read_ms: report.step_times.read_us / 1000,
+                rules_ms: report.step_times.rules_us / 1000,
+                alerts_ms: report.step_times.alerts_us / 1000,
+            }),
             diagnostics,
             numeric_history_coverage,
             bar_alert_hits,
@@ -760,7 +775,7 @@ fn current_millis() -> u64 {
 /// Validates and normalizes the worker-count request against the hard cap.
 pub fn clamp_worker_count(requested: Option<usize>) -> usize {
     requested
-        .unwrap_or(DEFAULT_WORKER_COUNT)
+        .unwrap_or_else(default_worker_count)
         .clamp(1, MAX_WORKER_COUNT)
 }
 
@@ -793,7 +808,7 @@ where
         run_id: request.requested_run_id.clone(),
         schema_version: request.schema_version,
         database_identity: database_identity.clone(),
-        worker_count: DEFAULT_WORKER_COUNT,
+        worker_count: default_worker_count(),
         total_targets,
     };
 
@@ -968,10 +983,15 @@ mod tests {
     }
 
     #[test]
-    fn completion_names_the_targets_with_calculated_prices() {
+    fn completion_names_the_targets_with_calculated_prices_and_the_step_times() {
         let sink = RecordingSink::default();
         let report = ScanReport {
             calculated_targets: vec![target("A")],
+            step_times: crate::native_scanner::scan::ScanStepTimes {
+                read_us: 1_500_000,
+                rules_us: 2_000_999,
+                alerts_us: 0,
+            },
             ..ScanReport::default()
         };
         EventEmitter::new(&sink, "run", "db#1", Arc::new(AtomicU64::new(0)))
@@ -980,6 +1000,10 @@ mod tests {
         assert_eq!(
             json["calculatedAdjustedTargets"],
             serde_json::json!([{ "exchange": "NSE", "symbol": "A" }])
+        );
+        assert_eq!(
+            json["stepTimes"],
+            serde_json::json!({ "readMs": 1500, "rulesMs": 2000, "alertsMs": 0 })
         );
     }
 
@@ -1293,7 +1317,7 @@ mod tests {
 
     #[test]
     fn ns03_worker_count_is_bounded() {
-        assert_eq!(clamp_worker_count(None), DEFAULT_WORKER_COUNT);
+        assert_eq!(clamp_worker_count(None), default_worker_count());
         assert_eq!(clamp_worker_count(Some(0)), 1);
         assert_eq!(clamp_worker_count(Some(4)), 4);
         assert_eq!(clamp_worker_count(Some(999)), MAX_WORKER_COUNT);

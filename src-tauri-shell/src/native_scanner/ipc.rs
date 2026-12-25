@@ -476,6 +476,11 @@ fn run_prepared_job(app: AppHandle, job: PreparedJob) {
         cancel.request();
     }
 
+    // The check reads the registry file, so it runs at most ten times a second, not once per
+    // target. The check after the scan still decides whether the result is accepted.
+    const SELECTION_CHECK_INTERVAL: std::time::Duration = std::time::Duration::from_millis(100);
+    let mut last_selection_check = std::time::Instant::now();
+
     // P0-03: finalize on *every* exit path, including a panic inside the scan, so the
     // permit cannot outlive the worker. A panic still propagates after finalizing.
     let outcome = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
@@ -488,9 +493,14 @@ fn run_prepared_job(app: AppHandle, job: PreparedJob) {
             custom_signals.as_ref(),
             bar_alerts.as_ref(),
             |progress| {
-                if !selection_still_current(&app, &selection) {
-                    selection_invalidated = true;
-                    cancel.request();
+                if !selection_invalidated
+                    && last_selection_check.elapsed() >= SELECTION_CHECK_INTERVAL
+                {
+                    last_selection_check = std::time::Instant::now();
+                    if !selection_still_current(&app, &selection) {
+                        selection_invalidated = true;
+                        cancel.request();
+                    }
                 }
                 if !selection_invalidated {
                     emitter.on_progress(progress, false);
@@ -690,7 +700,7 @@ fn build_capabilities_payload(
         // WP-08 (NS-R8): native backend is enabled by default for eligible raw bounded runs;
         // TypeScript remains the automatic whole-run fallback and manual opt-out backend.
         default_enabled: true,
-        worker_count: super::job::DEFAULT_WORKER_COUNT,
+        worker_count: super::scan::default_worker_count(),
         supported_pattern_ids: super::ast::SUPPORTED_PATTERN_IDS.to_vec(),
         supported_universe_sources: vec![
             "explicitTargets",
