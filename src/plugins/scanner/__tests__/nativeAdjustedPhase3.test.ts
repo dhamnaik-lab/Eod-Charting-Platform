@@ -402,6 +402,8 @@ describe('Phase 3 native adjusted scanner capabilities, routing, and fail-closed
             counts: { targets: 3, matched: 0, noMatch: 2, skipped: 0, failed: 1 },
             diagnostics: [{ code: 'target-error', message: 'NSE:BAD: damaged file', target: { exchange: 'NSE', symbol: 'BAD' } }],
             calculatedAdjustedTargets: [{ exchange: 'NSE', symbol: 'OLD' }],
+            workersUsed: 2,
+            stepTimes: { readMs: 3, rulesMs: 4, alertsMs: 0 },
           }));
           return () => {};
         },
@@ -409,6 +411,7 @@ describe('Phase 3 native adjusted scanner capabilities, routing, and fail-closed
     );
     expect(runTypeScript).not.toHaveBeenCalled();
     expect(outcome.backend).toBe('native');
+    expect(outcome.nativeTimes).toEqual({ durationMs: 4, workers: 2, steps: { readMs: 3, rulesMs: 4, alertsMs: 0 } });
     expect(outcome.calculatedTargets).toEqual([{ exchange: 'NSE', symbol: 'OLD' }]);
     expect(outcome.errors).toEqual(['NSE:BAD: damaged file']);
     expect(outcome.unreadTargets).toEqual([{ exchange: 'NSE', symbol: 'BAD', reason: 'NSE:BAD: damaged file' }]);

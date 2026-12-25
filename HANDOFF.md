@@ -1,11 +1,21 @@
+## Scanner: progress that moves, step times and the worker measurement — 25 December 2026 IST
+
+- **Resume point:** step 5a, second and last part, on the branch `claude/scanner-5a-progress-and-times`, from `main @ f677aea9`, in [PR #381](https://github.com/dhamnaik-lab/Eod-Charting-Platform/pull/381), not merged when this was written. Full details: [change record](docs/changes/2026-12-25_IST_SCN_PROGRESS_AND_STEP_TIMES.md) and [plan](docs/plans/2026-12-24_IST_SCANNER_REMAINING_WORK_PLAN.md).
+- **Changed:** the count moves while a Rust scan runs, about 7 times a second. After a scan the Scanner shows the time for reading, rules, scoring and alerts. Matches keep their order with any number of workers.
+- **Measured:** on a database copy, 2,525 NSE symbols and all chart patterns took 39 to 47 s with 1 worker, 21 s with 2 and 12 s with 4, with the same number of matches. The default is now 4 workers, but at most half of the logical processors; before, it was 2. The owner decided this.
+- **Affected paths:** `src-tauri-shell/src/native_scanner/` (`scan.rs`, `job.rs`, `ipc.rs`), new `src/features/scanner/scanTimes.ts`, `src/features/scanner/nativeScannerRun.ts`, `src/components/ScannerWindow.tsx`, `src/platform/nativeScanContract.ts`, and tests.
+- **Checks:** Rustfmt and renderer typecheck PASS; focused Rust tests 263 passed, 0 failed, 5 ignored; whole renderer suite 4,368 passed, 1 skipped, 3 of them new. Not tested in the application.
+- **Backup (in the worktree `.claude/worktrees/scanner-5a-fast-update-9d0a35/backups`):** `pre_opencode_changes_20261225_173938_scanner_5a_progress_and_times`.
+- **Remaining:** merge [PR #381](https://github.com/dhamnaik-lab/Eod-Charting-Platform/pull/381) on the owner's word, a rebuild by the owner, and the checks in the change record. The timing copy `tmp/fixtures/scanner-5a-timing` can be deleted when no more timing is wanted.
+
 ## Scanner: out-of-date adjusted prices no longer stop the fast scan — 25 December 2026 IST
 
-- **Resume point:** step 5a, first of two parts, on the branch `claude/scanner-5a-fast-update-9d0a35`, from `main @ 9f385c9d`, in [PR #378](https://github.com/dhamnaik-lab/Eod-Charting-Platform/pull/378), not merged when this was written. Full details: [change record](docs/changes/2026-12-25_IST_SCN_OUT_OF_DATE_PRICES.md) and [plan](docs/plans/2026-12-24_IST_SCANNER_REMAINING_WORK_PLAN.md).
+- **Resume point:** step 5a, first of two parts, on the branch `claude/scanner-5a-fast-update-9d0a35`, merged on `main @ f677aea9` ([PR #378](https://github.com/dhamnaik-lab/Eod-Charting-Platform/pull/378), 25 December 2026). Full details: [change record](docs/changes/2026-12-25_IST_SCN_OUT_OF_DATE_PRICES.md) and [plan](docs/plans/2026-12-24_IST_SCANNER_REMAINING_WORK_PLAN.md).
 - **Changed:** when an adjusted price file is missing, out of date or damaged, the Rust scan calculates that symbol from its raw file. It no longer sends the whole scan to TypeScript. Only a symbol that cannot be read is left out, and it is named. One failed symbol no longer keeps the whole run out of the scan cache.
 - **Affected paths:** `src-tauri-shell/src/database/adjusted_eod.rs` and `eod_data.rs`, `src-tauri-shell/src/database.rs`, `src-tauri-shell/src/native_scanner/` (`database_source.rs`, `ipc.rs`, `job.rs`, `scan.rs`); new `src/components/ScannerRefreshNotice.tsx`; `src/components/ScannerWindow.tsx`, `src/features/scanner/` (`nativeScannerRun.ts`, `patternScanCache.ts`, `scanWarnings.ts`, `types.ts`), `src/features/alerts/alertScanPlan.ts`, `src/features/chartPatterns/toolbarChartPatternService.ts` (comment), `src/platform/nativeScanContract.ts`, and tests.
 - **Checks:** Rustfmt and renderer typecheck PASS; focused Rust tests 259 passed, 0 failed, 4 ignored (they need a real database copy); whole renderer suite 4,347 passed, 1 skipped, 7 of them new. Not tested in the application.
 - **Backup (in the worktree `.claude/worktrees/scanner-5a-fast-update-9d0a35/backups`):** `pre_opencode_changes_20261225_170503_scanner_5a_out_of_date_symbols`.
-- **Remaining:** merge [PR #378](https://github.com/dhamnaik-lab/Eod-Charting-Platform/pull/378) on the owner's word, a rebuild by the owner, and the four checks in the change record. Then part two: moving progress, step times and the worker measurement.
+- **Remaining:** a rebuild by the owner, and the four checks in the change record.
 
 ## Corporate Actions: the current symbol comes from the newest rename — 25 December 2026 IST
 

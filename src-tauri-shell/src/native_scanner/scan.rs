@@ -17,14 +17,13 @@
 //!   strict `(date desc, exchange, symbol, rule)` ordering.
 
 use super::ast::{
-    contains_pattern, evaluate_rule_latest, minimum_bars_for_expression, ForwardRuleEvaluator,
-    NativeScanRequestV1, PriceBasisV1, RuleV1,
+    contains_pattern, evaluate_rule_latest, minimum_bars_for_expression, EvaluationV1,
+    ForwardRuleEvaluator, NativeScanRequestV1, PriceBasisV1, RuleV1,
 };
 use super::reader::{NativeBar, MAX_WINDOW_BARS};
 use crate::scanner_contract::ScannerDirectionV1;
 use serde::{Deserialize, Serialize};
-use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
-use std::sync::Mutex;
+use std::sync::atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering};
 use std::time::Instant;
 
 /// Upper bound on historical endpoints evaluated per target.
@@ -299,6 +298,17 @@ pub struct ScanCounts {
     pub failed: usize,
 }
 
+impl ScanCounts {
+    fn add(&mut self, status: &TargetStatus) {
+        match status {
+            TargetStatus::Match => self.matched += 1,
+            TargetStatus::NoMatch => self.no_match += 1,
+            TargetStatus::Skipped => self.skipped += 1,
+            TargetStatus::Error => self.failed += 1,
+        }
+    }
+}
+
 /// Bounded raw input and completed evaluations for one target's numeric history.
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(rename_all = "camelCase")]
@@ -355,16 +365,152 @@ pub struct ScanReport {
     pub duration_ms: u128,
     /// P1-08: workers actually used (never merely requested).
     pub workers_used: usize,
+    pub step_times: ScanStepTimes,
 }
 
-/// Progress notification pushed after each completed target.
+/// Time spent in each step, added up over all workers. With several workers the sum is
+/// larger than the duration of the run.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct ScanStepTimes {
+    pub read_us: u64,
+    pub rules_us: u64,
+    pub alerts_us: u64,
+}
+
+/// Progress notification pushed when a target is completed.
 #[derive(Debug, Clone, PartialEq)]
 pub struct ScanProgress {
+    /// Completed targets, whichever they are. Rises by one with each notification.
     pub completed: usize,
     pub total: usize,
+    /// The target just completed.
     pub current: Option<ScanTarget>,
     pub counts: ScanCounts,
+    /// Matches in target order: those of a target are passed on once every target before it
+    /// is completed, so their order does not depend on the number of workers.
     pub matches: Vec<ScanMatchRecord>,
+}
+
+/// Measures the steps of a scan around the real source.
+struct StepClock<'a, D> {
+    source: &'a D,
+    read_us: AtomicU64,
+    alerts_us: AtomicU64,
+    total_us: AtomicU64,
+}
+
+fn timed<T>(sum: &AtomicU64, step: impl FnOnce() -> T) -> T {
+    let started = Instant::now();
+    let result = step();
+    sum.fetch_add(started.elapsed().as_micros() as u64, Ordering::Relaxed);
+    result
+}
+
+impl<'a, D: ScanDataSource> StepClock<'a, D> {
+    fn new(source: &'a D) -> Self {
+        Self {
+            source,
+            read_us: AtomicU64::new(0),
+            alerts_us: AtomicU64::new(0),
+            total_us: AtomicU64::new(0),
+        }
+    }
+
+    fn load_bars(
+        &self,
+        target: &ScanTarget,
+        as_of_date: Option<&str>,
+        window: usize,
+        evaluation: &EvaluationV1,
+    ) -> Result<Vec<NativeBar>, String> {
+        timed(&self.read_us, || {
+            self.source.load_bars(
+                target,
+                as_of_date,
+                window,
+                evaluation.price_basis,
+                evaluation.include_dividend_adjustments,
+                evaluation.include_rights_adjustments,
+            )
+        })
+    }
+
+    fn step_times(&self) -> ScanStepTimes {
+        let read_us = self.read_us.load(Ordering::Relaxed);
+        let alerts_us = self.alerts_us.load(Ordering::Relaxed);
+        let total_us = self.total_us.load(Ordering::Relaxed);
+        ScanStepTimes {
+            read_us,
+            rules_us: total_us.saturating_sub(read_us + alerts_us),
+            alerts_us,
+        }
+    }
+}
+
+/// Collects outcomes in any order and reports each one. Owned by the coordinating thread.
+struct ProgressTracker<'a, P> {
+    targets: &'a [ScanTarget],
+    slots: Vec<Option<TargetOutcome>>,
+    completed: usize,
+    counts: ScanCounts,
+    /// First target whose matches were not passed on yet.
+    next_in_order: usize,
+    progress: P,
+}
+
+impl<'a, P: FnMut(ScanProgress)> ProgressTracker<'a, P> {
+    fn new(targets: &'a [ScanTarget], progress: P) -> Self {
+        Self {
+            targets,
+            slots: (0..targets.len()).map(|_| None).collect(),
+            completed: 0,
+            counts: ScanCounts {
+                targets: targets.len(),
+                ..ScanCounts::default()
+            },
+            next_in_order: 0,
+            progress,
+        }
+    }
+
+    fn complete(&mut self, index: usize, outcome: TargetOutcome) {
+        self.completed += 1;
+        self.counts.add(&outcome.status);
+        self.slots[index] = Some(outcome);
+        let mut matches = Vec::new();
+        while let Some(Some(next)) = self.slots.get(self.next_in_order) {
+            matches.extend(next.matches.iter().cloned());
+            self.next_in_order += 1;
+        }
+        (self.progress)(ScanProgress {
+            completed: self.completed,
+            total: self.targets.len(),
+            current: Some(self.targets[index].clone()),
+            counts: self.counts,
+            matches,
+        });
+    }
+
+    /// Every outcome in target order. A target that was never claimed, because the run was
+    /// cancelled, is reported as such and never silently dropped.
+    fn into_outcomes(self) -> (Vec<TargetOutcome>, ScanCounts, bool) {
+        let mut counts = self.counts;
+        let mut unclaimed = false;
+        let outcomes = self
+            .slots
+            .into_iter()
+            .zip(self.targets)
+            .map(|(slot, target)| {
+                slot.unwrap_or_else(|| {
+                    unclaimed = true;
+                    let outcome = cancelled_outcome(target);
+                    counts.add(&outcome.status);
+                    outcome
+                })
+            })
+            .collect();
+        (outcomes, counts, unclaimed)
+    }
 }
 
 /// Upper bound on concurrent target workers.
@@ -372,7 +518,17 @@ pub struct ScanProgress {
 /// Approved range is 1..=4. Each worker needs its own read-only SQLite connection, so the
 /// ceiling is a resource decision as much as a performance one.
 pub const MAX_WORKERS: usize = 4;
-pub const DEFAULT_WORKERS: usize = 2;
+
+/// Workers of a run that names no number: 4, but at most half of the logical processors, so
+/// a small computer keeps room for the window. Measured on 25 December 2026, see
+/// `docs/changes/2026-12-25_IST_SCN_PROGRESS_AND_STEP_TIMES.md`.
+pub fn default_worker_count() -> usize {
+    default_workers_for(std::thread::available_parallelism().map_or(1, |count| count.get()))
+}
+
+fn default_workers_for(logical_processors: usize) -> usize {
+    (logical_processors / 2).clamp(1, MAX_WORKERS)
+}
 
 /// Bounded execution options derived from the request (kept explicit for NS-03).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -388,7 +544,7 @@ impl Default for ScanExecutionOptions {
         Self {
             max_window_bars: MAX_WINDOW_BARS,
             max_history_endpoints: MAX_HISTORY_ENDPOINTS,
-            worker_count: DEFAULT_WORKERS,
+            worker_count: default_worker_count(),
         }
     }
 }
@@ -484,8 +640,8 @@ fn format_date(date: u32) -> String {
 /// - `progress` is invoked from the coordinating thread only, so callers do not need to
 ///   make their callback `Sync`.
 ///
-/// `progress` is called after every completed target with the matches produced by that
-/// target, so NS-03 can batch events without the executor depending on Tauri.
+/// `progress` is called while the workers run, once for every completed target, so NS-03 can
+/// batch events without the executor depending on Tauri. Matches are passed on in target order.
 pub fn execute_scan<D: ScanDataSource>(
     source: &D,
     request: &NativeScanRequestV1,
@@ -527,13 +683,10 @@ pub(super) fn execute_scan_with_signals_and_alerts<D: ScanDataSource>(
     options: ScanExecutionOptions,
     custom_signals: Option<&super::custom_signals::CustomSignalBatch>,
     bar_alerts: Option<&super::bar_alerts::BarAlertBatch>,
-    mut progress: impl FnMut(ScanProgress),
+    progress: impl FnMut(ScanProgress),
 ) -> ScanReport {
     let started = Instant::now();
-    let mut counts = ScanCounts {
-        targets: targets.len(),
-        ..ScanCounts::default()
-    };
+    let clock = StepClock::new(source);
     let workers = effective_worker_count(options.worker_count, targets.len());
 
     let pattern_rules: Vec<&RuleV1> = request
@@ -548,20 +701,10 @@ pub(super) fn execute_scan_with_signals_and_alerts<D: ScanDataSource>(
         .collect();
     let window = evaluation_window(request, options);
 
-    // One slot per target keeps merge order deterministic regardless of completion order.
-    let mut slots: Vec<Option<TargetOutcome>> = (0..targets.len()).map(|_| None).collect();
-    let next_target = AtomicUsize::new(0);
-    let mut cancelled = false;
-
-    if workers <= 1 {
-        for (index, target) in targets.iter().enumerate() {
-            if cancel.load(Ordering::SeqCst) {
-                cancelled = true;
-                slots[index] = Some(cancelled_outcome(target));
-                continue;
-            }
-            slots[index] = Some(scan_target(
-                source,
+    let scan = |target: &ScanTarget| {
+        timed(&clock.total_us, || {
+            scan_target(
+                &clock,
                 request,
                 target,
                 window,
@@ -571,77 +714,56 @@ pub(super) fn execute_scan_with_signals_and_alerts<D: ScanDataSource>(
                 custom_signals,
                 bar_alerts,
                 cancel,
-            ));
+            )
+        })
+    };
+    let mut tracker = ProgressTracker::new(targets, progress);
+
+    if workers <= 1 {
+        for (index, target) in targets.iter().enumerate() {
             if cancel.load(Ordering::SeqCst) {
-                cancelled = true;
+                break;
             }
-            emit_progress(&mut progress, &slots, index, targets);
+            let outcome = scan(target);
+            tracker.complete(index, outcome);
         }
     } else {
-        let slots_cell: Mutex<&mut Vec<Option<TargetOutcome>>> = Mutex::new(&mut slots);
+        let next_target = AtomicUsize::new(0);
+        let (sender, completed) = std::sync::mpsc::channel();
         std::thread::scope(|scope| {
             for _ in 0..workers {
+                let sender = sender.clone();
                 let next_target = &next_target;
-                let slots_cell = &slots_cell;
-                let numeric_rules = &numeric_rules;
-                let pattern_rules = &pattern_rules;
+                let scan = &scan;
                 scope.spawn(move || loop {
                     if cancel.load(Ordering::SeqCst) {
                         break;
                     }
                     let index = next_target.fetch_add(1, Ordering::SeqCst);
-                    if index >= targets.len() {
+                    let Some(target) = targets.get(index) else {
                         break;
-                    }
-                    let outcome = scan_target(
-                        source,
-                        request,
-                        &targets[index],
-                        window,
-                        numeric_rules,
-                        pattern_rules,
-                        options,
-                        custom_signals,
-                        bar_alerts,
-                        cancel,
-                    );
-                    if let Ok(mut guard) = slots_cell.lock() {
-                        if let Some(slot) = guard.get_mut(index) {
-                            *slot = Some(outcome);
-                        }
+                    };
+                    if sender.send((index, scan(target))).is_err() {
+                        break;
                     }
                 });
             }
-        });
-
-        // Merge strictly in target order; any target not claimed (because cancellation
-        // stopped the workers) is reported as cancelled, never silently dropped.
-        for (index, target) in targets.iter().enumerate() {
-            if slots[index].is_none() {
-                cancelled = true;
-                slots[index] = Some(cancelled_outcome(target));
+            // Only the workers hold a sender now, so this ends when the last one stops.
+            drop(sender);
+            for (index, outcome) in completed {
+                tracker.complete(index, outcome);
             }
-        }
-        if cancel.load(Ordering::SeqCst) {
-            cancelled = true;
-        }
-        for index in 0..targets.len() {
-            emit_progress(&mut progress, &slots, index, targets);
-        }
+        });
     }
+    let (slots, counts, unclaimed) = tracker.into_outcomes();
+    let cancelled = unclaimed || cancel.load(Ordering::SeqCst);
 
     let mut outcomes: Vec<TargetOutcome> = Vec::with_capacity(targets.len());
     let mut matches: Vec<ScanMatchRecord> = Vec::new();
     let mut bar_alert_hits: Vec<super::bar_alerts::BarAlertHitV1> = Vec::new();
     let mut bar_alert_hits_overflow = false;
     let mut diagnostics: Vec<ScanDiagnostic> = Vec::new();
-    for outcome in slots.into_iter().flatten() {
-        match &outcome.status {
-            TargetStatus::Match => counts.matched += 1,
-            TargetStatus::NoMatch => counts.no_match += 1,
-            TargetStatus::Skipped => counts.skipped += 1,
-            TargetStatus::Error => counts.failed += 1,
-        }
+    for outcome in slots {
         if let Some(message) = &outcome.message {
             diagnostics.push(ScanDiagnostic::target_err(
                 &outcome.target,
@@ -697,6 +819,7 @@ pub(super) fn execute_scan_with_signals_and_alerts<D: ScanDataSource>(
         calculated_targets: source.calculated_targets(),
         duration_ms: started.elapsed().as_millis(),
         workers_used: workers,
+        step_times: clock.step_times(),
     }
 }
 
@@ -718,37 +841,6 @@ fn cancelled_outcome(target: &ScanTarget) -> TargetOutcome {
     }
 }
 
-/// Emits progress for one completed slot in target order.
-fn emit_progress(
-    progress: &mut impl FnMut(ScanProgress),
-    slots: &[Option<TargetOutcome>],
-    index: usize,
-    targets: &[ScanTarget],
-) {
-    let Some(Some(outcome)) = slots.get(index) else {
-        return;
-    };
-    let mut counts = ScanCounts {
-        targets: targets.len(),
-        ..ScanCounts::default()
-    };
-    for slot in slots.iter().take(index + 1).flatten() {
-        match slot.status {
-            TargetStatus::Match => counts.matched += 1,
-            TargetStatus::NoMatch => counts.no_match += 1,
-            TargetStatus::Skipped => counts.skipped += 1,
-            TargetStatus::Error => counts.failed += 1,
-        }
-    }
-    progress(ScanProgress {
-        completed: index + 1,
-        total: targets.len(),
-        current: Some(outcome.target.clone()),
-        counts,
-        matches: outcome.matches.clone(),
-    });
-}
-
 /// All-history chart-pattern execution. Each read stays within MAX_WINDOW_BARS;
 /// pages are traversed newest-first and evaluated in reverse endpoint order.
 /// The oldest PATTERN_MAX_WINDOW_BARS records of a nonterminal page are context
@@ -759,7 +851,7 @@ fn emit_progress(
 /// page boundary are represented by exactly one earliest-endpoint result.
 #[allow(clippy::too_many_arguments)]
 fn scan_full_pattern_history<D: ScanDataSource>(
-    source: &D,
+    source: &StepClock<'_, D>,
     request: &NativeScanRequestV1,
     target: &ScanTarget,
     window: usize,
@@ -801,14 +893,7 @@ fn scan_full_pattern_history<D: ScanDataSource>(
         if cancel.load(Ordering::SeqCst) {
             return cancelled_outcome(target);
         }
-        let bars = match source.load_bars(
-            target,
-            as_of.as_deref(),
-            window,
-            request.evaluation.price_basis,
-            request.evaluation.include_dividend_adjustments,
-            request.evaluation.include_rights_adjustments,
-        ) {
+        let bars = match source.load_bars(target, as_of.as_deref(), window, &request.evaluation) {
             Ok(bars) => bars,
             Err(message) => return fail(message),
         };
@@ -1002,7 +1087,7 @@ fn scan_full_pattern_history<D: ScanDataSource>(
 
 #[allow(clippy::too_many_arguments)]
 fn scan_target<D: ScanDataSource>(
-    source: &D,
+    source: &StepClock<'_, D>,
     request: &NativeScanRequestV1,
     target: &ScanTarget,
     window: usize,
@@ -1039,14 +1124,7 @@ fn scan_target<D: ScanDataSource>(
                 "The native custom signal window cannot honor the requested lookback.".to_owned(),
             );
         }
-        source.load_bars(
-            target,
-            as_of,
-            window,
-            request.evaluation.price_basis,
-            request.evaluation.include_dividend_adjustments,
-            request.evaluation.include_rights_adjustments,
-        )
+        source.load_bars(target, as_of, window, &request.evaluation)
     };
     let bars = match load() {
         Ok(bars) => bars,
@@ -1083,7 +1161,14 @@ fn scan_target<D: ScanDataSource>(
     }
 
     let bar_alert_hits = bar_alerts.map_or_else(Vec::new, |batch| {
-        super::bar_alerts::evaluate_target(target, &bars, batch, request.evaluation.lookback_bars)
+        timed(&source.alerts_us, || {
+            super::bar_alerts::evaluate_target(
+                target,
+                &bars,
+                batch,
+                request.evaluation.lookback_bars,
+            )
+        })
     });
 
     if let Some(batch) = custom_signals {
@@ -2832,6 +2917,13 @@ mod tests {
         assert_eq!(report.workers_used, 2, "report actual, not requested");
     }
 
+    #[test]
+    fn default_workers_are_four_but_at_most_half_of_the_logical_processors() {
+        for (processors, workers) in [(1, 1), (2, 1), (3, 1), (4, 2), (6, 3), (8, 4), (32, 4)] {
+            assert_eq!(default_workers_for(processors), workers, "{processors}");
+        }
+    }
+
     /// P1-08 + approval requirement 3: output must be identical for 1, 2 and 4 workers.
     #[test]
     fn p1_08_output_is_identical_for_1_2_and_4_workers() {
@@ -2874,6 +2966,140 @@ mod tests {
         }
         assert_eq!(double.workers_used, 2);
         assert_eq!(quad.workers_used, 4);
+    }
+
+    /// The first target is not finished before the others were reported, so progress that
+    /// waited for all workers, or for target order, would never end.
+    #[test]
+    fn progress_moves_while_a_worker_is_still_busy_and_matches_stay_in_target_order() {
+        struct SlowFirst {
+            inner: FixtureSource,
+            release: std::sync::Mutex<std::sync::mpsc::Receiver<()>>,
+        }
+        impl ScanDataSource for SlowFirst {
+            fn database_identity(&self) -> &str {
+                self.inner.database_identity()
+            }
+            fn load_bars(
+                &self,
+                target: &ScanTarget,
+                as_of_date: Option<&str>,
+                window: usize,
+                price_basis: PriceBasisV1,
+                dividends: bool,
+                rights: bool,
+            ) -> Result<Vec<NativeBar>, String> {
+                if target.symbol == "S00" {
+                    self.release
+                        .lock()
+                        .unwrap()
+                        .recv_timeout(std::time::Duration::from_secs(20))
+                        .map_err(|_| "no progress while a worker was busy".to_string())?;
+                }
+                self.inner
+                    .load_bars(target, as_of_date, window, price_basis, dividends, rights)
+            }
+        }
+
+        for workers in [2, 4] {
+            let (inner, targets) = parallel_fixture(12);
+            let (release, wait) = std::sync::mpsc::channel();
+            let source = SlowFirst {
+                inner,
+                release: std::sync::Mutex::new(wait),
+            };
+            let mut seen = Vec::new();
+            let mut symbols = Vec::new();
+            let mut last = ScanCounts::default();
+            let report = execute_scan(
+                &source,
+                &request(vec![close_above(-1.0)], false),
+                &targets,
+                &AtomicBool::new(false),
+                ScanExecutionOptions::default().with_worker_count(workers),
+                |progress| {
+                    seen.push(progress.completed);
+                    symbols.push(progress.current.unwrap().symbol);
+                    last = progress.counts;
+                    if progress.completed < 12 {
+                        assert!(progress.matches.is_empty(), "S00 comes first");
+                    } else {
+                        let order: Vec<_> =
+                            progress.matches.iter().map(|m| m.symbol.clone()).collect();
+                        assert_eq!(
+                            order,
+                            (0..12).map(|i| format!("S{i:02}")).collect::<Vec<_>>()
+                        );
+                    }
+                    if progress.completed == 11 {
+                        release.send(()).unwrap();
+                    }
+                },
+            );
+            assert_eq!(seen, (1..=12).collect::<Vec<_>>());
+            assert_eq!(symbols.last().unwrap(), "S00");
+            assert_eq!(last, report.counts);
+            assert_eq!((report.counts.matched, report.counts.failed), (12, 0));
+        }
+    }
+
+    #[test]
+    fn a_cancelled_run_reports_the_finished_targets_and_no_others() {
+        let (source, targets) = parallel_fixture(40);
+        for workers in [1, 2, 4] {
+            let cancel = AtomicBool::new(false);
+            let mut notified = 0;
+            let report = execute_scan(
+                &source,
+                &request(vec![close_above(-1.0)], false),
+                &targets,
+                &cancel,
+                ScanExecutionOptions::default().with_worker_count(workers),
+                |progress| {
+                    notified = progress.completed;
+                    cancel.store(true, Ordering::SeqCst);
+                },
+            );
+            assert!(report.cancelled);
+            assert_eq!(report.outcomes.len(), 40);
+            assert!(report.counts.matched >= 1 && report.counts.matched <= notified);
+            assert_eq!(report.counts.matched + report.counts.skipped, 40);
+        }
+    }
+
+    #[test]
+    fn step_times_are_measured_per_step() {
+        struct SlowRead(FixtureSource);
+        impl ScanDataSource for SlowRead {
+            fn database_identity(&self) -> &str {
+                self.0.database_identity()
+            }
+            fn load_bars(
+                &self,
+                target: &ScanTarget,
+                as_of_date: Option<&str>,
+                window: usize,
+                price_basis: PriceBasisV1,
+                dividends: bool,
+                rights: bool,
+            ) -> Result<Vec<NativeBar>, String> {
+                std::thread::sleep(std::time::Duration::from_millis(5));
+                self.0
+                    .load_bars(target, as_of_date, window, price_basis, dividends, rights)
+            }
+        }
+        let (source, targets) = parallel_fixture(8);
+        let report = execute_scan(
+            &SlowRead(source),
+            &request(vec![close_above(5.0)], false),
+            &targets,
+            &AtomicBool::new(false),
+            ScanExecutionOptions::default().with_worker_count(4),
+            |_| {},
+        );
+        // The sum over the workers, not the duration of the run.
+        assert!(report.step_times.read_us >= 40_000);
+        assert_eq!(report.step_times.alerts_us, 0);
     }
 
     /// P1-08 + approval requirement 5: cancellation stops new work.
