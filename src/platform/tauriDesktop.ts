@@ -99,8 +99,18 @@ function buildEodCacheKey(input: EodDataInput): string {
 
 /** Scanner phases 7 and 10: the fields the stored scan and the live scan share. */
 function intradayScanRulesForBridge(input: IntradayScanInput): IntradayScanInput {
-  const { version, timeFrame, rules, openingRangeMinutes, volumeFactorPercent, volumeAverageBars } = input;
-  return { version, timeFrame, rules, openingRangeMinutes, volumeFactorPercent, volumeAverageBars };
+  const { version, timeFrame, rules, ownRules, openingRangeMinutes, volumeFactorPercent, volumeAverageBars } = input;
+  return {
+    version,
+    timeFrame,
+    rules,
+    ...(ownRules?.length
+      ? { ownRules: ownRules.map(({ id, label, conditionType, seriesA, seriesB }) => ({ id, label, conditionType, seriesA, seriesB })) }
+      : {}),
+    openingRangeMinutes,
+    volumeFactorPercent,
+    volumeAverageBars,
+  };
 }
 
 /** IEOD-01 I6: the fields of the Intraday settings contract, and no other. */

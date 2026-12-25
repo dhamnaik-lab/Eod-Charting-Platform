@@ -13,6 +13,7 @@
 //   the feed has ended, for the last bar of the session.
 // - Nothing here writes. The results live as long as the feed.
 
+use std::borrow::Cow;
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -59,13 +60,13 @@ pub struct LiveScanUpdate {
 }
 
 /// What makes two matches the same: exchange, symbol, rule and bar.
-type Key = (String, String, &'static str, i64);
+type Key = (String, String, Cow<'static, str>, i64);
 
 fn key(found: &IntradayScanMatch) -> Key {
     (
         found.exchange.clone(),
         found.symbol.clone(),
-        found.rule_id,
+        found.rule_id.clone(),
         found.bar_start_us,
     )
 }
@@ -162,7 +163,8 @@ fn check_complete(report: &IntradayScanReport) -> Result<(), String> {
 /// Scans the feed's symbols after every save, until the feed has ended or
 /// `stop` is set.
 ///
-/// `input` says which rules and time frame. Its targets and its limit to the
+/// `input` says which rules and time frame. An own rule stays as it is told
+/// here, also when the user changes it meanwhile. Its targets and its limit to the
 /// newest bars are not used: a live scan covers the feed's symbols and the
 /// whole trading day.
 pub fn run_live_scan(

@@ -42,6 +42,25 @@ describe('the intraday scan bridge', () => {
     ].map((call) => (call.length === 1 ? [call[0], null] : call)));
   });
 
+  it('sends own rules when there are some, with both kinds of scan', async () => {
+    mock.invoke.mockResolvedValue({ stopped: true });
+    const desktop = await api();
+    const own = {
+      id: 'own:a', label: 'Mine', conditionType: 'crosses_above' as const,
+      seriesA: { kind: 'ema' as const, period: 9, source: 'close' as const }, seriesB: { kind: 'constant' as const, value: 60 },
+    };
+    const rules = { ...RULES, rules: ['own:a'], ownRules: [{ ...own, enabled: true }] };
+    await desktop.runIntradayScan(rules);
+    await desktop.startLiveScan(rules);
+    await desktop.startLiveScan({ ...RULES, ownRules: [] });
+    expect(mock.invoke.mock.calls.map((call) => call[1])).toEqual([
+      { input: { ...RULES, rules: ['own:a'], ownRules: [own] } },
+      { input: { ...RULES, rules: ['own:a'], ownRules: [own] } },
+      { input: RULES },
+    ]);
+    expect(Object.keys(mock.invoke.mock.calls[2]![1].input)).not.toContain('ownRules');
+  });
+
   it.each([
     ['onIntradayScanProgress', 'intraday-scan:progress'],
     ['onLiveScanUpdate', 'live-scan:update'],

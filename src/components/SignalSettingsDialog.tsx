@@ -1,6 +1,6 @@
 import { useEffect, useState, type CSSProperties } from 'react';
 import type { ChartSignalRule, OverlayIndicator, SignalConditionType, SignalMarkerPosition, SignalMarkerShape, SignalTarget } from '@/engine/types';
-import { getIndicatorCatalogItemByKind } from '@/indicators/catalog';
+import { rememberedIndicatorName, signalIndicatorNames } from '@/features/signals/signalIndicators';
 import { useWindowStore } from '@/store/windowStore';
 import { FloatingWindow } from '@/components/FloatingWindow';
 import { ColorToolbox } from '@/components/common/ColorToolbox';
@@ -147,7 +147,24 @@ export function SignalSettingsDialog({
   );
 }
 
-function RuleEditorForm({
+/** The levels with a name. Any other number can be typed. */
+const NAMED_LEVELS: ReadonlyArray<{ value: number; label: string }> = [
+  { value: 0, label: '0' },
+  { value: 20, label: '20 (Oversold)' },
+  { value: 30, label: '30 (Oversold)' },
+  { value: 50, label: '50 (Midline)' },
+  { value: 70, label: '70 (Overbought)' },
+  { value: 80, label: '80 (Overbought)' },
+];
+const OTHER_LEVEL = 'static:other';
+
+/** A typed level, or null while it is not a number yet. */
+export function readSignalLevel(text: string): number | null {
+  const value = text.trim() === '' ? NaN : Number(text);
+  return Number.isFinite(value) ? value : null;
+}
+
+export function RuleEditorForm({
   rule,
   allIndicators,
   onSave,
@@ -159,6 +176,26 @@ function RuleEditorForm({
   onCancel: () => void;
 }) {
   const [draft, setDraft] = useState<ChartSignalRule>(() => JSON.parse(JSON.stringify(rule)));
+  const [asksForLevel, setAsksForLevel] = useState(false);
+  const level = draft.seriesB.staticValue;
+  const isOtherLevel = typeof level === 'number' && (asksForLevel || !NAMED_LEVELS.some(({ value }) => value === level));
+
+  const indicatorNames = signalIndicatorNames(allIndicators);
+  /** The indicators of this chart, and the one the rule uses when it is not among them. */
+  const indicatorOptions = ({ indicatorId, staticValue, indicator }: SignalTarget) => (
+    <>
+      {indicatorId && typeof staticValue !== 'number' && !indicatorNames.has(indicatorId) ? (
+        <option value={`ind:${indicatorId}`}>
+          {indicator ? `${rememberedIndicatorName(indicator)} (not on this chart)` : 'An indicator that is not on this chart'}
+        </option>
+      ) : null}
+      {allIndicators.length > 0 && (
+        <optgroup label="Active Indicators">
+          {allIndicators.map(({ id }) => <option key={id} value={`ind:${id}`}>{indicatorNames.get(id)}</option>)}
+        </optgroup>
+      )}
+    </>
+  );
 
   const handleTargetChange = (key: 'seriesA' | 'seriesB', valueStr: string) => {
     if (valueStr.startsWith('ind:')) {
@@ -198,15 +235,7 @@ function RuleEditorForm({
               <option value="high">High</option>
               <option value="low">Low</option>
             </optgroup>
-            {allIndicators.length > 0 && (
-              <optgroup label="Active Indicators">
-                {allIndicators.map((ind) => (
-                  <option key={ind.id} value={`ind:${ind.id}`}>
-                    {getIndicatorCatalogItemByKind(ind.kind)?.label ?? ind.kind} ({ind.id})
-                  </option>
-                ))}
-              </optgroup>
-            )}
+            {indicatorOptions(draft.seriesA)}
           </select>
         </label>
 
@@ -229,8 +258,12 @@ function RuleEditorForm({
         <label style={fieldStyle}>
           <span>Series B (Target / Threshold)</span>
           <select
-            value={formatTargetValue(draft.seriesB)}
-            onChange={(e) => handleTargetChange('seriesB', e.target.value)}
+            value={isOtherLevel ? OTHER_LEVEL : formatTargetValue(draft.seriesB)}
+            onChange={(e) => {
+              const isOther = e.target.value === OTHER_LEVEL;
+              setAsksForLevel(isOther);
+              handleTargetChange('seriesB', isOther ? `static:${level ?? 0}` : e.target.value);
+            }}
             style={selectStyle}
           >
             <optgroup label="Price Data">
@@ -240,38 +273,15 @@ function RuleEditorForm({
               <option value="low">Low</option>
             </optgroup>
             <optgroup label="Static Thresholds">
-              <option value="static:0">0</option>
-              <option value="static:20">20 (Oversold)</option>
-              <option value="static:30">30 (Oversold)</option>
-              <option value="static:50">50 (Midline)</option>
-              <option value="static:70">70 (Overbought)</option>
-              <option value="static:80">80 (Overbought)</option>
+              {NAMED_LEVELS.map(({ value, label }) => <option key={value} value={`static:${value}`}>{label}</option>)}
+              <option value={OTHER_LEVEL}>Other level...</option>
             </optgroup>
-            {allIndicators.length > 0 && (
-              <optgroup label="Active Indicators">
-                {allIndicators.map((ind) => (
-                  <option key={ind.id} value={`ind:${ind.id}`}>
-                    {getIndicatorCatalogItemByKind(ind.kind)?.label ?? ind.kind} ({ind.id})
-                  </option>
-                ))}
-              </optgroup>
-            )}
+            {indicatorOptions(draft.seriesB)}
           </select>
         </label>
 
-        {typeof draft.seriesB.staticValue === 'number' && (
-          <label style={fieldStyle}>
-            <span>Custom Static Level</span>
-            <input
-              type="number"
-              value={draft.seriesB.staticValue}
-              onChange={(e) => {
-                const val = Number(e.target.value);
-                setDraft((p) => ({ ...p, seriesB: { staticValue: val } }));
-              }}
-              style={inputTextStyle}
-            />
-          </label>
+        {typeof level === 'number' && (
+          <LevelField value={level} onChange={(staticValue) => setDraft((p) => ({ ...p, seriesB: { staticValue } }))} />
         )}
       </div>
 
@@ -334,6 +344,29 @@ function RuleEditorForm({
         </button>
       </div>
     </div>
+  );
+}
+
+/** The level as a number of any size. What is typed counts once it is a number. */
+function LevelField({ value, onChange }: { value: number; onChange: (value: number) => void }) {
+  const [text, setText] = useState<string | null>(null);
+  return (
+    <label style={fieldStyle}>
+      <span>Level (any number)</span>
+      <input
+        type="number"
+        step="any"
+        value={text ?? String(value)}
+        aria-invalid={text !== null && readSignalLevel(text) === null}
+        onChange={(e) => {
+          setText(e.target.value);
+          const typed = readSignalLevel(e.target.value);
+          if (typed !== null) onChange(typed);
+        }}
+        onBlur={() => setText(null)}
+        style={inputTextStyle}
+      />
+    </label>
   );
 }
 

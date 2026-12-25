@@ -90,6 +90,25 @@ beforeEach(() => {
   Object.assign(platform, { writes: 0, readError: '', writeError: '', hold: null });
 });
 
+describe('alerts of an own signal rule', () => {
+  it('stay chosen over a restart, and keep their name', async () => {
+    const own = (bar: number) => match('A', bar, { ruleId: 'own:a', ruleLabel: 'My cross' });
+    const first = await startApp();
+    await first.store.loadIntradayAlerts();
+    await first.store.changeIntradayAlertSettings({ rules: ['own:a'] });
+    const app = await startApp();
+    await app.tell(update(1));
+    await app.tell(update(2, { added: [own(2), match('B', 2)] }));
+    expect(app.state().settings.rules).toEqual(['own:a']);
+    expect(app.toasts).toHaveLength(1);
+    expect(app.toasts[0]![0]).toContain('X:A My cross.');
+    expect(savedBag().history).toEqual([expect.objectContaining({ ruleId: 'own:a', ruleLabel: 'My cross' })]);
+    const later = await startApp();
+    await later.store.loadIntradayAlerts();
+    expect(later.state().history).toEqual([expect.objectContaining({ ruleLabel: 'My cross' })]);
+  });
+});
+
 describe('alerts from the live scan', () => {
   it('are given once, kept over a restart and not given again', async () => {
     const app = await startApp();

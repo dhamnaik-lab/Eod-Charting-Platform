@@ -175,6 +175,8 @@ export type {
   LiveReplaySpeed,
   SaveWaitingTicksResult,
   StartLiveReplayInput,
+  IntradayOwnRule,
+  IntradayOwnRuleSide,
   IntradayScanExchange,
   IntradayScanInput,
   IntradayScanMatch,

@@ -47,7 +47,10 @@ export const DEFAULT_INTRADAY_ALERT_SETTINGS: IntradayAlertSettings = {
 
 /** An alert that was given. */
 export interface IntradayAlert
-  extends Pick<IntradayScanMatch, 'exchange' | 'symbol' | 'ruleId' | 'timeFrame' | 'barStartUs' | 'barEndUs' | 'close'> {
+  extends Pick<
+    IntradayScanMatch,
+    'exchange' | 'symbol' | 'ruleId' | 'ruleLabel' | 'timeFrame' | 'barStartUs' | 'barEndUs' | 'close'
+  > {
   /** When it was given, in milliseconds. */
   givenAt: number;
   /** A late tick took the match away. */
@@ -74,8 +77,13 @@ export function normalizeIntradayAlertSettings(value: unknown): IntradayAlertSet
   };
 }
 
+/** The name an own rule had. It stays with the alert when the rule is renamed or deleted. */
+function withLabel(ruleLabel: unknown): { ruleLabel?: string } {
+  return typeof ruleLabel === 'string' && ruleLabel ? { ruleLabel } : {};
+}
+
 function normalizeAlert(value: unknown): IntradayAlert | null {
-  const { exchange, symbol, ruleId, timeFrame, barStartUs, barEndUs, close, givenAt, withdrawn } = record(value);
+  const { exchange, symbol, ruleId, ruleLabel, timeFrame, barStartUs, barEndUs, close, givenAt, withdrawn } = record(value);
   if (typeof exchange !== 'string' || !exchange || typeof symbol !== 'string' || !symbol) return null;
   if (typeof ruleId !== 'string' || !ruleId) return null;
   const known = normalizeIntradayScanTimeFrame(timeFrame);
@@ -83,7 +91,7 @@ function normalizeAlert(value: unknown): IntradayAlert | null {
   const isNumber = (item: unknown): item is number => typeof item === 'number' && Number.isFinite(item);
   if (!isNumber(barStartUs) || !isNumber(barEndUs) || !isNumber(close) || !isNumber(givenAt)) return null;
   return {
-    exchange, symbol, ruleId, timeFrame: known, barStartUs, barEndUs, close, givenAt,
+    exchange, symbol, ruleId, ...withLabel(ruleLabel), timeFrame: known, barStartUs, barEndUs, close, givenAt,
     ...(withdrawn === true ? { withdrawn: true as const } : {}),
   };
 }
@@ -178,8 +186,8 @@ export function addIntradayAlerts(
   const known = new Set(history.map(intradayAlertKey));
   const given = wanted
     .filter((match) => !known.has(intradayAlertKey(match)))
-    .map(({ exchange, symbol, ruleId, timeFrame, barStartUs, barEndUs, close }): IntradayAlert => (
-      { exchange, symbol, ruleId, timeFrame, barStartUs, barEndUs, close, givenAt: now }
+    .map(({ exchange, symbol, ruleId, ruleLabel, timeFrame, barStartUs, barEndUs, close }): IntradayAlert => (
+      { exchange, symbol, ruleId, ...withLabel(ruleLabel), timeFrame, barStartUs, barEndUs, close, givenAt: now }
     ));
   const gone = new Set(update.withdrawn.map(intradayAlertKey));
   const back = new Set(update.added.map(intradayAlertKey));
@@ -206,7 +214,7 @@ export function intradayAlertMessage(
     const bar = intradayBarText(first, marketOffsetOf(first.exchange));
     return {
       title: 'Intraday alert',
-      message: `${first.exchange}:${first.symbol} ${intradayRuleLabel(first.ruleId)}. ${first.timeFrame} bar ${bar}, close ${intradayPriceText(first.close)}.`,
+      message: `${first.exchange}:${first.symbol} ${intradayRuleLabel(first.ruleId, first.ruleLabel)}. ${first.timeFrame} bar ${bar}, close ${intradayPriceText(first.close)}.`,
     };
   }
   const names = [...new Set(alerts.map((alert) => `${alert.exchange}:${alert.symbol}`))];

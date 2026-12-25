@@ -6,6 +6,7 @@
 use super::*;
 use crate::database::intraday_bar_import::{import_bar_csv, BarImportRequest};
 use crate::database::intraday_bar_refresh::SameTimePolicy;
+use crate::database::intraday_scan_own_signals::tests::{average, close, level, own};
 use crate::database::intraday_settings_store::write_intraday_settings;
 use crate::database::intraday_tick_csv::TickCsvOptions;
 use crate::database::intraday_time::{DailyBarsUse, IntradaySettings, SessionFilter, SessionHours};
@@ -125,6 +126,7 @@ pub(crate) fn input(
         time_frame: time_frame.to_string(),
         targets: None,
         rules: rules.iter().map(|rule| rule.id().to_string()).collect(),
+        own_rules: Vec::new(),
         opening_range_minutes: 15,
         volume_factor_percent: 200,
         volume_average_bars: 10,
@@ -146,6 +148,32 @@ pub(crate) fn with_signals(mut input: IntradayScanInput) -> IntradayScanInput {
         .rules
         .extend(Signal::ALL.map(|signal| signal.id().to_string()));
     input
+}
+
+/// And rules of the user.
+pub(crate) fn with_own(mut input: IntradayScanInput, rules: &[OwnRule]) -> IntradayScanInput {
+    input.rules.extend(rules.iter().map(|rule| rule.id.clone()));
+    input.own_rules.extend_from_slice(rules);
+    input
+}
+
+/// A few of them: two averages, an RSI, and one that wants 2,000 bars.
+pub(crate) fn some_own_rules() -> Vec<OwnRule> {
+    vec![
+        own(
+            "fast",
+            "crosses_above",
+            average("ema", 9),
+            average("ema", 21),
+        ),
+        own("rsi", "greater_than", average("rsi", 14), level(60.0)),
+        own("below", "crosses_below", close(), average("sma", 30)),
+        own("long", "less_than", close(), average("ema", 200)),
+    ]
+}
+
+fn is_own(found: &IntradayScanMatch) -> bool {
+    found.rule_id.starts_with(OWN_RULE_PREFIX)
 }
 
 fn is_candle(found: &IntradayScanMatch) -> bool {
@@ -191,7 +219,7 @@ fn found(report: &IntradayScanReport) -> Vec<(&str, &str, i64)> {
         .map(|found| {
             (
                 found.symbol.as_str(),
-                found.rule_id,
+                found.rule_id.as_ref(),
                 (found.bar_start_us - OPEN) / MINUTE,
             )
         })
@@ -335,7 +363,7 @@ fn yesterday_is_the_last_day_with_bars_and_a_split_stops_the_comparison() {
     assert_eq!(report.not_evaluated.len(), 1);
     assert_eq!(report.not_evaluated[0].symbol, "SPL");
     assert_eq!(
-        report.not_evaluated[0].rule_id,
+        report.not_evaluated[0].rule_id.as_deref(),
         Some("intraday_previous_day_high")
     );
     assert!(report.not_evaluated[0].message.contains("2026-10-05"));
@@ -573,7 +601,7 @@ fn bars_of_a_chart(
             exchange: "X".to_string(),
             time_frame: time_frame.to_string(),
             from_us: 0,
-            to_us: OPEN + 100 * DAY,
+            to_us: OPEN + 2_000 * DAY,
             limit: MAX_INTRADAY_PAGE_BARS,
             before: None,
         },
@@ -761,7 +789,7 @@ fn candles_and_signals_change_nothing_for_the_other_rules_and_no_earlier_answer(
     let notes: Vec<_> = whole
         .not_evaluated
         .iter()
-        .filter(|note| note.rule_id == Some("candle_patterns"))
+        .filter(|note| note.rule_id.as_deref() == Some("candle_patterns"))
         .collect();
     assert_eq!(notes.len(), 1);
     assert_eq!(notes[0].symbol, "NEW");
@@ -771,7 +799,7 @@ fn candles_and_signals_change_nothing_for_the_other_rules_and_no_earlier_answer(
         let note = whole
             .not_evaluated
             .iter()
-            .find(|note| note.rule_id == Some(signal.id()))
+            .find(|note| note.rule_id.as_deref() == Some(signal.id()))
             .unwrap();
         assert_eq!(note.symbol, "NEW");
         assert!(note.message.contains(&format!("fewer than {needed} bars")));
@@ -855,7 +883,7 @@ fn a_gap_over_night_is_a_candle_but_a_split_is_not() {
     assert_eq!(report.not_evaluated.len(), 1);
     let note = &report.not_evaluated[0];
     assert_eq!(
-        (note.symbol.as_str(), note.rule_id),
+        (note.symbol.as_str(), note.rule_id.as_deref()),
         ("SPL", Some("candle_patterns"))
     );
     assert!(note.message.starts_with("No bar of the day"));
@@ -915,6 +943,298 @@ fn bars_of_an_earlier_month_that_are_out_of_date_stop_only_the_candles() {
     assert!(report.not_evaluated[0].message.contains("Rebuild bars"));
 }
 
+/// Days that trade one minute in every `every`: few minutes, and still every bar
+/// of a longer time frame.
+fn thin_days(days: std::ops::Range<i64>, every: i64, seed: u64) -> Vec<Minute> {
+    let minutes = SESSION_MINUTES / every;
+    let count = (days.end - days.start) * minutes;
+    walk(0, count, seed)
+        .into_iter()
+        .enumerate()
+        .map(|(at, (_, open, high, low, close, volume))| {
+            let (day, minute) = (at as i64 / minutes, at as i64 % minutes);
+            let start_us = OPEN + (days.start + day) * DAY + minute * every * MINUTE;
+            // Far above zero, however long the walk is.
+            let up = 9_000;
+            (start_us, open + up, high + up, low + up, close + up, volume)
+        })
+        .collect()
+}
+
+#[test]
+fn a_scan_finds_the_crossings_a_chart_with_all_bars_has() {
+    let _scope = test_price_store_scope();
+    let mut rules = some_own_rules();
+    rules.extend([
+        own("slow", "crosses_above", close(), average("ema", 200)),
+        own("rsi_slow", "less_than", average("rsi", 100), level(50.0)),
+        own("price", "crosses_above", close(), level(10_000.0)),
+    ]);
+    // 2,000 bars before a day: 80 days of 15 minutes, 334 of an hour, and
+    // 1,000 of 4 hours, which is more than the 400 days candles look back. The
+    // seeds are ones with which every rule matches in the last 40 days.
+    for (time_frame, days, every, seed) in [
+        ("15m", 125, 15, 9),
+        ("1h", 380, 30, 7),
+        ("4h", 1_060, 60, 23),
+    ] {
+        let target = with_hours();
+        import_minutes(&target, "X", "ABC", &thin_days(0..days, every, seed));
+        let (starts, bars) = bars_of_a_chart(&target, "ABC", time_frame);
+        let marks: Vec<Vec<Hit>> = rules
+            .iter()
+            .map(|rule| rule.hits(&bars, 1..bars.len(), 1.0))
+            .collect();
+        let request = with_own(input(time_frame, &[], None), &rules);
+        let mut seen = vec![0; rules.len()];
+        // Nothing is traded after the last day, so its last bar would stay open.
+        for day in (0..days - 1).rev().take(40) {
+            let day_us = OPEN + day * DAY;
+            let first = starts.partition_point(|&start_us| start_us < day_us);
+            let end = starts.partition_point(|&start_us| start_us < day_us + DAY);
+            assert!(first > 2_000, "{time_frame} has only {first} bars");
+            let of_the_day = |marks: &Vec<Hit>| -> Vec<Hit> {
+                let marks = marks.iter().filter(|hit| (first..end).contains(&hit.bar));
+                marks.copied().collect()
+            };
+            // To save time, a day is left out when it shows only what others did.
+            let is_new =
+                |(marks, seen): (&Vec<Hit>, &i32)| *seen < 3 && !of_the_day(marks).is_empty();
+            if day % 10 != 0 && !marks.iter().zip(&seen).any(is_new) {
+                continue;
+            }
+            let report = scan(&target, &request, day_us + SESSION_MINUTES * MINUTE);
+            assert_eq!(report.not_evaluated, vec![], "{time_frame}");
+            for ((rule, marks), seen) in rules.iter().zip(&marks).zip(&mut seen) {
+                let expected = of_the_day(marks);
+                let mut found: Vec<_> = report
+                    .matches
+                    .iter()
+                    .filter(|found| found.rule_id == rule.id)
+                    .collect();
+                found.reverse();
+                let name = format!("{} on {time_frame}, day {day}", rule.label);
+                assert_eq!(found.len(), expected.len(), "{name}");
+                for (found, hit) in found.iter().zip(&expected) {
+                    *seen += 1;
+                    assert_eq!(found.bar_start_us, starts[hit.bar], "{name}");
+                    assert_eq!(found.close, bars[hit.bar].close, "{name}");
+                    assert_eq!(found.rule_label.as_ref(), Some(&rule.label));
+                    // An average that began too late would show it here.
+                    match (found.level, hit.level) {
+                        (Some(level), Some(expected)) => assert!((level - expected).abs() < 1e-4),
+                        levels => assert_eq!(levels, (None, None), "{name}"),
+                    }
+                }
+            }
+        }
+        assert!(
+            seen.iter().all(|&count| count > 0),
+            "{time_frame}: {seen:?}"
+        );
+    }
+}
+
+#[test]
+fn an_own_rule_changes_no_other_match_and_no_earlier_answer() {
+    let _scope = test_price_store_scope();
+    let target = with_hours();
+    import_minutes(&target, "X", "OLD", &thin_days(0..100, 5, 5));
+    import_minutes(&target, "X", "NEW", &thin_days(99..100, 5, 900));
+    let day = OPEN + 99 * DAY;
+    let now_us = day + SESSION_MINUTES * MINUTE;
+    let others = with_signals(with_candles(input("15m", &IntradayRule::ALL, None)));
+    let alone = scan(&target, &others, now_us);
+    let rules = some_own_rules();
+    let request = with_own(others, &rules);
+    let whole = scan(&target, &request, now_us);
+    let without_own: Vec<_> = whole
+        .matches
+        .iter()
+        .filter(|found| !is_own(found))
+        .cloned()
+        .collect();
+    assert_eq!(without_own, alone.matches);
+    assert!(alone.matches.iter().any(is_candle) && whole.matches.iter().any(is_own));
+    // Nor does one own rule change another, although one of them reads far more bars.
+    for rule in &rules {
+        let one = scan(
+            &target,
+            &with_own(input("15m", &[], None), std::slice::from_ref(rule)),
+            now_us,
+        );
+        let together: Vec<_> = whole
+            .matches
+            .iter()
+            .filter(|found| found.rule_id == rule.id)
+            .cloned()
+            .collect();
+        assert_eq!(one.matches, together, "{}", rule.label);
+    }
+    // The new symbol has too few bars, and each rule says how many it needs.
+    let notes: Vec<_> = whole
+        .not_evaluated
+        .iter()
+        .filter(|note| note.rule_label.is_some())
+        .map(|note| (note.symbol.as_str(), note.rule_id.as_deref().unwrap()))
+        .collect();
+    assert_eq!(
+        notes,
+        ["own:fast", "own:rsi", "own:below", "own:long"].map(|id| ("NEW", id))
+    );
+    assert!(whole
+        .not_evaluated
+        .iter()
+        .any(|note| note.message == "No bar of the day has 200 bars before it."));
+    // Scanned as of any earlier time, the matches up to then are the same.
+    for minutes in [40, 120, 230, 300] {
+        let now_us = day + minutes * MINUTE;
+        let expected: Vec<_> = whole
+            .matches
+            .iter()
+            .filter(|found| found.bar_end_us <= now_us)
+            .cloned()
+            .collect();
+        assert_eq!(scan(&target, &request, now_us).matches, expected);
+    }
+}
+
+#[test]
+fn a_longer_history_that_cannot_be_read_stops_only_the_rules_that_look_at_it() {
+    let _scope = test_price_store_scope();
+    let target = with_hours();
+    // From October on. The 300 bars before the last day lie in one month, and
+    // the 2,000 of the EMA 200 in three.
+    import_minutes(&target, "X", "ABC", &thin_days(0..90, 15, 5));
+    let now_us = OPEN + 89 * DAY + SESSION_MINUTES * MINUTE;
+    let request = with_own(
+        with_candles(input("15m", &[IntradayRule::DayHigh], None)),
+        &some_own_rules(),
+    );
+    let good = scan(&target, &request, now_us);
+    assert_eq!(good.not_evaluated, vec![]);
+    let changed = target
+        .connection
+        .execute(
+            "UPDATE intraday_partition_state SET source_fingerprint = 'older'
+             WHERE store = 'bars_1m' AND last_time_us < ?1",
+            [OCT_1 + 31 * DAY],
+        )
+        .unwrap();
+    assert_eq!(changed, 1);
+    let report = scan(&target, &request, now_us);
+    let others = |report: &IntradayScanReport| -> Vec<IntradayScanMatch> {
+        let matches = report.matches.iter();
+        matches
+            .filter(|found| found.rule_id != "own:long")
+            .cloned()
+            .collect()
+    };
+    assert_eq!(others(&report), others(&good));
+    assert!(report.matches.iter().any(is_own) && report.matches.iter().any(is_candle));
+    assert_eq!(report.not_evaluated.len(), 1);
+    let note = &report.not_evaluated[0];
+    assert_eq!(
+        (note.rule_id.as_deref(), note.rule_label.as_deref()),
+        (Some("own:long"), Some("My long"))
+    );
+    assert!(note.message.contains("Rebuild bars"));
+}
+
+#[test]
+fn a_cross_at_the_open_counts_but_not_after_a_split() {
+    let _scope = test_price_store_scope();
+    let target = with_hours();
+    target
+        .connection
+        .execute_batch(
+            "CREATE TABLE corporate_actions (
+               symbol TEXT, exchange TEXT, effective_date TEXT, factor REAL
+             );
+             INSERT INTO corporate_actions VALUES ('SPL', 'X', '2026-10-02', 2.0);",
+        )
+        .unwrap();
+    for symbol in ["GAP", "SPL"] {
+        let mut minutes = flat(OPEN, 30, 100, 10);
+        minutes.extend(flat(OPEN + DAY, 30, 120, 10));
+        import_minutes(&target, "X", symbol, &minutes);
+    }
+    let rule = own("gap", "greater_than", close(), level(110.5));
+    let request = with_own(input("5m", &[], None), &[rule]);
+    let report = scan(&target, &request, OPEN + DAY + 30 * MINUTE);
+    assert_eq!(found(&report), vec![("GAP", "own:gap", 1_440)]);
+    assert_eq!(report.matches[0].level, Some(110.5));
+    assert_eq!(report.not_evaluated.len(), 1);
+    assert_eq!(report.not_evaluated[0].symbol, "SPL");
+    assert_eq!(
+        report.not_evaluated[0].message,
+        "The first bar of the day has no bar before it. A split, bonus or other price change took effect on 2026-10-02, and bars from before it are not used."
+    );
+}
+
+#[test]
+fn own_rules_are_described_once_each_and_no_more_than_the_daily_scan_takes() {
+    let rules = some_own_rules();
+    let good = with_own(input("5m", &[IntradayRule::DayHigh], None), &rules);
+    assert_eq!(check_intraday_scan_input(&good), Ok(()));
+    let refused = |change: &dyn Fn(&mut IntradayScanInput)| {
+        let mut wrong = good.clone();
+        change(&mut wrong);
+        check_intraday_scan_input(&wrong).unwrap_err()
+    };
+    assert_eq!(
+        refused(&|input| {
+            input.own_rules.pop();
+        }),
+        "The own signal rule own:long was not described."
+    );
+    assert!(refused(&|input| {
+        input.rules.pop();
+    })
+    .contains("\"My long\" was not chosen"));
+    assert!(refused(&|input| input.own_rules.push(rules[0].clone())).contains("described twice"));
+    assert!(refused(&|input| input.own_rules[0].label.clear()).contains("no name"));
+    let many: Vec<_> = (0..33)
+        .map(|index| own(&index.to_string(), "less_than", close(), level(1.0)))
+        .collect();
+    let request = |count: usize| with_own(input("5m", &[], None), &many[..count]);
+    assert_eq!(check_intraday_scan_input(&request(32)), Ok(()));
+    let error = check_intraday_scan_input(&request(33)).unwrap_err();
+    assert!(error.contains("at most 32 own signal rules. This one has 33."));
+}
+
+#[test]
+fn a_request_and_a_match_without_own_rules_have_the_form_they_had() {
+    let request = serde_json::json!({
+        "version": 1, "timeFrame": "5m", "rules": ["intraday_day_high"],
+        "openingRangeMinutes": 15, "volumeFactorPercent": 200, "volumeAverageBars": 10,
+    });
+    let read: IntradayScanInput = serde_json::from_value(request.clone()).unwrap();
+    assert_eq!(read, input("5m", &[IntradayRule::DayHigh], None));
+    let mut wrong = request;
+    wrong["ownRule"] = serde_json::json!([]);
+    assert!(serde_json::from_value::<IntradayScanInput>(wrong).is_err());
+
+    let _scope = test_price_store_scope();
+    let target = with_hours();
+    let mut minutes = flat(OPEN, 10, 100, 10);
+    minutes.extend(flat(OPEN + 10 * MINUTE, 10, 120, 10));
+    import_minutes(&target, "X", "ABC", &minutes);
+    let rule = own("up", "crosses_above", close(), level(110.0));
+    let report = scan(
+        &target,
+        &with_own(input("5m", &[IntradayRule::DayHigh], None), &[rule]),
+        OPEN + 20 * MINUTE,
+    );
+    let matches = serde_json::to_value(&report.matches).unwrap();
+    assert_eq!(matches[0]["ruleId"], "intraday_day_high");
+    assert!(matches[0].get("ruleLabel").is_none());
+    assert_eq!(matches[1]["ruleId"], "own:up");
+    assert_eq!(matches[1]["ruleLabel"], "My up");
+    let notes = serde_json::to_value(&report.not_evaluated).unwrap();
+    assert_eq!(notes[0]["ruleLabel"], "My up");
+}
+
 #[test]
 fn too_many_matches_leave_out_the_oldest_and_say_how_many() {
     let _scope = test_price_store_scope();
@@ -933,11 +1253,23 @@ fn too_many_matches_leave_out_the_oldest_and_say_how_many() {
 #[test]
 #[ignore = "measures time, proves nothing"]
 fn measure_a_scan_of_500_symbols() {
+    // Five days, so that candles find their 300 bars before the last one.
+    measure_a_scan(500, 5);
+}
+
+/// Run by hand, as the one above.
+#[test]
+#[ignore = "measures time, proves nothing"]
+fn measure_a_scan_with_a_long_history() {
+    // Forty days hold the 2,000 bars that an EMA 200 looks at.
+    measure_a_scan(100, 40);
+}
+
+fn measure_a_scan(symbols: u64, days: i64) {
     let _scope = test_price_store_scope();
     let target = with_hours();
-    for index in 0..500 {
-        // Five days, so that candles find their 300 bars before the last one.
-        let minutes = walked_days(0..5, 77 + index * 1_013);
+    for index in 0..symbols {
+        let minutes = walked_days(0..days, 77 + index * 1_013);
         import_minutes(&target, "X", &format!("S{index:03}"), &minutes);
     }
     let rules = input("5m", &IntradayRule::ALL, None);
@@ -945,8 +1277,12 @@ fn measure_a_scan_of_500_symbols() {
         ("nine rules", &rules),
         ("and 44 candles", &with_candles(rules.clone())),
         ("and 4 signals", &with_signals(rules.clone())),
+        (
+            "and 4 own rules",
+            &with_own(rules.clone(), &some_own_rules()),
+        ),
     ] {
-        let report = scan_with(&target, request, OPEN + 5 * DAY, 4);
+        let report = scan_with(&target, request, OPEN + days * DAY, 4);
         eprintln!(
             "{name}, 4 workers: {} symbols, {} matches, {} left out, {} ms",
             report.scanned,

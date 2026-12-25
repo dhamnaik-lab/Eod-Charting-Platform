@@ -21,6 +21,7 @@ import {
   sharedTimeZoneText,
   sortIntradayRows,
 } from '@/features/scanner/intradayScan';
+import { MAX_OWN_RULES, ownIntradayRules } from '@/features/scanner/ownSignalRules';
 import { normalizeScannerWorkspaceProfile, type ScannerWorkspaceConfig } from '@/features/scanner/scannerWorkspace';
 import type { IntradayScanMatch } from '@/platform';
 
@@ -77,6 +78,14 @@ describe('the rules', () => {
     const candles = readFileSync(resolve(process.cwd(), 'src-tauri-shell/src/database/intraday_scan_candles.rs'), 'utf8');
     expect(candles).toContain('CANDLES_NOTE_ID: &str = "candle_patterns";');
     expect(intradayRuleLabel('candle_patterns')).toBe('Candles');
+  });
+
+  it('of the user keep the name they had, and one without a name is still told from the others', () => {
+    expect(intradayRuleLabel('own:rule_1', 'My cross')).toBe('My cross');
+    expect(intradayRuleLabel('own:rule_1')).toBe('Own signal rule');
+    // No other rule's id starts like one of them.
+    const others = [...INTRADAY_SCAN_RULES, ...INTRADAY_CANDLE_RULES, ...INTRADAY_SIGNAL_RULES].map((rule) => rule.id);
+    expect(others.filter((id) => id.startsWith('own:'))).toEqual([]);
   });
 
   it('have the limits and the defaults of the backend', () => {
@@ -146,6 +155,20 @@ describe('saved settings', () => {
     expect(profile.current.intraday).toEqual(intraday);
   });
 
+  it('keep every chosen own rule, also one the app does not know yet', () => {
+    // At the start the settings are read before the rules of the Signals window are there.
+    const intraday = { rules: ['own:rule_2', 'signal_death_cross', 'own:rule_1', 'own:rule_2', 'own:', 'other:rule_3', 'intraday_day_low'] };
+    const profile = normalizeScannerWorkspaceProfile({
+      version: 1, current: { ...daily, intraday }, activeWorkspaceId: 'a',
+      workspaces: [{ id: 'a', name: 'Mine', config: { ...daily, intraday }, createdAt: 't1', updatedAt: 't2' }],
+    }, daily);
+    const kept = ['intraday_day_low', 'signal_death_cross', 'own:rule_1', 'own:rule_2'];
+    expect(profile.current.intraday?.rules).toEqual(kept);
+    expect(profile.workspaces[0]!.config.intraday?.rules).toEqual(kept);
+    expect(normalizeIntradayScanSettings({ rules: kept }).rules).toEqual(kept);
+    expect(DEFAULT_INTRADAY_SCAN_SETTINGS.rules.filter((id) => id.startsWith('own:'))).toEqual([]);
+  });
+
   it('replace only what is not valid', () => {
     expect(normalizeIntradayScanSettings({
       mode: 'other', timeFrame: '30s', symbols: 5, watchlistIds: [3, 3, -1, 'x'], rules: ['intraday_volume_spike', 'gone', 'intraday_day_low'],
@@ -169,6 +192,7 @@ describe('the request', () => {
       { id: 1, items: [{ exchange: 'X', symbol: 'ABC' }, { exchange: 'X', symbol: 'DEF' }] },
       { id: 2, items: [{ exchange: 'X', symbol: 'DEF' }, { exchange: 'Y', symbol: 'DEF' }] },
     ],
+    ownRules: [],
   };
   const settings = DEFAULT_INTRADAY_SCAN_SETTINGS;
   const base = {
@@ -192,6 +216,49 @@ describe('the request', () => {
   it('of a live scan holds neither symbols nor bars', () => {
     const live = { ...settings, mode: 'live' as const, symbols: 'watchlists' as const, withinBars: 3 };
     expect(intradayScanInput(live, sources)).toEqual({ ok: true, input: base });
+  });
+
+  describe('with own rules', () => {
+    const signal = (id: string, level: number) => (
+      { id, label: `Over ${level}`, enabled: false, conditionType: 'crosses_above' as const, seriesA: {}, seriesB: { staticValue: level } }
+    );
+    const broken = { ...signal('c', 3), label: 'Broken', seriesA: { indicatorId: 'gone' } };
+    const withOwn = { ...sources, ownRules: ownIntradayRules([signal('b', 2), signal('a', 1), broken], []) };
+    const input = (...rules: string[]) => intradayScanInput({ ...settings, rules }, withOwn);
+
+    it('describes the chosen ones, in the order of the Signals window, and leaves a deleted one out', () => {
+      const result = input('intraday_day_high', 'own:a', 'own:b', 'own:deleted');
+      expect(result).toEqual({
+        ok: true,
+        input: {
+          ...base,
+          rules: ['intraday_day_high', 'own:b', 'own:a'],
+          ownRules: [2, 1].map((value) => ({
+            id: `own:${value === 2 ? 'b' : 'a'}`, label: `Over ${value}`, conditionType: 'crosses_above',
+            seriesA: { kind: 'ohlc', source: 'close' }, seriesB: { kind: 'constant', value },
+          })),
+        },
+      });
+      // Not even the name of the field is there without one.
+      const without = input('intraday_day_high', 'own:deleted');
+      expect(without.ok && Object.keys(without.input)).not.toContain('ownRules');
+    });
+
+    it('names a chosen one that cannot be scanned, and scans the others', () => {
+      const result = input('own:a', 'own:c');
+      expect(result.ok && result.input.rules).toEqual(['own:a']);
+      expect(result.ok && result.notScanned).toContain('"Broken" is not scanned. Its indicator is on no open chart.');
+      expect(input('own:c')).toEqual({ ok: false, error: expect.stringContaining('"Broken" is not scanned.') });
+      expect(input('own:deleted')).toEqual({ ok: false, error: 'Choose at least one rule.' });
+    });
+
+    it('takes no more than the backend does', () => {
+      const many = Array.from({ length: MAX_OWN_RULES + 1 }, (_, index) => signal(`r${index}`, index));
+      const scan = (count: number) => intradayScanInput(
+        { ...settings, rules: many.slice(0, count).map(({ id }) => `own:${id}`) }, { ...sources, ownRules: ownIntradayRules(many, []) });
+      expect(scan(MAX_OWN_RULES).ok).toBe(true);
+      expect(scan(MAX_OWN_RULES + 1)).toEqual({ ok: false, error: 'Choose at most 32 own signal rules. 33 are chosen.' });
+    });
   });
 
   it('says what is missing', () => {
@@ -230,6 +297,20 @@ describe('the texts', () => {
     expect(names('rule', true)).toEqual(['B0', 'C0', 'A5', 'A0']);
     expect(names('volume', true)).toEqual(['C0', 'B0', 'A5', 'A0']);
     expect(names('volume', false)).toEqual(['B0', 'C0', 'A5', 'A0']);
+  });
+
+  it('sort own rules after the others, by name', () => {
+    const rows = [
+      match({ symbol: '1', ruleId: 'own:a', ruleLabel: 'Second' }), match({ symbol: '2', ruleId: 'own:b', ruleLabel: 'First' }),
+      match({ symbol: '3', ruleId: 'signal_death_cross' }), match({ symbol: '4', ruleId: 'own:c', ruleLabel: 'First' }),
+    ].map((item) => ({ match: item }));
+    expect(sortIntradayRows(rows, { column: 'rule', descending: false }).map((row) => row.match.symbol)).toEqual(['3', '2', '4', '1']);
+  });
+
+  it('name an own rule in the notes', () => {
+    const note = { exchange: 'X', symbol: 'A', ruleId: 'own:a', ruleLabel: 'My cross', message: 'No bar.' };
+    expect(intradayScanWarnings({ skipped: [], notEvaluated: [note], failed: [] }).information)
+      .toEqual([{ title: 'My cross: not evaluated for 1 symbol', warnings: ['No bar. X:A'] }]);
   });
 
   it('put what the user can act on first, and count the rest', () => {

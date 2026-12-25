@@ -19,10 +19,11 @@
 
 - **Completed:** design approved by the owner, in three steps. Step 1, the 44 candle patterns ([change record](docs/changes/2026-12-25_IST_SCN_INTRADAY_CANDLES.md)): built and tested with made-up data. On the branch `claude/scanner-intraday-candles`, from `main @ 93a2748d`, in [PR #366](https://github.com/dhamnaik-lab/Eod-Charting-Platform/pull/366), merged on `main @ 7fb1d150`, 25 December 2026.
 - **Completed:** step 2, the four ready-made signals, and time frames from 1m to 4h ([change record](docs/changes/2026-12-25_IST_SCN_INTRADAY_SIGNALS_TIME_FRAMES.md)): built and tested with made-up data. On the branch `claude/scanner-intraday-signals-timeframes`, from `main @ 7fb1d150`, in [PR #369](https://github.com/dhamnaik-lab/Eod-Charting-Platform/pull/369), not merged when this was written.
+- **Completed:** step 3, own signal rules ([change record](docs/changes/2026-12-25_IST_SCN_OWN_SIGNAL_RULES.md)): built and tested with made-up data. On the branch `claude/scanner-own-signal-rules-0e0f2c`, from `main @ 4b8f79e2`, not committed when this was written and not tested in the application.
 - **Running:** nothing.
 - **Next:**
   1. Merge PR #369 on the owner's word, a rebuild by the owner, and the checks in both change records.
-  2. Step 3: own signal rules on price, fixed levels, and EMA, SMA and RSI from the charts with their own period. A rule with another indicator is named with the reason.
+  2. Step 3: commit, pull request and merge on the owner's word, a rebuild by the owner, and the six checks in its change record.
 
 ## Charts: undo and redo — 24 December 2026 IST
 
