@@ -1,4 +1,4 @@
-import { useMemo, useState, type CSSProperties, type MouseEvent, type SyntheticEvent } from "react";
+import { useMemo, useState, type CSSProperties, type MouseEvent, type ReactNode, type SyntheticEvent } from "react";
 import { formatBarDateForReadout } from '@/engine/IntradayTimeAxis';
 import { changeReferenceOf } from '@/engine/barChange';
 import { isIntradayChartTimeframe } from '@/engine/chartTimeframeKind';
@@ -37,6 +37,8 @@ interface ChartPriceLegendOverlayProps {
   layout: ChartLayout;
   hoverBarIndex: number | null;
   showPriceSummary?: boolean;
+  /** UX-03: what stands beside the symbol. */
+  titleTag?: ReactNode;
   onSaveIndicator: (indicator: OverlayIndicator) => void;
   onRemoveIndicator: (indicatorId: string) => void;
   onToggleIndicatorVisibility: (indicatorId: string, visible: boolean) => void;
@@ -154,6 +156,7 @@ export function ChartPriceLegendOverlay({
   layout,
   hoverBarIndex,
   showPriceSummary = true,
+  titleTag,
   onSaveIndicator,
   onRemoveIndicator,
   onToggleIndicatorVisibility,
@@ -289,6 +292,7 @@ export function ChartPriceLegendOverlay({
           {priceSummary.title ? (
             <span style={summaryTitleStyle}>{priceSummary.title}</span>
           ) : null}{" "}
+          {titleTag}{" "}
           {showPriceSummary && priceSummary.segments.map((segment, index) => (
             <span
               key={`${segment.text}-${index}`}

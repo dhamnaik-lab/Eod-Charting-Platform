@@ -11,6 +11,15 @@
 - **Backups (in the worktree `.claude/worktrees/eod-charting-review-a3a4ec/backups`):** `pre_opencode_changes_20261225_205748_backtester_plan_links` and `pre_opencode_changes_20261225_210401_backtester_decisions_d1_d8`.
 - **Remaining:** phase B1, the engine in Rust, as a task of its own on a new branch from `main`, with the task prompt of section 0 of the plan. Each phase begins only on the owner's word. D9, the order in which further indicators are added to the engine, is needed before phase B7.
 
+## Charts say whether their prices are live, replayed or stored (UX-03) — 25 December 2026 IST
+
+- **Resume point:** on the branch `claude/data-status-label`, on top of PR #388 and PR #389, to be merged first and in that order, as a draft pull request, not merged when this was written. Full details: [change record](docs/changes/2026-12-25_IST_DATA_STATUS_LABEL.md).
+- **Changed:** a label in the status bar for the active chart, and beside the symbol on intraday charts: Live, Delayed, Stale, Replay, Stored or End of day.
+- **Affected paths:** new `src/features/intraday/liveFeedStore.ts`, `src/features/intraday/chartDataStatus.ts` and `src/components/ChartDataStatusTag.tsx`; `src/RootApp.tsx`, `src/components/StatusBar.tsx`, `ChartPriceLegendOverlay.tsx` and `ChartCanvas.tsx`.
+- **Checks:** left to the Renderer CI of the pull request. No Rust changed. Not tested in the application.
+- **Backup:** none under `backups/`; written in a fresh clone.
+- **Remaining:** the owner's rebuild and the six Windows checks of the change record. Before a broker feed: the backend names only the first 20 symbols of a feed, and a chart of another one says "Feed on".
+
 ## Intraday charts: a live save keeps the chart in place (UX-02) — 25 December 2026 IST
 
 - **Resume point:** on the branch `claude/live-save-keeps-view`, on top of `claude/intraday-day-change` (PR #388, to be merged first), as a draft pull request, not merged when this was written. Full details: [change record](docs/changes/2026-12-25_IST_LIVE_SAVE_KEEPS_VIEW.md).

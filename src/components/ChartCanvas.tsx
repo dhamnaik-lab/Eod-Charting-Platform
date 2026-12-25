@@ -121,6 +121,7 @@ import { indicatorSettingsWindowId } from './IndicatorSettingsWindow';
 import { customFormulaWindowId } from './CustomFormulaWindow';
 import { ChartPaneControlsOverlay } from './ChartPaneControlsOverlay';
 import { buildChartPriceLegendSnapshot, ChartPriceLegendOverlay } from './ChartPriceLegendOverlay';
+import { ChartLegendDataStatus } from './ChartDataStatusTag';
 import { HistoricalPatternExplorer } from './HistoricalPatternExplorer';
 import { AutoDrawPanel } from './AutoDrawPanel';
 import { buildAutoDrawPreviewDrawings, isAutoDrawPreviewDrawingId, type AutoDrawItem } from '@/features/autoDraw';
@@ -2253,6 +2254,7 @@ export function ChartCanvas({
           layout={layout}
           hoverBarIndex={legendBarIndex}
           showPriceSummary={showPriceSummary}
+          titleTag={<ChartLegendDataStatus tab={chartTab} />}
           onSaveIndicator={(updated) => updateIndicator(updated)}
           onRemoveIndicator={(id) => {
             removeIndicator(id);

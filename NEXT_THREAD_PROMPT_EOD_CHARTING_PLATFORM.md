@@ -8,6 +8,12 @@
   2. Then B2 (window and chart marks), B3 (watchlists, a whole exchange, baselines) and B4 (patterns as an entry source). B5 to B10 each need a short design and the owner's approval first.
   3. Before phase B7 the owner decides D9, the order in which further indicators are added to the engine.
 
+## Charts say whether their prices are live, replayed or stored (UX-03) — 25 December 2026 IST
+
+- **Completed:** the label in the status bar and on intraday charts ([change record](docs/changes/2026-12-25_IST_DATA_STATUS_LABEL.md)), on the branch `claude/data-status-label`, on top of PR #388 and PR #389, not merged when this was written. Not tested in the application.
+- **Running:** nothing.
+- **Next:** merge PR #388, PR #389 and then this one, on the owner's word. Then a rebuild by the owner and the checks of the three change records.
+
 ## Intraday charts: a live save keeps the chart in place (UX-02) — 25 December 2026 IST
 
 - **Completed:** open intraday charts keep their zoom and place when the live feed saves ([change record](docs/changes/2026-12-25_IST_LIVE_SAVE_KEEPS_VIEW.md)), on the branch `claude/live-save-keeps-view`, on top of PR #388, not merged when this was written. Not tested in the application.

@@ -33,6 +33,7 @@ import { getActiveChartTab, useChartStore } from '@/store/chartStore';
 import { connectIntradayAlerts, playIntradayAlertSound } from '@/features/alerts/intradayAlertStore';
 import { intradaySettingsForExchange } from '@/features/intraday/intradayViewSettings';
 import { listenToIntradayScans } from '@/features/scanner/intradayScanStore';
+import { followLiveFeed } from '@/features/intraday/liveFeedStore';
 import { restoreSignalRules } from '@/features/signals/signalRules';
 import { useUiStore } from '@/store/uiStore';
 import { useWorkspaceStore } from '@/store/workspaceStore';
@@ -310,6 +311,13 @@ export default function RootApp() {
 
   useEffect(() => {
     restoreSignalRules().catch(() => undefined);
+  }, []);
+
+  // UX-03: the charts say whether their prices are live.
+  useEffect(() => {
+    const api = getDesktopApi();
+    if (!api) return;
+    return followLiveFeed(api, () => useChartStore.getState().snapshot?.activeDatabasePath ?? null);
   }, []);
 
   // A live scan and its alerts go on while the Scanner is closed.

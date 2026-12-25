@@ -5,6 +5,7 @@ import { formatVisibleDateRange } from '@/features/charts/chartScrollbarModel';
 import { formatTimeForExchange } from '@/plugins/exchangeProfiles';
 import { NotificationCenterButton } from './NotificationCenterButton';
 import { DrawingToolStatusChip } from './DrawingToolStatusChip';
+import { StatusBarDataStatus } from './ChartDataStatusTag';
 
 export function StatusBar() {
   const snapshot = useChartStore((state) => state.snapshot);
@@ -36,7 +37,11 @@ export function StatusBar() {
         <span style={{ fontWeight: 600, color: 'var(--text)' }}>{dbName}</span>
       </span>
 
-      <span className="eod-status-item" style={badgeStyle}>
+      <span
+        className="eod-status-item"
+        style={{ ...badgeStyle, minWidth: 0, overflow: 'hidden' }}
+        title="Dates of the daily prices in this database"
+      >
         <span style={{ color: 'var(--text-dim)', fontSize: 10 }}>Range</span>
         <span style={{ fontFamily: 'var(--font-mono)', color: 'var(--text)', fontSize: 10.5 }}>
           {snapshot?.dbStats?.dateFrom ?? '-'} – {snapshot?.dbStats?.dateTo ?? '-'}
@@ -82,6 +87,8 @@ export function StatusBar() {
             <span style={{ color: 'var(--text-dim)' }}>No Symbol</span>
           </span>
         )}
+
+        <StatusBarDataStatus tab={activeTab} />
 
         <span className="eod-status-item" style={badgeStyle}>
           <span style={{ fontFamily: 'var(--font-mono)', fontVariantNumeric: 'tabular-nums', color: 'var(--text)' }}>
