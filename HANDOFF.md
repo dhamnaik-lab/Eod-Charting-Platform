@@ -1,6 +1,6 @@
 ## Scanner: three fixes after the application test of step 6a — 26 December 2026 IST
 
-- **Resume point:** on the branch `claude/scanner-6a-app-test-fixes`, from `main @ 50f0e41b`, in [PR #397](https://github.com/dhamnaik-lab/Eod-Charting-Platform/pull/397), not merged when this was written. Full details: [change record](docs/changes/2026-12-26_IST_SCN_RESULTS_APP_TEST_FIXES.md).
+- **Resume point:** on the branch `claude/scanner-6a-app-test-fixes`, from `main @ 50f0e41b`, merged on `main @ ef42ce5d` ([PR #397](https://github.com/dhamnaik-lab/Eod-Charting-Platform/pull/397), 26 December 2026). The main folder is updated to that commit for the owner's rebuild. Full details: [change record](docs/changes/2026-12-26_IST_SCN_RESULTS_APP_TEST_FIXES.md).
 - **Why:** on 26 December 2026 the assistant tested steps 5a and 6a in the application, build `20261225.210651`, on the owner's actual database and profile. Everything tested passed, except three faults in the code of 6a. The results are in the change records of [6a, part one](docs/changes/2026-12-25_IST_SCN_RESULTS_SORT_CSV_SUMMARY.md) and of the [progress and step times](docs/changes/2026-12-25_IST_SCN_PROGRESS_AND_STEP_TIMES.md).
 - **Fixed:** the summary line names only the exchanges that were scanned, and gives one date without names when the dates are equal. The CSV columns "Target" and "Stop" take the values a result holds, as the chart cards read them. "Sort" and "Export CSV" are on the summary line, so the Results toolbar is as wide as before step 6a.
 - **Still empty in the CSV, on purpose:** the target of a forming setup whose pattern holds none. A card works out that measured target from its price bars; the export has none and does not invent one. Only seven scanners hold a target of their own (VCP, Base-on-Base, Breakout-Retest, Flat Base, Tight Consolidation and the two failed-break patterns).
@@ -12,8 +12,8 @@
   - The second export of the test appeared about 20 seconds after the click, and another window came to the front. The cause is not known.
 - **Affected paths:** `src/features/scanner/resultsCsv.ts`, `src/components/ScannerWindow.tsx`, `src/features/scanner/__tests__/resultSortAndCsv.test.ts`; new [change record](docs/changes/2026-12-26_IST_SCN_RESULTS_APP_TEST_FIXES.md); this file, the two change records above, `NEXT_THREAD_PROMPT_EOD_CHARTING_PLATFORM.md`, `PROJECT_STATE_EOD_CHARTING_PLATFORM.md`, `FEATURE_STATUS_MATRIX_EOD_CHARTING_PLATFORM.md` and `docs/plans/2026-12-24_IST_SCANNER_REMAINING_WORK_PLAN.md`.
 - **Checks:** renderer typecheck PASS; whole renderer suite 4,386 passed, 1 skipped, 3 of them new. No Rust changed. The fixes are not tested in the application.
-- **Backup (in the worktree `.claude/worktrees/scanner-slice-a-layout-46b439/backups`):** `pre_opencode_changes_20261226_020523_scanner_6a_app_test_fixes`.
-- **Remaining:** the merge of [PR #397](https://github.com/dhamnaik-lab/Eod-Charting-Platform/pull/397) on the owner's word. Then a rebuild by the owner and the four checks in the change record. Not tested yet: the four checks of step 5a, part one (they need a daily update), and whether a chart stays smooth during a scan. Next is step 6a, part two, then 5b.
+- **Backups (in the worktree `.claude/worktrees/scanner-slice-a-layout-46b439/backups`):** `pre_opencode_changes_20261226_020523_scanner_6a_app_test_fixes` and, for the note of the merge, `pre_opencode_changes_20261226_025449_scanner_6a_fixes_merged_docs`.
+- **Remaining:** a rebuild by the owner and the four checks in the change record. Not tested yet: the four checks of step 5a, part one (they need a daily update), and whether a chart stays smooth during a scan. Next is step 6a, part two, then 5b.
 
 ## Backtester: the engine in Rust (phase B1) — 25 December 2026 IST
 
