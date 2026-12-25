@@ -7183,6 +7183,7 @@ function UnifiedCorporateActions({
           <CorporateActionClassicDialog title="Confirm Corporate Action approval" onClose={()=>{if(!busy)setOfficialApprovalConfirmation(null);}}>
             <p>{officialApprovalConfirmation.mode === 'selected' ? 'Selected Ready actions' : 'All filtered Ready actions'} · review every entry below.</p>
             <ClassicApprovalReview database={officialApprovalConfirmation.databasePath} review={officialApprovalConfirmation.review}
+              dividendBasis={id => officialDividendPreparedScopeDispositionByImportId.get(id)?.evidence}
               evidence={row => [formatCorporateImportEvidenceTitle(row), decisionEvidence(row)].filter(Boolean).join('\n')} />
             <p>Only these reviewed actions will be submitted. The app rechecks the active database, source evidence and prices before writing.</p>
             <p>Ready does not mean approved. Charts refresh after a successful approval.</p>
