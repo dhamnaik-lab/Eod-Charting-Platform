@@ -160,13 +160,19 @@ export function dayFieldValue(day: string | null): string {
 
 /**
  * Has open charts and the symbol list read again each time a feed saved ticks
- * to the day files, also while the settings window is closed.
+ * to the day files, also while the settings window is closed. The charts keep
+ * their place (UX-02), unless the feed also saved ticks that an earlier feed
+ * left behind: those can belong to any day.
  */
 export function reloadChartsWhenLiveTicksAreSaved(api: Pick<DesktopApi, 'onLiveFeedStatus'>): () => void {
   let saves = 0;
+  let recovered = 0;
   return api.onLiveFeedStatus((status) => {
     const saved = status.saves > 0 && status.saves !== saves;
     saves = status.saves;
-    if (saved) notifyIntradayImported();
+    if (!saved) return;
+    const newestTicksOnly = status.tradesRecovered === 0 || status.tradesRecovered === recovered;
+    recovered = status.tradesRecovered;
+    notifyIntradayImported({ newestTicksOnly });
   });
 }

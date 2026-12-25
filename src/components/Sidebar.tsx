@@ -38,6 +38,7 @@ import {
 } from '@/features/watchlists/sidebarExchangeScope';
 import { INDICATOR_CATALOG, INDICATOR_SUBCATEGORIES, getIndicatorSubcategory } from '@/indicators/catalog';
 import { readFavoriteIndicatorIds, writeFavoriteIndicatorIds, toggleFavoriteIndicatorId, subscribeFavoriteIndicatorUpdates } from '@/indicators/indicatorFavoritesService';
+import { LineIcon, type LineIconName } from '@/components/common/LineIcon';
 import { WatchlistNameDialog } from '@/components/WatchlistDialogs';
 import { findSelectedWatchlist } from '@/features/watchlists/watchlistNavigationService';
 import { getActiveChartTab, useChartStore } from '@/store/chartStore';
@@ -55,6 +56,7 @@ import { setUiPreferences, useUiPreference } from '@/features/app/uiPreferences'
 import {
   WATCHLIST_CHANGE_BAR_FULL_PCT,
   WATCHLIST_CHANGE_BAR_MAX_WIDTH,
+  WATCHLIST_CHANGE_BAR_MIN_SIDEBAR_WIDTH,
   WATCHLIST_SPARKLINE_POINTS,
   WATCHLIST_SPARKLINE_WIDTH,
   buildSparklinePath,
@@ -66,6 +68,12 @@ import {
   type WatchlistDensity,
   type WatchlistTrailingMode,
 } from '@/features/watchlists/watchlistRowVisuals';
+import {
+  createWatchlistClosesReader,
+  formatWatchlistPrice,
+  useWatchlistClosesStore,
+  watchlistClosesKey,
+} from '@/features/watchlists/watchlistCloses';
 
 import { useWorkspaceStore, type SidebarPanel } from '@/store/workspaceStore';
 
@@ -87,23 +95,24 @@ const SYMBOL_LIFECYCLE_FILTER_OPTIONS: Array<{ value: SymbolLifecycleFilter; lab
   { value: 'SUSPENDED', label: 'Suspended', hint: 'official' },
   { value: 'UNKNOWN_INACTIVE', label: 'Other inactive', hint: 'review' },
 ];
-function getMinimizedWindowIcon(id: string): string {
-  if (id.includes('scanner')) return '🔍';
-  if (id.includes('bhavcopy') && !id.includes('exclude')) return '📥';
-  if (id.includes('exclude')) return '🚫';
-  if (id.includes('watchlist')) return '⭐';
-  if (id.includes('indicator')) return '📊';
-  if (id.includes('alert')) return '🔔';
-  if (id.includes('quote')) return '📝';
-  if (id.includes('corporate') || id.includes('identity')) return '🏢';
-  if (id.includes('parity')) return '⚖';
-  if (id.includes('import')) return '📄';
-  if (id.includes('settings')) return '⚙';
-  if (id.includes('database') || id.includes('recent')) return '📁';
-  if (id.includes('shortcut')) return '⌨';
-  if (id.includes('faq')) return '❓';
-  if (id.includes('about')) return 'ℹ';
-  return '🗔';
+function getMinimizedWindowIcon(id: string): LineIconName {
+  if (id.includes('live')) return 'signal';
+  if (id.includes('scanner')) return 'search';
+  if (id.includes('bhavcopy') && !id.includes('exclude')) return 'import';
+  if (id.includes('exclude')) return 'ban';
+  if (id.includes('watchlist')) return 'star';
+  if (id.includes('indicator')) return 'curve';
+  if (id.includes('alert')) return 'bell';
+  if (id.includes('quote')) return 'edit';
+  if (id.includes('corporate') || id.includes('identity')) return 'building';
+  if (id.includes('parity')) return 'scale';
+  if (id.includes('import')) return 'import';
+  if (id.includes('settings')) return 'settings';
+  if (id.includes('database') || id.includes('recent')) return 'folder';
+  if (id.includes('shortcut')) return 'keyboard';
+  if (id.includes('faq')) return 'help';
+  if (id.includes('about')) return 'info';
+  return 'window';
 }
 
 interface SidebarProps {
@@ -241,7 +250,6 @@ export function Sidebar({ width, collapsed, pinned, onToggleCollapse, onTogglePi
   const createChartTab = useChartStore((state) => state.createChartTab);
   const addToWatchlist = useChartStore((state) => state.addToWatchlist);
   const openQuoteEditor = useUiStore((state) => state.openQuoteEditor);
-  const isClassicLightRefined = useUiStore((state) => state.currentTheme === 'classic-light-refined');
   const windows = useWindowStore((state) => state.windows);
   const unminimizeWindow = useWindowStore((state) => state.unminimizeWindow);
   const focusWindow = useWindowStore((state) => state.focusWindow);
@@ -863,6 +871,31 @@ export function Sidebar({ width, collapsed, pinned, onToggleCollapse, onTogglePi
     watchlistRowHeight,
   );
 
+  // UX-08: the rows on screen are read in one request, and again after an import, a sync or a feed's save.
+  const watchlistPriceMode = useChartStore(
+    (state) => ({
+      adjusted: state.adjustedMode,
+      includeDividendAdjustments: state.includeDividendAdjustments,
+      includeRightsAdjustments: state.includeRightsAdjustments,
+    }),
+    shallow,
+  );
+  const dailyDataRevision = useWatchlistClosesStore((state) => state.revision);
+  const [watchlistClosesReader] = useState(() => createWatchlistClosesReader(getDesktopApi));
+  const showsWatchlistPrices =
+    activePanel === 'watchlist' && !collapsed && !isDatabaseTransitioning && watchlistTrailingMode !== 'none';
+  useEffect(() => {
+    watchlistClosesReader.want(showsWatchlistPrices ? {
+      databasePath: activeDatabasePath,
+      ...watchlistPriceMode,
+      items: sortedWatchlistItems.slice(watchlistRowWindow.start, watchlistRowWindow.end),
+    } : null);
+  }, [
+    activeDatabasePath, dailyDataRevision, showsWatchlistPrices, sortedWatchlistItems,
+    watchlistClosesReader, watchlistPriceMode, watchlistRowWindow.end, watchlistRowWindow.start,
+  ]);
+  useEffect(() => () => watchlistClosesReader.stop(), [watchlistClosesReader]);
+
   useEffect(() => {
     if (activePanel !== 'watchlist') return;
     const container = watchlistListRef.current;
@@ -1376,8 +1409,8 @@ export function Sidebar({ width, collapsed, pinned, onToggleCollapse, onTogglePi
       >
         <button
           type="button"
-          className={isClassicLightRefined ? 'eod-rail-btn eod-refined-sidebar-control' : 'eod-rail-btn'}
-          style={isClassicLightRefined ? refinedSidebarControlStyle(collapseButtonStyle()) : collapseButtonStyle()}
+          className="eod-rail-btn"
+          style={collapseButtonStyle()}
           onClick={onToggleCollapse}
           title={collapsed ? 'Show sidebar' : 'Hide sidebar'}
           aria-label={collapsed ? 'Show sidebar' : 'Hide sidebar'}
@@ -1390,8 +1423,8 @@ export function Sidebar({ width, collapsed, pinned, onToggleCollapse, onTogglePi
           <button
             key={panel.id}
             type="button"
-            className={isClassicLightRefined ? 'eod-rail-btn eod-refined-sidebar-control' : 'eod-rail-btn'}
-            style={isClassicLightRefined ? refinedSidebarControlStyle(railButtonStyle(activePanel === panel.id), activePanel === panel.id) : railButtonStyle(activePanel === panel.id)}
+            className="eod-rail-btn"
+            style={railButtonStyle(activePanel === panel.id)}
             data-active={activePanel === panel.id ? 'true' : undefined}
             aria-pressed={activePanel === panel.id}
             aria-label={panel.label}
@@ -1414,8 +1447,7 @@ export function Sidebar({ width, collapsed, pinned, onToggleCollapse, onTogglePi
               <button
                 key={w.id}
                 type="button"
-                className={isClassicLightRefined ? 'eod-refined-sidebar-control' : undefined}
-                style={isClassicLightRefined ? refinedSidebarControlStyle(minimizedRailBadgeStyle) : minimizedRailBadgeStyle}
+                style={minimizedRailBadgeStyle}
                 onClick={() => {
                   unminimizeWindow(w.id);
                   focusWindow(w.id);
@@ -1423,7 +1455,7 @@ export function Sidebar({ width, collapsed, pinned, onToggleCollapse, onTogglePi
                 title={w.title}
               >
                 <span style={minimizedBadgeDotStyle} />
-                <span style={{ fontSize: 13, lineHeight: 1 }}>{getMinimizedWindowIcon(w.id)}</span>
+                <LineIcon name={getMinimizedWindowIcon(w.id)} size={14} />
               </button>
             ))}
           </div>
@@ -1448,8 +1480,7 @@ export function Sidebar({ width, collapsed, pinned, onToggleCollapse, onTogglePi
             {activePanel === 'symbols' ? (
               <button
                 type="button"
-                className={isClassicLightRefined ? 'eod-refined-sidebar-control' : undefined}
-                style={isClassicLightRefined ? refinedSidebarControlStyle(headerIconButtonStyle(seriesSettingsOpen), seriesSettingsOpen) : headerIconButtonStyle(seriesSettingsOpen)}
+                style={headerIconButtonStyle(seriesSettingsOpen)}
                 onClick={openSeriesSettings}
                 title="Symbol series settings"
                 aria-label="Symbol series settings"
@@ -1463,8 +1494,7 @@ export function Sidebar({ width, collapsed, pinned, onToggleCollapse, onTogglePi
             ) : null}
             <button
               type="button"
-              className={isClassicLightRefined ? 'eod-refined-sidebar-control' : undefined}
-              style={isClassicLightRefined ? refinedSidebarControlStyle(pinButtonStyle(pinned), pinned) : pinButtonStyle(pinned)}
+              style={pinButtonStyle(pinned)}
               onClick={onTogglePin}
               title={pinned ? 'Switch sidebar to click-to-hide mode' : 'Pin sidebar open'}
             >
@@ -1481,8 +1511,7 @@ export function Sidebar({ width, collapsed, pinned, onToggleCollapse, onTogglePi
                   <button
                     key={option.value}
                     type="button"
-                    className={isClassicLightRefined ? 'eod-refined-sidebar-control' : undefined}
-                    style={isClassicLightRefined ? refinedSidebarControlStyle(exchangeSegmentButtonStyle(active), active) : exchangeSegmentButtonStyle(active)}
+                    style={exchangeSegmentButtonStyle(active)}
                     onClick={() => {
                       setSymbolExchangeFilter(option.value);
                       setSeriesFilterOpen(false);
@@ -1904,8 +1933,7 @@ export function Sidebar({ width, collapsed, pinned, onToggleCollapse, onTogglePi
               <div style={watchlistToolbarStyle}>
                 <button
                   type="button"
-                  className={isClassicLightRefined ? 'eod-refined-sidebar-control' : undefined}
-                  style={isClassicLightRefined ? refinedSidebarControlStyle(actionButtonStyle(hasActiveDatabase, false)) : actionButtonStyle(hasActiveDatabase, false)}
+                  style={actionButtonStyle(hasActiveDatabase, false)}
                   title={hasActiveDatabase ? 'Create a new watchlist' : 'Open a database to create a watchlist'}
                   onClick={() => {
                     if (!hasActiveDatabase) {
@@ -1919,8 +1947,7 @@ export function Sidebar({ width, collapsed, pinned, onToggleCollapse, onTogglePi
                 </button>
                 <button
                   type="button"
-                  className={isClassicLightRefined ? 'eod-refined-sidebar-control' : undefined}
-                  style={isClassicLightRefined ? refinedSidebarControlStyle(actionButtonStyle(providerActive && hasActiveDatabase && selectedSourceLinkedWatchlist, true), providerActive && hasActiveDatabase && selectedSourceLinkedWatchlist) : actionButtonStyle(providerActive && hasActiveDatabase && selectedSourceLinkedWatchlist, true)}
+                  style={actionButtonStyle(providerActive && hasActiveDatabase && selectedSourceLinkedWatchlist, true)}
                   title={
                     !providerActive ? 'India Bhavcopy provider unavailable' : selectedSourceLinkedWatchlist
                       ? `Update ${selectedWatchlist?.name ?? 'watchlist'} from source${lastSyncedDisplay ? ` (Last synced: ${lastSyncedDisplay})` : ''}`
@@ -1949,8 +1976,7 @@ export function Sidebar({ width, collapsed, pinned, onToggleCollapse, onTogglePi
                 </button>
                 <button
                   type="button"
-                  className={isClassicLightRefined ? 'eod-refined-sidebar-control' : undefined}
-                  style={isClassicLightRefined ? refinedSidebarControlStyle(actionButtonStyle(Boolean(selectedWatchlistItems.length), watchlistSortOrder !== 'default'), watchlistSortOrder !== 'default') : actionButtonStyle(Boolean(selectedWatchlistItems.length), watchlistSortOrder !== 'default')}
+                  style={actionButtonStyle(Boolean(selectedWatchlistItems.length), watchlistSortOrder !== 'default')}
                   title={watchlistSortOrder === 'default' ? 'Sort symbols A-Z' : watchlistSortOrder === 'asc' ? 'Sort symbols Z-A' : 'Reset to default order'}
                   onClick={() => setWatchlistSortOrder((prev) => (prev === 'default' ? 'asc' : prev === 'asc' ? 'desc' : 'default'))}
                   disabled={!selectedWatchlistItems.length}
@@ -2118,7 +2144,12 @@ export function Sidebar({ width, collapsed, pinned, onToggleCollapse, onTogglePi
                           onContextMenuItem={handleWatchlistItemContextMenu}
                           rowHeight={watchlistRowHeight}
                           trailing={watchlistTrailingMode === 'none' ? undefined : (
-                            <WatchlistRowTrailing symbol={item.symbol} exchange={item.exchange} mode={watchlistTrailingMode} />
+                            <WatchlistRowTrailing
+                              symbol={item.symbol}
+                              exchange={item.exchange}
+                              mode={watchlistTrailingMode}
+                              showBar={width >= WATCHLIST_CHANGE_BAR_MIN_SIDEBAR_WIDTH}
+                            />
                           )}
                         />
                       </div>
@@ -2573,27 +2604,35 @@ const WatchlistRowTrailing = memo(function WatchlistRowTrailing({
   symbol,
   exchange,
   mode,
+  showBar,
 }: {
   symbol: string;
   exchange: string;
   mode: Exclude<WatchlistTrailingMode, 'none'>;
+  showBar: boolean;
 }) {
   const sparklineKey = useChartStore((state) => selectWatchlistSparklineKey(state, exchange, symbol));
-  // Already-loaded bars only: peekCachedCloses never calls IPC, so an uncached symbol renders nothing.
-  const closes = useMemo(
+  // Already-loaded bars only: peekCachedCloses never calls IPC. The sidebar reads the closes of the
+  // rows on screen in one request (UX-08), so a symbol without a loaded chart has them too.
+  const readCloses = useWatchlistClosesStore((state) => state.rows.get(watchlistClosesKey(exchange, symbol)));
+  const dataRevision = useWatchlistClosesStore((state) => state.revision);
+  const loadedCloses = useMemo(
     () => useChartStore.getState().peekCachedCloses(exchange, symbol, WATCHLIST_SPARKLINE_POINTS),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [exchange, symbol, sparklineKey],
+    [exchange, symbol, sparklineKey, dataRevision],
   );
+  const closes = loadedCloses.length >= 2 ? loadedCloses : readCloses?.closes ?? loadedCloses;
+  const priceText = formatWatchlistPrice(closes[closes.length - 1], exchange);
   const path = useMemo(() => buildSparklinePath(closes, WATCHLIST_SPARKLINE_WIDTH, 14), [closes]);
   const changePct = useMemo(() => computeChangePct(closes), [closes]);
   if (!path || changePct === null) {
+    if (priceText) return <span style={watchlistPriceTextStyle}>{priceText}</span>;
     return null;
   }
   const direction = changePct >= 0 ? 'up' : 'down';
   const barWidth = computeChangeBarWidth(changePct, WATCHLIST_CHANGE_BAR_FULL_PCT, WATCHLIST_CHANGE_BAR_MAX_WIDTH);
   return (
-    <span className="watchlist-row-trailing" data-direction={direction} style={watchlistTrailingStyle} aria-hidden="true">
+    <span className="watchlist-row-trailing" data-direction={direction} style={watchlistTrailingStyle}>
       {mode === 'full' ? (
         <>
           <svg
@@ -2602,6 +2641,7 @@ const WatchlistRowTrailing = memo(function WatchlistRowTrailing({
             viewBox={`0 0 ${WATCHLIST_SPARKLINE_WIDTH} 14`}
             style={watchlistSparklineStyle}
             focusable="false"
+            aria-hidden="true"
           >
             <path
               d={path}
@@ -2612,17 +2652,20 @@ const WatchlistRowTrailing = memo(function WatchlistRowTrailing({
               strokeLinecap="round"
             />
           </svg>
-          <span style={watchlistChangeBarTrackStyle}>
-            <span
-              style={{
-                ...watchlistChangeBarFillStyle,
-                width: barWidth,
-                background: direction === 'up' ? 'var(--green)' : 'var(--red)',
-              }}
-            />
-          </span>
+          {showBar ? (
+            <span style={watchlistChangeBarTrackStyle} aria-hidden="true">
+              <span
+                style={{
+                  ...watchlistChangeBarFillStyle,
+                  width: barWidth,
+                  background: direction === 'up' ? 'var(--green)' : 'var(--red)',
+                }}
+              />
+            </span>
+          ) : null}
         </>
       ) : null}
+      <span style={watchlistPriceTextStyle}>{priceText}</span>
       <span style={{ ...watchlistChangeTextStyle, color: direction === 'up' ? 'var(--green-text)' : 'var(--red-text)' }}>
         {formatChangePct(changePct)}
       </span>
@@ -2869,17 +2912,6 @@ const minimizedBadgeDotStyle: React.CSSProperties = {
   borderRadius: '50%',
   backgroundColor: 'var(--accent)',
 };
-
-/** Only the optional Refined theme uses this presentation wrapper. */
-function refinedSidebarControlStyle(base: React.CSSProperties, active = false): React.CSSProperties {
-  return {
-    ...base,
-    border: '1px solid transparent',
-    borderLeft: active ? '2px solid var(--accent)' : '1px solid transparent',
-    background: active ? 'var(--accent-soft)' : 'var(--eod-refined-sidebar-idle-bg, transparent)',
-    borderRadius: 4,
-  };
-}
 
 function SidebarRailIcon({ panel }: { panel: SidebarPanel }) {
   const common = { stroke: 'currentColor', strokeWidth: 1.4, strokeLinecap: 'round' as const, strokeLinejoin: 'round' as const, fill: 'none' };
@@ -3527,6 +3559,14 @@ const watchlistChangeBarFillStyle: React.CSSProperties = {
   display: 'block',
   height: '100%',
   borderRadius: 2,
+};
+
+const watchlistPriceTextStyle: React.CSSProperties = {
+  flex: '0 0 auto',
+  textAlign: 'right',
+  fontSize: 11,
+  fontVariantNumeric: 'tabular-nums',
+  color: 'var(--text)',
 };
 
 const watchlistChangeTextStyle: React.CSSProperties = {

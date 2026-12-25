@@ -46,7 +46,6 @@ import { useUiStore } from '@/store/uiStore';
 import { useWindowStore } from '@/store/windowStore';
 import { FloatingWindow } from '@/components/FloatingWindow';
 import { IntradaySpikeFilterSection, IntradayStoredDataSection } from '@/components/IntradayDataSections';
-import { LiveFeedSection } from '@/components/LiveFeedSection';
 import { getActiveChartTab, useChartStore } from '@/store/chartStore';
 
 export const INTRADAY_SETTINGS_WINDOW_ID = 'intraday-settings';
@@ -60,6 +59,7 @@ function messageOf(error: unknown): string {
 export function IntradaySettingsDialog() {
   const dialog = useUiStore((state) => state.intradaySettingsDialog);
   const closeDialog = useUiStore((state) => state.closeIntradaySettingsDialog);
+  const openLiveWindow = useUiStore((state) => state.openLiveWindow);
 
   const registerWindow = useWindowStore((state) => state.registerWindow);
   const openWindow = useWindowStore((state) => state.openWindow);
@@ -341,11 +341,15 @@ export function IntradaySettingsDialog() {
           initialExchange={chartInstrument?.exchange ?? ''}
           initialSymbol={chartInstrument?.symbol ?? ''}
         />
-        <LiveFeedSection
-          api={api}
-          initialExchange={chartInstrument?.exchange ?? ''}
-          initialSymbol={chartInstrument?.symbol ?? ''}
-        />
+        <div style={sectionStyle}>
+          <div style={sectionLabelStyle}>Live feed</div>
+          <div style={{ color: 'var(--text-dim)' }}>
+            The feed, the replay of a stored day and the live scan are together in the Live window.
+          </div>
+          <div>
+            <button type="button" style={buttonStyle} onClick={openLiveWindow}>Open the Live window</button>
+          </div>
+        </div>
       </div>
     </FloatingWindow>
   );

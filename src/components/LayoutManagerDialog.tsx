@@ -2,7 +2,10 @@ import { useState, useEffect, type MutableRefObject } from 'react';
 import { getDesktopApi } from '@/platform';
 import { serializeWorkspaceState } from '@/features/workspace/workspacePersistence';
 import { useChartStore } from '@/store/chartStore';
-import { applyChartLayoutPreset } from '@/features/app/chartLayoutPresetActions';
+import { applyChartLayoutPreset, restoreLayoutTilePreset } from '@/features/app/chartLayoutPresetActions';
+import { applyChartArrangement } from '@/features/app/chartArrangementActions';
+import { runAppCommand } from '@/features/app/appCommandDispatch';
+import { CHART_ARRANGEMENTS } from '@/features/charts/chartArrangement';
 import { useUiPreference } from '@/features/app/uiPreferences';
 import { CHART_LAYOUT_PRESETS, getActiveChartLayoutPreset } from '@/features/charts/chartLayoutPresets';
 
@@ -50,7 +53,7 @@ export function LayoutManagerDialog({ onClose, embedded = false, closeRequestRef
     if (!api || !newLayoutName.trim()) return;
     setIsLoading(true);
     try {
-      const layoutData = JSON.stringify(serializeWorkspaceState({ chartTabs, activeChartTabId }));
+      const layoutData = JSON.stringify(serializeWorkspaceState({ chartTabs, activeChartTabId, workspaceLayoutMode, tilePreset }));
       await api.saveLayout(newLayoutName.trim(), layoutData);
       setNewLayoutName('');
       void loadLayouts();
@@ -67,6 +70,7 @@ export function LayoutManagerDialog({ onClose, embedded = false, closeRequestRef
     try {
       const layoutData = await api.loadLayout(name);
       if (layoutData) {
+        restoreLayoutTilePreset(layoutData);
         loadWorkspaceFromLayout(layoutData);
       }
       onClose();
@@ -123,6 +127,35 @@ export function LayoutManagerDialog({ onClose, embedded = false, closeRequestRef
                   </button>
                 );
               })}
+            </div>
+          </div>
+
+          <div style={dividerStyle} />
+
+          <div style={saveSectionStyle}>
+            <h3 style={sectionTitleStyle}>Daily and Intraday</h3>
+            <div style={presetRowStyle} role="group" aria-label="Chart arrangements">
+              {CHART_ARRANGEMENTS.map((arrangement) => (
+                <button
+                  key={arrangement.id}
+                  type="button"
+                  data-arrangement={arrangement.id}
+                  title={arrangement.description}
+                  style={presetButtonStyle}
+                  onClick={() => applyChartArrangement(useChartStore.getState(), arrangement.id)}
+                >
+                  {arrangement.label}
+                </button>
+              ))}
+              <button
+                type="button"
+                data-arrangement="own"
+                title="Brings back the charts, the grid and the time frame buttons you had before"
+                style={presetButtonStyle}
+                onClick={() => runAppCommand('menu:restoreArrangement')}
+              >
+                Back to mine
+              </button>
             </div>
           </div>
 

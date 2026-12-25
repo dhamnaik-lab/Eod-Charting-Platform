@@ -1948,6 +1948,7 @@ fn main() {
             brokers::disconnect_broker,
             connect_broker,
             get_daily_market_snapshot,
+            get_latest_closes,
             cancel_daily_market_snapshot,
             export_dnn_research_dataset,
             list_quotes,

@@ -1,4 +1,5 @@
 import { create } from 'zustand';
+import { rememberWindowPlace, rememberedWindowPlace } from '@/store/windowPlaces';
 
 export interface WindowBounds {
   x: number;
@@ -52,6 +53,19 @@ function fitWindowToViewport(bounds: WindowBounds): WindowBounds {
   };
 }
 
+/** UX-13: where the person left the window, or its own place the first time. */
+function placeOfWindow({ id, bounds, minWidth, minHeight, maxWidth, maxHeight }: Pick<
+  FloatingWindowState, 'id' | 'bounds' | 'minWidth' | 'minHeight' | 'maxWidth' | 'maxHeight'
+>): WindowBounds {
+  const left = rememberedWindowPlace(id);
+  if (!left) return bounds;
+  return {
+    ...left,
+    width: Math.min(Math.max(left.width, minWidth), maxWidth ?? Infinity),
+    height: Math.min(Math.max(left.height, minHeight), maxHeight ?? Infinity),
+  };
+}
+
 export const useWindowStore = create<WindowStoreState>((set, get) => ({
   windows: {},
   activeWindowId: null,
@@ -67,7 +81,7 @@ export const useWindowStore = create<WindowStoreState>((set, get) => ({
           ...state.windows,
           [windowConfig.id]: {
             ...windowConfig,
-            bounds: fitWindowToViewport(windowConfig.bounds),
+            bounds: fitWindowToViewport(placeOfWindow(windowConfig)),
             isOpen: false,
             isMinimized: false,
             isMaximized: false,
@@ -122,7 +136,7 @@ export const useWindowStore = create<WindowStoreState>((set, get) => ({
       };
     }),
 
-  moveWindow: (id, x, y) =>
+  moveWindow: (id, x, y) => {
     set((state) => {
       if (!state.windows[id]) return state;
       return {
@@ -134,9 +148,12 @@ export const useWindowStore = create<WindowStoreState>((set, get) => ({
           },
         },
       };
-    }),
+    });
+    const moved = get().windows[id];
+    if (moved) rememberWindowPlace(id, moved.bounds);
+  },
 
-  resizeWindow: (id, width, height) =>
+  resizeWindow: (id, width, height) => {
     set((state) => {
       const win = state.windows[id];
       if (!win) return state;
@@ -160,7 +177,10 @@ export const useWindowStore = create<WindowStoreState>((set, get) => ({
           },
         },
       };
-    }),
+    });
+    const resized = get().windows[id];
+    if (resized) rememberWindowPlace(id, resized.bounds);
+  },
 
   maximizeWindow: (id) =>
     set((state) => {

@@ -271,6 +271,10 @@ export function ChartHeader({ inline = false }: ChartHeaderProps) {
                 onRemoveCustom={(timeframe) =>
                   updatePreferences((current) => removeCustomChartTimeframe(current, timeframe))
                 }
+                onOpenImportData={() => {
+                  setMenuOpen(false);
+                  useUiStore.getState().openImportDataDialog();
+                }}
                 priceStep={priceStep}
                 onSavePriceStep={savePriceStep}
                 onOpenIntradaySettings={() => {
@@ -328,15 +332,15 @@ const timeframeSectionStyle: React.CSSProperties = {
 
 const tfButtonStyle = (active: boolean): React.CSSProperties => ({
   minWidth: 26,
-  height: 24,
+  height: 'var(--control-h)',
   border: '1px solid transparent',
   borderRadius: 'calc(var(--control-radius) - 1px)',
-  fontSize: 11,
+  fontSize: 'var(--chrome-font)',
   fontWeight: 700,
   cursor: 'pointer',
   background: active ? 'var(--accent-soft)' : 'transparent',
   color: active ? 'var(--accent-text)' : 'var(--text-dim)',
   padding: '0 6px',
-  lineHeight: '22px',
+  lineHeight: 'calc(var(--control-h) - 2px)',
   textAlign: 'center',
 });

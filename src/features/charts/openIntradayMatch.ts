@@ -2,10 +2,11 @@
 //
 // - The active chart goes to the match's symbol and to its own time frame,
 //   waits for the bars and moves to the match's bar.
-// - While a live feed runs, each of its saves has open intraday charts read
-//   again, and they then open on the newest bar. A chart that still stands
-//   where it was put comes back to the match. Once the user moves it, or picks
-//   another symbol or time frame, it is left alone.
+// - While a live feed runs, each of its saves adds the newest bars to open
+//   intraday charts, and a chart that shows its newest bar goes along. After an
+//   import, charts read again and open on the newest bar. In both cases a chart
+//   that still stands where it was put comes back to the match. Once the user
+//   moves it, or picks another symbol or time frame, it is left alone.
 
 import type { OHLCBar } from '@/engine/types';
 import { intradayBarsForChart, intradayChartKey } from '@/features/charts/chartIntradayBarsService';
@@ -55,6 +56,10 @@ function placeOf(tab: ChartTabState): string {
   return `${tab.displayBars[Math.round(startIndex)]?.timestamp ?? ''}|${Math.round(endIndex - startIndex)}`;
 }
 
+function newestBarOf(tab: ChartTabState): number | undefined {
+  return tab.displayBars[tab.displayBars.length - 1]?.timestamp;
+}
+
 interface Hold {
   tabId: string;
   key: string;
@@ -98,6 +103,12 @@ export function createIntradayMatchOpener(store: ChartStoreHandle, barsWaitMs = 
     if (before && hasBars(before) && !hasBars(tab)) {
       if (placeOf(before) === hold.place) hold.reading = true;
       else hold = null;
+      return;
+    }
+    if (before && hasBars(before) && hasBars(tab) && newestBarOf(before) !== newestBarOf(tab)) {
+      const { tabId, startMs, place } = hold;
+      hold = null;
+      if (placeOf(before) === place && moveTo(tabId, startMs)) holdAt(tabId, startMs);
       return;
     }
     if (hold.reading && hasBars(tab)) {

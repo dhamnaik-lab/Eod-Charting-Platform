@@ -25,6 +25,9 @@ export const WATCHLIST_CHANGE_BAR_FULL_PCT = 5;
 export const WATCHLIST_PERCENT_MIN_SIDEBAR_WIDTH = 240;
 export const WATCHLIST_SPARKLINE_MIN_SIDEBAR_WIDTH = 270;
 
+/** UX-08: narrowest sidebar where the change bar fits as well, beside the price. The sparkline and the % go first. */
+export const WATCHLIST_CHANGE_BAR_MIN_SIDEBAR_WIDTH = 310;
+
 export type WatchlistTrailingMode = 'none' | 'percent' | 'full';
 
 /** Drops the sparkline first, then the %, instead of clipping them (a clipped % reads as a wrong number). */

@@ -60,6 +60,60 @@
 - **Backups (in the worktree `.claude/worktrees/eod-charting-review-a3a4ec/backups`):** `pre_opencode_changes_20261225_205748_backtester_plan_links` and `pre_opencode_changes_20261225_210401_backtester_decisions_d1_d8`.
 - **Remaining:** phase B1, the engine in Rust, as a task of its own on a new branch from `main`, with the task prompt of section 0 of the plan. Each phase begins only on the owner's word. D9, the order in which further indicators are added to the engine, is needed before phase B7.
 
+## Design audit, steps 6 to 14, and four more changes (UX-06 to UX-17) — 26 December 2026 IST
+
+- **Resume point:** on the branch `claude/audit-steps-6-14`, draft [PR #393](https://github.com/dhamnaik-lab/Eod-Charting-Platform/pull/393), on top of PR #388 to #392 and holding them, not merged when this was written. Full details: [change record](docs/changes/2026-12-26_IST_AUDIT_STEPS_6_TO_14.md).
+- **Changed:** saved layouts keep their grid; Daily and Intraday arrangements; price and change on every watchlist row; one window for the live feed; typed time frames, date ranges and "Go to date"; the toolbar, tabs and tiles follow the text size; one Alerts window; draggable tabs, remembered windows, results in a new tab, keys in the menus; drawn icons, darker warnings, optional blue and orange candles; one light theme, Light (it was Deep Light). Then, asked for by the owner: drawn icons of 18 px for all drawing tools, one dock button for cursor and crosshair, and no wheel on the price scales.
+- **Affected paths:** new Rust command `get_latest_closes` (`src-tauri-shell/src/database/eod_data/latest_closes.rs`); `src/components/`, `src/features/` (`app`, `charts`, `watchlists`, `marketMovers`), `src/store/` and `src/styles/`. The change record lists the new files.
+- **Checks:** left to the CI of the pull request, Rust included. Not tested in the application.
+- **Backup:** none under `backups/`; written in a fresh clone.
+- **Remaining:** the owner's rebuild and the fifteen Windows checks of the change record, with those of UX-01 to UX-05.
+
+## Missing buttons and wrong labels (UX-05) — 25 December 2026 IST
+
+- **Resume point:** on the branch `claude/missing-buttons-labels`, on top of PR #388 to #391, to be merged first and in that order, as a draft pull request, not merged when this was written. Full details: [change record](docs/changes/2026-12-25_IST_MISSING_BUTTONS_AND_LABELS.md).
+- **Changed:** "Import data" on an empty intraday chart and in the time frame menu, "New database" in Getting Started, "Scanner" in the toolbar. Adj and Chart Patterns are dimmed on intraday charts, with the reason. Candlestick Patterns counts the bars on the chart. FAQ, Getting Started and What's New cover intraday, replay and live scans.
+- **Affected paths:** `src/components/` (`Toolbar`, `ChartCanvas`, `FeedbackStates`, `ChartTimeFrameMenu`, `ChartHeader`, `OnboardingChecklist`, `FAQDialog`), `src/features/app/whatsNew.ts`, `src/features/charts/chartIntradayBarsService.ts` and `intradayChartToolRules.ts`.
+- **Checks:** left to the Renderer CI of the pull request. No Rust changed. Not tested in the application.
+- **Backup:** none under `backups/`; written in a fresh clone.
+- **Remaining:** the owner's rebuild and the eight Windows checks of the change record.
+
+## Time frames on tabs, tiles, the Chart menu and Ctrl+K (UX-04) — 25 December 2026 IST
+
+- **Resume point:** on the branch `claude/time-frame-on-tabs`, on top of PR #388, #389 and #390, to be merged first and in that order, as a draft pull request, not merged when this was written. Full details: [change record](docs/changes/2026-12-25_IST_TIME_FRAME_VISIBLE.md).
+- **Changed:** tabs and tile headers name their time frame. Chart > Timeframe has seven intraday entries, and Ctrl+K finds every time frame.
+- **Affected paths:** `src/components/ChartTabs.tsx`, `TileHeader.tsx` and `CommandPalette.tsx`; `src/features/app/appMenuModel.ts`, `menuCommandRouter.ts` and `commandPaletteSources.ts`; `src/features/charts/chartTimeFrameMenu.ts`.
+- **Checks:** left to the Renderer CI of the pull request. No Rust changed. Not tested in the application.
+- **Backup:** none under `backups/`; written in a fresh clone.
+- **Remaining:** the owner's rebuild and the six Windows checks of the change record.
+
+## Charts say whether their prices are live, replayed or stored (UX-03) — 25 December 2026 IST
+
+- **Resume point:** on the branch `claude/data-status-label`, on top of PR #388 and PR #389, to be merged first and in that order, as a draft pull request, not merged when this was written. Full details: [change record](docs/changes/2026-12-25_IST_DATA_STATUS_LABEL.md).
+- **Changed:** a label in the status bar for the active chart, and beside the symbol on intraday charts: Live, Delayed, Stale, Replay, Stored or End of day.
+- **Affected paths:** new `src/features/intraday/liveFeedStore.ts`, `src/features/intraday/chartDataStatus.ts` and `src/components/ChartDataStatusTag.tsx`; `src/RootApp.tsx`, `src/components/StatusBar.tsx`, `ChartPriceLegendOverlay.tsx` and `ChartCanvas.tsx`.
+- **Checks:** left to the Renderer CI of the pull request. No Rust changed. Not tested in the application.
+- **Backup:** none under `backups/`; written in a fresh clone.
+- **Remaining:** the owner's rebuild and the six Windows checks of the change record. Before a broker feed: the backend names only the first 20 symbols of a feed, and a chart of another one says "Feed on".
+
+## Intraday charts: a live save keeps the chart in place (UX-02) — 25 December 2026 IST
+
+- **Resume point:** on the branch `claude/live-save-keeps-view`, on top of `claude/intraday-day-change` (PR #388, to be merged first), as a draft pull request, not merged when this was written. Full details: [change record](docs/changes/2026-12-25_IST_LIVE_SAVE_KEEPS_VIEW.md).
+- **Changed:** a save of the live feed or of a replay joins the newest bars to the open intraday charts. They keep their zoom, place, older bars and selected drawing. An import still has every chart read again.
+- **Affected paths:** `src/features/charts/chartIntradayBarsService.ts`, `chartInstrumentHydrationService.ts` and `openIntradayMatch.ts`, `src/features/intraday/intradayImportEvents.ts` and `liveFeed.ts`, `src/store/chartStore.ts`.
+- **Checks:** left to the Renderer CI of the pull request. No Rust changed. Not tested in the application.
+- **Backup:** none under `backups/`; written in a fresh clone.
+- **Remaining:** the owner's rebuild and the seven Windows checks of the change record. Scanner step 9b, the chart that moves with the ticks, is still open.
+
+## Intraday charts: the change of the day (UX-01) — 25 December 2026 IST
+
+- **Resume point:** on the branch `claude/intraday-day-change`, from `main @ 0ecdf1f8`, as a draft pull request, not merged when this was written. Full details: [change record](docs/changes/2026-12-25_IST_INTRADAY_DAY_CHANGE.md).
+- **Changed:** on every intraday time frame the change in the legend, the tile header and the crosshair panel is measured from the previous trading day's close, and the last price has the colour of the day's change. Daily and longer charts are as they were.
+- **Affected paths:** new `src/engine/barChange.ts` and `src/features/charts/intradayPreviousClose.ts`; `src/features/charts/chartIntradayBarsService.ts`, `src/store/chartStore.ts`, and the screens the record lists.
+- **Checks:** left to the Renderer CI of the pull request. No Rust changed. Not tested in the application.
+- **Backup:** none under `backups/`; written in a fresh clone.
+- **Remaining:** the owner's rebuild and the seven Windows checks of the change record. The other steps of the design audit are not approved.
+
 ## Scanner: sort, CSV export and a summary line for the results — 25 December 2026 IST
 
 - **Resume point:** step 6a, first of two parts, on the branch `claude/scanner-6a-sort-csv-summary`, from `main @ 6efababe`, merged on `main @ 1d529a24` ([PR #384](https://github.com/dhamnaik-lab/Eod-Charting-Platform/pull/384), 25 December 2026). Full details: [change record](docs/changes/2026-12-25_IST_SCN_RESULTS_SORT_CSV_SUMMARY.md) and [plan](docs/plans/2026-12-24_IST_SCANNER_REMAINING_WORK_PLAN.md).

@@ -4,7 +4,16 @@
 // intraday charts read their bars again and the side panel's symbol list
 // read again. The dialog and the store do not import each other.
 
-type IntradayImportListener = () => void;
+export interface IntradayImportEvent {
+  /**
+   * UX-02: true when a running feed added its newest ticks. Open charts then
+   * keep what they show and only take in the new bars. After any other import
+   * every stored bar can be another, so charts read theirs from the start.
+   */
+  newestTicksOnly: boolean;
+}
+
+type IntradayImportListener = (event: IntradayImportEvent) => void;
 
 const listeners = new Set<IntradayImportListener>();
 
@@ -16,11 +25,11 @@ export function onIntradayImported(listener: IntradayImportListener): () => void
   };
 }
 
-/** Called once after an import run that stored at least one file. */
-export function notifyIntradayImported(): void {
+/** Called once after an import run that stored at least one file, and after each save of a feed. */
+export function notifyIntradayImported(event: IntradayImportEvent = { newestTicksOnly: false }): void {
   for (const listener of [...listeners]) {
     try {
-      listener();
+      listener(event);
     } catch {
       // One listener failing does not keep the others from hearing it.
     }

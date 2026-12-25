@@ -93,6 +93,26 @@ export function ChartEmptyState({ symbol, bhavcopyActive, onCommand }: {
   );
 }
 
+/** The line in the middle of an intraday chart without bars, with an import button when an import can fill it. */
+export function IntradayChartNotice({ text, onImport }: { text: string; onImport?: () => void }) {
+  return (
+    <div style={intradayNoticeStyle} role="status">
+      <div>{text}</div>
+      {onImport ? (
+        <button
+          type="button"
+          data-command-id={EMPTY_STATE_COMMANDS.importData}
+          style={{ ...primaryButtonStyle, marginTop: 8, pointerEvents: 'auto' }}
+          onMouseDown={(event) => event.stopPropagation()}
+          onClick={onImport}
+        >
+          {IMPORT_DATA_ACTION.label}
+        </button>
+      ) : null}
+    </div>
+  );
+}
+
 /**
  * Watchlist "Add symbol": focus the existing quick-add input; fall back to the
  * symbol-mode command palette when the input is not rendered (no database).
@@ -119,6 +139,24 @@ export function ListEmptyState({ hint, onAddSymbol }: { hint: string; onAddSymbo
   );
 }
 
+// The chart behind the line can still be dragged; only the button takes the pointer.
+const intradayNoticeStyle: CSSProperties = {
+  position: 'absolute',
+  left: '50%',
+  top: '42%',
+  transform: 'translate(-50%, -50%)',
+  maxWidth: '70%',
+  padding: '8px 12px',
+  border: '1px solid var(--border)',
+  borderRadius: 'var(--panel-radius)',
+  background: 'var(--bg2)',
+  color: 'var(--text-dim)',
+  fontSize: 12,
+  lineHeight: 1.4,
+  textAlign: 'center',
+  pointerEvents: 'none',
+  zIndex: 5,
+};
 const visuallyHiddenStyle: CSSProperties = {
   position: 'absolute', width: 1, height: 1, overflow: 'hidden', clip: 'rect(0 0 0 0)', whiteSpace: 'nowrap',
 };

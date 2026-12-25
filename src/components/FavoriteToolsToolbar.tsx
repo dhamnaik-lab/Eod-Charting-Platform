@@ -2,6 +2,7 @@ import { useEffect, useLayoutEffect, useRef, useState, type PointerEvent as Reac
 import type { DrawingTool } from '@/engine/types';
 import { useUiStore } from '@/store/uiStore';
 import { getDrawingToolMeta } from './ChartToolDock';
+import { DrawingToolIcon } from './DrawingToolIcon';
 import { clampCoordinate } from './common/useDraggableFloatingWindow';
 
 interface Position {
@@ -206,7 +207,7 @@ export function FavoriteToolsToolbar() {
               fontWeight: 600,
             }}
           >
-            {meta.icon}
+            <DrawingToolIcon tool={meta.id} />
           </button>
         );
       })}

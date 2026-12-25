@@ -21,7 +21,7 @@ The Backtester opens from Chart > Backtester in the application menu and in the 
 - **Strategy:** buy by a signal rule of the Signals window or by a formula; sell by either of them, a stop, a target or a maximum number of bars. It can be saved, loaded and deleted. It keeps its own copy of a signal rule and says when the rule was changed later.
 - **Refusals:** each reason stands beside its field, and Run is off until all are gone.
 - **Results:** which strategy, symbol and dates they belong to, the price label, the notes, the figures, buy and hold, and the trades with raw prices beside them. When the strategy or the dates are changed after the run, it says so.
-- **Marks:** a blue ▲ for each entry and an orange ▼ for each exit, not the green and red of the user's own signals. They are only drawn: they cannot be selected, moved or deleted, and no workspace saves them.
+- **Marks:** a blue ▲ for each entry and an orange ▼ for each exit, not the green and red of the user's own signals. With the optional blue and orange candles of Settings > Chart Colors they stand out less. They are only drawn: they cannot be selected, moved or deleted, and no workspace saves them.
 - **When no mark is drawn**, and the window says why: Raw prices, other adjustments than the backtest's, another symbol or database, another time frame than D, Renko, and prices that are not those of the backtest, for example after a correction.
 
 ## Settled while building, beyond the words of the plan
@@ -49,7 +49,7 @@ It read the code and not a summary, and answered the four reviewer checks of sec
 | 5 | One arrow for each entry and exit on its day; Raw and eight other cases draw nothing and say why; the saved workspace is the same text before and after | PASS |
 | 6 | Another active database lets go of the run, its marks and its trades | PASS |
 | 7 | A search of the feature and the window for calculations and desktop calls | PASS |
-| 8 | Renderer typecheck, whole renderer suite (4,506 passed, 1 skipped), rustfmt on `main.rs` | PASS |
+| 8 | Renderer typecheck, whole renderer suite (4,506 passed, 1 skipped; 4,673 after the merge of `main @ cc1886f`), rustfmt on `main.rs` | PASS |
 
 Other checks, in a Linux cloud workspace:
 

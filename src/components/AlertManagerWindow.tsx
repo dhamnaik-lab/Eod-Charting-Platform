@@ -1,5 +1,7 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { FloatingWindow } from '@/components/FloatingWindow';
+import { IntradayAlertsView } from '@/components/IntradayAlertsView';
+import { buttonStyle, chosenButtonStyle, toggleStyle } from '@/components/scannerIntradayStyles';
 import {
   formatAlertCondition,
   formatAlertFrequency,
@@ -8,10 +10,18 @@ import {
   type EodAlertRule,
 } from '@/features/alerts/eodAlerts';
 import { useAlertSettings } from '@/features/alerts/useAlertSettings';
-import { useUiStore } from '@/store/uiStore';
+import { useUiStore, type AlertManagerView } from '@/store/uiStore';
 import { useWindowStore } from '@/store/windowStore';
 
 const ALERT_MANAGER_WINDOW_ID = 'alert-manager-window';
+const ALERT_VIEWS: ReadonlyArray<{ id: AlertManagerView; label: string }> = [
+  { id: 'daily', label: 'Daily' },
+  { id: 'intraday', label: 'Intraday' },
+];
+const ALERT_VIEW_TEXTS: Readonly<Record<AlertManagerView, string>> = {
+  daily: 'Judged on end of day prices when you scan. Create one from a chart, a drawing or the Scanner.',
+  intraday: 'Given by the live scan while a feed runs. Choose the rules and the symbols here.',
+};
 type AlertTypeFilter = 'all' | EodAlertConditionType;
 type AlertStatusFilter = 'all' | 'enabled' | 'disabled' | 'locked' | 'unlocked';
 
@@ -19,6 +29,8 @@ export function AlertManagerWindow() {
   const isOpen = useUiStore((state) => state.alertManagerOpen);
   const openRequestCount = useUiStore((state) => state.alertManagerOpenRequestCount);
   const onClose = useUiStore((state) => state.closeAlertManager);
+  const view = useUiStore((state) => state.alertManagerView);
+  const setView = useUiStore((state) => state.setAlertManagerView);
   const registerWindow = useWindowStore((state) => state.registerWindow);
   const openWindow = useWindowStore((state) => state.openWindow);
   const focusWindow = useWindowStore((state) => state.focusWindow);
@@ -40,7 +52,7 @@ export function AlertManagerWindow() {
   useEffect(() => {
     registerWindow({
       id: ALERT_MANAGER_WINDOW_ID,
-      title: 'Alert Manager',
+      title: 'Alerts',
       bounds: {
         x: 220,
         y: 110,
@@ -114,12 +126,26 @@ export function AlertManagerWindow() {
       <div style={shellStyle}>
         <div style={toolbarStyle}>
           <div>
-            <div style={titleStyle}>EOD alert rules</div>
-            <div style={subtitleStyle}>
-              Manage persisted rules here. Create alerts from chart or scanner context.
-            </div>
+            <div style={titleStyle}>{view === 'intraday' ? 'Intraday alerts' : 'Daily alerts'}</div>
+            <div style={subtitleStyle}>{ALERT_VIEW_TEXTS[view]}</div>
+          </div>
+          <div style={toggleStyle} role="group" aria-label="Alerts to show">
+            {ALERT_VIEWS.map(({ id, label }) => (
+              <button
+                key={id}
+                type="button"
+                aria-pressed={view === id}
+                style={view === id ? chosenButtonStyle : buttonStyle}
+                onClick={() => setView(id)}
+              >
+                {label}
+              </button>
+            ))}
           </div>
         </div>
+
+        {view === 'intraday' ? <IntradayAlertsView /> : (
+        <>
 
         <div style={summaryBarStyle}>
           <span>{rules.length} rules</span>
@@ -290,6 +316,8 @@ export function AlertManagerWindow() {
             </tbody>
           </table>
         </div>
+        </>
+        )}
       </div>
     </FloatingWindow>
   );

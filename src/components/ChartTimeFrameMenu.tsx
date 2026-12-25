@@ -48,6 +48,8 @@ export interface ChartTimeFrameMenuPanelProps {
   onRemoveCustom: (timeframe: ChartTimeframe) => void;
   /** Opens the Intraday settings dialog. The link is left out when not given. */
   onOpenIntradaySettings?: () => void;
+  /** Opens the import screen, offered for a symbol without intraday data. Left out when not given. */
+  onOpenImportData?: () => void;
   /** The symbol's price step for range bars; undefined while it is not known. */
   priceStep?: ChartPriceStepState;
   /** Stores the price step. Resolves to what went wrong, or to null once it is stored. */
@@ -152,6 +154,7 @@ export function ChartTimeFrameMenuPanel({
   onAddCustom,
   onRemoveCustom,
   onOpenIntradaySettings,
+  onOpenImportData,
   priceStep,
   onSavePriceStep,
 }: ChartTimeFrameMenuPanelProps) {
@@ -186,6 +189,14 @@ export function ChartTimeFrameMenuPanel({
       >
         Add custom interval...
       </button>
+      {finestTimeFrame === null && onOpenImportData ? (
+        <div style={priceStepLineStyle}>
+          <span>{symbol ?? 'This symbol'} has no intraday data.</span>
+          <button type="button" style={priceStepLinkStyle} onClick={onOpenImportData}>
+            Import data
+          </button>
+        </div>
+      ) : null}
       {customOpen ? (
         <form
           style={customFormStyle}

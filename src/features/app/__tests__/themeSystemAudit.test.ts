@@ -12,6 +12,7 @@ import {
   SYSTEM_THEME_ID,
   applyAppTheme,
   getChartTheme,
+  getColorSafeCandles,
   normalizeAppThemeSelection,
   readPersistedAppTheme,
   resolveAppTheme,
@@ -80,6 +81,7 @@ const TEXT_TOKENS = [
   '--legend-muted',
   '--green-text',
   '--red-text',
+  '--yellow-text',
   '--accent-text',
 ] as const;
 
@@ -163,6 +165,9 @@ describe('theme text contrast across panel backgrounds', () => {
       for (const token of ['crosshair', 'candleUp', 'candleDown', 'wickUp', 'wickDown'] as const) {
         const ratio = contrastRatio(theme[token], theme.background);
         expect(ratio, `${themeId}: ${token} on chart background`).toBeGreaterThanOrEqual(3);
+      }
+      for (const color of Object.values(getColorSafeCandles(themeId))) {
+        expect(contrastRatio(color, theme.background)).toBeGreaterThanOrEqual(3);
       }
     });
   }
@@ -303,16 +308,16 @@ describe('theme persistence and chart colour resolution', () => {
   });
 
   it('lets the curated theme palette win over legacy default chart colours', () => {
-    const curated = getChartTheme('classic-light');
-    const legacyProfile = getChartTheme('classic-light', {
+    const curated = getChartTheme('deep-light');
+    const legacyProfile = getChartTheme('deep-light', {
       candleUp: '#26a69a',
       candleDown: '#ef5350',
       gridLine: '#1e2a3a',
       crosshair: '#5588aa',
     });
     expect(legacyProfile).toEqual(curated);
-    expect(legacyProfile.candleUp).toBe('#059669');
-    expect(legacyProfile.candleDown).toBe('#dc2626');
+    expect(legacyProfile.candleUp).toBe('#047857');
+    expect(legacyProfile.candleDown).toBe('#b91c1c');
   });
 
   it('ignores stored colours entirely when the profile says not customised', () => {
@@ -326,7 +331,7 @@ describe('theme persistence and chart colour resolution', () => {
 
   it('honours explicit customisation, including legacy default values', () => {
     const resolved = getChartTheme(
-      'classic-light',
+      'deep-light',
       { candleUp: '#26a69a', candleDown: '#ef5350' },
       true,
     );

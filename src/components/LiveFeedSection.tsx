@@ -1,4 +1,4 @@
-// The live feed in the Intraday settings dialog (scanner roadmap, phase 9).
+// The live feed in the Live window (scanner roadmap, phase 9; UX-09).
 //
 // Shows how the feed stands, starts a replay of a stored day, stops it, and
 // saves the ticks a feed left in its log when the app was closed. Nothing
@@ -266,7 +266,8 @@ export function LiveFeedSection({
       </div>
       <div style={rowStyle}>
         <span style={hintStyle}>
-          A replay saved under a name of its own is a copy you can compare on a chart, and delete above when you are done.
+          A replay saved under a name of its own is a copy you can compare on a chart, and delete in Intraday
+          Settings when you are done.
         </span>
         <button type="button" style={buttonStyle} disabled={locked} onClick={start}>
           Start replay

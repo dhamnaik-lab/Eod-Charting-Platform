@@ -43,7 +43,17 @@ export const SYSTEM_PREFERS_LIGHT_THEME = paletteData.systemThemeMap.light as Ap
  */
 export const APP_THEME_STORAGE_KEY = 'eod.appTheme';
 
+/**
+ * UX-15: there is one light theme, Light, which was called Deep Light. Whoever used another light
+ * theme gets it. Keep `public/theme-boot.js` in step.
+ */
+const RETIRED_THEME_IDS: Readonly<Record<string, AppThemeId>> = {
+  'classic-light': 'deep-light',
+  'classic-light-refined': 'deep-light',
+};
+
 export function normalizeAppThemeId(value: string | null | undefined): AppThemeId {
+  if (value && Object.prototype.hasOwnProperty.call(RETIRED_THEME_IDS, value)) return RETIRED_THEME_IDS[value];
   if (value === 'dark') {
     return DEFAULT_APP_THEME_ID;
   }
@@ -105,6 +115,13 @@ export function applyAppTheme(selection: AppThemeSelectionId): void {
     return;
   }
   document.documentElement.dataset.theme = resolveAppTheme(normalized);
+}
+
+/** UX-14: rising and falling candles that can be told apart without red and green. */
+export function getColorSafeCandles(themeId: AppThemeId): { up: string; down: string } {
+  return paletteData.themes[themeId].mode === 'light'
+    ? { up: '#1d4ed8', down: '#c2410c' }
+    : { up: '#3b82f6', down: '#f97316' };
 }
 
 function hexToRgba(hex: string, alpha: number): string | null {

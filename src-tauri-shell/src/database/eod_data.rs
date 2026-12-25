@@ -13,6 +13,7 @@ pub(crate) mod daily_source;
 pub(super) mod forward_cursor;
 #[cfg(all(test, feature = "plugin-india-ca"))]
 mod index_alias_history;
+pub(in crate::database) mod latest_closes;
 pub(in crate::database) mod read_time_mapping;
 mod symbol_resolution;
 use super::{
@@ -3624,6 +3625,69 @@ mod tests {
         )
         .unwrap();
         assert_eq!(closes(), vec![50.0, 51.0]);
+    }
+
+    #[test]
+    fn ux08_the_watchlist_read_gives_the_closes_of_the_daily_chart() {
+        use super::latest_closes::tests::{input, read_rows};
+
+        let dir = tempdir().unwrap();
+        let folder = dir.path();
+        let conn = setup_phase2_db(folder);
+        conn.execute_batch(
+            "INSERT INTO instruments(symbol,exchange,name,is_active) VALUES
+             ('LISTED','XCH','Listed',1),('EMPTY','XCH','Empty',1);",
+        )
+        .unwrap();
+        write_phase2_raw_eod(
+            folder,
+            "XCH",
+            "LISTED",
+            &[
+                (20261001, 50.0, 10),
+                (20261002, 51.0, 10),
+                (20261005, 49.5, 10),
+            ],
+        );
+        write_built_daily_file(
+            folder,
+            "CRYPTO",
+            "COIN",
+            &[(20261003, 7.0), (20261004, 8.0)],
+        );
+
+        for adjusted in [false, true] {
+            let asked = input(
+                &[
+                    ("xch", "listed"),
+                    ("XCH", "EMPTY"),
+                    ("XCH", "UNKNOWN"),
+                    ("CRYPTO", "COIN"),
+                    ("", ""),
+                ],
+                2,
+                adjusted,
+            );
+            let rows = read_rows(folder, &conn, &asked);
+            // Every row answers the item it was asked for, in the same words and order.
+            assert_eq!(rows.len(), asked.symbols.len());
+            assert_eq!(rows[0].symbol, "listed");
+            assert_eq!(rows[0].closes, vec![51.0, 49.5]);
+            assert_eq!(rows[0].last_date.as_deref(), Some("2026-10-05"));
+            assert_eq!(rows[3].closes, vec![7.0, 8.0]);
+            assert_eq!(rows[3].last_date.as_deref(), Some("2026-10-04"));
+            for row in [&rows[1], &rows[2], &rows[4]] {
+                assert!(row.closes.is_empty());
+                assert_eq!(row.last_date, None);
+            }
+
+            let mut chart =
+                phase2_chart_request("LISTED", "XCH", adjusted, false, false, true, None);
+            chart.symbol = "LISTED".to_string();
+            let chart = read_chart_data(folder, &conn, &chart, "LISTED", "XCH").unwrap();
+            let closes: Vec<f64> = chart.bars.iter().map(|bar| bar.close).collect();
+            assert_eq!(rows[0].closes, closes[closes.len() - 2..]);
+        }
     }
 
     #[test]

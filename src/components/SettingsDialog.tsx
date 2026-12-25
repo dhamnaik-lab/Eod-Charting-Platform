@@ -15,6 +15,7 @@ import {
   APP_THEME_SELECT_OPTIONS,
   applyAppTheme,
   getChartTheme,
+  getColorSafeCandles,
   normalizeAppThemeSelection,
   resolveAppTheme,
   type AppThemeSelectionId,
@@ -1043,6 +1044,17 @@ export function SettingsDialog() {
             }}
           >
             Reset to Theme
+          </button>
+          <button
+            type="button"
+            style={{ ...secondaryButtonStyle, alignSelf: 'flex-start' }}
+            title="Rising candles blue and falling candles orange, for eyes that cannot tell green from red"
+            onClick={() => {
+              const { up, down } = getColorSafeCandles(resolveAppTheme(settings.theme));
+              setSettings({ ...settings, candleUpColor: up, candleDownColor: down, chartColorsCustomized: true });
+            }}
+          >
+            Use Blue and Orange Candles
           </button>
           <div style={{ display: 'flex', flexDirection: 'column', gap: 12, maxWidth: 440 }}>
             <ColorToolboxRow

@@ -12,6 +12,8 @@
   --control-h: 24px;
   --row-h: 28px;
   --menu-font-size: 12px;
+  /* UX-11: toolbar, tabs, tile headers, chart controls and status bar. Never below 11px. */
+  --chrome-font: 11px;
   --menu-item-pad-y: 5px;
 }
 
@@ -24,6 +26,7 @@ html[data-ui-density="compact"] {
   --control-h: 22px;
   --row-h: 24px;
   --menu-font-size: 11.5px;
+  --chrome-font: 11px;
   --menu-item-pad-y: 3px;
   --dialog-pad: 12px;
   --dialog-gap: 10px;
@@ -36,6 +39,7 @@ html[data-ui-density="large"] {
   --control-h: 28px;
   --row-h: 32px;
   --menu-font-size: 13.5px;
+  --chrome-font: 13px;
   --menu-item-pad-y: 7px;
   --dialog-pad: 20px;
   --dialog-gap: 14px;
@@ -254,6 +258,13 @@ button:disabled {
 
 .app-menu-label {
   flex: 1 1 auto;
+}
+
+.app-menu-shortcut {
+  margin-left: 18px;
+  font-family: inherit;
+  font-size: 11px;
+  color: var(--text-dim);
 }
 
 .app-menu-chevron {
@@ -507,17 +518,6 @@ button:disabled {
   background-color: var(--control-bg-hover);
 }
 
-/* Refined-only sidebar hover and keyboard focus. Base geometry remains unchanged. */
-html[data-theme="classic-light-refined"] aside button.eod-refined-sidebar-control:hover:not(:disabled) {
-  --eod-refined-sidebar-idle-bg: var(--control-bg-hover);
-}
-
-html[data-theme="classic-light-refined"] aside button:focus-visible {
-  outline: 2px solid var(--focus-ring, var(--accent)) !important;
-  outline-offset: 1px;
-  box-shadow: 0 0 0 2px rgba(255, 255, 255, 0.9) !important;
-}
-
 /* Chart overlay indicator legend actions: hidden until row hover or keyboard focus-visible. */
 .price-legend-item .price-legend-actions {
   opacity: 0;
@@ -741,6 +741,28 @@ html[data-theme="classic-light-refined"] aside button:focus-visible {
 
 .eod-toast {
   animation: toast-slide-in 0.24s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+/* UX-10: a narrow chart leaves out the date ranges first, then "Go to date". */
+.eod-chart-bottom-bar {
+  container-type: inline-size;
+}
+
+.eod-chart-dates,
+.eod-chart-date-ranges {
+  display: inline-flex;
+}
+
+@container (max-width: 860px) {
+  .eod-chart-date-ranges {
+    display: none;
+  }
+}
+
+@container (max-width: 420px) {
+  .eod-chart-dates {
+    display: none;
+  }
 }
 
 @media (prefers-reduced-motion: reduce) {

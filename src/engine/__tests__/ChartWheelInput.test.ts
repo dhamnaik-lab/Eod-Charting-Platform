@@ -67,15 +67,15 @@ describe('ChartWheelInput wheel and trackpad normalization', () => {
     expect(shiftUpLine).toEqual({ kind: 'pan', panDeltaPx: 96 });
   });
 
-  it('normalizes Y-axis scaling across delta modes and ignores horizontal-only axis wheel events', () => {
-    const axisLine = classifyChartWheelAction({ deltaX: 0, deltaY: 3, deltaMode: 1 }, 600, { isInAxis: true });
-    expect(axisLine.kind).toBe('axis-scale');
-    if (axisLine.kind === 'axis-scale') {
-      expect(axisLine.scaleFactor).toBeCloseTo(Math.pow(1.0015, 96), 6);
+  it('does nothing over a price scale, which is changed by dragging it (UX-17)', () => {
+    for (const event of [
+      { deltaX: 0, deltaY: 3, deltaMode: 1 },
+      { deltaX: 0, deltaY: -100, deltaMode: 0 },
+      { deltaX: 40, deltaY: 0, deltaMode: 0 },
+      { deltaX: 0, deltaY: 100, deltaMode: 0, shiftKey: true },
+    ]) {
+      expect(classifyChartWheelAction(event, 600, { isInAxis: true })).toEqual({ kind: 'none' });
     }
-
-    const axisHorizontal = classifyChartWheelAction({ deltaX: 40, deltaY: 0, deltaMode: 0 }, 600, { isInAxis: true });
-    expect(axisHorizontal).toEqual({ kind: 'none' });
   });
 
   it('returns none for zero or non-finite deltas and clamps extreme spikes', () => {

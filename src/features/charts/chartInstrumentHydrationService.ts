@@ -254,6 +254,14 @@ function normalizePersistedViewport(
   );
 }
 
+function showsIntradayBarsOf(tab: ChartTabState, ...instruments: InstrumentKey[]): boolean {
+  const shown = tab.instrument;
+  return shown !== null
+    && instruments.every((item) => item.symbol === shown.symbol && item.exchange === shown.exchange)
+    && isIntradayChartTimeframe(tab.timeframe)
+    && intradayBarsForChart(tab.intraday, shown, tab.timeframe).length > 0;
+}
+
 export function applyEodResultToTab(
   tab: ChartTabState,
   requestedInstrument: InstrumentKey,
@@ -265,6 +273,22 @@ export function applyEodResultToTab(
     ? { symbol: result.instrument.symbol, exchange: result.instrument.exchange }
     : requestedInstrument;
   const rawBars = result.bars.map(toBar);
+  // UX-02: an intraday chart does not show the daily bars. When they are read
+  // again for the same symbol, as after each save of a live feed, the chart
+  // itself stays as it is.
+  if (preserveViewport && showsIntradayBarsOf(tab, requestedInstrument, resolvedInstrument)) {
+    return {
+      ...tab,
+      instrumentMeta: result.instrument ?? tab.instrumentMeta,
+      requestedInstrument,
+      rawBars,
+      events: result.events.map(toChartEvent),
+      compareOverlays: filterCompareOverlaysForBaseInstrument(tab.compareOverlays, resolvedInstrument),
+      loadedAdjusted: result.adjusted,
+      loadedDividendAdjusted: result.includeDividendAdjustments,
+      loadedRightsAdjusted: result.includeRightsAdjustments,
+    };
+  }
   // IEOD-01 I6: on an intraday time frame the chart draws the tab's intraday
   // bars for this symbol, or nothing until they are read. The daily history
   // is kept as it is for the day and longer time frames.
