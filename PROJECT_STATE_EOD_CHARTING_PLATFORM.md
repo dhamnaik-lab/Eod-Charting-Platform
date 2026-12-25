@@ -1,6 +1,6 @@
 # Project state — source snapshot audit baseline
 
-> **25 December 2026 IST — Scanner: ready-made signals and free time frames for intraday bars (built, not merged; not tested in the application).** The Intraday section scans any time frame from 1m to 4h, and can look for the four ready-made signals of the Daily Scan ([change record](docs/changes/2026-12-25_IST_SCN_INTRADAY_SIGNALS_TIME_FRAMES.md)).
+> **25 December 2026 IST — Scanner: ready-made signals and free time frames for intraday bars (pull request open, PR #369; not tested in the application).** The Intraday section scans any time frame from 1m to 4h, and can look for the four ready-made signals of the Daily Scan ([change record](docs/changes/2026-12-25_IST_SCN_INTRADAY_SIGNALS_TIME_FRAMES.md)).
 
 > **25 December 2026 IST — Scanner: candle patterns on 5 and 15 minute bars (merged on `main @ 7fb1d150`, PR #366; not tested in the application).** The Intraday section can look for the 44 candle patterns of the chart, stored and live, and give alerts for them. All start switched off ([change record](docs/changes/2026-12-25_IST_SCN_INTRADAY_CANDLES.md)).
 

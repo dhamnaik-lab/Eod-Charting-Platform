@@ -1,11 +1,11 @@
 ## Scanner: signals and free time frames on intraday bars — 25 December 2026 IST
 
-- **Resume point:** part 7c, step 2, and time frames of the user's choice. On the branch `claude/scanner-intraday-signals-timeframes`, from `main @ 7fb1d150`, not committed when this was written. Full details: [change record](docs/changes/2026-12-25_IST_SCN_INTRADAY_SIGNALS_TIME_FRAMES.md) and [plan](docs/plans/2026-12-24_IST_SCANNER_REMAINING_WORK_PLAN.md).
+- **Resume point:** part 7c, step 2, and time frames of the user's choice. On the branch `claude/scanner-intraday-signals-timeframes`, from `main @ 7fb1d150`, in [PR #369](https://github.com/dhamnaik-lab/Eod-Charting-Platform/pull/369), not merged when this was written. Full details: [change record](docs/changes/2026-12-25_IST_SCN_INTRADAY_SIGNALS_TIME_FRAMES.md) and [plan](docs/plans/2026-12-24_IST_SCANNER_REMAINING_WORK_PLAN.md).
 - **Changed:** the Scanner's section Intraday scans any time frame from 1m to 4h, not only 5m and 15m, and can look for the four ready-made signals of the Daily Scan, stored, live and for alerts. Candles and signals look at exactly 300 bars before the day, up to 400 days back.
 - **Affected paths:** new `src-tauri-shell/src/database/intraday_scan_signals.rs`; `src-tauri-shell/src/database/intraday_scan.rs` and `intraday_scan_candles.rs`, `src-tauri-shell/src/native_scanner/preset_signals.rs`, `src/features/scanner/intradayScan.ts`, `src/features/alerts/intradayAlerts.ts`, `src/components/ScannerIntradaySection.tsx`, `IntradayRuleChoice.tsx`, `src/types/desktop.ts` and their tests.
 - **Checks:** 43 focused Rust tests PASS, 5 of them new. `rustfmt --check` PASS. Renderer typecheck PASS; whole renderer suite PASS (4,277 tests pass, 1 skipped, 5 of them new). Not tested in the application.
 - **Backup (in the worktree `.claude/worktrees/scanner-target-symbols-ui-1648bc/backups`):** `pre_opencode_changes_20261225_114421_scanner_intraday_signals_timeframes`.
-- **Remaining:** commit and merge on the owner's word, a rebuild by the owner, the checks in this record and in the one of the candles, then step 3 (own signal rules).
+- **Remaining:** merge PR #369 on the owner's word, a rebuild by the owner, the checks in this record and in the one of the candles, then step 3 (own signal rules).
 
 ## Scanner: candle patterns on intraday bars — 25 December 2026 IST
 
