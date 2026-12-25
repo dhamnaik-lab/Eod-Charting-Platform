@@ -1,13 +1,13 @@
 ## Corporate Actions: pending NSE dividends — 25 December 2026 IST
 
 - **Completed:** [count on a database copy](docs/audits/2026-12-25_IST_NSE_DIVIDEND_COUNT_RESULT.md), the [repeated record rule](docs/changes/2026-12-25_IST_DIVIDEND_REPEATED_RECORDS.md), and [NSE dividends can become Ready](docs/changes/2026-12-25_IST_NSE_DIVIDENDS_READY.md). Merged on `main @ e65afad6` ([PR #367](https://github.com/dhamnaik-lab/Eod-Charting-Platform/pull/367)), tested in the application, and 878 dividends approved in the actual database.
+- **Completed:** the [fixed order of dividend dates](docs/changes/2026-12-25_IST_DIVIDEND_DATE_ORDER.md), merged on `main @ 6fd26fd1` ([PR #372](https://github.com/dhamnaik-lab/Eod-Charting-Platform/pull/372)), and the [current symbol from the newest rename](docs/changes/2026-12-25_IST_RENAME_CURRENT_SYMBOL.md), merged on `main @ 9f385c9d` ([PR #375](https://github.com/dhamnaik-lab/Eod-Charting-Platform/pull/375)). Not tested in the application.
 - **Running:** nothing.
 - **Next:**
-  1. Merge `claude/dividend-date-order` ([fixed order of dividend dates](docs/changes/2026-12-25_IST_DIVIDEND_DATE_ORDER.md)).
+  1. After a rebuild by the owner, the two checks of the [current symbol from the newest rename](docs/changes/2026-12-25_IST_RENAME_CURRENT_SYMBOL.md). The owner does them later.
   2. After a rebuild, check the factor in the approval confirmation at the next dividend (merged, PR #370).
-  3. Merge [PR #375](https://github.com/dhamnaik-lab/Eod-Charting-Platform/pull/375) ([current symbol from the newest rename](docs/changes/2026-12-25_IST_RENAME_CURRENT_SYMBOL.md)) on the owner's word, then a rebuild by the owner and two checks.
-  4. The owner decides about the three stored rows of CARYSIL. After that rebuild, a new name or symbol change saved for CARYSIL corrects them.
-  5. Later: the old short wordings (639 notices).
+  3. The owner decides about the three stored rows of CARYSIL. After that rebuild, a new name or symbol change saved for CARYSIL corrects them.
+  4. Later: the old short wordings (639 notices).
 
 ## Broker section and broker plugins — 25 December 2026 IST
 

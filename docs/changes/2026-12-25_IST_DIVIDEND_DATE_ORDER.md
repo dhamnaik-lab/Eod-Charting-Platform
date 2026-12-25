@@ -1,6 +1,6 @@
 # Dividend adjustments apply in a fixed order · 25 December 2026 IST
 
-**Status:** on branch `claude/dividend-date-order`, not merged. Not tested in the application; no price on a chart changes.
+**Status:** merged on `main @ 6fd26fd1` ([PR #372](https://github.com/dhamnaik-lab/Eod-Charting-Platform/pull/372), 25 December 2026). Not tested in the application; no price on a chart changes.
 
 ## The fault
 
