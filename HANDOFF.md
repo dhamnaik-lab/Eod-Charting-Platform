@@ -1,3 +1,12 @@
+## Scanner: sort, CSV export and a summary line for the results — 25 December 2026 IST
+
+- **Resume point:** step 6a, first of two parts, on the branch `claude/scanner-6a-sort-csv-summary`, from `main @ 6efababe`, not committed when this was written. Full details: [change record](docs/changes/2026-12-25_IST_SCN_RESULTS_SORT_CSV_SUMMARY.md) and [plan](docs/plans/2026-12-24_IST_SCANNER_REMAINING_WORK_PLAN.md).
+- **Changed:** the Results list can be sorted, with one order for the table, the cards and the export. "Export CSV" saves the shown rows to the Downloads folder. A summary line stands at the top of Results. The priority badge, filter and sort are removed.
+- **Affected paths:** new `src/features/scanner/resultSort.ts` and `resultsCsv.ts` with their test; `src/components/ScannerWindow.tsx`.
+- **Checks:** renderer typecheck PASS; whole renderer suite 4,382 passed, 1 skipped, 13 of them new. No Rust changed. Not tested in the application.
+- **Backup (in the worktree `.claude/worktrees/scanner-5a-fast-update-9d0a35/backups`):** `pre_opencode_changes_20261225_200039_scanner_6a_sort_csv_summary`.
+- **Remaining:** commit and pull request on the owner's word, a rebuild by the owner, and the six checks in the change record. Then part two: price and turnover filters, and hiding symbols that are on a watchlist.
+
 ## Prices: the Raw switch lasts for the session, and formula scans read adjusted prices — 25 December 2026 IST
 
 - **Resume point:** on the branch `claude/new-session-5f9222`, from `main @ 548132f6`, in a pull request to `main` that was not merged when this was written. Not tested in the application. Both changes were approved by the owner on 25 December 2026, as a correction before the Backtester (step 4.3).
@@ -12,13 +21,13 @@
 
 ## Scanner: progress that moves, step times and the worker measurement — 25 December 2026 IST
 
-- **Resume point:** step 5a, second and last part, on the branch `claude/scanner-5a-progress-and-times`, from `main @ f677aea9`, in [PR #381](https://github.com/dhamnaik-lab/Eod-Charting-Platform/pull/381), not merged when this was written. Full details: [change record](docs/changes/2026-12-25_IST_SCN_PROGRESS_AND_STEP_TIMES.md) and [plan](docs/plans/2026-12-24_IST_SCANNER_REMAINING_WORK_PLAN.md).
+- **Resume point:** step 5a, second and last part, on the branch `claude/scanner-5a-progress-and-times`, merged on `main @ e0fba49e` ([PR #381](https://github.com/dhamnaik-lab/Eod-Charting-Platform/pull/381), 25 December 2026). Full details: [change record](docs/changes/2026-12-25_IST_SCN_PROGRESS_AND_STEP_TIMES.md) and [plan](docs/plans/2026-12-24_IST_SCANNER_REMAINING_WORK_PLAN.md).
 - **Changed:** the count moves while a Rust scan runs, about 7 times a second. After a scan the Scanner shows the time for reading, rules, scoring and alerts. Matches keep their order with any number of workers.
 - **Measured:** on a database copy, 2,525 NSE symbols and all chart patterns took 39 to 47 s with 1 worker, 21 s with 2 and 12 s with 4, with the same number of matches. The default is now 4 workers, but at most half of the logical processors; before, it was 2. The owner decided this.
 - **Affected paths:** `src-tauri-shell/src/native_scanner/` (`scan.rs`, `job.rs`, `ipc.rs`), new `src/features/scanner/scanTimes.ts`, `src/features/scanner/nativeScannerRun.ts`, `src/components/ScannerWindow.tsx`, `src/platform/nativeScanContract.ts`, and tests.
 - **Checks:** Rustfmt and renderer typecheck PASS; focused Rust tests 263 passed, 0 failed, 5 ignored; whole renderer suite 4,368 passed, 1 skipped, 3 of them new. Not tested in the application.
 - **Backup (in the worktree `.claude/worktrees/scanner-5a-fast-update-9d0a35/backups`):** `pre_opencode_changes_20261225_173938_scanner_5a_progress_and_times`.
-- **Remaining:** merge [PR #381](https://github.com/dhamnaik-lab/Eod-Charting-Platform/pull/381) on the owner's word, a rebuild by the owner, and the checks in the change record. The timing copy `tmp/fixtures/scanner-5a-timing` can be deleted when no more timing is wanted.
+- **Remaining:** a rebuild by the owner, and the checks in the change record. The timing copy `tmp/fixtures/scanner-5a-timing` can be deleted when no more timing is wanted.
 
 ## Scanner: out-of-date adjusted prices no longer stop the fast scan — 25 December 2026 IST
 

@@ -1,10 +1,11 @@
-## Scanner: fast after the daily update (step 5a) — 25 December 2026 IST
+## Scanner: cleaner results (step 6a) — 25 December 2026 IST
 
-- **Completed:** part one, out-of-date adjusted prices are calculated in the Rust scan ([change record](docs/changes/2026-12-25_IST_SCN_OUT_OF_DATE_PRICES.md)), merged on `main @ f677aea9` ([PR #378](https://github.com/dhamnaik-lab/Eod-Charting-Platform/pull/378), 25 December 2026). Part two, progress that moves, step times and the worker measurement ([change record](docs/changes/2026-12-25_IST_SCN_PROGRESS_AND_STEP_TIMES.md)), on the branch `claude/scanner-5a-progress-and-times`, in [PR #381](https://github.com/dhamnaik-lab/Eod-Charting-Platform/pull/381), not merged when this was written. Neither is tested in the application.
+- **Completed:** step 5a, both parts, merged on `main @ e0fba49e` (PR #378 and [PR #381](https://github.com/dhamnaik-lab/Eod-Charting-Platform/pull/381)); see the change records of the [out-of-date prices](docs/changes/2026-12-25_IST_SCN_OUT_OF_DATE_PRICES.md) and of the [progress and step times](docs/changes/2026-12-25_IST_SCN_PROGRESS_AND_STEP_TIMES.md). Step 6a, part one, sort, CSV export and summary line ([change record](docs/changes/2026-12-25_IST_SCN_RESULTS_SORT_CSV_SUMMARY.md)), on the branch `claude/scanner-6a-sort-csv-summary`, not committed when this was written. None of them is tested in the application.
 - **Running:** nothing.
 - **Next:**
-  1. Merge [PR #381](https://github.com/dhamnaik-lab/Eod-Charting-Platform/pull/381) on the owner's word, then a rebuild by the owner and the checks in both change records.
-  2. Then step 6a (filters, sort, CSV export), or 5b (larger speed work) with the step times of a whole Daily Scan.
+  1. Commit, push and pull request of 6a, part one, on the owner's word. Then a rebuild by the owner and the checks in the three change records.
+  2. 6a, part two, design approved by the owner: in Results > Filters a minimum price (last close) and a minimum average turnover over 20 sessions (close × volume, "approx."), with the choices Off, 1, 5, 10 and 20 crore and an own value. They only hide results, stay on after a Daily Scan and are saved with the workspace. Read the last 20 raw bars only for symbols with results, and only when a filter or the two columns are on. Currency and unit come from the exchange profile. Also Close and Turnover columns, and "Hide symbols on: Off / any of my watchlists / one list".
+  3. Then 5b (larger speed work), with the step times of a whole Daily Scan from the owner's rebuild.
 
 ## Corporate Actions: pending NSE dividends — 25 December 2026 IST
 
