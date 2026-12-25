@@ -19,11 +19,12 @@
 ## Scanner: candle and signal rules on intraday bars (part 7c) — 25 December 2026 IST
 
 - **Completed:** design approved by the owner, in three steps. Step 1, the 44 candle patterns ([change record](docs/changes/2026-12-25_IST_SCN_INTRADAY_CANDLES.md)): built and tested with made-up data. On the branch `claude/scanner-intraday-candles`, from `main @ 93a2748d`, in [PR #366](https://github.com/dhamnaik-lab/Eod-Charting-Platform/pull/366), merged on `main @ 7fb1d150`, 25 December 2026.
-- **Completed:** step 2, the four ready-made signals, and time frames from 1m to 4h ([change record](docs/changes/2026-12-25_IST_SCN_INTRADAY_SIGNALS_TIME_FRAMES.md)): built and tested with made-up data. On the branch `claude/scanner-intraday-signals-timeframes`, from `main @ 7fb1d150`, in [PR #369](https://github.com/dhamnaik-lab/Eod-Charting-Platform/pull/369), not merged when this was written.
-- **Running:** nothing.
+- **Completed:** step 2, the four ready-made signals, and time frames from 1m to 4h ([change record](docs/changes/2026-12-25_IST_SCN_INTRADAY_SIGNALS_TIME_FRAMES.md)): built and tested with made-up data. On the branch `claude/scanner-intraday-signals-timeframes`, from `main @ 7fb1d150`, in [PR #369](https://github.com/dhamnaik-lab/Eod-Charting-Platform/pull/369), merged on `main @ 929c2ad3`, 25 December 2026.
+- **Running:** step 3, own signal rules, in a chat of its own ([design](docs/plans/2026-12-25_IST_SCN_OWN_SIGNAL_RULES_DESIGN.md), approved on 25 December 2026).
 - **Next:**
-  1. Merge PR #369 on the owner's word, a rebuild by the owner, and the checks in both change records.
-  2. Step 3: own signal rules on price, fixed levels, and EMA, SMA and RSI from the charts with their own period. A rule with another indicator is named with the reason.
+  1. A rebuild by the owner, then the open checks in the application: four of the [candles](docs/changes/2026-12-25_IST_SCN_INTRADAY_CANDLES.md), five of the [signals and time frames](docs/changes/2026-12-25_IST_SCN_INTRADAY_SIGNALS_TIME_FRAMES.md), and check 3 of the [Text tool](docs/changes/2026-12-25_IST_TEXT_TOOL_FOCUS.md).
+  2. The owner decides whether "Wilder Moving Average" is repaired. It is calculated as a normal EMA, and the repair changes what charts show.
+  3. Later: own signal rules in the Daily Scan too.
 
 ## Charts: undo and redo — 24 December 2026 IST
 

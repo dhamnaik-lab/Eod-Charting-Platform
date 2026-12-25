@@ -1,6 +1,6 @@
 # Scanner: ready-made signals and free time frames for intraday bars — 25 December 2026 IST
 
-On the branch `claude/scanner-intraday-signals-timeframes`, from `main @ 7fb1d150`, in [PR #369](https://github.com/dhamnaik-lab/Eod-Charting-Platform/pull/369), not merged when this was written. Part 7c, step 2, of the [plan](../plans/2026-12-24_IST_SCANNER_REMAINING_WORK_PLAN.md), and time frames of the user's choice; the owner approved both on 25 December 2026. Rust and TypeScript. Not tested in the application.
+On the branch `claude/scanner-intraday-signals-timeframes`, from `main @ 7fb1d150`, in [PR #369](https://github.com/dhamnaik-lab/Eod-Charting-Platform/pull/369), merged on `main @ 929c2ad3`, 25 December 2026. Part 7c, step 2, of the [plan](../plans/2026-12-24_IST_SCANNER_REMAINING_WORK_PLAN.md), and time frames of the user's choice; the owner approved both on 25 December 2026. Rust and TypeScript. Not tested in the application.
 
 ## What it does
 

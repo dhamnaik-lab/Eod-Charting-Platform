@@ -1,6 +1,6 @@
 # Project state — source snapshot audit baseline
 
-> **25 December 2026 IST — Scanner: ready-made signals and free time frames for intraday bars (pull request open, PR #369; not tested in the application).** The Intraday section scans any time frame from 1m to 4h, and can look for the four ready-made signals of the Daily Scan ([change record](docs/changes/2026-12-25_IST_SCN_INTRADAY_SIGNALS_TIME_FRAMES.md)).
+> **25 December 2026 IST — Scanner: ready-made signals and free time frames for intraday bars (merged on `main @ 929c2ad3`, PR #369; not tested in the application).** The Intraday section scans any time frame from 1m to 4h, and can look for the four ready-made signals of the Daily Scan ([change record](docs/changes/2026-12-25_IST_SCN_INTRADAY_SIGNALS_TIME_FRAMES.md)).
 
 > **25 December 2026 IST — Corporate Actions: NSE dividends can become Ready again (merged, PR #367; tested in the application, build `20261225.121236`).** The owner lifted the B1 hold for NSE dividends that pass the approval rules. BSE and refused dividends stay on hold, and approval stays a deliberate step. 878 dividends became Ready and were approved in the actual database, with every factor checked against the raw prices ([change record](docs/changes/2026-12-25_IST_NSE_DIVIDENDS_READY.md)).
 
