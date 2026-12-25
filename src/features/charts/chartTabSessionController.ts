@@ -20,9 +20,6 @@ import {
   parsePersistedWorkspace,
   resolveWorkspaceLayoutMode,
 } from '@/features/workspace/workspacePersistence';
-import {
-  writeDatabaseDefaultPriceMode,
-} from '@/features/workspace/databaseSettingsService';
 import type {
   ChartStoreState,
   ChartTabState,
@@ -213,12 +210,9 @@ export function createChartTabSessionController(
         return;
       }
 
+      // The switch lasts until the database is opened again. The default price
+      // mode of a database is changed only in Settings.
       deps.setState({ adjustedMode: adjusted });
-      if (currentState.snapshot?.activeDatabasePath) {
-        void writeDatabaseDefaultPriceMode(adjusted ? 'adjusted' : 'raw').catch(() => {
-          // Keep live chart mode responsive even if the background default save fails.
-        });
-      }
       rehydrateInstrumentTabs(() => deps.onAdjustedModeLoaded?.(adjusted));
     },
     setIncludeDividendAdjustments: (enabled) => {

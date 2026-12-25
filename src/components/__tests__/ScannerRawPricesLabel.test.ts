@@ -6,7 +6,7 @@ import {
 } from '@/features/scanner/scannerChartPriceBasis';
 
 // Phase 3: Scanner defaults to canonical Option A Adjusted prices and tracks the
-// active result price basis dynamically while keeping Custom Formula scans on Raw prices.
+// active result price basis dynamically. Custom Formula scans read the same adjusted prices.
 describe('scanner results price-basis label and selector', () => {
   const source = readFileSync('src/components/ScannerWindow.tsx', 'utf8');
 
@@ -23,18 +23,19 @@ describe('scanner results price-basis label and selector', () => {
     });
   });
 
-  it('defaults ScannerWindow Price Basis selector to Adjusted and keeps Formula scans Raw', () => {
+  it('defaults ScannerWindow Price Basis selector to Adjusted and runs Formula scans on adjusted prices', () => {
     expect(source).toContain("const [priceBasis, setPriceBasis] = useState<NativePriceBasis>('adjusted');");
     expect(source).toContain("const [resultPriceBasis, setResultPriceBasis] = useState<NativePriceBasis>('adjusted');");
     expect(source).toContain('data-testid="scanner-price-basis-select"');
     expect(source).toContain('Adjusted (Split+Bonus+Demerger+Rights)');
     expect(source).toContain('Raw (Unadjusted)');
-    expect(source).toContain("setResultPriceBasis('raw');");
+    expect(source).toContain("setResultPriceBasis('adjusted');");
+    expect(source).not.toContain("setResultPriceBasis('raw');");
 
     const runner = readFileSync('src/features/scanner/scannerRunner.ts', 'utf8');
     const formulaSection = runner.slice(runner.indexOf('runCustomFormulaScannerBatch'));
-    expect(formulaSection).toMatch(/adjusted:\s*false/);
-    expect(formulaSection).not.toMatch(/adjusted:\s*true/);
+    expect(formulaSection).toContain('...CANONICAL_ADJUSTED_SCANNER_PRICE_BASIS');
+    expect(formulaSection).not.toMatch(/adjusted:\s*false/);
   });
 
   it('shows a dynamic "Adjusted prices" vs "Raw prices" label next to the match count', () => {

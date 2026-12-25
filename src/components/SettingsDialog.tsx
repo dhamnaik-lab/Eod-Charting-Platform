@@ -813,7 +813,7 @@ export function SettingsDialog() {
             </select>
             <div style={hintStyle}>
               {activeDatabasePath
-                ? 'This is stored in the active database, applied when that database opens, and live price-mode changes also update it for the next reopen.'
+                ? 'This is stored in the active database and applied when that database opens. Switching a chart between Raw and Adjusted lasts only until the database is opened again.'
                 : 'Open a database to save a default price mode for that database.'}
             </div>
           </div>
