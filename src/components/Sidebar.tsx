@@ -55,6 +55,7 @@ import { setUiPreferences, useUiPreference } from '@/features/app/uiPreferences'
 import {
   WATCHLIST_CHANGE_BAR_FULL_PCT,
   WATCHLIST_CHANGE_BAR_MAX_WIDTH,
+  WATCHLIST_CHANGE_BAR_MIN_SIDEBAR_WIDTH,
   WATCHLIST_SPARKLINE_POINTS,
   WATCHLIST_SPARKLINE_WIDTH,
   buildSparklinePath,
@@ -66,6 +67,12 @@ import {
   type WatchlistDensity,
   type WatchlistTrailingMode,
 } from '@/features/watchlists/watchlistRowVisuals';
+import {
+  createWatchlistClosesReader,
+  formatWatchlistPrice,
+  useWatchlistClosesStore,
+  watchlistClosesKey,
+} from '@/features/watchlists/watchlistCloses';
 
 import { useWorkspaceStore, type SidebarPanel } from '@/store/workspaceStore';
 
@@ -862,6 +869,31 @@ export function Sidebar({ width, collapsed, pinned, onToggleCollapse, onTogglePi
     watchlistScroll.height,
     watchlistRowHeight,
   );
+
+  // UX-08: the rows on screen are read in one request, and again after an import, a sync or a feed's save.
+  const watchlistPriceMode = useChartStore(
+    (state) => ({
+      adjusted: state.adjustedMode,
+      includeDividendAdjustments: state.includeDividendAdjustments,
+      includeRightsAdjustments: state.includeRightsAdjustments,
+    }),
+    shallow,
+  );
+  const dailyDataRevision = useWatchlistClosesStore((state) => state.revision);
+  const [watchlistClosesReader] = useState(() => createWatchlistClosesReader(getDesktopApi));
+  const showsWatchlistPrices =
+    activePanel === 'watchlist' && !collapsed && !isDatabaseTransitioning && watchlistTrailingMode !== 'none';
+  useEffect(() => {
+    watchlistClosesReader.want(showsWatchlistPrices ? {
+      databasePath: activeDatabasePath,
+      ...watchlistPriceMode,
+      items: sortedWatchlistItems.slice(watchlistRowWindow.start, watchlistRowWindow.end),
+    } : null);
+  }, [
+    activeDatabasePath, dailyDataRevision, showsWatchlistPrices, sortedWatchlistItems,
+    watchlistClosesReader, watchlistPriceMode, watchlistRowWindow.end, watchlistRowWindow.start,
+  ]);
+  useEffect(() => () => watchlistClosesReader.stop(), [watchlistClosesReader]);
 
   useEffect(() => {
     if (activePanel !== 'watchlist') return;
@@ -2118,7 +2150,12 @@ export function Sidebar({ width, collapsed, pinned, onToggleCollapse, onTogglePi
                           onContextMenuItem={handleWatchlistItemContextMenu}
                           rowHeight={watchlistRowHeight}
                           trailing={watchlistTrailingMode === 'none' ? undefined : (
-                            <WatchlistRowTrailing symbol={item.symbol} exchange={item.exchange} mode={watchlistTrailingMode} />
+                            <WatchlistRowTrailing
+                              symbol={item.symbol}
+                              exchange={item.exchange}
+                              mode={watchlistTrailingMode}
+                              showBar={width >= WATCHLIST_CHANGE_BAR_MIN_SIDEBAR_WIDTH}
+                            />
                           )}
                         />
                       </div>
@@ -2573,27 +2610,35 @@ const WatchlistRowTrailing = memo(function WatchlistRowTrailing({
   symbol,
   exchange,
   mode,
+  showBar,
 }: {
   symbol: string;
   exchange: string;
   mode: Exclude<WatchlistTrailingMode, 'none'>;
+  showBar: boolean;
 }) {
   const sparklineKey = useChartStore((state) => selectWatchlistSparklineKey(state, exchange, symbol));
-  // Already-loaded bars only: peekCachedCloses never calls IPC, so an uncached symbol renders nothing.
-  const closes = useMemo(
+  // Already-loaded bars only: peekCachedCloses never calls IPC. The sidebar reads the closes of the
+  // rows on screen in one request (UX-08), so a symbol without a loaded chart has them too.
+  const readCloses = useWatchlistClosesStore((state) => state.rows.get(watchlistClosesKey(exchange, symbol)));
+  const dataRevision = useWatchlistClosesStore((state) => state.revision);
+  const loadedCloses = useMemo(
     () => useChartStore.getState().peekCachedCloses(exchange, symbol, WATCHLIST_SPARKLINE_POINTS),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [exchange, symbol, sparklineKey],
+    [exchange, symbol, sparklineKey, dataRevision],
   );
+  const closes = loadedCloses.length >= 2 ? loadedCloses : readCloses?.closes ?? loadedCloses;
+  const priceText = formatWatchlistPrice(closes[closes.length - 1], exchange);
   const path = useMemo(() => buildSparklinePath(closes, WATCHLIST_SPARKLINE_WIDTH, 14), [closes]);
   const changePct = useMemo(() => computeChangePct(closes), [closes]);
   if (!path || changePct === null) {
+    if (priceText) return <span style={watchlistPriceTextStyle}>{priceText}</span>;
     return null;
   }
   const direction = changePct >= 0 ? 'up' : 'down';
   const barWidth = computeChangeBarWidth(changePct, WATCHLIST_CHANGE_BAR_FULL_PCT, WATCHLIST_CHANGE_BAR_MAX_WIDTH);
   return (
-    <span className="watchlist-row-trailing" data-direction={direction} style={watchlistTrailingStyle} aria-hidden="true">
+    <span className="watchlist-row-trailing" data-direction={direction} style={watchlistTrailingStyle}>
       {mode === 'full' ? (
         <>
           <svg
@@ -2602,6 +2647,7 @@ const WatchlistRowTrailing = memo(function WatchlistRowTrailing({
             viewBox={`0 0 ${WATCHLIST_SPARKLINE_WIDTH} 14`}
             style={watchlistSparklineStyle}
             focusable="false"
+            aria-hidden="true"
           >
             <path
               d={path}
@@ -2612,17 +2658,20 @@ const WatchlistRowTrailing = memo(function WatchlistRowTrailing({
               strokeLinecap="round"
             />
           </svg>
-          <span style={watchlistChangeBarTrackStyle}>
-            <span
-              style={{
-                ...watchlistChangeBarFillStyle,
-                width: barWidth,
-                background: direction === 'up' ? 'var(--green)' : 'var(--red)',
-              }}
-            />
-          </span>
+          {showBar ? (
+            <span style={watchlistChangeBarTrackStyle} aria-hidden="true">
+              <span
+                style={{
+                  ...watchlistChangeBarFillStyle,
+                  width: barWidth,
+                  background: direction === 'up' ? 'var(--green)' : 'var(--red)',
+                }}
+              />
+            </span>
+          ) : null}
         </>
       ) : null}
+      <span style={watchlistPriceTextStyle}>{priceText}</span>
       <span style={{ ...watchlistChangeTextStyle, color: direction === 'up' ? 'var(--green-text)' : 'var(--red-text)' }}>
         {formatChangePct(changePct)}
       </span>
@@ -3527,6 +3576,14 @@ const watchlistChangeBarFillStyle: React.CSSProperties = {
   display: 'block',
   height: '100%',
   borderRadius: 2,
+};
+
+const watchlistPriceTextStyle: React.CSSProperties = {
+  flex: '0 0 auto',
+  textAlign: 'right',
+  fontSize: 11,
+  fontVariantNumeric: 'tabular-nums',
+  color: 'var(--text)',
 };
 
 const watchlistChangeTextStyle: React.CSSProperties = {

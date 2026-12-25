@@ -472,6 +472,7 @@ export type DesktopApi = Pick<
   | 'cancelIntradayCsvImport'
   | 'inspectImportFiles'
   | 'getDailyMarketSnapshot'
+  | 'getLatestCloses'
   | 'cancelDailyMarketSnapshot'
   | 'listQuotes'
   | 'listQuotesByDate'

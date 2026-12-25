@@ -181,6 +181,7 @@ pub use self::duplicate_date_repair::{
 };
 #[allow(unused_imports)]
 pub use self::eod_data::daily_source::list_built_daily_symbols;
+pub use self::eod_data::latest_closes::get_latest_closes;
 pub use self::eod_data::ScanPriceBar;
 use self::eod_data::{find_instrument_record, resolve_instrument_context};
 pub use self::eod_data::{get_eod_data, get_eod_data_binary, get_eod_data_raw};

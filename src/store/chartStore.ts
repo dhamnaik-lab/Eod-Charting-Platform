@@ -23,6 +23,7 @@ import {
   createChartInstrumentCompareController,
 } from '@/features/charts/chartInstrumentCompareController';
 import { onIntradayImported } from '@/features/intraday/intradayImportEvents';
+import { markDailyClosesChanged } from '@/features/watchlists/watchlistCloses';
 import { createIntradayChartView } from '@/features/intraday/intradayChartView';
 import {
   intradaySettingsForExchange,
@@ -379,7 +380,10 @@ export const useChartStore = create<ChartStoreState>((set, get, store) => {
     subscribe: store.subscribe,
     setState: set,
     applySnapshot: chartSnapshotHydration.applySnapshot,
-    clearInstrumentDataCache: instrumentDataCache.clear,
+    clearInstrumentDataCache: () => {
+      instrumentDataCache.clear();
+      markDailyClosesChanged();
+    },
     shouldSuppressDatabaseChangedEvent: () => suppressDatabaseChangedEvent,
     getActiveSelectedDrawingId: () =>
       getActiveChartTab(get().chartTabs, get().activeChartTabId)?.selectedDrawingId ?? null,
