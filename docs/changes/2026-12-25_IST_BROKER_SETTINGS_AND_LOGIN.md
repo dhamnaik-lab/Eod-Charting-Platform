@@ -1,8 +1,8 @@
 # Settings > Brokers, the login form and the encrypted login — 25 December 2026 IST
 
-Step 3 of the [Broker design](../plans/2026-12-25_IST_BROKER_SECTION_DESIGN.md), on the owner's word. Written on the branch `claude/broker-step3-settings-login-d5f42d`, in [PR #379](https://github.com/dhamnaik-lab/Eod-Charting-Platform/pull/379), on top of step 2 ([PR #377](https://github.com/dhamnaik-lab/Eod-Charting-Platform/pull/377), merged on `main @ ce793993`, 25 December 2026). Step 3 was not merged when this was written.
+Step 3 of the [Broker design](../plans/2026-12-25_IST_BROKER_SECTION_DESIGN.md), on the owner's word. Written on the branch `claude/broker-step3-settings-login-d5f42d`, in [PR #379](https://github.com/dhamnaik-lab/Eod-Charting-Platform/pull/379), merged on `main @ ed6c4978`, 25 December 2026, on top of step 2 ([PR #377](https://github.com/dhamnaik-lab/Eod-Charting-Platform/pull/377), merged on `main @ ce793993`, 25 December 2026).
 
-**Not tested in the application.** The owner has to rebuild it first. No real broker is connected, and there are no live prices from a broker yet.
+**Tested in the application** on 26 December 2026, build `20261225.210651`: eight of the nine checks pass, and the first could not be done (see the results below). No real broker is connected, and there are no live prices from a broker yet.
 
 ## What you see
 
@@ -52,7 +52,7 @@ The sample broker is version 1.1.0. For the user name `browser` it opens a page 
 - `rustfmt --check` on every changed Rust file: PASS.
 - The app compiles with the India plugins and without them: PASS. The compiler warns about one unused function in `event_date_identity.rs`; that file was not changed here.
 - The page was clicked through in a browser, with made-up answers in the place of the app: PASS. A change on this page does not jump back to another page, so the older fault of the Settings window does not disturb it.
-- **Not run:** the application, and the tests of `src-tauri-shell`. The parts for Linux and macOS were not compiled here. GitHub does both in PR #379.
+- **Not run:** the application, and the tests of `src-tauri-shell`. The parts for Linux and macOS were not compiled here. GitHub did both in PR #379: all eight checks passed for `0664d900`.
 
 ## Checks for the owner after a rebuild
 
@@ -67,6 +67,29 @@ The sample broker is built: `release/broker-plugins/sample-broker` in this workt
 7. Choose **Log in…** after **Forget login…**, and leave the form open. Expect `eod-broker-sample.exe` in the Task Manager. Close the app. Expect it to be gone.
 8. Choose **Remove…**. Expect an empty list.
 9. Open a chart and the Scanner. Expect everything as before.
+
+## Results in the application, 26 December 2026
+
+Portable build `20261225.210651` (`EOD Chart.exe` SHA-256 `F4390C2AD6A0042F6C270DDA859D6FC7F9341E0EC7B6917803B9A497EF8ECA41`), built by the owner from `main @ ed6c4978`. Tested by Claude on the actual profile, as the owner asked, with the mouse and keyboard on the screen. The sample broker was a copy of the built folder in `release/broker-plugins/sample-broker` of the main folder, with the same two files.
+
+1. **Not done.** The owner had switched **Brokers** on before the test. With no broker, the page showed "No broker is installed."
+2. **PASS.** The folder picker opened in front of the app. The approval window showed the name, version 1.1.0, publisher, offers, 2 files and the fingerprint. After **Approve and add** the broker was in the list, switched off.
+3. **PASS.** The PIN `0000` was refused with "The sample broker refuses the PIN ***." Another PIN gave "You are logged in." The program ran while the form was open and had ended after the login. The login file does not hold the user name, the PIN or the kept key as text.
+4. **PASS.** After closing and starting the app: both switches as before, "Saved on this PC", and no broker program.
+5. **PASS.** The login as `otp` asked for the one-time password and accepted `123456`.
+6. **PASS.** The login as `browser` opened a tab named "EOD Chart" in the default browser, and the app showed "You are logged in." by itself.
+7. **PASS.** With the login form open, `eod-broker-sample.exe` ran. It was gone when the app was closed.
+8. **PASS.** After **Remove…** the list was empty, and the broker's files and login were deleted.
+9. **PASS.** The chart and the Scanner opened as before. No scan was run.
+
+**Seen, and not changed:**
+
+- The question for the one-time password read "One-time password (***56)". The typed PIN was `1234`, and the sample broker's hint holds `123456`, so the app hid a part of the hint. This is the rule that hides a typed secret, met by chance.
+- The PIN field has the eye of the browser part of Windows, which shows what was typed while it is held.
+- After **Remove…** an empty file `locks/sample` stays in the broker folder. It is harmless.
+- Not part of this change: a Bhavcopy download that ran during the test ended with "4 download jobs failed". The app then asked whether to wait for the price save before closing, and closed by itself about four minutes later.
+
+**What the test left behind:** **Brokers** is switched on, as the owner had set it, and no broker is installed. The tab of check 6 is still open in the browser.
 
 ## Risks
 

@@ -32,12 +32,10 @@
 
 - **Completed:** [design](docs/plans/2026-12-25_IST_BROKER_SECTION_DESIGN.md) approved. Step 1, Scanner and Gann built in ([change record](docs/changes/2026-12-25_IST_BUILTIN_SCANNER_GANN_AND_CORE_BOUNDARY.md)), merged in [PR #368](https://github.com/dhamnaik-lab/Eod-Charting-Platform/pull/368); its five checks in the application pass.
 - **Completed:** step 2, broker plugins and a sample broker with made-up prices ([change record](docs/changes/2026-12-25_IST_BROKER_PLUGIN_SYSTEM.md)), in [PR #377](https://github.com/dhamnaik-lab/Eod-Charting-Platform/pull/377), merged on `main @ ce793993`, 25 December 2026. All GitHub checks pass. No rebuild is needed.
-- **Completed:** step 3, **Settings > Brokers**, the login form and the encrypted login ([change record](docs/changes/2026-12-25_IST_BROKER_SETTINGS_AND_LOGIN.md)), written on the branch `claude/broker-step3-settings-login-d5f42d` on top of step 2, in [PR #379](https://github.com/dhamnaik-lab/Eod-Charting-Platform/pull/379). Automated tests pass; not merged when this was written, and not tested in the application.
+- **Completed:** step 3, **Settings > Brokers**, the login form and the encrypted login ([change record](docs/changes/2026-12-25_IST_BROKER_SETTINGS_AND_LOGIN.md)), written on the branch `claude/broker-step3-settings-login-d5f42d` on top of step 2, in [PR #379](https://github.com/dhamnaik-lab/Eod-Charting-Platform/pull/379), merged on `main @ ed6c4978`, 25 December 2026. Tested in the application on 26 December 2026, build `20261225.210651`: eight of nine checks pass, and the first could not be done.
 - **Running:** nothing.
 - **Next:**
-  1. The merge of PR #379 on the owner's word, when its GitHub checks pass.
-  2. A rebuild by the owner, and the nine checks in the change record of step 3.
-  3. Step 4: broker prices into the live feed (sections 5, 6, 8 and 12 of the design), tested with the sample broker:
+  1. Step 4, on the owner's word: broker prices into the live feed (sections 5, 6, 8 and 12 of the design), tested with the sample broker:
      - **Connect** and **Disconnect**, the choice of one watchlist, **Use for live prices**, and the status.
      - a small adapter between `crates/eod-broker-host` and the live feed in `src-tauri-shell/src/database/live_feed_command.rs`. One feed runs at a time; a replay and a broker never together.
      - `BrokerDesk` runs a program only during a login today. Connect needs one that goes on, with the saved login. A broker that keeps nothing has to log in first, and new keys of a connected broker have to be saved.

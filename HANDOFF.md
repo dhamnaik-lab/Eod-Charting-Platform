@@ -91,12 +91,12 @@
 
 ## Broker section: step 3, Settings > Brokers and the encrypted login — 25 December 2026 IST
 
-- **Resume point:** step 3 of the [design](docs/plans/2026-12-25_IST_BROKER_SECTION_DESIGN.md) is written on the branch `claude/broker-step3-settings-login-d5f42d`, on top of step 2 ([PR #377](https://github.com/dhamnaik-lab/Eod-Charting-Platform/pull/377), merged on `main @ ce793993`, 25 December 2026). In [PR #379](https://github.com/dhamnaik-lab/Eod-Charting-Platform/pull/379), not merged when this was written. Full details: [change record](docs/changes/2026-12-25_IST_BROKER_SETTINGS_AND_LOGIN.md).
+- **Resume point:** step 3 of the [design](docs/plans/2026-12-25_IST_BROKER_SECTION_DESIGN.md) is written on the branch `claude/broker-step3-settings-login-d5f42d`, on top of step 2 ([PR #377](https://github.com/dhamnaik-lab/Eod-Charting-Platform/pull/377), merged on `main @ ce793993`, 25 December 2026). In [PR #379](https://github.com/dhamnaik-lab/Eod-Charting-Platform/pull/379), merged on `main @ ed6c4978`, 25 December 2026. Tested in the application on 26 December 2026, build `20261225.210651`. Full details: [change record](docs/changes/2026-12-25_IST_BROKER_SETTINGS_AND_LOGIN.md).
 - **Changed:** the page **Settings > Brokers** with adding, approving, switches and removing; one login form for every broker; logins encrypted for the Windows user. Everything is off at first, and a broker's program runs only during a login or logout.
 - **Affected paths:** `crates/eod-broker-host/`, `broker-plugins/sample-broker/`, `crates/eod-plugin-sdk/src/broker.rs` (comments only), new `src-tauri-shell/src/brokers.rs`, `main.rs`, `lib.rs`, `app_profile.rs` and `Cargo.toml` beside it, new `src/features/brokers/`, `SettingsDialog.tsx`, `src/platform/`, and the Settings menu.
-- **Checks:** 29 host tests, 10 tests with the sample broker, typecheck, the whole renderer suite, `rustfmt --check`, and the compile with and without India plugins PASS. Not run: the application, and the tests of `src-tauri-shell`.
+- **Checks:** 29 host tests, 10 tests with the sample broker, typecheck, the whole renderer suite, `rustfmt --check`, and the compile with and without India plugins PASS. All eight GitHub checks pass. In the application, eight of the nine checks pass; the first could not be done, because Brokers was switched on already.
 - **Backup (in this worktree's `backups`):** `pre_opencode_changes_20261225_174443_broker_step3_settings_login`.
-- **Remaining:** the GitHub checks and the merge of PR #379, a rebuild by the owner, and the nine checks in the change record.
+- **Remaining:** nothing for step 3.
 - **Next:** step 4, broker prices into the live feed.
 
 ## Broker section: step 2, broker plugins and a sample broker — 25 December 2026 IST
