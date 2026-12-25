@@ -47,22 +47,22 @@
 
 ## Broker section: step 3, Settings > Brokers and the encrypted login — 25 December 2026 IST
 
-- **Resume point:** step 3 of the [design](docs/plans/2026-12-25_IST_BROKER_SECTION_DESIGN.md) is written on the branch `claude/broker-step3-settings-login-d5f42d`, on top of step 2 ([PR #377](https://github.com/dhamnaik-lab/Eod-Charting-Platform/pull/377), not merged when this was written). In [PR #379](https://github.com/dhamnaik-lab/Eod-Charting-Platform/pull/379), based on the branch of step 2. Full details: [change record](docs/changes/2026-12-25_IST_BROKER_SETTINGS_AND_LOGIN.md).
+- **Resume point:** step 3 of the [design](docs/plans/2026-12-25_IST_BROKER_SECTION_DESIGN.md) is written on the branch `claude/broker-step3-settings-login-d5f42d`, on top of step 2 ([PR #377](https://github.com/dhamnaik-lab/Eod-Charting-Platform/pull/377), merged on `main @ ce793993`, 25 December 2026). In [PR #379](https://github.com/dhamnaik-lab/Eod-Charting-Platform/pull/379), not merged when this was written. Full details: [change record](docs/changes/2026-12-25_IST_BROKER_SETTINGS_AND_LOGIN.md).
 - **Changed:** the page **Settings > Brokers** with adding, approving, switches and removing; one login form for every broker; logins encrypted for the Windows user. Everything is off at first, and a broker's program runs only during a login or logout.
 - **Affected paths:** `crates/eod-broker-host/`, `broker-plugins/sample-broker/`, `crates/eod-plugin-sdk/src/broker.rs` (comments only), new `src-tauri-shell/src/brokers.rs`, `main.rs`, `lib.rs`, `app_profile.rs` and `Cargo.toml` beside it, new `src/features/brokers/`, `SettingsDialog.tsx`, `src/platform/`, and the Settings menu.
 - **Checks:** 29 host tests, 10 tests with the sample broker, typecheck, the whole renderer suite, `rustfmt --check`, and the compile with and without India plugins PASS. Not run: the application, and the tests of `src-tauri-shell`.
 - **Backup (in this worktree's `backups`):** `pre_opencode_changes_20261225_174443_broker_step3_settings_login`.
-- **Remaining:** the merge of PR #377, then PR #379 pointed to `main` so that its GitHub checks run, its merge, a rebuild by the owner, and the nine checks in the change record.
+- **Remaining:** the GitHub checks and the merge of PR #379, a rebuild by the owner, and the nine checks in the change record.
 - **Next:** step 4, broker prices into the live feed.
 
 ## Broker section: step 2, broker plugins and a sample broker — 25 December 2026 IST
 
-- **Resume point:** step 2 of the [design](docs/plans/2026-12-25_IST_BROKER_SECTION_DESIGN.md) is written on the branch `claude/broker-step2-plugin-system`, in [PR #377](https://github.com/dhamnaik-lab/Eod-Charting-Platform/pull/377), not merged when this was written. The same branch holds the application results of step 1. Full details: [change record](docs/changes/2026-12-25_IST_BROKER_PLUGIN_SYSTEM.md).
+- **Resume point:** step 2 of the [design](docs/plans/2026-12-25_IST_BROKER_SECTION_DESIGN.md) is written on the branch `claude/broker-step2-plugin-system`, in [PR #377](https://github.com/dhamnaik-lab/Eod-Charting-Platform/pull/377), merged on `main @ ce793993`, 25 December 2026. The same branch holds the application results of step 1. Full details: [change record](docs/changes/2026-12-25_IST_BROKER_PLUGIN_SYSTEM.md).
 - **Changed:** broker plugins can be installed, approved by the fingerprint of their files, switched, started, stopped and removed. A sample broker has made-up prices. Nothing in the app uses it yet, and there is no message for an order.
 - **Affected paths:** new `crates/eod-plugin-sdk/src/broker.rs`, `crates/eod-broker-host/`, `broker-plugins/sample-broker/` and `scripts/Build-EOD-BrokerPlugin.ps1`; `.github/workflows/rust-cargo-ci.yml` and `rustfmt-ci.yml`.
 - **Checks:** 12 contract tests, 13 host tests and 5 tests with the sample broker PASS on Windows, and on GitHub also on macOS and Linux. All eight GitHub checks pass for `ac73a386`.
 - **Backup (in this worktree's `backups`):** `pre_opencode_changes_20261225_170001_broker_step2_plugin_system`.
-- **Remaining:** the merge of PR #377 on the owner's word. No rebuild is needed.
+- **Remaining:** nothing. No rebuild is needed.
 - **Next:** step 3, **Settings > Brokers** with the login form and the encrypted login. What it needs is listed in `NEXT_THREAD_PROMPT_EOD_CHARTING_PLATFORM.md`.
 
 ## Broker section: step 1, Scanner and Gann built in — 25 December 2026 IST
