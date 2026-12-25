@@ -4,7 +4,7 @@
 // the day files and 1-minute bars, and from there into the scan.
 
 use super::*;
-use crate::database::intraday_scan::tests::{input, scan, with_hours, MINUTE, OPEN};
+use crate::database::intraday_scan::tests::{input, scan, with_candles, with_hours, MINUTE, OPEN};
 use crate::database::intraday_scan::IntradaySkipReason;
 use crate::database::intraday_scan_rules::IntradayRule;
 use crate::database::intraday_store::tick_day_number;
@@ -167,7 +167,7 @@ fn a_live_scan_ends_with_exactly_the_matches_of_a_scan_of_the_stored_day() {
         session: &session,
         scanned: &scanned,
     };
-    let request = input("5m", &IntradayRule::ALL, None);
+    let request = with_candles(input("5m", &IntradayRule::ALL, None));
     let updates = play_and_scan(&target, &session, &scanned, &mut stepped, &request);
 
     assert!(updates.len() >= 10, "only {} passes", updates.len());
@@ -185,6 +185,9 @@ fn a_live_scan_ends_with_exactly_the_matches_of_a_scan_of_the_stored_day() {
 
     let live = standing(&updates);
     assert!(live.len() > 20);
+    assert!(live
+        .iter()
+        .any(|found| found.rule_id.starts_with("candle_")));
     assert_eq!(
         live,
         sorted(scan(&target, &request, wall()).matches),
@@ -285,12 +288,22 @@ fn report(day: &str, matches: Vec<IntradayScanMatch>) -> IntradayScanReport {
             last_bar_end_us: 0,
         }],
         matches,
+        matches_left_out: 0,
         skipped: Vec::new(),
         not_evaluated: Vec::new(),
         failed: Vec::new(),
         cancelled: false,
         elapsed_ms: 0,
     }
+}
+
+#[test]
+fn a_report_with_matches_left_out_ends_the_live_scan_with_the_reason() {
+    let mut full = report("2026-10-01", vec![found("A", 0, 1.0)]);
+    assert_eq!(check_complete(&full), Ok(()));
+    full.matches_left_out = 4;
+    let reason = check_complete(&full).unwrap_err();
+    assert!(reason.contains("found 5 matches"), "{reason}");
 }
 
 fn found(symbol: &str, bar_start_us: i64, close: f64) -> IntradayScanMatch {

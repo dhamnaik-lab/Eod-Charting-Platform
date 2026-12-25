@@ -3,10 +3,12 @@ import { resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import {
   DEFAULT_INTRADAY_SCAN_SETTINGS,
+  INTRADAY_CANDLE_RULES,
   INTRADAY_SCAN_LIMITS,
   INTRADAY_SCAN_RULES,
   intradayBarText,
   intradayExchangesText,
+  intradayRuleLabel,
   intradayScanInput,
   intradayScanWarnings,
   intradayWarningsText,
@@ -37,6 +39,26 @@ describe('the rules', () => {
     const ids = [...RUST.matchAll(/Self::\w+ => "(intraday_\w+)"/g)].map((found) => found[1]);
     expect(INTRADAY_SCAN_RULES.map((rule) => rule.id)).toEqual(ids);
     expect(ids).toHaveLength(9);
+  });
+
+  it('of candles are the patterns of the backend, in its order, and start switched off', () => {
+    const rust = readFileSync(resolve(process.cwd(), 'src-tauri-shell/src/native_scanner/candlestick_patterns.rs'), 'utf8');
+    const list = rust.slice(rust.indexOf('SUPPORTED_CANDLESTICK_PATTERN_IDS'), rust.indexOf('];'));
+    const ids = [...list.matchAll(/"(candle_\w+)"/g)].map((found) => found[1]);
+    expect(INTRADAY_CANDLE_RULES.map((rule) => rule.id)).toEqual(ids);
+    expect(ids).toHaveLength(44);
+    expect(INTRADAY_CANDLE_RULES.filter((rule) => rule.frequent).map((rule) => rule.label)).toEqual([
+      'Spinning Top White', 'Spinning Top Black', 'Long Lower Shadow - Bullish', 'Long Upper Shadow - Bearish',
+    ]);
+    expect(DEFAULT_INTRADAY_SCAN_SETTINGS.rules.filter((id) => id.startsWith('candle_'))).toEqual([]);
+  });
+
+  it('are named, and so is the note about all candles', () => {
+    expect(intradayRuleLabel('candle_engulfing_bullish')).toBe('Engulfing - Bullish');
+    expect(intradayRuleLabel('intraday_day_high')).toBe('Day high');
+    const candles = readFileSync(resolve(process.cwd(), 'src-tauri-shell/src/database/intraday_scan_candles.rs'), 'utf8');
+    expect(candles).toContain('CANDLES_NOTE_ID: &str = "candle_patterns";');
+    expect(intradayRuleLabel('candle_patterns')).toBe('Candles');
   });
 
   it('have the limits and the defaults of the backend', () => {
@@ -93,6 +115,10 @@ describe('saved settings', () => {
     });
     expect(normalizeIntradayScanSettings(null)).toEqual(DEFAULT_INTRADAY_SCAN_SETTINGS);
     expect(normalizeIntradayScanSettings({ rules: [] }).rules).toEqual([]);
+    // Candles are kept too, after the other rules and each once.
+    expect(normalizeIntradayScanSettings({
+      rules: ['candle_hammer_bullish', 'candle_doji', 'candle_doji', 'candle_gone', 'intraday_day_low'],
+    }).rules).toEqual(['intraday_day_low', 'candle_doji', 'candle_hammer_bullish']);
   });
 });
 

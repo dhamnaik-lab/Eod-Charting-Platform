@@ -5,9 +5,11 @@
 // (`intraday_scan*.rs`, `live_scan.rs`). No market is named, and bar times are
 // written in the market time zone of the Intraday settings.
 
+import { CANDLESTICK_PATTERN_DEFINITIONS, type PatternCategory } from '@/engine/candlestick/definitions';
 import { formatUtcOffset } from '@/features/intraday/intradaySettings';
 import { intradayDisplayDate } from '@/features/intraday/intradayChartView';
 import type { GroupedScanWarnings, ScanWarningGroup } from '@/features/scanner/scanWarnings';
+import { toCandlestickScannerId } from '@/plugins/scanner/candlestickScanners';
 import type {
   InstrumentKey,
   IntradayScanExchange,
@@ -39,8 +41,41 @@ export const INTRADAY_SCAN_RULES: readonly IntradayRuleInfo[] = [
   { id: 'intraday_volume_spike', label: 'Volume spike', hint: 'A bar trades more than a multiple of the average of the bars before it, on the same day.' },
 ];
 
+export interface IntradayCandleInfo extends IntradayRuleInfo {
+  category: PatternCategory;
+  /** It matches a few times a day on every symbol. */
+  frequent: boolean;
+}
+
+/** On stored 5-minute bars these four gave about 70 percent of all candle matches. */
+const FREQUENT_CANDLES: ReadonlySet<string> = new Set([
+  'spinning_top_white', 'spinning_top_black', 'long_lower_shadow_bullish', 'long_upper_shadow_bearish',
+]);
+
+/** The candle patterns of the chart and of the daily Scanner, in their order. All start switched off. */
+export const INTRADAY_CANDLE_RULES: readonly IntradayCandleInfo[] = CANDLESTICK_PATTERN_DEFINITIONS.map((pattern) => ({
+  id: toCandlestickScannerId(pattern.id),
+  label: pattern.name,
+  hint: pattern.tooltip,
+  category: pattern.category,
+  frequent: FREQUENT_CANDLES.has(pattern.id),
+}));
+
+const ALL_RULE_IDS: readonly string[] = [...INTRADAY_SCAN_RULES, ...INTRADAY_CANDLE_RULES].map((rule) => rule.id);
+
+const RULE_LABELS: ReadonlyMap<string, string> = new Map([
+  ...[...INTRADAY_SCAN_RULES, ...INTRADAY_CANDLE_RULES].map((rule) => [rule.id, rule.label] as const),
+  // What the backend files a note about every candle pattern under.
+  ['candle_patterns', 'Candles'],
+]);
+
 export function intradayRuleLabel(ruleId: string): string {
-  return INTRADAY_SCAN_RULES.find((rule) => rule.id === ruleId)?.label ?? ruleId;
+  return RULE_LABELS.get(ruleId) ?? ruleId;
+}
+
+/** The known rules among these, each once and in the order of the lists, so the same choice is always saved the same way. */
+export function knownIntradayRules(ruleIds: readonly unknown[]): string[] {
+  return ALL_RULE_IDS.filter((id) => ruleIds.includes(id));
 }
 
 export const INTRADAY_SCAN_TIME_FRAMES: readonly IntradayScanTimeFrame[] = ['5m', '15m'];
@@ -112,10 +147,7 @@ export function normalizeIntradayScanSettings(value: unknown): IntradayScanSetti
     watchlistIds: Array.isArray(saved.watchlistIds)
       ? [...new Set(saved.watchlistIds.filter((id): id is number => Number.isInteger(id) && id > 0))]
       : [],
-    // Kept in the order of the list, so the same choice is always saved the same way.
-    rules: Array.isArray(savedRules)
-      ? INTRADAY_SCAN_RULES.map((rule) => rule.id).filter((id) => savedRules.includes(id))
-      : [...defaults.rules],
+    rules: Array.isArray(savedRules) ? knownIntradayRules(savedRules) : [...defaults.rules],
     withinBars: isWithinLimits(saved.withinBars, INTRADAY_SCAN_LIMITS.withinBars) ? saved.withinBars : null,
     openingRangeMinutes: number('openingRangeMinutes'),
     volumeFactorPercent: number('volumeFactorPercent'),
@@ -211,7 +243,7 @@ function compareText(left: string, right: string): number {
 /** The rows in the chosen order. Rows that are equal there: newest bar first, then exchange, symbol and rule. */
 export function sortIntradayRows<T extends { match: IntradayScanMatch }>(rows: readonly T[], sort: IntradaySort): T[] {
   const symbolOf = ({ match }: T) => `${match.exchange}:${match.symbol}`;
-  const ruleOrder = new Map(INTRADAY_SCAN_RULES.map((rule, index) => [rule.id, index]));
+  const ruleOrder = new Map(ALL_RULE_IDS.map((id, index) => [id, index]));
   const ruleOf = ({ match }: T) => ruleOrder.get(match.ruleId) ?? ruleOrder.size;
   const way = sort.descending ? -1 : 1;
   const chosen = (left: T, right: T): number => {

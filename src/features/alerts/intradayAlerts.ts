@@ -6,12 +6,12 @@
 // their own rules, history and repeat rule. Nothing is shared with them.
 
 import {
-  INTRADAY_SCAN_RULES,
   INTRADAY_SCAN_TIME_FRAMES,
   intradayBarText,
   intradayMatchKey,
   intradayPriceText,
   intradayRuleLabel,
+  knownIntradayRules,
 } from '@/features/scanner/intradayScan';
 import type { IntradayScanMatch, IntradayScanTarget, LiveScanUpdate } from '@/platform';
 
@@ -65,9 +65,7 @@ export function normalizeIntradayAlertSettings(value: unknown): IntradayAlertSet
   return {
     enabled: saved.enabled === true,
     sound: saved.sound === true,
-    rules: Array.isArray(rules)
-      ? INTRADAY_SCAN_RULES.map((rule) => rule.id).filter((id) => rules.includes(id))
-      : [...DEFAULT_INTRADAY_ALERT_SETTINGS.rules],
+    rules: Array.isArray(rules) ? knownIntradayRules(rules) : [...DEFAULT_INTRADAY_ALERT_SETTINGS.rules],
     symbols: saved.symbols === 'watchlists' ? 'watchlists' : 'feed',
     watchlistIds: Array.isArray(watchlistIds)
       ? [...new Set(watchlistIds.filter((id): id is number => Number.isInteger(id) && id > 0))]

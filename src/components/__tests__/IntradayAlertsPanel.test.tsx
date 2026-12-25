@@ -52,6 +52,7 @@ describe('the alerts view', () => {
     expect(html).toContain('No alert was given yet.');
     // Four rules and "All symbols of the feed".
     expect(checked(html)).toBe(5);
+    expect(html).toContain('Candles: 0 of 44 chosen');
     expect(html).not.toContain('Mine');
     expect(html).toMatch(/<button[^>]*disabled=""[^>]*>Clear</);
   });
