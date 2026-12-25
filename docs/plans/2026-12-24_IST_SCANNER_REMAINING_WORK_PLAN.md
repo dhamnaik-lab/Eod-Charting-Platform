@@ -40,7 +40,7 @@ Each row is one small pull request unless it says otherwise. S, M and L are the 
 | --- | --- | --- | --- | --- | --- |
 | 1 | 0a | Merge the Warnings tab | S | Low | Your Windows check |
 | 2 | 0b | Small known faults | S | Low | Decision 5 |
-| 3 | 5a | One old file no longer slows the whole scan; live progress; step times | M | Medium | — |
+| 3 | 5a | One old file no longer slows the whole scan (part one, built); live progress; step times (part two) | M | Medium | — |
 | 4 | 6a | Filters, sort, CSV export, one-line run summary | M | Low | Decisions 2 and 3 |
 | 5 | 6b | New, still there, dropped, days on list; later-stage alerts (2 pull requests) | M | Medium | 6a |
 | 6 | 5b | Larger speed work, chosen from the 5a times (2 pull requests) | M to L | Medium | 5a |
@@ -69,6 +69,8 @@ Ready on branch `claude/scanner-warnings-tab` (`b83dbc4b`), only on this PC. A t
 | `HANDOFF.md` lists Windows checks as open for phases 2 to 4 | The main Scanner chat reports they passed | Record the results |
 
 ### 5a. Fast after the daily update
+
+**State, 25 December 2026:** the owner approved two parts. Part one is built, see the [change record](../changes/2026-12-25_IST_SCN_OUT_OF_DATE_PRICES.md). It calculates out-of-date symbols in Rust instead of setting them aside, because right after an update almost every symbol is out of date; so "wait for the refresh" became one line of information. Part two is N-12, the workers and the step times.
 
 - **N-10, now urgent.** If one adjusted price file is out of date, the whole native scan is refused and everything runs in TypeScript. The change record of PR #339 says the same. On 16 December a full NSE scan in TypeScript took 13 to 15 minutes; a native scan of all chart patterns took 188 seconds on 23 December, on a database copy. **Change:** set aside only the out-of-date symbols, scan the rest natively, and name the ones left out under "Needs attention". During a refresh, offer "wait for the refresh".
 - **N-12.** With two or more workers, progress is sent only after all of them finish (`scan.rs`). **Change:** workers add to one counter, and the window is updated 5 to 10 times a second.

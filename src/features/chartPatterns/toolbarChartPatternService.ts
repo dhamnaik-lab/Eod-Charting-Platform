@@ -23,8 +23,8 @@ import { readNativeScannerCapabilities } from '@/platform/nativeScannerBridge';
  * window and `HistoricalGroups` parity.
  *
  * Automatically fails closed to the TypeScript Web Worker on non-Daily timeframes,
- * non-canonical adjustments (Dividends ON / Rights OFF), stale/uninitialized
- * `eod_adjusted/`, older shells, `RUN_ALREADY_ACTIVE`, or native target errors.
+ * non-canonical adjustments (Dividends ON / Rights OFF), older shells,
+ * `RUN_ALREADY_ACTIVE`, or native target errors.
  * Never falls back on `DATABASE_CHANGED` or user cancellation.
  */
 

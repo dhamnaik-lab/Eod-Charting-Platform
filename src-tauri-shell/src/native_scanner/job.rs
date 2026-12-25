@@ -234,6 +234,10 @@ pub struct ScanCompleteEventV1 {
     /// Optional bar-level alert hits emitted on an uncancelled completion.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub bar_alert_hits: Vec<super::bar_alerts::BarAlertHitV1>,
+    /// Targets whose adjusted prices were calculated from the raw prices, because their
+    /// adjusted file was missing, out of date or damaged. They were scanned like the others.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub calculated_adjusted_targets: Vec<ScanTargetRefV1>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
@@ -696,6 +700,11 @@ impl<'a, S: EventSink + ?Sized> EventEmitter<'a, S> {
                 rule_id: diagnostic.rule_id,
             })
             .collect();
+        let calculated_adjusted_targets = report
+            .calculated_targets
+            .iter()
+            .map(ScanTargetRefV1::from)
+            .collect();
         let bar_alert_hits = if report.cancelled {
             Vec::new()
         } else {
@@ -714,6 +723,7 @@ impl<'a, S: EventSink + ?Sized> EventEmitter<'a, S> {
             diagnostics,
             numeric_history_coverage,
             bar_alert_hits,
+            calculated_adjusted_targets,
         };
         self.sink.emit_complete(&event);
     }
@@ -958,6 +968,22 @@ mod tests {
     }
 
     #[test]
+    fn completion_names_the_targets_with_calculated_prices() {
+        let sink = RecordingSink::default();
+        let report = ScanReport {
+            calculated_targets: vec![target("A")],
+            ..ScanReport::default()
+        };
+        EventEmitter::new(&sink, "run", "db#1", Arc::new(AtomicU64::new(0)))
+            .finalize_complete(report, 1);
+        let json = serde_json::to_value(&sink.complete.lock().unwrap()[0]).unwrap();
+        assert_eq!(
+            json["calculatedAdjustedTargets"],
+            serde_json::json!([{ "exchange": "NSE", "symbol": "A" }])
+        );
+    }
+
+    #[test]
     fn ns03_run_completes_exactly_once_with_a_terminal_event() {
         let registry = NativeScanJobRegistry::new();
         let sink = RecordingSink::default();
@@ -987,6 +1013,7 @@ mod tests {
         assert_eq!(complete.counts.no_match, 1);
         let legacy_json = serde_json::to_value(complete).unwrap();
         assert!(legacy_json.get("numericHistoryCoverage").is_none());
+        assert!(legacy_json.get("calculatedAdjustedTargets").is_none());
         let decoded: ScanCompleteEventV1 = serde_json::from_value(legacy_json).unwrap();
         assert_eq!(&decoded, complete);
         assert_eq!(registry.active_run_count(), 0, "run must be unregistered");

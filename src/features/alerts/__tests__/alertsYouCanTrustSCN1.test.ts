@@ -14,6 +14,7 @@ import {
   findRulesOnUnreadSymbols,
   formatAlertScanCoverage,
   mergeAlertScanOutputs,
+  noteAlertsOnUnreadSymbols,
   planAlertScan,
 } from '@/features/alerts/alertScanPlan';
 import { checkLineAlertsBeyondLookback, LINE_ALERT_HISTORY_BARS } from '@/features/alerts/lineAlertHistory';
@@ -199,6 +200,33 @@ describe('N-03: an alert is checked on its own symbol, whatever is chosen in the
     expect(findRulesOnUnreadSymbols(rules, output.unreadTargets).map(({ rule, reason }) => describeUncheckedAlert(rule, reason))).toEqual([
       'Alert "own-b" was not checked: NSE:BBB was not read (file is locked).',
       'Alert "own-c" was not checked: NSE:CCC was not read (fewer than 2 completed bars).',
+    ]);
+  });
+
+  it('says on the line of an unread symbol that alerts for any scanned symbol were not checked on it', () => {
+    const errors = ['NSE:BBB: file is locked', 'NSE:CCC has fewer than 2 completed bars.', 'NSE:DDD: damaged.', 'Something else'];
+    const unread = [
+      { exchange: 'NSE', symbol: 'BBB', reason: 'file is locked' },
+      { exchange: 'NSE', symbol: 'CCC', reason: 'fewer than 2 completed bars' },
+      { exchange: 'NSE', symbol: 'DDD', reason: 'NSE:DDD: damaged.' },
+    ];
+    const note = 'Your alerts for any scanned symbol were not checked on it.';
+    const any = price('any', { scope: 'any-scanned-symbol' });
+    expect(noteAlertsOnUnreadSymbols(errors, [any], unread)).toEqual([
+      `NSE:BBB: file is locked. ${note}`, errors[1], `NSE:DDD: damaged. ${note}`, errors[3],
+    ]);
+    for (const rules of [[], [price('own', { symbol: 'BBB' })], [{ ...any, enabled: false }]]) {
+      expect(noteAlertsOnUnreadSymbols(errors, rules, unread)).toEqual(errors);
+    }
+  });
+
+  it('keeps the symbols with calculated prices of both passes', () => {
+    const pass = (symbol: string) => ({
+      results: [], alertTriggers: [], errors: [], scannedSymbols: 1, cancelled: false,
+      calculatedTargets: [{ exchange: 'NSE', symbol }],
+    });
+    expect(mergeAlertScanOutputs([pass('AAA'), pass('BBB')]).calculatedTargets).toEqual([
+      { exchange: 'NSE', symbol: 'AAA' }, { exchange: 'NSE', symbol: 'BBB' },
     ]);
   });
 

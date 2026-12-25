@@ -48,6 +48,12 @@ pub trait ScanDataSource: Sync {
     /// Stable identity of the database being read; events are scoped to it.
     fn database_identity(&self) -> &str;
 
+    /// Targets read so far whose adjusted prices were calculated from the raw prices, because
+    /// their adjusted file was missing, out of date or damaged.
+    fn calculated_targets(&self) -> Vec<ScanTarget> {
+        Vec::new()
+    }
+
     /// Loads a bounded, date-ascending window of completed bars for one target.
     ///
     /// `Err` marks the target as `error` with the returned message; it must never be
@@ -344,6 +350,8 @@ pub struct ScanReport {
     pub bar_alert_hits: Vec<super::bar_alerts::BarAlertHitV1>,
     pub bar_alert_hits_overflow: bool,
     pub diagnostics: Vec<ScanDiagnostic>,
+    /// See [`ScanDataSource::calculated_targets`].
+    pub calculated_targets: Vec<ScanTarget>,
     pub duration_ms: u128,
     /// P1-08: workers actually used (never merely requested).
     pub workers_used: usize,
@@ -686,6 +694,7 @@ pub(super) fn execute_scan_with_signals_and_alerts<D: ScanDataSource>(
         },
         bar_alert_hits_overflow: !cancelled && bar_alert_hits_overflow,
         diagnostics,
+        calculated_targets: source.calculated_targets(),
         duration_ms: started.elapsed().as_millis(),
         workers_used: workers,
     }

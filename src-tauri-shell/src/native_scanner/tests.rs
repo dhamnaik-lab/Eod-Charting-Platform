@@ -1230,13 +1230,13 @@ fn p4_raw_read_stays_available_when_adjusted_is_blocked() {
 }
 
 #[test]
-fn ca01_native_source_rejects_duplicate_and_conflicting_bse_settlement_actions() {
+fn ca01_native_source_reads_duplicate_bse_settlement_actions_as_the_chart_does() {
     use super::database_source::ReadOnlyDatabaseSource;
 
-    // One issuer/ISIN can have both normal and T+0 action rows. The current
-    // chart projection cannot prove which records describe the same event;
-    // native adjusted reads must not multiply either duplicate or conflicting
-    // factors while the CA-01 ownership policy remains on HOLD.
+    // One issuer/ISIN can have both normal and T+0 action rows. The chart projection cannot
+    // prove which records describe the same event, so it applies both. This test does not
+    // approve that; it pins that a scan never has a basis of its own: the calculated prices
+    // are those of the chart's projection, and other bases are refused.
     for (case, second_type, second_factor) in [
         ("duplicate_split", "SPLIT", 2.0),
         ("conflicting_split", "SPLIT", 3.0),
@@ -1287,12 +1287,28 @@ fn ca01_native_source_rejects_duplicate_and_conflicting_bse_settlement_actions()
             "{case}: {non_canonical_err}"
         );
 
-        let uninitialized_err = source
+        let calculated = source
             .load_bars(&target, None, 10, PriceBasisV1::Adjusted, false, true)
-            .expect_err("unsynced canonical adjusted native prices must fail closed");
-        assert!(
-            uninitialized_err.contains("Adjusted EOD store is not initialized"),
-            "{case}: {uninitialized_err}"
+            .expect("canonical adjusted prices");
+        assert_eq!(source.calculated_targets(), std::slice::from_ref(&target));
+        let connection = Connection::open(temp.path().join("market-data.sqlite3")).unwrap();
+        let chart = crate::database::read_scan_bars_for_folder(
+            temp.path(),
+            &connection,
+            "TCS#",
+            "BSE",
+            None,
+            10,
+            true,
+            false,
+            true,
+        )
+        .expect("chart projection");
+        let closes = |bars: &[NativeBar]| bars.iter().map(|bar| bar.close).collect::<Vec<_>>();
+        assert_eq!(
+            closes(&calculated),
+            chart.iter().map(|bar| bar.close).collect::<Vec<_>>(),
+            "{case}"
         );
     }
 }
@@ -1606,15 +1622,9 @@ fn nsr3_chart_patterns_operational_workers_cancellation_limits_and_ca01_hold() {
         |_| {},
     );
     assert_eq!(adj_report.outcomes.len(), 1);
-    assert_eq!(adj_report.outcomes[0].status, TargetStatus::Error);
-    assert!(
-        adj_report.outcomes[0]
-            .message
-            .as_deref()
-            .is_some_and(|msg| msg.contains("Adjusted EOD store is not initialized")),
-        "expected uninitialized Adjusted EOD store error, got {:?}",
-        adj_report.outcomes[0].message
-    );
+    // Without an adjusted store the prices are calculated from the raw ones.
+    assert_ne!(adj_report.outcomes[0].status, TargetStatus::Error);
+    assert_eq!(adj_report.calculated_targets, targets[..1]);
 }
 
 struct InMemoryBenchmarkSource {
@@ -2258,82 +2268,148 @@ fn phase3_canonical_adjusted_native_scan_runs_across_workers_and_matches_eod_adj
     );
 }
 
+/// One database with a current target, one per reason why an adjusted file is not used, one
+/// without bars and one that cannot be read.
 #[test]
-fn phase3_adjusted_native_scan_fails_closed_when_stale_corrupt_or_non_canonical() {
+fn out_of_date_adjusted_files_are_calculated_and_one_unreadable_target_does_not_stop_the_scan() {
     use super::database_source::ReadOnlyDatabaseSource;
-    use super::scan::TargetStatus;
+    use super::scan::{ScanReport, TargetStatus};
+    use crate::database::adjusted_eod::sync_adjusted_eod_for_folder;
+    use crate::database::storage_paths::{adjusted_eod_path, eod_write_path};
 
-    let temp = TempDir::new("phase3_fail_closed");
-    let conn = seed_phase3_full_database(temp.path());
-    conn.execute_batch(
-        "INSERT INTO instruments (symbol, exchange, series, is_active) VALUES ('STALE', 'NSE', 'EQ', 1);
-         INSERT INTO eod_prices (symbol, exchange, date, open, high, low, close, volume)
-         VALUES
-           ('STALE', 'NSE', '2025-01-01', 200.0, 202.0, 198.0, 200.0, 1000),
-           ('STALE', 'NSE', '2025-01-02', 200.0, 202.0, 198.0, 200.0, 1000);",
-    )
-    .expect("seed STALE");
-
-    let target = ScanTarget {
-        exchange: "NSE".to_string(),
-        symbol: "STALE".to_string(),
-    };
-    let pairs = vec![("NSE".to_string(), "STALE".to_string())];
-
-    // Uninitialized store fails both preflight and ReadOnlyDatabaseSource::load_bars.
-    assert!(
-        crate::database::adjusted_eod::verify_targets_adjusted_eod_fresh(
-            temp.path(),
-            &conn,
-            &pairs
+    let temp = TempDir::new("adjusted_out_of_date");
+    let folder = temp.path();
+    let conn = seed_phase3_full_database(folder);
+    let names = [
+        "ACTION", "BROKEN", "CURRENT", "DAMAGED", "EMPTY", "MISSING", "NEWBAR",
+    ];
+    for name in names {
+        conn.execute(
+            "INSERT INTO instruments (symbol, exchange, series, is_active) VALUES (?1, 'NSE', 'EQ', 1)",
+            [name],
         )
-        .is_err()
-    );
+        .unwrap();
+        if name == "EMPTY" {
+            continue;
+        }
+        for (date, close) in [
+            ("2025-01-01", 200.0),
+            ("2025-01-02", 210.0),
+            ("2025-01-03", 105.0),
+        ] {
+            conn.execute(
+                "INSERT INTO eod_prices (symbol, exchange, date, open, high, low, close, volume)
+                 VALUES (?1, 'NSE', ?2, ?3, ?3, ?3, ?3, 1000)",
+                rusqlite::params![name, date, close],
+            )
+            .unwrap();
+        }
+    }
+    let targets: Vec<ScanTarget> = names
+        .iter()
+        .map(|name| ScanTarget {
+            exchange: "NSE".to_string(),
+            symbol: name.to_string(),
+        })
+        .collect();
+    let mut req = request(PriceBasisV1::Adjusted);
+    req.evaluation.include_rights_adjustments = true;
+    let scan = |workers: usize| -> ScanReport {
+        let source = ReadOnlyDatabaseSource::open(folder.to_path_buf()).expect("open");
+        let mut report = execute_scan(
+            &source,
+            &req,
+            &targets,
+            &AtomicBool::new(false),
+            ScanExecutionOptions::default().with_worker_count(workers),
+            |_| {},
+        );
+        report.duration_ms = 0;
+        report.workers_used = 0;
+        report
+    };
+    let calculated = |report: &ScanReport| -> Vec<String> {
+        report
+            .calculated_targets
+            .iter()
+            .map(|target| target.symbol.clone())
+            .collect()
+    };
+    // Without an adjusted store every target with bars is calculated and scanned.
+    let without_store = scan(2);
+    assert_eq!(without_store.counts.matched, 6);
+    assert_eq!(calculated(&without_store).len(), 6);
 
-    crate::database::adjusted_eod::sync_adjusted_eod_for_folder(temp.path(), &conn, false)
-        .expect("sync");
-    crate::database::adjusted_eod::verify_targets_adjusted_eod_fresh(temp.path(), &conn, &pairs)
-        .expect("fresh");
+    sync_adjusted_eod_for_folder(folder, &conn, false).expect("sync");
+    let all_current = scan(2);
+    assert!(all_current.calculated_targets.is_empty());
+    assert_eq!(all_current.matches, without_store.matches);
 
-    // Same-size corrupt header -> load_bars fails closed (never falls back to raw).
-    let adj_path =
-        crate::database::storage_paths::adjusted_eod_path(temp.path(), "NSE", "STALE").unwrap();
-    let valid_bytes = std::fs::read(&adj_path).unwrap();
-    let mut corrupt_bytes = valid_bytes.clone();
-    corrupt_bytes[0..4].copy_from_slice(b"BAD!");
-    std::fs::write(&adj_path, &corrupt_bytes).unwrap();
-    drop(conn);
-
-    let source = ReadOnlyDatabaseSource::open(temp.path().to_path_buf()).expect("open");
-    let corrupt_err = source
-        .load_bars(&target, None, 10, PriceBasisV1::Adjusted, false, true)
-        .expect_err("corrupt eod_adjusted must fail closed");
-    assert!(corrupt_err.contains("missing, stale, or corrupt"));
-
-    // Restore valid bytes, insert CA without resyncing -> stale preflight & load_bars fail closed.
-    std::fs::write(&adj_path, &valid_bytes).unwrap();
-    let conn = Connection::open(temp.path().join("market-data.sqlite3")).unwrap();
-    conn.execute(
+    conn.execute_batch(
         "INSERT INTO corporate_actions (id, symbol, exchange, effective_date, action_type, factor, adjust_volume, source)
-         VALUES (1, 'STALE', 'NSE', '2025-01-02', 'SPLIT', 2.0, 1, 'TEST')",
-        [],
+         VALUES (1, 'ACTION', 'NSE', '2025-01-03', 'SPLIT', 2.0, 1, 'TEST');
+         INSERT INTO eod_prices (symbol, exchange, date, open, high, low, close, volume)
+         VALUES ('NEWBAR', 'NSE', '2025-01-06', 111.5, 111.5, 111.5, 111.5, 1000);",
     )
     .unwrap();
-    let stale_err = crate::database::adjusted_eod::verify_targets_adjusted_eod_fresh(
-        temp.path(),
-        &conn,
-        &pairs,
-    )
-    .unwrap_err();
-    assert!(stale_err.contains("stale"));
-    drop(conn);
+    let damaged = adjusted_eod_path(folder, "NSE", "DAMAGED").unwrap();
+    let mut bytes = std::fs::read(&damaged).unwrap();
+    bytes[0..4].copy_from_slice(b"BAD!");
+    std::fs::write(&damaged, &bytes).unwrap();
+    std::fs::remove_file(adjusted_eod_path(folder, "NSE", "MISSING").unwrap()).unwrap();
+    let broken = eod_write_path(folder, "NSE", "BROKEN").unwrap();
+    std::fs::create_dir_all(broken.parent().unwrap()).unwrap();
+    std::fs::write(&broken, b"not a price file").unwrap();
 
-    let load_stale_err = source
-        .load_bars(&target, None, 10, PriceBasisV1::Adjusted, false, true)
-        .expect_err("stale eod_adjusted must fail closed");
-    assert!(load_stale_err.contains("missing, stale, or corrupt"));
+    let mixed = scan(1);
+    assert_eq!(mixed, scan(2));
+    assert_eq!(mixed, scan(4));
+    assert_eq!(
+        calculated(&mixed),
+        ["ACTION", "DAMAGED", "MISSING", "NEWBAR"]
+    );
+    for outcome in &mixed.outcomes {
+        let expected = match outcome.target.symbol.as_str() {
+            "BROKEN" => TargetStatus::Error,
+            "EMPTY" => TargetStatus::Skipped,
+            _ => TargetStatus::Match,
+        };
+        assert_eq!(outcome.status, expected, "{}", outcome.target.key());
+    }
+    assert_eq!((mixed.counts.failed, mixed.counts.skipped), (1, 1));
+    let error = mixed
+        .diagnostics
+        .iter()
+        .find(|diagnostic| diagnostic.code == "target-error")
+        .expect("the unreadable target is named");
+    assert!(error.message.starts_with("NSE:BROKEN: "));
+    let new_bar = mixed.matches.iter().find(|item| item.symbol == "NEWBAR");
+    assert_eq!(new_bar.unwrap().date, "2025-01-06");
 
-    // Non-canonical flags (Dividends ON or Rights OFF) must fail closed even on execute_scan.
+    // The calculated prices are those of the next refresh.
+    let source = ReadOnlyDatabaseSource::open(folder.to_path_buf()).expect("open");
+    let action = &targets[0];
+    let load = || {
+        source
+            .load_bars(action, None, 10, PriceBasisV1::Adjusted, false, true)
+            .unwrap()
+    };
+    let before = load();
+    assert_eq!(before[0].close, 100.0);
+    std::fs::remove_file(&broken).unwrap();
+    sync_adjusted_eod_for_folder(folder, &conn, false).expect("sync again");
+    assert_eq!(before, load());
+    let refreshed = scan(2);
+    // A sync sees no change in a damaged file of the same size, so it stays calculated.
+    assert_eq!(calculated(&refreshed), ["DAMAGED"]);
+    let without_broken = |report: &ScanReport| {
+        let mut matches = report.matches.clone();
+        matches.retain(|item| item.symbol != "BROKEN");
+        matches
+    };
+    assert_eq!(without_broken(&refreshed), without_broken(&mixed));
+
+    // Dividends on or rights off is another basis and is still refused.
     for (div, rights) in [(true, true), (false, false), (true, false)] {
         let mut req = request(PriceBasisV1::Adjusted);
         req.evaluation.include_dividend_adjustments = div;
@@ -2341,7 +2417,7 @@ fn phase3_adjusted_native_scan_fails_closed_when_stale_corrupt_or_non_canonical(
         let report = execute_scan(
             &source,
             &req,
-            std::slice::from_ref(&target),
+            std::slice::from_ref(action),
             &AtomicBool::new(false),
             ScanExecutionOptions::default(),
             |_| {},
