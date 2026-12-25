@@ -139,6 +139,7 @@ import {
 } from '@/plugins/india-ca/corporateActions/legacy/corporateActionDividendPreparedScopeOrchestration';
 import { formatDividendBlockerReport, summarizeDividendBlockerReasons } from '@/plugins/india-ca/corporateActions/legacy/corporateActionDividendBlockerSummary';
 import { buildCorporateActionValidationReportSaveInput } from '@/plugins/india-ca/corporateActions/legacy/corporateActionValidationHistory';
+import { dividendHold, heldDividendIds } from '@/plugins/india-ca/corporateActions/legacy/corporateActionDividendHold';
 import { deferredCorporateActionReason, isLaterCorporateAction, immediateCorporateActionValidationRows } from '@/plugins/india-ca/corporateActions/legacy/corporateActionLater';
 import { evaluateOfficialCorporateActionRowReadiness } from '@/plugins/india-ca/corporateActions/legacy/corporateActionOfficialReadiness';
 import {
@@ -2294,9 +2295,9 @@ function UnifiedCorporateActions({
             finishDividendVerification('dividend-stopped',
               `Pending queue prepared, but Dividend R1 verification could not start: ${preparedScope.reason}. No dividend approval evidence was published.`);
           } else if (preparedScope.scope.importIds.length === 0) {
-            const deferred = result.rows.filter(row => row.actionType === 'DIVIDEND' && isLaterCorporateAction(row)).length;
-            finishDividendVerification('dividend-verified', deferred
-              ? `Dividend eligibility deferred by policy for ${deferred} pending action(s). Local EOD checks are separate. Nothing approved.`
+            const held = result.rows.filter(row => row.actionType === 'DIVIDEND' && isLaterCorporateAction(row)).length;
+            finishDividendVerification('dividend-verified', held
+              ? `Prepared ${result.rows.length} pending action(s). ${held} dividend(s) stay on hold and no NSE dividend needed a check. Nothing approved.`
               : `Prepared ${result.rows.length} pending action(s). Review Details before approving. Nothing approved.`);
           } else {
             const dividendValidationStartedAt = Date.now();
@@ -3154,6 +3155,9 @@ function UnifiedCorporateActions({
     () => new Set(currentOfficialDividendWriteStageScope?.importIds ?? []),
     [currentOfficialDividendWriteStageScope],
   );
+  // Checked and refused: listed under Deferred with the reason.
+  const heldDividends = useMemo(() => heldDividendIds(officialDividendPreparedScopeDispositionByImportId.values()),
+    [officialDividendPreparedScopeDispositionByImportId]);
   const isOfficialRowReady = (row: CorporateActionImportRow): boolean => {
     if (existingDividendByImportId[row.id]?.row === row) return false;
     if (!officialPreparationComplete || officialPreparationErrors[row.id]) return false;
@@ -3176,7 +3180,7 @@ function UnifiedCorporateActions({
   const eligibleImportRows = visibleImportRows.filter((row) => officialPreparationComplete && !officialPreparationErrors[row.id] && (isOfficialRowReady(row) && (row.actionType === 'DIVIDEND' || row.actionType === 'RIGHTS' || isApprovableCorporateImport(row, latestScanByImportId.get(row.id)))));
   // Aggregate the complete loaded pending queue, independent of type/symbol UI filters.
   const allTypePendingSummary = officialPreparationComplete
-    ? summarizeCaPendingByType(importRows, new Set(importRows.filter(isOfficialRowReady).map(row => row.id)))
+    ? summarizeCaPendingByType(importRows, new Set(importRows.filter(isOfficialRowReady).map(row => row.id)), heldDividends)
     : null;
   // Report evidence is deliberately separate from live readiness/write scopes.
   const lastScanReportRef = useRef<{
@@ -5293,31 +5297,32 @@ function UnifiedCorporateActions({
     (officialTaskProgress.endedAt == null || dividendVerificationTerminal ||
       !status || status === officialTaskProgress.message);
 
+  const refusedDividend = (id: number) => {
+    const disposition = officialDividendPreparedScopeDispositionByImportId.get(id);
+    return disposition?.disposition === 'INELIGIBLE' ? dividendHold(disposition.reason) : null;
+  };
   const classicRows = useMemo<ClassicActionRow[]>(() => {
     // Keep hidden companions for grouping only. Readiness stays with the original visible queue gate.
     const readyIds = new Set(eligibleImportRows.map(row => row.id));
     return importRows.map(row => {
       const existing = existingDividendByImportId[row.id]?.row === row ? existingDividendByImportId[row.id] : undefined;
-      const presentation = pendingPresentation(row);
+      const presentation = pendingPresentation(row, heldDividends);
       const later = presentation === 'later';
       const setAside = presentation === 'setaside';
       const ready = !later && !setAside && !busy && !existing && readyIds.has(row.id);
-      const disposition = officialDividendPreparedScopeDispositionByImportId.get(row.id);
+      const refused = refusedDividend(row.id);
       let label = officialImportUserStatus(row,latestScanByImportId.get(row.id),officialPreparationErrors[row.id],officialPreparationComplete,true);
       let category: ClassicStatus = 'review';
       if (row.reviewStatus === 'APPROVED' || row.approvedCorporateActionId != null) { label=historyDecisionLabel(row);category='approved'; }
       else if (existing) { label='Already Processed';category='processed'; }
       else if (setAside) { label=`No official proof · ${row.rightsSetAside?.reason ?? ''}`;category='setaside'; }
-      else if (later) { label=deferredCorporateActionReason(row, label);category='later'; }
+      else if (later) { label=refused?.label ?? deferredCorporateActionReason(row, label);category='later'; }
       else if (presentation === 'informational') { label='Informational';category='informational'; }
       else if (busy || !officialPreparationComplete) { label=busy?'Checking…':'Not validated';category='checking'; }
       else if (ready) { label='Ready';category='ready'; }
       else {
-        if (row.actionType === 'DIVIDEND' && disposition?.disposition === 'INELIGIBLE') {
-          const reason=disposition.reason;
-          label=/identity/i.test(reason)?'Awaiting identity evidence':/official.source|witness/i.test(reason)?'Awaiting official source evidence'
-            :/close|trade date|EOD/i.test(reason)?'Waiting for EOD data':/cash|wording|components/i.test(reason)?'Cash evidence needs verification':'Needs evidence verification';
-        } else if (row.actionType === 'DIVIDEND' && row.parseStatus === 'PARSED' && row.reviewStatus === 'PENDING' &&
+        if (refused) label = refused.label;
+        else if (row.actionType === 'DIVIDEND' && row.parseStatus === 'PARSED' && row.reviewStatus === 'PENDING' &&
           /Ready to/i.test(label)) {
           // Only financial eligibility may still be pending; preserve a
           // specific EOD or historical identity blocker from the scan.
@@ -5328,7 +5333,7 @@ function UnifiedCorporateActions({
       return {record:row,ready,status:label,category,terms:formatCorporateActionDescription(row)};
     });
   },[importRows,visibleImportRows,busy,officialPreparationComplete,officialPreparationErrors,latestScanByImportId,
-    officialDividendPreparedScopeDispositionByImportId,currentOfficialDividendWriteStageScope,existingDividendByImportId]);
+    officialDividendPreparedScopeDispositionByImportId,heldDividends,currentOfficialDividendWriteStageScope,existingDividendByImportId]);
 
   const clearClassicSelection = () => { setSelectedImportIds(new Set());setOfficialApprovalConfirmation(null); };
   const changeSection = (next: CorporateActionSection) => {
@@ -5438,7 +5443,7 @@ function UnifiedCorporateActions({
     onToggleMany={(ids,checked)=>{setSelectedImportIds(old=>{const next=new Set(old);for(const id of ids){if(checked)next.add(id);else next.delete(id);}return next;});setOfficialApprovalConfirmation(null);}} onFilterChange={clearClassicSelection}
     onApprove={(mode,ids)=>void requestOfficialImportApproval(mode,ids)}
     renderDetails={row=><>
-      <ImportDecisionDetails row={row} ready={classicRows.some(item => item.record === row && item.ready)}
+      <ImportDecisionDetails row={row} ready={classicRows.some(item => item.record === row && item.ready)} dividendHold={refusedDividend(row.id)}
         guided={section === 'actions' ? {
           api, expectedDatabasePath: activeDatabasePath ?? '', busy, onOpenHistory: showApprovedRecords,
           // CA-07: an exact read replaces only this row, so Details shows what was just checked.
@@ -7146,7 +7151,7 @@ function UnifiedCorporateActions({
             <ol>
               <li>Fetch from Officials with Fetch Data. Cached days may be reused. A late announcement may need a forced refresh in Maintenance.</li>
               <li>Load &amp; Validate checks pending NSE and BSE records across all dates. Matching needs local instruments. Price checks need EOD quotes.
-                Dividend eligibility is deferred by policy, even when local prices are available.</li>
+                NSE dividends are checked against the approval rules. BSE dividends and refused ones stay under Deferred.</li>
               <li>Filter the table, inspect Details and choose selected or all filtered Ready actions. Only the separate confirmation approves.</li>
             </ol>
             Ctrl+F finds records. Arrow keys move, Space selects and Enter opens evidence and recovery tools.

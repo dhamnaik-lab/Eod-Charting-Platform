@@ -1,9 +1,10 @@
 //! Read-only dividend evaluation (CA-04), version `CA_DIVIDEND_ELIGIBILITY_V1`.
 //!
 //! These rules describe what a dividend notice is and which conditions it
-//! meets. They approve nothing and enable nothing: under the B1 decision
-//! pending dividends stay deferred, and both exchange routes defined here are
-//! disabled (`NEW_ROUTES_ENABLED` is `false`). `would_meet_route_conditions`
+//! meets. They approve nothing and enable nothing: both exchange routes defined
+//! here are disabled (`NEW_ROUTES_ENABLED` is `false`). BSE dividends stay
+//! deferred under B1; NSE dividends are decided by the backend approval rules
+//! (Dividend R1), not here. `would_meet_route_conditions`
 //! is a measurement for the owner's policy review, never an eligibility grant.
 //!
 //! NSE and BSE have separate rule functions so each can be reviewed, tested
@@ -23,6 +24,8 @@ pub const NEW_ROUTES_ENABLED: bool = false;
 pub const POLICY_KEY: &str = "B1_DIVIDEND_DEFERRAL";
 pub const POLICY_REASON: &str =
     "Dividend approval is deferred under the B1 policy. This evaluation is for review only.";
+pub const NSE_POLICY_REASON: &str =
+    "The dividend approval rules decide NSE dividends. This stricter check is for review only.";
 /// Two notices state the same amount when they agree to a hundredth of a paisa.
 const AMOUNT_TOLERANCE: f64 = 0.00005;
 
@@ -666,7 +669,7 @@ fn finish(input: &Input, route: &str, mut checks: Vec<Check>) -> Evaluation {
         (
             Label::OrdinaryCandidate,
             "MEETS_ROUTE_CONDITIONS",
-            "This dividend meets every measured condition of its route. It is still deferred under the current policy.".to_string(),
+            "This dividend meets every measured condition of its route. This check approves nothing.".to_string(),
             "View policy and last check. Approval stays an explicit owner action.".to_string(),
         )
     } else {
@@ -705,7 +708,11 @@ fn finish(input: &Input, route: &str, mut checks: Vec<Check>) -> Evaluation {
         route: route.to_string(),
         route_enabled: NEW_ROUTES_ENABLED,
         policy_key: POLICY_KEY.to_string(),
-        policy_reason: POLICY_REASON.to_string(),
+        policy_reason: match input.exchange {
+            Exchange::Nse => NSE_POLICY_REASON,
+            Exchange::Bse => POLICY_REASON,
+        }
+        .to_string(),
         class,
         label,
         primary_reason,

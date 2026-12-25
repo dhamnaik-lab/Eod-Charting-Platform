@@ -90,7 +90,7 @@ describe('stored import decisions in the normal workflow', () => {
       pending: 1, later: 1, informational: 0, ready: 0, blocked: 0,
     });
     const details = renderToStaticMarkup(<ImportDecisionDetails row={row} ready={false} />);
-    for (const text of ['deferred by policy', 'Conflicting ISIN', 'Policy owner', 'Leave pending.',
+    for (const text of ['This dividend stays on hold', 'Conflicting ISIN', 'Policy owner', 'Leave pending.',
       'Policy review', 'both closes observed', 'does not establish financial eligibility']) expect(details).toContain(text);
   });
 
@@ -247,11 +247,11 @@ describe('CA-04 dividend evaluation details', () => {
     expect(html).not.toContain('verified from dated official evidence');
   });
 
-  it('says a candidate is still deferred and a saved adjustment needs nothing more', () => {
+  it('says a candidate meets the conditions and a saved adjustment needs nothing more', () => {
     const row = split();
     row.dividendEvaluation = { ...evaluation(), label: 'ORDINARY_CANDIDATE', wouldMeetRouteConditions: true, checks: [] };
     let html = renderToStaticMarkup(<DividendEvaluationDetails row={row} />);
-    expect(html).toContain('Meets the measured conditions, still deferred by policy');
+    expect(html).toContain('Meets the measured conditions');
     expect(html).not.toMatch(/Ready|eligible now|Approve/i);
     row.dividendEvaluation = { ...evaluation(), label: 'PREVIOUSLY_REPRESENTED', explanation: 'A saved adjustment already represents this dividend. Nothing more is needed for it.' };
     html = renderToStaticMarkup(<DividendEvaluationDetails row={row} />);

@@ -1,5 +1,7 @@
 # Project state — source snapshot audit baseline
 
+> **25 December 2026 IST — Corporate Actions: NSE dividends can become Ready again (not merged, not tested in the application).** The owner lifted the B1 hold for NSE dividends that pass the approval rules. BSE and refused dividends stay on hold, and approval stays a deliberate step. On a database copy 878 dividends became Ready and were approved without a fault ([change record](docs/changes/2026-12-25_IST_NSE_DIVIDENDS_READY.md)).
+
 > **25 December 2026 IST — Scanner: candle patterns on 5 and 15 minute bars (pull request open, PR #366; not tested in the application).** The Intraday section can look for the 44 candle patterns of the chart, stored and live, and give alerts for them. All start switched off ([change record](docs/changes/2026-12-25_IST_SCN_INTRADAY_CANDLES.md)).
 
 > **25 December 2026 IST — Charts: a text can be typed on the chart again (merged on `main @ dcb63197`, PR #364; tested in the application, build `20261225.085910`).** The Text tool's field stays open after the click. The checks found an older fault: when a text was changed after a double-click, only the last typed letter stayed. It is repaired (PR #365, merged on `main @ 93a2748d`), not tested in the application ([change record and results](docs/changes/2026-12-25_IST_TEXT_TOOL_FOCUS.md)).

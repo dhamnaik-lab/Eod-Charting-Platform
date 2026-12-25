@@ -139,11 +139,14 @@ describe('Dividend prepared-scope P3A read-only Tauri bridge', () => {
     // Whole-module byte pins predate the accepted routing/provenance changes.
     // Re-pinned on 3 December 2026 after the format-only rustfmt pass (audit Wave 1):
     // the body differs from the previous pin only by whitespace and trailing commas.
+    // Re-pinned on 25 December 2026: the owner lifted B1 for NSE dividends and left
+    // out other share classes, so the body now also requires an ordinary equity ISIN
+    // and a rename history that names the same current symbol as the notice.
     const source = read('src-tauri-shell/src/database/corporate_action_imports/auto_approval.rs').replace(/\r\n/g, '\n');
     const policy = /^pub\(super\) fn evaluate_simple_cash_dividend_policy_r1\([\s\S]*?(?=^pub\(super\) fn evaluate_simple_cash_dividend_prepared_scope_in_connection)/m.exec(source)?.[0];
     assert.ok(policy);
     assert.equal(createHash('sha256').update(policy).digest('hex').toUpperCase(),
-      'E63F298DEBC5C0832BE3383A8CB70EE4C154040662A19A6787EF999180A60CFA');
+      '39EC673A658504639EBC11B204037B93F9581017A14D69A199053262867F2B47');
   });
 
   it('does not add a frontend orchestration caller in P3A', () => {

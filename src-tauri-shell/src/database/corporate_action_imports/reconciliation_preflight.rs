@@ -766,7 +766,7 @@ fn diagnose_financial_terms(
                     "Obtain the official cash amount and distinguish equity dividends from unit distributions");
             }
             add(r, "DIVIDEND_VERIFIED_SCOPE_REQUIRED", "POLICY",
-                "Dividend approval requires the existing verified prepared scope. This snapshot does not evaluate that scope, and normal Load & Validate currently defers dividend verification.",
+                "Dividend approval requires the existing verified prepared scope. This snapshot does not evaluate that scope. Load & Validate checks NSE dividends; BSE dividends stay on hold.",
                 "Use the existing Dividend verification/preparation workflow and review its eligibility reasons before explicit approval");
         }
         "DEMERGER" => {

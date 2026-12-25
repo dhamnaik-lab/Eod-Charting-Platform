@@ -557,6 +557,18 @@ fn machine_identity_proof(
     Ok(Some(decision.decision_type))
 }
 
+fn is_official_nse_capture(locator: Option<&str>) -> bool {
+    let Some(url) = locator else {
+        return false;
+    };
+    let Ok(parsed) = reqwest::Url::parse(url) else {
+        return false;
+    };
+    super::super::official_source_urls::validate_nse_official_source_url(url).is_ok()
+        && parsed.scheme() == "https"
+        && parsed.path() == "/api/corporates-corporateActions"
+}
+
 fn load_exact_simple_cash_dividend_official_evidence(
     connection: &Connection,
     import_row: &CorporateActionImportRow,
@@ -600,13 +612,35 @@ fn load_exact_simple_cash_dividend_official_evidence(
             .to_lowercase()
             .contains("backfill")
     };
-    let fresh_count = rows.iter().filter(|r| !is_backfill(&r.4)).count();
-    // A second independent observation is still ambiguity, including a
-    // contradictory payload that would otherwise disappear in exact filtering.
+    // A Fetch over another date range saves the same notice again, because the
+    // range is part of the address. Such records count as one only when every
+    // one came from the official NSE address and states exactly the same facts.
+    // Any difference is still ambiguity, including a contradictory payload that
+    // would otherwise disappear in exact filtering. The first record stays the
+    // cited one, so a later Fetch does not change it.
+    let fresh: Vec<_> = rows.iter().filter(|r| !is_backfill(&r.4)).collect();
+    let fresh_count = fresh.len();
     if fresh_count > 1 {
-        return Ok(None);
+        let facts = |r: &(i64, String, _, Option<String>, _, _, _, _)| {
+            r.3.as_deref()
+                .and_then(|raw| serde_json::from_str::<serde_json::Value>(raw).ok())
+        };
+        let first = fresh[0];
+        let first_facts = facts(first);
+        let same_notice = first_facts.is_some()
+            && fresh.iter().all(|r| {
+                is_official_nse_capture(r.2.as_deref())
+                    && !r.1.trim().is_empty()
+                    && (&r.5, &r.6, &r.7) == (&first.5, &first.6, &first.7)
+                    && facts(r) == first_facts
+            });
+        if !same_notice {
+            return Ok(None);
+        }
+        let first_id = first.0;
+        rows.retain(|r| r.0 == first_id || is_backfill(&r.4));
     }
-    if fresh_count == 1 && rows.iter().any(|r| is_backfill(&r.4)) {
+    if fresh_count >= 1 && rows.iter().any(|r| is_backfill(&r.4)) {
         // Supersede only matching reconstructed evidence with one exact,
         // independently captured official witness. Keep every stored record.
         for (_, captured, locator, raw, note, symbol, isin, date) in &rows {
@@ -628,20 +662,8 @@ fn load_exact_simple_cash_dividend_official_evidence(
             {
                 return Ok(None);
             }
-            if !is_backfill(note) {
-                let Some(url) = locator.as_deref() else {
-                    return Ok(None);
-                };
-                let Ok(parsed) = reqwest::Url::parse(url) else {
-                    return Ok(None);
-                };
-                if super::super::official_source_urls::validate_nse_official_source_url(url)
-                    .is_err()
-                    || parsed.scheme() != "https"
-                    || parsed.path() != "/api/corporates-corporateActions"
-                {
-                    return Ok(None);
-                }
+            if !is_backfill(note) && !is_official_nse_capture(locator.as_deref()) {
+                return Ok(None);
             }
         }
         rows.retain(|r| !is_backfill(&r.4));
@@ -992,6 +1014,15 @@ fn evaluate_simple_cash_dividend_policy_with_peer_cache(
             "Dividend R1 requires a current resolved instrument context.".to_string(),
         ));
     };
+    // The writer saves under the current symbol of this context. When the saved
+    // rename history names another one, the write is refused and takes the whole
+    // batch back with it, so such a dividend must not become Ready.
+    if context.current_symbol != symbol || context.exchange != import_row.exchange {
+        return Ok(SimpleCashDividendPolicyEligibility::Ineligible(format!(
+            "The saved rename history names {} as the current symbol of {symbol}, so the identity is not settled for Dividend R1.",
+            context.current_symbol
+        )));
+    }
     let dated_price_route =
         match super::event_price_route::resolve(connection, folder_path, &import_row) {
             Ok(route) => route,
@@ -1096,6 +1127,20 @@ fn evaluate_simple_cash_dividend_policy_with_peer_cache(
     {
         return Ok(SimpleCashDividendPolicyEligibility::Ineligible(
             "Dividend R1 local previous-close basis is not valid for autonomous eligibility."
+                .to_string(),
+        ));
+    }
+
+    // The split and bonus rules leave out shares with different voting rights
+    // and partly paid shares. A dividend of such a share stays on hold too.
+    if import_row
+        .isin
+        .as_deref()
+        .and_then(eod_plugin_india_ca::event_date_identity::security_class_from_isin)
+        != Some(eod_plugin_india_ca::event_date_identity::SecurityClass::OrdinaryEquity)
+    {
+        return Ok(SimpleCashDividendPolicyEligibility::Ineligible(
+            "Dividend R1 covers ordinary equity shares only; this ISIN belongs to another kind of security."
                 .to_string(),
         ));
     }
@@ -3391,21 +3436,171 @@ mod tests {
         }
     }
 
+    /// The same notice saved again by a Fetch over another date range.
+    fn repeat_dividend_record(c: &Connection, id: i64) -> i64 {
+        c.execute("INSERT INTO corporate_action_import_evidence(import_id,source_code,source_locator,captured_at,symbol_seen,isin_seen,company_name_seen,action_type_seen,event_date_seen,raw_reference,note)
+            SELECT import_id,source_code,'https://www.nseindia.com/api/corporates-corporateActions?index=equities&from_date=01-01-1990&to_date=24-10-2026','2026-10-23T20:59:31Z',symbol_seen,isin_seen,company_name_seen,action_type_seen,event_date_seen,raw_reference,note
+            FROM corporate_action_import_evidence WHERE id=?",[id]).unwrap();
+        c.last_insert_rowid()
+    }
+
     #[test]
-    fn dividend_policy_r1_witness_provenance_rejects_multiple_independent_observations() {
-        for contradictory in [false, true] {
-            let (c, fresh_id) = dividend_witness_provenance_fixture();
-            c.execute("INSERT INTO corporate_action_import_evidence(import_id,source_code,source_locator,captured_at,symbol_seen,isin_seen,company_name_seen,action_type_seen,event_date_seen,raw_reference,note)
-                SELECT import_id,source_code,source_locator,captured_at,symbol_seen,isin_seen,company_name_seen,action_type_seen,event_date_seen,raw_reference,'second independent capture'
-                FROM corporate_action_import_evidence WHERE id=?",[fresh_id]).unwrap();
-            if contradictory {
-                c.execute("UPDATE corporate_action_import_evidence SET raw_reference='{}',event_date_seen='2026-08-15' WHERE id=last_insert_rowid()",[]).unwrap();
+    fn dividend_policy_r1_counts_identical_repeated_nse_records_as_one() {
+        for with_backfill in [true, false] {
+            let (c, first_id) = dividend_witness_provenance_fixture();
+            if !with_backfill {
+                c.execute(
+                    "DELETE FROM corporate_action_import_evidence WHERE id<>?",
+                    [first_id],
+                )
+                .unwrap();
             }
-            assert!(
-                matches!(evaluate_simple_cash_dividend_policy_r1(&c,&dividend_policy_folder(),1).unwrap(),
-                SimpleCashDividendPolicyEligibility::Ineligible(reason) if reason.contains("exactly one exact persisted NSE_API"))
-            );
+            let single = expect_dividend_eligible(&c);
+            repeat_dividend_record(&c, first_id);
+            repeat_dividend_record(&c, first_id);
+            // A later Fetch changes neither the answer nor the cited record.
+            assert_eq!(expect_dividend_eligible(&c), single);
+            assert_eq!(single.official_evidence_id, first_id);
+            let kept: i64 = c
+                .query_row(
+                    "SELECT count(*) FROM corporate_action_import_evidence WHERE import_id=1",
+                    [],
+                    |r| r.get(0),
+                )
+                .unwrap();
+            assert_eq!(kept, if with_backfill { 4 } else { 3 });
         }
+    }
+
+    #[test]
+    fn dividend_policy_r1_witness_provenance_rejects_repeated_records_that_differ() {
+        let raw = |cash: &str, company: &str, record_date: &str| {
+            format!(
+                r#"{{"bseScripCode":null,"companyName":{company},"exDate":"2026-08-14","isin":"INEAUTO01001","purposeRaw":"Interim Dividend - Rs. {cash} per share","recordDate":{record_date},"symbol":"TEST"}}"#
+            )
+        };
+        // The same facts in another key order are still the same notice.
+        let (c, first_id) = dividend_witness_provenance_fixture();
+        let second_id = repeat_dividend_record(&c, first_id);
+        c.execute(
+            "UPDATE corporate_action_import_evidence SET raw_reference=? WHERE id=?",
+            params![raw("5", "\"Test Limited\"", "null"), second_id],
+        )
+        .unwrap();
+        expect_dividend_eligible(&c);
+        let other_amount = raw("6", "\"Test Limited\"", "null");
+        let other_company = raw("5", "\"Other Limited\"", "null");
+        let other_record_date = raw("5", "\"Test Limited\"", "\"2026-08-15\"");
+        for (column, value) in [
+            ("raw_reference", other_amount.as_str()),
+            ("raw_reference", other_company.as_str()),
+            ("raw_reference", other_record_date.as_str()),
+            ("raw_reference", "{}"),
+            ("raw_reference", "not JSON"),
+            ("symbol_seen", "OTHER"),
+            ("isin_seen", "INEOTHER01001"),
+            ("event_date_seen", "2026-08-15"),
+            ("captured_at", ""),
+            (
+                "source_locator",
+                "https://example.com/api/corporates-corporateActions",
+            ),
+            (
+                "source_locator",
+                "http://www.nseindia.com/api/corporates-corporateActions",
+            ),
+        ] {
+            for (with_backfill, change_first) in
+                [(true, false), (true, true), (false, false), (false, true)]
+            {
+                let (c, first_id) = dividend_witness_provenance_fixture();
+                if !with_backfill {
+                    c.execute(
+                        "DELETE FROM corporate_action_import_evidence WHERE id<>?",
+                        [first_id],
+                    )
+                    .unwrap();
+                }
+                let second_id = repeat_dividend_record(&c, first_id);
+                expect_dividend_eligible(&c);
+                c.execute(
+                    &format!("UPDATE corporate_action_import_evidence SET {column}=? WHERE id=?"),
+                    params![value, if change_first { first_id } else { second_id }],
+                )
+                .unwrap();
+                assert!(
+                    matches!(evaluate_simple_cash_dividend_policy_r1(&c,&dividend_policy_folder(),1).unwrap(),
+                    SimpleCashDividendPolicyEligibility::Ineligible(reason) if reason.contains("exactly one exact persisted NSE_API")),
+                    "{column}={value}, backfill={with_backfill}, first={change_first}"
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn dividend_policy_r1_covers_ordinary_equity_shares_only() {
+        for (isin, ordinary) in [
+            ("INE001A01036", true),
+            ("IN9001A01010", false), // different voting rights or partly paid
+            ("INE001A04011", false), // preference shares
+        ] {
+            let c = eligible_dividend_fixture();
+            for sql in [
+                "UPDATE corporate_action_imports SET isin=?1 WHERE id=1",
+                "UPDATE instruments SET isin=?1 WHERE symbol='TEST' AND exchange='NSE'",
+                "UPDATE corporate_action_import_evidence SET isin_seen=?1,
+                   raw_reference=replace(raw_reference,'INEAUTO01001',?1) WHERE import_id=1",
+            ] {
+                assert_eq!(c.execute(sql, [isin]).unwrap(), 1, "{sql}");
+            }
+            let result =
+                evaluate_simple_cash_dividend_policy_r1(&c, &dividend_policy_folder(), 1).unwrap();
+            match result {
+                SimpleCashDividendPolicyEligibility::Eligible(_) => assert!(ordinary, "{isin}"),
+                SimpleCashDividendPolicyEligibility::Ineligible(reason) => {
+                    assert!(!ordinary, "{isin}: {reason}");
+                    assert!(reason.contains("ordinary equity shares only"), "{reason}");
+                }
+                SimpleCashDividendPolicyEligibility::AlreadyApproved => panic!("{isin}"),
+            }
+        }
+    }
+
+    #[test]
+    fn dividend_policy_r1_refuses_a_rename_history_that_names_another_current_symbol() {
+        // As found for CARYSIL: renamed from ACRYSIL, but the saved row still
+        // names the old symbol as the current one.
+        let c = eligible_dividend_fixture();
+        let rename = |current: &str| {
+            c.execute("DELETE FROM instrument_identity_history", [])
+                .unwrap();
+            c.execute(
+                "INSERT INTO instrument_identity_history(exchange,isin,current_symbol,old_symbol,new_symbol,effective_date,change_type)
+                 VALUES('NSE','INEAUTO01001',?,'OLDTEST','TEST','2022-11-18','SYMBOL_CHANGE')",
+                [current],
+            )
+            .unwrap();
+        };
+        rename("TEST");
+        expect_dividend_eligible(&c);
+        rename("OLDTEST");
+        assert!(matches!(
+            evaluate_simple_cash_dividend_policy_r1(&c, &dividend_policy_folder(), 1).unwrap(),
+            SimpleCashDividendPolicyEligibility::Ineligible(reason)
+                if reason.contains("names OLDTEST as the current symbol of TEST")
+        ));
+    }
+
+    #[test]
+    fn dividend_policy_r1_repeated_records_must_match_the_notice() {
+        // Both records agree with each other but not with the saved notice.
+        let (c, first_id) = dividend_witness_provenance_fixture();
+        repeat_dividend_record(&c, first_id);
+        c.execute("UPDATE corporate_action_import_evidence SET raw_reference=replace(raw_reference,'Rs. 5','Rs. 6') WHERE note NOT LIKE '%Backfilled%'",[]).unwrap();
+        assert!(matches!(
+            evaluate_simple_cash_dividend_policy_r1(&c,&dividend_policy_folder(),1).unwrap(),
+            SimpleCashDividendPolicyEligibility::Ineligible(reason) if reason.contains("exactly one exact persisted NSE_API")
+        ));
     }
 
     #[test]

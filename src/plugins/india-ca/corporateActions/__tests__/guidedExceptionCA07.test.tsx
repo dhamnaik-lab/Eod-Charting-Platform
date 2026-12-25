@@ -4,6 +4,7 @@ import type { CorporateActionImportRow } from '@/platform';
 import { GuidedExceptionPanel, officialEvidenceText, runGuidedAction } from '../workspace/GuidedExceptionPanel';
 import { GUIDED_ACTION_LABELS, guidedEventCounts, guidedException } from '../workspace/guidedException';
 import { ImportDecisionDetails } from '../workspace/importDecision';
+import { dividendHold } from '../legacy/corporateActionDividendHold';
 import {
   COMBINED_UPDATE_SHORTCUT_ENABLED, reconcileLostResponse, summarizeDailyUpdate, type DailyUpdateInput,
 } from '../workflow/dailyUpdateSummary';
@@ -109,7 +110,7 @@ describe('CA-07B guided exceptions', () => {
     expect(failed.nextStep).toContain('not approved again');
   });
 
-  it('policy hold: a dividend says it is deferred under the current policy', () => {
+  it('policy hold: a BSE dividend says that it stays on hold and why', () => {
     const dividend = row({ actionType: 'DIVIDEND', decision: {
       policyVersion: 'CA_IMPORT_V1', reviewFingerprint: 'r', databaseId: 'd', eventKey: 'k', sourceImportId: 7,
       componentId: '7:DIVIDEND', ledgerActionId: null, evidenceId: 1, scanId: 22, scanStatus: 'MATCHED', closesObserved: true,
@@ -120,8 +121,25 @@ describe('CA-07B guided exceptions', () => {
     } });
     const g = guidedException(dividend);
     expect(g.situation).toBe('DIVIDEND_POLICY');
-    expect(g.title).toBe('Dividend approval is deferred under the current policy.');
+    expect(g.title).toBe('This dividend stays on hold.');
+    expect(g.blocker).toBe('BSE dividends cannot be approved yet.');
     expect(g.lastCheck).toContain('Saved price check #22 (matched)');
+  });
+
+  it('an NSE dividend shows the answer of the approval rules, not of the stricter checks', () => {
+    const dividend = row({ actionType: 'DIVIDEND', exchange: 'NSE', source: 'NSE_API', purposeRaw: 'Dividend - Rs 2 Per Share',
+      eventPriceWindow: window('INCORRECT_PRICE_ROUTE') });
+    const open = guidedException(dividend);
+    expect(open.title).toBe('This dividend of AVENIQUE has not been checked yet.');
+    expect(open.nextStep).toContain('Run Load & Validate.');
+    const refused = guidedException(dividend, { dividendHold: dividendHold('No current machine-proven identity satisfies Dividend R1.') });
+    expect(refused.title).toBe('This dividend of AVENIQUE cannot be approved now.');
+    expect(refused.blocker).toBe('The company on the ex-date is not proven');
+    const waiting = guidedException(dividend, { dividendHold: dividendHold('Waiting for EOD Data: cum-date and ex-date trading bars are not both available.') });
+    expect(waiting.blocker).toBe('Waiting for EOD data');
+    expect(waiting.actions[0]).toBe('CHECK_PRICE_COVERAGE');
+    expect(guidedException(dividend, { ready: true }).situation).toBe('READY');
+    expect(guidedException({ ...dividend, instrumentIsActive: false }).title).toBe('AVENIQUE is delisted or inactive.');
   });
 
   it('every row gets exactly one presentation with a next step, and a ready row asks for review', () => {

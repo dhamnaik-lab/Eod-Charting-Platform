@@ -18,6 +18,12 @@ describe('Unified CA pending readiness diagnostic', () => {
     expect(result.rows.find(x=>x.actionType==='DIVIDEND')).toEqual({actionType:'DIVIDEND',pending:2,ready:0,blocked:0,informational:0,later:2});
     expect(formatCaPendingTypeReport(result)).toContain('TOTAL | 7 | 2 | 1');
   });
+  it('counts a checked NSE dividend as ready, open or held', () => {
+    const nse = (id: number) => ({ ...row(id, 'DIVIDEND'), exchange: 'NSE', source: 'NSE_API', parseStatus: 'PARSED' } as const);
+    const result = summarizeCaPendingByType([nse(1), nse(2), nse(3), { ...nse(4), exchange: 'BSE', source: 'BSE_API' }],
+      new Set([1, 4]), new Set([3]));
+    expect(result.totals).toEqual({ pending: 4, ready: 1, blocked: 1, informational: 0, later: 2 });
+  });
   it('deduplicates IDs and excludes already approved from pending', () => {
     const result = summarizeCaPendingByType([row(1,'BONUS'),row(1,'BONUS'),row(2,'SPLIT','APPROVED',4),row(3,'OTHER')],new Set([1,2]));
     expect(result.totals).toEqual({pending:2,ready:1,blocked:1,informational:0,later:0});

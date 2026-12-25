@@ -1,8 +1,9 @@
 import type { CorporateActionImportRow } from '@/platform';
 import { hasRightsFinancialTerms, isRightsPriceGapNote } from '../corporateActionValidation';
+import { isNseDividendToCheck } from './corporateActionDividendHold';
 
 type LaterRow = Pick<CorporateActionImportRow, 'actionType'> & Partial<Pick<CorporateActionImportRow,
-  'purposeRaw' | 'instrumentIsActive' | 'verifiedAdjustmentTarget' | 'reviewStatus' | 'approvedCorporateActionId' | 'parseStatus' | 'factor' | 'priceFactor' | 'cashAmount' | 'ratioNum' | 'ratioDen' | 'rightsSetAside' | 'rightsApproval'>>;
+  'exchange' | 'source' | 'purposeRaw' | 'instrumentIsActive' | 'verifiedAdjustmentTarget' | 'reviewStatus' | 'approvedCorporateActionId' | 'parseStatus' | 'factor' | 'priceFactor' | 'cashAmount' | 'ratioNum' | 'ratioDen' | 'rightsSetAside' | 'rightsApproval'>>;
 
 // Digits may be glued to Deb/Debs entitlement terms; Debt/Debit/Debut are words.
 const NON_EQUITY_TERMS = /\b(?:DEBENTURES?|DEBS?\d*|NCRPS|CRPS|CCPS|OCPS|PREFERENCE|PREFERRED|PREF|WARRANTS?|CCD|NCD|FCD|ZCCB|BOND|BONDS|DVR|DIFFERENTIAL VOTING)\b/;
@@ -18,7 +19,8 @@ export function isLaterCorporateAction(row: LaterRow): boolean {
   if (row.reviewStatus === 'APPROVED' || row.approvedCorporateActionId != null
     || row.reviewStatus === 'CLOSED_INFORMATIONAL') return false;
   if (row.instrumentIsActive === false && !row.verifiedAdjustmentTarget) return true;
-  if (row.actionType === 'DIVIDEND') return true;
+  // B1 is lifted only for NSE dividends that Load & Validate can check.
+  if (row.actionType === 'DIVIDEND') return !isNseDividendToCheck(row);
   if (row.rightsSetAside) return true;
   const purpose = (row.purposeRaw ?? '').toUpperCase().replace(/[^A-Z0-9]+/g, ' ').trim();
   if (row.actionType === 'RIGHTS' &&
@@ -41,13 +43,21 @@ export function immediateCorporateActionValidationRows<T extends LaterRow>(rows:
 
 export const RIGHTS_TERMS_NEEDED = 'Rights: official ratio and issue price still needed. Use Complete this notice in Details';
 
+/** Why a dividend was not checked at all. */
+function heldDividendReason(row: LaterRow): string {
+  if (row.instrumentIsActive === false && !row.verifiedAdjustmentTarget) return 'Dividend on hold: delisted or inactive company';
+  if (row.exchange === 'BSE') return 'Dividend on hold: BSE dividends cannot be approved yet';
+  if (row.parseStatus != null && row.parseStatus !== 'PARSED') return 'Dividend on hold: the notice states no clear cash amount';
+  if (row.reviewStatus === 'UNRESOLVED' || row.reviewStatus === 'PENDING_ISIN_MISMATCH') return 'Dividend on hold: not matched to a local company';
+  return 'Dividend on hold: not checked in this run';
+}
+
 /** Use recorded blockers first; fallback descriptions follow explicit row facts. */
 export function deferredCorporateActionReason(row: LaterRow & { message?: string | null }, existing = ''): string {
   const purpose = (row.purposeRaw ?? '').toUpperCase().replace(/[^A-Z0-9]+/g, ' ').trim();
   if (SHARE_DISTRIBUTION.test(purpose)) return 'Share distribution (demerger-like): rules not built yet';
   const specific = [row.message, existing].find(text => text && !isRightsPriceGapNote(text) && /^(Awaiting (?:official|verified (?:identity|historical)|identity)|Waiting for (?:EOD|price)|UNSUPPORTED_|INVALID_|AMBIGUOUS_)/i.test(text));
-  if (row.actionType === 'DIVIDEND') return 'Deferred by policy — not checked in this run. Dividend eligibility is separate from local EOD checks.' +
-    (specific ? ` Recorded evidence: ${specific}` : '');
+  if (row.actionType === 'DIVIDEND') return heldDividendReason(row) + (specific ? `. Recorded evidence: ${specific}` : '');
   if (specific) return specific;
   if (row.instrumentIsActive === false && !row.verifiedAdjustmentTarget) return 'Delisted or inactive symbol';
   if (isInterestDistribution(row.purposeRaw ?? '') || /\b(?:INCOME DISTRIBUTION|DISTRIBUTION OF INCOME)\b/.test(purpose)
