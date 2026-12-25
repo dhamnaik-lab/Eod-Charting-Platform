@@ -60,7 +60,7 @@ It read the code and not a summary, and answered the five reviewer checks of sec
 | 8 | A run on a test database changes no byte of the database and of the price files, with and without adjusted files | PASS |
 | 9 | `rustfmt --edition 2021 --check` on every changed Rust file | PASS |
 | 9 | The existing `native_scanner` tests | PASS (179, and 1 ignored as before) |
-| 9 | `backtester::` through `scripts/Invoke-EOD-SharedCargo.ps1` | Incomplete: to be run on the owner's PC |
+| 9 | `backtester::` through `scripts/Invoke-EOD-SharedCargo.ps1`, on the owner's PC | PASS (72) |
 
 Other checks, in a Linux cloud workspace with Rust 1.100.1:
 
@@ -76,7 +76,7 @@ The Cargo script runs only in the owner's main folder with PowerShell 7. The sam
 
 ## Windows checks, on the owner's PC
 
-In PowerShell 7, in `E:\TA Projects\EOD Charting Platform`, on the branch `claude/backtester-b1-engine`, one command after the other:
+Run by the owner on 26 December 2026 in PowerShell, in `E:\TA Projects\EOD Charting Platform`, on the branch `claude/backtester-b1-engine` at `e037dae6`, one command after the other:
 
 ```powershell
 .\scripts\Invoke-EOD-SharedCargo.ps1 -Mode Preview -CargoAction test -CargoArguments @('--lib','backtester::')
@@ -87,7 +87,14 @@ npm run typecheck:renderer
 npx vitest run src/features/scanner/__tests__/backtesterSignalParity.test.ts
 ```
 
-Expected: 72 tests of `backtester::` and those of `native_scanner::` pass, and 1 renderer test. Do not build the application for this.
+| Command | Result |
+| --- | --- |
+| `backtester::`, Preview and Run | PASS: 72 passed |
+| `native_scanner::`, Preview and Run | PASS: 179 passed, 1 ignored as before |
+| Renderer typecheck | PASS |
+| `backtesterSignalParity.test.ts` | PASS: 1 passed |
 
-- **Backups (in the cloud workspace, `backups/`):** `pre_opencode_changes_20261225_211510_backtester_b1_engine` and `pre_opencode_changes_20261226_003955_backtester_b1_locked_day_exit`, copied by hand, because the backup script needs PowerShell.
+The application was not built, because B1 has no window.
+
+- **Backups (in the cloud workspace, `backups/`):** `pre_opencode_changes_20261225_211510_backtester_b1_engine`, `pre_opencode_changes_20261226_003955_backtester_b1_locked_day_exit` and `pre_opencode_changes_20261226_005951_backtester_b1_windows_results`, copied by hand, because the backup script needs PowerShell.
 - **Recovery:** revert this change. No stored format, no setting and no database changed.

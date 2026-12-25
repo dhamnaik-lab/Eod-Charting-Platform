@@ -5,7 +5,7 @@
 - **Completed:** phase B1, the engine in Rust ([change record](docs/changes/2026-12-25_IST_BACKTESTER_B1_ENGINE.md)), on the branch `claude/backtester-b1-engine`, in [PR #394](https://github.com/dhamnaik-lab/Eod-Charting-Platform/pull/394), not merged when this was written. It has no window yet.
 - **Running:** nothing.
 - **Next:**
-  1. The Windows checks of the change record of B1, and its merge on the owner's word.
+  1. The merge of B1 on the owner's word. Its Windows checks passed on the owner's PC on 26 December 2026.
   2. Then B2 (window and chart marks; the change record of B1 names two things for its bridge), B3 (watchlists, a whole exchange, baselines) and B4 (patterns as an entry source). B5 to B10 each need a short design and the owner's approval first.
   3. Before phase B7 the owner decides D9, the order in which further indicators are added to the engine.
 
