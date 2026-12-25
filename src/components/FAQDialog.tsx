@@ -81,6 +81,14 @@ export function FAQDialog() {
             answer="Use the mouse wheel to zoom (at the price scale) or drag the chart to pan."
           />
           <Item
+            question="How do I change the time frame from the keyboard?"
+            answer="Click the chart, type a number and press Enter: 5 is 5 minutes, 2h is 2 hours, 3M is 3 months. D, W, M, Q and Y work without Enter."
+          />
+          <Item
+            question="What do the Daily and Intraday arrangements do?"
+            answer="View > Arrangement sets the grid and the time frame buttons for daily or intraday work, and adds a chart where one is missing. Your open charts stay as they are, and Back to My Arrangement brings your own back."
+          />
+          <Item
             question="What are Sheets?"
             answer="Each chart tab can have multiple 'Sheets' for different analysis views (e.g., different indicators or timeframes) of the same symbol."
           />

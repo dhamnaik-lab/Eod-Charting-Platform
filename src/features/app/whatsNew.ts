@@ -23,6 +23,14 @@ export const WHATS_NEW_HIGHLIGHTS: readonly WhatsNewSection[] = [
     ],
   },
   {
+    title: 'Quicker work with charts',
+    items: [
+      'Click a chart, type 5 and press Enter for 5 minutes. Date ranges and Go to date are below the chart.',
+      'Daily and Intraday arrangements in one click, and back to your own (View > Arrangement).',
+      'Drag tabs into order, and open scan results and movers in a new tab with Ctrl+click.',
+    ],
+  },
+  {
     title: 'Faster to find things',
     items: [
       'Command palette (Ctrl+K) searches menu commands, symbols and settings in one list.',
@@ -42,7 +50,7 @@ export const WHATS_NEW_HIGHLIGHTS: readonly WhatsNewSection[] = [
     title: 'Watchlists and chart readouts',
     items: [
       'Compact or comfortable watchlist rows with change colours and sparklines.',
-      'Sparklines reuse already-loaded bars only, so they never slow the app down.',
+      'Every watchlist row shows its last price and day change.',
       'Optional floating crosshair data panel (command palette: Toggle Crosshair Data Panel).',
     ],
   },

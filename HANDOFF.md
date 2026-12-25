@@ -11,6 +11,15 @@
 - **Backups (in the worktree `.claude/worktrees/eod-charting-review-a3a4ec/backups`):** `pre_opencode_changes_20261225_205748_backtester_plan_links` and `pre_opencode_changes_20261225_210401_backtester_decisions_d1_d8`.
 - **Remaining:** phase B1, the engine in Rust, as a task of its own on a new branch from `main`, with the task prompt of section 0 of the plan. Each phase begins only on the owner's word. D9, the order in which further indicators are added to the engine, is needed before phase B7.
 
+## Design audit, steps 6 to 14 (UX-06 to UX-14) — 26 December 2026 IST
+
+- **Resume point:** on the branch `claude/audit-steps-6-14`, draft [PR #393](https://github.com/dhamnaik-lab/Eod-Charting-Platform/pull/393), on top of PR #388 to #392 and holding them, not merged when this was written. Full details: [change record](docs/changes/2026-12-26_IST_AUDIT_STEPS_6_TO_14.md).
+- **Changed:** saved layouts keep their grid; Daily and Intraday arrangements; price and change on every watchlist row; one window for the live feed; typed time frames, date ranges and "Go to date"; the toolbar, tabs and tiles follow the text size; one Alerts window; draggable tabs, remembered windows, results in a new tab, keys in the menus; drawn icons, darker warnings, optional blue and orange candles; Classic Light merged into Classic Light Refined.
+- **Affected paths:** new Rust command `get_latest_closes` (`src-tauri-shell/src/database/eod_data/latest_closes.rs`); `src/components/`, `src/features/` (`app`, `charts`, `watchlists`, `marketMovers`), `src/store/` and `src/styles/`. The change record lists the new files.
+- **Checks:** left to the CI of the pull request, Rust included. Not tested in the application.
+- **Backup:** none under `backups/`; written in a fresh clone.
+- **Remaining:** the owner's rebuild and the twelve Windows checks of the change record, with those of UX-01 to UX-05.
+
 ## Missing buttons and wrong labels (UX-05) — 25 December 2026 IST
 
 - **Resume point:** on the branch `claude/missing-buttons-labels`, on top of PR #388 to #391, to be merged first and in that order, as a draft pull request, not merged when this was written. Full details: [change record](docs/changes/2026-12-25_IST_MISSING_BUTTONS_AND_LABELS.md).

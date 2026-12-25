@@ -1,0 +1,77 @@
+# Design audit, steps 6 to 14 (UX-06 to UX-14) — 26 December 2026 IST
+
+On the branch `claude/audit-steps-6-14`, on top of [PR #392](https://github.com/dhamnaik-lab/Eod-Charting-Platform/pull/392), as [PR #393](https://github.com/dhamnaik-lab/Eod-Charting-Platform/pull/393). It holds steps 1 to 5 as well, so it can be built and tested alone. Not tested in the application. TypeScript, and one new read in Rust. The owner asked for all remaining steps of the design audit of 25 December 2026 at once, to test them together.
+
+## What changed
+
+**6. Saved layouts keep their grid.** A named layout stores the grid it was saved with (`tilePreset`, optional) and brings it back. A layout saved earlier has none and keeps the grid on screen, as before. The saved format was only extended.
+
+**7. Arrangements.** View > Arrangement, the Layout Manager and Ctrl+K have Daily (one daily chart; buttons 5m, D, W, M) and Intraday (5m large, 15m and D beside it; buttons 1m, 5m, 15m, 1h, D), and Back to My Arrangement. No open chart is changed or closed. A chart that an arrangement added is closed on the way back only when nothing was drawn on it. New grid preset "1 + 2 (one large)".
+
+**8. Watchlist prices.** Each row shows the last price and the day change, also for a symbol without an open chart. The rows on screen are read in one request, `get_latest_closes`, by the same page read as the daily chart: the same price mode, the same choice of daily file, the same adjustments. They are read again after an import, a sync or a feed's save, at most every 3 seconds. The small change bar needs a sidebar of 310 px now, to make room for the price.
+
+**9. One window for the live feed.** Chart > Live Feed and Replay: how the feed stands, start and stop of a replay, a button for the chart of each symbol, and the live scan with the rules chosen in Scanner > Intraday. The label in the status bar opens it. Intraday Settings and the Scanner link to it in place of a copy of their own.
+
+**10. Time frames and dates.** With the chart focused, `5` and Enter opens 5 minutes, `2h` 2 hours, `3M` 3 months. `0` alone still resets the view. Beside the zoom buttons are date ranges that fit the time frame, and "Go to date", which reads older intraday pages until the day is there. A new tab starts on the time frame of the chart shown before. A new install gets the buttons 5m, 15m, 1h, D and W; a profile that has a database keeps its own.
+
+**11. Text size.** The toolbar, tabs, sheet tabs, tile headers, chart controls and status bar follow View > UI Density. No text there is below 11 px; the smallest was 8.5 px.
+
+**12. One Alerts window** with Daily and Intraday. "Show alerts" on a message opens the intraday list. The Scanner keeps its own view of the same list.
+
+**13. Tabs, windows, menus.**
+
+- Tabs are dragged into order, or moved from their right-click menu. The middle button closes a tab, and every tab has a close button under the pointer.
+- A window opens where it was left. Only a move or a resize by hand is remembered (`eod-chart.window-places.v1`, on this PC).
+- A scan result has "New tab" beside "Show". A row of Market Movers opens at once; Ctrl+click, the middle button or the "+" opens a new tab, where a double click did.
+- The menus show their keys, and the Draw menu ticks the picked tool.
+
+**14. Colors, icons, light themes.**
+
+- Warning text in the light themes is darker (`#92400e`). It had a contrast of 4.1 to 4.5 on the darkest panel and has at least 5.7 now.
+- Settings > Chart Colors has "Use Blue and Orange Candles". The colors of today stay the default.
+- Drawn icons in the color of the text replace the emoji in Ctrl+K, for minimized windows, in the Scanner presets and on the notification bell. An emoji named by a plugin is drawn too when it is known.
+- Classic Light was merged into Classic Light Refined, which has the same chart colors. A profile on Classic Light, and System on a light PC, get the refined one.
+
+## Decisions taken
+
+The audit left these open. Each keeps today's behavior as the default.
+
+1. "Link symbol across grid" is not switched on by an arrangement, because it changes every open chart.
+2. Existing profiles keep their time frame buttons.
+3. The Scanner keeps its Alerts view beside the new window.
+4. Blue and orange is a choice, and changes the candles only, not the red and green of text.
+
+## Known limits
+
+- The close of a watchlist row is the close of the daily bar. For a symbol that only has imported intraday data it is that of the daily bar built from it, so it moves with the saves of a feed, about once a minute, and not with each tick.
+- "Go to date" on a small time frame reads page after page, up to 250,000 bars. If the day is further back, the oldest day held is shown and named.
+- A narrow chart leaves the date ranges out below 860 px and "Go to date" below 420 px.
+- The live scan started from the new window uses the rules as the Scanner saved them last.
+
+## Files
+
+- New in Rust: `src-tauri-shell/src/database/eod_data/latest_closes.rs`. Changed: `eod_data.rs`, `database.rs`, `main.rs`.
+- New in TypeScript: `src/components/` `LiveWindow`, `IntradayAlertsView`, `ChartDateBar`, `TypedTimeframeBox`, `common/LineIcon`; `src/features/charts/` `chartArrangement`, `chartDateNavigation`, `typedTimeframe`, `openInNewTab`, `showIntradayMatch`; `src/features/app/chartArrangementActions.ts`; `src/features/watchlists/watchlistCloses.ts`; `src/store/windowPlaces.ts`.
+- Removed: the theme `classic-light` from `themePalettes.json`, `theme-boot.js` and `index.html`.
+- Tests: new files for UX-06 to UX-14. Tests that pinned a list or a place that changed on purpose were updated: the presets, the theme IDs, the close button of tabs, the target of "Show alerts" and the entry of the live feed.
+
+No backup under `backups/` was made: the change was written in a fresh clone on Linux, and the branch holds the state before it.
+
+## Checks
+
+The packages of the project were not installed where this was written. The typecheck, the renderer test suite, the build and the Rust checks and tests run in the CI of the pull request.
+
+## Windows checks
+
+1. **Layouts:** put four charts in a 2 × 2 grid, save it as a named layout, go to one chart, and load the layout. Expect the grid.
+2. **Arrangements:** View > Arrangement > Intraday, then Back to My Arrangement. Expect your charts, grid and buttons as before.
+3. **Watchlist:** open a watchlist of more than 50 symbols that have no chart open. Expect a price and a change on every row, also after scrolling. Compare three rows with their daily charts, with Adj on and off.
+4. **Live feed:** click the label in the status bar of an intraday chart. Start a replay, open a chart from the window, and start the live scan there.
+5. **Typed time frame:** click a chart, type `5` and Enter, then `1`, `5`, Enter. Type `0` and expect the view to reset. Type in the symbol search and expect no time frame box.
+6. **Dates:** on 5m press 1D, 5D and 1M, then the calendar button and a day some months back. On D press 1Y and All.
+7. **Text size:** View > UI Density > Large, then Compact. Look at the toolbar, tabs, tiles and status bar, also at 150%.
+8. **Alerts:** toolbar > Alerts, and switch between Daily and Intraday.
+9. **Tabs:** drag a tab, close one with the middle button. Move and resize the Scanner, close the application, start it and open the Scanner again.
+10. **Results:** in the Scanner press "New tab" on a result. In Market Movers click a row, then Ctrl+click one.
+11. **Menus:** open Draw with the trendline picked. Expect a tick and the keys on the right.
+12. **Themes:** look at each light theme, and at Settings > Chart Colors > Use Blue and Orange Candles, then Reset to Theme.

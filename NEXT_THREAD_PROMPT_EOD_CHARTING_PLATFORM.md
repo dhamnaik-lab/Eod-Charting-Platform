@@ -8,6 +8,12 @@
   2. Then B2 (window and chart marks), B3 (watchlists, a whole exchange, baselines) and B4 (patterns as an entry source). B5 to B10 each need a short design and the owner's approval first.
   3. Before phase B7 the owner decides D9, the order in which further indicators are added to the engine.
 
+## Design audit, steps 6 to 14 (UX-06 to UX-14) — 26 December 2026 IST
+
+- **Completed:** the last nine steps of the design audit ([change record](docs/changes/2026-12-26_IST_AUDIT_STEPS_6_TO_14.md)), on the branch `claude/audit-steps-6-14`, draft PR #393, which holds PR #388 to #392 too, not merged when this was written. Not tested in the application.
+- **Running:** nothing.
+- **Next:** a rebuild by the owner from this one branch and the checks of the six change records. Then, on the owner's word, merge #388 to #392 in order and this one last, or this one alone.
+
 ## Missing buttons and wrong labels (UX-05) — 25 December 2026 IST
 
 - **Completed:** the import, new database and Scanner buttons, the dimmed daily tools on intraday charts, the bar count of Candlestick Patterns and the help texts ([change record](docs/changes/2026-12-25_IST_MISSING_BUTTONS_AND_LABELS.md)), on the branch `claude/missing-buttons-labels`, on top of PR #388 to #391, not merged when this was written. Not tested in the application.
