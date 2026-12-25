@@ -241,7 +241,10 @@ export function createChartTabSessionController(
       }
     },
     createChartTab: () => {
-      deps.setState((state) => ({ ...createChartTabWorkspaceState(state.chartTabs), maximizedChartTabId: null }));
+      deps.setState((state) => {
+        const shown = state.chartTabs.find((tab) => tab.id === state.activeChartTabId);
+        return { ...createChartTabWorkspaceState(state.chartTabs, shown?.timeframe), maximizedChartTabId: null };
+      });
       deps.resetChartInteractionUi();
     },
     duplicateChartTab: (tabId) => {

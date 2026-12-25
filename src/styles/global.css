@@ -783,3 +783,20 @@ html[data-theme="classic-light-refined"] aside button:focus-visible {
     animation-name: none;
   }
 }
+
+/* UX-10: a narrow chart leaves out the date ranges first, then "Go to date". */
+.eod-chart-bottom-bar {
+  container-type: inline-size;
+}
+
+@container (max-width: 860px) {
+  .eod-chart-date-ranges {
+    display: none !important;
+  }
+}
+
+@container (max-width: 420px) {
+  .eod-chart-dates {
+    display: none !important;
+  }
+}

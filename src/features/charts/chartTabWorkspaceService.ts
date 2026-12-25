@@ -63,8 +63,12 @@ export function createChartWorkspace(): ChartWorkspaceState {
   };
 }
 
-export function createChartTabWorkspaceState(chartTabs: ChartTabState[]): ChartWorkspaceState {
-  const nextTab = createBlankChartTab(chartTabs.length + 1);
+/** UX-10: the new tab starts on the given time frame, that of the chart shown before. */
+export function createChartTabWorkspaceState(
+  chartTabs: ChartTabState[],
+  timeframe: ChartTabState['timeframe'] = 'D',
+): ChartWorkspaceState {
+  const nextTab = { ...createBlankChartTab(chartTabs.length + 1), timeframe };
   return {
     chartTabs: [...chartTabs, nextTab],
     activeChartTabId: nextTab.id,

@@ -6,6 +6,7 @@ import { pluginHost } from '@/plugins/registry';
 import { getDesktopApi, onPluginEvent, syncPluginMenus } from '@/platform';
 import type { PluginEnabledMap } from '@/plugins/types';
 import { TileHeader } from '@/components/TileHeader';
+import { seedFirstRunChartTimeframes } from '@/features/charts/chartTimeFrameMenu';
 import { getPresetTileGeometry, getPresetVisibleTileTabs } from '@/features/charts/chartLayoutPresets';
 import { getUiPreferences, setUiPreferences, useUiPreference, whenUiPreferencesHydrated } from '@/features/app/uiPreferences';
 import {
@@ -206,6 +207,7 @@ export default function RootApp() {
       });
       if (decision.whatsNew === 'show') useUiStore.getState().openWhatsNewDialog();
       else if (decision.whatsNew === 'mark-seen') void setUiPreferences({ whatsNewLastSeenVersion: WHATS_NEW_RELEASE_ID });
+      if (decision.autoShowChecklist) seedFirstRunChartTimeframes();
       setOnboardingAutoShow(decision.autoShowChecklist);
       setOnboardingGateReady(true);
     });

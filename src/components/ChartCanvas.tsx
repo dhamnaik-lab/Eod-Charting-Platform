@@ -111,6 +111,8 @@ import { DEFAULT_CHART_VALUE_LABEL_SETTINGS } from '@/engine/valueLabelSettings'
 import { useChartDisplaySync } from '@/features/charts/useChartDisplaySync';
 import { shouldHandleChartViewportShortcut } from '@/features/charts/chartKeyboardFocusService';
 import { chartTimeframeForShortcut } from '@/features/charts/chartTimeframeShortcutService';
+import { ChartDateBar } from './ChartDateBar';
+import { TypedTimeframeBox, useTypedTimeframe } from './TypedTimeframeBox';
 import { ChartContextMenu, type ChartContextMenuState } from './ChartContextMenu';
 import { ChartSettingsWindow, chartSettingsWindowId } from './ChartSettingsWindow';
 import { ChartSettingsMenu, resolveChartSettingsMenuWidth } from './ChartSettingsMenu';
@@ -1892,6 +1894,8 @@ export function ChartCanvas({
     window.addEventListener('mouseup', onUp);
   };
 
+  const { text: typedTimeframe, take: takeTypedTimeframe } = useTypedTimeframe(setTimeframe);
+
   const handleChartKeyDown = useCallback(
     (event: React.KeyboardEvent<HTMLDivElement>) => {
       if ((tabId !== null && tabId !== activeChartTabId) || !shouldHandleChartViewportShortcut(event)) {
@@ -1899,6 +1903,11 @@ export function ChartCanvas({
       }
 
       if (!event.metaKey && !event.ctrlKey && !event.altKey) {
+        // UX-10: a digit starts a typed time frame, and the keys belong to it until Enter or Escape.
+        if (takeTypedTimeframe(event.key)) {
+          event.preventDefault();
+          return;
+        }
         const requestedTimeframe = chartTimeframeForShortcut(event.key);
         if (requestedTimeframe) {
           event.preventDefault();
@@ -2007,6 +2016,7 @@ export function ChartCanvas({
       activeChartTabId,
       autoDrawPreviewForTab,
       clearAutoDrawPreview,
+      takeTypedTimeframe,
       setTimeframe,
       activeDrawingTool,
       setDrawingTool,
@@ -2185,6 +2195,7 @@ export function ChartCanvas({
         onKeyDown={handleChartKeyDown}
       >
         <div ref={containerRef} style={{ width: '100%', height: '100%', position: 'relative', background: 'var(--chart-bg)' }} />
+        <TypedTimeframeBox text={typedTimeframe} />
         {inlineTextEditor ? (
           <input
             ref={inlineTextInputRef}
@@ -2555,6 +2566,7 @@ export function ChartCanvas({
       </div>
 
       <div
+        className="eod-chart-bottom-bar"
         style={scrollbarWrapStyle}
         onWheel={(event) => event.stopPropagation()}
         onMouseDownCapture={() => {
@@ -2565,6 +2577,15 @@ export function ChartCanvas({
       >
         {bottomBarStartContent ? <div style={bottomBarStartStyle}>{bottomBarStartContent}</div> : null}
         <div style={scrollbarControlsStyle}>
+          {tabId ? (
+            <ChartDateBar
+              tabId={tabId}
+              timeframe={timeframe}
+              disabled={loading || bars.length === 0}
+              buttonStyle={chartControlButtonStyle}
+              runForChart={runForChart}
+            />
+          ) : null}
           <button type="button" style={chartControlButtonStyle} onClick={() => runForChart(resetViewport)} title="Reset zoom">
             0
           </button>
