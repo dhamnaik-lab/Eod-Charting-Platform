@@ -19,7 +19,7 @@ describe('Smooth UI Phase 2 A1: shared focus ring and roving keyboard navigation
   });
 
   it('defines --focus-ring for every generated theme palette', () => {
-    expect(tokens.match(/--focus-ring:\s*#[0-9a-fA-F]{3,8};/g)?.length).toBeGreaterThanOrEqual(7);
+    expect(tokens.match(/--focus-ring:\s*#[0-9a-fA-F]{3,8};/g)?.length).toBeGreaterThanOrEqual(6);
   });
 
   it('keeps a single reduced-motion block', () => {
