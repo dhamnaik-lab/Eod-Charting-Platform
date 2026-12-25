@@ -1,0 +1,13 @@
+[package]
+name = "eod-broker-sample"
+version = "1.0.0"
+description = "A broker plugin with made-up prices, for tests of the EOD Charting Platform"
+authors = ["EOD Charting Platform"]
+edition = "2021"
+
+[dependencies]
+eod-plugin-sdk = { path = "../../crates/eod-plugin-sdk" }
+
+[dev-dependencies]
+eod-broker-host = { path = "../../crates/eod-broker-host" }
+tempfile = "3.10"

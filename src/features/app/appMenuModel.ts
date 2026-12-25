@@ -364,6 +364,7 @@ export function buildAppMenuBar(
     { kind: 'command', id: 'settings-db-defaults', label: 'Active Database Defaults...', command: 'menu:openSettings', payload: 'database-defaults' },
     { kind: 'command', id: 'settings-colors', label: 'Chart Colors...', command: 'menu:openSettings', payload: 'chart-colors' },
     { kind: 'command', id: 'settings-plugins', label: 'Plugins...', command: 'menu:openSettings', payload: 'plugins' },
+    { kind: 'command', id: 'settings-brokers', label: 'Brokers...', command: 'menu:openSettings', payload: 'brokers' },
   ];
 
   const helpItems: AppMenuItem[] = [

@@ -26,6 +26,10 @@ import type {
   IntradayBarRebuildResult,
   IntradayStoredDataInput,
   IntradayStoredData,
+  BrokerLogOut,
+  BrokerLoginAnswer,
+  BrokerOverview,
+  BrokerReview,
   LiveFeedInput,
   LiveFeedOverview,
   LiveFeedStatus,
@@ -468,6 +472,22 @@ export function getTauriDesktopApi(): DesktopApi | null {
       tauriInvoke<LiveFeedOverview>('stop_live_feed', { input: { version: input.version } }),
     saveWaitingLiveTicks: async (input: LiveFeedInput) =>
       tauriInvoke<SaveWaitingTicksResult>('save_waiting_live_ticks', { input: { version: input.version } }),
+    // Broker section, step 3.
+    getBrokers: async () => tauriInvoke<BrokerOverview>('get_brokers'),
+    pickBrokerFolder: async () => tauriInvoke<BrokerReview | null>('pick_broker_folder'),
+    approveBroker: async (fingerprint: string) => tauriInvoke<void>('approve_broker', { input: { fingerprint } }),
+    setBrokersOn: async (on: boolean) => tauriInvoke<void>('set_brokers_on', { input: { on } }),
+    setBrokerEnabled: async (id: string, enabled: boolean) =>
+      tauriInvoke<void>('set_broker_enabled', { input: { id, enabled } }),
+    removeBroker: async (id: string) => tauriInvoke<void>('remove_broker', { input: { id } }),
+    startBrokerLogin: async (id: string) => tauriInvoke<BrokerLoginAnswer>('start_broker_login', { input: { id } }),
+    answerBrokerLogin: async (login: number, values: Record<string, string>) =>
+      tauriInvoke<BrokerLoginAnswer>('answer_broker_login', { input: { login, values } }),
+    waitForBrokerBrowser: async (login: number) =>
+      tauriInvoke<BrokerLoginAnswer>('wait_for_broker_browser', { input: { login } }),
+    endBrokerLogin: async (login: number | null) => tauriInvoke<void>('end_broker_login', { input: { login } }),
+    logOutBroker: async (id: string) => tauriInvoke<BrokerLogOut>('log_out_broker', { input: { id } }),
+    forgetBrokerLogin: async (id: string) => tauriInvoke<void>('forget_broker_login', { input: { id } }),
     // Scanner phases 7 and 10. Only the fields of the contract are sent.
     runIntradayScan: async (input: IntradayScanInput) =>
       tauriInvoke<IntradayScanReport>('run_intraday_scan', {

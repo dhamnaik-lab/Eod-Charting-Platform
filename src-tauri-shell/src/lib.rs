@@ -3,6 +3,7 @@ pub mod app_profile;
 pub mod batch_runtime;
 pub mod bhavcopy;
 pub mod bhavcopy_recovery;
+pub mod brokers;
 pub mod browser_collector;
 mod daily_csv_text;
 pub mod database;

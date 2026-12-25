@@ -1,0 +1,13 @@
+{
+  "id": "sample",
+  "name": "Sample broker (made-up prices)",
+  "version": "1.1.0",
+  "publisher": "EOD Charting Platform",
+  "contractVersion": 1,
+  "program": {
+    "windows": "eod-broker-sample.exe",
+    "linux": "eod-broker-sample",
+    "macos": "eod-broker-sample"
+  },
+  "offers": ["symbols", "livePrices", "history"]
+}
