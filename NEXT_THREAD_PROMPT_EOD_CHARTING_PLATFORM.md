@@ -1,3 +1,12 @@
+## Corporate Actions: pending NSE dividends — 25 December 2026 IST
+
+- **Completed:** [count on a database copy](docs/audits/2026-12-25_IST_NSE_DIVIDEND_COUNT_RESULT.md) the [repeated record rule](docs/changes/2026-12-25_IST_DIVIDEND_REPEATED_RECORDS.md), and [NSE dividends can become Ready](docs/changes/2026-12-25_IST_NSE_DIVIDENDS_READY.md). On branch `claude/pure-deterministic-rust-a2626b`, not merged.
+- **Running:** nothing.
+- **Next:**
+  1. Merge; the owner rebuilds and does the five checks in the change record, with one dividend approved first.
+  2. Correct the rename history of CARYSIL.
+  3. Later: a fixed order for dividend adjustment dates (see `HANDOFF.md`), and the old short wordings (639 notices).
+
 ## Charts: undo and redo — 24 December 2026 IST
 
 - **Completed:** [design](docs/plans/2026-12-24_IST_UNDO_REDO_DESIGN.md) approved; step 1, drawings ([change record](docs/changes/2026-12-24_IST_UNDO_REDO_STEP1_DRAWINGS.md)), and step 2, alerts that follow their drawings ([change record](docs/changes/2026-12-24_IST_UNDO_REDO_STEP2_ALERTS.md)), merged in [PR #361](https://github.com/dhamnaik-lab/Eod-Charting-Platform/pull/361); step 3, indicators ([change record](docs/changes/2026-12-24_IST_UNDO_REDO_STEP3_INDICATORS.md)), merged in [PR #363](https://github.com/dhamnaik-lab/Eod-Charting-Platform/pull/363). All 21 checks in the application pass, build `20261225.001259` ([results](docs/changes/2026-12-25_IST_UNDO_REDO_APP_TEST_RESULTS.md)).
