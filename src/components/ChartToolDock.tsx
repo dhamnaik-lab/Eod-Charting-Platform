@@ -365,7 +365,7 @@ export function ChartToolDock() {
 
   if (collapsed) {
     return (
-      <aside ref={dockRef} className="tab-strip-scroll" style={collapsedDockStyle}>
+      <aside ref={dockRef} data-tool-dock className="tab-strip-scroll" style={collapsedDockStyle}>
         <button
           type="button"
           style={collapseToggleStyle}
@@ -385,6 +385,7 @@ export function ChartToolDock() {
   return (
     <aside
       ref={dockRef}
+      data-tool-dock
       style={expandedDockStyle}
       onKeyDown={(event) => {
         if (shouldDockEscapeCancelDrawingTool(event.key, event.defaultPrevented, openGroupId !== null, activeDrawingTool)) {

@@ -57,6 +57,7 @@ import {
   WATCHLIST_CHANGE_BAR_FULL_PCT,
   WATCHLIST_CHANGE_BAR_MAX_WIDTH,
   WATCHLIST_CHANGE_BAR_MIN_SIDEBAR_WIDTH,
+  WATCHLIST_CHANGE_TEXT_MIN_WIDTH,
   WATCHLIST_SPARKLINE_POINTS,
   WATCHLIST_SPARKLINE_WIDTH,
   buildSparklinePath,
@@ -64,6 +65,7 @@ import {
   computeChangePct,
   formatChangePct,
   getWatchlistRowHeight,
+  fitWatchlistTrailing,
   getWatchlistTrailingMode,
   type WatchlistDensity,
   type WatchlistTrailingMode,
@@ -2148,7 +2150,7 @@ export function Sidebar({ width, collapsed, pinned, onToggleCollapse, onTogglePi
                               symbol={item.symbol}
                               exchange={item.exchange}
                               mode={watchlistTrailingMode}
-                              showBar={width >= WATCHLIST_CHANGE_BAR_MIN_SIDEBAR_WIDTH}
+                              sidebarWidth={width}
                             />
                           )}
                         />
@@ -2603,13 +2605,13 @@ function selectWatchlistSparklineKey(
 const WatchlistRowTrailing = memo(function WatchlistRowTrailing({
   symbol,
   exchange,
-  mode,
-  showBar,
+  mode: roomiestMode,
+  sidebarWidth,
 }: {
   symbol: string;
   exchange: string;
   mode: Exclude<WatchlistTrailingMode, 'none'>;
-  showBar: boolean;
+  sidebarWidth: number;
 }) {
   const sparklineKey = useChartStore((state) => selectWatchlistSparklineKey(state, exchange, symbol));
   // Already-loaded bars only: peekCachedCloses never calls IPC. The sidebar reads the closes of the
@@ -2630,6 +2632,10 @@ const WatchlistRowTrailing = memo(function WatchlistRowTrailing({
     return null;
   }
   const direction = changePct >= 0 ? 'up' : 'down';
+  const changeText = formatChangePct(changePct);
+  const fit = fitWatchlistTrailing(sidebarWidth, priceText, changeText);
+  const mode = roomiestMode === 'full' && fit.sparkline ? 'full' : 'percent';
+  const showBar = fit.changeBar && sidebarWidth >= WATCHLIST_CHANGE_BAR_MIN_SIDEBAR_WIDTH;
   const barWidth = computeChangeBarWidth(changePct, WATCHLIST_CHANGE_BAR_FULL_PCT, WATCHLIST_CHANGE_BAR_MAX_WIDTH);
   return (
     <span className="watchlist-row-trailing" data-direction={direction} style={watchlistTrailingStyle}>
@@ -2666,9 +2672,17 @@ const WatchlistRowTrailing = memo(function WatchlistRowTrailing({
         </>
       ) : null}
       <span style={watchlistPriceTextStyle}>{priceText}</span>
-      <span style={{ ...watchlistChangeTextStyle, color: direction === 'up' ? 'var(--green-text)' : 'var(--red-text)' }}>
-        {formatChangePct(changePct)}
-      </span>
+      {fit.change ? (
+        <span
+          style={{
+            ...watchlistChangeTextStyle,
+            ...(fit.changeColumn ? {} : { minWidth: 0 }),
+            color: direction === 'up' ? 'var(--green-text)' : 'var(--red-text)',
+          }}
+        >
+          {changeText}
+        </span>
+      ) : null}
     </span>
   );
 });
@@ -3570,7 +3584,7 @@ const watchlistPriceTextStyle: React.CSSProperties = {
 };
 
 const watchlistChangeTextStyle: React.CSSProperties = {
-  minWidth: 46,
+  minWidth: WATCHLIST_CHANGE_TEXT_MIN_WIDTH,
   flex: '0 0 auto',
   textAlign: 'right',
   fontSize: 11,
