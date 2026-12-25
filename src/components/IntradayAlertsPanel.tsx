@@ -3,6 +3,7 @@
 // The rules are in features/alerts/intradayAlerts.ts.
 
 import { useState } from 'react';
+import { IntradayRuleChoice } from '@/components/IntradayRuleChoice';
 import {
   buttonStyle,
   chartCellStyle,
@@ -24,7 +25,6 @@ import {
 import { intradayAlertKey, type IntradayAlert, type IntradayAlertSettings } from '@/features/alerts/intradayAlerts';
 import { playIntradayAlertSound, type IntradayAlertStore } from '@/features/alerts/intradayAlertStore';
 import {
-  INTRADAY_SCAN_RULES,
   intradayBarText,
   intradayPriceText,
   intradayRuleLabel,
@@ -108,22 +108,7 @@ export function IntradayAlertsPanel({
             Sound
           </label>
         </div>
-        <div style={checksStyle} role="group" aria-label="Rules that give alerts">
-          {INTRADAY_SCAN_RULES.map((rule) => (
-            <label key={rule.id} style={checkStyle} title={rule.hint}>
-              <input
-                type="checkbox"
-                checked={settings.rules.includes(rule.id)}
-                onChange={(event) => onChange({
-                  rules: INTRADAY_SCAN_RULES.map(({ id }) => id).filter(
-                    (id) => (id === rule.id ? event.target.checked : settings.rules.includes(id)),
-                  ),
-                })}
-              />
-              {rule.label}
-            </label>
-          ))}
-        </div>
+        <IntradayRuleChoice label="Rules that give alerts" chosen={settings.rules} onChange={(rules) => onChange({ rules })} />
         <div style={checksStyle} role="radiogroup" aria-label="Symbols that give alerts">
           <label style={checkStyle}>
             <input

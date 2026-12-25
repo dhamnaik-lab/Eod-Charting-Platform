@@ -490,6 +490,7 @@ export interface IntradayScanInput {
   timeFrame: IntradayScanTimeFrame;
   /** Left out: every symbol with stored intraday data. A live scan covers the feed's symbols instead. */
   targets?: IntradayScanTarget[];
+  /** Intraday rules and candle patterns, by their ids. */
   rules: string[];
   openingRangeMinutes: number;
   /** 200 means twice the average. */
@@ -547,6 +548,8 @@ export interface IntradayScanReport {
   exchanges: IntradayScanExchange[];
   /** Newest bar first. */
   matches: IntradayScanMatch[];
+  /** How many older matches were left out, because a report holds 50,000. */
+  matchesLeftOut: number;
   skipped: IntradayScanSkip[];
   notEvaluated: IntradayScanNote[];
   failed: IntradayScanNote[];

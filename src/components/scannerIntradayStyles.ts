@@ -55,6 +55,20 @@ export const checksStyle: CSSProperties = {
   overflowY: 'auto',
 };
 
+/** The closed group of candle patterns below the other rules. */
+export const candlesStyle: CSSProperties = { flexShrink: 0 };
+
+export const candlesHeadStyle: CSSProperties = { cursor: 'pointer', width: 'fit-content' };
+
+export const candlesBodyStyle: CSSProperties = {
+  display: 'flex',
+  flexDirection: 'column',
+  gap: 8,
+  maxHeight: 220,
+  overflowY: 'auto',
+  padding: '8px 0 0 14px',
+};
+
 export const checkStyle: CSSProperties = { display: 'flex', alignItems: 'center', gap: 6, cursor: 'pointer' };
 
 export const inputStyle: CSSProperties = {

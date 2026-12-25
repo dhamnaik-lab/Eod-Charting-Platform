@@ -146,6 +146,19 @@ impl LiveScanMemory {
     }
 }
 
+/// A live scan compares whole reports. A match that was only left out would be
+/// told as withdrawn, so the scan ends and says why.
+fn check_complete(report: &IntradayScanReport) -> Result<(), String> {
+    if report.matches_left_out == 0 {
+        return Ok(());
+    }
+    Err(format!(
+        "The live scan was stopped: it found {} matches, and it can keep {}. Choose fewer rules and start it again.",
+        report.matches.len() + report.matches_left_out,
+        report.matches.len()
+    ))
+}
+
 /// Scans the feed's symbols after every save, until the feed has ended or
 /// `stop` is set.
 ///
@@ -189,6 +202,7 @@ pub fn run_live_scan(
             if found.cancelled {
                 return Ok(());
             }
+            check_complete(&found)?;
             seen_saves = Some(saves);
             report(memory.take(found, saves, ended));
         }

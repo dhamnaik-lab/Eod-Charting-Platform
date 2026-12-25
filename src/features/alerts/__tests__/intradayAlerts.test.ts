@@ -175,6 +175,12 @@ describe('the settings', () => {
       enabled: true, sound: true, rules: [HIGH, VWAP], symbols: 'watchlists', watchlistIds: [3], watchlistDatabase: 'E:\\db',
     };
     expect(normalizeIntradayAlertSettings(chosen)).toEqual(chosen);
+    // Candles give alerts only when they are chosen, and an unknown one is dropped.
+    expect(DEFAULT_INTRADAY_ALERT_SETTINGS.rules.some((id) => id.startsWith('candle_'))).toBe(false);
+    const candles = normalizeIntradayAlertSettings({ ...chosen, rules: ['candle_doji', 'candle_gone', HIGH] });
+    expect(candles.rules).toEqual([HIGH, 'candle_doji']);
+    const found = [match('ABC', 1, { ruleId: 'candle_doji' }), match('ABC', 1, { ruleId: 'candle_hammer_bullish' })];
+    expect(wantedMatches(candles, null, found)).toEqual([found[0]]);
     // No rule at all is a choice.
     expect(normalizeIntradayAlertSettings({ rules: ['gone'] }).rules).toEqual([]);
   });

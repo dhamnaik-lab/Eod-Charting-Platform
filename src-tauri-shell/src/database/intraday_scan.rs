@@ -6,6 +6,8 @@
 //   past its end; see `is_closed`.
 // - Each symbol is scanned on its latest trading day. A symbol whose latest day
 //   is older than its exchange's is named, never shown as a fresh match.
+// - Candle patterns also look at the bars before that day. These are read only
+//   when a pattern is chosen, and no other rule sees them.
 // - Workers read symbols side by side, each with a read-only connection. The
 //   report is put in one fixed order, whatever the number of workers.
 // - Nothing here writes, and no market is named: hours come from the settings.
@@ -31,6 +33,9 @@ use super::intraday_history::{
     read_intraday_history_with, IntradayHistoryBar, IntradayHistoryInput, IntradayHistoryLimits,
     INTRADAY_HISTORY_VERSION, MAX_INTRADAY_PAGE_BARS,
 };
+use super::intraday_scan_candles::{
+    candle_id, Candles, CANDLES_NOTE_ID, CANDLE_BARS_BEFORE, CANDLE_HISTORY_BARS,
+};
 use super::intraday_scan_rules::{evaluate, DayBars, Hit, IntradayRule, PreviousDay, RuleSettings};
 use super::intraday_settings_store::stored_daily_bar_clock;
 use super::intraday_store::PARTITION_STORE_TICKS;
@@ -47,6 +52,9 @@ pub const MAX_INTRADAY_SCAN_TARGETS: usize = 5_000;
 /// The most bars back a match may lie.
 pub const MAX_WITHIN_BARS: u32 = 288;
 pub const DEFAULT_INTRADAY_SCAN_WORKERS: usize = 4;
+/// The most matches one report holds. All 44 candle patterns give about 70
+/// matches for one symbol and one day of 5-minute bars.
+pub const MAX_INTRADAY_SCAN_MATCHES: usize = 50_000;
 
 /// How far before the end of an exchange's data a symbol's bars are looked for.
 const LOOK_BACK_US: i64 = 31 * MICROS_PER_DAY;
@@ -70,6 +78,7 @@ pub struct IntradayScanInput {
     /// The symbols to scan. Left out: every symbol with stored intraday data.
     #[serde(default)]
     pub targets: Option<Vec<IntradayScanTarget>>,
+    /// Rules of `intraday_scan_rules.rs` and candle patterns, by their ids.
     pub rules: Vec<String>,
     pub opening_range_minutes: u32,
     pub volume_factor_percent: u32,
@@ -158,6 +167,8 @@ pub struct IntradayScanReport {
     pub exchanges: Vec<IntradayScanExchange>,
     /// Newest bar first, then by exchange, symbol and rule.
     pub matches: Vec<IntradayScanMatch>,
+    /// How many older matches were left out, see [`MAX_INTRADAY_SCAN_MATCHES`].
+    pub matches_left_out: usize,
     pub skipped: Vec<IntradayScanSkip>,
     pub not_evaluated: Vec<IntradayScanNote>,
     pub failed: Vec<IntradayScanNote>,
@@ -190,6 +201,8 @@ struct Plan {
     time_frame_text: String,
     time_frame_us: i64,
     rules: Vec<IntradayRule>,
+    /// The ids of the chosen candle patterns.
+    candles: Vec<&'static str>,
     settings: RuleSettings,
     within_bars: Option<u32>,
 }
@@ -211,14 +224,21 @@ impl Plan {
             .fixed_seconds()
             .ok_or("The time frame has no fixed length.")?;
         let mut rules = Vec::new();
+        let mut candles = Vec::new();
         for id in &input.rules {
+            if let Some(candle) = candle_id(id) {
+                if !candles.contains(&candle) {
+                    candles.push(candle);
+                }
+                continue;
+            }
             let rule =
                 IntradayRule::from_id(id).ok_or_else(|| format!("Unknown intraday rule: {id}."))?;
             if !rules.contains(&rule) {
                 rules.push(rule);
             }
         }
-        if rules.is_empty() {
+        if rules.is_empty() && candles.is_empty() {
             return Err("Choose at least one intraday rule.".to_string());
         }
         let settings = RuleSettings {
@@ -239,6 +259,7 @@ impl Plan {
             time_frame_text,
             time_frame_us: i64::from(seconds) * 1_000_000,
             rules,
+            candles,
             settings,
             within_bars: input.within_bars,
         })
@@ -577,16 +598,44 @@ fn scan_symbol(
         }
         None => None,
     };
-    let (mut bars, _, _, _) = read_bars(
-        scope,
-        connection,
-        target,
-        clock,
-        &scope.plan.time_frame_text,
-        (day.start_us, day.end_us.min(until_us)),
-        MAX_INTRADAY_PAGE_BARS,
-    )?;
-    bars.retain(|bar| is_closed(bar.end_us, day.end_us, data_end_us, scope.clock));
+    let bars_from = |from_us: i64, limit: usize| {
+        read_bars(
+            scope,
+            connection,
+            target,
+            clock,
+            &scope.plan.time_frame_text,
+            (from_us, day.end_us.min(until_us)),
+            limit.min(MAX_INTRADAY_PAGE_BARS),
+        )
+    };
+    let bars_of_day = || bars_from(day.start_us, MAX_INTRADAY_PAGE_BARS);
+    // What keeps candles from being looked for. The other rules go on without
+    // the bars before the day.
+    let mut no_candles = None;
+    let mut all_bars = if scope.plan.candles.is_empty() {
+        bars_of_day()?.0
+    } else {
+        let day_length = ((day.end_us - day.start_us) / scope.plan.time_frame_us) as usize;
+        match bars_from(from_us, CANDLE_HISTORY_BARS + day_length) {
+            Ok((bars, some_not_current, _, _)) => {
+                // The scanned day itself was checked with the 1-minute bars above.
+                no_candles = some_not_current.then(|| {
+                    "The 1-minute bars of an earlier month are out of date, so no candle was looked for. Use Rebuild bars in File > Intraday Settings.".to_string()
+                });
+                bars
+            }
+            Err(error) => {
+                no_candles = Some(format!(
+                    "The bars before the day could not be read, so no candle was looked for. {error}"
+                ));
+                bars_of_day()?.0
+            }
+        }
+    };
+    all_bars.retain(|bar| is_closed(bar.end_us, day.end_us, data_end_us, scope.clock));
+    let first_of_day = all_bars.partition_point(|bar| bar.start_us < day.start_us);
+    let bars = &all_bars[first_of_day..];
     let Some(last_bar) = bars.last() else {
         return Ok(Outcome::Skipped(IntradaySkipReason::NoClosedBar));
     };
@@ -596,7 +645,7 @@ fn scan_symbol(
         _ => None,
     };
     let view = DayBars {
-        bars: &bars,
+        bars,
         minutes: today,
         previous,
         opening_start_us: opening_start_us(clock, &day),
@@ -623,15 +672,47 @@ fn scan_symbol(
                 scan_match(
                     scope.plan,
                     target,
-                    rule,
+                    rule.id(),
                     hit,
-                    &bars,
+                    bars,
                     price_scale,
                     size_scale,
                 )
             })),
             Err(reason) => note(reason.text()),
         }
+    }
+    if !scope.plan.candles.is_empty() {
+        let (hits, message) = match no_candles {
+            Some(message) => (Vec::new(), Some(message)),
+            None => find_candles(
+                scope,
+                connection,
+                target,
+                &day,
+                &all_bars,
+                first_of_day,
+                price_scale,
+            )?,
+        };
+        matches.extend(hits.iter().map(|(candle, hit)| {
+            scan_match(
+                scope.plan,
+                target,
+                candle,
+                hit,
+                bars,
+                price_scale,
+                size_scale,
+            )
+        }));
+        // One note for all patterns: what is missing is the same for each.
+        notes.extend(message.map(|message| IntradayScanNote {
+            exchange: target.exchange.clone(),
+            symbol: target.symbol.clone(),
+            rule_id: Some(CANDLES_NOTE_ID),
+            message,
+        }));
     }
     Ok(Outcome::Judged {
         day,
@@ -641,10 +722,70 @@ fn scan_symbol(
     })
 }
 
+/// The chosen candle patterns on the bars of the day, which start at
+/// `first_of_day`, and what has to be said about bars that were not judged.
+fn find_candles(
+    scope: &Scope<'_>,
+    connection: &Connection,
+    target: &IntradayScanTarget,
+    day: &TradingDay,
+    bars: &[IntradayHistoryBar],
+    first_of_day: usize,
+    price_scale: f64,
+) -> Result<(Vec<(&'static str, Hit)>, Option<String>), String> {
+    let clock = scope
+        .clocks
+        .get(&target.exchange)
+        .ok_or("The exchange has no settings.")?;
+    let day_of = |bar: &IntradayHistoryBar| {
+        trading_day(&clock.settings, clock.pc_utc_offset_minutes, bar.start_us)
+    };
+    // Prices from before a split are on another scale. A pattern must not take
+    // the difference for a move.
+    let action = match bars.first() {
+        Some(first) if scope.has_actions && first_of_day > 0 => {
+            price_change_between(connection, target, &day_of(first)?, day)?
+        }
+        _ => None,
+    };
+    let mut usable = 0;
+    if let Some(date) = &action {
+        while usable < first_of_day && day_text(&day_of(&bars[usable])?) < *date {
+            usable += 1;
+        }
+    }
+    let candles = Candles::new(&bars[usable..], first_of_day - usable, price_scale);
+    let hits = scope
+        .plan
+        .candles
+        .iter()
+        .flat_map(|&candle| {
+            candles
+                .hits(candle)
+                .into_iter()
+                .map(move |hit| (candle, hit))
+        })
+        .collect();
+    if candles.not_judged() == 0 {
+        return Ok((hits, None));
+    }
+    let mut message = if candles.none_judged() {
+        format!("No bar of the day has {CANDLE_BARS_BEFORE} bars before it, so no candle was looked for.")
+    } else {
+        format!("The first bars of the day have fewer than {CANDLE_BARS_BEFORE} bars before them, so no candle was looked for there.")
+    };
+    if let Some(date) = action {
+        message.push_str(&format!(
+            " A split, bonus or other price change took effect on {date}, and bars from before it are not used."
+        ));
+    }
+    Ok((hits, Some(message)))
+}
+
 fn scan_match(
     plan: &Plan,
     target: &IntradayScanTarget,
-    rule: IntradayRule,
+    rule_id: &'static str,
     hit: &Hit,
     bars: &[IntradayHistoryBar],
     price_scale: f64,
@@ -654,7 +795,7 @@ fn scan_match(
     IntradayScanMatch {
         exchange: target.exchange.clone(),
         symbol: target.symbol.clone(),
-        rule_id: rule.id(),
+        rule_id,
         direction: hit.direction.as_str(),
         time_frame: plan.time_frame_text.clone(),
         bar_start_us: bar.start_us,
@@ -748,6 +889,7 @@ fn build_report(
             })
             .collect(),
         matches: Vec::new(),
+        matches_left_out: 0,
         skipped: Vec::new(),
         not_evaluated: Vec::new(),
         failed: Vec::new(),
@@ -796,11 +938,19 @@ fn build_report(
         }
     }
     // Targets are in exchange and symbol order and the sort is stable, so equal
-    // times stay in that order, and rules in the order they were asked for.
+    // times stay in that order, and rules in the order they were asked for, with
+    // the candle patterns last.
     report
         .matches
         .sort_by_key(|found| Reverse(found.bar_end_us));
+    keep_newest(&mut report, MAX_INTRADAY_SCAN_MATCHES);
     report
+}
+
+/// Leaves the oldest matches out when there are more than `most`, and says how many.
+fn keep_newest(report: &mut IntradayScanReport, most: usize) {
+    report.matches_left_out = report.matches.len().saturating_sub(most);
+    report.matches.truncate(most);
 }
 
 #[cfg(test)]

@@ -63,6 +63,7 @@ mod intraday_import_command;
 pub mod intraday_maintenance;
 pub mod intraday_range;
 pub mod intraday_scan;
+pub mod intraday_scan_candles;
 mod intraday_scan_command;
 pub mod intraday_scan_rules;
 mod intraday_settings_command;

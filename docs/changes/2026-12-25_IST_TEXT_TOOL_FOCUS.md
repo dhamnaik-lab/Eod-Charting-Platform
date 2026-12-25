@@ -57,7 +57,7 @@ Evidence, in the worktree `scanner-target-symbols-ui-1648bc`: `tmp/fixtures/text
 
 ## Repair: a changed text keeps every letter
 
-On the branch `claude/text-tool-checks-and-next-3c8e20`, in [PR #365](https://github.com/dhamnaik-lab/Eod-Charting-Platform/pull/365), not merged when this was written. Asked for by the owner after the results above. TypeScript only.
+On the branch `claude/text-tool-checks-and-next-3c8e20`, in [PR #365](https://github.com/dhamnaik-lab/Eod-Charting-Platform/pull/365), merged on `main @ 93a2748d`, 25 December 2026. Asked for by the owner after the results above. TypeScript only.
 
 **Before:** the effect ran at every change of the text and selected it again. **Now:** it runs only when the field opens (`[inlineTextEditor?.drawingId]`). The old words are still selected at the start, so typing replaces them, and a click or the `End` key in the field lets you add to them.
 
