@@ -1,11 +1,12 @@
 ## Backtester — 25 December 2026 IST
 
 - **Completed:** the [design and build plan](docs/plans/2026-12-25_IST_BACKTESTER_PLAN.md), merged on `main @ dea533d3` ([PR #385](https://github.com/dhamnaik-lab/Eod-Charting-Platform/pull/385)). It replaces the short text of step 4.3 of the [corrected Advanced Charting plan](docs/plans/2026-12-24_1225_IST_ADVANCED_CHARTING_PLAN_CORRECTED.html). Two corrections came before it, in [PR #382](https://github.com/dhamnaik-lab/Eod-Charting-Platform/pull/382): the chart's Raw switch lasts only until the database is opened again, and the Custom Formula scan reads adjusted prices.
+- **Completed:** the owner took the plan's decisions D1 to D8 on 25 December 2026, as the plan wrote them (its section 2.3), so phase B1 can start.
 - **Running:** nothing. Nothing of the Backtester is built.
 - **Next:**
-  1. The owner approves the plan and decides its points D1 to D9. D9 is the order in which further indicators are added to the engine.
-  2. Phase B1, the engine in Rust (flags, simulator, figures and the job), as a task of its own on a new branch from `main`, with the task prompt of section 0 of the plan.
-  3. Then B2 (window and chart marks), B3 (watchlists, a whole exchange, baselines) and B4 (patterns as an entry source). B5 to B10 each need a short design and the owner's approval first.
+  1. Phase B1, the engine in Rust (flags, simulator, figures and the job), as a task of its own on a new branch from `main`, with the task prompt of section 0 of the plan.
+  2. Then B2 (window and chart marks), B3 (watchlists, a whole exchange, baselines) and B4 (patterns as an entry source). B5 to B10 each need a short design and the owner's approval first.
+  3. Before phase B7 the owner decides D9, the order in which further indicators are added to the engine.
 
 ## Scanner: cleaner results (step 6a) — 25 December 2026 IST
 
