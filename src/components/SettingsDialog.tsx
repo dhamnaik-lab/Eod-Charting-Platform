@@ -65,6 +65,7 @@ import {
 import { GANN_PRICE_TIME_FEATURE_ID, isGannPriceTimeEnabled } from '@/plugins/analysis/gannPriceTime/gannPlugin';
 import { mergeUiPreferences, setUiPreferences, useUiPreference } from '@/features/app/uiPreferences';
 import { normalizeUiDensity, UI_DENSITY_OPTIONS } from '@/features/app/uiDensity';
+import { BrokersPage } from '@/features/brokers/BrokersPage';
 import {
   discoverAndLoadExternalPlugins,
   installAndLoadExternalPlugin,
@@ -113,6 +114,7 @@ const SETTINGS_SECTION_LABELS: Record<SettingsDialogSection, string> = {
   'database-defaults': 'Active Database Defaults',
   'chart-colors': 'Chart Colors',
   plugins: 'Plugins',
+  brokers: 'Brokers',
   maintenance: 'Maintenance',
 };
 
@@ -132,6 +134,7 @@ const SETTINGS_NAV_GROUPS: Array<{
     title: 'Tools',
     items: [
       { id: 'plugins', label: 'Plugins', description: 'External packages and DNN forecast adapter' },
+      { id: 'brokers', label: 'Brokers', description: 'Broker plugins and their logins' },
       { id: 'chart-colors', label: 'Chart Colors', description: 'Candle, grid, and crosshair colors' },
       { id: 'maintenance', label: 'Maintenance', description: 'Audits and maintenance tools' },
     ],
@@ -1013,6 +1016,12 @@ export function SettingsDialog() {
             })}
           </div>
         </div>
+        )}
+
+        {activeSection === 'brokers' && (
+          <ErrorBoundary name="Brokers">
+            <BrokersPage api={getDesktopApi()} />
+          </ErrorBoundary>
         )}
 
         {activeSection === 'chart-colors' && (

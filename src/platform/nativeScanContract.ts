@@ -584,6 +584,11 @@ export interface NativeScanCompleteEventV1 {
   numericHistoryCoverage?: NativeNumericHistoryCoverageV1[];
   /** Present only when bar-level alert rules triggered in an uncancelled run. */
   barAlertHits?: NativeBarAlertHitV1[];
+  /**
+   * Targets whose adjusted prices were calculated from the raw prices, because their adjusted
+   * file was missing, out of date or damaged. They were scanned like the others.
+   */
+  calculatedAdjustedTargets?: Array<{ exchange: string; symbol: string }>;
 }
 
 export interface NativeScanErrorEventV1 {

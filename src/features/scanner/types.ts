@@ -112,6 +112,8 @@ export interface ScannerRunOutput {
   errors: string[];
   /** Symbols that could not be checked, with the reason. Left out when every symbol was read. */
   unreadTargets?: Array<{ exchange: string; symbol: string; reason: string }>;
+  /** Symbols scanned on adjusted prices calculated from the raw file, not read from the adjusted one. */
+  calculatedTargets?: Array<{ exchange: string; symbol: string }>;
   scannedSymbols: number;
   cancelled: boolean;
 }

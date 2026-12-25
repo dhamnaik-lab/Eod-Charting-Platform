@@ -10,6 +10,15 @@
 - **To watch:** formula results differ from before for a symbol with a split, bonus, demerger or rights issue inside the lookback. A database that already holds `raw` as its default stays raw until it is changed in Settings; the owner's database holds `adjusted`.
 - **Remaining:** the merge on the owner's word, and a rebuild by the owner. Then two checks in the application: a chart switched to Raw opens in Adjusted after the database is opened again, and a formula scan of a symbol with a split shows no fall in price at the ex-date.
 
+## Scanner: out-of-date adjusted prices no longer stop the fast scan — 25 December 2026 IST
+
+- **Resume point:** step 5a, first of two parts, on the branch `claude/scanner-5a-fast-update-9d0a35`, from `main @ 9f385c9d`, in [PR #378](https://github.com/dhamnaik-lab/Eod-Charting-Platform/pull/378), not merged when this was written. Full details: [change record](docs/changes/2026-12-25_IST_SCN_OUT_OF_DATE_PRICES.md) and [plan](docs/plans/2026-12-24_IST_SCANNER_REMAINING_WORK_PLAN.md).
+- **Changed:** when an adjusted price file is missing, out of date or damaged, the Rust scan calculates that symbol from its raw file. It no longer sends the whole scan to TypeScript. Only a symbol that cannot be read is left out, and it is named. One failed symbol no longer keeps the whole run out of the scan cache.
+- **Affected paths:** `src-tauri-shell/src/database/adjusted_eod.rs` and `eod_data.rs`, `src-tauri-shell/src/database.rs`, `src-tauri-shell/src/native_scanner/` (`database_source.rs`, `ipc.rs`, `job.rs`, `scan.rs`); new `src/components/ScannerRefreshNotice.tsx`; `src/components/ScannerWindow.tsx`, `src/features/scanner/` (`nativeScannerRun.ts`, `patternScanCache.ts`, `scanWarnings.ts`, `types.ts`), `src/features/alerts/alertScanPlan.ts`, `src/features/chartPatterns/toolbarChartPatternService.ts` (comment), `src/platform/nativeScanContract.ts`, and tests.
+- **Checks:** Rustfmt and renderer typecheck PASS; focused Rust tests 259 passed, 0 failed, 4 ignored (they need a real database copy); whole renderer suite 4,347 passed, 1 skipped, 7 of them new. Not tested in the application.
+- **Backup (in the worktree `.claude/worktrees/scanner-5a-fast-update-9d0a35/backups`):** `pre_opencode_changes_20261225_170503_scanner_5a_out_of_date_symbols`.
+- **Remaining:** merge [PR #378](https://github.com/dhamnaik-lab/Eod-Charting-Platform/pull/378) on the owner's word, a rebuild by the owner, and the four checks in the change record. Then part two: moving progress, step times and the worker measurement.
+
 ## Corporate Actions: the current symbol comes from the newest rename — 25 December 2026 IST
 
 - **Resume point:** merged on `main @ 9f385c9d` ([PR #375](https://github.com/dhamnaik-lab/Eod-Charting-Platform/pull/375), 25 December 2026). Not tested in the application; the owner checks it later. Full details: [change record](docs/changes/2026-12-25_IST_RENAME_CURRENT_SYMBOL.md).
@@ -48,14 +57,34 @@
 - **Backup (in the worktree `.claude/worktrees/scanner-target-symbols-ui-1648bc/backups`):** `pre_opencode_changes_20261225_114421_scanner_intraday_signals_timeframes`.
 - **Remaining:** a rebuild by the owner, and the checks in this record and in the one of the candles. Step 3 (own signal rules) is merged too, see the entry above.
 
+## Broker section: step 3, Settings > Brokers and the encrypted login — 25 December 2026 IST
+
+- **Resume point:** step 3 of the [design](docs/plans/2026-12-25_IST_BROKER_SECTION_DESIGN.md) is written on the branch `claude/broker-step3-settings-login-d5f42d`, on top of step 2 ([PR #377](https://github.com/dhamnaik-lab/Eod-Charting-Platform/pull/377), merged on `main @ ce793993`, 25 December 2026). In [PR #379](https://github.com/dhamnaik-lab/Eod-Charting-Platform/pull/379), not merged when this was written. Full details: [change record](docs/changes/2026-12-25_IST_BROKER_SETTINGS_AND_LOGIN.md).
+- **Changed:** the page **Settings > Brokers** with adding, approving, switches and removing; one login form for every broker; logins encrypted for the Windows user. Everything is off at first, and a broker's program runs only during a login or logout.
+- **Affected paths:** `crates/eod-broker-host/`, `broker-plugins/sample-broker/`, `crates/eod-plugin-sdk/src/broker.rs` (comments only), new `src-tauri-shell/src/brokers.rs`, `main.rs`, `lib.rs`, `app_profile.rs` and `Cargo.toml` beside it, new `src/features/brokers/`, `SettingsDialog.tsx`, `src/platform/`, and the Settings menu.
+- **Checks:** 29 host tests, 10 tests with the sample broker, typecheck, the whole renderer suite, `rustfmt --check`, and the compile with and without India plugins PASS. Not run: the application, and the tests of `src-tauri-shell`.
+- **Backup (in this worktree's `backups`):** `pre_opencode_changes_20261225_174443_broker_step3_settings_login`.
+- **Remaining:** the GitHub checks and the merge of PR #379, a rebuild by the owner, and the nine checks in the change record.
+- **Next:** step 4, broker prices into the live feed.
+
+## Broker section: step 2, broker plugins and a sample broker — 25 December 2026 IST
+
+- **Resume point:** step 2 of the [design](docs/plans/2026-12-25_IST_BROKER_SECTION_DESIGN.md) is written on the branch `claude/broker-step2-plugin-system`, in [PR #377](https://github.com/dhamnaik-lab/Eod-Charting-Platform/pull/377), merged on `main @ ce793993`, 25 December 2026. The same branch holds the application results of step 1. Full details: [change record](docs/changes/2026-12-25_IST_BROKER_PLUGIN_SYSTEM.md).
+- **Changed:** broker plugins can be installed, approved by the fingerprint of their files, switched, started, stopped and removed. A sample broker has made-up prices. Nothing in the app uses it yet, and there is no message for an order.
+- **Affected paths:** new `crates/eod-plugin-sdk/src/broker.rs`, `crates/eod-broker-host/`, `broker-plugins/sample-broker/` and `scripts/Build-EOD-BrokerPlugin.ps1`; `.github/workflows/rust-cargo-ci.yml` and `rustfmt-ci.yml`.
+- **Checks:** 12 contract tests, 13 host tests and 5 tests with the sample broker PASS on Windows, and on GitHub also on macOS and Linux. All eight GitHub checks pass for `ac73a386`.
+- **Backup (in this worktree's `backups`):** `pre_opencode_changes_20261225_170001_broker_step2_plugin_system`.
+- **Remaining:** nothing. No rebuild is needed.
+- **Next:** step 3, **Settings > Brokers** with the login form and the encrypted login. What it needs is listed in `NEXT_THREAD_PROMPT_EOD_CHARTING_PLATFORM.md`.
+
 ## Broker section: step 1, Scanner and Gann built in — 25 December 2026 IST
 
-- **Resume point:** the [design](docs/plans/2026-12-25_IST_BROKER_SECTION_DESIGN.md) of the Broker section is approved by the owner (25 December 2026). Step 1 of its seven steps is on the branch `claude/review-discussion-3b46c7`, in [PR #368](https://github.com/dhamnaik-lab/Eod-Charting-Platform/pull/368), not merged when this was written. Full details: [change record](docs/changes/2026-12-25_IST_BUILTIN_SCANNER_GANN_AND_CORE_BOUNDARY.md).
+- **Resume point:** the [design](docs/plans/2026-12-25_IST_BROKER_SECTION_DESIGN.md) of the Broker section is approved by the owner (25 December 2026). Step 1 of its seven steps is on the branch `claude/review-discussion-3b46c7`, in [PR #368](https://github.com/dhamnaik-lab/Eod-Charting-Platform/pull/368), merged on `main @ 4b8f79e2`, and passes its five checks in the application, build `20261225.140106`. Full details: [change record](docs/changes/2026-12-25_IST_BUILTIN_SCANNER_GANN_AND_CORE_BOUNDARY.md).
 - **Changed:** the Scanner and Gann are no longer registered as plugins. The watchlist code of the core does not import from the Bhavcopy plugin any more. A new GitHub check compiles the app without the India plugins; that was broken since PR #312 (22 December) and is repaired. No broker code yet.
 - **Affected paths:** new `src/features/watchlists/watchlistImportService.ts`; `src/plugins/registry.ts`, `src/plugins/scanner/scannerPlugin.ts`, `src/plugins/analysis/gannPriceTime/gannPlugin.ts`, `src/plugins/india-bhavcopy/`, `src/components/` (`SettingsDialog.tsx`, `ChartCanvas.tsx`), `src/features/watchlists/`, `src/features/scanner/catalog.ts`, `src/store/`, `.github/workflows/rust-cargo-ci.yml`, `src-tauri-shell/src/database/eod_data/read_time_mapping.rs` and tests.
 - **Checks:** typecheck PASS; whole renderer suite PASS (4,270 tests, 1 skipped). The app without the India plugins compiles again, tests included, PASS; Rustfmt PASS. The whole Rust suite with the price reader tests passed on GitHub for `ee18a278` (1,965 tests); it could not be built on the PC for lack of memory.
 - **Backups (in this worktree's `backups`):** `pre_opencode_changes_20261225_112856_broker_step1_builtins`, `pre_opencode_changes_20261225_113100_broker_step1_added_scope`, `pre_opencode_changes_20261225_113246_broker_step1_file_inventory` and `pre_opencode_changes_20261225_114425_broker_step1_lean_repair`.
-- **Remaining:** the merge on the owner's word, a rebuild by the owner, and the five checks in the change record. Then step 2, on the owner's word.
+- **Remaining:** nothing for step 1. Two small older faults of the Settings window were found and not changed; they are in the change record.
 - **Left for later by the owner (25 December 2026):** the open items of the adjusted `.eod` store. Found while reading the actual database: NSE `DTIL` is linked to `DVL`, `CARYSIL` is saved under its old symbol `ACRYSIL`, BSE `TIL` is blocked, and about 3,900 inactive instruments have no adjusted file.
 
 ## Corporate Actions: NSE dividends can become Ready again — 25 December 2026 IST

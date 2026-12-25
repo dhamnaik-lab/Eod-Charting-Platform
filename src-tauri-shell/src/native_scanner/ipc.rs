@@ -390,18 +390,9 @@ fn prepare_job(
             "The resolved custom signal universe differs from the requested targets.",
         ));
     }
-    if request.evaluation.price_basis == super::ast::PriceBasisV1::Adjusted {
-        let target_pairs: Vec<(String, String)> = targets
-            .iter()
-            .map(|target| (target.exchange.clone(), target.symbol.clone()))
-            .collect();
-        crate::database::adjusted_eod::verify_targets_adjusted_eod_fresh(
-            &folder_path,
-            &connection,
-            &target_pairs,
-        )
-        .map_err(|error| NativeScanCommandError::new(codes::SOURCE_FAILED, error))?;
-    }
+    // Adjusted prices need no check here: `ReadOnlyDatabaseSource` checks each target's
+    // adjusted file when it reads it, and calculates the prices when the file is not current.
+    // So one such target neither stops the run nor is left out of it.
     // Enumerating targets is the only work done on this connection. It is dropped before
     // the scan so no rusqlite handle is shared across worker boundaries.
     drop(connection);

@@ -1,3 +1,11 @@
+## Scanner: fast after the daily update (step 5a) — 25 December 2026 IST
+
+- **Completed:** part one, out-of-date adjusted prices are calculated in the Rust scan ([change record](docs/changes/2026-12-25_IST_SCN_OUT_OF_DATE_PRICES.md)), on the branch `claude/scanner-5a-fast-update-9d0a35`, in [PR #378](https://github.com/dhamnaik-lab/Eod-Charting-Platform/pull/378). Not merged when this was written, and not tested in the application.
+- **Running:** nothing.
+- **Next:**
+  1. Merge [PR #378](https://github.com/dhamnaik-lab/Eod-Charting-Platform/pull/378) on the owner's word, then a rebuild by the owner and the four checks in the change record.
+  2. Part two: progress that moves 5 to 10 times a second, the times for reading, rules, scoring and alerts, and a measurement of 1, 2 and 4 workers. The owner approved a new marked 4.6 GB copy of the `scanner-phases-acceptance-20261223` test database and one optimized test build in the shared `target`. Then propose the default number of workers. Matches must still be passed on in symbol order.
+
 ## Corporate Actions: pending NSE dividends — 25 December 2026 IST
 
 - **Completed:** [count on a database copy](docs/audits/2026-12-25_IST_NSE_DIVIDEND_COUNT_RESULT.md), the [repeated record rule](docs/changes/2026-12-25_IST_DIVIDEND_REPEATED_RECORDS.md), and [NSE dividends can become Ready](docs/changes/2026-12-25_IST_NSE_DIVIDENDS_READY.md). Merged on `main @ e65afad6` ([PR #367](https://github.com/dhamnaik-lab/Eod-Charting-Platform/pull/367)), tested in the application, and 878 dividends approved in the actual database.
@@ -11,11 +19,19 @@
 
 ## Broker section and broker plugins — 25 December 2026 IST
 
-- **Completed:** [design](docs/plans/2026-12-25_IST_BROKER_SECTION_DESIGN.md) approved. Step 1, Scanner and Gann built in and the core free of the India plugins ([change record](docs/changes/2026-12-25_IST_BUILTIN_SCANNER_GANN_AND_CORE_BOUNDARY.md)), on the branch `claude/review-discussion-3b46c7`, in [PR #368](https://github.com/dhamnaik-lab/Eod-Charting-Platform/pull/368), not merged when this was written and not tested in the application.
+- **Completed:** [design](docs/plans/2026-12-25_IST_BROKER_SECTION_DESIGN.md) approved. Step 1, Scanner and Gann built in ([change record](docs/changes/2026-12-25_IST_BUILTIN_SCANNER_GANN_AND_CORE_BOUNDARY.md)), merged in [PR #368](https://github.com/dhamnaik-lab/Eod-Charting-Platform/pull/368); its five checks in the application pass.
+- **Completed:** step 2, broker plugins and a sample broker with made-up prices ([change record](docs/changes/2026-12-25_IST_BROKER_PLUGIN_SYSTEM.md)), in [PR #377](https://github.com/dhamnaik-lab/Eod-Charting-Platform/pull/377), merged on `main @ ce793993`, 25 December 2026. All GitHub checks pass. No rebuild is needed.
+- **Completed:** step 3, **Settings > Brokers**, the login form and the encrypted login ([change record](docs/changes/2026-12-25_IST_BROKER_SETTINGS_AND_LOGIN.md)), written on the branch `claude/broker-step3-settings-login-d5f42d` on top of step 2, in [PR #379](https://github.com/dhamnaik-lab/Eod-Charting-Platform/pull/379). Automated tests pass; not merged when this was written, and not tested in the application.
 - **Running:** nothing.
 - **Next:**
-  1. The merge of PR #368 on the owner's word, a rebuild by the owner, and five checks.
-  2. Step 2 on the owner's word: the contract for broker plugins, installing, approving, starting and stopping, and a sample broker with made-up prices.
+  1. The merge of PR #379 on the owner's word, when its GitHub checks pass.
+  2. A rebuild by the owner, and the nine checks in the change record of step 3.
+  3. Step 4: broker prices into the live feed (sections 5, 6, 8 and 12 of the design), tested with the sample broker:
+     - **Connect** and **Disconnect**, the choice of one watchlist, **Use for live prices**, and the status.
+     - a small adapter between `crates/eod-broker-host` and the live feed in `src-tauri-shell/src/database/live_feed_command.rs`. One feed runs at a time; a replay and a broker never together.
+     - `BrokerDesk` runs a program only during a login today. Connect needs one that goes on, with the saved login. A broker that keeps nothing has to log in first, and new keys of a connected broker have to be saved.
+     - connecting again after 5, 15, 30 and 60 seconds, and stopping after 5 failures within 10 minutes.
+     - a measurement with 500 and 2,000 symbols.
 
 ## Scanner: candle and signal rules on intraday bars (part 7c) — 25 December 2026 IST
 

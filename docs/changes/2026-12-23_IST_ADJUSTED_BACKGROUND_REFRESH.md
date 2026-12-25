@@ -23,7 +23,7 @@ Refreshing only the imported instruments would have saved about 50 seconds (esti
 
 ## Safety
 
-- Charts and scans still check each adjusted file before use. An instrument not refreshed yet is stale: a chart calculates it from raw prices, and an adjusted native scan falls back to TypeScript if any of its instruments is stale.
+- Charts and scans still check each adjusted file before use. An instrument not refreshed yet is stale: a chart calculates it from raw prices, and an adjusted native scan falls back to TypeScript if any of its instruments is stale. Since 25 December 2026 the native scan calculates it from raw prices too ([change record](2026-12-25_IST_SCN_OUT_OF_DATE_PRICES.md)).
 - An adjusted file and its bookkeeping row are now changed under one lock. Before, two overlapping refreshes of one instrument could pair one's file with the other's row; after a split the size is unchanged, so an out-of-date file could have passed as fresh. Symbol merges can still overlap a refresh, because they do not take the permit; this lock covers them.
 - Raw `.eod` files, Bhavcopy durability, the two-worker cap and the approval workflow are unchanged.
 

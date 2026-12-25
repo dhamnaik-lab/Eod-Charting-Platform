@@ -21,6 +21,20 @@ const NO_LATEST_BAR = /^No (\S+) bar for (.+?), with each last bar: (.+)\.$/;
 /** The text of `describeBuiltDaily`. */
 const BUILT_DAILY = /^Scanned on daily bars built from intraday data, not adjusted for splits or bonuses: (.+)\.$/;
 
+const CALCULATED_PRICES =
+  /^Adjusted price file missing or out of date, so the adjusted prices were calculated from the raw file: (.+)\.$/;
+
+/** One line that names every symbol scanned on calculated adjusted prices. */
+export function describeCalculatedPrices(
+  targets: ReadonlyArray<{ exchange: string; symbol: string }> | undefined,
+): string[] {
+  if (!targets?.length) return [];
+  const names = [...new Set(targets.map((target) => `${target.exchange}:${target.symbol}`))];
+  return [
+    `Adjusted price file missing or out of date, so the adjusted prices were calculated from the raw file: ${names.join(', ')}.`,
+  ];
+}
+
 export function isTooFewBarsWarning(warning: string): boolean {
   return TOO_FEW_BARS.test(warning);
 }
@@ -32,6 +46,7 @@ export function groupScanWarnings(warnings: readonly string[]): GroupedScanWarni
   for (const warning of warnings) {
     const behind = NO_LATEST_BAR.exec(warning);
     const built = BUILT_DAILY.exec(warning);
+    const calculated = CALCULATED_PRICES.exec(warning);
     if (isTooFewBarsWarning(warning)) {
       tooFewBars.push(warning);
     } else if (behind) {
@@ -40,6 +55,8 @@ export function groupScanWarnings(warnings: readonly string[]): GroupedScanWarni
       information.push({ title: `${symbols(count)} no ${exchange} bar for ${day}`, warnings: [warning] });
     } else if (built) {
       information.push({ title: `${symbols(countNames(built[1]!))} daily bars built from intraday data`, warnings: [warning] });
+    } else if (calculated) {
+      information.push({ title: `${symbols(countNames(calculated[1]!))} adjusted prices calculated from the raw file`, warnings: [warning] });
     } else {
       attention.push(warning);
     }

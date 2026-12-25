@@ -9,7 +9,7 @@ use crate::database::adjusted_eod::{
     sync_adjusted_eod_for_folder, verify_targets_adjusted_eod_fresh, CANONICAL_ADJUSTED_BASIS_KEY,
 };
 use crate::database::prepare_database_connection;
-use crate::database::read_adjusted_scan_bars_from_store_for_folder;
+use crate::database::read_adjusted_scan_bars_for_folder;
 use crate::scanner_contract::ScannerScalarValueV1;
 use rusqlite::Connection;
 use serde::Deserialize;
@@ -304,7 +304,7 @@ fn phase3_adjusted_scanner_matches_typescript_parity_fixtures() {
         verify_targets_adjusted_eod_fresh(&temp.path, &conn, &pairs)
             .expect("adjusted preflight must succeed");
 
-        let adjusted_bars = read_adjusted_scan_bars_from_store_for_folder(
+        let adjusted_bars = read_adjusted_scan_bars_for_folder(
             &temp.path,
             &conn,
             &scenario.symbol,
@@ -312,7 +312,8 @@ fn phase3_adjusted_scanner_matches_typescript_parity_fixtures() {
             None,
             scenario.lookback_bars,
         )
-        .expect("read adjusted scan bars");
+        .expect("read adjusted scan bars")
+        .bars;
         assert_eq!(
             adjusted_bars.len(),
             scenario.expected_adjusted_bars.len(),

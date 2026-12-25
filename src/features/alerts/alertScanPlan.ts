@@ -1,5 +1,6 @@
 import type { ScannerRunOutput, ScannerRunTarget } from '@/features/scanner/types';
 import type { NativeScannerRunOutcome } from '@/features/scanner/nativeScannerRun';
+import { isTooFewBarsWarning } from '@/features/scanner/scanWarnings';
 import type { EodAlertRule } from './eodAlerts';
 
 export interface AlertScanPass {
@@ -90,6 +91,30 @@ export function findRulesOnUnreadSymbols(
   });
 }
 
+/**
+ * Adds to the line of a symbol that could not be read that the alerts for any scanned symbol were
+ * not checked on it. Those alerts count as checked, because they ran on the other symbols. An
+ * alert for that one symbol has its own line. A short history is an answer, not a failed read.
+ */
+export function noteAlertsOnUnreadSymbols(
+  errors: readonly string[],
+  rules: readonly EodAlertRule[],
+  unreadTargets: ScannerRunOutput['unreadTargets'],
+): string[] {
+  const hasRule = rules.some(
+    (rule) => rule.enabled && rule.scope === 'any-scanned-symbol' && rule.conditionType !== 'pattern_stage',
+  );
+  if (!hasRule || !unreadTargets?.length) return [...errors];
+  const lines = new Set(
+    unreadTargets.flatMap(({ exchange, symbol, reason }) => [reason, `${exchange}:${symbol}: ${reason}`]),
+  );
+  return errors.map((error) =>
+    lines.has(error) && !isTooFewBarsWarning(error)
+      ? `${error.replace(/\.$/, '')}. Your alerts for any scanned symbol were not checked on it.`
+      : error,
+  );
+}
+
 /** The enabled rules that a Daily Scan or a Run really evaluated, for the record of checked days. */
 export function selectCheckedAlertRules(
   rules: readonly EodAlertRule[],
@@ -119,12 +144,14 @@ export function mergeAlertScanOutputs(
   outputs: ReadonlyArray<ScannerRunOutput | NativeScannerRunOutcome>,
 ): ScannerRunOutput | NativeScannerRunOutcome {
   if (outputs.length === 1) return outputs[0]!;
+  const calculatedTargets = outputs.flatMap((output) => output.calculatedTargets ?? []);
   const merged: ScannerRunOutput = {
     results: outputs.flatMap((output) => output.results),
     alertTriggers: outputs.flatMap((output) => output.alertTriggers),
     errors: outputs.flatMap((output) => output.errors),
     scannedSymbols: outputs.reduce((sum, output) => sum + output.scannedSymbols, 0),
     cancelled: outputs.some((output) => output.cancelled),
+    ...(calculatedTargets.length > 0 ? { calculatedTargets } : {}),
   };
   const native = outputs.filter((output): output is NativeScannerRunOutcome => 'backend' in output);
   const fallback = native.find((output) => output.backend === 'typescript-fallback');
