@@ -44,10 +44,10 @@ function useChartDataStatus(tab: ChartTabState | null | undefined): ChartDataSta
   });
 }
 
-/** In the status bar, for the active chart. On an intraday chart a click opens the settings that hold the feed. */
+/** In the status bar, for the active chart. On an intraday chart a click opens the Live window (UX-09). */
 export function StatusBarDataStatus({ tab }: { tab: ChartTabState | null | undefined }) {
   const status = useChartDataStatus(tab);
-  const openIntradaySettings = useUiStore((state) => state.openIntradaySettingsDialog);
+  const openLiveWindow = useUiStore((state) => state.openLiveWindow);
   if (!status) return null;
   const content = (
     <>
@@ -66,8 +66,8 @@ export function StatusBarDataStatus({ tab }: { tab: ChartTabState | null | undef
       className="eod-status-item"
       data-data-status={status.kind}
       style={{ ...itemStyle, ...buttonStyle }}
-      title={`${tooltip} Click for the live feed in Intraday Settings.`}
-      onClick={() => openIntradaySettings()}
+      title={`${tooltip} Click to open the Live window.`}
+      onClick={() => openLiveWindow()}
     >
       {content}
     </button>

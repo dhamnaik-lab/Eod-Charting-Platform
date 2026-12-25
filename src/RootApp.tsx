@@ -68,6 +68,10 @@ const LazyIntradaySettingsDialog = lazy(async () => ({
   default: (await import('@/components/IntradaySettingsDialog')).IntradaySettingsDialog,
 }));
 
+const LazyLiveWindow = lazy(async () => ({
+  default: (await import('@/components/LiveWindow')).LiveWindow,
+}));
+
 const LazyScannerWindow = lazy(async () => ({
   default: (await import('@/components/ScannerWindow')).ScannerWindow,
 }));
@@ -125,6 +129,7 @@ export default function RootApp() {
   const intradayImportDialogOpen = useUiStore((state) => state.intradayImportDialog.open);
   const importDataDialogOpen = useUiStore((state) => state.importDataDialog.open);
   const intradaySettingsDialogOpen = useUiStore((state) => state.intradaySettingsDialog.open);
+  const liveWindowOpen = useUiStore((state) => state.liveWindow.open);
   const scannerLoaded = useUiStore((state) => state.scannerWindowOpen || state.scannerKeptLoaded);
   const alertManagerOpen = useUiStore((state) => state.alertManagerOpen);
   const scannerChartOverlay = useUiStore((state) => state.scannerChartOverlay);
@@ -627,6 +632,11 @@ export default function RootApp() {
       {intradaySettingsDialogOpen ? (
         <LazyToolBoundary name="Intraday settings">
           <LazyIntradaySettingsDialog />
+        </LazyToolBoundary>
+      ) : null}
+      {liveWindowOpen ? (
+        <LazyToolBoundary name="Live">
+          <LazyLiveWindow />
         </LazyToolBoundary>
       ) : null}
       {databaseToolsDialogOpen ? (

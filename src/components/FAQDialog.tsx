@@ -101,11 +101,11 @@ export function FAQDialog() {
           />
           <Item
             question="How do I replay a day?"
-            answer="Open File > Intraday Settings, choose the exchange, symbols and day of stored ticks, and press Start replay. Save it under a name of its own to keep it apart from your data."
+            answer="Open Chart > Live Feed and Replay, or click the label in the status bar of an intraday chart. Choose the exchange, symbols and day of stored ticks, and press Start replay. Save it under a name of its own to keep it apart from your data."
           />
           <Item
             question="How do I scan while prices run?"
-            answer="Start a replay, then open Scanner > Intraday > Live and press Start live scan. It scans again after each save of the feed, about once a minute. The Alerts view beside it tells you about new matches."
+            answer="Start a replay in Chart > Live Feed and Replay and press Start live scan there. It scans again after each save of the feed, about once a minute, with the rules chosen in Scanner > Intraday. The Alerts view beside it tells you about new matches."
           />
           <Item
             question="Why are Adj and Chart Patterns dimmed?"

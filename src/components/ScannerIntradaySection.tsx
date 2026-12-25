@@ -78,6 +78,7 @@ import {
 import {
   cancelStoredScan,
   connectIntradayScans,
+  liveStatusText,
   runStoredScan,
   startLiveScan,
   stopLiveScan,
@@ -121,7 +122,7 @@ export function ScannerIntradaySection({ settings, onSettingsChange }: ScannerIn
     return tab?.instrument ?? tab?.requestedInstrument ?? null;
   });
   const addToast = useChartStore((state) => state.addToast);
-  const openIntradaySettings = useUiStore((state) => state.openIntradaySettingsDialog);
+  const openLiveWindow = useUiStore((state) => state.openLiveWindow);
   const signalRules = useUiStore((state) => state.signalRules);
   // The store tells every move of the mouse on a chart. Only another indicator counts here.
   const indicators = useChartStore(openChartIndicators, shallow);
@@ -184,7 +185,7 @@ export function ScannerIntradaySection({ settings, onSettingsChange }: ScannerIn
       onStart={start}
       onStop={stop}
       onShow={(match) => void show(match)}
-      onOpenIntradaySettings={openIntradaySettings}
+      onOpenLiveWindow={openLiveWindow}
       onCopyNotes={(text) =>
         navigator.clipboard.writeText(text).then(
           () => addToast('Notes copied.', 'success', 'Scanner'),
@@ -226,7 +227,7 @@ export interface IntradayScanPanelProps {
   onStart: () => void;
   onStop: () => void;
   onShow: (match: IntradayScanMatch) => void;
-  onOpenIntradaySettings: () => void;
+  onOpenLiveWindow: () => void;
   onCopyNotes: (text: string) => void;
   onAlertsOpen: (open: boolean) => void;
   /** The alerts, when they are shown and not a scan. */
@@ -247,7 +248,7 @@ export function IntradayScanPanel({
   onStart,
   onStop,
   onShow,
-  onOpenIntradaySettings,
+  onOpenLiveWindow,
   onCopyNotes,
   onAlertsOpen,
   alerts,
@@ -412,7 +413,7 @@ export function IntradayScanPanel({
                   ? `${liveFeedStateLabel(feed.state)}, ${feed.name ?? 'live feed'}, ${feed.symbolCount} ${feed.symbolCount === 1 ? 'symbol' : 'symbols'}`
                   : 'none is running. Start a replay first.'}
               </span>
-              <button type="button" style={buttonStyle} onClick={onOpenIntradaySettings}>Open Intraday Settings</button>
+              <button type="button" style={buttonStyle} onClick={onOpenLiveWindow}>Open the Live window</button>
             </div>
             <span style={dimStyle}>
               For a replay, use 10× speed. If the day was replayed before under the same exchange name, delete that copy
@@ -475,22 +476,6 @@ function storedStatusText({ stored }: IntradayScanStore): string {
   if (stored.stopping) return 'Stopping...';
   if (!stored.running) return '';
   return stored.progress ? `Scanning ${stored.progress.done.toLocaleString('en-US')} of ${count(stored.progress.total, 'symbol', 'symbols')}...` : 'Scanning...';
-}
-
-function liveStatusText({ live }: IntradayScanStore): string {
-  switch (live.status) {
-    case 'idle':
-      return 'No live scan is running.';
-    case 'starting':
-      return 'Starting...';
-    case 'running':
-      return live.latest ? `Running. Pass ${live.latest.pass}.` : 'Running. The first pass comes in a moment.';
-    case 'stopping':
-      return 'Stopping...';
-    case 'ended':
-      if (live.error) return 'No live scan is running.';
-      return live.latest?.last ? 'The feed has ended, and the last pass is done.' : 'The live scan was stopped. The feed goes on.';
-  }
 }
 
 function summaryText(scan: IntradayScanStore, isLive: boolean, offsetOf: (exchange: string) => number): string {

@@ -19,7 +19,7 @@ export const WHATS_NEW_HIGHLIGHTS: readonly WhatsNewSection[] = [
     items: [
       'Import ticks or 1-minute bars (File > Import Data) and pick any time frame above the chart.',
       'Tabs and tiles show their time frame, and a label says whether prices are live, replayed or stored.',
-      'Replay a stored day of ticks (File > Intraday Settings) and scan it while it runs (Scanner > Intraday > Live).',
+      'Replay a stored day of ticks (Chart > Live Feed and Replay) and scan it while it runs (Scanner > Intraday > Live).',
     ],
   },
   {

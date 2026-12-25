@@ -149,6 +149,12 @@ export interface ImportDataDialogState {
   openRequestCount: number;
 }
 
+/** UX-09: the Live window. */
+export interface LiveWindowState {
+  open: boolean;
+  openRequestCount: number;
+}
+
 /** IEOD-01 I6: the Intraday settings dialog. It reads the settings itself each time it opens. */
 export interface IntradaySettingsDialogState {
   open: boolean;
@@ -211,6 +217,7 @@ interface UiStoreState {
   intradayImportDialog: IntradayImportDialogState;
   importDataDialog: ImportDataDialogState;
   intradaySettingsDialog: IntradaySettingsDialogState;
+  liveWindow: LiveWindowState;
   pluginWindows: Record<string, PluginWindowState>;
   currentTheme: AppThemeId;
   customChartColors: Partial<ChartTheme> | null;
@@ -294,6 +301,8 @@ interface UiStoreState {
   closeImportDataDialog: () => void;
   openIntradaySettingsDialog: () => void;
   closeIntradaySettingsDialog: () => void;
+  openLiveWindow: () => void;
+  closeLiveWindow: () => void;
   openQuoteEditor: () => void;
   closeQuoteEditor: () => void;
   openMergeSymbols: () => void;
@@ -394,6 +403,7 @@ export const useUiStore = create<UiStoreState>((set, get) => ({
   intradayImportDialog: { open: false, openRequestCount: 0 },
   importDataDialog: { open: false, openRequestCount: 0 },
   intradaySettingsDialog: { open: false, openRequestCount: 0 },
+  liveWindow: { open: false, openRequestCount: 0 },
   pluginWindows: {},
   currentTheme: DEFAULT_APP_THEME_ID,
   customChartColors: null,
@@ -539,6 +549,9 @@ export const useUiStore = create<UiStoreState>((set, get) => ({
     set((state) => ({
       intradaySettingsDialog: { ...state.intradaySettingsDialog, open: false },
     })),
+  openLiveWindow: () =>
+    set((state) => ({ liveWindow: { open: true, openRequestCount: state.liveWindow.openRequestCount + 1 } })),
+  closeLiveWindow: () => set((state) => ({ liveWindow: { ...state.liveWindow, open: false } })),
   openQuoteEditor: () => set((state) => ({ quoteEditorOpen: true, quoteEditorOpenRequestCount: state.quoteEditorOpenRequestCount + 1 })),
   closeQuoteEditor: () => set({ quoteEditorOpen: false }),
   openMergeSymbols: () => set((state) => ({ mergeSymbolsOpen: true, mergeSymbolsOpenRequestCount: state.mergeSymbolsOpenRequestCount + 1 })),

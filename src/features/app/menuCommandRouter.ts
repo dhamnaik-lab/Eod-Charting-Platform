@@ -139,6 +139,7 @@ export function dispatchMenuCommand(
   else if (command === 'menu:importCsv') ui.openImportDialog();
   else if (command === 'menu:importIntradayCsv') ui.openIntradayImportDialog();
   else if (command === 'menu:openIntradaySettings') ui.openIntradaySettingsDialog();
+  else if (command === 'menu:openLiveWindow') ui.openLiveWindow();
   else if (command === 'menu:openWatchlistManager') ui.openWatchlistManagerDialog();
   else if (command === 'menu:openSettings') {
     ui.openSettingsDialog(isSettingsDialogSection(payload) ? payload : null);
