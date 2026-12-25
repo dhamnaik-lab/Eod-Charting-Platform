@@ -13,6 +13,10 @@ use crate::database::live_tick_join::tests::{
     database, feed, import, open, trade, TestDatabase, OCT_1, SECOND,
 };
 use crate::database::price_store_operation_lock::test_price_store_scope;
+use crate::native_scanner::candlestick_patterns::{
+    detect_at, CandleProps, SUPPORTED_CANDLESTICK_PATTERN_IDS,
+};
+use crate::native_scanner::reader::NativeBar;
 
 pub(crate) const MINUTE: i64 = 60 * SECOND;
 const DAY: i64 = 1_440 * MINUTE;
@@ -126,6 +130,18 @@ pub(crate) fn input(
         volume_average_bars: 10,
         within_bars,
     }
+}
+
+/// The nine rules and all candle patterns.
+pub(crate) fn with_candles(mut input: IntradayScanInput) -> IntradayScanInput {
+    input
+        .rules
+        .extend(SUPPORTED_CANDLESTICK_PATTERN_IDS.map(str::to_string));
+    input
+}
+
+fn is_candle(found: &IntradayScanMatch) -> bool {
+    found.rule_id.starts_with("candle_")
 }
 
 pub(crate) fn scan(
@@ -520,24 +536,309 @@ fn a_wrong_request_is_refused_before_anything_is_read() {
     assert_eq!((report.targets, report.scanned), (0, 0));
 }
 
+/// `count` days of a made-up symbol from 1 October on, each with its own walk.
+fn walked_days(days: std::ops::Range<i64>, seed: u64) -> Vec<Minute> {
+    days.flat_map(|day| walk(OPEN + day * DAY, SESSION_MINUTES, seed + day as u64 * 101))
+        .collect()
+}
+
+/// The candles a chart marks when it holds every stored bar: pattern, start and close.
+fn candles_of_a_chart(
+    target: &TestDatabase,
+    symbol: &str,
+    time_frame: &str,
+) -> Vec<(String, i64, f64)> {
+    let clock = DailyBarClock {
+        settings: day_session(),
+        pc_utc_offset_minutes: 0,
+    };
+    let page = read_intraday_history_with(
+        target.root(),
+        &target.connection,
+        &IntradayHistoryInput {
+            version: INTRADAY_HISTORY_VERSION,
+            symbol: symbol.to_string(),
+            exchange: "X".to_string(),
+            time_frame: time_frame.to_string(),
+            from_us: 0,
+            to_us: OPEN + 100 * DAY,
+            limit: MAX_INTRADAY_PAGE_BARS,
+            before: None,
+        },
+        &clock,
+        read_spike_filter(&target.connection).unwrap(),
+        IntradayHistoryLimits::CONTRACT,
+    )
+    .unwrap();
+    let price = |units: i64| units as f64 / f64::from(page.metadata.price_scale.unwrap());
+    let bars: Vec<NativeBar> = page
+        .bars
+        .iter()
+        .map(|bar| NativeBar {
+            date: 0,
+            open: price(bar.open),
+            high: price(bar.high),
+            low: price(bar.low),
+            close: price(bar.close),
+            prev_close: None,
+            volume: 0.0,
+            open_interest: 0.0,
+        })
+        .collect();
+    let props = CandleProps::compute(&bars);
+    let mut marks = Vec::new();
+    for (index, bar) in bars.iter().enumerate() {
+        for id in SUPPORTED_CANDLESTICK_PATTERN_IDS {
+            if detect_at(id, &props, &bars, index) == Some(true) {
+                marks.push((id.to_string(), page.bars[index].start_us, bar.close));
+            }
+        }
+    }
+    marks.sort_by(|left, right| (left.1, &left.0).cmp(&(right.1, &right.0)));
+    marks
+}
+
+fn candles_found(report: &IntradayScanReport) -> Vec<(String, i64, f64)> {
+    let mut found: Vec<_> = report
+        .matches
+        .iter()
+        .filter(|found| is_candle(found))
+        .map(|found| (found.rule_id.to_string(), found.bar_start_us, found.close))
+        .collect();
+    found.sort_by(|left, right| (left.1, &left.0).cmp(&(right.1, &right.0)));
+    found
+}
+
+#[test]
+fn a_scan_finds_the_candles_a_chart_with_all_bars_marks_on_that_day() {
+    let _scope = test_price_store_scope();
+    let target = with_hours();
+    // Seven days hold 525 bars of 5 minutes. The scan reads 300 before the day.
+    import_minutes(&target, "X", "ABC", &walked_days(0..7, 5));
+    let day = OPEN + 6 * DAY;
+    let now_us = day + SESSION_MINUTES * MINUTE;
+    let mut patterns = BTreeSet::new();
+    for time_frame in ["5m", "15m"] {
+        let report = scan(&target, &with_candles(input(time_frame, &[], None)), now_us);
+        assert_eq!(report.not_evaluated, vec![]);
+        assert_eq!(report.matches_left_out, 0);
+        let marks: Vec<_> = candles_of_a_chart(&target, "ABC", time_frame)
+            .into_iter()
+            .filter(|mark| mark.1 >= day)
+            .collect();
+        assert!(marks.len() > 15, "{time_frame}: only {}", marks.len());
+        assert_eq!(candles_found(&report), marks, "{time_frame}");
+        patterns.extend(marks.into_iter().map(|mark| mark.0));
+    }
+    assert!(patterns.len() > 10, "only {patterns:?}");
+}
+
+#[test]
+fn candles_change_nothing_for_the_other_rules_and_no_earlier_answer() {
+    let _scope = test_price_store_scope();
+    let target = with_hours();
+    // One symbol with days before it, and one that starts on the scanned day.
+    import_minutes(&target, "X", "OLD", &walked_days(0..4, 5));
+    import_minutes(&target, "X", "NEW", &walked_days(3..4, 900));
+    let day = OPEN + 3 * DAY;
+    let now_us = day + SESSION_MINUTES * MINUTE;
+    let alone = scan(&target, &input("5m", &IntradayRule::ALL, None), now_us);
+    let request = with_candles(input("5m", &IntradayRule::ALL, None));
+    let whole = scan(&target, &request, now_us);
+    let others: Vec<_> = whole
+        .matches
+        .iter()
+        .filter(|found| !is_candle(found))
+        .cloned()
+        .collect();
+    assert_eq!(others, alone.matches);
+    assert!(whole.matches.len() > alone.matches.len() + 60);
+    // The new symbol: its first 14 bars have too few before them.
+    let notes: Vec<_> = whole
+        .not_evaluated
+        .iter()
+        .filter(|note| note.rule_id == Some("candle_patterns"))
+        .collect();
+    assert_eq!(notes.len(), 1);
+    assert_eq!(notes[0].symbol, "NEW");
+    assert!(notes[0].message.starts_with("The first bars"));
+    let first_of = |symbol: &str| {
+        let bars = whole
+            .matches
+            .iter()
+            .filter(|found| is_candle(found) && found.symbol == symbol);
+        (bars.map(|found| found.bar_start_us).min().unwrap() - day) / (5 * MINUTE)
+    };
+    assert!(first_of("OLD") < 14);
+    assert!(first_of("NEW") >= 14);
+    // Scanned as of any earlier time, the matches up to then are the same.
+    for minutes in [40, 75, 120, 230, 300] {
+        let now_us = day + minutes * MINUTE;
+        let expected: Vec<_> = whole
+            .matches
+            .iter()
+            .filter(|found| found.bar_end_us <= now_us)
+            .cloned()
+            .collect();
+        assert_eq!(
+            scan(&target, &request, now_us).matches,
+            expected,
+            "after {minutes} minutes"
+        );
+    }
+}
+
+#[test]
+fn a_gap_over_night_is_a_candle_but_a_split_is_not() {
+    let _scope = test_price_store_scope();
+    let target = with_hours();
+    target
+        .connection
+        .execute_batch(
+            "CREATE TABLE corporate_actions (
+               symbol TEXT, exchange TEXT, effective_date TEXT, factor REAL
+             );
+             INSERT INTO corporate_actions VALUES ('SPL', 'X', '2026-10-02', 2.0);",
+        )
+        .unwrap();
+    // A day that rises slowly from 100 to 137, and a next day far above it.
+    let mut minutes: Vec<Minute> = (0..SESSION_MINUTES)
+        .map(|at| {
+            let price = 1_000 + at;
+            (
+                OPEN + at * MINUTE,
+                price,
+                price + 1,
+                price - 1,
+                price + 1,
+                10,
+            )
+        })
+        .collect();
+    minutes.extend((0..30).map(|at| {
+        let price = 2_000 + at;
+        (
+            OPEN + DAY + at * MINUTE,
+            price,
+            price + 1,
+            price - 1,
+            price + 1,
+            10,
+        )
+    }));
+    import_minutes(&target, "X", "GAP", &minutes);
+    import_minutes(&target, "X", "SPL", &minutes);
+    let mut request = input("5m", &[], None);
+    request.rules = vec!["candle_rising_window_bullish".to_string()];
+    let report = scan(&target, &request, OPEN + DAY + 30 * MINUTE);
+    assert_eq!(
+        found(&report),
+        vec![("GAP", "candle_rising_window_bullish", 1_440)]
+    );
+    assert_eq!(report.matches[0].direction, "bullish");
+    assert_eq!(report.matches[0].level, None);
+    assert_eq!(report.not_evaluated.len(), 1);
+    let note = &report.not_evaluated[0];
+    assert_eq!(
+        (note.symbol.as_str(), note.rule_id),
+        ("SPL", Some("candle_patterns"))
+    );
+    assert!(note.message.starts_with("No bar of the day"));
+    assert!(note.message.contains("2026-10-02"));
+}
+
+#[test]
+fn bars_of_an_earlier_month_that_are_out_of_date_stop_only_the_candles() {
+    let _scope = test_price_store_scope();
+    let target = with_hours();
+    let feed = feed(&[("X", "ABC")]);
+    // 30 September and 1 October, a trade every 30 seconds.
+    let trades: Vec<_> = (0..240)
+        .map(|index| trade(0, OPEN - DAY + index * 30 * SECOND, 10_000 + index % 7, 1))
+        .chain((0..240).map(|index| trade(0, OPEN + index * 30 * SECOND, 10_010 + index % 9, 1)))
+        .collect();
+    import(&target, &feed, &trades);
+    // Many days on, only October is read for the day and the one before it.
+    let later: Vec<_> = (1..9)
+        .flat_map(|day| {
+            (0..750).map(move |index| {
+                trade(
+                    0,
+                    OPEN + day * DAY + index * 30 * SECOND,
+                    10_020 + index % 11,
+                    1,
+                )
+            })
+        })
+        .collect();
+    import(&target, &feed, &later);
+    let now_us = OPEN + 8 * DAY + SESSION_MINUTES * MINUTE;
+    let request = with_candles(input("15m", &[IntradayRule::DayHigh], None));
+    let good = scan(&target, &request, now_us);
+    assert_eq!((good.scanned, good.not_evaluated.len()), (1, 0));
+    assert!(good.matches.iter().any(is_candle));
+    let changed = target
+        .connection
+        .execute(
+            "UPDATE intraday_partition_state SET source_fingerprint = 'older'
+             WHERE store = 'bars_1m' AND last_time_us < ?1",
+            [OCT_1],
+        )
+        .unwrap();
+    assert_eq!(changed, 1);
+    let report = scan(&target, &request, now_us);
+    assert_eq!(report.scanned, 1);
+    assert_eq!(
+        report.matches,
+        good.matches
+            .iter()
+            .filter(|found| !is_candle(found))
+            .cloned()
+            .collect::<Vec<_>>()
+    );
+    assert_eq!(report.not_evaluated.len(), 1);
+    assert!(report.not_evaluated[0].message.contains("Rebuild bars"));
+}
+
+#[test]
+fn too_many_matches_leave_out_the_oldest_and_say_how_many() {
+    let _scope = test_price_store_scope();
+    let target = many_symbols(2);
+    let request = with_candles(input("5m", &IntradayRule::ALL, None));
+    let whole = scan(&target, &request, OPEN + DAY + 200 * MINUTE);
+    let mut short = whole.clone();
+    keep_newest(&mut short, 25);
+    assert_eq!(short.matches, whole.matches[..25]);
+    assert_eq!(short.matches_left_out, whole.matches.len() - 25);
+    keep_newest(&mut short, 25);
+    assert_eq!(short.matches_left_out, 0);
+}
+
 /// Run by hand: `cargo test --release -- --ignored --nocapture measure_a_scan`.
 #[test]
 #[ignore = "measures time, proves nothing"]
 fn measure_a_scan_of_500_symbols() {
     let _scope = test_price_store_scope();
-    let target = many_symbols(500);
-    for workers in [1, 2, 4, 8] {
-        let report = scan_with(
-            &target,
-            &input("5m", &IntradayRule::ALL, None),
-            OPEN + DAY + 200 * MINUTE,
-            workers,
-        );
-        eprintln!(
-            "{workers} workers: {} symbols, {} matches, {} ms",
-            report.scanned,
-            report.matches.len(),
-            report.elapsed_ms
-        );
+    let target = with_hours();
+    for index in 0..500 {
+        // Five days, so that candles find their 300 bars before the last one.
+        let minutes = walked_days(0..5, 77 + index * 1_013);
+        import_minutes(&target, "X", &format!("S{index:03}"), &minutes);
+    }
+    let rules = input("5m", &IntradayRule::ALL, None);
+    for (name, request) in [
+        ("nine rules", &rules),
+        ("and 44 candles", &with_candles(rules.clone())),
+    ] {
+        for workers in [1, 4] {
+            let report = scan_with(&target, request, OPEN + 5 * DAY, workers);
+            eprintln!(
+                "{name}, {workers} workers: {} symbols, {} matches, {} left out, {} ms",
+                report.scanned,
+                report.matches.len(),
+                report.matches_left_out,
+                report.elapsed_ms
+            );
+        }
     }
 }

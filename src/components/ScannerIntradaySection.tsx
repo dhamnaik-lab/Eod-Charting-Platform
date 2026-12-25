@@ -8,6 +8,7 @@
 
 import React, { useEffect, useMemo, useReducer, useState } from 'react';
 import { IntradayAlertsPanel } from '@/components/IntradayAlertsPanel';
+import { IntradayRuleChoice } from '@/components/IntradayRuleChoice';
 import {
   attentionButtonStyle,
   buttonStyle,
@@ -53,7 +54,6 @@ import { intradaySettingsForExchange, onIntradayViewSettingsChanged } from '@/fe
 import {
   DEFAULT_INTRADAY_SORT,
   INTRADAY_SCAN_LIMITS,
-  INTRADAY_SCAN_RULES,
   INTRADAY_SCAN_TIME_FRAMES,
   intradayBarText,
   intradayExchangesText,
@@ -394,23 +394,7 @@ export function IntradayScanPanel({
             ))}
           </div>
         ) : null}
-        <div style={checksStyle} role="group" aria-label="Rules">
-          {INTRADAY_SCAN_RULES.map((rule) => (
-            <label key={rule.id} style={checkStyle} title={rule.hint}>
-              <input
-                type="checkbox"
-                checked={settings.rules.includes(rule.id)}
-                disabled={busy}
-                onChange={(event) => change({
-                  rules: INTRADAY_SCAN_RULES.map(({ id }) => id).filter(
-                    (id) => (id === rule.id ? event.target.checked : settings.rules.includes(id)),
-                  ),
-                })}
-              />
-              {rule.label}
-            </label>
-          ))}
-        </div>
+        <IntradayRuleChoice label="Rules" chosen={settings.rules} disabled={busy} onChange={(rules) => change({ rules })} />
         {isLive ? (
           <>
             <div style={rowStyle}>
@@ -522,6 +506,9 @@ function summaryText(scan: IntradayScanStore, isLive: boolean, offsetOf: (exchan
     `${report.scanned.toLocaleString('en-US')} of ${count(report.targets, 'symbol', 'symbols')} scanned`,
   ];
   if (report.exchanges.length > 0) parts.push(intradayExchangesText(report.exchanges, offsetOf));
+  if (report.matchesLeftOut > 0) {
+    parts.push(`Only the newest matches are here, ${report.matchesLeftOut.toLocaleString('en-US')} older ones were left out. Choose fewer rules, or the newest bars only`);
+  }
   if (report.cancelled) parts.push('Stopped before the end, so symbols are missing');
   return `${parts.join('. ')}.`;
 }
