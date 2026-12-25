@@ -15,23 +15,12 @@ const TIMES: BrokerTimes = BrokerTimes {
     stop: Duration::from_secs(3),
 };
 
-/// The program of `examples/bad_broker.rs`. Cargo builds it for the tests.
-fn bad_program() -> PathBuf {
-    let tests = std::env::current_exe().unwrap();
-    let name = format!("bad_broker{}", std::env::consts::EXE_SUFFIX);
-    let program = tests
-        .ancestors()
-        .nth(2)
-        .unwrap()
-        .join("examples")
-        .join(name);
-    assert!(program.is_file(), "{} is missing", program.display());
-    program
-}
+/// The program of `tests/programs/bad_broker.rs`. Cargo builds it for the tests.
+const BAD_PROGRAM: &str = env!("CARGO_BIN_EXE_bad_broker");
 
 fn write_plugin(folder: &Path, mode: &str) {
     fs::create_dir_all(folder.join("more")).unwrap();
-    fs::copy(bad_program(), folder.join("bad.exe")).unwrap();
+    fs::copy(BAD_PROGRAM, folder.join("bad.exe")).unwrap();
     fs::write(folder.join("mode.txt"), mode).unwrap();
     fs::write(folder.join("more").join("help.txt"), "help").unwrap();
     fs::write(

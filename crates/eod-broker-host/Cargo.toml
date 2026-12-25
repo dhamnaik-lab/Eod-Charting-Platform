@@ -5,6 +5,13 @@ description = "Installs, approves, starts and stops broker plugins for the EOD C
 authors = ["EOD Charting Platform"]
 edition = "2021"
 
+# Only for the tests, which run it as a broker that breaks the rules. Cargo tells
+# them where it is. It is not built where this crate is used as a library.
+[[bin]]
+name = "bad_broker"
+path = "tests/programs/bad_broker.rs"
+test = false
+
 [dependencies]
 eod-plugin-sdk = { path = "../eod-plugin-sdk" }
 serde = { version = "1", features = ["derive"] }
