@@ -137,6 +137,15 @@
 - **Backup (in the worktree `.claude/worktrees/scanner-5a-fast-update-9d0a35/backups`):** `pre_opencode_changes_20261225_173938_scanner_5a_progress_and_times`.
 - **Remaining:** check 4 of the change record, a chart that stays smooth during a scan. The timing copy `tmp/fixtures/scanner-5a-timing` can be deleted when no more timing is wanted.
 
+## Smooth UI Phase 1: last leftover, dock favourite star — 25 December 2026 IST
+
+- **Resume point:** a check of the Smooth & Simple UI plan (21 December 2026) against `main @ ce793993` found Phase 1 steps 1.1–1.8 already done (Smooth UI steps 1–6, PR #310, PR #319/#320). One leftover from step 1.5 is fixed on the branch `feat/ui-polish-01-dock-favorite-star`, opened as a draft pull request, not merged.
+- **Changed:** the favourite toggle in the drawing dock's flyout menu shows a 13px monochrome SVG star (filled when the tool is a favourite) in place of the `★`/`☆` text glyphs. Colour, opacity, `aria-label`, `aria-pressed` and click behaviour are unchanged.
+- **Affected paths:** `src/components/ChartToolDock.tsx`, `HANDOFF.md`.
+- **Checks:** not run locally (no dependency install in the editing environment); GitHub Renderer CI runs typecheck, Vitest and the build on the pull request. No Rust change.
+- **Backup:** none needed; the change lives only on the branch and `main` is untouched.
+- **Remaining:** owner review of the draft pull request, merge on the owner's word, then a portable rebuild and a look at the star in the dock flyout in a light and a dark theme.
+
 ## Scanner: out-of-date adjusted prices no longer stop the fast scan — 25 December 2026 IST
 
 - **Resume point:** step 5a, first of two parts, on the branch `claude/scanner-5a-fast-update-9d0a35`, merged on `main @ f677aea9` ([PR #378](https://github.com/dhamnaik-lab/Eod-Charting-Platform/pull/378), 25 December 2026). Full details: [change record](docs/changes/2026-12-25_IST_SCN_OUT_OF_DATE_PRICES.md) and [plan](docs/plans/2026-12-24_IST_SCANNER_REMAINING_WORK_PLAN.md).
