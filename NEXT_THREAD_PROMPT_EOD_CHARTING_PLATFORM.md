@@ -2,8 +2,9 @@
 
 - **Completed:** [design](docs/plans/2026-12-24_IST_UNDO_REDO_DESIGN.md) approved; step 1, drawings ([change record](docs/changes/2026-12-24_IST_UNDO_REDO_STEP1_DRAWINGS.md)), and step 2, alerts that follow their drawings ([change record](docs/changes/2026-12-24_IST_UNDO_REDO_STEP2_ALERTS.md)), merged in [PR #361](https://github.com/dhamnaik-lab/Eod-Charting-Platform/pull/361); step 3, indicators ([change record](docs/changes/2026-12-24_IST_UNDO_REDO_STEP3_INDICATORS.md)), merged in [PR #363](https://github.com/dhamnaik-lab/Eod-Charting-Platform/pull/363). All 21 checks in the application pass, build `20261225.001259` ([results](docs/changes/2026-12-25_IST_UNDO_REDO_APP_TEST_RESULTS.md)).
 - **Running:** nothing.
-- **Completed:** a text can be typed on the chart again ([change record](docs/changes/2026-12-25_IST_TEXT_TOOL_FOCUS.md)), in [PR #364](https://github.com/dhamnaik-lab/Eod-Charting-Platform/pull/364), not merged when this was written and not tested in the application.
-- **Next:** merge PR #364, a rebuild by the owner, and its four checks. Nothing else for undo and redo.
+- **Completed:** a text can be typed on the chart again ([change record](docs/changes/2026-12-25_IST_TEXT_TOOL_FOCUS.md)), in [PR #364](https://github.com/dhamnaik-lab/Eod-Charting-Platform/pull/364), merged on `main @ dcb63197`, 25 December 2026. Three of its four checks in the application pass, build `20261225.085910`. The third passed in part: a changed text kept only its last typed letter.
+- **Completed:** the repair of that older fault, on the branch `claude/text-tool-checks-and-next-3c8e20`, not committed when this was written. Tests pass; not tested in the application.
+- **Next:** commit and merge on the owner's word, a rebuild by the owner, and check 3 of the change record again. Nothing else for undo and redo.
 
 ## Charts: Advanced Charting plan — 24 December 2026 IST
 
