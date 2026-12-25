@@ -855,7 +855,7 @@ pub fn parse_native_scan_request_v1(
     parse_native_scan_request(value, false, false, false)
 }
 
-pub(super) fn parse_native_numeric_history_request(
+pub(crate) fn parse_native_numeric_history_request(
     value: &Value,
 ) -> Result<NativeScanRequestV1, Vec<ValidationIssue>> {
     parse_native_scan_request(value, true, false, false)

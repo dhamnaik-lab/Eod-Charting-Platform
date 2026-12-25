@@ -26,9 +26,9 @@ use super::custom_signals::{self, CustomSignalBatch};
 use super::database_source::ReadOnlyDatabaseSource;
 use super::job::{
     clamp_worker_count, codes, events, resolve_targets, EventEmitter, EventSink, JobRejection,
-    NativeScanJobRegistry, ScanCancelAckV1, ScanCompleteEventV1, ScanCountsV1, ScanErrorEventV1,
-    ScanMatchBatchEventV1, ScanProgressEventV1, ScanStartAckV1, DEFAULT_EVENT_BATCH_SIZE,
-    DEFAULT_PROGRESS_INTERVAL_MS,
+    NativeScanJobRegistry, RunKind, ScanCancelAckV1, ScanCompleteEventV1, ScanCountsV1,
+    ScanErrorEventV1, ScanMatchBatchEventV1, ScanProgressEventV1, ScanStartAckV1,
+    DEFAULT_EVENT_BATCH_SIZE, DEFAULT_PROGRESS_INTERVAL_MS,
 };
 use super::scan::ScanExecutionOptions;
 use crate::database::database_use::acquire_use;
@@ -327,10 +327,13 @@ fn prepare_job(
     batch_size: usize,
     progress_interval_ms: u64,
 ) -> Result<PreparedJob, NativeScanCommandError> {
-    if state.registry.active_run_count() > 0 {
+    if let Some(running) = state.registry.running() {
         return Err(NativeScanCommandError::new(
             codes::RUN_ALREADY_ACTIVE,
-            "Another native scan run is already active.",
+            match running {
+                RunKind::Scan => "Another native scan run is already active.",
+                RunKind::Backtest => "A backtest is running.",
+            },
         ));
     }
 

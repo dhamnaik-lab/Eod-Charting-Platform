@@ -1,0 +1,339 @@
+//! Whether a request may run. A request that may not is refused with every reason, not only
+//! with the first, and nothing the window checked is trusted.
+
+use super::contract::{
+    BacktestRequestV1, RefusalV1, SignalSourceV1, TradeRulesV1, CONTRACT_VERSION,
+};
+use super::flags::SignalSource;
+use super::simulator::SimRules;
+use crate::database::intraday_scan_own_signals::OwnRule;
+use crate::native_scanner::ast::{
+    contains_pattern, evaluate_expression, parse_native_numeric_history_request,
+    parse_native_scan_request_v1, EvalValue, ExprV1, IndicatorNameV1, ValidationIssue,
+    MAX_EXPLICIT_TARGETS,
+};
+use crate::native_scanner::scan::ScanTarget;
+use chrono::NaiveDate;
+use serde_json::{json, Value};
+
+/// The most symbols of one run. It is the Scanner's limit.
+pub const MAX_TARGETS: usize = MAX_EXPLICIT_TARGETS;
+
+/// Stands on a run whose formula uses an RSI.
+pub const RSI_NOTE: &str = "The formula uses RSI with all its decimals. The chart shows and \
+     compares RSI rounded to 2 decimals. Close to a level, a signal can come a bar earlier or \
+     later than on the chart, or in only one of the two.";
+
+/// A request that was accepted.
+#[derive(Debug, Clone, PartialEq)]
+pub struct AdmittedRequest {
+    pub run_id: String,
+    pub targets: Vec<ScanTarget>,
+    pub from_date: Option<u32>,
+    pub to_date: Option<u32>,
+    pub entry: SignalSource,
+    pub exit: Option<SignalSource>,
+    pub rules: SimRules,
+    /// What to know about the numbers of the run.
+    pub notes: Vec<String>,
+}
+
+/// Collects the reasons.
+#[derive(Default)]
+struct Refusals(Vec<RefusalV1>);
+
+impl Refusals {
+    fn add(&mut self, field: impl Into<String>, code: &str, message: impl Into<String>) {
+        self.0.push(RefusalV1 {
+            field: field.into(),
+            code: code.to_string(),
+            message: message.into(),
+        });
+    }
+
+    /// Takes over what the Scanner's validator says, with the field named as it is here. It
+    /// names no field when a part is missing.
+    fn add_issues(&mut self, issues: Vec<ValidationIssue>, theirs: &str, ours: &str) {
+        for issue in issues {
+            if issue.path.starts_with(theirs) {
+                let message = issue.message.replace(theirs, ours);
+                self.add(issue.path.replacen(theirs, ours, 1), &issue.code, message);
+            } else {
+                self.add(ours, &issue.code, format!("{ours} is not complete."));
+            }
+        }
+    }
+}
+
+/// Reads a request as it was sent and decides on it.
+pub fn admit_value(value: Value) -> Result<AdmittedRequest, Vec<RefusalV1>> {
+    let version = value.get("version").and_then(Value::as_u64);
+    match serde_json::from_value::<BacktestRequestV1>(value) {
+        Ok(request) => admit(&request),
+        Err(error) => {
+            let mut refusals = Refusals::default();
+            if version != Some(CONTRACT_VERSION.into()) {
+                refuse_version(&mut refusals);
+            }
+            refusals.add(
+                "request",
+                "unreadable-request",
+                format!("The request cannot be read: {error}."),
+            );
+            Err(refusals.0)
+        }
+    }
+}
+
+/// Decides on a request: its checked form, or every reason against it.
+pub fn admit(request: &BacktestRequestV1) -> Result<AdmittedRequest, Vec<RefusalV1>> {
+    let mut refusals = Refusals::default();
+    if request.version != CONTRACT_VERSION {
+        refuse_version(&mut refusals);
+    }
+    let targets = admit_targets(request, &mut refusals);
+    let entry = admit_source(&request.entry, "entry", &mut refusals);
+    let exit = request
+        .exit
+        .as_ref()
+        .map(|source| admit_source(source, "exit", &mut refusals));
+    let rules = admit_rules(&request.rules, &mut refusals);
+    admit_dates(request, &mut refusals);
+    // A source that is missing here has a reason above, so the request ends as refused.
+    match (entry, exit) {
+        (Some(entry), exit) if refusals.0.is_empty() => {
+            let exit = exit.flatten();
+            let notes = [Some(&entry), exit.as_ref()]
+                .into_iter()
+                .flatten()
+                .any(|source| uses_indicator(source, IndicatorNameV1::Rsi))
+                .then(|| RSI_NOTE.to_string());
+            Ok(AdmittedRequest {
+                run_id: request.run_id.clone(),
+                targets,
+                from_date: request.from_date,
+                to_date: request.to_date,
+                entry,
+                exit,
+                rules,
+                notes: notes.into_iter().collect(),
+            })
+        }
+        _ => Err(refusals.0),
+    }
+}
+
+fn refuse_version(refusals: &mut Refusals) {
+    refusals.add(
+        "version",
+        "unsupported-version",
+        format!("Only version {CONTRACT_VERSION} of a backtest request can be run."),
+    );
+}
+
+/// The Scanner's validator checks the run's id and the symbols, so a name that is admitted
+/// here is one its reader takes. This is the one of its validators that also takes a BSE
+/// symbol ending in `#`.
+fn admit_targets(request: &BacktestRequestV1, refusals: &mut Refusals) -> Vec<ScanTarget> {
+    let any_rule = json!({ "kind": "number", "value": 1 });
+    let scan = scan_request(&request.run_id, json!(request.targets), &any_rule);
+    match parse_native_numeric_history_request(&scan) {
+        Ok(scan) => scan
+            .universe
+            .targets
+            .into_iter()
+            .map(|(exchange, symbol)| ScanTarget { exchange, symbol })
+            .collect(),
+        Err(issues) => {
+            let (run_id, targets) = issues
+                .into_iter()
+                .partition(|issue| issue.path == "request.requestedRunId");
+            refusals.add_issues(run_id, "request.requestedRunId", "runId");
+            refusals.add_issues(targets, "request.universe.targets", "targets");
+            Vec::new()
+        }
+    }
+}
+
+/// A request to scan these symbols with one rule, as the Scanner's validators read it.
+fn scan_request(run_id: &str, targets: Value, expression: &Value) -> Value {
+    json!({
+        "schemaVersion": 1,
+        "requestedRunId": run_id,
+        "universe": { "source": "explicitTargets", "targets": targets },
+        "evaluation": { "evaluateHistory": false, "priceBasis": "raw" },
+        "rules": [{ "id": "backtest", "expression": expression }],
+    })
+}
+
+fn admit_source(
+    source: &SignalSourceV1,
+    field: &str,
+    refusals: &mut Refusals,
+) -> Option<SignalSource> {
+    match source {
+        SignalSourceV1::SignalRule { rule } => {
+            let checked = serde_json::from_value::<OwnRule>(rule.clone())
+                .map_err(|error| {
+                    format!(
+                        "The signal rule compares something a backtest cannot calculate: {error}."
+                    )
+                })
+                .and_then(|rule| rule.check().map(|()| rule));
+            match checked {
+                Ok(rule) => Some(SignalSource::Rule(rule)),
+                Err(reason) => {
+                    refusals.add(format!("{field}.rule"), "unsupported-signal-rule", reason);
+                    None
+                }
+            }
+        }
+        SignalSourceV1::Expression { expression } => {
+            admit_expression(expression, &format!("{field}.expression"), refusals)
+                .map(SignalSource::Expression)
+        }
+        SignalSourceV1::Pattern { id } => {
+            refusals.add(
+                format!("{field}.id"),
+                "pattern-not-supported",
+                format!("A strategy cannot use a pattern yet (\"{id}\")."),
+            );
+            None
+        }
+    }
+}
+
+fn admit_expression(value: &Value, field: &str, refusals: &mut Refusals) -> Option<ExprV1> {
+    let any_symbol = json!([{ "exchange": "NSE", "symbol": "ANY" }]);
+    let scan = scan_request("backtest", any_symbol, value);
+    let expression = match parse_native_scan_request_v1(&scan) {
+        Ok(mut scan) => scan.rules.remove(0).expression,
+        Err(issues) => {
+            refusals.add_issues(issues, "request.rules[0].expression", field);
+            return None;
+        }
+    };
+    let before = refusals.0.len();
+    if names_indicator(&expression, IndicatorNameV1::Atr) {
+        refusals.add(
+            field,
+            "atr-not-supported",
+            "A strategy cannot use ATR yet: the engine's ATR is a plain average, and it is not \
+             proven to be the number the chart shows.",
+        );
+    }
+    if contains_pattern(&expression) {
+        refusals.add(
+            field,
+            "pattern-not-supported",
+            "A strategy cannot use a pattern yet.",
+        );
+        return None;
+    }
+    // Without bars the evaluator still says which kind of value the formula gives.
+    match evaluate_expression(&expression, &[]) {
+        Ok(EvalValue::Boolean(_)) => {}
+        Ok(EvalValue::Numeric(_)) => refusals.add(
+            field,
+            "not-a-condition",
+            "The formula gives a number. A strategy needs one that gives a yes or a no.",
+        ),
+        Err(reason) => refusals.add(field, "cannot-be-calculated", reason),
+    }
+    (refusals.0.len() == before).then_some(expression)
+}
+
+fn admit_rules(rules: &TradeRulesV1, refusals: &mut Refusals) -> SimRules {
+    // 100% below the entry is a price of nothing, so such a stop would never be reached.
+    if rules
+        .stop_loss_pct
+        .is_some_and(|stop| !(stop > 0.0 && stop < 100.0))
+    {
+        refusals.add(
+            "rules.stopLossPct",
+            "out-of-range",
+            "The stop must be above 0% and below 100%.",
+        );
+    }
+    let above_zero = |value: f64| value.is_finite() && value > 0.0;
+    if rules.target_pct.is_some_and(|target| !above_zero(target)) {
+        refusals.add(
+            "rules.targetPct",
+            "out-of-range",
+            "The target must be above 0%.",
+        );
+    }
+    if rules.max_holding_bars == Some(0) {
+        refusals.add(
+            "rules.maxHoldingBars",
+            "out-of-range",
+            "The maximum number of bars must be 1 or more.",
+        );
+    }
+    if !(0.0..100.0).contains(&rules.cost_pct_per_side) {
+        refusals.add(
+            "rules.costPctPerSide",
+            "out-of-range",
+            "The cost must be 0% or more, and below 100%.",
+        );
+    }
+    if !above_zero(rules.trade_amount) {
+        refusals.add(
+            "rules.tradeAmount",
+            "out-of-range",
+            "The amount for each trade must be above 0.",
+        );
+    }
+    SimRules {
+        stop_loss_pct: rules.stop_loss_pct,
+        target_pct: rules.target_pct,
+        max_holding_bars: rules.max_holding_bars,
+        cost_pct_per_side: rules.cost_pct_per_side,
+        trade_amount: rules.trade_amount,
+    }
+}
+
+fn admit_dates(request: &BacktestRequestV1, refusals: &mut Refusals) {
+    for (field, date) in [("fromDate", request.from_date), ("toDate", request.to_date)] {
+        if date.is_some_and(|date| calendar_date(date).is_none()) {
+            refusals.add(field, "not-a-date", "This is not a date of the calendar.");
+        }
+    }
+    if let (Some(from), Some(to)) = (request.from_date, request.to_date) {
+        if from > to {
+            refusals.add(
+                "fromDate",
+                "start-after-end",
+                "The start date is after the end date.",
+            );
+        }
+    }
+}
+
+/// The date of a `YYYYMMDD` number between 1900 and 2100.
+pub(super) fn calendar_date(date: u32) -> Option<NaiveDate> {
+    let year = i32::try_from(date / 10_000).ok()?;
+    (1900..=2100)
+        .contains(&year)
+        .then(|| NaiveDate::from_ymd_opt(year, date / 100 % 100, date % 100))
+        .flatten()
+}
+
+fn uses_indicator(source: &SignalSource, name: IndicatorNameV1) -> bool {
+    matches!(source, SignalSource::Expression(expression) if names_indicator(expression, name))
+}
+
+fn names_indicator(expression: &ExprV1, wanted: IndicatorNameV1) -> bool {
+    match expression {
+        ExprV1::Indicator { name, input, .. } => {
+            *name == wanted
+                || input
+                    .as_deref()
+                    .is_some_and(|input| names_indicator(input, wanted))
+        }
+        ExprV1::Binary { left, right, .. } | ExprV1::Cross { left, right, .. } => {
+            names_indicator(left, wanted) || names_indicator(right, wanted)
+        }
+        ExprV1::Number { .. } | ExprV1::Field { .. } | ExprV1::Pattern { .. } => false,
+    }
+}

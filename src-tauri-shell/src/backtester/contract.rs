@@ -1,0 +1,409 @@
+//! What crosses between the window and the engine: the request and the answers, version 1.
+//!
+//! A request carries everything a run needs, so the same request on the same database
+//! always gives the same answer. Dates are whole numbers, `YYYYMMDD`.
+
+use serde::{Deserialize, Serialize};
+use serde_json::Value;
+
+pub const CONTRACT_VERSION: u32 = 1;
+
+/// Stands on every result. The adjusted prices leave dividends out.
+pub const ADJUSTED_PRICE_LABEL: &str =
+    "Adjusted prices (Split + Bonus + Demerger + Rights). Price return, dividends not included.";
+/// Stands on the result of a symbol whose daily bars are built from its intraday data. Those
+/// are never adjusted.
+pub const BUILT_PRICE_LABEL: &str =
+    "Daily bars built from intraday data, not adjusted. Price return, dividends not included.";
+/// Stands on what counts symbols of both kinds together.
+pub const MIXED_PRICE_LABEL: &str =
+    "Adjusted prices (Split + Bonus + Demerger + Rights), and for some symbols daily bars built \
+     from intraday data, not adjusted. Price return, dividends not included.";
+/// Stands where the rates would be when there are fewer than 30 closed trades.
+pub const TOO_FEW_TO_JUDGE: &str = "too few to judge";
+
+/// Names of the events.
+pub mod events {
+    pub const PROGRESS: &str = "backtest:progress";
+    pub const SYMBOL: &str = "backtest:symbol";
+    pub const COMPLETE: &str = "backtest:complete";
+    pub const ERROR: &str = "backtest:error";
+}
+
+/// Codes of the errors.
+pub mod codes {
+    pub const REFUSED: &str = "backtest-refused";
+    pub const BACKTEST_RUNNING: &str = "backtest-already-running";
+    pub const SCAN_RUNNING: &str = "backtest-scan-running";
+    pub const DATABASE_UNAVAILABLE: &str = "backtest-database-unavailable";
+    pub const DATABASE_CHANGED: &str = "backtest-database-changed";
+    pub const RUN_NOT_FOUND: &str = "backtest-run-not-found";
+    pub const FAILED: &str = "backtest-failed";
+}
+
+// --- The request -------------------------------------------------------------------------
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct BacktestRequestV1 {
+    pub version: u32,
+    pub run_id: String,
+    /// In the order to report them.
+    pub targets: Vec<TargetV1>,
+    /// Entries come from this date on. The bars before it only warm the indicators up.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub from_date: Option<u32>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub to_date: Option<u32>,
+    pub entry: SignalSourceV1,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub exit: Option<SignalSourceV1>,
+    pub rules: TradeRulesV1,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct TargetV1 {
+    pub exchange: String,
+    pub symbol: String,
+}
+
+/// Where the entries or the exits come from. What is inside is read by `admission`, so that
+/// a request is refused with every reason and not only with the first.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(tag = "kind", rename_all = "camelCase", deny_unknown_fields)]
+pub enum SignalSourceV1 {
+    /// One of the user's own signal rules, as the Scanner sends it for an intraday scan:
+    /// prices, fixed numbers, EMA, SMA and RSI.
+    SignalRule { rule: Value },
+    /// A condition as the Scanner sends it.
+    Expression { expression: Value },
+    /// A chart or candlestick pattern. Phase B4.
+    Pattern { id: String },
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct TradeRulesV1 {
+    /// Percent below the price of the entry.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub stop_loss_pct: Option<f64>,
+    /// Percent above the price of the entry.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub target_pct: Option<f64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub max_holding_bars: Option<u32>,
+    /// 0.10 means 0.10%.
+    pub cost_pct_per_side: f64,
+    /// The same amount for each trade.
+    pub trade_amount: f64,
+}
+
+/// One reason a request is refused for, and the field it is about.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct RefusalV1 {
+    pub field: String,
+    pub code: String,
+    pub message: String,
+}
+
+// --- The answers -------------------------------------------------------------------------
+
+/// Why a command did not do what it was asked.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct BacktestErrorV1 {
+    pub code: String,
+    pub message: String,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub refusals: Vec<RefusalV1>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct BacktestStartedV1 {
+    pub version: u32,
+    pub run_id: String,
+    pub database_identity: String,
+    pub total_symbols: usize,
+    pub worker_count: usize,
+    /// What to know about the numbers of this run.
+    pub notes: Vec<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct BacktestCancelledV1 {
+    pub run_id: String,
+    pub cancel_requested: bool,
+    /// Whether the kept trades of the run were let go.
+    pub discarded: bool,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct BacktestCapabilitiesV1 {
+    pub version: u32,
+    pub max_targets: usize,
+    pub max_bars: usize,
+    pub max_kept_trades: usize,
+    pub max_page_size: usize,
+    pub min_trades_for_rates: u32,
+    pub worker_count: usize,
+    /// The sources a strategy can use now.
+    pub signal_sources: Vec<String>,
+    /// What is running: `backtest`, `scan`, or nothing.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub running: Option<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct FiguresV1 {
+    pub closed_trades: u64,
+    pub open_at_end: u64,
+    pub wins: u64,
+    pub losses: u64,
+    /// Neither a win nor a loss.
+    pub unchanged: u64,
+    pub entries_without_range: u64,
+    pub signals_on_last_bar: u64,
+    pub signals_while_in_position: u64,
+    /// Exits that had to wait because nothing could be sold, and the bars they waited in all.
+    /// One that still waits on the last bar counts too.
+    pub exits_that_waited: u64,
+    pub waited_bars: u64,
+    pub total_profit: f64,
+    pub average_bars_held: Option<f64>,
+    pub bars_in_position_pct: Option<f64>,
+    /// From 30 closed trades on.
+    pub rates: Option<RatesV1>,
+    /// Says why there are no rates.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub note: Option<String>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct RatesV1 {
+    pub win_rate_pct: f64,
+    /// The 95% range of the win rate.
+    pub win_rate_low_pct: f64,
+    pub win_rate_high_pct: f64,
+    pub average_win_pct: Option<f64>,
+    pub average_loss_pct: Option<f64>,
+    pub expectancy_pct: f64,
+    /// How far the running profit fell from its highest point, on the fixed amount.
+    pub largest_fall: f64,
+}
+
+/// The same symbol, bought at the first possible entry and held to the last bar, after the
+/// same costs.
+#[derive(Debug, Clone, Copy, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct BuyAndHoldV1 {
+    pub entry_date: u32,
+    pub entry_price: f64,
+    pub last_date: u32,
+    pub last_close: f64,
+    pub return_pct: f64,
+    pub profit: f64,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub enum SymbolStatusV1 {
+    Tested,
+    /// Nothing to test: no bars, or none in the test period.
+    NoBars,
+    /// Not tested, because a bar is wrong or the bars cannot be read. The message says why,
+    /// and for a wrong bar it names the date.
+    Refused,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SymbolResultV1 {
+    pub exchange: String,
+    pub symbol: String,
+    pub status: SymbolStatusV1,
+    /// Why there is no result, or what is missing beside it.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub message: Option<String>,
+    pub price_label: String,
+    /// The daily bars are the ones built from intraday data. They are not adjusted.
+    pub built_bars: bool,
+    /// There are older bars than the 5,000 that were read.
+    pub cut: bool,
+    /// The first and the last bar that was read.
+    pub first_date: Option<u32>,
+    pub last_date: Option<u32>,
+    /// The bars from the start date on.
+    pub test_bars: usize,
+    pub trade_count: usize,
+    /// Trades with a dividend while they were held. It is not in their return.
+    pub trades_with_dividend: usize,
+    pub figures: Option<FiguresV1>,
+    pub buy_and_hold: Option<BuyAndHoldV1>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct BacktestProgressEventV1 {
+    pub version: u32,
+    pub run_id: String,
+    pub sequence: u64,
+    pub database_identity: String,
+    pub completed: usize,
+    pub total: usize,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct BacktestSymbolEventV1 {
+    pub version: u32,
+    pub run_id: String,
+    pub sequence: u64,
+    pub database_identity: String,
+    /// The place of the symbol in the request.
+    pub index: usize,
+    pub result: SymbolResultV1,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SymbolCountsV1 {
+    pub requested: usize,
+    pub tested: usize,
+    pub no_bars: usize,
+    pub refused: usize,
+}
+
+/// The end of a run. When it was cancelled, the figures are those of the symbols that were
+/// finished, and they are no result of the run.
+#[derive(Debug, Clone, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct BacktestCompleteEventV1 {
+    pub version: u32,
+    pub run_id: String,
+    pub sequence: u64,
+    pub database_identity: String,
+    pub cancelled: bool,
+    pub duration_ms: u64,
+    pub workers_used: usize,
+    pub price_label: String,
+    pub notes: Vec<String>,
+    pub symbols: SymbolCountsV1,
+    pub figures: FiguresV1,
+    pub trades_with_dividend: usize,
+    /// Symbols whose adjusted prices were calculated from the raw prices, because their
+    /// adjusted file was missing, out of date or damaged. The prices are the same.
+    pub calculated_symbols: Vec<TargetV1>,
+    /// Symbols on daily bars built from intraday data. Those are not adjusted.
+    pub built_symbols: Vec<TargetV1>,
+    pub symbols_without_bars: Vec<TargetV1>,
+    /// Symbols with older bars than the 5,000 that were read.
+    pub cut_symbols: Vec<TargetV1>,
+    pub trade_count: usize,
+    pub kept_trades: usize,
+    /// The list of trades was cut at its limit. The figures count every trade.
+    pub trades_cut: bool,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct BacktestErrorEventV1 {
+    pub version: u32,
+    pub run_id: String,
+    pub sequence: u64,
+    pub database_identity: String,
+    pub code: String,
+    pub message: String,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum ExitReasonV1 {
+    Signal,
+    Time,
+    Stop,
+    StopGap,
+    Target,
+    TargetGap,
+    OpenAtEnd,
+}
+
+/// Which price of the raw bar stands beside an exit.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub enum RawPriceOfV1 {
+    Open,
+    Close,
+}
+
+/// Prices are on the basis of the result's label, but for the two raw ones. Those are the
+/// prices as they were traded on that day. They are there to look at and take no part in
+/// any calculation.
+#[derive(Debug, Clone, Copy, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct TradeV1 {
+    pub signal_date: u32,
+    pub entry_date: u32,
+    pub entry_price: f64,
+    /// The raw open of the entry date. `None` when there is no raw bar of that date.
+    pub entry_raw_price: Option<f64>,
+    pub exit_signal_date: Option<u32>,
+    /// For a trade that is still open, the last date and the last close.
+    pub exit_date: u32,
+    pub exit_price: f64,
+    /// The raw open of the exit date for an exit at the open, and the raw close otherwise:
+    /// a price inside the bar has no raw price of its own.
+    pub exit_raw_price: Option<f64>,
+    pub exit_raw_price_of: RawPriceOfV1,
+    pub reason: ExitReasonV1,
+    pub bars_held: u32,
+    pub waited_bars: u32,
+    /// `None` while the trade is still open.
+    pub return_pct: Option<f64>,
+    pub profit: Option<f64>,
+    /// A dividend was paid during this trade and is not in the return.
+    pub dividend_during_trade: bool,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct TradePageRequestV1 {
+    pub run_id: String,
+    /// The trades of one symbol. Without it, those of the whole run in the order of its list.
+    #[serde(default)]
+    pub target: Option<TargetV1>,
+    pub offset: usize,
+    pub limit: usize,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct TradeRowV1 {
+    pub exchange: String,
+    pub symbol: String,
+    /// The prices are those of daily bars built from intraday data, not adjusted ones.
+    pub built_bars: bool,
+    #[serde(flatten)]
+    pub trade: TradeV1,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct TradePageV1 {
+    pub run_id: String,
+    pub price_label: String,
+    /// The kept trades that fit the question, on all pages.
+    pub total: usize,
+    pub offset: usize,
+    pub trades: Vec<TradeRowV1>,
+    /// The list was cut at its limit, so it does not hold every trade of the run.
+    pub trades_cut: bool,
+    /// The run was cancelled, so it does not hold every symbol.
+    pub cancelled: bool,
+}
