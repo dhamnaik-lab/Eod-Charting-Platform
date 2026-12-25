@@ -1,6 +1,6 @@
 # Broker section and broker plugins · design · 25 December 2026 IST
 
-**Status:** approved by the owner on 25 December 2026, with the five recommendations of section 16. Step 1 is merged in [PR #368](https://github.com/dhamnaik-lab/Eod-Charting-Platform/pull/368) and passes its checks in the application ([change record](../changes/2026-12-25_IST_BUILTIN_SCANNER_GANN_AND_CORE_BOUNDARY.md)). Step 2 is written and not merged ([change record](../changes/2026-12-25_IST_BROKER_PLUGIN_SYSTEM.md)); its app side is in `crates/eod-broker-host`, not in `src-tauri-shell`.
+**Status:** approved by the owner on 25 December 2026, with the five recommendations of section 16. Step 1 is merged in [PR #368](https://github.com/dhamnaik-lab/Eod-Charting-Platform/pull/368) and passes its checks in the application ([change record](../changes/2026-12-25_IST_BUILTIN_SCANNER_GANN_AND_CORE_BOUNDARY.md)). Step 2 is in [PR #377](https://github.com/dhamnaik-lab/Eod-Charting-Platform/pull/377), not merged when this was written ([change record](../changes/2026-12-25_IST_BROKER_PLUGIN_SYSTEM.md)); its app side is in `crates/eod-broker-host`, not in `src-tauri-shell`.
 **Baseline:** the code was read at `main @ dcb63197` (PR #364). DhamTaHub-X was read at `4d21049` and was not changed.
 **Project path:** `E:\TA Projects\EOD Charting Platform`.
 

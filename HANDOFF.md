@@ -38,12 +38,12 @@
 
 ## Broker section: step 2, broker plugins and a sample broker — 25 December 2026 IST
 
-- **Resume point:** step 2 of the [design](docs/plans/2026-12-25_IST_BROKER_SECTION_DESIGN.md) is written on the branch `claude/broker-step2-plugin-system`, from `main @ d01edd54`, not committed when this was written. The same branch holds the application results of step 1. Full details: [change record](docs/changes/2026-12-25_IST_BROKER_PLUGIN_SYSTEM.md).
+- **Resume point:** step 2 of the [design](docs/plans/2026-12-25_IST_BROKER_SECTION_DESIGN.md) is written on the branch `claude/broker-step2-plugin-system`, in [PR #377](https://github.com/dhamnaik-lab/Eod-Charting-Platform/pull/377), not merged when this was written. The same branch holds the application results of step 1. Full details: [change record](docs/changes/2026-12-25_IST_BROKER_PLUGIN_SYSTEM.md).
 - **Changed:** broker plugins can be installed, approved by the fingerprint of their files, switched, started, stopped and removed. A sample broker has made-up prices. Nothing in the app uses it yet, and there is no message for an order.
 - **Affected paths:** new `crates/eod-plugin-sdk/src/broker.rs`, `crates/eod-broker-host/`, `broker-plugins/sample-broker/` and `scripts/Build-EOD-BrokerPlugin.ps1`; `.github/workflows/rust-cargo-ci.yml` and `rustfmt-ci.yml`.
 - **Checks:** 12 contract tests, 13 host tests and 5 tests with the sample broker PASS on Windows; Rustfmt PASS; the desktop shell compiles. Not run on GitHub yet.
 - **Backup (in this worktree's `backups`):** `pre_opencode_changes_20261225_170001_broker_step2_plugin_system`.
-- **Remaining:** a commit and a pull request on the owner's word. No rebuild is needed. Then step 3, **Settings > Brokers** with the login, on the owner's word.
+- **Remaining:** the checks of PR #377, and the merge on the owner's word. No rebuild is needed. Then step 3, **Settings > Brokers** with the login, on the owner's word.
 
 ## Broker section: step 1, Scanner and Gann built in — 25 December 2026 IST
 

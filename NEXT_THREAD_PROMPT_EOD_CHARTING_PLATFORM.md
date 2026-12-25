@@ -14,7 +14,7 @@
 - **Completed:** [design](docs/plans/2026-12-25_IST_BROKER_SECTION_DESIGN.md) approved. Step 1, Scanner and Gann built in and the core free of the India plugins ([change record](docs/changes/2026-12-25_IST_BUILTIN_SCANNER_GANN_AND_CORE_BOUNDARY.md)), on the branch `claude/review-discussion-3b46c7`, in [PR #368](https://github.com/dhamnaik-lab/Eod-Charting-Platform/pull/368), merged on `main @ 4b8f79e2`. All five checks in the application pass, build `20261225.140106`.
 - **Running:** nothing.
 - **Next:**
-  1. A pull request for step 2 on the owner's word: broker plugins and a sample broker with made-up prices, written on the branch `claude/broker-step2-plugin-system` ([change record](docs/changes/2026-12-25_IST_BROKER_PLUGIN_SYSTEM.md)).
+  1. The checks and the merge of [PR #377](https://github.com/dhamnaik-lab/Eod-Charting-Platform/pull/377), step 2, on the owner's word: broker plugins and a sample broker with made-up prices, written on the branch `claude/broker-step2-plugin-system` ([change record](docs/changes/2026-12-25_IST_BROKER_PLUGIN_SYSTEM.md)).
   2. Step 3 on the owner's word: **Settings > Brokers**, the login form and the encrypted login.
 
 ## Scanner: candle and signal rules on intraday bars (part 7c) — 25 December 2026 IST

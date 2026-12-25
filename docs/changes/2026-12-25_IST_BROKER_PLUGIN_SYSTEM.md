@@ -1,6 +1,6 @@
 # Broker plugins: install, approve, start and stop, with a sample broker — 25 December 2026 IST
 
-Step 2 of the [Broker design](../plans/2026-12-25_IST_BROKER_SECTION_DESIGN.md), on the owner's word. On the branch `claude/broker-step2-plugin-system`, from `main @ d01edd54`, not committed when this was written. Rust only.
+Step 2 of the [Broker design](../plans/2026-12-25_IST_BROKER_SECTION_DESIGN.md), on the owner's word. On the branch `claude/broker-step2-plugin-system`, in [PR #377](https://github.com/dhamnaik-lab/Eod-Charting-Platform/pull/377), not merged when this was written. Rust only.
 
 **Nothing in the app uses it yet.** There is no new screen, no menu and no command. The page **Settings > Brokers** is step 3. No real broker is connected.
 
