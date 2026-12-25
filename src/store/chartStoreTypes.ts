@@ -233,6 +233,8 @@ export interface ChartStoreState {
   loadOlderIntradayBars: (tabId: string) => Promise<void>;
   /** IEOD-01 I6: drops loaded intraday bars so open intraday charts read again, after an import. */
   reloadIntradayCharts: () => void;
+  /** UX-02: open intraday charts take in the newest bars and keep their place, zoom and older bars. */
+  refreshIntradayCharts: () => void;
   setChartType: (chartType: ChartType) => void;
   setRenkoBrickSize: (size: number) => void;
   setRenkoSettings: (settings: Partial<RenkoSettings>) => void;

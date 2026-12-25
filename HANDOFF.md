@@ -11,6 +11,15 @@
 - **Backups (in the worktree `.claude/worktrees/eod-charting-review-a3a4ec/backups`):** `pre_opencode_changes_20261225_205748_backtester_plan_links` and `pre_opencode_changes_20261225_210401_backtester_decisions_d1_d8`.
 - **Remaining:** phase B1, the engine in Rust, as a task of its own on a new branch from `main`, with the task prompt of section 0 of the plan. Each phase begins only on the owner's word. D9, the order in which further indicators are added to the engine, is needed before phase B7.
 
+## Intraday charts: a live save keeps the chart in place (UX-02) — 25 December 2026 IST
+
+- **Resume point:** on the branch `claude/live-save-keeps-view`, on top of `claude/intraday-day-change` (PR #388, to be merged first), as a draft pull request, not merged when this was written. Full details: [change record](docs/changes/2026-12-25_IST_LIVE_SAVE_KEEPS_VIEW.md).
+- **Changed:** a save of the live feed or of a replay joins the newest bars to the open intraday charts. They keep their zoom, place, older bars and selected drawing. An import still has every chart read again.
+- **Affected paths:** `src/features/charts/chartIntradayBarsService.ts`, `chartInstrumentHydrationService.ts` and `openIntradayMatch.ts`, `src/features/intraday/intradayImportEvents.ts` and `liveFeed.ts`, `src/store/chartStore.ts`.
+- **Checks:** left to the Renderer CI of the pull request. No Rust changed. Not tested in the application.
+- **Backup:** none under `backups/`; written in a fresh clone.
+- **Remaining:** the owner's rebuild and the seven Windows checks of the change record. Scanner step 9b, the chart that moves with the ticks, is still open.
+
 ## Intraday charts: the change of the day (UX-01) — 25 December 2026 IST
 
 - **Resume point:** on the branch `claude/intraday-day-change`, from `main @ 0ecdf1f8`, as a draft pull request, not merged when this was written. Full details: [change record](docs/changes/2026-12-25_IST_INTRADAY_DAY_CHANGE.md).

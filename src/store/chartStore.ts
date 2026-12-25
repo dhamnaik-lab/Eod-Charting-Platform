@@ -625,6 +625,7 @@ export const useChartStore = create<ChartStoreState>((set, get, store) => {
   ensureIntradayDailyCloses: chartIntraday.ensureIntradayDailyCloses,
   loadOlderIntradayBars: chartIntraday.loadOlderIntradayBars,
   reloadIntradayCharts: chartIntraday.reloadIntradayCharts,
+  refreshIntradayCharts: chartIntraday.refreshIntradayCharts,
   setChartType: (chartType) => {
     try {
       set((state) => ({
@@ -911,9 +912,11 @@ useChartStore.subscribe((state, previousState) => {
 
 // IEOD-01 I6: after an intraday import, open intraday charts read their bars
 // again, and the symbol list and the daily charts pick up what is new.
-onIntradayImported(() => {
+onIntradayImported(({ newestTicksOnly }) => {
   const state = useChartStore.getState();
-  state.reloadIntradayCharts();
+  // UX-02: a feed that saved its newest ticks does not move a chart.
+  if (newestTicksOnly) state.refreshIntradayCharts();
+  else state.reloadIntradayCharts();
   // A symbol without a daily file of its own has its daily bars built from the import.
   reloadDailyChartData();
   // The side panel's symbol list was read before the import: a new symbol, or

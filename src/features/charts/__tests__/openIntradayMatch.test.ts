@@ -138,6 +138,32 @@ describe('a match of the intraday scan on the chart', () => {
     }
   });
 
+  it.each([400, 995])('stays on bar %s while a feed adds its newest ticks', async (bar) => {
+    await show(match('ABC', '5m', bar));
+    const at = () => active().displayBars.findIndex((item) => item.timestamp === DAY + bar * 5 * 60_000);
+    for (const more of [10, 70, 200]) {
+      storedBars = BARS + more;
+      notifyIntradayImported({ newestTicksOnly: true });
+      await settle();
+      expect(active().displayBars).toHaveLength(BARS + more);
+      expect(at()).toBe(bar);
+      expect(active().viewport.startIndex).toBeLessThan(bar);
+      expect(active().viewport.endIndex).toBeGreaterThan(bar);
+    }
+    expect(middle()).toBe(bar);
+  });
+
+  it('stays where the user moved it while a feed adds its newest ticks', async () => {
+    await show(match('ABC', '5m', 400));
+    useChartStore.getState().scrollToViewportStart(700);
+    const { viewport } = active();
+    storedBars = BARS + 10;
+    notifyIntradayImported({ newestTicksOnly: true });
+    await settle();
+    expect(active().displayBars).toHaveLength(BARS + 10);
+    expect(active().viewport).toEqual(viewport);
+  });
+
   it('leaves the chart alone once the user has moved it', async () => {
     await show(match('ABC', '5m', 400));
     useChartStore.getState().scrollToViewportStart(700);

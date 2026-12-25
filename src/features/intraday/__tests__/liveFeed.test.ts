@@ -102,4 +102,19 @@ describe('charts while a feed runs', () => {
     expect(read).toHaveBeenCalledTimes(3);
     forget();
   });
+
+  it('charts keep their place, unless ticks of an earlier feed were saved too (UX-02)', () => {
+    const heard: boolean[] = [];
+    const forget = onIntradayImported(({ newestTicksOnly }) => { heard.push(newestTicksOnly); });
+    let send: (status: LiveFeedStatus) => void = () => {};
+    reloadChartsWhenLiveTicksAreSaved({ onLiveFeedStatus: (callback) => { send = callback; return () => {}; } });
+    send({ ...STATUS, saves: 1 });
+    send({ ...STATUS, saves: 2, tradesRecovered: 40 });
+    send({ ...STATUS, saves: 3, tradesRecovered: 40 });
+    // The next feed counts from zero.
+    send({ ...STATUS, saves: 1, tradesRecovered: 0 });
+    send({ ...STATUS, saves: 2, tradesRecovered: 40 });
+    expect(heard).toEqual([true, false, true, true, false]);
+    forget();
+  });
 });
