@@ -1,9 +1,10 @@
 //! What the page Settings > Brokers does: the list, adding, the switches,
-//! removing, and the login.
+//! removing, the login, and the connection for live prices.
 //!
-//! A broker's program runs only while the user logs in or out, one at a time.
-//! It ends when the login is over, when the user gives up, and when its
-//! switch, the section or the app is closed. Nothing here starts by itself.
+//! A broker's program runs while the user logs in or out, and while the
+//! broker is connected for live prices: one program of a broker at a time. It
+//! ends when the login is over or the user disconnects, and when its switch,
+//! the section or the app is closed. Nothing here starts by itself.
 //!
 //! What the user types and what a broker keeps goes to that broker's program
 //! and, encrypted, to its own file. It is never in an answer or an error: a
@@ -16,12 +17,18 @@ use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::{Duration, Instant};
 
 use eod_plugin_sdk::broker::{
-    is_broker_id, shown_text, BrokerLoginFieldV1, BrokerManifestV1, BrokerMessageV1,
+    is_broker_id, shown_text, BrokerLoginFieldV1, BrokerManifestV1, BrokerMessageV1, BrokerOfferV1,
     BrokerSecretV1, BrokerValuesV1, HostMessageV1,
 };
+use eod_plugin_sdk::live_feed::LiveSymbolV1;
 use serde::Serialize;
 
 use crate::browser::{login_page_host, BrowserReturn};
+use crate::feed::{
+    BrokerFeed, BrokerFeedHandle, BrokerFeedParts, BrokerFeedStatus, BrokerWire, FeedTimes,
+};
+use crate::hidden::Hidden;
+use crate::live::{BrokerWatchlist, LiveChoices};
 use crate::logins::{BrokerLoginKept, LoginStore};
 use crate::package::BrokerPackage;
 use crate::process::{BrokerEvent, BrokerProcess, BrokerTimes, LOOK_AGAIN};
@@ -29,10 +36,11 @@ use crate::store::{BrokerStore, InstalledBroker};
 
 const OVER: &str = "This login is over. Choose Log in again.";
 const STOPPED: &str = "The login was stopped.";
+const NOT_INSTALLED: &str = "This broker is not installed.";
 /// Messages of a broker for the user, for each step of a login.
 const MAX_NOTES: usize = 5;
-/// Shorter ones are in half of all words, and would only spoil a text.
-const SHORTEST_HIDDEN: usize = 3;
+/// How much longer than a program's own end a switch waits for its feed.
+const FEED_END_EXTRA: Duration = Duration::from_secs(2);
 /// More than can wait for the app at a time.
 const MAX_WAITING: usize = 1_000;
 
@@ -44,6 +52,8 @@ pub struct DeskTimes {
     pub answer: Duration,
     /// For the user to come back from the broker's page in the browser.
     pub browser: Duration,
+    /// For a broker that is connected for live prices.
+    pub feed: FeedTimes,
 }
 
 impl Default for DeskTimes {
@@ -52,6 +62,7 @@ impl Default for DeskTimes {
             broker: BrokerTimes::default(),
             answer: Duration::from_secs(60),
             browser: Duration::from_secs(10 * 60),
+            feed: FeedTimes::STANDARD,
         }
     }
 }
@@ -64,6 +75,10 @@ pub struct BrokerOverview {
     /// Whether logins are saved on this system.
     pub saves_logins: bool,
     pub brokers: Vec<BrokerRow>,
+    /// The one broker that gives live prices.
+    pub live_broker: Option<String>,
+    /// The broker that is connected, or the last one that was.
+    pub feed: Option<BrokerFeedStatus>,
 }
 
 #[derive(Clone, Debug, Serialize)]
@@ -72,6 +87,10 @@ pub struct BrokerRow {
     #[serde(flatten)]
     pub broker: InstalledBroker,
     pub login: BrokerLoginKept,
+    /// The watchlist whose symbols get live prices.
+    pub watchlist: Option<BrokerWatchlist>,
+    /// How many symbols the broker allows. Known once its program has run.
+    pub max_symbols: Option<u32>,
 }
 
 /// A picked folder, for the user to approve.
@@ -143,14 +162,17 @@ pub struct BrokerLogOut {
 type OpenBrowser = Box<dyn Fn(&str) -> bool + Send + Sync>;
 
 pub struct BrokerDesk {
-    store: BrokerStore,
-    logins: LoginStore,
+    store: Arc<BrokerStore>,
+    logins: Arc<LoginStore>,
+    live: Arc<LiveChoices>,
     times: DeskTimes,
     open_browser: OpenBrowser,
     /// The folder the user looks at in the approval window.
     shown: Mutex<Option<BrokerPackage>>,
     /// The login that runs.
     login: Mutex<Option<Arc<Login>>>,
+    /// The broker that is connected for live prices, or the last one.
+    feed: Mutex<Option<BrokerFeedHandle>>,
 }
 
 struct Login {
@@ -168,7 +190,7 @@ struct Talk {
     /// Why the last change of the login was not saved.
     not_saved: Option<String>,
     /// What must not be shown.
-    secrets: Vec<String>,
+    secrets: Hidden,
     notes: Vec<String>,
 }
 
@@ -198,25 +220,39 @@ impl BrokerDesk {
     ) -> Self {
         let root = root.into();
         Self {
-            logins: LoginStore::new(root.join("logins")),
-            store: BrokerStore::new(root),
+            logins: Arc::new(LoginStore::new(root.join("logins"))),
+            live: Arc::new(LiveChoices::new(&root)),
+            store: Arc::new(BrokerStore::new(root)),
             times,
             open_browser: Box::new(open_browser),
             shown: Mutex::default(),
             login: Mutex::default(),
+            feed: Mutex::default(),
         }
     }
 
     pub fn overview(&self) -> Result<BrokerOverview, String> {
         let list = self.store.list()?;
-        let row = |broker: InstalledBroker| BrokerRow {
-            login: self.logins.kept(&broker.id),
-            broker,
+        let mut live = self.live.read();
+        let row = |broker: InstalledBroker| {
+            let choice = live.brokers.remove(&broker.id).unwrap_or_default();
+            BrokerRow {
+                login: self.logins.kept(&broker.id),
+                watchlist: choice.watchlist,
+                max_symbols: choice.max_symbols,
+                broker,
+            }
         };
+        let brokers: Vec<BrokerRow> = list.brokers.into_iter().map(row).collect();
         Ok(BrokerOverview {
             on: list.on,
             saves_logins: self.logins.writes(),
-            brokers: list.brokers.into_iter().map(row).collect(),
+            // A broker that was removed gives no prices.
+            live_broker: live
+                .live_broker
+                .filter(|id| brokers.iter().any(|row| row.broker.id == *id)),
+            brokers,
+            feed: hold(&self.feed).as_ref().map(BrokerFeedHandle::status),
         })
     }
 
@@ -248,6 +284,7 @@ impl BrokerDesk {
             .filter(|package| package.fingerprint() == fingerprint)
             .ok_or("Pick the broker's folder again.")?;
         self.end_login_of(&package.manifest().id);
+        self.end_feed_of(&package.manifest().id);
         self.store.install(&package).map(|_| ())
     }
 
@@ -257,6 +294,7 @@ impl BrokerDesk {
         let result = self.store.set_on(on);
         if !on {
             self.end_login(None);
+            self.disconnect();
         }
         result
     }
@@ -266,6 +304,7 @@ impl BrokerDesk {
         let result = self.store.set_enabled(id, enabled);
         if !enabled {
             self.end_login_of(id);
+            self.end_feed_of(id);
         }
         result
     }
@@ -273,10 +312,17 @@ impl BrokerDesk {
     /// Removes a broker, the files its program kept, and its login.
     pub fn remove(&self, id: &str) -> Result<(), String> {
         self.end_login_of(id);
+        self.end_feed_of(id);
         let removed = self.store.remove(id);
         // Also when only some of its own files are left.
         match self.store.get(id) {
-            Ok(None) => removed.and(self.forget_login(id)),
+            Ok(None) => {
+                let _ = self.live.change(|live| {
+                    live.brokers.remove(id);
+                    live.live_broker.take_if(|live| live == id);
+                });
+                removed.and(self.forget_login(id))
+            }
             _ => removed,
         }
     }
@@ -284,16 +330,154 @@ impl BrokerDesk {
     /// Deletes the saved login on this PC. The broker is not told.
     pub fn forget_login(&self, id: &str) -> Result<(), String> {
         if !is_broker_id(id) {
-            return Err("This broker is not installed.".to_string());
+            return Err(NOT_INSTALLED.to_string());
         }
         self.end_login_of(id);
+        // A connected broker would only write it again.
+        self.end_feed_of(id);
         self.logins.forget(id)
+    }
+
+    /// Makes this broker the one that gives live prices, or takes that away.
+    /// Only one broker has it.
+    pub fn use_for_live_prices(&self, id: &str, used: bool) -> Result<(), String> {
+        let installed = self.store.get(id)?.ok_or(NOT_INSTALLED)?;
+        if !used {
+            self.end_feed_of(id);
+            return self.live.change(|live| {
+                live.live_broker.take_if(|live| live == id);
+            });
+        }
+        let offers = installed
+            .manifest
+            .as_ref()
+            .is_some_and(|manifest| manifest.offers(BrokerOfferV1::LivePrices));
+        if !offers {
+            return Err(format!("{} offers no live prices.", name_of(&installed)));
+        }
+        // The broker that had it before is disconnected.
+        self.end_feed_if(|feed| feed.status().broker != id);
+        self.live
+            .change(|live| live.live_broker = Some(id.to_string()))
+    }
+
+    /// Picks the watchlist whose symbols get live prices from this broker.
+    pub fn set_watchlist(
+        &self,
+        id: &str,
+        watchlist: Option<BrokerWatchlist>,
+    ) -> Result<(), String> {
+        let installed = self.store.get(id)?.ok_or(NOT_INSTALLED)?;
+        if self.is_connected(id) {
+            return Err(format!(
+                "{} is connected. Choose Disconnect before you pick another watchlist.",
+                name_of(&installed)
+            ));
+        }
+        let watchlist = watchlist.map(BrokerWatchlist::checked).transpose()?;
+        self.live.change(|live| {
+            live.brokers.entry(id.to_string()).or_default().watchlist = watchlist;
+        })
+    }
+
+    /// The watchlist that was picked for this broker.
+    pub fn watchlist_of(&self, id: &str) -> Option<BrokerWatchlist> {
+        self.live.read().brokers.remove(id)?.watchlist
+    }
+
+    /// Starts the broker's program with the saved login and asks it for these
+    /// symbols. The answer is a feed for the app's live feed; the program runs
+    /// until that feed has ended.
+    ///
+    /// Nothing is tried twice here. An error names what the user can do.
+    pub fn connect(&self, id: &str, symbols: Vec<LiveSymbolV1>) -> Result<BrokerFeed, String> {
+        let installed = self.store.get(id)?.ok_or(NOT_INSTALLED)?;
+        let name = name_of(&installed);
+        if self.live.read().live_broker.as_deref() != Some(id) {
+            return Err(format!("Choose Use for live prices for {name} first."));
+        }
+        if symbols.is_empty() {
+            return Err("This watchlist has no symbols.".to_string());
+        }
+        let handle = BrokerFeedHandle::new(id, &name);
+        {
+            let mut feed = hold(&self.feed);
+            if feed.as_ref().is_some_and(|feed| !feed.has_ended()) {
+                return Err("A broker is connected already. Choose Disconnect first.".to_string());
+            }
+            *feed = Some(handle.clone());
+        }
+        // One program of a broker at a time.
+        self.end_login_of(id);
+        let saved = match self.logins.read(id) {
+            Ok(saved) => saved,
+            Err(problem) => {
+                hold(&self.feed).take();
+                return Err(format!("{problem} Choose Log in… again."));
+            }
+        };
+        let (store, live, broker, times) = (
+            Arc::clone(&self.store),
+            Arc::clone(&self.live),
+            id.to_string(),
+            self.times.broker,
+        );
+        let (logins, kept_for) = (Arc::clone(&self.logins), id.to_string());
+        let parts = BrokerFeedParts {
+            id: id.to_string(),
+            name,
+            symbols,
+            saved,
+            // The switches and the fingerprint are checked before each start.
+            start: Box::new(move |given_up| {
+                let approved = store.open(&broker)?;
+                let process = BrokerProcess::start_unless(&approved, times, given_up)?;
+                live.learn(&broker, process.ready().max_symbols);
+                Ok(Box::new(process) as Box<dyn BrokerWire>)
+            }),
+            keep: Box::new(move |saved| logins.write(&kept_for, saved)),
+            times: self.times.feed,
+        };
+        BrokerFeed::connect(parts, &handle)
+    }
+
+    /// Ends the connection for live prices. It returns when the program has
+    /// ended, or does not end in time.
+    pub fn disconnect(&self) {
+        self.end_feed_if(|_| true);
+    }
+
+    fn end_feed_of(&self, id: &str) {
+        self.end_feed_if(|feed| feed.status().broker == id);
+    }
+
+    fn end_feed_if(&self, is_it: impl Fn(&BrokerFeedHandle) -> bool) {
+        let feed = hold(&self.feed).clone();
+        if let Some(feed) = feed.filter(|feed| !feed.has_ended() && is_it(feed)) {
+            feed.stop();
+            feed.wait_until_ended(self.times.broker.stop + FEED_END_EXTRA);
+        }
+    }
+
+    fn is_connected(&self, id: &str) -> bool {
+        hold(&self.feed)
+            .as_ref()
+            .is_some_and(|feed| !feed.has_ended() && feed.status().broker == id)
+    }
+
+    /// A login and a connection cannot run together.
+    fn refuse_while_connected(&self, id: &str) -> Result<(), String> {
+        if self.is_connected(id) {
+            return Err("This broker is connected. Choose Disconnect first.".to_string());
+        }
+        Ok(())
     }
 
     /// Starts the broker's program for a login. A saved login is tried first.
     ///
     /// An error, here and in the next steps, means that the login is over.
     pub fn start_login(&self, id: &str) -> Result<BrokerLoginAnswer, String> {
+        self.refuse_while_connected(id)?;
         let login = self.begin(id);
         let mut place = hold(&login.talk);
         let unread = self.open(&login, &mut place)?;
@@ -376,6 +560,7 @@ impl BrokerDesk {
         if self.logins.kept(id) == BrokerLoginKept::Nothing {
             return Err("There is no login to end.".to_string());
         }
+        self.refuse_while_connected(id)?;
         let login = self.begin(id);
         let mut place = hold(&login.talk);
         if let Some(problem) = self.open(&login, &mut place)? {
@@ -443,6 +628,7 @@ impl BrokerDesk {
                 return Err(problem);
             }
         };
+        self.live.learn(&login.broker, process.ready().max_symbols);
         let (saved, unread) = match self.logins.read(&login.broker) {
             Ok(saved) => (saved, None),
             Err(problem) => (BTreeMap::new(), Some(problem)),
@@ -452,7 +638,7 @@ impl BrokerDesk {
             stage: Stage::Form,
             saved: BTreeMap::new(),
             not_saved: None,
-            secrets: Vec::new(),
+            secrets: Hidden::default(),
             notes: Vec::new(),
         };
         saved.values().for_each(|value| talk.hide(value));
@@ -709,10 +895,7 @@ impl Talk {
     }
 
     fn hide(&mut self, value: &BrokerSecretV1) {
-        let value = value.reveal().trim();
-        if value.chars().count() >= SHORTEST_HIDDEN {
-            self.secrets.push(value.to_string());
-        }
+        self.secrets.hide(value);
     }
 
     fn hide_later(&mut self, fields: &[BrokerLoginFieldV1], values: &BrokerValuesV1) {
@@ -734,12 +917,13 @@ impl Talk {
 
     /// A text of the broker, fit to be shown and without its secrets.
     fn shown(&self, text: &str) -> String {
-        let mut secrets: Vec<&str> = self.secrets.iter().map(String::as_str).collect();
-        // The longest first: one can be a part of another.
-        secrets.sort_by_key(|secret| std::cmp::Reverse(secret.len()));
-        let text = secrets
-            .into_iter()
-            .fold(text.to_string(), |text, secret| text.replace(secret, "***"));
-        shown_text(&text)
+        self.secrets.shown(text)
     }
+}
+
+fn name_of(broker: &InstalledBroker) -> String {
+    broker
+        .manifest
+        .as_ref()
+        .map_or_else(|| broker.id.clone(), |manifest| manifest.name.clone())
 }
