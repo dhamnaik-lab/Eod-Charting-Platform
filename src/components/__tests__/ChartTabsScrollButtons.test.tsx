@@ -137,14 +137,14 @@ describe('ChartTabs overflow scroll buttons rendering and wiring', () => {
     expect(text).toContain('element.scrollLeft += delta;');
   });
 
-  it('shows the close button only on the active tab when multiple tabs are open and hides it on the sole tab', () => {
+  it('has a close button on every tab when multiple tabs are open (UX-13) and hides it on the sole tab', () => {
     const originalTabs = state.chartTabs;
     const originalActiveId = state.activeChartTabId;
     try {
       const multipleHtml = renderToStaticMarkup(createElement(ChartTabs));
       expect(multipleHtml).toContain('aria-label="Close chart tab NSE:RELIANCE"');
-      expect(multipleHtml).not.toContain('aria-label="Close chart tab NSE:INFY"');
-      expect(multipleHtml.match(/title="Close tab"/g)).toHaveLength(1);
+      expect(multipleHtml).toContain('aria-label="Close chart tab NSE:INFY"');
+      expect(multipleHtml.match(/title="Close tab"/g)).toHaveLength(2);
       expect(multipleHtml).toContain('title="NSE:RELIANCE (1 minute)"');
       expect(multipleHtml).toContain('title="NSE:INFY (Daily)"');
 

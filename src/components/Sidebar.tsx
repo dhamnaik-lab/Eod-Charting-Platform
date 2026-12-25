@@ -38,6 +38,7 @@ import {
 } from '@/features/watchlists/sidebarExchangeScope';
 import { INDICATOR_CATALOG, INDICATOR_SUBCATEGORIES, getIndicatorSubcategory } from '@/indicators/catalog';
 import { readFavoriteIndicatorIds, writeFavoriteIndicatorIds, toggleFavoriteIndicatorId, subscribeFavoriteIndicatorUpdates } from '@/indicators/indicatorFavoritesService';
+import { LineIcon, type LineIconName } from '@/components/common/LineIcon';
 import { WatchlistNameDialog } from '@/components/WatchlistDialogs';
 import { findSelectedWatchlist } from '@/features/watchlists/watchlistNavigationService';
 import { getActiveChartTab, useChartStore } from '@/store/chartStore';
@@ -94,23 +95,24 @@ const SYMBOL_LIFECYCLE_FILTER_OPTIONS: Array<{ value: SymbolLifecycleFilter; lab
   { value: 'SUSPENDED', label: 'Suspended', hint: 'official' },
   { value: 'UNKNOWN_INACTIVE', label: 'Other inactive', hint: 'review' },
 ];
-function getMinimizedWindowIcon(id: string): string {
-  if (id.includes('scanner')) return '🔍';
-  if (id.includes('bhavcopy') && !id.includes('exclude')) return '📥';
-  if (id.includes('exclude')) return '🚫';
-  if (id.includes('watchlist')) return '⭐';
-  if (id.includes('indicator')) return '📊';
-  if (id.includes('alert')) return '🔔';
-  if (id.includes('quote')) return '📝';
-  if (id.includes('corporate') || id.includes('identity')) return '🏢';
-  if (id.includes('parity')) return '⚖';
-  if (id.includes('import')) return '📄';
-  if (id.includes('settings')) return '⚙';
-  if (id.includes('database') || id.includes('recent')) return '📁';
-  if (id.includes('shortcut')) return '⌨';
-  if (id.includes('faq')) return '❓';
-  if (id.includes('about')) return 'ℹ';
-  return '🗔';
+function getMinimizedWindowIcon(id: string): LineIconName {
+  if (id.includes('live')) return 'signal';
+  if (id.includes('scanner')) return 'search';
+  if (id.includes('bhavcopy') && !id.includes('exclude')) return 'import';
+  if (id.includes('exclude')) return 'ban';
+  if (id.includes('watchlist')) return 'star';
+  if (id.includes('indicator')) return 'curve';
+  if (id.includes('alert')) return 'bell';
+  if (id.includes('quote')) return 'edit';
+  if (id.includes('corporate') || id.includes('identity')) return 'building';
+  if (id.includes('parity')) return 'scale';
+  if (id.includes('import')) return 'import';
+  if (id.includes('settings')) return 'settings';
+  if (id.includes('database') || id.includes('recent')) return 'folder';
+  if (id.includes('shortcut')) return 'keyboard';
+  if (id.includes('faq')) return 'help';
+  if (id.includes('about')) return 'info';
+  return 'window';
 }
 
 interface SidebarProps {
@@ -1455,7 +1457,7 @@ export function Sidebar({ width, collapsed, pinned, onToggleCollapse, onTogglePi
                 title={w.title}
               >
                 <span style={minimizedBadgeDotStyle} />
-                <span style={{ fontSize: 13, lineHeight: 1 }}>{getMinimizedWindowIcon(w.id)}</span>
+                <LineIcon name={getMinimizedWindowIcon(w.id)} size={14} />
               </button>
             ))}
           </div>
