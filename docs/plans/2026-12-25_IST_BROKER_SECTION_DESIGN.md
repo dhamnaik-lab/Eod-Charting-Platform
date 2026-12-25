@@ -1,6 +1,6 @@
 # Broker section and broker plugins · design · 25 December 2026 IST
 
-**Status:** approved by the owner on 25 December 2026, with the five recommendations of section 16. Step 1 is in [PR #368](https://github.com/dhamnaik-lab/Eod-Charting-Platform/pull/368), not merged when this was written ([change record](../changes/2026-12-25_IST_BUILTIN_SCANNER_GANN_AND_CORE_BOUNDARY.md)). There is no broker code yet.
+**Status:** approved by the owner on 25 December 2026, with the five recommendations of section 16. Step 1 is merged in [PR #368](https://github.com/dhamnaik-lab/Eod-Charting-Platform/pull/368) and passes its checks in the application ([change record](../changes/2026-12-25_IST_BUILTIN_SCANNER_GANN_AND_CORE_BOUNDARY.md)). Step 2 is in [PR #377](https://github.com/dhamnaik-lab/Eod-Charting-Platform/pull/377), not merged when this was written ([change record](../changes/2026-12-25_IST_BROKER_PLUGIN_SYSTEM.md)); its app side is in `crates/eod-broker-host`, not in `src-tauri-shell`.
 **Baseline:** the code was read at `main @ dcb63197` (PR #364). DhamTaHub-X was read at `4d21049` and was not changed.
 **Project path:** `E:\TA Projects\EOD Charting Platform`.
 
@@ -250,9 +250,9 @@ Each step is a pull request of its own, with a backup and a change record.
 | Step | What | Main files | Rebuild by the owner |
 | --- | --- | --- | --- |
 | 1 | Scanner and Gann out of the plugin registry. The watchlist code of the core no longer imports from the Bhavcopy plugin. GitHub checks the version without India plugins. | `src/plugins/registry.ts`, `SettingsDialog.tsx`, `ChartCanvas.tsx`, `watchlistOrchestrationService.ts`, `chartStore.ts`, `rust-cargo-ci.yml` | Yes, small check |
-| 2 | The contract, installing, approving, starting and stopping of a broker program, and a sample broker with made-up prices | new `broker.rs` in the SDK, new `src-tauri-shell/src/brokers/` | No |
+| 2 | The contract, installing, approving, starting and stopping of a broker program, and a sample broker with made-up prices | new `broker.rs` in the SDK, new `crates/eod-broker-host/` | No |
 | 3 | **Settings > Brokers**, the login form and the encrypted login | new `src/features/brokers/`, `SettingsDialog.tsx`, `src/platform/` | Yes |
-| 4 | A broker as live feed: watchlist, prices, status, live scan. Tested with the sample broker | `live_feed_command.rs`, new adapter in `brokers/` | Yes |
+| 4 | A broker as live feed: watchlist, prices, status, live scan. Tested with the sample broker | `live_feed_command.rs`, new adapter in the shell | Yes |
 | 5 | The plugin for DhamTaHub-X, live prices | new `broker-plugins/dhamtahub-x/` | Yes, then one trading day |
 | 6 | History for gaps and for the earlier part of the day | `intraday_bar_import.rs`, `live_tick_join.rs` | Yes |
 | 7 | Charts that move with each price | `ChartEngine.ts`, chart runtime | Yes |
@@ -319,4 +319,4 @@ An approval of this design takes the recommendations, unless the owner says othe
 | 4 | Is the login saved? | Yes on Windows, encrypted. |
 | 5 | Does a broker connect when the app starts? | No. The user presses **Connect**. |
 
-**Next step:** step 2, on the owner's word.
+**Next step:** step 3, on the owner's word.
