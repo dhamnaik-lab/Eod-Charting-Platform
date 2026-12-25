@@ -6,6 +6,7 @@ import {
   PATTERN_SCAN_RULESET_VERSION,
   buildPatternScanBasisKey,
   buildPatternScanRulesetHash,
+  cacheErrorsOfRun,
   evaluatePatternScanCacheEligibility,
   formatPatternScanCacheStatus,
   mergeCachedAndFreshResults,
@@ -383,6 +384,30 @@ describe('ACP-10 pattern scan cache: what gets stored', () => {
       '2026-12-15:Flat Base:M&M',
       '2026-12-15:NR7:TCS',
       '2026-12-14:NR7:INFY',
+    ]);
+  });
+});
+
+describe('pattern scan cache: a symbol that could not be read', () => {
+  it('leaves out only that symbol and never stores it as no match', async () => {
+    const store = createFakeStore();
+    const errors = ['NSE:M&M: the raw file is damaged'];
+    const output = {
+      nativeCounts: { skipped: 0, failed: 1 },
+      unreadTargets: [{ exchange: 'NSE', symbol: 'M&M', reason: errors[0]! }],
+    };
+    const first = await runScan(store, baseInput, scanInfyOnly, [...cacheErrorsOfRun(output, errors)]);
+    expect(first.outcome).toEqual({ stored: 2 });
+    const second = await runScan(store, baseInput, scanInfyOnly);
+    expect(second.scanned).toEqual(['M&M']);
+  });
+
+  it('stores nothing when a failed symbol has no line of its own', () => {
+    expect(cacheErrorsOfRun({}, ['a'])).toEqual(['a']);
+    expect(cacheErrorsOfRun({ nativeCounts: { skipped: 3, failed: 0 } }, [])).toEqual([]);
+    expect(cacheErrorsOfRun({ nativeCounts: { skipped: 1, failed: 1 }, unreadTargets: [{}] }, ['a'])).toEqual([
+      'a',
+      'Native backend reported failed targets.',
     ]);
   });
 });

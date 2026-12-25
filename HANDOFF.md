@@ -1,11 +1,20 @@
+## Scanner: out-of-date adjusted prices no longer stop the fast scan — 25 December 2026 IST
+
+- **Resume point:** step 5a, first of two parts, on the branch `claude/scanner-5a-fast-update-9d0a35`, from `main @ 9f385c9d`, in [PR #378](https://github.com/dhamnaik-lab/Eod-Charting-Platform/pull/378), not merged when this was written. Full details: [change record](docs/changes/2026-12-25_IST_SCN_OUT_OF_DATE_PRICES.md) and [plan](docs/plans/2026-12-24_IST_SCANNER_REMAINING_WORK_PLAN.md).
+- **Changed:** when an adjusted price file is missing, out of date or damaged, the Rust scan calculates that symbol from its raw file. It no longer sends the whole scan to TypeScript. Only a symbol that cannot be read is left out, and it is named. One failed symbol no longer keeps the whole run out of the scan cache.
+- **Affected paths:** `src-tauri-shell/src/database/adjusted_eod.rs` and `eod_data.rs`, `src-tauri-shell/src/database.rs`, `src-tauri-shell/src/native_scanner/` (`database_source.rs`, `ipc.rs`, `job.rs`, `scan.rs`); new `src/components/ScannerRefreshNotice.tsx`; `src/components/ScannerWindow.tsx`, `src/features/scanner/` (`nativeScannerRun.ts`, `patternScanCache.ts`, `scanWarnings.ts`, `types.ts`), `src/features/alerts/alertScanPlan.ts`, `src/features/chartPatterns/toolbarChartPatternService.ts` (comment), `src/platform/nativeScanContract.ts`, and tests.
+- **Checks:** Rustfmt and renderer typecheck PASS; focused Rust tests 259 passed, 0 failed, 4 ignored (they need a real database copy); whole renderer suite 4,347 passed, 1 skipped, 7 of them new. Not tested in the application.
+- **Backup (in the worktree `.claude/worktrees/scanner-5a-fast-update-9d0a35/backups`):** `pre_opencode_changes_20261225_170503_scanner_5a_out_of_date_symbols`.
+- **Remaining:** merge [PR #378](https://github.com/dhamnaik-lab/Eod-Charting-Platform/pull/378) on the owner's word, a rebuild by the owner, and the four checks in the change record. Then part two: moving progress, step times and the worker measurement.
+
 ## Corporate Actions: the current symbol comes from the newest rename — 25 December 2026 IST
 
-- **Resume point:** on the branch `claude/eloquent-nobel-05aa6c`, from `main @ bd8aeb7c`, in [PR #375](https://github.com/dhamnaik-lab/Eod-Charting-Platform/pull/375), not merged when this was written. Full details: [change record](docs/changes/2026-12-25_IST_RENAME_CURRENT_SYMBOL.md).
+- **Resume point:** merged on `main @ 9f385c9d` ([PR #375](https://github.com/dhamnaik-lab/Eod-Charting-Platform/pull/375), 25 December 2026). Not tested in the application; the owner checks it later. Full details: [change record](docs/changes/2026-12-25_IST_RENAME_CURRENT_SYMBOL.md).
 - **Changed:** a saved rename or name change sets the current symbol from the dates of the renames, not from the order of saving. Symbols used again by another company (NSE `DTIL` and `DVL`) and BSE settlement symbols stay apart. A repeated symbol change is refused. The Manual Actions form sends only the fields it shows.
 - **Affected paths:** new `src-tauri-shell/src/database/rename_chain.rs` and `src/plugins/india-ca/corporateActions/manualCorporateActionInput.ts` with their tests; `src-tauri-shell/src/database.rs`, `src-tauri-shell/src/database/instrument_mutations.rs` and `eod_data.rs`, `src/plugins/india-ca/components/CorporateActionHostDialog.tsx`.
 - **Checks:** Rustfmt and renderer typecheck PASS; 1,925 backend tests, 9 of them new, and 680 renderer tests of the India plugin, 5 of them new, PASS. All 1,408 saved NSE rows give the same current symbols in five saving orders. Not tested in the application.
 - **Backup (in the worktree `.claude/worktrees/modest-clarke-958f76/backups`):** `pre_opencode_changes_20261225_155710_rename_writer_repair`.
-- **Remaining:** merge [PR #375](https://github.com/dhamnaik-lab/Eod-Charting-Platform/pull/375) on the owner's word, a rebuild by the owner, and the two checks in the change record.
+- **Remaining:** a rebuild by the owner and the two checks in the change record.
 - **Owner decision open:** the correction of the three stored CARYSIL rows. The repair does not change them.
 
 ## Scanner: own signal rules on intraday bars — 25 December 2026 IST
@@ -19,7 +28,7 @@
 
 ## Corporate Actions: dividend adjustments apply in a fixed order — 25 December 2026 IST
 
-- **Resume point:** on branch `claude/dividend-date-order`, not merged. This was the task deferred on 24 December 2026. Full details: [change record](docs/changes/2026-12-25_IST_DIVIDEND_DATE_ORDER.md).
+- **Resume point:** merged on `main @ 6fd26fd1` ([PR #372](https://github.com/dhamnaik-lab/Eod-Charting-Platform/pull/372), 25 December 2026). This was the task deferred on 24 December 2026. Full details: [change record](docs/changes/2026-12-25_IST_DIVIDEND_DATE_ORDER.md).
 - **Changed:** dividends always apply oldest ex-date first (`BTreeMap` instead of `HashMap` in `build_readable_adjustment_actions`). Before, the order could change between reads and with it the last digit of the combined factor.
 - **Effect:** none on a chart. In 55.7 million prices of 1,265 NSE companies no price changed.
 - **Affected path:** `src-tauri-shell/src/database/eod_data.rs`.

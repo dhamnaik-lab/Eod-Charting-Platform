@@ -232,11 +232,11 @@ describe('Phase 3 native adjusted scanner capabilities, routing, and fail-closed
     expect(runTypeScript).toHaveBeenCalledTimes(1);
   });
 
-  it('falls back whole-run to TypeScript when eod_adjusted is stale/uninitialized at start', async () => {
+  it('falls back whole-run to TypeScript when the native source cannot be opened at start', async () => {
     const start = vi.fn(async () => {
       throw {
         code: 'native-scan-source-failed',
-        message: 'Adjusted EOD store is not initialized (split_bonus_demerger_rights_v1).',
+        message: 'The database could not be opened.',
       };
     });
     const runTypeScript = vi.fn(async () => makeTsOutput());
@@ -267,7 +267,7 @@ describe('Phase 3 native adjusted scanner capabilities, routing, and fail-closed
     );
 
     expect(outcome.backend).toBe('typescript-fallback');
-    expect(outcome.fallbackReason).toContain('Adjusted EOD store is not initialized');
+    expect(outcome.fallbackReason).toContain('The database could not be opened.');
     expect(runTypeScript).toHaveBeenCalledTimes(1);
   });
 
@@ -366,5 +366,51 @@ describe('Phase 3 native adjusted scanner capabilities, routing, and fail-closed
     });
     expect(rawOut.results).toHaveLength(1);
     expect(rawOut.results[0]?.priceBasis).toBeUndefined();
+  });
+
+  it('stays native and names the symbols with calculated prices and the one it could not read', async () => {
+    const symbols = ['OLD', 'BAD', 'TCS'];
+    const runTypeScript = vi.fn(async () => makeTsOutput());
+    const outcome = await runNativeOrTypeScriptScannerBatch(
+      {
+        targets: symbols.map((symbol) => ({ exchange: 'NSE', symbol })),
+        scannerIds: ['gap_up'],
+        lookbackBars: 250,
+        evaluateHistory: false,
+        priceBasis: 'adjusted',
+        includeDividendAdjustments: false,
+        includeRightsAdjustments: true,
+        alertRules: [],
+        expectedDatabasePath: 'E:/DB',
+        getActiveDatabasePath: () => 'E:/DB',
+      },
+      {
+        runTypeScript,
+        start: async (request) => ({
+          accepted: true as const, runId: request.requestedRunId, schemaVersion: 1 as const,
+          databaseIdentity: 'E:/DB#1', workerCount: 2, totalTargets: 3,
+        }),
+        cancel: vi.fn(async () => ({ runId: 'r', cancelRequested: true, alreadyFinished: true })),
+        readCapabilities: async () => ({
+          ...createNativeScannerCapabilitiesV1(4),
+          adjustedBasisKey: NATIVE_CANONICAL_ADJUSTED_BASIS_KEY,
+        }),
+        subscribe: async (runId, handlers) => {
+          queueMicrotask(() => handlers.onComplete?.({
+            eventVersion: NATIVE_SCAN_EVENT_VERSION, runId, sequence: 1, databaseIdentity: 'E:/DB#1',
+            cancelled: false, durationMs: 4,
+            counts: { targets: 3, matched: 0, noMatch: 2, skipped: 0, failed: 1 },
+            diagnostics: [{ code: 'target-error', message: 'NSE:BAD: damaged file', target: { exchange: 'NSE', symbol: 'BAD' } }],
+            calculatedAdjustedTargets: [{ exchange: 'NSE', symbol: 'OLD' }],
+          }));
+          return () => {};
+        },
+      },
+    );
+    expect(runTypeScript).not.toHaveBeenCalled();
+    expect(outcome.backend).toBe('native');
+    expect(outcome.calculatedTargets).toEqual([{ exchange: 'NSE', symbol: 'OLD' }]);
+    expect(outcome.errors).toEqual(['NSE:BAD: damaged file']);
+    expect(outcome.unreadTargets).toEqual([{ exchange: 'NSE', symbol: 'BAD', reason: 'NSE:BAD: damaged file' }]);
   });
 });

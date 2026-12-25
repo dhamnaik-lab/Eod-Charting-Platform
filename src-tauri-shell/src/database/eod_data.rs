@@ -612,18 +612,29 @@ pub fn read_scan_bars_for_folder(
     rows[start..].iter().map(scan_price_bar_from_row).collect()
 }
 
-/// Phase 3 native-scanner adjusted gateway: reads strictly from fresh canonical
-/// `<db>/eod_adjusted/` (`split_bonus_demerger_rights_v1`) and fails closed on
-/// uninitialized, missing, stale, or corrupt files rather than falling back to raw bars.
-/// The built daily bars of `read_scan_bars_for_folder` are read here too, unadjusted.
-pub fn read_adjusted_scan_bars_from_store_for_folder(
+/// Bars of one target on the canonical adjusted basis.
+#[derive(Debug, Clone, PartialEq)]
+pub struct AdjustedScanBars {
+    pub bars: Vec<ScanPriceBar>,
+    /// The adjusted file was missing, out of date or damaged, so the bars were calculated
+    /// from the raw prices.
+    pub calculated: bool,
+}
+
+/// Native-scanner gateway for canonical adjusted prices (`split_bonus_demerger_rights_v1`).
+///
+/// A current `<db>/eod_adjusted/` file is read. Any other one is never used: the same rows
+/// are then calculated from the raw prices with the calculation that writes the file, as the
+/// chart does. The built daily bars of `read_scan_bars_for_folder` are read here too,
+/// unadjusted. Read-only.
+pub fn read_adjusted_scan_bars_for_folder(
     folder_path: &Path,
     connection: &Connection,
     requested_symbol: &str,
     requested_exchange: &str,
     as_of_date: Option<&str>,
     window: usize,
-) -> Result<Vec<ScanPriceBar>, String> {
+) -> Result<AdjustedScanBars, String> {
     let symbol = normalize_symbol(requested_symbol)?;
     let exchange = normalize_exchange(requested_exchange)?;
     let context = resolve_instrument_context(connection, &symbol, &exchange)?;
@@ -636,19 +647,16 @@ pub fn read_adjusted_scan_bars_from_store_for_folder(
         as_of_date,
         window,
     )? {
-        return Ok(bars);
+        return Ok(AdjustedScanBars {
+            bars,
+            calculated: false,
+        });
     }
     let Some(context) = context else {
         return Err(format!(
             "Target {exchange}:{symbol} has no resolvable instrument identity."
         ));
     };
-    if !super::adjusted_eod::adjusted_eod_store_initialized(folder_path) {
-        return Err(format!(
-            "Adjusted EOD store is not initialized ({}). Sync Adjusted EOD in Database Tools or fall back to TypeScript.",
-            super::adjusted_eod::CANONICAL_ADJUSTED_BASIS_KEY
-        ));
-    }
 
     let from = "1900-01-01";
     let to = match as_of_date {
@@ -660,45 +668,38 @@ pub fn read_adjusted_scan_bars_from_store_for_folder(
     let bounded = window.min(super::binary_eod::MAX_WINDOW_BARS).max(1);
     let fetch_limit = bounded.saturating_add(SCAN_PADDING_BARS);
 
-    if let Some(rows) = super::adjusted_eod::try_read_fresh_adjusted_price_rows(
+    let stored = super::adjusted_eod::try_read_fresh_adjusted_price_rows(
         folder_path,
         connection,
         &context,
         from,
         &to,
         Some(fetch_limit),
-    )? {
-        let rows = recompute_prev_close(rows);
-        let rows = guard_previous_close(&context.exchange, &context.current_symbol, rows);
-        let start = rows.len().saturating_sub(bounded);
-        return rows[start..].iter().map(scan_price_bar_from_row).collect();
-    }
-
-    let adjusted_path = super::storage_paths::adjusted_eod_path(
-        folder_path,
-        &context.exchange,
-        &context.current_symbol,
     )?;
-    let adjusted_exists = std::fs::symlink_metadata(&adjusted_path).is_ok();
-    let has_raw_bars = !load_unified_price_rows_bounded(
-        folder_path,
-        connection,
-        &context,
-        "1900-01-01",
-        "2100-12-31",
-        1,
-    )?
-    .is_empty();
-    if !adjusted_exists && !has_raw_bars {
-        return Ok(Vec::new());
-    }
-
-    Err(format!(
-        "Adjusted EOD store is missing, stale, or corrupt for {}:{} ({}). Sync Adjusted EOD in Database Tools or fall back to TypeScript.",
-        context.exchange,
-        context.current_symbol,
-        super::adjusted_eod::CANONICAL_ADJUSTED_BASIS_KEY
-    ))
+    let (rows, calculated) = match stored {
+        Some(rows) => (rows, false),
+        None => {
+            // The whole history, as the refresh reads it: a bounded raw read could end up
+            // with fewer bars where a reviewed mapping leaves dates out.
+            let mut rows = super::adjusted_eod::calculate_adjusted_price_rows(
+                folder_path,
+                connection,
+                &context,
+            )?;
+            let has_rows = !rows.is_empty();
+            rows.retain(|row| row.date <= to);
+            let start = rows.len().saturating_sub(fetch_limit);
+            (rows.split_off(start), has_rows)
+        }
+    };
+    let rows = recompute_prev_close(rows);
+    let rows = guard_previous_close(&context.exchange, &context.current_symbol, rows);
+    let start = rows.len().saturating_sub(bounded);
+    let bars = rows[start..]
+        .iter()
+        .map(scan_price_bar_from_row)
+        .collect::<AppResult<Vec<_>>>()?;
+    Ok(AdjustedScanBars { bars, calculated })
 }
 
 fn scan_price_bar_from_row(row: &PriceRow) -> AppResult<ScanPriceBar> {
@@ -3353,7 +3354,7 @@ mod tests {
     }
 
     #[test]
-    fn phase3_read_adjusted_scan_bars_from_store_matches_oracle_and_fails_closed() {
+    fn adjusted_scan_bars_are_the_same_from_the_store_and_calculated() {
         let dir = tempdir().unwrap();
         let folder = dir.path();
         let conn = setup_phase2_db(folder);
@@ -3382,15 +3383,45 @@ mod tests {
             ],
         );
 
-        // Uninitialized store fails closed.
-        let uninit_err = read_adjusted_scan_bars_from_store_for_folder(
-            folder, &conn, "SCANADJ", "NSE", None, 10,
-        )
-        .unwrap_err();
-        assert!(uninit_err.contains("not initialized"));
+        let read = |symbol: &str, as_of: Option<&str>, window: usize| {
+            read_adjusted_scan_bars_for_folder(folder, &conn, symbol, "NSE", as_of, window).unwrap()
+        };
+        // Every window and end date, one of them on a day without a bar.
+        let read_all = || {
+            let mut reads = Vec::new();
+            for as_of in [
+                None,
+                Some("2024-01-04"),
+                Some("2024-01-06"),
+                Some("2023-12-31"),
+            ] {
+                for window in [1, 2, 3, 100] {
+                    reads.push(read("SCANADJ", as_of, window));
+                }
+            }
+            reads
+        };
+        let bars_of = |reads: &[AdjustedScanBars]| {
+            reads
+                .iter()
+                .map(|read| read.bars.clone())
+                .collect::<Vec<_>>()
+        };
+        let sync = || {
+            crate::database::adjusted_eod::sync_adjusted_eod_for_folder(folder, &conn, false)
+                .unwrap()
+        };
 
-        // Sync eod_adjusted -> bar-for-bar match with canonical Option A oracle, including slicing.
-        crate::database::adjusted_eod::sync_adjusted_eod_for_folder(folder, &conn, false).unwrap();
+        // No store at all: the prices are calculated.
+        let without_store = read_all();
+        assert!(without_store.iter().all(|read| read.calculated));
+        assert!(!read("EMPTY0", None, 10).calculated);
+
+        // From the store: the same bars, and those of the accepted adjusted read.
+        sync();
+        let from_store = read_all();
+        assert!(from_store.iter().all(|read| !read.calculated));
+        assert_eq!(bars_of(&without_store), bars_of(&from_store));
         let oracle = read_scan_bars_for_folder(
             folder,
             &conn,
@@ -3403,49 +3434,107 @@ mod tests {
             true,
         )
         .unwrap();
-        let from_store = read_adjusted_scan_bars_from_store_for_folder(
-            folder,
-            &conn,
-            "SCANADJ",
-            "NSE",
-            Some("2024-01-04"),
-            3,
-        )
-        .unwrap();
-        assert_eq!(from_store, oracle);
+        assert_eq!(read("SCANADJ", Some("2024-01-04"), 3).bars, oracle);
+        assert!(read("EMPTY0", None, 10).bars.is_empty());
 
-        // Empty 0-bar symbol returns Ok(Vec::new()) once eod_adjusted is initialized.
-        let empty =
-            read_adjusted_scan_bars_from_store_for_folder(folder, &conn, "EMPTY0", "NSE", None, 10)
-                .unwrap();
-        assert!(empty.is_empty());
-
-        // Same-size corrupt header must fail closed with Err (never fall back to raw).
+        // A damaged file of the same size is not used.
         let adj_path =
             crate::database::storage_paths::adjusted_eod_path(folder, "NSE", "SCANADJ").unwrap();
         let valid_bytes = fs::read(&adj_path).unwrap();
         let mut corrupt_bytes = valid_bytes.clone();
         corrupt_bytes[0..4].copy_from_slice(b"BAD!");
         fs::write(&adj_path, &corrupt_bytes).unwrap();
-        let corrupt_err = read_adjusted_scan_bars_from_store_for_folder(
-            folder, &conn, "SCANADJ", "NSE", None, 10,
-        )
-        .unwrap_err();
-        assert!(corrupt_err.contains("missing, stale, or corrupt"));
-
-        // Restore valid file, then add new CA without resyncing -> fail closed with Err.
+        let from_damaged = read_all();
+        assert!(from_damaged.iter().all(|read| read.calculated));
+        assert_eq!(bars_of(&from_damaged), bars_of(&from_store));
         fs::write(&adj_path, &valid_bytes).unwrap();
+        assert!(!read("SCANADJ", None, 10).calculated);
+
+        // A later corporate action: the old file is not used, and the calculated bars are
+        // those of the next refresh.
         conn.execute(
             "INSERT INTO corporate_actions(id,symbol,exchange,effective_date,action_type,factor,adjust_volume,source)
-             VALUES (4,'SCANADJ','NSE','2024-01-05','BONUS',2.0,1,'NSE_API')",
+             VALUES (4,'SCANADJ','NSE','2024-01-05','BONUS',3.0,1,'NSE_API')",
             [],
         )
         .unwrap();
-        let stale_err = read_adjusted_scan_bars_from_store_for_folder(
-            folder, &conn, "SCANADJ", "NSE", None, 10,
+        let after_action = read_all();
+        assert!(after_action.iter().all(|read| read.calculated));
+        assert_ne!(bars_of(&after_action), bars_of(&from_store));
+        assert_eq!(
+            fs::read(&adj_path).unwrap(),
+            valid_bytes,
+            "nothing is written"
+        );
+        sync();
+        let refreshed = read_all();
+        assert!(refreshed.iter().all(|read| !read.calculated));
+        assert_eq!(bars_of(&after_action), bars_of(&refreshed));
+
+        // A new daily bar, as after an update.
+        write_phase2_raw_eod(
+            folder,
+            "NSE",
+            "SCANADJ",
+            &[
+                (20240101, 250.0, 100),
+                (20240102, 250.0, 110),
+                (20240103, 125.0, 220),
+                (20240104, 100.0, 240),
+                (20240105, 110.0, 260),
+                (20240108, 40.35, 300),
+            ],
+        );
+        let after_update = read_all();
+        assert!(after_update.iter().all(|read| read.calculated));
+        assert_eq!(after_update[3].bars.last().unwrap().close, 40.35);
+        sync();
+        assert_eq!(bars_of(&after_update), bars_of(&read_all()));
+    }
+
+    /// A reviewed mapping can leave dates out. The calculated window must still be full.
+    #[cfg(feature = "plugin-india-ca")]
+    #[test]
+    fn calculated_scan_bars_equal_the_stored_ones_when_dates_are_left_out() {
+        let dir = tempdir().unwrap();
+        let folder = dir.path();
+        let conn = setup_phase2_db(folder);
+        conn.execute_batch(
+            "INSERT INTO instruments(symbol,exchange,name,is_active) VALUES ('MAPPED','NSE','Mapped',1);",
         )
-        .unwrap_err();
-        assert!(stale_err.contains("missing, stale, or corrupt"));
+        .unwrap();
+        let bars: Vec<(u32, f64, u64)> = (1..=28)
+            .map(|day| (20240200 + day, 100.0 + f64::from(day), 10))
+            .collect();
+        write_phase2_raw_eod(folder, "NSE", "MAPPED", &bars);
+        let entries: Vec<serde_json::Value> = (10..=24)
+            .map(|day| {
+                serde_json::json!({
+                    "date": format!("2024-02-{day}"), "decision": "QUARANTINE", "route": null
+                })
+            })
+            .collect();
+        let map = serde_json::json!({
+            "version": "READ_TIME_DATE_MAP_V1", "exchange": "NSE", "symbol": "MAPPED",
+            "ruleVersion": "t", "reviewFingerprint": "t", "reviewedAt": "t", "entries": entries
+        });
+        conn.execute(
+            "INSERT INTO settings (key, value) VALUES (?, ?)",
+            params![read_time_mapping::key("NSE", "MAPPED"), map.to_string()],
+        )
+        .unwrap();
+        assert!(read_time_mapping::load(&conn, "NSE", "MAPPED").is_some());
+
+        let read = || {
+            read_adjusted_scan_bars_for_folder(folder, &conn, "MAPPED", "NSE", None, 10).unwrap()
+        };
+        let calculated = read();
+        assert!(calculated.calculated);
+        assert_eq!(calculated.bars.len(), 10);
+        crate::database::adjusted_eod::sync_adjusted_eod_for_folder(folder, &conn, false).unwrap();
+        let stored = read();
+        assert!(!stored.calculated);
+        assert_eq!(calculated.bars, stored.bars);
     }
 
     fn write_built_daily_file(folder: &Path, exchange: &str, symbol: &str, bars: &[(u32, f64)]) {
@@ -3693,9 +3782,8 @@ mod tests {
         };
         let native = |symbol: &str, adjusted: bool, window: usize| {
             let bars = if adjusted {
-                read_adjusted_scan_bars_from_store_for_folder(
-                    folder, &conn, symbol, "XCH", None, window,
-                )
+                read_adjusted_scan_bars_for_folder(folder, &conn, symbol, "XCH", None, window)
+                    .map(|read| read.bars)
             } else {
                 read_scan_bars_for_folder(
                     folder, &conn, symbol, "XCH", None, window, false, false, false,
