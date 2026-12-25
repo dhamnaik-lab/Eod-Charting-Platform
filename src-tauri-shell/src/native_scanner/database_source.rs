@@ -17,9 +17,9 @@ use super::scan::{ScanDataSource, ScanTarget};
 use crate::database::adjusted_eod::{
     CANONICAL_ADJUSTED_BASIS_KEY, CANONICAL_INCLUDE_DIVIDENDS, CANONICAL_INCLUDE_RIGHTS,
 };
-use crate::database::{read_adjusted_scan_bars_from_store_for_folder, read_scan_bars_for_folder};
+use crate::database::{read_adjusted_scan_bars_for_folder, read_scan_bars_for_folder};
 use rusqlite::Connection;
-use std::collections::HashMap;
+use std::collections::{BTreeSet, HashMap};
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
 use std::thread::ThreadId;
@@ -44,6 +44,8 @@ pub struct ReadOnlyDatabaseSource {
     folder: PathBuf,
     identity: String,
     connections: Mutex<HashMap<ThreadId, Arc<Mutex<Connection>>>>,
+    /// Exchange and symbol of the targets whose adjusted prices were calculated.
+    calculated: Mutex<BTreeSet<(String, String)>>,
     #[cfg(test)]
     pub(crate) test_probe: test_probe::Probe,
 }
@@ -119,6 +121,7 @@ impl ReadOnlyDatabaseSource {
             folder,
             identity,
             connections: Mutex::new(connections),
+            calculated: Mutex::new(BTreeSet::new()),
             #[cfg(test)]
             test_probe: test_probe::Probe::default(),
         })
@@ -178,6 +181,20 @@ impl ScanDataSource for ReadOnlyDatabaseSource {
         &self.identity
     }
 
+    fn calculated_targets(&self) -> Vec<ScanTarget> {
+        let calculated = match self.calculated.lock() {
+            Ok(calculated) => calculated,
+            Err(poisoned) => poisoned.into_inner(),
+        };
+        calculated
+            .iter()
+            .map(|(exchange, symbol)| ScanTarget {
+                exchange: exchange.clone(),
+                symbol: symbol.clone(),
+            })
+            .collect()
+    }
+
     fn load_bars(
         &self,
         target: &ScanTarget,
@@ -196,8 +213,8 @@ impl ScanDataSource for ReadOnlyDatabaseSource {
                         "Non-canonical adjusted native scan rejected; only {CANONICAL_ADJUSTED_BASIS_KEY} is supported natively."
                     ));
                 }
-                self.with_connection(|connection| {
-                    read_adjusted_scan_bars_from_store_for_folder(
+                let read = self.with_connection(|connection| {
+                    read_adjusted_scan_bars_for_folder(
                         &self.folder,
                         connection,
                         &target.symbol,
@@ -205,7 +222,15 @@ impl ScanDataSource for ReadOnlyDatabaseSource {
                         as_of_date,
                         window,
                     )
-                })?
+                })?;
+                if read.calculated {
+                    match self.calculated.lock() {
+                        Ok(calculated) => calculated,
+                        Err(poisoned) => poisoned.into_inner(),
+                    }
+                    .insert((target.exchange.clone(), target.symbol.clone()));
+                }
+                read.bars
             }
             PriceBasisV1::Raw => {
                 if include_dividend_adjustments || include_rights_adjustments {

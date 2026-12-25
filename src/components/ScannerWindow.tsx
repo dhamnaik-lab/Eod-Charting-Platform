@@ -46,6 +46,7 @@ import {
   findRulesOnUnreadSymbols,
   formatAlertScanCoverage,
   mergeAlertScanOutputs,
+  noteAlertsOnUnreadSymbols,
   planAlertScan,
   selectCheckedAlertRules,
   type AlertScanPass,
@@ -122,6 +123,7 @@ import {
   type PatternCardSize,
 } from '@/features/scanner/dailyScan';
 import {
+  cacheErrorsOfRun,
   formatPatternScanCacheStatus,
   mergeCachedAndFreshResults,
   planCachedPatternScan,
@@ -189,7 +191,7 @@ import type { ChartPatternLifecycleStage } from '@/features/chartPatterns/types'
 import { isNativeCustomSignalSelection } from '@/features/scanner/nativeCustomSignals';
 import { DEFAULT_INTRADAY_SCAN_SETTINGS, normalizeIntradayScanSettings, type IntradayScanSettings } from '@/features/scanner/intradayScan';
 import { useIntradayScanStore } from '@/features/scanner/intradayScanStore';
-import { groupScanWarnings } from '@/features/scanner/scanWarnings';
+import { describeCalculatedPrices, groupScanWarnings } from '@/features/scanner/scanWarnings';
 import { readNativeScannerCapabilities } from '@/platform/nativeScannerBridge';
 import { ACTIVE_CUSTOM_SIGNAL_SCANNER_ID, selectScannableSignalRules } from '@/plugins/scanner/signalScanners';
 import {
@@ -208,6 +210,7 @@ import {
 import { MarketMoversFullView } from '@/features/marketMovers/MarketMoversFullView';
 import { DismissibleDetails } from '@/components/DismissibleDetails';
 import { ScannerIntradaySection } from '@/components/ScannerIntradaySection';
+import { ScannerRefreshNotice } from '@/components/ScannerRefreshNotice';
 import { ScannerWarningsSection } from '@/components/ScannerWarningsSection';
 
 const SCANNER_WINDOW_ID = 'scanner-window';
@@ -1766,12 +1769,11 @@ export function ScannerWindow() {
       // ACP-10: save what was just scanned, then show it together with the reused results.
       let cacheStatus = cachePlan ? formatPatternScanCacheStatus(cachePlan) : '';
       if (cachePlan?.active) {
-        const nativeFailures = (output as { nativeCounts?: { failed?: number } }).nativeCounts?.failed ?? 0;
         if (!output.cancelled && !enrichmentCancelled && !cancelRequestedRef.current) {
           const storeOutcome = await storeScannedPatternResults(
             cachePlan,
             finalResults,
-            nativeFailures > 0 ? [...finalErrors, 'Native backend reported failed targets.'] : finalErrors,
+            cacheErrorsOfRun(output, finalErrors),
           );
           cacheStatus = formatPatternScanCacheStatus(cachePlan, storeOutcome);
         }
@@ -1810,11 +1812,12 @@ export function ScannerWindow() {
         return;
       }
       finalErrors = [
-        ...finalErrors,
+        ...noteAlertsOnUnreadSymbols(finalErrors, checkedAlertRules, output.unreadTargets),
         ...scanSignals.refused,
         ...lineAlerts.notChecked.map(({ rule, reason }) => describeUncheckedAlert(rule, reason)),
         ...describeSkippedAlertDays(settings, checkedAlertRules, alertScope, sessions),
         ...behind.warnings,
+        ...describeCalculatedPrices(output.calculatedTargets),
       ];
       const allAlertTriggers = [...output.alertTriggers, ...lineAlerts.alertTriggers, ...stageAlertTriggers];
       setResults(finalResults);
@@ -2014,7 +2017,11 @@ export function ScannerWindow() {
           targets: output.cancelled ? [] : pass.targets,
         });
         return {
-          output: { ...output, alertTriggers: [...output.alertTriggers, ...lineAlerts.alertTriggers] },
+          output: {
+            ...output,
+            errors: noteAlertsOnUnreadSymbols(output.errors, pass.rules, output.unreadTargets),
+            alertTriggers: [...output.alertTriggers, ...lineAlerts.alertTriggers],
+          },
           notChecked: [...findRulesOnUnreadSymbols(pass.rules, output.unreadTargets), ...lineAlerts.notChecked],
         };
       };
@@ -2057,6 +2064,7 @@ export function ScannerWindow() {
         ...notChecked.map(({ rule, reason }) => describeUncheckedAlert(rule, reason)),
         ...describeSkippedAlertDays(settings, checkedAlertRules, alertScope, sessions),
         ...behind.warnings,
+        ...describeCalculatedPrices(output.calculatedTargets),
       ]);
       if (output.alertTriggers.length > 0) {
         // Read settings again so changes made during the scan are not overwritten.
@@ -2418,6 +2426,7 @@ export function ScannerWindow() {
 
         {/* SA-2: tighter padding on the Results tab so the cards get the height. */}
         <div style={activeSection === 'results' ? resultsWorkspaceStyle : workspaceStyle}>
+          {REFRESH_NOTICE_SECTIONS.has(activeSection) ? <ScannerRefreshNotice /> : null}
           {activeSection !== 'alerts' && activeSection !== 'intraday' ? (
             <div style={workspaceHeaderStyle}>
               <div style={metaStyle}>
@@ -5140,6 +5149,9 @@ const statusLineStyle: React.CSSProperties = {
   textOverflow: 'ellipsis',
   whiteSpace: 'nowrap',
 };
+
+/** The sections that start a scan or show one. */
+const REFRESH_NOTICE_SECTIONS: ReadonlySet<string> = new Set(['daily', 'run', 'results', 'alerts']);
 
 const scannerInfoStyle: React.CSSProperties = {
   display: 'flex',

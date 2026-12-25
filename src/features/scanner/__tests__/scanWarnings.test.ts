@@ -4,7 +4,7 @@ import { describeUncheckedAlert } from '@/features/alerts/alertScanPlan';
 import type { EodAlertRule } from '@/features/alerts/eodAlerts';
 import { formatNativeScannerStatus, type NativeScannerRunOutcome } from '@/features/scanner/nativeScannerRun';
 import { describeScanData } from '@/features/scanner/scanSessions';
-import { groupScanWarnings, isTooFewBarsWarning } from '@/features/scanner/scanWarnings';
+import { describeCalculatedPrices, groupScanWarnings, isTooFewBarsWarning } from '@/features/scanner/scanWarnings';
 import { runCoreEodScannerBatch } from '@/features/scanner/scannerRunner';
 import type { EodDataResult } from '@/platform';
 
@@ -81,5 +81,18 @@ describe('scan warnings', () => {
     expect(status(shortTexts, 6)).toMatch(/^Native scan \(incomplete\)/);
     expect(status(['NSE:ADD has invalid or non-chronological raw bars.'], 1)).toMatch(/^Native scan \(incomplete\)/);
     expect(status(shortTexts, 5, 1)).toMatch(/^Native scan \(incomplete\)/);
+  });
+
+  it('names every symbol with calculated prices, for information', () => {
+    const targets = Array.from({ length: 1200 }, (_, index) => ({ exchange: 'NSE', symbol: `S${index}` }));
+    expect(describeCalculatedPrices(undefined)).toEqual([]);
+    const warnings = describeCalculatedPrices([...targets, targets[0]!]);
+    expect(warnings).toHaveLength(1);
+    expect(warnings[0]).toContain(': NSE:S0, NSE:S1, ');
+    expect(warnings[0]).toContain(', NSE:S1199.');
+    expect(groupScanWarnings(warnings)).toEqual({
+      attention: [],
+      information: [{ title: '1,200 symbols have adjusted prices calculated from the raw file', warnings }],
+    });
   });
 });

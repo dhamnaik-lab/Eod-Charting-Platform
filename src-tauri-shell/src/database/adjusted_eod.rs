@@ -564,11 +564,19 @@ pub(super) fn try_read_fresh_adjusted_price_rows_with_policy(
         }
     };
 
-    let scale = bin_file.header.price_scale as f64;
-    let rows = records
+    Ok(Some(eod_records_to_price_rows(
+        &context.current_symbol,
+        records,
+        bin_file.header.price_scale,
+    )))
+}
+
+fn eod_records_to_price_rows(symbol: &str, records: Vec<EodRecord>, scale: u32) -> Vec<PriceRow> {
+    let scale = scale as f64;
+    records
         .into_iter()
         .map(|record| PriceRow {
-            symbol: context.current_symbol.clone(),
+            symbol: symbol.to_string(),
             date: u32_to_date(record.date),
             open: record.open as f64 / scale,
             high: record.high as f64 / scale,
@@ -578,10 +586,34 @@ pub(super) fn try_read_fresh_adjusted_price_rows_with_policy(
             volume: record.volume as i64,
             open_interest: record.oi as i64,
         })
-        .collect();
-    Ok(Some(rows))
+        .collect()
 }
 
+/// The rows a refresh would write for this instrument now, as they would be read back,
+/// oldest first. Nothing is written and no adjusted file is read, so this serves an
+/// instrument whose adjusted file is missing, out of date or damaged.
+pub(super) fn calculate_adjusted_price_rows(
+    folder: &Path,
+    connection: &Connection,
+    context: &ResolvedInstrumentContext,
+) -> AppResult<Vec<PriceRow>> {
+    let policy = default_adjusted_basis_policy();
+    let rows = load_canonical_adjusted_price_rows(
+        folder,
+        connection,
+        context,
+        policy.include_dividends(),
+        policy.include_rights(),
+    )?;
+    Ok(eod_records_to_price_rows(
+        &context.current_symbol,
+        price_rows_to_eod_records(&rows),
+        DEFAULT_SCALE,
+    ))
+}
+
+/// Tests only: a scan checks each instrument when it reads it.
+#[cfg(test)]
 pub(crate) fn verify_targets_adjusted_eod_fresh(
     folder: &Path,
     connection: &Connection,
@@ -595,6 +627,7 @@ pub(crate) fn verify_targets_adjusted_eod_fresh(
     )
 }
 
+#[cfg(test)]
 pub(crate) fn verify_targets_adjusted_eod_fresh_with_policy(
     folder: &Path,
     connection: &Connection,

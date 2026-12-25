@@ -1065,6 +1065,7 @@ export async function runNativeOrTypeScriptScannerBatch(
     numericHistoryCoverage?: readonly NativeNumericHistoryCoverageV1[];
     customSignalResultCount?: number;
     barAlertHits?: readonly NativeBarAlertHitV1[];
+    calculatedTargets?: ScannerRunOutput['calculatedTargets'];
   } = {
     kind: null,
     cancelled: false,
@@ -1172,6 +1173,7 @@ export async function runNativeOrTypeScriptScannerBatch(
       terminalState.numericHistoryCoverage = event.numericHistoryCoverage;
       terminalState.customSignalResultCount = event.customSignalResultCount;
       terminalState.barAlertHits = event.barAlertHits;
+      terminalState.calculatedTargets = event.calculatedAdjustedTargets;
       resolveTerminal?.();
     },
     onError: (event) => {
@@ -1407,6 +1409,7 @@ export async function runNativeOrTypeScriptScannerBatch(
       .filter((diagnostic) => diagnostic.code !== 'target-notice')
       .map((diagnostic) => diagnostic.message),
     ...(unreadTargets.length > 0 ? { unreadTargets } : {}),
+    ...(terminalState.calculatedTargets?.length ? { calculatedTargets: terminalState.calculatedTargets } : {}),
     scannedSymbols: counts ? counts.targets : completed > 0 ? completed : total,
     cancelled,
     backend: 'native',
@@ -1568,5 +1571,5 @@ export function formatAlertScanCompletionStatus(
 /** Exposed for the UI to render an accurate, non-flattering capability note. */
 export function describeNativeCapability(): string {
   const chartPatternCount = NATIVE_SUPPORTED_PATTERN_IDS.length - candlestickScannerDefinitions.length;
-  return `Native backend (on by default; automatic TypeScript fallback) evaluates all ${chartPatternCount} built-in chart patterns, ${candlestickScannerDefinitions.length} candlestick patterns (up to ${NATIVE_SCAN_LIMITS.maxRules} rules per run), ${coreOhlcvScannerDefinitions.length} core OHLCV scanners, and ${dailyMarketScannerDefinitions.length} daily market scanners (latest-bar/bounded runs only) on raw or canonical adjusted (eod_adjusted/) prices. Built-in signal presets and Active Custom Signal Rules support their own latest-only selections with a 20–5,000 bar lookback. Oversized (> ${NATIVE_SCAN_LIMITS.maxRules} rule) selections, full-history core/daily market scans, non-canonical adjustments, stale adjusted stores, external plugins, and other rules stay on TypeScript.`;
+  return `Native backend (on by default; automatic TypeScript fallback) evaluates all ${chartPatternCount} built-in chart patterns, ${candlestickScannerDefinitions.length} candlestick patterns (up to ${NATIVE_SCAN_LIMITS.maxRules} rules per run), ${coreOhlcvScannerDefinitions.length} core OHLCV scanners, and ${dailyMarketScannerDefinitions.length} daily market scanners (latest-bar/bounded runs only) on raw or canonical adjusted (eod_adjusted/) prices. Built-in signal presets and Active Custom Signal Rules support their own latest-only selections with a 20–5,000 bar lookback. Oversized (> ${NATIVE_SCAN_LIMITS.maxRules} rule) selections, full-history core/daily market scans, non-canonical adjustments, external plugins, and other rules stay on TypeScript.`;
 }

@@ -1,5 +1,7 @@
 # Project state — source snapshot audit baseline
 
+> **25 December 2026 IST — Scanner: out-of-date adjusted prices no longer stop the fast scan (pull request open, PR #378; not tested in the application).** The Rust scan calculates such a symbol from its raw file, also right after a daily update. Only a symbol that cannot be read is left out, by name ([change record](docs/changes/2026-12-25_IST_SCN_OUT_OF_DATE_PRICES.md)).
+
 > **25 December 2026 IST — Corporate Actions: the current symbol comes from the newest rename (merged on `main @ 9f385c9d`, PR #375; not tested in the application).** An older rename that is saved late no longer brings an old symbol back, symbols used again by another company stay apart, and the Manual Actions form sends only the fields it shows ([change record](docs/changes/2026-12-25_IST_RENAME_CURRENT_SYMBOL.md)).
 
 > **25 December 2026 IST — Scanner: own signal rules on intraday bars (merged on `main @ bd8aeb7c`, PR #373; not tested in the application).** The rules of the Signals window work in the Intraday scan, stored and live, and for its alerts: prices, any fixed number, and EMA, SMA and RSI with their own period ([change record](docs/changes/2026-12-25_IST_SCN_OWN_SIGNAL_RULES.md)).

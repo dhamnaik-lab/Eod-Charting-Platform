@@ -263,6 +263,25 @@ export interface PatternScanCacheStoreOutcome {
 }
 
 /**
+ * The error lines for `storeScannedPatternResults` after a scan. Every skipped or failed native
+ * target has its own line, which keeps only that target out of the cache. Should the counts not
+ * agree with the named targets, one line without a symbol keeps the whole run out.
+ */
+export function cacheErrorsOfRun(
+  output: {
+    unreadTargets?: readonly unknown[];
+    nativeCounts?: { skipped: number; failed: number };
+  },
+  errors: readonly string[],
+): readonly string[] {
+  const { nativeCounts } = output;
+  if (!nativeCounts || nativeCounts.failed === 0) return errors;
+  return nativeCounts.failed + nativeCounts.skipped === (output.unreadTargets?.length ?? 0)
+    ? errors
+    : [...errors, 'Native backend reported failed targets.'];
+}
+
+/**
  * Stores the final (enriched) results of the scanned miss targets. A target with no result
  * is stored as an empty list, i.e. a cached "no match".
  *
