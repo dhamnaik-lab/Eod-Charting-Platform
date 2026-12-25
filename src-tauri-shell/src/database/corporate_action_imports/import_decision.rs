@@ -142,6 +142,10 @@ fn decision(database_id: &str, r: &CorporateActionImportRow, obs: Observation) -
         rights_terms: [r.ratio_num, r.ratio_den, r.cash_amount]
             .into_iter()
             .all(|v| positive(v).is_some()),
+        nse_dividend: r.exchange == "NSE"
+            && r.source == "NSE_API"
+            && r.parse_status == "PARSED"
+            && r.review_status == "PENDING",
         scan_status: obs.status.as_deref(),
         closes_observed,
     });

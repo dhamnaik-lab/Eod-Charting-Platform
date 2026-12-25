@@ -7,6 +7,15 @@
   2. The merge on the owner's word, a rebuild by the owner, and five checks.
   3. Step 2 on the owner's word: the contract for broker plugins, installing, approving, starting and stopping, and a sample broker with made-up prices.
 
+## Corporate Actions: pending NSE dividends — 25 December 2026 IST
+
+- **Completed:** [count on a database copy](docs/audits/2026-12-25_IST_NSE_DIVIDEND_COUNT_RESULT.md) the [repeated record rule](docs/changes/2026-12-25_IST_DIVIDEND_REPEATED_RECORDS.md), and [NSE dividends can become Ready](docs/changes/2026-12-25_IST_NSE_DIVIDENDS_READY.md). On branch `claude/pure-deterministic-rust-a2626b`, not merged.
+- **Running:** nothing.
+- **Next:**
+  1. Merge; the owner rebuilds and does the five checks in the change record, with one dividend approved first.
+  2. Correct the rename history of CARYSIL.
+  3. Later: a fixed order for dividend adjustment dates (see `HANDOFF.md`), and the old short wordings (639 notices).
+
 ## Scanner: candle and signal rules on intraday bars (part 7c) — 25 December 2026 IST
 
 - **Completed:** design approved by the owner, in three steps. Step 1, the 44 candle patterns ([change record](docs/changes/2026-12-25_IST_SCN_INTRADAY_CANDLES.md)): built and tested with made-up data. On the branch `claude/scanner-intraday-candles`, from `main @ 93a2748d`, in [PR #366](https://github.com/dhamnaik-lab/Eod-Charting-Platform/pull/366), not merged when this was written.

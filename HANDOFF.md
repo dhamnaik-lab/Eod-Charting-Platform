@@ -8,6 +8,38 @@
 - **Remaining:** the checks of PR #368, which run the Rust tests, the merge on the owner's word, a rebuild by the owner, and the five checks in the change record. Then step 2, on the owner's word.
 - **Left for later by the owner (25 December 2026):** the open items of the adjusted `.eod` store. Found while reading the actual database: NSE `DTIL` is linked to `DVL`, `CARYSIL` is saved under its old symbol `ACRYSIL`, BSE `TIL` is blocked, and about 3,900 inactive instruments have no adjusted file.
 
+## Corporate Actions: NSE dividends can become Ready again — 25 December 2026 IST
+
+- **Resume point:** on branch `claude/pure-deterministic-rust-a2626b`, based on `main @ 93a2748d`, not merged and not tested in the application. Full details: [change record](docs/changes/2026-12-25_IST_NSE_DIVIDENDS_READY.md).
+- **Owner decision:** B1 (13 December 2026) is lifted for NSE dividends that pass the approval rules. BSE and refused dividends stay on hold. Approval stays a deliberate Approve.
+- **Changed:** Load & Validate checks NSE dividends again. Refused ones show the reason in plain words. Only ordinary equity shares pass, and the saved rename history must name the same current symbol.
+- **Result on a database copy:** 878 Ready, all 878 approved there, charts and raw files as expected.
+- **Affected paths:** `crates/eod-plugin-india-ca/src/`, `src-tauri-shell/src/database/corporate_action_imports/`, `src/plugins/india-ca/`, `src/components/FAQDialog.tsx`, `src/types/desktop.ts`.
+- **Checks:** Rustfmt and typecheck PASS; India plugin 165, backend 653 and renderer 1,963 tests passed.
+- **Backup (in that worktree's `backups`):** `pre_opencode_changes_20261225_103343_nse_dividend_hold_lifted`.
+- **Remaining acceptance:** the five checks in the change record after a rebuild, with one dividend approved first. The time of Load & Validate is not measured in the application.
+- **Separate task:** the rename history of CARYSIL names the old symbol ACRYSIL as the current one.
+
+## Corporate Actions: identical repeated NSE dividend records count as one — 25 December 2026 IST
+
+- **Resume point:** on branch `claude/pure-deterministic-rust-a2626b`, not merged. Full details: [change record](docs/changes/2026-12-25_IST_DIVIDEND_REPEATED_RECORDS.md).
+- **Why:** a Fetch over other dates saves the same NSE notice again, and the approval rule refused the dividend because of the second record.
+- **Changed:** official NSE records with exactly the same facts count as one. Any difference is still refused. The B1 hold is unchanged, so nothing becomes Ready.
+- **Result on a database copy:** the approval rules accept 880 of the 3,675 pending NSE dividends, 151 before ([count](docs/audits/2026-12-25_IST_NSE_DIVIDEND_COUNT_RESULT.md)).
+- **Affected paths:** `auto_approval.rs` and `dividend_validation_cache.rs` in `src-tauri-shell/src/database/corporate_action_imports/`.
+- **Checks:** Rustfmt PASS; dividend tests 173 and Corporate Actions backend tests 637 passed.
+- **Backup (in that worktree's `backups`):** `pre_opencode_changes_20261225_100543_dividend_repeated_records`.
+- **Remaining:** none on its own; the owner decisions are made in the entry above.
+
+## Corporate Actions: fixed order for dividend adjustment dates (deferred, not started) — 24 December 2026 IST
+
+- **Status:** found in a read-only review. The owner asked to implement it later. No code is changed.
+- **Gap:** `build_readable_adjustment_actions` in [eod_data.rs](src-tauri-shell/src/database/eod_data.rs) groups dividends by ex-date in a `HashMap` (`dividends_by_date`) and then loops over it. The loop order can change from one read to the next, so the dividend factors are multiplied in a different order and the last digit of the combined factor can differ.
+- **Effect:** only reads with dividend adjustment on, for a symbol with dividends on two or more dates and at least three factors in total. In a simulation of 3,000 random factor sets the last digit differed in 2,103, but none of 3,000,000 prices rounded to 4 decimals changed. The default adjusted store (`eod_adjusted`) leaves dividends out and is not affected.
+- **Planned change:** use a `BTreeMap` for `dividends_by_date`, so dividends are always applied oldest ex-date first. Keep `HashMap` for the two `by_date` maps in the same file; their rows are sorted by date before use.
+- **Keep unchanged:** the factor formulas, saved factors, same-day dividend combination, rounding and raw `.eod` files. No adjusted store rebuild is needed.
+- **Checks when implemented:** a focused test with a split and several dividend dates that expects oldest-first order, the existing `eod_data` dividend tests, and `rustfmt --check`.
+
 ## Scanner: candle patterns on intraday bars — 25 December 2026 IST
 
 - **Resume point:** part 7c, step 1. On the branch `claude/scanner-intraday-candles`, from `main @ 93a2748d`, in [PR #366](https://github.com/dhamnaik-lab/Eod-Charting-Platform/pull/366), not merged when this was written. Full details: [change record](docs/changes/2026-12-25_IST_SCN_INTRADAY_CANDLES.md) and [plan](docs/plans/2026-12-24_IST_SCANNER_REMAINING_WORK_PLAN.md).

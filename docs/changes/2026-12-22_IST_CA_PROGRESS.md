@@ -33,7 +33,7 @@ One table for the whole workstream. Update it with every phase. Statuses: Pendin
 - CA-07: the combined update shortcut (kept off), whether the daily summary replaces the current completion message, and guided wording.
 - CA-06: accept reuse of unchanged checks as the default for Load & Validate, with the 7-day limit and the Full recheck button.
 - CA-05: the demerger decisions listed in the CA-05 report. The rights decisions were made on 24 December 2026 ([design](../plans/2026-12-23_IST_RIGHTS_SELF_SERVICE_DESIGN.md)).
-- CA-04: the five dividend decisions listed in the CA-04 report. B1 deferral stays until then.
+- CA-04: on 25 December 2026 the owner lifted B1 for NSE dividends that pass the existing approval rules ([record](2026-12-25_IST_NSE_DIVIDENDS_READY.md)). The CA-04 routes stay disabled, and BSE dividends stay on hold. The other dividend decisions in the CA-04 report are open.
 - CA-03: accept that leftover adjusted files are kept when the instrument list is empty or a run stops early.
 - CA-02C: authorize saving a TIL mapping on the actual database once the 18 dates are reviewed; confirm quarantine stays an explicit choice.
 
