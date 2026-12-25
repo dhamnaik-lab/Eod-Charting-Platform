@@ -1,6 +1,6 @@
 # Backtester: the engine in Rust (phase B1) — 25 December 2026 IST
 
-Phase B1 of the [plan](../plans/2026-12-25_IST_BACKTESTER_PLAN.md), on the branch `claude/backtester-b1-engine`, from `main @ 0ecdf1f9`, not merged when this was written. Rust, and one TypeScript test with its fixture. It has no window yet, so there is nothing to see in the application and no rebuild is needed. The window is phase B2.
+Phase B1 of the [plan](../plans/2026-12-25_IST_BACKTESTER_PLAN.md), on the branch `claude/backtester-b1-engine`, from `main @ 0ecdf1f9`, in [PR #394](https://github.com/dhamnaik-lab/Eod-Charting-Platform/pull/394), not merged when this was written. Rust, and one TypeScript test with its fixture. It has no window yet, so there is nothing to see in the application and no rebuild is needed. The window is phase B2.
 
 ## What was built
 
