@@ -1,11 +1,11 @@
 ## Scanner: candle patterns on intraday bars — 25 December 2026 IST
 
-- **Resume point:** part 7c, step 1. On the branch `claude/scanner-intraday-candles`, from `main @ 93a2748d`, not committed when this was written. Full details: [change record](docs/changes/2026-12-25_IST_SCN_INTRADAY_CANDLES.md) and [plan](docs/plans/2026-12-24_IST_SCANNER_REMAINING_WORK_PLAN.md).
+- **Resume point:** part 7c, step 1. On the branch `claude/scanner-intraday-candles`, from `main @ 93a2748d`, in [PR #366](https://github.com/dhamnaik-lab/Eod-Charting-Platform/pull/366), not merged when this was written. Full details: [change record](docs/changes/2026-12-25_IST_SCN_INTRADAY_CANDLES.md) and [plan](docs/plans/2026-12-24_IST_SCANNER_REMAINING_WORK_PLAN.md).
 - **Changed:** the 44 candle patterns of the chart can be chosen in the Scanner's section Intraday, for a stored scan, a live scan and alerts. All start switched off. Such a scan also reads 300 bars before the day. One report holds at most 50,000 matches.
 - **Affected paths:** new `src-tauri-shell/src/database/intraday_scan_candles.rs` and `src/components/IntradayRuleChoice.tsx`; `src-tauri-shell/src/database/intraday_scan.rs` and `live_scan.rs`, `src/features/scanner/intradayScan.ts`, `src/features/alerts/intradayAlerts.ts`, `src/components/ScannerIntradaySection.tsx`, `IntradayAlertsPanel.tsx`, `src/types/desktop.ts` and their tests.
 - **Checks:** 31 focused Rust tests of the intraday and live scan PASS, 6 of them new. `rustfmt --check` PASS. Renderer typecheck PASS; whole renderer suite PASS (4,272 tests pass, 1 skipped, 6 of them new). A scan of 500 made-up symbols took 14 seconds with and without candles, in an unoptimized test build. Not tested in the application.
 - **Backups (in the worktree `.claude/worktrees/scanner-target-symbols-ui-1648bc/backups`):** `pre_opencode_changes_20261225_101506_scanner_intraday_candles` and `pre_opencode_changes_20261225_102206_scanner_intraday_candles_docs`.
-- **Remaining:** commit and merge on the owner's word, a rebuild by the owner, the four checks in the change record, then step 2 (ready-made signals) and step 3 (own signal rules).
+- **Remaining:** merge PR #366 on the owner's word, a rebuild by the owner, the four checks in the change record, then step 2 (ready-made signals) and step 3 (own signal rules).
 
 ## Charts: undo and redo for drawings and indicators — 24 December 2026 IST
 

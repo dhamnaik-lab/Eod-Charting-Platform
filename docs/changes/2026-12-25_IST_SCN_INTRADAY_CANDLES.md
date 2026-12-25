@@ -1,6 +1,6 @@
 # Scanner: candle patterns on 5 and 15 minute bars — 25 December 2026 IST
 
-On the branch `claude/scanner-intraday-candles`, from `main @ 93a2748d`, not committed when this was written. Part 7c, step 1, of the [plan](../plans/2026-12-24_IST_SCANNER_REMAINING_WORK_PLAN.md); the owner approved the design on 25 December 2026. Rust and TypeScript. Not tested in the application.
+On the branch `claude/scanner-intraday-candles`, from `main @ 93a2748d`, in [PR #366](https://github.com/dhamnaik-lab/Eod-Charting-Platform/pull/366), not merged when this was written. Part 7c, step 1, of the [plan](../plans/2026-12-24_IST_SCANNER_REMAINING_WORK_PLAN.md); the owner approved the design on 25 December 2026. Rust and TypeScript. Not tested in the application.
 
 ## What it does
 
