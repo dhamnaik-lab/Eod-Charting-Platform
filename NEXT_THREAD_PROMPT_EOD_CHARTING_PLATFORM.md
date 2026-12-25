@@ -33,14 +33,16 @@
 - **Completed:** [design](docs/plans/2026-12-25_IST_BROKER_SECTION_DESIGN.md) approved. Step 1, Scanner and Gann built in ([change record](docs/changes/2026-12-25_IST_BUILTIN_SCANNER_GANN_AND_CORE_BOUNDARY.md)), merged in [PR #368](https://github.com/dhamnaik-lab/Eod-Charting-Platform/pull/368); its five checks in the application pass.
 - **Completed:** step 2, broker plugins and a sample broker with made-up prices ([change record](docs/changes/2026-12-25_IST_BROKER_PLUGIN_SYSTEM.md)), in [PR #377](https://github.com/dhamnaik-lab/Eod-Charting-Platform/pull/377), merged on `main @ ce793993`, 25 December 2026. All GitHub checks pass. No rebuild is needed.
 - **Completed:** step 3, **Settings > Brokers**, the login form and the encrypted login ([change record](docs/changes/2026-12-25_IST_BROKER_SETTINGS_AND_LOGIN.md)), written on the branch `claude/broker-step3-settings-login-d5f42d` on top of step 2, in [PR #379](https://github.com/dhamnaik-lab/Eod-Charting-Platform/pull/379), merged on `main @ ed6c4978`, 25 December 2026. Tested in the application on 26 December 2026, build `20261225.210651`: eight of nine checks pass, and the first could not be done.
+- **Completed, not merged:** step 4, a broker as live feed ([change record](docs/changes/2026-12-26_IST_BROKER_LIVE_FEED.md)), written on the branch `claude/broker-step4-live-feed-7f9484`, from `main @ 4ede7e40`, 26 December 2026. Tested with the sample broker and made-up data; not committed, and not tested in the application. The tests of `src-tauri-shell` were not run on the PC; GitHub runs them with a pull request. The measurement with 500 and 2,000 symbols is in the change record.
 - **Running:** nothing.
 - **Next:**
-  1. Step 4, on the owner's word: broker prices into the live feed (sections 5, 6, 8 and 12 of the design), tested with the sample broker:
-     - **Connect** and **Disconnect**, the choice of one watchlist, **Use for live prices**, and the status.
-     - a small adapter between `crates/eod-broker-host` and the live feed in `src-tauri-shell/src/database/live_feed_command.rs`. One feed runs at a time; a replay and a broker never together.
-     - `BrokerDesk` runs a program only during a login today. Connect needs one that goes on, with the saved login. A broker that keeps nothing has to log in first, and new keys of a connected broker have to be saved.
-     - connecting again after 5, 15, 30 and 60 seconds, and stopping after 5 failures within 10 minutes.
-     - a measurement with 500 and 2,000 symbols.
+  1. Step 4: the owner's word for a commit and a pull request, the GitHub checks, a rebuild by the owner, and the eleven checks in the change record. The owner confirms or changes the six choices named there, such as "a price becomes a tick only when something traded or the price moved".
+  2. Step 5, on the owner's word: the plugin for DhamTaHub-X (section 10 of the design), in a new `broker-plugins/dhamtahub-x/`:
+     - a program that speaks the contract in `crates/eod-plugin-sdk/src/broker.rs` and asks DhamTaHub-X on this PC (`/v1/status`, `/v1/symbols`, `/v1/live`). The sample broker is the example to start from.
+     - the key of DhamTaHub-X is its login. `NSE` is a share on NSE, `NSE_INDEX` is an index. BSE names have to be compared with the real list first.
+     - the app's side needs no change for it, if the plugin keeps to the contract. A broker that keeps nothing for the next login cannot be connected yet.
+     - then one trading day in the application, and a comparison of prices and 5-minute bars with DhamTaHub-X.
+  3. Step 6 after that: history for gaps and for the earlier part of the day. Until then, the first and last minute of a session and the minutes around a gap can be incomplete.
 
 ## Scanner: candle and signal rules on intraday bars (part 7c) — 25 December 2026 IST
 

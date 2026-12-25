@@ -7,6 +7,11 @@
 //! Login: any user name, and any PIN but `0000`. The user name `otp` is also
 //! asked for a one-time password, which is `123456`. For the user name
 //! `browser`, a page in the browser takes the place of a broker's login page.
+//!
+//! To try what the app does when a broker's program dies: put a file named
+//! `end-now.txt` into the folder the program runs in (`data/sample` of the
+//! app's broker folder). The program deletes it and ends without a word, the
+//! next time it would send prices.
 
 mod prices;
 
@@ -26,6 +31,8 @@ const NO_LOGIN: &str = "Log in first.";
 const TOKEN: &str = "made-up-token";
 const BROWSER_CODE: &str = "?code=made-up-code";
 const MAX_HISTORY_BARS: usize = 100_000;
+/// The file that makes the program end as if it had crashed.
+const END_NOW: &str = "end-now.txt";
 
 /// The app is gone, so there is nothing left to do.
 struct AppGone;
@@ -288,6 +295,9 @@ impl Sample {
         let Some(live) = &self.live else {
             return Ok(());
         };
+        if std::fs::remove_file(END_NOW).is_ok() {
+            std::process::exit(3);
+        }
         // Whole seconds, as many brokers send them.
         let time_us = now_us() / prices::SECOND_US * prices::SECOND_US;
         let prices: Vec<_> = live

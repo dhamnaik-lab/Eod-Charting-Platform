@@ -30,6 +30,7 @@ import type {
   BrokerLoginAnswer,
   BrokerOverview,
   BrokerReview,
+  BrokerWatchlistChoice,
   LiveFeedInput,
   LiveFeedOverview,
   LiveFeedStatus,
@@ -488,6 +489,13 @@ export function getTauriDesktopApi(): DesktopApi | null {
     endBrokerLogin: async (login: number | null) => tauriInvoke<void>('end_broker_login', { input: { login } }),
     logOutBroker: async (id: string) => tauriInvoke<BrokerLogOut>('log_out_broker', { input: { id } }),
     forgetBrokerLogin: async (id: string) => tauriInvoke<void>('forget_broker_login', { input: { id } }),
+    // Broker section, step 4.
+    useBrokerForLivePrices: async (id: string, used: boolean) =>
+      tauriInvoke<void>('use_broker_for_live_prices', { input: { id, used } }),
+    setBrokerWatchlist: async (id: string, watchlist: BrokerWatchlistChoice | null) =>
+      tauriInvoke<void>('set_broker_watchlist', { input: { id, watchlist } }),
+    connectBroker: async (id: string) => tauriInvoke<LiveFeedOverview>('connect_broker', { input: { id } }),
+    disconnectBroker: async () => tauriInvoke<void>('disconnect_broker'),
     // Scanner phases 7 and 10. Only the fields of the contract are sent.
     runIntradayScan: async (input: IntradayScanInput) =>
       tauriInvoke<IntradayScanReport>('run_intraday_scan', {
