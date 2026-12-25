@@ -1,6 +1,6 @@
 # Scanner: out-of-date adjusted prices no longer stop the fast scan — 25 December 2026 IST
 
-Step 5a, first of two parts, of the [plan](../plans/2026-12-24_IST_SCANNER_REMAINING_WORK_PLAN.md). On the branch `claude/scanner-5a-fast-update-9d0a35`, from `main @ 9f385c9d`, not committed when this was written. The owner approved the design on 25 December 2026. Rust and TypeScript. Not tested in the application.
+Step 5a, first of two parts, of the [plan](../plans/2026-12-24_IST_SCANNER_REMAINING_WORK_PLAN.md). On the branch `claude/scanner-5a-fast-update-9d0a35`, from `main @ 9f385c9d`, in [PR #378](https://github.com/dhamnaik-lab/Eod-Charting-Platform/pull/378), not merged when this was written. The owner approved the design on 25 December 2026. Rust and TypeScript. Not tested in the application.
 
 ## Why
 
