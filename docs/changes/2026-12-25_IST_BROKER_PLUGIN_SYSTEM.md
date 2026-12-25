@@ -50,10 +50,12 @@ Built on 25 December 2026, `release/broker-plugins/sample-broker/eod-broker-samp
 - The app's side: 13 tests PASS, among them a program for each kind of misbehaviour, and an app that is killed. One more is only a helper of that test.
 - Sample broker: 5 tests PASS, from installing to stopping. 2,000 symbols arrive each second.
 - `rustfmt --check`: PASS. The desktop shell compiles with the longer contract: PASS.
-- GitHub runs these tests on Windows, macOS and Linux from now on. **Not run there yet.**
-- Not run: the tests of the desktop shell (nothing in it changed), Linux and macOS, and the application.
+- GitHub, for `ac73a386`: all eight checks PASS. The tests above ran on Windows (x64 and ARM), macOS and Linux (x64 and ARM). The killed app is a test for Windows only.
+- Not run: the application, because nothing in it uses this yet.
 
 **Found by the tests and repaired:** Windows lets the folder of a running program be moved, so it did not stop a running broker from being removed. A lock does that now.
+
+**Repaired after the first run on GitHub:** the tests looked for their test program in a folder that a newer Cargo does not use. Cargo now tells them where it is. The broker code did not change.
 
 ## Risks
 

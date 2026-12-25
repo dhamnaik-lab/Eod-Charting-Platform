@@ -250,9 +250,9 @@ Each step is a pull request of its own, with a backup and a change record.
 | Step | What | Main files | Rebuild by the owner |
 | --- | --- | --- | --- |
 | 1 | Scanner and Gann out of the plugin registry. The watchlist code of the core no longer imports from the Bhavcopy plugin. GitHub checks the version without India plugins. | `src/plugins/registry.ts`, `SettingsDialog.tsx`, `ChartCanvas.tsx`, `watchlistOrchestrationService.ts`, `chartStore.ts`, `rust-cargo-ci.yml` | Yes, small check |
-| 2 | The contract, installing, approving, starting and stopping of a broker program, and a sample broker with made-up prices | new `broker.rs` in the SDK, new `src-tauri-shell/src/brokers/` | No |
+| 2 | The contract, installing, approving, starting and stopping of a broker program, and a sample broker with made-up prices | new `broker.rs` in the SDK, new `crates/eod-broker-host/` | No |
 | 3 | **Settings > Brokers**, the login form and the encrypted login | new `src/features/brokers/`, `SettingsDialog.tsx`, `src/platform/` | Yes |
-| 4 | A broker as live feed: watchlist, prices, status, live scan. Tested with the sample broker | `live_feed_command.rs`, new adapter in `brokers/` | Yes |
+| 4 | A broker as live feed: watchlist, prices, status, live scan. Tested with the sample broker | `live_feed_command.rs`, new adapter in the shell | Yes |
 | 5 | The plugin for DhamTaHub-X, live prices | new `broker-plugins/dhamtahub-x/` | Yes, then one trading day |
 | 6 | History for gaps and for the earlier part of the day | `intraday_bar_import.rs`, `live_tick_join.rs` | Yes |
 | 7 | Charts that move with each price | `ChartEngine.ts`, chart runtime | Yes |

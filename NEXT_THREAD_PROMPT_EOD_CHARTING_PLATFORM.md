@@ -19,11 +19,18 @@
 
 ## Broker section and broker plugins — 25 December 2026 IST
 
-- **Completed:** [design](docs/plans/2026-12-25_IST_BROKER_SECTION_DESIGN.md) approved. Step 1, Scanner and Gann built in and the core free of the India plugins ([change record](docs/changes/2026-12-25_IST_BUILTIN_SCANNER_GANN_AND_CORE_BOUNDARY.md)), on the branch `claude/review-discussion-3b46c7`, in [PR #368](https://github.com/dhamnaik-lab/Eod-Charting-Platform/pull/368), merged on `main @ 4b8f79e2`. All five checks in the application pass, build `20261225.140106`.
+- **Completed:** [design](docs/plans/2026-12-25_IST_BROKER_SECTION_DESIGN.md) approved. Step 1, Scanner and Gann built in ([change record](docs/changes/2026-12-25_IST_BUILTIN_SCANNER_GANN_AND_CORE_BOUNDARY.md)), merged in [PR #368](https://github.com/dhamnaik-lab/Eod-Charting-Platform/pull/368); its five checks in the application pass.
+- **Completed:** step 2, broker plugins and a sample broker with made-up prices ([change record](docs/changes/2026-12-25_IST_BROKER_PLUGIN_SYSTEM.md)), in [PR #377](https://github.com/dhamnaik-lab/Eod-Charting-Platform/pull/377). All GitHub checks pass; not merged when this was written. No rebuild is needed.
 - **Running:** nothing.
 - **Next:**
-  1. The checks and the merge of [PR #377](https://github.com/dhamnaik-lab/Eod-Charting-Platform/pull/377), step 2, on the owner's word: broker plugins and a sample broker with made-up prices, written on the branch `claude/broker-step2-plugin-system` ([change record](docs/changes/2026-12-25_IST_BROKER_PLUGIN_SYSTEM.md)).
-  2. Step 3 on the owner's word: **Settings > Brokers**, the login form and the encrypted login.
+  1. The merge of PR #377 on the owner's word.
+  2. Step 3: **Settings > Brokers**, the login form and the encrypted login (sections 4, 5, 7 and 12 of the design). It connects `src-tauri-shell` with `crates/eod-broker-host`, which nothing uses yet:
+     - the list, **Add broker plugin…** with the approval window, the switches, **Remove…**, and Log in, Log out and Forget login. Changes apply at once.
+     - logins encrypted for the Windows user, one file for each broker. On Linux and macOS a login is not saved.
+     - Trading API shown, off and locked. **Use for live prices**, **Connect** and the watchlist come with step 4.
+     - brokers end when the section or the app is closed. Nothing starts by itself.
+     - test with `scripts/Build-EOD-BrokerPlugin.ps1 -Name sample-broker`. The owner rebuilds the app for this step.
+  3. Then step 4: broker prices into the live feed.
 
 ## Scanner: candle and signal rules on intraday bars (part 7c) — 25 December 2026 IST
 

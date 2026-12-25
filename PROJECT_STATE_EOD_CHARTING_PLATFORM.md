@@ -1,5 +1,7 @@
 # Project state — source snapshot audit baseline
 
+> **25 December 2026 IST — Broker section: broker plugins and a sample broker (pull request open, PR #377; the application does not use it yet).** A broker plugin can be installed, approved by its files, started, stopped and removed. There is no message for an order ([change record](docs/changes/2026-12-25_IST_BROKER_PLUGIN_SYSTEM.md)). Step 1, Scanner and Gann built in, is merged (PR #368) and tested in the application, build `20261225.140106`.
+
 > **25 December 2026 IST — Scanner: out-of-date adjusted prices no longer stop the fast scan (pull request open, PR #378; not tested in the application).** The Rust scan calculates such a symbol from its raw file, also right after a daily update. Only a symbol that cannot be read is left out, by name ([change record](docs/changes/2026-12-25_IST_SCN_OUT_OF_DATE_PRICES.md)).
 
 > **25 December 2026 IST — Corporate Actions: the current symbol comes from the newest rename (merged on `main @ 9f385c9d`, PR #375; not tested in the application).** An older rename that is saved late no longer brings an old symbol back, symbols used again by another company stay apart, and the Manual Actions form sends only the fields it shows ([change record](docs/changes/2026-12-25_IST_RENAME_CURRENT_SYMBOL.md)).
