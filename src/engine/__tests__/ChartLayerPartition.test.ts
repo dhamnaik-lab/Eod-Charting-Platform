@@ -110,6 +110,36 @@ describe('Phase 1A & 1B: Multi-Layer Canvas Partition & Unmount Cleanup', () => 
     expect(canvases[1]!.height).toBe(0);
   });
 
+  it('places a followed crosshair by the scales of the draw, also before the first draw and after a scroll', () => {
+    const engine = new ChartEngine(new MockNode() as unknown as HTMLDivElement, {
+      theme: DARK_THEME, visualSettings: { ...DEFAULT_CHART_VISUAL_SETTINGS, crosshairVisible: true }, timeframe: 'D', chartType: 'candles',
+    });
+    engine.mount();
+    engine.setDrawingTool('crosshair');
+    engine.loadBars(sampleBars(90));
+    const inner = engine as unknown as {
+      crosshair: { visible: boolean; x: number; y: number; value: number };
+      cachedRenderState: { scaleX: { toPixel(index: number): number }; priceScaleY: { toPixel(price: number): number } };
+    };
+    const expectPlaced = () => {
+      engine.flushRenderFrame();
+      const { scaleX, priceScaleY } = inner.cachedRenderState;
+      expect(inner.crosshair).toMatchObject({ visible: true, value: 142, x: scaleX.toPixel(40), y: priceScaleY.toPixel(142) });
+      return inner.crosshair.x;
+    };
+    // Nothing is drawn yet: the line used to go to the upper left corner.
+    engine.setSyncedCrosshairBarIndex(40);
+    const before = expectPlaced();
+    expect(before).toBeGreaterThan(0);
+    expect(inner.crosshair.y).toBeGreaterThan(0);
+    engine.setViewport({ startIndex: 30, endIndex: 60 });
+    expect(expectPlaced()).not.toBe(before);
+    engine.setSyncedCrosshairBarIndex(null);
+    engine.flushRenderFrame();
+    expect(inner.crosshair.visible).toBe(false);
+    engine.unmount();
+  });
+
   it('reuses indicator bundles across viewport frames but invalidates changed data and settings', () => {
     const build = vi.spyOn(Indicators, 'buildRenderableIndicators');
     const engine = new ChartEngine(new MockNode() as unknown as HTMLDivElement, {

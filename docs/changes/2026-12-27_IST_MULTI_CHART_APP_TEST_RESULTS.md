@@ -46,7 +46,7 @@ Portable build `20261227.024253` from `e9413db5`, the last commit of pull reques
 
 ## Found, not corrected
 
-1. **The line of a linked crosshair stays** on the other charts when the pointer leaves the chart. When the tab is shown again, its price label can stand in the wrong place. The older code does the same.
+1. **The line of a linked crosshair stays** on the other charts when the pointer leaves the chart. When the tab is shown again, its price label can stand in the wrong place. The older code does the same. Corrected later that day, not yet tested in the application: [change record](2026-12-27_IST_LINKED_CROSSHAIR_LEAVES.md).
 2. **The import window stays busy** for about 75 seconds after an import of one row that was stored in 94 ms, and as long after its undo.
 3. A blank chart of a closed tab does not come back with the tab. A chart with a symbol does.
 

@@ -1,3 +1,12 @@
+## The line of a linked crosshair goes away with the pointer — 27 December 2026 IST
+
+- **Resume point:** the branch `claude/linked-crosshair-leaves`, from `main @ 197ff239`. Not merged, not built and not tested in the application when this was written. Full details: [change record](docs/changes/2026-12-27_IST_LINKED_CROSSHAIR_LEAVES.md).
+- **Built:** the other charts of a tab drop the line when the pointer leaves the chart, or when it is closed or hidden, and the line is placed by the scales of each draw.
+- **Affected paths:** new `src/features/charts/linkedCrosshair.ts` and its test; `src/components/ChartCanvas.tsx`, `src/engine/ChartEngine.ts`, and two existing test files.
+- **Checks:** renderer typecheck PASS; whole renderer suite 5,019 passed, 1 skipped. No Rust changed.
+- **Backup (in the worktree `new-session-f4aa29`, `backups/`):** `pre_opencode_changes_20261227_030429_linked-crosshair`.
+- **Remaining:** a rebuild, the five checks of the change record, and the merge on the owner's word. Next: the import window that stays busy.
+
 ## Several charts in one tab and the time frame rule: merged and tested — 27 December 2026 IST
 
 - **Resume point:** nothing is running. `main @ 60bab95d` holds [#409](https://github.com/dhamnaik-lab/Eod-Charting-Platform/pull/409), [#410](https://github.com/dhamnaik-lab/Eod-Charting-Platform/pull/410), [#412](https://github.com/dhamnaik-lab/Eod-Charting-Platform/pull/412), [#413](https://github.com/dhamnaik-lab/Eod-Charting-Platform/pull/413), [#414](https://github.com/dhamnaik-lab/Eod-Charting-Platform/pull/414) and [#411](https://github.com/dhamnaik-lab/Eod-Charting-Platform/pull/411). It has the same files as the tested build `20261227.024253`. The sections below were written before the merges; where they say "not merged", "not built" or "not tested", this section replaces them.
@@ -6,7 +15,7 @@
 - **Checks of the join:** renderer typecheck PASS; whole renderer suite 5,012 passed, 1 skipped. No Rust changed by it.
 - **Affected paths of the join:** `src/features/charts/timeframeGate.ts`, `src/store/chartStore.ts`, `src/store/chartStoreTypes.ts`, `src/components/ChartTabs.tsx`, a comment in `src/features/charts/chartArrangement.ts`, and two test files.
 - **Backup (in the worktree `new-session-f4aa29`, `backups/`):** `pre_opencode_changes_20261227_023544_join-411`.
-- **Remaining, two older faults:** (1) the line of a linked crosshair stays when the pointer leaves the chart; in `ChartCanvas.tsx` the shared crosshair is only ever set, and never taken away. (2) The import window stays busy for about 75 seconds after an import of one row, and after its undo. Also open: the help inside the application does not name the new tab features yet.
+- **Remaining, two older faults:** (1) the line of a linked crosshair stays when the pointer leaves the chart: corrected, see the section above. (2) The import window stays busy for about 75 seconds after an import of one row, and after its undo. Also open: the help inside the application does not name the new tab features yet.
 - **Left on the owner's PC, deleted only on the owner's word:** the replay copies `REPLAY:BTCUSD` and `REPLAY2:BTCUSD` in "Intraday Database Test", the build "EOD Chart Portable before 411", and `tmp/fixtures/ux25-app-test` (about 9.5 GB).
 
 ## A time frame works only when the symbol has the data (UX-26) — 26 December 2026 IST

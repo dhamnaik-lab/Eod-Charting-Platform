@@ -362,7 +362,7 @@ describe('UX-27 a linked tab changes only itself', () => {
       expect(canvas).toContain('const time = nextHoverBar && crosshairLinked ? crosshairTimeOfBar(nextHoverBar) : null;');
       // Followed: only from a chart of the same tab.
       expect(canvas).toContain("return group?.links?.crosshair === true ? group.chartIds : null;");
-      expect(canvas).toContain("if (typeof synced.tabId !== 'string' || !crosshairLinkedChartIds.includes(synced.tabId)) return;");
+      expect(canvas).toContain('tabId, linkedChartIds: crosshairLinkedChartIds, bars, follows: followsCrosshairRef.current,');
       // Switched off: the last followed line is taken away.
       expect(canvas).toContain('if (followsCrosshairRef.current) engineRef.current?.setSyncedCrosshairBarIndex(null);');
       expect(canvas).not.toContain("useUiPreference('crosshairSync')");

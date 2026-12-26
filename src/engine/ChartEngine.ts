@@ -314,6 +314,8 @@ export class ChartEngine {
   private cachedSuppressPrevCloseFallback = false;
   private backgroundZones: BackgroundZone[] = [];
   private viewport: Viewport = { startIndex: 0, endIndex: 120 };
+  /** The crosshair set for another chart's pointer. The pointer of this chart makes a new one. */
+  private followedCrosshair: CrosshairState | null = null;
   private crosshair: CrosshairState = { visible: false, x: 0, y: 0, barIndex: -1, logicalIndex: -1, dateLabel: null, paneId: 'price', paneTop: 0, paneHeight: 0, value: 0, bar: null };
   private pendingAnchorStart: { paneId: ChartPaneId; index: number; price: number } | null = null;
   private fibCircleShiftPreview: { index: number; price: number } | null = null;
@@ -428,10 +430,9 @@ export class ChartEngine {
     const bar = this.bars[barIndex];
     if (!bar) return;
     if (this.crosshair.visible && this.crosshair.barIndex === barIndex && this.crosshair.dateLabel === bar.date) return;
-    const cx = this.cachedRenderState ? this.cachedRenderState.scaleX.toPixel(barIndex) : 0;
-    const cy = this.cachedRenderState ? this.cachedRenderState.priceScaleY.toPixel(bar.close) : 0;
-    const ch = this.cachedRenderState ? this.cachedRenderState.pricePane.height : 0;
-    this.crosshair = { visible: true, x: cx, y: cy, barIndex, logicalIndex: barIndex, dateLabel: bar.date, paneId: 'price', paneTop: 0, paneHeight: ch, value: bar.close, bar };
+    // Its place on the screen is worked out at each draw, because the scales can change under it.
+    this.crosshair = { visible: true, x: 0, y: 0, barIndex, logicalIndex: barIndex, dateLabel: bar.date, paneId: 'price', paneTop: 0, paneHeight: 0, value: bar.close, bar };
+    this.followedCrosshair = this.crosshair;
     this.markOverlayDirty();
   }
 
@@ -1732,6 +1733,13 @@ export class ChartEngine {
 
     const renderState = this.getCachedOrFreshRenderState(rect.width, rect.height);
     const { layout, scaleX, priceScaleY } = renderState;
+    const followedBar = this.crosshair === this.followedCrosshair ? this.bars[this.crosshair.barIndex] : undefined;
+    if (followedBar && this.crosshair.visible) {
+      this.crosshair.x = scaleX.toPixel(this.crosshair.barIndex);
+      this.crosshair.y = priceScaleY.toPixel(followedBar.close);
+      this.crosshair.value = followedBar.close;
+      this.crosshair.paneHeight = renderState.pricePane.height;
+    }
     const activePane = this.findPaneContext(renderState, this.crosshair.paneId) ?? renderState.pricePane;
     const valueIndex = this.getActiveValueIndex(renderState);
 

@@ -6,8 +6,8 @@ import { anchorBarsMark } from '@/engine/drawingAnchorBars';
 import {
   applyAnchorCoordinates,
   crosshairTimeOfBar,
-  findCrosshairBarIndex,
 } from '@/features/charts/drawingTimeframeAnchorService';
+import { nextLinkedCrosshairStep } from '@/features/charts/linkedCrosshair';
 import { alertRefusalOnTimeframe } from '@/features/charts/intradayChartToolRules';
 import { intradayChartKey, intradayChartNotice } from '@/features/charts/chartIntradayBarsService';
 import { IntradayChartNotesBar } from '@/components/IntradayChartNotes';
@@ -1180,6 +1180,10 @@ export function ChartCanvas({
     engineRef.current = engine;
     engine.setCanvasPriceLegendEnabled(false);
     setAxisWidth(engine.getAxisWidth());
+    // The charts that follow this one lose the line when the pointer leaves it, or when it is closed.
+    const releaseSyncedCrosshair = () => {
+      if (useUiStore.getState().syncedCrosshair?.tabId === tabId) setSyncedCrosshair(null);
+    };
     const offEvents = engine.on((event) => {
       if (event.type === 'crosshairMove') {
         const nextLegendBarIndex =
@@ -1197,6 +1201,7 @@ export function ChartCanvas({
           const crosshairLinked = chartGroupLinkIsOn(chartState.chartGroups, tabId ?? chartState.activeChartTabId, 'crosshair');
           const time = nextHoverBar && crosshairLinked ? crosshairTimeOfBar(nextHoverBar) : null;
           if (time) setSyncedCrosshair({ ...time, tabId });
+          else releaseSyncedCrosshair();
         }
       }
       if (event.type === 'viewportChange' && event.viewport) {
@@ -1285,12 +1290,13 @@ export function ChartCanvas({
 
     return () => {
       offEvents();
+      releaseSyncedCrosshair();
       offDrawingActivity();
       engine.unmount();
       engineRef.current = null;
       setDisplayEngine(null);
     };
-  }, [addDrawing, scrollToViewportStart, selectDrawing, selectScannerPatternMapEntry, releaseDrawingTool, setHoverBar, setPaneScaleOverride, showScannerChartOverlay, syncViewport, tabId, updateDrawing]);
+  }, [addDrawing, scrollToViewportStart, selectDrawing, selectScannerPatternMapEntry, releaseDrawingTool, setHoverBar, setPaneScaleOverride, setSyncedCrosshair, showScannerChartOverlay, syncViewport, tabId, updateDrawing]);
 
   useEffect(() => {
     const engine = engineRef.current;
@@ -1401,14 +1407,12 @@ export function ChartCanvas({
     // UX-28: the crosshair of another chart is followed without drawing this chart's React tree
     // again. Only the line of the crosshair moves, through the engine.
     const follow = (synced: ReturnType<typeof useUiStore.getState>['syncedCrosshair']) => {
-      // The chart under the pointer has its own crosshair already, and only a crosshair of a
-      // chart in the same tab is followed.
-      if (!synced || synced.tabId === tabId || !engineRef.current) return;
-      if (typeof synced.tabId !== 'string' || !crosshairLinkedChartIds.includes(synced.tabId)) return;
-      // Without a bar for that time the crosshair is taken away: a stale one would point at a wrong day.
-      const barIndex = findCrosshairBarIndex(bars, synced);
-      followsCrosshairRef.current = true;
-      engineRef.current.setSyncedCrosshairBarIndex(barIndex >= 0 ? barIndex : null);
+      if (!engineRef.current) return;
+      const step = nextLinkedCrosshairStep(synced, {
+        tabId, linkedChartIds: crosshairLinkedChartIds, bars, follows: followsCrosshairRef.current,
+      });
+      followsCrosshairRef.current = step.follows;
+      if (step.barIndex !== undefined) engineRef.current.setSyncedCrosshairBarIndex(step.barIndex);
     };
     follow(useUiStore.getState().syncedCrosshair);
     return useUiStore.subscribe((state, previous) => {
