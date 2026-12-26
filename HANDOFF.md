@@ -1,13 +1,22 @@
+## The signal marks and the crosshair after a change of tab and a restart — 26 December 2026 IST
+
+- **Resume point:** the branch `claude/signal-marks-after-restart`, from `main @ b121cff8`, not merged when this was written. Full details: [change record](docs/changes/2026-12-26_IST_SIGNAL_MARKS_NEW_ENGINE.md).
+- **Corrected:** each new chart engine now gets the signal rules, the volume profile and the chosen tool. Before, the marks and the crosshair lines were gone after a change of tab or a restart.
+- **Affected paths:** `src/components/ChartCanvas.tsx` and `src/components/__tests__/ChartCanvasDisplaySyncEngine.test.ts`.
+- **Checks:** whole renderer suite 4,687 passed, 1 skipped, and typecheck PASS in a cloud workspace. Not tested in the application.
+- **Backup (in the cloud workspace, `backups/`):** `pre_opencode_changes_20261226_103340_signal_marks_after_restart`.
+- **Remaining:** four checks in the application after a rebuild, in the change record. Three small older faults beside it are listed there and not changed.
+
 ## Backtester: the window and the chart marks (phase B2) — 26 December 2026 IST
 
-- **Resume point:** phase B2 of the [plan](docs/plans/2026-12-25_IST_BACKTESTER_PLAN.md), on the branch `claude/backtester-b2-window`, from `main @ 50f0e41b`, not merged when this was written. Phase B1 is merged ([PR #394](https://github.com/dhamnaik-lab/Eod-Charting-Platform/pull/394)). Full details: [change record](docs/changes/2026-12-26_IST_BACKTESTER_B2_WINDOW.md). The owner must rebuild the application to see it.
+- **Resume point:** phase B2 of the [plan](docs/plans/2026-12-25_IST_BACKTESTER_PLAN.md), on the branch `claude/backtester-b2-window`, from `main @ 50f0e41b`, merged on `main @ b121cff8` ([PR #398](https://github.com/dhamnaik-lab/Eod-Charting-Platform/pull/398)). Phase B1 is merged ([PR #394](https://github.com/dhamnaik-lab/Eod-Charting-Platform/pull/394)). Full details: [change record](docs/changes/2026-12-26_IST_BACKTESTER_B2_WINDOW.md). The owner must rebuild the application to see it.
 - **Built:** the Backtester window, from the application menu, the native menu and the command palette: a strategy by signal rule or formula, saved strategies, a run on the active chart's symbol, figures, trades, and "Show on chart" with one arrow for each entry and exit. All calculation stays in Rust.
 - **Changed beside it:** a scan started while a backtest runs ends with a message and keeps the last results. Before, it fell back to TypeScript.
 - **Affected paths:** new `src/features/backtester/`, `src/components/BacktesterWindow.tsx` and `BacktesterResults.tsx`, `src/platform/backtesterContract.ts` and `backtesterBridge.ts`, and tests; additions in `src/RootApp.tsx`, `src/store/uiStore.ts`, `src/components/` (`ChartCanvas.tsx`, `CommandPalette.tsx`, `ScannerWindow.tsx`), `src/features/app/` (`appMenuModel.ts`, `menuCommandRouter.ts`), `src/features/scanner/` (`nativeScannerRun.ts`, `ownSignalRules.ts`), `src/platform/index.ts` and `src-tauri-shell/src/main.rs`.
 - **Checks:** every "Done when" test of section 8 of the plan PASS in a Linux cloud workspace: whole renderer suite 4,506 passed, 1 skipped; renderer typecheck and `rustfmt --check` PASS; `backtester::` and `native_scanner::` 251 passed, 1 ignored. On the owner's PC on 26 December 2026: `backtester::` 72 and `native_scanner::` 179 passed, typecheck PASS, the focused renderer tests PASS. A second agent reviewed the code against the plan, and its findings are repaired. In the application, build from `6c172823`, all ten checks PASS on Windows; the native menu exists on macOS only.
 - **Backup (in the cloud workspace, `backups/`):** `pre_opencode_changes_20261226_020828_backtester_b2_window`.
-- **Found beside it, for a task of its own:** the marks of the user's own signal rules can be missing after a restart. `main` has the same code; the likely cause is in the change record.
-- **Remaining:** nothing to test, and the merge on the owner's word. Then phase B3, watchlists and a whole exchange.
+- **Found beside it, for a task of its own:** the marks of the user's own signal rules can be missing after a restart. Corrected on its own branch, see above.
+- **Remaining:** nothing. Next is phase B3, watchlists and a whole exchange, on the owner's word.
 
 ## Check 18 done in the application; this merge-and-test task is finished — 26 December 2026 IST
 
