@@ -172,3 +172,26 @@ Only the new parts were tested, on the same copies. All seven points pass. Nothi
 - `EOD DATABASE` and `Intraday Database Test`: no file differs from before this round. In the profile only `logs/app-runtime.log` grew by 1 KB.
 - The app from before this round is in `tmp/fixtures/merge-test-20261226/previous-portable-2` (build `20261226.034226`).
 - A merge is undone on a branch with `git revert -m 1 ed7184af` for #400 or `git revert -m 1 56f5ac99` for #401.
+
+## Third round: build `20261226.142023` — 26 December 2026 IST
+
+Portable build `20261226.142023` (`EOD Chart.exe` SHA-256 `A9DDBDABD3AE20BB950E2BD48DA2CDDC961C6294BD2FE28005C347F8F215FA81`), built from `main @ 7d56694e`. It adds [PR #404](https://github.com/dhamnaik-lab/Eod-Charting-Platform/pull/404) (merged as `17913831`). [PR #403](https://github.com/dhamnaik-lab/Eod-Charting-Platform/pull/403) (`d3fe34df`) and [PR #405](https://github.com/dhamnaik-lab/Eod-Charting-Platform/pull/405) (`7d56694e`) are documents. PR #398 is still open and was left alone.
+
+### Checks before the build
+
+- `npm run typecheck:renderer` PASS.
+- `npm test` in the main folder, four runs one after the other: 4 of 4 PASS, each 4,562 passed and 1 skipped. `intradaySettingsDailyChart.test.ts` did not fail. Before PR #404 it failed in 2 of 4 runs there.
+
+### Results, on the same copies
+
+1. **PASS.** Check 18 of the [audit record](2026-12-26_IST_AUDIT_STEPS_6_TO_14.md), the list of a dock tool. In a low window the list of Shapes closed when its button scrolled out at the top. The list of Text closed when its button scrolled out at the bottom, in windows 470 px and 440 px high, and stayed open while any part of the button showed. In a window 500 px high the Text button cannot leave the dock wholly: 9 px of it stay in sight, and the list stays open. `300-check18-Shapes-list-open.png`, `300-check18-Shapes-after-scroll.png`, `302-check18-text-open-470.png`, `302-check18-text-after-scroll-470.png`.
+2. **PASS.** Check 18, the favorites toolbar. Dragged to the right side (1130, 200). In a window of 880 px it stood at 572. Wide again, it stood at 1130, 200 again. `301-check18-toolbar-at-right.png`, `301-check18-toolbar-narrow.png`, `301-check18-toolbar-wide-again.png`.
+3. **PASS.** Start and restart: ten tabs, the 2 × 2 grid, the trend lines on NIFTY and SUPREME, RSI and MACD are there. Daily charts draw in the copy of the daily database and a 5m chart in the copy of the intraday database. `310-before-restart.png`, `311-after-restart-daily-and-drawings.png`, `311-after-restart-indicators.png`, `312-5m-chart-draws.png`.
+
+Nothing failed and nothing was left untested in this round. Not tested since the first round: a split inside intraday history, and an import of intraday data.
+
+### The actual data, and going back
+
+- `EOD DATABASE` and `Intraday Database Test`: no file differs from before this round. In the profile only `logs/app-runtime.log` grew by 1 KB.
+- The app from before this round is in `tmp/fixtures/merge-test-20261226/previous-portable-3` (build `20261226.123103`).
+- PR #404 is undone on a branch with `git revert -m 1 17913831`.

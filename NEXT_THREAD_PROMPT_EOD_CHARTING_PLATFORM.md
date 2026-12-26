@@ -1,3 +1,11 @@
+## Merge and test of the design audit: finished — 26 December 2026 IST
+
+- **Completed:** [PR #403](https://github.com/dhamnaik-lab/Eod-Charting-Platform/pull/403), [PR #404](https://github.com/dhamnaik-lab/Eod-Charting-Platform/pull/404) and [PR #405](https://github.com/dhamnaik-lab/Eod-Charting-Platform/pull/405) merged, `main @ 7d56694e`. Portable build `20261226.142023`. Check 18 of the audit record passes in the application, and `npm test` passed 4 of 4 runs in the main folder. See "Third round" of the [results](docs/changes/2026-12-26_IST_MERGED_DESIGN_AND_BACKTESTER_APP_TEST_RESULTS.md).
+- **Running:** nothing.
+- **Next:**
+  1. The Backtester, [PR #398](https://github.com/dhamnaik-lab/Eod-Charting-Platform/pull/398), on the owner's word. It was on hold for this task.
+  2. The two checks never tested: a split inside intraday history with Adj on and off, and an import of intraday data while charts are open.
+
 ## PR #401 and PR #400: merged, built, tested — 26 December 2026 IST
 
 - **Completed:** [PR #401](https://github.com/dhamnaik-lab/Eod-Charting-Platform/pull/401), [PR #400](https://github.com/dhamnaik-lab/Eod-Charting-Platform/pull/400) and [PR #402](https://github.com/dhamnaik-lab/Eod-Charting-Platform/pull/402) merged, `main @ eb27cb95`. Portable build `20261226.123103`. The second round of the [test in the application](docs/changes/2026-12-26_IST_MERGED_DESIGN_AND_BACKTESTER_APP_TEST_RESULTS.md): seven of seven points pass.

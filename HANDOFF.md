@@ -1,9 +1,13 @@
-## For the next portable build: check 18 is still to be done — 26 December 2026 IST
+## Check 18 done in the application; this merge-and-test task is finished — 26 December 2026 IST
 
-- **Resume point:** [PR #403](https://github.com/dhamnaik-lab/Eod-Charting-Platform/pull/403) (results of the second application test) is merged on `main @ d3fe34df` and [PR #404](https://github.com/dhamnaik-lab/Eod-Charting-Platform/pull/404) (a steady daily chart test, and two small repairs of the tool dock and the favorites toolbar, UX-20) on `main @ 17913831`. No build was made after them, on the owner's word. The newest portable build is `20261226.123103`, from `main @ eb27cb95`, so it does not hold PR #404.
-- **Still to be done in the application, after the next portable build:** check 18 of the [audit record](docs/changes/2026-12-26_IST_AUDIT_STEPS_6_TO_14.md). In a low window open the list behind a corner of a dock tool and scroll until its button is gone: the list closes. Put the favorites toolbar at the right side, make the window narrow and wide again: the toolbar is at its place.
-- **Left alone:** [PR #398](https://github.com/dhamnaik-lab/Eod-Charting-Platform/pull/398), the Backtester window.
-- **Backup (in the worktree `merge-build-test-eod-4f46a1`, `backups`):** `pre_opencode_changes_20261226_140111_handoff_check_18`.
+- **Resume point:** [PR #403](https://github.com/dhamnaik-lab/Eod-Charting-Platform/pull/403), [PR #404](https://github.com/dhamnaik-lab/Eod-Charting-Platform/pull/404) (a steady daily chart test, and two small repairs of the tool dock and the favorites toolbar, UX-20) and [PR #405](https://github.com/dhamnaik-lab/Eod-Charting-Platform/pull/405) are merged; `main @ 7d56694e`, and the main folder is on it. Portable build `20261226.142023` is in `release/tauri-portable-win/EOD Chart Portable` (`EOD Chart.exe` SHA-256 `A9DDBDABD3AE20BB950E2BD48DA2CDDC961C6294BD2FE28005C347F8F215FA81`). Full details: the section "Third round" of the [results](docs/changes/2026-12-26_IST_MERGED_DESIGN_AND_BACKTESTER_APP_TEST_RESULTS.md).
+- **Check 18 of the [audit record](docs/changes/2026-12-26_IST_AUDIT_STEPS_6_TO_14.md): PASS** in that build, on copies. No check of the audit record is open any more.
+- **The test that failed now and then:** `npm test` passed 4 of 4 runs in the main folder after PR #404 (4,562 passed, 1 skipped each time).
+- **Start and restart:** PASS. Tabs, two trend lines, RSI and MACD are there, and a daily and a 5m chart draw.
+- **Still not tested, from the first round:** a split inside intraday history, and an import of intraday data while charts are open.
+- **Left alone:** [PR #398](https://github.com/dhamnaik-lab/Eod-Charting-Platform/pull/398), the Backtester window. The main folder was on its branch `claude/backtester-b2-window` and was switched to `main` on the owner's word; the branch had no commit that is not on GitHub.
+- **The app from before:** `tmp/fixtures/merge-test-20261226/previous-portable-3`, build `20261226.123103`.
+- **Backup (in the worktree `merge-build-test-eod-4f46a1`, `backups`):** `pre_opencode_changes_20261226_143042_app_test_results_round_3`.
 
 ## PR #401 and PR #400 merged, built and tested in the application — 26 December 2026 IST
 
