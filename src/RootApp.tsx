@@ -19,6 +19,7 @@ import { OnboardingChecklist } from '@/components/OnboardingChecklist';
 import { startDrawingAlertLinks } from '@/features/alerts/drawingAlertLinks';
 import { applyUiDensityToElement } from '@/features/app/uiDensity';
 import { useChartHistoryShortcuts } from '@/features/app/useChartHistoryShortcuts';
+import { useReopenClosedTabShortcut } from '@/features/app/useReopenClosedTabShortcut';
 import { ChartToolDock } from '@/components/ChartToolDock';
 import { ChartTabs } from '@/components/ChartTabs';
 import { SheetTabs } from '@/components/SheetTabs';
@@ -184,6 +185,7 @@ export default function RootApp() {
   const showTiled = workspaceLayoutMode !== 'single' && maximizedChartTabId === null;
   const uiDensity = useUiPreference('uiDensity');
   useChartHistoryShortcuts();
+  useReopenClosedTabShortcut();
   useEffect(() => startDrawingAlertLinks(), []);
 
   useEffect(() => {

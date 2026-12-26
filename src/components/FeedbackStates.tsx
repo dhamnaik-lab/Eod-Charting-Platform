@@ -94,20 +94,43 @@ export function ChartEmptyState({ symbol, bhavcopyActive, onCommand }: {
 }
 
 /** The line in the middle of an intraday chart without bars, with an import button when an import can fill it. */
-export function IntradayChartNotice({ text, onImport }: { text: string; onImport?: () => void }) {
+export function IntradayChartNotice({
+  text,
+  onImport,
+  onShowDaily,
+}: {
+  text: string;
+  onImport?: () => void;
+  /** UX-23: a chart copied to a new tab can have no intraday data; one click shows its daily bars. */
+  onShowDaily?: () => void;
+}) {
   return (
     <div style={intradayNoticeStyle} role="status">
       <div>{text}</div>
-      {onImport ? (
-        <button
-          type="button"
-          data-command-id={EMPTY_STATE_COMMANDS.importData}
-          style={{ ...primaryButtonStyle, marginTop: 8, pointerEvents: 'auto' }}
-          onMouseDown={(event) => event.stopPropagation()}
-          onClick={onImport}
-        >
-          {IMPORT_DATA_ACTION.label}
-        </button>
+      {onImport || onShowDaily ? (
+        <div style={{ display: 'flex', gap: 8, justifyContent: 'center', marginTop: 8 }}>
+          {onImport ? (
+            <button
+              type="button"
+              data-command-id={EMPTY_STATE_COMMANDS.importData}
+              style={{ ...primaryButtonStyle, pointerEvents: 'auto' }}
+              onMouseDown={(event) => event.stopPropagation()}
+              onClick={onImport}
+            >
+              {IMPORT_DATA_ACTION.label}
+            </button>
+          ) : null}
+          {onShowDaily ? (
+            <button
+              type="button"
+              style={{ ...secondaryButtonStyle, pointerEvents: 'auto' }}
+              onMouseDown={(event) => event.stopPropagation()}
+              onClick={onShowDaily}
+            >
+              Show daily chart
+            </button>
+          ) : null}
+        </div>
       ) : null}
     </div>
   );

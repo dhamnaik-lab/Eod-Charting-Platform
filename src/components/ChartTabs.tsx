@@ -7,7 +7,10 @@ import {
   chartTimeframeTooltip,
   normalizeChartTimeframe,
 } from '@/features/charts/chartTimeFrameMenu';
-import { nextRovingIndex } from '@/features/app/rovingFocus';
+import { moveRovingFocus, nextRovingIndex } from '@/features/app/rovingFocus';
+import { reopenClosedTab } from '@/features/app/useReopenClosedTabShortcut';
+import { useClosedChartTabsStore } from '@/features/charts/closedChartTabs';
+import { getUiStoreState } from '@/store/uiStore';
 
 export function formatChartTabTooltip(tab: {
   title: string;
@@ -105,6 +108,13 @@ export function getChartTabContextMenuAvailability(
   };
 }
 
+/** UX-23: + copies the chart shown. A chart without a symbol has nothing to copy, so + opens a blank tab. */
+export function newChartTabAction(
+  tab: { instrument?: object | null; requestedInstrument?: object | null } | null | undefined,
+): 'copy' | 'blank' {
+  return tab && (tab.instrument ?? tab.requestedInstrument) ? 'copy' : 'blank';
+}
+
 interface TabContextMenuState {
   tabId: string;
   x: number;
@@ -127,6 +137,12 @@ export function ChartTabs() {
   useEffect(() => () => stopTabDrag.current?.(), []);
   const canCloseChartTab = chartTabs.length > 1;
   const [contextMenu, setContextMenu] = useState<TabContextMenuState | null>(null);
+  const canReopenClosedTab = useClosedChartTabsStore((state) => state.entries.length > 0);
+  const activeTab = chartTabs.find((tab) => tab.id === activeChartTabId);
+  const canCopyActiveTab = newChartTabAction(activeTab) === 'copy';
+  const [newTabMenu, setNewTabMenu] = useState<{ x: number; y: number } | null>(null);
+  const newTabMenuButtonRef = useRef<HTMLButtonElement | null>(null);
+  const newTabMenuRef = useRef<HTMLDivElement | null>(null);
   const tabListRef = useRef<HTMLDivElement | null>(null);
   const [scrollState, setScrollState] = useState<ChartTabScrollState>(EMPTY_CHART_TAB_SCROLL_STATE);
   const tabsScrollSignature = chartTabs.map((tab) => `${tab.id}:${tab.title}:${tab.timeframe}`).join('|');
@@ -223,6 +239,56 @@ export function ChartTabs() {
       window.removeEventListener('keydown', onKeyDown);
     };
   }, [contextMenu]);
+
+  useEffect(() => {
+    if (!newTabMenu) {
+      return;
+    }
+
+    // Opened from the keyboard or the mouse, the first choice takes the keys.
+    newTabMenuRef.current?.querySelector<HTMLElement>('[role="menuitem"]:not(:disabled)')?.focus();
+    const closeMenu = () => setNewTabMenu(null);
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') {
+        event.preventDefault();
+        setNewTabMenu(null);
+        newTabMenuButtonRef.current?.focus();
+      } else if (event.key === 'Tab') {
+        setNewTabMenu(null);
+      }
+    };
+    window.addEventListener('mousedown', closeMenu);
+    window.addEventListener('blur', closeMenu);
+    window.addEventListener('keydown', onKeyDown);
+    return () => {
+      window.removeEventListener('mousedown', closeMenu);
+      window.removeEventListener('blur', closeMenu);
+      window.removeEventListener('keydown', onKeyDown);
+    };
+  }, [newTabMenu]);
+
+  const addSameOrBlankTab = () => {
+    if (activeTab && canCopyActiveTab) duplicateChartTab(activeTab.id);
+    else createChartTab();
+  };
+
+  const toggleNewTabMenu = () => {
+    if (newTabMenu) {
+      setNewTabMenu(null);
+      return;
+    }
+    const rect = newTabMenuButtonRef.current?.getBoundingClientRect();
+    setContextMenu(null);
+    setNewTabMenu(clampChartTabContextMenuPosition(rect?.left ?? 0, rect?.bottom ?? 0, window.innerWidth, window.innerHeight));
+  };
+
+  const newTabMenuItems: Array<{ label: string; disabled?: boolean; separatorBefore?: boolean; run: () => void }> = [
+    { label: 'Same Chart', disabled: !canCopyActiveTab, run: addSameOrBlankTab },
+    { label: 'Blank Chart', run: () => createChartTab() },
+    { label: 'Reopen Closed Tab', disabled: !canReopenClosedTab, run: reopenClosedTab },
+    { label: 'Scanner', separatorBefore: true, run: () => getUiStoreState().openScannerWindow() },
+    { label: 'Backtester', run: () => getUiStoreState().openBacktesterWindow() },
+  ];
 
   // Pointer events, because the window of the desktop app can take HTML drags for itself.
   const startTabDrag = (tabId: string, startX: number) => {
@@ -387,13 +453,63 @@ export function ChartTabs() {
           type="button"
           className="eod-tab-strip-btn"
           style={newTabButtonStyle}
-          onClick={() => createChartTab()}
-          title="New chart tab"
+          onClick={addSameOrBlankTab}
+          title={canCopyActiveTab ? 'New tab with the same chart' : 'New blank chart tab'}
           aria-label="New chart tab"
         >
           +
         </button>
+        <button
+          ref={newTabMenuButtonRef}
+          type="button"
+          className="eod-tab-strip-btn"
+          style={newTabMenuButtonStyle}
+          onMouseDown={(event) => event.stopPropagation()}
+          onClick={toggleNewTabMenu}
+          onKeyDown={(event) => {
+            if (event.key === 'ArrowDown' && !newTabMenu) {
+              event.preventDefault();
+              toggleNewTabMenu();
+            }
+          }}
+          title="More ways to open a tab"
+          aria-label="More ways to open a tab"
+          aria-haspopup="menu"
+          aria-expanded={newTabMenu !== null}
+        >
+          <svg width="8" height="8" viewBox="0 0 8 8" aria-hidden="true" focusable="false">
+            <path d="M1 2.5l3 3 3-3" fill="none" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" strokeLinejoin="round" />
+          </svg>
+        </button>
       </div>
+      {newTabMenu ? (
+        <div
+          ref={newTabMenuRef}
+          style={contextMenuStyle(newTabMenu.x, newTabMenu.y)}
+          role="menu"
+          aria-label="New tab"
+          onMouseDown={(event) => event.stopPropagation()}
+          onKeyDown={(event) => moveRovingFocus(event, '[role="menuitem"]', 'vertical')}
+        >
+          {newTabMenuItems.map((item) => (
+            <div key={item.label}>
+              {item.separatorBefore ? <div role="separator" style={contextMenuDividerStyle} /> : null}
+              <button
+                type="button"
+                style={contextMenuItemStyle(item.disabled)}
+                role="menuitem"
+                disabled={item.disabled}
+                onClick={() => {
+                  setNewTabMenu(null);
+                  item.run();
+                }}
+              >
+                {item.label}
+              </button>
+            </div>
+          ))}
+        </div>
+      ) : null}
       {contextMenu && menuAvailability ? (
         <div style={contextMenuStyle(contextMenu.x, contextMenu.y)} role="menu" onMouseDown={(event) => event.stopPropagation()}>
           <button
@@ -418,6 +534,19 @@ export function ChartTabs() {
             }}
           >
             Reset tab to blank
+          </button>
+          <button
+            type="button"
+            style={contextMenuItemStyle(!canReopenClosedTab)}
+            role="menuitem"
+            disabled={!canReopenClosedTab}
+            title="Ctrl+Shift+T"
+            onClick={() => {
+              reopenClosedTab();
+              setContextMenu(null);
+            }}
+          >
+            Reopen closed tab
           </button>
           <div role="separator" style={contextMenuDividerStyle} />
           {([[-1, 'Move tab left'], [1, 'Move tab right']] as const).map(([step, label]) => {
@@ -575,6 +704,12 @@ const newTabButtonStyle: React.CSSProperties = {
   fontSize: 14,
   lineHeight: 1,
   padding: 0,
+};
+
+const newTabMenuButtonStyle: React.CSSProperties = {
+  ...newTabButtonStyle,
+  width: 16,
+  margin: '2px 0',
 };
 
 function scrollTabButtonStyle(disabled: boolean): React.CSSProperties {

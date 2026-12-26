@@ -24,6 +24,11 @@ const WORKSPACE_SHORTCUTS: ShortcutItem[] = [
     keys: 'Ctrl+Shift+P',
     action: 'Open the command palette (alias)',
   },
+  {
+    keys: 'Ctrl+Shift+T',
+    action: 'Reopen the chart tab that was closed last',
+    note: 'Does nothing while typing or in a dialog. A restart empties the list of closed tabs.',
+  },
 ];
 
 const CHART_SHORTCUTS: ShortcutItem[] = [

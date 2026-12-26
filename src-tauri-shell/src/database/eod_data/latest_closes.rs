@@ -3,8 +3,14 @@
 //! Each symbol is read by the daily chart's own page read, so a row shows the
 //! close and the change that the symbol's daily chart shows. Reads only.
 
+use std::collections::HashMap;
+use std::path::PathBuf;
+use std::sync::{Arc, Mutex};
+
 use serde::{Deserialize, Serialize};
 use tauri::AppHandle;
+
+use crate::database::symbol_search::newest_dates_by_exchange;
 
 use super::{
     normalize_exchange, normalize_symbol, read_chart_data, resolve_active_database_folder,
@@ -31,6 +37,10 @@ pub struct LatestClosesInput {
     pub adjusted: bool,
     pub include_dividend_adjustments: bool,
     pub include_rights_adjustments: bool,
+    /// UX-22: the window's count of changes to the stored daily prices. While it stays the
+    /// same, the newest day of each exchange is not worked out again.
+    #[serde(default)]
+    pub data_revision: Option<u64>,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize)]
@@ -48,7 +58,22 @@ pub struct LatestClosesRow {
 #[serde(rename_all = "camelCase")]
 pub struct LatestClosesResult {
     pub rows: Vec<LatestClosesRow>,
+    /// UX-22: the newest stored day of each exchange that was asked for. An exchange whose
+    /// newest day is not known is left out.
+    pub newest_dates: Vec<ExchangeNewestDate>,
 }
+
+#[derive(Clone, Debug, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ExchangeNewestDate {
+    pub exchange: String,
+    pub date: String,
+}
+
+type NewestDates = Arc<HashMap<String, String>>;
+
+/// The newest days that were worked out last: for one database and one state of its data.
+static NEWEST_DATES: Mutex<Option<(PathBuf, u64, NewestDates)>> = Mutex::new(None);
 
 #[tauri::command]
 pub async fn get_latest_closes(
@@ -69,7 +94,13 @@ pub async fn get_latest_closes(
                 |connection| Ok(read_row(&folder, connection, &input, item)),
             )?);
         }
-        Ok(LatestClosesResult { rows })
+        let newest = known_newest_dates(&folder, input.data_revision, || {
+            newest_dates_by_exchange(&folder)
+        });
+        Ok(LatestClosesResult {
+            rows,
+            newest_dates: newest_dates_of(&input.symbols, &newest),
+        })
     })
     .await
     .map_err(|error| error.to_string())?
@@ -87,6 +118,64 @@ fn check_input(input: &LatestClosesInput) -> AppResult<()> {
         ));
     }
     Ok(())
+}
+
+/// The newest days, or none when they cannot be worked out: the prices of the rows still go out,
+/// and are shown as today's. A failure is not kept, so the next request tries again.
+fn known_newest_dates(
+    folder: &Path,
+    revision: Option<u64>,
+    read: impl FnOnce() -> AppResult<HashMap<String, String>>,
+) -> NewestDates {
+    cached_newest_dates(folder, revision, read).unwrap_or_default()
+}
+
+/// Works the newest days out once for each state of the data of a database. A request
+/// without a revision is always worked out anew.
+fn cached_newest_dates(
+    folder: &Path,
+    revision: Option<u64>,
+    read: impl FnOnce() -> AppResult<HashMap<String, String>>,
+) -> AppResult<NewestDates> {
+    let Some(revision) = revision else {
+        return read().map(Arc::new);
+    };
+    if let Ok(cache) = NEWEST_DATES.lock() {
+        if let Some((cached_folder, cached_revision, dates)) = cache.as_ref() {
+            if cached_folder == folder && *cached_revision == revision {
+                return Ok(Arc::clone(dates));
+            }
+        }
+    }
+    // Read without the lock, so a slow read does not hold up another request.
+    let dates = Arc::new(read()?);
+    if let Ok(mut cache) = NEWEST_DATES.lock() {
+        *cache = Some((folder.to_path_buf(), revision, Arc::clone(&dates)));
+    }
+    Ok(dates)
+}
+
+/// One line for each exchange in the request whose newest day is known.
+fn newest_dates_of(
+    symbols: &[LatestCloseSymbol],
+    newest: &HashMap<String, String>,
+) -> Vec<ExchangeNewestDate> {
+    let mut found: Vec<ExchangeNewestDate> = Vec::new();
+    for item in symbols {
+        let Ok(exchange) = normalize_exchange(&item.exchange) else {
+            continue;
+        };
+        if found.iter().any(|known| known.exchange == exchange) {
+            continue;
+        }
+        if let Some(date) = newest.get(&exchange) {
+            found.push(ExchangeNewestDate {
+                exchange,
+                date: date.clone(),
+            });
+        }
+    }
+    found
 }
 
 /// A symbol that cannot be read gives an empty row, so one bad file does not empty the list.
@@ -157,6 +246,7 @@ pub(in crate::database::eod_data) mod tests {
             adjusted,
             include_dividend_adjustments: false,
             include_rights_adjustments: false,
+            data_revision: None,
         }
     }
 
@@ -178,5 +268,66 @@ pub(in crate::database::eod_data) mod tests {
         assert!(check_input(&input(&[("XCH", "AAA")], 0, false)).is_err());
         assert!(check_input(&input(&[("XCH", "AAA")], MAX_SESSIONS + 1, false)).is_err());
         assert!(check_input(&input(&[("XCH", "AAA"); MAX_SYMBOLS + 1], 30, false)).is_err());
+    }
+
+    #[test]
+    fn ux22_the_newest_days_are_read_once_for_each_state_of_the_data() {
+        let reads = std::cell::Cell::new(0);
+        let read = |date: &str| {
+            reads.set(reads.get() + 1);
+            Ok(HashMap::from([("XCH".to_string(), date.to_string())]))
+        };
+        let folder = Path::new("ux22-first-database");
+
+        let first = cached_newest_dates(folder, Some(7), || read("2026-12-10")).unwrap();
+        let again = cached_newest_dates(folder, Some(7), || read("2026-12-11")).unwrap();
+        assert_eq!(reads.get(), 1);
+        assert_eq!(first, again);
+        assert_eq!(again.get("XCH").map(String::as_str), Some("2026-12-10"));
+
+        // New prices, another database, or a request without a revision: read again.
+        let saved = cached_newest_dates(folder, Some(8), || read("2026-12-11")).unwrap();
+        assert_eq!(saved.get("XCH").map(String::as_str), Some("2026-12-11"));
+        let other = Path::new("ux22-second-database");
+        cached_newest_dates(other, Some(8), || read("2026-12-01")).unwrap();
+        cached_newest_dates(other, None, || read("2026-12-01")).unwrap();
+        cached_newest_dates(other, None, || read("2026-12-01")).unwrap();
+        assert_eq!(reads.get(), 5);
+    }
+
+    #[test]
+    fn ux22_newest_days_that_cannot_be_read_are_not_known_and_are_tried_again() {
+        let folder = Path::new("ux22-busy-database");
+        let failed = known_newest_dates(folder, Some(3), || Err("busy".to_string()));
+        assert!(failed.is_empty());
+
+        let read = known_newest_dates(folder, Some(3), || {
+            Ok(HashMap::from([(
+                "XCH".to_string(),
+                "2026-12-11".to_string(),
+            )]))
+        });
+        assert_eq!(read.get("XCH").map(String::as_str), Some("2026-12-11"));
+    }
+
+    #[test]
+    fn ux22_each_exchange_asked_for_gets_its_newest_day_once() {
+        let asked = input(
+            &[("xch", "AAA"), ("XCH", "BBB"), ("OTHER", "CCC"), ("", "")],
+            30,
+            false,
+        );
+        let newest = HashMap::from([
+            ("XCH".to_string(), "2026-12-11".to_string()),
+            ("UNASKED".to_string(), "2026-12-11".to_string()),
+        ]);
+
+        assert_eq!(
+            newest_dates_of(&asked.symbols, &newest),
+            vec![ExchangeNewestDate {
+                exchange: "XCH".to_string(),
+                date: "2026-12-11".to_string(),
+            }]
+        );
     }
 }

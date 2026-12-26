@@ -95,6 +95,7 @@ import {
 } from '@/features/charts/chartHistoryService';
 import { isDrawingInProgress } from '@/features/charts/drawingActivity';
 import { notifyDrawingsChanged } from '@/features/charts/drawingChangeEvents';
+import { clearClosedChartTabs } from '@/features/charts/closedChartTabs';
 import { notifyIndicatorsStepped } from '@/features/charts/indicatorStepEvents';
 import {
   createChartTabSessionController,
@@ -332,6 +333,10 @@ export const useChartStore = create<ChartStoreState>((set, get, store) => {
       'info',
       'Adjusted Mode',
     ),
+    // UX-21: the message carries Undo, which brings back just these tabs.
+    onChartTabsClosed: (entry) => get().addToast(entry.message, 'info', undefined, {
+      action: { label: 'Undo', commandId: 'menu:reopenClosedTab', payload: entry.id },
+    }),
   });
 
   const chartInstrumentCompare = createChartInstrumentCompareController({
@@ -621,6 +626,7 @@ export const useChartStore = create<ChartStoreState>((set, get, store) => {
   closeOtherChartTabs: chartTabSession.closeOtherChartTabs,
   closeChartTabsToRight: chartTabSession.closeChartTabsToRight,
   resetChartTab: chartTabSession.resetChartTab,
+  reopenClosedChartTab: chartTabSession.reopenClosedChartTab,
   loadInstrument: chartInstrumentCompare.loadInstrument,
   navigateSymbol: chartInstrumentCompare.navigateSymbol,
   setTimeframe: (timeframe) =>
@@ -795,6 +801,15 @@ export const useChartStore = create<ChartStoreState>((set, get, store) => {
     if (tab) return tab.rawBars.slice(-limitCount).map((bar) => bar.close);
     return instrumentDataCache.peekLatestCloses?.(exchange, symbol, limitCount, mode) ?? [];
   },
+  peekCachedLastCloseDate: (exchange, symbol) => {
+    if (!symbol.trim()) return null;
+    const { chartTabs, adjustedMode, includeDividendAdjustments, includeRightsAdjustments } = get();
+    const mode = { adjusted: adjustedMode, includeDividendAdjustments, includeRightsAdjustments };
+    // UX-22: the same bars that peekCachedCloses reads, so the day belongs to the close shown.
+    const tab = findTabWithDailyBars(chartTabs, exchange, symbol, mode);
+    if (tab) return tab.rawBars[tab.rawBars.length - 1]?.date ?? null;
+    return instrumentDataCache.peekLatestBarDate?.(exchange, symbol, mode) ?? null;
+  },
   setHoverBar: (bar, tabId) => {
     const state = get();
     const tab = state.chartTabs.find(value => value.id === (tabId ?? state.activeChartTabId));
@@ -851,6 +866,9 @@ useChartStore.subscribe((state, previousState) => {
   if (state.chartTabs !== previousState.chartTabs) retainChartHover(state.chartTabs);
   const nextDatabasePath = state.snapshot?.activeDatabasePath ?? '';
   const previousDatabasePath = previousState.snapshot?.activeDatabasePath ?? '';
+
+  // UX-21: closed tabs belong to the database that was open.
+  if (nextDatabasePath !== previousDatabasePath) clearClosedChartTabs();
 
   if (!nextDatabasePath) {
     workspaceAutosaveQueue?.markRestored('');

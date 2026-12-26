@@ -72,7 +72,11 @@ import {
 } from '@/features/watchlists/watchlistRowVisuals';
 import {
   createWatchlistClosesReader,
+  formatWatchlistDate,
   formatWatchlistPrice,
+  pickWatchlistCloses,
+  selectNewestDate,
+  staleWatchlistDate,
   useWatchlistClosesStore,
   watchlistClosesKey,
 } from '@/features/watchlists/watchlistCloses';
@@ -2623,10 +2627,37 @@ const WatchlistRowTrailing = memo(function WatchlistRowTrailing({
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [exchange, symbol, sparklineKey, dataRevision],
   );
-  const closes = loadedCloses.length >= 2 ? loadedCloses : readCloses?.closes ?? loadedCloses;
+  // The price, the change, the sparkline and the day come from one source: the later of the two.
+  const { closes, lastDate } = useMemo(
+    () => pickWatchlistCloses(
+      { closes: loadedCloses, lastDate: useChartStore.getState().peekCachedLastCloseDate(exchange, symbol) },
+      readCloses,
+    ),
+    [exchange, symbol, loadedCloses, readCloses],
+  );
   const priceText = formatWatchlistPrice(closes[closes.length - 1], exchange);
+  // UX-22: a price from an older day than the newest one stored for the exchange says so.
+  const newestDate = useWatchlistClosesStore((state) => selectNewestDate(state, exchange));
   const path = useMemo(() => buildSparklinePath(closes, WATCHLIST_SPARKLINE_WIDTH, 14), [closes]);
   const changePct = useMemo(() => computeChangePct(closes), [closes]);
+  const staleDate = staleWatchlistDate(lastDate, newestDate);
+  if (staleDate && priceText) {
+    const dateText = formatWatchlistDate(staleDate);
+    const fit = fitWatchlistTrailing(sidebarWidth, priceText, dateText);
+    return (
+      <span
+        className="watchlist-row-trailing"
+        data-stale="true"
+        style={watchlistTrailingStyle}
+        title={`Last price is from ${formatWatchlistDate(staleDate, true)}.`}
+      >
+        <span style={watchlistStalePriceTextStyle}>{priceText}</span>
+        {fit.change ? (
+          <span style={fit.changeColumn ? watchlistStaleDateTextStyle : watchlistStaleDateNarrowTextStyle}>{dateText}</span>
+        ) : null}
+      </span>
+    );
+  }
   if (!path || changePct === null) {
     if (priceText) return <span style={watchlistPriceTextStyle}>{priceText}</span>;
     return null;
@@ -3590,6 +3621,10 @@ const watchlistChangeTextStyle: React.CSSProperties = {
   fontSize: 11,
   fontVariantNumeric: 'tabular-nums',
 };
+
+const watchlistStalePriceTextStyle: React.CSSProperties = { ...watchlistPriceTextStyle, color: 'var(--text-dim)' };
+const watchlistStaleDateTextStyle: React.CSSProperties = { ...watchlistChangeTextStyle, color: 'var(--text-dim)' };
+const watchlistStaleDateNarrowTextStyle: React.CSSProperties = { ...watchlistStaleDateTextStyle, minWidth: 0 };
 
 function watchlistDensityButtonStyle(active: boolean): React.CSSProperties {
   return {
