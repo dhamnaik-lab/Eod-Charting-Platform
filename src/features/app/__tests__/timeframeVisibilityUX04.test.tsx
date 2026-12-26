@@ -20,6 +20,7 @@ import {
   flattenMenuCommands,
   parsePaletteQuery,
   selectPaletteItems,
+  typedTimeframeFirst,
 } from '../commandPaletteSources';
 import { dispatchMenuCommand, type MenuRouterChartHandle } from '../menuCommandRouter';
 
@@ -105,6 +106,24 @@ describe('UX-04 the time frames of the search', () => {
       ['75m', '75m'], ['10r', '10r'], ['daily', 'D'], ['weekly', 'W'],
     ]) expect(first(query), query).toBe(timeframe);
     expect(selectPaletteItems(items, parsePaletteQuery('intraday')).some((item) => item.timeframe === 'D')).toBe(false);
+  });
+
+  it('puts the typed time frame above symbols that only contain the text', () => {
+    const symbols = ['1005MFL30', '1015MFL24'].map((symbol) => ({ symbol: { symbol } }));
+    const commands = (query: string) =>
+      selectPaletteItems(items, parsePaletteQuery(query)).map((item) => ({ paletteId: item.id }));
+    const order = (query: string, found = symbols) =>
+      typedTimeframeFirst(query, found, commands(query)).map((row) => ('paletteId' in row ? row.paletteId : row.symbol.symbol));
+
+    expect(order('5m').slice(0, 3)).toEqual(['timeframe:5m', '1005MFL30', '1015MFL24']);
+    expect(order(' 5m ')[0]).toBe('timeframe:5m');
+    expect(order('5m').filter((id) => id === 'timeframe:5m')).toHaveLength(1);
+    expect(order('5m')).toHaveLength(symbols.length + commands('5m').length);
+    // A symbol with that very name stays first, and so do symbols for words and single letters.
+    expect(order('5m', [{ symbol: { symbol: '5M' } }])[0]).toBe('5M');
+    expect(order('5 minutes')[0]).toBe('1005MFL30');
+    expect(order('D')[0]).toBe('1005MFL30');
+    expect(order('axis').slice(0, 2)).toEqual(['1005MFL30', '1015MFL24']);
   });
 
   it('keeps the ids and keys of the five old entries, and shows none before something is typed', () => {
