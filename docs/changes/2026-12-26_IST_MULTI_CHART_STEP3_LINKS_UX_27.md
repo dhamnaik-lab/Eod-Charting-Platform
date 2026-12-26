@@ -6,7 +6,9 @@ On the branch `claude/multi-chart-step3-ux-27`, in one draft pull request. Not m
 
 ## Where this stands
 
-Step 3 is complete: code, tests and notes. Step 4 (up to 10 charts and a watchlist as one tab, UX-28) is not started. A new session goes on from "What step 4 starts from" at the end of this record.
+Step 3 is complete: code, tests and notes. Its draft pull request is #413; all its GitHub checks passed. One of them, a Rust test of the sample broker that this step does not touch, failed once and passed when it was run again. Step 4 was built after it, on its own branch; see [its record](2026-12-26_IST_MULTI_CHART_STEP4_TEN_CHARTS_UX_28.md).
+
+**What step 4 changed of this step:** the crosshair of another chart is now followed without drawing the chart again, and the menu of a chart's header is drawn on the page itself. The rest of this record describes step 3 as it was built.
 
 ## What changed
 
@@ -81,7 +83,7 @@ Run on the owner's PC on 26 December 2026, in a worktree of the branch, with the
 | Whole renderer suite (`vitest run --exclude tmp/**`) | PASS: 523 files and 4,930 tests passed, 1 skipped |
 | Rust checks | Not run: no Rust was changed |
 | The owner's own layouts | PASS: the 29 checks of step 2 again, from the same copy, with the two old switches on and off |
-| GitHub checks | See the pull request |
+| GitHub checks | PASS: all 8 checks of pull request #413 at `0294bf68`; one Rust job was run twice |
 | In the application | Not run; needs a rebuild |
 
 What the 29 new tests cover:

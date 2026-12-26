@@ -1,3 +1,22 @@
+## Several charts in one tab: where all of it stands — 26 December 2026 IST, 23:15
+
+Read this section first. The four sections below it give each step.
+
+- **Resume point:** nothing is running. Five draft pull requests wait for the owner, each standing on the one before: [#409](https://github.com/dhamnaik-lab/Eod-Charting-Platform/pull/409) small fixes, [#410](https://github.com/dhamnaik-lab/Eod-Charting-Platform/pull/410) step 1, [#412](https://github.com/dhamnaik-lab/Eod-Charting-Platform/pull/412) step 2, [#413](https://github.com/dhamnaik-lab/Eod-Charting-Platform/pull/413) step 3, [#414](https://github.com/dhamnaik-lab/Eod-Charting-Platform/pull/414) step 4. None is merged. Every GitHub check passed on each.
+- **What to build:** the last commit of `claude/multi-chart-step4-ux-28`. It holds everything. In the main folder: `git fetch origin`, `git checkout --detach origin/claude/multi-chart-step4-ux-28`, `npm run tauri:portable:win`, and afterwards `git checkout main`. `--detach` is needed while a worktree holds the branch. The owner builds; a session does not.
+- **Tested:** typecheck and the whole renderer suite on each branch (4,992 passed, 1 skipped on the last). The owner's four own layouts pass for steps 2, 3 and 4, read from a copy made while the application was closed. A first build of step 1 was tried in the application by the session before, which reports 21 of 23 checks passed; no record of that try is in the repository.
+- **Not tested:** steps 2, 3 and 4 in the application (17, 12 and 11 checks in their change records), and the speed with 10 charts (seven steps in the record of step 4).
+- **Open for the owner:**
+  1. The rebuild and the checks in the application, on a copy of the database.
+  2. The merges, in the order above, each on the owner's word.
+  3. [#411](https://github.com/dhamnaik-lab/Eod-Charting-Platform/pull/411), "A time frame works only when the symbol has the data", stands on the small fixes only. It and this stack both change `chartStore.ts` (how a time frame is set), `chartStoreTypes.ts`, `chartIntradayBarsService.ts`, `menuCommandRouter.ts`, `ChartCanvas.tsx` and `CommandPalette.tsx`, and both add sections to this file and to `NEXT_THREAD_PROMPT_EOD_CHARTING_PLATFORM.md`. They must be joined by hand. It also carries the name UX-26, as step 2 does.
+  4. The fault of UX-22 from that first try: after a manual CSV import of one newer day, the other watchlist rows of that exchange show no dimmed price with a date. It belongs to #409 and is not corrected.
+  5. The owner's current workspace held 5 charts in the copy, and the layout kept from before step 1 held 8. The owner should confirm that three charts were closed by hand.
+  6. A Rust test of the sample broker failed once on GitHub and passed when run again: `live_prices_come_and_agree_with_the_history` in `broker-plugins/sample-broker/tests/round_trip.rs`. It asks that two prices have different times. Not changed; it is broker work.
+- **Left on the owner's PC, ignored by git:** in the worktree `.claude/worktrees/laughing-stonebraker-561a32`: `tmp/fixtures/ux26-own-layouts` (about 427 MB: a copy of `market-data.sqlite3` with its `-wal` file, the three layout settings, and a small test) and `backups/` (about 5 MB). In the main folder: `tmp/fixtures/ux25-app-test` from the session before (about 9.5 GB). Nothing of the owner's layouts is in the repository. They are deleted only on the owner's word.
+- **Not updated:** the help inside the application (the FAQ window and the list of keyboard shortcuts) does not name tabs with several charts, the links, F2 to rename a tab or "Open as one tab". Only the entry on arrangements was corrected.
+- **Next after the merges:** the scalping tab, after the live broker work.
+
 ## Several charts in one tab, step 4: up to 10 charts, a watchlist as one tab (UX-28) — 26 December 2026 IST
 
 - **Resume point:** the branch `claude/multi-chart-step4-ux-28`, from `claude/multi-chart-step3-ux-27 @ 0294bf68`, in one draft pull request, not merged and not built when this was written. It holds all four steps and the small fixes, so one build from it shows everything. Full details: [change record](docs/changes/2026-12-26_IST_MULTI_CHART_STEP4_TEN_CHARTS_UX_28.md).

@@ -6,7 +6,9 @@ On the branch `claude/multi-chart-step4-ux-28`, in one draft pull request. Not m
 
 ## Where this stands
 
-Step 4 is complete: code, tests and notes. With it the four steps of "several charts in one tab" are built. None is merged, and none was tried in the application.
+Step 4 is complete: code, tests and notes. Its draft pull request is #414; all its GitHub checks passed. With it the four steps of "several charts in one tab" are built. None is merged. Steps 2 to 4 were not tried in the application.
+
+**What to build:** the last commit of this branch. It holds the small fixes and all four steps. In the main folder: `git fetch origin`, `git checkout --detach origin/claude/multi-chart-step4-ux-28`, `npm run tauri:portable:win`, and afterwards `git checkout main`. `--detach` is needed while a worktree holds the branch.
 
 ## What changed
 
@@ -94,7 +96,7 @@ Run on the owner's PC on 26 December 2026, in a worktree of the branch, with the
 | Whole renderer suite (`vitest run --exclude tmp/**`) | PASS: 525 files and 4,992 tests passed, 1 skipped |
 | Rust checks | Not run: no Rust was changed |
 | The owner's own layouts | PASS: the 29 checks again, from the same copy |
-| GitHub checks | See the pull request |
+| GitHub checks | PASS: all 8 checks of pull request #414 at `c70fa451` |
 | In the application | Not run; needs a rebuild |
 | Speed in the application | Not measured; how to measure is below |
 
