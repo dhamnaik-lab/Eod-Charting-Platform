@@ -363,6 +363,8 @@ describe('UX-27 a linked tab changes only itself', () => {
       // Followed: only from a chart of the same tab.
       expect(canvas).toContain("return group?.links?.crosshair === true ? group.chartIds : null;");
       expect(canvas).toContain("if (typeof synced.tabId !== 'string' || !crosshairLinkedChartIds.includes(synced.tabId)) return;");
+      // Switched off: the last followed line is taken away.
+      expect(canvas).toContain('if (followsCrosshairRef.current) engineRef.current?.setSyncedCrosshairBarIndex(null);');
       expect(canvas).not.toContain("useUiPreference('crosshairSync')");
       expect(canvas).not.toContain('getUiPreferences().crosshairSync');
     });

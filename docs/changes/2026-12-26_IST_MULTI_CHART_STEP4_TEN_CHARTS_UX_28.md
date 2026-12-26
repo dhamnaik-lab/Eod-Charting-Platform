@@ -10,6 +10,25 @@ Step 4 is complete: code, tests and notes. Its draft pull request is #414; all i
 
 **What to build:** the last commit of this branch. It holds the small fixes and all four steps. In the main folder: `git fetch origin`, `git checkout --detach origin/claude/multi-chart-step4-ux-28`, `npm run tauri:portable:win`, and afterwards `git checkout main`. `--detach` is needed while a worktree holds the branch.
 
+## Corrections after review (27 December 2026)
+
+A review by reading found five faults. None loses a chart, a drawing or a sheet. The first is corrected on the small fixes branch and merged up; the other four are corrected on this branch only, so a build of an earlier step still has them.
+
+1. **Old watchlist prices after a CSV import (UX-22):** see the [record of the small fixes](2026-12-26_IST_SMALL_FIXES_UX_21_TO_24.md).
+2. **The menu of a chart low on the screen ran below the window.** It was placed as if it were 40 px high. It is now moved up or left by its real size once it is drawn (`TileHeader.tsx`, `chartTabContextMenuLayout.ts`).
+3. **Opening a saved layout read the daily bars of every chart of every tab at once.** Now, as at startup, only the charts of the tab shown are read, one after another, the selected one first. The other tabs are read when they are selected (`chartTabSessionController.ts`).
+4. **A copy of a minute chart that was still loading stayed on "Loading".** The running read belongs to the original. The copy now reads its bars itself (`copyChartTab` in `chartTabWorkspaceService.ts`). This fault is older than the four steps.
+5. **Switching the Crosshair link off left the last followed line** on the other charts. It is now taken away (`ChartCanvas.tsx`).
+
+Tests were added to `chartTabContextMenuLayout.test.ts`, `tabsHoldChartsUX26.test.ts` and `chartTabLinksUX27.test.ts`. They run in the checks of the pull request; nothing was tried in the application.
+
+To check in the application, beside the list below:
+
+- In a tab with 10 charts, open the menu of a chart in the last row: all of it is inside the window.
+- Open a saved layout with several tabs of several charts: the tab shown loads first, and another tab loads when it is selected.
+- Choose 1m on a chart and press + at once: the copy loads too.
+- Link the crosshair, move over one chart, then switch the link off: no line stays on the other charts.
+
 ## What changed
 
 ### A tab holds up to 10 charts

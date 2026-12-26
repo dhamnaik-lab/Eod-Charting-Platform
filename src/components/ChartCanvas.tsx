@@ -1383,8 +1383,16 @@ export function ChartCanvas({
     };
   }, [bars]);
 
+  // True while this chart may show the line of another chart's crosshair.
+  const followsCrosshairRef = useRef(false);
   useEffect(() => {
-    if (!crosshairLinkedChartIds || !bars.length) {
+    if (!crosshairLinkedChartIds) {
+      // The link was switched off: the last followed line goes away with it.
+      if (followsCrosshairRef.current) engineRef.current?.setSyncedCrosshairBarIndex(null);
+      followsCrosshairRef.current = false;
+      return;
+    }
+    if (!bars.length) {
       return;
     }
     // UX-28: the crosshair of another chart is followed without drawing this chart's React tree
@@ -1396,6 +1404,7 @@ export function ChartCanvas({
       if (typeof synced.tabId !== 'string' || !crosshairLinkedChartIds.includes(synced.tabId)) return;
       // Without a bar for that time the crosshair is taken away: a stale one would point at a wrong day.
       const barIndex = findCrosshairBarIndex(bars, synced);
+      followsCrosshairRef.current = true;
       engineRef.current.setSyncedCrosshairBarIndex(barIndex >= 0 ? barIndex : null);
     };
     follow(useUiStore.getState().syncedCrosshair);

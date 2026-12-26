@@ -47,6 +47,16 @@ export function TileHeader({ tab, isActive = false, isMaximized = false }: TileH
 
   useEffect(() => {
     if (!menu) return;
+    // The menu of a chart low on the screen would run below the window. Now that it is drawn, its
+    // size is known, and it is moved up or left until the whole of it is inside.
+    const drawn = menuRef.current?.getBoundingClientRect();
+    if (drawn) {
+      const inside = clampChartTabContextMenuPosition(menu.x, menu.y, window.innerWidth, window.innerHeight, drawn);
+      if (inside.x !== menu.x || inside.y !== menu.y) {
+        setMenu(inside);
+        return;
+      }
+    }
     menuRef.current?.querySelector<HTMLElement>('[role="menuitem"]:not(:disabled)')?.focus();
     const close = () => setMenu(null);
     const onKeyDown = (event: KeyboardEvent) => {

@@ -75,11 +75,20 @@ export function createChartTabWorkspaceState(
   };
 }
 
+/**
+ * The minute bars that a copy takes over. A read that is still running belongs to the original and
+ * never reaches the copy, so the copy must not wait for it: it reads its bars itself.
+ */
+function copyableIntraday(intraday: ChartTabState['intraday']): ChartTabState['intraday'] {
+  if (!intraday || intraday.status === 'loading') return null;
+  return intraday.loadingOlder ? { ...intraday, loadingOlder: false } : intraday;
+}
+
 /** A copy of a chart with an id of its own. The ids of its drawings stay as they are. */
 export function copyChartTab(sourceTab: ChartTabState): ChartTabState {
   return {
     // Undo on the copy must not take back what was done on the original.
-    ...structuredClone({ ...sourceTab, history: undefined }),
+    ...structuredClone({ ...sourceTab, history: undefined, intraday: copyableIntraday(sourceTab.intraday) }),
     id: crypto.randomUUID(),
     title: sourceTab.title,
   };

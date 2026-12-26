@@ -16,6 +16,7 @@ Step 2 is complete: code, tests and notes. Its draft pull request is #412; all i
 - **Symbol link and crosshair sync are links of each tab,** no longer app-wide ([step 3](2026-12-26_IST_MULTI_CHART_STEP3_LINKS_UX_27.md)).
 - **The menu of a chart's header was corrected in step 4.** Here it is drawn inside the header, where it could be cut off or placed wrongly. A build of this branch or of step 3 alone has that fault; a build of step 4 does not.
 - **The charts of a tab are read one after another,** and minute charts too (step 4).
+- **A layout loaded by name reads only the charts of the tab shown** (corrected in step 4). Decision 9 below was as built here.
 
 ## What changed
 

@@ -2,10 +2,10 @@ import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { ChartDrawing, ChartTimeframe, OHLCBar } from '@/engine/types';
-import { createChartIntradayController } from '@/features/charts/chartIntradayBarsService';
+import { createChartIntradayController, intradayChartKey, needsIntradayLoad } from '@/features/charts/chartIntradayBarsService';
 import { buildSaveCurrentAsSheetState, restoreWorkspaceState } from '@/features/charts/chartSheetWorkspaceService';
 import { createChartTabSessionController } from '@/features/charts/chartTabSessionController';
-import { createBlankChartTab } from '@/features/charts/chartTabWorkspaceService';
+import { copyChartTab, createBlankChartTab } from '@/features/charts/chartTabWorkspaceService';
 import {
   MAX_CLOSED_CHARTS,
   MAX_CLOSED_CHART_TABS,
@@ -464,6 +464,34 @@ describe('UX-26 what is read when', () => {
     h.session.activateChartTab('b3');
     await settle();
     expect(h.loaded()).toEqual(['b3']);
+  });
+
+  it('reads only the charts of the tab shown when a layout is opened, the selected one first', async () => {
+    const chartTabs = [tab('a1', 'AAA'), tab('b1', 'B1'), tab('b2', 'B2'), tab('b3', 'B3'), tab('c1', 'C1')];
+    const chartGroups = [group('a1', ['a1']), group('b1', ['b1', 'b2', 'b3'], { activeChartId: 'b2' }), group('c1', ['c1'])];
+    const h = harness([tab('open', 'OPEN')], [], 'open');
+    h.session.loadWorkspaceFromLayout(stringifyWorkspaceState({ chartTabs, activeChartTabId: 'b2', chartGroups }));
+    await settle();
+    expect(h.loaded()).toEqual(['b2', 'b1', 'b3']);
+    // Another tab of the layout is read when it is selected.
+    h.hydrateChartTabData.mockClear();
+    h.session.activateChartTab('c1');
+    await settle();
+    expect(h.loaded()).toEqual(['c1']);
+  });
+
+  it('lets a copy of a minute chart that is still loading read its own bars', () => {
+    const key = intradayChartKey({ symbol: 'NIFTY', exchange: 'NSE' }, '5m');
+    const intraday = { key, status: 'loading' as const, bars: [], nextBefore: null, finestTimeFrame: null, message: null, loadingOlder: false };
+    const loading = tab('m', 'NIFTY', '5m', { intraday });
+    expect(needsIntradayLoad(loading)).toBe(false);
+    expect(needsIntradayLoad(copyChartTab(loading))).toBe(true);
+    // Loaded bars are copied. An older page on its way comes to the original only.
+    const ready = tab('m', 'NIFTY', '5m', { intraday: { ...intraday, status: 'ready', bars: [bar(1)], nextBefore: 'before', loadingOlder: true } });
+    expect(copyChartTab(ready).intraday).toEqual({ ...ready.intraday, loadingOlder: false });
+    expect(ready.intraday!.loadingOlder).toBe(true);
+    // A daily chart has no minute bars to copy.
+    expect(copyChartTab(tab('d', 'NIFTY')).intraday ?? null).toBeNull();
   });
 
   describe('minute charts in the store', () => {
