@@ -1,5 +1,6 @@
 use crate::database::binary_eod::{BinaryEodFile, EodRecord, DEFAULT_SCALE};
 use crate::database::database_use::{CanonicalAccess, CanonicalWriterIntent};
+use crate::database::eod_binary_state::BinaryStateIndex;
 use crate::database::storage_paths::{check_sibling, directory, eod_path, file};
 use chrono::Utc;
 use rusqlite::{params, Connection, OptionalExtension};
@@ -478,6 +479,8 @@ where
     write_manifest_atomic(&session.directory, &session.manifest)?;
 
     let total_symbols = grouped.len();
+    let mut touched_symbols = grouped.keys().cloned().collect::<Vec<_>>();
+    touched_symbols.extend(session.manifest.created_instruments.iter().cloned());
     let mut reverted_inserted_rows = 0_usize;
     let mut restored_overwritten_rows = 0_usize;
     let mut already_reverted_rows = 0_usize;
@@ -539,6 +542,19 @@ where
         &session.manifest.exchange,
         &session.manifest.created_instruments,
     )?;
+
+    // UX-22: the import put its days into the index, so the undo takes them out again. The prices
+    // are restored already, so a failure here is only written down.
+    if let Err(error) = BinaryStateIndex::refresh_written_symbols(
+        database_folder,
+        &session.manifest.exchange,
+        &touched_symbols,
+    ) {
+        crate::runtime::log_data_path_event(
+            "WARN",
+            &format!("Binary state index was not refreshed after Manual Import Undo: {error}"),
+        );
+    }
 
     let now = now_iso();
     if conflicts == 0 {
