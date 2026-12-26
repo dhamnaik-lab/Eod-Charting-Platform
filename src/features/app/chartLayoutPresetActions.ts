@@ -1,40 +1,54 @@
 /**
- * Smooth UI Phase 2 D1: applies a layout preset through existing chart store actions
- * (`createChartTab`, `activateChartTab`, `setLayoutMode`) plus the `eod.ui` tile preset preference.
- * The autosaved workspace still records only `single | tile`; a layout saved by name also keeps its
- * grid (UX-06).
+ * Applies a layout preset from the menus, the command palette and Chart Layouts.
+ *
+ * UX-26: each tab has its own grid. A preset is the grid of the tab shown; a grid with more
+ * places than the tab has charts is filled with blank charts in that tab. Single maximizes the
+ * selected chart and closes nothing. The `tilePreset` preference is no longer used for the screen.
  * Takes a structural handle (the chart store state satisfies it) to avoid a store import cycle.
  */
-import { planChartLayoutPreset, type ChartLayoutPreset } from '@/features/charts/chartLayoutPresets';
-import { parsePersistedWorkspace } from '@/features/workspace/workspacePersistence';
-import { setUiPreferences } from './uiPreferences';
+import { getChartLayoutPresetInfo, type ChartLayoutPreset, type ChartTilePreset } from '@/features/charts/chartLayoutPresets';
+import { chartGroupCanUseGrid } from '@/features/workspace/chartGroupActions';
+import { findChartGroup, type ChartGroupState } from '@/features/workspace/chartGroups';
 
 export interface ChartLayoutPresetHandle {
-  chartTabs: readonly { id: string }[];
+  chartGroups: readonly ChartGroupState[];
   activeChartTabId: string;
-  createChartTab(): void;
-  activateChartTab(tabId: string): void;
+  setChartGroupGrid(groupId: string, grid: ChartTilePreset): void;
   setLayoutMode(mode: 'single' | 'tile'): void;
+  addToast?(message: string, type?: 'info' | 'success' | 'warning' | 'error', title?: string): void;
+}
+
+export function hasLayoutPresetHandle(value: object): value is ChartLayoutPresetHandle {
+  const handle = value as Partial<ChartLayoutPresetHandle>;
+  return typeof handle.setChartGroupGrid === 'function' && Array.isArray(handle.chartGroups);
+}
+
+/** Why a grid cannot be chosen for a tab, or null when it can. */
+export function chartGridUnavailableReason(chartCount: number, grid: ChartTilePreset): string | null {
+  if (chartGroupCanUseGrid(chartCount, grid)) return null;
+  const info = getChartLayoutPresetInfo(grid as ChartLayoutPreset);
+  return `This tab has ${chartCount} charts, and ${info.label} has places for ${info.slots}.`;
+}
+
+function applyGrid(handle: ChartLayoutPresetHandle, grid: ChartTilePreset): void {
+  const group = findChartGroup(handle.chartGroups, handle.activeChartTabId);
+  if (!group) return;
+  const reason = chartGridUnavailableReason(group.chartIds.length, grid);
+  if (reason) {
+    handle.addToast?.(reason, 'info', 'Layout');
+    return;
+  }
+  // A maximized chart goes back among the others first, so the grid is seen.
+  handle.setLayoutMode('tile');
+  handle.setChartGroupGrid(group.id, grid);
 }
 
 export function applyChartLayoutPreset(handle: ChartLayoutPresetHandle, id: ChartLayoutPreset): void {
-  const plan = planChartLayoutPreset(id, handle.chartTabs.length);
-  const originalActiveId = handle.activeChartTabId;
-  for (let index = 0; index < plan.tabsToCreate; index += 1) handle.createChartTab();
-  // createChartTab activates the new blank tab; keep the user's current chart in focus.
-  if (plan.tabsToCreate > 0) handle.activateChartTab(originalActiveId);
-  if (plan.tilePreset !== null) void setUiPreferences({ tilePreset: plan.tilePreset });
-  handle.setLayoutMode(plan.layoutMode);
+  if (id === 'single') handle.setLayoutMode('single');
+  else applyGrid(handle, id);
 }
 
-/** UX-06: brings back the grid a layout was saved with. One saved before that keeps the grid now chosen. */
-export function restoreLayoutTilePreset(layoutData: string): void {
-  const tilePreset = parsePersistedWorkspace(layoutData)?.tilePreset;
-  if (tilePreset) void setUiPreferences({ tilePreset });
-}
-
-/** Auto-Tile command: clears any fixed preset so the automatic arrangement returns. */
-export function applyAutoTileLayout(handle: Pick<ChartLayoutPresetHandle, 'setLayoutMode'>): void {
-  void setUiPreferences({ tilePreset: 'auto' });
-  handle.setLayoutMode('tile');
+/** Auto-Tile command: the tab shown arranges its charts by itself. */
+export function applyAutoTileLayout(handle: ChartLayoutPresetHandle): void {
+  applyGrid(handle, 'auto');
 }

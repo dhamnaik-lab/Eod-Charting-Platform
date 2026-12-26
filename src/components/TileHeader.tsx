@@ -1,5 +1,10 @@
+import { useEffect, useRef, useState } from 'react';
 import type { ChartTabState } from '@/store/chartStoreTypes';
 import { useChartStore } from '@/store/chartStore';
+import { moveRovingFocus } from '@/features/app/rovingFocus';
+import { clampChartTabContextMenuPosition } from '@/features/charts/chartTabContextMenuLayout';
+import { chartGroupHasRoom } from '@/features/workspace/chartGroupActions';
+import { TAB_FULL_MESSAGE, chartGroupAutoName, findChartGroup, type ChartGroupState } from '@/features/workspace/chartGroups';
 import { useChartHover } from '@/features/charts/chartHoverStore';
 import { changeReferenceOf } from '@/engine/barChange';
 import { isIntradayChartTimeframe } from '@/engine/chartTimeframeKind';
@@ -13,11 +18,77 @@ interface TileHeaderProps {
   isMaximized?: boolean;
 }
 
+/** UX-26: the name of a tab in the "Move to another tab" list. */
+export function chartGroupMenuLabel(group: ChartGroupState, chartTabs: readonly ChartTabState[]): string {
+  const first = chartTabs.find((tab) => tab.id === group.chartIds[0]);
+  if (group.title) return group.title;
+  const several = chartGroupAutoName(group, first);
+  if (several) return several;
+  return [first?.instrument?.symbol ?? first?.title ?? 'Chart', first ? chartTabTimeframeLabel(first) : ''].filter(Boolean).join(' ');
+}
+
 export function TileHeader({ tab, isActive = false, isMaximized = false }: TileHeaderProps) {
   const activateChartTab = useChartStore((state) => state.activateChartTab);
   const toggleChartMaximize = useChartStore((state) => state.toggleChartMaximize);
-  const closeChartTab = useChartStore((state) => state.closeChartTab);
+  // UX-26: the x closes only this chart. The last chart of a tab closes the tab.
+  const closeChart = useChartStore((state) => state.closeChart);
   const canCloseChartTab = useChartStore((state) => (state.chartTabs?.length ?? 0) > 1);
+  const chartGroups = useChartStore((state) => state.chartGroups);
+  const moveChartInGroup = useChartStore((state) => state.moveChartInGroup);
+  const moveChartToNewGroup = useChartStore((state) => state.moveChartToNewGroup);
+  const moveChartToGroup = useChartStore((state) => state.moveChartToGroup);
+  const [menu, setMenu] = useState<{ x: number; y: number } | null>(null);
+  const menuButtonRef = useRef<HTMLButtonElement | null>(null);
+  const menuRef = useRef<HTMLDivElement | null>(null);
+  const ownGroup = findChartGroup(chartGroups, tab.id);
+  const placeInGroup = ownGroup ? ownGroup.chartIds.indexOf(tab.id) : -1;
+  const otherGroups = (chartGroups ?? []).filter((group) => group !== ownGroup);
+
+  useEffect(() => {
+    if (!menu) return;
+    menuRef.current?.querySelector<HTMLElement>('[role="menuitem"]:not(:disabled)')?.focus();
+    const close = () => setMenu(null);
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') {
+        event.preventDefault();
+        setMenu(null);
+        menuButtonRef.current?.focus();
+      } else if (event.key === 'Tab') {
+        setMenu(null);
+      }
+    };
+    window.addEventListener('mousedown', close);
+    window.addEventListener('blur', close);
+    window.addEventListener('keydown', onKeyDown);
+    return () => {
+      window.removeEventListener('mousedown', close);
+      window.removeEventListener('blur', close);
+      window.removeEventListener('keydown', onKeyDown);
+    };
+  }, [menu]);
+
+  const toggleMenu = () => {
+    if (menu) {
+      setMenu(null);
+      return;
+    }
+    const rect = menuButtonRef.current?.getBoundingClientRect();
+    setMenu(clampChartTabContextMenuPosition(rect?.left ?? 0, rect?.bottom ?? 0, window.innerWidth, window.innerHeight));
+  };
+  const menuItems: Array<{ key: string; label: string; disabled?: boolean; title?: string; run: () => void }> = [
+    { key: 'left', label: 'Move left', disabled: placeInGroup <= 0, run: () => moveChartInGroup(tab.id, -1) },
+    {
+      key: 'right', label: 'Move right',
+      disabled: placeInGroup < 0 || placeInGroup >= (ownGroup?.chartIds.length ?? 0) - 1,
+      run: () => moveChartInGroup(tab.id, 1),
+    },
+    {
+      key: 'new', label: 'Move to a new tab',
+      disabled: (ownGroup?.chartIds.length ?? 0) <= 1,
+      run: () => moveChartToNewGroup(tab.id),
+    },
+  ];
+  const chartTabsForLabels = menu ? useChartStore.getState().chartTabs : [];
   const hoverBar = useChartHover(tab);
   const latestBar = tab.displayBars[tab.displayBars.length - 1] ?? null;
   const bar = hoverBar ?? latestBar;
@@ -66,14 +137,104 @@ export function TileHeader({ tab, isActive = false, isMaximized = false }: TileH
       </button>
       {canCloseChartTab ? (
         <button type="button" data-tile-control="close" style={tileControlStyle}
-          title="Close chart tab" aria-label={`Close ${symbol} chart`}
-          onClick={(event) => { event.stopPropagation(); closeChartTab(tab.id); }}>
+          title="Close this chart" aria-label={`Close ${symbol} chart`}
+          onClick={(event) => { event.stopPropagation(); closeChart(tab.id); }}>
           ×
         </button>
+      ) : null}
+      <button ref={menuButtonRef} type="button" data-tile-control="menu" style={tileControlStyle}
+        title="Move this chart" aria-label={`Move ${symbol} chart`}
+        aria-haspopup="menu" aria-expanded={menu !== null}
+        onMouseDown={(event) => event.stopPropagation()}
+        onClick={(event) => { event.stopPropagation(); toggleMenu(); }}>
+        ⋯
+      </button>
+      {menu ? (
+        <div ref={menuRef} role="menu" aria-label="Move chart" style={tileMenuStyle(menu.x, menu.y)}
+          onMouseDown={(event) => event.stopPropagation()}
+          onClick={(event) => event.stopPropagation()}
+          onKeyDown={(event) => moveRovingFocus(event, '[role="menuitem"]', 'vertical')}>
+          {menuItems.map((item) => (
+            <button key={item.key} type="button" role="menuitem" data-tile-control="menu-item"
+              disabled={item.disabled} title={item.title} style={tileMenuItemStyle(item.disabled)}
+              onClick={() => { setMenu(null); item.run(); }}>
+              {item.label}
+            </button>
+          ))}
+          <div role="separator" style={tileMenuDividerStyle} />
+          <div style={tileMenuHeadingStyle}>Move to another tab</div>
+          {otherGroups.length === 0 ? (
+            <div style={tileMenuEmptyStyle}>No other tab is open</div>
+          ) : otherGroups.map((group) => {
+            const full = !chartGroupHasRoom(group);
+            return (
+              <button key={group.id} type="button" role="menuitem" data-tile-control="menu-item"
+                data-move-to-group={group.id}
+                disabled={full} title={full ? TAB_FULL_MESSAGE : undefined} style={tileMenuItemStyle(full)}
+                onClick={() => { setMenu(null); moveChartToGroup(tab.id, group.id); }}>
+                {chartGroupMenuLabel(group, chartTabsForLabels)}
+              </button>
+            );
+          })}
+        </div>
       ) : null}
     </div>
   );
 }
+
+const tileMenuStyle = (x: number, y: number): React.CSSProperties => ({
+  position: 'fixed',
+  left: x,
+  top: y,
+  zIndex: 100,
+  minWidth: 170,
+  maxHeight: '60vh',
+  overflowY: 'auto',
+  padding: 4,
+  border: '1px solid var(--border2)',
+  borderRadius: 'var(--control-radius)',
+  background: 'var(--bg2)',
+  boxShadow: 'var(--shadow-lg)',
+  cursor: 'default',
+});
+
+function tileMenuItemStyle(disabled = false): React.CSSProperties {
+  return {
+    display: 'block',
+    width: '100%',
+    minHeight: 28,
+    padding: '0 10px',
+    border: 'none',
+    borderRadius: 'var(--control-radius)',
+    background: 'transparent',
+    color: disabled ? 'var(--text-mute)' : 'var(--text)',
+    opacity: disabled ? 0.5 : 1,
+    cursor: disabled ? 'default' : 'pointer',
+    fontSize: 'var(--chrome-font)',
+    fontWeight: 600,
+    textAlign: 'left',
+    whiteSpace: 'nowrap',
+  };
+}
+
+const tileMenuDividerStyle: React.CSSProperties = {
+  height: 1,
+  margin: '4px 6px',
+  background: 'var(--border)',
+};
+
+const tileMenuHeadingStyle: React.CSSProperties = {
+  padding: '2px 10px',
+  color: 'var(--text-dim)',
+  fontSize: 'var(--chrome-font)',
+  fontWeight: 600,
+};
+
+const tileMenuEmptyStyle: React.CSSProperties = {
+  padding: '2px 10px 4px',
+  color: 'var(--text-mute)',
+  fontSize: 'var(--chrome-font)',
+};
 
 function tileHeaderStyle(isActive: boolean): React.CSSProperties {
   return {

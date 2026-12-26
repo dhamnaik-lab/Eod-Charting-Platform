@@ -31,6 +31,7 @@ import { getDesktopApi, type InstrumentSummary } from '@/platform';
 import { resolveExchangeProfile } from '@/plugins/exchangeProfiles';
 import { pluginHost } from '@/plugins/hostRuntime';
 import { getActiveChartTab, useChartStore } from '@/store/chartStore';
+import { findChartGroup } from '@/features/workspace/chartGroups';
 import { getUiStoreState, useUiStore } from '@/store/uiStore';
 import { useDraggableFloatingWindow } from './common/useDraggableFloatingWindow';
 
@@ -80,7 +81,7 @@ function buildExpandedPaletteItems(legacyNames: readonly string[]): PaletteActio
       includeDividendAdjustments: chartState.includeDividendAdjustments,
       includeRightsAdjustments: chartState.includeRightsAdjustments,
       layoutMode: chartState.workspaceLayoutMode,
-      tilePreset: getUiPreferences().tilePreset,
+      tilePreset: findChartGroup(chartState.chartGroups, chartState.activeChartTabId)?.grid ?? 'single',
       uiDensity: getUiPreferences().uiDensity,
       sidebarVisible: uiState.uiFlags.sidebarVisible,
       ohlcvBarVisible: uiState.uiFlags.ohlcvBarVisible,

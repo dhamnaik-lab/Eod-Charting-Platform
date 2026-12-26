@@ -9,6 +9,8 @@ function createHarness() {
   const third = { ...createBlankChartTab(3), id: 'third', layoutMode: 'tile-v' as LayoutMode };
   let state = {
     chartTabs: [first, second, third],
+    // UX-26: charts are tiled when they stand in one tab.
+    chartGroups: [{ id: 'first', grid: 'auto', activeChartId: 'first', chartIds: ['first', 'second', 'third'] }],
     activeChartTabId: 'first',
     workspaceLayoutMode: 'tile',
     maximizedChartTabId: null,
@@ -76,12 +78,17 @@ describe('F-52 workspace Auto-Tile activation', () => {
     expect(h.getState().workspaceLayoutMode).toBe('tile');
   });
 
-  it('new chart tabs preserve workspace Auto-Tile', () => {
+  it('a new chart tab leaves the tiled tab as it is', () => {
+    // UX-26: a new tab holds one chart, so it shows one chart. The tab with three charts keeps them and its grid.
     const h = createHarness();
     h.session.createChartTab();
     expect(h.getState().chartTabs).toHaveLength(4);
-    expect(h.getState().workspaceLayoutMode).toBe('tile');
+    expect(h.getState().chartGroups).toHaveLength(2);
+    expect(h.getState().chartGroups[0]).toMatchObject({ grid: 'auto', chartIds: ['first', 'second', 'third'] });
+    expect(h.getState().workspaceLayoutMode).toBe('single');
     expect(h.getState().maximizedChartTabId).toBeNull();
+    h.session.activateChartTab('second');
+    expect(h.getState().workspaceLayoutMode).toBe('tile');
   });
 
   it('does not change state for an unknown tab', () => {

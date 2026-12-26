@@ -16,7 +16,7 @@ import {
   resolveSelectedWatchlistId,
 } from '@/features/watchlists/watchlistOrchestrationService';
 import { getUiStoreState, useUiStore } from '@/store/uiStore';
-import { getChartsOnScreen, type ChartTilePreset } from '@/features/charts/chartLayoutPresets';
+import { chartsOnScreen } from '@/features/workspace/chartGroups';
 
 type StoreStateUpdate =
   | Partial<ChartStoreState>
@@ -40,8 +40,6 @@ interface ChartRuntimeControllerDeps {
   shouldSuppressDatabaseChangedEvent: () => boolean;
   getActiveSelectedDrawingId: () => string | null;
   hydrateChartTabData: (tabId: string) => Promise<void>;
-  /** UX-25: the chosen grid. The automatic grid when absent. */
-  getTilePreset?: () => ChartTilePreset;
 }
 
 function emptySnapshot(): AppSnapshot {
@@ -54,17 +52,11 @@ function emptySnapshot(): AppSnapshot {
   };
 }
 
+/** UX-26: the charts on screen, those of the active tab or the maximized one, that have a symbol. */
 export function getVisibleHydratableChartTabIds(
   state: ChartStoreState,
-  tilePreset: ChartTilePreset = 'auto',
 ): string[] {
-  const visibleTabs = getChartsOnScreen({
-    chartTabs: state.chartTabs,
-    activeChartTabId: state.activeChartTabId,
-    layoutMode: state.workspaceLayoutMode,
-    maximizedChartTabId: state.maximizedChartTabId,
-    tilePreset,
-  });
+  const visibleTabs = chartsOnScreen(state);
 
   const seen = new Set<string>();
   const tabIds: string[] = [];
@@ -219,7 +211,7 @@ export function createChartRuntimeController(
 
     // AUD-E-08: reload only visible chart tabs after a same-database change
     // and mark hidden loaded tabs stale so they refresh on activation/tile reveal.
-    const tabIds = getVisibleHydratableChartTabIds(deps.getState(), deps.getTilePreset?.() ?? 'auto');
+    const tabIds = getVisibleHydratableChartTabIds(deps.getState());
     const visibleTabSet = new Set(tabIds);
     deps.setState((state) => {
       let markedAnyStale = false;

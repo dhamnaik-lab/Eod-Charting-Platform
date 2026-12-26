@@ -2,12 +2,11 @@ import { useState, useEffect, type MutableRefObject } from 'react';
 import { getDesktopApi } from '@/platform';
 import { serializeWorkspaceState } from '@/features/workspace/workspacePersistence';
 import { useChartStore } from '@/store/chartStore';
-import { applyChartLayoutPreset, restoreLayoutTilePreset } from '@/features/app/chartLayoutPresetActions';
+import { applyChartLayoutPreset, chartGridUnavailableReason } from '@/features/app/chartLayoutPresetActions';
 import { applyChartArrangement } from '@/features/app/chartArrangementActions';
-import { runAppCommand } from '@/features/app/appCommandDispatch';
 import { CHART_ARRANGEMENTS } from '@/features/charts/chartArrangement';
-import { useUiPreference } from '@/features/app/uiPreferences';
 import { CHART_LAYOUT_PRESETS, getActiveChartLayoutPreset } from '@/features/charts/chartLayoutPresets';
+import { findChartGroup } from '@/features/workspace/chartGroups';
 
 interface SavedLayout {
   name: string;
@@ -25,11 +24,14 @@ export interface LayoutManagerDialogProps {
 export function LayoutManagerDialog({ onClose, embedded = false, closeRequestRef }: LayoutManagerDialogProps) {
   const api = getDesktopApi();
   const chartTabs = useChartStore((state) => state.chartTabs);
+  const chartGroups = useChartStore((state) => state.chartGroups);
   const activeChartTabId = useChartStore((state) => state.activeChartTabId);
   const loadWorkspaceFromLayout = useChartStore((state) => state.loadWorkspaceFromLayout);
   const workspaceLayoutMode = useChartStore((state) => state.workspaceLayoutMode);
-  const tilePreset = useUiPreference('tilePreset');
-  const activePreset = getActiveChartLayoutPreset(workspaceLayoutMode, tilePreset);
+  // UX-26: the presets are the grid of the tab shown; each tab has its own.
+  const activeGroup = findChartGroup(chartGroups, activeChartTabId);
+  const activeGrid = activeGroup?.grid ?? 'single';
+  const activePreset = activeGrid === 'single' ? 'single' : getActiveChartLayoutPreset(workspaceLayoutMode, activeGrid);
   const [layouts, setLayouts] = useState<SavedLayout[]>([]);
   const [newLayoutName, setNewLayoutName] = useState('');
   const [isLoading, setIsLoading] = useState(false);
@@ -53,9 +55,10 @@ export function LayoutManagerDialog({ onClose, embedded = false, closeRequestRef
     if (!api || !newLayoutName.trim()) return;
     setIsLoading(true);
     try {
-      // UX-25: a layout saved by name also keeps which charts belong together.
+      // UX-26: a layout saved by name keeps its tabs: their charts, grids and names. The grid of
+      // the tab shown is also named at the top, for a version from before the tabs.
       const layoutData = JSON.stringify(serializeWorkspaceState({
-        chartTabs, activeChartTabId, workspaceLayoutMode, tilePreset, chartGroupsGrid: tilePreset,
+        chartTabs, activeChartTabId, chartGroups, ...(activeGrid === 'single' ? {} : { tilePreset: activeGrid }),
       }));
       await api.saveLayout(newLayoutName.trim(), layoutData);
       setNewLayoutName('');
@@ -73,7 +76,6 @@ export function LayoutManagerDialog({ onClose, embedded = false, closeRequestRef
     try {
       const layoutData = await api.loadLayout(name);
       if (layoutData) {
-        restoreLayoutTilePreset(layoutData);
         loadWorkspaceFromLayout(layoutData);
       }
       onClose();
@@ -116,14 +118,19 @@ export function LayoutManagerDialog({ onClose, embedded = false, closeRequestRef
             <div style={presetRowStyle} role="group" aria-label="Chart layout presets">
               {CHART_LAYOUT_PRESETS.map((preset) => {
                 const active = activePreset === preset.id;
+                // A grid with fewer places than the tab has charts cannot be chosen.
+                const unavailable = preset.id === 'single'
+                  ? null
+                  : chartGridUnavailableReason(activeGroup?.chartIds.length ?? 1, preset.id);
                 return (
                   <button
                     key={preset.id}
                     type="button"
                     data-layout-preset={preset.id}
                     aria-pressed={active}
-                    title={preset.description}
-                    style={active ? presetButtonActiveStyle : presetButtonStyle}
+                    disabled={unavailable !== null}
+                    title={unavailable ?? preset.description}
+                    style={{ ...(active ? presetButtonActiveStyle : presetButtonStyle), ...(unavailable ? { opacity: 0.5, cursor: 'default' } : {}) }}
                     onClick={() => applyChartLayoutPreset(useChartStore.getState(), preset.id)}
                   >
                     {preset.label}
@@ -150,15 +157,6 @@ export function LayoutManagerDialog({ onClose, embedded = false, closeRequestRef
                   {arrangement.label}
                 </button>
               ))}
-              <button
-                type="button"
-                data-arrangement="own"
-                title="Brings back the charts, the grid and the time frame buttons you had before"
-                style={presetButtonStyle}
-                onClick={() => runAppCommand('menu:restoreArrangement')}
-              >
-                Back to mine
-              </button>
             </div>
           </div>
 

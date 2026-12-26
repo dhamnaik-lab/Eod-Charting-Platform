@@ -75,6 +75,16 @@ export function createChartTabWorkspaceState(
   };
 }
 
+/** A copy of a chart with an id of its own. The ids of its drawings stay as they are. */
+export function copyChartTab(sourceTab: ChartTabState): ChartTabState {
+  return {
+    // Undo on the copy must not take back what was done on the original.
+    ...structuredClone({ ...sourceTab, history: undefined }),
+    id: crypto.randomUUID(),
+    title: sourceTab.title,
+  };
+}
+
 export function duplicateChartTabWorkspaceState(
   chartTabs: ChartTabState[],
   tabId: string,
@@ -85,12 +95,7 @@ export function duplicateChartTabWorkspaceState(
   }
 
   const sourceTab = chartTabs[sourceIndex];
-  const duplicateTab: ChartTabState = {
-    // Undo on the copy must not take back what was done on the original.
-    ...structuredClone({ ...sourceTab, history: undefined }),
-    id: crypto.randomUUID(),
-    title: sourceTab.title,
-  };
+  const duplicateTab = copyChartTab(sourceTab);
 
   const nextTabs = [...chartTabs];
   nextTabs.splice(sourceIndex + 1, 0, duplicateTab);

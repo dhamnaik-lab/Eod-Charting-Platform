@@ -101,7 +101,8 @@ describe('UX-25 working the groups out', () => {
     // The groups have no input for it, and a save does not pass it.
     const store = source('src/store/chartStore.ts');
     const save = store.slice(store.indexOf('function stringifyWorkspaceForSave('), store.indexOf('function scheduleWorkspaceAutosave('));
-    expect(save).toContain('chartGroupsGrid: getTilePreset(),');
+    // UX-26: the store keeps the tabs, and a save passes them as they are.
+    expect(save).toContain('chartGroups: state.chartGroups,');
     expect(save).not.toContain('maximizedChartTabId');
     const state = { chartTabs: charts(4), activeChartTabId: 't1', workspaceLayoutMode: 'tile' as const, chartGroupsGrid: '2x2' as const };
     expect(stringifyWorkspaceState({ ...state, maximizedChartTabId: 't1' } as typeof state)).toBe(stringifyWorkspaceState(state));
@@ -138,17 +139,18 @@ describe('UX-25 saving the groups', () => {
     expect(named.tilePreset).toBe('2x2');
     expect(named.chartGroups).toEqual(autosaved.chartGroups);
     const dialog = source('src/components/LayoutManagerDialog.tsx');
-    expect(dialog).toContain('chartTabs, activeChartTabId, workspaceLayoutMode, tilePreset, chartGroupsGrid: tilePreset,');
+    // UX-26: a named layout saves the tabs of the store, and names the grid of the tab shown at the top.
+    expect(dialog).toContain("chartTabs, activeChartTabId, chartGroups, ...(activeGrid === 'single' ? {} : { tilePreset: activeGrid }),");
   });
 
   it('gives another text for another grid, so a change of grid is saved', () => {
     const before = stringifyWorkspaceState({ ...state, chartGroupsGrid: '2x1' });
     const after = stringifyWorkspaceState({ ...state, chartGroupsGrid: '2x2' });
     expect(after).not.toBe(before);
-    // The grid is not in the chart store, so the store starts the save when the preference changes.
-    const store = source('src/store/chartStore.ts');
-    const watch = store.slice(store.indexOf('const watchTilePreset = () => {'), store.indexOf('const chartInstrumentCompare ='));
-    expect(watch).toContain('scheduleWorkspaceAutosave();');
+    // UX-26: the grid stands in the tabs of the chart store, so a change of the tabs starts the save.
+    const store = source('src/store/chartStore.ts').replace(/\r\n/g, '\n');
+    expect(store).toContain('    state.chartTabs === previousState.chartTabs &&\n    state.chartGroups === previousState.chartGroups &&');
+    expect(store).not.toContain('watchTilePreset');
     // Looking at charts changes neither the grid nor the groups: the same state gives the same text.
     expect(stringifyWorkspaceState({ ...state, chartGroupsGrid: '2x2' })).toBe(after);
   });
@@ -241,7 +243,10 @@ describe('UX-25 reading the groups', () => {
     const restored = restoreWorkspaceState(intact);
     expect(JSON.stringify(Object.keys(restored.chartTabs[0]!))).not.toContain('groupId');
     expect(Object.keys(restored)).toEqual(['chartTabs', 'activeChartTabId']);
-    expect(source('src/store/chartStoreTypes.ts')).not.toContain('chartGroups');
+    // UX-26: the store keeps the tabs beside the charts, in a list of their own.
+    const types = source('src/store/chartStoreTypes.ts');
+    expect(types).toContain('chartGroups: ChartGroupState[];');
+    expect(types.slice(types.indexOf('export interface ChartTabState {'), types.indexOf('export interface ChartStoreState {'))).not.toContain('group');
   });
 });
 

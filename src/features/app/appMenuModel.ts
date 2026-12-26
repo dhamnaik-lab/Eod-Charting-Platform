@@ -54,7 +54,7 @@ export interface AppMenuBarState {
   includeDividendAdjustments: boolean;
   includeRightsAdjustments: boolean;
   layoutMode: string;
-  /** D1 fixed tile preset (eod.ui preference); omitted or 'auto' means the Auto-Tile grid. */
+  /** UX-26: the grid of the tab shown; omitted or 'auto' means the Auto-Tile grid. */
   tilePreset?: string;
   /** D2 app-wide density (eod.ui preference); omitted means 'normal'. */
   uiDensity?: string;
@@ -381,8 +381,6 @@ export function buildAppMenuBar(
         ...CHART_ARRANGEMENTS.map((arrangement): AppMenuItem => ({
           kind: 'command', id: `arrangement-${arrangement.id}`, label: `${arrangement.label} Arrangement`, command: 'menu:applyArrangement', payload: arrangement.id,
         })),
-        { kind: 'separator', id: 'sep-arrangement' },
-        { kind: 'command', id: 'arrangement-own', label: 'Back to My Arrangement', command: 'menu:restoreArrangement' },
       ],
     },
     {

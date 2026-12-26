@@ -38,7 +38,15 @@ import { normalizeChartValueLabelSettings } from '@/engine/valueLabelSettings';
 import { normalizeTilePreset, type ChartTilePreset } from '@/features/charts/chartLayoutPresets';
 import { normalizeChartTimeframe } from '@/features/charts/chartTimeFrameMenu';
 import { getDrawingScopeKey, setScopedDrawings } from '@/features/charts/drawingScopeService';
-import { deriveChartGroups, readChartGroups, type PersistedChartGroup } from '@/features/workspace/chartGroups';
+import {
+  deriveChartGroups,
+  readChartGroups,
+  repairChartGroups,
+  toChartGroupStates,
+  toPersistedChartGroups,
+  type ChartGroupState,
+  type PersistedChartGroup,
+} from '@/features/workspace/chartGroups';
 
 export type { PersistedChartGroup } from '@/features/workspace/chartGroups';
 
@@ -102,7 +110,7 @@ export interface PersistedChartWorkspace {
   layoutMode?: WorkspaceLayoutMode;
   /** UX-06: the grid of a layout saved by name, such as 2x2. Absent in older ones and in the autosaved workspace. */
   tilePreset?: ChartTilePreset;
-  /** UX-25: which charts belong together. Absent in workspaces saved before. Nothing on screen reads it yet. */
+  /** UX-25: which charts belong together. Absent in workspaces saved before. Since UX-26 these are the tabs. */
   chartGroups?: PersistedChartGroup[];
 }
 
@@ -153,6 +161,11 @@ export interface WorkspaceStateLike {
    * out and saved. A sheet and a closed tab are saved without it, so they hold no groups.
    */
   chartGroupsGrid?: ChartTilePreset;
+  /**
+   * UX-26: the tabs of the store. When given, they are saved as they are, and the charts are
+   * saved with those of one tab next to each other.
+   */
+  chartGroups?: readonly ChartGroupState[] | null;
 }
 
 let droppedWorkspaceItemCount = 0;
@@ -298,6 +311,8 @@ function serializePersistedChartTab(tab: WorkspaceChartTabLike): PersistedChartT
 }
 
 export function serializeWorkspaceState(state: WorkspaceStateLike): PersistedChartWorkspace {
+  if (Array.isArray(state.chartGroups) && state.chartTabs.length > 0) return serializeWorkspaceWithTabs(state);
+
   const activeChartTabId = state.chartTabs.some((tab) => tab.id === state.activeChartTabId)
     ? state.activeChartTabId
     : state.chartTabs[0]?.id ?? crypto.randomUUID();
@@ -326,6 +341,58 @@ export function serializeWorkspaceState(state: WorkspaceStateLike): PersistedCha
     ...(state.tilePreset ? { tilePreset: state.tilePreset } : {}),
     ...(chartGroups ? { chartGroups: chartGroups.groups } : {}),
   };
+}
+
+/**
+ * UX-26: the saved form of a workspace whose tabs the store keeps. The fields are those of
+ * UX-25 and stand in the same order, so an older version still opens every chart.
+ */
+function serializeWorkspaceWithTabs(state: WorkspaceStateLike): PersistedChartWorkspace {
+  const activeChartTabId = state.chartTabs.some((tab) => tab.id === state.activeChartTabId)
+    ? state.activeChartTabId
+    : state.chartTabs[0]!.id;
+  const repaired = repairChartGroups({
+    chartTabs: state.chartTabs, chartGroups: state.chartGroups, activeChartTabId, maximizedChartTabId: null,
+  });
+  const groupIdByChartId = new Map<string, string>();
+  for (const group of repaired.chartGroups) {
+    for (const chartId of group.chartIds) groupIdByChartId.set(chartId, group.id);
+  }
+  return {
+    version: 1,
+    activeChartTabId,
+    chartTabs: repaired.chartTabs.map((tab) => ({ ...serializePersistedChartTab(tab), groupId: groupIdByChartId.get(tab.id) ?? tab.id })),
+    // Several charts in the tab shown. A maximized chart does not change what is saved.
+    layoutMode: repaired.workspaceLayoutMode,
+    ...(state.tilePreset ? { tilePreset: state.tilePreset } : {}),
+    chartGroups: toPersistedChartGroups(repaired.chartGroups),
+  };
+}
+
+/**
+ * UX-26: the tabs of a workspace that was read. Its saved tabs when it has them. One saved before
+ * has none: the charts that were on screen become one tab, and every other chart gets a tab of
+ * its own. The grid is the one saved in the layout, else the chosen one.
+ */
+export function chartGroupsOfPersistedWorkspace(
+  persisted: PersistedChartWorkspace | null,
+  chosenTilePreset: ChartTilePreset,
+): ChartGroupState[] {
+  if (!persisted) return [];
+  if (persisted.chartGroups) {
+    return toChartGroupStates(
+      persisted.chartGroups,
+      new Map(persisted.chartTabs.map((tab) => [tab.id, tab.groupId ?? tab.id])),
+      persisted.chartTabs,
+    );
+  }
+  const derived = deriveChartGroups({
+    chartTabs: persisted.chartTabs,
+    activeChartTabId: persisted.activeChartTabId,
+    layoutMode: resolveWorkspaceLayoutMode(persisted),
+    tilePreset: persisted.tilePreset ?? chosenTilePreset,
+  });
+  return toChartGroupStates(derived.groups, derived.groupIdByChartId, persisted.chartTabs);
 }
 
 export function stringifyWorkspaceState(state: WorkspaceStateLike): string {

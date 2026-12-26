@@ -2,7 +2,8 @@ import {
   createChartWorkspace,
   shouldHydrateChartTab,
 } from '@/features/charts/chartTabWorkspaceService';
-import { getChartsOnScreen, type ChartTilePreset } from '@/features/charts/chartLayoutPresets';
+import type { ChartTilePreset } from '@/features/charts/chartLayoutPresets';
+import { chartsOnScreen, withRepairedChartGroups } from '@/features/workspace/chartGroups';
 import { beginChartRequest, invalidateChartRequests } from '@/features/charts/chartLoadGuard';
 import { readLatestChartData } from '@/platform/chartRequestErrors';
 import {
@@ -22,9 +23,9 @@ import {
   readDatabaseDefaultPriceMode,
 } from '@/features/workspace/databaseSettingsService';
 import {
+  chartGroupsOfPersistedWorkspace,
   consumeWorkspaceRecoveryNotice,
   readPersistedWorkspace,
-  resolveWorkspaceLayoutMode,
   stringifyWorkspaceState,
 } from '@/features/workspace/workspacePersistence';
 import type {
@@ -58,9 +59,9 @@ interface ChartSnapshotHydrationControllerDeps {
   resolveSelectedWatchlistId: (watchlists: Watchlist[], selectedWatchlistId: number | null) => number | null;
   setAutosaveSignature: (signature: string) => void;
   reportLoadError?: (message: string) => void;
-  /** UX-25: the chosen grid. The automatic grid when absent. */
+  /** The grid chosen before UX-26, for a workspace saved without tabs. The automatic grid when absent. */
   getTilePreset?: () => ChartTilePreset;
-  /** UX-25: resolves once the chosen grid was read from the settings. */
+  /** Resolves once that grid was read from the settings. */
   whenTilePresetReady?: () => Promise<void>;
 }
 
@@ -107,6 +108,10 @@ export function createChartSnapshotHydrationController(
 ): ChartSnapshotHydrationController {
   let restoringWorkspace = false;
   let snapshotHydrationToken = 0;
+
+  /** UX-26: a restored workspace goes through the one rule that keeps charts and tabs together. */
+  const setRestoredState = (patch: Partial<ChartStoreState>) =>
+    deps.setState((state) => withRepairedChartGroups(state, patch));
 
   const setRestoreCompleteState = () => ({
     isDatabaseTransitioning: false,
@@ -229,7 +234,7 @@ export function createChartSnapshotHydrationController(
     deps.resetChartInteractionUi();
 
     if (!snapshot.activeDatabasePath) {
-      deps.setState({
+      setRestoredState({
         snapshot,
         selectedWatchlistId: deps.resolveSelectedWatchlistId(
           snapshot.watchlists,
@@ -243,6 +248,7 @@ export function createChartSnapshotHydrationController(
         isSymbolBrowserLoading: false,
         ...setRestoreCompleteState(),
         ...createChartWorkspace(),
+        chartGroups: [],
         workspaceLayoutMode: 'single',
         maximizedChartTabId: null,
       });
@@ -282,8 +288,9 @@ export function createChartSnapshotHydrationController(
       }
 
       try {
-        // UX-25: the chosen grid decides which charts are read, so it is waited for.
-        // When it cannot be read, the automatic grid is used.
+        // A workspace saved before UX-26 has no tabs. The grid chosen then says which of its
+        // charts were on screen together, so it is waited for. When it cannot be read, the
+        // automatic grid is used.
         let tilePresetRead = true;
         const [persistedWorkspace, defaultPriceMode] = await Promise.all([
           readPersistedWorkspace(),
@@ -302,35 +309,31 @@ export function createChartSnapshotHydrationController(
           deps.getState().addToast(recoveryNotice, 'warning', 'Saved layout');
         }
         const workspace = restoreWorkspaceState(persistedWorkspace);
+        const chartGroups = chartGroupsOfPersistedWorkspace(persistedWorkspace, tilePreset);
         const startupAdjustedMode = defaultPriceMode === 'adjusted';
         const startupDividendAdjustments = deps.getState().includeDividendAdjustments;
         const startupRightsAdjustments = deps.getState().includeRightsAdjustments;
-        deps.setState({
+        setRestoredState({
           adjustedMode: startupAdjustedMode,
           chartTabs: workspace.chartTabs,
           activeChartTabId: workspace.activeChartTabId,
-          workspaceLayoutMode: resolveWorkspaceLayoutMode(persistedWorkspace),
+          chartGroups,
           maximizedChartTabId: null,
           isDatabaseTransitioning: false,
           databaseTransitionMessage: null,
         });
         deps.resetChartInteractionUi();
-        // The same grid as a save uses, so that opening a database alone writes nothing.
-        deps.setAutosaveSignature(stringifyWorkspaceState({
-          ...workspace,
-          workspaceLayoutMode: resolveWorkspaceLayoutMode(persistedWorkspace),
-          chartGroupsGrid: tilePreset,
-        }));
+        // The text that a save gives now, so that opening a database alone writes nothing.
+        deps.setAutosaveSignature(stringifyWorkspaceState({ ...workspace, chartGroups }));
 
         const activeTab = getActiveChartTab(workspace.chartTabs, workspace.activeChartTabId);
-        // The grid shows several charts at once. Load the other charts on screen after
-        // the active chart, one at a time; hidden tabs still load when selected.
-        const backgroundTileIds = getChartsOnScreen({
+        // A tab can show several charts at once. Load the other charts on screen after
+        // the active chart, one at a time; charts of other tabs load when their tab is selected.
+        const backgroundTileIds = chartsOnScreen({
           chartTabs: workspace.chartTabs,
           activeChartTabId: workspace.activeChartTabId,
-          layoutMode: resolveWorkspaceLayoutMode(persistedWorkspace),
+          chartGroups,
           maximizedChartTabId: null,
-          tilePreset,
         })
           .filter((tab) => tab.id !== workspace.activeChartTabId && (tab.requestedInstrument ?? tab.instrument))
           .map((tab) => tab.id);
@@ -351,7 +354,8 @@ export function createChartSnapshotHydrationController(
                 if (hydrationToken !== snapshotHydrationToken) return;
                 const state = deps.getState();
                 const tab = state.chartTabs.find((candidate) => candidate.id === tabId);
-                if (state.workspaceLayoutMode === 'single' || !shouldHydrateChartTab(
+                // Skipped when the chart is no longer on screen: its tab reads it when it is selected.
+                if (!chartsOnScreen(state).some((shown) => shown.id === tabId) || !shouldHydrateChartTab(
                   tab, state.adjustedMode, state.includeDividendAdjustments, state.includeRightsAdjustments,
                 )) {
                   continue;

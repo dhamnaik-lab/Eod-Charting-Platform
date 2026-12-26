@@ -86,7 +86,7 @@ export function FAQDialog() {
           />
           <Item
             question="What do the Daily and Intraday arrangements do?"
-            answer="View > Arrangement sets the grid and the time frame buttons for daily or intraday work, and adds a chart where one is missing. Your open charts stay as they are, and Back to My Arrangement brings your own back."
+            answer="View > Arrangement opens one new tab with the charts for daily or intraday work, for the symbol shown. Your open charts and your time frame buttons stay as they are. Close the new tab to go back."
           />
           <Item
             question="What are Sheets?"

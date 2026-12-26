@@ -1,12 +1,13 @@
 ## Several charts in one tab — 26 December 2026 IST
 
-- **Completed:** step 1 of 4, the foundation (UX-25), on the branch `claude/multi-chart-step1-ux-25` in one draft pull request. It stands on the small fixes UX-21 to UX-24. See the [change record](docs/changes/2026-12-26_IST_MULTI_CHART_STEP1_FOUNDATION_UX_25.md).
+- **Completed:**
+  - Step 1 of 4, the foundation (UX-25), on the branch `claude/multi-chart-step1-ux-25` in one draft pull request. It stands on the small fixes UX-21 to UX-24. See the [change record](docs/changes/2026-12-26_IST_MULTI_CHART_STEP1_FOUNDATION_UX_25.md).
+  - Step 2 of 4, tabs hold charts (UX-26), on the branch `claude/multi-chart-step2-ux-26` in one draft pull request. It stands on step 1. A tab holds 1 to 6 charts with its own grid; "Back to My Arrangement" is gone. See the [change record](docs/changes/2026-12-26_IST_MULTI_CHART_STEP2_TABS_HOLD_CHARTS_UX_26.md).
 - **Running:** nothing.
 - **Next:**
-  1. The small fixes are merged first, then step 1, each on the owner's word and after the owner's checks in the application.
-  2. On the owner's word: step 1 tried on a copy of the owner's own layouts.
-  3. Step 2, tabs hold charts: the tab row, adding, closing and moving charts inside a tab, a grid for each tab. Back to My Arrangement goes away there. Not started.
-  4. Step 3, links and the time frame tab. Step 4, bigger grids and the watchlist tab. The scalping tab comes after the live broker work.
+  1. The small fixes are merged first, then step 1, then step 2, each on the owner's word and after the owner's checks in the application.
+  2. Step 3, links and the time frame tab (UX-27): each tab gets the links Symbol, Time frame and Crosshair, in place of the app-wide symbol link and crosshair sync. It starts from the last section of the change record of step 2.
+  3. Step 4, up to 10 charts in a tab and a watchlist as one tab (UX-28). The scalping tab comes after the live broker work.
 
 ## Four small fixes, UX-21 to UX-24 — 26 December 2026 IST
 

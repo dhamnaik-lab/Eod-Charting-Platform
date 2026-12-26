@@ -1,10 +1,12 @@
-// UX-25, step 1 of "several charts in one tab": which charts belong together.
+// "Several charts in one tab": which charts belong together.
 //
-// Later a tab will hold several charts. For now the groups are only worked out from what is on
-// screen and saved beside the charts. Nothing on screen reads them, and the store does not keep
-// them, so they cannot go out of date before step 2.
+// A group is a tab. UX-25 (step 1) worked the groups out from what was on screen and saved them.
+// Since UX-26 (step 2) the store keeps them, the tab row shows one entry for each, and the screen
+// shows the charts of the active one. The list of charts stays flat; the charts of one tab stand
+// next to each other in it.
 
 import {
+  getChartLayoutPresetInfo,
   getChartsOnScreen,
   normalizeTilePreset,
   type ChartTilePreset,
@@ -146,4 +148,264 @@ export function storedWorkspaceHasChartGroups(rawValue: string | null | undefine
   } catch {
     return false;
   }
+}
+
+/** UX-26: the most charts one tab holds. */
+export const MAX_CHARTS_IN_TAB = 6;
+
+/** Why "Add chart" is greyed at the limit. */
+export const TAB_FULL_MESSAGE = `A tab holds at most ${MAX_CHARTS_IN_TAB} charts.`;
+
+/** UX-26: a tab as the store keeps it: the saved group, and its charts in the order of the row. */
+export interface ChartGroupState extends PersistedChartGroup {
+  chartIds: string[];
+}
+
+/** How many charts a grid has places for. The automatic grid takes every chart of a tab. */
+export function chartGroupGridSlots(grid: ChartGroupGrid): number {
+  if (grid === 'auto') return Number.POSITIVE_INFINITY;
+  return getChartLayoutPresetInfo(grid).slots;
+}
+
+export interface ChartGroupsRepairInput<T extends { id: string }> {
+  chartTabs: T[];
+  chartGroups?: readonly ChartGroupState[] | null;
+  activeChartTabId: string;
+  maximizedChartTabId?: string | null;
+}
+
+export interface RepairedChartGroups<T extends { id: string }> {
+  /** The charts with those of one tab next to each other. The given list when it was so already. */
+  chartTabs: T[];
+  /** In the order of the row. The given list when nothing had to be repaired. */
+  chartGroups: ChartGroupState[];
+  /** Null unless the maximized chart is one of several in the active tab. */
+  maximizedChartTabId: string | null;
+  /** `tile` while several charts of the active tab are on screen. */
+  workspaceLayoutMode: 'single' | 'tile';
+}
+
+function sameGroup(left: ChartGroupState, right: ChartGroupState): boolean {
+  return left.id === right.id
+    && left.title === right.title
+    && left.grid === right.grid
+    && left.activeChartId === right.activeChartId
+    && left.chartIds.length === right.chartIds.length
+    && left.chartIds.every((id, index) => id === right.chartIds[index]);
+}
+
+/**
+ * UX-26: the one rule that keeps charts and tabs together. It runs after each change.
+ * - Every chart is in exactly one tab: the first tab that names it, else a tab of its own.
+ * - A tab without charts is dropped.
+ * - The charts of a tab stand next to each other, and the tabs follow their first chart.
+ * - A tab remembers its selected chart; the tab of the active chart selects that chart.
+ * - One chart has the grid `single`. Several have a grid with a place for each, else the automatic one.
+ * It never drops a chart, and it returns what it was given when nothing had to change.
+ */
+export function repairChartGroups<T extends { id: string }>(
+  input: ChartGroupsRepairInput<T>,
+): RepairedChartGroups<T> {
+  const { chartTabs } = input;
+  const given = input.chartGroups ?? [];
+  const open = new Set(chartTabs.map((tab) => tab.id));
+
+  const groupOfChart = new Map<string, ChartGroupState>();
+  const takenGroupIds = new Set<string>();
+  for (const group of given) {
+    if (!isRecord(group) || typeof group.id !== 'string' || !group.id || takenGroupIds.has(group.id)) continue;
+    let holdsChart = false;
+    for (const chartId of Array.isArray(group.chartIds) ? group.chartIds : []) {
+      if (open.has(chartId) && !groupOfChart.has(chartId)) {
+        groupOfChart.set(chartId, group);
+        holdsChart = true;
+      }
+    }
+    if (holdsChart) takenGroupIds.add(group.id);
+  }
+
+  interface Built { source: ChartGroupState | null; id: string; tabs: T[] }
+  const built: Built[] = [];
+  const builtById = new Map<string, Built>();
+  for (const tab of chartTabs) {
+    const source = groupOfChart.get(tab.id) ?? null;
+    let entry = builtById.get(source ? source.id : `\u0000own:${tab.id}`);
+    if (!entry) {
+      let id = source?.id ?? tab.id;
+      if (!source) {
+        while (takenGroupIds.has(id)) id = `${id}:own`;
+        takenGroupIds.add(id);
+      }
+      entry = { source, id, tabs: [] };
+      builtById.set(source ? source.id : `\u0000own:${tab.id}`, entry);
+      built.push(entry);
+    }
+    entry.tabs.push(tab);
+  }
+
+  const ordered = built.flatMap((entry) => entry.tabs);
+  const inOrder = ordered.every((tab, index) => tab === chartTabs[index]);
+  // Without an active chart no tab is made to select another chart than it remembers.
+  const activeId = open.has(input.activeChartTabId) ? input.activeChartTabId : null;
+
+  const groups = built.map((entry): ChartGroupState => {
+    const chartIds = [...new Set(entry.tabs.map((tab) => tab.id))];
+    const source = entry.source;
+    let grid: ChartGroupGrid = 'single';
+    if (chartIds.length > 1) {
+      grid = source?.grid === 'single' || source?.grid === undefined ? 'auto' : normalizeTilePreset(source.grid);
+      if (chartGroupGridSlots(grid) < chartIds.length) grid = 'auto';
+    }
+    const activeChartId = activeId !== null && chartIds.includes(activeId)
+      ? activeId
+      : source && chartIds.includes(source.activeChartId) ? source.activeChartId : chartIds[0]!;
+    const title = typeof source?.title === 'string' && source.title.trim() ? source.title.trim() : undefined;
+    const next: ChartGroupState = { id: entry.id, ...(title ? { title } : {}), grid, activeChartId, chartIds };
+    return source && sameGroup(source, next) ? source : next;
+  });
+  const unchanged = Array.isArray(input.chartGroups)
+    && groups.length === given.length
+    && groups.every((group, index) => group === given[index]);
+
+  // As everywhere else, the first chart stands in for an active chart that is not open.
+  const shownId = activeId ?? chartTabs[0]?.id ?? '';
+  const activeGroup = groups.find((group) => group.chartIds.includes(shownId));
+  const several = (activeGroup?.chartIds.length ?? 0) > 1;
+  const maximizedChartTabId = several && input.maximizedChartTabId && activeGroup!.chartIds.includes(input.maximizedChartTabId)
+    ? input.maximizedChartTabId
+    : null;
+
+  return {
+    chartTabs: inOrder ? chartTabs : ordered,
+    chartGroups: unchanged ? (input.chartGroups as ChartGroupState[]) : groups,
+    maximizedChartTabId,
+    workspaceLayoutMode: several && !maximizedChartTabId ? 'tile' : 'single',
+  };
+}
+
+interface GroupedStateLike<T extends { id: string }> {
+  chartTabs: T[];
+  chartGroups?: readonly ChartGroupState[] | null;
+  activeChartTabId: string;
+  maximizedChartTabId?: string | null;
+  workspaceLayoutMode?: string;
+}
+
+function sameChartIds(left: ReadonlyArray<{ id: string }>, right: ReadonlyArray<{ id: string }>): boolean {
+  if (left === right) return true;
+  if (left.length !== right.length) return false;
+  for (let index = 0; index < left.length; index += 1) {
+    if (left[index]!.id !== right[index]!.id) return false;
+  }
+  return true;
+}
+
+/**
+ * UX-26: a change of the store with the tabs repaired. `state` is the repaired state before the
+ * change. Returns `patch` itself when it leaves the tabs as they are, which is so for a scroll, a
+ * drawing or new bars: those change a chart and not the list.
+ */
+export function withRepairedChartGroups<T extends { id: string }, S extends GroupedStateLike<T>>(
+  state: S,
+  patch: Partial<S>,
+): Partial<S> {
+  if ((patch as unknown) === state) return patch;
+  const touches = 'chartTabs' in patch || 'chartGroups' in patch || 'activeChartTabId' in patch
+    || 'maximizedChartTabId' in patch || 'workspaceLayoutMode' in patch;
+  if (!touches) return patch;
+
+  const chartTabs = patch.chartTabs ?? state.chartTabs;
+  const chartGroups = 'chartGroups' in patch ? patch.chartGroups : state.chartGroups;
+  const activeChartTabId = patch.activeChartTabId ?? state.activeChartTabId;
+  const maximizedChartTabId = 'maximizedChartTabId' in patch ? patch.maximizedChartTabId ?? null : state.maximizedChartTabId ?? null;
+  const layoutModeGiven = patch.workspaceLayoutMode ?? state.workspaceLayoutMode;
+
+  if (
+    Array.isArray(state.chartGroups)
+    && chartGroups === state.chartGroups
+    && activeChartTabId === state.activeChartTabId
+    && maximizedChartTabId === (state.maximizedChartTabId ?? null)
+    && layoutModeGiven === state.workspaceLayoutMode
+    && sameChartIds(chartTabs, state.chartTabs)
+  ) {
+    return patch;
+  }
+
+  const repaired = repairChartGroups({ chartTabs, chartGroups, activeChartTabId, maximizedChartTabId });
+  const extra: Record<string, unknown> = {};
+  if (repaired.chartTabs !== chartTabs) extra.chartTabs = repaired.chartTabs;
+  if (repaired.chartGroups !== chartGroups) extra.chartGroups = repaired.chartGroups;
+  if (repaired.maximizedChartTabId !== ('maximizedChartTabId' in patch ? patch.maximizedChartTabId : state.maximizedChartTabId)) {
+    extra.maximizedChartTabId = repaired.maximizedChartTabId;
+  }
+  if (repaired.workspaceLayoutMode !== layoutModeGiven) extra.workspaceLayoutMode = repaired.workspaceLayoutMode;
+  return Object.keys(extra).length === 0 ? patch : { ...patch, ...(extra as Partial<S>) };
+}
+
+/** The tab that holds a chart. */
+export function findChartGroup(
+  chartGroups: readonly ChartGroupState[] | null | undefined,
+  chartId: string | null | undefined,
+): ChartGroupState | null {
+  if (!chartId) return null;
+  return (chartGroups ?? []).find((group) => group.chartIds.includes(chartId)) ?? null;
+}
+
+interface ChartsOnScreenOfTabsInput<T extends { id: string }> {
+  chartTabs: readonly T[];
+  chartGroups?: readonly ChartGroupState[] | null;
+  activeChartTabId: string;
+  maximizedChartTabId?: string | null;
+}
+
+/**
+ * UX-26: the one rule for which charts are on screen. Every chart of the active tab, or only the
+ * maximized one. The screen draws these charts, and the loaders read the bars of these charts.
+ */
+export function chartsOnScreen<T extends { id: string }>(input: ChartsOnScreenOfTabsInput<T>): T[] {
+  const { chartTabs } = input;
+  const active = chartTabs.find((tab) => tab.id === input.activeChartTabId) ?? chartTabs[0];
+  if (!active) return [];
+  const group = findChartGroup(input.chartGroups, active.id);
+  if (!group || group.chartIds.length <= 1) return [active];
+  if (input.maximizedChartTabId && group.chartIds.includes(input.maximizedChartTabId)) {
+    const maximized = chartTabs.find((tab) => tab.id === input.maximizedChartTabId);
+    if (maximized) return [maximized];
+  }
+  const inGroup = new Set(group.chartIds);
+  return chartTabs.filter((tab) => inGroup.has(tab.id));
+}
+
+/** The saved form of the tabs: without the list of charts, which each saved chart names itself. */
+export function toPersistedChartGroups(chartGroups: readonly ChartGroupState[]): PersistedChartGroup[] {
+  return chartGroups.map((group) => ({
+    id: group.id,
+    ...(group.title ? { title: group.title } : {}),
+    grid: group.grid,
+    activeChartId: group.activeChartId,
+  }));
+}
+
+/** The tabs of the store from what was read or worked out. */
+export function toChartGroupStates(
+  groups: readonly PersistedChartGroup[],
+  groupIdByChartId: ReadonlyMap<string, string>,
+  chartTabs: ReadonlyArray<{ id: string }>,
+): ChartGroupState[] {
+  return groups.map((group) => ({
+    ...group,
+    chartIds: chartTabs.filter((tab) => groupIdByChartId.get(tab.id) === group.id).map((tab) => tab.id),
+  }));
+}
+
+/**
+ * The name a tab gives itself, or null for a tab of one chart, which shows its chart as before.
+ * Several charts: "NIFTY · 4 charts", with the symbol of the first chart.
+ */
+export function chartGroupAutoName(
+  group: Pick<ChartGroupState, 'chartIds'>,
+  firstChart: { title: string; instrument?: { symbol: string } | null } | null | undefined,
+): string | null {
+  if (group.chartIds.length <= 1) return null;
+  return `${firstChart?.instrument?.symbol ?? firstChart?.title ?? 'Charts'} \u00b7 ${group.chartIds.length} charts`;
 }

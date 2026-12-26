@@ -63,15 +63,17 @@ const settle = async () => {
 beforeEach(() => clearClosedChartTabs());
 
 describe('UX-21 a closed tab comes back', () => {
-  it('closes by the x, by a middle click and by the x of a grid chart through the same action', () => {
+  it('closes a tab by the x, by a middle click and by Close tab through the same action, and a grid chart by its own', () => {
+    // UX-26: a tab can hold several charts. The tab row closes the whole tab, named by the chart
+    // selected in it. The x of a grid chart closes only that chart.
     const tabs = source('src/components/ChartTabs.tsx').replace(/\r\n/g, '\n');
     // Middle click.
-    expect(tabs).toMatch(/onAuxClick=\{\(event\) => \{\n\s+if \(event\.button !== 1 \|\| !canCloseChartTab\) return;\n\s+event\.preventDefault\(\);\n\s+closeChartTab\(tab\.id\);/);
+    expect(tabs).toMatch(/onAuxClick=\{\(event\) => \{\n\s+if \(event\.button !== 1 \|\| !canCloseChartTab\) return;\n\s+event\.preventDefault\(\);\n\s+closeChartTab\(group\.activeChartId\);/);
     // The x of a tab, and Close tab in the right-click menu.
-    expect(tabs.match(/closeChartTab\(tab\.id\)/g)).toHaveLength(2);
-    expect(tabs).toContain('closeChartTab(contextMenu.tabId)');
+    expect(tabs.match(/closeChartTab\(group\.activeChartId\)/g)).toHaveLength(2);
+    expect(tabs).toContain('closeChartTab(contextMenuChartId)');
     // The x of a grid chart.
-    expect(source('src/components/TileHeader.tsx')).toContain('closeChartTab(tab.id)');
+    expect(source('src/components/TileHeader.tsx')).toContain('closeChart(tab.id)');
   });
 
   it('returns a tab closed by a middle click at its old place, with its drawings, indicators and time frame', async () => {

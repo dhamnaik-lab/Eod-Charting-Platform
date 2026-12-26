@@ -7,8 +7,8 @@ import { normalizeChartTimeframe } from '@/features/charts/chartTimeFrameMenu';
 import { isChartLayoutPreset } from '@/features/charts/chartLayoutPresets';
 import { NO_CLOSED_CHART_TAB_MESSAGE } from '@/features/charts/closedChartTabs';
 import { isChartArrangementId } from '@/features/charts/chartArrangement';
-import { applyChartArrangement, hasArrangementHandle, restoreOwnArrangement } from './chartArrangementActions';
-import { applyAutoTileLayout, applyChartLayoutPreset } from './chartLayoutPresetActions';
+import { applyChartArrangement, hasArrangementHandle } from './chartArrangementActions';
+import { applyAutoTileLayout, applyChartLayoutPreset, hasLayoutPresetHandle } from './chartLayoutPresetActions';
 import { isUiDensity } from './uiDensity';
 import { setUiPreferences } from './uiPreferences';
 
@@ -40,7 +40,7 @@ export interface MenuRouterChartHandle {
   redoChartChange(): void;
   setTimeframe(tf: ChartTimeframe): void;
   setLayoutMode(mode: 'single' | 'tile' | 'tile-h' | 'tile-v' | 'tile-grid'): void;
-  /** D1 layout presets need the tab list to add blank tabs; optional for minimal test handles. */
+  /** Optional for minimal test handles. UX-26: a layout preset is the grid of the tab shown, so it needs the tabs. */
   chartTabs?: readonly { id: string }[];
   activeChartTabId?: string;
   activateChartTab?(tabId: string): void;
@@ -174,29 +174,13 @@ export function dispatchMenuCommand(
       payload === 'tile-grid'
     )
   ) {
-    if (payload === 'single') cs.setLayoutMode(payload);
+    if (payload === 'single' || !hasLayoutPresetHandle(cs)) cs.setLayoutMode(payload);
     else applyAutoTileLayout(cs);
   } else if (command === 'menu:applyLayoutPreset' && isChartLayoutPreset(payload)) {
-    if (cs.chartTabs && cs.activeChartTabId !== undefined && cs.activateChartTab) {
-      applyChartLayoutPreset(
-        {
-          chartTabs: cs.chartTabs,
-          activeChartTabId: cs.activeChartTabId,
-          createChartTab: () => cs.createChartTab(),
-          activateChartTab: (tabId) => cs.activateChartTab?.(tabId),
-          setLayoutMode: (mode) => cs.setLayoutMode(mode),
-        },
-        payload,
-      );
-    } else {
-      cs.setLayoutMode(payload === 'single' ? 'single' : 'tile');
-    }
+    if (hasLayoutPresetHandle(cs)) applyChartLayoutPreset(cs, payload);
+    else cs.setLayoutMode(payload === 'single' ? 'single' : 'tile');
   } else if (command === 'menu:applyArrangement' && isChartArrangementId(payload)) {
     if (hasArrangementHandle(cs)) applyChartArrangement(cs, payload);
-  } else if (command === 'menu:restoreArrangement') {
-    if (hasArrangementHandle(cs) && !restoreOwnArrangement(cs)) {
-      cs.addToast('No arrangement was chosen before, so there is nothing to go back to.', 'info', 'Arrangement');
-    }
   } else if (command === 'menu:setUiDensity' && isUiDensity(payload)) {
     void setUiPreferences({ uiDensity: payload });
   } else if (

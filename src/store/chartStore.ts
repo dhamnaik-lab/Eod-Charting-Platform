@@ -127,8 +127,9 @@ import { type IndicatorCatalogId } from '@/indicators/catalog';
 import {
   createWorkspaceLayoutWriter,
 } from '@/features/workspace/workspaceService';
-import { getUiPreferences, subscribeUiPreferences, whenUiPreferencesHydrated } from '@/features/app/uiPreferences';
+import { getUiPreferences, whenUiPreferencesHydrated } from '@/features/app/uiPreferences';
 import type { ChartTilePreset } from '@/features/charts/chartLayoutPresets';
+import { chartsOnScreen, repairChartGroups, withRepairedChartGroups } from '@/features/workspace/chartGroups';
 import {
   createWorkspaceAutosaveQueue,
   WorkspaceSaveContextChangedError,
@@ -219,23 +220,25 @@ function persistSheets(_sheets: Sheet[]) {
   }
 }
 
-/** UX-25: the chosen grid is a UI preference. The services get it through their deps. */
+/**
+ * The grid that was chosen before UX-26, a UI preference. It is read only for a layout saved
+ * without tabs: it says which of its charts were on screen together. The screen no longer uses it.
+ */
 function getTilePreset(): ChartTilePreset {
   return getUiPreferences().tilePreset;
 }
 
 /**
- * The text of a save of the whole workspace: the autosave and Save. It names the chosen grid, so
- * the chart groups are saved with it. It has no top-level tilePreset; the grid stands in the group.
+ * The text of a save of the whole workspace: the autosave and Save. The tabs are saved with it.
+ * It has no top-level tilePreset; each tab has its own grid.
  */
 function stringifyWorkspaceForSave(
-  state: Pick<ChartStoreState, 'chartTabs' | 'activeChartTabId' | 'workspaceLayoutMode'>,
+  state: Pick<ChartStoreState, 'chartTabs' | 'chartGroups' | 'activeChartTabId'>,
 ): string {
   return stringifyWorkspaceState({
     chartTabs: state.chartTabs,
     activeChartTabId: state.activeChartTabId,
-    workspaceLayoutMode: state.workspaceLayoutMode,
-    chartGroupsGrid: getTilePreset(),
+    chartGroups: state.chartGroups,
   });
 }
 
@@ -304,7 +307,14 @@ function getChartEventLabel(eventType: ChartMarkerEventType): string {
  */
 let reloadDailyChartData: () => void = () => {};
 
-export const useChartStore = create<ChartStoreState>((set, get, store) => {
+export const useChartStore = create<ChartStoreState>((rawSet, get, store) => {
+  // UX-26: every change of the store goes through the one rule that keeps charts and tabs
+  // together, whoever makes it. A change that leaves the list of charts alone passes untouched.
+  const set: typeof rawSet = (partial, replace) => rawSet(
+    (state) => withRepairedChartGroups(state, typeof partial === 'function' ? partial(state) : partial) as ChartStoreState,
+    replace as false | undefined,
+  );
+  store.setState = set;
   const instrumentDataCache = createInstrumentDataCache();
   // AUD-E-02: every workspace write names the database whose layout was last
   // restored, so a late autosave cannot overwrite another database's layout.
@@ -368,25 +378,6 @@ export const useChartStore = create<ChartStoreState>((set, get, store) => {
     getTilePreset,
   });
 
-  // UX-25: the grid is not part of this store. When it changes, the charts that it brings on
-  // screen are read, and the workspace is saved, because the grid stands in the saved groups.
-  let watchedTilePreset: ChartTilePreset | null = null;
-  const watchTilePreset = () => {
-    if (watchedTilePreset !== null) return;
-    watchedTilePreset = getTilePreset();
-    subscribeUiPreferences(() => {
-      const previous = watchedTilePreset;
-      const next = getTilePreset();
-      if (previous === null || next === previous) return;
-      watchedTilePreset = next;
-      // After the action that chose the grid is through: it may change the tabs or the mode too.
-      queueMicrotask(() => {
-        chartTabSession.loadChartsBroughtOnScreenByGrid(previous);
-        scheduleWorkspaceAutosave();
-      });
-    });
-  };
-
   const chartInstrumentCompare = createChartInstrumentCompareController({
     getApi,
     getState: get,
@@ -408,6 +399,7 @@ export const useChartStore = create<ChartStoreState>((set, get, store) => {
       readChartClock(),
       pcUtcOffsetMinutesNow(),
     ),
+    getShownTabIds: () => new Set(chartsOnScreen(get()).map((tab) => tab.id)),
   });
 
   const chartSearch = createChartSearchController({
@@ -441,7 +433,6 @@ export const useChartStore = create<ChartStoreState>((set, get, store) => {
     getActiveSelectedDrawingId: () =>
       getActiveChartTab(get().chartTabs, get().activeChartTabId)?.selectedDrawingId ?? null,
     hydrateChartTabData: chartSnapshotHydration.hydrateChartTabData,
-    getTilePreset,
   });
 
   reloadDailyChartData = runtime.reloadChartData;
@@ -544,9 +535,11 @@ export const useChartStore = create<ChartStoreState>((set, get, store) => {
     if (openDrawingId && openDrawing() !== shown) getUiStoreState().closeDrawingProperties();
   };
 
+  const firstWorkspace = createChartWorkspace();
   return ({
   snapshot: null,
-  ...createChartWorkspace(),
+  ...firstWorkspace,
+  chartGroups: repairChartGroups({ ...firstWorkspace, chartGroups: [] }).chartGroups,
   workspaceLayoutMode: 'single',
   maximizedChartTabId: null,
   isLoadingBars: false,
@@ -636,10 +629,7 @@ export const useChartStore = create<ChartStoreState>((set, get, store) => {
   toggleAdjustedMode: () => {
     get().setAdjustedMode(!get().adjustedMode);
   },
-  init: () => {
-    watchTilePreset();
-    return runtime.init();
-  },
+  init: runtime.init,
   refreshSnapshot: runtime.refreshSnapshot,
   createDatabaseInteractive: () =>
     runDatabaseAction(() => db.createDatabaseInteractive(), {
@@ -670,11 +660,19 @@ export const useChartStore = create<ChartStoreState>((set, get, store) => {
     }),
   createChartTab: chartTabSession.createChartTab,
   duplicateChartTab: chartTabSession.duplicateChartTab,
+  duplicateChartGroup: chartTabSession.duplicateChartGroup,
+  addChartToGroup: chartTabSession.addChartToGroup,
   moveChartTab: chartTabSession.moveChartTab,
-  arrangeCharts: chartTabSession.arrangeCharts,
+  moveChartInGroup: chartTabSession.moveChartInGroup,
+  moveChartToNewGroup: chartTabSession.moveChartToNewGroup,
+  moveChartToGroup: chartTabSession.moveChartToGroup,
+  setChartGroupGrid: chartTabSession.setChartGroupGrid,
+  renameChartGroup: chartTabSession.renameChartGroup,
+  openChartGroup: chartTabSession.openChartGroup,
   activateChartTab: chartTabSession.activateChartTab,
   toggleChartMaximize: chartTabSession.toggleChartMaximize,
   closeChartTab: chartTabSession.closeChartTab,
+  closeChart: chartTabSession.closeChart,
   closeOtherChartTabs: chartTabSession.closeOtherChartTabs,
   closeChartTabsToRight: chartTabSession.closeChartTabsToRight,
   resetChartTab: chartTabSession.resetChartTab,
@@ -690,6 +688,7 @@ export const useChartStore = create<ChartStoreState>((set, get, store) => {
   loadOlderIntradayBars: chartIntraday.loadOlderIntradayBars,
   reloadIntradayCharts: chartIntraday.reloadIntradayCharts,
   refreshIntradayCharts: chartIntraday.refreshIntradayCharts,
+  refreshMarkedIntradayChart: chartIntraday.refreshMarkedIntradayChart,
   setChartType: (chartType) => {
     try {
       set((state) => ({
@@ -945,6 +944,7 @@ useChartStore.subscribe((state, previousState) => {
   if (
     nextDatabasePath === previousDatabasePath &&
     state.chartTabs === previousState.chartTabs &&
+    state.chartGroups === previousState.chartGroups &&
     state.activeChartTabId === previousState.activeChartTabId &&
     state.workspaceLayoutMode === previousState.workspaceLayoutMode &&
     state.adjustedMode === previousState.adjustedMode &&
@@ -972,17 +972,23 @@ useChartStore.subscribe((state, previousState) => {
   if (state.isDatabaseTransitioning) return;
   if (
     state.chartTabs === previousState.chartTabs &&
+    state.chartGroups === previousState.chartGroups &&
+    state.activeChartTabId === previousState.activeChartTabId &&
+    state.maximizedChartTabId === previousState.maximizedChartTabId &&
     state.isDatabaseTransitioning === previousState.isDatabaseTransitioning
   ) {
     return;
   }
-  for (const tab of state.chartTabs) {
+  // UX-26: only the charts on screen read their bars. A chart in another tab keeps needing them,
+  // which marks it, and reads them here when its tab is shown.
+  for (const tab of chartsOnScreen(state)) {
     if (needsIntradayLoad(tab)) {
       void state.ensureIntradayBars(tab.id);
     } else if (wantsOlderIntradayBars(tab)) {
       void state.loadOlderIntradayBars(tab.id);
     }
     if (needsIntradayDailyCloses(tab)) void state.ensureIntradayDailyCloses(tab.id);
+    state.refreshMarkedIntradayChart(tab.id);
   }
 });
 
