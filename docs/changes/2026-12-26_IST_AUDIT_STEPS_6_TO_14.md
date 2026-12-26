@@ -36,11 +36,15 @@ On the branch `claude/audit-steps-6-14`, on top of [PR #392](https://github.com/
 
 **15. One light theme.** Deep Light stays, with its colors, and is called "Light". Its ID in saved settings is still `deep-light`. Whoever used Classic Light or Classic Light Refined gets it, and so does System on a light PC. The special sidebar buttons of Classic Light Refined went with that theme.
 
-**16. Tool dock.** Each of the 55 tools has a drawn icon of 18 px (`DrawingToolIcon.tsx`). 45 were typed characters of 13 px, and Pitchfork and Pitchfan both read "PF". The buttons keep their size. The favorites toolbar and the tool lists show the same icons.
+**16. Tool dock.** Each of the 55 tools has a drawn icon of 18 px (`DrawingToolIcon.tsx`). 45 were typed characters of 13 px, and Pitchfork and Pitchfan both read "PF". The buttons keep their size. The favorites toolbar and the tool lists show the same icons. After the merge the owner found the lines a little bold: they are now 1.2 px, not 1.4 px, and the points have a radius of 1.5 px, not 1.7 px. The size stays 18 px.
 
 One button holds cursor and crosshair. They differ only in the guide lines, and `X` and `C` work as before. After a drawing, or a change of symbol, the chart goes back to the one used last, where it went to the cursor. Esc puts a tool down first, and turns the crosshair off when no tool is picked. A text can be edited with a double-click in crosshair mode too.
 
 **17. The wheel over a price scale does nothing**, on the price pane and on indicators. Hold and drag stretches a scale, and a double-click resets it, as before. The wheel over the chart still zooms.
+
+**18. Arrow buttons in the tool dock.** Added after the merge, on the owner's word. While the tools do not fit in the height of the window, an arrow button stands above and one below them, as on the chart tabs. A click scrolls by half of the shown tools. A button is grey when there is no more that way. The wheel scrolls as before. The button that collapses the dock now stays in its place while the tools scroll.
+
+**19. Four small faults seen in the application test** of 26 December 2026. In a watchlist nothing is cut at the right edge any more: a row with a long price drops its sparkline and bar first, and then the %. At the usual width of 280 px a price up to 99,999 keeps its %; above that a wider sidebar shows it. The header of a tile narrower than 440 px leaves out the exchange and the change in price, and keeps the symbol, the time frame, the price and the %. The favorites toolbar opens at the top right of the charts when it was never moved, not over the time frame buttons. The count on the bell is 11 px, not 9.5 px.
 
 ## Decisions taken
 
@@ -89,3 +93,5 @@ The packages of the project were not installed where this was written. The typec
 13. **One light theme:** open the theme menu. Expect one light theme, "Light". If a Classic Light was in use before the update, expect Light on the first start.
 14. **Tool dock:** look at each icon, in the dock, in the lists behind the corners and in the favorites toolbar. Draw with the crosshair on. Expect the crosshair again after the drawing.
 15. **Price scale:** turn the wheel over the price scale and over an indicator's scale. Expect no change. Hold and drag both, then double-click them.
+16. **Arrow buttons of the tool dock:** make the window low. Expect an arrow above and below the tools. Click both, turn the wheel over the tools, open the list behind a corner and scroll with it open. Make the window high again. Expect no arrows.
+17. **Small faults:** in a watchlist with prices above 1,000 expect the whole % at the usual width, and the sparklines after dragging the sidebar wider. In a 2 × 2 grid in a narrow window expect the symbol in each tile. Show the favorites toolbar in a profile where it was never moved.

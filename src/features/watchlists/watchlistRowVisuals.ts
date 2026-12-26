@@ -36,6 +36,46 @@ export function getWatchlistTrailingMode(sidebarWidth: number): WatchlistTrailin
   return sidebarWidth >= WATCHLIST_PERCENT_MIN_SIDEBAR_WIDTH ? 'percent' : 'none';
 }
 
+/** Width of the sidebar that the texts and drawings behind a symbol cannot use: rail, borders, paddings, scrollbar and the symbol. */
+const WATCHLIST_TRAILING_RESERVED_WIDTH = 185;
+const WATCHLIST_TRAILING_GAP = 6;
+/** The % column keeps this width where there is room, so that the prices stand in one line. */
+export const WATCHLIST_CHANGE_TEXT_MIN_WIDTH = 46;
+/** A narrower sparkline says nothing. */
+const WATCHLIST_SPARKLINE_MIN_WIDTH = 20;
+
+/** About the width of a price or a % in the 11 px text of a row. Slightly too wide rather than too narrow. */
+function trailingTextWidth(text: string): number {
+  let width = 0;
+  for (const sign of text) {
+    width += sign >= '0' && sign <= '9' ? 6.1 : sign === '%' ? 9.2 : sign === ',' || sign === '.' ? 2.8 : 7.6;
+  }
+  return width;
+}
+
+export interface WatchlistTrailingFit {
+  sparkline: boolean;
+  changeBar: boolean;
+  change: boolean;
+  /** False when the % has room only without its column width. */
+  changeColumn: boolean;
+}
+
+/** UX-19: what fits behind the symbol of one row. A long price drops the drawings first and then the %, and nothing is cut. */
+export function fitWatchlistTrailing(sidebarWidth: number, priceText: string, changeText: string): WatchlistTrailingFit {
+  const room = sidebarWidth - WATCHLIST_TRAILING_RESERVED_WIDTH;
+  const price = priceText ? trailingTextWidth(priceText) + WATCHLIST_TRAILING_GAP : 0;
+  const changeWidth = trailingTextWidth(changeText);
+  const texts = price + Math.max(WATCHLIST_CHANGE_TEXT_MIN_WIDTH, changeWidth);
+  const withSparkline = texts + WATCHLIST_TRAILING_GAP + WATCHLIST_SPARKLINE_MIN_WIDTH;
+  return {
+    sparkline: room >= withSparkline,
+    changeBar: room >= withSparkline + WATCHLIST_TRAILING_GAP + WATCHLIST_CHANGE_BAR_MAX_WIDTH,
+    change: room >= price + changeWidth,
+    changeColumn: room >= texts,
+  };
+}
+
 export function normalizeWatchlistDensity(value: unknown): WatchlistDensity {
   return value === 'compact' || value === 'comfortable' ? value : DEFAULT_WATCHLIST_DENSITY;
 }

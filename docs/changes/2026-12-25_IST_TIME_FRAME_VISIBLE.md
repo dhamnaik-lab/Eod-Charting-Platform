@@ -18,7 +18,7 @@ The rules are those of [chartTimeFrameMenu.ts](../../src/features/charts/chartTi
 ## Known limits
 
 - The Chart menu and Ctrl+K do not know which data a symbol has. Without intraday data the chart says so itself, as it does for a saved tab. The header's menu still grays such entries out.
-- In Ctrl+K symbols stand above commands. If a symbol matches the typed text, `> 5m` shows commands only.
+- In Ctrl+K symbols stand above commands. If a symbol matches the typed text, `> 5m` shows commands only. Since the fix of 26 December 2026 (below), a time frame typed by its short text, such as `5m`, stands above the symbols.
 - A new tab still starts on daily, as before.
 - The old native menu of the desktop shell (`main.rs`) was not changed. It has Daily to Yearly.
 
@@ -41,3 +41,10 @@ The packages of the project were not installed where this was written. The typec
 4. Chart > Timeframe > 15 minutes. Expect the chart to change and the tick to move.
 5. Press Ctrl+K, type `5m` and press Enter. Expect a 5m chart.
 6. Open six or more tabs. Expect the scroll arrows as before.
+
+## Fix after the application test of 26 December 2026
+
+- **Fault:** in the daily database, Ctrl+K, `5m` and Enter opened the BSE symbol 1005MFL30, not a 5-minute chart (Windows check 5). The symbols that contain "5M" stood above the command. In a database without such a symbol the check passed.
+- **Fix:** the time frame whose short text is the typed text stands first (`typedTimeframeFirst` in `commandPaletteSources.ts`). A symbol with that very name still stands first, and D, W, M, Q and Y stay below the symbols.
+- **Checks:** typecheck PASS; `timeframeVisibilityUX04.test.tsx` with one new test, `commandPaletteSources.test.ts` and `src/components/__tests__` PASS (564 tests). Not tested in the application: it needs a rebuild.
+- **Backup (in the worktree `merge-build-test-eod-4f46a1`, `backups`):** `pre_opencode_changes_20261226_045052_palette_timeframe_first`.

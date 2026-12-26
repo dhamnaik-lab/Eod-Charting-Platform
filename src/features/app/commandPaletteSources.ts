@@ -269,6 +269,24 @@ export function buildTimeframeItems(customTimeframes: readonly ChartTimeframe[])
   );
 }
 
+/**
+ * UX-04: `5m` and Enter opens the 5-minute chart, also in a database that has symbols
+ * such as 1005MFL30. The time frame whose short text is the typed text goes above the
+ * symbols, unless a symbol has that very name. D, W, M, Q and Y stay below the symbols:
+ * one letter is the start of many of them.
+ */
+export function typedTimeframeFirst<S extends { symbol?: { symbol: string } }, C extends { paletteId?: string }>(
+  term: string,
+  symbols: readonly S[],
+  commands: readonly C[],
+): Array<S | C> {
+  const typed = term.trim();
+  const index = typed ? commands.findIndex((command) => command.paletteId === `timeframe:${typed}`) : -1;
+  const symbolHasTheName = symbols.some((entry) => entry.symbol?.symbol.toUpperCase() === typed.toUpperCase());
+  if (index < 0 || symbolHasTheName) return [...symbols, ...commands];
+  return [commands[index], ...symbols, ...commands.slice(0, index), ...commands.slice(index + 1)];
+}
+
 export interface IndicatorSourceInput {
   id: string;
   label: string;

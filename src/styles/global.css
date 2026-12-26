@@ -743,6 +743,29 @@ button:disabled {
   animation: toast-slide-in 0.24s cubic-bezier(0.22, 1, 0.36, 1);
 }
 
+/* UX-19: a narrow tile leaves out the exchange and the change in price, so that the symbol keeps its room. */
+.eod-tile-header {
+  container-type: inline-size;
+}
+
+.eod-tile-narrow {
+  display: none;
+}
+
+@container (max-width: 440px) {
+  .eod-tile-header .eod-tile-wide {
+    display: none !important;
+  }
+
+  .eod-tile-header .eod-tile-narrow {
+    display: inline;
+  }
+
+  .eod-tile-header .eod-tile-group {
+    padding: 0 4px !important;
+  }
+}
+
 /* UX-10: a narrow chart leaves out the date ranges first, then "Go to date". */
 .eod-chart-bottom-bar {
   container-type: inline-size;

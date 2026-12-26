@@ -1,3 +1,14 @@
+## Design audit and drawn star: merged, built, tested — 26 December 2026 IST
+
+- **Completed:** [PR #393](https://github.com/dhamnaik-lab/Eod-Charting-Platform/pull/393) and [PR #380](https://github.com/dhamnaik-lab/Eod-Charting-Platform/pull/380) merged, `main @ 92b3bbd7`. Portable build `20261226.034226`. The [test in the application](docs/changes/2026-12-26_IST_MERGED_DESIGN_AND_BACKTESTER_APP_TEST_RESULTS.md) on copies: 46 of 49 checks pass, 1 fails, 2 not tested.
+- **Open, for the owner's decision:** [PR #401](https://github.com/dhamnaik-lab/Eod-Charting-Platform/pull/401), draft: Ctrl+K, `5m` and Enter opened a symbol in the daily database. Not merged, not built.
+- **Open:** [PR #398](https://github.com/dhamnaik-lab/Eod-Charting-Platform/pull/398), the Backtester window, left out of this merge by the owner.
+- **Running:** nothing.
+- **Next:**
+  1. The owner's word on PR #401, then a rebuild and check 5 of the [time frame record](docs/changes/2026-12-25_IST_TIME_FRAME_VISIBLE.md) in the daily database.
+  2. The owner's word on PR #398. `main` goes into its branch first; three code files clash and both sides are kept.
+  3. The two checks not tested: a split inside intraday history with Adj on and off, and an import of intraday data while charts are open.
+
 ## Backtester — 25 December 2026 IST
 
 - **Completed:** the [design and build plan](docs/plans/2026-12-25_IST_BACKTESTER_PLAN.md), merged on `main @ dea533d3` ([PR #385](https://github.com/dhamnaik-lab/Eod-Charting-Platform/pull/385)). It replaces the short text of step 4.3 of the [corrected Advanced Charting plan](docs/plans/2026-12-24_1225_IST_ADVANCED_CHARTING_PLAN_CORRECTED.html). Two corrections came before it, in [PR #382](https://github.com/dhamnaik-lab/Eod-Charting-Platform/pull/382): the chart's Raw switch lasts only until the database is opened again, and the Custom Formula scan reads adjusted prices.

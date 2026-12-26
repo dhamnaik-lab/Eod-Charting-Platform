@@ -8,6 +8,19 @@
 - **Backup (in the cloud workspace, `backups/`):** `pre_opencode_changes_20261226_020828_backtester_b2_window`.
 - **Remaining:** the Windows commands and the ten checks in the change record, after a rebuild by the owner, and the merge on the owner's word. Then phase B3, watchlists and a whole exchange.
 
+## Design audit and drawn star merged, built and tested in the application — 26 December 2026 IST
+
+- **Resume point:** [PR #393](https://github.com/dhamnaik-lab/Eod-Charting-Platform/pull/393) (design audit steps 1 to 17, with #388 to #392) is merged on `main @ cc1886fa` and [PR #380](https://github.com/dhamnaik-lab/Eod-Charting-Platform/pull/380) (drawn star) on `main @ 92b3bbd7`. `main` before them was `67d2aadd`. The main folder is on `main @ 92b3bbd7`. Portable build `20261226.034226` is in `release/tauri-portable-win/EOD Chart Portable` (`EOD Chart.exe` SHA-256 `DD2E9D733CF516E11EF0461BFB352318C6C090F2A56092B38BA843F7BC761006`). Full details: [results](docs/changes/2026-12-26_IST_MERGED_DESIGN_AND_BACKTESTER_APP_TEST_RESULTS.md).
+- **Left out on the owner's word:** [PR #398](https://github.com/dhamnaik-lab/Eod-Charting-Platform/pull/398), the Backtester window. It is open, and its branch is as it was (`30b78e5a`). Before its merge, `main` goes into its branch: `CommandPalette.tsx`, `appMenuModel.ts` and `uiStore.ts` clash, and both sides are kept.
+- **Tested:** by Claude on copies of `EOD DATABASE`, of `Intraday Database Test` and of the profile. Of 49 checks in six test lists 46 pass, 1 fails and 2 were not tested. The start and a restart pass.
+- **The one fault:** in the daily database Ctrl+K, `5m` and Enter opens the symbol 1005MFL30. The fix is in [PR #401](https://github.com/dhamnaik-lab/Eod-Charting-Platform/pull/401), draft, on the branch `claude/palette-timeframe-first`, not merged and not built.
+- **Not tested:** a split inside intraday history (no such data), an import of intraday data (the file window of Windows), a broker feed, and the Backtester.
+- **Checks before the build:** typecheck PASS; renderer suite PASS (4,550 passed, 1 skipped); `native_scanner::` and `latest_closes` through `scripts/Invoke-EOD-SharedCargo.ps1` PASS (180 passed, 1 ignored).
+- **The actual data:** the two databases are as before. In the profile only `logs/app-runtime.log` grew, because a portable build writes its log there.
+- **Evidence and the app from before:** `tmp/fixtures/merge-test-20261226` in the main folder, about 4.9 GB. `previous-portable` in it is build `20261225.210651`.
+- **Backup (in the worktree `merge-build-test-eod-4f46a1`, `backups`):** `pre_opencode_changes_20261226_045244_merged_design_app_test_results` and `pre_opencode_changes_20261226_045052_palette_timeframe_first`.
+- **Remaining:** the owner's word on PR #401 and on PR #398, and the six points "Seen besides the checks" of the results.
+
 ## Broker section: step 4, a broker as live feed — 26 December 2026 IST
 
 - **Resume point:** step 4 of the [design](docs/plans/2026-12-25_IST_BROKER_SECTION_DESIGN.md) is written on the branch `claude/broker-step4-live-feed-7f9484`, from `main @ 4ede7e40`, in [PR #396](https://github.com/dhamnaik-lab/Eod-Charting-Platform/pull/396). Not merged and not tested in the application when this was written. Full details: [change record](docs/changes/2026-12-26_IST_BROKER_LIVE_FEED.md).
@@ -146,6 +159,15 @@
 - **Tested in the application, 26 December 2026:** build `20261225.210651`, actual database and profile, a Daily Scan of 500 symbols. The count moved (1 of 500, 18 of 500, then the scoring count): PASS. The line "Time 32s: reading 1s, rules 2s, scoring 29s, alerts <1s (4 workers).": PASS. The Cancel text showed at once and the scan stopped about a second later: PASS for the text. Not tested: whether a chart stays smooth during a scan. Found: an older fault of Cancel during scoring, open in the entry of 26 December 2026 at the top.
 - **Backup (in the worktree `.claude/worktrees/scanner-5a-fast-update-9d0a35/backups`):** `pre_opencode_changes_20261225_173938_scanner_5a_progress_and_times`.
 - **Remaining:** check 4 of the change record, a chart that stays smooth during a scan. The timing copy `tmp/fixtures/scanner-5a-timing` can be deleted when no more timing is wanted.
+
+## Smooth UI Phase 1: last leftover, dock favourite star — 25 December 2026 IST
+
+- **Resume point:** a check of the Smooth & Simple UI plan (21 December 2026) against `main @ ce793993` found Phase 1 steps 1.1–1.8 already done (Smooth UI steps 1–6, PR #310, PR #319/#320). One leftover from step 1.5 is fixed on the branch `feat/ui-polish-01-dock-favorite-star`, opened as a draft pull request, not merged.
+- **Changed:** the favourite toggle in the drawing dock's flyout menu shows a 13px monochrome SVG star (filled when the tool is a favourite) in place of the `★`/`☆` text glyphs. Colour, opacity, `aria-label`, `aria-pressed` and click behaviour are unchanged.
+- **Affected paths:** `src/components/ChartToolDock.tsx`, `HANDOFF.md`.
+- **Checks:** not run locally (no dependency install in the editing environment); GitHub Renderer CI runs typecheck, Vitest and the build on the pull request. No Rust change.
+- **Backup:** none needed; the change lives only on the branch and `main` is untouched.
+- **Remaining:** owner review of the draft pull request, merge on the owner's word, then a portable rebuild and a look at the star in the dock flyout in a light and a dark theme.
 
 ## Scanner: out-of-date adjusted prices no longer stop the fast scan — 25 December 2026 IST
 

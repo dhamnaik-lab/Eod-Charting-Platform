@@ -24,17 +24,28 @@ export function clampFavoriteToolbarPosition(
 
 const FAVORITE_TOOLBAR_POS_KEY = 'eod-chart.favorite-toolbar.position.v1';
 
-function readStoredPosition(): Position {
-  if (typeof window === 'undefined') return { x: 80, y: 60 };
+/** The place of before, over the time frame buttons. It was stored even while the toolbar was hidden. */
+const OLD_DEFAULT_POSITION: Position = { x: 80, y: 60 };
+
+/** Without a place of its own: at the top right of the charts, clear of the price scale and below the tile header. */
+export function firstFavoriteToolbarPosition(
+  dock: { left: number; top: number } | null,
+  toolbar: { width: number },
+): Position {
+  if (!dock) return OLD_DEFAULT_POSITION;
+  return { x: Math.round(dock.left - toolbar.width - 90), y: Math.round(dock.top + 40) };
+}
+
+function readStoredPosition(): Position | null {
+  if (typeof window === 'undefined') return null;
   try {
     const raw = window.localStorage.getItem(FAVORITE_TOOLBAR_POS_KEY);
-    if (!raw) return { x: 80, y: 60 };
+    if (!raw) return null;
     const parsed = JSON.parse(raw);
-    return typeof parsed.x === 'number' && typeof parsed.y === 'number'
-      ? parsed
-      : { x: 80, y: 60 };
+    if (typeof parsed.x !== 'number' || typeof parsed.y !== 'number') return null;
+    return parsed.x === OLD_DEFAULT_POSITION.x && parsed.y === OLD_DEFAULT_POSITION.y ? null : parsed;
   } catch {
-    return { x: 80, y: 60 };
+    return null;
   }
 }
 
@@ -54,13 +65,13 @@ export function FavoriteToolsToolbar() {
   const setFavoriteToolbarVisible = useUiStore((state) => state.setFavoriteToolbarVisible);
   const setFavoriteToolbarOrientation = useUiStore((state) => state.setFavoriteToolbarOrientation);
 
-  const [position, setPosition] = useState<Position>(readStoredPosition);
+  const [position, setPosition] = useState<Position | null>(readStoredPosition);
   const [isDragging, setIsDragging] = useState(false);
   const toolbarRef = useRef<HTMLDivElement>(null);
   const dragStartRef = useRef<{ startX: number; startY: number; posX: number; posY: number } | null>(null);
 
   useEffect(() => {
-    writeStoredPosition(position);
+    if (position) writeStoredPosition(position);
   }, [position]);
 
   const hasTools = favoriteTools.length > 0;
@@ -72,8 +83,9 @@ export function FavoriteToolsToolbar() {
       const bounds = toolbar.getBoundingClientRect();
       const viewport = { width: window.innerWidth, height: window.innerHeight };
       setPosition((current) => {
-        const next = clampFavoriteToolbarPosition(current, bounds, viewport);
-        return next.x === current.x && next.y === current.y ? current : next;
+        const dock = document.querySelector('[data-tool-dock]')?.getBoundingClientRect() ?? null;
+        const next = clampFavoriteToolbarPosition(current ?? firstFavoriteToolbarPosition(dock, bounds), bounds, viewport);
+        return current && next.x === current.x && next.y === current.y ? current : next;
       });
     };
 
@@ -99,8 +111,8 @@ export function FavoriteToolsToolbar() {
     dragStartRef.current = {
       startX: e.clientX,
       startY: e.clientY,
-      posX: position.x,
-      posY: position.y,
+      posX: position?.x ?? 0,
+      posY: position?.y ?? 0,
     };
 
     const handlePointerMove = (moveEvent: PointerEvent) => {
@@ -135,8 +147,8 @@ export function FavoriteToolsToolbar() {
       onPointerDown={handlePointerDown}
       style={{
         position: 'fixed',
-        left: position.x,
-        top: position.y,
+        left: position?.x ?? 0,
+        top: position?.y ?? 0,
         zIndex: 1100,
         display: 'flex',
         flexDirection: isHorizontal ? 'row' : 'column',
