@@ -30,6 +30,14 @@ describe('Smooth UI C1 watchlist row visuals (source lock)', () => {
     expect(keyFn).toContain('${modeKey}:${tabSignature}');
   });
 
+  it('UX-22: takes the price, the change, the sparkline and the day from one source', () => {
+    expect(trailing).toContain('const { closes, lastDate } = useMemo(');
+    expect(trailing).toContain('() => pickWatchlistCloses(');
+    expect(trailing).toContain('staleWatchlistDate(lastDate, newestDate)');
+    expect(trailing).toContain('buildSparklinePath(closes, ');
+    expect(trailing).toContain('computeChangePct(closes)');
+  });
+
   it('renders nothing when no cached closes exist', () => {
     expect(trailing).toContain('if (!path || changePct === null)');
     expect(trailing).toContain('return null;');

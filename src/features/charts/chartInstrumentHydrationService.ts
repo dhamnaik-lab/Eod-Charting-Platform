@@ -57,6 +57,8 @@ export interface InstrumentDataCache {
   getGeneration?: () => number;
   /** Smooth UI C1: last `maxCount` closes cached for a symbol in this price mode, or [] (never fetches). */
   peekLatestCloses?: (exchange: string, symbol: string, maxCount: number, mode: PriceMode) => number[];
+  /** UX-22: the day of the last bar that `peekLatestCloses` gives, or null. */
+  peekLatestBarDate?: (exchange: string, symbol: string, mode: PriceMode) => string | null;
 }
 
 interface LoadInstrumentResultInput {
@@ -116,6 +118,31 @@ export function createInstrumentDataCache(
       }
     }
     instrumentDataCache.set(key, value);
+  };
+
+  /** The bars of the newest entry for the symbol in the wanted price mode. Read-only: no fetch, no change of LRU recency. */
+  const peekLatestBars = (exchange: string, symbol: string, mode: PriceMode): EodDataResult['bars'] => {
+    const wantedSymbol = symbol.trim().toUpperCase();
+    const wantedExchange = exchange.trim().toUpperCase();
+    if (!wantedSymbol) {
+      return [];
+    }
+    const entries = Array.from(instrumentDataCache.values());
+    for (let index = entries.length - 1; index >= 0; index -= 1) {
+      const entry = entries[index];
+      const entrySymbol = (entry.instrument?.symbol ?? entry.requestedSymbol ?? '').toUpperCase();
+      const entryExchange = (entry.instrument?.exchange ?? entry.requestedExchange ?? '').toUpperCase();
+      if (
+        entrySymbol !== wantedSymbol
+        || entryExchange !== wantedExchange
+        || entry.bars.length === 0
+        || !isSamePriceMode(entry, mode)
+      ) {
+        continue;
+      }
+      return entry.bars;
+    }
+    return [];
   };
 
   const cache: InstrumentDataCache = {
@@ -182,30 +209,13 @@ export function createInstrumentDataCache(
     },
     getGeneration: () => generation,
     peekLatestCloses: (exchange, symbol, maxCount, mode) => {
-      const wantedSymbol = symbol.trim().toUpperCase();
-      const wantedExchange = exchange.trim().toUpperCase();
       const limitCount = Math.max(0, Math.floor(maxCount));
-      if (!wantedSymbol || limitCount === 0) {
+      if (limitCount === 0) {
         return [];
       }
-      // Newest-first scan; read-only so it never changes LRU recency or triggers a fetch.
-      const entries = Array.from(instrumentDataCache.values());
-      for (let index = entries.length - 1; index >= 0; index -= 1) {
-        const entry = entries[index];
-        const entrySymbol = (entry.instrument?.symbol ?? entry.requestedSymbol ?? '').toUpperCase();
-        const entryExchange = (entry.instrument?.exchange ?? entry.requestedExchange ?? '').toUpperCase();
-        if (
-          entrySymbol !== wantedSymbol
-          || entryExchange !== wantedExchange
-          || entry.bars.length === 0
-          || !isSamePriceMode(entry, mode)
-        ) {
-          continue;
-        }
-        return entry.bars.slice(-limitCount).map((bar) => bar.close);
-      }
-      return [];
+      return peekLatestBars(exchange, symbol, mode).slice(-limitCount).map((bar) => bar.close);
     },
+    peekLatestBarDate: (exchange, symbol, mode) => peekLatestBars(exchange, symbol, mode).at(-1)?.date ?? null,
   };
   return cache;
 }

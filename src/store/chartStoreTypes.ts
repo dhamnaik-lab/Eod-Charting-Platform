@@ -220,6 +220,8 @@ export interface ChartStoreState {
   closeOtherChartTabs: (tabId: string) => void;
   closeChartTabsToRight: (tabId: string) => void;
   resetChartTab: (tabId: string) => void;
+  /** UX-21: brings back the tabs closed last, or those of the given entry. */
+  reopenClosedChartTab: (entryId?: string) => boolean;
   loadInstrument: (
     key: InstrumentKey,
     meta?: InstrumentSummary | null,
@@ -272,6 +274,8 @@ export interface ChartStoreState {
   setHoverBar: (bar: OHLCBar | null, tabId?: string | null) => void;
   /** Smooth UI C1: last `maxCount` already-loaded daily closes in the current price mode, or [] (no IPC). */
   peekCachedCloses: (exchange: string, symbol: string, maxCount: number) => number[];
+  /** UX-22: the day of the last close that `peekCachedCloses` gives, or null when no bars are loaded. */
+  peekCachedLastCloseDate: (exchange: string, symbol: string) => string | null;
   setVisibleBarCount: (count: number) => void;
   setImportProgress: (patch: Partial<ProgressState>) => void;
   setDownloadProgress: (patch: Partial<DownloadProgressState>) => void;

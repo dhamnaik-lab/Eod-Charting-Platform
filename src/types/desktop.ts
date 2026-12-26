@@ -3540,6 +3540,8 @@ export interface LatestClosesInput {
   adjusted: boolean;
   includeDividendAdjustments: boolean;
   includeRightsAdjustments: boolean;
+  /** UX-22: goes up when stored daily prices may have changed. The newest days are worked out once for each value. */
+  dataRevision?: number;
 }
 
 export interface LatestClosesRow extends InstrumentKey {
@@ -3551,6 +3553,8 @@ export interface LatestClosesRow extends InstrumentKey {
 
 export interface LatestClosesResult {
   rows: LatestClosesRow[];
+  /** UX-22: the newest stored day of each exchange asked for. An exchange whose newest day is not known is left out. */
+  newestDates?: Array<{ exchange: string; date: string }>;
 }
 
 export interface AppSnapshot {

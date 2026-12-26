@@ -21,6 +21,7 @@ import {
 import { applyAutoTileLayout } from '@/features/app/chartLayoutPresetActions';
 import { isEditableKeyboardTarget } from '@/features/app/editableKeyboardTarget';
 import { dispatchMenuCommand } from '@/features/app/menuCommandRouter';
+import { reopenClosedTab } from '@/features/app/useReopenClosedTabShortcut';
 import { APP_THEME_OPTIONS, APP_THEME_SELECT_OPTIONS, type AppThemeSelectionId } from '@/features/app/themeService';
 import { useDialogFocus } from '@/features/app/useDialogFocus';
 import { readChartTimeframePreferences } from '@/features/charts/chartTimeFrameMenu';
@@ -165,6 +166,7 @@ const PALETTE_COMMANDS: PaletteCommand[] = [
   { name: 'Watchlist Manager...',         category: 'Watchlist',   icon: 'star', action: () => getUiStoreState().openWatchlistManagerDialog() },
   { name: 'Layout Manager...',            category: 'Workspace',   icon: 'layout', action: () => getUiStoreState().openLayoutManagerDialog() },
   { name: 'New Chart Tab',                category: 'Workspace',   icon: 'plus', action: () => useChartStore.getState().createChartTab() },
+  { name: 'Reopen Closed Tab',            category: 'Workspace',   icon: 'plus', description: 'Ctrl+Shift+T', action: reopenClosedTab },
   { name: 'Single Chart Layout',         category: 'Workspace',   icon: 'single', action: () => useChartStore.getState().setLayoutMode('single') },
   { name: 'Auto-Tile Charts',            category: 'Workspace',   icon: 'grid', action: () => applyAutoTileLayout(useChartStore.getState()) },
   { name: 'Browse Indicators',           category: 'Chart',       icon: 'curve', action: () => getUiStoreState().openIndicatorPicker() },

@@ -30,6 +30,14 @@ describe('Smooth UI C1 instrument cache peek', () => {
     expect(cache.peekLatestCloses?.('nse', 'tcs', 3, RAW)).toEqual([3, 4, 5]);
   });
 
+  it('UX-22: gives the day of the last close it would give', () => {
+    const cache = createInstrumentDataCache(4);
+    cache.write('db', { symbol: 'TCS', exchange: 'NSE' }, result('TCS', 'NSE', [1, 2, 3]));
+    expect(cache.peekLatestBarDate?.('nse', 'tcs', RAW)).toBe('2026-01-03');
+    expect(cache.peekLatestBarDate?.('NSE', 'TCS', ADJUSTED)).toBeNull();
+    expect(cache.peekLatestBarDate?.('NSE', 'INFY', RAW)).toBeNull();
+  });
+
   it('returns [] for an uncached symbol or a zero count', () => {
     const cache = createInstrumentDataCache(4);
     cache.write('db', { symbol: 'TCS', exchange: 'NSE' }, result('TCS', 'NSE', [1, 2]));

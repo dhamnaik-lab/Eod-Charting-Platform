@@ -7,6 +7,7 @@ use crate::database::binary_eod::{
     BinaryWritePath, EodRecord, DEFAULT_SCALE,
 };
 use crate::database::database_use::{CanonicalAccess, CanonicalWriterIntent};
+use crate::database::eod_binary_state::BinaryStateIndex;
 use crate::database::{
     configure_database_connection, emit_database_changed, get_active_database_file_path,
     get_app_snapshot_internal, get_price_storage_mode, invalidate_cached_db_stats,
@@ -1091,6 +1092,7 @@ where
     if let Some(folder_path) = database_file_path.parent() {
         let binary_total = aggregate_binary_records.len();
         if binary_total > 0 {
+            let written_symbols = aggregate_binary_records.keys().cloned().collect::<Vec<_>>();
             let binary_workers = binary_worker_count(binary_total);
             let binary_write_started = std::time::Instant::now();
             let mut binary_stats = ImportBinaryWriteStats::default();
@@ -1150,6 +1152,18 @@ where
                         aggregate_errors.push(err_msg);
                     }
                 }
+            }
+            // UX-22: the watchlist asks the index for the newest day of the exchange. The prices are
+            // saved already, so a failure here is only written down.
+            if let Err(error) = BinaryStateIndex::refresh_written_symbols(
+                folder_path,
+                &import_exchange,
+                &written_symbols,
+            ) {
+                crate::runtime::log_data_path_event(
+                    "WARN",
+                    &format!("Binary state index was not refreshed after Manual Import: {error}"),
+                );
             }
             let binary_write_ms = binary_write_started.elapsed().as_millis();
             binary_diagnostics = Some(binary_stats.finish(
@@ -2442,6 +2456,60 @@ mod tests {
             .unwrap();
         assert_eq!((instruments, prices), (0, 0));
         assert!(!folder.join("eod_data").exists());
+    }
+
+    #[test]
+    fn ux22_a_manual_import_and_its_undo_keep_the_last_dates_of_the_index_true() {
+        let dir = tempdir().unwrap();
+        let db = dir.path().join("test.db");
+        let conn = setup_test_db(&db);
+        set_price_storage_mode(&conn, PriceStorageMode::Binary).unwrap();
+        let file = dir.path().join("prices.csv");
+        let import = |rows: &str| {
+            fs::write(
+                &file,
+                format!("Symbol,Date,Open,High,Low,Close,Volume\n{rows}"),
+            )
+            .unwrap();
+            let options = ImportOptionsInput {
+                file_paths: vec![file.to_string_lossy().into()],
+                exchange: Some("NASDAQ".into()),
+                has_header: Some(true),
+                date_format: Some("YYYY-MM-DD".into()),
+                delimiter: Some(",".into()),
+                on_duplicate: Some("skip".into()),
+                trim_whitespace: Some(true),
+                allow_exchange_mismatch: None,
+            };
+            import_csv_internal(&db, &options, |_, _| {}).unwrap()
+        };
+        let last_date = |symbol: &str| {
+            BinaryStateIndex::open_existing_read_only(dir.path())
+                .unwrap()
+                .load_verified()
+                .unwrap()
+                .into_values()
+                .find(|state| state.key.exchange == "NASDAQ" && state.key.symbol == symbol)
+                .and_then(|state| state.last_date)
+        };
+
+        import("AAPL,2024-01-02,10,12,9,11,100\nMSFT,2024-01-02,20,22,19,21,100\n");
+        BinaryStateIndex::open(dir.path())
+            .unwrap()
+            .rebuild()
+            .unwrap();
+        assert_eq!(last_date("AAPL"), Some(20240102));
+
+        // One newer day for one symbol: the index knows it, and the other symbol stays as it is.
+        let newer = import("AAPL,2024-01-03,11,13,10,12,100\n");
+        assert_eq!(newer.rows_inserted, 1);
+        assert_eq!(last_date("AAPL"), Some(20240103));
+        assert_eq!(last_date("MSFT"), Some(20240102));
+
+        let session = newer.recovery_session.unwrap();
+        let undone = undo_session(&db, &conn, &session.session_id, |_, _, _| {}).unwrap();
+        assert!(undone.success);
+        assert_eq!(last_date("AAPL"), Some(20240102));
     }
 
     #[test]
