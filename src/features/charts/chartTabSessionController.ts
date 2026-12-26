@@ -18,6 +18,13 @@ import {
 } from '@/features/charts/chartTabWorkspaceService';
 import { getVisibleTileTabs } from '@/features/charts/chartAutoTileLayout';
 import {
+  rememberClosedChartTabs,
+  restoreClosedChartTabs,
+  takeClosedChartTabs,
+  type ClosedChartTabsEntry,
+  type ClosedChartTabsKind,
+} from '@/features/charts/closedChartTabs';
+import {
   parsePersistedWorkspace,
   resolveWorkspaceLayoutMode,
 } from '@/features/workspace/workspacePersistence';
@@ -52,6 +59,8 @@ export interface ChartTabSessionController {
   closeOtherChartTabs: (tabId: string) => void;
   closeChartTabsToRight: (tabId: string) => void;
   resetChartTab: (tabId: string) => void;
+  /** UX-21: brings back the tabs closed last, or those of the given entry. False when there is nothing to bring back. */
+  reopenClosedChartTab: (entryId?: string) => boolean;
   loadWorkspaceFromLayout: (layoutData: string) => void;
 }
 
@@ -61,6 +70,8 @@ interface ChartTabSessionControllerDeps {
   resetChartInteractionUi: () => void;
   hydrateChartTabData: (tabId: string) => Promise<void>;
   onAdjustedModeLoaded?: (adjusted: boolean) => void;
+  /** UX-21: tabs with a symbol were closed and can come back. */
+  onChartTabsClosed?: (entry: ClosedChartTabsEntry) => void;
 }
 
 function updateActiveTab(
@@ -116,6 +127,17 @@ export function createChartTabSessionController(
     if (revealed.length > 0) {
       queueSequentialTabHydration(revealed);
     }
+  };
+
+  /** UX-21: keeps the tabs of `before` that are no longer open, so that they can come back. */
+  const rememberClosedTabs = (
+    before: ChartStoreState,
+    kind: ClosedChartTabsKind = 'close',
+    isClosed?: (tab: ChartTabState) => boolean,
+  ) => {
+    const openIds = new Set(deps.getState().chartTabs.map((tab) => tab.id));
+    const entry = rememberClosedChartTabs(before.chartTabs, isClosed ?? ((tab) => !openIds.has(tab.id)), kind);
+    if (entry) deps.onChartTabsClosed?.(entry);
   };
 
   const rehydrateInstrumentTabs = (onLoaded?: () => void) => {
@@ -349,6 +371,7 @@ export function createChartTabSessionController(
       }
       deps.setState((state) => ({ ...buildCloseChartTabState(state, tabId), maximizedChartTabId: null }));
       deps.resetChartInteractionUi();
+      rememberClosedTabs(current);
       hydrateRevealedTabs(current);
     },
     closeOtherChartTabs: (tabId) => {
@@ -359,6 +382,7 @@ export function createChartTabSessionController(
       }
       deps.setState({ ...nextState, maximizedChartTabId: null });
       deps.resetChartInteractionUi();
+      rememberClosedTabs(current);
       hydrateRevealedTabs(current);
     },
     closeChartTabsToRight: (tabId) => {
@@ -369,6 +393,7 @@ export function createChartTabSessionController(
       }
       deps.setState({ ...nextState, maximizedChartTabId: null });
       deps.resetChartInteractionUi();
+      rememberClosedTabs(current);
       hydrateRevealedTabs(current);
     },
     resetChartTab: (tabId) => {
@@ -379,6 +404,25 @@ export function createChartTabSessionController(
       }
       deps.setState({ ...nextState, maximizedChartTabId: null });
       deps.resetChartInteractionUi();
+      rememberClosedTabs(current, 'reset');
+    },
+    reopenClosedChartTab: (entryId) => {
+      const entry = takeClosedChartTabs(entryId);
+      if (!entry) {
+        return false;
+      }
+      const current = deps.getState();
+      const { chartTabs, restoredTabIds } = restoreClosedChartTabs(current.chartTabs, entry);
+      deps.setState({
+        chartTabs,
+        // One tab comes back as the chart shown. Several come back beside the chart shown.
+        activeChartTabId: restoredTabIds.length === 1 ? restoredTabIds[0]! : current.activeChartTabId,
+        maximizedChartTabId: null,
+      });
+      deps.resetChartInteractionUi();
+      // The bars were not kept. A tab that is not shown reads them when it is selected.
+      hydrateRevealedTabs(current);
+      return true;
     },
     loadWorkspaceFromLayout: (layoutData) => {
       const persistedWorkspace = parsePersistedWorkspace(layoutData);
@@ -388,6 +432,7 @@ export function createChartTabSessionController(
       }
 
       const workspace = restoreWorkspaceState(persistedWorkspace);
+      const current = deps.getState();
       deps.setState({
         chartTabs: workspace.chartTabs,
         activeChartTabId: workspace.activeChartTabId,
@@ -395,6 +440,8 @@ export function createChartTabSessionController(
         maximizedChartTabId: null,
       });
       deps.resetChartInteractionUi();
+      // UX-21: the layout replaces every open tab, so all of them are kept, as one entry.
+      rememberClosedTabs(current, 'layout', () => true);
       // Loading a named layout changes the active workspace but does not yet
       // persist its autosave setting. Keep it dirty for the normal scheduler.
       workspace.chartTabs.forEach((tab) => {

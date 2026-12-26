@@ -23,6 +23,8 @@ interface WatchlistClosesState {
   rows: ReadonlyMap<string, WatchlistCloses>;
   /** Goes up each time stored daily prices may have changed. */
   revision: number;
+  /** UX-22: the newest stored day of each exchange, by its name in capitals. An exchange that is not here is not known. */
+  newestDates: ReadonlyMap<string, string>;
 }
 
 export interface WatchlistClosesRequest {
@@ -42,11 +44,46 @@ const READ_DELAY_MS = 60;
 const REREAD_INTERVAL_MS = 3_000;
 
 const NO_ROWS: ReadonlyMap<string, WatchlistCloses> = new Map();
+const NO_DATES: ReadonlyMap<string, string> = new Map();
 
-export const useWatchlistClosesStore = create<WatchlistClosesState>(() => ({ rows: NO_ROWS, revision: 0 }));
+export const useWatchlistClosesStore = create<WatchlistClosesState>(() => ({
+  rows: NO_ROWS, revision: 0, newestDates: NO_DATES,
+}));
 
 export function watchlistClosesKey(exchange: string, symbol: string): string {
   return `${exchange.trim().toUpperCase()}:${symbol.trim().toUpperCase()}`;
+}
+
+function exchangeKey(exchange: string): string {
+  return exchange.trim().toUpperCase();
+}
+
+const ISO_DAY = /^(\d{4})-(\d{2})-(\d{2})$/;
+const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+
+/**
+ * UX-22: the day of a row's last price when it is older than the newest day stored for its
+ * exchange, else null. When either day is not known the price is shown as today's.
+ */
+export function staleWatchlistDate(
+  lastDate: string | null | undefined,
+  newestDate: string | null | undefined,
+): string | null {
+  if (!lastDate || !newestDate || !ISO_DAY.test(lastDate) || !ISO_DAY.test(newestDate)) return null;
+  return lastDate < newestDate ? lastDate : null;
+}
+
+/** The newest stored day of an exchange, or null when it is not known. */
+export function selectNewestDate(state: Pick<WatchlistClosesState, 'newestDates'>, exchange: string): string | null {
+  return state.newestDates.get(exchangeKey(exchange)) ?? null;
+}
+
+/** "2026-03-12" as "12 Mar 26" for a narrow row, or as "12 Mar 2026" for a tooltip. */
+export function formatWatchlistDate(date: string, fullYear = false): string {
+  const parts = ISO_DAY.exec(date);
+  const month = parts ? MONTHS[Number(parts[2]) - 1] : undefined;
+  if (!parts || !month) return date;
+  return `${Number(parts[3])} ${month} ${fullYear ? parts[1] : parts[1]!.slice(2)}`;
 }
 
 /** Called when stored daily prices may have changed: an import, a sync, a feed's save, another database. */
@@ -103,6 +140,7 @@ export function createWatchlistClosesReader(getApi: () => Pick<DesktopApi, 'getL
     const readScope = scope;
     reading = true;
     let read: ReadonlyMap<string, Pick<WatchlistCloses, 'lastDate' | 'closes'>> = new Map();
+    let newestDates: Array<{ exchange: string; date: string }> = [];
     try {
       const result = await api.getLatestCloses({
         symbols: items.map(({ symbol, exchange }) => ({ symbol, exchange })),
@@ -110,8 +148,10 @@ export function createWatchlistClosesReader(getApi: () => Pick<DesktopApi, 'getL
         adjusted: request.adjusted,
         includeDividendAdjustments: request.includeDividendAdjustments,
         includeRightsAdjustments: request.includeRightsAdjustments,
+        dataRevision: revision,
       });
       read = new Map(result.rows.map((row) => [watchlistClosesKey(row.exchange, row.symbol), row]));
+      newestDates = result.newestDates ?? [];
     } catch {
       // The rows keep what they show. They are read again when the data changes next.
     }
@@ -125,7 +165,12 @@ export function createWatchlistClosesReader(getApi: () => Pick<DesktopApi, 'getL
           const row = read.get(key) ?? rows.get(key) ?? { lastDate: null, closes: [] };
           rows.set(key, { lastDate: row.lastDate, closes: row.closes, revision });
         }
-        return { rows };
+        // Mostly the same days again; the map is replaced only when a day changes, so no row draws again.
+        const changed = newestDates.filter(({ exchange, date }) => state.newestDates.get(exchangeKey(exchange)) !== date);
+        if (changed.length === 0) return { rows };
+        const dates = new Map(state.newestDates);
+        for (const { exchange, date } of changed) dates.set(exchangeKey(exchange), date);
+        return { rows, newestDates: dates };
       });
     }
     plan();
@@ -140,7 +185,7 @@ export function createWatchlistClosesReader(getApi: () => Pick<DesktopApi, 'getL
         if (nextScope !== scope) {
           // Prices of another database or price mode would read as a price move.
           scope = nextScope;
-          useWatchlistClosesStore.setState({ rows: NO_ROWS });
+          useWatchlistClosesStore.setState({ rows: NO_ROWS, newestDates: NO_DATES });
         }
       }
       plan();

@@ -1,3 +1,12 @@
+## Four small fixes, UX-21 to UX-24 — 26 December 2026 IST
+
+- **Completed:** the code and the renderer tests of UX-21 (a closed tab comes back), UX-22 (the date of an old watchlist price), UX-23 (+ copies the chart shown) and UX-24 (a scan cancelled during scoring says so), on the branch `claude/small-fixes-ux-21-24` in one draft pull request. See the [change record](docs/changes/2026-12-26_IST_SMALL_FIXES_UX_21_TO_24.md).
+- **Running:** nothing.
+- **Next:**
+  1. The Rust tests `latest_closes` and `ux22` from the main folder, on the owner's word. They were not run, so the Rust code of UX-22 is not compiled yet.
+  2. The owner's rebuild, and the eleven checks in the application of the change record.
+  3. The merge, on the owner's word.
+
 ## Merge and test of the design audit: finished — 26 December 2026 IST
 
 - **Completed:** [PR #403](https://github.com/dhamnaik-lab/Eod-Charting-Platform/pull/403), [PR #404](https://github.com/dhamnaik-lab/Eod-Charting-Platform/pull/404) and [PR #405](https://github.com/dhamnaik-lab/Eod-Charting-Platform/pull/405) merged, `main @ 7d56694e`. Portable build `20261226.142023`. Check 18 of the audit record passes in the application, and `npm test` passed 4 of 4 runs in the main folder. See "Third round" of the [results](docs/changes/2026-12-26_IST_MERGED_DESIGN_AND_BACKTESTER_APP_TEST_RESULTS.md).

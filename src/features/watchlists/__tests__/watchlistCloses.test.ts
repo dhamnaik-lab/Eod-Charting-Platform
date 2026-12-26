@@ -2,8 +2,11 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { LatestClosesInput, LatestClosesResult } from '@/types/desktop';
 import {
   createWatchlistClosesReader,
+  formatWatchlistDate,
   formatWatchlistPrice,
   markDailyClosesChanged,
+  selectNewestDate,
+  staleWatchlistDate,
   useWatchlistClosesStore,
   type WatchlistClosesRequest,
 } from '../watchlistCloses';
@@ -29,7 +32,7 @@ describe('UX-08: closes for the watchlist rows on screen', () => {
     close = 100;
     getLatestCloses.mockClear();
     getLatestCloses.mockImplementation(async (input: LatestClosesInput) => rowsOf(input, close));
-    useWatchlistClosesStore.setState({ rows: new Map(), revision: 0 });
+    useWatchlistClosesStore.setState({ rows: new Map(), revision: 0, newestDates: new Map() });
     reader = createWatchlistClosesReader(() => ({ getLatestCloses }));
   });
   afterEach(() => {
@@ -104,6 +107,54 @@ describe('UX-08: closes for the watchlist rows on screen', () => {
     reader.want(request(['AAA']));
     await vi.advanceTimersByTimeAsync(100);
     expect(closeOf('AAA')).toBe(100);
+  });
+
+  it('UX-22: keeps the newest day of each exchange that the read gives, and drops it with the prices', async () => {
+    getLatestCloses.mockImplementation(async (input: LatestClosesInput) => ({
+      rows: input.symbols.map((item) => ({ ...item, lastDate: item.symbol === 'OLD' ? '2026-03-12' : '2026-12-24', closes: [1, 2] })),
+      newestDates: [{ exchange: 'xch', date: '2026-12-24' }],
+    }));
+    reader.want(request(['OLD', 'NEW']));
+    await vi.advanceTimersByTimeAsync(100);
+    // The count of data changes goes with the request, so the newest days are worked out once for each.
+    expect(getLatestCloses.mock.calls[0][0].dataRevision).toBe(0);
+    const state = useWatchlistClosesStore.getState();
+    expect(selectNewestDate(state, ' xch ')).toBe('2026-12-24');
+    expect(selectNewestDate(state, 'OTHER')).toBeNull();
+    const dateOf = (symbol: string) => state.rows.get(`XCH:${symbol}`)?.lastDate;
+    expect(staleWatchlistDate(dateOf('OLD'), selectNewestDate(state, 'XCH'))).toBe('2026-03-12');
+    expect(staleWatchlistDate(dateOf('NEW'), selectNewestDate(state, 'XCH'))).toBeNull();
+
+    // The same days again do not replace the map, so no row draws again for it.
+    const before = useWatchlistClosesStore.getState().newestDates;
+    markDailyClosesChanged();
+    reader.want(request(['OLD', 'NEW']));
+    await vi.advanceTimersByTimeAsync(4_000);
+    expect(getLatestCloses.mock.calls[1][0].dataRevision).toBe(1);
+    expect(useWatchlistClosesStore.getState().newestDates).toBe(before);
+
+    reader.want(request(['OLD'], { databasePath: 'C:/other' }));
+    expect(selectNewestDate(useWatchlistClosesStore.getState(), 'XCH')).toBeNull();
+  });
+
+  it('UX-22: a price is old only when both days are known and its day is the earlier one', () => {
+    expect(staleWatchlistDate('2026-03-12', '2026-12-24')).toBe('2026-03-12');
+    expect(staleWatchlistDate('2026-12-24', '2026-12-24')).toBeNull();
+    // A feed can hold a later day than the stored files; that is not old.
+    expect(staleWatchlistDate('2026-12-25', '2026-12-24')).toBeNull();
+    // The newest day is not known: the row is shown as today.
+    expect(staleWatchlistDate('2026-03-12', null)).toBeNull();
+    expect(staleWatchlistDate('2026-03-12', undefined)).toBeNull();
+    expect(staleWatchlistDate(null, '2026-12-24')).toBeNull();
+    expect(staleWatchlistDate('12 Mar 2026', '2026-12-24')).toBeNull();
+  });
+
+  it('UX-22: writes the day short for the row and in full for the tooltip', () => {
+    expect(formatWatchlistDate('2026-03-12')).toBe('12 Mar 26');
+    expect(formatWatchlistDate('2026-03-12', true)).toBe('12 Mar 2026');
+    expect(formatWatchlistDate('2026-12-01')).toBe('1 Dec 26');
+    expect(formatWatchlistDate('not a day')).toBe('not a day');
+    expect(`Last price is from ${formatWatchlistDate('2026-03-12', true)}.`).toBe('Last price is from 12 Mar 2026.');
   });
 
   it('writes a price without a currency sign', () => {

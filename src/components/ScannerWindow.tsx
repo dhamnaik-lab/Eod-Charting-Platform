@@ -143,6 +143,7 @@ import {
   formatTypeScriptFallbackProgress,
   runNativeOrTypeScriptScannerBatch,
 } from '@/features/scanner/nativeScannerRun';
+import { formatScoringCancelledStatus, patternStageAlertsWereChecked } from '@/features/scanner/scanCancel';
 import {
   areScannerWorkspaceConfigsEqual,
   deleteScannerWorkspace,
@@ -1901,7 +1902,8 @@ export function ScannerWindow() {
       const checkedAlertRules = selectCheckedAlertRules(settings.eodAlertRules, {
         targets,
         scannerIds: runScannerIds,
-        includesChartPatterns: runChartPatternIds.length > 0,
+        // UX-24: a Cancel during scoring leaves the pattern stage alerts unevaluated, so they are not recorded as checked.
+        includesChartPatterns: patternStageAlertsWereChecked(runChartPatternIds.length, enrichmentCancelled),
         unreadTargets: output.unreadTargets,
         notChecked: lineAlerts.notChecked,
       });
@@ -1964,7 +1966,12 @@ export function ScannerWindow() {
       }
       if (daily) {
         // The Daily Scan always lands on the stage dashboard; alerts are announced, not opened.
-        const summary = showDailyScanOutcome(finalResults, allAlertTriggers.length, output.cancelled, behind.summary);
+        const summary = showDailyScanOutcome(
+          finalResults,
+          allAlertTriggers.length,
+          output.cancelled || enrichmentCancelled,
+          behind.summary,
+        );
         // Never hide that the native backend was not used: it explains a slow run.
         const backendNote =
           'backend' in output && output.backend === 'typescript-fallback'
@@ -1980,10 +1987,13 @@ export function ScannerWindow() {
         }
       } else {
         setActiveSection(allAlertTriggers.length > 0 ? 'alerts' : 'results');
-        const completionStatus = formatScannerCompletionStatus(
-          { ...output, results: finalResults, errors: finalErrors },
-          scanTargets.length,
-        );
+        // UX-24: a Cancel during scoring is a cancelled scan too. The matches found so far stay.
+        const completionStatus = enrichmentCancelled && !output.cancelled
+          ? formatScoringCancelledStatus(finalResults.length)
+          : formatScannerCompletionStatus(
+              { ...output, results: finalResults, errors: finalErrors },
+              scanTargets.length,
+            );
         setStatus([completionStatus, symbolCut, behind.summary, cacheStatus].filter(Boolean).join(' '));
       }
       setRunInfo(describeRun(sessions, output.unreadTargets?.length ?? 0, output.cancelled || enrichmentCancelled));

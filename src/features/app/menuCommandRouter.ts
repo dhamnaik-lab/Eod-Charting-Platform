@@ -5,6 +5,7 @@ import { pluginHost } from '@/plugins/hostRuntime';
 import { OPEN_INTRADAY_ALERTS_COMMAND } from '@/features/alerts/intradayAlertStore';
 import { normalizeChartTimeframe } from '@/features/charts/chartTimeFrameMenu';
 import { isChartLayoutPreset } from '@/features/charts/chartLayoutPresets';
+import { NO_CLOSED_CHART_TAB_MESSAGE } from '@/features/charts/closedChartTabs';
 import { isChartArrangementId } from '@/features/charts/chartArrangement';
 import { applyChartArrangement, hasArrangementHandle, restoreOwnArrangement } from './chartArrangementActions';
 import { applyAutoTileLayout, applyChartLayoutPreset } from './chartLayoutPresetActions';
@@ -21,6 +22,8 @@ export interface MenuRouterChartHandle {
   closeDatabase(): Promise<void>;
   saveCurrentActiveDatabase(): Promise<void>;
   createChartTab(): void;
+  /** UX-21; optional for minimal test handles. */
+  reopenClosedChartTab?(entryId?: string): boolean;
   includeDividendAdjustments: boolean;
   includeRightsAdjustments: boolean;
   setAdjustedMode(adjusted: boolean): void;
@@ -80,6 +83,11 @@ export function dispatchMenuCommand(
   else if (command === 'menu:openRecentDatabases') ui.openRecentDatabasesDialog();
   else if (command === 'menu:closeBlockedBySave') ui.openCloseBlockedBySaveDialog();
   else if (command === 'menu:newChart') cs.createChartTab();
+  else if (command === 'menu:reopenClosedTab') {
+    // The Undo of a message names its own tabs; the menu and the shortcut take the newest.
+    const reopened = cs.reopenClosedChartTab?.(typeof payload === 'string' ? payload : undefined);
+    if (reopened === false) cs.addToast(NO_CLOSED_CHART_TAB_MESSAGE, 'info', 'Chart tabs');
+  }
   else if (command === 'menu:toggleSidebar') ui.toggleSidebar();
   else if (command === 'menu:toggleOhlcvBar') ui.toggleOhlcvBar();
   else if (command === 'menu:toggleStatusBar') ui.toggleStatusBar();

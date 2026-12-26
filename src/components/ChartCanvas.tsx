@@ -2279,7 +2279,16 @@ export function ChartCanvas({
         {intradayNotice ? (
           <IntradayChartNotice
             text={intradayNotice}
-            {...(intradayChartNeedsImport(chartTab) ? { onImport: () => runAppCommand('menu:importData') } : {})}
+            {...(intradayChartNeedsImport(chartTab)
+              ? {
+                  onImport: () => runAppCommand('menu:importData'),
+                  // UX-23: the time frame belongs to the chart shown, so this chart is selected first.
+                  onShowDaily: () => {
+                    if (tabId && tabId !== useChartStore.getState().activeChartTabId) activateChartTab(tabId);
+                    setTimeframe('D');
+                  },
+                }
+              : {})}
           />
         ) : null}
         {intradayNotesKey !== null && instrument ? (

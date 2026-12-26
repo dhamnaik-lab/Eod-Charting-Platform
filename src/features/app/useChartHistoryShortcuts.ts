@@ -16,7 +16,7 @@ export function chartHistoryCommandForKeys(event: ShortcutKeys): 'undo' | 'redo'
  * Whether the keys belong to something else: a text that is being typed, a separate window such as
  * the Scanner, or a dialog that covers the app.
  */
-function belongsElsewhere(target: EventTarget | null): boolean {
+export function keysBelongElsewhere(target: EventTarget | null): boolean {
   if (isEditableKeyboardTarget(target)) return true;
   if (document.querySelector('[aria-modal="true"]')) return true;
   return target instanceof HTMLElement && target.closest('[role="dialog"]') !== null;
@@ -27,7 +27,7 @@ export function useChartHistoryShortcuts(): void {
   useEffect(() => {
     const handleKeyDown = (event: KeyboardEvent) => {
       const command = chartHistoryCommandForKeys(event);
-      if (!command || event.defaultPrevented || belongsElsewhere(event.target)) return;
+      if (!command || event.defaultPrevented || keysBelongElsewhere(event.target)) return;
       event.preventDefault();
       const { undoChartChange, redoChartChange } = useChartStore.getState();
       if (command === 'undo') undoChartChange();
