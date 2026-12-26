@@ -1,6 +1,6 @@
 # A manual import refreshes only the symbols it changed — 27 December 2026 IST
 
-On the branch `claude/linked-crosshair-leaves`, together with the [linked crosshair](2026-12-27_IST_LINKED_CROSSHAIR_LEAVES.md). Not merged, not built and not tested in the application when this was written.
+Merged as pull request #416, together with the [linked crosshair](2026-12-27_IST_LINKED_CROSSHAIR_LEAVES.md), and tested in the application on 27 December 2026, build `20261227.031842`.
 
 ## Why
 
@@ -28,14 +28,25 @@ How prices are saved, the import history, the undo and its conflicts, the raw `.
 | Check | Result |
 | --- | --- |
 | `rustfmt --edition 2021 --check` on the four Rust files | PASS |
-| Rust tests | Run by the checks of the pull request; not run on the owner's PC |
-| In the application | Not run; needs a rebuild |
+| Rust tests | PASS in the checks of the pull request; not run on the owner's PC |
+| In the application | PASS, see below |
 
 New test: `a_manual_import_and_its_undo_refresh_only_the_changed_adjusted_files` in `imports.rs`. It covers the import, the undo and the check of the whole store when the instruments are not known.
 
 Backup, in the worktree `new-session-f4aa29`: `backups/pre_opencode_changes_20261227_031146_import-refresh-changed-symbols`.
 
-## To check in the application after a rebuild
+## Test in the application
+
+On the owner's own database, with one row for AXISBANK.
+
+| Step | Before | Now |
+| --- | --- | --- |
+| Import, until the window is ready | about 75 s | about 1 s |
+| Undo, until the window is ready | about 75 s | about 3 s |
+
+After the undo the four price files of AXISBANK (NSE and BSE, raw and adjusted) were the same byte for byte as before the import. An import of many symbols was not tried.
+
+What was checked:
 
 1. Import a CSV with one newer day for one symbol: the window is ready again soon, and the chart shows the new day with Adj on and off.
 2. Undo the import: the window is ready again soon, and the chart is as before.

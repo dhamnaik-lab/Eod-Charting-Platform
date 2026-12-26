@@ -1,6 +1,6 @@
 # The line of a linked crosshair goes away with the pointer — 27 December 2026 IST
 
-On the branch `claude/linked-crosshair-leaves`, from `main @ 197ff239`. Not merged, not built and not tested in the application when this was written. TypeScript only; no Rust was changed.
+Merged as pull request #416, and tested in the application on 27 December 2026, build `20261227.031842`. TypeScript only; no Rust was changed.
 
 ## Why
 
@@ -25,13 +25,13 @@ Which charts follow, the arrow tool, which shows no crosshair line, and the numb
 | Renderer typecheck (`tsc -p tsconfig.json --noEmit`) | PASS |
 | Whole renderer suite | PASS: 527 files and 5,019 tests, 1 skipped, run in three parts |
 | Rust checks | Not run: no Rust was changed |
-| In the application | Not run; needs a rebuild |
+| In the application | PASS: the five checks below, on five daily charts, build `20261227.031842` |
 
 Seven tests are new: six in `linkedCrosshair.test.ts`, and one in `ChartLayerPartition.test.ts` for the place of the line. One line of source text in `chartTabLinksUX27.test.ts` was changed.
 
 Backup, in the worktree `new-session-f4aa29`: `backups/pre_opencode_changes_20261227_030429_linked-crosshair`.
 
-## To check in the application after a rebuild
+## Checks in the application
 
 Choose the crosshair tool, and switch the Crosshair link of a tab with several charts on.
 
