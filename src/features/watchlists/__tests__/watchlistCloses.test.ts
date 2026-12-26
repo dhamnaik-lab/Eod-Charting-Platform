@@ -5,6 +5,7 @@ import {
   formatWatchlistDate,
   formatWatchlistPrice,
   markDailyClosesChanged,
+  pickWatchlistCloses,
   selectNewestDate,
   staleWatchlistDate,
   useWatchlistClosesStore,
@@ -147,6 +148,34 @@ describe('UX-08: closes for the watchlist rows on screen', () => {
     expect(staleWatchlistDate('2026-03-12', undefined)).toBeNull();
     expect(staleWatchlistDate(null, '2026-12-24')).toBeNull();
     expect(staleWatchlistDate('12 Mar 2026', '2026-12-24')).toBeNull();
+  });
+
+  it('UX-22: a chart in a hidden tab that still has the bars from before an import does not make its row old', () => {
+    const hiddenTab = { closes: [99, 100], lastDate: '2026-12-23' };
+    const stored = { closes: [100, 105], lastDate: '2026-12-24', revision: 1 };
+    const shown = pickWatchlistCloses(hiddenTab, stored);
+    // The price, the change, the sparkline and the day are all those of the stored prices.
+    expect(shown).toBe(stored);
+    expect(staleWatchlistDate(shown.lastDate, '2026-12-24')).toBeNull();
+
+    // A symbol that is really old says so, with a chart open or without.
+    const old = { closes: [9, 10], lastDate: '2026-03-12' };
+    expect(staleWatchlistDate(pickWatchlistCloses(old, { ...old, revision: 1 }).lastDate, '2026-12-24')).toBe('2026-03-12');
+    expect(staleWatchlistDate(pickWatchlistCloses({ closes: [], lastDate: null }, { ...old, revision: 1 }).lastDate, '2026-12-24'))
+      .toBe('2026-03-12');
+  });
+
+  it('UX-22: the closes of an open chart stay when the stored ones are not later', () => {
+    const loaded = { closes: [99, 100], lastDate: '2026-12-24' };
+    const read = (lastDate: string | null, closes = [1, 2]) => ({ closes, lastDate, revision: 1 });
+    expect(pickWatchlistCloses(loaded, read('2026-12-24'))).toBe(loaded);
+    expect(pickWatchlistCloses(loaded, read('2026-12-23'))).toBe(loaded);
+    expect(pickWatchlistCloses(loaded, read(null))).toBe(loaded);
+    expect(pickWatchlistCloses(loaded, undefined)).toBe(loaded);
+    expect(pickWatchlistCloses({ closes: [99, 100], lastDate: null }, read('2026-12-24')).closes).toEqual([99, 100]);
+    // One close draws no line and gives no change, so the stored ones are taken, as before.
+    expect(pickWatchlistCloses({ closes: [100], lastDate: '2026-12-24' }, read('2026-12-23')).closes).toEqual([1, 2]);
+    expect(pickWatchlistCloses({ closes: [100], lastDate: '2026-12-24' }, undefined)).toEqual({ closes: [100], lastDate: null });
   });
 
   it('UX-22: writes the day short for the row and in full for the tooltip', () => {

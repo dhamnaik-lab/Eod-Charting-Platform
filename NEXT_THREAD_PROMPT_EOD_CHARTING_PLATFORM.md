@@ -13,7 +13,7 @@
 - **Completed:** the code and the renderer tests of UX-21 (a closed tab comes back), UX-22 (the date of an old watchlist price), UX-23 (+ copies the chart shown) and UX-24 (a scan cancelled during scoring says so), on the branch `claude/small-fixes-ux-21-24` in one draft pull request. See the [change record](docs/changes/2026-12-26_IST_SMALL_FIXES_UX_21_TO_24.md).
 - **Running:** nothing.
 - **Next:**
-  1. The Rust tests `latest_closes` and `ux22` from the main folder, on the owner's word. They were not run, so the Rust code of UX-22 is not compiled yet.
+  1. Green checks on the pull request for the two corrections of UX-22 (the old day of a hidden tab, the lookup of the newest day). GitHub runs the full Rust suite there.
   2. The owner's rebuild, and the eleven checks in the application of the change record.
   3. The merge, on the owner's word.
 

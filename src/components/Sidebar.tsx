@@ -74,6 +74,7 @@ import {
   createWatchlistClosesReader,
   formatWatchlistDate,
   formatWatchlistPrice,
+  pickWatchlistCloses,
   selectNewestDate,
   staleWatchlistDate,
   useWatchlistClosesStore,
@@ -2626,18 +2627,17 @@ const WatchlistRowTrailing = memo(function WatchlistRowTrailing({
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [exchange, symbol, sparklineKey, dataRevision],
   );
-  const usesLoadedCloses = loadedCloses.length >= 2;
-  const closes = usesLoadedCloses ? loadedCloses : readCloses?.closes ?? loadedCloses;
+  // The price, the change, the sparkline and the day come from one source: the later of the two.
+  const { closes, lastDate } = useMemo(
+    () => pickWatchlistCloses(
+      { closes: loadedCloses, lastDate: useChartStore.getState().peekCachedLastCloseDate(exchange, symbol) },
+      readCloses,
+    ),
+    [exchange, symbol, loadedCloses, readCloses],
+  );
   const priceText = formatWatchlistPrice(closes[closes.length - 1], exchange);
   // UX-22: a price from an older day than the newest one stored for the exchange says so.
   const newestDate = useWatchlistClosesStore((state) => selectNewestDate(state, exchange));
-  const lastDate = useMemo(
-    () => (usesLoadedCloses
-      ? useChartStore.getState().peekCachedLastCloseDate(exchange, symbol)
-      : readCloses?.lastDate ?? null),
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-    [exchange, symbol, usesLoadedCloses, loadedCloses, readCloses],
-  );
   const path = useMemo(() => buildSparklinePath(closes, WATCHLIST_SPARKLINE_WIDTH, 14), [closes]);
   const changePct = useMemo(() => computeChangePct(closes), [closes]);
   const staleDate = staleWatchlistDate(lastDate, newestDate);
