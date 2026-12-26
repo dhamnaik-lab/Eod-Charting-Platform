@@ -42,7 +42,7 @@ Details:
 - **Now:** + opens a copy of the chart shown, with `duplicateChartTab`. A chart without a symbol has nothing to copy, so + opens a blank tab as before.
 - **A small arrow beside +** opens a menu: Same Chart, Blank Chart, Reopen Closed Tab, Scanner, Backtester. Arrow down on the button opens it. Arrow keys, Home and End move in it, Enter chooses, and Esc closes it and returns to the button.
 - **`createChartTab` is unchanged.** Layout presets, the Scanner, the Symbols panel, the menu command New Chart and Ctrl+K "New Chart Tab" still open a blank tab.
-- **An intraday chart without intraday data** has a "Show daily chart" button beside Import data.
+- **An intraday chart without intraday data** has a "Show daily chart" button beside Import data. Taken away again by [UX-26](2026-12-26_IST_TIME_FRAME_BY_SYMBOL_UX_26.md), which never leaves a chart on a time frame without data.
 
 ### UX-24: a scan cancelled during scoring says so
 

@@ -197,7 +197,10 @@ describe('a match of the intraday scan on the chart', () => {
   });
 
   it('says why when the bar cannot be shown', async () => {
-    expect(await show(match('EMPTY', '5m', 0))).toMatchObject({ status: 'failed', message: expect.stringContaining('no intraday data') });
+    // UX-26: a symbol without intraday data is shown on Daily, and a message says why.
+    expect(await show(match('EMPTY', '5m', 0))).toEqual({ status: 'replaced' });
+    expect(active().timeframe).toBe('D');
+    expect(useChartStore.getState().toasts.at(-1)?.message).toContain('EMPTY has no intraday data');
     expect(await show(match('ABC', '5m', BARS + 5))).toEqual({ status: 'failed', message: 'The bar of this match is not on the chart.' });
     useChartStore.setState({ chartTabs: [] });
     expect(await show(match('ABC', '5m', 0))).toEqual({ status: 'failed', message: 'Open a chart first.' });

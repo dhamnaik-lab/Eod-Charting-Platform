@@ -39,6 +39,8 @@ export interface MenuRouterChartHandle {
   undoChartChange(): void;
   redoChartChange(): void;
   setTimeframe(tf: ChartTimeframe): void;
+  /** UX-26: the gated choice; optional for minimal test handles. */
+  requestTimeframe?(tf: ChartTimeframe): unknown;
   setLayoutMode(mode: 'single' | 'tile' | 'tile-h' | 'tile-v' | 'tile-grid'): void;
   /** D1 layout presets need the tab list to add blank tabs; optional for minimal test handles. */
   chartTabs?: readonly { id: string }[];
@@ -163,7 +165,10 @@ export function dispatchMenuCommand(
   else if (command === 'menu:openQuoteEditor') ui.openQuoteEditor();
   else if (command === 'menu:openMergeSymbols') ui.openMergeSymbols();
   else if (command === 'menu:setTimeframe' && normalizeChartTimeframe(payload) !== null) {
-    cs.setTimeframe(normalizeChartTimeframe(payload)!);
+    // UX-26: a time frame the symbol has no data for is ignored.
+    const timeframe = normalizeChartTimeframe(payload)!;
+    if (cs.requestTimeframe) void cs.requestTimeframe(timeframe);
+    else cs.setTimeframe(timeframe);
   } else if (
     command === 'menu:setLayoutMode' &&
     (

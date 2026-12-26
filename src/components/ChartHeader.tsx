@@ -4,6 +4,7 @@ import type { ChartTimeframe } from '@/engine/types';
 import {
   CHART_TIMEFRAME_PREFERENCES_CHANGED_EVENT,
   addCustomChartTimeframe,
+  chartTimeframeAvailability,
   chartTimeframeButtonLabel,
   chartTimeframeTooltip,
   readChartTimeframePreferences,
@@ -14,6 +15,8 @@ import {
   type ChartTimeframePreferences,
   type FinestStoredTimeFrame,
 } from '@/features/charts/chartTimeFrameMenu';
+import { readFinestStoredTimeFrame } from '@/features/charts/timeframeGate';
+import { onIntradayImported } from '@/features/intraday/intradayImportEvents';
 import { getDesktopApi } from '@/platform';
 import { getActiveChartTab, useChartStore } from '@/store/chartStore';
 import { useUiStore } from '@/store/uiStore';
@@ -50,8 +53,10 @@ function useChartTimeframePreferences(): [
 }
 
 /**
- * The finest intraday data stored for the symbol, asked for while the menu is
- * open. Undefined while it is not known, and then no entry is held back.
+ * The finest intraday data stored for the symbol. Undefined while it is not
+ * known, and then no entry is held back. UX-26: it is asked for each symbol
+ * shown, so that the header buttons can say what the symbol has, and asked
+ * again after an import and when the menu opens.
  */
 function useFinestStoredTimeFrame(
   symbol: string | null,
@@ -59,26 +64,21 @@ function useFinestStoredTimeFrame(
   enabled: boolean,
 ): FinestStoredTimeFrame {
   const [coverage, setCoverage] = useState<{ key: string; finest: FinestStoredTimeFrame } | null>(null);
-  const key = symbol && exchange ? `${exchange}|${symbol}` : null;
+  const [imports, setImports] = useState(0);
+  const databasePath = useChartStore((state) => state.snapshot?.activeDatabasePath ?? null);
+  const key = symbol && exchange ? `${databasePath ?? ''}|${exchange}|${symbol}` : null;
+  useEffect(() => onIntradayImported(() => setImports((count) => count + 1)), []);
   useEffect(() => {
-    if (!enabled || !key || !symbol || !exchange) return;
-    const api = getDesktopApi();
-    if (!api?.getIntradayCoverage) return;
+    if (!key || !symbol || !exchange) return;
     let active = true;
-    api
-      .getIntradayCoverage({ version: 1, symbol, exchange })
-      .then((result) => {
-        if (!active) return;
-        const finest = result.finestTimeFrame;
-        setCoverage({ key, finest: finest === '1t' || finest === '1m' ? finest : null });
-      })
-      .catch(() => {
-        if (active) setCoverage(null);
-      });
+    void readFinestStoredTimeFrame(getDesktopApi(), { symbol, exchange }).then((finest) => {
+      if (active) setCoverage(finest === undefined ? null : { key, finest });
+    });
     return () => {
       active = false;
     };
-  }, [enabled, exchange, key, symbol]);
+    // `enabled` is the open menu: opening it reads again.
+  }, [enabled, exchange, imports, key, symbol]);
   return coverage && coverage.key === key ? coverage.finest : undefined;
 }
 
@@ -155,7 +155,9 @@ export function ChartHeader({ inline = false }: ChartHeaderProps) {
   const chartTabs = useChartStore((state) => state.chartTabs);
   const activeChartTabId = useChartStore((state) => state.activeChartTabId);
   const activeTab = getActiveChartTab(chartTabs, activeChartTabId);
-  const setTimeframe = useChartStore((state) => state.setTimeframe);
+  // UX-26: a time frame the symbol has no data for is ignored.
+  const requestTimeframe = useChartStore((state) => state.requestTimeframe);
+  const setTimeframe = (timeframe: ChartTimeframe) => { void requestTimeframe(timeframe); };
   const activeTimeframe: ChartTimeframe = activeTab?.timeframe ?? 'D';
   const symbol = activeTab?.instrument?.symbol ?? null;
   const exchange = activeTab?.instrument?.exchange ?? null;
@@ -216,18 +218,23 @@ export function ChartHeader({ inline = false }: ChartHeaderProps) {
     <div style={inline ? inlineHeaderStyle : headerStyle}>
       <div style={inline ? inlineTimeframeGroupStyle : timeframeGroupStyle}>
         <div style={timeframeSectionStyle}>
-          {preferences.favorites.map((timeframe) => (
-            <button
-              key={timeframe}
-              type="button"
-              style={tfButtonStyle(activeTimeframe === timeframe)}
-              data-active={activeTimeframe === timeframe ? 'true' : undefined}
-              onClick={() => setTimeframe(timeframe)}
-              title={chartTimeframeTooltip(timeframe)}
-            >
-              {chartTimeframeButtonLabel(timeframe)}
-            </button>
-          ))}
+          {preferences.favorites.map((timeframe) => {
+            // UX-26: a button the symbol has no data for looks unavailable and says why.
+            const availability = chartTimeframeAvailability(timeframe, finestTimeFrame, symbol);
+            return (
+              <button
+                key={timeframe}
+                type="button"
+                style={tfButtonStyle(activeTimeframe === timeframe, availability.available)}
+                data-active={activeTimeframe === timeframe ? 'true' : undefined}
+                aria-disabled={!availability.available}
+                onClick={() => setTimeframe(timeframe)}
+                title={availability.reason ?? chartTimeframeTooltip(timeframe)}
+              >
+                {chartTimeframeButtonLabel(timeframe)}
+              </button>
+            );
+          })}
           <button
             ref={menuButtonRef}
             type="button"
@@ -330,14 +337,15 @@ const timeframeSectionStyle: React.CSSProperties = {
   flexShrink: 0,
 };
 
-const tfButtonStyle = (active: boolean): React.CSSProperties => ({
+const tfButtonStyle = (active: boolean, available = true): React.CSSProperties => ({
   minWidth: 26,
   height: 'var(--control-h)',
   border: '1px solid transparent',
   borderRadius: 'calc(var(--control-radius) - 1px)',
   fontSize: 'var(--chrome-font)',
   fontWeight: 700,
-  cursor: 'pointer',
+  cursor: available ? 'pointer' : 'not-allowed',
+  opacity: available ? 1 : 0.45,
   background: active ? 'var(--accent-soft)' : 'transparent',
   color: active ? 'var(--accent-text)' : 'var(--text-dim)',
   padding: '0 6px',

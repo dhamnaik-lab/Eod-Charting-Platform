@@ -1,3 +1,13 @@
+## A time frame works only when the symbol has the data (UX-26) — 26 December 2026 IST
+
+- **Resume point:** the branch `claude/time-frame-by-symbol-ux-26`, from `claude/small-fixes-ux-21-24 @ a673d744`, in one draft pull request, not merged and not built when this was written. Full details: [change record](docs/changes/2026-12-26_IST_TIME_FRAME_BY_SYMBOL_UX_26.md).
+- **Owner's rule (26 December 2026):** a time frame works only if that symbol has data fine enough for it; otherwise the click does nothing, as in AmiBroker. By symbol, not by database.
+- **Built:** one gate, `requestTimeframe`, in front of every way of choosing a time frame (header buttons, menu, typed, keys, Ctrl+K, application menu); header buttons dimmed with the reason; a chart whose symbol lacks the data goes back to Daily with a message, except while a feed runs; the "Import data" and "Show daily chart" buttons are gone from the empty intraday chart.
+- **Affected paths:** new `src/features/charts/timeframeGate.ts` and its test; changes in `src/store/chartStore.ts`, `src/store/chartStoreTypes.ts`, `src/features/charts/chartIntradayBarsService.ts`, `src/features/app/menuCommandRouter.ts`, and `src/components/` (`ChartHeader.tsx`, `ChartCanvas.tsx`, `CommandPalette.tsx`, `FeedbackStates.tsx`). Two existing tests were changed for the new rule; the change record names them.
+- **Checks:** on the owner's PC, in the worktree: renderer typecheck PASS; whole renderer suite 4,730 passed, 1 skipped. No Rust changed.
+- **Backups (in the worktree, `backups/`):** `pre_opencode_changes_20261226_201501_ux26_time_frame_by_symbol` and `pre_opencode_changes_20261226_201959_ux26_time_frame_by_symbol_tests`.
+- **Remaining:** the merge of the small fixes first; the owner's rebuild and the seven checks in the application of the change record; then the merge on the owner's word. The branch of step 1 (`claude/multi-chart-step1-ux-25`) does not hold this change.
+
 ## Four small fixes, UX-21 to UX-24 — 26 December 2026 IST
 
 - **Resume point:** the branch `claude/small-fixes-ux-21-24`, from `main @ 8ab69f1f`, in one draft pull request, not merged and not built when this was written. Full details: [change record](docs/changes/2026-12-26_IST_SMALL_FIXES_UX_21_TO_24.md).

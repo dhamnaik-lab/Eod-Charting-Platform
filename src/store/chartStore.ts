@@ -23,6 +23,9 @@ import {
   createChartInstrumentCompareController,
 } from '@/features/charts/chartInstrumentCompareController';
 import { onIntradayImported } from '@/features/intraday/intradayImportEvents';
+import { useRunningFeedStore } from '@/features/intraday/liveFeedStore';
+import { createTimeframeGate, dailyFallbackMessage } from '@/features/charts/timeframeGate';
+import { isIntradayChartTimeframe } from '@/engine/chartTimeframeKind';
 import { markDailyClosesChanged } from '@/features/watchlists/watchlistCloses';
 import { createIntradayChartView } from '@/features/intraday/intradayChartView';
 import {
@@ -360,6 +363,19 @@ export const useChartStore = create<ChartStoreState>((set, get, store) => {
       readChartClock(),
       pcUtcOffsetMinutesNow(),
     ),
+    // UX-26: a chart never stays on a time frame its symbol has no data for. This happens when
+    // the symbol of an intraday chart changes, and with a tab copied or saved on such a time
+    // frame. While a feed runs the chart waits instead, because the data is on its way.
+    onNoDataForTimeframe: (tabId) => {
+      const tab = get().chartTabs.find((candidate) => candidate.id === tabId);
+      if (!tab?.instrument || !isIntradayChartTimeframe(tab.timeframe) || useRunningFeedStore.getState().feed) return;
+      const stored = tab.intraday?.finestTimeFrame;
+      const message = dailyFallbackMessage(
+        tab.instrument.symbol, tab.timeframe, stored === '1t' || stored === '1m' ? stored : null,
+      );
+      set((state) => ({ ...updateActiveTab(state, (current) => applyTimeframeToTab(current, 'D'), tabId) }));
+      get().addToast(message, 'info', 'Time frame');
+    },
   });
 
   const chartSearch = createChartSearchController({
@@ -633,6 +649,11 @@ export const useChartStore = create<ChartStoreState>((set, get, store) => {
     set((state) => ({
       ...updateActiveTab(state, (tab) => applyTimeframeToTab(tab, timeframe)),
     })),
+  requestTimeframe: createTimeframeGate({
+    getApi,
+    getState: get,
+    setTimeframe: (timeframe) => get().setTimeframe(timeframe),
+  }),
   ensureIntradayBars: chartIntraday.ensureIntradayBars,
   ensureIntradayDailyCloses: chartIntraday.ensureIntradayDailyCloses,
   loadOlderIntradayBars: chartIntraday.loadOlderIntradayBars,

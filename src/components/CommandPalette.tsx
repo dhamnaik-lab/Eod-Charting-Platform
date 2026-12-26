@@ -111,7 +111,8 @@ function buildExpandedPaletteItems(legacyNames: readonly string[]): PaletteActio
   }));
   const timeframeItems: PaletteActionItem[] = buildTimeframeItems(readChartTimeframePreferences().custom).map((item) => ({
     ...item,
-    run: () => useChartStore.getState().setTimeframe(item.timeframe),
+    // UX-26: ignored when the symbol has no data fine enough for it.
+    run: () => void useChartStore.getState().requestTimeframe(item.timeframe),
   }));
   const indicatorItems: PaletteActionItem[] = buildIndicatorItems(INDICATOR_CATALOG).map((item) => ({
     ...item,

@@ -1,3 +1,12 @@
+## A time frame only when the symbol has the data (UX-26) — 26 December 2026 IST
+
+- **Completed:** the code and the renderer tests, on the branch `claude/time-frame-by-symbol-ux-26` in one draft pull request, on top of the small fixes. See the [change record](docs/changes/2026-12-26_IST_TIME_FRAME_BY_SYMBOL_UX_26.md).
+- **Running:** nothing.
+- **Next:**
+  1. The small fixes are merged first.
+  2. The owner's rebuild and the seven checks in the application; one of them needs the intraday test database, and one a replay or feed.
+  3. The merge, on the owner's word.
+
 ## Four small fixes, UX-21 to UX-24 — 26 December 2026 IST
 
 - **Completed:** the code and the renderer tests of UX-21 (a closed tab comes back), UX-22 (the date of an old watchlist price), UX-23 (+ copies the chart shown) and UX-24 (a scan cancelled during scoring says so), on the branch `claude/small-fixes-ux-21-24` in one draft pull request. See the [change record](docs/changes/2026-12-26_IST_SMALL_FIXES_UX_21_TO_24.md).
