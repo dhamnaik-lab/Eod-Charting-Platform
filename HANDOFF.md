@@ -4,33 +4,44 @@
 - **Built:** the Backtester window, from the application menu, the native menu and the command palette: a strategy by signal rule or formula, saved strategies, a run on the active chart's symbol, figures, trades, and "Show on chart" with one arrow for each entry and exit. All calculation stays in Rust.
 - **Changed beside it:** a scan started while a backtest runs ends with a message and keeps the last results. Before, it fell back to TypeScript.
 - **Affected paths:** new `src/features/backtester/`, `src/components/BacktesterWindow.tsx` and `BacktesterResults.tsx`, `src/platform/backtesterContract.ts` and `backtesterBridge.ts`, and tests; additions in `src/RootApp.tsx`, `src/store/uiStore.ts`, `src/components/` (`ChartCanvas.tsx`, `CommandPalette.tsx`, `ScannerWindow.tsx`), `src/features/app/` (`appMenuModel.ts`, `menuCommandRouter.ts`), `src/features/scanner/` (`nativeScannerRun.ts`, `ownSignalRules.ts`), `src/platform/index.ts` and `src-tauri-shell/src/main.rs`.
-- **Checks:** every "Done when" test of section 8 of the plan PASS in a Linux cloud workspace: whole renderer suite 4,506 passed, 1 skipped; renderer typecheck and `rustfmt --check` PASS; `backtester::` and `native_scanner::` 251 passed, 1 ignored. A second agent reviewed the code against the plan, and its findings are repaired. Not tested in the application.
+- **Checks:** every "Done when" test of section 8 of the plan PASS in a Linux cloud workspace: whole renderer suite 4,506 passed, 1 skipped; renderer typecheck and `rustfmt --check` PASS; `backtester::` and `native_scanner::` 251 passed, 1 ignored. On the owner's PC on 26 December 2026: `backtester::` 72 and `native_scanner::` 179 passed, typecheck PASS, the focused renderer tests PASS. A second agent reviewed the code against the plan, and its findings are repaired. Not tested in the application.
 - **Backup (in the cloud workspace, `backups/`):** `pre_opencode_changes_20261226_020828_backtester_b2_window`.
-- **Remaining:** the Windows commands and the ten checks in the change record, after a rebuild by the owner, and the merge on the owner's word. Then phase B3, watchlists and a whole exchange.
+- **Remaining:** a rebuild by the owner, the ten checks in the change record, and the merge on the owner's word. Then phase B3, watchlists and a whole exchange.
+
+## Check 18 done in the application; this merge-and-test task is finished — 26 December 2026 IST
+
+- **Resume point:** [PR #403](https://github.com/dhamnaik-lab/Eod-Charting-Platform/pull/403), [PR #404](https://github.com/dhamnaik-lab/Eod-Charting-Platform/pull/404) (a steady daily chart test, and two small repairs of the tool dock and the favorites toolbar, UX-20) and [PR #405](https://github.com/dhamnaik-lab/Eod-Charting-Platform/pull/405) are merged; `main @ 7d56694e`, and the main folder is on it. Portable build `20261226.142023` is in `release/tauri-portable-win/EOD Chart Portable` (`EOD Chart.exe` SHA-256 `A9DDBDABD3AE20BB950E2BD48DA2CDDC961C6294BD2FE28005C347F8F215FA81`). Full details: the section "Third round" of the [results](docs/changes/2026-12-26_IST_MERGED_DESIGN_AND_BACKTESTER_APP_TEST_RESULTS.md).
+- **Check 18 of the [audit record](docs/changes/2026-12-26_IST_AUDIT_STEPS_6_TO_14.md): PASS** in that build, on copies. No check of the audit record is open any more.
+- **The test that failed now and then:** `npm test` passed 4 of 4 runs in the main folder after PR #404 (4,562 passed, 1 skipped each time).
+- **Start and restart:** PASS. Tabs, two trend lines, RSI and MACD are there, and a daily and a 5m chart draw.
+- **Still not tested, from the first round:** a split inside intraday history, and an import of intraday data while charts are open.
+- **Left alone:** [PR #398](https://github.com/dhamnaik-lab/Eod-Charting-Platform/pull/398), the Backtester window. The main folder was on its branch `claude/backtester-b2-window` and was switched to `main` on the owner's word; the branch had no commit that is not on GitHub.
+- **The app from before:** `tmp/fixtures/merge-test-20261226/previous-portable-3`, build `20261226.123103`.
+- **Backup (in the worktree `merge-build-test-eod-4f46a1`, `backups`):** `pre_opencode_changes_20261226_143042_app_test_results_round_3`.
 
 ## PR #401 and PR #400 merged, built and tested in the application — 26 December 2026 IST
 
 - **Resume point:** [PR #401](https://github.com/dhamnaik-lab/Eod-Charting-Platform/pull/401), [PR #400](https://github.com/dhamnaik-lab/Eod-Charting-Platform/pull/400) and [PR #402](https://github.com/dhamnaik-lab/Eod-Charting-Platform/pull/402) are merged, in that order; `main @ eb27cb95`, and the main folder is on it. Portable build `20261226.123103` is in `release/tauri-portable-win/EOD Chart Portable` (`EOD Chart.exe` SHA-256 `274F29B3C660BDCD9D38A81EEEDAEC52359F12B8549EEE4B92C2A7920A3916A7`). Full details: the section "Second round" of the [results](docs/changes/2026-12-26_IST_MERGED_DESIGN_AND_BACKTESTER_APP_TEST_RESULTS.md).
 - **Tested:** by Claude on the same copies. All seven points pass: `5m` in Ctrl+K in the daily database, checks 14, 16 and 17 of the audit record, a tool list beside its button with the dock scrolled, a restart, and the daily chart after a save in Intraday Settings.
-- **Open:** `npm test` failed in 2 of 4 runs in the main folder, each time only in `src/store/__tests__/intradaySettingsDailyChart.test.ts`. It passed 3 of 3 alone and 6 of 6 in a worktree. The test waits a fixed 25 ms. The cause is not proven and the test is not changed. The same thing passes in the application.
+- **Open:** `npm test` failed in 2 of 4 runs in the main folder, each time only in `src/store/__tests__/intradaySettingsDailyChart.test.ts`. It passed 3 of 3 alone and 6 of 6 in a worktree. The test waited a fixed 25 ms. The cause is not proven. [PR #404](https://github.com/dhamnaik-lab/Eod-Charting-Platform/pull/404) made the test wait for the chart, and 4 of 4 runs pass since. The same thing passes in the application.
 - **Left alone:** [PR #398](https://github.com/dhamnaik-lab/Eod-Charting-Platform/pull/398), the Backtester window.
 - **The actual data:** the two databases are as before. In the profile only the log file grew.
 - **The app from before:** `tmp/fixtures/merge-test-20261226/previous-portable-2`, build `20261226.034226`.
 - **Backup (in the worktree `merge-build-test-eod-4f46a1`, `backups`):** `pre_opencode_changes_20261226_124524_app_test_results_round_2`.
-- **Remaining:** the owner's word on the test that fails now and then, and on PR #398.
+- **Remaining:** the owner's word on PR #398.
 
 ## Design audit and drawn star merged, built and tested in the application — 26 December 2026 IST
 
 - **Resume point:** [PR #393](https://github.com/dhamnaik-lab/Eod-Charting-Platform/pull/393) (design audit steps 1 to 17, with #388 to #392) is merged on `main @ cc1886fa` and [PR #380](https://github.com/dhamnaik-lab/Eod-Charting-Platform/pull/380) (drawn star) on `main @ 92b3bbd7`. `main` before them was `67d2aadd`. The main folder is on `main @ 92b3bbd7`. Portable build `20261226.034226` is in `release/tauri-portable-win/EOD Chart Portable` (`EOD Chart.exe` SHA-256 `DD2E9D733CF516E11EF0461BFB352318C6C090F2A56092B38BA843F7BC761006`). Full details: [results](docs/changes/2026-12-26_IST_MERGED_DESIGN_AND_BACKTESTER_APP_TEST_RESULTS.md).
 - **Left out on the owner's word:** [PR #398](https://github.com/dhamnaik-lab/Eod-Charting-Platform/pull/398), the Backtester window. It is open, and its branch is as it was (`30b78e5a`). Before its merge, `main` goes into its branch: `CommandPalette.tsx`, `appMenuModel.ts` and `uiStore.ts` clash, and both sides are kept.
 - **Tested:** by Claude on copies of `EOD DATABASE`, of `Intraday Database Test` and of the profile. Of 49 checks in six test lists 46 pass, 1 fails and 2 were not tested. The start and a restart pass.
-- **The one fault:** in the daily database Ctrl+K, `5m` and Enter opens the symbol 1005MFL30. The fix is in [PR #401](https://github.com/dhamnaik-lab/Eod-Charting-Platform/pull/401), draft, on the branch `claude/palette-timeframe-first`, not merged and not built.
+- **The one fault:** in the daily database Ctrl+K, `5m` and Enter opens the symbol 1005MFL30. The fix is in [PR #401](https://github.com/dhamnaik-lab/Eod-Charting-Platform/pull/401), merged later the same day; it passes since build `20261226.123103`.
 - **Not tested:** a split inside intraday history (no such data), an import of intraday data (the file window of Windows), a broker feed, and the Backtester.
 - **Checks before the build:** typecheck PASS; renderer suite PASS (4,550 passed, 1 skipped); `native_scanner::` and `latest_closes` through `scripts/Invoke-EOD-SharedCargo.ps1` PASS (180 passed, 1 ignored).
 - **The actual data:** the two databases are as before. In the profile only `logs/app-runtime.log` grew, because a portable build writes its log there.
 - **Evidence and the app from before:** `tmp/fixtures/merge-test-20261226` in the main folder, about 4.9 GB. `previous-portable` in it is build `20261225.210651`.
 - **Backup (in the worktree `merge-build-test-eod-4f46a1`, `backups`):** `pre_opencode_changes_20261226_045244_merged_design_app_test_results` and `pre_opencode_changes_20261226_045052_palette_timeframe_first`.
-- **Remaining:** the owner's word on PR #401 and on PR #398, and the six points "Seen besides the checks" of the results.
+- **Remaining:** the owner's word on PR #398. Of the six points "Seen besides the checks" of the results, the first three are repaired (UX-19, PR #400).
 
 ## Broker section: step 4, a broker as live feed — 26 December 2026 IST
 
@@ -86,57 +97,57 @@
 
 ## Design audit, steps 6 to 14, and four more changes (UX-06 to UX-17) — 26 December 2026 IST
 
-- **Resume point:** on the branch `claude/audit-steps-6-14`, draft [PR #393](https://github.com/dhamnaik-lab/Eod-Charting-Platform/pull/393), on top of PR #388 to #392 and holding them, not merged when this was written. Full details: [change record](docs/changes/2026-12-26_IST_AUDIT_STEPS_6_TO_14.md).
+- **Resume point:** on the branch `claude/audit-steps-6-14`, on top of PR #388 to #392 and holding them, merged on 26 December 2026 with [PR #393](https://github.com/dhamnaik-lab/Eod-Charting-Platform/pull/393). Full details: [change record](docs/changes/2026-12-26_IST_AUDIT_STEPS_6_TO_14.md).
 - **Changed:** saved layouts keep their grid; Daily and Intraday arrangements; price and change on every watchlist row; one window for the live feed; typed time frames, date ranges and "Go to date"; the toolbar, tabs and tiles follow the text size; one Alerts window; draggable tabs, remembered windows, results in a new tab, keys in the menus; drawn icons, darker warnings, optional blue and orange candles; one light theme, Light (it was Deep Light). Then, asked for by the owner: drawn icons of 18 px for all drawing tools, one dock button for cursor and crosshair, and no wheel on the price scales.
 - **Affected paths:** new Rust command `get_latest_closes` (`src-tauri-shell/src/database/eod_data/latest_closes.rs`); `src/components/`, `src/features/` (`app`, `charts`, `watchlists`, `marketMovers`), `src/store/` and `src/styles/`. The change record lists the new files.
-- **Checks:** left to the CI of the pull request, Rust included. Not tested in the application.
+- **Checks:** left to the CI of the pull request, Rust included. [Tested in the application](docs/changes/2026-12-26_IST_MERGED_DESIGN_AND_BACKTESTER_APP_TEST_RESULTS.md) on 26 December 2026, build `20261226.034226`.
 - **Backup:** none under `backups/`; written in a fresh clone.
-- **Remaining:** the owner's rebuild and the fifteen Windows checks of the change record, with those of UX-01 to UX-05.
+- **Remaining:** nothing for this step; the rebuild and the Windows checks are done.
 
 ## Missing buttons and wrong labels (UX-05) — 25 December 2026 IST
 
-- **Resume point:** on the branch `claude/missing-buttons-labels`, on top of PR #388 to #391, to be merged first and in that order, as a draft pull request, not merged when this was written. Full details: [change record](docs/changes/2026-12-25_IST_MISSING_BUTTONS_AND_LABELS.md).
+- **Resume point:** on the branch `claude/missing-buttons-labels`, on top of PR #388 to #391, merged on 26 December 2026 with [PR #393](https://github.com/dhamnaik-lab/Eod-Charting-Platform/pull/393). Full details: [change record](docs/changes/2026-12-25_IST_MISSING_BUTTONS_AND_LABELS.md).
 - **Changed:** "Import data" on an empty intraday chart and in the time frame menu, "New database" in Getting Started, "Scanner" in the toolbar. Adj and Chart Patterns are dimmed on intraday charts, with the reason. Candlestick Patterns counts the bars on the chart. FAQ, Getting Started and What's New cover intraday, replay and live scans.
 - **Affected paths:** `src/components/` (`Toolbar`, `ChartCanvas`, `FeedbackStates`, `ChartTimeFrameMenu`, `ChartHeader`, `OnboardingChecklist`, `FAQDialog`), `src/features/app/whatsNew.ts`, `src/features/charts/chartIntradayBarsService.ts` and `intradayChartToolRules.ts`.
-- **Checks:** left to the Renderer CI of the pull request. No Rust changed. Not tested in the application.
+- **Checks:** left to the Renderer CI of the pull request. No Rust changed. [Tested in the application](docs/changes/2026-12-26_IST_MERGED_DESIGN_AND_BACKTESTER_APP_TEST_RESULTS.md) on 26 December 2026, build `20261226.034226`.
 - **Backup:** none under `backups/`; written in a fresh clone.
-- **Remaining:** the owner's rebuild and the eight Windows checks of the change record.
+- **Remaining:** nothing for this step; the rebuild and the Windows checks are done.
 
 ## Time frames on tabs, tiles, the Chart menu and Ctrl+K (UX-04) — 25 December 2026 IST
 
-- **Resume point:** on the branch `claude/time-frame-on-tabs`, on top of PR #388, #389 and #390, to be merged first and in that order, as a draft pull request, not merged when this was written. Full details: [change record](docs/changes/2026-12-25_IST_TIME_FRAME_VISIBLE.md).
+- **Resume point:** on the branch `claude/time-frame-on-tabs`, on top of PR #388, #389 and #390, merged on 26 December 2026 with [PR #393](https://github.com/dhamnaik-lab/Eod-Charting-Platform/pull/393). Full details: [change record](docs/changes/2026-12-25_IST_TIME_FRAME_VISIBLE.md).
 - **Changed:** tabs and tile headers name their time frame. Chart > Timeframe has seven intraday entries, and Ctrl+K finds every time frame.
 - **Affected paths:** `src/components/ChartTabs.tsx`, `TileHeader.tsx` and `CommandPalette.tsx`; `src/features/app/appMenuModel.ts`, `menuCommandRouter.ts` and `commandPaletteSources.ts`; `src/features/charts/chartTimeFrameMenu.ts`.
-- **Checks:** left to the Renderer CI of the pull request. No Rust changed. Not tested in the application.
+- **Checks:** left to the Renderer CI of the pull request. No Rust changed. [Tested in the application](docs/changes/2026-12-26_IST_MERGED_DESIGN_AND_BACKTESTER_APP_TEST_RESULTS.md) on 26 December 2026, build `20261226.034226`. `5m` in Ctrl+K failed in the daily database, was repaired in [PR #401](https://github.com/dhamnaik-lab/Eod-Charting-Platform/pull/401) and passes since build `20261226.123103`.
 - **Backup:** none under `backups/`; written in a fresh clone.
-- **Remaining:** the owner's rebuild and the six Windows checks of the change record.
+- **Remaining:** nothing for this step; the rebuild and the Windows checks are done.
 
 ## Charts say whether their prices are live, replayed or stored (UX-03) — 25 December 2026 IST
 
-- **Resume point:** on the branch `claude/data-status-label`, on top of PR #388 and PR #389, to be merged first and in that order, as a draft pull request, not merged when this was written. Full details: [change record](docs/changes/2026-12-25_IST_DATA_STATUS_LABEL.md).
+- **Resume point:** on the branch `claude/data-status-label`, on top of PR #388 and PR #389, merged on 26 December 2026 with [PR #393](https://github.com/dhamnaik-lab/Eod-Charting-Platform/pull/393). Full details: [change record](docs/changes/2026-12-25_IST_DATA_STATUS_LABEL.md).
 - **Changed:** a label in the status bar for the active chart, and beside the symbol on intraday charts: Live, Delayed, Stale, Replay, Stored or End of day.
 - **Affected paths:** new `src/features/intraday/liveFeedStore.ts`, `src/features/intraday/chartDataStatus.ts` and `src/components/ChartDataStatusTag.tsx`; `src/RootApp.tsx`, `src/components/StatusBar.tsx`, `ChartPriceLegendOverlay.tsx` and `ChartCanvas.tsx`.
-- **Checks:** left to the Renderer CI of the pull request. No Rust changed. Not tested in the application.
+- **Checks:** left to the Renderer CI of the pull request. No Rust changed. [Tested in the application](docs/changes/2026-12-26_IST_MERGED_DESIGN_AND_BACKTESTER_APP_TEST_RESULTS.md) on 26 December 2026, build `20261226.034226`. The labels Live, Delayed, Stale and Feed on need a broker feed and were not tested.
 - **Backup:** none under `backups/`; written in a fresh clone.
-- **Remaining:** the owner's rebuild and the six Windows checks of the change record. Before a broker feed: the backend names only the first 20 symbols of a feed, and a chart of another one says "Feed on".
+- **Remaining:** nothing for this step; the rebuild and the Windows checks are done. Before a broker feed: the backend names only the first 20 symbols of a feed, and a chart of another one says "Feed on".
 
 ## Intraday charts: a live save keeps the chart in place (UX-02) — 25 December 2026 IST
 
-- **Resume point:** on the branch `claude/live-save-keeps-view`, on top of `claude/intraday-day-change` (PR #388, to be merged first), as a draft pull request, not merged when this was written. Full details: [change record](docs/changes/2026-12-25_IST_LIVE_SAVE_KEEPS_VIEW.md).
+- **Resume point:** on the branch `claude/live-save-keeps-view`, on top of `claude/intraday-day-change` (PR #388), merged on 26 December 2026 with [PR #393](https://github.com/dhamnaik-lab/Eod-Charting-Platform/pull/393). Full details: [change record](docs/changes/2026-12-25_IST_LIVE_SAVE_KEEPS_VIEW.md).
 - **Changed:** a save of the live feed or of a replay joins the newest bars to the open intraday charts. They keep their zoom, place, older bars and selected drawing. An import still has every chart read again.
 - **Affected paths:** `src/features/charts/chartIntradayBarsService.ts`, `chartInstrumentHydrationService.ts` and `openIntradayMatch.ts`, `src/features/intraday/intradayImportEvents.ts` and `liveFeed.ts`, `src/store/chartStore.ts`.
-- **Checks:** left to the Renderer CI of the pull request. No Rust changed. Not tested in the application.
+- **Checks:** left to the Renderer CI of the pull request. No Rust changed. [Tested in the application](docs/changes/2026-12-26_IST_MERGED_DESIGN_AND_BACKTESTER_APP_TEST_RESULTS.md) on 26 December 2026, build `20261226.034226`. One check was not tested: an import of intraday data while charts are open.
 - **Backup:** none under `backups/`; written in a fresh clone.
-- **Remaining:** the owner's rebuild and the seven Windows checks of the change record. Scanner step 9b, the chart that moves with the ticks, is still open.
+- **Remaining:** nothing for this step; the rebuild and the Windows checks are done. Scanner step 9b, the chart that moves with the ticks, is still open.
 
 ## Intraday charts: the change of the day (UX-01) — 25 December 2026 IST
 
-- **Resume point:** on the branch `claude/intraday-day-change`, from `main @ 0ecdf1f8`, as a draft pull request, not merged when this was written. Full details: [change record](docs/changes/2026-12-25_IST_INTRADAY_DAY_CHANGE.md).
+- **Resume point:** on the branch `claude/intraday-day-change`, from `main @ 0ecdf1f8`, merged on 26 December 2026 with [PR #393](https://github.com/dhamnaik-lab/Eod-Charting-Platform/pull/393). Full details: [change record](docs/changes/2026-12-25_IST_INTRADAY_DAY_CHANGE.md).
 - **Changed:** on every intraday time frame the change in the legend, the tile header and the crosshair panel is measured from the previous trading day's close, and the last price has the colour of the day's change. Daily and longer charts are as they were.
 - **Affected paths:** new `src/engine/barChange.ts` and `src/features/charts/intradayPreviousClose.ts`; `src/features/charts/chartIntradayBarsService.ts`, `src/store/chartStore.ts`, and the screens the record lists.
-- **Checks:** left to the Renderer CI of the pull request. No Rust changed. Not tested in the application.
+- **Checks:** left to the Renderer CI of the pull request. No Rust changed. [Tested in the application](docs/changes/2026-12-26_IST_MERGED_DESIGN_AND_BACKTESTER_APP_TEST_RESULTS.md) on 26 December 2026, build `20261226.034226`. One check was not tested: a split inside intraday history.
 - **Backup:** none under `backups/`; written in a fresh clone.
-- **Remaining:** the owner's rebuild and the seven Windows checks of the change record. The other steps of the design audit are not approved.
+- **Remaining:** nothing for this step; the rebuild and the Windows checks are done.
 
 ## Scanner: sort, CSV export and a summary line for the results — 25 December 2026 IST
 

@@ -1,5 +1,7 @@
 # The change on an intraday chart is the change of the day (UX-01) — 25 December 2026 IST
 
+**Status:** merged on 26 December 2026 with [PR #393](https://github.com/dhamnaik-lab/Eod-Charting-Platform/pull/393) and tested in the application, build `20261226.034226` ([results](2026-12-26_IST_MERGED_DESIGN_AND_BACKTESTER_APP_TEST_RESULTS.md)). One check was not tested: a split inside intraday history. The text below was written before the merge.
+
 On the branch `claude/intraday-day-change`, from `main @ 0ecdf1f8`. Not tested in the application. TypeScript only. Step 1 of the build order of the design audit of 25 December 2026; the owner chose the previous trading day's close as the price to compare with.
 
 ## What was wrong

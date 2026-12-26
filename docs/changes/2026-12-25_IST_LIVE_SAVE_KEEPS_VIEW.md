@@ -1,5 +1,7 @@
 # A save of the live feed keeps the chart where it is (UX-02) — 25 December 2026 IST
 
+**Status:** merged on 26 December 2026 with [PR #393](https://github.com/dhamnaik-lab/Eod-Charting-Platform/pull/393) and tested in the application, build `20261226.034226` ([results](2026-12-26_IST_MERGED_DESIGN_AND_BACKTESTER_APP_TEST_RESULTS.md)). One check was not tested: an import of intraday data while charts are open. The text below was written before the merge.
+
 On the branch `claude/live-save-keeps-view`, on top of `claude/intraday-day-change` ([PR #388](https://github.com/dhamnaik-lab/Eod-Charting-Platform/pull/388)), which is to be merged first. Not tested in the application. TypeScript only. Step 2 of the build order of the design audit of 25 December 2026, approved by the owner. It is a smaller step before the planned "chart that moves with the ticks" (9b), which it does not replace.
 
 ## What was wrong

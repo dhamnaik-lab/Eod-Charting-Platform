@@ -59,7 +59,8 @@ Other checks, in a Linux cloud workspace:
 | Four requests made by the TypeScript code, accepted by the Rust admission (scratch test, not in the repository) | PASS |
 | `cargo check` with the changed `main.rs` | PASS |
 | The window in a WebKit page with a stand-in engine: form, figures, trades, arrows, the reason on a Raw chart, the question on closing | PASS by eye |
-| `scripts/Invoke-EOD-SharedCargo.ps1`, `scripts/create-project-backup.ps1` | incomplete: only on the owner's PC |
+| `scripts/Invoke-EOD-SharedCargo.ps1` | run on the owner's PC, see below |
+| `scripts/create-project-backup.ps1` | incomplete: it needs PowerShell, the backup was copied by hand |
 | The real application on Windows, with real data | incomplete: see below |
 
 ## Windows checks, on the owner's PC
@@ -74,6 +75,15 @@ In PowerShell, in `E:\TA Projects\EOD Charting Platform`, on this branch, one co
 npm run typecheck:renderer
 npx vitest run src/features/backtester src/components/__tests__/BacktesterWindow.test.tsx src/platform/__tests__/backtesterBridge.test.ts src/features/charts src/features/workspace src/store
 ```
+
+Run by the owner on 26 December 2026, on this branch at `d9312478`:
+
+| Command | Result |
+| --- | --- |
+| `backtester::`, Preview and Run | PASS: 72 passed |
+| `native_scanner::`, Preview and Run | PASS: 179 passed, 1 ignored as before |
+| Renderer typecheck | PASS |
+| The `vitest` command | 716 passed, 1 failed: the first case of `intradaySettingsDailyChart.test.ts` ran out of its 5 seconds. Alone it passed in 4.9 seconds. It is an older test that this phase does not touch, and [PR #404](https://github.com/dhamnaik-lab/Eod-Charting-Platform/pull/404) makes it steady |
 
 After a rebuild, in the application:
 

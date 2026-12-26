@@ -1,5 +1,7 @@
 # Missing buttons and wrong labels (UX-05) — 25 December 2026 IST
 
+**Status:** merged on 26 December 2026 with [PR #393](https://github.com/dhamnaik-lab/Eod-Charting-Platform/pull/393) and tested in the application, build `20261226.034226` ([results](2026-12-26_IST_MERGED_DESIGN_AND_BACKTESTER_APP_TEST_RESULTS.md)). The text below was written before the merge.
+
 On the branch `claude/missing-buttons-labels`, on top of [PR #391](https://github.com/dhamnaik-lab/Eod-Charting-Platform/pull/391). To be merged after #388, #389, #390 and #391, in that order. Not tested in the application. TypeScript only. Step 5 of the build order of the design audit of 25 December 2026 (findings 8, 10, 11 and 17), approved by the owner.
 
 ## What changed

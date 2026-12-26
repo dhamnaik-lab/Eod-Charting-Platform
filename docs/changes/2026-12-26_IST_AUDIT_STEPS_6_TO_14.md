@@ -1,5 +1,7 @@
 # Design audit, steps 6 to 14 (UX-06 to UX-14) — 26 December 2026 IST
 
+**Status:** merged on 26 December 2026: [PR #393](https://github.com/dhamnaik-lab/Eod-Charting-Platform/pull/393), then [PR #400](https://github.com/dhamnaik-lab/Eod-Charting-Platform/pull/400) and [PR #404](https://github.com/dhamnaik-lab/Eod-Charting-Platform/pull/404) for the later points. All 18 checks below pass in the application, the last one in build `20261226.142023` ([results](2026-12-26_IST_MERGED_DESIGN_AND_BACKTESTER_APP_TEST_RESULTS.md)). The text below was written before the merge.
+
 On the branch `claude/audit-steps-6-14`, on top of [PR #392](https://github.com/dhamnaik-lab/Eod-Charting-Platform/pull/392), as [PR #393](https://github.com/dhamnaik-lab/Eod-Charting-Platform/pull/393). It holds steps 1 to 5 as well, so it can be built and tested alone. Not tested in the application. TypeScript, and one new read in Rust. The owner asked for all remaining steps of the design audit of 25 December 2026 at once, to test them together.
 
 ## What changed
