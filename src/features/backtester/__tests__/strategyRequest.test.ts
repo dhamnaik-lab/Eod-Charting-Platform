@@ -78,6 +78,16 @@ describe('the request of a strategy', () => {
     expect(refusalsOf({ entry: { kind: 'signalRule', ruleId: 'own:x', rule: null } })).toEqual(['entry.rule: This signal rule cannot be used in a backtest.']);
   });
 
+  it('builds a pattern entry request and refuses empty pattern or pattern as exit (phase B4)', () => {
+    const built = buildBacktestRequest(strategy({ entry: { kind: 'pattern', id: 'chart_double_bottom' } }), run);
+    expect(built.refusals).toEqual([]);
+    expect(built.request?.entry).toEqual({ kind: 'pattern', id: 'chart_double_bottom' });
+    expect(refusalsOf({ entry: { kind: 'pattern', id: '' } })).toEqual(['entry.id: Choose a pattern.']);
+    expect(refusalsOf({ exit: { kind: 'pattern', id: 'chart_double_bottom' } })).toEqual([
+      'exit.id: A pattern can be used only as an entry, not as an exit.',
+    ]);
+  });
+
   it('reads the numbers people type', () => {
     expect(['1,00,000', '100,000', '0.1', '.5', '5.', '', '0,10', '1,0', 'abc', '1e5', '1 000'].map(parseTypedNumber))
       .toEqual([100_000, 100_000, 0.1, 0.5, 5, null, Number.NaN, Number.NaN, Number.NaN, Number.NaN, Number.NaN]);

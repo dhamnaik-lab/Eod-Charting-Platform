@@ -7,6 +7,7 @@ import { readExchangeChoices } from '@/features/app/appSettingsService';
 import { isResultOf, markedChart, showRunOnChart } from '@/features/backtester/backtestActions';
 import { discardOnDatabaseChange, useBacktestRun, type SymbolQueryPatch } from '@/features/backtester/backtestRun';
 import { countText, inPlainWords } from '@/features/backtester/formatBacktest';
+import { BACKTEST_BULLISH_PATTERNS, filterBacktestPatterns } from '@/features/backtester/patternCatalog';
 import {
   defaultSeriesForExchange,
   parseSeriesInput,
@@ -347,6 +348,7 @@ function SourceFields({ title, field, optional = false, source, rules, refusals,
   const setKind = (kind: string) => {
     if (kind === 'signalRule') onChange({ kind, ruleId: '', rule: null });
     else if (kind === 'formula') onChange({ kind, formula: '', condition: '' });
+    else if (kind === 'pattern') onChange({ kind, id: '' });
     else onChange(null);
   };
   return (
@@ -356,11 +358,55 @@ function SourceFields({ title, field, optional = false, source, rules, refusals,
         {optional ? <option value="">No exit signal</option> : null}
         <option value="signalRule">Signal rule</option>
         <option value="formula">Formula</option>
+        {field === 'entry' ? <option value="pattern">Pattern</option> : null}
       </select>
       {source?.kind === 'signalRule' ? <RuleFields title={title} source={source} rules={rules} onChange={onChange} /> : null}
       {source?.kind === 'formula' ? <FormulaFields title={title} source={source} onChange={onChange} /> : null}
+      {source?.kind === 'pattern' ? <PatternFields title={title} source={source} onChange={onChange} /> : null}
       <Refusals field={field} refusals={refusals} />
     </fieldset>
+  );
+}
+
+function PatternFields({ title, source, onChange }: {
+  title: string;
+  source: Extract<StrategySource, { kind: 'pattern' }>;
+  onChange: (source: StrategySource) => void;
+}) {
+  const [query, setQuery] = useState('');
+  const filtered = useMemo(() => filterBacktestPatterns(query), [query]);
+  const selectedOutside = source.id && !filtered.some(({ id }) => id === source.id)
+    ? BACKTEST_BULLISH_PATTERNS.find(({ id }) => id === source.id) ?? null
+    : null;
+  return (
+    <>
+      <input
+        type="search"
+        style={inputStyle}
+        aria-label={`${title}: search patterns`}
+        placeholder="Search patterns..."
+        value={query}
+        onChange={(event) => setQuery(event.target.value)}
+      />
+      <select
+        style={inputStyle}
+        aria-label={`${title}: pattern`}
+        value={source.id}
+        onChange={(event) => onChange({ kind: 'pattern', id: event.target.value })}
+      >
+        <option value="">Choose a pattern</option>
+        {selectedOutside ? (
+          <option value={selectedOutside.id}>{`${selectedOutside.name} (${selectedOutside.category})`}</option>
+        ) : null}
+        {source.id && !selectedOutside && !filtered.some(({ id }) => id === source.id) ? (
+          <option value={source.id}>{source.id}</option>
+        ) : null}
+        {filtered.map(({ id, name, category }) => (
+          <option key={id} value={id}>{`${name} (${category})`}</option>
+        ))}
+      </select>
+      <div style={hintStyle}>Bullish chart and candlestick patterns only. Enters at the next day&apos;s open on the first bar of a match.</div>
+    </>
   );
 }
 

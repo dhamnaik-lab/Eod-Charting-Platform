@@ -212,6 +212,29 @@ describe('the strategy', () => {
     expect(form({ entry }, [], [])).toContain('is no longer in the Signals window.');
   });
 
+  it('offers Pattern as an entry source with a searchable list, and not as an exit source', () => {
+    const shown = form({ entry: { kind: 'pattern', id: 'chart_double_bottom' } });
+    expect(shown).toContain('Double Bottom (W)');
+    expect(shown).not.toContain('Double Top (M)');
+    expect(shown).not.toContain('Shooting Star - Bearish');
+    const html = renderToStaticMarkup(
+      <StrategySection
+        strategy={{ ...newStrategy('s'), entry: { kind: 'pattern', id: 'chart_double_bottom' } }}
+        strategies={[]}
+        rules={rules}
+        refusals={[]}
+        changed={false}
+        message={{ text: '', failed: false }}
+        onChange={nothing}
+        onLoad={nothing}
+        onSave={nothing}
+        onDelete={nothing}
+      />,
+    );
+    const exitSelect = /aria-label="Sell when: from"[^>]*>([\s\S]*?)<\/select>/.exec(html)![1]!;
+    expect(exitSelect).not.toContain('value="pattern"');
+  });
+
   it('shows each reason at its own field', () => {
     const shown = form({}, [
       { field: 'entry.expression.left', code: 'x', message: 'Entry reason.' }, { field: 'rules.stopLossPct', code: 'x', message: 'Stop reason.' }, { field: 'exit.rule', code: 'x', message: 'Exit reason.' },

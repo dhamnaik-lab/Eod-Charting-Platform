@@ -2,7 +2,7 @@
 // a request without them accepted.
 
 use super::*;
-use crate::backtester::admission::{MAX_TARGETS, RSI_NOTE};
+use crate::backtester::admission::{MAX_CHART_PATTERN_TARGETS, MAX_TARGETS, RSI_NOTE};
 use crate::backtester::contract::RefusalV1;
 
 fn refusals(request: Value) -> Vec<RefusalV1> {
@@ -204,7 +204,7 @@ fn an_expression_the_engine_does_not_take() {
 }
 
 #[test]
-fn atr_and_patterns_are_not_supported_yet() {
+fn atr_and_disallowed_patterns_are_refused() {
     let atr = json!({ "kind": "indicator", "name": "atr", "period": 14 });
     let average_of_atr = json!({
         "kind": "indicator", "name": "ema", "period": 9,
@@ -217,11 +217,43 @@ fn atr_and_patterns_are_not_supported_yet() {
             "atr-not-supported",
         );
     }
+    // Bullish patterns are admitted as entry sources in B4.
+    for id in [
+        "chart_double_bottom",
+        "chart_breakaway_gap",
+        "chart_symmetrical_triangle",
+        "candle_hammer_bullish",
+    ] {
+        let admitted_req = admitted(with(|request| {
+            request["entry"] = json!({ "kind": "pattern", "id": id });
+        }));
+        assert_eq!(
+            admitted_req.entry,
+            crate::backtester::flags::SignalSource::Pattern { id: id.to_string() }
+        );
+    }
+    // Bearish/neutral candlesticks, unknown pattern ids, pattern as exit, and pattern inside
+    // expression are refused with explicit reasons.
     assert_reason(
         with(|request| {
-            request["entry"] = json!({ "kind": "pattern", "id": "chart_double_bottom" })
+            request["entry"] = json!({ "kind": "pattern", "id": "candle_shooting_star_bearish" })
         }),
         "entry.id",
+        "non-bullish-pattern",
+    );
+    assert_reason(
+        with(|request| request["entry"] = json!({ "kind": "pattern", "id": "candle_doji" })),
+        "entry.id",
+        "non-bullish-pattern",
+    );
+    assert_reason(
+        with(|request| request["entry"] = json!({ "kind": "pattern", "id": "chart_unknown_xyz" })),
+        "entry.id",
+        "unknown-pattern",
+    );
+    assert_reason(
+        with(|request| request["exit"] = json!({ "kind": "pattern", "id": "chart_double_bottom" })),
+        "exit.id",
         "pattern-not-supported",
     );
     assert_reason(
@@ -235,6 +267,22 @@ fn atr_and_patterns_are_not_supported_yet() {
         "entry.expression",
         "pattern-not-supported",
     );
+    // Chart pattern symbol cap applies to chart patterns, not candlesticks.
+    let over_cap: Value = (0..=MAX_CHART_PATTERN_TARGETS)
+        .map(|i| json!({ "exchange": "NSE", "symbol": format!("P{i}") }))
+        .collect();
+    assert_reason(
+        with(|request| {
+            request["targets"] = over_cap.clone();
+            request["entry"] = json!({ "kind": "pattern", "id": "chart_double_bottom" });
+        }),
+        "targets",
+        "too-many-chart-pattern-symbols",
+    );
+    admitted(with(|request| {
+        request["targets"] = over_cap;
+        request["entry"] = json!({ "kind": "pattern", "id": "candle_hammer_bullish" });
+    }));
 }
 
 #[test]
@@ -303,7 +351,7 @@ fn every_reason_is_given_and_not_only_the_first() {
     let refusals = refusals(with(|request| {
         request["version"] = json!(3);
         request["targets"] = json!([]);
-        request["entry"] = json!({ "kind": "pattern", "id": "chart_v_bottom" });
+        request["entry"] = json!({ "kind": "pattern", "id": "candle_doji" });
         request["exit"] = expression(price("close"));
         request["rules"]["tradeAmount"] = json!(0);
         request["fromDate"] = json!(20_250_101);
@@ -318,7 +366,7 @@ fn every_reason_is_given_and_not_only_the_first() {
         [
             "unsupported-version",
             "missing-targets",
-            "pattern-not-supported",
+            "non-bullish-pattern",
             "not-a-condition",
             "out-of-range",
             "start-after-end",

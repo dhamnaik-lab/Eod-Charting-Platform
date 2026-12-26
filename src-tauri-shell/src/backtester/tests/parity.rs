@@ -2,7 +2,7 @@
 // wrote them down in `src/features/scanner/__tests__/backtesterSignalParity.test.ts`.
 
 use super::*;
-use crate::backtester::flags::{flags_for, SignalSource};
+use crate::backtester::flags::{flags_for, FlagContext, SignalSource};
 use crate::backtester::run::run_symbol;
 use crate::native_scanner::ast::{evaluate_expression, EvalBar, ExprV1};
 use serde::Deserialize;
@@ -68,7 +68,16 @@ fn the_entries_are_on_the_bars_the_chart_marks() {
         request["exit"] = Value::Null;
         request["rules"] = json!({ "maxHoldingBars": 1, "costPctPerSide": 0, "tradeAmount": 1 });
         let request = admitted(request);
-        let flags = flags_for(&request.entry, None, &bars).unwrap();
+        let cancel = AtomicBool::new(false);
+        let ctx = FlagContext {
+            exchange: "NSE",
+            symbol: "INFY",
+            first_entry_index: 0,
+            cancel: &cancel,
+        };
+        let flags = flags_for(&request.entry, None, &bars, &ctx)
+            .unwrap()
+            .unwrap();
         assert_eq!(yes_bars(&flags.entry), case.signal_bars, "{}", case.rule);
 
         // And through a whole run: each trade starts on the bar after one of them, and the
@@ -104,7 +113,16 @@ fn a_formula_sees_more_decimals_of_an_rsi_than_the_chart() {
         "kind": "crossover", "left": indicator("rsi", 14), "right": number(level),
     }));
     let request = admitted(request);
-    let flags = flags_for(&request.entry, None, &bars).unwrap();
+    let cancel = AtomicBool::new(false);
+    let ctx = FlagContext {
+        exchange: "NSE",
+        symbol: "INFY",
+        first_entry_index: 0,
+        cancel: &cancel,
+    };
+    let flags = flags_for(&request.entry, None, &bars, &ctx)
+        .unwrap()
+        .unwrap();
     let formula = yes_bars(&flags.entry);
     assert_ne!(formula, case.signal_bars);
     let close_to = |bar: &usize| formula.iter().any(|other| bar.abs_diff(*other) <= 1);

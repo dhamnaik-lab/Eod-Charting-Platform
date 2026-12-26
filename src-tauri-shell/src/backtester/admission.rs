@@ -13,12 +13,24 @@ use crate::native_scanner::ast::{
     parse_native_scan_request_v1, EvalValue, ExprV1, IndicatorNameV1, ValidationIssue,
     MAX_EXPLICIT_TARGETS,
 };
+use crate::native_scanner::candlestick_patterns::{candlestick_meta, is_candlestick_pattern_id};
+use crate::native_scanner::patterns::NATIVE_PATTERN_IDS;
 use crate::native_scanner::scan::ScanTarget;
+use crate::scanner_contract::ScannerDirectionV1;
 use chrono::NaiveDate;
 use serde_json::{json, Value};
 
 /// The most symbols of one run. It is the Scanner's limit.
 pub const MAX_TARGETS: usize = MAX_EXPLICIT_TARGETS;
+
+/// Maximum symbols for a chart pattern backtest (derived from the B4 1-symbol and 100-symbol
+/// timings to stay under 30 minutes). Candlestick patterns have no such limit.
+pub const MAX_CHART_PATTERN_TARGETS: usize = 1_500;
+
+/// True when the signal source is a chart or gap pattern (not a candlestick pattern).
+pub fn is_chart_pattern_source(source: &SignalSource) -> bool {
+    matches!(source, SignalSource::Pattern { id } if !is_candlestick_pattern_id(id))
+}
 
 /// Stands on a run whose formula uses an RSI.
 pub const RSI_NOTE: &str = "The formula uses RSI with all its decimals. The chart shows and \
@@ -108,6 +120,20 @@ pub fn admit(request: &BacktestRequestV1) -> Result<AdmittedRequest, Vec<Refusal
         .exit
         .as_ref()
         .map(|source| admit_source(source, "exit", &mut refusals));
+    if let Some(entry_source) = &entry {
+        if is_chart_pattern_source(entry_source) && targets.len() > MAX_CHART_PATTERN_TARGETS {
+            refusals.add(
+                "targets",
+                "too-many-chart-pattern-symbols",
+                format!(
+                    "A chart pattern backtest runs on at most {MAX_CHART_PATTERN_TARGETS} symbols \
+                     so that it finishes within 30 minutes (this request has {}). Candlestick \
+                     patterns have no such limit.",
+                    targets.len()
+                ),
+            );
+        }
+    }
     let rules = admit_rules(&request.rules, &mut refusals);
     let min_average_turnover = admit_filters(request.filters.as_ref(), &mut refusals);
     admit_dates(request, &mut refusals);
@@ -322,12 +348,42 @@ fn admit_source(
                 .map(SignalSource::Expression)
         }
         SignalSourceV1::Pattern { id } => {
-            refusals.add(
-                format!("{field}.id"),
-                "pattern-not-supported",
-                format!("A strategy cannot use a pattern yet (\"{id}\")."),
-            );
-            None
+            if field == "exit" {
+                refusals.add(
+                    "exit.id",
+                    "pattern-not-supported",
+                    "A pattern can be used only as an entry, not as an exit.",
+                );
+                return None;
+            }
+            if !NATIVE_PATTERN_IDS.contains(&id.as_str()) {
+                refusals.add(
+                    format!("{field}.id"),
+                    "unknown-pattern",
+                    format!("Unknown pattern \"{id}\"."),
+                );
+                return None;
+            }
+            if let Some(meta) = candlestick_meta(id) {
+                if meta.direction != ScannerDirectionV1::Bullish {
+                    let kind = match meta.direction {
+                        ScannerDirectionV1::Bearish => "bearish",
+                        ScannerDirectionV1::Neutral => "neutral",
+                        ScannerDirectionV1::Bullish => "bullish",
+                    };
+                    refusals.add(
+                        format!("{field}.id"),
+                        "non-bullish-pattern",
+                        format!(
+                            "The candlestick pattern \"{}\" is {kind}. Only bullish patterns can \
+                             be used for a buy-side entry.",
+                            meta.name
+                        ),
+                    );
+                    return None;
+                }
+            }
+            Some(SignalSource::Pattern { id: id.clone() })
         }
     }
 }

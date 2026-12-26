@@ -66,8 +66,8 @@ export function normalizeStrategies(value: unknown): BacktestStrategy[] {
     if (!isRecord(item)) return [];
     const { id, name } = item;
     if (typeof id !== 'string' || !id || ids.has(id) || typeof name !== 'string' || !name.trim()) return [];
-    const entry = sourceOf(item.entry);
-    const exit = item.exit === null ? null : sourceOf(item.exit);
+    const entry = sourceOf(item.entry, false);
+    const exit = item.exit === null ? null : sourceOf(item.exit, true);
     if (!entry || exit === undefined) return [];
     const numbers = [item.stopLossPct, item.targetPct, item.maxHoldingBars, item.costPctPerSide, item.tradeAmount];
     if (!numbers.every((number) => number === null || (typeof number === 'number' && Number.isFinite(number)))) return [];
@@ -80,8 +80,11 @@ export function normalizeStrategies(value: unknown): BacktestStrategy[] {
   });
 }
 
-function sourceOf(value: unknown): StrategySource | undefined {
+function sourceOf(value: unknown, isExit: boolean): StrategySource | undefined {
   if (!isRecord(value)) return undefined;
+  if (value.kind === 'pattern') {
+    return !isExit && typeof value.id === 'string' ? { kind: 'pattern', id: value.id } : undefined;
+  }
   if (value.kind === 'formula') {
     const { formula, condition } = value;
     return typeof formula === 'string' && typeof condition === 'string' ? { kind: 'formula', formula, condition } : undefined;

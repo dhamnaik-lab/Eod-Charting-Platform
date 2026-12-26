@@ -4,7 +4,10 @@
 //! database for its whole length, and it holds it through the Scanner's registry, which lets
 //! one run at a time in and gives the permit back when that run ends.
 
-use super::admission::{admit_value, AdmittedRequest, AdmittedUniverse, MAX_TARGETS};
+use super::admission::{
+    admit_value, is_chart_pattern_source, AdmittedRequest, AdmittedUniverse,
+    MAX_CHART_PATTERN_TARGETS, MAX_TARGETS,
+};
 use super::contract::{
     codes, events, BacktestCancelledV1, BacktestCapabilitiesV1, BacktestErrorV1, BacktestStartedV1,
     RefusalV1, SymbolPageRequestV1, SymbolPageV1, TradePageRequestV1, TradePageV1,
@@ -184,6 +187,21 @@ fn prepare(app: &AppHandle, mut request: AdmittedRequest) -> Result<PreparedRun,
             .lock()
             .map_err(|_| unavailable("The database connection is broken.".to_string()))?;
         request.targets = resolve_universe_targets(&connection, universe)?;
+        if is_chart_pattern_source(&request.entry)
+            && request.targets.len() > MAX_CHART_PATTERN_TARGETS
+        {
+            return Err(refused(vec![RefusalV1 {
+                field: "universe.exchange".to_string(),
+                code: "too-many-chart-pattern-symbols".to_string(),
+                message: format!(
+                    "A chart pattern backtest runs on at most {MAX_CHART_PATTERN_TARGETS} symbols \
+                     so that it finishes within 30 minutes ({} matched {}). Use a smaller list or \
+                     a candlestick pattern.",
+                    request.targets.len(),
+                    universe.exchange
+                ),
+            }]));
+        }
     }
     if !is_still_active(app, &selection) {
         return Err(error(
@@ -288,13 +306,16 @@ pub fn backtest_capabilities(scans: State<'_, NativeScanState>) -> BacktestCapab
     BacktestCapabilitiesV1 {
         version: CONTRACT_VERSION,
         max_targets: MAX_TARGETS,
+        max_chart_pattern_targets: MAX_CHART_PATTERN_TARGETS,
         max_bars: MAX_WINDOW_BARS,
         max_kept_trades: MAX_KEPT_TRADES,
         max_page_size: MAX_PAGE_SIZE,
         max_symbol_page_size: MAX_SYMBOL_PAGE_SIZE,
         min_trades_for_rates: MIN_TRADES_FOR_RATES,
         worker_count: default_worker_count(),
-        signal_sources: ["signalRule", "expression"].map(str::to_string).to_vec(),
+        signal_sources: ["signalRule", "expression", "pattern"]
+            .map(str::to_string)
+            .to_vec(),
         supports_exchange_universe: true,
         supports_turnover_filter: true,
         running: scans.registry().running().map(|running| {

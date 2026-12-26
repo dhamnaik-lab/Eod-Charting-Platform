@@ -19,7 +19,8 @@ import {
 export type StrategySource =
   /** `rule` is the strategy's own copy. It is `null` until a rule is chosen that can be used. */
   | { kind: 'signalRule'; ruleId: string; rule: IntradayOwnRule | null }
-  | { kind: 'formula'; formula: string; condition: string };
+  | { kind: 'formula'; formula: string; condition: string }
+  | { kind: 'pattern'; id: string };
 
 /** Numbers are as typed: `null` is an empty field, `NaN` is a text that is no number. */
 export interface BacktestStrategy {
@@ -80,6 +81,17 @@ export function buildBacktestRequest(strategy: BacktestStrategy, run: BacktestRu
       if (from.rule) return { kind: 'signalRule', rule: from.rule };
       refuse(`${field}.rule`, from.ruleId ? 'This signal rule cannot be used in a backtest.' : 'Choose a signal rule.');
       return undefined;
+    }
+    if (from.kind === 'pattern') {
+      if (field === 'exit') {
+        refuse('exit.id', 'A pattern can be used only as an entry, not as an exit.');
+        return undefined;
+      }
+      if (!from.id.trim()) {
+        refuse('entry.id', 'Choose a pattern.');
+        return undefined;
+      }
+      return { kind: 'pattern', id: from.id.trim() };
     }
     const { expression, refusal } = formulaExpression(from.formula, from.condition);
     if (refusal === null) return { kind: 'expression', expression };

@@ -168,6 +168,7 @@ pub struct BacktestCancelledV1 {
 pub struct BacktestCapabilitiesV1 {
     pub version: u32,
     pub max_targets: usize,
+    pub max_chart_pattern_targets: usize,
     pub max_bars: usize,
     pub max_kept_trades: usize,
     pub max_page_size: usize,

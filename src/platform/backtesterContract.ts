@@ -40,7 +40,9 @@ export interface BacktestEntryFilters {
 export type BacktestSignalSource =
   | { kind: 'signalRule'; rule: IntradayOwnRule }
   /** A condition as `compileNativeScannerExpression` writes it. */
-  | { kind: 'expression'; expression: unknown };
+  | { kind: 'expression'; expression: unknown }
+  /** A native chart or candlestick pattern id (entry only). */
+  | { kind: 'pattern'; id: string };
 
 export interface BacktestTradeRules {
   stopLossPct?: number;
@@ -99,6 +101,7 @@ export interface BacktestCancelled {
 export interface BacktestCapabilities {
   version: number;
   maxTargets: number;
+  maxChartPatternTargets: number;
   maxBars: number;
   maxKeptTrades: number;
   maxPageSize: number;

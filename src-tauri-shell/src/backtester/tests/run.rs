@@ -5,12 +5,30 @@ use crate::backtester::contract::{
     ExitReasonV1, SymbolStatusV1, TradeV1, ADJUSTED_PRICE_LABEL, BUILT_PRICE_LABEL,
     TOO_FEW_TO_JUDGE,
 };
-use crate::backtester::flags::flags_for;
+use crate::backtester::flags::{flags_for, FlagContext, Flags};
 use crate::backtester::run::{run_symbol, SymbolRun};
+use crate::native_scanner::ast::{parse_native_scan_request_v1, PriceBasisV1};
+use crate::native_scanner::scan::{execute_scan, ScanDataSource, ScanExecutionOptions, ScanTarget};
 use std::sync::atomic::AtomicBool;
 
 fn run(source: &MadeUp, request: &AdmittedRequest) -> SymbolRun {
     run_symbol(source, request, &target("INFY"), &AtomicBool::new(false)).unwrap()
+}
+
+fn eval_flags(
+    entry: &crate::backtester::flags::SignalSource,
+    exit: Option<&crate::backtester::flags::SignalSource>,
+    bars: &[NativeBar],
+    first_entry_index: usize,
+) -> Flags {
+    let cancel = AtomicBool::new(false);
+    let ctx = FlagContext {
+        exchange: "NSE",
+        symbol: "INFY",
+        first_entry_index,
+        cancel: &cancel,
+    };
+    flags_for(entry, exit, bars, &ctx).unwrap().unwrap()
 }
 
 /// "Done when" 2 and 3 of the plan. A strategy knows nothing of what comes later: cut the
@@ -24,7 +42,7 @@ fn cutting_the_history_changes_nothing_before_the_cut() {
         for strategy in strategies(&["INFY"]) {
             let request = admitted(strategy);
             let full = run(&source, &request);
-            let flags = flags_for(&request.entry, request.exit.as_ref(), &bars).unwrap();
+            let flags = eval_flags(&request.entry, request.exit.as_ref(), &bars, 0);
             let mut compared = 0;
             let cuts: Vec<usize> = (60..700).step_by(37).collect();
             assert!(cuts.len() >= 12);
@@ -46,7 +64,7 @@ fn cutting_the_history_changes_nothing_before_the_cut() {
                 assert_eq!(closed(&shorter), closed(&full), "seed {seed}, cut {cut}");
                 compared += closed(&full).len();
 
-                let part = flags_for(&request.entry, request.exit.as_ref(), &bars[..=cut]).unwrap();
+                let part = eval_flags(&request.entry, request.exit.as_ref(), &bars[..=cut], 0);
                 assert_eq!(part.entry, flags.entry[..=cut]);
                 assert_eq!(part.exit, flags.exit[..=cut]);
             }
@@ -69,19 +87,19 @@ fn an_entry_is_an_event_and_an_exit_is_a_state() {
     request["entry"] = above.clone();
     request["exit"] = above;
     let request = admitted(request);
-    let flags = flags_for(&request.entry, request.exit.as_ref(), &bars).unwrap();
+    let flags = eval_flags(&request.entry, request.exit.as_ref(), &bars, 0);
     // The averages from the second bar on: 11, 12.5, 11, 9, 11.5 and 14.5.
     let (yes, no) = (Some(true), Some(false));
     assert_eq!(flags.exit, [None, yes, yes, no, no, yes, yes]);
     assert_eq!(flags.entry, [None, yes, no, no, no, yes, no]);
-    let without_exit = flags_for(&request.entry, None, &bars).unwrap();
+    let without_exit = eval_flags(&request.entry, None, &bars, 0);
     assert_eq!(without_exit.exit, [no; 7]);
 }
 
 #[test]
 fn a_signal_rule_is_not_known_before_its_averages_are() {
     let request = admitted(request(&["INFY"]));
-    let flags = flags_for(&request.entry, request.exit.as_ref(), &walk(60, 3)).unwrap();
+    let flags = eval_flags(&request.entry, request.exit.as_ref(), &walk(60, 3), 0);
     // A crossing of EMA 9 and EMA 21 needs a value on the bar before, and so does RSI 14.
     assert_eq!(
         flags
@@ -423,4 +441,240 @@ fn turnover_filter_checks_twenty_bar_average_before_entry() {
     assert_eq!(out.trades.len(), 1);
     assert_eq!(out.trades[0].signal_date, bars[25].date);
     assert_eq!(out.trades[0].entry_date, bars[26].date);
+}
+
+/// Series engineered to trigger a chart pattern (`chart_v_bottom`), a gap pattern
+/// (`chart_breakaway_gap`), and a candlestick pattern (`candle_marubozu_white_bullish`).
+fn pattern_test_series() -> Vec<NativeBar> {
+    let days = dates(260);
+    let mut bars: Vec<NativeBar> = Vec::with_capacity(260);
+    for (i, &date) in days.iter().enumerate() {
+        let mut b = bar(date, 100.0, 101.0, 99.0, 100.0);
+        b.volume = 1_000.0;
+        // Inject two breakaway gaps (bars 45 and 170) out of quiet 25-bar bases.
+        if i == 45 || i == 170 {
+            b = bar(date, 110.0, 113.0, 109.0, 112.0);
+            b.volume = 4_000.0;
+        } else if (46..=55).contains(&i) || (171..=180).contains(&i) {
+            // Stay near 112 so the next wave builds cleanly.
+            b = bar(date, 111.0, 113.0, 110.0, 112.0);
+        } else if (70..=84).contains(&i) {
+            // Sharp drop for a V-bottom (112 down to 70).
+            let step = (i - 70) as f64;
+            let p = 112.0 - step * 3.0;
+            b = bar(date, p + 1.0, p + 2.0, p - 1.0, p);
+            b.volume = 2_000.0;
+        } else if (85..=96).contains(&i) {
+            // Sharp V-recovery (70 back up to 118) + consecutive white marubozu candles.
+            let step = (i - 84) as f64;
+            let p = 70.0 + step * 4.0;
+            b = bar(date, p - 3.5, p + 0.05, p - 3.55, p);
+            b.volume = 3_500.0;
+        } else if (195..=209).contains(&i) {
+            let step = (i - 195) as f64;
+            let p = 112.0 - step * 3.0;
+            b = bar(date, p + 1.0, p + 2.0, p - 1.0, p);
+            b.volume = 2_000.0;
+        } else if (210..=221).contains(&i) {
+            let step = (i - 209) as f64;
+            let p = 70.0 + step * 4.0;
+            b = bar(date, p - 3.5, p + 0.05, p - 3.55, p);
+            b.volume = 3_500.0;
+        }
+        bars.push(b);
+    }
+    bars
+}
+
+struct SliceScanSource {
+    bars: Vec<NativeBar>,
+}
+
+impl ScanDataSource for SliceScanSource {
+    fn database_identity(&self) -> &str {
+        "slice-scan#1"
+    }
+
+    fn load_bars(
+        &self,
+        _target: &ScanTarget,
+        as_of_date: Option<&str>,
+        window: usize,
+        _price_basis: PriceBasisV1,
+        _include_dividend_adjustments: bool,
+        _include_rights_adjustments: bool,
+    ) -> Result<Vec<NativeBar>, String> {
+        let end = match as_of_date {
+            Some(iso) => {
+                let packed: u32 = iso.replace('-', "").parse().unwrap();
+                self.bars.partition_point(|bar| bar.date <= packed)
+            }
+            None => self.bars.len(),
+        };
+        Ok(self.bars[end.saturating_sub(window)..end].to_vec())
+    }
+}
+
+/// Phase B4 "Done when" 1 & 2:
+/// - Entry bars do not change across 12+ cuts for a chart pattern, a gap, and a candlestick.
+/// - Entry bars equal the first bars of the Scanner's grouped history where direction is bullish.
+#[test]
+fn pattern_entries_are_cut_invariant_and_match_scanner_grouped_history() {
+    let bars = pattern_test_series();
+    let scan_source = SliceScanSource { bars: bars.clone() };
+    let bt_source = MadeUp::with(&[("INFY", bars.clone())]);
+
+    for pattern_id in [
+        "chart_v_bottom",
+        "chart_breakaway_gap",
+        "candle_marubozu_white_bullish",
+    ] {
+        let mut req_val = request(&["INFY"]);
+        req_val["entry"] = json!({ "kind": "pattern", "id": pattern_id });
+        req_val["exit"] = Value::Null;
+        req_val["rules"] =
+            json!({ "maxHoldingBars": 5, "costPctPerSide": 0.1, "tradeAmount": 100_000 });
+        let req = admitted(req_val);
+
+        let full_flags = eval_flags(&req.entry, None, &bars, 0);
+        let entry_dates: Vec<String> = full_flags
+            .entry
+            .iter()
+            .enumerate()
+            .filter(|(_, flag)| **flag == Some(true))
+            .map(|(i, _)| {
+                let d = bars[i].date;
+                format!("{:04}-{:02}-{:02}", d / 10_000, d / 100 % 100, d % 100)
+            })
+            .collect();
+        assert!(
+            !entry_dates.is_empty(),
+            "{pattern_id} must produce at least one bullish entry on pattern_test_series"
+        );
+
+        // Compare against Scanner's execute_scan(evaluateHistory: true) bullish grouped first dates.
+        let scan_req = parse_native_scan_request_v1(&json!({
+            "schemaVersion": 1,
+            "requestedRunId": format!("parity-{pattern_id}"),
+            "universe": { "source": "explicitTargets", "targets": [{ "exchange": "NSE", "symbol": "INFY" }] },
+            "evaluation": { "evaluateHistory": true, "priceBasis": "adjusted" },
+            "rules": [{ "id": pattern_id, "expression": { "kind": "pattern", "id": pattern_id } }]
+        }))
+        .unwrap();
+        let report = execute_scan(
+            &scan_source,
+            &scan_req,
+            &[target("INFY")],
+            &AtomicBool::new(false),
+            ScanExecutionOptions {
+                worker_count: 1,
+                ..ScanExecutionOptions::default()
+            },
+            |_| {},
+        );
+        let mut scanner_bullish_first_dates: Vec<String> = report
+            .matches
+            .iter()
+            .filter(|m| m.direction.as_deref() == Some("bullish"))
+            .map(|m| {
+                m.history
+                    .as_ref()
+                    .map(|h| h.first_matched_date.clone())
+                    .unwrap_or_else(|| m.date.clone())
+            })
+            .collect();
+        scanner_bullish_first_dates.sort();
+        assert_eq!(
+            entry_dates, scanner_bullish_first_dates,
+            "{pattern_id} entry bars must equal Scanner bullish grouped first dates"
+        );
+
+        // Cut invariance across 12+ cuts.
+        let full_run = run(&bt_source, &req);
+        let cuts: Vec<usize> = (35..bars.len()).step_by(18).collect();
+        assert!(cuts.len() >= 12);
+        for cut in cuts {
+            let part = eval_flags(&req.entry, None, &bars[..=cut], 0);
+            assert_eq!(
+                part.entry,
+                full_flags.entry[..=cut],
+                "{pattern_id} flags changed at cut {cut}"
+            );
+            let until = bars[cut].date;
+            let shorter = run(
+                &bt_source,
+                &AdmittedRequest {
+                    to_date: Some(until),
+                    ..req.clone()
+                },
+            );
+            let closed = |r: &SymbolRun| -> Vec<TradeV1> {
+                r.trades
+                    .iter()
+                    .copied()
+                    .filter(|t| t.return_pct.is_some() && t.exit_date <= until)
+                    .collect()
+            };
+            assert_eq!(
+                closed(&shorter),
+                closed(&full_run),
+                "{pattern_id} closed trades changed at cut {cut}"
+            );
+        }
+    }
+}
+
+/// Phase B4 "Done when" 3: a start date in the middle of a consecutive run of pattern matches
+/// produces NO entry on that date (only one bar before `first_entry_index` is needed to see it).
+#[test]
+fn start_date_in_middle_of_pattern_run_gives_no_entry_on_that_date() {
+    let days = dates(60);
+    let mut bars: Vec<NativeBar> = days
+        .into_iter()
+        .map(|date| bar(date, 100.0, 101.0, 99.0, 100.0))
+        .collect();
+    // Three consecutive large white marubozu candles at indices 40, 41, 42.
+    for i in 40..=42 {
+        let base = 100.0 + (i - 40) as f64 * 10.0;
+        bars[i] = bar(bars[i].date, base, base + 9.0, base, base + 9.0);
+    }
+
+    let mut req_val = request(&["INFY"]);
+    req_val["entry"] = json!({ "kind": "pattern", "id": "candle_marubozu_white_bullish" });
+    req_val["exit"] = Value::Null;
+    req_val["rules"] =
+        json!({ "maxHoldingBars": 1, "costPctPerSide": 0.0, "tradeAmount": 100_000 });
+    let base_req = admitted(req_val);
+    let source = MadeUp::with(&[("INFY", bars.clone())]);
+
+    // Full flags show the run starts on bar 40, not 41 or 42.
+    let full = eval_flags(&base_req.entry, None, &bars, 0);
+    assert_eq!(full.entry[40], Some(true));
+    assert_eq!(full.entry[41], Some(false));
+    assert_eq!(full.entry[42], Some(false));
+
+    // Starting on bar 41 (middle of the run) must produce NO entry on bar 41 or 42.
+    let mid_flags = eval_flags(&base_req.entry, None, &bars, 41);
+    assert_eq!(mid_flags.entry[41], Some(false));
+    assert_eq!(mid_flags.entry[42], Some(false));
+    let mid_run = run(
+        &source,
+        &AdmittedRequest {
+            from_date: Some(bars[41].date),
+            ..base_req.clone()
+        },
+    );
+    assert!(mid_run.trades.is_empty(), "{:?}", mid_run.trades);
+
+    // Starting on bar 40 (start of the run) enters cleanly at bar 41 open.
+    let start_run = run(
+        &source,
+        &AdmittedRequest {
+            from_date: Some(bars[40].date),
+            ..base_req
+        },
+    );
+    assert_eq!(start_run.trades.len(), 1);
+    assert_eq!(start_run.trades[0].signal_date, bars[40].date);
+    assert_eq!(start_run.trades[0].entry_date, bars[41].date);
 }

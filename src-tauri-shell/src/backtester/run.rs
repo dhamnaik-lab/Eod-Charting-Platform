@@ -11,7 +11,7 @@ use super::contract::{
     TradeV1, ADJUSTED_PRICE_LABEL, BUILT_PRICE_LABEL, TOO_FEW_TO_JUDGE,
 };
 use super::figures::{ClosedTrade, Counts, Figures, Rates, Tally};
-use super::flags::flags_for;
+use super::flags::{flags_for, FlagContext};
 use super::simulator::{
     gain_between, has_range, simulate_unless, ExitReason, SimBar, SimFlags, SimResult, SimRules,
     Trade,
@@ -227,7 +227,17 @@ fn test_symbol<S: BacktestSource + ?Sized>(
         ));
     }
 
-    let mut flags = flags_for(&request.entry, request.exit.as_ref(), &bars).map_err(refused)?;
+    let flag_context = FlagContext {
+        exchange: &target.exchange,
+        symbol: &target.symbol,
+        first_entry_index,
+        cancel,
+    };
+    let Some(mut flags) =
+        flags_for(&request.entry, request.exit.as_ref(), &bars, &flag_context).map_err(refused)?
+    else {
+        return Ok(None);
+    };
     if let Some(min_turnover) = request.min_average_turnover {
         result.entries_under_turnover =
             apply_turnover_filter(&bars, &mut flags.entry, first_entry_index, min_turnover);

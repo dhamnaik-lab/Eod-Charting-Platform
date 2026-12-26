@@ -48,8 +48,14 @@ describe('the saved strategies', () => {
     expect(await readStrategies()).toEqual([strategy('a')]);
   });
 
+  it('saves and reloads a pattern entry strategy (phase B4)', async () => {
+    const pat = strategy('p', { entry: { kind: 'pattern', id: 'chart_double_bottom' } });
+    await saveStrategy(pat);
+    expect(await readStrategies()).toEqual([pat]);
+  });
+
   it('leave a damaged one out, and do not lose it when another is saved', async () => {
-    const damaged = [null, { id: 'x' }, { ...strategy('y'), entry: { kind: 'pattern', id: 'z' } }, { ...strategy('w'), stopLossPct: '5' },
+    const damaged = [null, { id: 'x' }, { ...strategy('y'), entry: { kind: 'script', text: 'buy()' } }, { ...strategy('w'), stopLossPct: '5' },
       { ...strategy('v'), entry: { kind: 'signalRule', ruleId: 'own:r1', rule: { ...rule, seriesA: { kind: 'macd' } } } }];
     profile.saved.pluginConfigurations = { 'eod.backtester': { version: 1, strategies: [...damaged, strategy('a')] } };
     expect(await readStrategies()).toEqual([strategy('a')]);

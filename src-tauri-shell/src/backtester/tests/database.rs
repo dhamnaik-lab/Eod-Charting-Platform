@@ -388,3 +388,78 @@ fn backtest_nse_timing_on_marked_copy() {
         end.baselines.as_ref().and_then(|b| b.same_days.as_ref()),
     );
 }
+
+/// Phase B4 "Done when" 5: measure 1 symbol and 100 symbols with a chart pattern on the marked
+/// disposable copy so `MAX_CHART_PATTERN_TARGETS` keeps runs under 30 minutes.
+#[test]
+#[ignore = "timing on a marked disposable copy; set EOD_BACKTEST_TIMING_COPY"]
+fn backtest_b4_chart_pattern_timing_on_marked_copy() {
+    let folder =
+        PathBuf::from(std::env::var("EOD_BACKTEST_TIMING_COPY").expect("EOD_BACKTEST_TIMING_COPY"));
+    assert!(
+        folder.join("DISPOSABLE_SCAN_TIMING_COPY").is_file(),
+        "not a marked copy: {}",
+        folder.display()
+    );
+    let connection = Connection::open(folder.join("market-data.sqlite3")).unwrap();
+    let mut base_val = request(&["RELIANCE"]);
+    base_val["entry"] = json!({ "kind": "pattern", "id": "chart_double_bottom" });
+    base_val["exit"] = Value::Null;
+    base_val["rules"] = json!({ "stopLossPct": 5.0, "targetPct": 10.0, "maxHoldingBars": 20, "costPctPerSide": 0.1, "tradeAmount": 100_000 });
+
+    let mut universe_val = base_val.clone();
+    universe_val["targets"] = json!([]);
+    universe_val["universe"] = json!({ "exchange": "NSE", "seriesIn": ["EQ"] });
+    let universe_req = admitted(universe_val);
+    let all_eq = crate::backtester::ipc::resolve_universe_targets(
+        &connection,
+        universe_req.universe.as_ref().unwrap(),
+    )
+    .expect("enumerate NSE EQ");
+    drop(connection);
+
+    let limits = RunLimits {
+        workers: 4,
+        kept_trades: MAX_KEPT_TRADES,
+    };
+
+    // 1 symbol (RELIANCE, or first available EQ symbol)
+    let one_target = all_eq
+        .iter()
+        .find(|t| t.symbol == "RELIANCE")
+        .cloned()
+        .unwrap_or_else(|| all_eq[0].clone());
+    let mut one_req = admitted(base_val.clone());
+    one_req.targets = vec![one_target.clone()];
+    let (end1, _) = run_symbols(
+        &source(&folder),
+        &one_req,
+        limits,
+        &AtomicBool::new(false),
+        |_| {},
+    );
+
+    // 100 symbols spread across the EQ list
+    let step = (all_eq.len() / 100).max(1);
+    let hundred_targets: Vec<ScanTarget> = all_eq.into_iter().step_by(step).take(100).collect();
+    let mut hundred_req = admitted(base_val);
+    hundred_req.targets = hundred_targets;
+    let (end100, _) = run_symbols(
+        &source(&folder),
+        &hundred_req,
+        limits,
+        &AtomicBool::new(false),
+        |_| {},
+    );
+
+    println!(
+        "TIMING_B4_PATTERN one_symbol={} one_ms={} one_trades={} hundred_count={} hundred_tested={} hundred_ms={} hundred_trades={}",
+        one_target.symbol,
+        end1.duration_ms,
+        end1.trade_count,
+        end100.symbols.requested,
+        end100.symbols.tested,
+        end100.duration_ms,
+        end100.trade_count,
+    );
+}
