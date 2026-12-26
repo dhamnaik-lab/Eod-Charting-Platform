@@ -5,9 +5,12 @@ import { TIME_FRAME_TAB, buildArrangementCharts } from '@/features/charts/chartA
 import type { ChartTimeframe } from '@/engine/types';
 import {
   chartTabTimeframeLabel,
+  chartTimeframeAvailability,
   chartTimeframeTooltip,
   normalizeChartTimeframe,
 } from '@/features/charts/chartTimeFrameMenu';
+import { readFinestStoredTimeFrame } from '@/features/charts/timeframeGate';
+import { getDesktopApi } from '@/platform';
 import { moveRovingFocus, nextRovingIndex } from '@/features/app/rovingFocus';
 import { reopenClosedTab } from '@/features/app/useReopenClosedTabShortcut';
 import { useClosedChartTabsStore } from '@/features/charts/closedChartTabs';
@@ -352,7 +355,16 @@ export function ChartTabs() {
   };
 
   // UX-27: the selected symbol on four time frames, in one new tab.
-  const openTimeFrameTab = () => {
+  const openTimeFrameTab = async () => {
+    // UX-26: a symbol without minute data would only give four daily charts, so no tab is opened.
+    const instrument = activeTab?.instrument;
+    if (!instrument) return;
+    const finest = await readFinestStoredTimeFrame(getDesktopApi(), instrument);
+    const { reason } = chartTimeframeAvailability(TIME_FRAME_TAB.timeframes[0]!, finest, instrument.symbol);
+    if (reason) {
+      useChartStore.getState().addToast(`${reason}.`, 'info', 'Time frame');
+      return;
+    }
     const charts = buildArrangementCharts(activeTab, TIME_FRAME_TAB.timeframes);
     if (charts) openChartGroup({ charts, grid: TIME_FRAME_TAB.grid, links: TIME_FRAME_TAB.links });
   };
@@ -364,7 +376,7 @@ export function ChartTabs() {
       label: TIME_FRAME_TAB.label,
       title: activeTab?.instrument ? TIME_FRAME_TAB.description : 'Open a symbol first',
       disabled: !activeTab?.instrument,
-      run: openTimeFrameTab,
+      run: () => void openTimeFrameTab(),
     },
     { label: 'Reopen Closed Tab', disabled: !canReopenClosedTab, run: reopenClosedTab },
     { label: 'Scanner', separatorBefore: true, run: () => getUiStoreState().openScannerWindow() },

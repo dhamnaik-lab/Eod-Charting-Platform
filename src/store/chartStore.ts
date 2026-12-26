@@ -23,6 +23,9 @@ import {
   createChartInstrumentCompareController,
 } from '@/features/charts/chartInstrumentCompareController';
 import { onIntradayImported } from '@/features/intraday/intradayImportEvents';
+import { useRunningFeedStore } from '@/features/intraday/liveFeedStore';
+import { createFallbackNotice, createTimeframeGate, dailyFallbackMessage } from '@/features/charts/timeframeGate';
+import { isIntradayChartTimeframe } from '@/engine/chartTimeframeKind';
 import { markDailyClosesChanged } from '@/features/watchlists/watchlistCloses';
 import { createIntradayChartView } from '@/features/intraday/intradayChartView';
 import {
@@ -131,6 +134,7 @@ import { getUiPreferences, whenUiPreferencesHydrated } from '@/features/app/uiPr
 import type { ChartTilePreset } from '@/features/charts/chartLayoutPresets';
 import {
   chartsOnScreen,
+  findChartGroup,
   linkedChartIds,
   repairChartGroups,
   withRepairedChartGroups,
@@ -323,6 +327,9 @@ function getChartEventLabel(eventType: ChartMarkerEventType): string {
  */
 let reloadDailyChartData: () => void = () => {};
 
+/** UX-26: one message for the charts of a tab that go back to Daily together. */
+const fallbackNotice = createFallbackNotice();
+
 export const useChartStore = create<ChartStoreState>((rawSet, get, store) => {
   // UX-26: every change of the store goes through the one rule that keeps charts and tabs
   // together, whoever makes it. A change that leaves the list of charts alone passes untouched.
@@ -417,6 +424,21 @@ export const useChartStore = create<ChartStoreState>((rawSet, get, store) => {
       readChartClock(),
       pcUtcOffsetMinutesNow(),
     ),
+    // UX-26: a chart never stays on a time frame its symbol has no data for. This happens when
+    // the symbol of an intraday chart changes, and with a tab copied or saved on such a time
+    // frame. While a feed runs the chart waits instead, because the data is on its way.
+    onNoDataForTimeframe: (tabId) => {
+      const tab = get().chartTabs.find((candidate) => candidate.id === tabId);
+      if (!tab?.instrument || !isIntradayChartTimeframe(tab.timeframe) || useRunningFeedStore.getState().feed) return;
+      const stored = tab.intraday?.finestTimeFrame;
+      const group = findChartGroup(get().chartGroups, tabId);
+      const message = fallbackNotice(
+        group && group.chartIds.length > 1 ? group.id : null,
+        dailyFallbackMessage(tab.instrument.symbol, tab.timeframe, stored === '1t' || stored === '1m' ? stored : null),
+      );
+      set((state) => ({ ...updateActiveTab(state, (current) => applyTimeframeToTab(current, 'D'), tabId) }));
+      if (message) get().addToast(message, 'info', 'Time frame');
+    },
     getShownTabIds: () => new Set(chartsOnScreen(get()).map((tab) => tab.id)),
   });
 
@@ -698,7 +720,7 @@ export const useChartStore = create<ChartStoreState>((rawSet, get, store) => {
   reopenClosedChartTab: chartTabSession.reopenClosedChartTab,
   loadInstrument: chartInstrumentCompare.loadInstrument,
   navigateSymbol: chartInstrumentCompare.navigateSymbol,
-  setTimeframe: (timeframe) =>
+  setTimeframe: (timeframe, keep) =>
     set((state) => {
       // UX-27: with the time frame link of the tab on, every chart of the tab follows, and no
       // chart of another tab.
@@ -706,13 +728,23 @@ export const useChartStore = create<ChartStoreState>((rawSet, get, store) => {
       if (targets.length <= 1) return { ...updateActiveTab(state, (tab) => applyTimeframeToTab(tab, timeframe)) };
       let changed = false;
       const chartTabs = state.chartTabs.map((tab) => {
-        if (!targets.includes(tab.id)) return tab;
+        if (!targets.includes(tab.id) || keep?.has(tab.id)) return tab;
         const next = applyTimeframeToTab(tab, timeframe);
         if (next !== tab) changed = true;
         return next;
       });
       return changed ? { chartTabs } : {};
     }),
+  requestTimeframe: createTimeframeGate({
+    getApi,
+    getState: get,
+    getLinkedCharts: () => {
+      const { activeChartTabId, chartGroups, chartTabs } = get();
+      const linked = linkedChartIds(chartGroups, activeChartTabId, 'timeframe');
+      return chartTabs.filter((tab) => tab.id !== activeChartTabId && linked.includes(tab.id));
+    },
+    setTimeframe: (timeframe, keep) => get().setTimeframe(timeframe, keep),
+  }),
   ensureIntradayBars: chartIntraday.ensureIntradayBars,
   ensureIntradayDailyCloses: chartIntraday.ensureIntradayDailyCloses,
   loadOlderIntradayBars: chartIntraday.loadOlderIntradayBars,

@@ -57,7 +57,7 @@ describe('UX-27 the time frame tab in the menu beside +', () => {
       label: TIME_FRAME_TAB.label,
       title: activeTab?.instrument ? TIME_FRAME_TAB.description : 'Open a symbol first',
       disabled: !activeTab?.instrument,
-      run: openTimeFrameTab,
+      run: () => void openTimeFrameTab(),
     },`);
     // It stands with the ways of opening a chart, before Reopen Closed Tab.
     expect(tabs.indexOf('label: TIME_FRAME_TAB.label')).toBeGreaterThan(tabs.indexOf("label: 'Blank Chart'"));
@@ -69,14 +69,11 @@ describe('UX-27 the time frame tab in the menu beside +', () => {
     if (charts) openChartGroup({ charts, grid: TIME_FRAME_TAB.grid, links: TIME_FRAME_TAB.links });`);
   });
 
-  it('leaves a symbol without minute data to the present notice, which offers the daily chart for that chart alone', () => {
-    // Each of the four charts is an intraday chart like any other, so the notice of UX-23 shows on it.
-    expect(source('src/components/FeedbackStates.tsx')).toContain('Show daily chart');
-    expect(source('src/components/ChartCanvas.tsx')).toContain(`                  onShowDaily: () => {
-                    if (tabId && tabId !== useChartStore.getState().activeChartTabId) activateChartTab(tabId);
-                    setTimeframe('D');
-                  },`);
-    // The time frame link of the tab is off, so only the chart that was clicked goes to daily.
+  it('is not opened for a symbol without minute data (UX-26): a message says why', () => {
+    const open = tabs.slice(tabs.indexOf('const openTimeFrameTab = async'), tabs.indexOf('const newTabMenuItems'));
+    expect(open).toContain('chartTimeframeAvailability(TIME_FRAME_TAB.timeframes[0]!, finest, instrument.symbol)');
+    expect(open.indexOf('return;\n    }')).toBeLessThan(open.indexOf('openChartGroup('));
+    // The time frame link of the tab is off, so its charts keep their four time frames.
     expect(source('src/features/charts/chartArrangement.ts')).toContain('links: { symbol: true, crosshair: true } as const,');
   });
 });

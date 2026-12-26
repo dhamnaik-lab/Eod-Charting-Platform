@@ -500,6 +500,11 @@ interface IntradayControllerDeps {
   getView?: (exchange: string) => IntradayChartView;
   /** Resolves once the settings `getView` reads are the open database's. */
   whenViewReady?: () => Promise<void>;
+  /**
+   * UX-26: the first read of a chart found that its symbol has no data fine enough for the time
+   * frame, so an import would be needed to fill it. The store then shows the daily chart.
+   */
+  onNoDataForTimeframe?: (tabId: string) => void;
   /** UX-26: the ids of the charts on screen. Every chart counts as on screen when absent. */
   getShownTabIds?: () => ReadonlySet<string>;
 }
@@ -562,6 +567,7 @@ export function createChartIntradayController(deps: IntradayControllerDeps) {
         if (mode === 'older' && current.intraday?.nextBefore !== before) return current;
         return applyIntradayPageToTab(current, key, page, mode);
       });
+      if (mode === 'first' && intradayChartNeedsImport(findTab(tabId))) deps.onNoDataForTimeframe?.(tabId);
     } catch (error) {
       if (startedIn !== generation) return;
       updateTab(tabId, (current) => applyIntradayErrorToTab(current, key, intradayReadErrorText(error)));

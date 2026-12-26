@@ -264,8 +264,17 @@ export interface ChartStoreState {
     options?: { forceReload?: boolean; preserveViewport?: boolean },
   ) => Promise<void>;
   navigateSymbol: (direction: 'next' | 'prev') => void;
-  /** Sets the time frame of the selected chart. UX-27: of every chart of its tab when the tab links the time frame. */
-  setTimeframe: (timeframe: Timeframe) => void;
+  /**
+   * Sets the time frame of the selected chart without asking. For the app's own steps. UX-27: of
+   * every chart of its tab when the tab links the time frame, but for those in `keep`.
+   */
+  setTimeframe: (timeframe: Timeframe, keep?: ReadonlySet<string>) => void;
+  /**
+   * UX-26: the time frame a person chose. It is applied only when the symbol has data fine enough
+   * for it; otherwise nothing happens. Resolves to whether the chart changed. UX-27: a linked chart
+   * of the tab whose own symbol lacks the data keeps its time frame.
+   */
+  requestTimeframe: (timeframe: Timeframe) => Promise<boolean>;
   /** IEOD-01 I6: loads the newest intraday bars of a tab when it shows an intraday time frame and holds none. */
   ensureIntradayBars: (tabId: string) => Promise<void>;
   /** UX-01: puts the previous trading day's close on a tab's intraday bars. */

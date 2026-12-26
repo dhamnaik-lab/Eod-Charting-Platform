@@ -86,20 +86,10 @@ describe('UX-23 the + button', () => {
     expect(state.activeChartTabId).toBe(created.id);
   });
 
-  it('offers the daily chart on an intraday chart without data, beside Import data', () => {
+  it('no longer needs a Show daily chart button: UX-26 never leaves a chart on a time frame without data', () => {
     const noop = () => undefined;
-    const both = renderToStaticMarkup(createElement(IntradayChartNotice, {
-      text: 'ABC has no intraday data.', onImport: noop, onShowDaily: noop,
-    }));
-    expect(both.indexOf('Import data')).toBeGreaterThan(-1);
-    expect(both.indexOf('Show daily chart')).toBeGreaterThan(both.indexOf('Import data'));
-    expect(both.match(/pointer-events:auto/g)).toHaveLength(2);
-    expect(renderToStaticMarkup(createElement(IntradayChartNotice, { text: 'Loading...' }))).not.toContain('Show daily chart');
-
-    const canvas = source('src/components/ChartCanvas.tsx');
-    expect(canvas).toContain(`                  onShowDaily: () => {
-                    if (tabId && tabId !== useChartStore.getState().activeChartTabId) activateChartTab(tabId);
-                    setTimeframe('D');
-                  },`);
+    const notice = renderToStaticMarkup(createElement(IntradayChartNotice, { text: 'ABC has no intraday data.', onImport: noop }));
+    expect(notice).not.toContain('Show daily chart');
+    expect(source('src/components/ChartCanvas.tsx')).not.toContain('onShowDaily');
   });
 });

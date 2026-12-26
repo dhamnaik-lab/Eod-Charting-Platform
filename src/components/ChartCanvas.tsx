@@ -9,7 +9,7 @@ import {
   findCrosshairBarIndex,
 } from '@/features/charts/drawingTimeframeAnchorService';
 import { alertRefusalOnTimeframe } from '@/features/charts/intradayChartToolRules';
-import { intradayChartKey, intradayChartNeedsImport, intradayChartNotice } from '@/features/charts/chartIntradayBarsService';
+import { intradayChartKey, intradayChartNotice } from '@/features/charts/chartIntradayBarsService';
 import { IntradayChartNotesBar } from '@/components/IntradayChartNotes';
 import { ChartEngine, computeChartLayout, PRICE_AXIS_HEADER_HEIGHT, SHARED_AXIS_WIDTH } from '@/engine/ChartEngine';
 import {
@@ -316,7 +316,10 @@ export function ChartCanvas({
   const showLeftAxis = chartTab?.showLeftAxis ?? false;
   const futureMarginMode = chartTab?.futureMarginMode ?? 'normal';
   const timeframe = chartTab?.timeframe ?? 'D';
-  const setTimeframe = useChartStore((state) => state.setTimeframe);
+  // UX-26: a time frame typed or chosen by a key is ignored when the symbol has no data for it.
+  const requestTimeframe = useChartStore((state) => state.requestTimeframe);
+  const setTimeframe = useCallback((timeframe: Parameters<typeof requestTimeframe>[0]) => {
+    void requestTimeframe(timeframe); }, [requestTimeframe]);
   const updateIndicator = useChartStore((state) => state.updateIndicator);
   const removeIndicator = useChartStore((state) => state.removeIndicator);
   const navigateSymbol = useChartStore((state) => state.navigateSymbol);
@@ -2306,16 +2309,6 @@ export function ChartCanvas({
         {intradayNotice ? (
           <IntradayChartNotice
             text={intradayNotice}
-            {...(intradayChartNeedsImport(chartTab)
-              ? {
-                  onImport: () => runAppCommand('menu:importData'),
-                  // UX-23: the time frame belongs to the chart shown, so this chart is selected first.
-                  onShowDaily: () => {
-                    if (tabId && tabId !== useChartStore.getState().activeChartTabId) activateChartTab(tabId);
-                    setTimeframe('D');
-                  },
-                }
-              : {})}
           />
         ) : null}
         {intradayNotesKey !== null && instrument ? (

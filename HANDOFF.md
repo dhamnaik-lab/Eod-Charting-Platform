@@ -1,3 +1,23 @@
+## Several charts in one tab is merged and tested; the time frame rule is joined with it — 27 December 2026 IST
+
+- **Resume point:** `main @ a7f4804d` holds [#409](https://github.com/dhamnaik-lab/Eod-Charting-Platform/pull/409), [#410](https://github.com/dhamnaik-lab/Eod-Charting-Platform/pull/410), [#412](https://github.com/dhamnaik-lab/Eod-Charting-Platform/pull/412), [#413](https://github.com/dhamnaik-lab/Eod-Charting-Platform/pull/413) and [#414](https://github.com/dhamnaik-lab/Eod-Charting-Platform/pull/414). It has the same files as the tested build `20261227.014421`. The sections below were written before the merge; where they say "not merged" or "not tested", this section replaces them.
+- **Test in the application:** passed; see the [results](docs/changes/2026-12-27_IST_MULTI_CHART_APP_TEST_RESULTS.md), which also list what was not tested.
+- **[#411](https://github.com/dhamnaik-lab/Eod-Charting-Platform/pull/411), a time frame works only when the symbol has the data:** joined with `main` on its own branch `claude/time-frame-by-symbol-ux-26`. Not merged, not built, not tested in the application. New where it meets the tabs: a linked time frame leaves a chart alone whose own symbol lacks the data, "1m, 5m, 15m, 1h" is not opened for a symbol without minute data, and a tab of several charts gives one message when charts go back to Daily. See "Joined with several charts in one tab" in the [change record](docs/changes/2026-12-26_IST_TIME_FRAME_BY_SYMBOL_UX_26.md).
+- **Checks of the join:** renderer typecheck PASS; whole renderer suite 5,012 passed, 1 skipped. No Rust changed by it.
+- **Affected paths of the join:** `src/features/charts/timeframeGate.ts`, `src/store/chartStore.ts`, `src/store/chartStoreTypes.ts`, `src/components/ChartTabs.tsx`, a comment in `src/features/charts/chartArrangement.ts`, and two test files.
+- **Backup (in the worktree `new-session-f4aa29`, `backups/`):** `pre_opencode_changes_20261227_023544_join-411`.
+- **Remaining:** the owner's rebuild from the branch of #411, the checks in its change record, and the merge on the owner's word. Then two older faults: the line of a linked crosshair that stays, and the import window that stays busy for about 75 seconds. The help inside the application does not name the new tab features yet.
+
+## A time frame works only when the symbol has the data (UX-26) — 26 December 2026 IST
+
+- **Resume point:** the branch `claude/time-frame-by-symbol-ux-26`, from `claude/small-fixes-ux-21-24 @ a673d744`, in one draft pull request, not merged and not built when this was written. Full details: [change record](docs/changes/2026-12-26_IST_TIME_FRAME_BY_SYMBOL_UX_26.md).
+- **Owner's rule (26 December 2026):** a time frame works only if that symbol has data fine enough for it; otherwise the click does nothing, as in AmiBroker. By symbol, not by database.
+- **Built:** one gate, `requestTimeframe`, in front of every way of choosing a time frame (header buttons, menu, typed, keys, Ctrl+K, application menu); header buttons dimmed with the reason; a chart whose symbol lacks the data goes back to Daily with a message, except while a feed runs; the "Import data" and "Show daily chart" buttons are gone from the empty intraday chart.
+- **Affected paths:** new `src/features/charts/timeframeGate.ts` and its test; changes in `src/store/chartStore.ts`, `src/store/chartStoreTypes.ts`, `src/features/charts/chartIntradayBarsService.ts`, `src/features/app/menuCommandRouter.ts`, and `src/components/` (`ChartHeader.tsx`, `ChartCanvas.tsx`, `CommandPalette.tsx`, `FeedbackStates.tsx`). Two existing tests were changed for the new rule; the change record names them.
+- **Checks:** on the owner's PC, in the worktree: renderer typecheck PASS; whole renderer suite 4,730 passed, 1 skipped. No Rust changed.
+- **Backups (in the worktree, `backups/`):** `pre_opencode_changes_20261226_201501_ux26_time_frame_by_symbol` and `pre_opencode_changes_20261226_201959_ux26_time_frame_by_symbol_tests`.
+- **Remaining:** the merge of the small fixes first; the owner's rebuild and the seven checks in the application of the change record; then the merge on the owner's word. The branch of step 1 (`claude/multi-chart-step1-ux-25`) does not hold this change.
+
 ## Several charts in one tab: where all of it stands — 26 December 2026 IST, 23:15
 
 Read this section first. The four sections below it give each step.

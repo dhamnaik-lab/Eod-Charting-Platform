@@ -1,17 +1,13 @@
-## Several charts in one tab — 26 December 2026 IST
+## Several charts in one tab, and the time frame rule — 27 December 2026 IST
 
-- **Completed:**
-  - Step 1 of 4, the foundation (UX-25), on the branch `claude/multi-chart-step1-ux-25` in one draft pull request. It stands on the small fixes UX-21 to UX-24. See the [change record](docs/changes/2026-12-26_IST_MULTI_CHART_STEP1_FOUNDATION_UX_25.md).
-  - Step 2 of 4, tabs hold charts (UX-26), on the branch `claude/multi-chart-step2-ux-26` in one draft pull request. It stands on step 1. A tab holds 1 to 6 charts with its own grid; "Back to My Arrangement" is gone. See the [change record](docs/changes/2026-12-26_IST_MULTI_CHART_STEP2_TABS_HOLD_CHARTS_UX_26.md).
-  - Step 3 of 4, links and the time frame tab (UX-27), on the branch `claude/multi-chart-step3-ux-27` in one draft pull request. It stands on step 2. Each tab has its own links Symbol, Time frame and Crosshair; the menu beside + opens a symbol on 1m, 5m, 15m and 1h. See the [change record](docs/changes/2026-12-26_IST_MULTI_CHART_STEP3_LINKS_UX_27.md).
-  - Step 4 of 4, up to 10 charts and a watchlist as one tab (UX-28), on the branch `claude/multi-chart-step4-ux-28` in one draft pull request. It stands on step 3 and holds all four steps. See the [change record](docs/changes/2026-12-26_IST_MULTI_CHART_STEP4_TEN_CHARTS_UX_28.md).
-- **Pull requests:** #409 small fixes, #410 step 1, #412 step 2, #413 step 3, #414 step 4. All are drafts, none is merged, and every GitHub check passed on each. The first section of `HANDOFF.md` says where all of it stands.
-- **Running:** nothing.
+- **Completed:** steps 1 to 4 of several charts in one tab (UX-25 to UX-28) and the small fixes (UX-21 to UX-24): merged as #409, #410, #412, #413 and #414, `main @ a7f4804d`, and [tested in the application](docs/changes/2026-12-27_IST_MULTI_CHART_APP_TEST_RESULTS.md), build `20261227.014421`.
+- **Running:** #411, a time frame works only when the symbol has the data. It is joined with `main` on its branch `claude/time-frame-by-symbol-ux-26`; the renderer tests pass. See the [change record](docs/changes/2026-12-26_IST_TIME_FRAME_BY_SYMBOL_UX_26.md).
 - **Next:**
-  1. The owner's rebuild from `claude/multi-chart-step4-ux-28` and the checks in the application that the four change records list, with the speed measured as the record of step 4 says.
-  2. The merges in order, each on the owner's word: #409, #410, #412, #413, #414.
-  3. The pull request "A time frame works only when the symbol has the data" is joined with this stack by hand; both change how a time frame is set in `chartStore.ts`, and `ChartCanvas.tsx`, `CommandPalette.tsx`, `menuCommandRouter.ts` and `chartIntradayBarsService.ts`.
-  4. The scalping tab comes after the live broker work.
+  1. The owner's rebuild from that branch and the checks of its change record, then the merge on the owner's word.
+  2. The line of a linked crosshair that stays when the pointer leaves the chart.
+  3. The import window that stays busy for about 75 seconds after one row.
+  4. The help inside the application: tabs with several charts, the links, F2 to rename a tab, "Open as one tab".
+  5. The scalping tab comes after the live broker work.
 
 ## Four small fixes, UX-21 to UX-24 — 26 December 2026 IST
 

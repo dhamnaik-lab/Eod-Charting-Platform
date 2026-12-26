@@ -43,7 +43,7 @@ export const CHART_ARRANGEMENTS: readonly ChartArrangement[] = [
 /**
  * UX-27: the time frame tab of the menu beside +: the selected symbol on four time frames, in a
  * new 2 x 2 tab with the symbol and the crosshair linked. Its charts start without drawings and
- * indicators. A symbol without minute data shows the notice of an empty intraday chart on each.
+ * indicators. UX-26: it is not opened for a symbol without minute data; a message says why.
  */
 export const TIME_FRAME_TAB = {
   label: '1m, 5m, 15m, 1h',
