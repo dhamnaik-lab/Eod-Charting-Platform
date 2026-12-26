@@ -1,113 +1,69 @@
-// Applies the Daily and Intraday arrangements (UX-07) and goes back to the
-// person's own one. What it was is kept on this PC until they go back.
+// Applies the Daily and Intraday arrangements (UX-07).
+//
+// UX-26: an arrangement opens one new tab with its charts. It rearranges
+// nothing and leaves the time frame buttons alone, so there is no way back to
+// keep: closing the new tab is the way back.
 // Takes a structural handle, which the chart store satisfies, to avoid a store
 // import cycle.
 
 import type { ChartTimeframe } from '@/engine/types';
 import {
   CHART_ARRANGEMENTS,
-  arrangeChartTabs,
-  restoreChartTabs,
+  buildArrangementCharts,
   type ChartArrangementId,
 } from '@/features/charts/chartArrangement';
-import { normalizeTilePreset, type ChartTilePreset } from '@/features/charts/chartLayoutPresets';
 import { readChartTimeframePreferences, writeChartTimeframePreferences } from '@/features/charts/chartTimeFrameMenu';
+import type { ChartGroupGrid } from '@/features/workspace/chartGroups';
 import type { ChartTabState } from '@/store/chartStoreTypes';
-import { getUiPreferences, setUiPreferences } from './uiPreferences';
 
 export interface ChartArrangementHandle {
   chartTabs: ChartTabState[];
   activeChartTabId: string;
-  workspaceLayoutMode: string;
-  arrangeCharts(next: { chartTabs: ChartTabState[]; activeChartTabId: string; layoutMode: 'single' | 'tile' }): void;
+  openChartGroup(next: { charts: ChartTabState[]; grid: ChartGroupGrid; title?: string }): void;
   addToast(message: string, type?: 'info' | 'success' | 'warning' | 'error', title?: string): void;
 }
 
+/**
+ * Where an arrangement kept the person's own one before UX-26, so that "Back to My Arrangement"
+ * could bring it back. Only read once more, by `restoreKeptArrangementButtons`.
+ */
 export const OWN_ARRANGEMENT_KEY = 'eod-chart.own-arrangement.v1';
 
-interface OwnArrangement {
-  tabIds: string[];
-  activeChartTabId: string;
-  addedTabIds: string[];
-  layoutMode: 'single' | 'tile';
-  tilePreset: ChartTilePreset;
-  buttons: ChartTimeframe[];
-}
-
 export function hasArrangementHandle(value: object): value is ChartArrangementHandle {
-  return typeof (value as Partial<ChartArrangementHandle>).arrangeCharts === 'function';
-}
-
-function texts(value: unknown): string[] {
-  return Array.isArray(value) ? value.filter((item): item is string => typeof item === 'string') : [];
-}
-
-function readOwnArrangement(): OwnArrangement | null {
-  try {
-    const kept = JSON.parse(window.localStorage.getItem(OWN_ARRANGEMENT_KEY) ?? 'null') as Record<string, unknown> | null;
-    if (!kept || typeof kept !== 'object') return null;
-    return {
-      tabIds: texts(kept.tabIds),
-      activeChartTabId: typeof kept.activeChartTabId === 'string' ? kept.activeChartTabId : '',
-      addedTabIds: texts(kept.addedTabIds),
-      layoutMode: kept.layoutMode === 'tile' ? 'tile' : 'single',
-      tilePreset: normalizeTilePreset(kept.tilePreset),
-      // Checked again when they are written.
-      buttons: texts(kept.buttons) as ChartTimeframe[],
-    };
-  } catch {
-    return null;
-  }
-}
-
-function keepOwnArrangement(own: OwnArrangement | null): void {
-  try {
-    if (own) window.localStorage.setItem(OWN_ARRANGEMENT_KEY, JSON.stringify(own));
-    else window.localStorage.removeItem(OWN_ARRANGEMENT_KEY);
-  } catch {
-    // Without storage the arrangement still applies; only the way back is not kept.
-  }
-}
-
-function showButtons(favorites: ChartTimeframe[]): void {
-  writeChartTimeframePreferences({ ...readChartTimeframePreferences(), favorites });
+  return typeof (value as Partial<ChartArrangementHandle>).openChartGroup === 'function';
 }
 
 export function applyChartArrangement(handle: ChartArrangementHandle, id: ChartArrangementId): void {
   const arrangement = CHART_ARRANGEMENTS.find((item) => item.id === id)!;
-  const arranged = arrangeChartTabs(handle.chartTabs, handle.activeChartTabId, arrangement.timeframes);
-  if (!arranged) {
+  const shown = handle.chartTabs.find((tab) => tab.id === handle.activeChartTabId);
+  const charts = buildArrangementCharts(shown, arrangement.timeframes);
+  if (!charts) {
     handle.addToast('Open a symbol first. The arrangement then shows its charts.', 'info', 'Arrangement');
     return;
   }
-  // From one arrangement to the other, the way back still leads to the person's own.
-  const own = readOwnArrangement();
-  keepOwnArrangement(own
-    ? { ...own, addedTabIds: [...own.addedTabIds, ...arranged.addedTabIds] }
-    : {
-        tabIds: handle.chartTabs.map((tab) => tab.id),
-        activeChartTabId: handle.activeChartTabId,
-        addedTabIds: arranged.addedTabIds,
-        layoutMode: handle.workspaceLayoutMode === 'single' ? 'single' : 'tile',
-        tilePreset: getUiPreferences().tilePreset,
-        buttons: readChartTimeframePreferences().favorites,
-      });
-  if (arrangement.tilePreset) void setUiPreferences({ tilePreset: arrangement.tilePreset });
-  showButtons([...arrangement.buttons]);
-  handle.arrangeCharts({
-    chartTabs: arranged.chartTabs,
-    activeChartTabId: arranged.activeChartTabId,
-    layoutMode: arrangement.tilePreset ? 'tile' : 'single',
-  });
+  handle.openChartGroup({ charts, grid: arrangement.tilePreset ?? 'single' });
 }
 
-/** False when there is nothing to go back to. */
-export function restoreOwnArrangement(handle: ChartArrangementHandle): boolean {
-  const own = readOwnArrangement();
-  if (!own) return false;
-  void setUiPreferences({ tilePreset: own.tilePreset });
-  showButtons(own.buttons);
-  handle.arrangeCharts({ ...restoreChartTabs(handle.chartTabs, handle.activeChartTabId, own), layoutMode: own.layoutMode });
-  keepOwnArrangement(null);
-  return true;
+/**
+ * UX-26: an arrangement used to change the time frame buttons, and "Back to My Arrangement"
+ * brought them back. That command is gone. When an arrangement was still applied at the last
+ * close, its kept buttons are put back here, once, and the kept arrangement is deleted. The open
+ * charts stay as they are. True when buttons were put back.
+ */
+export function restoreKeptArrangementButtons(): boolean {
+  try {
+    const raw = window.localStorage.getItem(OWN_ARRANGEMENT_KEY);
+    if (raw === null) return false;
+    window.localStorage.removeItem(OWN_ARRANGEMENT_KEY);
+    const kept = JSON.parse(raw) as { buttons?: unknown } | null;
+    const buttons = Array.isArray(kept?.buttons)
+      ? kept.buttons.filter((item): item is string => typeof item === 'string')
+      : [];
+    if (buttons.length === 0) return false;
+    // The buttons are checked again when they are written.
+    writeChartTimeframePreferences({ ...readChartTimeframePreferences(), favorites: buttons as ChartTimeframe[] });
+    return true;
+  } catch {
+    return false;
+  }
 }

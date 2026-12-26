@@ -6,8 +6,11 @@ import { pluginHost } from '@/plugins/registry';
 import { getDesktopApi, onPluginEvent, syncPluginMenus } from '@/platform';
 import type { PluginEnabledMap } from '@/plugins/types';
 import { TileHeader } from '@/components/TileHeader';
+import { ChartGroupBar } from '@/components/ChartGroupBar';
 import { seedFirstRunChartTimeframes } from '@/features/charts/chartTimeFrameMenu';
-import { getChartsOnScreen, getPresetTileGeometry } from '@/features/charts/chartLayoutPresets';
+import { getPresetTileGeometry } from '@/features/charts/chartLayoutPresets';
+import { chartsOnScreen, findChartGroup } from '@/features/workspace/chartGroups';
+import { restoreKeptArrangementButtons } from '@/features/app/chartArrangementActions';
 import { getUiPreferences, setUiPreferences, useUiPreference, whenUiPreferencesHydrated } from '@/features/app/uiPreferences';
 import {
   WHATS_NEW_RELEASE_ID,
@@ -161,9 +164,9 @@ export default function RootApp() {
   const settingsDialogOpen = useUiStore((state) => state.settingsDialogOpen);
   const binaryEodParityOpen = useUiStore((state) => state.binaryEodParityOpen);
   const chartTabs = useChartStore((state) => state.chartTabs);
+  const chartGroups = useChartStore((state) => state.chartGroups);
   const activeChartTabId = useChartStore((state) => state.activeChartTabId);
   const activateChartTab = useChartStore((state) => state.activateChartTab);
-  const workspaceLayoutMode = useChartStore((state) => state.workspaceLayoutMode);
   const maximizedChartTabId = useChartStore((state) => state.maximizedChartTabId);
   const isLoadingBars = useChartStore((state) => state.isLoadingBars);
   const sidebarWidth = useWorkspaceStore((state) => state.sidebarWidth);
@@ -179,17 +182,23 @@ export default function RootApp() {
   const activeTab = getActiveChartTab(chartTabs, activeChartTabId);
   const tileContainerRef = useRef<HTMLDivElement>(null);
   const [tileContainerWidth, setTileContainerWidth] = useState(1200);
-  const tilePreset = useUiPreference('tilePreset');
-  // UX-25: the same rule that the loaders use, so every chart drawn here has its bars read.
-  const tileTabs = getChartsOnScreen({
-    chartTabs, activeChartTabId, layoutMode: 'tile', maximizedChartTabId: null, tilePreset,
-  });
-  const tileGeometry = getPresetTileGeometry(tilePreset, tileTabs.length, tileContainerWidth);
-  const showTiled = workspaceLayoutMode !== 'single' && maximizedChartTabId === null;
+  // UX-26: the screen shows the tab of the selected chart: every chart of it, in the grid of the
+  // tab. It is the same rule that the loaders use, so every chart drawn here has its bars read.
+  const activeGroup = findChartGroup(chartGroups, activeTab?.id);
+  const tileTabs = chartsOnScreen({ chartTabs, chartGroups, activeChartTabId, maximizedChartTabId: null });
+  const tileGrid = !activeGroup || activeGroup.grid === 'single' ? 'auto' : activeGroup.grid;
+  const tileGeometry = getPresetTileGeometry(tileGrid, tileTabs.length, tileContainerWidth);
+  const severalCharts = tileTabs.length > 1;
+  const showTiled = severalCharts && maximizedChartTabId === null;
   const uiDensity = useUiPreference('uiDensity');
   useChartHistoryShortcuts();
   useReopenClosedTabShortcut();
   useEffect(() => startDrawingAlertLinks(), []);
+  // UX-26: an arrangement no longer changes the time frame buttons. Buttons that an older
+  // version kept for "Back to My Arrangement" are put back once.
+  useEffect(() => {
+    restoreKeptArrangementButtons();
+  }, []);
 
   useEffect(() => {
     applyUiDensityToElement(document.documentElement, uiDensity);
@@ -491,6 +500,7 @@ export default function RootApp() {
           <div style={chartWorkspaceShellStyle}>
             <div style={chartContentRowStyle}>
               <div ref={tileContainerRef} style={chartContentColumnStyle}>
+                {severalCharts && activeGroup ? <ChartGroupBar group={activeGroup} /> : null}
                 {showTiled ? (
                   <div style={getTileGridStyle(tileGeometry.columns, tileGeometry.minRowHeight)}>
                     {tileTabs.map((tab, index) => {

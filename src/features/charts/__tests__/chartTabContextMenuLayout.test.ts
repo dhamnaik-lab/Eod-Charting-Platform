@@ -26,7 +26,8 @@ describe('chart tab context menu layout', () => {
     expect(source).toContain('width: 22,\n  height: 22,');
     expect(source).toContain('gap: 6,\n    minWidth: 90,');
     expect(source).toContain("padding: '0 8px',\n    background: active");
-    expect(source).toContain('aria-label={`Close chart tab ${tab.title}`}');
+    // UX-26: a tab can hold several charts. A tab of one chart is still named by the title of its chart.
+    expect(source).toContain('aria-label={`Close chart tab ${group.chartIds.length === 1 && !group.title ? chartsOfGroup(group)[0]?.title ?? entry.label : entry.label}`}');
     expect(source).toContain('aria-label="New chart tab"');
   });
 });

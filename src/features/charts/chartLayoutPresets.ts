@@ -1,7 +1,10 @@
 /**
- * Smooth UI Phase 2 D1: one-click layout presets. Renderer-only: the persisted workspace layout
- * mode stays `single | tile`; the fixed tile arrangement is a UI preference (`tilePreset` in the
- * `eod.ui` bag) layered over the existing Auto-Tile view. `auto` keeps the existing behaviour.
+ * Smooth UI Phase 2 D1: one-click layout presets: the grids, and how each lays its charts out.
+ *
+ * UX-26: each tab has its own grid, kept with the tab in the store and in the saved workspace
+ * (`chartGroups.ts`). The `tilePreset` UI preference of the `eod.ui` bag is no longer used for
+ * the screen. It is read once more for a workspace saved without tabs: with `getChartsOnScreen`
+ * it says which of its charts were on screen together, and so become one tab.
  */
 import { getAutoTileGeometry, getVisibleTileTabs, type AutoTileGeometry } from './chartAutoTileLayout';
 
@@ -83,8 +86,9 @@ export interface ChartsOnScreenInput<T extends { id: string }> {
 }
 
 /**
- * UX-25: the one rule for which charts are on screen. The screen draws these charts, and the
- * loaders read the bars of these charts, so a chart in the grid is never left empty.
+ * UX-25: which charts were on screen under one chosen grid for all charts. Since UX-26 the screen
+ * and the loaders use `chartsOnScreen` of `chartGroups.ts`; this rule only works the tabs out for
+ * a workspace saved before the tabs.
  */
 export function getChartsOnScreen<T extends { id: string }>(input: ChartsOnScreenInput<T>): T[] {
   const { chartTabs, activeChartTabId, maximizedChartTabId } = input;

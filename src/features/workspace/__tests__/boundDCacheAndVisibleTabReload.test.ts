@@ -123,9 +123,14 @@ describe('Bound D1 (AUD-E-08): visible-tab-only reload on same-database change',
     } as unknown as ChartStoreState;
     expect(getVisibleHydratableChartTabIds(singleState)).toEqual(['tab-2']);
 
+    // UX-26: charts are on screen together when they stand in one tab. The seventh chart has a tab of its own.
     const tileState = {
       ...singleState,
       workspaceLayoutMode: 'tile',
+      chartGroups: [{
+        id: 'tab-1', grid: 'auto', activeChartId: 'tab-2',
+        chartIds: ['tab-1', 'tab-2', 'tab-3', 'tab-4', 'tab-5', 'tab-6'],
+      }],
     } as unknown as ChartStoreState;
     expect(getVisibleHydratableChartTabIds(tileState)).toEqual([
       'tab-1',
@@ -236,6 +241,8 @@ describe('Bound D1 (AUD-E-08): visible-tab-only reload on same-database change',
     let state = {
       snapshot: makeSnapshot('E:\\db\\prod'),
       chartTabs: tabs,
+      // UX-26: the two charts stand in one tab.
+      chartGroups: [{ id: 'tab-1', grid: 'auto', activeChartId: 'tab-1', chartIds: ['tab-1', 'tab-2'] }],
       activeChartTabId: 'tab-1',
       workspaceLayoutMode: 'tile',
       maximizedChartTabId: 'tab-1',
@@ -274,10 +281,16 @@ describe('closing chart tabs loads the chart that is revealed', () => {
     loadedRightsAdjusted: null,
   });
 
-  function setup(chartTabs: ChartTabState[], activeChartTabId: string, workspaceLayoutMode = 'single') {
+  function setup(
+    chartTabs: ChartTabState[],
+    activeChartTabId: string,
+    workspaceLayoutMode = 'single',
+    chartGroups: ChartStoreState['chartGroups'] = [],
+  ) {
     let state = {
       snapshot: makeSnapshot('E:\\db\\prod'),
       chartTabs,
+      chartGroups,
       activeChartTabId,
       workspaceLayoutMode,
       maximizedChartTabId: null,
@@ -331,12 +344,24 @@ describe('closing chart tabs loads the chart that is revealed', () => {
     expect(right.hydrated()).toEqual(['tab-1']);
   });
 
-  it('loads a seventh chart when closing a tile brings it into the grid', async () => {
+  it('loads nothing when one chart of a tab closes, and the tab shown next when the whole tab closes', async () => {
+    // UX-26: every chart of a tab is on screen, so a closed chart brings no other chart into the grid.
     const tabs = [1, 2, 3, 4, 5, 6].map((n) => makeLoadedTab(`tab-${n}`, `S${n}`));
-    const h = setup([...tabs, unloaded('tab-7', 'S7')], 'tab-1', 'tile');
-    h.session.closeChartTab('tab-3');
-    await h.flush();
-    expect(h.hydrated()).toEqual(['tab-7']);
+    const groups = (first: string): ChartStoreState['chartGroups'] => [
+      { id: 'own', grid: 'single', activeChartId: first, chartIds: [first] },
+      { id: 'six', grid: 'auto', activeChartId: 'tab-1', chartIds: tabs.map((tab) => tab.id) },
+    ];
+    const one = setup([unloaded('tab-7', 'S7'), ...tabs], 'tab-1', 'tile', groups('tab-7'));
+    one.session.closeChart('tab-3');
+    await one.flush();
+    expect(one.getState().chartTabs.map((tab) => tab.id)).toEqual(['tab-7', 'tab-1', 'tab-2', 'tab-4', 'tab-5', 'tab-6']);
+    expect(one.hydrated()).toEqual([]);
+
+    const whole = setup([unloaded('tab-7', 'S7'), ...tabs], 'tab-1', 'tile', groups('tab-7'));
+    whole.session.closeChartTab('tab-3');
+    await whole.flush();
+    expect(whole.getState().chartTabs.map((tab) => tab.id)).toEqual(['tab-7']);
+    expect(whole.hydrated()).toEqual(['tab-7']);
   });
 });
 

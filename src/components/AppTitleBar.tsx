@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { getActiveChartTab, useChartStore } from '@/store/chartStore';
+import { findChartGroup } from '@/features/workspace/chartGroups';
 import { useUiStore } from '@/store/uiStore';
 import { pluginHost } from '@/plugins/registry';
 import { getDesktopShellApi } from '@/platform/shell';
@@ -25,7 +26,8 @@ export function AppTitleBar() {
   const includeDividendAdjustments = useChartStore((state) => state.includeDividendAdjustments);
   const includeRightsAdjustments = useChartStore((state) => state.includeRightsAdjustments);
   const workspaceLayoutMode = useChartStore((state) => state.workspaceLayoutMode);
-  const tilePreset = useUiPreference('tilePreset');
+  // UX-26: the grid of the tab shown; each tab has its own.
+  const tilePreset = useChartStore((state) => findChartGroup(state.chartGroups, state.activeChartTabId)?.grid ?? 'single');
   const uiDensity = useUiPreference('uiDensity');
   const chartEventVisibility = useChartStore((state) => state.chartEventVisibility);
 
