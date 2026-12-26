@@ -1,3 +1,13 @@
+## Several charts in one tab — 26 December 2026 IST
+
+- **Completed:** step 1 of 4, the foundation (UX-25), on the branch `claude/multi-chart-step1-ux-25` in one draft pull request. It stands on the small fixes UX-21 to UX-24. See the [change record](docs/changes/2026-12-26_IST_MULTI_CHART_STEP1_FOUNDATION_UX_25.md).
+- **Running:** nothing.
+- **Next:**
+  1. The small fixes are merged first, then step 1, each on the owner's word and after the owner's checks in the application.
+  2. On the owner's word: step 1 tried on a copy of the owner's own layouts.
+  3. Step 2, tabs hold charts: the tab row, adding, closing and moving charts inside a tab, a grid for each tab. Back to My Arrangement goes away there. Not started.
+  4. Step 3, links and the time frame tab. Step 4, bigger grids and the watchlist tab. The scalping tab comes after the live broker work.
+
 ## Four small fixes, UX-21 to UX-24 — 26 December 2026 IST
 
 - **Completed:** the code and the renderer tests of UX-21 (a closed tab comes back), UX-22 (the date of an old watchlist price), UX-23 (+ copies the chart shown) and UX-24 (a scan cancelled during scoring says so), on the branch `claude/small-fixes-ux-21-24` in one draft pull request. See the [change record](docs/changes/2026-12-26_IST_SMALL_FIXES_UX_21_TO_24.md).

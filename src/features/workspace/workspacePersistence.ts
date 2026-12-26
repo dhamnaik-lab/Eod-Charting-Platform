@@ -38,6 +38,9 @@ import { normalizeChartValueLabelSettings } from '@/engine/valueLabelSettings';
 import { normalizeTilePreset, type ChartTilePreset } from '@/features/charts/chartLayoutPresets';
 import { normalizeChartTimeframe } from '@/features/charts/chartTimeFrameMenu';
 import { getDrawingScopeKey, setScopedDrawings } from '@/features/charts/drawingScopeService';
+import { deriveChartGroups, readChartGroups, type PersistedChartGroup } from '@/features/workspace/chartGroups';
+
+export type { PersistedChartGroup } from '@/features/workspace/chartGroups';
 
 export type WorkspaceTimeframe = ChartTimeframe;
 export type WorkspaceLayoutMode = 'single' | 'tile' | 'tile-h' | 'tile-v' | 'tile-grid';
@@ -87,6 +90,8 @@ export interface PersistedChartTab extends PersistedChartContent {
   sheets: PersistedSheet[];
   activeSheetId: string | null;
   layoutMode: WorkspaceLayoutMode;
+  /** UX-25: the group of the chart. Absent in workspaces saved before, and in sheets. */
+  groupId?: string;
 }
 
 export interface PersistedChartWorkspace {
@@ -97,6 +102,8 @@ export interface PersistedChartWorkspace {
   layoutMode?: WorkspaceLayoutMode;
   /** UX-06: the grid of a layout saved by name, such as 2x2. Absent in older ones and in the autosaved workspace. */
   tilePreset?: ChartTilePreset;
+  /** UX-25: which charts belong together. Absent in workspaces saved before. Nothing on screen reads it yet. */
+  chartGroups?: PersistedChartGroup[];
 }
 
 export interface WorkspaceSheetLike {
@@ -141,6 +148,11 @@ export interface WorkspaceStateLike {
   activeChartTabId: string;
   workspaceLayoutMode?: WorkspaceLayoutMode;
   tilePreset?: ChartTilePreset;
+  /**
+   * UX-25: the chosen grid, for a save of the whole workspace. When given, the groups are worked
+   * out and saved. A sheet and a closed tab are saved without it, so they hold no groups.
+   */
+  chartGroupsGrid?: ChartTilePreset;
 }
 
 let droppedWorkspaceItemCount = 0;
@@ -290,12 +302,29 @@ export function serializeWorkspaceState(state: WorkspaceStateLike): PersistedCha
     ? state.activeChartTabId
     : state.chartTabs[0]?.id ?? crypto.randomUUID();
 
+  const layoutMode = state.workspaceLayoutMode ?? state.chartTabs.find((tab) => tab.id === activeChartTabId)?.layoutMode ?? 'single';
+  // The groups are worked out anew at each save. They come last, so the fields before them
+  // stand as they always did.
+  const chartGroups = state.chartGroupsGrid && state.chartTabs.length > 0
+    ? deriveChartGroups({
+        chartTabs: state.chartTabs,
+        activeChartTabId,
+        layoutMode,
+        tilePreset: state.chartGroupsGrid,
+      })
+    : null;
+
   return {
     version: 1,
     activeChartTabId,
-    chartTabs: state.chartTabs.map(serializePersistedChartTab),
-    layoutMode: state.workspaceLayoutMode ?? state.chartTabs.find((tab) => tab.id === activeChartTabId)?.layoutMode ?? 'single',
+    chartTabs: state.chartTabs.map((tab) => {
+      const saved = serializePersistedChartTab(tab);
+      const groupId = chartGroups?.groupIdByChartId.get(tab.id);
+      return groupId ? { ...saved, groupId } : saved;
+    }),
+    layoutMode,
     ...(state.tilePreset ? { tilePreset: state.tilePreset } : {}),
+    ...(chartGroups ? { chartGroups: chartGroups.groups } : {}),
   };
 }
 
@@ -590,6 +619,36 @@ function sanitizePersistedChartTab(value: unknown, index: number): PersistedChar
   };
 }
 
+/**
+ * UX-25: puts the saved groups on the charts that were read. Damaged group data is repaired or
+ * left out; it never costs a chart, a drawing or a sheet. A workspace saved before has no groups,
+ * and reads as it always did.
+ */
+function readPersistedChartGroups(
+  rawGroups: unknown,
+  rawChartTabs: unknown[],
+  chartTabs: PersistedChartTab[],
+): Pick<PersistedChartWorkspace, 'chartTabs' | 'chartGroups'> {
+  try {
+    // The group of a chart is named in its saved text. A chart whose text had no id got a new one.
+    const savedGroupIdByChartId = new Map<string, unknown>();
+    for (const raw of rawChartTabs) {
+      if (isRecord(raw) && typeof raw.id === 'string') savedGroupIdByChartId.set(raw.id, raw.groupId);
+    }
+    const read = readChartGroups(
+      rawGroups,
+      chartTabs.map((tab) => ({ id: tab.id, groupId: savedGroupIdByChartId.get(tab.id) })),
+    );
+    if (!read) return { chartTabs };
+    return {
+      chartTabs: chartTabs.map((tab) => ({ ...tab, groupId: read.groupIdByChartId.get(tab.id) ?? tab.id })),
+      chartGroups: read.groups,
+    };
+  } catch {
+    return { chartTabs };
+  }
+}
+
 export function parsePersistedWorkspace(rawValue: string | null): PersistedChartWorkspace | null {
   if (!rawValue) {
     return null;
@@ -618,7 +677,7 @@ export function parsePersistedWorkspace(rawValue: string | null): PersistedChart
     return {
       version: 1,
       activeChartTabId,
-      chartTabs,
+      ...readPersistedChartGroups(parsed.chartGroups, parsed.chartTabs, chartTabs),
       layoutMode: typeof parsed.layoutMode === 'string' ? normalizeLayoutMode(parsed.layoutMode) : undefined,
       ...(typeof parsed.tilePreset === 'string' ? { tilePreset: normalizeTilePreset(parsed.tilePreset) } : {}),
     };

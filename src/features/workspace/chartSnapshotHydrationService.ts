@@ -2,7 +2,7 @@ import {
   createChartWorkspace,
   shouldHydrateChartTab,
 } from '@/features/charts/chartTabWorkspaceService';
-import { getVisibleTileTabs } from '@/features/charts/chartAutoTileLayout';
+import { getChartsOnScreen, type ChartTilePreset } from '@/features/charts/chartLayoutPresets';
 import { beginChartRequest, invalidateChartRequests } from '@/features/charts/chartLoadGuard';
 import { readLatestChartData } from '@/platform/chartRequestErrors';
 import {
@@ -58,6 +58,10 @@ interface ChartSnapshotHydrationControllerDeps {
   resolveSelectedWatchlistId: (watchlists: Watchlist[], selectedWatchlistId: number | null) => number | null;
   setAutosaveSignature: (signature: string) => void;
   reportLoadError?: (message: string) => void;
+  /** UX-25: the chosen grid. The automatic grid when absent. */
+  getTilePreset?: () => ChartTilePreset;
+  /** UX-25: resolves once the chosen grid was read from the settings. */
+  whenTilePresetReady?: () => Promise<void>;
 }
 
 interface HydrateChartTabDataOptions {
@@ -278,13 +282,20 @@ export function createChartSnapshotHydrationController(
       }
 
       try {
+        // UX-25: the chosen grid decides which charts are read, so it is waited for.
+        // When it cannot be read, the automatic grid is used.
+        let tilePresetRead = true;
         const [persistedWorkspace, defaultPriceMode] = await Promise.all([
           readPersistedWorkspace(),
           readDatabaseDefaultPriceMode(),
+          (deps.whenTilePresetReady?.() ?? Promise.resolve()).catch(() => {
+            tilePresetRead = false;
+          }),
         ]);
         if (hydrationToken !== snapshotHydrationToken) {
           return;
         }
+        const tilePreset: ChartTilePreset = tilePresetRead ? deps.getTilePreset?.() ?? 'auto' : 'auto';
 
         const recoveryNotice = consumeWorkspaceRecoveryNotice();
         if (recoveryNotice) {
@@ -304,16 +315,25 @@ export function createChartSnapshotHydrationController(
           databaseTransitionMessage: null,
         });
         deps.resetChartInteractionUi();
-        deps.setAutosaveSignature(stringifyWorkspaceState({ ...workspace, workspaceLayoutMode: resolveWorkspaceLayoutMode(persistedWorkspace) }));
+        // The same grid as a save uses, so that opening a database alone writes nothing.
+        deps.setAutosaveSignature(stringifyWorkspaceState({
+          ...workspace,
+          workspaceLayoutMode: resolveWorkspaceLayoutMode(persistedWorkspace),
+          chartGroupsGrid: tilePreset,
+        }));
 
         const activeTab = getActiveChartTab(workspace.chartTabs, workspace.activeChartTabId);
-        // Auto-Tile shows up to six tiles at once. Load the other visible tiles after
+        // The grid shows several charts at once. Load the other charts on screen after
         // the active chart, one at a time; hidden tabs still load when selected.
-        const backgroundTileIds = resolveWorkspaceLayoutMode(persistedWorkspace) === 'single'
-          ? []
-          : getVisibleTileTabs(workspace.chartTabs, workspace.activeChartTabId)
-            .filter((tab) => tab.id !== workspace.activeChartTabId && (tab.requestedInstrument ?? tab.instrument))
-            .map((tab) => tab.id);
+        const backgroundTileIds = getChartsOnScreen({
+          chartTabs: workspace.chartTabs,
+          activeChartTabId: workspace.activeChartTabId,
+          layoutMode: resolveWorkspaceLayoutMode(persistedWorkspace),
+          maximizedChartTabId: null,
+          tilePreset,
+        })
+          .filter((tab) => tab.id !== workspace.activeChartTabId && (tab.requestedInstrument ?? tab.instrument))
+          .map((tab) => tab.id);
         if (activeTab?.instrument || backgroundTileIds.length > 0) {
           window.setTimeout(() => {
             if (hydrationToken !== snapshotHydrationToken) return;

@@ -16,7 +16,7 @@ import {
   moveChartTabInList,
   shouldHydrateChartTab,
 } from '@/features/charts/chartTabWorkspaceService';
-import { getVisibleTileTabs } from '@/features/charts/chartAutoTileLayout';
+import { getChartsOnScreen, type ChartTilePreset } from '@/features/charts/chartLayoutPresets';
 import {
   rememberClosedChartTabs,
   restoreClosedChartTabs,
@@ -62,6 +62,8 @@ export interface ChartTabSessionController {
   /** UX-21: brings back the tabs closed last, or those of the given entry. False when there is nothing to bring back. */
   reopenClosedChartTab: (entryId?: string) => boolean;
   loadWorkspaceFromLayout: (layoutData: string) => void;
+  /** UX-25: after a change of grid, reads the charts that the new grid brought on screen. */
+  loadChartsBroughtOnScreenByGrid: (previousTilePreset: ChartTilePreset) => void;
 }
 
 interface ChartTabSessionControllerDeps {
@@ -72,6 +74,8 @@ interface ChartTabSessionControllerDeps {
   onAdjustedModeLoaded?: (adjusted: boolean) => void;
   /** UX-21: tabs with a symbol were closed and can come back. */
   onChartTabsClosed?: (entry: ClosedChartTabsEntry) => void;
+  /** UX-25: the chosen grid. The automatic grid when absent. */
+  getTilePreset?: () => ChartTilePreset;
 }
 
 function updateActiveTab(
@@ -89,33 +93,55 @@ export function createChartTabSessionController(
   deps: ChartTabSessionControllerDeps,
 ): ChartTabSessionController {
   let priceModeHydrationRevision = 0;
+  // UX-25: the charts that wait for their read. One action can ask for the same chart in two
+  // ways, such as a new grid together with a new layout mode; the chart is then read once.
+  const queuedTabIds = new Set<string>();
+
+  const takeUnqueued = (tabIds: readonly string[]): string[] => {
+    const taken = [...new Set(tabIds)].filter((tabId) => !queuedTabIds.has(tabId));
+    taken.forEach((tabId) => queuedTabIds.add(tabId));
+    return taken;
+  };
+
   const queueTabHydration = (tabId: string) => {
+    if (takeUnqueued([tabId]).length === 0) return;
     queueMicrotask(() => {
+      queuedTabIds.delete(tabId);
       void deps.hydrateChartTabData(tabId);
     });
   };
 
   const queueSequentialTabHydration = (tabIds: string[]) => {
+    const taken = takeUnqueued(tabIds);
+    if (taken.length === 0) return;
     queueMicrotask(() => {
       void (async () => {
-        for (const tabId of tabIds) {
-          await deps.hydrateChartTabData(tabId);
+        for (const tabId of taken) {
+          queuedTabIds.delete(tabId);
+          try {
+            await deps.hydrateChartTabData(tabId);
+          } catch {
+            // The read reports its own failure; the charts after it are still read.
+          }
         }
       })();
     });
   };
 
-  const getShownTabs = (state: ChartStoreState): ChartTabState[] => {
-    if (state.workspaceLayoutMode !== 'single' && !state.maximizedChartTabId) {
-      return getVisibleTileTabs(state.chartTabs, state.activeChartTabId);
-    }
-    const shownId = state.maximizedChartTabId ?? state.activeChartTabId;
-    return state.chartTabs.filter((tab) => tab.id === shownId);
-  };
+  const getShownTabs = (
+    state: ChartStoreState,
+    tilePreset: ChartTilePreset = deps.getTilePreset?.() ?? 'auto',
+  ): ChartTabState[] => getChartsOnScreen({
+    chartTabs: state.chartTabs,
+    activeChartTabId: state.activeChartTabId,
+    layoutMode: state.workspaceLayoutMode,
+    maximizedChartTabId: state.maximizedChartTabId,
+    tilePreset,
+  });
 
   /** Closing tabs can reveal a tab that was never loaded or went stale while hidden; load it. */
-  const hydrateRevealedTabs = (before: ChartStoreState) => {
-    const alreadyShown = new Set(getShownTabs(before).map((tab) => tab.id));
+  const hydrateRevealedTabs = (before: ChartStoreState, tilePresetBefore?: ChartTilePreset) => {
+    const alreadyShown = new Set(getShownTabs(before, tilePresetBefore).map((tab) => tab.id));
     const state = deps.getState();
     const revealed = getShownTabs(state)
       .filter((tab) => !alreadyShown.has(tab.id) && shouldHydrateChartTab(
@@ -185,7 +211,7 @@ export function createChartTabSessionController(
       }));
       if (normalizedMode !== 'single') {
         const state = deps.getState();
-        const unhydratedTabIds = getVisibleTileTabs(state.chartTabs, state.activeChartTabId)
+        const unhydratedTabIds = getShownTabs(state)
           .filter(
             (tab) =>
               (tab.requestedInstrument ?? tab.instrument) &&
@@ -279,8 +305,12 @@ export function createChartTabSessionController(
       deps.resetChartInteractionUi();
     },
     moveChartTab: (tabId, toIndex) => {
-      const chartTabs = moveChartTabInList(deps.getState().chartTabs, tabId, toIndex);
-      if (chartTabs) deps.setState({ chartTabs });
+      const current = deps.getState();
+      const chartTabs = moveChartTabInList(current.chartTabs, tabId, toIndex);
+      if (!chartTabs) return;
+      deps.setState({ chartTabs });
+      // UX-25: a move can bring a chart from outside the grid into it.
+      hydrateRevealedTabs(current);
     },
     arrangeCharts: ({ chartTabs, activeChartTabId, layoutMode }) => {
       deps.setState({
@@ -291,9 +321,7 @@ export function createChartTabSessionController(
       });
       deps.resetChartInteractionUi();
       const state = deps.getState();
-      const shown = layoutMode === 'single'
-        ? state.chartTabs.filter((tab) => tab.id === activeChartTabId)
-        : getVisibleTileTabs(state.chartTabs, activeChartTabId);
+      const shown = getShownTabs(state);
       queueSequentialTabHydration(
         shown
           .filter((tab) => shouldHydrateChartTab(tab, state.adjustedMode, state.includeDividendAdjustments, state.includeRightsAdjustments))
@@ -335,10 +363,7 @@ export function createChartTabSessionController(
         deps.setState({ maximizedChartTabId: null });
         const unmaximizedState = deps.getState();
         if (unmaximizedState.workspaceLayoutMode !== 'single') {
-          const staleVisibleTabIds = getVisibleTileTabs(
-            unmaximizedState.chartTabs,
-            unmaximizedState.activeChartTabId,
-          )
+          const staleVisibleTabIds = getShownTabs(unmaximizedState)
             .filter(
               (candidate) =>
                 (candidate.requestedInstrument ?? candidate.instrument) &&
@@ -423,6 +448,10 @@ export function createChartTabSessionController(
       // The bars were not kept. A tab that is not shown reads them when it is selected.
       hydrateRevealedTabs(current);
       return true;
+    },
+    loadChartsBroughtOnScreenByGrid: (previousTilePreset) => {
+      // The state is the same before and after; only the grid differs.
+      hydrateRevealedTabs(deps.getState(), previousTilePreset);
     },
     loadWorkspaceFromLayout: (layoutData) => {
       const persistedWorkspace = parsePersistedWorkspace(layoutData);
