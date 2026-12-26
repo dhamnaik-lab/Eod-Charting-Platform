@@ -70,6 +70,60 @@ fn version_and_symbols() {
         "targets",
         "missing-targets",
     );
+    // Universe runs are admitted without targets; both or neither are refused on `targets`.
+    let mut universe_req = request(&[]);
+    universe_req["universe"] = json!({ "exchange": "nse", "seriesIn": ["eq", "be"] });
+    let admitted_u = admitted(universe_req);
+    assert!(admitted_u.targets.is_empty());
+    let u = admitted_u.universe.unwrap();
+    assert_eq!(u.exchange, "NSE");
+    assert_eq!(u.series_in, ["EQ", "BE"]);
+
+    // Missing `targets` field defaults to empty when `universe` is given.
+    let no_targets_field = json!({
+        "version": 1, "runId": "r-u",
+        "universe": { "exchange": "BSE" },
+        "entry": ema_cross(),
+        "rules": { "costPctPerSide": 0.1, "tradeAmount": 100_000 },
+    });
+    let admitted_bse = admitted(no_targets_field);
+    assert_eq!(admitted_bse.universe.unwrap().exchange, "BSE");
+
+    assert_reason(
+        with(|request| request["universe"] = json!({ "exchange": "NSE" })),
+        "targets",
+        "conflicting-targets",
+    );
+    assert_reason(
+        with(|request| {
+            request["targets"] = json!([]);
+            request["universe"] = json!({ "exchange": "ALL" });
+        }),
+        "universe.exchange",
+        "invalid-exchange",
+    );
+    assert_reason(
+        with(|request| {
+            request["targets"] = json!([]);
+            request["universe"] = json!({ "exchange": "NSE", "seriesIn": ["EQ", "BAD SERIES!"] });
+        }),
+        "universe.seriesIn[1]",
+        "invalid-series",
+    );
+    assert_reason(
+        with(|request| request["filters"] = json!({ "minAverageTurnover": 0 })),
+        "filters.minAverageTurnover",
+        "out-of-range",
+    );
+    assert_reason(
+        with(|request| request["filters"] = json!({ "minAverageTurnover": -500 })),
+        "filters.minAverageTurnover",
+        "out-of-range",
+    );
+    let with_filter = admitted(with(|request| {
+        request["filters"] = json!({ "minAverageTurnover": 1_000_000.0 });
+    }));
+    assert_eq!(with_filter.min_average_turnover, Some(1_000_000.0));
     assert_reason(
         with(|request| {
             request["targets"] = json!([

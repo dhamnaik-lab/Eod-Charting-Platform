@@ -2,11 +2,11 @@ import { describe, expect, it } from 'vitest';
 import type { ChartSignalRule, OverlayIndicator } from '@/engine/types';
 import { formulaConditions, formulaExpression } from '@/features/backtester/strategyFormula';
 import { inPlainWords } from '@/features/backtester/formatBacktest';
-import { buildBacktestRequest, isSameStrategy, newStrategy, parseTypedNumber, type BacktestStrategy } from '@/features/backtester/strategyRequest';
+import { buildBacktestRequest, isSameStrategy, newStrategy, parseTypedNumber, type BacktestRunInput, type BacktestStrategy } from '@/features/backtester/strategyRequest';
 import { compileNativeScannerExpression } from '@/features/scanner/nativeScanAst';
 import { ownIntradayRules } from '@/features/scanner/ownSignalRules';
 
-const run = { runId: 'run', target: { exchange: 'NSE', symbol: 'TCS' }, fromDate: '', toDate: '' };
+const run: BacktestRunInput = { runId: 'run', scope: { kind: 'chart', target: { exchange: 'NSE', symbol: 'TCS' } }, fromDate: '', toDate: '' };
 const rule = { id: 'own:r1', label: 'Close over 100', conditionType: 'crosses_above' as const, seriesA: { kind: 'ohlc' as const, source: 'close' as const }, seriesB: { kind: 'constant' as const, value: 100 } };
 const strategy = (patch: Partial<BacktestStrategy> = {}): BacktestStrategy => ({ ...newStrategy('s1'), entry: { kind: 'signalRule', ruleId: 'own:r1', rule }, ...patch });
 const refusalsOf = (patch: Partial<BacktestStrategy>, ofRun: Partial<typeof run> = {}) =>
@@ -36,13 +36,36 @@ describe('the request of a strategy', () => {
   it('is refused with every reason, each at its field', () => {
     const { request, refusals } = buildBacktestRequest(
       { ...newStrategy('s1'), exit: { kind: 'formula', formula: '', condition: '' }, stopLossPct: 100, targetPct: 0, maxHoldingBars: 1.5, costPctPerSide: null, tradeAmount: Number.NaN },
-      { ...run, target: null, fromDate: '2024-02-01', toDate: '2024-01-01' },
+      { ...run, scope: { kind: 'chart', target: null }, fromDate: '2024-02-01', toDate: '2024-01-01', minAverageTurnover: 0 },
     );
     expect(request).toBeNull();
     expect(refusals.map(({ field }) => field)).toEqual([
-      'entry.rule', 'exit.expression', 'rules.stopLossPct', 'rules.targetPct', 'rules.maxHoldingBars', 'rules.costPctPerSide', 'rules.tradeAmount', 'targets', 'fromDate',
+      'entry.rule', 'exit.expression', 'rules.stopLossPct', 'rules.targetPct', 'rules.maxHoldingBars', 'rules.costPctPerSide', 'rules.tradeAmount', 'filters.minAverageTurnover', 'targets', 'fromDate',
     ]);
     expect(refusals.every(({ message }) => /[a-z].*\.$/.test(message))).toBe(true);
+  });
+
+  it('builds watchlist and exchange universe requests and refuses more than 5,000 watchlist symbols', () => {
+    const exchangeReq = buildBacktestRequest(strategy(), {
+      ...run,
+      scope: { kind: 'exchange', exchange: 'NSE', seriesIn: ['EQ', 'BE'] },
+      minAverageTurnover: 2_500_000,
+    });
+    expect(exchangeReq.refusals).toEqual([]);
+    expect(exchangeReq.request).toMatchObject({
+      universe: { exchange: 'NSE', seriesIn: ['EQ', 'BE'] },
+      filters: { minAverageTurnover: 2_500_000 },
+    });
+    expect(exchangeReq.request?.targets).toBeUndefined();
+
+    const tooMany = Array.from({ length: 5_001 }, (_, i) => ({ exchange: 'NSE', symbol: `S${i}` }));
+    const refused = buildBacktestRequest(strategy(), {
+      ...run,
+      scope: { kind: 'watchlists', watchlistIds: [1], watchlistNames: ['Huge'], targets: tooMany },
+    });
+    expect(refused.request).toBeNull();
+    expect(refused.refusals[0]?.field).toBe('targets');
+    expect(refused.refusals[0]?.message).toContain('5,001');
   });
 
   it('never leaves out a stop that was typed wrong', () => {

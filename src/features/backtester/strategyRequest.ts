@@ -5,6 +5,7 @@
 // changed in the Signals window later. What cannot be sent is refused here with its reason.
 // The engine checks everything again and does not trust this side.
 
+import { MAX_WATCHLIST_TARGETS, type BacktestScope } from './runScope';
 import { formulaExpression } from './strategyFormula';
 import {
   BACKTEST_CONTRACT_VERSION,
@@ -61,9 +62,10 @@ export function isSameStrategy(a: BacktestStrategy, b: BacktestStrategy): boolea
 /** What a run needs beside the strategy. Dates are those of a date field, `YYYY-MM-DD` or empty. */
 export interface BacktestRunInput {
   runId: string;
-  target: BacktestTarget | null;
+  scope: BacktestScope;
   fromDate: string;
   toDate: string;
+  minAverageTurnover?: number | null;
 }
 
 export type BuiltRequest = { request: BacktestRequest; refusals: [] } | { request: null; refusals: BacktestRefusal[] };
@@ -108,18 +110,53 @@ export function buildBacktestRequest(strategy: BacktestStrategy, run: BacktestRu
   const maxHoldingBars = number(strategy.maxHoldingBars, 'rules.maxHoldingBars', (value) => Number.isInteger(value) && value >= 1 && value <= 0xffff_ffff, 'The maximum number of bars must be a whole number, 1 or more.');
   const costPctPerSide = needed(strategy.costPctPerSide, 'rules.costPctPerSide', (value) => value >= 0 && value < 100, 'The cost must be 0% or more, and below 100%.');
   const tradeAmount = needed(strategy.tradeAmount, 'rules.tradeAmount', (value) => value > 0, 'The amount for each trade must be above 0.');
-  if (!run.target) refuse('targets', 'Open the chart of a symbol first.');
+  const minAverageTurnover = number(
+    run.minAverageTurnover ?? null,
+    'filters.minAverageTurnover',
+    (value) => value > 0,
+    'The minimum average turnover must be above 0.',
+  );
+
+  let targets: BacktestTarget[] | undefined;
+  let universe: BacktestRequest['universe'];
+  if (run.scope.kind === 'chart') {
+    if (!run.scope.target) refuse('targets', 'Open the chart of a symbol first.');
+    else targets = [{ exchange: run.scope.target.exchange, symbol: run.scope.target.symbol }];
+  } else if (run.scope.kind === 'watchlists') {
+    if (run.scope.watchlistIds.length === 0) {
+      refuse('targets', 'Choose at least one watchlist.');
+    } else if (run.scope.targets.length === 0) {
+      refuse('targets', 'The chosen watchlists hold no symbols.');
+    } else if (run.scope.targets.length > MAX_WATCHLIST_TARGETS) {
+      refuse(
+        'targets',
+        `The chosen watchlists hold ${run.scope.targets.length.toLocaleString('en-IN')} symbols. At most ${MAX_WATCHLIST_TARGETS.toLocaleString('en-IN')} symbols can be run from watchlists.`,
+      );
+    } else {
+      targets = run.scope.targets.map(({ exchange, symbol }) => ({ exchange, symbol }));
+    }
+  } else {
+    const exchange = run.scope.exchange.trim();
+    if (!exchange) {
+      refuse('universe.exchange', 'Choose an exchange.');
+    } else {
+      const seriesIn = run.scope.seriesIn && run.scope.seriesIn.length > 0 ? [...run.scope.seriesIn] : undefined;
+      universe = { exchange, ...(seriesIn ? { seriesIn } : {}) };
+    }
+  }
+
   const fromDate = date(run.fromDate, 'fromDate');
   const toDate = date(run.toDate, 'toDate');
   if (fromDate !== undefined && toDate !== undefined && fromDate > toDate) refuse('fromDate', 'The start date is after the end date.');
 
-  if (refusals.length > 0 || !entry || !run.target) return { request: null, refusals };
+  if (refusals.length > 0 || !entry || (!targets && !universe)) return { request: null, refusals };
   return {
     refusals: [],
     request: {
       version: BACKTEST_CONTRACT_VERSION,
       runId: run.runId,
-      targets: [{ exchange: run.target.exchange, symbol: run.target.symbol }],
+      ...(targets ? { targets } : {}),
+      ...(universe ? { universe } : {}),
       ...(fromDate === undefined ? {} : { fromDate }),
       ...(toDate === undefined ? {} : { toDate }),
       entry,
@@ -131,6 +168,7 @@ export function buildBacktestRequest(strategy: BacktestStrategy, run: BacktestRu
         costPctPerSide,
         tradeAmount,
       },
+      ...(minAverageTurnover === undefined ? {} : { filters: { minAverageTurnover } }),
     },
   };
 }

@@ -4,24 +4,28 @@
 //! database for its whole length, and it holds it through the Scanner's registry, which lets
 //! one run at a time in and gives the permit back when that run ends.
 
-use super::admission::{admit_value, AdmittedRequest, MAX_TARGETS};
+use super::admission::{admit_value, AdmittedRequest, AdmittedUniverse, MAX_TARGETS};
 use super::contract::{
     codes, events, BacktestCancelledV1, BacktestCapabilitiesV1, BacktestErrorV1, BacktestStartedV1,
-    RefusalV1, TradePageRequestV1, TradePageV1, CONTRACT_VERSION,
+    RefusalV1, SymbolPageRequestV1, SymbolPageV1, TradePageRequestV1, TradePageV1,
+    CONTRACT_VERSION,
 };
 use super::figures::MIN_TRADES_FOR_RATES;
 use super::job::{
     error, run_job, BacktestEvent, BacktestState, EventSink, RunLimits, MAX_KEPT_TRADES,
-    MAX_PAGE_SIZE,
+    MAX_PAGE_SIZE, MAX_SYMBOL_PAGE_SIZE,
 };
 use super::run::{BacktestSource, DatabaseBacktestSource};
 use crate::database::database_use::acquire_use;
 use crate::database::{read_native_scan_selection, NativeScanSelection};
+use crate::native_scanner::ast::{UniverseSourceV1, UniverseV1};
 use crate::native_scanner::database_source::ReadOnlyDatabaseSource;
 use crate::native_scanner::ipc::NativeScanState;
 use crate::native_scanner::job::{NativeScanJobRegistry, RunCancelState, RunKind};
 use crate::native_scanner::reader::MAX_WINDOW_BARS;
-use crate::native_scanner::scan::{default_worker_count, effective_worker_count};
+use crate::native_scanner::scan::{default_worker_count, effective_worker_count, ScanTarget};
+use crate::native_scanner::universe::enumerate_targets;
+use rusqlite::Connection;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use std::sync::Arc;
@@ -37,7 +41,6 @@ impl EventSink for WindowSink {
         }
         match event {
             BacktestEvent::Progress(event) => emit(&self.0, events::PROGRESS, event),
-            BacktestEvent::Symbol(event) => emit(&self.0, events::SYMBOL, *event),
             BacktestEvent::Complete(event) => emit(&self.0, events::COMPLETE, *event),
             BacktestEvent::Error(event) => emit(&self.0, events::ERROR, event),
         }
@@ -105,9 +108,59 @@ fn is_still_active(app: &AppHandle, selection: &NativeScanSelection) -> bool {
     active_selection(app).is_ok_and(|current| current == *selection)
 }
 
+/// Enumerates active symbols for a checked exchange universe.
+pub(crate) fn resolve_universe_targets(
+    connection: &Connection,
+    universe: &AdmittedUniverse,
+) -> Result<Vec<ScanTarget>, BacktestErrorV1> {
+    let series_in = (!universe.series_in.is_empty()).then(|| universe.series_in.clone());
+    let targets = enumerate_targets(
+        connection,
+        &UniverseV1 {
+            source: UniverseSourceV1::ExchangeFilter {
+                exchange: universe.exchange.clone(),
+                series_in,
+                active_only: Some(true),
+            },
+            targets: Vec::new(),
+        },
+    )
+    .map_err(|reason| {
+        error(
+            codes::DATABASE_UNAVAILABLE,
+            format!(
+                "The symbols of {} cannot be listed: {reason}",
+                universe.exchange
+            ),
+        )
+    })?;
+    if targets.is_empty() {
+        let series_text = if universe.series_in.is_empty() {
+            String::new()
+        } else {
+            format!(" in series {}", universe.series_in.join(", "))
+        };
+        return Err(refused(vec![RefusalV1 {
+            field: "universe.exchange".to_string(),
+            code: "empty-universe".to_string(),
+            message: format!(
+                "No active symbols were found for {}{series_text}.",
+                universe.exchange
+            ),
+        }]));
+    }
+    Ok(targets
+        .into_iter()
+        .map(|target| ScanTarget {
+            exchange: target.exchange,
+            symbol: target.symbol,
+        })
+        .collect())
+}
+
 /// The same order as the Scanner's: the permit before the database is opened, and the
 /// selection checked again before the run is let in.
-fn prepare(app: &AppHandle, request: AdmittedRequest) -> Result<PreparedRun, BacktestErrorV1> {
+fn prepare(app: &AppHandle, mut request: AdmittedRequest) -> Result<PreparedRun, BacktestErrorV1> {
     let scans = app.state::<NativeScanState>();
     let registry = scans.registry();
     if let Some(running) = registry.running() {
@@ -123,6 +176,15 @@ fn prepare(app: &AppHandle, request: AdmittedRequest) -> Result<PreparedRun, Bac
     let permit = acquire_use().map_err(unavailable)?;
     let mut source = ReadOnlyDatabaseSource::open(selection.folder.clone()).map_err(unavailable)?;
     source.bind_selection_identity(selection.database_identity.clone());
+    if let Some(universe) = &request.universe {
+        let connection = source
+            .connection_for_current_thread()
+            .map_err(unavailable)?;
+        let connection = connection
+            .lock()
+            .map_err(|_| unavailable("The database connection is broken.".to_string()))?;
+        request.targets = resolve_universe_targets(&connection, universe)?;
+    }
     if !is_still_active(app, &selection) {
         return Err(error(
             codes::DATABASE_CHANGED,
@@ -229,9 +291,12 @@ pub fn backtest_capabilities(scans: State<'_, NativeScanState>) -> BacktestCapab
         max_bars: MAX_WINDOW_BARS,
         max_kept_trades: MAX_KEPT_TRADES,
         max_page_size: MAX_PAGE_SIZE,
+        max_symbol_page_size: MAX_SYMBOL_PAGE_SIZE,
         min_trades_for_rates: MIN_TRADES_FOR_RATES,
         worker_count: default_worker_count(),
         signal_sources: ["signalRule", "expression"].map(str::to_string).to_vec(),
+        supports_exchange_universe: true,
+        supports_turnover_filter: true,
         running: scans.registry().running().map(|running| {
             match running {
                 RunKind::Backtest => "backtest",
@@ -240,6 +305,27 @@ pub fn backtest_capabilities(scans: State<'_, NativeScanState>) -> BacktestCapab
             .to_string()
         }),
     }
+}
+
+/// A page of the symbols of the last run.
+#[tauri::command]
+pub async fn page_backtest_symbols(
+    app: AppHandle,
+    request: SymbolPageRequestV1,
+) -> Result<SymbolPageV1, BacktestErrorV1> {
+    tauri::async_runtime::spawn_blocking(move || {
+        // When the active database cannot be checked just now, the results stay kept.
+        let active = active_selection(&app)?;
+        app.state::<BacktestState>()
+            .page_symbols(&request, &active.database_identity)
+    })
+    .await
+    .map_err(|reason| {
+        error(
+            codes::FAILED,
+            format!("The symbols cannot be read: {reason}"),
+        )
+    })?
 }
 
 /// A page of the trades of the last run.

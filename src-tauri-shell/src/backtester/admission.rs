@@ -2,7 +2,8 @@
 //! with the first, and nothing the window checked is trusted.
 
 use super::contract::{
-    BacktestRequestV1, RefusalV1, SignalSourceV1, TradeRulesV1, CONTRACT_VERSION,
+    BacktestRequestV1, BacktestUniverseV1, EntryFiltersV1, RefusalV1, SignalSourceV1, TradeRulesV1,
+    CONTRACT_VERSION,
 };
 use super::flags::SignalSource;
 use super::simulator::SimRules;
@@ -24,16 +25,26 @@ pub const RSI_NOTE: &str = "The formula uses RSI with all its decimals. The char
      compares RSI rounded to 2 decimals. Close to a level, a signal can come a bar earlier or \
      later than on the chart, or in only one of the two.";
 
+/// A checked exchange universe. The symbols are enumerated when the run is prepared.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct AdmittedUniverse {
+    pub exchange: String,
+    /// Empty means every series.
+    pub series_in: Vec<String>,
+}
+
 /// A request that was accepted.
 #[derive(Debug, Clone, PartialEq)]
 pub struct AdmittedRequest {
     pub run_id: String,
     pub targets: Vec<ScanTarget>,
+    pub universe: Option<AdmittedUniverse>,
     pub from_date: Option<u32>,
     pub to_date: Option<u32>,
     pub entry: SignalSource,
     pub exit: Option<SignalSource>,
     pub rules: SimRules,
+    pub min_average_turnover: Option<f64>,
     /// What to know about the numbers of the run.
     pub notes: Vec<String>,
 }
@@ -91,13 +102,14 @@ pub fn admit(request: &BacktestRequestV1) -> Result<AdmittedRequest, Vec<Refusal
     if request.version != CONTRACT_VERSION {
         refuse_version(&mut refusals);
     }
-    let targets = admit_targets(request, &mut refusals);
+    let (targets, universe) = admit_scope(request, &mut refusals);
     let entry = admit_source(&request.entry, "entry", &mut refusals);
     let exit = request
         .exit
         .as_ref()
         .map(|source| admit_source(source, "exit", &mut refusals));
     let rules = admit_rules(&request.rules, &mut refusals);
+    let min_average_turnover = admit_filters(request.filters.as_ref(), &mut refusals);
     admit_dates(request, &mut refusals);
     // A source that is missing here has a reason above, so the request ends as refused.
     match (entry, exit) {
@@ -111,11 +123,13 @@ pub fn admit(request: &BacktestRequestV1) -> Result<AdmittedRequest, Vec<Refusal
             Ok(AdmittedRequest {
                 run_id: request.run_id.clone(),
                 targets,
+                universe,
                 from_date: request.from_date,
                 to_date: request.to_date,
                 entry,
                 exit,
                 rules,
+                min_average_turnover,
                 notes: notes.into_iter().collect(),
             })
         }
@@ -129,6 +143,121 @@ fn refuse_version(refusals: &mut Refusals) {
         "unsupported-version",
         format!("Only version {CONTRACT_VERSION} of a backtest request can be run."),
     );
+}
+
+/// Exactly one of explicit `targets` and `universe` must be given.
+fn admit_scope(
+    request: &BacktestRequestV1,
+    refusals: &mut Refusals,
+) -> (Vec<ScanTarget>, Option<AdmittedUniverse>) {
+    match (!request.targets.is_empty(), &request.universe) {
+        (true, Some(_)) => {
+            admit_run_id(&request.run_id, refusals);
+            refusals.add(
+                "targets",
+                "conflicting-targets",
+                "Choose either a list of symbols or an exchange, not both.",
+            );
+            (Vec::new(), None)
+        }
+        (false, None) => {
+            admit_run_id(&request.run_id, refusals);
+            refusals.add(
+                "targets",
+                "missing-targets",
+                "Choose at least one symbol or an exchange.",
+            );
+            (Vec::new(), None)
+        }
+        (true, None) => (admit_targets(request, refusals), None),
+        (false, Some(universe)) => {
+            admit_run_id(&request.run_id, refusals);
+            (Vec::new(), admit_universe(universe, refusals))
+        }
+    }
+}
+
+fn admit_run_id(run_id: &str, refusals: &mut Refusals) {
+    let any_rule = json!({ "kind": "number", "value": 1 });
+    let any_symbol = json!([{ "exchange": "NSE", "symbol": "ANY" }]);
+    let scan = scan_request(run_id, any_symbol, &any_rule);
+    if let Err(issues) = parse_native_numeric_history_request(&scan) {
+        let run_id_issues: Vec<_> = issues
+            .into_iter()
+            .filter(|issue| issue.path == "request.requestedRunId")
+            .collect();
+        refusals.add_issues(run_id_issues, "request.requestedRunId", "runId");
+    }
+}
+
+fn admit_universe(
+    universe: &BacktestUniverseV1,
+    refusals: &mut Refusals,
+) -> Option<AdmittedUniverse> {
+    let exchange = universe
+        .exchange
+        .trim()
+        .to_ascii_uppercase()
+        .replace('-', "_");
+    let valid_exchange = !exchange.is_empty()
+        && exchange.len() <= 16
+        && !exchange.eq_ignore_ascii_case("ALL")
+        && exchange
+            .bytes()
+            .next()
+            .is_some_and(|byte| byte.is_ascii_alphanumeric())
+        && exchange
+            .bytes()
+            .all(|byte| byte.is_ascii_alphanumeric() || byte == b'_');
+    let before = refusals.0.len();
+    if !valid_exchange {
+        refusals.add(
+            "universe.exchange",
+            "invalid-exchange",
+            format!(
+                "Unsupported exchange identifier: \"{}\".",
+                universe.exchange
+            ),
+        );
+    }
+    let mut series_in = Vec::new();
+    let mut seen = std::collections::BTreeSet::new();
+    if let Some(series_list) = &universe.series_in {
+        for (index, item) in series_list.iter().enumerate() {
+            let normalized = item.trim().to_ascii_uppercase();
+            let valid_series = !normalized.is_empty()
+                && normalized.len() <= 16
+                && normalized
+                    .bytes()
+                    .all(|byte| byte.is_ascii_alphanumeric() || byte == b'_' || byte == b'-');
+            if !valid_series {
+                refusals.add(
+                    format!("universe.seriesIn[{index}]"),
+                    "invalid-series",
+                    format!("Unsupported series identifier: \"{item}\"."),
+                );
+            } else if seen.insert(normalized.clone()) {
+                series_in.push(normalized);
+            }
+        }
+    }
+    (refusals.0.len() == before).then_some(AdmittedUniverse {
+        exchange,
+        series_in,
+    })
+}
+
+fn admit_filters(filters: Option<&EntryFiltersV1>, refusals: &mut Refusals) -> Option<f64> {
+    let min_turnover = filters.and_then(|filters| filters.min_average_turnover)?;
+    if !(min_turnover.is_finite() && min_turnover > 0.0) {
+        refusals.add(
+            "filters.minAverageTurnover",
+            "out-of-range",
+            "The minimum average turnover must be above 0.",
+        );
+        return None;
+    }
+    Some(min_turnover)
 }
 
 /// The Scanner's validator checks the run's id and the symbols, so a name that is admitted

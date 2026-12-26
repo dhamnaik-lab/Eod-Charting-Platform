@@ -8,7 +8,6 @@ export const BACKTEST_CONTRACT_VERSION = 1;
 
 export const BACKTEST_EVENT_NAMES = {
   progress: 'backtest:progress',
-  symbol: 'backtest:symbol',
   complete: 'backtest:complete',
   error: 'backtest:error',
 } as const;
@@ -25,6 +24,17 @@ export const BACKTEST_ERROR_CODES = {
 export interface BacktestTarget {
   exchange: string;
   symbol: string;
+}
+
+export interface BacktestUniverse {
+  exchange: string;
+  /** Empty or omitted: every series. */
+  seriesIn?: string[];
+}
+
+export interface BacktestEntryFilters {
+  /** Rupees. The average of close x volume over the 20 bars ending on the signal bar. */
+  minAverageTurnover?: number;
 }
 
 export type BacktestSignalSource =
@@ -45,13 +55,15 @@ export interface BacktestTradeRules {
 export interface BacktestRequest {
   version: typeof BACKTEST_CONTRACT_VERSION;
   runId: string;
-  targets: BacktestTarget[];
+  targets?: BacktestTarget[];
+  universe?: BacktestUniverse;
   /** Entries come from this date on. The bars before it only warm the indicators up. */
   fromDate?: number;
   toDate?: number;
   entry: BacktestSignalSource;
   exit?: BacktestSignalSource;
   rules: BacktestTradeRules;
+  filters?: BacktestEntryFilters;
 }
 
 /** One reason a request is refused for, and the field it is about. */
@@ -90,9 +102,12 @@ export interface BacktestCapabilities {
   maxBars: number;
   maxKeptTrades: number;
   maxPageSize: number;
+  maxSymbolPageSize: number;
   minTradesForRates: number;
   workerCount: number;
   signalSources: string[];
+  supportsExchangeUniverse: boolean;
+  supportsTurnoverFilter: boolean;
   running?: 'backtest' | 'scan';
 }
 
@@ -148,9 +163,27 @@ export interface BacktestSymbolResult {
   lastDate: number | null;
   testBars: number;
   tradeCount: number;
+  entriesUnderTurnover: number;
   tradesWithDividend: number;
   figures: BacktestFigures | null;
   buyAndHold: BacktestBuyAndHold | null;
+}
+
+export interface BacktestBuyAndHoldBaseline {
+  averageReturnPct: number;
+  symbolCount: number;
+}
+
+export interface BacktestSameDaysBaseline {
+  tradeCount: number;
+  symbolCount: number;
+  averageReturnPct: number | null;
+  note?: string;
+}
+
+export interface BacktestBaselines {
+  buyAndHold: BacktestBuyAndHoldBaseline | null;
+  sameDays: BacktestSameDaysBaseline | null;
 }
 
 interface BacktestEventBase {
@@ -165,11 +198,6 @@ export interface BacktestProgressEvent extends BacktestEventBase {
   total: number;
 }
 
-export interface BacktestSymbolEvent extends BacktestEventBase {
-  index: number;
-  result: BacktestSymbolResult;
-}
-
 export interface BacktestCompleteEvent extends BacktestEventBase {
   /** The run was cancelled: its figures are those of what was finished, and no result. */
   cancelled: boolean;
@@ -179,11 +207,14 @@ export interface BacktestCompleteEvent extends BacktestEventBase {
   notes: string[];
   symbols: { requested: number; tested: number; noBars: number; refused: number };
   figures: BacktestFigures;
+  baselines: BacktestBaselines | null;
+  entriesUnderTurnover: number;
   tradesWithDividend: number;
-  calculatedSymbols: BacktestTarget[];
-  builtSymbols: BacktestTarget[];
-  symbolsWithoutBars: BacktestTarget[];
-  cutSymbols: BacktestTarget[];
+  calculatedSymbols: number;
+  builtSymbols: number;
+  builtSymbolsExcluded: number;
+  symbolsWithoutBars: number;
+  cutSymbols: number;
   tradeCount: number;
   keptTrades: number;
   tradesCut: boolean;
@@ -245,5 +276,26 @@ export interface BacktestTradePage {
   offset: number;
   trades: BacktestTradeRow[];
   tradesCut: boolean;
+  cancelled: boolean;
+}
+
+export type BacktestSymbolFilter = 'all' | 'tested' | 'notTested' | 'builtBars' | 'cut' | 'calculated';
+export type BacktestSymbolSortBy = 'listOrder' | 'totalProfit' | 'closedTrades' | 'name';
+export type BacktestSortDirection = 'asc' | 'desc';
+
+export interface BacktestSymbolPageRequest {
+  runId: string;
+  filter?: BacktestSymbolFilter;
+  sortBy?: BacktestSymbolSortBy;
+  direction?: BacktestSortDirection;
+  offset: number;
+  limit: number;
+}
+
+export interface BacktestSymbolPage {
+  runId: string;
+  total: number;
+  offset: number;
+  symbols: BacktestSymbolResult[];
   cancelled: boolean;
 }

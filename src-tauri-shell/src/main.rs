@@ -1988,6 +1988,7 @@ fn main() {
             backtester::ipc::start_backtest,
             backtester::ipc::cancel_backtest,
             backtester::ipc::backtest_capabilities,
+            backtester::ipc::page_backtest_symbols,
             backtester::ipc::page_backtest_trades,
             native_scanner::numeric_history::native_numeric_history_capability_v2,
             native_scanner::numeric_history::start_native_numeric_history_v2,

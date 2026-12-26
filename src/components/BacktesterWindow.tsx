@@ -3,16 +3,24 @@ import { BacktesterResults } from '@/components/BacktesterResults';
 import { FloatingWindow } from '@/components/FloatingWindow';
 import { openRegisteredWindow } from '@/components/common/registeredWindow';
 import { useActionConfirmation } from '@/components/common/useActionConfirmation';
+import { readExchangeChoices } from '@/features/app/appSettingsService';
 import { isResultOf, markedChart, showRunOnChart } from '@/features/backtester/backtestActions';
-import { discardOnDatabaseChange, useBacktestRun } from '@/features/backtester/backtestRun';
+import { discardOnDatabaseChange, useBacktestRun, type SymbolQueryPatch } from '@/features/backtester/backtestRun';
 import { countText, inPlainWords } from '@/features/backtester/formatBacktest';
+import {
+  defaultSeriesForExchange,
+  parseSeriesInput,
+  resolveWatchlistTargets,
+  type BacktestScope,
+} from '@/features/backtester/runScope';
 import { formulaConditions } from '@/features/backtester/strategyFormula';
 import { buildBacktestRequest, isSameStrategy, newStrategy, parseTypedNumber, type BacktestStrategy, type StrategySource } from '@/features/backtester/strategyRequest';
 import { deleteStrategy, readStrategies, saveStrategy } from '@/features/backtester/strategyStore';
 import { tradeMarks } from '@/features/backtester/tradeMarks';
 import { ownIntradayRules, type OwnIntradayRule } from '@/features/scanner/ownSignalRules';
 import { openChartIndicators } from '@/features/signals/signalIndicators';
-import { toBacktestError, type BacktestRefusal, type BacktestTarget } from '@/platform';
+import { fetchWatchlists } from '@/features/watchlists/watchlistService';
+import { toBacktestError, type BacktestRefusal, type BacktestTarget, type Watchlist } from '@/platform';
 import { useChartStore } from '@/store/chartStore';
 import { useUiStore } from '@/store/uiStore';
 import { useWindowStore } from '@/store/windowStore';
@@ -29,13 +37,21 @@ export function BacktesterWindow() {
   const chartTabs = useChartStore((state) => state.chartTabs);
   const activeChartTabId = useChartStore((state) => state.activeChartTabId);
   const databasePath = useChartStore((state) => state.snapshot?.activeDatabasePath ?? null);
-  const { run, error, start, cancel, discard, loadMoreTrades } = useBacktestRun();
+  const { run, error, start, cancel, discard, loadMoreSymbols, setSymbolQuery, loadMoreTrades } = useBacktestRun();
   const { confirm, dialog } = useActionConfirmation();
 
   const [strategy, setStrategy] = useState(() => newStrategy(crypto.randomUUID()));
   const [strategies, setStrategies] = useState<BacktestStrategy[]>([]);
   const [strategyMessage, setStrategyMessage] = useState<{ text: string; failed: boolean }>({ text: '', failed: false });
   const [dates, setDates] = useState({ fromDate: '', toDate: '' });
+  const [scopeKind, setScopeKind] = useState<BacktestScope['kind']>('chart');
+  const [watchlists, setWatchlists] = useState<Watchlist[]>([]);
+  const [selectedWatchlistIds, setSelectedWatchlistIds] = useState<number[]>([]);
+  const [exchanges, setExchanges] = useState<string[]>([]);
+  const [exchange, setExchange] = useState('');
+  const [allSeries, setAllSeries] = useState(false);
+  const [seriesText, setSeriesText] = useState('');
+  const [minAverageTurnover, setMinAverageTurnover] = useState<number | null>(null);
   /** What was asked when the engine refused, so that its reasons go once that is changed. */
   const [refusedInput, setRefusedInput] = useState('');
   const [chartError, setChartError] = useState('');
@@ -58,14 +74,55 @@ export function BacktesterWindow() {
       .catch((reason: unknown) => { if (open) setStrategyMessage({ text: toBacktestError(reason).message, failed: true }); });
     return () => { open = false; };
   }, []);
+  useEffect(() => {
+    let open = true;
+    Promise.all([
+      fetchWatchlists().catch(() => [] as Watchlist[]),
+      readExchangeChoices().catch(() => ({ exchanges: [] as string[], defaultExchange: '' })),
+    ]).then(([lists, choices]) => {
+      if (!open) return;
+      setWatchlists(lists);
+      setExchanges(choices.exchanges);
+      setExchange((current) => {
+        const chosen = current && choices.exchanges.includes(current)
+          ? current
+          : choices.defaultExchange || choices.exchanges[0] || '';
+        if (chosen && chosen !== current) {
+          const defaults = defaultSeriesForExchange(chosen);
+          setSeriesText(defaults.join(', '));
+          setAllSeries(defaults.length === 0);
+        }
+        return chosen;
+      });
+    });
+    return () => { open = false; };
+  }, [databasePath]);
 
   const activeTab = chartTabs.find((tab) => tab.id === activeChartTabId) ?? null;
   const target = activeTab?.instrument ?? null;
+  const scope = useMemo<BacktestScope>(() => {
+    if (scopeKind === 'chart') return { kind: 'chart', target };
+    if (scopeKind === 'watchlists') {
+      const resolved = resolveWatchlistTargets(watchlists, selectedWatchlistIds);
+      return {
+        kind: 'watchlists',
+        watchlistIds: selectedWatchlistIds,
+        watchlistNames: resolved.names,
+        targets: resolved.targets,
+      };
+    }
+    const parsedSeries = allSeries ? null : parseSeriesInput(seriesText);
+    return { kind: 'exchange', exchange, seriesIn: parsedSeries && parsedSeries.length > 0 ? parsedSeries : null };
+  }, [scopeKind, target, watchlists, selectedWatchlistIds, exchange, allSeries, seriesText]);
+
   const rules = useMemo(
     () => ownIntradayRules(signalRules, openChartIndicators({ chartTabs, activeChartTabId }), 'The Backtester'),
     [signalRules, chartTabs, activeChartTabId],
   );
-  const built = useMemo(() => buildBacktestRequest(strategy, { runId: '', target, ...dates }), [strategy, target, dates]);
+  const built = useMemo(
+    () => buildBacktestRequest(strategy, { runId: '', scope, ...dates, minAverageTurnover }),
+    [strategy, scope, dates, minAverageTurnover],
+  );
   const input = JSON.stringify(built.request);
   const refusals = built.request ? (refusedInput === input ? (error?.refusals ?? []).map(inPlainWords) : []) : built.refusals;
   const running = run?.phase === 'running';
@@ -81,11 +138,41 @@ export function BacktesterWindow() {
   const marksNote = chartError || marks?.refusal
     || (marks && marks.missing > 0 ? `Entries and exits on days this chart has no bar for: ${countText(marks.missing)}. They are not drawn.` : '');
 
-  const runNow = () => {
+  const selectExchange = (next: string) => {
+    setExchange(next);
+    const defaults = defaultSeriesForExchange(next);
+    setSeriesText(defaults.join(', '));
+    setAllSeries(defaults.length === 0);
+  };
+  const toggleWatchlist = (id: number) => {
+    setSelectedWatchlistIds((current) => (current.includes(id) ? current.filter((item) => item !== id) : [...current, id]));
+  };
+
+  const runNow = async () => {
     if (!built.request || running) return;
     setChartError('');
+    if (scope.kind === 'watchlists') {
+      try {
+        const freshLists = await fetchWatchlists();
+        setWatchlists(freshLists);
+        const resolved = resolveWatchlistTargets(freshLists, selectedWatchlistIds);
+        const freshScope: BacktestScope = {
+          kind: 'watchlists',
+          watchlistIds: selectedWatchlistIds,
+          watchlistNames: resolved.names,
+          targets: resolved.targets,
+        };
+        const freshBuilt = buildBacktestRequest(strategy, { runId: '', scope: freshScope, ...dates, minAverageTurnover });
+        if (!freshBuilt.request) return;
+        setRefusedInput(JSON.stringify(freshBuilt.request));
+        void start({ ...freshBuilt.request, runId: crypto.randomUUID() }, databasePath, strategy.name.trim(), freshScope);
+        return;
+      } catch {
+        // Fall back to the already-loaded list if re-reading fails.
+      }
+    }
     setRefusedInput(input);
-    void start({ ...built.request, runId: crypto.randomUUID() }, databasePath, strategy.name.trim());
+    void start({ ...built.request, runId: crypto.randomUUID() }, databasePath, strategy.name.trim(), scope);
   };
   const showOnChart = useCallback((shown: BacktestTarget) => {
     setChartError('');
@@ -95,6 +182,9 @@ export function BacktesterWindow() {
     setChartError('');
     setOverlay(null);
   }, [setOverlay]);
+  const changeSymbolQuery = useCallback((patch: SymbolQueryPatch) => {
+    void setSymbolQuery(patch);
+  }, [setSymbolQuery]);
 
   // --- The saved strategies ----------------------------------------------------------------
 
@@ -149,25 +239,41 @@ export function BacktesterWindow() {
             />
           </div>
           <RunSection
+            scope={scope}
             target={target}
+            watchlists={watchlists}
+            selectedWatchlistIds={selectedWatchlistIds}
+            exchanges={exchanges}
+            exchange={exchange}
+            allSeries={allSeries}
+            seriesText={seriesText}
+            minAverageTurnover={minAverageTurnover}
             dates={dates}
             refusals={refusals}
             running={running}
             cancelling={running && run.cancelRequested}
             canRun={built.request !== null && refusals.length === 0}
+            onScopeKind={setScopeKind}
+            onToggleWatchlist={toggleWatchlist}
+            onExchange={selectExchange}
+            onAllSeries={setAllSeries}
+            onSeriesText={setSeriesText}
+            onMinAverageTurnover={setMinAverageTurnover}
             onDates={(patch) => setDates((current) => ({ ...current, ...patch }))}
-            onRun={runNow}
+            onRun={() => void runNow()}
             onCancel={cancel}
           />
         </div>
         <BacktesterResults
           run={run}
           errorText={errorText}
-          strategyChanged={run !== null && !isResultOf(run, strategy, dates)}
+          strategyChanged={run !== null && !isResultOf(run, strategy, { scope, ...dates, minAverageTurnover })}
           marksShown={overlay !== null}
           marksNote={marksNote}
           onShowOnChart={showOnChart}
           onHideMarks={hideMarks}
+          onLoadMoreSymbols={() => void loadMoreSymbols()}
+          onSymbolQuery={changeSymbolQuery}
           onLoadMore={loadMoreTrades}
         />
       </div>
@@ -322,28 +428,108 @@ function FormulaFields({ title, source, onChange }: {
 // --- Run -------------------------------------------------------------------------------------
 
 interface RunSectionProps {
+  scope: BacktestScope;
   target: BacktestTarget | null;
+  watchlists: readonly Watchlist[];
+  selectedWatchlistIds: readonly number[];
+  exchanges: readonly string[];
+  exchange: string;
+  allSeries: boolean;
+  seriesText: string;
+  minAverageTurnover: number | null;
   dates: { fromDate: string; toDate: string };
   refusals: readonly BacktestRefusal[];
   running: boolean;
   cancelling: boolean;
   canRun: boolean;
+  onScopeKind: (kind: BacktestScope['kind']) => void;
+  onToggleWatchlist: (id: number) => void;
+  onExchange: (exchange: string) => void;
+  onAllSeries: (all: boolean) => void;
+  onSeriesText: (text: string) => void;
+  onMinAverageTurnover: (value: number | null) => void;
   onDates: (patch: Partial<{ fromDate: string; toDate: string }>) => void;
   onRun: () => void;
   onCancel: () => void;
 }
 
 /** The fields that say themselves what is refused. A reason for anything else stands beside the button. */
-const FIELDS_WITH_REASONS = ['entry', 'exit', 'rules', 'fromDate', 'toDate'];
+const FIELDS_WITH_REASONS = ['entry', 'exit', 'rules', 'fromDate', 'toDate', 'filters', 'universe'];
 
-export function RunSection({ target, dates, refusals, running, cancelling, canRun, onDates, onRun, onCancel }: RunSectionProps) {
+export function RunSection({
+  scope, target, watchlists, selectedWatchlistIds, exchanges, exchange, allSeries, seriesText,
+  minAverageTurnover, dates, refusals, running, cancelling, canRun,
+  onScopeKind, onToggleWatchlist, onExchange, onAllSeries, onSeriesText, onMinAverageTurnover, onDates, onRun, onCancel,
+}: RunSectionProps) {
   const others = refusals.filter(({ field }) => !FIELDS_WITH_REASONS.some((own) => isField(field, own)));
   return (
     <section style={sectionStyle} aria-label="Run">
       <h3 style={headingStyle}>Run</h3>
-      <div style={{ fontSize: 12 }}>
-        {target ? <>Symbol of the active chart: <strong>{`${target.exchange}:${target.symbol}`}</strong>, daily bars</> : 'There is no symbol on the active chart.'}
-      </div>
+      <Field label="Run on">
+        <select
+          style={inputStyle}
+          aria-label="Run on"
+          value={scope.kind}
+          onChange={(event) => onScopeKind(event.target.value as BacktestScope['kind'])}
+        >
+          <option value="chart">Active chart symbol</option>
+          <option value="watchlists">Watchlists</option>
+          <option value="exchange">Whole exchange</option>
+        </select>
+      </Field>
+      {scope.kind === 'chart' ? (
+        <div style={{ fontSize: 12 }}>
+          {target ? <>Symbol of the active chart: <strong>{`${target.exchange}:${target.symbol}`}</strong>, daily bars</> : 'There is no symbol on the active chart.'}
+        </div>
+      ) : null}
+      {scope.kind === 'watchlists' ? (
+        <div style={watchlistBoxStyle}>
+          {watchlists.length === 0 ? (
+            <div style={hintStyle}>No watchlists in this database.</div>
+          ) : (
+            watchlists.map((list) => (
+              <label key={list.id} style={checkboxRowStyle}>
+                <input
+                  type="checkbox"
+                  checked={selectedWatchlistIds.includes(list.id)}
+                  onChange={() => onToggleWatchlist(list.id)}
+                />
+                <span>{`${list.name} (${countText(list.items.length)})`}</span>
+              </label>
+            ))
+          )}
+          <div style={hintStyle}>{`Unique symbols selected: ${countText(scope.targets.length)}`}</div>
+        </div>
+      ) : null}
+      {scope.kind === 'exchange' ? (
+        <>
+          <Field label="Exchange">
+            <select style={inputStyle} aria-label="Exchange" value={exchange} onChange={(event) => onExchange(event.target.value)}>
+              {exchanges.length === 0 ? <option value="">No exchanges available</option> : null}
+              {exchanges.map((name) => <option key={name} value={name}>{name}</option>)}
+            </select>
+            <Refusals field="universe" refusals={refusals} />
+          </Field>
+          <label style={checkboxRowStyle}>
+            <input type="checkbox" checked={allSeries} onChange={(event) => onAllSeries(event.target.checked)} />
+            <span>All series</span>
+          </label>
+          {!allSeries ? (
+            <Field label="Series (comma separated)">
+              <input style={inputStyle} value={seriesText} onChange={(event) => onSeriesText(event.target.value)} placeholder="EQ, BE, BZ, SM, ST, SZ" />
+            </Field>
+          ) : null}
+        </>
+      ) : null}
+      <NumberField
+        label="Min 20-bar average turnover, ₹ (about)"
+        value={minAverageTurnover}
+        field="filters.minAverageTurnover"
+        refusals={refusals}
+        placeholder="No limit"
+        onChange={onMinAverageTurnover}
+      />
+      <div style={hintStyle}>About: demergers and rights change the adjusted price and not the volume.</div>
       <div style={gridStyle}>
         <Field label="From (empty: the first bar)">
           <input type="date" style={inputStyle} value={dates.fromDate} onChange={(event) => onDates({ fromDate: event.target.value })} />
@@ -433,5 +619,7 @@ const refusalStyle: React.CSSProperties = { color: 'var(--red-text)', fontSize: 
 const inputStyle: React.CSSProperties = { height: 30, width: '100%', boxSizing: 'border-box', background: 'var(--bg3)', color: 'var(--text)', border: '1px solid var(--border2)', borderRadius: 4, padding: '0 8px', minWidth: 0 };
 const formulaStyle: React.CSSProperties = { ...inputStyle, height: 'auto', padding: 8, fontFamily: 'monospace', resize: 'vertical' };
 const buttonRowStyle: React.CSSProperties = { display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 8 };
+const watchlistBoxStyle: React.CSSProperties = { display: 'flex', flexDirection: 'column', gap: 4, maxHeight: 110, overflowY: 'auto', padding: 6, border: '1px solid var(--border)', borderRadius: 4, background: 'var(--bg1)' };
+const checkboxRowStyle: React.CSSProperties = { display: 'flex', alignItems: 'center', gap: 6, fontSize: 12, cursor: 'pointer' };
 const buttonStyle: React.CSSProperties = { border: '1px solid var(--border)', background: 'var(--bg2)', color: 'var(--text)', borderRadius: 4, padding: '5px 10px', fontSize: 12, cursor: 'pointer' };
 const primaryButtonStyle: React.CSSProperties = { ...buttonStyle, border: '1px solid var(--accent)', fontWeight: 700 };

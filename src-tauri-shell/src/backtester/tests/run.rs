@@ -386,3 +386,41 @@ fn a_cancelled_run_has_no_symbol_that_is_half_done() {
         None
     );
 }
+
+/// Phase B3 "Done when" 6: turnover filter drops signals with fewer than 20 bars up to them,
+/// drops signals whose 20-bar average close*volume is below the threshold, and allows signals
+/// at or above the threshold.
+#[test]
+fn turnover_filter_checks_twenty_bar_average_before_entry() {
+    let days = dates(30);
+    // Construct 30 bars where close > open on bars 5 (too few bars: only 6 bars),
+    // 20 (below threshold), and 25 (above threshold). Every other bar has close < open.
+    let mut bars: Vec<NativeBar> = days
+        .into_iter()
+        .enumerate()
+        .map(|(i, date)| {
+            let mut b = bar(date, 100.0, 102.0, 98.0, 99.0);
+            b.volume = 10.0; // turnover = 990
+            if i == 5 || i == 20 || i == 25 {
+                b.close = 101.0; // signal bar (close > open)
+            }
+            b
+        })
+        .collect();
+    // Bars 6..=25: set bar 25 volume huge so 20-bar average ending at bar 25 is >= 5000,
+    // while 20-bar average ending at bar 20 (bars 1..=20) is ~991 < 5000.
+    bars[25].volume = 1_000.0; // 19 * 990 + 101 * 1000 = 119_810 / 20 = 5_990.5 >= 5000
+
+    let mut req = request(&["INFY"]);
+    req["entry"] = expression(compare("gt", price("close"), price("open")));
+    req["exit"] = Value::Null;
+    req["rules"] = json!({ "maxHoldingBars": 1, "costPctPerSide": 0.0, "tradeAmount": 100_000 });
+    req["filters"] = json!({ "minAverageTurnover": 5_000.0 });
+    let admitted_req = admitted(req);
+
+    let out = run(&MadeUp::with(&[("INFY", bars.clone())]), &admitted_req);
+    assert_eq!(out.result.entries_under_turnover, 2);
+    assert_eq!(out.trades.len(), 1);
+    assert_eq!(out.trades[0].signal_date, bars[25].date);
+    assert_eq!(out.trades[0].entry_date, bars[26].date);
+}

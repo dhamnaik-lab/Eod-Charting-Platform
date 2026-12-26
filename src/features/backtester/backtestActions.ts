@@ -5,6 +5,7 @@ import { useChartStore } from '@/store/chartStore';
 import type { ChartTabState } from '@/store/chartStoreTypes';
 import { useUiStore } from '@/store/uiStore';
 import { readTradesOf, useBacktestRun, type BacktestRun } from './backtestRun';
+import type { BacktestScope } from './runScope';
 import { buildBacktestRequest, type BacktestStrategy } from './strategyRequest';
 import { isSameInstrument, tradeMarks, type MarkedChart } from './tradeMarks';
 
@@ -13,9 +14,13 @@ export function markedChart(tab: ChartTabState, databasePath: string | null): Ma
   return { instrument, databasePath, timeframe, chartType, loadedAdjusted, loadedDividendAdjusted, loadedRightsAdjusted, bars: displayBars, rawBars };
 }
 
-/** Whether the strategy and the dates in the form are still those of this run. */
-export function isResultOf(run: BacktestRun, strategy: BacktestStrategy, dates: { fromDate: string; toDate: string }): boolean {
-  const { request } = buildBacktestRequest(strategy, { runId: run.runId, target: run.target, ...dates });
+/** Whether the strategy, scope, dates and filters in the form are still those of this run. */
+export function isResultOf(
+  run: BacktestRun,
+  strategy: BacktestStrategy,
+  input: { scope: BacktestScope; fromDate: string; toDate: string; minAverageTurnover?: number | null },
+): boolean {
+  const { request } = buildBacktestRequest(strategy, { runId: run.runId, ...input });
   return JSON.stringify(request) === JSON.stringify(run.request);
 }
 

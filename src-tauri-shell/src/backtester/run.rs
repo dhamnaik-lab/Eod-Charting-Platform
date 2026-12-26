@@ -5,6 +5,7 @@
 //! beside them.
 
 use super::admission::{calendar_date, AdmittedRequest};
+use super::baseline::{SymbolCloses, TradeWindow};
 use super::contract::{
     BuyAndHoldV1, ExitReasonV1, FiguresV1, RatesV1, RawPriceOfV1, SymbolResultV1, SymbolStatusV1,
     TradeV1, ADJUSTED_PRICE_LABEL, BUILT_PRICE_LABEL, TOO_FEW_TO_JUDGE,
@@ -116,12 +117,17 @@ impl BacktestSource for DatabaseBacktestSource {
     }
 }
 
+/// Number of bars averaged for the turnover entry filter.
+pub const TURNOVER_FILTER_WINDOW: usize = 20;
+
 /// Everything a run keeps of one symbol.
 #[derive(Debug, Clone, PartialEq)]
 pub struct SymbolRun {
     pub result: SymbolResultV1,
     pub tally: Tally,
     pub trades: Vec<TradeV1>,
+    pub closes: Option<SymbolCloses>,
+    pub trade_windows: Vec<TradeWindow>,
 }
 
 /// Tests one symbol. `None` when the run was cancelled before it was finished.
@@ -143,15 +149,18 @@ pub fn run_symbol<S: BacktestSource + ?Sized>(
         last_date: None,
         test_bars: 0,
         trade_count: 0,
+        entries_under_turnover: 0,
         trades_with_dividend: 0,
         figures: None,
         buy_and_hold: None,
     };
     match test_symbol(source, request, target, cancel, &mut result) {
-        Ok(tested) => tested.map(|(tally, trades)| SymbolRun {
+        Ok(tested) => tested.map(|(tally, trades, closes, trade_windows)| SymbolRun {
             result,
             tally,
             trades,
+            closes: Some(closes),
+            trade_windows,
         }),
         Err((status, message)) => {
             result.status = status;
@@ -160,12 +169,14 @@ pub fn run_symbol<S: BacktestSource + ?Sized>(
                 result,
                 tally: Tally::default(),
                 trades: Vec::new(),
+                closes: None,
+                trade_windows: Vec::new(),
             })
         }
     }
 }
 
-type Tested = Option<(Tally, Vec<TradeV1>)>;
+type Tested = Option<(Tally, Vec<TradeV1>, SymbolCloses, Vec<TradeWindow>)>;
 
 fn test_symbol<S: BacktestSource + ?Sized>(
     source: &S,
@@ -216,7 +227,15 @@ fn test_symbol<S: BacktestSource + ?Sized>(
         ));
     }
 
-    let flags = flags_for(&request.entry, request.exit.as_ref(), &bars).map_err(refused)?;
+    let mut flags = flags_for(&request.entry, request.exit.as_ref(), &bars).map_err(refused)?;
+    if let Some(min_turnover) = request.min_average_turnover {
+        result.entries_under_turnover =
+            apply_turnover_filter(&bars, &mut flags.entry, first_entry_index, min_turnover);
+    }
+    let closes = SymbolCloses {
+        dates: bars.iter().map(|bar| bar.date).collect(),
+        closes: bars.iter().map(|bar| bar.close as f32).collect(),
+    };
     let bars: Vec<SimBar> = bars.iter().map(sim_bar).collect();
     let Some(simulated) = simulate_unless(
         &bars,
@@ -251,6 +270,16 @@ fn test_symbol<S: BacktestSource + ?Sized>(
         .iter()
         .map(|trade| describe_trade(trade, &bars, &raw_bars, &facts.dividend_dates))
         .collect();
+    let trade_windows: Vec<TradeWindow> = simulated
+        .trades
+        .iter()
+        .filter(|trade| trade.gain.is_some())
+        .map(|trade| TradeWindow {
+            start_date: bars[trade.signal_bar].date,
+            exit_date: bars[trade.exit_bar].date,
+            exit_at_open: trade.reason.is_at_the_open(),
+        })
+        .collect();
     let tally = tally_of(&simulated, &bars, result.test_bars);
     result.trade_count = trades.len();
     result.trades_with_dividend = trades
@@ -259,7 +288,44 @@ fn test_symbol<S: BacktestSource + ?Sized>(
         .count();
     result.figures = Some(figures_to_v1(&tally.figures()));
     result.buy_and_hold = buy_and_hold(&bars, first_entry_index, &request.rules);
-    Ok(Some((tally, trades)))
+    Ok(Some((tally, trades, closes, trade_windows)))
+}
+
+/// Drops entry signals from `first_entry_index` onward whose 20-bar average turnover
+/// (`close * volume`) is below `min_turnover`, or that have fewer than 20 bars up to them.
+fn apply_turnover_filter(
+    bars: &[NativeBar],
+    entry: &mut [Option<bool>],
+    first_entry_index: usize,
+    min_turnover: f64,
+) -> u64 {
+    let mut dropped = 0_u64;
+    for index in first_entry_index..entry.len() {
+        if entry[index] != Some(true) {
+            continue;
+        }
+        let passes = if index + 1 < TURNOVER_FILTER_WINDOW {
+            false
+        } else {
+            let start = index + 1 - TURNOVER_FILTER_WINDOW;
+            let mut sum = 0.0_f64;
+            let mut valid = true;
+            for bar in &bars[start..=index] {
+                let turnover = bar.close * bar.volume;
+                if !turnover.is_finite() || turnover < 0.0 {
+                    valid = false;
+                    break;
+                }
+                sum += turnover;
+            }
+            valid && (sum / TURNOVER_FILTER_WINDOW as f64) >= min_turnover
+        };
+        if !passes {
+            entry[index] = Some(false);
+            dropped += 1;
+        }
+    }
+    dropped
 }
 
 /// Why a bar cannot be used, with its date. A price of zero or less has no percentage.

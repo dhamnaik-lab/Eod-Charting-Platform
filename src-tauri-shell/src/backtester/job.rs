@@ -7,11 +7,12 @@
 //! - The trades stay here. The window asks for a page of them.
 
 use super::admission::AdmittedRequest;
+use super::baseline::{compute_baselines, SymbolCloses, TradeWindow};
 use super::contract::{
     codes, BacktestCompleteEventV1, BacktestErrorEventV1, BacktestErrorV1, BacktestProgressEventV1,
-    BacktestSymbolEventV1, SymbolCountsV1, SymbolResultV1, SymbolStatusV1, TargetV1,
-    TradePageRequestV1, TradePageV1, TradeRowV1, TradeV1, ADJUSTED_PRICE_LABEL, BUILT_PRICE_LABEL,
-    CONTRACT_VERSION, MIXED_PRICE_LABEL,
+    SortDirectionV1, SymbolCountsV1, SymbolFilterV1, SymbolPageRequestV1, SymbolPageV1,
+    SymbolResultV1, SymbolSortByV1, SymbolStatusV1, TargetV1, TradePageRequestV1, TradePageV1,
+    TradeRowV1, TradeV1, ADJUSTED_PRICE_LABEL, BUILT_PRICE_LABEL, CONTRACT_VERSION,
 };
 use super::figures::Tally;
 use super::run::{figures_to_v1, run_symbol, BacktestSource, SymbolRun};
@@ -19,7 +20,8 @@ use crate::native_scanner::job::{
     NativeScanJobRegistry, RunCancelState, DEFAULT_PROGRESS_INTERVAL_MS,
 };
 use crate::native_scanner::scan::{effective_worker_count, ScanTarget};
-use std::collections::BTreeMap;
+use std::cmp::Ordering as CmpOrdering;
+use std::collections::{BTreeMap, HashSet};
 use std::panic::{catch_unwind, AssertUnwindSafe};
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::{mpsc, Mutex, PoisonError};
@@ -28,6 +30,8 @@ use std::time::{Duration, Instant};
 /// The most trades a run keeps for the list. The figures count every trade.
 pub const MAX_KEPT_TRADES: usize = 1_000_000;
 pub const MAX_PAGE_SIZE: usize = 1_000;
+/// The most symbols returned by one page of `page_backtest_symbols`.
+pub const MAX_SYMBOL_PAGE_SIZE: usize = 200;
 /// The check reads a file, so it is not done for every symbol. The one after the last symbol
 /// decides.
 const DATABASE_CHECK_INTERVAL: Duration = Duration::from_millis(100);
@@ -37,7 +41,6 @@ const DATABASE_CHECK_INTERVAL: Duration = Duration::from_millis(100);
 #[derive(Debug, Clone, PartialEq)]
 pub enum BacktestEvent {
     Progress(BacktestProgressEventV1),
-    Symbol(Box<BacktestSymbolEventV1>),
     Complete(Box<BacktestCompleteEventV1>),
     Error(BacktestErrorEventV1),
 }
@@ -82,18 +85,6 @@ impl Announcer<'_> {
         self.sink.send(BacktestEvent::Progress(event));
     }
 
-    fn symbol(&mut self, index: usize, result: &SymbolResultV1) {
-        let event = BacktestSymbolEventV1 {
-            version: CONTRACT_VERSION,
-            sequence: self.next(),
-            run_id: self.run_id.to_string(),
-            database_identity: self.database_identity.to_string(),
-            index,
-            result: result.clone(),
-        };
-        self.sink.send(BacktestEvent::Symbol(Box::new(event)));
-    }
-
     fn complete(&mut self, mut event: BacktestCompleteEventV1) {
         event.sequence = self.next();
         self.sink.send(BacktestEvent::Complete(Box::new(event)));
@@ -121,18 +112,68 @@ struct KeptSymbol {
     trades: Vec<TradeV1>,
 }
 
-/// The trades of a run, in the order of its list and then of time.
+#[derive(Debug, Clone, PartialEq)]
+struct KeptSymbolResult {
+    /// Position of the symbol in the run's target list.
+    index: usize,
+    calculated: bool,
+    result: SymbolResultV1,
+}
+
+/// The symbol results and trades of a run, in the order of its list and then of time.
 #[derive(Debug, Clone, PartialEq)]
 pub struct KeptRun {
     run_id: String,
     database_identity: String,
     price_label: &'static str,
+    symbol_results: Vec<KeptSymbolResult>,
     symbols: Vec<KeptSymbol>,
     trades_cut: bool,
     cancelled: bool,
 }
 
 impl KeptRun {
+    pub fn symbol_results(&self) -> Vec<SymbolResultV1> {
+        self.symbol_results
+            .iter()
+            .map(|entry| entry.result.clone())
+            .collect()
+    }
+
+    pub fn page_symbols(&self, request: &SymbolPageRequestV1) -> SymbolPageV1 {
+        let filter = request.filter.unwrap_or_default();
+        let sort_by = request.sort_by.unwrap_or_default();
+        let direction = request.direction.unwrap_or_default();
+        let mut matched: Vec<&KeptSymbolResult> = self
+            .symbol_results
+            .iter()
+            .filter(|entry| match filter {
+                SymbolFilterV1::All => true,
+                SymbolFilterV1::Tested => entry.result.status == SymbolStatusV1::Tested,
+                SymbolFilterV1::NotTested => entry.result.status != SymbolStatusV1::Tested,
+                SymbolFilterV1::BuiltBars => entry.result.built_bars,
+                SymbolFilterV1::Cut => entry.result.cut,
+                SymbolFilterV1::Calculated => entry.calculated,
+            })
+            .collect();
+        matched.sort_by(|left, right| compare_symbol_results(left, right, sort_by, direction));
+        let total = matched.len();
+        let limit = request.limit.clamp(1, MAX_SYMBOL_PAGE_SIZE);
+        let symbols = matched
+            .into_iter()
+            .skip(request.offset)
+            .take(limit)
+            .map(|entry| entry.result.clone())
+            .collect();
+        SymbolPageV1 {
+            run_id: self.run_id.clone(),
+            total,
+            offset: request.offset,
+            symbols,
+            cancelled: self.cancelled,
+        }
+    }
+
     fn page(&self, request: &TradePageRequestV1) -> TradePageV1 {
         let wanted = |symbol: &&KeptSymbol| {
             request
@@ -216,6 +257,35 @@ impl BacktestState {
         });
     }
 
+    /// A page of the kept symbols. They belong to a database: once another one is active, or
+    /// its file was replaced, they are let go.
+    pub fn page_symbols(
+        &self,
+        request: &SymbolPageRequestV1,
+        active_database: &str,
+    ) -> Result<SymbolPageV1, BacktestErrorV1> {
+        self.with(|memory| {
+            let kept = memory
+                .last
+                .as_ref()
+                .filter(|run| run.run_id == request.run_id)
+                .ok_or_else(|| {
+                    error(
+                        codes::RUN_NOT_FOUND,
+                        "The results of this run are not kept. Run the backtest again.",
+                    )
+                })?;
+            if active_database != kept.database_identity {
+                memory.last = None;
+                return Err(error(
+                    codes::DATABASE_CHANGED,
+                    "The active database has changed. Run the backtest again.",
+                ));
+            }
+            Ok(kept.page_symbols(request))
+        })
+    }
+
     /// A page of the kept trades. They belong to a database: once another one is active, or
     /// its file was replaced, they are let go.
     pub fn page(
@@ -262,15 +332,95 @@ pub(super) fn error(code: &str, message: impl Into<String>) -> BacktestErrorV1 {
     }
 }
 
+fn compare_symbol_results(
+    left: &KeptSymbolResult,
+    right: &KeptSymbolResult,
+    sort_by: SymbolSortByV1,
+    direction: SortDirectionV1,
+) -> CmpOrdering {
+    let primary = match sort_by {
+        SymbolSortByV1::ListOrder => match direction {
+            SortDirectionV1::Asc => left.index.cmp(&right.index),
+            SortDirectionV1::Desc => right.index.cmp(&left.index),
+        },
+        SymbolSortByV1::TotalProfit => compare_option_f64(
+            left.result.figures.as_ref().map(|fig| fig.total_profit),
+            right.result.figures.as_ref().map(|fig| fig.total_profit),
+            direction,
+        ),
+        SymbolSortByV1::ClosedTrades => compare_option_u64(
+            left.result.figures.as_ref().map(|fig| fig.closed_trades),
+            right.result.figures.as_ref().map(|fig| fig.closed_trades),
+            direction,
+        ),
+        SymbolSortByV1::Name => {
+            let ordering = left
+                .result
+                .symbol
+                .to_ascii_uppercase()
+                .cmp(&right.result.symbol.to_ascii_uppercase())
+                .then_with(|| {
+                    left.result
+                        .exchange
+                        .to_ascii_uppercase()
+                        .cmp(&right.result.exchange.to_ascii_uppercase())
+                })
+                .then_with(|| left.result.symbol.cmp(&right.result.symbol))
+                .then_with(|| left.result.exchange.cmp(&right.result.exchange));
+            match direction {
+                SortDirectionV1::Asc => ordering,
+                SortDirectionV1::Desc => ordering.reverse(),
+            }
+        }
+    };
+    primary.then_with(|| left.index.cmp(&right.index))
+}
+
+fn compare_option_f64(
+    left: Option<f64>,
+    right: Option<f64>,
+    direction: SortDirectionV1,
+) -> CmpOrdering {
+    match (left, right) {
+        (Some(a), Some(b)) => {
+            let ordering = a.total_cmp(&b);
+            match direction {
+                SortDirectionV1::Asc => ordering,
+                SortDirectionV1::Desc => ordering.reverse(),
+            }
+        }
+        (Some(_), None) => CmpOrdering::Less,
+        (None, Some(_)) => CmpOrdering::Greater,
+        (None, None) => CmpOrdering::Equal,
+    }
+}
+
+fn compare_option_u64(
+    left: Option<u64>,
+    right: Option<u64>,
+    direction: SortDirectionV1,
+) -> CmpOrdering {
+    match (left, right) {
+        (Some(a), Some(b)) => {
+            let ordering = a.cmp(&b);
+            match direction {
+                SortDirectionV1::Asc => ordering,
+                SortDirectionV1::Desc => ordering.reverse(),
+            }
+        }
+        (Some(_), None) => CmpOrdering::Less,
+        (None, Some(_)) => CmpOrdering::Greater,
+        (None, None) => CmpOrdering::Equal,
+    }
+}
+
 // --- The run -----------------------------------------------------------------------------
 
 /// What happens while a run goes on.
 #[derive(Debug)]
-pub enum Step<'a> {
+pub enum Step {
     /// So many symbols are finished, whichever they are.
     Done(usize),
-    /// The result of a symbol. They come in the order of the list.
-    Symbol(usize, &'a SymbolResultV1),
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -279,15 +429,26 @@ pub struct RunLimits {
     pub kept_trades: usize,
 }
 
+#[derive(Default)]
+struct BasisBucket {
+    tally: Tally,
+    tested: usize,
+    trades_with_dividend: usize,
+    entries_under_turnover: u64,
+    bh_returns: Vec<f64>,
+    closes: Vec<SymbolCloses>,
+    trade_windows: Vec<TradeWindow>,
+}
+
 /// Adds the symbols of a run up, in the order of the list.
 struct Collector {
-    tally: Tally,
+    adjusted: BasisBucket,
+    built: BasisBucket,
     counts: SymbolCountsV1,
-    trades_with_dividend: usize,
-    built: Vec<TargetV1>,
-    tested_on_built: usize,
-    without_bars: Vec<TargetV1>,
-    cut: Vec<TargetV1>,
+    built_count: usize,
+    without_bars_count: usize,
+    cut_count: usize,
+    symbol_results: Vec<KeptSymbolResult>,
     kept: Vec<KeptSymbol>,
     kept_trades: usize,
     trade_count: usize,
@@ -297,16 +458,16 @@ struct Collector {
 impl Collector {
     fn new(requested: usize, limit: usize) -> Self {
         Self {
-            tally: Tally::default(),
+            adjusted: BasisBucket::default(),
+            built: BasisBucket::default(),
             counts: SymbolCountsV1 {
                 requested,
                 ..SymbolCountsV1::default()
             },
-            trades_with_dividend: 0,
-            built: Vec::new(),
-            tested_on_built: 0,
-            without_bars: Vec::new(),
-            cut: Vec::new(),
+            built_count: 0,
+            without_bars_count: 0,
+            cut_count: 0,
+            symbol_results: Vec::with_capacity(requested.min(4_096)),
             kept: Vec::new(),
             kept_trades: 0,
             trade_count: 0,
@@ -314,53 +475,80 @@ impl Collector {
         }
     }
 
-    /// What the prices behind the figures of the run are.
-    fn price_label(&self) -> &'static str {
-        match self.tested_on_built {
-            0 => ADJUSTED_PRICE_LABEL,
-            built if built == self.counts.tested => BUILT_PRICE_LABEL,
-            _ => MIXED_PRICE_LABEL,
-        }
-    }
-
-    fn take(&mut self, run: SymbolRun) {
+    fn take(&mut self, index: usize, run: SymbolRun) {
         let SymbolRun {
             result,
             tally,
             mut trades,
+            closes,
+            trade_windows,
         } = run;
         let target = TargetV1 {
-            exchange: result.exchange,
-            symbol: result.symbol,
+            exchange: result.exchange.clone(),
+            symbol: result.symbol.clone(),
         };
+        let is_tested = result.status == SymbolStatusV1::Tested;
         match result.status {
             SymbolStatusV1::Tested => self.counts.tested += 1,
             SymbolStatusV1::Refused => self.counts.refused += 1,
             SymbolStatusV1::NoBars => {
                 self.counts.no_bars += 1;
-                self.without_bars.push(target.clone());
+                self.without_bars_count += 1;
             }
         }
         if result.built_bars {
-            self.built.push(target.clone());
-            self.tested_on_built += usize::from(result.status == SymbolStatusV1::Tested);
+            self.built_count += 1;
         }
         if result.cut {
-            self.cut.push(target.clone());
+            self.cut_count += 1;
         }
-        self.tally.add(&tally);
-        self.trades_with_dividend += result.trades_with_dividend;
+        if is_tested {
+            let had_adjusted = self.adjusted.tested > 0;
+            let bucket = if result.built_bars {
+                &mut self.built
+            } else {
+                &mut self.adjusted
+            };
+            bucket.tested += 1;
+            bucket.tally.add(&tally);
+            bucket.trades_with_dividend += result.trades_with_dividend;
+            bucket.entries_under_turnover += result.entries_under_turnover;
+            if let Some(bh) = result.buy_and_hold {
+                bucket.bh_returns.push(bh.return_pct);
+            }
+            // Built-bar closes are only needed if every tested symbol turns out to be on built bars.
+            if !result.built_bars || !had_adjusted {
+                if let Some(closes) = closes {
+                    bucket.closes.push(closes);
+                }
+                bucket.trade_windows.extend(trade_windows);
+            }
+            if !result.built_bars && !had_adjusted {
+                // Once at least one adjusted symbol is tested, built-bar symbols are excluded
+                // from the run's tally and baselines (decision E1), so drop their closes now.
+                self.built.closes.clear();
+                self.built.closes.shrink_to_fit();
+                self.built.trade_windows.clear();
+                self.built.trade_windows.shrink_to_fit();
+            }
+        }
         self.trade_count += trades.len();
         trades.truncate(self.limit - self.kept_trades);
         trades.shrink_to_fit();
         self.kept_trades += trades.len();
+        let built_bars = result.built_bars;
         if !trades.is_empty() {
             self.kept.push(KeptSymbol {
                 target,
-                built_bars: result.built_bars,
+                built_bars,
                 trades,
             });
         }
+        self.symbol_results.push(KeptSymbolResult {
+            index,
+            calculated: false,
+            result,
+        });
     }
 }
 
@@ -382,7 +570,7 @@ pub fn run_symbols<S: BacktestSource + ?Sized>(
     request: &AdmittedRequest,
     limits: RunLimits,
     cancel: &AtomicBool,
-    mut on_step: impl FnMut(Step<'_>),
+    mut on_step: impl FnMut(Step),
 ) -> (BacktestCompleteEventV1, KeptRun) {
     let started = Instant::now();
     let total = request.targets.len();
@@ -412,10 +600,6 @@ pub fn run_symbols<S: BacktestSource + ?Sized>(
             });
         }
         drop(send);
-        let mut take = |index: usize, run: SymbolRun, on_step: &mut dyn FnMut(Step<'_>)| {
-            on_step(Step::Symbol(index, &run.result));
-            collector.take(run);
-        };
         let mut waiting = BTreeMap::new();
         let mut expected = 0;
         for (index, run) in results {
@@ -423,25 +607,69 @@ pub fn run_symbols<S: BacktestSource + ?Sized>(
             on_step(Step::Done(completed));
             waiting.insert(index, run);
             while let Some(run) = waiting.remove(&expected) {
-                take(expected, run, &mut on_step);
+                collector.take(expected, run);
                 expected += 1;
             }
         }
         // Of a cancelled run, what was finished after a symbol that was not.
         for (index, run) in waiting {
-            take(index, run, &mut on_step);
+            collector.take(index, run);
         }
     });
 
     let cancelled = completed < total;
     let trades_cut = collector.kept_trades < collector.trade_count;
-    let price_label = collector.price_label();
+    let use_built = collector.adjusted.tested == 0 && collector.built.tested > 0;
+    let (counted, built_symbols_excluded, price_label) = if use_built {
+        (collector.built, 0, BUILT_PRICE_LABEL)
+    } else {
+        (
+            collector.adjusted,
+            collector.built.tested,
+            ADJUSTED_PRICE_LABEL,
+        )
+    };
+
+    let calculated_keys: HashSet<String> = source
+        .calculated_symbols()
+        .iter()
+        .map(ScanTarget::key)
+        .collect();
+    let mut calculated_symbols = 0_usize;
+    if !calculated_keys.is_empty() {
+        for entry in &mut collector.symbol_results {
+            let key = format!("{}:{}", entry.result.exchange, entry.result.symbol);
+            if calculated_keys.contains(&key) {
+                entry.calculated = true;
+                calculated_symbols += 1;
+            }
+        }
+    }
+
+    let baselines = if cancelled {
+        None
+    } else {
+        Some(compute_baselines(
+            &counted.bh_returns,
+            counted.closes,
+            &counted.trade_windows,
+            &request.rules,
+            workers,
+        ))
+    };
+
     let mut notes = request.notes.clone();
-    if collector.tested_on_built > 0 {
+    if built_symbols_excluded > 0 {
+        notes.push(format!(
+            "{built_symbols_excluded} of the tested symbols use daily bars built from intraday \
+             data, which are not adjusted. They are shown in the symbol table and left out of \
+             the run's figures and baselines."
+        ));
+    } else if use_built {
         notes.push(format!(
             "{} of the tested symbols use daily bars built from intraday data, which are not \
              adjusted. A split or a bonus looks like a fall there.",
-            collector.tested_on_built
+            counted.tested
         ));
     }
     let complete = BacktestCompleteEventV1 {
@@ -455,12 +683,15 @@ pub fn run_symbols<S: BacktestSource + ?Sized>(
         price_label: price_label.to_string(),
         notes,
         symbols: collector.counts,
-        figures: figures_to_v1(&collector.tally.figures()),
-        trades_with_dividend: collector.trades_with_dividend,
-        calculated_symbols: calculated_in_order(source, request),
-        built_symbols: collector.built,
-        symbols_without_bars: collector.without_bars,
-        cut_symbols: collector.cut,
+        figures: figures_to_v1(&counted.tally.figures()),
+        baselines,
+        entries_under_turnover: counted.entries_under_turnover,
+        trades_with_dividend: counted.trades_with_dividend,
+        calculated_symbols,
+        built_symbols: collector.built_count,
+        built_symbols_excluded,
+        symbols_without_bars: collector.without_bars_count,
+        cut_symbols: collector.cut_count,
         trade_count: collector.trade_count,
         kept_trades: collector.kept_trades,
         trades_cut,
@@ -469,32 +700,12 @@ pub fn run_symbols<S: BacktestSource + ?Sized>(
         run_id: request.run_id.clone(),
         database_identity: source.database_identity().to_string(),
         price_label,
+        symbol_results: collector.symbol_results,
         symbols: collector.kept,
         trades_cut,
         cancelled,
     };
     (complete, kept)
-}
-
-fn calculated_in_order<S: BacktestSource + ?Sized>(
-    source: &S,
-    request: &AdmittedRequest,
-) -> Vec<TargetV1> {
-    let calculated = source.calculated_symbols();
-    if calculated.is_empty() {
-        return Vec::new();
-    }
-    let calculated: std::collections::HashSet<String> =
-        calculated.iter().map(ScanTarget::key).collect();
-    request
-        .targets
-        .iter()
-        .filter(|target| calculated.contains(&target.key()))
-        .map(|target| TargetV1 {
-            exchange: target.exchange.clone(),
-            symbol: target.symbol.clone(),
-        })
-        .collect()
 }
 
 /// Ends the registration of a run, also when something broke on the way. A run that stayed
@@ -556,7 +767,6 @@ pub fn run_job<S: BacktestSource + ?Sized>(
             match step {
                 _ if database_changed => {}
                 Step::Done(completed) => announcer.progress(completed, total),
-                Step::Symbol(index, result) => announcer.symbol(index, result),
             }
         })
     }));

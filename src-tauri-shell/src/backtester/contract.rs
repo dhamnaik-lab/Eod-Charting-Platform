@@ -25,7 +25,6 @@ pub const TOO_FEW_TO_JUDGE: &str = "too few to judge";
 /// Names of the events.
 pub mod events {
     pub const PROGRESS: &str = "backtest:progress";
-    pub const SYMBOL: &str = "backtest:symbol";
     pub const COMPLETE: &str = "backtest:complete";
     pub const ERROR: &str = "backtest:error";
 }
@@ -48,8 +47,12 @@ pub mod codes {
 pub struct BacktestRequestV1 {
     pub version: u32,
     pub run_id: String,
-    /// In the order to report them.
+    /// In the order to report them. Give either `targets` or `universe`, not both.
+    #[serde(default)]
     pub targets: Vec<TargetV1>,
+    /// Instead of `targets`: the engine lists the symbols of an exchange.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub universe: Option<BacktestUniverseV1>,
     /// Entries come from this date on. The bars before it only warm the indicators up.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub from_date: Option<u32>,
@@ -59,6 +62,25 @@ pub struct BacktestRequestV1 {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub exit: Option<SignalSourceV1>,
     pub rules: TradeRulesV1,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub filters: Option<EntryFiltersV1>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct BacktestUniverseV1 {
+    pub exchange: String,
+    /// Empty or missing: every series.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub series_in: Option<Vec<String>>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct EntryFiltersV1 {
+    /// Rupees. The average of close x volume over the 20 bars that end on the signal bar.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub min_average_turnover: Option<f64>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -149,10 +171,13 @@ pub struct BacktestCapabilitiesV1 {
     pub max_bars: usize,
     pub max_kept_trades: usize,
     pub max_page_size: usize,
+    pub max_symbol_page_size: usize,
     pub min_trades_for_rates: u32,
     pub worker_count: usize,
     /// The sources a strategy can use now.
     pub signal_sources: Vec<String>,
+    pub supports_exchange_universe: bool,
+    pub supports_turnover_filter: bool,
     /// What is running: `backtest`, `scan`, or nothing.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub running: Option<String>,
@@ -242,10 +267,37 @@ pub struct SymbolResultV1 {
     /// The bars from the start date on.
     pub test_bars: usize,
     pub trade_count: usize,
+    /// Entry signals dropped because the 20-bar average turnover was below the filter.
+    pub entries_under_turnover: u64,
     /// Trades with a dividend while they were held. It is not in their return.
     pub trades_with_dividend: usize,
     pub figures: Option<FiguresV1>,
     pub buy_and_hold: Option<BuyAndHoldV1>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct BuyAndHoldBaselineV1 {
+    pub average_return_pct: f64,
+    pub symbol_count: usize,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SameDaysBaselineV1 {
+    pub trade_count: u64,
+    pub symbol_count: usize,
+    /// `None` under 30 closed trades or when omitted for memory.
+    pub average_return_pct: Option<f64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub note: Option<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct BaselinesV1 {
+    pub buy_and_hold: Option<BuyAndHoldBaselineV1>,
+    pub same_days: Option<SameDaysBaselineV1>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
@@ -257,18 +309,6 @@ pub struct BacktestProgressEventV1 {
     pub database_identity: String,
     pub completed: usize,
     pub total: usize,
-}
-
-#[derive(Debug, Clone, PartialEq, Serialize)]
-#[serde(rename_all = "camelCase")]
-pub struct BacktestSymbolEventV1 {
-    pub version: u32,
-    pub run_id: String,
-    pub sequence: u64,
-    pub database_identity: String,
-    /// The place of the symbol in the request.
-    pub index: usize,
-    pub result: SymbolResultV1,
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize)]
@@ -296,15 +336,20 @@ pub struct BacktestCompleteEventV1 {
     pub notes: Vec<String>,
     pub symbols: SymbolCountsV1,
     pub figures: FiguresV1,
+    /// `None` when the run was cancelled.
+    pub baselines: Option<BaselinesV1>,
+    pub entries_under_turnover: u64,
     pub trades_with_dividend: usize,
     /// Symbols whose adjusted prices were calculated from the raw prices, because their
     /// adjusted file was missing, out of date or damaged. The prices are the same.
-    pub calculated_symbols: Vec<TargetV1>,
+    pub calculated_symbols: usize,
     /// Symbols on daily bars built from intraday data. Those are not adjusted.
-    pub built_symbols: Vec<TargetV1>,
-    pub symbols_without_bars: Vec<TargetV1>,
+    pub built_symbols: usize,
+    /// Tested built-bar symbols left out of the run's figures and baselines (decision E1).
+    pub built_symbols_excluded: usize,
+    pub symbols_without_bars: usize,
     /// Symbols with older bars than the 5,000 that were read.
-    pub cut_symbols: Vec<TargetV1>,
+    pub cut_symbols: usize,
     pub trade_count: usize,
     pub kept_trades: usize,
     /// The list of trades was cut at its limit. The figures count every trade.
@@ -404,6 +449,62 @@ pub struct TradePageV1 {
     pub trades: Vec<TradeRowV1>,
     /// The list was cut at its limit, so it does not hold every trade of the run.
     pub trades_cut: bool,
+    /// The run was cancelled, so it does not hold every symbol.
+    pub cancelled: bool,
+}
+
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Deserialize, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub enum SymbolFilterV1 {
+    #[default]
+    All,
+    Tested,
+    NotTested,
+    BuiltBars,
+    Cut,
+    Calculated,
+}
+
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Deserialize, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub enum SymbolSortByV1 {
+    #[default]
+    ListOrder,
+    TotalProfit,
+    ClosedTrades,
+    Name,
+}
+
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Deserialize, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub enum SortDirectionV1 {
+    #[default]
+    Asc,
+    Desc,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct SymbolPageRequestV1 {
+    pub run_id: String,
+    #[serde(default)]
+    pub filter: Option<SymbolFilterV1>,
+    #[serde(default)]
+    pub sort_by: Option<SymbolSortByV1>,
+    #[serde(default)]
+    pub direction: Option<SortDirectionV1>,
+    pub offset: usize,
+    pub limit: usize,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SymbolPageV1 {
+    pub run_id: String,
+    /// The symbols that fit the filter, on all pages.
+    pub total: usize,
+    pub offset: usize,
+    pub symbols: Vec<SymbolResultV1>,
     /// The run was cancelled, so it does not hold every symbol.
     pub cancelled: bool,
 }
