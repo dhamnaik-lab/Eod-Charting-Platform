@@ -15,6 +15,7 @@
 
 use serde_json::{Map, Value};
 
+mod backtester_ext;
 mod forward;
 
 pub(super) use forward::{ForwardRuleEvaluator, ForwardRuleSet};
@@ -193,6 +194,91 @@ pub enum CrossKindV1 {
     Under,
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum UnaryOpV1 {
+    Abs,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ExtremaKindV1 {
+    Min,
+    Max,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ShiftKindV1 {
+    Ref,
+    Change,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum MacdOutputV1 {
+    Line,
+    Signal,
+    Histogram,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum BollingerBandV1 {
+    Upper,
+    Middle,
+    Lower,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum AdxOutputV1 {
+    Adx,
+    PlusDi,
+    MinusDi,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum SupertrendOutputV1 {
+    Value,
+    Direction,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum StochOutputV1 {
+    K,
+    D,
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub enum ChartIndicatorV1 {
+    WilderAtr {
+        period: usize,
+    },
+    Macd {
+        output: MacdOutputV1,
+        input: Box<ExprV1>,
+        fast_period: usize,
+        slow_period: usize,
+        signal_period: usize,
+    },
+    Bollinger {
+        band: BollingerBandV1,
+        input: Box<ExprV1>,
+        period: usize,
+        std_dev: f64,
+    },
+    Adx {
+        output: AdxOutputV1,
+        period: usize,
+    },
+    Supertrend {
+        output: SupertrendOutputV1,
+        period: usize,
+        multiplier: f64,
+    },
+    Stoch {
+        output: StochOutputV1,
+        period: usize,
+        smooth_k: usize,
+        signal_period: usize,
+    },
+}
+
 #[derive(Debug, Clone, PartialEq)]
 pub enum ExprV1 {
     Number {
@@ -219,6 +305,28 @@ pub enum ExprV1 {
     },
     Pattern {
         id: String,
+    },
+    /// Backtester-only extensions (phase B7); refused by every Scanner parse entry point.
+    Unary {
+        op: UnaryOpV1,
+        input: Box<ExprV1>,
+    },
+    Extrema {
+        kind: ExtremaKindV1,
+        args: Vec<ExprV1>,
+    },
+    Rolling {
+        kind: ExtremaKindV1,
+        period: usize,
+        input: Box<ExprV1>,
+    },
+    Shift {
+        kind: ShiftKindV1,
+        lookback: usize,
+        input: Box<ExprV1>,
+    },
+    ChartIndicator {
+        indicator: ChartIndicatorV1,
     },
 }
 
@@ -311,6 +419,7 @@ impl ValidationIssue {
 
 struct ValidationState {
     nodes: usize,
+    allow_backtester_ext: bool,
     issues: Vec<ValidationIssue>,
 }
 
@@ -837,6 +946,119 @@ fn parse_expr(
             }
             Some(ExprV1::Pattern { id: id.to_string() })
         }
+        "abs" if state.allow_backtester_ext => {
+            reject_unknown_keys(object, &["kind", "input"], path, &mut state.issues);
+            let input = parse_expr(
+                object.get("input")?,
+                &format!("{path}.input"),
+                depth + 1,
+                state,
+            )?;
+            Some(ExprV1::Unary {
+                op: UnaryOpV1::Abs,
+                input: Box::new(input),
+            })
+        }
+        "min" | "max" if state.allow_backtester_ext => {
+            reject_unknown_keys(object, &["kind", "args"], path, &mut state.issues);
+            let Some(args_val) = object.get("args").and_then(Value::as_array) else {
+                state.issues.push(ValidationIssue::new(
+                    format!("{path}.args"),
+                    "not-an-array",
+                    format!("{path}.args must be an array of at least 2 expressions."),
+                ));
+                return None;
+            };
+            if args_val.len() < 2 {
+                state.issues.push(ValidationIssue::new(
+                    format!("{path}.args"),
+                    "out-of-range",
+                    format!("{path}.args must have at least 2 arguments."),
+                ));
+                return None;
+            }
+            let mut parsed = Vec::with_capacity(args_val.len());
+            for (idx, item) in args_val.iter().enumerate() {
+                parsed.push(parse_expr(
+                    item,
+                    &format!("{path}.args[{idx}]"),
+                    depth + 1,
+                    state,
+                )?);
+            }
+            Some(ExprV1::Extrema {
+                kind: if kind == "max" {
+                    ExtremaKindV1::Max
+                } else {
+                    ExtremaKindV1::Min
+                },
+                args: parsed,
+            })
+        }
+        "highest" | "lowest" if state.allow_backtester_ext => {
+            reject_unknown_keys(
+                object,
+                &["kind", "period", "input"],
+                path,
+                &mut state.issues,
+            );
+            let period = as_bounded_integer(
+                object.get("period"),
+                &format!("{path}.period"),
+                2,
+                MAX_INDICATOR_PERIOD,
+                &mut state.issues,
+            )?;
+            let input = parse_expr(
+                object.get("input")?,
+                &format!("{path}.input"),
+                depth + 1,
+                state,
+            )?;
+            Some(ExprV1::Rolling {
+                kind: if kind == "highest" {
+                    ExtremaKindV1::Max
+                } else {
+                    ExtremaKindV1::Min
+                },
+                period,
+                input: Box::new(input),
+            })
+        }
+        "ref" | "change" if state.allow_backtester_ext => {
+            reject_unknown_keys(
+                object,
+                &["kind", "lookback", "input"],
+                path,
+                &mut state.issues,
+            );
+            let min_lb = if kind == "change" { 1 } else { 0 };
+            let lookback = as_bounded_integer(
+                object.get("lookback"),
+                &format!("{path}.lookback"),
+                min_lb,
+                MAX_LOOKBACK,
+                &mut state.issues,
+            )?;
+            let input = parse_expr(
+                object.get("input")?,
+                &format!("{path}.input"),
+                depth + 1,
+                state,
+            )?;
+            Some(ExprV1::Shift {
+                kind: if kind == "ref" {
+                    ShiftKindV1::Ref
+                } else {
+                    ShiftKindV1::Change
+                },
+                lookback,
+                input: Box::new(input),
+            })
+        }
+        "chartIndicator" if state.allow_backtester_ext => {
+            parse_chart_indicator(object, path, depth, state)
+        }
         other => {
             state.issues.push(ValidationIssue::new(
                 format!("{path}.kind"),
@@ -848,29 +1070,282 @@ fn parse_expr(
     }
 }
 
+fn parse_positive_f64(
+    value: Option<&Value>,
+    path: &str,
+    min: f64,
+    max: f64,
+    issues: &mut Vec<ValidationIssue>,
+) -> Option<f64> {
+    let Some(num) = value.and_then(Value::as_f64) else {
+        issues.push(ValidationIssue::new(
+            path,
+            "non-finite-number",
+            format!("{path} must be a finite number."),
+        ));
+        return None;
+    };
+    if !num.is_finite() || num < min || num > max {
+        issues.push(ValidationIssue::new(
+            path,
+            "out-of-range",
+            format!("{path} must be between {min} and {max}."),
+        ));
+        return None;
+    }
+    Some(num)
+}
+
+fn parse_chart_indicator(
+    object: &Map<String, Value>,
+    path: &str,
+    depth: usize,
+    state: &mut ValidationState,
+) -> Option<ExprV1> {
+    let Some(name) = object.get("name").and_then(Value::as_str) else {
+        state.issues.push(ValidationIssue::new(
+            format!("{path}.name"),
+            "unsupported-indicator",
+            format!("{path}.name is missing."),
+        ));
+        return None;
+    };
+    let indicator = match name {
+        "wilderAtr" => {
+            reject_unknown_keys(object, &["kind", "name", "period"], path, &mut state.issues);
+            let period = as_bounded_integer(
+                object.get("period"),
+                &format!("{path}.period"),
+                1,
+                MAX_INDICATOR_PERIOD,
+                &mut state.issues,
+            )?;
+            ChartIndicatorV1::WilderAtr { period }
+        }
+        "macd" | "macdsignal" | "macdhist" => {
+            reject_unknown_keys(
+                object,
+                &[
+                    "kind",
+                    "name",
+                    "input",
+                    "fastPeriod",
+                    "slowPeriod",
+                    "signalPeriod",
+                ],
+                path,
+                &mut state.issues,
+            );
+            let input = parse_expr(
+                object.get("input")?,
+                &format!("{path}.input"),
+                depth + 1,
+                state,
+            )?;
+            let fast_period = as_bounded_integer(
+                object.get("fastPeriod"),
+                &format!("{path}.fastPeriod"),
+                1,
+                MAX_INDICATOR_PERIOD,
+                &mut state.issues,
+            )?;
+            let slow_period = as_bounded_integer(
+                object.get("slowPeriod"),
+                &format!("{path}.slowPeriod"),
+                1,
+                MAX_INDICATOR_PERIOD,
+                &mut state.issues,
+            )?;
+            let signal_period = as_bounded_integer(
+                object.get("signalPeriod"),
+                &format!("{path}.signalPeriod"),
+                1,
+                MAX_INDICATOR_PERIOD,
+                &mut state.issues,
+            )?;
+            let output = match name {
+                "macd" => MacdOutputV1::Line,
+                "macdsignal" => MacdOutputV1::Signal,
+                _ => MacdOutputV1::Histogram,
+            };
+            ChartIndicatorV1::Macd {
+                output,
+                input: Box::new(input),
+                fast_period,
+                slow_period,
+                signal_period,
+            }
+        }
+        "bbupper" | "bbmiddle" | "bblower" => {
+            reject_unknown_keys(
+                object,
+                &["kind", "name", "input", "period", "stdDev"],
+                path,
+                &mut state.issues,
+            );
+            let input = parse_expr(
+                object.get("input")?,
+                &format!("{path}.input"),
+                depth + 1,
+                state,
+            )?;
+            let period = as_bounded_integer(
+                object.get("period"),
+                &format!("{path}.period"),
+                2,
+                MAX_INDICATOR_PERIOD,
+                &mut state.issues,
+            )?;
+            let std_dev = parse_positive_f64(
+                object.get("stdDev"),
+                &format!("{path}.stdDev"),
+                0.01,
+                100.0,
+                &mut state.issues,
+            )?;
+            let band = match name {
+                "bbupper" => BollingerBandV1::Upper,
+                "bbmiddle" => BollingerBandV1::Middle,
+                _ => BollingerBandV1::Lower,
+            };
+            ChartIndicatorV1::Bollinger {
+                band,
+                input: Box::new(input),
+                period,
+                std_dev,
+            }
+        }
+        "adx" | "plusdi" | "minusdi" => {
+            reject_unknown_keys(object, &["kind", "name", "period"], path, &mut state.issues);
+            let period = as_bounded_integer(
+                object.get("period"),
+                &format!("{path}.period"),
+                1,
+                MAX_INDICATOR_PERIOD,
+                &mut state.issues,
+            )?;
+            let output = match name {
+                "adx" => AdxOutputV1::Adx,
+                "plusdi" => AdxOutputV1::PlusDi,
+                _ => AdxOutputV1::MinusDi,
+            };
+            ChartIndicatorV1::Adx { output, period }
+        }
+        "supertrend" | "supertrenddir" => {
+            reject_unknown_keys(
+                object,
+                &["kind", "name", "period", "multiplier"],
+                path,
+                &mut state.issues,
+            );
+            let period = as_bounded_integer(
+                object.get("period"),
+                &format!("{path}.period"),
+                1,
+                MAX_INDICATOR_PERIOD,
+                &mut state.issues,
+            )?;
+            let multiplier = parse_positive_f64(
+                object.get("multiplier"),
+                &format!("{path}.multiplier"),
+                0.01,
+                100.0,
+                &mut state.issues,
+            )?;
+            let output = if name == "supertrend" {
+                SupertrendOutputV1::Value
+            } else {
+                SupertrendOutputV1::Direction
+            };
+            ChartIndicatorV1::Supertrend {
+                output,
+                period,
+                multiplier,
+            }
+        }
+        "stochk" | "stochd" => {
+            reject_unknown_keys(
+                object,
+                &["kind", "name", "period", "smoothK", "signalPeriod"],
+                path,
+                &mut state.issues,
+            );
+            let period = as_bounded_integer(
+                object.get("period"),
+                &format!("{path}.period"),
+                1,
+                MAX_INDICATOR_PERIOD,
+                &mut state.issues,
+            )?;
+            let smooth_k = as_bounded_integer(
+                object.get("smoothK"),
+                &format!("{path}.smoothK"),
+                1,
+                MAX_INDICATOR_PERIOD,
+                &mut state.issues,
+            )?;
+            let signal_period = as_bounded_integer(
+                object.get("signalPeriod"),
+                &format!("{path}.signalPeriod"),
+                1,
+                MAX_INDICATOR_PERIOD,
+                &mut state.issues,
+            )?;
+            let output = if name == "stochk" {
+                StochOutputV1::K
+            } else {
+                StochOutputV1::D
+            };
+            ChartIndicatorV1::Stoch {
+                output,
+                period,
+                smooth_k,
+                signal_period,
+            }
+        }
+        other => {
+            state.issues.push(ValidationIssue::new(
+                format!("{path}.name"),
+                "unsupported-indicator",
+                format!("{path}.name \"{other}\" is not a supported chart indicator."),
+            ));
+            return None;
+        }
+    };
+    Some(ExprV1::ChartIndicator { indicator })
+}
+
 /// Validates and parses an untrusted JSON payload into `NativeScanRequestV1`.
 pub fn parse_native_scan_request_v1(
     value: &Value,
 ) -> Result<NativeScanRequestV1, Vec<ValidationIssue>> {
-    parse_native_scan_request(value, false, false, false)
+    parse_native_scan_request(value, false, false, false, false)
 }
 
 pub(crate) fn parse_native_numeric_history_request(
     value: &Value,
 ) -> Result<NativeScanRequestV1, Vec<ValidationIssue>> {
-    parse_native_scan_request(value, true, false, false)
+    parse_native_scan_request(value, true, false, false, false)
+}
+
+/// Parses an expression envelope for the Backtester with phase B7 formula/indicator extensions
+/// enabled. The Scanner's parse functions keep `allow_backtester_ext = false`.
+pub(crate) fn parse_backtester_expression_request(
+    value: &Value,
+) -> Result<NativeScanRequestV1, Vec<ValidationIssue>> {
+    parse_native_scan_request(value, true, false, false, true)
 }
 
 pub(super) fn parse_native_custom_signal_envelope(
     value: &Value,
 ) -> Result<NativeScanRequestV1, Vec<ValidationIssue>> {
-    parse_native_scan_request(value, false, true, true)
+    parse_native_scan_request(value, false, true, true, false)
 }
 
 pub(super) fn parse_native_bar_alert_request(
     value: &Value,
 ) -> Result<NativeScanRequestV1, Vec<ValidationIssue>> {
-    parse_native_scan_request(value, false, false, true)
+    parse_native_scan_request(value, false, false, true, false)
 }
 
 fn parse_native_scan_request(
@@ -878,6 +1353,7 @@ fn parse_native_scan_request(
     allow_bse_settlement_suffix: bool,
     custom_signals: bool,
     allow_empty_rules: bool,
+    allow_backtester_ext: bool,
 ) -> Result<NativeScanRequestV1, Vec<ValidationIssue>> {
     let mut issues: Vec<ValidationIssue> = Vec::new();
     let Some(root) = as_object(value, "request", &mut issues) else {
@@ -1186,6 +1662,7 @@ fn parse_native_scan_request(
             }
             let mut state = ValidationState {
                 nodes: 0,
+                allow_backtester_ext,
                 issues: Vec::new(),
             };
             let mut seen = std::collections::BTreeSet::new();
@@ -1631,6 +2108,91 @@ pub fn evaluate_expression(expression: &ExprV1, bars: &[EvalBar]) -> Result<Eval
             }
             Ok(EvalValue::Numeric(values.collect()))
         }
+        ExprV1::Unary { op, input } => {
+            let series = evaluate_expression(input, bars)?.numeric();
+            let values = match op {
+                UnaryOpV1::Abs => backtester_ext::unary_abs(&series),
+            };
+            Ok(EvalValue::Numeric(values))
+        }
+        ExprV1::Extrema { kind, args } => {
+            let evaluated: Vec<Series> = args
+                .iter()
+                .map(|arg| Ok(evaluate_expression(arg, bars)?.numeric()))
+                .collect::<Result<_, String>>()?;
+            let is_max = matches!(kind, ExtremaKindV1::Max);
+            Ok(EvalValue::Numeric(backtester_ext::pointwise_extrema(
+                &evaluated, length, is_max,
+            )))
+        }
+        ExprV1::Rolling {
+            kind,
+            period,
+            input,
+        } => {
+            let series = evaluate_expression(input, bars)?.numeric();
+            let is_max = matches!(kind, ExtremaKindV1::Max);
+            Ok(EvalValue::Numeric(backtester_ext::rolling_extreme(
+                &series, *period, is_max,
+            )))
+        }
+        ExprV1::Shift {
+            kind,
+            lookback,
+            input,
+        } => {
+            let series = evaluate_expression(input, bars)?.numeric();
+            let values = match kind {
+                ShiftKindV1::Ref => backtester_ext::shift_ref(&series, *lookback),
+                ShiftKindV1::Change => backtester_ext::shift_change(&series, *lookback),
+            };
+            Ok(EvalValue::Numeric(values))
+        }
+        ExprV1::ChartIndicator { indicator } => {
+            let values = match indicator {
+                ChartIndicatorV1::WilderAtr { period } => backtester_ext::wilder_atr(bars, *period),
+                ChartIndicatorV1::Macd {
+                    output,
+                    input,
+                    fast_period,
+                    slow_period,
+                    signal_period,
+                } => {
+                    let series = evaluate_expression(input, bars)?.numeric();
+                    backtester_ext::macd_series(
+                        &series,
+                        *fast_period,
+                        *slow_period,
+                        *signal_period,
+                        *output,
+                    )
+                }
+                ChartIndicatorV1::Bollinger {
+                    band,
+                    input,
+                    period,
+                    std_dev,
+                } => {
+                    let series = evaluate_expression(input, bars)?.numeric();
+                    backtester_ext::bollinger_series(&series, *period, *std_dev, *band)
+                }
+                ChartIndicatorV1::Adx { output, period } => {
+                    backtester_ext::adx_series(bars, *period, *output)
+                }
+                ChartIndicatorV1::Supertrend {
+                    output,
+                    period,
+                    multiplier,
+                } => backtester_ext::supertrend_series(bars, *period, *multiplier, *output),
+                ChartIndicatorV1::Stoch {
+                    output,
+                    period,
+                    smooth_k,
+                    signal_period,
+                } => backtester_ext::stoch_series(bars, *period, *smooth_k, *signal_period, *output),
+            };
+            Ok(EvalValue::Numeric(values))
+        }
     }
 }
 
@@ -1699,6 +2261,43 @@ pub fn minimum_bars_for_expression(expression: &ExprV1) -> usize {
         ExprV1::Binary { left, right, .. } => {
             minimum_bars_for_expression(left).max(minimum_bars_for_expression(right))
         }
+        ExprV1::Unary { input, .. } => minimum_bars_for_expression(input),
+        ExprV1::Extrema { args, .. } => args
+            .iter()
+            .map(minimum_bars_for_expression)
+            .max()
+            .unwrap_or(0),
+        ExprV1::Rolling { period, input, .. } => {
+            minimum_bars_for_expression(input) + period.saturating_sub(1)
+        }
+        ExprV1::Shift {
+            lookback, input, ..
+        } => minimum_bars_for_expression(input) + lookback,
+        ExprV1::ChartIndicator { indicator } => match indicator {
+            ChartIndicatorV1::WilderAtr { period }
+            | ChartIndicatorV1::Supertrend { period, .. } => period + 1,
+            ChartIndicatorV1::Macd {
+                input,
+                fast_period,
+                slow_period,
+                signal_period,
+                ..
+            } => {
+                minimum_bars_for_expression(input)
+                    + (*fast_period).max(*slow_period)
+                    + signal_period.saturating_sub(1)
+            }
+            ChartIndicatorV1::Bollinger { input, period, .. } => {
+                minimum_bars_for_expression(input) + period.saturating_sub(1)
+            }
+            ChartIndicatorV1::Adx { period, .. } => 2 * period,
+            ChartIndicatorV1::Stoch {
+                period,
+                smooth_k,
+                signal_period,
+                ..
+            } => period + smooth_k.saturating_sub(1) + signal_period.saturating_sub(1),
+        },
     }
 }
 
@@ -1710,6 +2309,16 @@ pub fn contains_pattern(expression: &ExprV1) -> bool {
             contains_pattern(left) || contains_pattern(right)
         }
         ExprV1::Indicator { input, .. } => input.as_deref().map(contains_pattern).unwrap_or(false),
+        ExprV1::Unary { input, .. }
+        | ExprV1::Rolling { input, .. }
+        | ExprV1::Shift { input, .. } => contains_pattern(input),
+        ExprV1::Extrema { args, .. } => args.iter().any(contains_pattern),
+        ExprV1::ChartIndicator { indicator } => match indicator {
+            ChartIndicatorV1::Macd { input, .. } | ChartIndicatorV1::Bollinger { input, .. } => {
+                contains_pattern(input)
+            }
+            _ => false,
+        },
         _ => false,
     }
 }

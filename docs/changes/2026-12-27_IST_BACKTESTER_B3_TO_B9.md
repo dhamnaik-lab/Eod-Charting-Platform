@@ -8,8 +8,8 @@ Plan: [2026-12-27_IST_BACKTESTER_REMAINING_PHASES_PLAN.md](../plans/2026-12-27_I
 | Phase | State | Commit | Backup | Tests run, with result | Left open |
 | --- | --- | --- | --- | --- | --- |
 | B3 | done | `5f3cad1e` | `pre_opencode_changes_20261227_034049_backtester_b3_lists_baselines` | Rust `backtester::` 79 passed (1 ignored); NSE timing benchmark PASS (54.8s, 210.8 MiB peak WS); `rustfmt --check` PASS; `typecheck:renderer` PASS; Vitest backtester/window/bridge 137/137 PASS | None |
-| B4 | done | (this commit) | `pre_opencode_changes_20261227_035948_backtester_b4_patterns`, `pre_opencode_changes_20261227_040004_backtester_b4_parity` | Rust `backtester::` 81 passed (2 ignored); B4 timing benchmark PASS (1 sym 3.34s, 100 sym 52.16s); `rustfmt --check` PASS; `typecheck:renderer` PASS; Vitest 143/143 PASS | None |
-| B7 | in work | | | | |
+| B4 | done | `c75e96f5` | `pre_opencode_changes_20261227_035948_backtester_b4_patterns`, `pre_opencode_changes_20261227_040004_backtester_b4_parity` | Rust `backtester::` 81 passed (2 ignored); B4 timing benchmark PASS (1 sym 3.34s, 100 sym 52.16s); `rustfmt --check` PASS; `typecheck:renderer` PASS; Vitest 143/143 PASS | None |
+| B7 | done | (this commit) | `pre_opencode_changes_20261227_041141_backtester_b7_formulas_indicators` | Rust `backtester::` 82 passed (2 ignored); Rust `native_scanner::` 179 passed (1 ignored); `rustfmt --check` PASS; `typecheck:renderer` PASS; Vitest backtester/window/bridge/parity 151/151 PASS; Vitest `src/features/scanner` 443/443 PASS | None |
 | B8 | not started | | | | |
 | B9 | not started | | | | |
 | B5 | not started | | | | |
@@ -47,3 +47,18 @@ Plan: [2026-12-27_IST_BACKTESTER_REMAINING_PHASES_PLAN.md](../plans/2026-12-27_I
   - 100 symbols (NSE EQ spread, 100 tested): **52,160 ms** (52.16 s; 0.522 s/symbol), 1,872 trades.
   - **Derived limit:** `MAX_CHART_PATTERN_TARGETS = 1_500` (~13.0 min at measured EQ average, ~20.9 min even if all 1,500 symbols had 5,000 bars at `RELIANCE`'s rate, safely under 30 minutes).
 - **Self-review checks:** Entry bars never read `pattern_start_date`/`pattern_end_date`; `native_scanner/scan.rs` was not modified at all.
+
+## Phase B7 — Formulas and indicators
+
+- **Built:**
+  - `src-tauri-shell/src/native_scanner/ast/backtester_ext.rs`: chart-matching evaluators for `abs`, `ref(x, n)` (`n >= 1`), `change(x, n)` (`n >= 1`), `highest`/`lowest`/`highest_high`/`lowest_low`, pointwise `min`/`max`, and chart indicators `atr` (Wilder ATR skipping bar 0), `macd` / `macdsignal` / `macdhist`, `bollupper` / `bollmid` / `bolllower` (population stddev), `adx` / `plusdi` / `minusdi` (Wilder smoothing, all three emitting from `2 * period - 1`), `supertrend` / `supertrenddir`, and `stochk` / `stochd` (50 when `highN == lowN`).
+  - `src-tauri-shell/src/native_scanner/ast.rs` & `ast/forward.rs`: gated all new AST nodes behind `allow_backtester_ext` (`false` for Scanner, `true` only via `parse_backtester_expression_request`), rejected them in `ast/forward.rs`, and verified `parse_native_scan_request` still refuses every new node.
+  - `src-tauri-shell/src/backtester/admission.rs`: switched expression parsing to `parse_backtester_expression_request`, kept Scanner's plain `IndicatorNameV1::Atr` refused, and walked new nodes in `names_indicator` so RSI notes and ATR checks apply inside nested formulas.
+  - Frontend: `src/platform/nativeScanContract.ts`, `src/features/scanner/nativeScanAst.ts` (`allowBacktesterExt?: boolean`, default `false`), `src/features/backtester/strategyFormula.ts` (enabled `and`/`or`, refused lookahead indicators `ICHIMOKU`/`ZIGZAG`/`FRACTALS`/`AUTO_KEY_LEVELS`/`AUTO_TREND`, listed supported functions on unknown-function errors, exported `BACKTEST_FORMULA_HINT`), and `src/components/BacktesterWindow.tsx` (formula hint display).
+  - Parity tests: `src/features/scanner/__tests__/backtesterIndicatorParity.test.ts` + `src/features/scanner/fixtures/backtesterIndicatorParityFixtures.v1.json` verified bar-by-bar by `b7_indicators_and_formulas_match_chart_bar_by_bar_and_across_cuts` in `src-tauri-shell/src/backtester/tests/parity.rs` (420 normal bars + 100 equal-H/L bars, 2 parameter sets each, `1e-9` relative tolerance, exact first known bar, 12-cut invariance, plus `BUY = close > sma(close, 50) and rsi(close, 14) < 40`).
+- **Indicator rounding audit (`src/indicators/taLibIndicators.ts` & `technicalindicators@3.1.0`):**
+  - None of the six B7 indicators (`ATR`, `MACD`, `BOLL`, `ADX`/`+DI`/`-DI`, `Supertrend`, `Stoch %K`/`%D`) round their outputs in the chart code (unlike chart `RSI`, which rounds to 2 decimals); all keep full IEEE-754 `f64` values, matching Rust directly with no extra rounding notes needed.
+- **Tests changed to match B7 behaviour:**
+  - `src-tauri-shell/src/backtester/tests/admission.rs`: kept Scanner's `IndicatorNameV1::Atr` refusal while verifying `ChartIndicator` B7 nodes are admitted via `parse_backtester_expression_request`.
+  - `src/features/backtester/__tests__/strategyRequest.test.ts`: updated formula tests because `and`/`or` and B7 functions/indicators are now accepted in backtest formulas while lookahead indicators and unknown functions remain refused.
+- **Self-review checks:** Every new indicator and function is compared numerically bar-by-bar (not only boolean match); no lookahead function or zero/negative offset can pass; Scanner language and all 179 Rust + 443 TypeScript Scanner tests are unchanged.

@@ -162,16 +162,32 @@ fn a_signal_rule_the_engine_does_not_calculate() {
 #[test]
 fn an_expression_the_engine_does_not_take() {
     let with_entry = |value: Value| with(|request| request["entry"] = expression(value));
-    // The Scanner's validator refuses these.
+    // The Scanner's validator refuses unknown node kinds and out-of-range periods.
     assert_reason(
         with_entry(compare(
             "gt",
             price("close"),
-            json!({ "kind": "highest", "period": 20 }),
+            json!({ "kind": "ichimoku", "period": 20 }),
         )),
         "entry.expression.right.kind",
         "unsupported-node",
     );
+    // Negative lookback in `ref` is refused.
+    assert_reason(
+        with_entry(compare(
+            "gt",
+            price("close"),
+            json!({ "kind": "ref", "input": indicator("sma", 5), "lookback": -1 }),
+        )),
+        "entry.expression.right.lookback",
+        "out-of-range",
+    );
+    // Backtester chartIndicator wilderAtr is admitted, while Scanner's plain `atr` stays refused.
+    admitted(with_entry(compare(
+        "gt",
+        json!({ "kind": "chartIndicator", "name": "wilderAtr", "period": 14 }),
+        number(1.0),
+    )));
     assert_reason(
         with_entry(compare("gt", price("close"), indicator("sma", 401))),
         "entry.expression.right.period",

@@ -120,15 +120,31 @@ describe('a formula', () => {
     ['A = close', '', 'boolean assignment'],
     ['R = close > 1', '', 'Choose which condition'],
     ['R = close > 1', 'S', 'no condition named S'],
-    ['R = close > 1 and open > 1', 'R', 'cannot join conditions'],
-    ['R = close > 1 || open > 1', 'R', 'cannot join conditions'],
-    ['R = close > highest(high, 20)', 'R', 'It uses highest. A backtest cannot calculate that yet'],
-    ['A = sma(close, 5)\nR = ref(A, 1) > 5', 'R', 'ref() can only look back at a price'],
+    ['R = close > vwap(close)', 'R', 'Supported functions:'],
+    ['R = close > ichimoku(close)', 'R', 'changes past values'],
+    ['R = close > zigzag(close)', 'R', 'changes past values'],
+    ['R = close > fractals(close)', 'R', 'changes past values'],
+    ['R = close > auto_key_levels(close)', 'R', 'changes past values'],
+    ['R = close > auto_trend(close)', 'R', 'changes past values'],
+    ['R = close > ref(close, -1)', 'R', 'cannot look forward'],
     ['R = close >', 'R', 'line 1'],
   ])('%j with %j is refused in plain words', (text, condition, reason) => {
     const { expression, refusal } = formulaExpression(text, condition);
     expect(expression).toBeNull();
     expect(refusal).toContain(reason);
+  });
+
+  it('supports and/or, new functions, ref of any series, and the six chart indicators (phase B7)', () => {
+    const joined = formulaExpression('BUY = close > sma(close, 50) and rsi(close, 14) < 40', 'BUY');
+    expect(joined.refusal).toBeNull();
+    expect(joined.expression).toEqual(
+      compileNativeScannerExpression('close > sma(close, 50) and rsi(close, 14) < 40', { allowBacktesterExt: true }).expression,
+    );
+    expect(formulaExpression('BUY = close > open || high > ref(sma(high, 10), 2)', 'BUY').refusal).toBeNull();
+    expect(formulaExpression('BUY = close > highest(high, 20) and atr(14) > 1', 'BUY').refusal).toBeNull();
+    expect(formulaExpression('BUY = macd(close, 12, 26, 9) > macdsignal(close, 12, 26, 9) and adx(14) > 20', 'BUY').refusal).toBeNull();
+    expect(formulaExpression('BUY = supertrenddir(10, 3) == 1 and stochk(14, 3, 3) < 80', 'BUY').refusal).toBeNull();
+    expect(formulaExpression('BUY = close > bbupper(close, 20, 2) and abs(change(close, 2)) > min(1, max(0.5, 0.2))', 'BUY').refusal).toBeNull();
   });
 
   it('has an end when names double it again and again', () => {
@@ -148,15 +164,15 @@ describe('the reasons a signal rule cannot be used', () => {
 });
 
 describe('the smaller cases', () => {
-  it('a comment can hold && or a word of the formula language', () => {
+  it('a comment can hold && or a word of the formula language, and && joins conditions in B7', () => {
     expect(formulaExpression('# buy when a && b\nBUY = close > open // or later', 'BUY').refusal).toBeNull();
-    expect(formulaExpression('BUY = close > open && close > 5', 'BUY').refusal).toContain('cannot join conditions');
+    expect(formulaExpression('BUY = close > open && close > 5', 'BUY').refusal).toBeNull();
   });
 
-  it('ref() of an indicator is refused without a way out that does not work here', () => {
-    const { refusal } = formulaExpression('BUY = close > ref(sma(close, 5), 1)', 'BUY');
-    expect(refusal).toBe('ref() can only look back at a price, such as ref(close, 1), and not at an indicator yet.');
+  it('ref() supports both prices and computed series, and refuses negative lookback', () => {
+    expect(formulaExpression('BUY = close > ref(sma(close, 5), 1)', 'BUY').refusal).toBeNull();
     expect(formulaExpression('BUY = close > ref(close, 1)', 'BUY').refusal).toBeNull();
+    expect(formulaExpression('BUY = close > ref(sma(close, 5), -1)', 'BUY').refusal).toContain('cannot look forward');
   });
 
   it('a text that is no number is a change of an empty field', () => {

@@ -1,0 +1,285 @@
+import { existsSync, readFileSync, writeFileSync } from 'node:fs';
+import { resolve } from 'node:path';
+import { describe, expect, it } from 'vitest';
+import { buildRenderableIndicators } from '@/engine/Indicators';
+import type { OHLCBar, OverlayIndicator } from '@/engine/types';
+import { formulaExpression } from '@/features/backtester/strategyFormula';
+import { compileNativeScannerExpression } from '@/features/scanner/nativeScanAst';
+import { calculateSupertrend } from '@/indicators/standard/trend/supertrend';
+import { evaluateCustomFormulaDefinition } from '@/modules/formulaEngine/customFormulaEngine';
+
+// Phase B7 proof fixture: writes bar-by-bar values from the chart's own functions and the
+// custom formula engine on 420 made-up bars (two parameter sets each) plus a 100-bar set
+// with equal highs and lows. Rust reads this fixture in `backtester/tests/parity.rs` and
+// checks every bar to 1e-9 (relative for |v| > 1), including exact first known bar.
+
+const fixturePath = resolve(
+  process.cwd(),
+  'src/features/scanner/fixtures/backtesterIndicatorParityFixtures.v1.json',
+);
+
+function madeUpBars(count: number): number[][] {
+  let seed = 27_122_026;
+  const random = (below: number) => {
+    seed = (Math.imul(seed, 1_103_515_245) + 12_345) >>> 0;
+    return Math.floor((seed / 2 ** 32) * below);
+  };
+  const day = new Date(Date.UTC(2023, 0, 2));
+  let close = 40_000;
+  return Array.from({ length: count }, () => {
+    while (day.getUTCDay() % 6 === 0) day.setUTCDate(day.getUTCDate() + 1);
+    const date = Number(day.toISOString().slice(0, 10).replaceAll('-', ''));
+    day.setUTCDate(day.getUTCDate() + 1);
+    const open = close + random(401) - 200;
+    if (random(20) === 0) {
+      close = open;
+      return [date, open, open, open, open];
+    }
+    close = Math.max(5_000, open + random(1_401) - 700);
+    return [date, open, Math.max(open, close) + 1 + random(300), Math.min(open, close) - 1 - random(300), close];
+  });
+}
+
+/** 100 bars with equal highs and lows on every bar (locked-price days + a constant stretch). */
+function equalHighLowBars(count: number): number[][] {
+  const day = new Date(Date.UTC(2024, 0, 1));
+  let price = 20_000;
+  return Array.from({ length: count }, (_, i) => {
+    while (day.getUTCDay() % 6 === 0) day.setUTCDate(day.getUTCDate() + 1);
+    const date = Number(day.toISOString().slice(0, 10).replaceAll('-', ''));
+    day.setUTCDate(day.getUTCDate() + 1);
+    // First 35 bars are completely flat (constant close) to test zero-range edge cases;
+    // then prices move while keeping open == high == low == close on every bar.
+    if (i >= 35) {
+      const delta = i % 7 < 4 ? 120 : -95;
+      price = Math.max(5_000, price + delta);
+    }
+    return [date, price, price, price, price];
+  });
+}
+
+function toOhlc(raw: number[][]): OHLCBar[] {
+  return raw.map(([date, open, high, low, close], index) => ({
+    timestamp: index,
+    date: String(date),
+    open: open! / 100,
+    high: high! / 100,
+    low: low! / 100,
+    close: close! / 100,
+    volume: 1_000 + (index % 17) * 250,
+  }));
+}
+
+function cleanValues(values: ReadonlyArray<number | null | undefined>): Array<number | null> {
+  return values.map((v) => (typeof v === 'number' && Number.isFinite(v) ? Number(v.toFixed(12)) : null));
+}
+
+function compileExt(formula: string) {
+  const res = compileNativeScannerExpression(formula, { allowBacktesterExt: true });
+  expect(res.errors, formula).toEqual([]);
+  return res.expression!;
+}
+
+interface ParityCase {
+  name: string;
+  formula: string;
+  expression: unknown;
+  values: Array<number | null>;
+}
+
+function buildCases(ohlc: OHLCBar[]): ParityCase[] {
+  const cases: ParityCase[] = [];
+
+  // 1. Formula functions (via customFormulaEngine).
+  const formulaItems: Array<[string, string]> = [
+    ['highest_10', 'highest(high, 10)'],
+    ['highest_25', 'highest(high, 25)'],
+    ['lowest_10', 'lowest(low, 10)'],
+    ['lowest_25', 'lowest(low, 25)'],
+    ['change_1', 'change(close)'],
+    ['change_5', 'change(close, 5)'],
+    ['abs_body', 'abs(close - open)'],
+    ['abs_change', 'abs(change(close, 3))'],
+    ['min_2', 'min(open, close)'],
+    ['min_3', 'min(open, close, sma(close, 5))'],
+    ['max_2', 'max(open, close)'],
+    ['max_3', 'max(open, close, sma(close, 5))'],
+    ['ref_sma_0', 'ref(sma(close, 10), 0)'],
+    ['ref_sma_4', 'ref(sma(close, 10), 4)'],
+  ];
+  for (const [name, formula] of formulaItems) {
+    const { plots } = evaluateCustomFormulaDefinition(`VALUE = ${formula}`, ohlc);
+    cases.push({
+      name,
+      formula,
+      expression: compileExt(formula),
+      values: cleanValues(plots[0]!.values),
+    });
+  }
+
+  // 2. Chart indicators (via buildRenderableIndicators & calculateSupertrend).
+  const ind = (spec: Record<string, unknown>): OverlayIndicator => spec as unknown as OverlayIndicator;
+
+  // ATR (two parameter sets)
+  for (const period of [14, 7]) {
+    const bundle = buildRenderableIndicators(ohlc, [
+      ind({ id: `atr-${period}`, kind: 'ATR', period, color: '#fff', placement: 'pane' }),
+    ]);
+    const values = bundle.panes[0]!.lines[0]!.values;
+    const formula = `atr(${period})`;
+    cases.push({ name: `atr_${period}`, formula, expression: compileExt(formula), values: cleanValues(values) });
+  }
+
+  // MACD (two parameter sets)
+  for (const [fast, slow, sig] of [[12, 26, 9], [5, 13, 4]] as const) {
+    const bundle = buildRenderableIndicators(ohlc, [
+      ind({
+        id: `macd-${fast}-${slow}-${sig}`,
+        kind: 'MACD',
+        fastPeriod: fast,
+        slowPeriod: slow,
+        signalPeriod: sig,
+        source: 'close',
+        color: '#fff',
+        signalColor: '#f00',
+        histogramPositiveColor: '#0f0',
+        histogramNegativeColor: '#f00',
+        placement: 'pane',
+      }),
+    ]);
+    const pane = bundle.panes[0]!;
+    const macdLine = pane.lines.find((l) => l.key === 'macd-main')!.values;
+    const signalLine = pane.lines.find((l) => l.key === 'macd-sig')!.values;
+    const histLine = pane.histogram!.values;
+    const args = `close, ${fast}, ${slow}, ${sig}`;
+    cases.push(
+      { name: `macd_${fast}_${slow}_${sig}`, formula: `macd(${args})`, expression: compileExt(`macd(${args})`), values: cleanValues(macdLine) },
+      { name: `macdsignal_${fast}_${slow}_${sig}`, formula: `macdsignal(${args})`, expression: compileExt(`macdsignal(${args})`), values: cleanValues(signalLine) },
+      { name: `macdhist_${fast}_${slow}_${sig}`, formula: `macdhist(${args})`, expression: compileExt(`macdhist(${args})`), values: cleanValues(histLine) },
+    );
+  }
+
+  // Bollinger Bands (two parameter sets)
+  for (const [period, stdDev] of [[20, 2], [10, 1.5]] as const) {
+    const bundle = buildRenderableIndicators(ohlc, [
+      ind({ id: `boll-${period}-${stdDev}`, kind: 'BOLL', period, stdDev, source: 'close', color: '#fff', placement: 'overlay' }),
+    ]);
+    const overlay = bundle.overlays[0]!;
+    const middle = overlay.lines.find((l) => l.key === 'boll-mid')!.values;
+    const upper = overlay.band!.upper;
+    const lower = overlay.band!.lower;
+    const args = `close, ${period}, ${stdDev}`;
+    cases.push(
+      { name: `bbupper_${period}_${stdDev}`, formula: `bbupper(${args})`, expression: compileExt(`bbupper(${args})`), values: cleanValues(upper) },
+      { name: `bbmiddle_${period}_${stdDev}`, formula: `bbmiddle(${args})`, expression: compileExt(`bbmiddle(${args})`), values: cleanValues(middle) },
+      { name: `bblower_${period}_${stdDev}`, formula: `bblower(${args})`, expression: compileExt(`bblower(${args})`), values: cleanValues(lower) },
+    );
+  }
+
+  // ADX + +DI + -DI (two parameter sets)
+  for (const period of [14, 7]) {
+    const bundle = buildRenderableIndicators(ohlc, [
+      ind({ id: `adx-${period}`, kind: 'ADX', period, color: '#fff', plusColor: '#0f0', minusColor: '#f00', placement: 'pane' }),
+    ]);
+    const pane = bundle.panes[0]!;
+    const adx = pane.lines.find((l) => l.key === 'adx')!.values;
+    const plus = pane.lines.find((l) => l.key === 'adx-plus')!.values;
+    const minus = pane.lines.find((l) => l.key === 'adx-minus')!.values;
+    cases.push(
+      { name: `adx_${period}`, formula: `adx(${period})`, expression: compileExt(`adx(${period})`), values: cleanValues(adx) },
+      { name: `plusdi_${period}`, formula: `plusdi(${period})`, expression: compileExt(`plusdi(${period})`), values: cleanValues(plus) },
+      { name: `minusdi_${period}`, formula: `minusdi(${period})`, expression: compileExt(`minusdi(${period})`), values: cleanValues(minus) },
+    );
+  }
+
+  // Supertrend + SupertrendDir (two parameter sets)
+  for (const [period, mult] of [[10, 3], [7, 2.5]] as const) {
+    const { supertrendUp, supertrendDown } = calculateSupertrend(ohlc, period, mult);
+    const valueSeries = supertrendUp.map((up, i) => up ?? supertrendDown[i] ?? null);
+    const dirSeries = supertrendUp.map((up, i) => (up !== null ? 1 : supertrendDown[i] !== null ? -1 : null));
+    cases.push(
+      { name: `supertrend_${period}_${mult}`, formula: `supertrend(${period}, ${mult})`, expression: compileExt(`supertrend(${period}, ${mult})`), values: cleanValues(valueSeries) },
+      { name: `supertrenddir_${period}_${mult}`, formula: `supertrenddir(${period}, ${mult})`, expression: compileExt(`supertrenddir(${period}, ${mult})`), values: cleanValues(dirSeries) },
+    );
+  }
+
+  // Stochastic %K and %D (two parameter sets)
+  for (const [period, smoothK, signalPeriod] of [[14, 3, 3], [5, 1, 3]] as const) {
+    const bundle = buildRenderableIndicators(ohlc, [
+      ind({ id: `stoch-${period}-${smoothK}-${signalPeriod}`, kind: 'STOCH', period, smoothK, signalPeriod, color: '#fff', signalColor: '#f00', placement: 'pane' }),
+    ]);
+    const pane = bundle.panes[0]!;
+    const k = pane.lines.find((l) => l.key === 'stoch-k')!.values;
+    const d = pane.lines.find((l) => l.key === 'stoch-d')!.values;
+    const args = `${period}, ${smoothK}, ${signalPeriod}`;
+    cases.push(
+      { name: `stochk_${period}_${smoothK}_${signalPeriod}`, formula: `stochk(${args})`, expression: compileExt(`stochk(${args})`), values: cleanValues(k) },
+      { name: `stochd_${period}_${smoothK}_${signalPeriod}`, formula: `stochd(${args})`, expression: compileExt(`stochd(${args})`), values: cleanValues(d) },
+    );
+  }
+
+  return cases;
+}
+
+describe('backtester B7 indicator and formula parity fixture', () => {
+  it('writes and verifies bar-by-bar values for every function and indicator on normal and equal-high-low bars', () => {
+    const normalRaw = madeUpBars(420);
+    const equalRaw = equalHighLowBars(100);
+    const normalCases = buildCases(toOhlc(normalRaw));
+    const equalCases = buildCases(toOhlc(equalRaw));
+
+    // Also include the plan's exact end-to-end formula condition:
+    const planFormula = formulaExpression('BUY = close > sma(close, 50) and rsi(close, 14) < 40', 'BUY');
+    expect(planFormula.refusal).toBeNull();
+
+    const payload = {
+      version: 1,
+      normalBars: normalRaw,
+      normalCases,
+      equalHighLowBars: equalRaw,
+      equalHighLowCases: equalCases,
+      planBuyExpression: planFormula.expression,
+    };
+
+    if (process.env.GENERATE_BACKTESTER_FIXTURES === '1' || !existsSync(fixturePath)) {
+      writeFileSync(fixturePath, `${JSON.stringify(payload, null, 2)}\n`, 'utf8');
+    }
+    expect(JSON.parse(readFileSync(fixturePath, 'utf8'))).toEqual(payload);
+  });
+
+  it('keeps the Scanner parser refusing every new backtester function by default', () => {
+    for (const expr of [
+      'highest(high, 20) > close',
+      'lowest(low, 20) < close',
+      'change(close, 5) > 0',
+      'abs(close - open) > 1',
+      'min(open, close) > 10',
+      'max(open, close) > 10',
+      'ref(sma(close, 10), 1) > 10',
+      'macd(close, 12, 26, 9) > 0',
+      'macdsignal(close, 12, 26, 9) > 0',
+      'macdhist(close, 12, 26, 9) > 0',
+      'bbupper(close, 20, 2) > close',
+      'bbmiddle(close, 20, 2) > close',
+      'bblower(close, 20, 2) < close',
+      'adx(14) > 25',
+      'plusdi(14) > minusdi(14)',
+      'supertrend(10, 3) < close',
+      'supertrenddir(10, 3) == 1',
+      'stochk(14, 3, 3) < 20',
+      'stochd(14, 3, 3) < 20',
+    ]) {
+      const res = compileNativeScannerExpression(expr);
+      expect(res.ok, `Scanner must refuse: ${expr}`).toBe(false);
+    }
+    // Scanner's own ATR node stays `{ kind: 'indicator', name: 'atr' }`, NOT chartIndicator!
+    const scannerAtr = compileNativeScannerExpression('atr(14) > 2');
+    expect(scannerAtr.ok).toBe(true);
+    expect(scannerAtr.expression).toMatchObject({ left: { kind: 'indicator', name: 'atr', period: 14 } });
+
+    // Backtester's ATR node uses the separate chartIndicator node.
+    const backtesterAtr = compileNativeScannerExpression('atr(14) > 2', { allowBacktesterExt: true });
+    expect(backtesterAtr.ok).toBe(true);
+    expect(backtesterAtr.expression).toMatchObject({ left: { kind: 'chartIndicator', name: 'wilderAtr', period: 14 } });
+  });
+});

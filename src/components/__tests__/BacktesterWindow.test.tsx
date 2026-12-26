@@ -235,6 +235,13 @@ describe('the strategy', () => {
     expect(exitSelect).not.toContain('value="pattern"');
   });
 
+  it('lists the supported formula functions in the formula hint (phase B7)', () => {
+    const shown = form({ entry: { kind: 'formula', formula: 'BUY = close > sma(close, 50)', condition: 'BUY' } });
+    for (const fn of ['atr', 'macd', 'bbupper', 'adx', 'supertrend', 'stochk', 'highest', 'lowest', 'change', 'abs', 'min', 'max', 'ref']) {
+      expect(shown).toContain(fn);
+    }
+  });
+
   it('shows each reason at its own field', () => {
     const shown = form({}, [
       { field: 'entry.expression.left', code: 'x', message: 'Entry reason.' }, { field: 'rules.stopLossPct', code: 'x', message: 'Stop reason.' }, { field: 'exit.rule', code: 'x', message: 'Exit reason.' },

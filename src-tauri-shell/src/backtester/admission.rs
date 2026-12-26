@@ -9,9 +9,9 @@ use super::flags::SignalSource;
 use super::simulator::SimRules;
 use crate::database::intraday_scan_own_signals::OwnRule;
 use crate::native_scanner::ast::{
-    contains_pattern, evaluate_expression, parse_native_numeric_history_request,
-    parse_native_scan_request_v1, EvalValue, ExprV1, IndicatorNameV1, ValidationIssue,
-    MAX_EXPLICIT_TARGETS,
+    contains_pattern, evaluate_expression, parse_backtester_expression_request,
+    parse_native_numeric_history_request, ChartIndicatorV1, EvalValue, ExprV1, IndicatorNameV1,
+    ValidationIssue, MAX_EXPLICIT_TARGETS,
 };
 use crate::native_scanner::candlestick_patterns::{candlestick_meta, is_candlestick_pattern_id};
 use crate::native_scanner::patterns::NATIVE_PATTERN_IDS;
@@ -391,7 +391,7 @@ fn admit_source(
 fn admit_expression(value: &Value, field: &str, refusals: &mut Refusals) -> Option<ExprV1> {
     let any_symbol = json!([{ "exchange": "NSE", "symbol": "ANY" }]);
     let scan = scan_request("backtest", any_symbol, value);
-    let expression = match parse_native_scan_request_v1(&scan) {
+    let expression = match parse_backtester_expression_request(&scan) {
         Ok(mut scan) => scan.rules.remove(0).expression,
         Err(issues) => {
             refusals.add_issues(issues, "request.rules[0].expression", field);
@@ -519,6 +519,16 @@ fn names_indicator(expression: &ExprV1, wanted: IndicatorNameV1) -> bool {
         ExprV1::Binary { left, right, .. } | ExprV1::Cross { left, right, .. } => {
             names_indicator(left, wanted) || names_indicator(right, wanted)
         }
+        ExprV1::Unary { input, .. }
+        | ExprV1::Rolling { input, .. }
+        | ExprV1::Shift { input, .. } => names_indicator(input, wanted),
+        ExprV1::Extrema { args, .. } => args.iter().any(|arg| names_indicator(arg, wanted)),
+        ExprV1::ChartIndicator { indicator } => match indicator {
+            ChartIndicatorV1::Macd { input, .. } | ChartIndicatorV1::Bollinger { input, .. } => {
+                names_indicator(input, wanted)
+            }
+            _ => false,
+        },
         ExprV1::Number { .. } | ExprV1::Field { .. } | ExprV1::Pattern { .. } => false,
     }
 }

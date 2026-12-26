@@ -14,7 +14,7 @@ import {
   resolveWatchlistTargets,
   type BacktestScope,
 } from '@/features/backtester/runScope';
-import { formulaConditions } from '@/features/backtester/strategyFormula';
+import { BACKTEST_FORMULA_HINT, formulaConditions } from '@/features/backtester/strategyFormula';
 import { buildBacktestRequest, isSameStrategy, newStrategy, parseTypedNumber, type BacktestStrategy, type StrategySource } from '@/features/backtester/strategyRequest';
 import { deleteStrategy, readStrategies, saveStrategy } from '@/features/backtester/strategyStore';
 import { tradeMarks } from '@/features/backtester/tradeMarks';
@@ -467,6 +467,7 @@ function FormulaFields({ title, source, onChange }: {
         {source.condition && !isListed ? <option value={source.condition}>{source.condition}</option> : null}
         {conditions.map((name) => <option key={name} value={name}>{name}</option>)}
       </select>
+      <div style={hintStyle} data-testid="backtest-formula-hint">{BACKTEST_FORMULA_HINT}</div>
     </>
   );
 }
