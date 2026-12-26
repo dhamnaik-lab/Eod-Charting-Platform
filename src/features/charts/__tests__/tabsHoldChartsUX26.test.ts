@@ -2,10 +2,10 @@ import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { ChartDrawing, ChartTimeframe, OHLCBar } from '@/engine/types';
-import { createChartIntradayController } from '@/features/charts/chartIntradayBarsService';
+import { createChartIntradayController, intradayChartKey, needsIntradayLoad } from '@/features/charts/chartIntradayBarsService';
 import { buildSaveCurrentAsSheetState, restoreWorkspaceState } from '@/features/charts/chartSheetWorkspaceService';
 import { createChartTabSessionController } from '@/features/charts/chartTabSessionController';
-import { createBlankChartTab } from '@/features/charts/chartTabWorkspaceService';
+import { copyChartTab, createBlankChartTab } from '@/features/charts/chartTabWorkspaceService';
 import {
   MAX_CLOSED_CHARTS,
   MAX_CLOSED_CHART_TABS,
@@ -172,10 +172,11 @@ describe('UX-26 the tab actions work on whole tabs', () => {
   it('adds a chart to the tab up to the limit, and says nothing more at the limit', () => {
     const { h } = fourInOne();
     h.session.addChartToGroup('n1');
-    h.session.addChartToGroup('n1');
-    expect(h.getState().chartGroups[1]!.chartIds).toHaveLength(MAX_CHARTS_IN_TAB);
     // The 2 x 2 grid was full, so the tab went to Auto-Tile.
     expect(h.getState().chartGroups[1]!.grid).toBe('auto');
+    // UX-28 raised the limit from 6 to 10: the tab is filled to whatever the limit is.
+    for (let count = 6; count <= MAX_CHARTS_IN_TAB; count += 1) h.session.addChartToGroup('n1');
+    expect(h.getState().chartGroups[1]!.chartIds).toHaveLength(MAX_CHARTS_IN_TAB);
     const before = h.getState();
     h.session.addChartToGroup('n1');
     expect(h.getState()).toBe(before);
@@ -465,6 +466,34 @@ describe('UX-26 what is read when', () => {
     expect(h.loaded()).toEqual(['b3']);
   });
 
+  it('reads only the charts of the tab shown when a layout is opened, the selected one first', async () => {
+    const chartTabs = [tab('a1', 'AAA'), tab('b1', 'B1'), tab('b2', 'B2'), tab('b3', 'B3'), tab('c1', 'C1')];
+    const chartGroups = [group('a1', ['a1']), group('b1', ['b1', 'b2', 'b3'], { activeChartId: 'b2' }), group('c1', ['c1'])];
+    const h = harness([tab('open', 'OPEN')], [], 'open');
+    h.session.loadWorkspaceFromLayout(stringifyWorkspaceState({ chartTabs, activeChartTabId: 'b2', chartGroups }));
+    await settle();
+    expect(h.loaded()).toEqual(['b2', 'b1', 'b3']);
+    // Another tab of the layout is read when it is selected.
+    h.hydrateChartTabData.mockClear();
+    h.session.activateChartTab('c1');
+    await settle();
+    expect(h.loaded()).toEqual(['c1']);
+  });
+
+  it('lets a copy of a minute chart that is still loading read its own bars', () => {
+    const key = intradayChartKey({ symbol: 'NIFTY', exchange: 'NSE' }, '5m');
+    const intraday = { key, status: 'loading' as const, bars: [], nextBefore: null, finestTimeFrame: null, message: null, loadingOlder: false };
+    const loading = tab('m', 'NIFTY', '5m', { intraday });
+    expect(needsIntradayLoad(loading)).toBe(false);
+    expect(needsIntradayLoad(copyChartTab(loading))).toBe(true);
+    // Loaded bars are copied. An older page on its way comes to the original only.
+    const ready = tab('m', 'NIFTY', '5m', { intraday: { ...intraday, status: 'ready', bars: [bar(1)], nextBefore: 'before', loadingOlder: true } });
+    expect(copyChartTab(ready).intraday).toEqual({ ...ready.intraday, loadingOlder: false });
+    expect(ready.intraday!.loadingOlder).toBe(true);
+    // A daily chart has no minute bars to copy.
+    expect(copyChartTab(tab('d', 'NIFTY')).intraday ?? null).toBeNull();
+  });
+
   describe('minute charts in the store', () => {
     const initial = useChartStore.getState();
     afterEach(() => useChartStore.setState(initial, true));
@@ -483,7 +512,7 @@ describe('UX-26 what is read when', () => {
       expect(useChartStore.getState().chartGroups).toBe(tabsBefore);
     });
 
-    it('loads the minute bars of the charts on screen only, and of a hidden tab when it is shown', () => {
+    it('loads the minute bars of the charts on screen only, and of a hidden tab when it is shown', async () => {
       const read = vi.fn(async (_tabId: string) => undefined);
       const minute = (id: string, timeframe: ChartTimeframe) => tab(id, id.toUpperCase(), timeframe);
       useChartStore.setState({ ensureIntradayBars: read, ensureIntradayDailyCloses: vi.fn(async () => undefined) });
@@ -493,21 +522,26 @@ describe('UX-26 what is read when', () => {
         activeChartTabId: 'm1',
       });
       const asked = () => [...new Set(read.mock.calls.map(([tabId]) => tabId))].sort();
+      // UX-28: the charts read one after another, so the second one is asked a moment later.
       // The two minute charts of the tab shown. The daily chart needs no minute bars.
+      await settle();
       expect(asked()).toEqual(['m1', 'm5']);
 
       // A change of a chart on screen does not make a hidden chart read.
       useChartStore.getState().syncViewport({ startIndex: 1, endIndex: 3 });
+      await settle();
       expect(asked()).toEqual(['m1', 'm5']);
 
       // A maximized chart: only that one is on screen.
       read.mockClear();
       useChartStore.getState().toggleChartMaximize('m5');
+      await settle();
       expect(asked()).toEqual(['m5']);
 
       // The hidden tab is shown: its charts read now.
       read.mockClear();
       useChartStore.getState().activateChartTab('h5');
+      await settle();
       expect(asked()).toEqual(['h1', 'h5']);
     });
   });

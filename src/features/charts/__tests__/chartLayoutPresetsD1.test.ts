@@ -38,8 +38,9 @@ function mockHandle(count: number, activeIndex = 0) {
 describe('Smooth UI D1 layout presets', () => {
   afterEach(() => resetUiPreferencesForTests());
 
-  it('offers Single, 2×1, 1×2, 2×2 and 1+2 and normalizes unknown tile presets to auto', () => {
-    expect(CHART_LAYOUT_PRESETS.map((p) => p.id)).toEqual(['single', '2x1', '1x2', '2x2', '1+2']);
+  it('offers Single, 2×1, 1×2, 2×2 and 1+2, and the four grids for 6 to 10 charts, and normalizes unknown tile presets to auto', () => {
+    // UX-28 added 3×2, 4×2, 3×3 and 5×2.
+    expect(CHART_LAYOUT_PRESETS.map((p) => p.id)).toEqual(['single', '2x1', '1x2', '2x2', '1+2', '3x2', '4x2', '3x3', '5x2']);
     expect(isChartLayoutPreset('2x2')).toBe(true);
     expect(isChartLayoutPreset('auto')).toBe(false);
     expect(normalizeTilePreset('1x2')).toBe('1x2');

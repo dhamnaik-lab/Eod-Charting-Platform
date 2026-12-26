@@ -155,6 +155,9 @@ export function createChartTabSessionController(
       void (async () => {
         for (const tabId of taken) {
           queuedTabIds.delete(tabId);
+          // UX-28: the charts are read one after another. When the tab was closed meanwhile, or
+          // another tab is shown, the rest is not read now: a chart reads when it is on screen.
+          if (!getShownTabs(deps.getState()).some((tab) => tab.id === tabId)) continue;
           try {
             await deps.hydrateChartTabData(tabId);
           } catch {
@@ -510,11 +513,13 @@ export function createChartTabSessionController(
       rememberClosedTabs(current, 'layout', () => true);
       // Loading a named layout changes the active workspace but does not yet
       // persist its autosave setting. Keep it dirty for the normal scheduler.
-      workspace.chartTabs.forEach((tab) => {
-        if (tab.instrument) {
-          queueTabHydration(tab.id);
-        }
-      });
+      // As at startup: the charts of the tab shown are read one after another, the selected one
+      // first. The charts of the other tabs are read when their tab is selected.
+      const loaded = deps.getState();
+      queueSequentialTabHydration(getShownTabs(loaded)
+        .filter((tab) => tab.instrument)
+        .sort((left, right) => Number(right.id === loaded.activeChartTabId) - Number(left.id === loaded.activeChartTabId))
+        .map((tab) => tab.id));
     },
   };
 }

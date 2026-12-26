@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import type { ChartTabState } from '@/store/chartStoreTypes';
 import { useChartStore } from '@/store/chartStore';
 import { moveRovingFocus } from '@/features/app/rovingFocus';
@@ -46,6 +47,16 @@ export function TileHeader({ tab, isActive = false, isMaximized = false }: TileH
 
   useEffect(() => {
     if (!menu) return;
+    // The menu of a chart low on the screen would run below the window. Now that it is drawn, its
+    // size is known, and it is moved up or left until the whole of it is inside.
+    const drawn = menuRef.current?.getBoundingClientRect();
+    if (drawn) {
+      const inside = clampChartTabContextMenuPosition(menu.x, menu.y, window.innerWidth, window.innerHeight, drawn);
+      if (inside.x !== menu.x || inside.y !== menu.y) {
+        setMenu(inside);
+        return;
+      }
+    }
     menuRef.current?.querySelector<HTMLElement>('[role="menuitem"]:not(:disabled)')?.focus();
     const close = () => setMenu(null);
     const onKeyDown = (event: KeyboardEvent) => {
@@ -75,8 +86,11 @@ export function TileHeader({ tab, isActive = false, isMaximized = false }: TileH
     const rect = menuButtonRef.current?.getBoundingClientRect();
     setMenu(clampChartTabContextMenuPosition(rect?.left ?? 0, rect?.bottom ?? 0, window.innerWidth, window.innerHeight));
   };
-  const menuItems: Array<{ key: string; label: string; disabled?: boolean; title?: string; run: () => void }> = [
-    { key: 'left', label: 'Move left', disabled: placeInGroup <= 0, run: () => moveChartInGroup(tab.id, -1) },
+  const menuItems: Array<{ key: string; label: string; disabled?: boolean; title?: string; separatorBefore?: boolean; run: () => void }> = [
+    // UX-28: a small chart shows only this menu button, so the menu holds maximize and close too.
+    { key: 'maximize', label: isMaximized ? 'Restore tiled charts' : 'Maximize chart', run: () => toggleChartMaximize(tab.id) },
+    { key: 'close', label: 'Close this chart', disabled: !canCloseChartTab, run: () => closeChart(tab.id) },
+    { key: 'left', label: 'Move left', separatorBefore: true, disabled: placeInGroup <= 0, run: () => moveChartInGroup(tab.id, -1) },
     {
       key: 'right', label: 'Move right',
       disabled: placeInGroup < 0 || placeInGroup >= (ownGroup?.chartIds.length ?? 0) - 1,
@@ -119,7 +133,7 @@ export function TileHeader({ tab, isActive = false, isMaximized = false }: TileH
       </div>
 
       <div className="eod-tile-group" style={{ ...tileGroupStyle, ...tilePriceGroupStyle }}>
-        <span style={tilePriceStyle}>{priceLabel}</span>
+        <span className="eod-tile-roomy" style={tilePriceStyle}>{priceLabel}</span>
         <span title={intraday && bar ? intradayChangeTooltip(bar) : undefined} style={change === null ? { ...tileChangeStyle(isUp), color: 'var(--text-dim)' } : tileChangeStyle(isUp)}>
           {change === null ? (bar ? 'Change unavailable' : '--') : (
             <>
@@ -129,37 +143,42 @@ export function TileHeader({ tab, isActive = false, isMaximized = false }: TileH
           )}
         </span>
       </div>
-      <button type="button" data-tile-control="maximize" style={tileControlStyle}
+      <button type="button" data-tile-control="maximize" className="eod-tile-roomy" style={tileControlStyle}
         title={isMaximized ? 'Restore tiled charts' : 'Maximize chart'}
         aria-label={isMaximized ? `Restore ${symbol} chart` : `Maximize ${symbol} chart`}
         onClick={(event) => { event.stopPropagation(); toggleChartMaximize(tab.id); }}>
         {isMaximized ? '❐' : '□'}
       </button>
       {canCloseChartTab ? (
-        <button type="button" data-tile-control="close" style={tileControlStyle}
+        <button type="button" data-tile-control="close" className="eod-tile-roomy" style={tileControlStyle}
           title="Close this chart" aria-label={`Close ${symbol} chart`}
           onClick={(event) => { event.stopPropagation(); closeChart(tab.id); }}>
           ×
         </button>
       ) : null}
       <button ref={menuButtonRef} type="button" data-tile-control="menu" style={tileControlStyle}
-        title="Move this chart" aria-label={`Move ${symbol} chart`}
+        title="Maximize, close or move this chart" aria-label={`Menu of ${symbol} chart`}
         aria-haspopup="menu" aria-expanded={menu !== null}
         onMouseDown={(event) => event.stopPropagation()}
         onClick={(event) => { event.stopPropagation(); toggleMenu(); }}>
         ⋯
       </button>
-      {menu ? (
-        <div ref={menuRef} role="menu" aria-label="Move chart" style={tileMenuStyle(menu.x, menu.y)}
+      {/* UX-28: drawn on the page itself. The header is a size container, and a chart cuts off what
+          stands outside it, so a menu drawn inside the header could be placed wrongly or cut off. */}
+      {menu && typeof document !== 'undefined' && document.body ? createPortal(
+        <div ref={menuRef} role="menu" aria-label="Chart menu" style={tileMenuStyle(menu.x, menu.y)}
           onMouseDown={(event) => event.stopPropagation()}
           onClick={(event) => event.stopPropagation()}
           onKeyDown={(event) => moveRovingFocus(event, '[role="menuitem"]', 'vertical')}>
           {menuItems.map((item) => (
-            <button key={item.key} type="button" role="menuitem" data-tile-control="menu-item"
-              disabled={item.disabled} title={item.title} style={tileMenuItemStyle(item.disabled)}
-              onClick={() => { setMenu(null); item.run(); }}>
-              {item.label}
-            </button>
+            <div key={item.key}>
+              {item.separatorBefore ? <div role="separator" style={tileMenuDividerStyle} /> : null}
+              <button type="button" role="menuitem" data-tile-control="menu-item"
+                disabled={item.disabled} title={item.title} style={tileMenuItemStyle(item.disabled)}
+                onClick={() => { setMenu(null); item.run(); }}>
+                {item.label}
+              </button>
+            </div>
           ))}
           <div role="separator" style={tileMenuDividerStyle} />
           <div style={tileMenuHeadingStyle}>Move to another tab</div>
@@ -176,7 +195,8 @@ export function TileHeader({ tab, isActive = false, isMaximized = false }: TileH
               </button>
             );
           })}
-        </div>
+        </div>,
+        document.body,
       ) : null}
     </div>
   );

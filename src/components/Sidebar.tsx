@@ -41,6 +41,8 @@ import { readFavoriteIndicatorIds, writeFavoriteIndicatorIds, toggleFavoriteIndi
 import { LineIcon, type LineIconName } from '@/components/common/LineIcon';
 import { WatchlistNameDialog } from '@/components/WatchlistDialogs';
 import { findSelectedWatchlist } from '@/features/watchlists/watchlistNavigationService';
+import { EMPTY_WATCHLIST_TAB_MESSAGE, openWatchlistAsTab } from '@/features/watchlists/watchlistTab';
+import { MAX_CHARTS_IN_TAB } from '@/features/workspace/chartGroups';
 import { getActiveChartTab, useChartStore } from '@/store/chartStore';
 import { raiseOpenWindow, useWindowStore } from '@/store/windowStore';
 import { useUiStore } from '@/store/uiStore';
@@ -869,6 +871,16 @@ export function Sidebar({ width, collapsed, pinned, onToggleCollapse, onTogglePi
       return watchlistSortOrder === 'asc' ? cmp : -cmp;
     });
   }, [selectedWatchlistItems, watchlistSortOrder]);
+
+  // UX-28: the first symbols of the watchlist, in the order shown, as the charts of one new tab.
+  const openSelectedWatchlistAsTab = useCallback(() => {
+    if (selectedWatchlist) openWatchlistAsTab(useChartStore.getState(), selectedWatchlist.name, sortedWatchlistItems);
+  }, [selectedWatchlist, sortedWatchlistItems]);
+  const openAsOneTabTitle = sortedWatchlistItems.length === 0
+    ? EMPTY_WATCHLIST_TAB_MESSAGE
+    : sortedWatchlistItems.length > MAX_CHARTS_IN_TAB
+      ? `Opens the first ${MAX_CHARTS_IN_TAB} symbols as charts of one new tab`
+      : 'Opens these symbols as charts of one new tab';
 
   const watchlistRowWindow = getSidebarListWindow(
     sortedWatchlistItems.length,
@@ -2096,6 +2108,17 @@ export function Sidebar({ width, collapsed, pinned, onToggleCollapse, onTogglePi
                     {sortedWatchlistItems.length} {sortedWatchlistItems.length === 1 ? 'item' : 'items'}
                   </span>
                 </span>
+                {/* UX-28: the header wraps, so on a narrow panel this button takes a line of its own. */}
+                <button
+                  type="button"
+                  data-watchlist-open-as-tab
+                  disabled={sortedWatchlistItems.length === 0}
+                  title={openAsOneTabTitle}
+                  style={{ ...watchlistDensityButtonStyle(false), ...(sortedWatchlistItems.length === 0 ? { opacity: 0.5, cursor: 'default' } : {}) }}
+                  onClick={openSelectedWatchlistAsTab}
+                >
+                  Open as one tab
+                </button>
                 <span role="group" aria-label="Watchlist row density" style={{ display: 'inline-flex', gap: 4 }}>
                   {(['compact', 'comfortable'] as WatchlistDensity[]).map((density) => (
                     <button
@@ -2206,6 +2229,17 @@ export function Sidebar({ width, collapsed, pinned, onToggleCollapse, onTogglePi
             }}
           >
             Open in New Tab
+          </button>
+          <button
+            type="button"
+            style={contextMenuButtonStyle}
+            title={openAsOneTabTitle}
+            onClick={() => {
+              openSelectedWatchlistAsTab();
+              setWatchlistItemContextMenu(null);
+            }}
+          >
+            Open Watchlist as One Tab
           </button>
 
           {watchlists.length > 0 ? (

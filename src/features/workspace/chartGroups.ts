@@ -188,8 +188,8 @@ export function storedWorkspaceHasChartGroups(rawValue: string | null | undefine
   }
 }
 
-/** UX-26: the most charts one tab holds. */
-export const MAX_CHARTS_IN_TAB = 6;
+/** The most charts one tab holds. UX-26 set it to 6, UX-28 to 10. */
+export const MAX_CHARTS_IN_TAB = 10;
 
 /** Why "Add chart" is greyed at the limit. */
 export const TAB_FULL_MESSAGE = `A tab holds at most ${MAX_CHARTS_IN_TAB} charts.`;

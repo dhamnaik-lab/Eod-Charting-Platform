@@ -8,7 +8,15 @@ On the branch `claude/multi-chart-step2-ux-26`, in one draft pull request. Not m
 
 ## Where this stands
 
-Step 2 is complete: code, tests and notes. Steps 3 (links and the time frame tab, UX-27) and 4 (up to 10 charts and a watchlist as one tab, UX-28) are not started. A new session goes on from "What step 3 starts from" at the end of this record.
+Step 2 is complete: code, tests and notes. Its draft pull request is #412; all its GitHub checks passed. Steps 3 and 4 were built after it, each on its own branch; see their records.
+
+**What the later steps changed of this step.** The rest of this record describes step 2 as it was built.
+
+- **The limit is 10 charts in a tab,** not 6 ([step 4](2026-12-26_IST_MULTI_CHART_STEP4_TEN_CHARTS_UX_28.md)).
+- **Symbol link and crosshair sync are links of each tab,** no longer app-wide ([step 3](2026-12-26_IST_MULTI_CHART_STEP3_LINKS_UX_27.md)).
+- **The menu of a chart's header was corrected in step 4.** Here it is drawn inside the header, where it could be cut off or placed wrongly. A build of this branch or of step 3 alone has that fault; a build of step 4 does not.
+- **The charts of a tab are read one after another,** and minute charts too (step 4).
+- **A layout loaded by name reads only the charts of the tab shown** (corrected in step 4). Decision 9 below was as built here.
 
 ## What changed
 
@@ -149,7 +157,7 @@ Run on the owner's PC on 26 December 2026, in a worktree of the branch, with the
 | Whole renderer suite (`vitest run --exclude tmp/**`) | PASS: 521 files and 4,901 tests passed, 1 skipped |
 | Rust checks | Not run: no Rust was changed |
 | The owner's own layouts | PASS, see below |
-| GitHub checks | See the pull request |
+| GitHub checks | PASS: all 8 checks of pull request #412 at `21ef56dd` |
 | In the application | Not run; needs a rebuild |
 
 What the new tests cover:
