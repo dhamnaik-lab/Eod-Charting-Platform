@@ -9,22 +9,22 @@
 ## PR #401 and PR #400: merged, built, tested — 26 December 2026 IST
 
 - **Completed:** [PR #401](https://github.com/dhamnaik-lab/Eod-Charting-Platform/pull/401), [PR #400](https://github.com/dhamnaik-lab/Eod-Charting-Platform/pull/400) and [PR #402](https://github.com/dhamnaik-lab/Eod-Charting-Platform/pull/402) merged, `main @ eb27cb95`. Portable build `20261226.123103`. The second round of the [test in the application](docs/changes/2026-12-26_IST_MERGED_DESIGN_AND_BACKTESTER_APP_TEST_RESULTS.md): seven of seven points pass.
-- **Open:** `src/store/__tests__/intradaySettingsDailyChart.test.ts` fails now and then when the whole suite runs in the main folder (2 of 4 runs). Not changed.
+- **Open:** `src/store/__tests__/intradaySettingsDailyChart.test.ts` failed now and then when the whole suite ran in the main folder (2 of 4 runs). Repaired later in [PR #404](https://github.com/dhamnaik-lab/Eod-Charting-Platform/pull/404): 4 of 4 runs pass.
 - **Open:** [PR #398](https://github.com/dhamnaik-lab/Eod-Charting-Platform/pull/398), the Backtester window.
 - **Running:** nothing.
 - **Next:**
-  1. On the owner's word: make that test wait until the chart has read its bars, in place of a fixed 25 ms, with no check taken away.
+  1. Done in PR #404: that test waits until the chart has read its bars.
   2. The owner's word on PR #398.
   3. The two checks still not tested: a split inside intraday history, and an import of intraday data while charts are open.
 
 ## Design audit and drawn star: merged, built, tested — 26 December 2026 IST
 
 - **Completed:** [PR #393](https://github.com/dhamnaik-lab/Eod-Charting-Platform/pull/393) and [PR #380](https://github.com/dhamnaik-lab/Eod-Charting-Platform/pull/380) merged, `main @ 92b3bbd7`. Portable build `20261226.034226`. The [test in the application](docs/changes/2026-12-26_IST_MERGED_DESIGN_AND_BACKTESTER_APP_TEST_RESULTS.md) on copies: 46 of 49 checks pass, 1 fails, 2 not tested.
-- **Open, for the owner's decision:** [PR #401](https://github.com/dhamnaik-lab/Eod-Charting-Platform/pull/401), draft: Ctrl+K, `5m` and Enter opened a symbol in the daily database. Not merged, not built.
+- **Closed since:** [PR #401](https://github.com/dhamnaik-lab/Eod-Charting-Platform/pull/401), Ctrl+K, `5m` and Enter opened a symbol in the daily database. Merged later the same day; it passes since build `20261226.123103`.
 - **Open:** [PR #398](https://github.com/dhamnaik-lab/Eod-Charting-Platform/pull/398), the Backtester window, left out of this merge by the owner.
 - **Running:** nothing.
 - **Next:**
-  1. The owner's word on PR #401, then a rebuild and check 5 of the [time frame record](docs/changes/2026-12-25_IST_TIME_FRAME_VISIBLE.md) in the daily database.
+  1. Done: PR #401 is merged, built and tested.
   2. The owner's word on PR #398. `main` goes into its branch first; three code files clash and both sides are kept.
   3. The two checks not tested: a split inside intraday history with Adj on and off, and an import of intraday data while charts are open.
 
@@ -41,39 +41,39 @@
 
 ## Design audit, steps 6 to 14, and four more changes (UX-06 to UX-17) — 26 December 2026 IST
 
-- **Completed:** the last nine steps of the design audit, one light theme, drawn tool icons, one button for cursor and crosshair, and price scales without the wheel ([change record](docs/changes/2026-12-26_IST_AUDIT_STEPS_6_TO_14.md)), on the branch `claude/audit-steps-6-14`, draft PR #393, which holds PR #388 to #392 too, not merged when this was written. Not tested in the application.
+- **Completed:** the last nine steps of the design audit, one light theme, drawn tool icons, one button for cursor and crosshair, and price scales without the wheel ([change record](docs/changes/2026-12-26_IST_AUDIT_STEPS_6_TO_14.md)), on the branch `claude/audit-steps-6-14`, draft PR #393, which holds PR #388 to #392 too. Merged on 26 December 2026 with [PR #393](https://github.com/dhamnaik-lab/Eod-Charting-Platform/pull/393) and [tested in the application](docs/changes/2026-12-26_IST_MERGED_DESIGN_AND_BACKTESTER_APP_TEST_RESULTS.md).
 - **Running:** nothing.
-- **Next:** this branch goes into `main` before the Backtester's window (phase B2, PR #398), as the owner decided on 26 December 2026. PR #398 then takes `main` in, because both change `CommandPalette.tsx`, `appMenuModel.ts` and `uiStore.ts`. A rebuild from this one branch and the checks of the six change records. Then, on the owner's word, merge #388 to #392 in order and this one last, or this one alone.
+- **Next:** nothing here; the first section of this file has what comes next.
 
 ## Missing buttons and wrong labels (UX-05) — 25 December 2026 IST
 
-- **Completed:** the import, new database and Scanner buttons, the dimmed daily tools on intraday charts, the bar count of Candlestick Patterns and the help texts ([change record](docs/changes/2026-12-25_IST_MISSING_BUTTONS_AND_LABELS.md)), on the branch `claude/missing-buttons-labels`, on top of PR #388 to #391, not merged when this was written. Not tested in the application.
+- **Completed:** the import, new database and Scanner buttons, the dimmed daily tools on intraday charts, the bar count of Candlestick Patterns and the help texts ([change record](docs/changes/2026-12-25_IST_MISSING_BUTTONS_AND_LABELS.md)), on the branch `claude/missing-buttons-labels`, on top of PR #388 to #391. Merged on 26 December 2026 with [PR #393](https://github.com/dhamnaik-lab/Eod-Charting-Platform/pull/393) and [tested in the application](docs/changes/2026-12-26_IST_MERGED_DESIGN_AND_BACKTESTER_APP_TEST_RESULTS.md).
 - **Running:** nothing.
-- **Next:** merge PR #388, #389, #390, #391 and then this one, on the owner's word. Then a rebuild by the owner and the checks of the five change records.
+- **Next:** nothing here; the first section of this file has what comes next.
 
 ## Time frames on tabs, tiles, the Chart menu and Ctrl+K (UX-04) — 25 December 2026 IST
 
-- **Completed:** the time frame on tabs and tiles, in Chart > Timeframe and in Ctrl+K ([change record](docs/changes/2026-12-25_IST_TIME_FRAME_VISIBLE.md)), on the branch `claude/time-frame-on-tabs`, on top of PR #388, #389 and #390, not merged when this was written. Not tested in the application.
+- **Completed:** the time frame on tabs and tiles, in Chart > Timeframe and in Ctrl+K ([change record](docs/changes/2026-12-25_IST_TIME_FRAME_VISIBLE.md)), on the branch `claude/time-frame-on-tabs`, on top of PR #388, #389 and #390. Merged on 26 December 2026 with [PR #393](https://github.com/dhamnaik-lab/Eod-Charting-Platform/pull/393) and [tested in the application](docs/changes/2026-12-26_IST_MERGED_DESIGN_AND_BACKTESTER_APP_TEST_RESULTS.md). `5m` in Ctrl+K failed in the daily database, was repaired in [PR #401](https://github.com/dhamnaik-lab/Eod-Charting-Platform/pull/401) and passes since build `20261226.123103`.
 - **Running:** nothing.
-- **Next:** merge PR #388, #389, #390 and then this one, on the owner's word. Then a rebuild by the owner and the checks of the four change records.
+- **Next:** nothing here; the first section of this file has what comes next.
 
 ## Charts say whether their prices are live, replayed or stored (UX-03) — 25 December 2026 IST
 
-- **Completed:** the label in the status bar and on intraday charts ([change record](docs/changes/2026-12-25_IST_DATA_STATUS_LABEL.md)), on the branch `claude/data-status-label`, on top of PR #388 and PR #389, not merged when this was written. Not tested in the application.
+- **Completed:** the label in the status bar and on intraday charts ([change record](docs/changes/2026-12-25_IST_DATA_STATUS_LABEL.md)), on the branch `claude/data-status-label`, on top of PR #388 and PR #389. Merged on 26 December 2026 with [PR #393](https://github.com/dhamnaik-lab/Eod-Charting-Platform/pull/393) and [tested in the application](docs/changes/2026-12-26_IST_MERGED_DESIGN_AND_BACKTESTER_APP_TEST_RESULTS.md). The labels Live, Delayed, Stale and Feed on need a broker feed and were not tested.
 - **Running:** nothing.
-- **Next:** merge PR #388, PR #389 and then this one, on the owner's word. Then a rebuild by the owner and the checks of the three change records.
+- **Next:** nothing here; the first section of this file has what comes next.
 
 ## Intraday charts: a live save keeps the chart in place (UX-02) — 25 December 2026 IST
 
-- **Completed:** open intraday charts keep their zoom and place when the live feed saves ([change record](docs/changes/2026-12-25_IST_LIVE_SAVE_KEEPS_VIEW.md)), on the branch `claude/live-save-keeps-view`, on top of PR #388, not merged when this was written. Not tested in the application.
+- **Completed:** open intraday charts keep their zoom and place when the live feed saves ([change record](docs/changes/2026-12-25_IST_LIVE_SAVE_KEEPS_VIEW.md)), on the branch `claude/live-save-keeps-view`, on top of PR #388. Merged on 26 December 2026 with [PR #393](https://github.com/dhamnaik-lab/Eod-Charting-Platform/pull/393) and [tested in the application](docs/changes/2026-12-26_IST_MERGED_DESIGN_AND_BACKTESTER_APP_TEST_RESULTS.md). One check was not tested: an import of intraday data while charts are open.
 - **Running:** nothing.
-- **Next:** merge PR #388 first, then this one, on the owner's word. Then a rebuild by the owner and the checks of both change records.
+- **Next:** nothing here; the first section of this file has what comes next.
 
 ## Intraday charts: the change of the day (UX-01) — 25 December 2026 IST
 
-- **Completed:** the change on every intraday chart is measured from the previous trading day's close ([change record](docs/changes/2026-12-25_IST_INTRADAY_DAY_CHANGE.md)), on the branch `claude/intraday-day-change`, not merged when this was written. Not tested in the application.
+- **Completed:** the change on every intraday chart is measured from the previous trading day's close ([change record](docs/changes/2026-12-25_IST_INTRADAY_DAY_CHANGE.md)), on the branch `claude/intraday-day-change`. Merged on 26 December 2026 with [PR #393](https://github.com/dhamnaik-lab/Eod-Charting-Platform/pull/393) and [tested in the application](docs/changes/2026-12-26_IST_MERGED_DESIGN_AND_BACKTESTER_APP_TEST_RESULTS.md). One check was not tested: a split inside intraday history.
 - **Running:** nothing.
-- **Next:** merge on the owner's word, then a rebuild by the owner and the seven checks of the change record. Each further step of the design audit begins only on the owner's word.
+- **Next:** nothing here; the first section of this file has what comes next.
 
 ## Scanner: cleaner results (step 6a) — 26 December 2026 IST
 
