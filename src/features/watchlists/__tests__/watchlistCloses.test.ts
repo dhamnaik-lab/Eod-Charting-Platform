@@ -160,8 +160,8 @@ describe('UX-08: closes for the watchlist rows on screen', () => {
 
     // A symbol that is really old says so, with a chart open or without.
     const old = { closes: [9, 10], lastDate: '2026-03-12' };
-    expect(staleWatchlistDate(pickWatchlistCloses(old, { ...old, revision: 1 }).lastDate, '2026-12-24')).toBe('2026-03-12');
-    expect(staleWatchlistDate(pickWatchlistCloses({ closes: [], lastDate: null }, { ...old, revision: 1 }).lastDate, '2026-12-24'))
+    expect(staleWatchlistDate(pickWatchlistCloses(old, old).lastDate, '2026-12-24')).toBe('2026-03-12');
+    expect(staleWatchlistDate(pickWatchlistCloses({ closes: [], lastDate: null }, old).lastDate, '2026-12-24'))
       .toBe('2026-03-12');
   });
 
