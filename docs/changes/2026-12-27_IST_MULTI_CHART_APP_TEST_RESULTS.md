@@ -27,6 +27,23 @@ Portable build `20261227.014421` from `f9a5145f` (the last commit of pull reques
 
 **Copy of a minute chart that is still loading:** the copy showed its bars. The read was too fast to be sure that it was still running at the click.
 
+## Third round: a time frame only when the symbol has the data (UX-26)
+
+Portable build `20261227.024253` from `e9413db5`, the last commit of pull request #411. `main @ 60bab95d` holds the same files. The checks are those of the [change record](2026-12-26_IST_TIME_FRAME_BY_SYMBOL_UX_26.md).
+
+| Check | Result |
+| --- | --- |
+| 1. Daily data only: 5s, 1m, 5m, 1h and 4h are dimmed and do nothing. The words of the tooltip were not looked at | PASS |
+| 2. `5` and Enter, and 5 minutes from Ctrl+K, do nothing | PASS |
+| 3. W, M and D | PASS |
+| 4. A symbol with 1-minute bars: 5m and 1h work, 5s does nothing | PASS |
+| 5. A symbol with ticks: 5s, 5m, 1h and D work; the other time frames were not tried | PASS |
+| 6. A symbol without ticks picked on a 5s chart: Daily, with the message | PASS |
+| 7. The chart of a replay opened before its first save waits, and fills | PASS |
+| 8. Time frame link: charts with the data change, the others stay; nothing changes when the selected chart lacks it | PASS |
+| 9. "1m, 5m, 15m, 1h" for a symbol without minute data: no tab, and a message | PASS |
+| 10. Several charts that go back to Daily: one message. Tested with four charts linked by symbol, not with a watchlist | PASS |
+
 ## Found, not corrected
 
 1. **The line of a linked crosshair stays** on the other charts when the pointer leaves the chart. When the tab is shown again, its price label can stand in the wrong place. The older code does the same.
@@ -39,4 +56,4 @@ The one-time takeover of the two old app-wide links (both were off), scrolling a
 
 ## Left behind
 
-A replay copy `REPLAY:BTCUSD` (about 0.1 MB) in "Intraday Database Test". It can be deleted in Intraday Settings.
+Two replay copies, `REPLAY:BTCUSD` and `REPLAY2:BTCUSD` (together under 0.2 MB), in "Intraday Database Test". They can be deleted in Intraday Settings.
