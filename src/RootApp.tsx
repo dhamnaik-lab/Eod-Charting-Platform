@@ -77,6 +77,10 @@ const LazyScannerWindow = lazy(async () => ({
   default: (await import('@/components/ScannerWindow')).ScannerWindow,
 }));
 
+const LazyBacktesterWindow = lazy(async () => ({
+  default: (await import('@/components/BacktesterWindow')).BacktesterWindow,
+}));
+
 const LazyAlertManagerWindow = lazy(async () => ({
   default: (await import('@/components/AlertManagerWindow')).AlertManagerWindow,
 }));
@@ -134,6 +138,8 @@ export default function RootApp() {
   const scannerLoaded = useUiStore((state) => state.scannerWindowOpen || state.scannerKeptLoaded);
   const alertManagerOpen = useUiStore((state) => state.alertManagerOpen);
   const scannerChartOverlay = useUiStore((state) => state.scannerChartOverlay);
+  const backtesterWindowOpen = useUiStore((state) => state.backtesterWindowOpen);
+  const backtestChartOverlay = useUiStore((state) => state.backtestChartOverlay);
   const quoteEditorOpen = useUiStore((state) => state.quoteEditorOpen);
   const mergeSymbolsOpen = useUiStore((state) => state.mergeSymbolsOpen);
   const deleteDatabaseDialogOpen = useUiStore((state) => state.deleteDatabaseDialogOpen);
@@ -514,6 +520,7 @@ export default function RootApp() {
                             paneScaleOverrides={tab.paneScaleOverrides ?? {}}
                             viewport={tab.viewport ?? { startIndex: 0, endIndex: 0 }}
                             scannerChartOverlay={isScannerOverlayForTab(scannerChartOverlay, tab.instrument) ? scannerChartOverlay : null}
+                            backtestChartOverlay={backtestChartOverlay}
                             loading={isLoadingBars && tab.id === activeChartTabId}
                             bottomBarStartContent={<SheetTabs tabId={tab.id} inline />}
                           />
@@ -546,6 +553,7 @@ export default function RootApp() {
                     paneScaleOverrides={activeTab?.paneScaleOverrides ?? {}}
                     viewport={activeTab?.viewport ?? { startIndex: 0, endIndex: 0 }}
                     scannerChartOverlay={isScannerOverlayForTab(scannerChartOverlay, activeTab?.instrument ?? null) ? scannerChartOverlay : null}
+                    backtestChartOverlay={backtestChartOverlay}
                     loading={isLoadingBars}
                     bottomBarStartContent={activeTab?.id ? <SheetTabs tabId={activeTab.id} inline /> : null}
                   />
@@ -561,6 +569,11 @@ export default function RootApp() {
       {scannerLoaded ? (
         <LazyToolBoundary name="Scanner">
           <LazyScannerWindow />
+        </LazyToolBoundary>
+      ) : null}
+      {backtesterWindowOpen ? (
+        <LazyToolBoundary name="Backtester">
+          <LazyBacktesterWindow />
         </LazyToolBoundary>
       ) : null}
       {alertManagerOpen ? (

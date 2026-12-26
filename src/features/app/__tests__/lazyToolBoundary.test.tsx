@@ -63,7 +63,7 @@ describe('lazy tool loading and error visibility', () => {
       expect(source).toContain(`<${component}`);
     }
 
-    expect(source.match(/<LazyToolBoundary name=/g)).toHaveLength(16);
+    expect(source.match(/<LazyToolBoundary name=/g)).toHaveLength(17);
     expect(source).toContain('openPluginWindows.map');
     expect(source).toContain('name={entry.registration.title}');
     expect(source).not.toContain('fallback={null}');

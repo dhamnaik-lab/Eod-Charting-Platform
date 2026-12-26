@@ -155,6 +155,7 @@ interface PaletteCommand {
 const PALETTE_COMMANDS: PaletteCommand[] = [
   { name: 'Scanner Window',               category: 'Tools',       icon: 'search', action: () => getUiStoreState().openScannerWindow() },
   { name: 'Daily Scan',                   category: 'Tools',       icon: 'calendar', action: () => getUiStoreState().openScannerWindow('daily') },
+  { name: 'Backtester',                   category: 'Tools',       icon: 'bars', action: () => getUiStoreState().openBacktesterWindow() },
   { name: 'Alerts',                       category: 'Tools',       icon: 'bell', action: () => getUiStoreState().openAlertManager() },
   { name: 'Quote Editor',                 category: 'Data',        icon: 'edit', action: () => getUiStoreState().openQuoteEditor() },
   { name: 'Merge Symbols',                category: 'Data',        icon: 'merge', action: () => getUiStoreState().openMergeSymbols() },

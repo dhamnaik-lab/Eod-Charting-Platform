@@ -84,6 +84,7 @@ import {
   type HistoricalPatternStepDirection,
 } from '@/features/scanner/historicalPatternExplorer';
 import { getLoadedScannerPriceBasis, resolveScannerOverlayPriceBasis, type ScannerChartContext } from '@/features/scanner/scannerChartPriceBasis';
+import { isBacktestMarkId, tradeMarks, type BacktestChartOverlay } from '@/features/backtester/tradeMarks';
 import { buildKeptPatternDrawings, buildPatternListRows } from '@/features/chartPatterns/patternToDrawings';
 import { getChartTheme } from '@/features/app/themeService';
 import {
@@ -169,6 +170,7 @@ interface ChartCanvasProps {
   paneScaleOverrides: PaneScaleOverrides;
   viewport: Viewport;
   scannerChartOverlay?: ScannerChartOverlay | null;
+  backtestChartOverlay?: BacktestChartOverlay | null;
   loading: boolean;
   bottomBarStartContent?: ReactNode;
 }
@@ -195,6 +197,7 @@ export function ChartCanvas({
   paneScaleOverrides,
   viewport,
   scannerChartOverlay: requestedScannerChartOverlay = null,
+  backtestChartOverlay = null,
   loading,
   bottomBarStartContent,
 }: ChartCanvasProps) {
@@ -419,6 +422,23 @@ export function ChartCanvas({
       ? []
       : buildScannerOverlayDrawings(scannerChartOverlay, instrument, bars, { palette: scannerOverlayPalette })),
     [scannerChartOverlay, keptScannerOverlayId, instrument?.exchange, instrument?.symbol, bars, scannerOverlayPalette],
+  );
+  const backtestMarkDrawings = useMemo(
+    () => (backtestChartOverlay && chartTab
+      ? tradeMarks(backtestChartOverlay, {
+          instrument,
+          databasePath: scannerDatabasePath,
+          timeframe: chartTab.timeframe,
+          chartType,
+          loadedAdjusted: chartTab.loadedAdjusted,
+          loadedDividendAdjusted: chartTab.loadedDividendAdjusted,
+          loadedRightsAdjusted: chartTab.loadedRightsAdjusted,
+          bars,
+          rawBars: chartTab.rawBars,
+        }).drawings
+      : []),
+    [backtestChartOverlay, instrument, scannerDatabasePath, chartTab?.timeframe, chartType, chartTab?.loadedAdjusted,
+      chartTab?.loadedDividendAdjusted, chartTab?.loadedRightsAdjusted, bars, chartTab?.rawBars],
   );
   const scannerPatternMapMarkerDrawings = useMemo(
     () =>
@@ -702,19 +722,22 @@ export function ChartCanvas({
   );
   const renderDrawings = useMemo(
     () => [
+      // First, so that a drawing of the user that lies on a mark can still be clicked.
+      ...backtestMarkDrawings,
       ...drawings,
       ...scannerOverlayDrawings,
       ...scannerPatternMapGeometryDrawings,
       ...scannerPatternMapMarkerDrawings,
       ...autoDrawPreviewDrawings,
     ],
-    [drawings, scannerOverlayDrawings, scannerPatternMapGeometryDrawings, scannerPatternMapMarkerDrawings, autoDrawPreviewDrawings],
+    [backtestMarkDrawings, drawings, scannerOverlayDrawings, scannerPatternMapGeometryDrawings, scannerPatternMapMarkerDrawings, autoDrawPreviewDrawings],
   );
   const contextMenuDrawingItems = useMemo(
     () =>
       renderDrawings
         // AD2: Auto Draw preview lines are view-only; the panel applies or cancels them.
         .filter((drawing) => !isAutoDrawPreviewDrawingId(drawing.id))
+        .filter((drawing) => !isBacktestMarkId(drawing.id))
         .map((drawing, index) => ({
           id: drawing.id,
           label: `${getDrawingLabel(drawing)} ${index + 1}${drawing.id === selectedDrawingId ? ' (selected)' : ''}`,
@@ -1196,6 +1219,12 @@ export function ChartCanvas({
         updateDrawing(event.drawing, tabId ?? undefined, { mergeKey: `drag:${event.dragId}`, verb: 'move' });
       }
       if (event.type === 'drawingSelect') {
+        // A mark of a backtest is only there to look at.
+        if (isBacktestMarkId(event.drawingId)) {
+          engine.setSelectedDrawingId(null);
+          selectDrawing(null, tabId ?? undefined);
+          return;
+        }
         if (isScannerPatternMapMarkerDrawingId(event.drawingId)) {
           const map = scannerPatternMapRef.current;
           const cluster = map
@@ -2093,7 +2122,8 @@ export function ChartCanvas({
             return;
           }
 
-          const drawing = engineRef.current?.pickDrawingAt(localX, localY);
+          const picked = engineRef.current?.pickDrawingAt(localX, localY);
+          const drawing = isBacktestMarkId(picked?.id) ? null : picked;
           if (!drawing) {
             setDrawingContextMenu(null);
             setChartSettingsOpen(false);

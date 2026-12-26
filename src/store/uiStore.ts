@@ -12,6 +12,7 @@ import type { InstrumentKey } from '@/platform';
 import type { ScannerPatternMapEntry } from '@/features/scanner/scannerPatternMap';
 import type { ScannerChartPriceBasis } from '@/features/scanner/scannerChartPriceBasis';
 import type { ScannerWorkspaceSection } from '@/features/scanner/scannerWorkspace';
+import type { BacktestChartOverlay } from '@/features/backtester/tradeMarks';
 import type { WorkspaceTimeframe } from '@/features/workspace/workspacePersistence';
 import type { AutoDrawGroup, AutoDrawPreviewState } from '@/features/autoDraw';
 import type { CrosshairTime } from '@/features/charts/drawingTimeframeAnchorService';
@@ -239,7 +240,11 @@ interface UiStoreState {
   setScannerKeptLoaded: (kept: boolean) => void;
   alertManagerOpen: boolean;
   alertManagerOpenRequestCount: number;
+  backtesterWindowOpen: boolean;
+  backtesterOpenRequestCount: number;
   scannerChartOverlay: ScannerChartOverlay | null;
+  /** The trades of one symbol of the last backtest, shown on its chart. They are never saved. */
+  backtestChartOverlay: BacktestChartOverlay | null;
   scannerPatternMap: ScannerPatternMapState | null;
   /** AD2: Auto Draw preview for one chart tab (not saved until applied). */
   autoDrawPreview: AutoDrawPreviewState | null;
@@ -316,6 +321,8 @@ interface UiStoreState {
   openScannerWindow: (section?: ScannerWorkspaceSection) => void;
   consumeScannerRequestedSection: () => void;
   closeScannerWindow: () => void;
+  openBacktesterWindow: () => void;
+  closeBacktesterWindow: () => void;
   /** UX-12: the list shown in the Alerts window. */
   alertManagerView: AlertManagerView;
   setAlertManagerView: (view: AlertManagerView) => void;
@@ -324,6 +331,7 @@ interface UiStoreState {
   closeAlertManager: () => void;
   showScannerChartOverlay: (overlay: ScannerChartOverlay) => void;
   clearScannerChartOverlay: () => void;
+  setBacktestChartOverlay: (overlay: BacktestChartOverlay | null) => void;
   showAutoDrawPreview: (preview: AutoDrawPreviewState) => void;
   setAutoDrawPreviewGroups: (groups: AutoDrawGroup[]) => void;
   clearAutoDrawPreview: () => void;
@@ -433,7 +441,10 @@ export const useUiStore = create<UiStoreState>((set, get) => ({
   scannerRequestedSection: null,
   alertManagerOpen: false,
   alertManagerOpenRequestCount: 0,
+  backtesterWindowOpen: false,
+  backtesterOpenRequestCount: 0,
   scannerChartOverlay: null,
+  backtestChartOverlay: null,
   scannerPatternMap: null,
   autoDrawPreview: null,
   autoChartPatternsEnabled: readStoredAutoChartPatternsEnabled(),
@@ -576,6 +587,9 @@ export const useUiStore = create<UiStoreState>((set, get) => ({
     })),
   consumeScannerRequestedSection: () => set({ scannerRequestedSection: null }),
   closeScannerWindow: () => set({ scannerWindowOpen: false }),
+  openBacktesterWindow: () =>
+    set((state) => ({ backtesterWindowOpen: true, backtesterOpenRequestCount: state.backtesterOpenRequestCount + 1 })),
+  closeBacktesterWindow: () => set({ backtesterWindowOpen: false }),
   alertManagerView: 'daily',
   setAlertManagerView: (alertManagerView) => set({ alertManagerView }),
   openAlertManager: (view) =>
@@ -587,6 +601,7 @@ export const useUiStore = create<UiStoreState>((set, get) => ({
   closeAlertManager: () => set({ alertManagerOpen: false }),
   showScannerChartOverlay: (overlay) => set({ scannerChartOverlay: overlay }),
   clearScannerChartOverlay: () => set({ scannerChartOverlay: null }),
+  setBacktestChartOverlay: (overlay) => set({ backtestChartOverlay: overlay }),
   showAutoDrawPreview: (preview) => set({ autoDrawPreview: preview }),
   setAutoDrawPreviewGroups: (groups) =>
     set((state) => (state.autoDrawPreview ? { autoDrawPreview: { ...state.autoDrawPreview, groups } } : {})),

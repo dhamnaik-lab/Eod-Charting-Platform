@@ -1,0 +1,247 @@
+import React, { memo } from 'react';
+import type { BacktestRun } from '@/features/backtester/backtestRun';
+import {
+  averageText,
+  countText,
+  dateText,
+  EXIT_REASON_NAMES,
+  moneyText,
+  NOTHING,
+  percentText,
+  priceText,
+} from '@/features/backtester/formatBacktest';
+import { ENTRY_COLOR, EXIT_COLOR } from '@/features/backtester/tradeMarks';
+import type { BacktestBuyAndHold, BacktestFigures, BacktestTarget } from '@/platform';
+
+interface BacktesterResultsProps {
+  run: BacktestRun | null;
+  /** Why the last run ended without a result. */
+  errorText: string;
+  /** The trades are on the chart overlay. */
+  marksShown: boolean;
+  /** Says why no marks are drawn, or which of them are not. */
+  marksNote: string;
+  onShowOnChart: (target: BacktestTarget) => void;
+  onHideMarks: () => void;
+  onLoadMore: () => void;
+  /** The strategy or the dates in the form are not those of this run any more. */
+  strategyChanged: boolean;
+}
+
+/** The Results section of the Backtester: it shows the engine's answer as it came. */
+export const BacktesterResults = memo(function BacktesterResults({
+  run, errorText, strategyChanged, marksShown, marksNote, onShowOnChart, onHideMarks, onLoadMore,
+}: BacktesterResultsProps) {
+  const complete = run?.complete ?? null;
+  if (!run || !complete) {
+    return (
+      <section style={sectionStyle} aria-label="Results">
+        <h3 style={headingStyle}>Results</h3>
+        {errorText ? <div role="alert" style={errorStyle}>{errorText}</div> : null}
+        {run ? (
+          <div role="status" style={dimStyle}>
+            {run.cancelRequested ? 'Cancelling...' : 'Running...'}
+            {run.progress ? ` ${countText(run.progress.completed)} of ${countText(run.progress.total)}` : ''}
+          </div>
+        ) : errorText ? null : <div style={dimStyle}>Run a strategy to see its trades here.</div>}
+      </section>
+    );
+  }
+
+  const canShow = complete.keptTrades > 0;
+  return (
+    <section style={sectionStyle} aria-label="Results">
+      <h3 style={headingStyle}>Results</h3>
+      {errorText ? <div role="alert" style={errorStyle}>{`${errorText} Below is the result of the run before.`}</div> : null}
+      <div style={labelLineStyle} data-testid="backtest-result-of">
+        {`${run.strategyName || 'A strategy without a name'} on ${run.target.exchange}:${run.target.symbol}, from ${run.request.fromDate === undefined ? 'the first bar' : dateText(run.request.fromDate)} to ${run.request.toDate === undefined ? 'the last bar' : dateText(run.request.toDate)}`}
+      </div>
+      {strategyChanged ? <div role="status" style={warningStyle}>The strategy or the dates have changed since this run. Run it again to see their result.</div> : null}
+      {complete.cancelled ? (
+        <div role="status" style={warningStyle}>Cancelled. Below is what was finished until then. It is not a result.</div>
+      ) : null}
+      <div style={labelLineStyle} data-testid="backtest-price-label">{complete.priceLabel}</div>
+      {run.notes.map((note) => <div key={note} style={noteStyle}>{note}</div>)}
+      {complete.tradesWithDividend > 0 ? (
+        <div style={noteStyle}>{`Trades with a dividend while they were held: ${countText(complete.tradesWithDividend)}. It is not in their return.`}</div>
+      ) : null}
+      {complete.cutSymbols.length > 0 ? (
+        <div style={noteStyle}>{`Only the latest 5,000 daily bars were read. Symbols with older bars: ${countText(complete.cutSymbols.length)}.`}</div>
+      ) : null}
+      {complete.calculatedSymbols.length > 0 ? (
+        <div style={noteStyle}>{`Adjusted price file missing or out of date, so the same prices were calculated from the raw file. Symbols: ${countText(complete.calculatedSymbols.length)}.`}</div>
+      ) : null}
+
+      <Figures figures={complete.figures} buyAndHold={run.symbols.length === 1 ? run.symbols[0]!.buyAndHold : null} />
+
+      <h4 style={subheadingStyle}>Symbols</h4>
+      <div style={tableWrapStyle}>
+        <table style={tableStyle} aria-label="Symbols of this run">
+          <thead>
+            <tr>
+              {['Symbol', 'Bars read', 'Bars tested', 'Closed trades', 'Total profit', 'Buy and hold', 'Note'].map((name) => <th key={name} style={thStyle}>{name}</th>)}
+            </tr>
+          </thead>
+          <tbody>
+            {run.symbols.map((symbol) => (
+              <tr key={`${symbol.exchange}:${symbol.symbol}`}>
+                <td style={tdStyle}>{`${symbol.exchange}:${symbol.symbol}`}</td>
+                <td style={tdStyle}>{symbol.firstDate === null ? NOTHING : `${dateText(symbol.firstDate)} to ${dateText(symbol.lastDate)}`}</td>
+                <td style={numberCellStyle}>{countText(symbol.testBars)}</td>
+                <td style={numberCellStyle}>{countText(symbol.figures?.closedTrades ?? null)}</td>
+                <td style={numberCellStyle}>{moneyText(symbol.figures?.totalProfit ?? null)}</td>
+                <td style={numberCellStyle}>{percentText(symbol.buyAndHold?.returnPct ?? null)}</td>
+                <td style={tdStyle}>
+                  {[
+                    symbol.status === 'refused' ? 'Not tested.' : '',
+                    symbol.message ?? '',
+                    symbol.builtBars ? 'Daily bars built from intraday data, not adjusted.' : '',
+                    symbol.cut ? 'Has older bars than were read.' : '',
+                  ].filter(Boolean).join(' ')}
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+
+      <div style={tradesHeaderStyle}>
+        <h4 style={subheadingStyle}>Trades</h4>
+        {marksShown
+          ? <button type="button" style={buttonStyle} onClick={onHideMarks}>Hide on chart</button>
+          : <button type="button" style={buttonStyle} disabled={!canShow} onClick={() => onShowOnChart(run.target)}>Show on chart</button>}
+      </div>
+      {marksShown && !marksNote ? (
+        <div style={noteStyle}>
+          On the chart: <span style={{ color: ENTRY_COLOR }}>▲</span> an entry, <span style={{ color: EXIT_COLOR }}>▼</span> an exit, at the price of the trade. Closing this window takes them away; minimizing it does not.
+        </div>
+      ) : null}
+      {marksNote ? <div role="status" style={warningStyle} data-testid="backtest-marks-note">{marksNote}</div> : null}
+      {complete.tradesCut ? (
+        <div style={noteStyle}>{`The list holds the first ${countText(complete.keptTrades)} of ${countText(complete.tradeCount)} trades. The figures count all of them.`}</div>
+      ) : null}
+      {complete.tradeCount === 0 ? <div style={dimStyle}>There were no trades.</div> : <TradeList run={run} />}
+      {run.tradesError ? <div role="alert" style={errorStyle}>{`The trades cannot be shown: ${run.tradesError}`}</div> : null}
+      {complete.keptTrades > run.trades.length ? (
+        <div style={moreStyle}>
+          <span style={dimStyle}>{`Showing ${countText(run.trades.length)} of ${countText(complete.keptTrades)} trades.`}</span>
+          <button type="button" style={buttonStyle} disabled={run.tradesLoading} onClick={onLoadMore}>
+            {run.tradesLoading ? 'Loading...' : run.tradesError ? 'Try again' : 'Show more'}
+          </button>
+        </div>
+      ) : null}
+    </section>
+  );
+});
+
+function Figures({ figures, buyAndHold }: { figures: BacktestFigures; buyAndHold: BacktestBuyAndHold | null }) {
+  const { rates } = figures;
+  const counts: Array<[string, string]> = [
+    ['Closed trades', countText(figures.closedTrades)],
+    ['Wins', countText(figures.wins)],
+    ['Losses', countText(figures.losses)],
+    ['Neither', countText(figures.unchanged)],
+    ['Still open at the end', countText(figures.openAtEnd)],
+    ['Total profit', moneyText(figures.totalProfit)],
+    ['Average bars held', averageText(figures.averageBarsHeld)],
+    ['Bars in a position', percentText(figures.barsInPositionPct)],
+    ['Entries not filled, one price all day', countText(figures.entriesWithoutRange)],
+    ['Entry signals on the last bar', countText(figures.signalsOnLastBar)],
+    ['Entry signals while in a position', countText(figures.signalsWhileInPosition)],
+    ['Exits that had to wait', figures.exitsThatWaited > 0 ? `${countText(figures.exitsThatWaited)} (${countText(figures.waitedBars)} bars in all)` : '0'],
+  ];
+  return (
+    <>
+      <h4 style={subheadingStyle}>Figures</h4>
+      <dl style={figuresStyle}>
+        {counts.map(([name, text]) => <Figure key={name} name={name} text={text} />)}
+        {rates ? (
+          <>
+            <Figure name="Win rate" text={`${percentText(rates.winRatePct)} (95% range ${percentText(rates.winRateLowPct)} to ${percentText(rates.winRateHighPct)})`} />
+            <Figure name="Average win" text={percentText(rates.averageWinPct)} />
+            <Figure name="Average loss" text={percentText(rates.averageLossPct)} />
+            <Figure name="Expected for each trade" text={percentText(rates.expectancyPct)} />
+            <Figure name="Largest fall of the running profit" text={moneyText(rates.largestFall)} />
+          </>
+        ) : <Figure name="Win rate and averages" text={figures.note ?? 'too few to judge'} />}
+      </dl>
+      {buyAndHold ? (
+        <div style={noteStyle} data-testid="backtest-buy-and-hold">
+          {`Buy and hold, after the same costs: ${percentText(buyAndHold.returnPct)}, ${moneyText(buyAndHold.profit)}. `
+            + `Bought ${dateText(buyAndHold.entryDate)} at ${priceText(buyAndHold.entryPrice)}, last close ${dateText(buyAndHold.lastDate)} at ${priceText(buyAndHold.lastClose)}.`}
+        </div>
+      ) : null}
+    </>
+  );
+}
+
+function Figure({ name, text }: { name: string; text: string }) {
+  return (
+    <div style={figureStyle}>
+      <dt style={dimStyle}>{name}</dt>
+      <dd style={figureValueStyle}>{text}</dd>
+    </div>
+  );
+}
+
+function TradeList({ run }: { run: BacktestRun }) {
+  return (
+    <div style={{ ...tableWrapStyle, maxHeight: 420 }}>
+      <table style={tableStyle} aria-label="Trades of this run">
+        <thead>
+          <tr>
+            {['Symbol', 'Entry date', 'Entry price', 'Entry raw', 'Exit date', 'Exit price', 'Exit raw', 'Reason', 'Bars', 'Return', 'Profit', 'Note'].map((name) => <th key={name} style={thStyle}>{name}</th>)}
+          </tr>
+        </thead>
+        <tbody>
+          {run.trades.map((trade) => {
+            const open = trade.reason === 'open-at-end';
+            return (
+              <tr key={`${trade.exchange}:${trade.symbol}:${trade.entryDate}`}>
+                <td style={tdStyle}>{`${trade.exchange}:${trade.symbol}`}</td>
+                <td style={tdStyle}>{dateText(trade.entryDate)}</td>
+                <td style={numberCellStyle}>{priceText(trade.entryPrice)}</td>
+                <td style={numberCellStyle}>{priceText(trade.entryRawPrice)}</td>
+                <td style={tdStyle}>{open ? `${dateText(trade.exitDate)}, last bar` : dateText(trade.exitDate)}</td>
+                <td style={numberCellStyle}>{priceText(trade.exitPrice)}</td>
+                <td style={numberCellStyle}>
+                  {trade.exitRawPrice !== null && trade.exitRawPriceOf === 'close' ? `${priceText(trade.exitRawPrice)} (close)` : priceText(trade.exitRawPrice)}
+                </td>
+                <td style={tdStyle}>{EXIT_REASON_NAMES[trade.reason]}</td>
+                <td style={numberCellStyle}>{countText(trade.barsHeld)}</td>
+                <td style={numberCellStyle}>{percentText(trade.returnPct)}</td>
+                <td style={numberCellStyle}>{moneyText(trade.profit)}</td>
+                <td style={tdStyle}>
+                  {[
+                    trade.dividendDuringTrade ? 'A dividend was paid during this trade and is not in the return.' : '',
+                    trade.waitedBars > 0 ? `The exit waited ${countText(trade.waitedBars)} ${trade.waitedBars === 1 ? 'bar' : 'bars'}.` : '',
+                  ].filter(Boolean).join(' ')}
+                </td>
+              </tr>
+            );
+          })}
+        </tbody>
+      </table>
+    </div>
+  );
+}
+
+const sectionStyle: React.CSSProperties = { display: 'flex', flexDirection: 'column', gap: 8, padding: 12, minWidth: 0, overflow: 'auto' };
+const headingStyle: React.CSSProperties = { margin: 0, fontSize: 14, fontWeight: 700 };
+const subheadingStyle: React.CSSProperties = { margin: '8px 0 0', fontSize: 13, fontWeight: 700 };
+const dimStyle: React.CSSProperties = { color: 'var(--text-dim)', fontSize: 12 };
+const labelLineStyle: React.CSSProperties = { fontSize: 12, fontWeight: 700 };
+const noteStyle: React.CSSProperties = { color: 'var(--text-dim)', fontSize: 12 };
+const warningStyle: React.CSSProperties = { color: 'var(--text)', background: 'var(--bg2)', border: '1px solid var(--border)', borderRadius: 4, padding: '6px 8px', fontSize: 12 };
+const errorStyle: React.CSSProperties = { color: 'var(--red-text)', fontSize: 12, fontWeight: 700 };
+const figuresStyle: React.CSSProperties = { display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(190px, 1fr))', gap: 8, margin: 0 };
+const figureStyle: React.CSSProperties = { border: '1px solid var(--border)', borderRadius: 4, padding: '6px 8px', background: 'var(--bg1)' };
+const figureValueStyle: React.CSSProperties = { margin: '2px 0 0', fontSize: 13, fontWeight: 700, color: 'var(--text)' };
+const tradesHeaderStyle: React.CSSProperties = { display: 'flex', alignItems: 'end', justifyContent: 'space-between', gap: 8 };
+const moreStyle: React.CSSProperties = { display: 'flex', alignItems: 'center', gap: 12 };
+const tableWrapStyle: React.CSSProperties = { flex: '0 0 auto', overflow: 'auto', border: '1px solid var(--border)', background: 'var(--bg1)' };
+const tableStyle: React.CSSProperties = { width: '100%', borderCollapse: 'collapse', fontSize: 12 };
+const thStyle: React.CSSProperties = { position: 'sticky', top: 0, zIndex: 1, padding: '6px 8px', textAlign: 'left', whiteSpace: 'nowrap', color: 'var(--text-dim)', background: 'var(--bg2)', borderBottom: '1px solid var(--border)' };
+const tdStyle: React.CSSProperties = { padding: '5px 8px', borderBottom: '1px solid var(--border)', whiteSpace: 'nowrap' };
+const numberCellStyle: React.CSSProperties = { ...tdStyle, textAlign: 'right', fontVariantNumeric: 'tabular-nums' };
+const buttonStyle: React.CSSProperties = { border: '1px solid var(--border)', background: 'var(--bg2)', color: 'var(--text)', borderRadius: 4, padding: '5px 10px', fontSize: 12, cursor: 'pointer' };

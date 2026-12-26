@@ -1,0 +1,437 @@
+import React, { useCallback, useEffect, useId, useMemo, useState } from 'react';
+import { BacktesterResults } from '@/components/BacktesterResults';
+import { FloatingWindow } from '@/components/FloatingWindow';
+import { openRegisteredWindow } from '@/components/common/registeredWindow';
+import { useActionConfirmation } from '@/components/common/useActionConfirmation';
+import { isResultOf, markedChart, showRunOnChart } from '@/features/backtester/backtestActions';
+import { discardOnDatabaseChange, useBacktestRun } from '@/features/backtester/backtestRun';
+import { countText, inPlainWords } from '@/features/backtester/formatBacktest';
+import { formulaConditions } from '@/features/backtester/strategyFormula';
+import { buildBacktestRequest, isSameStrategy, newStrategy, parseTypedNumber, type BacktestStrategy, type StrategySource } from '@/features/backtester/strategyRequest';
+import { deleteStrategy, readStrategies, saveStrategy } from '@/features/backtester/strategyStore';
+import { tradeMarks } from '@/features/backtester/tradeMarks';
+import { ownIntradayRules, type OwnIntradayRule } from '@/features/scanner/ownSignalRules';
+import { openChartIndicators } from '@/features/signals/signalIndicators';
+import { toBacktestError, type BacktestRefusal, type BacktestTarget } from '@/platform';
+import { useChartStore } from '@/store/chartStore';
+import { useUiStore } from '@/store/uiStore';
+import { useWindowStore } from '@/store/windowStore';
+
+const WINDOW_ID = 'backtester-window';
+
+/** Backtester plan, phase B2. The engine is in Rust: this window builds the request and shows the answer. */
+export function BacktesterWindow() {
+  const openRequestCount = useUiStore((state) => state.backtesterOpenRequestCount);
+  const onClose = useUiStore((state) => state.closeBacktesterWindow);
+  const signalRules = useUiStore((state) => state.signalRules);
+  const overlay = useUiStore((state) => state.backtestChartOverlay);
+  const setOverlay = useUiStore((state) => state.setBacktestChartOverlay);
+  const chartTabs = useChartStore((state) => state.chartTabs);
+  const activeChartTabId = useChartStore((state) => state.activeChartTabId);
+  const databasePath = useChartStore((state) => state.snapshot?.activeDatabasePath ?? null);
+  const { run, error, start, cancel, discard, loadMoreTrades } = useBacktestRun();
+  const { confirm, dialog } = useActionConfirmation();
+
+  const [strategy, setStrategy] = useState(() => newStrategy(crypto.randomUUID()));
+  const [strategies, setStrategies] = useState<BacktestStrategy[]>([]);
+  const [strategyMessage, setStrategyMessage] = useState<{ text: string; failed: boolean }>({ text: '', failed: false });
+  const [dates, setDates] = useState({ fromDate: '', toDate: '' });
+  /** What was asked when the engine refused, so that its reasons go once that is changed. */
+  const [refusedInput, setRefusedInput] = useState('');
+  const [chartError, setChartError] = useState('');
+
+  useEffect(
+    () => openRegisteredWindow({ id: WINDOW_ID, title: 'Backtester', width: 1180, height: 720, minWidth: 760, minHeight: 440 }),
+    [],
+  );
+  // A second request to open brings the window back, also when it is minimized.
+  useEffect(() => {
+    useWindowStore.getState().openWindow(WINDOW_ID);
+  }, [openRequestCount]);
+  useEffect(() => discardOnDatabaseChange(useChartStore), []);
+  // The trades live in the engine until the window is closed (decision D7).
+  useEffect(() => () => discard(), [discard]);
+  useEffect(() => {
+    let open = true;
+    readStrategies()
+      .then((saved) => { if (open) setStrategies(saved); })
+      .catch((reason: unknown) => { if (open) setStrategyMessage({ text: toBacktestError(reason).message, failed: true }); });
+    return () => { open = false; };
+  }, []);
+
+  const activeTab = chartTabs.find((tab) => tab.id === activeChartTabId) ?? null;
+  const target = activeTab?.instrument ?? null;
+  const rules = useMemo(
+    () => ownIntradayRules(signalRules, openChartIndicators({ chartTabs, activeChartTabId }), 'The Backtester'),
+    [signalRules, chartTabs, activeChartTabId],
+  );
+  const built = useMemo(() => buildBacktestRequest(strategy, { runId: '', target, ...dates }), [strategy, target, dates]);
+  const input = JSON.stringify(built.request);
+  const refusals = built.request ? (refusedInput === input ? (error?.refusals ?? []).map(inPlainWords) : []) : built.refusals;
+  const running = run?.phase === 'running';
+  const errorText = !error ? '' : !error.refusals?.length ? error.message
+    : refusedInput === input ? 'The engine refused this backtest. The reasons stand beside the fields.' : '';
+
+  // The active chart changes with every move of the mouse over it, so only what counts is read.
+  const { timeframe, chartType, loadedAdjusted, loadedDividendAdjusted, loadedRightsAdjusted, displayBars, rawBars } = activeTab ?? {};
+  const marks = useMemo(
+    () => (overlay && activeTab ? tradeMarks(overlay, markedChart(activeTab, databasePath)) : null),
+    [overlay, target, databasePath, timeframe, chartType, loadedAdjusted, loadedDividendAdjusted, loadedRightsAdjusted, displayBars, rawBars],
+  );
+  const marksNote = chartError || marks?.refusal
+    || (marks && marks.missing > 0 ? `Entries and exits on days this chart has no bar for: ${countText(marks.missing)}. They are not drawn.` : '');
+
+  const runNow = () => {
+    if (!built.request || running) return;
+    setChartError('');
+    setRefusedInput(input);
+    void start({ ...built.request, runId: crypto.randomUUID() }, databasePath, strategy.name.trim());
+  };
+  const showOnChart = useCallback((shown: BacktestTarget) => {
+    setChartError('');
+    void showRunOnChart(shown).then(setChartError);
+  }, []);
+  const hideMarks = useCallback(() => {
+    setChartError('');
+    setOverlay(null);
+  }, [setOverlay]);
+
+  // --- The saved strategies ----------------------------------------------------------------
+
+  const saved = strategies.find(({ id }) => id === strategy.id);
+  const changed = !isSameStrategy(strategy, saved ?? newStrategy(strategy.id));
+  const mayLeave = async () => !changed || confirm('The changes to this strategy are not saved. Leave them?');
+  const change = async (action: Promise<BacktestStrategy[]>, text: string): Promise<BacktestStrategy[] | null> => {
+    try {
+      const all = await action;
+      setStrategies(all);
+      setStrategyMessage({ text, failed: false });
+      return all;
+    } catch (reason) {
+      setStrategyMessage({ text: toBacktestError(reason).message, failed: true });
+      return null;
+    }
+  };
+  // Escape closes the window too, also from a field.
+  const close = async () => { if (await mayLeave()) onClose(); };
+  const load = async (id: string) => {
+    if (id === strategy.id || !(await mayLeave())) return;
+    setStrategy(strategies.find((item) => item.id === id) ?? newStrategy(crypto.randomUUID()));
+    setStrategyMessage({ text: '', failed: false });
+  };
+  const save = async () => {
+    const all = await change(saveStrategy(strategy), 'Strategy saved.');
+    const now = all?.find(({ id }) => id === strategy.id);
+    // Only the name is tidied by saving. What was typed meanwhile stays.
+    if (now) setStrategy((current) => (current.id === now.id && current.name === strategy.name ? { ...current, name: now.name } : current));
+  };
+  const remove = async () => {
+    if (!saved || !(await confirm(`Delete the strategy "${saved.name}"?`))) return;
+    if (await change(deleteStrategy(saved.id), 'Strategy deleted.')) setStrategy(newStrategy(crypto.randomUUID()));
+  };
+
+  return (
+    <FloatingWindow id={WINDOW_ID} onClose={() => void close()}>
+      <div style={shellStyle}>
+        <div style={formColumnStyle}>
+          <div style={formScrollStyle}>
+            <StrategySection
+              strategy={strategy}
+              strategies={strategies}
+              rules={rules}
+              refusals={refusals}
+              changed={changed}
+              message={strategyMessage}
+              onChange={(patch) => setStrategy((current) => ({ ...current, ...patch }))}
+              onLoad={(id) => void load(id)}
+              onSave={() => void save()}
+              onDelete={() => void remove()}
+            />
+          </div>
+          <RunSection
+            target={target}
+            dates={dates}
+            refusals={refusals}
+            running={running}
+            cancelling={running && run.cancelRequested}
+            canRun={built.request !== null && refusals.length === 0}
+            onDates={(patch) => setDates((current) => ({ ...current, ...patch }))}
+            onRun={runNow}
+            onCancel={cancel}
+          />
+        </div>
+        <BacktesterResults
+          run={run}
+          errorText={errorText}
+          strategyChanged={run !== null && !isResultOf(run, strategy, dates)}
+          marksShown={overlay !== null}
+          marksNote={marksNote}
+          onShowOnChart={showOnChart}
+          onHideMarks={hideMarks}
+          onLoadMore={loadMoreTrades}
+        />
+      </div>
+      {dialog}
+    </FloatingWindow>
+  );
+}
+
+// --- Strategy --------------------------------------------------------------------------------
+
+interface StrategySectionProps {
+  strategy: BacktestStrategy;
+  strategies: readonly BacktestStrategy[];
+  rules: readonly OwnIntradayRule[];
+  refusals: readonly BacktestRefusal[];
+  changed: boolean;
+  message: { text: string; failed: boolean };
+  onChange: (patch: Partial<BacktestStrategy>) => void;
+  /** An empty id asks for a new strategy. */
+  onLoad: (id: string) => void;
+  onSave: () => void;
+  onDelete: () => void;
+}
+
+export function StrategySection({ strategy, strategies, rules, refusals, changed, message, onChange, onLoad, onSave, onDelete }: StrategySectionProps) {
+  const isSaved = strategies.some(({ id }) => id === strategy.id);
+  return (
+    <section style={sectionStyle} aria-label="Strategy">
+      <h3 style={headingStyle}>Strategy</h3>
+      <Field label="Saved strategies">
+        <select style={inputStyle} value={isSaved ? strategy.id : ''} onChange={(event) => onLoad(event.target.value)}>
+          <option value="">New strategy</option>
+          {strategies.map(({ id, name }) => <option key={id} value={id}>{name}</option>)}
+        </select>
+      </Field>
+      <Field label="Name">
+        <input style={inputStyle} value={strategy.name} onChange={(event) => onChange({ name: event.target.value })} />
+      </Field>
+      <div style={buttonRowStyle}>
+        <button type="button" style={buttonStyle} disabled={!changed || !strategy.name.trim()} onClick={onSave}>Save</button>
+        <button type="button" style={buttonStyle} disabled={!isSaved} onClick={onDelete}>Delete</button>
+        <span role="status" style={message.failed ? refusalStyle : hintStyle}>{message.text || (isSaved && changed ? 'Not saved yet.' : '')}</span>
+      </div>
+
+      <SourceFields title="Buy when" field="entry" source={strategy.entry} rules={rules} refusals={refusals} onChange={(entry) => { if (entry) onChange({ entry }); }} />
+      <SourceFields title="Sell when" field="exit" optional source={strategy.exit} rules={rules} refusals={refusals} onChange={(exit) => onChange({ exit })} />
+
+      <div style={gridStyle}>
+        <NumberField key={`stop-${strategy.id}`} label="Stop, % below entry" value={strategy.stopLossPct} field="rules.stopLossPct" refusals={refusals} placeholder="None" onChange={(stopLossPct) => onChange({ stopLossPct })} />
+        <NumberField key={`target-${strategy.id}`} label="Target, % above entry" value={strategy.targetPct} field="rules.targetPct" refusals={refusals} placeholder="None" onChange={(targetPct) => onChange({ targetPct })} />
+        <NumberField key={`bars-${strategy.id}`} label="Maximum bars held" value={strategy.maxHoldingBars} field="rules.maxHoldingBars" refusals={refusals} placeholder="No limit" onChange={(maxHoldingBars) => onChange({ maxHoldingBars })} />
+        <NumberField key={`cost-${strategy.id}`} label="Cost for each side, %" value={strategy.costPctPerSide} field="rules.costPctPerSide" refusals={refusals} onChange={(costPctPerSide) => onChange({ costPctPerSide })} />
+        <NumberField key={`amount-${strategy.id}`} label="Amount for each trade, ₹" value={strategy.tradeAmount} field="rules.tradeAmount" refusals={refusals} onChange={(tradeAmount) => onChange({ tradeAmount })} />
+      </div>
+      <div style={hintStyle}>Buys at the next day&apos;s open. When a stop and a target lie in one bar, the stop counts.</div>
+    </section>
+  );
+}
+
+interface SourceFieldsProps {
+  title: string;
+  field: 'entry' | 'exit';
+  optional?: boolean;
+  source: StrategySource | null;
+  rules: readonly OwnIntradayRule[];
+  refusals: readonly BacktestRefusal[];
+  onChange: (source: StrategySource | null) => void;
+}
+
+function SourceFields({ title, field, optional = false, source, rules, refusals, onChange }: SourceFieldsProps) {
+  const setKind = (kind: string) => {
+    if (kind === 'signalRule') onChange({ kind, ruleId: '', rule: null });
+    else if (kind === 'formula') onChange({ kind, formula: '', condition: '' });
+    else onChange(null);
+  };
+  return (
+    <fieldset style={fieldsetStyle}>
+      <legend style={legendStyle}>{title}</legend>
+      <select style={inputStyle} aria-label={`${title}: from`} value={source?.kind ?? ''} onChange={(event) => setKind(event.target.value)}>
+        {optional ? <option value="">No exit signal</option> : null}
+        <option value="signalRule">Signal rule</option>
+        <option value="formula">Formula</option>
+      </select>
+      {source?.kind === 'signalRule' ? <RuleFields title={title} source={source} rules={rules} onChange={onChange} /> : null}
+      {source?.kind === 'formula' ? <FormulaFields title={title} source={source} onChange={onChange} /> : null}
+      <Refusals field={field} refusals={refusals} />
+    </fieldset>
+  );
+}
+
+function RuleFields({ title, source, rules, onChange }: {
+  title: string;
+  source: Extract<StrategySource, { kind: 'signalRule' }>;
+  rules: readonly OwnIntradayRule[];
+  onChange: (source: StrategySource) => void;
+}) {
+  const current = rules.find(({ id }) => id === source.ruleId);
+  const choose = (id: string) => onChange({ kind: 'signalRule', ruleId: id, rule: rules.find((rule) => rule.id === id)?.definition ?? null });
+  const isOther = source.rule !== null && (!current?.definition || JSON.stringify(current.definition) !== JSON.stringify(source.rule));
+  return (
+    <>
+      <select style={inputStyle} aria-label={`${title}: signal rule`} value={source.ruleId} onChange={(event) => choose(event.target.value)}>
+        <option value="">Choose a signal rule</option>
+        {source.ruleId && !current ? <option value={source.ruleId}>{source.rule?.label ?? 'A rule that is gone'}</option> : null}
+        {rules.map(({ id, label, refusal }) => <option key={id} value={id}>{refusal ? `${label} (cannot be used)` : label}</option>)}
+      </select>
+      {rules.length === 0 ? <div style={hintStyle}>Make a signal rule in the Signals window first, or use a formula.</div> : null}
+      {source.rule === null && current?.refusal ? <div style={refusalStyle}>{current.refusal}</div> : null}
+      {source.rule !== null && !isOther && current ? <div style={hintStyle}>{current.hint}</div> : null}
+      {isOther ? (
+        <div style={hintStyle}>
+          {`The strategy keeps its own copy of "${source.rule?.label}". ${current ? 'The rule in the Signals window is different now.' : 'The rule is no longer in the Signals window.'} `}
+          {current?.definition ? <button type="button" style={buttonStyle} onClick={() => choose(current.id)}>Use the rule as it is now</button> : null}
+        </div>
+      ) : null}
+    </>
+  );
+}
+
+function FormulaFields({ title, source, onChange }: {
+  title: string;
+  source: Extract<StrategySource, { kind: 'formula' }>;
+  onChange: (source: StrategySource) => void;
+}) {
+  const { conditions } = useMemo(() => formulaConditions(source.formula), [source.formula]);
+  const isListed = conditions.some((name) => name === source.condition);
+  const setFormula = (formula: string) => {
+    const found = formulaConditions(formula).conditions;
+    // With one condition there is nothing to choose.
+    onChange({ ...source, formula, condition: found.length === 1 ? found[0]! : source.condition });
+  };
+  return (
+    <>
+      <textarea
+        rows={4}
+        spellCheck={false}
+        style={formulaStyle}
+        aria-label={`${title}: formula`}
+        placeholder={'MA = sma(close, 50)\nBUY = crossover(close, MA)'}
+        value={source.formula}
+        onChange={(event) => setFormula(event.target.value)}
+      />
+      <select style={inputStyle} aria-label={`${title}: condition`} value={source.condition} onChange={(event) => onChange({ ...source, condition: event.target.value })}>
+        <option value="">Choose a condition</option>
+        {source.condition && !isListed ? <option value={source.condition}>{source.condition}</option> : null}
+        {conditions.map((name) => <option key={name} value={name}>{name}</option>)}
+      </select>
+    </>
+  );
+}
+
+// --- Run -------------------------------------------------------------------------------------
+
+interface RunSectionProps {
+  target: BacktestTarget | null;
+  dates: { fromDate: string; toDate: string };
+  refusals: readonly BacktestRefusal[];
+  running: boolean;
+  cancelling: boolean;
+  canRun: boolean;
+  onDates: (patch: Partial<{ fromDate: string; toDate: string }>) => void;
+  onRun: () => void;
+  onCancel: () => void;
+}
+
+/** The fields that say themselves what is refused. A reason for anything else stands beside the button. */
+const FIELDS_WITH_REASONS = ['entry', 'exit', 'rules', 'fromDate', 'toDate'];
+
+export function RunSection({ target, dates, refusals, running, cancelling, canRun, onDates, onRun, onCancel }: RunSectionProps) {
+  const others = refusals.filter(({ field }) => !FIELDS_WITH_REASONS.some((own) => isField(field, own)));
+  return (
+    <section style={sectionStyle} aria-label="Run">
+      <h3 style={headingStyle}>Run</h3>
+      <div style={{ fontSize: 12 }}>
+        {target ? <>Symbol of the active chart: <strong>{`${target.exchange}:${target.symbol}`}</strong>, daily bars</> : 'There is no symbol on the active chart.'}
+      </div>
+      <div style={gridStyle}>
+        <Field label="From (empty: the first bar)">
+          <input type="date" style={inputStyle} value={dates.fromDate} onChange={(event) => onDates({ fromDate: event.target.value })} />
+          <Refusals field="fromDate" refusals={refusals} />
+        </Field>
+        <Field label="To (empty: the last bar)">
+          <input type="date" style={inputStyle} value={dates.toDate} onChange={(event) => onDates({ toDate: event.target.value })} />
+          <Refusals field="toDate" refusals={refusals} />
+        </Field>
+      </div>
+      {others.map(({ field, message }) => <div key={`${field}:${message}`} style={refusalStyle}>{message}</div>)}
+      <div style={buttonRowStyle}>
+        <button type="button" style={primaryButtonStyle} disabled={!canRun || running} onClick={onRun}>Run backtest</button>
+        <button type="button" style={buttonStyle} disabled={!running || cancelling} onClick={onCancel}>{cancelling ? 'Cancelling...' : 'Cancel'}</button>
+        {!canRun && !running ? <span style={hintStyle}>The reasons it cannot run stand beside the fields.</span> : null}
+      </div>
+    </section>
+  );
+}
+
+// --- Parts -----------------------------------------------------------------------------------
+
+/** `entry.expression.left` belongs to `entry`. */
+function isField(field: string, own: string): boolean {
+  return field === own || field.startsWith(`${own}.`);
+}
+
+function Refusals({ field, refusals }: { field: string; refusals: readonly BacktestRefusal[] }) {
+  return (
+    <>
+      {refusals.filter((refusal) => isField(refusal.field, field)).map(({ field: at, message }) => (
+        <span key={`${at}:${message}`} style={refusalStyle}>{message}</span>
+      ))}
+    </>
+  );
+}
+
+function Field({ label, children }: { label: string; children: React.ReactNode }) {
+  return (
+    <label style={fieldStyle}>
+      <span style={labelStyle}>{label}</span>
+      {children}
+    </label>
+  );
+}
+
+function NumberField({ label, value, field, refusals, placeholder, onChange }: {
+  label: string;
+  value: number | null;
+  field: string;
+  refusals: readonly BacktestRefusal[];
+  placeholder?: string;
+  onChange: (value: number | null) => void;
+}) {
+  const id = useId();
+  // The text stays as it was typed. A text that is no number is refused and not left out.
+  const [text, setText] = useState(value === null || Number.isNaN(value) ? '' : String(value));
+  return (
+    <div style={fieldStyle}>
+      <label htmlFor={id} style={labelStyle}>{label}</label>
+      <input
+        id={id}
+        inputMode="decimal"
+        style={inputStyle}
+        value={text}
+        placeholder={placeholder}
+        onChange={(event) => { setText(event.target.value); onChange(parseTypedNumber(event.target.value)); }}
+      />
+      <Refusals field={field} refusals={refusals} />
+    </div>
+  );
+}
+
+const shellStyle: React.CSSProperties = { display: 'grid', gridTemplateColumns: 'minmax(300px, 360px) minmax(0, 1fr)', flex: 1, minHeight: 0, color: 'var(--text)' };
+const formColumnStyle: React.CSSProperties = { display: 'flex', flexDirection: 'column', borderRight: '1px solid var(--border)', minHeight: 0 };
+// The Run section stays in view below the strategy.
+const formScrollStyle: React.CSSProperties = { flex: 1, overflowY: 'auto', minHeight: 0 };
+const sectionStyle: React.CSSProperties = { display: 'flex', flexDirection: 'column', gap: 8, padding: 12, borderBottom: '1px solid var(--border)' };
+const headingStyle: React.CSSProperties = { margin: 0, fontSize: 14, fontWeight: 700 };
+const fieldsetStyle: React.CSSProperties = { display: 'flex', flexDirection: 'column', gap: 6, margin: 0, padding: 8, border: '1px solid var(--border)', borderRadius: 4, minWidth: 0 };
+const legendStyle: React.CSSProperties = { fontSize: 12, fontWeight: 700, padding: '0 4px' };
+const gridStyle: React.CSSProperties = { display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8 };
+const fieldStyle: React.CSSProperties = { display: 'flex', flexDirection: 'column', gap: 4, minWidth: 0 };
+const labelStyle: React.CSSProperties = { color: 'var(--text-dim)', fontSize: 12 };
+const hintStyle: React.CSSProperties = { color: 'var(--text-dim)', fontSize: 12 };
+const refusalStyle: React.CSSProperties = { color: 'var(--red-text)', fontSize: 12 };
+const inputStyle: React.CSSProperties = { height: 30, width: '100%', boxSizing: 'border-box', background: 'var(--bg3)', color: 'var(--text)', border: '1px solid var(--border2)', borderRadius: 4, padding: '0 8px', minWidth: 0 };
+const formulaStyle: React.CSSProperties = { ...inputStyle, height: 'auto', padding: 8, fontFamily: 'monospace', resize: 'vertical' };
+const buttonRowStyle: React.CSSProperties = { display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 8 };
+const buttonStyle: React.CSSProperties = { border: '1px solid var(--border)', background: 'var(--bg2)', color: 'var(--text)', borderRadius: 4, padding: '5px 10px', fontSize: 12, cursor: 'pointer' };
+const primaryButtonStyle: React.CSSProperties = { ...buttonStyle, border: '1px solid var(--accent)', fontWeight: 700 };

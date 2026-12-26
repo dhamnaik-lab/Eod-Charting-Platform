@@ -1,7 +1,7 @@
 # Backtester: design and build plan
 
 - **Date:** 25 December 2026 IST
-- **Status:** the owner took the decisions of section 2, D1 to D8 among them, on 25 December 2026, so that phase B1 can start. Nothing in it is built. Each phase still begins only on the owner's word.
+- **Status:** the owner took the decisions of section 2, D1 to D8 among them, on 25 December 2026, so that phase B1 can start. Built: B1, the engine ([record](../changes/2026-12-25_IST_BACKTESTER_B1_ENGINE.md)), and B2, the window ([record](../changes/2026-12-26_IST_BACKTESTER_B2_WINDOW.md)). Each phase still begins only on the owner's word.
 - **Project root:** `E:\TA Projects\EOD Charting Platform`
 - **Code state it was written against:** `main @ abbec568`. Line numbers will drift; file and function names are the reference.
 - **Replaces:** the short text of step 4.3 in `docs/plans/2026-12-24_1225_IST_ADVANCED_CHARTING_PLAN_CORRECTED.html`, and answers its open decision 5.

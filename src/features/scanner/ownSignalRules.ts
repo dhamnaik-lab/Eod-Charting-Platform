@@ -35,22 +35,26 @@ export function isOwnIntradayRule(ruleId: unknown): ruleId is string {
 
 type Side = { side: IntradayOwnRuleSide; name: string } | { refusal: string };
 
+/** What the reasons name when nothing else is told. The Backtester takes the same rules. */
+const INTRADAY_SCAN = 'A scan of intraday bars';
+
 function indicatorSide(
+  who: string,
   name: string,
   { kind, period, source = 'close' }: SignalIndicatorMemory,
   plotKey: string | undefined,
 ): Side {
   const calculated = CALCULATED.get(kind);
-  if (!calculated) return { refusal: `It uses ${name}. A scan of intraday bars calculates only EMA, SMA and RSI.` };
+  if (!calculated) return { refusal: `It uses ${name}. ${who} calculates only EMA, SMA and RSI.` };
   if (period === undefined || !Number.isInteger(period) || period < 1 || period > calculated.maxPeriod) {
-    return { refusal: `It uses ${name}. A scan of intraday bars calculates ${kind} 1 to ${calculated.maxPeriod}.` };
+    return { refusal: `It uses ${name}. ${who} calculates ${kind} 1 to ${calculated.maxPeriod}.` };
   }
   // The chart draws nothing for such a rule either.
   if (plotKey && plotKey !== calculated.kind) return { refusal: `It uses a line that ${name} does not have.` };
   return { side: { kind: calculated.kind, period, source }, name };
 }
 
-function sideOf(target: SignalTarget, indicators: readonly OverlayIndicator[]): Side {
+function sideOf(target: SignalTarget, indicators: readonly OverlayIndicator[], who: string): Side {
   // In this order, as the chart reads it (`engine/Signals.ts`).
   if (typeof target.staticValue === 'number') {
     return { side: { kind: 'constant', value: target.staticValue }, name: String(target.staticValue) };
@@ -62,32 +66,36 @@ function sideOf(target: SignalTarget, indicators: readonly OverlayIndicator[]): 
   const current = indicators.find((indicator) => indicator.id === target.indicatorId);
   if (!current) {
     return target.indicator
-      ? indicatorSide(rememberedIndicatorName(target.indicator), target.indicator, target.plotKey)
+      ? indicatorSide(who, rememberedIndicatorName(target.indicator), target.indicator, target.plotKey)
       : { refusal: 'Its indicator is on no open chart. Open a chart that has it, or change the rule in the Signals window.' };
   }
   const name = signalIndicatorName(current);
   if (CALCULATED.has(current.kind)) {
-    if (current.sourceIndicatorId) return { refusal: `It uses ${name}. A scan of intraday bars calculates from prices only.` };
+    if (current.sourceIndicatorId) return { refusal: `It uses ${name}. ${who} calculates from prices only.` };
     if (current.timeframe) return { refusal: `It uses ${name} with a time frame of its own.` };
     if (current.offset) return { refusal: `It uses ${name} moved by ${current.offset} bars.` };
   }
   const { kind } = current;
   const period = 'period' in current ? current.period : undefined;
   const source = 'source' in current ? current.source : undefined;
-  return indicatorSide(name, { kind, period, source }, target.plotKey);
+  return indicatorSide(who, name, { kind, period, source }, target.plotKey);
 }
 
 const bytesOf = (text: string) => new TextEncoder().encode(text).length;
 
-/** The rules of the Signals window for a scan, in their order. `indicators` are those of the open charts. */
+/**
+ * The rules of the Signals window for a scan, in their order. `indicators` are those of the open
+ * charts, and `who` is what the reasons name.
+ */
 export function ownIntradayRules(
   rules: readonly ChartSignalRule[],
   indicators: readonly OverlayIndicator[],
+  who = INTRADAY_SCAN,
 ): OwnIntradayRule[] {
   return rules.map((rule): OwnIntradayRule => {
     const id = `${OWN_RULE_PREFIX}${rule.id}`;
-    const first = sideOf(rule.seriesA, indicators);
-    const second = sideOf(rule.seriesB, indicators);
+    const first = sideOf(rule.seriesA, indicators, who);
+    const second = sideOf(rule.seriesB, indicators, who);
     if ('refusal' in first || 'refusal' in second) {
       const refusal = 'refusal' in first ? first.refusal : 'refusal' in second ? second.refusal : '';
       return { id, label: rule.label.trim() || 'Signal rule', hint: refusal, definition: null, refusal };
