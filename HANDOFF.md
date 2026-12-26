@@ -1,3 +1,10 @@
+## For the next portable build: check 18 is still to be done — 26 December 2026 IST
+
+- **Resume point:** [PR #403](https://github.com/dhamnaik-lab/Eod-Charting-Platform/pull/403) (results of the second application test) is merged on `main @ d3fe34df` and [PR #404](https://github.com/dhamnaik-lab/Eod-Charting-Platform/pull/404) (a steady daily chart test, and two small repairs of the tool dock and the favorites toolbar, UX-20) on `main @ 17913831`. No build was made after them, on the owner's word. The newest portable build is `20261226.123103`, from `main @ eb27cb95`, so it does not hold PR #404.
+- **Still to be done in the application, after the next portable build:** check 18 of the [audit record](docs/changes/2026-12-26_IST_AUDIT_STEPS_6_TO_14.md). In a low window open the list behind a corner of a dock tool and scroll until its button is gone: the list closes. Put the favorites toolbar at the right side, make the window narrow and wide again: the toolbar is at its place.
+- **Left alone:** [PR #398](https://github.com/dhamnaik-lab/Eod-Charting-Platform/pull/398), the Backtester window.
+- **Backup (in the worktree `merge-build-test-eod-4f46a1`, `backups`):** `pre_opencode_changes_20261226_140111_handoff_check_18`.
+
 ## PR #401 and PR #400 merged, built and tested in the application — 26 December 2026 IST
 
 - **Resume point:** [PR #401](https://github.com/dhamnaik-lab/Eod-Charting-Platform/pull/401), [PR #400](https://github.com/dhamnaik-lab/Eod-Charting-Platform/pull/400) and [PR #402](https://github.com/dhamnaik-lab/Eod-Charting-Platform/pull/402) are merged, in that order; `main @ eb27cb95`, and the main folder is on it. Portable build `20261226.123103` is in `release/tauri-portable-win/EOD Chart Portable` (`EOD Chart.exe` SHA-256 `274F29B3C660BDCD9D38A81EEEDAEC52359F12B8549EEE4B92C2A7920A3916A7`). Full details: the section "Second round" of the [results](docs/changes/2026-12-26_IST_MERGED_DESIGN_AND_BACKTESTER_APP_TEST_RESULTS.md).
