@@ -213,6 +213,9 @@ pub struct ManualImportUndoResult {
     pub removed_instruments: usize,
     pub preserved_instruments: usize,
     pub message: String,
+    /// Exchange and symbol of every instrument the undo reached. Not sent to the window.
+    #[serde(skip)]
+    pub changed_instruments: Vec<(String, String)>,
 }
 
 pub fn prepare_binary_import_session(
@@ -481,6 +484,12 @@ where
     let total_symbols = grouped.len();
     let mut touched_symbols = grouped.keys().cloned().collect::<Vec<_>>();
     touched_symbols.extend(session.manifest.created_instruments.iter().cloned());
+    let changed_instruments = touched_symbols
+        .iter()
+        .collect::<BTreeSet<_>>()
+        .into_iter()
+        .map(|symbol| (session.manifest.exchange.clone(), symbol.clone()))
+        .collect();
     let mut reverted_inserted_rows = 0_usize;
     let mut restored_overwritten_rows = 0_usize;
     let mut already_reverted_rows = 0_usize;
@@ -600,6 +609,7 @@ where
                 session_id, conflicts
             )
         },
+        changed_instruments,
     })
 }
 

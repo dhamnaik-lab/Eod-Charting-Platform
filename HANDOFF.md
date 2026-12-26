@@ -1,3 +1,13 @@
+## A manual import refreshes only the symbols it changed — 27 December 2026 IST
+
+- **Resume point:** the branch `claude/linked-crosshair-leaves`, together with the crosshair fix below, in one draft pull request. Not merged, not built and not tested in the application when this was written. Full details: [change record](docs/changes/2026-12-27_IST_IMPORT_REFRESHES_CHANGED_SYMBOLS.md).
+- **Cause:** after an import or its undo the whole adjusted store was checked while the window waited, about 75 seconds.
+- **Built:** only the changed instruments are refreshed; the whole store only when they are not known.
+- **Affected paths:** `src-tauri-shell/src/imports.rs`, `manual_import_recovery.rs`, `nifty_history.rs`, `database/adjusted_eod.rs`.
+- **Checks:** Rustfmt PASS on the four files. The Rust tests run in the checks of the pull request.
+- **Backup (in the worktree `new-session-f4aa29`, `backups/`):** `pre_opencode_changes_20261227_031146_import-refresh-changed-symbols`.
+- **Remaining:** green Rust checks, one rebuild for both fixes, the checks of both change records, and the merge on the owner's word.
+
 ## The line of a linked crosshair goes away with the pointer — 27 December 2026 IST
 
 - **Resume point:** the branch `claude/linked-crosshair-leaves`, from `main @ 197ff239`. Not merged, not built and not tested in the application when this was written. Full details: [change record](docs/changes/2026-12-27_IST_LINKED_CROSSHAIR_LEAVES.md).
@@ -5,7 +15,7 @@
 - **Affected paths:** new `src/features/charts/linkedCrosshair.ts` and its test; `src/components/ChartCanvas.tsx`, `src/engine/ChartEngine.ts`, and two existing test files.
 - **Checks:** renderer typecheck PASS; whole renderer suite 5,019 passed, 1 skipped. No Rust changed.
 - **Backup (in the worktree `new-session-f4aa29`, `backups/`):** `pre_opencode_changes_20261227_030429_linked-crosshair`.
-- **Remaining:** a rebuild, the five checks of the change record, and the merge on the owner's word. Next: the import window that stays busy.
+- **Remaining:** a rebuild, the five checks of the change record, and the merge on the owner's word.
 
 ## Several charts in one tab and the time frame rule: merged and tested — 27 December 2026 IST
 
@@ -15,7 +25,7 @@
 - **Checks of the join:** renderer typecheck PASS; whole renderer suite 5,012 passed, 1 skipped. No Rust changed by it.
 - **Affected paths of the join:** `src/features/charts/timeframeGate.ts`, `src/store/chartStore.ts`, `src/store/chartStoreTypes.ts`, `src/components/ChartTabs.tsx`, a comment in `src/features/charts/chartArrangement.ts`, and two test files.
 - **Backup (in the worktree `new-session-f4aa29`, `backups/`):** `pre_opencode_changes_20261227_023544_join-411`.
-- **Remaining, two older faults:** (1) the line of a linked crosshair stays when the pointer leaves the chart: corrected, see the section above. (2) The import window stays busy for about 75 seconds after an import of one row, and after its undo. Also open: the help inside the application does not name the new tab features yet.
+- **Remaining, two older faults:** (1) the line of a linked crosshair stays when the pointer leaves the chart: corrected, see the section above. (2) The import window stays busy for about 75 seconds after an import of one row, and after its undo: corrected, see the first section. Also open: the help inside the application does not name the new tab features yet.
 - **Left on the owner's PC, deleted only on the owner's word:** the replay copies `REPLAY:BTCUSD` and `REPLAY2:BTCUSD` in "Intraday Database Test", the build "EOD Chart Portable before 411", and `tmp/fixtures/ux25-app-test` (about 9.5 GB).
 
 ## A time frame works only when the symbol has the data (UX-26) — 26 December 2026 IST
