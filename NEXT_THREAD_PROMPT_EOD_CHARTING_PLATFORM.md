@@ -1,3 +1,14 @@
+## PR #401 and PR #400: merged, built, tested — 26 December 2026 IST
+
+- **Completed:** [PR #401](https://github.com/dhamnaik-lab/Eod-Charting-Platform/pull/401), [PR #400](https://github.com/dhamnaik-lab/Eod-Charting-Platform/pull/400) and [PR #402](https://github.com/dhamnaik-lab/Eod-Charting-Platform/pull/402) merged, `main @ eb27cb95`. Portable build `20261226.123103`. The second round of the [test in the application](docs/changes/2026-12-26_IST_MERGED_DESIGN_AND_BACKTESTER_APP_TEST_RESULTS.md): seven of seven points pass.
+- **Open:** `src/store/__tests__/intradaySettingsDailyChart.test.ts` fails now and then when the whole suite runs in the main folder (2 of 4 runs). Not changed.
+- **Open:** [PR #398](https://github.com/dhamnaik-lab/Eod-Charting-Platform/pull/398), the Backtester window.
+- **Running:** nothing.
+- **Next:**
+  1. On the owner's word: make that test wait until the chart has read its bars, in place of a fixed 25 ms, with no check taken away.
+  2. The owner's word on PR #398.
+  3. The two checks still not tested: a split inside intraday history, and an import of intraday data while charts are open.
+
 ## Design audit and drawn star: merged, built, tested — 26 December 2026 IST
 
 - **Completed:** [PR #393](https://github.com/dhamnaik-lab/Eod-Charting-Platform/pull/393) and [PR #380](https://github.com/dhamnaik-lab/Eod-Charting-Platform/pull/380) merged, `main @ 92b3bbd7`. Portable build `20261226.034226`. The [test in the application](docs/changes/2026-12-26_IST_MERGED_DESIGN_AND_BACKTESTER_APP_TEST_RESULTS.md) on copies: 46 of 49 checks pass, 1 fails, 2 not tested.

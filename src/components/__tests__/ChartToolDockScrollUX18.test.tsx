@@ -3,7 +3,7 @@ import { resolve } from 'node:path';
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
-import { ChartToolDock, computeDockScrollState, dockScrollStep } from '@/components/ChartToolDock';
+import { ChartToolDock, computeDockScrollState, dockScrollStep, isScrolledOut } from '@/components/ChartToolDock';
 
 const NONE = { hasOverflow: false, canScrollUp: false, canScrollDown: false };
 
@@ -33,6 +33,14 @@ describe('UX-18: arrow buttons to scroll the tool dock', () => {
   it('scrolls half of the shown tools, and at least three', () => {
     expect(dockScrollStep(400)).toBe(200);
     expect(dockScrollStep(100)).toBe(90);
+  });
+
+  it('closes an open list when its button scrolls out of sight', () => {
+    const shown = { top: 100, bottom: 400 };
+    expect(isScrolledOut({ top: 200, bottom: 228 }, shown)).toBe(false);
+    expect(isScrolledOut({ top: 86, bottom: 114 }, shown)).toBe(false);
+    expect(isScrolledOut({ top: 72, bottom: 100 }, shown)).toBe(true);
+    expect(isScrolledOut({ top: 399, bottom: 427 }, shown)).toBe(true);
   });
 
   it('keeps the wheel, and puts one button above the tools and one below', () => {

@@ -146,6 +146,11 @@ export function computeDockScrollState(
   };
 }
 
+/** True when a button of the dock is no longer to be seen, so that its open list has nothing to stand beside. */
+export function isScrolledOut(button: { top: number; bottom: number }, shown: { top: number; bottom: number }): boolean {
+  return button.bottom <= shown.top + 2 || button.top >= shown.bottom - 2;
+}
+
 /** Half of the shown tools, and never less than three of them. */
 export function dockScrollStep(clientHeight: number): number {
   return Math.max(90, Math.round(clientHeight / 2));
@@ -287,6 +292,11 @@ export function ChartToolDock() {
       const anchor = groupAnchorRefs.current[openGroupId];
       if (!anchor) return;
       const rect = anchor.getBoundingClientRect();
+      const shown = toolListRef.current?.getBoundingClientRect();
+      if (shown && isScrolledOut(rect, shown)) {
+        setOpenGroupId(null);
+        return;
+      }
       const viewportHeight = window.innerHeight;
       const right = Math.max(8, window.innerWidth - rect.left + 6);
       if (rect.top > viewportHeight / 2) {

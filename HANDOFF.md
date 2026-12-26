@@ -8,6 +8,17 @@
 - **Backup (in the cloud workspace, `backups/`):** `pre_opencode_changes_20261226_020828_backtester_b2_window`.
 - **Remaining:** the Windows commands and the ten checks in the change record, after a rebuild by the owner, and the merge on the owner's word. Then phase B3, watchlists and a whole exchange.
 
+## PR #401 and PR #400 merged, built and tested in the application — 26 December 2026 IST
+
+- **Resume point:** [PR #401](https://github.com/dhamnaik-lab/Eod-Charting-Platform/pull/401), [PR #400](https://github.com/dhamnaik-lab/Eod-Charting-Platform/pull/400) and [PR #402](https://github.com/dhamnaik-lab/Eod-Charting-Platform/pull/402) are merged, in that order; `main @ eb27cb95`, and the main folder is on it. Portable build `20261226.123103` is in `release/tauri-portable-win/EOD Chart Portable` (`EOD Chart.exe` SHA-256 `274F29B3C660BDCD9D38A81EEEDAEC52359F12B8549EEE4B92C2A7920A3916A7`). Full details: the section "Second round" of the [results](docs/changes/2026-12-26_IST_MERGED_DESIGN_AND_BACKTESTER_APP_TEST_RESULTS.md).
+- **Tested:** by Claude on the same copies. All seven points pass: `5m` in Ctrl+K in the daily database, checks 14, 16 and 17 of the audit record, a tool list beside its button with the dock scrolled, a restart, and the daily chart after a save in Intraday Settings.
+- **Open:** `npm test` failed in 2 of 4 runs in the main folder, each time only in `src/store/__tests__/intradaySettingsDailyChart.test.ts`. It passed 3 of 3 alone and 6 of 6 in a worktree. The test waits a fixed 25 ms. The cause is not proven and the test is not changed. The same thing passes in the application.
+- **Left alone:** [PR #398](https://github.com/dhamnaik-lab/Eod-Charting-Platform/pull/398), the Backtester window.
+- **The actual data:** the two databases are as before. In the profile only the log file grew.
+- **The app from before:** `tmp/fixtures/merge-test-20261226/previous-portable-2`, build `20261226.034226`.
+- **Backup (in the worktree `merge-build-test-eod-4f46a1`, `backups`):** `pre_opencode_changes_20261226_124524_app_test_results_round_2`.
+- **Remaining:** the owner's word on the test that fails now and then, and on PR #398.
+
 ## Design audit and drawn star merged, built and tested in the application — 26 December 2026 IST
 
 - **Resume point:** [PR #393](https://github.com/dhamnaik-lab/Eod-Charting-Platform/pull/393) (design audit steps 1 to 17, with #388 to #392) is merged on `main @ cc1886fa` and [PR #380](https://github.com/dhamnaik-lab/Eod-Charting-Platform/pull/380) (drawn star) on `main @ 92b3bbd7`. `main` before them was `67d2aadd`. The main folder is on `main @ 92b3bbd7`. Portable build `20261226.034226` is in `release/tauri-portable-win/EOD Chart Portable` (`EOD Chart.exe` SHA-256 `DD2E9D733CF516E11EF0461BFB352318C6C090F2A56092B38BA843F7BC761006`). Full details: [results](docs/changes/2026-12-26_IST_MERGED_DESIGN_AND_BACKTESTER_APP_TEST_RESULTS.md).

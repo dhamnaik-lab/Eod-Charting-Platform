@@ -46,6 +46,8 @@ One button holds cursor and crosshair. They differ only in the guide lines, and 
 
 **19. Four small faults seen in the application test** of 26 December 2026. In a watchlist nothing is cut at the right edge any more: a row with a long price drops its sparkline and bar first, and then the %. At the usual width of 280 px a price up to 99,999 keeps its %; above that a wider sidebar shows it. The header of a tile narrower than 440 px leaves out the exchange and the change in price, and keeps the symbol, the time frame, the price and the %. The favorites toolbar opens at the top right of the charts when it was never moved, not over the time frame buttons. The count on the bell is 11 px, not 9.5 px.
 
+**20. After the second application test** of 26 December 2026. An open list of the tool dock closes when its button scrolls out of sight. The favorites toolbar goes back to its place when a window that was narrow for a moment is wide again; only a drag changes the place that is kept. The test `intradaySettingsDailyChart.test.ts`, which failed now and then in a run of the whole suite, waited a fixed 25 ms for a read that the store starts by itself. It now waits until the chart shows the expected close, 8 seconds at most, and checks after that that no older one follows. The application code it covers is not changed.
+
 ## Decisions taken
 
 The audit left these open. Each keeps today's behavior as the default.
@@ -95,3 +97,4 @@ The packages of the project were not installed where this was written. The typec
 15. **Price scale:** turn the wheel over the price scale and over an indicator's scale. Expect no change. Hold and drag both, then double-click them.
 16. **Arrow buttons of the tool dock:** make the window low. Expect an arrow above and below the tools. Click both, turn the wheel over the tools, open the list behind a corner and scroll with it open. Make the window high again. Expect no arrows.
 17. **Small faults:** in a watchlist with prices above 1,000 expect the whole % at the usual width, and the sparklines after dragging the sidebar wider. In a 2 × 2 grid in a narrow window expect the symbol in each tile. Show the favorites toolbar in a profile where it was never moved.
+18. **Tool dock and favorites toolbar:** in a low window open the list behind a corner and scroll until its button is gone. Expect the list to close. Put the favorites toolbar at the right side, make the window narrow and wide again. Expect the toolbar at its place.

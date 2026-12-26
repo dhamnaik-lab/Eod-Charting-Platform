@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef, useState, type PointerEvent as ReactPointerEvent } from 'react';
+import { useLayoutEffect, useRef, useState, type PointerEvent as ReactPointerEvent } from 'react';
 import type { DrawingTool } from '@/engine/types';
 import { useUiStore } from '@/store/uiStore';
 import { getDrawingToolMeta } from './ChartToolDock';
@@ -65,14 +65,14 @@ export function FavoriteToolsToolbar() {
   const setFavoriteToolbarVisible = useUiStore((state) => state.setFavoriteToolbarVisible);
   const setFavoriteToolbarOrientation = useUiStore((state) => state.setFavoriteToolbarOrientation);
 
-  const [position, setPosition] = useState<Position | null>(readStoredPosition);
+  // The place the user chose, or null. What is shown can differ: a small window pushes the toolbar
+  // in, and it goes back to its place when there is room again.
+  const chosenPlaceRef = useRef<Position | null | undefined>(undefined);
+  if (chosenPlaceRef.current === undefined) chosenPlaceRef.current = readStoredPosition();
+  const [position, setPosition] = useState<Position>(OLD_DEFAULT_POSITION);
   const [isDragging, setIsDragging] = useState(false);
   const toolbarRef = useRef<HTMLDivElement>(null);
   const dragStartRef = useRef<{ startX: number; startY: number; posX: number; posY: number } | null>(null);
-
-  useEffect(() => {
-    if (position) writeStoredPosition(position);
-  }, [position]);
 
   const hasTools = favoriteTools.length > 0;
   useLayoutEffect(() => {
@@ -84,8 +84,9 @@ export function FavoriteToolsToolbar() {
       const viewport = { width: window.innerWidth, height: window.innerHeight };
       setPosition((current) => {
         const dock = document.querySelector('[data-tool-dock]')?.getBoundingClientRect() ?? null;
-        const next = clampFavoriteToolbarPosition(current ?? firstFavoriteToolbarPosition(dock, bounds), bounds, viewport);
-        return current && next.x === current.x && next.y === current.y ? current : next;
+        const place = chosenPlaceRef.current ?? firstFavoriteToolbarPosition(dock, bounds);
+        const next = clampFavoriteToolbarPosition(place, bounds, viewport);
+        return next.x === current.x && next.y === current.y ? current : next;
       });
     };
 
@@ -111,8 +112,8 @@ export function FavoriteToolsToolbar() {
     dragStartRef.current = {
       startX: e.clientX,
       startY: e.clientY,
-      posX: position?.x ?? 0,
-      posY: position?.y ?? 0,
+      posX: position.x,
+      posY: position.y,
     };
 
     const handlePointerMove = (moveEvent: PointerEvent) => {
@@ -122,12 +123,15 @@ export function FavoriteToolsToolbar() {
       const bounds = toolbar.getBoundingClientRect();
       const viewport = { width: window.innerWidth, height: window.innerHeight };
       const next = { x: dragStartRef.current.posX + dx, y: dragStartRef.current.posY + dy };
-      setPosition(clampFavoriteToolbarPosition(next, bounds, viewport));
+      const place = clampFavoriteToolbarPosition(next, bounds, viewport);
+      chosenPlaceRef.current = place;
+      setPosition(place);
     };
 
     const handlePointerUp = () => {
       setIsDragging(false);
       dragStartRef.current = null;
+      if (chosenPlaceRef.current) writeStoredPosition(chosenPlaceRef.current);
       window.removeEventListener('pointermove', handlePointerMove);
       window.removeEventListener('pointerup', handlePointerUp);
     };
@@ -147,8 +151,8 @@ export function FavoriteToolsToolbar() {
       onPointerDown={handlePointerDown}
       style={{
         position: 'fixed',
-        left: position?.x ?? 0,
-        top: position?.y ?? 0,
+        left: position.x,
+        top: position.y,
         zIndex: 1100,
         display: 'flex',
         flexDirection: isHorizontal ? 'row' : 'column',
