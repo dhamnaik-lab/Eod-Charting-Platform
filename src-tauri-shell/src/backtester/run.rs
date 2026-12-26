@@ -13,6 +13,7 @@ use super::contract::{
 };
 use super::figures::{ClosedTrade, Counts, Figures, Rates, Tally};
 use super::flags::{flags_for, FlagContext};
+use super::intraday::{run_intraday_symbol, IntradaySymbolBars};
 use super::simulator::{
     gain_between, has_range, simulate_unless, ExitReason, Gain, SimBar, SimFlags, SimResult,
     SimRules, Trade,
@@ -59,6 +60,21 @@ pub trait BacktestSource: Sync {
     /// The symbols read so far whose adjusted prices were calculated, because their adjusted
     /// file was not current.
     fn calculated_symbols(&self) -> Vec<ScanTarget>;
+
+    /// Reads stored intraday bars for one symbol (used only when `request.intraday.is_some()`).
+    fn intraday_bars(
+        &self,
+        _target: &ScanTarget,
+        _time_frame: &str,
+        _to_date: Option<u32>,
+        _square_off_minute: u32,
+        _cancel: &AtomicBool,
+    ) -> Result<Option<IntradaySymbolBars>, (SymbolStatusV1, String)> {
+        Err((
+            SymbolStatusV1::Refused,
+            "Intraday bars are not available from this source.".to_string(),
+        ))
+    }
 }
 
 #[derive(Debug, Clone, Default, PartialEq)]
@@ -169,6 +185,9 @@ pub fn run_symbol<S: BacktestSource + ?Sized>(
     target: &ScanTarget,
     cancel: &AtomicBool,
 ) -> Option<SymbolRun> {
+    if let Some(intraday) = &request.intraday {
+        return run_intraday_symbol(source, request, intraday, target, cancel);
+    }
     let default_label = if request.include_dividends {
         ADJUSTED_WITH_DIVIDENDS_PRICE_LABEL
     } else {
@@ -188,6 +207,10 @@ pub fn run_symbol<S: BacktestSource + ?Sized>(
         test_bars: 0,
         trade_count: 0,
         entries_under_turnover: 0,
+        entries_after_square_off: 0,
+        unclosed_day_trades: 0,
+        unclosed_day_value: 0.0,
+        market_utc_offset_minutes: None,
         trades_with_dividend: 0,
         dividends_unpriced: 0,
         figures: None,
@@ -581,7 +604,7 @@ fn apply_turnover_filter(
 }
 
 /// Why a bar cannot be used, with its date. A price of zero or less has no percentage.
-fn what_is_wrong(bar: &NativeBar) -> Option<String> {
+pub(super) fn what_is_wrong(bar: &NativeBar) -> Option<String> {
     let prices = [bar.open, bar.high, bar.low, bar.close];
     let reason = if prices.iter().any(|price| !price.is_finite()) {
         "has a price that is not a number"
@@ -811,6 +834,9 @@ fn describe_trade(
         dividend_during_trade: dividends
             .iter()
             .any(|dividend| entry_date < dividend.date && dividend.date <= exit_date),
+        signal_time_us: None,
+        entry_time_us: None,
+        exit_time_us: None,
     }
 }
 

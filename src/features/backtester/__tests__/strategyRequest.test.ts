@@ -100,6 +100,27 @@ describe('the request of a strategy', () => {
     ]);
   });
 
+  it('builds intraday requests with squareOffMinute and refuses exchange, patterns, dividends, and turnover filter (phase B5)', () => {
+    const ok = buildBacktestRequest(strategy(), { ...run, timeFrame: '5m', squareOffMinute: 915 });
+    expect(ok.refusals).toEqual([]);
+    expect(ok.request).toMatchObject({ timeFrame: '5m', squareOffMinute: 915 });
+
+    const refused = buildBacktestRequest(
+      strategy({ entry: { kind: 'pattern', id: 'candle_hammer_bullish' }, includeDividends: true }),
+      {
+        ...run,
+        scope: { kind: 'exchange', exchange: 'NSE', seriesIn: ['EQ'] },
+        minAverageTurnover: 1_000_000,
+        timeFrame: '5m',
+        squareOffMinute: null,
+      },
+    );
+    expect(refused.request).toBeNull();
+    expect(refused.refusals.map((r) => r.field)).toEqual(
+      expect.arrayContaining(['squareOffMinute', 'universe.exchange', 'entry.id', 'rules.includeDividends', 'filters.minAverageTurnover']),
+    );
+  });
+
   it('reads the numbers people type', () => {
     expect(['1,00,000', '100,000', '0.1', '.5', '5.', '', '0,10', '1,0', 'abc', '1e5', '1 000'].map(parseTypedNumber))
       .toEqual([100_000, 100_000, 0.1, 0.5, 5, null, Number.NaN, Number.NaN, Number.NaN, Number.NaN, Number.NaN]);

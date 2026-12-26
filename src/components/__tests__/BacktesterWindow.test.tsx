@@ -36,14 +36,14 @@ const run = (patch: Partial<BacktestRun> = {}, complete: Partial<BacktestComplet
   runId: 'run', databasePath: 'E:\\DB', scope: { kind: 'chart', target: { exchange: 'NSE', symbol: 'TCS' } },
   request: { fromDate: 20150101 } as BacktestRun['request'], strategyName: 'EMA cross', phase: 'ended', cancelRequested: false, progress: null, notes: ['A note of the engine.'],
   symbols: [{
-    exchange: 'NSE', symbol: 'TCS', status: 'tested', priceLabel: label, builtBars: false, cut: true, stoppedTrading: false, firstDate: 20050103, lastDate: 20260112, testBars: 5_000, tradeCount: 3, entriesUnderTurnover: 0, tradesWithDividend: 1, dividendsUnpriced: 0, figures,
+    exchange: 'NSE', symbol: 'TCS', status: 'tested', priceLabel: label, builtBars: false, cut: true, stoppedTrading: false, firstDate: 20050103, lastDate: 20260112, testBars: 5_000, tradeCount: 3, entriesUnderTurnover: 0, entriesAfterSquareOff: 0, unclosedDayTrades: 0, unclosedDayValue: 0, tradesWithDividend: 1, dividendsUnpriced: 0, figures,
     buyAndHold: { entryDate: 20050104, entryPrice: 50, lastDate: 20260112, lastClose: 1_200, returnPct: 2_295.2, profit: 2_295_200 },
   }],
   symbolTotal: 1, symbolFilter: 'all', symbolSortBy: 'listOrder', symbolDirection: 'asc', symbolsLoading: false, symbolsError: '',
   complete: {
     cancelled: false, priceLabel: label, notes: [], symbols: { requested: 1, tested: 1, noBars: 0, refused: 0 },
     figures, baselines: { buyAndHold: { averageReturnPct: 2_295.2, symbolCount: 1 }, sameDays: { tradeCount: 2, symbolCount: 1, averageReturnPct: null, note: 'too few to judge' } },
-    entriesUnderTurnover: 0, tradesWithDividend: 1, dividendsUnpriced: 0, calculatedSymbols: 0, builtSymbols: 0, builtSymbolsExcluded: 0, symbolsWithoutBars: 0,
+    entriesUnderTurnover: 0, entriesAfterSquareOff: 0, unclosedDayTrades: 0, unclosedDayValue: 0, tradesWithDividend: 1, dividendsUnpriced: 0, calculatedSymbols: 0, builtSymbols: 0, builtSymbolsExcluded: 0, symbolsWithoutBars: 0,
     cutSymbols: 1, inactiveWithoutSeriesSkipped: 0, stoppedTradingTrades: 0, stoppedTradingProfit: 0, tradeCount: 3, keptTrades: 3, tradesCut: false, ...complete,
   } as BacktestCompleteEvent,
   trades: [trade, { ...trade, entryDate: 20260112, reason: 'open-at-end', returnPct: null, profit: null, entryRawPrice: null, dividendDuringTrade: false }], tradeTotal: 3, tradesLoading: false, tradesError: '', ...patch,
@@ -299,6 +299,8 @@ describe('the run', () => {
       seriesText="EQ, BE"
       includeInactive={false}
       minAverageTurnover={null}
+      timeFrame="D"
+      squareOffText=""
       dates={{ fromDate: '', toDate: '' }}
       refusals={[]}
       running={false}
@@ -311,6 +313,8 @@ describe('the run', () => {
       onSeriesText={nothing}
       onIncludeInactive={nothing}
       onMinAverageTurnover={nothing}
+      onTimeFrame={nothing}
+      onSquareOffText={nothing}
       onDates={nothing}
       onRun={nothing}
       onCancel={nothing}

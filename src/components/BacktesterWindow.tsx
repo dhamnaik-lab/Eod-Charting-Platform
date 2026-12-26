@@ -6,10 +6,12 @@ import { useActionConfirmation } from '@/components/common/useActionConfirmation
 import { readExchangeChoices } from '@/features/app/appSettingsService';
 import { isResultOf, markedChart, showRunOnChart } from '@/features/backtester/backtestActions';
 import { discardOnDatabaseChange, useBacktestRun, type SymbolQueryPatch } from '@/features/backtester/backtestRun';
-import { countText, inPlainWords } from '@/features/backtester/formatBacktest';
+import { countText, inPlainWords, minuteText, parseMinuteInput } from '@/features/backtester/formatBacktest';
 import { BACKTEST_BULLISH_PATTERNS, filterBacktestPatterns } from '@/features/backtester/patternCatalog';
 import {
   defaultSeriesForExchange,
+  defaultSquareOffMinuteForExchange,
+  INTRADAY_TIMEFRAMES,
   parseSeriesInput,
   resolveWatchlistTargets,
   type BacktestScope,
@@ -54,6 +56,8 @@ export function BacktesterWindow() {
   const [seriesText, setSeriesText] = useState('');
   const [includeInactive, setIncludeInactive] = useState(false);
   const [minAverageTurnover, setMinAverageTurnover] = useState<number | null>(null);
+  const [timeFrame, setTimeFrame] = useState('D');
+  const [squareOffText, setSquareOffText] = useState('');
   /** What was asked when the engine refused, so that its reasons go once that is changed. */
   const [refusedInput, setRefusedInput] = useState('');
   const [chartError, setChartError] = useState('');
@@ -126,9 +130,17 @@ export function BacktesterWindow() {
     () => ownIntradayRules(signalRules, openChartIndicators({ chartTabs, activeChartTabId }), 'The Backtester'),
     [signalRules, chartTabs, activeChartTabId],
   );
+  const squareOffMinute = useMemo(() => parseMinuteInput(squareOffText), [squareOffText]);
   const built = useMemo(
-    () => buildBacktestRequest(strategy, { runId: '', scope, ...dates, minAverageTurnover }),
-    [strategy, scope, dates, minAverageTurnover],
+    () => buildBacktestRequest(strategy, {
+      runId: '',
+      scope,
+      ...dates,
+      minAverageTurnover,
+      timeFrame,
+      squareOffMinute,
+    }),
+    [strategy, scope, dates, minAverageTurnover, timeFrame, squareOffMinute],
   );
   const input = JSON.stringify(built.request);
   const refusals = built.request ? (refusedInput === input ? (error?.refusals ?? []).map(inPlainWords) : []) : built.refusals;
@@ -145,6 +157,14 @@ export function BacktesterWindow() {
   const marksNote = chartError || marks?.refusal
     || (marks && marks.missing > 0 ? `Entries and exits on days this chart has no bar for: ${countText(marks.missing)}. They are not drawn.` : '');
 
+  const selectTimeFrame = (next: string) => {
+    setTimeFrame(next);
+    if (next !== 'D' && !squareOffText.trim()) {
+      const refExchange = target?.exchange ?? (scope.kind === 'watchlists' ? scope.targets[0]?.exchange : exchange);
+      const defaultMinute = defaultSquareOffMinuteForExchange(refExchange);
+      if (defaultMinute !== null) setSquareOffText(minuteText(defaultMinute));
+    }
+  };
   const selectExchange = (next: string) => {
     setExchange(next);
     const defaults = defaultSeriesForExchange(next);
@@ -169,7 +189,14 @@ export function BacktesterWindow() {
           watchlistNames: resolved.names,
           targets: resolved.targets,
         };
-        const freshBuilt = buildBacktestRequest(strategy, { runId: '', scope: freshScope, ...dates, minAverageTurnover });
+        const freshBuilt = buildBacktestRequest(strategy, {
+          runId: '',
+          scope: freshScope,
+          ...dates,
+          minAverageTurnover,
+          timeFrame,
+          squareOffMinute,
+        });
         if (!freshBuilt.request) return;
         setRefusedInput(JSON.stringify(freshBuilt.request));
         void start({ ...freshBuilt.request, runId: crypto.randomUUID() }, databasePath, strategy.name.trim(), freshScope);
@@ -256,6 +283,8 @@ export function BacktesterWindow() {
             seriesText={seriesText}
             includeInactive={includeInactive}
             minAverageTurnover={minAverageTurnover}
+            timeFrame={timeFrame}
+            squareOffText={squareOffText}
             dates={dates}
             refusals={refusals}
             running={running}
@@ -268,6 +297,8 @@ export function BacktesterWindow() {
             onSeriesText={setSeriesText}
             onIncludeInactive={setIncludeInactive}
             onMinAverageTurnover={setMinAverageTurnover}
+            onTimeFrame={selectTimeFrame}
+            onSquareOffText={setSquareOffText}
             onDates={(patch) => setDates((current) => ({ ...current, ...patch }))}
             onRun={() => void runNow()}
             onCancel={cancel}
@@ -276,7 +307,13 @@ export function BacktesterWindow() {
         <BacktesterResults
           run={run}
           errorText={errorText}
-          strategyChanged={run !== null && !isResultOf(run, strategy, { scope, ...dates, minAverageTurnover })}
+          strategyChanged={run !== null && !isResultOf(run, strategy, {
+            scope,
+            ...dates,
+            minAverageTurnover,
+            timeFrame,
+            squareOffMinute,
+          })}
           marksShown={overlay !== null}
           marksNote={marksNote}
           onShowOnChart={showOnChart}
@@ -501,6 +538,8 @@ interface RunSectionProps {
   seriesText: string;
   includeInactive: boolean;
   minAverageTurnover: number | null;
+  timeFrame: string;
+  squareOffText: string;
   dates: { fromDate: string; toDate: string };
   refusals: readonly BacktestRefusal[];
   running: boolean;
@@ -513,23 +552,52 @@ interface RunSectionProps {
   onSeriesText: (text: string) => void;
   onIncludeInactive: (include: boolean) => void;
   onMinAverageTurnover: (value: number | null) => void;
+  onTimeFrame: (tf: string) => void;
+  onSquareOffText: (text: string) => void;
   onDates: (patch: Partial<{ fromDate: string; toDate: string }>) => void;
   onRun: () => void;
   onCancel: () => void;
 }
 
 /** The fields that say themselves what is refused. A reason for anything else stands beside the button. */
-const FIELDS_WITH_REASONS = ['entry', 'exit', 'rules', 'fromDate', 'toDate', 'filters', 'universe'];
+const FIELDS_WITH_REASONS = ['entry', 'exit', 'rules', 'fromDate', 'toDate', 'filters', 'universe', 'timeFrame', 'squareOffMinute'];
 
 export function RunSection({
   scope, target, watchlists, selectedWatchlistIds, exchanges, exchange, allSeries, seriesText, includeInactive,
-  minAverageTurnover, dates, refusals, running, cancelling, canRun,
-  onScopeKind, onToggleWatchlist, onExchange, onAllSeries, onSeriesText, onIncludeInactive, onMinAverageTurnover, onDates, onRun, onCancel,
+  minAverageTurnover, timeFrame, squareOffText, dates, refusals, running, cancelling, canRun,
+  onScopeKind, onToggleWatchlist, onExchange, onAllSeries, onSeriesText, onIncludeInactive, onMinAverageTurnover, onTimeFrame, onSquareOffText, onDates, onRun, onCancel,
 }: RunSectionProps) {
   const others = refusals.filter(({ field }) => !FIELDS_WITH_REASONS.some((own) => isField(field, own)));
+  const isIntraday = timeFrame !== 'D';
   return (
     <section style={sectionStyle} aria-label="Run">
       <h3 style={headingStyle}>Run</h3>
+      <div style={gridStyle}>
+        <Field label="Time frame">
+          <select
+            style={inputStyle}
+            aria-label="Time frame"
+            value={timeFrame}
+            onChange={(event) => onTimeFrame(event.target.value)}
+          >
+            <option value="D">Daily (D)</option>
+            {INTRADAY_TIMEFRAMES.map((tf) => <option key={tf} value={tf}>{tf}</option>)}
+          </select>
+          <Refusals field="timeFrame" refusals={refusals} />
+        </Field>
+        {isIntraday ? (
+          <Field label="Square off at (market clock)">
+            <input
+              style={inputStyle}
+              aria-label="Square off at (market clock)"
+              value={squareOffText}
+              placeholder="15:15"
+              onChange={(event) => onSquareOffText(event.target.value)}
+            />
+            <Refusals field="squareOffMinute" refusals={refusals} />
+          </Field>
+        ) : null}
+      </div>
       <Field label="Run on">
         <select
           style={inputStyle}
@@ -544,7 +612,7 @@ export function RunSection({
       </Field>
       {scope.kind === 'chart' ? (
         <div style={{ fontSize: 12 }}>
-          {target ? <>Symbol of the active chart: <strong>{`${target.exchange}:${target.symbol}`}</strong>, daily bars</> : 'There is no symbol on the active chart.'}
+          {target ? <>Symbol of the active chart: <strong>{`${target.exchange}:${target.symbol}`}</strong>{`, ${isIntraday ? `${timeFrame} bars` : 'daily bars'}`}</> : 'There is no symbol on the active chart.'}
         </div>
       ) : null}
       {scope.kind === 'watchlists' ? (

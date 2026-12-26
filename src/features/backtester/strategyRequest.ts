@@ -70,6 +70,10 @@ export interface BacktestRunInput {
   fromDate: string;
   toDate: string;
   minAverageTurnover?: number | null;
+  /** `'D'` or omitted means daily; intraday accepts `1m` to `4h`. */
+  timeFrame?: string;
+  /** Minutes after midnight on the market's clock, required for intraday runs (E8). */
+  squareOffMinute?: number | null;
 }
 
 export type BuiltRequest = { request: BacktestRequest; refusals: [] } | { request: null; refusals: BacktestRefusal[] };
@@ -168,6 +172,34 @@ export function buildBacktestRequest(strategy: BacktestStrategy, run: BacktestRu
   const toDate = date(run.toDate, 'toDate');
   if (fromDate !== undefined && toDate !== undefined && fromDate > toDate) refuse('fromDate', 'The start date is after the end date.');
 
+  const rawTimeFrame = run.timeFrame?.trim() ?? '';
+  const isIntraday = rawTimeFrame.length > 0 && rawTimeFrame !== 'D' && rawTimeFrame !== '1D';
+  let timeFrame: string | undefined;
+  let squareOffMinute: number | undefined;
+  if (isIntraday) {
+    timeFrame = rawTimeFrame;
+    const sq = run.squareOffMinute;
+    if (sq === null || sq === undefined) {
+      refuse('squareOffMinute', 'Enter a square off time (HH:MM on the market clock) for an intraday backtest.');
+    } else if (!Number.isInteger(sq) || sq < 0 || sq >= 1_440) {
+      refuse('squareOffMinute', 'Square off time must be HH:MM between 00:00 and 23:59.');
+    } else {
+      squareOffMinute = sq;
+    }
+    if (run.scope.kind === 'exchange') {
+      refuse('universe.exchange', 'An intraday backtest runs only on chosen symbols, not on a whole exchange.');
+    }
+    if (strategy.entry.kind === 'pattern') {
+      refuse('entry.id', 'Patterns cannot be used in an intraday backtest.');
+    }
+    if (strategy.includeDividends) {
+      refuse('rules.includeDividends', 'Dividends cannot be included in an intraday backtest.');
+    }
+    if (minAverageTurnover !== undefined) {
+      refuse('filters.minAverageTurnover', 'The 20-bar turnover filter is only for daily backtests.');
+    }
+  }
+
   if (refusals.length > 0 || !entry || (!targets && !universe)) return { request: null, refusals };
   return {
     refusals: [],
@@ -189,6 +221,8 @@ export function buildBacktestRequest(strategy: BacktestStrategy, run: BacktestRu
         ...(strategy.includeDividends ? { includeDividends: true } : {}),
       },
       ...(minAverageTurnover === undefined ? {} : { filters: { minAverageTurnover } }),
+      ...(timeFrame === undefined ? {} : { timeFrame }),
+      ...(squareOffMinute === undefined ? {} : { squareOffMinute }),
     },
   };
 }

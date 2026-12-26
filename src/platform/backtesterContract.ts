@@ -70,6 +70,10 @@ export interface BacktestRequest {
   exit?: BacktestSignalSource;
   rules: BacktestTradeRules;
   filters?: BacktestEntryFilters;
+  /** Missing means daily. Intraday accepts `1m` to `4h`. */
+  timeFrame?: string;
+  /** Minutes after midnight on the market's clock, required for intraday runs. */
+  squareOffMinute?: number;
 }
 
 /** One reason a request is refused for, and the field it is about. */
@@ -107,6 +111,7 @@ export interface BacktestCapabilities {
   maxTargets: number;
   maxChartPatternTargets: number;
   maxBars: number;
+  maxIntradayBars: number;
   maxKeptTrades: number;
   maxPageSize: number;
   maxSymbolPageSize: number;
@@ -172,6 +177,10 @@ export interface BacktestSymbolResult {
   testBars: number;
   tradeCount: number;
   entriesUnderTurnover: number;
+  entriesAfterSquareOff: number;
+  unclosedDayTrades: number;
+  unclosedDayValue: number;
+  marketUtcOffsetMinutes?: number;
   tradesWithDividend: number;
   dividendsUnpriced: number;
   figures: BacktestFigures | null;
@@ -213,11 +222,16 @@ export interface BacktestCompleteEvent extends BacktestEventBase {
   durationMs: number;
   workersUsed: number;
   priceLabel: string;
+  timeFrame?: string;
+  squareOffMinute?: number;
   notes: string[];
   symbols: { requested: number; tested: number; noBars: number; refused: number };
   figures: BacktestFigures;
   baselines: BacktestBaselines | null;
   entriesUnderTurnover: number;
+  entriesAfterSquareOff: number;
+  unclosedDayTrades: number;
+  unclosedDayValue: number;
   tradesWithDividend: number;
   dividendsUnpriced: number;
   priceOnlyAverageReturnPct?: number;
@@ -248,7 +262,8 @@ export type BacktestExitReason =
   | 'target'
   | 'target-gap'
   | 'open-at-end'
-  | 'stopped-trading';
+  | 'stopped-trading'
+  | 'day-end';
 
 export interface BacktestTrade {
   signalDate: number;
@@ -270,6 +285,9 @@ export interface BacktestTrade {
   profit: number | null;
   dividendCash: number | null;
   dividendDuringTrade: boolean;
+  signalTimeUs?: number;
+  entryTimeUs?: number;
+  exitTimeUs?: number;
 }
 
 export interface BacktestTradeRow extends BacktestTrade {

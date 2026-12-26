@@ -1,6 +1,7 @@
 // Backtester: run scope helpers for the active chart, watchlists, and exchange universes.
 // Pure request/display helpers: no price, indicator, signal, trade, or figure calculation.
 
+import { intradaySettingsForExchange } from '@/features/intraday/intradayViewSettings';
 import type { BacktestTarget, Watchlist } from '@/platform';
 import {
   BUILT_IN_INDIA_EXCHANGE_PROFILES,
@@ -9,6 +10,15 @@ import {
 } from '@/plugins/exchangeProfiles';
 
 export const MAX_WATCHLIST_TARGETS = 5_000;
+export const INTRADAY_TIMEFRAMES = ['1m', '3m', '5m', '15m', '30m', '1h', '2h', '4h'] as const;
+
+/** Decision E8: 15 minutes before the end of the exchange's day session, or `null` if none is set. */
+export function defaultSquareOffMinuteForExchange(exchange: string | null | undefined): number | null {
+  const { daySession } = intradaySettingsForExchange(exchange);
+  if (daySession.startMinute === daySession.endMinute) return null;
+  const endMinute = daySession.endMinute === 0 ? 1_440 : daySession.endMinute;
+  return (endMinute - 15 + 1_440) % 1_440;
+}
 
 export const LIST_STUDY_WARNING = 'A study of trades, not of a portfolio. Each symbol is tested on its own.';
 export const WATCHLIST_SURVIVORSHIP_WARNING =

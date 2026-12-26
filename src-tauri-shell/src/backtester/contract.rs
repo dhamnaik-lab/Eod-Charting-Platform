@@ -22,6 +22,9 @@ pub const BUILT_PRICE_LABEL: &str =
 pub const MIXED_PRICE_LABEL: &str =
     "Adjusted prices (Split + Bonus + Demerger + Rights), and for some symbols daily bars built \
      from intraday data, not adjusted. Price return, dividends not included.";
+/// Stands on every intraday result (Phase B5).
+pub const INTRADAY_PRICE_LABEL: &str =
+    "Intraday prices, not adjusted. Every trade ends on its day.";
 /// Stands where the rates would be when there are fewer than 30 closed trades.
 pub const TOO_FEW_TO_JUDGE: &str = "too few to judge";
 
@@ -67,6 +70,12 @@ pub struct BacktestRequestV1 {
     pub rules: TradeRulesV1,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub filters: Option<EntryFiltersV1>,
+    /// Missing means daily. Intraday accepts 1 minute (`1m`) to 4 hours (`4h`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub time_frame: Option<String>,
+    /// Minutes after midnight on the market's clock, required for intraday runs (E8).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub square_off_minute: Option<u32>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -179,6 +188,7 @@ pub struct BacktestCapabilitiesV1 {
     pub max_targets: usize,
     pub max_chart_pattern_targets: usize,
     pub max_bars: usize,
+    pub max_intraday_bars: usize,
     pub max_kept_trades: usize,
     pub max_page_size: usize,
     pub max_symbol_page_size: usize,
@@ -281,6 +291,15 @@ pub struct SymbolResultV1 {
     pub trade_count: usize,
     /// Entry signals dropped because the 20-bar average turnover was below the filter.
     pub entries_under_turnover: u64,
+    /// Intraday entry signals dropped because the bar ended at or after square-off time.
+    pub entries_after_square_off: u64,
+    /// Intraday positions that could not be closed on their day (not counted in figures).
+    pub unclosed_day_trades: u64,
+    /// Profit/loss of unclosed intraday positions valued at their day's last close.
+    pub unclosed_day_value: f64,
+    /// Market UTC offset in minutes for intraday trade time display.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub market_utc_offset_minutes: Option<i16>,
     /// Trades with a dividend while they were held.
     pub trades_with_dividend: usize,
     /// Dividends during closed trades that could not be priced (missing raw bar or cash amount).
@@ -347,12 +366,19 @@ pub struct BacktestCompleteEventV1 {
     pub duration_ms: u64,
     pub workers_used: usize,
     pub price_label: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub time_frame: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub square_off_minute: Option<u32>,
     pub notes: Vec<String>,
     pub symbols: SymbolCountsV1,
     pub figures: FiguresV1,
-    /// `None` when the run was cancelled.
+    /// `None` when the run was cancelled or intraday.
     pub baselines: Option<BaselinesV1>,
     pub entries_under_turnover: u64,
+    pub entries_after_square_off: u64,
+    pub unclosed_day_trades: u64,
+    pub unclosed_day_value: f64,
     pub trades_with_dividend: usize,
     /// Dividends during closed trades that could not be priced (missing raw bar or cash amount).
     pub dividends_unpriced: usize,
@@ -407,6 +433,7 @@ pub enum ExitReasonV1 {
     TargetGap,
     OpenAtEnd,
     StoppedTrading,
+    DayEnd,
 }
 
 /// Which price of the raw bar stands beside an exit.
@@ -447,6 +474,13 @@ pub struct TradeV1 {
     pub dividend_cash: Option<f64>,
     /// A dividend was paid during this trade (`entry_date < effective_date <= exit_date`).
     pub dividend_during_trade: bool,
+    /// Intraday bar start timestamps in UTC microseconds (omitted on daily trades).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub signal_time_us: Option<i64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub entry_time_us: Option<i64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub exit_time_us: Option<i64>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize)]

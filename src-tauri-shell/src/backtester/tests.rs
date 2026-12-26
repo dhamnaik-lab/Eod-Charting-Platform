@@ -5,6 +5,7 @@
 
 mod admission;
 mod database;
+mod intraday;
 mod job;
 mod parity;
 mod run;

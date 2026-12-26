@@ -22,6 +22,7 @@ pub mod baseline;
 pub mod contract;
 pub mod figures;
 pub mod flags;
+pub mod intraday;
 pub mod ipc;
 pub mod job;
 pub mod run;

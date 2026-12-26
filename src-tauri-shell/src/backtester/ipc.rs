@@ -14,6 +14,7 @@ use super::contract::{
     CONTRACT_VERSION,
 };
 use super::figures::MIN_TRADES_FOR_RATES;
+use super::intraday::{DatabaseIntradayBacktestSource, MAX_INTRADAY_BARS};
 use super::job::{
     error, run_job, BacktestEvent, BacktestState, EventSink, RunLimits, MAX_KEPT_TRADES,
     MAX_PAGE_SIZE, MAX_SYMBOL_PAGE_SIZE,
@@ -89,9 +90,23 @@ pub(super) fn register(
         })
 }
 
+enum PreparedSource {
+    Daily(DatabaseBacktestSource),
+    Intraday(DatabaseIntradayBacktestSource),
+}
+
+impl PreparedSource {
+    fn database_identity(&self) -> &str {
+        match self {
+            PreparedSource::Daily(source) => source.database_identity(),
+            PreparedSource::Intraday(source) => source.database_identity(),
+        }
+    }
+}
+
 struct PreparedRun {
     request: AdmittedRequest,
-    source: DatabaseBacktestSource,
+    source: PreparedSource,
     selection: NativeScanSelection,
     cancel: Arc<RunCancelState>,
     limits: RunLimits,
@@ -238,6 +253,17 @@ fn prepare(app: &AppHandle, mut request: AdmittedRequest) -> Result<PreparedRun,
             "The active database changed while the backtest was set up.",
         ));
     }
+    let prepared_source = if request.intraday.is_some() {
+        PreparedSource::Intraday(
+            DatabaseIntradayBacktestSource::new(selection.folder.clone(), source)
+                .map_err(unavailable)?,
+        )
+    } else {
+        PreparedSource::Daily(DatabaseBacktestSource::new(
+            selection.folder.clone(),
+            source,
+        ))
+    };
     let cancel = register(
         registry,
         &request.run_id,
@@ -246,7 +272,7 @@ fn prepare(app: &AppHandle, mut request: AdmittedRequest) -> Result<PreparedRun,
     )?;
     app.state::<BacktestState>().forget();
     Ok(PreparedRun {
-        source: DatabaseBacktestSource::new(selection.folder.clone(), source),
+        source: prepared_source,
         selection,
         cancel,
         limits: RunLimits {
@@ -281,17 +307,27 @@ pub async fn start_backtest(
         worker_count: prepared.limits.workers,
         notes: prepared.request.notes.clone(),
     };
-    tauri::async_runtime::spawn_blocking(move || {
-        run_job(
+    tauri::async_runtime::spawn_blocking(move || match &prepared.source {
+        PreparedSource::Daily(source) => run_job(
             app.state::<NativeScanState>().registry(),
             &app.state::<BacktestState>(),
-            &prepared.source,
+            source,
             &prepared.request,
             prepared.limits,
             &prepared.cancel,
             &WindowSink(app.clone()),
             || is_still_active(&app, &prepared.selection),
-        );
+        ),
+        PreparedSource::Intraday(source) => run_job(
+            app.state::<NativeScanState>().registry(),
+            &app.state::<BacktestState>(),
+            source,
+            &prepared.request,
+            prepared.limits,
+            &prepared.cancel,
+            &WindowSink(app.clone()),
+            || is_still_active(&app, &prepared.selection),
+        ),
     });
     Ok(started)
 }
@@ -337,6 +373,7 @@ pub fn backtest_capabilities(scans: State<'_, NativeScanState>) -> BacktestCapab
         max_targets: MAX_TARGETS,
         max_chart_pattern_targets: MAX_CHART_PATTERN_TARGETS,
         max_bars: MAX_FULL_HISTORY_BARS,
+        max_intraday_bars: MAX_INTRADAY_BARS,
         max_kept_trades: MAX_KEPT_TRADES,
         max_page_size: MAX_PAGE_SIZE,
         max_symbol_page_size: MAX_SYMBOL_PAGE_SIZE,

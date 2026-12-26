@@ -7,7 +7,9 @@ use super::contract::{
 };
 use super::flags::SignalSource;
 use super::simulator::SimRules;
+use crate::database::intraday_scan::MAX_INTRADAY_SCAN_MINUTES;
 use crate::database::intraday_scan_own_signals::OwnRule;
+use crate::database::intraday_time::{BarSource, TimeFrame, MINUTES_PER_DAY};
 use crate::native_scanner::ast::{
     contains_pattern, evaluate_expression, parse_backtester_expression_request,
     parse_native_numeric_history_request, ChartIndicatorV1, EvalValue, ExprV1, IndicatorNameV1,
@@ -46,6 +48,15 @@ pub struct AdmittedUniverse {
     pub include_inactive: bool,
 }
 
+/// A checked intraday setting (Phase B5).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct AdmittedIntraday {
+    /// Normalized time frame text, e.g. `5m`, `1h`.
+    pub time_frame: String,
+    /// Minutes after midnight on the market's clock (`0..1440`).
+    pub square_off_minute: u32,
+}
+
 /// A request that was accepted.
 #[derive(Debug, Clone, PartialEq)]
 pub struct AdmittedRequest {
@@ -60,6 +71,7 @@ pub struct AdmittedRequest {
     pub rules: SimRules,
     pub include_dividends: bool,
     pub min_average_turnover: Option<f64>,
+    pub intraday: Option<AdmittedIntraday>,
     /// What to know about the numbers of the run.
     pub notes: Vec<String>,
 }
@@ -139,6 +151,12 @@ pub fn admit(request: &BacktestRequestV1) -> Result<AdmittedRequest, Vec<Refusal
     }
     let rules = admit_rules(&request.rules, &mut refusals);
     let min_average_turnover = admit_filters(request.filters.as_ref(), &mut refusals);
+    let intraday = admit_intraday(
+        request,
+        entry.as_ref(),
+        exit.as_ref().and_then(Option::as_ref),
+        &mut refusals,
+    );
     admit_dates(request, &mut refusals);
     // A source that is missing here has a reason above, so the request ends as refused.
     match (entry, exit) {
@@ -161,10 +179,115 @@ pub fn admit(request: &BacktestRequestV1) -> Result<AdmittedRequest, Vec<Refusal
                 rules,
                 include_dividends: request.rules.include_dividends.unwrap_or(false),
                 min_average_turnover,
+                intraday,
                 notes: notes.into_iter().collect(),
             })
         }
         _ => Err(refusals.0),
+    }
+}
+
+fn admit_intraday(
+    request: &BacktestRequestV1,
+    entry: Option<&SignalSource>,
+    exit: Option<&SignalSource>,
+    refusals: &mut Refusals,
+) -> Option<AdmittedIntraday> {
+    let Some(raw_tf) = request.time_frame.as_deref() else {
+        if request.square_off_minute.is_some() {
+            refusals.add(
+                "squareOffMinute",
+                "square-off-on-daily",
+                "Square off time is only for intraday backtests.",
+            );
+        }
+        return None;
+    };
+    let before = refusals.0.len();
+    let parsed_tf = match TimeFrame::parse(raw_tf.trim()) {
+        Ok(tf) => {
+            let norm = tf.normalized();
+            let text = norm.to_text();
+            let ok = norm.fixed_seconds().is_some_and(|seconds| {
+                norm.source() == BarSource::MinuteBars && seconds <= MAX_INTRADAY_SCAN_MINUTES * 60
+            });
+            if ok {
+                Some(text)
+            } else {
+                refusals.add(
+                    "timeFrame",
+                    "invalid-time-frame",
+                    format!("An intraday backtest reads bars of 1 minute to 4 hours, not {text}."),
+                );
+                None
+            }
+        }
+        Err(reason) => {
+            refusals.add("timeFrame", "invalid-time-frame", reason);
+            None
+        }
+    };
+    let square_off_minute = match request.square_off_minute {
+        Some(minute) if minute < u32::from(MINUTES_PER_DAY) => Some(minute),
+        Some(_) => {
+            refusals.add(
+                "squareOffMinute",
+                "invalid-square-off",
+                "Square off time must lie between 00:00 and 23:59 on the market's clock.",
+            );
+            None
+        }
+        None => {
+            refusals.add(
+                "squareOffMinute",
+                "missing-square-off",
+                "Enter a square off time on the market's clock for an intraday backtest.",
+            );
+            None
+        }
+    };
+    if request.universe.is_some() {
+        refusals.add(
+            "universe",
+            "intraday-no-universe",
+            "An intraday backtest runs only on chosen symbols, not on a whole exchange.",
+        );
+    }
+    if matches!(entry, Some(SignalSource::Pattern { .. }))
+        || matches!(exit, Some(SignalSource::Pattern { .. }))
+    {
+        refusals.add(
+            "entry",
+            "intraday-no-patterns",
+            "Patterns cannot be used in an intraday backtest.",
+        );
+    }
+    if request.rules.include_dividends == Some(true) {
+        refusals.add(
+            "rules.includeDividends",
+            "intraday-no-dividends",
+            "Dividends cannot be included in an intraday backtest.",
+        );
+    }
+    if request
+        .filters
+        .as_ref()
+        .and_then(|f| f.min_average_turnover)
+        .is_some()
+    {
+        refusals.add(
+            "filters.minAverageTurnover",
+            "intraday-no-turnover-filter",
+            "The 20-bar turnover filter is only for daily backtests.",
+        );
+    }
+    if refusals.0.len() == before {
+        Some(AdmittedIntraday {
+            time_frame: parsed_tf?,
+            square_off_minute: square_off_minute?,
+        })
+    } else {
+        None
     }
 }
 

@@ -922,6 +922,9 @@ fn the_answers_are_written_as_the_window_reads_them() {
         "figures",
         "baselines",
         "entriesUnderTurnover",
+        "entriesAfterSquareOff",
+        "unclosedDayTrades",
+        "unclosedDayValue",
         "tradesWithDividend",
         "dividendsUnpriced",
         "calculatedSymbols",
@@ -944,6 +947,9 @@ fn the_answers_are_written_as_the_window_reads_them() {
     }
     let sym = sym_page["symbols"][0].as_object().unwrap();
     assert!(sym.contains_key("entriesUnderTurnover"));
+    assert!(sym.contains_key("entriesAfterSquareOff"));
+    assert!(sym.contains_key("unclosedDayTrades"));
+    assert!(sym.contains_key("unclosedDayValue"));
     assert!(sym.contains_key("dividendsUnpriced"));
     assert!(sym.contains_key("stoppedTrading"));
     let page = serde_json::to_value(desk.page(None, 0, 1)).unwrap();

@@ -13,7 +13,7 @@ use super::contract::{
     SortDirectionV1, SymbolCountsV1, SymbolFilterV1, SymbolPageRequestV1, SymbolPageV1,
     SymbolResultV1, SymbolSortByV1, SymbolStatusV1, TargetV1, TradePageRequestV1, TradePageV1,
     TradeRowV1, TradeV1, ADJUSTED_PRICE_LABEL, ADJUSTED_WITH_DIVIDENDS_PRICE_LABEL,
-    BUILT_PRICE_LABEL, CONTRACT_VERSION,
+    BUILT_PRICE_LABEL, CONTRACT_VERSION, INTRADAY_PRICE_LABEL,
 };
 use super::figures::{Tally, MIN_TRADES_FOR_RATES};
 use super::run::{figures_to_v1, run_symbol, BacktestSource, SymbolRun};
@@ -128,6 +128,7 @@ pub struct KeptRun {
     database_identity: String,
     price_label: &'static str,
     include_dividends: bool,
+    is_intraday: bool,
     symbol_results: Vec<KeptSymbolResult>,
     symbols: Vec<KeptSymbol>,
     trades_cut: bool,
@@ -189,7 +190,7 @@ impl KeptRun {
             None => None,
         }
         .map_or(self.price_label, |built| {
-            price_label_of(built, self.include_dividends)
+            price_label_of(built, self.include_dividends, self.is_intraday)
         });
         TradePageV1 {
             run_id: self.run_id.clone(),
@@ -320,8 +321,10 @@ impl BacktestState {
     }
 }
 
-fn price_label_of(built_bars: bool, include_dividends: bool) -> &'static str {
-    if built_bars {
+fn price_label_of(built_bars: bool, include_dividends: bool, is_intraday: bool) -> &'static str {
+    if is_intraday {
+        INTRADAY_PRICE_LABEL
+    } else if built_bars {
         BUILT_PRICE_LABEL
     } else if include_dividends {
         ADJUSTED_WITH_DIVIDENDS_PRICE_LABEL
@@ -442,6 +445,9 @@ struct BasisBucket {
     trades_with_dividend: usize,
     dividends_unpriced: usize,
     entries_under_turnover: u64,
+    entries_after_square_off: u64,
+    unclosed_day_trades: u64,
+    unclosed_day_value: f64,
     stopped_trading_trades: u64,
     stopped_trading_profit: f64,
     price_only_return_sum: f64,
@@ -529,6 +535,9 @@ impl Collector {
             bucket.trades_with_dividend += result.trades_with_dividend;
             bucket.dividends_unpriced += result.dividends_unpriced;
             bucket.entries_under_turnover += result.entries_under_turnover;
+            bucket.entries_after_square_off += result.entries_after_square_off;
+            bucket.unclosed_day_trades += result.unclosed_day_trades;
+            bucket.unclosed_day_value += result.unclosed_day_value;
             bucket.stopped_trading_trades += stopped_trading_trades;
             bucket.stopped_trading_profit += stopped_trading_profit;
             bucket.price_only_return_sum += price_only_return_sum;
@@ -639,8 +648,11 @@ pub fn run_symbols<S: BacktestSource + ?Sized>(
 
     let cancelled = completed < total;
     let trades_cut = collector.kept_trades < collector.trade_count;
-    let use_built = collector.adjusted.tested == 0 && collector.built.tested > 0;
-    let (counted, built_symbols_excluded, price_label) = if use_built {
+    let is_intraday = request.intraday.is_some();
+    let use_built = !is_intraday && collector.adjusted.tested == 0 && collector.built.tested > 0;
+    let (counted, built_symbols_excluded, price_label) = if is_intraday {
+        (collector.adjusted, 0, INTRADAY_PRICE_LABEL)
+    } else if use_built {
         (collector.built, 0, BUILT_PRICE_LABEL)
     } else {
         (
@@ -670,7 +682,7 @@ pub fn run_symbols<S: BacktestSource + ?Sized>(
         }
     }
 
-    let baselines = if cancelled {
+    let baselines = if cancelled || is_intraday {
         None
     } else {
         Some(compute_baselines(
@@ -715,11 +727,16 @@ pub fn run_symbols<S: BacktestSource + ?Sized>(
         duration_ms: started.elapsed().as_millis() as u64,
         workers_used: workers,
         price_label: price_label.to_string(),
+        time_frame: request.intraday.as_ref().map(|i| i.time_frame.clone()),
+        square_off_minute: request.intraday.as_ref().map(|i| i.square_off_minute),
         notes,
         symbols: collector.counts,
         figures,
         baselines,
         entries_under_turnover: counted.entries_under_turnover,
+        entries_after_square_off: counted.entries_after_square_off,
+        unclosed_day_trades: counted.unclosed_day_trades,
+        unclosed_day_value: counted.unclosed_day_value,
         trades_with_dividend: counted.trades_with_dividend,
         dividends_unpriced: counted.dividends_unpriced,
         price_only_average_return_pct,
@@ -741,6 +758,7 @@ pub fn run_symbols<S: BacktestSource + ?Sized>(
         database_identity: source.database_identity().to_string(),
         price_label,
         include_dividends: request.include_dividends,
+        is_intraday,
         symbol_results: collector.symbol_results,
         symbols: collector.kept,
         trades_cut,

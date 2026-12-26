@@ -4,12 +4,15 @@ import {
   averageText,
   countText,
   dateText,
+  dateTimeText,
   EXIT_REASON_NAMES,
+  minuteText,
   moneyText,
   NOTHING,
   percentText,
   priceText,
 } from '@/features/backtester/formatBacktest';
+import { intradaySettingsForExchange } from '@/features/intraday/intradayViewSettings';
 import { describeScope, scopeWarnings } from '@/features/backtester/runScope';
 import { ENTRY_COLOR, EXIT_COLOR } from '@/features/backtester/tradeMarks';
 import type {
@@ -62,12 +65,13 @@ export const BacktesterResults = memo(function BacktesterResults({
   const singleTarget = run.scope.kind === 'chart' ? run.scope.target : null;
   const canShowSingle = singleTarget !== null && complete.keptTrades > 0;
   const warnings = scopeWarnings(run.scope);
+  const isIntraday = Boolean(complete.timeFrame);
   return (
     <section style={sectionStyle} aria-label="Results">
       <h3 style={headingStyle}>Results</h3>
       {errorText ? <div role="alert" style={errorStyle}>{`${errorText} Below is the result of the run before.`}</div> : null}
       <div style={labelLineStyle} data-testid="backtest-result-of">
-        {`${run.strategyName || 'A strategy without a name'} on ${describeScope(run.scope)}, from ${run.request.fromDate === undefined ? 'the first bar' : dateText(run.request.fromDate)} to ${run.request.toDate === undefined ? 'the last bar' : dateText(run.request.toDate)}`}
+        {`${run.strategyName || 'A strategy without a name'} on ${describeScope(run.scope)}${isIntraday ? ` (${complete.timeFrame}, square off ${minuteText(complete.squareOffMinute ?? null)})` : ''}, from ${run.request.fromDate === undefined ? 'the first bar' : dateText(run.request.fromDate)} to ${run.request.toDate === undefined ? 'the last bar' : dateText(run.request.toDate)}`}
       </div>
       {strategyChanged ? <div role="status" style={warningStyle}>The strategy or the dates have changed since this run. Run it again to see their result.</div> : null}
       {complete.cancelled ? (
@@ -80,6 +84,14 @@ export const BacktesterResults = memo(function BacktesterResults({
       {run.notes.map((note) => <div key={note} style={noteStyle}>{note}</div>)}
       {complete.entriesUnderTurnover > 0 ? (
         <div style={noteStyle}>{`Entry signals skipped by the 20-bar turnover filter (about): ${countText(complete.entriesUnderTurnover)}.`}</div>
+      ) : null}
+      {complete.entriesAfterSquareOff > 0 ? (
+        <div style={noteStyle}>{`Entry signals skipped at or after square-off time: ${countText(complete.entriesAfterSquareOff)}.`}</div>
+      ) : null}
+      {complete.unclosedDayTrades > 0 ? (
+        <div style={warningStyle} data-testid="backtest-unclosed-day-note">
+          {`Day trades that could not be closed on their day (not in figures): ${countText(complete.unclosedDayTrades)} (value at day's last close: ${moneyText(complete.unclosedDayValue)}).`}
+        </div>
       ) : null}
       {complete.tradesWithDividend > 0 ? (
         <div style={noteStyle}>
@@ -103,7 +115,11 @@ export const BacktesterResults = memo(function BacktesterResults({
         </div>
       ) : null}
       {complete.cutSymbols > 0 ? (
-        <div style={noteStyle}>{`Only the latest 20,000 daily bars were read. Symbols with older bars: ${countText(complete.cutSymbols)}.`}</div>
+        <div style={noteStyle}>
+          {isIntraday
+            ? `Only the latest 200,000 intraday bars were read. Symbols with older bars: ${countText(complete.cutSymbols)}.`
+            : `Only the latest 20,000 daily bars were read. Symbols with older bars: ${countText(complete.cutSymbols)}.`}
+        </div>
       ) : null}
       {complete.calculatedSymbols > 0 ? (
         <div style={noteStyle}>{`Adjusted price file missing or out of date, so the same prices were calculated from the raw file. Symbols: ${countText(complete.calculatedSymbols)}.`}</div>
@@ -129,7 +145,7 @@ export const BacktesterResults = memo(function BacktesterResults({
             <option value="tested">Tested</option>
             <option value="notTested">Not tested</option>
             <option value="builtBars">Built bars</option>
-            <option value="cut">Cut at 20,000 bars</option>
+            <option value="cut">{isIntraday ? 'Cut at 200,000 bars' : 'Cut at 20,000 bars'}</option>
             <option value="calculated">Calculated from raw</option>
           </select>
           <select
@@ -317,28 +333,45 @@ function Figure({ name, text }: { name: string; text: string }) {
 }
 
 function TradeList({ run }: { run: BacktestRun }) {
+  const isIntraday = Boolean(run.complete?.timeFrame);
+  const symbolOffsets = new Map<string, number>();
+  for (const sym of run.symbols) {
+    if (sym.marketUtcOffsetMinutes !== undefined) {
+      symbolOffsets.set(`${sym.exchange}:${sym.symbol}`, sym.marketUtcOffsetMinutes);
+    }
+  }
+  const offsetOf = (exchange: string, symbol: string): number =>
+    symbolOffsets.get(`${exchange}:${symbol}`) ?? intradaySettingsForExchange(exchange).marketUtcOffsetMinutes;
+  const headers = isIntraday
+    ? ['Symbol', 'Entry time', 'Entry price', 'Exit time', 'Exit price', 'Reason', 'Bars', 'Return', 'Profit', 'Note']
+    : ['Symbol', 'Entry date', 'Entry price', 'Entry raw', 'Exit date', 'Exit price', 'Exit raw', 'Reason', 'Bars', 'Return', 'Profit', 'Note'];
   return (
     <div style={{ ...tableWrapStyle, maxHeight: 420 }}>
       <table style={tableStyle} aria-label="Trades of this run">
         <thead>
           <tr>
-            {['Symbol', 'Entry date', 'Entry price', 'Entry raw', 'Exit date', 'Exit price', 'Exit raw', 'Reason', 'Bars', 'Return', 'Profit', 'Note'].map((name) => <th key={name} style={thStyle}>{name}</th>)}
+            {headers.map((name) => <th key={name} style={thStyle}>{name}</th>)}
           </tr>
         </thead>
         <tbody>
-          {run.trades.map((trade) => {
+          {run.trades.map((trade, index) => {
             const open = trade.reason === 'open-at-end';
+            const offset = isIntraday ? offsetOf(trade.exchange, trade.symbol) : 0;
+            const entryWhen = isIntraday ? dateTimeText(trade.entryDate, trade.entryTimeUs, offset) : dateText(trade.entryDate);
+            const exitWhen = isIntraday ? dateTimeText(trade.exitDate, trade.exitTimeUs, offset) : dateText(trade.exitDate);
             return (
-              <tr key={`${trade.exchange}:${trade.symbol}:${trade.entryDate}`}>
+              <tr key={`${trade.exchange}:${trade.symbol}:${trade.entryTimeUs ?? trade.entryDate}:${index}`}>
                 <td style={tdStyle}>{`${trade.exchange}:${trade.symbol}`}</td>
-                <td style={tdStyle}>{dateText(trade.entryDate)}</td>
+                <td style={tdStyle}>{entryWhen}</td>
                 <td style={numberCellStyle}>{priceText(trade.entryPrice)}</td>
-                <td style={numberCellStyle}>{priceText(trade.entryRawPrice)}</td>
-                <td style={tdStyle}>{open ? `${dateText(trade.exitDate)}, last bar` : dateText(trade.exitDate)}</td>
+                {!isIntraday ? <td style={numberCellStyle}>{priceText(trade.entryRawPrice)}</td> : null}
+                <td style={tdStyle}>{open ? `${exitWhen}, last bar` : exitWhen}</td>
                 <td style={numberCellStyle}>{priceText(trade.exitPrice)}</td>
-                <td style={numberCellStyle}>
-                  {trade.exitRawPrice !== null && trade.exitRawPriceOf === 'close' ? `${priceText(trade.exitRawPrice)} (close)` : priceText(trade.exitRawPrice)}
-                </td>
+                {!isIntraday ? (
+                  <td style={numberCellStyle}>
+                    {trade.exitRawPrice !== null && trade.exitRawPriceOf === 'close' ? `${priceText(trade.exitRawPrice)} (close)` : priceText(trade.exitRawPrice)}
+                  </td>
+                ) : null}
                 <td style={tdStyle}>{EXIT_REASON_NAMES[trade.reason]}</td>
                 <td style={numberCellStyle}>{countText(trade.barsHeld)}</td>
                 <td style={numberCellStyle}>{percentText(trade.returnPct)}</td>
