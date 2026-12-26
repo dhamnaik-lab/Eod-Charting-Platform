@@ -1,12 +1,19 @@
 // UX-26: the slim bar above the charts of a tab that holds several charts. It shows the grid of
 // the tab and "Add chart". A tab with one chart has no bar; its "Add chart" is in the right-click
 // menu of the tab.
+//
+// UX-27: the bar also has the three links of the tab: Symbol, Time frame and Crosshair.
 
 import { useChartStore } from '@/store/chartStore';
 import { chartGridUnavailableReason } from '@/features/app/chartLayoutPresetActions';
 import { getChartLayoutPresetInfo, type ChartTilePreset } from '@/features/charts/chartLayoutPresets';
 import { chartGroupHasRoom } from '@/features/workspace/chartGroupActions';
-import { MAX_CHARTS_IN_TAB, TAB_FULL_MESSAGE, type ChartGroupState } from '@/features/workspace/chartGroups';
+import {
+  MAX_CHARTS_IN_TAB,
+  TAB_FULL_MESSAGE,
+  type ChartGroupLinkKind,
+  type ChartGroupState,
+} from '@/features/workspace/chartGroups';
 
 const GRIDS: ReadonlyArray<{ id: ChartTilePreset; label: string; description: string }> = [
   { id: 'auto', label: 'Auto', description: 'Auto-Tile: the tab arranges its charts by itself' },
@@ -16,8 +23,28 @@ const GRIDS: ReadonlyArray<{ id: ChartTilePreset; label: string; description: st
   }),
 ];
 
+/** UX-27: the three links of a tab. Each changes nothing until the next symbol or time frame is chosen. */
+const LINKS: ReadonlyArray<{ kind: ChartGroupLinkKind; label: string; on: string; off: string }> = [
+  {
+    kind: 'symbol', label: 'Symbol',
+    on: 'Symbol link is on: a symbol you choose is shown on every chart of this tab. Click to switch it off.',
+    off: 'Symbol link is off. Switch it on, and the next symbol you choose is shown on every chart of this tab.',
+  },
+  {
+    kind: 'timeframe', label: 'Time frame',
+    on: 'Time frame link is on: a time frame you choose is set on every chart of this tab. Click to switch it off.',
+    off: 'Time frame link is off. Switch it on, and the next time frame you choose is set on every chart of this tab.',
+  },
+  {
+    kind: 'crosshair', label: 'Crosshair',
+    on: 'Crosshair link is on: the crosshair of one chart shows on the other charts of this tab. Click to switch it off.',
+    off: 'Crosshair link is off. Switch it on to see the crosshair of one chart on the other charts of this tab.',
+  },
+];
+
 export function ChartGroupBar({ group }: { group: ChartGroupState }) {
   const setChartGroupGrid = useChartStore((state) => state.setChartGroupGrid);
+  const setChartGroupLinks = useChartStore((state) => state.setChartGroupLinks);
   const setLayoutMode = useChartStore((state) => state.setLayoutMode);
   const addChartToGroup = useChartStore((state) => state.addChartToGroup);
   const chartCount = group.chartIds.length;
@@ -46,6 +73,25 @@ export function ChartGroupBar({ group }: { group: ChartGroupState }) {
               }}
             >
               {grid.label}
+            </button>
+          );
+        })}
+      </div>
+      <div style={gridRowStyle} role="group" aria-label="Links of this tab">
+        <span style={countStyle}>Link:</span>
+        {LINKS.map((link) => {
+          const on = group.links?.[link.kind] === true;
+          return (
+            <button
+              key={link.kind}
+              type="button"
+              data-group-link={link.kind}
+              aria-pressed={on}
+              title={on ? link.on : link.off}
+              style={gridButtonStyle(on, false)}
+              onClick={() => setChartGroupLinks(group.id, { [link.kind]: !on })}
+            >
+              {link.label}
             </button>
           );
         })}

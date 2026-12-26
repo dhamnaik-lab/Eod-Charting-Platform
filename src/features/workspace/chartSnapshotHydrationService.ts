@@ -3,7 +3,7 @@ import {
   shouldHydrateChartTab,
 } from '@/features/charts/chartTabWorkspaceService';
 import type { ChartTilePreset } from '@/features/charts/chartLayoutPresets';
-import { chartsOnScreen, withRepairedChartGroups } from '@/features/workspace/chartGroups';
+import { chartsOnScreen, withRepairedChartGroups, type ChartGroupLinks } from '@/features/workspace/chartGroups';
 import { beginChartRequest, invalidateChartRequests } from '@/features/charts/chartLoadGuard';
 import { readLatestChartData } from '@/platform/chartRequestErrors';
 import {
@@ -63,6 +63,11 @@ interface ChartSnapshotHydrationControllerDeps {
   getTilePreset?: () => ChartTilePreset;
   /** Resolves once that grid was read from the settings. */
   whenTilePresetReady?: () => Promise<void>;
+  /**
+   * UX-27: the app-wide symbol link and crosshair sync of before, for tabs saved without links.
+   * Read from the same settings as the grid, so it is ready when the grid is.
+   */
+  getLinksBefore?: () => ChartGroupLinks;
 }
 
 interface HydrateChartTabDataOptions {
@@ -309,7 +314,9 @@ export function createChartSnapshotHydrationController(
           deps.getState().addToast(recoveryNotice, 'warning', 'Saved layout');
         }
         const workspace = restoreWorkspaceState(persistedWorkspace);
-        const chartGroups = chartGroupsOfPersistedWorkspace(persistedWorkspace, tilePreset);
+        const chartGroups = chartGroupsOfPersistedWorkspace(
+          persistedWorkspace, tilePreset, tilePresetRead ? deps.getLinksBefore?.() : undefined,
+        );
         const startupAdjustedMode = defaultPriceMode === 'adjusted';
         const startupDividendAdjustments = deps.getState().includeDividendAdjustments;
         const startupRightsAdjustments = deps.getState().includeRightsAdjustments;

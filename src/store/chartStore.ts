@@ -129,7 +129,13 @@ import {
 } from '@/features/workspace/workspaceService';
 import { getUiPreferences, whenUiPreferencesHydrated } from '@/features/app/uiPreferences';
 import type { ChartTilePreset } from '@/features/charts/chartLayoutPresets';
-import { chartsOnScreen, repairChartGroups, withRepairedChartGroups } from '@/features/workspace/chartGroups';
+import {
+  chartsOnScreen,
+  linkedChartIds,
+  repairChartGroups,
+  withRepairedChartGroups,
+  type ChartGroupLinks,
+} from '@/features/workspace/chartGroups';
 import {
   createWorkspaceAutosaveQueue,
   WorkspaceSaveContextChangedError,
@@ -226,6 +232,16 @@ function persistSheets(_sheets: Sheet[]) {
  */
 function getTilePreset(): ChartTilePreset {
   return getUiPreferences().tilePreset;
+}
+
+/**
+ * UX-27: the two app-wide switches of before, "Link symbol across grid" and "Sync crosshairs
+ * across charts". Each tab has its own links now. These are read only for a tab that was saved
+ * without links: it takes them once, with the time frame link off.
+ */
+function getLinksBefore(): ChartGroupLinks {
+  const { symbolLink, crosshairSync } = getUiPreferences();
+  return { ...(symbolLink ? { symbol: true as const } : {}), ...(crosshairSync ? { crosshair: true as const } : {}) };
 }
 
 /**
@@ -358,6 +374,7 @@ export const useChartStore = create<ChartStoreState>((rawSet, get, store) => {
     },
     getTilePreset,
     whenTilePresetReady: whenUiPreferencesHydrated,
+    getLinksBefore,
   });
   chartSnapshotHydrationController = chartSnapshotHydration;
 
@@ -376,6 +393,7 @@ export const useChartStore = create<ChartStoreState>((rawSet, get, store) => {
       action: { label: 'Undo', commandId: 'menu:reopenClosedTab', payload: entry.id },
     }),
     getTilePreset,
+    getLinksBefore,
   });
 
   const chartInstrumentCompare = createChartInstrumentCompareController({
@@ -668,6 +686,7 @@ export const useChartStore = create<ChartStoreState>((rawSet, get, store) => {
   moveChartToGroup: chartTabSession.moveChartToGroup,
   setChartGroupGrid: chartTabSession.setChartGroupGrid,
   renameChartGroup: chartTabSession.renameChartGroup,
+  setChartGroupLinks: chartTabSession.setChartGroupLinks,
   openChartGroup: chartTabSession.openChartGroup,
   activateChartTab: chartTabSession.activateChartTab,
   toggleChartMaximize: chartTabSession.toggleChartMaximize,
@@ -680,9 +699,20 @@ export const useChartStore = create<ChartStoreState>((rawSet, get, store) => {
   loadInstrument: chartInstrumentCompare.loadInstrument,
   navigateSymbol: chartInstrumentCompare.navigateSymbol,
   setTimeframe: (timeframe) =>
-    set((state) => ({
-      ...updateActiveTab(state, (tab) => applyTimeframeToTab(tab, timeframe)),
-    })),
+    set((state) => {
+      // UX-27: with the time frame link of the tab on, every chart of the tab follows, and no
+      // chart of another tab.
+      const targets = linkedChartIds(state.chartGroups, state.activeChartTabId, 'timeframe');
+      if (targets.length <= 1) return { ...updateActiveTab(state, (tab) => applyTimeframeToTab(tab, timeframe)) };
+      let changed = false;
+      const chartTabs = state.chartTabs.map((tab) => {
+        if (!targets.includes(tab.id)) return tab;
+        const next = applyTimeframeToTab(tab, timeframe);
+        if (next !== tab) changed = true;
+        return next;
+      });
+      return changed ? { chartTabs } : {};
+    }),
   ensureIntradayBars: chartIntraday.ensureIntradayBars,
   ensureIntradayDailyCloses: chartIntraday.ensureIntradayDailyCloses,
   loadOlderIntradayBars: chartIntraday.loadOlderIntradayBars,

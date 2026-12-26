@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useChartStore } from '@/store/chartStore';
 import { clampChartTabContextMenuPosition } from '@/features/charts/chartTabContextMenuLayout';
+import { TIME_FRAME_TAB, buildArrangementCharts } from '@/features/charts/chartArrangement';
 import type { ChartTimeframe } from '@/engine/types';
 import {
   chartTabTimeframeLabel,
@@ -182,6 +183,7 @@ export function ChartTabs() {
   const createChartTab = useChartStore((state) => state.createChartTab);
   const duplicateChartTab = useChartStore((state) => state.duplicateChartTab);
   const duplicateChartGroup = useChartStore((state) => state.duplicateChartGroup);
+  const openChartGroup = useChartStore((state) => state.openChartGroup);
   const addChartToGroup = useChartStore((state) => state.addChartToGroup);
   const renameChartGroup = useChartStore((state) => state.renameChartGroup);
   const moveChartTab = useChartStore((state) => state.moveChartTab);
@@ -349,9 +351,21 @@ export function ChartTabs() {
     setNewTabMenu(clampChartTabContextMenuPosition(rect?.left ?? 0, rect?.bottom ?? 0, window.innerWidth, window.innerHeight));
   };
 
-  const newTabMenuItems: Array<{ label: string; disabled?: boolean; separatorBefore?: boolean; run: () => void }> = [
+  // UX-27: the selected symbol on four time frames, in one new tab.
+  const openTimeFrameTab = () => {
+    const charts = buildArrangementCharts(activeTab, TIME_FRAME_TAB.timeframes);
+    if (charts) openChartGroup({ charts, grid: TIME_FRAME_TAB.grid, links: TIME_FRAME_TAB.links });
+  };
+
+  const newTabMenuItems: Array<{ label: string; title?: string; disabled?: boolean; separatorBefore?: boolean; run: () => void }> = [
     { label: 'Same Chart', disabled: !canCopyActiveTab, run: addSameOrBlankTab },
     { label: 'Blank Chart', run: () => createChartTab() },
+    {
+      label: TIME_FRAME_TAB.label,
+      title: activeTab?.instrument ? TIME_FRAME_TAB.description : 'Open a symbol first',
+      disabled: !activeTab?.instrument,
+      run: openTimeFrameTab,
+    },
     { label: 'Reopen Closed Tab', disabled: !canReopenClosedTab, run: reopenClosedTab },
     { label: 'Scanner', separatorBefore: true, run: () => getUiStoreState().openScannerWindow() },
     { label: 'Backtester', run: () => getUiStoreState().openBacktesterWindow() },
@@ -601,6 +615,7 @@ export function ChartTabs() {
                 style={contextMenuItemStyle(item.disabled)}
                 role="menuitem"
                 disabled={item.disabled}
+                title={item.title}
                 onClick={() => {
                   setNewTabMenu(null);
                   item.run();

@@ -65,7 +65,8 @@ import { runAppCommand } from '@/features/app/appCommandDispatch';
 import { ChartEmptyState, ChartLoadingSkeleton } from './FeedbackStates';
 import { IntradayChartNotice } from './FeedbackStates';
 import { CrosshairDataPanel, type CrosshairDataPanelHandle } from './CrosshairDataPanel';
-import { getUiPreferences, useUiPreference } from '@/features/app/uiPreferences';
+import { useUiPreference } from '@/features/app/uiPreferences';
+import { chartGroupLinkIsOn, findChartGroup } from '@/features/workspace/chartGroups';
 import { registerDrawingActivity } from '@/features/charts/drawingActivity';
 import { onIndicatorsStepped } from '@/features/charts/indicatorStepEvents';
 import { getDrawingToolLabel } from '@/features/charts/drawingToolLabels';
@@ -272,7 +273,16 @@ export function ChartCanvas({
   const closeSignalSettingsDialog = useUiStore((state) => state.closeSignalSettingsDialog);
   const syncedCrosshair = useUiStore((state) => state.syncedCrosshair);
   const setSyncedCrosshair = useUiStore((state) => state.setSyncedCrosshair);
-  const crosshairSyncEnabled = useUiPreference('crosshairSync');
+  // UX-27: the crosshair link belongs to the tab. This is the list of charts that share a
+  // crosshair with this one, or null while the link of its tab is off.
+  const crosshairLinkedChartIds = useChartStore((state) => {
+    const group = findChartGroup(state.chartGroups, tabId ?? state.activeChartTabId);
+    return group?.links?.crosshair === true ? group.chartIds : null;
+  });
+  // Only a crosshair of a chart in the same tab is followed.
+  const crosshairSyncEnabled = crosshairLinkedChartIds !== null
+    && typeof syncedCrosshair?.tabId === 'string'
+    && crosshairLinkedChartIds.includes(syncedCrosshair.tabId);
   const addDrawing = useChartStore((state) => state.addDrawing);
   const addDrawings = useChartStore((state) => state.addDrawings);
   const updateDrawing = useChartStore((state) => state.updateDrawing);
@@ -1185,7 +1195,9 @@ export function ChartCanvas({
         if (latestHoverBarDateRef.current !== nextDate) {
           latestHoverBarDateRef.current = nextDate;
           setHoverBar(nextHoverBar, tabId ?? undefined);
-          const time = nextHoverBar && getUiPreferences().crosshairSync ? crosshairTimeOfBar(nextHoverBar) : null;
+          const chartState = useChartStore.getState();
+          const crosshairLinked = chartGroupLinkIsOn(chartState.chartGroups, tabId ?? chartState.activeChartTabId, 'crosshair');
+          const time = nextHoverBar && crosshairLinked ? crosshairTimeOfBar(nextHoverBar) : null;
           if (time) setSyncedCrosshair({ ...time, tabId });
         }
       }

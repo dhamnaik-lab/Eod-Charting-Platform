@@ -63,6 +63,13 @@ function harness(grid: ChartTilePreset, whenTilePresetReady: () => Promise<void>
 
 const snapshot = { activeDatabasePath: 'db-A', watchlists: [] } as unknown as NonNullable<ChartStoreState['snapshot']>;
 
+/** UX-27: the text of a save has the links of each tab, written last in the tab. None is on in these tests. */
+const withEmptyLinks = (text: string): string => {
+  const workspace = JSON.parse(text) as { chartGroups: Array<Record<string, unknown>> };
+  workspace.chartGroups.forEach((group) => { group.links = {}; });
+  return JSON.stringify(workspace);
+};
+
 describe('UX-25 the grid at startup', () => {
   it('waits for the chosen grid, then reads the charts of that grid and no others', async () => {
     vi.useFakeTimers(); vi.stubGlobal('window', { setTimeout });
@@ -85,10 +92,11 @@ describe('UX-25 the grid at startup', () => {
     expect(h.symbolsRead()).toEqual(['S0', 'S1', 'S2', 'S3']);
 
     // Opening alone must write nothing: the save text of the same grid is taken as the stored one.
-    const expected = stringifyWorkspaceState({ chartTabs, activeChartTabId: 't0', workspaceLayoutMode: 'tile', chartGroupsGrid: '2x2' });
+    // UX-27: a save also writes the links of each tab, empty here.
+    const expected = withEmptyLinks(stringifyWorkspaceState({ chartTabs, activeChartTabId: 't0', workspaceLayoutMode: 'tile', chartGroupsGrid: '2x2' }));
     expect(h.setAutosaveSignature).toHaveBeenCalledTimes(1);
     expect(h.setAutosaveSignature).toHaveBeenCalledWith(expected);
-    expect(JSON.parse(expected).chartGroups[0]).toEqual({ id: 't0', grid: '2x2', activeChartId: 't0' });
+    expect(JSON.parse(expected).chartGroups[0]).toEqual({ id: 't0', grid: '2x2', activeChartId: 't0', links: {} });
     vi.clearAllTimers();
   });
 
@@ -104,7 +112,7 @@ describe('UX-25 the grid at startup', () => {
     await vi.advanceTimersByTimeAsync(200);
     expect(h.symbolsRead()).toEqual(['S0', 'S1', 'S2', 'S3', 'S4', 'S5']);
     expect(h.setAutosaveSignature).toHaveBeenCalledWith(
-      stringifyWorkspaceState({ chartTabs, activeChartTabId: 't0', workspaceLayoutMode: 'tile', chartGroupsGrid: 'auto' }),
+      withEmptyLinks(stringifyWorkspaceState({ chartTabs, activeChartTabId: 't0', workspaceLayoutMode: 'tile', chartGroupsGrid: 'auto' })),
     );
     vi.clearAllTimers();
   });

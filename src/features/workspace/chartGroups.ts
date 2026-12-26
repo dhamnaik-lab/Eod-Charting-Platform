@@ -15,6 +15,35 @@ import {
 /** The grid of a group: one chart, the automatic grid, or a fixed grid. */
 export type ChartGroupGrid = 'single' | ChartTilePreset;
 
+/**
+ * UX-27: what the charts of one tab do together. A link that is off is left out.
+ * - `symbol`: a symbol chosen on one chart is shown on every chart of the tab.
+ * - `timeframe`: the same for a time frame.
+ * - `crosshair`: the crosshair of one chart shows on the other charts of the tab.
+ */
+export interface ChartGroupLinks {
+  symbol?: true;
+  timeframe?: true;
+  crosshair?: true;
+}
+
+export const CHART_GROUP_LINK_KINDS = ['symbol', 'timeframe', 'crosshair'] as const;
+export type ChartGroupLinkKind = (typeof CHART_GROUP_LINK_KINDS)[number];
+
+/** The links that are on, or undefined when none is. Anything that is not `true` is off. */
+export function normalizeChartGroupLinks(value: unknown): ChartGroupLinks | undefined {
+  if (!isRecord(value)) return undefined;
+  const links: ChartGroupLinks = {};
+  for (const kind of CHART_GROUP_LINK_KINDS) {
+    if (value[kind] === true) links[kind] = true;
+  }
+  return Object.keys(links).length > 0 ? links : undefined;
+}
+
+function sameLinks(left: ChartGroupLinks | undefined, right: ChartGroupLinks | undefined): boolean {
+  return CHART_GROUP_LINK_KINDS.every((kind) => (left?.[kind] === true) === (right?.[kind] === true));
+}
+
 export interface PersistedChartGroup {
   /** The id of the group's first chart, so that saving twice gives the same text. */
   id: string;
@@ -23,6 +52,12 @@ export interface PersistedChartGroup {
   grid: ChartGroupGrid;
   /** The chart of the group that was selected last. */
   activeChartId: string;
+  /**
+   * UX-27: the links of the tab. In the saved text the field is there for every tab, empty when
+   * no link is on. A tab saved before has no such field; it takes the two app-wide switches of
+   * that time, once, when it is read. In the store the field is left out when no link is on.
+   */
+  links?: ChartGroupLinks;
 }
 
 export interface ChartGroupsInput {
@@ -134,6 +169,9 @@ export function readChartGroups(
       activeChartId: typeof group?.activeChartId === 'string' && chartIds.includes(group.activeChartId)
         ? group.activeChartId
         : chartIds[0]!,
+      // UX-27: a saved field, also an empty or damaged one, says that the links of the tab were
+      // decided. Without it the tab is from before the links.
+      ...(group && 'links' in group ? { links: normalizeChartGroupLinks(group.links) ?? {} } : {}),
     });
   }
   return { groups, groupIdByChartId };
@@ -190,6 +228,9 @@ function sameGroup(left: ChartGroupState, right: ChartGroupState): boolean {
     && left.title === right.title
     && left.grid === right.grid
     && left.activeChartId === right.activeChartId
+    && sameLinks(left.links, right.links)
+    // An empty list of links is not the same as none: the store leaves the field out then.
+    && (left.links === undefined) === (right.links === undefined)
     && left.chartIds.length === right.chartIds.length
     && left.chartIds.every((id, index) => id === right.chartIds[index]);
 }
@@ -260,7 +301,8 @@ export function repairChartGroups<T extends { id: string }>(
       ? activeId
       : source && chartIds.includes(source.activeChartId) ? source.activeChartId : chartIds[0]!;
     const title = typeof source?.title === 'string' && source.title.trim() ? source.title.trim() : undefined;
-    const next: ChartGroupState = { id: entry.id, ...(title ? { title } : {}), grid, activeChartId, chartIds };
+    const links = normalizeChartGroupLinks(source?.links);
+    const next: ChartGroupState = { id: entry.id, ...(title ? { title } : {}), grid, activeChartId, ...(links ? { links } : {}), chartIds };
     return source && sameGroup(source, next) ? source : next;
   });
   const unchanged = Array.isArray(input.chartGroups)
@@ -376,26 +418,63 @@ export function chartsOnScreen<T extends { id: string }>(input: ChartsOnScreenOf
   return chartTabs.filter((tab) => inGroup.has(tab.id));
 }
 
-/** The saved form of the tabs: without the list of charts, which each saved chart names itself. */
+/**
+ * The saved form of the tabs: without the list of charts, which each saved chart names itself.
+ * UX-27: the links are written for every tab, empty when none is on, so that a tab saved now is
+ * told apart from one saved before the links.
+ */
 export function toPersistedChartGroups(chartGroups: readonly ChartGroupState[]): PersistedChartGroup[] {
   return chartGroups.map((group) => ({
     id: group.id,
     ...(group.title ? { title: group.title } : {}),
     grid: group.grid,
     activeChartId: group.activeChartId,
+    links: normalizeChartGroupLinks(group.links) ?? {},
   }));
 }
 
-/** The tabs of the store from what was read or worked out. */
+/**
+ * The tabs of the store from what was read or worked out.
+ * UX-27: a tab without saved links takes `linksBefore`, the two app-wide switches of the time
+ * before the links, with the time frame link off. A tab with saved links keeps them.
+ */
 export function toChartGroupStates(
   groups: readonly PersistedChartGroup[],
   groupIdByChartId: ReadonlyMap<string, string>,
   chartTabs: ReadonlyArray<{ id: string }>,
+  linksBefore?: ChartGroupLinks | null,
 ): ChartGroupState[] {
-  return groups.map((group) => ({
-    ...group,
-    chartIds: chartTabs.filter((tab) => groupIdByChartId.get(tab.id) === group.id).map((tab) => tab.id),
-  }));
+  return groups.map((group) => {
+    const { links: saved, ...rest } = group;
+    const links = normalizeChartGroupLinks('links' in group ? saved : linksBefore);
+    return {
+      ...rest,
+      ...(links ? { links } : {}),
+      chartIds: chartTabs.filter((tab) => groupIdByChartId.get(tab.id) === group.id).map((tab) => tab.id),
+    };
+  });
+}
+
+/** True when a link of the tab that holds the chart is on. */
+export function chartGroupLinkIsOn(
+  chartGroups: readonly ChartGroupState[] | null | undefined,
+  chartId: string | null | undefined,
+  kind: ChartGroupLinkKind,
+): boolean {
+  return findChartGroup(chartGroups, chartId)?.links?.[kind] === true;
+}
+
+/**
+ * UX-27: the charts that follow a chart for one kind of link: every chart of its tab when the
+ * link is on, else the chart alone. No chart of another tab ever follows.
+ */
+export function linkedChartIds(
+  chartGroups: readonly ChartGroupState[] | null | undefined,
+  chartId: string,
+  kind: ChartGroupLinkKind,
+): string[] {
+  const group = findChartGroup(chartGroups, chartId);
+  return group?.links?.[kind] === true ? [...group.chartIds] : [chartId];
 }
 
 /**
