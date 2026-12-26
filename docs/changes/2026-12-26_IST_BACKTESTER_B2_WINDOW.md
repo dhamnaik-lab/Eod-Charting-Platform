@@ -4,7 +4,7 @@ Phase B2 of the [plan](../plans/2026-12-25_IST_BACKTESTER_PLAN.md), on the branc
 
 ## What was built
 
-The Backtester opens from Chart > Backtester in the application menu and in the native menu, and from the command palette. It tests one strategy on the daily bars of the active chart's symbol.
+The Backtester opens from Chart > Backtester in the application menu, in the native menu (macOS only), and from the command palette. It tests one strategy on the daily bars of the active chart's symbol.
 
 | File | What it does |
 | --- | --- |
@@ -61,7 +61,7 @@ Other checks, in a Linux cloud workspace:
 | The window in a WebKit page with a stand-in engine: form, figures, trades, arrows, the reason on a Raw chart, the question on closing | PASS by eye |
 | `scripts/Invoke-EOD-SharedCargo.ps1` | run on the owner's PC, see below |
 | `scripts/create-project-backup.ps1` | incomplete: it needs PowerShell, the backup was copied by hand |
-| The real application on Windows, with real data | incomplete: see below |
+| The real application on Windows, with real data | PASS, see below |
 
 ## Windows checks, on the owner's PC
 
@@ -97,6 +97,27 @@ After a rebuild, in the application:
 8. Change a strategy without saving and close the window with Escape. It asks first.
 9. Save the workspace with marks on the chart, and open it again. No arrow is saved.
 10. Open another database while a result is shown. The result and the arrows go, and it says why.
+
+Done on 26 December 2026 by an assistant on the owner's PC, in a portable build from `6c172823` (SHA-256 begins `C450CBF0`), on NSE:AXISBANK, daily:
+
+| No. | Result |
+| --- | --- |
+| 1 | PASS from Chart > Backtester and from the command palette. The native menu is shown on macOS only, so it was not tried |
+| 2 | PASS: 8 trades, 7 closed at the stop with -5.19%, 1 still open, "too few to judge" |
+| 3 | PASS: two entries at the open of their bars (82.20 on 2009-03-26, 104.40 on 2009-01-02), two exits within theirs (78.09 on 2009-03-31, 99.18 on 2009-01-09) |
+| 4 | PASS: the arrows went in Raw with the reason, and came back in Adjusted |
+| 5 | PASS |
+| 6 | PASS: "This is not a number.", and Run is off |
+| 7 | PASS: marks of the rule on 2008-12-16 and 2008-12-30, entries at the open of 2008-12-17 and 2008-12-31. The signal of 2008-12-18 fell inside a trade and was counted as such |
+| 8 | PASS |
+| 9 | PASS: the workspace saves itself, there is no command for it. After a restart no arrow was on the chart or in the saved workspace |
+| 10 | PASS |
+
+Seen beside the checks:
+
+- **The marks of the user's own signal rule were gone after the restart**, though the rule was still on. Not caused by this phase: `ChartCanvas` gives the rules to the chart engine only when the rules change, and not when the chart gets a new engine, for example for a restored tab. `main` has the same code. This is the likely cause from reading; it was not reproduced. The correction is a task of its own.
+- **Closing the whole application with an unsaved strategy asks nothing.** Only closing the window asks.
+- **A result stays on screen after the strategy is changed**, as built, with the line that the strategy has changed since the run.
 
 - **Backup (in the cloud workspace, `backups/`):** `pre_opencode_changes_20261226_020828_backtester_b2_window`, copied by hand, because the backup script needs PowerShell.
 - **Recovery:** revert this change. Saved strategies stay in the app settings under `eod.backtester` and do no harm there. No database and no workspace format changed.
