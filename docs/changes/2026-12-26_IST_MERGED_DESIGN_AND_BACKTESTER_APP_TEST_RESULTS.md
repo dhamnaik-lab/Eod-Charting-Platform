@@ -137,3 +137,38 @@ In the main folder: `tmp/fixtures/merge-test-20261226` (210 screenshots in `scre
 
 - The app: copy `tmp/fixtures/merge-test-20261226/previous-portable` over `release/tauri-portable-win/EOD Chart Portable`.
 - A merge: on a branch, `git revert -m 1 92b3bbd7` for #380 or `git revert -m 1 cc1886fa` for #393.
+
+## Second round: build `20261226.123103` — 26 December 2026 IST
+
+Portable build `20261226.123103` (`EOD Chart.exe` SHA-256 `274F29B3C660BDCD9D38A81EEEDAEC52359F12B8549EEE4B92C2A7920A3916A7`), built from `main @ eb27cb95`. It adds [PR #401](https://github.com/dhamnaik-lab/Eod-Charting-Platform/pull/401) (`5m` in Ctrl+K, merged as `56f5ac99`), [PR #400](https://github.com/dhamnaik-lab/Eod-Charting-Platform/pull/400) (arrow buttons in the tool dock, thinner icons, four small faults; merged as `ed7184af`) and [PR #402](https://github.com/dhamnaik-lab/Eod-Charting-Platform/pull/402) (these results, merged as `eb27cb95`). PR #398 is still open and was left alone.
+
+Only the new parts were tested, on the same copies. All seven points pass. Nothing failed and nothing was left untested.
+
+### One test that fails now and then
+
+- `npm run typecheck:renderer` PASS.
+- `npm test` in the main folder: 2 of 4 runs failed, each time in `src/store/__tests__/intradaySettingsDailyChart.test.ts` and in nothing else (4,560 or 4,559 of 4,561 passed). The file alone passed 3 of 3 runs. The whole suite passed 3 of 3 runs in a worktree on the same commit, and 3 of 3 on the code before these merges.
+- The test waits a fixed 25 ms for the chart to read again. The three merges do not touch the code it covers. The cause was not proven, and the test was not changed.
+- The owner was told and said to go on with the build, and to check that part in the application. That check passes (below).
+
+### Results
+
+1. **PASS.** Ctrl+K, `5m`, Enter in the daily database opens a 5-minute chart. "5 minutes" stands first, above 1005MFL30 and nine more symbols. Screenshots `211-ctrl-k-5m-daily-db.png`, `211-after-enter.png`.
+2. **PASS.** Check 14 of the [audit record](2026-12-26_IST_AUDIT_STEPS_6_TO_14.md): 55 drawn icons in the dock, the ten lists and the favorites toolbar, with thinner lines, clear at 100% and 125%. After a drawing with the crosshair on, the crosshair is back. `233-dock-old100-new100-new125.png`, `252-crosshair-after-drawing.png`.
+3. **PASS.** Check 16: in a window 500 px high an arrow stands above and below the tools. The upper one is grey at the top and the lower one at the bottom. Both scroll, the wheel scrolls, and the collapse button stays in its place. In a high window there are no arrows. `240-dock-low-top.png`, `240-dock-low-bottom.png`, `240-dock-high-again.png`.
+4. **PASS.** Check 17: in the NIFTY 500 watchlist at the usual width no "%" is cut on the rows on screen, at two places of the list, also beside prices above 1,000. A wider sidebar shows the sparkline on every row. In a 2 × 2 grid in a window of 880 px each tile keeps its symbol, time frame, price and %. The favorites toolbar without a saved place opens at the top right of the chart. The count on the bell is 11 px. `250-watchlist-usual-width-scrolled.png`, `250-watchlist-wider-sidebar.png`, `251-2x2-narrow-880.png`, `220-favorites-toolbar-default-place.png`.
+5. **PASS.** With the dock scrolled, the lists of Shapes and Text open beside their buttons. A list that is open follows its button when the dock scrolls. `241-list-0-Choose-Shapes-tool.png`, `241-list-0-Choose-Text-tool.png`.
+6. **PASS.** Start and restart: ten tabs, the 2 × 2 grid, two trend lines, RSI and MACD are there. `260-before-restart.png`, `261-after-restart-drawing.png`, `261-after-restart-indicators.png`.
+7. **PASS.** Daily chart after a save in Intraday Settings: with the daily chart of BTCUSD open in the copy of the intraday database, the market time zone was set from UTC to UTC+05:30 and saved. The chart showed the new daily bars at once, without a click on it. Set back and saved, it showed the first bars again. `201-daily-0-before.png`, `201-daily-1-after-save-timezone.png`, `201-daily-2-after-setting-back.png`.
+
+### Seen besides the checks
+
+- A list of the dock that is open stays open when its button scrolls out of sight.
+- The favorites toolbar is pushed left in a narrow window and stays there when the window is wide again.
+- "Daily charts read" could not be told apart in the application: no symbol of the test data has both a daily file of its own and intraday data.
+
+### The actual data, and going back
+
+- `EOD DATABASE` and `Intraday Database Test`: no file differs from before this round. In the profile only `logs/app-runtime.log` grew by 1 KB.
+- The app from before this round is in `tmp/fixtures/merge-test-20261226/previous-portable-2` (build `20261226.034226`).
+- A merge is undone on a branch with `git revert -m 1 ed7184af` for #400 or `git revert -m 1 56f5ac99` for #401.
