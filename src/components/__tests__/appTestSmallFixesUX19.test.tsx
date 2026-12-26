@@ -44,6 +44,10 @@ describe('UX-19: the small faults seen in the application test', () => {
     expect(firstFavoriteToolbarPosition({ left: 1240, top: 110 }, { width: 200 })).toEqual({ x: 950, y: 150 });
     expect(source('src/components/ChartToolDock.tsx').match(/data-tool-dock/g)).toHaveLength(2);
     expect(source('src/components/FavoriteToolsToolbar.tsx')).toContain("document.querySelector('[data-tool-dock]')");
+    // A window that is small for a moment does not change the place that was chosen.
+    const toolbar = source('src/components/FavoriteToolsToolbar.tsx');
+    expect(toolbar.match(/writeStoredPosition\(/g)).toHaveLength(2);
+    expect(toolbar).toContain('const place = chosenPlaceRef.current ?? firstFavoriteToolbarPosition(dock, bounds);');
   });
 
   it('writes the count on the bell no smaller than 11px', () => {

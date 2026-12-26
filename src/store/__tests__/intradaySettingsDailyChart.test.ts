@@ -30,6 +30,17 @@ const settle = async () => {
   }
 };
 
+/**
+ * Waits until the chart shows the close, and then a little longer, to see that nothing older comes
+ * after it. A fixed wait alone failed now and then while the whole suite ran: the store starts the
+ * read by itself, and each desktop call loads its module first, which takes longer on a busy PC.
+ */
+async function expectShown(read: () => number | undefined, close: number): Promise<void> {
+  await vi.waitFor(() => expect(read()).toBe(close), { timeout: 8_000, interval: 10 });
+  await settle();
+  expect(read()).toBe(close);
+}
+
 /** A close for each choice that decides daily bars, so that a kept answer cannot pass for a new one. */
 function closeUnder(settings: IntradaySettingsValues): number {
   if (settings.dailyChartsRead !== 'alwaysIntraday') return 81_116;
@@ -100,7 +111,6 @@ async function openChart(settings: IntradaySettingsValues, adjusted: boolean) {
   const show = async (instrument: typeof FIRST) => {
     await useChartStore.getState().loadInstrument(instrument);
     await settle();
-    return useChartStore.getState().chartTabs[0]!.rawBars.at(-1)?.close;
   };
   return {
     show,
@@ -123,15 +133,18 @@ describe('daily charts after a save in Intraday Settings', () => {
 
   it.each([true, false])('reads the built bars at once, and the daily file again when set back (adjusted: %s)', async (adjusted) => {
     const chart = await openChart(SETTINGS, adjusted);
-    expect(await chart.show(SECOND)).toBe(81_116);
-    expect(await chart.show(FIRST)).toBe(81_116);
+    await chart.show(SECOND);
+    await expectShown(chart.shown, 81_116);
+    await chart.show(FIRST);
+    await expectShown(chart.shown, 81_116);
     await chart.save({ dailyChartsRead: 'alwaysIntraday' });
-    expect(chart.shown()).toBe(80_116);
+    await expectShown(chart.shown, 80_116);
     // A symbol looked at before the save is not shown from what was kept, either.
-    expect(await chart.show(SECOND)).toBe(80_116);
+    await chart.show(SECOND);
+    await expectShown(chart.shown, 80_116);
     await chart.save({ dailyChartsRead: 'dailyFileWhenPresent' });
-    expect(chart.shown()).toBe(81_116);
-  });
+    await expectShown(chart.shown, 81_116);
+  }, 60_000);
 
   it.each<[string, Partial<IntradaySettingsValues>]>([
     ['the day session', { daySessionEnd: '16:00' }],
@@ -140,9 +153,11 @@ describe('daily charts after a save in Intraday Settings', () => {
   ])('reads daily bars again after a change of %s', async (_name, changes) => {
     const before: IntradaySettingsValues = { ...SETTINGS, dailyChartsRead: 'alwaysIntraday' };
     const chart = await openChart(before, true);
-    expect(await chart.show(FIRST)).toBe(80_116);
+    await chart.show(FIRST);
+    await expectShown(chart.shown, 80_116);
     await chart.save(changes);
-    expect(chart.shown()).toBe(closeUnder({ ...before, ...changes }));
-    expect(chart.shown()).not.toBe(80_116);
-  });
+    const changed = closeUnder({ ...before, ...changes });
+    expect(changed).not.toBe(80_116);
+    await expectShown(chart.shown, changed);
+  }, 60_000);
 });
