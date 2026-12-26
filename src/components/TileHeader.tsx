@@ -37,20 +37,25 @@ export function TileHeader({ tab, isActive = false, isMaximized = false }: TileH
   const isUp = (change ?? 0) >= 0;
 
   return (
-    <div style={tileHeaderStyle(isActive)} onClick={() => activateChartTab(tab.id)}>
-      <div style={{ ...tileGroupStyle, ...tileIdentityGroupStyle }}>
-        {isActive ? <span style={activeDotStyle} title="Active Chart" /> : null}
-        <span style={tileSymbolStyle}>{symbol}</span>
-        <span style={tileBadgeStyle}>{exchange}</span>
+    <div className="eod-tile-header" style={tileHeaderStyle(isActive)} onClick={() => activateChartTab(tab.id)}>
+      <div className="eod-tile-group" style={{ ...tileGroupStyle, ...tileIdentityGroupStyle }}>
+        {isActive ? <span className="eod-tile-wide" style={activeDotStyle} title="Active Chart" /> : null}
+        <span style={tileSymbolStyle} title={tab.instrument ? `${exchange}:${symbol}` : undefined}>{symbol}</span>
+        <span className="eod-tile-wide" style={tileBadgeStyle}>{exchange}</span>
         {timeframeLabel ? (
           <span data-tile-timeframe style={tileTimeframeStyle} title={chartTimeframeTooltip(tab.timeframe)}>{timeframeLabel}</span>
         ) : null}
       </div>
 
-      <div style={{ ...tileGroupStyle, ...tilePriceGroupStyle }}>
+      <div className="eod-tile-group" style={{ ...tileGroupStyle, ...tilePriceGroupStyle }}>
         <span style={tilePriceStyle}>{priceLabel}</span>
         <span title={intraday && bar ? intradayChangeTooltip(bar) : undefined} style={change === null ? { ...tileChangeStyle(isUp), color: 'var(--text-dim)' } : tileChangeStyle(isUp)}>
-          {change === null ? (bar ? 'Change unavailable' : '--') : `${formatSigned(change)} (${formatSigned(changePct ?? 0)}%)`}
+          {change === null ? (bar ? 'Change unavailable' : '--') : (
+            <>
+              <span className="eod-tile-wide">{`${formatSigned(change)} (${formatSigned(changePct ?? 0)}%)`}</span>
+              <span className="eod-tile-narrow">{`${formatSigned(changePct ?? 0)}%`}</span>
+            </>
+          )}
         </span>
       </div>
       <button type="button" data-tile-control="maximize" style={tileControlStyle}

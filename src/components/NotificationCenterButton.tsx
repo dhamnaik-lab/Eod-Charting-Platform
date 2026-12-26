@@ -147,14 +147,14 @@ const bellStyle: React.CSSProperties = {
 };
 
 const badgeStyle: React.CSSProperties = {
-  minWidth: 14,
+  minWidth: 16,
   padding: '0 4px',
-  borderRadius: 7,
+  borderRadius: 8,
   background: 'var(--accent)',
   color: 'var(--accent-contrast, var(--bg))',
-  fontSize: 9.5,
+  fontSize: 11,
   fontWeight: 700,
-  lineHeight: '14px',
+  lineHeight: '15px',
   textAlign: 'center',
 };
 
