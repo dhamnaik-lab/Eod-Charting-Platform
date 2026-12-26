@@ -53,7 +53,10 @@ export function LayoutManagerDialog({ onClose, embedded = false, closeRequestRef
     if (!api || !newLayoutName.trim()) return;
     setIsLoading(true);
     try {
-      const layoutData = JSON.stringify(serializeWorkspaceState({ chartTabs, activeChartTabId, workspaceLayoutMode, tilePreset }));
+      // UX-25: a layout saved by name also keeps which charts belong together.
+      const layoutData = JSON.stringify(serializeWorkspaceState({
+        chartTabs, activeChartTabId, workspaceLayoutMode, tilePreset, chartGroupsGrid: tilePreset,
+      }));
       await api.saveLayout(newLayoutName.trim(), layoutData);
       setNewLayoutName('');
       void loadLayouts();

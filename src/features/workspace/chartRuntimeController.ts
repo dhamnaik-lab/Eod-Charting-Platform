@@ -16,7 +16,7 @@ import {
   resolveSelectedWatchlistId,
 } from '@/features/watchlists/watchlistOrchestrationService';
 import { getUiStoreState, useUiStore } from '@/store/uiStore';
-import { getVisibleTileTabs } from '@/features/charts/chartAutoTileLayout';
+import { getChartsOnScreen, type ChartTilePreset } from '@/features/charts/chartLayoutPresets';
 
 type StoreStateUpdate =
   | Partial<ChartStoreState>
@@ -40,6 +40,8 @@ interface ChartRuntimeControllerDeps {
   shouldSuppressDatabaseChangedEvent: () => boolean;
   getActiveSelectedDrawingId: () => string | null;
   hydrateChartTabData: (tabId: string) => Promise<void>;
+  /** UX-25: the chosen grid. The automatic grid when absent. */
+  getTilePreset?: () => ChartTilePreset;
 }
 
 function emptySnapshot(): AppSnapshot {
@@ -52,17 +54,17 @@ function emptySnapshot(): AppSnapshot {
   };
 }
 
-export function getVisibleHydratableChartTabIds(state: ChartStoreState): string[] {
-  let visibleTabs: ChartStoreState['chartTabs'];
-  if (state.maximizedChartTabId) {
-    const maximizedTab = state.chartTabs.find((tab) => tab.id === state.maximizedChartTabId);
-    visibleTabs = maximizedTab ? [maximizedTab] : [];
-  } else if (state.workspaceLayoutMode === 'single') {
-    const activeTab = getMenuActiveChartTab(state);
-    visibleTabs = activeTab ? [activeTab] : [];
-  } else {
-    visibleTabs = getVisibleTileTabs(state.chartTabs, state.activeChartTabId);
-  }
+export function getVisibleHydratableChartTabIds(
+  state: ChartStoreState,
+  tilePreset: ChartTilePreset = 'auto',
+): string[] {
+  const visibleTabs = getChartsOnScreen({
+    chartTabs: state.chartTabs,
+    activeChartTabId: state.activeChartTabId,
+    layoutMode: state.workspaceLayoutMode,
+    maximizedChartTabId: state.maximizedChartTabId,
+    tilePreset,
+  });
 
   const seen = new Set<string>();
   const tabIds: string[] = [];
@@ -217,7 +219,7 @@ export function createChartRuntimeController(
 
     // AUD-E-08: reload only visible chart tabs after a same-database change
     // and mark hidden loaded tabs stale so they refresh on activation/tile reveal.
-    const tabIds = getVisibleHydratableChartTabIds(deps.getState());
+    const tabIds = getVisibleHydratableChartTabIds(deps.getState(), deps.getTilePreset?.() ?? 'auto');
     const visibleTabSet = new Set(tabIds);
     deps.setState((state) => {
       let markedAnyStale = false;

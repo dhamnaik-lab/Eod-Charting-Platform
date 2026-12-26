@@ -72,6 +72,31 @@ export function getPresetVisibleTileTabs<T extends { id: string }>(
   return visible;
 }
 
+export interface ChartsOnScreenInput<T extends { id: string }> {
+  chartTabs: readonly T[];
+  activeChartTabId: string;
+  /** `single`, or any of the tile modes. */
+  layoutMode: string;
+  maximizedChartTabId: string | null;
+  /** The chosen grid. */
+  tilePreset: ChartTilePreset;
+}
+
+/**
+ * UX-25: the one rule for which charts are on screen. The screen draws these charts, and the
+ * loaders read the bars of these charts, so a chart in the grid is never left empty.
+ */
+export function getChartsOnScreen<T extends { id: string }>(input: ChartsOnScreenInput<T>): T[] {
+  const { chartTabs, activeChartTabId, maximizedChartTabId } = input;
+  if (input.layoutMode !== 'single' && !maximizedChartTabId) {
+    return getPresetVisibleTileTabs(chartTabs, activeChartTabId, input.tilePreset);
+  }
+  // One chart: the maximized one, else the active one, else the first.
+  const shown = chartTabs.find((tab) => tab.id === (maximizedChartTabId ?? activeChartTabId))
+    ?? (maximizedChartTabId ? undefined : chartTabs[0]);
+  return shown ? [shown] : [];
+}
+
 export function getPresetTileGeometry(preset: ChartTilePreset, count: number, width: number): AutoTileGeometry {
   if (preset === 'auto') return getAutoTileGeometry(count, width);
   const n = Math.max(1, Math.floor(count));

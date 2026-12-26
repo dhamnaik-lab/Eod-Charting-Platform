@@ -1,3 +1,14 @@
+## Several charts in one tab, step 1: the foundation (UX-25) — 26 December 2026 IST
+
+- **Resume point:** the branch `claude/multi-chart-step1-ux-25`, in one draft pull request, not merged and not built when this was written. On the owner's word it stands on `claude/small-fixes-ux-21-24`, which was not merged then; the small fixes are merged first. Full details: [change record](docs/changes/2026-12-26_IST_MULTI_CHART_STEP1_FOUNDATION_UX_25.md). The plan of the four steps is the owner's document "EOD Chart: several charts in one tab" of 26 December 2026; it is not in the repository.
+- **Built, nothing new on screen:** one rule for which charts are on screen (`getChartsOnScreen`), used by the screen and the three loaders, with the chosen grid passed through their deps; the chart groups worked out at each save (`deriveChartGroups`) and saved as `chartGroups` and `groupId` in the version 1 workspace; and a copy of the stored old layout under `workspace.chartLayout.v1.before-groups` before the first save in the new form.
+- **How to bring back the copied layout:** with the application closed, in the table `settings` of the database's `market-data.sqlite3`, put the value of the key `workspace.chartLayout.v1.before-groups` into the key `workspace.chartLayout.v1`. The change record has the SQL.
+- **Affected paths:** new `src/features/workspace/chartGroups.ts` and four new test files; changes in `src/features/charts/` (`chartLayoutPresets.ts`, `chartTabSessionController.ts`), `src/features/workspace/` (`chartRuntimeController.ts`, `chartSnapshotHydrationService.ts`, `workspacePersistence.ts`, `workspaceService.ts`), `src/platform/` (`workspaceSettingKey.ts`, `tauriDesktop.ts`), `src/store/chartStore.ts`, `src/RootApp.tsx` and `src/components/LayoutManagerDialog.tsx`. No Rust, and no existing test was changed.
+- **Checks:** on the owner's PC, in the worktree of the branch: renderer typecheck PASS; whole renderer suite 4,815 passed, 1 skipped.
+- **Not run:** the owner's own layouts (read only on the owner's word, from a copy made while the application is closed, and never put into the repository), and the checks in the application.
+- **Backup (in the worktree, `backups/`):** `pre_opencode_changes_20261226_170312_ux25_multi_chart_step1`.
+- **Remaining:** the merge of the small fixes first; the owner's word on a check with a copy of the owner's own layouts; the owner's rebuild and the six checks in the application of the change record; then the merge on the owner's word. Step 2 starts only after that.
+
 ## Four small fixes, UX-21 to UX-24 — 26 December 2026 IST
 
 - **Resume point:** the branch `claude/small-fixes-ux-21-24`, from `main @ 8ab69f1f`, in one draft pull request, not merged and not built when this was written. Full details: [change record](docs/changes/2026-12-26_IST_SMALL_FIXES_UX_21_TO_24.md).
