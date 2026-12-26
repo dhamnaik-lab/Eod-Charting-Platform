@@ -97,6 +97,7 @@ pub async fn get_latest_closes(
         let newest = known_newest_dates(&folder, input.data_revision, || {
             newest_dates_by_exchange(&folder)
         });
+        let newest = raised_by_rows(&folder, input.data_revision, newest, &rows);
         Ok(LatestClosesResult {
             rows,
             newest_dates: newest_dates_of(&input.symbols, &newest),
@@ -153,6 +154,45 @@ fn cached_newest_dates(
         *cache = Some((folder.to_path_buf(), revision, Arc::clone(&dates)));
     }
     Ok(dates)
+}
+
+/// The newest days, raised to the last days of the rows that were just read from the price files.
+/// After a Bhavcopy download the index gets the new day only when a background step ends, and the
+/// rows have it at once. The raised days are kept for the next request of the same state, unless
+/// the newest days could not be worked out: those are tried again.
+fn raised_by_rows(
+    folder: &Path,
+    revision: Option<u64>,
+    newest: NewestDates,
+    rows: &[LatestClosesRow],
+) -> NewestDates {
+    let mut raised: Option<HashMap<String, String>> = None;
+    for row in rows {
+        let (Ok(exchange), Some(date)) =
+            (normalize_exchange(&row.exchange), row.last_date.as_ref())
+        else {
+            continue;
+        };
+        let known = raised.as_ref().unwrap_or(&newest).get(&exchange);
+        if known.is_some_and(|known| known >= date) {
+            continue;
+        }
+        raised
+            .get_or_insert_with(|| HashMap::clone(&newest))
+            .insert(exchange, date.clone());
+    }
+    let Some(raised) = raised else {
+        return newest;
+    };
+    let raised = Arc::new(raised);
+    if let Ok(mut cache) = NEWEST_DATES.lock() {
+        if let Some((cached_folder, cached_revision, dates)) = cache.as_mut() {
+            if cached_folder.as_path() == folder && Some(*cached_revision) == revision {
+                *dates = Arc::clone(&raised);
+            }
+        }
+    }
+    raised
 }
 
 /// One line for each exchange in the request whose newest day is known.
@@ -308,6 +348,43 @@ pub(in crate::database::eod_data) mod tests {
             )]))
         });
         assert_eq!(read.get("XCH").map(String::as_str), Some("2026-12-11"));
+    }
+
+    #[test]
+    fn ux22_a_row_with_a_later_day_than_the_index_raises_the_newest_day() {
+        let row = |exchange: &str, date: Option<&str>| LatestClosesRow {
+            symbol: "AAA".to_string(),
+            exchange: exchange.to_string(),
+            last_date: date.map(str::to_string),
+            closes: Vec::new(),
+        };
+        let known = Arc::new(HashMap::from([(
+            "XCH".to_string(),
+            "2026-12-10".to_string(),
+        )]));
+        let folder = Path::new("ux22-raised-database");
+
+        let same = raised_by_rows(
+            folder,
+            None,
+            Arc::clone(&known),
+            &[row("XCH", Some("2026-03-12")), row("XCH", None)],
+        );
+        assert!(Arc::ptr_eq(&same, &known));
+
+        let raised = raised_by_rows(
+            folder,
+            None,
+            Arc::clone(&known),
+            &[
+                row("xch", Some("2026-12-11")),
+                row("XCH", Some("2026-03-12")),
+                row("OTHER", Some("2026-12-09")),
+            ],
+        );
+        assert_eq!(raised.get("XCH").map(String::as_str), Some("2026-12-11"));
+        assert_eq!(raised.get("OTHER").map(String::as_str), Some("2026-12-09"));
+        assert_eq!(known.get("XCH").map(String::as_str), Some("2026-12-10"));
     }
 
     #[test]

@@ -32,6 +32,8 @@ Details:
 - **It does not hold up a chart** (corrected after review). The price table is not read as a whole: the last date of each listed symbol is looked up by its key. The lookup has its own read-only connection, so a chart that opens meanwhile does not wait for it. When it fails, the newest day is not known, and the prices of the rows still come.
 - **A row that takes its closes from a loaded chart** takes the day of its last bar from that chart too (`peekCachedLastCloseDate`).
 - **The later of the two sources is shown** (corrected after review). After an import, a chart in a hidden tab keeps its old bars until it is shown. Its row read "Last price is from ..." with the old day although a newer price was stored. Now the stored closes win when their day is later, and the price, the change, the sparkline and the day all come from that one source (`pickWatchlistCloses`).
+- **A manual CSV import and its undo tell the index** (corrected on 27 December). In binary storage mode a manual import wrote the symbol files and not the index, so the newest day of the exchange stayed the old one, and no row was dimmed. The symbols that an import or its undo wrote are now recorded in the index again (`refresh_written_symbols`). When that fails the prices stay saved, and the log says so.
+- **A Bhavcopy download does not have to wait for the index** (corrected on 27 December). The index gets the new day only when a background step ends, after the window has asked. The newest day is now also raised by the rows that were just read from the price files (`raised_by_rows`). When no row of the exchange on screen has the new day, the old rows are dimmed at the next change of the data.
 - **When the newest day is not known**, the row is shown as before. This is so for an exchange with no stored daily files, such as one that has intraday data only.
 - **A later day is not old.** A daily bar that a feed built today is later than the newest stored day, and is shown as before.
 - The code works by date only. It has no exchange names and no "suspended" label.
@@ -77,6 +79,8 @@ Run on the owner's PC on 26 December 2026, in the worktree of the branch, with t
 | In the application | Not run; needs a rebuild |
 
 **Rust on GitHub:** the pull request runs the full Rust suite (`rust-cargo-ci.yml`). At `eef8f09a`, before the two corrections, it compiled on Linux, Windows and macOS, 2,082 tests passed, and the three `ux22` tests passed by name. A compile on the owner's PC is not needed for this.
+
+**The corrections of 27 December** (the index after a manual import, and the newest day after a Bhavcopy download) were written in a cloud workspace too. `rustfmt --edition 2021 --check` on the four Rust files: PASS. The Rust tests run in the checks of the pull request. New tests: `ux22_written_symbols_are_recorded_again_and_an_unreadable_file_leaves_no_old_row`, `ux22_a_manual_import_and_its_undo_keep_the_last_dates_of_the_index_true` and `ux22_a_row_with_a_later_day_than_the_index_raises_the_newest_day`. Changed: `eod_binary_state.rs`, `latest_closes.rs`, `imports.rs`, `manual_import_recovery.rs`. To check in the application: import a CSV with one newer day for one symbol; the other watchlist rows of that exchange are dimmed and show their date. Undo the import: they look as before.
 
 **The two corrections after review** were written in a cloud workspace. `rustfmt --edition 2021 --check` on the two Rust files: PASS. The typecheck, the renderer suite and the Rust tests of the corrections were not run there; the checks of the pull request run them.
 
