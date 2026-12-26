@@ -894,6 +894,38 @@ pub(crate) fn try_sync_adjusted_eod_after_commit_with_connection(
     }
 }
 
+/// Refresh the adjusted files after a Manual Import or its undo.
+///
+/// Only the instruments whose prices changed are refreshed. The whole store is
+/// checked, which takes more than a minute on a full database, only when they
+/// are not known.
+pub(crate) fn try_refresh_adjusted_eod_after_import(folder: &Path, changed: &[(String, String)]) {
+    if !adjusted_eod_store_initialized(folder) {
+        return;
+    }
+    match open_connection_for_folder(folder, false) {
+        Ok(connection) => {
+            try_refresh_adjusted_eod_after_import_with_connection(folder, &connection, changed)
+        }
+        Err(error) => crate::runtime::log_data_path_event(
+            "WARN",
+            &format!("adjusted-eod post-import open failed: {error}"),
+        ),
+    }
+}
+
+pub(crate) fn try_refresh_adjusted_eod_after_import_with_connection(
+    folder: &Path,
+    connection: &Connection,
+    changed: &[(String, String)],
+) {
+    if changed.is_empty() {
+        try_sync_adjusted_eod_after_commit_with_connection(folder, connection);
+    } else {
+        try_refresh_adjusted_eod_for_symbols(folder, connection, changed);
+    }
+}
+
 /// Progress of the refresh that follows a daily quotation update.
 /// `state` is `running`, `complete` or `failed`.
 #[derive(Clone, Debug, PartialEq, Serialize)]

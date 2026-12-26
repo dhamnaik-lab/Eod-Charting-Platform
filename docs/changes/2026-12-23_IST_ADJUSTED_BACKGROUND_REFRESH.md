@@ -29,7 +29,7 @@ Refreshing only the imported instruments would have saved about 50 seconds (esti
 
 ## Not changed
 
-Manual Import, its Undo and deleting quotations by date still run the full sync inline.
+Manual Import, its Undo and deleting quotations by date still run the full sync inline. Since 27 December 2026 Manual Import and its Undo refresh only the changed symbols ([change record](2026-12-27_IST_IMPORT_REFRESHES_CHANGED_SYMBOLS.md)).
 
 ## Files
 

@@ -1,12 +1,11 @@
 ## Several charts in one tab, and the time frame rule — 27 December 2026 IST
 
 - **Completed:** steps 1 to 4 of several charts in one tab (UX-25 to UX-28), the small fixes (UX-21 to UX-24), and a time frame only when the symbol has the data (UX-26): merged as #409, #410, #412, #413, #414 and #411, `main @ 60bab95d`, and [tested in the application](docs/changes/2026-12-27_IST_MULTI_CHART_APP_TEST_RESULTS.md), build `20261227.024253`.
+- **Completed after it:** the line of a [linked crosshair](docs/changes/2026-12-27_IST_LINKED_CROSSHAIR_LEAVES.md) goes away with the pointer, and a [manual import](docs/changes/2026-12-27_IST_IMPORT_REFRESHES_CHANGED_SYMBOLS.md) refreshes only the symbols it changed. Merged as #416 and tested in the application, build `20261227.031842`.
 - **Running:** nothing.
 - **Next:**
-  1. The line of a linked crosshair that stays when the pointer leaves the chart.
-  2. The import window that stays busy for about 75 seconds after one row.
-  3. The help inside the application: tabs with several charts, the links, F2 to rename a tab, "Open as one tab".
-  4. The scalping tab comes after the live broker work.
+  1. The help inside the application: tabs with several charts, the links, F2 to rename a tab, "Open as one tab".
+  2. The scalping tab comes after the live broker work.
 
 ## Four small fixes, UX-21 to UX-24 — 26 December 2026 IST
 

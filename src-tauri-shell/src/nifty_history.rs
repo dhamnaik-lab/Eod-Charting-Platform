@@ -711,6 +711,7 @@ fn apply_internal(review: &Review) -> Result<ImportResult> {
             duration_ms: 0,
             binary_diagnostics: None,
             recovery_session: None,
+            changed_instruments: vec![],
         });
     }
     // The immutable preview is evidence, not an executable user-edited manifest.

@@ -72,6 +72,9 @@ pub struct ImportResult {
     pub duration_ms: u128,
     pub binary_diagnostics: Option<ImportBinaryDiagnostics>,
     pub recovery_session: Option<ManualImportRecoverySummary>,
+    /// Exchange and symbol of every instrument whose prices were written. Not sent to the window.
+    #[serde(skip)]
+    pub changed_instruments: Vec<(String, String)>,
 }
 
 #[derive(Clone, Debug, Default, Serialize)]
@@ -555,7 +558,10 @@ pub(crate) fn notify_import_result(
             .unwrap_or(false);
     if changed_state {
         if let Some(folder_path) = database_file_path.parent() {
-            crate::database::adjusted_eod::try_sync_adjusted_eod_after_commit(folder_path);
+            crate::database::adjusted_eod::try_refresh_adjusted_eod_after_import(
+                folder_path,
+                &result.changed_instruments,
+            );
             invalidate_cached_db_stats(app_handle, folder_path)?;
         }
         let snapshot = get_app_snapshot_internal(
@@ -657,9 +663,10 @@ pub async fn undo_manual_import_recovery(
         )?;
 
         if let Some(folder_path) = database_file_path.parent() {
-            crate::database::adjusted_eod::try_sync_adjusted_eod_after_commit_with_connection(
+            crate::database::adjusted_eod::try_refresh_adjusted_eod_after_import_with_connection(
                 folder_path,
                 &connection,
+                &result.changed_instruments,
             );
             invalidate_cached_db_stats(&app_handle, folder_path)?;
         }
@@ -1089,10 +1096,15 @@ where
     }
 
     let mut binary_diagnostics = None;
+    let mut changed_instruments = Vec::new();
     if let Some(folder_path) = database_file_path.parent() {
         let binary_total = aggregate_binary_records.len();
         if binary_total > 0 {
             let written_symbols = aggregate_binary_records.keys().cloned().collect::<Vec<_>>();
+            changed_instruments = written_symbols
+                .iter()
+                .map(|symbol| (import_exchange.clone(), symbol.clone()))
+                .collect();
             let binary_workers = binary_worker_count(binary_total);
             let binary_write_started = std::time::Instant::now();
             let mut binary_stats = ImportBinaryWriteStats::default();
@@ -1224,6 +1236,7 @@ where
         duration_ms: started_at.elapsed().as_millis(),
         binary_diagnostics,
         recovery_session,
+        changed_instruments,
     })
 }
 
@@ -2510,6 +2523,65 @@ mod tests {
         let undone = undo_session(&db, &conn, &session.session_id, |_, _, _| {}).unwrap();
         assert!(undone.success);
         assert_eq!(last_date("AAPL"), Some(20240102));
+    }
+
+    #[test]
+    fn a_manual_import_and_its_undo_refresh_only_the_changed_adjusted_files() {
+        use crate::database::adjusted_eod::{
+            is_symbol_adjusted_eod_fresh, sync_adjusted_eod_for_folder,
+            try_refresh_adjusted_eod_after_import_with_connection as refresh,
+        };
+        let dir = tempdir().unwrap();
+        let folder = dir.path();
+        let db = folder.join("market-data.sqlite3");
+        let conn = setup_test_db(&db);
+        set_price_storage_mode(&conn, PriceStorageMode::Binary).unwrap();
+        let file = folder.join("prices.csv");
+        let import = |rows: &str| {
+            fs::write(
+                &file,
+                format!("Symbol,Date,Open,High,Low,Close,Volume\n{rows}"),
+            )
+            .unwrap();
+            let options = ImportOptionsInput {
+                file_paths: vec![file.to_string_lossy().into()],
+                exchange: Some("NASDAQ".into()),
+                has_header: Some(true),
+                date_format: Some("YYYY-MM-DD".into()),
+                delimiter: Some(",".into()),
+                on_duplicate: Some("skip".into()),
+                trim_whitespace: Some(true),
+                allow_exchange_mismatch: None,
+            };
+            import_csv_internal(&db, &options, |_, _| {}).unwrap()
+        };
+        let fresh =
+            |symbol: &str| is_symbol_adjusted_eod_fresh(folder, &conn, "NASDAQ", symbol).unwrap();
+        let only = |symbol: &str| vec![("NASDAQ".to_string(), symbol.to_string())];
+
+        let first = import("AAPL,2024-01-02,10,12,9,11,100\nMSFT,2024-01-02,20,22,19,21,100\n");
+        assert_eq!(first.changed_instruments.len(), 2);
+        sync_adjusted_eod_for_folder(folder, &conn, false).unwrap();
+        assert!(fresh("AAPL") && fresh("MSFT"));
+
+        // MSFT is out of date from before: the import of AAPL does not pay for it.
+        import("MSFT,2024-01-03,21,23,20,22,100\n");
+        let newer = import("AAPL,2024-01-03,11,13,10,12,100\n");
+        assert_eq!(newer.changed_instruments, only("AAPL"));
+        assert!(!fresh("AAPL") && !fresh("MSFT"));
+        refresh(folder, &conn, &newer.changed_instruments);
+        assert!(fresh("AAPL") && !fresh("MSFT"));
+
+        let session = newer.recovery_session.unwrap();
+        let undone = undo_session(&db, &conn, &session.session_id, |_, _, _| {}).unwrap();
+        assert_eq!(undone.changed_instruments, only("AAPL"));
+        assert!(!fresh("AAPL"));
+        refresh(folder, &conn, &undone.changed_instruments);
+        assert!(fresh("AAPL") && !fresh("MSFT"));
+
+        // Without the names of the changed instruments the whole store is checked, as before.
+        refresh(folder, &conn, &[]);
+        assert!(fresh("AAPL") && fresh("MSFT"));
     }
 
     #[test]
