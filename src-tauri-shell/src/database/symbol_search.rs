@@ -247,14 +247,30 @@ fn load_binary_last_dates(database_folder: &Path) -> HashMap<(String, String), S
         .collect()
 }
 
+/// UX-22: the last date of each listed symbol, looked up by its key, and the latest of them for
+/// each exchange. A plain `MAX(date) ... GROUP BY exchange` would read the whole price table.
+const NEWEST_DATES_SQL: &str = "
+    SELECT i.exchange, MAX((
+      SELECT MAX(price.date)
+      FROM eod_prices price
+      WHERE price.symbol = i.symbol
+        AND price.exchange = i.exchange
+    ))
+    FROM instruments i
+    GROUP BY i.exchange
+";
+
 /// UX-22: the newest stored day of each exchange, from the two sources the recently-traded
-/// listing uses: the binary state index and the price table. One index read and one grouped
-/// query; no symbol file is opened.
+/// listing uses: the binary state index and the price table. No symbol file is opened. It has
+/// its own read-only connection, so a chart that opens meanwhile does not wait for it.
 pub(in crate::database) fn newest_dates_by_exchange(
-    connection: &Connection,
     database_folder: &Path,
-) -> HashMap<String, String> {
-    newest_dates_from(connection, &load_binary_last_dates(database_folder))
+) -> AppResult<HashMap<String, String>> {
+    let connection = open_read_only_connection_for_folder(database_folder)?;
+    Ok(newest_dates_from(
+        &connection,
+        &load_binary_last_dates(database_folder),
+    ))
 }
 
 fn newest_dates_from(
@@ -273,9 +289,7 @@ fn newest_dates_from(
         keep(exchange, date);
     }
     // A database without the price table still has the dates of the index.
-    if let Ok(mut statement) =
-        connection.prepare("SELECT exchange, MAX(date) FROM eod_prices GROUP BY exchange")
-    {
+    if let Ok(mut statement) = connection.prepare(NEWEST_DATES_SQL) {
         let rows = statement.query_map([], |row| {
             Ok((row.get::<_, String>(0)?, row.get::<_, Option<String>>(1)?))
         });
@@ -1504,6 +1518,28 @@ mod tests {
         // An exchange with no stored day is not known, so its rows are shown as today.
         assert_eq!(newest.get("OTHER"), None);
         assert_eq!(newest.len(), 3);
+    }
+
+    #[test]
+    fn ux22_the_newest_days_are_looked_up_without_reading_the_whole_price_table() {
+        let conn = setup_symbol_filter_db();
+        let mut statement = conn
+            .prepare(&format!("EXPLAIN QUERY PLAN {NEWEST_DATES_SQL}"))
+            .unwrap();
+        let steps: Vec<String> = statement
+            .query_map([], |row| row.get(3))
+            .unwrap()
+            .collect::<Result<_, _>>()
+            .unwrap();
+
+        assert!(
+            steps.iter().any(|step| step.contains("SEARCH price")),
+            "{steps:?}"
+        );
+        assert!(
+            !steps.iter().any(|step| step.contains("SCAN price")),
+            "{steps:?}"
+        );
     }
 
     #[test]

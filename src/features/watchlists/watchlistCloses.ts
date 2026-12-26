@@ -73,6 +73,23 @@ export function staleWatchlistDate(
   return lastDate < newestDate ? lastDate : null;
 }
 
+/**
+ * UX-22: the closes a row shows, and the day of the last of them. An open chart has them at once.
+ * A chart in a hidden tab keeps its old bars after an import until it is shown again, so closes
+ * read from the stored prices win when their day is later.
+ */
+export function pickWatchlistCloses(
+  loaded: Pick<WatchlistCloses, 'lastDate' | 'closes'>,
+  read: Pick<WatchlistCloses, 'lastDate' | 'closes'> | undefined,
+): Pick<WatchlistCloses, 'lastDate' | 'closes'> {
+  if (loaded.closes.length < 2) return read ?? { closes: loaded.closes, lastDate: null };
+  const readIsLater = read !== undefined && read.closes.length >= 2
+    && read.lastDate !== null && loaded.lastDate !== null
+    && ISO_DAY.test(read.lastDate) && ISO_DAY.test(loaded.lastDate)
+    && read.lastDate > loaded.lastDate;
+  return readIsLater ? read : loaded;
+}
+
 /** The newest stored day of an exchange, or null when it is not known. */
 export function selectNewestDate(state: Pick<WatchlistClosesState, 'newestDates'>, exchange: string): string | null {
   return state.newestDates.get(exchangeKey(exchange)) ?? null;

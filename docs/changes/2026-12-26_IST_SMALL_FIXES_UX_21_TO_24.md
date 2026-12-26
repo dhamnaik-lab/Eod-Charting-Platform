@@ -29,7 +29,9 @@ Details:
 - **Now:** when the last day of a row is older than the newest day stored for its exchange, the price is in the dimmed text color and a short date such as "12 Mar 26" stands in place of the change. The tooltip says "Last price is from 12 Mar 2026." Such a row has no sparkline and no change bar.
 - **The newest day of each exchange** comes from Rust with `get_latest_closes`. It is the later of two sources, the same two that `list_recently_traded_symbols` uses: the binary state index and the price table. No symbol file is opened for it.
 - **It is worked out once** for each state of the data. The window sends its count of data changes with the request, and Rust keeps the answer until the count or the database changes.
+- **It does not hold up a chart** (corrected after review). The price table is not read as a whole: the last date of each listed symbol is looked up by its key. The lookup has its own read-only connection, so a chart that opens meanwhile does not wait for it. When it fails, the newest day is not known, and the prices of the rows still come.
 - **A row that takes its closes from a loaded chart** takes the day of its last bar from that chart too (`peekCachedLastCloseDate`).
+- **The later of the two sources is shown** (corrected after review). After an import, a chart in a hidden tab keeps its old bars until it is shown. Its row read "Last price is from ..." with the old day although a newer price was stored. Now the stored closes win when their day is later, and the price, the change, the sparkline and the day all come from that one source (`pickWatchlistCloses`).
 - **When the newest day is not known**, the row is shown as before. This is so for an exchange with no stored daily files, such as one that has intraday data only.
 - **A later day is not old.** A daily bar that a feed built today is later than the newest stored day, and is shown as before.
 - The code works by date only. It has no exchange names and no "suspended" label.
@@ -60,7 +62,7 @@ The saved workspace format, stored prices, what Undo and Redo do, `createChartTa
 - Changed, UX-22: `src-tauri-shell/src/database/eod_data/latest_closes.rs`, `src-tauri-shell/src/database/symbol_search.rs`, `src/types/desktop.ts`, `src/features/watchlists/watchlistCloses.ts`, `src/features/charts/chartInstrumentHydrationService.ts`, `src/store/chartStore.ts`, `src/store/chartStoreTypes.ts`, `src/components/Sidebar.tsx`.
 - Changed, UX-23: `src/components/ChartTabs.tsx`, `src/components/FeedbackStates.tsx`, `src/components/ChartCanvas.tsx`.
 - Changed, UX-24: `src/components/ScannerWindow.tsx`.
-- Changed tests: `src/features/watchlists/__tests__/watchlistCloses.test.ts`, `src/features/charts/__tests__/instrumentCachePeekC1.test.ts`, and `src/features/scanner/__tests__/dailyScanDS1.test.ts` (one line: the call it looks for is now written over several lines).
+- Changed tests: `src/features/watchlists/__tests__/watchlistCloses.test.ts`, `src/components/__tests__/SidebarWatchlistC1.test.ts`, `src/features/charts/__tests__/instrumentCachePeekC1.test.ts`, and `src/features/scanner/__tests__/dailyScanDS1.test.ts` (one line: the call it looks for is now written over several lines).
 
 ## Checks
 
@@ -71,20 +73,18 @@ Run on the owner's PC on 26 December 2026, in the worktree of the branch, with t
 | Renderer typecheck (`tsc -p tsconfig.json --noEmit`) | PASS |
 | Whole renderer suite (`vitest run --exclude tmp/**`) | PASS: 514 files and 4,715 tests passed, 1 skipped |
 | `rustfmt --edition 2021 --check` on `latest_closes.rs` and `symbol_search.rs` | PASS |
-| Rust tests of `latest_closes` and of the new `symbol_search` test | Not run |
+| Rust tests on the owner's PC | Not run; GitHub runs them, see below |
 | In the application | Not run; needs a rebuild |
 
-**Why the Rust tests were not run:** `scripts/Invoke-EOD-SharedCargo.ps1` works only from the main folder, and the branch is in a worktree. A compile there needs its own Cargo target, which BUILD-01 allows only on the owner's word. The Rust code of this change has therefore not been compiled yet. The command, from the main folder with this branch checked out:
+**Rust on GitHub:** the pull request runs the full Rust suite (`rust-cargo-ci.yml`). At `eef8f09a`, before the two corrections, it compiled on Linux, Windows and macOS, 2,082 tests passed, and the three `ux22` tests passed by name. A compile on the owner's PC is not needed for this.
 
-```powershell
-./scripts/Invoke-EOD-SharedCargo.ps1 -Mode Run -CargoAction test -CargoArguments '--','latest_closes','ux22','ux08'
-```
+**The two corrections after review** were written in a cloud workspace. `rustfmt --edition 2021 --check` on the two Rust files: PASS. The typecheck, the renderer suite and the Rust tests of the corrections were not run there; the checks of the pull request run them.
 
-Three Rust tests are new: `ux22_the_newest_days_are_read_once_for_each_state_of_the_data` and `ux22_each_exchange_asked_for_gets_its_newest_day_once` in `latest_closes.rs`, and `ux22_the_newest_day_of_an_exchange_is_the_later_of_the_index_and_the_price_table` in `symbol_search.rs`.
+Rust tests of UX-22: `ux22_the_newest_days_are_read_once_for_each_state_of_the_data`, `ux22_newest_days_that_cannot_be_read_are_not_known_and_are_tried_again` and `ux22_each_exchange_asked_for_gets_its_newest_day_once` in `latest_closes.rs`; `ux22_the_newest_day_of_an_exchange_is_the_later_of_the_index_and_the_price_table` and `ux22_the_newest_days_are_looked_up_without_reading_the_whole_price_table` in `symbol_search.rs`.
 
 ## Backups
 
-In the worktree, `backups/`: `pre_opencode_changes_20261226_163829_ux21_24_small_fixes` and `pre_opencode_changes_20261226_165025_ux21_24_small_fixes_tests`.
+In the worktree, `backups/`: `pre_opencode_changes_20261226_163829_ux21_24_small_fixes` and `pre_opencode_changes_20261226_165025_ux21_24_small_fixes_tests`. For the two corrections, in the cloud workspace: `pre_opencode_changes_20261226_174038_ux22_corrections`.
 
 ## Risks to watch
 
@@ -103,7 +103,7 @@ In the worktree, `backups/`: `pre_opencode_changes_20261226_163829_ux21_24_small
 5. Load a saved layout, then Reopen closed tab: the tabs from before are back beside those of the layout.
 6. A tab with two sheets and a line with an alert: close it and bring it back. Both sheets are there, and the alert is still linked in Alerts.
 7. Open another database: Reopen closed tab is greyed.
-8. In a watchlist with a suspended or rarely traded symbol: its price is dimmed, a date stands in place of the change, and the tooltip names the day. Other rows are as before. Scroll a list of 500 symbols: it feels the same.
+8. In a watchlist with a suspended or rarely traded symbol: its price is dimmed, a date stands in place of the change, and the tooltip names the day. Other rows are as before. Scroll a list of 500 symbols: it feels the same. Then open a watchlist symbol in a tab, select another tab, and import a newer day: the row shows the new price and no old date.
 9. Press + on a chart with a symbol: a copy opens. Press + on a blank chart: a blank tab opens. Open the arrow menu with the mouse and with the keyboard, and close it with Esc.
 10. Copy a chart on 5m of a symbol without intraday data: the notice has "Show daily chart", and it shows the daily chart.
 11. Run a scan with chart patterns and press Cancel while it says "Scoring chart patterns". The status says cancelled, and the matches stay. The same in a Daily Scan: the summary starts with "Daily Scan cancelled".

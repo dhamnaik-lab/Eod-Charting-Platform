@@ -4,9 +4,10 @@
 - **Built:** a closed chart tab can come back (UX-21: message with Undo, Reopen closed tab, Ctrl+Shift+T); a watchlist price from an older day shows its date (UX-22, Rust and TypeScript); + copies the chart shown and has a menu beside it (UX-23); a scan cancelled during scoring says so and does not record unevaluated pattern stage alerts as checked (UX-24).
 - **Affected paths:** new `src/features/charts/closedChartTabs.ts`, `src/features/app/useReopenClosedTabShortcut.ts` and `src/features/scanner/scanCancel.ts`, with four new test files; changes in `src/components/` (`ChartTabs.tsx`, `Sidebar.tsx`, `ScannerWindow.tsx`, `ChartCanvas.tsx`, `FeedbackStates.tsx`, `CommandPalette.tsx`, `KeyboardShortcutsDialog.tsx`), `src/features/charts/chartTabSessionController.ts`, `src/features/watchlists/watchlistCloses.ts`, `src/store/`, `src/types/desktop.ts`, and in Rust `src-tauri-shell/src/database/eod_data/latest_closes.rs` and `symbol_search.rs`. The change record has the full list.
 - **Checks:** on the owner's PC, in the worktree of the branch: renderer typecheck PASS; whole renderer suite 4,715 passed, 1 skipped; `rustfmt --check` on the two Rust files PASS.
-- **Not run:** the Rust tests. The shared Cargo wrapper works only from the main folder, and a compile in the worktree needs its own Cargo target, which BUILD-01 allows only on the owner's word. **The Rust code of UX-22 is not compiled yet.**
+- **Corrected after review:** a row whose chart stands in a hidden tab no longer shows an old day after an import; and the newest day of an exchange is looked up by key on its own read-only connection, so it does not hold up a chart.
+- **Rust:** GitHub runs the full Rust suite on the pull request. At `eef8f09a`, before the corrections, all checks passed, the three `ux22` tests by name. The checks of the corrections stand on the pull request.
 - **Backups (in the worktree, `backups/`):** `pre_opencode_changes_20261226_163829_ux21_24_small_fixes` and `pre_opencode_changes_20261226_165025_ux21_24_small_fixes_tests`.
-- **Remaining:** the Rust tests `latest_closes` and `ux22`, on the owner's word; then the owner's rebuild and the eleven checks in the application that the change record lists; then the merge on the owner's word.
+- **Remaining:** green checks on the pull request; then the owner's rebuild and the eleven checks in the application that the change record lists; then the merge on the owner's word.
 
 ## The signal marks and the crosshair after a change of tab and a restart — 26 December 2026 IST
 

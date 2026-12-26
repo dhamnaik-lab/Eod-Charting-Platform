@@ -94,11 +94,9 @@ pub async fn get_latest_closes(
                 |connection| Ok(read_row(&folder, connection, &input, item)),
             )?);
         }
-        let newest = cached_newest_dates(&folder, input.data_revision, || {
-            with_connection_for_folder(&app, &folder, false, |connection| {
-                Ok(newest_dates_by_exchange(connection, &folder))
-            })
-        })?;
+        let newest = known_newest_dates(&folder, input.data_revision, || {
+            newest_dates_by_exchange(&folder)
+        });
         Ok(LatestClosesResult {
             rows,
             newest_dates: newest_dates_of(&input.symbols, &newest),
@@ -120,6 +118,16 @@ fn check_input(input: &LatestClosesInput) -> AppResult<()> {
         ));
     }
     Ok(())
+}
+
+/// The newest days, or none when they cannot be worked out: the prices of the rows still go out,
+/// and are shown as today's. A failure is not kept, so the next request tries again.
+fn known_newest_dates(
+    folder: &Path,
+    revision: Option<u64>,
+    read: impl FnOnce() -> AppResult<HashMap<String, String>>,
+) -> NewestDates {
+    cached_newest_dates(folder, revision, read).unwrap_or_default()
 }
 
 /// Works the newest days out once for each state of the data of a database. A request
@@ -285,6 +293,21 @@ pub(in crate::database::eod_data) mod tests {
         cached_newest_dates(other, None, || read("2026-12-01")).unwrap();
         cached_newest_dates(other, None, || read("2026-12-01")).unwrap();
         assert_eq!(reads.get(), 5);
+    }
+
+    #[test]
+    fn ux22_newest_days_that_cannot_be_read_are_not_known_and_are_tried_again() {
+        let folder = Path::new("ux22-busy-database");
+        let failed = known_newest_dates(folder, Some(3), || Err("busy".to_string()));
+        assert!(failed.is_empty());
+
+        let read = known_newest_dates(folder, Some(3), || {
+            Ok(HashMap::from([(
+                "XCH".to_string(),
+                "2026-12-11".to_string(),
+            )]))
+        });
+        assert_eq!(read.get("XCH").map(String::as_str), Some("2026-12-11"));
     }
 
     #[test]
