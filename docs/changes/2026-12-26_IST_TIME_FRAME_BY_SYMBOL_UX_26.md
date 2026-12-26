@@ -1,6 +1,6 @@
 # A time frame works only when the symbol has the data (UX-26) — 26 December 2026 IST
 
-On the branch `claude/time-frame-by-symbol-ux-26`, in one draft pull request. Not merged and not built when this was written. TypeScript only; no Rust was changed. On 27 December 2026 it was joined with several charts in one tab; see the section on that below.
+On the branch `claude/time-frame-by-symbol-ux-26`, in one draft pull request. Not merged and not built when this was written. TypeScript only; no Rust was changed. On 27 December 2026 it was joined with several charts in one tab; see the section on that below. It was then merged as pull request #411 (`main @ 60bab95d`) and tested in the application, build `20261227.024253`: the ten checks at the end of this record pass ([results](2026-12-27_IST_MULTI_CHART_APP_TEST_RESULTS.md)).
 
 **The branch stands on the small fixes.** It was started from `claude/small-fixes-ux-21-24` at `a673d744` (UX-21 to UX-24, [change record](2026-12-26_IST_SMALL_FIXES_UX_21_TO_24.md)), because it takes a button of UX-23 away again. The small fixes are merged first.
 
