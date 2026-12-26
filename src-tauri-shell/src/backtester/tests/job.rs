@@ -923,6 +923,7 @@ fn the_answers_are_written_as_the_window_reads_them() {
         "baselines",
         "entriesUnderTurnover",
         "tradesWithDividend",
+        "dividendsUnpriced",
         "calculatedSymbols",
         "builtSymbols",
         "builtSymbolsExcluded",
@@ -943,6 +944,7 @@ fn the_answers_are_written_as_the_window_reads_them() {
     }
     let sym = sym_page["symbols"][0].as_object().unwrap();
     assert!(sym.contains_key("entriesUnderTurnover"));
+    assert!(sym.contains_key("dividendsUnpriced"));
     assert!(sym.contains_key("stoppedTrading"));
     let page = serde_json::to_value(desk.page(None, 0, 1)).unwrap();
     let row = page["trades"][0].as_object().unwrap();
@@ -964,8 +966,59 @@ fn the_answers_are_written_as_the_window_reads_them() {
         "waitedBars",
         "returnPct",
         "profit",
+        "dividendCash",
         "dividendDuringTrade",
     ] {
         assert!(row.contains_key(field), "{field}");
     }
+}
+
+/// Phase B9: when `include_dividends` is enabled and there are >= 30 closed trades, the run
+/// reports `price_only_average_return_pct` equal to the price-only run's expectancy so Baseline 2
+/// can be compared like-for-like.
+#[test]
+fn b9_dividends_reports_price_only_average_for_baseline_comparison() {
+    use crate::backtester::contract::ADJUSTED_WITH_DIVIDENDS_PRICE_LABEL;
+
+    let (mut source, names) = twelve();
+    // Put cash dividends on every 20th bar of every symbol with bars so trades pick up dividend cash.
+    for name in &names {
+        let Some(bars) = source.bars.get(name) else {
+            continue;
+        };
+        let facts: Vec<DividendFact> = bars
+            .iter()
+            .step_by(20)
+            .map(|b| DividendFact {
+                date: b.date,
+                cash_amount: Some(5.0),
+            })
+            .collect();
+        source.dividend_facts.insert(name.clone(), facts);
+    }
+
+    let syms = symbols(&names);
+    let off_req = admitted(request(&syms));
+    let mut on_val = request(&syms);
+    on_val["rules"]["includeDividends"] = json!(true);
+    let on_req = admitted(on_val);
+
+    let (off_end, _) = run_symbols(
+        &source,
+        &off_req,
+        limits(2),
+        &AtomicBool::new(false),
+        |_| {},
+    );
+    let (on_end, _) = run_symbols(&source, &on_req, limits(2), &AtomicBool::new(false), |_| {});
+
+    assert_eq!(off_end.price_only_average_return_pct, None);
+    assert_eq!(on_end.price_label, ADJUSTED_WITH_DIVIDENDS_PRICE_LABEL);
+    let off_exp = off_end.figures.rates.as_ref().unwrap().expectancy_pct;
+    let on_exp = on_end.figures.rates.as_ref().unwrap().expectancy_pct;
+    let price_only_avg = on_end
+        .price_only_average_return_pct
+        .expect("price_only_average_return_pct must be reported with dividends on and >=30 trades");
+    assert!((price_only_avg - off_exp).abs() < 1e-12);
+    assert!(on_exp > price_only_avg);
 }

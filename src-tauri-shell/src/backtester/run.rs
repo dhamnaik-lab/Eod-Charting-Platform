@@ -8,7 +8,8 @@ use super::admission::{calendar_date, AdmittedRequest};
 use super::baseline::{SymbolCloses, TradeWindow};
 use super::contract::{
     BuyAndHoldV1, ExitReasonV1, FiguresV1, RatesV1, RawPriceOfV1, SymbolResultV1, SymbolStatusV1,
-    TradeV1, ADJUSTED_PRICE_LABEL, BUILT_PRICE_LABEL, TOO_FEW_TO_JUDGE,
+    TradeV1, ADJUSTED_PRICE_LABEL, ADJUSTED_WITH_DIVIDENDS_PRICE_LABEL, BUILT_PRICE_LABEL,
+    TOO_FEW_TO_JUDGE,
 };
 use super::figures::{ClosedTrade, Counts, Figures, Rates, Tally};
 use super::flags::{flags_for, FlagContext};
@@ -17,7 +18,7 @@ use super::simulator::{
     SimRules, Trade,
 };
 use crate::database::adjusted_eod::{CANONICAL_INCLUDE_DIVIDENDS, CANONICAL_INCLUDE_RIGHTS};
-use crate::database::{read_backtest_symbol_facts, read_exchange_last_trade_date};
+use crate::database::{read_backtest_symbol_facts, read_exchange_last_trade_date, DividendFact};
 use crate::native_scanner::ast::PriceBasisV1;
 use crate::native_scanner::database_source::ReadOnlyDatabaseSource;
 use crate::native_scanner::reader::{NativeBar, MAX_WINDOW_BARS};
@@ -60,12 +61,12 @@ pub trait BacktestSource: Sync {
     fn calculated_symbols(&self) -> Vec<ScanTarget>;
 }
 
-#[derive(Debug, Clone, Default, PartialEq, Eq)]
+#[derive(Debug, Clone, Default, PartialEq)]
 pub struct SymbolFacts {
     /// The daily bars are the ones built from intraday data, which are not adjusted.
     pub built_bars: bool,
-    /// Rising.
-    pub dividend_dates: Vec<u32>,
+    /// Dividend events (date + unadjusted cash amount per share), rising by date.
+    pub dividends: Vec<DividendFact>,
 }
 
 /// Reads through the Scanner's read-only source, with a connection for each worker.
@@ -123,7 +124,7 @@ impl BacktestSource for DatabaseBacktestSource {
         )?;
         Ok(SymbolFacts {
             built_bars: facts.built_bars,
-            dividend_dates: facts.dividend_dates,
+            dividends: facts.dividends,
         })
     }
 
@@ -157,6 +158,8 @@ pub struct SymbolRun {
     pub trade_windows: Vec<TradeWindow>,
     pub stopped_trading_trades: u64,
     pub stopped_trading_profit: f64,
+    pub price_only_return_sum: f64,
+    pub price_only_closed_count: u64,
 }
 
 /// Tests one symbol. `None` when the run was cancelled before it was finished.
@@ -166,12 +169,17 @@ pub fn run_symbol<S: BacktestSource + ?Sized>(
     target: &ScanTarget,
     cancel: &AtomicBool,
 ) -> Option<SymbolRun> {
+    let default_label = if request.include_dividends {
+        ADJUSTED_WITH_DIVIDENDS_PRICE_LABEL
+    } else {
+        ADJUSTED_PRICE_LABEL
+    };
     let mut result = SymbolResultV1 {
         exchange: target.exchange.clone(),
         symbol: target.symbol.clone(),
         status: SymbolStatusV1::Tested,
         message: None,
-        price_label: ADJUSTED_PRICE_LABEL.to_string(),
+        price_label: default_label.to_string(),
         built_bars: false,
         cut: false,
         stopped_trading: false,
@@ -181,6 +189,7 @@ pub fn run_symbol<S: BacktestSource + ?Sized>(
         trade_count: 0,
         entries_under_turnover: 0,
         trades_with_dividend: 0,
+        dividends_unpriced: 0,
         figures: None,
         buy_and_hold: None,
     };
@@ -193,6 +202,8 @@ pub fn run_symbol<S: BacktestSource + ?Sized>(
                 trade_windows,
                 stopped_trading_trades,
                 stopped_trading_profit,
+                price_only_return_sum,
+                price_only_closed_count,
             )| {
                 SymbolRun {
                     result,
@@ -202,6 +213,8 @@ pub fn run_symbol<S: BacktestSource + ?Sized>(
                     trade_windows,
                     stopped_trading_trades,
                     stopped_trading_profit,
+                    price_only_return_sum,
+                    price_only_closed_count,
                 }
             },
         ),
@@ -216,6 +229,8 @@ pub fn run_symbol<S: BacktestSource + ?Sized>(
                 trade_windows: Vec::new(),
                 stopped_trading_trades: 0,
                 stopped_trading_profit: 0.0,
+                price_only_return_sum: 0.0,
+                price_only_closed_count: 0,
             })
         }
     }
@@ -228,6 +243,8 @@ type Tested = Option<(
     Vec<TradeWindow>,
     u64,
     f64,
+    f64,
+    u64,
 )>;
 
 /// Reads up to `max_bars` in pages of `MAX_WINDOW_BARS`, checking that the shared overlap bar
@@ -409,15 +426,44 @@ fn test_symbol<S: BacktestSource + ?Sized>(
         return Ok(None);
     };
 
-    // They are there to look at, so a symbol keeps its result when they cannot be read.
-    let raw_bars = match (simulated.trades.first(), simulated.trades.last()) {
-        (Some(first_trade), Some(last_trade)) => match read_full_history(
+    let include_dividends = request.include_dividends && !facts.built_bars;
+
+    // Raw bars stand beside trades and also convert unadjusted dividend cash to the adjusted
+    // basis (`adjusted_close(before) / raw_close(before)`). A symbol keeps its result when raw
+    // prices cannot be read; missing raw bars simply leave dividends unpriced and counted.
+    let need_raw_for_dividends = include_dividends && !facts.dividends.is_empty();
+    let raw_bounds = match (simulated.trades.first(), simulated.trades.last()) {
+        (Some(first_trade), Some(last_trade)) => {
+            let earliest = if need_raw_for_dividends {
+                bars[first_entry_index]
+                    .date
+                    .min(bars[first_trade.entry_bar].date)
+            } else {
+                bars[first_trade.entry_bar].date
+            };
+            let latest = if need_raw_for_dividends {
+                bars.last()
+                    .unwrap()
+                    .date
+                    .max(bars[last_trade.exit_bar].date)
+            } else {
+                bars[last_trade.exit_bar].date
+            };
+            Some((earliest, latest))
+        }
+        _ if need_raw_for_dividends => {
+            Some((bars[first_entry_index].date, bars.last().unwrap().date))
+        }
+        _ => None,
+    };
+    let raw_bars = match raw_bounds {
+        Some((earliest, latest)) => match read_full_history(
             source,
             target,
             PriceBasisV1::Raw,
-            Some(bars[last_trade.exit_bar].date),
+            Some(latest),
             MAX_FULL_HISTORY_BARS,
-            Some(bars[first_trade.entry_bar].date),
+            Some(earliest),
             cancel,
         ) {
             Ok(Some(raw)) => raw,
@@ -427,12 +473,21 @@ fn test_symbol<S: BacktestSource + ?Sized>(
                 Vec::new()
             }
         },
-        _ => Vec::new(),
+        None => Vec::new(),
     };
-    let resolved = resolve_trades(&simulated.trades, stopped_trading, &request.rules);
+
+    let (resolved, dividends_unpriced) = resolve_trades(
+        &simulated.trades,
+        stopped_trading,
+        include_dividends,
+        &bars,
+        &raw_bars,
+        &facts.dividends,
+        &request.rules,
+    );
     let trades: Vec<TradeV1> = resolved
         .iter()
-        .map(|trade| describe_trade(trade, &bars, &raw_bars, &facts.dividend_dates))
+        .map(|trade| describe_trade(trade, &bars, &raw_bars, &facts.dividends))
         .collect();
     let trade_windows: Vec<TradeWindow> = resolved
         .iter()
@@ -452,14 +507,30 @@ fn test_symbol<S: BacktestSource + ?Sized>(
         .filter(|trade| trade.reason == ExitReasonV1::StoppedTrading)
         .filter_map(|trade| trade.gain.map(|gain| gain.profit))
         .sum::<f64>();
+    let mut price_only_return_sum = 0.0_f64;
+    let mut price_only_closed_count = 0_u64;
+    for trade in &resolved {
+        if let Some(gain) = trade.price_only_gain {
+            price_only_return_sum += gain.return_pct;
+            price_only_closed_count += 1;
+        }
+    }
     let tally = tally_of(&simulated, &resolved, &bars, result.test_bars);
     result.trade_count = trades.len();
     result.trades_with_dividend = trades
         .iter()
         .filter(|trade| trade.dividend_during_trade)
         .count();
+    result.dividends_unpriced = dividends_unpriced;
     result.figures = Some(figures_to_v1(&tally.figures()));
-    result.buy_and_hold = buy_and_hold(&bars, first_entry_index, &request.rules);
+    result.buy_and_hold = buy_and_hold(
+        &bars,
+        &raw_bars,
+        &facts.dividends,
+        include_dividends,
+        first_entry_index,
+        &request.rules,
+    );
     Ok(Some((
         tally,
         trades,
@@ -467,6 +538,8 @@ fn test_symbol<S: BacktestSource + ?Sized>(
         trade_windows,
         stopped_trading_trades,
         stopped_trading_profit,
+        price_only_return_sum,
+        price_only_closed_count,
     )))
 }
 
@@ -558,47 +631,148 @@ fn sim_bar(bar: &NativeBar) -> SimBar {
 struct ResolvedTrade<'a> {
     trade: &'a Trade,
     reason: ExitReasonV1,
+    /// Total gain (including dividend cash when enabled and priced).
     gain: Option<Gain>,
+    /// Price-only gain (always without dividend cash) for Baseline 2 like-for-like comparison.
+    price_only_gain: Option<Gain>,
+    /// Sum of adjusted dividend cash per share added to this trade (`None` when off or none priced).
+    dividend_cash: Option<f64>,
+}
+
+/// Computes `(sum_adjusted_cash, priced_count, unpriced_count)` for dividends in
+/// `entry_date < effective_date <= exit_date`, converting unadjusted cash via
+/// `cash_amount * adjusted_close(before) / raw_close(before)`.
+fn dividend_cash_between(
+    entry_date: u32,
+    exit_date: u32,
+    bars: &[SimBar],
+    raw_bars: &[NativeBar],
+    dividends: &[DividendFact],
+) -> (f64, usize, usize) {
+    let mut sum = 0.0_f64;
+    let mut priced = 0_usize;
+    let mut unpriced = 0_usize;
+    for dividend in dividends {
+        if !(entry_date < dividend.date && dividend.date <= exit_date) {
+            continue;
+        }
+        let Some(cash_amount) = dividend.cash_amount.filter(|v| v.is_finite() && *v > 0.0) else {
+            unpriced += 1;
+            continue;
+        };
+        let before_idx = bars.partition_point(|bar| bar.date < dividend.date);
+        if before_idx == 0 {
+            unpriced += 1;
+            continue;
+        }
+        let before_adj = &bars[before_idx - 1];
+        let before_raw = raw_bars
+            .binary_search_by_key(&before_adj.date, |bar| bar.date)
+            .ok()
+            .map(|index| &raw_bars[index]);
+        let Some(before_raw) = before_raw.filter(|bar| bar.close.is_finite() && bar.close > 0.0)
+        else {
+            unpriced += 1;
+            continue;
+        };
+        let adjusted_cash = cash_amount * before_adj.close / before_raw.close;
+        if !adjusted_cash.is_finite() || adjusted_cash <= 0.0 {
+            unpriced += 1;
+            continue;
+        }
+        sum += adjusted_cash;
+        priced += 1;
+    }
+    (sum, priced, unpriced)
+}
+
+fn gain_with_dividend_cash(
+    entry_price: f64,
+    exit_price: f64,
+    adjusted_cash: f64,
+    rules: &SimRules,
+) -> Gain {
+    let buy = entry_price * (1.0 + rules.cost_pct_per_side / 100.0);
+    let sell = exit_price * (1.0 - rules.cost_pct_per_side / 100.0);
+    let return_pct = ((sell + adjusted_cash) / buy - 1.0) * 100.0;
+    Gain {
+        return_pct,
+        profit: rules.trade_amount * return_pct / 100.0,
+    }
 }
 
 fn resolve_trades<'a>(
     trades: &'a [Trade],
     stopped_trading: bool,
+    include_dividends: bool,
+    bars: &[SimBar],
+    raw_bars: &[NativeBar],
+    dividends: &[DividendFact],
     rules: &SimRules,
-) -> Vec<ResolvedTrade<'a>> {
-    trades
+) -> (Vec<ResolvedTrade<'a>>, usize) {
+    let mut total_unpriced = 0_usize;
+    let resolved = trades
         .iter()
         .map(|trade| {
-            if stopped_trading && trade.reason == ExitReason::OpenAtEnd {
-                ResolvedTrade {
-                    trade,
-                    reason: ExitReasonV1::StoppedTrading,
-                    gain: Some(gain_between(trade.entry_price, trade.exit_price, rules)),
+            let (reason, price_only_gain) =
+                if stopped_trading && trade.reason == ExitReason::OpenAtEnd {
+                    (
+                        ExitReasonV1::StoppedTrading,
+                        Some(gain_between(trade.entry_price, trade.exit_price, rules)),
+                    )
+                } else {
+                    (
+                        match trade.reason {
+                            ExitReason::Signal => ExitReasonV1::Signal,
+                            ExitReason::Time => ExitReasonV1::Time,
+                            ExitReason::Stop => ExitReasonV1::Stop,
+                            ExitReason::StopGap => ExitReasonV1::StopGap,
+                            ExitReason::Target => ExitReasonV1::Target,
+                            ExitReason::TargetGap => ExitReasonV1::TargetGap,
+                            ExitReason::OpenAtEnd => ExitReasonV1::OpenAtEnd,
+                        },
+                        trade.gain,
+                    )
+                };
+            let (gain, dividend_cash) = if include_dividends && price_only_gain.is_some() {
+                let entry_date = bars[trade.entry_bar].date;
+                let exit_date = bars[trade.exit_bar].date;
+                let (sum_cash, priced, unpriced) =
+                    dividend_cash_between(entry_date, exit_date, bars, raw_bars, dividends);
+                total_unpriced += unpriced;
+                if priced > 0 {
+                    (
+                        Some(gain_with_dividend_cash(
+                            trade.entry_price,
+                            trade.exit_price,
+                            sum_cash,
+                            rules,
+                        )),
+                        Some(sum_cash),
+                    )
+                } else {
+                    (price_only_gain, None)
                 }
             } else {
-                ResolvedTrade {
-                    trade,
-                    reason: match trade.reason {
-                        ExitReason::Signal => ExitReasonV1::Signal,
-                        ExitReason::Time => ExitReasonV1::Time,
-                        ExitReason::Stop => ExitReasonV1::Stop,
-                        ExitReason::StopGap => ExitReasonV1::StopGap,
-                        ExitReason::Target => ExitReasonV1::Target,
-                        ExitReason::TargetGap => ExitReasonV1::TargetGap,
-                        ExitReason::OpenAtEnd => ExitReasonV1::OpenAtEnd,
-                    },
-                    gain: trade.gain,
-                }
+                (price_only_gain, None)
+            };
+            ResolvedTrade {
+                trade,
+                reason,
+                gain,
+                price_only_gain,
+                dividend_cash,
             }
         })
-        .collect()
+        .collect();
+    (resolved, total_unpriced)
 }
 
 fn describe_trade(
     resolved: &ResolvedTrade<'_>,
     bars: &[SimBar],
     raw_bars: &[NativeBar],
-    dividend_dates: &[u32],
+    dividends: &[DividendFact],
 ) -> TradeV1 {
     let trade = resolved.trade;
     let raw_bar = |date: u32| {
@@ -631,11 +805,12 @@ fn describe_trade(
         waited_bars: trade.waited_bars,
         return_pct: resolved.gain.map(|gain| gain.return_pct),
         profit: resolved.gain.map(|gain| gain.profit),
+        dividend_cash: resolved.dividend_cash,
         // Whoever buys on the effective date is too late for the dividend. Whoever still
         // holds the share when that day opens gets it.
-        dividend_during_trade: dividend_dates
+        dividend_during_trade: dividends
             .iter()
-            .any(|date| entry_date < *date && *date <= exit_date),
+            .any(|dividend| entry_date < dividend.date && dividend.date <= exit_date),
     }
 }
 
@@ -669,9 +844,12 @@ fn tally_of(
 }
 
 /// Bought at the open of the first bar on which an entry could be filled, and valued at the
-/// last close as if it were sold there.
+/// last close as if it were sold there. Includes dividend cash by the same rule when enabled.
 fn buy_and_hold(
     bars: &[SimBar],
+    raw_bars: &[NativeBar],
+    dividends: &[DividendFact],
+    include_dividends: bool,
     first_entry_index: usize,
     rules: &SimRules,
 ) -> Option<BuyAndHoldV1> {
@@ -680,7 +858,17 @@ fn buy_and_hold(
         .skip(first_entry_index + 1)
         .find(|bar| has_range(bar))?;
     let last = bars.last()?;
-    let gain = gain_between(entry.open, last.close, rules);
+    let gain = if include_dividends {
+        let (sum_cash, priced, _) =
+            dividend_cash_between(entry.date, last.date, bars, raw_bars, dividends);
+        if priced > 0 {
+            gain_with_dividend_cash(entry.open, last.close, sum_cash, rules)
+        } else {
+            gain_between(entry.open, last.close, rules)
+        }
+    } else {
+        gain_between(entry.open, last.close, rules)
+    };
     Some(BuyAndHoldV1 {
         entry_date: entry.date,
         entry_price: entry.open,

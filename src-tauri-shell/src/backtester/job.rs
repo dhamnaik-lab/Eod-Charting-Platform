@@ -12,9 +12,10 @@ use super::contract::{
     codes, BacktestCompleteEventV1, BacktestErrorEventV1, BacktestErrorV1, BacktestProgressEventV1,
     SortDirectionV1, SymbolCountsV1, SymbolFilterV1, SymbolPageRequestV1, SymbolPageV1,
     SymbolResultV1, SymbolSortByV1, SymbolStatusV1, TargetV1, TradePageRequestV1, TradePageV1,
-    TradeRowV1, TradeV1, ADJUSTED_PRICE_LABEL, BUILT_PRICE_LABEL, CONTRACT_VERSION,
+    TradeRowV1, TradeV1, ADJUSTED_PRICE_LABEL, ADJUSTED_WITH_DIVIDENDS_PRICE_LABEL,
+    BUILT_PRICE_LABEL, CONTRACT_VERSION,
 };
-use super::figures::Tally;
+use super::figures::{Tally, MIN_TRADES_FOR_RATES};
 use super::run::{figures_to_v1, run_symbol, BacktestSource, SymbolRun};
 use crate::native_scanner::job::{
     NativeScanJobRegistry, RunCancelState, DEFAULT_PROGRESS_INTERVAL_MS,
@@ -126,6 +127,7 @@ pub struct KeptRun {
     run_id: String,
     database_identity: String,
     price_label: &'static str,
+    include_dividends: bool,
     symbol_results: Vec<KeptSymbolResult>,
     symbols: Vec<KeptSymbol>,
     trades_cut: bool,
@@ -186,7 +188,9 @@ impl KeptRun {
             Some(_) => symbols().next().map(|symbol| symbol.built_bars),
             None => None,
         }
-        .map_or(self.price_label, price_label_of);
+        .map_or(self.price_label, |built| {
+            price_label_of(built, self.include_dividends)
+        });
         TradePageV1 {
             run_id: self.run_id.clone(),
             price_label: price_label.to_string(),
@@ -316,9 +320,11 @@ impl BacktestState {
     }
 }
 
-fn price_label_of(built_bars: bool) -> &'static str {
+fn price_label_of(built_bars: bool, include_dividends: bool) -> &'static str {
     if built_bars {
         BUILT_PRICE_LABEL
+    } else if include_dividends {
+        ADJUSTED_WITH_DIVIDENDS_PRICE_LABEL
     } else {
         ADJUSTED_PRICE_LABEL
     }
@@ -434,9 +440,12 @@ struct BasisBucket {
     tally: Tally,
     tested: usize,
     trades_with_dividend: usize,
+    dividends_unpriced: usize,
     entries_under_turnover: u64,
     stopped_trading_trades: u64,
     stopped_trading_profit: f64,
+    price_only_return_sum: f64,
+    price_only_closed_count: u64,
     bh_returns: Vec<f64>,
     closes: Vec<SymbolCloses>,
     trade_windows: Vec<TradeWindow>,
@@ -486,6 +495,8 @@ impl Collector {
             trade_windows,
             stopped_trading_trades,
             stopped_trading_profit,
+            price_only_return_sum,
+            price_only_closed_count,
         } = run;
         let target = TargetV1 {
             exchange: result.exchange.clone(),
@@ -516,9 +527,12 @@ impl Collector {
             bucket.tested += 1;
             bucket.tally.add(&tally);
             bucket.trades_with_dividend += result.trades_with_dividend;
+            bucket.dividends_unpriced += result.dividends_unpriced;
             bucket.entries_under_turnover += result.entries_under_turnover;
             bucket.stopped_trading_trades += stopped_trading_trades;
             bucket.stopped_trading_profit += stopped_trading_profit;
+            bucket.price_only_return_sum += price_only_return_sum;
+            bucket.price_only_closed_count += price_only_closed_count;
             if let Some(bh) = result.buy_and_hold {
                 bucket.bh_returns.push(bh.return_pct);
             }
@@ -632,7 +646,11 @@ pub fn run_symbols<S: BacktestSource + ?Sized>(
         (
             collector.adjusted,
             collector.built.tested,
-            ADJUSTED_PRICE_LABEL,
+            if request.include_dividends {
+                ADJUSTED_WITH_DIVIDENDS_PRICE_LABEL
+            } else {
+                ADJUSTED_PRICE_LABEL
+            },
         )
     };
 
@@ -684,6 +702,10 @@ pub fn run_symbols<S: BacktestSource + ?Sized>(
             - counted.stopped_trading_profit
             - (counted.stopped_trading_trades as f64) * request.rules.trade_amount
     });
+    let price_only_average_return_pct = (request.include_dividends
+        && !use_built
+        && counted.price_only_closed_count >= u64::from(MIN_TRADES_FOR_RATES))
+    .then(|| counted.price_only_return_sum / counted.price_only_closed_count as f64);
     let complete = BacktestCompleteEventV1 {
         version: CONTRACT_VERSION,
         run_id: request.run_id.clone(),
@@ -699,6 +721,8 @@ pub fn run_symbols<S: BacktestSource + ?Sized>(
         baselines,
         entries_under_turnover: counted.entries_under_turnover,
         trades_with_dividend: counted.trades_with_dividend,
+        dividends_unpriced: counted.dividends_unpriced,
+        price_only_average_return_pct,
         calculated_symbols,
         built_symbols: collector.built_count,
         built_symbols_excluded,
@@ -716,6 +740,7 @@ pub fn run_symbols<S: BacktestSource + ?Sized>(
         run_id: request.run_id.clone(),
         database_identity: source.database_identity().to_string(),
         price_label,
+        include_dividends: request.include_dividends,
         symbol_results: collector.symbol_results,
         symbols: collector.kept,
         trades_cut,

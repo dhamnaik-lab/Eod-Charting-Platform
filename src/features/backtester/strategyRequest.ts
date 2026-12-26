@@ -34,6 +34,8 @@ export interface BacktestStrategy {
   maxHoldingBars: number | null;
   costPctPerSide: number | null;
   tradeAmount: number | null;
+  /** Include dividend cash (before tax) in returns. Off by default (E7). */
+  includeDividends?: boolean;
 }
 
 /** Decisions D4 and D5 of the plan. */
@@ -51,6 +53,7 @@ export function newStrategy(id: string): BacktestStrategy {
     maxHoldingBars: null,
     costPctPerSide: DEFAULT_COST_PCT_PER_SIDE,
     tradeAmount: DEFAULT_TRADE_AMOUNT,
+    includeDividends: false,
   };
 }
 
@@ -183,6 +186,7 @@ export function buildBacktestRequest(strategy: BacktestStrategy, run: BacktestRu
         ...(maxHoldingBars === undefined ? {} : { maxHoldingBars }),
         costPctPerSide,
         tradeAmount,
+        ...(strategy.includeDividends ? { includeDividends: true } : {}),
       },
       ...(minAverageTurnover === undefined ? {} : { filters: { minAverageTurnover } }),
     },

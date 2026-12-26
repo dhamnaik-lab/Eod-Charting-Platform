@@ -337,6 +337,14 @@ export function StrategySection({ strategy, strategies, rules, refusals, changed
         <NumberField key={`cost-${strategy.id}`} label="Cost for each side, %" value={strategy.costPctPerSide} field="rules.costPctPerSide" refusals={refusals} onChange={(costPctPerSide) => onChange({ costPctPerSide })} />
         <NumberField key={`amount-${strategy.id}`} label="Amount for each trade, ₹" value={strategy.tradeAmount} field="rules.tradeAmount" refusals={refusals} onChange={(tradeAmount) => onChange({ tradeAmount })} />
       </div>
+      <label style={checkboxRowStyle}>
+        <input
+          type="checkbox"
+          checked={Boolean(strategy.includeDividends)}
+          onChange={(event) => onChange({ includeDividends: event.target.checked })}
+        />
+        <span>Include dividends as cash (before tax)</span>
+      </label>
       <div style={hintStyle}>Buys at the next day&apos;s open. When a stop and a target lie in one bar, the stop counts.</div>
     </section>
   );

@@ -1,7 +1,7 @@
 //! What a backtest says beside the result of a symbol, and does not calculate with,
 //! plus Backtester-specific universe and exchange-date lookups (Phase B8).
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
 
 use rusqlite::{params, Connection, OptionalExtension};
@@ -10,11 +10,20 @@ use super::daily_source::reads_built_daily;
 use super::{built_daily_file_exists, date_to_u32, resolve_instrument_context, AppResult};
 use crate::database::{normalize_exchange, normalize_symbol};
 
+/// One dividend event for a symbol on an effective date (`YYYYMMDD`).
+/// Multiple valid cash dividends on the same effective date are summed into one entry.
+/// An entry with `cash_amount: None` records a dividend whose stored cash amount is missing or non-positive.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct DividendFact {
+    pub date: u32,
+    pub cash_amount: Option<f64>,
+}
+
 pub(crate) struct BacktestSymbolFacts {
     /// Its daily bars are the ones built from its intraday data, which are never adjusted.
     pub built_bars: bool,
-    /// The effective dates of its dividends, `YYYYMMDD`, also of those under an older name.
-    pub dividend_dates: Vec<u32>,
+    /// Dividend dates and cash amounts (per share, unadjusted), rising by date, also under older names.
+    pub dividends: Vec<DividendFact>,
 }
 
 pub(crate) struct BacktestUniverseResolution {
@@ -35,19 +44,47 @@ pub(crate) fn read_backtest_symbol_facts(
     let Some(context) = resolve_instrument_context(connection, &symbol, &exchange)? else {
         return Ok(BacktestSymbolFacts {
             built_bars: built_daily_file_exists(folder, &exchange, &symbol),
-            dividend_dates: Vec::new(),
+            dividends: Vec::new(),
         });
     };
-    let mut dividend_dates: Vec<u32> = context
-        .corporate_actions
-        .iter()
-        .filter(|action| action.action_type == "DIVIDEND")
-        .map(|action| date_to_u32(&action.effective_date))
-        .collect();
-    dividend_dates.sort_unstable();
+    let mut by_date: BTreeMap<u32, (f64, bool, usize)> = BTreeMap::new();
+    for action in &context.corporate_actions {
+        if action.action_type != "DIVIDEND" {
+            continue;
+        }
+        let date = date_to_u32(&action.effective_date);
+        if date == 0 {
+            continue;
+        }
+        let entry = by_date.entry(date).or_insert((0.0, false, 0));
+        match action.cash_amount {
+            Some(amount) if amount.is_finite() && amount > 0.0 => {
+                entry.0 += amount;
+                entry.1 = true;
+            }
+            _ => {
+                entry.2 += 1;
+            }
+        }
+    }
+    let mut dividends = Vec::new();
+    for (date, (sum, has_valid, missing_count)) in by_date {
+        if has_valid {
+            dividends.push(DividendFact {
+                date,
+                cash_amount: Some(sum),
+            });
+        }
+        for _ in 0..missing_count {
+            dividends.push(DividendFact {
+                date,
+                cash_amount: None,
+            });
+        }
+    }
     Ok(BacktestSymbolFacts {
         built_bars: reads_built_daily(folder, connection, &context)?,
-        dividend_dates,
+        dividends,
     })
 }
 

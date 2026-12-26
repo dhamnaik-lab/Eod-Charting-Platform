@@ -11,6 +11,7 @@ mod run;
 
 use super::admission::{admit_value, AdmittedRequest};
 use super::run::{BacktestSource, SymbolFacts};
+use crate::database::DividendFact;
 use crate::native_scanner::ast::PriceBasisV1;
 use crate::native_scanner::reader::NativeBar;
 use crate::native_scanner::scan::ScanTarget;
@@ -151,11 +152,12 @@ fn walk(count: usize, mut seed: u64) -> Vec<NativeBar> {
 }
 
 /// Bars that never were in a database. The raw price is twice the adjusted one.
-#[derive(Default)]
+#[derive(Default, Clone)]
 struct MadeUp {
     bars: BTreeMap<String, Vec<NativeBar>>,
     built: Vec<String>,
     dividends: BTreeMap<String, Vec<u32>>,
+    dividend_facts: BTreeMap<String, Vec<DividendFact>>,
     calculated: Vec<String>,
     unreadable: Vec<String>,
     broken: Vec<String>,
@@ -220,13 +222,25 @@ impl BacktestSource for MadeUp {
     }
 
     fn facts(&self, target: &ScanTarget) -> Result<SymbolFacts, String> {
+        let dividends = if let Some(facts) = self.dividend_facts.get(&target.symbol) {
+            facts.clone()
+        } else {
+            self.dividends
+                .get(&target.symbol)
+                .map(|dates| {
+                    dates
+                        .iter()
+                        .map(|&date| DividendFact {
+                            date,
+                            cash_amount: None,
+                        })
+                        .collect()
+                })
+                .unwrap_or_default()
+        };
         Ok(SymbolFacts {
             built_bars: self.built.contains(&target.symbol),
-            dividend_dates: self
-                .dividends
-                .get(&target.symbol)
-                .cloned()
-                .unwrap_or_default(),
+            dividends,
         })
     }
 

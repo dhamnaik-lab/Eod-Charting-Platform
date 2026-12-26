@@ -30,20 +30,20 @@ const figures: BacktestFigures = {
 };
 const trade: BacktestTradeRow = {
   exchange: 'NSE', symbol: 'TCS', builtBars: false, signalDate: 20260101, entryDate: 20260102, entryPrice: 1_234.5, entryRawPrice: 2_469, exitSignalDate: null,
-  exitDate: 20260112, exitPrice: 1_172.78, exitRawPrice: 2_350, exitRawPriceOf: 'close', reason: 'stop', barsHeld: 7, waitedBars: 0, returnPct: -5.19, profit: -5_189.81, dividendDuringTrade: true,
+  exitDate: 20260112, exitPrice: 1_172.78, exitRawPrice: 2_350, exitRawPriceOf: 'close', reason: 'stop', barsHeld: 7, waitedBars: 0, returnPct: -5.19, profit: -5_189.81, dividendCash: null, dividendDuringTrade: true,
 };
 const run = (patch: Partial<BacktestRun> = {}, complete: Partial<BacktestCompleteEvent> = {}): BacktestRun => ({
   runId: 'run', databasePath: 'E:\\DB', scope: { kind: 'chart', target: { exchange: 'NSE', symbol: 'TCS' } },
   request: { fromDate: 20150101 } as BacktestRun['request'], strategyName: 'EMA cross', phase: 'ended', cancelRequested: false, progress: null, notes: ['A note of the engine.'],
   symbols: [{
-    exchange: 'NSE', symbol: 'TCS', status: 'tested', priceLabel: label, builtBars: false, cut: true, stoppedTrading: false, firstDate: 20050103, lastDate: 20260112, testBars: 5_000, tradeCount: 3, entriesUnderTurnover: 0, tradesWithDividend: 1, figures,
+    exchange: 'NSE', symbol: 'TCS', status: 'tested', priceLabel: label, builtBars: false, cut: true, stoppedTrading: false, firstDate: 20050103, lastDate: 20260112, testBars: 5_000, tradeCount: 3, entriesUnderTurnover: 0, tradesWithDividend: 1, dividendsUnpriced: 0, figures,
     buyAndHold: { entryDate: 20050104, entryPrice: 50, lastDate: 20260112, lastClose: 1_200, returnPct: 2_295.2, profit: 2_295_200 },
   }],
   symbolTotal: 1, symbolFilter: 'all', symbolSortBy: 'listOrder', symbolDirection: 'asc', symbolsLoading: false, symbolsError: '',
   complete: {
     cancelled: false, priceLabel: label, notes: [], symbols: { requested: 1, tested: 1, noBars: 0, refused: 0 },
     figures, baselines: { buyAndHold: { averageReturnPct: 2_295.2, symbolCount: 1 }, sameDays: { tradeCount: 2, symbolCount: 1, averageReturnPct: null, note: 'too few to judge' } },
-    entriesUnderTurnover: 0, tradesWithDividend: 1, calculatedSymbols: 0, builtSymbols: 0, builtSymbolsExcluded: 0, symbolsWithoutBars: 0,
+    entriesUnderTurnover: 0, tradesWithDividend: 1, dividendsUnpriced: 0, calculatedSymbols: 0, builtSymbols: 0, builtSymbolsExcluded: 0, symbolsWithoutBars: 0,
     cutSymbols: 1, inactiveWithoutSeriesSkipped: 0, stoppedTradingTrades: 0, stoppedTradingProfit: 0, tradeCount: 3, keptTrades: 3, tradesCut: false, ...complete,
   } as BacktestCompleteEvent,
   trades: [trade, { ...trade, entryDate: 20260112, reason: 'open-at-end', returnPct: null, profit: null, entryRawPrice: null, dividendDuringTrade: false }], tradeTotal: 3, tradesLoading: false, tradesError: '', ...patch,
@@ -101,6 +101,25 @@ describe('the results', () => {
     expect(shown).toContain('Baseline 1 — Buy and hold (10 symbols): 14.50%');
     expect(shown).toContain('Baseline 2 — Same days (10 symbols, 30 trades): 0.90% (strategy average: 1.80%)');
     expect(shown).not.toContain('too few to judge');
+
+    const withDividends = results({
+      run: run(
+        { trades: [{ ...trade, dividendCash: 5.5 }] },
+        {
+          priceLabel: 'Adjusted prices (Split + Bonus + Demerger + Rights). Dividends included as cash, before tax.',
+          figures: { ...figures, closedTrades: 30, rates, note: undefined },
+          dividendsUnpriced: 2,
+          priceOnlyAverageReturnPct: 1.45,
+          baselines: {
+            buyAndHold: { averageReturnPct: 14.5, symbolCount: 10 },
+            sameDays: { tradeCount: 30, symbolCount: 10, averageReturnPct: 0.9 },
+          },
+        },
+      ),
+    });
+    expect(withDividends).toContain('Baseline 2 — Same days (10 symbols, 30 trades): 0.90% (strategy average without dividends: 1.45%)');
+    expect(withDividends).toContain('Dividends during trades not added (missing raw bar or cash amount): 2.');
+    expect(withDividends).toContain('Dividend cash included: 5.50/share.');
   });
 
   it('draws at most 200 symbol rows at first for a 3,000-symbol run and shows Load more', () => {

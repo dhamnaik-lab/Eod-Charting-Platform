@@ -71,11 +71,13 @@ export function normalizeStrategies(value: unknown): BacktestStrategy[] {
     if (!entry || exit === undefined) return [];
     const numbers = [item.stopLossPct, item.targetPct, item.maxHoldingBars, item.costPctPerSide, item.tradeAmount];
     if (!numbers.every((number) => number === null || (typeof number === 'number' && Number.isFinite(number)))) return [];
+    if (item.includeDividends !== undefined && typeof item.includeDividends !== 'boolean') return [];
     const [stopLossPct, targetPct, maxHoldingBars, costPctPerSide, tradeAmount] = numbers as Array<number | null>;
     ids.add(id);
     return [{
       id, name, entry, exit,
       stopLossPct: stopLossPct!, targetPct: targetPct!, maxHoldingBars: maxHoldingBars!, costPctPerSide: costPctPerSide!, tradeAmount: tradeAmount!,
+      includeDividends: item.includeDividends === true,
     }];
   });
 }

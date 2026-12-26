@@ -182,7 +182,7 @@ pub use self::duplicate_date_repair::{
 };
 pub(crate) use self::eod_data::backtest_facts::{
     read_backtest_symbol_facts, read_exchange_last_trade_date,
-    resolve_backtest_universe_with_inactive,
+    resolve_backtest_universe_with_inactive, DividendFact,
 };
 #[allow(unused_imports)]
 pub use self::eod_data::daily_source::list_built_daily_symbols;

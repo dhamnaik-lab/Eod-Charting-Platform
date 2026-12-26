@@ -11,6 +11,9 @@ pub const CONTRACT_VERSION: u32 = 1;
 /// Stands on every result. The adjusted prices leave dividends out.
 pub const ADJUSTED_PRICE_LABEL: &str =
     "Adjusted prices (Split + Bonus + Demerger + Rights). Price return, dividends not included.";
+/// Stands on a result when dividend cash is included (Phase B9, decision E7).
+pub const ADJUSTED_WITH_DIVIDENDS_PRICE_LABEL: &str =
+    "Adjusted prices (Split + Bonus + Demerger + Rights). Dividends included as cash, before tax.";
 /// Stands on the result of a symbol whose daily bars are built from its intraday data. Those
 /// are never adjusted.
 pub const BUILT_PRICE_LABEL: &str =
@@ -122,6 +125,9 @@ pub struct TradeRulesV1 {
     pub cost_pct_per_side: f64,
     /// The same amount for each trade.
     pub trade_amount: f64,
+    /// Include dividend cash (before tax, not reinvested) in returns. Off by default (E7).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub include_dividends: Option<bool>,
 }
 
 /// One reason a request is refused for, and the field it is about.
@@ -275,8 +281,10 @@ pub struct SymbolResultV1 {
     pub trade_count: usize,
     /// Entry signals dropped because the 20-bar average turnover was below the filter.
     pub entries_under_turnover: u64,
-    /// Trades with a dividend while they were held. It is not in their return.
+    /// Trades with a dividend while they were held.
     pub trades_with_dividend: usize,
+    /// Dividends during closed trades that could not be priced (missing raw bar or cash amount).
+    pub dividends_unpriced: usize,
     pub figures: Option<FiguresV1>,
     pub buy_and_hold: Option<BuyAndHoldV1>,
 }
@@ -346,6 +354,12 @@ pub struct BacktestCompleteEventV1 {
     pub baselines: Option<BaselinesV1>,
     pub entries_under_turnover: u64,
     pub trades_with_dividend: usize,
+    /// Dividends during closed trades that could not be priced (missing raw bar or cash amount).
+    pub dividends_unpriced: usize,
+    /// Strategy's price-only average return when `include_dividends` is enabled (and >= 30 closed
+    /// trades), so Baseline 2 (price-only) can be compared like-for-like.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub price_only_average_return_pct: Option<f64>,
     /// Symbols whose adjusted prices were calculated from the raw prices, because their
     /// adjusted file was missing, out of date or damaged. The prices are the same.
     pub calculated_symbols: usize,
@@ -428,7 +442,10 @@ pub struct TradeV1 {
     /// `None` while the trade is still open.
     pub return_pct: Option<f64>,
     pub profit: Option<f64>,
-    /// A dividend was paid during this trade and is not in the return.
+    /// Sum of adjusted dividend cash per share added to this trade's return when `include_dividends`
+    /// is on (`None` when off, on built bars, while open, or when no priced dividend applied).
+    pub dividend_cash: Option<f64>,
+    /// A dividend was paid during this trade (`entry_date < effective_date <= exit_date`).
     pub dividend_during_trade: bool,
 }
 

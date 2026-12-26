@@ -54,6 +54,8 @@ export interface BacktestTradeRules {
   costPctPerSide: number;
   /** The same amount for each trade. */
   tradeAmount: number;
+  /** Include dividend cash (before tax, not reinvested) in returns. Off by default. */
+  includeDividends?: boolean;
 }
 
 export interface BacktestRequest {
@@ -171,6 +173,7 @@ export interface BacktestSymbolResult {
   tradeCount: number;
   entriesUnderTurnover: number;
   tradesWithDividend: number;
+  dividendsUnpriced: number;
   figures: BacktestFigures | null;
   buyAndHold: BacktestBuyAndHold | null;
 }
@@ -216,6 +219,8 @@ export interface BacktestCompleteEvent extends BacktestEventBase {
   baselines: BacktestBaselines | null;
   entriesUnderTurnover: number;
   tradesWithDividend: number;
+  dividendsUnpriced: number;
+  priceOnlyAverageReturnPct?: number;
   calculatedSymbols: number;
   builtSymbols: number;
   builtSymbolsExcluded: number;
@@ -263,6 +268,7 @@ export interface BacktestTrade {
   /** `null` while the trade is still open. */
   returnPct: number | null;
   profit: number | null;
+  dividendCash: number | null;
   dividendDuringTrade: boolean;
 }
 

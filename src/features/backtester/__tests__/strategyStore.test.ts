@@ -48,10 +48,15 @@ describe('the saved strategies', () => {
     expect(await readStrategies()).toEqual([strategy('a')]);
   });
 
-  it('saves and reloads a pattern entry strategy (phase B4)', async () => {
-    const pat = strategy('p', { entry: { kind: 'pattern', id: 'chart_double_bottom' } });
+  it('saves and reloads a pattern entry strategy (phase B4) and defaults missing includeDividends to false (phase B9)', async () => {
+    const pat = strategy('p', { entry: { kind: 'pattern', id: 'chart_double_bottom' }, includeDividends: true });
     await saveStrategy(pat);
     expect(await readStrategies()).toEqual([pat]);
+    // Older saved strategy without includeDividends reloads with includeDividends = false.
+    const legacy = { ...strategy('old') } as Record<string, unknown>;
+    delete legacy.includeDividends;
+    profile.saved.pluginConfigurations = { 'eod.backtester': { version: 1, strategies: [legacy] } };
+    expect(await readStrategies()).toEqual([strategy('old', { includeDividends: false })]);
   });
 
   it('leave a damaged one out, and do not lose it when another is saved', async () => {

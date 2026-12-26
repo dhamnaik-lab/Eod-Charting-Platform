@@ -616,3 +616,88 @@ fn b8_inactive_dedup_combined_history_and_stopped_trading_in_database() {
     .unwrap();
     assert_eq!(stopped_run.trades[0].reason, ExitReasonV1::StoppedTrading);
 }
+
+/// Phase B9 "Done when" 1 & 4 in a real SQLite database + adjusted store:
+/// - Two dividends on the same effective date are summed via `read_backtest_symbol_facts`.
+/// - A 1-to-2 split AFTER the dividend is scaled properly (`cash_amount * adj_close / raw_close`).
+/// - The adjusted store still leaves dividends out, and running with `include_dividends` changes
+///   zero files.
+#[test]
+fn b9_dividends_with_later_split_and_unchanged_adjusted_store() {
+    use crate::backtester::contract::ADJUSTED_WITH_DIVIDENDS_PRICE_LABEL;
+
+    let dir = folder();
+    let conn = open_database(dir.path());
+    // 20 days:
+    // Days 0..10: raw price 100.0 (before 1-to-2 split on day 10 -> adjusted price 50.0)
+    // Days 10..20: raw price 55.0 (post-split -> adjusted price 55.0)
+    // Signal on bar 1 (close 101 raw = 50.5 adj > 50.2), enters bar 2 open (50.0 adj / 100.0 raw),
+    // exits on bar 12 open (55.0 adj / 55.0 raw) via maxHoldingBars = 10.
+    // On bar 5 (before the split!), two same-day dividends: ₹6 + ₹4 = ₹10 raw per share.
+    // Expected real-world return (0% cost):
+    //   Bought 1 pre-split share at ₹100, got ₹10 cash, split to 2 shares, sold at ₹55 = ₹110.
+    //   Total = ₹120 on ₹100 -> +20.0% exact!
+    let days = dates(20);
+    let mut raw_bars: Vec<NativeBar> = days
+        .iter()
+        .enumerate()
+        .map(|(i, &d)| {
+            if i < 10 {
+                bar(d, 100.0, 102.0, 98.0, 100.0)
+            } else {
+                bar(d, 55.0, 56.0, 54.0, 55.0)
+            }
+        })
+        .collect();
+    raw_bars[1].close = 101.0; // adj = 50.5 > 50.2 -> entry signal on bar 1 -> enters bar 2 open!
+    write_prices(&conn, "SPLIT", &raw_bars);
+    conn.execute(
+        "INSERT INTO corporate_actions
+           (symbol, exchange, effective_date, action_type, factor, adjust_volume, cash_amount, source)
+         VALUES
+           ('SPLIT', 'NSE', ?1, 'DIVIDEND', 1.063829787, 0, 6.0, 'NSE_API'),
+           ('SPLIT', 'NSE', ?1, 'DIVIDEND', 1.041666667, 0, 4.0, 'NSE_API'),
+           ('SPLIT', 'NSE', ?2, 'SPLIT', 2.0, 1, NULL, 'NSE_API')",
+        params![iso(days[5]), iso(days[10])],
+    )
+    .unwrap();
+    sync_adjusted_eod_for_folder(dir.path(), &conn, false).unwrap();
+    drop(conn);
+
+    // Snapshot adjusted file bytes before running with include_dividends = true.
+    let adj_path = dir
+        .path()
+        .join("eod_adjusted")
+        .join("NSE")
+        .join("SPLIT.eod");
+    let before_bytes = std::fs::read(&adj_path).unwrap();
+
+    // Verify canonical adjusted bars still exclude dividends (day 4 adjusted close is 50.0, not 45.0).
+    let src = source(dir.path());
+    let adj_bars = src
+        .bars(&target("SPLIT"), PriceBasisV1::Adjusted, None, 100)
+        .unwrap();
+    assert!((adj_bars[4].close - 50.0).abs() < 1e-9);
+
+    let mut req_val = request(&["SPLIT"]);
+    req_val["entry"] = expression(compare("gt", price("close"), number(50.2)));
+    req_val["exit"] = Value::Null;
+    req_val["rules"] = json!({
+        "maxHoldingBars": 10,
+        "costPctPerSide": 0.0,
+        "tradeAmount": 100_000.0,
+        "includeDividends": true
+    });
+    let req = admitted(req_val);
+    let out = run_symbol(&src, &req, &target("SPLIT"), &AtomicBool::new(false)).unwrap();
+    assert_eq!(out.result.status, SymbolStatusV1::Tested);
+    assert_eq!(out.result.price_label, ADJUSTED_WITH_DIVIDENDS_PRICE_LABEL);
+    assert_eq!(out.result.dividends_unpriced, 0);
+    assert_eq!(out.trades.len(), 1);
+    assert!((out.trades[0].dividend_cash.unwrap() - 5.0).abs() < 1e-9);
+    assert!((out.trades[0].return_pct.unwrap() - 20.0).abs() < 1e-9);
+    assert!((out.trades[0].profit.unwrap() - 20_000.0).abs() < 1e-6);
+
+    // Adjusted store is byte-for-byte unchanged!
+    assert_eq!(std::fs::read(&adj_path).unwrap(), before_bytes);
+}

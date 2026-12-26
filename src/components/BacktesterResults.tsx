@@ -82,7 +82,14 @@ export const BacktesterResults = memo(function BacktesterResults({
         <div style={noteStyle}>{`Entry signals skipped by the 20-bar turnover filter (about): ${countText(complete.entriesUnderTurnover)}.`}</div>
       ) : null}
       {complete.tradesWithDividend > 0 ? (
-        <div style={noteStyle}>{`Trades with a dividend while they were held: ${countText(complete.tradesWithDividend)}. It is not in their return.`}</div>
+        <div style={noteStyle}>
+          {complete.priceLabel.includes('Dividends included as cash')
+            ? `Trades with a dividend while they were held: ${countText(complete.tradesWithDividend)}.`
+            : `Trades with a dividend while they were held: ${countText(complete.tradesWithDividend)}. It is not in their return.`}
+        </div>
+      ) : null}
+      {complete.dividendsUnpriced > 0 ? (
+        <div style={noteStyle}>{`Dividends during trades not added (missing raw bar or cash amount): ${countText(complete.dividendsUnpriced)}.`}</div>
       ) : null}
       {complete.builtSymbolsExcluded > 0 ? (
         <div style={noteStyle}>{`Symbols on built bars left out of the run's figures and baselines: ${countText(complete.builtSymbolsExcluded)}.`}</div>
@@ -106,6 +113,7 @@ export const BacktesterResults = memo(function BacktesterResults({
         figures={complete.figures}
         buyAndHold={singleTarget && run.symbols.length === 1 ? run.symbols[0]!.buyAndHold : null}
         baselines={complete.cancelled ? null : complete.baselines}
+        priceOnlyAverageReturnPct={complete.priceOnlyAverageReturnPct}
       />
 
       <div style={symbolsHeaderStyle}>
@@ -232,11 +240,12 @@ export const BacktesterResults = memo(function BacktesterResults({
 });
 
 function Figures({
-  figures, buyAndHold, baselines,
+  figures, buyAndHold, baselines, priceOnlyAverageReturnPct,
 }: {
   figures: BacktestFigures;
   buyAndHold: BacktestBuyAndHold | null;
   baselines: BacktestBaselines | null;
+  priceOnlyAverageReturnPct?: number;
 }) {
   const { rates } = figures;
   const counts: Array<[string, string]> = [
@@ -286,7 +295,9 @@ function Figures({
           {sameDays ? (
             <div style={noteStyle}>
               {sameDays.averageReturnPct !== null
-                ? `Baseline 2 — Same days (${countText(sameDays.symbolCount)} ${sameDays.symbolCount === 1 ? 'symbol' : 'symbols'}, ${countText(sameDays.tradeCount)} trades): ${percentText(sameDays.averageReturnPct)} (strategy average: ${percentText(rates?.expectancyPct ?? null)})`
+                ? priceOnlyAverageReturnPct !== undefined
+                  ? `Baseline 2 — Same days (${countText(sameDays.symbolCount)} ${sameDays.symbolCount === 1 ? 'symbol' : 'symbols'}, ${countText(sameDays.tradeCount)} trades): ${percentText(sameDays.averageReturnPct)} (strategy average without dividends: ${percentText(priceOnlyAverageReturnPct)})`
+                  : `Baseline 2 — Same days (${countText(sameDays.symbolCount)} ${sameDays.symbolCount === 1 ? 'symbol' : 'symbols'}, ${countText(sameDays.tradeCount)} trades): ${percentText(sameDays.averageReturnPct)} (strategy average: ${percentText(rates?.expectancyPct ?? null)})`
                 : `Baseline 2 — Same days: ${sameDays.note ?? 'too few to judge'}`}
             </div>
           ) : null}
@@ -334,7 +345,11 @@ function TradeList({ run }: { run: BacktestRun }) {
                 <td style={numberCellStyle}>{moneyText(trade.profit)}</td>
                 <td style={tdStyle}>
                   {[
-                    trade.dividendDuringTrade ? 'A dividend was paid during this trade and is not in the return.' : '',
+                    trade.dividendCash !== null
+                      ? `Dividend cash included: ${priceText(trade.dividendCash)}/share.`
+                      : trade.dividendDuringTrade
+                        ? 'A dividend was paid during this trade and is not in the return.'
+                        : '',
                     trade.waitedBars > 0 ? `The exit waited ${countText(trade.waitedBars)} ${trade.waitedBars === 1 ? 'bar' : 'bars'}.` : '',
                   ].filter(Boolean).join(' ')}
                 </td>

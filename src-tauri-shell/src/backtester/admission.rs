@@ -58,6 +58,7 @@ pub struct AdmittedRequest {
     pub entry: SignalSource,
     pub exit: Option<SignalSource>,
     pub rules: SimRules,
+    pub include_dividends: bool,
     pub min_average_turnover: Option<f64>,
     /// What to know about the numbers of the run.
     pub notes: Vec<String>,
@@ -158,6 +159,7 @@ pub fn admit(request: &BacktestRequestV1) -> Result<AdmittedRequest, Vec<Refusal
                 entry,
                 exit,
                 rules,
+                include_dividends: request.rules.include_dividends.unwrap_or(false),
                 min_average_turnover,
                 notes: notes.into_iter().collect(),
             })

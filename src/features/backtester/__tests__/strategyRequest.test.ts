@@ -90,6 +90,10 @@ describe('the request of a strategy', () => {
     const built = buildBacktestRequest(strategy({ entry: { kind: 'pattern', id: 'chart_double_bottom' } }), run);
     expect(built.refusals).toEqual([]);
     expect(built.request?.entry).toEqual({ kind: 'pattern', id: 'chart_double_bottom' });
+    expect(built.request?.rules.includeDividends).toBeUndefined();
+    const withDivs = buildBacktestRequest(strategy({ includeDividends: true }), run);
+    expect(withDivs.refusals).toEqual([]);
+    expect(withDivs.request?.rules.includeDividends).toBe(true);
     expect(refusalsOf({ entry: { kind: 'pattern', id: '' } })).toEqual(['entry.id: Choose a pattern.']);
     expect(refusalsOf({ exit: { kind: 'pattern', id: 'chart_double_bottom' } })).toEqual([
       'exit.id: A pattern can be used only as an entry, not as an exit.',

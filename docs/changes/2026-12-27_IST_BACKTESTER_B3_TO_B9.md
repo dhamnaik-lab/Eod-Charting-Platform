@@ -10,8 +10,8 @@ Plan: [2026-12-27_IST_BACKTESTER_REMAINING_PHASES_PLAN.md](../plans/2026-12-27_I
 | B3 | done | `5f3cad1e` | `pre_opencode_changes_20261227_034049_backtester_b3_lists_baselines` | Rust `backtester::` 79 passed (1 ignored); NSE timing benchmark PASS (54.8s, 210.8 MiB peak WS); `rustfmt --check` PASS; `typecheck:renderer` PASS; Vitest backtester/window/bridge 137/137 PASS | None |
 | B4 | done | `c75e96f5` | `pre_opencode_changes_20261227_035948_backtester_b4_patterns`, `pre_opencode_changes_20261227_040004_backtester_b4_parity` | Rust `backtester::` 81 passed (2 ignored); B4 timing benchmark PASS (1 sym 3.34s, 100 sym 52.16s); `rustfmt --check` PASS; `typecheck:renderer` PASS; Vitest 143/143 PASS | None |
 | B7 | done | `febb0fc8` | `pre_opencode_changes_20261227_041141_backtester_b7_formulas_indicators` | Rust `backtester::` 82 passed (2 ignored); Rust `native_scanner::` 179 passed (1 ignored); `rustfmt --check` PASS; `typecheck:renderer` PASS; Vitest backtester/window/bridge/parity 151/151 PASS; Vitest `src/features/scanner` 443/443 PASS | None |
-| B8 | done | (this commit) | `pre_opencode_changes_20261227_043041_backtester_b8_stopped_history` | Rust `backtester::` 85 passed (2 ignored); `rustfmt --check` PASS; `typecheck:renderer` PASS; Vitest backtester/window/bridge 148/148 PASS | None |
-| B9 | not started | | | | |
+| B8 | done | `561d7555` | `pre_opencode_changes_20261227_043041_backtester_b8_stopped_history` | Rust `backtester::` 85 passed (2 ignored); `rustfmt --check` PASS; `typecheck:renderer` PASS; Vitest backtester/window/bridge 148/148 PASS | None |
+| B9 | done | (this commit) | `pre_opencode_changes_20261227_044755_backtester_b9_dividends` | Rust `backtester::` 88 passed (2 ignored); `rustfmt --check` PASS; `typecheck:renderer` PASS; Vitest backtester/window/bridge 148/148 PASS | None |
 | B5 | not started | | | | |
 | B6 | not started | | | | |
 
@@ -74,3 +74,15 @@ Plan: [2026-12-27_IST_BACKTESTER_REMAINING_PHASES_PLAN.md](../plans/2026-12-27_I
   - `src-tauri-shell/src/backtester/tests/job.rs` & `tests/database.rs`: updated `resolve_universe_targets` callers for the added `skipped` count and added `stoppedTrading` / B8 complete-event field assertions.
   - `src/components/__tests__/BacktesterWindow.test.tsx`: updated expected cut copy from 5,000 to 20,000 bars and updated mock fixtures for B8 fields.
 - **Self-review checks:** Stopped symbols are recognized strictly from dates up to `to_date`; renamed companies (`OLD_SYMBOL` or inactive predecessor) resolve to one current symbol with combined history; `simulator.rs` and `universe.rs` were not modified.
+
+## Phase B9 — Dividends in the return
+
+- **Built:**
+  - `src-tauri-shell/src/database/eod_data/backtest_facts.rs` & `database.rs`: added `DividendFact { date, cash_amount }`, summing valid positive cash amounts for multiple dividends on the same effective date while preserving missing/invalid entries so they are counted as unpriced rather than silently dropped.
+  - `src-tauri-shell/src/backtester/contract.rs`, `admission.rs`, `run.rs`, `job.rs`: added `TradeRulesV1::include_dividends` (default off, E7), `ADJUSTED_WITH_DIVIDENDS_PRICE_LABEL`, `TradeV1::dividend_cash`, `SymbolResultV1::dividends_unpriced`, `BacktestCompleteEventV1::dividends_unpriced` & `price_only_average_return_pct`. Calculated `adjusted_cash = cash_amount * adjusted_close(before) / raw_close(before)` after the simulator and before the tally for closed trades (`entry_date < effective_date <= exit_date`) and `buy_and_hold`, excluding built bars, counting missing raw bars or amounts without adding them, and leaving `simulator.rs` and the canonical adjusted store untouched.
+  - Frontend: updated `backtesterContract.ts`, `strategyRequest.ts`, `strategyStore.ts` (defaults missing `includeDividends` on older saved strategies to `false`), `BacktesterWindow.tsx` ("Include dividends as cash (before tax)" checkbox), and `BacktesterResults.tsx` (shows price-only strategy average beside Baseline 2 when dividends are on, unpriced dividend count, and per-trade included dividend cash note).
+- **Tests changed to match B9 behaviour:**
+  - `src-tauri-shell/src/backtester/tests/job.rs`: updated `the_answers_are_written_as_the_window_reads_them` with `dividendsUnpriced` and `dividendCash` contract fields.
+  - `src/components/__tests__/BacktesterWindow.test.tsx`: updated mock trade/symbol/complete fixtures with `dividendCash` and `dividendsUnpriced`.
+  - `src/features/backtester/__tests__/strategyStore.test.ts`: extended pattern reload test to verify `includeDividends` persistence and legacy strategy backward compatibility.
+- **Self-review checks:** Dividends are never double-counted (adjusted store keeps `CANONICAL_INCLUDE_DIVIDENDS = false` and bytes unchanged); raw and adjusted prices meet only in `cash_amount * adjusted_close(before) / raw_close(before)`.

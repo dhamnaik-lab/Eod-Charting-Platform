@@ -850,3 +850,147 @@ fn full_history_reads_7900_bars_in_pages_and_refuses_overlap_mismatch() {
         refused.result.message
     );
 }
+
+/// Phase B9 "Done when" 1, 2, 3: hand-checked dividend cash calculation, same-day dividends,
+/// entry-date excluded / exit-date included, split ratio (`adjusted_close / raw_close`), missing
+/// raw bar & missing amount counted not added, built bars unaffected, and option-off parity.
+#[test]
+fn b9_dividends_by_hand_boundaries_missing_data_and_option_off_parity() {
+    use crate::backtester::contract::ADJUSTED_WITH_DIVIDENDS_PRICE_LABEL;
+
+    // 25 flat bars at adjusted price 100.0 (MadeUp raw prices are 2x adjusted = 200.0, simulating
+    // a 1-to-2 split between the dividends and today!).
+    // Trigger entry signals on bar 1 (enters bar 2, exits bar 7 via maxHoldingBars=5 -> exit bar 7 open)
+    // and bar 9 (enters bar 10, exits bar 15 open).
+    let days = dates(25);
+    let mut bars: Vec<NativeBar> = days
+        .iter()
+        .map(|&d| bar(d, 100.0, 102.0, 98.0, 100.0))
+        .collect();
+    bars[1].close = 105.0; // signal 1 -> enters bar 2 open (100), held 5 bars (2,3,4,5,6) -> exits bar 7 open (100)
+    bars[1].high = 106.0;
+    bars[9].close = 105.0; // signal 2 -> enters bar 10 open (100), held 5 bars (10..14) -> exits bar 15 open (100)
+    bars[9].high = 106.0;
+
+    let mut base_req_val = request(&["INFY"]);
+    base_req_val["entry"] = expression(compare("gt", price("close"), number(103.0)));
+    base_req_val["exit"] = Value::Null;
+    base_req_val["rules"] = json!({
+        "maxHoldingBars": 5,
+        "costPctPerSide": 0.1,
+        "tradeAmount": 100_000.0
+    });
+    let off_req = admitted(base_req_val.clone());
+
+    let mut on_req_val = base_req_val;
+    on_req_val["rules"]["includeDividends"] = json!(true);
+    let on_req = admitted(on_req_val);
+
+    let mut source = MadeUp::with(&[("INFY", bars.clone())]);
+    source.dividend_facts.insert(
+        "INFY".to_string(),
+        vec![
+            // Trade 1 (entry bar 2, exit bar 7):
+            // - on entry date (bar 2): NOT received!
+            DividendFact {
+                date: bars[2].date,
+                cash_amount: Some(40.0),
+            },
+            // - on bar 4: 1 dividend of raw ₹10 -> adjusted_cash = 10 * 100 / 200 = 5.0
+            DividendFact {
+                date: bars[4].date,
+                cash_amount: Some(10.0),
+            },
+            // Trade 2 (entry bar 10, exit bar 15):
+            // - on bar 12: two same-day dividends (raw ₹6 + ₹4 = ₹10 -> adjusted 5.0)
+            DividendFact {
+                date: bars[12].date,
+                cash_amount: Some(6.0),
+            },
+            DividendFact {
+                date: bars[12].date,
+                cash_amount: Some(4.0),
+            },
+            // - on exit date (bar 15): RECEIVED! raw ₹8 -> adjusted 4.0
+            DividendFact {
+                date: bars[15].date,
+                cash_amount: Some(8.0),
+            },
+        ],
+    );
+
+    // Done when #3: with option off, price-only return and labels are unchanged, dividend_cash is None.
+    let off = run(&source, &off_req);
+    assert_eq!(off.result.price_label, ADJUSTED_PRICE_LABEL);
+    assert_eq!(off.result.dividends_unpriced, 0);
+    assert_eq!(off.trades.len(), 2);
+    assert!(off.trades.iter().all(|t| t.dividend_cash.is_none()));
+    assert!(off.trades.iter().all(|t| t.dividend_during_trade));
+    let off_no_divs = run(&MadeUp::with(&[("INFY", bars.clone())]), &off_req);
+    assert_eq!(off.result.figures, off_no_divs.result.figures);
+    assert_eq!(off.result.buy_and_hold, off_no_divs.result.buy_and_hold);
+
+    // Done when #1: with option on, hand-checked returns match to 1e-12.
+    let on = run(&source, &on_req);
+    assert_eq!(on.result.price_label, ADJUSTED_WITH_DIVIDENDS_PRICE_LABEL);
+    assert_eq!(on.result.dividends_unpriced, 0);
+    assert_eq!(on.trades.len(), 2);
+
+    let buy = 100.0 * 1.001;
+    let sell = 100.0 * 0.999;
+    // Trade 1: entry bar 2 excluded, only bar 4 (adjusted 5.0) included.
+    let expected_r1 = ((sell + 5.0) / buy - 1.0) * 100.0;
+    assert_eq!(on.trades[0].dividend_cash, Some(5.0));
+    assert!((on.trades[0].return_pct.unwrap() - expected_r1).abs() < 1e-12);
+    assert!((on.trades[0].profit.unwrap() - 100_000.0 * expected_r1 / 100.0).abs() < 1e-9);
+
+    // Trade 2: bar 12 (3.0 + 2.0 = 5.0) + exit date bar 15 (4.0) = 9.0 adjusted cash!
+    let expected_r2 = ((sell + 9.0) / buy - 1.0) * 100.0;
+    assert_eq!(on.trades[1].dividend_cash, Some(9.0));
+    assert!((on.trades[1].return_pct.unwrap() - expected_r2).abs() < 1e-12);
+
+    // Buy & Hold (enters bar 1 open = 100, ends bar 24 close = 100): receives ALL 5 dividends
+    // (dates 2, 4, 12, 12, 15 all satisfy bar[1].date < date <= bar[24].date -> 20+5+3+2+4 = 34.0)!
+    let bh = on.result.buy_and_hold.unwrap();
+    let expected_bh = ((sell + 34.0) / buy - 1.0) * 100.0;
+    assert!((bh.return_pct - expected_bh).abs() < 1e-12);
+
+    // Done when #2a: missing cash amount is counted, not added, trade keeps mark.
+    let mut missing_amt = MadeUp::with(&[("INFY", bars.clone())]);
+    missing_amt.dividend_facts.insert(
+        "INFY".to_string(),
+        vec![DividendFact {
+            date: bars[4].date,
+            cash_amount: None,
+        }],
+    );
+    let res_missing_amt = run(&missing_amt, &on_req);
+    assert_eq!(res_missing_amt.result.dividends_unpriced, 1);
+    assert!(res_missing_amt.trades[0].dividend_during_trade);
+    assert_eq!(res_missing_amt.trades[0].dividend_cash, None);
+    assert_eq!(
+        res_missing_amt.trades[0].return_pct,
+        off.trades[0].return_pct
+    );
+
+    // Done when #2b: missing raw bars are counted, not added, trade keeps mark.
+    let mut missing_raw = source.clone();
+    missing_raw.without_raw = true;
+    let res_missing_raw = run(&missing_raw, &on_req);
+    // Trade 1 has 1 dividend (bar 4), Trade 2 has 3 entries (bar 12 x2 + bar 15) -> 4 unpriced!
+    assert_eq!(res_missing_raw.result.dividends_unpriced, 4);
+    assert!(res_missing_raw.trades[0].dividend_during_trade);
+    assert_eq!(res_missing_raw.trades[0].dividend_cash, None);
+    assert_eq!(
+        res_missing_raw.trades[0].return_pct,
+        off.trades[0].return_pct
+    );
+
+    // Built bars: dividends are never added and price label stays BUILT_PRICE_LABEL.
+    let mut built_src = source;
+    built_src.built.push("INFY".to_string());
+    let res_built = run(&built_src, &on_req);
+    assert_eq!(res_built.result.price_label, BUILT_PRICE_LABEL);
+    assert!(res_built.trades.iter().all(|t| t.dividend_cash.is_none()));
+    assert_eq!(res_built.result.figures, off.result.figures);
+}
