@@ -95,6 +95,7 @@ import {
 } from '@/features/charts/chartHistoryService';
 import { isDrawingInProgress } from '@/features/charts/drawingActivity';
 import { notifyDrawingsChanged } from '@/features/charts/drawingChangeEvents';
+import { clearClosedChartTabs } from '@/features/charts/closedChartTabs';
 import { notifyIndicatorsStepped } from '@/features/charts/indicatorStepEvents';
 import {
   createChartTabSessionController,
@@ -124,8 +125,10 @@ import type {
 import { DEFAULT_CHART_EVENT_VISIBILITY } from '@/engine/types';
 import { type IndicatorCatalogId } from '@/indicators/catalog';
 import {
-  writeWorkspaceLayoutSetting,
+  createWorkspaceLayoutWriter,
 } from '@/features/workspace/workspaceService';
+import { getUiPreferences, subscribeUiPreferences, whenUiPreferencesHydrated } from '@/features/app/uiPreferences';
+import type { ChartTilePreset } from '@/features/charts/chartLayoutPresets';
 import {
   createWorkspaceAutosaveQueue,
   WorkspaceSaveContextChangedError,
@@ -216,6 +219,26 @@ function persistSheets(_sheets: Sheet[]) {
   }
 }
 
+/** UX-25: the chosen grid is a UI preference. The services get it through their deps. */
+function getTilePreset(): ChartTilePreset {
+  return getUiPreferences().tilePreset;
+}
+
+/**
+ * The text of a save of the whole workspace: the autosave and Save. It names the chosen grid, so
+ * the chart groups are saved with it. It has no top-level tilePreset; the grid stands in the group.
+ */
+function stringifyWorkspaceForSave(
+  state: Pick<ChartStoreState, 'chartTabs' | 'activeChartTabId' | 'workspaceLayoutMode'>,
+): string {
+  return stringifyWorkspaceState({
+    chartTabs: state.chartTabs,
+    activeChartTabId: state.activeChartTabId,
+    workspaceLayoutMode: state.workspaceLayoutMode,
+    chartGroupsGrid: getTilePreset(),
+  });
+}
+
 function scheduleWorkspaceAutosave() {
   if (chartSnapshotHydrationController?.isRestoringWorkspace()) {
     return;
@@ -238,7 +261,7 @@ function scheduleWorkspaceAutosave() {
       return;
     }
 
-    const serialized = stringifyWorkspaceState(latestState);
+    const serialized = stringifyWorkspaceForSave(latestState);
     workspaceAutosaveQueue?.autosave(serialized);
   }, 260);
 }
@@ -286,12 +309,15 @@ export const useChartStore = create<ChartStoreState>((set, get, store) => {
   // AUD-E-02: every workspace write names the database whose layout was last
   // restored, so a late autosave cannot overwrite another database's layout.
   let workspaceDatabasePath: string | null = null;
+  // UX-25: before the first save after a restore, the writer copies a stored layout that has no
+  // chart groups. A copy that fails stops the save; the queue reports it and tries again.
+  const layoutWriter = createWorkspaceLayoutWriter();
   const saveQueue = createWorkspaceAutosaveQueue({
     write: (signature) => {
       if (!workspaceDatabasePath) {
         return Promise.reject(new WorkspaceSaveContextChangedError());
       }
-      return writeWorkspaceLayoutSetting(signature, workspaceDatabasePath);
+      return layoutWriter.write(signature, workspaceDatabasePath);
     },
     onFailure: (error) => {
       // A refused write during a database switch is expected; the next restore resets the queue.
@@ -317,8 +343,11 @@ export const useChartStore = create<ChartStoreState>((set, get, store) => {
     resolveSelectedWatchlistId,
     setAutosaveSignature: (signature) => {
       workspaceDatabasePath = get().snapshot?.activeDatabasePath ?? null;
+      layoutWriter.workspaceRestored();
       saveQueue.markRestored(signature);
     },
+    getTilePreset,
+    whenTilePresetReady: whenUiPreferencesHydrated,
   });
   chartSnapshotHydrationController = chartSnapshotHydration;
 
@@ -332,7 +361,31 @@ export const useChartStore = create<ChartStoreState>((set, get, store) => {
       'info',
       'Adjusted Mode',
     ),
+    // UX-21: the message carries Undo, which brings back just these tabs.
+    onChartTabsClosed: (entry) => get().addToast(entry.message, 'info', undefined, {
+      action: { label: 'Undo', commandId: 'menu:reopenClosedTab', payload: entry.id },
+    }),
+    getTilePreset,
   });
+
+  // UX-25: the grid is not part of this store. When it changes, the charts that it brings on
+  // screen are read, and the workspace is saved, because the grid stands in the saved groups.
+  let watchedTilePreset: ChartTilePreset | null = null;
+  const watchTilePreset = () => {
+    if (watchedTilePreset !== null) return;
+    watchedTilePreset = getTilePreset();
+    subscribeUiPreferences(() => {
+      const previous = watchedTilePreset;
+      const next = getTilePreset();
+      if (previous === null || next === previous) return;
+      watchedTilePreset = next;
+      // After the action that chose the grid is through: it may change the tabs or the mode too.
+      queueMicrotask(() => {
+        chartTabSession.loadChartsBroughtOnScreenByGrid(previous);
+        scheduleWorkspaceAutosave();
+      });
+    });
+  };
 
   const chartInstrumentCompare = createChartInstrumentCompareController({
     getApi,
@@ -388,6 +441,7 @@ export const useChartStore = create<ChartStoreState>((set, get, store) => {
     getActiveSelectedDrawingId: () =>
       getActiveChartTab(get().chartTabs, get().activeChartTabId)?.selectedDrawingId ?? null,
     hydrateChartTabData: chartSnapshotHydration.hydrateChartTabData,
+    getTilePreset,
   });
 
   reloadDailyChartData = runtime.reloadChartData;
@@ -551,7 +605,7 @@ export const useChartStore = create<ChartStoreState>((set, get, store) => {
 
     clearWorkspaceAutosaveTimer();
     try {
-      const serialized = stringifyWorkspaceState(state);
+      const serialized = stringifyWorkspaceForSave(state);
       await saveQueue.saveNow(serialized);
       state.addToast('Current active database saved.', 'success', 'Save');
     } catch (error) {
@@ -582,7 +636,10 @@ export const useChartStore = create<ChartStoreState>((set, get, store) => {
   toggleAdjustedMode: () => {
     get().setAdjustedMode(!get().adjustedMode);
   },
-  init: runtime.init,
+  init: () => {
+    watchTilePreset();
+    return runtime.init();
+  },
   refreshSnapshot: runtime.refreshSnapshot,
   createDatabaseInteractive: () =>
     runDatabaseAction(() => db.createDatabaseInteractive(), {
@@ -621,6 +678,7 @@ export const useChartStore = create<ChartStoreState>((set, get, store) => {
   closeOtherChartTabs: chartTabSession.closeOtherChartTabs,
   closeChartTabsToRight: chartTabSession.closeChartTabsToRight,
   resetChartTab: chartTabSession.resetChartTab,
+  reopenClosedChartTab: chartTabSession.reopenClosedChartTab,
   loadInstrument: chartInstrumentCompare.loadInstrument,
   navigateSymbol: chartInstrumentCompare.navigateSymbol,
   setTimeframe: (timeframe) =>
@@ -795,6 +853,15 @@ export const useChartStore = create<ChartStoreState>((set, get, store) => {
     if (tab) return tab.rawBars.slice(-limitCount).map((bar) => bar.close);
     return instrumentDataCache.peekLatestCloses?.(exchange, symbol, limitCount, mode) ?? [];
   },
+  peekCachedLastCloseDate: (exchange, symbol) => {
+    if (!symbol.trim()) return null;
+    const { chartTabs, adjustedMode, includeDividendAdjustments, includeRightsAdjustments } = get();
+    const mode = { adjusted: adjustedMode, includeDividendAdjustments, includeRightsAdjustments };
+    // UX-22: the same bars that peekCachedCloses reads, so the day belongs to the close shown.
+    const tab = findTabWithDailyBars(chartTabs, exchange, symbol, mode);
+    if (tab) return tab.rawBars[tab.rawBars.length - 1]?.date ?? null;
+    return instrumentDataCache.peekLatestBarDate?.(exchange, symbol, mode) ?? null;
+  },
   setHoverBar: (bar, tabId) => {
     const state = get();
     const tab = state.chartTabs.find(value => value.id === (tabId ?? state.activeChartTabId));
@@ -851,6 +918,9 @@ useChartStore.subscribe((state, previousState) => {
   if (state.chartTabs !== previousState.chartTabs) retainChartHover(state.chartTabs);
   const nextDatabasePath = state.snapshot?.activeDatabasePath ?? '';
   const previousDatabasePath = previousState.snapshot?.activeDatabasePath ?? '';
+
+  // UX-21: closed tabs belong to the database that was open.
+  if (nextDatabasePath !== previousDatabasePath) clearClosedChartTabs();
 
   if (!nextDatabasePath) {
     workspaceAutosaveQueue?.markRestored('');

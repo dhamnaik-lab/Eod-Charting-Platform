@@ -1,3 +1,22 @@
+## Several charts in one tab — 26 December 2026 IST
+
+- **Completed:** step 1 of 4, the foundation (UX-25), on the branch `claude/multi-chart-step1-ux-25` in one draft pull request. It stands on the small fixes UX-21 to UX-24. See the [change record](docs/changes/2026-12-26_IST_MULTI_CHART_STEP1_FOUNDATION_UX_25.md).
+- **Running:** nothing.
+- **Next:**
+  1. The small fixes are merged first, then step 1, each on the owner's word and after the owner's checks in the application.
+  2. On the owner's word: step 1 tried on a copy of the owner's own layouts.
+  3. Step 2, tabs hold charts: the tab row, adding, closing and moving charts inside a tab, a grid for each tab. Back to My Arrangement goes away there. Not started.
+  4. Step 3, links and the time frame tab. Step 4, bigger grids and the watchlist tab. The scalping tab comes after the live broker work.
+
+## Four small fixes, UX-21 to UX-24 — 26 December 2026 IST
+
+- **Completed:** the code and the renderer tests of UX-21 (a closed tab comes back), UX-22 (the date of an old watchlist price), UX-23 (+ copies the chart shown) and UX-24 (a scan cancelled during scoring says so), on the branch `claude/small-fixes-ux-21-24` in one draft pull request. See the [change record](docs/changes/2026-12-26_IST_SMALL_FIXES_UX_21_TO_24.md).
+- **Running:** nothing.
+- **Next:**
+  1. Green checks on the pull request for the two corrections of UX-22 (the old day of a hidden tab, the lookup of the newest day). GitHub runs the full Rust suite there.
+  2. The owner's rebuild, and the eleven checks in the application of the change record.
+  3. The merge, on the owner's word.
+
 ## Merge and test of the design audit: finished — 26 December 2026 IST
 
 - **Completed:** [PR #403](https://github.com/dhamnaik-lab/Eod-Charting-Platform/pull/403), [PR #404](https://github.com/dhamnaik-lab/Eod-Charting-Platform/pull/404) and [PR #405](https://github.com/dhamnaik-lab/Eod-Charting-Platform/pull/405) merged, `main @ 7d56694e`. Portable build `20261226.142023`. Check 18 of the audit record passes in the application, and `npm test` passed 4 of 4 runs in the main folder. See "Third round" of the [results](docs/changes/2026-12-26_IST_MERGED_DESIGN_AND_BACKTESTER_APP_TEST_RESULTS.md).

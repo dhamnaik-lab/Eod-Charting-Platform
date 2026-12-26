@@ -7,7 +7,7 @@ import { getDesktopApi, onPluginEvent, syncPluginMenus } from '@/platform';
 import type { PluginEnabledMap } from '@/plugins/types';
 import { TileHeader } from '@/components/TileHeader';
 import { seedFirstRunChartTimeframes } from '@/features/charts/chartTimeFrameMenu';
-import { getPresetTileGeometry, getPresetVisibleTileTabs } from '@/features/charts/chartLayoutPresets';
+import { getChartsOnScreen, getPresetTileGeometry } from '@/features/charts/chartLayoutPresets';
 import { getUiPreferences, setUiPreferences, useUiPreference, whenUiPreferencesHydrated } from '@/features/app/uiPreferences';
 import {
   WHATS_NEW_RELEASE_ID,
@@ -19,6 +19,7 @@ import { OnboardingChecklist } from '@/components/OnboardingChecklist';
 import { startDrawingAlertLinks } from '@/features/alerts/drawingAlertLinks';
 import { applyUiDensityToElement } from '@/features/app/uiDensity';
 import { useChartHistoryShortcuts } from '@/features/app/useChartHistoryShortcuts';
+import { useReopenClosedTabShortcut } from '@/features/app/useReopenClosedTabShortcut';
 import { ChartToolDock } from '@/components/ChartToolDock';
 import { ChartTabs } from '@/components/ChartTabs';
 import { SheetTabs } from '@/components/SheetTabs';
@@ -179,11 +180,15 @@ export default function RootApp() {
   const tileContainerRef = useRef<HTMLDivElement>(null);
   const [tileContainerWidth, setTileContainerWidth] = useState(1200);
   const tilePreset = useUiPreference('tilePreset');
-  const tileTabs = getPresetVisibleTileTabs(chartTabs, activeChartTabId, tilePreset);
+  // UX-25: the same rule that the loaders use, so every chart drawn here has its bars read.
+  const tileTabs = getChartsOnScreen({
+    chartTabs, activeChartTabId, layoutMode: 'tile', maximizedChartTabId: null, tilePreset,
+  });
   const tileGeometry = getPresetTileGeometry(tilePreset, tileTabs.length, tileContainerWidth);
   const showTiled = workspaceLayoutMode !== 'single' && maximizedChartTabId === null;
   const uiDensity = useUiPreference('uiDensity');
   useChartHistoryShortcuts();
+  useReopenClosedTabShortcut();
   useEffect(() => startDrawingAlertLinks(), []);
 
   useEffect(() => {

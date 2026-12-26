@@ -247,6 +247,63 @@ fn load_binary_last_dates(database_folder: &Path) -> HashMap<(String, String), S
         .collect()
 }
 
+/// UX-22: the last date of each listed symbol, looked up by its key, and the latest of them for
+/// each exchange. A plain `MAX(date) ... GROUP BY exchange` would read the whole price table.
+const NEWEST_DATES_SQL: &str = "
+    SELECT i.exchange, MAX((
+      SELECT MAX(price.date)
+      FROM eod_prices price
+      WHERE price.symbol = i.symbol
+        AND price.exchange = i.exchange
+    ))
+    FROM instruments i
+    GROUP BY i.exchange
+";
+
+/// UX-22: the newest stored day of each exchange, from the two sources the recently-traded
+/// listing uses: the binary state index and the price table. No symbol file is opened. It has
+/// its own read-only connection, so a chart that opens meanwhile does not wait for it.
+pub(in crate::database) fn newest_dates_by_exchange(
+    database_folder: &Path,
+) -> AppResult<HashMap<String, String>> {
+    let connection = open_read_only_connection_for_folder(database_folder)?;
+    Ok(newest_dates_from(
+        &connection,
+        &load_binary_last_dates(database_folder),
+    ))
+}
+
+fn newest_dates_from(
+    connection: &Connection,
+    binary_last_dates: &HashMap<(String, String), String>,
+) -> HashMap<String, String> {
+    let mut newest: HashMap<String, String> = HashMap::new();
+    let mut keep = |exchange: &str, date: &str| match newest.get_mut(exchange) {
+        Some(known) if known.as_str() >= date => {}
+        Some(known) => *known = date.to_string(),
+        None => {
+            newest.insert(exchange.to_string(), date.to_string());
+        }
+    };
+    for ((exchange, _), date) in binary_last_dates {
+        keep(exchange, date);
+    }
+    // A database without the price table still has the dates of the index.
+    if let Ok(mut statement) = connection.prepare(NEWEST_DATES_SQL) {
+        let rows = statement.query_map([], |row| {
+            Ok((row.get::<_, String>(0)?, row.get::<_, Option<String>>(1)?))
+        });
+        if let Ok(rows) = rows {
+            for (exchange, date) in rows.flatten() {
+                if let Some(date) = date {
+                    keep(&exchange, &date);
+                }
+            }
+        }
+    }
+    newest
+}
+
 fn format_compact_date(value: u32) -> Option<String> {
     let year = (value / 10_000) as i32;
     let date = NaiveDate::from_ymd_opt(year, (value / 100) % 100, value % 100)?;
@@ -1431,6 +1488,58 @@ mod tests {
             .iter()
             .map(|(ex, sym, date)| ((ex.to_string(), sym.to_string()), date.to_string()))
             .collect()
+    }
+
+    #[test]
+    fn ux22_the_newest_day_of_an_exchange_is_the_later_of_the_index_and_the_price_table() {
+        let conn = setup_symbol_filter_db();
+        conn.execute_batch(
+            "INSERT INTO eod_prices(symbol, exchange, date) VALUES
+               ('MAINCO', 'NSE', '2026-12-10'),
+               ('WATCHCO', 'NSE', '2026-03-12'),
+               ('500325', 'BSE', '2026-12-11');",
+        )
+        .unwrap();
+        let dates = binary_dates(&[
+            ("NSE", "MAINCO", "2026-12-11"),
+            ("NSE", "WATCHCO", "2026-03-12"),
+            ("BSE", "500325", "2026-12-09"),
+            ("NSE_INDEX", "NIFTY", "2026-12-11"),
+        ]);
+
+        let newest = newest_dates_from(&conn, &dates);
+
+        assert_eq!(newest.get("NSE").map(String::as_str), Some("2026-12-11"));
+        assert_eq!(newest.get("BSE").map(String::as_str), Some("2026-12-11"));
+        assert_eq!(
+            newest.get("NSE_INDEX").map(String::as_str),
+            Some("2026-12-11")
+        );
+        // An exchange with no stored day is not known, so its rows are shown as today.
+        assert_eq!(newest.get("OTHER"), None);
+        assert_eq!(newest.len(), 3);
+    }
+
+    #[test]
+    fn ux22_the_newest_days_are_looked_up_without_reading_the_whole_price_table() {
+        let conn = setup_symbol_filter_db();
+        let mut statement = conn
+            .prepare(&format!("EXPLAIN QUERY PLAN {NEWEST_DATES_SQL}"))
+            .unwrap();
+        let steps: Vec<String> = statement
+            .query_map([], |row| row.get(3))
+            .unwrap()
+            .collect::<Result<_, _>>()
+            .unwrap();
+
+        assert!(
+            steps.iter().any(|step| step.contains("SEARCH price")),
+            "{steps:?}"
+        );
+        assert!(
+            !steps.iter().any(|step| step.contains("SCAN price")),
+            "{steps:?}"
+        );
     }
 
     #[test]
