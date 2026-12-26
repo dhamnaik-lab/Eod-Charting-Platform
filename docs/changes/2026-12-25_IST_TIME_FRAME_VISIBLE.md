@@ -1,5 +1,7 @@
 # Time frames on tabs, tiles, the Chart menu and Ctrl+K (UX-04) — 25 December 2026 IST
 
+**Status:** merged on 26 December 2026 with [PR #393](https://github.com/dhamnaik-lab/Eod-Charting-Platform/pull/393) and tested in the application, build `20261226.034226` ([results](2026-12-26_IST_MERGED_DESIGN_AND_BACKTESTER_APP_TEST_RESULTS.md)). `5m` in Ctrl+K failed in the daily database, was repaired in [PR #401](https://github.com/dhamnaik-lab/Eod-Charting-Platform/pull/401) and passes since build `20261226.123103`. The text below was written before the merge.
+
 On the branch `claude/time-frame-on-tabs`, on top of [PR #390](https://github.com/dhamnaik-lab/Eod-Charting-Platform/pull/390), which stands on #389 and #388. Those three are to be merged first, in the order #388, #389, #390. Not tested in the application. TypeScript only. Step 4 of the build order of the design audit of 25 December 2026, approved by the owner.
 
 ## What was missing

@@ -1,5 +1,7 @@
 # A chart says whether its prices are live, replayed or stored (UX-03) — 25 December 2026 IST
 
+**Status:** merged on 26 December 2026 with [PR #393](https://github.com/dhamnaik-lab/Eod-Charting-Platform/pull/393) and tested in the application, build `20261226.034226` ([results](2026-12-26_IST_MERGED_DESIGN_AND_BACKTESTER_APP_TEST_RESULTS.md)). The labels Live, Delayed, Stale and Feed on need a broker feed and were not tested. The text below was written before the merge.
+
 On the branch `claude/data-status-label`, on top of `claude/live-save-keeps-view` ([PR #389](https://github.com/dhamnaik-lab/Eod-Charting-Platform/pull/389)) and `claude/intraday-day-change` ([PR #388](https://github.com/dhamnaik-lab/Eod-Charting-Platform/pull/388)), which are to be merged first. Not tested in the application. TypeScript only. Step 3 of the build order of the design audit of 25 December 2026, approved by the owner.
 
 ## What was missing
