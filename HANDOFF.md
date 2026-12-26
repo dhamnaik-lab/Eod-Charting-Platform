@@ -3,9 +3,9 @@
 - **Resume point:** the branch `claude/signal-marks-after-restart`, from `main @ b121cff8`, not merged when this was written. Full details: [change record](docs/changes/2026-12-26_IST_SIGNAL_MARKS_NEW_ENGINE.md).
 - **Corrected:** each new chart engine now gets the signal rules, the volume profile and the chosen tool. Before, the marks and the crosshair lines were gone after a change of tab or a restart.
 - **Affected paths:** `src/components/ChartCanvas.tsx` and `src/components/__tests__/ChartCanvasDisplaySyncEngine.test.ts`.
-- **Checks:** whole renderer suite 4,687 passed, 1 skipped, and typecheck PASS in a cloud workspace. Not tested in the application.
+- **Checks:** whole renderer suite 4,687 passed, 1 skipped, and typecheck PASS in a cloud workspace. In the application, build from `967f49c3`, all four checks PASS, a restart included.
 - **Backup (in the cloud workspace, `backups/`):** `pre_opencode_changes_20261226_103340_signal_marks_after_restart`.
-- **Remaining:** four checks in the application after a rebuild, in the change record. Three small older faults beside it are listed there and not changed.
+- **Remaining:** the merge of [PR #408](https://github.com/dhamnaik-lab/Eod-Charting-Platform/pull/408) on the owner's word. Three small older faults beside it are listed there and not changed.
 
 ## Backtester: the window and the chart marks (phase B2) — 26 December 2026 IST
 

@@ -36,7 +36,7 @@
 - **Completed:** phase B2, the window and the chart marks ([change record](docs/changes/2026-12-26_IST_BACKTESTER_B2_WINDOW.md)), merged on `main @ b121cff8` ([PR #398](https://github.com/dhamnaik-lab/Eod-Charting-Platform/pull/398)). Its Windows commands and ten checks in the application pass.
 - **Running:** nothing.
 - **Next:**
-  1. The [correction of the signal marks and the crosshair](docs/changes/2026-12-26_IST_SIGNAL_MARKS_NEW_ENGINE.md), on the branch `claude/signal-marks-after-restart`: its four checks in the application and its merge, on the owner's word.
+  1. The [correction of the signal marks and the crosshair](docs/changes/2026-12-26_IST_SIGNAL_MARKS_NEW_ENGINE.md), in [PR #408](https://github.com/dhamnaik-lab/Eod-Charting-Platform/pull/408): tested in the application, its merge on the owner's word.
   2. Then B3 (watchlists, a whole exchange, baselines) and B4 (patterns as an entry source). B5 to B10 each need a short design and the owner's approval first.
   3. Before phase B7 the owner decides D9, the order in which further indicators are added to the engine.
 

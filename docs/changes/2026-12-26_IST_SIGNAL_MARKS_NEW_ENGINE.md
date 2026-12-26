@@ -25,7 +25,7 @@ The effects in `src/components/ChartCanvas.tsx` that send the volume profile, th
 | Renderer typecheck | PASS |
 | Test page, by eye, before and after | PASS |
 | Review by a second agent, before the crosshair was added: the correction is right; its other findings are below | done |
-| The application on Windows | not run yet |
+| The application on Windows, a real restart included | PASS, see below |
 
 No Rust file is changed.
 
@@ -35,6 +35,17 @@ No Rust file is changed.
 2. Close the application and start it again. The marks are there.
 3. Turn the volume profile on and change the tab. It stays on.
 4. Choose the crosshair and change the tab. Its lines still follow the pointer.
+
+Done on 26 December 2026 by an assistant on the owner's PC, in a portable build from `967f49c3` (SHA-256 begins `AE764D57`), on the owner's profile and workspace:
+
+| No. | Result |
+| --- | --- |
+| 1 | PASS: the rule "Close crosses above 1300" drew one mark on AXISBANK and four on AEGISLOG, and the AXISBANK mark was there on return |
+| 2 | PASS: after a restart the marks were on both charts |
+| 3 | PASS on AXISBANK and SBIN |
+| 4 | PASS on AXISBANK and SBIN |
+
+Seen once during check 4, not explained: the active tab moved from the first AXISBANK tab to the second with no click on it known to the tester. It did not happen again. This change touches no code that chooses the tab.
 
 ## Found beside it, not changed
 
