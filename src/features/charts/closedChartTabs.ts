@@ -14,6 +14,7 @@ import {
   chartGroupAutoName,
   repairChartGroups,
   type ChartGroupGrid,
+  type ChartGroupLinks,
   type ChartGroupState,
 } from '@/features/workspace/chartGroups';
 import { serializeWorkspaceState, type PersistedChartTab } from '@/features/workspace/workspacePersistence';
@@ -44,6 +45,8 @@ export interface ClosedChartGroup {
   title?: string;
   grid: ChartGroupGrid;
   activeChartId: string;
+  /** UX-27: the links of the tab. */
+  links?: ChartGroupLinks;
 }
 
 /** The charts that one action closed. They come back together. */
@@ -135,6 +138,7 @@ export function rememberClosedChartTabs(
         ...(group.title ? { title: group.title } : {}),
         grid: group.grid,
         activeChartId: group.activeChartId,
+        ...(group.links ? { links: group.links } : {}),
       });
     }
   });
@@ -222,7 +226,10 @@ export function restoreClosedChartTabs(
       let group = restoredGroups.get(whole.id);
       if (!group) {
         const groupId = groups.some((item) => item.id === whole.id) ? crypto.randomUUID() : whole.id;
-        group = { id: groupId, ...(whole.title ? { title: whole.title } : {}), grid: whole.grid, activeChartId: id, chartIds: [] };
+        group = {
+          id: groupId, ...(whole.title ? { title: whole.title } : {}), grid: whole.grid, activeChartId: id,
+          ...(whole.links ? { links: whole.links } : {}), chartIds: [],
+        };
         restoredGroups.set(whole.id, group);
         groups.push(group);
       } else {

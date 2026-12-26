@@ -44,7 +44,7 @@ import type {
 } from '@/features/workspace/workspacePersistence';
 import type { CustomFormulaIndicatorInput } from '@/modules/formulaEngine/customFormulaEngine';
 import type { ChartTilePreset } from '@/features/charts/chartLayoutPresets';
-import type { ChartGroupGrid, ChartGroupState } from '@/features/workspace/chartGroups';
+import type { ChartGroupGrid, ChartGroupLinkKind, ChartGroupLinks, ChartGroupState } from '@/features/workspace/chartGroups';
 
 export type Timeframe = WorkspaceTimeframe;
 export type LayoutMode = WorkspaceLayoutMode;
@@ -241,8 +241,10 @@ export interface ChartStoreState {
   setChartGroupGrid: (groupId: string, grid: ChartTilePreset) => void;
   /** UX-26: gives a tab a name of its own. An empty name brings the automatic one back. */
   renameChartGroup: (groupId: string, title: string) => void;
+  /** UX-27: switches links of a tab on or off: symbol, time frame, crosshair. */
+  setChartGroupLinks: (groupId: string, change: Partial<Record<ChartGroupLinkKind, boolean>>) => void;
   /** UX-26: opens the given charts as one new tab. */
-  openChartGroup: (next: { charts: ChartTabState[]; grid: ChartGroupGrid; title?: string }) => void;
+  openChartGroup: (next: { charts: ChartTabState[]; grid: ChartGroupGrid; title?: string; links?: ChartGroupLinks }) => void;
   /** Selects a chart, and with it its tab. */
   activateChartTab: (tabId: string) => void;
   toggleChartMaximize: (tabId: string) => void;
@@ -262,6 +264,7 @@ export interface ChartStoreState {
     options?: { forceReload?: boolean; preserveViewport?: boolean },
   ) => Promise<void>;
   navigateSymbol: (direction: 'next' | 'prev') => void;
+  /** Sets the time frame of the selected chart. UX-27: of every chart of its tab when the tab links the time frame. */
   setTimeframe: (timeframe: Timeframe) => void;
   /** IEOD-01 I6: loads the newest intraday bars of a tab when it shows an intraday time frame and holds none. */
   ensureIntradayBars: (tabId: string) => Promise<void>;

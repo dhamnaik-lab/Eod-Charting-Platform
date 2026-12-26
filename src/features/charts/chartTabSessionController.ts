@@ -25,6 +25,7 @@ import {
   renameChartGroup,
   resetChartGroup,
   setChartGroupGrid,
+  setChartGroupLinks,
   type GroupedCharts,
 } from '@/features/workspace/chartGroupActions';
 import {
@@ -32,6 +33,8 @@ import {
   findChartGroup,
   withRepairedChartGroups,
   type ChartGroupGrid,
+  type ChartGroupLinkKind,
+  type ChartGroupLinks,
   type ChartGroupState,
 } from '@/features/workspace/chartGroups';
 import {
@@ -89,8 +92,10 @@ export interface ChartTabSessionController {
   setChartGroupGrid: (groupId: string, grid: ChartTilePreset) => void;
   /** UX-26: gives a tab a name of its own. An empty name brings the automatic one back. */
   renameChartGroup: (groupId: string, title: string) => void;
+  /** UX-27: switches links of a tab on or off. The charts follow at the next symbol or time frame chosen. */
+  setChartGroupLinks: (groupId: string, change: Partial<Record<ChartGroupLinkKind, boolean>>) => void;
   /** UX-26: opens the given charts as one new tab, and reads what they lack. */
-  openChartGroup: (next: { charts: ChartTabState[]; grid: ChartGroupGrid; title?: string }) => void;
+  openChartGroup: (next: { charts: ChartTabState[]; grid: ChartGroupGrid; title?: string; links?: ChartGroupLinks }) => void;
   /** Selects a chart, and with it its tab. Every chart of the tab is read, the selected one first. */
   activateChartTab: (tabId: string) => void;
   toggleChartMaximize: (tabId: string) => void;
@@ -117,6 +122,8 @@ interface ChartTabSessionControllerDeps {
   onChartTabsClosed?: (entry: ClosedChartTabsEntry) => void;
   /** The grid chosen before UX-26, for a layout saved without tabs. The automatic grid when absent. */
   getTilePreset?: () => ChartTilePreset;
+  /** UX-27: the app-wide symbol link and crosshair sync of before, for a layout saved without links. */
+  getLinksBefore?: () => ChartGroupLinks;
 }
 
 export function createChartTabSessionController(
@@ -381,9 +388,14 @@ export function createChartTabSessionController(
       const next = renameChartGroup(deps.getState(), groupId, title);
       if (next) setState(next);
     },
-    openChartGroup: ({ charts, grid, title }) => {
+    setChartGroupLinks: (groupId, change) => {
+      // Only the links change: no chart is read, moved or reset.
+      const next = setChartGroupLinks(deps.getState(), groupId, change);
+      if (next) setState(next);
+    },
+    openChartGroup: ({ charts, grid, title, links }) => {
       const current = deps.getState();
-      applyTabs(current, openChartsAsNewGroup(current, charts, grid, title));
+      applyTabs(current, openChartsAsNewGroup(current, charts, grid, title, links));
     },
     activateChartTab: (tabId) => {
       const currentState = deps.getState();
@@ -487,7 +499,10 @@ export function createChartTabSessionController(
         activeChartTabId: workspace.activeChartTabId,
         // UX-26: the tabs of the layout. One saved before has none; its grid, else the grid
         // chosen then, says which charts were on screen together.
-        chartGroups: chartGroupsOfPersistedWorkspace(persistedWorkspace, deps.getTilePreset?.() ?? 'auto'),
+        // UX-27: tabs saved without links take the two app-wide switches of before, once.
+        chartGroups: chartGroupsOfPersistedWorkspace(
+          persistedWorkspace, deps.getTilePreset?.() ?? 'auto', deps.getLinksBefore?.(),
+        ),
         maximizedChartTabId: null,
       });
       deps.resetChartInteractionUi();

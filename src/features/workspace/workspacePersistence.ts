@@ -44,6 +44,7 @@ import {
   repairChartGroups,
   toChartGroupStates,
   toPersistedChartGroups,
+  type ChartGroupLinks,
   type ChartGroupState,
   type PersistedChartGroup,
 } from '@/features/workspace/chartGroups';
@@ -373,10 +374,14 @@ function serializeWorkspaceWithTabs(state: WorkspaceStateLike): PersistedChartWo
  * UX-26: the tabs of a workspace that was read. Its saved tabs when it has them. One saved before
  * has none: the charts that were on screen become one tab, and every other chart gets a tab of
  * its own. The grid is the one saved in the layout, else the chosen one.
+ *
+ * UX-27: a tab without saved links takes `linksBefore` once: the app-wide symbol link and
+ * crosshair sync of the time before the links. A tab saved with links keeps its own.
  */
 export function chartGroupsOfPersistedWorkspace(
   persisted: PersistedChartWorkspace | null,
   chosenTilePreset: ChartTilePreset,
+  linksBefore?: ChartGroupLinks | null,
 ): ChartGroupState[] {
   if (!persisted) return [];
   if (persisted.chartGroups) {
@@ -384,6 +389,7 @@ export function chartGroupsOfPersistedWorkspace(
       persisted.chartGroups,
       new Map(persisted.chartTabs.map((tab) => [tab.id, tab.groupId ?? tab.id])),
       persisted.chartTabs,
+      linksBefore,
     );
   }
   const derived = deriveChartGroups({
@@ -392,7 +398,7 @@ export function chartGroupsOfPersistedWorkspace(
     layoutMode: resolveWorkspaceLayoutMode(persisted),
     tilePreset: persisted.tilePreset ?? chosenTilePreset,
   });
-  return toChartGroupStates(derived.groups, derived.groupIdByChartId, persisted.chartTabs);
+  return toChartGroupStates(derived.groups, derived.groupIdByChartId, persisted.chartTabs, linksBefore);
 }
 
 export function stringifyWorkspaceState(state: WorkspaceStateLike): string {

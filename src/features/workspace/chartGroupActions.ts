@@ -8,9 +8,13 @@
 import { getChartLayoutPresetInfo, type ChartTilePreset } from '@/features/charts/chartLayoutPresets';
 import { copyChartTab, createBlankChartTab } from '@/features/charts/chartTabWorkspaceService';
 import {
+  CHART_GROUP_LINK_KINDS,
   MAX_CHARTS_IN_TAB,
+  normalizeChartGroupLinks,
   repairChartGroups,
   type ChartGroupGrid,
+  type ChartGroupLinkKind,
+  type ChartGroupLinks,
   type ChartGroupState,
 } from '@/features/workspace/chartGroups';
 import type { ChartTabState } from '@/store/chartStoreTypes';
@@ -33,17 +37,25 @@ interface Block {
   tabs: ChartTabState[];
 }
 
+/** The list of charts that a set of blocks was made from, so that an action that moves no chart gives the same list back. */
+const chartsOfBlocks = new WeakMap<readonly Block[], ChartTabState[]>();
+
 function toBlocks(state: GroupedChartsInput): Block[] {
   const repaired = repairChartGroups({ ...state, maximizedChartTabId: null });
-  return repaired.chartGroups.map((group) => {
+  const blocks = repaired.chartGroups.map((group) => {
     const inGroup = new Set(group.chartIds);
     return { group, tabs: repaired.chartTabs.filter((tab) => inGroup.has(tab.id)) };
   });
+  chartsOfBlocks.set(blocks, repaired.chartTabs);
+  return blocks;
 }
 
 function fromBlocks(blocks: readonly Block[], activeChartTabId: string): GroupedCharts {
   const kept = blocks.filter((block) => block.tabs.length > 0);
-  const chartTabs = kept.flatMap((block) => block.tabs);
+  const flat = kept.flatMap((block) => block.tabs);
+  // A rename or a link changes no chart: the list of charts stays the same object then.
+  const given = chartsOfBlocks.get(blocks);
+  const chartTabs = given && given.length === flat.length && given.every((tab, index) => tab === flat[index]) ? given : flat;
   const active = chartTabs.some((tab) => tab.id === activeChartTabId) ? activeChartTabId : chartTabs[0]?.id ?? '';
   const repaired = repairChartGroups({
     chartTabs,
@@ -181,6 +193,7 @@ export function copyChartGroup(state: GroupedChartsInput, groupId: string): Grou
   const group: ChartGroupState = {
     ...newGroup(blocks, copies[0]!.id, source.group.grid),
     ...(source.group.title ? { title: source.group.title } : {}),
+    ...(source.group.links ? { links: source.group.links } : {}),
     activeChartId: selected.id,
     chartIds: copies.map((tab) => tab.id),
   };
@@ -295,18 +308,41 @@ export function renameChartGroup(state: GroupedChartsInput, groupId: string, tit
   return fromBlocks(blocks, state.activeChartTabId);
 }
 
+/**
+ * UX-27: switches links of a tab on or off. Nothing else changes: the charts follow at the next
+ * symbol or time frame that is chosen. Null when the links are as asked already.
+ */
+export function setChartGroupLinks(
+  state: GroupedChartsInput,
+  groupId: string,
+  change: Partial<Record<ChartGroupLinkKind, boolean>>,
+): GroupedCharts | null {
+  const blocks = toBlocks(state);
+  const block = blockOfGroup(blocks, groupId);
+  if (!block) return null;
+  const wanted: Record<string, boolean> = {};
+  for (const kind of CHART_GROUP_LINK_KINDS) wanted[kind] = change[kind] ?? block.group.links?.[kind] === true;
+  if (CHART_GROUP_LINK_KINDS.every((kind) => wanted[kind] === (block.group.links?.[kind] === true))) return null;
+  const { links: _old, ...rest } = block.group;
+  const links = normalizeChartGroupLinks(wanted);
+  block.group = links ? { ...rest, links } : rest;
+  return fromBlocks(blocks, state.activeChartTabId);
+}
+
 /** Opens the given charts as one new tab at the end of the row, and shows it. Null without charts. */
 export function openChartsAsNewGroup(
   state: GroupedChartsInput,
   charts: readonly ChartTabState[],
   grid: ChartGroupGrid,
   title?: string,
+  links?: ChartGroupLinks,
 ): GroupedCharts | null {
   if (charts.length === 0) return null;
   const blocks = toBlocks(state);
   const group: ChartGroupState = {
     ...newGroup(blocks, charts[0]!.id, grid),
     ...(title?.trim() ? { title: title.trim() } : {}),
+    ...(normalizeChartGroupLinks(links) ? { links: normalizeChartGroupLinks(links)! } : {}),
     chartIds: charts.map((tab) => tab.id),
   };
   blocks.push({ group, tabs: [...charts] });

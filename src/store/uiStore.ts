@@ -280,7 +280,7 @@ interface UiStoreState {
   openSignalSettingsDialog: () => void;
   closeSignalSettingsDialog: () => void;
   setSignalRules: (rules: import('@/engine/types').ChartSignalRule[]) => void;
-  /** Where the crosshair stands and on which chart, while "Sync crosshairs across charts" is on. */
+  /** Where the crosshair stands and on which chart, while the crosshair link of that chart's tab is on (UX-27). */
   syncedCrosshair: SyncedCrosshair | null;
   setSyncedCrosshair: (crosshair: SyncedCrosshair | null) => void;
   activeDrawingTool: DrawingTool;

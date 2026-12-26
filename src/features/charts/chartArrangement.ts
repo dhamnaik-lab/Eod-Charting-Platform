@@ -40,6 +40,19 @@ export const CHART_ARRANGEMENTS: readonly ChartArrangement[] = [
   },
 ];
 
+/**
+ * UX-27: the time frame tab of the menu beside +: the selected symbol on four time frames, in a
+ * new 2 x 2 tab with the symbol and the crosshair linked. Its charts start without drawings and
+ * indicators. A symbol without minute data shows the notice of an empty intraday chart on each.
+ */
+export const TIME_FRAME_TAB = {
+  label: '1m, 5m, 15m, 1h',
+  description: 'A new tab with the symbol shown on 1m, 5m, 15m and 1h, with the symbol and the crosshair linked',
+  timeframes: ['1m', '5m', '15m', '1h'] as readonly ChartTimeframe[],
+  grid: '2x2' as const,
+  links: { symbol: true, crosshair: true } as const,
+};
+
 export function isChartArrangementId(value: unknown): value is ChartArrangementId {
   return CHART_ARRANGEMENTS.some((arrangement) => arrangement.id === value);
 }
