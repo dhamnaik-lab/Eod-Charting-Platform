@@ -1,8 +1,10 @@
-//! What a backtest says beside the result of a symbol, and does not calculate with.
+//! What a backtest says beside the result of a symbol, and does not calculate with,
+//! plus Backtester-specific universe and exchange-date lookups (Phase B8).
 
+use std::collections::BTreeSet;
 use std::path::Path;
 
-use rusqlite::Connection;
+use rusqlite::{params, Connection, OptionalExtension};
 
 use super::daily_source::reads_built_daily;
 use super::{built_daily_file_exists, date_to_u32, resolve_instrument_context, AppResult};
@@ -13,6 +15,13 @@ pub(crate) struct BacktestSymbolFacts {
     pub built_bars: bool,
     /// The effective dates of its dividends, `YYYYMMDD`, also of those under an older name.
     pub dividend_dates: Vec<u32>,
+}
+
+pub(crate) struct BacktestUniverseResolution {
+    /// `(exchange, symbol)` sorted deterministically by symbol ascending.
+    pub targets: Vec<(String, String)>,
+    /// Inactive symbols skipped when `series_in` was chosen because they had no stored series.
+    pub inactive_without_series_skipped: usize,
 }
 
 pub(crate) fn read_backtest_symbol_facts(
@@ -40,4 +49,164 @@ pub(crate) fn read_backtest_symbol_facts(
         built_bars: reads_built_daily(folder, connection, &context)?,
         dividend_dates,
     })
+}
+
+/// The newest `last_trade_date` in `adjusted_eod_sync_state` for `exchange`, capped at `up_to`.
+pub(crate) fn read_exchange_last_trade_date(
+    connection: &Connection,
+    exchange: &str,
+    up_to: Option<u32>,
+) -> AppResult<Option<u32>> {
+    let exchange = normalize_exchange(exchange)?;
+    let newest: Option<String> = connection
+        .query_row(
+            "SELECT MAX(last_trade_date)
+             FROM adjusted_eod_sync_state
+             WHERE UPPER(TRIM(exchange)) = ?1
+               AND last_trade_date IS NOT NULL
+               AND TRIM(last_trade_date) <> ''",
+            params![exchange],
+            |row| row.get(0),
+        )
+        .optional()
+        .map_err(|error| error.to_string())?
+        .flatten();
+    let Some(newest) = newest else {
+        return Ok(None);
+    };
+    let parsed = date_to_u32(&newest);
+    if parsed == 0 {
+        return Ok(None);
+    }
+    Ok(Some(match up_to {
+        Some(limit) => parsed.min(limit),
+        None => parsed,
+    }))
+}
+
+/// Backtester's own exchange enumeration when `include_inactive` is enabled.
+///
+/// Leaves out `lifecycle_status = 'OLD_SYMBOL'`, resolves each symbol through
+/// `resolve_instrument_context` so renamed companies count once under their current symbol,
+/// applies `series_in` when non-empty, and counts inactive symbols skipped for having no series.
+pub(crate) fn resolve_backtest_universe_with_inactive(
+    connection: &Connection,
+    exchange: &str,
+    series_in: &[String],
+) -> AppResult<BacktestUniverseResolution> {
+    let exchange = normalize_exchange(exchange)?;
+    let wanted_series: BTreeSet<String> = series_in
+        .iter()
+        .map(|item| item.trim().to_ascii_uppercase())
+        .filter(|item| !item.is_empty())
+        .collect();
+
+    let has_lifecycle_column = table_has_column(connection, "instruments", "lifecycle_status")?;
+    let sql = if has_lifecycle_column {
+        "SELECT symbol, series, COALESCE(is_active, 1) AS is_active
+         FROM instruments
+         WHERE UPPER(TRIM(exchange)) = ?1
+           AND UPPER(COALESCE(lifecycle_status, 'CURRENT')) <> 'OLD_SYMBOL'
+         ORDER BY COALESCE(is_active, 1) DESC, symbol ASC"
+    } else {
+        "SELECT symbol, series, COALESCE(is_active, 1) AS is_active
+         FROM instruments
+         WHERE UPPER(TRIM(exchange)) = ?1
+         ORDER BY COALESCE(is_active, 1) DESC, symbol ASC"
+    };
+
+    let mut statement = connection.prepare(sql).map_err(|error| error.to_string())?;
+    let rows: Vec<(String, Option<String>, i64)> = statement
+        .query_map(params![exchange], |row| {
+            Ok((
+                row.get::<_, String>(0)?,
+                row.get::<_, Option<String>>(1)?,
+                row.get::<_, i64>(2)?,
+            ))
+        })
+        .map_err(|error| error.to_string())?
+        .collect::<Result<Vec<_>, _>>()
+        .map_err(|error| error.to_string())?;
+
+    let mut seen_canonical = BTreeSet::new();
+    let mut targets = Vec::new();
+    let mut inactive_without_series_skipped = 0_usize;
+
+    for (raw_symbol, raw_series, raw_active) in rows {
+        let trimmed = raw_symbol.trim();
+        if trimmed.is_empty() {
+            continue;
+        }
+        // If a single symbol has ambiguous identity history, let it pass through under its stored
+        // symbol so per-symbol refusal reports it instead of aborting the whole exchange run.
+        let context = resolve_instrument_context(connection, trimmed, &exchange)
+            .ok()
+            .flatten();
+        let (canonical_symbol, canonical_series, canonical_active) = match context {
+            Some(ctx) => {
+                if ctx
+                    .current_instrument
+                    .as_ref()
+                    .and_then(|instrument| instrument.lifecycle_status.as_deref())
+                    .is_some_and(|status| status.eq_ignore_ascii_case("OLD_SYMBOL"))
+                {
+                    continue;
+                }
+                let symbol = ctx.current_symbol.trim().to_string();
+                let series = ctx
+                    .current_instrument
+                    .as_ref()
+                    .and_then(|instrument| instrument.series.clone())
+                    .or(raw_series);
+                let is_active = ctx
+                    .current_instrument
+                    .as_ref()
+                    .map(|instrument| instrument.is_active)
+                    .unwrap_or(raw_active != 0);
+                (symbol, series, is_active)
+            }
+            None => (trimmed.to_string(), raw_series, raw_active != 0),
+        };
+        if canonical_symbol.is_empty()
+            || !seen_canonical.insert(canonical_symbol.to_ascii_uppercase())
+        {
+            continue;
+        }
+        if !wanted_series.is_empty() {
+            let series_norm = canonical_series
+                .as_deref()
+                .map(str::trim)
+                .unwrap_or("")
+                .to_ascii_uppercase();
+            if series_norm.is_empty() {
+                if !canonical_active {
+                    inactive_without_series_skipped += 1;
+                }
+                continue;
+            }
+            if !wanted_series.contains(&series_norm) {
+                continue;
+            }
+        }
+        targets.push((exchange.clone(), canonical_symbol));
+    }
+
+    targets.sort_by(|left, right| left.0.cmp(&right.0).then_with(|| left.1.cmp(&right.1)));
+    Ok(BacktestUniverseResolution {
+        targets,
+        inactive_without_series_skipped,
+    })
+}
+
+fn table_has_column(connection: &Connection, table: &str, column: &str) -> AppResult<bool> {
+    let pragma = format!("PRAGMA table_info({table})");
+    let mut statement = connection
+        .prepare(&pragma)
+        .map_err(|error| error.to_string())?;
+    let names: Vec<String> = statement
+        .query_map([], |row| row.get::<_, String>(1))
+        .map_err(|error| error.to_string())?
+        .collect::<Result<Vec<_>, _>>()
+        .map_err(|error| error.to_string())?;
+    Ok(names.iter().any(|name| name.eq_ignore_ascii_case(column)))
 }

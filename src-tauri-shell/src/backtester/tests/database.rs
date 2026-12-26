@@ -359,11 +359,12 @@ fn backtest_nse_timing_on_marked_copy() {
         "seriesIn": ["EQ", "BE", "BZ", "SM", "ST", "SZ"]
     });
     let mut req = admitted(req_val);
-    req.targets = crate::backtester::ipc::resolve_universe_targets(
+    let (targets, _) = crate::backtester::ipc::resolve_universe_targets(
         &connection,
         req.universe.as_ref().unwrap(),
     )
     .expect("enumerate NSE series");
+    req.targets = targets;
     drop(connection);
     let started = std::time::Instant::now();
     let limits = RunLimits {
@@ -411,7 +412,7 @@ fn backtest_b4_chart_pattern_timing_on_marked_copy() {
     universe_val["targets"] = json!([]);
     universe_val["universe"] = json!({ "exchange": "NSE", "seriesIn": ["EQ"] });
     let universe_req = admitted(universe_val);
-    let all_eq = crate::backtester::ipc::resolve_universe_targets(
+    let (all_eq, _) = crate::backtester::ipc::resolve_universe_targets(
         &connection,
         universe_req.universe.as_ref().unwrap(),
     )
@@ -462,4 +463,156 @@ fn backtest_b4_chart_pattern_timing_on_marked_copy() {
         end100.duration_ms,
         end100.trade_count,
     );
+}
+
+/// Phase B8 "Done when" 1, 2 (DB `adjusted_eod_sync_state`), and 4:
+/// - Old name (`OLD_SYMBOL`) and an inactive alias resolving to the same current symbol count once,
+///   with the combined price history of both names.
+/// - Inactive symbols without a stored series are counted as skipped when `series_in` is chosen.
+/// - Without `include_inactive`, the universe matches active-only enumeration as before.
+/// - A stopped symbol whose last bar is > 90 calendar days before `adjusted_eod_sync_state`'s
+///   newest date for the exchange ends its open trade with `stopped-trading` and computes
+///   `total_profit_if_stopped_worthless`.
+#[test]
+fn b8_inactive_dedup_combined_history_and_stopped_trading_in_database() {
+    use crate::backtester::contract::ExitReasonV1;
+    use crate::backtester::ipc::resolve_universe_targets;
+
+    let dir = folder();
+    let conn = open_database(dir.path());
+    let bars = walk(COUNT, 77);
+    // Active symbol trading up to the last day (`bars[399]`).
+    write_prices(&conn, "PLAIN", &bars);
+
+    // Renamed company chain: OLDCO (OLD_SYMBOL, days 0..100) -> MIDCO (UNKNOWN_INACTIVE,
+    // days 100..200) -> NEWCO (CURRENT, days 200..400). OLDCO is filtered out by lifecycle_status;
+    // MIDCO is deduplicated onto NEWCO via resolve_instrument_context.
+    conn.execute_batch(
+        "INSERT INTO instruments (symbol, exchange, series, name, isin, is_active, lifecycle_status)
+         VALUES ('OLDCO', 'NSE', 'EQ', 'Old Co', 'INE000A01011', 0, 'OLD_SYMBOL'),
+                ('MIDCO', 'NSE', 'EQ', 'Mid Co', 'INE000A01011', 0, 'UNKNOWN_INACTIVE'),
+                ('NEWCO', 'NSE', 'EQ', 'New Co', 'INE000A01011', 1, 'CURRENT'),
+                ('STOPPEDEQ', 'NSE', 'EQ', 'Stopped EQ', 'INE000A01029', 0, 'UNKNOWN_INACTIVE'),
+                ('DEADNOSER', 'NSE', NULL, 'Dead No Series', 'INE000A01037', 0, 'UNKNOWN_INACTIVE');
+         INSERT INTO instrument_identity_history
+           (exchange, isin, current_symbol, current_name, old_symbol, old_name, new_symbol, new_name, effective_date, change_type)
+         VALUES
+           ('NSE', 'INE000A01011', 'NEWCO', 'New Co', 'OLDCO', 'Old Co', 'MIDCO', 'Mid Co', '2020-05-20', 'SYMBOL_CHANGE'),
+           ('NSE', 'INE000A01011', 'NEWCO', 'New Co', 'MIDCO', 'Mid Co', 'NEWCO', 'New Co', '2020-10-08', 'SYMBOL_CHANGE');",
+    )
+    .unwrap();
+    write_prices(&conn, "OLDCO", &bars[..100]);
+    write_prices(&conn, "MIDCO", &bars[100..200]);
+    write_prices(&conn, "NEWCO", &bars[200..]);
+    // STOPPEDEQ only has the first 80 rising bars (ends > 90 calendar days before bars[399]).
+    let stopped_bars: Vec<NativeBar> = bars[..80]
+        .iter()
+        .enumerate()
+        .map(|(i, b)| {
+            let p = 100.0 + i as f64;
+            bar(b.date, p, p + 2.0, p - 1.0, p + 1.0)
+        })
+        .collect();
+    write_prices(&conn, "STOPPEDEQ", &stopped_bars);
+    write_prices(&conn, "DEADNOSER", &stopped_bars);
+
+    // Sync adjusted prices so `adjusted_eod_sync_state` records the exchange's newest trade date.
+    sync_adjusted_eod_for_folder(dir.path(), &conn, false).unwrap();
+
+    // Done when #4: without `include_inactive`, only active EQ symbols are returned (no STOPPEDEQ/OLDCO/DEADNOSER).
+    let mut active_val = request(&[]);
+    active_val["universe"] = json!({ "exchange": "NSE", "seriesIn": ["EQ"] });
+    let active_req = admitted(active_val);
+    let (active_targets, active_skipped) =
+        resolve_universe_targets(&conn, active_req.universe.as_ref().unwrap()).unwrap();
+    let active_names: Vec<&str> = active_targets.iter().map(|t| t.symbol.as_str()).collect();
+    assert_eq!(active_skipped, 0);
+    assert!(active_names.contains(&"NEWCO"));
+    assert!(active_names.contains(&"PLAIN"));
+    assert!(!active_names.contains(&"OLDCO"));
+    assert!(!active_names.contains(&"MIDCO"));
+    assert!(!active_names.contains(&"STOPPEDEQ"));
+    assert!(!active_names.contains(&"DEADNOSER"));
+
+    // Done when #1: with `include_inactive: true`, OLDCO and MIDCO resolve to NEWCO once,
+    // STOPPEDEQ is included, and DEADNOSER is counted in `skipped` because it has no series.
+    let mut incl_val = request(&[]);
+    incl_val["universe"] = json!({
+        "exchange": "NSE",
+        "seriesIn": ["EQ"],
+        "includeInactive": true
+    });
+    incl_val["entry"] = expression(compare("gt", price("close"), number(105.0)));
+    incl_val["exit"] = Value::Null;
+    incl_val["rules"] = json!({ "costPctPerSide": 0.1, "tradeAmount": 100_000.0 });
+    let mut incl_req = admitted(incl_val);
+    let (incl_targets, incl_skipped) =
+        resolve_universe_targets(&conn, incl_req.universe.as_ref().unwrap()).unwrap();
+    let incl_names: Vec<&str> = incl_targets.iter().map(|t| t.symbol.as_str()).collect();
+    assert_eq!(incl_skipped, 1);
+    assert_eq!(
+        incl_names.iter().filter(|&&name| name == "NEWCO").count(),
+        1,
+        "NEWCO must be counted once: {incl_names:?}"
+    );
+    assert!(!incl_names.contains(&"OLDCO"));
+    assert!(!incl_names.contains(&"MIDCO"));
+    assert!(incl_names.contains(&"STOPPEDEQ"));
+    assert!(!incl_names.contains(&"DEADNOSER"));
+
+    // Run on NEWCO and STOPPEDEQ: NEWCO gets all 400 combined bars (OLDCO + NEWCO), and
+    // STOPPEDEQ's open trade ends with `stopped-trading` and computes worthless-shares total profit.
+    incl_req.targets = vec![target("NEWCO"), target("STOPPEDEQ")];
+    incl_req.inactive_without_series_skipped = incl_skipped;
+    drop(conn);
+    let (complete, kept) = run_symbols(
+        &source(dir.path()),
+        &incl_req,
+        RunLimits {
+            workers: 2,
+            kept_trades: MAX_KEPT_TRADES,
+        },
+        &AtomicBool::new(false),
+        |_| {},
+    );
+    let results = kept.symbol_results();
+    let newco = results.iter().find(|r| r.symbol == "NEWCO").unwrap();
+    let stopped = results.iter().find(|r| r.symbol == "STOPPEDEQ").unwrap();
+    assert_eq!(newco.status, SymbolStatusV1::Tested);
+    assert_eq!(newco.first_date, Some(bars[0].date));
+    assert_eq!(newco.last_date, Some(bars[COUNT - 1].date));
+    assert_eq!(newco.test_bars, COUNT);
+    assert!(!newco.stopped_trading);
+
+    assert_eq!(stopped.status, SymbolStatusV1::Tested);
+    assert!(stopped.stopped_trading);
+    assert_eq!(complete.inactive_without_series_skipped, 1);
+    assert_eq!(complete.stopped_trading_trades, 1);
+    assert!(complete.stopped_trading_profit > 0.0);
+    let worthless = complete
+        .total_profit_if_stopped_worthless
+        .expect("worthless total profit");
+    let expected_worthless =
+        complete.figures.total_profit - complete.stopped_trading_profit - 100_000.0;
+    assert!((worthless - expected_worthless).abs() < 1e-6);
+
+    let stopped_trades = kept
+        .page_symbols(&SymbolPageRequestV1 {
+            run_id: incl_req.run_id.clone(),
+            filter: None,
+            sort_by: None,
+            direction: None,
+            offset: 0,
+            limit: 10,
+        })
+        .symbols;
+    assert_eq!(stopped_trades.len(), 2);
+    let stopped_run = run_symbol(
+        &source(dir.path()),
+        &incl_req,
+        &target("STOPPEDEQ"),
+        &AtomicBool::new(false),
+    )
+    .unwrap();
+    assert_eq!(stopped_run.trades[0].reason, ExitReasonV1::StoppedTrading);
 }

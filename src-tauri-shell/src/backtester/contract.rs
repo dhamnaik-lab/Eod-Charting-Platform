@@ -73,6 +73,9 @@ pub struct BacktestUniverseV1 {
     /// Empty or missing: every series.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub series_in: Option<Vec<String>>,
+    /// Include inactive symbols (except `OLD_SYMBOL`), deduplicated by current symbol.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub include_inactive: Option<bool>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
@@ -260,8 +263,10 @@ pub struct SymbolResultV1 {
     pub price_label: String,
     /// The daily bars are the ones built from intraday data. They are not adjusted.
     pub built_bars: bool,
-    /// There are older bars than the 5,000 that were read.
+    /// There are older bars than the 20,000 that were read.
     pub cut: bool,
+    /// The symbol's last bar is more than 90 calendar days before its exchange's last date.
+    pub stopped_trading: bool,
     /// The first and the last bar that was read.
     pub first_date: Option<u32>,
     pub last_date: Option<u32>,
@@ -349,8 +354,17 @@ pub struct BacktestCompleteEventV1 {
     /// Tested built-bar symbols left out of the run's figures and baselines (decision E1).
     pub built_symbols_excluded: usize,
     pub symbols_without_bars: usize,
-    /// Symbols with older bars than the 5,000 that were read.
+    /// Symbols with older bars than the 20,000 that were read.
     pub cut_symbols: usize,
+    /// Inactive symbols left out when `include_inactive` and `series_in` were set because they had no series.
+    pub inactive_without_series_skipped: usize,
+    /// Counted trades that ended because the share stopped trading (more than 90 calendar days before exchange end).
+    pub stopped_trading_trades: u64,
+    /// Sum of profit of trades that ended with `stopped-trading`, valued at their last close.
+    pub stopped_trading_profit: f64,
+    /// Total profit if every `stopped-trading` share had become worthless (100% loss of trade amount).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub total_profit_if_stopped_worthless: Option<f64>,
     pub trade_count: usize,
     pub kept_trades: usize,
     /// The list of trades was cut at its limit. The figures count every trade.
@@ -378,6 +392,7 @@ pub enum ExitReasonV1 {
     Target,
     TargetGap,
     OpenAtEnd,
+    StoppedTrading,
 }
 
 /// Which price of the raw bar stands beside an exit.

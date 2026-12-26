@@ -160,6 +160,11 @@ struct MadeUp {
     unreadable: Vec<String>,
     broken: Vec<String>,
     without_raw: bool,
+    /// Optional newest exchange trade date (YYYYMMDD) before `to_date` capping.
+    exchange_last: Option<u32>,
+    /// When true, alters the last bar of any adjusted page requested with an `up_to` bound,
+    /// simulating a file change between historical pages.
+    tamper_page_overlap: bool,
 }
 
 impl MadeUp {
@@ -198,6 +203,11 @@ impl BacktestSource for MadeUp {
             bars.partition_point(|bar| bar.date <= date)
         });
         let mut bars = bars[end.saturating_sub(most)..end].to_vec();
+        if self.tamper_page_overlap && basis == PriceBasisV1::Adjusted && up_to.is_some() {
+            if let Some(last) = bars.last_mut() {
+                last.close += 0.25;
+            }
+        }
         if basis == PriceBasisV1::Raw {
             for bar in &mut bars {
                 bar.open *= 2.0;
@@ -218,6 +228,17 @@ impl BacktestSource for MadeUp {
                 .cloned()
                 .unwrap_or_default(),
         })
+    }
+
+    fn exchange_last_date(
+        &self,
+        _exchange: &str,
+        up_to: Option<u32>,
+    ) -> Result<Option<u32>, String> {
+        Ok(self.exchange_last.map(|date| match up_to {
+            Some(limit) => date.min(limit),
+            None => date,
+        }))
     }
 
     fn calculated_symbols(&self) -> Vec<ScanTarget> {

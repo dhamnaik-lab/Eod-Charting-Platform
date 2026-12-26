@@ -7,6 +7,7 @@ import type { BacktestRun } from '@/features/backtester/backtestRun';
 import { dateText, moneyText, percentText } from '@/features/backtester/formatBacktest';
 import {
   EXCHANGE_SERIES_WARNING,
+  EXCHANGE_STOPPED_INCLUDED_WARNING,
   EXCHANGE_STOPPED_WARNING,
   LIST_STUDY_WARNING,
   WATCHLIST_SURVIVORSHIP_WARNING,
@@ -35,7 +36,7 @@ const run = (patch: Partial<BacktestRun> = {}, complete: Partial<BacktestComplet
   runId: 'run', databasePath: 'E:\\DB', scope: { kind: 'chart', target: { exchange: 'NSE', symbol: 'TCS' } },
   request: { fromDate: 20150101 } as BacktestRun['request'], strategyName: 'EMA cross', phase: 'ended', cancelRequested: false, progress: null, notes: ['A note of the engine.'],
   symbols: [{
-    exchange: 'NSE', symbol: 'TCS', status: 'tested', priceLabel: label, builtBars: false, cut: true, firstDate: 20050103, lastDate: 20260112, testBars: 5_000, tradeCount: 3, entriesUnderTurnover: 0, tradesWithDividend: 1, figures,
+    exchange: 'NSE', symbol: 'TCS', status: 'tested', priceLabel: label, builtBars: false, cut: true, stoppedTrading: false, firstDate: 20050103, lastDate: 20260112, testBars: 5_000, tradeCount: 3, entriesUnderTurnover: 0, tradesWithDividend: 1, figures,
     buyAndHold: { entryDate: 20050104, entryPrice: 50, lastDate: 20260112, lastClose: 1_200, returnPct: 2_295.2, profit: 2_295_200 },
   }],
   symbolTotal: 1, symbolFilter: 'all', symbolSortBy: 'listOrder', symbolDirection: 'asc', symbolsLoading: false, symbolsError: '',
@@ -43,7 +44,7 @@ const run = (patch: Partial<BacktestRun> = {}, complete: Partial<BacktestComplet
     cancelled: false, priceLabel: label, notes: [], symbols: { requested: 1, tested: 1, noBars: 0, refused: 0 },
     figures, baselines: { buyAndHold: { averageReturnPct: 2_295.2, symbolCount: 1 }, sameDays: { tradeCount: 2, symbolCount: 1, averageReturnPct: null, note: 'too few to judge' } },
     entriesUnderTurnover: 0, tradesWithDividend: 1, calculatedSymbols: 0, builtSymbols: 0, builtSymbolsExcluded: 0, symbolsWithoutBars: 0,
-    cutSymbols: 1, tradeCount: 3, keptTrades: 3, tradesCut: false, ...complete,
+    cutSymbols: 1, inactiveWithoutSeriesSkipped: 0, stoppedTradingTrades: 0, stoppedTradingProfit: 0, tradeCount: 3, keptTrades: 3, tradesCut: false, ...complete,
   } as BacktestCompleteEvent,
   trades: [trade, { ...trade, entryDate: 20260112, reason: 'open-at-end', returnPct: null, profit: null, entryRawPrice: null, dividendDuringTrade: false }], tradeTotal: 3, tradesLoading: false, tradesError: '', ...patch,
 });
@@ -75,7 +76,7 @@ describe('the results', () => {
     expect(shown).toContain('Buy and hold, after the same costs: 2,295.20%, ₹22,95,200.00.');
     expect(shown).toContain('|NSE:TCS|2026-01-02|1,234.50|2,469.00|2026-01-12|1,172.78|2,350.00 (close)|Stop|7|-5.19%|-₹5,189.81|A dividend was paid during this trade and is not in the return.|');
     expect(shown).toContain('|NSE:TCS|2026-01-12|1,234.50|–|2026-01-12, last bar|1,172.78|2,350.00 (close)|Still open|7|–|–|');
-    expect(shown).toContain('Only the latest 5,000 daily bars were read. Symbols with older bars: 1.');
+    expect(shown).toContain('Only the latest 20,000 daily bars were read. Symbols with older bars: 1.');
     expect(shown).toContain('|Showing 2 of 3 trades.|Show more|');
   });
 
@@ -146,6 +147,22 @@ describe('the results', () => {
     expect(exchangeHtml).toContain(LIST_STUDY_WARNING);
     expect(exchangeHtml).toContain(EXCHANGE_STOPPED_WARNING);
     expect(exchangeHtml).toContain(EXCHANGE_SERIES_WARNING);
+
+    const includedStoppedHtml = results({
+      run: run(
+        { scope: { kind: 'exchange', exchange: 'NSE', seriesIn: ['EQ'], includeInactive: true } },
+        {
+          inactiveWithoutSeriesSkipped: 12,
+          stoppedTradingTrades: 2,
+          stoppedTradingProfit: 5_000,
+          totalProfitIfStoppedWorthless: -206_234.5,
+        },
+      ),
+    });
+    expect(includedStoppedHtml).toContain(EXCHANGE_STOPPED_INCLUDED_WARNING);
+    expect(includedStoppedHtml).toContain('Inactive symbols left out for having no series: 12.');
+    expect(includedStoppedHtml).toContain('A share that stopped trading can often not be sold at its last price.');
+    expect(includedStoppedHtml).toContain('-₹2,06,234.50');
 
     const cancelledHtml = results({ run: run({}, { cancelled: true, baselines: null }) });
     expect(cancelledHtml).not.toContain('Baseline 1');
@@ -261,6 +278,7 @@ describe('the run', () => {
       exchange="NSE"
       allSeries={false}
       seriesText="EQ, BE"
+      includeInactive={false}
       minAverageTurnover={null}
       dates={{ fromDate: '', toDate: '' }}
       refusals={[]}
@@ -272,6 +290,7 @@ describe('the run', () => {
       onExchange={nothing}
       onAllSeries={nothing}
       onSeriesText={nothing}
+      onIncludeInactive={nothing}
       onMinAverageTurnover={nothing}
       onDates={nothing}
       onRun={nothing}

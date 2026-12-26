@@ -366,15 +366,15 @@ fn a_symbol_keeps_its_result_when_its_raw_prices_cannot_be_read() {
 }
 
 #[test]
-fn a_symbol_with_more_than_5000_bars_is_marked_as_cut() {
+fn a_symbol_with_more_than_20000_bars_is_marked_as_cut() {
     let request = admitted(request(&["INFY"]));
-    let bars = walk(5_001, 9);
+    let bars = walk(20_001, 9);
     let cut = |bars: &[NativeBar]| {
         let run = run(&MadeUp::with(&[("INFY", bars.to_vec())]), &request);
         (run.result.cut, run.result.test_bars, run.result.first_date)
     };
-    assert_eq!(cut(&bars[1..]), (false, 5_000, Some(bars[1].date)));
-    assert_eq!(cut(&bars), (true, 5_000, Some(bars[1].date)));
+    assert_eq!(cut(&bars[1..]), (false, 20_000, Some(bars[1].date)));
+    assert_eq!(cut(&bars), (true, 20_000, Some(bars[1].date)));
 }
 
 #[test]
@@ -677,4 +677,176 @@ fn start_date_in_middle_of_pattern_run_gives_no_entry_on_that_date() {
     assert_eq!(start_run.trades.len(), 1);
     assert_eq!(start_run.trades[0].signal_date, bars[40].date);
     assert_eq!(start_run.trades[0].entry_date, bars[41].date);
+}
+
+/// Phase B8 "Done when" 2: stopped-trading conversion on both sides of the 90-day boundary,
+/// with an end date in the past, and cut-test behaviour.
+#[test]
+fn stopped_trading_uses_ninety_calendar_day_limit_and_caps_at_to_date() {
+    use crate::backtester::admission::calendar_date;
+    use crate::backtester::simulator::gain_between;
+    use chrono::Days;
+
+    // 40 rising bars: entry triggers early and stays open at the end (no exit/stop/target/max_bars).
+    let days = dates(40);
+    let bars: Vec<NativeBar> = days
+        .iter()
+        .enumerate()
+        .map(|(i, &date)| {
+            let p = 100.0 + i as f64;
+            bar(date, p, p + 2.0, p - 1.0, p + 1.0)
+        })
+        .collect();
+    let last_date = bars.last().unwrap().date;
+    let last_naive = calendar_date(last_date).unwrap();
+    let plus_days = |n: u64| -> u32 {
+        let d = last_naive.checked_add_days(Days::new(n)).unwrap();
+        d.format("%Y%m%d").to_string().parse().unwrap()
+    };
+
+    let mut req_val = request(&["INFY"]);
+    req_val["entry"] = expression(compare("gt", price("close"), number(105.0)));
+    req_val["exit"] = Value::Null;
+    req_val["rules"] = json!({ "costPctPerSide": 0.1, "tradeAmount": 100_000.0 });
+    let base_req = admitted(req_val);
+
+    // 90 calendar days after last bar: still considered trading -> stays OpenAtEnd.
+    let mut source_90 = MadeUp::with(&[("INFY", bars.clone())]);
+    source_90.exchange_last = Some(plus_days(90));
+    let at_90 = run(&source_90, &base_req);
+    assert!(!at_90.result.stopped_trading);
+    assert_eq!(at_90.trades.len(), 1);
+    assert_eq!(at_90.trades[0].reason, ExitReasonV1::OpenAtEnd);
+    assert_eq!(at_90.trades[0].return_pct, None);
+    assert_eq!(at_90.result.figures.as_ref().unwrap().closed_trades, 0);
+    assert_eq!(at_90.result.figures.as_ref().unwrap().open_at_end, 1);
+    assert_eq!(at_90.stopped_trading_trades, 0);
+
+    // 91 calendar days after last bar: stopped trading -> converts to StoppedTrading and counts.
+    let mut source_91 = MadeUp::with(&[("INFY", bars.clone())]);
+    source_91.exchange_last = Some(plus_days(91));
+    let at_91 = run(&source_91, &base_req);
+    let expected_gain = gain_between(
+        at_91.trades[0].entry_price,
+        bars.last().unwrap().close,
+        &base_req.rules,
+    );
+    assert!(at_91.result.stopped_trading);
+    assert_eq!(at_91.trades.len(), 1);
+    assert_eq!(at_91.trades[0].reason, ExitReasonV1::StoppedTrading);
+    assert_eq!(at_91.trades[0].return_pct, Some(expected_gain.return_pct));
+    assert_eq!(at_91.trades[0].profit, Some(expected_gain.profit));
+    assert_eq!(at_91.result.figures.as_ref().unwrap().closed_trades, 1);
+    assert_eq!(at_91.result.figures.as_ref().unwrap().open_at_end, 0);
+    assert_eq!(at_91.stopped_trading_trades, 1);
+    assert!((at_91.stopped_trading_profit - expected_gain.profit).abs() < 1e-9);
+
+    // End date in the past: exchange has data 200 days later, but `to_date` is only 60 days after
+    // last bar -> capped at `to_date`, so NOT stopped yet!
+    let mut source_200 = MadeUp::with(&[("INFY", bars.clone())]);
+    source_200.exchange_last = Some(plus_days(200));
+    let past_60 = run(
+        &source_200,
+        &AdmittedRequest {
+            to_date: Some(plus_days(60)),
+            ..base_req.clone()
+        },
+    );
+    assert!(!past_60.result.stopped_trading);
+    assert_eq!(past_60.trades[0].reason, ExitReasonV1::OpenAtEnd);
+
+    // End date in the past, 91 days after last bar -> stopped!
+    let past_91 = run(
+        &source_200,
+        &AdmittedRequest {
+            to_date: Some(plus_days(91)),
+            ..base_req
+        },
+    );
+    assert!(past_91.result.stopped_trading);
+    assert_eq!(past_91.trades[0].reason, ExitReasonV1::StoppedTrading);
+}
+
+/// Phase B8 "Done when" 3: a symbol of 7,900 bars is read whole in pages, its trades in the
+/// latest part match a single-pass whole read, raw prices cover early trades too, and an overlap
+/// mismatch between pages refuses the symbol.
+#[test]
+fn full_history_reads_7900_bars_in_pages_and_refuses_overlap_mismatch() {
+    use crate::backtester::simulator::{simulate, SimBar, SimFlags};
+
+    let bars = walk(7_900, 17);
+    let req = admitted(request(&["INFY"]));
+    let source = MadeUp::with(&[("INFY", bars.clone())]);
+    let paged = run(&source, &req);
+
+    assert_eq!(paged.result.status, SymbolStatusV1::Tested);
+    assert!(!paged.result.cut);
+    assert_eq!(paged.result.test_bars, 7_900);
+    assert_eq!(paged.result.first_date, Some(bars[0].date));
+    assert_eq!(paged.result.last_date, Some(bars[7_899].date));
+    assert!(paged.trades.len() > 50);
+    // Raw prices were also paged across > 5,000 bars so early trades carry raw prices.
+    assert!(paged.trades[0].entry_date < bars[2_900].date);
+    assert!(paged.trades[0].entry_raw_price.is_some());
+    assert!(paged.trades[0].exit_raw_price.is_some());
+
+    // Hand-made whole read: evaluate flags and simulate directly on all 7,900 bars.
+    let flags = eval_flags(&req.entry, req.exit.as_ref(), &bars, 0);
+    let sim_bars: Vec<SimBar> = bars
+        .iter()
+        .map(|b| SimBar {
+            date: b.date,
+            open: b.open,
+            high: b.high,
+            low: b.low,
+            close: b.close,
+        })
+        .collect();
+    let direct = simulate(
+        &sim_bars,
+        SimFlags {
+            entry: &flags.entry,
+            exit: &flags.exit,
+        },
+        &req.rules,
+        0,
+    );
+    let cutoff = bars[3_000].date;
+    let paged_latest: Vec<(u32, u32, f64, f64)> = paged
+        .trades
+        .iter()
+        .filter(|t| t.entry_date >= cutoff)
+        .map(|t| (t.entry_date, t.exit_date, t.entry_price, t.exit_price))
+        .collect();
+    let direct_latest: Vec<(u32, u32, f64, f64)> = direct
+        .trades
+        .iter()
+        .filter(|t| sim_bars[t.entry_bar].date >= cutoff)
+        .map(|t| {
+            (
+                sim_bars[t.entry_bar].date,
+                sim_bars[t.exit_bar].date,
+                t.entry_price,
+                t.exit_price,
+            )
+        })
+        .collect();
+    assert!(!paged_latest.is_empty());
+    assert_eq!(paged_latest, direct_latest);
+
+    // Changing the shared overlap bar between page 1 and page 2 refuses the symbol.
+    let mut tampered = MadeUp::with(&[("INFY", bars)]);
+    tampered.tamper_page_overlap = true;
+    let refused = run(&tampered, &req);
+    assert_eq!(refused.result.status, SymbolStatusV1::Refused);
+    assert!(
+        refused
+            .result
+            .message
+            .as_deref()
+            .unwrap_or("")
+            .contains("overlap"),
+        "{:?}",
+        refused.result.message
+    );
 }

@@ -30,6 +30,8 @@ export interface BacktestUniverse {
   exchange: string;
   /** Empty or omitted: every series. */
   seriesIn?: string[];
+  /** Include inactive symbols (except `OLD_SYMBOL`), deduplicated by current symbol. */
+  includeInactive?: boolean;
 }
 
 export interface BacktestEntryFilters {
@@ -162,6 +164,7 @@ export interface BacktestSymbolResult {
   builtBars: boolean;
   /** There are older bars than the ones that were read. */
   cut: boolean;
+  stoppedTrading: boolean;
   firstDate: number | null;
   lastDate: number | null;
   testBars: number;
@@ -218,6 +221,10 @@ export interface BacktestCompleteEvent extends BacktestEventBase {
   builtSymbolsExcluded: number;
   symbolsWithoutBars: number;
   cutSymbols: number;
+  inactiveWithoutSeriesSkipped: number;
+  stoppedTradingTrades: number;
+  stoppedTradingProfit: number;
+  totalProfitIfStoppedWorthless?: number;
   tradeCount: number;
   keptTrades: number;
   tradesCut: boolean;
@@ -235,7 +242,8 @@ export type BacktestExitReason =
   | 'stop-gap'
   | 'target'
   | 'target-gap'
-  | 'open-at-end';
+  | 'open-at-end'
+  | 'stopped-trading';
 
 export interface BacktestTrade {
   signalDate: number;

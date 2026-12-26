@@ -15,12 +15,14 @@ export const WATCHLIST_SURVIVORSHIP_WARNING =
   "This list was chosen today. A list of today's good shares tests better on the past than it would have traded.";
 export const EXCHANGE_STOPPED_WARNING =
   'Shares that stopped trading are left out. That makes results look better than they were.';
+export const EXCHANGE_STOPPED_INCLUDED_WARNING =
+  'Shares that stopped trading are included as far as this database has them.';
 export const EXCHANGE_SERIES_WARNING = "Today's series is used for all past years.";
 
 export type BacktestScope =
   | { kind: 'chart'; target: BacktestTarget | null }
   | { kind: 'watchlists'; watchlistIds: number[]; watchlistNames: string[]; targets: BacktestTarget[] }
-  | { kind: 'exchange'; exchange: string; seriesIn: string[] | null };
+  | { kind: 'exchange'; exchange: string; seriesIn: string[] | null; includeInactive?: boolean };
 
 /**
  * Joins the chosen watchlists, keeps every exchange, and removes duplicates by `exchange:symbol`
@@ -86,7 +88,10 @@ export function scopeWarnings(scope: BacktestScope): string[] {
   if (scope.kind === 'watchlists') {
     return [LIST_STUDY_WARNING, WATCHLIST_SURVIVORSHIP_WARNING];
   }
-  const warnings = [LIST_STUDY_WARNING, EXCHANGE_STOPPED_WARNING];
+  const warnings = [
+    LIST_STUDY_WARNING,
+    scope.includeInactive ? EXCHANGE_STOPPED_INCLUDED_WARNING : EXCHANGE_STOPPED_WARNING,
+  ];
   if (scope.seriesIn && scope.seriesIn.length > 0) {
     warnings.push(EXCHANGE_SERIES_WARNING);
   }
@@ -103,5 +108,6 @@ export function describeScope(scope: BacktestScope): string {
     return `watchlists (${names})`;
   }
   const series = scope.seriesIn && scope.seriesIn.length > 0 ? scope.seriesIn.join(', ') : 'all series';
-  return `${scope.exchange} (${series})`;
+  const inactive = scope.includeInactive ? ', including stopped' : '';
+  return `${scope.exchange} (${series}${inactive})`;
 }

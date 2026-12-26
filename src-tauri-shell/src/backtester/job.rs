@@ -435,6 +435,8 @@ struct BasisBucket {
     tested: usize,
     trades_with_dividend: usize,
     entries_under_turnover: u64,
+    stopped_trading_trades: u64,
+    stopped_trading_profit: f64,
     bh_returns: Vec<f64>,
     closes: Vec<SymbolCloses>,
     trade_windows: Vec<TradeWindow>,
@@ -482,6 +484,8 @@ impl Collector {
             mut trades,
             closes,
             trade_windows,
+            stopped_trading_trades,
+            stopped_trading_profit,
         } = run;
         let target = TargetV1 {
             exchange: result.exchange.clone(),
@@ -513,6 +517,8 @@ impl Collector {
             bucket.tally.add(&tally);
             bucket.trades_with_dividend += result.trades_with_dividend;
             bucket.entries_under_turnover += result.entries_under_turnover;
+            bucket.stopped_trading_trades += stopped_trading_trades;
+            bucket.stopped_trading_profit += stopped_trading_profit;
             if let Some(bh) = result.buy_and_hold {
                 bucket.bh_returns.push(bh.return_pct);
             }
@@ -672,6 +678,12 @@ pub fn run_symbols<S: BacktestSource + ?Sized>(
             counted.tested
         ));
     }
+    let figures = figures_to_v1(&counted.tally.figures());
+    let total_profit_if_stopped_worthless = (counted.stopped_trading_trades > 0).then(|| {
+        figures.total_profit
+            - counted.stopped_trading_profit
+            - (counted.stopped_trading_trades as f64) * request.rules.trade_amount
+    });
     let complete = BacktestCompleteEventV1 {
         version: CONTRACT_VERSION,
         run_id: request.run_id.clone(),
@@ -683,7 +695,7 @@ pub fn run_symbols<S: BacktestSource + ?Sized>(
         price_label: price_label.to_string(),
         notes,
         symbols: collector.counts,
-        figures: figures_to_v1(&counted.tally.figures()),
+        figures,
         baselines,
         entries_under_turnover: counted.entries_under_turnover,
         trades_with_dividend: counted.trades_with_dividend,
@@ -692,6 +704,10 @@ pub fn run_symbols<S: BacktestSource + ?Sized>(
         built_symbols_excluded,
         symbols_without_bars: collector.without_bars_count,
         cut_symbols: collector.cut_count,
+        inactive_without_series_skipped: request.inactive_without_series_skipped,
+        stopped_trading_trades: counted.stopped_trading_trades,
+        stopped_trading_profit: counted.stopped_trading_profit,
+        total_profit_if_stopped_worthless,
         trade_count: collector.trade_count,
         kept_trades: collector.kept_trades,
         trades_cut,

@@ -56,7 +56,15 @@ describe('the request of a strategy', () => {
       universe: { exchange: 'NSE', seriesIn: ['EQ', 'BE'] },
       filters: { minAverageTurnover: 2_500_000 },
     });
+    expect(exchangeReq.request?.universe?.includeInactive).toBeUndefined();
     expect(exchangeReq.request?.targets).toBeUndefined();
+
+    const inclReq = buildBacktestRequest(strategy(), {
+      ...run,
+      scope: { kind: 'exchange', exchange: 'NSE', seriesIn: ['EQ'], includeInactive: true },
+    });
+    expect(inclReq.refusals).toEqual([]);
+    expect(inclReq.request?.universe).toEqual({ exchange: 'NSE', seriesIn: ['EQ'], includeInactive: true });
 
     const tooMany = Array.from({ length: 5_001 }, (_, i) => ({ exchange: 'NSE', symbol: `S${i}` }));
     const refused = buildBacktestRequest(strategy(), {

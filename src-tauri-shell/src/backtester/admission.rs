@@ -43,6 +43,7 @@ pub struct AdmittedUniverse {
     pub exchange: String,
     /// Empty means every series.
     pub series_in: Vec<String>,
+    pub include_inactive: bool,
 }
 
 /// A request that was accepted.
@@ -51,6 +52,7 @@ pub struct AdmittedRequest {
     pub run_id: String,
     pub targets: Vec<ScanTarget>,
     pub universe: Option<AdmittedUniverse>,
+    pub inactive_without_series_skipped: usize,
     pub from_date: Option<u32>,
     pub to_date: Option<u32>,
     pub entry: SignalSource,
@@ -150,6 +152,7 @@ pub fn admit(request: &BacktestRequestV1) -> Result<AdmittedRequest, Vec<Refusal
                 run_id: request.run_id.clone(),
                 targets,
                 universe,
+                inactive_without_series_skipped: 0,
                 from_date: request.from_date,
                 to_date: request.to_date,
                 entry,
@@ -270,6 +273,7 @@ fn admit_universe(
     (refusals.0.len() == before).then_some(AdmittedUniverse {
         exchange,
         series_in,
+        include_inactive: universe.include_inactive.unwrap_or(false),
     })
 }
 

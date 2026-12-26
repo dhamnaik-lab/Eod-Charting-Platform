@@ -153,7 +153,11 @@ export function buildBacktestRequest(strategy: BacktestStrategy, run: BacktestRu
       refuse('universe.exchange', 'Choose an exchange.');
     } else {
       const seriesIn = run.scope.seriesIn && run.scope.seriesIn.length > 0 ? [...run.scope.seriesIn] : undefined;
-      universe = { exchange, ...(seriesIn ? { seriesIn } : {}) };
+      universe = {
+        exchange,
+        ...(seriesIn ? { seriesIn } : {}),
+        ...(run.scope.includeInactive ? { includeInactive: true } : {}),
+      };
     }
   }
 

@@ -56,4 +56,5 @@ export const EXIT_REASON_NAMES: Readonly<Record<BacktestExitReason, string>> = {
   target: 'Target',
   'target-gap': 'Target, at the open',
   'open-at-end': 'Still open',
+  'stopped-trading': 'Stopped trading',
 };

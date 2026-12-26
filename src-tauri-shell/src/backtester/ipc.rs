@@ -18,14 +18,15 @@ use super::job::{
     error, run_job, BacktestEvent, BacktestState, EventSink, RunLimits, MAX_KEPT_TRADES,
     MAX_PAGE_SIZE, MAX_SYMBOL_PAGE_SIZE,
 };
-use super::run::{BacktestSource, DatabaseBacktestSource};
+use super::run::{BacktestSource, DatabaseBacktestSource, MAX_FULL_HISTORY_BARS};
 use crate::database::database_use::acquire_use;
-use crate::database::{read_native_scan_selection, NativeScanSelection};
+use crate::database::{
+    read_native_scan_selection, resolve_backtest_universe_with_inactive, NativeScanSelection,
+};
 use crate::native_scanner::ast::{UniverseSourceV1, UniverseV1};
 use crate::native_scanner::database_source::ReadOnlyDatabaseSource;
 use crate::native_scanner::ipc::NativeScanState;
 use crate::native_scanner::job::{NativeScanJobRegistry, RunCancelState, RunKind};
-use crate::native_scanner::reader::MAX_WINDOW_BARS;
 use crate::native_scanner::scan::{default_worker_count, effective_worker_count, ScanTarget};
 use crate::native_scanner::universe::enumerate_targets;
 use rusqlite::Connection;
@@ -111,54 +112,80 @@ fn is_still_active(app: &AppHandle, selection: &NativeScanSelection) -> bool {
     active_selection(app).is_ok_and(|current| current == *selection)
 }
 
-/// Enumerates active symbols for a checked exchange universe.
+/// Enumerates symbols for a checked exchange universe, returning `(targets, inactive_without_series_skipped)`.
 pub(crate) fn resolve_universe_targets(
     connection: &Connection,
     universe: &AdmittedUniverse,
-) -> Result<Vec<ScanTarget>, BacktestErrorV1> {
-    let series_in = (!universe.series_in.is_empty()).then(|| universe.series_in.clone());
-    let targets = enumerate_targets(
-        connection,
-        &UniverseV1 {
-            source: UniverseSourceV1::ExchangeFilter {
-                exchange: universe.exchange.clone(),
-                series_in,
-                active_only: Some(true),
-            },
-            targets: Vec::new(),
-        },
-    )
-    .map_err(|reason| {
-        error(
-            codes::DATABASE_UNAVAILABLE,
-            format!(
-                "The symbols of {} cannot be listed: {reason}",
-                universe.exchange
-            ),
+) -> Result<(Vec<ScanTarget>, usize), BacktestErrorV1> {
+    let (targets, skipped) = if universe.include_inactive {
+        let resolved = resolve_backtest_universe_with_inactive(
+            connection,
+            &universe.exchange,
+            &universe.series_in,
         )
-    })?;
+        .map_err(|reason| {
+            error(
+                codes::DATABASE_UNAVAILABLE,
+                format!(
+                    "The symbols of {} cannot be listed: {reason}",
+                    universe.exchange
+                ),
+            )
+        })?;
+        let targets: Vec<ScanTarget> = resolved
+            .targets
+            .into_iter()
+            .map(|(exchange, symbol)| ScanTarget { exchange, symbol })
+            .collect();
+        (targets, resolved.inactive_without_series_skipped)
+    } else {
+        let series_in = (!universe.series_in.is_empty()).then(|| universe.series_in.clone());
+        let targets: Vec<ScanTarget> = enumerate_targets(
+            connection,
+            &UniverseV1 {
+                source: UniverseSourceV1::ExchangeFilter {
+                    exchange: universe.exchange.clone(),
+                    series_in,
+                    active_only: Some(true),
+                },
+                targets: Vec::new(),
+            },
+        )
+        .map_err(|reason| {
+            error(
+                codes::DATABASE_UNAVAILABLE,
+                format!(
+                    "The symbols of {} cannot be listed: {reason}",
+                    universe.exchange
+                ),
+            )
+        })?
+        .into_iter()
+        .map(|target| ScanTarget {
+            exchange: target.exchange,
+            symbol: target.symbol,
+        })
+        .collect();
+        (targets, 0)
+    };
     if targets.is_empty() {
         let series_text = if universe.series_in.is_empty() {
             String::new()
         } else {
             format!(" in series {}", universe.series_in.join(", "))
         };
+        let label = if universe.include_inactive {
+            "No symbols were found"
+        } else {
+            "No active symbols were found"
+        };
         return Err(refused(vec![RefusalV1 {
             field: "universe.exchange".to_string(),
             code: "empty-universe".to_string(),
-            message: format!(
-                "No active symbols were found for {}{series_text}.",
-                universe.exchange
-            ),
+            message: format!("{label} for {}{series_text}.", universe.exchange),
         }]));
     }
-    Ok(targets
-        .into_iter()
-        .map(|target| ScanTarget {
-            exchange: target.exchange,
-            symbol: target.symbol,
-        })
-        .collect())
+    Ok((targets, skipped))
 }
 
 /// The same order as the Scanner's: the permit before the database is opened, and the
@@ -186,7 +213,9 @@ fn prepare(app: &AppHandle, mut request: AdmittedRequest) -> Result<PreparedRun,
         let connection = connection
             .lock()
             .map_err(|_| unavailable("The database connection is broken.".to_string()))?;
-        request.targets = resolve_universe_targets(&connection, universe)?;
+        let (targets, skipped) = resolve_universe_targets(&connection, universe)?;
+        request.targets = targets;
+        request.inactive_without_series_skipped = skipped;
         if is_chart_pattern_source(&request.entry)
             && request.targets.len() > MAX_CHART_PATTERN_TARGETS
         {
@@ -307,7 +336,7 @@ pub fn backtest_capabilities(scans: State<'_, NativeScanState>) -> BacktestCapab
         version: CONTRACT_VERSION,
         max_targets: MAX_TARGETS,
         max_chart_pattern_targets: MAX_CHART_PATTERN_TARGETS,
-        max_bars: MAX_WINDOW_BARS,
+        max_bars: MAX_FULL_HISTORY_BARS,
         max_kept_trades: MAX_KEPT_TRADES,
         max_page_size: MAX_PAGE_SIZE,
         max_symbol_page_size: MAX_SYMBOL_PAGE_SIZE,

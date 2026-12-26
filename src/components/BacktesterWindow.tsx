@@ -52,6 +52,7 @@ export function BacktesterWindow() {
   const [exchange, setExchange] = useState('');
   const [allSeries, setAllSeries] = useState(false);
   const [seriesText, setSeriesText] = useState('');
+  const [includeInactive, setIncludeInactive] = useState(false);
   const [minAverageTurnover, setMinAverageTurnover] = useState<number | null>(null);
   /** What was asked when the engine refused, so that its reasons go once that is changed. */
   const [refusedInput, setRefusedInput] = useState('');
@@ -113,8 +114,13 @@ export function BacktesterWindow() {
       };
     }
     const parsedSeries = allSeries ? null : parseSeriesInput(seriesText);
-    return { kind: 'exchange', exchange, seriesIn: parsedSeries && parsedSeries.length > 0 ? parsedSeries : null };
-  }, [scopeKind, target, watchlists, selectedWatchlistIds, exchange, allSeries, seriesText]);
+    return {
+      kind: 'exchange',
+      exchange,
+      seriesIn: parsedSeries && parsedSeries.length > 0 ? parsedSeries : null,
+      includeInactive,
+    };
+  }, [scopeKind, target, watchlists, selectedWatchlistIds, exchange, allSeries, seriesText, includeInactive]);
 
   const rules = useMemo(
     () => ownIntradayRules(signalRules, openChartIndicators({ chartTabs, activeChartTabId }), 'The Backtester'),
@@ -248,6 +254,7 @@ export function BacktesterWindow() {
             exchange={exchange}
             allSeries={allSeries}
             seriesText={seriesText}
+            includeInactive={includeInactive}
             minAverageTurnover={minAverageTurnover}
             dates={dates}
             refusals={refusals}
@@ -259,6 +266,7 @@ export function BacktesterWindow() {
             onExchange={selectExchange}
             onAllSeries={setAllSeries}
             onSeriesText={setSeriesText}
+            onIncludeInactive={setIncludeInactive}
             onMinAverageTurnover={setMinAverageTurnover}
             onDates={(patch) => setDates((current) => ({ ...current, ...patch }))}
             onRun={() => void runNow()}
@@ -483,6 +491,7 @@ interface RunSectionProps {
   exchange: string;
   allSeries: boolean;
   seriesText: string;
+  includeInactive: boolean;
   minAverageTurnover: number | null;
   dates: { fromDate: string; toDate: string };
   refusals: readonly BacktestRefusal[];
@@ -494,6 +503,7 @@ interface RunSectionProps {
   onExchange: (exchange: string) => void;
   onAllSeries: (all: boolean) => void;
   onSeriesText: (text: string) => void;
+  onIncludeInactive: (include: boolean) => void;
   onMinAverageTurnover: (value: number | null) => void;
   onDates: (patch: Partial<{ fromDate: string; toDate: string }>) => void;
   onRun: () => void;
@@ -504,9 +514,9 @@ interface RunSectionProps {
 const FIELDS_WITH_REASONS = ['entry', 'exit', 'rules', 'fromDate', 'toDate', 'filters', 'universe'];
 
 export function RunSection({
-  scope, target, watchlists, selectedWatchlistIds, exchanges, exchange, allSeries, seriesText,
+  scope, target, watchlists, selectedWatchlistIds, exchanges, exchange, allSeries, seriesText, includeInactive,
   minAverageTurnover, dates, refusals, running, cancelling, canRun,
-  onScopeKind, onToggleWatchlist, onExchange, onAllSeries, onSeriesText, onMinAverageTurnover, onDates, onRun, onCancel,
+  onScopeKind, onToggleWatchlist, onExchange, onAllSeries, onSeriesText, onIncludeInactive, onMinAverageTurnover, onDates, onRun, onCancel,
 }: RunSectionProps) {
   const others = refusals.filter(({ field }) => !FIELDS_WITH_REASONS.some((own) => isField(field, own)));
   return (
@@ -566,6 +576,10 @@ export function RunSection({
               <input style={inputStyle} value={seriesText} onChange={(event) => onSeriesText(event.target.value)} placeholder="EQ, BE, BZ, SM, ST, SZ" />
             </Field>
           ) : null}
+          <label style={checkboxRowStyle}>
+            <input type="checkbox" checked={includeInactive} onChange={(event) => onIncludeInactive(event.target.checked)} />
+            <span>Include stopped shares</span>
+          </label>
         </>
       ) : null}
       <NumberField

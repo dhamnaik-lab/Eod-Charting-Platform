@@ -9,8 +9,8 @@ Plan: [2026-12-27_IST_BACKTESTER_REMAINING_PHASES_PLAN.md](../plans/2026-12-27_I
 | --- | --- | --- | --- | --- | --- |
 | B3 | done | `5f3cad1e` | `pre_opencode_changes_20261227_034049_backtester_b3_lists_baselines` | Rust `backtester::` 79 passed (1 ignored); NSE timing benchmark PASS (54.8s, 210.8 MiB peak WS); `rustfmt --check` PASS; `typecheck:renderer` PASS; Vitest backtester/window/bridge 137/137 PASS | None |
 | B4 | done | `c75e96f5` | `pre_opencode_changes_20261227_035948_backtester_b4_patterns`, `pre_opencode_changes_20261227_040004_backtester_b4_parity` | Rust `backtester::` 81 passed (2 ignored); B4 timing benchmark PASS (1 sym 3.34s, 100 sym 52.16s); `rustfmt --check` PASS; `typecheck:renderer` PASS; Vitest 143/143 PASS | None |
-| B7 | done | (this commit) | `pre_opencode_changes_20261227_041141_backtester_b7_formulas_indicators` | Rust `backtester::` 82 passed (2 ignored); Rust `native_scanner::` 179 passed (1 ignored); `rustfmt --check` PASS; `typecheck:renderer` PASS; Vitest backtester/window/bridge/parity 151/151 PASS; Vitest `src/features/scanner` 443/443 PASS | None |
-| B8 | not started | | | | |
+| B7 | done | `febb0fc8` | `pre_opencode_changes_20261227_041141_backtester_b7_formulas_indicators` | Rust `backtester::` 82 passed (2 ignored); Rust `native_scanner::` 179 passed (1 ignored); `rustfmt --check` PASS; `typecheck:renderer` PASS; Vitest backtester/window/bridge/parity 151/151 PASS; Vitest `src/features/scanner` 443/443 PASS | None |
+| B8 | done | (this commit) | `pre_opencode_changes_20261227_043041_backtester_b8_stopped_history` | Rust `backtester::` 85 passed (2 ignored); `rustfmt --check` PASS; `typecheck:renderer` PASS; Vitest backtester/window/bridge 148/148 PASS | None |
 | B9 | not started | | | | |
 | B5 | not started | | | | |
 | B6 | not started | | | | |
@@ -62,3 +62,15 @@ Plan: [2026-12-27_IST_BACKTESTER_REMAINING_PHASES_PLAN.md](../plans/2026-12-27_I
   - `src-tauri-shell/src/backtester/tests/admission.rs`: kept Scanner's `IndicatorNameV1::Atr` refusal while verifying `ChartIndicator` B7 nodes are admitted via `parse_backtester_expression_request`.
   - `src/features/backtester/__tests__/strategyRequest.test.ts`: updated formula tests because `and`/`or` and B7 functions/indicators are now accepted in backtest formulas while lookahead indicators and unknown functions remain refused.
 - **Self-review checks:** Every new indicator and function is compared numerically bar-by-bar (not only boolean match); no lookahead function or zero/negative offset can pass; Scanner language and all 179 Rust + 443 TypeScript Scanner tests are unchanged.
+
+## Phase B8 — Symbols that stopped trading, and full history
+
+- **Built:**
+  - `src-tauri-shell/src/database/eod_data/backtest_facts.rs` & `database.rs`: added `read_exchange_last_trade_date` (`MAX(last_trade_date)` from `adjusted_eod_sync_state` capped at `to_date`) and `resolve_backtest_universe_with_inactive` (Backtester's own query leaving `universe.rs` untouched: excludes `lifecycle_status = 'OLD_SYMBOL'`, resolves canonical `current_symbol` via `resolve_instrument_context` so renamed companies count once, and counts inactive symbols skipped when `series_in` is chosen because they have no stored series).
+  - `src-tauri-shell/src/backtester/run.rs`, `contract.rs`, `admission.rs`, `job.rs`, `ipc.rs`: added `BacktestUniverseV1::include_inactive` (default off), `ExitReasonV1::StoppedTrading` (`stopped-trading`), `read_full_history` paging in `MAX_WINDOW_BARS` (5,000) slices up to `MAX_FULL_HISTORY_BARS = 20_000` with exact shared overlap-bar verification for both adjusted and raw prices (leaving `MAX_WINDOW_BARS`, existing readers, and `simulator.rs` untouched), 90-calendar-day stopped-trading detection capped at `to_date`, `stopped_trading_trades` / `stopped_trading_profit` / `total_profit_if_stopped_worthless` on `BacktestCompleteEventV1`, and `inactive_without_series_skipped`.
+  - Frontend: updated `backtesterContract.ts`, `runScope.ts` (`EXCHANGE_STOPPED_INCLUDED_WARNING`), `strategyRequest.ts`, `formatBacktest.ts`, `BacktesterWindow.tsx` ("Include stopped shares" checkbox on exchange scope), and `BacktesterResults.tsx` (20,000-bar cut copy, stopped-trading summary + worthless-shares profit + warning, inactive-without-series count).
+- **Tests changed to match B8 behaviour:**
+  - `src-tauri-shell/src/backtester/tests/run.rs`: updated `a_symbol_with_more_than_5000_bars_is_marked_as_cut` -> `a_symbol_with_more_than_20000_bars_is_marked_as_cut` because B8 raises the per-symbol history limit from 5,000 to 20,000 bars.
+  - `src-tauri-shell/src/backtester/tests/job.rs` & `tests/database.rs`: updated `resolve_universe_targets` callers for the added `skipped` count and added `stoppedTrading` / B8 complete-event field assertions.
+  - `src/components/__tests__/BacktesterWindow.test.tsx`: updated expected cut copy from 5,000 to 20,000 bars and updated mock fixtures for B8 fields.
+- **Self-review checks:** Stopped symbols are recognized strictly from dates up to `to_date`; renamed companies (`OLD_SYMBOL` or inactive predecessor) resolve to one current symbol with combined history; `simulator.rs` and `universe.rs` were not modified.

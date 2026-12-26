@@ -87,8 +87,16 @@ export const BacktesterResults = memo(function BacktesterResults({
       {complete.builtSymbolsExcluded > 0 ? (
         <div style={noteStyle}>{`Symbols on built bars left out of the run's figures and baselines: ${countText(complete.builtSymbolsExcluded)}.`}</div>
       ) : null}
+      {complete.inactiveWithoutSeriesSkipped > 0 ? (
+        <div style={noteStyle}>{`Inactive symbols left out for having no series: ${countText(complete.inactiveWithoutSeriesSkipped)}.`}</div>
+      ) : null}
+      {complete.stoppedTradingTrades > 0 ? (
+        <div style={warningStyle} data-testid="backtest-stopped-trading-note">
+          {`Trades that ended because the share stopped trading: ${countText(complete.stoppedTradingTrades)} (profit at last close: ${moneyText(complete.stoppedTradingProfit)}; total profit if those shares became worthless: ${moneyText(complete.totalProfitIfStoppedWorthless ?? null)}). A share that stopped trading can often not be sold at its last price.`}
+        </div>
+      ) : null}
       {complete.cutSymbols > 0 ? (
-        <div style={noteStyle}>{`Only the latest 5,000 daily bars were read. Symbols with older bars: ${countText(complete.cutSymbols)}.`}</div>
+        <div style={noteStyle}>{`Only the latest 20,000 daily bars were read. Symbols with older bars: ${countText(complete.cutSymbols)}.`}</div>
       ) : null}
       {complete.calculatedSymbols > 0 ? (
         <div style={noteStyle}>{`Adjusted price file missing or out of date, so the same prices were calculated from the raw file. Symbols: ${countText(complete.calculatedSymbols)}.`}</div>
@@ -113,7 +121,7 @@ export const BacktesterResults = memo(function BacktesterResults({
             <option value="tested">Tested</option>
             <option value="notTested">Not tested</option>
             <option value="builtBars">Built bars</option>
-            <option value="cut">Cut at 5,000 bars</option>
+            <option value="cut">Cut at 20,000 bars</option>
             <option value="calculated">Calculated from raw</option>
           </select>
           <select
@@ -174,6 +182,7 @@ export const BacktesterResults = memo(function BacktesterResults({
                     symbol.status === 'refused' ? 'Not tested.' : '',
                     symbol.message ?? '',
                     symbol.builtBars ? 'Daily bars built from intraday data, not adjusted.' : '',
+                    symbol.stoppedTrading ? 'Stopped trading.' : '',
                     symbol.cut ? 'Has older bars than were read.' : '',
                   ].filter(Boolean).join(' ')}
                 </td>

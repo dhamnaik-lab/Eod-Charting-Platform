@@ -672,8 +672,10 @@ fn exchange_universe_over_5000_symbols_runs_and_empty_exchange_is_refused() {
     let mut req_val = request(&[]);
     req_val["universe"] = json!({ "exchange": "BIGEX", "seriesIn": ["EQ"] });
     let mut req = admitted(req_val);
-    let targets = resolve_universe_targets(&conn, req.universe.as_ref().unwrap()).unwrap();
+    let (targets, skipped) =
+        resolve_universe_targets(&conn, req.universe.as_ref().unwrap()).unwrap();
     assert_eq!(targets.len(), 5_005);
+    assert_eq!(skipped, 0);
     req.targets = targets;
 
     let mut source = MadeUp::default();
@@ -926,6 +928,9 @@ fn the_answers_are_written_as_the_window_reads_them() {
         "builtSymbolsExcluded",
         "symbolsWithoutBars",
         "cutSymbols",
+        "inactiveWithoutSeriesSkipped",
+        "stoppedTradingTrades",
+        "stoppedTradingProfit",
         "tradeCount",
         "keptTrades",
         "tradesCut",
@@ -938,6 +943,7 @@ fn the_answers_are_written_as_the_window_reads_them() {
     }
     let sym = sym_page["symbols"][0].as_object().unwrap();
     assert!(sym.contains_key("entriesUnderTurnover"));
+    assert!(sym.contains_key("stoppedTrading"));
     let page = serde_json::to_value(desk.page(None, 0, 1)).unwrap();
     let row = page["trades"][0].as_object().unwrap();
     for field in [

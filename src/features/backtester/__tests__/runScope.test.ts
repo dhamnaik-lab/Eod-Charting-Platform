@@ -3,6 +3,7 @@ import {
   defaultSeriesForExchange,
   describeScope,
   EXCHANGE_SERIES_WARNING,
+  EXCHANGE_STOPPED_INCLUDED_WARNING,
   EXCHANGE_STOPPED_WARNING,
   LIST_STUDY_WARNING,
   parseSeriesInput,
@@ -72,12 +73,19 @@ describe('scope warnings and descriptions (plan section 4.5)', () => {
       EXCHANGE_STOPPED_WARNING,
       EXCHANGE_SERIES_WARNING,
     ]);
+
+    expect(scopeWarnings({ kind: 'exchange', exchange: 'NSE', seriesIn: ['EQ'], includeInactive: true })).toEqual([
+      LIST_STUDY_WARNING,
+      EXCHANGE_STOPPED_INCLUDED_WARNING,
+      EXCHANGE_SERIES_WARNING,
+    ]);
   });
 
   it('describes each scope cleanly', () => {
     expect(describeScope({ kind: 'chart', target: { exchange: 'NSE', symbol: 'TCS' } })).toBe('NSE:TCS');
     expect(describeScope({ kind: 'watchlists', watchlistIds: [1], watchlistNames: ['Core', 'Mid'], targets: [] })).toBe('watchlists (Core, Mid)');
     expect(describeScope({ kind: 'exchange', exchange: 'NSE', seriesIn: ['EQ', 'BE'] })).toBe('NSE (EQ, BE)');
+    expect(describeScope({ kind: 'exchange', exchange: 'NSE', seriesIn: ['EQ'], includeInactive: true })).toBe('NSE (EQ, including stopped)');
     expect(describeScope({ kind: 'exchange', exchange: 'BSE', seriesIn: null })).toBe('BSE (all series)');
   });
 });
