@@ -1307,12 +1307,12 @@ export function ChartCanvas({
     engineRef.current?.setCompareOverlays(compareOverlays);
   }, [compareOverlays]);
 
+  // These two are the same for every tab, so a new engine (another tab, a restored workspace) must be told them again.
   useEffect(() => {
-    const engine = engineRef.current;
-    if (!engine) return;
-    engine.setVolumeProfileConfig({ enabled: volumeProfileEnabled, bucketCount: 24, alignment: 'right' });
-    engine.setSignalRules(signalRules);
-  }, [volumeProfileEnabled, signalRules]);
+    if (!displayEngine) return;
+    displayEngine.setVolumeProfileConfig({ enabled: volumeProfileEnabled, bucketCount: 24, alignment: 'right' });
+    displayEngine.setSignalRules(signalRules);
+  }, [displayEngine, volumeProfileEnabled, signalRules]);
 
   // Gann Price-Time overlay — registered as a canvas callback on the engine
   useEffect(() => {
@@ -1433,9 +1433,10 @@ export function ChartCanvas({
     engineRef.current?.setViewport(viewport);
   }, [viewport.startIndex, viewport.endIndex]);
 
+  // Also for each new engine: the crosshair stays chosen when the tab changes.
   useEffect(() => {
-    engineRef.current?.setDrawingTool(activeDrawingTool);
-  }, [activeDrawingTool]);
+    displayEngine?.setDrawingTool(activeDrawingTool);
+  }, [displayEngine, activeDrawingTool]);
 
   useEffect(() => {
     engineRef.current?.setSelectedDrawingId(selectedDrawingId);
