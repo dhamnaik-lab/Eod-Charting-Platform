@@ -1,6 +1,6 @@
 # A time frame works only when the symbol has the data (UX-26) — 26 December 2026 IST
 
-On the branch `claude/time-frame-by-symbol-ux-26`, in one draft pull request. Not merged and not built when this was written. TypeScript only; no Rust was changed.
+On the branch `claude/time-frame-by-symbol-ux-26`, in one draft pull request. Not merged and not built when this was written. TypeScript only; no Rust was changed. On 27 December 2026 it was joined with several charts in one tab; see the section on that below.
 
 **The branch stands on the small fixes.** It was started from `claude/small-fixes-ux-21-24` at `a673d744` (UX-21 to UX-24, [change record](2026-12-26_IST_SMALL_FIXES_UX_21_TO_24.md)), because it takes a button of UX-23 away again. The small fixes are merged first.
 
@@ -38,6 +38,18 @@ This is so for a symbol picked from the watchlist or the Symbols panel, a scanne
 ### The chart no longer asks for data
 
 The notice on an empty intraday chart has no "Import data" button any more, and the "Show daily chart" button of UX-23 is taken away again. That screen is no longer reached for a symbol without data. The line in the time frame menu, "ABC has no intraday data. Import data", stays, because it explains the dimmed entries.
+
+## Joined with several charts in one tab (27 December 2026)
+
+The branch was joined with `main @ a7f4804d`, which holds the tabs with several charts (UX-25 to UX-28). Three things are new where the two meet:
+
+- **The Time frame link.** A click asks for the data of the selected chart, and of each linked chart. When the selected chart lacks the data, nothing in the tab changes. When it has the data, the linked charts that have it follow, and a chart whose own symbol lacks it keeps its time frame.
+- **"1m, 5m, 15m, 1h" in the menu beside +.** For a symbol without minute data no tab is opened, because all four charts would be daily ones. A message says why. This replaces check 9 of the [record of step 3](2026-12-26_IST_MULTI_CHART_STEP3_LINKS_UX_27.md).
+- **One message for a tab.** When charts of a tab with several charts go back to Daily, for example a watchlist opened as one tab on 5m, one message says so for all of them, and not one for each.
+
+The Intraday Arrangement still opens for a symbol without minute data, and its charts go to Daily.
+
+Checks on the owner's PC: renderer typecheck PASS; whole renderer suite PASS, 526 files and 5,012 tests, 1 skipped, run in two halves. Five tests are new. One test of step 3 was changed, because it asked for the "Show daily chart" button. Not run: the application, and Rust, which the join does not change.
 
 ## Not changed
 
@@ -87,3 +99,6 @@ In the worktree, `backups/`: `pre_opencode_changes_20261226_201501_ux26_time_fra
 5. On a symbol with ticks: every time frame works.
 6. On a 5m chart, pick a symbol without intraday data from the watchlist: the chart shows it on Daily, and a message says why.
 7. Start a replay or feed and open its chart from the Live window before the first save: the chart waits and fills, and does not jump to Daily.
+8. In a tab with several symbols, switch the Time frame link on, select a chart with minute data and click 5m: the charts with minute data change, the others stay. Select a chart without minute data and click 5m: nothing changes.
+9. In a database with daily data only, choose "1m, 5m, 15m, 1h" beside +: no tab opens, and a message says why.
+10. On a 5m chart, open a watchlist without minute data as one tab: every chart is daily, and one message says so.

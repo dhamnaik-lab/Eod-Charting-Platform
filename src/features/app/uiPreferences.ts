@@ -19,7 +19,7 @@ import {
 } from '@/features/watchlists/watchlistRowVisuals';
 import {
   DEFAULT_TILE_PRESET,
-  normalizeTilePreset,
+  normalizeTilePresetBeforeTabs,
   type ChartTilePreset,
 } from '@/features/charts/chartLayoutPresets';
 import { DEFAULT_UI_DENSITY, normalizeUiDensity, type UiDensity } from '@/features/app/uiDensity';
@@ -45,9 +45,12 @@ export interface UiPreferences {
   onboardingCompletedSteps: OnboardingStepId[];
   /** D3: What's new release id the user last closed; empty means never seen. */
   whatsNewLastSeenVersion: string;
-  /** "Sync crosshairs across charts" in the chart settings menu. */
+  /**
+   * The app-wide "Sync crosshairs across charts" of before UX-27. Each tab has its own crosshair
+   * link now; this is read only for a tab saved without links, which takes it once.
+   */
   crosshairSync: boolean;
-  /** "Link symbol across grid" in the chart settings menu. */
+  /** The app-wide "Link symbol across grid" of before UX-27. Read as `crosshairSync` is. */
   symbolLink: boolean;
 }
 
@@ -71,7 +74,8 @@ export function readUiPreferencesFromConfigurations(
   return {
     watchlistDensity: normalizeWatchlistDensity(bag.watchlistDensity),
     crosshairDataPanel: bag.crosshairDataPanel === true,
-    tilePreset: normalizeTilePreset(bag.tilePreset),
+    // The grid chosen before the tabs: one of the five grids of that time.
+    tilePreset: normalizeTilePresetBeforeTabs(bag.tilePreset),
     uiDensity: normalizeUiDensity(bag.uiDensity),
     onboardingDismissed: bag.onboardingDismissed === true,
     onboardingCompletedSteps: normalizeOnboardingCompletedSteps(bag.onboardingCompletedSteps),

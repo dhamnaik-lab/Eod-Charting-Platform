@@ -27,7 +27,7 @@ import type {
   ToastMessage,
 } from '@/store/chartStoreTypes';
 import type { ChartCompareOverlay, Viewport } from '@/engine/types';
-import { getUiPreferences } from '@/features/app/uiPreferences';
+import { linkedChartIds } from '@/features/workspace/chartGroups';
 import { beginChartRequest } from '@/features/charts/chartLoadGuard';
 
 type StoreStateUpdate =
@@ -214,13 +214,15 @@ export function createChartInstrumentCompareController(
     const includeDividendAdjustments = deps.getState().includeDividendAdjustments;
     const includeRightsAdjustments = deps.getState().includeRightsAdjustments;
     const databasePath = deps.getState().snapshot?.activeDatabasePath ?? null;
-    const symbolLinkEnabled = getUiPreferences().symbolLink;
 
     // Snapshot viewport for every tab BEFORE buildInstrumentLoadStartTab zeroes it
     // for new instruments. This is the viewport we want to restore after load.
     const preLoadState = deps.getState();
+    // UX-27: with the symbol link of the tab on, every chart of the tab shows the symbol, and no
+    // chart of another tab. Before, an app-wide switch changed every open chart.
+    const linked = new Set(linkedChartIds(preLoadState.chartGroups, preLoadState.activeChartTabId, 'symbol'));
     const targetIds = preLoadState.chartTabs
-      .filter((tab) => tab.id === preLoadState.activeChartTabId || symbolLinkEnabled)
+      .filter((tab) => linked.has(tab.id))
       .map((tab) => tab.id);
     const request = beginChartRequest(deps.instrumentDataCache, targetIds);
     const canApply = (state: ChartStoreState, tab: ChartTabState) => {

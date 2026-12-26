@@ -16,7 +16,7 @@ import {
   resolveSelectedWatchlistId,
 } from '@/features/watchlists/watchlistOrchestrationService';
 import { getUiStoreState, useUiStore } from '@/store/uiStore';
-import { getVisibleTileTabs } from '@/features/charts/chartAutoTileLayout';
+import { chartsOnScreen } from '@/features/workspace/chartGroups';
 
 type StoreStateUpdate =
   | Partial<ChartStoreState>
@@ -52,17 +52,11 @@ function emptySnapshot(): AppSnapshot {
   };
 }
 
-export function getVisibleHydratableChartTabIds(state: ChartStoreState): string[] {
-  let visibleTabs: ChartStoreState['chartTabs'];
-  if (state.maximizedChartTabId) {
-    const maximizedTab = state.chartTabs.find((tab) => tab.id === state.maximizedChartTabId);
-    visibleTabs = maximizedTab ? [maximizedTab] : [];
-  } else if (state.workspaceLayoutMode === 'single') {
-    const activeTab = getMenuActiveChartTab(state);
-    visibleTabs = activeTab ? [activeTab] : [];
-  } else {
-    visibleTabs = getVisibleTileTabs(state.chartTabs, state.activeChartTabId);
-  }
+/** UX-26: the charts on screen, those of the active tab or the maximized one, that have a symbol. */
+export function getVisibleHydratableChartTabIds(
+  state: ChartStoreState,
+): string[] {
+  const visibleTabs = chartsOnScreen(state);
 
   const seen = new Set<string>();
   const tabIds: string[] = [];

@@ -1,15 +1,27 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useChartStore } from '@/store/chartStore';
 import { clampChartTabContextMenuPosition } from '@/features/charts/chartTabContextMenuLayout';
+import { TIME_FRAME_TAB, buildArrangementCharts } from '@/features/charts/chartArrangement';
 import type { ChartTimeframe } from '@/engine/types';
 import {
   chartTabTimeframeLabel,
+  chartTimeframeAvailability,
   chartTimeframeTooltip,
   normalizeChartTimeframe,
 } from '@/features/charts/chartTimeFrameMenu';
+import { readFinestStoredTimeFrame } from '@/features/charts/timeframeGate';
+import { getDesktopApi } from '@/platform';
 import { moveRovingFocus, nextRovingIndex } from '@/features/app/rovingFocus';
 import { reopenClosedTab } from '@/features/app/useReopenClosedTabShortcut';
 import { useClosedChartTabsStore } from '@/features/charts/closedChartTabs';
+import { chartGroupHasRoom } from '@/features/workspace/chartGroupActions';
+import {
+  TAB_FULL_MESSAGE,
+  chartGroupAutoName,
+  findChartGroup,
+  repairChartGroups,
+  type ChartGroupState,
+} from '@/features/workspace/chartGroups';
 import { getUiStoreState } from '@/store/uiStore';
 
 export function formatChartTabTooltip(tab: {
@@ -115,15 +127,57 @@ export function newChartTabAction(
   return tab && (tab.instrument ?? tab.requestedInstrument) ? 'copy' : 'blank';
 }
 
+/** UX-26: what a tab shows in the row. One chart shows as it always did; several show a name and no time frame. */
+export interface ChartTabRowEntry {
+  label: string;
+  /** The time frame of a tab of one chart, or null. */
+  timeframeLabel: string | null;
+  tooltip: string;
+}
+
+type RowChart = { title: string; instrument?: { symbol: string; exchange: string } | null; timeframe?: ChartTimeframe | string };
+
+/**
+ * UX-26: the name of a tab. One chart: as before. Several: "NIFTY · 4 charts", with the symbol of
+ * the first chart. A name the person gave wins over both.
+ */
+export function describeChartTabRowEntry(
+  group: Pick<ChartGroupState, 'title' | 'chartIds'>,
+  charts: readonly RowChart[],
+  allSingleTitles: readonly string[],
+): ChartTabRowEntry {
+  const first = charts[0];
+  if (!first) return { label: group.title ?? 'Chart', timeframeLabel: null, tooltip: group.title ?? 'Chart' };
+  if (charts.length === 1) {
+    const timeframeLabel = chartTabTimeframeLabel(first as Parameters<typeof chartTabTimeframeLabel>[0]) || null;
+    const tooltip = formatChartTabTooltip(first);
+    return {
+      label: group.title ?? formatCompactTabLabel(first.title, allSingleTitles),
+      timeframeLabel,
+      tooltip: group.title ? `${group.title}: ${tooltip}` : tooltip,
+    };
+  }
+  const label = group.title ?? chartGroupAutoName(group, first) ?? first.title;
+  return { label, timeframeLabel: null, tooltip: `${label}: ${charts.map(formatChartTabTooltip).join(', ')}` };
+}
+
 interface TabContextMenuState {
-  tabId: string;
+  /** The id of the tab, which is a group of charts. */
+  groupId: string;
   x: number;
   y: number;
 }
 
 export function ChartTabs() {
   const chartTabs = useChartStore((state) => state.chartTabs);
+  // UX-26: the row shows one entry for each tab. A tab is a group of one or more charts.
+  const storedChartGroups = useChartStore((state) => state.chartGroups);
   const activeChartTabId = useChartStore((state) => state.activeChartTabId);
+  // The store always has the tabs. Without them, each chart shows as a tab of its own.
+  const chartGroups = useMemo(
+    () => storedChartGroups ?? repairChartGroups({ chartTabs, chartGroups: null, activeChartTabId }).chartGroups,
+    [storedChartGroups, chartTabs, activeChartTabId],
+  );
   const activateChartTab = useChartStore((state) => state.activateChartTab);
   const closeChartTab = useChartStore((state) => state.closeChartTab);
   const closeOtherChartTabs = useChartStore((state) => state.closeOtherChartTabs);
@@ -131,11 +185,27 @@ export function ChartTabs() {
   const resetChartTab = useChartStore((state) => state.resetChartTab);
   const createChartTab = useChartStore((state) => state.createChartTab);
   const duplicateChartTab = useChartStore((state) => state.duplicateChartTab);
+  const duplicateChartGroup = useChartStore((state) => state.duplicateChartGroup);
+  const openChartGroup = useChartStore((state) => state.openChartGroup);
+  const addChartToGroup = useChartStore((state) => state.addChartToGroup);
+  const renameChartGroup = useChartStore((state) => state.renameChartGroup);
   const moveChartTab = useChartStore((state) => state.moveChartTab);
   const [draggedTabId, setDraggedTabId] = useState<string | null>(null);
   const stopTabDrag = useRef<(() => void) | null>(null);
   useEffect(() => () => stopTabDrag.current?.(), []);
-  const canCloseChartTab = chartTabs.length > 1;
+  const canCloseChartTab = chartGroups.length > 1;
+  const activeGroupId = findChartGroup(chartGroups, activeChartTabId)?.id ?? chartGroups[0]?.id ?? null;
+  const chartById = new Map(chartTabs.map((tab) => [tab.id, tab]));
+  const chartsOfGroup = (group: ChartGroupState) => group.chartIds.flatMap((id) => chartById.get(id) ?? []);
+  const singleTitles = chartGroups.flatMap((group) => (group.chartIds.length === 1 ? chartsOfGroup(group).map((tab) => tab.title) : []));
+  const rowEntries = new Map(chartGroups.map((group) => [group.id, describeChartTabRowEntry(group, chartsOfGroup(group), singleTitles)]));
+  // The name of a tab while it is typed, after a double click or "Rename tab".
+  const [renaming, setRenaming] = useState<{ groupId: string; value: string } | null>(null);
+  const commitRename = () => {
+    if (renaming) renameChartGroup(renaming.groupId, renaming.value);
+    setRenaming(null);
+  };
+  const startRename = (group: ChartGroupState) => setRenaming({ groupId: group.id, value: group.title ?? '' });
   const [contextMenu, setContextMenu] = useState<TabContextMenuState | null>(null);
   const canReopenClosedTab = useClosedChartTabsStore((state) => state.entries.length > 0);
   const activeTab = chartTabs.find((tab) => tab.id === activeChartTabId);
@@ -145,7 +215,9 @@ export function ChartTabs() {
   const newTabMenuRef = useRef<HTMLDivElement | null>(null);
   const tabListRef = useRef<HTMLDivElement | null>(null);
   const [scrollState, setScrollState] = useState<ChartTabScrollState>(EMPTY_CHART_TAB_SCROLL_STATE);
-  const tabsScrollSignature = chartTabs.map((tab) => `${tab.id}:${tab.title}:${tab.timeframe}`).join('|');
+  const tabsScrollSignature = chartGroups
+    .map((group) => `${group.id}:${rowEntries.get(group.id)?.label}:${rowEntries.get(group.id)?.timeframeLabel}`)
+    .join('|');
 
   const updateScrollState = useCallback(() => {
     const element = tabListRef.current;
@@ -202,7 +274,7 @@ export function ChartTabs() {
         cancelAnimationFrame(frame);
       }
     };
-  }, [activeChartTabId, tabsScrollSignature, updateScrollState]);
+  }, [activeGroupId, tabsScrollSignature, updateScrollState]);
 
   const scrollTabsBy = (direction: -1 | 1) => {
     const element = tabListRef.current;
@@ -282,29 +354,50 @@ export function ChartTabs() {
     setNewTabMenu(clampChartTabContextMenuPosition(rect?.left ?? 0, rect?.bottom ?? 0, window.innerWidth, window.innerHeight));
   };
 
-  const newTabMenuItems: Array<{ label: string; disabled?: boolean; separatorBefore?: boolean; run: () => void }> = [
+  // UX-27: the selected symbol on four time frames, in one new tab.
+  const openTimeFrameTab = async () => {
+    // UX-26: a symbol without minute data would only give four daily charts, so no tab is opened.
+    const instrument = activeTab?.instrument;
+    if (!instrument) return;
+    const finest = await readFinestStoredTimeFrame(getDesktopApi(), instrument);
+    const { reason } = chartTimeframeAvailability(TIME_FRAME_TAB.timeframes[0]!, finest, instrument.symbol);
+    if (reason) {
+      useChartStore.getState().addToast(`${reason}.`, 'info', 'Time frame');
+      return;
+    }
+    const charts = buildArrangementCharts(activeTab, TIME_FRAME_TAB.timeframes);
+    if (charts) openChartGroup({ charts, grid: TIME_FRAME_TAB.grid, links: TIME_FRAME_TAB.links });
+  };
+
+  const newTabMenuItems: Array<{ label: string; title?: string; disabled?: boolean; separatorBefore?: boolean; run: () => void }> = [
     { label: 'Same Chart', disabled: !canCopyActiveTab, run: addSameOrBlankTab },
     { label: 'Blank Chart', run: () => createChartTab() },
+    {
+      label: TIME_FRAME_TAB.label,
+      title: activeTab?.instrument ? TIME_FRAME_TAB.description : 'Open a symbol first',
+      disabled: !activeTab?.instrument,
+      run: () => void openTimeFrameTab(),
+    },
     { label: 'Reopen Closed Tab', disabled: !canReopenClosedTab, run: reopenClosedTab },
     { label: 'Scanner', separatorBefore: true, run: () => getUiStoreState().openScannerWindow() },
     { label: 'Backtester', run: () => getUiStoreState().openBacktesterWindow() },
   ];
 
   // Pointer events, because the window of the desktop app can take HTML drags for itself.
-  const startTabDrag = (tabId: string, startX: number) => {
+  const startTabDrag = (groupId: string, chartId: string, startX: number) => {
     stopTabDrag.current?.();
     let dragging = false;
     const onMove = (event: PointerEvent) => {
       if (!dragging && Math.abs(event.clientX - startX) < TAB_DRAG_START_PX) return;
       if (!dragging) {
         dragging = true;
-        setDraggedTabId(tabId);
+        setDraggedTabId(groupId);
       }
-      const others = [...(tabListRef.current?.querySelectorAll<HTMLElement>('[data-chart-tab-id]') ?? [])]
-        .filter((element) => element.dataset.chartTabId !== tabId)
+      const others = [...(tabListRef.current?.querySelectorAll<HTMLElement>('[data-chart-group-id]') ?? [])]
+        .filter((element) => element.dataset.chartGroupId !== groupId)
         .map((element) => element.getBoundingClientRect());
-      // Does nothing while the tab is at that place already.
-      moveChartTab(tabId, chartTabDropIndex(others, event.clientX));
+      // The whole tab moves, with every chart in it. Does nothing while the tab is at that place already.
+      moveChartTab(chartId, chartTabDropIndex(others, event.clientX));
     };
     const stop = () => {
       window.removeEventListener('pointermove', onMove);
@@ -321,9 +414,12 @@ export function ChartTabs() {
     window.addEventListener('blur', stop);
   };
 
-  const contextMenuIndex = contextMenu ? chartTabs.findIndex((tab) => tab.id === contextMenu.tabId) : -1;
-  const menuAvailability = contextMenu
-    ? getChartTabContextMenuAvailability(chartTabs, contextMenu.tabId)
+  const contextMenuIndex = contextMenu ? chartGroups.findIndex((group) => group.id === contextMenu.groupId) : -1;
+  const contextMenuGroup = contextMenuIndex >= 0 ? chartGroups[contextMenuIndex]! : null;
+  // The actions of the store take the id of a chart; any chart of the tab stands for the tab.
+  const contextMenuChartId = contextMenuGroup?.activeChartId ?? '';
+  const menuAvailability = contextMenu && contextMenuGroup
+    ? getChartTabContextMenuAvailability(chartGroups, contextMenu.groupId)
     : null;
 
   return (
@@ -357,18 +453,24 @@ export function ChartTabs() {
             }
           }}
         >
-          {chartTabs.map((tab) => (
+          {chartGroups.map((group, groupIndex) => {
+            const entry = rowEntries.get(group.id)!;
+            const isActive = group.id === activeGroupId;
+            const isRenaming = renaming?.groupId === group.id;
+            return (
             <div
-              key={tab.id}
+              key={group.id}
               className="eod-chart-tab"
-              data-chart-tab-id={tab.id}
-              data-active={tab.id === activeChartTabId ? 'true' : undefined}
-              style={tabContainerStyle(tab.id === activeChartTabId, tab.id === draggedTabId)}
-              title={formatChartTabTooltip(tab)}
+              data-chart-group-id={group.id}
+              data-chart-tab-id={group.activeChartId}
+              data-chart-count={group.chartIds.length}
+              data-active={isActive ? 'true' : undefined}
+              style={tabContainerStyle(isActive, group.id === draggedTabId)}
+              title={entry.tooltip}
               onPointerDown={(event) => {
-                if (event.button !== 0 || chartTabs.length < 2) return;
+                if (event.button !== 0 || chartGroups.length < 2 || isRenaming) return;
                 if ((event.target as HTMLElement).closest('.eod-chart-tab-close')) return;
-                startTabDrag(tab.id, event.clientX);
+                startTabDrag(group.id, group.activeChartId, event.clientX);
               }}
               onMouseDown={(event) => {
                 // Without this the middle button starts scrolling.
@@ -377,45 +479,70 @@ export function ChartTabs() {
               onAuxClick={(event) => {
                 if (event.button !== 1 || !canCloseChartTab) return;
                 event.preventDefault();
-                closeChartTab(tab.id);
+                closeChartTab(group.activeChartId);
+              }}
+              onDoubleClick={(event) => {
+                if ((event.target as HTMLElement).closest('.eod-chart-tab-close')) return;
+                startRename(group);
               }}
               onContextMenu={(event) => {
                 event.preventDefault();
-                activateChartTab(tab.id);
+                activateChartTab(group.activeChartId);
                 setContextMenu({
-                  tabId: tab.id,
+                  groupId: group.id,
                   ...clampChartTabContextMenuPosition(event.clientX, event.clientY, window.innerWidth, window.innerHeight),
                 });
               }}
             >
+              {isRenaming ? (
+                <input
+                  autoFocus
+                  aria-label="Tab name"
+                  placeholder={chartGroupAutoName(group, chartsOfGroup(group)[0]) ?? 'Tab name'}
+                  value={renaming.value}
+                  style={renameInputStyle}
+                  onChange={(event) => setRenaming({ groupId: group.id, value: event.target.value })}
+                  onFocus={(event) => event.currentTarget.select()}
+                  onBlur={commitRename}
+                  onPointerDown={(event) => event.stopPropagation()}
+                  onKeyDown={(event) => {
+                    event.stopPropagation();
+                    if (event.key === 'Enter') commitRename();
+                    else if (event.key === 'Escape') setRenaming(null);
+                  }}
+                />
+              ) : (
               <button
               type="button"
               role="tab"
-              aria-selected={tab.id === activeChartTabId}
-              tabIndex={tab.id === activeChartTabId ? 0 : -1}
-              aria-label={formatChartTabTooltip(tab)}
+              aria-selected={isActive}
+              tabIndex={isActive ? 0 : -1}
+              aria-label={entry.tooltip}
               style={{ border: 0, background: 'transparent', padding: 0, minWidth: 0, flex: 1, cursor: 'pointer', display: 'flex', alignItems: 'baseline', gap: 6 }}
-              onClick={() => activateChartTab(tab.id)}
+              onClick={() => activateChartTab(group.activeChartId)}
               onKeyDown={(event) => {
-                const index = chartTabs.findIndex(value => value.id === tab.id);
-                const nextIndex = nextRovingIndex(index, event.key, chartTabs.length, 'horizontal');
+                if (event.key === 'F2') {
+                  event.preventDefault();
+                  startRename(group);
+                  return;
+                }
+                const nextIndex = nextRovingIndex(groupIndex, event.key, chartGroups.length, 'horizontal');
                 if (nextIndex !== null) {
                   event.preventDefault();
                   event.stopPropagation();
-                  activateChartTab(chartTabs[nextIndex].id);
+                  activateChartTab(chartGroups[nextIndex]!.activeChartId);
                   const nextButton = event.currentTarget.closest('[role="tablist"]')?.querySelectorAll<HTMLElement>('[role="tab"]')[nextIndex];
                   nextButton?.focus();
                   nextButton?.scrollIntoView({ inline: 'nearest', block: 'nearest' });
                 }
               }}
             >
-                <span style={tabLabelStyle(tab.id === activeChartTabId)}>
-                  {formatCompactTabLabel(tab.title, chartTabs.map((value) => value.title))}
-                </span>
-                {chartTabTimeframeLabel(tab) ? (
-                  <span data-tab-timeframe style={tabTimeframeStyle}>{chartTabTimeframeLabel(tab)}</span>
+                <span style={tabLabelStyle(isActive)}>{entry.label}</span>
+                {entry.timeframeLabel ? (
+                  <span data-tab-timeframe style={tabTimeframeStyle}>{entry.timeframeLabel}</span>
                 ) : null}
               </button>
+              )}
               {canCloseChartTab ? (
                 <button
                   type="button"
@@ -423,10 +550,10 @@ export function ChartTabs() {
                   style={closeTabButtonStyle}
                   onClick={(event) => {
                     event.stopPropagation();
-                    closeChartTab(tab.id);
+                    closeChartTab(group.activeChartId);
                   }}
-                  title="Close tab"
-                  aria-label={`Close chart tab ${tab.title}`}
+                  title={group.chartIds.length > 1 ? `Close tab (${group.chartIds.length} charts)` : 'Close tab'}
+                  aria-label={`Close chart tab ${group.chartIds.length === 1 && !group.title ? chartsOfGroup(group)[0]?.title ?? entry.label : entry.label}`}
                 >
                   <svg width="10" height="10" viewBox="0 0 10 10" aria-hidden="true" focusable="false">
                     <path d="M2 2l6 6M8 2l-6 6" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" />
@@ -434,7 +561,8 @@ export function ChartTabs() {
                 </button>
               ) : null}
             </div>
-          ))}
+            );
+          })}
         </div>
         {scrollState.hasOverflow ? (
           <button
@@ -499,6 +627,7 @@ export function ChartTabs() {
                 style={contextMenuItemStyle(item.disabled)}
                 role="menuitem"
                 disabled={item.disabled}
+                title={item.title}
                 onClick={() => {
                   setNewTabMenu(null);
                   item.run();
@@ -510,14 +639,15 @@ export function ChartTabs() {
           ))}
         </div>
       ) : null}
-      {contextMenu && menuAvailability ? (
+      {contextMenu && menuAvailability && contextMenuGroup ? (
         <div style={contextMenuStyle(contextMenu.x, contextMenu.y)} role="menu" onMouseDown={(event) => event.stopPropagation()}>
           <button
             type="button"
             style={contextMenuItemStyle(false)}
             role="menuitem"
+            title="Copies the whole tab, with every chart in it"
             onClick={() => {
-              duplicateChartTab(contextMenu.tabId);
+              duplicateChartGroup(contextMenu.groupId);
               setContextMenu(null);
             }}
           >
@@ -525,11 +655,36 @@ export function ChartTabs() {
           </button>
           <button
             type="button"
+            style={contextMenuItemStyle(false)}
+            role="menuitem"
+            title="F2 or a double click. An empty name brings the automatic one back."
+            onClick={() => {
+              startRename(contextMenuGroup);
+              setContextMenu(null);
+            }}
+          >
+            Rename tab
+          </button>
+          <button
+            type="button"
+            style={contextMenuItemStyle(!chartGroupHasRoom(contextMenuGroup))}
+            role="menuitem"
+            disabled={!chartGroupHasRoom(contextMenuGroup)}
+            title={chartGroupHasRoom(contextMenuGroup) ? 'Copies the selected chart into this tab' : TAB_FULL_MESSAGE}
+            onClick={() => {
+              addChartToGroup(contextMenu.groupId);
+              setContextMenu(null);
+            }}
+          >
+            Add chart
+          </button>
+          <button
+            type="button"
             style={contextMenuItemStyle(!menuAvailability.canResetTab)}
             role="menuitem"
             disabled={!menuAvailability.canResetTab}
             onClick={() => {
-              resetChartTab(contextMenu.tabId);
+              resetChartTab(contextMenuChartId);
               setContextMenu(null);
             }}
           >
@@ -550,7 +705,7 @@ export function ChartTabs() {
           </button>
           <div role="separator" style={contextMenuDividerStyle} />
           {([[-1, 'Move tab left'], [1, 'Move tab right']] as const).map(([step, label]) => {
-            const disabled = contextMenuIndex + step < 0 || contextMenuIndex + step >= chartTabs.length;
+            const disabled = contextMenuIndex + step < 0 || contextMenuIndex + step >= chartGroups.length;
             return (
               <button
                 key={label}
@@ -559,7 +714,7 @@ export function ChartTabs() {
                 role="menuitem"
                 disabled={disabled}
                 onClick={() => {
-                  moveChartTab(contextMenu.tabId, contextMenuIndex + step);
+                  moveChartTab(contextMenuChartId, contextMenuIndex + step);
                   setContextMenu(null);
                 }}
               >
@@ -574,7 +729,7 @@ export function ChartTabs() {
             role="menuitem"
             disabled={!menuAvailability.canCloseTab}
             onClick={() => {
-              closeChartTab(contextMenu.tabId);
+              closeChartTab(contextMenuChartId);
               setContextMenu(null);
             }}
           >
@@ -586,7 +741,7 @@ export function ChartTabs() {
             role="menuitem"
             disabled={!menuAvailability.canCloseOtherTabs}
             onClick={() => {
-              closeOtherChartTabs(contextMenu.tabId);
+              closeOtherChartTabs(contextMenuChartId);
               setContextMenu(null);
             }}
           >
@@ -598,7 +753,7 @@ export function ChartTabs() {
             role="menuitem"
             disabled={!menuAvailability.canCloseTabsToRight}
             onClick={() => {
-              closeChartTabsToRight(contextMenu.tabId);
+              closeChartTabsToRight(contextMenuChartId);
               setContextMenu(null);
             }}
           >
@@ -636,7 +791,7 @@ function tabContainerStyle(active: boolean, dragged = false): React.CSSPropertie
     alignItems: 'center',
     gap: 6,
     minWidth: 90,
-    maxWidth: 168,
+    maxWidth: 190,
     height: 'var(--row-h)',
     padding: '0 8px',
     background: active ? 'var(--bg2)' : 'transparent',
@@ -663,6 +818,20 @@ function tabLabelStyle(active: boolean): React.CSSProperties {
     lineHeight: 1.2,
   };
 }
+
+const renameInputStyle: React.CSSProperties = {
+  flex: 1,
+  minWidth: 0,
+  width: '100%',
+  height: 20,
+  padding: '0 4px',
+  border: '1px solid var(--accent)',
+  borderRadius: 3,
+  background: 'var(--control-bg)',
+  color: 'var(--text)',
+  fontSize: 'var(--chrome-font)',
+  outline: 'none',
+};
 
 /** The time frame keeps its place: a long symbol is cut first. */
 const tabTimeframeStyle: React.CSSProperties = {

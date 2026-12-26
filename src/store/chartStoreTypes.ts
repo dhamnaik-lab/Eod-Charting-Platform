@@ -43,6 +43,8 @@ import type {
   WorkspaceTimeframe,
 } from '@/features/workspace/workspacePersistence';
 import type { CustomFormulaIndicatorInput } from '@/modules/formulaEngine/customFormulaEngine';
+import type { ChartTilePreset } from '@/features/charts/chartLayoutPresets';
+import type { ChartGroupGrid, ChartGroupLinkKind, ChartGroupLinks, ChartGroupState } from '@/features/workspace/chartGroups';
 
 export type Timeframe = WorkspaceTimeframe;
 export type LayoutMode = WorkspaceLayoutMode;
@@ -161,9 +163,18 @@ export interface ChartTabState {
 
 export interface ChartStoreState {
   snapshot: AppSnapshot | null;
+  /** Every open chart, in one flat list. The charts of one tab stand next to each other. */
   chartTabs: ChartTabState[];
+  /**
+   * UX-26: the tabs, in the order of the row. Each holds one or more charts and has its own grid.
+   * The store repairs them after each change: every chart is in exactly one tab.
+   */
+  chartGroups: ChartGroupState[];
+  /** The selected chart. The active tab is the tab of this chart. */
   activeChartTabId: string;
+  /** Worked out from the tabs: `tile` while several charts of the active tab are on screen. */
   workspaceLayoutMode: LayoutMode;
+  /** A chart of the active tab that alone fills the screen, or null. */
   maximizedChartTabId: string | null;
   isLoadingBars: boolean;
   adjustedMode: boolean;
@@ -210,15 +221,40 @@ export interface ChartStoreState {
   openDatabaseInteractive: () => Promise<void>;
   activateDatabasePath: (filePath: string) => Promise<void>;
   closeDatabase: () => Promise<void>;
+  /** A new tab with one blank chart. */
   createChartTab: () => void;
+  /** Copies one chart into a new tab. */
   duplicateChartTab: (tabId: string) => void;
+  /** UX-26: copies a whole tab, with new ids for its charts. */
+  duplicateChartGroup: (groupId: string) => void;
+  /** UX-26: "Add chart": copies the selected chart of a tab into the same tab. Nothing at the limit. */
+  addChartToGroup: (groupId: string) => void;
+  /** Puts the tab of a chart at a place in the row of tabs. */
   moveChartTab: (tabId: string, toIndex: number) => void;
-  arrangeCharts: (next: { chartTabs: ChartTabState[]; activeChartTabId: string; layoutMode: 'single' | 'tile' }) => void;
+  /** UX-26: moves a chart one place to the left (-1) or the right (1) in its tab. */
+  moveChartInGroup: (tabId: string, step: -1 | 1) => void;
+  /** UX-26: takes a chart out of its tab into a new tab. */
+  moveChartToNewGroup: (tabId: string) => void;
+  /** UX-26: moves a chart into another tab. Nothing when that tab is full. */
+  moveChartToGroup: (tabId: string, groupId: string) => void;
+  /** UX-26: the grid of a tab. */
+  setChartGroupGrid: (groupId: string, grid: ChartTilePreset) => void;
+  /** UX-26: gives a tab a name of its own. An empty name brings the automatic one back. */
+  renameChartGroup: (groupId: string, title: string) => void;
+  /** UX-27: switches links of a tab on or off: symbol, time frame, crosshair. */
+  setChartGroupLinks: (groupId: string, change: Partial<Record<ChartGroupLinkKind, boolean>>) => void;
+  /** UX-26: opens the given charts as one new tab. */
+  openChartGroup: (next: { charts: ChartTabState[]; grid: ChartGroupGrid; title?: string; links?: ChartGroupLinks }) => void;
+  /** Selects a chart, and with it its tab. */
   activateChartTab: (tabId: string) => void;
   toggleChartMaximize: (tabId: string) => void;
+  /** Closes the whole tab of a chart. */
   closeChartTab: (tabId: string) => void;
+  /** UX-26: closes one chart. The last chart of a tab closes the tab. */
+  closeChart: (tabId: string) => void;
   closeOtherChartTabs: (tabId: string) => void;
   closeChartTabsToRight: (tabId: string) => void;
+  /** Leaves one blank chart in the tab of a chart. */
   resetChartTab: (tabId: string) => void;
   /** UX-21: brings back the tabs closed last, or those of the given entry. */
   reopenClosedChartTab: (entryId?: string) => boolean;
@@ -228,11 +264,15 @@ export interface ChartStoreState {
     options?: { forceReload?: boolean; preserveViewport?: boolean },
   ) => Promise<void>;
   navigateSymbol: (direction: 'next' | 'prev') => void;
-  /** Changes the time frame of the active chart without asking. For the app's own steps. */
-  setTimeframe: (timeframe: Timeframe) => void;
+  /**
+   * Sets the time frame of the selected chart without asking. For the app's own steps. UX-27: of
+   * every chart of its tab when the tab links the time frame, but for those in `keep`.
+   */
+  setTimeframe: (timeframe: Timeframe, keep?: ReadonlySet<string>) => void;
   /**
    * UX-26: the time frame a person chose. It is applied only when the symbol has data fine enough
-   * for it; otherwise nothing happens. Resolves to whether the chart changed.
+   * for it; otherwise nothing happens. Resolves to whether the chart changed. UX-27: a linked chart
+   * of the tab whose own symbol lacks the data keeps its time frame.
    */
   requestTimeframe: (timeframe: Timeframe) => Promise<boolean>;
   /** IEOD-01 I6: loads the newest intraday bars of a tab when it shows an intraday time frame and holds none. */
@@ -243,8 +283,13 @@ export interface ChartStoreState {
   loadOlderIntradayBars: (tabId: string) => Promise<void>;
   /** IEOD-01 I6: drops loaded intraday bars so open intraday charts read again, after an import. */
   reloadIntradayCharts: () => void;
-  /** UX-02: open intraday charts take in the newest bars and keep their place, zoom and older bars. */
+  /**
+   * UX-02: open intraday charts take in the newest bars and keep their place, zoom and older bars.
+   * UX-26: only the charts on screen read now; the others are marked and read when their tab is shown.
+   */
   refreshIntradayCharts: () => void;
+  /** UX-26: reads the newest bars of a chart that was marked while it was not on screen. */
+  refreshMarkedIntradayChart: (tabId: string) => void;
   setChartType: (chartType: ChartType) => void;
   setRenkoBrickSize: (size: number) => void;
   setRenkoSettings: (settings: Partial<RenkoSettings>) => void;

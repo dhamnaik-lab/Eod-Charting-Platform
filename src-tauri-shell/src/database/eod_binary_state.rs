@@ -738,6 +738,32 @@ impl BinaryStateIndex {
         })
     }
 
+    /// UX-22: records what the `.eod` files of these symbols hold now, after a manual import or its
+    /// undo wrote them. Without it the index keeps the last date from before, so the newest day of
+    /// an exchange is not known. A database without an index stays without one. When a file cannot
+    /// be read, the old rows are taken out, so that nothing outdated is told as true.
+    pub fn refresh_written_symbols(
+        database_folder: &Path,
+        exchange: &str,
+        symbols: &[String],
+    ) -> Result<usize, String> {
+        if symbols.is_empty() || !Self::sidecar_path_for(database_folder).is_file() {
+            return Ok(0);
+        }
+        let keys = symbols
+            .iter()
+            .map(|symbol| BinaryStateKey::new(exchange.to_string(), symbol.clone()))
+            .collect::<Vec<_>>();
+        let mut index = Self::open_existing_read_write(database_folder)?;
+        match index.publish_verified_keys(&keys) {
+            Ok(result) => Ok(result.published),
+            Err(error) => {
+                index.remove_keys(&keys)?;
+                Err(error)
+            }
+        }
+    }
+
     pub fn remove_keys(&mut self, keys: &[BinaryStateKey]) -> Result<usize, String> {
         if keys.is_empty() {
             return Ok(0);
@@ -1310,6 +1336,51 @@ mod v16_incremental_publication_tests {
         assert_eq!(state.record_count, 1);
         assert_eq!(state.last_date, Some(20260821));
         assert_eq!(state.state_generation, 1);
+    }
+
+    #[test]
+    fn ux22_written_symbols_are_recorded_again_and_an_unreadable_file_leaves_no_old_row() {
+        let dir = tempdir().unwrap();
+        write_symbol(dir.path(), "AAA", &[20260820]);
+        write_symbol(dir.path(), "BBB", &[20260820]);
+        let refresh = |symbols: &[&str]| {
+            let symbols = symbols
+                .iter()
+                .map(|symbol| symbol.to_string())
+                .collect::<Vec<_>>();
+            BinaryStateIndex::refresh_written_symbols(dir.path(), "NSE", &symbols)
+        };
+        let last_date = |symbol: &str| {
+            BinaryStateIndex::open_existing_read_only(dir.path())
+                .unwrap()
+                .load_verified()
+                .unwrap()
+                .get(&BinaryStateKey::new("NSE", symbol))
+                .and_then(|state| state.last_date)
+        };
+
+        // No index: nothing is made.
+        assert_eq!(refresh(&["AAA"]).unwrap(), 0);
+        assert!(!BinaryStateIndex::sidecar_path_for(dir.path()).exists());
+
+        BinaryStateIndex::open(dir.path())
+            .unwrap()
+            .rebuild()
+            .unwrap();
+        write_symbol(dir.path(), "AAA", &[20260820, 20260821]);
+        assert_eq!(last_date("AAA"), Some(20260820));
+        assert_eq!(refresh(&["AAA"]).unwrap(), 1);
+        assert_eq!(last_date("AAA"), Some(20260821));
+        assert_eq!(last_date("BBB"), Some(20260820));
+
+        fs::write(
+            dir.path().join("eod_data").join("NSE").join("BBB.eod"),
+            b"damaged",
+        )
+        .unwrap();
+        assert!(refresh(&["BBB"]).is_err());
+        assert_eq!(last_date("BBB"), None);
+        assert_eq!(last_date("AAA"), Some(20260821));
     }
 
     #[test]

@@ -21,17 +21,16 @@ import { buildAppMenuBar } from '@/features/app/appMenuModel';
 
 const tabs = (n: number) => Array.from({ length: n }, (_, i) => ({ id: `t${i + 1}` }));
 
+/** UX-26: a preset is the grid of the tab shown. The handle has one tab with `count` charts. */
 function mockHandle(count: number, activeIndex = 0) {
   const calls: string[] = [];
+  const chartIds = tabs(count).map((tab) => tab.id);
   const handle: ChartLayoutPresetHandle = {
-    chartTabs: tabs(count),
+    chartGroups: [{ id: 'g1', grid: count > 1 ? 'auto' : 'single', activeChartId: chartIds[activeIndex]!, chartIds }],
     activeChartTabId: `t${activeIndex + 1}`,
-    createChartTab: () => {
-      handle.chartTabs = [...handle.chartTabs, { id: `t${handle.chartTabs.length + 1}` }];
-      calls.push('create');
-    },
-    activateChartTab: (id: string) => calls.push(`activate:${id}`),
+    setChartGroupGrid: (groupId, grid) => calls.push(`grid:${groupId}:${grid}`),
     setLayoutMode: (mode) => calls.push(`layout:${mode}`),
+    addToast: (message) => calls.push(`toast:${message}`),
   };
   return { handle, calls };
 }
@@ -39,8 +38,9 @@ function mockHandle(count: number, activeIndex = 0) {
 describe('Smooth UI D1 layout presets', () => {
   afterEach(() => resetUiPreferencesForTests());
 
-  it('offers Single, 2×1, 1×2, 2×2 and 1+2 and normalizes unknown tile presets to auto', () => {
-    expect(CHART_LAYOUT_PRESETS.map((p) => p.id)).toEqual(['single', '2x1', '1x2', '2x2', '1+2']);
+  it('offers Single, 2×1, 1×2, 2×2 and 1+2, and the four grids for 6 to 10 charts, and normalizes unknown tile presets to auto', () => {
+    // UX-28 added 3×2, 4×2, 3×3 and 5×2.
+    expect(CHART_LAYOUT_PRESETS.map((p) => p.id)).toEqual(['single', '2x1', '1x2', '2x2', '1+2', '3x2', '4x2', '3x3', '5x2']);
     expect(isChartLayoutPreset('2x2')).toBe(true);
     expect(isChartLayoutPreset('auto')).toBe(false);
     expect(normalizeTilePreset('1x2')).toBe('1x2');
@@ -67,21 +67,27 @@ describe('Smooth UI D1 layout presets', () => {
     expect(getActiveChartLayoutPreset('tile', '2x2')).toBe('2x2');
   });
 
-  it('applies a preset by creating blank tabs, restoring the active tab and persisting the preset', () => {
+  it('applies a preset as the grid of the tab shown, and leaves the grid preference alone', () => {
+    // UX-26: each tab has its own grid. The store fills a grid with more places with blank charts.
     const { handle, calls } = mockHandle(1);
     applyChartLayoutPreset(handle, '2x2');
-    expect(calls).toEqual(['create', 'create', 'create', 'activate:t1', 'layout:tile']);
-    expect(getUiPreferences().tilePreset).toBe('2x2');
+    expect(calls).toEqual(['layout:tile', 'grid:g1:2x2']);
+    expect(getUiPreferences().tilePreset).toBe('auto');
   });
 
-  it('Single keeps the stored tile preset; Auto-Tile resets it to auto', () => {
-    const { handle, calls } = mockHandle(3);
+  it('Single only maximizes; Auto-Tile is the automatic grid of the tab shown', () => {
+    const { handle, calls } = mockHandle(2);
     applyChartLayoutPreset(handle, '1x2');
     applyChartLayoutPreset(handle, 'single');
-    expect(getUiPreferences().tilePreset).toBe('1x2');
     applyAutoTileLayout(handle);
+    expect(calls).toEqual(['layout:tile', 'grid:g1:1x2', 'layout:single', 'layout:tile', 'grid:g1:auto']);
     expect(getUiPreferences().tilePreset).toBe('auto');
-    expect(calls).toEqual(['layout:tile', 'layout:single', 'layout:tile']);
+  });
+
+  it('says why a grid with fewer places than the tab has charts is not applied', () => {
+    const { handle, calls } = mockHandle(3);
+    applyChartLayoutPreset(handle, '2x1');
+    expect(calls).toEqual(['toast:This tab has 3 charts, and 2 \u00d7 1 (side by side) has places for 2.']);
   });
 
   it('exposes presets in the View menu and checks Auto-Tile only for the auto preset', () => {

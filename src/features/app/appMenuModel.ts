@@ -54,7 +54,7 @@ export interface AppMenuBarState {
   includeDividendAdjustments: boolean;
   includeRightsAdjustments: boolean;
   layoutMode: string;
-  /** D1 fixed tile preset (eod.ui preference); omitted or 'auto' means the Auto-Tile grid. */
+  /** UX-26: the grid of the tab shown; omitted or 'auto' means the Auto-Tile grid. */
   tilePreset?: string;
   /** D2 app-wide density (eod.ui preference); omitted means 'normal'. */
   uiDensity?: string;
@@ -371,6 +371,10 @@ export function buildAppMenuBar(
         { kind: 'command', id: 'layout-preset-1x2', label: 'Preset: 1 × 2 (stacked)', command: 'menu:applyLayoutPreset', payload: '1x2', checked: state.layoutMode === 'tile' && state.tilePreset === '1x2' },
         { kind: 'command', id: 'layout-preset-2x2', label: 'Preset: 2 × 2 grid', command: 'menu:applyLayoutPreset', payload: '2x2', checked: state.layoutMode === 'tile' && state.tilePreset === '2x2' },
         { kind: 'command', id: 'layout-preset-1+2', label: 'Preset: 1 + 2 (one large)', command: 'menu:applyLayoutPreset', payload: '1+2', checked: state.layoutMode === 'tile' && state.tilePreset === '1+2' },
+        // UX-28: the grids for 6 to 10 charts.
+        ...(['3x2', '4x2', '3x3', '5x2'] as const).map((grid): AppMenuItem => ({
+          kind: 'command', id: `layout-preset-${grid}`, label: `Preset: ${grid.replace('x', ' × ')} grid`, command: 'menu:applyLayoutPreset', payload: grid, checked: state.layoutMode === 'tile' && state.tilePreset === grid,
+        })),
       ],
     },
     {
@@ -381,8 +385,6 @@ export function buildAppMenuBar(
         ...CHART_ARRANGEMENTS.map((arrangement): AppMenuItem => ({
           kind: 'command', id: `arrangement-${arrangement.id}`, label: `${arrangement.label} Arrangement`, command: 'menu:applyArrangement', payload: arrangement.id,
         })),
-        { kind: 'separator', id: 'sep-arrangement' },
-        { kind: 'command', id: 'arrangement-own', label: 'Back to My Arrangement', command: 'menu:restoreArrangement' },
       ],
     },
     {

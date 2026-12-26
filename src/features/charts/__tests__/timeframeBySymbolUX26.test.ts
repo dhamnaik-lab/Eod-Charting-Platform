@@ -5,7 +5,7 @@ import type { ChartTimeframe } from '@/engine/types';
 import { dispatchMenuCommand, type MenuRouterChartHandle } from '@/features/app/menuCommandRouter';
 import { createChartIntradayController } from '@/features/charts/chartIntradayBarsService';
 import { createBlankChartTab } from '@/features/charts/chartTabWorkspaceService';
-import { createTimeframeGate, dailyFallbackMessage, readFinestStoredTimeFrame } from '@/features/charts/timeframeGate';
+import { createFallbackNotice, createTimeframeGate, dailyFallbackMessage, readFinestStoredTimeFrame } from '@/features/charts/timeframeGate';
 import type { IntradayHistoryBar, IntradayHistoryResult } from '@/platform';
 import type { ChartStoreState, ChartTabState } from '@/store/chartStoreTypes';
 
@@ -126,6 +126,72 @@ describe('UX-26 choosing a time frame', () => {
     expect(header).toContain('title={availability.reason ?? chartTimeframeTooltip(timeframe)}');
     // The stored data is read for the symbol shown, and again after an import.
     expect(header).toContain('useEffect(() => onIntradayImported(() => setImports((count) => count + 1)), []);');
+  });
+});
+
+describe('UX-26 with the time frame link of a tab (UX-27)', () => {
+  const chart = (id: string, symbol: string | null) => {
+    const instrument = symbol ? { symbol, exchange: 'XCH' } : null;
+    return { id, instrument, requestedInstrument: instrument };
+  };
+  function linkedGate(activeSymbol: string | null) {
+    const stored: Record<string, '1t' | '1m' | null> = { TICKS: '1t', MINUTES: '1m', DAILY: null };
+    const active = { ...tabOn('D', activeSymbol ? { symbol: activeSymbol, exchange: 'XCH' } : null) };
+    const setTimeframe = vi.fn();
+    const getIntradayCoverage = vi.fn(async (input: { symbol: string }) => ({ finestTimeFrame: stored[input.symbol] ?? null }));
+    const gate = createTimeframeGate({
+      getApi: () => ({ getIntradayCoverage } as never),
+      getState: () => ({ chartTabs: [active], activeChartTabId: active.id } as unknown as ChartStoreState),
+      getLinkedCharts: () => [chart('a', 'TICKS'), chart('b', 'MINUTES'), chart('c', 'DAILY'), chart('d', 'DAILY'), chart('e', null)],
+      setTimeframe,
+    });
+    return { gate, setTimeframe, getIntradayCoverage };
+  }
+
+  it('changes the linked charts that have the data, and leaves the others as they are', async () => {
+    const h = linkedGate('TICKS');
+    expect(await h.gate('5m')).toBe(true);
+    expect(h.setTimeframe).toHaveBeenLastCalledWith('5m', new Set(['c', 'd']));
+    // The active chart, and each symbol of the linked charts once.
+    expect(h.getIntradayCoverage).toHaveBeenCalledTimes(4);
+    expect(await h.gate('30s')).toBe(true);
+    expect(h.setTimeframe).toHaveBeenLastCalledWith('30s', new Set(['b', 'c', 'd']));
+  });
+
+  it('does nothing in the whole tab when the selected chart lacks the data', async () => {
+    const h = linkedGate('DAILY');
+    expect(await h.gate('5m')).toBe(false);
+    expect(h.setTimeframe).not.toHaveBeenCalled();
+  });
+
+  it('asks for the linked charts of a selected blank chart too, and for none on day and longer', async () => {
+    const h = linkedGate(null);
+    expect(await h.gate('5m')).toBe(true);
+    expect(h.setTimeframe).toHaveBeenLastCalledWith('5m', new Set(['c', 'd']));
+    h.getIntradayCoverage.mockClear();
+    expect(await h.gate('W')).toBe(true);
+    expect(h.setTimeframe).toHaveBeenLastCalledWith('W');
+    expect(h.getIntradayCoverage).not.toHaveBeenCalled();
+  });
+
+  it('keeps the time frame of the held back charts in the store', () => {
+    const store = source('src/store/chartStore.ts');
+    expect(store).toContain('if (!targets.includes(tab.id) || keep?.has(tab.id)) return tab;');
+    expect(store).toContain('setTimeframe: (timeframe, keep) => get().setTimeframe(timeframe, keep),');
+  });
+
+  it('says once for a tab of several charts that they went back to Daily, and each time for a single chart', () => {
+    let at = 1_000;
+    const notice = createFallbackNotice(() => at);
+    expect(notice('tab', 'ABC')).toBe('This tab has charts without data for their time frame. Their daily charts are shown.');
+    at += 6_000;
+    expect(notice('tab', 'XYZ')).toBeNull();
+    expect(notice('other tab', 'XYZ')).not.toBeNull();
+    at += 6_000;
+    expect(notice('tab', 'LMN')).toBeNull();
+    at += 10_000;
+    expect(notice('tab', 'ABC')).not.toBeNull();
+    expect([notice(null, 'ABC'), notice(null, 'ABC')]).toEqual(['ABC', 'ABC']);
   });
 });
 

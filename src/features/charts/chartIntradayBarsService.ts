@@ -505,6 +505,8 @@ interface IntradayControllerDeps {
    * frame, so an import would be needed to fill it. The store then shows the daily chart.
    */
   onNoDataForTimeframe?: (tabId: string) => void;
+  /** UX-26: the ids of the charts on screen. Every chart counts as on screen when absent. */
+  getShownTabIds?: () => ReadonlySet<string>;
 }
 
 function errorText(error: unknown): string {
@@ -623,6 +625,17 @@ export function createChartIntradayController(deps: IntradayControllerDeps) {
     updateTab(tabId, (current) => applyIntradayRefreshToTab(current, key, page));
   };
 
+  /** UX-26: charts that were not on screen when a feed saved. They read their newest bars when they are shown. */
+  const markedForRefresh = new Set<string>();
+
+  const takeInNewestBars = (tabId: string) => {
+    const tab = findTab(tabId);
+    if (!tab?.intraday) return;
+    if (showsLoadedIntradayBars(tab)) void refresh(tabId);
+    else if (tab.intraday.status === 'loading' && isCurrent(tab, tab.intraday.key)) refreshAfterLoad.add(tabId);
+    else updateTab(tabId, withoutIntradayBars);
+  };
+
   /** The daily bars whose unadjusted closes are being read, by tab. */
   const readingClosesFor = new Map<string, OHLCBar[]>();
 
@@ -667,6 +680,8 @@ export function createChartIntradayController(deps: IntradayControllerDeps) {
     /** After an import or a change of settings: open intraday charts drop their bars and read again. */
     reloadIntradayCharts: () => {
       generation += 1;
+      // Every chart reads from the start, so no chart has newest bars to take in.
+      markedForRefresh.clear();
       deps.setState((state) => {
         if (!state.chartTabs.some((tab) => tab.intraday)) return {};
         return {
@@ -680,13 +695,17 @@ export function createChartIntradayController(deps: IntradayControllerDeps) {
      * yet reads them from the start.
      */
     refreshIntradayCharts: () => {
+      // UX-26: a chart in a tab that is not shown reads nothing now. It is marked instead.
+      const shown = deps.getShownTabIds?.() ?? null;
       for (const { id } of deps.getState().chartTabs) {
-        const tab = findTab(id);
-        if (!tab?.intraday) continue;
-        if (showsLoadedIntradayBars(tab)) void refresh(id);
-        else if (tab.intraday.status === 'loading' && isCurrent(tab, tab.intraday.key)) refreshAfterLoad.add(id);
-        else updateTab(id, withoutIntradayBars);
+        if (!findTab(id)?.intraday) continue;
+        if (shown && !shown.has(id)) markedForRefresh.add(id);
+        else takeInNewestBars(id);
       }
+    },
+    /** UX-26: a marked chart came on screen: it takes in what the feed saved meanwhile. */
+    refreshMarkedIntradayChart: (tabId: string) => {
+      if (markedForRefresh.delete(tabId)) takeInNewestBars(tabId);
     },
   };
 }

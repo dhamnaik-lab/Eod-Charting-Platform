@@ -1,7 +1,7 @@
 import { decodeBinaryEodBars, decodeRawEodData } from './binaryEodDecoder';
 import { decodeIntradayHistory } from './intradayHistoryDecoder';
 import { ChartDataRequestSupersededError } from './chartRequestErrors';
-import { WORKSPACE_SETTING_KEY } from './workspaceSettingKey';
+import { WORKSPACE_BEFORE_GROUPS_SETTING_KEY, WORKSPACE_SETTING_KEY } from './workspaceSettingKey';
 import type {
   AdjustedEodRefreshEvent,
   IdentityApplyProgress,
@@ -178,7 +178,12 @@ for (const command of [
 }
 
 // Explicit allowlist: these persisted settings cannot change market-data bars.
-const NON_PRICE_MUTATING_SETTING_KEYS = new Set(['default_price_mode', WORKSPACE_SETTING_KEY]);
+const NON_PRICE_MUTATING_SETTING_KEYS = new Set([
+  'default_price_mode',
+  WORKSPACE_SETTING_KEY,
+  // UX-25: the copy of the old layout is written beside a workspace save; it must not clear the price cache.
+  WORKSPACE_BEFORE_GROUPS_SETTING_KEY,
+]);
 
 async function tauriInvoke<T>(command: string, payload?: Record<string, unknown>): Promise<T> {
   const { invoke } = await getTauriCore();

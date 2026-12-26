@@ -1,6 +1,7 @@
 import { useEffect, useRef, type CSSProperties } from 'react';
 import type { ChartValueLabelSettings, FutureMarginMode } from '@/engine/types';
-import { setUiPreferences, useUiPreference } from '@/features/app/uiPreferences';
+import { findChartGroup } from '@/features/workspace/chartGroups';
+import { useChartStore } from '@/store/chartStore';
 
 interface ChartSettingsMenuProps {
   placement?: 'toolbar' | 'axis';
@@ -95,8 +96,11 @@ export function ChartSettingsMenu({
   onClose,
 }: ChartSettingsMenuProps) {
   const panelRef = useRef<HTMLDivElement | null>(null);
-  const crosshairSync = useUiPreference('crosshairSync');
-  const symbolLink = useUiPreference('symbolLink');
+  // UX-27: the two switches belong to the tab that is shown, and no longer to the whole app.
+  const shownTab = useChartStore((state) => findChartGroup(state.chartGroups, state.activeChartTabId));
+  const setChartGroupLinks = useChartStore((state) => state.setChartGroupLinks);
+  const crosshairSync = shownTab?.links?.crosshair === true;
+  const symbolLink = shownTab?.links?.symbol === true;
   const allValueLabelsEnabled =
     valueLabelSettings.showSymbolNameLabel &&
     valueLabelSettings.showSymbolLastPrice &&
@@ -256,9 +260,9 @@ export function ChartSettingsMenu({
       </div>
 
       <div style={menuSectionStyle}>
-        <div style={menuSectionTitleStyle}>Multi-Chart Grid & Sync</div>
-        <MenuToggle label="Sync crosshairs across charts" checked={crosshairSync} onChange={(enabled) => void setUiPreferences({ crosshairSync: enabled })} />
-        <MenuToggle label="Link symbol across grid" checked={symbolLink} onChange={(enabled) => void setUiPreferences({ symbolLink: enabled })} />
+        <div style={menuSectionTitleStyle}>Links of This Tab</div>
+        <MenuToggle label="Sync crosshairs in this tab" checked={crosshairSync} onChange={(enabled) => { if (shownTab) setChartGroupLinks(shownTab.id, { crosshair: enabled }); }} />
+        <MenuToggle label="Link symbol in this tab" checked={symbolLink} onChange={(enabled) => { if (shownTab) setChartGroupLinks(shownTab.id, { symbol: enabled }); }} />
       </div>
     </div>
   );

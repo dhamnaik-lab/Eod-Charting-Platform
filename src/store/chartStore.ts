@@ -24,7 +24,7 @@ import {
 } from '@/features/charts/chartInstrumentCompareController';
 import { onIntradayImported } from '@/features/intraday/intradayImportEvents';
 import { useRunningFeedStore } from '@/features/intraday/liveFeedStore';
-import { createTimeframeGate, dailyFallbackMessage } from '@/features/charts/timeframeGate';
+import { createFallbackNotice, createTimeframeGate, dailyFallbackMessage } from '@/features/charts/timeframeGate';
 import { isIntradayChartTimeframe } from '@/engine/chartTimeframeKind';
 import { markDailyClosesChanged } from '@/features/watchlists/watchlistCloses';
 import { createIntradayChartView } from '@/features/intraday/intradayChartView';
@@ -128,8 +128,18 @@ import type {
 import { DEFAULT_CHART_EVENT_VISIBILITY } from '@/engine/types';
 import { type IndicatorCatalogId } from '@/indicators/catalog';
 import {
-  writeWorkspaceLayoutSetting,
+  createWorkspaceLayoutWriter,
 } from '@/features/workspace/workspaceService';
+import { getUiPreferences, whenUiPreferencesHydrated } from '@/features/app/uiPreferences';
+import type { ChartTilePreset } from '@/features/charts/chartLayoutPresets';
+import {
+  chartsOnScreen,
+  findChartGroup,
+  linkedChartIds,
+  repairChartGroups,
+  withRepairedChartGroups,
+  type ChartGroupLinks,
+} from '@/features/workspace/chartGroups';
 import {
   createWorkspaceAutosaveQueue,
   WorkspaceSaveContextChangedError,
@@ -220,6 +230,38 @@ function persistSheets(_sheets: Sheet[]) {
   }
 }
 
+/**
+ * The grid that was chosen before UX-26, a UI preference. It is read only for a layout saved
+ * without tabs: it says which of its charts were on screen together. The screen no longer uses it.
+ */
+function getTilePreset(): ChartTilePreset {
+  return getUiPreferences().tilePreset;
+}
+
+/**
+ * UX-27: the two app-wide switches of before, "Link symbol across grid" and "Sync crosshairs
+ * across charts". Each tab has its own links now. These are read only for a tab that was saved
+ * without links: it takes them once, with the time frame link off.
+ */
+function getLinksBefore(): ChartGroupLinks {
+  const { symbolLink, crosshairSync } = getUiPreferences();
+  return { ...(symbolLink ? { symbol: true as const } : {}), ...(crosshairSync ? { crosshair: true as const } : {}) };
+}
+
+/**
+ * The text of a save of the whole workspace: the autosave and Save. The tabs are saved with it.
+ * It has no top-level tilePreset; each tab has its own grid.
+ */
+function stringifyWorkspaceForSave(
+  state: Pick<ChartStoreState, 'chartTabs' | 'chartGroups' | 'activeChartTabId'>,
+): string {
+  return stringifyWorkspaceState({
+    chartTabs: state.chartTabs,
+    activeChartTabId: state.activeChartTabId,
+    chartGroups: state.chartGroups,
+  });
+}
+
 function scheduleWorkspaceAutosave() {
   if (chartSnapshotHydrationController?.isRestoringWorkspace()) {
     return;
@@ -242,7 +284,7 @@ function scheduleWorkspaceAutosave() {
       return;
     }
 
-    const serialized = stringifyWorkspaceState(latestState);
+    const serialized = stringifyWorkspaceForSave(latestState);
     workspaceAutosaveQueue?.autosave(serialized);
   }, 260);
 }
@@ -285,17 +327,30 @@ function getChartEventLabel(eventType: ChartMarkerEventType): string {
  */
 let reloadDailyChartData: () => void = () => {};
 
-export const useChartStore = create<ChartStoreState>((set, get, store) => {
+/** UX-26: one message for the charts of a tab that go back to Daily together. */
+const fallbackNotice = createFallbackNotice();
+
+export const useChartStore = create<ChartStoreState>((rawSet, get, store) => {
+  // UX-26: every change of the store goes through the one rule that keeps charts and tabs
+  // together, whoever makes it. A change that leaves the list of charts alone passes untouched.
+  const set: typeof rawSet = (partial, replace) => rawSet(
+    (state) => withRepairedChartGroups(state, typeof partial === 'function' ? partial(state) : partial) as ChartStoreState,
+    replace as false | undefined,
+  );
+  store.setState = set;
   const instrumentDataCache = createInstrumentDataCache();
   // AUD-E-02: every workspace write names the database whose layout was last
   // restored, so a late autosave cannot overwrite another database's layout.
   let workspaceDatabasePath: string | null = null;
+  // UX-25: before the first save after a restore, the writer copies a stored layout that has no
+  // chart groups. A copy that fails stops the save; the queue reports it and tries again.
+  const layoutWriter = createWorkspaceLayoutWriter();
   const saveQueue = createWorkspaceAutosaveQueue({
     write: (signature) => {
       if (!workspaceDatabasePath) {
         return Promise.reject(new WorkspaceSaveContextChangedError());
       }
-      return writeWorkspaceLayoutSetting(signature, workspaceDatabasePath);
+      return layoutWriter.write(signature, workspaceDatabasePath);
     },
     onFailure: (error) => {
       // A refused write during a database switch is expected; the next restore resets the queue.
@@ -321,8 +376,12 @@ export const useChartStore = create<ChartStoreState>((set, get, store) => {
     resolveSelectedWatchlistId,
     setAutosaveSignature: (signature) => {
       workspaceDatabasePath = get().snapshot?.activeDatabasePath ?? null;
+      layoutWriter.workspaceRestored();
       saveQueue.markRestored(signature);
     },
+    getTilePreset,
+    whenTilePresetReady: whenUiPreferencesHydrated,
+    getLinksBefore,
   });
   chartSnapshotHydrationController = chartSnapshotHydration;
 
@@ -340,6 +399,8 @@ export const useChartStore = create<ChartStoreState>((set, get, store) => {
     onChartTabsClosed: (entry) => get().addToast(entry.message, 'info', undefined, {
       action: { label: 'Undo', commandId: 'menu:reopenClosedTab', payload: entry.id },
     }),
+    getTilePreset,
+    getLinksBefore,
   });
 
   const chartInstrumentCompare = createChartInstrumentCompareController({
@@ -370,12 +431,15 @@ export const useChartStore = create<ChartStoreState>((set, get, store) => {
       const tab = get().chartTabs.find((candidate) => candidate.id === tabId);
       if (!tab?.instrument || !isIntradayChartTimeframe(tab.timeframe) || useRunningFeedStore.getState().feed) return;
       const stored = tab.intraday?.finestTimeFrame;
-      const message = dailyFallbackMessage(
-        tab.instrument.symbol, tab.timeframe, stored === '1t' || stored === '1m' ? stored : null,
+      const group = findChartGroup(get().chartGroups, tabId);
+      const message = fallbackNotice(
+        group && group.chartIds.length > 1 ? group.id : null,
+        dailyFallbackMessage(tab.instrument.symbol, tab.timeframe, stored === '1t' || stored === '1m' ? stored : null),
       );
       set((state) => ({ ...updateActiveTab(state, (current) => applyTimeframeToTab(current, 'D'), tabId) }));
-      get().addToast(message, 'info', 'Time frame');
+      if (message) get().addToast(message, 'info', 'Time frame');
     },
+    getShownTabIds: () => new Set(chartsOnScreen(get()).map((tab) => tab.id)),
   });
 
   const chartSearch = createChartSearchController({
@@ -511,9 +575,11 @@ export const useChartStore = create<ChartStoreState>((set, get, store) => {
     if (openDrawingId && openDrawing() !== shown) getUiStoreState().closeDrawingProperties();
   };
 
+  const firstWorkspace = createChartWorkspace();
   return ({
   snapshot: null,
-  ...createChartWorkspace(),
+  ...firstWorkspace,
+  chartGroups: repairChartGroups({ ...firstWorkspace, chartGroups: [] }).chartGroups,
   workspaceLayoutMode: 'single',
   maximizedChartTabId: null,
   isLoadingBars: false,
@@ -572,7 +638,7 @@ export const useChartStore = create<ChartStoreState>((set, get, store) => {
 
     clearWorkspaceAutosaveTimer();
     try {
-      const serialized = stringifyWorkspaceState(state);
+      const serialized = stringifyWorkspaceForSave(state);
       await saveQueue.saveNow(serialized);
       state.addToast('Current active database saved.', 'success', 'Save');
     } catch (error) {
@@ -634,31 +700,57 @@ export const useChartStore = create<ChartStoreState>((set, get, store) => {
     }),
   createChartTab: chartTabSession.createChartTab,
   duplicateChartTab: chartTabSession.duplicateChartTab,
+  duplicateChartGroup: chartTabSession.duplicateChartGroup,
+  addChartToGroup: chartTabSession.addChartToGroup,
   moveChartTab: chartTabSession.moveChartTab,
-  arrangeCharts: chartTabSession.arrangeCharts,
+  moveChartInGroup: chartTabSession.moveChartInGroup,
+  moveChartToNewGroup: chartTabSession.moveChartToNewGroup,
+  moveChartToGroup: chartTabSession.moveChartToGroup,
+  setChartGroupGrid: chartTabSession.setChartGroupGrid,
+  renameChartGroup: chartTabSession.renameChartGroup,
+  setChartGroupLinks: chartTabSession.setChartGroupLinks,
+  openChartGroup: chartTabSession.openChartGroup,
   activateChartTab: chartTabSession.activateChartTab,
   toggleChartMaximize: chartTabSession.toggleChartMaximize,
   closeChartTab: chartTabSession.closeChartTab,
+  closeChart: chartTabSession.closeChart,
   closeOtherChartTabs: chartTabSession.closeOtherChartTabs,
   closeChartTabsToRight: chartTabSession.closeChartTabsToRight,
   resetChartTab: chartTabSession.resetChartTab,
   reopenClosedChartTab: chartTabSession.reopenClosedChartTab,
   loadInstrument: chartInstrumentCompare.loadInstrument,
   navigateSymbol: chartInstrumentCompare.navigateSymbol,
-  setTimeframe: (timeframe) =>
-    set((state) => ({
-      ...updateActiveTab(state, (tab) => applyTimeframeToTab(tab, timeframe)),
-    })),
+  setTimeframe: (timeframe, keep) =>
+    set((state) => {
+      // UX-27: with the time frame link of the tab on, every chart of the tab follows, and no
+      // chart of another tab.
+      const targets = linkedChartIds(state.chartGroups, state.activeChartTabId, 'timeframe');
+      if (targets.length <= 1) return { ...updateActiveTab(state, (tab) => applyTimeframeToTab(tab, timeframe)) };
+      let changed = false;
+      const chartTabs = state.chartTabs.map((tab) => {
+        if (!targets.includes(tab.id) || keep?.has(tab.id)) return tab;
+        const next = applyTimeframeToTab(tab, timeframe);
+        if (next !== tab) changed = true;
+        return next;
+      });
+      return changed ? { chartTabs } : {};
+    }),
   requestTimeframe: createTimeframeGate({
     getApi,
     getState: get,
-    setTimeframe: (timeframe) => get().setTimeframe(timeframe),
+    getLinkedCharts: () => {
+      const { activeChartTabId, chartGroups, chartTabs } = get();
+      const linked = linkedChartIds(chartGroups, activeChartTabId, 'timeframe');
+      return chartTabs.filter((tab) => tab.id !== activeChartTabId && linked.includes(tab.id));
+    },
+    setTimeframe: (timeframe, keep) => get().setTimeframe(timeframe, keep),
   }),
   ensureIntradayBars: chartIntraday.ensureIntradayBars,
   ensureIntradayDailyCloses: chartIntraday.ensureIntradayDailyCloses,
   loadOlderIntradayBars: chartIntraday.loadOlderIntradayBars,
   reloadIntradayCharts: chartIntraday.reloadIntradayCharts,
   refreshIntradayCharts: chartIntraday.refreshIntradayCharts,
+  refreshMarkedIntradayChart: chartIntraday.refreshMarkedIntradayChart,
   setChartType: (chartType) => {
     try {
       set((state) => ({
@@ -914,6 +1006,7 @@ useChartStore.subscribe((state, previousState) => {
   if (
     nextDatabasePath === previousDatabasePath &&
     state.chartTabs === previousState.chartTabs &&
+    state.chartGroups === previousState.chartGroups &&
     state.activeChartTabId === previousState.activeChartTabId &&
     state.workspaceLayoutMode === previousState.workspaceLayoutMode &&
     state.adjustedMode === previousState.adjustedMode &&
@@ -925,6 +1018,41 @@ useChartStore.subscribe((state, previousState) => {
 
   scheduleWorkspaceAutosave();
 });
+
+// UX-28: a tab can hold 10 minute charts. They read their first bars one after another, the
+// selected chart first, instead of all at once. A chart whose tab was closed, or is no longer
+// shown, is passed over; it reads when it is on screen again.
+const waitingFirstIntradayReads: string[] = [];
+let readingFirstIntradayBars = false;
+
+/** Queues the charts in the order given. One that waits already keeps its place, but the selected chart goes first. */
+function queueFirstIntradayReads(tabIds: readonly string[], selectedId?: string): void {
+  for (const tabId of tabIds) {
+    if (!waitingFirstIntradayReads.includes(tabId)) waitingFirstIntradayReads.push(tabId);
+  }
+  const selectedPlace = selectedId === undefined ? -1 : waitingFirstIntradayReads.indexOf(selectedId);
+  if (selectedPlace > 0) waitingFirstIntradayReads.unshift(...waitingFirstIntradayReads.splice(selectedPlace, 1));
+  if (waitingFirstIntradayReads.length > 0 && !readingFirstIntradayBars) void readFirstIntradayBarsInTurn();
+}
+
+async function readFirstIntradayBarsInTurn(): Promise<void> {
+  readingFirstIntradayBars = true;
+  try {
+    while (waitingFirstIntradayReads.length > 0) {
+      const tabId = waitingFirstIntradayReads.shift()!;
+      const state = useChartStore.getState();
+      const tab = chartsOnScreen(state).find((item) => item.id === tabId);
+      if (!tab || !needsIntradayLoad(tab)) continue;
+      try {
+        await state.ensureIntradayBars(tabId);
+      } catch {
+        // The read reports its own failure on the chart; the charts after it are still read.
+      }
+    }
+  } finally {
+    readingFirstIntradayBars = false;
+  }
+}
 
 // IEOD-01 I6: a tab on an intraday time frame reads its bars from the backend,
 // a page at a time, and reads an older page when the view nears the oldest bar
@@ -941,18 +1069,27 @@ useChartStore.subscribe((state, previousState) => {
   if (state.isDatabaseTransitioning) return;
   if (
     state.chartTabs === previousState.chartTabs &&
+    state.chartGroups === previousState.chartGroups &&
+    state.activeChartTabId === previousState.activeChartTabId &&
+    state.maximizedChartTabId === previousState.maximizedChartTabId &&
     state.isDatabaseTransitioning === previousState.isDatabaseTransitioning
   ) {
     return;
   }
-  for (const tab of state.chartTabs) {
+  // UX-26: only the charts on screen read their bars. A chart in another tab keeps needing them,
+  // which marks it, and reads them here when its tab is shown.
+  const firstReads: string[] = [];
+  for (const tab of chartsOnScreen(state)) {
     if (needsIntradayLoad(tab)) {
-      void state.ensureIntradayBars(tab.id);
+      // UX-28: first bars are read one after another, the selected chart first.
+      firstReads.push(tab.id);
     } else if (wantsOlderIntradayBars(tab)) {
       void state.loadOlderIntradayBars(tab.id);
     }
     if (needsIntradayDailyCloses(tab)) void state.ensureIntradayDailyCloses(tab.id);
+    state.refreshMarkedIntradayChart(tab.id);
   }
+  queueFirstIntradayReads(firstReads, state.activeChartTabId);
 });
 
 // IEOD-01 I6: after an intraday import, open intraday charts read their bars

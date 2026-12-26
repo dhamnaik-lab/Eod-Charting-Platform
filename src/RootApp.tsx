@@ -6,8 +6,12 @@ import { pluginHost } from '@/plugins/registry';
 import { getDesktopApi, onPluginEvent, syncPluginMenus } from '@/platform';
 import type { PluginEnabledMap } from '@/plugins/types';
 import { TileHeader } from '@/components/TileHeader';
+import { ChartGroupBar } from '@/components/ChartGroupBar';
+import { ChartTile, buildChartTileProps } from '@/components/ChartTile';
 import { seedFirstRunChartTimeframes } from '@/features/charts/chartTimeFrameMenu';
-import { getPresetTileGeometry, getPresetVisibleTileTabs } from '@/features/charts/chartLayoutPresets';
+import { getPresetTileGeometry } from '@/features/charts/chartLayoutPresets';
+import { chartsOnScreen, findChartGroup } from '@/features/workspace/chartGroups';
+import { restoreKeptArrangementButtons } from '@/features/app/chartArrangementActions';
 import { getUiPreferences, setUiPreferences, useUiPreference, whenUiPreferencesHydrated } from '@/features/app/uiPreferences';
 import {
   WHATS_NEW_RELEASE_ID,
@@ -161,9 +165,9 @@ export default function RootApp() {
   const settingsDialogOpen = useUiStore((state) => state.settingsDialogOpen);
   const binaryEodParityOpen = useUiStore((state) => state.binaryEodParityOpen);
   const chartTabs = useChartStore((state) => state.chartTabs);
+  const chartGroups = useChartStore((state) => state.chartGroups);
   const activeChartTabId = useChartStore((state) => state.activeChartTabId);
   const activateChartTab = useChartStore((state) => state.activateChartTab);
-  const workspaceLayoutMode = useChartStore((state) => state.workspaceLayoutMode);
   const maximizedChartTabId = useChartStore((state) => state.maximizedChartTabId);
   const isLoadingBars = useChartStore((state) => state.isLoadingBars);
   const sidebarWidth = useWorkspaceStore((state) => state.sidebarWidth);
@@ -179,14 +183,23 @@ export default function RootApp() {
   const activeTab = getActiveChartTab(chartTabs, activeChartTabId);
   const tileContainerRef = useRef<HTMLDivElement>(null);
   const [tileContainerWidth, setTileContainerWidth] = useState(1200);
-  const tilePreset = useUiPreference('tilePreset');
-  const tileTabs = getPresetVisibleTileTabs(chartTabs, activeChartTabId, tilePreset);
-  const tileGeometry = getPresetTileGeometry(tilePreset, tileTabs.length, tileContainerWidth);
-  const showTiled = workspaceLayoutMode !== 'single' && maximizedChartTabId === null;
+  // UX-26: the screen shows the tab of the selected chart: every chart of it, in the grid of the
+  // tab. It is the same rule that the loaders use, so every chart drawn here has its bars read.
+  const activeGroup = findChartGroup(chartGroups, activeTab?.id);
+  const tileTabs = chartsOnScreen({ chartTabs, chartGroups, activeChartTabId, maximizedChartTabId: null });
+  const tileGrid = !activeGroup || activeGroup.grid === 'single' ? 'auto' : activeGroup.grid;
+  const tileGeometry = getPresetTileGeometry(tileGrid, tileTabs.length, tileContainerWidth);
+  const severalCharts = tileTabs.length > 1;
+  const showTiled = severalCharts && maximizedChartTabId === null;
   const uiDensity = useUiPreference('uiDensity');
   useChartHistoryShortcuts();
   useReopenClosedTabShortcut();
   useEffect(() => startDrawingAlertLinks(), []);
+  // UX-26: an arrangement no longer changes the time frame buttons. Buttons that an older
+  // version kept for "Back to My Arrangement" are put back once.
+  useEffect(() => {
+    restoreKeptArrangementButtons();
+  }, []);
 
   useEffect(() => {
     applyUiDensityToElement(document.documentElement, uiDensity);
@@ -488,47 +501,20 @@ export default function RootApp() {
           <div style={chartWorkspaceShellStyle}>
             <div style={chartContentRowStyle}>
               <div ref={tileContainerRef} style={chartContentColumnStyle}>
+                {severalCharts && activeGroup ? <ChartGroupBar group={activeGroup} /> : null}
                 {showTiled ? (
                   <div style={getTileGridStyle(tileGeometry.columns, tileGeometry.minRowHeight)}>
-                    {tileTabs.map((tab, index) => {
-                      const isActive = tab.id === activeChartTabId;
-                      return (
-                        <div
-                          key={tab.id}
-                          style={{ ...tileCellStyle(isActive), gridColumn: `span ${tileGeometry.spans[index] ?? 1}`, gridRow: `span ${tileGeometry.rowSpans?.[index] ?? 1}` }}
-                          onClickCapture={(event) => {
-                            if ((event.target as HTMLElement).closest('button[data-tile-control]')) return;
-                            if (tab.id !== activeChartTabId) activateChartTab(tab.id);
-                          }}
-                        >
-                          <TileHeader tab={tab} isActive={isActive} />
-                          <ChartCanvas
-                            tabId={tab.id}
-                            instrument={tab.instrument ?? null}
-                            instrumentMeta={tab.instrumentMeta ?? null}
-                            bars={tab.displayBars ?? []}
-                            chartType={tab.chartType ?? 'candles'}
-                            renkoBrickSize={tab.renkoBrickSize}
-                            renkoSettings={tab.renkoSettings}
-                            visualSettings={tab.visualSettings}
-                            events={tab.events ?? []}
-                            compareOverlays={tab.compareOverlays ?? []}
-                            overlays={tab.indicators ?? []}
-                            drawings={tab.drawings ?? []}
-                            selectedDrawingId={tab.selectedDrawingId ?? null}
-                            indicatorPaneHeight={tab.indicatorPaneHeight ?? 104}
-                            indicatorPaneHeights={tab.indicatorPaneHeights ?? {}}
-                            collapsedIndicatorPanes={tab.collapsedIndicatorPanes ?? {}}
-                            paneScaleOverrides={tab.paneScaleOverrides ?? {}}
-                            viewport={tab.viewport ?? { startIndex: 0, endIndex: 0 }}
-                            scannerChartOverlay={isScannerOverlayForTab(scannerChartOverlay, tab.instrument) ? scannerChartOverlay : null}
-                            backtestChartOverlay={backtestChartOverlay}
-                            loading={isLoadingBars && tab.id === activeChartTabId}
-                            bottomBarStartContent={<SheetTabs tabId={tab.id} inline />}
-                          />
-                        </div>
-                      );
-                    })}
+                    {tileTabs.map((tab, index) => (
+                      // UX-28: a chart is drawn again only when something it shows has changed.
+                      <ChartTile
+                        key={tab.id}
+                        {...buildChartTileProps({
+                          tab, index, activeChartTabId, isLoadingBars, scannerChartOverlay, geometry: tileGeometry,
+                          onActivate: activateChartTab,
+                        })}
+                        backtestChartOverlay={backtestChartOverlay}
+                      />
+                    ))}
                   </div>
                 ) : (
                   <>
@@ -773,19 +759,6 @@ function getTileGridStyle(columns: number, minRowHeight: number): React.CSSPrope
     overflow: 'auto',
     overscrollBehavior: 'contain',
     padding: 0,
-  };
-}
-
-function tileCellStyle(isActive: boolean): React.CSSProperties {
-  return {
-    display: 'flex',
-    flexDirection: 'column',
-    minWidth: 0,
-    minHeight: 0,
-    overflow: 'hidden',
-    border: isActive ? '1px solid var(--accent)' : '1px solid var(--border)',
-    boxShadow: isActive ? 'inset 0 0 0 1px var(--accent-soft)' : 'none',
-    background: 'var(--chart-bg)',
   };
 }
 
