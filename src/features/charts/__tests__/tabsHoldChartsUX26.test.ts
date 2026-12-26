@@ -172,10 +172,11 @@ describe('UX-26 the tab actions work on whole tabs', () => {
   it('adds a chart to the tab up to the limit, and says nothing more at the limit', () => {
     const { h } = fourInOne();
     h.session.addChartToGroup('n1');
-    h.session.addChartToGroup('n1');
-    expect(h.getState().chartGroups[1]!.chartIds).toHaveLength(MAX_CHARTS_IN_TAB);
     // The 2 x 2 grid was full, so the tab went to Auto-Tile.
     expect(h.getState().chartGroups[1]!.grid).toBe('auto');
+    // UX-28 raised the limit from 6 to 10: the tab is filled to whatever the limit is.
+    for (let count = 6; count <= MAX_CHARTS_IN_TAB; count += 1) h.session.addChartToGroup('n1');
+    expect(h.getState().chartGroups[1]!.chartIds).toHaveLength(MAX_CHARTS_IN_TAB);
     const before = h.getState();
     h.session.addChartToGroup('n1');
     expect(h.getState()).toBe(before);
@@ -483,7 +484,7 @@ describe('UX-26 what is read when', () => {
       expect(useChartStore.getState().chartGroups).toBe(tabsBefore);
     });
 
-    it('loads the minute bars of the charts on screen only, and of a hidden tab when it is shown', () => {
+    it('loads the minute bars of the charts on screen only, and of a hidden tab when it is shown', async () => {
       const read = vi.fn(async (_tabId: string) => undefined);
       const minute = (id: string, timeframe: ChartTimeframe) => tab(id, id.toUpperCase(), timeframe);
       useChartStore.setState({ ensureIntradayBars: read, ensureIntradayDailyCloses: vi.fn(async () => undefined) });
@@ -493,21 +494,26 @@ describe('UX-26 what is read when', () => {
         activeChartTabId: 'm1',
       });
       const asked = () => [...new Set(read.mock.calls.map(([tabId]) => tabId))].sort();
+      // UX-28: the charts read one after another, so the second one is asked a moment later.
       // The two minute charts of the tab shown. The daily chart needs no minute bars.
+      await settle();
       expect(asked()).toEqual(['m1', 'm5']);
 
       // A change of a chart on screen does not make a hidden chart read.
       useChartStore.getState().syncViewport({ startIndex: 1, endIndex: 3 });
+      await settle();
       expect(asked()).toEqual(['m1', 'm5']);
 
       // A maximized chart: only that one is on screen.
       read.mockClear();
       useChartStore.getState().toggleChartMaximize('m5');
+      await settle();
       expect(asked()).toEqual(['m5']);
 
       // The hidden tab is shown: its charts read now.
       read.mockClear();
       useChartStore.getState().activateChartTab('h5');
+      await settle();
       expect(asked()).toEqual(['h1', 'h5']);
     });
   });

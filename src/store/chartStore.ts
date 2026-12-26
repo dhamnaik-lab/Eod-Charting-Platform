@@ -987,6 +987,41 @@ useChartStore.subscribe((state, previousState) => {
   scheduleWorkspaceAutosave();
 });
 
+// UX-28: a tab can hold 10 minute charts. They read their first bars one after another, the
+// selected chart first, instead of all at once. A chart whose tab was closed, or is no longer
+// shown, is passed over; it reads when it is on screen again.
+const waitingFirstIntradayReads: string[] = [];
+let readingFirstIntradayBars = false;
+
+/** Queues the charts in the order given. One that waits already keeps its place, but the selected chart goes first. */
+function queueFirstIntradayReads(tabIds: readonly string[], selectedId?: string): void {
+  for (const tabId of tabIds) {
+    if (!waitingFirstIntradayReads.includes(tabId)) waitingFirstIntradayReads.push(tabId);
+  }
+  const selectedPlace = selectedId === undefined ? -1 : waitingFirstIntradayReads.indexOf(selectedId);
+  if (selectedPlace > 0) waitingFirstIntradayReads.unshift(...waitingFirstIntradayReads.splice(selectedPlace, 1));
+  if (waitingFirstIntradayReads.length > 0 && !readingFirstIntradayBars) void readFirstIntradayBarsInTurn();
+}
+
+async function readFirstIntradayBarsInTurn(): Promise<void> {
+  readingFirstIntradayBars = true;
+  try {
+    while (waitingFirstIntradayReads.length > 0) {
+      const tabId = waitingFirstIntradayReads.shift()!;
+      const state = useChartStore.getState();
+      const tab = chartsOnScreen(state).find((item) => item.id === tabId);
+      if (!tab || !needsIntradayLoad(tab)) continue;
+      try {
+        await state.ensureIntradayBars(tabId);
+      } catch {
+        // The read reports its own failure on the chart; the charts after it are still read.
+      }
+    }
+  } finally {
+    readingFirstIntradayBars = false;
+  }
+}
+
 // IEOD-01 I6: a tab on an intraday time frame reads its bars from the backend,
 // a page at a time, and reads an older page when the view nears the oldest bar
 // it holds. Bars of another database are dropped when the database changes.
@@ -1011,15 +1046,18 @@ useChartStore.subscribe((state, previousState) => {
   }
   // UX-26: only the charts on screen read their bars. A chart in another tab keeps needing them,
   // which marks it, and reads them here when its tab is shown.
+  const firstReads: string[] = [];
   for (const tab of chartsOnScreen(state)) {
     if (needsIntradayLoad(tab)) {
-      void state.ensureIntradayBars(tab.id);
+      // UX-28: first bars are read one after another, the selected chart first.
+      firstReads.push(tab.id);
     } else if (wantsOlderIntradayBars(tab)) {
       void state.loadOlderIntradayBars(tab.id);
     }
     if (needsIntradayDailyCloses(tab)) void state.ensureIntradayDailyCloses(tab.id);
     state.refreshMarkedIntradayChart(tab.id);
   }
+  queueFirstIntradayReads(firstReads, state.activeChartTabId);
 });
 
 // IEOD-01 I6: after an intraday import, open intraday charts read their bars

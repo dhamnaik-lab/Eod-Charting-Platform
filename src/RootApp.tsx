@@ -7,6 +7,7 @@ import { getDesktopApi, onPluginEvent, syncPluginMenus } from '@/platform';
 import type { PluginEnabledMap } from '@/plugins/types';
 import { TileHeader } from '@/components/TileHeader';
 import { ChartGroupBar } from '@/components/ChartGroupBar';
+import { ChartTile, buildChartTileProps } from '@/components/ChartTile';
 import { seedFirstRunChartTimeframes } from '@/features/charts/chartTimeFrameMenu';
 import { getPresetTileGeometry } from '@/features/charts/chartLayoutPresets';
 import { chartsOnScreen, findChartGroup } from '@/features/workspace/chartGroups';
@@ -503,45 +504,17 @@ export default function RootApp() {
                 {severalCharts && activeGroup ? <ChartGroupBar group={activeGroup} /> : null}
                 {showTiled ? (
                   <div style={getTileGridStyle(tileGeometry.columns, tileGeometry.minRowHeight)}>
-                    {tileTabs.map((tab, index) => {
-                      const isActive = tab.id === activeChartTabId;
-                      return (
-                        <div
-                          key={tab.id}
-                          style={{ ...tileCellStyle(isActive), gridColumn: `span ${tileGeometry.spans[index] ?? 1}`, gridRow: `span ${tileGeometry.rowSpans?.[index] ?? 1}` }}
-                          onClickCapture={(event) => {
-                            if ((event.target as HTMLElement).closest('button[data-tile-control]')) return;
-                            if (tab.id !== activeChartTabId) activateChartTab(tab.id);
-                          }}
-                        >
-                          <TileHeader tab={tab} isActive={isActive} />
-                          <ChartCanvas
-                            tabId={tab.id}
-                            instrument={tab.instrument ?? null}
-                            instrumentMeta={tab.instrumentMeta ?? null}
-                            bars={tab.displayBars ?? []}
-                            chartType={tab.chartType ?? 'candles'}
-                            renkoBrickSize={tab.renkoBrickSize}
-                            renkoSettings={tab.renkoSettings}
-                            visualSettings={tab.visualSettings}
-                            events={tab.events ?? []}
-                            compareOverlays={tab.compareOverlays ?? []}
-                            overlays={tab.indicators ?? []}
-                            drawings={tab.drawings ?? []}
-                            selectedDrawingId={tab.selectedDrawingId ?? null}
-                            indicatorPaneHeight={tab.indicatorPaneHeight ?? 104}
-                            indicatorPaneHeights={tab.indicatorPaneHeights ?? {}}
-                            collapsedIndicatorPanes={tab.collapsedIndicatorPanes ?? {}}
-                            paneScaleOverrides={tab.paneScaleOverrides ?? {}}
-                            viewport={tab.viewport ?? { startIndex: 0, endIndex: 0 }}
-                            scannerChartOverlay={isScannerOverlayForTab(scannerChartOverlay, tab.instrument) ? scannerChartOverlay : null}
-                            backtestChartOverlay={backtestChartOverlay}
-                            loading={isLoadingBars && tab.id === activeChartTabId}
-                            bottomBarStartContent={<SheetTabs tabId={tab.id} inline />}
-                          />
-                        </div>
-                      );
-                    })}
+                    {tileTabs.map((tab, index) => (
+                      // UX-28: a chart is drawn again only when something it shows has changed.
+                      <ChartTile
+                        key={tab.id}
+                        {...buildChartTileProps({
+                          tab, index, activeChartTabId, isLoadingBars, scannerChartOverlay, geometry: tileGeometry,
+                          onActivate: activateChartTab,
+                        })}
+                        backtestChartOverlay={backtestChartOverlay}
+                      />
+                    ))}
                   </div>
                 ) : (
                   <>
@@ -786,19 +759,6 @@ function getTileGridStyle(columns: number, minRowHeight: number): React.CSSPrope
     overflow: 'auto',
     overscrollBehavior: 'contain',
     padding: 0,
-  };
-}
-
-function tileCellStyle(isActive: boolean): React.CSSProperties {
-  return {
-    display: 'flex',
-    flexDirection: 'column',
-    minWidth: 0,
-    minHeight: 0,
-    overflow: 'hidden',
-    border: isActive ? '1px solid var(--accent)' : '1px solid var(--border)',
-    boxShadow: isActive ? 'inset 0 0 0 1px var(--accent-soft)' : 'none',
-    background: 'var(--chart-bg)',
   };
 }
 

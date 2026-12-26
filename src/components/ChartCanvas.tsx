@@ -271,7 +271,6 @@ export function ChartCanvas({
   const signalRules = useUiStore((state) => state.signalRules);
   const signalSettingsDialogOpen = useUiStore((state) => state.signalSettingsDialogOpen);
   const closeSignalSettingsDialog = useUiStore((state) => state.closeSignalSettingsDialog);
-  const syncedCrosshair = useUiStore((state) => state.syncedCrosshair);
   const setSyncedCrosshair = useUiStore((state) => state.setSyncedCrosshair);
   // UX-27: the crosshair link belongs to the tab. This is the list of charts that share a
   // crosshair with this one, or null while the link of its tab is off.
@@ -279,10 +278,6 @@ export function ChartCanvas({
     const group = findChartGroup(state.chartGroups, tabId ?? state.activeChartTabId);
     return group?.links?.crosshair === true ? group.chartIds : null;
   });
-  // Only a crosshair of a chart in the same tab is followed.
-  const crosshairSyncEnabled = crosshairLinkedChartIds !== null
-    && typeof syncedCrosshair?.tabId === 'string'
-    && crosshairLinkedChartIds.includes(syncedCrosshair.tabId);
   const addDrawing = useChartStore((state) => state.addDrawing);
   const addDrawings = useChartStore((state) => state.addDrawings);
   const updateDrawing = useChartStore((state) => state.updateDrawing);
@@ -1389,14 +1384,25 @@ export function ChartCanvas({
   }, [bars]);
 
   useEffect(() => {
-    // The chart under the pointer has its own crosshair already.
-    if (!crosshairSyncEnabled || !syncedCrosshair || syncedCrosshair.tabId === tabId || !bars.length || !engineRef.current) {
+    if (!crosshairLinkedChartIds || !bars.length) {
       return;
     }
-    // Without a bar for that time the crosshair is taken away: a stale one would point at a wrong day.
-    const barIndex = findCrosshairBarIndex(bars, syncedCrosshair);
-    engineRef.current.setSyncedCrosshairBarIndex(barIndex >= 0 ? barIndex : null);
-  }, [crosshairSyncEnabled, syncedCrosshair, bars, tabId]);
+    // UX-28: the crosshair of another chart is followed without drawing this chart's React tree
+    // again. Only the line of the crosshair moves, through the engine.
+    const follow = (synced: ReturnType<typeof useUiStore.getState>['syncedCrosshair']) => {
+      // The chart under the pointer has its own crosshair already, and only a crosshair of a
+      // chart in the same tab is followed.
+      if (!synced || synced.tabId === tabId || !engineRef.current) return;
+      if (typeof synced.tabId !== 'string' || !crosshairLinkedChartIds.includes(synced.tabId)) return;
+      // Without a bar for that time the crosshair is taken away: a stale one would point at a wrong day.
+      const barIndex = findCrosshairBarIndex(bars, synced);
+      engineRef.current.setSyncedCrosshairBarIndex(barIndex >= 0 ? barIndex : null);
+    };
+    follow(useUiStore.getState().syncedCrosshair);
+    return useUiStore.subscribe((state, previous) => {
+      if (state.syncedCrosshair !== previous.syncedCrosshair) follow(state.syncedCrosshair);
+    });
+  }, [crosshairLinkedChartIds, bars, tabId]);
 
   useEffect(() => {
     if (

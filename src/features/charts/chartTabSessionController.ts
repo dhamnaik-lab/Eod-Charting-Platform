@@ -155,6 +155,9 @@ export function createChartTabSessionController(
       void (async () => {
         for (const tabId of taken) {
           queuedTabIds.delete(tabId);
+          // UX-28: the charts are read one after another. When the tab was closed meanwhile, or
+          // another tab is shown, the rest is not read now: a chart reads when it is on screen.
+          if (!getShownTabs(deps.getState()).some((tab) => tab.id === tabId)) continue;
           try {
             await deps.hydrateChartTabData(tabId);
           } catch {

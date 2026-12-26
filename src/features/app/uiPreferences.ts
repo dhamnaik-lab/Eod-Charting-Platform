@@ -19,7 +19,7 @@ import {
 } from '@/features/watchlists/watchlistRowVisuals';
 import {
   DEFAULT_TILE_PRESET,
-  normalizeTilePreset,
+  normalizeTilePresetBeforeTabs,
   type ChartTilePreset,
 } from '@/features/charts/chartLayoutPresets';
 import { DEFAULT_UI_DENSITY, normalizeUiDensity, type UiDensity } from '@/features/app/uiDensity';
@@ -74,7 +74,8 @@ export function readUiPreferencesFromConfigurations(
   return {
     watchlistDensity: normalizeWatchlistDensity(bag.watchlistDensity),
     crosshairDataPanel: bag.crosshairDataPanel === true,
-    tilePreset: normalizeTilePreset(bag.tilePreset),
+    // The grid chosen before the tabs: one of the five grids of that time.
+    tilePreset: normalizeTilePresetBeforeTabs(bag.tilePreset),
     uiDensity: normalizeUiDensity(bag.uiDensity),
     onboardingDismissed: bag.onboardingDismissed === true,
     onboardingCompletedSteps: normalizeOnboardingCompletedSteps(bag.onboardingCompletedSteps),

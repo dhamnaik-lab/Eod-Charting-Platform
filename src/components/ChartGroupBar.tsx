@@ -6,7 +6,7 @@
 
 import { useChartStore } from '@/store/chartStore';
 import { chartGridUnavailableReason } from '@/features/app/chartLayoutPresetActions';
-import { getChartLayoutPresetInfo, type ChartTilePreset } from '@/features/charts/chartLayoutPresets';
+import { CHART_TILE_GRIDS, getChartLayoutPresetInfo, type ChartTilePreset } from '@/features/charts/chartLayoutPresets';
 import { chartGroupHasRoom } from '@/features/workspace/chartGroupActions';
 import {
   MAX_CHARTS_IN_TAB,
@@ -17,7 +17,7 @@ import {
 
 const GRIDS: ReadonlyArray<{ id: ChartTilePreset; label: string; description: string }> = [
   { id: 'auto', label: 'Auto', description: 'Auto-Tile: the tab arranges its charts by itself' },
-  ...(['2x1', '1x2', '2x2', '1+2'] as const).map((id) => {
+  ...CHART_TILE_GRIDS.map((id) => {
     const info = getChartLayoutPresetInfo(id);
     return { id, label: id.replace('x', ' \u00d7 ').replace('+', ' + '), description: info.description };
   }),
@@ -119,6 +119,9 @@ const barStyle: React.CSSProperties = {
   padding: '1px 8px',
   background: 'var(--bg2)',
   borderBottom: '1px solid var(--border)',
+  // UX-28: with nine grids the bar takes a second line on a narrow window.
+  flexWrap: 'wrap',
+  rowGap: 2,
   overflow: 'hidden',
 };
 

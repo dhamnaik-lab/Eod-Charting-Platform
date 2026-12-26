@@ -155,7 +155,8 @@ describe('UX-26 the bar above the charts of a tab', () => {
     const full = add(bar(group('f', Array.from({ length: MAX_CHARTS_IN_TAB }, (_, index) => `f${index}`))));
     expect(full).toContain('disabled=""');
     expect(full).toContain(`title="${TAB_FULL_MESSAGE}"`);
-    expect(TAB_FULL_MESSAGE).toBe('A tab holds at most 6 charts.');
+    // UX-28 raised the limit from 6 to 10.
+    expect(TAB_FULL_MESSAGE).toBe('A tab holds at most 10 charts.');
   });
 
   it('stands above the charts only when the tab has several, also while one is maximized', () => {
@@ -183,7 +184,7 @@ describe('UX-26 the header of a chart in a tab', () => {
     const header = source('src/components/TileHeader.tsx');
     expect(header).toContain('onClick={(event) => { event.stopPropagation(); closeChart(tab.id); }}');
     expect(header).not.toContain('closeChartTab');
-    expect(header).toContain("label: 'Move left', disabled: placeInGroup <= 0, run: () => moveChartInGroup(tab.id, -1)");
+    expect(header).toContain("label: 'Move left', separatorBefore: true, disabled: placeInGroup <= 0, run: () => moveChartInGroup(tab.id, -1)");
     expect(header).toContain("key: 'right', label: 'Move right',");
     expect(header).toContain("key: 'new', label: 'Move to a new tab',");
     expect(header).toContain('<div style={tileMenuHeadingStyle}>Move to another tab</div>');
@@ -191,6 +192,7 @@ describe('UX-26 the header of a chart in a tab', () => {
     // A full tab is greyed in the list, with the reason.
     expect(header).toContain('disabled={full} title={full ? TAB_FULL_MESSAGE : undefined}');
     // A click on the menu does not select the chart again or start a drag in the grid.
-    expect(source('src/RootApp.tsx')).toContain("if ((event.target as HTMLElement).closest('button[data-tile-control]')) return;");
+    // UX-28: the chart of a tab is drawn by ChartTile.
+    expect(source('src/components/ChartTile.tsx')).toContain("if ((event.target as HTMLElement).closest('button[data-tile-control]')) return;");
   });
 });
