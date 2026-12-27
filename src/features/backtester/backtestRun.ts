@@ -25,8 +25,10 @@ import {
   type BacktestSymbolResult,
   type BacktestSymbolSortBy,
   type BacktestTarget,
+  type BacktestTradeFilter,
   type BacktestTradePage,
   type BacktestTradeRow,
+  type BacktestTradeSortBy,
   type OpenedSavedBacktestRun,
 } from '@/platform';
 import type { ScanDatabaseStore } from '@/features/scanner/scanDatabaseGuard';
@@ -40,6 +42,12 @@ export const DATABASE_CHANGED_MESSAGE = 'The active database has changed, so thi
 export interface SymbolQueryPatch {
   filter?: BacktestSymbolFilter;
   sortBy?: BacktestSymbolSortBy;
+  direction?: BacktestSortDirection;
+}
+
+export interface TradeQueryPatch {
+  filter?: BacktestTradeFilter;
+  sortBy?: BacktestTradeSortBy;
   direction?: BacktestSortDirection;
 }
 
@@ -77,6 +85,10 @@ export interface BacktestRun {
   complete: BacktestCompleteEvent | null;
   trades: BacktestTradeRow[];
   tradeTotal: number;
+  tradeFilter: BacktestTradeFilter;
+  tradeSortBy: BacktestTradeSortBy;
+  tradeDirection: BacktestSortDirection;
+  selectedTradeKey: string | null;
   tradesLoading: boolean;
   tradesError: string;
   analytics: BacktestAnalytics | null;
@@ -96,6 +108,8 @@ interface BacktestRunStore {
   loadMoreSymbols: () => Promise<void>;
   setSymbolQuery: (patch: SymbolQueryPatch) => Promise<void>;
   loadMoreTrades: () => Promise<void>;
+  setTradeQuery: (patch: TradeQueryPatch) => Promise<void>;
+  selectTrade: (key: string | null) => void;
   loadAnalytics: () => Promise<void>;
 }
 
@@ -131,6 +145,7 @@ export const useBacktestRun = create<BacktestRunStore>((set, get) => {
   let stopListening: () => void = () => undefined;
 
   let symbolQueryEpoch = 0;
+  let tradeQueryEpoch = 0;
 
   return {
     run: null,
@@ -148,7 +163,9 @@ export const useBacktestRun = create<BacktestRunStore>((set, get) => {
         run: {
           runId, databasePath, scope, request, strategyName, phase: 'running', cancelRequested: false, progress: null, notes: [],
           symbols: [], symbolTotal: 0, symbolFilter: 'all', symbolSortBy: 'listOrder', symbolDirection: 'asc', symbolsLoading: false, symbolsError: '',
-          complete: null, trades: [], tradeTotal: 0, tradesLoading: false, tradesError: '',
+          complete: null, trades: [], tradeTotal: 0,
+          tradeFilter: { kind: 'all' }, tradeSortBy: 'chronological', tradeDirection: 'asc', selectedTradeKey: null,
+          tradesLoading: false, tradesError: '',
           analytics: null, analyticsLoading: false, analyticsError: '',
         },
       });
@@ -204,6 +221,7 @@ export const useBacktestRun = create<BacktestRunStore>((set, get) => {
       if (current && !current.savedRun) ask(current.runId, true);
       stopListening();
       symbolQueryEpoch += 1;
+      tradeQueryEpoch += 1;
       useUiStore.getState().setBacktestChartOverlay(null);
       const { summary, request, complete, databaseHasNewerPrices, databaseLatestPriceDate } = opened;
       set({
@@ -237,6 +255,10 @@ export const useBacktestRun = create<BacktestRunStore>((set, get) => {
           complete,
           trades: [],
           tradeTotal: complete.keptTrades,
+          tradeFilter: { kind: 'all' },
+          tradeSortBy: 'chronological',
+          tradeDirection: 'asc',
+          selectedTradeKey: null,
           tradesLoading: false,
           tradesError: '',
           analytics: null,
@@ -260,6 +282,7 @@ export const useBacktestRun = create<BacktestRunStore>((set, get) => {
       const { run } = get();
       const error = reason && run ? { code: BACKTEST_ERROR_CODES.databaseChanged, message: reason } : null;
       symbolQueryEpoch += 1;
+      tradeQueryEpoch += 1;
       set({ run: null, error });
       useUiStore.getState().setBacktestChartOverlay(null);
       if (!run) return;
@@ -325,22 +348,59 @@ export const useBacktestRun = create<BacktestRunStore>((set, get) => {
     loadMoreTrades: async () => {
       const { run } = get();
       if (!run?.complete || run.tradesLoading || (run.trades.length > 0 && run.trades.length >= run.tradeTotal)) return;
-      const { runId, savedRun, databasePath } = run;
+      const { runId, tradeFilter, tradeSortBy, tradeDirection, savedRun, databasePath } = run;
+      const offset = run.trades.length;
+      const epoch = tradeQueryEpoch;
       change(runId, () => ({ tradesLoading: true, tradesError: '' }));
       try {
-        const offset = run.trades.length;
         const page = savedRun
           ? await pageSavedBacktestTrades({
             expectedDatabasePath: databasePath ?? '',
             savedRunId: savedRun.id,
+            filter: tradeFilter,
+            sortBy: tradeSortBy,
+            direction: tradeDirection,
             offset,
             limit: TRADE_PAGE_SIZE,
           })
-          : await pageBacktestTrades({ runId, offset, limit: TRADE_PAGE_SIZE });
+          : await pageBacktestTrades({
+            runId,
+            filter: tradeFilter,
+            sortBy: tradeSortBy,
+            direction: tradeDirection,
+            offset,
+            limit: TRADE_PAGE_SIZE,
+          });
+        if (epoch !== tradeQueryEpoch) return;
         change(runId, ({ trades }) => (trades.length !== offset ? {} : { trades: [...trades, ...page.trades], tradeTotal: page.total, tradesLoading: false }));
       } catch (error) {
+        if (epoch !== tradeQueryEpoch) return;
         change(runId, () => ({ tradesLoading: false, tradesError: toBacktestError(error).message }));
       }
+    },
+
+    setTradeQuery: async (patch) => {
+      const { run } = get();
+      if (!run?.complete) return;
+      const { runId } = run;
+      tradeQueryEpoch += 1;
+      change(runId, (current) => ({
+        tradeFilter: patch.filter ?? current.tradeFilter,
+        tradeSortBy: patch.sortBy ?? current.tradeSortBy,
+        tradeDirection: patch.direction ?? current.tradeDirection,
+        trades: [],
+        tradeTotal: 0,
+        selectedTradeKey: null,
+        tradesLoading: false,
+        tradesError: '',
+      }));
+      await get().loadMoreTrades();
+    },
+
+    selectTrade: (key) => {
+      const { run } = get();
+      if (!run) return;
+      change(run.runId, () => ({ selectedTradeKey: key }));
     },
 
     loadAnalytics: async () => {

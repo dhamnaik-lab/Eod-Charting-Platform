@@ -46,7 +46,9 @@ const run = (patch: Partial<BacktestRun> = {}, complete: Partial<BacktestComplet
     entriesUnderTurnover: 0, entriesAfterSquareOff: 0, unclosedDayTrades: 0, unclosedDayValue: 0, tradesWithDividend: 1, dividendsUnpriced: 0, calculatedSymbols: 0, builtSymbols: 0, builtSymbolsExcluded: 0, symbolsWithoutBars: 0,
     cutSymbols: 1, inactiveWithoutSeriesSkipped: 0, stoppedTradingTrades: 0, stoppedTradingProfit: 0, tradeCount: 3, keptTrades: 3, tradesCut: false, ...complete,
   } as BacktestCompleteEvent,
-  trades: [trade, { ...trade, entryDate: 20260112, reason: 'open-at-end', returnPct: null, profit: null, entryRawPrice: null, dividendDuringTrade: false }], tradeTotal: 3, tradesLoading: false, tradesError: '',
+  trades: [trade, { ...trade, entryDate: 20260112, reason: 'open-at-end', returnPct: null, profit: null, entryRawPrice: null, dividendDuringTrade: false }], tradeTotal: 3,
+  tradeFilter: { kind: 'all' }, tradeSortBy: 'chronological', tradeDirection: 'asc', selectedTradeKey: null,
+  tradesLoading: false, tradesError: '',
   analytics: null, analyticsLoading: false, analyticsError: '', ...patch,
 });
 const results = (patch: Partial<Parameters<typeof BacktesterResults>[0]> = {}) => text(renderToStaticMarkup(
@@ -79,6 +81,19 @@ describe('the results', () => {
     expect(shown).toContain('|NSE:TCS|2026-01-12|1,234.50|–|2026-01-12, last bar|1,172.78|2,350.00 (close)|Still open|7|–|–|–|–|');
     expect(shown).toContain('Only the latest 20,000 daily bars were read. Symbols with older bars: 1.');
     expect(shown).toContain('|Showing 2 of 3 trades.|Show more|');
+  });
+
+  it('renders V2 trade filter/sort controls and export buttons', () => {
+    const shown = results({
+      onTradeQuery: nothing,
+      onExportCsv: nothing,
+      onExportHtml: nothing,
+    });
+    expect(shown).toContain('Export CSV');
+    expect(shown).toContain('Export Tearsheet (HTML)');
+    expect(shown).toContain('All trades');
+    expect(shown).toContain('MAE %');
+    expect(shown).toContain('MFE %');
   });
 
   it('show no rate under 30 trades, and the rates with the range from there on', () => {
@@ -486,6 +501,7 @@ describe('one engine, in Rust', () => {
   const files = [
     ...readdirSync('src/features/backtester').filter((name) => name.endsWith('.ts')).map((name) => `src/features/backtester/${name}`),
     'src/components/BacktesterWindow.tsx', 'src/components/BacktesterResults.tsx',
+    'src/components/BacktesterCharts.tsx', 'src/components/BacktesterCompareDialog.tsx',
   ];
 
   it.each(files)('%s calculates no indicator, signal, trade or figure, and calls the desktop only through the platform', (file) => {

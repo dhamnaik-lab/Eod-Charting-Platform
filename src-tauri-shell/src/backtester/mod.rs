@@ -15,6 +15,7 @@
 //! - `admission`: a request is accepted, or refused with every reason.
 //! - `figures`: trades to figures, with the rule of 30 trades.
 //! - `analytics`: curves, monthly rollup, histogram, and MAE/MFE summary.
+//! - `export`: streaming CSV and standalone offline HTML tearsheet export.
 //! - `run`: one symbol from its bars to its answer.
 //! - `job` / `ipc`: a run over the list, its events, its memory and the commands.
 
@@ -22,6 +23,7 @@ pub mod admission;
 pub mod analytics;
 pub mod baseline;
 pub mod contract;
+pub mod export;
 pub mod figures;
 pub mod flags;
 pub mod intraday;

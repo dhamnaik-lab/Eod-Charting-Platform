@@ -320,10 +320,23 @@ export interface BacktestTradeRow extends BacktestTrade {
   builtBars: boolean;
 }
 
+export type BacktestTradeFilter =
+  | { kind: 'all' }
+  | { kind: 'wins' }
+  | { kind: 'losses' }
+  | { kind: 'reason'; reason: BacktestExitReason }
+  | { kind: 'symbol'; exchange: string; symbol: string }
+  | { kind: 'year'; year: number };
+
+export type BacktestTradeSortBy = 'chronological' | 'returnPct' | 'profit' | 'barsHeld' | 'maePct' | 'mfePct' | 'symbol';
+
 export interface BacktestTradePageRequest {
   runId: string;
   /** The trades of one symbol. Without it, those of the whole run. */
   target?: BacktestTarget;
+  filter?: BacktestTradeFilter;
+  sortBy?: BacktestTradeSortBy;
+  direction?: BacktestSortDirection;
   offset: number;
   limit: number;
 }
@@ -403,6 +416,9 @@ export interface SavedTradePageRequest {
   expectedDatabasePath: string;
   savedRunId: string;
   target?: BacktestTarget;
+  filter?: BacktestTradeFilter;
+  sortBy?: BacktestTradeSortBy;
+  direction?: BacktestSortDirection;
   offset: number;
   limit: number;
 }
@@ -494,4 +510,70 @@ export interface BacktestAnalyticsRequest {
 export interface SavedBacktestAnalyticsInput {
   expectedDatabasePath: string;
   savedRunId: string;
+}
+
+// --- Export & A/B Comparison (Backtester V2, Phase V2) -------------------------------------
+
+export interface ExportBacktestInput {
+  expectedDatabasePath: string;
+  runId?: string;
+  savedRunId?: string;
+  strategyName: string;
+  scopeText: string;
+  suggestedFileName: string;
+  outputPath?: string;
+}
+
+export interface ExportBacktestResult {
+  cancelled: boolean;
+  filePath?: string;
+  exportedRows: number;
+  tradesCut: boolean;
+}
+
+export type CompareRunRef =
+  | { kind: 'saved'; savedRunId: string }
+  | { kind: 'current'; runId: string };
+
+export interface CompareBacktestRunsInput {
+  expectedDatabasePath: string;
+  runA: CompareRunRef;
+  runB: CompareRunRef;
+}
+
+export interface CompareRunSide {
+  label: string;
+  runId: string;
+  isSaved: boolean;
+  scopeText: string;
+  priceLabel: string;
+  timeFrame?: string;
+  squareOffMinute?: number;
+  fromDate?: number;
+  toDate?: number;
+  includeDividends: boolean;
+  tradeCount: number;
+  keptTrades: number;
+  tradesCut: boolean;
+  figures: BacktestFigures;
+  analytics: BacktestAnalytics;
+}
+
+export interface CompareDeltas {
+  closedTradesDelta: number;
+  totalProfitDelta: number;
+  winRatePctDelta?: number;
+  expectancyPctDelta?: number;
+  largestFallDelta?: number;
+  profitFactorDelta?: number;
+  payoffRatioDelta?: number;
+  medianReturnPctDelta?: number;
+  sqnDelta?: number;
+}
+
+export interface BacktestComparison {
+  runA: CompareRunSide;
+  runB: CompareRunSide;
+  deltas: CompareDeltas;
+  compatibilityWarnings: string[];
 }

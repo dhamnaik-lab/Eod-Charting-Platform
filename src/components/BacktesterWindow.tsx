@@ -1,11 +1,12 @@
 import React, { useCallback, useEffect, useId, useMemo, useState } from 'react';
+import { BacktesterCompareDialog } from '@/components/BacktesterCompareDialog';
 import { BacktesterResults } from '@/components/BacktesterResults';
 import { FloatingWindow } from '@/components/FloatingWindow';
 import { openRegisteredWindow } from '@/components/common/registeredWindow';
 import { useActionConfirmation } from '@/components/common/useActionConfirmation';
 import { readExchangeChoices } from '@/features/app/appSettingsService';
-import { isResultOf, markedChart, showRunOnChart } from '@/features/backtester/backtestActions';
-import { discardOnDatabaseChange, useBacktestRun, type SymbolQueryPatch } from '@/features/backtester/backtestRun';
+import { focusTradeOnChart, isResultOf, markedChart, showRunOnChart } from '@/features/backtester/backtestActions';
+import { discardOnDatabaseChange, useBacktestRun, type SymbolQueryPatch, type TradeQueryPatch } from '@/features/backtester/backtestRun';
 import { countText, dateText, inPlainWords, minuteText, moneyText, parseMinuteInput } from '@/features/backtester/formatBacktest';
 import { BACKTEST_BULLISH_PATTERNS, filterBacktestPatterns } from '@/features/backtester/patternCatalog';
 import {
@@ -25,14 +26,19 @@ import { ownIntradayRules, type OwnIntradayRule } from '@/features/scanner/ownSi
 import { openChartIndicators } from '@/features/signals/signalIndicators';
 import { fetchWatchlists } from '@/features/watchlists/watchlistService';
 import {
+  compareSavedBacktestRuns,
   deleteSavedBacktestRun,
+  exportBacktestTearsheetHtml,
+  exportBacktestTradesCsv,
   listSavedBacktestRuns,
   openSavedBacktestRun,
   renameSavedBacktestRun,
   saveBacktestRun,
   toBacktestError,
+  type BacktestComparison,
   type BacktestRefusal,
   type BacktestTarget,
+  type BacktestTradeRow,
   type SavedBacktestRunSummary,
   type Watchlist,
 } from '@/platform';
@@ -52,7 +58,7 @@ export function BacktesterWindow() {
   const chartTabs = useChartStore((state) => state.chartTabs);
   const activeChartTabId = useChartStore((state) => state.activeChartTabId);
   const databasePath = useChartStore((state) => state.snapshot?.activeDatabasePath ?? null);
-  const { run, error, start, openSavedRun, cancel, discard, loadMoreSymbols, setSymbolQuery, loadMoreTrades } = useBacktestRun();
+  const { run, error, start, openSavedRun, cancel, discard, loadMoreSymbols, setSymbolQuery, loadMoreTrades, setTradeQuery } = useBacktestRun();
   const { confirm, dialog } = useActionConfirmation();
 
   const [strategy, setStrategy] = useState(() => newStrategy(crypto.randomUUID()));
@@ -61,6 +67,10 @@ export function BacktesterWindow() {
   const [savedRuns, setSavedRuns] = useState<SavedBacktestRunSummary[]>([]);
   const [savedRunsLoading, setSavedRunsLoading] = useState(false);
   const [savedRunsError, setSavedRunsError] = useState('');
+  const [selectedCompareIds, setSelectedCompareIds] = useState<string[]>([]);
+  const [comparison, setComparison] = useState<BacktestComparison | null>(null);
+  const [exporting, setExporting] = useState(false);
+  const [exportMessage, setExportMessage] = useState<{ text: string; failed: boolean }>({ text: '', failed: false });
   const [saveRunName, setSaveRunName] = useState('');
   const [savingRun, setSavingRun] = useState(false);
   const [saveRunMessage, setSaveRunMessage] = useState<{ text: string; failed: boolean }>({ text: '', failed: false });
@@ -286,6 +296,82 @@ export function BacktesterWindow() {
   const changeSymbolQuery = useCallback((patch: SymbolQueryPatch) => {
     void setSymbolQuery(patch);
   }, [setSymbolQuery]);
+  const changeTradeQuery = useCallback((patch: TradeQueryPatch) => {
+    void setTradeQuery(patch);
+  }, [setTradeQuery]);
+  const handleFocusTrade = useCallback((trade: BacktestTradeRow) => {
+    setChartError('');
+    void focusTradeOnChart(trade).then(setChartError);
+  }, []);
+  const handleExport = useCallback(async (format: 'csv' | 'html') => {
+    if (!run || !run.complete || run.phase !== 'ended' || !databasePath || exporting) return;
+    setExporting(true);
+    setExportMessage({ text: '', failed: false });
+    const baseName = (run.strategyName || 'backtest')
+      .replace(/[^A-Za-z0-9_-]+/g, '_')
+      .replace(/^_+|_+$/g, '')
+      .slice(0, 60) || 'backtest';
+    try {
+      const payload = {
+        expectedDatabasePath: databasePath,
+        ...(run.savedRun ? { savedRunId: run.savedRun.id } : { runId: run.runId }),
+        strategyName: run.strategyName || 'Backtest Strategy',
+        scopeText: describeScope(run.scope),
+        suggestedFileName: format === 'csv' ? `${baseName}_trades.csv` : `${baseName}_tearsheet.html`,
+      };
+      const result = format === 'csv'
+        ? await exportBacktestTradesCsv(payload)
+        : await exportBacktestTearsheetHtml(payload);
+      if (result.cancelled) {
+        setExportMessage({ text: '', failed: false });
+      } else {
+        const suffix = result.tradesCut ? ' (kept trades were truncated).' : '.';
+        setExportMessage({
+          text: `Exported ${countText(result.exportedRows)} rows to ${result.filePath ?? ''}${suffix}`,
+          failed: false,
+        });
+      }
+    } catch (reason) {
+      setExportMessage({ text: toBacktestError(reason).message, failed: true });
+    } finally {
+      setExporting(false);
+    }
+  }, [run, databasePath, exporting]);
+  const toggleCompareId = useCallback((id: string) => {
+    setSelectedCompareIds((current) => {
+      if (current.includes(id)) return current.filter((item) => item !== id);
+      if (current.length >= 2) return [current[1]!, id];
+      return [...current, id];
+    });
+  }, []);
+  const handleCompareSelected = useCallback(async () => {
+    if (!databasePath || selectedCompareIds.length !== 2) return;
+    setSavedRunsError('');
+    try {
+      const result = await compareSavedBacktestRuns({
+        expectedDatabasePath: databasePath,
+        runA: { kind: 'saved', savedRunId: selectedCompareIds[0]! },
+        runB: { kind: 'saved', savedRunId: selectedCompareIds[1]! },
+      });
+      setComparison(result);
+    } catch (reason) {
+      setSavedRunsError(toBacktestError(reason).message);
+    }
+  }, [databasePath, selectedCompareIds]);
+  const handleCompareWithCurrent = useCallback(async () => {
+    if (!databasePath || selectedCompareIds.length !== 1 || !run || !run.complete || run.complete.cancelled || run.savedRun) return;
+    setSavedRunsError('');
+    try {
+      const result = await compareSavedBacktestRuns({
+        expectedDatabasePath: databasePath,
+        runA: { kind: 'saved', savedRunId: selectedCompareIds[0]! },
+        runB: { kind: 'current', runId: run.runId },
+      });
+      setComparison(result);
+    } catch (reason) {
+      setSavedRunsError(toBacktestError(reason).message);
+    }
+  }, [databasePath, selectedCompareIds, run]);
 
   // --- The saved strategies ----------------------------------------------------------------
 
@@ -430,12 +516,17 @@ export function BacktesterWindow() {
             <SavedRunsSection
               runs={savedRuns}
               activeSavedRunId={run?.savedRun?.id ?? null}
+              selectedCompareIds={selectedCompareIds}
+              canCompareWithCurrent={Boolean(run && run.complete && !run.complete.cancelled && !run.savedRun && !running)}
               errorText={savedRunsError}
               loading={savedRunsLoading}
               disabled={running || !databasePath}
               onOpen={(id) => void handleOpenSavedRun(id)}
               onRename={handleRenameSavedRun}
               onDelete={(summary) => void handleDeleteSavedRun(summary)}
+              onToggleCompare={toggleCompareId}
+              onCompareSelected={() => void handleCompareSelected()}
+              onCompareWithCurrent={() => void handleCompareWithCurrent()}
             />
           </div>
           <RunSection
@@ -488,6 +579,12 @@ export function BacktesterWindow() {
           onLoadMoreSymbols={() => void loadMoreSymbols()}
           onSymbolQuery={changeSymbolQuery}
           onLoadMore={loadMoreTrades}
+          onTradeQuery={changeTradeQuery}
+          onFocusTrade={handleFocusTrade}
+          exporting={exporting}
+          exportMessage={exportMessage}
+          onExportCsv={() => void handleExport('csv')}
+          onExportHtml={() => void handleExport('html')}
           saveRunName={saveRunName}
           savingRun={savingRun}
           saveRunMessage={saveRunMessage}
@@ -496,6 +593,7 @@ export function BacktesterWindow() {
           onLoadSavedStrategy={() => void handleLoadSavedStrategy()}
         />
       </div>
+      {comparison ? <BacktesterCompareDialog comparison={comparison} onClose={() => setComparison(null)} /> : null}
       {dialog}
     </FloatingWindow>
   );
@@ -703,16 +801,23 @@ function FormulaFields({ title, source, onChange }: {
 interface SavedRunsSectionProps {
   runs: readonly SavedBacktestRunSummary[];
   activeSavedRunId: string | null;
+  selectedCompareIds?: readonly string[];
+  canCompareWithCurrent?: boolean;
   errorText: string;
   loading: boolean;
   disabled: boolean;
   onOpen: (id: string) => void;
   onRename: (id: string, name: string) => Promise<void>;
   onDelete: (summary: SavedBacktestRunSummary) => void;
+  onToggleCompare?: (id: string) => void;
+  onCompareSelected?: () => void;
+  onCompareWithCurrent?: () => void;
 }
 
 export function SavedRunsSection({
-  runs, activeSavedRunId, errorText, loading, disabled, onOpen, onRename, onDelete,
+  runs, activeSavedRunId, selectedCompareIds = [], canCompareWithCurrent = false,
+  errorText, loading, disabled, onOpen, onRename, onDelete,
+  onToggleCompare, onCompareSelected, onCompareWithCurrent,
 }: SavedRunsSectionProps) {
   const [renamingId, setRenamingId] = useState<string | null>(null);
   const [renameText, setRenameText] = useState('');
@@ -729,7 +834,33 @@ export function SavedRunsSection({
   };
   return (
     <section style={sectionStyle} aria-label="Saved runs">
-      <h3 style={headingStyle}>Saved runs</h3>
+      <div style={savedRunTitleRowStyle}>
+        <h3 style={headingStyle}>Saved runs</h3>
+        {(onCompareSelected || onCompareWithCurrent) && runs.length > 0 ? (
+          <div style={buttonRowStyle}>
+            {onCompareSelected ? (
+              <button
+                type="button"
+                style={smallSavedButtonStyle}
+                disabled={disabled || selectedCompareIds.length !== 2}
+                onClick={onCompareSelected}
+              >
+                {`Compare (${selectedCompareIds.length}/2)`}
+              </button>
+            ) : null}
+            {onCompareWithCurrent && canCompareWithCurrent && selectedCompareIds.length === 1 ? (
+              <button
+                type="button"
+                style={smallSavedButtonStyle}
+                disabled={disabled}
+                onClick={onCompareWithCurrent}
+              >
+                Compare with current
+              </button>
+            ) : null}
+          </div>
+        ) : null}
+      </div>
       {errorText ? <div role="alert" style={refusalStyle} data-testid="backtest-saved-runs-error">{errorText}</div> : null}
       {loading && runs.length === 0 ? <div style={hintStyle}>Loading saved runs...</div> : null}
       {!loading && !errorText && runs.length === 0 ? <div style={hintStyle}>No saved runs in this database.</div> : null}
@@ -738,6 +869,7 @@ export function SavedRunsSection({
           {runs.map((item) => {
             const isRenaming = renamingId === item.id;
             const isActive = activeSavedRunId === item.id;
+            const checked = selectedCompareIds.includes(item.id);
             return (
               <div key={item.id} style={savedRunItemStyle}>
                 {isRenaming ? (
@@ -754,7 +886,18 @@ export function SavedRunsSection({
                 ) : (
                   <>
                     <div style={savedRunTitleRowStyle}>
-                      <strong style={{ fontSize: 12, fontWeight: isActive ? 700 : 600 }}>{item.name}</strong>
+                      <label style={{ display: 'flex', alignItems: 'center', gap: 6, cursor: onToggleCompare ? 'pointer' : 'default' }}>
+                        {onToggleCompare ? (
+                          <input
+                            type="checkbox"
+                            aria-label={`Select ${item.name} to compare`}
+                            checked={checked}
+                            disabled={disabled}
+                            onChange={() => onToggleCompare(item.id)}
+                          />
+                        ) : null}
+                        <strong style={{ fontSize: 12, fontWeight: isActive ? 700 : 600 }}>{item.name}</strong>
+                      </label>
                       <span style={hintStyle}>{item.savedAtUtc.slice(0, 10)}</span>
                     </div>
                     <div style={hintStyle}>

@@ -229,7 +229,7 @@ function ReturnHistogram({
   const lo = bins[0]!.lowPct;
   const hi = bins[bins.length - 1]!.highPct;
   const span = Math.max(1e-9, hi - lo);
-  const xFor = (pct: number) => pad.left + ((pct - lo) / span) * plotW;
+  const xFor = (v: number) => pad.left + ((v - lo) / span) * plotW;
   const barW = Math.max(2, plotW / bins.length - 1);
 
   return (
@@ -366,10 +366,10 @@ function MonthlyHeatmap({ rows }: { rows: BacktestMonthlyProfit[] }) {
 
   if (years.length === 0) return null;
 
-  const cellBg = (profit: number): string => {
-    if (profit === 0) return 'transparent';
-    const intensity = 0.12 + 0.43 * Math.min(1, Math.abs(profit) / maxAbs);
-    return profit > 0 ? `rgba(34, 197, 94, ${intensity.toFixed(2)})` : `rgba(239, 68, 68, ${intensity.toFixed(2)})`;
+  const cellBg = (amount: number): string => {
+    if (amount === 0) return 'transparent';
+    const intensity = 0.12 + 0.43 * Math.min(1, Math.abs(amount) / maxAbs);
+    return amount > 0 ? `rgba(34, 197, 94, ${intensity.toFixed(2)})` : `rgba(239, 68, 68, ${intensity.toFixed(2)})`;
   };
 
   return (

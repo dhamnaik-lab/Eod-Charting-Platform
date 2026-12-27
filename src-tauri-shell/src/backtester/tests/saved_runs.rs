@@ -357,6 +357,9 @@ fn b6_save_open_rename_delete_round_trip_all_run_types_and_main_db_untouched() {
                 expected_database_path: dir.path().display().to_string(),
                 saved_run_id: saved_id.clone(),
                 target: None,
+                filter: None,
+                sort_by: None,
+                direction: None,
                 offset: 0,
                 limit: 1_000,
             },
@@ -379,6 +382,9 @@ fn b6_save_open_rename_delete_round_trip_all_run_types_and_main_db_untouched() {
                 exchange: "NSE".to_string(),
                 symbol: "TCS".to_string(),
             }),
+            filter: None,
+            sort_by: None,
+            direction: None,
             offset: 0,
             limit: 1_000,
         },
@@ -654,6 +660,9 @@ fn b6_run_of_250000_trades_saves_200000_and_marks_cut() {
             expected_database_path: dir.path().display().to_string(),
             saved_run_id: saved.id,
             target: None,
+            filter: None,
+            sort_by: None,
+            direction: None,
             offset: 199_990,
             limit: 50,
         },
@@ -813,4 +822,130 @@ fn v1_analytics_match_live_and_open_legacy_saved_run_without_mae_mfe() {
     assert_eq!(legacy_analytics.equity_curve, live_analytics.equity_curve);
     assert!(legacy_analytics.mae_mfe_points.is_empty());
     assert_eq!(legacy_analytics.mae_mfe_total_count, 0);
+}
+
+#[test]
+fn v2_saved_trade_filter_sort_parity_and_ab_comparison_warnings_and_readonly() {
+    use crate::backtester::contract::{
+        SortDirectionV1, TradeFilterV1, TradePageRequestV1, TradeSortByV1,
+    };
+    use crate::backtester::saved_runs::compare_saved_runs_in_folder;
+
+    let dir = tempfile::tempdir().unwrap();
+    let source = MadeUp::with(&[("INFY", walk(450, 29)), ("TCS", walk(450, 31))]);
+    let req_a = admitted(request(&["INFY"]));
+    let (_, kept_a) = run_symbols(
+        &source,
+        &req_a,
+        RunLimits {
+            workers: 1,
+            kept_trades: MAX_KEPT_TRADES,
+        },
+        &AtomicBool::new(false),
+        |_| {},
+    );
+    let mut req_b_val = request(&["INFY", "TCS"]);
+    req_b_val["rules"]["includeDividends"] = json!(true);
+    req_b_val["fromDate"] = json!(20200601);
+    let req_b = admitted(req_b_val);
+    let (_, kept_b) = run_symbols(
+        &source,
+        &req_b,
+        RunLimits {
+            workers: 1,
+            kept_trades: MAX_KEPT_TRADES,
+        },
+        &AtomicBool::new(false),
+        |_| {},
+    );
+
+    let saved_a = save_run_to_folder(dir.path(), &kept_a, "Run A", None, "NSE:INFY").unwrap();
+    let saved_b =
+        save_run_to_folder(dir.path(), &kept_b, "Run B", None, "NSE:INFY, NSE:TCS").unwrap();
+
+    // Parity between live KeptRun filter_and_page_trades and saved run for Losses + MaePct Asc.
+    let saved_page = page_saved_trades_in_folder(
+        dir.path(),
+        &SavedTradePageRequestV1 {
+            expected_database_path: dir.path().display().to_string(),
+            saved_run_id: saved_a.id.clone(),
+            target: None,
+            filter: Some(TradeFilterV1::Losses),
+            sort_by: Some(TradeSortByV1::MaePct),
+            direction: Some(SortDirectionV1::Asc),
+            offset: 0,
+            limit: 50,
+        },
+    )
+    .unwrap();
+    let live_req = TradePageRequestV1 {
+        run_id: kept_a.run_id.clone(),
+        target: None,
+        filter: Some(TradeFilterV1::Losses),
+        sort_by: Some(TradeSortByV1::MaePct),
+        direction: Some(SortDirectionV1::Asc),
+        offset: 0,
+        limit: 50,
+    };
+    let live_page = kept_a.page_trades(&live_req);
+    assert_eq!(saved_page.total, live_page.total);
+    assert_eq!(saved_page.trades.len(), live_page.trades.len());
+    for (s, l) in saved_page.trades.iter().zip(&live_page.trades) {
+        assert_eq!(
+            (
+                &s.exchange,
+                &s.symbol,
+                s.trade.entry_date,
+                s.trade.exit_date,
+                s.trade.reason
+            ),
+            (
+                &l.exchange,
+                &l.symbol,
+                l.trade.entry_date,
+                l.trade.exit_date,
+                l.trade.reason
+            )
+        );
+        assert_f64_close(
+            s.trade.mae_pct.unwrap_or(0.0),
+            l.trade.mae_pct.unwrap_or(0.0),
+            "mae_pct parity",
+        );
+    }
+    assert!(saved_page
+        .trades
+        .windows(2)
+        .all(|w| w[0].trade.mae_pct.unwrap_or(0.0) <= w[1].trade.mae_pct.unwrap_or(0.0)));
+
+    // Record file bytes before read-only A/B compare.
+    let runs_db = backtests_runs_path(dir.path()).unwrap();
+    let before_bytes = std::fs::read(&runs_db).unwrap();
+    let cmp = compare_saved_runs_in_folder(dir.path(), &saved_a.id, &saved_b.id).unwrap();
+    let after_bytes = std::fs::read(&runs_db).unwrap();
+    assert_eq!(
+        before_bytes, after_bytes,
+        "compare must leave backtest_runs.sqlite untouched"
+    );
+    assert_eq!(
+        cmp.deltas.closed_trades_delta,
+        kept_b.complete.figures.closed_trades as i64 - kept_a.complete.figures.closed_trades as i64
+    );
+    assert_f64_close(
+        cmp.deltas.total_profit_delta,
+        kept_b.complete.figures.total_profit - kept_a.complete.figures.total_profit,
+        "total_profit_delta",
+    );
+    assert!(cmp
+        .compatibility_warnings
+        .iter()
+        .any(|w| w.contains("Different symbol scopes")));
+    assert!(cmp
+        .compatibility_warnings
+        .iter()
+        .any(|w| w.contains("Different date ranges")));
+    assert!(cmp
+        .compatibility_warnings
+        .iter()
+        .any(|w| w.contains("Different dividend settings")));
 }

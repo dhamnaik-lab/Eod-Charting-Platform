@@ -188,6 +188,9 @@ impl Desk {
         let request = TradePageRequestV1 {
             run_id: "run-1".to_string(),
             target: target.map(|symbol| targets(&[symbol]).remove(0)),
+            filter: None,
+            sort_by: None,
+            direction: None,
             offset,
             limit,
         };
@@ -1029,4 +1032,245 @@ fn b9_dividends_reports_price_only_average_for_baseline_comparison() {
         .expect("price_only_average_return_pct must be reported with dividends on and >=30 trades");
     assert!((price_only_avg - off_exp).abs() < 1e-12);
     assert!(on_exp > price_only_avg);
+}
+
+#[test]
+fn v2_trade_paging_filters_sorts_and_tie_breaks_deterministically() {
+    use crate::backtester::contract::{
+        ExitReasonV1, RawPriceOfV1, TradeFilterV1, TradeSortByV1, TradeV1,
+    };
+    use crate::backtester::job::filter_and_page_trades;
+
+    let mk_row = |exchange: &str,
+                  symbol: &str,
+                  entry_date: u32,
+                  exit_date: u32,
+                  reason: ExitReasonV1,
+                  bars: u32,
+                  ret: Option<f64>,
+                  mae: Option<f64>,
+                  mfe: Option<f64>| {
+        crate::backtester::contract::TradeRowV1 {
+            exchange: exchange.to_string(),
+            symbol: symbol.to_string(),
+            built_bars: false,
+            trade: TradeV1 {
+                signal_date: entry_date,
+                entry_date,
+                entry_price: 100.0,
+                entry_raw_price: None,
+                exit_signal_date: None,
+                exit_date,
+                exit_price: 100.0 + ret.unwrap_or(0.0),
+                exit_raw_price: None,
+                exit_raw_price_of: RawPriceOfV1::Open,
+                reason,
+                bars_held: bars,
+                waited_bars: 0,
+                return_pct: ret,
+                profit: ret.map(|r| r * 1_000.0),
+                dividend_cash: None,
+                dividend_during_trade: false,
+                signal_time_us: None,
+                entry_time_us: None,
+                exit_time_us: None,
+                mae_pct: mae,
+                mfe_pct: mfe,
+            },
+        }
+    };
+    let rows = vec![
+        mk_row(
+            "NSE",
+            "TCS",
+            20250102,
+            20250110,
+            ExitReasonV1::Target,
+            6,
+            Some(5.0),
+            Some(-0.5),
+            Some(6.0),
+        ),
+        mk_row(
+            "NSE",
+            "INFY",
+            20250102,
+            20250108,
+            ExitReasonV1::Stop,
+            4,
+            Some(-3.0),
+            Some(-3.5),
+            Some(0.4),
+        ),
+        mk_row(
+            "BSE",
+            "ABB",
+            20260201,
+            20260215,
+            ExitReasonV1::Signal,
+            10,
+            Some(2.0),
+            Some(-1.0),
+            Some(3.0),
+        ),
+        mk_row(
+            "NSE",
+            "WIPRO",
+            20260205,
+            20260210,
+            ExitReasonV1::OpenAtEnd,
+            3,
+            None,
+            None,
+            None,
+        ),
+    ];
+
+    let wins = filter_and_page_trades(
+        "r",
+        "Adjusted",
+        rows.clone(),
+        &TradeFilterV1::Wins,
+        TradeSortByV1::ReturnPct,
+        SortDirectionV1::Desc,
+        0,
+        10,
+        false,
+        false,
+    );
+    assert_eq!(wins.total, 2);
+    assert_eq!(wins.trades[0].symbol, "TCS");
+    assert_eq!(wins.trades[1].symbol, "ABB");
+
+    let losses = filter_and_page_trades(
+        "r",
+        "Adjusted",
+        rows.clone(),
+        &TradeFilterV1::Losses,
+        TradeSortByV1::MaePct,
+        SortDirectionV1::Asc,
+        0,
+        10,
+        false,
+        false,
+    );
+    assert_eq!(losses.total, 1);
+    assert_eq!(losses.trades[0].symbol, "INFY");
+
+    let reason = filter_and_page_trades(
+        "r",
+        "Adjusted",
+        rows.clone(),
+        &TradeFilterV1::Reason {
+            reason: ExitReasonV1::Stop,
+        },
+        TradeSortByV1::Chronological,
+        SortDirectionV1::Asc,
+        0,
+        10,
+        false,
+        false,
+    );
+    assert_eq!(reason.total, 1);
+    assert_eq!(reason.trades[0].symbol, "INFY");
+
+    let sym = filter_and_page_trades(
+        "r",
+        "Adjusted",
+        rows.clone(),
+        &TradeFilterV1::Symbol {
+            exchange: "bse".into(),
+            symbol: "abb".into(),
+        },
+        TradeSortByV1::Chronological,
+        SortDirectionV1::Asc,
+        0,
+        10,
+        false,
+        false,
+    );
+    assert_eq!(sym.total, 1);
+    assert_eq!(sym.trades[0].symbol, "ABB");
+
+    let yr = filter_and_page_trades(
+        "r",
+        "Adjusted",
+        rows.clone(),
+        &TradeFilterV1::Year { year: 2026 },
+        TradeSortByV1::BarsHeld,
+        SortDirectionV1::Desc,
+        0,
+        10,
+        false,
+        false,
+    );
+    assert_eq!(yr.total, 2);
+    assert_eq!(yr.trades[0].symbol, "ABB");
+    assert_eq!(yr.trades[1].symbol, "WIPRO");
+
+    // `None` returnPct sorts last in both Asc and Desc.
+    let ret_asc = filter_and_page_trades(
+        "r",
+        "Adjusted",
+        rows.clone(),
+        &TradeFilterV1::All,
+        TradeSortByV1::ReturnPct,
+        SortDirectionV1::Asc,
+        0,
+        10,
+        false,
+        false,
+    );
+    assert_eq!(ret_asc.trades[0].symbol, "INFY");
+    assert_eq!(ret_asc.trades[3].symbol, "WIPRO");
+    let ret_desc = filter_and_page_trades(
+        "r",
+        "Adjusted",
+        rows.clone(),
+        &TradeFilterV1::All,
+        TradeSortByV1::ReturnPct,
+        SortDirectionV1::Desc,
+        0,
+        10,
+        false,
+        false,
+    );
+    assert_eq!(ret_desc.trades[0].symbol, "TCS");
+    assert_eq!(ret_desc.trades[3].symbol, "WIPRO");
+
+    let mfe_desc = filter_and_page_trades(
+        "r",
+        "Adjusted",
+        rows.clone(),
+        &TradeFilterV1::All,
+        TradeSortByV1::MfePct,
+        SortDirectionV1::Desc,
+        0,
+        10,
+        false,
+        false,
+    );
+    assert_eq!(mfe_desc.trades[0].symbol, "TCS");
+    assert_eq!(mfe_desc.trades[3].symbol, "WIPRO");
+
+    let by_sym = filter_and_page_trades(
+        "r",
+        "Adjusted",
+        rows.clone(),
+        &TradeFilterV1::All,
+        TradeSortByV1::Symbol,
+        SortDirectionV1::Asc,
+        0,
+        10,
+        false,
+        false,
+    );
+    assert_eq!(
+        by_sym
+            .trades
+            .iter()
+            .map(|t| t.symbol.as_str())
+            .collect::<Vec<_>>(),
+        vec!["ABB", "INFY", "TCS", "WIPRO"]
+    );
 }

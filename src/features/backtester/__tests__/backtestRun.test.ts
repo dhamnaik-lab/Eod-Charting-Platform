@@ -254,7 +254,14 @@ describe('the trades', () => {
     expect(state().run).toMatchObject({ tradesError: 'busy', tradesLoading: false });
     engine.page.mockResolvedValueOnce({ trades: trades(200, 500), total: 700 });
     await state().loadMoreTrades();
-    expect(engine.page).toHaveBeenLastCalledWith({ runId: 'one', offset: 500, limit: 500 });
+    expect(engine.page).toHaveBeenLastCalledWith({
+      runId: 'one',
+      filter: { kind: 'all' },
+      sortBy: 'chronological',
+      direction: 'asc',
+      offset: 500,
+      limit: 500,
+    });
     expect(state().run).toMatchObject({ tradesError: '' });
     expect(state().run?.trades.map(({ entryDate }) => entryDate)).toEqual(trades(700).map(({ entryDate }) => entryDate));
     await state().loadMoreTrades();
