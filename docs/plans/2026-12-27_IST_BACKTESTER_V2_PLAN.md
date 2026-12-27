@@ -1,7 +1,7 @@
 # Backtester V2: analytics, strategy power, portfolio mode, and validation plan
 
 - **Date:** 27 December 2026 IST
-- **Status:** Draft — awaiting owner review and approval of decisions F1 to F10 before any code phase starts.
+- **Status:** Tier **V2-A (Phases V1 and V2)** implemented and verified locally on branch `antigravity/backtester-v2-a` (branched from local `main @ 889ad740`; [change record](../changes/2026-12-27_IST_BACKTESTER_V2.md)); awaiting Windows portable rebuild + Section 15 checks #1–#5 before starting V2-B (`V3–V6`) per decision F10. Decisions F1–F10 remain in effect.
 - **Project root:** `E:\TA Projects\EOD Charting Platform`
 - **Written against:** `main @ 1bfc453f` (PR #417 merged at `479fa5b2`; Windows portable build `20261227.110909`). Line numbers drift; file and function names are the reference.
 - **Belongs to:** the [first Backtester plan](2026-12-25_IST_BACKTESTER_PLAN.md) (sections 3, 6, 12, and 13 remain in force) and the [B3 to B9 plan](2026-12-27_IST_BACKTESTER_REMAINING_PHASES_PLAN.md) ([change record](../changes/2026-12-27_IST_BACKTESTER_B3_TO_B9.md), [app test results](../changes/2026-12-27_IST_BACKTESTER_B3_TO_B9_APP_TEST_RESULTS.md)).

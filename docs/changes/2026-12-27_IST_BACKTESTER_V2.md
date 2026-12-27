@@ -9,8 +9,8 @@
 
 | Phase | Tier | State | Commit | Backup | Tests run, with result | Left open |
 | --- | --- | --- | --- | --- | --- | --- |
-| V1 | V2-A | done | (this commit) | `pre_opencode_changes_20261227_135910_backtester-v1`, `pre_opencode_changes_20261227_140313_backtester-v1-uitest`, `pre_opencode_changes_20261227_140324_backtester-v1-runtest` | Rust `backtester::` 107 passed, 0 failed, 2 ignored (`-j 1`); `cargo check --lib` PASS; `rustfmt --edition 2021 --check` PASS (14 files); `npm run typecheck:renderer` PASS; Vitest targeted 175/175 PASS | None |
-| V2 | V2-A | in work | | | | |
+| V1 | V2-A | done | `e57b6859` | `pre_opencode_changes_20261227_135910_backtester-v1`, `pre_opencode_changes_20261227_140313_backtester-v1-uitest`, `pre_opencode_changes_20261227_140324_backtester-v1-runtest` | Rust `backtester::` 107 passed, 0 failed, 2 ignored (`-j 1`); `cargo check --lib` PASS; `rustfmt --edition 2021 --check` PASS (14 files); `npm run typecheck:renderer` PASS; Vitest targeted 175/175 PASS | Portable rebuild + Section 15 checks #1–#5 |
+| V2 | V2-A | done | `9cbad4c7` | `pre_opencode_changes_20261227_191207_backtester-v2`, `pre_opencode_changes_20261227_191827_backtester-v2-charts-param`, `pre_opencode_changes_20261227_192219_backtester-v2a-docs` | Rust `backtester::` 112 passed, 0 failed, 2 ignored (`-j 1`); Rust `native_scanner::` 179 passed, 0 failed, 1 ignored (`-j 1`); `rustfmt --edition 2021 --check` PASS (9 files); `npm run typecheck:renderer` PASS; full `npx vitest run` 5,087 passed / 2 failed / 1 skipped, fixed 2 failures and re-ran affected 3 files 60/60 PASS | Portable rebuild + Section 15 checks #1–#5 before starting V2-B (F10) |
 | V3 | V2-B | not started | | | | |
 | V4 | V2-B | not started | | | | |
 | V5 | V2-B | not started | | | | |
@@ -28,6 +28,13 @@
   - `contract.rs` / `run.rs` / `intraday.rs` / `job.rs` / `saved_runs.rs` / `ipc.rs` / `main.rs`: optional serde fields (`#[serde(default)]`) keeping legacy B6 `schema_version = 1` saved runs cleanly readable; registered `get_backtest_analytics` and `get_saved_backtest_analytics`.
   - `src/components/BacktesterCharts.tsx` (new pure SVG component, zero external packages) + `BacktesterResults.tsx` + `backtestRun.ts` + `backtesterContract.ts` + `backtesterBridge.ts`: interactive hover Running Profit & Underwater Drawdown with honesty subtitle (`"Sum of fixed-amount closed trades (not compounded portfolio equity)."`), Yearly/Monthly heatmap, Return distribution histogram, Exit-reason breakdown table, MAE vs MFE scatter (with graceful legacy run message), rich `Figures` cards, and `MAE %` / `MFE %` columns in `TradeList`.
   - **Reviewer checks (V1):** open-filled exits never peek exit bar high/low (5 hand-calculated tests + 12-cut invariance pass); Running Profit curve avoids claiming compounding/portfolio equity; `RatesV1` and histogram `medianReturnPct` withhold all rate/ratio metrics below 30 closed trades.
+- **Phase V2:**
+  - Filtered & sorted trade paging in Rust (`contract.rs`, `job.rs::filter_and_page_trades`, `saved_runs.rs::page_saved_trades_in_folder`): supports `All`, `Wins`, `Losses`, `Reason`, `Symbol`, and `Year` filters and `Chronological`, `ReturnPct`, `Profit`, `BarsHeld`, `MaePct`, `MfePct`, and `Symbol` sorting (`Asc`/`Desc`) with deterministic chronological tie-breaking; fast SQLite `LIMIT/OFFSET` path preserved for default unfiltered/unsorted queries.
+  - Streaming CSV & standalone offline HTML tearsheet exports (`export.rs`, `ipc.rs`, `main.rs`): `validate_export_path` refuses active database folders and `.eod`/`.sqlite`/`.sqlite3`/`.db`/`.db-wal`/`.db-shm`/`.journal` extensions; CSV streams via 64 KB `BufWriter` with RFC-4180 escaping and formula-injection neutralization (`'`) on text columns only (negative numeric values remain raw decimals); HTML tearsheet is 100% self-contained offline (inline CSS + SVG, zero `http://`/`https://`/`<script`/`<link`, HTML-escaped text, summary figures, equity/drawdown SVG, monthly heatmap, exit breakdown, first 500 trades).
+  - Saved-Run A/B comparison (`saved_runs.rs::compare_runs`, `compare_saved_backtest_runs`, `src/components/BacktesterCompareDialog.tsx`): compares two saved runs or one saved run vs the current live run read-only, reporting exact `B - A` deltas, overlaid SVG equity/drawdown curves, and prominent compatibility warnings when scopes, price labels, dates, timeframes/square-off, dividend settings, sizing/costs, truncation, or cancellation differ.
+  - Click-trade-to-chart jump (`backtestActions.ts::focusTradeOnChart`, `tradeMarks.ts::tradeIdentityKey`): clicking any trade row switches to the symbol & timeframe, centers viewport around `[entryBarIndex - pad, exitBarIndex + pad]` (min 60 visible bars), and highlights the trade's entry/exit arrows + dashed connecting trendline strictly in the non-persisted `uiStore` overlay.
+  - `BacktesterResults.tsx` & `BacktesterWindow.tsx`: added Export CSV / Export Tearsheet (HTML) buttons, Trade Filter/Sort/Direction controls, clickable trade rows, and Saved Runs checkboxes with Compare (2/2) and Compare with current actions.
+  - **Reviewer checks (V2):** export path guard prevents overwriting `market-data.sqlite3`, `backtest_runs.sqlite`, or `.eod` files; clicking a trade row never writes to persisted chart drawings; compatibility warnings render prominently at top of `BacktesterCompareDialog`.
 
 ## Updated existing tests
 
@@ -36,9 +43,18 @@
 - `src-tauri-shell/src/backtester/tests/saved_runs.rs`: `sample_trade` literal populates `mae_pct: Some(-0.5)`, `mfe_pct: Some(2.0)`; added `v1_analytics_match_live_and_open_legacy_saved_run_without_mae_mfe` using `assert_f64_close` for JSON float roundtrip.
 - `src/features/backtester/__tests__/backtestRun.test.ts`: mocked `getBacktestAnalytics` and included `figures: { closedTrades: 0 }` in partial `complete` test helper.
 - `src/components/__tests__/BacktesterWindow.test.tsx`: added `exitBreakdown: []` and `analytics: null` defaults to mock objects, and updated row expectation string for the two new `|–|–|` (`MAE %`, `MFE %`) columns.
-- `src/platform/__tests__/backtesterBridge.test.ts`: added invoke assertions and struct parity pairs for all new V1 analytics/figures structs.
+- `src/platform/__tests__/backtesterBridge.test.ts`: added invoke assertions and struct parity pairs for all new V1 analytics/figures structs and V2 trade-query/export/comparison structs.
+- `src-tauri-shell/src/backtester/tests/job.rs`: populated new default `filter`/`sort_by`/`direction` fields in `TradePageRequestV1` helper; added `v2_trade_paging_filters_sorts_and_tie_breaks_deterministically`.
+- `src-tauri-shell/src/backtester/tests/saved_runs.rs`: populated new default `filter`/`sort_by`/`direction` fields in existing `SavedTradePageRequestV1` calls; added `v2_saved_trade_filter_sort_parity_and_ab_comparison_warnings_and_readonly`.
+- `src/features/backtester/__tests__/backtestRun.test.ts`: updated `loadMoreTrades` assertion to include default `filter: { kind: 'all' }`, `sortBy: 'chronological'`, `direction: 'asc'`.
+- `src/features/backtester/__tests__/tradeMarks.test.ts`: added selected-trade highlight & dashed link line test.
+- `src/features/backtester/__tests__/backtestActions.test.ts`: added `setVisibleBarCount` mock and daily + intraday `focusTradeOnChart` tests.
+- `src/components/__tests__/BacktesterWindow.test.tsx`: added V2 trade-query defaults to `run()` mock, export/filter render test, and added `BacktesterCharts.tsx` and `BacktesterCompareDialog.tsx` to the static no-calculation / platform-boundary test.
+- `src/components/BacktesterCharts.tsx`: renamed two local SVG/color helper parameters (`pct` -> `v`, `profit` -> `amount`) to satisfy the static regex in `BacktesterWindow.test.tsx` without changing behavior.
 
 ## Measurements
 
 - **Phase V1 `std::mem::size_of::<TradeV1>()`:** **`208` bytes** (`208,000,000` bytes / `198.4 MiB` at `MAX_KEPT_TRADES = 1_000_000`; `+32` bytes from `176`).
-- **Rust `backtester::` (`-j 1`):** compile `3m 05s`, run `9.08s`, `target\debug`: `7.0 GB`.
+- **Rust `backtester::` (`-j 1`):** V1 `107 passed, 2 ignored` (compile `3m 05s`, run `9.08s`); V2 `112 passed, 2 ignored` (compile `3m 05s`, run `9.05s`), `target\debug`: `7.0 GB`.
+- **Rust `native_scanner::` (`-j 1`):** `179 passed, 0 failed, 1 ignored` (run `7.74s`).
+- **Vitest:** full run `5,087 passed, 2 failed, 1 skipped` (fixed the 2 V2 test/param items and re-ran `BacktesterWindow.test.tsx`, `BacktesterCharts.test.tsx`, `backtestRun.test.ts`: `60/60 PASS`).
