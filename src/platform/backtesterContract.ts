@@ -37,9 +37,21 @@ export interface BacktestUniverse {
   includeInactive?: boolean;
 }
 
+export interface BacktestRegimeFilter {
+  benchmark: BacktestTarget;
+  /** Boolean condition as `compileNativeScannerExpression` writes it. */
+  expression: unknown;
+}
+
 export interface BacktestEntryFilters {
   /** Rupees. The average of close x volume over the 20 bars ending on the signal bar. */
   minAverageTurnover?: number;
+  /** Market regime gate evaluated once on a benchmark symbol (F5: missing date blocks entry). */
+  regime?: BacktestRegimeFilter;
+  /** Optional minimum signal-bar close price in rupees (entry only). */
+  minClosePrice?: number;
+  /** Optional maximum signal-bar close price in rupees (entry only). */
+  maxClosePrice?: number;
 }
 
 export type BacktestSignalSource =
@@ -48,6 +60,26 @@ export type BacktestSignalSource =
   | { kind: 'expression'; expression: unknown }
   /** A native chart or candlestick pattern id (entry only). */
   | { kind: 'pattern'; id: string };
+
+export type BacktestCostModel =
+  | { kind: 'flat'; costPctPerSide: number }
+  | {
+    kind: 'itemized';
+    brokeragePct: number;
+    brokerageFlatPerOrder: number;
+    brokerageCapPerOrder?: number;
+    sttBuyPct: number;
+    sttSellPct: number;
+    exchangeTxnPct: number;
+    sebiPct: number;
+    stampBuyPct: number;
+    gstPct: number;
+    dpChargePerSell: number;
+    slippagePctPerSide: number;
+  };
+
+export type BacktestTradeSide = 'long' | 'short' | 'both';
+export type BacktestPositionSide = 'long' | 'short';
 
 export interface BacktestTradeRules {
   stopLossPct?: number;
@@ -59,6 +91,28 @@ export interface BacktestTradeRules {
   tradeAmount: number;
   /** Include dividend cash (before tax, not reinvested) in returns. Off by default. */
   includeDividends?: boolean;
+  /** Optional trailing stop % below highest high seen through prior bar close (F2). */
+  trailingStopPct?: number;
+  /** Shared Wilder ATR period (1..=200, default 14 when any ATR mult is set). */
+  atrPeriod?: number;
+  /** Initial ATR stop multiplier (`entry - mult * atr[signal_bar]`). */
+  atrStopMult?: number;
+  /** Initial ATR target multiplier (`entry + mult * atr[signal_bar]`). */
+  atrTargetMult?: number;
+  /** ATR trailing stop multiplier (`highest_high - mult * atr[i]`, active next bar, F2). */
+  atrTrailingMult?: number;
+  /** Profit % above entry to arm breakeven stop at bar close (active next bar, F2). */
+  breakevenTriggerPct?: number;
+  /** Offset % from entry price when breakeven stop arms (default 0.0). */
+  breakevenOffsetPct?: number;
+  /** Optional itemized statutory cost model snapshot (Phase V4, F4). */
+  costModel?: BacktestCostModel;
+  /** Optional adverse slippage % per side usable with Flat costs too (Phase V4). */
+  slippagePctPerSide?: number;
+  /** Trade side mode: `'long'` (default), `'short'`, or `'both'` (Phase V6). */
+  side?: BacktestTradeSide;
+  /** Explicit acknowledgement required for daily NSE/BSE cash-equity shorting (decision F6). */
+  allowDailyCashShort?: boolean;
 }
 
 export interface BacktestRequest {
@@ -71,6 +125,8 @@ export interface BacktestRequest {
   toDate?: number;
   entry: BacktestSignalSource;
   exit?: BacktestSignalSource;
+  shortEntry?: BacktestSignalSource;
+  shortExit?: BacktestSignalSource;
   rules: BacktestTradeRules;
   filters?: BacktestEntryFilters;
   /** Missing means daily. Intraday accepts `1m` to `4h`. */
@@ -134,6 +190,22 @@ export interface BacktestRates {
   averageLossPct: number | null;
   expectancyPct: number;
   largestFall: number;
+  profitFactor?: number | null;
+  payoffRatio?: number | null;
+  medianReturnPct?: number | null;
+  maxWinStreak?: number;
+  maxLossStreak?: number;
+  sqn?: number | null;
+  averageMaePct?: number | null;
+  averageMfePct?: number | null;
+}
+
+export interface BacktestExitBreakdownEntry {
+  reason: BacktestExitReason;
+  count: number;
+  winCount: number;
+  totalProfit: number;
+  averageReturnPct: number;
 }
 
 export interface BacktestFigures {
@@ -150,6 +222,7 @@ export interface BacktestFigures {
   totalProfit: number;
   averageBarsHeld: number | null;
   barsInPositionPct: number | null;
+  exitBreakdown: BacktestExitBreakdownEntry[];
   /** From 30 closed trades on. */
   rates: BacktestRates | null;
   /** Says why there are no rates. */
@@ -180,6 +253,10 @@ export interface BacktestSymbolResult {
   testBars: number;
   tradeCount: number;
   entriesUnderTurnover: number;
+  entriesBlockedByRegime?: number;
+  entriesOutsidePriceFilter?: number;
+  entriesMissingAtr?: number;
+  conflictingLongShortSignals?: number;
   entriesAfterSquareOff: number;
   unclosedDayTrades: number;
   unclosedDayValue: number;
@@ -232,6 +309,10 @@ export interface BacktestCompleteEvent extends BacktestEventBase {
   figures: BacktestFigures;
   baselines: BacktestBaselines | null;
   entriesUnderTurnover: number;
+  entriesBlockedByRegime?: number;
+  entriesOutsidePriceFilter?: number;
+  entriesMissingAtr?: number;
+  conflictingLongShortSignals?: number;
   entriesAfterSquareOff: number;
   unclosedDayTrades: number;
   unclosedDayValue: number;
@@ -247,6 +328,9 @@ export interface BacktestCompleteEvent extends BacktestEventBase {
   stoppedTradingTrades: number;
   stoppedTradingProfit: number;
   totalProfitIfStoppedWorthless?: number;
+  totalGrossProfit?: number;
+  totalChargesPaid?: number;
+  totalSlippageCost?: number;
   tradeCount: number;
   keptTrades: number;
   tradesCut: boolean;
@@ -264,6 +348,14 @@ export type BacktestExitReason =
   | 'stop-gap'
   | 'target'
   | 'target-gap'
+  | 'trailing-stop'
+  | 'trailing-stop-gap'
+  | 'breakeven-stop'
+  | 'breakeven-stop-gap'
+  | 'atr-stop'
+  | 'atr-stop-gap'
+  | 'atr-target'
+  | 'atr-target-gap'
   | 'open-at-end'
   | 'stopped-trading'
   | 'day-end';
@@ -281,6 +373,7 @@ export interface BacktestTrade {
   /** A price inside the bar has no raw price of its own, so the raw close stands there. */
   exitRawPriceOf: 'open' | 'close';
   reason: BacktestExitReason;
+  side?: BacktestPositionSide;
   barsHeld: number;
   waitedBars: number;
   /** `null` while the trade is still open. */
@@ -291,6 +384,10 @@ export interface BacktestTrade {
   signalTimeUs?: number;
   entryTimeUs?: number;
   exitTimeUs?: number;
+  /** Worst adverse price excursion from entry fill while held, in percent (before costs, `<= 0`). */
+  maePct?: number;
+  /** Best favorable price excursion from entry fill while held, in percent (before costs, `>= 0`). */
+  mfePct?: number;
 }
 
 export interface BacktestTradeRow extends BacktestTrade {
@@ -299,10 +396,23 @@ export interface BacktestTradeRow extends BacktestTrade {
   builtBars: boolean;
 }
 
+export type BacktestTradeFilter =
+  | { kind: 'all' }
+  | { kind: 'wins' }
+  | { kind: 'losses' }
+  | { kind: 'reason'; reason: BacktestExitReason }
+  | { kind: 'symbol'; exchange: string; symbol: string }
+  | { kind: 'year'; year: number };
+
+export type BacktestTradeSortBy = 'chronological' | 'returnPct' | 'profit' | 'barsHeld' | 'maePct' | 'mfePct' | 'symbol';
+
 export interface BacktestTradePageRequest {
   runId: string;
   /** The trades of one symbol. Without it, those of the whole run. */
   target?: BacktestTarget;
+  filter?: BacktestTradeFilter;
+  sortBy?: BacktestTradeSortBy;
+  direction?: BacktestSortDirection;
   offset: number;
   limit: number;
 }
@@ -382,6 +492,9 @@ export interface SavedTradePageRequest {
   expectedDatabasePath: string;
   savedRunId: string;
   target?: BacktestTarget;
+  filter?: BacktestTradeFilter;
+  sortBy?: BacktestTradeSortBy;
+  direction?: BacktestSortDirection;
   offset: number;
   limit: number;
 }
@@ -414,4 +527,129 @@ export interface OpenedSavedBacktestRun {
 export interface SavedRunDeleted {
   savedRunId: string;
   deleted: boolean;
+}
+
+// --- Analytics (Backtester V2, Phase V1) ---------------------------------------------------
+
+export interface BacktestCurvePoint {
+  date: number;
+  timeUs?: number;
+  value: number;
+}
+
+export interface BacktestMonthlyProfit {
+  year: number;
+  month: number;
+  tradeCount: number;
+  totalProfit: number;
+  avgReturnPct: number;
+}
+
+export interface BacktestHistogramBin {
+  lowPct: number;
+  highPct: number;
+  count: number;
+}
+
+export interface BacktestMaeMfePoint {
+  exchange: string;
+  symbol: string;
+  entryDate: number;
+  exitDate: number;
+  maePct: number;
+  mfePct: number;
+  returnPct: number;
+  isWin: boolean;
+}
+
+export interface BacktestAnalytics {
+  runId: string;
+  closedTrades: number;
+  isIntraday: boolean;
+  equityCurve: BacktestCurvePoint[];
+  drawdownCurve: BacktestCurvePoint[];
+  maxDrawdown: number;
+  monthlyReturns: BacktestMonthlyProfit[];
+  returnHistogram: BacktestHistogramBin[];
+  medianReturnPct?: number;
+  maeMfePoints: BacktestMaeMfePoint[];
+  maeMfeTotalCount: number;
+  maeMfeSampled: boolean;
+  tradesCut: boolean;
+  cancelled: boolean;
+}
+
+export interface BacktestAnalyticsRequest {
+  runId: string;
+}
+
+export interface SavedBacktestAnalyticsInput {
+  expectedDatabasePath: string;
+  savedRunId: string;
+}
+
+// --- Export & A/B Comparison (Backtester V2, Phase V2) -------------------------------------
+
+export interface ExportBacktestInput {
+  expectedDatabasePath: string;
+  runId?: string;
+  savedRunId?: string;
+  strategyName: string;
+  scopeText: string;
+  suggestedFileName: string;
+  outputPath?: string;
+}
+
+export interface ExportBacktestResult {
+  cancelled: boolean;
+  filePath?: string;
+  exportedRows: number;
+  tradesCut: boolean;
+}
+
+export type CompareRunRef =
+  | { kind: 'saved'; savedRunId: string }
+  | { kind: 'current'; runId: string };
+
+export interface CompareBacktestRunsInput {
+  expectedDatabasePath: string;
+  runA: CompareRunRef;
+  runB: CompareRunRef;
+}
+
+export interface CompareRunSide {
+  label: string;
+  runId: string;
+  isSaved: boolean;
+  scopeText: string;
+  priceLabel: string;
+  timeFrame?: string;
+  squareOffMinute?: number;
+  fromDate?: number;
+  toDate?: number;
+  includeDividends: boolean;
+  tradeCount: number;
+  keptTrades: number;
+  tradesCut: boolean;
+  figures: BacktestFigures;
+  analytics: BacktestAnalytics;
+}
+
+export interface CompareDeltas {
+  closedTradesDelta: number;
+  totalProfitDelta: number;
+  winRatePctDelta?: number;
+  expectancyPctDelta?: number;
+  largestFallDelta?: number;
+  profitFactorDelta?: number;
+  payoffRatioDelta?: number;
+  medianReturnPctDelta?: number;
+  sqnDelta?: number;
+}
+
+export interface BacktestComparison {
+  runA: CompareRunSide;
+  runB: CompareRunSide;
+  deltas: CompareDeltas;
+  compatibilityWarnings: string[];
 }

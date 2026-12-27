@@ -9,8 +9,8 @@
 //! `supertrend.ts`, `stoch.ts`).
 
 use super::{
-    ema, sma, AdxOutputV1, BollingerBandV1, EmaState, EvalBar, MacdOutputV1, Series, StochOutputV1,
-    SupertrendOutputV1,
+    ema, sma, AdxOutputV1, BollingerBandV1, DonchianOutputV1, EmaState, EvalBar, MacdOutputV1,
+    Series, StochOutputV1, SupertrendOutputV1,
 };
 
 // --- Formula functions matching customFormulaEngine.ts -----------------------------------
@@ -181,7 +181,7 @@ impl WilderSumState {
 
 /// Chart ATR (`src/indicators/standard/volatility/atr.ts`):
 /// `TrueRange` skips bar 0; `WEMA` emits its first value at bar index `period`.
-pub(super) fn wilder_atr(bars: &[EvalBar], period: usize) -> Series {
+pub(crate) fn wilder_atr(bars: &[EvalBar], period: usize) -> Series {
     let mut out = vec![None; bars.len()];
     if period == 0 || bars.len() <= period {
         return out;
@@ -434,4 +434,96 @@ pub(super) fn stoch_series(
             }
         }
     }
+}
+
+/// Chart VWAP (`src/indicators/standard/volume/vwap.ts`):
+/// Cumulative `sum(typical_price * volume) / sum(volume)`.
+/// Resets on every `bar.date` change when intraday bars (duplicate dates) are passed;
+/// runs continuously on daily bars. Outputs `None` while cumulative volume is zero.
+pub(super) fn vwap_series(bars: &[EvalBar]) -> Series {
+    let intraday = bars.windows(2).any(|w| w[0].date == w[1].date);
+    let mut out = Vec::with_capacity(bars.len());
+    let mut cum_tpv = 0.0_f64;
+    let mut cum_vol = 0.0_f64;
+    let mut prev_date: Option<u32> = None;
+    for bar in bars {
+        if intraday && prev_date.is_some_and(|d| d != bar.date) {
+            cum_tpv = 0.0;
+            cum_vol = 0.0;
+        }
+        prev_date = Some(bar.date);
+        let tp = (bar.high + bar.low + bar.close) / 3.0;
+        cum_tpv += tp * bar.volume;
+        cum_vol += bar.volume;
+        out.push(if cum_vol > 0.0 {
+            Some(cum_tpv / cum_vol)
+        } else {
+            None
+        });
+    }
+    out
+}
+
+/// Chart Donchian Channels (`src/indicators/standard/volatility/donchian.ts`):
+/// Inclusive rolling `period`-bar highest high, lowest low, and midpoint `(upper + lower) / 2`.
+pub(super) fn donchian_series(bars: &[EvalBar], period: usize, output: DonchianOutputV1) -> Series {
+    let n = bars.len();
+    let mut out = vec![None; n];
+    if period == 0 || n < period {
+        return out;
+    }
+    for i in (period - 1)..n {
+        let start = i + 1 - period;
+        let mut upper = f64::NEG_INFINITY;
+        let mut lower = f64::INFINITY;
+        for bar in &bars[start..=i] {
+            upper = upper.max(bar.high);
+            lower = lower.min(bar.low);
+        }
+        out[i] = Some(match output {
+            DonchianOutputV1::Upper => upper,
+            DonchianOutputV1::Lower => lower,
+            DonchianOutputV1::Mid => (upper + lower) / 2.0,
+        });
+    }
+    out
+}
+
+/// Chart ROC (`src/indicators/standard/momentum/roc.ts`, `technicalindicators@3.1.0`):
+/// `((x[i] - x[i - period]) / x[i - period]) * 100`. Returns `None` when denominator is 0 or non-finite.
+pub(super) fn roc_series(values: &[Option<f64>], period: usize) -> Series {
+    let n = values.len();
+    let mut out = vec![None; n];
+    if period == 0 || n <= period {
+        return out;
+    }
+    for i in period..n {
+        let (Some(curr), Some(prev)) = (values[i], values[i - period]) else {
+            continue;
+        };
+        if prev != 0.0 && prev.is_finite() && curr.is_finite() {
+            out[i] = Some(((curr - prev) / prev) * 100.0);
+        }
+    }
+    out
+}
+
+/// Chart OBV (`src/indicators/standard/volume/obv.ts`, `technicalindicators@3.1.0`):
+/// Starts at `None` on bar 0, then cumulative signed volume (`+vol` if close rises, `-vol` if falls).
+pub(super) fn obv_series(bars: &[EvalBar]) -> Series {
+    let n = bars.len();
+    let mut out = vec![None; n];
+    if n <= 1 {
+        return out;
+    }
+    let mut acc = 0.0_f64;
+    for i in 1..n {
+        if bars[i].close > bars[i - 1].close {
+            acc += bars[i].volume;
+        } else if bars[i].close < bars[i - 1].close {
+            acc -= bars[i].volume;
+        }
+        out[i] = Some(acc);
+    }
+    out
 }

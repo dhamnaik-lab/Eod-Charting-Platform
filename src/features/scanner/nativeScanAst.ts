@@ -708,6 +708,34 @@ class NativeExprParser {
         const signalPeriod = requirePositiveIntegerLiteral(args[2]!, name, token, 1);
         return { kind: 'chartIndicator', name, period, smoothK, signalPeriod };
       }
+      case 'vwap':
+      case 'obv': {
+        if (!this.allowBacktesterExt) {
+          throw new Error(`Unknown function "${token.value}" (line ${token.line}, col ${token.column})`);
+        }
+        if (args.length !== 0) throw arityError(`0 arguments: ${name}()`);
+        return { kind: 'chartIndicator', name };
+      }
+      case 'donchianupper':
+      case 'donchianmid':
+      case 'donchianlower': {
+        if (!this.allowBacktesterExt) {
+          throw new Error(`Unknown function "${token.value}" (line ${token.line}, col ${token.column})`);
+        }
+        if (args.length !== 1) throw arityError(`1 argument: ${name}(period)`);
+        const period = requirePositiveIntegerLiteral(args[0]!, name, token, 1);
+        return { kind: 'chartIndicator', name, period };
+      }
+      case 'roc': {
+        if (!this.allowBacktesterExt) {
+          throw new Error(`Unknown function "${token.value}" (line ${token.line}, col ${token.column})`);
+        }
+        if (args.length !== 2) throw arityError('2 arguments: roc(series, period)');
+        const input = args[0]!;
+        ensureSeriesArgument(name, input, token);
+        const period = requirePositiveIntegerLiteral(args[1]!, name, token, 1);
+        return { kind: 'chartIndicator', name: 'roc', input, period };
+      }
       default:
         throw new Error(`Unknown function "${token.value}" (line ${token.line}, col ${token.column})`);
     }
@@ -1296,6 +1324,16 @@ export function minimumBarsForExpression(expression: NativeExprV1): number {
         case 'stochk':
         case 'stochd':
           return expression.period + expression.smoothK - 1 + expression.signalPeriod - 1;
+        case 'vwap':
+          return 1;
+        case 'donchianupper':
+        case 'donchianmid':
+        case 'donchianlower':
+          return expression.period;
+        case 'roc':
+          return minimumBarsForExpression(expression.input) + expression.period;
+        case 'obv':
+          return 2;
       }
   }
 }

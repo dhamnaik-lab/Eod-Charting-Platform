@@ -3,6 +3,11 @@ import { resolve } from 'node:path';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   cancelBacktest,
+  compareSavedBacktestRuns,
+  exportBacktestTearsheetHtml,
+  exportBacktestTradesCsv,
+  getBacktestAnalytics,
+  getSavedBacktestAnalytics,
   isBacktestRunning,
   pageBacktestSymbols,
   pageBacktestTrades,
@@ -51,12 +56,22 @@ describe('the calls to the engine', () => {
     await cancelBacktest('run', true);
     await pageBacktestSymbols({ runId: 'run', filter: 'tested', sortBy: 'totalProfit', direction: 'desc', offset: 0, limit: 200 });
     await pageBacktestTrades({ runId: 'run', target: { exchange: 'NSE', symbol: 'TCS' }, offset: 0, limit: 10 });
+    await getBacktestAnalytics({ runId: 'run' });
+    await getSavedBacktestAnalytics({ expectedDatabasePath: 'E:/db', savedRunId: 'saved-1' });
+    await exportBacktestTradesCsv({ expectedDatabasePath: 'E:/db', runId: 'run', strategyName: 'S', scopeText: 'NSE:TCS', suggestedFileName: 's.csv' });
+    await exportBacktestTearsheetHtml({ expectedDatabasePath: 'E:/db', savedRunId: 'saved-1', strategyName: 'S', scopeText: 'NSE:TCS', suggestedFileName: 's.html' });
+    await compareSavedBacktestRuns({ expectedDatabasePath: 'E:/db', runA: { kind: 'saved', savedRunId: 'a' }, runB: { kind: 'current', runId: 'run' } });
     expect(desktop.invoke.mock.calls).toEqual([
       ['start_backtest', { request }],
       ['cancel_backtest', { payload: { runId: 'run', discard: false } }],
       ['cancel_backtest', { payload: { runId: 'run', discard: true } }],
       ['page_backtest_symbols', { request: { runId: 'run', filter: 'tested', sortBy: 'totalProfit', direction: 'desc', offset: 0, limit: 200 } }],
       ['page_backtest_trades', { request: { runId: 'run', target: { exchange: 'NSE', symbol: 'TCS' }, offset: 0, limit: 10 } }],
+      ['get_backtest_analytics', { request: { runId: 'run' } }],
+      ['get_saved_backtest_analytics', { input: { expectedDatabasePath: 'E:/db', savedRunId: 'saved-1' } }],
+      ['export_backtest_trades_csv', { input: { expectedDatabasePath: 'E:/db', runId: 'run', strategyName: 'S', scopeText: 'NSE:TCS', suggestedFileName: 's.csv' } }],
+      ['export_backtest_tearsheet_html', { input: { expectedDatabasePath: 'E:/db', savedRunId: 'saved-1', strategyName: 'S', scopeText: 'NSE:TCS', suggestedFileName: 's.html' } }],
+      ['compare_saved_backtest_runs', { input: { expectedDatabasePath: 'E:/db', runA: { kind: 'saved', savedRunId: 'a' }, runB: { kind: 'current', runId: 'run' } } }],
     ]);
   });
 
@@ -140,6 +155,13 @@ describe('the types of the contract', () => {
     DeleteSavedBacktestRunInputV1: 'DeleteSavedBacktestRunInput', SavedSymbolPageRequestV1: 'SavedSymbolPageRequest',
     SavedTradePageRequestV1: 'SavedTradePageRequest', SavedBacktestRunSummaryV1: 'SavedBacktestRunSummary',
     OpenedSavedBacktestRunV1: 'OpenedSavedBacktestRun', SavedRunDeletedV1: 'SavedRunDeleted',
+    ExitBreakdownEntryV1: 'BacktestExitBreakdownEntry', CurvePointV1: 'BacktestCurvePoint',
+    MonthlyProfitV1: 'BacktestMonthlyProfit', HistogramBinV1: 'BacktestHistogramBin',
+    MaeMfePointV1: 'BacktestMaeMfePoint', BacktestAnalyticsV1: 'BacktestAnalytics',
+    BacktestAnalyticsRequestV1: 'BacktestAnalyticsRequest', SavedBacktestAnalyticsInputV1: 'SavedBacktestAnalyticsInput',
+    ExportBacktestInputV1: 'ExportBacktestInput', ExportBacktestResultV1: 'ExportBacktestResult',
+    CompareBacktestRunsInputV1: 'CompareBacktestRunsInput', CompareRunSideV1: 'CompareRunSide',
+    CompareDeltasV1: 'CompareDeltas', BacktestComparisonV1: 'BacktestComparison',
   };
 
   it.each(Object.entries(pairs))('%s has the fields of %s', (theirs, ours) => {

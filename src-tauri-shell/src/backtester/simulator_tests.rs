@@ -10,6 +10,16 @@ const PLAIN: SimRules = SimRules {
     max_holding_bars: None,
     cost_pct_per_side: 0.10,
     trade_amount: 100_000.0,
+    trailing_stop_pct: None,
+    atr_period: None,
+    atr_stop_mult: None,
+    atr_target_mult: None,
+    atr_trailing_mult: None,
+    breakeven_trigger_pct: None,
+    breakeven_offset_pct: None,
+    cost_model: None,
+    slippage_pct_per_side: None,
+    side: TradeSide::Long,
 };
 
 /// Open, high, low and close of each bar.
@@ -39,6 +49,9 @@ fn run(bars: &[SimBar], entries: &[usize], exits: &[usize], rules: SimRules) -> 
     let flags = SimFlags {
         entry: &entry,
         exit: &exit,
+        short_entry: None,
+        short_exit: None,
+        atr: None,
     };
     simulate(bars, flags, &rules, 0)
 }
@@ -63,8 +76,11 @@ fn trade(
         exit_bar,
         exit_price,
         reason,
+        side: PositionSide::Long,
         bars_held,
         waited_bars,
+        mae_pct: None,
+        mfe_pct: None,
         gain: return_pct.map(|return_pct| Gain {
             return_pct,
             profit: return_pct * 1_000.0,
@@ -73,16 +89,21 @@ fn trade(
 }
 
 /// Everything is exact but the return and the profit, which are written with ten digits.
+/// Pre-V1 hand-calculated fixtures omit `mae_pct`/`mfe_pct`, which have dedicated tests below.
 fn assert_trades(found: &SimResult, expected: &[Trade]) {
     assert_eq!(found.trades.len(), expected.len(), "{found:#?}");
     for (found, expected) in found.trades.iter().zip(expected) {
         assert_eq!(
             Trade {
                 gain: None,
+                mae_pct: None,
+                mfe_pct: None,
                 ..*found
             },
             Trade {
                 gain: None,
+                mae_pct: None,
+                mfe_pct: None,
                 ..*expected
             }
         );
@@ -554,6 +575,9 @@ fn no_signal_before_the_first_entry_bar_counts() {
     let flags = SimFlags {
         entry: &entry,
         exit: &exit,
+        short_entry: None,
+        short_exit: None,
+        atr: None,
     };
     let found = simulate(&bars, flags, &PLAIN, 2);
     assert_eq!(found.trades.len(), 1);
@@ -567,6 +591,9 @@ fn no_signal_before_the_first_entry_bar_counts() {
     let flags = SimFlags {
         entry: &unknown,
         exit: &unknown,
+        short_entry: None,
+        short_exit: None,
+        atr: None,
     };
     assert_eq!(simulate(&bars, flags, &PLAIN, 0), SimResult::default());
 }
@@ -577,6 +604,9 @@ fn a_stopped_run_has_no_result_and_no_bars_have_no_trades() {
     let flags = SimFlags {
         entry: &[],
         exit: &[],
+        short_entry: None,
+        short_exit: None,
+        atr: None,
     };
     assert_eq!(simulate_unless(&bars, flags, &PLAIN, 0, || true), None);
     assert_eq!(simulate(&[], flags, &PLAIN, 0), SimResult::default());
@@ -624,6 +654,9 @@ fn every_trade_of_many_made_up_runs_could_have_been_made() {
         let flags = SimFlags {
             entry: &entry,
             exit: &exit,
+            short_entry: None,
+            short_exit: None,
+            atr: None,
         };
         let rules = SimRules {
             stop_loss_pct: (seed % 2 == 0).then_some(3.0),
@@ -694,6 +727,9 @@ fn every_trade_of_many_made_up_runs_could_have_been_made() {
             let flags = SimFlags {
                 entry: &entry[..=cut],
                 exit: &exit[..=cut],
+                short_entry: None,
+                short_exit: None,
+                atr: None,
             };
             let shorter = simulate(&bars[..=cut], flags, &rules, first);
             let closed = |result: &SimResult| -> Vec<Trade> {
@@ -709,4 +745,518 @@ fn every_trade_of_many_made_up_runs_could_have_been_made() {
     }
     assert!(trades > 1_000, "only {trades} trades");
     assert_eq!(reasons.len(), 7, "{reasons:?}");
+}
+
+fn assert_excursion(trade: &Trade, expected_mae: f64, expected_mfe: f64) {
+    let mae = trade.mae_pct.expect("mae_pct must be populated");
+    let mfe = trade.mfe_pct.expect("mfe_pct must be populated");
+    assert!(
+        (mae - expected_mae).abs() < 1e-9,
+        "mae {mae} != {expected_mae}"
+    );
+    assert!(
+        (mfe - expected_mfe).abs() < 1e-9,
+        "mfe {mfe} != {expected_mfe}"
+    );
+}
+
+#[test]
+fn mae_mfe_immediate_stop_uses_fill_price_only() {
+    let rules = SimRules {
+        stop_loss_pct: Some(5.0),
+        ..PLAIN
+    };
+    let data = bars(&[
+        (100.0, 102.0, 99.0, 101.0), // 0: entry signal
+        (100.0, 103.0, 92.0, 96.0), // 1: enter 100, stop 95 hit intrabar (low 92 & high 103 ignored)
+    ]);
+    let found = run(&data, &[0], &[], rules);
+    assert_eq!(found.trades.len(), 1);
+    assert_eq!(found.trades[0].reason, Stop);
+    assert_excursion(&found.trades[0], -5.0, 0.0);
+}
+
+#[test]
+fn mae_mfe_gap_down_exit_ignores_exit_bar_low_and_high() {
+    let rules = SimRules {
+        stop_loss_pct: Some(5.0),
+        ..PLAIN
+    };
+    let data = bars(&[
+        (100.0, 101.0, 99.0, 100.0), // 0: entry signal
+        (100.0, 102.0, 98.0, 101.0), // 1: enter 100, held through full bar -> [-2%, +2%]
+        (90.0, 115.0, 70.0, 95.0),   // 2: gap down to 90 -> exit at open, ignore low 70 & high 115
+    ]);
+    let found = run(&data, &[0], &[], rules);
+    assert_eq!(found.trades.len(), 1);
+    assert_eq!(found.trades[0].reason, StopGap);
+    assert_excursion(&found.trades[0], -10.0, 2.0);
+}
+
+#[test]
+fn mae_mfe_signal_exit_at_open_ignores_exit_bar_extremes() {
+    let data = bars(&[
+        (100.0, 101.0, 99.0, 100.0), // 0: entry signal
+        (100.0, 104.0, 97.0, 103.0), // 1: enter 100, exit signal on close -> [-3%, +4%]
+        (106.0, 130.0, 80.0, 105.0), // 2: exit at open 106, ignore low 80 & high 130
+    ]);
+    let found = run(&data, &[0], &[1], PLAIN);
+    assert_eq!(found.trades.len(), 1);
+    assert_eq!(found.trades[0].reason, Signal);
+    assert_excursion(&found.trades[0], -3.0, 6.0);
+}
+
+#[test]
+fn mae_mfe_entry_bar_dip_then_profit() {
+    let data = bars(&[
+        (100.0, 101.0, 99.0, 100.0),  // 0: entry signal
+        (100.0, 102.0, 95.0, 101.0),  // 1: enter 100, dips to 95 then closes 101
+        (101.0, 110.0, 99.0, 109.0),  // 2: peaks 110, exit signal on close
+        (108.0, 120.0, 100.0, 105.0), // 3: exit at open 108 (high 120 ignored)
+    ]);
+    let found = run(&data, &[0], &[2], PLAIN);
+    assert_eq!(found.trades.len(), 1);
+    assert_eq!(found.trades[0].reason, Signal);
+    assert_excursion(&found.trades[0], -5.0, 10.0);
+}
+
+#[test]
+fn mae_mfe_open_at_end_includes_last_bar_range() {
+    let data = bars(&[
+        (100.0, 101.0, 99.0, 100.0), // 0: entry signal
+        (100.0, 105.0, 96.0, 103.0), // 1: enter 100
+        (102.0, 112.0, 99.0, 107.0), // 2: last bar, still held
+    ]);
+    let found = run(&data, &[0], &[], PLAIN);
+    assert_eq!(found.trades.len(), 1);
+    assert_eq!(found.trades[0].reason, OpenAtEnd);
+    assert_excursion(&found.trades[0], -4.0, 12.0);
+}
+
+fn run_with_atr(
+    bars: &[SimBar],
+    entries: &[usize],
+    exits: &[usize],
+    atr: &[Option<f64>],
+    rules: SimRules,
+) -> SimResult {
+    let (entry, exit) = (on(bars.len(), entries), on(bars.len(), exits));
+    let flags = SimFlags {
+        entry: &entry,
+        exit: &exit,
+        short_entry: None,
+        short_exit: None,
+        atr: Some(atr),
+    };
+    simulate(bars, flags, &rules, 0)
+}
+
+#[test]
+fn v3_trailing_stop_ratchets_at_close_and_never_triggers_same_bar_f2() {
+    let rules = SimRules {
+        trailing_stop_pct: Some(5.0),
+        ..PLAIN
+    };
+    // Bar 1: enter 100. High 120, low 105 (a 5% trail from 120 would be 114, which is ABOVE low 105!).
+    // Per F2, bar 1's own high MUST NOT stop out bar 1's low. Trail of 114 activates on bar 2!
+    let data = bars(&[
+        (100.0, 101.0, 99.0, 100.0),  // 0: signal
+        (100.0, 120.0, 105.0, 118.0), // 1: enter 100, held through; close ratchets trail -> 114
+        (117.0, 119.0, 114.5, 118.0), // 2: low 114.5 > 114, holds
+        (118.0, 118.5, 113.0, 115.0), // 3: hits 114 intrabar -> TrailingStop @ 114
+    ]);
+    let found = run(&data, &[0], &[], rules);
+    assert_eq!(found.trades.len(), 1);
+    assert_eq!(found.trades[0].reason, TrailingStop);
+    assert_eq!(found.trades[0].exit_bar, 3);
+    assert!((found.trades[0].exit_price - 114.0).abs() < 1e-9);
+
+    // Gap below trailing stop fills at open with TrailingStopGap.
+    let gap_data = bars(&[
+        (100.0, 101.0, 99.0, 100.0),  // 0: signal
+        (100.0, 120.0, 105.0, 118.0), // 1: trail -> 114 on close
+        (110.0, 115.0, 109.0, 112.0), // 2: gap down to 110 <= 114 -> TrailingStopGap @ 110
+    ]);
+    let gapped = run(&gap_data, &[0], &[], rules);
+    assert_eq!(gapped.trades[0].reason, TrailingStopGap);
+    assert_eq!(gapped.trades[0].exit_price, 110.0);
+}
+
+#[test]
+fn v3_atr_initial_stop_target_uses_signal_bar_and_skips_missing_atr() {
+    let rules = SimRules {
+        atr_period: Some(14),
+        atr_stop_mult: Some(2.0),
+        atr_target_mult: Some(3.0),
+        ..PLAIN
+    };
+    let data = bars(&[
+        (100.0, 101.0, 99.0, 100.0), // 0: signal with missing ATR -> skipped
+        (100.0, 101.0, 99.0, 100.0), // 1: skipped entry bar
+        (100.0, 101.0, 99.0, 100.0), // 2: signal with ATR=4.0 (stop=92, target=112)
+        (100.0, 105.0, 98.0, 104.0), // 3: enter 100 (entry ATR=50 must NOT be used!)
+        (104.0, 106.0, 91.5, 95.0),  // 4: hits AtrStop @ 92
+    ]);
+    let atr = [None, Some(4.0), Some(4.0), Some(50.0), Some(4.0)];
+    let found = run_with_atr(&data, &[0, 2], &[], &atr, rules);
+    assert_eq!(found.entries_missing_atr, 1);
+    assert_eq!(found.trades.len(), 1);
+    assert_eq!(found.trades[0].entry_bar, 3);
+    assert_eq!(found.trades[0].reason, AtrStop);
+    assert!((found.trades[0].exit_price - 92.0).abs() < 1e-9);
+
+    // Target hit using signal bar ATR=4.0 -> target 112.
+    let target_data = bars(&[
+        (100.0, 101.0, 99.0, 100.0),  // 0: signal ATR=4.0
+        (100.0, 106.0, 98.0, 105.0),  // 1: enter 100
+        (106.0, 113.0, 105.0, 111.0), // 2: hits AtrTarget @ 112
+    ]);
+    let hit_target = run_with_atr(
+        &target_data,
+        &[0],
+        &[],
+        &[Some(4.0), Some(20.0), Some(20.0)],
+        rules,
+    );
+    assert_eq!(hit_target.trades[0].reason, AtrTarget);
+    assert!((hit_target.trades[0].exit_price - 112.0).abs() < 1e-9);
+}
+
+#[test]
+fn v3_atr_trailing_stop_never_moves_downward() {
+    let rules = SimRules {
+        atr_period: Some(14),
+        atr_trailing_mult: Some(2.0),
+        ..PLAIN
+    };
+    let data = bars(&[
+        (100.0, 101.0, 99.0, 100.0),  // 0: signal (ATR=2)
+        (100.0, 110.0, 99.0, 109.0),  // 1: enter 100; close trail = 110 - 2*2 = 106
+        (109.0, 110.0, 107.0, 108.0), // 2: ATR explodes to 10 -> 110 - 20 = 90 (MUST keep 106!)
+        (108.0, 109.0, 105.5, 106.5), // 3: hits 106 -> TrailingStop @ 106
+    ]);
+    let atr = [Some(2.0), Some(2.0), Some(10.0), Some(10.0)];
+    let found = run_with_atr(&data, &[0], &[], &atr, rules);
+    assert_eq!(found.trades.len(), 1);
+    assert_eq!(found.trades[0].reason, TrailingStop);
+    assert!((found.trades[0].exit_price - 106.0).abs() < 1e-9);
+}
+
+#[test]
+fn v3_breakeven_arms_at_close_with_offset_and_tightest_stop_wins() {
+    let rules = SimRules {
+        stop_loss_pct: Some(5.0),         // fixed stop 95
+        breakeven_trigger_pct: Some(4.0), // trigger 104
+        breakeven_offset_pct: Some(0.5),  // armed stop 100.5
+        ..PLAIN
+    };
+    let data = bars(&[
+        (100.0, 101.0, 99.0, 100.0),  // 0: signal
+        (100.0, 105.0, 99.0, 103.0), // 1: high 105 >= 104, low 99 does NOT hit BE on same bar (F2)! close arms 100.5
+        (102.0, 103.0, 100.0, 101.0), // 2: low 100 <= 100.5 -> BreakevenStop @ 100.5
+    ]);
+    let found = run(&data, &[0], &[], rules);
+    assert_eq!(found.trades.len(), 1);
+    assert_eq!(found.trades[0].reason, BreakevenStop);
+    assert!((found.trades[0].exit_price - 100.5).abs() < 1e-9);
+    assert_eq!(found.trades[0].exit_bar, 2);
+
+    // Tightest stop wins: fixed 95 vs ATR 96 (ATR=2*2) vs BE 100.5 vs Trailing 107.8 (high 110, 2%).
+    let combo = SimRules {
+        stop_loss_pct: Some(5.0),
+        trailing_stop_pct: Some(2.0),
+        atr_period: Some(14),
+        atr_stop_mult: Some(2.0),
+        breakeven_trigger_pct: Some(4.0),
+        breakeven_offset_pct: Some(0.5),
+        ..PLAIN
+    };
+    let combo_data = bars(&[
+        (100.0, 101.0, 99.0, 100.0), // 0: signal ATR=2 (fixed 95, ATR 96 -> ATR tighter)
+        (100.0, 110.0, 98.0, 109.0), // 1: enter 100; close trail=107.8, BE=100.5 -> trail 107.8 wins
+        (108.0, 109.0, 107.0, 107.5), // 2: hits 107.8 -> TrailingStop @ 107.8
+    ]);
+    let combo_found = run_with_atr(
+        &combo_data,
+        &[0],
+        &[],
+        &[Some(2.0), Some(2.0), Some(2.0)],
+        combo,
+    );
+    assert_eq!(combo_found.trades[0].reason, TrailingStop);
+    assert!((combo_found.trades[0].exit_price - 107.8).abs() < 1e-9);
+}
+
+#[test]
+fn v3_all_dynamic_stops_are_12_cut_invariant() {
+    let rules = SimRules {
+        stop_loss_pct: Some(6.0),
+        target_pct: Some(12.0),
+        trailing_stop_pct: Some(4.0),
+        atr_period: Some(5),
+        atr_stop_mult: Some(2.0),
+        atr_target_mult: Some(3.5),
+        atr_trailing_mult: Some(2.5),
+        breakeven_trigger_pct: Some(3.0),
+        breakeven_offset_pct: Some(0.2),
+        max_holding_bars: Some(15),
+        ..PLAIN
+    };
+    let mut rng = random(42_424_242);
+    let mut close = 100.0_f64;
+    let data: Vec<SimBar> = (0..260)
+        .map(|i| {
+            let open = (close + rng(9) as f64 - 4.0).max(20.0);
+            close = (open + rng(11) as f64 - 5.0).max(20.0);
+            SimBar {
+                date: i,
+                open,
+                high: open.max(close) + rng(5) as f64,
+                low: (open.min(close) - rng(5) as f64).max(1.0),
+                close,
+            }
+        })
+        .collect();
+    let atr: Vec<Option<f64>> = (0..260)
+        .map(|i| (i >= 10).then(|| 1.5 + (rng(30) as f64) / 10.0))
+        .collect();
+    let entry: Vec<Option<bool>> = (0..260).map(|_| Some(rng(7) == 0)).collect();
+    let exit: Vec<Option<bool>> = (0..260).map(|_| Some(rng(17) == 0)).collect();
+    let full = simulate(
+        &data,
+        SimFlags {
+            entry: &entry,
+            exit: &exit,
+            short_entry: None,
+            short_exit: None,
+            atr: Some(&atr),
+        },
+        &rules,
+        0,
+    );
+    assert!(full.trades.len() >= 10);
+    for cut in (20..260).step_by(20).take(12) {
+        let short = simulate(
+            &data[..=cut],
+            SimFlags {
+                entry: &entry[..=cut],
+                exit: &exit[..=cut],
+                short_entry: None,
+                short_exit: None,
+                atr: Some(&atr[..=cut]),
+            },
+            &rules,
+            0,
+        );
+        let closed = |r: &SimResult| -> Vec<Trade> {
+            r.trades
+                .iter()
+                .filter(|t| t.gain.is_some() && t.exit_bar <= cut)
+                .copied()
+                .collect()
+        };
+        assert_eq!(closed(&short), closed(&full), "cut {cut}");
+    }
+}
+
+#[test]
+fn v4_nse_delivery_and_intraday_contract_notes_and_slippage() {
+    // NSE Equity Delivery (CNC): ₹1,00,000 buy at 100, sell at 110 -> gross ₹10,000, sell_turnover ₹1,10,000
+    let cnc = SimRules {
+        cost_model: Some(CostModel::Itemized {
+            brokerage_pct: 0.0,
+            brokerage_flat_per_order: 0.0,
+            brokerage_cap_per_order: None,
+            stt_buy_pct: 0.1,
+            stt_sell_pct: 0.1,
+            exchange_txn_pct: 0.00297,
+            sebi_pct: 0.0001,
+            stamp_buy_pct: 0.015,
+            gst_pct: 18.0,
+            dp_charge_per_sell: 15.93,
+            slippage_pct_per_side: 0.0,
+        }),
+        ..PLAIN
+    };
+    let bd = gain_breakdown(100.0, 110.0, &cnc);
+    let stt = 100_000.0 * 0.001 + 110_000.0 * 0.001; // 210.0
+    let txn = 210_000.0 * 0.0000297; // 6.237
+    let sebi = 210_000.0 * 0.000001; // 0.21
+    let stamp = 100_000.0 * 0.00015; // 15.0 (buy only)
+    let gst = (0.0 + txn + sebi) * 0.18; // ONLY brok + txn + sebi (never STT or stamp!)
+    let expected_charges = stt + txn + sebi + stamp + gst + 15.93;
+    assert!((bd.gross_profit - 10_000.0).abs() < 1e-6);
+    assert!((bd.slippage_cost - 0.0).abs() < 1e-9);
+    assert!((bd.charges_paid - expected_charges).abs() < 1e-6);
+    assert!((bd.profit - (10_000.0 - expected_charges)).abs() < 1e-6);
+    assert!((bd.gross_profit - bd.slippage_cost - bd.charges_paid - bd.profit).abs() < 1e-9);
+
+    // NSE Equity Intraday (MIS): 0.03% capped at ₹20/order; buy=₹1,00,000 -> cap ₹20, sell=₹1,10,000 -> cap ₹20.
+    let mis = SimRules {
+        cost_model: Some(CostModel::Itemized {
+            brokerage_pct: 0.03,
+            brokerage_flat_per_order: 0.0,
+            brokerage_cap_per_order: Some(20.0),
+            stt_buy_pct: 0.0,
+            stt_sell_pct: 0.025,
+            exchange_txn_pct: 0.00297,
+            sebi_pct: 0.0001,
+            stamp_buy_pct: 0.003,
+            gst_pct: 18.0,
+            dp_charge_per_sell: 0.0,
+            slippage_pct_per_side: 0.05,
+        }),
+        ..PLAIN
+    };
+    let mbd = gain_breakdown(100.0, 110.0, &mis);
+    let eff_buy = 100.0 * 1.0005;
+    let eff_sell = 110.0 * 0.9995;
+    let sell_turn = (100_000.0 / eff_buy) * eff_sell;
+    let m_brok = 40.0; // capped ₹20 each side
+    let m_stt = sell_turn * 0.00025;
+    let m_txn = (100_000.0 + sell_turn) * 0.0000297;
+    let m_sebi = (100_000.0 + sell_turn) * 0.000001;
+    let m_stamp = 100_000.0 * 0.00003;
+    let m_gst = (m_brok + m_txn + m_sebi) * 0.18;
+    let m_charges = m_brok + m_stt + m_txn + m_sebi + m_stamp + m_gst;
+    assert!(mbd.slippage_cost > 0.0);
+    assert!((mbd.charges_paid - m_charges).abs() < 1e-6);
+    assert!((mbd.gross_profit - mbd.slippage_cost - mbd.charges_paid - mbd.profit).abs() < 1e-9);
+
+    // Slippage-only on Flat costs: buy fills worse upward, sell fills worse downward.
+    let slipped = SimRules {
+        cost_pct_per_side: 0.0,
+        slippage_pct_per_side: Some(0.10),
+        ..PLAIN
+    };
+    let sbd = gain_breakdown(100.0, 100.0, &slipped);
+    assert!((sbd.gross_profit - 0.0).abs() < 1e-9);
+    assert!(sbd.slippage_cost > 199.0 && sbd.slippage_cost < 201.0);
+    assert!((sbd.charges_paid - 0.0).abs() < 1e-9);
+    assert!((sbd.profit + sbd.slippage_cost).abs() < 1e-9);
+
+    // Legacy Flat parity when slippage is None.
+    let g_plain = gain_between(100.0, 110.0, &PLAIN);
+    let legacy_ret = ((110.0 * 0.999) / (100.0 * 1.001) - 1.0) * 100.0;
+    assert_eq!(g_plain.return_pct, legacy_ret);
+}
+
+#[test]
+fn v6_short_profit_uncapped_loss_stops_gap_trailing_and_conflicts() {
+    // 1. Short profit and uncapped loss (> 100%).
+    let free_short = SimRules {
+        cost_pct_per_side: 0.0,
+        side: TradeSide::Short,
+        ..PLAIN
+    };
+    let win = gain_between_for_side(PositionSide::Short, 100.0, 80.0, &free_short);
+    assert!((win.return_pct - 20.0).abs() < 1e-9);
+    assert!((win.profit - 20_000.0).abs() < 1e-6);
+
+    // Price doubles+ from 100 -> 250 => -150% loss (uncapped!).
+    let big_loss = gain_between_for_side(PositionSide::Short, 100.0, 250.0, &free_short);
+    assert!((big_loss.return_pct - (-150.0)).abs() < 1e-9);
+    assert!((big_loss.profit - (-150_000.0)).abs() < 1e-6);
+
+    // 2. Short gap-up past stop fills at open; stop beats target on same bar.
+    let b = bars(&[
+        (100.0, 101.0, 99.0, 100.0), // signal short
+        (100.0, 102.0, 98.0, 100.0), // enter short at 100 (stop 105, target 90)
+        (110.0, 112.0, 85.0, 95.0),  // gap up >= 105 -> fills at 110 (StopGap)
+    ]);
+    let entry = on(b.len(), &[0]);
+    let exit = on(b.len(), &[]);
+    let stop_rules = SimRules {
+        stop_loss_pct: Some(5.0),
+        target_pct: Some(10.0),
+        cost_pct_per_side: 0.0,
+        side: TradeSide::Short,
+        ..PLAIN
+    };
+    let res = simulate(
+        &b,
+        SimFlags {
+            entry: &entry,
+            exit: &exit,
+            short_entry: Some(&entry),
+            short_exit: Some(&exit),
+            atr: None,
+        },
+        &stop_rules,
+        0,
+    );
+    assert_eq!(res.trades.len(), 1);
+    let t = res.trades[0];
+    assert_eq!(t.side, PositionSide::Short);
+    assert_eq!(t.reason, StopGap);
+    assert_eq!(t.exit_price, 110.0);
+    assert!((t.gain.unwrap().return_pct - (-10.0)).abs() < 1e-9);
+    // Short MAE uses worst high (110 on exit fill only per F3; 102 on bar 1).
+    assert!((t.mae_pct.unwrap() - (-10.0)).abs() < 1e-9);
+    // Short MFE uses best low (98 on bar 1; exit bar 2 ignores 85).
+    assert!((t.mfe_pct.unwrap() - 2.0).abs() < 1e-9);
+
+    // 3. Short trailing stop ratchets DOWN at close (active bar i + 1, F2).
+    let tb = bars(&[
+        (100.0, 101.0, 99.0, 100.0), // signal short
+        (100.0, 102.0, 80.0, 85.0),  // enter 100; bar low 80 -> trailing stop 80*1.10 = 88 at close
+        (84.0, 89.0, 83.0, 87.0),    // hits 88 -> TrailingStop at 88
+    ]);
+    let te = on(tb.len(), &[0]);
+    let tx = on(tb.len(), &[]);
+    let trail_rules = SimRules {
+        trailing_stop_pct: Some(10.0),
+        cost_pct_per_side: 0.0,
+        side: TradeSide::Short,
+        ..PLAIN
+    };
+    let tres = simulate(
+        &tb,
+        SimFlags {
+            entry: &te,
+            exit: &tx,
+            short_entry: Some(&te),
+            short_exit: Some(&tx),
+            atr: None,
+        },
+        &trail_rules,
+        0,
+    );
+    assert_eq!(tres.trades.len(), 1);
+    assert_eq!(tres.trades[0].reason, TrailingStop);
+    assert!((tres.trades[0].exit_price - 88.0).abs() < 1e-9);
+
+    // 4. Both mode: simultaneous long + short skips both and increments counter.
+    let bb = bars(&[
+        (100.0, 101.0, 99.0, 100.0), // conflict!
+        (100.0, 101.0, 99.0, 100.0), // short only
+        (95.0, 96.0, 94.0, 95.0),    // fill short at 95
+        (90.0, 91.0, 89.0, 90.0),    // cover signal
+        (90.0, 91.0, 89.0, 90.0),    // cover at 90
+    ]);
+    let long_e = on(bb.len(), &[0]);
+    let short_e = on(bb.len(), &[0, 1]);
+    let long_x = on(bb.len(), &[]);
+    let short_x = on(bb.len(), &[3]);
+    let both_rules = SimRules {
+        cost_pct_per_side: 0.0,
+        side: TradeSide::Both,
+        ..PLAIN
+    };
+    let bres = simulate(
+        &bb,
+        SimFlags {
+            entry: &long_e,
+            exit: &long_x,
+            short_entry: Some(&short_e),
+            short_exit: Some(&short_x),
+            atr: None,
+        },
+        &both_rules,
+        0,
+    );
+    assert_eq!(bres.conflicting_long_short_signals, 1);
+    assert_eq!(bres.trades.len(), 1);
+    assert_eq!(bres.trades[0].side, PositionSide::Short);
+    assert_eq!(bres.trades[0].entry_bar, 2);
 }

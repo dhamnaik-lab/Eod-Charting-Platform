@@ -6,8 +6,11 @@ import {
   BACKTEST_CONTRACT_VERSION,
   BACKTEST_ERROR_CODES,
   BACKTEST_EVENT_NAMES,
+  type BacktestAnalytics,
+  type BacktestAnalyticsRequest,
   type BacktestCancelled,
   type BacktestCapabilities,
+  type BacktestComparison,
   type BacktestCompleteEvent,
   type BacktestError,
   type BacktestErrorEvent,
@@ -18,11 +21,15 @@ import {
   type BacktestSymbolPageRequest,
   type BacktestTradePage,
   type BacktestTradePageRequest,
+  type CompareBacktestRunsInput,
   type DeleteSavedBacktestRunInput,
+  type ExportBacktestInput,
+  type ExportBacktestResult,
   type OpenSavedBacktestRunInput,
   type OpenedSavedBacktestRun,
   type RenameSavedBacktestRunInput,
   type SaveBacktestRunInput,
+  type SavedBacktestAnalyticsInput,
   type SavedBacktestRunSummary,
   type SavedRunDeleted,
   type SavedRunsDatabaseInput,
@@ -108,6 +115,26 @@ export function pageSavedBacktestSymbols(request: SavedSymbolPageRequest): Promi
 
 export function pageSavedBacktestTrades(request: SavedTradePageRequest): Promise<BacktestTradePage> {
   return call('page_saved_backtest_trades', { request });
+}
+
+export function getBacktestAnalytics(request: BacktestAnalyticsRequest): Promise<BacktestAnalytics> {
+  return call('get_backtest_analytics', { request });
+}
+
+export function getSavedBacktestAnalytics(input: SavedBacktestAnalyticsInput): Promise<BacktestAnalytics> {
+  return call('get_saved_backtest_analytics', { input });
+}
+
+export function exportBacktestTradesCsv(input: ExportBacktestInput): Promise<ExportBacktestResult> {
+  return call('export_backtest_trades_csv', { input });
+}
+
+export function exportBacktestTearsheetHtml(input: ExportBacktestInput): Promise<ExportBacktestResult> {
+  return call('export_backtest_tearsheet_html', { input });
+}
+
+export function compareSavedBacktestRuns(input: CompareBacktestRunsInput): Promise<BacktestComparison> {
+  return call('compare_saved_backtest_runs', { input });
 }
 
 export interface BacktestEventHandlers {
