@@ -1,6 +1,6 @@
 # A delete by date asks first, for every exchange — 27 December 2026 IST
 
-Branch `claude/date-delete-asks`, from `main @ 1bfc453f`. In the draft pull request [#420](https://github.com/dhamnaik-lab/Eod-Charting-Platform/pull/420). Tested in the application, build `20261227.141338`. Not merged. TypeScript only; no Rust was changed.
+Merged as pull request [#420](https://github.com/dhamnaik-lab/Eod-Charting-Platform/pull/420), `main @ f4b4ec29`, and tested in the application before the merge, build `20261227.141338`. TypeScript only; no Rust was changed.
 
 ## Why
 

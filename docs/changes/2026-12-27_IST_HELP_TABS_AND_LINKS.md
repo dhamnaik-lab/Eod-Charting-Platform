@@ -1,6 +1,6 @@
 # The help names the new tab features — 27 December 2026 IST
 
-In the draft pull request [#418](https://github.com/dhamnaik-lab/Eod-Charting-Platform/pull/418). Looked at in the application, build `20261227.130028`. Not merged: that waits for the owner's word. Texts only.
+Merged as pull request [#418](https://github.com/dhamnaik-lab/Eod-Charting-Platform/pull/418), `main @ cb3cbffa`. Looked at in the application, build `20261227.130028`. Texts only.
 
 ## What changed
 
