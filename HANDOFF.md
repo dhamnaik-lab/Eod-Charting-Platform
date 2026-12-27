@@ -1,21 +1,22 @@
 ## Deleting quotations by date refreshes only the symbols that lost one — 27 December 2026 IST
 
-- **Resume point:** the branch `claude/help-tabs-and-links`, together with the help texts below. Not merged, not built and not tested in the application when this was written. Full details: [change record](docs/changes/2026-12-27_IST_DATE_DELETE_REFRESHES_CHANGED_SYMBOLS.md).
+- **Resume point:** the draft pull request [#418](https://github.com/dhamnaik-lab/Eod-Charting-Platform/pull/418) (branch `claude/help-and-date-delete-30f214`), together with the help texts below. Built and tested in the application, build `20261227.130028`. Not merged. Full details: [change record](docs/changes/2026-12-27_IST_DATE_DELETE_REFRESHES_CHANGED_SYMBOLS.md).
 - **Built:** the delete reports the instruments that lost a quotation, and only their adjusted files are refreshed.
 - **Limit:** a whole trading day still takes minutes, because thousands of adjusted files are written again. Whether that goes to the background is the owner's decision.
 - **Affected paths:** `src-tauri-shell/src/database.rs`, `imports.rs`, `database/quotes.rs`, `database/quotes/bulk_recovery.rs`, `database/adjusted_eod.rs`.
-- **Checks:** Rustfmt PASS on the five files. The Rust tests are not run yet; the checks of a pull request run them.
-- **Backup (in the worktree `new-session-f4aa29`, `backups/`):** `pre_opencode_changes_20261227_125253_delete-refresh-changed-symbols`.
-- **Remaining:** a pull request with green Rust checks, one rebuild for this and the help, a test in the application, and the merge on the owner's word.
+- **Checks:** Rustfmt PASS on the five files; all eight checks of the pull request PASS, with 2,114 Rust tests. In the application, on the owner's database: deleting one quotation took 0.185 seconds, and the price files are the same as before.
+- **Backup:** in the worktree `new-session-f4aa29`, `backups/pre_opencode_changes_20261227_125253_delete-refresh-changed-symbols`; before joining `main`, in the worktree `help-and-date-delete-30f214`, `backups/pre_opencode_changes_20261227_125657_join-main-help-delete`. The build before this one is kept in `release/tauri-portable-win/EOD Chart Portable before 418`.
+- **Found, not changed:** with one exchange chosen, Delete in the Quote Editor removes a date or a range for all its symbols without a confirmation; only ALL asks.
+- **Remaining:** the merge on the owner's word.
 
 ## The help names the new tab features — 27 December 2026 IST
 
-- **Resume point:** the branch `claude/help-tabs-and-links`, from `main @ 231b44f9`. Not merged, not built and not looked at in the application when this was written. Full details: [change record](docs/changes/2026-12-27_IST_HELP_TABS_AND_LINKS.md).
+- **Resume point:** the draft pull request [#418](https://github.com/dhamnaik-lab/Eod-Charting-Platform/pull/418), together with the change above. Looked at in the application, build `20261227.130028`: the texts are there and none is cut off. Not merged. Full details: [change record](docs/changes/2026-12-27_IST_HELP_TABS_AND_LINKS.md).
 - **Built:** a new section "Tabs with Several Charts" and three more answers in Help > FAQ; F2 in Help > Keyboard Shortcuts. Texts only.
 - **Affected paths:** `src/components/FAQDialog.tsx`, `src/components/KeyboardShortcutsDialog.tsx` and one new test.
-- **Checks:** renderer typecheck PASS; whole renderer suite 5,022 passed, 1 skipped. No Rust changed.
+- **Checks:** renderer typecheck PASS; whole renderer suite, after joining `main`, 5,067 passed, 1 skipped. No Rust changed.
 - **Backup (in the worktree `new-session-f4aa29`, `backups/`):** `pre_opencode_changes_20261227_033538_help-tabs-links`.
-- **Remaining:** a look at both windows after the next rebuild, and the merge on the owner's word.
+- **Remaining:** the merge on the owner's word.
 
 ## Backtester remaining phases B3 to B9 — 27 December 2026 IST
 

@@ -1,6 +1,6 @@
 # The help names the new tab features — 27 December 2026 IST
 
-On the branch `claude/help-tabs-and-links`, from `main @ 231b44f9`. Not merged, not built and not looked at in the application when this was written. Texts only.
+In the draft pull request [#418](https://github.com/dhamnaik-lab/Eod-Charting-Platform/pull/418). Looked at in the application, build `20261227.130028`. Not merged: that waits for the owner's word. Texts only.
 
 ## What changed
 
@@ -18,11 +18,20 @@ Files: `src/components/FAQDialog.tsx`, `src/components/KeyboardShortcutsDialog.t
 | --- | --- |
 | Renderer typecheck | PASS |
 | Whole renderer suite | PASS: 528 files and 5,022 tests, 1 skipped, run in two halves |
-| Rust checks | Not run: no Rust was changed |
-| In the application | Not run; needs a rebuild |
+| After joining `main` with the Backtester (#417): typecheck and whole suite | PASS: 531 files and 5,067 tests, 1 skipped |
+| Rust checks | No Rust was changed for the help |
+| In the application | PASS, see below |
 
 Backup, in the worktree `new-session-f4aa29`: `backups/pre_opencode_changes_20261227_033538_help-tabs-links`.
 
-## To check in the application after a rebuild
+## Test in the application — 27 December 2026 IST
 
-Open Help > FAQ and Help > Keyboard Shortcuts: the new texts are there, and none is cut off.
+Portable build `20261227.130028` from `4b33db09`.
+
+| Check | Result |
+| --- | --- |
+| Help > FAQ: the section "Tabs with Several Charts" with its seven answers, the three more answers and the corrected one about sheets | PASS: all there, none cut off |
+| Help > FAQ: the section "Backtester" of #417 is still there | PASS |
+| Help > Keyboard Shortcuts: F2, and the new words for Ctrl+Shift+T | PASS: both there, none cut off |
+
+Looked at in the light theme and at the normal size of the two windows only.

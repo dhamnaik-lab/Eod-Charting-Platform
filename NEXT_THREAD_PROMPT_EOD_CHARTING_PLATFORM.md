@@ -2,9 +2,9 @@
 
 - **Completed:** steps 1 to 4 of several charts in one tab (UX-25 to UX-28), the small fixes (UX-21 to UX-24), and a time frame only when the symbol has the data (UX-26): merged as #409, #410, #412, #413, #414 and #411, `main @ 60bab95d`, and [tested in the application](docs/changes/2026-12-27_IST_MULTI_CHART_APP_TEST_RESULTS.md), build `20261227.024253`.
 - **Completed after it:** the line of a [linked crosshair](docs/changes/2026-12-27_IST_LINKED_CROSSHAIR_LEAVES.md) goes away with the pointer, and a [manual import](docs/changes/2026-12-27_IST_IMPORT_REFRESHES_CHANGED_SYMBOLS.md) refreshes only the symbols it changed. Merged as #416 and tested in the application, build `20261227.031842`.
-- **Running,** on the branch `claude/help-tabs-and-links`: the [help inside the application](docs/changes/2026-12-27_IST_HELP_TABS_AND_LINKS.md) names the new tab features, and [deleting quotations by date](docs/changes/2026-12-27_IST_DATE_DELETE_REFRESHES_CHANGED_SYMBOLS.md) refreshes only the symbols that lost one. The renderer tests pass; the Rust tests are not run yet.
+- **Running,** in the draft pull request [#418](https://github.com/dhamnaik-lab/Eod-Charting-Platform/pull/418): the [help inside the application](docs/changes/2026-12-27_IST_HELP_TABS_AND_LINKS.md) names the new tab features, and [deleting quotations by date](docs/changes/2026-12-27_IST_DATE_DELETE_REFRESHES_CHANGED_SYMBOLS.md) refreshes only the symbols that lost one. All checks pass, and both are tested in the application, build `20261227.130028`.
 - **Next:**
-  1. A pull request with green Rust checks, one rebuild, a look at both help windows and a test of the delete, then the merge on the owner's word.
+  1. The merge of [#418](https://github.com/dhamnaik-lab/Eod-Charting-Platform/pull/418), on the owner's word.
   2. The scalping tab comes after the live broker work.
 
 ## Four small fixes, UX-21 to UX-24 — 26 December 2026 IST

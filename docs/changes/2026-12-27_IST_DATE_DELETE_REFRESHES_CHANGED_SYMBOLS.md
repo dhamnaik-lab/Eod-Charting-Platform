@@ -1,6 +1,6 @@
 # Deleting quotations by date refreshes only the symbols that lost one — 27 December 2026 IST
 
-On the branch `claude/help-tabs-and-links`, together with the [help texts](2026-12-27_IST_HELP_TABS_AND_LINKS.md). Not merged, not built and not tested in the application when this was written.
+In the draft pull request [#418](https://github.com/dhamnaik-lab/Eod-Charting-Platform/pull/418), together with the [help texts](2026-12-27_IST_HELP_TABS_AND_LINKS.md). Tested in the application, build `20261227.130028`. Not merged: that waits for the owner's word.
 
 ## Why
 
@@ -29,13 +29,29 @@ What is deleted, the recovery of an interrupted delete, the raw `.eod` files, th
 | Check | Result |
 | --- | --- |
 | `rustfmt --edition 2021 --check` on the five Rust files | PASS |
-| Rust tests | Not run yet; the checks of a pull request run them |
-| In the application | Not run; needs a rebuild |
+| Rust tests, in the checks of [#418](https://github.com/dhamnaik-lab/Eod-Charting-Platform/pull/418) | PASS: 2,114 passed, 0 failed, 42 ignored; the new test is among them |
+| All eight checks of [#418](https://github.com/dhamnaik-lab/Eod-Charting-Platform/pull/418) | PASS |
+| In the application | PASS, see below |
 
 New test: `deleting_a_date_refreshes_only_the_instruments_that_lost_a_quote` in `adjusted_eod.rs`. The test of a delete on all exchanges in `bulk_recovery.rs` also checks the reported instruments.
 
 Backup, in the worktree `new-session-f4aa29`: `backups/pre_opencode_changes_20261227_125253_delete-refresh-changed-symbols`.
 
-## To check in the application after a rebuild
+## Test in the application — 27 December 2026 IST
 
-A delete by date has no undo. Test it on a database where the quotations can be lost, or on a date that a manual import has just added.
+Portable build `20261227.130028` from `4b33db09`, on the owner's own database. A delete by date has no undo, so the test used 25 December 2026, a holiday. A read-only look before it found no quotation on that day in any of the 34,192 price files, in their index or in the price table. One made-up row for NSE:AXISBANK was imported, and then deleted in the Quote Editor with NSE and that one date.
+
+| Check | Result |
+| --- | --- |
+| The editor shows one row for NSE on 2026-12-25, and says "Deleted 1 quote(s) on 2026-12-25 across NSE." | PASS |
+| Time | PASS: 0.185 seconds in the log; the window was ready within about 2 seconds. Before, it waited 70 to 77 seconds |
+| The raw and adjusted files of AXISBANK, NSE and BSE | PASS: the same SHA-256 as before the import |
+| All other price files, 62,776 in all | PASS: none added, removed or written again; only the two NSE files of AXISBANK were written |
+| The chart of AXISBANK | PASS: ends on 24 December 2026 |
+| Watchlists, saved layouts, settings and profile | PASS: the same as before. Only the visible part of four charts moved, and the times of last opening changed |
+
+**Not tested in the application:** a delete of a whole trading day, of a date range, and on all exchanges. A test in Rust covers the delete on all exchanges.
+
+**Left behind:** one more entry in the import history of the database, 27 December 2026, 1:32 pm. It still says APPLIED, although its row is deleted.
+
+**Found, not changed:** the Quote Editor asks for a confirmation only when the exchange is ALL. With one exchange chosen, Delete removes the date, or a range of dates, for all its symbols at once and without a question. It was so before this change.
