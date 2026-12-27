@@ -30,14 +30,15 @@
 
 ## Broker section: step 5, part 1, the guide and starter kit for new brokers — 27 December 2026 IST
 
-- **Resume point:** written in the worktree `broker-plugin-setup-c3da1d`, branch `claude/broker-plugin-setup-c3da1d`, from `main @ 1bfc453f`. In a pull request from this branch, not merged when this was written. Full details: [change record](docs/changes/2026-12-27_IST_BROKER_GUIDE_AND_STARTER_KIT.md).
-- **Owner's correction (27 December 2026):** each broker gets a plugin of its own that talks to it directly. DhamTaHub-X is only an example; the plugin for it is dropped from the [design](docs/plans/2026-12-25_IST_BROKER_SECTION_DESIGN.md).
+- **Resume point:** written in the worktree `broker-plugin-setup-c3da1d`, branch `claude/broker-plugin-setup-c3da1d`, from `main @ 1bfc453f`. In [PR #419](https://github.com/dhamnaik-lab/Eod-Charting-Platform/pull/419), not merged when this was written. Full details: [change record](docs/changes/2026-12-27_IST_BROKER_GUIDE_AND_STARTER_KIT.md).
+- **Owner's decision (27 December 2026):** each broker gets a plugin of its own that talks to it directly, **and** the app takes a broker through another app on this PC, such as DhamTaHub-X. Both are in section 10 of the [design](docs/plans/2026-12-25_IST_BROKER_SECTION_DESIGN.md).
+- **Written after it:** the [design of the EOD Chart SDK](docs/plans/2026-12-27_IST_EOD_CHART_SDK_DESIGN.md), for brokers, indicators, scanners, strategies, widgets, alerts and a bridge for other programs. A design only: nothing of it is approved for building, and its section 13 asks nine questions.
 - **Built:** the guide [Add a broker](docs/ADD_A_BROKER.md); `broker-plugins/starter`, the plugin to start from; `crates/eod-broker-kit`, what is the same for every broker; `crates/eod-broker-check`, which runs a plugin as the app does and says what is wrong; the scripts `scripts/New-EOD-BrokerPlugin.ps1` and `scripts/Check-EOD-BrokerPlugin.ps1`.
 - **Not changed:** the application. In `crates/eod-broker-host`, four names of the browser login are public now, so that the checking tool uses the same code. No rebuild is needed.
 - **Affected paths:** the above, `crates/eod-broker-host/src/browser.rs` and `lib.rs`, `.github/workflows/rust-cargo-ci.yml`, and the project notes.
 - **Checks:** see the change record. No real broker was tried.
 - **Backup (in this worktree's `backups`):** `pre_opencode_changes_20261227_132416_broker_guide_starter_kit`.
-- **Next:** the owner chooses the first real broker. Proposed: Definedge, after a check that it allows this app and DhamTaHub-X at the same time.
+- **Next:** the owner's answers to section 13 of the SDK design. Then the plugin for DhamTaHub-X, on the owner's word. Definedge allows one live connection for each user, so a direct plugin for it and DhamTaHub-X cannot both have its prices at the same time.
 
 ## Backtester remaining phases B3 to B9 — 27 December 2026 IST
 

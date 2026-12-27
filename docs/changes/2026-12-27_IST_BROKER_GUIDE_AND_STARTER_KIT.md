@@ -6,7 +6,7 @@ The first part of step 5 of the [Broker design](../plans/2026-12-25_IST_BROKER_S
 
 ## The owner's correction
 
-The design had a plugin that takes its prices from DhamTaHub-X. The owner said on 27 December 2026 that DhamTaHub-X is only an example, and that each broker shall have a plugin of its own. The design is corrected, above all its section 10.
+The design had one plugin, which takes its prices from DhamTaHub-X. The owner said on 27 December 2026 that each broker shall have a plugin of its own. "DhamTaHub-X is just an example" was first understood as "no plugin for it", and it was taken out. **The owner then made clear that both are wanted,** so it is in section 10 of the design again, beside the direct brokers. The same day the [design of the SDK](../plans/2026-12-27_IST_EOD_CHART_SDK_DESIGN.md) was written. Neither changes the code of this record.
 
 ## What there is now
 

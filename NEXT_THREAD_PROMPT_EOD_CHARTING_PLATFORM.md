@@ -127,16 +127,17 @@
 - **Completed:** step 2, broker plugins and a sample broker with made-up prices ([change record](docs/changes/2026-12-25_IST_BROKER_PLUGIN_SYSTEM.md)), in [PR #377](https://github.com/dhamnaik-lab/Eod-Charting-Platform/pull/377), merged on `main @ ce793993`, 25 December 2026. All GitHub checks pass. No rebuild is needed.
 - **Completed:** step 3, **Settings > Brokers**, the login form and the encrypted login ([change record](docs/changes/2026-12-25_IST_BROKER_SETTINGS_AND_LOGIN.md)), written on the branch `claude/broker-step3-settings-login-d5f42d` on top of step 2, in [PR #379](https://github.com/dhamnaik-lab/Eod-Charting-Platform/pull/379), merged on `main @ ed6c4978`, 25 December 2026. Tested in the application on 26 December 2026, build `20261225.210651`: eight of nine checks pass, and the first could not be done.
 - **Completed:** step 4, a broker as live feed ([change record](docs/changes/2026-12-26_IST_BROKER_LIVE_FEED.md)), written on the branch `claude/broker-step4-live-feed-7f9484`, from `main @ 4ede7e40`, 26 December 2026, in [PR #396](https://github.com/dhamnaik-lab/Eod-Charting-Platform/pull/396), merged on `main @ 18a73ea9`; all GitHub checks pass. Tested with the sample broker and made-up data; not tested in the application. The tests of `src-tauri-shell` were not run on the PC; GitHub runs them with a pull request. The measurement with 500 and 2,000 symbols is in the change record.
-- **Completed, in a pull request, not merged when this was written:** the first part of step 5, on 27 December 2026: the guide [Add a broker](docs/ADD_A_BROKER.md), a starter plugin, a kit and a checking tool ([change record](docs/changes/2026-12-27_IST_BROKER_GUIDE_AND_STARTER_KIT.md)). **Owner's correction:** each broker gets a plugin of its own that talks to it directly. DhamTaHub-X is only an example; there is no plugin for it.
+- **Completed, in a pull request, not merged when this was written:** the first part of step 5, on 27 December 2026: the guide [Add a broker](docs/ADD_A_BROKER.md), a starter plugin, a kit and a checking tool ([change record](docs/changes/2026-12-27_IST_BROKER_GUIDE_AND_STARTER_KIT.md)). **Owner's decision:** each broker gets a plugin of its own that talks to it directly, and DhamTaHub-X gets one too.
 - **Running:** nothing.
 - **Next:**
   1. Step 4: the eleven checks in the change record. The build `20261227.024253` and later ones hold it. The owner confirms or changes the six choices named there, such as "a price becomes a tick only when something traded or the price moved".
-  2. Step 5, on the owner's word for each broker: the first real plugin, made as in [Add a broker](docs/ADD_A_BROKER.md). Proposed: Definedge, then Dhan, FYERS and Upstox. Not decided.
-     - Check first whether Definedge allows this app and DhamTaHub-X to have live prices at the same time: its guide says one connection for each user.
-     - Read the login, the limits and the messages at the broker. The plugins in `E:\TA Projects\DhamTaHub-X\plugins` are examples to read, not to change or to take over.
-     - A library for the live connection is probably needed in the plugin. Ask the owner before adding one.
-     - Then one trading day in the application, and a comparison of prices and 5-minute bars with the broker's own chart.
-  3. Step 6 after that: history for gaps and for the earlier part of the day. Until then, the first and last minute of a session and the minutes around a gap can be incomplete.
+  2. The owner's answers to section 13 of the [design of the EOD Chart SDK](docs/plans/2026-12-27_IST_EOD_CHART_SDK_DESIGN.md). Nothing of it is approved for building yet.
+  3. Step 5, on the owner's word for each plugin, made as in [Add a broker](docs/ADD_A_BROKER.md). Proposed: DhamTaHub-X first, then Definedge directly, then Dhan, FYERS and Upstox.
+     - DhamTaHub-X: a program that asks its connection for other apps on this PC (`/v1/status`, `/v1/symbols`, `/v1/live`; section 10 of the Broker design). Its key is the login. Data only.
+     - Definedge allows one live connection for each user, so a direct plugin and DhamTaHub-X cannot both have its prices at the same time.
+     - A direct plugin probably needs a library for the live connection. Ask the owner before adding one. The plugins in `E:\TA Projects\DhamTaHub-X\plugins` are examples to read, not to change or to take over.
+     - Then one trading day in the application, and a comparison of prices and 5-minute bars.
+  4. Step 6 after that: history for gaps and for the earlier part of the day. Until then, the first and last minute of a session and the minutes around a gap can be incomplete.
 
 ## Scanner: candle and signal rules on intraday bars (part 7c) — 25 December 2026 IST
 
