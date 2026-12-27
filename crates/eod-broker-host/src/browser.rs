@@ -21,7 +21,7 @@ const DONE_PAGE: &str = "<!doctype html><meta charset=\"utf-8\"><title>EOD Chart
 
 /// The host of a login page, for the user to see. `None` when the address is
 /// not one the app opens: it has to be `https`, or on this PC.
-pub(crate) fn login_page_host(address: &str) -> Option<&str> {
+pub fn login_page_host(address: &str) -> Option<&str> {
     let plain = |b: u8| (0x21..=0x7e).contains(&b) && !br#""<>\^`{|}"#.contains(&b);
     if address.len() > MAX_ADDRESS_BYTES || !address.bytes().all(plain) {
         return None;
@@ -61,7 +61,7 @@ struct Visitor {
 }
 
 /// Waits for the browser to come back.
-pub(crate) struct BrowserReturn {
+pub struct BrowserReturn {
     doors: Vec<TcpListener>,
     /// Such as `http://127.0.0.1:4711`.
     start: String,
@@ -70,7 +70,7 @@ pub(crate) struct BrowserReturn {
 }
 
 impl BrowserReturn {
-    pub(crate) fn listen(return_to: &str) -> Result<Self, String> {
+    pub fn listen(return_to: &str) -> Result<Self, String> {
         let refused = || {
             "The broker's login page would not come back to this PC, so it was not opened."
                 .to_string()
@@ -115,7 +115,7 @@ impl BrowserReturn {
     }
 
     /// The address the browser came back to, once it has. It never waits.
-    pub(crate) fn address(&mut self) -> Option<BrokerSecretV1> {
+    pub fn address(&mut self) -> Option<BrokerSecretV1> {
         for door in &self.doors {
             while let Ok((stream, _)) = door.accept() {
                 if self.visitors.len() < MAX_VISITORS && stream.set_nonblocking(true).is_ok() {

@@ -1,0 +1,191 @@
+# Add a broker
+
+Each broker is a plugin of its own: a folder with a small program and a `broker.json` file. EOD Chart does not have to be changed or rebuilt for it. So a broker that is new on the market can be added at any time, if it offers prices to other programs (an API).
+
+**A plugin gives symbols, live prices and history. It cannot place an order:** there is no message for one.
+
+- [For users: add a plugin](#for-users-add-a-plugin)
+- [For developers: write one](#for-developers-write-one)
+- [Another language than Rust](#another-language-than-rust)
+- [Rules for every plugin](#rules-for-every-plugin)
+- [What does not work yet](#what-does-not-work-yet)
+
+## For users: add a plugin
+
+1. Get the plugin's folder from someone you trust. **A plugin is a program with your own rights on this PC.** The approval shows which files run, not that they are safe.
+2. Open **Settings > Brokers**, choose **Add broker plugin…** and pick the folder.
+3. Look at the name, the publisher and the fingerprint, and choose **Approve and add**.
+4. Switch on **Brokers**, and **Enabled** at the new broker.
+5. Choose **Log in…**.
+6. Tick **Use for live prices**, pick a watchlist and choose **Connect**.
+
+You can add and enable several brokers. One at a time gives live prices.
+
+A new version is added the same way and takes the place of the old one. If a file of a plugin changes in any other way, it does not start until you add it again.
+
+## For developers: write one
+
+You need this repository, Rust, PowerShell 7, and the broker's own API documentation.
+
+### Before you begin
+
+Find these in the broker's documentation. If one of the first three is missing, a plugin is not possible.
+
+| Question | Needed for |
+| --- | --- |
+| How does a program log in, and how long does the login last? | `log_in` |
+| Is there a list of all symbols with their exchange? | `find` |
+| Is there a stream of live prices **with the exchange's own time**? | `start_prices` |
+| How many symbols at once, and how many connections for each user? | `ready` |
+| Does a live price have the total volume of the day? | `ready` |
+| Are there 1-minute and daily bars of the past, and how many requests are allowed? | `history` |
+| Do the broker's terms allow this use? | You |
+
+### 1. Make the plugin
+
+```powershell
+./scripts/New-EOD-BrokerPlugin.ps1 -Id newbroker -Name 'New Broker' -Publisher 'Your name'
+```
+
+This copies the [starter](../broker-plugins/starter/src/main.rs) to `broker-plugins/newbroker`. It is a program that starts and answers, and does nothing else yet.
+
+### 2. Fill in the five places
+
+Open `src/main.rs`. The places are marked `TODO 1` to `TODO 5`:
+
+| Place | What it does |
+| --- | --- |
+| `ready` | Names the login fields and the broker's limits. The app draws the login form |
+| `log_in` | Logs in, and keeps a token for the next time |
+| `find` | Says whether the broker has a symbol, by its exact name |
+| `start_prices` | Connects and hands over the prices |
+| `history` | Gives 1-minute and daily bars. Leave it out if there are none |
+
+Everything that is the same for each broker is in the [kit](../crates/eod-broker-kit/src/lib.rs): reading and writing the messages, their order, long answers in parts, and the end of the program.
+
+**The login**
+
+- `login.typed("user")` is what the user typed, and `login.saved("token")` what was kept.
+- `login.ask(...)` asks for something more, such as a one-time password.
+- `login.open_page(address, return_to)` opens the broker's login page and waits for the way back. The page has to be `https`, and `return_to` an address on this PC, such as `http://127.0.0.1:4711/back`. Most brokers want that address entered on their website first. Check the `state` value that comes back.
+- `login.keep("token", token)` keeps a value for the next login. The app encrypts it on Windows. On Linux and macOS it is only in the memory.
+- **For Connect, the app starts the program anew and logs in with the kept values only.** `login.nothing_typed()` is true then. If they are not enough any more, give an error and do not ask: the app tells the user to log in again. A plugin that keeps nothing cannot be connected.
+
+**Live prices**
+
+- Start a thread that waits for the broker, and hand prices over with `line.prices(...)`. `symbol` is the place in the list that `start_prices` got, from 0.
+- `line.connected()` has to come within 10 seconds.
+- Call `line.alive()` when the broker gave a sign of life without a price. Never call it from a clock: the app could not see then that the connection hangs.
+- When the connection breaks, call `line.disconnected("...")` and end the thread. **Do not connect again.** The app does that, after 5, 15, 30 and 60 seconds.
+- When the broker does not accept the login any more, call `line.login_ended("...")`.
+
+**Prices and times**
+
+- A price is a text, such as `"1234.05"`, so that no digit is lost. If the broker sends whole numbers, use `price_text(123405, 2)`. If it sends a number in JSON, take its text and do not go through `f64`.
+- A time is in microseconds, in UTC. If the broker sends Indian time, take away 5 hours 30 minutes.
+- **Send the exchange's own time, never the time of the PC.** Leave out a price without a time.
+- `DayTotal` means the total volume since the start of the day, not the volume of the last trade.
+
+### 3. Build it
+
+This makes `release/broker-plugins/newbroker` with the program and `broker.json`:
+
+```powershell
+./scripts/Build-EOD-BrokerPlugin.ps1 -Name newbroker -Mode Run
+```
+
+If you added a library, first let Cargo write it down: `cargo update --workspace --manifest-path broker-plugins/newbroker/Cargo.toml`.
+
+### 4. Check it
+
+Without a login:
+
+```powershell
+./scripts/Check-EOD-BrokerPlugin.ps1 -Name newbroker
+```
+
+With your login, and with symbols that the broker has. Do this while the market is open:
+
+```powershell
+./scripts/Check-EOD-BrokerPlugin.ps1 -Name newbroker -LogIn -Symbols NSE:RELIANCE,NSE:TCS
+```
+
+The [checking tool](../crates/eod-broker-check/src/lib.rs) runs the plugin as the app does, and prints `PASS`, `FAIL` or `----` (not checked) for each rule, with the reason. It uses nothing of the app: no database, no saved login. What you type for a secret field is not shown. It keeps your login only in the memory, and does not log out, because that could end your login elsewhere.
+
+**It cannot see whether the prices are the right ones.** Compare a few with the broker's own screen: the price, the time and the day's volume.
+
+### 5. Try it in the app
+
+Use a copy of the database and a small watchlist, on a trading day.
+
+1. Add the plugin as [above](#for-users-add-a-plugin) and connect.
+2. Compare the 5-minute bars of two shares with the broker's own chart. Small differences in high and low are normal, because live prices are not every single trade.
+3. Switch the network off for a minute. The status names the break, and the app connects again.
+4. Choose **Disconnect**. The program is gone from the Task Manager.
+
+### 6. Give it to others
+
+Give them the whole folder from `release/broker-plugins`, never your login. Raise `version` in `broker.json` for each new one. The program is not signed, so Windows or a virus scanner can warn, or delay its first start.
+
+If the plugin belongs into this repository, add its tests to `.github/workflows/rust-cargo-ci.yml`, beside those of the starter.
+
+## Another language than Rust
+
+Any language can be used that gives a real program: on Windows an `.exe`, not a script. Only Rust was tried so far. The program reads one JSON message on each line of its input, and writes one on each line of its output. Everything else has to go to the error output, or nowhere.
+
+```text
+app     {"type":"hello","contractVersion":1}
+plugin  {"type":"ready","contractVersion":1,"loginFields":[{"name":"key","label":"API key","secret":true}],"loginHelp":"","maxSymbols":500,"heartbeatMs":10000,"utcOffsetMinutes":330,"timePrecisionUs":1000000,"volume":"dayTotal"}
+app     {"type":"login","values":{"key":"..."},"saved":{}}
+plugin  {"type":"saveSecret","name":"token","value":"..."}
+plugin  {"type":"loginState","loggedIn":true}
+app     {"type":"findSymbols","requestId":1,"symbols":[{"exchange":"NSE","symbol":"RELIANCE"}]}
+plugin  {"type":"symbols","requestId":1,"symbols":[{"exchange":"NSE","symbol":"RELIANCE","known":true}]}
+app     {"type":"startPrices","symbols":[{"exchange":"NSE","symbol":"RELIANCE"}]}
+plugin  {"type":"connected"}
+plugin  {"type":"prices","prices":[{"symbol":0,"timeUs":1798429500000000,"price":"1234.05","volume":51200}]}
+app     {"type":"stop"}
+```
+
+- Write each line out at once, without a buffer that waits.
+- End within 3 seconds after `stop`, and also when the input ends: then the app is gone.
+- Leave out a message that you do not know. It can be from a later version.
+- `volume` in `ready` is `dayTotal` or `none`.
+
+All messages are in [broker.rs](../crates/eod-plugin-sdk/src/broker.rs). The [sample broker](../broker-plugins/sample-broker/src/main.rs) answers each of them without the kit. The checking tool works for every language: use `-Folder` with the plugin's folder.
+
+### `broker.json`
+
+```json
+{
+  "id": "newbroker",
+  "name": "New Broker",
+  "version": "1.0.0",
+  "publisher": "Your name",
+  "contractVersion": 1,
+  "program": { "windows": "eod-broker-newbroker.exe" },
+  "offers": ["symbols", "livePrices", "history"]
+}
+```
+
+- `id` has 2 to 32 small letters, digits or hyphens, and starts with a letter. **Never change it later:** the login and the chosen watchlist belong to it.
+- `program` can also name one for `linux` and `macos`. It has to be in the folder itself.
+- Other fields are refused.
+
+## Rules for every plugin
+
+1. **Exact symbols only.** If the broker does not have the very symbol, say so. A similar one would put wrong prices into the user's database.
+2. **No part of a login in a text.** Not in a problem, a note or a file. Keep a token, not a password.
+3. **Only the exchange's time.**
+4. **Do not connect again by yourself.**
+5. **Keep to the broker's limits,** also for the number of requests.
+6. **Write files only into the folder the program runs in.** The app gives each broker one of its own. A file beside the program would change the fingerprint, and the plugin would not start any more.
+
+## What does not work yet
+
+- **History is not asked for by the app.** That is step 6 of the [design](plans/2026-12-25_IST_BROKER_SECTION_DESIGN.md). The checking tool does test it.
+- **Orders.** They need a later version of the messages and a design of their own.
+- **Contract version 1 is the only one.** A later app that knows version 2 should go on accepting version 1, or every plugin has to be built again.
+- **The broker plugins inside DhamTaHub-X do not work here.** They are .NET libraries, and this app needs a program. They are a good example of how a broker's API is used. DhamTaHub-X is a separate application. An optional plugin for its API is in [PR #422](https://github.com/dhamnaik-lab/Eod-Charting-Platform/pull/422).
+- **This guide needs the repository.** A package that works without it is planned in the [design of the SDK](plans/2026-12-27_IST_EOD_CHART_SDK_DESIGN.md).
+- **No real broker has been connected yet.** The kit was tried with made-up brokers only, and the first real one may show that something is missing.

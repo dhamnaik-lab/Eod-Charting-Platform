@@ -1,0 +1,12 @@
+[package]
+name = "eod-broker-starter"
+version = "0.1.0"
+description = "The empty broker plugin to start from, for the EOD Charting Platform"
+edition = "2021"
+
+[dependencies]
+eod-broker-kit = { path = "../../crates/eod-broker-kit" }
+
+[dev-dependencies]
+eod-broker-check = { path = "../../crates/eod-broker-check" }
+tempfile = "3.10"
