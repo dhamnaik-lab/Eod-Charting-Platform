@@ -13,7 +13,7 @@ Plan: [2026-12-27_IST_BACKTESTER_REMAINING_PHASES_PLAN.md](../plans/2026-12-27_I
 | B8 | done | `561d7555` | `pre_opencode_changes_20261227_043041_backtester_b8_stopped_history` | Rust `backtester::` 85 passed (2 ignored); `rustfmt --check` PASS; `typecheck:renderer` PASS; Vitest backtester/window/bridge 148/148 PASS | None |
 | B9 | done | `424183dd` | `pre_opencode_changes_20261227_044755_backtester_b9_dividends` | Rust `backtester::` 88 passed (2 ignored); `rustfmt --check` PASS; `typecheck:renderer` PASS; Vitest backtester/window/bridge 148/148 PASS | None |
 | B5 | done | `953e500d` | `pre_opencode_changes_20261227_050136_backtester_b5_intraday` | Rust `backtester::` 92 passed (2 ignored); `rustfmt --check` PASS; `typecheck:renderer` PASS; Vitest backtester/window/bridge 150/150 PASS | None |
-| B6 | done | (this commit) | `pre_opencode_changes_20261227_052305_backtester_b6_saved_runs`, `pre_opencode_changes_20261227_053518_backtester_b6_job_test` | Rust `backtester::` 97 passed (2 ignored); `rustfmt --check` PASS; `typecheck:renderer` PASS; Vitest backtester/window/bridge 163/163 PASS | None |
+| B6 | done | `77f00011` | `pre_opencode_changes_20261227_052305_backtester_b6_saved_runs`, `pre_opencode_changes_20261227_053518_backtester_b6_job_test` | Rust `backtester::` 97 passed (2 ignored); `rustfmt --check` PASS; `typecheck:renderer` PASS; Vitest backtester/window/bridge 163/163 PASS | None |
 
 ## Phase B3 — Lists, whole exchange, baselines, turnover filter
 
@@ -110,3 +110,14 @@ Plan: [2026-12-27_IST_BACKTESTER_REMAINING_PHASES_PLAN.md](../plans/2026-12-27_I
   - `src-tauri-shell/src/backtester/tests/job.rs`: in `the_answer_does_not_depend_on_the_number_of_workers`, zeroed `kept.complete.workers_used` and `kept.complete.duration_ms` alongside `complete` because `KeptRun` now retains `complete` for Phase B6 saving.
   - `src/platform/__tests__/backtesterBridge.test.ts`: added all 10 B6 Rust↔TS contract pairs to the parity check.
 - **Self-review checks:** Verified no code path deletes saved runs without explicit user Delete + confirmation dialog; `market-data.sqlite3` is opened strictly read-only (`open_read_only_connection_for_folder`) and verified byte-for-byte unchanged in tests.
+
+## Final end-to-end validation (branch `antigravity/backtester-b3-b9` after B6 `77f00011`)
+
+- `rustfmt --edition 2021 --check` on all 25 changed Rust files (`origin/main..HEAD`): **PASS** (exit 0).
+- `Invoke-EOD-SharedCargo.ps1 -Mode Preview/Run -CargoAction test -CargoArguments @('--lib','backtester::')`: **PASS** (97 passed, 0 failed, 2 ignored timing benchmarks).
+- `Invoke-EOD-SharedCargo.ps1 -Mode Preview/Run -CargoAction test -CargoArguments @('--lib','native_scanner::')`: **PASS** (179 passed, 0 failed, 1 ignored timing benchmark).
+- `npm run typecheck:renderer`: **PASS** (0 errors).
+- `npx vitest run` (full renderer suite): **PASS** (530 passed, 1 pre-existing skipped; 5,064 tests passed, 1 skipped).
+- `scripts/validate-change.ps1 -Profile docs`: **PASS** (Live documentation references PASS; Whitespace check PASS; backup `pre_opencode_changes_20261227_054439_backtester_b3_b9_docs`).
+- **Owner application checks (plan section 13, 9 checks):** NOT RUN (pending owner portable Windows rebuild).
+- **Disposable timing copy left for owner deletion:** `tmp/fixtures/backtester-timing/` (marked with `DISPOSABLE_SCAN_TIMING_COPY`).
