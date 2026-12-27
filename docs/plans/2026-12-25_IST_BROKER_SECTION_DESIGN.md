@@ -1,6 +1,6 @@
 # Broker section and broker plugins · design · 25 December 2026 IST
 
-**Status:** approved by the owner on 25 December 2026, with the five recommendations of section 16. Step 1 is merged in [PR #368](https://github.com/dhamnaik-lab/Eod-Charting-Platform/pull/368) and passes its checks in the application ([change record](../changes/2026-12-25_IST_BUILTIN_SCANNER_GANN_AND_CORE_BOUNDARY.md)). Step 2 is in [PR #377](https://github.com/dhamnaik-lab/Eod-Charting-Platform/pull/377), merged on `main @ ce793993`, 25 December 2026 ([change record](../changes/2026-12-25_IST_BROKER_PLUGIN_SYSTEM.md)); its app side is in `crates/eod-broker-host`, not in `src-tauri-shell`. Step 3 is merged in [PR #379](https://github.com/dhamnaik-lab/Eod-Charting-Platform/pull/379) and passes its checks in the application ([change record](../changes/2026-12-25_IST_BROKER_SETTINGS_AND_LOGIN.md)). Step 4 is written on 26 December 2026 and tested with the sample broker; it is merged in [PR #396](https://github.com/dhamnaik-lab/Eod-Charting-Platform/pull/396), `main @ 18a73ea9`, and not tested in the application ([change record](../changes/2026-12-26_IST_BROKER_LIVE_FEED.md)). Its adapter is in `crates/eod-broker-host/src/feed.rs`, and the measurement with 500 and 2,000 symbols is in the change record. **Corrected on 27 December 2026, on the owner's word:** each broker gets a plugin of its own that talks to it directly. DhamTaHub-X is a separate application and only an example (section 10). The larger plan is the [design of the SDK](2026-12-27_IST_EOD_CHART_SDK_DESIGN.md).
+**Status:** approved by the owner on 25 December 2026, with the five recommendations of section 16. Step 1 is merged in [PR #368](https://github.com/dhamnaik-lab/Eod-Charting-Platform/pull/368) and passes its checks in the application ([change record](../changes/2026-12-25_IST_BUILTIN_SCANNER_GANN_AND_CORE_BOUNDARY.md)). Step 2 is in [PR #377](https://github.com/dhamnaik-lab/Eod-Charting-Platform/pull/377), merged on `main @ ce793993`, 25 December 2026 ([change record](../changes/2026-12-25_IST_BROKER_PLUGIN_SYSTEM.md)); its app side is in `crates/eod-broker-host`, not in `src-tauri-shell`. Step 3 is merged in [PR #379](https://github.com/dhamnaik-lab/Eod-Charting-Platform/pull/379) and passes its checks in the application ([change record](../changes/2026-12-25_IST_BROKER_SETTINGS_AND_LOGIN.md)). Step 4 is written on 26 December 2026 and tested with the sample broker; it is merged in [PR #396](https://github.com/dhamnaik-lab/Eod-Charting-Platform/pull/396), `main @ 18a73ea9`, and not tested in the application ([change record](../changes/2026-12-26_IST_BROKER_LIVE_FEED.md)). Its adapter is in `crates/eod-broker-host/src/feed.rs`, and the measurement with 500 and 2,000 symbols is in the change record. **Corrected on 27 December 2026, on the owner's word:** each broker gets a plugin of its own that talks to it directly. DhamTaHub-X is a separate application. A plugin for its API is an optional extra (section 10). The larger plan is the [design of the SDK](2026-12-27_IST_EOD_CHART_SDK_DESIGN.md).
 **Baseline:** the code was read at `main @ dcb63197` (PR #364). DhamTaHub-X was read at `4d21049` and was not changed.
 **Project path:** `E:\TA Projects\EOD Charting Platform`.
 
@@ -24,7 +24,7 @@
 | Broker section | Built into the app, for data and for a trading API, each with an on and off switch. |
 | Brokers | Each one is added as a plugin. None is there by default. DhamTaHub-X is the example to follow. |
 | Trading API | For a trading terminal in the future. |
-| First plugin | A direct one, for a real broker. Corrected on 27 December 2026: DhamTaHub-X stood here, and the owner had named it only as an example. |
+| First plugin | A direct one, for a real broker. Corrected on 27 December 2026: DhamTaHub-X stood here. It is an optional extra (section 10). |
 
 ## 3. What exists today
 
@@ -195,9 +195,10 @@ Real orders will need the plugin of a broker, and a later version of the message
 
 ## 10. The plugins: one for each broker
 
-**Corrected on 27 December 2026, on the owner's word.** DhamTaHub-X is a separate application. The owner named it only as an example of a broker plugin system. Earlier texts of this design planned a plugin that takes prices from it. That was a misunderstanding, and no such plugin is planned. The larger plan is the [design of the SDK](2026-12-27_IST_EOD_CHART_SDK_DESIGN.md).
+**Decided by the owner on 27 December 2026,** after two misunderstandings in this text. EOD Chart is standalone: the direct plugins are the main way, and the app never needs another application. DhamTaHub-X is a separate application, and an example of a broker plugin system. A plugin that takes prices from its API is an optional extra. The larger plan is the [design of the SDK](2026-12-27_IST_EOD_CHART_SDK_DESIGN.md).
 
 - **Each broker gets a plugin of its own** that talks to it directly. No other application is needed for that.
+- **DhamTaHub-X as an optional extra.** The owner made its API so that several applications on this PC share one login. Its plugin gives this app the prices of the broker that is chosen there. Then AmiBroker and this app can both be live with one login. It gives data only, and DhamTaHub-X has to be open for it. It is written in [PR #422](https://github.com/dhamnaik-lab/Eod-Charting-Platform/pull/422) and not tested with the real DhamTaHub-X yet.
 - **Anyone can add a broker later,** also one that is new on the market, without a change of the app. The guide is [Add a broker](../ADD_A_BROKER.md), with a starter plugin, a kit for what is the same everywhere, and a checking tool ([change record](../changes/2026-12-27_IST_BROKER_GUIDE_AND_STARTER_KIT.md)).
 - Each real plugin is work of its own, with its own yes from the owner, its own login and its own trading day of tests.
 
@@ -212,7 +213,7 @@ Real orders will need the plugin of a broker, and a later version of the message
 
 The number of live symbols of Definedge is from its [own documents](https://www.definedgesecurities.com/api-docs/docs/websocket), read on 27 December 2026. The rest is from the guide of DhamTaHub-X of 25 December 2026, and has to be read at the broker before each plugin is written.
 
-**Definedge allows one live connection for each user.** While another application has it, such as DhamTaHub-X for AmiBroker, this app cannot have live prices from Definedge with the same login.
+**Definedge allows one live connection for each user.** While another application has it, such as DhamTaHub-X for AmiBroker, this app cannot have live prices from Definedge with the same login. The optional plugin for DhamTaHub-X is the way around that.
 
 ### To find out
 
@@ -260,7 +261,7 @@ Later, each with its own approval: more brokers, and the design of the Trading A
 - The daily adjusted store, and the items that are parked there.
 - Tick import, replay and the scan rules.
 - Outside `.js` plugins still do not run.
-- DhamTaHub-X. It is a separate application, and this app does not connect to it.
+- DhamTaHub-X. It is a separate application. If the optional plugin needs something there, that is separate work with its own yes.
 - With **Brokers** switched off, the app works as it does today.
 
 ## 14. Risks

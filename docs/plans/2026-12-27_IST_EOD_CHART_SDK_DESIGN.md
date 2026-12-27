@@ -2,7 +2,7 @@
 
 **Status:** **accepted by the owner on 27 December 2026,** with the recommendations of section 13. This is the plan, not yet a yes for building: each phase of section 10 needs its own. Open is only the licence of the SDK (question 9).
 **Changed on 27 December 2026, on the owner's word:** Pine Script of TradingView is run directly (section 6). Before, it was only to be translated.
-**Corrected on 27 December 2026, on the owner's word, after the acceptance:** DhamTaHub-X is a separate application and only an example of a broker plugin system. The accepted text had a plugin that takes prices from it, as the first real source of prices. That was a misunderstanding. Each broker is connected directly (sections 1, 2, 5, 10, 11 and 13).
+**Corrected on 27 December 2026, on the owner's word, after the acceptance:** EOD Chart is standalone, and each broker is connected directly. DhamTaHub-X is a separate application. The accepted text had it as the first real source of prices. Now a plugin for its API is an optional extra (sections 1, 2, 5, 10, 11 and 13).
 **Baseline:** the code was read at `main @ 520e7525`, together with the broker guide and starter kit of [PR #419](https://github.com/dhamnaik-lab/Eod-Charting-Platform/pull/419). DhamTaHub-X was read and not changed.
 **Project path:** `E:\TA Projects\EOD Charting Platform`.
 **Belongs to:** the [Broker design](2026-12-25_IST_BROKER_SECTION_DESIGN.md), which stays in force for brokers.
@@ -16,7 +16,7 @@
 - **Way B, an add-on inside the app:** indicators, scanners, strategies, drawing tools and widgets. First as formulas in a text file, which need no sandbox. Then as scripts in a sandbox.
 - **Pine Script of TradingView is run directly,** by an engine in a program of its own beside the app. A trial comes first.
 - **Way C, a bridge into the app:** the owner's own backtester, and a trading terminal outside. Not built.
-- **Brokers are connected directly,** each with a plugin of its own.
+- **Brokers are connected directly,** each with a plugin of its own. A plugin for the API of DhamTaHub-X is an optional extra.
 - **Orders come last,** with a design of their own.
 
 ## 2. What the owner wants
@@ -25,7 +25,7 @@ From the messages of 27 December 2026. The order of work that the owner agreed t
 
 | # | The owner's point | Here |
 | --- | --- | --- |
-| 1 | Brokers are added directly, for data and for trading. DhamTaHub-X is an example of such a plugin system, not a source of prices | Way A, section 5 |
+| 1 | Brokers are added directly, for data and for trading. The API of DhamTaHub-X can be used as an optional extra | Way A, section 5 |
 | 2 | Indicators from outside, like those of AmiBroker and TradingView | Way B, section 6 |
 | 3 | The data source is part of the broker. Fundamentals can come from outside, later | Sections 5 and 8 |
 | 4 | Alerts can go to a phone, another app or email | Section 8 |
@@ -104,6 +104,8 @@ No outside add-on has ever run, so these shapes can still be changed without bre
 ### Brokers
 
 As built and described in the [Broker design](2026-12-25_IST_BROKER_SECTION_DESIGN.md#10-the-plugins-one-for-each-broker). Each broker has a plugin of its own that talks to it directly, and anyone can add one later. No other application is needed for that.
+
+**Optional: the API of DhamTaHub-X.** It gives the data of one login to several applications on the same PC. Its plugin is written in [PR #422](https://github.com/dhamnaik-lab/Eod-Charting-Platform/pull/422) and not tested with the real DhamTaHub-X yet. It is useful when AmiBroker and this app shall both be live with one login, because Definedge allows [one live connection for each user](https://www.definedgesecurities.com/api-docs/docs/websocket). Data only.
 
 ### Data and trading are two permissions
 
@@ -353,7 +355,7 @@ Each phase is work of its own, with its own yes, backup, change record and pull 
 
 | Phase | What | New library |
 | --- | --- | --- |
-| **1. First real prices** | The plugin for a first real broker, then one trading day of tests. Proposed: Definedge | Probably one, in the plugin |
+| **1. First real prices** | The plugin for a first real broker, then one trading day of tests. Proposed: Definedge. The optional plugin for DhamTaHub-X is written and gets its own live test | Probably one, in the broker's plugin |
 | **2. The SDK as a package** | The broker part of the SDK in a crate of its own. A ZIP with guide, instructions for AI agents, starter, sample and checking tool, that works without this repository | None |
 | **3. Formulas** | One formula language. Indicators, scanners and strategies as text files that can be imported | None |
 | **4. Pine Script** | The trial. If it is good: the engine beside the app, import, indicators on charts. Then strategies and `request.security` | PineTS and Deno, both only in the engine's own program |
@@ -445,7 +447,7 @@ The owner accepted the design on 27 December 2026, and with it these recommendat
 | # | Question | Accepted |
 | --- | --- | --- |
 | 1 | One SDK with three ways? | Yes |
-| 2 | Which real broker first? | Corrected after the acceptance: not DhamTaHub-X, which is no broker. Proposed: Definedge, directly. It needs the owner's yes |
+| 2 | Which real broker first? | Corrected after the acceptance: DhamTaHub-X is no broker, and its plugin is an optional extra. Proposed: Definedge, directly. It needs the owner's yes |
 | 3 | Formulas as text files before scripts? | Yes. They are safe and fast, and need no sandbox |
 | 4 | One formula language for indicators, Scanner and Backtester? | Yes. Existing scans and saved strategies must give the same results as before |
 | 5 | How do scripts run? | In a QuickJS sandbox, if the measurement is good enough |
@@ -475,7 +477,7 @@ The owner accepted the design on 27 December 2026, and with it these recommendat
 - Bhavcopy, Corporate Actions with their three steps, raw `.eod` files and the adjusted store.
 - The present Scanner rules, own signal rules, saved strategies and the Backtester.
 - The Broker design.
-- DhamTaHub-X. It is a separate application, and this app does not connect to it.
+- DhamTaHub-X. It is a separate application. If the optional plugin needs something there, that is separate work with its own yes.
 - With no add-on and the bridge switched off, the app works as it does today.
 
 ## 16. What was not checked
