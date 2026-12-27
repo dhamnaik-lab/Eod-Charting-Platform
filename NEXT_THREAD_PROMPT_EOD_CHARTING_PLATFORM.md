@@ -1,17 +1,16 @@
 ## A delete by date asks first — 27 December 2026 IST
 
-- **Completed:** the code, the renderer tests and the test in the application (build `20261227.141338`), in the draft pull request [#420](https://github.com/dhamnaik-lab/Eod-Charting-Platform/pull/420). See the [change record](docs/changes/2026-12-27_IST_DATE_DELETE_ASKS_FIRST.md).
+- **Completed:** the code, the renderer tests and the test in the application (build `20261227.141338`), merged as [#420](https://github.com/dhamnaik-lab/Eod-Charting-Platform/pull/420), `main @ f4b4ec29`. See the [change record](docs/changes/2026-12-27_IST_DATE_DELETE_ASKS_FIRST.md).
 - **Running:** nothing.
-- **Next:** the merge on the owner's word, then a rebuild in the main folder.
+- **Next:** a rebuild in the main folder, only after the uncommitted Backtester V2 work there (`antigravity/backtester-v2-a`) is committed.
 
 ## Several charts in one tab, and the time frame rule — 27 December 2026 IST
 
 - **Completed:** steps 1 to 4 of several charts in one tab (UX-25 to UX-28), the small fixes (UX-21 to UX-24), and a time frame only when the symbol has the data (UX-26): merged as #409, #410, #412, #413, #414 and #411, `main @ 60bab95d`, and [tested in the application](docs/changes/2026-12-27_IST_MULTI_CHART_APP_TEST_RESULTS.md), build `20261227.024253`.
 - **Completed after it:** the line of a [linked crosshair](docs/changes/2026-12-27_IST_LINKED_CROSSHAIR_LEAVES.md) goes away with the pointer, and a [manual import](docs/changes/2026-12-27_IST_IMPORT_REFRESHES_CHANGED_SYMBOLS.md) refreshes only the symbols it changed. Merged as #416 and tested in the application, build `20261227.031842`.
-- **Running,** in the draft pull request [#418](https://github.com/dhamnaik-lab/Eod-Charting-Platform/pull/418): the [help inside the application](docs/changes/2026-12-27_IST_HELP_TABS_AND_LINKS.md) names the new tab features, and [deleting quotations by date](docs/changes/2026-12-27_IST_DATE_DELETE_REFRESHES_CHANGED_SYMBOLS.md) refreshes only the symbols that lost one. All checks pass, and both are tested in the application, build `20261227.130028`.
-- **Next:**
-  1. The merge of [#418](https://github.com/dhamnaik-lab/Eod-Charting-Platform/pull/418), on the owner's word.
-  2. The scalping tab comes after the live broker work.
+- **Completed after that,** merged as [#418](https://github.com/dhamnaik-lab/Eod-Charting-Platform/pull/418), `main @ cb3cbffa`: the [help inside the application](docs/changes/2026-12-27_IST_HELP_TABS_AND_LINKS.md) names the new tab features, and [deleting quotations by date](docs/changes/2026-12-27_IST_DATE_DELETE_REFRESHES_CHANGED_SYMBOLS.md) refreshes only the symbols that lost one. All checks pass, and both are tested in the application, build `20261227.130028`.
+- **Running:** nothing.
+- **Next:** the scalping tab comes after the live broker work.
 
 ## Four small fixes, UX-21 to UX-24 — 26 December 2026 IST
 

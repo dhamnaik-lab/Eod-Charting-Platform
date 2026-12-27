@@ -1,6 +1,6 @@
 # Deleting quotations by date refreshes only the symbols that lost one — 27 December 2026 IST
 
-In the draft pull request [#418](https://github.com/dhamnaik-lab/Eod-Charting-Platform/pull/418), together with the [help texts](2026-12-27_IST_HELP_TABS_AND_LINKS.md). Tested in the application, build `20261227.130028`. Not merged: that waits for the owner's word.
+Merged as pull request [#418](https://github.com/dhamnaik-lab/Eod-Charting-Platform/pull/418), `main @ cb3cbffa`, together with the [help texts](2026-12-27_IST_HELP_TABS_AND_LINKS.md). Tested in the application, build `20261227.130028`.
 
 ## Why
 
