@@ -68,6 +68,7 @@ Everything that is the same for each broker is in the [kit](../crates/eod-broker
 - `login.typed("user")` is what the user typed, and `login.saved("token")` what was kept.
 - `login.ask(...)` asks for something more, such as a one-time password.
 - `login.open_page(address, return_to)` opens the broker's login page and waits for the way back. The page has to be `https`, and `return_to` an address on this PC, such as `http://127.0.0.1:4711/back`. Most brokers want that address entered on their website first. Check the `state` value that comes back.
+- **The app tries the kept login first, also when the user chooses "Log in…".** So ask the broker whether it still accepts the kept token, and give an error if not. Otherwise the user never gets to the login form.
 - `login.keep("token", token)` keeps a value for the next login. The app encrypts it on Windows. On Linux and macOS it is only in the memory.
 - **For Connect, the app starts the program anew and logs in with the kept values only.** `login.nothing_typed()` is true then. If they are not enough any more, give an error and do not ask: the app tells the user to log in again. A plugin that keeps nothing cannot be connected.
 
@@ -188,4 +189,4 @@ All messages are in [broker.rs](../crates/eod-plugin-sdk/src/broker.rs). The [sa
 - **Contract version 1 is the only one.** A later app that knows version 2 should go on accepting version 1, or every plugin has to be built again.
 - **The broker plugins inside DhamTaHub-X do not work here.** They are .NET libraries, and this app needs a program. They are a good example of how a broker's API is used. DhamTaHub-X is a separate application. An optional [plugin for its API](../broker-plugins/dhamtahub-x/src/main.rs) is here.
 - **This guide needs the repository.** A package that works without it is planned in the [design of the SDK](plans/2026-12-27_IST_EOD_CHART_SDK_DESIGN.md).
-- **No real prices have come yet.** The kit was tried with made-up brokers, and the plugin for DhamTaHub-X with a simulated one ([change record](changes/2026-12-27_IST_DHAMTAHUB_X_PLUGIN.md)). The first real test may show that something is missing.
+- **No real prices have come yet.** The kit was tried with made-up brokers, and the plugins for DhamTaHub-X ([change record](changes/2026-12-27_IST_DHAMTAHUB_X_PLUGIN.md)) and [Definedge](../broker-plugins/definedge/src/lib.rs) ([change record](changes/2026-12-28_IST_DEFINEDGE_PLUGIN.md)) with simulated ones. The first real test may show that something is missing.

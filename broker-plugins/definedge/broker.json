@@ -1,0 +1,17 @@
+{
+  "id": "definedge",
+  "name": "Definedge",
+  "version": "0.1.0",
+  "publisher": "dhamnaik-lab",
+  "contractVersion": 1,
+  "program": {
+    "windows": "eod-broker-definedge.exe",
+    "linux": "eod-broker-definedge",
+    "macos": "eod-broker-definedge"
+  },
+  "offers": [
+    "symbols",
+    "livePrices",
+    "history"
+  ]
+}
