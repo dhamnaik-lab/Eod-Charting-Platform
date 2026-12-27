@@ -63,11 +63,11 @@
 
 ## Broker section: step 5, part 3, the plugin for Definedge — 28 December 2026 IST
 
-- **Resume point:** written in the worktree `first-direct-broker-f7d539`, local branch `claude/first-direct-broker-f7d539`, on top of the branch of [PR #422](https://github.com/dhamnaik-lab/Eod-Charting-Platform/pull/422) and `main @ 869ec85d`. Not pushed. Full details: [change record](docs/changes/2026-12-28_IST_DEFINEDGE_PLUGIN.md).
+- **Resume point:** written in the worktree `first-direct-broker-f7d539`, branch `claude/first-direct-broker-f7d539`, on top of the branch of [PR #422](https://github.com/dhamnaik-lab/Eod-Charting-Platform/pull/422) and `main @ 869ec85d`. In the draft [PR #426](https://github.com/dhamnaik-lab/Eod-Charting-Platform/pull/426). Full details: [change record](docs/changes/2026-12-28_IST_DEFINEDGE_PLUGIN.md).
 - **Built:** `broker-plugins/definedge`, the first direct broker: symbols, live prices, 1-minute history. No orders. A login there ends the API login of other programs, such as DhamTaHub-X.
 - **Not changed:** the application, the contract, the kit and the checking tool. No rebuild is needed. The new libraries are only in this plugin.
 - **Affected paths:** `broker-plugins/definedge/`, `.github/workflows/rust-cargo-ci.yml`, `docs/ADD_A_BROKER.md`, the Broker design, and the project notes.
-- **Checks:** 30 tests PASS with a simulated Definedge, Clippy PASS, Rustfmt PASS, the checking tool on the built plugin without a login PASS. **Not tested with the real Definedge, in the application or on GitHub.**
+- **Checks:** 30 tests PASS with a simulated Definedge, Clippy PASS, Rustfmt PASS, the checking tool on the built plugin without a login PASS. **Not tested with the real Definedge or in the application.** The GitHub checks are in the pull request.
 - **Backup (in this worktree's `backups`):** `pre_opencode_changes_20261228_021641_definedge_plugin_docs`.
 - **Remaining:** the owner's live test, nine steps in the change record, on a trading day after 28 December 2026.
 

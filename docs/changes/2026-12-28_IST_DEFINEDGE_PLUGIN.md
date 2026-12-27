@@ -43,7 +43,7 @@ Built, as approved: `release/broker-plugins/definedge` in the worktree `first-di
 | The encryption of Windows, with a small trial program and Definedge's public web page | Works, and refuses an expired and a wrong certificate |
 
 - **Two faults were found by the tests and corrected:** on Windows, the time to wait was set on a copy of the connection and had no effect, so pings came too late and a stop had to be forced; and bars that came twice were taken for an unknown form.
-- **Not tested:** the real login, real prices, the real history, the plugin in the application, and GitHub (Linux and macOS), because nothing is pushed.
+- **Not tested:** the real login, real prices, the real history, and the plugin in the application. Linux and macOS are tested by GitHub in the draft [PR #426](https://github.com/dhamnaik-lab/Eod-Charting-Platform/pull/426).
 
 ## The live test, for the owner
 
