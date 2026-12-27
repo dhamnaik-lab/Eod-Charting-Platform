@@ -8,8 +8,8 @@ use super::contract::{
 use super::figures::{ClosedTrade, Counts, Tally};
 use super::flags::{flags_for, wilder_atr_for_bars, FlagContext};
 use super::run::{
-    exit_kind_from_v1, figures_to_v1, what_is_wrong, BacktestSource, CostTotals, SymbolFacts,
-    SymbolRun,
+    exit_kind_from_v1, figures_to_v1, price_passes_filter, what_is_wrong, BacktestSource,
+    CostTotals, RegimeSchedule, SymbolFacts, SymbolRun,
 };
 use super::simulator::{
     gain_between, gain_breakdown, simulate_unless, ExitReason, SimBar, SimFlags, SimRules, Trade,
@@ -383,6 +383,7 @@ pub(super) fn run_intraday_symbol<S: BacktestSource + ?Sized>(
     request: &AdmittedRequest,
     intraday: &AdmittedIntraday,
     target: &ScanTarget,
+    regime: Option<&RegimeSchedule>,
     cancel: &AtomicBool,
 ) -> Option<SymbolRun> {
     let mut result = SymbolResultV1 {
@@ -399,6 +400,8 @@ pub(super) fn run_intraday_symbol<S: BacktestSource + ?Sized>(
         test_bars: 0,
         trade_count: 0,
         entries_under_turnover: 0,
+        entries_blocked_by_regime: 0,
+        entries_outside_price_filter: 0,
         entries_missing_atr: 0,
         entries_after_square_off: 0,
         unclosed_day_trades: 0,
@@ -409,7 +412,15 @@ pub(super) fn run_intraday_symbol<S: BacktestSource + ?Sized>(
         figures: None,
         buy_and_hold: None,
     };
-    match test_intraday_symbol(source, request, intraday, target, cancel, &mut result) {
+    match test_intraday_symbol(
+        source,
+        request,
+        intraday,
+        target,
+        regime,
+        cancel,
+        &mut result,
+    ) {
         Ok(tested) => tested.map(|(tally, trades, cost_totals)| SymbolRun {
             result,
             tally,
@@ -446,6 +457,7 @@ fn test_intraday_symbol<S: BacktestSource + ?Sized>(
     request: &AdmittedRequest,
     intraday: &AdmittedIntraday,
     target: &ScanTarget,
+    regime: Option<&RegimeSchedule>,
     cancel: &AtomicBool,
     result: &mut SymbolResultV1,
 ) -> Result<Option<(Tally, Vec<TradeV1>, CostTotals)>, (SymbolStatusV1, String)> {
@@ -556,6 +568,32 @@ fn test_intraday_symbol<S: BacktestSource + ?Sized>(
                 }
             }
 
+            // Phase V5: market regime filter (F5: missing bar blocks entry, never exits).
+            if let Some(schedule) = regime {
+                for (index, bar) in day_bars.iter().enumerate() {
+                    if day_entry[index] == Some(true) && !schedule.allows_intraday(bar.start_us) {
+                        day_entry[index] = Some(false);
+                        result.entries_blocked_by_regime += 1;
+                    }
+                }
+            }
+
+            // Phase V5: optional signal-bar close price filter (entry only, never exits).
+            if request.min_close_price.is_some() || request.max_close_price.is_some() {
+                for (index, bar) in day_bars.iter().enumerate() {
+                    if day_entry[index] == Some(true)
+                        && !price_passes_filter(
+                            bar.bar.close,
+                            request.min_close_price,
+                            request.max_close_price,
+                        )
+                    {
+                        day_entry[index] = Some(false);
+                        result.entries_outside_price_filter += 1;
+                    }
+                }
+            }
+
             // Rule: on the first bar ending at or after square-off, set the exit flag.
             let first_sq = day_bars.iter().position(|bar| bar.at_or_after_square_off);
             let sq_had_own_exit = first_sq.is_some_and(|sq| orig_exit[sq] == Some(true));
@@ -629,7 +667,7 @@ fn test_intraday_symbol<S: BacktestSource + ?Sized>(
     Ok(Some((tally, all_trades, cost_totals)))
 }
 
-fn split_by_price_changes<'a>(
+pub(super) fn split_by_price_changes<'a>(
     bars: &'a [IntradayBar],
     price_change_dates: &[u32],
 ) -> Vec<&'a [IntradayBar]> {

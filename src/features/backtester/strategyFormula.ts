@@ -30,6 +30,62 @@ export const BACKTEST_FORMULA_FUNCTIONS_LIST = BACKTEST_FORMULA_FUNCTIONS.join('
 export const BACKTEST_FORMULA_HINT =
   `Functions: ${BACKTEST_FORMULA_FUNCTIONS_LIST}. Join conditions with and / or (&& / ||).`;
 
+export interface BacktestFormulaChip {
+  label: string;
+  snippet: string;
+  description: string;
+}
+
+export const BACKTEST_FORMULA_CHIPS: readonly BacktestFormulaChip[] = [
+  { label: 'sma', snippet: 'sma(close, 20)', description: 'Simple moving average: sma(series, period)' },
+  { label: 'ema', snippet: 'ema(close, 20)', description: 'Exponential moving average: ema(series, period)' },
+  { label: 'rsi', snippet: 'rsi(close, 14)', description: 'Relative Strength Index: rsi(series, period)' },
+  { label: 'atr', snippet: 'atr(14)', description: 'Wilder Average True Range: atr(period)' },
+  { label: 'macd', snippet: 'macd(close, 12, 26, 9)', description: 'MACD line: macd(series, fast, slow, signal)' },
+  { label: 'macdsignal', snippet: 'macdsignal(close, 12, 26, 9)', description: 'MACD signal line: macdsignal(series, fast, slow, signal)' },
+  { label: 'macdhist', snippet: 'macdhist(close, 12, 26, 9)', description: 'MACD histogram: macdhist(series, fast, slow, signal)' },
+  { label: 'bbupper', snippet: 'bbupper(close, 20, 2)', description: 'Bollinger upper band: bbupper(series, period, dev)' },
+  { label: 'bbmiddle', snippet: 'bbmiddle(close, 20, 2)', description: 'Bollinger middle band: bbmiddle(series, period, dev)' },
+  { label: 'bblower', snippet: 'bblower(close, 20, 2)', description: 'Bollinger lower band: bblower(series, period, dev)' },
+  { label: 'adx', snippet: 'adx(14)', description: 'Average Directional Index: adx(period)' },
+  { label: 'plusdi', snippet: 'plusdi(14)', description: '+DI directional indicator: plusdi(period)' },
+  { label: 'minusdi', snippet: 'minusdi(14)', description: '-DI directional indicator: minusdi(period)' },
+  { label: 'supertrend', snippet: 'supertrend(10, 3)', description: 'Supertrend value: supertrend(period, multiplier)' },
+  { label: 'supertrenddir', snippet: 'supertrenddir(10, 3)', description: 'Supertrend direction (1 up, -1 down): supertrenddir(period, multiplier)' },
+  { label: 'stochk', snippet: 'stochk(14, 3, 3)', description: 'Stochastic %K: stochk(period, smooth, signal)' },
+  { label: 'stochd', snippet: 'stochd(14, 3, 3)', description: 'Stochastic %D: stochd(period, smooth, signal)' },
+  { label: 'highest', snippet: 'highest(high, 20)', description: 'Highest value over lookback: highest(series, period)' },
+  { label: 'lowest', snippet: 'lowest(low, 20)', description: 'Lowest value over lookback: lowest(series, period)' },
+  { label: 'change', snippet: 'change(close, 1)', description: 'Bar-over-bar change: change(series[, barsBack])' },
+  { label: 'abs', snippet: 'abs(close - open)', description: 'Absolute value: abs(x)' },
+  { label: 'min', snippet: 'min(open, close)', description: 'Minimum of values: min(a, b, ...)' },
+  { label: 'max', snippet: 'max(open, close)', description: 'Maximum of values: max(a, b, ...)' },
+  { label: 'ref', snippet: 'ref(close, 1)', description: 'Prior bar value: ref(series, barsBack)' },
+  { label: 'crossover', snippet: 'crossover(close, sma(close, 20))', description: 'True when A crosses above B: crossover(a, b)' },
+  { label: 'crossunder', snippet: 'crossunder(close, sma(close, 20))', description: 'True when A crosses below B: crossunder(a, b)' },
+];
+
+/** Compiles a regime gate formula (bare boolean expression or `REGIME = ...` assignments). */
+export function compileRegimeFormula(text: string): FormulaExpression {
+  const trimmed = text.trim();
+  if (!trimmed) {
+    return { expression: null, refusal: 'Enter a market regime formula, such as close > sma(close, 200).' };
+  }
+  if (/^[A-Za-z_]\w*\s*=(?!=)/.test(trimmed)) {
+    const found = formulaConditions(trimmed);
+    if (found.refusal !== null) return { expression: null, refusal: found.refusal };
+    return formulaExpression(trimmed, found.conditions[found.conditions.length - 1] ?? '');
+  }
+  const compiled = compileNativeScannerExpression(trimmed, { allowBacktesterExt: true });
+  if (!compiled.expression) {
+    return { expression: null, refusal: inPlainWords(compiled.errors[0] ?? '', 1) };
+  }
+  if (!isBooleanExpression(compiled.expression)) {
+    return { expression: null, refusal: 'The regime formula must evaluate to true or false, such as close > sma(close, 200).' };
+  }
+  return { expression: compiled.expression, refusal: null };
+}
+
 const LOOKAHEAD_INDICATORS: ReadonlySet<string> = new Set([
   'ichimoku',
   'zigzag',

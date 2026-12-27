@@ -6,11 +6,13 @@
 // The engine checks everything again and does not trust this side.
 
 import { MAX_WATCHLIST_TARGETS, type BacktestScope } from './runScope';
-import { formulaExpression } from './strategyFormula';
+import { compileRegimeFormula, formulaExpression } from './strategyFormula';
 import {
   BACKTEST_CONTRACT_VERSION,
   type BacktestCostModel,
+  type BacktestEntryFilters,
   type BacktestRefusal,
+  type BacktestRegimeFilter,
   type BacktestRequest,
   type BacktestSignalSource,
   type BacktestTarget,
@@ -173,6 +175,112 @@ export function isSameStrategy(a: BacktestStrategy, b: BacktestStrategy): boolea
   return textOf(a) === textOf(b);
 }
 
+export interface BacktestStarterTemplate {
+  id: string;
+  name: string;
+  description: string;
+  create: (id: string) => BacktestStrategy;
+}
+
+/** Built-in daily starter templates (loaded as unsaved drafts; never overwrite saved strategies). */
+export const BACKTEST_STARTER_TEMPLATES: readonly BacktestStarterTemplate[] = [
+  {
+    id: 'sma-50-200-golden-cross',
+    name: 'SMA 50/200 Golden Cross',
+    description: 'Buy when SMA(50) crosses above SMA(200); sell on death cross.',
+    create: (id) => ({
+      ...newStrategy(id),
+      name: 'SMA 50/200 Golden Cross',
+      entry: {
+        kind: 'formula',
+        formula: 'FAST = sma(close, 50)\nSLOW = sma(close, 200)\nBUY = crossover(FAST, SLOW)',
+        condition: 'BUY',
+      },
+      exit: {
+        kind: 'formula',
+        formula: 'FAST = sma(close, 50)\nSLOW = sma(close, 200)\nSELL = crossunder(FAST, SLOW)',
+        condition: 'SELL',
+      },
+    }),
+  },
+  {
+    id: 'rsi-14-mean-reversion',
+    name: 'RSI(14) Mean Reversion',
+    description: 'Buy when RSI(14) crosses below 30; sell when RSI(14) crosses above 70.',
+    create: (id) => ({
+      ...newStrategy(id),
+      name: 'RSI(14) Mean Reversion',
+      entry: {
+        kind: 'formula',
+        formula: 'R = rsi(close, 14)\nBUY = crossunder(R, 30)',
+        condition: 'BUY',
+      },
+      exit: {
+        kind: 'formula',
+        formula: 'R = rsi(close, 14)\nSELL = crossover(R, 70)',
+        condition: 'SELL',
+      },
+    }),
+  },
+  {
+    id: 'macd-crossover-trend',
+    name: 'MACD Crossover + Trend',
+    description: 'Buy when MACD crosses above signal above SMA(200); sell on crossunder.',
+    create: (id) => ({
+      ...newStrategy(id),
+      name: 'MACD Crossover + Trend',
+      entry: {
+        kind: 'formula',
+        formula: 'M = macd(close, 12, 26, 9)\nS = macdsignal(close, 12, 26, 9)\nBUY = crossover(M, S) and close > sma(close, 200)',
+        condition: 'BUY',
+      },
+      exit: {
+        kind: 'formula',
+        formula: 'M = macd(close, 12, 26, 9)\nS = macdsignal(close, 12, 26, 9)\nSELL = crossunder(M, S)',
+        condition: 'SELL',
+      },
+    }),
+  },
+  {
+    id: 'supertrend-10-3-pullback',
+    name: 'Supertrend(10, 3) Pullback',
+    description: 'Buy in uptrend (direction == 1) above SMA(50); sell on downtrend flip.',
+    create: (id) => ({
+      ...newStrategy(id),
+      name: 'Supertrend(10, 3) Pullback',
+      entry: {
+        kind: 'formula',
+        formula: 'DIR = supertrenddir(10, 3)\nBUY = DIR == 1 and close > sma(close, 50)',
+        condition: 'BUY',
+      },
+      exit: {
+        kind: 'formula',
+        formula: 'DIR = supertrenddir(10, 3)\nSELL = DIR == -1',
+        condition: 'SELL',
+      },
+    }),
+  },
+  {
+    id: 'bollinger-lower-bounce',
+    name: 'Bollinger Lower Bounce',
+    description: 'Buy when close crosses back above bblower(20, 2); sell above bbmiddle(20, 2).',
+    create: (id) => ({
+      ...newStrategy(id),
+      name: 'Bollinger Lower Bounce',
+      entry: {
+        kind: 'formula',
+        formula: 'LOWB = bblower(close, 20, 2)\nBUY = crossover(close, LOWB)',
+        condition: 'BUY',
+      },
+      exit: {
+        kind: 'formula',
+        formula: 'MID = bbmiddle(close, 20, 2)\nSELL = crossover(close, MID)',
+        condition: 'SELL',
+      },
+    }),
+  },
+];
+
 /** What a run needs beside the strategy. Dates are those of a date field, `YYYY-MM-DD` or empty. */
 export interface BacktestRunInput {
   runId: string;
@@ -180,6 +288,12 @@ export interface BacktestRunInput {
   fromDate: string;
   toDate: string;
   minAverageTurnover?: number | null;
+  minClosePrice?: number | null;
+  maxClosePrice?: number | null;
+  regimeEnabled?: boolean;
+  regimeExchange?: string;
+  regimeSymbol?: string;
+  regimeFormula?: string;
   /** `'D'` or omitted means daily; intraday accepts `1m` to `4h`. */
   timeFrame?: string;
   /** Minutes after midnight on the market's clock, required for intraday runs (E8). */
@@ -292,6 +406,51 @@ export function buildBacktestRequest(strategy: BacktestStrategy, run: BacktestRu
     (value) => value > 0,
     'The minimum average turnover must be above 0.',
   );
+  const minClosePrice = number(
+    run.minClosePrice ?? null,
+    'filters.minClosePrice',
+    (value) => value > 0,
+    'The minimum close price must be above 0.',
+  );
+  const maxClosePrice = number(
+    run.maxClosePrice ?? null,
+    'filters.maxClosePrice',
+    (value) => value > 0,
+    'The maximum close price must be above 0.',
+  );
+  if (minClosePrice !== undefined && maxClosePrice !== undefined && maxClosePrice < minClosePrice) {
+    refuse('filters.maxClosePrice', 'The maximum close price must be at least the minimum close price.');
+  }
+  let regime: BacktestRegimeFilter | undefined;
+  if (run.regimeEnabled) {
+    const benchExchange = (run.regimeExchange ?? '').trim().toUpperCase();
+    const benchSymbol = (run.regimeSymbol ?? '').trim().toUpperCase();
+    if (!benchExchange || !benchSymbol) {
+      refuse('filters.regime.benchmark', 'Enter the benchmark exchange and symbol for the market regime filter.');
+    }
+    const compiledRegime = compileRegimeFormula(run.regimeFormula ?? '');
+    if (compiledRegime.refusal !== null) {
+      refuse('filters.regime.expression', compiledRegime.refusal);
+    } else if (benchExchange && benchSymbol) {
+      regime = {
+        benchmark: { exchange: benchExchange, symbol: benchSymbol },
+        expression: compiledRegime.expression,
+      };
+    }
+  }
+  const filters: BacktestEntryFilters | undefined = (
+    minAverageTurnover !== undefined
+    || minClosePrice !== undefined
+    || maxClosePrice !== undefined
+    || regime !== undefined
+  )
+    ? {
+      ...(minAverageTurnover === undefined ? {} : { minAverageTurnover }),
+      ...(minClosePrice === undefined ? {} : { minClosePrice }),
+      ...(maxClosePrice === undefined ? {} : { maxClosePrice }),
+      ...(regime === undefined ? {} : { regime }),
+    }
+    : undefined;
 
   let targets: BacktestTarget[] | undefined;
   let universe: BacktestRequest['universe'];
@@ -388,7 +547,7 @@ export function buildBacktestRequest(strategy: BacktestStrategy, run: BacktestRu
           ? { slippagePctPerSide }
           : {}),
       },
-      ...(minAverageTurnover === undefined ? {} : { filters: { minAverageTurnover } }),
+      ...(filters === undefined ? {} : { filters }),
       ...(timeFrame === undefined ? {} : { timeFrame }),
       ...(squareOffMinute === undefined ? {} : { squareOffMinute }),
     },

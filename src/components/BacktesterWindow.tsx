@@ -1,11 +1,11 @@
-import React, { useCallback, useEffect, useId, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
 import { BacktesterCompareDialog } from '@/components/BacktesterCompareDialog';
 import { BacktesterResults } from '@/components/BacktesterResults';
 import { FloatingWindow } from '@/components/FloatingWindow';
 import { openRegisteredWindow } from '@/components/common/registeredWindow';
 import { useActionConfirmation } from '@/components/common/useActionConfirmation';
 import { readExchangeChoices } from '@/features/app/appSettingsService';
-import { focusTradeOnChart, isResultOf, markedChart, showRunOnChart } from '@/features/backtester/backtestActions';
+import { focusTradeOnChart, markedChart, showRunOnChart } from '@/features/backtester/backtestActions';
 import { discardOnDatabaseChange, useBacktestRun, type SymbolQueryPatch, type TradeQueryPatch } from '@/features/backtester/backtestRun';
 import { countText, dateText, inPlainWords, minuteText, moneyText, parseMinuteInput } from '@/features/backtester/formatBacktest';
 import { BACKTEST_BULLISH_PATTERNS, filterBacktestPatterns } from '@/features/backtester/patternCatalog';
@@ -18,8 +18,9 @@ import {
   resolveWatchlistTargets,
   type BacktestScope,
 } from '@/features/backtester/runScope';
-import { BACKTEST_FORMULA_HINT, formulaConditions } from '@/features/backtester/strategyFormula';
+import { BACKTEST_FORMULA_CHIPS, BACKTEST_FORMULA_HINT, formulaConditions } from '@/features/backtester/strategyFormula';
 import {
+  BACKTEST_STARTER_TEMPLATES,
   buildBacktestRequest,
   INDIA_COST_PRESETS,
   isSameStrategy,
@@ -96,6 +97,12 @@ export function BacktesterWindow() {
   const [seriesText, setSeriesText] = useState('');
   const [includeInactive, setIncludeInactive] = useState(false);
   const [minAverageTurnover, setMinAverageTurnover] = useState<number | null>(null);
+  const [minClosePrice, setMinClosePrice] = useState<number | null>(null);
+  const [maxClosePrice, setMaxClosePrice] = useState<number | null>(null);
+  const [regimeEnabled, setRegimeEnabled] = useState(false);
+  const [regimeExchange, setRegimeExchange] = useState('NSE');
+  const [regimeSymbol, setRegimeSymbol] = useState('NIFTY');
+  const [regimeFormula, setRegimeFormula] = useState('close > sma(close, 200)');
   const [timeFrame, setTimeFrame] = useState('D');
   const [squareOffText, setSquareOffText] = useState('');
   /** What was asked when the engine refused, so that its reasons go once that is changed. */
@@ -225,10 +232,16 @@ export function BacktesterWindow() {
       scope,
       ...dates,
       minAverageTurnover,
+      minClosePrice,
+      maxClosePrice,
+      regimeEnabled,
+      regimeExchange,
+      regimeSymbol,
+      regimeFormula,
       timeFrame,
       squareOffMinute,
     }),
-    [strategy, scope, dates, minAverageTurnover, timeFrame, squareOffMinute],
+    [strategy, scope, dates, minAverageTurnover, minClosePrice, maxClosePrice, regimeEnabled, regimeExchange, regimeSymbol, regimeFormula, timeFrame, squareOffMinute],
   );
   const input = JSON.stringify(built.request);
   const refusals = built.request ? (refusedInput === input ? (error?.refusals ?? []).map(inPlainWords) : []) : built.refusals;
@@ -282,6 +295,12 @@ export function BacktesterWindow() {
           scope: freshScope,
           ...dates,
           minAverageTurnover,
+          minClosePrice,
+          maxClosePrice,
+          regimeEnabled,
+          regimeExchange,
+          regimeSymbol,
+          regimeFormula,
           timeFrame,
           squareOffMinute,
         });
@@ -407,6 +426,12 @@ export function BacktesterWindow() {
     setStrategy(strategies.find((item) => item.id === id) ?? newStrategy(crypto.randomUUID()));
     setStrategyMessage({ text: '', failed: false });
   };
+  const loadTemplate = async (templateId: string) => {
+    const template = BACKTEST_STARTER_TEMPLATES.find((item) => item.id === templateId);
+    if (!template || !(await mayLeave())) return;
+    setStrategy(template.create(crypto.randomUUID()));
+    setStrategyMessage({ text: `Loaded template "${template.name}" (not saved yet).`, failed: false });
+  };
   const save = async () => {
     const all = await change(saveStrategy(strategy), 'Strategy saved.');
     const now = all?.find(({ id }) => id === strategy.id);
@@ -500,6 +525,13 @@ export function BacktesterWindow() {
     setTimeFrame(run.request.timeFrame ?? 'D');
     setSquareOffText(minuteText(run.request.squareOffMinute ?? null));
     setMinAverageTurnover(run.request.filters?.minAverageTurnover ?? null);
+    setMinClosePrice(run.request.filters?.minClosePrice ?? null);
+    setMaxClosePrice(run.request.filters?.maxClosePrice ?? null);
+    setRegimeEnabled(Boolean(run.request.filters?.regime));
+    if (run.request.filters?.regime) {
+      setRegimeExchange(run.request.filters.regime.benchmark.exchange);
+      setRegimeSymbol(run.request.filters.regime.benchmark.symbol);
+    }
     setTurnoverFieldVersion((value) => value + 1);
     setStrategyMessage({
       text: warnings.length > 0 ? warnings.join(' ') : 'Loaded strategy from saved run (not saved yet).',
@@ -521,6 +553,7 @@ export function BacktesterWindow() {
               message={strategyMessage}
               onChange={(patch) => setStrategy((current) => ({ ...current, ...patch }))}
               onLoad={(id) => void load(id)}
+              onLoadTemplate={(templateId) => void loadTemplate(templateId)}
               onSave={() => void save()}
               onDelete={() => void remove()}
             />
@@ -551,6 +584,12 @@ export function BacktesterWindow() {
             seriesText={seriesText}
             includeInactive={includeInactive}
             minAverageTurnover={minAverageTurnover}
+            minClosePrice={minClosePrice}
+            maxClosePrice={maxClosePrice}
+            regimeEnabled={regimeEnabled}
+            regimeExchange={regimeExchange}
+            regimeSymbol={regimeSymbol}
+            regimeFormula={regimeFormula}
             turnoverFieldVersion={turnoverFieldVersion}
             timeFrame={timeFrame}
             squareOffText={squareOffText}
@@ -566,6 +605,12 @@ export function BacktesterWindow() {
             onSeriesText={setSeriesText}
             onIncludeInactive={setIncludeInactive}
             onMinAverageTurnover={setMinAverageTurnover}
+            onMinClosePrice={setMinClosePrice}
+            onMaxClosePrice={setMaxClosePrice}
+            onRegimeEnabled={setRegimeEnabled}
+            onRegimeExchange={setRegimeExchange}
+            onRegimeSymbol={setRegimeSymbol}
+            onRegimeFormula={setRegimeFormula}
             onTimeFrame={selectTimeFrame}
             onSquareOffText={setSquareOffText}
             onDates={(patch) => setDates((current) => ({ ...current, ...patch }))}
@@ -576,13 +621,11 @@ export function BacktesterWindow() {
         <BacktesterResults
           run={run}
           errorText={errorText}
-          strategyChanged={run !== null && !run.savedRun && !isResultOf(run, strategy, {
-            scope,
-            ...dates,
-            minAverageTurnover,
-            timeFrame,
-            squareOffMinute,
-          })}
+          strategyChanged={
+            run !== null
+            && !run.savedRun
+            && JSON.stringify(built.request ? { ...built.request, runId: run.runId } : null) !== JSON.stringify(run.request)
+          }
           marksShown={overlay !== null}
           marksNote={marksNote}
           onShowOnChart={showOnChart}
@@ -622,11 +665,12 @@ interface StrategySectionProps {
   onChange: (patch: Partial<BacktestStrategy>) => void;
   /** An empty id asks for a new strategy. */
   onLoad: (id: string) => void;
+  onLoadTemplate?: (templateId: string) => void;
   onSave: () => void;
   onDelete: () => void;
 }
 
-export function StrategySection({ strategy, strategies, rules, refusals, changed, message, onChange, onLoad, onSave, onDelete }: StrategySectionProps) {
+export function StrategySection({ strategy, strategies, rules, refusals, changed, message, onChange, onLoad, onLoadTemplate, onSave, onDelete }: StrategySectionProps) {
   const isSaved = strategies.some(({ id }) => id === strategy.id);
   return (
     <section style={sectionStyle} aria-label="Strategy">
@@ -637,6 +681,24 @@ export function StrategySection({ strategy, strategies, rules, refusals, changed
           {strategies.map(({ id, name }) => <option key={id} value={id}>{name}</option>)}
         </select>
       </Field>
+      {onLoadTemplate ? (
+        <Field label="Load template">
+          <select
+            style={inputStyle}
+            aria-label="Load template"
+            value=""
+            onChange={(event) => {
+              const id = event.target.value;
+              if (id) onLoadTemplate(id);
+            }}
+          >
+            <option value="">Choose a starter template...</option>
+            {BACKTEST_STARTER_TEMPLATES.map((tpl) => (
+              <option key={tpl.id} value={tpl.id} title={tpl.description}>{tpl.name}</option>
+            ))}
+          </select>
+        </Field>
+      ) : null}
       <Field label="Name">
         <input style={inputStyle} value={strategy.name} onChange={(event) => onChange({ name: event.target.value })} />
       </Field>
@@ -842,6 +904,7 @@ function FormulaFields({ title, source, onChange }: {
   source: Extract<StrategySource, { kind: 'formula' }>;
   onChange: (source: StrategySource) => void;
 }) {
+  const textareaRef = useRef<HTMLTextAreaElement | null>(null);
   const { conditions } = useMemo(() => formulaConditions(source.formula), [source.formula]);
   const isListed = conditions.some((name) => name === source.condition);
   const setFormula = (formula: string) => {
@@ -849,9 +912,26 @@ function FormulaFields({ title, source, onChange }: {
     // With one condition there is nothing to choose.
     onChange({ ...source, formula, condition: found.length === 1 ? found[0]! : source.condition });
   };
+  const insertSnippet = (snippet: string) => {
+    const el = textareaRef.current;
+    if (!el) {
+      setFormula(source.formula ? `${source.formula}${snippet}` : snippet);
+      return;
+    }
+    const start = el.selectionStart ?? source.formula.length;
+    const end = el.selectionEnd ?? start;
+    const next = `${source.formula.slice(0, start)}${snippet}${source.formula.slice(end)}`;
+    setFormula(next);
+    const caret = start + snippet.length;
+    requestAnimationFrame(() => {
+      el.focus();
+      el.setSelectionRange(caret, caret);
+    });
+  };
   return (
     <>
       <textarea
+        ref={textareaRef}
         rows={4}
         spellCheck={false}
         style={formulaStyle}
@@ -860,6 +940,19 @@ function FormulaFields({ title, source, onChange }: {
         value={source.formula}
         onChange={(event) => setFormula(event.target.value)}
       />
+      <div style={chipRowStyle} aria-label={`${title}: formula chips`}>
+        {BACKTEST_FORMULA_CHIPS.map((chip) => (
+          <button
+            key={chip.label}
+            type="button"
+            style={chipButtonStyle}
+            title={chip.description}
+            onClick={() => insertSnippet(chip.snippet)}
+          >
+            {chip.label}
+          </button>
+        ))}
+      </div>
       <select style={inputStyle} aria-label={`${title}: condition`} value={source.condition} onChange={(event) => onChange({ ...source, condition: event.target.value })}>
         <option value="">Choose a condition</option>
         {source.condition && !isListed ? <option value={source.condition}>{source.condition}</option> : null}
@@ -1006,6 +1099,12 @@ interface RunSectionProps {
   seriesText: string;
   includeInactive: boolean;
   minAverageTurnover: number | null;
+  minClosePrice?: number | null;
+  maxClosePrice?: number | null;
+  regimeEnabled?: boolean;
+  regimeExchange?: string;
+  regimeSymbol?: string;
+  regimeFormula?: string;
   turnoverFieldVersion?: number;
   timeFrame: string;
   squareOffText: string;
@@ -1021,6 +1120,12 @@ interface RunSectionProps {
   onSeriesText: (text: string) => void;
   onIncludeInactive: (include: boolean) => void;
   onMinAverageTurnover: (value: number | null) => void;
+  onMinClosePrice?: (value: number | null) => void;
+  onMaxClosePrice?: (value: number | null) => void;
+  onRegimeEnabled?: (enabled: boolean) => void;
+  onRegimeExchange?: (exchange: string) => void;
+  onRegimeSymbol?: (symbol: string) => void;
+  onRegimeFormula?: (formula: string) => void;
   onTimeFrame: (tf: string) => void;
   onSquareOffText: (text: string) => void;
   onDates: (patch: Partial<{ fromDate: string; toDate: string }>) => void;
@@ -1033,8 +1138,12 @@ const FIELDS_WITH_REASONS = ['entry', 'exit', 'rules', 'fromDate', 'toDate', 'fi
 
 export function RunSection({
   scope, target, watchlists, selectedWatchlistIds, exchanges, exchange, allSeries, seriesText, includeInactive,
-  minAverageTurnover, turnoverFieldVersion = 0, timeFrame, squareOffText, dates, refusals, running, cancelling, canRun,
-  onScopeKind, onToggleWatchlist, onExchange, onAllSeries, onSeriesText, onIncludeInactive, onMinAverageTurnover, onTimeFrame, onSquareOffText, onDates, onRun, onCancel,
+  minAverageTurnover, minClosePrice = null, maxClosePrice = null,
+  regimeEnabled = false, regimeExchange = 'NSE', regimeSymbol = 'NIFTY', regimeFormula = 'close > sma(close, 200)',
+  turnoverFieldVersion = 0, timeFrame, squareOffText, dates, refusals, running, cancelling, canRun,
+  onScopeKind, onToggleWatchlist, onExchange, onAllSeries, onSeriesText, onIncludeInactive, onMinAverageTurnover,
+  onMinClosePrice, onMaxClosePrice, onRegimeEnabled, onRegimeExchange, onRegimeSymbol, onRegimeFormula,
+  onTimeFrame, onSquareOffText, onDates, onRun, onCancel,
 }: RunSectionProps) {
   const others = refusals.filter(({ field }) => !FIELDS_WITH_REASONS.some((own) => isField(field, own)));
   const isIntraday = timeFrame !== 'D';
@@ -1137,6 +1246,76 @@ export function RunSection({
         onChange={onMinAverageTurnover}
       />
       <div style={hintStyle}>About: demergers and rights change the adjusted price and not the volume.</div>
+      {(onMinClosePrice || onMaxClosePrice) ? (
+        <div style={gridStyle}>
+          <NumberField
+            key={`minclose-${turnoverFieldVersion}`}
+            label="Min close, ₹"
+            value={minClosePrice}
+            field="filters.minClosePrice"
+            refusals={refusals}
+            placeholder="No limit"
+            onChange={(value) => onMinClosePrice?.(value)}
+          />
+          <NumberField
+            key={`maxclose-${turnoverFieldVersion}`}
+            label="Max close, ₹"
+            value={maxClosePrice}
+            field="filters.maxClosePrice"
+            refusals={refusals}
+            placeholder="No limit"
+            onChange={(value) => onMaxClosePrice?.(value)}
+          />
+        </div>
+      ) : null}
+      {onRegimeEnabled ? (
+        <fieldset style={fieldsetStyle}>
+          <label style={checkboxRowStyle}>
+            <input
+              type="checkbox"
+              checked={regimeEnabled}
+              onChange={(event) => onRegimeEnabled(event.target.checked)}
+            />
+            <span>Market regime filter (entry only)</span>
+          </label>
+          {regimeEnabled ? (
+            <>
+              <div style={gridStyle}>
+                <Field label="Benchmark exchange">
+                  <input
+                    style={inputStyle}
+                    aria-label="Benchmark exchange"
+                    value={regimeExchange}
+                    placeholder="NSE"
+                    onChange={(event) => onRegimeExchange?.(event.target.value)}
+                  />
+                </Field>
+                <Field label="Benchmark symbol">
+                  <input
+                    style={inputStyle}
+                    aria-label="Benchmark symbol"
+                    value={regimeSymbol}
+                    placeholder="NIFTY"
+                    onChange={(event) => onRegimeSymbol?.(event.target.value)}
+                  />
+                </Field>
+              </div>
+              <Refusals field="filters.regime.benchmark" refusals={refusals} />
+              <Field label="Regime formula (true = allow entries)">
+                <input
+                  style={formulaStyle}
+                  aria-label="Regime formula"
+                  value={regimeFormula}
+                  placeholder="close > sma(close, 200)"
+                  onChange={(event) => onRegimeFormula?.(event.target.value)}
+                />
+              </Field>
+              <Refusals field="filters.regime.expression" refusals={refusals} />
+              <div style={hintStyle}>Entries are blocked on false or missing benchmark dates. Exits are never blocked.</div>
+            </>
+          ) : null}
+        </fieldset>
+      ) : null}
       <div style={gridStyle}>
         <Field label="From (empty: the first bar)">
           <input type="date" style={inputStyle} value={dates.fromDate} onChange={(event) => onDates({ fromDate: event.target.value })} />
@@ -1229,6 +1408,8 @@ const buttonRowStyle: React.CSSProperties = { display: 'flex', flexWrap: 'wrap',
 const watchlistBoxStyle: React.CSSProperties = { display: 'flex', flexDirection: 'column', gap: 4, maxHeight: 110, overflowY: 'auto', padding: 6, border: '1px solid var(--border)', borderRadius: 4, background: 'var(--bg1)' };
 const checkboxRowStyle: React.CSSProperties = { display: 'flex', alignItems: 'center', gap: 6, fontSize: 12, cursor: 'pointer' };
 const buttonStyle: React.CSSProperties = { border: '1px solid var(--border)', background: 'var(--bg2)', color: 'var(--text)', borderRadius: 4, padding: '5px 10px', fontSize: 12, cursor: 'pointer' };
+const chipRowStyle: React.CSSProperties = { display: 'flex', flexWrap: 'wrap', gap: 4 };
+const chipButtonStyle: React.CSSProperties = { border: '1px solid var(--border)', background: 'var(--bg1)', color: 'var(--text-dim)', borderRadius: 3, padding: '1px 6px', fontSize: 10, fontFamily: 'monospace', cursor: 'pointer' };
 const smallSavedButtonStyle: React.CSSProperties = { border: '1px solid var(--border)', background: 'var(--bg2)', color: 'var(--text)', borderRadius: 4, padding: '2px 7px', fontSize: 11, cursor: 'pointer' };
 const savedRunsListStyle: React.CSSProperties = { display: 'flex', flexDirection: 'column', gap: 6, maxHeight: 200, overflowY: 'auto' };
 const savedRunItemStyle: React.CSSProperties = { display: 'flex', flexDirection: 'column', gap: 4, padding: 6, border: '1px solid var(--border)', borderRadius: 4, background: 'var(--bg1)' };

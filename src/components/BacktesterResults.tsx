@@ -178,6 +178,22 @@ export const BacktesterResults = memo(function BacktesterResults({
       {complete.entriesUnderTurnover > 0 ? (
         <div style={noteStyle}>{`Entry signals skipped by the 20-bar turnover filter (about): ${countText(complete.entriesUnderTurnover)}.`}</div>
       ) : null}
+      {(complete.entriesBlockedByRegime ?? 0) > 0 ? (
+        <div
+          style={
+            complete.figures.closedTrades === 0
+              || (complete.entriesBlockedByRegime ?? 0) > complete.figures.closedTrades
+              ? warningStyle
+              : noteStyle
+          }
+          data-testid="backtest-regime-note"
+        >
+          {`Entry signals blocked by market regime filter (including missing benchmark dates): ${countText(complete.entriesBlockedByRegime ?? 0)}.`}
+        </div>
+      ) : null}
+      {(complete.entriesOutsidePriceFilter ?? 0) > 0 ? (
+        <div style={noteStyle}>{`Entry signals skipped outside close price filter: ${countText(complete.entriesOutsidePriceFilter ?? 0)}.`}</div>
+      ) : null}
       {(complete.entriesMissingAtr ?? 0) > 0 ? (
         <div style={noteStyle}>{`Entry signals skipped because ATR was not yet known: ${countText(complete.entriesMissingAtr ?? 0)}.`}</div>
       ) : null}

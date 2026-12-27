@@ -57,6 +57,13 @@ pub struct AdmittedIntraday {
     pub square_off_minute: u32,
 }
 
+/// A checked market regime filter (Phase V5).
+#[derive(Debug, Clone, PartialEq)]
+pub struct AdmittedRegime {
+    pub benchmark: ScanTarget,
+    pub expression: ExprV1,
+}
+
 /// A request that was accepted.
 #[derive(Debug, Clone, PartialEq)]
 pub struct AdmittedRequest {
@@ -72,6 +79,9 @@ pub struct AdmittedRequest {
     pub rules: SimRules,
     pub include_dividends: bool,
     pub min_average_turnover: Option<f64>,
+    pub regime: Option<AdmittedRegime>,
+    pub min_close_price: Option<f64>,
+    pub max_close_price: Option<f64>,
     pub intraday: Option<AdmittedIntraday>,
     /// What to know about the numbers of the run.
     pub notes: Vec<String>,
@@ -151,7 +161,8 @@ pub fn admit(request: &BacktestRequestV1) -> Result<AdmittedRequest, Vec<Refusal
         }
     }
     let rules = admit_rules(&request.rules, &mut refusals);
-    let min_average_turnover = admit_filters(request.filters.as_ref(), &mut refusals);
+    let (min_average_turnover, regime, min_close_price, max_close_price) =
+        admit_filters(&request.run_id, request.filters.as_ref(), &mut refusals);
     let intraday = admit_intraday(
         request,
         entry.as_ref(),
@@ -181,6 +192,9 @@ pub fn admit(request: &BacktestRequestV1) -> Result<AdmittedRequest, Vec<Refusal
                 rules,
                 include_dividends: request.rules.include_dividends.unwrap_or(false),
                 min_average_turnover,
+                regime,
+                min_close_price,
+                max_close_price,
                 intraday,
                 notes: notes.into_iter().collect(),
             })
@@ -404,17 +418,122 @@ fn admit_universe(
     })
 }
 
-fn admit_filters(filters: Option<&EntryFiltersV1>, refusals: &mut Refusals) -> Option<f64> {
-    let min_turnover = filters.and_then(|filters| filters.min_average_turnover)?;
-    if !(min_turnover.is_finite() && min_turnover > 0.0) {
-        refusals.add(
-            "filters.minAverageTurnover",
-            "out-of-range",
-            "The minimum average turnover must be above 0.",
-        );
-        return None;
+fn admit_filters(
+    run_id: &str,
+    filters: Option<&EntryFiltersV1>,
+    refusals: &mut Refusals,
+) -> (
+    Option<f64>,
+    Option<AdmittedRegime>,
+    Option<f64>,
+    Option<f64>,
+) {
+    let Some(filters) = filters else {
+        return (None, None, None, None);
+    };
+    let min_turnover = filters.min_average_turnover.and_then(|value| {
+        if value.is_finite() && value > 0.0 {
+            Some(value)
+        } else {
+            refusals.add(
+                "filters.minAverageTurnover",
+                "out-of-range",
+                "The minimum average turnover must be above 0.",
+            );
+            None
+        }
+    });
+    let min_close = filters.min_close_price.and_then(|value| {
+        if value.is_finite() && value > 0.0 {
+            Some(value)
+        } else {
+            refusals.add(
+                "filters.minClosePrice",
+                "out-of-range",
+                "The minimum close price must be above 0.",
+            );
+            None
+        }
+    });
+    let max_close = filters.max_close_price.and_then(|value| {
+        if value.is_finite() && value > 0.0 {
+            Some(value)
+        } else {
+            refusals.add(
+                "filters.maxClosePrice",
+                "out-of-range",
+                "The maximum close price must be above 0.",
+            );
+            None
+        }
+    });
+    if let (Some(min_p), Some(max_p)) = (min_close, max_close) {
+        if max_p < min_p {
+            refusals.add(
+                "filters.maxClosePrice",
+                "out-of-range",
+                "The maximum close price must be at least the minimum close price.",
+            );
+        }
     }
-    Some(min_turnover)
+    let regime = filters.regime.as_ref().and_then(|regime| {
+        let any_rule = json!({ "kind": "number", "value": 1 });
+        let benchmark_scan = scan_request(run_id, json!([regime.benchmark]), &any_rule);
+        let benchmark = match parse_native_numeric_history_request(&benchmark_scan) {
+            Ok(mut scan) => {
+                let (exchange, symbol) = scan.universe.targets.remove(0);
+                Some(ScanTarget { exchange, symbol })
+            }
+            Err(issues) => {
+                let target_issues: Vec<_> = issues
+                    .into_iter()
+                    .filter(|issue| issue.path.starts_with("request.universe.targets"))
+                    .collect();
+                if target_issues.is_empty() {
+                    refusals.add(
+                        "filters.regime.benchmark",
+                        "invalid-benchmark",
+                        "Choose a valid benchmark symbol for the market regime filter.",
+                    );
+                } else {
+                    for issue in target_issues {
+                        let mapped_field = if issue.path.starts_with("request.universe.targets[0]")
+                        {
+                            issue.path.replacen(
+                                "request.universe.targets[0]",
+                                "filters.regime.benchmark",
+                                1,
+                            )
+                        } else {
+                            issue.path.replacen(
+                                "request.universe.targets",
+                                "filters.regime.benchmark",
+                                1,
+                            )
+                        };
+                        refusals.add(
+                            mapped_field,
+                            &issue.code,
+                            issue
+                                .message
+                                .replace("request.universe.targets[0]", "filters.regime.benchmark"),
+                        );
+                    }
+                }
+                None
+            }
+        };
+        let expression =
+            admit_expression(&regime.expression, "filters.regime.expression", refusals);
+        match (benchmark, expression) {
+            (Some(benchmark), Some(expression)) => Some(AdmittedRegime {
+                benchmark,
+                expression,
+            }),
+            _ => None,
+        }
+    });
+    (min_turnover, regime, min_close, max_close)
 }
 
 /// The Scanner's validator checks the run's id and the symbols, so a name that is admitted

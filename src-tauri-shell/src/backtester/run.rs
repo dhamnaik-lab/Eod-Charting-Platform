@@ -24,8 +24,33 @@ use crate::native_scanner::ast::PriceBasisV1;
 use crate::native_scanner::database_source::ReadOnlyDatabaseSource;
 use crate::native_scanner::reader::{NativeBar, MAX_WINDOW_BARS};
 use crate::native_scanner::scan::{ScanDataSource, ScanTarget};
+use std::collections::BTreeMap;
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, Ordering};
+
+/// Pre-evaluated market regime gate loaded once per run (Phase V5, decision F5).
+/// Missing dates/bars always evaluate to `false` (block entry, never exit).
+#[derive(Debug, Clone)]
+pub(crate) enum RegimeSchedule {
+    Daily(BTreeMap<u32, bool>),
+    Intraday(BTreeMap<i64, bool>),
+}
+
+impl RegimeSchedule {
+    pub(crate) fn allows_date(&self, date: u32) -> bool {
+        match self {
+            Self::Daily(map) => map.get(&date).copied().unwrap_or(false),
+            Self::Intraday(_) => false,
+        }
+    }
+
+    pub(crate) fn allows_intraday(&self, start_us: i64) -> bool {
+        match self {
+            Self::Intraday(map) => map.get(&start_us).copied().unwrap_or(false),
+            Self::Daily(_) => false,
+        }
+    }
+}
 
 /// Maximum bars read per symbol across pages of `MAX_WINDOW_BARS`.
 pub const MAX_FULL_HISTORY_BARS: usize = 20_000;
@@ -194,8 +219,19 @@ pub fn run_symbol<S: BacktestSource + ?Sized>(
     target: &ScanTarget,
     cancel: &AtomicBool,
 ) -> Option<SymbolRun> {
+    run_symbol_with_regime(source, request, target, None, cancel)
+}
+
+/// Tests one symbol with an optional pre-evaluated market regime schedule (Phase V5).
+pub(crate) fn run_symbol_with_regime<S: BacktestSource + ?Sized>(
+    source: &S,
+    request: &AdmittedRequest,
+    target: &ScanTarget,
+    regime: Option<&RegimeSchedule>,
+    cancel: &AtomicBool,
+) -> Option<SymbolRun> {
     if let Some(intraday) = &request.intraday {
-        return run_intraday_symbol(source, request, intraday, target, cancel);
+        return run_intraday_symbol(source, request, intraday, target, regime, cancel);
     }
     let default_label = if request.include_dividends {
         ADJUSTED_WITH_DIVIDENDS_PRICE_LABEL
@@ -216,6 +252,8 @@ pub fn run_symbol<S: BacktestSource + ?Sized>(
         test_bars: 0,
         trade_count: 0,
         entries_under_turnover: 0,
+        entries_blocked_by_regime: 0,
+        entries_outside_price_filter: 0,
         entries_missing_atr: 0,
         entries_after_square_off: 0,
         unclosed_day_trades: 0,
@@ -226,7 +264,7 @@ pub fn run_symbol<S: BacktestSource + ?Sized>(
         figures: None,
         buy_and_hold: None,
     };
-    match test_symbol(source, request, target, cancel, &mut result) {
+    match test_symbol(source, request, target, regime, cancel, &mut result) {
         Ok(tested) => tested.map(
             |(
                 tally,
@@ -286,7 +324,7 @@ type Tested = Option<(
 
 /// Reads up to `max_bars` in pages of `MAX_WINDOW_BARS`, checking that the shared overlap bar
 /// between adjacent pages is identical. Returns `Ok(None)` if cancelled.
-fn read_full_history<S: BacktestSource + ?Sized>(
+pub(super) fn read_full_history<S: BacktestSource + ?Sized>(
     source: &S,
     target: &ScanTarget,
     basis: PriceBasisV1,
@@ -375,6 +413,7 @@ fn test_symbol<S: BacktestSource + ?Sized>(
     source: &S,
     request: &AdmittedRequest,
     target: &ScanTarget,
+    regime: Option<&RegimeSchedule>,
     cancel: &AtomicBool,
     result: &mut SymbolResultV1,
 ) -> Result<Tested, (SymbolStatusV1, String)> {
@@ -444,6 +483,19 @@ fn test_symbol<S: BacktestSource + ?Sized>(
     if let Some(min_turnover) = request.min_average_turnover {
         result.entries_under_turnover =
             apply_turnover_filter(&bars, &mut flags.entry, first_entry_index, min_turnover);
+    }
+    if let Some(schedule) = regime {
+        result.entries_blocked_by_regime =
+            apply_daily_regime_filter(&bars, &mut flags.entry, first_entry_index, schedule);
+    }
+    if request.min_close_price.is_some() || request.max_close_price.is_some() {
+        result.entries_outside_price_filter = apply_price_filter(
+            &bars,
+            &mut flags.entry,
+            first_entry_index,
+            request.min_close_price,
+            request.max_close_price,
+        );
     }
     let closes = SymbolCloses {
         dates: bars.iter().map(|bar| bar.date).collect(),
@@ -642,6 +694,71 @@ fn apply_turnover_filter(
         }
     }
     dropped
+}
+
+/// Blocks entry signals from `first_entry_index` onward when the regime schedule is `false`
+/// or missing for that bar's date (decision F5). Never modifies exits.
+fn apply_daily_regime_filter(
+    bars: &[NativeBar],
+    entry: &mut [Option<bool>],
+    first_entry_index: usize,
+    regime: &RegimeSchedule,
+) -> u64 {
+    let mut blocked = 0_u64;
+    for index in first_entry_index..entry.len() {
+        if entry[index] != Some(true) {
+            continue;
+        }
+        if !regime.allows_date(bars[index].date) {
+            entry[index] = Some(false);
+            blocked += 1;
+        }
+    }
+    blocked
+}
+
+/// Returns whether a signal-bar close passes the optional `[min_close, max_close]` bounds.
+pub(super) fn price_passes_filter(
+    close: f64,
+    min_close: Option<f64>,
+    max_close: Option<f64>,
+) -> bool {
+    if !close.is_finite() {
+        return false;
+    }
+    if let Some(min_p) = min_close {
+        if close < min_p {
+            return false;
+        }
+    }
+    if let Some(max_p) = max_close {
+        if close > max_p {
+            return false;
+        }
+    }
+    true
+}
+
+/// Blocks entry signals from `first_entry_index` onward whose close lies outside
+/// `[min_close, max_close]`. Never modifies exits.
+fn apply_price_filter(
+    bars: &[NativeBar],
+    entry: &mut [Option<bool>],
+    first_entry_index: usize,
+    min_close: Option<f64>,
+    max_close: Option<f64>,
+) -> u64 {
+    let mut blocked = 0_u64;
+    for index in first_entry_index..entry.len() {
+        if entry[index] != Some(true) {
+            continue;
+        }
+        if !price_passes_filter(bars[index].close, min_close, max_close) {
+            entry[index] = Some(false);
+            blocked += 1;
+        }
+    }
+    blocked
 }
 
 /// Why a bar cannot be used, with its date. A price of zero or less has no percentage.

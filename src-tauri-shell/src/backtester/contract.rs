@@ -93,12 +93,28 @@ pub struct BacktestUniverseV1 {
     pub include_inactive: Option<bool>,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct RegimeFilterV1 {
+    pub benchmark: TargetV1,
+    pub expression: Value,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct EntryFiltersV1 {
     /// Rupees. The average of close x volume over the 20 bars that end on the signal bar.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub min_average_turnover: Option<f64>,
+    /// Market regime gate evaluated once on a benchmark symbol (F5: missing date blocks entry).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub regime: Option<RegimeFilterV1>,
+    /// Optional minimum signal-bar close price (rupees, entry only).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub min_close_price: Option<f64>,
+    /// Optional maximum signal-bar close price (rupees, entry only).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub max_close_price: Option<f64>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -373,6 +389,12 @@ pub struct SymbolResultV1 {
     pub trade_count: usize,
     /// Entry signals dropped because the 20-bar average turnover was below the filter.
     pub entries_under_turnover: u64,
+    /// Entry signals blocked by the market regime filter (including missing benchmark dates, F5).
+    #[serde(default)]
+    pub entries_blocked_by_regime: u64,
+    /// Entry signals blocked because signal-bar close was outside min/max close price filters.
+    #[serde(default)]
+    pub entries_outside_price_filter: u64,
     /// Entry signals skipped because an ATR exit rule was active and `atr[signal_bar]` was missing.
     #[serde(default)]
     pub entries_missing_atr: u32,
@@ -461,6 +483,12 @@ pub struct BacktestCompleteEventV1 {
     /// `None` when the run was cancelled or intraday.
     pub baselines: Option<BaselinesV1>,
     pub entries_under_turnover: u64,
+    /// Entry signals blocked by the market regime filter (including missing benchmark dates, F5).
+    #[serde(default)]
+    pub entries_blocked_by_regime: u64,
+    /// Entry signals blocked because signal-bar close was outside min/max close price filters.
+    #[serde(default)]
+    pub entries_outside_price_filter: u64,
     /// Entry signals skipped because an ATR exit rule was active and `atr[signal_bar]` was missing.
     #[serde(default)]
     pub entries_missing_atr: u64,

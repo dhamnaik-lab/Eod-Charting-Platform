@@ -1,8 +1,22 @@
 import { describe, expect, it } from 'vitest';
 import type { ChartSignalRule, OverlayIndicator } from '@/engine/types';
-import { formulaConditions, formulaExpression } from '@/features/backtester/strategyFormula';
+import {
+  BACKTEST_FORMULA_CHIPS,
+  BACKTEST_FORMULA_FUNCTIONS,
+  formulaConditions,
+  formulaExpression,
+} from '@/features/backtester/strategyFormula';
 import { inPlainWords } from '@/features/backtester/formatBacktest';
-import { buildBacktestRequest, isSameStrategy, newStrategy, parseTypedNumber, strategyFromRequest, type BacktestRunInput, type BacktestStrategy } from '@/features/backtester/strategyRequest';
+import {
+  BACKTEST_STARTER_TEMPLATES,
+  buildBacktestRequest,
+  isSameStrategy,
+  newStrategy,
+  parseTypedNumber,
+  strategyFromRequest,
+  type BacktestRunInput,
+  type BacktestStrategy,
+} from '@/features/backtester/strategyRequest';
 import { compileNativeScannerExpression } from '@/features/scanner/nativeScanAst';
 import { ownIntradayRules } from '@/features/scanner/ownSignalRules';
 
@@ -253,5 +267,61 @@ describe('the smaller cases', () => {
     expect(inPlainWords({ field: 'entry.expression.left', code: 'max-depth', message: 'entry.expression.left exceeds the maximum AST depth of 24.' }).message)
       .toBe('This formula is too long for the engine. Use fewer steps in one condition.');
     expect(inPlainWords({ field: 'rules', code: 'x', message: 'As it is.' }).message).toBe('As it is.');
+  });
+});
+
+describe('V5 starter templates, formula chips, regime and price filters', () => {
+  it('every starter template builds a valid request with zero refusals', () => {
+    expect(BACKTEST_STARTER_TEMPLATES.length).toBeGreaterThanOrEqual(5);
+    for (const template of BACKTEST_STARTER_TEMPLATES) {
+      const built = buildBacktestRequest(template.create(template.id), run);
+      expect(built.refusals, template.name).toEqual([]);
+      expect(built.request, template.name).not.toBeNull();
+    }
+  });
+
+  it('every formula chip is non-empty and matches BACKTEST_FORMULA_FUNCTIONS', () => {
+    expect(BACKTEST_FORMULA_CHIPS.length).toBe(BACKTEST_FORMULA_FUNCTIONS.length);
+    const fnSet = new Set(BACKTEST_FORMULA_FUNCTIONS);
+    for (const chip of BACKTEST_FORMULA_CHIPS) {
+      expect(fnSet.has(chip.label), chip.label).toBe(true);
+      expect(chip.snippet.trim().length, chip.label).toBeGreaterThan(0);
+      expect(chip.description.trim().length, chip.label).toBeGreaterThan(0);
+    }
+  });
+
+  it('validates and attaches regime, minClosePrice, and maxClosePrice filters', () => {
+    const ok = buildBacktestRequest(strategy(), {
+      ...run,
+      minClosePrice: 50,
+      maxClosePrice: 5000,
+      regimeEnabled: true,
+      regimeExchange: 'nse',
+      regimeSymbol: 'nifty',
+      regimeFormula: 'close > sma(close, 200)',
+    });
+    expect(ok.refusals).toEqual([]);
+    expect(ok.request?.filters).toEqual({
+      minClosePrice: 50,
+      maxClosePrice: 5000,
+      regime: {
+        benchmark: { exchange: 'NSE', symbol: 'NIFTY' },
+        expression: compileNativeScannerExpression('close > sma(close, 200)', { allowBacktesterExt: true }).expression,
+      },
+    });
+
+    const bad = buildBacktestRequest(strategy(), {
+      ...run,
+      minClosePrice: 500,
+      maxClosePrice: 100,
+      regimeEnabled: true,
+      regimeExchange: '',
+      regimeSymbol: 'NIFTY',
+      regimeFormula: 'sma(close, 20)',
+    });
+    expect(bad.request).toBeNull();
+    expect(bad.refusals.map((r) => r.field)).toEqual(
+      expect.arrayContaining(['filters.maxClosePrice', 'filters.regime.benchmark', 'filters.regime.expression']),
+    );
   });
 });

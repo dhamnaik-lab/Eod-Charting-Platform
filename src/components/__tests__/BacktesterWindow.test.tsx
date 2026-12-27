@@ -96,6 +96,14 @@ describe('the results', () => {
     expect(shown).toContain('MFE %');
   });
 
+  it('renders V5 regime and close price filter notes when entries were blocked', () => {
+    const shown = results({
+      run: run({}, { entriesBlockedByRegime: 12, entriesOutsidePriceFilter: 4 }),
+    });
+    expect(shown).toContain('Entry signals blocked by market regime filter (including missing benchmark dates): 12.');
+    expect(shown).toContain('Entry signals skipped outside close price filter: 4.');
+  });
+
   it('show no rate under 30 trades, and the rates with the range from there on', () => {
     expect(results()).not.toMatch(/Win rate\|60/);
     expect(results()).toContain('Baseline 2 — Same days: too few to judge');
@@ -437,6 +445,23 @@ describe('the run', () => {
     const shown = text(section({ target: null, canRun: false, refusals: [{ field: 'targets', code: 'x', message: 'Open the chart of a symbol first.' }, { field: 'entry.rule', code: 'x', message: 'At the field.' }] }));
     expect(shown).toContain('Open the chart of a symbol first.');
     expect(shown).not.toContain('At the field.');
+  });
+
+  it('renders V5 price filter and market regime filter inputs when handlers are passed', () => {
+    const shown = text(section({
+      regimeEnabled: true,
+      onMinClosePrice: nothing,
+      onMaxClosePrice: nothing,
+      onRegimeEnabled: nothing,
+      onRegimeExchange: nothing,
+      onRegimeSymbol: nothing,
+      onRegimeFormula: nothing,
+    }));
+    expect(shown).toContain('Min close, ₹');
+    expect(shown).toContain('Max close, ₹');
+    expect(shown).toContain('Market regime filter (entry only)');
+    expect(shown).toContain('Benchmark symbol');
+    expect(shown).toContain('Regime formula');
   });
 });
 

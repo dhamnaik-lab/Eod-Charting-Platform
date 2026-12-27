@@ -37,9 +37,21 @@ export interface BacktestUniverse {
   includeInactive?: boolean;
 }
 
+export interface BacktestRegimeFilter {
+  benchmark: BacktestTarget;
+  /** Boolean condition as `compileNativeScannerExpression` writes it. */
+  expression: unknown;
+}
+
 export interface BacktestEntryFilters {
   /** Rupees. The average of close x volume over the 20 bars ending on the signal bar. */
   minAverageTurnover?: number;
+  /** Market regime gate evaluated once on a benchmark symbol (F5: missing date blocks entry). */
+  regime?: BacktestRegimeFilter;
+  /** Optional minimum signal-bar close price in rupees (entry only). */
+  minClosePrice?: number;
+  /** Optional maximum signal-bar close price in rupees (entry only). */
+  maxClosePrice?: number;
 }
 
 export type BacktestSignalSource =
@@ -232,6 +244,8 @@ export interface BacktestSymbolResult {
   testBars: number;
   tradeCount: number;
   entriesUnderTurnover: number;
+  entriesBlockedByRegime?: number;
+  entriesOutsidePriceFilter?: number;
   entriesMissingAtr?: number;
   entriesAfterSquareOff: number;
   unclosedDayTrades: number;
@@ -285,6 +299,8 @@ export interface BacktestCompleteEvent extends BacktestEventBase {
   figures: BacktestFigures;
   baselines: BacktestBaselines | null;
   entriesUnderTurnover: number;
+  entriesBlockedByRegime?: number;
+  entriesOutsidePriceFilter?: number;
   entriesMissingAtr?: number;
   entriesAfterSquareOff: number;
   unclosedDayTrades: number;

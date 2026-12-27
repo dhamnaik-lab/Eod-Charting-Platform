@@ -522,3 +522,87 @@ fn v4_cost_model_serde_camel_case_and_validation() {
         );
     }
 }
+
+#[test]
+fn v5_admission_refuses_invalid_price_bounds_and_regime_expression() {
+    use crate::backtester::contract::EntryFiltersV1;
+
+    let camel = r#"{
+        "minAverageTurnover": 1000000,
+        "minClosePrice": 50.0,
+        "maxClosePrice": 5000.0,
+        "regime": {
+            "benchmark": { "exchange": "NSE", "symbol": "NIFTY" },
+            "expression": {
+                "kind": "binary",
+                "op": "gt",
+                "left": { "kind": "field", "field": "close", "lookback": 0 },
+                "right": { "kind": "number", "value": 100.0 }
+            }
+        }
+    }"#;
+    let parsed: EntryFiltersV1 = serde_json::from_str(camel).expect("camelCase filters");
+    assert_eq!(parsed.min_close_price, Some(50.0));
+    assert_eq!(parsed.max_close_price, Some(5000.0));
+    assert!(parsed.regime.is_some());
+
+    let snake = r#"{ "min_close_price": 50.0 }"#;
+    assert!(serde_json::from_str::<EntryFiltersV1>(snake).is_err());
+
+    let ok = admitted(with(|request| {
+        request["filters"] = json!({
+            "minClosePrice": 10.0,
+            "maxClosePrice": 500.0,
+            "regime": {
+                "benchmark": { "exchange": "NSE", "symbol": "NIFTY" },
+                "expression": compare("gt", price("close"), indicator("sma", 20))
+            }
+        });
+    }));
+    assert_eq!(ok.min_close_price, Some(10.0));
+    assert_eq!(ok.max_close_price, Some(500.0));
+    assert_eq!(ok.regime.as_ref().unwrap().benchmark.symbol, "NIFTY");
+
+    let bad_bounds = refusals(with(|request| {
+        request["filters"] = json!({
+            "minClosePrice": 100.0,
+            "maxClosePrice": 50.0,
+            "regime": {
+                "benchmark": { "exchange": "", "symbol": "NIFTY" },
+                "expression": price("close")
+            }
+        });
+    }));
+    let fields: Vec<&str> = bad_bounds.iter().map(|r| r.field.as_str()).collect();
+    assert!(fields.contains(&"filters.maxClosePrice"), "{fields:?}");
+    assert!(
+        fields
+            .iter()
+            .any(|f| f.starts_with("filters.regime.benchmark")),
+        "{fields:?}"
+    );
+    assert!(fields.contains(&"filters.regime.expression"), "{fields:?}");
+
+    assert_reason(
+        with(|request| request["filters"] = json!({ "minClosePrice": 0.0 })),
+        "filters.minClosePrice",
+        "out-of-range",
+    );
+    assert_reason(
+        with(|request| request["filters"] = json!({ "maxClosePrice": -10.0 })),
+        "filters.maxClosePrice",
+        "out-of-range",
+    );
+    assert_reason(
+        with(|request| {
+            request["filters"] = json!({
+                "regime": {
+                    "benchmark": { "exchange": "NSE", "symbol": "NIFTY" },
+                    "expression": json!({ "kind": "pattern", "id": "chart_double_bottom" })
+                }
+            });
+        }),
+        "filters.regime.expression",
+        "pattern-not-supported",
+    );
+}

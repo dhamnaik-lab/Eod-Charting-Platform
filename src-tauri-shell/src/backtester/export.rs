@@ -978,6 +978,8 @@ mod tests {
             },
             baselines: None,
             entries_under_turnover: 0,
+            entries_blocked_by_regime: 0,
+            entries_outside_price_filter: 0,
             entries_missing_atr: 0,
             entries_after_square_off: 0,
             unclosed_day_trades: 0,
