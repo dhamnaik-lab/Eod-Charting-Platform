@@ -131,7 +131,7 @@
 - **Running:** nothing.
 - **Next:**
   1. Step 4: the eleven checks in the change record. The build `20261227.024253` and later ones hold it. The owner confirms or changes the six choices named there, such as "a price becomes a tick only when something traded or the price moved".
-  2. The owner's answers to section 13 of the [design of the EOD Chart SDK](docs/plans/2026-12-27_IST_EOD_CHART_SDK_DESIGN.md). Nothing of it is approved for building yet.
+  2. The [design of the EOD Chart SDK](docs/plans/2026-12-27_IST_EOD_CHART_SDK_DESIGN.md) is accepted by the owner (27 December 2026). Each of its eight phases needs its own yes before anything is built. Open: the licence of the SDK. Phase 1 is the next point.
   3. Step 5, on the owner's word for each plugin, made as in [Add a broker](docs/ADD_A_BROKER.md). Proposed: DhamTaHub-X first, then Definedge directly, then Dhan, FYERS and Upstox.
      - DhamTaHub-X: a program that asks its connection for other apps on this PC (`/v1/status`, `/v1/symbols`, `/v1/live`; section 10 of the Broker design). Its key is the login. Data only.
      - Definedge allows one live connection for each user, so a direct plugin and DhamTaHub-X cannot both have its prices at the same time.

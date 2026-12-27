@@ -1,6 +1,6 @@
 # EOD Chart SDK · design · 27 December 2026 IST
 
-**Status:** written on the owner's word. **Nothing in it is approved for building.** Each phase of section 10 needs its own yes. The decisions the owner is asked for are in section 13.
+**Status:** **accepted by the owner on 27 December 2026,** with the recommendations of section 13. This is the plan, not yet a yes for building: each phase of section 10 needs its own. Open is only the licence of the SDK (question 9).
 **Changed on 27 December 2026, on the owner's word:** Pine Script of TradingView is run directly (section 6). Before, it was only to be translated.
 **Baseline:** the code was read at `main @ 520e7525`, together with the broker guide and starter kit of [PR #419](https://github.com/dhamnaik-lab/Eod-Charting-Platform/pull/419). DhamTaHub-X was read and not changed.
 **Project path:** `E:\TA Projects\EOD Charting Platform`.
@@ -445,11 +445,11 @@ The user sees them before an add-on is approved, and can take them away.
 - An add-on can be wrong without being bad. A strategy that looks good can still lose money.
 - The checking tool finds broken rules, not bad intentions and not wrong prices.
 
-## 13. What the owner is asked to decide
+## 13. What the owner decided
 
-An approval takes the recommendations, unless the owner says otherwise.
+The owner accepted the design on 27 December 2026, and with it these recommendations. Question 9 stays open.
 
-| # | Question | Recommendation |
+| # | Question | Accepted |
 | --- | --- | --- |
 | 1 | One SDK with three ways? | Yes |
 | 2 | Which real broker first? | DhamTaHub-X, then Definedge directly |
@@ -495,4 +495,4 @@ An approval takes the recommendations, unless the owner says otherwise.
 - The present protection of Zed and Figma. What is said here is from their own articles.
 - Anything on a Mac.
 
-**Next step:** the owner's answers to section 13, then phase 1.
+**Next step:** phase 1, the plugin for DhamTaHub-X, on the owner's word.
