@@ -1,3 +1,12 @@
+## A delete by date asks first, for every exchange — 27 December 2026 IST
+
+- **Resume point:** the branch `claude/date-delete-asks`, from `main @ 1bfc453f`, in a draft pull request. Not merged, not built and not tested in the application. Full details: [change record](docs/changes/2026-12-27_IST_DATE_DELETE_ASKS_FIRST.md).
+- **Built:** in the Quote Editor, mode "All Symbols / Date Tools", Delete asks for every exchange, not only for ALL. The question names the exchange, the date or range and, for one date, the number of quotations.
+- **Affected paths:** `src/components/QuoteEditorDialog.tsx`, `src/features/quoteEditor/quoteEditorExchangeScope.ts`, its test and one new test.
+- **Checks:** renderer typecheck PASS; whole renderer suite 5,072 passed, 1 skipped. No Rust changed.
+- **Backup (in the worktree `sweet-torvalds-ea95a4`, `backups/`):** `pre_opencode_changes_20261227_134044_date-delete-asks`.
+- **Remaining:** the three checks in the application after the next rebuild, and the merge on the owner's word. Pull request #418 edits the top of the same notes: keep both sections.
+
 ## Backtester remaining phases B3 to B9 — 27 December 2026 IST
 
 - **Resume point:** nothing is running. All seven phases (B3 -> B4 -> B7 -> B8 -> B9 -> B5 -> B6) and remaining docs/FAQ are built, rebuilt into Windows portable build `20261227.110909` (`EOD Chart.exe` SHA-256 `157D18EA9CC71E768BD37DC82F3D6FA918871EF5800BDB9CA0BCD92412B09A77`), verified in the rebuilt application, and merged into `main @ 479fa5b2` as [#417](https://github.com/dhamnaik-lab/Eod-Charting-Platform/pull/417) (8/8 GitHub Actions CI checks PASS). Source branch `antigravity/backtester-b3-b9` (from `origin/main @ 231b44f9`; commits `5f3cad1e`, `c75e96f5`, `febb0fc8`, `561d7555`, `424183dd`, `953e500d`, `77f00011`, `eba4adf1`, `8c5e0b0b`, `a6480f65`). B10 (paper trades) is out of scope because Bar Replay does not exist. Full details: [change record](docs/changes/2026-12-27_IST_BACKTESTER_B3_TO_B9.md) and [application test results](docs/changes/2026-12-27_IST_BACKTESTER_B3_TO_B9_APP_TEST_RESULTS.md).

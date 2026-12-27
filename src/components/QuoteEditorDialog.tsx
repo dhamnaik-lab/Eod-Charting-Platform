@@ -7,7 +7,7 @@ import { useWindowStore } from '@/store/windowStore';
 import { getSidebarListWindow } from '@/features/watchlists/sidebarListWindow';
 import {
   QUOTE_EDITOR_TABLE_CELL_STYLE,
-  buildAllExchangeDeleteConfirmation,
+  buildDateDeleteConfirmation,
   buildQuoteEditorExchangeOptions,
   formatQuoteEditorAllLoadSummary,
   normalizeQuoteEditorExchangeScope,
@@ -486,9 +486,14 @@ export function QuoteEditorDialog({
         }
 
         if (
-          normalizedExchange === 'ALL' &&
           !await confirmation.confirm(
-            buildAllExchangeDeleteConfirmation(fromDate, toDate, availableExchanges),
+            buildDateDeleteConfirmation({
+              exchange: normalizedExchange,
+              fromDate,
+              toDate,
+              loadedQuotations: singleDateDelete ? rowsForDate.length : null,
+              exchanges: availableExchanges,
+            }),
           )
         ) {
           setStatus('Delete cancelled.');

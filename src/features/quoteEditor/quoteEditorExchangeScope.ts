@@ -84,24 +84,48 @@ export function resolveQuoteEditorWriteExchange(
   return normalizedRowExchange;
 }
 
-export function buildAllExchangeDeleteConfirmation(
-  fromDate: string,
-  toDate: string,
-  exchanges?: readonly string[],
-): string {
+/**
+ * The question before a delete in "All Symbols / Date Tools". `loadedQuotations` is the length of
+ * the list for one date, and null for a range, which is never loaded.
+ */
+export function buildDateDeleteConfirmation({
+  exchange,
+  fromDate,
+  toDate,
+  loadedQuotations = null,
+  exchanges = [],
+}: {
+  exchange: QuoteEditorExchangeScope;
+  fromDate: string;
+  toDate: string;
+  loadedQuotations?: number | null;
+  exchanges?: readonly string[];
+}): string {
   const dateText = fromDate === toDate ? fromDate : `${fromDate} to ${toDate}`;
-  const concreteLabels = buildQuoteEditorExchangeOptions(exchanges ?? [])
-    .filter((option) => option.value !== 'ALL')
-    .map((option) => option.label);
-  const scopeLines = concreteLabels.length > 0
-    ? [
-        'The following exchange stores will be checked:',
-        `${concreteLabels.join(', ')}.`,
-      ]
-    : ['All exchange stores in the active database will be checked.'];
+  const allExchanges = normalizeQuoteEditorExchangeScope(exchange) === 'ALL';
+  const exchangeText = allExchanges ? 'ALL exchanges' : quoteEditorExchangeLabel(exchange);
+  const scopeLines: string[] = [];
+
+  if (loadedQuotations !== null) {
+    scopeLines.push(`Quotations in the list for this date: ${loadedQuotations}.`);
+  } else {
+    scopeLines.push('This covers all symbols on every date in the range.');
+  }
+
+  if (allExchanges) {
+    const concreteLabels = buildQuoteEditorExchangeOptions(exchanges)
+      .filter((option) => option.value !== 'ALL')
+      .map((option) => option.label);
+    scopeLines.push(
+      '',
+      ...(concreteLabels.length > 0
+        ? ['The following exchange stores will be checked:', `${concreteLabels.join(', ')}.`]
+        : ['All exchange stores in the active database will be checked.']),
+    );
+  }
 
   return [
-    `Delete Quote Editor data for ${dateText} from ALL exchanges?`,
+    `Delete Quote Editor data for ${dateText} from ${exchangeText}?`,
     '',
     ...scopeLines,
     '',
