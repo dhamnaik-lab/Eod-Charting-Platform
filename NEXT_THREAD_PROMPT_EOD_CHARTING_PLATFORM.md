@@ -1,3 +1,9 @@
+## A delete by date asks first — 27 December 2026 IST
+
+- **Completed:** the code, the renderer tests and the test in the application (build `20261227.141338`), in the draft pull request [#420](https://github.com/dhamnaik-lab/Eod-Charting-Platform/pull/420). See the [change record](docs/changes/2026-12-27_IST_DATE_DELETE_ASKS_FIRST.md).
+- **Running:** nothing.
+- **Next:** the merge on the owner's word, then a rebuild in the main folder.
+
 ## Several charts in one tab, and the time frame rule — 27 December 2026 IST
 
 - **Completed:** steps 1 to 4 of several charts in one tab (UX-25 to UX-28), the small fixes (UX-21 to UX-24), and a time frame only when the symbol has the data (UX-26): merged as #409, #410, #412, #413, #414 and #411, `main @ 60bab95d`, and [tested in the application](docs/changes/2026-12-27_IST_MULTI_CHART_APP_TEST_RESULTS.md), build `20261227.024253`.

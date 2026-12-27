@@ -1,13 +1,12 @@
-## Broker section: step 5, part 1, the guide and starter kit for new brokers — 27 December 2026 IST
+## A delete by date asks first, for every exchange — 27 December 2026 IST
 
-- **Resume point:** written in the worktree `broker-plugin-setup-c3da1d`, branch `claude/broker-plugin-setup-c3da1d`, from `main @ 1bfc453f`. In a pull request from this branch, not merged when this was written. Full details: [change record](docs/changes/2026-12-27_IST_BROKER_GUIDE_AND_STARTER_KIT.md).
-- **Owner's correction (27 December 2026):** each broker gets a plugin of its own that talks to it directly. DhamTaHub-X is only an example; the plugin for it is dropped from the [design](docs/plans/2026-12-25_IST_BROKER_SECTION_DESIGN.md).
-- **Built:** the guide [Add a broker](docs/ADD_A_BROKER.md); `broker-plugins/starter`, the plugin to start from; `crates/eod-broker-kit`, what is the same for every broker; `crates/eod-broker-check`, which runs a plugin as the app does and says what is wrong; the scripts `scripts/New-EOD-BrokerPlugin.ps1` and `scripts/Check-EOD-BrokerPlugin.ps1`.
-- **Not changed:** the application. In `crates/eod-broker-host`, four names of the browser login are public now, so that the checking tool uses the same code. No rebuild is needed.
-- **Affected paths:** the above, `crates/eod-broker-host/src/browser.rs` and `lib.rs`, `.github/workflows/rust-cargo-ci.yml`, and the project notes.
-- **Checks:** see the change record. No real broker was tried.
-- **Backup (in this worktree's `backups`):** `pre_opencode_changes_20261227_132416_broker_guide_starter_kit`.
-- **Next:** the owner chooses the first real broker. Proposed: Definedge, after a check that it allows this app and DhamTaHub-X at the same time.
+- **Resume point:** the branch `claude/date-delete-asks`, in the draft pull request [#420](https://github.com/dhamnaik-lab/Eod-Charting-Platform/pull/420), joined with `main @ cb3cbffa` (#418). Built and tested in the application, build `20261227.141338`. Not merged. Full details: [change record](docs/changes/2026-12-27_IST_DATE_DELETE_ASKS_FIRST.md).
+- **Built:** in the Quote Editor, mode "All Symbols / Date Tools", Delete asks for every exchange, not only for ALL. The question names the exchange, the date or range and, for one date, the number of quotations.
+- **Affected paths:** `src/components/QuoteEditorDialog.tsx`, `src/features/quoteEditor/quoteEditorExchangeScope.ts`, its test and one new test.
+- **Checks:** renderer typecheck PASS; whole renderer suite, after joining `main`, 5,075 passed, 1 skipped. No Rust changed. In the application, on a copy of a database: Cancel changes nothing, and a confirmed delete removes only the 3,600 quotations of that NSE date.
+- **Backup (in the worktree `sweet-torvalds-ea95a4`, `backups/`):** `pre_opencode_changes_20261227_134044_date-delete-asks`.
+- **Test build and copy:** in the worktree `sweet-torvalds-ea95a4`, `release/tauri-portable-win/` and `tmp/fixtures/date-delete-asks-app-test-20261227/`. The portable app of the main folder does not have this change yet.
+- **Remaining:** the merge on the owner's word, then a rebuild in the main folder.
 
 ## Deleting quotations by date refreshes only the symbols that lost one — 27 December 2026 IST
 
@@ -17,7 +16,7 @@
 - **Affected paths:** `src-tauri-shell/src/database.rs`, `imports.rs`, `database/quotes.rs`, `database/quotes/bulk_recovery.rs`, `database/adjusted_eod.rs`.
 - **Checks:** Rustfmt PASS on the five files; all eight checks of the pull request PASS, with 2,114 Rust tests. In the application, on the owner's database: deleting one quotation took 0.185 seconds, and the price files are the same as before.
 - **Backup:** in the worktree `new-session-f4aa29`, `backups/pre_opencode_changes_20261227_125253_delete-refresh-changed-symbols`; before joining `main`, in the worktree `help-and-date-delete-30f214`, `backups/pre_opencode_changes_20261227_125657_join-main-help-delete`. The build before this one is kept in `release/tauri-portable-win/EOD Chart Portable before 418`.
-- **Found, not changed:** with one exchange chosen, Delete in the Quote Editor removes a date or a range for all its symbols without a confirmation; only ALL asks.
+- **Found, not changed:** with one exchange chosen, Delete in the Quote Editor removes a date or a range for all its symbols without a confirmation; only ALL asks. Corrected in the section above.
 - **Remaining:** the merge on the owner's word.
 
 ## The help names the new tab features — 27 December 2026 IST
@@ -28,6 +27,17 @@
 - **Checks:** renderer typecheck PASS; whole renderer suite, after joining `main`, 5,067 passed, 1 skipped. No Rust changed.
 - **Backup (in the worktree `new-session-f4aa29`, `backups/`):** `pre_opencode_changes_20261227_033538_help-tabs-links`.
 - **Remaining:** the merge on the owner's word.
+
+## Broker section: step 5, part 1, the guide and starter kit for new brokers — 27 December 2026 IST
+
+- **Resume point:** written in the worktree `broker-plugin-setup-c3da1d`, branch `claude/broker-plugin-setup-c3da1d`, from `main @ 1bfc453f`. In a pull request from this branch, not merged when this was written. Full details: [change record](docs/changes/2026-12-27_IST_BROKER_GUIDE_AND_STARTER_KIT.md).
+- **Owner's correction (27 December 2026):** each broker gets a plugin of its own that talks to it directly. DhamTaHub-X is only an example; the plugin for it is dropped from the [design](docs/plans/2026-12-25_IST_BROKER_SECTION_DESIGN.md).
+- **Built:** the guide [Add a broker](docs/ADD_A_BROKER.md); `broker-plugins/starter`, the plugin to start from; `crates/eod-broker-kit`, what is the same for every broker; `crates/eod-broker-check`, which runs a plugin as the app does and says what is wrong; the scripts `scripts/New-EOD-BrokerPlugin.ps1` and `scripts/Check-EOD-BrokerPlugin.ps1`.
+- **Not changed:** the application. In `crates/eod-broker-host`, four names of the browser login are public now, so that the checking tool uses the same code. No rebuild is needed.
+- **Affected paths:** the above, `crates/eod-broker-host/src/browser.rs` and `lib.rs`, `.github/workflows/rust-cargo-ci.yml`, and the project notes.
+- **Checks:** see the change record. No real broker was tried.
+- **Backup (in this worktree's `backups`):** `pre_opencode_changes_20261227_132416_broker_guide_starter_kit`.
+- **Next:** the owner chooses the first real broker. Proposed: Definedge, after a check that it allows this app and DhamTaHub-X at the same time.
 
 ## Backtester remaining phases B3 to B9 — 27 December 2026 IST
 

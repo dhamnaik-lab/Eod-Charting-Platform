@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 
 import {
   QUOTE_EDITOR_TABLE_CELL_STYLE,
-  buildAllExchangeDeleteConfirmation,
+  buildDateDeleteConfirmation,
   buildQuoteEditorExchangeOptions,
   formatQuoteEditorAllLoadSummary,
   normalizeQuoteEditorExchangeScope,
@@ -70,22 +70,53 @@ describe('Quote Editor exchange scope', () => {
   });
 
   it('builds dynamic ALL-exchange delete confirmations without hardcoded India defaults', () => {
-    const dynamicMessage = buildAllExchangeDeleteConfirmation('2026-08-20', '2026-08-22', [
-      'CRYPTO',
-      'NASDAQ_INDEX',
-    ]);
+    const dynamicMessage = buildDateDeleteConfirmation({
+      exchange: 'ALL',
+      fromDate: '2026-08-20',
+      toDate: '2026-08-22',
+      exchanges: ['CRYPTO', 'NASDAQ_INDEX'],
+    });
     expect(dynamicMessage).toContain('2026-08-20 to 2026-08-22');
     expect(dynamicMessage).toContain('CRYPTO, NASDAQ-INDEX.');
     expect(dynamicMessage).not.toContain('NSE');
     expect(dynamicMessage).not.toContain('BSE');
     expect(dynamicMessage).not.toContain('MCX');
 
-    const genericMessage = buildAllExchangeDeleteConfirmation('2026-08-20', '2026-08-20');
+    const genericMessage = buildDateDeleteConfirmation({
+      exchange: 'ALL',
+      fromDate: '2026-08-20',
+      toDate: '2026-08-20',
+      loadedQuotations: 12,
+    });
     expect(genericMessage).toContain('ALL exchanges');
+    expect(genericMessage).toContain('Quotations in the list for this date: 12.');
     expect(genericMessage).toContain('All exchange stores in the active database will be checked.');
     expect(genericMessage).not.toContain('NSE');
     expect(genericMessage).not.toContain('BSE');
     expect(genericMessage).not.toContain('MCX');
+  });
+
+  it('names one exchange, the date or range, and the loaded count in the delete question', () => {
+    const oneDate = buildDateDeleteConfirmation({
+      exchange: 'NSE_INDEX',
+      fromDate: '2026-08-20',
+      toDate: '2026-08-20',
+      loadedQuotations: 145,
+      exchanges: ['NSE_INDEX', 'BSE'],
+    });
+    expect(oneDate).toContain('for 2026-08-20 from NSE-INDEX?');
+    expect(oneDate).toContain('Quotations in the list for this date: 145.');
+    expect(oneDate).toContain('cannot be undone');
+    expect(oneDate).not.toContain('BSE');
+
+    const range = buildDateDeleteConfirmation({
+      exchange: 'NSE',
+      fromDate: '2026-08-20',
+      toDate: '2026-08-22',
+    });
+    expect(range).toContain('for 2026-08-20 to 2026-08-22 from NSE?');
+    expect(range).toContain('all symbols on every date in the range');
+    expect(range).not.toContain('Quotations in the list');
   });
 
   it('keeps every Quote Editor table cell inside its grid column', () => {
