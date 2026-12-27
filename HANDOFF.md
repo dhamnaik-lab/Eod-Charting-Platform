@@ -1,3 +1,22 @@
+## Deleting quotations by date refreshes only the symbols that lost one — 27 December 2026 IST
+
+- **Resume point:** the branch `claude/help-tabs-and-links`, together with the help texts below. Not merged, not built and not tested in the application when this was written. Full details: [change record](docs/changes/2026-12-27_IST_DATE_DELETE_REFRESHES_CHANGED_SYMBOLS.md).
+- **Built:** the delete reports the instruments that lost a quotation, and only their adjusted files are refreshed.
+- **Limit:** a whole trading day still takes minutes, because thousands of adjusted files are written again. Whether that goes to the background is the owner's decision.
+- **Affected paths:** `src-tauri-shell/src/database.rs`, `imports.rs`, `database/quotes.rs`, `database/quotes/bulk_recovery.rs`, `database/adjusted_eod.rs`.
+- **Checks:** Rustfmt PASS on the five files. The Rust tests are not run yet; the checks of a pull request run them.
+- **Backup (in the worktree `new-session-f4aa29`, `backups/`):** `pre_opencode_changes_20261227_125253_delete-refresh-changed-symbols`.
+- **Remaining:** a pull request with green Rust checks, one rebuild for this and the help, a test in the application, and the merge on the owner's word.
+
+## The help names the new tab features — 27 December 2026 IST
+
+- **Resume point:** the branch `claude/help-tabs-and-links`, from `main @ 231b44f9`. Not merged, not built and not looked at in the application when this was written. Full details: [change record](docs/changes/2026-12-27_IST_HELP_TABS_AND_LINKS.md).
+- **Built:** a new section "Tabs with Several Charts" and three more answers in Help > FAQ; F2 in Help > Keyboard Shortcuts. Texts only.
+- **Affected paths:** `src/components/FAQDialog.tsx`, `src/components/KeyboardShortcutsDialog.tsx` and one new test.
+- **Checks:** renderer typecheck PASS; whole renderer suite 5,022 passed, 1 skipped. No Rust changed.
+- **Backup (in the worktree `new-session-f4aa29`, `backups/`):** `pre_opencode_changes_20261227_033538_help-tabs-links`.
+- **Remaining:** a look at both windows after the next rebuild, and the merge on the owner's word.
+
 ## A manual import refreshes only the symbols it changed — 27 December 2026 IST
 
 - **Resume point:** nothing is running. Merged with the crosshair fix below as [#416](https://github.com/dhamnaik-lab/Eod-Charting-Platform/pull/416), and tested in the application, build `20261227.031842`. Full details: [change record](docs/changes/2026-12-27_IST_IMPORT_REFRESHES_CHANGED_SYMBOLS.md).
@@ -6,7 +25,7 @@
 - **Affected paths:** `src-tauri-shell/src/imports.rs`, `manual_import_recovery.rs`, `nifty_history.rs`, `database/adjusted_eod.rs`.
 - **Checks:** Rustfmt and the Rust tests PASS in the checks of the pull request. In the application, on the owner's database: the window is ready about 1 second after an import of one row and about 3 seconds after its undo, and the price files are the same as before.
 - **Backup (in the worktree `new-session-f4aa29`, `backups/`):** `pre_opencode_changes_20261227_031146_import-refresh-changed-symbols`.
-- **Next:** the help inside the application, which does not name the new tab features yet.
+- **Next:** the help inside the application: written, see the section above.
 - **A build that runs out of memory** (Windows error 1455, "The paging file is too small") can be repeated with `$env:CARGO_BUILD_JOBS = '3'` set in the same PowerShell window. It happened once for this build.
 
 ## The line of a linked crosshair goes away with the pointer — 27 December 2026 IST

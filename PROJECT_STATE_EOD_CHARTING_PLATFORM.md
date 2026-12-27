@@ -1,5 +1,9 @@
 # Project state — source snapshot audit baseline
 
+> **27 December 2026 IST — Quote Editor: deleting quotations by date refreshes only the symbols that lost one (not merged, not tested in the application).** A whole trading day still takes minutes ([change record](docs/changes/2026-12-27_IST_DATE_DELETE_REFRESHES_CHANGED_SYMBOLS.md)).
+
+> **27 December 2026 IST — Help: the FAQ and the keyboard shortcuts name the new tab features (not merged, not looked at in the application).** Texts only ([change record](docs/changes/2026-12-27_IST_HELP_TABS_AND_LINKS.md)).
+
 > **27 December 2026 IST — Import: a manual import and its undo refresh only the symbols they changed (merged, PR #416; tested in the application, build `20261227.031842`).** The window is ready about 1 second after an import of one row, and no longer waits about 75 seconds for a check of the whole adjusted store ([change record](docs/changes/2026-12-27_IST_IMPORT_REFRESHES_CHANGED_SYMBOLS.md)).
 
 > **27 December 2026 IST — Charts: the line of a linked crosshair goes away with the pointer (merged, PR #416; tested in the application, build `20261227.031842`).** The other charts of a tab no longer keep the line, and it stands in the right place on a chart that has just loaded or was scrolled ([change record](docs/changes/2026-12-27_IST_LINKED_CROSSHAIR_LEAVES.md)).
