@@ -23,7 +23,7 @@ What is deleted, the mode "Single Symbol / Date Range", which still does not ask
 | Check | Result |
 | --- | --- |
 | Renderer typecheck (`tsc -p tsconfig.json --noEmit`) | PASS |
-| Whole renderer suite | PASS: 531 files and 5,072 tests, 1 skipped |
+| Whole renderer suite | PASS: 532 files and 5,075 tests, 1 skipped, after joining `main @ cb3cbffa` |
 | Rust checks | Not run: no Rust was changed |
 | In the application | Not done yet |
 

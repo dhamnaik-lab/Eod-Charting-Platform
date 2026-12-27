@@ -1,6 +1,6 @@
 use super::storage_paths::{check_sibling, eod_directory, eod_file, eod_path, eod_write_path};
 use rusqlite::{params, params_from_iter, types::Value, Connection, OptionalExtension};
-use std::collections::HashMap;
+use std::collections::{BTreeSet, HashMap};
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicUsize, Ordering};
@@ -1166,11 +1166,29 @@ pub(super) fn delete_quote_range_internal(
     })
 }
 
+#[cfg(test)]
 pub(super) fn delete_quote_date_internal(
     connection: &Connection,
     input: &DeleteQuoteDateInput,
     base_path: Option<&Path>,
     progress_callback: Option<QuoteDeleteProgressCallback<'_>>,
+) -> AppResult<DeleteQuoteResult> {
+    delete_quote_date_reporting(
+        connection,
+        input,
+        base_path,
+        progress_callback,
+        &mut BTreeSet::new(),
+    )
+}
+
+/// Deletes the quotes and adds the exchange and symbol of every instrument that lost one to `changed`.
+fn delete_quote_date_reporting(
+    connection: &Connection,
+    input: &DeleteQuoteDateInput,
+    base_path: Option<&Path>,
+    progress_callback: Option<QuoteDeleteProgressCallback<'_>>,
+    changed: &mut BTreeSet<(String, String)>,
 ) -> AppResult<DeleteQuoteResult> {
     let exchange = normalize_exchange(&input.exchange)?;
     let date = normalize_trade_date(&input.date)?;
@@ -1289,6 +1307,13 @@ pub(super) fn delete_quote_date_internal(
         }
         Ok(())
     })?;
+    if deleted_sqlite > 0 {
+        changed.extend(
+            affected_symbols
+                .into_iter()
+                .map(|symbol| (exchange.clone(), symbol)),
+        );
+    }
 
     let mut deleted_binary = 0_i64;
     if let Some(folder_path) = base_path {
@@ -1307,6 +1332,12 @@ pub(super) fn delete_quote_date_internal(
                 folder_path,
                 &exchange,
                 &binary_result.mutated_symbols,
+            );
+            changed.extend(
+                binary_result
+                    .mutated_symbols
+                    .into_iter()
+                    .map(|symbol| (exchange.clone(), symbol)),
             );
         }
     }
@@ -1331,6 +1362,8 @@ pub(super) fn delete_quote_date_internal(
 pub(super) struct DeleteQuoteDateScopeResult {
     pub result: DeleteQuoteResult,
     pub exchange_deleted: Vec<(String, i64)>,
+    /// Exchange and symbol of every instrument that lost a quote.
+    pub changed_instruments: Vec<(String, String)>,
 }
 
 #[cfg(test)]
@@ -1364,16 +1397,24 @@ pub(super) fn delete_quote_date_scope_internal_with_targets(
                 deleted: 0,
             },
             exchange_deleted: Vec::new(),
+            changed_instruments: Vec::new(),
         });
     }
+    let mut changed = BTreeSet::new();
     if targets.len() == 1 {
         let mut concrete = input.clone();
         concrete.exchange = targets[0].clone();
-        let result =
-            delete_quote_date_internal(connection, &concrete, base_path, progress_callback)?;
+        let result = delete_quote_date_reporting(
+            connection,
+            &concrete,
+            base_path,
+            progress_callback,
+            &mut changed,
+        )?;
         return Ok(DeleteQuoteDateScopeResult {
             exchange_deleted: vec![(targets[0].clone(), result.deleted)],
             result,
+            changed_instruments: changed.into_iter().collect(),
         });
     }
 
@@ -1429,7 +1470,7 @@ pub(super) fn delete_quote_date_scope_internal_with_targets(
             }
         };
 
-        let result = delete_quote_date_internal(
+        let result = delete_quote_date_reporting(
             connection,
             &concrete,
             base_path,
@@ -1438,6 +1479,7 @@ pub(super) fn delete_quote_date_scope_internal_with_targets(
             } else {
                 None
             },
+            &mut changed,
         )?;
         total_deleted += result.deleted;
         exchange_deleted.push((exchange.clone(), result.deleted));
@@ -1450,6 +1492,7 @@ pub(super) fn delete_quote_date_scope_internal_with_targets(
             deleted: total_deleted,
         },
         exchange_deleted,
+        changed_instruments: changed.into_iter().collect(),
     })
 }
 

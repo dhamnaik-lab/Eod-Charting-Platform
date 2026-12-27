@@ -856,27 +856,7 @@ pub(crate) fn sync_adjusted_eod_for_folder_with_policy(
     )
 }
 
-pub(crate) fn try_sync_adjusted_eod_after_commit(folder: &Path) {
-    if !adjusted_eod_store_initialized(folder) {
-        return;
-    }
-    let connection = match open_connection_for_folder(folder, false) {
-        Ok(connection) => connection,
-        Err(error) => {
-            crate::runtime::log_data_path_event(
-                "WARN",
-                &format!("adjusted-eod post-commit open failed: {error}"),
-            );
-            return;
-        }
-    };
-    try_sync_adjusted_eod_after_commit_with_connection(folder, &connection);
-}
-
-pub(crate) fn try_sync_adjusted_eod_after_commit_with_connection(
-    folder: &Path,
-    connection: &Connection,
-) {
+fn try_sync_adjusted_eod_after_commit_with_connection(folder: &Path, connection: &Connection) {
     if !adjusted_eod_store_initialized(folder) {
         return;
     }
@@ -894,27 +874,32 @@ pub(crate) fn try_sync_adjusted_eod_after_commit_with_connection(
     }
 }
 
-/// Refresh the adjusted files after a Manual Import or its undo.
+/// Refresh the adjusted files after a Manual Import, its undo, or a deletion of quotes by date.
 ///
 /// Only the instruments whose prices changed are refreshed. The whole store is
 /// checked, which takes more than a minute on a full database, only when they
 /// are not known.
-pub(crate) fn try_refresh_adjusted_eod_after_import(folder: &Path, changed: &[(String, String)]) {
+pub(crate) fn try_refresh_adjusted_eod_after_price_change(
+    folder: &Path,
+    changed: &[(String, String)],
+) {
     if !adjusted_eod_store_initialized(folder) {
         return;
     }
     match open_connection_for_folder(folder, false) {
-        Ok(connection) => {
-            try_refresh_adjusted_eod_after_import_with_connection(folder, &connection, changed)
-        }
+        Ok(connection) => try_refresh_adjusted_eod_after_price_change_with_connection(
+            folder,
+            &connection,
+            changed,
+        ),
         Err(error) => crate::runtime::log_data_path_event(
             "WARN",
-            &format!("adjusted-eod post-import open failed: {error}"),
+            &format!("adjusted-eod post-commit open failed: {error}"),
         ),
     }
 }
 
-pub(crate) fn try_refresh_adjusted_eod_after_import_with_connection(
+pub(crate) fn try_refresh_adjusted_eod_after_price_change_with_connection(
     folder: &Path,
     connection: &Connection,
     changed: &[(String, String)],
@@ -2623,6 +2608,72 @@ mod tests {
             &[("NSE".to_string(), "SYM1".to_string())],
         );
         assert!(is_symbol_adjusted_eod_fresh(folder, &connection, "NSE", "SYM1").unwrap());
+    }
+
+    #[test]
+    fn deleting_a_date_refreshes_only_the_instruments_that_lost_a_quote() {
+        let dir = tempfile::tempdir().unwrap();
+        let folder = dir.path();
+        let connection = setup_db(folder);
+        let two_days = [(20240101, 100.0, 10), (20240102, 101.0, 11)];
+        for (symbol, bars) in [
+            ("BOTHA", &two_days[..]),
+            ("BOTHB", &two_days[..]),
+            ("EARLY", &two_days[..1]),
+            ("ONLY", &two_days[1..]),
+        ] {
+            insert_instrument(&connection, "NSE", symbol, 1);
+            write_raw_eod(folder, "NSE", symbol, bars);
+        }
+        sync_adjusted_eod_for_folder(folder, &connection, false).unwrap();
+        let fresh = |symbol: &str| {
+            is_symbol_adjusted_eod_fresh(folder, &connection, "NSE", symbol).unwrap()
+        };
+        let adjusted = |symbol: &str| adjusted_eod_path(folder, "NSE", symbol).unwrap();
+        // EARLY is out of date from before, and holds no quote of the deleted date.
+        write_raw_eod(
+            folder,
+            "NSE",
+            "EARLY",
+            &[(20231229, 99.0, 9), (20240101, 100.0, 10)],
+        );
+        assert!(fresh("BOTHA") && !fresh("EARLY"));
+
+        let scope = crate::database::quotes::delete_quote_date_scope_internal(
+            &connection,
+            &crate::database::DeleteQuoteDateInput {
+                exchange: "NSE".to_string(),
+                date: "2024-01-02".to_string(),
+                to_date: None,
+                symbols: None,
+            },
+            Some(folder),
+            None,
+        )
+        .unwrap();
+        assert_eq!(scope.result.deleted, 3);
+        let named =
+            ["BOTHA", "BOTHB", "ONLY"].map(|symbol| ("NSE".to_string(), symbol.to_string()));
+        assert_eq!(scope.changed_instruments, named);
+        assert!(!fresh("BOTHA") && !fresh("BOTHB"));
+
+        try_refresh_adjusted_eod_after_price_change_with_connection(
+            folder,
+            &connection,
+            &scope.changed_instruments,
+        );
+        for symbol in ["BOTHA", "BOTHB"] {
+            assert!(fresh(symbol));
+            let left = BinaryEodFile::open(adjusted(symbol))
+                .unwrap()
+                .read_all()
+                .unwrap();
+            assert_eq!(left.len(), 1);
+            assert_eq!(left[0].date, 20240101);
+        }
+        // An instrument without a quote left has no adjusted file.
+        assert!(!adjusted("ONLY").exists());
+        assert!(!fresh("EARLY") && adjusted("EARLY").exists());
     }
 
     #[test]
