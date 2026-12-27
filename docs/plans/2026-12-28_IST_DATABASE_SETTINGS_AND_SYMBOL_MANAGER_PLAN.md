@@ -37,7 +37,8 @@ One window, **Database > Database Settings**, beside "Open Database". (The first
 3. **Connect** uses the open database and what it says. Nothing connects by itself, as today.
 4. **A copied or moved database asks once.** The folder is remembered with the choice. If it is another one, the window says "This database was copied or moved" and wants the data source confirmed before Connect.
 5. **While a feed runs, it stays with its database,** also when another one is opened, as today. In the other database, Connect says which one is connected and offers to disconnect it. Only one feed runs at a time.
-6. **The status bar always names the database of the feed:** `Definedge: connected > Intraday Database Test`. A click offers Connect or Disconnect, and Database Settings. With **Local** and no feed, nothing is shown there. The label for the open chart (live, delayed, stored) stays.
+6. **After Database > New Database, this window opens,** so that a new live database is ready in one go: data source, login, symbols, Connect. Closing it leaves the database on Local.
+7. **The status bar always names the database of the feed:** `Definedge: connected > Intraday Database Test`. A click offers Connect or Disconnect, and Database Settings. With **Local** and no feed, nothing is shown there. The label for the open chart (live, delayed, stored) stays.
 
 **Settings > Brokers** then has only: add, log in, forget the login, remove. The switches "Brokers", "Enabled" and "Use for live prices" go away, with the watchlist and Connect.
 
@@ -131,12 +132,14 @@ Each is a pull request of its own and needs its own yes. The owner rebuilds the 
 
 | Step | What | The owner sees |
 | --- | --- | --- |
-| 1 | The owner's live test of Definedge, as written in its [change record](../changes/2026-12-28_IST_DEFINEDGE_PLUGIN.md), with a **copy of `EOD DATABASE`** | Whether real prices work at all |
+| 1 | The owner's live test of Definedge **with the checking tool only**: point 1 of its [change record](../changes/2026-12-28_IST_DEFINEDGE_PLUGIN.md). It needs no database | Whether the login and real prices work at all |
 | 2 | Database Settings, the status bar, the short Brokers page | One place for everything |
 | 3 | The messages, the kit, the checking tool, and the list of the Definedge plugin (shares and indices) | Nothing yet |
-| 4 | Symbol Manager for shares and indices, with links | Symbols can be added to an empty database |
+| 4 | Symbol Manager for shares and indices, with links | Symbols can be added to an empty database. The rest of the live test is done now, in `Intraday Database Test` or a new database |
 | 5 | Futures, options and MCX, with expiry | `NIFTY-29DEC2026-FUT` live |
 | 6 | The broker's own names, paste and import of a list | Everything of section 3 |
+
+**No copy of `EOD DATABASE` is needed,** on the owner's word of 28 December 2026: a live database is one of its own. Who wants to test in the app before step 4 still needs a database that has the symbols.
 
 Step 2 does not need the live test, but a fault found there is cheaper to repair before more is built on it. Filling missing bars, step 6 of the Broker design, comes after step 4: it needs the links.
 
