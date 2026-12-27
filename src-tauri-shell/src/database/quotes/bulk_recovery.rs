@@ -319,6 +319,10 @@ mod tests {
         let result =
             delete_quote_date_scope_coordinated(folder, &input, &access, connect, None).unwrap();
         assert_eq!(result.result.deleted, 2);
+        assert_eq!(
+            result.changed_instruments,
+            ["BSE", "NSE"].map(|exchange| (exchange.to_string(), "TEST".to_string()))
+        );
         assert!(access.begin_read().is_ok());
         let remaining: i64 = connect()
             .unwrap()
